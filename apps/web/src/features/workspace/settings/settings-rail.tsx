@@ -249,9 +249,20 @@ function RailNav({
  * project sidebar shows the workspace. Blank while the profile loads, so the
  * band never jumps.
  */
-function IdentityHeader({ identity }: { identity: ProfileIdentity | undefined }) {
+function IdentityHeader({
+  identity,
+  titlebar,
+}: {
+  identity: ProfileIdentity | undefined;
+  titlebar: boolean;
+}) {
   return (
-    <div className="kx-titlebar-row kx-titlebar-band-height kx-overlay-sidebar-titlebar flex h-11 shrink-0 items-center justify-start! px-2">
+    <div
+      className={cn(
+        'flex h-11 shrink-0 items-center justify-start! px-2',
+        titlebar && 'kx-titlebar-row kx-titlebar-band-height kx-overlay-sidebar-titlebar',
+      )}
+    >
       {identity ? (
         <div className="flex min-w-0 items-center gap-2 px-1">
           <Avatar className="size-6 shrink-0 rounded-full">
@@ -272,6 +283,7 @@ export function SettingsRail({
   identity,
   closeButton,
   onPick,
+  titlebar,
 }: {
   isMobile: boolean;
   mobilePane: boolean;
@@ -279,6 +291,8 @@ export function SettingsRail({
   identity?: ProfileIdentity;
   closeButton: React.ReactNode;
   onPick: () => void;
+  /** The header band is the window's title band (full-screen overlay). */
+  titlebar: boolean;
 }) {
   const chrome = railProps.chrome;
   return isMobile ? (
@@ -302,7 +316,7 @@ export function SettingsRail({
        (`workspace-settings-sidebar-nav.tsx`), for the person: the header band,
        a Back row, the search field, then the groups. */
     <aside className="flex min-h-0 flex-col border-r bg-inherit">
-      <IdentityHeader identity={identity} />
+      <IdentityHeader identity={identity} titlebar={titlebar} />
       <div className="shrink-0 px-2 pb-2">
         <ModalClose asChild>
           <button type="button" className={ROW_CLASS}>

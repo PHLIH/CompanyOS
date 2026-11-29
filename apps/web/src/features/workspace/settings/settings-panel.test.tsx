@@ -183,6 +183,17 @@ describe('SettingsPanelShell — desktop rail', () => {
     expect(html).toMatch(/<header class="[^"]*kx-titlebar-row[^"]*kx-titlebar-band-height[^"]*"/);
   });
 
+  // Beside the icon rail (`sidebar_rail`) the overlay is a centred dialog. Its
+  // bands are not the window's title band: a drag region there would swallow
+  // clicks in the desktop app, and the traffic-light indent would push rows.
+  test('the dialog layout keeps its bands out of the native titlebar', () => {
+    const html = render({ layout: 'dialog' });
+    expect(html).not.toContain('kx-titlebar-row');
+    expect(html).not.toContain('kx-titlebar-band-height');
+    expect(html).toContain('Back to app');
+    expect(html).toContain('aria-label="breadcrumb"');
+  });
+
   test('the desktop content column carries a Settings breadcrumb bar', () => {
     expect(render()).toContain('aria-label="breadcrumb"');
     expect(render({ isMobile: true })).not.toContain('aria-label="breadcrumb"');

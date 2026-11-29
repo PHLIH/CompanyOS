@@ -25,7 +25,7 @@ import { useTranslations as useI18nTranslations } from '@/i18n/use-translations'
 import { useSettingsPanelStore, type MembersTab } from '@kortix/ui/internal/stores/settings-panel-store';
 import { getProjectDetail } from '@kortix/sdk';
 import { isTextEntry } from './text-entry';
-import { contract, qk } from '@kortix/sdk/react';
+import { contract, qk, useFeatureFlag } from '@kortix/sdk/react';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isRailItemActive, railGroups } from '@kortix/ui/customize/settings/rail';
@@ -152,6 +152,11 @@ export function SettingsPanelBody({ projectId }: { projectId?: string }) {
     [open, tab, membersTab],
   );
   const isMobile = useIsMobile();
+  // The icon rail (`sidebar_rail`) keeps the app frame on screen: Preferences
+  // opens over it as a centred dialog, not as a page that hides the rail.
+  // Phones keep the full-screen two-step flow.
+  const railFlag = useFeatureFlag(projectId, 'sidebar_rail').enabled;
+  const layout: SettingsPanelLayout = railFlag && !isMobile ? 'dialog' : 'fullscreen';
   const memberships = useAccountMemberships();
   const profile = useProfileIdentity(open);
 
@@ -235,6 +240,7 @@ export function SettingsPanelBody({ projectId }: { projectId?: string }) {
         onTabChange={setTab}
         onOpenChange={(next) => (next ? undefined : close())}
         isMobile={isMobile}
+        layout={layout}
         projectId={projectId}
         accountId={resolvedAccountId}
         groups={groups}
@@ -254,12 +260,47 @@ export function SettingsPanelBody({ projectId }: { projectId?: string }) {
   );
 }
 
+/**
+ * How the overlay sits on screen. `fullscreen`: edge to edge, the default.
+ * `dialog`: a centred window over the dimmed app, used beside the icon rail
+ * (`sidebar_rail`) on desktop.
+ */
+export type SettingsPanelLayout = 'fullscreen' | 'dialog';
+
+// Full screen — the account settings shell (`/accounts/[id]`) as an overlay,
+// edge to edge (Jay, 2026-09-02: "make it full screen"). Same recipe as the
+// Apps modal (`apps/apps-view.tsx`): `side="fullscreen"` pins `inset-0`, and
+// the important-marked classes beat the centred-dialog defaults `ModalVariants`
+// adds at `lg:` (`top-1/2`, `-translate-x-1/2`, `max-w-lg`, `rounded-xl`) plus
+// the rounding `ModalContent` appends after `className`.
+const FULLSCREEN_CONTENT_CLASS = cn(
+  'flex! flex-col! gap-0! space-y-0! overflow-hidden! p-0',
+  'bg-surface! inset-0! h-dvh! max-h-none! min-h-dvh! w-auto! max-w-none!',
+  'translate-x-0! translate-y-0! rounded-none! border-0!',
+);
+
+// The important-marked classes beat the `side="fullscreen"` inset and the
+// rounding `ModalContent` appends after `className`. A 3rem gutter each side
+// keeps the 48px icon rail clear of the dialog at any desktop width. The
+// vertical gutter is at least the desktop app's titlebar band
+// (`--kx-titlebar-inset`, 40px on macOS, 0 on the web): Electron collects drag
+// regions without stacking order, so a dialog edge inside the band would drag
+// the window.
+const DIALOG_CONTENT_CLASS = cn(
+  'flex! flex-col! gap-0! space-y-0! overflow-hidden! p-0',
+  'bg-surface! inset-auto! top-1/2! left-1/2! -translate-x-1/2! -translate-y-1/2!',
+  'h-[min(52rem,calc(100dvh-2*max(2rem,var(--kx-titlebar-inset,0px))))]! max-h-none! min-h-0! w-[min(72rem,calc(100vw-6rem))]! max-w-none!',
+  'rounded-xl! border!',
+);
+
 interface SettingsPanelViewProps {
   open: boolean;
   tab: SettingsTab;
   onTabChange: (tab: SettingsTab) => void;
   onOpenChange: (open: boolean) => void;
   isMobile: boolean;
+  /** `fullscreen` unless the caller asks for the centred dialog. */
+  layout?: SettingsPanelLayout;
   /** Required by the `workspace` pane, and by nothing else — see
    *  `SettingsPanelShellProps`. `undefined` outside a project, which is the
    *  same condition that filters that pane out. */
@@ -284,6 +325,7 @@ export function SettingsPanelView({
   onTabChange,
   onOpenChange,
   isMobile,
+  layout = 'fullscreen',
   projectId,
   accountId,
   groups,
@@ -295,11 +337,13 @@ export function SettingsPanelView({
   modalTitle,
   startOnPane,
 }: SettingsPanelViewProps) {
+  const dialog = layout === 'dialog';
   return (
     <Modal open={open} onOpenChange={onOpenChange}>
       <ModalContent
         showCloseButton={false}
-        closeOnOutsideClick={false}
+        // A dialog leaves the app visible around it: a click there closes it.
+        closeOnOutsideClick={dialog}
         variant="base"
         animation="none"
         aria-describedby={undefined}
@@ -312,26 +356,16 @@ export function SettingsPanelView({
             event.preventDefault();
           }
         }}
-        // Full screen — the account settings shell (`/accounts/[id]`) as an
-        // overlay, edge to edge (Jay, 2026-09-02: "make it full screen").
-        // Same recipe as the Apps modal (`apps/apps-view.tsx`):
-        // `side="fullscreen"` pins `inset-0`, and the
-        // important-marked classes beat the centred-dialog defaults
-        // `ModalVariants` adds at `lg:` (`top-1/2`, `-translate-x-1/2`,
-        // `max-w-lg`, `rounded-xl`) plus the rounding `ModalContent` appends
-        // after `className`.
+        // `side="fullscreen"` in both layouts; the class constants above say why.
         side="fullscreen"
-        className={cn(
-          'flex! flex-col! gap-0! space-y-0! overflow-hidden! p-0',
-          'bg-surface! inset-0! h-dvh! max-h-none! min-h-dvh! w-auto! max-w-none!',
-          'translate-x-0! translate-y-0! rounded-none! border-0!',
-        )}
+        className={dialog ? DIALOG_CONTENT_CLASS : FULLSCREEN_CONTENT_CLASS}
       >
         <ModalTitle className="sr-only">{modalTitle}</ModalTitle>
         <SettingsPanelShell
           tab={tab}
           onTabChange={onTabChange}
           isMobile={isMobile}
+          layout={layout}
           projectId={projectId}
           accountId={accountId}
           groups={groups}
@@ -358,6 +392,7 @@ export function SettingsPanelShell({
   tab,
   onTabChange,
   isMobile,
+  layout = 'fullscreen',
   projectId,
   accountId,
   groups,
@@ -407,8 +442,19 @@ export function SettingsPanelShell({
         activationMode="manual"
         className={cn('min-h-0 flex-1 gap-0', isMobile ? 'flex flex-col' : 'grid')}
         // The shell's own sidebar width, so the overlay and `/accounts/[id]`
-        // measure the same column.
-        style={isMobile ? undefined : { gridTemplateColumns: `${SETTINGS_SIDEBAR_WIDTH_PX}px 1fr` }}
+        // measure the same column. In the dialog the column gives up width as
+        // the dialog narrows (30% of it, never under 13rem), so the pane keeps
+        // room for its rows.
+        style={
+          isMobile
+            ? undefined
+            : {
+                gridTemplateColumns:
+                  layout === 'dialog'
+                    ? `clamp(13rem, 30%, ${SETTINGS_SIDEBAR_WIDTH_PX}px) 1fr`
+                    : `${SETTINGS_SIDEBAR_WIDTH_PX}px 1fr`,
+              }
+        }
       >
         <SettingsRail
           isMobile={isMobile}
@@ -417,10 +463,14 @@ export function SettingsPanelShell({
           identity={identity}
           closeButton={closeButton}
           onPick={() => setMobilePane(true)}
+          // A centred dialog is not the window's title band: no drag region,
+          // no traffic-light clearance in the desktop app.
+          titlebar={layout === 'fullscreen'}
         />
         <main
           className={cn(
             'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-inherit',
+            layout === 'dialog' && '@container',
             isMobile && !mobilePane && 'hidden',
           )}
         >
@@ -448,7 +498,12 @@ export function SettingsPanelShell({
             /* The 44px `Settings / <pane>` bar the account shell puts over its
              content (`account-settings-shell.tsx`). Neither crumb is a link:
              Settings is where you are, and the pane is picked in the rail. */
-            <header className="kx-titlebar-row kx-titlebar-band-height flex h-11 shrink-0 items-center border-b px-2">
+            <header
+              className={cn(
+                'flex h-11 shrink-0 items-center border-b px-2',
+                layout === 'fullscreen' && 'kx-titlebar-row kx-titlebar-band-height',
+              )}
+            >
               <Breadcrumb className="min-w-0 flex-1">
                 <BreadcrumbList className="text-foreground flex-nowrap gap-1 text-sm font-medium sm:gap-1">
                   <BreadcrumbItem className="min-w-0">
@@ -478,7 +533,12 @@ export function SettingsPanelShell({
               aria-label={item.label}
               /* The account pane's gutters (`account-pane.tsx`: 48px around a
                centred column). The pane scrolls, the frame does not. */
-              className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto px-4 py-10 sm:px-12 sm:py-12"
+              // The dialog is narrower than the window: its gutters follow the
+              // pane's own width (`@container` on <main>), not the window's.
+              className={cn(
+                'flex min-h-0 w-full flex-1 flex-col overflow-y-auto',
+                layout === 'dialog' ? 'px-6 py-8 @3xl:px-12 @3xl:py-12' : 'px-4 py-10 sm:px-12 sm:py-12',
+              )}
             >
               <SettingsTabPane
                 item={item}
