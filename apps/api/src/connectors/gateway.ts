@@ -714,6 +714,9 @@ async function postCardWithin(ms: number, post: () => Promise<{ posted: boolean 
     if (timer) clearTimeout(timer);
   }
 }
+/** A held call in a session: the card in the session is where a person decides. */
+const IN_SESSION_APPROVAL =
+  'A person approves or denies it on the approval card in this session. Do not post a link or ask them to open one. Stop this turn.';
 const CONTEXT_HINT =
   ' Next time pass approval_context (CLI: --reason) describing the effect, so the approver can judge it.';
 
@@ -1212,8 +1215,13 @@ async function enforceCallPolicies(
   // no information shouldn't change it.
   // `held`: the gate stored the input, so Kortix runs the call after
   // approval. Otherwise the caller repeats it (APPROVAL_RERUN_RULE).
+  // In a session the approval card is the one place a person decides (the
+  // session's pending approvals carry their own link, a chat card gets
+  // `cardUrl`): the agent gets no bearer link to repost. A caller outside a
+  // session gets the link to share.
   const approvalExtras = async (executionId: string | null | undefined, held: boolean) => {
-    const url =
+    const inSession = Boolean(input.sessionId);
+    const minted =
       executionId && deps.mintApprovalLink
         ? await deps.mintApprovalLink({
             projectId: input.projectId,
@@ -1221,20 +1229,22 @@ async function enforceCallPolicies(
             sessionId: input.sessionId ?? null,
           })
         : null;
+    const url = inSession ? null : minted;
     const summary = summarizeArgsPreview(argsPreview);
+    const hint = approvalContext ? '' : CONTEXT_HINT;
+    const rule = held && executionId ? heldRunRule({ projectId: input.projectId, executionId, sessionId: input.sessionId ?? null }) : APPROVAL_RERUN_RULE;
+    const approvalInstructions = inSession && executionId
+      ? `${IN_SESSION_APPROVAL}${held ? '' : ' Kortix resumes the session after approve or deny.'} ${rule}${hint}`
+      : url
+        ? `Share approval_url with a human. ${rule}${hint}`
+        : null;
     return {
-      ...(url ? { approvalUrl: url } : {}),
-      ...(summary ? { approvalSummary: summary } : {}),
-      ...(url
-        ? {
-            approvalInstructions:
-              held && executionId
-                ? `Share approval_url with a human${input.sessionId ? ', then stop this turn' : ''}. ${heldRunRule({ projectId: input.projectId, executionId, sessionId: input.sessionId ?? null })}${approvalContext ? '' : CONTEXT_HINT}`
-                : input.sessionId
-                  ? `Share approval_url with a human, then stop this turn. Kortix resumes the session after approve or deny. ${APPROVAL_RERUN_RULE}${approvalContext ? '' : CONTEXT_HINT}`
-                  : `Share approval_url with a human. ${APPROVAL_RERUN_RULE}${approvalContext ? '' : CONTEXT_HINT}`,
-          }
-        : {}),
+      cardUrl: minted,
+      forCaller: {
+        ...(url ? { approvalUrl: url } : {}),
+        ...(summary ? { approvalSummary: summary } : {}),
+        ...(approvalInstructions ? { approvalInstructions } : {}),
+      },
     };
   };
 
@@ -1423,7 +1433,7 @@ async function enforceCallPolicies(
           reason,
           executionId: openHeld,
           retryable: false,
-          ...(await approvalExtras(openHeld, true)),
+          ...(await approvalExtras(openHeld, true)).forCaller,
           approvalInstructions: heldCallRepeatInstructions({
             projectId: input.projectId,
             executionId: openHeld,
@@ -1473,7 +1483,7 @@ async function enforceCallPolicies(
       // The held insert is best-effort (db-deps-gateway.ts holdCallInput): ask
       // whether THIS gate holds its input, so the instructions match it.
       const held = !!executionId && (await findOpenHeld()) === executionId;
-      const extras = await approvalExtras(executionId, held);
+      const { cardUrl, forCaller: extras } = await approvalExtras(executionId, held);
       const cardPosted =
         !reuseExisting && executionId && input.sessionId && deps.postApprovalCard
           ? await postCardWithin(CARD_POST_BUDGET_MS, () =>
@@ -1492,7 +1502,7 @@ async function enforceCallPolicies(
                   ...(approvalContext ? { approval_context: approvalContext } : {}),
                   ...resolved,
                 },
-                approvalUrl: extras.approvalUrl ?? null,
+                approvalUrl: cardUrl ?? null,
               }),
             )
           : false;

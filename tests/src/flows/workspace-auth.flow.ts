@@ -1433,7 +1433,11 @@ flow(
       await ctx.step('steward asks for a key acting as itself → 202 pending_approval, always ask; no key exists yet', async () => {
         const r = (await steward.client.post(`/v1/workspaces/${w}/keys`, { name: 'wsa20-own', acts_as: 'agent', agent: 'steward' })).status(202);
         r.body().has('$.status', 'pending_approval').has('$.operation', 'keys.create');
-        executionId = r.json<{ execution_id: string }>().execution_id;
+        const held = r.json<{ execution_id: string; approval_url: string | null; approval_instructions: string | null }>();
+        executionId = held.execution_id;
+        // In a session the card is where a person decides: the agent gets no bearer link to repost.
+        if (held.approval_url !== null) throw new Error(`an agent in a session got an approval link: ${held.approval_url}`);
+        if (!held.approval_instructions?.includes('approval card in this session')) throw new Error(`instructions: ${held.approval_instructions}`);
         if (await keyNamed('wsa20-own')) throw new Error('the key exists before approval');
       });
 

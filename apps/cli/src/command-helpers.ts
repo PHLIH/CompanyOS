@@ -828,7 +828,9 @@ export function surfaceApiError(err: unknown): number {
     if (machineErrors()) {
       writeMachineError({ kind: 'pending_approval', status: 202, message: err.message, execution_id: err.executionId, approval_url: err.approvalUrl });
     } else {
-      process.stderr.write(`${status.warn(err.message)} Kortix runs it once a person approves${err.approvalUrl ? `: ${err.approvalUrl}` : ''}. Do not run it again.\n`);
+      // In a session the approval card is where the person decides; outside one, the link.
+      const where = process.env.KORTIX_SESSION_ID ? ' on the approval card in this session' : err.approvalUrl ? `: ${err.approvalUrl}` : '';
+      process.stderr.write(`${status.warn(err.message)} Kortix runs it once a person approves${where}. Do not run it again.\n`);
     }
     return EXIT_PENDING_APPROVAL;
   }

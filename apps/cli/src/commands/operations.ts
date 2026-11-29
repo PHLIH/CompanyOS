@@ -151,7 +151,8 @@ export async function runOperation(op: OperationDescriptor, argv: string[]): Pro
     const answer = await withKortixScope(auth, () => callOperation(op.id as OperationId, args));
     emitJson(answer);
     if ((answer as { status?: unknown } | null)?.status === 'pending_approval') {
-      process.stderr.write(`${C.dim}Held for a person's approval. Kortix runs it once after approval: do not run it again.${C.reset}\n`);
+      const where = process.env.KORTIX_SESSION_ID ? ' A person decides on the approval card in this session.' : '';
+      process.stderr.write(`${C.dim}Held for a person's approval.${where} Kortix runs it once after approval: do not run it again.${C.reset}\n`);
       return EXIT_PENDING_APPROVAL;
     }
     return 0;
