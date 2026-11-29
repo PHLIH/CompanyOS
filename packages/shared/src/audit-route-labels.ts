@@ -342,6 +342,7 @@ export const AUDIT_ROUTE_LABELS: Readonly<Record<string, AuditRouteLabel | strin
   'GET /v1/connectors/catalog': { action: 'connector.catalog.list', title: 'Viewed connector catalog' },
   'GET /v1/connectors/connect-status': { action: 'connector.easy_connect_status.read', title: 'Viewed easy-connect status' },
   'GET /v1/connectors/connectors': 'GET /v1/connectors/catalog',
+  'GET /v1/connectors/oauth2/client-metadata.json': { action: 'connector.oauth2.metadata.read', title: 'Read connector OAuth client metadata' },
   'GET /v1/connectors/oauth2/callback': { action: 'connector.oauth2.complete', title: 'Completed connector OAuth authorization' },
   'POST /v1/connectors/projects/:workspaceId/attachments': 'POST /v1/connectors/attachments',
   'POST /v1/connectors/projects/:workspaceId/call': 'POST /v1/connectors/call',

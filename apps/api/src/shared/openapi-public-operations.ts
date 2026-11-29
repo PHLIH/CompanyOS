@@ -19,6 +19,7 @@ export const PUBLIC_OPERATIONS: ReadonlySet<string> = new Set([
   'post /v1/capture/device/enroll',
   'post /v1/cli/device/start',
   'post /v1/cli/device/poll',
+  'get /v1/connectors/oauth2/client-metadata.json',
   'get /v1/auth/client-config',
   'post /v1/auth/signup',
   'post /v1/auth/sign-in/password',
