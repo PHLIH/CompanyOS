@@ -14,9 +14,10 @@
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { CallResult } from '../connectors/gateway';
-import { loadProjectPoliciesFor } from '../connectors/project-policies';
+import { loadPlatformConnectorRules, loadProjectPoliciesFor } from '../connectors/project-policies';
 import type { Policy } from '../connectors/policy';
 import { agentKeyMintRefusal } from '../iam/agent-key-mint';
+import { agentPolicySet } from '../iam/agent-scope';
 import { KORTIX_CONNECTOR_SLUG, type KortixRuleDecision, decideKortixOperation, isKortixPolicy } from '../iam/kortix-rules';
 import { type Operation, operationById, pathParams, requestOperation } from '../shared/operation-registry';
 import { sessionTrust } from '../shared/session-trust';
@@ -198,16 +199,27 @@ export async function gateAgentOperation(c: Context): Promise<Response | undefin
   if (!matched) return undefined;
   const { operation, path } = matched;
   const projectId = (c.get('tokenProjectId') as string | undefined) ?? null;
-  const [stored, trust] = await Promise.all([
+  const grant = getAgentGrant(c);
+  // The same rules the gateway reads for a call through the `kortix`
+  // connector, so the rules page, the gateway and a direct call agree.
+  const setName = agentPolicySet(grant, KORTIX_CONNECTOR_SLUG);
+  const [stored, own, trust] = await Promise.all([
     projectId ? loadProjectPoliciesFor(projectId) : Promise.resolve([] as Policy[]),
+    projectId
+      ? loadPlatformConnectorRules(projectId, KORTIX_CONNECTOR_SLUG, setName)
+      : Promise.resolve({ connectorPolicies: [] as Policy[], setPolicies: setName ? null : undefined }),
     sessionTrust(c.get('sessionId') as string),
   ]);
   const projectPolicies = stored.filter(isKortixPolicy);
-  const conditional = projectPolicies.some((p) => (p.conditions?.length ?? 0) > 0 || p.conditionsInvalid);
+  const conditional = [...projectPolicies, ...own.connectorPolicies, ...(own.setPolicies ?? [])].some(
+    (p) => (p.conditions?.length ?? 0) > 0 || p.conditionsInvalid,
+  );
   const decision = decideKortixOperation({
     operation,
-    grant: getAgentGrant(c),
+    grant,
     projectPolicies,
+    setPolicies: own.setPolicies,
+    connectorPolicies: own.connectorPolicies,
     trust,
     ...(conditional ? { args: await requestArgs(c, path), argsAvailable: true } : {}),
   });

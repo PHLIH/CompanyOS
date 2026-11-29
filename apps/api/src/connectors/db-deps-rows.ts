@@ -26,7 +26,9 @@ import {
   connectionCredentialExists,
 } from './credentials';
 import type { ConnectorAuth } from './call';
-import { loadProjectPoliciesFor, toPolicy } from './project-policies';
+import { loadProjectPoliciesFor, policiesOfStoredSet, toPolicy } from './project-policies';
+
+export { policiesOfStoredSet };
 
 export { loadProjectPoliciesFor };
 import { type DefaultMode, type Policy, type PolicyAction, type Risk, parseStoredConditions, resolveEffectiveAction } from './policy';
@@ -290,22 +292,6 @@ export async function loadConnectorPoliciesForMany(
     else map.set(r.connectorId, [policy]);
   }
   return map;
-}
-
-/** One stored set's rules → `Policy[]`, or null when the stored shape is not
- *  a rule list (read as a missing set: the caller blocks). */
-export function policiesOfStoredSet(raw: unknown): Policy[] | null {
-  if (!Array.isArray(raw)) return null;
-  const out: Policy[] = [];
-  for (const [position, rule] of raw.entries()) {
-    if (!rule || typeof rule !== 'object') return null;
-    const { match, action, conditions } = rule as Record<string, unknown>;
-    if (typeof match !== 'string' || (action !== 'always_run' && action !== 'require_approval' && action !== 'block')) {
-      return null;
-    }
-    out.push(toPolicy({ match, action, position, conditions }));
-  }
-  return out;
 }
 
 /**

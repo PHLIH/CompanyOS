@@ -1467,13 +1467,16 @@ flow(
         if (list?.action !== 'always_run' || list.always_asks) throw new Error(`keys.list: ${JSON.stringify(list)}`);
       });
 
-      await ctx.step('the owner saves a Block rule on the kortix connector (no kortix.yaml entry yet) → 200, the rules read it, and clearing it → 200', async () => {
+      await ctx.step('the owner saves a Block rule on the kortix connector (no kortix.yaml entry yet) → the rules read it, steward calling the API directly gets 403; cleared → 200', async () => {
         const url = `/v1/connectors/projects/${w}/connectors/kortix/policies`;
         (await owner.put(url, { policies: [{ match: 'keys.list', action: 'block' }] })).status(200);
         const effective = (await owner.get(url)).status(200).json<{ effective: Array<{ path: string; action: string; source: string }> }>().effective;
         const list = effective.find((e) => e.path === 'keys.list');
         if (list?.action !== 'block' || list.source !== 'connector') throw new Error(`keys.list after Block: ${JSON.stringify(list)}`);
+        // The page and the gate are one decision: what the page shows is what a direct call gets.
+        (await steward.client.get(`/v1/workspaces/${w}/keys`)).status(403);
         (await owner.put(url, { policies: [] })).status(200);
+        (await steward.client.get(`/v1/workspaces/${w}/keys`)).status(200);
       });
 
       await ctx.step('steward asks for a key acting as its person → 403 agent_key_acts_as_minter at once: nothing is held, no key', async () => {
