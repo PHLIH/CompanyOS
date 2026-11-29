@@ -11,6 +11,7 @@
  * customer's sign-in. A background tool (image and video generation) answers
  * with a task: treg holds its cost at submission and refunds it on failure.
  */
+import { SUBPROCESSORS_CORE, subprocessorEffectiveDate, TREG_SUBPROCESSOR_NAME } from '@kortix/shared/subprocessors';
 import { config } from '../../config';
 import { ToolInputError } from './tool';
 
@@ -189,8 +190,21 @@ export function treg(): TregApi {
   return api;
 }
 
+/**
+ * On prod, treg may process customer data only from its subprocessor row's
+ * effective date (DPA section 7.3: 30 days' notice; the `compliance` skill).
+ * Other environments hold synthetic data. Pure.
+ */
+export function tregNoticeServed(env: string, today: string): boolean {
+  if (env !== 'prod') return true;
+  const row = SUBPROCESSORS_CORE.find((r) => r.name === TREG_SUBPROCESSOR_NAME);
+  const effective = row ? subprocessorEffectiveDate(row) : null;
+  return row !== undefined && (effective === null || today >= effective);
+}
+
 export function tregConfigured(): boolean {
-  return api !== tregApi || Boolean(config.TREG_API_TOKEN);
+  if (api !== tregApi) return true;
+  return Boolean(config.TREG_API_TOKEN) && tregNoticeServed(config.INTERNAL_KORTIX_ENV, new Date().toISOString().slice(0, 10));
 }
 
 /** The `X-Treg-Meta` tag of one call: letters, digits and `. _ - :` only. Pure. */
