@@ -22416,6 +22416,8 @@
     "toolsChanged": "変更あり",
     "statusNeedsAccount": "アカウントが必要",
     "toolsLockedByProject": "ワークスペースルールがこのツールを決めています。承認ルールで変更してください。",
+    "toolsDecisionAlwaysAsks": "常に確認",
+    "toolsAlwaysAsks": "エージェントがこれを行うには、常に人の承認が必要です。ブロックはできますが、許可はできません。",
     "toolsProjectLockedBody": "ワークスペースルールはすべてのコネクタに先に適用されるため、これらのツールはここでは変更できません。",
     "toolsOpenRules": "ルールを開く",
     "scopeConnectors": "コネクタ",

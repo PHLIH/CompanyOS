@@ -22416,6 +22416,8 @@
     "toolsChanged": "Modificato",
     "statusNeedsAccount": "Serve un account",
     "toolsLockedByProject": "Una regola di workspace decide già questo strumento. Modificala nelle regole di approvazione.",
+    "toolsDecisionAlwaysAsks": "chiede sempre",
+    "toolsAlwaysAsks": "Un agente ha sempre bisogno dell'approvazione di una persona per questo. Puoi bloccarlo, non consentirlo.",
     "toolsProjectLockedBody": "Le regole di workspace si applicano prima a ogni connettore, quindi questi strumenti non si possono modificare qui.",
     "toolsOpenRules": "Apri Regole",
     "scopeConnectors": "Connettori",

@@ -1403,6 +1403,7 @@ flow(
       'POST /v1/workspaces/:workspaceId/keys',
       'GET /v1/workspaces/:workspaceId/keys',
       'POST /v1/workspaces/:workspaceId/approvals/:executionId',
+      'GET /v1/connectors/projects/:projectId/connectors/:slug/policies',
     ],
   },
   async (ctx) => {
@@ -1449,6 +1450,16 @@ flow(
           throw new Error(`${(e as Error).message} :: held ${JSON.stringify(rows)}`);
         });
         if (key!.acts_as.type !== 'agent' || key!.acts_as.name !== 'steward') throw new Error(`acts_as: ${JSON.stringify(key!.acts_as)}`);
+      });
+
+      await ctx.step("the kortix connector's rules read what the gate decides: keys.create always asks (Allow is no choice), keys.list runs", async () => {
+        type Effective = { path: string; action: string; source: string; always_asks?: boolean };
+        const r = (await owner.get(`/v1/connectors/projects/${w}/connectors/kortix/policies`)).status(200);
+        const effective = r.json<{ effective: Effective[] }>().effective;
+        const create = effective.find((e) => e.path === 'keys.create');
+        const list = effective.find((e) => e.path === 'keys.list');
+        if (create?.action !== 'require_approval' || create.source !== 'always_ask' || create.always_asks !== true) throw new Error(`keys.create: ${JSON.stringify(create)}`);
+        if (list?.action !== 'always_run' || list.always_asks) throw new Error(`keys.list: ${JSON.stringify(list)}`);
       });
 
       await ctx.step('steward asks for a key acting as its person → 403 agent_key_acts_as_minter at once: nothing is held, no key', async () => {

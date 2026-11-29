@@ -22416,6 +22416,8 @@
     "toolsChanged": "Izmenjeno",
     "statusNeedsAccount": "Потребан налог",
     "toolsLockedByProject": "Правило радног простора већ одлучује о овом алату. Промените га у правилима одобравања.",
+    "toolsDecisionAlwaysAsks": "увек пита",
+    "toolsAlwaysAsks": "Агенту је за ово увек потребно одобрење особе. Можете га блокирати, али не и дозволити.",
     "toolsProjectLockedBody": "Правила радног простора се прва примењују на сваки конектор, па се ови алати овде не могу мењати.",
     "toolsOpenRules": "Отвори Правила",
     "scopeConnectors": "Конектори",

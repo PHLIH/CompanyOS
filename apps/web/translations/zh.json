@@ -22416,6 +22416,8 @@
     "toolsChanged": "已更改",
     "statusNeedsAccount": "需要账户",
     "toolsLockedByProject": "工作区规则已决定此工具。请在审批规则中修改。",
+    "toolsDecisionAlwaysAsks": "始终询问",
+    "toolsAlwaysAsks": "智能体执行此操作始终需要人工批准。你可以阻止它，但不能允许它。",
     "toolsProjectLockedBody": "工作区规则优先适用于每个连接器，因此无法在此修改这些工具。",
     "toolsOpenRules": "打开规则",
     "scopeConnectors": "连接器",

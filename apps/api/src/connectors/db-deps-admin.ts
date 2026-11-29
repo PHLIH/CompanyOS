@@ -33,6 +33,9 @@ import { type PolicyArgCondition, isValidMatcher } from '@kortix/manifest-schema
 import { COMPUTER_SLUG, withComputerCatalog } from './computers';
 import { unannotatedActionRisk } from './action-risk';
 import { likelyToolRisk } from './policy-templates';
+import { decideKortixOperation, KORTIX_CONNECTOR_SLUG } from '../iam/kortix-rules';
+import { operationById } from '../shared/operation-registry';
+import { isHumanOnlyAction } from '@kortix/shared/workspace-actions';
 import {
   ensureComputerConnector,
   rematerializeCatalogAfterCredentialUpdate,
@@ -50,8 +53,12 @@ import {
   loadProjectPoliciesFor,
 } from './db-deps-rows';
 
-/** Which policy scope decided an action — surfaced so the editor can say so. */
-type EffectiveSource = EffectiveResolveResult['source'];
+/**
+ * Which policy scope decided an action — surfaced so the editor can say so.
+ * `always_ask`: a `kortix` operation an agent always needs a person for
+ * (iam/kortix-rules.ts); a rule can block it, never allow it.
+ */
+type EffectiveSource = EffectiveResolveResult['source'] | 'always_ask';
 
 export async function setConnectorSecretBinding(
   projectId: string,
@@ -146,6 +153,8 @@ export async function getConnectorPolicies(
         likely_risk?: 'read' | 'write' | 'unknown';
         /** The rule that decided; absent when the default did. */
         rule?: ApiRule;
+        /** A `kortix` operation an agent always needs a person for: Allow is not a choice. */
+        always_asks?: boolean;
       }>;
       /** Marked sensitive: every tool no rule decides needs approval. */
       sensitive?: boolean;
@@ -255,6 +264,7 @@ function projectEffectivePolicies(
 ) {
   const setPolicies = setRules ? setRules.map(enginePolicy) : undefined;
   const connectorPolicies = base.map(enginePolicy);
+  if (slug === KORTIX_CONNECTOR_SLUG) return kortixEffectivePolicies(actions, projectPolicies, setPolicies, connectorPolicies);
   return actions.map((a) => {
     const resolved = resolveEffectiveRule({
       fullPath: `${slug}.${a.path}`,
@@ -286,6 +296,36 @@ function projectEffectivePolicies(
     };
   });
 }
+/**
+ * The `kortix` connector's tools, decided by the one function the API's agent
+ * gate and the gateway use (`decideKortixOperation`), so the editor shows what
+ * an agent's call meets: a people-only operation always asks (`always_asks`).
+ */
+function kortixEffectivePolicies(
+  actions: Array<{ path: string; risk: Risk }>, projectPolicies: Policy[], setPolicies: Policy[] | undefined, connectorPolicies: Policy[],
+) {
+  return actions.flatMap((a) => {
+    const operation = operationById(a.path)?.operation;
+    if (!operation) return [];
+    const decision = decideKortixOperation({ operation, grant: null, projectPolicies, setPolicies, connectorPolicies });
+    const source: EffectiveSource =
+      decision.source === 'always_ask' || decision.source === 'project' || decision.source === 'policy_set' || decision.source === 'connector'
+        ? decision.source
+        : 'allow_all';
+    return [{
+      path: a.path,
+      action: decision.action,
+      source,
+      risk: a.risk,
+      likely_risk: operation.method === 'GET' ? ('read' as const) : ('write' as const),
+      ...(isHumanOnlyAction(operation.action) ? { always_asks: true } : {}),
+      ...(decision.rule
+        ? { rule: { match: decision.rule.match, action: decision.rule.action, ...(decision.rule.conditions?.length ? { conditions: decision.rule.conditions } : {}) } }
+        : {}),
+    }];
+  });
+}
+
 /** A rule as the policy API answers it: conditions kept when present. */
 type ApiRule = { match: string; action: PolicyAction; conditions?: PolicyArgCondition[] | null };
 

@@ -22416,6 +22416,8 @@
     "toolsChanged": "Modifié",
     "statusNeedsAccount": "Compte requis",
     "toolsLockedByProject": "Une règle de l’espace de travail décide déjà de cet outil. Modifiez-la dans les règles d’approbation.",
+    "toolsDecisionAlwaysAsks": "demande toujours",
+    "toolsAlwaysAsks": "Un agent a toujours besoin de l'approbation d'une personne pour cela. Vous pouvez le bloquer, pas l'autoriser.",
     "toolsProjectLockedBody": "Les règles de l’espace de travail s’appliquent d’abord à chaque connecteur : ces outils ne peuvent pas être modifiés ici.",
     "toolsOpenRules": "Ouvrir les règles",
     "scopeConnectors": "Connecteurs",

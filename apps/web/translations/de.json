@@ -22416,6 +22416,8 @@
     "toolsChanged": "Geändert",
     "statusNeedsAccount": "Konto nötig",
     "toolsLockedByProject": "Eine Workspace-Regel legt dieses Tool bereits fest. Ändere sie unter Freigaberegeln.",
+    "toolsDecisionAlwaysAsks": "fragt immer",
+    "toolsAlwaysAsks": "Ein Agent braucht dafür immer die Freigabe einer Person. Du kannst es blockieren, aber nicht erlauben.",
     "toolsProjectLockedBody": "Workspace-Regeln gelten zuerst für jeden Connector, daher lassen sich diese Tools hier nicht ändern.",
     "toolsOpenRules": "Regeln öffnen",
     "scopeConnectors": "Connectors",
