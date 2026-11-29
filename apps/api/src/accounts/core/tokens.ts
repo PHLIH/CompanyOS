@@ -562,6 +562,8 @@ accountsRouter.openapi(
 export async function mintAccountToken(
   c: Context,
   body: Record<string, unknown>,
+  /** My Kortix's approved mint of a key that acts as its person, approved by that person (workspace-keys.ts). */
+  opts: { approvedPersonMint?: boolean } = {},
 ): Promise<
   | { ok: true; token: CreateAccountTokenResult; expiryRenewDays: number | null }
   | { ok: false; status: 400 | 403 | 409; body: { error: string; code?: string; permissions?: string[] } }
@@ -597,9 +599,11 @@ export async function mintAccountToken(
   // (`token.personal.create`, held by every system account role) — without it
   // a plain member cannot run `kortix login` at all.
   const actor = await actorOf(c, accountId);
+  // The person approved this mint of their own key: it is their personal mint.
+  const fullIdentity = opts.approvedPersonMint === true || actsAsFullIdentity(c.get('authType') as string | undefined, actor);
   await assertAuthorized(
     actor,
-    actsAsFullIdentity(c.get('authType') as string | undefined, actor)
+    fullIdentity
       ? ACCOUNT_ACTIONS.TOKEN_PERSONAL_CREATE
       : ACCOUNT_ACTIONS.TOKEN_CREATE,
   );
@@ -608,14 +612,12 @@ export async function mintAccountToken(
   // expiry only when the key policy allows it (resolveMintExpiry).
   const expiry = await resolveMintExpiry(accountId, Object.hasOwn(body, 'expires_at') ? body.expires_at : undefined);
   if (!expiry.ok) return { ok: false, status: expiry.status, body: { error: expiry.error, code: expiry.code } };
-  const parentTokenId = c.get('tokenProjectId') ? (c.get('iamTokenId') as string | undefined) : undefined;
+  // A key the person approved lives as long as one they mint themselves, not as long as the session's token.
+  const parentTokenId = c.get('tokenProjectId') && !opts.approvedPersonMint ? (c.get('iamTokenId') as string | undefined) : undefined;
   const expiresAt = Object.hasOwn(body, 'expires_at')
     ? expiry.expiresAt
     : await clampDefaultToParentExpiry(expiry.expiresAt, parentTokenId);
-  const expiryRefusal = await checkTokenMintExpiry(
-    expiresAt,
-    c.get('tokenProjectId') ? (c.get('iamTokenId') as string | undefined) : undefined,
-  );
+  const expiryRefusal = await checkTokenMintExpiry(expiresAt, parentTokenId);
   if (expiryRefusal) {
     return { ok: false, status: expiryRefusal.status, body: { error: expiryRefusal.error, code: expiryRefusal.code } };
   }
@@ -652,7 +654,6 @@ export async function mintAccountToken(
     // key acts as them there, never wider than a personal key (which every
     // member mints with `token.personal.create`). Any other caller (a key
     // minting a key) keeps the credential leaf, `project.credentials.issue`.
-    const fullIdentity = actsAsFullIdentity(c.get('authType') as string | undefined, actor);
     const loaded = await loadProjectForUser(c, projectId, fullIdentity ? 'read' : 'credentials');
     if (!loaded?.row || loaded.row.accountId !== accountId) {
       return { ok: false, status: 403, body: { error: 'Workspace not found' } };

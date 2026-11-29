@@ -16,6 +16,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { CallResult } from '../connectors/gateway';
 import { loadProjectPoliciesFor } from '../connectors/project-policies';
 import type { Policy } from '../connectors/policy';
+import { agentKeyMintRefusal } from '../iam/agent-key-mint';
 import { KORTIX_CONNECTOR_SLUG, type KortixRuleDecision, decideKortixOperation, isKortixPolicy } from '../iam/kortix-rules';
 import { type Operation, operationById, pathParams, requestOperation } from '../shared/operation-registry';
 import { sessionTrust } from '../shared/session-trust';
@@ -175,6 +176,21 @@ async function askThroughGateway(c: Context, operation: Operation, routePath: st
   return gatewayAnswer(operation, await withKortixConnector(principal.projectId, principal.accountId, KORTIX_CONNECTOR_SLUG, call));
 }
 
+/**
+ * A call the route would refuse whatever a person decides: refused now, so no
+ * person is asked to approve it. Keyed by operation id.
+ */
+const BEFORE_HOLD: Record<string, (c: Context, args: Record<string, unknown>) => HTTPException | null> = {
+  'keys.create': (c, args) => {
+    const refusal = agentKeyMintRefusal(getAgentGrant(c)?.agent ?? null, args);
+    if (!refusal) return null;
+    return new HTTPException(refusal.status, {
+      message: refusal.error,
+      res: Response.json({ error: refusal.error, code: refusal.code }, { status: refusal.status }),
+    });
+  },
+};
+
 /** Decide the request: nothing for allow, a Response for ask, a thrown 403 for block. */
 export async function gateAgentOperation(c: Context): Promise<Response | undefined> {
   if (!isAgentSessionRequest(c)) return undefined;
@@ -197,6 +213,10 @@ export async function gateAgentOperation(c: Context): Promise<Response | undefin
   });
   c.set('operation', operation);
   if (decision.action === 'always_run') return undefined;
-  if (decision.action === 'require_approval') return askThroughGateway(c, operation, path);
+  if (decision.action === 'require_approval') {
+    const refused = BEFORE_HOLD[operation.id]?.(c, await requestArgs(c, path));
+    if (refused) throw refused;
+    return askThroughGateway(c, operation, path);
+  }
   throw refusal(operation, decision);
 }

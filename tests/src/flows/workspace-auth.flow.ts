@@ -1414,10 +1414,17 @@ flow(
     type KeyRow = { name: string; acts_as: { type: string; name?: string | null } };
     const keyNamed = async (name: string) =>
       ((await owner.get(`/v1/workspaces/${w}/keys`)).status(200).json<{ keys: KeyRow[] }>().keys ?? []).find((k) => k.name === name) ?? null;
-    const approve = (executionId: string) => owner.post(`/v1/workspaces/${w}/approvals/${executionId}`, { decision: 'approve' });
+    const approve = (executionId: string, by = owner) => by.post(`/v1/workspaces/${w}/approvals/${executionId}`, { decision: 'approve' });
+    const heldThenApproved = async (agent: { client: typeof owner }, body: Record<string, unknown>, by = owner) => {
+      const r = (await agent.client.post(`/v1/workspaces/${w}/keys`, body)).status(202);
+      r.body().has('$.status', 'pending_approval').has('$.operation', 'keys.create');
+      (await approve(r.json<{ execution_id: string }>().execution_id, by)).status([200, 201]);
+    };
+    const keyCreated = (name: string) =>
+      waitFor(() => keyNamed(name), { until: (k) => k !== null, timeoutMs: 60_000, intervalMs: 1_000, description: `the approved mint created ${name}` });
     try {
-      await ctx.step('the manifest declares `steward` ("*")', async () => {
-        await world.writeManifest('project:\n  name: example-org-wsa20\ndefault_agent: steward\nagents:\n  steward:\n    kortix_permissions: "*"\n');
+      await ctx.step('the manifest runs My Kortix and declares `steward` ("*")', async () => {
+        await world.writeManifest('project:\n  name: example-org-wsa20\ndefault_agent: steward\nbuiltin_agents:\n  my_kortix: true\nagents:\n  steward:\n    kortix_permissions: "*"\n');
       });
       const steward = await world.mintAgentSession({ agent: 'steward', launcher: ctx.P.OWNER });
 
@@ -1444,12 +1451,43 @@ flow(
         if (key!.acts_as.type !== 'agent' || key!.acts_as.name !== 'steward') throw new Error(`acts_as: ${JSON.stringify(key!.acts_as)}`);
       });
 
-      await ctx.step('a key acting as the person, even approved, is refused at the run: no key is created', async () => {
-        const r = (await steward.client.post(`/v1/workspaces/${w}/keys`, { name: 'wsa20-me', acts_as: 'me' })).status(202);
-        (await approve(r.json<{ execution_id: string }>().execution_id)).status([200, 201]);
+      await ctx.step('steward asks for a key acting as its person → 403 agent_key_acts_as_minter at once: nothing is held, no key', async () => {
+        (await steward.client.post(`/v1/workspaces/${w}/keys`, { name: 'wsa20-me', acts_as: 'me' })).status(403).body().has('$.code', 'agent_key_acts_as_minter');
+        const { rows } = await world.db.query(
+          `SELECT count(*)::int AS n FROM kortix.connector_calls WHERE project_id = $1 AND action_path = 'keys.create' AND status = 'pending_approval'`,
+          [w],
+        );
+        if (rows[0]?.n !== 0) throw new Error(`${rows[0]?.n} call(s) held for an impossible mint`);
+        if (await keyNamed('wsa20-me')) throw new Error('an agent minted a key acting as its person');
+      });
+
+      const myKortix = await world.mintAgentSession({ agent: 'mykortix', launcher: ctx.P.OWNER });
+
+      await ctx.step('My Kortix asks for a key of its own → 400 agent_not_keyable at once: My Kortix acts as its person', async () => {
+        (await myKortix.client.post(`/v1/workspaces/${w}/keys`, { name: 'wsa20-mk-own', acts_as: 'agent', agent: 'mykortix' })).status(400).body().has('$.code', 'agent_not_keyable');
+      });
+
+      await ctx.step('My Kortix asks for a key acting as the owner; the owner approves → the key acts as the owner and works', async () => {
+        await heldThenApproved(myKortix, { name: 'wsa20-mk-me', acts_as: 'me' });
+        const key = await keyCreated('wsa20-mk-me');
+        if (key!.acts_as.type !== 'me') throw new Error(`acts_as: ${JSON.stringify(key!.acts_as)}`);
+      });
+
+      await ctx.step('My Kortix asks for an agent key for steward and a bot key; the owner approves → each acts as its principal', async () => {
+        await heldThenApproved(myKortix, { name: 'wsa20-mk-steward', acts_as: 'agent', agent: 'steward' });
+        await heldThenApproved(myKortix, { name: 'wsa20-mk-bot', acts_as: 'bot', bot: 'wsa20-ci' });
+        const agentKey = await keyCreated('wsa20-mk-steward');
+        const botKey = await keyCreated('wsa20-mk-bot');
+        if (agentKey!.acts_as.type !== 'agent' || agentKey!.acts_as.name !== 'steward') throw new Error(`agent key acts_as: ${JSON.stringify(agentKey!.acts_as)}`);
+        if (botKey!.acts_as.type !== 'bot' || botKey!.acts_as.name !== 'wsa20-ci') throw new Error(`bot key acts_as: ${JSON.stringify(botKey!.acts_as)}`);
+      });
+
+      await ctx.step('My Kortix asks for a key acting as the owner; another admin approves → refused at the run: no key acts as the owner', async () => {
+        const admin = ctx.client.as(await team.addMember('admin'));
+        await heldThenApproved(myKortix, { name: 'wsa20-mk-admin', acts_as: 'me' }, admin);
         // The run settles within seconds; then the key must not exist.
         await new Promise((resolve) => setTimeout(resolve, 5_000));
-        if (await keyNamed('wsa20-me')) throw new Error('an agent minted a key acting as its person');
+        if (await keyNamed('wsa20-mk-admin')) throw new Error('an admin approved a key that acts as another person');
       });
     } finally {
       await world.close();

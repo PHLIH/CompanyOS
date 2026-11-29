@@ -22,6 +22,8 @@ import { json, errors, auth } from '../../openapi';
 import { ACCOUNT_ACTIONS, assertAuthorized, authorize } from '../../iam';
 import { actorForToken, actorOf, loadServiceAccountActivation } from '../../iam/actor';
 import { getAgentGrant } from '../../iam/agent-scope';
+import { agentKeyMintRefusal, mintActsAsApprover } from '../../iam/agent-key-mint';
+import { heldCallApprover } from '../../connectors/held-call-store';
 import { assignRole, SYSTEM_ACTOR } from '../../iam/assignments';
 import { invalidateIamCacheForUser } from '../../iam/cache-invalidation';
 import { parseKeyScopesInput, type KeyScopes } from '../../iam/key-scope';
@@ -288,11 +290,11 @@ async function mintServiceAccountKey(c: Context<AppEnv>, body: Record<string, un
     return c.json({ error: 'Connected apps cannot mint keys.' }, 403);
   }
   // Only a person mints a key that acts as an agent or a bot: a key that mints
-  // one could hand out a principal wider than itself. The one exception is the
-  // run of an agent's own mint that a person approved: mintKey already pinned
-  // it to `acts_as: agent` for that same agent, so it is never wider.
-  const approvedOwnMint = Boolean(c.get('approvedExecutionId')) && kind === 'agent' && body.agent === getAgentGrant(c)?.agent;
-  if (!isPersonCaller(c) && !approvedOwnMint) {
+  // one could hand out a principal wider than itself. The exception is the run
+  // of an agent's mint that a person approved: mintKey already held it to what
+  // the minter may mint (iam/agent-key-mint.ts), so it is never wider.
+  const approvedAgentMint = Boolean(c.get('approvedExecutionId')) && sessionMinter(c) !== undefined;
+  if (!isPersonCaller(c) && !approvedAgentMint) {
     return c.json(
       { error: 'Only a person signed in to Kortix (a browser session or a personal key) can create a key for an agent or a bot.', code: 'key_principal_requires_person' },
       403,
@@ -433,6 +435,11 @@ async function mintServiceAccountKey(c: Context<AppEnv>, body: Record<string, un
   );
 }
 
+/** The agent a session token mints as (null: a session with no agent grant), or undefined for every other caller. */
+function sessionMinter(c: Context<AppEnv>): string | null | undefined {
+  return c.get('authType') === 'pat' && c.get('sessionId') ? getAgentGrant(c)?.agent ?? null : undefined;
+}
+
 async function mintKey(c: Context<AppEnv>) {
   const body = await readJsonObject(c);
   const raw = body.acts_as ?? 'me';
@@ -440,21 +447,26 @@ async function mintKey(c: Context<AppEnv>) {
     return c.json({ error: 'acts_as must be "me", "agent" or "bot"', code: 'invalid_acts_as' }, 400);
   }
   // A key an agent mints (after a person approved the call) carries the
-  // minter's limits: it acts as that same agent, never as its person or a bot,
-  // either of which could reach more than the agent can.
-  const minter = c.get('authType') === 'pat' && c.get('sessionId') ? getAgentGrant(c)?.agent ?? null : undefined;
+  // minter's limits: an agent's key acts as that same agent; My Kortix acts as
+  // its person, so it mints what that person may (iam/agent-key-mint.ts).
+  const minter = sessionMinter(c);
+  let approvedPersonMint = false;
   if (minter !== undefined) {
-    const named = typeof body.agent === 'string' && body.agent.trim() ? body.agent.trim() : minter;
-    if (raw !== 'agent' || !minter || named !== minter) {
-      return c.json(
-        {
-          error: `An agent's key acts as that agent: send acts_as "agent"${minter ? ` and agent "${minter}"` : ''}.`,
-          code: 'agent_key_acts_as_minter',
-        },
-        403,
-      );
+    const refusal = agentKeyMintRefusal(minter, body);
+    if (refusal) return refusal.status === 400 ? c.json({ error: refusal.error, code: refusal.code }, 400) : c.json({ error: refusal.error, code: refusal.code }, 403);
+    if (!isMyKortixAgentName(minter)) body.agent = minter;
+    if (raw === 'me') {
+      // A key that acts as the person: only that person may approve it.
+      const executionId = c.get('approvedExecutionId');
+      const approvedBy = executionId ? await heldCallApprover(executionId) : null;
+      if (!mintActsAsApprover(minter, c.get('userId'), approvedBy)) {
+        return c.json(
+          { error: 'A key that acts as you needs your own approval. Approve the call yourself, or ask for acts_as "agent" or "bot".', code: 'person_key_needs_own_approval' },
+          403,
+        );
+      }
+      approvedPersonMint = true;
     }
-    body.agent = minter;
   }
   if (raw !== 'me') return mintServiceAccountKey(c, body, raw);
   // `me`: exactly the workspace-key mint of `POST …/tokens`, answered as a key
@@ -464,7 +476,7 @@ async function mintKey(c: Context<AppEnv>) {
     const { status, body } = ws;
     return status === 403 ? c.json(body, 403) : status === 409 ? c.json(body, 409) : c.json(body, 404);
   }
-  const mint = await mintAccountToken(c, { ...body, project_id: undefined });
+  const mint = await mintAccountToken(c, { ...body, project_id: undefined }, { approvedPersonMint });
   if (!mint.ok) {
     const { status, body: refusal } = mint;
     return status === 400 ? c.json(refusal, 400) : status === 403 ? c.json(refusal, 403) : c.json(refusal, 409);

@@ -1,6 +1,6 @@
 ---
 title: One Kortix surface: catalog, connector, SDK, CLI, MCP
-status: phase 1 built (9dc091f72e); phase 2 in progress
+status: phases 1–7 built; PR into dev open, merge only on Marko's word
 owner: unassigned (overlaps the tool-parity work on branch tool-surface-parity)
 updated: 2026-11-27
 ---
@@ -106,10 +106,16 @@ has is a connector behind one gateway.
     `cli_tokens.*`, `gateway.keys.*`, `workspaces.delete` and
     `workspaces.transfer` are `agent` operations now; billing checkout stays
     people-only (a browser flow). A key an agent mints acts as that agent
-    (`agent_key_acts_as_minter` otherwise). The gateway makes the same
+    (`agent_key_acts_as_minter` otherwise). My Kortix acts as its person, so
+    it mints what that person may: `acts_as: me` (approved by that same
+    person, `person_key_needs_own_approval` otherwise), `agent` or `bot`; it
+    has no key of its own (`agent_not_keyable`). A mint the route would refuse
+    whatever a person decides is refused before it is held
+    (`iam/agent-key-mint.ts`, the gate's `BEFORE_HOLD`). The gateway makes the same
     `decideKortixOperation` decision as the gate for `kortix`, so both paths
     hold the same calls. Flows `WS-AUTH-20` (mint, approve, key acts as the
-    agent; `acts_as: me` refused at the run), `WS-AUTH-5/8`, `SCOPE-5`,
+    agent; My Kortix mints me, agent and bot keys; impossible mints refused
+    before the hold), `WS-AUTH-5/8`, `SCOPE-5`,
     `AGP-5`. **Not done:** revoking the minter does not revoke its keys yet
     (needs a `minted_by_token_id` column).
 11. **7b, built (held calls everywhere).** Every write the CLI makes

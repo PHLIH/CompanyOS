@@ -102,6 +102,16 @@ export async function readHeldInput(executionId: string, exec: Tx | typeof db = 
   return openHeldInput({ executionId, projectId: row.projectId, requestDigest: row.requestDigest }, row.inputEnc);
 }
 
+/** Who approved a held call: the person's user id, or null when nobody did. */
+export async function heldCallApprover(executionId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ approvedBy: connectorCalls.approvedBy })
+    .from(connectorCalls)
+    .where(eq(connectorCalls.executionId, executionId))
+    .limit(1);
+  return row?.approvedBy ?? null;
+}
+
 /** Sets `input_enc` to NULL. The row and its state stay. */
 export async function wipeHeldInput(executionId: string, exec: Tx | typeof db = db): Promise<void> {
   await exec

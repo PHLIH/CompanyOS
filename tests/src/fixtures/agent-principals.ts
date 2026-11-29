@@ -320,7 +320,10 @@ export class AgentPrincipalsWorld {
   async mintAgentSession(opts: MintOptions): Promise<AgentSession> {
     const sessionId = opts.sessionId ?? randomUUID();
     const userId = opts.launcher?.userId ?? this.ownerUserId;
-    const serviceAccountId = await this.serviceAccountId(opts.agent);
+    // My Kortix acts as its person: it has no service account of its own, and
+    // its grant is the platform's (projects/lib/my-kortix-agent.ts), not the manifest's.
+    const myKortix = opts.agent === 'mykortix';
+    const serviceAccountId = myKortix ? null : await this.serviceAccountId(opts.agent);
     const mint = async (label: string) => {
       const credential = await mintAccountToken(this.owner, `AGP ${label} ${sessionId.slice(0, 8)}`);
       this.tokens.push(credential.token_id);
@@ -333,7 +336,7 @@ export class AgentPrincipalsWorld {
     // token-binding memo can never hold a pre-grant row for it — exactly like a
     // production token, which carries its grant from birth.
     const credential = await mint('session');
-    const resolver = opts.skipGrantSync ? null : await mint('grant-resolver');
+    const resolver = opts.skipGrantSync || myKortix ? null : await mint('grant-resolver');
     this.sessions.push(sessionId);
     const trigger = opts.launcher === null;
     const metadata = {
@@ -373,6 +376,10 @@ export class AgentPrincipalsWorld {
       }
     }
     let grant: Record<string, unknown> | null = null;
+    if (myKortix) {
+      grant = { agent: 'mykortix', permissions: 'all', connectors: 'all', env: 'all' };
+      await this.db.query('UPDATE kortix.account_tokens SET agent_grant = $2::jsonb WHERE token_id = $1', [credential.token_id, JSON.stringify(grant)]);
+    }
     if (resolver) {
       grant = await this.syncGrant(credential.token_id, resolver.secret_key, opts.agent);
       await this.db.query('DELETE FROM kortix.account_tokens WHERE token_id = $1', [resolver.token_id]);
