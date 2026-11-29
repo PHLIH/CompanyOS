@@ -134,6 +134,17 @@ has is a connector behind one gateway.
     one API call can move to its operation command (`kortix <id>`) when its
     card is checked in the browser.
 
+12. **Unified (Marko, 2026-11-29: "1 unified SYSTEM").** The rules page
+    reads `decideKortixOperation` for `kortix` (people-only operations
+    "always ask", Allow disabled); rules on platform connectors save (first
+    rule adds the kortix.yaml entry). In a session the approval card is the
+    one place to decide: the agent gets no `approval_url`. The built-in web
+    tools call Kortix Toolbox through the gateway (`kortix_toolbox`, a
+    platform connector in every project, `call_tool` asks by default);
+    `/v1/router/{tavily,serper,firecrawl}` stays for old images and ejected
+    copies only. treg is a subprocessor from 2026-11-29 (prod from
+    2027-01-05, `tregNoticeServed`). PR #13290.
+
 ## Phase 2: agent rules on the Kortix API
 
 One rule engine and one hold system for every connector, `kortix`
