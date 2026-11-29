@@ -2339,6 +2339,16 @@
   },
   {
     "method": "GET",
+    "path": "/v1/connectors/oauth2/client-metadata.json",
+    "typed": false,
+    "operation_id": null,
+    "action": null,
+    "exposure": null,
+    "summary": null,
+    "tags": []
+  },
+  {
+    "method": "GET",
     "path": "/v1/connectors/workspaces/:workspaceId/catalog",
     "typed": true,
     "operation_id": "connectors.catalog.list",

@@ -273,6 +273,22 @@ test('MCP authorization discovery and dynamic client registration', async () => 
   expect(registered.application.client_id).toBe('issued-client');
 });
 
+test('registerConnectionOAuth2Client: a refused registration rejects without the global error toast', async () => {
+  // Every sign-in start that registers shows the reason itself. A global
+  // toast on top showed the same refusal twice (Figma MCP, 2026-11-29).
+  const errors: unknown[] = [];
+  configureKortix({ backendUrl: 'http://test.local', getToken: async () => 'tok', onError: (e) => errors.push(e) });
+  try {
+    nextResponse = { status: 400, body: { error: 'The authorization server refused the OAuth2 client registration (403): provider_error' } };
+    await expect(
+      registerConnectionOAuth2Client('P1', 'connection-1', { registration_endpoint: 'https://auth.example.test/register' }),
+    ).rejects.toThrow('refused the OAuth2 client registration');
+    expect(errors).toHaveLength(0);
+  } finally {
+    configureKortix({ backendUrl: 'http://test.local', getToken: async () => 'tok' });
+  }
+});
+
 test('a catalogue app on a Kortix OAuth client: discovery says kortix_client, registration sends no endpoint', async () => {
   nextResponse = {
     status: 200,

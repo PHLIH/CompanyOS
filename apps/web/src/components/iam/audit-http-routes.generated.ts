@@ -370,6 +370,7 @@ const AUDIT_HTTP_ROUTE_KEYS = [
   "GET|v1|connectors|connect-status",
   "GET|v1|connectors|connectors",
   "GET|v1|connectors|oauth2|callback",
+  "GET|v1|connectors|oauth2|client-metadata.json",
   "POST|v1|connectors|projects|:workspaceId|attachments",
   "POST|v1|connectors|projects|:workspaceId|call",
   "GET|v1|connectors|projects|:workspaceId|catalog",

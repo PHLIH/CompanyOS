@@ -33,6 +33,7 @@
   "GET /v1/billing/account/deletion-status": "retired route: answers 410 ENDPOINT_RETIRED and runs no other code (routes/retired.ts)",
   "GET /v1/billing/proration-preview": "retired route: answers 410 ENDPOINT_RETIRED and runs no other code (routes/retired.ts)",
   "GET /v1/connectors/oauth2/callback": "OAuth 2.0 redirection endpoint (RFC 6749 section 3.1.2): the provider redirects the browser here with code and state; no client calls it",
+  "GET /v1/connectors/oauth2/client-metadata.json": "OAuth client ID metadata document: a provider's authorization server fetches it to read Kortix's client; no client calls it",
   "GET /v1/docs": "Scalar HTML page that renders /v1/openapi.json, not a Kortix operation",
   "GET /v1/generation": "retired route (routes/retired.ts): answers 410 Gone to old clients; no operation behind it",
   "GET /v1/git/:project/info/refs": "git smart-HTTP ref discovery: the git client speaks this protocol, no generated client can call it",

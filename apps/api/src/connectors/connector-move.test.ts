@@ -106,3 +106,7 @@ describe('rewriteComposioTriggers', () => {
   });
 });
 
+test('a Figma connector has no MCP server to move to: Figma refuses Kortix sign-in there', () => {
+  expect(mcpAppForMovedApp('composio', 'figma')).toBeNull();
+  expect(mcpAppForMovedApp('pipedream', 'figma')).toBeNull();
+});

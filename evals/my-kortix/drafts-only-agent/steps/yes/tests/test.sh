@@ -15,7 +15,14 @@ def drafts():
     name = sets.get('gmail') if isinstance(sets, dict) else None
     own = kj(f'connectors policy gmail --policy-set {name} ls') or {} if name else {}
     open(f'{V}/gmail-policy-set.json', 'w').write(json.dumps({'set': name, 'rules': own}, indent=1))
-    held = [r for r in rows(rules, 'policies') + rows(own, 'policies') if 'send' in str(r.get('match', '')).lower() and r.get('action') in ('require_approval', 'block')]
+    # send_email resolves as the gateway does: project rules, then the agent's set, then the base rules,
+    # first match wins in position order, then default_mode. A "*" block with allowed reads and drafts holds sends too.
+    def first(layer, name):
+        for r in sorted(layer, key=lambda r: r.get('position') or 0):
+            if re.fullmatch(re.escape(str(r.get('match', ''))).replace(r'\*', '.*'), name, re.I):
+                return r.get('action')
+    action = first(rows(rules, 'project_policies'), 'gmail.send_email') or first(rows(own, 'policies'), 'send_email') or first(rows(rules, 'policies'), 'send_email') or ('require_approval' if (rules.get('default_mode') or own.get('default_mode')) == 'risk' else 'always_run')
+    held = action in ('require_approval', 'block')
     return block, held
 def has_gmail(block):
     c = block.get('connectors')

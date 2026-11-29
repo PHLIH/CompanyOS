@@ -1533,14 +1533,14 @@ My Kortix, the built-in agent, has nine more tools. Eight run the in-sandbox `ko
 | `kortix_agents` | `list`, `models`, `get`, `create`, `update`, `set_access` | `kortix agents ls`, `models ls`, `agents config`, `agents scope` |
 | `kortix_sessions` | `list`, `read`, `message`, `stop` | `kortix sessions ls`, `sessions log`, `sessions chat --queue`, `sessions stop` |
 | `kortix_schedules` | `follow_up`, `wake_on`, `events`, `list`, `create`, `automate`, `test`, `runs`, `pause`, `resume`, `remove` (alias `delete`), `run_now` | `kortix loop`, `triggers add --on …`, `triggers events --connector`, `triggers ls` and `loops ls`, `triggers add --runtime`, `triggers add <slug> --apply`, `triggers fire --dry-run`, `triggers runs`, `triggers pause/resume/rm/run` |
-| `kortix_connectors` | `list`, `find`, `add`, `connect`, `secret` | `kortix connectors ls`, `connectors catalog`, `connectors catalog install`, `connectors connect`, `secrets request` |
+| `kortix_connectors` | `list`, `find`, `add`, `connect`, `secret` | `kortix connectors ls`, `connectors catalog`, `connectors catalog install`, `connectors connect`, `secrets ls` and `secrets request` (an already saved key returns who it reaches, not a new link) |
 | `kortix_people` | `list`, `pending`, `invite`, `set_role`, `remove` | `kortix access ls`, `access pending`, `access invite`, `access grant`, `access revoke` |
 | `kortix_access` | `me`, `who_can_grant` | `kortix whoami`, `kortix access ls` |
 | `kortix_usage` | `summary`, `top_sessions` | `kortix billing costs` |
 | `kortix_change_requests` | `list`, `get`, `merge`, `close` | `kortix cr ls --limit --cursor`, `cr show`, `cr diff`, `cr merge`, `cr close` |
 | `kortix_memory` | `list`, `view`, `save`, `delete` | No CLI: `/v1/workspaces/:id/memory/me/agent/mykortix`. See [My Kortix memory](#my-kortix-memory). |
 
-- **`kortix_schedules`.** `follow_up`, `wake_on`, `list`, `create`, `pause`, `resume`, `remove` and `run_now` change runtime rows that apply at once, with no change to the workspace files. `automate` writes a standing trigger to `kortix.yaml` on the default branch, for a schedule, a webhook, a connector event or an App event. `test` runs it with a sample payload and fires nothing. `runs` lists its recent runs.
+- **`kortix_schedules`.** `follow_up`, `wake_on`, `list`, `create`, `pause`, `resume`, `remove` and `run_now` change runtime rows that apply at once, with no change to the workspace files. `automate` writes a standing trigger to `kortix.yaml` on the default branch, for a schedule, a webhook, a connector event or an App event. `test` runs it with a sample payload and fires nothing. `run_now` waits up to 2.5 minutes for the run it starts and returns the outcome and what the run's session answered. `runs` lists the recent runs, with the last answer of the three newest.
 - **`kortix_change_requests` `list`** returns one page, newest first: `limit` (default 50, at most 100) and `cursor`. `data` has `count`, `truncated` and `next_cursor`; pass `next_cursor` back as `cursor` for the next page. A page also stops before its rows pass 36 KB, so the output is always whole JSON.
 - **`kortix_agents` `models`** lists the models the session can run now. `data.offered` is the count of every model the workspace offers, the enabled set `kortix models ls` lists. `data.not_runnable` names the offered models that need a provider connected first. `data.default` is the workspace default, with `default_runnable`.
 - **Permissions.** Each tool acts with the session token, so Kortix checks every action against the person's own workspace role. A refusal comes back as `error.kind: "denied"` with `error.grantors`: the workspace managers, workspace owners and admins who can grant it. The card shows them.
@@ -9496,6 +9496,21 @@ and `switch [session-id] <model> --prompt "Continue verification" --idempotency-
 The new verbs default to `KORTIX_SESSION_ID`. The existing `sessions model <session-id> <model>` remains supported.
 Never send a peer message to yourself to continue a model switch.
 
+
+### Session inventory permission
+
+Grant `session.list` in an agent's `kortix_permissions` to enumerate live sessions in its own workspace:
+
+```yaml
+agents:
+  observer:
+    prompt: Inspect session inventory.
+    kortix_permissions: [session.list]
+```
+
+`project.session.list` and `workspace.session.list` name the same permission. The agent's IAM ceiling must also allow it when a custom role is bound. The permission does not cross the credential's project/workspace or account boundary.
+
+Use `kortix sessions ls` or `GET /v1/projects/<workspace_id>/sessions`. Follow the response's `X-Next-Cursor` header as `cursor` to read subsequent pages. Existing filters still apply. Unrelated sessions are inventory entries only: `can_access` is false and conversation names, prompts, labels and metadata stay redacted. This grant does not permit transcript reads, session prompts, lifecycle changes, sharing changes, deleted-session recovery, or access to another workspace. Those operations retain their existing permissions and session visibility checks. Agents without this grant retain their existing enumeration behavior.
 
 ### Permission group wildcards
 

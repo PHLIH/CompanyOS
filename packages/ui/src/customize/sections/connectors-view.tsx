@@ -2818,7 +2818,7 @@ export function SetCredentialModal({
           </div>
         ) : plan.kind === 'client_id_required' ? (
           <BannerAlert variant="default" ><BannerAlertTitle>{tI18nHardcoded.raw('i18nComplete.textcb7c06207756')}</BannerAlertTitle><BannerAlertDescription>
-            {tI18nHardcoded.raw('i18nComplete.text0dbb23e7febb')}
+            {plan.reason ?? tI18nHardcoded.raw('i18nComplete.text0dbb23e7febb')}
           </BannerAlertDescription></BannerAlert>
         ) : plan.kind === 'manual' && !manualSetup ? (
           <BannerAlert variant="default" ><BannerAlertTitle>{tI18nHardcoded.raw('i18nComplete.texteb99bb9a22f3')}</BannerAlertTitle><BannerAlertDescription>

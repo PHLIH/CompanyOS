@@ -943,6 +943,7 @@ describe('connection owner authorization over HTTP', () => {
           scopes: discovery.scopes,
         },
         callbackUrl: 'https://api.example.test/v1/connectors/oauth2/callback',
+        clientMetadataUrl: 'https://api.example.test/v1/connectors/oauth2/client-metadata.json',
         createdBy: ALICE,
       },
       { fetchImpl },

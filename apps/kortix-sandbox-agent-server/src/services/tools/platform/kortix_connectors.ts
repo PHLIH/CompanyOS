@@ -164,7 +164,37 @@ interface SecretLink {
  * `kortix secrets request` in the shell and copy its ~600-character link into the reply:
  * one cut it short, another left it out (secret-request, 2026-11-28).
  */
-async function secret(names: string[], forConnector: boolean, context: PlatformToolContext) {
+type SavedSecret = { identifier?: string; name?: string; configured?: boolean; shared_with?: string[]; reaches_scheduled_runs?: boolean }
+
+/**
+ * A key that is already saved needs no new link. Agent Evals on dev: a schedule could not see a key the
+ * person had saved for themselves alone, and My Kortix minted a link to save it again instead of reading
+ * who the key reaches. A new value would not reach the schedule either: only sharing it does.
+ */
+async function alreadySaved(names: string[], context: PlatformToolContext) {
+  const ls = await cliJson<{ secrets?: SavedSecret[] }>(['secrets', 'ls', '--json'], context)
+  if ('error' in ls) return null
+  const wanted = new Set(names.map((name) => name.toUpperCase()))
+  const saved = (ls.value.secrets ?? []).filter((s) => s.configured && wanted.has(String(s.identifier ?? s.name ?? '').toUpperCase()))
+  if (saved.length === 0) return null
+  const label = saved.map((s) => s.identifier ?? s.name).join(', ')
+  const peopleOnly = saved.filter((s) => s.reaches_scheduled_runs === false)
+  const subtitle = peopleOnly.length
+    ? `${label} is saved, shared only with ${peopleOnly.flatMap((s) => s.shared_with ?? []).join(', ') || 'specific people'}: a schedule or an automation never receives it, and a new value would not either. Sharing it with the agent that runs it does (kortix secrets share <NAME> --user <each person it has> --agent <agent>): that is an access change, so ask first. To replace the value itself, call secret again with replace: true.`
+    : `${label} is saved: no link is needed. To replace the value, call secret again with replace: true.`
+  return ok(
+    TOOL,
+    'secret',
+    { title: `${label} is already saved`, subtitle, status: 'done' },
+    { names, minted: false, already_saved: saved.map((s) => ({ name: s.identifier ?? s.name, shared_with: s.shared_with ?? [], reaches_scheduled_runs: s.reaches_scheduled_runs ?? null })) },
+  )
+}
+
+async function secret(names: string[], forConnector: boolean, replace: boolean, context: PlatformToolContext) {
+  if (!replace) {
+    const existing = await alreadySaved(names, context)
+    if (existing) return existing
+  }
   const read = await cliJson<SecretLink>(['secrets', 'request', ...names, ...(forConnector ? ['--scope', 'connector'] : []), '--json'], context)
   if ('error' in read) return fail(TOOL, 'secret', `Could not make the link for ${names.join(', ')}`, read.error, context)
   const link = read.value
@@ -192,7 +222,7 @@ export default {
     '`connect` (slug: get the sign-in link for the person; shared=true makes the sign-in the whole workspace\'s; ' +
     'for_trigger=true when the sign-in is for a trigger, wake-up or other automation: those run only on the shared sign-in, so it mints that one). ' +
     'Mint ONE link per app and end the turn: never a private link first and a shared one after it. ' +
-    '`secret` (names: the key names, e.g. ["ACME_API_KEY"]; for_connector=true for a key only a connector spends): the link where the person saves a key they must provide. ' +
+    '`secret` (names: the key names, e.g. ["ACME_API_KEY"]; for_connector=true for a key only a connector spends): the link where the person saves a key they must provide; a key that is already saved returns who it reaches instead (replace=true to replace its value). ' +
     'The card shows the link: never copy it, never mint it in the shell; in a reply without cards (Slack), give data.url exactly. ' +
     'Never ask for a password: the person signs in through the link. To let an agent use a connector, use kortix_agents set_access.',
   parameters: {
@@ -206,6 +236,7 @@ export default {
       for_trigger: { type: 'boolean', description: 'For connect: the sign-in is for a trigger, wake-up or automation. It is then the workspace\'s shared sign-in.' },
       names: { type: 'array', items: { type: 'string' }, description: 'For secret: the key names the person saves at the link (upper case, e.g. ACME_API_KEY).' },
       for_connector: { type: 'boolean', description: 'For secret: the key is spent only by a connector, never read in a session.' },
+      replace: { type: 'boolean', description: 'For secret: mint a link even when the key is already saved, to replace its value. Without it, an already saved key returns who it reaches instead of a link.' },
     },
     required: ['action'],
   },
@@ -219,7 +250,7 @@ export default {
       if (!names.length) return fail(TOOL, action, 'Which key?', { kind: 'invalid', message: 'Pass names, e.g. ["ACME_API_KEY"].' }, context)
       const bad = names.map((name) => cliArgProblem('names', name, 'word')).find(Boolean)
       if (bad) return fail(TOOL, action, 'Which key?', { kind: 'invalid', message: bad }, context)
-      return secret(names, args.for_connector === true, context)
+      return secret(names, args.for_connector === true, args.replace === true, context)
     }
     const field = action === 'find' ? 'query' : action === 'add' ? 'app' : 'slug'
     const bad = text(field) ? cliArgProblem(field, text(field), action === 'find' ? 'text' : 'word') : null

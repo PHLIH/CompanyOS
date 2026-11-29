@@ -1,6 +1,6 @@
 {
   "generatedAt": "static",
-  "count": 1840,
+  "count": 1841,
   "aliases": 720,
   "routes": [
     {
@@ -1636,6 +1636,10 @@
     {
       "method": "GET",
       "path": "/v1/connectors/oauth2/callback"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/connectors/oauth2/client-metadata.json"
     },
     {
       "method": "POST",
