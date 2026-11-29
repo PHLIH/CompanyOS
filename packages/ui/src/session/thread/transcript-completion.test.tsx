@@ -54,27 +54,27 @@ const wrapperOf = (node: ReturnType<typeof findBurst>) => {
   return current;
 };
 
-test('a live turn folds from its first step, and nothing changes at completion (KRTX-5238)', async () => {
+test('a live turn shows its work open from its first step, and nothing changes at completion (KRTX-5238)', async () => {
   await act(async () => { mounted = create(render(true)); });
   const burst = findBurst();
-  expect(workRow().props['aria-expanded']).toBe(false);
-  expect(wrapperOf(burst).props.hidden).toBe(true);
-  await act(async () => mounted?.update(render(false)));
-  expect(findBurst()).toBe(burst);
-  expect(workRow().props['aria-expanded']).toBe(false);
-  expect(wrapperOf(burst).props.hidden).toBe(true);
-  expect(burst.findAllByType(Disclosure)[0].props.open).toBe(false);
-});
-
-test('a row the reader opened while live stays open at completion, its tree as they left it (KRTX-5238)', async () => {
-  await act(async () => { mounted = create(render(true)); });
-  const burst = findBurst();
-  await act(async () => workRow().props.onClick());
-  await act(async () => burst.findAllByType(Disclosure)[0].props.onOpenChange(true));
+  expect(workRow().props['aria-expanded']).toBe(true);
+  expect(wrapperOf(burst).props.hidden).toBe(false);
   await act(async () => mounted?.update(render(false)));
   expect(findBurst()).toBe(burst);
   expect(workRow().props['aria-expanded']).toBe(true);
   expect(wrapperOf(burst).props.hidden).toBe(false);
+  expect(burst.findAllByType(Disclosure)[0].props.open).toBe(false);
+});
+
+test('a row the reader closed while live stays closed at completion, its tree as they left it (KRTX-5238)', async () => {
+  await act(async () => { mounted = create(render(true)); });
+  const burst = findBurst();
+  await act(async () => burst.findAllByType(Disclosure)[0].props.onOpenChange(true));
+  await act(async () => workRow().props.onClick());
+  await act(async () => mounted?.update(render(false)));
+  expect(findBurst()).toBe(burst);
+  expect(workRow().props['aria-expanded']).toBe(false);
+  expect(wrapperOf(burst).props.hidden).toBe(true);
   expect(burst.findAllByType(Disclosure)[0].props.open).toBe(true);
 });
 

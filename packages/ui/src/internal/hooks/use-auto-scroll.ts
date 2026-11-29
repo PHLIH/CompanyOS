@@ -8,6 +8,7 @@ import {
   isAtEnd,
   keyScrollIntentFor,
   prefersReducedMotion,
+  roomUnderSent,
   shouldReleaseFollow,
 } from './use-auto-scroll-physics';
 
@@ -16,23 +17,31 @@ export {
   BOTTOM_GAP_PX,
   CHEVRON_PX,
   OWN_SCROLL_MS,
+  SENT_TOP_PX,
   chevronVisible,
   classifyScrollKey,
   isAtEnd,
   isEditableTarget,
   isSpaceActivatedTarget,
   keyScrollIntentFor,
+  roomUnderSent,
   shouldReleaseFollow,
 } from './use-auto-scroll-physics';
 export type { ScrollKeyIntent } from './use-auto-scroll-physics';
 
 /**
- * useAutoScroll — the session transcript sits on the composer, like a chat.
+ * useAutoScroll — the session transcript, the way ChatGPT and Claude.ai move it.
  *
- * THE END. The content ends with a fixed gap (`BOTTOM_GAP_PX`, `spacerElRef`) and nothing else:
- * no room that grows while the agent works and shrinks when it stops, so nothing above the end
- * moves at a turn start, a turn end, a send, or a report from another agent. Content only grows
- * at the end; a following viewport keeps the end in view.
+ * THE SEND. A message the person sends glides to the top of the viewport, and the reply fills
+ * the empty page under it. The room under the content (`spacerElRef`, `roomUnderSent`) is one
+ * viewport minus everything from the sent message down: as the reply grows, the room shrinks by
+ * the same amount, so nothing on screen moves until the reply fills the page; from there the
+ * viewport follows the end. The room belongs to the sent message, not to the agent being busy:
+ * a turn start, a turn end, a folded row or a report from another agent never adds or removes
+ * it (KRTX-5238), and it lasts until the next send. Nor does the content under the sent message
+ * ever get shorter until then: a row that leaves the reply (a busy row, a docked card) becomes
+ * room at the end, so no line on screen moves down. A session opened from the list has no sent
+ * message: its content ends with the bottom gap (`BOTTOM_GAP_PX`) and opens at the end.
  *
  * THE RULE — follow. `follow` is true when the reader is at the end. While it is true, every
  * layout change (content grew, a row folded, the viewport resized) puts the viewport back at the
@@ -47,15 +56,21 @@ export type { ScrollKeyIntent } from './use-auto-scroll-physics';
  * reader straight back. Our own writes are tagged, and a scroll whose `scrollHeight` or
  * `clientHeight` changed in the same breath is a clamp, never intent.
  *
- * THE MOTION. Following is an instant write: a smooth one would lag streamed text. The chevron
- * glides to the end once; a change that moves the end during that glide re-aims it.
+ * THE MOTION. Following is an instant write: a smooth one would lag streamed text. A send and
+ * the chevron glide to the end, one `scrollTop` write per frame along an ease-out curve that
+ * re-aims at the end every frame, so content that grows during the glide never stalls it or cuts
+ * it short. (Native smooth scrolling restarts on every re-aim: under a streaming reply it stood
+ * still, then the end of its window jumped the whole way in one frame.) A send's glide starts
+ * when the sent message renders, not at the click.
  *
  * Direct DOM writes only (`el.scrollTop`) — never React state on the hot path. The one piece of
  * state is the chevron.
  */
 
-/** How long the chevron's glide owns the viewport: settles re-aim it instead of cutting it. */
-const GLIDE_MS = 600;
+/** How long a glide to the end takes (a send, the chevron). */
+const GLIDE_MS = 450;
+/** A sent message that never renders (a failed paint) does not hold its glide longer than this. */
+const SENT_WAIT_MS = 1000;
 
 interface UseAutoScrollOptions {
   /** True once the scroll area is mounted with content — the refs are null until then (the
@@ -66,14 +81,15 @@ interface UseAutoScrollOptions {
 interface UseAutoScrollReturn {
   scrollRef: React.RefObject<HTMLDivElement | null>;
   contentRef: React.RefObject<HTMLDivElement | null>;
-  /** The fixed gap under the last turn; the content's only bottom padding. */
+  /** The room under the last turn: one page under a sent message, else the bottom gap. */
   spacerElRef: React.RefObject<HTMLDivElement | null>;
   showScrollButton: boolean;
   /** Go to the end now (instant) and follow from here. */
   scrollToBottom: () => void;
   /** The chevron: glide to the end and follow from here. */
   smoothScrollToAbsoluteBottom: () => void;
-  /** A send: follow from here. The sent message lands at the end, above the composer. */
+  /** A send: the message glides to the top of the viewport, its reply fills the page under it,
+   *  and the viewport follows from there. */
   anchorTurn: (turnId: string) => void;
   /** Open at the TOP and stay there (a sub-session viewed from its start): follow is off until
    *  the reader comes to the end themselves. */
@@ -92,8 +108,19 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
 
   /** THE RULE's one bit. Starts true: a session opens at its end. */
   const followRef = useRef(true);
-  /** Until when the chevron's glide owns the viewport. */
-  const glideUntilRef = useRef(0);
+  /** The message sent from here: the room under the content keeps it at the top. Found by its
+   *  `data-turn-id` once it renders, then held by element, so a re-minted id keeps it. */
+  const sentIdRef = useRef<string | null>(null);
+  const sentElRef = useRef<HTMLElement | null>(null);
+  /** The tallest the content under the sent message has been, room included: it never shrinks
+   *  until the next send, so a row that leaves the reply turns into room at the end instead of
+   *  moving every line on screen down. Held for one element: a new one starts from zero. */
+  const heldRef = useRef<{ sent: HTMLElement | null; total: number }>({ sent: null, total: 0 });
+  /** The glide in flight: where it started and when (the first frame's time), or null. */
+  const glideRef = useRef<{ from: number; start: number | null } | null>(null);
+  const glideFrameRef = useRef(0);
+  /** A send waits to glide until its message renders: since when, or null. */
+  const sendWaitRef = useRef<number | null>(null);
   /** Until when a `scroll` event is OUR OWN write rather than something that moved the viewport
    *  out from under us (`shouldReleaseFollow`). A window, not a boolean: a `scrollTop` write is
    *  delivered as an event on a later frame. */
@@ -113,22 +140,84 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
     }
   }, []);
 
-  /** Put a following viewport at the end. */
-  const settle = useCallback(() => {
+  /** The sent message's element, or null when none is on screen. */
+  const sentElement = useCallback((): HTMLElement | null => {
+    const held = sentElRef.current;
+    if (held?.isConnected) return held;
+    const id = sentIdRef.current;
+    const turns = id ? contentRef.current?.querySelectorAll<HTMLElement>('[data-turn-id]') : undefined;
+    sentElRef.current = Array.from(turns ?? []).find((turn) => turn.dataset.turnId === id) ?? null;
+    return sentElRef.current;
+  }, []);
+
+  /** Size the room under the content (`roomUnderSent`). */
+  const sizeRoom = useCallback(() => {
     const el = scrollRef.current;
     const spacer = spacerElRef.current;
-    if (spacer && spacer.style.height !== `${BOTTOM_GAP_PX}px`) spacer.style.height = `${BOTTOM_GAP_PX}px`;
-    if (!el || !followRef.current) return;
-    const end = el.scrollHeight - el.clientHeight;
-    if (Math.abs(el.scrollTop - end) <= 0.5) return;
-    if (performance.now() < glideUntilRef.current) {
-      markOwnScroll(GLIDE_MS);
-      el.scrollTo({ top: end, behavior: 'smooth' });
+    if (!spacer) return;
+    const sent = el ? sentElement() : null;
+    const tail = sent ? spacer.getBoundingClientRect().top - sent.getBoundingClientRect().top : null;
+    const held = heldRef.current;
+    if (held.sent !== sent) heldRef.current = { sent, total: 0 };
+    let room = roomUnderSent({ viewport: el?.clientHeight ?? 0, tail });
+    if (tail !== null) {
+      room = Math.max(room, heldRef.current.total - tail);
+      heldRef.current.total = Math.max(heldRef.current.total, tail + room);
+    }
+    if (spacer.style.height !== `${room}px`) spacer.style.height = `${room}px`;
+  }, [sentElement]);
+
+  const stopGlide = useCallback(() => {
+    glideRef.current = null;
+    sendWaitRef.current = null;
+    if (glideFrameRef.current) cancelAnimationFrame(glideFrameRef.current);
+    glideFrameRef.current = 0;
+  }, []);
+
+  /** Glide to the end over `GLIDE_MS`, re-aiming every frame; reduced motion goes at once. */
+  const glide = useCallback(() => {
+    const el = scrollRef.current;
+    stopGlide();
+    if (!el) return;
+    if (prefersReducedMotion()) {
+      markOwnScroll(OWN_SCROLL_MS);
+      el.scrollTop = el.scrollHeight - el.clientHeight;
       return;
     }
+    const current = { from: el.scrollTop, start: null as number | null };
+    glideRef.current = current;
+    const step = (now: number) => {
+      if (glideRef.current !== current) return;
+      current.start ??= now;
+      const progress = Math.min(1, (now - current.start) / GLIDE_MS);
+      const eased = 1 - (1 - progress) ** 3;
+      const end = el.scrollHeight - el.clientHeight;
+      markOwnScroll(OWN_SCROLL_MS);
+      el.scrollTop = current.from + (end - current.from) * eased;
+      if (progress < 1) glideFrameRef.current = requestAnimationFrame(step);
+      else glideRef.current = null;
+    };
+    glideFrameRef.current = requestAnimationFrame(step);
+  }, [stopGlide, markOwnScroll]);
+
+  /** Size the room, then put a following viewport at the end. */
+  const settle = useCallback(() => {
+    sizeRoom();
+    const el = scrollRef.current;
+    if (!el || !followRef.current) return;
+    // A send glides once its message renders.
+    const waitedSince = sendWaitRef.current;
+    if (waitedSince !== null) {
+      if (sentElement() || performance.now() - waitedSince > SENT_WAIT_MS) glide();
+      return;
+    }
+    // A glide in flight re-aims at the end on its next frame.
+    if (glideRef.current) return;
+    const end = el.scrollHeight - el.clientHeight;
+    if (Math.abs(el.scrollTop - end) <= 0.5) return;
     markOwnScroll(OWN_SCROLL_MS);
     el.scrollTop = end;
-  }, [markOwnScroll]);
+  }, [sizeRoom, sentElement, glide, markOwnScroll]);
 
   const goToEnd = useCallback(
     (behavior: ScrollBehavior, why: string) => {
@@ -136,32 +225,45 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
       setFollow(true, why);
       setShowScrollButton(false);
       if (!el) return;
-      const end = el.scrollHeight - el.clientHeight;
-      if (behavior === 'smooth' && !prefersReducedMotion()) {
-        glideUntilRef.current = performance.now() + GLIDE_MS;
-        markOwnScroll(GLIDE_MS);
-        el.scrollTo({ top: end, behavior: 'smooth' });
+      // Size the room first: the end is where the content ends with it.
+      sizeRoom();
+      if (behavior === 'smooth') {
+        glide();
         return;
       }
-      glideUntilRef.current = 0;
+      stopGlide();
       markOwnScroll(OWN_SCROLL_MS);
-      el.scrollTop = end;
+      el.scrollTop = el.scrollHeight - el.clientHeight;
     },
-    [setFollow, markOwnScroll],
+    [setFollow, markOwnScroll, sizeRoom, glide, stopGlide],
   );
 
   const scrollToBottom = useCallback(() => goToEnd('auto', 'end'), [goToEnd]);
   const smoothScrollToAbsoluteBottom = useCallback(() => goToEnd('smooth', 'chevron'), [goToEnd]);
-  const anchorTurn = useCallback(() => goToEnd('auto', 'send'), [goToEnd]);
+  const anchorTurn = useCallback(
+    (turnId: string) => {
+      sentIdRef.current = turnId;
+      sentElRef.current = null;
+      stopGlide();
+      setFollow(true, 'send');
+      setShowScrollButton(false);
+      sendWaitRef.current = performance.now();
+      // Already rendered (a retry of a bubble on screen): glide now.
+      settle();
+    },
+    [stopGlide, setFollow, settle],
+  );
   const startAtTop = useCallback(() => {
     const el = scrollRef.current;
     setFollow(false, 'start-at-top');
     if (el) {
-      glideUntilRef.current = 0;
+      stopGlide();
       markOwnScroll(OWN_SCROLL_MS);
       el.scrollTop = 0;
     }
-  }, [setFollow, markOwnScroll]);
+  }, [setFollow, markOwnScroll, stopGlide]);
+
+  useEffect(() => stopGlide, [stopGlide]);
 
   // ── Layout observers: content + viewport → settle ──────────────────────
   useLayoutEffect(() => {
@@ -185,7 +287,7 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
 
     const leaveEnd = (why: string) => {
       if (!followRef.current) return;
-      glideUntilRef.current = 0;
+      stopGlide();
       setFollow(false, why);
     };
     const updateChevron = () => {
@@ -193,7 +295,7 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
         setShowScrollButton(false);
         return;
       }
-      setShowScrollButton(chevronVisible(distanceFromEnd(el) - BOTTOM_GAP_PX));
+      setShowScrollButton(chevronVisible(distanceFromEnd(el) - (spacerElRef.current?.offsetHeight ?? BOTTOM_GAP_PX)));
     };
     const maybeResume = (why: string) => {
       if (isAtEnd(distanceFromEnd(el))) {
@@ -260,7 +362,9 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
       if (
         shouldReleaseFollow({
           following: followRef.current,
-          ours: performance.now() < ownScrollUntilRef.current,
+          // A glide writes every frame, and a busy main thread can deliver one of its scroll
+          // events after the write's window: the glide's frames are ours while it runs.
+          ours: performance.now() < ownScrollUntilRef.current || glideRef.current !== null || sendWaitRef.current !== null,
           geometryChanged,
           distanceFromEnd: distanceFromEnd(el),
         })
@@ -288,7 +392,7 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
       document.removeEventListener('keydown', onKeyDown, { capture: true });
       el.removeEventListener('scroll', onScroll);
     };
-  }, [goToEnd, hasContent, setFollow]);
+  }, [goToEnd, hasContent, setFollow, stopGlide]);
 
   return {
     scrollRef,

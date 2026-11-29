@@ -5,22 +5,28 @@ import { Window } from 'happy-dom';
 import { useAutoScroll } from '@kortix/ui/internal/hooks/use-auto-scroll';
 
 /**
- * The transcript sits on the composer (KRTX-5238), through the real hook: the gap under the
- * last turn is one fixed value, so nothing above it moves when the agent starts or stops, when
- * a person sends, or when another agent reports. The old hook sized a room under the newest
- * turn (viewport − turn height) that appeared while the agent worked and vanished when it
- * stopped: the reported jumping.
+ * A sent message sits at the top of the viewport with its reply filling the page under it, the
+ * way ChatGPT and Claude.ai move a chat (KRTX-5238), through the real hook. The room under the
+ * content belongs to the sent message, never to the agent being busy: the old hook sized a room
+ * that appeared while the agent worked and vanished when it stopped, the reported jumping.
  */
 
 const win = new Window({ width: 1000, height: 600 });
+let frames: ((t: number) => void)[] = [];
+/** Run the queued animation frames at each time (ms), in order. */
+const runFrames = (...times: number[]) => {
+  for (const t of times) {
+    const due = frames;
+    frames = [];
+    act(() => due.forEach((cb) => cb(t)));
+  }
+};
 Object.defineProperties(globalThis, {
   window: { value: win, configurable: true },
   document: { value: win.document, configurable: true },
+  // Frames run only when a test runs them (`runFrames`), at the times it names.
   requestAnimationFrame: {
-    value: (cb: (t: number) => void) => {
-      cb(0);
-      return 0;
-    },
+    value: (cb: (t: number) => void) => frames.push(cb),
     configurable: true,
   },
   cancelAnimationFrame: { value: () => {}, configurable: true },
@@ -127,11 +133,11 @@ function spacerHeight(): string | null {
 afterEach(async () => {
   await act(async () => root.render(null));
   autoRef = null;
+  frames = [];
 });
 
-describe('the transcript sits on the composer: one fixed gap under the last turn', () => {
-  test('a short newest turn gets no room under it, only the 24 px gap', () => {
-    // A 40 px newest turn in a 600 px viewport: the old room was 600 − 40 − 24 = 536 px.
+describe('a sent message sits at the top, its reply fills the page under it', () => {
+  test('a session opened from the list ends with the 24 px gap only', () => {
     mount([
       { id: 'u0', top: 0, height: 400 },
       { id: 'u1', top: 400, height: 40 },
@@ -139,24 +145,80 @@ describe('the transcript sits on the composer: one fixed gap under the last turn
     expect(spacerHeight()).toBe('24px');
   });
 
-  test('the gap does not change with the newest turn: a send, a report, a turn end', () => {
-    mount([{ id: 'u0', top: 0, height: 100 }]);
-    expect(spacerHeight()).toBe('24px');
+  test('a send leaves one page under the sent message: 600 − 16 − 40 = 544 px', () => {
     mount([
-      { id: 'u0', top: 0, height: 100 },
-      { id: 'u1', top: 100, height: 300 },
-      { id: 'report', top: 400, height: 20, continues: true },
+      { id: 'u0', top: 0, height: 400 },
+      { id: 'u1', top: 400, height: 40 },
+    ]);
+    act(() => autoRef?.anchorTurn('u1'));
+    expect(spacerHeight()).toBe('544px');
+  });
+
+  test('the room shrinks as the reply grows, so the content height and the screen stay put', () => {
+    const rows = [
+      { id: 'u0', top: 0, height: 400 },
+      { id: 'u1', top: 400, height: 40 },
+    ];
+    mount(rows);
+    act(() => autoRef?.anchorTurn('u1'));
+    expect(spacerHeight()).toBe('544px');
+    // The reply streamed 200 px, the turn ended, another agent's report folded in under it.
+    mount([
+      { id: 'u0', top: 0, height: 400 },
+      { id: 'u1', top: 400, height: 240 },
+      { id: 'report', top: 640, height: 20, continues: true },
+    ]);
+    expect(spacerHeight()).toBe('324px');
+  });
+
+  test('content under the sent message never gets shorter: a row that leaves becomes room', () => {
+    mount([
+      { id: 'u0', top: 0, height: 400 },
+      { id: 'u1', top: 400, height: 900 },
+    ]);
+    act(() => autoRef?.anchorTurn('u1'));
+    // 900 px of reply: more than the page, so only the gap.
+    expect(spacerHeight()).toBe('24px');
+    // A 24 px busy row left the reply: the room takes its place, the content height stays.
+    mount([
+      { id: 'u0', top: 0, height: 400 },
+      { id: 'u1', top: 400, height: 876 },
+    ]);
+    expect(spacerHeight()).toBe('48px');
+    // The reply grows again: the room gives the space back first.
+    mount([
+      { id: 'u0', top: 0, height: 400 },
+      { id: 'u1', top: 400, height: 1000 },
     ]);
     expect(spacerHeight()).toBe('24px');
   });
 
-  test('a send puts the viewport at the end in one instant write', () => {
+  test('a reply longer than the page leaves only the gap, and the viewport glides to the end', () => {
     const { scroll } = mount([{ id: 'u0', top: 0, height: 2000 }], 600, 2000);
-    let glides = 0;
-    Object.defineProperty(scroll, 'scrollTo', { value: () => (glides += 1), configurable: true });
     act(() => autoRef?.anchorTurn('u0'));
-    expect((scroll as HTMLElement).scrollTop).toBe(1400);
-    expect(glides).toBe(0);
+    expect(spacerHeight()).toBe('24px');
     expect((scroll as HTMLElement).dataset.follow).toBe('true');
+    runFrames(0, 225, 450);
+    expect((scroll as HTMLElement).scrollTop).toBe(1400);
+  });
+
+  test('the send glide eases toward the end and re-aims when the end moves mid-glide', () => {
+    const { scroll } = mount([{ id: 'u0', top: 0, height: 2000 }], 600, 2000);
+    const el = scroll as HTMLElement;
+    act(() => autoRef?.anchorTurn('u0'));
+    runFrames(0, 225);
+    // Halfway in time is 87.5% of the way on the ease-out curve: 1400 × 0.875.
+    expect(el.scrollTop).toBe(1225);
+    // The reply grew 300 px during the glide: it lands on the new end, not the old one.
+    Object.defineProperty(scroll, 'scrollHeight', { value: 2300, configurable: true });
+    runFrames(450);
+    expect(el.scrollTop).toBe(1700);
+  });
+
+  test('the send glide waits for the sent message to render', () => {
+    const { scroll } = mount([{ id: 'u0', top: 0, height: 2000 }], 600, 2000);
+    act(() => autoRef?.anchorTurn('later'));
+    runFrames(0, 450);
+    expect((scroll as HTMLElement).scrollTop).toBe(0);
   });
 });

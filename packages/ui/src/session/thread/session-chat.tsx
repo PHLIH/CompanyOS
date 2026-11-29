@@ -105,6 +105,8 @@ import {
   turnRendersQueued,
   workingTurnDrawsBusyRow,
   type WorkingTurnResolution,
+  type SessionMessageAuthor,
+  type SessionTurnOutcome,
 } from '@kortix/sdk';
 
 import { ChangeRequestDetailDialog } from '../../files/project/components/change-request-detail-dialog';
@@ -480,6 +482,13 @@ const TRANSCRIPT_THROTTLE_MS = 50;
 const DETACHED_SESSION_MESSAGES = { projectId: '', sessionId: '', runtimeSessionId: null };
 
 const NO_FULL_TEXTS: ReadonlyMap<string, string> = new Map();
+/** The same sender: every field equal (an author is one flat record). */
+function sameAuthor(a: SessionMessageAuthor, b: SessionMessageAuthor): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].every((key) => (a as Record<string, unknown>)[key] === (b as Record<string, unknown>)[key]);
+}
+/** A turn the control plane recorded no ending for. One object, so its rows never re-render for it. */
+const NO_TURN_OUTCOME: SessionTurnOutcome = {};
 
 /** The composer notice in the host's words (`TranscriptRows.notices`), else the SDK's. */
 function hostNotice(notice: string | null, notices: TranscriptRows['notices']): string | null {
@@ -798,6 +807,16 @@ export function SessionChat({
   // Wire ids this tab sent. Their recorded author arrives a moment after the
   // bubble paints, so the viewer's avatar stands in until then.
   const sentHereIds = useRef(new Set<string>());
+  // Each turn's author, held while its fields stay the same: every authors read and every send
+  // rebuilds the author objects, and a new object re-rendered every row (KRTX-5238).
+  const heldAuthors = useRef(new Map<string, SessionMessageAuthor>());
+  const heldAuthor = (turnId: string, author: SessionMessageAuthor | undefined) => {
+    if (!author) return author;
+    const held = heldAuthors.current.get(turnId);
+    if (held && sameAuthor(held, author)) return held;
+    heldAuthors.current.set(turnId, author);
+    return author;
+  };
   const Link = useUiLink();
   // Only a user message adds an author, so only user messages key the refetch.
   const userMessageIds = useMemo(
@@ -1694,7 +1713,7 @@ export function SessionChat({
   // ~125 ms setup never freezes a streaming reply (see `warmHighlighter`).
   useEffect(() => warmHighlighter(), []);
 
-  // ---- Auto-scroll: see use-auto-scroll.ts (the transcript sits on the composer + follow) ----
+  // ---- Auto-scroll: see use-auto-scroll.ts (a sent message sits at the top + follow) ----
   const messageCount = messages?.length ?? 0;
   const {
     scrollRef,
@@ -2513,6 +2532,30 @@ export function SessionChat({
   // on its last turn, and every answer stays in view under it (KRTX-4732). The main transcript
   // only: a messages-only thread already hides notices.
   const agentRunLayout = useAgentRunLayout(turns, transcriptRows);
+  // Each turn reads only its own ending (`turnEndNotice` matches by message id): a row gets its
+  // slice of the control plane's reading, and every other row one empty object that never
+  // changes. The whole reading on every row re-rendered the whole transcript at every refetch.
+  const outcomeByTurn = useMemo(() => {
+    const outcome =
+      modelErrorReset?.sessionId === sessionId
+        ? {
+            ...turnOutcome,
+            recent_failures: turnOutcome.recent_failures?.filter((failure) => !failurePredatesModelChange(failure.ended_at, modelErrorReset.atMs)),
+            last_ended: failurePredatesModelChange(turnOutcome.last_ended?.ended_at, modelErrorReset.atMs) ? undefined : turnOutcome.last_ended,
+          }
+        : turnOutcome;
+    const byTurn = new Map<string, typeof turnOutcome>();
+    const ids = [...(outcome.recent_failures ?? []).map((failure) => failure.message_id), outcome.last_ended?.message_id];
+    for (const id of ids) {
+      if (!id || byTurn.has(id)) continue;
+      byTurn.set(id, {
+        atMs: outcome.atMs,
+        recent_failures: outcome.recent_failures?.filter((failure) => failure.message_id === id),
+        last_ended: outcome.last_ended?.message_id === id ? outcome.last_ended : undefined,
+      });
+    }
+    return byTurn;
+  }, [turnOutcome, modelErrorReset, sessionId]);
   const turnRenderKeys = useMemo(() => {
     const keys = new Map<string, string>();
     const used = new Set<string>();
@@ -4929,6 +4972,8 @@ export function SessionChat({
                           // A queued prompt is not in the runtime transcript yet;
                           // its author still shows (`authorForTurn`).
                           const promptAuthorId = pendingPromptsByMessageId.get(turn.id)?.author_user_id;
+                          // The working turn, or the turn whose agent run still works.
+                          const rowLive = turn.live || !!agentRunLayout.propsOf(turn.id).agentRun?.live;
                           const turnAuthor =
                             authorForTurn(
                               transcriptAuthors,
@@ -4992,7 +5037,7 @@ export function SessionChat({
                                     : 'mt-12'
                               }
                               turn={turn}
-                              author={turnAuthor}
+                              author={heldAuthor(turn.id, turnAuthor)}
                               // Reserve the sender row while the authors load,
                               // for a queued prompt whose sender is known, and
                               // for a live message until its author resolves.
@@ -5006,17 +5051,13 @@ export function SessionChat({
                               }
                               stoppedBy={stoppedByName(messageAuthors, turn.id, viewerId)}
                               servedModel={servedModelOfTurn(modelUsage, turn.id, turns[turnIndex - 1]?.id)}
-                              turnOutcome={modelErrorReset?.sessionId === sessionId ? {
-                                ...turnOutcome,
-                                recent_failures: turnOutcome.recent_failures?.filter((failure) => !failurePredatesModelChange(failure.ended_at, modelErrorReset.atMs)),
-                                last_ended: failurePredatesModelChange(turnOutcome.last_ended?.ended_at, modelErrorReset.atMs) ? undefined : turnOutcome.last_ended,
-                              } : turnOutcome}
+                              turnOutcome={outcomeByTurn.get(turn.id) ?? NO_TURN_OUTCOME}
                               isLast={turn.id === lastUserMessageId}
                               ownsPlan={turn.id === planAnchorId}
                               sessionId={sessionId}
                               projectId={projectId}
                               projectSessionId={projectSessionId}
-                              sessionStatus={sessionStatus}
+                              sessionStatus={rowLive ? sessionStatus : undefined}
                               permissions={pendingPermissions}
                               questions={pendingQuestions}
                               agentNames={agentNames}
@@ -5052,10 +5093,13 @@ export function SessionChat({
                                     ? firstPromptUploadStatus
                                     : undefined
                               }
-                              sessionWorking={lastTurnWorking}
+                              // The session's live state reaches only a live row: a settled turn
+                              // reads none of it, and handing it every row re-rendered them all
+                              // at every status change (KRTX-5238).
+                              sessionWorking={rowLive ? lastTurnWorking : false}
                               isWorkingTurn={turn.live}
-                              suppressBusyIndicator={suppressWorkingTurnBusy}
-                              awaitingUser={awaitingUserInput}
+                              suppressBusyIndicator={rowLive ? suppressWorkingTurnBusy : false}
+                              awaitingUser={rowLive ? awaitingUserInput : false}
                               // An idle send stays in the inbox until delivery,
                               // but nothing runs ahead of it: queued only while
                               // it waits behind a turn (`turnRendersQueued`).
@@ -5192,10 +5236,10 @@ export function SessionChat({
                       )
                     )}
                   </div>
-                  {/* The fixed gap under the last turn (`BOTTOM_GAP_PX`, written by
-                      use-auto-scroll.ts): the transcript sits on the composer, and
-                      nothing above it moves when a turn starts or ends. `print.css`
-                      removes it by `data-scroll-spacer`. */}
+                  {/* The room under the last turn (`roomUnderSent`, written by
+                      use-auto-scroll.ts): one page under a message sent from here,
+                      else the bottom gap. A turn start or end never changes it.
+                      `print.css` removes it by `data-scroll-spacer`. */}
                   <div ref={spacerElRef} data-scroll-spacer />
                 </div>
               </div>

@@ -122,7 +122,7 @@ import { NoticeBatchGroup } from '../turn/notice-batch-group';
 import { PeerMessageRow } from '../turn/peer-message-row';
 import { ParkedAnswerRow, parseParkedQuestionAnswer, type ParkedQuestionAnswer } from '../turn/answered-question-step';
 import { parsePeerMessagePrompt, SPACE_POST_SUMMARY, type PeerMessagePromptInfo } from '@kortix/shared';
-import { ToolPartRenderer, TurnLiveContext } from '../tool/tool-renderers';
+import { AgentWorkingContext, ToolPartRenderer, TurnLiveContext } from '../tool/tool-renderers';
 import {
   ImageGenDigestsContext,
   ImageGenPathsContext,
@@ -1835,12 +1835,18 @@ function TurnToolBlocks(
     () => segments.some((segment) => segment.kind === 'standalone' && toolKind(segment.block.name) === 'task'),
     [segments],
   );
-  const foldRow = !part && (!!split || noticeFold || (fold && working));
   // Text the agent wrote to the person never folds: only its steps do.
   const workSegments = useMemo(
     () => new Set<TurnSegments[number]>((split?.work ?? []).filter((segment) => segment.kind !== 'text' || !segment.block.text.trim())),
     [split],
   );
+  // The row stands from the turn's first step, an agent it started included, and from then on
+  // never leaves: an empty "Working" row before the first step came and went, a reply with no
+  // steps lost it at the end, a turn that only started agents lost it until the first report,
+  // and every line under it moved each time (KRTX-5238). A text block, blank while it starts
+  // streaming, is never a step.
+  const hasStep = startedWork || [...workSegments].some((segment) => segment.kind !== 'text');
+  const foldRow = !part && (hasStep || noticeFold);
   const workContentId = useId();
   // Settled turns only: while the turn runs, the next step has not happened yet.
   const recovered = useMemo(
@@ -2762,15 +2768,31 @@ function SessionTurnImpl(props: SessionTurnProps) {
       ownsPlan={false}
     />
   );
-  // Only the reader opens or closes the fold: no turn start, turn end or report toggles it
-  // (KRTX-5238). A turn that mounted settled renders its work on the first open.
-  const [workOpen, setWorkOpen] = useState(false);
+  // A turn that works on screen shows its work open, so the person sees it happen; a turn that
+  // mounted settled shows it closed and renders it on the first open. After that only the
+  // reader opens or closes the fold: no turn end or report toggles it (KRTX-5238). The first
+  // live frame comes before the first step, so opening there moves nothing on screen.
+  const [workOpen, setWorkOpen] = useState(model.working);
   const [workMounted, setWorkMounted] = useState(model.working);
-  if (model.working && !workMounted) setWorkMounted(true);
+  if (model.working && !workMounted) {
+    setWorkMounted(true);
+    setWorkOpen(true);
+  }
   const toggleWork = useCallback(() => {
     setWorkMounted(true);
     setWorkOpen((open) => !open);
   }, []);
+  // The agents this turn started, by call: still working or not (`AgentWorkingContext`). Until the
+  // first report forms a run, they keep the row on "Working · 0 of 3 agents reported": the turn
+  // that started them ends at once, and "Worked for 15s" read as done while they ran (KRTX-5238).
+  const [agentsWorking, setAgentsWorking] = useState<ReadonlyMap<string, boolean>>(NO_AGENTS);
+  const reportAgentWorking = useCallback((callId: string, working: boolean) => {
+    setAgentsWorking((current) => (current.get(callId) === working ? current : new Map(current).set(callId, working)));
+  }, []);
+  const agentsOut = [...agentsWorking.values()].filter(Boolean).length;
+  const launchLabel = agentsOut
+    ? sessionLogAgentRunLabel({ agents: agentsWorking.size, started: agentsWorking.size, reported: agentsWorking.size - agentsOut, durationMs: null, live: true, stopped: false })
+    : undefined;
   const runWorking = !!agentRun?.live && !!runTurns?.length && !model.working;
   const runContent =
     agentRun && runTurns?.length
@@ -3011,21 +3033,23 @@ function SessionTurnImpl(props: SessionTurnProps) {
           its work and its answer, not under the answer. */}
       <TurnFallbackRows working={model.working} events={props.servedModel?.fallbacks} />
       <GenuiTelemetryContext.Provider value={genuiTelemetry}>
-        <TurnToolBlocks
-          {...props}
-          model={model}
-          segments={turnSegments}
-          conversationDensity={conversationDensity}
-          fold={!answered.shouldUseInlineContent}
-          durationMs={meta.turnDurationMs}
-          workNotice={workNotice}
-          hasRun={!!runContent?.length}
-          runLabel={agentRun ? sessionLogAgentRunLabel(agentRun) : undefined}
-          foldStartedWork={props.foldStartedWork}
-          workOpen={workOpen}
-          workMounted={workMounted}
-          onToggleWork={toggleWork}
-        />
+        <AgentWorkingContext.Provider value={reportAgentWorking}>
+          <TurnToolBlocks
+            {...props}
+            model={model}
+            segments={turnSegments}
+            conversationDensity={conversationDensity}
+            fold={!answered.shouldUseInlineContent}
+            durationMs={meta.turnDurationMs}
+            workNotice={workNotice}
+            hasRun={!!runContent?.length}
+            runLabel={agentRun ? sessionLogAgentRunLabel(agentRun) : launchLabel}
+            foldStartedWork={props.foldStartedWork}
+            workOpen={workOpen}
+            workMounted={workMounted}
+            onToggleWork={toggleWork}
+          />
+        </AgentWorkingContext.Provider>
         <TurnAssistantBlock {...props} model={model} answered={answered} userContent={userContent} tHardcodedUi={tHardcodedUi} />
         {/* The run's report turns, after this turn's answer and in order: each one's report and
             steps fold with this turn's row, its words to the person stay in view (KRTX-4732,
@@ -3047,6 +3071,8 @@ function SessionTurnImpl(props: SessionTurnProps) {
     </div>
   );
 }
+
+const NO_AGENTS: ReadonlyMap<string, boolean> = new Map();
 
 /** A run member's half draws inside its host's fold, which owns the open state. */
 const MEMBER_WORK = { workOpen: true, workMounted: true, onToggleWork: () => {} } as const;

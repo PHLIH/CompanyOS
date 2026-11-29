@@ -200,7 +200,7 @@ describe('agent run fold (KRTX-4732)', () => {
     expect(html({ ...base(anchor), agentRun: live, runTurns, isWorkingTurn: true, sessionWorking: true })).toContain('Working · 2 of 3 agents reported');
   });
 
-  test('live peer activity stays behind the same progress disclosure', async () => {
+  test('live peer activity shows in the open row, and folds behind it when the reader closes it', async () => {
     const live = { ...run, live: true, durationMs: null, reported: 2 };
     await act(async () => {
       mounted = create(
@@ -210,9 +210,33 @@ describe('agent run fold (KRTX-4732)', () => {
       );
     });
     const notice = mounted!.root.find((node) => node.props['data-testid'] === 'peer-message-turn');
-    let wrapper = notice.parent;
-    while (wrapper && !(wrapper.type === 'div' && 'hidden' in wrapper.props)) wrapper = wrapper.parent;
-    expect(wrapper?.props.hidden).toBe(true);
+    const wrapperHidden = () => {
+      let wrapper = notice.parent;
+      while (wrapper && !(wrapper.type === 'div' && 'hidden' in wrapper.props)) wrapper = wrapper.parent;
+      return wrapper?.props.hidden;
+    };
+    expect(wrapperHidden()).toBe(false);
+    const toggle = mounted!.root.findAll(node => node.type === 'button' && node.props['aria-expanded'] !== undefined)[0]!;
+    await act(async () => toggle.props.onClick());
+    expect(wrapperHidden()).toBe(true);
+  });
+
+  test('a turn that ended with its agents still out says Working until they report (KRTX-5238)', async () => {
+    const launched = sessionLogTurns(sessionLogOfV1Rows('p', 'rs', [
+      rows[0]!,
+      { info: assistantInfo('out-a', 'launch', min(0), min(0.1)),
+        parts: [tool('out-a', 1, 'agent', { description: 'Review the draft', subagent_type: 'draft-reviewer' }, { sessionId: child(5), background: true }),
+          textPart('out-a', 'The reviewer is checking the draft.')] } as V1MessageRow,
+    ]).threads[0]!)[0]!;
+    await act(async () => {
+      mounted = create(
+        <QueryClientProvider client={new QueryClient()}>
+          <TranscriptTurnRow {...base(launched)} isWorkingTurn={false} sessionWorking={false} />
+        </QueryClientProvider>,
+      );
+    });
+    const row = mounted!.root.findAll(node => node.type === 'button' && node.props['aria-expanded'] !== undefined)[0]!;
+    expect(row.findByType('span').props.children).toBe('Working · 0 of 1 agent reported');
   });
 
   test('outstanding agents stay visible with work collapsed, then fold after all reports', async () => {
@@ -237,9 +261,10 @@ describe('agent run fold (KRTX-4732)', () => {
       return true;
     };
     expect(draftVisible()).toBe(true);
+    // The reader closes the live row: the agents still working stay in view.
     const toggle = mounted!.root.findAll(node => node.type === 'button' && node.props['aria-expanded'] !== undefined)[0]!;
     await act(async () => toggle.props.onClick());
-    await act(async () => toggle.props.onClick());
+    expect(toggle.props['aria-expanded']).toBe(false);
     expect(draftVisible()).toBe(true);
     const running = mounted!.root.find(node => node.props['data-agent-status'] === 'running');
     let statusAncestor = running.parent;
