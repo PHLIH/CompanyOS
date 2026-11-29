@@ -1012,6 +1012,7 @@ export const AUDIT_ROUTE_LABELS: Readonly<Record<string, AuditRouteLabel | strin
   'PUT /v1/projects/:workspaceId/sessions/:sessionId/group': { action: 'session.group.update', title: 'Moved session to a group' },
   'GET /v1/projects/:workspaceId/session-groups': { action: 'project.session_group.list', title: 'Listed session groups' },
   'POST /v1/projects/:workspaceId/session-groups': { action: 'project.session_group.create', title: 'Created session group' },
+  'POST /v1/projects/:workspaceId/session-groups/:groupId/memory/update': { action: 'project.session_group.memory.update', title: 'Updated space memory' },
   'PUT /v1/projects/:workspaceId/session-groups/:groupId/sharing': { action: 'project.session_group.sharing.update', title: 'Updated session group sharing' },
   'PUT /v1/projects/:workspaceId/session-groups/:groupId/tabs': { action: 'project.session_group.tabs.update', title: 'Updated session group tabs' },
   'PUT /v1/projects/:workspaceId/session-groups/order': { action: 'project.session_group.reorder', title: 'Reordered session groups' },
