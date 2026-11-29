@@ -21,13 +21,16 @@ export type KortixAgentService = (typeof KORTIX_AGENT_SERVICES)[number];
 
 const SERVICE_SET: ReadonlySet<string> = new Set(KORTIX_AGENT_SERVICES);
 
+/** Kortix Toolbox's connector slug: a platform connector in every project (sync.ts). */
+export const TOOLBOX_CONNECTOR_SLUG = 'kortix_toolbox';
+
 /** The connector slug each service installs as. */
 export const KORTIX_AGENT_SLUGS: Record<KortixAgentService, string> = {
   authenticator: 'kortix_agent_authenticator',
   browser: 'kortix_browser',
   kortix: 'kortix',
   phone: 'kortix_phone',
-  toolbox: 'kortix_toolbox',
+  toolbox: TOOLBOX_CONNECTOR_SLUG,
 };
 
 export function kortixAgentMcpUrl(service: KortixAgentService): string {
@@ -45,4 +48,17 @@ export function kortixAgentServiceForUrl(url: string | URL): KortixAgentService 
   if (parsed.origin !== KORTIX_AGENT_MCP_ORIGIN || parsed.search || parsed.hash) return null;
   const service = parsed.pathname.replace(/^\/+|\/+$/g, '');
   return SERVICE_SET.has(service) ? (service as KortixAgentService) : null;
+}
+
+/** The platform connectors in every project (sync.ts `withPlatformConnectors`), by slug. */
+const PLATFORM_CONNECTOR_SERVICES: Readonly<Record<string, KortixAgentService>> = { kortix: 'kortix', [TOOLBOX_CONNECTOR_SLUG]: 'toolbox' };
+
+/**
+ * The kortix.yaml entry a platform connector gets when a person first saves a
+ * rule on it: the slug, provider and server sync uses anyway. Null for any
+ * other slug.
+ */
+export function platformConnectorEntry(slug: string): Record<string, unknown> | null {
+  const service = PLATFORM_CONNECTOR_SERVICES[slug];
+  return service ? { slug, provider: 'mcp', url: kortixAgentMcpUrl(service) } : null;
 }

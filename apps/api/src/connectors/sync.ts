@@ -1,6 +1,6 @@
 import { customMcpIconForSync } from './connector-icons-live';
 import { createHash } from 'node:crypto';
-import { kortixAgentMcpUrl, kortixAgentServiceForUrl } from './kortix-agent/host';
+import { kortixAgentMcpUrl, kortixAgentServiceForUrl, TOOLBOX_CONNECTOR_SLUG } from './kortix-agent/host';
 import { KORTIX_CONNECTOR_SLUG } from '../iam/kortix-rules';
 import { connectorConnections, connectorActions, connectorPolicies, connectorPolicySets, connectors, connectorProjectPolicies, connectorProjectSettings, connectorSyncFences, projectSessionConnectorBindings, tunnelConnections } from '@kortix/db';
 /**
@@ -598,8 +598,8 @@ async function syncProjectConnectorsFenced(
   // (the parser rejects `provider="computer"`). Every existing one stays
   // materialized, which also keeps its native catalog current after a code change.
   const computerSpecs = await existingComputerConnectorSpecs(projectId, declaredSpecs);
-  // The Kortix API is a connector in every project (`kortix`), declared or not.
-  declaredSpecs = withKortixConnector(declaredSpecs);
+  // The platform connectors are in every project (`kortix`, `kortix_toolbox`), declared or not.
+  declaredSpecs = withPlatformConnectors(declaredSpecs);
   const specs = [...declaredSpecs, ...channelSpecs, ...computerSpecs];
   // The summary must agree with `connectors ls` (KRTX-2669): the list applies
   // two hiding predicates (`hideMachinelessComputers` and `hideSupersededSlack`,
@@ -1181,36 +1181,53 @@ const LEGACY_EMPTY_COMPUTER_PROFILE = {
 } as const;
 
 /**
- * `kortix`, the Kortix API as a connector (kortix-agent/kortix.ts), in every
- * project. A kortix.yaml entry with slug `kortix` keeps its rules and policy
- * sets; the server, provider and auth are always Kortix's own.
+ * The platform connectors, in every project, declared or not: `kortix` (the
+ * Kortix API, kortix-agent/kortix.ts) and `kortix_toolbox` (Kortix Toolbox,
+ * kortix-agent/toolbox.ts: web search, page reading, images and paid data
+ * tools; the built-in web tools call it). A kortix.yaml entry with the same
+ * slug keeps its rules and policy sets; the server, provider and auth are
+ * always Kortix's own. A paid catalog call asks a person until a rule says
+ * otherwise.
  */
-export function withKortixConnector(declared: ConnectorSpec[]): ConnectorSpec[] {
-  const own = declared.find((spec) => spec.slug === KORTIX_CONNECTOR_SLUG);
-  const kortix: ConnectorSpec = {
-    slug: KORTIX_CONNECTOR_SLUG,
-    path: own?.path ?? 'platform: kortix',
-    name: 'Kortix',
-    enabled: true,
-    provider: 'mcp',
-    credentialMode: 'shared',
-    authorizationStrategy: 'project',
-    sensitive: false,
-    app: null,
-    account: null,
-    url: kortixAgentMcpUrl('kortix'),
-    transport: 'http',
-    endpoint: null,
-    baseUrl: null,
-    platform: null,
-    spec: null,
-    // The account's minted credential (kortix-agent/state.ts), as every Kortix-built server takes it.
-    auth: { type: 'bearer', in: 'header', name: 'Authorization', prefix: 'Bearer', secret: null },
-    headers: {},
-    policies: own?.policies ?? [],
-    ...(own?.policySets ? { policySets: own.policySets } : {}),
-  };
-  return [...declared.filter((spec) => spec.slug !== KORTIX_CONNECTOR_SLUG), kortix];
+export const PLATFORM_CONNECTORS = [
+  { slug: KORTIX_CONNECTOR_SLUG, service: 'kortix', name: 'Kortix', defaultPolicies: [] as ConnectorSpec['policies'] },
+  {
+    slug: TOOLBOX_CONNECTOR_SLUG,
+    service: 'toolbox',
+    name: 'Kortix Toolbox',
+    defaultPolicies: [{ match: 'call_tool', action: 'require_approval' }] as ConnectorSpec['policies'],
+  },
+] as const;
+
+export function withPlatformConnectors(declared: ConnectorSpec[]): ConnectorSpec[] {
+  const platform = PLATFORM_CONNECTORS.map(({ slug, service, name, defaultPolicies }): ConnectorSpec => {
+    const own = declared.find((spec) => spec.slug === slug);
+    return {
+      slug,
+      path: own?.path ?? `platform: ${slug}`,
+      name,
+      enabled: true,
+      provider: 'mcp',
+      credentialMode: 'shared',
+      authorizationStrategy: 'project',
+      sensitive: false,
+      app: null,
+      account: null,
+      url: kortixAgentMcpUrl(service),
+      transport: 'http',
+      endpoint: null,
+      baseUrl: null,
+      platform: null,
+      spec: null,
+      // The account's minted credential (kortix-agent/state.ts), as every Kortix-built server takes it.
+      auth: { type: 'bearer', in: 'header', name: 'Authorization', prefix: 'Bearer', secret: null },
+      headers: {},
+      policies: own ? own.policies : [...defaultPolicies],
+      ...(own?.policySets ? { policySets: own.policySets } : {}),
+    };
+  });
+  const slugs = new Set<string>(PLATFORM_CONNECTORS.map((c) => c.slug));
+  return [...declared.filter((spec) => !slugs.has(spec.slug)), ...platform];
 }
 
 function computerConnectorSpec(input: {

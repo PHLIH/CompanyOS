@@ -134,7 +134,7 @@ function gatewayAnswer(operation: Operation, result: CallResult): Response {
  */
 async function askThroughGateway(c: Context, operation: Operation, routePath: string): Promise<Response> {
   // Loaded on the ask path only: auth stays free of the connector stack.
-  const [{ resolvePrincipal }, { makeDbGatewayDeps }, { handleCall }, { callPolicySetOf }, { withKortixConnector }] =
+  const [{ resolvePrincipal }, { makeDbGatewayDeps }, { handleCall }, { callPolicySetOf }, { withPlatformConnector }] =
     await Promise.all([
       import('../connectors/http-principal'),
       import('../connectors/db-deps-gateway'),
@@ -173,7 +173,7 @@ async function askThroughGateway(c: Context, operation: Operation, routePath: st
       approvalContext: c.req.header(APPROVAL_CONTEXT_HEADER) ?? null,
       policySet: callPolicySetOf(principal, KORTIX_CONNECTOR_SLUG),
     });
-  return gatewayAnswer(operation, await withKortixConnector(principal.projectId, principal.accountId, KORTIX_CONNECTOR_SLUG, call));
+  return gatewayAnswer(operation, await withPlatformConnector(principal.projectId, principal.accountId, KORTIX_CONNECTOR_SLUG, call));
 }
 
 /**
