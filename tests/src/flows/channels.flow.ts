@@ -27,6 +27,8 @@ import { waitFor } from "../core/poll";
 import { CliSandbox } from "../fixtures/cli";
 import { createDatabaseSession } from "../fixtures/database-project";
 import { lockProjectFirst } from '../fixtures/token-binding-lock';
+import { openWorld } from '../fixtures/agent-principals';
+import type { FlowContext, Principal } from '../core/types';
 
 const UNKNOWN = "00000000-0000-4000-a000-000000000000";
 
@@ -2242,6 +2244,406 @@ flow(
     await ctx.step("a file that is not <slug>.png, or a slug outside [a-z0-9_-], → 404", async () => {
       (await ctx.client.as(ctx.P.ANON).get("/v1/agent-marks/mykortix.jpg")).status(404);
       (await ctx.client.as(ctx.P.ANON).get("/v1/agent-marks/My%20Agent.png")).status(404);
+    });
+  },
+);
+
+// ─── Channels v2: a channel stores its own messages (flag `channels`) ───────
+// Spec: tests/spec/end-to-end.md § Channels v2 (CHN-MSG-*). Source of truth:
+// apps/api/src/channels/kortix/. The People routes act for a person; agents
+// post from their sessions (owned by the agent bridge, not covered here).
+
+const CM = {
+  messages: '/v1/workspaces/:projectId/spaces/:spaceId/messages',
+  thread: '/v1/workspaces/:projectId/spaces/:spaceId/messages/:messageId/thread',
+  message: '/v1/workspaces/:projectId/channel-messages/:messageId',
+  reaction: '/v1/workspaces/:projectId/channel-messages/:messageId/reactions/:emoji',
+  read: '/v1/workspaces/:projectId/spaces/:spaceId/read',
+  readAll: '/v1/workspaces/:projectId/channels/read-all',
+  typing: '/v1/workspaces/:projectId/spaces/:spaceId/typing',
+  overview: '/v1/workspaces/:projectId/channels/overview',
+  inbox: '/v1/workspaces/:projectId/channels/inbox',
+  search: '/v1/workspaces/:projectId/channels/search',
+  stream: '/v1/workspaces/:projectId/channels/stream',
+  direct: '/v1/workspaces/:projectId/spaces/direct',
+  spaces: '/v1/workspaces/:projectId/spaces',
+} as const;
+const cmRoute = (method: string, path: string) => `${method} ${path.replace('/v1/workspaces/:projectId', '/v1/projects/:workspaceId')}`;
+
+interface CMsg {
+  message_id: string;
+  space_id: string;
+  seq: number;
+  thread_root_id: string | null;
+  author_kind: string;
+  author_user_id: string | null;
+  text: string;
+  mentions: { users: string[]; agents: string[]; spaces: string[] };
+  reply_count: number;
+  reply_participants: Array<{ kind: string; id: string }>;
+  reactions: Array<{ emoji: string; count: number; user_ids: string[] }>;
+  client_id: string | null;
+  edited_at: string | null;
+  deleted_at: string | null;
+}
+interface COverviewSpace {
+  space_id: string;
+  kind: string;
+  last_seq: number;
+  last_read_seq: number;
+  unread_count: number;
+  mention_count: number;
+  unread_threads: number;
+  muted: boolean;
+  participant_ids: string[];
+}
+
+function expectCode(r: { statusCode: number; json<T>(): T; text(): string }, status: number, code: string) {
+  if (r.statusCode !== status) throw new Error(`expected ${status} ${code}, got ${r.statusCode}: ${r.text()}`);
+  const body = r.json<{ code?: string }>();
+  if (body.code !== code) throw new Error(`expected ${code}, got ${r.text()}`);
+}
+
+/** A workspace with `channels` on, its `#general`, and a second member. */
+async function channelsWorld(ctx: FlowContext) {
+  const opened = await openWorld(ctx, { features: ['channels'] });
+  const member: Principal = await opened.team.addMember('member');
+  const projectId = opened.project.id;
+  const general = (await opened.world.owner.get(CM.spaces, { params: { projectId } }))
+    .status(200)
+    .json<{ spaces: Array<{ space_id: string; is_default: boolean }> }>()
+    .spaces.find((s) => s.is_default)?.space_id;
+  if (!general) throw new Error('no #general');
+  return { ...opened, member, projectId, general };
+}
+
+function bearer(principal: Principal): string {
+  const token = (principal as { auth?: { token?: string } }).auth?.token;
+  if (!token) throw new Error(`${principal.label} has no bearer token`);
+  return token;
+}
+
+/** Read SSE frames until `until` holds or 15 s pass. */
+async function readFrames(
+  ctx: FlowContext,
+  principal: Principal,
+  projectId: string,
+  query: string,
+  until: (frames: Array<{ id: string | null; type: string; data: any }>) => boolean,
+  during?: () => Promise<void>,
+) {
+  const controller = new AbortController();
+  const frames: Array<{ id: string | null; type: string; data: any }> = [];
+  try {
+    const response = await fetch(`${ctx.env.apiUrl}/workspaces/${projectId}/channels/stream${query}`, {
+      headers: { accept: 'text/event-stream', authorization: `Bearer ${bearer(principal)}` },
+      signal: controller.signal,
+    });
+    if (response.status !== 200) throw new Error(`stream must open 200, got ${response.status}: ${await response.text()}`);
+    if (!(response.headers.get('content-type') ?? '').includes('text/event-stream')) throw new Error('not an event stream');
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let started = false;
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline && !until(frames)) {
+      const { done, value } = await Promise.race([
+        reader.read(),
+        new Promise<{ done: true; value: undefined }>((resolve) => setTimeout(() => resolve({ done: true, value: undefined }), Math.max(1, deadline - Date.now()))),
+      ]);
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let at: number;
+      while ((at = buffer.indexOf('\n\n')) !== -1) {
+        const block = buffer.slice(0, at);
+        buffer = buffer.slice(at + 2);
+        let id: string | null = null;
+        let type = '';
+        let data = '';
+        for (const line of block.split('\n')) {
+          if (line.startsWith('id: ')) id = line.slice(4);
+          else if (line.startsWith('event: ')) type = line.slice(7);
+          else if (line.startsWith('data: ')) data += line.slice(6);
+        }
+        if (type) frames.push({ id, type, data: data ? JSON.parse(data) : null });
+      }
+      if (!started && frames.some((f) => f.type === 'ready') && during) {
+        started = true;
+        await during();
+      }
+    }
+  } finally {
+    controller.abort();
+  }
+  return frames;
+}
+
+flow(
+  'CHN-MSG-1',
+  {
+    domain: 'channels',
+    requires: ['database'],
+    timeoutMs: 180_000,
+    routes: [
+      cmRoute('GET', CM.messages), cmRoute('POST', CM.messages), cmRoute('GET', CM.thread),
+      cmRoute('PATCH', CM.message), cmRoute('DELETE', CM.message), 'PATCH /v1/projects/:projectId/features',
+    ],
+  },
+  async (ctx) => {
+    const { world, member, projectId, general } = await channelsWorld(ctx);
+    const owner = world.owner;
+    const asMember = ctx.client.as(member);
+    const memberId = member.userId!;
+    const params = { projectId, spaceId: general };
+
+    await ctx.step('the flag off → 403 feature_disabled on the page read and the post; an unknown space → 404 space_not_found', async () => {
+      await world.setFeature('channels', false);
+      expectCode(await owner.get(CM.messages, { params }), 403, 'feature_disabled');
+      expectCode(await owner.post(CM.messages, { text: 'x', client_id: 'c0' }, { params }), 403, 'feature_disabled');
+      await world.setFeature('channels', true);
+      expectCode(await owner.get(CM.messages, { params: { projectId, spaceId: randomUUID() } }), 404, 'space_not_found');
+    });
+
+    let root: CMsg;
+    await ctx.step('the owner posts with a mention of the member and an agent → 201 with seq 1 and the parsed mentions; the same client_id again → 200 created:false, same message', async () => {
+      const text = `hello <@user:${memberId}> and <@agent:kortix>`;
+      const first = (await owner.post(CM.messages, { text, client_id: 'c-root' }, { params })).status(201).json<{ message: CMsg; created: boolean }>();
+      if (!first.created || first.message.seq !== 1 || first.message.author_kind !== 'person') throw new Error(JSON.stringify(first));
+      if (first.message.mentions.users.join() !== memberId || first.message.mentions.agents.join() !== 'kortix') throw new Error(JSON.stringify(first.message.mentions));
+      const again = (await owner.post(CM.messages, { text, client_id: 'c-root' }, { params })).status(200).json<{ message: CMsg; created: boolean }>();
+      if (again.created || again.message.message_id !== first.message.message_id) throw new Error(JSON.stringify(again));
+      expectCode(await asMember.post(CM.messages, { text: 'steal', client_id: 'c-root' }, { params }), 409, 'client_id_conflict');
+      expectCode(await owner.post(CM.messages, { text: '   ', client_id: 'c-empty' }, { params }), 422, 'channel_invalid');
+      root = first.message;
+    });
+
+    await ctx.step('the member replies twice in the thread → seq 2 and 3; the root carries reply_count 2 and the member as its one reply participant; the channel page holds only the root', async () => {
+      for (const [i, text] of ['reply one', 'reply two'].entries()) {
+        const r = (await asMember.post(CM.messages, { text, client_id: `c-r${i}`, thread_root_id: root.message_id }, { params })).status(201).json<{ message: CMsg }>();
+        if (r.message.seq !== i + 2 || r.message.thread_root_id !== root.message_id) throw new Error(JSON.stringify(r));
+      }
+      const thread = (await owner.get(CM.thread, { params: { ...params, messageId: root.message_id } })).status(200).json<{ root: CMsg; replies: CMsg[] }>();
+      if (thread.root.reply_count !== 2 || thread.replies.map((m) => m.text).join('|') !== 'reply one|reply two') throw new Error(JSON.stringify(thread));
+      if (JSON.stringify(thread.root.reply_participants) !== JSON.stringify([{ kind: 'person', id: memberId }])) throw new Error(JSON.stringify(thread.root.reply_participants));
+      const page = (await owner.get(CM.messages, { params })).status(200).json<{ messages: CMsg[]; last_seq: number; has_more_before: boolean }>();
+      if (page.messages.map((m) => m.message_id).join() !== root.message_id || page.last_seq !== 3 || page.has_more_before) throw new Error(JSON.stringify(page));
+    });
+
+    await ctx.step('paging: 3 more posts; limit=2 → the newest 2 with has_more_before; before_seq of the first → the older ones; after_seq=0 → oldest first', async () => {
+      for (const n of [1, 2, 3]) (await owner.post(CM.messages, { text: `m${n}`, client_id: `c-m${n}` }, { params })).status(201);
+      const newest = (await owner.get(CM.messages, { params, query: { limit: 2 } })).status(200).json<{ messages: CMsg[]; has_more_before: boolean }>();
+      if (newest.messages.map((m) => m.text).join() !== 'm2,m3' || !newest.has_more_before) throw new Error(JSON.stringify(newest));
+      const older = (await owner.get(CM.messages, { params, query: { before_seq: newest.messages[0]!.seq, limit: 10 } })).status(200).json<{ messages: CMsg[]; has_more_before: boolean; has_more_after: boolean }>();
+      if (older.messages.length !== 2 || older.messages[1]!.text !== 'm1' || older.has_more_before || !older.has_more_after) throw new Error(JSON.stringify(older));
+      const oldest = (await owner.get(CM.messages, { params, query: { after_seq: 0, limit: 1 } })).status(200).json<{ messages: CMsg[]; has_more_after: boolean }>();
+      if (oldest.messages[0]!.message_id !== root.message_id || !oldest.has_more_after) throw new Error(JSON.stringify(oldest));
+    });
+
+    await ctx.step('edit: the member → 403 not_author; the owner → 200 with edited_at and re-parsed mentions; delete of a reply → the root counts 1 reply, the thread lists 1', async () => {
+      const at = { projectId, messageId: root.message_id };
+      expectCode(await asMember.patch(CM.message, { text: 'hijack' }, { params: at }), 403, 'not_author');
+      const edited = (await owner.patch(CM.message, { text: 'hello again <@agent:kortix>' }, { params: at })).status(200).json<CMsg>();
+      if (!edited.edited_at || edited.mentions.users.length !== 0 || edited.mentions.agents.join() !== 'kortix') throw new Error(JSON.stringify(edited));
+      const thread = (await owner.get(CM.thread, { params: { ...params, messageId: root.message_id } })).status(200).json<{ replies: CMsg[] }>();
+      (await asMember.del(CM.message, { params: { projectId, messageId: thread.replies[0]!.message_id } })).status(200);
+      const after = (await owner.get(CM.thread, { params: { ...params, messageId: root.message_id } })).status(200).json<{ root: CMsg; replies: CMsg[] }>();
+      if (after.root.reply_count !== 1 || after.replies.map((m) => m.text).join() !== 'reply two') throw new Error(JSON.stringify(after));
+      expectCode(await asMember.del(CM.message, { params: { projectId, messageId: thread.replies[0]!.message_id } }), 404, 'message_not_found');
+    });
+  },
+);
+
+flow(
+  'CHN-MSG-2',
+  {
+    domain: 'channels',
+    requires: ['database'],
+    timeoutMs: 180_000,
+    routes: [
+      cmRoute('POST', CM.messages), cmRoute('PUT', CM.reaction), cmRoute('DELETE', CM.reaction), cmRoute('POST', CM.read),
+      cmRoute('POST', CM.readAll), cmRoute('GET', CM.overview), cmRoute('GET', CM.inbox), 'PATCH /v1/projects/:projectId/features',
+    ],
+  },
+  async (ctx) => {
+    const { world, member, projectId, general } = await channelsWorld(ctx);
+    const owner = world.owner;
+    const asMember = ctx.client.as(member);
+    const memberId = member.userId!;
+    const params = { projectId, spaceId: general };
+    const overviewOf = async (who: typeof owner) =>
+      (await who.get(CM.overview, { params: { projectId } })).status(200).json<{ spaces: COverviewSpace[]; inbox_unread: number; cursor: number }>();
+
+    let mine: CMsg;
+    await ctx.step('the member posts; the owner posts twice, once mentioning the member → the member sees 2 unread and 1 mention in #general; the owner, whose own post read the channel, sees 0', async () => {
+      mine = (await asMember.post(CM.messages, { text: 'from member', client_id: 'm1' }, { params })).status(201).json<{ message: CMsg }>().message;
+      (await owner.post(CM.messages, { text: 'plain', client_id: 'o1' }, { params })).status(201);
+      (await owner.post(CM.messages, { text: `ping <@user:${memberId}>`, client_id: 'o2' }, { params })).status(201);
+      const m = (await overviewOf(asMember)).spaces.find((s) => s.space_id === general)!;
+      if (m.unread_count !== 2 || m.mention_count !== 1 || m.last_seq !== 3 || m.last_read_seq !== 1) throw new Error(JSON.stringify(m));
+      const o = (await overviewOf(owner)).spaces.find((s) => s.space_id === general)!;
+      if (o.unread_count !== 0 || o.mention_count !== 0 || o.last_read_seq !== 3) throw new Error(JSON.stringify(o));
+    });
+
+    await ctx.step('reactions: the owner adds 👍 twice (second changed:false) and 🎉; the member adds 👍 → 👍 counts 2; the owner removes 👍 → 1; a bad emoji → 422', async () => {
+      const at = (emoji: string) => ({ projectId, messageId: mine.message_id, emoji });
+      const a = (await owner.put(CM.reaction, undefined, { params: at('👍') })).status(200).json<{ changed: boolean }>();
+      const b = (await owner.put(CM.reaction, undefined, { params: at('👍') })).status(200).json<{ changed: boolean }>();
+      if (!a.changed || b.changed) throw new Error(JSON.stringify([a, b]));
+      (await owner.put(CM.reaction, undefined, { params: at('🎉') })).status(200);
+      const c = (await asMember.put(CM.reaction, undefined, { params: at('👍') })).status(200).json<{ reactions: Array<{ emoji: string; count: number }> }>();
+      if (c.reactions.map((r) => `${r.emoji}${r.count}`).join() !== '👍2,🎉1') throw new Error(JSON.stringify(c));
+      const d = (await owner.del(CM.reaction, { params: at('👍') })).status(200).json<{ reactions: Array<{ emoji: string; count: number }> }>();
+      if (d.reactions.map((r) => `${r.emoji}${r.count}`).join() !== '👍1,🎉1') throw new Error(JSON.stringify(d));
+      expectCode(await owner.put(CM.reaction, undefined, { params: at('a b') }), 422, 'channel_invalid');
+    });
+
+    await ctx.step('inbox: the member has an unread mention and a reaction (🎉 by the owner); mentions tab lists one; unread=1 drops nothing yet', async () => {
+      const all = (await asMember.get(CM.inbox, { params: { projectId }, query: { tab: 'all', unread: '1' } })).status(200).json<{ items: Array<{ kind: string; unread: boolean; reaction: { emoji: string } | null }> }>();
+      const kinds = all.items.map((i) => (i.kind === 'reaction' ? `reaction:${i.reaction!.emoji}` : i.kind)).sort();
+      if (kinds.join() !== 'mention,reaction:🎉') throw new Error(JSON.stringify(all));
+      const mentions = (await asMember.get(CM.inbox, { params: { projectId }, query: { tab: 'mentions' } })).status(200).json<{ items: unknown[] }>();
+      if (mentions.items.length !== 1) throw new Error(JSON.stringify(mentions));
+      expectCode(await asMember.get(CM.inbox, { params: { projectId }, query: { tab: 'nope' } }), 422, 'channel_invalid');
+    });
+
+    await ctx.step('read: the member reads to seq 2 → 1 unread, 1 mention; mark unread at seq 2 → back to 2 unread; mute → muted; read with no seq → 0 unread and the inbox has no unread mention', async () => {
+      const r1 = (await asMember.post(CM.read, { seq: 2 }, { params })).status(200).json<{ last_read_seq: number }>();
+      if (r1.last_read_seq !== 2) throw new Error(JSON.stringify(r1));
+      let m = (await overviewOf(asMember)).spaces.find((s) => s.space_id === general)!;
+      if (m.unread_count !== 1 || m.mention_count !== 1) throw new Error(JSON.stringify(m));
+      // A plain read never moves back.
+      const back = (await asMember.post(CM.read, { seq: 1 }, { params })).status(200).json<{ last_read_seq: number }>();
+      if (back.last_read_seq !== 2) throw new Error(JSON.stringify(back));
+      (await asMember.post(CM.read, { seq: 2, mark_unread: true }, { params })).status(200);
+      m = (await overviewOf(asMember)).spaces.find((s) => s.space_id === general)!;
+      if (m.unread_count !== 2 || m.last_read_seq !== 1) throw new Error(JSON.stringify(m));
+      const muted = (await asMember.post(CM.read, { muted: true }, { params })).status(200).json<{ muted: boolean; last_read_seq: number }>();
+      if (!muted.muted || muted.last_read_seq !== 1) throw new Error(JSON.stringify(muted));
+      (await asMember.post(CM.read, {}, { params })).status(200);
+      m = (await overviewOf(asMember)).spaces.find((s) => s.space_id === general)!;
+      if (m.unread_count !== 0 || m.mention_count !== 0 || !m.muted) throw new Error(JSON.stringify(m));
+      const unread = (await asMember.get(CM.inbox, { params: { projectId }, query: { tab: 'mentions', unread: '1' } })).status(200).json<{ items: unknown[] }>();
+      if (unread.items.length !== 0) throw new Error(JSON.stringify(unread));
+    });
+
+    await ctx.step('read-all: the member posts → the owner has 1 unread; POST /channels/read-all → 0 unread everywhere', async () => {
+      (await asMember.post(CM.messages, { text: 'one more', client_id: 'm2' }, { params })).status(201);
+      if ((await overviewOf(owner)).spaces.find((s) => s.space_id === general)!.unread_count !== 1) throw new Error('expected 1 unread');
+      (await owner.post(CM.readAll, {}, { params: { projectId } })).status(200);
+      const o = (await overviewOf(owner)).spaces.find((s) => s.space_id === general)!;
+      if (o.unread_count !== 0) throw new Error(JSON.stringify(o));
+    });
+  },
+);
+
+flow(
+  'CHN-MSG-3',
+  {
+    domain: 'channels',
+    requires: ['database'],
+    timeoutMs: 180_000,
+    routes: [cmRoute('POST', CM.direct), cmRoute('POST', CM.messages), cmRoute('GET', CM.messages), cmRoute('GET', CM.search), cmRoute('GET', CM.overview), 'PATCH /v1/projects/:projectId/features'],
+  },
+  async (ctx) => {
+    const { world, member, team, projectId, general } = await channelsWorld(ctx);
+    const owner = world.owner;
+    const asMember = ctx.client.as(member);
+    const third = await team.addMember('member');
+    const asThird = ctx.client.as(third);
+    const memberId = member.userId!;
+
+    let directId = '';
+    await ctx.step('the owner opens a person DM with the member → 201 direct with both participants; again (and from the member) → 200 the same space; a non-member id → 422 not_project_member; no one else → 422', async () => {
+      const opened = (await owner.post(CM.direct, { user_ids: [memberId] }, { params: { projectId } })).status(201).json<{ space_id: string; kind: string; participant_ids: string[]; created: boolean }>();
+      if (opened.kind !== 'direct' || !opened.created || opened.participant_ids.length !== 2 || !opened.participant_ids.includes(memberId)) throw new Error(JSON.stringify(opened));
+      directId = opened.space_id;
+      const again = (await owner.post(CM.direct, { user_ids: [memberId] }, { params: { projectId } })).status(200).json<{ space_id: string; created: boolean }>();
+      const theirs = (await asMember.post(CM.direct, { user_ids: [world.ownerUserId] }, { params: { projectId } })).status(200).json<{ space_id: string }>();
+      if (again.space_id !== directId || again.created || theirs.space_id !== directId) throw new Error(JSON.stringify([again, theirs]));
+      expectCode(await owner.post(CM.direct, { user_ids: [randomUUID()] }, { params: { projectId } }), 422, 'not_project_member');
+      expectCode(await owner.post(CM.direct, { user_ids: [world.ownerUserId] }, { params: { projectId } }), 422, 'channel_invalid');
+    });
+
+    await ctx.step('a DM message: the member reads it; a third workspace member gets 404 space_not_found on read and post, and sees no such space in the overview', async () => {
+      (await owner.post(CM.messages, { text: 'secret plan zebra', client_id: 'd1' }, { params: { projectId, spaceId: directId } })).status(201);
+      const page = (await asMember.get(CM.messages, { params: { projectId, spaceId: directId } })).status(200).json<{ messages: CMsg[] }>();
+      if (page.messages.map((m) => m.text).join() !== 'secret plan zebra') throw new Error(JSON.stringify(page));
+      expectCode(await asThird.get(CM.messages, { params: { projectId, spaceId: directId } }), 404, 'space_not_found');
+      expectCode(await asThird.post(CM.messages, { text: 'x', client_id: 'x' }, { params: { projectId, spaceId: directId } }), 404, 'space_not_found');
+      const theirs = (await asThird.get(CM.overview, { params: { projectId } })).status(200).json<{ spaces: COverviewSpace[] }>();
+      if (theirs.spaces.some((s) => s.space_id === directId)) throw new Error('a non-participant sees the DM');
+      const members = (await asMember.get(CM.overview, { params: { projectId } })).status(200).json<{ spaces: COverviewSpace[] }>();
+      const dm = members.spaces.find((s) => s.space_id === directId);
+      if (!dm || dm.kind !== 'direct' || dm.unread_count !== 1 || dm.mention_count !== 1 || dm.participant_ids.length !== 2) throw new Error(JSON.stringify(dm));
+    });
+
+    await ctx.step('search: "zebra" finds the DM message for the member, nothing for the third member; a #general post is found by everyone; an empty q → 422', async () => {
+      (await owner.post(CM.messages, { text: 'the zebra release is out', client_id: 'g1' }, { params: { projectId, spaceId: general } })).status(201);
+      const forMember = (await asMember.get(CM.search, { params: { projectId }, query: { q: 'ZEBRA' } })).status(200).json<{ messages: CMsg[] }>();
+      if (forMember.messages.length !== 2) throw new Error(JSON.stringify(forMember));
+      const forThird = (await asThird.get(CM.search, { params: { projectId }, query: { q: 'zebra' } })).status(200).json<{ messages: CMsg[] }>();
+      if (forThird.messages.length !== 1 || forThird.messages[0]!.space_id !== general) throw new Error(JSON.stringify(forThird));
+      const percent = (await asMember.get(CM.search, { params: { projectId }, query: { q: '%' } })).status(200).json<{ messages: CMsg[] }>();
+      if (percent.messages.length !== 0) throw new Error(`% must match itself only: ${JSON.stringify(percent)}`);
+      expectCode(await asMember.get(CM.search, { params: { projectId }, query: { q: ' ' } }), 422, 'channel_invalid');
+    });
+  },
+);
+
+flow(
+  'CHN-MSG-4',
+  {
+    domain: 'channels',
+    requires: ['database'],
+    timeoutMs: 180_000,
+    routes: [cmRoute('GET', CM.stream), cmRoute('POST', CM.messages), cmRoute('POST', CM.typing), cmRoute('PUT', CM.reaction), cmRoute('GET', CM.overview), 'PATCH /v1/projects/:projectId/features'],
+  },
+  async (ctx) => {
+    const { world, member, projectId, general } = await channelsWorld(ctx);
+    const owner = world.owner;
+    const asMember = ctx.client.as(member);
+    const params = { projectId, spaceId: general };
+
+    let cursor = 0;
+    await ctx.step('the member opens the stream → ready; the owner posts, replies, reacts and types → message.created ×2, thread.updated, reaction.added and typing arrive in order; the owner\'s read.updated never reaches the member', async () => {
+      const frames = await readFrames(
+        ctx,
+        member,
+        projectId,
+        '',
+        (got) => got.some((f) => f.type === 'reaction.added') && got.some((f) => f.type === 'typing'),
+        async () => {
+          const root = (await owner.post(CM.messages, { text: 'live', client_id: 's1' }, { params })).status(201).json<{ message: CMsg }>().message;
+          (await owner.post(CM.messages, { text: 'live reply', client_id: 's2', thread_root_id: root.message_id }, { params })).status(201);
+          (await owner.put(CM.reaction, undefined, { params: { projectId, messageId: root.message_id, emoji: '👀' } })).status(200);
+          (await owner.post(CM.typing, {}, { params })).status(200);
+        },
+      );
+      const types = frames.map((f) => f.type).filter((t) => t !== 'heartbeat');
+      const stored = types.filter((t) => t !== 'typing' && t !== 'ready');
+      if (types[0] !== 'ready' || stored.join() !== 'message.created,message.created,thread.updated,reaction.added') throw new Error(types.join());
+      if (!types.includes('typing')) throw new Error(`no typing frame: ${types.join()}`);
+      const ids = frames.filter((f) => f.id !== null).map((f) => Number(f.id));
+      if (ids.some((id, i) => i > 0 && id <= ids[i - 1]!)) throw new Error(`ids must increase: ${ids}`);
+      if (frames.find((f) => f.type === 'thread.updated')!.data.payload.thread.reply_count !== 1) throw new Error('thread summary');
+      cursor = ids.at(-1)!;
+    });
+
+    await ctx.step('resume: the member reconnects at the last id after one more post → only that message.created; the owner\'s stream at the same cursor also gets the owner\'s own read.updated', async () => {
+      (await owner.post(CM.messages, { text: 'after reconnect', client_id: 's3' }, { params })).status(201);
+      const frames = await readFrames(ctx, member, projectId, `?cursor=${cursor}`, (got) => got.some((f) => f.type === 'message.created'));
+      const created = frames.filter((f) => f.type === 'message.created');
+      if (created.length !== 1 || created[0]!.data.payload.message.text !== 'after reconnect') throw new Error(JSON.stringify(frames.map((f) => f.type)));
+      if (frames.some((f) => f.type === 'read.updated')) throw new Error('the member got the owner\'s read state');
+      const ownFrames = await readFrames(ctx, ctx.P.OWNER, projectId, `?cursor=${cursor}`, (got) => got.some((f) => f.type === 'read.updated'));
+      if (!ownFrames.some((f) => f.type === 'read.updated')) throw new Error(JSON.stringify(ownFrames.map((f) => f.type)));
+    });
+
+    await ctx.step('a cursor ahead of the outbox → resync with the newest cursor, then ready', async () => {
+      const frames = await readFrames(ctx, member, projectId, '?cursor=999999999999', (got) => got.some((f) => f.type === 'ready'));
+      if (frames[0]?.type !== 'resync' || frames[0].data.payload.reason !== 'cursor_ahead' || frames[1]?.type !== 'ready') throw new Error(JSON.stringify(frames));
+      const overview = (await asMember.get(CM.overview, { params: { projectId } })).status(200).json<{ cursor: number }>();
+      if (frames[0].data.payload.cursor !== overview.cursor) throw new Error(`resync cursor ${frames[0].data.payload.cursor} vs overview ${overview.cursor}`);
     });
   },
 );
