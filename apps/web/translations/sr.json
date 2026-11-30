@@ -28013,6 +28013,13 @@
     "removeAccess": "Уклони приступ",
     "cancel": "Откажи",
     "save": "Сачувај",
-    "kortixApi": "Kortix API"
+    "kortixApi": "Kortix API",
+    "addApp": "Додај апликацију",
+    "othersTitle": "Остали конектори у овом радном простору",
+    "accountCount": "{count, plural, one {# налог} few {# налога} other {# налога}}",
+    "noAccountYet": "Још нема налога",
+    "addAccountFirst": "Додај налог",
+    "addAppTitle": "Додај апликацију",
+    "addAppDescription": "Инсталирај апликацију за радни простор. Затим се појављује под Остали конектори, спремна да је даш агенту {agent}."
   }
 }

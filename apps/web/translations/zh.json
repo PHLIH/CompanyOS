@@ -28013,6 +28013,13 @@
     "removeAccess": "移除访问权限",
     "cancel": "取消",
     "save": "保存",
-    "kortixApi": "Kortix API"
+    "kortixApi": "Kortix API",
+    "addApp": "添加应用",
+    "othersTitle": "此工作区中的其他连接器",
+    "accountCount": "{count, plural, other {# 个账号}}",
+    "noAccountYet": "还没有账号",
+    "addAccountFirst": "添加账号",
+    "addAppTitle": "添加应用",
+    "addAppDescription": "为工作区安装一个应用。安装后它会出现在其他连接器中，可以授予 {agent}。"
   }
 }

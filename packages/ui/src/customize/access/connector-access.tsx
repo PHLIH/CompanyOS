@@ -26,6 +26,7 @@ import { useTranslations as useI18nTranslations } from '../../i18n';
 import { ConnectorLogo } from '../../internal/connector-logo/connector-logo';
 import { installedConnectorLogoSource } from '../../internal/connector-logo/connector-logo-source';
 import { AgentMark } from '../../internal/components/agent-mark';
+import { UiLink as Link } from '../../providers/ui-provider';
 import { Badge } from '../../primitives/badge';
 import { Button } from '../../primitives/button';
 import { EmptyState } from '../../primitives/empty-state';
@@ -42,10 +43,13 @@ import {
 } from '../../primitives/modal';
 import { RadioGroup, RadioGroupItem } from '../../primitives/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../primitives/select';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '../../primitives/sheet';
 import { Skeleton } from '../../primitives/skeleton';
 import { errorToast, successToast } from '../../primitives/toast';
 import { humanizeToolName as ruleSetLabel } from '../connectors/tools/tool-groups';
 import { addableAccounts, draftFromCell, draftToInput, withDefault, type AccessDraftRow } from './connector-access-draft';
+import { connectorHref } from '../connectors/connector-routes';
+import { ConnectorsPage } from '../connectors/connectors-page';
 import { useAgentAccess } from '../connectors/use-agent-access';
 import { useAgentConnectorAccess, useConnectorAccess, useSaveConnectorAccess } from './use-connector-access';
 
@@ -73,49 +77,94 @@ export function AgentConnectorAccessList({
   const query = useAgentConnectorAccess(projectId, agentName);
   const logos = useConnectorLogos(projectId);
   const [target, setTarget] = useState<Target | null>(null);
-  const [giving, setGiving] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
   const rows = (query.data?.connectors ?? []).filter((c) => c.granted);
-  const notHeld = (query.data?.connectors ?? []).filter((c) => !c.granted && c.available_accounts.length > 0);
+  // Every other connector of the workspace stays in view: where to give one
+  // next, or which still needs an account first.
+  const others = (query.data?.connectors ?? []).filter((c) => !c.granted && !c.built_in);
 
   return (
-    <section className="space-y-3" data-testid="agent-connector-access">
-      <header className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="text-foreground text-sm font-medium">{t('agentTitle')}</h2>
-          <p className="text-muted-foreground text-xs text-pretty">{t('agentDescription')}</p>
+    <section className="space-y-6" data-testid="agent-connector-access">
+      <div className="space-y-3">
+        <header className="flex items-start justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-foreground text-sm font-medium">{t('agentTitle')}</h2>
+            <p className="text-muted-foreground text-xs text-pretty">{t('agentDescription')}</p>
+          </div>
+          {editable ? (
+            <Button variant="secondary" size="sm" className="shrink-0 gap-1.5" onClick={() => setBrowsing(true)}>
+              <PlusIcon className="size-4 shrink-0" />
+              {t('addApp')}
+            </Button>
+          ) : null}
+        </header>
+        <AccessBlocks
+          state={query}
+          empty={t('agentEmpty')}
+          blocks={rows.map((connector) => ({
+            key: connector.slug,
+            leading: <ConnectorLogo source={logos(connector.slug)} size="sm" />,
+            title: connector.name,
+            connector,
+            cell: connector,
+            onOpen: editable ? () => setTarget({ agent: agentName, connector, cell: connector }) : undefined,
+            trailing: connector.slug === KORTIX_CONNECTOR_SLUG ? kortixSwitch : undefined,
+          }))}
+        />
+      </div>
+
+      {others.length > 0 ? (
+        <div className="space-y-2" data-testid="agent-connector-others">
+          <h3 className="text-muted-foreground px-1 text-xs font-medium">
+            {t('othersTitle')} · {others.length}
+          </h3>
+          <ul className="bg-popover divide-border divide-y overflow-hidden rounded-md border">
+            {others.map((connector) => {
+              const accounts = connector.available_accounts.length;
+              return (
+                <li key={connector.slug} className="flex items-center gap-3 px-4 py-2.5">
+                  <ConnectorLogo source={logos(connector.slug)} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-foreground truncate text-sm">{connector.name}</p>
+                    <p className="text-muted-foreground text-xs">
+                      {accounts > 0 ? t('accountCount', { count: accounts }) : t('noAccountYet')}
+                    </p>
+                  </div>
+                  {editable ? (
+                    accounts > 0 ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="shrink-0"
+                        onClick={() => setTarget({ agent: agentName, connector, cell: connector })}
+                      >
+                        {t('giveAccess')}
+                      </Button>
+                    ) : (
+                      <Button asChild variant="secondary" size="sm" className="shrink-0">
+                        <Link href={connectorHref(projectId, connector.slug, { tab: 'accounts', addAccount: true })}>
+                          {t('addAccountFirst')}
+                        </Link>
+                      </Button>
+                    )
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
         </div>
-        {editable && notHeld.length > 0 ? (
-          <Button size="sm" className="shrink-0 gap-1.5" onClick={() => setGiving(true)}>
-            <PlusIcon className="size-4 shrink-0" />
-            {t('giveAccess')}
-          </Button>
-        ) : null}
-      </header>
-      <AccessBlocks
-        state={query}
-        empty={t('agentEmpty')}
-        blocks={rows.map((connector) => ({
-          key: connector.slug,
-          leading: <ConnectorLogo source={logos(connector.slug)} size="sm" />,
-          title: connector.name,
-          connector,
-          cell: connector,
-          onOpen: editable ? () => setTarget({ agent: agentName, connector, cell: connector }) : undefined,
-          trailing: connector.slug === KORTIX_CONNECTOR_SLUG ? kortixSwitch : undefined,
-        }))}
-      />
+      ) : null}
+
       <AccessPanel projectId={projectId} target={target} onClose={() => setTarget(null)} />
-      <PickDialog
-        open={giving}
-        onOpenChange={setGiving}
-        title={t('giveTitle', { agent: agentName })}
-        label={t('pickConnector')}
-        options={notHeld.map((c) => ({ value: c.slug, label: c.name }))}
-        onPick={(slug) => {
-          const connector = notHeld.find((c) => c.slug === slug);
-          if (connector) setTarget({ agent: agentName, connector, cell: connector });
-        }}
-      />
+      <Sheet open={browsing} onOpenChange={setBrowsing}>
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-3xl">
+          <SheetHeader>
+            <SheetTitle>{t('addAppTitle')}</SheetTitle>
+            <SheetDescription>{t('addAppDescription', { agent: agentName })}</SheetDescription>
+          </SheetHeader>
+          {browsing ? <ConnectorsPage projectId={projectId} catalogOnly /> : null}
+        </SheetContent>
+      </Sheet>
     </section>
   );
 }

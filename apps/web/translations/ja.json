@@ -28013,6 +28013,13 @@
     "removeAccess": "アクセスを削除",
     "cancel": "キャンセル",
     "save": "保存",
-    "kortixApi": "Kortix API"
+    "kortixApi": "Kortix API",
+    "addApp": "アプリを追加",
+    "othersTitle": "このワークスペースのほかのコネクタ",
+    "accountCount": "{count, plural, other {# 件のアカウント}}",
+    "noAccountYet": "アカウントはまだありません",
+    "addAccountFirst": "アカウントを追加",
+    "addAppTitle": "アプリを追加",
+    "addAppDescription": "ワークスペースにアプリをインストールします。インストール後はほかのコネクタに表示され、{agent} に付与できます。"
   }
 }

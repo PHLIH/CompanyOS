@@ -28013,6 +28013,13 @@
     "removeAccess": "Rimuovi accesso",
     "cancel": "Annulla",
     "save": "Salva",
-    "kortixApi": "API Kortix"
+    "kortixApi": "API Kortix",
+    "addApp": "Aggiungi un'app",
+    "othersTitle": "Altri connettori in questo workspace",
+    "accountCount": "{count, plural, one {# account} other {# account}}",
+    "noAccountYet": "Ancora nessun account",
+    "addAccountFirst": "Aggiungi un account",
+    "addAppTitle": "Aggiungi un'app",
+    "addAppDescription": "Installa un'app per il workspace. Comparirà in Altri connettori, pronta da dare a {agent}."
   }
 }

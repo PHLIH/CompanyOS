@@ -11171,7 +11171,14 @@ const catalog = {
     "removeAccess": "Remove access",
     "cancel": "Cancel",
     "save": "Save",
-    "kortixApi": "Kortix API"
+    "kortixApi": "Kortix API",
+    "addApp": "Add an app",
+    "othersTitle": "Other connectors in this workspace",
+    "accountCount": "{count, plural, one {# account} other {# accounts}}",
+    "noAccountYet": "No account yet",
+    "addAccountFirst": "Add an account",
+    "addAppTitle": "Add an app",
+    "addAppDescription": "Install an app for the workspace. It then shows under Other connectors, ready to give to {agent}."
   }
 };
 

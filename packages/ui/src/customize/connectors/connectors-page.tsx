@@ -296,6 +296,7 @@ export function ConnectorsPage({
   agentPanel,
   rowControl,
   builtInRow,
+  catalogOnly = false,
 }: {
   projectId: string;
   /** `global` (default) is the project catalogue; `agent` scopes the same page
@@ -313,6 +314,9 @@ export function ConnectorsPage({
    *  which the `connectors` grant does not hold. `onCheckedChange` absent =
    *  no switch: every agent holds it, and the row says "Built in". */
   builtInRow?: (slug: string) => BuiltInConnectorRow | undefined;
+  /** Only the app catalogue (search, every app, install): the agent page's
+   *  "Add an app" panel. Its own connectors, tabs and title are elsewhere. */
+  catalogOnly?: boolean;
 }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
   const tAgentScope = useI18nTranslations('agentScope');
@@ -682,7 +686,7 @@ export function ConnectorsPage({
   // project mode, and the agent view in agent mode (rows carry its switch).
   const catalogSection = (
     <>
-      {ownMatches.length > 0 ? (
+      {ownMatches.length > 0 && !catalogOnly ? (
         <div className="space-y-3">
           <h2 className="text-sm font-medium">{tPages('yourConnectors')}</h2>
           {ownConnectors(ownMatches)}
@@ -691,7 +695,7 @@ export function ConnectorsPage({
       {/* The catalogue's own header: its filters sit with what they
           filter, under the project's own connectors. */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 className="text-sm font-medium">{tPages('allApps')}</h2>
+        {catalogOnly ? <span /> : <h2 className="text-sm font-medium">{tPages('allApps')}</h2>}
         <div className="flex flex-wrap items-center gap-4">{catalogFilters}</div>
       </div>
       <ConnectorBrowse
@@ -703,7 +707,7 @@ export function ConnectorsPage({
         emptyDescription={tI18nComplete.raw('textf652a621153e')}
         // A slug search that only the project's own connector answers
         // must not ALSO read "No matches" under its card (KRTX-2531).
-        suppressNoMatch={ownMatches.length > 0}
+        suppressNoMatch={ownMatches.length > 0 && !catalogOnly}
       />
     </>
   );
@@ -738,9 +742,9 @@ export function ConnectorsPage({
     <SplitSheet open={rulesOpen} onOpenChange={setRulesOpen} size="lg" className="flex-1">
       <SplitSheetMain>
         <CapabilityPageShell
-          title={tI18nComplete.raw('textc3d2e79ebdd0')}
+          title={catalogOnly ? tPages('allApps') : tI18nComplete.raw('textc3d2e79ebdd0')}
           description={
-            agentScoped ? tAgentScope('connectorsDescription') : SCOPE_DESCRIPTION[scope]
+            catalogOnly ? undefined : agentScoped ? tAgentScope('connectorsDescription') : SCOPE_DESCRIPTION[scope]
           }
           search={
             channelsActive ? undefined : (
@@ -772,7 +776,7 @@ export function ConnectorsPage({
           filters={
             agentScoped && grant ? (
               <GrantModeTabs grant={withCatalog(grant, connectors.map((c) => c.slug))} label={tAgentScope('connectorsAccess')} />
-            ) : visibleScopes.length > 1 ? (
+            ) : visibleScopes.length > 1 && !catalogOnly ? (
               <>
                 {scopeTabs}
                 {/* Project approval policy: text, flush right, a way out to a
