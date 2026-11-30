@@ -63,7 +63,7 @@ def main():
         log_path = Path('/logs/agent/session-log.json')
         if log_path.exists():
             log = json.loads(log_path.read_text())
-            timings = delivery_timings(log.get('messages', []), link) if not log.get('truncated') else {'available': False, 'reason': 'truncated transcript'}
+            timings = delivery_timings(log, link)
         else:
             timings = {'available': False, 'reason': 'parent transcript unavailable'}
         rewards = grade(page, info.get("visibility") == "private", bool(link and link in response))

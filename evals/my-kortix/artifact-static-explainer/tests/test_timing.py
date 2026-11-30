@@ -2,34 +2,46 @@ import unittest
 from timing import delivery_timings
 
 URL = 'https://example.test/artifacts/synthetic'
-def text(end, value=URL, **extra):
-    return {'info': {'role': 'assistant', 'time': {'created': end - 10, 'completed': end}},
-            'parts': [{'type': 'text', 'text': value, **extra}]}
-REQUEST = {'info': {'role': 'user', 'time': {'created': 1000}}, 'parts': []}
+def text(second, value=URL, **extra):
+    return {'role': 'assistant', 'status': 'complete', 'kind': 'turn',
+            'created_at': '2026-01-01T00:00:01Z',
+            'completed_at': f'2026-01-01T00:00:{second:02d}Z',
+            'blocks': [{'type': 'text', 'text': value}], **extra}
+REQUEST = {'role': 'user', 'origin': 'prompt', 'kind': 'turn',
+           'created_at': '2026-01-01T00:00:01Z', 'blocks': []}
+def log(*messages, **extra):
+    return {'messages': list(messages), 'has_more': False, **extra}
 
 class TimingTests(unittest.TestCase):
-    def test_includes_handoff_gap_and_excludes_verifier(self):
-        got = delivery_timings([REQUEST, text(9000)], URL)
-        self.assertEqual(got['request_to_first_link_ms'], 8000)
+    def test_current_schema_includes_handoff_gap(self):
+        self.assertEqual(delivery_timings(log(REQUEST, text(9)), URL)['request_to_first_link_ms'], 8000)
 
     def test_polish_tail(self):
-        got = delivery_timings([REQUEST, text(4000), text(9000)], URL)
+        got = delivery_timings(log(REQUEST, text(4), text(9)), URL)
         self.assertEqual(got['link_delivery_tail_ms'], 5000)
         self.assertEqual(got['request_to_final_link_ms'], 8000)
 
     def test_missing_request_is_not_zero(self):
-        self.assertFalse(delivery_timings([text(9000)], URL)['available'])
+        self.assertFalse(delivery_timings(log(text(9)), URL)['available'])
 
-    def test_unrelated_or_synthetic_text_is_not_delivery(self):
-        self.assertFalse(delivery_timings([REQUEST, text(9000, 'working'), text(10000, synthetic=True)], URL)['available'])
+    def test_unrelated_hidden_or_streaming_text_is_not_delivery(self):
+        self.assertFalse(delivery_timings(log(REQUEST, text(9, 'working'), text(10, hidden_reason='superseded'), text(11, status='streaming')), URL)['available'])
 
     def test_tool_result_link_is_not_delivery(self):
-        message = text(9000)
-        message['parts'][0]['type'] = 'tool'
-        self.assertFalse(delivery_timings([REQUEST, message], URL)['available'])
+        message = text(9)
+        message['blocks'][0]['type'] = 'tool_result'
+        self.assertFalse(delivery_timings(log(REQUEST, message), URL)['available'])
 
-    def test_part_completion_wins(self):
-        self.assertEqual(delivery_timings([REQUEST, text(9000, time={'end': 5000})], URL)['request_to_first_link_ms'], 4000)
+    def test_incomplete_pages_rejected(self):
+        for flag in ('has_more', 'truncated'):
+            self.assertFalse(delivery_timings(log(REQUEST, text(9), **{flag: True}), URL)['available'])
+
+    def test_notification_not_request(self):
+        self.assertFalse(delivery_timings(log({**REQUEST, 'origin': 'notification'}, text(9)), URL)['available'])
+
+    def test_missing_or_invalid_completion_not_zero(self):
+        for value in (None, 'bad', '2026-01-01T00:00:09'):
+            self.assertFalse(delivery_timings(log(REQUEST, text(9, completed_at=value)), URL)['available'])
 
 if __name__ == '__main__':
     unittest.main()
