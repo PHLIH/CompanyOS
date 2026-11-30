@@ -543,6 +543,8 @@ export { getSandboxUrlForExternalId } from './core/session/server-store/url-help
 export { loadPreviewUrlTemplate } from './core/session/preview-config';
 export * from './core/stream/event-stream';
 export * from './core/stream/fetch-sse';
+/** Channels v2: the workspace channel stream and the cache merge helpers. */
+export * from './core/stream/channel-stream';
 export * from './core/turns';
 export * from './transcript';
 

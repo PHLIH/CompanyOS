@@ -722,6 +722,18 @@ export const qk = {
     evalTrial: (id: string, jobId: string, trialId: string) => [...qk.project.evalJob(id, jobId), 'trial', trialId] as const,
     /** `listWorkspaceEvalTasks` of a suite. */
     evalTasks: (id: string, suite: string) => [...qk.project.evals(id), 'tasks', suite] as const,
+    /** Every Channels v2 key starts with it (flag `channels`): messages, threads, overview, inbox, search. */
+    channelMessaging: (id: string) => [...qk.project.scope(id), 'channel-messaging'] as const,
+    /** `listChannelMessages` — the newest pages of one space, kept current by `useChannelStream`. */
+    channelMessages: (id: string, spaceId: string) => [...qk.project.channelMessaging(id), 'messages', spaceId] as const,
+    /** `getChannelThread` — one thread. */
+    channelThread: (id: string, spaceId: string, rootId: string) => [...qk.project.channelMessaging(id), 'thread', spaceId, rootId] as const,
+    /** `getChannelOverview` — unread and mention counts per space. */
+    channelOverview: (id: string) => [...qk.project.channelMessaging(id), 'overview'] as const,
+    /** `getChannelInbox` — one tab, all or unread only. */
+    channelInbox: (id: string, tab: string, unread: boolean) => [...qk.project.channelMessaging(id), 'inbox', tab, unread ? 'unread' : 'all'] as const,
+    /** `searchChannels` — one query. */
+    channelSearch: (id: string, q: string) => [...qk.project.channelMessaging(id), 'search', q] as const,
     /** Every calendar key starts with it (flag `calendar`). */
     calendar: (id: string) => [...qk.project.scope(id), 'calendar'] as const,
     /** `listWorkspaceCalendarItems` of one window and filter (`key`: the query as a string). */

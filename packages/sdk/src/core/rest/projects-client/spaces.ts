@@ -15,7 +15,8 @@ import { unwrap } from './shared';
  */
 export interface ProjectSpace {
   space_id: string;
-  kind: 'channel' | 'dm';
+  /** `channel`, `dm` (the caller and one agent), or `direct` (people; Channels v2, see `openDirectMessage`). */
+  kind: 'channel' | 'dm' | 'direct';
   /** Channels: lowercase `a-z0-9-`, 1–40 characters. Null for a DM. */
   slug: string | null;
   name: string;
