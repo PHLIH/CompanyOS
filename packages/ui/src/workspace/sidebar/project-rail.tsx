@@ -1,7 +1,7 @@
 'use client';
 
 import { useFeatureFlag } from '@kortix/sdk/react';
-import { DotsThreeIcon, MagnifyingGlassIcon, PushPinSlashIcon, StackIcon } from '@phosphor-icons/react';
+import { CirclesThreePlusIcon, DotsThreeIcon, MagnifyingGlassIcon, PushPinSlashIcon } from '@phosphor-icons/react';
 import { useState, type MouseEvent, type ReactNode } from 'react';
 
 import { useTranslations } from '../../i18n';
@@ -18,7 +18,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../primitives/popove
 import { SidebarMenu, useSidebar } from '../../primitives/sidebar';
 import { UiLink as Link, useUiPathname } from '../../providers/ui-provider';
 import { ProjectNavItems } from './project-nav-items';
-import { PinnedRailItem, useRailPins } from './rail-pins';
+import { isRailPanelPage, type RailPanelPage } from './rail-page-panel';
+import { PinnedRailItem, useRailPins, type PinnablePage } from './rail-pins';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 const modSymbol = isMac ? '⌘' : 'Ctrl';
@@ -40,10 +41,11 @@ const RAIL_CONTROL = 'shrink-0 rounded-md [&_svg]:size-4.5!';
  * Bottom: Help, Customize (workspace settings), and the panel toggle. The
  * toggle hides the panel, never the rail.
  *
- * With the panel collapsed, hovering Home shows the panel on the sessions,
- * hovering Spaces on the spaces, and hovering Customize on the workspace
- * settings list, wherever the page is (the sidebar's peek, the same hover
- * intent as the edge strip it replaces).
+ * Hovering Home shows the panel on the sessions, hovering Spaces on the
+ * spaces, Apps, Artifacts or Goals on that page's items, and Customize on the
+ * workspace settings list, wherever the page is. Collapsed, the hover peeks
+ * the panel (the same hover intent as the edge strip it replaces); docked
+ * open, it swaps the panel's list until the pointer leaves the rail and the panel.
  */
 export function ProjectRail({
   projectId,
@@ -51,10 +53,16 @@ export function ProjectRail({
   help,
   settingsOpen,
   onPeek,
+  onPreviewEnter,
+  onPreviewLeave,
 }: {
   projectId: string;
-  /** With the panel collapsed, a hover on Home, Spaces or Customize shows the panel on that list. */
-  onPeek: (section: 'home' | 'spaces' | 'customize') => void;
+  /** A hover on Home, Spaces, Customize, Apps, Artifacts or Goals: the panel shows that list. */
+  onPeek: (section: 'home' | 'spaces' | 'customize' | RailPanelPage) => void;
+  /** Docked open: a hover on one of those items starts the panel's list preview. */
+  onPreviewEnter: () => void;
+  /** Docked open: the pointer left the item; the preview ends unless it reaches the panel. */
+  onPreviewLeave: () => void;
   onOpenSearch?: () => void;
   /** The help menu's own icon trigger (apps/web passes `HelpMenu`). */
   help?: ReactNode;
@@ -69,6 +77,14 @@ export function ProjectRail({
   const collapsed = state === 'collapsed';
   const [moreOpen, setMoreOpen] = useState(false);
   const railPins = useRailPins(projectId);
+  /** The pointer handlers that show the panel on one list: peek when collapsed, preview when docked open. */
+  const hoverShows = (section: 'home' | 'spaces' | 'customize' | RailPanelPage) => ({
+    onPointerEnter: () => {
+      onPeek(section);
+      (collapsed ? peekEnter : onPreviewEnter)();
+    },
+    onPointerLeave: collapsed ? peekLeave : onPreviewLeave,
+  });
 
   const groupsOn = useFeatureFlag(projectId, 'session_groups').enabled;
   const spacesHref = groupsOn ? (uiRoutes().sessionSpaces?.(projectId) ?? null) : null;
@@ -84,6 +100,46 @@ export function ProjectRail({
         : adminPath(projectId)
       : null;
 
+  /** One pinned page: right-click or double-click for Hide tab; Apps, Artifacts and Goals peek the panel on hover. */
+  const renderPin = (id: PinnablePage) => (
+        <PinnedRailItem
+          key={id}
+          projectId={projectId}
+          id={id}
+          render={(page, current) => (
+            <ContextMenu>
+              <ContextMenuTrigger
+                asChild
+                onDoubleClick={(event) => {
+                  // A double-click opens the same menu, at the pointer.
+                  event.currentTarget.dispatchEvent(
+                    new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY }),
+                  );
+                }}
+              >
+                <span className="flex">
+                  {/* Apps, Artifacts, Goals: a hover shows the panel on the page's list, as Home and Spaces do. */}
+                  <RailButton
+                    label={page.label}
+                    href={page.href}
+                    current={current}
+                    {...(isRailPanelPage(id) ? hoverShows(id) : {})}
+                  >
+                    {page.icon}
+                  </RailButton>
+                </span>
+              </ContextMenuTrigger>
+              <ContextMenuContent>
+                <ContextMenuItem onClick={() => railPins.toggle(id)}>
+                  <PushPinSlashIcon />
+                  {tRail('unpinTab')}
+                </ContextMenuItem>
+              </ContextMenuContent>
+            </ContextMenu>
+          )}
+        />
+  );
+
   return (
     <nav aria-label={tRail('navigation')} className="flex h-full w-full flex-col items-center gap-1 py-2">
       {/* The desktop app's window controls sit in the top-left band (0 on the web): the rail starts below it. */}
@@ -92,8 +148,7 @@ export function ProjectRail({
         label={tRail('home')}
         href={uiRoutes().project(projectId)}
         current={!settingsOpen && !onSpaces}
-        onPointerEnter={collapsed ? () => { onPeek('home'); peekEnter(); } : undefined}
-        onPointerLeave={collapsed ? peekLeave : undefined}
+        {...hoverShows('home')}
       >
         <Home />
       </RailButton>
@@ -114,51 +169,21 @@ export function ProjectRail({
           <MagnifyingGlassIcon />
         </RailButton>
       ) : null}
+      {/* Review sits right after Search, ahead of Spaces, when it is pinned. */}
+      {railPins.pins.filter((id) => id === 'review').map(renderPin)}
       {spacesHref ? (
         <RailButton
           label={tGroups('heading')}
           href={spacesHref}
           current={onSpaces}
-          onPointerEnter={collapsed ? () => { onPeek('spaces'); peekEnter(); } : undefined}
-          onPointerLeave={collapsed ? peekLeave : undefined}
+          {...hoverShows('spaces')}
         >
-          <StackIcon />
+          <CirclesThreePlusIcon />
         </RailButton>
       ) : null}
       {/* The pages pinned from More, above it, in pin order. Right-click or
           double-click one for Hide tab. A page this workspace stops offering drops out. */}
-      {railPins.pins.map((id) => (
-        <PinnedRailItem
-          key={id}
-          projectId={projectId}
-          id={id}
-          render={(page, current) => (
-            <ContextMenu>
-              <ContextMenuTrigger
-                asChild
-                onDoubleClick={(event) => {
-                  // A double-click opens the same menu, at the pointer.
-                  event.currentTarget.dispatchEvent(
-                    new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY }),
-                  );
-                }}
-              >
-                <span className="flex">
-                  <RailButton label={page.label} href={page.href} current={current}>
-                    {page.icon}
-                  </RailButton>
-                </span>
-              </ContextMenuTrigger>
-              <ContextMenuContent>
-                <ContextMenuItem onClick={() => railPins.toggle(id)}>
-                  <PushPinSlashIcon />
-                  {tRail('unpinTab')}
-                </ContextMenuItem>
-              </ContextMenuContent>
-            </ContextMenu>
-          )}
-        />
-      ))}
+      {railPins.pins.filter((id) => id !== 'review').map(renderPin)}
       <Popover open={moreOpen} onOpenChange={setMoreOpen}>
         <Hint side="right" alignOffset={0} label={tRail('more')}>
           <PopoverTrigger asChild>
@@ -190,8 +215,7 @@ export function ProjectRail({
             label={t('customize')}
             href={customizeHref}
             current={settingsOpen}
-            onPointerEnter={collapsed ? () => { onPeek('customize'); peekEnter(); } : undefined}
-            onPointerLeave={collapsed ? peekLeave : undefined}
+            {...hoverShows('customize')}
           >
             <CustomizeGlyph />
           </RailButton>

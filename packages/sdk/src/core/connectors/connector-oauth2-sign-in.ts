@@ -44,7 +44,13 @@ export type OAuth2AutoConnectPlan =
       scopes: string[];
     }
   /** Endpoints are known but the server has no dynamic registration. */
-  | { kind: 'client_id_required'; label: string; scopes: string[] }
+  | {
+      kind: 'client_id_required';
+      label: string;
+      scopes: string[];
+      /** Why the server refuses Kortix's registration, when it says (Figma). */
+      reason?: string;
+    }
   /** Nothing usable was discovered: the fields must be filled in by hand. */
   | { kind: 'manual'; reason: string };
 
@@ -73,7 +79,12 @@ export function oauth2AutoConnectPlan(
   const label = resourceLabel(discovery);
   if (discovery.kortix_client) return { kind: 'register', label, scopes: discovery.scopes };
   if (!discovery.registration_endpoint) {
-    return { kind: 'client_id_required', label, scopes: discovery.scopes };
+    return {
+      kind: 'client_id_required',
+      label,
+      scopes: discovery.scopes,
+      ...(discovery.registration_refused ? { reason: discovery.registration_refused } : {}),
+    };
   }
   return {
     kind: 'register',
@@ -173,12 +184,11 @@ export async function startConnectionOAuth2SignIn(
   const plan = oauth2AutoConnectPlan(discovery);
   if (plan.kind === 'no_authorization') return { kind: 'none' };
   if (plan.kind !== 'register') {
+    // A plan that knows why (no metadata, a refused registration) says so.
+    const reason = plan.kind === 'manual' || plan.kind === 'client_id_required' ? plan.reason : undefined;
     return {
       kind: 'unavailable',
-      reason:
-        plan.kind === 'manual'
-          ? plan.reason
-          : 'This server has no one-click sign-in. Enter a credential instead.',
+      reason: reason ?? 'This server has no one-click sign-in. Enter a credential instead.',
     };
   }
   await deps.register(projectId, connectionId, buildOAuth2ClientRegistrationInput(discovery));

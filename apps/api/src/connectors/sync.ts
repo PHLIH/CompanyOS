@@ -1,3 +1,4 @@
+import { customMcpIconForSync } from './connector-icons-live';
 import { createHash } from 'node:crypto';
 import { connectorConnections, connectorActions, connectorPolicies, connectorPolicySets, connectors, connectorProjectPolicies, connectorProjectSettings, connectorSyncFences, projectSessionConnectorBindings, tunnelConnections } from '@kortix/db';
 /**
@@ -1462,6 +1463,9 @@ export async function resolveCatalog(
       }
       case 'mcp': {
         assertAllowedEndpointUrl(spec.url!);
+        // A custom MCP the catalogue cannot place stores its own site's icon,
+        // read alongside the tool list (`connector-icons-live.ts`).
+        const icon = options.mcpFetchImpl ? Promise.resolve(null) : customMcpIconForSync(spec.url!);
         let tools: unknown[];
         try {
           tools = await listMcpTools({
@@ -1472,10 +1476,14 @@ export async function resolveCatalog(
             fetchImpl: options.mcpFetchImpl ?? connectorEgressFetch,
           });
         } catch (e) {
-          if (mcpCatalogAwaitsSignIn(spec, options.credential, e)) return { actions: [], server: spec.url, awaitsSignIn: true };
+          if (mcpCatalogAwaitsSignIn(spec, options.credential, e)) {
+            const iconUrl = await icon;
+            return { actions: [], server: spec.url, awaitsSignIn: true, ...(iconUrl ? { iconUrl } : {}) };
+          }
           throw e;
         }
-        return { actions: normalizeMcp(tools as any[]), server: spec.url };
+        const iconUrl = await icon;
+        return { actions: normalizeMcp(tools as any[]), server: spec.url, ...(iconUrl ? { iconUrl } : {}) };
       }
       case 'pipedream': {
         if (!pipedreamConfigured() || !spec.app) return { actions: [], server: null };

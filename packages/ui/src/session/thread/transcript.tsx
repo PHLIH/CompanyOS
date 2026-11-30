@@ -91,6 +91,8 @@ import { ThrottledMarkdown } from '../turn/throttled-markdown';
 import { TurnViewport } from '../turn/turn-viewport';
 import { UserMessage } from '../turn/user-message';
 import { useOptionalSessionPanel } from '../panel/session-panel-provider';
+import { deriveTurnSources, type TurnSource } from '../panel/shared/derive-panels';
+import { TurnSourcesButton } from '../turn/turn-sources';
 import { Composer as SessionChatInput } from '../composer/composer';
 import { ConnectProviderDialog } from '../models/model-selector';
 import { TurnOutcomes } from '../outcomes/turn-outcomes';
@@ -120,7 +122,7 @@ import { NoticeBatchGroup } from '../turn/notice-batch-group';
 import { PeerMessageRow } from '../turn/peer-message-row';
 import { ParkedAnswerRow, parseParkedQuestionAnswer, type ParkedQuestionAnswer } from '../turn/answered-question-step';
 import { parsePeerMessagePrompt, SPACE_POST_SUMMARY, type PeerMessagePromptInfo } from '@kortix/shared';
-import { ToolPartRenderer, TurnLiveContext } from '../tool/tool-renderers';
+import { AgentWorkingContext, ToolPartRenderer, TurnLiveContext } from '../tool/tool-renderers';
 import {
   ImageGenDigestsContext,
   ImageGenPathsContext,
@@ -804,6 +806,12 @@ export function openTextBlock(
 
 /** The turn's reply blocks, each call in its open shape (`sessionLogOpenCall`). One array per turn object. */
 const openBlocks = new WeakMap<SessionLogTurn, SessionLogBlock[]>();
+
+const NO_SOURCES: TurnSource[] = [];
+
+function isToolCallBlock(block: SessionLogBlock): block is ToolCallBlock {
+  return block.type === 'tool_call';
+}
 function turnBlocks(turn: SessionLogTurn): SessionLogBlock[] {
   let list = openBlocks.get(turn);
   if (!list) {
@@ -1805,11 +1813,11 @@ function TurnToolBlocks(
   const { working, hasSteps, hasReasoning } = model;
   // The turn folds from its first step, live and settled alike (KRTX-5238): its steps sit
   // behind the "Worked for" row, its words to the person stay in view in call order, and
-  // nothing moves into or out of view when the turn ends. The agents it started fold too:
-  // the row's label counts them.
+  // nothing moves into or out of view when the turn ends. Outstanding agent rows stay
+  // visible until every agent reports; only then can their launch rows fold.
   const split = useMemo(
-    () => (fold ? splitSessionLogTurnWork(segments.filter(segmentRendersSomething), { working: false, foldStartedWork: true }) : null),
-    [fold, segments],
+    () => (fold ? splitSessionLogTurnWork(segments.filter(segmentRendersSomething), { working: false, foldStartedWork }) : null),
+    [fold, segments, foldStartedWork],
   );
   // A settled turn whose prompt is another agent's notice folds the notice
   // row into this work fold with the work it led to (KRTX-4732): the parent's
@@ -1827,12 +1835,18 @@ function TurnToolBlocks(
     () => segments.some((segment) => segment.kind === 'standalone' && toolKind(segment.block.name) === 'task'),
     [segments],
   );
-  const foldRow = !part && (!!split || noticeFold || (fold && working));
   // Text the agent wrote to the person never folds: only its steps do.
   const workSegments = useMemo(
     () => new Set<TurnSegments[number]>((split?.work ?? []).filter((segment) => segment.kind !== 'text' || !segment.block.text.trim())),
     [split],
   );
+  // The row stands from the turn's first step, an agent it started included, and from then on
+  // never leaves: an empty "Working" row before the first step came and went, a reply with no
+  // steps lost it at the end, a turn that only started agents lost it until the first report,
+  // and every line under it moved each time (KRTX-5238). A text block, blank while it starts
+  // streaming, is never a step.
+  const hasStep = startedWork || [...workSegments].some((segment) => segment.kind !== 'text');
+  const foldRow = !part && (hasStep || noticeFold);
   const workContentId = useId();
   // Settled turns only: while the turn runs, the next step has not happened yet.
   const recovered = useMemo(
@@ -2313,6 +2327,8 @@ function TurnFooter(
     hideActionBar?: boolean;
     /** The busy line says only that the agent works, never which tool runs (`messagesOnly`). */
     quietBusy?: boolean;
+    /** The web pages this response read (`deriveTurnSources`). */
+    sources: TurnSource[];
     model: TurnModelState;
     errors: TurnErrorState;
     answered: TurnAnsweredState;
@@ -2396,6 +2412,8 @@ function TurnFooter(
           copy: no bar, so no empty hover band under it. */}
       {!working && !props.hideActionBar && hasCopyableResponse(response, answered.inlineContentParts) && (
         <TurnActionBar
+          turnId={turn.id}
+          sources={props.sources}
           response={response}
           inlineContentParts={answered.inlineContentParts}
           turnEndedAt={turnEndedAt}
@@ -2560,9 +2578,14 @@ function TurnActionBar({
   servedModel,
   tHardcodedUi,
   inToolbar = false,
+  turnId,
+  sources,
 }: {
   /** Inside a message row's toolbar, which owns the hover reveal. */
   inToolbar?: boolean;
+  turnId: string;
+  /** The web pages this response read: the bar's Sources button. */
+  sources: TurnSource[];
   response: string;
   inlineContentParts: TurnAnsweredState['inlineContentParts'];
   turnEndedAt: TurnSettledMeta['turnEndedAt'];
@@ -2633,6 +2656,7 @@ const handleCopy = async () => {
             </span>
           </Button>
       ) : null}
+        <TurnSourcesButton turnId={turnId} sources={sources} />
         <SessionTurnMeta
           endedAt={turnEndedAt}
           durationMs={turnDurationMs}
@@ -2702,6 +2726,15 @@ function SessionTurnImpl(props: SessionTurnProps) {
   const status = useTurnLiveStatus({ turn, blocks: model.blocks, agentWorking: model.agentWorking });
   const retry = useTurnRetryState({ sessionStatus, isWorkingTurn });
   const meta = useTurnSettledMeta({ working: model.working, turn });
+  // The pages this response read, for its Sources button. Only a settled turn shows the bar.
+  // A run's report turns draw no bar of their own (KRTX-5238): their pages count on the host's.
+  const sources = useMemo(
+    () =>
+      model.working
+        ? NO_SOURCES
+        : deriveTurnSources([model.blocks, ...(props.runTurns ?? []).map(turnBlocks)].flat().filter(isToolCallBlock)),
+    [model.working, model.blocks, props.runTurns],
+  );
   const segments = useTurnSegments({
     blocks: model.blocks,
     answeredQuestionCallsById: answered.answeredQuestionCallsById,
@@ -2735,16 +2768,31 @@ function SessionTurnImpl(props: SessionTurnProps) {
       ownsPlan={false}
     />
   );
-  // Only the reader opens or closes the fold: no turn start, turn end or report toggles it
-  // (KRTX-5238). A turn that mounted settled renders its work on the first open.
-  const [workOpen, setWorkOpen] = useState(false);
+  // A turn that works on screen shows its work open, so the person sees it happen; a turn that
+  // mounted settled shows it closed and renders it on the first open. After that only the
+  // reader opens or closes the fold: no turn end or report toggles it (KRTX-5238). The first
+  // live frame comes before the first step, so opening there moves nothing on screen.
+  const [workOpen, setWorkOpen] = useState(model.working);
   const [workMounted, setWorkMounted] = useState(model.working);
-  if (model.working && !workMounted) setWorkMounted(true);
+  if (model.working && !workMounted) {
+    setWorkMounted(true);
+    setWorkOpen(true);
+  }
   const toggleWork = useCallback(() => {
     setWorkMounted(true);
     setWorkOpen((open) => !open);
   }, []);
-  const runWorking = !!agentRun?.live && !!runTurns?.length && !model.working;
+  // The agents this turn started, by call: still working or not (`AgentWorkingContext`). Until the
+  // first report forms a run, they keep the row on "Working · 0 of 3 agents reported": the turn
+  // that started them ends at once, and "Worked for 15s" read as done while they ran (KRTX-5238).
+  const [agentsWorking, setAgentsWorking] = useState<ReadonlyMap<string, boolean>>(NO_AGENTS);
+  const reportAgentWorking = useCallback((callId: string, working: boolean) => {
+    setAgentsWorking((current) => (current.get(callId) === working ? current : new Map(current).set(callId, working)));
+  }, []);
+  const agentsOut = [...agentsWorking.values()].filter(Boolean).length;
+  const launchLabel = agentsOut
+    ? sessionLogAgentRunLabel({ agents: agentsWorking.size, started: agentsWorking.size, reported: agentsWorking.size - agentsOut, durationMs: null, live: true, stopped: false })
+    : undefined;
   const runContent =
     agentRun && runTurns?.length
       ? runTurns.map((member) => ({ key: member.id, work: memberTurn(member, 'work'), answer: memberTurn(member, 'answer') }))
@@ -2785,7 +2833,7 @@ function SessionTurnImpl(props: SessionTurnProps) {
           <TurnAssistantBlock {...props} model={model} answered={answered} userContent={userContent} tHardcodedUi={tHardcodedUi} />
         </GenuiTelemetryContext.Provider>
         {/* One action bar per run: the host's, under the last reply (KRTX-5238). */}
-        <TurnFooter {...props} hideActionBar model={model} errors={errors} answered={answered} status={status} retry={retry} meta={meta} tHardcodedUi={tHardcodedUi} connectProviderOpen={connectProviderOpen} onConnectProviderOpenChange={setConnectProviderOpen} />
+        <TurnFooter {...props} sources={sources} hideActionBar model={model} errors={errors} answered={answered} status={status} retry={retry} meta={meta} tHardcodedUi={tHardcodedUi} connectProviderOpen={connectProviderOpen} onConnectProviderOpenChange={setConnectProviderOpen} />
       </div>
     );
   }
@@ -2926,6 +2974,8 @@ function SessionTurnImpl(props: SessionTurnProps) {
               model.working ? null : (
                 <TurnActionBar
                   inToolbar
+                  turnId={turn.id}
+                  sources={sources}
                   response={model.response}
                   inlineContentParts={answered.inlineContentParts}
                   turnEndedAt={meta.turnEndedAt}
@@ -2964,7 +3014,7 @@ function SessionTurnImpl(props: SessionTurnProps) {
               {messagesOnly && !model.working && errors.turnErrorIsAbort && model.response.trim() === '' && shownSegments.length === 0 ? (
                 <p className="text-muted-foreground text-sm">{tTurnRows('stopped')}</p>
               ) : null}
-              <TurnFooter {...props} hideActionBar quietBusy={messagesOnly} model={model} errors={errors} answered={answered} status={status} retry={retry} meta={meta} tHardcodedUi={tHardcodedUi} connectProviderOpen={connectProviderOpen} onConnectProviderOpenChange={setConnectProviderOpen} />
+              <TurnFooter {...props} sources={sources} hideActionBar quietBusy={messagesOnly} model={model} errors={errors} answered={answered} status={status} retry={retry} meta={meta} tHardcodedUi={tHardcodedUi} connectProviderOpen={connectProviderOpen} onConnectProviderOpenChange={setConnectProviderOpen} />
               {messagesOnly && !model.working ? (
                 <TurnMessageWork turn={props.turn} front={rows.front === true} />
               ) : null}
@@ -2982,21 +3032,23 @@ function SessionTurnImpl(props: SessionTurnProps) {
           its work and its answer, not under the answer. */}
       <TurnFallbackRows working={model.working} events={props.servedModel?.fallbacks} />
       <GenuiTelemetryContext.Provider value={genuiTelemetry}>
-        <TurnToolBlocks
-          {...props}
-          model={model}
-          segments={turnSegments}
-          conversationDensity={conversationDensity}
-          fold={!answered.shouldUseInlineContent}
-          durationMs={meta.turnDurationMs}
-          workNotice={workNotice}
-          hasRun={!!runContent?.length}
-          runLabel={agentRun ? sessionLogAgentRunLabel(agentRun) : undefined}
-          foldStartedWork={props.foldStartedWork}
-          workOpen={workOpen}
-          workMounted={workMounted}
-          onToggleWork={toggleWork}
-        />
+        <AgentWorkingContext.Provider value={reportAgentWorking}>
+          <TurnToolBlocks
+            {...props}
+            model={model}
+            segments={turnSegments}
+            conversationDensity={conversationDensity}
+            fold={!answered.shouldUseInlineContent}
+            durationMs={meta.turnDurationMs}
+            workNotice={workNotice}
+            hasRun={!!runContent?.length}
+            runLabel={agentRun ? sessionLogAgentRunLabel(agentRun) : launchLabel}
+            foldStartedWork={props.foldStartedWork}
+            workOpen={workOpen}
+            workMounted={workMounted}
+            onToggleWork={toggleWork}
+          />
+        </AgentWorkingContext.Provider>
         <TurnAssistantBlock {...props} model={model} answered={answered} userContent={userContent} tHardcodedUi={tHardcodedUi} />
         {/* The run's report turns, after this turn's answer and in order: each one's report and
             steps fold with this turn's row, its words to the person stay in view (KRTX-4732,
@@ -3012,12 +3064,14 @@ function SessionTurnImpl(props: SessionTurnProps) {
           </Fragment>
         ))}
       </GenuiTelemetryContext.Provider>
-      {/* While the run works, its one busy row stands under the last report: a row per report
-          turn came and went with each reply, and the content shrank and grew under the reader. */}
-      <TurnFooter {...props} model={runWorking ? { ...model, working: true } : model} errors={errors} answered={answered} status={status} retry={retry} meta={meta} tHardcodedUi={tHardcodedUi} connectProviderOpen={connectProviderOpen} onConnectProviderOpenChange={setConnectProviderOpen} />
+      {/* The busy row says the agent itself works. While only its agents work, their rows and the
+          run's label say so: a busy row under a finished answer read as the agent still working. */}
+      <TurnFooter {...props} sources={sources} model={model} errors={errors} answered={answered} status={status} retry={retry} meta={meta} tHardcodedUi={tHardcodedUi} connectProviderOpen={connectProviderOpen} onConnectProviderOpenChange={setConnectProviderOpen} />
     </div>
   );
 }
+
+const NO_AGENTS: ReadonlyMap<string, boolean> = new Map();
 
 /** A run member's half draws inside its host's fold, which owns the open state. */
 const MEMBER_WORK = { workOpen: true, workMounted: true, onToggleWork: () => {} } as const;

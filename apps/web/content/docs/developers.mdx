@@ -459,7 +459,7 @@ IP allowlist and MFA policies of the account apply to git requests too.
 - A session pushes only its own branch, the branch named after its `session_id`.
 - Any other branch needs `project.gitops.ref.any` in the agent's `kortix_permissions`. Deleting a branch needs `project.gitops.ref.delete`.
 - A push to the default branch also needs `project.agent.write`, `project.trigger.create`, `project.trigger.update` and `project.trigger.delete`.
-- The agent's `kortix_permissions` must list the permission, or be `"*"`, and the agent's ceiling role must also hold it. Neither widens the other. The role of the person who started the session is not an input. An agent with no `kortix_permissions` key holds no workspace permission. See [What an agent may do](/docs/guide#agents).
+- The agent's `kortix_permissions` must list the permission, include a matching group wildcard, or be `"*"`, and the agent's ceiling role must also hold it. Neither widens the other. The role of the person who started the session is not an input. An agent with no `kortix_permissions` key holds no workspace permission. See [What an agent may do](/docs/guide#agents).
 
 By default, agents land work through [change requests](#change-requests). [Agents](/docs/guide#agents) shows how to grant permissions.
 
@@ -1197,7 +1197,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `policy_sets` | map | the base rules | Connector slug → the name of a policy set on that connector. See [Connector rules and approvals](#connector-rules-and-approvals). |
 | `secrets` | grant | `none` | Secret names the agent's sandbox receives. |
 | `apps` | grant | `none` | App slugs the agent may open when the App's access is restricted or private. |
-| `kortix_permissions` | grant | `none` | Project permissions (`project.*`) the agent holds, whoever starts the session. `kortix validate --scopes` prints them. An account permission is an error. See [Agents](/docs/guide#agents). |
+| `kortix_permissions` | grant | `none` | Registered workspace permissions or terminal group.* patterns (workspace.session.*, session.*, or legacy project.session.*). Groups include descendant grantable leaves; role ceilings and human-only exclusions still apply. `kortix validate --scopes` prints individual permissions. See [Agents](/docs/guide#agents). |
 | `sandbox` | string | `sandbox.default` | A template slug, or `default` for the platform image. |
 | `space` | string | — | The space the agent works in (a key of the top-level `spaces` map, or a bare slug). Grouping only. |
 | `network_egress` | map | — | Only `{ version: 1, default: deny, rules: [] }`. It validates with a warning: Kortix does not enforce it. |
@@ -1533,14 +1533,14 @@ My Kortix, the built-in agent, has nine more tools. Eight run the in-sandbox `ko
 | `kortix_agents` | `list`, `models`, `get`, `create`, `update`, `set_access` | `kortix agents ls`, `models ls`, `agents config`, `agents scope` |
 | `kortix_sessions` | `list`, `read`, `message`, `stop` | `kortix sessions ls`, `sessions log`, `sessions chat --queue`, `sessions stop` |
 | `kortix_schedules` | `follow_up`, `wake_on`, `events`, `list`, `create`, `automate`, `test`, `runs`, `pause`, `resume`, `remove` (alias `delete`), `run_now` | `kortix loop`, `triggers add --on …`, `triggers events --connector`, `triggers ls` and `loops ls`, `triggers add --runtime`, `triggers add <slug> --apply`, `triggers fire --dry-run`, `triggers runs`, `triggers pause/resume/rm/run` |
-| `kortix_connectors` | `list`, `find`, `add`, `connect` | `kortix connectors ls`, `connectors catalog`, `connectors catalog install`, `connectors connect` |
+| `kortix_connectors` | `list`, `find`, `add`, `connect`, `secret` | `kortix connectors ls`, `connectors catalog`, `connectors catalog install`, `connectors connect`, `secrets ls` and `secrets request` (an already saved key returns who it reaches, not a new link) |
 | `kortix_people` | `list`, `pending`, `invite`, `set_role`, `remove` | `kortix access ls`, `access pending`, `access invite`, `access grant`, `access revoke` |
 | `kortix_access` | `me`, `who_can_grant` | `kortix whoami`, `kortix access ls` |
 | `kortix_usage` | `summary`, `top_sessions` | `kortix billing costs` |
 | `kortix_change_requests` | `list`, `get`, `merge`, `close` | `kortix cr ls --limit --cursor`, `cr show`, `cr diff`, `cr merge`, `cr close` |
 | `kortix_memory` | `list`, `view`, `save`, `delete` | No CLI: `/v1/workspaces/:id/memory/me/agent/mykortix`. See [My Kortix memory](#my-kortix-memory). |
 
-- **`kortix_schedules`.** `follow_up`, `wake_on`, `list`, `create`, `pause`, `resume`, `remove` and `run_now` change runtime rows that apply at once, with no change to the workspace files. `automate` writes a standing trigger to `kortix.yaml` on the default branch, for a schedule, a webhook, a connector event or an App event. `test` runs it with a sample payload and fires nothing. `runs` lists its recent runs.
+- **`kortix_schedules`.** `follow_up`, `wake_on`, `list`, `create`, `pause`, `resume`, `remove` and `run_now` change runtime rows that apply at once, with no change to the workspace files. `automate` writes a standing trigger to `kortix.yaml` on the default branch, for a schedule, a webhook, a connector event or an App event. `test` runs it with a sample payload and fires nothing. `run_now` waits up to 2.5 minutes for the run it starts and returns the outcome and what the run's session answered. `runs` lists the recent runs, with the last answer of the three newest.
 - **`kortix_change_requests` `list`** returns one page, newest first: `limit` (default 50, at most 100) and `cursor`. `data` has `count`, `truncated` and `next_cursor`; pass `next_cursor` back as `cursor` for the next page. A page also stops before its rows pass 36 KB, so the output is always whole JSON.
 - **`kortix_agents` `models`** lists the models the session can run now. `data.offered` is the count of every model the workspace offers, the enabled set `kortix models ls` lists. `data.not_runnable` names the offered models that need a provider connected first. `data.default` is the workspace default, with `default_runnable`.
 - **Permissions.** Each tool acts with the session token, so Kortix checks every action against the person's own workspace role. A refusal comes back as `error.kind: "denied"` with `error.grantors`: the workspace managers, workspace owners and admins who can grant it. The card shows them.
@@ -9380,6 +9380,7 @@ Pure functions over v1 messages (`MessageWithParts`, `kortix.transcript.v1`, `KO
 | `isTextPart`, `isToolPart`, `isReasoningPart`, `isFilePart`, `isAgentPart`, `isCompactionPart`, `isSnapshotPart`, `isPatchPart`, `isStepPart`, `getPartText` | Type guards. |
 | `sortSessions(now)` · `childMapByParent(sessions)` · `allDescendantIds(map, id)` | Session list order and hierarchy. |
 | `getFilename`, `getDirectory`, `relativizePath`, `stripAnsi`, `formatTokens` | Formatting. |
+| `getSessionStats(messages)` · `sumSessionStats(items)` · `sumSessionTokens(tokens)` | A transcript's message count, cost, token counters and latest time · their sum over sessions · the token total. `useSessionStatsTotals(runtimeId, sessionIds)` (`@kortix/sdk/react`) reads and sums them for many sessions. |
 
 The grouping and status functions accept the structural types `PartLike`, `MessageInfoLike`, `TurnLike`, `ToolStateLike` and `SessionStatusLike`, so your own message shapes work.
 
@@ -9494,3 +9495,43 @@ CLI: `kortix sessions model get [session-id]`, `set [session-id] <model>`,
 and `switch [session-id] <model> --prompt "Continue verification" --idempotency-key verification-model-1`.
 The new verbs default to `KORTIX_SESSION_ID`. The existing `sessions model <session-id> <model>` remains supported.
 Never send a peer message to yourself to continue a model switch.
+
+
+### Session inventory permission
+
+Grant `session.list` in an agent's `kortix_permissions` to enumerate live sessions in its own workspace:
+
+```yaml
+agents:
+  observer:
+    prompt: Inspect session inventory.
+    kortix_permissions: [session.list]
+```
+
+`project.session.list` and `workspace.session.list` name the same permission. The agent's IAM ceiling must also allow it when a custom role is bound. The permission does not cross the credential's project/workspace or account boundary.
+
+Use `kortix sessions ls` or `GET /v1/projects/<workspace_id>/sessions`. Follow the response's `X-Next-Cursor` header as `cursor` to read subsequent pages. Existing filters still apply. Unrelated sessions are inventory entries only: `can_access` is false and conversation names, prompts, labels and metadata stay redacted. This grant does not permit transcript reads, session prompts, lifecycle changes, sharing changes, deleted-session recovery, or access to another workspace. Those operations retain their existing permissions and session visibility checks. Agents without this grant retain their existing enumeration behavior.
+
+### Permission group wildcards
+
+Use terminal `.*` entries in `kortix_permissions` to grant a registered group:
+
+```yaml
+agents:
+  worker:
+    prompt: Help with sessions.
+    kortix_permissions: [session.*, workspace.gitops.read]
+```
+
+`workspace.*` selects every agent-grantable workspace permission, not arbitrary permission names.
+`workspace.session.*`, legacy `project.session.*`, and shorthand `session.*` select the same session group.
+Every dotted prefix of a registered grantable permission is a group, including nested groups such as
+`workspace.session.bindings.*` and `workspace.gitops.ref.*`. Legacy administration groups such as
+`billing.*`, `member.*`, and `role.*` retain their registry names; their canonical names start with `workspace.`.
+A group includes all descendant leaves, but never similarly prefixed siblings: `session.*` does not match `sessions`.
+Unknown groups, interior stars, and partial-segment stars are invalid. Use a list for group patterns;
+scalar `"*"` and `"all"` keep their existing global meaning. Exact entries can be mixed with groups.
+
+Groups resolve against the current permission registry when the grant is loaded. Future grantable leaves
+under that prefix are included on the next grant resolution; already minted credentials retain their resolved list.
+Existing explicit lists do not change. Role ceilings, human-only exclusions and workspace boundaries still apply.

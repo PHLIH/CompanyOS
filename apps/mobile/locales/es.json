@@ -1200,7 +1200,9 @@
     "archivedView": "Archivadas",
     "archivedEmpty": "Las sesiones que archives aparecerán aquí.",
     "stoppedBy": "Detenido por {{name}}",
-    "stopNotAllowed": "Solo el miembro que inició esta ejecución, el propietario de la sesión o un gestor del espacio de trabajo puede detenerla."
+    "stopNotAllowed": "Solo el miembro que inició esta ejecución, el propietario de la sesión o un gestor del espacio de trabajo puede detenerla.",
+    "turnSources_one": "{{count}} fuente",
+    "turnSources_other": "{{count}} fuentes"
   },
   "genui": {
     "call": "Llamar",
@@ -1403,6 +1405,10 @@
     "movedToFolder": "Movido a {{name}}",
     "moveFailed": "No se pudo mover el artefacto",
     "emptyFolder": "No hay artefactos en esta carpeta",
-    "emptyUnfiled": "No hay artefactos sin carpeta"
+    "emptyUnfiled": "No hay artefactos sin carpeta",
+    "askAgent": "Preguntar a la IA",
+    "askAgentRemove": "Quitar {{title}}",
+    "askAgentLoadError": "No se pudo adjuntar «{{title}}». Tócalo para reintentar o quítalo.",
+    "askAgentLoading": "«{{title}}» aún se está adjuntando. Vuelve a enviar en un momento."
   }
 }

@@ -23,7 +23,7 @@ import {
 import { config } from '../config';
 import { db } from '../shared/db';
 import { hideSupersededSlack } from './channel-rules';
-import { resolveFallbackIcons } from './connector-icon';
+import { connectorIconsFor } from './connector-icons-live';
 import { connectorCatalogIcons } from './connector-catalog';
 import { buildAdminConnectorViews, signedInComposioSlugs } from './connector-list';
 import {
@@ -516,18 +516,8 @@ export async function listConnectors(
     }
   }
   for (const slug of authorizedComposioSlugs) connectedSlugs.add(slug);
-  const fallbackIcons = await resolveFallbackIcons(
-    conns.map((row) => ({
-      slug: row.slug,
-      name: row.name,
-      provider: row.providerType,
-      config: row.config,
-    })),
-    {
-      composioLogo: async (app) =>
-        config.COMPOSIO_API_KEY ? (await import('./composio')).composioToolkitLogo(app) : null,
-      catalogIcons: connectorCatalogIcons,
-    },
+  const fallbackIcons = await connectorIconsFor(
+    conns.map((row) => ({ slug: row.slug, name: row.name, provider: row.providerType, config: row.config })),
   );
   const candidates = conns.map((row) => {
     const { auth, hasAuth } = authOf(row);
@@ -541,10 +531,7 @@ export async function listConnectors(
       name: row.name,
       provider: row.providerType,
       platform: channelPlatform(row.config),
-      iconUrl:
-        typeof config?.icon_url === 'string' && config.icon_url
-          ? config.icon_url
-          : (fallbackIcons.get(row.slug) ?? null),
+      iconUrl: fallbackIcons.get(row.slug) ?? null,
       // A composio connector whose authorization never completed reports
       // `needs_auth` rather than the stored `active`. The gateway already
       // refuses every call on such a connector, so reporting `active` made the

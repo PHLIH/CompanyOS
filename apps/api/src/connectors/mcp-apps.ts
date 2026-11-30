@@ -31,6 +31,7 @@ import { connectorIdentity } from './catalog-install';
 import { appNameKey } from './connect-direct-twins';
 import { googleMcpUrl } from './google/host';
 import { kortixOAuthClients } from './kortix-oauth-clients';
+import { closedRegistrationVendorForMcpUrl } from './oauth2-closed-registration';
 import {
   type ComposioCatalogCard,
   type ConnectorCatalogItem,
@@ -205,8 +206,13 @@ export const MCP_APPS: readonly McpApp[] = [
 
 export { kortixOAuthClients };
 
-/** An app is usable when it needs no client of Kortix's, or that client is configured. */
+/**
+ * An app is usable when it needs no client of Kortix's, or that client is
+ * configured, and its vendor lets Kortix sign in (Figma registers only MCP
+ * clients it approved: oauth2-closed-registration.ts).
+ */
 export function mcpAppAvailable(app: McpApp, clients = kortixOAuthClients()): boolean {
+  if (closedRegistrationVendorForMcpUrl(app.url)) return false;
   return app.auth.kind !== 'kortix_client' || clients.has(app.auth.client);
 }
 

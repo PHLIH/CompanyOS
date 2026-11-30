@@ -26,7 +26,8 @@ function cardsOf(block: ToolCall): string[] {
     });
   }
   // The connect card above is the one the chat draws for a sign-in; its tool card is not a second one.
-  if (kortixPlatformTool(block.name) === 'kortix_connectors') return [];
+  // The secret action's Save card is the only connector card the person acts on.
+  if (kortixPlatformTool(block.name) === 'kortix_connectors' && (block.input as { action?: string } | null)?.action !== 'secret') return [];
   const result = parseKortixToolResult(callText(block), block.name);
   if (!result || result.card.status !== 'needs_you') return [];
   const buttons = (result.card.links ?? []).map((link) => link.label);

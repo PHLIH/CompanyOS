@@ -16,7 +16,7 @@ import { connectors } from '@kortix/db';
 import { and, eq } from 'drizzle-orm';
 import { config } from '../../config';
 import { ensureDefaultConnection } from '../../connectors/credentials';
-import { nativeOAuth2CallbackUrl } from '../../connectors/oauth2-callback-url';
+import { nativeOAuth2ClientUrls } from '../../connectors/oauth2-callback-url';
 import {
   createAuthorizationCodeSession,
   createDeviceAuthorizationSession,
@@ -56,8 +56,8 @@ const DevicePollSchema = z.object({
   error_code: z.string().optional(),
 });
 
-function callbackUrl(requestUrl: string): string {
-  return nativeOAuth2CallbackUrl(requestUrl, config.KORTIX_OAUTH_CALLBACK_ORIGIN || config.KORTIX_URL);
+function clientUrls(requestUrl: string) {
+  return nativeOAuth2ClientUrls(requestUrl, config.KORTIX_OAUTH_CALLBACK_ORIGIN || config.KORTIX_URL);
 }
 
 function allowedRedirectUri(value: string | undefined, projectId: string): string | undefined {
@@ -282,7 +282,7 @@ export function registerOauth2ConnectorsRoutes(): void {
       const application = await registerConnectionOAuth2Client({
         identity: mutable.connection,
         registration: parsed.data,
-        callbackUrl: callbackUrl(c.req.url),
+        ...clientUrls(c.req.url),
         createdBy: mutable.loaded.userId,
       });
       return c.json({ application: redactOAuth2Application(application) });
@@ -318,7 +318,7 @@ export function registerOauth2ConnectorsRoutes(): void {
       const started = await createAuthorizationCodeSession({
         connectionId,
         initiatedBy: mutable.loaded.userId,
-        callbackUrl: callbackUrl(c.req.url),
+        callbackUrl: clientUrls(c.req.url).callbackUrl,
         scopes: parsed.data.scopes,
         successRedirectUri,
         errorRedirectUri,

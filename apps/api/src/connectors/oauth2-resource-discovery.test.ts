@@ -229,6 +229,43 @@ describe('discoverProtectedResourceOAuth2 — MCP authorization discovery chain'
   });
 });
 
+describe('a vendor that registers only clients it approved (Figma)', () => {
+  // Figma's published metadata, read 2026-11-29: it lists a registration
+  // endpoint, and that endpoint answers Kortix with 403.
+  const figma = () =>
+    mockFetch({
+      'https://mcp.figma.com/mcp': () =>
+        new Response('', {
+          status: 401,
+          headers: { 'www-authenticate': 'Bearer resource_metadata="https://mcp.figma.com/.well-known/oauth-protected-resource"' },
+        }),
+      'https://mcp.figma.com/.well-known/oauth-protected-resource': () =>
+        Response.json({ resource: 'https://mcp.figma.com/mcp', authorization_servers: ['https://api.figma.com'], scopes_supported: ['mcp:connect'] }),
+      'https://api.figma.com/.well-known/oauth-authorization-server': () =>
+        Response.json({
+          issuer: 'https://api.figma.com',
+          authorization_endpoint: 'https://www.figma.com/oauth/mcp',
+          token_endpoint: 'https://api.figma.com/v1/oauth/token',
+          registration_endpoint: 'https://api.figma.com/v1/oauth/mcp/register',
+          token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post'],
+          code_challenge_methods_supported: ['S256'],
+          scopes_supported: ['mcp:connect'],
+        }),
+    });
+
+  test('discovery drops the closed registration endpoint and says why: not one click', async () => {
+    const { fetchImpl } = figma();
+    const result = await discoverProtectedResourceOAuth2({ resourceUrl: 'https://mcp.figma.com/mcp', provider: 'mcp' }, { fetchImpl });
+    expect(result.metadata?.token_url).toBe('https://api.figma.com/v1/oauth/token');
+    expect(result.registration_endpoint).toBeUndefined();
+    expect(result.registration_refused).toBe(
+      'Figma lets only MCP clients it approved sign in to its MCP server, and Kortix is not approved yet. Connect Figma through its API connector instead.',
+    );
+    expect(result.warnings).toEqual([]);
+    expect(mcpSignInCheck(result)).toEqual({ requires_sign_in: true, one_click: false });
+  });
+});
+
 describe('mcpSignInCheck: can Kortix sign in to an MCP server in one click', () => {
   const base = { resource_url: 'https://mcp.example.test/mcp', scopes: [], warnings: [] };
   const metadata = {

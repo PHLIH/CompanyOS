@@ -56,6 +56,19 @@ describe('turnReply', () => {
     expect(reply).toBe('Gmail is not added yet.');
   });
 
+  // The Save card was dropped with the other connector cards: "Here's the save link:" pointed
+  // at nothing, the simulated person asked for the link, and the agent pasted it (7 of 105
+  // e2e runs on dev flagged "Pasted the private save link into chat").
+  test('a key the person must save is the Save card, without its link', () => {
+    const secret = JSON.stringify({ ok: true, tool: 'kortix_connectors', action: 'secret', card: { status: 'needs_you', title: 'Save READBACK_TEST_KEY', subtitle: 'Paste it at the link, never in chat. It works until 2026-12-06.', links: [{ label: 'Save the key', href: 'https://dev.example.com/secret-intake/ksl_x' }] } });
+    const reply = turnReply([message({ blocks: [
+      call('kortix_connectors', { action: 'secret', names: ['READBACK_TEST_KEY'] }, secret) as never,
+      text('Click "Save the key" on the card.') as never,
+    ] })]);
+    expect(reply).toBe('Click "Save the key" on the card.\n\n[Card in the chat: Save READBACK_TEST_KEY. Paste it at the link, never in chat. It works until 2026-12-06. Button: Save the key]');
+    expect(reply).not.toContain('https://');
+  });
+
   test('another card that needs the person shows its title, subtitle and buttons; a done card does not', () => {
     const approve = JSON.stringify({ ok: true, tool: 'kortix_change_requests', action: 'get', card: { status: 'needs_you', title: 'Review #3', subtitle: 'Adds the researcher agent.', links: [{ label: 'Review', href: '/workspaces/p/review/3' }] } });
     const listed = JSON.stringify({ ok: true, tool: 'kortix_agents', action: 'list', card: { status: 'done', title: '2 agents' } });

@@ -1,6 +1,6 @@
 /** Connector connections: list, roster, and create (own and project-shared). */
 import { createRoute, z } from '@hono/zod-openapi';
-import { ConnectionMetadataSchema, ReconcileConnectionInputSchema } from '@kortix/api-contract';
+import { CONNECTOR_SLUG_RE, ConnectionMetadataSchema, ReconcileConnectionInputSchema } from '@kortix/api-contract';
 import { connectorConnections, connectors, projectSessionConnectorBindings } from '@kortix/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { ensureProjectComputer } from '../../connectors/sync';
@@ -357,7 +357,7 @@ export function registerConnectionsRoutes(): void {
             'application/json': {
               schema: z
                 .object({
-                  connector_alias: z.string().regex(/^[a-z][a-z0-9_-]{0,127}$/),
+                  connector_alias: z.string().regex(CONNECTOR_SLUG_RE),
                   label: z.string().trim().min(1).max(255),
                   metadata: ConnectionMetadataSchema.optional(),
                 })

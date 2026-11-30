@@ -165,30 +165,31 @@ describe('a notice turn folds its row into the work fold (KRTX-4732)', () => {
     expect(html).toContain('Run is done: 2 of 3 checks passed.');
   });
 
-  test('a report turn that mounted live folds its row at settle, hidden while closed, without a remount', async () => {
+  test('a report turn that mounted live keeps its row open at settle, without a remount; closing hides it', async () => {
     await act(async () => { mounted = create(renderTurn(true)); });
     const row = peerRow();
     expect(row).toBeDefined();
     // No fold while the turn works: the row renders visible.
     expect(mounted!.root.findAll((node) => node.type === 'button' && node.props['aria-expanded'] !== undefined && String(node.props.children?.[0]?.props?.children ?? '').startsWith('Worked'))).toHaveLength(0);
     await act(async () => mounted?.update(renderTurn(false)));
-    // The row kept its DOM identity (the fold's no-remount rule), hidden
-    // behind the closed "Worked for" row; opening the row shows the exchange.
+    // The row kept its DOM identity (the fold's no-remount rule) and stays in view under the
+    // "Worked for" row that opened while the turn worked; closing the row hides the exchange.
     expect(peerRow()).toBe(row);
-    expect(workRow().props['aria-expanded']).toBe(false);
-    expect(wrapperOf(row).props.hidden).toBe(true);
-    await act(async () => workRow().props.onClick());
     expect(workRow().props['aria-expanded']).toBe(true);
     expect(wrapperOf(row).props.hidden).toBe(false);
+    await act(async () => workRow().props.onClick());
+    expect(workRow().props['aria-expanded']).toBe(false);
+    expect(wrapperOf(row).props.hidden).toBe(true);
   });
 
-  test('a live report turn folds the peer message from the start (KRTX-5238)', () => {
+  test('a live report turn shows the peer message under its open row from the start (KRTX-5238)', () => {
     const html = renderRow(reportTurn, true);
     const row = html.indexOf('data-testid="peer-message-turn"');
     expect(row).toBeGreaterThan(-1);
-    // The fold stands while the turn works: nothing moves into it when the turn settles.
-    expect(html.slice(Math.max(0, row - 300), row)).toContain('hidden=""');
+    // The row stands, open, while the turn works: nothing moves into or out of it at settle.
+    expect(html.slice(Math.max(0, row - 300), row)).not.toContain('hidden=""');
     expect(html).toContain('Working');
+    expect(html).toContain('aria-expanded="true"');
   });
 
   test('a report turn with no answer keeps the row at the top level', () => {

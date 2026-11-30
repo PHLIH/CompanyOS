@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { HTTPException } from 'hono/http-exception';
 import {
+  OAuth2RegistrationRefusedError,
   registerOAuth2Client,
   selectTokenEndpointAuthMethod,
 } from './oauth2-registration';
@@ -188,5 +189,25 @@ describe('registerOAuth2Client — RFC 7591 dynamic client registration', () => 
     expect(error).toBeInstanceOf(HTTPException);
     expect((error as HTTPException).status).toBe(400);
     expect((error as Error).message).toContain('client_id');
+  });
+});
+
+describe('registerOAuth2Client — a refused registration', () => {
+  test('a 4xx refusal is typed so a caller can try CIMD; a 5xx, 408 or 429 is not', async () => {
+    const refusal = (status: number) =>
+      registerOAuth2Client(
+        { registrationEndpoint: 'https://auth.example.test/register', redirectUri: 'https://api.kortix.com/v1/connectors/oauth2/callback' },
+        { fetchImpl: async () => Response.json({ error: 'invalid_redirect_uri' }, { status }) },
+      ).catch((e: unknown) => e);
+    const refused = await refusal(400);
+    expect(refused).toBeInstanceOf(OAuth2RegistrationRefusedError);
+    expect((refused as HTTPException).message).toBe(
+      'The authorization server refused the OAuth2 client registration (400): invalid_redirect_uri',
+    );
+    for (const status of [503, 429, 408]) {
+      const failing = await refusal(status);
+      expect(failing).toBeInstanceOf(HTTPException);
+      expect(failing).not.toBeInstanceOf(OAuth2RegistrationRefusedError);
+    }
   });
 });

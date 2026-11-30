@@ -17,8 +17,9 @@
  *   A later notice (an agent that reports again) is a run of its own and never folds it away.
  * - A turn whose answer renders a card, or that stopped, ends its run as its anchor.
  * - A queued turn joins no run and ends none.
- * - Live: the anchor is working, or it has no answer yet while an agent of this stretch (started
- *   since the last person's prompt) has not reported. Only the transcript's last run can be live.
+ * - Live: the anchor is working, or an agent of this stretch (started since the last person's
+ *   prompt) has not reported and the host has not read it as ended. Only the transcript's last
+ *   run can be live.
  * - Stopped: the anchor ended aborted or on an error.
  * - A launch turn (one that started agents) is settled once every agent it started has reported
  *   and the turns holding those reports have settled: a host folds its agent rows then.
@@ -235,8 +236,19 @@ interface OpenRun {
   startedAt: string | null;
 }
 
+/** What the host knows beyond the transcript. */
+export interface SessionLogAgentRunsOptions {
+  /**
+   * The agents the host read as ended (their session is done, failed, stopped or idle), by
+   * session id. An agent can end with no notice in the transcript: its launch failed, it was
+   * waited on in place, or its notice never came. A started agent in this set waits on nothing.
+   * An agent not in it is still out, so a list the host has not read yet changes nothing.
+   */
+  ended?: ReadonlySet<string>;
+}
+
 /** The runs of a transcript. See the module comment for the rules. */
-export function sessionLogAgentRuns(turns: readonly SessionLogTurn[]): SessionLogAgentRuns {
+export function sessionLogAgentRuns(turns: readonly SessionLogTurn[], options: SessionLogAgentRunsOptions = {}): SessionLogAgentRuns {
   const runs = new Map<string, SessionLogAgentRun>();
   const absorbed = new Set<string>();
   const anchorOf = new Map<string, string>();
@@ -265,7 +277,7 @@ export function sessionLogAgentRuns(turns: readonly SessionLogTurn[]): SessionLo
     if (!open) return;
     const anchor = open.turns.at(-1)!;
     const stopped = anchor.status === 'aborted' || anchor.status === 'error';
-    const waiting = [...stretchStarted].some((id) => !stretchReported.has(id));
+    const waiting = [...stretchStarted].some((id) => !stretchReported.has(id) && !options.ended?.has(id));
     // A working anchor is live wherever it is; one still waiting on an agent only at the tail.
     const live = !stopped && (anchor.live || (tail && waiting));
     const start = ms(open.startedAt);

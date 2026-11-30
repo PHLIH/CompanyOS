@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1841,
-  "aliases": 719,
+  "count": 1844,
+  "aliases": 720,
   "routes": [
     {
       "method": "GET",
@@ -1636,6 +1636,10 @@
     {
       "method": "GET",
       "path": "/v1/connectors/oauth2/callback"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/connectors/oauth2/client-metadata.json"
     },
     {
       "method": "POST",
@@ -4298,6 +4302,11 @@
       "method": "PATCH",
       "path": "/v1/projects/:workspaceId/session-groups/:groupId",
       "aliasOf": "/v1/workspaces/:workspaceId/session-groups/:groupId"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/session-groups/:groupId/memory/update",
+      "aliasOf": "/v1/workspaces/:workspaceId/session-groups/:groupId/memory/update"
     },
     {
       "method": "PUT",
@@ -7429,6 +7438,10 @@
     {
       "method": "PATCH",
       "path": "/v1/workspaces/:workspaceId/session-groups/:groupId"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/session-groups/:groupId/memory/update"
     },
     {
       "method": "PUT",

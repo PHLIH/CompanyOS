@@ -6,6 +6,7 @@ export {
   ToolActivateContext,
   ToolSurfaceContext,
   TurnLiveContext,
+  AgentWorkingContext,
   isUnpresentedFailure,
   shouldShowToolPartInActionsPanel,
   type ToolSurface,
