@@ -81,6 +81,40 @@ Never publish a second copy (see `<update>`).
    in at most one plain sentence.
 </method>
 
+<first-shot-quality>
+## Make the first version worth keeping
+
+Quality comes from the choices in the first write, not a hidden polish loop.
+Before writing, identify the reader's question and the one answer the page
+must make obvious. Apply this compact checklist while composing:
+
+- **Hierarchy:** answer-led title and opening; one clear reading order; group
+  related facts. Omit filler sections, repeated introductions and decoration
+  that competes with the content. Use the person's requested style.
+- **Type and layout:** a small consistent type scale, readable line lengths,
+  deliberate whitespace and strong text/background contrast. Use fluid widths
+  and wrapping; no fixed-width page or tiny labels on a phone. Keep essential
+  content visible at rest, with font fallbacks and without animation.
+- **Truth:** preserve supplied facts, units and dates. Distinguish evidence,
+  inference and unknowns. Link sources beside externally researched claims;
+  do not invent biographies, quotes, credentials or numbers to fill a layout.
+- **Diagrams:** show the mechanism, label direction and branches, and keep
+  labels legible. Provide a short equivalent text explanation. Load the
+  diagram reference only when drawing a diagram.
+- **Interaction:** build only controls the request needs. Give each a clear
+  purpose and observable result, keyboard access and a visible focus state.
+  Use semantic headings, links, buttons and labels. Never make decorative
+  elements look clickable or hide core content behind an unrequested control.
+- **Delivery and revisions:** publish one complete result and return its
+  usable link. For a revision, preserve the artifact identity, requested
+  content and unrelated working behavior; change only what the person asks.
+
+Use the proportional checks in the design reference. This checklist is not a
+request to add new features, launch a browser or revise indefinitely. Offline
+quality evaluation may inspect the output more deeply without adding those
+steps to every person's artifact run.
+</first-shot-quality>
+
 <naming>
 The title is the artifact's name in the gallery, beside dozens of others.
 - Write a name, not a caption: a short noun phrase, usually 2–4 words,
