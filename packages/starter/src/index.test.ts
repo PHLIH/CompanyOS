@@ -288,6 +288,7 @@ describe('KORTIX_MANAGED_SKILL_NAMES', () => {
       'kortix-memory',
       'kortix-onboarding',
       'kortix-program-agents',
+      'kortix-review',
       'kortix-slack',
       'kortix-system',
       'kortix-teams',

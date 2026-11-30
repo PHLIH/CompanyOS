@@ -11,6 +11,7 @@
  */
 import { assert } from '../core/expect';
 import { flow } from '../core/flow';
+import { dropBoundSession, openDb, seedBoundSession } from '../fixtures/bound-session';
 
 const RANDOM_UUID = '00000000-0000-4000-a000-0000000000d1';
 
@@ -426,5 +427,138 @@ flow(
       });
       missing.status(404);
     });
+  },
+);
+
+flow(
+  'RV-9',
+  {
+    domain: 'review',
+    requires: ['database'],
+    routes: [
+      'POST /v1/workspaces/:projectId/review/items',
+      'GET /v1/workspaces/:projectId/review/items',
+      'POST /v1/workspaces/:projectId/review/items/:reviewItemId/act',
+      'POST /v1/workspaces/:projectId/review/bulk',
+    ],
+  },
+  async (ctx) => {
+    // The session-bound credentials carry the owner's role and no agent grant:
+    // the widest an agent's token gets. Only the own-session rule stands
+    // between it and its own sign-off.
+    const db = await openDb(ctx);
+    const project = await ctx.fixtures.project({ name: ctx.fixtures.name('rv9') });
+    const owner = ctx.client.as(ctx.P.OWNER);
+    const params = { projectId: project.id };
+    let agent: Awaited<ReturnType<typeof seedBoundSession>> | null = null;
+    let sibling: Awaited<ReturnType<typeof seedBoundSession>> | null = null;
+    const asAgent = () => ctx.client.withBearer(agent!.token, 'SESSION_TOKEN');
+    const submit = async (title: string, client = asAgent()) => {
+      const r = await client.post('/v1/workspaces/:projectId/review/items', { kind: 'output', title }, { params });
+      r.status(201);
+      return r.json<{ review_item_id: string; origin_session_id: string | null }>();
+    };
+    try {
+      await ctx.step('seed two sessions, each with a session-bound credential', async () => {
+        agent = await seedBoundSession(ctx, db, project, 'RV-9 agent');
+        sibling = await seedBoundSession(ctx, db, project, 'RV-9 sibling', 'rv-9-sibling');
+      });
+
+      let own = '';
+      let withdrawn = '';
+      let other = '';
+      await ctx.step('the agent submits with no session_id → 201, origin is its own session', async () => {
+        const item = await submit(ctx.fixtures.name('rv9-own'));
+        check('origin_session_id', item.origin_session_id === agent!.sessionId, agent!.sessionId, item.origin_session_id);
+        own = item.review_item_id;
+        withdrawn = (await submit(ctx.fixtures.name('rv9-withdrawn'))).review_item_id;
+      });
+
+      await ctx.step('the agent submits under another session → 403 review_origin_not_caller', async () => {
+        (
+          await asAgent().post(
+            '/v1/workspaces/:projectId/review/items',
+            { kind: 'output', title: ctx.fixtures.name('rv9-launder'), session_id: sibling!.sessionId },
+            { params },
+          )
+        )
+          .status(403)
+          .body()
+          .has('$.code', 'review_origin_not_caller');
+      });
+
+      await ctx.step('the sibling session submits an item → 201 with the sibling as origin', async () => {
+        const item = await submit(ctx.fixtures.name('rv9-other'), ctx.client.withBearer(sibling!.token, 'SESSION_TOKEN'));
+        check('origin_session_id', item.origin_session_id === sibling!.sessionId, sibling!.sessionId, item.origin_session_id);
+        other = item.review_item_id;
+      });
+
+      await ctx.step('the agent lists the inbox → 200 with its own and the sibling item', async () => {
+        const r = await asAgent().get('/v1/workspaces/:projectId/review/items', { params, query: { segment: 'needs_you' } });
+        r.status(200);
+        const ids = r.json<{ review_items: ReviewRow[] }>().review_items.map((row) => row.review_item_id);
+        const pass = [own, withdrawn, other].every((id) => ids.includes(id));
+        check('agent reads the inbox', pass, [own, withdrawn, other], ids);
+      });
+
+      await ctx.step('the agent approves its own item → 403 review_own_item; the item stays needs_you', async () => {
+        (
+          await asAgent().post(
+            '/v1/workspaces/:projectId/review/items/:reviewItemId/act',
+            { verdict: 'approve' },
+            { params: { ...params, reviewItemId: own } },
+          )
+        )
+          .status(403)
+          .body()
+          .has('$.code', 'review_own_item');
+        (await owner.get('/v1/workspaces/:projectId/review/items/:reviewItemId', { params: { ...params, reviewItemId: own } }))
+          .status(200)
+          .body()
+          .has('$.review_item.status', 'needs_you');
+      });
+
+      await ctx.step('the agent bulk-approves its own and the sibling item → own forbidden, sibling approved', async () => {
+        const r = await asAgent().post('/v1/workspaces/:projectId/review/bulk', { ids: [own, other], verdict: 'approve' }, { params });
+        r.status(200).body().has('$.updated', 1);
+        const expected = [
+          { id: own, ok: false, code: 'forbidden' },
+          { id: other, ok: true },
+        ];
+        const results = r.json<{ results: unknown }>().results;
+        check('bulk results', JSON.stringify(results) === JSON.stringify(expected), expected, results);
+      });
+
+      await ctx.step('the agent dismisses its own item to withdraw it → 200 dismissed', async () => {
+        (
+          await asAgent().post(
+            '/v1/workspaces/:projectId/review/items/:reviewItemId/act',
+            { verdict: 'dismiss' },
+            { params: { ...params, reviewItemId: withdrawn } },
+          )
+        )
+          .status(200)
+          .body()
+          .has('$.status', 'dismissed');
+      });
+
+      await ctx.step('the signed-in owner approves the agent item → 200 approved', async () => {
+        (
+          await owner.post(
+            '/v1/workspaces/:projectId/review/items/:reviewItemId/act',
+            { verdict: 'approve' },
+            { params: { ...params, reviewItemId: own } },
+          )
+        )
+          .status(200)
+          .body()
+          .has('$.status', 'approved');
+      });
+    } finally {
+      await db.query('DELETE FROM kortix.review_items WHERE project_id = $1', [project.id]).catch(() => {});
+      await dropBoundSession(db, agent);
+      await dropBoundSession(db, sibling);
+      await db.end();
+    }
   },
 );

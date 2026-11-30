@@ -33,6 +33,7 @@ import {
   getInboxItem,
   getReviewItemById,
   insertReviewItem,
+  isOwnItemDecision,
   isReviewVerdict,
   isSubmittableKind,
   listInboxItems,
@@ -273,9 +274,23 @@ export function registerReviewItemsRoutes(): void {
           ? (body.detail as Record<string, unknown>)
           : {};
 
+      // An agent's item is its own session's: the act routes refuse it the
+      // sign-off on that session (`isOwnItemDecision`), so it may not file
+      // under another session to approve its own work from here.
+      const callerSessionId = callerKortixSessionId(c);
+      const namedSessionId: string | null = normalizeString(body.session_id ?? body.sessionId);
+      if (callerSessionId && namedSessionId && namedSessionId !== callerSessionId) {
+        return c.json(
+          {
+            error: 'This session files review items as itself. Omit session_id (kortix review submit: --session) to file it from this session.',
+            code: 'review_origin_not_caller',
+          },
+          403,
+        );
+      }
       // The origin session must be one the caller may open: an item raised
       // against another member's private session would surface there.
-      const originSessionId: string | null = normalizeString(body.session_id ?? body.sessionId);
+      const originSessionId: string | null = callerSessionId ?? namedSessionId;
       if (
         originSessionId &&
         !(await loadVisibleSession(loaded, originSessionId, c.get('sessionId') ?? null, callerKortixSessionId(c)))
@@ -360,6 +375,15 @@ export function registerReviewItemsRoutes(): void {
       }
       const existing = await getReviewItemById(reviewItemId, projectId);
       if (!existing) return c.json({ error: 'Review item not found' }, 404);
+      if (isOwnItemDecision(callerKortixSessionId(c), existing.originSessionId, verdict)) {
+        return c.json(
+          {
+            error: 'Your session raised this item, so a person with project.review.act signs it off in Review. You may dismiss it to withdraw it.',
+            code: 'review_own_item',
+          },
+          403,
+        );
+      }
 
       const row = await applyVerdict(reviewItemId, projectId, {
         verdict,

@@ -9,7 +9,7 @@
  */
 
 import { changeRequests, connectorCalls, connectorHeldCalls, connectors, projectSessions, reviewItems } from '@kortix/db';
-import { type AnyColumn, type SQL, and, desc, eq, getTableColumns, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { type AnyColumn, type SQL, and, desc, eq, getTableColumns, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { enrichPendingCallOnce } from '../connectors/approval-enrich-pending';
 import { approvalNotExpired, isApprovalExpired } from '../connectors/approval-expiry';
 import { captureException } from '../lib/sentry';
@@ -705,6 +705,24 @@ function verdictRule(verdict: ReviewVerdict): StatusRule {
 }
 
 /**
+ * An agent never signs off on its own work. A session-bound caller (a sandbox
+ * token: `callerKortixSessionId`) may not decide an item its own session
+ * raised: approving it would make the human gate decorative, the same reason
+ * `mayResolveApproval` refuses every session-bound caller on a connector call.
+ * `dismiss` stays open: an agent may withdraw what it asked for. A caller bound
+ * to no session (a browser, a personal PAT) is never refused here. Items other
+ * sessions raised stay decidable under `project.review.act`, which an agent
+ * holds only when its grant names it.
+ */
+export function isOwnItemDecision(
+  callerSessionId: string | null,
+  originSessionId: string | null,
+  verdict: ReviewVerdict,
+): boolean {
+  return verdict !== 'dismiss' && callerSessionId !== null && callerSessionId === originSessionId;
+}
+
+/**
  * Apply a human verdict to one open item, recording who acted, when, and any
  * note. Null when the item does not exist or is already decided.
  */
@@ -727,28 +745,34 @@ export async function applyVerdict(
 export async function bulkApplyVerdict(
   reviewItemIds: string[],
   projectId: string,
-  opts: { verdict: ReviewVerdict; actingUserId: string },
+  opts: { verdict: ReviewVerdict; actingUserId: string; callerSessionId?: string | null },
 ): Promise<ReviewItemRow[]> {
   // An id that is not a uuid would make the whole batch die on the uuid cast
   // (22P02, KRTX-2442): drop it and apply the verdict to the rest.
   const ids = reviewItemIds.filter((id) => isUuid(id));
   if (ids.length === 0) return [];
   const now = new Date();
+  // The caller's own items stay open (`isOwnItemDecision`).
+  const ownSession = opts.callerSessionId ?? null;
+  const notOwn =
+    ownSession !== null && opts.verdict !== 'dismiss'
+      ? or(isNull(reviewItems.originSessionId), ne(reviewItems.originSessionId, ownSession))
+      : undefined;
   return transitionStatusAll(reviewItems, reviewItems.status, verdictRule(opts.verdict), {
-    where: and(eq(reviewItems.projectId, projectId), inArray(reviewItems.reviewItemId, ids)),
+    where: and(eq(reviewItems.projectId, projectId), inArray(reviewItems.reviewItemId, ids), notOwn),
     set: { actedBy: opts.actingUserId, actedAt: now, updatedAt: now },
   });
 }
 
-/** The native ids among `ids` that exist in the project (decided or not). */
-async function existingReviewItemIds(ids: string[], projectId: string): Promise<Set<string>> {
+/** The native ids among `ids` that exist in the project (decided or not), with their origin session. */
+async function existingReviewItemOrigins(ids: string[], projectId: string): Promise<Map<string, string | null>> {
   const valid = ids.filter((id) => isUuid(id));
-  if (valid.length === 0) return new Set();
+  if (valid.length === 0) return new Map();
   const rows = await db
-    .select({ id: reviewItems.reviewItemId })
+    .select({ id: reviewItems.reviewItemId, origin: reviewItems.originSessionId })
     .from(reviewItems)
     .where(and(eq(reviewItems.projectId, projectId), inArray(reviewItems.reviewItemId, valid)));
-  return new Set(rows.map((row) => row.id));
+  return new Map(rows.map((row) => [row.id, row.origin]));
 }
 
 export const BULK_MAX_IDS = 50;
@@ -790,22 +814,26 @@ export async function bulkActReview(
 ): Promise<{ rows: ReviewItemRow[]; results: BulkResult[] }> {
   const nativeIds = ids.filter((id) => adapterSourceForId(id) === null);
   const rows = nativeIds.length
-    ? await bulkApplyVerdict(nativeIds, projectId, { verdict: opts.verdict, actingUserId: opts.caller.callerUserId })
+    ? await bulkApplyVerdict(nativeIds, projectId, {
+        verdict: opts.verdict,
+        actingUserId: opts.caller.callerUserId,
+        callerSessionId: opts.caller.callerSessionId,
+      })
     : [];
   const updated = new Set(rows.map((row) => row.reviewItemId));
   const missed = nativeIds.filter((id) => !updated.has(id));
-  const decided = missed.length ? await existingReviewItemIds(missed, projectId) : new Set<string>();
+  const existing = missed.length ? await existingReviewItemOrigins(missed, projectId) : new Map<string, string | null>();
   const decision: ApprovalDecision | null =
     opts.verdict === 'approve' ? 'approve' : opts.verdict === 'reject' ? 'deny' : null;
   const results: BulkResult[] = [];
   for (const id of ids) {
     const source = adapterSourceForId(id);
     if (source === null) {
-      results.push(
-        updated.has(id)
-          ? { id, ok: true }
-          : { id, ok: false, code: decided.has(id) ? 'already_resolved' : 'not_found' },
-      );
+      if (updated.has(id)) results.push({ id, ok: true });
+      else if (!existing.has(id)) results.push({ id, ok: false, code: 'not_found' });
+      else if (isOwnItemDecision(opts.caller.callerSessionId, existing.get(id) ?? null, opts.verdict)) {
+        results.push({ id, ok: false, code: 'forbidden' });
+      } else results.push({ id, ok: false, code: 'already_resolved' });
       continue;
     }
     if (source === 'cr' || !decision) {

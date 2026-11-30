@@ -732,6 +732,14 @@ The Review page also reads `artifact`, `description` and every other key whose v
 
 Reading needs `project.review.read`, a verdict needs `project.review.act`, and `submit` needs `project.review.submit`. A Member holds read and submit. A Manager holds all three.
 
+An agent uses the same commands from its session, under its role and its grant (the `kortix-review` skill teaches it). It can list the inbox and report each item with a recommendation. It decides only with `project.review.act` in its grant, and two rules always hold:
+
+| An agent's session… | Result |
+| --- | --- |
+| submits an item | The item records that session as its origin. A `session_id` that names another session answers `403 review_origin_not_caller`. |
+| gives any verdict except `dismiss` on an item it raised | `403 review_own_item`, and in a bulk result `forbidden`. A person signs off the agent's own work. `dismiss` withdraws the item. |
+| decides a connector approval | `403 APPROVAL_REQUIRES_HUMAN`. Only a person approves a held call. |
+
 The REST routes are under `/v1/workspaces/<workspace_id>/review`:
 
 | Route | Returns |

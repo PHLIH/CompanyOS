@@ -104,7 +104,9 @@ Submit options:
   --agent <name>     Which agent produced it.
   --session <id>     Originating session; it must be one of this
                      workspace's sessions. Inside a session it defaults to
-                     $KORTIX_SESSION_ID when that session is in this workspace.
+                     $KORTIX_SESSION_ID when that session is in this workspace,
+                     and another session is refused (403
+                     review_origin_not_caller).
 
 Global options:
   --workspace <id>   Operate on this workspace id (default: linked).
@@ -113,7 +115,8 @@ Global options:
   -h, --help         Show this help.
 
 Reads need project.review.read, verdicts need project.review.act, and
-\`submit\` needs project.review.submit.
+\`submit\` needs project.review.submit. Inside a session, an item that session
+raised takes only dismiss (403 review_own_item): a person signs it off.
 
 Examples:
   kortix review ls --segment needs_you
