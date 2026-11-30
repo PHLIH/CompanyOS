@@ -28,7 +28,7 @@ def delivery_timings(log, artifact_url):
     for message in messages:
         if message.get('role') != 'assistant' or message.get('status') != 'complete' or message.get('hidden_reason'):
             continue
-        texts = [b.get('text', '') for b in message.get('blocks', []) if b.get('type') == 'text']
+        texts = [b.get('text', '') for b in message.get('blocks', []) if b.get('type') == 'text' and not b.get('synthetic')]
         if not artifact_url or not any(artifact_url in text for text in texts):
             continue
         end = milliseconds(message.get('completed_at'))

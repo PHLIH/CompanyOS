@@ -32,6 +32,11 @@ class TimingTests(unittest.TestCase):
         message['blocks'][0]['type'] = 'tool_result'
         self.assertFalse(delivery_timings(log(REQUEST, message), URL)['available'])
 
+    def test_synthetic_link_not_delivery(self):
+        message = text(9)
+        message['blocks'][0]['synthetic'] = True
+        self.assertFalse(delivery_timings(log(REQUEST, message), URL)['available'])
+
     def test_incomplete_pages_rejected(self):
         for flag in ('has_more', 'truncated'):
             self.assertFalse(delivery_timings(log(REQUEST, text(9), **{flag: True}), URL)['available'])
