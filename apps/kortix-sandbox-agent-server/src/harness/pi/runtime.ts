@@ -186,6 +186,28 @@ export const ACT_BEFORE_YOU_ASK = [
  * project flag `workspace_volume`, "Stateless sandboxes"): the API deletes the box after the session
  * was idle (projects/reaping/idle-volume-retire.ts), and the next open boots a new one on the same volume.
  */
+/**
+ * The agent's environment network (`CompiledAgent.network`), as the system prompt states it. The
+ * provider enforces it outside this box; the note only lets the agent read a refused connection as
+ * the policy it is. Empty for open internet.
+ */
+export function networkSection(network: CompiledAgent['network']): string {
+  if (!network || (network.allow === undefined && network.deny === undefined)) return ''
+  const list = (entries: string[]) => entries.map((entry) => `\`${entry}\``).join(', ')
+  const scope =
+    network.allow !== undefined
+      ? network.allow.length > 0
+        ? `This sandbox reaches only ${list(network.allow)}, plus Kortix itself (the \`kortix\` CLI, models, git and secrets keep working).`
+        : 'This sandbox has no internet access. Kortix itself stays reachable: the `kortix` CLI, models, git and secrets keep working.'
+      : `This sandbox reaches the internet except ${list(network.deny ?? [])}.`
+  return [
+    '## Network',
+    `${scope} The environment \`${network.environment}\` in kortix.yaml sets this, and it is enforced outside the sandbox.`,
+    'A blocked HTTPS connection closes without a reply, and a blocked HTTP request returns `403` with `X-Platinum-Egress: blocked`. Do not retry it or look for a way around it.',
+    "If the task needs a host that is blocked, say which host and why, and propose a change request that adds it to `environments.<name>.network.allow`. `kortix sessions network` lists this session's blocked connections.",
+  ].join('\n')
+}
+
 export const TEMPORARY_COMPUTER = [
   '## This computer is temporary',
   '- Only /workspace is kept. Everything else on this computer, such as your home folder, installed packages and /tmp, can be gone the next time the session opens.',
@@ -2844,6 +2866,9 @@ export class PiRuntime {
     if (releaseNotice) parts.push(releaseNotice)
     const workspaceSetup = this.readInstruction(WORKSPACE_SETUP_NOTE_PATH)
     if (workspaceSetup) parts.push(workspaceSetup)
+    // The session agent's network; a child shares this sandbox, so it is told the same.
+    const network = networkSection(this.compiledAgent()?.network)
+    if (network) parts.push(network)
     if (this.cfg.workspaceVolume) parts.push(this.newComputer ? `${TEMPORARY_COMPUTER}\n${NEW_COMPUTER_NOTE}` : TEMPORARY_COMPUTER)
     const ids = sessionIdsSection({
       sessionId: this.env.KORTIX_SESSION_ID,

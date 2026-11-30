@@ -129,9 +129,11 @@ export const MANIFEST_SECTION_ACTIONS: ReadonlyArray<readonly [section: string, 
   // asks project.agent.write, as its route does (below)
   ['skills', 'project.skill.write'],
   ['commands', 'project.command.write'],
-  // POST|PATCH|DELETE /sandbox-templates
-  ['sandbox', 'project.sandbox.write'],
-  ['sandboxes', 'project.sandbox.write'], // deprecated spelling of sandbox.templates
+  // The machines agents work on: image, size, repos, setup and outbound network. POST|PATCH|DELETE /sandbox-templates too.
+  ['environments', 'project.sandbox.write'],
+  ['default_environment', 'project.sandbox.write'],
+  ['sandbox', 'project.sandbox.write'], // deprecated spelling of environments
+  ['sandboxes', 'project.sandbox.write'], // deprecated spelling of environments
   // The secret names sessions receive
   ['env', 'project.secret.write'],
   ['trigger_session_readers', 'project.trigger.update'],
@@ -191,7 +193,9 @@ export function requiredManifestActions(baseText: string | null, headText: strin
     if (canonicalJson(before[section]) === canonicalJson(after[section])) continue;
     required.add(SECTION_ACTION.get(section) ?? UNLISTED_SECTION_ACTION);
   }
-  if (policySetsChanged(before.agents, after.agents)) required.add('project.connector.write');
+  if (agentFieldChanged(before.agents, after.agents, 'policy_sets')) required.add('project.connector.write');
+  // Moving an agent onto another environment can change what its sandbox reaches.
+  if (agentFieldChanged(before.agents, after.agents, 'environment')) required.add('project.sandbox.write');
   if (keysRemoved(before.skills, after.skills)) required.add('project.agent.write');
   const was = triggersByKey(before.triggers);
   const now = triggersByKey(after.triggers);
@@ -215,17 +219,18 @@ function keysRemoved(before: unknown, after: unknown): boolean {
 }
 
 /**
- * Does any agent's `policy_sets` differ? An agent added or removed with a set
- * counts: deleting an agent and declaring it again must not move it onto the
- * base rules (the same rule as `changedPolicySet` in iam/agent-grant-ceiling.ts).
+ * Does any agent's `field` differ (`policy_sets`, `environment`)? An agent
+ * added or removed with the field set counts: deleting an agent and declaring
+ * it again must not move it onto the base rules (the same rule as
+ * `changedPolicySet` in iam/agent-grant-ceiling.ts).
  */
-function policySetsChanged(before: unknown, after: unknown): boolean {
+function agentFieldChanged(before: unknown, after: unknown, field: string): boolean {
   const setsOf = (agents: unknown): Map<string, string> => {
     const out = new Map<string, string>();
     if (!agents || typeof agents !== 'object' || Array.isArray(agents)) return out;
     for (const [name, spec] of Object.entries(agents as Record<string, unknown>)) {
-      const sets = spec && typeof spec === 'object' ? (spec as Record<string, unknown>).policy_sets : undefined;
-      out.set(name, canonicalJson(sets ?? null));
+      const value = spec && typeof spec === 'object' ? (spec as Record<string, unknown>)[field] : undefined;
+      out.set(name, canonicalJson(value ?? null));
     }
     return out;
   };

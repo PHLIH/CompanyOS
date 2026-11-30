@@ -1168,6 +1168,7 @@
     "listWorkspaceCliTokens",
     "listWorkspaceCommits",
     "listWorkspaceDirectory",
+    "listWorkspaceEnvironments",
     "listWorkspaceEvalDatasets",
     "listWorkspaceEvalJobs",
     "listWorkspaceEvalSuites",

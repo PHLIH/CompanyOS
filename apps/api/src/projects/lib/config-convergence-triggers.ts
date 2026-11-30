@@ -244,6 +244,10 @@ export function notifyBaseBranchMoved(projectId: string, ref: string, context: s
     // Build the new tip's release now, so the next box finds it ready (config-releases/publish.ts).
     schedulePublish(projectId, branchName(ref));
     productionTriggers().baseMoved(projectId, ref, context);
+    // An environment `network` may have changed: running boxes take it now, not at their next turn.
+    void import('./session-network-apply')
+      .then(({ scheduleProjectNetworkApply }) => scheduleProjectNetworkApply(projectId, branchName(ref), context))
+      .catch(() => {});
   } catch {
     // A trigger must never fail the write that moved the branch.
   }

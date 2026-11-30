@@ -769,6 +769,8 @@ export const qk = {
 
     sandboxes: (id: string) => [...qk.project.scope(id), 'sandboxes'] as const,
     sandboxTemplates: (id: string) => [...qk.project.sandboxes(id), 'templates'] as const,
+    /** `listWorkspaceEnvironments`: the `environments` kortix.yaml declares. */
+    environments: (id: string) => [...qk.project.detail(id), 'environments'] as const,
     snapshots: (id: string) => [...qk.project.scope(id), 'snapshots'] as const,
 
     /** Prefix for the gateway family — keys, budgets, series, logs, overview. */

@@ -13,7 +13,7 @@
     "sandboxes": {
       "type": "array",
       "deprecated": true,
-      "description": "Deprecated: use `sandbox.templates`.",
+      "description": "Deprecated: use `environments`.",
       "items": {
         "type": "object",
         "required": [
@@ -203,7 +203,7 @@
     },
     "sandbox": {
       "type": "object",
-      "description": "Sandbox templates and the project's default template. Default: the platform image.",
+      "description": "Deprecated: use `environments` and `default_environment`. `kortix validate --fix` rewrites it.",
       "properties": {
         "image": false,
         "dockerfile": false,
@@ -331,7 +331,194 @@
           "description": "A slug from `sandbox.templates`, or `default` for the platform image."
         }
       },
-      "additionalProperties": true
+      "additionalProperties": true,
+      "deprecated": true
+    },
+    "environments": {
+      "type": "object",
+      "description": "The machines agents work on: name → image, size, network, repos, setup. An agent picks one with `environment`.",
+      "propertyNames": {
+        "allOf": [
+          {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$",
+            "maxLength": 64
+          },
+          {
+            "not": {
+              "const": "default"
+            }
+          }
+        ]
+      },
+      "additionalProperties": {
+        "description": "One machine agents work on. Image or machine keys build an image; `network`, `repos` and `setup` apply per session. Empty: the Kortix image with open internet.",
+        "anyOf": [
+          {
+            "type": "null"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The label in the dashboard. Default: the key."
+              },
+              "image": {
+                "type": "string",
+                "description": "An image with a tag or a digest. No tag is an error. `:latest` is a warning. At most one of `image`, `dockerfile`, `dockerfile_inline`. None: the Kortix image."
+              },
+              "dockerfile": {
+                "type": "string",
+                "pattern": "\\S",
+                "not": {
+                  "pattern": "^/|(^|/)\\.\\.($|/)"
+                },
+                "description": "A repository path to a Dockerfile. `kortix validate` lints it: no `COPY` from the repository, no `RUN` heredoc, a Debian-family base image."
+              },
+              "dockerfile_inline": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "The Dockerfile itself, as a block (`dockerfile_inline: |`). It starts with `FROM`; `kortix validate` lints it like `dockerfile`."
+              },
+              "entrypoint": {
+                "type": "string",
+                "description": "Overrides the container entrypoint. Default: the image's."
+              },
+              "cpu": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "vCPU cores. Above 32 is a warning, and Kortix uses 32. Default: the platform default."
+              },
+              "memory": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "GiB of memory. Above 128 is a warning, and Kortix uses 128. Default: the platform default."
+              },
+              "disk": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "GiB of disk. Above 500 is a warning, and Kortix uses 500. Default: the platform default."
+              },
+              "container_runtime": {
+                "type": "boolean",
+                "default": false,
+                "description": "`true`: Docker runs inside the sandbox."
+              },
+              "network": {
+                "type": "object",
+                "description": "The sandbox's outbound network, enforced outside the sandbox. Omitted: open internet. `allow`: only these destinations (`[]` = no internet). `deny`: open internet except these IPv4 ranges. Kortix's own hosts stay reachable either way.",
+                "properties": {
+                  "allow": {
+                    "type": "array",
+                    "maxItems": 56,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "A domain (`api.example.com`), a wildcard for its subdomains (`*.example.com`), an IPv4 address or an IPv4 CIDR range. A domain covers ports 80 and 443; other ports need an address or range. No scheme, path, port or IPv6."
+                    },
+                    "description": "Only these destinations, at most 56. `[]`: no internet."
+                  },
+                  "deny": {
+                    "type": "array",
+                    "maxItems": 64,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^\\d{1,3}(\\.\\d{1,3}){3}(/\\d{1,2})?$"
+                    },
+                    "description": "Open internet except these IPv4 addresses and CIDR ranges (each /8 or narrower)."
+                  },
+                  "residential_proxy": {
+                    "description": "`true`, or `{ country: us }`: the sandbox's web traffic leaves through a residential IP address, billed per GB from credits. Kortix hosts and package registries connect directly. Sessions start only where the deployment offers it. Not part of the image.",
+                    "oneOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "country": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z]{2}$",
+                            "description": "ISO 3166-1 alpha-2 country code of the IP address."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "not": {
+                  "required": [
+                    "allow",
+                    "deny"
+                  ]
+                }
+              },
+              "repos": {
+                "type": "array",
+                "description": "Explicit clones of the workspace repository, on the session branch. Needs `workspace.gitops.read` in the agent's `kortix_permissions`. None by default.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "pattern": "^/workspace(/.*)?$",
+                      "description": "Where the clone goes: `/workspace` or a folder under it. Default `/workspace`."
+                    },
+                    "sparse": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "Monorepo subset: the repository folders a cone sparse-checkout keeps."
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "setup": {
+                "type": "array",
+                "description": "Steps run in order after the clones, each in its own login shell with the agent's secrets, in the first clone's folder (or `/workspace`). A `cd` does not carry to the next step. A failure stops the rest; the session keeps running.",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "run"
+                      ],
+                      "properties": {
+                        "run": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "The shell command."
+                        },
+                        "cwd": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Where it runs: relative to the first clone's folder, or absolute under `/workspace`."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "default_environment": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "The environment of every agent that names none. Omitted or `default`: the Kortix image, open internet."
     },
     "triggers": {
       "type": "array",
@@ -3718,7 +3905,7 @@
             "type": "string",
             "pattern": "\\S",
             "maxLength": 4096,
-            "description": "A program agent: the shell command (`bash -c`) each turn runs instead of a model, once, in the session's sandbox. It runs in the first `workspace.repos` path (else `/workspace`), after `workspace.setup` is done, with the agent's secrets, `KORTIX_TOKEN` and `KORTIX_API_URL` (pass them to `createKortix` from `@kortix/sdk` to act as the agent). Input: the message on stdin, and `{ version, session_id, agent, prompt }` as JSON in the file `$KORTIX_EVENT_PATH`. A trigger that omits `prompt` sends its whole payload as JSON, with its `run.payload` merged in. Reply: stdout, rendered as Markdown (first 256 KiB). A non-zero exit fails the turn with the end of stderr, and the run is not retried. A run past `timeout` (default `30m`) is stopped. Stop ends the command's process group. Excludes `model`, `prompt` and `prompt_file`; model keys have no effect. Needs the `program_agents` feature."
+            "description": "A program agent: the shell command (`bash -c`) each turn runs instead of a model, once, in the session's sandbox. It runs in the first `repos` path of the agent's environment (else `/workspace`), after its `setup` is done, with the agent's secrets, `KORTIX_TOKEN` and `KORTIX_API_URL` (pass them to `createKortix` from `@kortix/sdk` to act as the agent). Input: the message on stdin, and `{ version, session_id, agent, prompt }` as JSON in the file `$KORTIX_EVENT_PATH`. A trigger that omits `prompt` sends its whole payload as JSON, with its `run.payload` merged in. Reply: stdout, rendered as Markdown (first 256 KiB). A non-zero exit fails the turn with the end of stderr, and the run is not retried. A run past `timeout` (default `30m`) is stopped. Stop ends the command's process group. Excludes `model`, `prompt` and `prompt_file`; model keys have no effect. Needs the `program_agents` feature."
           },
           "timeout": {
             "type": "string",
@@ -4384,10 +4571,16 @@
             ],
             "default": "none"
           },
+          "environment": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$",
+            "description": "The `environments` entry this agent's sessions run in, or `default` (the Kortix image, open internet). Default: `default_environment`."
+          },
           "sandbox": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$",
-            "description": "A template slug, or `default` for the platform image. Default: `sandbox.default`."
+            "deprecated": true,
+            "description": "Deprecated: use `environment` (same value)."
           },
           "space": {
             "type": "string",
@@ -4414,7 +4607,8 @@
               }
             },
             "additionalProperties": false,
-            "description": "Only `{ version: 1, default: deny, rules: [] }`. It validates with a warning: Kortix does not enforce it."
+            "description": "Deprecated: it never took effect and is deleted. Set `network` on the agent's environment.",
+            "deprecated": true
           },
           "disable": {
             "type": "boolean",
@@ -4779,7 +4973,8 @@
             "description": "Deprecated and ignored: a session never checks out the project repository at boot. Delete the key."
           },
           "workspace": {
-            "description": "What this agent's sessions get to work in. Nothing is cloned and nothing runs unless it says so. `repos` and `setup` run in the background after the session starts: they never hold its first turn.",
+            "deprecated": true,
+            "description": "Deprecated: set `repos` and `setup` on the agent's environment (`environments.<name>`). `kortix validate --fix` rewrites it.",
             "anyOf": [
               {
                 "type": "object",
@@ -4791,7 +4986,7 @@
                   },
                   "repos": {
                     "type": "array",
-                    "description": "Explicit clones of the workspace repository, on the session branch. Needs `workspace.gitops.read` in `kortix_permissions`. None by default.",
+                    "description": "Explicit clones of the workspace repository, on the session branch. Needs `workspace.gitops.read` in the agent's `kortix_permissions`. None by default.",
                     "items": {
                       "type": "object",
                       "properties": {

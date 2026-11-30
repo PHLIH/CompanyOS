@@ -46,6 +46,8 @@ import {
   AGENT_RUN_TIMEOUT_DEFAULT_SECONDS,
   AGENT_RUN_TIMEOUT_MAX_SECONDS,
   parseDurationSeconds,
+  type EnvironmentV3,
+  resolveAgentEnvironment,
 } from '@kortix/manifest-schema';
 import {
   isRepoFileNotFoundError,
@@ -331,6 +333,8 @@ function compileManifest(
       subagents: subagentUniverse(blocks, name),
       extensions: Object.keys(extensions),
     });
+    const network = compiledNetwork(manifest, name);
+    if (network && !agent[name]!.disable) agent[name]!.network = network;
   }
   if (selected !== undefined && agent[selected]?.disable) {
     throw new CompileAgentConfigError(`Agent "${selected}" is off. ${manifestIssueSummary(issues.filter((i) => i.severity === 'error' && !i.unknownKey && i.path.startsWith(`agents.${selected}.`)))}`, selected);
@@ -381,6 +385,14 @@ function compileManifest(
       ? { manifest_issues: reportedManifestIssues(issues.filter((i) => i.severity === 'error')) }
       : {}),
   };
+}
+
+/** The agent's environment network as the daemon tells it (`CompiledAgent.network`); undefined for open internet. */
+function compiledNetwork(manifest: Record<string, unknown>, name: string): CompiledAgent['network'] {
+  const resolved = resolveAgentEnvironment(manifest, name);
+  const network = resolved?.environment.network;
+  if (!resolved || !network || (network.allow === undefined && network.deny === undefined)) return undefined;
+  return { environment: resolved.name, ...(network.allow !== undefined ? { allow: network.allow } : {}), ...(network.deny !== undefined ? { deny: network.deny } : {}) };
 }
 
 /** One agent block. An agent that is off compiles to `disable` alone: nothing else of it runs. */
@@ -451,11 +463,25 @@ export function agentConfigEtag(compiled: string | null | undefined): string | n
 }
 
 /** The agent a session runs: `default` (or none) means `default_agent`. */
-function manifestAgentBlock(manifest: Record<string, unknown>, agentName?: string | null): AgentBlockV3 | undefined {
+/** The concrete agent name: `default` and none are the session layer's "no agent chosen" (sessions.ts), like the runtime's. */
+function manifestAgentName(manifest: Record<string, unknown>, agentName?: string | null): string {
   const requested = agentName?.trim();
-  // `default` is the session layer's "no agent chosen" (sessions.ts), like the runtime's.
-  const name = requested && requested !== 'default' ? requested : typeof manifest.default_agent === 'string' ? manifest.default_agent : '';
-  return mapOf<AgentBlockV3>(manifest.agents)[name];
+  return requested && requested !== 'default' ? requested : typeof manifest.default_agent === 'string' ? manifest.default_agent : '';
+}
+
+function manifestAgentBlock(manifest: Record<string, unknown>, agentName?: string | null): AgentBlockV3 | undefined {
+  return mapOf<AgentBlockV3>(manifest.agents)[manifestAgentName(manifest, agentName)];
+}
+
+/**
+ * The environment the session agent runs in: its `environment`, else
+ * `default_environment`. Null: the Kortix image with open internet. No agent
+ * name (or `default`) means `default_agent`.
+ */
+export function manifestAgentEnvironment(raw: unknown, agentName?: string | null): { name: string; environment: EnvironmentV3 } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const manifest = raw as Record<string, unknown>;
+  return resolveAgentEnvironment(manifest, manifestAgentName(manifest, agentName));
 }
 
 /**
@@ -499,16 +525,15 @@ export interface SessionWorkspaceSetup {
 }
 
 /**
- * The session agent's `workspace: { repos, setup }`, normalized (a repo's path defaults to
- * `/workspace`). Null when it declares neither: nothing is cloned and nothing runs. The
- * validator already refused a bad shape; anything it let through that is not a string is
- * dropped here rather than sent to the box.
+ * The `repos` and `setup` of the session agent's environment, normalized (a repo's path
+ * defaults to `/workspace`). Null when it declares neither: nothing is cloned and nothing
+ * runs. The validator already refused a bad shape; anything it let through that is not a
+ * string is dropped here rather than sent to the box.
  */
 export function manifestWorkspaceSetup(raw: unknown, agentName?: string | null): SessionWorkspaceSetup | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const workspace = (manifestAgentBlock(raw as Record<string, unknown>, agentName) as { workspace?: unknown } | undefined)?.workspace;
-  if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace)) return null;
-  const { repos, setup } = workspace as { repos?: unknown; setup?: unknown };
+  const environment = manifestAgentEnvironment(raw, agentName)?.environment;
+  if (!environment) return null;
+  const { repos, setup } = environment as { repos?: unknown; setup?: unknown };
   const normalizedRepos = (Array.isArray(repos) ? repos : []).flatMap((repo) => {
     if (!repo || typeof repo !== 'object') return [];
     const { path, sparse } = repo as { path?: unknown; sparse?: unknown };

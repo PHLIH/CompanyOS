@@ -299,10 +299,10 @@ Each turn runs the command once, in the session's computer:
 | **Failure** | A non-zero exit fails the turn and shows the end of the error output. Kortix does not run a failed command again. |
 | **Time limit** | `timeout`, from `1s` to `6h`. Default `30m`. A run that takes longer is stopped and the turn fails. |
 | **Stop** | **Stop** ends the command and everything it started. |
-| **Folder** | The agent's first `workspace.repos` path, else `/workspace`. The command waits until `workspace.setup` is done. |
+| **Folder** | The first `repos` path of the agent's environment, else `/workspace`. The command waits until the environment's `setup` is done. |
 | **Kortix access** | The computer holds the agent's own token: `createKortix({ backendUrl: process.env.KORTIX_API_URL, getToken: async () => process.env.KORTIX_TOKEN })` from `@kortix/sdk` acts as the agent. |
 
-Each fire with the default `session: fresh` starts a new computer and runs `workspace.setup` again. For a frequent trigger, `session: reuse` keeps one session: its computer resumes with the dependencies already installed.
+Each fire with the default `session: fresh` starts a new computer and runs the environment's `setup` again. For a frequent trigger, `session: reuse` keeps one session: its computer resumes with the dependencies already installed.
 
 A program agent has no model, so it cannot take `model`, `prompt` or `prompt_file`. Its agent page shows the command and the time limit under **Program**. For a job that must run all the time, use an [App](#apps) that sends App events, and let a trigger start the program agent for each event.
 
@@ -775,12 +775,32 @@ A sleeping computer uses no compute. Its `/workspace` files count as [storage](/
 
 - `/workspace` holds the session's files for the life of the session.
 - `/drives` holds your Drive files, shared across sessions and kept until you delete them. See [Drive](/docs/guide#drive).
-- Anything else (the home directory, `/tmp`, installed packages) can be gone when the session wakes. Put tools in a sandbox template.
+- Anything else (the home directory, `/tmp`, installed packages) can be gone when the session wakes. Put tools in the agent's environment.
 - Programs do not keep running. A computer that sleeps for an hour is replaced: the next wake starts a new computer with the same `/workspace` and conversation. A dev server, a watcher or a background job from before is not running, and the agent is told so.
 
-A sandbox template sets what is installed on the cloud computer and how large it is. Set it once for the whole workspace in **Workspace admin** → **Sandbox templates**. The keys are in the [kortix.yaml reference](/docs/developers#kortixyaml-reference).
+An environment sets the computer an agent works on: what is installed, how large it is, what it can reach on the network, and which repositories and setup steps each session starts with. Declare environments in `kortix.yaml` and pick one per agent on the agent's **Workspace** page. The keys are in the [kortix.yaml reference](/docs/developers#environments).
 
-An agent can set this up for you. Ask it to install a program for good: it installs the program in the current session, adds it to the workspace's sandbox template in `kortix.yaml`, and opens a change request. Sessions that start after you merge it, and after the new image is built, have the program.
+An agent can set this up for you. Ask it to install a program for good: it installs the program in the current session, adds it to its environment's image in `kortix.yaml`, and opens a change request. Sessions that start after you merge it, and after the new image is built, have the program.
+
+#### Network
+
+By default the computer reaches the whole internet. An environment can limit that:
+
+```yaml
+environments:
+  research:
+    network:
+      allow: [pypi.org, files.pythonhosted.org, api.example.com]
+  offline:
+    network: { allow: [] }          # no internet
+```
+
+- With `allow`, the computer reaches only the listed hosts. With `allow: []` it reaches nothing. `deny` blocks IP address ranges and leaves the rest open.
+- Kortix itself always stays reachable, so the agent's models, its `kortix` commands, git and your connectors keep working.
+- The limit is enforced outside the computer. A program on it cannot turn it off.
+- When the agent hits a blocked host, it says which host and proposes a change request that adds it. `kortix sessions network` lists what a session was refused.
+- The agent's **Workspace** page shows each agent's network. Changing an environment, or which environment an agent uses, needs the permission to manage sandbox templates.
+- A limited network needs Platinum computers. A session on another provider does not start; it never runs with the whole internet instead.
 
 #### Previews
 
@@ -794,24 +814,22 @@ The desktop has one browser, and you share it with the agent. You see each page 
 
 You can ask the agent to put an app on its desktop, for example "install QGIS and open it on your desktop", and watch it in the panel. When you say "my desktop", the agent puts files in **My files**, which every session you start opens at `~/Desktop`, and puts programs on the session's desktop. When your own computer is connected to Kortix, the agent first asks which one you mean.
 
-A session on a custom sandbox template gets the desktop when the template's base image is Ubuntu 24.04.
+A session on an environment with its own image gets the desktop when the image is based on Ubuntu 24.04.
 
 #### Residential IP address
 
-Some websites block or limit traffic from data centers. A sandbox template can send its web traffic through a residential IP address instead of the cloud computer's own address. Set `residential_proxy: true` on the template in `kortix.yaml`, or check **Residential IP** on a template in **Workspace admin** → **Sandbox templates**. Sessions on that template then use it.
+Some websites block or limit traffic from data centers. An environment can send its web traffic through a residential IP address instead of the cloud computer's own address. Set `residential_proxy: true` under its `network` in `kortix.yaml`, or check **Residential IP** on a template in **Workspace admin** → **Sandbox templates**. Sessions of agents in that environment then use it.
 
 ```yaml
-sandbox:
-  default: web
-  templates:
-    - slug: web
-      residential_proxy: true
+environments:
+  web:
+    network: { residential_proxy: true }
 ```
 
 - Traffic through the residential address is billed per GB from your credits. It shows as **Residential proxy** in the credit history.
 - Kortix's own services and common package registries connect directly. That traffic is not billed as proxy traffic.
 - UDP is blocked while the proxy is on, so QUIC and WebRTC cannot reveal the computer's own address. Browsers and tools fall back to TCP.
-- Sessions on the template start only where your deployment offers a residential IP. Elsewhere they do not start: they never fall back to the computer's own address.
+- Sessions in the environment start only where your deployment offers a residential IP. Elsewhere they do not start: they never fall back to the computer's own address.
 - `{ country: us }` instead of `true` picks the country of the address. See the [kortix.yaml reference](/docs/developers#residential-ip).
 
 #### When you delete a session
@@ -1588,7 +1606,7 @@ Enterprise is not a plan. It turns on extra features on either plan: single sign
 | Models on your own key | Nothing for the first $1,000 of usage a month. After that, 5% of each request's list price. ChatGPT and Claude subscription requests are never charged. With an Enterprise license, there is no fee. |
 | Session computers | The size the computer reserves, for the seconds it runs. Computers that run Apps count too. |
 | Web tools | Each web search, image search or web scraping request that goes through Kortix. |
-| Residential proxy | The data a session sends and receives through a residential IP address, per GB. Only for sandbox templates that ask for it. See [Residential IP address](/docs/guide#residential-ip-address). |
+| Residential proxy | The data a session sends and receives through a residential IP address, per GB. Only for environments that ask for it. See [Residential IP address](/docs/guide#residential-ip-address). |
 | Storage | The data kept in Drive and in each session's `/workspace`, per GiB-hour, for as long as it is kept. Kortix measures stored data once a day, compressed and with duplicate blocks counted once, and charges each day after it ends. |
 
 A stopped or sleeping computer uses no compute; its files still count as storage. The default session computer costs about $0.11 an hour, about 11 credits.

@@ -46,11 +46,11 @@ import { useTranslations as useI18nTranslations } from '../../../i18n';
 
 import { Badge } from '../../../primitives/badge';
 import { parseManifestText } from '@kortix/manifest-schema';
-import type { ProjectConfigSummary, SandboxTemplate } from '@kortix/sdk';
+import type { ProjectConfigSummary, WorkspaceEnvironment } from '@kortix/sdk';
 import {
   type AgentConfigBlock,
   listConnectors,
-  listProjectSandboxTemplates,
+  listWorkspaceEnvironments,
   listProjectSecrets,
   type RuntimeAgentConfig,
 } from '@kortix/sdk';
@@ -192,8 +192,9 @@ export function useAgentDraft(initial: AgentConfigBlock): AgentDraft {
 export interface AgentEditorOptions {
   secretOptions: GrantOption[];
   connectorOptions: GrantOption[];
-  sandboxTemplates: SandboxTemplate[];
-  defaultSandboxSlug: string | null;
+  environments: WorkspaceEnvironment[];
+  /** kortix.yaml `default_environment`: what an agent that names none runs in. Null: the Kortix image. */
+  defaultEnvironment: string | null;
 }
 
 const CONNECTOR_STATUS_BADGE: Record<string, { label: string; variant: 'destructive' | 'muted' }> =
@@ -204,11 +205,11 @@ const CONNECTOR_STATUS_BADGE: Record<string, { label: string; variant: 'destruct
   };
 
 /**
- * The option lists behind the Access and Workspace pages. A stale sandbox pin
- * (a slug the project no longer declares) is the Workspace page's concern —
- * it shows the raw slug rather than snapping to "Project default".
+ * The option lists behind the Access and Workspace pages. A stale environment
+ * (a name kortix.yaml no longer declares) is the Workspace page's concern: it
+ * shows the raw name rather than snapping to "Workspace default".
  */
-const EMPTY_TEMPLATES: SandboxTemplate[] = [];
+const EMPTY_ENVIRONMENTS: WorkspaceEnvironment[] = [];
 
 /**
  * The three reads behind {@link useAgentEditorOptions}, as query options. The
@@ -229,9 +230,9 @@ export function agentEditorOptionQueries(projectId: string) {
       queryFn: () => listConnectors(projectId, { includeSchemas: false }),
       ...contract('config'),
     },
-    sandboxes: {
-      queryKey: qk.project.sandboxTemplates(projectId),
-      queryFn: () => listProjectSandboxTemplates(projectId),
+    environments: {
+      queryKey: qk.project.environments(projectId),
+      queryFn: () => listWorkspaceEnvironments(projectId),
       ...contract('config'),
     },
   };
@@ -243,7 +244,7 @@ export function useAgentEditorOptions(projectId: string): AgentEditorOptions {
   const queries = agentEditorOptionQueries(projectId);
   const secretsQuery = useQuery(queries.secrets);
   const connectorsQuery = useQuery(queries.connectors);
-  const sandboxesQuery = useQuery(queries.sandboxes);
+  const environmentsQuery = useQuery(queries.environments);
   // One row per identifier: a secret with a shared value AND a personal
   // override lists twice in the API, once per layer.
   const secretOptions = useMemo<GrantOption[]>(() => {
@@ -282,10 +283,10 @@ export function useAgentEditorOptions(projectId: string): AgentEditorOptions {
         .sort((a, b) => a.label.localeCompare(b.label)),
     [connectorsQuery.data, connectorStatusBadge],
   );
-  const sandboxTemplates = sandboxesQuery.data?.items ?? EMPTY_TEMPLATES;
-  const defaultSandboxSlug = sandboxesQuery.data?.default_slug ?? null;
+  const environments = environmentsQuery.data?.environments ?? EMPTY_ENVIRONMENTS;
+  const defaultEnvironment = environmentsQuery.data?.default_environment ?? null;
 
-  return { secretOptions, connectorOptions, sandboxTemplates, defaultSandboxSlug };
+  return { secretOptions, connectorOptions, environments, defaultEnvironment };
 }
 
 /**
@@ -510,8 +511,8 @@ export function AgentConfigSections({
           <WorkspaceSection
             draft={draft}
             set={set}
-            sandboxTemplates={options.sandboxTemplates}
-            defaultSandboxSlug={options.defaultSandboxSlug}
+            environments={options.environments}
+            defaultEnvironment={options.defaultEnvironment}
           />
         );
       case 'tools':

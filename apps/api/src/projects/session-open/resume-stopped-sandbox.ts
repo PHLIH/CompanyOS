@@ -288,6 +288,9 @@ export async function resumeStoppedSandbox(
       scheduleSessionConfigConvergence(row.sessionId, 'resume');
       // Drives attached, detached or granted while the box slept.
       void import('../../drives/service').then(({ reconcileSessionDrives }) => reconcileSessionDrives(row.sessionId));
+      // An environment `network` changed while the box slept, on a provider that could not
+      // store it for a stopped box: apply it now. A no-op when the box already enforces it.
+      void import('../lib/session-network-apply').then(({ applySessionNetworkPolicy }) => applySessionNetworkPolicy(row.sessionId, 'resume'));
       return true;
     },
     fail: async (reason) => {

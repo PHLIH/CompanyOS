@@ -115,6 +115,41 @@ export interface CreateSandboxOpts {
    * not start elsewhere.
    */
   residentialProxy?: { bypass: string[]; country?: string };
+  /**
+   * The agent environment's `network` (platform/services/session-network.ts):
+   * outbound destinations the provider enforces outside the box, applied
+   * before its first packet. Absent: open internet. Platinum only; a session
+   * with it does not start elsewhere.
+   */
+  network?: { allowOut: string[]; denyOut: string[] };
+}
+
+/** One refused outbound destination of a box, aggregated. */
+export interface BlockedConnection {
+  /** The hostname the box asked for (TLS SNI, HTTP Host or DNS name), when known. */
+  host: string | null;
+  /** The IPv4 address, when the box dialed an address. */
+  address: string | null;
+  port: number | null;
+  protocol: string;
+  count: number;
+  firstSeen: string;
+  lastSeen: string;
+}
+
+/** The whole outbound policy of one box: Platinum replaces it as a unit. */
+export interface SandboxNetworkPolicy {
+  network?: CreateSandboxOpts['network'];
+  residentialProxy?: CreateSandboxOpts['residentialProxy'];
+}
+
+/** The Platinum `network` body of a policy: `{}` is open internet with no residential IP. */
+export function platinumNetworkBody(policy: SandboxNetworkPolicy): Record<string, unknown> {
+  return {
+    ...(policy.residentialProxy ? { residential_proxy: policy.residentialProxy } : {}),
+    ...(policy.network?.allowOut.length ? { allow_out: policy.network.allowOut } : {}),
+    ...(policy.network?.denyOut.length ? { deny_out: policy.network.denyOut } : {}),
+  };
 }
 
 export function sandboxWorkloadType(opts: CreateSandboxOpts): SandboxWorkloadType {
@@ -289,6 +324,21 @@ export interface SandboxProvider {
    * an in-sandbox process cannot renew its own lifecycle.
    */
   renewLifecycle(externalId: string): Promise<void>;
+  /**
+   * Replace the box's outbound network policy (the agent environment's
+   * `network`, plus its residential IP). `network` undefined is open internet.
+   * `applied`: in force now. `stored`: the box is not running and gets it
+   * before its first packet at the next start. `not-running`: the provider
+   * cannot hold it for a stopped box; the caller applies it after the start.
+   * Absent on a provider that cannot enforce a network policy.
+   */
+  updateNetwork?(externalId: string, policy: SandboxNetworkPolicy): Promise<'applied' | 'stored' | 'not-running'>;
+  /**
+   * The outbound connections the provider refused for this box, newest first:
+   * destination, port, protocol and counts, never a path, header or body.
+   * Null when the provider does not report them.
+   */
+  getBlockedConnections?(externalId: string): Promise<BlockedConnection[] | null>;
   stop(externalId: string): Promise<void>;
   remove(externalId: string): Promise<void>;
   getStatus(externalId: string): Promise<SandboxStatus>;

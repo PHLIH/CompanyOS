@@ -20,7 +20,7 @@
  * named (`RETIRED_*_KEYS` in `./index.v3.ts`).
  */
 
-import { type Document, isMap, isScalar, isSeq, type Node, type Pair, parseDocument, Scalar, type YAMLMap } from 'yaml';
+import { type Document, isMap, isScalar, isSeq, type Node, type Pair, parseDocument, Scalar, type YAMLMap, type YAMLSeq } from 'yaml';
 import { DEPRECATED_KORTIX_PERMISSION_ALIASES, EVERY_GRANT, EVERY_GRANT_KEYS, isEveryGrant, LEGACY_SANDBOX_KEYS, RETIRED_KORTIX_TOOLS } from './constants';
 
 export interface Deprecation {
@@ -121,6 +121,160 @@ function grantRepositoryRead(doc: Document, block: YAMLMap): void {
     }
   }
   block.set('kortix_permissions', doc.createNode([REPOSITORY_READ_GRANT]));
+}
+
+
+/** Template keys that keep their name in an environment. `slug` becomes the key; `gpu` never took effect. */
+const TEMPLATE_TO_ENVIRONMENT_KEYS = ['name', 'image', 'dockerfile', 'dockerfile_inline', 'entrypoint', 'cpu', 'memory', 'disk', 'container_runtime'];
+
+/** The environment block a `sandbox.templates` entry becomes. */
+function environmentFromTemplate(template: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of TEMPLATE_TO_ENVIRONMENT_KEYS) if (template[key] !== undefined && !blankImageSource(key, template[key])) out[key] = template[key];
+  if (template.residential_proxy !== undefined && template.residential_proxy !== false) out.network = { residential_proxy: template.residential_proxy };
+  return out;
+}
+
+/** A blank `image` or `dockerfile` meant "absent" in a template. */
+function blankImageSource(key: string, value: unknown): boolean {
+  return (key === 'image' || key === 'dockerfile' || key === 'dockerfile_inline') && typeof value === 'string' && !value.trim();
+}
+
+/** `network_egress` as it was accepted: declared, never enforced. Any other value stays an error. */
+function declaredOnlyEgress(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return v.version === 1 && v.default === 'deny' && Array.isArray(v.rules) && v.rules.length === 0 && Object.keys(v).every((key) => ['version', 'default', 'rules'].includes(key));
+}
+
+/** A name for a new environment that no environment holds yet. */
+function freeEnvironmentName(taken: Set<string>, base: string): string {
+  for (const candidate of [base, `${base}-env`]) if (!taken.has(candidate)) return candidate;
+  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+}
+
+/** The `environments` rewrite (see its entry in `DEPRECATIONS`). */
+function rewriteToEnvironments(doc: Document): string[] {
+  const root = doc.contents;
+  if (!isMap(root)) return [];
+  const paths: string[] = [];
+  const environmentsNode = (): YAMLMap => {
+    if (!doc.has('environments')) doc.set('environments', doc.createNode({}));
+    return doc.get('environments', true) as YAMLMap;
+  };
+  if (doc.has('environments') && !isMap(doc.get('environments', true))) return []; // a broken value stays the validator's
+  const taken = new Set<string>(isMap(doc.get('environments', true)) ? (doc.get('environments', true) as YAMLMap).items.map((pair) => String(isScalar(pair.key) ? pair.key.value : pair.key)) : []);
+  const declared = (name: string): Record<string, unknown> | undefined => {
+    const node = isMap(doc.get('environments', true)) ? (doc.get('environments', true) as YAMLMap).get(name, true) : undefined;
+    return isMap(node) ? (node.toJSON() as Record<string, unknown>) : node === null || node === undefined ? (taken.has(name) ? {} : undefined) : undefined;
+  };
+
+  // 1. sandbox.templates → environments, sandbox.default → default_environment.
+  const sandbox = doc.get('sandbox', true);
+  if (isMap(sandbox)) {
+    const values = sandbox.toJSON() as Record<string, unknown>;
+    const templates = Array.isArray(values.templates) ? (values.templates as unknown[]) : [];
+    const stray = Object.keys(values).filter((key) => key !== 'templates' && key !== 'default');
+    const collides = templates.some((t) => typeof (t as { slug?: unknown })?.slug === 'string' && taken.has(String((t as { slug: string }).slug).trim()));
+    const defaultOk = values.default === undefined || (typeof values.default === 'string' && values.default.trim() !== '');
+    if (stray.length === 0 && !collides && defaultOk && templates.every((t) => t && typeof t === 'object' && typeof (t as { slug?: unknown }).slug === 'string')) {
+      const seq = sandbox.get('templates', true);
+      const items = isSeq(seq) ? (seq as YAMLSeq).items : [];
+      // Comments above `templates:` or its first entry go to the first environment.
+      const listComment = [(pairOf(sandbox, 'templates')?.key as Commented | undefined)?.commentBefore, (seq as Commented | undefined)?.commentBefore].filter(Boolean).join('\n');
+      templates.forEach((template, index) => {
+        const slug = String((template as Record<string, unknown>).slug).trim();
+        const node = items[index];
+        // Move the entry's own node, so its comments travel with it; a flow or odd entry is rebuilt.
+        const value = isMap(node) ? node : doc.createNode(environmentFromTemplate(template as Record<string, unknown>));
+        if (isMap(node)) {
+          for (const key of node.items.map((pair) => String(isScalar(pair.key) ? pair.key.value : pair.key))) {
+            if (key === 'residential_proxy') continue;
+            if (!TEMPLATE_TO_ENVIRONMENT_KEYS.includes(key) || blankImageSource(key, node.get(key))) node.delete(key);
+          }
+          const proxy = node.get('residential_proxy', true);
+          if (node.has('residential_proxy')) {
+            node.delete('residential_proxy');
+            if (!(isScalar(proxy) && proxy.value === false)) node.set('network', doc.createNode({ residential_proxy: (proxy as Node | undefined)?.toJSON?.() ?? proxy }));
+          }
+        }
+        const key = new Scalar(slug);
+        const carried = [index === 0 ? listComment : '', (node as Commented | undefined)?.commentBefore].filter(Boolean).join('\n');
+        if (carried) {
+          (key as Commented).commentBefore = carried;
+          (node as Commented).commentBefore = undefined;
+        }
+        environmentsNode().set(key, value);
+        taken.add(slug);
+      });
+      const wanted = typeof values.default === 'string' ? values.default.trim() : '';
+      if (wanted && wanted !== 'default' && !doc.has('default_environment')) doc.set('default_environment', wanted);
+      deleteKeepingComments(root as YAMLMap, 'sandbox', doc.has('environments') ? 'environments' : undefined);
+      paths.push('sandbox');
+    }
+  }
+  if (doc.has('sandbox')) return paths; // a shape this rewrite cannot read stays an error
+
+  // 2. Agents: sandbox / workspace.sandbox → environment; workspace repos+setup → an environment.
+  const fallback = typeof doc.get('default_environment') === 'string' ? String(doc.get('default_environment')).trim() : 'default';
+  const plans = agentBlocks(doc).flatMap(([name, block]) => {
+    const json = block.toJSON() as Record<string, unknown>;
+    const workspace = json.workspace;
+    if (json.network_egress !== undefined && !declaredOnlyEgress(json.network_egress)) return [];
+    if (json.sandbox === undefined && workspace === undefined && json.network_egress === undefined) return [];
+    if (workspace !== undefined && (!workspace || typeof workspace !== 'object' || Array.isArray(workspace))) return [];
+    const ws = (workspace ?? {}) as Record<string, unknown>;
+    if (Object.keys(ws).some((key) => !['sandbox', 'repos', 'setup'].includes(key))) return [];
+    const own = typeof ws.sandbox === 'string' ? ws.sandbox.trim() : typeof json.sandbox === 'string' ? json.sandbox.trim() : '';
+    if (typeof ws.sandbox === 'string' && typeof json.sandbox === 'string' && ws.sandbox.trim() !== json.sandbox.trim()) return []; // a conflict stays an error
+    // An agent that already names its environment: a second machine key is a conflict (an error),
+    // but a declared-only `network_egress` beside it still goes.
+    if (json.environment !== undefined) {
+      if (json.sandbox !== undefined || workspace !== undefined) return [];
+      return [{ name, block, base: String(json.environment), named: '', extras: {} }];
+    }
+    const extras: Record<string, unknown> = {};
+    if (ws.repos !== undefined) extras.repos = ws.repos;
+    if (ws.setup !== undefined) extras.setup = ws.setup;
+    return [{ name, block, base: own || fallback, named: own, extras }];
+  });
+  const everyAgentBase = new Map<string, string>();
+  for (const [name, block] of agentBlocks(doc)) {
+    const json = block.toJSON() as Record<string, unknown>;
+    const plan = plans.find((p) => p.name === name);
+    everyAgentBase.set(name, plan ? plan.base : typeof json.environment === 'string' ? json.environment.trim() : fallback);
+  }
+  for (const plan of plans) {
+    let target = plan.named;
+    if (Object.keys(plan.extras).length > 0) {
+      const peers = [...everyAgentBase].filter(([, base]) => base === plan.base).map(([name]) => name);
+      const same = peers.every((peer) => {
+        const other = plans.find((p) => p.name === peer);
+        return other !== undefined && JSON.stringify(other.extras) === JSON.stringify(plan.extras);
+      });
+      const base = plan.base === 'default' ? undefined : declared(plan.base);
+      if (plan.base !== 'default' && base === undefined) continue; // the base lives in another file: the validator names it
+      if (same && plan.base !== 'default') {
+        const node = environmentsNode().get(plan.base, true);
+        if (isMap(node)) for (const [key, value] of Object.entries(plan.extras)) if (!node.has(key)) node.set(key, doc.createNode(value));
+        if (!isMap(node)) environmentsNode().set(plan.base, doc.createNode({ ...(base ?? {}), ...plan.extras }));
+        target = plan.base;
+      } else {
+        target = freeEnvironmentName(taken, plan.name);
+        taken.add(target);
+        environmentsNode().set(target, doc.createNode({ ...(base ?? {}), ...plan.extras }));
+      }
+    }
+    // The reserved `default` (the Kortix image) needs no line: it is what an agent without one gets
+    // when no `default_environment` is set, and naming it explicitly keeps that meaning otherwise.
+    if (target && !(target === 'default' && fallback === 'default')) plan.block.set('environment', target);
+    for (const key of ['sandbox', 'workspace', 'network_egress']) {
+      if (!plan.block.has(key)) continue;
+      deleteKeepingComments(plan.block, key, plan.block.has('environment') ? 'environment' : undefined);
+      paths.push(`agents.${plan.name}.${key}`);
+    }
+  }
+  return paths;
 }
 
 export const DEPRECATIONS: readonly Deprecation[] = [
@@ -330,6 +484,14 @@ export const DEPRECATIONS: readonly Deprecation[] = [
         return list.items.length < before ? [`agents.${name}.tools`] : [];
       });
     },
+  },
+  {
+    id: 'environments',
+    since: '2026-11-30',
+    summary:
+      '`sandbox.templates`, `sandbox.default`, an agent\'s `sandbox`, its `workspace` (`sandbox`, `repos`, `setup`) and `network_egress` are now `environments`, `default_environment` and `agents.<name>.environment`. ' +
+      'A template becomes the environment of the same name (`residential_proxy` moves under `network`). Repos and setup move into the environment: into the shared one when every agent on it has the same, else into a new environment named after the agent. `network_egress` never took effect and is deleted.',
+    apply: rewriteToEnvironments,
   },
 ];
 

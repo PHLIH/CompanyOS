@@ -357,7 +357,7 @@ const inlineAgent = Type.Object(
 
 /** The call shape. `defaultGeneral`: the original wording (an omitted type runs `general`; My Kortix names it). False where `general` does not exist and this is not My Kortix. */
 const parametersFor = (defaultGeneral: boolean) => Type.Object({
-  description: Type.String({ description: 'A short (3-5 words) description of the task' }),
+  description: Type.Optional(Type.String({ description: 'A short (3-5 words) description of the task. Required for a new hand-off; a follow-up with task_id keeps its own.' })),
   name: Type.Optional(
     Type.String({
       description:
@@ -534,7 +534,12 @@ function register(pi: ExtensionAPI, host: KortixHost): void {
       async execute(_toolCallId: string, input: SubagentParams, signal: AbortSignal | undefined, onUpdate?: (update: { content: never[]; details: unknown }) => void) {
         // A router's call always starts or continues one named worker, in the background, in its own session.
         const front = host.frontRouter?.() ?? null
-        const params: SubagentParams = front ? frontCall(input, front) : input
+        const called: SubagentParams = front ? frontCall(input, front) : input
+        // A follow-up (task_id) continues a child that already has its title. QualiLoop on dev: 3 of 10
+        // failed hand-offs were follow-ups refused for a missing description.
+        const description = called.description?.trim() || (called.task_id ? 'Follow-up' : '')
+        if (!description) throw new Error('description: name the task in 3-5 words. Nothing was started.')
+        const params: SubagentParams = { ...called, description }
         const spawn = resolveSpawn(params, host)
         const shape = spawnShape(params, host)
         const result = await host.spawnSession({

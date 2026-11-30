@@ -16,7 +16,8 @@ defaults keep today's behavior, so a valid file stays valid.
 | `project` | `name`, `description`: shown in the dashboard. |
 | `imports` | Repository paths of more YAML files or folders (below). |
 | `env` | `required` and `optional` secret names. Values live in Kortix, never here. |
-| `sandbox` | `default` template slug and `templates` (below). |
+| `environments` | The machines agents work on: name → image, size, network, repos, setup (below). |
+| `default_environment` | The environment of every agent that names none. Omitted: the Kortix image, open internet. |
 | `skills` | Registry: name → folder that holds `<name>/SKILL.md`. |
 | `tools` | Registry: name → `.ts`/`.js` module (`tools.md`). |
 | `commands` | Registry: name → `{ description, prompt \| prompt_file }`. |
@@ -53,10 +54,8 @@ defaults keep today's behavior, so a valid file stays valid.
 alias, so `tools: *` does not parse and `kortix validate` prints the quoted
 line. `all` is the accepted alias, and a list that holds `"*"` is every name
 too.
-| `sandbox` | A template slug, or `default`. |
-| `workspace` | What the agent's sessions get to work in: `sandbox` (same as above), `repos` (clones onto the session branch: `path` under `/workspace`, optional `sparse` folders; needs `workspace.gitops.read`) and `setup` (steps after the clones: a command, or `{ run, cwd }`; each its own shell, in the first clone's folder unless `cwd` says otherwise). Both run in the background after start; progress in `/tmp/kortix/workspace-setup.json`. |
+| `environment` | The `environments` entry its sessions run in, or `default` (the Kortix image, open internet). Omitted: `default_environment`. A name `environments` does not declare is a sandbox template made in the dashboard (a warning). |
 | `space` | Work in progress: the space the agent works in. Grouping only, never a grant. |
-| `network_egress` | Only `{ version: 1, default: deny, rules: [] }`. Declared, not enforced. |
 
 ## spaces (work in progress)
 
@@ -144,8 +143,9 @@ imports:
 
 - Paths are relative to the repository root: no `..`, no absolute path, no
   glob. At most 8 levels and 200 files.
-- An imported file declares only `triggers`, `connectors`, `agents`, `apps`,
-  `tools`, `skills`, `commands`, `extensions` and `imports`.
+- An imported file declares only `triggers`, `connectors`, `agents`,
+  `environments`, `apps`, `tools`, `skills`, `commands`, `extensions` and
+  `imports`.
 - One name lives in one file. A duplicate fails the whole manifest.
 - A dashboard, CLI or API edit lands in the file that declares the entry;
   a new entry lands in `kortix.yaml`.
@@ -153,35 +153,113 @@ imports:
 ## env
 
 `required` and `optional` are lists of secret names (`^[A-Z_][A-Z0-9_]*$`,
-at most 64 characters, no `KORTIX_` prefix). `required` is advisory: a
-session starts without the value. Set a value with `kortix secrets set` or a
-link (`credentials-and-setup-links.md`).
+at most 64 characters, no `KORTIX_` prefix). A session starts without a
+`required` value: its system prompt then names each missing one, and the
+agent mints one secret link for all of them before work that needs them. Set
+a value with `kortix secrets set` or a link (`credentials-and-setup-links.md`);
+the session sees it on its next prompt.
 
-## sandbox
+## environments
+
+An environment is the machine an agent works on: its image, its size, its
+outbound network, and what the session prepares when it starts. An agent
+names one with `environment`; `default_environment` covers the rest.
 
 ```yaml
-sandbox:
-  default: python          # every agent; agents.<name>.sandbox overrides
-  templates:
-    - slug: python
-      name: Python 3.12
-      image: python:3.12-slim
-      cpu: 2               # cores
-      memory: 4            # GiB
-    - slug: ml
-      name: ML development
-      dockerfile: Dockerfile.ml
-      disk: 50             # GiB
+environments:
+  research:
+    name: Research              # the dashboard label; default: the key
+    image: python:3.12-slim     # or dockerfile: Dockerfile.ml, or dockerfile_inline: |
+    cpu: 2                      # cores
+    memory: 4                   # GiB
+    disk: 20                    # GiB
+    network:
+      allow: [pypi.org, files.pythonhosted.org, "*.githubusercontent.com"]
+    repos:
+      - { path: /workspace/app, sparse: [src] }
+    setup:
+      - pip install -r app/requirements.txt
+      - { run: make seed, cwd: app }
+  offline:
+    network: { allow: [] }      # no internet; the Kortix image
+default_environment: research
+agents:
+  researcher: { prompt: Research., tools: "*", environment: research }
+  reviewer: { prompt: Review., tools: "*", environment: offline }
 ```
 
-- Each template sets exactly one of `image` or `dockerfile`. `default` is a
-  reserved slug: the platform image.
-- `kortix validate` lints each Dockerfile: no `COPY` from the repository, no
-  `RUN` heredoc, a Debian-family base.
-- A session uses the first that is set: an explicit template, the agent's
-  `sandbox`, `sandbox.default`, the platform `default`. A template nothing names is never used, even when it is the only one.
-- Kortix adds its own layer on top: the CLI, the daemon, agent-browser, the document tools, and on an `ubuntu:24.04` base the desktop. A package installed in a session can be gone when it reopens.
-- To keep one for every session: a Dockerfile (`FROM ubuntu:24.04`, then `RUN apt-get update && apt-get install -y --no-install-recommends <pkg>`), a template with `dockerfile:`, and `sandbox.default: <slug>` or the agent's `sandbox`. Run `kortix validate`, then open a CR. On merge Kortix builds the image (`kortix sandboxes builds`); sessions that start after the build use it.
+| Key | Holds |
+| --- | --- |
+| `name` | The label in the dashboard. |
+| `image` / `dockerfile` / `dockerfile_inline` | At most one: a public image with a tag or digest, a Dockerfile path in the repository, or the Dockerfile text itself (`dockerfile_inline: \|`, starts with `FROM`). None: the Kortix image. |
+| `cpu`, `memory`, `disk` | Cores, GiB, GiB. Default: the platform default. |
+| `entrypoint`, `container_runtime` | The container entrypoint; `true` runs Docker inside the sandbox. |
+| `network` | Outbound access (below). Omitted: open internet. |
+| `repos` | Clones onto the session branch: `path` under `/workspace`, optional `sparse` folders. Needs `workspace.gitops.read` on the agent. |
+| `setup` | Steps after the clones: a command, or `{ run, cwd }`; each its own shell, in the first clone's folder unless `cwd` says otherwise. |
+
+- An environment that sets `image`, `dockerfile`, `dockerfile_inline`, `cpu`,
+  `memory`, `disk`, `entrypoint` or `container_runtime` is built as its own
+  image when the CR merges (`kortix sandboxes builds`); sessions that start
+  after the build use it. One that sets only `network`, `repos` or `setup`
+  runs on the Kortix image and builds nothing.
+- `network`, `repos` and `setup` apply per session; they never change the
+  image. `repos` and `setup` run in the background after the session starts
+  and never hold its first turn; progress is in `/tmp/kortix/workspace-setup.json`.
+- `kortix validate` lints each Dockerfile, inline ones too: no `COPY` from
+  the repository, no `RUN` heredoc, a Debian-family base.
+- Kortix adds its own layer on top of every image: the CLI, the daemon,
+  agent-browser, the document tools, and on an `ubuntu:24.04` base the desktop.
+- `default` is reserved: the Kortix image with open internet. An
+  environment cannot take that name.
+- A package installed in a session can be gone when it reopens. To keep one
+  for every session, put it in the environment's image
+  (`dockerfile_inline: |` with `FROM ubuntu:24.04` and a `RUN apt-get install
+  -y --no-install-recommends <pkg>` line), point the agent at it, run
+  `kortix validate`, then open a CR.
+- Changing `environments`, `default_environment` or an agent's
+  `environment` needs `workspace.sandbox.write`.
+
+### network
+
+The sandbox's outbound network. The sandbox provider enforces it outside the
+sandbox, on the host (Platinum: nftables and an SNI/Host egress proxy), so a
+program in the sandbox cannot turn it off or ignore it.
+
+| Value | Reaches |
+| --- | --- |
+| omitted | The whole internet. |
+| `allow: [entries]` | Only these. `allow: []` is no internet. |
+| `deny: [ranges]` | The whole internet except these IPv4 addresses and ranges (each `/8` or narrower). Not with `allow`. |
+| `residential_proxy: true` or `{ country: us }` | Web traffic leaves through a residential IP address, billed per GB from credits. Sessions start only where the deployment offers it. |
+
+An `allow` entry is a domain (`api.example.com`), a wildcard for its
+subdomains (`*.example.com`, which does not match `example.com` itself), an
+IPv4 address or an IPv4 CIDR range. At most 56 entries.
+
+- Kortix's own hosts stay reachable under every policy: the API (and with it
+  the `kortix` CLI, git and the secrets relay), the model gateway and the
+  stores the sandbox boots from. A session never cuts itself off.
+- A domain covers ports 80 and 443, matched by the TLS SNI or the HTTP Host.
+  Any other port, SSH (`git@host:22`) included, needs an address or a range.
+  Clone over HTTPS.
+- IPv6, UDP and QUIC are refused under `allow` and `deny`.
+- A blocked HTTPS connection closes without a reply; a blocked HTTP request
+  returns `403` with `X-Platinum-Egress: blocked`. `kortix sessions network`
+  lists the session's policy and every blocked destination (host, port,
+  count), never a path or a body.
+- A restricted network runs on Platinum only. On another provider the session
+  does not start (`[network-policy]`); it never falls back to open internet.
+- A change applies at once: a merged CR updates every running sandbox of the
+  workspace, and a stopped one takes it before it starts again.
+- A secret delivered at the network edge (`kortix secrets delivery … egress`)
+  is spent by Kortix, outside the sandbox: its hosts need no `allow` entry.
+- Common hosts to allow: npm `registry.npmjs.org`; PyPI `pypi.org`,
+  `files.pythonhosted.org`; GitHub `github.com`, `codeload.github.com`,
+  `objects.githubusercontent.com`; Debian/Ubuntu packages `deb.debian.org`,
+  `security.debian.org`, `archive.ubuntu.com`, `security.ubuntu.com`; Go
+  `proxy.golang.org`, `sum.golang.org`; crates `crates.io`, `static.crates.io`,
+  `index.crates.io`.
 
 ## triggers
 
@@ -267,9 +345,11 @@ error:
 | --- | --- |
 | An unknown key, anywhere | Ignored. |
 | An agent or a trigger | That entry is off. A session that names the agent fails with the issue. |
-| A connector, App, skill, tool, command, extension, space or sandbox template | That entry is gone. |
+| A connector, App, skill, tool, command, extension or space | That entry is gone. |
+| An environment | That environment is gone, and every agent that runs in it is off: a broken `network` never becomes open internet. |
 | `project` or `default_agent` | The key falls back to its default. |
-| Anything else (`env`, `sandbox`, `policy`, `policies`, `approvals`, `imports`, an unknown format version, YAML syntax) | No workspace agent runs. My Kortix runs when the file sets `builtin_agents.my_kortix: true`, so it can fix the file. |
+| `default_environment` | The key falls back to its default (the Kortix image). |
+| Anything else (`env`, `policy`, `policies`, `approvals`, `imports`, an unknown format version, YAML syntax) | No workspace agent runs. My Kortix runs when the file sets `builtin_agents.my_kortix: true`, so it can fix the file. |
 
 Each rule only takes access away. The workspace page shows the errors and
 the warnings without a fix id, with **Fix with My Kortix**. Every session's

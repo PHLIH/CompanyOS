@@ -294,3 +294,6 @@ export { runQualiloopTurn, QualiloopTurnError } from './qualiloop/turn';
 
 // The accounts an agent reaches on many connectors at once (consumed by ../connectors/agent-access-view).
 export { listEntitledConnectorConnectionsBatch } from './lib/session-connector-bindings';
+
+// A session's box onto its agent environment's current `network` (consumed by config-releases/repoint).
+export { applySessionNetworkPolicy } from './lib/session-network-apply';

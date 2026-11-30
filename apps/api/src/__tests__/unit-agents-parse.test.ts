@@ -6,7 +6,7 @@
  * rejection paths.
  */
 import { describe, expect, test } from 'bun:test';
-import { extractAgents, GRANTABLE_KORTIX_PERMISSIONS, sandboxFromLoadedAgents } from '../projects/agents';
+import { extractAgents, GRANTABLE_KORTIX_PERMISSIONS, sandboxFromLoadedAgents, networkFromLoadedAgents } from '../projects/agents';
 import { parseManifestString } from '../projects/triggers';
 import { GRANTABLE_KORTIX_PERMISSIONS as SCHEMA_GRANTABLE_KORTIX_PERMISSIONS } from '@kortix/manifest-schema';
 
@@ -169,6 +169,23 @@ describe('agents — `agents:` map', () => {
     expect(sandboxFromLoadedAgents('support', loaded)).toBe('ml');
     expect(sandboxFromLoadedAgents('default', loaded)).toBe('ml');
     expect(sandboxFromLoadedAgents('fallback', loaded)).toBeNull();
+  });
+
+  test('an agent that is off keeps its environment network: turning it off never opens its sandboxes', () => {
+    const text = [
+      'default_agent: support',
+      'environments:',
+      '  locked:',
+      '    network: { allow: [pypi.org] }',
+      'agents:',
+      '  support:',
+      '    enabled: false',
+      '    environment: locked',
+    ].join('\n');
+    const loaded = extractAgents(parseManifestString(text, 'kortix.yaml'));
+    expect(networkFromLoadedAgents('support', loaded)).toEqual({ allow: ['pypi.org'] });
+    expect(networkFromLoadedAgents('default', loaded)).toEqual({ allow: ['pypi.org'] });
+    expect(networkFromLoadedAgents('gone', loaded)).toBeNull();
   });
 
   test('"all" / "none" string forms', () => {

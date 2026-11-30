@@ -2771,6 +2771,46 @@ describe('pi subagents extension', () => {
     }
   })
 
+  // QualiLoop on dev: 3 of 10 failed hand-offs in 32 sessions were follow-ups with a task_id and no
+  // description, refused by the schema ("description: must have required properties").
+  test('a follow-up with a task_id needs no description; a new hand-off still does', async () => {
+    const prompts: Array<Record<string, any>> = []
+    const server = Bun.serve({
+      port: 0,
+      fetch: async (req) => {
+        const url = new URL(req.url)
+        if (req.method === 'GET' && url.pathname === '/v1/workspaces/proj-pi-test/sessions') return Response.json([])
+        if (req.method === 'GET' && url.pathname === '/v1/workspaces/proj-pi-test/sessions/bg-child-7') {
+          return Response.json({ session_id: 'bg-child-7', parent_session_id: 'sess-pi-test', status: 'stopped', metadata: { notify_parent: true }, working: { state: 'idle' } })
+        }
+        if (req.method === 'POST' && url.pathname === '/v1/workspaces/proj-pi-test/sessions/bg-child-7/prompts') {
+          prompts.push((await req.json()) as Record<string, any>)
+          return Response.json({ prompt_id: 'p1', state: 'queued' }, { status: 202 })
+        }
+        return new Response('not found', { status: 404 })
+      },
+    })
+    try {
+      const r = await boot({
+        script: [
+          { tool: 'agent', args: { prompt: 'now the tests', task_id: 'bg-child-7' } },
+          { tool: 'agent', args: { prompt: 'write sub.txt', subagent_type: 'general' } },
+          { text: 'done' },
+        ],
+        env: { KORTIX_API_URL: `http://127.0.0.1:${server.port}/v1` },
+      })
+      await promptAndSettle(r, 'follow up')
+      expect(prompts.map((p) => p.parts)).toEqual([[{ type: 'text', text: 'now the tests' }]])
+      const page = (await r.bearer(`/kortix/runtime/messages/${r.service.runtime()!.rootId}`).then((res) => res.json())) as WirePage
+      const [followUp, fresh] = toolParts(page, 'agent')
+      expect(followUp!.state.status).toBe('completed')
+      expect(fresh!.state.status).toBe('error')
+      expect(fresh!.state.error).toContain('description')
+    } finally {
+      server.stop(true)
+    }
+  })
+
   test('agent with the name of a finished child continues that child: no new session, and the result says so', async () => {
     const creates: unknown[] = []
     const prompts: Array<Record<string, any>> = []

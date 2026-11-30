@@ -169,7 +169,7 @@ export const RETIRED_RAIL_ITEMS: readonly RailItem[] = [
     // machine from it.
     description:
       'The recipe for the machine a session runs on, and the record of every time Kortix prepared one.',
-    docsHref: '/docs/developers#sandbox-templates',
+    docsHref: '/docs/developers#environments',
     icon: Container,
   },
   {

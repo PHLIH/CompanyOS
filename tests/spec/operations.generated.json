@@ -4851,6 +4851,18 @@
   },
   {
     "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/environments",
+    "typed": true,
+    "operation_id": "environments.list",
+    "action": "project.agent.read",
+    "exposure": "agent",
+    "summary": "List the environments kortix.yaml declares",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
     "path": "/v1/workspaces/:workspaceId/evals",
     "typed": true,
     "operation_id": "evals.suites.list",
@@ -6237,6 +6249,18 @@
     "action": "project.session.read",
     "exposure": "agent",
     "summary": "Read which model a session's requests were served by and what they cost",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/network",
+    "typed": true,
+    "operation_id": "sessions.network.get",
+    "action": "project.session.read",
+    "exposure": "agent",
+    "summary": "Show a session's network policy and blocked connections",
     "tags": [
       "workspaces"
     ]
