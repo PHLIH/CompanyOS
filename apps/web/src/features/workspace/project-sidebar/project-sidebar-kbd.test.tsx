@@ -62,22 +62,38 @@ let channelsOn = false;
 // The `sidebar_rail` flag: the desktop icon rail.
 let railOn = false;
 const realSdkReact = await import('@kortix/sdk/react');
+const spacesMock = () => ({
+  data: [
+    { space_id: 'S1', kind: 'channel', slug: 'general', name: 'general', is_default: true, archived_at: null, is_member: true },
+    { space_id: 'S2', kind: 'channel', slug: 'old', name: 'old', is_default: false, archived_at: '2026-01-01T00:00:00.000Z' },
+    { space_id: 'S3', kind: 'dm', slug: null, name: 'kortix', is_default: false, archived_at: null },
+  ],
+  isError: false,
+  refetch: () => undefined,
+});
 mock.module('@kortix/sdk/react', () => ({
   ...realSdkReact,
   useFeatureFlag: (_projectId: string, key: string) => ({
     enabled: (key === 'chat' && channelsOn) || (key === 'sidebar_rail' && railOn),
     isLoading: false,
   }),
-  useProjectSpaces: () => ({
+  useProjectSpaces: spacesMock,
+  useWorkspaceSpaces: spacesMock,
+  useVisibleAgents: () => [{ name: 'kortix' }, { name: 'meta' }],
+  // Channels v2: the agents people call (My Kortix first) and the unread overview.
+  useWorkspaceAgentDirectory: () => ({
     data: [
-      { space_id: 'S1', kind: 'channel', slug: 'general', name: 'general', is_default: true, archived_at: null },
-      { space_id: 'S2', kind: 'channel', slug: 'old', name: 'old', is_default: false, archived_at: '2026-01-01T00:00:00.000Z' },
-      { space_id: 'S3', kind: 'dm', slug: null, name: 'kortix', is_default: false, archived_at: null },
+      { name: 'mykortix', display_name: 'My Kortix', model: null, status: 'active', is_default: true, builtin: true, chat_space_id: null },
+      { name: 'meta', display_name: 'meta', model: null, status: 'active', is_default: false, builtin: false, chat_space_id: null },
     ],
-    isError: false,
+  }),
+  useChannelOverview: () => ({
+    data: { spaces: [{ space_id: 'S1', kind: 'channel', last_seq: 4, last_read_seq: 2, unread_count: 2, mention_count: 0, unread_threads: 0, muted: false, last_message_at: null, working_runs: [], participant_ids: [] }], inbox_unread: 1, cursor: 0 },
+    error: null,
     refetch: () => undefined,
   }),
-  useVisibleAgents: () => [{ name: 'kortix' }, { name: 'meta' }],
+  useChannelStream: () => ({ connected: false }),
+  useProjectSpaceMembers: () => ({ data: { members: [], implicit: true, can_add: false } }),
   useCreateProjectSpace: () => ({ mutate: () => undefined, isPending: false }),
   useUpdateProjectSpace: () => ({ mutate: () => undefined, isPending: false }),
   // 3 unread, one of them a question (Needs you): the sidebar still shows no Inbox row.
@@ -229,9 +245,8 @@ test('the mobile sheet renders no keyboard shortcut hint (KRTX-2005)', async () 
   expect(document.body.innerHTML).not.toContain('data-slot="kbd-group"');
 });
 
-test('with chat on, the sidebar is Spaces only (Cmd+J still opens the new-session composer): Review, the personal chat at /chat, the live channels, and the session list waiting in More as the secondary list', async () => {
-  // The layout #11783 set (ProjectSpacesNav, SidebarMoreGroup): no New session
-  // row and no Direct messages section; a DM is one more space in the list.
+test('with chat on, the sidebar is Channels (Cmd+J still opens the new-session composer): Search, Inbox, Review, Agents with My Kortix first, the live channels, Direct messages, and the session list waiting in More', async () => {
+  // Channels v2: the Slack/Buzz order. No New session row.
   channelsOn = true;
   await mountSidebar(1280);
   // The session list waits in "More" at the bottom, closed by default.
@@ -243,25 +258,28 @@ test('with chat on, the sidebar is Spaces only (Cmd+J still opens the new-sessio
   });
   const html = container!.innerHTML;
   expect(html).not.toContain('newSession');
-  expect(html).not.toContain('oneChat');
-  expect(html).not.toContain('spaces.directMessages');
-  // Review first, then the person's own space (their chat with My Kortix, at /chat), then the channels.
+  const inbox = html.indexOf('href="/workspaces/synthetic-project/activity"');
   const review = html.indexOf('href="/workspaces/synthetic-project/review"');
   const personal = html.indexOf('href="/workspaces/synthetic-project/chat"');
+  const agent = html.indexOf('href="/workspaces/synthetic-project/dm/meta"');
   const general = html.indexOf('href="/workspaces/synthetic-project/c/general"');
-  expect(review).toBeGreaterThan(-1);
+  const directs = html.indexOf('directMessages');
+  expect(inbox).toBeGreaterThan(-1);
+  expect(review).toBeGreaterThan(inbox);
+  // My Kortix is pinned first under Agents and opens the person's chat at /chat.
   expect(personal).toBeGreaterThan(review);
-  expect(general).toBeGreaterThan(personal);
-  // The My Kortix DM is that personal row, never a second row of its own.
-  expect(html).not.toContain('href="/workspaces/synthetic-project/dm/kortix"');
-  // Live channels only, under the Channels heading and its + (New channel).
+  expect(agent).toBeGreaterThan(personal);
+  expect(general).toBeGreaterThan(agent);
+  expect(directs).toBeGreaterThan(general);
+  expect(html).toContain('My Kortix');
+  // Live channels only, under the Channels heading and its + (Add a channel).
   expect(html).not.toContain('/c/old');
-  const addChannel = html.indexOf('spaces.addChannel');
-  expect(addChannel).toBeGreaterThan(personal);
+  const addChannel = html.indexOf('addChannel');
+  expect(addChannel).toBeGreaterThan(agent);
   expect(addChannel).toBeLessThan(general);
   // The session list is the secondary list, below the spaces.
   expect(html).toContain('data-testid="session-list" data-secondary="true"');
-  expect(html.indexOf('data-testid="session-list"')).toBeGreaterThan(general);
+  expect(html.indexOf('data-testid="session-list"')).toBeGreaterThan(directs);
   await act(async () => {
     win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'j', metaKey: true }));
   });
