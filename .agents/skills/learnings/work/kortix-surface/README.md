@@ -239,6 +239,36 @@ Open: an agent cannot set access yet (the PUT is people-only until the grant
 non-escalation check covers accounts); the CLI reaches it only as the
 generated operation commands.
 
+## Phase 10: the connectors screens say one thing each
+
+Marko, 2026-11-30: controlling connectors and tools was "super weird",
+adding a connector was unclear, and rule clicks saved one by one ("mass 1
+CLICK save"). He handed the design over ("u decide it all").
+
+Words, used the same on every screen: **Connector** (an app the workspace
+added), **Account** (who a call runs as), **Rules** (Allow, Ask, Block per
+tool; a **rule set** is a named set reused by many agents), **Access** (an
+agent's accounts on a connector, each with its rules). "Tools & rules",
+"Approval rules" and "Base rules" became Rules, Workspace rules and Default
+rules. The agent page's own "Tools" became "Sandbox tools".
+
+Screens:
+- Settings › Connectors: a table of what the workspace added
+  (`connectors/connector-table.tsx`; accounts and agents come from
+  `GET /connectors/projects/{id}/access`, op `connectors.access_view.get`).
+  The catalogue is not in this list.
+- Add connector: one dialog (`AddConnectorDialog` in `connectors-page.tsx`)
+  with the catalogue and "Other ways". The Connectors page and an agent's
+  Connectors view open it. It closes when the new connector's page opens.
+- A connector's page: a one-line meta under the name; tabs Accounts, Rules,
+  Agents, Settings.
+- Rules: a draft (`connector-tools.tsx`), one `PUT` per Save, a leave guard,
+  filters All / Ask / Blocked / Set here.
+
+Proposal canvas: https://claude.ai/artifact/BvhBvNtDUcbtWaKgiKyg5q.
+Not built from it: catalogue categories and a dedicated "Connect by URL"
+footer (the dialog keeps the existing type filter and "Other ways").
+
 ## Phase 2: agent rules on the Kortix API
 
 One rule engine and one hold system for every connector, `kortix`
