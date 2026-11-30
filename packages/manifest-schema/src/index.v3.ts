@@ -59,10 +59,19 @@ import {
   validateImports,
   validateKortixPermissionFields,
   validateProject,
-  validateSandbox,
   validateTriggers,
   type TriggerAgentContext,
 } from './index';
+import {
+  declaredEnvironments,
+  type EnvironmentRepoV3,
+  type EnvironmentStepV3,
+  type EnvironmentV3,
+  validateEnvironmentReference,
+  validateEnvironments,
+  workspaceRepoPathProblem,
+  workspaceStepCwdProblem,
+} from './environments';
 import {
   type GrantSetV2,
   type PermissionConfigV2,
@@ -178,65 +187,17 @@ export interface AgentBlockV3 {
   secrets?: GrantSetV2;
   apps?: GrantSetV2;
   kortix_permissions?: GrantSetV2;
-  sandbox?: string;
-  /** What this agent's sessions get to work in. Nothing is cloned and nothing runs unless it says so. */
-  workspace?: AgentWorkspaceV3;
+  /** The `environments` entry this agent's sessions run in. Omitted: `default_environment`, else the Kortix image with open network. */
+  environment?: string;
   /** The space the agent works in: a key of the top-level `spaces` map, or a bare slug. Grouping only, never a grant. */
   space?: string;
-  network_egress?: { version: 1; default: 'deny'; rules: [] };
 }
 
-/** One repository a session clones into its workspace when it starts. */
-export interface AgentWorkspaceRepoV3 {
-  /** Where it goes: `/workspace` or a folder under it. Default `/workspace`. */
-  path?: string;
-  /** Monorepo subset: the folders a cone sparse-checkout keeps. */
-  sparse?: string[];
-}
-
-/**
- * `agents.<name>.workspace`: what the agent's sessions get to work in.
- * `sandbox` picks the machine (a `sandbox.templates` slug, same as `agents.<name>.sandbox`),
- * `repos` are explicit clones of the workspace repository (none by default; a clone needs
- * `workspace.gitops.read`), and `setup` runs after them. Both run in the background after
- * the session starts: they never hold its first turn.
- */
-export interface AgentWorkspaceV3 {
-  sandbox?: string;
-  repos?: AgentWorkspaceRepoV3[];
-  setup?: AgentWorkspaceStepV3[];
-}
-
-/**
- * One setup step: a shell command, run in the first clone's folder (or `/workspace`), or
- * `{ run, cwd }` with `cwd` relative to that folder or absolute under `/workspace`.
- * Each step is its own shell: a `cd` in one does not carry to the next.
- */
-export type AgentWorkspaceStepV3 = string | { run: string; cwd?: string };
-
-export const AGENT_WORKSPACE_KEYS_V3 = ['sandbox', 'repos', 'setup'] as const;
-const WORKSPACE_REPO_KEYS_V3 = ['path', 'sparse'];
-const WORKSPACE_ROOT = '/workspace';
-
-/** A `repos[].path`: `/workspace` itself or a folder under it, with no `..`. */
-export function workspaceRepoPathProblem(path: unknown): string | null {
-  if (path === undefined) return null;
-  if (typeof path !== 'string' || !path.trim()) return 'must be a path.';
-  const value = path.trim().replace(/\/+$/, '') || '/';
-  if (value !== WORKSPACE_ROOT && !value.startsWith(`${WORKSPACE_ROOT}/`)) return 'must be `/workspace` or a folder under it.';
-  if (value.split('/').some((part) => part === '..' || part === '.')) return 'must not contain `.` or `..`.';
-  return null;
-}
-
-/** A setup step's `cwd`: relative (no `..`), or absolute under `/workspace`. */
-export function workspaceStepCwdProblem(cwd: unknown): string | null {
-  if (cwd === undefined) return null;
-  if (typeof cwd !== 'string' || !cwd.trim()) return 'must be a folder.';
-  const value = cwd.trim();
-  if (value.startsWith('/')) return workspaceRepoPathProblem(value);
-  if (value.split('/').some((part) => part === '..')) return 'must not contain `..`.';
-  return null;
-}
+/** @deprecated The repos/setup shapes moved to `environments` (`./environments`). */
+export type AgentWorkspaceRepoV3 = EnvironmentRepoV3;
+/** @deprecated See `EnvironmentStepV3`. */
+export type AgentWorkspaceStepV3 = EnvironmentStepV3;
+export { workspaceRepoPathProblem, workspaceStepCwdProblem };
 
 /** The trigger checks' view of the agents: who has `run`, and `default_agent`. */
 function triggerAgentContextV3(parsed: Record<string, unknown>): TriggerAgentContext {
@@ -278,61 +239,6 @@ function validateProgramAgentV3(entry: Record<string, unknown>, where: string, i
   }
   for (const key of PROGRAM_AGENT_IGNORED_KEYS) {
     if (entry[key] !== undefined) issues.push({ path: `${where}.${key}`, message: 'has no effect on a program agent (`run`).', severity: 'warning' });
-  }
-}
-
-function validateAgentWorkspaceV3(entry: Record<string, unknown>, where: string, issues: ManifestIssue[]): void {
-  const workspace = entry.workspace;
-  if (workspace === undefined) return;
-  const at = `${where}.workspace`;
-  const error = (path: string, message: string): void => void issues.push({ path, message, severity: 'error' });
-  if (!isTable(workspace)) return error(at, 'must be a map: { sandbox, repos, setup }.');
-  for (const key of Object.keys(workspace)) {
-    if (!(AGENT_WORKSPACE_KEYS_V3 as readonly string[]).includes(key)) error(`${at}.${key}`, `is not a workspace key (allowed: ${AGENT_WORKSPACE_KEYS_V3.join(', ')}).`);
-  }
-  const sandbox = workspace.sandbox;
-  if (sandbox !== undefined && !(typeof sandbox === 'string' && SLUG_RE.test(sandbox.trim()))) error(`${at}.sandbox`, 'must be a sandbox template slug.');
-  if (typeof sandbox === 'string' && typeof entry.sandbox === 'string' && sandbox.trim() !== entry.sandbox.trim()) {
-    error(`${at}.sandbox`, `conflicts with \`sandbox: ${entry.sandbox}\` on the agent. Keep one.`);
-  }
-  const repos = workspace.repos;
-  if (repos !== undefined) {
-    if (!Array.isArray(repos)) error(`${at}.repos`, 'must be a list.');
-    else {
-      const paths = new Set<string>();
-      repos.forEach((repo, index) => {
-        const here = `${at}.repos[${index}]`;
-        if (!isTable(repo)) return error(here, 'must be a map: { path, sparse }.');
-        for (const key of Object.keys(repo)) if (!WORKSPACE_REPO_KEYS_V3.includes(key)) error(`${here}.${key}`, `is not a repos key (allowed: ${WORKSPACE_REPO_KEYS_V3.join(', ')}).`);
-        const problem = workspaceRepoPathProblem(repo.path);
-        if (problem) error(`${here}.path`, problem);
-        const path = (typeof repo.path === 'string' ? repo.path.trim().replace(/\/+$/, '') : '') || WORKSPACE_ROOT;
-        if (paths.has(path)) error(`${here}.path`, `\`${path}\` is cloned twice.`);
-        paths.add(path);
-        const sparse = repo.sparse;
-        if (sparse !== undefined && !(Array.isArray(sparse) && sparse.length > 0 && sparse.every((dir) => typeof dir === 'string' && dir.trim() && !dir.includes('..') && !dir.startsWith('/')))) {
-          error(`${here}.sparse`, 'must be a list of repository folders, such as [apps/web].');
-        }
-      });
-    }
-  }
-  const setup = workspace.setup;
-  if (setup !== undefined) {
-    if (!Array.isArray(setup)) error(`${at}.setup`, 'must be a list of shell commands or { run, cwd } steps.');
-    else {
-      setup.forEach((step, index) => {
-        const here = `${at}.setup[${index}]`;
-        if (typeof step === 'string') {
-          if (!step.trim()) error(here, 'must be a shell command.');
-          return;
-        }
-        if (!isTable(step)) return error(here, 'must be a shell command or { run, cwd }.');
-        for (const key of Object.keys(step)) if (key !== 'run' && key !== 'cwd') error(`${here}.${key}`, 'is not a setup step key (allowed: run, cwd).');
-        if (typeof step.run !== 'string' || !step.run.trim()) error(`${here}.run`, 'must be a shell command.');
-        const problem = workspaceStepCwdProblem(step.cwd);
-        if (problem) error(`${here}.cwd`, problem);
-      });
-    }
   }
 }
 
@@ -399,7 +305,10 @@ export interface ManifestV3 {
   imports?: string[];
   project?: Record<string, unknown>;
   env?: Record<string, unknown>;
-  sandbox?: Record<string, unknown>;
+  /** The machines agents work on: name → image, size, network, repos, setup (`./environments`). */
+  environments?: Record<string, EnvironmentV3>;
+  /** The environment of every agent that names none. Omitted: the Kortix image, open network. */
+  default_environment?: string;
   skills?: Record<string, string>;
   tools?: Record<string, string>;
   commands?: Record<string, CommandV3>;
@@ -430,7 +339,8 @@ const TOP_LEVEL_KEYS_V3 = [
   'runtime',
   'imports',
   'env',
-  'sandbox',
+  'environments',
+  'default_environment',
   'skills',
   'tools',
   'commands',
@@ -455,7 +365,8 @@ const RETIRED_TOP_LEVEL_KEYS_V3: Record<string, string> = {
   harnesses: 'register each plugin or pi package under `extensions` and enable it on an agent (`agents.<name>.extensions`); set `codemode` on the agent.',
   permission: 'permission is per agent: set `agents.<name>.permission`.',
   channels: 'channel routing is managed in the dashboard; the channel connection is a connector (provider: channel).',
-  sandboxes: 'use `sandbox.templates`.',
+  sandboxes: 'use `environments` (`kortix validate --fix` rewrites it).',
+  sandbox: 'use `environments` and `default_environment` (`kortix validate --fix` rewrites it).',
 };
 
 const BEHAVIOR_KEYS_V3 = [
@@ -494,10 +405,8 @@ export const AGENT_BLOCK_KEYS_V3 = [
   'secrets',
   'apps',
   'kortix_permissions',
-  'sandbox',
-  'workspace',
+  'environment',
   'space',
-  'network_egress',
 ] as const;
 const AGENT_KEYS_V3 = new Set<string>(AGENT_BLOCK_KEYS_V3);
 
@@ -512,6 +421,9 @@ const RETIRED_AGENT_KEYS_V3: Record<string, string> = {
   env: 'use `secrets`.',
   kortix_cli: 'use `kortix_permissions`.',
   connectors_personal: 'use `connectors_required`.',
+  sandbox: 'use `environment` (`kortix validate --fix` rewrites it).',
+  workspace: 'set `repos` and `setup` on an `environments` entry and point `environment` at it (`kortix validate --fix` rewrites it).',
+  network_egress: 'set `network` on the agent\'s environment (`environments.<name>.network`).',
 };
 
 const COMMAND_KEYS_V3 = ['description', 'prompt', 'prompt_file'];
@@ -525,6 +437,7 @@ interface RegistryV3 {
   tools: Set<string>;
   commands: Set<string>;
   extensions: Set<string>;
+  environments: Set<string>;
 }
 
 /** Validate the manifest body (after `kortix_version` was checked). */
@@ -545,7 +458,7 @@ export function validateManifestBody(parsed: Record<string, unknown>, issues: Ma
   validateImports(parsed.imports, 'imports', issues);
   validateProject(parsed.project, 'project', issues);
   validateEnv(parsed.env, 'env', issues);
-  validateSandbox(parsed.sandbox, 'sandbox', issues);
+  validateEnvironments(parsed, issues);
   validateRuntimeV2(parsed.runtime, 'runtime', issues);
   if (parsed.trigger_session_readers !== undefined) {
     const readers = parseTriggerReaders(parsed.trigger_session_readers);
@@ -564,6 +477,7 @@ export function validateManifestBody(parsed: Record<string, unknown>, issues: Ma
     tools: validateToolsV3(parsed.tools, 'tools', issues),
     commands: validateCommandsV3(parsed.commands, 'commands', issues),
     extensions: validateExtensionsV3(parsed.extensions, 'extensions', issues),
+    environments: declaredEnvironments(parsed),
   };
   const agents = validateAgentsV3(parsed.agents, 'agents', registry, issues);
   validateBuiltinAgentsV3(parsed.builtin_agents, 'builtin_agents', agents, issues);
@@ -906,14 +820,11 @@ function validateAgentBlockV3(
   if (entry.context !== undefined && !(CONTEXT_VALUES as readonly unknown[]).includes(entry.context)) {
     issues.push({ path: `${where}.context`, message: `must be one of: ${CONTEXT_VALUES.join(', ')}.`, severity: 'error' });
   }
-  if (entry.sandbox !== undefined && !(typeof entry.sandbox === 'string' && SLUG_RE.test(entry.sandbox.trim()))) {
-    issues.push({ path: `${where}.sandbox`, message: 'must be a sandbox template slug.', severity: 'error' });
-  }
-  validateAgentWorkspaceV3(entry, where, issues);
+  // An agent may name a dashboard-made template, as its `sandbox` key could; `default_environment` may not.
+  validateEnvironmentReference(entry.environment, `${where}.environment`, registry.environments, issues, { dashboardTemplate: true });
   if (entry.space !== undefined && !(typeof entry.space === 'string' && SPACE_SLUG_RE.test(entry.space.trim()))) {
     issues.push({ path: `${where}.space`, message: 'must be a space slug (lowercase letters, digits, "-" or "_", at most 63 characters).', severity: 'error' });
   }
-  validateNetworkEgressV3(entry.network_egress, `${where}.network_egress`, issues);
 
   // Grants of registered things.
   // A program agent (`run`) calls no tools, so an unset `tools` is not worth a warning.
@@ -1009,15 +920,6 @@ function validateToolGrantV3(value: unknown, where: string, known: Set<string>, 
   if (unknown.length > 0) {
     issues.push({ path: where, message: `not a harness, Kortix or registered tool: ${unknown.join(', ')}.`, severity: 'error' });
   }
-}
-
-function validateNetworkEgressV3(value: unknown, where: string, issues: ManifestIssue[]): void {
-  if (value === undefined) return;
-  const ok = isTable(value) && value.version === 1 && value.default === 'deny' && Array.isArray(value.rules) &&
-    value.rules.length === 0 && Object.keys(value).every((key) => ['version', 'default', 'rules'].includes(key));
-  issues.push(ok
-    ? { path: where, message: 'declaration only: network egress is not enforced until provider gateway isolation is available.', severity: 'warning' }
-    : { path: where, message: 'only version 1 default-deny with empty rules is supported; network egress is not enforced.', severity: 'error' });
 }
 
 /**

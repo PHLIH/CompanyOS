@@ -282,6 +282,12 @@ export const qk = {
     needsInput: (id: string) => [...qk.project.scope(id), 'needs-input'] as const,
     /** `listSessionAsks` — every open ask (question, permission ask, connector approval) the viewer may decide. */
     asks: (id: string) => [...qk.project.scope(id), 'asks'] as const,
+    /** Invalidation prefix for every `useMessageReactions` list. Never pass this as a `queryKey`. */
+    reactionsScope: (id: string) => [...qk.project.scope(id), 'reactions'] as const,
+    /** `listMessageReactions` — the reactions on one set of threads, keyed by the sorted set. */
+    reactions: (id: string, sessionIds: readonly string[]) => [...qk.project.reactionsScope(id), [...sessionIds].sort().join(',')] as const,
+    /** `getAgentFeedback` — 👍/👎 on one agent's replies. */
+    agentFeedback: (id: string, agentName: string) => [...qk.project.scope(id), 'agent-feedback', agentName] as const,
 
     /** `getReviewSummary` — the needs-you counts the always-mounted badges poll. */
     reviewSummary: (id: string) => [...qk.project.scope(id), 'review-summary'] as const,
@@ -769,6 +775,8 @@ export const qk = {
 
     sandboxes: (id: string) => [...qk.project.scope(id), 'sandboxes'] as const,
     sandboxTemplates: (id: string) => [...qk.project.sandboxes(id), 'templates'] as const,
+    /** `listWorkspaceEnvironments`: the `environments` kortix.yaml declares. */
+    environments: (id: string) => [...qk.project.detail(id), 'environments'] as const,
     snapshots: (id: string) => [...qk.project.scope(id), 'snapshots'] as const,
 
     /** Prefix for the gateway family — keys, budgets, series, logs, overview. */

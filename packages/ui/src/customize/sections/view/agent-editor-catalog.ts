@@ -161,6 +161,7 @@ export const KORTIX_PERMISSIONS_CATALOG: { group: string; actions: string[]; fea
   {
     group: 'Sessions',
     actions: [
+      'project.session.list',
       'project.session.read',
       'project.session.start',
       'project.session.stop',

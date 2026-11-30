@@ -1,13 +1,13 @@
 'use client';
 
 import { SubagentDialog } from '../../agents/subagent-view';
-import { AgentWorkingContext, BasicTool, ToolSurfaceContext, firstMeaningfulLine, partInput, partMetadata, partStatus, partError } from '../shared/infrastructure';
+import { BasicTool, ToolSurfaceContext, firstMeaningfulLine, partInput, partMetadata, partStatus, partError } from '../shared/infrastructure';
 import { ToolRegistry } from '../shared/registry';
 import { SubAgentStatusBanner, useSubAgentThread } from '../shared/sub-agent';
 import type { ToolProps } from '../shared/types';
 import { useTranslations } from '../../../i18n';
 import { getChildSessionId } from '../../../internal/session-types';
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import type { ProjectSession, SessionLogThread } from '@kortix/sdk';
 import { useProjectSession, useSessionAsks, useSessionStateStore } from '@kortix/sdk/react';
 import { agentDisplayName } from '../../../internal/components/agent-mark';
@@ -108,14 +108,6 @@ export function TaskTool({ call, defaultOpen, forceOpen, locked }: ToolProps) {
   // A call that failed before its agent existed: "Didn't start", never "Didn't finish".
   const failedBeforeStart = !!errorText && !childSessionId;
   const subtitle = description;
-  // The turn counts its agents still out for its row's label.
-  const reportWorking = useContext(AgentWorkingContext);
-  const agentWorking = state === 'working' || state === 'needs_input';
-  useEffect(() => {
-    if (!reportWorking || !childSessionId) return;
-    reportWorking(call.id, agentWorking);
-    return () => reportWorking(call.id, false);
-  }, [reportWorking, call.id, childSessionId, agentWorking]);
   const stateLabel = failedBeforeStart ? t('notStarted') : t(`state.${state}`);
   const metaModel = partMetadata(call).model as { modelID?: unknown } | undefined;
   const callModel = typeof metaModel?.modelID === 'string' ? metaModel.modelID : null;

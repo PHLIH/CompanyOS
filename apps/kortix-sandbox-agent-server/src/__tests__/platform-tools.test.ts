@@ -1340,6 +1340,37 @@ describe('kortix_schedules resume after run_now', () => {
     expect(argvs().filter((a) => a.startsWith('triggers runs')).length).toBe(2 + RUN_NOW_WAIT.polls)
   })
 
+  // QualiLoop on dev: moving four schedules to a renamed agent tested them one by one, each run_now
+  // waiting up to 2.5 min, and the turn ran 48 min (QualiLoop marks a run failed after 30 min).
+  test('run_now with ids starts every test run first, then waits for all of them in one window', async () => {
+    const log = '{"threads":[{"messages":[{"role":"assistant","blocks":[{"type":"text","text":"The report is filed."}]}]}]}'
+    fakeKortix(`'triggers run trigger.dddddddddddd') echo 'Fired' ;;
+  'triggers run trigger.eeeeeeeeeeee') echo 'Fired' ;;
+  'triggers runs trigger.dddddddddddd --limit=5 --json') echo '{"runs":[{"status":"fired","run_status":"completed","session_id":"s_7","started_at":"2026-11-27T13:00:04.000Z"}]}' ;;
+  'triggers runs trigger.eeeeeeeeeeee --limit=5 --json') echo '{"runs":[{"status":"fired","run_status":"failed","run_error":"no key","started_at":"2026-11-27T13:00:04.000Z"}]}' ;;
+  'sessions log s_7 --limit 20 --json') echo '${log}' ;;
+  'triggers resume trigger.dddddddddddd') echo 'Resumed' ;;`)
+    const result = await run('kortix_schedules', { action: 'run_now', ids: ['trigger.dddddddddddd', 'trigger.eeeeeeeeeeee'] })
+    expect(result.ok).toBe(true)
+    expect(result.card.title).toBe('2 test runs: 1 finished, 1 failed')
+    expect(result.card.rows).toEqual([
+      { title: 'trigger.dddddddddddd: finished', detail: 'It said: The report is filed.' },
+      { title: 'trigger.eeeeeeeeeeee: failed', detail: 'no key' },
+    ])
+    // Both fire before either is read: the waits overlap instead of adding up.
+    expect(argvs().slice(0, 2)).toEqual(['triggers run trigger.dddddddddddd', 'triggers run trigger.eeeeeeeeeeee'])
+    // The one that succeeded counts as tested; the failed one stays paused.
+    expect((await run('kortix_schedules', { action: 'resume', id: 'trigger.dddddddddddd' })).ok).toBe(true)
+    expect((await run('kortix_schedules', { action: 'resume', id: 'trigger.eeeeeeeeeeee' })).ok).toBe(false)
+  })
+
+  test('run_now with ids refuses a list that is empty, too long, or holds an id list does not print', async () => {
+    for (const ids of [[], Array.from({ length: 9 }, (_, i) => `trigger.${String(i).repeat(12)}`), ['trigger.dddddddddddd', '../etc']]) {
+      const result = await run('kortix_schedules', { action: 'run_now', ids })
+      expect(result.ok).toBe(false)
+    }
+  })
+
   // QualiLoop journeys on dev: schedules were resumed while the test ran, and after it failed.
   test('a test run still running, failed, or not there yet keeps it paused', async () => {
     for (const [runs, says] of [

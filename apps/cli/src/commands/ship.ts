@@ -48,7 +48,7 @@ Every run:
   3. offer to set any env secret not yet set (prompts you; skip with --no-env)
   4. push the branch you're on → the same-named branch on the workspace's repo
   5. start the cloud build of every sandbox template in kortix.yaml
-     (\`sandbox.templates\`) whose image is missing, and name each one
+     (an \`environments\` entry with an image) whose image is missing, and name each one
   6. connect any declared connector that still needs auth   (skip with --no-connect)
 
 First ship vs. after:
@@ -85,7 +85,7 @@ Workspaces:
   one, you're asked which (skip with --account or -y).
 
 Sandbox templates:
-  A template in \`sandbox.templates\` builds on the server after the push. Ship
+  An environment with an image builds on the server after the push. Ship
   starts the build and returns; \`kortix sandboxes build <slug> --wait\` waits
   until the image is ready. Sessions boot the platform default until then.
 

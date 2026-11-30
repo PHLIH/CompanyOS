@@ -182,6 +182,18 @@ describe('requiredManifestActions — a merge needs what the direct route assert
     expect(requiredManifestActions(base, `${base}policy:\n  default_mode: ask\n`)).toEqual(['project.connector.write']);
   });
 
+  test("an environment or an agent's environment → project.sandbox.write: it can change what a sandbox reaches", () => {
+    const envs = 'environments:\n  locked:\n    network: { allow: [] }\n  open: {}\n';
+    expect(requiredManifestActions(base, `${base}${envs}`)).toEqual(['project.sandbox.write']);
+    expect(requiredManifestActions(`${base}${envs}`, `${base}${envs.replace('allow: []', 'allow: [example.com]')}`)).toEqual(['project.sandbox.write']);
+    expect(requiredManifestActions(`${base}${envs}`, `${base}${envs}default_environment: open\n`)).toEqual(['project.sandbox.write']);
+    const pinned = base.replace('    kortix_permissions: ["project.read"]\n', '    kortix_permissions: ["project.read"]\n    environment: locked\n');
+    expect(requiredManifestActions(`${pinned}${envs}`, `${pinned.replace('environment: locked', 'environment: open')}${envs}`)).toEqual([
+      'project.agent.write',
+      'project.sandbox.write',
+    ]);
+  });
+
   test("an agent's policy_sets → project.agent.write and project.connector.write, as on the direct agent routes", () => {
     const withSets = base.replace('    kortix_permissions: ["project.read"]\n', '    kortix_permissions: ["project.read"]\n    policy_sets: { gmail: read_only }\n');
     expect(requiredManifestActions(base, withSets)).toEqual(['project.agent.write', 'project.connector.write']);

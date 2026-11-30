@@ -17,11 +17,10 @@ import { callerKortixSessionId } from '../../middleware/caller-session';
 import { AnyObject, projectsApp } from '../lib/app';
 import { loadProjectForUser } from '../lib/access';
 import { approvalCallerOf } from '../lib/http-approval-caller';
-import { mayResolveApproval, type ApprovalCaller } from '../lib/approval-authority';
-import { listOpenAsks, parseAskId, type SessionAsk } from '../lib/session-asks';
+import { listOpenAsks, parseAskId } from '../lib/session-asks';
 import { getColleagueAccessAsk } from '../lib/colleague-access';
 import { answerColleagueAccessAsk } from '../lib/colleague-access-answer';
-import { readAskSessions, type AskSessionRow } from '../lib/session-ask-sessions';
+import { readAskSessions } from '../lib/session-ask-sessions';
 import {
   decidePendingPermission,
   getPendingPermission,
@@ -29,31 +28,12 @@ import {
   renderPermissionDecisionPrompt,
   type PermissionDecision,
 } from '../lib/pending-permissions';
-import { getPendingQuestionById, renderAnswerPrompt, resolvePendingQuestion, dismissPendingQuestion } from '../lib/pending-questions';
-import { releaseRuntimeQuestion } from '../session-lifecycle/release-runtime-question';
+import { getPendingQuestionById, dismissPendingQuestion } from '../lib/pending-questions';
+import { answerPendingQuestion, askInHiddenSpace, isAnswerList, mayDecideAsk as mayDecide } from '../lib/question-answer';
+import { PICK_EMOJI, chooseQuestionOption, tappableQuestion } from '../message-reactions/service';
 import { rejectRuntimeQuestion, replyRuntimePermission } from '../session-lifecycle/runtime-asks';
 import { deliverThroughQueue } from '../session-lifecycle';
 import { workspaceIdParam } from '../../shared/route-params';
-
-/** May this caller decide asks of `session`, or of the session a person opens for it? */
-function mayDecide(caller: ApprovalCaller, sessions: Map<string, AskSessionRow>, ask: Pick<SessionAsk, 'session_id' | 'surface_session_id'>): boolean {
-  for (const id of new Set([ask.session_id, ask.surface_session_id])) {
-    const row = sessions.get(id);
-    if (!row) continue;
-    const verdict = mayResolveApproval({ ...caller, targetSessionOrigin: row.origin, targetSessionCreatedBy: row.createdBy });
-    if (verdict.allowed) return true;
-  }
-  return false;
-}
-
-/**
- * An ask whose thread sits in a private channel the caller is not in does not
- * exist for them, a manager included: the decision writes into that thread.
- */
-function askInHiddenSpace(sessions: Map<string, AskSessionRow>, ask: { sessionId: string; surfaceSessionId: string | null }, hidden: ReadonlySet<string>): boolean {
-  const row = sessions.get(ask.surfaceSessionId ?? ask.sessionId) ?? sessions.get(ask.sessionId);
-  return !!row?.spaceId && hidden.has(row.spaceId);
-}
 
 export function registerSessionAsksRoutes(): void {
   projectsApp.openapi(
@@ -191,24 +171,31 @@ export function registerSessionAsksRoutes(): void {
         return c.json({ ok: true, delivery: 'dismissed' });
       }
       const answers = body.answers;
-      if (!Array.isArray(answers) || answers.length === 0 || !answers.every((a) => Array.isArray(a) && a.every((v) => typeof v === 'string'))) {
+      if (!isAnswerList(answers)) {
         return c.json({ error: 'answers must be a non-empty array of string arrays' }, 400);
       }
-      // CAS: closing the question claims the right to deliver it, so two people answering at once produce one message.
-      const claimed = await resolvePendingQuestion({ sessionId: question.sessionId, requestId: question.requestId, answers });
-      if (!claimed) return c.json({ error: 'question was already answered', code: 'ALREADY_ANSWERED' }, 409);
-      const released = await releaseRuntimeQuestion(question.sessionId, question.requestId, answers as string[][]);
-      if (released === 'released') return c.json({ ok: true, delivery: 'delivered' });
-      const outcome = await deliverThroughQueue({
-        source: 'ui',
-        idempotencyKey: `question:${question.sessionId}:${question.requestId}`,
-        sessionId: question.sessionId,
-        text: renderAnswerPrompt(question.questions, answers),
-        // Harness context, not the person's words: the transcript draws it as the answered question.
-        parts: [{ type: 'text', text: renderAnswerPrompt(question.questions, answers), synthetic: true }],
-        userId: loaded.userId,
-      }, { wait: false });
-      return c.json({ ok: outcome === 'delivered' || outcome === 'queued', delivery: outcome });
+      // One option of a single-choice question is a pick: it counts toward a quorum and shows who answered.
+      const pick = answers.length === 1 && answers[0]!.length === 1 ? answers[0]![0]! : null;
+      if (pick && tappableQuestion(question.questions)?.options.some((option) => option.label === pick)) {
+        const chosen = await chooseQuestionOption({
+          projectId,
+          accountId: loaded.row.accountId,
+          sessionId: question.surfaceSessionId ?? question.sessionId,
+          messageKey: `question:${parsed.id}`,
+          userId: loaded.userId,
+          questionId: parsed.id,
+          option: pick,
+          emoji: PICK_EMOJI,
+          caller,
+        });
+        if (chosen.status === 'answered') return c.json({ ok: chosen.delivery === 'delivered' || chosen.delivery === 'queued', delivery: chosen.delivery });
+        if (chosen.status === 'voted') return c.json({ ok: true, delivery: 'voted', votes: chosen.votes, quorum: chosen.quorum });
+        if (chosen.status === 'already_answered') return c.json({ error: 'question was already answered', code: 'ALREADY_ANSWERED' }, 409);
+        if (chosen.status === 'not_allowed') return c.json({ error: 'Only a workspace manager or the session launcher can answer this' }, 403);
+      }
+      const answered = await answerPendingQuestion({ question, answers, userId: loaded.userId });
+      if (!answered.ok) return c.json({ error: 'question was already answered', code: 'ALREADY_ANSWERED' }, 409);
+      return c.json({ ok: answered.delivery === 'delivered' || answered.delivery === 'queued', delivery: answered.delivery });
     },
   );
 }

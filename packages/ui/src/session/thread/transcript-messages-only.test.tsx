@@ -93,10 +93,15 @@ describe('messages-only thread rows', () => {
     expect(rowCount(html)).toBe(2);
   });
 
-  test('without the mode the same turn folds its work behind the Worked row', () => {
+  test('without the mode the same turn reads in call order: its steps, its words, the final answer, nothing folded (KRTX-5238)', () => {
     const html = render(worked, ROWS);
-    expect(html.match(/group\/work/g)).toHaveLength(1);
-    expect(html).toContain('Synthetic final answer');
+    expect(html).not.toContain('Worked for');
+    const steps = html.indexOf('group/burst');
+    const interim = html.indexOf('Synthetic interim narration');
+    const final = html.indexOf('Synthetic final answer');
+    expect(steps).toBeGreaterThan(-1);
+    expect(interim).toBeGreaterThan(steps);
+    expect(final).toBeGreaterThan(interim);
   });
 
   test('a settled turn that said nothing draws no agent row', () => {

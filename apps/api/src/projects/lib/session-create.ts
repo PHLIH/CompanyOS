@@ -1,3 +1,4 @@
+import type { EnvironmentNetwork } from '@kortix/shared/sandbox';
 import { copySessionLog, withForkAttachmentCleanup } from '../session-log-fork';
 import { platformDefaultModelId } from '../../llm-gateway/models/served-managed-models';
 import { servableProjectCatalog } from '../../llm-gateway/models/servable-catalog';
@@ -54,6 +55,7 @@ import {
   projectRequiresDeclaredAgents,
   resolveGovernedAgentGrant,
   sandboxFromLoadedAgents,
+  networkFromLoadedAgents,
   agentGrantAllowsRepository,
 } from '../agents';
 import { convertPendingPromptToInboxRow } from '../session-lifecycle/pending-prompt';
@@ -1164,6 +1166,7 @@ async function resolveSessionSandboxPlacement(params: {
     sandboxSlug: string;
     providerLocked: boolean;
     providerName: SandboxProviderName;
+    network: EnvironmentNetwork | null;
   }>
 > {
   const { project, body, agentName, loadedAgents, platformMetaAgent } = params;
@@ -1221,7 +1224,9 @@ async function resolveSessionSandboxPlacement(params: {
   const providerName: SandboxProviderName = providerLocked
     ? (picked as { provider: string }).provider as SandboxProviderName
     : await selectProvider();
-  return { sandboxSlug, providerLocked, providerName };
+  // The agent's environment network. My Kortix runs on its own sandbox with open internet.
+  const network = platformMetaAgent ? null : networkFromLoadedAgents(agentName, loadedAgents);
+  return { sandboxSlug, providerLocked, providerName, network };
 }
 
 /** A non-default sandbox template must exist in the project before the session row does. */
@@ -1724,6 +1729,7 @@ async function provisionCreatedSession(params: {
   providerLocked: boolean;
   initialTurn: ReturnType<typeof prepareInitialSandboxTurn> | null;
   sandboxSlug: string;
+  network: EnvironmentNetwork | null;
 }): Promise<void> {
   const {
     input,
@@ -1739,6 +1745,7 @@ async function provisionCreatedSession(params: {
     providerLocked,
     initialTurn,
     sandboxSlug,
+    network,
   } = params;
   const { project, userId, body } = input;
   const tl = new ProvisionTimeline(sessionId, 'session-create');
@@ -1818,6 +1825,7 @@ async function provisionCreatedSession(params: {
       resolveGitProject: async () => projectWithGitAuthPromise,
       baseRef,
       sandboxSlug,
+      network,
     });
 
     // provisionSessionSandbox returns once its row is inserted; provider
@@ -2043,7 +2051,7 @@ export async function createProjectSession(input: {
   });
   if (placement.error) return { error: placement.error };
   let { sandboxSlug } = placement;
-  const { providerLocked, providerName } = placement;
+  const { providerLocked, providerName, network } = placement;
 
   const callbackUnreachable =
     sandboxCallbackUnreachableReason() ?? (await sandboxCallbackDeadTunnelReason());
@@ -2292,6 +2300,7 @@ export async function createProjectSession(input: {
     providerLocked,
     initialTurn,
     sandboxSlug,
+    network,
   });
 
   return {

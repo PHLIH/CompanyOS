@@ -3690,3 +3690,64 @@ flow('SESS-61', {
     response.status(409).body().has('$.code', 'git_ref_not_found').has('$.status', 409);
   });
 });
+
+// SESS-66 — a session's model changes in every lifecycle status a prompt can
+// resume (KRTX-5320). A stopped, completed or parked-failed session boots its
+// next turn from the stored row, so the model picker must store the pick there.
+// Only a deleted session refuses, with a restore hint.
+flow('SESS-66', {
+  domain: 'sessions',
+  requires: ['database'],
+  routes: [
+    'PUT /v1/workspaces/:projectId/sessions/:sessionId/model',
+    'GET /v1/workspaces/:projectId/sessions/:sessionId',
+    'DELETE /v1/workspaces/:projectId/sessions/:sessionId',
+  ],
+}, async (ctx) => {
+  const { Client } = await import('pg');
+  const databaseUrl = ctx.env.databaseUrl as string;
+  const db = new Client({ connectionString: databaseUrl, ssl: /localhost|127\.0\.0\.1/.test(databaseUrl) ? false : { rejectUnauthorized: false } });
+  await db.connect();
+  const team = await ctx.fixtures.team({ name: ctx.fixtures.name('sess-62') });
+  const project = await team.project();
+  await fundDatabaseAccount(ctx.env, team.id);
+  const owner = ctx.client.as(ctx.P.OWNER);
+  const seed = async (status: 'stopped' | 'completed' | 'failed'): Promise<string> => {
+    const sessionId = await createDatabaseSession(ctx.env, { projectId: project.id, accountId: team.id, userId: ctx.P.OWNER.userId! });
+    ctx.track('session', sessionId, { projectId: project.id });
+    await db.query('UPDATE kortix.project_sessions SET status = $2 WHERE session_id = $1', [sessionId, status]);
+    return sessionId;
+  };
+  const setModel = (sessionId: string, model: string) =>
+    owner.put('/v1/workspaces/:projectId/sessions/:sessionId/model', { model }, { params: { projectId: project.id, sessionId } });
+  const storedModel = async (sessionId: string) =>
+    (await owner.get('/v1/workspaces/:projectId/sessions/:sessionId', { params: { projectId: project.id, sessionId } })).status(200).json<any>().metadata?.model;
+  try {
+    for (const status of ['stopped', 'completed', 'failed'] as const) {
+      await ctx.step(`a ${status} session takes two model changes in a row; each is stored for its next boot`, async () => {
+        const sessionId = await seed(status);
+        for (const model of ['claude-agent/haiku', 'claude-agent/sonnet']) {
+          (await setModel(sessionId, model)).status(200).body()
+            .has('$.model', model)
+            .has('$.applied_live', false)
+            .has('$.detail', 'stored — applies when the sandbox next starts');
+          const stored = await storedModel(sessionId);
+          if (stored !== model) throw new Error(`a ${status} session stored ${stored}, not ${model}`);
+        }
+      });
+    }
+
+    await ctx.step('a deleted session refuses → 409 SESSION_DELETED with a restore hint, and keeps its model', async () => {
+      const sessionId = await seed('stopped');
+      (await setModel(sessionId, 'claude-agent/haiku')).status(200);
+      (await owner.del('/v1/workspaces/:projectId/sessions/:sessionId', { params: { projectId: project.id, sessionId } })).status(200);
+      (await setModel(sessionId, 'claude-agent/sonnet')).status(409).body()
+        .has('$.code', 'SESSION_DELETED')
+        .has('$.error', 'session is deleted — restore it to change its model');
+      const row = await db.query<{ model: string | null }>("SELECT metadata->>'model' AS model FROM kortix.project_sessions WHERE session_id = $1", [sessionId]);
+      if (row.rows[0]?.model !== 'claude-agent/haiku') throw new Error(`the refused change wrote the deleted session: ${row.rows[0]?.model}`);
+    });
+  } finally {
+    await db.end();
+  }
+});

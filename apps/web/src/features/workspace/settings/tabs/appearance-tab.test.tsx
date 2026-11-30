@@ -30,6 +30,7 @@ const EXPECTED_HEADINGS = [
   'h3:Theme',
   'h3:Conversation density',
   'h3:Rich answers',
+  'h3:Fold finished work',
   'h3:Wallpaper',
 ];
 
@@ -44,6 +45,8 @@ describe('AppearanceTabView', () => {
           conversationDensityDescription: 'Колико детаља се приказује.',
           richAnswers: 'Богати одговори',
           richAnswersDescription: 'Прикажи поређења као визуелне приказе.',
+          foldFinishedWork: 'Скупи завршени рад',
+          foldFinishedWorkDescription: 'Кораци завршеног одговора се скупљају.',
           wallpaper: 'Позадина',
           wallpaperDescription: 'Позадина радног простора.',
           themes: {
@@ -88,7 +91,7 @@ describe('AppearanceTabView', () => {
     expect(out).not.toContain('>Theme<');
   });
 
-  test('theme leads, then density, rich answers, wallpaper — one h2, the rest h3', () => {
+  test('theme leads, then density, rich answers, fold finished work, wallpaper — one h2, the rest h3', () => {
     expect(headings(html())).toEqual(EXPECTED_HEADINGS);
   });
 

@@ -1,3 +1,4 @@
+import { type EnvironmentNetwork, parseResidentialProxy } from '@kortix/shared/sandbox';
 /**
  * session-sandbox.ts
  *
@@ -83,6 +84,7 @@ import {
 } from '../../projects/session-turn-ledger';
 import { resolveSessionPlacement } from './sandbox-region';
 import { resolveSessionResidentialProxy } from './residential-proxy';
+import { recordSessionNetworkPolicy, resolveSessionNetwork } from './session-network';
 import type { WorkspaceVolume } from './workspace-volume';
 import { logger } from '../../lib/logger';
 
@@ -382,6 +384,8 @@ interface SessionProvisionState {
   fallbackAttempted: boolean;
   /** The template asks for a residential IP: Platinum only, no failover. */
   residentialProxyRequested: boolean;
+  /** The environment restricts the network: Platinum only, no failover. */
+  networkRestricted: boolean;
   imageInfo: {
     snapshotName: string;
     slug: string;
@@ -541,10 +545,12 @@ export async function provisionSessionSandbox(opts: {
   resolveGitProject?: () => Promise<GitBackedProject>;
   baseRef?: string;
   /**
-   * Slug of the sandbox template to boot from. Resolves against the project's
-   * `[[sandbox.templates]]` entries. Empty/undefined → platform default.
+   * Slug of the sandbox template to boot from: an image-building `environments`
+   * name of the project. Empty/undefined → platform default.
    */
   sandboxSlug?: string;
+  /** The agent environment's `network` (session-network.ts). Null/undefined: open internet. */
+  network?: EnvironmentNetwork | null;
 }): Promise<ProvisionSessionSandboxResult> {
   const { sandboxId, accountId, projectId, userId, serverType } = opts;
   // An explicit caller location wins; otherwise where the project's Files
@@ -573,6 +579,7 @@ export async function provisionSessionSandbox(opts: {
     healedStaleSnapshot: false,
     fallbackAttempted: false,
     residentialProxyRequested: false,
+    networkRestricted: false,
     imageInfo: null,
     activeRouting: null,
     idBootDisabled: false,
@@ -1363,11 +1370,25 @@ async function runProvisionAttempt(
   // image so a deployment that cannot serve it fails fast. Fails closed: it
   // throws instead of booting on the sandbox's own address, and once asked,
   // the session never fails over to another provider.
-  const residentialProxyRequest = await templateResidentialProxy(opts.projectId, ctx.slug);
+  // The environment's `network.residential_proxy` first; a dashboard-made template row may carry it too.
+  const residentialProxyRequest =
+    parseResidentialProxy(opts.network?.residential_proxy, ctx.slug) ?? (await templateResidentialProxy(opts.projectId, ctx.slug));
   if (residentialProxyRequest) state.residentialProxyRequested = true;
   const residentialProxy = await resolveSessionResidentialProxy(residentialProxyRequest, state.providerName);
   if (residentialProxy) ctx.providerCreateInput.residentialProxy = residentialProxy;
   else delete ctx.providerCreateInput.residentialProxy;
+  // The environment's `network` (session-network.ts). Fails closed like the residential IP:
+  // a restricted environment off Platinum throws, and the session never fails over.
+  const network = await resolveSessionNetwork(opts.network, state.providerName);
+  if (network) {
+    state.networkRestricted = true;
+    ctx.providerCreateInput.network = network;
+  } else delete ctx.providerCreateInput.network;
+  // What this box enforces, so a later kortix.yaml change knows whether to update it
+  // (session-network-apply.ts). Off the create path: a lost record costs one idempotent re-apply.
+  void recordSessionNetworkPolicy(sandbox.sandboxId, network ?? null, residentialProxy ?? null).catch((err: unknown) =>
+    logger.warn('[session-network] could not record the policy', { sandboxId: sandbox.sandboxId, error: err instanceof Error ? err.message : String(err) }),
+  );
   // Resolved for its VALIDATION only: it re-reads the agent grant and
   // throws on a policy no session could serve, which is what turns a broken
   // secret config into `invalid-secret-boundary-policy` instead of a
@@ -1481,7 +1502,8 @@ async function failOverToNextProvider(
       providerWasExplicitlySelected ||
       (drivesRequirePlatinum && !drivesSyncAllowed) ||
       !!state.workspaceVolume ||
-      state.residentialProxyRequested,
+      state.residentialProxyRequested ||
+      state.networkRestricted,
     fallbackAttempted: state.fallbackAttempted,
     fallbackEnabled: providerFallbackSetting().enabled,
     current: providerName,

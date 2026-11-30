@@ -1,6 +1,6 @@
 ---
 name: kortix-system
-description: "How Kortix works and how to change a Kortix workspace from a session: land work through a change request, drive Kortix with the in-sandbox `kortix` CLI, keep files where they last, store or request credentials, schedule work, know the computer a session runs on (its own microVM, its desktop, what lasts) and make an installed package last for every session (a sandbox template), know what the session runtime (pi) can and cannot do, and edit or fix `kortix.yaml`. Load when the user asks what Kortix can do or how it works; asks to create or change an agent, skill, tool, command, extension, permission, model, trigger or loop; asks whether an agent got better or worse, or to benchmark, eval or compare agents or models; asks to save, persist, schedule or ship work; asks what machine you run on, to install software for good, or to put something on \"my desktop\"; you just sent, submitted or started something whose result comes later (a reply, an order, a deploy, a change request, a person's answer); or your system prompt lists `kortix.yaml` issues."
+description: "How Kortix works and how to change a Kortix workspace from a session: land work through a change request, drive Kortix with the in-sandbox `kortix` CLI, keep files where they last, store or request credentials, schedule work, know the computer a session runs on (its own microVM, its desktop, what lasts) make an installed package last for every session (an environment's image), control what a sandbox can reach on the network (an environment's `network`), know what the session runtime (pi) can and cannot do, and edit or fix `kortix.yaml`. Load when the user asks what Kortix can do or how it works; asks to create or change an agent, skill, tool, command, extension, permission, model, trigger or loop; asks whether an agent got better or worse, or to benchmark, eval or compare agents or models; asks to save, persist, schedule or ship work; asks what machine you run on, to install software for good, to allow or block a host, or why a connection is refused, or to put something on \"my desktop\"; you just sent, submitted or started something whose result comes later (a reply, an order, a deploy, a change request, a person's answer); or your system prompt lists `kortix.yaml` issues."
 ---
 <skill name="kortix-system">
 <live-skills>
@@ -26,8 +26,8 @@ A flag-gated skill exists only while its flag is on.
 - Every session starts from the default branch. A change reaches other
   sessions only when its change request merges.
 - `/workspace` starts empty: Kortix checks out the repository there only when
-  your agent's `workspace.repos` declares a clone (your prompt then names it
-  and its setup progress). Otherwise `kortix workspaces clone` clones the
+  your agent's environment declares a clone in `repos` (your prompt then names
+  it and its setup progress). Otherwise `kortix workspaces clone` clones the
   repository onto your session branch. Send the change with `kortix cr`.
 - Only your session branch accepts your push. The push needs
   `workspace.gitops.read` in your agent's `kortix_permissions`.
@@ -40,8 +40,8 @@ Your session runs on its own microVM: a whole Linux computer, root through
 - `/workspace`: this session's files, kept for the life of the session.
 - `/drives` (Drive): your files and the company's, kept until deleted. Save what the user keeps in `/drives/me` (`kortix-drives`). No `/drives`: Drive is off.
 - Anything else (home, `/tmp`, installed packages) can be gone when the session reopens.
-  To keep a package for every session, add it to a sandbox template
-  (`references/kortix/kortix-yaml.md` → sandbox) and install it now too.
+  To keep a package for every session, add it to your environment's image and install it now too.
+  A host refused under your prompt's `## Network` is policy: `kortix sessions network`; a CR adds it to `allow`.
 - "My desktop": a file goes to `~/Desktop` (their Drive folder); a program goes on
   your screen, which the user watches in the **Desktop** panel, or on their own
   computer. The `kortix-computer` skill decides which (`<which-desktop>`).
@@ -79,7 +79,7 @@ change request (CR) is the only way to the default branch. Do every step:
   out of the sandbox.
 - A merge also needs the write permission of each `kortix.yaml` section it changes: `agents`
   `workspace.agent.write`, `connectors` and `policy_sets` `workspace.connector.write`, `triggers`
-  `workspace.trigger.*`, `apps`, `skills`, `sandbox`, `project` theirs. `503 CR_GOVERNANCE_UNVERIFIED`: retry.
+  `workspace.trigger.*`, `environments` and an agent's `environment` `workspace.sandbox.write`, `apps`, `skills`, `project` theirs. `503 CR_GOVERNANCE_UNVERIFIED`: retry.
 - Never commit a key or token: a merge that adds one gets `409 CR_SECRET_DETECTED` (file:line). Store it (`<credentials>`), rewrite the branch, force-push.
   For people: https://kortix.com/docs/developers#change-requests
 </change-requests>
@@ -239,6 +239,7 @@ tools: { lookup_order: tools/lookup_order.ts }
 commands:
   standup: { description: Post the standup summary., prompt_file: commands/standup.md }
 extensions: { audit: { pi: extensions/audit.ts } }   # or "npm:<package>@1.2.3"
+environments: { ops: { image: python:3.12-slim, network: { allow: [pypi.org] }, repos: [{ path: /workspace }] } }  # agents pick one: environment:
 agents:
   kortix:
     description: Front-door agent.
@@ -278,7 +279,7 @@ triggers:
   longest matching pattern wins. Omitted: `allow`.
 - `kortix_permissions`: what the agent may do to the workspace.
   `kortix validate --scopes` lists the values. You grant only what you hold.
-- `env.required` is advisory: a session starts without the value.
+- `env.required`: a session starts without it; its prompt names a missing one (`<credentials>`).
 - A skill: `skills/<name>/SKILL.md`, the folder named like the skill, not
   `kortix-*`; frontmatter `name` and a quoted `description` that says when
   to load it. Register it, grant it, land it through a CR.
@@ -292,7 +293,7 @@ triggers:
   deprecated shape, and converts an older format (`fix: legacy-format`).
   Keep every file that conversion writes or deletes.
 
-Keys, `imports:`, sandbox templates, triggers: `references/kortix/kortix-yaml.md`.
+Keys, `imports:`, environments and their network, triggers: `references/kortix/kortix-yaml.md`.
 Tools: `references/kortix/tools.md`. People: https://kortix.com/docs/developers#kortixyaml-reference
 </manifest>
 Model switches, agent-pin permissions and precedence: `references/session-model.md`.

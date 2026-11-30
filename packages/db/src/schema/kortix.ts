@@ -5810,6 +5810,46 @@ export const sessionPendingQuestions = kortixSchema.table(
 );
 
 /**
+ * A person's emoji reaction on one message of a channel thread (flag
+ * `channels`). `message_key` names the message inside the thread: `root` (the
+ * opening message), `reply:<message id>` (an agent reply) or
+ * `question:<pending question id>` (an agent question). A reaction on an open
+ * question can answer it (api projects/message-reactions/service.ts). Only
+ * the API reads this table (RLS on, no policy).
+ */
+export const sessionMessageReactions = kortixSchema.table(
+  'session_message_reactions',
+  {
+    reactionId: uuid('reaction_id').primaryKey().defaultRandom(),
+    accountId: uuid('account_id').notNull(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    sessionId: text('session_id')
+      .notNull()
+      .references(() => projectSessions.sessionId, { onDelete: 'cascade' }),
+    messageKey: text('message_key').notNull(),
+    userId: uuid('user_id').notNull(),
+    emoji: text('emoji').notNull(),
+    /** The pending question this reaction answered or voted on. Null: a plain reaction. */
+    questionId: uuid('question_id'),
+    /** The option of `question_id` this reaction picked (an answer, or a vote toward a quorum). */
+    optionLabel: text('option_label'),
+    /** When the agent was told about it in a turn's context. Null: not told yet. */
+    contextDeliveredAt: timestamp('context_delivered_at', { withTimezone: true, mode: 'string' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  },
+  (table) => [
+    check('session_message_reactions_message_key_check', sql`char_length(${table.messageKey}) between 1 and 128`),
+    check('session_message_reactions_emoji_check', sql`char_length(${table.emoji}) between 1 and 32`),
+    // One reaction per person, message and emoji: a second add is a no-op.
+    uniqueIndex('session_message_reactions_uniq').on(table.sessionId, table.messageKey, table.userId, table.emoji),
+    // The feedback count reads one project's newest reactions.
+    index('idx_session_message_reactions_project').on(table.projectId, table.createdAt.desc()),
+  ],
+);
+
+/**
  * A tool call the permission policy sent to a person (`ask`), kept beyond the
  * sandbox (api projects/lib/pending-permissions.ts). The runtime parks the call
  * instead of holding the turn; a person decides it later from Review or the

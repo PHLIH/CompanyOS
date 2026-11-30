@@ -1898,6 +1898,13 @@
       "when": 1795869804149,
       "tag": "20261128124324_session_group_memory_update_lease",
       "breakpoints": true
+    },
+    {
+      "idx": 271,
+      "version": "7",
+      "when": 1795960580779,
+      "tag": "20261129135620_session_message_reactions",
+      "breakpoints": true
     }
   ]
 }

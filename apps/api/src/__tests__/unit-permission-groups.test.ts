@@ -74,5 +74,5 @@ test('a narrow writer cannot assign a wider session group', async () => {
     before: new Map(),
     after: new Map([['worker', grant(['session.*'])]]),
   });
-  expect(escalation).toMatchObject({ target: 'worker', dimension: 'permissions', item: 'project.session.start' });
+  expect(escalation).toMatchObject({ target: 'worker', dimension: 'permissions', item: 'project.session.list' });
 });

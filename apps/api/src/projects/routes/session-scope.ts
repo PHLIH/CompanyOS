@@ -404,7 +404,8 @@ export function registerSessionScopeRoutes(): void {
       if (shapeError) {
         return c.json({ error: shapeError.message, code: shapeError.code }, 400);
       }
-      const stateError = canChangeSessionModel(visible.row.status);
+      // Refused before admission stores pooled keys; the store re-checks under its row lock.
+      const stateError = canChangeSessionModel(visible.row);
       if (stateError) {
         return c.json({ error: stateError.message, code: stateError.code }, 409);
       }
@@ -482,6 +483,7 @@ export function registerSessionScopeRoutes(): void {
         key: switchInput.kind === 'switch' ? switchInput.key : crypto.randomUUID(),
         push: (model) => pushSessionModelToSandbox({ projectId, sessionId, model }),
       });
+      if (stored.kind === 'rejected') return c.json({ error: stored.rejection.message, code: stored.rejection.code }, 409);
       if (stored.kind === 'conflict') return c.json({ error: 'Retry key belongs to a different model switch' }, 409);
       if (stored.kind === 'limited') return c.json({ error: 'At most three self model switches per hour' }, 409);
       if (switchInput.kind === 'switch') {

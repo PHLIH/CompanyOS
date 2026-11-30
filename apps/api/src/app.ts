@@ -39,7 +39,7 @@ import {
   telegramInbound,
 } from './channels';
 import { connectorApp } from './connectors';
-import { nativeOAuth2CallbackApp } from './connectors/oauth2-callback';
+import { nativeOAuth2CallbackApp, registerNativeOAuth2CallbackRoutes } from './connectors/oauth2-callback';
 import { edgeApp } from './edge/tls-check';
 // STATIC, not `await import(...)`. See the note at the mount site: a top-level
 // await anywhere above the last `app.route(...)` leaves the route table, the
@@ -398,6 +398,7 @@ app.route('/v1/admin', adminApp);
 
 // OAuth2 provider — public token endpoint, auth on authorize/consent
 app.route('/v1/oauth', oauthApp);
+registerNativeOAuth2CallbackRoutes(nativeOAuth2CallbackApp);
 app.route('/v1/connectors/oauth2', nativeOAuth2CallbackApp);
 
 // TUNNEL_ENABLED=false: the relay never starts, so every tunnel route answers

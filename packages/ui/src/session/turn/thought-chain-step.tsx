@@ -176,12 +176,19 @@ function ThoughtChainStepImpl({
   // Only the reader opens or closes the step (KRTX-5238).
   const [open, setOpen] = useState(false);
   const liveElapsed = useLiveElapsedMs(running);
-  const elapsed = formatDuration(running ? liveElapsed : (durationMs ?? 0));
-  const label = elapsed
-    ? running
+  // A native reasoning block carries no end time, so a thought the live stream timed reads with
+  // no duration once the turn is read back. The row keeps the time it showed: "Thought for 4s"
+  // stays, never turns back into "Thinking" (KRTX-5238).
+  const [shownMs, setShownMs] = useState(durationMs);
+  if (durationMs !== undefined && durationMs !== shownMs) setShownMs(durationMs);
+  const elapsed = formatDuration(running ? liveElapsed : (durationMs ?? shownMs ?? 0));
+  const label = running
+    ? elapsed
       ? `Thinking for ${elapsed}`
-      : `Thought for ${elapsed}`
-    : 'Thinking';
+      : 'Thinking'
+    : elapsed
+      ? `Thought for ${elapsed}`
+      : 'Thought';
 
   return (
     <ChainOfThoughtStep

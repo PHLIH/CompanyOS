@@ -73,6 +73,8 @@ import type { DraftScope } from '../../session/composer/draft/composer-draft';
 import { AfterFirstPromptContext } from '../../session/thread/after-first-prompt';
 import { SessionThread } from '../../session/thread/session-thread';
 import { type TranscriptAuthor, TranscriptRowsContext } from '../../session/thread/transcript-rows';
+import { MessageReactions, QuickReactions, SessionReactionsProvider } from './message-reactions';
+import { CopyThreadLinkButton, MessageCopyMenu } from './message-toolbar';
 import { useProjectHomeSend } from '../layout/use-project-home-send';
 import { ChannelSetup } from './channel-setup';
 import { ChannelsIntro, GeneralChatHead } from './channels-onboarding';
@@ -1246,6 +1248,18 @@ function ThreadPanel({
         </PrincipalHover>
       ),
       unknownAuthor: t('authorFallback'),
+      // Each message's hover toolbar matches the channel's: reactions first,
+      // then the row's own buttons, then the thread's link and More.
+      messageActions: ({ key, text, confirm }: { key: string; text: string; confirm: boolean }) => ({
+        lead: <QuickReactions sessionId={sessionId} messageKey={key} confirm={confirm} />,
+        trail: (
+          <>
+            <CopyThreadLinkButton sessionId={sessionId} />
+            <MessageCopyMenu text={text} />
+          </>
+        ),
+      }),
+      messageReactions: (key: string) => <MessageReactions sessionId={sessionId} messageKey={key} className="mt-1.5" />,
       // The composer's computer notices say "thread", never "session".
       notices: {
         unreachable: t('notice.unreachable'),
@@ -1262,7 +1276,7 @@ function ThreadPanel({
       // A talk-only thread: "Show work" opens its worker sessions.
       front: thread?.metadata?.kortix_front === true,
     }),
-    [agentName, thread, t, messagesOnly, projectId],
+    [agentName, thread, t, messagesOnly, projectId, sessionId],
   );
   return (
     <aside aria-label={t('threadTitle')} data-thread-panel="" className="bg-background flex min-h-0 w-full flex-1 flex-col">
@@ -1327,13 +1341,15 @@ function ThreadPanel({
       ) : null}
       {findOpen ? <ThreadFindBar scope={threadBodyRef} onClose={() => setFindOpen(false)} /> : null}
       <div ref={threadBodyRef} className="flex min-h-0 flex-1 flex-col">
-        <TranscriptRowsContext.Provider value={rows}>
-          <AfterFirstPromptContext.Provider value={afterFirstPrompt}>
-            <ComposerAutoFocusContext.Provider value={!quietFocus}>
-              <SessionThread session={session} hideHeader composerPlaceholder={t('replyPlaceholder')} className="min-h-0 flex-1" />
-            </ComposerAutoFocusContext.Provider>
-          </AfterFirstPromptContext.Provider>
-        </TranscriptRowsContext.Provider>
+        <SessionReactionsProvider projectId={projectId} sessionId={sessionId}>
+          <TranscriptRowsContext.Provider value={rows}>
+            <AfterFirstPromptContext.Provider value={afterFirstPrompt}>
+              <ComposerAutoFocusContext.Provider value={!quietFocus}>
+                <SessionThread session={session} hideHeader composerPlaceholder={t('replyPlaceholder')} className="min-h-0 flex-1" />
+              </ComposerAutoFocusContext.Provider>
+            </AfterFirstPromptContext.Provider>
+          </TranscriptRowsContext.Provider>
+        </SessionReactionsProvider>
       </div>
     </aside>
   );

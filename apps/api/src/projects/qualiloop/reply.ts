@@ -16,8 +16,27 @@ const callText = (block: ToolCall) =>
 
 const sentence = (value: string) => (/[.!?]$/.test(value) ? value : `${value}.`);
 
+type Question = { question?: string; header?: string; options?: Array<{ label?: string }> };
+
+/**
+ * An unanswered `question` call is the card the person answers in the chat. Unanswered: still
+ * waiting (no result) or timed out ("Nobody answered yet"). The person's next message answers it.
+ */
+function questionCard(block: ToolCall): string[] {
+  const answer = callText(block);
+  if (block.result && !answer.startsWith('Nobody answered')) return [];
+  const asked = ((block.input as { questions?: Question[] } | null)?.questions ?? [])
+    .map((q) => {
+      const options = (q.options ?? []).map((o) => o.label).filter(Boolean);
+      return `${q.question ?? q.header ?? ''}${options.length ? ` Options: ${options.join(', ')}` : ''}`.trim();
+    })
+    .filter(Boolean);
+  return asked.length ? [`[Question card in the chat: ${asked.join(' | ')}. Reply to answer it.]`] : [];
+}
+
 /** The cards one call draws, as the person reads them. */
 function cardsOf(block: ToolCall): string[] {
+  if (block.name === 'question') return questionCard(block);
   const signIns = toolCallConnectorSignIns({ ...block, input: block.input });
   if (signIns.length > 0) {
     return signIns.map(({ slug, owner }) => {
