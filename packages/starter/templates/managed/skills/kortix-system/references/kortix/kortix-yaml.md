@@ -237,9 +237,7 @@ adds fixed values under the fire's own keys; `kortix triggers fire <slug>
 
 ## budgets and models
 
-Both apply to every model request of the workspace: sessions, triggers, channels and gateway keys.
-
-- `budgets:` is a list. `budget:` on an agent counts that agent; on a trigger, the sessions it starts and their subagents. Each is one map or a list. "Cap the newsletter agent at 2,000 credits a day": `agents.newsletter.budget: { credits: 2000, period: day }`. "Each session at most 500 credits": `budget: { credits: 500, per: session }` on the trigger, or a `budgets` entry.
+- Both apply to every model request: sessions, triggers, channels and gateway keys. `budgets:` is a list. `budget:` on an agent counts that agent; on a trigger, the sessions it starts and their subagents. Each is one map or a list. "Cap the newsletter agent at 2,000 credits a day": `agents.newsletter.budget: { credits: 2000, period: day }`. "Each session at most 500 credits": `budget: { credits: 500, per: session }` on the trigger, or a `budgets` entry.
 - Keys: `credits` (required, above 0). `period`: `hour`, `day`, `week`, `month` (default) or `total` (never resets), in UTC. `action`: `block` (default) or `warn`. Targets, all must match: `model`, `agent`, `trigger` (slug), `source` (`member`, `trigger`, `channel`, `api`, `system`, `unattributed`: outside any session). `per` (`member`, `session`, `agent`, `trigger`, `model`): the limit applies to each value separately, never with a target of the same name.
 - A used-up `block` budget refuses requests with `402 budget_exceeded`: `Agent "newsletter" budget (2,000 credits/day) is used up. It resets at 00:00 UTC.` Owners, admins and managers get an email at 80% and 100%.
 - "Only allow these two models": `models: { allowed: [kimi-k3.1-pro, deepseek-v4.1-flash] }`. Another model gets `400 model_not_allowed`, and fallbacks skip it. The default, vision and fallback models must be in the list.
