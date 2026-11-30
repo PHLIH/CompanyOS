@@ -263,6 +263,19 @@ describe('a sent message sits at the top, its reply fills the page under it', ()
     expect(page.el.scrollTop).toBe(300);
   });
 
+  test('the sent message stays where the glide lands: a long reply runs on below, the chevron offers its end', () => {
+    const page = live([{ id: 'u0', height: 400 }, { id: 'u1', height: 40 }]);
+    act(() => autoRef?.anchorTurn('u1'));
+    runFrames(0, 225, 450);
+    // At the top: 400 px above it, then the page of room under it (600 − 16 − 40).
+    expect(page.el.scrollTop).toBe(384);
+    expect(page.el.dataset.follow).toBe('false');
+    // The reply streams 1500 px: the view does not follow it.
+    page.resize('u1', 1540);
+    expect(page.el.scrollTop).toBe(384);
+    expect(autoRef?.showScrollButton).toBe(true);
+  });
+
   test('closing a tall row at the end never leaves more than half a page of blank', () => {
     const page = live([{ id: 'u0', height: 400 }, { id: 'u1', height: 2000 }]);
     act(() => autoRef?.anchorTurn('u1'));

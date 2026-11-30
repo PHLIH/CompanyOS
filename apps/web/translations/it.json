@@ -2437,6 +2437,7 @@
   },
   "threads": {
     "title": "Thread",
+    "scrollToBottom": "Scorri in fondo",
     "newThread": "Nuovo thread",
     "sendMessage": "Invia messaggio",
     "placeholder": "Digita il tuo messaggio...",

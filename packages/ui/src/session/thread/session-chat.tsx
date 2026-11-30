@@ -317,6 +317,7 @@ import { downloadBlob } from '../../internal/lib/utils/download';
 import { RestoreNotice, hasOutOfContext, type FullTextState } from './session-history';
 
 import { useAgentRunLayout } from './agent-run-props';
+import { AgentsWorkingContext } from '../turn/activity-burst';
 import {
   TranscriptTurnRow,
   isAgentNoticeTurn,
@@ -2551,6 +2552,13 @@ export function SessionChat({
     .sort()
     .join(',');
   const endedAgents = useMemo(() => new Set(endedAgentsKey ? endedAgentsKey.split(',') : []), [endedAgentsKey]);
+  // The agents that still work: a run of steps that started them says so (`AgentsWorkingContext`).
+  const workingAgentsKey = childSessions
+    .filter((child) => isActive(boardStateOf(child)))
+    .map((child) => child.session_id)
+    .sort()
+    .join(',');
+  const workingAgents = useMemo(() => new Set(workingAgentsKey ? workingAgentsKey.split(',') : []), [workingAgentsKey]);
   const agentRunLayout = useAgentRunLayout(turns, transcriptRows, endedAgents);
   // Each turn reads only its own ending (`turnEndNotice` matches by message id): a row gets its
   // slice of the control plane's reading, and every other row one empty object that never
@@ -4942,6 +4950,7 @@ export function SessionChat({
                               busy={turns.length === 0 && (lastTurnWorking || promptInbox.prompts.some(isFirstPromptRow))}
                             />
                           )}
+                        <AgentsWorkingContext.Provider value={workingAgents}>
                         {turns.map((turn, turnIndex) => {
                           // Check if this turn is a compaction summary — and
                           // whether it actually PRODUCED one. A failed/aborted
@@ -5180,6 +5189,7 @@ export function SessionChat({
                             />
                           );
                         })}
+                        </AgentsWorkingContext.Provider>
                       </ToolActivateContext.Provider>
                     </SessionOutcomesProvider>
 
@@ -5304,6 +5314,7 @@ export function SessionChat({
                 <Button
                   variant="outline"
                   size="icon-md"
+                  aria-label={tQueue('scrollToBottom')}
                   aria-hidden={!showScrollButton}
                   tabIndex={showScrollButton ? undefined : -1}
                   className={cn(

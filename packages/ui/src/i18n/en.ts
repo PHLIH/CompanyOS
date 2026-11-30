@@ -1714,6 +1714,7 @@ const catalog = {
   },
   "threads": {
     "title": "Threads",
+    "scrollToBottom": "Scroll to bottom",
     "newThread": "New Thread",
     "sendMessage": "Send message",
     "queueList": "Waiting messages",

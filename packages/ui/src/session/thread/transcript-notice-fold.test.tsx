@@ -14,12 +14,10 @@ type V1MessageRow = Parameters<typeof sessionLogOfV1Rows>[2][number];
 import { TranscriptTurnRow } from '../index';
 
 /**
- * The render decision of KRTX-4732: a turn whose prompt is another agent's
- * notice (a sub-agent's report, a teammate's update) folds that row into its
- * "Worked for" fold once the turn settles, so the parent's answer is the only
- * top-level message and the child exchange stays reachable by opening the
- * row. A live turn shows the row until the turn settles, and a turn with no
- * answer at all keeps the row at the top level, where it stays reachable.
+ * KRTX-4732, KRTX-5238: a turn whose prompt is another agent's notice (a sub-agent's report, a
+ * teammate's update) draws that notice as a row inside the turn, first, before the work it led
+ * to and the parent's answer, in call order. It is never a user bubble, never behind a row over
+ * the whole turn, and it keeps its identity when the turn settles.
  */
 const peerPrompt = peerMessagePromptText({
   kind: 'message',
@@ -140,56 +138,37 @@ function renderTurn(working: boolean) {
     </QueryClientProvider>
   );
 }
-const peerRow = () => mounted!.root.find((node) => node.props['data-testid'] === 'peer-message-turn');
-/** The keyed wrapper around a node: its `hidden` is the fold. */
-const wrapperOf = (node: ReactTestRenderer['root'] extends never ? never : ReturnType<typeof peerRow>) => {
-  let current = node.parent;
-  while (current && !(current.type === 'div' && 'hidden' in current.props)) current = current.parent;
-  if (!current) throw new Error('Missing notice wrapper');
-  return current;
+const peerRows = () => mounted!.root.findAll((node) => node.props['data-testid'] === 'peer-message-turn');
+const reportRow = () => mounted!.root.find((node) => node.props['data-testid'] === 'turn-report');
+/** Open the report's quiet line, the way a reader clicks it. */
+const openReport = async () => {
+  const trigger = reportRow().findAll((node) => node.props.role === 'button')[0]!;
+  await act(async () => trigger.props.onClick());
 };
-const workRow = () => mounted!.root.find((node) => node.type === 'button' && node.props['aria-expanded'] !== undefined && String(node.props.children?.[0]?.props?.children ?? '').startsWith('Worked'));
+const LINE = 'reviewer · Review done, 2 comments';
 
-
-
-describe('a notice turn folds its row into the work fold (KRTX-4732)', () => {
-  test('a settled report turn folds the peer message behind its Worked row', () => {
+describe('a notice turn draws its report as one quiet line in the turn, in call order (KRTX-4732, KRTX-5238)', () => {
+  test('a settled report turn reads its report line first, then the answer, with no row over the turn', () => {
     const html = renderRow(reportTurn);
-    const worked = html.indexOf('Worked for');
-    expect(worked).toBeGreaterThan(-1);
-    // The row is fold content: like every fold's work, it mounts on the first
-    // open, so the default level shows no child message block. The parent's
-    // answer is the turn's only top-level content.
+    expect(html).not.toContain('Worked for');
+    const line = html.indexOf(`data-report-line="${LINE}"`);
+    const answer = html.indexOf('Run is done: 2 of 3 checks passed.');
+    expect(line).toBeGreaterThan(-1);
+    expect(answer).toBeGreaterThan(line);
+    // One report, closed: the full row and the raw message wait behind the line, never a user bubble.
+    expect(html.split('data-testid="turn-report"')).toHaveLength(2);
     expect(html).not.toContain('data-testid="peer-message-turn"');
-    expect(html).not.toContain('Rebased and reviewed. Two comments on the synthetic diff.');
-    expect(html).toContain('Run is done: 2 of 3 checks passed.');
+    expect(html).not.toContain('Rebased and reviewed');
   });
 
-  test('a report turn that mounted live keeps its row open at settle, without a remount; closing hides it', async () => {
+  test('opening the line shows the full report row once; it keeps its identity at settle, without a remount', async () => {
     await act(async () => { mounted = create(renderTurn(true)); });
-    const row = peerRow();
-    expect(row).toBeDefined();
-    // No fold while the turn works: the row renders visible.
-    expect(mounted!.root.findAll((node) => node.type === 'button' && node.props['aria-expanded'] !== undefined && String(node.props.children?.[0]?.props?.children ?? '').startsWith('Worked'))).toHaveLength(0);
+    const line = reportRow();
+    expect(peerRows()).toHaveLength(0);
     await act(async () => mounted?.update(renderTurn(false)));
-    // The row kept its DOM identity (the fold's no-remount rule) and stays in view under the
-    // "Worked for" row that opened while the turn worked; closing the row hides the exchange.
-    expect(peerRow()).toBe(row);
-    expect(workRow().props['aria-expanded']).toBe(true);
-    expect(wrapperOf(row).props.hidden).toBe(false);
-    await act(async () => workRow().props.onClick());
-    expect(workRow().props['aria-expanded']).toBe(false);
-    expect(wrapperOf(row).props.hidden).toBe(true);
-  });
-
-  test('a live report turn shows the peer message under its open row from the start (KRTX-5238)', () => {
-    const html = renderRow(reportTurn, true);
-    const row = html.indexOf('data-testid="peer-message-turn"');
-    expect(row).toBeGreaterThan(-1);
-    // The row stands, open, while the turn works: nothing moves into or out of it at settle.
-    expect(html.slice(Math.max(0, row - 300), row)).not.toContain('hidden=""');
-    expect(html).toContain('Working');
-    expect(html).toContain('aria-expanded="true"');
+    expect(reportRow()).toBe(line);
+    await openReport();
+    expect(peerRows()).toHaveLength(1);
   });
 
   test('a report turn with no answer keeps the row at the top level', () => {
@@ -203,19 +182,17 @@ describe('a notice turn folds its row into the work fold (KRTX-4732)', () => {
     const html = renderRow(turn);
     const row = html.indexOf('data-testid="peer-message-turn"');
     expect(row).toBeGreaterThan(-1);
-    // No answer row to fold into: the row renders visible at the top level.
+    // No answer: the row still renders visible.
     expect(html.slice(Math.max(0, row - 300), row)).not.toContain('hidden=""');
     expect(html).not.toContain('Worked for');
   });
 
-  test('a settled notice turn answered inline keeps the row visible above the answer', () => {
-    // Inline mode (text + an answered question, no tool steps) turns the
-    // fold off: there is no Worked row. The notice row must still render,
-    // visible above the inline answer, or the exchange is unreachable.
+  test('a settled notice turn answered inline keeps its report line above the answer', () => {
+    // Inline mode (text + an answered question, no tool steps): the report's line still renders,
+    // in view, above the inline answer.
     const html = renderRow(inlineAnswerTurn);
-    const row = html.indexOf('data-testid="peer-message-turn"');
-    expect(row).toBeGreaterThan(-1);
-    expect(html.slice(Math.max(0, row - 300), row)).not.toContain('hidden=""');
-    expect(html).toContain('Going with the plan-based quote.');
+    const line = html.indexOf(`data-report-line="${LINE}"`);
+    expect(line).toBeGreaterThan(-1);
+    expect(html.indexOf('Going with the plan-based quote.')).toBeGreaterThan(line);
   });
 });

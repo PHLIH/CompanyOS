@@ -73,13 +73,6 @@ export const StalePendingContext = createContext(false);
 export const TurnLiveContext = createContext(false);
 
 /**
- * How an agent row tells its turn whether its agent still works: `(callId, working)`. The turn
- * counts the agents still out, so its row reads "Working · 1 of 3 agents reported" from the
- * launch on, instead of "Worked for 15s" while its agents run (KRTX-5238). Null outside a turn.
- */
-export const AgentWorkingContext = createContext<((callId: string, working: boolean) => void) | null>(null);
-
-/**
  * The ids of the failed commands in a settled turn that the agent moved past: a
  * later step of the same turn worked (`recoveredShellFailures`). Their rows keep
  * "Command failed" and the exit code, in the muted ink; red stays for a failure

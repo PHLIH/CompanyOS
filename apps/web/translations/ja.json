@@ -2437,6 +2437,7 @@
   },
   "threads": {
     "title": "スレッド",
+    "scrollToBottom": "一番下へスクロール",
     "newThread": "新しいスレッド",
     "sendMessage": "メッセージを送信",
     "placeholder": "メッセージを入力...",

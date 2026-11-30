@@ -39,11 +39,11 @@ import {
   sessionLogTurnSegments,
   sessionPromptActions,
   splitSessionLogTurnWork,
-  sessionLogAgentRunLabel,
   isNoGroupActivityTool,
   toolCallMetadata,
   toolCallConnectorSignIns,
   toolKind,
+  normalizeActivityToolName,
 } from '@kortix/sdk';
 import {
   WarningIcon as AlertTriangle,
@@ -54,7 +54,7 @@ import {
   StopCircleIcon,
 } from '@phosphor-icons/react';
 import { AnimatePresence, m } from 'motion/react';
-import { Fragment, memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AfterFirstPromptContext } from './after-first-prompt';
 import { type TranscriptAuthor, TranscriptRowsContext } from './transcript-rows';
 import { messageWorkerIds, WorkerStatusRows } from './show-work';
@@ -70,8 +70,9 @@ import {
   parseSystemNotifications,
   stripSystemPtyText,
 } from './message-parsing';
-import { ActivityBurst } from '../turn/activity-burst';
-import { TurnWorkAccordion, WorkFoldContext } from '../turn/turn-work-accordion';
+import { ActivityBurst, LiveStepsContext, burstDrawsRow } from '../turn/activity-burst';
+import { useReportLine } from '../turn/subagent-notice-row';
+import { WorkFoldContext } from '../turn/turn-work-accordion';
 import { CompactionFailedRow, CompactionMarker, compactionReset } from '../turn/compaction-card';
 import { ExpandableOutput } from '../turn/expandable-output';
 import { isPlanWriteTool } from '../turn/plan-anchor';
@@ -114,6 +115,7 @@ import {
 
 import { Button } from '../../primitives/button';
 import { Disclosure, DisclosureContent, DisclosureTrigger } from '../../primitives/disclosure';
+import { BurstSummaryTrigger } from '../turn/burst-summary-trigger';
 import { useUserPreferencesStore, type ConversationDensity } from '../../internal/stores/user-preferences-store';
 import { SubagentDialog } from '../agents/subagent-view';
 import { parseNoticeBatch, parseSubagentNotice, type NoticeBatchItem, type SubagentNotice } from '../turn/subagent-notice';
@@ -122,7 +124,7 @@ import { NoticeBatchGroup } from '../turn/notice-batch-group';
 import { PeerMessageRow } from '../turn/peer-message-row';
 import { ParkedAnswerRow, parseParkedQuestionAnswer, type ParkedQuestionAnswer } from '../turn/answered-question-step';
 import { parsePeerMessagePrompt, SPACE_POST_SUMMARY, type PeerMessagePromptInfo } from '@kortix/shared';
-import { AgentWorkingContext, ToolPartRenderer, TurnLiveContext } from '../tool/tool-renderers';
+import { ToolPartRenderer, TurnLiveContext } from '../tool/tool-renderers';
 import {
   ImageGenDigestsContext,
   ImageGenPathsContext,
@@ -555,11 +557,8 @@ interface SessionTurnProps {
   runTurns?: readonly SessionLogTurn[];
   /** Every agent this turn started has reported (`settledLaunches`): its agent rows fold too. */
   foldStartedWork?: boolean;
-  /**
-   * A run's other turn, drawn by its anchor: `work` is its notice and work, inside the run fold;
-   * `answer` is its answer and footer, under the run row.
-   */
-  runMember?: 'work' | 'answer';
+  /** A run's other turn, drawn whole under the turn that started the agents. */
+  runMember?: boolean;
 }
 
 /** A `send_message` call: the agent relaying between colleagues. Inside a run it is noise. */
@@ -585,6 +584,43 @@ function withoutRelayCalls(segments: TurnSegments): TurnSegments {
     return [segment];
   });
   return changed ? kept : segments;
+}
+
+/** Agent orchestration besides the `task` / `delegate` kinds: messaging, listing and stopping agents. */
+const AGENT_STEP_TOOLS: ReadonlySet<string> = new Set(['send_message', 'list_agents', 'task_stop']);
+
+/** A call that starts, messages, checks or stops an agent. */
+function isAgentStepCall(block: ToolCallBlock): boolean {
+  const kind = toolKind(block.name);
+  return kind === 'task' || kind === 'delegate' || AGENT_STEP_TOOLS.has(normalizeActivityToolName(block.name));
+}
+
+/**
+ * Kortix grouping (KRTX-5238): a turn's agent orchestration is work like any other step. Each
+ * call that starts, messages, checks or stops an agent joins the run of steps around it, so a
+ * turn that starts four agents and runs six commands reads as one row, the way Claude Code
+ * groups a turn. The run's row says while its agents still work (`AgentsWorkingContext`). A
+ * call waiting on the person keeps its own row. Web only: the SDK's segments stay as they are
+ * for the other hosts.
+ */
+function groupAgentSteps(segments: TurnSegments, permissions: PermissionRequest[]): TurnSegments {
+  let changed = false;
+  const out: TurnSegments = [];
+  for (const segment of segments) {
+    let next = segment;
+    if (segment.kind === 'standalone' && isAgentStepCall(segment.block) && !getPermissionForTool(permissions, segment.block.call_id)) {
+      next = { kind: 'burst', blocks: [segment.block] };
+      changed = true;
+    }
+    const prev = out.at(-1);
+    if (next.kind === 'burst' && prev?.kind === 'burst') {
+      out[out.length - 1] = { kind: 'burst', blocks: [...prev.blocks, ...next.blocks] };
+      changed = true;
+    } else {
+      out.push(next);
+    }
+  }
+  return changed ? out : segments;
 }
 
 /**
@@ -1784,70 +1820,28 @@ function TurnToolBlocks(
     model: TurnModelState;
     segments: TurnSegments;
     conversationDensity: ConversationDensity;
-    /** False keeps today's flat render (inline text-and-questions mode). */
-    fold: boolean;
-    durationMs: number | null;
-    /** The turn's notice row (a sub-agent's report, a teammate's update) that
-     *  folds in here instead of the top level (KRTX-4732). */
+    /** The turn's notice row (a sub-agent's report, a teammate's update), first, before the work it led to (KRTX-4732). */
     workNotice?: ReactNode;
-    /** The turn hosts an agent run: its report turns draw after the answer (`SessionTurnImpl`). */
-    hasRun?: boolean;
-    /** The fold's state, owned by the turn so its run's reports fold with it (KRTX-5238). */
-    workOpen: boolean;
-    workMounted: boolean;
-    onToggleWork: () => void;
-    /** The run's row label, in place of "Worked for …". */
-    runLabel?: string;
-    foldStartedWork?: boolean;
-    /**
-     * A run member's half (KRTX-4732), with no row of its own: `work` draws only what the row
-     * would fold, `answer` only what stays in view under it.
-     */
-    part?: 'work' | 'answer';
+    /** The report as one quiet line (`useReportLine`): the notice and the steps that lead its turn fold under it. */
+    reportLine?: string;
   },
 ) {
-  const {
-    turn, sessionId, permissions, onPermissionReply, disableToolNavigation,
-    model, segments, conversationDensity, fold, durationMs, workNotice, hasRun, runLabel, foldStartedWork, part, workOpen, workMounted,
-  } = props;
+  const { turn, sessionId, permissions, onPermissionReply, disableToolNavigation, model, segments, conversationDensity, workNotice, reportLine } = props;
   const { working, hasSteps, hasReasoning } = model;
-  // The turn folds from its first step, live and settled alike (KRTX-5238): its steps sit
-  // behind the "Worked for" row, its words to the person stay in view in call order, and
-  // nothing moves into or out of view when the turn ends. Outstanding agent rows stay
-  // visible until every agent reports; only then can their launch rows fold.
-  const split = useMemo(
-    () => (fold ? splitSessionLogTurnWork(segments.filter(segmentRendersSomething), { working: false, foldStartedWork }) : null),
-    [fold, segments, foldStartedWork],
-  );
-  // A settled turn whose prompt is another agent's notice folds the notice
-  // row into this work fold with the work it led to (KRTX-4732): the parent's
-  // answer below is the only top-level message, and the row stays reachable
-  // by opening the row. A turn with no work of its own still gets the fold,
-  // so the exchange never becomes unreachable. In the inline mode (text plus
-  // an answered question, no fold row) the row renders visible above the
-  // answer instead — the gate below keeps the block mounted for it.
-  // The run's other turns fold here too (KRTX-4732); while the turn still works, the run's
-  // row already stands, closed, over the reports that came before.
-  const noticeFold = (!!workNotice || !!hasRun) && fold;
+  // The turn reads in call order, the way Claude.ai draws one: the agent's words in full, and
+  // each run of steps between them as one closed row that only the reader opens. No row over
+  // the whole turn folds the work or the words away (KRTX-5238).
   // A turn whose only work started agents has no steps, but its agent rows are what the
-  // person tracks: they draw (and fold once every agent reported, `foldStartedWork`).
+  // person tracks: they draw.
   const startedWork = useMemo(
-    () => segments.some((segment) => segment.kind === 'standalone' && toolKind(segment.block.name) === 'task'),
+    () =>
+      segments.some((segment) =>
+        segment.kind === 'standalone'
+          ? toolKind(segment.block.name) === 'task'
+          : segment.kind === 'burst' && segment.blocks.some((block) => block.type === 'tool_call' && toolKind(block.name) === 'task'),
+      ),
     [segments],
   );
-  // Text the agent wrote to the person never folds: only its steps do.
-  const workSegments = useMemo(
-    () => new Set<TurnSegments[number]>((split?.work ?? []).filter((segment) => segment.kind !== 'text' || !segment.block.text.trim())),
-    [split],
-  );
-  // The row stands from the turn's first step, an agent it started included, and from then on
-  // never leaves: an empty "Working" row before the first step came and went, a reply with no
-  // steps lost it at the end, a turn that only started agents lost it until the first report,
-  // and every line under it moved each time (KRTX-5238). A text block, blank while it starts
-  // streaming, is never a step.
-  const hasStep = startedWork || [...workSegments].some((segment) => segment.kind !== 'text');
-  const foldRow = !part && (hasStep || noticeFold);
-  const workContentId = useId();
   // Settled turns only: while the turn runs, the next step has not happened yet.
   const recovered = useMemo(
     () => (working ? NO_RECOVERED_CALLS : recoveredShellFailures(turnBlocks(turn))),
@@ -1869,6 +1863,17 @@ function TurnToolBlocks(
     () => sessionLogImageGenRuns(segments, { paths: imageGenPaths, digests: imageGenDigests }),
     [segments, imageGenPaths, imageGenDigests],
   );
+  // The runs of steps that lead a report's turn, before its first words: they fold under the report's line.
+  const reportLead = useMemo(() => {
+    if (!workNotice || !reportLine) return NO_SEGMENTS;
+    const lead: TurnSegments = [];
+    for (const segment of segments) {
+      if (segment.kind !== 'burst') break;
+      lead.push(segment);
+    }
+    return lead;
+  }, [workNotice, reportLine, segments]);
+  const reportLeadSet = useMemo(() => new Set(reportLead), [reportLead]);
   const renderSegment = (segment: TurnSegments[number]) => {
     const key = turnSegmentKey(segment);
     if (key === null) return null;
@@ -1908,7 +1913,7 @@ function TurnToolBlocks(
 			      questions are dropped entirely. Additionally, answered
 			      questions are dropped when rendering inline content (below),
 			      since that mode shows them already, in natural order. */}
-    {(working || hasSteps || hasReasoning || startedWork || noticeFold || !!workNotice || !!hasRun) && (turn.assistant.length > 0 || !!workNotice || !!hasRun) && (
+    {(working || hasSteps || hasReasoning || startedWork || !!workNotice) && (turn.assistant.length > 0 || !!workNotice) && (
       // Every tool row below — the bursts' rows and the standalone ones —
       // reads this to tell a call that has not spoken YET from one that never
       // will. Provided here rather than per-row because `working` is a fact
@@ -1922,52 +1927,40 @@ function TurnToolBlocks(
        <InTranscriptTurnContext.Provider value>
         {/* `gap`, not `space-y`: a hidden work segment takes no gap. */}
         <div className="flex flex-col gap-3 empty:hidden">
-          {/* One keyed list in both states. Each segment keeps its wrapper and
-              its position, so nothing remounts at settle or on a toggle: a
-              `show` iframe does not reload, the final markdown does not
-              re-parse, and a row the reader opened stays open. Settled, the
-              "Worked for" row joins the list at the top and the work is
-              hidden in place. The hoisted cards stay visible where they were
-              called, so an opened row reads in call order. */}
-          {foldRow && (
-            <TurnWorkAccordion
-              key="turn-work"
-              label={runLabel ?? (working ? 'Working' : undefined)}
-              durationMs={durationMs}
-              open={workOpen}
-              onToggle={props.onToggleWork}
-              contentId={workContentId}
-            />
-          )}
-          {/* The notice row the turn's prompt carried: it reads first, before
-              the work it led to, in both states. Settled it is fold content —
-              hidden with the work until the reader opens the row (KRTX-4732). */}
-          {workNotice && (!noticeFold || workMounted) && (
-            <div
+          {/* One keyed list in both states: each segment keeps its wrapper and its position, so
+              nothing remounts when the turn ends, a `show` iframe does not reload, and a row the
+              reader opened stays open. The notice row the turn's prompt carried reads first. */}
+          {workNotice && reportLine ? (
+            // A report reads as one quiet line, like a run of steps: the report row and the steps
+            // that lead its turn open under it (KRTX-5238). Live until the turn's first words.
+            <TurnReportRow
               key="turn-notice"
-              id={workContentId}
-              hidden={!!(split || noticeFold) && !workOpen}
-              className="min-w-0"
+              line={reportLine}
+              live={working && reportLead.length === segments.length}
             >
               <WorkFoldContext.Provider value={!working}>{workNotice}</WorkFoldContext.Provider>
+              {reportLead.map((segment) => {
+                const node = renderSegment(segment);
+                return node ? (
+                  <div key={node.key} className="min-w-0">
+                    <WorkFoldContext.Provider value>{node}</WorkFoldContext.Provider>
+                  </div>
+                ) : null;
+              })}
+            </TurnReportRow>
+          ) : workNotice ? (
+            <div key="turn-notice" className="min-w-0">
+              <WorkFoldContext.Provider value={!working}>{workNotice}</WorkFoldContext.Provider>
             </div>
-          )}
+          ) : null}
           {segments.map((segment) => {
-            const isWork = workSegments.has(segment);
-            if (part === 'answer' && isWork) return null;
-            if (part === 'work' && split && !isWork) return null;
-            if (isWork && !workMounted && !part) return null;
+            if (reportLeadSet.has(segment)) return null;
             const node = renderSegment(segment);
             if (!node) return null;
-            const hidden = !part && isWork && !workOpen;
             return (
-              <div
-                key={node.key}
-                id={!workNotice && isWork && segment === split?.work[0] ? workContentId : undefined}
-                hidden={hidden}
-                className="min-w-0"
-              >
-                <WorkFoldContext.Provider value={isWork}>{node}</WorkFoldContext.Provider>
+              <div key={node.key} className="min-w-0">
+                {/* A run of steps names what it did ("Ran 9 commands, read 2 files"). */}
+                <WorkFoldContext.Provider value={segment.kind !== 'text'}>{node}</WorkFoldContext.Provider>
               </div>
             );
           })}
@@ -1980,6 +1973,28 @@ function TurnToolBlocks(
       </TurnLiveContext.Provider>
     )}
     </>
+  );
+}
+
+const NO_SEGMENTS: TurnSegments = [];
+
+/**
+ * A report as one quiet line ("agent-p · P done ›"), closed until the reader opens it: the report
+ * row and the steps that lead its turn sit under it (KRTX-5238). While the turn works on the
+ * report and has said nothing yet, the line is the turn's live line (`LiveStepsContext`).
+ */
+function TurnReportRow({ line, live, children }: { line: string; live: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const liveSteps = useContext(LiveStepsContext);
+  return (
+    <div data-testid="turn-report" data-report-line={line} className="min-w-0">
+      <Disclosure open={open} onOpenChange={setOpen} className="group/burst flex-row">
+        <BurstSummaryTrigger bare={false} running={live} title={line} live={live && liveSteps?.label ? liveSteps : undefined} />
+        <DisclosureContent>
+          <div className="mt-3 flex min-w-0 flex-col gap-3">{children}</div>
+        </DisclosureContent>
+      </Disclosure>
+    </div>
   );
 }
 
@@ -2327,6 +2342,8 @@ function TurnFooter(
     hideActionBar?: boolean;
     /** The busy line says only that the agent works, never which tool runs (`messagesOnly`). */
     quietBusy?: boolean;
+    /** The turn's live run of steps draws the live line (`LiveStepsContext`): no busy row under it. */
+    liveInSteps?: boolean;
     /** The web pages this response read (`deriveTurnSources`). */
     sources: TurnSource[];
     model: TurnModelState;
@@ -2488,6 +2505,8 @@ function TurnBusyRow(
     tHardcodedUi: ReturnType<typeof useTranslations>;
     /** Messages only: the agent's dots and its current step ("Searching the web · 3:19"), no tool rows. */
     quietBusy?: boolean;
+    /** The turn's live run of steps draws the live line: this row stands down, except for a retry. */
+    liveInSteps?: boolean;
     /** The answer already streams text: the dots are gone (the words are the signal). */
     hasText?: boolean;
     /** The open text block's text (`openTextBlock`): while it grows, the row hides. */
@@ -2507,7 +2526,7 @@ function TurnBusyRow(
   return (
     <>
     {!(answerStreaming && !quietBusy && !retryInfo) && showTurnBusyIndicator({
-      working: working && !suppressBusyIndicator,
+      working: working && !suppressBusyIndicator && !(props.liveInSteps && !retryInfo),
       hasError: !!turnError,
       isRetrying: !!retryInfo,
       awaitingUser,
@@ -2723,6 +2742,8 @@ function SessionTurnImpl(props: SessionTurnProps) {
     : isAgentNoticeTurn(turn) && (model.working || turn.assistant.length > 0 || !!props.agentRun)
       ? noticeRow
       : undefined;
+  // A report reads as one quiet line in the transcript (`TurnReportRow`).
+  const reportLine = useReportLine(userContent);
   const status = useTurnLiveStatus({ turn, blocks: model.blocks, agentWorking: model.agentWorking });
   const retry = useTurnRetryState({ sessionStatus, isWorkingTurn });
   const meta = useTurnSettledMeta({ working: model.working, turn });
@@ -2745,21 +2766,32 @@ function SessionTurnImpl(props: SessionTurnProps) {
   // Inside an agent run, the agent's relays between colleagues (`send_message`) are noise:
   // the reports say what happened (KRTX-4732).
   const inRun = !!props.agentRun || !!props.runMember;
-  const turnSegments = useMemo(() => (inRun ? withoutRelayCalls(segments) : segments), [inRun, segments]);
+  const turnSegments = useMemo(
+    () => groupAgentSteps(inRun ? withoutRelayCalls(segments) : segments, permissions),
+    [inRun, segments, permissions],
+  );
+  // While a run of steps is the turn's last segment and the agent works, that run's row is the
+  // turn's one live line (`LiveStepsContext`): the busy row under it stands down (KRTX-5238).
+  const lastSegment = turnSegments.at(-1);
+  const liveLabel = status.statusPhrase.replace(/(\.\.\.|…)$/, '');
+  const liveInSteps = model.agentWorking && !!liveLabel && lastSegment?.kind === 'burst' && burstDrawsRow(lastSegment.blocks);
+  const liveSteps = useMemo(
+    () => (liveInSteps ? { sessionId, label: liveLabel, elapsed: status.statusElapsedLabel } : null),
+    [liveInSteps, sessionId, liveLabel, status.statusElapsedLabel],
+  );
   const { runTurns, agentRun } = props;
-  // The run's report turns, each split in two: its work folds with this turn's, its words stay
-  // in view under it, in order (KRTX-5238). Memoized members only need a shallow prop comparison
-  // when their anchor streams.
-  const memberTurn = (member: SessionLogTurn, part: 'work' | 'answer') => (
+  // The run's report turns, after this turn's own, each whole and in call order: its notice, its
+  // steps and its words (KRTX-4732, KRTX-5238). Memoized members only need a shallow prop
+  // comparison when their host streams. The turn working on a report draws its own live line.
+  const memberTurn = (member: SessionLogTurn) => (
     <SessionTurn
       {...props}
       turn={member}
-      runMember={part}
+      runMember
       agentRun={undefined}
       runTurns={undefined}
       foldStartedWork={false}
-      // The run's one busy row is the host's, under every report (KRTX-5238).
-      isWorkingTurn={false}
+      isWorkingTurn={member.live}
       pending={false}
       pendingPrompt={undefined}
       interruptedBeforeRun={false}
@@ -2768,35 +2800,7 @@ function SessionTurnImpl(props: SessionTurnProps) {
       ownsPlan={false}
     />
   );
-  // A turn that works on screen shows its work open, so the person sees it happen; a turn that
-  // mounted settled shows it closed and renders it on the first open. After that only the
-  // reader opens or closes the fold: no turn end or report toggles it (KRTX-5238). The first
-  // live frame comes before the first step, so opening there moves nothing on screen.
-  const [workOpen, setWorkOpen] = useState(model.working);
-  const [workMounted, setWorkMounted] = useState(model.working);
-  if (model.working && !workMounted) {
-    setWorkMounted(true);
-    setWorkOpen(true);
-  }
-  const toggleWork = useCallback(() => {
-    setWorkMounted(true);
-    setWorkOpen((open) => !open);
-  }, []);
-  // The agents this turn started, by call: still working or not (`AgentWorkingContext`). Until the
-  // first report forms a run, they keep the row on "Working · 0 of 3 agents reported": the turn
-  // that started them ends at once, and "Worked for 15s" read as done while they ran (KRTX-5238).
-  const [agentsWorking, setAgentsWorking] = useState<ReadonlyMap<string, boolean>>(NO_AGENTS);
-  const reportAgentWorking = useCallback((callId: string, working: boolean) => {
-    setAgentsWorking((current) => (current.get(callId) === working ? current : new Map(current).set(callId, working)));
-  }, []);
-  const agentsOut = [...agentsWorking.values()].filter(Boolean).length;
-  const launchLabel = agentsOut
-    ? sessionLogAgentRunLabel({ agents: agentsWorking.size, started: agentsWorking.size, reported: agentsWorking.size - agentsOut, durationMs: null, live: true, stopped: false })
-    : undefined;
-  const runContent =
-    agentRun && runTurns?.length
-      ? runTurns.map((member) => ({ key: member.id, work: memberTurn(member, 'work'), answer: memberTurn(member, 'answer') }))
-      : null;
+  const runContent = agentRun && runTurns?.length ? runTurns.map((member) => ({ key: member.id, node: memberTurn(member) })) : null;
   // A compaction turn's message-state — `inFlight` (the marker still
   // streams its summary) is the half of "is this compaction running" the
   // working projection cannot see, because it deliberately knows nothing
@@ -2811,29 +2815,19 @@ function SessionTurnImpl(props: SessionTurnProps) {
     [genuiScope, genuiModel],
   );
 
-  // A run member (KRTX-4732): its report and the work it led to, in the anchor's fold...
-  if (props.runMember === 'work') {
+  // A run member (KRTX-4732): its report, the work it led to and its words, under the turn that
+  // started the agents.
+  if (props.runMember) {
     return (
       <div data-testid="agent-run-member" className="flex min-w-0 flex-col gap-3">
-        {noticeRow}
         <GenuiTelemetryContext.Provider value={genuiTelemetry}>
-          <TurnToolBlocks {...props} model={model} segments={turnSegments} conversationDensity={conversationDensity} fold={!answered.shouldUseInlineContent} durationMs={null} part="work" {...MEMBER_WORK} />
-        </GenuiTelemetryContext.Provider>
-      </div>
-    );
-  }
-  // ...and its answer, with its error or stop row and its outcomes, under the run row. A silent
-  // report draws only the outcomes it left (a change request), which hide themselves when none.
-  if (props.runMember === 'answer') {
-    if (!turn.response && !turn.error && turn.status !== 'aborted') return <TurnOutcomes turnKey={turn.id} />;
-    return (
-      <div data-testid="agent-run-answer" className="flex flex-col gap-3">
-        <GenuiTelemetryContext.Provider value={genuiTelemetry}>
-          <TurnToolBlocks {...props} model={model} segments={turnSegments} conversationDensity={conversationDensity} fold={!answered.shouldUseInlineContent} durationMs={null} part="answer" {...MEMBER_WORK} />
+          <LiveStepsContext.Provider value={liveSteps}>
+            <TurnToolBlocks {...props} model={model} segments={turnSegments} conversationDensity={conversationDensity} workNotice={noticeRow} reportLine={reportLine} />
+          </LiveStepsContext.Provider>
           <TurnAssistantBlock {...props} model={model} answered={answered} userContent={userContent} tHardcodedUi={tHardcodedUi} />
         </GenuiTelemetryContext.Provider>
         {/* One action bar per run: the host's, under the last reply (KRTX-5238). */}
-        <TurnFooter {...props} sources={sources} hideActionBar model={model} errors={errors} answered={answered} status={status} retry={retry} meta={meta} tHardcodedUi={tHardcodedUi} connectProviderOpen={connectProviderOpen} onConnectProviderOpenChange={setConnectProviderOpen} />
+        <TurnFooter {...props} sources={sources} hideActionBar liveInSteps={liveInSteps} model={model} errors={errors} answered={answered} status={status} retry={retry} meta={meta} tHardcodedUi={tHardcodedUi} connectProviderOpen={connectProviderOpen} onConnectProviderOpenChange={setConnectProviderOpen} />
       </div>
     );
   }
@@ -3000,12 +2994,6 @@ function SessionTurnImpl(props: SessionTurnProps) {
                     model={model}
                     segments={shownSegments}
                     conversationDensity={conversationDensity}
-                    // The segments are already the message's: nothing is left to fold.
-                    fold={!messagesOnly && !answered.shouldUseInlineContent}
-                    durationMs={meta.turnDurationMs}
-                    workOpen={workOpen}
-                    workMounted={workMounted}
-                    onToggleWork={toggleWork}
                   />
                 )}
                 <TurnAssistantBlock {...props} model={model} answered={answered} userContent={userContent} tHardcodedUi={tHardcodedUi} />
@@ -3032,49 +3020,25 @@ function SessionTurnImpl(props: SessionTurnProps) {
           its work and its answer, not under the answer. */}
       <TurnFallbackRows working={model.working} events={props.servedModel?.fallbacks} />
       <GenuiTelemetryContext.Provider value={genuiTelemetry}>
-        <AgentWorkingContext.Provider value={reportAgentWorking}>
-          <TurnToolBlocks
-            {...props}
-            model={model}
-            segments={turnSegments}
-            conversationDensity={conversationDensity}
-            fold={!answered.shouldUseInlineContent}
-            durationMs={meta.turnDurationMs}
-            workNotice={workNotice}
-            hasRun={!!runContent?.length}
-            runLabel={agentRun ? sessionLogAgentRunLabel(agentRun) : launchLabel}
-            foldStartedWork={props.foldStartedWork}
-            workOpen={workOpen}
-            workMounted={workMounted}
-            onToggleWork={toggleWork}
-          />
-        </AgentWorkingContext.Provider>
+        <LiveStepsContext.Provider value={liveSteps}>
+          <TurnToolBlocks {...props} model={model} segments={turnSegments} conversationDensity={conversationDensity} workNotice={workNotice} reportLine={reportLine} />
+        </LiveStepsContext.Provider>
         <TurnAssistantBlock {...props} model={model} answered={answered} userContent={userContent} tHardcodedUi={tHardcodedUi} />
-        {/* The run's report turns, after this turn's answer and in order: each one's report and
-            steps fold with this turn's row, its words to the person stay in view (KRTX-4732,
-            KRTX-5238). Content only ever appends under the row. */}
+        {/* The run's report turns, after this turn's answer and in order (KRTX-4732, KRTX-5238).
+            Content only ever appends under the turn. */}
         {runContent?.map((member) => (
-          <Fragment key={member.key}>
-            {workMounted && (
-              <div hidden={!workOpen} data-testid="agent-run-fold" className="flex min-w-0 flex-col gap-3">
-                <WorkFoldContext.Provider value>{member.work}</WorkFoldContext.Provider>
-              </div>
-            )}
-            <div className="flex min-w-0 flex-col gap-3">{member.answer}</div>
-          </Fragment>
+          <Fragment key={member.key}>{member.node}</Fragment>
         ))}
       </GenuiTelemetryContext.Provider>
-      {/* The busy row says the agent itself works. While only its agents work, their rows and the
-          run's label say so: a busy row under a finished answer read as the agent still working. */}
-      <TurnFooter {...props} sources={sources} model={model} errors={errors} answered={answered} status={status} retry={retry} meta={meta} tHardcodedUi={tHardcodedUi} connectProviderOpen={connectProviderOpen} onConnectProviderOpenChange={setConnectProviderOpen} />
+      {/* The busy row says the agent itself works. While only its agents work, their rows say so:
+          a busy row under a finished answer read as the agent still working. */}
+      <TurnFooter {...props} sources={sources} liveInSteps={liveInSteps} model={model} errors={errors} answered={answered} status={status} retry={retry} meta={meta} tHardcodedUi={tHardcodedUi} connectProviderOpen={connectProviderOpen} onConnectProviderOpenChange={setConnectProviderOpen} />
     </div>
   );
 }
 
-const NO_AGENTS: ReadonlyMap<string, boolean> = new Map();
 
 /** A run member's half draws inside its host's fold, which owns the open state. */
-const MEMBER_WORK = { workOpen: true, workMounted: true, onToggleWork: () => {} } as const;
 
 /**
  * The boundary that stops the transcript re-rendering with the stream.

@@ -2437,6 +2437,7 @@
   },
   "threads": {
     "title": "Hilos",
+    "scrollToBottom": "Desplazarse hasta abajo",
     "newThread": "Nuevo Hilo",
     "sendMessage": "Enviar mensaje",
     "placeholder": "Escribe tu mensaje...",

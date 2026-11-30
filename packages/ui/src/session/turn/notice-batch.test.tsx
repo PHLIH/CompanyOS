@@ -1,7 +1,9 @@
 import { SESSION_LOG_MINOR, SESSION_LOG_SCHEMA, sessionLogOfV1Rows, sessionLogTurns, type SessionLogMessage } from '@kortix/sdk';
 import { peerMessagePromptText } from '@kortix/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { describe, expect, test } from 'bun:test';
+import { Window } from 'happy-dom';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -99,6 +101,9 @@ describe('NoticeBatchGroup', () => {
   });
 });
 
+let mounted: ReactTestRenderer | undefined;
+afterEach(async () => { await act(async () => mounted?.unmount()); mounted = undefined; });
+
 describe('in the thread', () => {
   type V1Row = Parameters<typeof sessionLogOfV1Rows>[2][number];
   const logOf = (text: string) =>
@@ -114,22 +119,24 @@ describe('in the thread', () => {
       producer: { harness: 'pi', harness_version: '1', adapter_version: '1' }, blocks: [{ type: 'text', id: `${mid}-t`, text }], ...extra,
     };
   }
-  const turnHtml = (prompt: string, opts: { synthetic?: boolean } = {}) => {
+  const turnOf = (prompt: string, opts: { synthetic?: boolean } = {}) => {
     const notice = message('notice', 'user', prompt);
     if (opts.synthetic) notice.blocks = [{ type: 'text', id: 'notice-t', text: prompt, synthetic: true }];
     const turns = sessionLogTurns({
       schema: SESSION_LOG_SCHEMA, v: SESSION_LOG_MINOR, thread_id: 'synthetic', parent_thread_id: null, spawned_by: null,
       agent: null, title: null, created_at: '', messages: [notice, message('reply', 'assistant', 'Both are done.', { reply_to: 'notice' })],
     });
-    return render(
+    return (
       <SessionTurn
         turn={turns[0]!} turnOutcome={{}} sessionId="synthetic" sessionStatus={undefined} isLast ownsPlan={false}
         permissions={[]} questions={[]} sessionWorking={false} isWorkingTurn={false}
         suppressBusyIndicator={false} awaitingUser={false} pending={false} isFirstTurn
         onPermissionReply={async () => {}} onRewind={() => {}} rewindDisabled
-      />,
+      />
     );
   };
+  const turnHtml = (prompt: string, opts: { synthetic?: boolean } = {}) => render(turnOf(prompt, opts));
+
 
   test("another agent's notice is a continuation; a person's prompt is not", () => {
     const user = (text: string) => ({ user: message('u', 'user', text) });
@@ -140,7 +147,22 @@ describe('in the thread', () => {
     expect(isAgentNoticeTurn(user('Can you check the build?'))).toBe(false);
   });
 
-  test('a peer message the API delivered as harness context folds its row into the Worked row, never an empty gap (KRTX-4732)', () => {
+  /**
+   * The report reads as one quiet line in the turn, before the reply, with no row over the turn
+   * (KRTX-4732, KRTX-5238). Its full row waits behind the closed line. Returns the line's text.
+   */
+  const expectReportLineBeforeReply = (html: string, hiddenTestid: string) => {
+    const reports = html.split('data-testid="turn-report"');
+    expect(reports).toHaveLength(2);
+    const line = html.match(/data-report-line="([^"]*)"/)?.[1] ?? '';
+    expect(line).not.toBe('');
+    expect(html.indexOf('Both are done.')).toBeGreaterThan(html.indexOf('data-testid="turn-report"'));
+    expect(html).not.toContain(`data-testid="${hiddenTestid}"`);
+    expect(html).not.toContain('Worked for');
+    return textOf(line);
+  };
+
+  test('a peer message the API delivered as harness context draws its row in the turn, never an empty gap (KRTX-4732)', () => {
     const prompt = peerMessagePromptText({
       kind: 'message',
       from: 'builder',
@@ -150,15 +172,11 @@ describe('in the thread', () => {
       text: 'The build passed and the PR is staged.',
     });
     const html = turnHtml(prompt, { synthetic: true });
-    // The row is fold content: it mounts when the reader opens the settled
-    // turn's "Worked for" row, and the reply below is the only top-level
-    // content. The turn is never an empty gap: the fold names the work.
-    expect(html).toContain('Worked for');
-    expect(html).not.toContain('data-testid="peer-message-turn"');
+    expect(expectReportLineBeforeReply(html, 'peer-message-turn')).toBe('builder · Build passed');
     expect(html).not.toContain('carries no authority');
   });
 
-  test('the production shape: a long summary and a synthetic-only block fold into the Worked row, never an empty gap', () => {
+  test('the production shape: a long summary and a synthetic-only block draw one row in the turn, never the harness footer', () => {
     // The exact layout a send_message delivers in production (synthetic values): header, body, footer.
     const prompt = [
       '[message from sales-builder · session b445ac6c · #m_SFxVJKLEHO · Independent backend 8 tests pass; safe dev evidence inspected]',
@@ -170,30 +188,41 @@ describe('in the thread', () => {
       'Reply with send_message({ to: "sales-builder", message: "<your reply>" }) only when you have something useful to add.',
     ].join('\n');
     const html = turnHtml(prompt, { synthetic: true });
-    expect(html).toContain('Worked for');
-    expect(html).not.toContain('data-testid="peer-message-turn"');
+    expect(expectReportLineBeforeReply(html, 'peer-message-turn')).toBe('sales-builder · Independent backend 8 tests pass; safe dev evidence inspected');
     expect(html).not.toContain('carries no authority');
   });
 
-  test('a batch turn folds the group into the Worked row, one row per notice when opened, never a bubble (KRTX-4732)', () => {
+  test('a batch turn reads as one line naming every agent once, never a bubble (KRTX-4732)', () => {
     const html = turnHtml(batch(subagent(1), subagent(2)));
-    expect(html).toContain('Worked for');
-    expect(html).not.toContain('data-testid="notice-batch"');
+    // Two agents of one kind are counted, not repeated.
+    expect(expectReportLineBeforeReply(html, 'notice-batch')).toMatch(/^\S.* ×2$/);
     expect(textOf(html)).not.toContain('A background subagent you started has finished');
   });
 
-  test('a batch of peer idle notices only (no session report) folds into the Worked row too', () => {
-    const html = turnHtml(batch(peerIdle('archivist', 'Indexed.'), peerIdle('scout', 'Mapped.')));
-    expect(html).toContain('Worked for');
-    expect(html).not.toContain('data-testid="notice-batch"');
+  test('opening a batch line shows the group, one row per notice', async () => {
+    const browser = new Window();
+    Object.defineProperty(globalThis, 'window', { value: browser, configurable: true });
+    Object.defineProperty(globalThis, 'document', { value: browser.document, configurable: true });
+    Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { value: true, configurable: true });
+    await act(async () => { mounted = create(wrap(turnOf(batch(subagent(1), subagent(2))))); });
+    const byTestid = (id: string) => mounted!.root.findAll((node) => node.props['data-testid'] === id && typeof node.type === 'string');
+    expect(byTestid('notice-batch')).toHaveLength(0);
+    const report = byTestid('turn-report')[0]!;
+    const trigger = report.findAll((node) => node.props.role === 'button')[0]!;
+    await act(async () => trigger.props.onClick());
+    expect(byTestid('notice-batch')).toHaveLength(1);
+    expect(byTestid('subagent-notice')).toHaveLength(2);
   });
 
-  test('a single notice folds into the Worked row in the turn, and a single peer idle notice still draws its peer row in a bubble context', () => {
+  test('a batch of peer idle notices only (no session report) draws the group too', () => {
+    const html = turnHtml(batch(peerIdle('archivist', 'Indexed.'), peerIdle('scout', 'Mapped.')));
+    expect(expectReportLineBeforeReply(html, 'notice-batch')).toBe('archivist, scout');
+  });
+
+  test('a single notice reads as its own line in the turn, and a single peer idle notice still draws its peer row in a bubble context', () => {
     const one = turnHtml(subagent(1));
     expect(one).not.toContain('data-testid="notice-batch"');
-    // KRTX-4732: in the turn the row is fold content — mounted on open.
-    expect(one).toContain('Worked for');
-    expect(one).not.toContain('data-testid="subagent-notice"');
+    expect(expectReportLineBeforeReply(one, 'subagent-notice')).toBe('Writer · Report 1 is ready.');
     const peer = render(<UserMessage message={logOf(peerIdle('archivist', 'Indexed.'))} sessionId="session-1" ownsPlan={false} />);
     expect(peer).not.toContain('data-testid="notice-batch"');
     expect(peer).toContain('data-peer-kind="idle_notice"');

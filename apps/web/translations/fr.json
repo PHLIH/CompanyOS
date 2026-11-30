@@ -2437,6 +2437,7 @@
   },
   "threads": {
     "title": "Fils",
+    "scrollToBottom": "Faire défiler vers le bas",
     "newThread": "Nouveau Fil",
     "sendMessage": "Envoyer un message",
     "placeholder": "Tape ton message...",

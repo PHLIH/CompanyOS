@@ -2437,6 +2437,7 @@
   },
   "threads": {
     "title": "线程",
+    "scrollToBottom": "滚动到底部",
     "newThread": "新线程",
     "sendMessage": "发送消息",
     "placeholder": "输入你的消息...",

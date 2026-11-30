@@ -2437,6 +2437,7 @@
   },
   "threads": {
     "title": "Тхреадс",
+    "scrollToBottom": "Скролуј до дна",
     "newThread": "Нова тема",
     "sendMessage": "Пошаљи поруку",
     "placeholder": "Упишите своју поруку...",
