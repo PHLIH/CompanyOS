@@ -21,7 +21,11 @@ import { ConnectorStatusBadge } from './connector-identity';
 import { connectorHref } from './connector-routes';
 import { connectorTone } from './detail/connector-status';
 
-const COLUMNS = 'grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.6fr)_minmax(0,1fr)] items-center gap-4';
+// The table owns the tracks and every row is a subgrid, so columns line up
+// across rows. Status is `auto`: it fits the widest badge, and a narrow
+// window truncates names, never a status.
+const TRACKS = 'grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,1.4fr)_auto] gap-x-4';
+const ROW = 'col-span-full grid grid-cols-subgrid items-center px-4';
 
 export interface ConnectorTableRow {
   slug: string;
@@ -52,8 +56,8 @@ export function ConnectorTable({ projectId, connectors }: { projectId: string; c
   const agentCount = view.data?.agents.length ?? 0;
 
   return (
-    <div className="bg-popover overflow-hidden rounded-md border" role="table" aria-label={t('label')} data-testid="connector-table">
-      <div role="row" className={`${COLUMNS} text-muted-foreground border-b px-4 py-2 text-xs`}>
+    <div className={`${TRACKS} bg-popover overflow-hidden rounded-md border`} role="table" aria-label={t('label')} data-testid="connector-table">
+      <div role="row" className={`${ROW} text-muted-foreground border-b py-2 text-xs`}>
         <span role="columnheader">{t('connector')}</span>
         <span role="columnheader">{t('accounts')}</span>
         <span role="columnheader">{t('tools')}</span>
@@ -68,7 +72,7 @@ export function ConnectorTable({ projectId, connectors }: { projectId: string; c
           <div
             key={connector.slug}
             role="row"
-            className={`${COLUMNS} hover:bg-hover focus-within:ring-ring relative border-b px-4 py-2.5 text-sm last:border-b-0 focus-within:ring-1`}
+            className={`${ROW} hover:bg-hover focus-within:ring-ring relative border-b py-2.5 text-sm last:border-b-0 focus-within:ring-1`}
           >
             <span role="cell" className="flex min-w-0 items-center gap-3">
               <ConnectorLogo source={installedConnectorLogoSource(connector)} size="sm" />
