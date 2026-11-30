@@ -26,9 +26,9 @@ export function draftFromCell(connector: AccessConnector, cell: AgentConnectorAc
 }
 
 /** The connector's accounts the draft does not hold yet. */
-export function addableAccounts(connector: AccessConnector, draft: readonly AccessDraftRow[]): AccessConnector['accounts'] {
+export function addableAccounts(connector: AccessConnector, draft: readonly AccessDraftRow[]): AccessConnector['available_accounts'] {
   const held = new Set(draft.map((row) => row.connection_id));
-  return connector.accounts.filter((account) => !held.has(account.connection_id));
+  return connector.available_accounts.filter((account) => !held.has(account.connection_id));
 }
 
 /** The draft with exactly one default. */

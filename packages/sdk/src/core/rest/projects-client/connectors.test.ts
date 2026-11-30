@@ -1886,7 +1886,7 @@ test('getAgentConnectorAccess GETs one agent: each connector, the accounts it ru
 });
 
 test('listConnectorAccess GETs one connector: each agent with the same cell', async () => {
-  nextResponse = { status: 200, body: { slug: 'gmail', name: 'Gmail', built_in: false, policy_sets: [], accounts: [], agents: [{ agent: 'worker', granted: false, source: 'none', policy_set: null, accounts: [], runs_as: null, problem: null }] } };
+  nextResponse = { status: 200, body: { slug: 'gmail', name: 'Gmail', built_in: false, policy_sets: [], available_accounts: [], agents: [{ agent: 'worker', granted: false, source: 'none', policy_set: null, accounts: [], runs_as: null, problem: null }] } };
   const result = await listConnectorAccess('P1', 'gmail');
   expect(last().url).toContain('/connectors/workspaces/P1/connectors/gmail/access');
   expect(result.agents[0]?.source).toBe('none');

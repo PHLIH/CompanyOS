@@ -105,7 +105,7 @@ export function agentAccessCell(
 }
 
 export interface AgentAccessView {
-  connectors: Array<AccessConnector & { built_in: boolean; accounts: AccessAccount[] }>;
+  connectors: Array<AccessConnector & { built_in: boolean; available_accounts: AccessAccount[] }>;
   agents: Array<{ agent: string; cells: Record<string, AgentAccessCell> }>;
 }
 
@@ -164,7 +164,7 @@ export async function agentAccessView(projectId: string, accountId: string): Pro
         built_in: isBuiltInConnector(row.slug),
         policy_sets: sets.filter((set) => set.connectorId === row.connectorId).map((set) => set.name).sort(),
         // Agent-owned rows are reachable by nobody (`connection-access.ts`): never offered.
-        accounts: accountRows.filter((a) => a.connectorId === row.connectorId && a.ownerType !== 'agent').map(toAccount),
+        available_accounts: accountRows.filter((a) => a.connectorId === row.connectorId && a.ownerType !== 'agent').map(toAccount),
       }))
       .sort((a, b) => Number(b.built_in) - Number(a.built_in) || a.name.localeCompare(b.name)),
     agents: [],
@@ -192,7 +192,7 @@ export async function agentAccessView(projectId: string, accountId: string): Pro
         owner_type: a.ownerType,
         is_default: a.isDefault,
       }));
-      cells[connector.slug] = agentAccessCell(connector, grant, connector.accounts, reach);
+      cells[connector.slug] = agentAccessCell(connector, grant, connector.available_accounts, reach);
     }
     view.agents.push({ agent: name, cells });
   }

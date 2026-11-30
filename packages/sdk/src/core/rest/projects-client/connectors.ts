@@ -1536,7 +1536,8 @@ export interface AccessConnector {
   name: string;
   built_in: boolean;
   policy_sets: string[];
-  accounts: Array<{ connection_id: string; label: string; owner_type: string; is_default: boolean }>;
+  /** Every account of the connector that can be given to an agent. */
+  available_accounts: Array<{ connection_id: string; label: string; owner_type: string; is_default: boolean }>;
 }
 
 /** One agent's connectors, each with the accounts it runs as and their rule sets. */

@@ -8,7 +8,7 @@ const gmail: AccessConnector = {
   name: 'Gmail',
   built_in: false,
   policy_sets: ['read_only'],
-  accounts: [
+  available_accounts: [
     { connection_id: 'c1', label: 'Sales team', owner_type: 'project', is_default: true },
     { connection_id: 'c2', label: 'Support inbox', owner_type: 'project', is_default: false },
     { connection_id: 'c3', label: 'Ops inbox', owner_type: 'project', is_default: false },
@@ -48,7 +48,7 @@ describe('draftFromCell', () => {
     expect(draft).toEqual([{ connection_id: 'c1', label: 'Sales team', policy_set: 'read_only', default: true }]);
   });
   test('a built-in connector is one row with no account', () => {
-    expect(draftFromCell({ ...gmail, slug: 'kortix', built_in: true, accounts: [] }, cell({ source: 'built_in', policy_set: 'careful' }))).toEqual([
+    expect(draftFromCell({ ...gmail, slug: 'kortix', built_in: true, available_accounts: [] }, cell({ source: 'built_in', policy_set: 'careful' }))).toEqual([
       { connection_id: null, label: '', policy_set: 'careful', default: true },
     ]);
   });

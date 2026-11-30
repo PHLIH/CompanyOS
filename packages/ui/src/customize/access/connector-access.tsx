@@ -75,7 +75,7 @@ export function AgentConnectorAccessList({
   const [target, setTarget] = useState<Target | null>(null);
   const [giving, setGiving] = useState(false);
   const rows = (query.data?.connectors ?? []).filter((c) => c.granted);
-  const notHeld = (query.data?.connectors ?? []).filter((c) => !c.granted && c.accounts.length > 0);
+  const notHeld = (query.data?.connectors ?? []).filter((c) => !c.granted && c.available_accounts.length > 0);
 
   return (
     <section className="space-y-3" data-testid="agent-connector-access">
@@ -134,7 +134,7 @@ export function ConnectorAgentAccessList({ projectId, slug, canEdit }: { project
     <section className="space-y-3" data-testid="connector-agent-access">
       <header className="flex items-start justify-between gap-4">
         <p className="text-muted-foreground text-xs text-pretty">{data?.built_in ? t('builtInDescription') : t('connectorDescription')}</p>
-        {canEdit && data && !data.built_in && others.length > 0 && data.accounts.length > 0 ? (
+        {canEdit && data && !data.built_in && others.length > 0 && data.available_accounts.length > 0 ? (
           <Button size="sm" className="shrink-0 gap-1.5" onClick={() => setGiving(true)}>
             <PlusIcon className="size-4 shrink-0" />
             {t('giveAccess')}
