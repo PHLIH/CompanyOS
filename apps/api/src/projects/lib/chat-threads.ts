@@ -148,7 +148,7 @@ async function visibleToEveryViewer<T extends { sessionId: string }>(
  */
 export function spaceTabsText(space: {
   spaceId: string;
-  kind: 'channel' | 'dm';
+  kind: 'channel' | 'dm' | 'direct';
   slug: string | null;
   name: string;
   visibility?: 'public' | 'private';

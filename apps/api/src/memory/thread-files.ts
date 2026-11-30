@@ -85,7 +85,7 @@ export interface ThreadPlaceRow {
   root_agent_name: string | null;
   root_created_by: string | null;
   space_id: string | null;
-  space_kind: 'channel' | 'dm' | null;
+  space_kind: 'channel' | 'dm' | 'direct' | null;
   space_slug: string | null;
   space_name: string | null;
   space_visibility: 'public' | 'private' | null;

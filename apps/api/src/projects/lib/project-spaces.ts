@@ -365,7 +365,7 @@ type SessionVisibility = 'private' | 'project' | 'restricted';
  * its source is (a restricted source's grants are not copied, so its fork is
  * private). A new channel thread is project-visible.
  */
-export function spaceSessionVisibility(kind: 'channel' | 'dm', forkSourceVisibility?: SessionVisibility | null): SessionVisibility {
+export function spaceSessionVisibility(kind: 'channel' | 'dm' | 'direct', forkSourceVisibility?: SessionVisibility | null): SessionVisibility {
   if (kind === 'dm') return 'private';
   if (forkSourceVisibility == null) return 'project';
   return forkSourceVisibility === 'project' ? 'project' : 'private';

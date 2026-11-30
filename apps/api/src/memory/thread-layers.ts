@@ -27,7 +27,7 @@ export interface ThreadRow {
   root_visibility: string;
   root_created_by: string | null;
   space_id: string | null;
-  space_kind: 'channel' | 'dm' | null;
+  space_kind: 'channel' | 'dm' | 'direct' | null;
   space_slug: string | null;
   /** A channel's visibility: a private channel's memory is `/Channels/<slug>/Memory`. */
   space_visibility?: 'public' | 'private' | null;

@@ -449,9 +449,11 @@ export function mountedAt(path: string, mounts: readonly NotesMount[]): string |
  * `SPACE_NOTES_LINKS`.
  */
 export function spaceNotesLines(
-  space: { kind: 'channel' | 'dm'; name: string; links?: readonly SpaceNotesLink[]; visibility?: 'public' | 'private'; spaceId?: string },
+  space: { kind: 'channel' | 'dm' | 'direct'; name: string; links?: readonly SpaceNotesLink[]; visibility?: 'public' | 'private'; spaceId?: string },
   mounts: readonly NotesMount[],
 ): string[] {
+  // A person DM (Channels v2) has no Drive folders, and no session is filed in one.
+  if (space.kind === 'direct') return [];
   const me = mounts.find((m) => m.role === 'me');
   const folders = spaceDriveFolders(space.kind, space.name, me?.subdir ?? null, space.visibility === 'private' ? (space.spaceId ?? null) : null);
   const files = folders && mountedAt(folders.files, mounts);

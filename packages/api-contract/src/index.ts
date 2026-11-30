@@ -24,6 +24,7 @@ export * from './memory';
 export * from './goals';
 export * from './evals';
 export * from './calendar';
+export * from './channels';
 export * from './wire-values';
 
 /** Loose JSON object — jsonb metadata/config columns surfaced as-is. */
@@ -1356,10 +1357,11 @@ export type SessionDeleteResult = z.infer<typeof SessionDeleteResultSchema>;
 
 
 /**
- * A project space: a channel (product word "Channel") or the caller's DM with
- * one agent. `/projects/:id/spaces`, behind the `chat` flag.
+ * A project space: a channel (product word "Channel"), the caller's DM with
+ * one agent (`dm`), or a DM between people (`direct`, Channels v2: its
+ * participants are its members). `/projects/:id/spaces`.
  */
-export const SPACE_KINDS = ['channel', 'dm'] as const;
+export const SPACE_KINDS = ['channel', 'dm', 'direct'] as const;
 /** Who sees a channel: every project member (`public`) or only its members (`private`). */
 export const SPACE_VISIBILITIES = ['public', 'private'] as const;
 /**

@@ -130,7 +130,7 @@ export function decideTriggerSpacePatch(
  * agent, as a DM thread does (`project-sessions.ts` forces `agent_name`).
  */
 export function dmAgentMismatch(
-  space: { kind: 'channel' | 'dm'; dmAgentName: string | null } | null,
+  space: { kind: 'channel' | 'dm' | 'direct'; dmAgentName: string | null } | null,
   agent: string,
 ): { error: string; code: 'agent_mismatch' } | null {
   if (space?.kind !== 'dm' || !space.dmAgentName || agent === space.dmAgentName) return null;

@@ -1505,7 +1505,7 @@ export const projectSessionOriginEnum = kortixSchema.enum('project_session_origi
   'system',
 ]);
 
-export const projectSpaceKindEnum = kortixSchema.enum('project_space_kind', ['channel', 'dm']);
+export const projectSpaceKindEnum = kortixSchema.enum('project_space_kind', ['channel', 'dm', 'direct']);
 /** Who sees a channel: every project member, or only its members (`project_space_members`). */
 export const projectSpaceVisibilityEnum = kortixSchema.enum('project_space_visibility', ['public', 'private']);
 
@@ -1567,11 +1567,16 @@ export const projectSpaces = kortixSchema.table(
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    /** The `seq` of the space's newest `channel_messages` row (Channels v2). A post takes the next one under this row's lock. */
+    lastSeq: bigint('last_seq', { mode: 'number' }).default(0).notNull(),
   },
   (table) => [
+    // `direct` (Channels v2): a DM between people. Its participants are its
+    // `project_space_members` rows; it has no slug and no DM owner or agent.
+    // Compared as text: the value is added in the same migration.
     check(
       'project_spaces_kind_shape_check',
-      sql`(${table.kind} = 'channel' and ${table.slug} is not null and ${table.dmUserId} is null and ${table.dmAgentName} is null) or (${table.kind} = 'dm' and ${table.slug} is null and ${table.dmUserId} is not null and ${table.dmAgentName} is not null)`,
+      sql`(${table.kind} = 'channel' and ${table.slug} is not null and ${table.dmUserId} is null and ${table.dmAgentName} is null) or (${table.kind} = 'dm' and ${table.slug} is null and ${table.dmUserId} is not null and ${table.dmAgentName} is not null) or (${table.kind}::text = 'direct' and ${table.slug} is null and ${table.dmUserId} is null and ${table.dmAgentName} is null)`,
     ),
     check(
       'project_spaces_private_channel_check',
@@ -1689,6 +1694,241 @@ export const projectSpaceActivity = kortixSchema.table(
     check('project_space_activity_kind_check', sql`${table.kind} in ('agent_added', 'agent_removed')`),
     // The timeline reads one channel's newest lines.
     index('idx_project_space_activity_space').on(table.spaceId, table.createdAt.desc()),
+  ],
+);
+
+// ─── Channels v2 (flag `channels`) ──────────────────────────────────────────
+// A channel stores its own messages; it is never a session
+// (.agents/skills/learnings/work/channels-v2/README.md). Only the API reads
+// these tables (RLS on, no policy). apps/api/src/channels/kortix/ owns them.
+
+/** Who wrote a channel message. */
+export type ChannelAuthorKind = 'person' | 'agent' | 'system';
+
+/** The parsed mention tokens of a message's text (`<@user:UUID>`, `<@agent:NAME>`, `<#space:UUID>`). */
+export interface ChannelMentionsRecord {
+  users: string[];
+  agents: string[];
+  spaces: string[];
+}
+
+/** A file attached to a channel message. */
+export interface ChannelAttachmentRecord {
+  name: string;
+  url?: string;
+  path?: string;
+  mime?: string;
+  size?: number;
+}
+
+/** One of the first three authors of a thread's replies, on the root. */
+export interface ChannelReplyParticipantRecord {
+  kind: 'person' | 'agent';
+  id: string;
+}
+
+/**
+ * A message in a channel, a DM or a person DM (`project_spaces`). `seq` is
+ * strictly increasing per space and unique with `space_id`; a thread reply
+ * takes a seq from the same counter (`project_spaces.last_seq`). A root
+ * (`thread_root_id` null) carries its thread's summary. An edit sets
+ * `edited_at`; a delete sets `deleted_at` and clears the text.
+ */
+export const channelMessages = kortixSchema.table(
+  'channel_messages',
+  {
+    messageId: uuid('message_id').primaryKey().defaultRandom(),
+    accountId: uuid('account_id').notNull(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    spaceId: uuid('space_id')
+      .notNull()
+      .references(() => projectSpaces.spaceId, { onDelete: 'cascade' }),
+    seq: bigint('seq', { mode: 'number' }).notNull(),
+    /** Null: a top-level message. Else the thread's root, always a top-level message of the same space. */
+    threadRootId: uuid('thread_root_id').references((): AnyPgColumn => channelMessages.messageId, { onDelete: 'cascade' }),
+    authorKind: text('author_kind').$type<ChannelAuthorKind>().notNull(),
+    authorUserId: uuid('author_user_id'),
+    authorAgentName: text('author_agent_name'),
+    /** The session an agent post came from. */
+    sessionId: text('session_id').references(() => projectSessions.sessionId, { onDelete: 'set null' }),
+    /** The message an agent post answers. No foreign key: a lookup aid only. */
+    requestMessageId: uuid('request_message_id'),
+    /** Markdown with mention tokens. Empty once deleted. */
+    text: text('text').default('').notNull(),
+    mentions: jsonb('mentions').$type<ChannelMentionsRecord>().default(sql`'{"users":[],"agents":[],"spaces":[]}'::jsonb`).notNull(),
+    attachments: jsonb('attachments').$type<ChannelAttachmentRecord[]>().default(sql`'[]'::jsonb`).notNull(),
+    /** A thread reply also shown in the channel. */
+    alsoInChannel: boolean('also_in_channel').default(false).notNull(),
+    /** Root only: live replies. */
+    replyCount: integer('reply_count').default(0).notNull(),
+    /** Root only: the newest reply. */
+    lastReplyAt: timestamp('last_reply_at', { withTimezone: true, mode: 'string' }),
+    /** Root only: the first three distinct reply authors. */
+    replyParticipants: jsonb('reply_participants').$type<ChannelReplyParticipantRecord[]>().default(sql`'[]'::jsonb`).notNull(),
+    /** The client's id for an idempotent post: a repeat returns the stored row. */
+    clientId: text('client_id'),
+    editedAt: timestamp('edited_at', { withTimezone: true, mode: 'string' }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  },
+  (table) => [
+    check('channel_messages_author_kind_check', sql`${table.authorKind} in ('person', 'agent', 'system')`),
+    check(
+      'channel_messages_author_shape_check',
+      sql`(${table.authorKind} = 'person' and ${table.authorUserId} is not null) or (${table.authorKind} = 'agent' and ${table.authorAgentName} is not null) or ${table.authorKind} = 'system'`,
+    ),
+    check('channel_messages_text_check', sql`char_length(${table.text}) <= 40000`),
+    check('channel_messages_client_id_check', sql`${table.clientId} is null or char_length(${table.clientId}) between 1 and 128`),
+    check('channel_messages_seq_check', sql`${table.seq} > 0`),
+    uniqueIndex('uniq_channel_messages_space_seq').on(table.spaceId, table.seq),
+    uniqueIndex('uniq_channel_messages_client_id').on(table.spaceId, table.clientId).where(sql`${table.clientId} is not null`),
+    // A thread: its replies in order. Serves the self foreign key.
+    index('idx_channel_messages_thread').on(table.threadRootId, table.seq).where(sql`${table.threadRootId} is not null`),
+    // Serves the project_id foreign key and the inbox and search reads, newest first.
+    index('idx_channel_messages_project').on(table.projectId, table.createdAt.desc()),
+    // Serves the session_id foreign key and an agent session's own posts.
+    index('idx_channel_messages_session').on(table.sessionId).where(sql`${table.sessionId} is not null`),
+    // The Mentions inbox: messages that mention a person.
+    index('idx_channel_messages_mentions').using('gin', sql`${table.mentions} jsonb_path_ops`),
+  ],
+);
+
+/** One emoji on one message by one person or agent. `actor_key` is `user:<uuid>` or `agent:<name>`. */
+export const channelMessageReactions = kortixSchema.table(
+  'channel_message_reactions',
+  {
+    reactionId: uuid('reaction_id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    messageId: uuid('message_id').notNull(),
+    emoji: text('emoji').notNull(),
+    actorKey: text('actor_key').notNull(),
+    userId: uuid('user_id'),
+    agentName: text('agent_name'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  },
+  (table) => [
+    check('channel_message_reactions_emoji_check', sql`char_length(${table.emoji}) between 1 and 64`),
+    foreignKey({ name: 'channel_message_reactions_message_fk', columns: [table.messageId], foreignColumns: [channelMessages.messageId] }).onDelete('cascade'),
+    check(
+      'channel_message_reactions_actor_check',
+      sql`(${table.userId} is not null and ${table.agentName} is null and ${table.actorKey} = 'user:' || ${table.userId}::text) or (${table.userId} is null and ${table.agentName} is not null and ${table.actorKey} = 'agent:' || ${table.agentName})`,
+    ),
+    // One reaction per message, emoji and actor: a second add is a no-op. Serves the message_id foreign key.
+    uniqueIndex('uniq_channel_message_reactions').on(table.messageId, table.emoji, table.actorKey),
+    // Serves the project_id foreign key and the Reactions inbox, newest first.
+    index('idx_channel_message_reactions_project').on(table.projectId, table.createdAt.desc()),
+  ],
+);
+
+/**
+ * A person's read position: per space (`thread_root_id` null, with `muted`)
+ * and per thread. `last_read_seq` only moves forward, except "mark unread".
+ */
+export const channelReadStates = kortixSchema.table(
+  'channel_read_states',
+  {
+    readStateId: uuid('read_state_id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    spaceId: uuid('space_id')
+      .notNull()
+      .references(() => projectSpaces.spaceId, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull(),
+    threadRootId: uuid('thread_root_id'),
+    lastReadSeq: bigint('last_read_seq', { mode: 'number' }).default(0).notNull(),
+    muted: boolean('muted').default(false).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({ name: 'channel_read_states_thread_root_fk', columns: [table.threadRootId], foreignColumns: [channelMessages.messageId] }).onDelete('cascade'),
+    // One space row per person. Serves the space_id foreign key.
+    uniqueIndex('uniq_channel_read_states_space').on(table.spaceId, table.userId).where(sql`${table.threadRootId} is null`),
+    // One thread row per person. Serves the thread_root_id foreign key.
+    uniqueIndex('uniq_channel_read_states_thread').on(table.threadRootId, table.userId).where(sql`${table.threadRootId} is not null`),
+    // The overview: one person's rows in a project. Serves the project_id foreign key.
+    index('idx_channel_read_states_project_user').on(table.projectId, table.userId),
+  ],
+);
+
+/** The state of an agent run in a channel. */
+export type ChannelAgentRunState = 'queued' | 'working' | 'done' | 'failed' | 'stopped';
+
+/**
+ * One agent wake in a space: the 👀, the "working" line, the sidebar timer,
+ * Stop and Retry. Written by the agent bridge (apps/api/src/channels/kortix/).
+ */
+export const channelAgentRuns = kortixSchema.table(
+  'channel_agent_runs',
+  {
+    runId: uuid('run_id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    spaceId: uuid('space_id')
+      .notNull()
+      .references(() => projectSpaces.spaceId, { onDelete: 'cascade' }),
+    threadRootId: uuid('thread_root_id'),
+    agentName: text('agent_name').notNull(),
+    sessionId: text('session_id').references(() => projectSessions.sessionId, { onDelete: 'set null' }),
+    triggerMessageId: uuid('trigger_message_id'),
+    state: text('state').$type<ChannelAgentRunState>().default('queued').notNull(),
+    /** The current step label ("Reading files"). */
+    step: text('step'),
+    error: text('error'),
+    startedAt: timestamp('started_at', { withTimezone: true, mode: 'string' }),
+    endedAt: timestamp('ended_at', { withTimezone: true, mode: 'string' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  },
+  (table) => [
+    check('channel_agent_runs_state_check', sql`${table.state} in ('queued', 'working', 'done', 'failed', 'stopped')`),
+    foreignKey({ name: 'channel_agent_runs_thread_root_fk', columns: [table.threadRootId], foreignColumns: [channelMessages.messageId] }).onDelete('cascade'),
+    foreignKey({ name: 'channel_agent_runs_trigger_message_fk', columns: [table.triggerMessageId], foreignColumns: [channelMessages.messageId] }).onDelete('cascade'),
+    // The overview's working runs, per space. Serves the space_id foreign key.
+    index('idx_channel_agent_runs_space').on(table.spaceId, table.createdAt.desc()),
+    // Serves the project_id foreign key.
+    index('idx_channel_agent_runs_project').on(table.projectId, table.createdAt.desc()),
+    // Serves the thread_root_id foreign key and a thread's runs.
+    index('idx_channel_agent_runs_thread').on(table.threadRootId).where(sql`${table.threadRootId} is not null`),
+    // Serves the trigger_message_id foreign key.
+    index('idx_channel_agent_runs_trigger').on(table.triggerMessageId).where(sql`${table.triggerMessageId} is not null`),
+    // Serves the session_id foreign key and the bridge's run of a session.
+    index('idx_channel_agent_runs_session').on(table.sessionId).where(sql`${table.sessionId} is not null`),
+  ],
+);
+
+/**
+ * The outbox every live channel client tails (`GET /channels/stream`). A
+ * writer inserts its event in the transaction of the change and sends
+ * `pg_notify('kortix_channel_events', project_id)`. `user_id` set: only that
+ * person receives it (their read state). A worker job deletes rows older than
+ * 24 hours (`worker/jobs/channel-events-gc.ts`).
+ */
+export const channelEvents = kortixSchema.table(
+  'channel_events',
+  {
+    eventId: bigint('event_id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    /** The space it is about. No foreign key: an event outlives a deleted space for its 24 hours. */
+    spaceId: uuid('space_id'),
+    /** Set: only this person receives it. */
+    userId: uuid('user_id'),
+    type: text('type').notNull(),
+    payload: jsonb('payload').$type<Record<string, unknown>>().default(sql`'{}'::jsonb`).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  },
+  (table) => [
+    // The stream tail: one project's events after a cursor. Serves the project_id foreign key.
+    index('idx_channel_events_project').on(table.projectId, table.eventId),
+    // The 24-hour delete.
+    index('idx_channel_events_created').on(table.createdAt),
   ],
 );
 

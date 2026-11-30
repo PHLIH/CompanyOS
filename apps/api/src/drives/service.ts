@@ -1620,7 +1620,7 @@ export async function sessionDriveNotes(sessionId: string): Promise<{ mounts: Se
 /** The channel or DM a session is a thread of (a channel with its newest pinned links), with `chat` on; else null. */
 async function sessionNotesSpace(
   sessionId: string,
-): Promise<{ kind: 'channel' | 'dm'; name: string; links: SpaceNotesLink[]; visibility: 'public' | 'private'; spaceId: string } | null> {
+): Promise<{ kind: 'channel' | 'dm' | 'direct'; name: string; links: SpaceNotesLink[]; visibility: 'public' | 'private'; spaceId: string } | null> {
   const [row] = await db
     .select({
       projectId: projectSessions.projectId,

@@ -123,6 +123,8 @@ export const WORKSPACE_KEY_CLASSES = {
     'project_sessions',
     // Reactions on session messages (2026-11-29): account_id and project_id NOT NULL.
     'session_message_reactions',
+    // Channels v2 messages (2026-11-30): account_id and project_id NOT NULL.
+    'channel_messages',
     'project_snapshot_builds',
     'project_spaces',
     'project_trigger_event_polls',
@@ -171,6 +173,11 @@ export const WORKSPACE_KEY_CLASSES = {
   ],
   project_only: [
     'artifact_folders',
+    // Channels v2 (2026-11-30): reactions, read states, agent runs and the event outbox carry project_id only.
+    'channel_agent_runs',
+    'channel_events',
+    'channel_message_reactions',
+    'channel_read_states',
     // The workspace calendar (flag `calendar`, 2026-11-14): items and their comments carry project_id only.
     'calendar_comments',
     'calendar_item_people',

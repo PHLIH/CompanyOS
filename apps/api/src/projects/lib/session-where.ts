@@ -23,7 +23,7 @@ export const SESSION_WHERE_MAX_CHARS = 600;
 /** The session row and what it points at, as the one read returns it. */
 export interface SessionWhereRow {
   space_id: string | null;
-  space_kind: 'channel' | 'dm' | null;
+  space_kind: 'channel' | 'dm' | 'direct' | null;
   space_slug: string | null;
   space_name: string | null;
   space_dm_agent: string | null;
@@ -387,7 +387,7 @@ export async function sessionWhereTurn(
   sessionId: string,
   /** The person prompting this turn; null for a sandbox-authored or automated turn (no person: the owner rule alone). */
   prompterId: string | null = null,
-): Promise<{ system: string; space: { kind: 'channel' | 'dm'; dmAgent: string | null } | null; spaceBrief: string | null } | null> {
+): Promise<{ system: string; space: { kind: 'channel' | 'dm' | 'direct'; dmAgent: string | null } | null; spaceBrief: string | null } | null> {
   const prompter = prompterId && isUuid(prompterId) ? prompterId : null;
   const found = await readSessionWhere(projectId, sessionId, prompter);
   if (!found) return null;

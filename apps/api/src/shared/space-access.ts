@@ -48,7 +48,7 @@ export const PRIVATE_CHANNELS_UNAVAILABLE = {
 
 type SpaceFacts = {
   spaceId: string;
-  kind: 'channel' | 'dm';
+  kind: 'channel' | 'dm' | 'direct';
   visibility: 'public' | 'private';
   isDefault: boolean;
 };

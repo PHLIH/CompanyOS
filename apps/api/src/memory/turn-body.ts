@@ -137,7 +137,7 @@ export function withMemoryTurn(body: ArrayBuffer | undefined, turn: { system: st
  * thread in #general never loads the person's DM notes.
  */
 export function myKortixTurnMemory(
-  space: { kind: 'channel' | 'dm'; dmAgent: string | null } | null,
+  space: { kind: 'channel' | 'dm' | 'direct'; dmAgent: string | null } | null,
   isMyKortixAgent: (name: string | null) => boolean,
 ): 'personal' | 'space' {
   if (!space) return 'personal';

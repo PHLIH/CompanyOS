@@ -37,7 +37,7 @@ export function sessionChannelEnvFromMetadata(metadata: unknown): Record<string,
  * Its folders are named in /drives/README.md.
  */
 export function sessionSpaceEnv(
-  space: { spaceId: string; kind: 'channel' | 'dm'; slug: string | null; dmAgentName: string | null } | null,
+  space: { spaceId: string; kind: 'channel' | 'dm' | 'direct'; slug: string | null; dmAgentName: string | null } | null,
 ): Record<string, string> {
   const name = space?.kind === 'channel' ? space.slug : space?.dmAgentName;
   if (!space || !name) return {};
