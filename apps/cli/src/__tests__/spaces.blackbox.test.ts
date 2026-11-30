@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 // `kortix spaces`, black-box: a real CLI process against a recording API.
-// Inside a session the space defaults to the session's; every change is the
-// existing space route, so the API's verdict (a 403 for a person without the
-// right) reaches the agent as it is.
+// The space is always named (a session is never filed in one); every change is
+// the existing space route, so the API's verdict (a 403 for a person without
+// the right) reaches the agent as it is. `spaces post` is retired.
 
 const PROJECT = 'cccccccc-3333-4333-8333-333333333333';
 const SESSION = 'dddddddd-4444-4444-8444-444444444444';
@@ -49,7 +49,6 @@ beforeAll(() => {
       const p = url.pathname.replace(/^\/v1/, '');
       if (p === `/workspaces/${PROJECT}`) return Response.json({ project_id: PROJECT, experimental_features: [{ key: 'chat', enabled: !chatOff }] });
       if (p === `/workspaces/${PROJECT}/spaces`) return Response.json({ spaces: [space(GENERAL, 'general'), space(OTHER, 'launch')] });
-      if (p === `/workspaces/${PROJECT}/sessions/${SESSION}`) return Response.json({ session_id: SESSION, space_id: GENERAL });
       if (p === `/workspaces/${PROJECT}/access`) return Response.json({ members: [{ user_id: ANA, email: 'ana@example.test' }] });
       if (req.method === 'PATCH' && p.startsWith(`/workspaces/${PROJECT}/spaces/`)) {
         if (forbidRename) return Response.json({ error: 'Only the channel’s creator or a project manager can edit it.', code: 'forbidden' }, { status: 403 });
@@ -59,10 +58,6 @@ beforeAll(() => {
       if (req.method === 'PUT' && p.endsWith('/tabs')) {
         tabs = (body as { tabs: typeof tabs }).tabs;
         return Response.json(space(GENERAL, 'general'));
-      }
-      if (req.method === 'POST' && p.endsWith('/posts')) {
-        const b = body as { thread_id?: string };
-        return Response.json({ session_id: b.thread_id ?? 'new-thread', kind: b.thread_id ? 'reply' : 'thread', notified: [ANA], mentions: [{ token: 'ana', kind: 'person', label: 'Ana' }] }, { status: 201 });
       }
       if (p.endsWith('/members')) return Response.json({ members: [], implicit: false, can_add: true });
       return Response.json({ error: 'not found' }, { status: 404 });
@@ -95,17 +90,25 @@ async function kortix(...args: string[]): Promise<{ code: number; stdout: string
 
 const writes = () => calls.filter((c) => ['POST', 'PATCH', 'PUT', 'DELETE'].includes(c.method));
 
-test('rename and describe default to the session’s space and PATCH it', async () => {
+test('rename and describe PATCH the named space', async () => {
   calls.length = 0;
-  expect((await kortix('rename', 'Launch')).code).toBe(0);
-  expect((await kortix('describe', 'Everything for the November launch')).code).toBe(0);
+  expect((await kortix('rename', '#general', 'Launch')).code).toBe(0);
+  expect((await kortix('describe', '--space', 'general', 'Everything for the November launch')).code).toBe(0);
   expect(writes()).toEqual([
     { method: 'PATCH', path: `/v1/workspaces/${PROJECT}/spaces/${GENERAL}`, body: { name: 'Launch' } },
     { method: 'PATCH', path: `/v1/workspaces/${PROJECT}/spaces/${GENERAL}`, body: { description: 'Everything for the November launch' } },
   ]);
 });
 
-test('a named space wins over the session’s; agents set replaces the list', async () => {
+test('no space named: refused before any write, even inside a session', async () => {
+  calls.length = 0;
+  const result = await kortix('rename', 'Launch');
+  expect(result.code).not.toBe(0);
+  expect(result.stderr).toContain('Name the space');
+  expect(writes()).toEqual([]);
+});
+
+test('agents set replaces the list of the named space', async () => {
   calls.length = 0;
   expect((await kortix('agents', '#launch', 'set', 'researcher', 'writer')).code).toBe(0);
   expect(writes()).toEqual([{ method: 'PATCH', path: `/v1/workspaces/${PROJECT}/spaces/${OTHER}`, body: { agents: ['researcher', 'writer'] } }]);
@@ -113,13 +116,13 @@ test('a named space wins over the session’s; agents set replaces the list', as
 
 test('tabs add, move and rm send the whole new list; an unknown tab is refused before any write', async () => {
   calls.length = 0;
-  expect((await kortix('tabs', 'add', 'file', 'Overview', '/Company/Channels/general/overview.md')).code).toBe(0);
-  expect((await kortix('tabs', 'move', 'Overview', '1')).code).toBe(0);
+  expect((await kortix('tabs', '#general', 'add', 'file', 'Overview', '/Company/Channels/general/overview.md')).code).toBe(0);
+  expect((await kortix('tabs', '#general', 'move', 'Overview', '1')).code).toBe(0);
   expect(tabs.map((t) => t.id)).toEqual(['overview', 'about']);
-  expect((await kortix('tabs', 'rm', 'about')).code).toBe(0);
+  expect((await kortix('tabs', '#general', 'rm', 'about')).code).toBe(0);
   expect(tabs).toEqual([{ id: 'overview', title: 'Overview', kind: 'file', ref: '/Company/Channels/general/overview.md' }]);
   const before = writes().length;
-  const refused = await kortix('tabs', 'rm', 'nope');
+  const refused = await kortix('tabs', '#general', 'rm', 'nope');
   expect(refused.code).not.toBe(0);
   expect(refused.stderr).toContain('No tab "nope" in this space.');
   expect(writes()).toHaveLength(before);
@@ -127,13 +130,13 @@ test('tabs add, move and rm send the whole new list; an unknown tab is refused b
 
 test('members add resolves an email through the project member list', async () => {
   calls.length = 0;
-  expect((await kortix('members', 'add', 'ana@example.test')).code).toBe(0);
+  expect((await kortix('members', '#general', 'add', 'ana@example.test')).code).toBe(0);
   expect(writes()).toEqual([{ method: 'POST', path: `/v1/workspaces/${PROJECT}/spaces/${GENERAL}/members`, body: { user_ids: [ANA] } }]);
 });
 
 test('the API’s 403 for a person without the right reaches the agent with its message', async () => {
   forbidRename = true;
-  const result = await kortix('rename', 'Nope');
+  const result = await kortix('rename', '#general', 'Nope');
   forbidRename = false;
   expect(result.code).not.toBe(0);
   expect(`${result.stdout}${result.stderr}`).toContain('Only the channel’s creator or a project manager can edit it.');
@@ -142,24 +145,20 @@ test('the API’s 403 for a person without the right reaches the agent with its 
 test('with Spaces (`chat`) off the command is refused before any space call', async () => {
   calls.length = 0;
   chatOff = true;
-  const result = await kortix('rename', 'Launch');
+  const result = await kortix('rename', '#general', 'Launch');
   chatOff = false;
   expect(result.code).not.toBe(0);
   expect(result.stderr).toContain('`chat` feature flag');
   expect(calls.filter((c) => c.path.includes('/spaces'))).toEqual([]);
 });
 
-test('post: a top-level message into the session’s space, a reply into a thread, --ask only with --thread', async () => {
+test('post is retired: it names kortix messages send and calls no space route', async () => {
   calls.length = 0;
-  const top = await kortix('post', 'Weather check done. @ana');
-  expect(top.code).toBe(0);
-  expect(top.stdout).toContain('Mentioned Ana; 1 notified.');
-  expect((await kortix('post', '#launch', 'Please approve', '--thread', SESSION, '--ask')).code).toBe(0);
-  expect(writes()).toEqual([
-    { method: 'POST', path: `/v1/workspaces/${PROJECT}/spaces/${GENERAL}/posts`, body: { text: 'Weather check done. @ana' } },
-    { method: 'POST', path: `/v1/workspaces/${PROJECT}/spaces/${OTHER}/posts`, body: { text: 'Please approve', thread_id: SESSION, ask: true } },
-  ]);
-  const refused = await kortix('post', 'hi', '--ask');
-  expect(refused.code).not.toBe(0);
-  expect(refused.stderr).toContain('--ask needs --thread');
+  for (const args of [['post', 'Weather check done. @ana'], ['post', '#launch', 'Please approve', '--thread', SESSION, '--ask']]) {
+    const result = await kortix(...args);
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('`kortix spaces post` is retired');
+    expect(result.stderr).toContain('kortix messages send');
+  }
+  expect(calls.filter((c) => c.path.includes('/spaces'))).toEqual([]);
 });

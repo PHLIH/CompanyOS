@@ -1,9 +1,9 @@
 /**
  * `kortix spaces` — read and change a space (a channel or a private space) of the
- * project: its name, description, tabs, agents and members.
+ * project: its name, description, tabs, agents and members. Messages are
+ * `kortix messages` (a channel stores its own messages; `spaces post` is retired).
  *
- * Inside a session the space defaults to the one the session is filed in,
- * and the token acts for the session's person: a change goes through only
+ * Inside a session the token acts for the session's person: a change goes through only
  * when that person may make it (the channel's creator or a project manager
  * renames, describes and sets agents; a member adds people; the owner of a private space
  * and any agent working in the space set tabs). The API decides; this
@@ -17,9 +17,8 @@ import { C, help, status } from '../style.ts';
 const HELP = help`Usage: kortix spaces <subcommand> [<space>] [args] [options]
 
 Read and change a space of the workspace: a channel, your personal space or a
-private space with an agent. Inside
-a session <space> defaults to the space the session is filed in. A change goes
-through with the rights of the person the session works for: the channel's
+private space with an agent. Name the space with <space> or --space. Inside a
+session a change goes through with the rights of the person the session works for: the channel's
 creator or a workspace manager may rename it, describe it and set its agents; a
 member may add people; the owner of a private space and an agent working in the space may set
 its tabs. Anyone else gets 403. Making a channel private is a person's step
@@ -43,21 +42,12 @@ Subcommands:
                                      Move a tab (1 = first after Chat).
   tabs [<space>] set <json>          Replace every tab: a JSON array of {id,title,kind,ref}.
   agents [<space>] set <name>...     Set a channel's agents (the first is its default).
-  post [<space>] "<text>" [--thread <thread id>] [--ask]
-                                     Post into the space's main chat as this agent (a new
-                                     top-level message), or into one of its threads with
-                                     --thread. --ask makes that thread's agent answer;
-                                     without it the agent only reads the post. @name or
-                                     @email mentions a person (they get a notification
-                                     when they may see the space); @agent mentions an agent.
   members [<space>]                  List the people in a channel.
   members [<space>] add <email|user id>...
   members [<space>] rm <email|user id>
 
 Options:
   --space <space>   The space (instead of the positional one).
-  --thread <id>     post: the thread to post into.
-  --ask             post: the thread's agent answers the post.
   --workspace <id>  Workspace id (default: the linked or session workspace).
   --host <name>     Operate against a non-default Kortix host.
   --json            Machine-readable output.
@@ -69,9 +59,13 @@ Examples:
   kortix spaces tabs add file "About" /Company/Channels/launch/about.md
   kortix spaces agents '#launch' set researcher writer
   kortix spaces members add ana@example.com
-  kortix spaces post '#launch' "The weather check is done. @ana, the report is in Files."
-  kortix spaces post "Can you approve the draft? @ana" --thread 3f2a1b9c-… --ask
+
+To post a message in a channel, use \`kortix messages send\`.
 `;
+
+/** `kortix spaces post` is retired: a channel stores its own messages (channels v2). */
+const POST_RETIRED =
+  '`kortix spaces post` is retired: a channel stores its own messages now. Post with `kortix messages send "<text>"` (run `kortix messages --help`).';
 
 interface SpaceTab {
   id: string;
@@ -96,7 +90,7 @@ interface Space {
 }
 
 const TAB_KINDS = ['file', 'folder', 'artifact', 'app', 'link'] as const;
-const SUBCOMMANDS = ['ls', 'list', 'get', 'rename', 'describe', 'tabs', 'agents', 'members', 'post'] as const;
+const SUBCOMMANDS = ['ls', 'list', 'get', 'rename', 'describe', 'tabs', 'agents', 'members'] as const;
 const TAB_VERBS = new Set(['add', 'rm', 'remove', 'move', 'set']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -109,7 +103,6 @@ export function splitSpaceArg(sub: string, args: readonly string[]): { space: st
       return all.length >= 1 ? takeFirst() : { space: undefined, rest: all };
     case 'rename':
     case 'describe':
-    case 'post':
       return all.length >= 2 ? takeFirst() : { space: undefined, rest: all };
     case 'tabs':
     case 'members':
@@ -220,15 +213,11 @@ async function listSpaces(client: ApiClient, projectId: string): Promise<Space[]
   return (await client.get<{ spaces: Space[] }>(`/workspaces/${encodeURIComponent(projectId)}/spaces`)).spaces;
 }
 
-/** The space this command acts on: the named one, else the session's. */
+/** The space this command acts on: the named one. A session is never filed in a space, so there is no default. */
 async function resolveSpace(client: ApiClient, projectId: string, ref: string | undefined): Promise<Space | string> {
+  if (!ref) return 'Name the space: kortix spaces <subcommand> <space>, or --space <space>.';
   const spaces = await listSpaces(client, projectId);
-  if (ref) return findSpace(spaces, ref) ?? `No space "${ref}" in this workspace (or you may not see it). Run \`kortix spaces ls\`.`;
-  const sessionId = process.env.KORTIX_SESSION_ID;
-  if (!sessionId) return 'Name the space: kortix spaces <subcommand> <space>, or --space <space>.';
-  const session = await client.get<{ space_id?: string | null }>(`/workspaces/${encodeURIComponent(projectId)}/sessions/${encodeURIComponent(sessionId)}`);
-  if (!session.space_id) return 'This session is filed in no space. Name one: --space <space>.';
-  return spaces.find((s) => s.space_id === session.space_id) ?? 'The space of this session is not visible to you.';
+  return findSpace(spaces, ref) ?? `No space "${ref}" in this workspace (or you may not see it). Run \`kortix spaces ls\`.`;
 }
 
 /** User ids for emails or ids, through the project's member list. */
@@ -252,22 +241,21 @@ export async function runSpaces(argv: string[]): Promise<number> {
   const helpExit = splitHelp(argv, HELP);
   if (helpExit !== null) return helpExit;
   const rest = [...argv];
-  let flags: { space?: string; project?: string; host?: string; thread?: string };
+  if (rest[0] === 'post') return fail(POST_RETIRED);
+  let flags: { space?: string; project?: string; host?: string };
   let json = false;
-  let ask = false;
   try {
     flags = {
       space: takeFlagValue(rest, ['--space']),
       project: takeFlagValue(rest, ['--project', '--workspace']),
       host: takeFlagValue(rest, ['--host']),
-      thread: takeFlagValue(rest, ['--thread']),
     };
     json = takeFlagBool(rest, ['--json']);
-    ask = takeFlagBool(rest, ['--ask']);
   } catch (err) {
     return fail((err as Error).message);
   }
   const sub = rest.shift() ?? '';
+  if (sub === 'post') return fail(POST_RETIRED);
   if (!(SUBCOMMANDS as readonly string[]).includes(sub)) return fail(`Unknown subcommand "${sub}". Run \`kortix spaces --help\`.`);
   const split = splitSpaceArg(sub, rest);
   const spaceRef = flags.space ?? split.space;
@@ -296,21 +284,6 @@ export async function runSpaces(argv: string[]): Promise<number> {
     if (sub === 'get') {
       if (json) return (emitJson(space), 0);
       writeSpace(space);
-      return 0;
-    }
-    if (sub === 'post') {
-      const text = args.join(' ').trim();
-      if (!text) return missing('the post text, e.g. kortix spaces post "The weather check is done."');
-      if (ask && !flags.thread) return fail('--ask needs --thread <thread id>: a top-level post starts a new thread.');
-      const posted = await client.post<{ session_id: string; kind: string; notified: string[]; mentions: Array<{ label: string }> }>(`${at}/posts`, {
-        text,
-        ...(flags.thread ? { thread_id: flags.thread } : {}),
-        ...(ask ? { ask: true } : {}),
-      });
-      if (json) return (emitJson(posted), 0);
-      const where = space.kind === 'channel' ? `#${space.slug ?? space.name}` : privateSpaceName(space.dm_agent_name ?? space.name).toLowerCase();
-      process.stdout.write(`${status.ok(posted.kind === 'thread' ? `Posted in ${where} (thread ${posted.session_id})` : `Posted in thread ${posted.session_id}`)}\n`);
-      if (posted.mentions.length) process.stdout.write(`  Mentioned ${posted.mentions.map((m) => m.label).join(', ')}; ${posted.notified.length} notified.\n`);
       return 0;
     }
     if (sub === 'rename' || sub === 'describe') {
