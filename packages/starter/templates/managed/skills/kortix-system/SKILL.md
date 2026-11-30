@@ -276,8 +276,10 @@ triggers:
   A `tools:` registry entry with a Kortix tool's name replaces that tool.
 - `permission`: per key `allow | ask | deny`, or a pattern map where the
   longest matching pattern wins. Omitted: `allow`.
-- `kortix_permissions`: what the agent may do to the workspace.
-  `kortix validate --scopes` lists the values. You grant only what you hold.
+- `kortix_permissions: "*"` lets the agent use the Kortix API; its role and
+  the Kortix connector's rules then decide. `none` (the default) is off. A
+  list still limits it to the listed values (`kortix validate --scopes`).
+  You grant only what you hold.
 - `env.required` is advisory: a session starts without the value.
 - A skill: `skills/<name>/SKILL.md`, the folder named like the skill, not
   `kortix-*`; frontmatter `name` and a quoted `description` that says when

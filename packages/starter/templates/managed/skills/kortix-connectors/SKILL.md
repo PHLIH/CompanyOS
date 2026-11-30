@@ -79,7 +79,9 @@ company data, SEO, social, market data, image and video generation), **Kortix
 Browser** (the workspace's signed-in browser, a copy per session), **Kortix
 Agent Authenticator** (2FA codes) and **Kortix Phone** (a number for text
 codes). A paid tool the workspace has no account for: Toolbox first, before
-asking a person for an API key. Actions, steps and the sign-in flow:
+asking a person for an API key. Kortix and Kortix Toolbox are in every
+workspace and every agent holds them, whatever its `connectors:` list: their
+rules decide (Allow, Ask, Block). Actions, steps and the sign-in flow:
 `references/kortix-built.md`.
 </kortix-built>
 

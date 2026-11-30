@@ -91,7 +91,20 @@ agents:
 
 ## kortix_permissions
 
-What an agent may do to the workspace through the CLI, the API and Git.
+Whether an agent may use the Kortix API (the CLI, the API and Git), and the
+older way to limit it.
+
+- An agent's access has three parts, the same words a person's access uses:
+  its **role** (the most it can reach; Members and the agent's Role page set
+  it, default: every permission an agent may hold), its **connectors**
+  (Kortix is one), and its **rules** on each connector (Allow, Ask, Block;
+  Connectors › Kortix › Tools & rules).
+- `kortix_permissions: "*"` turns the Kortix API on: the role and the Kortix
+  rules decide. This is the Kortix switch on the agent's Connectors page.
+  Omitted or `none`: off. Write `"*"` and narrow with the role and rules.
+- A list still works: listed values run, every other one is blocked, and no
+  rule can ask a person first. The agent's Role page shows it and offers "Use
+  role and rules", which writes `"*"`.
 
 - `kortix validate --scopes` prints every grantable value. Write the
   `workspace.*` names. `"*"` (alias `all`) is every grantable value. The older

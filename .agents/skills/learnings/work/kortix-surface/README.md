@@ -188,6 +188,16 @@ Decisions:
   of built-in slugs is `@kortix/shared/built-in-connectors`, read by the
   API grant check and the UI alike.
 
+Done 2026-11-30 (`38d721c635`, `089a9f2752`, `e76debf71c`): the gate reads
+the Kortix connector's rules and the agent's set; Members lists agents with
+their role (`WorkspaceAgentRows`, `AgentRoleDialog`); the agent page's Access
+is Role, Connectors, Secrets, Apps, Drives, and Skills to Tools moved to
+Abilities; the Kortix switch writes `kortix_permissions`; built-in
+connectors have no Accounts or Settings tab. Checked in the browser: role
+set from Members (`POST …/iam/assignments` 201) and reset from the agent
+page (`DELETE` 200); Kortix off saves no key, on saves `"all"`; a legacy
+list shows on Role and Connectors and "Use role and rules" saves `"all"`.
+
 ## Phase 2: agent rules on the Kortix API
 
 One rule engine and one hold system for every connector, `kortix`
