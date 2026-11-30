@@ -6,9 +6,13 @@
  * agent already answers in), records each wake with the run helpers below and
  * routes the message to the agent's session.
  *
- * Today it is a no-op: a post never wakes an agent.
+ * The rules are in bridge-rules.ts, the intake in bridge-dispatch.ts, the
+ * route into the session in port.ts, the run lifecycle in runs-lifecycle.ts
+ * and bridge-turn.ts, and the agent's side (`kortix messages`) in
+ * agent-service.ts and agent-routes.ts.
  */
 import type { ChannelMessage } from '@kortix/api-contract';
+import { dispatchSafely } from './bridge-dispatch';
 import type { ChannelActor } from './types';
 
 export {
@@ -26,6 +30,6 @@ export {
  * for an idempotent repeat. Must not throw into the request: the route logs a
  * rejection and still answers 201.
  */
-export async function dispatchPostedMessage(_message: ChannelMessage, _actor: ChannelActor): Promise<void> {
-  // The agent bridge lands here (routeChannelMessage per addressed agent).
+export async function dispatchPostedMessage(message: ChannelMessage, _actor: ChannelActor): Promise<void> {
+  await dispatchSafely(message);
 }

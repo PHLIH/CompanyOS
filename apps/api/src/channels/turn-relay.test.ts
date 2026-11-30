@@ -11,6 +11,7 @@ mock.module('./slack/questions', () => ({ postQuestion: async () => { calls.push
 mock.module('./slack/review', () => ({ postReviewCard: async () => { calls.push('slack'); return { ok: true }; } }));
 mock.module('./teams/questions', () => ({}));
 mock.module('./teams/review', () => ({}));
+mock.module('./kortix/bridge-turn', () => ({ relayKortixTurnEnd: async () => { calls.push('kortix'); return true; } }));
 const { relayReviewCard, relayTurnAnswerDetailed, relayTurnEnd, relayTurnQuestion, relayTurnStepDetailed } = await import('./turn-relay');
 beforeEach(() => { rows = []; calls.length = 0; });
 
@@ -74,4 +75,18 @@ test('a Telegram session with a live Slack turn (it bound a Slack thread) still 
   rows = [[{ channelRef: null }], [{ metadata: { source: 'email', email: { thread_id: 't' } } }]];
   expect(await relayTurnQuestion('synthetic-session', [])).toEqual({ ok: true });
   expect(calls).toEqual(['slack', 'slack']);
+});
+
+test('a Kortix channel session ends through the bridge and never reaches the Slack renderer', async () => {
+  const session = [{ metadata: { source: 'kortix_channel', kortix_channel: { space_id: 's', thread_root_id: 'r', agent: 'helper' } } }];
+  rows = [[], session];
+  expect(await relayTurnEnd('synthetic-session', 'idle', undefined, 'four')).toBe(true);
+  expect(calls).toEqual(['kortix']);
+  rows = [[], session];
+  expect(await relayTurnStepDetailed('synthetic-session', 'working')).toEqual({ ok: false, reason: 'not_relayed' });
+  rows = [[], session];
+  expect(await relayTurnAnswerDetailed('synthetic-session', 'done')).toEqual({ ok: false, reason: 'not_relayed' });
+  rows = [[], session];
+  expect(await relayTurnQuestion('synthetic-session', [])).toEqual({ ok: false, error: 'not_relayed' });
+  expect(calls).toEqual(['kortix']);
 });

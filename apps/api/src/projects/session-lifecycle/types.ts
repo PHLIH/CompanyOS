@@ -15,6 +15,8 @@ export type SessionInvocationSource =
   | 'telegram'
   | 'teams'
   | 'discord'
+  /** A message in Kortix's own channels addressed an agent (`channels/kortix/`, flag `channels`). */
+  | 'kortix'
   | 'trigger:webhook'
   | 'trigger:cron'
   | 'trigger:manual'

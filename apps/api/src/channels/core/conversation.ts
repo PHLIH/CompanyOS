@@ -23,8 +23,8 @@
  * The agent's questions (post, buttons, taps) go through questions.ts.
  */
 import { chatEventDedup, projectSessions } from '@kortix/db';
-import type { CHANNEL_PLATFORMS } from '@kortix/manifest-schema';
 import { type ChannelEnvelope, channelPromptText, isModelNativeAttachmentMime } from '@kortix/shared';
+import type { ConversationPlatformId } from '@kortix/shared/channel-descriptors';
 import { eq } from 'drizzle-orm';
 import { accountMayUseManagedModels } from '../../billing/services/entitlements';
 import { logger } from '../../lib/logger';
@@ -54,8 +54,12 @@ import {
 
 type CreateError = NonNullable<Awaited<ReturnType<typeof createSession>>['error']>;
 
-/** `chat_threads.platform` = `metadata.source` = the lifecycle `source` of a channel session. */
-export type ChannelPlatform = (typeof CHANNEL_PLATFORMS)[number];
+/**
+ * `chat_threads.platform` = the lifecycle `source` of a channel session (and its
+ * `metadata.source`, except Kortix's own channels: `kortix_channel`). The connector
+ * channels, then `kortix` (@kortix/shared/channel-descriptors `CONVERSATION_PLATFORM_IDS`).
+ */
+export type ChannelPlatform = ConversationPlatformId;
 
 /** The error detail a sandbox relays when a turn ends in an error. */
 export interface TurnErrorInfo {
@@ -220,7 +224,8 @@ export interface ChannelSessionPlan {
   project: Parameters<typeof createSession>[0]['project'];
   /** Who the session runs as. Omitted: the project's automation actor. */
   userId?: string;
-  visibility: 'project' | 'private';
+  /** `restricted`: the session's grants decide (Kortix channels write them for a private channel's members). */
+  visibility: 'project' | 'private' | 'restricted';
   /** The core adds `base_ref` first. */
   body: Record<string, unknown>;
   /** The platform block; the core adds `source` first. */

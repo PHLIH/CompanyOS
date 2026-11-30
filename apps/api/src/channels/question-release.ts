@@ -55,6 +55,7 @@ const QUESTION_COPY: Record<ChatChannel, { where: string; send: string }> = {
   telegram: { where: 'the Telegram chat', send: '`kortix connectors call kortix_telegram.send_message`' },
   email: { where: 'the email thread', send: '`kortix connectors call email.reply_message`' },
   discord: { where: 'the Discord conversation', send: '`kortix connectors call kortix_discord.send_message`' },
+  kortix: { where: 'the Kortix thread', send: '`kortix messages send`' },
 };
 
 /**

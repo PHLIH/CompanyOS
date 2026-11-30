@@ -1,5 +1,8 @@
 /** Sandbox turn relay: `POST /:projectId/turn-stream` (steps, answers, and turn end). */
 import { createRoute, z } from '@hono/zod-openapi';
+import { kortixTurnBegan } from '../../channels/kortix/bridge-turn';
+import { isKortixChannelSession } from '../../channels/kortix/runs-lifecycle';
+import { trackDetached } from '../../shared/drain';
 import { projectSessions, sessionSandboxes } from '@kortix/db';
 import { and, eq, inArray } from 'drizzle-orm';
 import { PROJECT_ACTIONS } from '../../iam';
@@ -182,6 +185,16 @@ export function registerTurnStreamRoutes(): void {
       // Coordinator-spawned worker: its idle tail is minutes, not the default
       // grace — the box wakes on demand when the coordinator returns to it.
       const childSession = typeof turnStreamMetadata.spawned_by_session === 'string';
+
+      // Kortix channels (Channels v2): a turn that begins, or reads a steered
+      // message, moves the session's channel runs to working (👀, the working line).
+      if (
+        authenticatedSandboxId &&
+        (body.kind === 'turn_accepted' || body.kind === 'turn_begin' || body.kind === 'steer_read') &&
+        isKortixChannelSession(turnStreamMetadata)
+      ) {
+        trackDetached(kortixTurnBegan(sessionId, turnStreamMetadata));
+      }
 
       switch (body.kind) {
         case 'initial_turn_claim':

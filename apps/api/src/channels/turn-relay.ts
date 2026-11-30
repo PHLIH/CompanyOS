@@ -13,6 +13,8 @@ import type { QuestionInfo } from './slack/types';
 import * as teamsQuestions from './teams/questions';
 import * as teamsReview from './teams/review';
 import * as teams from './teams/turn';
+import { relayKortixTurnEnd } from './kortix/bridge-turn';
+import { isKortixChannelSession } from './kortix/runs-lifecycle';
 
 interface StepOpts {
   detail?: string;
@@ -29,6 +31,17 @@ type Platform = 'slack' | 'teams';
  * has one.
  */
 async function platformFor(sessionId: string, fallback: Platform | null = 'slack'): Promise<Platform | null> {
+  const platform = await resolvePlatform(sessionId, fallback);
+  return platform === 'kortix' ? null : platform;
+}
+
+/**
+ * `platformFor`, with Kortix's own channels (Channels v2): a Kortix channel
+ * session has no live turn to render into. Its agent posts with `kortix
+ * messages send`, and its turn end goes to the bridge (kortix/bridge-turn.ts).
+ * Never Slack.
+ */
+async function resolvePlatform(sessionId: string, fallback: Platform | null): Promise<Platform | 'kortix' | null> {
   const [row] = await db
     .select({ channelRef: chatTurnStreams.channelRef })
     .from(chatTurnStreams)
@@ -49,6 +62,7 @@ async function platformFor(sessionId: string, fallback: Platform | null = 'slack
     .limit(1);
   const channel = channelOfSessionMetadata(session?.metadata);
   if (channel === 'slack' || channel === 'teams') return channel;
+  if (isKortixChannelSession(session?.metadata)) return 'kortix';
   // A live Slack row renders in Slack whatever channel started the session: a
   // Telegram session that bound a Slack thread (`slack send --channel`) streams there.
   if (row) return 'slack';
@@ -96,8 +110,10 @@ export async function relayTurnEnd(
 ): Promise<boolean> {
   // Runtime ends arrive for every session, not only chat-channel sessions.
   // Keep late channel errors observable, but do not invent a Slack recipient.
-  const platform = await platformFor(sessionId, null);
+  const platform = await resolvePlatform(sessionId, null);
   if (!platform) return false;
+  // A Kortix channel session: its runs settle, and a turn with no post answers its thread.
+  if (platform === 'kortix') return relayKortixTurnEnd(sessionId, status, errorInfo, finalText, followUp);
   return platform === 'teams'
     ? teams.relayTurnEnd(sessionId, status, errorInfo)
     : slack.relayTurnEnd(sessionId, status, errorInfo, { finalText, followUp });

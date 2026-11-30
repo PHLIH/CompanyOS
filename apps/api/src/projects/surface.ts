@@ -301,3 +301,6 @@ export { applySessionNetworkPolicy } from './lib/session-network-apply';
 // Channels v2 (consumed by channels/kortix): the workspace's people and their display names.
 export { loadProjectRosterIds } from './lib/project-access-view';
 export { memberDisplayName, nonProjectMembers } from './lib/project-space-members';
+
+// Channels v2, the agent bridge (consumed by channels/kortix): who people may call, and the Stop button's abort.
+export { callableAgentNames } from './lib/agent-directory';
