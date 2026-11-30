@@ -60,6 +60,7 @@ mock.module('@/api/config', () => ({ API_URL: 'http://backend.test/v1' }));
 mock.module('@/api/supabase', () => ({ supabase: { auth: {} } }));
 mock.module('@/lib/auth/auth-config', () => ({ magicLinkEnabled: true, passwordEnabled: true }));
 mock.module('@/lib/logger', () => ({ log: { error: none, warn: none, info: none, log: none } }));
+mock.module('@/lib/analytics', () => ({ analytics: { authStarted: none } }));
 mock.module('@/contexts', () => ({
   useLanguage: () => ({ t: (_key: string, fallback: string) => fallback }),
   useAuthContext: () => ({
