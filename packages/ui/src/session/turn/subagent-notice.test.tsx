@@ -11,7 +11,7 @@ import { IntlTestProvider } from '../../test-utils/intl';
 import '../tool/tools/register';
 import { SessionTurn } from '../thread/transcript';
 import { parseSubagentNotice } from './subagent-notice';
-import { SubagentNoticeRow } from './subagent-notice-row';
+import { AgentHandlesContext, SubagentNoticeRow } from './subagent-notice-row';
 import { AgentActivateContext } from '../tool/shared/infrastructure-contexts';
 
 // Synthetic values only. The notice is the text `subagentNoticeText` in
@@ -96,6 +96,19 @@ describe('SubagentNoticeRow', () => {
     expect(text).toContain('Draft ready');
     expect(text).not.toContain('600 words');
     expect(html).not.toContain('text-kortix-red');
+  });
+
+  test('a report names its agent by the handle the chat already knows, from its first frame (KRTX-5238)', () => {
+    // Read only from its own session row, it first said the agent's kind, then the handle.
+    const notice = parseSubagentNotice(noticeText('completed', REPORT))!;
+    const before = textOf(render(<SubagentNoticeRow notice={notice} />));
+    expect(before).not.toContain('launch-writer');
+    const text = textOf(render(
+      <AgentHandlesContext.Provider value={new Map([[CHILD, 'launch-writer']])}>
+        <SubagentNoticeRow notice={notice} />
+      </AgentHandlesContext.Provider>,
+    ));
+    expect(text).toContain('launch-writer');
   });
 
   test('a workflow report reads without its result tag: the row shows its real first line', () => {

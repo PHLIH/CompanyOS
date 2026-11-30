@@ -426,6 +426,8 @@ export async function materializeSecretDelivery(
   input: {
     sessionId: string | null;
     grantEnv: string[] | 'all' | undefined;
+    /** My Kortix: its `'all'` grant receives egress and broker rows (`resolveSecretDelivery`). */
+    unscopedGrantDeliversHandles?: boolean;
     mintHandleFor: SecretHandleMinter;
   },
 ): Promise<ResolvedProjectSecret[]> {
@@ -456,6 +458,7 @@ export async function materializeSecretDelivery(
       sessionId: input.sessionId,
       agentGrantEnv: input.grantEnv ?? null,
       sessionAllowlist: null,
+      unscopedGrantDeliversHandles: input.unscopedGrantDeliversHandles,
     });
     const consumer =
       row.consumer ??
@@ -531,6 +534,8 @@ export async function listProjectSecretsSnapshotForUser(
   userId: string | null,
   grantEnv?: string[] | 'all',
   sessionId?: string | null,
+  /** My Kortix runs the session: its `'all'` grant receives egress and broker rows. */
+  opts: { unscopedGrantDeliversHandles?: boolean } = {},
 ): Promise<{
   env: Record<string, string>;
   names: string[];
@@ -565,6 +570,7 @@ export async function listProjectSecretsSnapshotForUser(
   const delivered = await materializeSecretDelivery(selected, env, {
     sessionId: sessionId ?? null,
     grantEnv,
+    unscopedGrantDeliversHandles: opts.unscopedGrantDeliversHandles,
     mintHandleFor: async (row) => {
       if (!sessionId) throw new Error('Secret handle delivery requires a session');
       return mintSessionSecretHandle(projectId, sessionId, row);
@@ -580,6 +586,7 @@ export async function listProjectSecretsSnapshotForUser(
   const capabilities = buildSecretCapabilities(delivered, {
     grantEnv,
     sessionId: sessionId ?? null,
+    unscopedGrantDeliversHandles: opts.unscopedGrantDeliversHandles,
   });
   return {
     env,

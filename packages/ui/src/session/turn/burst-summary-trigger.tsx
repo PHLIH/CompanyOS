@@ -3,6 +3,8 @@ import { SessionDotMatrix } from '../../primitives/dot-matrix/session-dot-matrix
 import { TextShimmer } from '../../primitives/text-shimmer';
 import { cn } from '../../lib/utils';
 import { CaretRightIcon } from '@phosphor-icons/react';
+import { formatDuration } from '@kortix/sdk';
+import { useEffect, useState } from 'react';
 
 /**
  * Static class strings per scope. Tailwind named groups match ANY ancestor, so
@@ -24,8 +26,9 @@ export function BurstSummaryTrigger({
   bare: boolean;
   running: boolean;
   title: string;
-  /** The turn's live line (`LiveStepsContext`): the dots, the current step and its time stand in for the title. */
-  live?: { sessionId: string; label: string; elapsed?: string };
+  /** The turn's live line (`LiveStepsContext`): the dots, the work so far and the current step,
+   *  and the turn's time since `startedAt` (epoch ms, from the server). */
+  live?: { sessionId: string; label: string; startedAt?: number | null };
   /** The named group of the enclosing `Disclosure` root. */
   scope?: 'burst' | 'work';
 }) {
@@ -85,7 +88,7 @@ export function BurstSummaryTrigger({
                 which, because a running burst is forced open, is the state a
                 reader meets most. Without this the most-seen state of a clickable
                 row has no hover response at all. */}
-            {live?.elapsed ? <span className="shrink-0 tabular-nums">{live.elapsed}</span> : null}
+            {live?.startedAt != null ? <LiveElapsed startedAt={live.startedAt} /> : null}
             <CaretRightIcon
               className={cn(
                 'text-muted-foreground size-3.5 flex-none transition-[transform,color]',
@@ -97,4 +100,16 @@ export function BurstSummaryTrigger({
       </DisclosureTrigger>
     </>
   );
+}
+
+/** The live line's clock: the turn's time since its start, ticking on its own so only this text
+ *  re-renders each second, never the turn around it. */
+function LiveElapsed({ startedAt }: { startedAt: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const label = formatDuration(Math.max(0, now - startedAt));
+  return label ? <span className="shrink-0 tabular-nums">{label}</span> : null;
 }

@@ -2867,7 +2867,8 @@ export type SecretDeliveryBlockedReason = z.infer<typeof SecretDeliveryBlockedRe
  * (`resolveSecretDelivery`). Null or absent: delivered, or not read from a session.
  *
  *   'agent_grant_unscoped' — the agent's grant is `secrets: all`, and an
- *     egress or broker secret reaches only an agent that names it.
+ *     egress or broker secret reaches only an agent that names it. My Kortix
+ *     is the exception: it receives every secret its person can use.
  *   'agent_grant_excludes' — the agent's grant list does not name it.
  *   'denied'               — the secret's delivery is off.
  */

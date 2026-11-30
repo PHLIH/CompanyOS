@@ -120,6 +120,28 @@ function heldFinished(state: SessionLogState, message: SessionLogMessage): boole
   return state.messages[message.thread_id]?.some((m) => m.message_id === message.message_id && m.status !== 'streaming') ?? false;
 }
 
+/** Equal JSON values: a page read again yields equal records, and the held ones stay. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!sameValue(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  for (const k of ka) if (!sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
+  return true;
+}
+
+/** The held copy of `message`, when the page's copy is equal to it. */
+function heldEqual(messages: Record<string, SessionLogMessage[]>, message: SessionLogMessage): boolean {
+  const held = messages[message.thread_id]?.find((m) => m.message_id === message.message_id);
+  return !!held && sameValue(held, normalizeShellExits(message));
+}
+
 /**
  * `message` in its thread, by `seq`, replacing any copy of the same id. Every message enters
  * here, from a page or a frame: a shell command that exited non-zero is stored as one
@@ -279,26 +301,47 @@ export function applySessionLogPage(state: SessionLogState, page: SessionLogPage
     // A page's streaming copy is older than a finished record held (a lagging page read mid-turn),
     // as a streaming put is (`applyMessage`).
     if (message.status === 'streaming' && heldFinished(state, message)) continue;
+    // A page read again (a poll) carries the same records: the held objects stay, so a host
+    // that memoizes on them does not re-render the whole transcript on every read (KRTX-5238).
+    if (heldEqual(messages, message)) continue;
     messages = put(messages, message);
   }
-  const threads = { ...state.threads };
-  for (const head of page.threads) if (isSessionLogThreadHead(head)) threads[head.thread_id] = head;
+  let threads = state.threads;
+  for (const head of page.threads) {
+    if (!isSessionLogThreadHead(head) || sameValue(threads[head.thread_id], head)) continue;
+    if (threads === state.threads) threads = { ...state.threads };
+    threads[head.thread_id] = head;
+  }
   // A page is a snapshot: only a newer generation overrides the session fields the stream
   // delivered; at the same or an older one, it fills only the fields the state lacks.
   const newer = page.generation > state.generation;
+  const merged = newer ? { ...state.session, ...page.session } : { ...page.session, ...state.session };
+  const session = sameValue(merged, state.session) ? state.session : merged;
+  const generation = Math.max(page.generation, state.generation);
+  // Only the newest page answers for the tail; an older page (`beforeSeq`) does not move it.
+  const nextGenerations =
+    thread === null || beforeSeq !== undefined || (pageGenerations[thread] ?? -1) >= page.generation
+      ? pageGenerations
+      : { ...pageGenerations, [thread]: page.generation };
+  // Nothing changed: the same state, so every selector keeps its result.
+  if (
+    generation === state.generation &&
+    session === state.session &&
+    threads === state.threads &&
+    messages === state.messages &&
+    revs === state.revs &&
+    older === state.older &&
+    nextGenerations === pageGenerations
+  ) return state;
   return {
     ...state,
-    generation: Math.max(page.generation, state.generation),
-    session: newer ? { ...state.session, ...page.session } : { ...page.session, ...state.session },
+    generation,
+    session,
     threads,
     messages,
     revs,
     older,
-    // Only the newest page answers for the tail; an older page (`beforeSeq`) does not move it.
-    pageGenerations:
-      thread === null || beforeSeq !== undefined || (pageGenerations[thread] ?? -1) >= page.generation
-        ? pageGenerations
-        : { ...pageGenerations, [thread]: page.generation },
+    pageGenerations: nextGenerations === pageGenerations ? state.pageGenerations ?? pageGenerations : nextGenerations,
   };
 }
 

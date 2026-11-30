@@ -22,7 +22,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, test } from 'bun:test';
 import { IntlTestProvider } from '../../test-utils/intl';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ActivityBurst, ActivityGroupStep, AgentsWorkingContext, sameActivityGroupStepProps } from './activity-burst';
+import { ActivityBurst, ActivityGroupStep, AgentsWorkingContext, LiveStepsContext, sameActivityGroupStepProps } from './activity-burst';
 import { ActivityStep, iconFor } from './activity-step';
 import { isAnsweredQuestionCall } from './answered-question-step';
 import { WorkFoldContext } from './turn-work-accordion';
@@ -721,6 +721,26 @@ describe('ActivityBurst', () => {
     expect(render(new Set(['ses_child_1']), [agent('1', 'ses_child_1')])).toContain('· 1 working');
   });
 
+  test('the live line names the work so far, then the current step, and keeps the turn\'s clock (KRTX-5238)', () => {
+    // It read only "Thinking" over a long run of commands, with a clock that restarted on mount.
+    const done = (id: string, command: string) => tool(id, 'bash', { status: 'completed', input: { command }, output: 'ok', title: command, metadata: {}, time: { start: 1, end: 2 } });
+    const markup = (live: { sessionId: string; label: string; startedAt?: number | null } | null) =>
+      renderToStaticMarkup(
+        <QueryClientProvider client={new QueryClient()}>
+          <IntlTestProvider locale="en" onError={() => {}}>
+            <LiveStepsContext.Provider value={live}>
+              <ActivityBurst blocks={blocksOf([done('a', 'echo one'), done('b', 'echo two')], { live: true })} sessionId="session-1" working isTrailing disableNavigation />
+            </LiveStepsContext.Provider>
+          </IntlTestProvider>
+        </QueryClientProvider>,
+      );
+    const html = markup({ sessionId: 'session-1', label: 'Thinking', startedAt: Date.now() - 125_000 });
+    expect(html).toMatch(/Ran 2 commands · Thinking/);
+    expect(html).toContain('2m 5s');
+    // No live line: the summary alone, no clock.
+    expect(markup(null)).not.toContain('· Thinking');
+  });
+
   test('a lone thought is bare too — the thought row labels itself', () => {
     // It was excluded while a thought was unlabelled prose with no trigger of
     // its own. `ThoughtChainStep` gave it a label and a caret, so the burst no
@@ -872,12 +892,14 @@ describe('ActivityBurst', () => {
       expect(markup).not.toContain('pnpm build');
     });
 
-    test('…normal density stays collapsed too (KRTX-5238), and the reader\'s open shows the command', () => {
-      // The control: proves the assertion above can fail. Without it, a
-      // refactor that stopped rendering the command at all would keep the
-      // minimal test green for the wrong reason.
-      expect(renderBurst(liveParts(), { working: true, isTrailing: true })).not.toContain('pnpm build');
-      expect(renderBurst(liveParts(), { working: true, isTrailing: true, open: true })).toContain('pnpm build');
+    test('…normal density opens the run while it works, so its steps show as they happen, and folds it once it settles (KRTX-5238)', () => {
+      // The control: proves the minimal assertion above can fail. A closed "Thinking" line over
+      // running commands read as nothing happening, and left the density setting doing nothing.
+      expect(renderBurst(liveParts(), { working: true, isTrailing: true })).toContain('pnpm build');
+      const settled: Part[] = [done('1', 'read', { filePath: '/workspace/a.ts' }), done('2', 'bash', { command: 'pnpm build' })];
+      expect(renderBurst(settled, { working: false, isTrailing: true })).not.toContain('pnpm build');
+      // An earlier run, no longer the turn's last segment, stays folded while the turn works.
+      expect(renderBurst(liveParts(), { working: true, isTrailing: false })).not.toContain('pnpm build');
     });
 
     test('a live bare thought keeps its text behind the caret', () => {

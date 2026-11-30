@@ -162,7 +162,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { UiLink, useUiPathname, useUiRouter, useUiSearchParams, useUiViewerId } from '../../providers/ui-provider';
-import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useSessionListActions } from '../../session/actions/use-session-list-actions';
 import { CaretRightSolidIcon } from '../../icons/caret-right-solid';
@@ -516,6 +516,18 @@ export function ProjectSessionList({ projectId, secondary = false, hideSpaces = 
   // sessions it spawned, loaded when the row opens. `nested` marks a spawned
   // row: the connector already carries the link, and it has no children of its
   // own to show.
+  // A row skips its render when its data is unchanged (`ProjectSessionRowMemo`): its callbacks
+  // read the list's current state here, so a row that skipped a render never acts on stale state.
+  const act = useRef({
+    switchingToSessionId, activeSessionId, cancelSessionSwitch, router, beginSessionSwitch, toggleExpanded,
+    listActions, groupActions, startSessionDrag, restartMutation, stopMutation, forkSession, tI18nComplete,
+  });
+  useLayoutEffect(() => {
+    act.current = {
+      switchingToSessionId, activeSessionId, cancelSessionSwitch, router, beginSessionSwitch, toggleExpanded,
+      listActions, groupActions, startSessionDrag, restartMutation, stopMutation, forkSession, tI18nComplete,
+    };
+  });
   const renderSessionNode = (session: ProjectSession, nested: boolean, inSharedGroup = false) => {
     const href = uiRoutes().session(session.project_id, session.session_id);
     const isActive = sessionIdFromPath(pathname, session.project_id) === session.session_id;
@@ -527,20 +539,21 @@ export function ProjectSessionList({ projectId, secondary = false, hideSpaces = 
       children.length + spawnedCount > 0 && expandedIdSet.has(session.session_id);
     return (
       <div key={session.session_id} className="space-y-px">
-        <ProjectSessionRow
+        <ProjectSessionRowMemo
           session={session}
           href={href}
           isActive={!!isActive && !activeRuntimeSessionId}
           isSwitching={isSwitchTarget}
           onNavigate={(event) => {
-            if (switchingToSessionId && session.session_id === activeSessionId) {
+            const now = act.current;
+            if (now.switchingToSessionId && session.session_id === now.activeSessionId) {
               event.preventDefault();
-              cancelSessionSwitch();
-              router.replace(href, { scroll: false });
+              now.cancelSessionSwitch();
+              now.router.replace(href, { scroll: false });
               return;
             }
-            if (shouldBeginSessionSwitch(event, session.session_id, activeSessionId)) {
-              beginSessionSwitch(session.session_id);
+            if (shouldBeginSessionSwitch(event, session.session_id, now.activeSessionId)) {
+              now.beginSessionSwitch(session.session_id);
             }
           }}
           displayTitle={nested ? subagentTitle(getSessionDisplayTitle(session)) : getSessionDisplayTitle(session)}
@@ -549,32 +562,32 @@ export function ProjectSessionList({ projectId, secondary = false, hideSpaces = 
           subagentCount={children.length}
           spawnedCount={spawnedCount}
           childRunsOpen={childRunsOpen}
-          onToggleChildRuns={() => toggleExpanded(projectId, session.session_id)}
+          onToggleChildRuns={() => act.current.toggleExpanded(projectId, session.session_id)}
           reviewCount={needsYouBySession[session.session_id] ?? 0}
           awaitingAnswer={awaitingAnswer.has(session.session_id)}
-          changeRequests={changeRequestsBySession.get(session.session_id) ?? []}
+          changeRequests={changeRequestsBySession.get(session.session_id) ?? NO_CHANGE_REQUESTS}
           canShowHoverCard={canShowSessionHoverCard}
           onDelete={(id, label) => setSessionToDelete({ id, label })}
-          onPin={(id, pinned) => void listActions.setPinned(id, pinned)}
-          onArchive={(id, archived) => void listActions.setArchived(id, archived)}
+          onPin={(id, pinned) => void act.current.listActions.setPinned(id, pinned)}
+          onArchive={(id, archived) => void act.current.listActions.setArchived(id, archived)}
           onShare={(s) => setSessionToShare(s)}
           onRename={(id, name) => setSessionToRename({ id, name })}
           onEditLabels={setSessionToLabel}
           // Top-level sessions only: a spawned session stays with its parent,
           // also where it shows on its own (Pinned).
           groups={groupsEnabled && !nested && sessionParentId(session) === null ? groups : undefined}
-          onMoveToGroup={(id, groupId) => void groupActions.move(id, groupId, { toast: true })}
+          onMoveToGroup={(id, groupId) => void act.current.groupActions.move(id, groupId, { toast: true })}
           onNewGroupFor={(id) => setGroupCreate({ fileSessionId: id })}
           onDragStart={
             groupsEnabled && !nested && sessionParentId(session) === null
-              ? (event) => startSessionDrag(event, session.session_id)
+              ? (event) => act.current.startSessionDrag(event, session.session_id)
               : undefined
           }
-          onRestart={(id, label) => restartMutation.mutate({ sessionId: id, label })}
+          onRestart={(id, label) => act.current.restartMutation.mutate({ sessionId: id, label })}
           isRestarting={
             restartMutation.isPending && restartMutation.variables?.sessionId === session.session_id
           }
-          onStop={(id, label) => stopMutation.mutate({ sessionId: id, label })}
+          onStop={(id, label) => act.current.stopMutation.mutate({ sessionId: id, label })}
           isStopping={
             stopMutation.isPending && stopMutation.variables?.sessionId === session.session_id
           }
@@ -589,16 +602,16 @@ export function ProjectSessionList({ projectId, secondary = false, hideSpaces = 
               session.session_id
           }
           onFork={() =>
-            forkSession.mutate(
+            act.current.forkSession.mutate(
               { sessionId: session.session_id },
               {
                 onSuccess: (fork) => {
-                  successToast(tI18nComplete.raw('text95de71e25038'));
-                  router.push(uiRoutes().session(projectId, fork.session_id));
+                  successToast(act.current.tI18nComplete.raw('text95de71e25038'));
+                  act.current.router.push(uiRoutes().session(projectId, fork.session_id));
                 },
                 onError: (err) => {
                   errorToast(
-                    err instanceof Error ? err.message : tI18nComplete.raw('text32ad3abe4479'),
+                    err instanceof Error ? err.message : act.current.tI18nComplete.raw('text32ad3abe4479'),
                   );
                 },
               },
@@ -1459,6 +1472,23 @@ interface ProjectSessionRowProps {
   /** The row sits under the Shared group header, which already says it: no share icon. */
   inSharedGroup?: boolean;
 }
+
+const NO_CHANGE_REQUESTS: ProjectSessionRowProps['changeRequests'] = [];
+
+/** A row re-renders only when its data changes: the list re-renders on every background read,
+ *  and its callbacks are new each time but read the list's current state (`act` in the list). */
+const ProjectSessionRowMemo = memo(function ProjectSessionRowMemo(props: ProjectSessionRowProps) {
+  return <ProjectSessionRow {...props} />;
+}, (a, b) => {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof ProjectSessionRowProps>;
+  for (const key of keys) {
+    const x = a[key];
+    const y = b[key];
+    if (typeof x === 'function' && typeof y === 'function') continue;
+    if (x !== y) return false;
+  }
+  return true;
+});
 
 function ProjectSessionRow({
   session,

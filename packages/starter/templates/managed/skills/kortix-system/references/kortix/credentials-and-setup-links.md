@@ -36,6 +36,9 @@ printf '%s' "$VALUE" | kortix secrets set BILLING_API_TOKEN=- --scope connector
 - `connector`: kept server-side, spent only by a connector.
 - An agent stores `runtime` and `connector` secrets only. Network
   enforcement, host lists and LLM gateway keys are for people (`403`).
+- A network-enforced secret reaches an agent whose `secrets` list names it.
+  `secrets: all` withholds it, except for My Kortix, which receives every
+  secret its person can use. `kortix secrets ls` names a withheld one.
 
 ## Mint a secret link
 

@@ -181,7 +181,11 @@ export function agentGrantDiffers(
     grantListKey(sessionGrant?.connectors) !== grantListKey(requestedGrant?.connectors) ||
     grantListKey(sessionGrant?.permissions) !== grantListKey(requestedGrant?.permissions) ||
     grantAppsKey(sessionGrant?.apps) !== grantAppsKey(requestedGrant?.apps) ||
-    policySetsKey(sessionGrant?.policySets) !== policySetsKey(requestedGrant?.policySets)
+    policySetsKey(sessionGrant?.policySets) !== policySetsKey(requestedGrant?.policySets) ||
+    // The agent's name is authority too: My Kortix's `secrets: all` delivers
+    // egress and broker handles (secrets/strategy.ts `myKortixDeliversHandles`),
+    // so a switch between agents with equal lists must re-mint the token.
+    (sessionGrant != null && requestedGrant != null && sessionGrant.agent !== requestedGrant.agent)
   );
 }
 
