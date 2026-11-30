@@ -206,7 +206,7 @@ export async function gateAgentOperation(c: Context): Promise<Response | undefin
   const [stored, own, trust] = await Promise.all([
     projectId ? loadProjectPoliciesFor(projectId) : Promise.resolve([] as Policy[]),
     projectId
-      ? loadPlatformConnectorRules(projectId, KORTIX_CONNECTOR_SLUG, setName)
+      ? loadPlatformConnectorRules(projectId, KORTIX_CONNECTOR_SLUG, setName, grant?.agent ?? null)
       : Promise.resolve({ connectorPolicies: [] as Policy[], setPolicies: setName ? null : undefined }),
     sessionTrust(c.get('sessionId') as string),
   ]);

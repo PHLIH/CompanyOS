@@ -291,3 +291,6 @@ export { type DefaultMode, type ProjectPolicySpec, extractProjectPolicies, proje
 
 // One QualiLoop test turn against the real agent (consumed by ../qualiloop).
 export { runQualiloopTurn, QualiloopTurnError } from './qualiloop/turn';
+
+// The accounts an agent reaches on many connectors at once (consumed by ../connectors/agent-access-view).
+export { listEntitledConnectorConnectionsBatch } from './lib/session-connector-bindings';

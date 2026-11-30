@@ -291,6 +291,9 @@ export interface GatewayDeps {
    *  connector defines no such set: the call is blocked. A deps without this
    *  loader blocks every call that names a set. */
   loadPolicySet?(connectorId: string, name: string): Promise<Policy[] | null>;
+  /** The rule set a call runs under once its account is known: an agent given
+   *  accounts (`agent_connector_access`) runs each under its own set. */
+  policySetForAccount?(slug: string, connectionId: string | null): CallPolicySet | null;
   /** Project-scoped policies (fully-qualified patterns over <slug>.<path>). */
   loadProjectPolicies?(projectId: string): Promise<Policy[]>;
   /** Project's policy.default_mode setting (risk | allow_all). Defaults to allow_all. */
@@ -982,6 +985,12 @@ export async function handleCall(deps: GatewayDeps, input: CallInput): Promise<C
       : 'connector_disabled';
     await audit(deps, input, null, 'denied', null, { reason });
     return { status: 'denied', reason };
+  }
+
+  // The account is resolved now: its rule set decides (the caller's set for
+  // an agent with no access rows, so nothing changes for it).
+  if (deps.policySetForAccount) {
+    input = { ...input, policySet: deps.policySetForAccount(resolved.slug, connector.connectionId ?? null) };
   }
 
   const action = await deps.loadAction(connector.connectorId, input.actionPath, connector.provider);

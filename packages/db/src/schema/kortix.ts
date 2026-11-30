@@ -4340,6 +4340,16 @@ export const kortixApiKeys = kortixSchema.table(
  * so it's never re-declared. `permissions`/`connectors` are `"all"` (everything,
  * capped at the launching user) or an explicit list; `[]` = deny.
  */
+/** One account an agent may run a connector as, and the rule set for it. */
+export interface AgentConnectorAccessEntry {
+  slug: string;
+  /** Null for a connector with no account (Kortix, Kortix Toolbox). */
+  connectionId: string | null;
+  /** Null = the connector's base rules. */
+  policySet: string | null;
+  isDefault: boolean;
+}
+
 export interface AgentGrant {
   agent: string;
   /** Kortix permissions: the `project.*` IAM actions this agent may exercise
@@ -4369,6 +4379,14 @@ export interface AgentGrant {
    *  not define blocks that connector (`policy_set_missing`). Read through
    *  `agentPolicySet` (apps/api iam/agent-scope.ts). JSON only, no column. */
   policySets?: Record<string, string>;
+  /**
+   * The agent's access rows (`agent_connector_access`): per connector, the
+   * accounts it may run as, each with its rule set. Joined onto the grant
+   * when the grant is resolved, never authored in kortix.yaml. A connector
+   * listed here is granted whatever `connectors` says; its calls run only as
+   * these accounts. Read through apps/api `connectors/agent-access.ts`.
+   */
+  connectorAccess?: AgentConnectorAccessEntry[];
   /**
    * PROVENANCE — which manifest this grant was derived from. Stamped by the
    * resolver (`projects/lib/secret-grant.ts`) and read by the re-mint policy
@@ -8485,6 +8503,56 @@ export const connectorPolicySets = kortixSchema.table(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.connectorId, table.name] })],
+);
+
+/**
+ * What an agent may do on a connector: one row per account it may use, each
+ * with the rule set that governs calls made as that account. A connector
+ * with no account (Kortix, Kortix Toolbox) has one row with no account.
+ *
+ * An agent with rows for a connector uses only those accounts: a call names
+ * one, or runs as the default row. The rule set of the account the call runs
+ * as decides it (null = the connector's base rules). An agent with no rows
+ * for a connector keeps the kortix.yaml grant (`agents.<a>.connectors`,
+ * `policy_sets`) and the accounts' own sharing.
+ */
+export const agentConnectorAccess = kortixSchema.table(
+  'agent_connector_access',
+  {
+    accessId: uuid('access_id').defaultRandom().primaryKey(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    agentName: text('agent_name').notNull(),
+    connectorId: uuid('connector_id')
+      .notNull()
+      .references(() => connectors.connectorId, { onDelete: 'cascade' }),
+    connectionId: uuid('connection_id'),
+    /** A set the connector defines (`connector_policy_sets.name`); null = base rules. */
+    policySet: text('policy_set'),
+    isDefault: boolean('is_default').default(false).notNull(),
+    grantedBy: uuid('granted_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('agent_connector_access_account_uq')
+      .on(table.projectId, table.agentName, table.connectionId)
+      .where(sql`${table.connectionId} IS NOT NULL`),
+    uniqueIndex('agent_connector_access_no_account_uq')
+      .on(table.projectId, table.agentName, table.connectorId)
+      .where(sql`${table.connectionId} IS NULL`),
+    uniqueIndex('agent_connector_access_default_uq')
+      .on(table.projectId, table.agentName, table.connectorId)
+      .where(sql`${table.isDefault}`),
+    index('agent_connector_access_connector_idx').on(table.connectorId),
+    index('agent_connector_access_connection_idx').on(table.connectionId),
+    foreignKey({
+      columns: [table.connectionId],
+      foreignColumns: [connectorConnections.connectionId],
+      name: 'agent_connector_access_connection_fk',
+    }).onDelete('cascade'),
+  ],
 );
 
 /**

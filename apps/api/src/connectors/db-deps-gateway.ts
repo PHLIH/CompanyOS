@@ -1,4 +1,5 @@
 /** DB-backed GatewayDeps for one principal (makeDbGatewayDeps) and the approval carry-over reads it uses. */
+import { callPolicySetOf } from './principal-access';
 import {
   accountTokens,
   connectionCredentials,
@@ -778,6 +779,7 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
       resolveEmailApiKey(await emailOwnKeyForInbox(projectId, inboxId)),
     loadPolicies: loadConnectorPoliciesFor,
     loadPolicySet: loadConnectorPolicySetFor,
+    policySetForAccount: (slug, connectionId) => callPolicySetOf(principal, slug, connectionId),
     loadProjectPolicies: loadProjectPoliciesFor,
     loadDefaultMode: loadDefaultModeFor,
     sessionTrust,

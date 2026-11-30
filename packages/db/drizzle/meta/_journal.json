@@ -1898,6 +1898,13 @@
       "when": 1795869804149,
       "tag": "20261128124324_session_group_memory_update_lease",
       "breakpoints": true
+    },
+    {
+      "idx": 271,
+      "version": "7",
+      "when": 1796000883196,
+      "tag": "20261130010803_agent_connector_access",
+      "breakpoints": true
     }
   ]
 }
