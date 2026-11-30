@@ -86,12 +86,13 @@ describe('registry grants — subagents, commands, extensions', () => {
       ['weekly-report', 'Write the weekly report.'],
     ]);
     expect(options.extensions.map((o) => o.id)).toEqual(['audit']);
-    // A subagent is a declared, enabled agent with mode subagent or all — never the agent itself.
+    // A subagent is any declared, enabled agent (primary ones too, D7) — never the agent itself.
     expect(options.subagents.map((o) => [o.id, o.description])).toEqual([
       ['helper', undefined],
       ['researcher', 'Looks things up.'],
     ]);
     expect(registryGrantOptions({ manifest_raw: manifest, agents }, 'helper').subagents.map((o) => o.id)).toEqual([
+      'lead',
       'researcher',
     ]);
   });

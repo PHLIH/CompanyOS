@@ -1,7 +1,7 @@
 'use client';
 
 import { ApiError, type ProjectSpace } from '@kortix/sdk';
-import { useCreateProjectSpace, useFeatureFlag, usePrivateChannelsAvailable, useUpdateProjectSpace } from '@kortix/sdk/react';
+import { useCreateProjectSpace, usePrivateChannelsAvailable, useUpdateProjectSpace } from '@kortix/sdk/react';
 import { spaceSlug } from '@kortix/shared';
 import { LockSimpleIcon } from '@phosphor-icons/react';
 import { useId, useState, type ReactNode } from 'react';
@@ -56,11 +56,14 @@ export function CreateChannelDialog({
   open,
   onOpenChange,
   space,
+  initialName,
 }: {
   projectId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   space?: ProjectSpace;
+  /** A new channel opens with this name typed in (the "Add a channel" search). */
+  initialName?: string;
 }) {
   const t = useTranslations('spaces.create');
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
@@ -75,19 +78,19 @@ export function CreateChannelDialog({
   const [isPrivate, setIsPrivate] = useState(false);
   // "Private" shows only where the server allows it.
   const privateAvailable = usePrivateChannelsAvailable(projectId).data === true;
-  // Spaces (`chat`): a new space opens with its details and "Add members", where its agents and people are picked.
-  const spacesUi = useFeatureFlag(projectId, 'chat').enabled;
   const [error, setError] = useState<NameError | null>(null);
 
   // A rename opens on the channel's current name and description (set while
   // rendering, the moment it opens, so the first frame already shows them).
-  const fillFor = open && space ? space.space_id : null;
+  const fillFor = open && space ? space.space_id : open && initialName ? `new:${initialName}` : null;
   const [filledFor, setFilledFor] = useState<string | null>(null);
   if (fillFor !== filledFor) {
     setFilledFor(fillFor);
     if (space && fillFor) {
       setName(space.name);
       setDescription(space.description ?? '');
+    } else if (initialName && fillFor) {
+      setName(initialName);
     }
   }
 
@@ -136,7 +139,8 @@ export function CreateChannelDialog({
       successToast(t('created'));
       // On a phone the dialog opens from the sidebar sheet: close it so the channel shows.
       sidebar?.setOpenMobile(false);
-      router.push(spacesUi ? `${href}?details=add` : href);
+      // The new channel opens on its intro, whose Add agent and Add people cards are the next step (Buzz: no add-members step).
+      router.push(href);
     };
     if (space) {
       update.mutate(

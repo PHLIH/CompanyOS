@@ -56,6 +56,9 @@ export {
 export { ProjectSessionsView } from './sessions/project-sessions-view';
 export { SpaceView, type SpaceFile, type SpaceFolder, type SpaceTarget, type SpaceViewProps } from './spaces/space-view';
 export { AgentChatView } from './spaces/agent-chat-view';
+export { ChannelsInbox } from './channels/channels-inbox';
+export { NewMessage } from './channels/new-message';
+export { ChannelSearchGroups, useChannelSearchResults } from './channels/channel-search';
 export { isHtmlPath } from './spaces/space-tab-list';
 export { ChannelGlyph } from './spaces/channel-glyph';
 export { agentLabel } from './spaces/space-timeline';

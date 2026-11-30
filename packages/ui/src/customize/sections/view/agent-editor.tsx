@@ -367,7 +367,9 @@ function registryEntries(manifest: Record<string, unknown>, key: 'commands' | 'e
 
 /**
  * The pick lists behind the registry grant pages. Subagents are the declared,
- * enabled agents with `mode` `subagent` or `all`, never the agent itself.
+ * enabled agents, never the agent itself: every mode may be started by an
+ * agent (`primary` = people call it and agents may start it, `subagent` =
+ * only agents, `all` = triggers and agents).
  * Commands and extensions are the root manifest's registries.
  * ponytail: names registered in an `imports:` file are not listed; a picked
  * one still shows as its own row. Read the merged registries from the API when
@@ -386,7 +388,7 @@ export function registryGrantOptions(
     // A manifest that does not parse lists nothing; the save path reports the error.
   }
   const subagents = config.agents
-    .filter((a) => a.name !== agentName && a.enabled !== false && (a.mode === 'subagent' || a.mode === 'all'))
+    .filter((a) => a.name !== agentName && a.enabled !== false)
     .map((a) => ({ id: a.name, label: a.name, description: a.description ?? undefined }))
     .sort((a, b) => a.id.localeCompare(b.id));
   return {

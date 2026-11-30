@@ -51,6 +51,12 @@ export interface UiRoutes {
   channel: (projectId: string, slug: string) => string;
   /** The caller's direct messages with one agent, by agent name (`chat` flag). */
   dm: (projectId: string, agentName: string) => string;
+  /** A direct message between people (`channels` flag), by its space id. */
+  direct: (projectId: string, spaceId: string) => string;
+  /** "New message": pick people, then the first send opens the DM (`channels` flag). */
+  newMessage: (projectId: string) => string;
+  /** The Channels inbox: mentions, thread replies, DMs, reactions (`channels` flag). */
+  channelsInbox: (projectId: string) => string;
   /** The project's Company memory (`chat` flag); a page is `?page=<page_id>`. */
   memory: (projectId: string) => string | null;
   /**
@@ -93,6 +99,9 @@ const DEFAULT_ROUTES = {
   admin: (p: string, path?: string) => `/workspaces/${p}/admin${path ? `/${path}` : ''}`,
   channel: (p: string, slug: string) => `/workspaces/${p}/c/${slug}`,
   dm: (p: string, agentName: string) => `/workspaces/${p}/dm/${encodeURIComponent(agentName)}`,
+  direct: (p: string, spaceId: string) => `/workspaces/${p}/d/${encodeURIComponent(spaceId)}`,
+  newMessage: (p: string) => `/workspaces/${p}/d/new`,
+  channelsInbox: (p: string) => `/workspaces/${p}/activity`,
   memory: (p: string) => `/workspaces/${p}/memory`,
   // The workspace Review queue has its own page.
   review: (p: string) => `/workspaces/${p}/review`,

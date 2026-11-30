@@ -62,7 +62,7 @@ export function MentionChip({ mention, label, self, onOpen }: { mention: Mention
       className={cn(
         'inline-flex items-baseline gap-0.5 rounded-sm px-1 align-baseline font-medium whitespace-nowrap',
         'transition-colors duration-fast',
-        self ? 'bg-kortix-blue/15 text-foreground hover:bg-kortix-blue/25' : 'bg-primary/[0.08] text-foreground hover:bg-foreground/10',
+        self ? 'bg-kortix-blue/15 text-foreground' : 'bg-primary/[0.08] text-foreground hover:bg-foreground/10',
         !onOpen && 'cursor-default',
       )}
     >
@@ -105,7 +105,7 @@ export const MessageText = memo(function MessageText({
   );
   if (large) {
     return (
-      <p className={cn('text-4xl leading-tight', className)}>
+      <p className={cn('text-2xl leading-tight', className)}>
         {text.trim()}
         {edited ? <EditedMark label={t('edited')} hint={t('editedHint')} /> : null}
       </p>

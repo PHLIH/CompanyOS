@@ -23,6 +23,9 @@ import { type CompletionItem, type EmojiEntry, rankEmoji, rankMentions } from '.
 import { ChannelMentionNode } from './mention-node';
 import { docToText, textToDoc } from './serialize';
 
+/** The markdown a formatting shortcut wraps the selection in. */
+const MARKS: Record<string, string> = { b: '**', i: '_', e: '`', 'shift+x': '~~' };
+
 /** Draft saves wait this long after the last keystroke. */
 const DRAFT_SAVE_MS = 400;
 
@@ -180,6 +183,15 @@ export const ChannelComposer = forwardRef<ChannelComposerHandle, ChannelComposer
     (view: EditorView, event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229) return false;
       if (ownsKeys.current > 0 && ['Enter', 'Tab', 'ArrowUp', 'ArrowDown'].includes(event.key)) return false;
+      // Markdown marks around the selection: ⌘B bold, ⌘I italic, ⌘E code, ⌘⇧X strikethrough.
+      const mod = event.metaKey || event.ctrlKey;
+      const mark = mod ? MARKS[`${event.shiftKey ? 'shift+' : ''}${event.key.toLowerCase()}`] : undefined;
+      if (mark) {
+        event.preventDefault();
+        const { from, to } = view.state.selection;
+        view.dispatch(view.state.tr.insertText(mark, to).insertText(mark, from));
+        return true;
+      }
       if (event.key === 'Enter' && !event.shiftKey && !event.repeat) {
         event.preventDefault();
         submitRef.current();

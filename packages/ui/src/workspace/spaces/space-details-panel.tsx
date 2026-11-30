@@ -1,28 +1,14 @@
 'use client';
 
 import type { ProjectSpace, ProjectSpaceMember } from '@kortix/sdk';
-import {
-  qk,
-  useFeatureFlag,
-  useProjectConfig,
-  useProjectSpaceMembers,
-  useProjectSpaceProactive,
-  useProjectTriggers,
-  useSetProjectSpaceProactive,
-  useUpdateProjectSpace,
-} from '@kortix/sdk/react';
-import { DotsThreeIcon, GearSixIcon, LightningIcon, LockSimpleIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useProjectConfig, useProjectSpaceMembers, useUpdateProjectSpace } from '@kortix/sdk/react';
+import { DotsThreeIcon, GearSixIcon, LockSimpleIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { type ReactNode, useState } from 'react';
 
-import { describeWhen, triggerName } from '../../customize/triggers/schedule/schedule-copy';
-import { TriggerComposer } from '../../customize/triggers/schedule/trigger-composer';
-import { useTriggerControls } from '../../customize/triggers/schedule/trigger-controls';
 import { useTranslations } from '../../i18n';
 import { Close } from '../../icons/close';
 import { AgentMark } from '../../internal/components/agent-mark';
 import { cn } from '../../lib/utils';
-import { triggerHref } from '../../internal/lib/capability-tab-routes';
 import { Button } from '../../primitives/button';
 import {
   DropdownMenu,
@@ -33,8 +19,6 @@ import {
 } from '../../primitives/dropdown-menu';
 import Hint from '../../primitives/hint';
 import { Label } from '../../primitives/label';
-import { Switch } from '../../primitives/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../primitives/tabs';
 import { errorToast, successToast } from '../../primitives/toast';
 import { UserAvatar } from '../../primitives/user-avatar';
 import { UiLink as Link, useUiViewer } from '../../providers/ui-provider';
@@ -47,9 +31,8 @@ import { agentLabel } from './space-timeline';
 /**
  * A space's details, on the right of the space (flag `chat`), opened from its
  * name in the header: its tile, name and description, then underline tabs.
- * Members: Agents (the default first) and People, each with its own "Add".
- * Routines: the routines that post here, and Proactive (flag
- * `spaces_proactive`). An agent's chat (a DM) passes its own tabs as `body`.
+ * Agents (the default first) and People, each with its own "Add".
+ * An agent's chat (a DM) passes its own tabs as `body`.
  * The rarer settings (make private, leave, archive, member menus) stay in
  * the full settings dialog: the gear in the panel header opens it.
  */
@@ -80,8 +63,6 @@ export function SpaceDetailsPanel({
   const t = useTranslations('spaces.panel');
   const channel = space.kind === 'channel' ? space : null;
   const dm = space.kind === 'dm';
-  // "View all members" opens on Members; an agent's chat has only Routines.
-  const [tab, setTab] = useState<'members' | 'routines'>(dm ? 'routines' : 'members');
   const editable = space.can_edit !== false;
   const members = useProjectSpaceMembers(projectId, channel?.space_id);
   const canAdd = !!channel && (members.data?.can_add === true || editable);
@@ -135,31 +116,12 @@ export function SpaceDetailsPanel({
           </p>
         </div>
 
-        {body ?? (
-          <Tabs value={tab} onValueChange={(value) => setTab(value as 'members' | 'routines')} className="gap-0">
-            {/* An agent's chat (a DM) has one agent and one person: no Members tab. */}
-            <TabsList type="underline" size="sm" className="border-border w-full shrink-0 justify-start gap-4 border-b px-5">
-              {dm ? null : (
-                <TabsTrigger value="members" className="w-fit flex-none">
-                  {t('members')}
-                </TabsTrigger>
-              )}
-              <TabsTrigger value="routines" className="w-fit flex-none">
-                {t('routines')}
-              </TabsTrigger>
-            </TabsList>
-            {dm ? null : (
-              <TabsContent value="members" className="space-y-6 px-3 py-4">
-                <AgentsSection projectId={projectId} space={space} editable={!!channel && editable} />
-                <PeopleSection projectId={projectId} space={space} members={members.data?.members} onAdd={canAdd ? () => setAdding(true) : undefined} />
-              </TabsContent>
-            )}
-            <TabsContent value="routines" className="space-y-6 px-3 py-4">
-              <SpaceRoutines projectId={projectId} space={space} />
-              <ProactiveSection projectId={projectId} space={space} />
-            </TabsContent>
-          </Tabs>
-        )}
+        {body ?? (dm ? null : (
+          <div className="space-y-6 px-3 py-4">
+            <AgentsSection projectId={projectId} space={space} editable={!!channel && editable} />
+            <PeopleSection projectId={projectId} space={space} members={members.data?.members} onAdd={canAdd ? () => setAdding(true) : undefined} />
+          </div>
+        ))}
       </div>
       {channel ? (
         <AddChannelMembersDialog projectId={projectId} space={channel} open={adding} onOpenChange={setAdding} />
@@ -374,133 +336,6 @@ function PeopleSection({
           tag={person.is_viewer ? t('you') : null}
         />
       ))}
-    </Section>
-  );
-}
-
-/**
- * The routines that post into this space (the project's triggers with this
- * `space_id`), and "Add routine". A private channel takes none: the API
- * refuses a trigger into it. The agent settings tabs show the same list for
- * the agent's chat.
- */
-export function SpaceRoutines({
-  projectId,
-  space,
-}: {
-  projectId: string;
-  space: Pick<ProjectSpace, 'space_id' | 'kind'> & Partial<Pick<ProjectSpace, 'visibility' | 'dm_agent_name'>>;
-}) {
-  const t = useTranslations('spaces.panel');
-  const queryClient = useQueryClient();
-  const listing = useProjectTriggers(projectId);
-  const controls = useTriggerControls(projectId);
-  const [creating, setCreating] = useState(false);
-  const routines = listing.data?.triggers.filter((trigger) => trigger.space_id === space.space_id) ?? [];
-  const privateChannel = space.kind === 'channel' && space.visibility === 'private';
-  const canAdd = controls.canCreate && !privateChannel;
-  const add = canAdd ? (
-    <>
-      <AddButton label={t('addRoutine')} onClick={() => setCreating(true)} />
-      <TriggerComposer
-        projectId={projectId}
-        open={creating}
-        onOpenChange={setCreating}
-        initialSpace={{ spaceId: space.space_id, kind: space.kind }}
-        // A DM-backed space runs its one agent (the API rejects any other).
-        initialAgent={space.kind === 'dm' ? space.dm_agent_name : null}
-        onCreated={() => {
-          setCreating(false);
-          void queryClient.invalidateQueries({ queryKey: qk.project.triggers(projectId) });
-        }}
-      />
-    </>
-  ) : null;
-  return (
-    <Section title={t('routines')} add={add}>
-      {routines.map((trigger) => (
-        <Row
-          key={trigger.slug}
-          avatar={<LightningIcon className="text-muted-foreground size-4" />}
-          name={triggerName(trigger)}
-          tag={describeWhen(trigger)}
-          href={triggerHref(projectId, trigger.slug)}
-        />
-      ))}
-      {privateChannel && routines.length === 0 ? (
-        <li className="text-muted-foreground px-2 py-1 text-xs text-pretty">{t('routinesPrivate')}</li>
-      ) : null}
-    </Section>
-  );
-}
-
-/** The browser's IANA zone, for the daily brief; UTC when it has none. */
-function browserTimeZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  } catch {
-    return 'UTC';
-  }
-}
-
-/** One switch row: the name, a muted line under it, the switch at the end. */
-function SwitchRow({
-  label,
-  hint,
-  checked,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  hint: string;
-  checked: boolean;
-  disabled: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <li className="flex min-h-9 items-center gap-2.5 px-2 py-1">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm">{label}</p>
-        <p className="text-muted-foreground text-xs text-pretty">{hint}</p>
-      </div>
-      <Switch checked={checked} onCheckedChange={onChange} disabled={disabled} aria-label={label} className="shrink-0" />
-    </li>
-  );
-}
-
-/**
- * Proactive (flag `spaces_proactive`): the space's watcher reads what happens
- * here and writes only when it matters; the daily brief adds one summary at
- * 9:00. Only the space's creator, a project manager or the DM's owner may
- * change them (`can_edit`); everyone else sees the state.
- */
-function ProactiveSection({ projectId, space }: { projectId: string; space: ProjectSpace }) {
-  const t = useTranslations('spaces.panel');
-  const flag = useFeatureFlag(projectId, 'spaces_proactive');
-  const settings = useProjectSpaceProactive(projectId, space.space_id, { enabled: flag.enabled });
-  const update = useSetProjectSpaceProactive(projectId, space.space_id);
-  if (!flag.enabled || !settings.data) return null;
-  const { enabled, daily_brief: dailyBrief, can_edit: canEdit } = settings.data;
-  const save = (input: Parameters<typeof update.mutate>[0]) =>
-    update.mutate(input, { onError: () => errorToast(t('proactiveFailed')) });
-  return (
-    <Section title={t('proactive')}>
-      <SwitchRow
-        label={t('proactiveWatch')}
-        hint={t('proactiveWatchHint')}
-        checked={enabled}
-        disabled={!canEdit || update.isPending}
-        onChange={(next) => save({ enabled: next })}
-      />
-      {enabled ? (
-        <SwitchRow
-          label={t('proactiveBrief')}
-          hint={t('proactiveBriefHint')}
-          checked={dailyBrief}
-          disabled={!canEdit || update.isPending}
-          onChange={(next) => save(next ? { daily_brief: true, brief_timezone: browserTimeZone() } : { daily_brief: false })}
-        />
-      ) : null}
     </Section>
   );
 }

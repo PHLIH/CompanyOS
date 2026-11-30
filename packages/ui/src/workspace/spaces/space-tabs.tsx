@@ -227,7 +227,7 @@ export function AddTabMenu({
   const full = tabs.length >= SPACE_TABS_MAX;
   const name = space ? (space.kind === 'channel' ? space.slug : space.dm_agent_name) : null;
   const ownFolder = space
-    ? name
+    ? name && space.kind !== 'direct'
       ? spaceDriveFolders(space.kind, name, drive.data?.personalFolder ?? null, space.visibility === 'private' ? space.space_id : null)?.files ?? null
       : null
     : (ownFolderOverride ?? null);

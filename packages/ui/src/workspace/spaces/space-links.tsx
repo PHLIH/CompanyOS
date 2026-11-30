@@ -59,7 +59,7 @@ import {
   linkTitle,
 } from './space-link-label';
 import { dayKind } from './space-timeline';
-import { Facet, FilterMenu, FilterSearch, type FilterToken, FilterTokens } from './space-threads-tab';
+import { Facet, FilterMenu, FilterSearch, type FilterToken, FilterTokens } from './space-filters';
 
 /** The API's limits: an http(s) URL of at most 2,048 characters, a title of at most 200. */
 const URL_MAX = 2048;

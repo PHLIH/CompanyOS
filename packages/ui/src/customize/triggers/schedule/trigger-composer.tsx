@@ -83,7 +83,6 @@ import {
   validate,
   withKind,
 } from './trigger-composer-logic';
-import { PostToField } from './post-to-field';
 import { TriggerOptions } from './trigger-options';
 import { useEventAppConnect } from './use-event-app-connect';
 import { WhenApp } from './when-app';
@@ -319,7 +318,6 @@ function ComposerForm({
             ...(draft.agent ? { agent: draft.agent } : {}),
             ...(draft.model ? { model: modelKeyToWire(draft.model) } : {}),
             session_access: draft.sessionAccess,
-            ...(draft.spaceId ? { space_id: draft.spaceId } : {}),
             ...(runCapFromInput(draft.maxRunsPerHour) ? { max_runs_per_hour: runCapFromInput(draft.maxRunsPerHour)! } : {}),
             ...(runCapFromInput(draft.maxRunsPerDay) ? { max_runs_per_day: runCapFromInput(draft.maxRunsPerDay)! } : {}),
             ...(draft.overlap !== 'default' ? { overlap: draft.overlap } : {}),
@@ -562,12 +560,6 @@ function ComposerForm({
               />
               <InlineError message={blockError('name') ?? nameError} />
             </div>
-            <PostToField
-              projectId={projectId}
-              draft={draft}
-              patch={patch}
-              baseAccess={initialDraft({}).sessionAccess}
-            />
             <div data-block="options">
               <TriggerOptions
                 projectId={projectId}

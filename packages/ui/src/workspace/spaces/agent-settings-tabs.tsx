@@ -38,7 +38,6 @@ import { errorToast } from '../../primitives/toast';
 import { UiLink as Link } from '../../providers/ui-provider';
 import { ModelSelector } from '../../session/models/model-selector';
 import { toggleGrant } from './agent-apps-grant';
-import { SpaceRoutines } from './space-details-panel';
 
 type AgentSettingsTab = 'general' | 'apps' | 'routines';
 
@@ -62,18 +61,12 @@ export function AgentSettingsTabs({ projectId, agent, spaceId }: { projectId: st
         <TabsTrigger value="apps" className="w-fit flex-none">
           {t('appsTab')}
         </TabsTrigger>
-        <TabsTrigger value="routines" className="w-fit flex-none">
-          {t('routines')}
-        </TabsTrigger>
       </TabsList>
       <TabsContent value="general" className="px-5 py-5">
         <AgentChatGeneral projectId={projectId} agent={agent} adminPath={adminPath} />
       </TabsContent>
       <TabsContent value="apps">
         <AgentChatApps projectId={projectId} name={agent.name} />
-      </TabsContent>
-      <TabsContent value="routines" className="px-3 py-4">
-        <SpaceRoutines projectId={projectId} space={{ space_id: spaceId, kind: 'dm', dm_agent_name: agent.name }} />
       </TabsContent>
     </Tabs>
   );

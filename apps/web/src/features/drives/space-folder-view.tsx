@@ -64,7 +64,8 @@ export function SpaceFolderView({
   }
   if (!drive.data) return null;
   const name = space.kind === 'channel' ? space.slug : space.dm_agent_name;
-  const folders = name ? spaceDriveFolders(space.kind, name, drive.data.personalFolder, space.visibility === 'private' ? space.space_id : null) : null;
+  // A DM between people has no Drive folder of its own (only a folder tab's path).
+  const folders = name && space.kind !== 'direct' ? spaceDriveFolders(space.kind, name, drive.data.personalFolder, space.visibility === 'private' ? space.space_id : null) : null;
   // A folder tab: the Drive folder its path names. Only the space's own folder is made on first open.
   if (path) {
     return (

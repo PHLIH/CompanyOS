@@ -8,8 +8,12 @@ import { useTranslations } from '../../i18n';
 import { useAccountMembers } from '../../internal/account-hub/use-account-members';
 import { useBillingAccountId } from '../../internal/stores/billing-account-context';
 import { useUiViewerId } from '../../providers/ui-provider';
-import { mentionSlug } from './space-mention-source';
 import { agentLabel } from './space-timeline';
+
+/** A display name as one `@` token, as the server reads it: `Ana Lima` → `ana-lima`. */
+export function mentionSlug(name: string): string {
+  return name.toLowerCase().trim().replace(/[^a-z0-9._@+-]+/g, '-').replace(/^-+|-+$/g, '');
+}
 
 /** One name a message may `@`-mention, and every token that names it. */
 export interface MentionName {

@@ -93,6 +93,7 @@ import {
 } from '@/features/workspace/workspace-palette';
 import { useAccountsList } from '@kortix/ui/internal/hooks/account/use-accounts-list';
 import { useDebounce } from '@kortix/ui';
+import { ChannelSearchGroups, useChannelSearchResults } from '@kortix/ui/workspace';
 import { useNewProjectSession } from '@kortix/ui/internal/hooks/projects/use-new-project-session';
 import { useLocalizedUiCatalog } from '@kortix/ui/i18n';
 import { useTranslations } from '@/i18n/use-translations';
@@ -1552,6 +1553,8 @@ export function CommandPalette() {
     return { channels, dms };
   }, [query, projectId, channelsOn, projectSpaces.data]);
   const sessionsHeading = channelsOn ? tPalette('threads') : 'Sessions';
+  // Channels v2 (`channels`): messages the person may read and people to message.
+  const channelSearch = useChannelSearchResults(projectId, debouncedQuery, open && channelsOn);
 
   const tFirstChat = useTranslations('firstChat');
   const firstChatPending = useFirstChatPending(projectId ?? '');
@@ -1767,6 +1770,7 @@ export function CommandPalette() {
     hasNavResults ||
     hasSessionResults ||
     hasSpaceResults ||
+    channelSearch.count > 0 ||
     hasMemoryResults ||
     hasWorkspaceResults ||
     hasSessionActionResults ||
@@ -2627,6 +2631,16 @@ export function CommandPalette() {
                       </CommandGroup>
                     )}
 
+
+                    {projectId ? (
+                      <ChannelSearchGroups
+                        results={channelSearch}
+                        onOpen={(href) => {
+                          router.push(href);
+                          close();
+                        }}
+                      />
+                    ) : null}
 
                     {hasSessionActionResults && (
                       <CommandGroup heading="Session" forceMount>

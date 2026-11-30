@@ -230,7 +230,7 @@ export function MessageList(props: MessageListProps) {
                 </li>
               ) : item.kind === 'new' ? (
                 <li data-new-line="" role="separator" aria-label={t('newMessages')} className="flex items-center gap-3 px-5 py-1">
-                  <span aria-hidden className="bg-kortix-blue/50 h-px flex-1" />
+                  <span aria-hidden className="bg-kortix-blue h-px flex-1" />
                   <span className="text-kortix-blue text-xs font-medium">{t('new')}</span>
                 </li>
               ) : (

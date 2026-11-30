@@ -96,8 +96,8 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
         continued ? 'py-0.5' : 'pt-2 pb-0.5',
         'hover:bg-hover',
         (selected || pinnedBar) && 'bg-hover',
-        editing && 'bg-kortix-yellow/10',
-        highlighted && 'bg-kortix-blue/10',
+        editing && 'bg-kortix-yellow/15',
+        highlighted && 'bg-kortix-blue/15',
         message.delivery === 'sending' && 'opacity-60',
       )}
     >
@@ -469,7 +469,7 @@ function ReactionPill({ reaction, onToggle, you }: { reaction: ReactionView; onT
         className={cn(
           'flex h-6 items-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-colors duration-fast',
           reaction.mine
-            ? 'border-kortix-blue/40 bg-kortix-blue/10 text-foreground hover:bg-kortix-blue/15'
+            ? 'border-kortix-blue bg-kortix-blue/15 text-foreground'
             : 'bg-muted/60 text-muted-foreground hover:bg-hover border-transparent',
         )}
       >
