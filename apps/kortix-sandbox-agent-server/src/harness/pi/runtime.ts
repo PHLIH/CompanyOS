@@ -41,10 +41,8 @@ import type { PiConfigReleases } from './config-release'
 import type { ExtensionStatus, InlineExtension, PiSession, RunnerRef } from './extensions/host'
 import { CODEMODE_TOOL, type CodemodeMode } from './codemode'
 import { SUBAGENT_SPEC_REQUIRED, TASK_STOP_TOOL, type KortixHost, type SpawnSessionInput, type SpawnSessionResult } from './extensions/subagents'
-import { AGENT_CHAT_NOTE } from './agent-chat'
 import { FRONT_AGENTS_TTL_MS, FRONT_PROMPT, FRONT_TOOLS, FRONT_WORKER_NOTE, fetchFrontAgents, frontAgentsSection, frontThreadFilesFrom, type FrontAgent, type FrontThreadFiles } from './front'
 import { WATCHER_PROMPT } from './watcher'
-import { frontSpaceAgentsFrom, frontSpaceRoster, frontSpaceRosterSection } from './front-space'
 import { cloudChildReport, cloudChildToolDetails, cloudSpawnSession, cloudStopChild, cloudSubagentApiFrom, routeSubagent, subagentContextFrom, type CloudSubagentApi, type SubagentContext } from './cloud-subagent'
 import { callApi, sessionPath, type ControlPlane } from './extensions/control-plane'
 import { messaging, MESSAGING_TOOLS } from './extensions/messaging'
@@ -282,8 +280,6 @@ export interface PromptInput {
   system?: string
   /** The thread's files in this box (`thread_files`, set only by the API): a router's worker prompts name them (front.ts). */
   threadFiles?: FrontThreadFiles
-  /** The thread's space agents (`space_agents`, set only by the API): a router routes only to them (front-space.ts). */
-  spaceAgents?: string[]
   /** `noReply`: the message joins the conversation, no turn runs. */
   noReply?: boolean
   /**
@@ -357,7 +353,6 @@ export function parsePromptBody(raw: unknown): PromptInput {
   if (text.join('').trim().length === 0 && files.length === 0) throw new PromptRejected('prompt has no content')
   // Malformed thread files are dropped, never a refusal: they only add paths to a router's hand-offs.
   const threadFiles = frontThreadFilesFrom(body.thread_files)
-  const spaceAgents = frontSpaceAgentsFrom(body.space_agents)
   return {
     ...(typeof body.messageID === 'string' ? { messageID: body.messageID } : {}),
     text: text.join(''),
@@ -368,7 +363,6 @@ export function parsePromptBody(raw: unknown): PromptInput {
     ...(typeof body.variant === 'string' ? { variant: body.variant } : {}),
     ...(typeof body.system === 'string' ? { system: body.system } : {}),
     ...(threadFiles ? { threadFiles } : {}),
-    ...(spaceAgents ? { spaceAgents } : {}),
     ...(body.noReply === true ? { noReply: true } : {}),
   }
 }
@@ -627,8 +621,6 @@ export class PiRuntime {
   private frontAgents: FrontAgent[] | null = null
   /** The thread's files, from the newest prompt that carried them: a notice turn keeps the last. */
   private threadFiles: FrontThreadFiles | null = null
-  /** The thread's space agents, from the newest prompt that carried them; null outside a space or from an older API. */
-  private spaceAgents: string[] | null = null
   /** When the roster was last read (ms, `now()`); 0 = never. */
   private frontAgentsReadAt = 0
   /** The roster read in flight, if any. */
@@ -1627,8 +1619,6 @@ export class PiRuntime {
       agent.state.thinkingLevel = this.thinkingLevel(turn.input.variant ?? this.compiledAgent()?.variant)
       this.turnSystem = turn.input.system ?? null
       if (turn.input.threadFiles) this.threadFiles = turn.input.threadFiles
-      // A worker's notice carries none: the space's list stays the one of the person's last message.
-      if (turn.input.spaceAgents) this.spaceAgents = turn.input.spaceAgents
       if (this.subagentContext.front) await this.refreshFrontAgents()
       // pi's prompt path: `input` and `before_agent_start` handlers, extension commands, `/skill:` and templates.
       const images = await this.images(turn.input)
@@ -2263,9 +2253,6 @@ export class PiRuntime {
       // The router (front.ts): every `agent` call reaches one named worker, as an agent of its roster.
       frontRouter: () => {
         if (!this.subagentContext.front) return null
-        // Inside a space, only its agents (front-space.ts); else the project's roster.
-        const space = frontSpaceRoster(this.frontAgents, this.spaceAgents)
-        if (space) return { agents: space.agents.map((agent) => agent.name), files: this.threadFiles, spaceDefault: space.defaultAgent }
         return { agents: this.frontAgents?.map((agent) => agent.name) ?? null, files: this.threadFiles }
       },
       currentAgentName: () => this.agentName,
@@ -2943,7 +2930,6 @@ export class PiRuntime {
     // People write to the root; a subagent's task comes from its parent agent.
     if (!child) parts.push(PROMPT_AUTHOR_SECTION)
     if (!child && this.subagentContext.frontThread) parts.push(FRONT_WORKER_NOTE)
-    if (!child && this.subagentContext.agentChat) parts.push(AGENT_CHAT_NOTE)
     return parts.join('\n\n')
   }
 
@@ -2952,10 +2938,9 @@ export class PiRuntime {
    * read is bounded (FRONT_AGENTS_TIMEOUT_MS); a failed read keeps the last
    * roster and tries again next turn.
    */
-  /** The router's roster section: the space's agents inside a space, else the project's. */
+  /** The router's roster section: the project's agents. */
   private frontRosterSection(): string {
-    const space = frontSpaceRoster(this.frontAgents, this.spaceAgents)
-    return space ? frontSpaceRosterSection(space) : frontAgentsSection(this.frontAgents)
+    return frontAgentsSection(this.frontAgents)
   }
 
   private refreshFrontAgents(): Promise<void> {

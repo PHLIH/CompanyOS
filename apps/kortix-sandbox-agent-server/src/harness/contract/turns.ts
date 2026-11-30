@@ -31,11 +31,6 @@ export interface RuntimePromptInput {
    */
   threadFiles?: unknown
   /**
-   * The thread's space agents (`space_agents`, `chat`): the API sets it; a
-   * router routes only to them (harness/pi/front-space.ts).
-   */
-  spaceAgents?: unknown
-  /**
    * The person who wrote this prompt (`author`, KRTX-5121): the API sets it,
    * its proxy drops a client's value. The model reads the name above the
    * message (harness/pi/prompt-author.ts). Absent when no person wrote it.

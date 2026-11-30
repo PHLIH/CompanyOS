@@ -97,7 +97,7 @@ export const FRONT_PROMPT = [
 export interface FrontAgent {
   name: string
   description?: string
-  /** The project's default agent (`config.default_agent`): a space with no agents routes to it (front-space.ts). */
+  /** The project's default agent (`config.default_agent`). */
   isDefault?: boolean
 }
 
@@ -117,7 +117,7 @@ export interface FrontRouter {
   agents: readonly string[] | null
   /** The thread's files; null or absent when the API sent none. */
   files?: FrontThreadFiles | null
-  /** Inside a space (front-space.ts): `agents` is the whole roster, My Kortix included only when the space has it, and this is its default. */
+  /** Inside a space: `agents` is the whole roster and this is its default. The API no longer sends a space roster (channels v2). */
   spaceDefault?: string | null
 }
 

@@ -74,7 +74,6 @@ function toPrompt(input: RuntimePromptInput): PromptInput | HarnessTurnResponse 
       ...(input.noReply ? { noReply: true } : {}),
       ...(input.system ? { system: input.system } : {}),
       ...(input.threadFiles ? { thread_files: input.threadFiles } : {}),
-      ...(input.spaceAgents ? { space_agents: input.spaceAgents } : {}),
     })
     // Read here, never by `parsePromptBody`: the `prompt_async` route parses its body with it, and
     // apps/api's proxy drops a client's `author` on the Kortix prompt route only.
