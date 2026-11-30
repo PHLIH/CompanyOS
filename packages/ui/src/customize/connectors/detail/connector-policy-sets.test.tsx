@@ -48,7 +48,7 @@ describe('ConnectorPolicySetBar', () => {
     const markup = render(null);
     expect(markup).toContain('role="tablist"');
     const tabs = [...markup.matchAll(/role="tab"[^>]*>(.*?)<\/button>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, ''));
-    expect(tabs).toEqual(['Base rules', 'Read only · 1 agent', 'Outreach · 0 agents']);
+    expect(tabs).toEqual(['Default rules', 'Read only · 1 agent', 'Outreach · 0 agents']);
     expect(markup).toContain('title="read_only"');
     expect(markup).toContain('1 rule');
     expect(markup).toContain('New rule set');

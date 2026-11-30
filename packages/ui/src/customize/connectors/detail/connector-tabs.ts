@@ -37,7 +37,7 @@ export const CONNECTOR_TAB_LABEL_KEY: Record<ConnectorTab, string> = {
  * - The computer connector is built in: nothing to configure and it cannot be
  *   removed, so it has no Settings.
  * - Kortix and Kortix Toolbox (`isBuiltInConnector`) act as their caller: no
- *   Accounts and no Settings. They open on Tools & rules.
+ *   Accounts and no Settings. They open on Rules.
  */
 export function connectorTabs(
   connector: AdminConnector,

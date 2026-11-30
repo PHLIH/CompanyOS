@@ -6312,7 +6312,7 @@ const catalog = {
       "text2def58884d12": "When {app} sends an event, {agent} runs your instruction.",
       "text69de76117f00": "Pick the App that sends the event.",
       "text7c0a91e5b3d2": "Unclassified tools",
-      "text9d2b6f0c41ae": "Tools & rules",
+      "text9d2b6f0c41ae": "Rules",
       "openThreadAction": "Open thread",
       "untitledThread": "Untitled thread",
       "text73738b374f4b": "Workspace admin",
@@ -8873,7 +8873,7 @@ const catalog = {
   },
   "connectorPolicySets": {
     "rulesFor": "Rules for",
-    "baseRules": "Base rules",
+    "baseRules": "Default rules",
     "edit": "Edit rule set",
     "delete": "Delete rule set",
     "deleteInUse": "Used by {agents}. Give those agents another rule set first.",
@@ -9828,7 +9828,7 @@ const catalog = {
   "agentCapabilities": {
     "skillsTitle": "Skills",
     "skillsDescription": "Each skill this agent may load. Built-in skills come with Kortix.",
-    "toolsTitle": "Tools",
+    "toolsTitle": "Sandbox tools",
     "toolsDescription": "Each tool this agent may call. A tool that is off is not offered to the model.",
     "extensionsTitle": "Extensions",
     "extensionsDescription": "Code that runs inside every session of this agent.",
@@ -11146,7 +11146,7 @@ const catalog = {
     "pickAgent": "Choose an agent",
     "loadFailed": "Could not load access.",
     "retry": "Retry",
-    "baseRules": "Base rules",
+    "baseRules": "Default rules",
     "runsAsCaller": "the agent itself",
     "problem_no_account": "No account",
     "problem_ask_each_time": "Asks which account",
@@ -11186,7 +11186,31 @@ const catalog = {
     "saved": "{count, plural, one {Rule saved.} other {# rules saved.}}",
     "switchTitle": "{count, plural, one {Discard # unsaved change?} other {Discard # unsaved changes?}}",
     "switchBody": "Another rule set opens. Save first to keep what you changed here.",
-    "discardAndSwitch": "Discard and switch"
+    "discardAndSwitch": "Discard and switch",
+    "filterLabel": "Show",
+    "filterAll": "All",
+    "filterAsk": "Ask · {count}",
+    "filterBlock": "Blocked · {count}",
+    "filterSet": "Set here"
+  },
+  "connectorTable": {
+    "label": "Connectors",
+    "connector": "Connector",
+    "accounts": "Accounts",
+    "tools": "Tools",
+    "agents": "Agents with access",
+    "status": "Status",
+    "builtIn": "Built in",
+    "runsAsCaller": "Runs as the caller",
+    "accountCount": "{count, plural, one {# account} other {# accounts}}",
+    "toolCount": "{count, plural, one {# tool} other {# tools}}",
+    "none": "None",
+    "everyAgent": "Every agent",
+    "ready": "Ready",
+    "addConnector": "Add connector",
+    "addConnectorDescription": "Search the apps Kortix connects to, or connect your own by URL.",
+    "otherWays": "Other ways",
+    "workspaceRules": "Workspace rules"
   }
 };
 

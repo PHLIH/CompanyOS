@@ -162,7 +162,7 @@ export function ConnectorSettings({
 
       {/* The only path to a second profile of this app. Most people want
           another account (Accounts) or different rules per agent (a rule set
-          on Tools & rules), so the row says that first. */}
+          on Rules), so the row says that first. */}
       {!isChannel && !isComputer ? (
         <div className="bg-popover rounded-md border px-4 py-3">
           <div className="flex items-center justify-between gap-4">

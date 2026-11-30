@@ -20810,7 +20810,7 @@
       "textd529a06f471c": "Resend erstellt dieses Präfix, sofern verfügbar, zum Beispiel",
       "text51cfb12fffdd": "Eingehende E-Mail empfangen",
       "text7c0a91e5b3d2": "Nicht eingestufte Tools",
-      "text9d2b6f0c41ae": "Tools & Regeln",
+      "text9d2b6f0c41ae": "Regeln",
       "openThreadAction": "Thread öffnen",
       "untitledThread": "Thread ohne Titel",
       "text314ae71b8c8d": "Artefakte",
@@ -25509,7 +25509,7 @@
   },
   "connectorPolicySets": {
     "rulesFor": "Regeln für",
-    "baseRules": "Basisregeln",
+    "baseRules": "Standardregeln",
     "edit": "Regelset bearbeiten",
     "delete": "Regelset löschen",
     "deleteInUse": "Verwendet von {agents}. Gib diesen Agenten zuerst ein anderes Regelset.",
@@ -25574,7 +25574,7 @@
   "agentCapabilities": {
     "skillsTitle": "Skills",
     "skillsDescription": "Jeder Skill, den dieser Agent laden darf. Integrierte Skills liefert Kortix mit.",
-    "toolsTitle": "Tools",
+    "toolsTitle": "Sandbox-Tools",
     "toolsDescription": "Jedes Tool, das dieser Agent aufrufen darf. Ein ausgeschaltetes Tool wird dem Modell nicht angeboten.",
     "extensionsTitle": "Erweiterungen",
     "extensionsDescription": "Code, der in jeder Sitzung dieses Agents läuft.",
@@ -27988,7 +27988,7 @@
     "pickAgent": "Agent auswählen",
     "loadFailed": "Zugriff konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
-    "baseRules": "Basisregeln",
+    "baseRules": "Standardregeln",
     "runsAsCaller": "der Agent selbst",
     "problem_no_account": "Kein Konto",
     "problem_ask_each_time": "Fragt nach dem Konto",
@@ -28028,6 +28028,30 @@
     "saved": "{count, plural, one {Regel gespeichert.} other {# Regeln gespeichert.}}",
     "switchTitle": "{count, plural, one {# nicht gespeicherte Änderung verwerfen?} other {# nicht gespeicherte Änderungen verwerfen?}}",
     "switchBody": "Ein anderer Regelsatz wird geöffnet. Speichere zuerst, um deine Änderungen hier zu behalten.",
-    "discardAndSwitch": "Verwerfen und wechseln"
+    "discardAndSwitch": "Verwerfen und wechseln",
+    "filterLabel": "Anzeigen",
+    "filterAll": "Alle",
+    "filterAsk": "Fragen · {count}",
+    "filterBlock": "Blockiert · {count}",
+    "filterSet": "Hier gesetzt"
+  },
+  "connectorTable": {
+    "label": "Connectors",
+    "connector": "Connector",
+    "accounts": "Konten",
+    "tools": "Tools",
+    "agents": "Agenten mit Zugriff",
+    "status": "Status",
+    "builtIn": "Integriert",
+    "runsAsCaller": "Läuft als Aufrufer",
+    "accountCount": "{count, plural, one {# Konto} other {# Konten}}",
+    "toolCount": "{count, plural, one {# Tool} other {# Tools}}",
+    "none": "Keine",
+    "everyAgent": "Jeder Agent",
+    "ready": "Bereit",
+    "addConnector": "Connector hinzufügen",
+    "addConnectorDescription": "Durchsuche die Apps, die Kortix verbindet, oder verbinde deine eigene per URL.",
+    "otherWays": "Andere Wege",
+    "workspaceRules": "Workspace-Regeln"
   }
 }

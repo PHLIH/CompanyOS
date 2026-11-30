@@ -1549,6 +1549,16 @@ export async function getAgentConnectorAccess(projectId: string, agentName: stri
   );
 }
 
+/** Every connector × every declared agent: the accounts each runs as and their rule sets, in one request. */
+export async function getConnectorAccessView(projectId: string) {
+  return unwrap(
+    await backendApi.get<{
+      connectors: AccessConnector[];
+      agents: Array<{ agent: string; cells: Record<string, AgentConnectorAccessCell> }>;
+    }>(`/connectors/workspaces/${projectId}/access`),
+  );
+}
+
 /** One connector's agents, each with the accounts it runs as and their rule sets. */
 export async function listConnectorAccess(projectId: string, slug: string) {
   return unwrap(

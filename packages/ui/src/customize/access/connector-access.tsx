@@ -43,13 +43,12 @@ import {
 } from '../../primitives/modal';
 import { RadioGroup, RadioGroupItem } from '../../primitives/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../primitives/select';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '../../primitives/sheet';
 import { Skeleton } from '../../primitives/skeleton';
 import { errorToast, successToast } from '../../primitives/toast';
 import { humanizeToolName as ruleSetLabel } from '../connectors/tools/tool-groups';
 import { addableAccounts, draftFromCell, draftToInput, withDefault, type AccessDraftRow } from './connector-access-draft';
 import { connectorHref } from '../connectors/connector-routes';
-import { ConnectorsPage } from '../connectors/connectors-page';
+import { AddConnectorDialog } from '../connectors/connectors-page';
 import { useAgentAccess } from '../connectors/use-agent-access';
 import { useAgentConnectorAccess, useConnectorAccess, useSaveConnectorAccess } from './use-connector-access';
 
@@ -72,6 +71,7 @@ export function AgentConnectorAccessList({
   kortixSwitch?: ReactNode;
 }) {
   const t = useI18nTranslations('agentAccess');
+  const tTable = useI18nTranslations('connectorTable');
   const access = useAgentAccess(projectId);
   const editable = canEdit ?? access.canEdit;
   const query = useAgentConnectorAccess(projectId, agentName);
@@ -94,7 +94,7 @@ export function AgentConnectorAccessList({
           {editable ? (
             <Button variant="secondary" size="sm" className="shrink-0 gap-1.5" onClick={() => setBrowsing(true)}>
               <PlusIcon className="size-4 shrink-0" />
-              {t('addApp')}
+              {tTable('addConnector')}
             </Button>
           ) : null}
         </header>
@@ -156,15 +156,7 @@ export function AgentConnectorAccessList({
       ) : null}
 
       <AccessPanel projectId={projectId} target={target} onClose={() => setTarget(null)} />
-      <Sheet open={browsing} onOpenChange={setBrowsing}>
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-3xl">
-          <SheetHeader>
-            <SheetTitle>{t('addAppTitle')}</SheetTitle>
-            <SheetDescription>{t('addAppDescription', { agent: agentName })}</SheetDescription>
-          </SheetHeader>
-          {browsing ? <ConnectorsPage projectId={projectId} catalogOnly /> : null}
-        </SheetContent>
-      </Sheet>
+      {browsing ? <AddConnectorDialog projectId={projectId} open onOpenChange={setBrowsing} /> : null}
     </section>
   );
 }

@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1847,
-  "aliases": 723,
+  "count": 1849,
+  "aliases": 724,
   "routes": [
     {
       "method": "GET",
@@ -1643,6 +1643,11 @@
     },
     {
       "method": "GET",
+      "path": "/v1/connectors/projects/:workspaceId/access",
+      "aliasOf": "/v1/connectors/workspaces/:workspaceId/access"
+    },
+    {
+      "method": "GET",
       "path": "/v1/connectors/projects/:workspaceId/agents/:agentName/access",
       "aliasOf": "/v1/connectors/workspaces/:workspaceId/agents/:agentName/access"
     },
@@ -1864,6 +1869,10 @@
     {
       "method": "POST",
       "path": "/v1/connectors/webhook/pipedream"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/connectors/workspaces/:workspaceId/access"
     },
     {
       "method": "GET",

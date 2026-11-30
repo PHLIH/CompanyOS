@@ -20810,7 +20810,7 @@
       "textd529a06f471c": "Resend ће направити овај префикс када буде доступан, на пример",
       "text51cfb12fffdd": "Primljen dolazni imejl",
       "text7c0a91e5b3d2": "Некласификовани алати",
-      "text9d2b6f0c41ae": "Алати и правила",
+      "text9d2b6f0c41ae": "Правила",
       "openThreadAction": "Отвори тему",
       "untitledThread": "Тема без наслова",
       "text314ae71b8c8d": "Артефакти",
@@ -25509,7 +25509,7 @@
   },
   "connectorPolicySets": {
     "rulesFor": "Правила за",
-    "baseRules": "Основна правила",
+    "baseRules": "Подразумевана правила",
     "edit": "Измени скуп правила",
     "delete": "Обриши скуп правила",
     "deleteInUse": "Користи {agents}. Прво доделите тим агентима други скуп правила.",
@@ -25574,7 +25574,7 @@
   "agentCapabilities": {
     "skillsTitle": "Veštine",
     "skillsDescription": "Svaka veština koju ovaj agent može da učita. Ugrađene veštine dolaze uz Kortix.",
-    "toolsTitle": "Alati",
+    "toolsTitle": "Алати сандбокса",
     "toolsDescription": "Svaki alat koji ovaj agent može da pozove. Isključen alat se ne nudi modelu.",
     "extensionsTitle": "Proširenja",
     "extensionsDescription": "Kod koji se pokreće u svakoj sesiji ovog agenta.",
@@ -27988,7 +27988,7 @@
     "pickAgent": "Изабери агента",
     "loadFailed": "Приступ није могао да се учита.",
     "retry": "Покушај поново",
-    "baseRules": "Основна правила",
+    "baseRules": "Подразумевана правила",
     "runsAsCaller": "сам агент",
     "problem_no_account": "Нема налога",
     "problem_ask_each_time": "Пита за налог",
@@ -28028,6 +28028,30 @@
     "saved": "{count, plural, one {Правило је сачувано.} few {# правила су сачувана.} other {# правила је сачувано.}}",
     "switchTitle": "{count, plural, one {Одбацити # несачувану промену?} few {Одбацити # несачуване промене?} other {Одбацити # несачуваних промена?}}",
     "switchBody": "Отвара се други скуп правила. Прво сачувај да задржиш оно што си овде променио.",
-    "discardAndSwitch": "Одбаци и пређи"
+    "discardAndSwitch": "Одбаци и пређи",
+    "filterLabel": "Прикажи",
+    "filterAll": "Сви",
+    "filterAsk": "Питај · {count}",
+    "filterBlock": "Блокирани · {count}",
+    "filterSet": "Подешено овде"
+  },
+  "connectorTable": {
+    "label": "Конектори",
+    "connector": "Конектор",
+    "accounts": "Налози",
+    "tools": "Алати",
+    "agents": "Агенти са приступом",
+    "status": "Статус",
+    "builtIn": "Уграђено",
+    "runsAsCaller": "Извршава се као позивалац",
+    "accountCount": "{count, plural, one {# налог} few {# налога} other {# налога}}",
+    "toolCount": "{count, plural, one {# алат} few {# алата} other {# алата}}",
+    "none": "Нема",
+    "everyAgent": "Сваки агент",
+    "ready": "Спремно",
+    "addConnector": "Додај конектор",
+    "addConnectorDescription": "Претражи апликације које Kortix повезује или повежи своју преко URL-а.",
+    "otherWays": "Други начини",
+    "workspaceRules": "Правила радног простора"
   }
 }

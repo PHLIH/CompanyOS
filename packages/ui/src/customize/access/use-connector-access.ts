@@ -10,6 +10,7 @@
 import {
   getAgentConfig,
   getAgentConnectorAccess,
+  getConnectorAccessView,
   listConnectorAccess,
   setAgentConnectorAccess,
   setAgentScope,
@@ -26,6 +27,15 @@ export function useAgentConnectorAccess(projectId: string, agentName: string) {
   return useQuery({
     queryKey: [...accessKey(projectId), 'agent', agentName],
     queryFn: () => getAgentConnectorAccess(projectId, agentName),
+    retry: false,
+  });
+}
+
+/** Every connector × every agent, in one request: the Connectors table reads it. */
+export function useConnectorAccessView(projectId: string) {
+  return useQuery({
+    queryKey: [...accessKey(projectId), 'view'],
+    queryFn: () => getConnectorAccessView(projectId),
     retry: false,
   });
 }

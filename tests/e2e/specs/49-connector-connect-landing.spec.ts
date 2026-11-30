@@ -144,7 +144,10 @@ test.describe("49 — Connector connect lands on the connector page", () => {
     await selectAccountForUi(page, accountId);
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await dismissOnboarding(page);
-    await page.getByRole("button", { name: /^New$/i }).click({ timeout: 60_000 });
+    // One Add connector button opens the catalogue; a custom connector is one of its Other ways.
+    await page.getByRole("button", { name: /^Add connector$/i }).click({ timeout: 60_000 });
+    const add = page.getByRole("dialog", { name: /^Add connector$/i });
+    await add.getByRole("button", { name: /^Other ways$/i }).click();
     await page.getByRole("menuitem", { name: /^Add a custom connector/i }).click();
     const form = page.getByRole("dialog", { name: /^Add a custom connector$/i });
     await expect(form).toBeVisible();

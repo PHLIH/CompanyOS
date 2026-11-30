@@ -20810,7 +20810,7 @@
       "textd529a06f471c": "Resend 将在可用时创建此前缀，例如",
       "text51cfb12fffdd": "已收到入站邮件",
       "text7c0a91e5b3d2": "未分类工具",
-      "text9d2b6f0c41ae": "工具与规则",
+      "text9d2b6f0c41ae": "规则",
       "openThreadAction": "打开话题",
       "untitledThread": "未命名话题",
       "text314ae71b8c8d": "工件",
@@ -25509,7 +25509,7 @@
   },
   "connectorPolicySets": {
     "rulesFor": "规则适用于",
-    "baseRules": "基础规则",
+    "baseRules": "默认规则",
     "edit": "编辑规则集",
     "delete": "删除规则集",
     "deleteInUse": "{agents} 正在使用。请先为这些代理分配其他规则集。",
@@ -25574,7 +25574,7 @@
   "agentCapabilities": {
     "skillsTitle": "技能",
     "skillsDescription": "此智能体可以加载的每个技能。内置技能随 Kortix 提供。",
-    "toolsTitle": "工具",
+    "toolsTitle": "沙盒工具",
     "toolsDescription": "此智能体可以调用的每个工具。关闭的工具不会提供给模型。",
     "extensionsTitle": "扩展",
     "extensionsDescription": "在此智能体每个会话中运行的代码。",
@@ -27988,7 +27988,7 @@
     "pickAgent": "选择智能体",
     "loadFailed": "无法加载访问权限。",
     "retry": "重试",
-    "baseRules": "基础规则",
+    "baseRules": "默认规则",
     "runsAsCaller": "智能体自身",
     "problem_no_account": "没有账号",
     "problem_ask_each_time": "询问使用哪个账号",
@@ -28028,6 +28028,30 @@
     "saved": "{count, plural, other {已保存 # 条规则。}}",
     "switchTitle": "{count, plural, other {放弃 # 项未保存的更改？}}",
     "switchBody": "将打开另一个规则集。要保留此处的更改，请先保存。",
-    "discardAndSwitch": "放弃并切换"
+    "discardAndSwitch": "放弃并切换",
+    "filterLabel": "显示",
+    "filterAll": "全部",
+    "filterAsk": "询问 · {count}",
+    "filterBlock": "已阻止 · {count}",
+    "filterSet": "在此设置"
+  },
+  "connectorTable": {
+    "label": "连接器",
+    "connector": "连接器",
+    "accounts": "账号",
+    "tools": "工具",
+    "agents": "有访问权限的智能体",
+    "status": "状态",
+    "builtIn": "内置",
+    "runsAsCaller": "以调用方身份运行",
+    "accountCount": "{count, plural, other {# 个账号}}",
+    "toolCount": "{count, plural, other {# 个工具}}",
+    "none": "无",
+    "everyAgent": "所有智能体",
+    "ready": "就绪",
+    "addConnector": "添加连接器",
+    "addConnectorDescription": "搜索 Kortix 可连接的应用，或通过 URL 连接你自己的应用。",
+    "otherWays": "其他方式",
+    "workspaceRules": "工作区规则"
   }
 }

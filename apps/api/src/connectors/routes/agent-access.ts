@@ -14,7 +14,7 @@ import { agentAccessView } from '../agent-access-view';
 import { assertProjectUserWith } from '../http-principal';
 import { manifestAgentGrantsFor } from '../manifest-policies';
 import type { ConnectorRouterDeps } from '../router';
-import { OpaqueSchema, ProjectSlugParam } from './shared';
+import { OpaqueSchema, ProjectParam, ProjectSlugParam } from './shared';
 
 const AgentParam = z.object({ workspaceId: z.string(), agentName: z.string() });
 const AgentSlugParam = z.object({ workspaceId: z.string(), agentName: z.string(), slug: z.string() });
@@ -58,6 +58,29 @@ export function registerAgentAccessRoutes(app: OpenAPIHono, deps: ConnectorRoute
         agent: agentName,
         connectors: view.connectors.map((connector) => ({ ...connector, ...agent.cells[connector.slug]! })),
       });
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/projects/{workspaceId}/access',
+      operationId: 'connectors.access_view.get',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
+      tags: ['connector'],
+      summary: 'Every connector × every agent: the accounts each runs as and their rule sets',
+      ...auth,
+      request: { params: ProjectParam },
+      responses: { 200: json(OpaqueSchema, 'The access view'), ...errors(403, 404) },
+    }),
+    async (c: Context) => {
+      const projectId = workspaceIdParam(c)!;
+      const admin = await deps.resolveAdmin(c, projectId);
+      if (!admin) return c.json({ error: 'forbidden' }, 403);
+      const view = await agentAccessView(projectId, admin.accountId);
+      if (!view) return c.json({ error: 'kortix.yaml cannot be read', code: 'manifest_unreadable' }, 404);
+      return c.json(view);
     },
   );
 

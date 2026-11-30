@@ -20810,7 +20810,7 @@
       "textd529a06f471c": "利用可能な場合、Resend はこのプレフィックスを作成します。例：",
       "text51cfb12fffdd": "受信メールを受け取りました",
       "text7c0a91e5b3d2": "未分類のツール",
-      "text9d2b6f0c41ae": "ツールとルール",
+      "text9d2b6f0c41ae": "ルール",
       "openThreadAction": "スレッドを開く",
       "untitledThread": "無題のスレッド",
       "text314ae71b8c8d": "アーティファクト",
@@ -25509,7 +25509,7 @@
   },
   "connectorPolicySets": {
     "rulesFor": "ルールの対象",
-    "baseRules": "基本ルール",
+    "baseRules": "既定のルール",
     "edit": "ルールセットを編集",
     "delete": "ルールセットを削除",
     "deleteInUse": "{agents} が使用中です。先にそのエージェントに別のルールセットを割り当ててください。",
@@ -25574,7 +25574,7 @@
   "agentCapabilities": {
     "skillsTitle": "スキル",
     "skillsDescription": "このエージェントが読み込めるスキル。組み込みスキルは Kortix に含まれています。",
-    "toolsTitle": "ツール",
+    "toolsTitle": "サンドボックスツール",
     "toolsDescription": "このエージェントが呼び出せるツール。オフのツールはモデルに提示されません。",
     "extensionsTitle": "拡張機能",
     "extensionsDescription": "このエージェントのすべてのセッションで動くコード。",
@@ -27988,7 +27988,7 @@
     "pickAgent": "エージェントを選択",
     "loadFailed": "アクセスを読み込めませんでした。",
     "retry": "再試行",
-    "baseRules": "基本ルール",
+    "baseRules": "既定のルール",
     "runsAsCaller": "エージェント自身",
     "problem_no_account": "アカウントなし",
     "problem_ask_each_time": "アカウントを確認",
@@ -28028,6 +28028,30 @@
     "saved": "{count, plural, other {# 件のルールを保存しました。}}",
     "switchTitle": "{count, plural, other {未保存の変更 # 件を破棄しますか？}}",
     "switchBody": "別のルールセットを開きます。ここでの変更を残すには先に保存してください。",
-    "discardAndSwitch": "破棄して切り替え"
+    "discardAndSwitch": "破棄して切り替え",
+    "filterLabel": "表示",
+    "filterAll": "すべて",
+    "filterAsk": "確認 · {count}",
+    "filterBlock": "ブロック · {count}",
+    "filterSet": "ここで設定"
+  },
+  "connectorTable": {
+    "label": "コネクタ",
+    "connector": "コネクタ",
+    "accounts": "アカウント",
+    "tools": "ツール",
+    "agents": "アクセスできるエージェント",
+    "status": "状態",
+    "builtIn": "組み込み",
+    "runsAsCaller": "呼び出し元として実行",
+    "accountCount": "{count, plural, other {# 件のアカウント}}",
+    "toolCount": "{count, plural, other {# 個のツール}}",
+    "none": "なし",
+    "everyAgent": "すべてのエージェント",
+    "ready": "準備完了",
+    "addConnector": "コネクタを追加",
+    "addConnectorDescription": "Kortix が接続できるアプリを検索するか、URL で独自のものを接続します。",
+    "otherWays": "ほかの方法",
+    "workspaceRules": "ワークスペースのルール"
   }
 }

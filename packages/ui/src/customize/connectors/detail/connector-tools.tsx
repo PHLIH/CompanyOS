@@ -48,7 +48,7 @@ import { errorToast, successToast } from '../../../primitives/toast';
 import { EmptyState } from '../../../primitives/empty-state';
 import { ErrorState } from '../../../primitives/error-state';
 import Hint from '../../../primitives/hint';
-import { Switch } from '../../../primitives/switch';
+import { Tabs, TabsList, TabsTrigger } from '../../../primitives/tabs';
 
 import {
   filterActions,
@@ -239,16 +239,24 @@ export function ConnectorTools({
   );
 
   const [query, setQuery] = useState('');
-  const [onlyChanged, setOnlyChanged] = useState(false);
+  // One filter row: every tool, what asks, what is blocked, what this rule set sets.
+  const [filter, setFilter] = useState<'all' | 'ask' | 'block' | 'set'>('all');
+  const onlyChanged = filter === 'set';
   const matches = useMemo(() => {
     const found = filterActions(connector.actions, query);
-    if (!onlyChanged) return found;
+    if (filter === 'all') return found;
+    if (filter === 'set') {
+      return found.filter(
+        (action) =>
+          toolChoice(action.path, policies, effective, scope) !== 'default' &&
+          !isLockedByProject(action.path, effective),
+      );
+    }
+    const wanted = filter === 'ask' ? 'require_approval' : 'block';
     return found.filter(
-      (action) =>
-        toolChoice(action.path, policies, effective, scope) !== 'default' &&
-        !isLockedByProject(action.path, effective),
+      (action) => (effective.find((entry) => entry.path === action.path)?.action ?? fallback(action)) === wanted,
     );
-  }, [connector.actions, query, onlyChanged, policies, effective, scope]);
+  }, [connector.actions, query, filter, policies, effective, scope, fallback]);
   const groups = useMemo(
     () => groupToolsByRisk(matches, tI18nComplete, appNames),
     [matches, tI18nComplete, appNames],
@@ -384,18 +392,6 @@ export function ConnectorTools({
       ? t('toolsInheritAs', { action: resolved })
       : t('toolsDefaultAs', { action: resolved });
   };
-  // What decides a tool left on Default/Inherit, named the way the page names
-  // it: the base rules, the sensitive flag, or the project's default mode.
-  const decidedBy = (path: string) => {
-    const entry = (scope === 'set' ? baseEffective : effective).find((e) => e.path === path);
-    if (scope === 'set' && entry?.source !== 'risk_default' && entry?.source !== 'allow_all') {
-      return t('toolsFromBase');
-    }
-    if (entry?.source === 'always_ask') return t('toolsAlwaysAsks');
-    if (entry?.source === 'connector') return t('toolsFromBase');
-    if (sensitive) return t('toolsFromSensitive');
-    return t('toolsFromDefault');
-  };
   const summaryParts = [
     t('toolsSummaryTotal', { count: summary.total }),
     summary.block > 0 ? t('toolsSummaryBlocked', { count: summary.block }) : null,
@@ -436,12 +432,14 @@ export function ConnectorTools({
                 <InputGroupSearchClear onClick={() => setQuery('')} />
               </InputGroupSearch>
             ) : null}
-            <Switch
-              label={t('toolsOnlyChanged')}
-              checked={onlyChanged}
-              onCheckedChange={setOnlyChanged}
-              className="px-0 py-0"
-            />
+            <Tabs value={filter} onValueChange={(value) => setFilter(value as typeof filter)}>
+              <TabsList aria-label={tRules('filterLabel')}>
+                <TabsTrigger value="all">{tRules('filterAll')}</TabsTrigger>
+                <TabsTrigger value="ask">{tRules('filterAsk', { count: summary.ask })}</TabsTrigger>
+                <TabsTrigger value="block">{tRules('filterBlock', { count: summary.block })}</TabsTrigger>
+                <TabsTrigger value="set">{tRules('filterSet')}</TabsTrigger>
+              </TabsList>
+            </Tabs>
           </div>
         </div>
       ) : null}
@@ -567,9 +565,13 @@ export function ConnectorTools({
                           <div className="min-w-0 flex-1">
                             {/* Narrow: the id moves under the title instead of cutting it. */}
                             <div className="flex flex-wrap items-baseline gap-x-2">
-                              <p className="text-foreground min-w-0 text-sm font-medium wrap-break-word">
-                                {row.title}
-                              </p>
+                              {row.description ? (
+                                <Hint label={row.description} side="bottom">
+                                  <p className="text-foreground min-w-0 text-sm font-medium wrap-break-word">{row.title}</p>
+                                </Hint>
+                              ) : (
+                                <p className="text-foreground min-w-0 text-sm font-medium wrap-break-word">{row.title}</p>
+                              )}
                               {row.path ? (
                                 <code className="text-muted-foreground max-w-full truncate font-mono text-xs">
                                   {row.path}
@@ -581,18 +583,7 @@ export function ConnectorTools({
                                 </span>
                               ) : null}
                             </div>
-                            {choice === 'default' && !locked ? (
-                              <p className="text-muted-foreground text-xs">
-                                {decidedBy(action.path)}
-                              </p>
-                            ) : null}
-                            {row.description ? (
-                              <Hint label={row.description} side="bottom">
-                                <p className="text-muted-foreground truncate text-xs">
-                                  {row.description}
-                                </p>
-                              </Hint>
-                            ) : null}
+
                           </div>
                         </div>
                         <ToolPolicyControl

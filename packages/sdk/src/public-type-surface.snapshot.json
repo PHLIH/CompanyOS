@@ -2572,6 +2572,7 @@
     "getConnectionOAuth2Application",
     "getConnectionOAuth2Status",
     "getConnectionPolicies",
+    "getConnectorAccessView",
     "getConnectorAppForm",
     "getConnectorCatalog",
     "getConnectorConfig",

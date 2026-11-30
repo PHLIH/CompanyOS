@@ -57,6 +57,7 @@ import {
   listConnectorAgents,
   getConnectorRulesMatrix,
   getAgentConnectorAccess,
+  getConnectorAccessView,
   listConnectorAccess,
   setAgentConnectorAccess,
   type AgentConnectorAccessCell,
@@ -1883,6 +1884,13 @@ test('getAgentConnectorAccess GETs one agent: each connector, the accounts it ru
   expect(last().method).toBe('GET');
   const cell: AgentConnectorAccessCell | undefined = result.connectors[0];
   expect(cell?.runs_as?.label).toBe('Sales team');
+});
+
+test('getConnectorAccessView GETs every connector × every agent in one request', async () => {
+  nextResponse = { status: 200, body: { connectors: [{ slug: 'gmail', name: 'Gmail', built_in: false, policy_sets: [], available_accounts: [] }], agents: [{ agent: 'worker', cells: { gmail: { granted: true, source: 'access', policy_set: null, accounts: [], runs_as: null, problem: 'no_account' } } }] } };
+  const view = await getConnectorAccessView('P1');
+  expect(last().url).toContain('/connectors/workspaces/P1/access');
+  expect(view.agents[0]?.cells.gmail?.problem).toBe('no_account');
 });
 
 test('listConnectorAccess GETs one connector: each agent with the same cell', async () => {

@@ -57,7 +57,7 @@ export function policySetLabel(name: string): string {
 const BASE_VALUE = '__base';
 
 /**
- * The rule-list strip above the Tools tab: "Base rules", each policy set,
+ * The rule-list strip above the Tools tab: "Default rules", each policy set,
  * then "New rule set". A set gives the agents it is assigned to different
  * rules on this connector, with the same accounts. Each tab counts the rules
  * its list holds. Past about six sets the strip scrolls sideways.

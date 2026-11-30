@@ -472,11 +472,14 @@ function useRailGroups(
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
   const catalog = useLocalizedAgentConfigCatalog();
   const tRole = useI18nTranslations('agentRole');
+  const tCapabilities = useI18nTranslations('agentCapabilities');
   const labelOf = (key: AgentConfigSectionKey) =>
     key === 'model' && program
       ? tModel('programTitle')
       : key === 'actions'
       ? tRole('title')
+      : key === 'tools'
+      ? tCapabilities('toolsTitle')
       : key === 'subagents'
       ? tI18nComplete.raw('agentsListSubagentsTitle')
       : (catalog.sections.find((s) => s.key === key)?.label ?? key);
