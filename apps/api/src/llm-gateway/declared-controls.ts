@@ -21,8 +21,9 @@ export interface DeclaredControlsError {
  * - `models.allowed` becomes the routing policy's allowed models, marked
  *   declared. Removing the key returns the list to the API (every model).
  *
- * `manifest` is the usable manifest (`runtimeManifest`): an invalid entry was
- * already reported by the validator and dropped. Returns the sync errors.
+ * `manifest` is the manifest body (`runtimeManifest(...).raw`). The validator
+ * reports an invalid entry; `declaredGatewayBudgets` skips it. Returns the
+ * sync errors.
  */
 export async function reconcileDeclaredGatewayControls(
   projectId: string,

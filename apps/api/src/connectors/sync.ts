@@ -584,7 +584,7 @@ async function syncProjectConnectorsFenced(
 
     // Gateway spend controls: `budgets`, agent/trigger `budget:`, `models.allowed`.
     try {
-      errors.push(...(await reconcileDeclaredGatewayControls(projectId, accountId, runtimeManifest(manifest))));
+      errors.push(...(await reconcileDeclaredGatewayControls(projectId, accountId, runtimeManifest(manifest).raw)));
     } catch (error) {
       errors.push({ slug: '(budgets)', error: error instanceof Error ? error.message : String(error) });
     }
