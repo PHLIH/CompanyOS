@@ -547,6 +547,7 @@
     "./workspace/new/new-workspace-form": "./src/workspace/new/new-workspace-form.ts",
     "./workspace/new/source-param": "./src/workspace/new/source-param.ts",
     "./workspace/new/use-create-workspace": "./src/workspace/new/use-create-workspace.ts",
+    "./workspace/new/use-git-account-choice": "./src/workspace/new/use-git-account-choice.ts",
     "./workspace/new/use-project-quota": "./src/workspace/new/use-project-quota.ts",
     "./workspace/new/workspace-handoff": "./src/workspace/new/workspace-handoff.tsx",
     "./workspace/new/workspace-name": "./src/workspace/new/workspace-name.ts",
@@ -2654,6 +2655,10 @@
       "./workspace/new/use-create-workspace": {
         "types": "./dist/workspace/new/use-create-workspace.d.ts",
         "import": "./dist/workspace/new/use-create-workspace.js"
+      },
+      "./workspace/new/use-git-account-choice": {
+        "types": "./dist/workspace/new/use-git-account-choice.d.ts",
+        "import": "./dist/workspace/new/use-git-account-choice.js"
       },
       "./workspace/new/use-project-quota": {
         "types": "./dist/workspace/new/use-project-quota.d.ts",

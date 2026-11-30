@@ -152,6 +152,7 @@ export function registerSecretRelayRoutes(): void {
         userId: loaded.userId,
         accountId: loaded.row.accountId,
         agentGrantEnv: agentGrant.env ?? 'all',
+        agentName: agentGrant.agent,
       });
       if (prepared instanceof Response) return prepared;
       return runRelayHops(prepared);

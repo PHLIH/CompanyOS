@@ -3,6 +3,7 @@ import { json, errors, auth } from '../../openapi';
 import { userAccountNameRows } from '../../iam/membership-read';
 import { accountRolesForUser } from '../../iam/read-models';
 import { reportSignupWithoutWorkspace } from './signup-event';
+import { analyticsSource } from '../../middleware/analytics-source';
 import { isNoWorkspaceError } from '../../shared/no-workspace';
 import {
   PatPolicyError,
@@ -204,7 +205,7 @@ accountsRouter.openapi(
   // whether to report the `user_signed_up` event.
   let memberships = await loadMemberships();
   if (memberships.length === 0 && authType === 'supabase') {
-    reportSignupWithoutWorkspace(userId);
+    reportSignupWithoutWorkspace(userId, analyticsSource(c));
   }
   if (authType === 'supabase' && userEmail) {
     await autoClaimPendingInvites(userId, userEmail);

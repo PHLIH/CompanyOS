@@ -31,8 +31,10 @@ import { PROJECT_GIT_AUTH_SECRET_NAME, ProjectGitConnectionRow, ProjectGitCreden
 import { normalizeJsonObject } from '../../shared/json';
 import type { GitPrincipal } from '../../git-proxy/ref-policy';
 import {
-  workspaceMetadataAllowsRepositoryAccess,
+  SESSION_REPOSITORY_ACCESS_DENIED_HINT,
+  SESSION_REPOSITORY_ACCESS_DENIED_MESSAGE,
 } from './session-workspace-access';
+import { refreshSessionRepositoryAccess } from './session-repository-access';
 import { repositoryGeneration } from './repository-generation';
 import { logger } from '../../lib/logger';
 import {
@@ -1290,6 +1292,8 @@ async function authorizeGitProxyUncached(
           sessionId: projectSessions.sessionId,
           branchName: projectSessions.branchName,
           sessionMetadata: projectSessions.metadata,
+          agentName: projectSessions.agentName,
+          createdBy: projectSessions.createdBy,
         })
         .from(projectSessions)
         .where(
@@ -1300,11 +1304,24 @@ async function authorizeGitProxyUncached(
           ),
         )
         .limit(1);
-      if (!sessionRow || !workspaceMetadataAllowsRepositoryAccess(sessionRow.sessionMetadata)) {
+      if (
+        !sessionRow ||
+        !(await refreshSessionRepositoryAccess(
+          {
+            sessionId: sessionRow.sessionId,
+            projectId,
+            accountId: result.accountId,
+            agentName: sessionRow.agentName ?? null,
+            createdBy: sessionRow.createdBy ?? null,
+            metadata: sessionRow.sessionMetadata,
+          },
+          { only: 'grant' },
+        ))
+      ) {
         return {
           ok: false,
           status: 403,
-          message: 'session workspace does not allow repository access',
+          message: `${SESSION_REPOSITORY_ACCESS_DENIED_MESSAGE}: ${SESSION_REPOSITORY_ACCESS_DENIED_HINT}`,
         };
       }
       if (!sessionRow.branchName) {
@@ -1383,6 +1400,8 @@ async function authorizeGitProxyUncached(
           sessionId: projectSessions.sessionId,
           branchName: projectSessions.branchName,
           sessionMetadata: projectSessions.metadata,
+          agentName: projectSessions.agentName,
+          createdBy: projectSessions.createdBy,
         })
         .from(sessionSandboxes)
         .innerJoin(
@@ -1403,8 +1422,20 @@ async function authorizeGitProxyUncached(
       if (!sandbox) {
         return { ok: false, status: 403, message: 'sandbox token is not scoped to this workspace' };
       }
-      if (!workspaceMetadataAllowsRepositoryAccess(sandbox.sessionMetadata)) {
-        return { ok: false, status: 403, message: 'sandbox workspace does not allow Git access' };
+      if (
+        !(await refreshSessionRepositoryAccess(
+          {
+            sessionId: sandbox.sessionId,
+            projectId,
+            accountId: result.accountId,
+            agentName: sandbox.agentName ?? null,
+            createdBy: sandbox.createdBy ?? null,
+            metadata: sandbox.sessionMetadata,
+          },
+          { only: 'grant' },
+        ))
+      ) {
+        return { ok: false, status: 403, message: `sandbox workspace does not allow Git access: ${SESSION_REPOSITORY_ACCESS_DENIED_HINT}` };
       }
       // A session's git authority is its own branch and nothing else — see
       // git-proxy/ref-policy.ts. Refuse rather than widen if the row somehow

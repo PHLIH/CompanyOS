@@ -257,7 +257,22 @@ export function registerConfigReleaseRoutes(): void {
           ownerUserId: session.createdBy,
         };
         const isDaemon = isSessionSandboxCredential(c);
-        const repositoryAccess = repositoryAccessFromSessionMetadata(session.metadata) && humanMayReadFiles;
+        // The box asks at boot, on a reload and on every convergence: its
+        // repository access is decided again here from the current kortix.yaml,
+        // both ways, so the release it gets matches its agent's grant of now.
+        // Loaded on use: projects/surface reaches back here through the session
+        // code (the import cycle desired.ts names for base-tip).
+        const sessionAccess = isDaemon
+          ? await (await import('../projects/surface')).refreshSessionRepositoryAccess({
+              sessionId,
+              projectId,
+              accountId: project.accountId,
+              agentName: session.agentName,
+              createdBy: session.createdBy,
+              metadata: session.metadata,
+            })
+          : repositoryAccessFromSessionMetadata(session.metadata);
+        const repositoryAccess = sessionAccess && humanMayReadFiles;
         const desired = await resolveDesiredRelease({
           project: gitProject(project),
           baseRef,

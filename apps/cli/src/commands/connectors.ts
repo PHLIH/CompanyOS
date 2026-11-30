@@ -1107,9 +1107,40 @@ export async function runConnectors(argv: string[]): Promise<number> {
           sessionId?: string;
           connectionId?: string;
           requestId?: string;
+          needsCredential?: boolean;
+          authType?: string;
         }>(`${ex}/connectors/${encodeURIComponent(slug)}/connect`, {
           ...(owner ? { owner } : {}),
         });
+        // A key-based connector (an `api_key` MCP server) has no sign-in: the
+        // person saves its key through a secret link, never in chat.
+        if (resp.needsCredential) {
+          const name = connectorKeyName(slug);
+          const next = [
+            `kortix secrets request ${name} --scope connector`,
+            `kortix connectors secret ${slug} ${name}`,
+          ];
+          if (json) {
+            emitJson({
+              provider: resp.provider,
+              slug,
+              app: resp.app ?? null,
+              url: null,
+              connected: false,
+              needs_credential: true,
+              auth_type: resp.authType ?? null,
+              next,
+            });
+            return 0;
+          }
+          process.stdout.write(
+            `\n  ${C.bold}${slug} takes a key, not a sign-in${C.reset}${resp.authType ? ` ${C.dim}(auth: ${resp.authType})${C.reset}` : ''}\n` +
+              `  ${C.dim}Ask the person for it with a secret link, then bind it:${C.reset}\n` +
+              next.map((line) => `  ${C.cyan}${line}${C.reset}\n`).join('') +
+              `  ${C.dim}Or add the key in Settings → Connectors → ${slug}.${C.reset}\n\n`,
+          );
+          return 0;
+        }
         const output = {
           provider: resp.provider,
           slug,
@@ -1247,7 +1278,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
         const isComputer = slug === 'computer';
         const note = isComputer
           ? 'No computer is connected. Connect one from the Kortix desktop app, or run `npx @kortix/agent-tunnel connect` on the computer.'
-          : `Nothing is connected to "${slug}" yet. Run 'kortix connectors connect ${slug} --owner me'.`;
+          : `No account on "${slug}" that you can use here. If 'kortix connectors ls' lists one, it is not shared with this session: ask its owner to share it. Otherwise run 'kortix connectors connect ${slug} --owner me'.`;
         if (json) {
           // Byte-identical to the gateway face agents already parse.
           emitJson({ connector: slug, accounts, ...(accounts.length === 0 ? { note } : {}) });
@@ -1258,8 +1289,12 @@ export async function runConnectors(argv: string[]): Promise<number> {
           return 0;
         }
         if (accounts.length === 0) {
+          // The listing is what THIS caller may run as. An account that exists
+          // but is not shared here is left out, and a second sign-in only adds a
+          // duplicate of it: say so before suggesting one.
           process.stdout.write(
-            `  ${C.dim}No connected accounts.${C.reset}\n` +
+            `  ${C.dim}No account you can use here.${C.reset}\n` +
+              `  ${C.dim}If ${C.reset}${C.cyan}kortix connectors ls${C.reset}${C.dim} lists an account on ${slug}, it is not shared with this session: ask its owner to share it, do not connect another.${C.reset}\n` +
               `  ${C.dim}Connect one: ${C.reset}${C.cyan}kortix connectors connect ${slug} --owner me${C.reset}\n` +
               `  ${C.dim}(shared with the whole workspace instead: ${C.reset}${C.cyan}kortix connectors connect ${slug} --owner workspace${C.reset}${C.dim})${C.reset}\n`,
           );
@@ -2655,6 +2690,12 @@ export function oauth2AuthorizeSteps(
     },
     scopes,
   };
+}
+
+/** The secret name a connector's key is saved under by default: `cekura` → `CEKURA_API_KEY`. */
+export function connectorKeyName(slug: string): string {
+  const base = slug.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  return `${/^[A-Z]/.test(base) ? base : `CONNECTOR_${base}`}_API_KEY`;
 }
 
 export function connectorSecretBindingInput(

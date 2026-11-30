@@ -110,11 +110,28 @@ export interface BranchAheadState {
 }
 
 /**
- * Resolve both branch tips and decide whether head is ahead of base. The
- * mirror serves refs up to KORTIX_GIT_REFRESH_INTERVAL_MS stale and the
- * caller (CR open) typically runs moments after the author's `git push` —
- * so when the cached refs say "not ahead", force ONE fetch and re-check
- * before answering: a just-pushed branch must never read as empty.
+ * The live tips of a change request's two branches. The head is asked of the
+ * remote: a session branch push is noted only in the API process that
+ * proxied it, so another process's mirror can hold the previous tip for one
+ * refresh interval. The base needs only a tip proof: every base move Kortix
+ * makes or proxies reaches every process.
+ */
+export async function resolveLiveBranchTips(
+  project: GitBackedProject,
+  baseRef: string,
+  headRef: string,
+): Promise<{ baseSha: string; headSha: string }> {
+  const headSha = await resolveBranchTip(project, headRef, true);
+  const baseSha = await resolveBranchTip(project, baseRef, 'tip-proof');
+  return { baseSha, headSha };
+}
+
+/**
+ * Resolve both branch tips (`resolveLiveBranchTips`) and decide whether head
+ * is ahead of base. The caller (CR open) typically runs moments after the
+ * author's `git push`. When the refs say "not ahead", force ONE full fetch
+ * and re-check before answering: a just-pushed branch must never read as
+ * empty.
  */
 export async function resolveBranchAheadState(
   project: GitBackedProject,
@@ -124,10 +141,7 @@ export async function resolveBranchAheadState(
   validateRef(baseRef);
   validateRef(headRef);
   const resolve = async (): Promise<BranchAheadState> => {
-    const [baseSha, headSha] = await Promise.all([
-      resolveBranchTip(project, baseRef),
-      resolveBranchTip(project, headRef),
-    ]);
+    const { baseSha, headSha } = await resolveLiveBranchTips(project, baseRef, headRef);
     if (baseSha === headSha) return { ahead: false, baseSha, headSha };
     const mergeBase = await getMergeBase(project, baseRef, headRef);
     return { ahead: mergeBase !== headSha, baseSha, headSha };

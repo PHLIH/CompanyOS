@@ -21614,6 +21614,9 @@
       "modalDescription": "Провери сајт пре него што унесеш лозинку.",
       "pageDescription": "Провери сајт пре него што унесеш лозинку. Пријава се чува шифрована."
     },
+    "secretIntakeProvider": {
+      "delivery": "Испорука: кључ добављача модела — чува се у Models → Providers за овај workspace. Користи га само Kortix gateway за моделе; никада не улази у sandbox."
+    },
     "sessionEmbed": {
       "sectionTitle": "Ugradi",
       "sectionDescription": "Samo za stranice istog sajta. Posjetioci moraju već biti prijavljeni i imati pristup ovoj sesiji; prijavljivanje unutar iframe-a na drugom sajtu nije podržano.",

@@ -21614,6 +21614,9 @@
       "modalDescription": "Confira o site antes de digitar a senha.",
       "pageDescription": "Confira o site antes de digitar a senha. O login é armazenado criptografado."
     },
+    "secretIntakeProvider": {
+      "delivery": "Entrega: chave de provedor de modelos — salva em Models → Providers para este workspace. Só o gateway de modelos da Kortix a usa; ela nunca entra em um sandbox."
+    },
     "sessionEmbed": {
       "sectionTitle": "Incorporar",
       "sectionDescription": "Apenas para páginas do mesmo site. Os visitantes devem já ter iniciado sessão e ter acesso a esta sessão; não é possível iniciar sessão dentro de um iframe entre sites diferentes.",

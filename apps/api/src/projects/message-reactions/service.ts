@@ -29,6 +29,9 @@ import { humanMayResolveApproval, type ApprovalCaller } from '../lib/approval-au
 import { getPendingQuestion } from '../lib/pending-questions';
 import { answerPendingQuestion, mayDecideAsk, questionQuorum } from '../lib/question-answer';
 import { readAskSessions } from '../lib/session-ask-sessions';
+import { askSessionVisible } from '../lib/ask-visibility';
+import { loadProjectRow } from '../lib/project-access';
+import { actorForUser } from '../../iam/actor';
 import { deliverThroughQueue } from '../session-lifecycle';
 import {
   answerIntent,
@@ -149,7 +152,8 @@ export async function chooseQuestionOption(input: ReactionTarget & {
 
 /**
  * Whether a chat reaction (Slack) by `userId` may answer `question`: the
- * web path's rule, a project manager or the session's launcher, and never a
+ * web path's rule, a project manager or the session's launcher who may open
+ * the session (a private session is its owner's alone), and never a
  * quorum question, whose votes are counted only where each voter is known
  * (`chooseQuestionOption`).
  */
@@ -164,12 +168,21 @@ export async function chatReactionMayAnswer(input: {
   const sessions = await readAskSessions(input.projectId, [input.question.sessionId]);
   const row = sessions.get(input.question.sessionId);
   if (!row) return false;
-  return humanMayResolveApproval({
+  const decides = humanMayResolveApproval({
     isManager: input.isManager,
     targetSessionOrigin: row.origin,
     targetSessionCreatedBy: row.createdBy,
     callerUserId: input.userId,
   }).allowed;
+  if (!decides) return false;
+  // The web's rule too: only a person who may open the session (lib/ask-visibility.ts).
+  const project = await loadProjectRow(input.projectId);
+  if (!project) return false;
+  return askSessionVisible(
+    { row: project, userId: input.userId, actor: actorForUser(input.userId, project.accountId) },
+    input.question,
+    { callerSessionId: null, boundCredentialSessionId: null },
+  );
 }
 
 /**

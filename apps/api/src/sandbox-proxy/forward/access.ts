@@ -44,6 +44,10 @@ export type PreviewProxyAccess =
        *  Set only by the direct client routes. Absent = keep the token's
        *  identity (server-side delivery binds in `continueSession`). */
       bindTurnIdentity?: boolean;
+      /** The caller's agent grant holds `project.session.start` (no grant: true), so a
+       *  session token reads the workspace files and log of a session it may message.
+       *  Absent = false: it only ever widens a read. */
+      agentMayMessage?: boolean;
     }
   | { kind: 'public_share' };
 
@@ -131,12 +135,26 @@ export async function refuseSessionOrControlAccess(input: {
   method: string;
 }): Promise<Response | null> {
   const { access, record, sandboxId, userId, callerSessionId, boundCredentialSessionId, upstreamPort, remainingPath, queryString, origin, method } = input;
-  // Reading the box's session log is the one proxied request a session token may
-  // aim at a session that spawned it (`kortix sessions log <parent>`): the REST
-  // route allows it, so this gate must too. Every other request stays strict.
-  const spawnAncestorRead = isSessionLogRead(upstreamPort, method, remainingPath)
-    ? async () => (await import('../../projects/surface')).isSpawnAncestor(record.projectId, boundCredentialSessionId, record.sessionId)
-    : undefined;
+  // A session token reads the session log and the workspace files of a session
+  // that spawned it, or of one it may message (`kortix sessions log|cp|files`):
+  // the REST read routes allow both, so this gate must too. A read only; every
+  // write, prompt and control request stays strict.
+  const spawnAncestorRead =
+    boundCredentialSessionId !== null &&
+    (isSessionLogRead(upstreamPort, method, remainingPath) || isWorkspaceFileRead(upstreamPort, method, remainingPath))
+      ? async () => {
+          const surface = await import('../../projects/surface');
+          if (await surface.isSpawnAncestor(record.projectId, boundCredentialSessionId, record.sessionId)) return true;
+          return surface.sessionTokenMayMessage({
+            userId,
+            accountId: record.accountId,
+            projectId: record.projectId,
+            sessionId: record.sessionId,
+            agentMayPrompt: access.kind === 'principal' && access.agentMayMessage === true,
+            boundCredentialSessionId,
+          });
+        }
+      : undefined;
   // Every port serves this session: the daemon its conversation + owner-synced
   // secrets, a dev server or 3211 its workspace. Gate on SESSION visibility (mirrors loadVisibleSession on the
   // REST side), not just account membership — closes the window where a member
@@ -225,6 +243,18 @@ export async function refuseSessionOrControlAccess(input: {
  * `/proxy/<any port>/…` to that user port, so stripping would call a read of a
  * user's own dev server a log read.
  */
+/**
+ * Does this request only read the session's workspace files: a `GET` or `HEAD`
+ * of the daemon's `/file` (list, content, raw, status) or `/find` routes? The
+ * path is the canonical one (`canonicalProxyPath`), so an encoded spelling
+ * cannot pass for a read.
+ */
+export function isWorkspaceFileRead(upstreamPort: number, method: string, remainingPath: string): boolean {
+  const verb = method.toUpperCase();
+  if ((verb !== 'GET' && verb !== 'HEAD') || upstreamPort !== 8000) return false;
+  return /^\/(?:file(?:\/(?:content|raw|status))?|find(?:\/file)?)\/?$/.test(remainingPath.split('?')[0]!);
+}
+
 export function isSessionLogRead(upstreamPort: number, method: string, remainingPath: string): boolean {
   if (method !== 'GET' || upstreamPort !== 8000) return false;
   return /^\/kortix\/runtime\/log(?:\/messages\/[^/?#]+)?\/?$/.test(remainingPath);

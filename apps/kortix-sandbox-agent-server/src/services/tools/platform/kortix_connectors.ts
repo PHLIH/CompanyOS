@@ -122,8 +122,18 @@ function nextStep(installed: Record<string, unknown>): string {
  * A person who may not share gets the refusal and who can grant it, not a
  * private sign-in the trigger could never use.
  */
+/** `kortix connectors connect <slug> --json`. `needs_credential` and `next`: CLIs from 2026-11-30 on. */
+interface ConnectStarted {
+  url?: string | null
+  connected?: boolean
+  is_no_auth?: boolean
+  needs_credential?: boolean
+  auth_type?: string | null
+  next?: string[]
+}
+
 async function connect(slug: string, shared: boolean, forTrigger: boolean, context: PlatformToolContext) {
-  const started = await cliRun(['connectors', 'connect', slug, '--owner', shared ? 'project' : 'me'], context)
+  const started = await cliJson<ConnectStarted>(['connectors', 'connect', slug, '--owner', shared ? 'project' : 'me', '--json'], context)
   if ('error' in started) {
     // The API answers 404 for a slug the workspace has not added; say how to add it.
     if (started.error.kind === 'not_found') {
@@ -132,8 +142,32 @@ async function connect(slug: string, shared: boolean, forTrigger: boolean, conte
     const title = forTrigger ? `A workspace manager must sign in to ${slug} for triggers` : `Could not start the sign-in for ${slug}`
     return fail(TOOL, 'connect', title, started.error, context)
   }
-  const url = started.text.match(/https?:\/\/\S+/)?.[0]
-  if (!url) return ok(TOOL, 'connect', { title: `${slug} is ready`, subtitle: 'It needs no sign-in.' }, { slug, ready: true })
+  const answer = started.value
+  // A key-based connector (an `api_key` MCP server) has no sign-in: the person saves its key at a secret link.
+  if (answer.needs_credential) {
+    const next = answer.next ?? []
+    const name = next[0]?.split(' ')[3] ?? null
+    return ok(
+      TOOL,
+      'connect',
+      {
+        title: `${slug} takes a key, not a sign-in`,
+        subtitle:
+          `Ask the person for it with secret (names: ["${name ?? '<NAME>'}"], for_connector: true), then bind it: ` +
+          `${next[1] ?? `kortix connectors secret ${slug} <NAME>`}. Never ask for the key in chat.`,
+        status: 'needs_you',
+        links: [{ label: 'Connectors', href: adminHref(context.env, 'connectors') }],
+      },
+      { slug, needs_credential: true, auth_type: answer.auth_type ?? null, secret_name: name, next },
+    )
+  }
+  const url = answer.url ?? null
+  if (!url) {
+    if (answer.connected || answer.is_no_auth) {
+      return ok(TOOL, 'connect', { title: `${slug} is ready`, subtitle: 'It needs no sign-in.' }, { slug, ready: true })
+    }
+    return fail(TOOL, 'connect', `No sign-in link for ${slug}`, { kind: 'failed', message: `The connect answered with no link. Run kortix connectors show ${slug} to see how it authenticates.` }, context)
+  }
   return ok(
     TOOL,
     'connect',

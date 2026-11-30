@@ -1,3 +1,4 @@
+import { myKortixDeliversHandles } from '../../secrets/strategy';
 import { createHash } from 'node:crypto';
 import type { ProviderName } from '../../platform/providers';
 import {
@@ -252,6 +253,9 @@ async function resolveOwnerRawEnv(
     // Same session the boot path built for — boot and hot push must agree on
     // delivery or a prompt would re-push a value boot deliberately withheld.
     sessionId,
+    // My Kortix's `'all'` receives handles only when the session IS My Kortix
+    // and My Kortix runs this turn: the turn body alone cannot claim it.
+    { unscopedGrantDeliversHandles: myKortixDeliversHandles(row.agentName, requestedAgent ?? row.agentName) },
   );
   return {
     env: snapshot.env,

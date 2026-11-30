@@ -187,6 +187,12 @@ export const uncoveredAllow: AllowEntry[] = [
   },
   {
     method: "POST",
+    path: "/v1/platform/egress-pin",
+    reason:
+      "sandbox-only pin sink: the in-guest daemon pins its own sandbox's egress address once per IP family at boot with its session token. Not an end-user API route — same class as /v1/platform/boot-timeline. The per-family and boot-window rules run against real PostgreSQL in apps/api/src/__tests__/integration-sandbox-metadata-race.test.ts; verified live on a Platinum sandbox.",
+  },
+  {
+    method: "POST",
     path: "/v1/platform/runtime-projection",
     reason:
       "sandbox-only projection sink: the in-guest daemon pushes its own /kortix/opencode/state document with a sandbox token, and the handler re-checks that token's sandbox against session_sandboxes (sandbox -> session -> account) before storing. Not an end-user API route — same class as /v1/platform/boot-timeline. Credential, scoping, gzip decoding and the decompressed size cap are covered black-box in apps/api/src/platform/routes/runtime-projection.test.ts; the SERVED side is flow-covered through the snapshot runtime leg in SESS-20.",

@@ -418,7 +418,7 @@ export const dbConnectorRouterDeps: ConnectorRouterDeps = {
     // account, and an account whose sign-in did not finish is listed so the
     // person finishes it instead of adding a second one.
     const [connectorRow] = await db
-      .select({ providerType: connectors.providerType, config: connectors.config })
+      .select({ providerType: connectors.providerType, config: connectors.config, authSecret: connectors.authSecret })
       .from(connectors)
       .where(eq(connectors.connectorId, entitled[0]!.connectorId))
       .limit(1);
@@ -434,7 +434,12 @@ export const dbConnectorRouterDeps: ConnectorRouterDeps = {
         status: connection.status,
         is_default: connection.isDefault,
         metadata: connection.metadata,
-        authorized: connectionSignedIn(connection.metadata, credentialed.has(connection.connectionId)),
+        // A shared account that runs on the key bound to the connector
+        // (`kortix connectors secret`) holds no credential row of its own, yet
+        // it is a real account, not the empty placeholder slot.
+        authorized:
+          connectionSignedIn(connection.metadata, credentialed.has(connection.connectionId)) ||
+          (Boolean(connectorRow?.authSecret) && connection.ownerType === 'project' && connection.connected === true),
       } satisfies Connection,
     }));
     const slot = connectorRow
@@ -622,6 +627,18 @@ export const dbConnectorRouterDeps: ConnectorRouterDeps = {
       // never create an account row a refused sign-in would leave behind.
       if (!mcp.needsSignIn) {
         return { provider: 'mcp', app: mcpAppForUrl(mcp.url)?.slug ?? slug, connected: true, isNoAuth: true };
+      }
+      // A key-based server (`api_key`, `custom`, `basic`, …) takes the key the
+      // person saves, never an OAuth token: answer that, and create no account
+      // row a sign-in would leave behind empty.
+      if (!mcp.signInFits) {
+        return {
+          provider: 'mcp',
+          app: mcpAppForUrl(mcp.url)?.slug ?? slug,
+          connected: false,
+          needsCredential: true,
+          authType: mcp.authType,
+        };
       }
       // Kortix runs the sign-in itself: the link is the provider's consent page,
       // and the OAuth callback stores the token on the connection.

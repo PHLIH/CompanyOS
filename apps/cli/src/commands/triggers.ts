@@ -401,7 +401,7 @@ export async function runTriggers(argv: string[]): Promise<number> {
   }
 }
 
-const RUNTIME_VERBS = new Set(['pause', 'resume', 'enable', 'disable', 'run', 'fire', 'rm', 'remove', 'delete', 'stop']);
+const RUNTIME_VERBS = new Set(['info', 'show', 'pause', 'resume', 'enable', 'disable', 'run', 'fire', 'rm', 'remove', 'delete', 'stop']);
 /** pause/resume/run on a kortix.yaml slug, as this command names them. */
 const SLUG_VERBS: Record<string, string> = { pause: 'disable', resume: 'enable', run: 'fire' };
 

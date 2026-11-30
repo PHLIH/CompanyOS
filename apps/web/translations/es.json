@@ -21614,6 +21614,9 @@
       "modalDescription": "Comprueba el sitio antes de escribir la contraseña.",
       "pageDescription": "Comprueba el sitio antes de escribir la contraseña. El inicio de sesión se guarda cifrado."
     },
+    "secretIntakeProvider": {
+      "delivery": "Entrega: clave de proveedor de modelos — se guarda en Models → Providers para este workspace. Solo la usa el gateway de modelos de Kortix; nunca entra en un sandbox."
+    },
     "sessionEmbed": {
       "sectionTitle": "Insertar",
       "sectionDescription": "Solo para páginas del mismo sitio. Los visitantes deben haber iniciado sesión y tener acceso a esta sesión; no se admite iniciar sesión dentro de un iframe de otro sitio.",

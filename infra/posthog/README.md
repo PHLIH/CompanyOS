@@ -8,8 +8,8 @@ the `product-analytics` skill (`.agents/skills/product-analytics/SKILL.md`).
 
 | Dashboard | Answers |
 | --- | --- |
-| Kortix · Activation | Do new users reach a completed agent turn, and how fast? |
-| Kortix · Engagement | DAU/WAU/MAU (any event and `prompt_sent`), stickiness, weekly retention, lifecycle, surface mix |
+| Kortix · Activation | Do new users reach a completed agent turn, and how fast? Signups by app; mobile sign-ins let in vs turned away |
+| Kortix · Engagement | DAU/WAU/MAU (any event and `prompt_sent`), weekly active people by app (web, desktop, iOS, Android), stickiness, weekly retention, lifecycle, surface mix |
 | Kortix · Providers & models | Which LLM providers get configured, whether keys verify, prompts and users by model |
 | Kortix · Sessions | Session starts by provider, boot latency, active time by stop reason, turn outcomes and error rate |
 | Kortix · Setup & adoption | Connectors, secrets, triggers, apps, feature flags, billing gates and the checkout funnel |

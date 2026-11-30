@@ -340,6 +340,10 @@ export function SecretIntakeForm({
       <p className="text-muted-foreground text-xs text-pretty">
         {isLogin
           ? tI18nHardcoded('secretIntakeLogin.delivery', { sites: loginSites.join(', ') })
+          : // `provider`: a model provider key link (servers from 2026-11-30). The
+            // SDK's `SecretSetupLinkInfo.scope` predates it, hence the string compare.
+            (info?.scope as string | undefined) === 'provider'
+          ? tI18nHardcoded('secretIntakeProvider.delivery')
           : info?.scope === 'runtime'
           ? tI18nHardcoded.raw(
               'autoComponentsSetupLinksSecretIntakeFormJsxTextDeliveryRuntime1760e931',

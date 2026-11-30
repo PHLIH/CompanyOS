@@ -75,6 +75,7 @@ import {
 import { setContextField } from '../lib/request-context';
 import { kickProjectTemplatePrebuilds } from '../snapshots/builder';
 import type { AccountRole, ProjectRole } from './access';
+import type { AnalyticsSource } from '../middleware/analytics-source';
 import { captureProductEvent } from '../shared/product-analytics';
 import {
   type NewWorkspaceCaller,
@@ -162,6 +163,8 @@ export interface ProvisionContext {
    * and no `project_created` product event (nobody created a project).
    */
   evalTrial?: boolean;
+  /** The client that asked (`web`, `desktop`, `mobile`, `cli`, …), for the `project_created` event. */
+  source?: AnalyticsSource;
 }
 
 /**
@@ -389,6 +392,7 @@ export async function runProvision(ctx: ProvisionContext, emit: ProvisionEmit): 
       provider: String(provider),
       starter_template: starterTemplate ? String(starterTemplate) : null,
       seeded,
+      ...(ctx.source ? { source: ctx.source } : {}),
     },
   });
 

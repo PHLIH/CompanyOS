@@ -77,13 +77,12 @@ On the workspaces page, select **Create workspace**. From inside a workspace, op
 <Step title="Name it">
 Type a **Workspace name**.
 </Step>
-<Step title="Choose where the repository lives">
-Under **Git account**, choose **Kortix managed** for the simplest start: Kortix creates and manages a private repository for you. If your company uses GitHub, pick your GitHub account instead.
-</Step>
 <Step title="Create it">
-Click **Create workspace**. The workspace starts with My Kortix, a general-purpose agent called `worker`, and a set of ready-made skills.
+Click **Create workspace**. Kortix creates and manages a private repository for the workspace. The workspace starts with My Kortix, a general-purpose agent called `worker`, and a set of ready-made skills.
 </Step>
 </Steps>
+
+To keep the workspace on your company's GitHub, move it later under **Workspace settings** → **Git** → **Git repo** → **Change**. See [Replace the repository](/docs/developers#replace-the-repository).
 
 <a id="run-your-first-chat" />
 
@@ -1424,7 +1423,7 @@ Each session runs in its own isolated sandbox. Secrets and connector logins are 
 
 Every session starts its own isolated cloud computer, called a sandbox. The agent works there on its own branch of the workspace's repository. By default, a session can push only to its own branch, and its work reaches the shared repository only when a person merges its change request. See [How agents' work reaches the workspace repository](#how-agents-work-reaches-the-project-repository).
 
-An agent without **Workspace repository access** gets no copy of the repository. Its session cannot read the repository, push to it or merge into it. It receives only the files its agent uses: the root `AGENTS.md`, its skills, its project tools and the files they import, and its local extensions.
+An agent without **Workspace repository access** gets no copy of the repository. Its session cannot read the repository, push to it or merge into it. It receives only the files its agent uses: the root `AGENTS.md`, its skills, its project tools and the files they import, and its local extensions. Turn the access on later, and the agent's running sessions get it too: they do not need to be started again.
 
 #### Agents have their own limits
 

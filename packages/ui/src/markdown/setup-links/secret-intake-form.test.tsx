@@ -24,6 +24,18 @@ test.each(['connector', 'runtime', undefined] as const)('shows %s delivery befor
   if (scope === 'connector') expect(html).toContain('never enters the sandbox environment');
 });
 
+test('a provider key link says the gateway uses it and no sandbox receives it', async () => {
+  globalThis.fetch = Object.assign(async () => Response.json({
+    project_name: 'Synthetic project', fields: [{ name: 'DEMO_API_KEY', label: null, description: null }],
+    expires_at: '2099-01-01T00:00:00Z', scope: 'provider',
+  }), { preconnect: originalFetch.preconnect });
+  await act(async () => { renderer = create(<SecretIntakeForm token="synthetic-token" compact />); });
+  const html = JSON.stringify(renderer?.toJSON());
+  expect(html).toContain('Delivery: model provider key');
+  expect(html).toContain('it never enters a sandbox');
+  expect(html).not.toContain('Delivery scope is unavailable');
+});
+
 test('the full form points the encryption promise at the disclosed delivery scope', async () => {
   globalThis.fetch = Object.assign(async () => Response.json({
     project_name: 'Synthetic project', fields: [{ name: 'DEMO_KEY', label: null, description: null }],

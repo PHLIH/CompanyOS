@@ -28,6 +28,8 @@ const MANAGED = crypto.randomUUID();
 // A catalogue app whose sign-in is Kortix's own OAuth client: discovery reads
 // the catalogue instead of probing the server, so the suite stays offline.
 const MCP_URL = 'https://mcp.slack.com/mcp';
+// An OAuth sign-in authorizes only a `bearer` MCP connector (`mcpAuthTakesSignIn`).
+const MCP_CONFIG = { url: MCP_URL, auth: { type: 'bearer' } };
 
 let previous: { pipedream: [string, string | undefined][]; oauthClients: string | undefined };
 
@@ -59,7 +61,7 @@ beforeAll(async () => {
       slug: 'custom-mcp',
       name: 'Custom MCP',
       providerType: 'mcp',
-      config: { url: MCP_URL },
+      config: MCP_CONFIG,
     },
     {
       connectorId: MANAGED,
@@ -108,7 +110,7 @@ describe('mintConnectorConnectLink (KRTX-4640)', () => {
   test('a custom MCP server whose sign-in is not one click still answers no link', async () => {
     await db
       .update(connectors)
-      .set({ config: { url: 'https://dcr.example.test/mcp' } })
+      .set({ config: { url: 'https://dcr.example.test/mcp', auth: { type: 'bearer' } } })
       .where(eq(connectors.connectorId, MCP));
     try {
       const url = await dbConnectorRouterDeps.mintConnectorConnectLink?.({
@@ -121,7 +123,27 @@ describe('mintConnectorConnectLink (KRTX-4640)', () => {
       // no one-click sign-in, so eligibility refuses (`unsupported_provider`).
       expect(url).toBeNull();
     } finally {
-      await db.update(connectors).set({ config: { url: MCP_URL } }).where(eq(connectors.connectorId, MCP));
+      await db.update(connectors).set({ config: MCP_CONFIG }).where(eq(connectors.connectorId, MCP));
+    }
+  });
+
+  test('a custom MCP server that takes a key, or no credential, answers no sign-in link', async () => {
+    for (const auth of [{ type: 'api_key' }, undefined]) {
+      await db
+        .update(connectors)
+        .set({ config: { url: MCP_URL, ...(auth ? { auth } : {}) } })
+        .where(eq(connectors.connectorId, MCP));
+      try {
+        const url = await dbConnectorRouterDeps.mintConnectorConnectLink?.({
+          projectId: PROJECT,
+          slug: 'custom-mcp',
+          userId: OWNER,
+          sessionId: null,
+        });
+        expect(url).toBeNull();
+      } finally {
+        await db.update(connectors).set({ config: MCP_CONFIG }).where(eq(connectors.connectorId, MCP));
+      }
     }
   });
 });

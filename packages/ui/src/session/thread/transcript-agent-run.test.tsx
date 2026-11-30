@@ -126,6 +126,34 @@ describe('agent runs (KRTX-4732)', () => {
     expect(hostedRun.agents).toBe(3);
   });
 
+  test('a first report still waiting in the inbox sits under the person\'s turn from its first frame (KRTX-5238)', () => {
+    // The SDK keeps a queued turn out of every run, so the first report had no run to join: it drew
+    // on its own row, then moved 22 px up into the run once placed.
+    const turn = (id: string, internal: boolean, queued = false) =>
+      ({ id, internal, queued, live: false, user: { ...turns[0]!.user, message_id: id }, assistant: [] }) as unknown as (typeof turns)[number];
+    const list = [turn('launch', false), turn('later', false), turn('report', true, true)];
+    const out = hostAgentRuns(list, { runs: new Map(), absorbed: new Set(), anchorOf: new Map(), settledLaunches: new Set() });
+    // The newest person's turn holds it: the report reads after the message sent before it.
+    expect([...out.runs.keys()]).toEqual(['later']);
+    expect(out.runs.get('later')!.turns).toEqual(['report']);
+    expect(out.runs.get('later')!.live).toBe(true);
+    expect([...out.absorbed]).toEqual(['report']);
+    // Placed, the SDK's run lands on the same host: the report does not move.
+    const placed = [turn('launch', false), turn('later', false), turn('report', true)];
+    const run = { anchor: 'report', turns: ['report'], agents: 1, started: 1, reported: 1, durationMs: null, live: true, stopped: false };
+    const next = hostAgentRuns(placed, { runs: new Map([['report', run]]), absorbed: new Set(), anchorOf: new Map(), settledLaunches: new Set() });
+    expect([...next.runs.keys()]).toEqual(['later']);
+    expect(next.runs.get('later')!.turns).toEqual(['report']);
+  });
+
+  test('a person\'s message waiting in the inbox is no report: nothing joins a run for it', () => {
+    const turn = (id: string, internal: boolean, queued = false) =>
+      ({ id, internal, queued, live: false, user: { ...turns[0]!.user, message_id: id }, assistant: [] }) as unknown as (typeof turns)[number];
+    const list = [turn('launch', false), turn('waiting', false, true)];
+    const layoutIn = { runs: new Map(), absorbed: new Set<string>(), anchorOf: new Map(), settledLaunches: new Set<string>() };
+    expect(hostAgentRuns(list, layoutIn)).toBe(layoutIn);
+  });
+
   test('a report turn that asks the person joins the run it follows, never a row of its own (KRTX-5238)', () => {
     // The SDK ends a run at a turn that asks the person; the next report starts a new run.
     const turn = (id: string, internal: boolean) =>

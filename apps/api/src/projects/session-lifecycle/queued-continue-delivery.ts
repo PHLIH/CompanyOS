@@ -1,4 +1,4 @@
-import { sessionLifecycleCommands } from '@kortix/db';
+import { projectSessions, sessionLifecycleCommands } from '@kortix/db';
 import { goalPromptRefusal } from '../goals/admission';
 
 import { and, desc, eq, sql } from 'drizzle-orm';
@@ -8,6 +8,7 @@ import { ProvisionTimeline } from '../../platform/services/provision-timeline';
 import { clearOpenQuestions } from '../lib/pending-questions';
 import { markTriggerRuntimeDelivered } from '../trigger-execution-store';
 import { continueSession } from './continue-session';
+import { deliveryCredentialBinding } from './delivery-credential';
 import { PromptDeliveryRefused } from './prompt-delivery-refusal';
 import { assertInboxDeliveryActive, InboxDeliveryPaused, returnClaimToQueue } from './inbox-delivery-hold';
 import { SteerNotTaken, postPrompt, readInboxTranscriptState, retractStrandedMessage } from './runtime-client';
@@ -161,6 +162,7 @@ export async function deliverQueuedContinue(row: SessionLifecycleCommandRow, pay
         ...(noReply ? { noReply } : {}),
         ...(payload.bindTurnIdentity ? { bindTurnIdentity: true } : {}),
         authorUserId: inboxPromptPersonId({ actorUserId: row.actorUserId, payload }),
+        ...(payload.authorSessionId ? { authorSessionId: payload.authorSessionId } : {}),
         ...(payload.clientMessageId ? {} : { queuedAt: row.createdAt }),
       }, attempt > 0 ? `${row.commandId}:r${attempt}` : row.commandId, tl,
       async () => {
@@ -200,6 +202,20 @@ export async function deliverQueuedContinue(row: SessionLifecycleCommandRow, pay
       retryable, attempts: row.attempts, sessionId: row.sessionId,
     });
     return retryable ? 'queued' : 'failed';
+  }
+}
+
+/** `deliveryCredentialBinding` for a steer's files. A failed read keeps null, as before. */
+async function steerFileBinding(row: SessionLifecycleCommandRow, authorSessionId: string): Promise<string | null> {
+  try {
+    const [target] = await db.select({ metadata: projectSessions.metadata }).from(projectSessions)
+      .where(eq(projectSessions.sessionId, row.sessionId!)).limit(1);
+    return await deliveryCredentialBinding({
+      authorSessionId, sessionId: row.sessionId!, projectId: row.projectId, accountId: row.accountId,
+      userId: row.actorUserId!, metadata: target?.metadata ?? null,
+    });
+  } catch {
+    return null;
   }
 }
 
@@ -263,9 +279,14 @@ export async function deliverSteer(row: SessionLifecycleCommandRow, payload: Que
       // The model reads who wrote a steered message too, as for every person's prompt.
       promptAuthorName(inboxPromptPersonId({ actorUserId: row.actorUserId, payload })),
     ]);
+    // The steer itself goes to the box directly; only its files pass the proxy's gate.
+    const boundCredentialSessionId = payload.authorSessionId && payload.parts?.some((part) => part.type === 'file')
+      ? await steerFileBinding(row, payload.authorSessionId)
+      : null;
     const delivery = await postPrompt(target.externalId, target.runtimeSessionId, promptText, row.actorUserId!, sessionId,
       `${attempt > 0 ? `${row.commandId}:r${attempt}` : row.commandId}:steer`, {
         ...(payload.parts?.length ? { parts: payload.parts } : {}),
+        ...(boundCredentialSessionId ? { boundCredentialSessionId } : {}),
         ...(author ? { author } : {}),
         wireMessageId, materializationKey: row.commandId,
         accountId: row.accountId, projectId: row.projectId, sandboxRecord: target.record, steer: true,

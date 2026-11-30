@@ -8,7 +8,7 @@
  */
 import type { RuntimeQuestion } from '@kortix/api-contract/transcript';
 import { afterAll, beforeAll, beforeEach, expect, mock, test } from 'bun:test';
-import { sessionMessageReactions, sessionPendingQuestions } from '@kortix/db';
+import { projectSessions, sessionMessageReactions, sessionPendingQuestions } from '@kortix/db';
 import { and, eq } from 'drizzle-orm';
 import { removeSeeded, seedProject, seedSession, type SeededProject } from '../../__tests__/helpers/integration-fixtures';
 import { db } from '../../shared/db';
@@ -219,12 +219,16 @@ test('without confirm, or with an emoji that is not yes or no, a reply reaction 
   expect(deliveries).toHaveLength(0);
 });
 
-test('a chat reaction may answer only as the launcher or a manager, and never a quorum question', async () => {
+test('a chat reaction may answer only as the launcher or a manager who may open the session, and never a quorum question', async () => {
   const id = await ask(['Yes', 'No']);
   const question = await questionRow(id);
   const input = { projectId: project.project_id, question: { sessionId, surfaceSessionId: sessionId, questions: question.questions as RuntimeQuestion[] } };
   expect(await chatReactionMayAnswer({ ...input, userId: LAUNCHER, isManager: false })).toBe(true);
   expect(await chatReactionMayAnswer({ ...input, userId: OTHER, isManager: false })).toBe(false);
+  // A private session is its owner's alone: a manager who cannot open it does not answer from a chat either.
+  await db.update(projectSessions).set({ visibility: 'private' }).where(eq(projectSessions.sessionId, sessionId));
+  expect(await chatReactionMayAnswer({ ...input, userId: MANAGER, isManager: true })).toBe(false);
+  await db.update(projectSessions).set({ visibility: 'project' }).where(eq(projectSessions.sessionId, sessionId));
   expect(await chatReactionMayAnswer({ ...input, userId: MANAGER, isManager: true })).toBe(true);
   const quorumId = await ask(['Yes', 'No'], { quorum: 2 });
   const quorum = await questionRow(quorumId);

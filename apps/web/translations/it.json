@@ -21614,6 +21614,9 @@
       "modalDescription": "Controlla il sito prima di digitare la password.",
       "pageDescription": "Controlla il sito prima di digitare la password. L'accesso è cifrato a riposo."
     },
+    "secretIntakeProvider": {
+      "delivery": "Consegna: chiave del provider di modelli — salvata in Models → Providers per questo workspace. La usa solo il gateway dei modelli di Kortix; non entra mai in una sandbox."
+    },
     "sessionEmbed": {
       "sectionTitle": "Incorpora",
       "sectionDescription": "Solo per pagine dello stesso sito. Chi visualizza la pagina deve aver già effettuato l’accesso e avere accesso a questa sessione; l’autenticazione all’interno di un iframe tra siti diversi non è supportata.",
