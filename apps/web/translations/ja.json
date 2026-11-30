@@ -27968,6 +27968,9 @@
     "openAgent": "エージェントを開く",
     "agentKind": "エージェント",
     "filterAgents": "エージェント",
-    "sectionTitle": "このエージェントができること"
+    "sectionTitle": "このエージェントができること",
+    "kortixOn": "オン",
+    "kortixOffShort": "オフ",
+    "builtInAgentsIntro": "すべてのエージェントがこのコネクタを持っています。ここで各エージェントのルールを選びます。Kortix API のオン・オフは各エージェントのコネクタページで切り替えます。"
   }
 }

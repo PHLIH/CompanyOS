@@ -3,6 +3,8 @@
 import { listConnectorPolicySets, listConnectors, type AdminConnector } from '@kortix/sdk';
 import { contract, qk } from '@kortix/sdk/react';
 import { RobotIcon } from '@phosphor-icons/react';
+import { isMyKortixAgentName } from '@kortix/shared';
+import { isBuiltInConnector } from '@kortix/shared/built-in-connectors';
 import { useQuery } from '@tanstack/react-query';
 
 import { useTranslations } from '../../../i18n';
@@ -34,6 +36,8 @@ const BASE_VALUE = '__base';
 export function ConnectorAgents({ projectId, connector }: { projectId: string; connector: AdminConnector }) {
   const t = useTranslations('connectorPages');
   const tSets = useTranslations('connectorPolicySets');
+  const tScope = useTranslations('agentScope');
+  const tRole = useTranslations('agentRole');
   const access = useAgentAccess(projectId);
   const slug = connector.slug;
   const showSets = supportsPolicySets(connector.provider);
@@ -80,11 +84,14 @@ export function ConnectorAgents({ projectId, connector }: { projectId: string; c
   return (
     <div className="space-y-3">
       <p className="text-muted-foreground text-sm text-pretty">
-        {access.canEdit ? t('agentsIntro') : t('agentsReadOnly')}
+        {isBuiltInConnector(slug) ? tRole('builtInAgentsIntro') : access.canEdit ? t('agentsIntro') : t('agentsReadOnly')}
       </p>
       <ul className="bg-popover divide-y overflow-hidden rounded-md border">
         {access.agents.map((agent) => {
           const row = agentConnectorAccess(access.grantsOf(agent), slug);
+          // My Kortix acts as its person: their role decides, never kortix_permissions.
+          const kortix = isMyKortixAgentName(agent) && row.kortix ? 'on' : row.kortix;
+          const granted = kortix ? kortix !== 'off' : row.granted;
           const busy = access.pending === agent;
           // Also covers a reader, who cannot list the sets: the value still shows.
           const missing = row.policySet !== null && !sets.some((set) => set.name === row.policySet);
@@ -98,7 +105,7 @@ export function ConnectorAgents({ projectId, connector }: { projectId: string; c
               </Link>
               {/* Every agent that can use the connector picks its rules here:
                   Base rules or one of the connector's sets. */}
-              {showSets && row.granted ? (
+              {showSets && granted ? (
                 <Select
                   value={row.policySet ?? BASE_VALUE}
                   disabled={!access.canEdit || busy}
@@ -128,6 +135,17 @@ export function ConnectorAgents({ projectId, connector }: { projectId: string; c
                   </SelectContent>
                 </Select>
               ) : null}
+              {kortix || row.builtIn ? (
+                // A built-in connector has no grant to switch here: Kortix Toolbox
+                // reaches every agent, and Kortix is turned on on the agent's page.
+                <Link
+                  href={`${agentHref(projectId, agent)}?section=connectors`}
+                  className="text-muted-foreground hover:text-foreground w-32 shrink-0 text-right text-xs"
+                  data-testid="built-in-agent-state"
+                >
+                  {row.builtIn ? tScope('builtIn') : kortix === 'limited' ? tRole('limitedNote') : kortix === 'on' ? tRole('kortixOn') : tRole('kortixOffShort')}
+                </Link>
+              ) : (
               <Switch
                 label={t('agentsCanUse')}
                 aria-label={t('agentsCanUseNamed', { name: agent })}
@@ -136,6 +154,7 @@ export function ConnectorAgents({ projectId, connector }: { projectId: string; c
                 onCheckedChange={(on) => void access.setGrant(agent, slug, on, allSlugs).catch(() => undefined)}
                 className="shrink-0 px-0 py-0"
               />
+              )}
             </li>
           );
         })}

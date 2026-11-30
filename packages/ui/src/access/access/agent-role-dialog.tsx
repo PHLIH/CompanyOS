@@ -7,7 +7,7 @@
  * or the workspace itself.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { useTranslations } from '../../i18n';
 import { Button } from '../../primitives/button';
@@ -42,8 +42,13 @@ export function AgentRoleDialog({
   rbacEnabled: boolean;
 }) {
   const t = useTranslations('agentRole');
-  const [picked, setPicked] = useState<RoleValue | null>(null);
-  const value = picked ?? target?.value ?? { kind: 'none' };
+  // The pick belongs to one agent; the last agent and its pick stay on the
+  // dialog while it animates closed.
+  const [picked, setPicked] = useState<{ agent: string; value: RoleValue } | null>(null);
+  const last = useRef<AgentRole | null>(null);
+  if (target) last.current = target;
+  const shown = target ?? last.current;
+  const value = (picked && picked.agent === shown?.agentName ? picked.value : shown?.value) ?? { kind: 'none' };
 
   return (
     <Modal
@@ -56,7 +61,7 @@ export function AgentRoleDialog({
     >
       <ModalContent className="sm:max-w-md">
         <ModalHeader>
-          <ModalTitle>{t('dialogTitle', { agent: target?.agentName ?? '' })}</ModalTitle>
+          <ModalTitle>{t('dialogTitle', { agent: shown?.agentName ?? '' })}</ModalTitle>
           <ModalDescription>{t('dialogDescription')}</ModalDescription>
         </ModalHeader>
         <ModalBody>
@@ -67,7 +72,7 @@ export function AgentRoleDialog({
               scope="project"
               accountId={accountId}
               value={value}
-              onChange={setPicked}
+              onChange={(next) => shown && setPicked({ agent: shown.agentName, value: next })}
               allowNone
               noneLabel={t('defaultRole')}
               rbacEnabled={rbacEnabled}
@@ -88,7 +93,6 @@ export function AgentRoleDialog({
               onSave(target.agentName, value).then(
                 () => {
                   successToast(t('roleSaved', { agent: target.agentName }));
-                  setPicked(null);
                   onOpenChange(false);
                 },
                 (e: unknown) => errorToast((e as Error)?.message || t('roleFailed')),

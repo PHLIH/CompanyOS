@@ -11126,7 +11126,10 @@ const catalog = {
     "openAgent": "Open agent",
     "agentKind": "Agent",
     "filterAgents": "Agents",
-    "sectionTitle": "What this agent can do"
+    "sectionTitle": "What this agent can do",
+    "kortixOn": "On",
+    "kortixOffShort": "Off",
+    "builtInAgentsIntro": "Every agent holds this connector. Pick the rules each agent gets here. Turn the Kortix API on or off on each agent's Connectors page."
   }
 };
 

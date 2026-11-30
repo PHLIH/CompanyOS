@@ -27968,6 +27968,9 @@
     "openAgent": "Ouvrir l'agent",
     "agentKind": "Agent",
     "filterAgents": "Agents",
-    "sectionTitle": "Ce que cet agent peut faire"
+    "sectionTitle": "Ce que cet agent peut faire",
+    "kortixOn": "Activé",
+    "kortixOffShort": "Désactivé",
+    "builtInAgentsIntro": "Chaque agent dispose de ce connecteur. Choisissez ici les règles de chaque agent. Activez ou désactivez l'API Kortix sur la page Connecteurs de chaque agent."
   }
 }

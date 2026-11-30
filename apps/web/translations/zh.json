@@ -27968,6 +27968,9 @@
     "openAgent": "打开智能体",
     "agentKind": "智能体",
     "filterAgents": "智能体",
-    "sectionTitle": "此智能体可以做什么"
+    "sectionTitle": "此智能体可以做什么",
+    "kortixOn": "开启",
+    "kortixOffShort": "关闭",
+    "builtInAgentsIntro": "每个智能体都拥有此连接器。在这里为每个智能体选择规则。在每个智能体的连接器页面开启或关闭 Kortix API。"
   }
 }

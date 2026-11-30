@@ -27968,6 +27968,9 @@
     "openAgent": "Agent öffnen",
     "agentKind": "Agent",
     "filterAgents": "Agenten",
-    "sectionTitle": "Was dieser Agent tun darf"
+    "sectionTitle": "Was dieser Agent tun darf",
+    "kortixOn": "An",
+    "kortixOffShort": "Aus",
+    "builtInAgentsIntro": "Jeder Agent hat diesen Connector. Wähle hier die Regeln für jeden Agenten. Die Kortix-API schaltest du auf der Connectors-Seite des Agenten ein oder aus."
   }
 }
