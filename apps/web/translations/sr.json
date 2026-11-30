@@ -22113,7 +22113,8 @@
     "secretsEmptyDescription": "Тајне додате у радни простор приказују се овде за овог агента.",
     "connectorsSearch": "Search connectors",
     "sandboxSecretsEmptyTitle": "Nema tajni za sandbox",
-    "sandboxSecretsEmptyDescription": "Agent dobija promenljive okruženja i tajne koje se primenjuju na mreži. Prijave za modele i akreditivi konektora ostaju u Kortixu: Modeli i Konektori određuju ko ih koristi."
+    "sandboxSecretsEmptyDescription": "Agent dobija promenljive okruženja i tajne koje se primenjuju na mreži. Prijave za modele i akreditivi konektora ostaju u Kortixu: Modeli i Konektori određuju ko ih koristi.",
+    "builtIn": "Уграђено"
   },
   "connectorsAppReturn": {
     "done": "Gotovo. Nazad u Kortix aplikaciju"
@@ -25118,7 +25119,8 @@
       "tabCapabilities": "Mogućnosti",
       "summaryExcept": "{all} except {list}",
       "spaceHelp": "Канал у ком овај агент ради: идентификатор као engineering или sales. Празно: цео радни простор.",
-      "spacePlaceholder": "нпр. engineering"
+      "spacePlaceholder": "нпр. engineering",
+      "railAbilities": "Способности"
     },
     "myKortix": {
       "allowed": "Дозвољено",
@@ -27933,5 +27935,37 @@
     "newApp": "Nova aplikacija",
     "noStart": "Ovde ne možeš da praviš aplikacije",
     "noStartHint": "Zamoli osobu koja upravlja workspace-om da ti dozvoli pokretanje sesija."
+  },
+  "agentRole": {
+    "title": "Улога",
+    "description": "Највише што овај агент може да досегне, као улога особе. Његова правила на сваком конектору одлучују шта се извршава, шта прво пита особу и шта је блокирано.",
+    "role": "Улога",
+    "roleHelp": "Подразумевано за агенте: свака дозвола коју агент може да има. Менаџер или Члан је сужава, као за особу.",
+    "roleHidden": "Видљиво администраторима",
+    "noIdentity": "Kortix прави идентитет овог агента при његовој првој сесији.",
+    "defaultRole": "Подразумевано за агенте",
+    "roleSaved": "Улога за {agent} је сачувана.",
+    "roleFailed": "Улога није могла да се сачува.",
+    "rules": "Правила",
+    "rulesHelp": "Дозволи, Питај или Блокирај за сваки алат, на сваком конектору. Kortix API је Kortix конектор.",
+    "openConnectors": "Конектори",
+    "alwaysAsks": "Увек пита особу",
+    "alwaysAsksHelp": "Ниједна улога ни правило не дозвољава агенту да ово уради сам. Правило може да их блокира.",
+    "alwaysAsksValue": "Прављење кључева, измена наплате, брисање радног простора",
+    "legacyTitle": "Ограничење у kortix.yaml",
+    "legacyDescription": "{count, plural, one {kortix.yaml дозвољава овом агенту # Kortix радњу.} few {kortix.yaml дозвољава овом агенту # Kortix радње.} other {kortix.yaml дозвољава овом агенту # Kortix радњи.}} Наведене радње се извршавају. Све остале су блокиране.",
+    "legacyListLabel": "Наведене радње",
+    "legacyListHelp": "Користи улогу и правила: од тада одлучују улога и Kortix правила, а правило може прво да пита особу.",
+    "useRules": "Користи улогу и правила",
+    "kortixOff": "Kortix API је искључен за овог агента. Укључи Kortix у Конекторима да би одлучивали улога и правила.",
+    "limitedNote": "Ограничено кроз kortix.yaml",
+    "dialogTitle": "Улога за {agent}",
+    "dialogDescription": "Највише што овај агент може да досегне. Његова правила на сваком конектору одлучују шта се извршава, шта прво пита и шта је блокирано.",
+    "cancel": "Откажи",
+    "save": "Сачувај",
+    "changeRole": "Промени улогу",
+    "openAgent": "Отвори агента",
+    "agentKind": "Агент",
+    "filterAgents": "Агенти"
   }
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { isBuiltInConnector } from '@kortix/shared/built-in-connectors';
 import { NewEntityMenu } from '../shared/new-entity-menu';
 import {
   newConfigPrompt,
@@ -243,6 +244,14 @@ function parseScope(value: string | null): ConnectorScope | null {
 /** Which page-level modal is open, if any. Only one can be at a time. */
 type Panel = 'custom' | 'mcp';
 
+/** A built-in connector's row on an agent's Connectors view. */
+export interface BuiltInConnectorRow {
+  checked: boolean;
+  onCheckedChange?: (on: boolean) => void;
+  /** A short word beside the switch ("Limited by kortix.yaml"). */
+  note?: ReactNode;
+}
+
 /**
  * /workspaces/[id]/connectors — the standalone Connectors catalogue.
  *
@@ -286,6 +295,7 @@ export function ConnectorsPage({
   grant,
   agentPanel,
   rowControl,
+  builtInRow,
 }: {
   projectId: string;
   /** `global` (default) is the project catalogue; `agent` scopes the same page
@@ -299,6 +309,10 @@ export function ConnectorsPage({
   agentPanel?: ReactNode;
   /** Agent scope only: a granted connector's own rule control (its policy-set picker), in its row. */
   rowControl?: (slug: string) => ReactNode | undefined;
+  /** Agent scope only: a built-in connector's row (Kortix, Kortix Toolbox),
+   *  which the `connectors` grant does not hold. `onCheckedChange` absent =
+   *  no switch: every agent holds it, and the row says "Built in". */
+  builtInRow?: (slug: string) => BuiltInConnectorRow | undefined;
 }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
   const tAgentScope = useI18nTranslations('agentScope');
@@ -468,10 +482,15 @@ export function ConnectorsPage({
   // Access row): logo, name, what it is, the exception mark, and in agent
   // mode the switch that grants it. The name opens the connector's page.
   const connectorRows = (list: typeof connectors): AccessItem[] => {
-    const slugs = connectors.map((connector) => connector.slug);
+    const slugs = connectors.map((connector) => connector.slug).filter((slug) => !isBuiltInConnector(slug));
     const toggle = agentScoped && grant?.set ? plainGrantSwitch(grant.value, slugs, grant.set) : null;
     return list.map((connector) => {
-      const switched: Pick<AccessItem, 'checked' | 'onCheckedChange'> = toggle ? toggle(connector.slug) : {};
+      const own = agentScoped && isBuiltInConnector(connector.slug) ? builtInRow?.(connector.slug) : undefined;
+      const switched: Pick<AccessItem, 'checked' | 'onCheckedChange'> = own
+        ? { checked: own.checked, ...(own.onCheckedChange ? { onCheckedChange: own.onCheckedChange } : {}) }
+        : toggle
+          ? toggle(connector.slug)
+          : {};
       return {
         id: connector.slug,
         title: connectorDisplayName(connector),
@@ -496,10 +515,18 @@ export function ConnectorsPage({
         <div className={DENSE_GRID_CLASSNAME}>
           {list.map((connector) => {
             const row = rows.get(connector.slug);
+            const own = agentScoped && isBuiltInConnector(connector.slug) ? builtInRow?.(connector.slug) : undefined;
+            const control = row?.checked && row.control && row.control !== '—' ? row.control : null;
             const toggle =
-              agentScoped && row?.onCheckedChange ? (
+              own && !own.onCheckedChange ? (
                 <span className="flex items-center gap-2">
-                  {row.checked && row.control && row.control !== '—' ? row.control : null}
+                  {control}
+                  <span className="text-muted-foreground text-xs">{tAgentScope('builtIn')}</span>
+                </span>
+              ) : agentScoped && row?.onCheckedChange ? (
+                <span className="flex items-center gap-2">
+                  {own?.note}
+                  {control}
                   <Switch
                     aria-label={connectorDisplayName(connector)}
                     checked={row.checked === true}

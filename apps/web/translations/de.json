@@ -22113,7 +22113,8 @@
     "secretsEmptyDescription": "Dem Workspace hinzugefügte Geheimnisse erscheinen hier für diesen Agenten.",
     "connectorsSearch": "Search connectors",
     "sandboxSecretsEmptyTitle": "Keine Sandbox-Secrets",
-    "sandboxSecretsEmptyDescription": "Ein Agent erhält Umgebungsvariablen und im Netzwerk erzwungene Secrets. Modell-Logins und Connector-Zugangsdaten bleiben bei Kortix: Modelle und Connectors legen fest, wer sie nutzt."
+    "sandboxSecretsEmptyDescription": "Ein Agent erhält Umgebungsvariablen und im Netzwerk erzwungene Secrets. Modell-Logins und Connector-Zugangsdaten bleiben bei Kortix: Modelle und Connectors legen fest, wer sie nutzt.",
+    "builtIn": "Integriert"
   },
   "connectorsAppReturn": {
     "done": "Fertig. Zurück zur Kortix-App"
@@ -25118,7 +25119,8 @@
       "tabCapabilities": "Fähigkeiten",
       "summaryExcept": "{all} except {list}",
       "spaceHelp": "Der Kanal dieses Agenten: ein Bezeichner wie engineering oder sales. Leer: workspaceweit.",
-      "spacePlaceholder": "z. B. engineering"
+      "spacePlaceholder": "z. B. engineering",
+      "railAbilities": "Fähigkeiten"
     },
     "myKortix": {
       "allowed": "Erlaubt",
@@ -27933,5 +27935,37 @@
     "newApp": "Neue App",
     "noStart": "Du kannst hier keine Apps erstellen",
     "noStartHint": "Bitte eine Person, die den Workspace verwaltet, dir das Starten von Sitzungen zu erlauben."
+  },
+  "agentRole": {
+    "title": "Rolle",
+    "description": "Das Höchste, was dieser Agent erreichen kann, wie die Rolle einer Person. Seine Regeln für jeden Connector entscheiden, was läuft, was zuerst eine Person fragt und was blockiert ist.",
+    "role": "Rolle",
+    "roleHelp": "Standard für Agenten: jede Berechtigung, die ein Agent haben darf. Manager oder Mitglied schränkt sie ein, wie bei einer Person.",
+    "roleHidden": "Für Admins sichtbar",
+    "noIdentity": "Kortix legt die Identität dieses Agenten bei seiner ersten Sitzung an.",
+    "defaultRole": "Standard für Agenten",
+    "roleSaved": "Rolle von {agent} gespeichert.",
+    "roleFailed": "Die Rolle konnte nicht gespeichert werden.",
+    "rules": "Regeln",
+    "rulesHelp": "Erlauben, Fragen oder Blockieren für jedes Tool, auf jedem Connector. Die Kortix-API ist der Kortix-Connector.",
+    "openConnectors": "Connectors",
+    "alwaysAsks": "Fragt immer eine Person",
+    "alwaysAsksHelp": "Keine Rolle und keine Regel lässt einen Agenten das allein tun. Eine Regel kann es blockieren.",
+    "alwaysAsksValue": "Schlüssel erstellen, Abrechnung ändern, Workspace löschen",
+    "legacyTitle": "Grenze in kortix.yaml",
+    "legacyDescription": "{count, plural, one {kortix.yaml erlaubt diesem Agenten # Kortix-Aktion.} other {kortix.yaml erlaubt diesem Agenten # Kortix-Aktionen.}} Aufgeführte Aktionen laufen. Alle anderen sind blockiert.",
+    "legacyListLabel": "Aufgeführte Aktionen",
+    "legacyListHelp": "Rolle und Regeln verwenden: Danach entscheiden die Rolle und die Kortix-Regeln, und eine Regel kann zuerst eine Person fragen.",
+    "useRules": "Rolle und Regeln verwenden",
+    "kortixOff": "Die Kortix-API ist für diesen Agenten aus. Schalte Kortix unter Connectors ein, damit Rolle und Regeln entscheiden.",
+    "limitedNote": "Durch kortix.yaml begrenzt",
+    "dialogTitle": "Rolle von {agent}",
+    "dialogDescription": "Das Höchste, was dieser Agent erreichen kann. Seine Regeln für jeden Connector entscheiden, was läuft, was zuerst fragt und was blockiert ist.",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "changeRole": "Rolle ändern",
+    "openAgent": "Agent öffnen",
+    "agentKind": "Agent",
+    "filterAgents": "Agenten"
   }
 }

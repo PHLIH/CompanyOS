@@ -283,5 +283,11 @@ describe('agentMayUseConnector — connector gate', () => {
     expect(agentMayUseConnector(grant, 'github')).toBe(true);
     expect(agentMayUseConnector(grant, 'salesforce')).toBe(false);
   });
+  test('Kortix and Kortix Toolbox are held by every agent, whatever its list: their rules decide', () => {
+    const grant = { agent: 'a', permissions: [], connectors: ['github'] };
+    expect(agentMayUseConnector(grant, 'kortix')).toBe(true);
+    expect(agentMayUseConnector(grant, 'kortix_toolbox')).toBe(true);
+    expect(agentMayUseConnector({ agent: 'a', permissions: [], connectors: [] }, 'kortix_toolbox')).toBe(true);
+  });
 });
 

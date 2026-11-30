@@ -3582,7 +3582,8 @@
     "secretsEmptyDescription": "Secrets added to the workspace show up here for this agent.",
     "connectorsSearch": "Search connectors",
     "sandboxSecretsEmptyTitle": "No sandbox secrets",
-    "sandboxSecretsEmptyDescription": "An agent receives environment variables and network-enforced secrets. Model logins and connector credentials stay with Kortix: Models and Connectors decide who uses them."
+    "sandboxSecretsEmptyDescription": "An agent receives environment variables and network-enforced secrets. Model logins and connector credentials stay with Kortix: Models and Connectors decide who uses them.",
+    "builtIn": "Built in"
   },
   "errors": {
     "generic": "An error occurred",
@@ -25118,7 +25119,8 @@
       "models": "Models",
       "tabCapabilities": "Capabilities",
       "spaceHelp": "The channel this agent works in: a slug like engineering or sales. Empty: Workspace-wide.",
-      "spacePlaceholder": "e.g. engineering"
+      "spacePlaceholder": "e.g. engineering",
+      "railAbilities": "Abilities"
     },
     "myKortix": {
       "allowed": "Allowed",
@@ -27933,5 +27935,37 @@
     "newApp": "New app",
     "noStart": "You cannot create apps here",
     "noStartHint": "Ask a workspace manager to let you start sessions."
+  },
+  "agentRole": {
+    "title": "Role",
+    "description": "The most this agent can reach, like a person's role. Its rules on each connector decide what runs, what asks a person first, and what is blocked.",
+    "role": "Role",
+    "roleHelp": "Default for agents: every permission an agent may hold. Manager or Member narrows it, as it does for a person.",
+    "roleHidden": "Visible to admins",
+    "noIdentity": "Kortix creates this agent's identity on its first session.",
+    "defaultRole": "Default for agents",
+    "roleSaved": "Role of {agent} saved.",
+    "roleFailed": "Could not save the role.",
+    "rules": "Rules",
+    "rulesHelp": "Allow, Ask or Block for each tool, on each connector. The Kortix API is the Kortix connector.",
+    "openConnectors": "Connectors",
+    "alwaysAsks": "Always asks a person",
+    "alwaysAsksHelp": "No role or rule lets an agent do these alone. A rule can block them.",
+    "alwaysAsksValue": "Create keys, change billing, delete the workspace",
+    "legacyTitle": "Limit in kortix.yaml",
+    "legacyDescription": "{count, plural, one {kortix.yaml lets this agent use # Kortix action.} other {kortix.yaml lets this agent use # Kortix actions.}} Listed actions run. Every other one is blocked.",
+    "legacyListLabel": "Listed actions",
+    "legacyListHelp": "Use role and rules: the role and the Kortix rules decide from then on, and a rule can ask a person first.",
+    "useRules": "Use role and rules",
+    "kortixOff": "The Kortix API is off for this agent. Turn on Kortix under Connectors to let its role and rules decide.",
+    "limitedNote": "Limited by kortix.yaml",
+    "dialogTitle": "Role of {agent}",
+    "dialogDescription": "The most this agent can reach. Its rules on each connector decide what runs, what asks first, and what is blocked.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "changeRole": "Change role",
+    "openAgent": "Open agent",
+    "agentKind": "Agent",
+    "filterAgents": "Agents"
   }
 }

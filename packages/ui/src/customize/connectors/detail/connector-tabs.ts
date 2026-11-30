@@ -1,4 +1,5 @@
 import type { AdminConnector } from '@kortix/sdk';
+import { isBuiltInConnector } from '@kortix/shared/built-in-connectors';
 
 export type ConnectorTab = 'accounts' | 'tools' | 'agents' | 'triggers' | 'settings';
 
@@ -35,16 +36,20 @@ export const CONNECTOR_TAB_LABEL_KEY: Record<ConnectorTab, string> = {
  *   list, and its New button is gated on its own permission.
  * - The computer connector is built in: nothing to configure and it cannot be
  *   removed, so it has no Settings.
+ * - Kortix and Kortix Toolbox (`isBuiltInConnector`) act as their caller: no
+ *   Accounts and no Settings. They open on Tools & rules.
  */
 export function connectorTabs(
   connector: AdminConnector,
   caps: { canWrite: boolean; hasEvents?: boolean },
 ): ConnectorTab[] {
   const present = new Set<ConnectorTab>();
-  present.add('accounts');
+  // A built-in connector acts as its caller: no account to add, nothing to set.
+  const builtIn = isBuiltInConnector(connector.slug);
+  if (!builtIn) present.add('accounts');
   if (caps.canWrite) present.add('tools');
   if (connector.provider !== 'channel' && connector.provider !== 'computer') present.add('agents');
   if (caps.hasEvents) present.add('triggers');
-  if (caps.canWrite && connector.provider !== 'computer') present.add('settings');
+  if (caps.canWrite && connector.provider !== 'computer' && !builtIn) present.add('settings');
   return CONNECTOR_TABS.filter((tab) => present.has(tab));
 }

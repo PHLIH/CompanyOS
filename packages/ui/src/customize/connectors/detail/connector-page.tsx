@@ -1,4 +1,5 @@
 'use client';
+import { isBuiltInConnector } from '@kortix/shared/built-in-connectors';
 import { connectorConnectionQueryKeys, invalidateConnections } from '../../../internal/hooks/connectors/invalidate-connections';
 import {
   ConnectorNoticeRow,
@@ -477,6 +478,7 @@ export function ConnectorDetailView({
     connector,
     connectionsQuery.isSuccess ? accounts.length : undefined,
   );
+  const builtIn = isBuiltInConnector(connector.slug);
   const providerManagedBy = isManagedConnectorProvider(connector.provider)
     ? connectorRunsOver(connector.provider)
     : null;
@@ -498,14 +500,15 @@ export function ConnectorDetailView({
       labelAddon: <ProviderInfo appName={displayName} managedBy={providerManagedBy} />,
       value: providerName(displayName, providerManagedBy),
     },
-    ...(isManagedConnectorProvider(connector.provider)
+    ...(isManagedConnectorProvider(connector.provider) || builtIn
       ? []
       : [{ key: 'runs', label: t('infoRunsOver'), value: connectorRunsOver(connector.provider) }]),
   ];
   // The Accounts tab's own query; a channel has none, and the cell waits for it.
   // It counts accounts an agent can use: a row whose sign-in never finished is
   // listed in the tab, not counted here.
-  if (!isChannel && connectionsQuery.isSuccess)
+  // A built-in connector acts as its caller: it has no accounts to count.
+  if (!isChannel && !builtIn && connectionsQuery.isSuccess)
     stripCells.push({
       key: 'accounts',
       label: t('stripAccounts'),

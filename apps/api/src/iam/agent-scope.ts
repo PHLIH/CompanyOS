@@ -1,4 +1,5 @@
 import { DEPRECATED_KORTIX_PERMISSION_ALIASES, expandKortixPermissionGroup, isKortixPermissionGroup } from '@kortix/manifest-schema';
+import { isBuiltInConnector } from '@kortix/shared/built-in-connectors';
 import { toLegacyAction } from '@kortix/shared/workspace-actions';
 import { canonicalConnectorAlias } from '../shared/connector-alias';
 /**
@@ -133,6 +134,9 @@ export function agentPolicySet(grant: AgentGrant | null | undefined, slug: strin
  */
 export function agentMayUseConnector(grant: AgentGrant | null, slug: string): boolean {
   if (!grant) return true; // no grant = no restriction
+  // Kortix and Kortix Toolbox are in every workspace and every agent holds
+  // them: their rules decide, never the `connectors:` list.
+  if (isBuiltInConnector(slug)) return true;
   if (grant.connectors === 'all') return true;
   return grant.connectors.includes(slug);
 }

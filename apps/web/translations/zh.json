@@ -22113,7 +22113,8 @@
     "secretsEmptyDescription": "添加到工作区的密钥会在此显示，供此智能体使用。",
     "connectorsSearch": "Search connectors",
     "sandboxSecretsEmptyTitle": "没有沙盒密钥",
-    "sandboxSecretsEmptyDescription": "智能体只接收环境变量和在网络层强制执行的密钥。模型登录和连接器凭据由 Kortix 保管，谁能使用由模型和连接器设置决定。"
+    "sandboxSecretsEmptyDescription": "智能体只接收环境变量和在网络层强制执行的密钥。模型登录和连接器凭据由 Kortix 保管，谁能使用由模型和连接器设置决定。",
+    "builtIn": "内置"
   },
   "connectorsAppReturn": {
     "done": "完成。返回 Kortix 应用"
@@ -25118,7 +25119,8 @@
       "tabCapabilities": "能力",
       "summaryExcept": "{all} except {list}",
       "spaceHelp": "此智能体工作的频道：使用 engineering 或 sales 等标识符。留空表示整个工作区。",
-      "spacePlaceholder": "例如 engineering"
+      "spacePlaceholder": "例如 engineering",
+      "railAbilities": "能力"
     },
     "myKortix": {
       "allowed": "已允许",
@@ -27933,5 +27935,37 @@
     "newApp": "新建应用",
     "noStart": "你无法在这里创建应用",
     "noStartHint": "请让工作区管理员允许你启动会话。"
+  },
+  "agentRole": {
+    "title": "角色",
+    "description": "此智能体能达到的上限，与人的角色相同。它在每个连接器上的规则决定哪些直接运行、哪些先询问人、哪些被阻止。",
+    "role": "角色",
+    "roleHelp": "智能体默认：智能体可拥有的每项权限。选择经理或成员会像对人一样收窄权限。",
+    "roleHidden": "管理员可见",
+    "noIdentity": "Kortix 会在此智能体的首次会话中创建其身份。",
+    "defaultRole": "智能体默认",
+    "roleSaved": "已保存 {agent} 的角色。",
+    "roleFailed": "无法保存角色。",
+    "rules": "规则",
+    "rulesHelp": "在每个连接器上为每个工具设置允许、询问或阻止。Kortix API 就是 Kortix 连接器。",
+    "openConnectors": "连接器",
+    "alwaysAsks": "始终询问人",
+    "alwaysAsksHelp": "任何角色或规则都不能让智能体独自做这些事。规则可以阻止它们。",
+    "alwaysAsksValue": "创建密钥、更改账单、删除工作区",
+    "legacyTitle": "kortix.yaml 中的限制",
+    "legacyDescription": "{count, plural, other {kortix.yaml 允许此智能体使用 # 个 Kortix 操作。}} 列出的操作会运行，其余全部被阻止。",
+    "legacyListLabel": "列出的操作",
+    "legacyListHelp": "使用角色和规则：此后由角色和 Kortix 规则决定，规则可以先询问人。",
+    "useRules": "使用角色和规则",
+    "kortixOff": "此智能体的 Kortix API 已关闭。在连接器中打开 Kortix，让角色和规则来决定。",
+    "limitedNote": "受 kortix.yaml 限制",
+    "dialogTitle": "{agent} 的角色",
+    "dialogDescription": "此智能体能达到的上限。它在每个连接器上的规则决定哪些运行、哪些先询问、哪些被阻止。",
+    "cancel": "取消",
+    "save": "保存",
+    "changeRole": "更改角色",
+    "openAgent": "打开智能体",
+    "agentKind": "智能体",
+    "filterAgents": "智能体"
   }
 }

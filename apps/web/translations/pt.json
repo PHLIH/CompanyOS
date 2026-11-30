@@ -22113,7 +22113,8 @@
     "secretsEmptyDescription": "Segredos adicionados ao espaço de trabalho aparecem aqui para este agente.",
     "connectorsSearch": "Search connectors",
     "sandboxSecretsEmptyTitle": "Nenhum segredo de sandbox",
-    "sandboxSecretsEmptyDescription": "Um agente recebe variáveis de ambiente e segredos aplicados na rede. Logins de modelos e credenciais de conectores ficam com a Kortix: Modelos e Conectores decidem quem os usa."
+    "sandboxSecretsEmptyDescription": "Um agente recebe variáveis de ambiente e segredos aplicados na rede. Logins de modelos e credenciais de conectores ficam com a Kortix: Modelos e Conectores decidem quem os usa.",
+    "builtIn": "Integrado"
   },
   "connectorsAppReturn": {
     "done": "Pronto. Voltar ao app Kortix"
@@ -25118,7 +25119,8 @@
       "tabCapabilities": "Capacidades",
       "summaryExcept": "{all} except {list}",
       "spaceHelp": "O canal em que este agente trabalha: um identificador como engineering ou sales. Vazio: todo o espaço de trabalho.",
-      "spacePlaceholder": "por exemplo, engineering"
+      "spacePlaceholder": "por exemplo, engineering",
+      "railAbilities": "Habilidades"
     },
     "myKortix": {
       "allowed": "Permitido",
@@ -27933,5 +27935,37 @@
     "newApp": "Novo aplicativo",
     "noStart": "Você não pode criar aplicativos aqui",
     "noStartHint": "Peça a quem gerencia o workspace para permitir que você inicie sessões."
+  },
+  "agentRole": {
+    "title": "Função",
+    "description": "O máximo que este agente pode alcançar, como a função de uma pessoa. As regras dele em cada conector decidem o que é executado, o que pergunta antes a uma pessoa e o que é bloqueado.",
+    "role": "Função",
+    "roleHelp": "Padrão para agentes: toda permissão que um agente pode ter. Gerente ou Membro a restringe, como para uma pessoa.",
+    "roleHidden": "Visível para administradores",
+    "noIdentity": "A Kortix cria a identidade deste agente na primeira sessão dele.",
+    "defaultRole": "Padrão para agentes",
+    "roleSaved": "Função de {agent} salva.",
+    "roleFailed": "Não foi possível salvar a função.",
+    "rules": "Regras",
+    "rulesHelp": "Permitir, Perguntar ou Bloquear para cada ferramenta, em cada conector. A API da Kortix é o conector Kortix.",
+    "openConnectors": "Conectores",
+    "alwaysAsks": "Sempre pergunta a uma pessoa",
+    "alwaysAsksHelp": "Nenhuma função ou regra deixa um agente fazer isso sozinho. Uma regra pode bloquear.",
+    "alwaysAsksValue": "Criar chaves, alterar o faturamento, excluir o espaço de trabalho",
+    "legacyTitle": "Limite no kortix.yaml",
+    "legacyDescription": "{count, plural, one {O kortix.yaml permite a este agente # ação da Kortix.} other {O kortix.yaml permite a este agente # ações da Kortix.}} As ações listadas são executadas. Todas as outras são bloqueadas.",
+    "legacyListLabel": "Ações listadas",
+    "legacyListHelp": "Usar função e regras: a partir daí decidem a função e as regras da Kortix, e uma regra pode perguntar antes a uma pessoa.",
+    "useRules": "Usar função e regras",
+    "kortixOff": "A API da Kortix está desativada para este agente. Ative a Kortix em Conectores para que a função e as regras decidam.",
+    "limitedNote": "Limitado pelo kortix.yaml",
+    "dialogTitle": "Função de {agent}",
+    "dialogDescription": "O máximo que este agente pode alcançar. As regras dele em cada conector decidem o que é executado, o que pergunta antes e o que é bloqueado.",
+    "cancel": "Cancelar",
+    "save": "Salvar",
+    "changeRole": "Alterar função",
+    "openAgent": "Abrir agente",
+    "agentKind": "Agente",
+    "filterAgents": "Agentes"
   }
 }

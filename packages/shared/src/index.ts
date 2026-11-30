@@ -13,6 +13,7 @@ export * from "./runtime-versions";
 export * from "./project-glyphs";
 export * from "./space-icon";
 export * from "./my-kortix-agent";
+export * from "./built-in-connectors";
 export * from "./environment-secret";
 export * from "./utils/format-relative";
 export * from './prompt-attachments';

@@ -145,6 +145,49 @@ has is a connector behind one gateway.
     copies only. treg is a subprocessor from 2026-11-29 (prod from
     2027-01-05, `tregNoticeServed`). PR #13290.
 
+13. **One access model (Marko, 2026-11-29: "HUMANS & AGENTS … treated
+    nearly identical"; "BE BOLD & TAKE STANCE").** See "Phase 8" below.
+
+## Phase 8: one access model for people and agents
+
+Problem (2026-11-29, read in the browser on the worktree stack): three
+places limited what an agent may do on the Kortix API, in two vocabularies.
+Agent › Access › "Kortix permissions" (an IAM-action checklist), Agent ›
+Connectors › Kortix (a switch that changed nothing for a direct call), and
+Connectors › Kortix › Tools & rules (operation ids, which a direct call did
+not read until `38d721c635`). An agent's role, the real maximum, had no UI
+in a one-project workspace (every new workspace): `ProjectAgentAccessList`
+renders only for legacy multi-project accounts. So every agent ran at the
+default maximum, and the checklist was the only limit anyone could set.
+
+Stance: every principal, person or agent, answers three questions with the
+same words.
+
+| | Person | Agent |
+|---|---|---|
+| Role: the most it can reach | account role, Members | its role, Members (new), agent page › Role |
+| Connectors: what it works through | its own accounts | the connectors it is given; Kortix is one |
+| Rules: Allow / Ask / Block per tool | none (a person approves) | per connector, the base rules or a set |
+
+Decisions:
+- **Members lists people and agents.** Agents get a row each, with their
+  role or "Default for agents", changed with the same role dialog.
+- **The agent's "Kortix permissions" view becomes "Role".** Old links
+  (`?view=permissions`) open it.
+- **Kortix is a connector on the agent page.** Its switch is
+  `kortix_permissions`: on = `"*"` (role and rules decide), off = `none`
+  (the manifest default, unchanged: an agent with no key stays denied).
+  A specific list still works and reads "Limited by kortix.yaml (N
+  actions)" with a "Use rules instead" action that writes `"*"`. Nothing
+  widens without a person choosing it.
+- **Kortix Toolbox is built in for every agent:** no switch, rules only.
+  `agentMayUseConnector` grants `kortix_toolbox` like `kortix`, so the
+  built-in web tools work for an agent with a `connectors:` list.
+- **A built-in connector's page has no Accounts tab.** A call acts as its
+  caller; there is no account to add. It opens on Tools & rules. The list
+  of built-in slugs is `@kortix/shared/built-in-connectors`, read by the
+  API grant check and the UI alike.
+
 ## Phase 2: agent rules on the Kortix API
 
 One rule engine and one hold system for every connector, `kortix`

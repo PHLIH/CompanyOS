@@ -106,7 +106,8 @@ import { ConnectorsPage } from '../connectors/connectors-page';
 import { SecretsPage } from '../secrets/secrets-page';
 import { TriggersPage } from '../triggers/triggers-page';
 import { editConfigPrompt, useConfigureThread } from '../use-configure-thread';
-import { AgentAuthorityCard } from './agent-authority-card';
+import { AgentRoleView } from './agent-role-view';
+import { useBuiltInConnectorRows } from './built-in-connector-rows';
 import { AgentModel, AgentScope } from './agent-detail-aside';
 import { AgentDrivesSection } from './agent-drives-section';
 import { pruneRequiredConnectors } from './connectors-required';
@@ -471,9 +472,12 @@ function useRailGroups(
   const tModel = useI18nTranslations('agentEditor.modelView');
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
   const catalog = useLocalizedAgentConfigCatalog();
+  const tRole = useI18nTranslations('agentRole');
   const labelOf = (key: AgentConfigSectionKey) =>
     key === 'model' && program
       ? tModel('programTitle')
+      : key === 'actions'
+      ? tRole('title')
       : key === 'subagents'
       ? tI18nComplete.raw('agentsListSubagentsTitle')
       : (catalog.sections.find((s) => s.key === key)?.label ?? key);
@@ -499,22 +503,18 @@ function useRailGroups(
       ],
     },
     { key: 'access', label: access, items: viewRows(RAIL_ACCESS) },
-    { key: 'runtime', label: runtime, items: viewRows(['model', 'tools', 'workspace']) },
+    { key: 'abilities', label: t('railAbilities'), items: viewRows(RAIL_ABILITIES) },
+    { key: 'runtime', label: runtime, items: viewRows(['model', 'workspace']) },
   ];
 }
 
-/** The Access rows in rail order. Tools sits under Runtime on the rail. */
-const RAIL_ACCESS = [
-  'skills',
-  'subagents',
-  'commands',
-  'extensions',
-  'connectors',
-  'secrets',
-  'apps',
-  'actions',
-  'drives',
-] as const satisfies readonly AgentConfigSectionKey[];
+/**
+ * Access is what the agent may reach, in the words a person's access uses:
+ * its role first, then what it works through. Abilities are what it knows
+ * how to do. The URLs keep their tabs (`agent-tabs.ts`); only the rail groups.
+ */
+const RAIL_ACCESS = ['actions', 'connectors', 'secrets', 'apps', 'drives'] as const satisfies readonly AgentConfigSectionKey[];
+const RAIL_ABILITIES = ['skills', 'subagents', 'commands', 'extensions', 'tools'] as const satisfies readonly AgentConfigSectionKey[];
 
 /** The rail beside the one scroller. */
 function RailLayout({ rail, children }: { rail: ReactNode; children: ReactNode }) {
@@ -769,6 +769,7 @@ function EditableAgentPage({
   });
   const secretsGrant = useAgentGrant(draft.secrets, (v) => set('secrets', v));
   const appsGrant = useAgentGrant(draft.apps, (v) => set('apps', v));
+  const builtInRow = useBuiltInConnectorRows(draft.kortix_permissions ?? draft.kortix_cli, (v) => set('kortix_permissions', v));
 
   const facts = useOverviewFacts(projectId, agent.name, config, draft);
   const spacesOn = useSpacesEnabled(projectId);
@@ -889,6 +890,19 @@ function EditableAgentPage({
             </Embedded>
           );
         }
+        if (view === 'actions')
+          return (
+            <AgentTabBody className={`${RAIL_COLUMN} space-y-5`}>
+              <AgentRoleView
+                projectId={projectId}
+                agentName={agent.name}
+                kortixPermissions={draft.kortix_permissions ?? draft.kortix_cli}
+                onUseRules={() => set('kortix_permissions', 'all')}
+                canManageRole={canManageMembers}
+                connectorsHref={sectionLocationHref(pathname, 'connectors')}
+              />
+            </AgentTabBody>
+          );
         if (view === 'connectors')
           return (
             <Embedded agentName={agent.name} column={RAIL_COLUMN}>
@@ -897,6 +911,7 @@ function EditableAgentPage({
                 surface={surface}
                 grant={connectorsGrant}
                 rowControl={policySetControl}
+                builtInRow={builtInRow}
                 agentPanel={
                   <>
                     <AgentPolicySetsPanel projectId={projectId} editor={editor} catalog={policySetOptions} unlistedOnly />
@@ -1114,13 +1129,18 @@ function ReadOnlyAgentPage({
                 </div>
               ) : (
                 <div className="space-y-8">
-                  {/* The manifest allowlist, read-only for a reader. */}
-                  <AgentScope projectId={projectId} agentName={agent.name} scope={agent.scope} />
-                  <AgentAuthorityCard
-                    projectId={projectId}
-                    agentName={agent.name}
-                    grant={block.kortix_permissions ?? block.kortix_cli}
-                  />
+                  {location.view === 'actions' ? (
+                    <AgentRoleView
+                      projectId={projectId}
+                      agentName={agent.name}
+                      kortixPermissions={block.kortix_permissions ?? block.kortix_cli}
+                      canManageRole={false}
+                      connectorsHref={sectionLocationHref(pathname, 'connectors')}
+                    />
+                  ) : (
+                    /* The manifest allowlist, read-only for a reader. */
+                    <AgentScope projectId={projectId} agentName={agent.name} scope={agent.scope} />
+                  )}
                 </div>
               )}
             </EditorSectionStyleProvider>

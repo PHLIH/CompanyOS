@@ -22113,7 +22113,8 @@
     "secretsEmptyDescription": "ワークスペースに追加したシークレットが、このエージェント用にここに表示されます。",
     "connectorsSearch": "Search connectors",
     "sandboxSecretsEmptyTitle": "サンドボックスのシークレットはありません",
-    "sandboxSecretsEmptyDescription": "エージェントが受け取るのは環境変数とネットワークで適用されるシークレットです。モデルのログインとコネクタの認証情報は Kortix が保持し、誰が使うかはモデルとコネクタの設定で決まります。"
+    "sandboxSecretsEmptyDescription": "エージェントが受け取るのは環境変数とネットワークで適用されるシークレットです。モデルのログインとコネクタの認証情報は Kortix が保持し、誰が使うかはモデルとコネクタの設定で決まります。",
+    "builtIn": "組み込み"
   },
   "connectorsAppReturn": {
     "done": "完了。Kortix アプリに戻る"
@@ -25118,7 +25119,8 @@
       "tabCapabilities": "機能",
       "summaryExcept": "{all} except {list}",
       "spaceHelp": "このエージェントが作業するチャンネル。engineeringやsalesなどの識別子を指定します。空欄の場合はワークスペース全体です。",
-      "spacePlaceholder": "例: engineering"
+      "spacePlaceholder": "例: engineering",
+      "railAbilities": "機能"
     },
     "myKortix": {
       "allowed": "許可",
@@ -27933,5 +27935,37 @@
     "newApp": "新しいアプリ",
     "noStart": "ここではアプリを作成できません",
     "noStartHint": "ワークスペースの管理者に、セッションを開始できるよう依頼してください。"
+  },
+  "agentRole": {
+    "title": "ロール",
+    "description": "人のロールと同じく、このエージェントが到達できる上限です。各コネクタのルールが、実行するもの、先に人に確認するもの、ブロックするものを決めます。",
+    "role": "ロール",
+    "roleHelp": "エージェントの既定: エージェントが持てるすべての権限。マネージャーまたはメンバーを選ぶと、人と同じように絞り込まれます。",
+    "roleHidden": "管理者に表示",
+    "noIdentity": "Kortix はこのエージェントの ID を最初のセッションで作成します。",
+    "defaultRole": "エージェントの既定",
+    "roleSaved": "{agent} のロールを保存しました。",
+    "roleFailed": "ロールを保存できませんでした。",
+    "rules": "ルール",
+    "rulesHelp": "各コネクタのツールごとに、許可、確認、ブロックを設定します。Kortix API は Kortix コネクタです。",
+    "openConnectors": "コネクタ",
+    "alwaysAsks": "常に人に確認",
+    "alwaysAsksHelp": "どのロールやルールでも、エージェントが単独でこれを行うことはできません。ルールでブロックできます。",
+    "alwaysAsksValue": "キーの作成、請求の変更、ワークスペースの削除",
+    "legacyTitle": "kortix.yaml の制限",
+    "legacyDescription": "{count, plural, other {kortix.yaml はこのエージェントに # 件の Kortix アクションを許可しています。}} リストのアクションは実行され、それ以外はすべてブロックされます。",
+    "legacyListLabel": "リストのアクション",
+    "legacyListHelp": "ロールとルールを使う: 以後はロールと Kortix ルールが決め、ルールで先に人に確認できます。",
+    "useRules": "ロールとルールを使う",
+    "kortixOff": "このエージェントでは Kortix API がオフです。コネクタで Kortix をオンにすると、ロールとルールが決めます。",
+    "limitedNote": "kortix.yaml で制限",
+    "dialogTitle": "{agent} のロール",
+    "dialogDescription": "このエージェントが到達できる上限です。各コネクタのルールが、実行するもの、先に確認するもの、ブロックするものを決めます。",
+    "cancel": "キャンセル",
+    "save": "保存",
+    "changeRole": "ロールを変更",
+    "openAgent": "エージェントを開く",
+    "agentKind": "エージェント",
+    "filterAgents": "エージェント"
   }
 }
