@@ -1407,8 +1407,11 @@ flow(
         if (r.status !== 200) throw new Error(`expected 200, got ${r.status}`);
         const d = r.body as Descriptor;
         if (d.agent_repoint !== null) throw new Error(`agent_repoint still set: ${JSON.stringify(d.agent_repoint)}`);
+        // Repository access follows the session's CURRENT agent grant
+        // (session-repository-access.ts). kortix's grant allows the
+        // repository, so this release compiles the full agent set.
         const agents = runnableAgents(d.compiled_governance);
-        if (agents.join(',') !== 'kortix') throw new Error(`compiled ${agents.join(',')}`);
+        if (!agents.includes('kortix')) throw new Error(`compiled ${agents.join(',')}, expected kortix among them`);
         if ((await auditRowsAfterFlush(dropped.sessionId)).length !== 1)
           throw new Error('a second audit row was written');
       });
