@@ -74,6 +74,7 @@ import { providerLabel } from './provider-label';
 
 import {
   connectedCatalogKeys,
+  connectorForEntry,
   type CatalogEntry,
 } from './catalog/catalog-entry';
 import { ConnectorBrowse } from './catalog/connector-browse';
@@ -106,6 +107,7 @@ import {
 } from './connector-routes';
 import type { McpServerApp } from './install/mcp-first';
 import { useInstall } from './install/use-install';
+import { AddForAgentContext, useAddForAgent, type AddForAgent } from './add-for-agent';
 
 import { InstallDialog } from './install/install-dialog';
 import { wayKindLabel } from './install/way-kind';
@@ -368,6 +370,8 @@ export function ConnectorsPage({
   }, [search, replaceParams]);
   // The catalogue opens on the apps that connect in one click.
   const [oneClick, setOneClick] = useState(true);
+  // Opened from an agent's page (`AddConnectorDialog` `forAgent`).
+  const forAgent = useAddForAgent();
   const [kindFilter, setKindFilter] = useState<CatalogKindFilter>('all');
   const kinds = useMemo(() => CATALOG_KIND_FILTERS[kindFilter], [kindFilter]);
   const tSharing = useI18nTranslations('accessSharing');
@@ -396,8 +400,19 @@ export function ConnectorsPage({
       canWrite,
       pendingKey,
       onInstall: (entry: CatalogEntry) => installEntry(entry, connectors),
+      ...(forAgent
+        ? {
+            turnOn: {
+              agent: forAgent.agent,
+              run: (entry: CatalogEntry) => {
+                const connector = connectorForEntry(entry, connectors);
+                if (connector) forAgent.turnOn(connector.slug);
+              },
+            },
+          }
+        : {}),
     }),
-    [canWrite, connectors, connectorsQuery.isSuccess, installEntry, pendingKey],
+    [canWrite, connectors, connectorsQuery.isSuccess, installEntry, pendingKey, forAgent],
   );
 
   // What the card actually shows, handed to the search so typing a word the
@@ -479,6 +494,19 @@ export function ConnectorsPage({
     oneClick,
     kinds,
   });
+
+  // Built-in connectors are in every workspace: never a catalogue card. Opened
+  // for an agent, the catalogue also leaves out what Kortix sets up on its
+  // own page (channels, the computer): those never attach to one agent.
+  const shownCatalog = useMemo(
+    () => ({
+      ...catalog,
+      entries: catalog.entries.filter(
+        (entry) => !isBuiltInConnector(entry.slug.replace(/-/g, '_')) && !(forAgent && entry.connector.kind === 'kortix'),
+      ),
+    }),
+    [catalog, forAgent],
+  );
 
   const filtered = useMemo(
     () => filterConnectors(connectors, { query, describe: describeConnector }),
@@ -714,7 +742,7 @@ export function ConnectorsPage({
         <div className="flex flex-wrap items-center gap-4">{catalogFilters}</div>
       </div>
       <ConnectorBrowse
-        state={catalog}
+        state={shownCatalog}
         connectedKeys={connectedKeys}
         hrefFor={catalogHref}
         install={catalogInstall}
@@ -1010,29 +1038,39 @@ export function AddConnectorDialog({
   projectId,
   open,
   onOpenChange,
+  forAgent = null,
 }: {
   projectId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Opened from an agent's page: the new connector comes back to it, turned on. */
+  forAgent?: AddForAgent | null;
 }) {
   const tTable = useI18nTranslations('connectorTable');
-  // Every way in ends on the new connector's page: the dialog closes there.
+  // Every way in ends on another page (the new connector's, or the agent's
+  // with `?grant=`): the dialog closes there.
   const pathname = useUiPathname();
-  const openedOn = useRef(pathname);
+  const search = useUiSearchParams();
+  const grant = search?.get('grant') ?? null;
+  const openedOn = useRef({ pathname, grant });
   useEffect(() => {
-    if (pathname !== openedOn.current) onOpenChange(false);
-  }, [pathname, onOpenChange]);
+    if (pathname !== openedOn.current.pathname || grant !== openedOn.current.grant) onOpenChange(false);
+  }, [pathname, grant, onOpenChange]);
   return (
     <Modal open={open} onOpenChange={onOpenChange}>
       <ModalContent className="lg:max-w-5xl">
         <ModalHeader>
-          <ModalTitle>{tTable('addConnector')}</ModalTitle>
-          <ModalDescription>{tTable('addConnectorDescription')}</ModalDescription>
+          <ModalTitle>{forAgent ? tTable('addConnectorFor', { agent: forAgent.agent }) : tTable('addConnector')}</ModalTitle>
+          <ModalDescription>
+            {forAgent ? tTable('addConnectorForDescription', { agent: forAgent.agent }) : tTable('addConnectorDescription')}
+          </ModalDescription>
         </ModalHeader>
         <ModalBody className="max-h-[75vh] overflow-y-auto">
           {/* Embedded: the dialog names it, so the page's own heading and gutters go. */}
           <CapabilityShellEmbedProvider value={{ agentName: '', className: 'px-0 pt-0 pb-2 md:px-0' }}>
-            <ConnectorsPage projectId={projectId} catalogOnly />
+            <AddForAgentContext.Provider value={forAgent}>
+              <ConnectorsPage projectId={projectId} catalogOnly />
+            </AddForAgentContext.Provider>
           </CapabilityShellEmbedProvider>
         </ModalBody>
       </ModalContent>

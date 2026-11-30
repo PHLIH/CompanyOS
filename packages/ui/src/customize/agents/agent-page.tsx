@@ -51,6 +51,7 @@ import { adminPath } from '../../lib/routes';
 import {
   type AgentConfigBlock,
   type AgentGrantSetV2,
+  getAgentConfig,
   getProjectDetail,
   listProjectResourceGrants,
   type ProjectConfigSummary,
@@ -108,7 +109,8 @@ import { TriggersPage } from '../triggers/triggers-page';
 import { editConfigPrompt, useConfigureThread } from '../use-configure-thread';
 import { Switch } from '../../primitives/switch';
 import { AgentRoleView } from './agent-role-view';
-import { AgentConnectorAccessList } from '../access/connector-access';
+import { AgentConnectorAccessList, useAgentConnectorEditor } from '../access/connector-access';
+import { agentGrantHref } from '../connectors/add-for-agent';
 import { useBuiltInConnectorRows } from './built-in-connector-rows';
 import { AgentModel, AgentScope } from './agent-detail-aside';
 import { AgentDrivesSection } from './agent-drives-section';
@@ -766,24 +768,39 @@ function EditableAgentPage({
   const facts = useOverviewFacts(projectId, agent.name, config, draft);
   const spacesOn = useSpacesEnabled(projectId);
 
+  // Connector access (accounts and rules per connector) is edited on the
+  // Connectors view and saved by the same Save bar as kortix.yaml.
+  const connectorAccess = useAgentConnectorEditor(projectId, agent.name);
+  const accessEditor = connectorAccess.editor;
+  const dirty = editor.isDirty || accessEditor.isDirty;
+  const pending = update.isPending || accessEditor.pending;
+
   const onSave = useCallback(async (): Promise<boolean> => {
-    if (!editor.isDirty || update.isPending) return !editor.isDirty;
+    if (!dirty || pending) return !dirty;
     try {
-      const response = await update.mutateAsync(editor.draft);
-      editor.commit(response.block ?? editor.draft);
+      if (editor.isDirty) {
+        const response = await update.mutateAsync(editor.draft);
+        editor.commit(response.block ?? editor.draft);
+      }
+      if (accessEditor.isDirty) {
+        await accessEditor.save();
+        // Turning a connector off also edits kortix.yaml: start the draft from it.
+        const fresh = await getAgentConfig(projectId, agent.name);
+        if (fresh.block) editor.commit(fresh.block);
+      }
       successToast(tI18nComplete('text6b0bbffdbd6e', { value0: name }));
       return true;
     } catch (e) {
       errorToast((e as Error)?.message ?? tI18nComplete.raw('text166442c65e8e'));
       return false;
     }
-  }, [editor, update, name, tI18nComplete]);
+  }, [dirty, pending, editor, update, accessEditor, projectId, agent.name, name, tI18nComplete]);
   const saveNow = useCallback(() => void onSave(), [onSave]);
 
   // Tab links change only the query on this path: the draft survives them, so
   // the guard lets them through.
-  const leaveGuard = useUnsavedChangesGuard(editor.isDirty, pathname);
-  useSaveShortcut(editor.isDirty, saveNow);
+  const leaveGuard = useUnsavedChangesGuard(dirty, pathname);
+  useSaveShortcut(dirty, saveNow);
 
   const canManageMembers = useCanManageMembers(projectId);
   const railGroups = useRailGroups(
@@ -794,7 +811,10 @@ function EditableAgentPage({
     programAgentsOn && typeof editor.draft.run === 'string',
   );
   const railItems = railGroups.flatMap((group) => group.items);
-  const dirtyItems = useMemo(() => changedItems(editor.draft, editor.baseline), [editor.draft, editor.baseline]);
+  const dirtyItems = useMemo(() => {
+    const items = changedItems(editor.draft, editor.baseline);
+    return accessEditor.isDirty && !items.includes('connectors') ? [...items, 'connectors' as const] : items;
+  }, [editor.draft, editor.baseline, accessEditor.isDirty]);
   const changed = new Intl.ListFormat(locale, { type: 'conjunction' }).format(
     dirtyItems.map((key) => railItems.find((item) => item.key === key)?.label ?? key),
   );
@@ -903,6 +923,9 @@ function EditableAgentPage({
               <AgentConnectorAccessList
                 projectId={projectId}
                 agentName={agent.name}
+                agentLabel={name}
+                access={connectorAccess}
+                grantHref={(slug) => agentGrantHref(projectId, agent.name, slug)}
                 kortixSwitch={
                   kortix?.onCheckedChange ? (
                     <span className="flex items-center gap-2">
@@ -994,8 +1017,8 @@ function EditableAgentPage({
           {body}
         </RailLayout>
         <SaveBar
-          dirty={editor.isDirty}
-          pending={update.isPending}
+          dirty={dirty}
+          pending={pending}
           changed={changed}
           onDiscard={() => setConfirmDiscard(true)}
           onSave={saveNow}
@@ -1011,12 +1034,13 @@ function EditableAgentPage({
           onConfirm={() => {
             setConfirmDiscard(false);
             editor.discard();
+            accessEditor.discard();
           }}
         />
         <LeaveDialog
           open={leaveGuard.asking}
           changed={changed}
-          pending={update.isPending}
+          pending={pending}
           onStay={leaveGuard.stay}
           onLeave={leaveGuard.leave}
           onSaveAndLeave={async () => {

@@ -41,6 +41,8 @@ export interface CatalogInstall {
   /** The app slug being installed, or `null`. */
   pendingKey: string | null;
   onInstall: (entry: CatalogEntry) => void;
+  /** Opened for an agent: an app the workspace has is turned on for the agent instead. */
+  turnOn?: { agent: string; run: (entry: CatalogEntry) => void };
 }
 
 /** The Install control is offered only where the caller may add the app. */
@@ -67,6 +69,20 @@ function CatalogAffordance({
   install: CatalogInstall;
 }) {
   const t = useTranslations('connectorPages');
+  if (connected && install.turnOn) {
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        className="rounded-full"
+        aria-label={t('turnOnNamed', { name: entry.name, agent: install.turnOn.agent })}
+        onClick={() => install.turnOn?.run(entry)}
+        data-testid="catalog-turn-on"
+      >
+        {t('turnOn')}
+      </Button>
+    );
+  }
   if (connected) {
     return (
       <Badge variant="success" size="sm" data-testid="catalog-connected">
@@ -131,7 +147,7 @@ const CatalogEntryCard = memo(function CatalogEntryCard({
     <CatalogCard
       {...shared}
       href={href}
-      trailingInteractive={!connected && canInstallEntry(install)}
+      trailingInteractive={connected ? Boolean(install.turnOn) : canInstallEntry(install)}
     />
   );
 });

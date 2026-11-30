@@ -21,6 +21,7 @@ import { contract, FRESHNESS, qk, useProjectAccountId } from '@kortix/sdk/react'
 import { CaretLeftIcon, PlugIcon, PlusIcon } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { UiLink as Link, useUiPathname, useUiRouter, useUiSearchParams } from '../../../providers/ui-provider';
+import { agentGrantHref } from '../add-for-agent';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Badge } from '../../../primitives/badge';
@@ -584,6 +585,7 @@ export function ConnectorDetailView({
 
           {/* The notice and a pending move, when there is one; nothing otherwise. */}
           <div className="bg-popover divide-border divide-y overflow-hidden rounded-md border empty:hidden">
+            {urlState ? <ForAgentRow projectId={projectId} slug={connector.slug} ready={accounts.length > 0} /> : null}
 
             {/* The Accounts tab has its own Add account; one call to action, not two. */}
             {notice.kind !== 'none' && !(notice.kind === 'no_account' && tab === 'accounts') ? (
@@ -751,3 +753,17 @@ export function ConnectorDetailView({
  * failure as a quiet log line, and the buttons that fix it. No icon tile; the
  * Status badge above already carries the color.
  */
+
+/** `?for=<agent>`: added from that agent's page. Once it has an account, go back and turn it on there. */
+function ForAgentRow({ projectId, slug, ready }: { projectId: string; slug: string; ready: boolean }) {
+  const t = useTranslations('agentAccess');
+  const agent = useUiSearchParams()?.get('for') ?? null;
+  if (!agent) return null;
+  return (
+    <ConnectorNoticeRow title={t(ready ? 'forAgentReady' : 'forAgentNeedsAccount', { agent })} detail={null}>
+      <Button asChild size="sm" variant={ready ? 'default' : 'secondary'}>
+        <Link href={agentGrantHref(projectId, agent, slug)}>{t('backToAgent', { agent })}</Link>
+      </Button>
+    </ConnectorNoticeRow>
+  );
+}

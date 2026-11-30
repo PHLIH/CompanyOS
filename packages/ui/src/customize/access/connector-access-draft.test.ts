@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { AccessConnector, AgentConnectorAccessCell } from '@kortix/sdk';
 
-import { addableAccounts, draftFromCell, draftToInput, withDefault } from './connector-access-draft';
+import { addableAccounts, draftFromCell, draftToInput, sameRows, turnOn, withDefault } from './connector-access-draft';
 
 const gmail: AccessConnector = {
   slug: 'gmail',
@@ -73,5 +73,35 @@ describe('editing', () => {
       { connection_id: 'c1', policy_set: null, default: true },
       { connection_id: 'c2', policy_set: 'read_only', default: false },
     ]);
+  });
+});
+
+describe('turnOn', () => {
+  test('a connector the agent does not hold starts on its default account, default rules', () => {
+    expect(turnOn(gmail, cell({ granted: false, source: 'none' }))).toEqual([{ connection_id: 'c1', label: 'Sales team', policy_set: null, default: true }]);
+  });
+  test('with no account marked default, the first one', () => {
+    const accounts = gmail.available_accounts.map((a) => ({ ...a, is_default: false }));
+    expect(turnOn({ ...gmail, available_accounts: accounts }, cell({ granted: false, source: 'none' }))[0]?.connection_id).toBe('c1');
+  });
+  test('no account yet: nothing to turn on', () => {
+    expect(turnOn({ ...gmail, available_accounts: [] }, cell({ granted: false, source: 'none' }))).toEqual([]);
+  });
+  test('a built-in connector has no account to add', () => {
+    expect(addableAccounts({ ...gmail, built_in: true }, [])).toEqual([]);
+  });
+});
+
+describe('sameRows', () => {
+  const a = { connection_id: 'c1', label: 'Sales team', policy_set: null, default: true };
+  const b = { connection_id: 'c2', label: 'Support inbox', policy_set: 'read_only', default: false };
+  test('order does not matter; a changed rule set or default does', () => {
+    expect(sameRows([a, b], [b, a])).toBe(true);
+    expect(sameRows([a, b], [a, { ...b, policy_set: null }])).toBe(false);
+    expect(sameRows([a, b], withDefault([a, b], 'c2'))).toBe(false);
+  });
+  test('off is null: off equals off, never an empty list', () => {
+    expect(sameRows(null, null)).toBe(true);
+    expect(sameRows(null, [])).toBe(false);
   });
 });

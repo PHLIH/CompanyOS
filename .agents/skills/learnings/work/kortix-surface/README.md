@@ -265,6 +265,23 @@ Screens:
 - Rules: a draft (`connector-tools.tsx`), one `PUT` per Save, a leave guard,
   filters All / Ask / Blocked / Set here.
 
+- Access: one inline table on Agent › Connectors and Connector › Agents
+  (`access/connector-access.tsx`): a row per connector (or agent) with a
+  switch, the accounts it runs as (radio = default, × removes, + Add
+  account) and the rules per account. No dialog. Edits are a draft
+  (`access/use-access-editor.ts`); the agent page's own Save bar writes
+  kortix.yaml and every changed access row in one Save, the Agents tab has
+  its own. Marko, 2026-11-30, on the old per-connector dialog: "so
+  incredibly shitty". A built-in connector offers no account
+  (`agent-access-view.ts`).
+- Add connector from an agent (`connectors/add-for-agent.ts`): titled for the
+  agent, no channels or built-ins in it, an app the workspace has reads
+  "Turn on". Every way that ends ready turns the connector on in place,
+  unsaved; a sign-in returns to the agent page with `?grant=<slug>`; one
+  that needs an account first opens the connector page with
+  `?for=<agent>` and a "Back to <agent>" row.
+- The floating promo card is off on settings pages: it covered the Save bar.
+
 Proposal canvas: https://claude.ai/artifact/BvhBvNtDUcbtWaKgiKyg5q.
 Not built from it: catalogue categories and a dedicated "Connect by URL"
 footer (the dialog keeps the existing type filter and "Other ways").

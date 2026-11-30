@@ -71,6 +71,9 @@ const modSymbol = isMac ? '⌘' : 'Ctrl';
 const CENTERED_COMPOSER_ROUTE = /\/workspaces\/[^/]+(?:\/setup|\/sessions\/[^/]+(?:\/.*)?)?\/?$/;
 /** Workspace pages whose composer runs to the right edge: chat, DMs, channels, Spaces. */
 const FULL_COMPOSER_ROUTE = /\/workspaces\/[^/]+\/(?:c|chat|dm|spaces)(?:\/.*)?$/;
+/** Workspace settings (`/workspaces/<id>/admin/…`): pages with a Save bar. */
+const SETTINGS_ROUTE = /\/workspaces\/[^/]+\/admin(?:\/.*)?$/;
+
 export function ProjectSidebar({
   projectId,
   menu,
@@ -592,8 +595,9 @@ export function ProjectSidebar({
     <SettingsReturnTracker projectId={projectId} />
     {/* Desktop: the promo card floats in the window's bottom-right corner,
         outside the sidebar and its More disclosure, so it shows whether or
-        not the sidebar or More is open. */}
-    {isMobile ? null : (
+        not the sidebar or More is open. Settings pages leave it out: their
+        Save bar docks at the same bottom edge. */}
+    {isMobile || SETTINGS_ROUTE.test(pathname) ? null : (
       <ProjectPromoCards
         projectId={projectId}
         onOpenMcp={() => setConnectMcpOpen(true)}

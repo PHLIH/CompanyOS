@@ -20,6 +20,7 @@ import {
   ModalTitle,
 } from '../../../primitives/modal';
 import { errorToast, successToast, warningToast } from '../../../primitives/toast';
+import { useAddForAgent } from '../add-for-agent';
 import { connectorHref } from '../connector-routes';
 import { AudienceFields } from '../../sections/add-account-fields';
 import { isAuthChallenge } from '../../sections/connector-connection-form';
@@ -72,6 +73,7 @@ export function AddMcpServerDialog({
   const tSharing = useTranslations('accessSharing');
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const router = useUiRouter();
+  const forAgent = useAddForAgent();
   const id = useId();
   const accountId = useProjectAccountId(projectId);
   const canManageConnections =
@@ -117,7 +119,8 @@ export function AddMcpServerDialog({
           audience: audience.audience,
           grantees: newAccountGrantees(audience.picked),
           takenSlugs,
-          returnUrl: (slug) => `${window.location.origin}${connectorHref(projectId, slug)}`,
+          // Opened for an agent: the sign-in comes back to the agent's page.
+          returnUrl: (slug) => `${window.location.origin}${forAgent ? forAgent.href(slug) : connectorHref(projectId, slug)}`,
         },
         { ...sdkAddMcpServerDeps(accountId), onStage: setStage },
       ),
@@ -139,6 +142,10 @@ export function AddMcpServerDialog({
       // A server that refused the probe and has no one-click sign-in asks
       // for its credential there.
       const needsCredential = result.syncError !== null && isAuthChallenge(result.syncError);
+      if (forAgent && !needsCredential) {
+        forAgent.turnOn(result.slug);
+        return;
+      }
       router.push(
         connectorHref(
           projectId,

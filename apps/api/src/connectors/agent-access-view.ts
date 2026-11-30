@@ -163,8 +163,11 @@ export async function agentAccessView(projectId: string, accountId: string): Pro
         name: row.name,
         built_in: isBuiltInConnector(row.slug),
         policy_sets: sets.filter((set) => set.connectorId === row.connectorId).map((set) => set.name).sort(),
-        // Agent-owned rows are reachable by nobody (`connection-access.ts`): never offered.
-        available_accounts: accountRows.filter((a) => a.connectorId === row.connectorId && a.ownerType !== 'agent').map(toAccount),
+        // Agent-owned rows are reachable by nobody (`connection-access.ts`): never
+        // offered. A built-in connector runs as its caller: it offers none.
+        available_accounts: isBuiltInConnector(row.slug)
+          ? []
+          : accountRows.filter((a) => a.connectorId === row.connectorId && a.ownerType !== 'agent').map(toAccount),
       }))
       .sort((a, b) => Number(b.built_in) - Number(a.built_in) || a.name.localeCompare(b.name)),
     agents: [],
