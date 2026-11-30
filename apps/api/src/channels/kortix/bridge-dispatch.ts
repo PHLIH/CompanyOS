@@ -107,7 +107,10 @@ export async function dispatchChannelMessage(message: ChannelMessage, opts: { on
         author,
         mentionedAgents: message.mentions.agents,
         threadRootId: message.thread_root_id,
-        threadAgents: message.thread_root_id && message.mentions.agents.length === 0 ? await threadSessionAgents(space.spaceId, message.thread_root_id) : [],
+        threadAgents:
+          author.kind === 'person' && message.thread_root_id && message.mentions.agents.length === 0
+            ? await threadSessionAgents(space.spaceId, message.thread_root_id)
+            : [],
         callable,
       });
   result.skipped.push(...addressing.refused);

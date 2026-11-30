@@ -13,9 +13,9 @@
  * channel's and a person DM's are restricted to its people (`project_session_grants`,
  * refreshed on each turn begin).
  */
-import { channelMessages, projectSessionGrants, projectSessions, projectSpaceMembers, projectSpaces } from '@kortix/db';
+import { channelMessages, chatThreads, projectSessionGrants, projectSessions, projectSpaceMembers, projectSpaces } from '@kortix/db';
 import { MY_KORTIX_AGENT_NAME } from '@kortix/shared';
-import { and, desc, eq, gt, inArray, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, like, lt, ne, or, sql } from 'drizzle-orm';
 import { resolveFeatureFlag } from '../../feature-flags/registry';
 import { type IntegrationEvent, emitIntegrationEvent, registerEventConsumer } from '../../integrations/event-inbox';
 import { logger } from '../../lib/logger';
@@ -314,14 +314,14 @@ async function failRunsOnStartFailure(sessionId: string, message: string, failur
 
 registerSessionFailureNotifier(failRunsOnStartFailure);
 
-/** Every session id a Kortix conversation bound, for one space's thread (a reply reaches its agents). */
+/** The agents with a session bound to one thread of a space, oldest first (a reply reaches them, D2). */
 export async function threadSessionAgents(spaceId: string, rootId: string): Promise<string[]> {
-  const rows = await db.execute<{ thread_id: string }>(sql`
-    select thread_id from kortix.chat_threads
-     where platform = ${KORTIX_PLATFORM} and platform_team_id = ${spaceId} and thread_id like ${`${rootId}:%`}
-     order by last_message_at asc`);
-  const list = (Array.isArray(rows) ? rows : ((rows as { rows?: unknown[] }).rows ?? [])) as Array<{ thread_id: string }>;
-  return list.map((row) => row.thread_id.slice(rootId.length + 1));
+  const rows = await db
+    .select({ threadId: chatThreads.threadId })
+    .from(chatThreads)
+    .where(and(eq(chatThreads.platform, KORTIX_PLATFORM), eq(chatThreads.platformTeamId, spaceId), like(chatThreads.threadId, `${rootId}:%`)))
+    .orderBy(asc(chatThreads.lastMessageAt));
+  return rows.map((row) => row.threadId.slice(rootId.length + 1));
 }
 
 export { sessionTurnBegan };

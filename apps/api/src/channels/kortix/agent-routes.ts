@@ -123,7 +123,10 @@ function intQuery(value: string | undefined): number | undefined {
 async function withSession(c: Context<AppEnv>, fn: (binding: AgentBinding) => Promise<Response>): Promise<Response> {
   const sessionId = c.req.param('sessionId')!;
   if (callerKortixSessionId(c) !== sessionId) return c.json(SESSION_ONLY, 403);
-  const loaded = await loadProjectForUser(c, workspaceIdParam(c)!, 'session');
+  // `read`, not `session`: answering the conversation that woke the session is the
+  // session's own job, like `slack send` (/turn-stream). An agent whose
+  // kortix_permissions hold no `workspace.session.start` still posts back.
+  const loaded = await loadProjectForUser(c, workspaceIdParam(c)!, 'read');
   if (!loaded) return c.json({ error: 'Not found' }, 404);
   const gate = requireFeatureFlag(c, loaded.row.metadata, 'channels');
   if (gate) return gate;
