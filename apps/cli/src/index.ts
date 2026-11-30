@@ -38,6 +38,7 @@ import { runGoals } from './commands/goals.ts';
 import { runEvals } from './commands/evals.ts';
 import { runCalendar } from './commands/calendar.ts';
 import { runSpaces } from './commands/spaces.ts';
+import { runMessages } from './commands/messages.ts';
 import { runTasks } from './commands/tasks.ts';
 import { runArtifacts } from './commands/artifacts.ts';
 import { runReview } from './commands/review.ts';
@@ -275,6 +276,7 @@ const COMMAND_HANDLERS: Record<string, RootCommandHandler> = {
   artifacts: (rest) => runArtifacts(rest),
   capture: (rest) => runCapture(rest),
   spaces: (rest) => runSpaces(rest),
+  messages: (rest) => runMessages(rest),
   loop: (rest) => runReminders(rest, true),
   remind: (rest) => runReminders(rest, true),
   connectors: (rest) => runConnectors(rest),

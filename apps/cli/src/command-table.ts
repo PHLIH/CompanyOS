@@ -281,6 +281,12 @@ export const TIERS: readonly CommandTier[] = [
             blurb: 'Share docs and pages: publish, ls, share, versions, pull',
           },
           {
+            name: 'messages',
+            args: '<verb>',
+            blurb: 'Post and read in channels, threads and DMs; inside a session, answer the message that woke you: send, step, react, unreact, edit, delete, read, thread, search, channels',
+            featureFlag: 'channels',
+          },
+          {
             name: 'spaces',
             args: '<subcommand>',
             blurb: 'Post into a space and configure it for its person: post (main chat or a thread, @mentions), rename, describe, tabs, agents, members',
