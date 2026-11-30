@@ -943,6 +943,25 @@ flow('GW-BUDGET-2', {
       throw new Error(`patched budget reads ${JSON.stringify(agent)}`);
     }
   });
+  await ctx.step('the top values of an "each session" budget are for managers: a member reads none', async () => {
+    const created = await owner.post(path, { limit_usd: 50, period: 'day', per: 'session', action: 'warn' }, { params });
+    created.status(201);
+    await withDb(ctx, (db) => db.query(
+      `INSERT INTO kortix.gateway_request_logs
+         (request_id, account_id, project_id, session_id, requested_model, resolved_model, served_model, provider, status, ok,
+          final_cost_precise, upstream_cost_precise, billing_mode)
+       VALUES ('gwb2-' || gen_random_uuid(), $1::uuid, $2::uuid, 'gwb2-other-session', 'ke2e', 'ke2e', 'ke2e', 'kortix', 200, true, 0.3, 0, 'credits')`,
+      [team.id, project.id],
+    ));
+    const id = created.json<{ budget_id: string }>().budget_id;
+    const asOwner = (await list()).find((b) => b.budget_id === id) as (Budget & { top?: Array<{ value: string }> }) | undefined;
+    if (!asOwner?.top?.some((t) => t.value === 'gwb2-other-session')) throw new Error(`owner top ${JSON.stringify(asOwner?.top)}`);
+    const memberRead = await ctx.client.as(member).get(path, { params });
+    memberRead.status(200);
+    const asMember = memberRead.json<{ budgets: Array<Budget & { top?: unknown }> }>().budgets.find((b) => b.budget_id === id);
+    if (!asMember || asMember.top !== undefined) throw new Error(`a member reads top: ${JSON.stringify(asMember)}`);
+    (await owner.del(`${path}/:budgetId`, { params: { ...params, budgetId: id } })).status(200);
+  });
   await ctx.step('the gateway refuses a model whose hourly budget is used up, names it, and serves the budget-free models past admission', async () => {
     const minted = await owner.post('/v1/workspaces/:projectId/gateway/keys', { name: 'budget verification' }, { params });
     minted.status(200);

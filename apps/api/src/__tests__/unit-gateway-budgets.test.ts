@@ -67,7 +67,8 @@ mock.module('../shared/db', () => ({
   },
 }));
 
-const { checkBudget, releaseBudgetReservation, __resetBudgetReservationsForTests } = await import(
+const { withRequestMemo } = await import('../shared/request-memo');
+const { checkBudget, releaseBudgetReservation, releaseRequestReservations, __resetBudgetReservationsForTests } = await import(
   '../llm-gateway/budgets'
 );
 
@@ -461,5 +462,47 @@ describe('checkBudget on the running total', () => {
     const result = await checkBudget(principal());
     expect(spendStatements).toEqual(['daily', 'logs']);
     expect(result.exceeded).toBe(true);
+  });
+});
+
+describe('a request refused after admission returns only its own reservations', () => {
+  beforeEach(() => {
+    spendQueue = [];
+    spendStatements = [];
+    pendingDay = false;
+    __resetBudgetReservationsForTests();
+  });
+
+  test('releaseRequestReservations drops this request\'s reservation and keeps a concurrent one', async () => {
+    budgetRows = [{ budgetId: 'b-1', scope: 'project', subjectUserId: null, limitUsd: '1', period: 'day', action: 'block' }];
+    // Spend 0; each admission holds 0.5 until it settles.
+    const admit = () => withRequestMemo(async () => (await checkBudget(principal())).exceeded);
+    let releaseA: () => Promise<void> = async () => {};
+    await withRequestMemo(async () => {
+      expect((await checkBudget(principal())).exceeded).toBe(false); // A holds 0.5
+      releaseA = () => releaseRequestReservations();
+    });
+    expect(await admit()).toBe(false); // B holds 0.5: 1.0 in flight
+    expect(await admit()).toBe(true); // C sees 1.0
+    // A's own memo is gone, so the release must run inside a request that took it.
+    await withRequestMemo(async () => {
+      expect((await checkBudget(principal())).exceeded).toBe(true);
+      await releaseRequestReservations(); // this request took nothing: no change
+    });
+    expect(await admit()).toBe(true);
+    await releaseA(); // outside its memo: a no-op, never another request's reservation
+    expect(await admit()).toBe(true);
+  });
+
+  test('inside its own request, the release frees exactly what that request took', async () => {
+    budgetRows = [{ budgetId: 'b-1', scope: 'project', subjectUserId: null, limitUsd: '1', period: 'day', action: 'block' }];
+    expect(await withRequestMemo(async () => (await checkBudget(principal())).exceeded)).toBe(false); // B: 0.5
+    await withRequestMemo(async () => {
+      expect((await checkBudget(principal())).exceeded).toBe(false); // A: 1.0 in flight
+      await releaseRequestReservations(); // A refused at the route step
+    });
+    // B's 0.5 still counts, A's is gone: one more admission fits, the next does not.
+    expect(await withRequestMemo(async () => (await checkBudget(principal())).exceeded)).toBe(false);
+    expect(await withRequestMemo(async () => (await checkBudget(principal())).exceeded)).toBe(true);
   });
 });
