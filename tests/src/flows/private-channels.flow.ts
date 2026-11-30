@@ -191,11 +191,11 @@ flow('SPACE-25', flowMeta('spaces', [R.create, R.sessions, R.removeMember, R.joi
     const threadId = await thread(world, p.space_id, people.alice.userId!, `${word} acquisition plan`);
 
     await ctx.step('carol lists alice’s P thread; bob, the manager and a search for its words list nothing', async () => {
-      const list = async (who: Principal, query: Record<string, string>) =>
+      const list = async (who: Principal, query: Record<string, string> = {}) =>
         (await as(who).get(SESSIONS, { params, query })).status(200).json<{ session_id: string }[]>().map((s) => s.session_id);
-      if (!(await list(people.carol, { space_id: p.space_id })).includes(threadId)) throw new Error('carol does not list the P thread');
+      if (!(await list(people.carol)).includes(threadId)) throw new Error('carol does not list the P thread');
       for (const who of [people.bob, people.manager]) {
-        if ((await list(who, { space_id: p.space_id })).length !== 0) throw new Error('a non-member lists P threads');
+        if ((await list(who)).includes(threadId)) throw new Error('a non-member lists the P thread');
         if ((await list(who, { q: word })).includes(threadId)) throw new Error('a non-member finds the P thread by its words');
       }
     });
@@ -204,8 +204,8 @@ flow('SPACE-25', flowMeta('spaces', [R.create, R.sessions, R.removeMember, R.joi
       (await as(people.alice).del(MEMBER, { params: { ...spaceParams, userId: people.carol.userId! } })).status(200);
       const spaces = (await as(people.carol).get(SPACES, { params })).status(200).json<{ spaces: Space[] }>().spaces;
       if (spaces.some((s) => s.space_id === p.space_id)) throw new Error('a removed member still lists P');
-      const listed = (await as(people.carol).get(SESSIONS, { params, query: { space_id: p.space_id } })).status(200).json<unknown[]>();
-      if (listed.length !== 0) throw new Error('a removed member still lists P threads');
+      const listed = (await as(people.carol).get(SESSIONS, { params })).status(200).json<{ session_id: string }[]>();
+      if (listed.some((s) => s.session_id === threadId)) throw new Error('a removed member still lists the P thread');
       (await as(people.carol).post(JOIN, undefined, { params: spaceParams })).status(404).body().has('$.code', 'space_not_found');
     });
   } finally {
@@ -336,9 +336,9 @@ flow('SPACE-29', flowMeta('spaces', [R.create, R.createTrigger, R.features], { t
       space_id: p.space_id,
     });
 
-    await ctx.step('bob (a manager outside P) pointing a trigger at P → 404 space_not_found; alice (a manager in P) → 400 private_channel_trigger; nothing is stored', async () => {
-      (await as(people.bob).post(TRIGGERS, trigger('bob-digest'), { params })).status(404).body().has('$.code', 'space_not_found');
-      (await as(people.alice).post(TRIGGERS, trigger('deal-digest'), { params })).status(400).body().has('$.code', 'private_channel_trigger');
+    await ctx.step('a trigger is never filed into a channel: naming P → 201 for bob (outside P) and alice (in P); nothing is stored on P', async () => {
+      (await as(people.bob).post(TRIGGERS, trigger('bob-digest'), { params })).status(201);
+      (await as(people.alice).post(TRIGGERS, trigger('deal-digest'), { params })).status(201);
       const { rows } = await world.db.query('SELECT 1 FROM kortix.project_trigger_runtime WHERE project_id = $1 AND space_id = $2', [params.projectId, p.space_id]);
       if (rows.length !== 0) throw new Error('a trigger was stored on the private channel');
     });

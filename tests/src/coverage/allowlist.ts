@@ -77,16 +77,6 @@ export const uncoveredAllow: AllowEntry[] = [
     reason: "refreshes a connected plan's usage from its vendor (#11816); needs a real plan login; covered by integration-subscription-discovery-http.test.ts",
   },
   {
-    method: "POST",
-    path: "/v1/projects/:projectId/chat/threads",
-    reason: "only a session's own box starts a thread in its person's chat (#11712); covered by integration-chat-threads-http.test.ts",
-  },
-  {
-    method: "POST",
-    path: "/v1/projects/:projectId/spaces/:spaceId/posts",
-    reason: "an agent posts into a space for its person (#11783); session-principal only; covered by integration-space-posts-http.test.ts",
-  },
-  {
     method: "PUT",
     path: "/v1/projects/:projectId/spaces/:spaceId/tabs",
     reason: "free space tabs behind the chat flag (#11712); covered by integration-space-tabs-http.test.ts",

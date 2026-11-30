@@ -443,9 +443,9 @@ export class AgentPrincipalsWorld {
   }
 }
 
-/** The `kortix.yaml` of a flow's project: one `kortix` agent with every permission. */
+/** The `kortix.yaml` of a flow's project: one `kortix` agent with every permission, callable by people (`mode: primary`). */
 export const manifest = (name: string): string =>
-  `project:\n  name: ke2e-${name}\ndefault_agent: kortix\nagents:\n  kortix:\n    kortix_permissions: all\n`;
+  `project:\n  name: ke2e-${name}\ndefault_agent: kortix\nagents:\n  kortix:\n    mode: primary\n    kortix_permissions: all\n`;
 
 /** A team project with a world on it: the `manifest(name)` committed when `manifest` names it, each of `features` turned on. */
 export async function openWorld(ctx: FlowContext, opts: { manifest?: string; features?: string[] } = {}) {

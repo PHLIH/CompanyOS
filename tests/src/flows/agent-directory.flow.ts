@@ -1,6 +1,7 @@
 /**
- * Agent directory — the workspace's agents a person can message, behind
- * `channels`. Spec: tests/spec/end-to-end.md § 7a2. Source of truth:
+ * Agent directory — the agents a person can call (DM, @-mention), behind
+ * `channels`: My Kortix when `builtin_agents.my_kortix` is true, then the
+ * `mode: primary` agents of kortix.yaml. Spec: tests/spec/end-to-end.md § 7a2. Source of truth:
  * apps/api/src/projects/routes/agent-directory.ts + projects/lib/agent-directory.ts.
  * An agent's chat is the caller's DM space (§ 7a, SPACE-4).
  */
@@ -60,6 +61,58 @@ flow('AGENTDIR-1', flowMeta('spaces', [...Object.values(ROUTES), FEATURES_ROUTE]
       const res = await ctx.client.as(member).get(DIRECTORY, { params });
       const agent = res.status(200).json<AgentDirectory>().agents.find((entry) => entry.name === 'kortix');
       if (!agent || agent.chat_space_id !== null) throw new Error(`member chat_space_id ${agent?.chat_space_id}, want null`);
+    });
+  } finally {
+    await world.close();
+  }
+});
+
+/** A manifest with every agent mode, a hidden primary agent and My Kortix on. */
+const MIXED_MODES_MANIFEST = [
+  'project:',
+  '  name: ke2e-agent-directory-modes',
+  'builtin_agents:',
+  '  my_kortix: true',
+  'default_agent: sales',
+  'agents:',
+  '  sales:',
+  '    mode: primary',
+  '  support:',
+  '    mode: primary',
+  '  nightly:',
+  '    description: Runs the nightly report.',
+  '  researcher:',
+  '    mode: subagent',
+  '  secret:',
+  '    mode: primary',
+  '    hidden: true',
+  '',
+].join('\n');
+
+flow('AGENTDIR-3', flowMeta('spaces', [...Object.values(ROUTES), FEATURES_ROUTE], { timeoutMs: 120_000 }), async (ctx) => {
+  const { project, world } = await openWorld(ctx);
+  const params = { projectId: project.id };
+  try {
+    await world.writeManifest(MIXED_MODES_MANIFEST, 'ke2e: agents of every mode');
+    await world.setFeature('channels', true);
+
+    await ctx.step('the directory lists My Kortix first (named My Kortix), then only the mode primary agents that are not hidden', async () => {
+      const res = await world.owner.get(DIRECTORY, { params });
+      res.status(200).body().schema(AgentDirectorySchema);
+      const agents = res.json<AgentDirectory>().agents;
+      const got = agents.map((entry) => [entry.name, entry.display_name, entry.builtin]);
+      const want = [['mykortix', 'My Kortix', true], ['sales', 'sales', false], ['support', 'support', false]];
+      if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`directory ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+      if (!agents.find((entry) => entry.name === 'sales')?.is_default) throw new Error('sales is not the default');
+    });
+
+    await ctx.step('a DM opens with a primary agent; a mode all agent → 404 agent_not_found naming mode: primary, and no DM row is written', async () => {
+      (await world.owner.post(DM, { agent_name: 'sales' }, { params })).status(200).body().has('$.dm_agent_name', 'sales');
+      const refused = await world.owner.post(DM, { agent_name: 'nightly' }, { params });
+      refused.status(404).body().has('$.code', 'agent_not_found');
+      if (!refused.json<{ error: string }>().error.includes('mode: primary')) throw new Error(`refusal: ${refused.json<{ error: string }>().error}`);
+      const { rows } = await world.db.query(`SELECT 1 FROM kortix.project_spaces WHERE project_id = $1 AND dm_agent_name = 'nightly'`, [project.id]);
+      if (rows.length !== 0) throw new Error('a refused DM wrote a row');
     });
   } finally {
     await world.close();

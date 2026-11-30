@@ -1,8 +1,10 @@
 /**
  * Project spaces — channels (product word "Channel") and a member's DMs with an
- * agent, behind the `chat` flag. Spec: tests/spec/end-to-end.md
- * § 7a. Source of truth: apps/api/src/projects/routes/project-spaces.ts +
- * projects/lib/project-spaces.ts + feature-flags/toggle-effects.ts.
+ * agent, behind the `channels` flag. A channel stores its own messages
+ * (channels v2): no session is ever filed into a space. Spec:
+ * tests/spec/end-to-end.md § 7a. Source of truth:
+ * apps/api/src/projects/routes/project-spaces.ts + projects/lib/project-spaces.ts
+ * + feature-flags/toggle-effects.ts.
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -119,29 +121,19 @@ flow('SPACE-2', flowMeta('spaces', [ROUTES.list, FEATURES_ROUTE], { timeoutMs: 1
       (await world.owner.get(SPACES, { params })).status(200).body().has('$.spaces[0].space_id', generalId);
     });
 
-    await ctx.step('the toggle filed the earlier session into #general (within 15 s)', async () => {
-      const deadline = Date.now() + 15_000;
-      let spaceId: string | null = null;
-      while (Date.now() < deadline) {
-        const { rows } = await world.db.query<{ space_id: string | null }>(
-          'SELECT space_id FROM kortix.project_sessions WHERE session_id = $1',
-          [sessionId],
-        );
-        spaceId = rows[0]?.space_id ?? null;
-        if (spaceId) break;
-        await Bun.sleep(250);
+    await ctx.step('the toggle files nothing: the earlier session stays in no space (sampled for 3 s)', async () => {
+      for (const deadline = Date.now() + 3_000; Date.now() < deadline; await Bun.sleep(250)) {
+        const spaceId = await sessionSpaceId(world, sessionId);
+        if (spaceId !== null) throw new Error(`the toggle filed the session into ${spaceId}`);
       }
-      if (spaceId !== generalId) throw new Error(`session space_id is ${spaceId}, expected #general ${generalId}`);
     });
 
-    await ctx.step('turning the flag off deletes nothing: #general and the session link stay, the route → 403', async () => {
+    await ctx.step('turning the flag off deletes nothing: #general stays, the session stays in no space, the route → 403', async () => {
       await world.setFeature('channels', false);
       (await world.owner.get(SPACES, { params })).status(403).body().has('$.code', 'feature_disabled');
-      const { rows } = await world.db.query<{ space_id: string | null }>(
-        'SELECT s.space_id FROM kortix.project_sessions s JOIN kortix.project_spaces p ON p.space_id = s.space_id WHERE s.session_id = $1',
-        [sessionId],
-      );
-      if (rows[0]?.space_id !== generalId) throw new Error('flag off removed #general or the session link');
+      const { rows } = await world.db.query('SELECT 1 FROM kortix.project_spaces WHERE space_id = $1', [generalId]);
+      if (rows.length !== 1) throw new Error('flag off removed #general');
+      if ((await sessionSpaceId(world, sessionId)) !== null) throw new Error('the session was filed');
     });
   } finally {
     await world.close();
@@ -302,9 +294,9 @@ async function generalSpaceId(world: AgentPrincipalsWorld, projectId: string): P
   return general.space_id;
 }
 
-/** The session ids a caller lists in one space. */
-async function listedInSpace(client: FlowContext['client'], projectId: string, spaceId: string): Promise<string[]> {
-  const r = await client.get(`${SESSIONS}?space_id=${spaceId}`, { params: { projectId } });
+/** The session ids a caller lists, with `query` appended to the session list URL. */
+async function listedSessions(client: FlowContext['client'], projectId: string, query = ''): Promise<string[]> {
+  const r = await client.get(`${SESSIONS}${query}`, { params: { projectId } });
   return r.status(200).json<Session[]>().map((s) => s.session_id);
 }
 
@@ -317,22 +309,6 @@ async function sessionSpaceId(world: AgentPrincipalsWorld, sessionId: string): P
   return rows[0]?.space_id ?? null;
 }
 
-/**
- * Turn `chat` on and wait for its toggle effect to finish: it
- * files `canary` (a session in no space) into `#general`. Returns `#general`'s id.
- */
-async function enableChannelsAndSettle(world: AgentPrincipalsWorld, canary: string): Promise<string> {
-  await world.setFeature('channels', true);
-  const deadline = Date.now() + 15_000;
-  while (Date.now() < deadline) {
-    if (await sessionSpaceId(world, canary)) break;
-    await Bun.sleep(250);
-  }
-  const generalId = await generalSpaceId(world, world.projectId);
-  if ((await sessionSpaceId(world, canary)) !== generalId) throw new Error('the toggle effect did not file the canary into #general');
-  return generalId;
-}
-
 // SPACE-5, -6 and -8 need a 201 from the session create route, which needs a
 // sandbox provider and a reachable KORTIX_URL; the local profile answers 503.
 const createMeta = (routes: string[]): FlowMeta => ({
@@ -343,7 +319,7 @@ const createMeta = (routes: string[]): FlowMeta => ({
 });
 
 flow('SPACE-5', createMeta([ROUTES.create, SESSION_ROUTES.create, SESSION_ROUTES.list, FEATURES_ROUTE]), async (ctx) => {
-  const { team, project, world } = await openWorld(ctx, { manifest: 'spaces' });
+  const { project, world } = await openWorld(ctx, { manifest: 'spaces' });
   const params = { projectId: project.id };
   try {
     await world.setFeature('channels', true);
@@ -352,28 +328,16 @@ flow('SPACE-5', createMeta([ROUTES.create, SESSION_ROUTES.create, SESSION_ROUTES
     const text = 'ke2e: plan the launch week';
     let sessionId = '';
 
-    await ctx.step('create a session with a channel space_id → 201, space_id is the channel, visibility project, first_prompt is the prompt', async () => {
+    await ctx.step('a create that names a channel space_id → 201 in no space, with no first_prompt: a channel is never a session', async () => {
       const r = await world.owner.post(SESSIONS, { space_id: channelId, pending_prompt: { text } }, { params });
-      r.status(201).body().has('$.space_id', channelId).has('$.visibility', 'project').has('$.first_prompt', text);
+      r.status(201).body().has('$.space_id', null).has('$.first_prompt', null);
       sessionId = r.json<Session>().session_id;
       ctx.track('session', sessionId, { projectId: project.id });
+      if ((await sessionSpaceId(world, sessionId)) !== null) throw new Error('the row was filed into the channel');
     });
 
-    await ctx.step('GET /sessions?space_id=<channel> lists it with first_prompt', async () => {
-      const rows = (await world.owner.get(`${SESSIONS}?space_id=${channelId}`, { params })).status(200).json<Session[]>();
-      const row = rows.find((s) => s.session_id === sessionId);
-      if (!row) throw new Error('the session is not in its channel list');
-      if (row.first_prompt !== text) throw new Error(`list first_prompt is ${row.first_prompt}`);
-      // A space list counts the replies under each thread (a number, 0 before any answer).
-      if (typeof row.reply_count !== 'number') throw new Error(`list reply_count is ${row.reply_count}`);
-      if (rows.some((s) => s.space_id !== channelId)) throw new Error('the space filter returned a session of another space');
-    });
-
-    await ctx.step('a second project member sees it in that channel list', async () => {
-      const member = await team.addMember('member');
-      await team.grantProjectRole(project.id, member.userId!, 'member');
-      const ids = await listedInSpace(ctx.client.as(member), project.id, channelId);
-      if (!ids.includes(sessionId)) throw new Error('a member does not see a channel thread');
+    await ctx.step('the owner\'s normal session list holds it', async () => {
+      if (!(await listedSessions(world.owner, project.id)).includes(sessionId)) throw new Error('the session is not in the normal list');
     });
   } finally {
     await world.close();
@@ -386,14 +350,12 @@ flow('SPACE-6', createMeta([ROUTES.list, SESSION_ROUTES.create, FEATURES_ROUTE])
   try {
     await world.setFeature('channels', true);
     await world.fund();
-    await ctx.step('create without space_id (flag on) → 201 in #general, private by default, first_prompt is the initial prompt', async () => {
+    await ctx.step('create without space_id (flag on) → 201 in no space (never #general), private by default, no first_prompt', async () => {
+      await generalSpaceId(world, project.id);
       const r = await world.owner.post(SESSIONS, { initial_prompt: 'ke2e: noop' }, { params });
       r.status(201);
       ctx.track('session', r.json<Session>().session_id, { projectId: project.id });
-      r.body()
-        .has('$.space_id', await generalSpaceId(world, project.id))
-        .has('$.visibility', 'private')
-        .has('$.first_prompt', 'ke2e: noop');
+      r.body().has('$.space_id', null).has('$.visibility', 'private').has('$.first_prompt', null);
     });
   } finally {
     await world.close();
@@ -413,26 +375,19 @@ flow('SPACE-7', flowMeta('spaces', [ROUTES.create, ROUTES.update, ROUTES.dm, SES
     const archivedId = (await world.owner.post(SPACES, { name: 'Old Channel' }, { params })).status(201).json<Space>().space_id;
     (await world.owner.patch(SPACE, { archived: true }, { params: { ...params, spaceId: archivedId } })).status(200);
 
-    await ctx.step('create with another member’s DM, an archived channel, or an unknown space → 404 space_not_found, no session row', async () => {
+    await ctx.step('space_id never routes a create: another member’s DM, an archived channel or an unknown id is ignored (201, or the local profile’s no-model 409), never 404 space_not_found', async () => {
       for (const spaceId of [memberDmId, archivedId, randomUUID()]) {
-        (await world.owner.post(SESSIONS, { space_id: spaceId }, { params }))
-          .status(404).body().has('$.code', 'space_not_found');
+        const r = await world.owner.post(SESSIONS, { space_id: spaceId, initial_prompt: 'ke2e: noop' }, { params });
+        if (r.statusCode === 201) {
+          ctx.track('session', r.json<Session>().session_id, { projectId: project.id });
+          r.body().has('$.space_id', null);
+        } else {
+          // The local profile serves no model: the model check runs after the agent gates (SESS-64).
+          r.status(409).body().has('$.code', 'no_model_available');
+        }
       }
-      const { rows } = await world.db.query('SELECT 1 FROM kortix.project_sessions WHERE project_id = $1', [project.id]);
-      if (rows.length !== 0) throw new Error(`a refused create stored ${rows.length} session(s)`);
-    });
-
-    await ctx.step('the caller’s own DM passes the space check and runs the DM’s agent over a different agent_name (201, or the local profile’s no-model 409)', async () => {
-      const ownDmId = (await world.owner.post(DM, { agent_name: 'kortix' }, { params })).status(200).json<Space>().space_id;
-      // The manifest declares no such agent: without the DM override the agent gate refuses it.
-      const r = await world.owner.post(SESSIONS, { space_id: ownDmId, agent_name: 'ke2e-not-the-dm-agent' }, { params });
-      if (r.statusCode === 201) {
-        ctx.track('session', r.json<Session>().session_id, { projectId: project.id });
-        r.body().has('$.space_id', ownDmId).has('$.visibility', 'private').has('$.agent_name', 'kortix');
-      } else {
-        // The local profile serves no model: the model check runs after the space and agent gates (SESS-64).
-        r.status(409).body().has('$.code', 'no_model_available');
-      }
+      const { rows } = await world.db.query('SELECT 1 FROM kortix.project_sessions WHERE project_id = $1 AND space_id IS NOT NULL', [project.id]);
+      if (rows.length !== 0) throw new Error(`${rows.length} session(s) were filed into a space`);
     });
   } finally {
     await world.close();
@@ -461,133 +416,36 @@ flow('SPACE-9', flowMeta('spaces', [ROUTES.list, SESSION_ROUTES.list, FEATURES_R
   try {
     const memberA = await team.addMember('member');
     await team.grantProjectRole(project.id, memberA.userId!, 'member');
-    const memberB = await team.addMember('member');
-    await team.grantProjectRole(project.id, memberB.userId!, 'member');
     const ownerPrivate = [await insertSession(world, world.ownerUserId, 'private'), await insertSession(world, world.ownerUserId, 'private')];
     const aPrivate = await insertSession(world, memberA.userId!, 'private');
     const aShared = await insertSession(world, memberA.userId!, 'project');
-    let before = 0;
+    const unfiled = async () =>
+      (await world.db.query<{ n: number }>('SELECT count(*)::int AS n FROM kortix.project_sessions WHERE project_id = $1 AND space_id IS NULL', [project.id])).rows[0]!.n;
 
-    await ctx.step('flag off: 4 sessions in no space, and ?space_id= is ignored (the owner’s normal list)', async () => {
-      const { rows } = await world.db.query<{ n: number }>(
-        'SELECT count(*)::int AS n FROM kortix.project_sessions WHERE project_id = $1 AND space_id IS NULL',
-        [project.id],
-      );
-      before = rows[0]!.n;
-      if (before !== 4) throw new Error(`expected 4 unassigned sessions, found ${before}`);
-      const ids = await listedInSpace(world.owner, project.id, randomUUID());
-      for (const id of [...ownerPrivate, aShared]) if (!ids.includes(id)) throw new Error('flag off: the space filter was applied');
+    await ctx.step('flag off: 4 sessions in no space; ?space_id= with a UUID or not is ignored (the owner’s normal list)', async () => {
+      if ((await unfiled()) !== 4) throw new Error(`expected 4 sessions in no space, found ${await unfiled()}`);
+      for (const query of [`?space_id=${randomUUID()}`, '?space_id=not-a-uuid']) {
+        const ids = await listedSessions(world.owner, project.id, query);
+        for (const id of [...ownerPrivate, aShared]) if (!ids.includes(id)) throw new Error(`flag off: ${query} changed the list`);
+      }
     });
 
-    await ctx.step('flag off: a space_id that is not a UUID is ignored too → 200, the owner’s normal list', async () => {
-      const ids = (await world.owner.get(`${SESSIONS}?space_id=not-a-uuid`, { params })).status(200).json<Session[]>().map((s) => s.session_id);
-      for (const id of [...ownerPrivate, aShared]) if (!ids.includes(id)) throw new Error('flag off: a non-UUID space filter changed the list');
-    });
-
-    let generalId = '';
-    await ctx.step('turn the flag on → every one of them lands in #general (count before = count in #general after)', async () => {
+    await ctx.step('turn the flag on → #general exists and every session stays in no space', async () => {
       await world.setFeature('channels', true);
-      generalId = await generalSpaceId(world, project.id);
-      const deadline = Date.now() + 15_000;
-      let after = 0;
-      while (Date.now() < deadline) {
-        const { rows } = await world.db.query<{ n: number }>(
-          'SELECT count(*)::int AS n FROM kortix.project_sessions WHERE project_id = $1 AND space_id = $2',
-          [project.id, generalId],
-        );
-        after = rows[0]!.n;
-        if (after === before) break;
-        await Bun.sleep(250);
+      await generalSpaceId(world, project.id);
+      for (const deadline = Date.now() + 3_000; Date.now() < deadline; await Bun.sleep(250)) {
+        if ((await unfiled()) !== 4) throw new Error('the toggle filed a session into a space');
       }
-      if (after !== before) throw new Error(`#general holds ${after} sessions, expected ${before}`);
     });
 
-    await ctx.step('?space_id=<general> keeps the visibility rules: a private session stays its owner’s alone', async () => {
+    await ctx.step('flag on: ?space_id= is ignored too (no 400), and the visibility rules hold: a private session stays its owner’s alone', async () => {
       const sorted = (ids: string[]) => [...ids].sort().join(',');
-      const owner = await listedInSpace(world.owner, project.id, generalId);
-      if (sorted(owner) !== sorted([...ownerPrivate, aShared])) throw new Error(`owner lists ${owner.join(',')}`);
-      const a = await listedInSpace(ctx.client.as(memberA), project.id, generalId);
-      if (sorted(a) !== sorted([aPrivate, aShared])) throw new Error(`member A lists ${a.join(',')}`);
-      const b = await listedInSpace(ctx.client.as(memberB), project.id, generalId);
-      if (b.includes(aPrivate)) throw new Error('member B sees member A’s private session in #general');
-      if (sorted(b) !== sorted([aShared])) throw new Error(`member B lists ${b.join(',')}`);
-    });
-
-    await ctx.step('flag on: a space_id that is not a UUID → 400', async () => {
-      (await world.owner.get(`${SESSIONS}?space_id=not-a-uuid`, { params })).status(400);
-    });
-
-    await ctx.step('another space lists none of them', async () => {
-      const other = (await world.owner.post(SPACES, { name: 'Elsewhere' }, { params })).status(201).json<Space>().space_id;
-      const ids = await listedInSpace(world.owner, project.id, other);
-      if (ids.length !== 0) throw new Error(`an empty channel lists ${ids.length} session(s)`);
-    });
-  } finally {
-    await world.close();
-  }
-});
-
-flow('SPACE-10', flowMeta('spaces', [ROUTES.list, ROUTES.create, SESSION_ROUTES.list, FEATURES_ROUTE], { timeoutMs: 120_000 }), async (ctx) => {
-  const { team, project, world } = await openWorld(ctx);
-  const params = { projectId: project.id };
-  try {
-    await world.setFeature('channels', true);
-    const generalId = await generalSpaceId(world, project.id);
-    const channelId = (await world.owner.post(SPACES, { name: 'Paging' }, { params })).status(201).json<Space>().space_id;
-    // 5 threads in the channel and 5 in #general, interleaved in time, so every
-    // page boundary of the channel list has a #general row next to it.
-    const now = Date.now();
-    const inChannel: string[] = [];
-    for (let i = 0; i < 10; i++) {
-      const spaceId = i % 2 === 0 ? channelId : generalId;
-      const id = await insertSession(world, world.ownerUserId, 'project', { spaceId, updatedAt: new Date(now - i * 1_000) });
-      if (spaceId === channelId) inChannel.push(id);
-    }
-
-    await ctx.step('walking ?space_id=<channel>&limit=2 by X-Next-Cursor returns the 5 channel threads once each, newest first, and nothing else', async () => {
-      const seen: string[] = [];
-      let cursor: string | null = null;
-      for (let page = 0; page < 10; page++) {
-        const query: string = `space_id=${channelId}&limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
-        const r = await world.owner.get(`${SESSIONS}?${query}`, { params });
-        const rows = r.status(200).json<Session[]>();
-        for (const row of rows) {
-          if (row.space_id !== channelId) throw new Error(`page ${page} returned a session of space ${row.space_id}`);
-          seen.push(row.session_id);
-        }
-        cursor = r.header('x-next-cursor') ?? null;
-        if (!cursor) break;
-      }
-      if (cursor) throw new Error('the cursor never ran out');
-      if (seen.join(',') !== inChannel.join(',')) throw new Error(`walked ${seen.join(',')}, expected ${inChannel.join(',')}`);
-    });
-
-    await ctx.step('the Threads tab filters narrow the channel: q matches a first prompt, created_by a person, agent a slug, updated_after the activity; bad values → 400', async () => {
-      const member = await team.addMember('member');
-      await team.grantProjectRole(project.id, member.userId!, 'member');
-      const tag = randomUUID().slice(0, 8);
-      const byMember = await insertSession(world, member.userId!, 'project', {
-        spaceId: channelId,
-        agentName: 'researcher',
-        metadata: { first_prompt: `Compare the lease offers ${tag}` },
-        updatedAt: new Date(now - 3 * 86_400_000),
-      });
-      const recent = await insertSession(world, world.ownerUserId, 'project', { spaceId: channelId, updatedAt: new Date() });
-      const listIn = async (filter: string) => {
-        const r = await world.owner.get(`${SESSIONS}?space_id=${channelId}&parent=root&${filter}`, { params });
-        return r.status(200).json<Session[]>().map((row) => row.session_id);
-      };
-      const only = (got: string[], want: string[], what: string) => {
-        if (got.join(',') !== want.join(',')) throw new Error(`${what}: listed ${got.join(',')}, expected ${want.join(',')}`);
-      };
-      only(await listIn(`q=${encodeURIComponent(`lease offers ${tag}`)}`), [byMember], 'q on the first prompt');
-      only(await listIn(`created_by=${member.userId}`), [byMember], 'created_by the member');
-      if ((await listIn(`created_by=${world.ownerUserId}`)).includes(byMember)) throw new Error('created_by the owner listed the member’s thread');
-      only(await listIn('agent=researcher'), [byMember], 'agent=researcher');
-      const since = new Date(now - 60_000).toISOString();
-      only(await listIn(`updated_after=${encodeURIComponent(since)}`), [recent, ...inChannel], 'updated_after one minute ago');
-      for (const bad of ['created_by=not-a-uuid', 'updated_after=yesterday']) {
-        (await world.owner.get(`${SESSIONS}?space_id=${channelId}&${bad}`, { params })).status(400);
+      const generalId = await generalSpaceId(world, project.id);
+      for (const query of [`?space_id=${generalId}`, '?space_id=not-a-uuid', '']) {
+        const owner = await listedSessions(world.owner, project.id, query);
+        if (sorted(owner) !== sorted([...ownerPrivate, aShared])) throw new Error(`owner lists ${owner.join(',')} for ${query || 'no filter'}`);
+        const a = await listedSessions(ctx.client.as(memberA), project.id, query);
+        if (sorted(a) !== sorted([aPrivate, aShared])) throw new Error(`member A lists ${a.join(',')} for ${query || 'no filter'}`);
       }
     });
   } finally {
@@ -598,21 +456,19 @@ flow('SPACE-10', flowMeta('spaces', [ROUTES.list, ROUTES.create, SESSION_ROUTES.
 flow('SPACE-12', flowMeta('spaces', [ROUTES.list, FEATURES_ROUTE], { timeoutMs: 120_000 }), async (ctx) => {
   const { project, world } = await openWorld(ctx);
   try {
-    const canary = await insertSession(world, world.ownerUserId, 'private');
-    const firstGeneral = await enableChannelsAndSettle(world, canary);
-
-    // A toggle effect that failed before it created #general: no #general, sessions in no space.
+    const before = await insertSession(world, world.ownerUserId, 'private');
+    await world.setFeature('channels', true);
+    const firstGeneral = await generalSpaceId(world, project.id);
+    // #general deleted (as if the toggle effect never made it): the next list recreates it.
     await world.db.query('DELETE FROM kortix.project_spaces WHERE space_id = $1', [firstGeneral]);
-    const orphan = await insertSession(world, world.ownerUserId, 'project');
-    let general = '';
+    const after = await insertSession(world, world.ownerUserId, 'project');
 
-    await ctx.step('the GET /spaces that creates #general files every session in no space into it', async () => {
-      if ((await sessionSpaceId(world, canary)) !== null) throw new Error('deleting #general did not clear the canary space');
-      general = await generalSpaceId(world, project.id);
+    await ctx.step('the GET /spaces that recreates #general files no session into it', async () => {
+      const general = await generalSpaceId(world, project.id);
       if (general === firstGeneral) throw new Error('#general was not recreated');
-      for (const id of [canary, orphan]) {
+      for (const id of [before, after]) {
         const spaceId = await sessionSpaceId(world, id);
-        if (spaceId !== general) throw new Error(`session ${id} is in ${spaceId}, expected the new #general`);
+        if (spaceId !== null) throw new Error(`session ${id} was filed into ${spaceId}`);
       }
     });
   } finally {
@@ -642,49 +498,41 @@ flow('SPACE-13', createMeta([ROUTES.list, SESSION_ROUTES.create, SESSION_ROUTES.
     const general = await generalSpaceId(world, project.id);
     const member = await team.addMember('member');
     await team.grantProjectRole(project.id, member.userId!, 'member');
-    const fork = async (sourceId: string) => {
-      const r = await world.owner.post(SESSIONS, { fork_from_session_id: sourceId }, { params });
+    const fork = async (sourceId: string, extra: Record<string, unknown> = {}) => {
+      const r = await world.owner.post(SESSIONS, { fork_from_session_id: sourceId, ...extra }, { params });
       r.status(201);
       const forked = r.json<Session>();
       world.sessions.push(forked.session_id);
       return forked;
     };
 
-    await ctx.step('a fork of a private #general session is private and in #general; another member cannot read it', async () => {
+    await ctx.step('a fork of a private session an old #general filed is private and in no space; another member cannot read it', async () => {
       const source = await insertSession(world, world.ownerUserId, 'private', { spaceId: general });
       await seedSessionLog(world, source);
       const forked = await fork(source);
-      if (forked.space_id !== general) throw new Error(`the fork is in ${forked.space_id}, expected #general`);
+      if (forked.space_id !== null) throw new Error(`the fork is in ${forked.space_id}, expected no space`);
       if (forked.visibility !== 'private') throw new Error(`the fork is ${forked.visibility}, expected private`);
-      const asMember = ctx.client.as(member);
-      (await asMember.get(`${SESSIONS}/:sessionId`, { params: { ...params, sessionId: forked.session_id } })).status(404);
-      if ((await listedInSpace(asMember, project.id, general)).includes(forked.session_id)) {
-        throw new Error('another member lists the private fork in #general');
-      }
+      (await ctx.client.as(member).get(`${SESSIONS}/:sessionId`, { params: { ...params, sessionId: forked.session_id } })).status(404);
     });
 
-    await ctx.step('a fork of a project-visible channel thread is project-visible in that channel', async () => {
+    await ctx.step('a fork of a project-visible thread an old channel filed is project-visible and in no space', async () => {
       const channel = (await world.owner.post(SPACES, { name: 'Forks' }, { params })).status(201).json<Space>().space_id;
       const source = await insertSession(world, world.ownerUserId, 'project', { spaceId: channel });
       await seedSessionLog(world, source);
       const forked = await fork(source);
-      if (forked.space_id !== channel || forked.visibility !== 'project') {
-        throw new Error(`the fork is ${forked.visibility} in ${forked.space_id}, expected project in the channel`);
+      if (forked.space_id !== null || forked.visibility !== 'project') {
+        throw new Error(`the fork is ${forked.visibility} in ${forked.space_id}, expected project in no space`);
       }
     });
 
-    await ctx.step('a fork of a private session that names a channel lands there private; another member cannot read it', async () => {
+    await ctx.step('a fork that names a channel space_id lands in no space, with its source’s sharing', async () => {
       const channel = (await world.owner.post(SPACES, { name: 'Fork target' }, { params })).status(201).json<Space>().space_id;
-      const source = await insertSession(world, world.ownerUserId, 'private', { spaceId: general });
+      const source = await insertSession(world, world.ownerUserId, 'private');
       await seedSessionLog(world, source);
-      const r = await world.owner.post(SESSIONS, { fork_from_session_id: source, space_id: channel }, { params });
-      r.status(201);
-      const forked = r.json<Session>();
-      world.sessions.push(forked.session_id);
-      if (forked.space_id !== channel || forked.visibility !== 'private') {
-        throw new Error(`the fork is ${forked.visibility} in ${forked.space_id}, expected private in the channel`);
+      const forked = await fork(source, { space_id: channel });
+      if (forked.space_id !== null || forked.visibility !== 'private') {
+        throw new Error(`the fork is ${forked.visibility} in ${forked.space_id}, expected private in no space`);
       }
-      (await ctx.client.as(member).get(`${SESSIONS}/:sessionId`, { params: { ...params, sessionId: forked.session_id } })).status(404);
     });
   } finally {
     await world.close();
@@ -895,204 +743,47 @@ async function storedTriggerSpace(world: AgentPrincipalsWorld, slug: string): Pr
 
 flow(
   'SPACE-18',
-  flowMeta('spaces', [TRIGGER_ROUTES.list, TRIGGER_ROUTES.create, TRIGGER_ROUTES.update, ROUTES.create, ROUTES.update, ROUTES.dm, FEATURES_ROUTE], { timeoutMs: 120_000 }),
+  flowMeta('spaces', [TRIGGER_ROUTES.list, TRIGGER_ROUTES.create, TRIGGER_ROUTES.update, ROUTES.create, ROUTES.dm, FEATURES_ROUTE], { timeoutMs: 120_000 }),
   async (ctx) => {
     const { team, project, world } = await openWorld(ctx, { manifest: 'spaces' });
     const params = { projectId: project.id };
     try {
-      await ctx.step('flag off: a create with space_id → 201; space_id is not stored and not listed', async () => {
-        (await world.owner.post(TRIGGERS, cronTrigger('off-digest', { space_id: randomUUID() }), { params })).status(201);
-        const listed = await listedTrigger(world, 'off-digest');
-        if ('space_id' in listed) throw new Error(`space_id listed with the flag off: ${JSON.stringify(listed)}`);
-        if ((await storedTriggerSpace(world, 'off-digest')) !== null) throw new Error('space_id stored with the flag off');
-      });
-
       await world.setFeature('channels', true);
       await generalSpaceId(world, project.id); // creates #general
       const channel = (await world.owner.post(SPACES, { name: 'Ops' }, { params })).status(201).json<Space>().space_id;
 
-      await ctx.step('a trigger posted to a channel → 201; the list names the channel; its session_access defaults to project', async () => {
-        (await world.owner.post(TRIGGERS, cronTrigger('ops-digest', { space_id: channel }), { params })).status(201);
-        const listed = await listedTrigger(world, 'ops-digest');
-        if (listed.space_id !== channel) throw new Error(`space_id is ${listed.space_id}, expected the channel`);
-        if (listed.session_access.mode !== 'project') throw new Error(`session_access is ${listed.session_access.mode}, expected project`);
-        if ((await listedTrigger(world, 'off-digest')).space_id !== null) throw new Error('a trigger with no space lists a space_id');
+      await ctx.step('a trigger create that names a channel, an unknown id or a non-string space_id → 201; nothing is stored, the list says null, the sharing defaults to private', async () => {
+        for (const [slug, spaceId] of [['ops-digest', channel], ['unknown-space', randomUUID()], ['bad-space', 5]] as const) {
+          (await world.owner.post(TRIGGERS, cronTrigger(slug, { space_id: spaceId }), { params })).status(201);
+          if ((await storedTriggerSpace(world, slug)) !== null) throw new Error(`${slug}: a space was stored`);
+          const listed = await listedTrigger(world, slug);
+          if (listed.space_id !== null) throw new Error(`${slug}: space_id listed as ${listed.space_id}`);
+          if (listed.session_access.mode !== 'private') throw new Error(`${slug}: session_access is ${listed.session_access.mode}`);
+        }
       });
 
-      await ctx.step('PATCH space_id null clears it: the list says null and nothing is stored', async () => {
+      await ctx.step('a PATCH naming a channel stores nothing; space_id null clears a space stored before channels v2', async () => {
+        (await world.owner.patch(TRIGGER, { space_id: channel }, { params: { ...params, slug: 'ops-digest' } })).status(200);
+        if ((await storedTriggerSpace(world, 'ops-digest')) !== null) throw new Error('a PATCH stored the channel');
+        await world.db.query('UPDATE kortix.project_trigger_runtime SET space_id = $3 WHERE project_id = $1 AND slug = $2', [project.id, 'ops-digest', channel]);
         (await world.owner.patch(TRIGGER, { space_id: null }, { params: { ...params, slug: 'ops-digest' } })).status(200);
-        if ((await listedTrigger(world, 'ops-digest')).space_id !== null) throw new Error('space_id was not cleared');
-        if ((await storedTriggerSpace(world, 'ops-digest')) !== null) throw new Error('space_id is still stored');
+        if ((await storedTriggerSpace(world, 'ops-digest')) !== null) throw new Error('space_id null did not clear the legacy space');
       });
 
-      await ctx.step('an unknown id, a malformed id and an archived channel → 404 space_not_found; a non-string → 400', async () => {
-        const archived = (await world.owner.post(SPACES, { name: 'Old ops' }, { params })).status(201).json<Space>().space_id;
-        (await world.owner.patch(SPACE, { archived: true }, { params: { ...params, spaceId: archived } })).status(200);
-        for (const spaceId of [randomUUID(), 'not-a-uuid', archived]) {
-          (await world.owner.post(TRIGGERS, cronTrigger('bad-space', { space_id: spaceId }), { params }))
-            .status(404).body().has('$.code', 'space_not_found');
-          (await world.owner.patch(TRIGGER, { space_id: spaceId }, { params: { ...params, slug: 'ops-digest' } }))
-            .status(404).body().has('$.code', 'space_not_found');
-        }
-        (await world.owner.post(TRIGGERS, cronTrigger('bad-space', { space_id: 5 }), { params })).status(400);
-        if ((await storedTriggerSpace(world, 'ops-digest')) !== null) throw new Error('a refused PATCH stored a space');
-      });
-
-      const dm = (await world.owner.post(DM, { agent_name: 'kortix' }, { params })).status(200).json<Space>().space_id;
-      await ctx.step('a trigger posted to the caller’s own DM → 201; its runs are shared with that member only, whatever was asked', async () => {
-        (await world.owner.post(TRIGGERS, cronTrigger('dm-digest', { space_id: dm, session_access: { mode: 'project' } }), { params })).status(201);
-        const listed = await listedTrigger(world, 'dm-digest');
-        if (listed.space_id !== dm) throw new Error(`space_id is ${listed.space_id}, expected the DM`);
-        if (listed.session_access.mode !== 'members' || listed.session_access.memberIds.join() !== world.ownerUserId) {
-          throw new Error(`DM session_access is ${JSON.stringify(listed.session_access)}`);
-        }
-        (await world.owner.patch(TRIGGER, { session_access: { mode: 'project' } }, { params: { ...params, slug: 'dm-digest' } })).status(200);
-        if ((await listedTrigger(world, 'dm-digest')).session_access.mode !== 'members') throw new Error('a PATCH widened a DM trigger');
-      });
-
-      await ctx.step('another member (a manager) points a trigger at the owner’s DM → 403 space_forbidden', async () => {
-        const manager = await team.addMember('member');
-        await team.grantProjectRole(project.id, manager.userId!, 'manager');
-        const asManager = ctx.client.as(manager);
-        (await asManager.post(TRIGGERS, cronTrigger('foreign-dm', { space_id: dm }), { params }))
-          .status(403).body().has('$.code', 'space_forbidden');
-        (await asManager.patch(TRIGGER, { space_id: dm }, { params: { ...params, slug: 'ops-digest' } }))
-          .status(403).body().has('$.code', 'space_forbidden');
-        if ((await storedTriggerSpace(world, 'ops-digest')) !== null) throw new Error('a refused PATCH stored the DM');
-      });
-
-      await ctx.step('a DM trigger runs the DM’s agent: another agent → 400 agent_mismatch on create and PATCH', async () => {
-        (await world.owner.post(TRIGGERS, cronTrigger('dm-other', { space_id: dm, agent: 'researcher' }), { params }))
-          .status(400).body().has('$.code', 'agent_mismatch');
-        (await world.owner.patch(TRIGGER, { agent: 'researcher' }, { params: { ...params, slug: 'dm-digest' } }))
-          .status(400).body().has('$.code', 'agent_mismatch');
-      });
-
-      await ctx.step('a manager who is not the DM’s member: an edit → 403 space_forbidden, on/off → 200; the list hides the DM id', async () => {
+      await ctx.step('a trigger stored on the owner’s DM before channels v2 stays guarded: a manager’s edit → 403 space_forbidden, on/off → 200; a sharing PATCH keeps it DM-only', async () => {
+        const dm = (await world.owner.post(DM, { agent_name: 'kortix' }, { params })).status(200).json<Space>().space_id;
+        (await world.owner.post(TRIGGERS, cronTrigger('dm-digest'), { params })).status(201);
+        await world.db.query('UPDATE kortix.project_trigger_runtime SET space_id = $3 WHERE project_id = $1 AND slug = $2', [project.id, 'dm-digest', dm]);
         const manager = await team.addMember('member');
         await team.grantProjectRole(project.id, manager.userId!, 'manager');
         const asManager = ctx.client.as(manager);
         (await asManager.patch(TRIGGER, { prompt_template: 'Post elsewhere' }, { params: { ...params, slug: 'dm-digest' } }))
           .status(403).body().has('$.code', 'space_forbidden');
         (await asManager.patch(TRIGGER, { enabled: false }, { params: { ...params, slug: 'dm-digest' } })).status(200);
-        const seen = (await asManager.get(TRIGGERS, { params })).status(200).json<{ triggers: ListedTrigger[] }>().triggers;
-        if (seen.find((t) => t.slug === 'dm-digest')?.space_id !== null) throw new Error('another member sees the DM id');
-        if ((await listedTrigger(world, 'dm-digest')).space_id !== dm) throw new Error('the DM member lost the DM id');
-      });
-
-      await ctx.step('flag off: a PATCH asking a DM trigger for project sharing keeps it DM-only', async () => {
-        await world.setFeature('channels', false);
         (await world.owner.patch(TRIGGER, { session_access: { mode: 'project' } }, { params: { ...params, slug: 'dm-digest' } })).status(200);
-        await world.setFeature('channels', true);
         const listed = await listedTrigger(world, 'dm-digest');
-        if (listed.session_access.mode !== 'members') throw new Error(`flag-off PATCH stored ${listed.session_access.mode}`);
-      });
-
-      await ctx.step('a PATCH that moves the trigger to a channel without session_access makes its later threads project-visible', async () => {
-        (await world.owner.patch(TRIGGER, { space_id: channel }, { params: { ...params, slug: 'off-digest' } })).status(200);
-        const listed = await listedTrigger(world, 'off-digest');
-        if (listed.space_id !== channel || listed.session_access.mode !== 'project') throw new Error(JSON.stringify(listed));
-      });
-
-      await ctx.step('a space change keeps earlier threads’ sharing: channel → DM hides no channel thread; DM → channel exposes no DM thread', async () => {
-        const visibilityOf = async (sessionId: string) => {
-          const row = await world.db.query<{ visibility: string }>('SELECT visibility FROM kortix.project_sessions WHERE session_id = $1', [sessionId]);
-          const grants = await world.db.query('SELECT 1 FROM kortix.project_session_grants WHERE session_id = $1', [sessionId]);
-          return `${row.rows[0]?.visibility}/${grants.rows.length}`;
-        };
-        const channelRun = await insertSession(world, world.ownerUserId, 'project', {
-          spaceId: channel,
-          metadata: { trigger_kind: 'git', trigger_slug: 'off-digest' },
-        });
-        (await world.owner.patch(TRIGGER, { space_id: dm }, { params: { ...params, slug: 'off-digest' } })).status(200);
-        if ((await visibilityOf(channelRun)) !== 'project/0') throw new Error(`the old channel thread is ${await visibilityOf(channelRun)}`);
-
-        const dmRun = await insertSession(world, world.ownerUserId, 'private', {
-          spaceId: dm,
-          metadata: { trigger_kind: 'git', trigger_slug: 'dm-digest' },
-        });
-        (await world.owner.patch(TRIGGER, { space_id: channel }, { params: { ...params, slug: 'dm-digest' } })).status(200);
-        (await world.owner.patch(TRIGGER, { session_access: { mode: 'project' } }, { params: { ...params, slug: 'dm-digest' } })).status(200);
-        if ((await visibilityOf(dmRun)) !== 'private/0') throw new Error(`the old DM thread is ${await visibilityOf(dmRun)}`);
-      });
-    } finally {
-      await world.close();
-    }
-  },
-);
-
-/** The space, visibility and grants of the session a fire created. */
-async function firedSession(world: AgentPrincipalsWorld, sessionId: string) {
-  const { rows } = await world.db.query<{ space_id: string | null; visibility: string; metadata: Record<string, unknown> }>(
-    'SELECT space_id, visibility, metadata FROM kortix.project_sessions WHERE session_id = $1',
-    [sessionId],
-  );
-  const grants = await world.db.query<{ principal_id: string }>(
-    'SELECT principal_id FROM kortix.project_session_grants WHERE session_id = $1',
-    [sessionId],
-  );
-  return { ...rows[0]!, grants: grants.rows.map((g) => g.principal_id) };
-}
-
-// A fire creates a real session row, which needs the session create to reach
-// its insert: a sandbox provider and a reachable KORTIX_URL.
-flow(
-  'SPACE-19',
-  createMeta([TRIGGER_ROUTES.create, TRIGGER_ROUTES.fire, ROUTES.create, ROUTES.update, ROUTES.dm, FEATURES_ROUTE, 'POST /v1/projects/:projectId/secrets']),
-  async (ctx) => {
-    const { project, world } = await openWorld(ctx, { manifest: 'spaces' });
-    const params = { projectId: project.id };
-    const fire = async (slug: string) => {
-      const r = await world.owner.post(`${TRIGGER}/fire`, {}, { params: { ...params, slug } });
-      const body = r.json<{ status: string; session_id?: string | null; error?: string }>();
-      if (body.status !== 'fired' || !body.session_id) throw new Error(`fire of ${slug}: ${r.text()}`);
-      world.sessions.push(body.session_id);
-      return firedSession(world, body.session_id);
-    };
-    try {
-      await world.setFeature('channels', true);
-      await world.fund();
-      // A BYOK key gives the account a usable model, so the fire passes the no-usable-model gate.
-      (await world.owner.post(
-        '/v1/workspaces/:projectId/secrets',
-        { name: 'ANTHROPIC_API_KEY', value: 'sk-ant-ke2e-spaces', strategy: 'broker', consumer: 'llm_gateway' },
-        { params },
-      )).status(200);
-      const general = await generalSpaceId(world, project.id);
-      const channel = (await world.owner.post(SPACES, { name: 'Standups' }, { params })).status(201).json<Space>().space_id;
-      const model = { model: 'anthropic/claude-sonnet-4-6' };
-      (await world.owner.post(TRIGGERS, cronTrigger('standup', { space_id: channel, ...model }), { params })).status(201);
-
-      await ctx.step('a manual fire lands its session in the channel: project-visible, the prompt as its top message, the trigger name stamped', async () => {
-        const s = await fire('standup');
-        if (s.space_id !== channel) throw new Error(`the run is in ${s.space_id}, expected the channel`);
-        if (s.visibility !== 'project') throw new Error(`the run is ${s.visibility}, expected project`);
-        if (s.metadata.first_prompt !== 'Post the standup digest') throw new Error(`first_prompt is ${String(s.metadata.first_prompt)}`);
-        if (s.metadata.trigger_name !== 'standup') throw new Error(`trigger_name is ${String(s.metadata.trigger_name)}`);
-      });
-
-      await ctx.step('the channel archived → the next run lands in #general', async () => {
-        (await world.owner.patch(SPACE, { archived: true }, { params: { ...params, spaceId: channel } })).status(200);
-        const s = await fire('standup');
-        if (s.space_id !== general) throw new Error(`the run is in ${s.space_id}, expected #general`);
-      });
-
-      await ctx.step('a DM trigger’s run lands in the DM, shared with the DM’s member only', async () => {
-        const dm = (await world.owner.post(DM, { agent_name: 'kortix' }, { params })).status(200).json<Space>().space_id;
-        (await world.owner.post(TRIGGERS, cronTrigger('dm-standup', { space_id: dm, ...model }), { params })).status(201);
-        const s = await fire('dm-standup');
-        if (s.space_id !== dm) throw new Error(`the run is in ${s.space_id}, expected the DM`);
-        if (s.visibility !== 'restricted' || s.grants.join() !== world.ownerUserId) {
-          throw new Error(`the DM run is ${s.visibility} with grants ${s.grants.join()}`);
-        }
-        // A stored `project` policy (a flag-off write) still gives a DM run DM-only sharing.
-        await world.db.query(
-          `UPDATE kortix.project_trigger_runtime SET session_access_mode = 'project' WHERE project_id = $1 AND slug = 'dm-standup'`,
-          [project.id],
-        );
-        const again = await fire('dm-standup');
-        if (again.visibility !== 'restricted' || again.grants.join() !== world.ownerUserId) {
-          throw new Error(`a DM run under a stored project policy is ${again.visibility} with grants ${again.grants.join()}`);
+        if (listed.session_access.mode !== 'members' || listed.session_access.memberIds.join() !== world.ownerUserId) {
+          throw new Error(`a PATCH widened a DM trigger: ${JSON.stringify(listed.session_access)}`);
         }
       });
     } finally {
@@ -1101,7 +792,6 @@ flow(
   },
 );
 
-const PROMPTS = '/v1/workspaces/:projectId/sessions/:sessionId/prompts';
 type Link = {
   link_id: string;
   url: string;
@@ -1114,7 +804,7 @@ type Link = {
 
 flow(
   'SPACE-20',
-  flowMeta('spaces', [TAB_ROUTES.links, TAB_ROUTES.addLink, TAB_ROUTES.pinLink, ROUTES.create, ROUTES.dm, FEATURES_ROUTE, `POST ${PROMPTS}`], { timeoutMs: 120_000 }),
+  flowMeta('spaces', [TAB_ROUTES.links, TAB_ROUTES.addLink, TAB_ROUTES.pinLink, ROUTES.create, FEATURES_ROUTE], { timeoutMs: 120_000 }),
   async (ctx) => {
     const { team, project, world } = await openWorld(ctx, { manifest: 'spaces' });
     const params = { projectId: project.id };
@@ -1123,54 +813,25 @@ flow(
       const channel = (await world.owner.post(SPACES, { name: 'Shared links' }, { params })).status(201).json<Space>().space_id;
       const at = { ...params, spaceId: channel };
       const thread = await insertSession(world, world.ownerUserId, 'project', { spaceId: channel });
-      const secondThread = await insertSession(world, world.ownerUserId, 'project', { spaceId: channel });
       const member = await team.addMember('member');
       await team.grantProjectRole(project.id, member.userId!, 'member');
       const asMember = ctx.client.as(member);
-
-      const prompt = async (sessionId: string, text: string) =>
-        (
-          await world.owner.post(
-            PROMPTS,
-            { client_message_id: randomUUID(), parts: [{ type: 'text', text }] },
-            { params: { ...params, sessionId } },
-          )
-        ).status([200, 202]);
       const links = async () => (await world.owner.get(SPACE_LINKS, { params: at })).status(200).json<{ links: Link[] }>().links;
-      /** Collection runs after the prompt is accepted: wait (at most 15 s) until `ready` holds. */
-      const waitFor = async (ready: (rows: Link[]) => boolean): Promise<Link[]> => {
-        const deadline = Date.now() + 15_000;
-        for (;;) {
-          const rows = await links();
-          if (ready(rows)) return rows;
-          if (Date.now() > deadline) throw new Error(`links never settled: ${JSON.stringify(rows)}`);
-          await Bun.sleep(200);
-        }
-      };
       const byUrl = (rows: Link[], url: string) => rows.find((l) => l.url === url);
       const PLAN = 'https://example.test/launch-plan';
       const DOC = 'https://example.test/doc';
 
-      await ctx.step('a person’s prompt in a channel thread → its links listed as source message, unpinned, pointing at the thread', async () => {
-        await prompt(thread, `See ${PLAN}. And [the doc](${DOC}), and javascript:alert(1)`);
-        const rows = await waitFor((r) => r.length === 2);
+      await ctx.step('links collected from a thread before channels v2 list as source message, unpinned, pointing at the thread', async () => {
+        await world.db.query(
+          `INSERT INTO kortix.project_space_links (space_id, project_id, url, created_by, pinned, source, session_id)
+           SELECT $1, $2, u, $3, false, 'message', $4 FROM unnest($5::text[]) AS u`,
+          [channel, project.id, world.ownerUserId, thread, [PLAN, DOC]],
+        );
         const r = (await world.owner.get(SPACE_LINKS, { params: at })).status(200);
         r.body().schema(SpaceLinkListSchema);
         for (const url of [PLAN, DOC]) {
-          const link = byUrl(rows, url);
-          if (!link) throw new Error(`${url} was not collected`);
-          if (link.source !== 'message' || link.pinned || link.session_id !== thread || link.created_by !== world.ownerUserId) {
-            throw new Error(`unexpected collected link ${JSON.stringify(link)}`);
-          }
-        }
-      });
-
-      await ctx.step('the same address in another thread → still one row, now pointing at that thread, first sharer kept', async () => {
-        await prompt(secondThread, `again: ${PLAN}`);
-        const rows = await waitFor((r) => byUrl(r, PLAN)?.session_id === secondThread);
-        const link = byUrl(rows, PLAN)!;
-        if (rows.length !== 2 || link.session_id !== secondThread || link.created_by !== world.ownerUserId) {
-          throw new Error(`unexpected after a second share ${JSON.stringify(rows)}`);
+          const link = byUrl(await links(), url);
+          if (!link || link.source !== 'message' || link.pinned || link.session_id !== thread) throw new Error(`unexpected collected link ${JSON.stringify(link)}`);
         }
       });
 
@@ -1224,25 +885,6 @@ flow(
         );
         (await world.owner.patch(SPACE_LINK, { pinned: true }, { params: { ...at, linkId: id } })).status(409).body().has('$.code', 'link_limit');
         await world.db.query(`DELETE FROM kortix.project_space_links WHERE space_id = $1 AND url LIKE 'https://example.test/pinned-%'`, [channel]);
-      });
-
-      await ctx.step('a DM thread, a private channel thread and a prompt while the flag is off collect nothing', async () => {
-        const dm = (await world.owner.post(DM, { agent_name: 'kortix' }, { params })).status(200).json<Space>().space_id;
-        const dmThread = await insertSession(world, world.ownerUserId, 'private', { spaceId: dm });
-        const privateThread = await insertSession(world, world.ownerUserId, 'private', { spaceId: channel });
-        await prompt(dmThread, 'https://example.test/from-dm');
-        await prompt(privateThread, 'https://example.test/from-private');
-        await world.setFeature('channels', false);
-        await prompt(thread, 'https://example.test/flag-off');
-        await world.setFeature('channels', true);
-        // A positive control after the three: once it is listed, the three were decided.
-        await prompt(thread, 'https://example.test/control');
-        const rows = await waitFor((r) => !!byUrl(r, 'https://example.test/control'));
-        for (const url of ['https://example.test/from-private', 'https://example.test/flag-off']) {
-          if (byUrl(rows, url)) throw new Error(`${url} was collected`);
-        }
-        const { rows: dmRows } = await world.db.query('SELECT 1 FROM kortix.project_space_links WHERE space_id = $1', [dm]);
-        if (dmRows.length !== 0) throw new Error('a DM thread collected a link');
       });
     } finally {
       await world.close();
@@ -1320,7 +962,7 @@ flow('SPACE-21', flowMeta('spaces', [TAB_ROUTES.links, TAB_ROUTES.addLink, ROUTE
 });
 
 const TWO_AGENT_MANIFEST =
-  'project:\n  name: ke2e-spaces\ndefault_agent: kortix\nagents:\n  kortix:\n    kortix_permissions: all\n  writer:\n    kortix_permissions: all\n';
+  'project:\n  name: ke2e-spaces\ndefault_agent: kortix\nagents:\n  kortix:\n    mode: primary\n    kortix_permissions: all\n  writer:\n    mode: primary\n    kortix_permissions: all\n  nightly:\n    kortix_permissions: all\n';
 
 flow('SPACE-22', flowMeta('spaces', [ROUTES.list, ROUTES.create, ROUTES.update, ROUTES.dm, ROUTES.activity, FEATURES_ROUTE], { timeoutMs: 120_000 }), async (ctx) => {
   const { team, project, world } = await openWorld(ctx);
@@ -1354,11 +996,13 @@ flow('SPACE-22', flowMeta('spaces', [ROUTES.list, ROUTES.create, ROUTES.update, 
         .status(200).body().has('$.agents', ['kortix']);
     });
 
-    await ctx.step('an agent the project does not have, the `default` placeholder or a repeated name → 400 invalid_agents, list unchanged', async () => {
-      for (const agents of [['no-such-agent'], ['default'], ['kortix', 'kortix']]) {
+    await ctx.step('an agent the project does not have, the `default` placeholder, a repeated name or an agent people do not call (no `mode: primary`) → 400 invalid_agents, list unchanged', async () => {
+      for (const agents of [['no-such-agent'], ['default'], ['kortix', 'kortix'], ['nightly']]) {
         (await world.owner.patch(SPACE, { agents }, { params: { ...params, spaceId: channelId } }))
           .status(400).body().has('$.code', 'invalid_agents');
       }
+      const refused = await world.owner.patch(SPACE, { agents: ['nightly'] }, { params: { ...params, spaceId: channelId } });
+      if (!refused.json<{ error: string }>().error.includes('mode: primary')) throw new Error('the refusal does not name mode: primary');
       (await world.owner.patch(SPACE, { agents: [''] }, { params: { ...params, spaceId: channelId } })).status(400);
       const { rows } = await world.db.query<{ agents: string[] }>('SELECT agents FROM kortix.project_spaces WHERE space_id = $1', [channelId]);
       if (JSON.stringify(rows[0]?.agents) !== JSON.stringify(['kortix'])) throw new Error(`stored agents ${JSON.stringify(rows[0]?.agents)}`);
@@ -1505,33 +1149,3 @@ flow('SPACE-23', flowMeta('spaces', [...Object.values(MEMBER_ROUTES), ROUTES.lis
     await world.close();
   }
 });
-
-const PROACTIVE = '/v1/projects/:projectId/spaces/:spaceId/proactive';
-const PROACTIVE_ROUTES = { get: `GET ${PROACTIVE}`, put: `PUT ${PROACTIVE}` };
-
-flow('SPACE-30', flowMeta('spaces', [...Object.values(PROACTIVE_ROUTES), ROUTES.create, FEATURES_ROUTE], { timeoutMs: 120_000 }), async (ctx) => {
-  const { project, world } = await openWorld(ctx);
-  const params = { projectId: project.id };
-  try {
-    await world.setFeature('channels', true);
-    const created = await world.owner.post(SPACES, { name: 'Launch' }, { params });
-    created.status(201);
-    const spaceParams = { ...params, spaceId: created.json<Space>().space_id };
-    const refused = async () => {
-      (await world.owner.get(PROACTIVE, { params: spaceParams })).status(403).body().has('$.code', 'feature_disabled').has('$.feature', 'spaces_proactive');
-      (await world.owner.put(PROACTIVE, { enabled: true }, { params: spaceParams })).status(403).body().has('$.code', 'feature_disabled').has('$.feature', 'spaces_proactive');
-    };
-
-    await ctx.step('with channels on, GET and PUT /proactive → 403 feature_disabled naming spaces_proactive', refused);
-
-    await ctx.step('spaces_proactive is withdrawn: a stored override turns nothing on, and no watcher row is written', async () => {
-      await world.setFeature('spaces_proactive', true);
-      await refused();
-      const { rows } = await world.db.query('SELECT 1 FROM kortix.project_space_watchers WHERE space_id = $1', [spaceParams.spaceId]);
-      if (rows.length !== 0) throw new Error('a refused PUT stored a watcher row');
-    });
-  } finally {
-    await world.close();
-  }
-});
-
