@@ -56,6 +56,10 @@ import {
   upsertConnectorPolicySet,
   listConnectorAgents,
   getConnectorRulesMatrix,
+  getAgentConnectorAccess,
+  listConnectorAccess,
+  setAgentConnectorAccess,
+  type AgentConnectorAccessCell,
   setConnectorOAuth2ClientCredentials,
   type ConnectorAgentRow,
   type ConnectorRulesMatrix,
@@ -1858,6 +1862,42 @@ test('getConnectorRulesMatrix GETs connectors × agents', async () => {
   const matrix: ConnectorRulesMatrix = await getConnectorRulesMatrix('P1');
   expect(last().url).toContain('/connectors/workspaces/P1/rules-matrix');
   expect(matrix.agents[0]?.cells.gmail?.granted).toBe(false);
+});
+
+test('getAgentConnectorAccess GETs one agent: each connector, the accounts it runs as and the rule set of each', async () => {
+  nextResponse = {
+    status: 200,
+    body: {
+      agent: 'worker',
+      connectors: [
+        {
+          slug: 'gmail', name: 'Gmail', built_in: false, policy_sets: ['read_only'], granted: true, source: 'access', policy_set: null,
+          accounts: [{ connection_id: 'c1', label: 'Sales team', owner_type: 'project', policy_set: null, default: true }],
+          runs_as: { connection_id: 'c1', label: 'Sales team' }, problem: null,
+        },
+      ],
+    },
+  };
+  const result = await getAgentConnectorAccess('P1', 'worker');
+  expect(last().url).toContain('/connectors/workspaces/P1/agents/worker/access');
+  expect(last().method).toBe('GET');
+  const cell: AgentConnectorAccessCell | undefined = result.connectors[0];
+  expect(cell?.runs_as?.label).toBe('Sales team');
+});
+
+test('listConnectorAccess GETs one connector: each agent with the same cell', async () => {
+  nextResponse = { status: 200, body: { slug: 'gmail', name: 'Gmail', built_in: false, policy_sets: [], accounts: [], agents: [{ agent: 'worker', granted: false, source: 'none', policy_set: null, accounts: [], runs_as: null, problem: null }] } };
+  const result = await listConnectorAccess('P1', 'gmail');
+  expect(last().url).toContain('/connectors/workspaces/P1/connectors/gmail/access');
+  expect(result.agents[0]?.source).toBe('none');
+});
+
+test('setAgentConnectorAccess PUTs the accounts with their rule sets; [] returns the agent to kortix.yaml', async () => {
+  nextResponse = { status: 200, body: { ok: true, agent: 'worker', slug: 'gmail', accounts: [] } };
+  await setAgentConnectorAccess('P1', 'worker', 'gmail', [{ connection_id: 'c1', policy_set: 'read_only', default: true }]);
+  expect(last().url).toContain('/connectors/workspaces/P1/agents/worker/access/gmail');
+  expect(last().method).toBe('PUT');
+  expect(last().body).toEqual({ accounts: [{ connection_id: 'c1', policy_set: 'read_only', default: true }] });
 });
 
 test('setConnectorOAuth2ClientCredentials PUTs the client credentials and reads the first expiry', async () => {
