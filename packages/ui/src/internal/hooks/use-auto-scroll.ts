@@ -8,7 +8,6 @@ import {
   isAtEnd,
   keyScrollIntentFor,
   prefersReducedMotion,
-  roomHoldingView,
   roomUnderSent,
   shouldReleaseFollow,
 } from './use-auto-scroll-physics';
@@ -25,7 +24,6 @@ export {
   isEditableTarget,
   isSpaceActivatedTarget,
   keyScrollIntentFor,
-  roomHoldingView,
   roomUnderSent,
   shouldReleaseFollow,
 } from './use-auto-scroll-physics';
@@ -42,10 +40,11 @@ export type { ScrollKeyIntent } from './use-auto-scroll-physics';
  * and the chevron offers its end; reaching the end follows again. The room belongs to the sent
  * message, not to the agent being busy:
  * a turn start, a turn end, a folded row or a report from another agent never adds or removes
- * it (KRTX-5238), and it lasts until the next send. A row that leaves under a view at the end
- * (a busy row, a closed fold) becomes room as far as the view reaches past the content, at most
- * half a viewport (`roomHoldingView`), so no line on screen moves down; once the reader scrolls
- * up, that room goes, so there is never blank space to scroll into. A session opened from the list has no sent
+ * it (KRTX-5238), and it lasts until the next send. That is the only room: when content leaves,
+ * the browser clamps the view, and the room never grows to hold a view in place. A turn above the
+ * view changes height as it scrolls out (`turn-viewport.tsx` stands it in at its measured
+ * height), and a room that held the view through that grew by each change: the text crept up and
+ * blank space opened under it with every scroll. A session opened from the list has no sent
  * message: its content ends with the bottom gap (`BOTTOM_GAP_PX`) and opens at the end.
  *
  * THE RULE — follow. `follow` is true when the reader is at the end. While it is true, every
@@ -117,14 +116,6 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
    *  `data-turn-id` once it renders, then held by element, so a re-minted id keeps it. */
   const sentIdRef = useRef<string | null>(null);
   const sentElRef = useRef<HTMLElement | null>(null);
-  /** Where the view's bottom edge was (content px) the last time it moved, and the viewport
-   *  height then. The browser clamps `scrollTop` when the content shrinks, before any observer
-   *  runs: this is the view to hold (`roomHoldingView`). A new viewport height starts afresh. */
-  const viewRef = useRef({ bottom: 0, height: 0 });
-  const noteView = useCallback(() => {
-    const el = scrollRef.current;
-    if (el) viewRef.current = { bottom: el.scrollTop + el.clientHeight, height: el.clientHeight };
-  }, []);
   /** The glide in flight: where it started and when (the first frame's time), or null. */
   const glideRef = useRef<{ from: number; start: number | null } | null>(null);
   const glideFrameRef = useRef(0);
@@ -159,32 +150,16 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
     return sentElRef.current;
   }, []);
 
-  /** Size the room under the content (`roomUnderSent`, `roomHoldingView`), and put back a view
-   *  the browser clamped when content under it left. */
+  /** Size the room under the content (`roomUnderSent`). */
   const sizeRoom = useCallback(() => {
     const el = scrollRef.current;
     const spacer = spacerElRef.current;
     if (!spacer) return;
     const sent = el ? sentElement() : null;
-    const spacerTop = spacer.getBoundingClientRect().top;
-    const tail = sent ? spacerTop - sent.getBoundingClientRect().top : null;
-    let room = roomUnderSent({ viewport: el?.clientHeight ?? 0, tail });
-    if (!el) {
-      if (spacer.style.height !== `${room}px`) spacer.style.height = `${room}px`;
-      return;
-    }
-    if (el.clientHeight !== viewRef.current.height) noteView();
-    const contentEnd = spacerTop - el.getBoundingClientRect().top + el.scrollTop;
-    const view = viewRef.current.bottom;
-    // A view at the top is never clamped: it holds nothing.
-    if (view - el.clientHeight > 0.5) room = Math.max(room, roomHoldingView({ viewport: el.clientHeight, reach: view - contentEnd }));
+    const tail = sent ? spacer.getBoundingClientRect().top - sent.getBoundingClientRect().top : null;
+    const room = roomUnderSent({ viewport: el?.clientHeight ?? 0, tail });
     if (spacer.style.height !== `${room}px`) spacer.style.height = `${room}px`;
-    const held = Math.min(view, contentEnd + room) - el.clientHeight;
-    if (!followRef.current && el.scrollTop < held - 0.5) {
-      markOwnScroll(OWN_SCROLL_MS);
-      el.scrollTop = held;
-    }
-  }, [sentElement, noteView, markOwnScroll]);
+  }, [sentElement]);
 
   const stopGlide = useCallback(() => {
     glideRef.current = null;
@@ -202,7 +177,6 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
     if (prefersReducedMotion()) {
       markOwnScroll(OWN_SCROLL_MS);
       el.scrollTop = el.scrollHeight - el.clientHeight;
-      noteView();
       if (pin) setFollow(false, 'sent');
       return;
     }
@@ -216,7 +190,6 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
       const end = el.scrollHeight - el.clientHeight;
       markOwnScroll(OWN_SCROLL_MS);
       el.scrollTop = current.from + (end - current.from) * eased;
-      noteView();
       if (progress < 1) glideFrameRef.current = requestAnimationFrame(step);
       else {
         glideRef.current = null;
@@ -224,7 +197,7 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
       }
     };
     glideFrameRef.current = requestAnimationFrame(step);
-  }, [stopGlide, markOwnScroll, noteView, setFollow]);
+  }, [stopGlide, markOwnScroll, setFollow]);
 
   /** Size the room, then put a following viewport at the end. */
   const settle = useCallback(() => {
@@ -245,11 +218,10 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
     // A glide in flight re-aims at the end on its next frame.
     if (glideRef.current) return;
     const end = el.scrollHeight - el.clientHeight;
-    if (Math.abs(el.scrollTop - end) <= 0.5) return noteView();
+    if (Math.abs(el.scrollTop - end) <= 0.5) return;
     markOwnScroll(OWN_SCROLL_MS);
     el.scrollTop = end;
-    noteView();
-  }, [sizeRoom, sentElement, glide, markOwnScroll, noteView]);
+  }, [sizeRoom, sentElement, glide, markOwnScroll]);
 
   const goToEnd = useCallback(
     (behavior: ScrollBehavior, why: string) => {
@@ -266,9 +238,8 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
       stopGlide();
       markOwnScroll(OWN_SCROLL_MS);
       el.scrollTop = el.scrollHeight - el.clientHeight;
-      noteView();
     },
-    [setFollow, markOwnScroll, sizeRoom, glide, stopGlide, noteView],
+    [setFollow, markOwnScroll, sizeRoom, glide, stopGlide],
   );
 
   const scrollToBottom = useCallback(() => goToEnd('auto', 'end'), [goToEnd]);
@@ -391,10 +362,6 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
       lastTop = top;
       lastScrollHeight = el.scrollHeight;
       lastClientHeight = el.clientHeight;
-      // The view moved: hold this one, and let go of room it no longer reaches. A view never
-      // reaches past the room there is, so a scroll only ever gives room back.
-      noteView();
-      sizeRoom();
       // Never fight a scroll we did not make. See `shouldReleaseFollow`.
       if (
         shouldReleaseFollow({
@@ -429,7 +396,7 @@ export function useAutoScroll({ hasContent = false }: UseAutoScrollOptions = {})
       document.removeEventListener('keydown', onKeyDown, { capture: true });
       el.removeEventListener('scroll', onScroll);
     };
-  }, [goToEnd, hasContent, setFollow, stopGlide, noteView, sizeRoom]);
+  }, [goToEnd, hasContent, setFollow, stopGlide]);
 
   return {
     scrollRef,

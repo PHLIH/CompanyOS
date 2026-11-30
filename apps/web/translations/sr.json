@@ -798,6 +798,8 @@
       "conversationDensityDescription": "Изаберите колико детаља агент приказује у разговору док ради.",
       "richAnswers": "Богати одговори",
       "richAnswersDescription": "Приказује поређења, табеле, графиконе и мапе као визуелне елементе у одговорима. Када је искључено, одговори приказују исти садржај као текст.",
+      "foldFinishedWork": "Skupi završeni rad",
+      "foldFinishedWorkDescription": "Kada je odgovor gotov, njegovi koraci se skupljaju pod jedan red „Radio je“. Odgovor i sve što je napravio ostaju vidljivi.",
       "wallpaper": "Позадина",
       "wallpaperDescription": "Позадина вашег радног простора.",
       "defaultWallpaper": "Подразумевано",
@@ -2044,6 +2046,8 @@
     "uploadingFilesOne": "Отпремање {count} датотеке...",
     "uploadingFilesMany": "Отпремање {count} датотека...",
     "scrollToBottom": "Скролујте до дна",
+    "workedFor": "Radio je {duration}",
+    "worked": "Radio je",
     "tools": "Алати",
     "instructions": "Упутства",
     "triggers": "Триггерс",
@@ -2258,6 +2262,10 @@
       "missingOther": "{count, plural, one {# друга ставка} few {# друге ставке} other {# других ставки}}",
       "restoreNote": "Сесија је враћена из сачуване историје",
       "harnessSwitch": "Настављено са {harness}",
+      "modelSwitch": "Пребачено на {to}",
+      "modelSwitchFrom": "Пребачено са {from} на {to}",
+      "modelSwitchAgent": "Агент је прешао на {to}",
+      "modelSwitchAgentFrom": "Агент је прешао са {from} на {to}",
       "showOutOfContext": "Прикажи поруке ван контекста",
       "fullTextPreview": "{count, plural, one {# дугачак текст овде приказује првих 16 kB.} few {# дугачка текста овде приказују првих 16 kB.} other {# дугачких текстова овде приказује првих 16 kB.}}",
       "fullTextShow": "Прикажи цео текст ({size})",
@@ -26389,6 +26397,32 @@
         "appsFailed": "Није могуће променити апликације агента.",
         "role": "Улога"
       }
+    },
+    "reactions": {
+      "add": "Додај реакцију",
+      "more": "Још",
+      "reactWith": "Реагуј са {emoji}",
+      "toggle": "Реакција {emoji}, {count}",
+      "reactedBy": "{names} је реаговао са {emoji}",
+      "you": "Ти",
+      "member": "Члан",
+      "reactFailed": "Реакција није сачувана",
+      "answerGroup": "Одговор: {header}",
+      "answering": "Шаље се одговор {option}",
+      "voting": "Гласање за {option}",
+      "undo": "Опозови",
+      "votes": "{votes}/{quorum}",
+      "voted": "Глас је урачунат: {votes} од {quorum}",
+      "voteCounted": "Глас је урачунат",
+      "alreadyAnswered": "Неко је први одговорио",
+      "notAllowed": "Само особа која је покренула ову нит или менаџер радног простора може да одговори",
+      "answerFailed": "Одговор није послат. Одговори у нити.",
+      "answeredBy": "{name} је одговорио {option}",
+      "feedbackLabel": "Реакције",
+      "feedbackValue": "{up} позитивних · {down} негативних, последњих {days} дана",
+      "answerWith": "Odgovori {answer}",
+      "yes": "Da",
+      "no": "Ne"
     }
   },
   "imageGen": {
@@ -26936,8 +26970,7 @@
   },
   "sessionModelSwitch": {
     "agentSession": "Сесија агента · {id}",
-    "human": "Човек",
-    "listLabel": "Промене модела"
+    "human": "Човек"
   },
   "workspaces": {
     "chooser": {

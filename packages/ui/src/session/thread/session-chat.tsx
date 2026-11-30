@@ -1,7 +1,7 @@
 'use client';
 
 
-import { ModelSwitchHistory } from '../panel/model-switch-event';
+import { parseModelSwitches, placeModelSwitches } from './model-switches';
 import { uiRoutes } from '../../lib/routes';
 import { isQuestionTool } from '@kortix/sdk';
 import { SessionAccessPrompt } from '../prompts/session-access-prompt';
@@ -60,7 +60,7 @@ import {
   useUiViewer,
   useUiViewerId,
 } from '../../providers/ui-provider';
-import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { TranscriptRowsContext, type TranscriptRows } from './transcript-rows';
 import { AgentBusyRow, PendingPromptRows } from './thread-boot-rows';
 import { createPortal } from 'react-dom';
@@ -314,7 +314,7 @@ import {
 } from '../composer/held-commands';
 import { useSessionHistoryViewStore } from '../../internal/stores/session-history-view-store';
 import { downloadBlob } from '../../internal/lib/utils/download';
-import { RestoreNotice, hasOutOfContext, type FullTextState } from './session-history';
+import { ModelSwitchMarkers, RestoreNotice, hasOutOfContext, type FullTextState } from './session-history';
 
 import { useAgentRunLayout } from './agent-run-props';
 import { AgentsWorkingContext } from '../turn/activity-burst';
@@ -2191,6 +2191,12 @@ export function SessionChat({
   const harnessSwitches = useMemo(
     () => sessionLogHarnessSwitches(sessionRecord?.harness?.history, turns),
     [sessionRecord?.harness?.history, turns],
+  );
+  // Model switches between the turns they fell between, by time (`placeModelSwitches`).
+  const modelSwitchHistory = projectSessionRow?.metadata?.model_switches;
+  const modelSwitches = useMemo(
+    () => placeModelSwitches(parseModelSwitches(modelSwitchHistory), turns),
+    [modelSwitchHistory, turns],
   );
   // P5.6: load the whole of every text a turn shows as a preview, on request only.
   const fullTextsRef = useRef(loaded);
@@ -4707,8 +4713,6 @@ export function SessionChat({
           />
         )}
 
-        <ModelSwitchHistory history={projectSessionRow?.metadata?.model_switches} current={projectSessionRow?.metadata?.model} />
-
         {/* Context modal — triple-click the session title area to open */}
         <SessionContextModal
           open={contextModalOpen}
@@ -5023,14 +5027,33 @@ export function SessionChat({
                               turn.id === userMessageIds[0])
                               ? viewerAsAuthor
                               : undefined);
+                          const switchesBefore = modelSwitches.beforeTurn.get(turn.id);
+                          const turnGap =
+                            // An absorbed run turn draws nothing: no gap either, from its first
+                            // frame. Its gap dropped only once it measured empty, and every report
+                            // moved the transcript by that gap (KRTX-5238).
+                            turnIndex === 0 || transcriptRows || agentRunLayout.absorbed.has(turn.id)
+                              ? ''
+                              : // A compaction, the work after it and another agent's notice continue the turn above.
+                                turn.compaction || turn.continues || agentNoticeTurnIds.has(turn.id)
+                                ? 'mt-6'
+                                : lastTurnWorking &&
+                                  pendingTurnIds.has(turn.id) &&
+                                  pendingTurnIds.has(turns[turnIndex - 1].id)
+                                ? 'mt-3'
+                                : 'mt-12';
                           return (
+                            // ONE element per prompt: keyed by the id the
+                            // bubble was FIRST painted under, so the swap to a
+                            // re-minted echo id re-renders this node instead
+                            // of mounting a new one (opacity keeps animating,
+                            // hover state survives, nothing jumps).
+                            <Fragment key={turnRenderKeys.get(turn.id)}>
+                            {switchesBefore ? (
+                              // The switch takes the turn's gap above it; the turn sits a half gap under it.
+                              <ModelSwitchMarkers switches={switchesBefore} models={localModelList} className={turnGap} />
+                            ) : null}
                             <TranscriptTurnRow
-                              // ONE element per prompt: keyed by the id the
-                              // bubble was FIRST painted under, so the swap to a
-                              // re-minted echo id re-renders this node instead
-                              // of mounting a new one (opacity keeps animating,
-                              // hover state survives, nothing jumps).
-                              key={turnRenderKeys.get(turn.id)}
                               turnId={turn.id}
                               modelOptions={modelOptions}
                               // An absorbed run turn keeps its viewport (keys, scroll
@@ -5050,21 +5073,7 @@ export function SessionChat({
                               // apart as if each had been answered in between.
                               // (Failed compaction rows need no stacking rule any
                               // more — at most one is visible at a time.)
-                              viewportClassName={
-                                // An absorbed run turn draws nothing: no gap either, from its first
-                                // frame. Its gap dropped only once it measured empty, and every report
-                                // moved the transcript by that gap (KRTX-5238).
-                                turnIndex === 0 || transcriptRows || agentRunLayout.absorbed.has(turn.id)
-                                  ? ''
-                                  : // A compaction, the work after it and another agent's notice continue the turn above.
-                                    turn.compaction || turn.continues || agentNoticeTurnIds.has(turn.id)
-                                    ? 'mt-6'
-                                    : lastTurnWorking &&
-                                      pendingTurnIds.has(turn.id) &&
-                                      pendingTurnIds.has(turns[turnIndex - 1].id)
-                                    ? 'mt-3'
-                                    : 'mt-12'
-                              }
+                              viewportClassName={switchesBefore && !transcriptRows ? 'mt-6' : turnGap}
                               turn={turn}
                               author={heldAuthor(turn.id, turnAuthor)}
                               // Reserve the sender row while the authors load,
@@ -5187,9 +5196,17 @@ export function SessionChat({
                                 promptInbox.prompts.length > 0
                               }
                             />
+                            </Fragment>
                           );
                         })}
                         </AgentsWorkingContext.Provider>
+                        {modelSwitches.atEnd.length > 0 && (
+                          <ModelSwitchMarkers
+                            switches={modelSwitches.atEnd}
+                            models={localModelList}
+                            className={turns.length === 0 || transcriptRows ? '' : 'mt-12'}
+                          />
+                        )}
                       </ToolActivateContext.Provider>
                     </SessionOutcomesProvider>
 

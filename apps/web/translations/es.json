@@ -798,6 +798,8 @@
       "conversationDensityDescription": "Elija cuántos detalles muestra el agente en la conversación mientras trabaja.",
       "richAnswers": "Respuestas enriquecidas",
       "richAnswersDescription": "Muestra comparaciones, tablas, gráficos y mapas como elementos visuales en las respuestas. Si está desactivado, las respuestas muestran el mismo contenido como texto.",
+      "foldFinishedWork": "Plegar el trabajo terminado",
+      "foldFinishedWorkDescription": "Cuando una respuesta termina, sus pasos se pliegan bajo una línea “Trabajó durante”. La respuesta y lo que creó siguen visibles.",
       "wallpaper": "Fondo de pantalla",
       "wallpaperDescription": "El fondo de su espacio de trabajo.",
       "defaultWallpaper": "Predeterminado",
@@ -2044,6 +2046,8 @@
     "uploadingFilesOne": "Subiendo {count} archivo...",
     "uploadingFilesMany": "Subiendo {count} archivos...",
     "scrollToBottom": "Desplazar hacia abajo",
+    "workedFor": "Trabajó durante {duration}",
+    "worked": "Trabajó",
     "tools": "Herramientas",
     "instructions": "Instrucciones",
     "triggers": "Activadores",
@@ -2258,6 +2262,10 @@
       "missingOther": "{count, plural, one {# elemento más} other {# elementos más}}",
       "restoreNote": "Sesión restaurada desde el historial guardado",
       "harnessSwitch": "Continuó con {harness}",
+      "modelSwitch": "Cambiado a {to}",
+      "modelSwitchFrom": "Cambiado de {from} a {to}",
+      "modelSwitchAgent": "El agente cambió a {to}",
+      "modelSwitchAgentFrom": "El agente cambió de {from} a {to}",
       "showOutOfContext": "Mostrar mensajes fuera del contexto",
       "fullTextPreview": "{count, plural, one {Un texto largo muestra aquí sus primeros 16 kB.} other {# textos largos muestran aquí sus primeros 16 kB.}}",
       "fullTextShow": "Mostrar el texto completo ({size})",
@@ -26389,6 +26397,32 @@
         "appsFailed": "No se pudieron cambiar las apps del agente.",
         "role": "Rol"
       }
+    },
+    "reactions": {
+      "add": "Añadir reacción",
+      "more": "Más",
+      "reactWith": "Reaccionar con {emoji}",
+      "toggle": "Reacción {emoji}, {count}",
+      "reactedBy": "{names} reaccionó con {emoji}",
+      "you": "Tú",
+      "member": "Un miembro",
+      "reactFailed": "La reacción no se guardó",
+      "answerGroup": "Respuesta: {header}",
+      "answering": "Respondiendo {option}",
+      "voting": "Votando {option}",
+      "undo": "Deshacer",
+      "votes": "{votes}/{quorum}",
+      "voted": "Voto contado: {votes} de {quorum}",
+      "voteCounted": "Voto contado",
+      "alreadyAnswered": "Alguien respondió primero",
+      "notAllowed": "Solo quien inició este hilo o un administrador del workspace puede responder",
+      "answerFailed": "La respuesta no se envió. Responde en el hilo.",
+      "answeredBy": "{name} respondió {option}",
+      "feedbackLabel": "Reacciones",
+      "feedbackValue": "{up} positivas · {down} negativas, últimos {days} días",
+      "answerWith": "Responder {answer}",
+      "yes": "Sí",
+      "no": "No"
     }
   },
   "imageGen": {
@@ -26936,8 +26970,7 @@
   },
   "sessionModelSwitch": {
     "agentSession": "Sesión de agente · {id}",
-    "human": "Persona",
-    "listLabel": "Cambios de modelo"
+    "human": "Persona"
   },
   "workspaces": {
     "chooser": {

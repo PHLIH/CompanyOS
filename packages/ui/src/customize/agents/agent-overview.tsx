@@ -40,6 +40,7 @@ import {
   UsersIcon,
   WrenchIcon,
 } from '@phosphor-icons/react';
+import { useAgentFeedback, useFeatureFlag } from '@kortix/sdk/react';
 import { useState } from 'react';
 
 import { useTranslations as useI18nTranslations } from '../../i18n';
@@ -400,6 +401,7 @@ function OverviewSettings({
   editor,
   showSpace,
   sourcePath,
+  projectId,
 }: {
   agent: Agent;
   config: ProjectConfigSummary;
@@ -408,6 +410,8 @@ function OverviewSettings({
   /** The Space row: only with spaces on (`chat`, Work in progress). */
   showSpace: boolean;
   sourcePath: string;
+  /** The Reactions row (`channels`): 👍/👎 people left on this agent's replies. */
+  projectId?: string;
 }) {
   const t = useI18nTranslations('agentEditor.tabs');
   const behavior = block.behavior ?? {};
@@ -524,6 +528,7 @@ function OverviewSettings({
             </span>
           )}
         </SettingRow>
+        {projectId ? <AgentFeedbackRow projectId={projectId} agentName={agent.name} /> : null}
       </EditorSection>
 
       <EditorSection title={t('source')}>
@@ -541,6 +546,21 @@ function OverviewSettings({
   );
 }
 
+/** Reactions (`channels`): positive and negative reactions on the agent's replies, last 30 days. Nothing while the flag is off. */
+function AgentFeedbackRow({ projectId, agentName }: { projectId: string; agentName: string }) {
+  const t = useI18nTranslations('spaces.reactions');
+  const enabled = useFeatureFlag(projectId, 'channels').enabled;
+  const feedback = useAgentFeedback(projectId, agentName, { enabled });
+  if (!enabled) return null;
+  return (
+    <SettingRow label={t('feedbackLabel')}>
+      <p className="text-muted-foreground text-sm tabular-nums sm:text-right">
+        {feedback.data ? t('feedbackValue', { up: feedback.data.up, down: feedback.data.down, days: feedback.data.days }) : '–'}
+      </p>
+    </SettingRow>
+  );
+}
+
 // ─── The tab ─────────────────────────────────────────────────────────────────
 
 export function AgentOverview({
@@ -554,6 +574,7 @@ export function AgentOverview({
   focusInstructions = false,
   showSpace = false,
   part = 'about',
+  projectId,
 }: {
   agent: Agent;
   config: ProjectConfigSummary;
@@ -570,6 +591,8 @@ export function AgentOverview({
   showSpace?: boolean;
   /** The rail row: Overview (description and instructions) or Basics (properties and source). */
   part?: 'about' | 'basics';
+  /** The project, for the Reactions row (`channels`). */
+  projectId?: string;
 }) {
   const t = useI18nTranslations('agentEditor.tabs');
   const tPage = useI18nTranslations('agentEditor.page');
@@ -586,6 +609,7 @@ export function AgentOverview({
             editor={editor}
             showSpace={showSpace}
             sourcePath={sourcePath}
+            projectId={projectId}
           />
         </div>
       </EditorSectionStyleProvider>

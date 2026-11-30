@@ -798,6 +798,8 @@
       "conversationDensityDescription": "选择智能体工作时在对话中显示多少细节。",
       "richAnswers": "丰富回答",
       "richAnswersDescription": "在回答中以可视化方式显示对比、表格、图表和地图。关闭后，回答以文本显示相同内容。",
+      "foldFinishedWork": "折叠已完成的工作",
+      "foldFinishedWorkDescription": "回复完成后，其步骤会折叠到一行“工作时长”下。答案和它生成的内容保持展开。",
       "wallpaper": "壁纸",
       "wallpaperDescription": "工作区背后的背景。",
       "defaultWallpaper": "默认",
@@ -2044,6 +2046,8 @@
     "uploadingFilesOne": "正在上传 {count} 个文件...",
     "uploadingFilesMany": "正在上传 {count} 个文件...",
     "scrollToBottom": "滚动到底部",
+    "workedFor": "工作时长 {duration}",
+    "worked": "已完成工作",
     "tools": "工具",
     "instructions": "说明",
     "triggers": "触发器",
@@ -2258,6 +2262,10 @@
       "missingOther": "{count, plural, other {# 个其他项目}}",
       "restoreNote": "会话已从保存的历史中恢复",
       "harnessSwitch": "改用 {harness} 继续",
+      "modelSwitch": "已切换到 {to}",
+      "modelSwitchFrom": "已从 {from} 切换到 {to}",
+      "modelSwitchAgent": "智能体已切换到 {to}",
+      "modelSwitchAgentFrom": "智能体已从 {from} 切换到 {to}",
       "showOutOfContext": "显示上下文之外的消息",
       "fullTextPreview": "{count, plural, other {此处 # 段长文本只显示前 16 kB。}}",
       "fullTextShow": "显示全文（{size}）",
@@ -26389,6 +26397,32 @@
         "appsFailed": "无法更改智能体的应用。",
         "role": "角色"
       }
+    },
+    "reactions": {
+      "add": "添加回应",
+      "more": "更多",
+      "reactWith": "用 {emoji} 回应",
+      "toggle": "{emoji} 回应，{count}",
+      "reactedBy": "{names} 用 {emoji} 回应",
+      "you": "你",
+      "member": "一位成员",
+      "reactFailed": "回应未保存",
+      "answerGroup": "回答：{header}",
+      "answering": "正在回答 {option}",
+      "voting": "正在投票 {option}",
+      "undo": "撤销",
+      "votes": "{votes}/{quorum}",
+      "voted": "已计票：{votes}/{quorum}",
+      "voteCounted": "已计票",
+      "alreadyAnswered": "已有人先回答",
+      "notAllowed": "只有发起此话题的人或工作区管理员可以回答",
+      "answerFailed": "回答未发送。请在话题中回答。",
+      "answeredBy": "{name} 回答了 {option}",
+      "feedbackLabel": "回应",
+      "feedbackValue": "正面 {up} · 负面 {down}，过去 {days} 天",
+      "answerWith": "回答 {answer}",
+      "yes": "是",
+      "no": "否"
     }
   },
   "imageGen": {
@@ -26936,8 +26970,7 @@
   },
   "sessionModelSwitch": {
     "agentSession": "智能体会话 · {id}",
-    "human": "人工",
-    "listLabel": "模型切换"
+    "human": "人工"
   },
   "workspaces": {
     "chooser": {

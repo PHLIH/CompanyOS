@@ -156,7 +156,7 @@ describe('in the transcript', () => {
     };
   }
 
-  test('a notice turn reads as one quiet line in the turn, before the reply — not the "Worker complete" card, not a user bubble (KRTX-4732, KRTX-5238)', () => {
+  test('a notice turn draws its one agent row in the turn, before the reply — not the "Worker complete" card, not a user bubble (KRTX-4732)', () => {
     const turns = sessionLogTurns({
       schema: SESSION_LOG_SCHEMA, v: SESSION_LOG_MINOR, thread_id: 'synthetic', parent_thread_id: null, spawned_by: null,
       agent: null, title: null, created_at: '', messages: [
@@ -175,11 +175,8 @@ describe('in the transcript', () => {
       ),
     );
     expect(html).not.toContain('Worked for');
-    // One report line, closed: its full agent row waits behind it.
-    expect(html.match(/data-testid="turn-report"/g)).toHaveLength(1);
-    expect(html).not.toContain('data-testid="subagent-notice"');
-    expect(textOf(html.match(/data-report-line="([^"]*)"/)?.[1] ?? '')).toBe('Writer · Draft ready');
-    expect(html.indexOf('The writer finished the draft.')).toBeGreaterThan(html.indexOf('data-testid="turn-report"'));
+    expect(html.match(/data-testid="subagent-notice"/g)).toHaveLength(1);
+    expect(html.indexOf('The writer finished the draft.')).toBeGreaterThan(html.indexOf('data-testid="subagent-notice"'));
     const text = textOf(html);
     expect(text).not.toContain('Worker complete');
     expect(text).not.toContain('A background subagent you started has finished');

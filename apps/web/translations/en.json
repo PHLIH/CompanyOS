@@ -618,6 +618,8 @@
       "conversationDensityDescription": "How much detail the agent shows in the conversation while it works.",
       "richAnswers": "Rich answers",
       "richAnswersDescription": "Show comparisons, tables, charts, and maps as visuals in answers. When off, the same content appears as text.",
+      "foldFinishedWork": "Fold finished work",
+      "foldFinishedWorkDescription": "When a reply is done, its steps fold under one “Worked for” line. The answer and anything it made stay open.",
       "wallpaper": "Wallpaper",
       "wallpaperDescription": "The background behind your workspace.",
       "defaultWallpaper": "Default",
@@ -2044,6 +2046,8 @@
     "uploadingFilesOne": "Uploading {count} file...",
     "uploadingFilesMany": "Uploading {count} files...",
     "scrollToBottom": "Scroll to bottom",
+    "workedFor": "Worked for {duration}",
+    "worked": "Worked",
     "tools": "Tools",
     "instructions": "Instructions",
     "triggers": "Triggers",
@@ -2258,6 +2262,10 @@
       "missingOther": "{count, plural, one {# other item} other {# other items}}",
       "restoreNote": "Session restored from saved history",
       "harnessSwitch": "Continued with {harness}",
+      "modelSwitch": "Switched to {to}",
+      "modelSwitchFrom": "Switched from {from} to {to}",
+      "modelSwitchAgent": "The agent switched to {to}",
+      "modelSwitchAgentFrom": "The agent switched from {from} to {to}",
       "showOutOfContext": "Show messages outside context",
       "fullTextPreview": "{count, plural, one {A long text here shows its first 16 kB.} other {# long texts here show their first 16 kB.}}",
       "fullTextShow": "Show full text ({size})",
@@ -26344,6 +26352,32 @@
         "appsFailed": "Could not change the agent's apps.",
         "role": "Role"
       }
+    },
+    "reactions": {
+      "add": "Add reaction",
+      "more": "More",
+      "reactWith": "React with {emoji}",
+      "toggle": "{emoji} reaction, {count}",
+      "reactedBy": "{names} reacted {emoji}",
+      "you": "You",
+      "member": "A member",
+      "reactFailed": "The reaction was not saved",
+      "answerGroup": "Answer: {header}",
+      "answering": "Answering {option}",
+      "voting": "Voting {option}",
+      "undo": "Undo",
+      "votes": "{votes}/{quorum}",
+      "voted": "Vote counted: {votes} of {quorum}",
+      "voteCounted": "Vote counted",
+      "alreadyAnswered": "Someone answered this first",
+      "notAllowed": "Only the person who started this thread or a workspace manager can answer",
+      "answerFailed": "The answer was not sent. Answer in the thread.",
+      "answeredBy": "{name} answered {option}",
+      "feedbackLabel": "Reactions",
+      "feedbackValue": "{up} positive · {down} negative, last {days} days",
+      "answerWith": "Answer {answer}",
+      "yes": "Yes",
+      "no": "No"
     }
   },
   "imageGen": {
@@ -26936,8 +26970,7 @@
   },
   "sessionModelSwitch": {
     "agentSession": "Agent session · {id}",
-    "human": "Human",
-    "listLabel": "Model switches"
+    "human": "Human"
   },
   "workspaces": {
     "chooser": {
@@ -27881,9 +27914,9 @@
         "prompt": "Build and deploy a Kortix App that shows our key metrics as charts. Pull the numbers from a connected tool or a CSV in Files. Show the trend for the last 90 days and the change against the previous period."
       },
       "projectBoard": {
-        "title": "Project board",
+        "title": "Task board",
         "description": "Tasks in columns by status, with owners and due dates",
-        "prompt": "Build and deploy a Kortix App with a project board. Tasks sit in columns by status: To do, In progress, Done. Each task has an owner and a due date, and people can drag a task to another column."
+        "prompt": "Build and deploy a Kortix App with a task board. Tasks sit in columns by status: To do, In progress, Done. Each task has an owner and a due date, and people can drag a task to another column."
       },
       "customerLookup": {
         "title": "Customer lookup",
@@ -27926,9 +27959,9 @@
         "prompt": "Make a sheet for next month's content calendar: one row per post with date, channel, topic, owner and status. Publish it as an artifact."
       },
       "projectBrief": {
-        "title": "Project brief",
+        "title": "Work brief",
         "description": "Goal, scope, owners and milestones on one page",
-        "prompt": "Write a project brief as a doc: the goal, why it matters, what is in and out of scope, the owners, milestones with dates, and open questions. Publish it as an artifact."
+        "prompt": "Write a work brief as a doc: the goal, why it matters, what is in and out of scope, the owners, milestones with dates, and open questions. Publish it as an artifact."
       },
       "weeklyUpdate": {
         "title": "Weekly update",

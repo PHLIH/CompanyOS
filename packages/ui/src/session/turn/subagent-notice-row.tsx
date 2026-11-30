@@ -9,9 +9,7 @@ import { useSessionIds } from '../../providers/session-ids';
 import { SubagentDialog } from '../agents/subagent-view';
 import { AgentRowScope, AgentStatus, AgentTrigger } from '../agents/agent-surface';
 import { BasicTool } from '../tool/shared/infrastructure';
-import { peerMessagePreview } from '@kortix/sdk';
-import { peerHandleLabel, type PeerMessagePromptInfo } from '@kortix/shared';
-import { firstLine, type NoticeBatchItem, type SubagentNotice } from './subagent-notice';
+import { firstLine, type SubagentNotice } from './subagent-notice';
 
 /** A workflow's report arrives wrapped in `<workflow_result>`: the person reads what is inside. */
 const RESULT_TAG = /<\/?workflow_?result>/gi;
@@ -39,7 +37,7 @@ const SANDBOX_PATH = /\/workspace\/(?:[\w.-]+\/)*([\w.-]+)/g;
 function useNoticeName(notice: SubagentNotice): { name: string; face: string } {
   const t = useTranslations('multiAgent.notice');
   const ids = useSessionIds();
-  const child = useProjectSession(ids.projectId, notice.sessionId, { enabled: !!ids.projectId && !!notice.sessionId });
+  const child = useProjectSession(ids.projectId, notice.sessionId, { enabled: !!ids.projectId });
   const handle = child.data?.agent_handle?.trim() || notice.handle;
   const name = (handle || (notice.agent ? agentDisplayName(notice.agent) : '') || notice.title || t('fallbackName')).replace(WORKFLOW_SUFFIX, '');
   return { name, face: handle || notice.agent || 'general' };
@@ -55,64 +53,20 @@ function useNoticeName(notice: SubagentNotice): { name: string; face: string } {
  * A click opens the agent's session beside the chat, in the side panel, where its
  * report is the last reply; without a panel, in the agent dialog.
  */
-/** The notice's one line under its name: what the report says first, else the task. */
-function useNoticeSubtitle(notice: SubagentNotice): string | undefined {
-  const t = useTranslations('multiAgent.notice');
-  const failed = notice.status === 'failed';
-  const first = firstLine(readableReport(notice.result))?.replace(SANDBOX_PATH, '$1');
-  return notice.ownedTasks
-    ? t('ownsTasks', { tasks: notice.ownedTasks })
-    : failed
-      ? (notice.title ?? undefined)
-      : first && !ONLY_DONE.test(first)
-        ? first
-        : (notice.title ?? undefined);
-}
-
-const NO_NOTICE: SubagentNotice = { sessionId: '', status: 'completed', result: '' } as SubagentNotice;
-
-/**
- * A report as one quiet line ("agent-p · P done", "agent-p · Failed"), the closed row a finished
- * report reads as in the transcript (KRTX-5238). Names and the report's own words only.
- */
-export function useReportLine(content: {
-  subagentNotice?: SubagentNotice | null;
-  peerMessage?: PeerMessagePromptInfo | null;
-  noticeBatch?: NoticeBatchItem[] | null;
-}): string | undefined {
-  const t = useTranslations('multiAgent.notice');
-  const notice = content.subagentNotice ?? NO_NOTICE;
-  const { name } = useNoticeName(notice);
-  const subtitle = useNoticeSubtitle(notice);
-  if (content.noticeBatch?.length) {
-    // The same naming as one notice (`useNoticeName`, without its read), each name once: "Writer ×2".
-    const counts = new Map<string, number>();
-    for (const item of content.noticeBatch) {
-      const name =
-        item.kind === 'peer_idle'
-          ? peerHandleLabel(item.info.from).replace(/^@/, '')
-          : (item.notice.handle || (item.notice.agent ? agentDisplayName(item.notice.agent) : '') || item.notice.title || t('fallbackName')).replace(WORKFLOW_SUFFIX, '');
-      counts.set(name, (counts.get(name) ?? 0) + 1);
-    }
-    return [...counts].map(([name, n]) => (n > 1 ? `${name} ×${n}` : name)).join(', ');
-  }
-  if (content.peerMessage) {
-    const preview = peerMessagePreview(content.peerMessage);
-    const handle = peerHandleLabel(content.peerMessage.from).replace(/^@/, '');
-    return preview ? `${handle} · ${preview}` : handle;
-  }
-  if (!content.subagentNotice) return undefined;
-  const words = notice.status === 'completed' ? subtitle : t(`state.${notice.status}`);
-  return words ? `${name} · ${words}` : name;
-}
-
 export function SubagentNoticeRow({ notice }: { notice: SubagentNotice; defaultOpen?: boolean }) {
   const t = useTranslations('multiAgent.notice');
   const { name, face } = useNoticeName(notice);
   const [viewing, setViewing] = useState(false);
   const failed = notice.status === 'failed';
   const result = readableReport(notice.result);
-  const subtitle = useNoticeSubtitle(notice);
+  const first = firstLine(result)?.replace(SANDBOX_PATH, '$1');
+  const subtitle = notice.ownedTasks
+    ? t('ownsTasks', { tasks: notice.ownedTasks })
+    : failed
+      ? (notice.title ?? undefined)
+      : first && !ONLY_DONE.test(first)
+        ? first
+        : (notice.title ?? undefined);
 
   return (
     <div data-testid="subagent-notice" data-notice-status={notice.status} data-child-session={notice.sessionId} className="min-w-0">

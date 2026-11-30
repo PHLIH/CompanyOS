@@ -6850,8 +6850,23 @@ describe('pi prompt author', () => {
     ])
   })
 
+  // QualiLoop on dev, 2026-11-30: DeepSeek ended two turns with reasoning only, and the person got nothing.
+  test('a run that ends with no text goes back to the model once, with a note the person never sees', async () => {
+    const r = await boot({ script: [{ text: '' }, { text: 'Slack asks for channels:read.' }, { text: 'unreachable' }] })
+    const calls = gateway.requests.length
+    expect((await say(r, 'msg_0198e2a4b0d6REPLYGUARDAAAA', 'Which access does Slack ask for?')).status).toBe(202)
+    await waitFor(() => r.service.runtime()!.idle() && gateway.requests.length - calls === 2)
+    await Bun.sleep(100)
+    expect(gateway.requests.length - calls).toBe(2)
+    expect(userTexts(-1).at(-1)).toContain('[reply] Your turn ended with no reply')
+    const { log } = piSessionLog(r.service.runtime()!.sessionLogSnapshot()!)
+    const texts = log.threads[0]!.messages.flatMap((m) => m.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])))
+    expect(texts).toContain('Slack asks for channels:read.')
+    expect(texts.some((text) => text.includes('[reply]'))).toBe(false)
+  })
+
   test('a steer and a noReply message carry their author; a name cannot break out of its quotes', async () => {
-    const r = await boot({ script: [{ tool: 'bash', args: { command: 'sleep 0.6' } }, { text: 'read the steer' }, { text: 'read the note' }] })
+    const r = await boot({ script: [{ tool: 'bash', args: { command: 'sleep 0.6' } }, { text: 'read the steer' }, { text: 'read the note' }, { text: 'done' }] })
     const runtime = r.service.runtime()!
     const root = runtime.rootId
     expect((await say(r, 'msg_0198e2a4b0d3AUTHORAUTHORCC', 'Run the check.', { author: { name: 'Alice Reyes' } })).status).toBe(202)

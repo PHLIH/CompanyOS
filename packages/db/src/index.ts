@@ -236,6 +236,7 @@ export {
   appSiteBlobs,
   appDeploymentEvents,
   sessionPendingQuestions,
+  sessionMessageReactions,
   sessionPendingPermissions,
   sessionColleagueAccess,
   yoloMemberTokens,

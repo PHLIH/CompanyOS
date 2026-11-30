@@ -281,6 +281,30 @@ export async function rememberedQuestionRef(target: ChannelTarget, pendingId: st
   return row ? row.key.slice(prefix.length).split('|')[0]! : null;
 }
 
+/**
+ * The kept question message `ref` in any conversation of this workspace: its
+ * conversation and question. For a platform that names the message but not its
+ * conversation (a Slack reaction). Null once it is answered or cleared.
+ */
+export async function rememberedQuestionAt(
+  target: Pick<ChannelTarget, 'platform' | 'projectId' | 'workspaceId'>,
+  ref: string,
+): Promise<{ threadId: string; pendingId: string } | null> {
+  const prefix = `${target.platform}:question-buttons:${target.projectId}:${target.workspaceId}:`;
+  const rows = await db
+    .select({ key: chatEventDedup.eventId })
+    .from(chatEventDedup)
+    .where(like(chatEventDedup.eventId, `${literal(prefix)}%|${literal(ref)}|%`))
+    .orderBy(desc(chatEventDedup.expiresAt))
+    .limit(5)
+    .catch(() => []);
+  for (const { key } of rows) {
+    const [threadId, kept, pendingId] = key.slice(prefix.length).split('|');
+    if (threadId && kept === ref && pendingId) return { threadId, pendingId };
+  }
+  return null;
+}
+
 /** An edit that logs its failure: the message keeps its buttons, and a later tap is answered as before. */
 const editQuestion = (port: QuestionPort, target: ChannelTarget, ref: string, m?: QuestionMessage) =>
   Promise.resolve()

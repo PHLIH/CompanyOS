@@ -798,6 +798,8 @@
       "conversationDensityDescription": "エージェントの作業中に会話へ表示する詳細の量を選択します。",
       "richAnswers": "リッチな回答",
       "richAnswersDescription": "回答内の比較、表、グラフ、地図をビジュアルで表示します。オフにすると、同じ内容をテキストで表示します。",
+      "foldFinishedWork": "完了した作業を折りたたむ",
+      "foldFinishedWorkDescription": "返答が終わると、その手順は「作業時間」の1行にまとめて折りたたまれます。回答と作成したものは表示されたままです。",
       "wallpaper": "壁紙",
       "wallpaperDescription": "ワークスペースの背景です。",
       "defaultWallpaper": "デフォルト",
@@ -2044,6 +2046,8 @@
     "uploadingFilesOne": "{count} 個のファイルをアップロード中...",
     "uploadingFilesMany": "{count} 個のファイルをアップロード中...",
     "scrollToBottom": "一番下にスクロール",
+    "workedFor": "作業時間 {duration}",
+    "worked": "作業済み",
     "tools": "ツール",
     "instructions": "指示",
     "triggers": "トリガー",
@@ -2258,6 +2262,10 @@
       "missingOther": "{count, plural, other {その他 #件}}",
       "restoreNote": "保存された履歴からセッションを復元しました",
       "harnessSwitch": "{harness} で続行",
+      "modelSwitch": "{to} に切り替えました",
+      "modelSwitchFrom": "{from} から {to} に切り替えました",
+      "modelSwitchAgent": "エージェントが {to} に切り替えました",
+      "modelSwitchAgentFrom": "エージェントが {from} から {to} に切り替えました",
       "showOutOfContext": "コンテキスト外のメッセージを表示",
       "fullTextPreview": "{count, plural, other {ここには長いテキストの最初の 16 kB が表示されています（#件）。}}",
       "fullTextShow": "全文を表示（{size}）",
@@ -26389,6 +26397,32 @@
         "appsFailed": "エージェントのアプリを変更できませんでした。",
         "role": "役割"
       }
+    },
+    "reactions": {
+      "add": "リアクションを追加",
+      "more": "その他",
+      "reactWith": "{emoji} でリアクション",
+      "toggle": "{emoji} のリアクション、{count}",
+      "reactedBy": "{names} が {emoji} でリアクションしました",
+      "you": "あなた",
+      "member": "メンバー",
+      "reactFailed": "リアクションを保存できませんでした",
+      "answerGroup": "回答: {header}",
+      "answering": "{option} で回答しています",
+      "voting": "{option} に投票しています",
+      "undo": "元に戻す",
+      "votes": "{votes}/{quorum}",
+      "voted": "投票を集計しました: {quorum} 票中 {votes} 票",
+      "voteCounted": "投票を集計しました",
+      "alreadyAnswered": "先に別の人が回答しました",
+      "notAllowed": "このスレッドを開始した人またはワークスペース管理者のみが回答できます",
+      "answerFailed": "回答を送信できませんでした。スレッドで回答してください。",
+      "answeredBy": "{name} が {option} と回答しました",
+      "feedbackLabel": "リアクション",
+      "feedbackValue": "良い {up} · 悪い {down}（過去 {days} 日）",
+      "answerWith": "{answer} と回答",
+      "yes": "はい",
+      "no": "いいえ"
     }
   },
   "imageGen": {
@@ -26936,8 +26970,7 @@
   },
   "sessionModelSwitch": {
     "agentSession": "エージェントセッション · {id}",
-    "human": "人間",
-    "listLabel": "モデルの切り替え"
+    "human": "人間"
   },
   "workspaces": {
     "chooser": {

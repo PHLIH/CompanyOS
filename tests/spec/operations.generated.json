@@ -1325,6 +1325,18 @@
   },
   {
     "method": "DELETE",
+    "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/reactions",
+    "typed": true,
+    "operation_id": "reactions.remove",
+    "action": "project.session.start",
+    "exposure": "human",
+    "summary": "Remove a reaction from a thread message",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "DELETE",
     "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/reminders/:reminderId",
     "typed": true,
     "operation_id": "sessions.reminders.delete",
@@ -2340,12 +2352,14 @@
   {
     "method": "GET",
     "path": "/v1/connectors/oauth2/client-metadata.json",
-    "typed": false,
+    "typed": true,
     "operation_id": null,
     "action": null,
     "exposure": null,
-    "summary": null,
-    "tags": []
+    "summary": "Read the public OAuth client metadata document",
+    "tags": [
+      "connectors"
+    ]
   },
   {
     "method": "GET",
@@ -3825,6 +3839,18 @@
     "action": "project.read",
     "exposure": "agent",
     "summary": "Get an agent's configuration",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/agents/:agentName/feedback",
+    "typed": true,
+    "operation_id": "agents.feedback.get",
+    "action": "project.agent.read",
+    "exposure": "agent",
+    "summary": "Count reactions on an agent's replies",
     "tags": [
       "workspaces"
     ]
@@ -5865,6 +5891,18 @@
     "action": "project.session.start",
     "exposure": "human",
     "summary": "Read the caller’s Channels onboarding state",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/reactions",
+    "typed": true,
+    "operation_id": "reactions.list",
+    "action": "project.session.read",
+    "exposure": "agent",
+    "summary": "List reactions on threads",
     "tags": [
       "workspaces"
     ]
@@ -13205,6 +13243,18 @@
     "action": "project.session.stop",
     "exposure": "agent",
     "summary": "Replace one session provider secret pool",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/reactions",
+    "typed": true,
+    "operation_id": "reactions.add",
+    "action": "project.session.start",
+    "exposure": "human",
+    "summary": "React to a thread message",
     "tags": [
       "workspaces"
     ]

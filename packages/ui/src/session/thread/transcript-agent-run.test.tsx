@@ -187,7 +187,7 @@ describe('agent runs (KRTX-4732)', () => {
     expect(html({ ...base(anchor), agentRun: live, runTurns, isWorkingTurn: true, sessionWorking: true })).toContain('session-busy-indicator');
   });
 
-  test('live peer activity shows in view as its report line, and opening the line shows the peer row (KRTX-5238)', async () => {
+  test('live peer activity shows in view', async () => {
     const live = { ...run, live: true, durationMs: null, reported: 2 };
     await act(async () => {
       mounted = create(
@@ -196,17 +196,12 @@ describe('agent runs (KRTX-4732)', () => {
         </QueryClientProvider>,
       );
     });
-    const reports = mounted!.root.findAll((node) => typeof node.type === 'string' && node.props['data-testid'] === 'turn-report');
-    const line = reports.find((node) => String(node.props['data-report-line']).startsWith('metrics-checker'));
-    expect(line).toBeDefined();
-    let ancestor = line!.parent;
+    const notice = mounted!.root.find((node) => node.props['data-testid'] === 'peer-message-turn');
+    let ancestor = notice.parent;
     while (ancestor) {
       expect(ancestor.props.hidden).not.toBe(true);
       ancestor = ancestor.parent;
     }
-    const trigger = line!.findAll((node) => node.props.role === 'button')[0]!;
-    await act(async () => trigger.props.onClick());
-    expect(line!.findAll((node) => typeof node.type === 'string' && node.props['data-testid'] === 'peer-message-turn')).toHaveLength(1);
   });
 
   test('agent rows stay in view while the agents work and after they all report', async () => {

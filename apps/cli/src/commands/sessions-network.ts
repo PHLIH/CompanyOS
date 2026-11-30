@@ -53,7 +53,10 @@ interface SessionNetwork {
 }
 
 export async function runSessionsNetwork(argv: string[]): Promise<number> {
-  const parsed = parseCommon(argv, NETWORK_HELP);
+  // Inside a session the bare command reads this session: the system prompt tells the agent to
+  // run it so. parseCommon prints the usage for an empty argv, so the id goes in first.
+  const own = process.env.KORTIX_SESSION_ID;
+  const parsed = parseCommon(argv.length === 0 && own ? [own] : argv, NETWORK_HELP);
   if (typeof parsed === 'number') return parsed;
   const { rest, opts, json } = parsed;
   const sessionId = rest.filter((a) => !a.startsWith('-'))[0] ?? process.env.KORTIX_SESSION_ID;

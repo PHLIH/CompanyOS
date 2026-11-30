@@ -111,6 +111,11 @@ for _ in $(seq 20); do # pages of 200
   for id in $ids; do api DELETE "/projects/$P/sessions/$id" >/dev/null; n=$((n + 1)); done
 done
 echo "$n deleted"
+# A session that stops writes My Kortix memory once more: its Memory folder came back after the
+# Drive step above (2026-11-30). With every session gone, nothing writes the home folder again.
+for f in $(api GET "/drives/$D/files?path=$(uri "$home")" | jq -r '.entries[] | .path | @uri'); do
+  api DELETE "/drives/$D/files?path=$f&recursive=true" >/dev/null
+done
 
 # Gateway budgets: a test that sets a spend limit (e.g. "set a monthly credit limit for me") leaves a
 # block in place that stops every later conversation (2026-11-30: a $150/month member block with $148
@@ -137,6 +142,18 @@ if [ -n "${QUALILOOP_PROJECT_BUDGET_USD:-}" ] && ! api GET "/workspaces/$P/gatew
   n=$((n + 1))
 fi
 echo "$n restored"
+
+# The default model: a test that switches it ("use Kimi for everything") moves every later
+# conversation to that model (2026-11-30: all conversations ran on another model, at 3 to 4 times the
+# spend). Reset to QUALILOOP_DEFAULT_MODEL when set; the rest of the routing policy is kept.
+step "default model"
+if [ -n "${QUALILOOP_DEFAULT_MODEL:-}" ]; then
+  routing=$(api GET "/workspaces/$P/gateway/routing-policy")
+  if [ "$(jq -r '.project.defaultModel // empty' <<<"$routing")" != "$QUALILOOP_DEFAULT_MODEL" ]; then
+    api PUT "/workspaces/$P/gateway/routing-policy" "$(jq -c --arg m "$QUALILOOP_DEFAULT_MODEL" '.project | {defaultModel: $m, visionModel, defaultFallback, rules, modelGenerationConfig: (.modelGenerationConfig // {})}' <<<"$routing")" >/dev/null
+    echo "restored to $QUALILOOP_DEFAULT_MODEL"
+  else echo "unchanged"; fi
+else echo "skipped (QUALILOOP_DEFAULT_MODEL unset)"; fi
 
 api PATCH "/projects/$P/triggers/activation" '{"paused":false}' >/dev/null
 

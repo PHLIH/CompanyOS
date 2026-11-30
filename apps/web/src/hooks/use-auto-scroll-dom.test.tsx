@@ -245,7 +245,7 @@ describe('a sent message sits at the top, its reply fills the page under it', ()
     expect(spacerHeight()).toBe('324px');
   });
 
-  test('a row that leaves under a view at the end becomes room; scrolled up, the room goes', () => {
+  test('a turn above the view that shrinks never opens blank space under the content', () => {
     // A live layout: rects follow scrollTop, scrollHeight is the content plus the room.
     const page = live([{ id: 'u0', height: 400 }, { id: 'u1', height: 900 }]);
     act(() => autoRef?.anchorTurn('u1'));
@@ -253,14 +253,14 @@ describe('a sent message sits at the top, its reply fills the page under it', ()
     // 900 px of reply: more than the page, so only the gap, and the view at the end (1324 − 600).
     expect(page.room()).toBe(24);
     expect(page.el.scrollTop).toBe(724);
-    // A 24 px busy row left the reply. The browser clamps the view first; the room puts it back.
-    page.resize('u1', 876);
-    expect(page.room()).toBe(48);
-    expect(page.el.scrollTop).toBe(724);
-    // The reader scrolls up: the room the view no longer reaches goes, nothing is left to scroll into.
-    page.scrollTo(300);
-    expect(page.room()).toBe(24);
-    expect(page.el.scrollTop).toBe(300);
+    // The turn above scrolls out and stands in 80 px shorter, three times: the browser clamps
+    // the view, so the lines on screen stay put and the end stays the end.
+    for (const height of [320, 240, 160]) {
+      page.resize('u0', height);
+      expect(page.room()).toBe(24);
+      expect(page.el.scrollHeight - page.el.scrollTop - page.el.clientHeight).toBe(0);
+    }
+    expect(page.el.scrollTop).toBe(484);
   });
 
   test('the sent message stays where the glide lands: a long reply runs on below, the chevron offers its end', () => {
@@ -274,18 +274,6 @@ describe('a sent message sits at the top, its reply fills the page under it', ()
     page.resize('u1', 1540);
     expect(page.el.scrollTop).toBe(384);
     expect(autoRef?.showScrollButton).toBe(true);
-  });
-
-  test('closing a tall row at the end never leaves more than half a page of blank', () => {
-    const page = live([{ id: 'u0', height: 400 }, { id: 'u1', height: 2000 }]);
-    act(() => autoRef?.anchorTurn('u1'));
-    page.settle();
-    expect(page.el.scrollTop).toBe(1824);
-    // 1600 px folded away under the view: half a page of room at most, the rest moves the view.
-    page.resize('u1', 400);
-    expect(page.room()).toBe(300);
-    expect(page.el.scrollHeight - page.el.scrollTop - page.el.clientHeight).toBe(0);
-    expect(page.el.scrollTop).toBe(500);
   });
 
   test('a reply longer than the page leaves only the gap, and the viewport glides to the end', () => {
