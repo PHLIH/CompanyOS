@@ -3094,6 +3094,21 @@ describe('pi subagents extension', () => {
     }
   })
 
+  test('a compiled primary agent is offered as a subagent type; the session agent never is', async () => {
+    const compiled = {
+      agent: {
+        build: { mode: 'primary', description: 'Builds', prompt: 'You build.' },
+        sales: { mode: 'primary', description: 'Answers sales questions', prompt: 'You sell.' },
+        nightly: { description: 'Runs the nightly report', prompt: 'You report.' },
+      },
+    }
+    const r = await boot({ script: [{ text: 'ok' }], env: { KORTIX_AGENT_NAME: 'build', KORTIX_COMPILED_AGENT_CONFIG: JSON.stringify(compiled) } })
+    const described = taskTool(r).description
+    expect(described).toContain('sales: Answers sales questions')
+    expect(described).toContain('nightly: Runs the nightly report')
+    expect(described).not.toContain('build: Builds')
+  })
+
   test('a live agent-config change re-lists the subagent types in the task tool', async () => {
     const r = await boot({ script: [{ text: 'ok' }] })
     const describe = async () =>
@@ -6335,10 +6350,10 @@ describe('kortix.yaml on pi', () => {
     expect(toolParts(page, 'task')[0]!.state.error).toBe('Unknown subagent_type "general". Available: reviewer.')
   })
 
-  test('a kortix.yaml set with only primary agents runs an untyped call inline, never an absent general', async () => {
-    const set = v3({ agent: { kortix: { mode: 'primary', permission: 'allow' }, 'memory-reflector': { mode: 'primary', permission: 'allow' } } })
+  test('a kortix.yaml set with no agent but the session\'s own runs an untyped call inline, never an absent general', async () => {
+    const set = v3({ agent: { kortix: { mode: 'primary', permission: 'allow' }, 'memory-reflector': { mode: 'primary', disable: true } } })
     const untyped = { tool: 'task', args: { description: 'Delegate', prompt: 'do it' } }
-    const r = await boot({ script: [untyped, { text: 'child done' }, TASK('general'), { text: 'done' }], env: { KORTIX_COMPILED_AGENT_CONFIG: set } })
+    const r = await boot({ script: [untyped, { text: 'child done' }, TASK('general'), { text: 'done' }], env: { KORTIX_AGENT_NAME: 'kortix', KORTIX_COMPILED_AGENT_CONFIG: set } })
     const tool = taskTool(r)
     expect(tool.description).not.toContain('omitted: general')
     expect(tool.description).not.toContain('Available agent types:')

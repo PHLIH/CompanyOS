@@ -1,5 +1,6 @@
 // GET /v1/workspaces/:workspaceId/agent-directory — the workspace's agents the
-// caller can message (flag `channels`). An entry is an agent from kortix.yaml;
+// caller can call: DM, @-mention (flag `channels`). An entry is My Kortix or a
+// `mode: primary` agent from kortix.yaml;
 // its chat is the caller's DM space with it, opened through `POST /spaces/dm`
 // (lib/agent-directory.ts).
 import { createRoute, z } from '@hono/zod-openapi';
@@ -19,10 +20,11 @@ export function registerAgentDirectoryRoutes(): void {
       method: 'get',
       path: '/{workspaceId}/agent-directory',
       tags: ['agents'],
-      summary: 'List the agents the caller can message',
+      summary: 'List the agents people can call',
       description:
-        'The workspace\'s agents a person can message: every agent in kortix.yaml except `mode: subagent` ones, and My Kortix when ' +
-        'the workspace runs it. `chat_space_id` is the caller\'s chat with the agent, null until they open it with `POST /spaces/dm`. Flag `channels`.',
+        'The workspace\'s agents a person can call (DM, @-mention in a channel): My Kortix first when `builtin_agents.my_kortix` is true, then every ' +
+        '`mode: primary` agent of kortix.yaml that is not `hidden`, by name. An agent with `mode` `all` (the default) or `subagent` is not listed. ' +
+        '`chat_space_id` is the caller\'s chat with the agent, null until they open it with `POST /spaces/dm`. Flag `channels`.',
       ...auth,
       request: { params: z.object({ workspaceId: z.string() }) },
       responses: { 200: json(AgentDirectorySchema, 'The agents'), ...errors(403, 404) },

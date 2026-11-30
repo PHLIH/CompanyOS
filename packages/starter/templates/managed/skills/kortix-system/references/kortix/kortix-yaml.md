@@ -35,7 +35,7 @@ defaults keep today's behavior, so a valid file stays valid.
 | Key | Value |
 | --- | --- |
 | `description` | What the agent does. The caller of `agent` reads it. |
-| `mode` | `primary`, `subagent` or `all`. A subagent target needs `subagent` or `all`. |
+| `mode` | Who calls the agent. `primary`: people call it (agent directory, DMs, @-mentions in channels), and agents may start it. `subagent`: only agents start it. `all` (default): triggers and agents run it; people do not see it in the directory. Every enabled agent can be a subagent target. |
 | `prompt` / `prompt_file` | The system prompt inline, or a repository `.md` path. Not both. |
 | `model`, `variant` | Model id and reasoning tier. Omitted: the workspace default. |
 | `temperature`, `top_p`, `steps` | Sampling, and the most model steps in one turn. |

@@ -42,6 +42,7 @@ import { isUuid } from '../../shared/validate';
 import { DEFAULT_AGENT_SENTINEL, isLaunchableAgentName, loadProjectAgents } from '../agents';
 import { assertProjectCapability, loadProjectForUser, projectCapabilityAllowed } from '../lib/access';
 import { resolveAndAuthorizeAgent } from '../lib/agent-access';
+import { notCallableReason } from '../lib/agent-directory';
 import { projectsApp } from '../lib/app';
 import {
   addSpaceLink,
@@ -115,10 +116,17 @@ async function loadSpacesProject(c: Context<AppEnv>) {
   return loaded;
 }
 
-/** Whether a name is an agent the project's manifest declares and a thread can start on. */
-async function projectAgentCheck(loaded: LoadedProject): Promise<(name: string) => boolean> {
+/**
+ * Why a name cannot be a DM or channel agent, or null when it can: a person
+ * calls only an agent of the agent directory (My Kortix when on, `mode: primary`
+ * agents) that a session can start on.
+ */
+async function projectAgentCheck(loaded: LoadedProject): Promise<(name: string) => string | null> {
   const agents = await loadProjectAgents(loaded.row, { forceRefresh: 'tip-proof', rethrowReadErrors: true });
-  return (name) => name !== DEFAULT_AGENT_SENTINEL && isLaunchableAgentName(name, agents);
+  return (name) => {
+    if (name === DEFAULT_AGENT_SENTINEL || !isLaunchableAgentName(name, agents)) return `No agent "${name}" in this project.`;
+    return notCallableReason(agents, name);
+  };
 }
 
 /**
@@ -194,9 +202,12 @@ async function invalidChannelAgents(loaded: LoadedProject, names: readonly strin
   const repeated = names.find((name, index) => names.indexOf(name) !== index);
   if (repeated) return { error: `"${repeated}" is in the list twice.`, code: 'invalid_agents' };
   if (names.length === 0) return null;
-  const isAgent = await projectAgentCheck(loaded);
-  const unknown = names.find((name) => !isAgent(name));
-  return unknown ? { error: `No agent "${unknown}" in this project.`, code: 'invalid_agents' } : null;
+  const refusal = await projectAgentCheck(loaded);
+  for (const name of names) {
+    const reason = refusal(name);
+    if (reason) return { error: reason, code: 'invalid_agents' };
+  }
+  return null;
 }
 
 /** Registers every `/spaces` and `/onboarding/channels` route, in dispatch order. */
@@ -324,9 +335,8 @@ function registerSpaceRoutes(): void {
       // The session create route's gates: the caller may run this agent, and
       // the project's manifest declares it.
       await resolveAndAuthorizeAgent(c, loaded, loaded.row.projectId, agentName);
-      if (!(await projectAgentCheck(loaded))(agentName)) {
-        return c.json({ error: `No agent "${agentName}" in this project.`, code: 'agent_not_found' }, 404);
-      }
+      const refusal = (await projectAgentCheck(loaded))(agentName);
+      if (refusal) return c.json({ error: refusal, code: 'agent_not_found' }, 404);
       const space = await getOrCreateDm(loaded.row.projectId, loaded.row.accountId, loaded.userId, agentName);
       // Its Files folder in the caller’s own folder, best effort and off the response path.
       // The web opens a DM only when it is not listed yet, so this runs about once per DM; a repeat is a no-op.

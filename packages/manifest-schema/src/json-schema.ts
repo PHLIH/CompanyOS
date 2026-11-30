@@ -285,7 +285,7 @@ function agentMdFrontmatterSchema(): JsonSchemaFragment {
         type: 'string',
         enum: [...AGENT_MODES_V2],
         default: 'all',
-        description: '`primary`: people and triggers run it; no agent starts it. `subagent`: only another agent starts it; agent pickers hide it. `all`: both.',
+        description: '`primary`: people call it (the agent directory, DMs, @-mentions in channels), and agents may start it. `subagent`: only agents start it; agent pickers hide it. `all` (default): triggers and agents run it; people do not see it in the agent directory.',
       },
       variant: {
         type: 'string',
@@ -1422,7 +1422,7 @@ function agentBlockV3Schema(): JsonSchemaFragment {
       },
       skills: excludableGrantSchema('Registered skills and Kortix skills the agent may load. `{ exclude: [...] }` grants every one but those.'),
       subagents: namedGrantSchema(
-        'Agents this agent may start with the `agent` tool (alias `task`): declared, enabled, `mode` `subagent` or `all`, and not itself. A subagent cannot start another subagent.',
+        'Agents this agent may start with the `agent` tool (alias `task`): declared, enabled, any `mode`, and not itself. A subagent cannot start another subagent.',
       ),
       commands: namedGrantSchema('Registered commands the agent runs.'),
       extensions: excludableGrantSchema('Registered extensions that a session of the agent loads. `{ exclude: [...] }` grants every one but those.'),

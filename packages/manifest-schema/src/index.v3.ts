@@ -150,6 +150,12 @@ export interface AgentBlockV3 {
    */
   title?: string;
   description?: string;
+  /**
+   * Who calls the agent. `primary`: people call it (the agent directory, DMs,
+   * @-mentions in channels), and agents may start it. `subagent`: only agents
+   * start it. `all` (default): triggers and agents run it; people do not see it
+   * in the agent directory.
+   */
   mode?: 'primary' | 'subagent' | 'all';
   model?: string;
   variant?: string;
@@ -832,7 +838,7 @@ function validateAgentBlockV3(
   validateNamedGrantV3(entry.skills, `${where}.skills`, 'skills', registry.skills, issues, true);
   validateNamedGrantV3(entry.commands, `${where}.commands`, 'commands', registry.commands, issues);
   validateNamedGrantV3(entry.extensions, `${where}.extensions`, 'extensions', registry.extensions, issues, true);
-  const subagents = new Set([...agents].filter(([other, scan]) => other !== name && scan.enabled && scan.mode !== 'primary').map(([other]) => other));
+  const subagents = new Set([...agents].filter(([other, scan]) => other !== name && scan.enabled).map(([other]) => other));
   validateNamedGrantV3(entry.subagents, `${where}.subagents`, 'subagents', subagents, issues);
 
   // Kortix governance: the v2 rules.
@@ -874,7 +880,7 @@ function validateNamedGrantV3(value: unknown, where: string, label: string, know
     issues.push({
       path: where,
       message: label === 'subagents'
-        ? `not a declared, enabled subagent (mode subagent or all, not this agent): ${unknown.join(', ')}.`
+        ? `not a declared, enabled agent other than this one: ${unknown.join(', ')}.`
         : `not registered under \`${label}\`: ${unknown.join(', ')}.`,
       severity: 'error',
     });

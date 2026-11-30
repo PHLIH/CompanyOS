@@ -3694,7 +3694,7 @@
               "all"
             ],
             "default": "all",
-            "description": "`primary`: people and triggers run it; no agent starts it. `subagent`: only another agent starts it; agent pickers hide it. `all`: both."
+            "description": "`primary`: people call it (the agent directory, DMs, @-mentions in channels), and agents may start it. `subagent`: only agents start it; agent pickers hide it. `all` (default): triggers and agents run it; people do not see it in the agent directory."
           },
           "variant": {
             "type": "string",
@@ -4033,7 +4033,7 @@
             ]
           },
           "subagents": {
-            "description": "Agents this agent may start with the `agent` tool (alias `task`): declared, enabled, `mode` `subagent` or `all`, and not itself. A subagent cannot start another subagent.",
+            "description": "Agents this agent may start with the `agent` tool (alias `task`): declared, enabled, any `mode`, and not itself. A subagent cannot start another subagent.",
             "oneOf": [
               {
                 "type": "array",

@@ -1036,7 +1036,8 @@ session. Every rule below holds for the working tree and for a config release.
   tool modules they may call (apps/api `toolsRelease`). pi scans no `skills/` folder. The agent's
   `permission.skill` allowlist still hides every skill it does not grant.
 - **Subagents.** A kortix.yaml set has no built-in `general` or `explore`. The `agent` tool offers
-  only declared, enabled agents with `mode` `subagent` or `all` that the
+  only declared, enabled agents (any `mode`: `primary` marks an agent people
+  call, and agents may start it too) that the
   calling agent's `permission.task` rule does not deny. The rule's subject is
   `subagent_type`, so a call to a denied name is refused before it runs.
   The tool also takes an inline ephemeral agent (no manifest entry): its

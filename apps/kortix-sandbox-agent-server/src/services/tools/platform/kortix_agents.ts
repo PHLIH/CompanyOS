@@ -376,7 +376,7 @@ export default {
       description: { type: 'string', description: 'One line: what this agent does.' },
       instructions: { type: 'string', description: "The agent's instructions: who it is, what it does, how it works." },
       model: { type: 'string', description: 'A model id exactly as `models` lists it, e.g. `kortix/<model>`; omit to follow the project default.' },
-      mode: { type: 'string', enum: ['primary', 'subagent', 'all'], description: "Who can start it. On create, omit it to declare the agent a subagent that stays out of the pickers until the person promotes it; pass 'primary' only when the person asks for one they start sessions with." },
+      mode: { type: 'string', enum: ['primary', 'subagent', 'all'], description: "Who can start it. 'primary': people call it (the agent directory, DMs, @-mentions) and agents may start it. 'subagent': only agents start it. 'all': triggers and agents run it; people do not see it in the directory. On create, omit it to declare the agent a subagent that stays out of the pickers until the person promotes it; pass 'primary' only when the person asks for one they talk to or start sessions with." },
       connectors: { description: 'Connector slugs it may use, "all" or "none".', anyOf: [{ type: 'array', items: { type: 'string' } }, { type: 'string' }] },
       secrets: { description: 'Secret names it receives, "all" or "none".', anyOf: [{ type: 'array', items: { type: 'string' } }, { type: 'string' }] },
       apps: { description: 'App slugs it may open, "all" or "none".', anyOf: [{ type: 'array', items: { type: 'string' } }, { type: 'string' }] },

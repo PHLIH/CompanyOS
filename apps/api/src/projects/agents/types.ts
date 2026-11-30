@@ -16,6 +16,10 @@ export interface AgentSpec {
   enabled: boolean;
   /** `mode: subagent`: the agent only runs as another agent's subagent. */
   subagent?: true;
+  /** `mode: primary`: people call the agent (the agent directory, DMs, @-mentions). Agents may start it too. */
+  primary?: true;
+  /** `hidden: true`: agent pickers and the agent directory do not list it. */
+  hidden?: true;
   /** Which connectors (by slug) this agent may use. `[]` = none (default). */
   connectors: GrantSet;
   /** Connectors that must resolve before the session starts. */

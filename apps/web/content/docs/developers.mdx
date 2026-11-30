@@ -1171,7 +1171,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `title` | string | the key in sentence case | The agent's name as people read it, e.g. "GitHub PR reviewer". The key under `agents` stays its id: sessions, triggers and @-mentions use the key. |
 | `description` | string | — | What the agent does. An agent that may start it as a subagent reads it to choose. |
 | `model` | string | the project default | `provider/model`. See [Models](/docs/guide#models). |
-| `mode` | `primary`, `subagent`, `all` | `all` | `primary`: people and triggers run it; no agent starts it. `subagent`: only another agent starts it; agent pickers hide it. `all`: both. |
+| `mode` | `primary`, `subagent`, `all` | `all` | `primary`: people call it (the agent directory, DMs, @-mentions in channels), and agents may start it. `subagent`: only agents start it; agent pickers hide it. `all` (default): triggers and agents run it; people do not see it in the agent directory. |
 | `variant` | string | — | The model's reasoning level: `minimal`, `low`, `medium`, `high`, `xhigh` or `max`, when the model offers it. |
 | `temperature` | number | the model's | Sampling temperature. A model that refuses a custom temperature ignores it. |
 | `top_p` | number | the model's | Nucleus sampling. |
@@ -1189,7 +1189,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `context` | `record`, `summary` | `record` | What happens when the session's context fills. `record`: the agent continues at once in a fresh context and searches the session's full record, word for word, when it needs a detail; nothing is summarized. `summary`: a model call writes a summary of the conversation and the agent continues from it. |
 | `tools` | grant | `"*"` | The tools the agent may call: built-in tools, Kortix tools and registered tools. `"*"` (quoted; `all` is its alias) is every tool, `none` is none. A list allows only those. `{ exclude: [bash] }` allows every tool but those. |
 | `skills` | grant or map | — | Registered skills and Kortix skills the agent may load. `{ exclude: [...] }` grants every one but those. "*" (every name; alias `all`), "none" (default), a list of names, or `{ exclude: [names] }` for every name but those. |
-| `subagents` | grant | `none` | Agents this agent may start with the `agent` tool (alias `task`): declared, enabled, `mode` `subagent` or `all`, and not itself. A subagent cannot start another subagent. |
+| `subagents` | grant | `none` | Agents this agent may start with the `agent` tool (alias `task`): declared, enabled, any `mode`, and not itself. A subagent cannot start another subagent. |
 | `commands` | grant | `none` | Registered commands the agent runs. |
 | `extensions` | grant or map | — | Registered extensions that a session of the agent loads. `{ exclude: [...] }` grants every one but those. "*" (every name; alias `all`), "none" (default), a list of names, or `{ exclude: [names] }` for every name but those. |
 | `connectors` | grant | `none` | Connector slugs the agent may call. |
@@ -6707,7 +6707,7 @@ The `executionId` of a held call from code is `ConnectorApprovalPendingError.exe
 
 ### Message the workspace's agents
 
-Experimental, behind the workspace flag `channels`. The agent directory lists the agents from `kortix.yaml` that a person can message, each in their own chat. Every agent except `mode: subagent` ones is listed. An agent's chat is the person's DM space with the agent, and each message in it starts a thread, which is one session.
+Experimental, behind the workspace flag `channels`. The agent directory lists the agents a person can call: open a DM with, or `@`-mention in a channel. My Kortix comes first when `builtin_agents.my_kortix` is `true`. Then come the `kortix.yaml` agents with `mode: primary` that are not `hidden`. An agent with `mode` `all` (the default) or `subagent` is not listed: triggers and agents run it. To make an agent callable, set `mode: primary` on it. A DM or a channel's agent list refuses an agent that is not in the directory.
 
 ```ts
 const directory = kortix.workspace(workspaceId).agentDirectory;
@@ -6718,7 +6718,7 @@ await directory.setPaused('marketing', true); // { agent, stopped_sessions }
 
 | Route | What it does |
 | -- | -- |
-| `GET /v1/workspaces/:id/agent-directory` | The agents the caller can message, with `status` (`active`, `paused`, `off`) and the caller's `chat_space_id`. |
+| `GET /v1/workspaces/:id/agent-directory` | The agents people can call, with `status` (`active`, `paused`, `off`) and the caller's `chat_space_id`. |
 | `POST /v1/workspaces/:id/agent-directory/:name/pause` | `{ paused }`. A paused agent gets messages, but no automatic trigger starts it, and its running tasks stop. Needs the trigger-update permission. |
 
 Both routes answer 403 `feature_disabled` while `channels` is off.

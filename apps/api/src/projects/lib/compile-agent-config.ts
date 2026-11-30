@@ -294,10 +294,13 @@ function promptText(files: Record<string, string>, path: string, where: string, 
   return null;
 }
 
-/** The declared agents `name` may start as subagents: enabled, mode `subagent` or `all`, not itself. */
+/**
+ * The declared agents `name` may start as subagents: enabled, not itself. Every
+ * mode qualifies: `primary` marks an agent people call, and agents may start it too.
+ */
 function subagentUniverse(blocks: Record<string, AgentBlockV3>, name: string): string[] {
   return Object.entries(blocks)
-    .filter(([other, block]) => other !== name && block.enabled !== false && (block.mode ?? 'all') !== 'primary')
+    .filter(([other, block]) => other !== name && block.enabled !== false)
     .map(([other]) => other);
 }
 

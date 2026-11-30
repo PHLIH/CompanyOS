@@ -162,6 +162,10 @@ describe('agents', () => {
     expect(errorPaths(swap('    mode: subagent\n', '    mode: subagent\n    enabled: false\n'))).toContain('agents.assistant.subagents');
   });
 
+  test('a mode primary agent may be a subagent too: people call it, and agents may start it', () => {
+    expect(errorPaths(swap('    mode: subagent\n', '    mode: primary\n'))).not.toContain('agents.assistant.subagents');
+  });
+
   test('skills and extensions take { exclude: [...] }: everything but the named ones', () => {
     expect(errorPaths(swap('skills: [triage-rules, kortix-system]', 'skills: { exclude: [kortix-goals, triage-rules] }'))).toEqual([]);
     expect(errorPaths(swap('extensions: [audit, web-access]', 'extensions: { exclude: [audit] }'))).toEqual([]);

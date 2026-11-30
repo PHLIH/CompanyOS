@@ -249,6 +249,8 @@ function parseAgentEntry(name: string, block: unknown, filename: string, environ
       path: `${filename}#agents.${name}`,
       enabled,
       ...(row.mode === 'subagent' ? { subagent: true as const } : {}),
+      ...(row.mode === 'primary' ? { primary: true as const } : {}),
+      ...(row.hidden === true ? { hidden: true as const } : {}),
       connectors: toGrantSet(connectorsResolved),
       connectorsRequired,
       ...(policySets ? { policySets } : {}),

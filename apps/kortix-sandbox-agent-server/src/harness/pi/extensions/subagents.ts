@@ -51,7 +51,8 @@
  * teammate.
  *
  * Named subagent types: `general` (every workspace tool), `explore` (read-only
- * search), and every compiled agent whose `mode` is `subagent` or `all`. A
+ * search), and every enabled compiled agent, whatever its `mode` (`primary`
+ * marks an agent people call; agents may start it too). A
  * compiled agent with a built-in's name replaces it. kortix.yaml v3 has no
  * built-in: only declared agents. The calling agent's `permission.task` rule
  * filters the list: a denied type is not offered, and a call to it is refused.
@@ -108,6 +109,8 @@ export interface KortixHost {
   builtInSubagents(): boolean
   /** The calling agent's `permission.task` rule for this subagent name is not `deny`. */
   subagentAllowed(name: string): boolean
+  /** The session's own agent: never offered as its own subagent type. */
+  selfAgentName?(): string
   /**
    * True with codemode `only`: `agent` is then declared to the model beside
    * codemode (`model-only` exposure). A script may not call it (the runtime's
@@ -319,7 +322,8 @@ const BUILT_IN: Record<string, SubagentType> = {
 export function subagentTypes(host: KortixHost): Map<string, SubagentType> {
   const types = new Map(host.builtInSubagents() ? Object.entries(BUILT_IN) : [])
   for (const [name, agent] of Object.entries(host.compiledAgents())) {
-    if (agent.disable === true || (agent.mode !== 'subagent' && agent.mode !== 'all')) continue
+    // Every mode: `primary` marks an agent people call, and agents may start it too (the `task` rule decides).
+    if (agent.disable === true || name === host.selfAgentName?.()) continue
     types.set(name, {
       description: agent.description ?? `The ${name} agent.`,
       prompt: agent.prompt?.trim() || SUBAGENT_PROMPT,

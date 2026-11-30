@@ -635,6 +635,14 @@ describe('the session resolvers read every prompt file at the session ref', () =
   });
 });
 
+describe('a mode primary agent is a subagent target too', () => {
+  test('lead may start another primary agent it grants', () => {
+    const set = compileAgentConfig({ default_agent: 'lead', agents: { lead: { mode: 'primary', prompt: 'x', subagents: ['sales'] }, sales: { mode: 'primary', prompt: 'y' } } });
+    const permission = set.agent.lead!.permission as Record<string, Record<string, string>>;
+    expect(Object.entries(permission.task!)).toEqual([['*', 'deny'], ['sales', 'allow']]);
+  });
+});
+
 describe('allowlist rules put * first: OpenCode applies the last matching rule', () => {
   // `{ worker: allow, '*': deny }` resolves every name to deny on OpenCode, which then drops the tool.
   test('subagents and skills allowlists start with *', () => {

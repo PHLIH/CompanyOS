@@ -1,6 +1,6 @@
 // The agent directory (flag `channels`): the workspace's agents a person can
-// message, each with the person's own chat. An entry is an agent from kortix.yaml; this file
-// adds no table. The chat is the person's DM space with the agent
+// call (DM, @-mention), each with the person's own chat. An entry is My Kortix
+// or a `mode: primary` agent from kortix.yaml; this file adds no table. The chat is the person's DM space with the agent
 // (`project_spaces`, kind `dm`), created on first open by `getOrCreateDm`.
 import type { AgentDirectoryEntry } from '@kortix/api-contract';
 import { projectSessions, projectSpaces } from '@kortix/db';
@@ -13,10 +13,12 @@ import { abortRuntimeTurn } from '../session-lifecycle/abort-runtime-turn';
 import { projectsView, updateProjectRowsReturning } from '../../workspaces/rows';
 
 /**
- * The agent directory of a project, in manifest order, My Kortix first when the
- * project runs it. A `mode: subagent` agent is not listed: a person cannot message it.
- * An agent that cannot start (`enabled: false` or a block with an error) is
- * listed with status `off`, so the sidebar can say why it does not answer.
+ * The agent directory of a project: the agents a person can call (DM, @-mention).
+ * My Kortix comes first when `builtin_agents.my_kortix` is on, then every
+ * `mode: primary` agent by name. An agent with `mode` `all` (the default) or
+ * `subagent`, or with `hidden: true`, is not listed: triggers and agents run it,
+ * people do not call it. A primary agent with `enabled: false` is listed with
+ * status `off`, so the sidebar can say why it does not answer.
  *
  * Pure. `dmByAgent` maps an agent name to the caller's DM space id.
  */
@@ -36,7 +38,7 @@ export function agentDirectoryFromAgents(loaded: LoadedAgents, dmByAgent: Readon
     });
   }
   for (const spec of loaded.specs) {
-    if (spec.subagent) continue;
+    if (!spec.primary || spec.hidden) continue;
     if (spec.name === MY_KORTIX_AGENT_NAME) continue;
     entries.push({
       name: spec.name,
@@ -49,6 +51,20 @@ export function agentDirectoryFromAgents(loaded: LoadedAgents, dmByAgent: Readon
     });
   }
   return entries;
+}
+
+/** The names people can call (DM, @-mention, a channel's agents): the directory's entries. Pure. */
+export function callableAgentNames(loaded: LoadedAgents): Set<string> {
+  return new Set(agentDirectoryFromAgents(loaded, new Map()).map((entry) => entry.name));
+}
+
+/** Why a person cannot call `name` in this workspace, or null when they can. Pure. */
+export function notCallableReason(loaded: LoadedAgents, name: string): string | null {
+  if (callableAgentNames(loaded).has(name)) return null;
+  const declared = loaded.specs.some((spec) => spec.name === name);
+  return declared
+    ? `"${name}" is not an agent people call. Set \`mode: primary\` on it in kortix.yaml to list it under Agents, open DMs with it and @-mention it.`
+    : `No agent "${name}" in this project.`;
 }
 
 /** The caller's live DM space per agent name. */
