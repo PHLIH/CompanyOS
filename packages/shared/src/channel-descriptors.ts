@@ -90,6 +90,19 @@ export const CHANNELS = {
   },
 } as const satisfies Record<ChannelPlatformId, ChannelDescriptor>;
 
+/**
+ * Kortix's own channels (Channels v2): people and agents post in a workspace's
+ * channels, threads and DMs, and an agent answers from its own session. It is a
+ * conversation platform like the ones above (`chat_threads.platform`, the
+ * prompt header word, the session's channel card), but not a connector: no
+ * install, no token, no `kortix_kortix` slug. So it is not a `ChannelPlatformId`.
+ */
+export const KORTIX_CHANNEL = { id: 'kortix', label: 'Kortix', envelope: 'Kortix' } as const;
+
+/** Every platform a chat conversation can run on: the connector channels, then Kortix's own. */
+export const CONVERSATION_PLATFORM_IDS = [...CHANNEL_PLATFORM_IDS, KORTIX_CHANNEL.id] as const;
+export type ConversationPlatformId = (typeof CONVERSATION_PLATFORM_IDS)[number];
+
 /** The reserved slug a channel's built-in connector uses, so a user connector cannot take it. */
 export const channelConnectorSlug = <P extends ChannelPlatformId>(platform: P) => `kortix_${platform}` as const;
 

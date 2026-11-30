@@ -27,6 +27,8 @@ export const CHANNEL_BRAND_COLOR: Record<ChannelPlatform, string | undefined> = 
   Teams: '#5B5FC7',
   Email: undefined,
   Discord: DISCORD_BLURPLE,
+  // Kortix's own channels: the neutral chat glyph and the text color.
+  Kortix: undefined,
 };
 
 const TELEGRAM_PATH =

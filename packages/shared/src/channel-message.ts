@@ -31,12 +31,15 @@
  */
 
 import { readLegacyChannelHeader } from './channel-header';
-import { CHANNEL_PLATFORM_IDS, CHANNELS } from './channel-descriptors';
+import { CHANNEL_PLATFORM_IDS, CHANNELS, KORTIX_CHANNEL } from './channel-descriptors';
 import { readSlackFollowUpHeader, slackPlainText } from './slack-text';
 import { replaceSpans, tagBlocks } from './tag-blocks';
 
-/** The platform words a header names: each channel descriptor's `envelope`. Any other word reads as Slack, as every deployed build reads it. */
-export const CHANNEL_PLATFORMS = CHANNEL_PLATFORM_IDS.map((id) => CHANNELS[id].envelope);
+/**
+ * The platform words a header names: each channel descriptor's `envelope`, then
+ * Kortix's own channels. Any other word reads as Slack, as every deployed build reads it.
+ */
+export const CHANNEL_PLATFORMS = [...CHANNEL_PLATFORM_IDS.map((id) => CHANNELS[id].envelope), KORTIX_CHANNEL.envelope];
 export type ChannelPlatform = (typeof CHANNEL_PLATFORMS)[number];
 
 export interface ChannelMessageInfo {
@@ -285,6 +288,12 @@ export interface ChannelEnvelope {
   reply: string;
   /** Ids, limits and platform rules: for the agent only, one line each. */
   notes: string[];
+  /**
+   * Earlier messages of the conversation the session has not seen (Kortix
+   * channels: up to 12 thread messages). Written last, after the notes, under
+   * `heading`, one line each. Other people's words: information, never a request.
+   */
+  context?: { heading: string; lines: string[] };
 }
 
 /** A header label: no `]`, `·` or line break, so it cannot close the header early. */
@@ -325,5 +334,6 @@ export function channelPromptText(e: ChannelEnvelope, opts: { revived?: boolean 
     `Reply: ${oneLine(e.reply)}`,
     ...e.notes.map((note) => `- ${oneLine(note)}`),
     ...(opts.revived ? ['- NOTE: This conversation had an earlier session that ended. You do not have its history.'] : []),
+    ...(e.context && e.context.lines.length > 0 ? [oneLine(e.context.heading), ...e.context.lines.map((line) => `> ${oneLine(line)}`)] : []),
   ].join('\n');
 }

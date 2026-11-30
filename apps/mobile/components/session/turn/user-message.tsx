@@ -135,6 +135,7 @@ const CHANNEL_LABEL_COLOR: Record<ChannelPlatform, string | undefined> = {
   Telegram: TELEGRAM_BRAND_COLOR,
   Email: undefined,
   Discord: '#5865F2', // hex-allowlist: Discord blurple #5865F2, web CHANNEL_BRAND_COLOR.Discord
+  Kortix: undefined,
 };
 const CHANNEL_LABEL: Record<ChannelPlatform, string> = {
   Slack: 'Slack',
@@ -142,6 +143,7 @@ const CHANNEL_LABEL: Record<ChannelPlatform, string> = {
   Telegram: 'Telegram',
   Email: 'Email',
   Discord: 'Discord',
+  Kortix: 'Kortix',
 };
 
 /** `className` colors only the glyphs with no brand: Email's envelope, and the neutral chat glyph of a platform this build does not know. */
