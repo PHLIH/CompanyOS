@@ -169,8 +169,18 @@ function bareLinkText(children: React.ReactNode): string | null {
   return text;
 }
 
+/**
+ * A host's own element for a link it owns (a channel message draws its
+ * `#kx-mention/…` links as mention chips). Return null to keep the default link.
+ */
+export type MarkdownLinkRenderer = (href: string, children: React.ReactNode) => React.ReactNode | null;
+export const MarkdownLinkRendererContext = React.createContext<MarkdownLinkRenderer | null>(null);
+
 export function MarkdownLink({ href, children }: { href?: string; children?: React.ReactNode }) {
   const { variant } = useContext(MarkdownRenderContext);
+  const renderLink = useContext(MarkdownLinkRendererContext);
+  const custom = href && renderLink ? renderLink(href, children) : null;
+  if (custom) return <>{custom}</>;
   if (variant !== 'document' && href && isArtifactLink(href)) {
     return <ArtifactLink href={href} raw={bareLinkText(children) === href}>
       {(label) => <PlainMarkdownLink href={href}>{label ?? children}</PlainMarkdownLink>}
