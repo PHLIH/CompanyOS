@@ -1016,6 +1016,12 @@ export function AddConnectorDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const tTable = useI18nTranslations('connectorTable');
+  // Every way in ends on the new connector's page: the dialog closes there.
+  const pathname = useUiPathname();
+  const openedOn = useRef(pathname);
+  useEffect(() => {
+    if (pathname !== openedOn.current) onOpenChange(false);
+  }, [pathname, onOpenChange]);
   return (
     <Modal open={open} onOpenChange={onOpenChange}>
       <ModalContent className="lg:max-w-5xl">
