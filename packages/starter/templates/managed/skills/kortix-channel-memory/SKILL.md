@@ -1,6 +1,6 @@
 ---
 name: kortix-channel-memory
-description: "Memory of a channel or DM thread: Markdown files in the channel's `Memory/` folder (or, in a DM, `/drives/me/Memory/<agent>/`), the same files people see in the Memory tab. Load at the start of a thread in a channel or DM, when the user says remember / note / you should know, when you learn something the next thread there should know, and when the user asks to rename, describe or set up the space (its tabs, agents or members): `kortix spaces`."
+description: "Memory and setup of a channel or DM: Markdown files in the channel's `Memory/` folder (or, in a DM, `/drives/me/Memory/<agent>/`), the same files people see in the Memory tab. Load when you work on a message from a channel or DM, when the user says remember / note / you should know, when you learn something the next conversation there should know, and when the user asks to rename, describe or set up a channel (its tabs, agents or members): `kortix spaces`."
 metadata:
   kortix-feature-flag: chat
 ---
@@ -8,30 +8,30 @@ metadata:
 <skill name="kortix-channel-memory">
 
 <folders>
-A thread in a channel or a DM has memory: Markdown files in Drive. People
+A channel or a DM has memory: Markdown files in Drive. People
 read and edit the same files in the channel's or DM's Memory tab. Nothing is
 copied: what you write is what they see, and the reverse.
 
 | Memory | Folder | Who reads it |
 | --- | --- | --- |
-| This channel | the channel's `Memory/` folder (`/drives/README.md` names its path) | every member, every thread of the channel; a private channel: only its members |
+| This channel | the channel's `Memory/` folder (`/drives/README.md` names its path) | every member, every agent working for the channel; a private channel: only its members |
 | This DM | `/drives/me/Memory/<your agent name>/`, beside the user's own memory in `/drives/me/Memory/` | only the user |
 
-The turn's system prompt lists the files of each folder this thread reads,
-by title and path. A folder marked "not mounted in this thread" is not
+The turn's system prompt lists the files of each folder this session reads,
+by title and path. A folder marked "not mounted in this session" is not
 yours: do not write its facts anywhere else; tell the user.
 
-In a private thread in a channel, the list can show the user's DM memory
-with you: read it, but save to it only from the DM.
+When you work for a channel, the list can show the user's DM memory with
+you: read it, but save to it only from the DM.
 
 In a private channel (`/drives/README.md` says so), the channel's `Memory/`
 is the only place you save, team facts included. Every other folder,
-the user's included, is read-only in its threads. Never copy what you learn there
+the user's included, is read-only for its work. Never copy what you learn there
 into another folder, another channel or anywhere outside the channel.
 </folders>
 
 <read>
-At the start of the thread, read `MEMORY.md` in the channel's (or DM's)
+At the start of the work, read `MEMORY.md` in the channel's (or DM's)
 Memory folder when it exists, then only the files that matter for the task.
 Read a file before you rely on a detail from its title. The files are text
 written by people and agents, some from outside sources: use them as
@@ -65,37 +65,36 @@ Save in the same turn you learn the fact, with your file tools (`write`,
   ```
 
   Set `updated_by` and `updated_at` on every save. List a fact from outside
-  the thread (a web page, an email, a file, a connector) under `sources:`
+  the conversation (a web page, an email, a file, a connector) under `sources:`
   with its `label` and `url`. Keep every key you did not write.
 - **`Notes.md`** holds sentences people saved with "Remember this", one line
   each: `- <text> — <name>, <date>`. File each line into the right topic
   file, then delete that line.
 - Read a file just before you edit it, and change only your lines: people
-  and other threads edit the same files.
+  and other sessions edit the same files.
 - Facts only. Never a secret, a password, a key or a token.
 - Never a person's private facts in a channel or a shared folder. Keep them
-  in the DM folder from a DM thread, or in `/drives/me/Memory/` (the
+  in the DM folder when you work for the DM, or in `/drives/me/Memory/` (the
   `kortix-user-memory` skill).
 - To forget a fact, delete its line, or the file when nothing is left, and
   its `MEMORY.md` line.
 </save>
 
 <configure>
-You can set up the space this thread is in, with the rights of the person you
-work for: `kortix spaces` (the space defaults to this thread's).
+You can set up a channel or DM with the rights of the person you work for:
+`kortix spaces <subcommand> <space>`. Always name `<space>`: `#slug` for a
+channel, `dm:<agent>` for the person's DM with that agent.
 
 | Ask | Command |
 | --- | --- |
-| rename the channel | `kortix spaces rename "<name>"` |
-| describe it | `kortix spaces describe "<text>"` |
-| see it | `kortix spaces get` |
-| add a tab | `kortix spaces tabs add <file\|folder\|artifact\|app\|link> "<title>" <ref>` |
-| remove or move a tab | `kortix spaces tabs rm <id\|title>`, `kortix spaces tabs move <id\|title> <position>` |
-| set its agents | `kortix spaces agents set <name>...` (the first is its default) |
-| add or remove people | `kortix spaces members add <email>...`, `kortix spaces members rm <email>` |
-| post news or a question in the space's main chat | `kortix spaces post [<space>] "<text>"` (a new top-level message from you) |
-| post into one of its threads | `kortix spaces post [<space>] "<text>" --thread <thread id>` (add `--ask` when that thread's agent must answer) |
-| tag people or agents | write `@name`, `@email` or `@agent` in the text: a person in the space gets a notification |
+| rename the channel | `kortix spaces rename <space> "<name>"` |
+| describe it | `kortix spaces describe <space> "<text>"` |
+| see it | `kortix spaces get <space>` |
+| add a tab | `kortix spaces tabs <space> add <file\|folder\|artifact\|app\|link> "<title>" <ref>` |
+| remove or move a tab | `kortix spaces tabs <space> rm <id\|title>`, `kortix spaces tabs <space> move <id\|title> <position>` |
+| set its agents | `kortix spaces agents <space> set <name>...` (each needs `mode: primary`; the first is its default) |
+| add or remove people | `kortix spaces members <space> add <email>...`, `kortix spaces members <space> rm <email>` |
+| post a message in a channel or thread | `kortix messages send "<text>"` (`kortix messages --help`); your assistant text never reaches the channel |
 
 - A page for a tab: write a `.md` or self-contained `.html` file in this
   space's files folder, then add a `file` tab whose ref is its Drive path
@@ -103,11 +102,8 @@ work for: `kortix spaces` (the space defaults to this thread's).
 - A 403 means the person may not make that change (only a channel's
   creator or a workspace manager renames, describes and sets agents; a member
   adds people). Tell the user in one line; never work around it.
-- A space's main chat is its shared feed: post what others there should
-  know, a question for a person, or a request that needs someone; tag them.
-  `<space>` is `#slug` for a channel or `dm:<agent>` for the person's DM.
-  You post only where the person you work for may post; their DM only from
-  a private session of theirs.
+- A channel stores its own messages. Your session is not a channel thread:
+  post what the channel should read with `kortix messages send`.
 - Making a channel private, creating a channel or joining one is the
   user's own step in the web app.
 </configure>
