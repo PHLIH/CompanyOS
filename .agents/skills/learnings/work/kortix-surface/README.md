@@ -198,6 +198,47 @@ set from Members (`POST …/iam/assignments` 201) and reset from the agent
 page (`DELETE` 200); Kortix off saves no key, on saves `"all"`; a legacy
 list shows on Role and Connectors and "Use role and rules" saves `"all"`.
 
+## Phase 9: an agent's access is accounts, each with its rule set
+
+Marko, 2026-11-30: "add CONNECTOR Account & Ruleset for access to that
+account respectively for the Agent that gets this connector"; several
+accounts per agent per connector, one default; stored in the database.
+
+Model:
+- **Account**: who a call runs as (a connection). Database.
+- **Rule set**: a reusable template on the connector (`connectors[].policy_sets`,
+  kortix.yaml). It holds no account.
+- **Access**: agent × connector × account → rule set, one default per agent
+  and connector (`agent_connector_access`, migration
+  `20261130010803261_agent_connector_access.sql`). A built-in connector has
+  one row with no account.
+
+Enforcement (one path): the rows join the agent grant on every request
+(`connectors/agent-access.ts` `joinAgentConnectorAccess`, at the three
+places a connector principal is built). With rows for a connector:
+`agentMayUseConnector` grants it; `resolveActiveConnectorConnection` runs
+the call only as a given account (named, else the default row); the gateway
+re-derives the rule set from the resolved account (`policySetForAccount`);
+the direct Kortix API gate reads the agent's Kortix row. Without rows,
+nothing changed: kortix.yaml and the accounts' sharing decide.
+
+API: `GET …/agents/{agent}/access`, `GET …/connectors/{slug}/access` (one
+read model, `agent-access-view.ts`: source, accounts with sets, runs_as,
+problem), `PUT …/agents/{agent}/access/{slug}` (people only; a private
+account only by its owner; audit `connector.agent_access.set`). Flow
+`CONN-AGENT-ACCESS`.
+
+UI: one list (`packages/ui/src/customize/access/connector-access.tsx`) on
+Agent › Connectors and Connector › Agents: "Runs as Sales team · Rules: Read
+only" per account; a click opens the panel (accounts, a rule set each, the
+default, Add account, Remove access). Removed: the agent page's catalog grid
+of switches, its rule-set pickers, the "Give to agent" menu on the rule-set
+strip, the old Agents tab switches.
+
+Open: an agent cannot set access yet (the PUT is people-only until the grant
+non-escalation check covers accounts); the CLI reaches it only as the
+generated operation commands.
+
 ## Phase 2: agent rules on the Kortix API
 
 One rule engine and one hold system for every connector, `kortix`

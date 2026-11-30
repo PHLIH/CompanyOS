@@ -2,6 +2,7 @@
 
 import { useSaveShortcut } from '../../internal/hooks/use-save-shortcut';
 import { MY_KORTIX_AGENT_NAME } from '@kortix/shared';
+import { KORTIX_CONNECTOR_SLUG } from '@kortix/shared/built-in-connectors';
 import { adminPath } from '../../lib/routes';
 
 /**
@@ -102,15 +103,15 @@ import { CapabilityShellEmbedProvider } from '../shared/capability-page-shell';
 import { LeaveGuardProvider, useUnsavedChangesGuard } from '../shared/leave-guard';
 import { toArray } from '../shared/utils';
 import { ExtensionsPage, SkillsPage, ToolsPage } from '../skills/skills-page';
-import { ConnectorsPage } from '../connectors/connectors-page';
 import { SecretsPage } from '../secrets/secrets-page';
 import { TriggersPage } from '../triggers/triggers-page';
 import { editConfigPrompt, useConfigureThread } from '../use-configure-thread';
+import { Switch } from '../../primitives/switch';
 import { AgentRoleView } from './agent-role-view';
+import { AgentConnectorAccessList } from '../access/connector-access';
 import { useBuiltInConnectorRows } from './built-in-connector-rows';
 import { AgentModel, AgentScope } from './agent-detail-aside';
 import { AgentDrivesSection } from './agent-drives-section';
-import { pruneRequiredConnectors } from './connectors-required';
 import { AgentOverview, type OverviewFacts } from './agent-overview';
 import {
   AgentBreadcrumbHeader,
@@ -139,8 +140,6 @@ import {
   sectionLocationHref,
 } from './agent-tabs';
 import { useSpacesEnabled } from '../../internal/lib/space-scope';
-import { connectorPolicySetOptions } from './agent-policy-sets';
-import { AgentPolicySetsPanel, useAgentPolicySetControls } from './agent-policy-sets-section';
 import { useDefaultAgent } from './use-default-agent';
 
 /**
@@ -750,26 +749,16 @@ function EditableAgentPage({
     label: skill.name,
     description: skill.description ?? undefined,
   }));
-  const policySetOptions = useMemo(
-    () => connectorPolicySetOptions(config.manifest_raw),
-    [config.manifest_raw],
-  );
-  const policySetControl = useAgentPolicySetControls(projectId, editor, policySetOptions);
   const surface = { kind: 'agent', agentName: agent.name } as const;
   const defaultAgent = config.default_agent;
   const name = agentDisplayName(agent.name, agent.title);
   const sourcePath = editor.draft.file ?? configEntitySourcePath(agent.path);
 
   const { draft, set } = editor;
-  const connectorsGrant = useAgentGrant(draft.connectors, (v) => {
-    set('connectors', v);
-    // `connectors_required` is no longer enforced: keep it inside the grant.
-    const kept = pruneRequiredConnectors(draft.connectors_required, v);
-    if (kept !== draft.connectors_required) set('connectors_required', kept);
-  });
   const secretsGrant = useAgentGrant(draft.secrets, (v) => set('secrets', v));
   const appsGrant = useAgentGrant(draft.apps, (v) => set('apps', v));
   const builtInRow = useBuiltInConnectorRows(draft.kortix_permissions ?? draft.kortix_cli, (v) => set('kortix_permissions', v));
+  const tAccess = useI18nTranslations('agentAccess');
 
   const facts = useOverviewFacts(projectId, agent.name, config, draft);
   const spacesOn = useSpacesEnabled(projectId);
@@ -903,24 +892,25 @@ function EditableAgentPage({
               />
             </AgentTabBody>
           );
-        if (view === 'connectors')
+        if (view === 'connectors') {
+          const kortix = builtInRow(KORTIX_CONNECTOR_SLUG);
           return (
-            <Embedded agentName={agent.name} column={RAIL_COLUMN}>
-              <ConnectorsPage
+            <AgentTabBody className={`${RAIL_COLUMN} space-y-5`}>
+              <AgentConnectorAccessList
                 projectId={projectId}
-                surface={surface}
-                grant={connectorsGrant}
-                rowControl={policySetControl}
-                builtInRow={builtInRow}
-                agentPanel={
-                  <>
-                    <AgentPolicySetsPanel projectId={projectId} editor={editor} catalog={policySetOptions} unlistedOnly />
-                    <RequiredConnectorsNote names={draft.connectors_required} />
-                  </>
+                agentName={agent.name}
+                kortixSwitch={
+                  kortix?.onCheckedChange ? (
+                    <span className="flex items-center gap-2">
+                      {kortix.note}
+                      <Switch aria-label={tAccess('kortixApi')} checked={kortix.checked} onCheckedChange={kortix.onCheckedChange} />
+                    </span>
+                  ) : undefined
                 }
               />
-            </Embedded>
+            </AgentTabBody>
           );
+        }
         if (view === 'secrets')
           return (
             <Embedded agentName={agent.name} column={RAIL_COLUMN}>
@@ -1194,19 +1184,3 @@ function grantsAppRead(grant: AgentGrantSetV2 | null | undefined): boolean {
   return grant === 'all' || (Array.isArray(grant) && grant.includes('project.app.read'));
 }
 
-
-/**
- * `connectors_required` (kortix.yaml), when the block sets it: read-only,
- * because sessions no longer wait for these connectors.
- */
-function RequiredConnectorsNote({ names }: { names: readonly string[] | undefined }) {
-  const t = useI18nTranslations('agentEditor.tabs');
-  if (!names || names.length === 0) return null;
-  return (
-    <section className="space-y-1">
-      <h2 className="text-sm font-medium">{t('requiredConnectors')}</h2>
-      <p className="text-foreground font-mono text-sm">{names.join(', ')}</p>
-      <p className="text-muted-foreground text-xs text-pretty">{t('requiredConnectorsHelp')}</p>
-    </section>
-  );
-}
