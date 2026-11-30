@@ -200,6 +200,15 @@ describe('agent run fold (KRTX-4732)', () => {
     expect(html({ ...base(anchor), agentRun: live, runTurns, isWorkingTurn: true, sessionWorking: true })).toContain('Working · 2 of 3 agents reported');
   });
 
+  test('only the agents work: the row says Working, and no busy line claims the agent itself works (KRTX-5238)', () => {
+    const live = { ...run, live: true, durationMs: null, reported: 2 };
+    const idleAgent = html({ ...base(anchor), agentRun: live, runTurns, isWorkingTurn: false, sessionWorking: false });
+    expect(idleAgent).toContain('Working · 2 of 3 agents reported');
+    expect(idleAgent).not.toContain('session-busy-indicator');
+    // The agent working on a report shows it.
+    expect(html({ ...base(anchor), agentRun: live, runTurns, isWorkingTurn: true, sessionWorking: true })).toContain('session-busy-indicator');
+  });
+
   test('live peer activity shows in the open row, and folds behind it when the reader closes it', async () => {
     const live = { ...run, live: true, durationMs: null, reported: 2 };
     await act(async () => {

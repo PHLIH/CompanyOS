@@ -15,6 +15,16 @@ export const CHEVRON_PX = 120;
 export const OWN_SCROLL_MS = 80;
 
 /**
+ * The room that keeps a view in place when content under it leaves: as far as the view's bottom
+ * edge reaches past the content's end (`reach`), at most half the viewport. A view scrolled up
+ * reaches nothing and keeps none, so no blank space stays to scroll into; a collapse taller than
+ * half the view moves the view rather than leave it blank.
+ */
+export function roomHoldingView(input: { viewport: number; reach: number }): number {
+  return Math.max(0, Math.min(input.reach, input.viewport / 2));
+}
+
+/**
  * Pure: the room under the content, so the sent message can sit at the top of the viewport.
  *
  * `tail` is the height from the sent message's top to the end of the content. The room fills

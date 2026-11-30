@@ -288,7 +288,9 @@ import {
   useAnswerSessionAsk,
   useSessionNeedsYou,
   useNetworkOnline,
+  useSessionChildren,
 } from '@kortix/sdk/react';
+import { boardStateOf, isActive } from '../agents/agent-model';
 import { useStableCallback } from '../../internal/hooks/use-stable-callback';
 import { useReloadForensics } from '../status/reload-forensics';
 import {
@@ -2164,7 +2166,12 @@ export function SessionChat({
     [turnThread, turnOptions, working.turnId],
   );
   const freshSendTurnId = useMemo(() => {
-    if (working.turnId || !freshSend || freshSend.sessionId !== sessionId) return null;
+    if (!freshSend || freshSend.sessionId !== sessionId) return null;
+    // The projection's turn wins once the transcript holds it. Right after a send it names the
+    // prompt by the id the server minted, which no turn carries yet: the turn before then read
+    // live and the sent bubble queued, and the run above flipped "Worked for" to "Working" and
+    // back (KRTX-5238).
+    if (working.turnId && projectedTurns.some((turn) => turn.id === working.turnId)) return null;
     return freshSendHint(
       projectedTurns,
       (id) =>
@@ -2531,7 +2538,20 @@ export function SessionChat({
   // A person's agents report back as one unit: the reports and work of a run fold into one row
   // on its last turn, and every answer stays in view under it (KRTX-4732). The main transcript
   // only: a messages-only thread already hides notices.
-  const agentRunLayout = useAgentRunLayout(turns, transcriptRows);
+  // The agents whose sessions ended (done, failed, stopped, idle), read from the list the agents
+  // line polls. An agent can end with no notice in the transcript, and its run then read
+  // "Working" under a finished answer for good (KRTX-5238).
+  const { sessions: childSessions } = useSessionChildren(projectId ?? '', projectSessionId ?? '', {
+    enabled: !!projectId && !!projectSessionId,
+    limit: 50,
+  });
+  const endedAgentsKey = childSessions
+    .filter((child) => !isActive(boardStateOf(child)))
+    .map((child) => child.session_id)
+    .sort()
+    .join(',');
+  const endedAgents = useMemo(() => new Set(endedAgentsKey ? endedAgentsKey.split(',') : []), [endedAgentsKey]);
+  const agentRunLayout = useAgentRunLayout(turns, transcriptRows, endedAgents);
   // Each turn reads only its own ending (`turnEndNotice` matches by message id): a row gets its
   // slice of the control plane's reading, and every other row one empty object that never
   // changes. The whole reading on every row re-rendered the whole transcript at every refetch.

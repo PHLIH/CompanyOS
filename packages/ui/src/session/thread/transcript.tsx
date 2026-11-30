@@ -2793,7 +2793,6 @@ function SessionTurnImpl(props: SessionTurnProps) {
   const launchLabel = agentsOut
     ? sessionLogAgentRunLabel({ agents: agentsWorking.size, started: agentsWorking.size, reported: agentsWorking.size - agentsOut, durationMs: null, live: true, stopped: false })
     : undefined;
-  const runWorking = !!agentRun?.live && !!runTurns?.length && !model.working;
   const runContent =
     agentRun && runTurns?.length
       ? runTurns.map((member) => ({ key: member.id, work: memberTurn(member, 'work'), answer: memberTurn(member, 'answer') }))
@@ -3065,9 +3064,9 @@ function SessionTurnImpl(props: SessionTurnProps) {
           </Fragment>
         ))}
       </GenuiTelemetryContext.Provider>
-      {/* While the run works, its one busy row stands under the last report: a row per report
-          turn came and went with each reply, and the content shrank and grew under the reader. */}
-      <TurnFooter {...props} sources={sources} model={runWorking ? { ...model, working: true } : model} errors={errors} answered={answered} status={status} retry={retry} meta={meta} tHardcodedUi={tHardcodedUi} connectProviderOpen={connectProviderOpen} onConnectProviderOpenChange={setConnectProviderOpen} />
+      {/* The busy row says the agent itself works. While only its agents work, their rows and the
+          run's label say so: a busy row under a finished answer read as the agent still working. */}
+      <TurnFooter {...props} sources={sources} model={model} errors={errors} answered={answered} status={status} retry={retry} meta={meta} tHardcodedUi={tHardcodedUi} connectProviderOpen={connectProviderOpen} onConnectProviderOpenChange={setConnectProviderOpen} />
     </div>
   );
 }
