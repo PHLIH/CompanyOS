@@ -204,7 +204,7 @@ export function networkSection(network: CompiledAgent['network']): string {
   return [
     '## Network',
     `${scope} The environment \`${network.environment}\` in kortix.yaml sets this, and it is enforced outside the sandbox.`,
-    'A blocked HTTPS connection closes without a reply, and a blocked HTTP request returns `403` with `X-Platinum-Egress: blocked`. Do not retry it or look for a way around it.',
+    'A host outside the list does not resolve (`Could not resolve host`), and a blocked address closes without a reply or times out. Do not retry it or look for a way around it.',
     "If the task needs a host that is blocked, say which host and why, and propose a change request that adds it to `environments.<name>.network.allow`. `kortix sessions network` lists this session's blocked connections.",
   ].join('\n')
 }

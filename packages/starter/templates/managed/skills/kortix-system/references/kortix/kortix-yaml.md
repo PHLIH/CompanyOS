@@ -157,16 +157,11 @@ environments:
 default_environment: research    # agents with no `environment: <name>`; `default`/omitted: Kortix image, open
 ```
 
-- Image or machine keys (`image`, `dockerfile`, `dockerfile_inline`, `cpu`, `memory`, `disk`, `entrypoint`, `container_runtime`) build an image when the CR merges (`kortix sandboxes builds`). Only `network`, `repos`, `setup`: the Kortix image, no build.
-- `repos` (needs `workspace.gitops.read`) and `setup` run in the background after start; progress: `/tmp/kortix/workspace-setup.json`.
-- `kortix validate` lints every Dockerfile, inline too: no `COPY` from the repository, no `RUN` heredoc, a Debian-family base. A package installed in a session can vanish on reopen: put it in the image.
-- Changing `environments`, `default_environment` or an agent's `environment` needs `workspace.sandbox.write`.
+- Image or machine keys (`image`, `dockerfile`, `dockerfile_inline`, `cpu`, `memory`, `disk`, `entrypoint`, `container_runtime`) build an image when the CR merges (`kortix sandboxes builds`); only `network`, `repos`, `setup`: the Kortix image. `repos` (needs `workspace.gitops.read`) and `setup` run in the background (`/tmp/kortix/workspace-setup.json`). `kortix validate` lints every Dockerfile, inline too. A session-installed package can vanish: put it in the image. Edits need `workspace.sandbox.write`.
 - `network`, enforced by Platinum outside the sandbox. Kortix (API, CLI, git, secrets, models) stays reachable:
   - omitted: open. `allow: [...]`: only those (`[]`: none), each a domain, `*.domain` (not the domain itself), an IPv4 address or CIDR; at most 56. `deny: [...]`: open except IPv4 ranges, each `/8` or narrower. `residential_proxy: true` or `{ country: us }`.
-  - A domain covers ports 80 and 443; any other port, SSH included, needs an address. No IPv6, UDP or QUIC.
-  - Blocked HTTPS closes; blocked HTTP is `403` `X-Platinum-Egress: blocked`. `kortix sessions network` lists the policy and the blocked hosts.
-  - Restricted runs on Platinum only; elsewhere the session does not start (`[network-policy]`). A merged change reaches running sandboxes at once.
-  - Build hosts: `registry.npmjs.org`; `pypi.org`, `files.pythonhosted.org`; `github.com`, `codeload.github.com`, `objects.githubusercontent.com`; `deb.debian.org`, `archive.ubuntu.com`, `security.ubuntu.com`.
+  - A domain covers ports 80 and 443; other ports, SSH included, need an address. No IPv6, UDP or QUIC. A name outside `allow` does not resolve; a blocked address closes or times out. `kortix sessions network` lists the policy and blocked hosts.
+  - Restricted runs on Platinum only; elsewhere the session does not start (`[network-policy]`). A merged change reaches running sandboxes at once. Build hosts: `registry.npmjs.org`; `pypi.org`, `files.pythonhosted.org`; `github.com`, `codeload.github.com`, `objects.githubusercontent.com`; `deb.debian.org`, `archive.ubuntu.com`, `security.ubuntu.com`.
 
 ## triggers
 

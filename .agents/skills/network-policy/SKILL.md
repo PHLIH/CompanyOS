@@ -60,6 +60,8 @@ the guest. Nothing in the sandbox can turn it off.
   the TLS SNI or the HTTP `Host`. Clients that ignore `HTTP_PROXY` are covered.
 - A domain covers ports 80 and 443 only; other ports match by address.
 - IPv6 is refused under a restrictive policy; UDP/QUIC are dropped.
+- DNS under `allow` goes to a host resolver that answers only allowed names
+  (Platinum #3878), so DNS carries no data out.
 - The policy of a running box changes in under a second. The Platinum repo
   documents the rest: `docs/networking.md`, `SECURITY.md`.
 
@@ -71,16 +73,19 @@ On a worktree stack (`pnpm worktree start <slug>`), with a synthetic user:
    point an agent at it; start a session of that agent.
 2. `GET https://<platinum>/v1/sandboxes/<ext>/network` shows `allow_out` with
    the Kortix tunnel host and `deny_out: ["0.0.0.0/0"]`.
-3. Through Platinum `exec`: `curl https://pypi.org` → 200;
-   `https://example.com` → TLS refused; `http://example.com` → 403;
-   `curl --noproxy '*'` and a direct IP → refused; `kortix whoami` → works.
+3. Through the daemon's env-rpc `exec`: `curl https://pypi.org` → 200;
+   `https://example.com` → `Could not resolve host` (DNS filtered under
+   `allow`); a direct IP → refused; `kortix whoami` and
+   `kortix workspaces clone` → work; `kortix sessions network` lists
+   `example.com` under BLOCKED.
 4. Send a prompt: the model answers (gateway reachable) and states the
    `## Network` section.
 5. Change `allow` and commit: the running box takes it in ~13 s (10 s
    debounce + apply). Stop, change, start: the box runs the new policy after
    resume.
 
-Measured on 2026-11-30 (branch `agent-environments`): every step above passed.
+Measured on 2026-11-30, locally and on dev (Kortix dev runs on Platinum
+production, `api.platinum.dev`): every step above passed.
 
 ## Triage
 

@@ -1477,7 +1477,8 @@ An `allow` entry is a domain (`api.example.com`), a wildcard for its subdomains 
 - Kortix's own hosts stay reachable under every policy: the API (with it the `kortix` CLI, git and the secrets relay), the model gateway and the stores a sandbox boots from.
 - A domain covers ports 80 and 443, matched by the TLS SNI or the HTTP `Host`. Any other port, SSH included, needs an address or a range: clone over HTTPS.
 - IPv6, UDP and QUIC are refused under `allow` and `deny`.
-- A blocked HTTPS connection closes without a reply. A blocked HTTP request returns `403` with `X-Platinum-Egress: blocked`.
+- Under `allow`, only the allowed names resolve: another name fails with `Could not resolve host`, and DNS cannot carry data out. A host allowed only by address is reached by that address.
+- A blocked address closes without a reply or times out. A blocked HTTP request to an allowed address returns `403` with `X-Platinum-Egress: blocked`.
 - `kortix sessions network <session-id>` and `GET /v1/workspaces/:id/sessions/:sessionId/network` show a session's policy and every destination it was refused: host or address, port, protocol and count, never a path or a body. The agent's system prompt states the policy, so a refusal reads as the policy and not as an outage.
 - A restricted network runs on Platinum only. On another provider the session does not start (`[network-policy]`); it never falls back to open internet.
 - A merged change applies at once: every running sandbox of the workspace takes the new policy, and a stopped one takes it before it runs again.
