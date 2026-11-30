@@ -948,7 +948,12 @@ For a Claude subscription, open **Customize** → **Models** → **Providers** �
 Choose a model in the composer's model picker. A stopped session uses the new model when it starts again. Switching the model of a running session restarts the agent on its computer and ends the turn in progress.
 </Step>
 <Step title="Set a budget">
-Open **Customize** → **Models** → **Costs**. Set a limit per day, week or month. Choose **Block** to refuse new requests at the limit, or **Warn only** to let them run.
+Open **Customize** → **Models** → **Costs**. Set a limit per hour, day, week or month, or in total. Choose **Block** to refuse new requests at the limit, or **Warn only** to let them run.
+
+To limit one part of the workspace, choose **Add budget**. Under **Applies to**, pick a model, an agent, a trigger, a member or what started the work. Under **Limit applies to**, choose **Each session** (or each member, agent, trigger or model) to give every one its own limit. A blocked request names the budget that stopped it and when it resets.
+</Step>
+<Step title="Allow only some models">
+Open **Customize** → **Models** → **Routing** and turn on **Allowed models**. The gateway then refuses every other model, also as a fallback. Budgets and allowed models can also live in `kortix.yaml` (`budgets:`, `models.allowed`): see [Spend controls](/docs/developers#spend-controls).
 </Step>
 </Steps>
 
