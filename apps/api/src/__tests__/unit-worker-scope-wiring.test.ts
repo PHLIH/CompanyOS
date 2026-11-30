@@ -73,6 +73,7 @@ const WORKERS: Record<string, string> = {
   'legal-subprocessor-notices': 'worker/jobs/billing-rotation.ts',
   'account-deletion': 'worker/jobs/account-deletion.ts',
   'slack-turn-gc': 'worker/jobs/slack-turn-gc.ts',
+  'channel-events-gc': 'worker/jobs/channel-events-gc.ts',
   'teams-turn-gc': 'worker/jobs/teams-turn-gc.ts',
   'discord-gateway': 'worker/jobs/discord-gateway.ts',
   'job-queue': 'replica/job-queue.ts',
@@ -117,6 +118,7 @@ const NOT_WORKERS: Record<string, string> = {
   'projects/lib/session-control-reconciler.ts': 'read-only reconcile of one open session stream',
   'projects/provider-transition/provider-transition-service.ts': 'renews a lease inside the provider-transition tick',
   'projects/lib/session-event-stream.ts': 'heartbeat on one open session stream',
+  'channels/kortix/stream.ts': 'heartbeat on one open channel stream; runs inside that stream',
   'projects/session-lifecycle/command-lease.ts':
     'renews the lock of one claimed command while its drain lane or inline create runs',
   'router/config/model-pricing.ts': 'refreshes the in-memory model pricing',

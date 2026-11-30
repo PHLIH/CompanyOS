@@ -301,3 +301,7 @@ export { runQualiloopTurn, QualiloopTurnError } from './qualiloop/turn';
 
 // A session's box onto its agent environment's current `network` (consumed by config-releases/repoint).
 export { applySessionNetworkPolicy } from './lib/session-network-apply';
+
+// Channels v2 (consumed by channels/kortix): the workspace's people and their display names.
+export { loadProjectRosterIds } from './lib/project-access-view';
+export { memberDisplayName, nonProjectMembers } from './lib/project-space-members';

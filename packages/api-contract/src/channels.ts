@@ -369,11 +369,12 @@ export const CHANNEL_STREAM_EVENT_TYPES = [
   'typing',
   'resync',
   'ready',
+  'heartbeat',
 ] as const;
 export type ChannelStreamEventType = (typeof CHANNEL_STREAM_EVENT_TYPES)[number];
 
 const eventBase = {
-  /** The outbox id. Null for `typing`, `ready` and `resync` (not stored). */
+  /** The outbox id. Null for `typing`, `ready`, `resync` and `heartbeat` (not stored). */
   event_id: z.number().int().nullable(),
   space_id: z.string().nullable(),
   at: z.string(),
@@ -433,5 +434,7 @@ export const ChannelStreamEventSchema = z.discriminatedUnion('type', [
     .strict(),
   z.object({ ...eventBase, type: z.literal('resync'), payload: z.object({ reason: z.string(), cursor: z.number().int() }).strict() }).strict(),
   z.object({ ...eventBase, type: z.literal('ready'), payload: z.object({ cursor: z.number().int() }).strict() }).strict(),
+  /** Every 25 s: the connection is alive. A client that hears nothing for 75 s reconnects. */
+  z.object({ ...eventBase, type: z.literal('heartbeat'), payload: z.object({}).strict() }).strict(),
 ]);
 export type ChannelStreamEvent = z.infer<typeof ChannelStreamEventSchema>;

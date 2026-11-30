@@ -106,6 +106,12 @@ export {
   projectSpaceLinks,
   projectSpaceMembers,
   projectSpaceActivity,
+  // Channels v2
+  channelMessages,
+  channelMessageReactions,
+  channelReadStates,
+  channelAgentRuns,
+  channelEvents,
   projectSpaceWatchers,
   projectSpaceEvents,
   projectGoals,

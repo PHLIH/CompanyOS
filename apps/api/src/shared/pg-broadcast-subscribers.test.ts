@@ -54,6 +54,8 @@ describe('pg-broadcast subscriber isolation', () => {
       broadcast.SPACE_ACCESS_BUST_CHANNEL,
       broadcast.SESSION_LIST_BUST_CHANNEL,
       broadcast.BILLING_BUST_CHANNEL,
+      broadcast.CHANNEL_EVENTS_CHANNEL,
+      broadcast.CHANNEL_TYPING_CHANNEL,
     ]);
   });
 
@@ -148,6 +150,27 @@ describe('pg-broadcast subscriber isolation', () => {
       expect(() => fire(channel, UUID)).not.toThrow();
     });
   }
+
+  test('channel events: every subscriber gets the project id, non-uuid dropped, unsubscribe stops delivery', () => {
+    const seen: string[] = [];
+    const stopBoom = broadcast.onChannelEventsNotify(boom);
+    const stop = broadcast.onChannelEventsNotify((p) => seen.push(p));
+    fire(broadcast.CHANNEL_EVENTS_CHANNEL, 'nope');
+    expect(() => fire(broadcast.CHANNEL_EVENTS_CHANNEL, UUID)).not.toThrow();
+    stop();
+    stopBoom();
+    fire(broadcast.CHANNEL_EVENTS_CHANNEL, UUID);
+    expect(seen).toEqual([UUID]);
+  });
+
+  test('channel typing: payload passed through unvalidated, unsubscribe stops delivery', () => {
+    const seen: string[] = [];
+    const stop = broadcast.onChannelTypingNotify((p) => seen.push(p));
+    fire(broadcast.CHANNEL_TYPING_CHANNEL, '{"a":1}');
+    stop();
+    fire(broadcast.CHANNEL_TYPING_CHANNEL, '{"a":2}');
+    expect(seen).toEqual(['{"a":1}']);
+  });
 
   const rawChannels: Array<[string, string, (h: ((p: string) => void) | null) => void]> = [
     ['iam cache bust', 'kortix_iam_cache_bust', (h) => broadcast.onIamCacheBust(h)],

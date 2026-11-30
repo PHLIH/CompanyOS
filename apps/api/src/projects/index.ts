@@ -116,6 +116,7 @@ import { registerProjectSkillsRoutes } from './routes/project-skills';
 import { registerGatewayRoutes } from './routes/gateway';
 import { registerChannelBindingsRoutes } from './routes/channel-bindings';
 import { registerAppsRoutes } from '../apps/routes';
+import { registerKortixChannelRoutes } from '../channels/kortix/routes';
 
 /**
  * Registers every project route on `projectsApp` / `projectWebhooksApp`.
@@ -214,6 +215,8 @@ export function registerAllProjectRoutes(): void {
   registerCalendarRoutes();
   registerRuntimeTriggersRoutes();
   registerProjectSpacesRoutes();
+  // Channels v2: messages, reactions, read state, inbox, search, the stream, person DMs.
+  registerKortixChannelRoutes();
   registerProjectMemoryRoutes();
   registerProjectSearchRoutes();
   registerProjectMyMemoryRoutes();

@@ -125,6 +125,22 @@ export const CHROME_COMMAND_CHANNEL = 'kortix_chrome_cmd';
  */
 export const BILLING_BUST_CHANNEL = 'kortix_billing_bust';
 
+/**
+ * A twelfth channel: "this project's channel outbox has new rows" (Channels
+ * v2). Payload: one project id. A writer sends it with `pg_notify` inside the
+ * transaction that inserts `channel_events` rows, so it arrives at commit.
+ * Every open `GET /channels/stream` of the project reads the outbox after its
+ * cursor; its poll is the backstop. See `onChannelEventsNotify`.
+ */
+export const CHANNEL_EVENTS_CHANNEL = 'kortix_channel_events';
+
+/**
+ * A thirteenth channel: "a person is typing in a channel" (Channels v2). The
+ * payload is a small JSON object (`channels/kortix/typing.ts`), never stored.
+ * A lost one costs a typing indicator.
+ */
+export const CHANNEL_TYPING_CHANNEL = 'kortix_channel_typing';
+
 let listener: postgres.Sql | null = null;
 // `bun --hot` re-evaluates this module but keeps globalThis. The last evaluation's
 // stop lives there, so a re-evaluated start ends that LISTEN client first instead
@@ -272,6 +288,9 @@ const CHANNELS = {
   sessionListBust: { channel: SESSION_LIST_BUST_CHANNEL, parse: parseUuid, ...slot<string>() },
   // The payload is an account id and nothing else.
   billingBust: { channel: BILLING_BUST_CHANNEL, parse: parseUuid, ...slot<string>() },
+  // replica-local: the open channel streams of this process subscribe; the NOTIFY reaches every replica.
+  channelEvents: { channel: CHANNEL_EVENTS_CHANNEL, parse: parseUuid, ...slot<string>() },
+  channelTyping: { channel: CHANNEL_TYPING_CHANNEL, parse: parseRaw, ...slot<string>() },
 };
 
 /** The drain worker registers on start. Kept across stop/start of the LISTEN. */
@@ -367,6 +386,21 @@ export function publishBillingBust(accountId: string): void {
   if (isUuid(accountId)) notify(BILLING_BUST_CHANNEL, accountId);
 }
 
+/** Subscribe to `kortix_channel_events` (a project id). Returns the unsubscribe. Kept across stop/start. */
+export function onChannelEventsNotify(handler: (projectId: string) => void): () => void {
+  return CHANNELS.channelEvents.subscribe(handler);
+}
+
+/** Subscribe to `kortix_channel_typing` (a JSON payload). Returns the unsubscribe. Kept across stop/start. */
+export function onChannelTypingNotify(handler: (payload: string) => void): () => void {
+  return CHANNELS.channelTyping.subscribe(handler);
+}
+
+/** Tell every replica (this one included) that a person types. Without the LISTEN it is a no-op: typing is best effort. */
+export function publishChannelTyping(payload: string): void {
+  if (payload.length < 7_000) notify(CHANNEL_TYPING_CHANNEL, payload);
+}
+
 /** The forwarder registers once, at import. Kept across stop/start. */
 export function onTunnelForwardNotify(handler: (payload: string) => void): void {
   CHANNELS.tunnelForward.set(handler);
@@ -431,9 +465,11 @@ export async function startConfigBaseMoveBroadcast(): Promise<boolean> {
     await sql.listen(CHANNELS.spaceAccessBust.channel, wired(CHANNELS.spaceAccessBust));
     await sql.listen(CHANNELS.sessionListBust.channel, wired(CHANNELS.sessionListBust));
     await sql.listen(CHANNELS.billingBust.channel, wired(CHANNELS.billingBust));
+    await sql.listen(CHANNELS.channelEvents.channel, wired(CHANNELS.channelEvents));
+    await sql.listen(CHANNELS.channelTyping.channel, wired(CHANNELS.channelTyping));
     listener = sql;
     console.log(
-      `[config-releases] base-move broadcast listening on ${BASE_MOVE_CHANNEL}, ${TUNNEL_FORWARD_CHANNEL}, ${LIFECYCLE_COMMAND_SETTLED_CHANNEL}, ${LIFECYCLE_COMMAND_DUE_CHANNEL}, ${SESSION_PROMPTS_CHANGED_CHANNEL}, ${SESSION_CHANGED_CHANNEL}, ${IAM_CACHE_BUST_CHANNEL}, ${SPACE_ACCESS_BUST_CHANNEL}, ${SESSION_LIST_BUST_CHANNEL}, ${CHROME_COMMAND_CHANNEL}, ${BILLING_BUST_CHANNEL}`,
+      `[config-releases] base-move broadcast listening on ${BASE_MOVE_CHANNEL}, ${TUNNEL_FORWARD_CHANNEL}, ${LIFECYCLE_COMMAND_SETTLED_CHANNEL}, ${LIFECYCLE_COMMAND_DUE_CHANNEL}, ${SESSION_PROMPTS_CHANGED_CHANNEL}, ${SESSION_CHANGED_CHANNEL}, ${IAM_CACHE_BUST_CHANNEL}, ${SPACE_ACCESS_BUST_CHANNEL}, ${SESSION_LIST_BUST_CHANNEL}, ${CHROME_COMMAND_CHANNEL}, ${BILLING_BUST_CHANNEL}, ${CHANNEL_EVENTS_CHANNEL}, ${CHANNEL_TYPING_CHANNEL}`,
     );
     return true;
   } catch (error) {

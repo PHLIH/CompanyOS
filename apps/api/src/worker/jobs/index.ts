@@ -50,6 +50,7 @@ import { startGoalReconciler, stopGoalReconciler } from './goal-reconciler';
 import { startEvalRunner, stopEvalRunner } from './eval-runner';
 import { startWorkspaceCacheBuilder, stopWorkspaceCacheBuilder } from './workspace-cache-builder';
 import { startSlackTurnGc, stopSlackTurnGc } from './slack-turn-gc';
+import { startChannelEventsGc, stopChannelEventsGc } from './channel-events-gc';
 import { startTeamsTurnGc, stopTeamsTurnGc } from './teams-turn-gc';
 import { startProjectTriggerScheduler, stopProjectTriggerScheduler, triggerSweepStalled } from './trigger-scheduler';
 import { startTunnelCleanup, stopTunnelCleanup } from './tunnel-cleanup';
@@ -123,6 +124,7 @@ export const JOBS: readonly Job[] = [
   },
   // Close Slack/Teams live cards whose run ended without a reply.
   { ticks: { 'slack-turn-gc': 20 * MIN }, start: startSlackTurnGc, stop: stopSlackTurnGc },
+  { ticks: { 'channel-events-gc': 30 * MIN }, start: startChannelEventsGc, stop: stopChannelEventsGc },
   { ticks: { 'teams-turn-gc': 20 * MIN }, start: startTeamsTurnGc, stop: stopTeamsTurnGc },
   // The Discord Gateway: the one connection that delivers the bot's messages (channels/discord/gateway.ts).
   { ticks: { 'discord-gateway': 10 * MIN }, start: startDiscordGateway, stop: stopDiscordGateway },
