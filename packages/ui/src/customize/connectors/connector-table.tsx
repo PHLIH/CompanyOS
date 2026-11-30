@@ -3,7 +3,7 @@
 /**
  * The workspace's connectors as one table: what each is, how many accounts
  * it has, how many tools, which agents have access, and whether it works.
- * A row opens the connector. Adding a connector is the page's one button;
+ * A row opens the connector: its name is the link. Adding a connector is the page's one button;
  * the app catalogue is not mixed into this list.
  */
 
@@ -65,15 +65,20 @@ export function ConnectorTable({ projectId, connectors }: { projectId: string; c
         const builtIn = isBuiltInConnector(connector.slug);
         const agents = row?.agents ?? [];
         return (
-          <Link
+          <div
             key={connector.slug}
-            href={connectorHref(projectId, connector.slug)}
             role="row"
-            className={`${COLUMNS} hover:bg-hover focus-visible:ring-ring border-b px-4 py-2.5 text-sm outline-none last:border-b-0 focus-visible:ring-1`}
+            className={`${COLUMNS} hover:bg-hover focus-within:ring-ring relative border-b px-4 py-2.5 text-sm last:border-b-0 focus-within:ring-1`}
           >
             <span role="cell" className="flex min-w-0 items-center gap-3">
               <ConnectorLogo source={installedConnectorLogoSource(connector)} size="sm" />
-              <span className="text-foreground truncate font-medium">{connectorDisplayName(connector)}</span>
+              {/* The name is the link; its hit area stretches over the whole row. */}
+              <Link
+                href={connectorHref(projectId, connector.slug)}
+                className="text-foreground truncate font-medium outline-none after:absolute after:inset-0"
+              >
+                {connectorDisplayName(connector)}
+              </Link>
               {builtIn ? <span className="text-muted-foreground shrink-0 text-xs">{t('builtIn')}</span> : null}
             </span>
             <span role="cell" className="text-muted-foreground truncate">
@@ -90,7 +95,7 @@ export function ConnectorTable({ projectId, connectors }: { projectId: string; c
               {/* Connected draws no badge: say it in words so the column never reads blank. */}
               <ReadyWord connector={connector} accounts={row?.accounts ?? undefined} />
             </span>
-          </Link>
+          </div>
         );
       })}
     </div>
