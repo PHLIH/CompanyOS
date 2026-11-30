@@ -28056,8 +28056,7 @@
     "forAgentReady": "Adicionado para {agent}. Volte para ligá-lo.",
     "forAgentNeedsAccount": "Adicionado para {agent}. Adicione uma conta e volte para ligá-lo.",
     "backToAgent": "Voltar para {agent}",
-    "newAccount": "Nova conta…",
-    "newAccountFor": "Nova conta de {connector}"
+    "newAccount": "Nova conta…"
   },
   "connectorRulesDraft": {
     "unsaved": "Não salvo",

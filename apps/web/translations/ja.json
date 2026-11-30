@@ -28056,8 +28056,7 @@
     "forAgentReady": "{agent} 用に追加しました。戻ってオンにしてください。",
     "forAgentNeedsAccount": "{agent} 用に追加しました。アカウントを追加してから戻ってオンにしてください。",
     "backToAgent": "{agent} に戻る",
-    "newAccount": "新しいアカウント…",
-    "newAccountFor": "新しい {connector} アカウント"
+    "newAccount": "新しいアカウント…"
   },
   "connectorRulesDraft": {
     "unsaved": "未保存",

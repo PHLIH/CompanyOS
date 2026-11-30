@@ -28056,8 +28056,7 @@
     "forAgentReady": "已为 {agent} 添加。返回以开启它。",
     "forAgentNeedsAccount": "已为 {agent} 添加。先添加账户，再返回开启它。",
     "backToAgent": "返回 {agent}",
-    "newAccount": "新账户…",
-    "newAccountFor": "新的 {connector} 账户"
+    "newAccount": "新账户…"
   },
   "connectorRulesDraft": {
     "unsaved": "未保存",

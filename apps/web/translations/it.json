@@ -28056,8 +28056,7 @@
     "forAgentReady": "Aggiunto per {agent}. Torna indietro per attivarlo.",
     "forAgentNeedsAccount": "Aggiunto per {agent}. Aggiungi un account, poi torna indietro per attivarlo.",
     "backToAgent": "Torna a {agent}",
-    "newAccount": "Nuovo account…",
-    "newAccountFor": "Nuovo account {connector}"
+    "newAccount": "Nuovo account…"
   },
   "connectorRulesDraft": {
     "unsaved": "Non salvato",

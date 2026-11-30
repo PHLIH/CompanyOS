@@ -28056,8 +28056,7 @@
     "forAgentReady": "Dodato za {agent}. Vrati se da ga uključiš.",
     "forAgentNeedsAccount": "Dodato za {agent}. Dodaj nalog, pa se vrati da ga uključiš.",
     "backToAgent": "Nazad na {agent}",
-    "newAccount": "Novi nalog…",
-    "newAccountFor": "Novi {connector} nalog"
+    "newAccount": "Novi nalog…"
   },
   "connectorRulesDraft": {
     "unsaved": "Није сачувано",

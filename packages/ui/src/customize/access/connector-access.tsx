@@ -230,6 +230,61 @@ function isOn(entries: readonly AccessEntry[], editor: AccessEditor, slug: strin
   return entry !== undefined && editor.rowsOf(entry) !== null;
 }
 
+/**
+ * The row's one add control, a +: it lists the connector's accounts the row
+ * does not hold and "New account…", or opens New account when there is no
+ * other account to pick.
+ */
+function AddAccountControl({
+  connector,
+  addable,
+  onPick,
+  onNewAccount,
+}: {
+  connector: AccessEntry['connector'];
+  addable: AccessEntry['connector']['available_accounts'];
+  onPick: (account: AccessEntry['connector']['available_accounts'][number]) => void;
+  onNewAccount?: () => void;
+}) {
+  const t = useI18nTranslations('agentAccess');
+  const label = t('addAccountTo', { connector: connector.name });
+  if (addable.length === 0) {
+    return onNewAccount ? (
+      <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label={label} title={label} onClick={onNewAccount}>
+        <PlusIcon className="size-3.5" />
+      </Button>
+    ) : null;
+  }
+  return (
+    <Select
+      value=""
+      onValueChange={(id) => {
+        if (id === NEW_ACCOUNT) return onNewAccount?.();
+        const account = addable.find((a) => a.connection_id === id);
+        if (account) onPick(account);
+      }}
+    >
+      <SelectTrigger
+        variant="transparent"
+        arrow={false}
+        className="text-muted-foreground hover:text-foreground size-6 justify-center rounded-sm p-0"
+        aria-label={label}
+        title={label}
+      >
+        <PlusIcon className="size-3.5" />
+      </SelectTrigger>
+      <SelectContent align="end">
+        {addable.map((account) => (
+          <SelectItem key={account.connection_id} value={account.connection_id}>
+            {account.label}
+          </SelectItem>
+        ))}
+        {onNewAccount ? <SelectItem value={NEW_ACCOUNT}>{t('newAccount')}</SelectItem> : null}
+      </SelectContent>
+    </Select>
+  );
+}
+
 interface TableRow {
   entry: AccessEntry;
   leading: ReactNode;
@@ -456,17 +511,15 @@ function AccessRow({
                 <span className="text-foreground truncate">{account.label}</span>
                 {several && account.default ? <span className="text-muted-foreground shrink-0 text-xs">{t('default')}</span> : null}
                 <span className="ml-auto flex shrink-0 items-center gap-0.5">
-                  {editable && onNewAccount && addable.length === 0 && index === rows.length - 1 ? (
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      className="text-muted-foreground"
-                      aria-label={t('newAccountFor', { connector: connector.name })}
-                      title={t('newAccountFor', { connector: connector.name })}
-                      onClick={onNewAccount}
-                    >
-                      <PlusIcon className="size-3.5" />
-                    </Button>
+                  {editable && index === rows.length - 1 ? (
+                    <AddAccountControl
+                      connector={connector}
+                      addable={addable}
+                      onPick={(account) =>
+                        set([...rows, { connection_id: account.connection_id, label: account.label, policy_set: null, default: rows.length === 0 }])
+                      }
+                      onNewAccount={onNewAccount}
+                    />
                   ) : null}
                   {several && editable ? (
                     <Button
@@ -485,36 +538,15 @@ function AccessRow({
                 </span>
               </span>
             ))}
-            {editable && addable.length > 0 ? (
-              <Select
-                value=""
-                onValueChange={(id) => {
-                  if (id === NEW_ACCOUNT) {
-                    onNewAccount?.();
-                    return;
-                  }
-                  const account = addable.find((a) => a.connection_id === id);
-                  if (account) set([...rows, { connection_id: account.connection_id, label: account.label, policy_set: null, default: rows.length === 0 }]);
-                }}
-              >
-                <SelectTrigger
-                  variant="transparent"
-                  arrow={false}
-                  className="text-muted-foreground hover:text-foreground -ml-2.5 w-fit justify-start gap-1.5 text-xs"
-                  aria-label={t('addAccountTo', { connector: connector.name })}
-                >
-                  <PlusIcon className="size-3.5 shrink-0" />
-                  {t('addAccount')}
-                </SelectTrigger>
-                <SelectContent>
-                  {addable.map((account) => (
-                    <SelectItem key={account.connection_id} value={account.connection_id}>
-                      {account.label}
-                    </SelectItem>
-                  ))}
-                  {onNewAccount ? <SelectItem value={NEW_ACCOUNT}>{t('newAccount')}</SelectItem> : null}
-                </SelectContent>
-              </Select>
+            {editable && rows.length === 0 ? (
+              <span className={LINE}>
+                <AddAccountControl
+                  connector={connector}
+                  addable={addable}
+                  onPick={(account) => set([{ connection_id: account.connection_id, label: account.label, policy_set: null, default: true }])}
+                  onNewAccount={onNewAccount}
+                />
+              </span>
             ) : null}
           </RadioGroup>
         )}
