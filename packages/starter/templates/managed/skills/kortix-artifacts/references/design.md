@@ -196,15 +196,27 @@ structure and words:
 - No HTML layout, CSS or scripts. Need charts or layout? Make an html
   artifact.
 
-## 9. Check once, then publish
+## 9. Check in proportion, then stop
 
-1. Publish, or save into the existing artifact.
-2. Look once. `kortix artifacts open <id>` prints a signed `view` URL.
-   - With a browser: open it once at desktop and at phone width, and fix what
-     you see in one pass.
-   - Without one: fetch the URL and the files it references, and check for
-     `200`.
-3. Stop there. Further polish is for the user to ask for.
+A standalone artifact is not a product release. Keep content accuracy,
+accessibility, responsive CSS and the page contract above; choose only the
+checks its requested behavior needs. This section owns artifact validation
+when another design skill also applies. It does not relax product or App gates.
 
-A page whose point is logic (dates, money, scoring) may get one run of its
-function on a sample input before you publish.
+1. **Static page:** check the requested content, document structure, viewport,
+   title and local asset references. Do not launch agent-browser, capture
+   screenshots, install a test framework or run E2E tests by default.
+2. **Interactive page:** check the requested interaction with one relevant
+   input and result. Use a browser only when the behavior depends on rendering
+   or browser APIs, or the person asks for visual verification. Do not turn
+   one interaction into a full test suite or a four-theme/viewport matrix.
+3. **Publish or save the existing artifact.** Check the returned artifact link
+   and saved content. Fix actual defects that prevent the requested result.
+4. **Deliver the usable link and stop.** Do not revise colors, spacing,
+   animations or copy merely because another version might look better.
+   Further polish is a follow-up the person asks for, not a hidden tail of
+   the original task. Never leave a known correctness defect to save time.
+
+A page whose point is logic (dates, money, scoring) still gets a sample-input
+check of that logic. A requested design review still gets its relevant visual
+check. Keep those checks targeted to the request.

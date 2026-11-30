@@ -207,11 +207,12 @@ the Kortix LLM gateway. pi has:
 - The Kortix tools `web_search`, `image_search`, `image_gen`, `scrape_webpage`,
   `show` (`memory` is retired: use the file tools); workspace tools; `codemode`.
 - Subagents through `agent` (the agents your `subagents` grant names; `name` one to message it, `task_stop` stops it); `send_message`, `list_agents`.
+- `agent({ fork: true })` starts a separate child with a copy of this conversation, not shared files or live synchronization. A fork cannot use `session: "same"`, `task_id` or `team: true`. It runs as the parent's agent when no different agent is specified. Incomplete source history can refuse the fork; do not work around access denials. A fresh child can read permitted parent context with `kortix sessions log <parent_session_id>`; give it the relevant turn or topic, not a request to reread everything.
 - Compaction near the context limit and on demand (`kortix sessions compact <id>`); steering: a message sent during a turn is read at its next step.
 - Slash commands from `commands:` and granted skills; pi extensions and packages from `extensions:`.
 
 pi does not have rewind or edit-and-resend (`501 feature_not_supported`),
-MCP servers (use connectors), a todo list, shell turns, session fork, or an
+MCP servers (use connectors), a todo list, shell turns, or an
 attachable terminal client. No `webfetch`: use `scrape_webpage`. Its
 `capabilities` include `session.subagents`, `session.compact`,
 `session.commands`, `session.steer`, `session.messaging`, `session.team_tasks`. Say plainly what is missing.

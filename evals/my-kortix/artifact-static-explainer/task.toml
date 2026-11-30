@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[metadata]
+capability = "artifacts"
+category = "documents"
+difficulty = "easy"
+
+[metadata.kortix]
+workspace = "fresh"
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 120.0

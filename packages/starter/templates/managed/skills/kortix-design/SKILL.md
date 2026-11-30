@@ -211,6 +211,12 @@ Remove every one you find:
 
 ## Before you finish
 
+For a standalone HTML artifact, use `kortix-artifacts` →
+`references/design.md` → "Check in proportion, then stop" instead of the
+App screenshot loop below. Static artifacts do not need browser screenshots
+or unsolicited visual refinement. The following checks still apply to Apps
+and product interfaces.
+
 1. Open the running App with `agent-browser`. Screenshot it at 375px and
    1280px, in light and dark.
 2. Check the screenshots against the style the user asked for (or the

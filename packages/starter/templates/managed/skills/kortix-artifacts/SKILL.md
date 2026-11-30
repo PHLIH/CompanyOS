@@ -58,9 +58,11 @@ Never publish a second copy (see `<update>`).
 
    Choose the treatment (utilitarian, UI or editorial) from
    `references/design.md`.
-2. **Gather real content first.** Get real numbers with units and dates, real
-   names of things, the user's own terms. Never use lorem ipsum. If data is
-   missing, the page says so.
+2. **Reuse the content you already have.** Use the request, supplied files and
+   verified facts from this conversation or the hand-off. Research only a
+   specific missing fact needed for the page. Never repeat the parent's research
+   or scan unrelated files. Keep real numbers, units, dates and names; mark
+   unknowns instead of inventing them.
 3. **Plan.** For html, write the token plan (colors, type roles, a layout
    line) as the `:root` block before anything else. For a doc, write the
    heading outline first.
@@ -68,8 +70,10 @@ Never publish a second copy (see `<update>`).
    `references/design.md`.
 5. **Name it.** Give it a `--title` and a one-sentence `--description` (rules
    below).
-6. **Publish, look once, fix once.** See "Check once" in
-   `references/design.md`. No loops.
+6. **Check in proportion, publish and stop.** Follow "Check in proportion"
+   in `references/design.md`. A standalone static page needs no browser or
+   E2E suite by default. Deliver the first complete version that meets the
+   request; do not add unsolicited polish or screenshot-adjust loops.
 7. **Hand it over.** Call `show` with the app link (`url`) and the name
    (`title`): the chat shows the artifact itself, and the user opens it beside
    the chat. End your reply with one line on what the
