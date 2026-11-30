@@ -44,6 +44,13 @@ another host.
 
 ## Choose what to build
 
+A page to read, keep or open beside this chat is an artifact, not an App by
+default: use `kortix-artifacts` for a standalone explainer, mockup or website
+draft. Do not create an App identity, backend or deployment for that request.
+Use the App choices below when the person asks for hosting, an App, a live
+integration, login or persistent shared data. A calculator or local toggle
+alone does not require a backend.
+
 | The user wants | Build | Reference |
 | --- | --- | --- |
 | A website or UI with no stored data | A static App | references/web-static.md |

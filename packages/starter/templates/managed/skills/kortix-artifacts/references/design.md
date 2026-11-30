@@ -210,8 +210,9 @@ when another design skill also applies. It does not relax product or App gates.
    input and result. Use a browser only when the behavior depends on rendering
    or browser APIs, or the person asks for visual verification. Do not turn
    one interaction into a full test suite or a four-theme/viewport matrix.
-3. **Publish or save the existing artifact.** Check the returned artifact link
-   and saved content. Fix actual defects that prevent the requested result.
+3. **Publish or save the existing artifact.** Check that the successful response identifies the saved artifact and its
+   usable app link. Use that returned link; no extra open/list call is needed
+   just to retrieve it. Read back only when the save outcome is uncertain. Fix actual defects that prevent the requested result.
 4. **Deliver the usable link and stop.** Do not revise colors, spacing,
    animations or copy merely because another version might look better.
    Further polish is a follow-up the person asks for, not a hidden tail of

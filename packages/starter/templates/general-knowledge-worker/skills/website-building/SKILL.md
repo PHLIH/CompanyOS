@@ -7,6 +7,21 @@ defaultProjectInstallOrder: 80
 
 # Website Building
 
+## Route the outcome before setup
+
+- A one-off HTML explainer, mockup, portfolio draft or page to open beside
+  the chat is a `kortix-artifacts` task, unless the person asks for an App,
+  hosted site or production integration. Follow that skill and stop here.
+  Do not scaffold a framework, generate a palette, load this skill's entire
+  reference tree, install dependencies or start its browser QA loop.
+- A standalone artifact with requested interaction stays an artifact: check
+  only that behavior, using a browser when the behavior requires one.
+- A hosted website or substantial application follows the workflow below.
+  Keep its real build, accessibility, security and functional verification.
+  Add only requested features; a list of possible app features is not a spec.
+
+
+
 Build distinctive, production-grade websites where every site looks DIFFERENT. Every choice — type, color, motion, layout — must be derived from the subject matter. Run the palette generator (`bun run shared/generate-palette.ts "keywords"`) to create a unique color scheme for each project. NEVER reuse the same palette across sites.
 
 **Load the `kortix-design` skill first.** It owns the design loop (brief, token plan, swap test, slop sweep, screenshot check), the craft rules and the motion rules. When a file here disagrees with it on a visual choice, `kortix-design` wins. This skill owns the scaffolds, the palette generator, preview and QA mechanics.

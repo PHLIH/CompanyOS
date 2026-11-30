@@ -26,4 +26,14 @@ for the delivery endpoints. If these are missing, report timing unavailable,
 not zero. Offline quality/browser review is outside the user path and is timed
 separately. Tool counts explain latency but do not replace it.
 
+The verifier writes `latency.json` separately from correctness rewards, using
+canonical parent message timestamps and the persisted artifact app link. It
+records first/final link delivery and the link-delivery tail. Missing or
+truncated transcripts produce `available: false`, never zero. A link in a tool
+result or synthetic text is not delivery. Text completion is a conservative
+endpoint, not a first-token measurement. It does not establish the earliest
+usable saved version before the parent shares it; that needs artifact version
+and child trace analysis. Oracle writes only a response file and therefore
+has no model transcript timing; its latency is unavailable by design.
+
 No baseline/refactor agent runs have yet been performed for this fixture.

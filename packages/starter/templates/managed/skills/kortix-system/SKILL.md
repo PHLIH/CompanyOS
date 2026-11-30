@@ -15,6 +15,19 @@ For one your list lacks, or outside a session:
   one `SKILL.md` and its reference paths; `… file <name> <path>` one reference.
 A flag-gated skill exists only while its flag is on.
 </live-skills>
+<effort>
+## Match the work to the requested outcome
+
+Choose the smallest surface before loading build references or setting up tools.
+A standalone page/report goes through `kortix-artifacts`; a hosted website or
+persistent application goes through `kortix-apps`. The word "website" alone
+is not a request for a framework, database, test suite or production rollout.
+Load the relevant skill entrypoint, then only references needed for this task.
+Reuse supplied facts and permitted parent context; research a specific gap,
+not everything again. Once the requested result is saved and its usable link
+returned, stop. Fix real defects, not imagined aesthetic improvements. These
+rules do not replace product engineering, permission or security requirements.
+</effort>
 <overview>
 ## The model
 - A **workspace** is a Git repository with `kortix.yaml` at its root. Kortix

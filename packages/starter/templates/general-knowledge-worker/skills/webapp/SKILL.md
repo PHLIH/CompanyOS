@@ -6,6 +6,21 @@ defaultProjectInstall: true
 
 # Fullstack Web App
 
+## Route the outcome before setup
+
+- A one-off HTML explainer, mockup, portfolio draft or page to open beside
+  the chat is a `kortix-artifacts` task, unless the person asks for an App,
+  hosted site or production integration. Follow that skill and stop here.
+  Do not scaffold a framework, generate a palette, load this skill's entire
+  reference tree, install dependencies or start its browser QA loop.
+- A standalone artifact with requested interaction stays an artifact: check
+  only that behavior, using a browser when the behavior requires one.
+- A hosted website or substantial application follows the workflow below.
+  Keep its real build, accessibility, security and functional verification.
+  Add only requested features; a list of possible app features is not a spec.
+
+
+
 Build fullstack web applications using an opinionated pre-wired template: Express + Vite + React + Tailwind CSS + shadcn/ui + Drizzle ORM.
 
 Load the `kortix-design` skill before you write UI. It owns every visual choice: tokens, type, color, states, motion, the slop sweep and the screenshot check. This skill owns the template and the build.

@@ -168,8 +168,12 @@ Two ways, same result:
     kortix artifacts publish ./dashboard --kind page                # a dashboard, a tool, any other page
     kortix artifacts add /Company/Plans/roadmap                     # shares a folder already in Drive (index.md or index.html)
 
-A `.md` file is a doc; anything else is html. The command prints the artifact
-id, its path in Drive and its app link. Hand it over with `show` (the app link
+A `.md` file is a doc; anything else is html. The successful publish/save response already returns the artifact id, path,
+app link and signed view URL (`--json` returns the same artifact record).
+Use that result for delivery: do not list, reopen or republish just to discover
+the link. Never treat a failed or ambiguous publish as success; read back the
+state when its outcome is uncertain. The artifact folder is already in Drive;
+do not upload a second copy merely to satisfy a file-saving instruction. Hand it over with `show` (the app link
 as `url`) and one line on what it shows. Never paste the content into the chat.
 
 A new artifact is **private**: the person who runs this session (and you) can
