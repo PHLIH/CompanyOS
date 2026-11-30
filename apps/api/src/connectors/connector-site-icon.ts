@@ -110,12 +110,12 @@ function largestSize(sizes: string | null): number {
   return Math.max(0, ...[...sizes.matchAll(/(\d+)x\d+/gi)].map((m) => Number(m[1])));
 }
 
+const ENTITIES: Record<string, string> = { amp: '&', quot: '"', apos: "'", '#39': "'", '#x2f': '/', '#47': '/' };
+
+/** One pass, so a decoded `&` never starts a second entity (`&amp;quot;` is `&quot;`). */
 function decodeEntities(value: string): string {
-  return value
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#0*39;|&apos;/gi, "'")
-    .replace(/&#x2f;|&#0*47;/gi, '/');
+  return value.replace(/&(amp|quot|apos|#0*39|#x2f|#0*47);/gi, (entity, name: string) =>
+    ENTITIES[name.toLowerCase().replace(/^#0+/, '#')] ?? entity);
 }
 
 /**
