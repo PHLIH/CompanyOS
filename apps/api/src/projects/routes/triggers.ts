@@ -49,7 +49,7 @@ import { clearTriggerAutoPause } from '../lib/trigger-run-caps';
 import { gateTriggerSetup } from '../lib/trigger-setup-pause';
 // From the leaf, not the barrel: suites that stub '../lib/triggers' by listing
 // its exports would otherwise lose this name.
-import { ACCOUNT_STATE_FIRE_CODES, markGitTriggerAttemptFailed } from '../lib/trigger-fire';
+import { ACCOUNT_STATE_FIRE_CODES, PINNED_SESSION_UNAVAILABLE, markGitTriggerAttemptFailed } from '../lib/trigger-fire';
 import { raiseTriggerAlert } from '../lib/trigger-alerts';
 import { recordTriggerRun, triggerRunFromFire } from '../trigger-execution-store';
 import {
@@ -877,7 +877,7 @@ export function registerTriggersRoutes(): void {
         202: json(TriggerFireResultSchema, 'Queued or fired'),
         // 402: the account has no usable model — the fire gates instead of
         // minting a session that would fail on its first turn.
-        ...errors(400, 402, 403, 404, 429, 500),
+        ...errors(400, 402, 403, 404, 409, 429, 500),
       },
     }),
     async (c) => {
@@ -1173,6 +1173,10 @@ async function fireAndAnswer(
     // the billing gate's convention (402 + a machine-readable code).
     if (result.errorCode && ACCOUNT_STATE_FIRE_CODES.has(result.errorCode)) {
       return c.json({ error, code: result.errorCode, run_id: runId }, 402);
+    }
+    // A pinned session that cannot take the prompt: the trigger's setup, not a server fault.
+    if (result.errorCode && result.errorCode === PINNED_SESSION_UNAVAILABLE) {
+      return c.json({ error, code: result.errorCode, run_id: runId }, 409);
     }
     return c.json({ error, run_id: runId }, 500);
   }

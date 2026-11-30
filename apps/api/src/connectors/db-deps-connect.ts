@@ -137,9 +137,31 @@ export async function loadMcpConnector(projectId: string, slug: string) {
   const config = row?.config as { url?: unknown; auth?: { type?: unknown } } | null;
   const url = config?.url;
   if (!row || row.providerType !== 'mcp' || typeof url !== 'string' || !url) return null;
+  const authType = typeof config?.auth?.type === 'string' ? config.auth.type : 'none';
   // A server declared with `auth: none` (a public one) has nothing to sign in to.
-  const needsSignIn = config?.auth?.type !== undefined && config.auth.type !== 'none';
-  return { connectorId: row.connectorId, accountId: row.accountId, url, needsSignIn };
+  const needsSignIn = authType !== 'none';
+  return {
+    connectorId: row.connectorId,
+    accountId: row.accountId,
+    url,
+    needsSignIn,
+    authType,
+    signInFits: mcpAuthTakesSignIn(authType),
+  };
+}
+
+/**
+ * Whether an OAuth sign-in can authorize an MCP connector with this `auth.type`.
+ * The sign-in stores an access token, and the gateway sends the credential as
+ * the connector's auth says (`applyAuth` in call.ts). Only `bearer` sends it as
+ * `Authorization: Bearer <token>`. An `api_key` connector sends it in its own
+ * header (`X-Api-Key: <token>`), where an access token is not a key: it takes
+ * the key the person saves. Its server may still publish OAuth metadata, so
+ * discovery alone cannot decide (2026-11-25: a connector declared `api_key`
+ * minted an authorize URL the server then refused).
+ */
+export function mcpAuthTakesSignIn(authType: string): boolean {
+  return authType === 'bearer';
 }
 
 /**
@@ -346,8 +368,11 @@ export async function connectLinkEligibility(
   // An MCP server signs in through Kortix's own OAuth flow (oauth2-store
   // `startConnectionSignIn`): a link works when that sign-in is one click.
   if (row.providerType === 'mcp') {
-    const url = (row.config as { url?: unknown } | null)?.url;
-    if (typeof url !== 'string' || !(await mcpOneClickSignIn(url))) {
+    const mcpConfig = row.config as { url?: unknown; auth?: { type?: unknown } } | null;
+    const url = mcpConfig?.url;
+    const authType = typeof mcpConfig?.auth?.type === 'string' ? mcpConfig.auth.type : 'none';
+    // A key-based connector has no sign-in page to link to (`mcpAuthTakesSignIn`).
+    if (typeof url !== 'string' || !mcpAuthTakesSignIn(authType) || !(await mcpOneClickSignIn(url))) {
       return { ok: false, reason: 'unsupported_provider', providerType: row.providerType };
     }
     return { ok: true, connectorId: row.connectorId, app: mcpAppForUrl(url)?.slug ?? slug, providerType: 'mcp' };

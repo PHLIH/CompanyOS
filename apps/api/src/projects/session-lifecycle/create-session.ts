@@ -384,6 +384,7 @@ export async function executeQueuedCreate(
     createCommandId: row.commandId,
     idempotencyKey: row.idempotencyKey,
     source: row.source as CreateSessionCommand['source'],
+    analyticsSource: payload.analyticsSource,
     project,
     userId,
     requestingPrincipalType,
@@ -458,6 +459,7 @@ async function executeCreateSession(
     callerSessionId,
     parentActor,
     mayManageSystemConnections: command.mayManageSystemConnections,
+    analyticsSource: command.analyticsSource,
   });
 
   if (result.error) {

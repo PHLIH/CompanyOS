@@ -3540,6 +3540,8 @@ flow('TRG-44', {
     'GET /v1/workspaces/:projectId/sessions/:sessionId',
     'GET /v1/workspaces/:projectId/sessions',
     'POST /v1/workspaces/:projectId/sessions/:sessionId/start',
+    'POST /v1/workspaces/:projectId/sessions/:sessionId/restart',
+    'POST /v1/workspaces/:projectId/sessions/:sessionId/recover',
     'POST /v1/workspaces/:projectId/sessions/:sessionId/prompts',
     'GET /v1/workspaces/:projectId/triggers/:slug/runs',
   ],
@@ -3562,8 +3564,123 @@ flow('TRG-44', {
     list.status(200);
     if (!JSON.stringify(list.json()).includes(sessionId)) throw new Error('reader session missing from inventory');
   });
-  await ctx.step('the same reader cannot start or prompt that session', async () => {
-    (await client.post('/v1/workspaces/:projectId/sessions/:sessionId/start', {}, { params: { projectId: project.id, sessionId } })).status(404);
-    (await client.post('/v1/workspaces/:projectId/sessions/:sessionId/prompts', { client_message_id: 'reader-denied', parts: [{ type: 'text', text: 'Do not run.' }] }, { params: { projectId: project.id, sessionId } })).status(404);
+  await ctx.step('the same reader cannot start, restart, recover or prompt that session: 403 session_read_only, not 404', async () => {
+    const params = { projectId: project.id, sessionId };
+    const refusals = [
+      await client.post('/v1/workspaces/:projectId/sessions/:sessionId/start', {}, { params }),
+      await client.post('/v1/workspaces/:projectId/sessions/:sessionId/restart', {}, { params }),
+      await client.post('/v1/workspaces/:projectId/sessions/:sessionId/recover', {}, { params }),
+      await client.post('/v1/workspaces/:projectId/sessions/:sessionId/prompts', { client_message_id: 'reader-denied', parts: [{ type: 'text', text: 'Do not run.' }] }, { params }),
+    ];
+    for (const r of refusals) r.status(403).body().has('$.code', 'session_read_only');
+    const unknown = { projectId: project.id, sessionId: crypto.randomUUID() };
+    (await client.post('/v1/workspaces/:projectId/sessions/:sessionId/start', {}, { params: unknown })).status(404);
+  });
+});
+
+flow('TRG-48', {
+  domain: 'triggers', requires: ['database'],
+  routes: [
+    'POST /v1/workspaces/:projectId/triggers',
+    'POST /v1/workspaces/:projectId/triggers/:slug/fire',
+    'GET /v1/workspaces/:projectId/triggers/:slug/runs',
+    'GET /v1/workspaces/:projectId/triggers',
+    'POST /v1/accounts/tokens',
+  ],
+}, async (ctx) => {
+  if (ctx.env.target !== 'local') return;
+  const team = await ctx.fixtures.team();
+  const p = await team.project({ managedGit: true });
+  const member = await team.addMember('member');
+  if (!member.userId) throw new Error('TRG-48 needs a member');
+  await team.grantProjectRole(p.id, member.userId, 'member');
+  const owner = ctx.client.as(ctx.P.OWNER);
+  const params = { projectId: p.id, slug: 'pinned-core' };
+  const userId = ctx.P.OWNER.userId!;
+  let pinned = '';
+  let older = '';
+  const triggerSessions = () => withDb(ctx, async (db) =>
+    (await db.query("select session_id from kortix.project_sessions where project_id = $1 and metadata->>'trigger_slug' = 'pinned-core'", [p.id])).rows.map((r) => r.session_id as string));
+  const triggerCommands = () => withDb(ctx, async (db) =>
+    (await db.query("select session_id from kortix.session_lifecycle_commands where project_id = $1 and source like 'trigger:%'", [p.id])).rows.map((r) => r.session_id as string));
+  const fire = () => owner.post('/v1/workspaces/:projectId/triggers/:slug/fire', {}, { params });
+
+  await ctx.step('a schedule pinned to one session, and an older session of the same trigger that reuse would pick', async () => {
+    pinned = await createDatabaseSession(ctx.env, { projectId: p.id, accountId: team.id, userId, visibility: 'private' });
+    older = await createDatabaseSession(ctx.env, {
+      projectId: p.id, accountId: team.id, userId, visibility: 'project',
+      metadata: { trigger_kind: 'git', trigger_slug: 'pinned-core' },
+    });
+    await withDb(ctx, (db) => db.query("update kortix.project_sessions set status = 'stopped' where project_id = $1", [p.id]));
+    (await owner.post('/v1/workspaces/:projectId/triggers', {
+      name: 'Pinned core', type: 'cron', cron: '0 0 9 * * *', enabled: false,
+      prompt_template: 'Heartbeat', session_mode: 'pinned', session_id: pinned,
+    }, { params })).status(201);
+  });
+
+  await ctx.step('the pinned session failed: the fire answers 409 pinned_session_unavailable, and no session gets the prompt', async () => {
+    await withDb(ctx, (db) => db.query("update kortix.project_sessions set status = 'failed' where session_id = $1", [pinned]));
+    const r = await fire();
+    r.status(409).body().has('$.code', 'pinned_session_unavailable');
+    const error = r.json<{ error: string }>().error;
+    if (!error.includes(pinned) || !error.includes('has failed') || !error.includes(`kortix sessions restart ${pinned}`)) {
+      throw new Error(`refusal does not name the session and the fix: ${error}`);
+    }
+    const commands = await triggerCommands();
+    if (commands.length) throw new Error(`a refused pinned fire queued prompts for ${commands.join(',')}`);
+    const sessions = await triggerSessions();
+    if (sessions.length !== 1 || sessions[0] !== older) throw new Error(`a refused pinned fire created a session: ${sessions.join(',')}`);
+  });
+
+  await ctx.step('the run is failed with the reason, and the trigger reads failed with it', async () => {
+    const runs = (await owner.get('/v1/workspaces/:projectId/triggers/:slug/runs', { params })).status(200)
+      .json<{ runs: Array<{ status: string; error: string | null; session_id: string | null }>; hidden_count: number }>();
+    const [run] = runs.runs;
+    if (!run || run.status !== 'failed' || !run.error?.includes(pinned) || run.session_id !== null) {
+      throw new Error(`run not failed with the pinned reason: ${JSON.stringify(runs)}`);
+    }
+    if (runs.hidden_count !== 0) throw new Error(`owner sees hidden runs: ${runs.hidden_count}`);
+    const list = (await owner.get('/v1/workspaces/:projectId/triggers', { params: { projectId: p.id } })).status(200)
+      .json<{ triggers: Array<{ slug: string; session_id: string | null; last_status: string | null; last_error: string | null }> }>();
+    const t = list.triggers.find((x) => x.slug === 'pinned-core');
+    if (!t || t.session_id !== pinned || t.last_status !== 'failed' || !t.last_error?.includes(pinned)) {
+      throw new Error(`trigger does not read failed: ${JSON.stringify(t)}`);
+    }
+  });
+
+  await ctx.step('a deleted pinned session is refused the same way, with its own reason', async () => {
+    await withDb(ctx, (db) => db.query(
+      "update kortix.project_sessions set status = 'stopped', metadata = metadata || jsonb_build_object('deletedAt', now()::text) where session_id = $1", [pinned]));
+    const r = await fire();
+    r.status(409).body().has('$.code', 'pinned_session_unavailable');
+    if (!r.json<{ error: string }>().error.includes('was deleted')) throw new Error(`deleted reason missing: ${r.text()}`);
+    if ((await triggerCommands()).length) throw new Error('a refused pinned fire queued a prompt');
+  });
+
+  await ctx.step('the pinned session is healthy again: the fire queues the prompt for that session only', async () => {
+    await withDb(ctx, (db) => db.query("update kortix.project_sessions set metadata = metadata - 'deletedAt' where session_id = $1", [pinned]));
+    (await fire()).status(202).body().has('$.session_id', pinned);
+    const commands = await triggerCommands();
+    if (commands.length !== 1 || commands[0] !== pinned) throw new Error(`prompt queued for ${commands.join(',')}`);
+  });
+
+  await ctx.step('a member who cannot open the private pinned session sees its run counted as hidden, over HTTP and in the CLI', async () => {
+    const runs = (await ctx.client.as(member).get('/v1/workspaces/:projectId/triggers/:slug/runs', { params })).status(200)
+      .json<{ runs: Array<{ session_id: string | null }>; hidden_count: number }>();
+    if (runs.hidden_count !== 1 || runs.runs.some((r) => r.session_id === pinned) || runs.runs.length !== 2) {
+      throw new Error(`member runs page wrong: ${JSON.stringify(runs)}`);
+    }
+    // The member's own personal token: the CLI then reads exactly what this member may read.
+    const minted = await ctx.client.as(member).post('/v1/accounts/tokens', { name: ctx.fixtures.name('trg48') });
+    if (minted.statusCode >= 300) throw new Error(`member token mint: ${minted.statusCode} ${minted.text().slice(0, 300)}`);
+    const cli = new CliSandbox('trg48');
+    try {
+      const result = await cli.run(['triggers', 'runs', 'pinned-core'], {
+        env: { KORTIX_TOKEN: minted.json<{ secret_key: string }>().secret_key, KORTIX_API_URL: ctx.env.apiUrl, KORTIX_PROJECT_ID: p.id },
+      });
+      if (result.exitCode !== 0 || !result.stdout.includes('1 run not shown: you cannot open its session.')) {
+        throw new Error(`CLI runs output wrong (${result.exitCode}): ${result.all.slice(0, 800)}`);
+      }
+    } finally { cli.dispose(); }
   });
 });

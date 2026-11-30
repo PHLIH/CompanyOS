@@ -15,7 +15,7 @@ import { withProjectGitAuth } from '../lib/git';
 import { requestAuditContext } from '../lib/serializers';
 import { isUuid } from '../../shared/validate';
 import { releaseWebhookDeliveryKey, webhookDeliveryKey } from '../lib/webhook-delivery';
-import { ACCOUNT_STATE_FIRE_CODES, markGitTriggerAttemptFailed } from '../lib/trigger-fire';
+import { ACCOUNT_STATE_FIRE_CODES, PINNED_SESSION_UNAVAILABLE, markGitTriggerAttemptFailed } from '../lib/trigger-fire';
 import { takeThrottledRunSlot } from '../lib/trigger-run-caps';
 import { raiseTriggerAlert } from '../lib/trigger-alerts';
 import { recordTriggerRun, triggerRunFromFire } from '../trigger-execution-store';
@@ -81,7 +81,8 @@ export function registerTriggerWebhooksRoutes(): void {
       202: json(TriggerFireResultSchema, 'Queued or fired'),
       // 402: the account has no usable model (no plan-covered managed model, no
       // connected provider key) — the fire gates instead of minting a doomed session.
-      ...errors(400, 401, 402, 413, 500),
+      // 409: a pinned trigger's session cannot take the prompt (`code: pinned_session_unavailable`).
+      ...errors(400, 401, 402, 409, 413, 500),
     },
   }), async (c) => {
     const projectId = workspaceIdParam(c);
@@ -305,6 +306,10 @@ export function registerTriggerWebhooksRoutes(): void {
       // sender can act.
       if (result.errorCode && ACCOUNT_STATE_FIRE_CODES.has(result.errorCode)) {
         return c.json({ error, code: result.errorCode }, 402);
+      }
+      // A pinned session that cannot take the prompt: the trigger's setup, not a server fault.
+      if (result.errorCode && result.errorCode === PINNED_SESSION_UNAVAILABLE) {
+        return c.json({ error, code: result.errorCode }, 409);
       }
       return c.json({ error }, 500);
     }

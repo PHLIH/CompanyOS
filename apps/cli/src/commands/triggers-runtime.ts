@@ -23,6 +23,7 @@ export const RUNTIME_HELP = `Runtime triggers (no kortix.yaml commit):
   add "<prompt>" --on <source> | --session <id> | --runtime [options]
                            Create a runtime trigger. Prints its id.
   pause|resume <id>        Stop or restart firing.
+  info <id>                Show it: source, target, state, last fire.
   run <id>                 Fire once now.
   rm <id>                  Delete it.
   ls                       Also lists them, under "Created at runtime".
@@ -147,7 +148,39 @@ function sourceOf(flags: Record<string, string | undefined>): CreateRuntimeTrigg
   return `--on schedule, webhook, event, app or cr-merged (got "${on}")`;
 }
 
-/** `add` (runtime), or pause/resume/run/rm on a runtime id. */
+/**
+ * `info <id>` for a runtime id. A runtime trigger is not in kortix.yaml, so
+ * the kortix.yaml lookup said "No trigger" for an id `add` had just printed.
+ */
+async function runtimeTriggerInfo(client: ApiClient, projectId: string, id: string, json: boolean): Promise<number> {
+  const list = await client.get<UnifiedTriggerList>(`/workspaces/${projectId}/triggers/all`);
+  const t = list.triggers.find((row) => row.id === id);
+  if (!t) {
+    process.stderr.write(
+      `${status.err(`No runtime trigger "${id}".`)}\n` +
+        `  ${C.dim}It was removed, or it wakes a session you cannot open. List yours: kortix triggers ls${C.reset}\n`,
+    );
+    return 1;
+  }
+  if (json) {
+    emitJson(t);
+    return 0;
+  }
+  const field = (label: string, value: string) => process.stdout.write(`  ${C.dim}${pad(label, 10)}${C.reset}${value}\n`);
+  process.stdout.write(`\n  ${C.bold}${t.name ?? t.id}${C.reset} ${C.dim}(${t.id}, runtime)${C.reset}\n`);
+  field('state', t.state);
+  field('source', describeSource(t.source));
+  field('target', describeTarget(t.target));
+  field('agent', t.agent);
+  field('next', formatUtcInstant(t.next_fire_at));
+  field('last', `${formatUtcInstant(t.last_fired_at)}${t.last_status ? ` (${t.last_status})` : ''}`);
+  if (t.last_error) field('error', `${C.red}${t.last_error}${C.reset}`);
+  field('prompt', t.prompt);
+  process.stdout.write(`  ${C.dim}runs      ${C.reset}kortix triggers runs ${t.id}\n\n`);
+  return 0;
+}
+
+/** `add` (runtime), or info/pause/resume/run/rm on a runtime id. */
 export async function runRuntimeTriggers(argv: string[]): Promise<number> {
   const sub = argv[0];
   const rest = argv.slice(1);
@@ -217,6 +250,7 @@ export async function runRuntimeTriggers(argv: string[]): Promise<number> {
       return 0;
     }
     const id = rest[0]!;
+    if (sub === 'info' || sub === 'show') return await runtimeTriggerInfo(client, projectId, id, json);
     const path = `${base}/${encodeURIComponent(id)}`;
     if (sub === 'pause' || sub === 'resume' || sub === 'disable' || sub === 'enable') {
       const updated = await client.patch<UnifiedTrigger>(path, { enabled: sub === 'resume' || sub === 'enable' });

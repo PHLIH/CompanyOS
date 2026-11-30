@@ -18,6 +18,7 @@ planned, in flight, or parked, so another person or agent can pick it up.
 
 | Topic | Status |
 |---|---|
+| [`managed-pi-agents/`](managed-pi-agents/README.md) | parked, intent only: managed pi agents in Platinum (loop in a durable object, the sandbox is tools), Kortix wraps them; research done, D1–D4 open (Marko, 2026-11-30) |
 | [`change-request-auto-merge/`](change-request-auto-merge/README.md) | parked, not built: change requests merge by themselves by default, gated by a Kortix permission (Marko, 2026-11-28) |
 | [`automation-test-gate/`](automation-test-gate/README.md) | planned, not built: an agent's automation goes live only after its test on every path (API-side rule); kortixd half shipped in #13195, #13210 |
 | [`continual-learning/`](continual-learning/README.md) | planned, not built: learning built into My Kortix and the default harness (observe, learner agent, self-written eval gate, skill and eval maintenance); 4 decisions open |

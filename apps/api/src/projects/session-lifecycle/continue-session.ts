@@ -31,6 +31,7 @@ import { effortVariantForPrompt } from '../lib/effort-default';
 import type { ContinueSessionCommand, SessionDeliveryOutcome } from './types';
 import { onDevTunnel, staleDevTunnelReason } from '../../platform/dev-tunnel-stamp';
 import { PromptNeverLandedError, postPrompt, readRuntimeMessage } from './runtime-client';
+import { deliveryCredentialBinding } from './delivery-credential';
 
 export async function continueSession(
   command: ContinueSessionCommand,
@@ -158,6 +159,19 @@ export async function continueSession(
   // pre-prompt env sync resolves that agent's grant. The delivery's env
   // prefetch must name the SAME string, or the sync cannot take it.
   const turnAgent = promptAgent(command.overrides?.agent, session.agentName);
+  // Null (the person alone) for every row but an agent's prompt to a session
+  // it spawned that the person may not reach: see `deliveryCredentialBinding`.
+  // Read once, alongside the wake; a failed read keeps null, as before.
+  const binding = command.authorSessionId
+    ? deliveryCredentialBinding({
+        authorSessionId: command.authorSessionId,
+        sessionId,
+        projectId: session.projectId,
+        accountId: session.accountId,
+        userId,
+        metadata: session.metadata,
+      }).catch(() => null)
+    : Promise.resolve(null);
   const sendPrompt = async (
     externalId: string,
     runtimeSessionId: string,
@@ -190,6 +204,7 @@ export async function continueSession(
         accountId: session.accountId,
         projectId: session.projectId,
         sandboxRecord,
+        boundCredentialSessionId: await binding,
         onBodyBytes: (bytes) => {
           bodyBytes = Math.max(bodyBytes, bytes);
         },

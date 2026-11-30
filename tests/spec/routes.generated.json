@@ -1,6 +1,6 @@
 {
   "generatedAt": "static",
-  "count": 1856,
+  "count": 1857,
   "aliases": 726,
   "routes": [
     {
@@ -2361,6 +2361,10 @@
     {
       "method": "POST",
       "path": "/v1/platform/boot-timeline"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/platform/egress-pin"
     },
     {
       "method": "DELETE",

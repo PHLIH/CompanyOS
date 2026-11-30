@@ -471,6 +471,7 @@ export const AUDIT_ROUTE_LABELS: Readonly<Record<string, AuditRouteLabel | strin
   'DELETE /v1/p/share/:token': { action: 'sandbox.port_share.revoke', title: 'Revoked sandbox port share link' },
   'GET /v1/platform': { action: 'platform.info.read', title: 'Viewed platform service info' },
   'POST /v1/platform/boot-timeline': { action: 'sandbox.boot_timeline.create', title: 'Recorded sandbox boot timeline' },
+  'POST /v1/platform/egress-pin': { action: 'sandbox.egress_pin.create', title: 'Pinned sandbox egress address' },
   'DELETE /v1/platform/github-app': { action: 'platform.github_app.disconnect', title: 'Disconnected instance GitHub integration' },
   'POST /v1/platform/github-app/app': { action: 'platform.github_app.connect', title: 'Connected existing GitHub App' },
   'GET /v1/platform/github-app/install-callback': { action: 'platform.github_app.installation.complete', title: 'Completed GitHub App installation' },

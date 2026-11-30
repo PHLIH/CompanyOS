@@ -21614,6 +21614,9 @@
       "modalDescription": "パスワードを入力する前にサイトを確認してください。",
       "pageDescription": "パスワードを入力する前にサイトを確認してください。ログインは暗号化して保存されます。"
     },
+    "secretIntakeProvider": {
+      "delivery": "配信: モデルプロバイダーキー — このワークスペースの Models → Providers に保存されます。Kortix のモデルゲートウェイだけが使用し、サンドボックスに入ることはありません。"
+    },
     "sessionEmbed": {
       "sectionTitle": "埋め込み",
       "sectionDescription": "同一サイトのページでのみ利用できます。閲覧者は事前にサインインし、このセッションへのアクセス権を持っている必要があります。クロスサイトの iframe 内でのサインインには対応していません。",

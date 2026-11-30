@@ -3,7 +3,8 @@
 # Every insight is a PostHog query node (InsightVizNode -> TrendsQuery /
 # FunnelsQuery / RetentionQuery / StickinessQuery / LifecycleQuery). Event and
 # property names are the server-side contract in
-# apps/api/src/shared/product-analytics.ts, plus PostHog's own $pageview.
+# apps/api/src/shared/product-analytics.ts, the mobile app's closed list in
+# apps/mobile/lib/analytics/config.ts, plus PostHog's own $pageview and $screen.
 # Change an event there, change the insight here, in the same PR.
 #
 # Every query sets filterTestAccounts: the project's test-account filter keeps
@@ -143,6 +144,49 @@ locals {
               series             = [{ kind = "EventsNode", event = "user_signed_up", name = "user_signed_up", math = "total" }]
               breakdownFilter    = { breakdown = "method", breakdown_type = "event" }
               trendsFilter       = { display = "ActionsBar" }
+            }
+          }
+        },
+        {
+          key         = "signups_by_app"
+          name        = "Signups per day by app"
+          description = "user_signed_up by source: the app the new person first called the API from (web, desktop, mobile, cli). Set since 2026-11-30; earlier signups show as none."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              interval           = "day"
+              series             = [{ kind = "EventsNode", event = "user_signed_up", name = "user_signed_up", math = "total" }]
+              breakdownFilter    = { breakdown = "source", breakdown_type = "event" }
+              trendsFilter       = { display = "ActionsBar" }
+            }
+          }
+        },
+        {
+          key         = "mobile_sign_ins"
+          name        = "Mobile sign-ins: let in vs turned away"
+          description = "auth_completed on iOS and Android, and auth_rejected: a new person who signed in with Apple or Google on the phone and was signed out, because mobile is login-only. By method."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_30d
+              interval           = "day"
+              series = [
+                {
+                  kind       = "EventsNode"
+                  event      = "auth_completed"
+                  name       = "auth_completed"
+                  math       = "total"
+                  properties = [{ key = "platform", value = ["ios", "android"], operator = "exact", type = "event" }]
+                },
+                { kind = "EventsNode", event = "auth_rejected", name = "auth_rejected", math = "total" },
+              ]
+              breakdownFilter = { breakdown = "method", breakdown_type = "event" }
+              trendsFilter    = { display = "ActionsBar" }
             }
           }
         },
@@ -519,7 +563,7 @@ locals {
         {
           key         = "surface_mix"
           name        = "Prompts by surface"
-          description = "prompt_sent broken down by source (web, cli, slack, teams, telegram, trigger, api)."
+          description = "prompt_sent broken down by source (web, desktop, mobile, cli, agent, api_key, …). Desktop counts apart since 2026-11-30."
           query = {
             kind = "InsightVizNode"
             source = {
@@ -529,6 +573,29 @@ locals {
               series             = [{ kind = "EventsNode", event = "prompt_sent", name = "prompt_sent", math = "total" }]
               breakdownFilter    = { breakdown = "source", breakdown_type = "event" }
               trendsFilter       = { display = "ActionsPie" }
+            }
+          }
+        },
+        {
+          key         = "active_by_app"
+          name        = "Weekly active people by app"
+          description = "Unique people per week with an event from the web, desktop or mobile app, by platform (web, desktop, ios, android). API events carry no platform and are left out."
+          query = {
+            kind = "InsightVizNode"
+            source = {
+              kind               = "TrendsQuery"
+              filterTestAccounts = true
+              dateRange          = local.last_90d
+              interval           = "week"
+              series = [{
+                kind       = "EventsNode"
+                event      = null
+                name       = "All events"
+                math       = "dau"
+                properties = [{ key = "platform", value = "is_set", operator = "is_set", type = "event" }]
+              }]
+              breakdownFilter = { breakdown = "platform", breakdown_type = "event" }
+              trendsFilter    = { display = "ActionsLineGraph" }
             }
           }
         },

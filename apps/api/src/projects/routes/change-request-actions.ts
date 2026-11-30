@@ -329,11 +329,10 @@ export function registerChangeRequestActionsRoutes(): void {
         mergedBy: loaded.userId,
         mergeCommitSha: result.merge_commit_sha,
         // Capture the SHAs that were active at merge time. head_commit_sha
-        // intentionally stays at the head branch's tip (not the merge commit)
-        // so the merged-CR diff can re-render the changes via base...head.
-        headCommitSha: result.fast_forward
-          ? result.merge_commit_sha
-          : (cr.headCommitSha ?? result.merge_commit_sha),
+        // is the head commit the merge landed (mergeBranches refuses any
+        // other), not the merge commit and not the row's cached tip, which
+        // can lag a late push: the merged-CR diff re-renders base...head.
+        headCommitSha: change.headSha,
         baseCommitSha: result.base_sha_before,
       }, secretOverride || secretScanSkipped
         ? {

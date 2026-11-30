@@ -257,7 +257,9 @@ day-of-week`. A 5-field expression works too (seconds = 0). Day-of-week
 - `reuse`: the same long-lived session every fire. Use it only when a run
   needs what earlier runs saw.
 - `keyed` with `session_key` (`"{{ body.thread_id }}"`): one session per key.
-- `pinned` with `session_id`: one named session.
+- `pinned` with `session_id`: that one session only. When it failed or was
+  deleted, the run fails with the reason and no other session gets the
+  prompt: `kortix sessions restart <id>`, or pin the trigger to another one.
 
 ## Notify, or stay silent
 
@@ -402,9 +404,8 @@ Saying "I stopped it" without a config change leaves it firing.
 
 ## Checklist
 
-- [ ] Every wait has a wake-up (an event, a fallback loop, an end date) and one
-      line to the person. The loop text says what to check, each outcome, and
-      when to stop.
+- [ ] Every wait has a wake-up (an event, a fallback loop, an end date), one
+      line to the person, and loop text with the check, each outcome, the stop.
 - [ ] 6-field cron, `timezone` set, no day-of-month + day-of-week trap, no
       exact-minute check. Session mode chosen on purpose.
 - [ ] Idempotent (`cron.last_scheduled_for`); notifies only on something new.

@@ -312,6 +312,7 @@
     "./workspace/new/new-workspace-form",
     "./workspace/new/source-param",
     "./workspace/new/use-create-workspace",
+    "./workspace/new/use-git-account-choice",
     "./workspace/new/use-project-quota",
     "./workspace/new/workspace-handoff",
     "./workspace/new/workspace-name",

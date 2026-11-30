@@ -497,6 +497,32 @@ withDb('always-on Apps: supervisor refreshes', () => {
     expect((await systemDeployments(ALWAYS.app)).map((row) => row.status)).toEqual(['failed']);
   });
 
+  test('an unfunded account gets no refresh, not even a failed one; funded again, the next pass queues it', async () => {
+    await seed(ALWAYS, { alwaysOn: true, status: 'running', runtimeVersion: 'older:appd-0000000000000000' });
+    unfundedAccounts.add(ACCOUNT_ID);
+
+    for (let pass = 0; pass < 3; pass += 1) {
+      expect((await runAppKeepAlive(new Date(), true))?.refreshed).toBe(0);
+    }
+    expect(await systemDeployments(ALWAYS.app)).toEqual([]);
+
+    unfundedAccounts.delete(ACCOUNT_ID);
+    expect((await runAppKeepAlive(new Date(), true))?.refreshed).toBe(1);
+    expect((await systemDeployments(ALWAYS.app)).map((row) => row.status)).toEqual(['queued']);
+  });
+
+  test('an account_unfunded refresh failure is retried once the account is funded and the hour is up', async () => {
+    await seed(ALWAYS, { alwaysOn: true, status: 'running', runtimeVersion: 'older:appd-0000000000000000' });
+    await db.insert(appDeployments).values({
+      appId: ALWAYS.app, artifactId: ARTIFACT_ID, version: 2, status: 'failed', errorCode: 'account_unfunded',
+      failedAt: new Date(Date.now() - REFRESH_RETRY_AFTER_MS - 60_000), sourceKind: 'dockerfile', hostingType: 'sandbox',
+      runtimeVersion: APP_RUNTIME_VERSION, createdBy: PROJECT_ID, actorType: 'system',
+    });
+
+    expect((await runAppKeepAlive(new Date(), true))?.refreshed).toBe(1);
+    expect((await systemDeployments(ALWAYS.app)).map((row) => row.status).sort()).toEqual(['failed', 'queued']);
+  });
+
   test('a refresh that failed for a reason that may pass is retried once the hour is up, not before', async () => {
     await seed(ALWAYS, { alwaysOn: true, status: 'running', runtimeVersion: 'older:appd-0000000000000000' });
     const [failed] = await db.insert(appDeployments).values({

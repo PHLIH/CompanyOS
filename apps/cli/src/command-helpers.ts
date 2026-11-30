@@ -11,6 +11,7 @@ import {
   markerActive,
 } from './api/config.ts';
 import { ApiError, clientFromAuth, type ApiClient } from './api/client.ts';
+import { sandboxEnvValue } from './api/sandbox-env.ts';
 import { LINK_LOCATION, loadLink, resolveProjectId, resolveProjectRef } from './project-link.ts';
 import { ensureDefaultProjectBinding } from './project-bind.ts';
 import { NO_WORKSPACE_CODE, NO_WORKSPACE_LINE } from './api/no-workspace.ts';
@@ -388,6 +389,22 @@ interface LocatedSession {
 }
 
 /**
+ * The box's own session (`KORTIX_SESSION_ID`) lives in the box's own workspace
+ * (`KORTIX_PROJECT_ID`) and answers to the injected token, whatever checkout
+ * the command runs in. A clone linked to another workspace would otherwise
+ * send the session token there, and the API refuses it as cross-project: an
+ * agent could not queue a prompt into its own session from that clone.
+ * `--project`, `--host` and an in-sandbox `hosts use` keep their meaning.
+ */
+function ownSessionContext(sessionId: string, opts: ProjectContextOpts): ProjectContextOpts {
+  if (opts.projectArg || opts.hostArg || !hasEnvTokenHost() || markerActive()) return opts;
+  const ownSession = process.env.KORTIX_SESSION_ID?.trim();
+  const ownProject = sandboxEnvValue('KORTIX_PROJECT_ID');
+  if (!ownSession || !ownProject || sessionId !== ownSession) return opts;
+  return { ...opts, projectArg: ownProject, envPin: true };
+}
+
+/**
  * Resolve which project (and host) a session id lives in, and return the
  * already-fetched session row (no redundant re-fetch by the caller). Tries
  * the caller's normally-resolved context (--host/--project, link, or
@@ -405,6 +422,7 @@ export async function locateSessionAnywhere(
   opts: ProjectContextOpts,
   retryCommand: (hostName: string) => string,
 ): Promise<{ located: LocatedSession; switched: boolean } | null> {
+  opts = ownSessionContext(sessionId, opts);
   const projectPinned = Boolean(opts.projectArg);
   // A pinned host with literally no stored credentials can't be scanned
   // either — resolveProjectContext already explained that below.
@@ -762,12 +780,25 @@ export function tokenRejectedLine(
   return `Token rejected${why}. ${remedy}`;
 }
 
-/** Print an HTTP error in a consistent style + return exit code 1. */
-/** The `issues` a refusal lists (`app_config_invalid`, …), one indented `path: message` line each. */
+/**
+ * The `issues` a refusal lists (`app_config_invalid`, the typed-route
+ * "Validation failed" 400, …), one indented `path: message` line each. A zod
+ * path is an array (`["models"]`), a kortix.yaml path a dotted string. When the
+ * server kept fewer issues than it found, the last line says how many more.
+ */
 function issueLines(err: unknown): string {
-  const issues = (err as { details?: { issues?: unknown } } | null)?.details?.issues;
+  const details = (err as { details?: { issues?: unknown; issue_count?: unknown } } | null)?.details;
+  const issues = details?.issues;
   if (!Array.isArray(issues)) return '';
-  return issues.map((issue: { path?: string; message?: string }) => `    ${issue.path ? `${issue.path}: ` : ''}${issue.message ?? ''}\n`).join('');
+  const where = (path: unknown) =>
+    Array.isArray(path) ? path.join('.') : typeof path === 'string' ? path : '';
+  const lines = issues.map((issue: { path?: unknown; message?: string }) => {
+    const at = where(issue.path);
+    return `    ${at ? `${at}: ` : ''}${issue.message ?? ''}\n`;
+  });
+  const more = typeof details?.issue_count === 'number' ? details.issue_count - issues.length : 0;
+  if (more > 0) lines.push(`    … ${more} more\n`);
+  return lines.join('');
 }
 
 /** True when an API refusal carries `code`, from the CLI client (`.body`) or an SDK handle (`.code`). */
@@ -851,6 +882,9 @@ export function surfaceApiError(err: unknown): number {
       process.stderr.write(`${status.err(err.message)}\n  ${PICK_DEFAULT_LINE}\n`);
     } else {
       process.stderr.write(`${status.err(`HTTP ${err.status}: ${err.message}`)}\n`);
+      // A typed route's 400 says only "Validation failed": the issues name
+      // the field and the rule (`models: Too big: expected array to have <=50 items`).
+      process.stderr.write(issueLines(err));
       // A remediation-bearing body (the webhook-secret 409s, e.g.) names the
       // fix — print it, or the status line is all the reader gets and the
       // actual command hides in `--help` prose.

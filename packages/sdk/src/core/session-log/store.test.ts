@@ -38,6 +38,36 @@ describe('applySessionLogPage', () => {
     expect(state.messages[CHILD]).toBeUndefined();
   });
 
+  test('the same page read again keeps every message, the thread and the log as the same objects', () => {
+    // A poll reads the newest page every few seconds. A new object for an unchanged message
+    // re-rendered every turn of the transcript on every read (KRTX-5238).
+    const first = loaded();
+    const again = applySessionLogPage(first, page());
+    const before = first.messages[ROOT]!;
+    const after = again.messages[ROOT]!;
+    expect(after.length).toBe(before.length);
+    after.forEach((message, i) => expect(message).toBe(before[i]!));
+    expect(again.messages).toBe(first.messages);
+    expect(again.threads).toBe(first.threads);
+    expect(selectSessionLogThread(again, ROOT)).toBe(selectSessionLogThread(first, ROOT));
+    expect(selectSessionLog(again)).toBe(selectSessionLog(first));
+  });
+
+  test('a page with one changed message replaces only that message', () => {
+    const first = loaded();
+    const changed = rootMessages();
+    const target = changed.findIndex((m) => m.role === 'assistant');
+    changed[target] = { ...changed[target]!, completed_at: '2099-01-01T00:00:00.000Z' };
+    const again = applySessionLogPage(first, page(changed));
+    const before = first.messages[ROOT]!;
+    again.messages[ROOT]!.forEach((message, i) => {
+      if (i === target) {
+        expect(message).not.toBe(before[i]!);
+        expect(message.completed_at).toBe('2099-01-01T00:00:00.000Z');
+      } else expect(message).toBe(before[i]!);
+    });
+  });
+
   test('a page of an older generation leaves a newer generation in place', () => {
     const state = applySessionLogPage(loaded(), page(rootMessages(), 0));
     expect(state.generation).toBe(1);

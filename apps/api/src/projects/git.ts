@@ -88,6 +88,7 @@ export {
   mergeBranches,
   headRefsLandedIn,
   resolveBranchAheadState,
+  resolveLiveBranchTips,
 } from './git/merge';
 
 export { loadProjectConfig, readProjectSkillDescriptions } from './git/config';

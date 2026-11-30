@@ -56,7 +56,6 @@ import {
   resolveGovernedAgentGrant,
   sandboxFromLoadedAgents,
   networkFromLoadedAgents,
-  agentGrantAllowsRepository,
 } from '../agents';
 import { convertPendingPromptToInboxRow } from '../session-lifecycle/pending-prompt';
 
@@ -117,7 +116,7 @@ import {
 import { buildSessionSandboxEnvVars } from './session-sandbox-env-build';
 import { sandboxCallbackUnreachableReason, sandboxCallbackDeadTunnelReason } from './session-callback-probe';
 import type { Actor } from '../../iam/actor';
-import { launcherMayReadRepository } from './launcher-repository-access';
+import { repositoryAccessFor } from './session-repository-access';
 import { loadVisibleSession, sessionIsTombstoned } from './session-visibility';
 import { HUMAN_SESSION_SURFACES } from './session-surface';
 import { isWorkflowRunnerContext, sessionIsWorkflowRunner } from './workflow-runner';
@@ -137,6 +136,7 @@ import { surfaceSessionIdOf } from './session-asks';
 import { childSessionLimitRefusal } from './child-session-limit';
 import type { SessionInvocationSource } from '../session-lifecycle/types';
 import { captureProductEvent } from '../../shared/product-analytics';
+import type { AnalyticsSource } from '../../middleware/analytics-source';
 /** Every status a failed create answers with. Routes that create a session
  *  declare these, so the published spec lists them. */
 export const SESSION_CREATE_ERROR_STATUSES = [400, 402, 403, 404, 409, 429, 500, 503] as const;
@@ -765,13 +765,20 @@ async function resolveSessionAgent(params: {
   }
   // Whether this session's box may receive repository bytes (the full config
   // release, every agent's compiled config, the project image) and use the
-  // repository routes. Decided by grants, never by kortix.yaml: the agent's
-  // grant must allow `project.gitops.read` and the launching person must hold
+  // repository routes. Decided by grants: the agent's grant must allow
+  // `project.gitops.read` and the launching person must hold
   // `project.file.read`. A service account is governed by its own grant alone.
-  const repositoryAccess =
-    agentGrantAllowsRepository(agentName, loadedAgents) &&
-    (input.requestingPrincipalType === 'service_account' ||
-      (await launcherMayReadRepository(input.userId, project.accountId, projectId)));
+  // The same rule runs again when the grant changes (session-repository-access.ts).
+  const repositoryAccess = await repositoryAccessFor({
+    agentName,
+    loadedAgents,
+    launcher:
+      input.requestingPrincipalType === 'service_account'
+        ? { kind: 'service_account' }
+        : { kind: 'person', userId: input.userId },
+    accountId: project.accountId,
+    projectId,
+  });
 
   return { loadedAgents, projectDefaultAgent, agentName, platformMetaAgent, repositoryAccess, myKortixColleague };
 }
@@ -1857,6 +1864,17 @@ async function provisionCreatedSession(params: {
   }
 }
 
+/**
+ * The `source` of a create's product events: the client the request named
+ * (`desktop` included), else the invocation source in the analytics names
+ * (the web app's `ui` is `web`).
+ */
+function createEventSource(analyticsSource: AnalyticsSource | undefined, invocationSource: unknown): string | null {
+  if (analyticsSource) return analyticsSource;
+  if (invocationSource === 'ui') return 'web';
+  return typeof invocationSource === 'string' ? invocationSource : null;
+}
+
 export async function createProjectSession(input: {
   attachmentSourceCommandId?: string;
   /** The `create_session` command to link the new session to, atomically. */
@@ -1895,6 +1913,8 @@ export async function createProjectSession(input: {
   /** The request-time capability verdict for operator-managed (non-member)
    * connections. Personal connections ignore this and remain owner-only. */
   mayManageSystemConnections?: boolean;
+  /** The client that asked, for the product events (`CreateSessionCommand.analyticsSource`). */
+  analyticsSource?: AnalyticsSource;
 }): Promise<{
   row?: ProjectSessionRow;
   error?: SessionCreateError;
@@ -2089,7 +2109,7 @@ export async function createProjectSession(input: {
           project_id: projectId,
           reason: String((billingCheck.error.body as { code?: unknown }).code ?? 'unknown'),
           where: 'session_create',
-          source: createSource === 'ui' ? 'web' : createSource,
+          source: createEventSource(input.analyticsSource, createSource),
         },
       });
     }
@@ -2242,8 +2262,7 @@ export async function createProjectSession(input: {
       properties: {
         project_id: projectId,
         session_id: sessionId,
-        // The analytics surface names: the web app's `ui` is `web`.
-        source: source === 'ui' ? 'web' : typeof source === 'string' ? source : null,
+        source: createEventSource(input.analyticsSource, source),
         with_prompt: Boolean(body.pending_prompt ?? body.initial_prompt),
       },
     });
@@ -2264,7 +2283,7 @@ export async function createProjectSession(input: {
           session_id: sessionId,
           model: promptModelRef(pendingModel) ?? sessionModel ?? 'default',
           attachment_count: parts.filter((part) => part.type === 'file').length,
-          source: source === 'ui' ? 'web' : typeof source === 'string' ? source : null,
+          source: createEventSource(input.analyticsSource, source),
           at_create: true,
         },
       });

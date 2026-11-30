@@ -246,6 +246,10 @@ function sandboxTokenPathAllowed(path: string) {
     // telemetry about the caller's OWN boot, and the handler re-checks that the
     // token's sandboxId matches the session it claims to be reporting for.
     path.endsWith('/boot-timeline') ||
+    // The daemon pins its own sandbox's egress address once per IP family at
+    // boot. The handler writes only the token's own sandbox row, at most one
+    // address per family, and the second only within two minutes of a boot.
+    path === '/v1/platform/egress-pin' ||
     // The runtime relay sends redacted runtime lifecycle events for its own
     // session. The handler re-checks sandbox, account, project, and session.
     path.endsWith('/audit/events') ||

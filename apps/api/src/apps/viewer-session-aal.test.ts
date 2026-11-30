@@ -5,8 +5,8 @@
  * A viewer token counts as MFA-verified only when the cookie it was minted from
  * was opened by a browser session at aal2. A cookie opened without it (before
  * the account required MFA, or for a PAT or agent session token) never gains it
- * (Strix review of #12419). A renewal drops it, so the level lasts at most the
- * 8 h of the redeemed cookie (Strix review of #12423, 2026-11-11).
+ * (Strix review of #12419). A renewal keeps it only for 8 h after the access
+ * link that proved it (Strix review of #12423, 2026-11-11).
  */
 import { describe, expect, test } from 'bun:test';
 import { appAccessCookieName, appAccessSecret, appAccessSessionUrl, createAppAccessToken, verifyAppAccessToken } from './access';
@@ -51,14 +51,26 @@ describe('the App cookie records the second factor of the session that opened it
     expect(appViewerSessionAal(new Request(url), url, app, VIEWER)).toBeUndefined();
   });
 
-  test('a renewal drops the level, so it never outlives the redeemed cookie', () => {
+  test('a renewal keeps the level for 8 h after the link that proved it, never longer', () => {
     const url = new URL(`${origin}/_kortix/token`);
     const halfSpent = new Date(now.getTime() + 2 * 3600_000);
-    const renewed = (aal?: 'aal2') =>
-      payloadOf(renewedAppAccessCookie(withCookie(cookieValue(aal, { expiresAt: halfSpent })), url, app, VIEWER, now));
+    const nowSeconds = Math.floor(now.getTime() / 1000);
+    const renewed = (aal: 'aal2' | undefined, authTime?: number) =>
+      payloadOf(renewedAppAccessCookie(
+        withCookie(createAppAccessToken(
+          { appId: APP_ID, kind: 'kortix', userId: VIEWER, aal, authTime, revision: 3, expiresAt: halfSpent },
+          appAccessSecret(),
+        )),
+        url, app, VIEWER, now,
+      ));
+    // The renewal at the half-life (4 h after the link) keeps it: the App's viewer token still passes MFA.
+    expect(renewed('aal2', nowSeconds - 4 * 3600).aal).toBe('aal2');
+    expect(renewed('aal2', nowSeconds - 4 * 3600).userId).toBe(VIEWER);
+    // 8 h after the link the level ends, whatever the cookie says.
+    expect(renewed('aal2', nowSeconds - 8 * 3600).aal).toBeUndefined();
+    // A cookie with no proven time, or no level, never gains one.
     expect(renewed('aal2').aal).toBeUndefined();
-    expect(renewed('aal2').userId).toBe(VIEWER);
-    expect(renewed().aal).toBeUndefined();
+    expect(renewed(undefined, nowSeconds - 3600).aal).toBeUndefined();
   });
 });
 

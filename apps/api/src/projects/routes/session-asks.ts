@@ -8,6 +8,8 @@
  * A connector approval is listed here and decided over `POST /approvals/:executionId`.
  */
 import { createRoute, z } from '@hono/zod-openapi';
+import type { Context } from 'hono';
+import type { AppEnv } from '../../types';
 import { auth, errors, json } from '../../openapi';
 import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import { logger } from '../../lib/logger';
@@ -19,6 +21,7 @@ import { loadProjectForUser } from '../lib/access';
 import { approvalCallerOf } from '../lib/http-approval-caller';
 import { listOpenAsks, parseAskId } from '../lib/session-asks';
 import { getColleagueAccessAsk } from '../lib/colleague-access';
+import { ASK_SESSION_NOT_VISIBLE, askSessionVisible, visibleAskSessionIds, type AskVisibilityCaller } from '../lib/ask-visibility';
 import { answerColleagueAccessAsk } from '../lib/colleague-access-answer';
 import { readAskSessions } from '../lib/session-ask-sessions';
 import {
@@ -35,6 +38,11 @@ import { rejectRuntimeQuestion, replyRuntimePermission } from '../session-lifecy
 import { deliverThroughQueue } from '../session-lifecycle';
 import { workspaceIdParam } from '../../shared/route-params';
 
+/** The caller's credential for the visibility reads, as every session route passes it. */
+function visibilityCallerOf(c: Context<AppEnv>): AskVisibilityCaller {
+  return { callerSessionId: c.get('sessionId') ?? null, boundCredentialSessionId: callerKortixSessionId(c) };
+}
+
 export function registerSessionAsksRoutes(): void {
   projectsApp.openapi(
     createRoute({
@@ -44,7 +52,8 @@ export function registerSessionAsksRoutes(): void {
       summary: 'List the open asks that wait on a person',
       description:
         'Questions, permission asks, connector approvals and colleague access asks that wait on a person, newest first. ' +
-        'Only asks the caller may decide: a project manager sees every session, a member the sessions they launched. ' +
+        'Only asks the caller may decide, of sessions the caller may open: a project manager sees the sessions they can open, a member the sessions they launched. ' +
+        'A private session is its owner\'s alone, unless the account lets admins open every session. ' +
         '`surface_session_id` keeps the asks shown on that session (a hidden worker\'s asks show on its root).',
       ...auth,
       request: {
@@ -63,11 +72,17 @@ export function registerSessionAsksRoutes(): void {
       if (asks.length === 0) return c.json({ asks: [], total: 0 });
 
       const caller = await approvalCallerOf(c, loaded, projectId);
-      const sessions = await readAskSessions(projectId, asks.flatMap((a) => [a.session_id, a.surface_session_id]));
-      const hidden = await hiddenSpaceIds(projectId, loaded.userId, callerKortixSessionId(c));
+      const ids = asks.flatMap((a) => [a.session_id, a.surface_session_id]);
+      const [sessions, hidden, openable] = await Promise.all([
+        readAskSessions(projectId, ids),
+        hiddenSpaceIds(projectId, loaded.userId, callerKortixSessionId(c)),
+        visibleAskSessionIds(loaded, ids, visibilityCallerOf(c)),
+      ]);
       const visible = asks.filter((ask) => {
         const surfaceRow = sessions.get(ask.surface_session_id) ?? sessions.get(ask.session_id);
         if (surfaceRow?.spaceId && hidden.has(surfaceRow.spaceId)) return false;
+        // Only asks of a session the caller may open (lib/ask-visibility.ts).
+        if (!openable.has(ask.session_id) && !openable.has(ask.surface_session_id)) return false;
         return mayDecide(caller, sessions, ask);
       });
       return c.json({
@@ -88,6 +103,7 @@ export function registerSessionAsksRoutes(): void {
         'A permission ask takes `{ reply: "once" | "always" | "reject" }`. ' +
         'A colleague access ask takes `{ decision: "allow" | "deny" }`; a member allows only what an enabled agent already holds. ' +
         'A call that still waits live gets the decision at once; a parked one hears it as a new message in the session that asked. ' +
+        'The caller must be able to open the session that asked or the one the ask shows in: otherwise 403 `ASK_SESSION_NOT_VISIBLE`, and nothing is recorded. ' +
         'A connector approval is decided over POST /approvals/:executionId.',
       ...auth,
       request: {
@@ -123,6 +139,7 @@ export function registerSessionAsksRoutes(): void {
         if (askInHiddenSpace(sessions, ask, await hiddenSpaceIds(projectId, loaded.userId, callerKortixSessionId(c)))) {
           return c.json({ error: 'Not found' }, 404);
         }
+        if (!(await askSessionVisible(loaded, ask, visibilityCallerOf(c)))) return c.json(ASK_SESSION_NOT_VISIBLE, 403);
         if (!mayDecide(caller, sessions, { session_id: ask.sessionId, surface_session_id: ask.surfaceSessionId ?? ask.sessionId })) {
           return c.json({ error: 'Only a workspace manager or the session launcher can decide this' }, 403);
         }
@@ -147,6 +164,7 @@ export function registerSessionAsksRoutes(): void {
         if (askInHiddenSpace(sessions, ask, await hiddenSpaceIds(projectId, loaded.userId, callerKortixSessionId(c)))) {
           return c.json({ error: 'Not found' }, 404);
         }
+        if (!(await askSessionVisible(loaded, ask, visibilityCallerOf(c)))) return c.json(ASK_SESSION_NOT_VISIBLE, 403);
         if (!mayDecide(caller, sessions, { session_id: ask.sessionId, surface_session_id: ask.surfaceSessionId ?? ask.sessionId })) {
           return c.json({ error: 'Only a workspace manager or the session launcher can decide this' }, 403);
         }
@@ -160,6 +178,7 @@ export function registerSessionAsksRoutes(): void {
       if (askInHiddenSpace(sessions, question, await hiddenSpaceIds(projectId, loaded.userId, callerKortixSessionId(c)))) {
         return c.json({ error: 'Not found' }, 404);
       }
+      if (!(await askSessionVisible(loaded, question, visibilityCallerOf(c)))) return c.json(ASK_SESSION_NOT_VISIBLE, 403);
       if (!mayDecide(caller, sessions, { session_id: question.sessionId, surface_session_id: question.surfaceSessionId ?? question.sessionId })) {
         return c.json({ error: 'Only a workspace manager or the session launcher can answer this' }, 403);
       }

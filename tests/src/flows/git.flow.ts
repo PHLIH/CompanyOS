@@ -1105,3 +1105,146 @@ flow(
     }
   },
 );
+
+// ── GH-22 — a running session's repository access follows its agent's grant ─
+flow(
+  'GH-22',
+  {
+    domain: 'git',
+    requires: ['database'],
+    timeoutMs: 180_000,
+    routes: [
+      'POST /v1/accounts/tokens',
+      'GET /v1/connectors/projects/:projectId/catalog',
+      'GET /v1/git/:project/info/refs',
+      'POST /v1/git/:project/git-upload-pack',
+      'POST /v1/git/:project/git-receive-pack',
+      'POST /v1/workspaces/:projectId/change-requests',
+      'GET /v1/workspaces/:projectId/change-requests/:crId',
+    ],
+  },
+  async (ctx) => {
+    const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const { mintAccountToken } = await import('../core/client');
+    const { openWorld } = await import('../fixtures/agent-principals');
+    const { waitFor } = await import('../core/poll');
+    const exec = promisify(execFile);
+    const yaml = (permissions: string) =>
+      `project:\n  name: ke2e-gh22\ndefault_agent: kortix\nagents:\n  kortix:\n    kortix_permissions: ${permissions}\n`;
+    const { project, world } = await openWorld(ctx);
+    const root = await mkdtemp(join(tmpdir(), 'ke2e-gh22-'));
+    let localGitServer: import('node:http').Server | null = null;
+    const git = async (secret: string, args: string[]) => {
+      try {
+        const result = await withTransientGitRetry(args, () => exec('git', args, { cwd: root, timeout: 60_000,
+          env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_COUNT: '1',
+            GIT_CONFIG_KEY_0: 'http.extraHeader', GIT_CONFIG_VALUE_0: `Authorization: Bearer ${secret}` } }));
+        return { code: 0, output: result.stdout + result.stderr };
+      } catch (error: any) {
+        return { code: typeof error.code === 'number' ? error.code : -1, output: String(error.stdout ?? '') + String(error.stderr ?? '') };
+      }
+    };
+    const stored = async (sessionId: string) =>
+      (await world.db.query<{ access: boolean | null; mode: string | null }>(
+        `SELECT metadata->'repository_access' AS access, metadata->>'workspace_mode' AS mode
+           FROM kortix.project_sessions WHERE session_id = $1`,
+        [sessionId],
+      )).rows[0];
+    /** The per-prompt re-mint, as a second session token asks the connector gateway for it. */
+    const resyncGrant = async (sessionId: string, tokenId: string) => {
+      const resolver = await mintAccountToken(world.owner, `GH-22 grant resolver ${sessionId.slice(0, 8)}`);
+      world.tokens.push(resolver.token_id);
+      await world.db.query(
+        lockProjectFirst(`UPDATE kortix.account_tokens
+           SET account_id = $2, user_id = $3, project_id = $4, session_id = $5,
+               service_account_id = $6, agent_grant = NULL
+         WHERE token_id = $1`),
+        [resolver.token_id, world.accountId, world.ownerUserId, world.projectId, sessionId, await world.serviceAccountId('kortix')],
+      );
+      await world.syncGrant(tokenId, resolver.secret_key, 'kortix');
+      await world.db.query('DELETE FROM kortix.account_tokens WHERE token_id = $1', [resolver.token_id]);
+    };
+    try {
+      localGitServer = await serveFixtureRepoLocally(ctx, world.db, project.id, 'GH-22');
+      const remote = `${ctx.env.apiUrl.replace(/\/v1$/, '')}/v1/git/${project.id}`;
+      await world.writeManifest(yaml('[project.read]'), 'gh22: the agent cannot read the repository');
+      const session = await world.mintAgentSession({
+        agent: 'kortix',
+        launcher: ctx.P.OWNER,
+        // What session create stores for an agent without project.gitops.read.
+        metadata: { repository_access: false, workspace_mode: 'runtime' },
+      });
+
+      await ctx.step('the session of an agent without project.gitops.read is refused by the Git proxy, and the refusal names the grant', async () => {
+        const r = await git(session.secret, ['ls-remote', remote]);
+        if (r.code === 0) throw new Error('ls-remote succeeded without repository access');
+        if (!r.output.includes('does not allow') || !r.output.includes('project.gitops.read')) {
+          throw new Error(`the refusal does not name the grant: ${r.output.replaceAll(session.secret, '[redacted]')}`);
+        }
+        const row = await stored(session.sessionId);
+        if (row?.access !== false) throw new Error(`stored ${JSON.stringify(row)}`);
+      });
+
+      await ctx.step('kortix.yaml grants the agent every permission and the session token is re-minted; the SAME session then clones, commits and pushes its branch through the Git proxy', async () => {
+        await world.writeManifest(yaml('all'), 'gh22: the agent may use the repository');
+        await resyncGrant(session.sessionId, session.tokenId);
+        // The API memoizes a token's binding for up to 15 s: the push lands once it reads the re-minted grant.
+        await waitFor(async () => (await git(session.secret, ['clone', remote, '.'])).code, {
+          until: (code) => code === 0,
+          timeoutMs: 30_000,
+          intervalMs: 2_000,
+          description: 'a clone through the Git proxy with the re-minted grant',
+        });
+        await writeFile(join(root, 'gh22-proof.txt'), 'pushed by a session whose grant changed\n');
+        for (const args of [
+          ['add', 'gh22-proof.txt'],
+          ['-c', 'user.name=KE2E', '-c', 'user.email=ke2e@kortix.invalid', 'commit', '-qm', 'GH-22 proof'],
+        ]) {
+          const r = await git(session.secret, args);
+          if (r.code !== 0) throw new Error(`git ${args[0]}: ${r.output}`);
+        }
+        const push = await git(session.secret, ['push', 'origin', `HEAD:refs/heads/${session.sessionId}`]);
+        if (push.code !== 0) throw new Error(`push: ${push.output.replaceAll(session.secret, '[redacted]')}`);
+        const head = (await git(session.secret, ['rev-parse', 'HEAD'])).output.trim();
+        const refs = (await git(session.secret, ['ls-remote', 'origin', `refs/heads/${session.sessionId}`])).output;
+        if (!refs.includes(head)) throw new Error(`the session branch does not hold ${head}: ${refs}`);
+        const row = await stored(session.sessionId);
+        if (row?.access !== true || row?.mode !== 'branch') throw new Error(`stored ${JSON.stringify(row)}`);
+      });
+
+      await ctx.step('the same session opens a change request from its branch (kortix cr) → 201, and reads it back → 200', async () => {
+        const opened = await session.client.post(
+          '/v1/workspaces/:projectId/change-requests',
+          { title: 'GH-22 proof', head_ref: session.sessionId },
+          { params: { projectId: project.id } },
+        );
+        opened.status(201).body().has('$.origin_session_id', session.sessionId);
+        const crId = opened.json<{ cr_id: string }>().cr_id;
+        (await session.client.get('/v1/workspaces/:projectId/change-requests/:crId', { params: { projectId: project.id, crId } }))
+          .status(200);
+      });
+
+      await ctx.step('kortix.yaml takes the grant back and the token is re-minted: the same session is refused by the Git proxy again', async () => {
+        await world.writeManifest(yaml('[project.read]'), 'gh22: the grant is taken back');
+        await resyncGrant(session.sessionId, session.tokenId);
+        const refused = await waitFor(async () => git(session.secret, ['ls-remote', 'origin']), {
+          until: (r) => r.code !== 0,
+          timeoutMs: 30_000,
+          intervalMs: 2_000,
+          description: 'a refused ls-remote after the grant was taken back',
+        });
+        if (!refused.output.includes('not authorized for repository access')) {
+          throw new Error(`unexpected refusal: ${refused.output.replaceAll(session.secret, '[redacted]')}`);
+        }
+      });
+    } finally {
+      localGitServer?.close();
+      await rm(root, { recursive: true, force: true });
+      await world.close();
+    }
+  },
+);

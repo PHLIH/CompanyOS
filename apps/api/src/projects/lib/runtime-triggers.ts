@@ -53,7 +53,7 @@ export function triggerSourceOf(type: GitTriggerType): TriggerSource {
   return type === 'cron' ? 'schedule' : type;
 }
 
-/** What one fire does. `reminder` marks the session target; a pinned kortix.yaml trigger falls back to its agent, so it targets the agent. */
+/** What one fire does. `reminder` marks the session target; a pinned kortix.yaml trigger runs its agent in the pinned session, so it targets the agent. */
 export function triggerTargetOf(spec: Pick<GitTriggerSpec, 'agent' | 'target' | 'reminder' | 'pinnedSessionId'>): TriggerTarget {
   if (spec.target?.app) return { kind: 'app', app: spec.target.app };
   // A session row whose pin was lost still dispatches to the session path, which pauses it.

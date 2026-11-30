@@ -520,13 +520,18 @@ export async function getCommitDiff(
   return { hash: sha, parent: ids[1] ?? null, patch: result.stdout };
 }
 
-/** Resolves a branch name to its tip commit SHA (full 40-char hex). */
+/**
+ * Resolves a branch name to its tip commit SHA (full 40-char hex). Unforced,
+ * the mirror may be one refresh interval old. `freshness` asks the remote
+ * about this branch alone (see `MirrorRefresh`).
+ */
 export async function resolveBranchTip(
   project: GitBackedProject,
   ref: string,
+  freshness: MirrorRefresh = false,
 ): Promise<string> {
   validateRef(ref);
-  const repoPath = await refreshMirror(project);
+  const repoPath = await (freshness ? refreshMirror(project, freshness, { freshRef: ref }) : refreshMirror(project));
   // refs/heads/<ref> stays fully qualified: a tag must never shadow a branch.
   return resolveCommitShaAt(repoPath, `refs/heads/${ref}`);
 }

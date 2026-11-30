@@ -114,6 +114,9 @@ function startServer(): string {
       if (url.pathname === `${ex}/connectors/gmail/sensitive` && req.method === 'PUT') {
         return Response.json({ ok: true });
       }
+      if (url.pathname === `${ex}/connectors/acme-mcp/connect` && req.method === 'POST') {
+        return Response.json({ provider: 'mcp', app: 'acme-mcp', connected: false, needsCredential: true, authType: 'api_key' });
+      }
       if (url.pathname === `${ex}/connectors/gmail/connect` && req.method === 'POST') {
         return Response.json({
           provider: 'composio',
@@ -453,6 +456,28 @@ describe('kortix connectors — capability-page parity', () => {
     });
   });
 
+  // A connector declared `auth: api_key` minted an OAuth authorize URL its server refused (2026-11-25).
+  test('connect on a key-based connector names the secret link and the binding, in both faces', async () => {
+    const config = writeConfig(startServer());
+    const json = await runCli(['connectors', 'connect', 'acme-mcp', '--project', PROJECT, '--json'], config);
+    expect(json.code).toBe(0);
+    expect(JSON.parse(json.stdout)).toEqual({
+      provider: 'mcp',
+      slug: 'acme-mcp',
+      app: 'acme-mcp',
+      url: null,
+      connected: false,
+      needs_credential: true,
+      auth_type: 'api_key',
+      next: ['kortix secrets request ACME_MCP_API_KEY --scope connector', 'kortix connectors secret acme-mcp ACME_MCP_API_KEY'],
+    });
+    const human = await runCli(['connectors', 'connect', 'acme-mcp', '--project', PROJECT], config);
+    expect(human.code).toBe(0);
+    expect(human.stdout).toContain('acme-mcp takes a key, not a sign-in');
+    expect(human.stdout).toContain('kortix secrets request ACME_MCP_API_KEY --scope connector');
+    expect(human.stdout).not.toContain('https://');
+  });
+
   test('connect --owner project asks for a shared account', async () => {
     const config = writeConfig(startServer());
     const r = await runCli(
@@ -612,7 +637,8 @@ describe('kortix connectors — capability-page parity', () => {
     const config = writeConfig(startServer());
     const human = await runCli(['connectors', 'accounts', 'gmail', '--project', PROJECT], config);
     expect(human.code).toBe(0);
-    expect(human.stdout).toContain('No connected accounts.');
+    expect(human.stdout).toContain('No account you can use here.');
+    expect(human.stdout).toContain('it is not shared with this session');
     expect(human.stdout).toContain('kortix connectors connect gmail --owner me');
     expect(human.stdout).toContain('kortix connectors connect gmail --owner workspace');
 
@@ -621,7 +647,7 @@ describe('kortix connectors — capability-page parity', () => {
     expect(JSON.parse(json.stdout)).toEqual({
       connector: 'gmail',
       accounts: [],
-      note: `Nothing is connected to "gmail" yet. Run 'kortix connectors connect gmail --owner me'.`,
+      note: `No account on "gmail" that you can use here. If 'kortix connectors ls' lists one, it is not shared with this session: ask its owner to share it. Otherwise run 'kortix connectors connect gmail --owner me'.`,
     });
   });
 

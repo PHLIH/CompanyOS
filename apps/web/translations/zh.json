@@ -21614,6 +21614,9 @@
       "modalDescription": "输入密码前请先核对网站。",
       "pageDescription": "输入密码前请先核对网站。登录信息加密存储。"
     },
+    "secretIntakeProvider": {
+      "delivery": "交付：模型提供商密钥 — 保存在此工作区的 Models → Providers 中。只有 Kortix 模型网关使用它；它绝不会进入沙箱。"
+    },
     "sessionEmbed": {
       "sectionTitle": "嵌入",
       "sectionDescription": "仅适用于同站点页面。查看者必须已登录并拥有此会话的访问权限；不支持在跨站点 iframe 内登录。",

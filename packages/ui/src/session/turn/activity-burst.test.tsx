@@ -22,7 +22,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, test } from 'bun:test';
 import { IntlTestProvider } from '../../test-utils/intl';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ActivityBurst, ActivityGroupStep, AgentsWorkingContext, sameActivityGroupStepProps } from './activity-burst';
+import { ActivityBurst, ActivityGroupStep, AgentsWorkingContext, LiveStepsContext, sameActivityGroupStepProps } from './activity-burst';
 import { ActivityStep, iconFor } from './activity-step';
 import { isAnsweredQuestionCall } from './answered-question-step';
 import { WorkFoldContext } from './turn-work-accordion';
@@ -719,6 +719,26 @@ describe('ActivityBurst', () => {
     expect(render(new Set())).not.toContain('working');
     // One agent still out: its run keeps the summary line that says so, never only the bare row.
     expect(render(new Set(['ses_child_1']), [agent('1', 'ses_child_1')])).toContain('· 1 working');
+  });
+
+  test('the live line names the work so far, then the current step, and keeps the turn\'s clock (KRTX-5238)', () => {
+    // It read only "Thinking" over a long run of commands, with a clock that restarted on mount.
+    const done = (id: string, command: string) => tool(id, 'bash', { status: 'completed', input: { command }, output: 'ok', title: command, metadata: {}, time: { start: 1, end: 2 } });
+    const markup = (live: { sessionId: string; label: string; startedAt?: number | null } | null) =>
+      renderToStaticMarkup(
+        <QueryClientProvider client={new QueryClient()}>
+          <IntlTestProvider locale="en" onError={() => {}}>
+            <LiveStepsContext.Provider value={live}>
+              <ActivityBurst blocks={blocksOf([done('a', 'echo one'), done('b', 'echo two')], { live: true })} sessionId="session-1" working isTrailing disableNavigation />
+            </LiveStepsContext.Provider>
+          </IntlTestProvider>
+        </QueryClientProvider>,
+      );
+    const html = markup({ sessionId: 'session-1', label: 'Thinking', startedAt: Date.now() - 125_000 });
+    expect(html).toMatch(/Ran 2 commands · Thinking/);
+    expect(html).toContain('2m 5s');
+    // No live line: the summary alone, no clock.
+    expect(markup(null)).not.toContain('· Thinking');
   });
 
   test('a lone thought is bare too — the thought row labels itself', () => {

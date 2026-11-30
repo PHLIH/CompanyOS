@@ -224,6 +224,8 @@ app.use('/v1/platform/boot-timeline', supabaseAuth);
 // mounted without this is not "insecure" — it is UNREACHABLE, answering 403 to
 // every fire-and-forget push, in silence.
 app.use('/v1/platform/runtime-projection', supabaseAuth);
+// Same for the daemon's per-family egress pin at boot (platform/routes/egress-pin.ts).
+app.use('/v1/platform/egress-pin', supabaseAuth);
 app.route('/v1/platform', platformApp); // /v1/platform, /v1/platform/sandbox/version
 // A project's sign-in token issuer: public OpenID configuration and key set
 // (apps/token-issuer-routes.ts). Mounted BEFORE projectsApp, whose `/*`

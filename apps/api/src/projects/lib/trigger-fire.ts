@@ -276,6 +276,30 @@ export function triggerModelOverride(model: string | null | undefined): PromptOv
 /** A trigger prompt the billing gate refused; the fire's result as it is. */
 type BillingRefusal = { status: 'failed'; error: string; errorCode: string; retryable: false };
 
+/** The code of a pinned fire whose session cannot take the prompt. */
+export const PINNED_SESSION_UNAVAILABLE = 'pinned_session_unavailable';
+
+/**
+ * A pinned trigger runs in its one session or not at all. Delivering to
+ * another session hid the outage: the run read as fired, `triggers info`
+ * still named the pin, and an unrelated session got the prompt. The run
+ * fails instead, and its error says what to do.
+ */
+export function pinnedSessionRefusal(
+  sessionId: string | null,
+  outcome: 'no-session' | 'failed' | 'private-channel' | 'not-in-channel',
+): BillingRefusal {
+  const tail = 'A pinned trigger delivers only to its own session, so no other session got this prompt.';
+  const error = !sessionId
+    ? `This trigger is pinned, but its session_id is not a session of this workspace. ${tail} Set session_id to a session of this workspace.`
+    : outcome === 'failed'
+      ? `Pinned session ${sessionId} has failed. ${tail} Start it again with \`kortix sessions restart ${sessionId}\` (its owner or an account owner or admin), or pin the trigger to another session.`
+      : outcome === 'no-session'
+        ? `Pinned session ${sessionId} does not exist in this workspace or was deleted. ${tail} Pin the trigger to another session.`
+        : `Pinned session ${sessionId} is in a private channel, and a trigger does not prompt a private channel's session. ${tail}`;
+  return { status: 'failed', error, errorCode: PINNED_SESSION_UNAVAILABLE, retryable: false };
+}
+
 async function enqueueTriggerPrompt(input: {
   project: ProjectRow;
   sessionId: string;
@@ -291,7 +315,7 @@ async function enqueueTriggerPrompt(input: {
 }): Promise<'queued' | 'deduped' | 'no-session' | 'failed' | 'not-in-channel' | 'private-channel' | BillingRefusal> {
   // Scoped to the trigger's own project and account. A pinned `session_id` is
   // manifest text, so a session of any other project is "no session" here and
-  // the fire falls through to the trigger's own reuse/create path.
+  // the pinned fire fails (pinnedSessionRefusal).
   const [session] = await db
     .select({ status: projectSessions.status, metadata: projectSessions.metadata, spaceId: projectSessions.spaceId })
     .from(projectSessions)
@@ -699,29 +723,35 @@ async function queueExistingTriggerSession(
   sessionKey: string | null,
 ): Promise<{ sessionId: string; deduped: boolean } | BillingRefusal | null> {
   const { spec, project, renderedPrompt, source } = input;
-  // The session the prompt went to, the billing refusal (it ends the fire: a
-  // fresh session would be refused the same way), or null when that session
-  // is unusable.
-  const queue = async (sessionId: string) => {
-    const outcome = await enqueueTriggerPrompt({
+  const enqueue = (sessionId: string) =>
+    enqueueTriggerPrompt({
       project, sessionId, actor, text: renderedPrompt, source,
       triggerSlug: spec.slug, model: spec.model,
       idempotencyKey: input.idempotencyKey ?? null,
     });
+  // The session the prompt went to, the billing refusal (it ends the fire: a
+  // fresh session would be refused the same way), or null when that session
+  // is unusable.
+  const queue = async (sessionId: string) => {
+    const outcome = await enqueue(sessionId);
     if (typeof outcome === 'object') return outcome;
     return outcome === 'queued' || outcome === 'deduped' ? { sessionId, deduped: outcome === 'deduped' } : null;
   };
 
-  // Session pinning — when a trigger opts into `session_mode = "pinned"`, always
-  // re-prompt the EXACT session the user chose (`spec.pinnedSessionId`), not
-  // "whatever this trigger last created" (that's `reuse`). If the pinned session
-  // is gone/unresumable we degrade gracefully: fall through to the `reuse` block
-  // (the trigger's own last session), then to a brand-new session.
-  if (spec.sessionMode === 'pinned' && spec.pinnedSessionId) {
-    const pinned = await queue(spec.pinnedSessionId);
-    if (pinned) return pinned;
-    // outcome === 'no-session' | 'failed' → pinned session is gone/unusable;
-    // fall through to the reuse/create fallback below.
+  // `session_mode = "pinned"` re-prompts the EXACT session the user chose
+  // (`spec.pinnedSessionId`), and only that session. A pin that is missing,
+  // deleted, failed or in a private channel fails the fire with the reason
+  // (pinnedSessionRefusal). It never falls through to the trigger's last
+  // session or a new one: that is `reuse`. A null pin with mode `pinned` is a
+  // `session_id` outside this workspace, which the runtime catalog drops.
+  if (spec.sessionMode === 'pinned') {
+    if (!spec.pinnedSessionId) return pinnedSessionRefusal(null, 'no-session');
+    const outcome = await enqueue(spec.pinnedSessionId);
+    if (typeof outcome === 'object') return outcome;
+    if (outcome === 'queued' || outcome === 'deduped') {
+      return { sessionId: spec.pinnedSessionId, deduped: outcome === 'deduped' };
+    }
+    return pinnedSessionRefusal(spec.pinnedSessionId, outcome);
   }
 
   // Session reuse — when a trigger opts into `session_mode = "reuse"`, re-prompt
@@ -729,8 +759,7 @@ async function queueExistingTriggerSession(
   // runtime root) so ONE long-lived session accumulates context across fires,
   // instead of minting a brand-new session every time. If no reusable session
   // exists yet, or the last one is gone/failed, we fall through to createSession
-  // below and that fresh session becomes the canonical one for next time. Also
-  // the graceful-degradation path for a `pinned` trigger whose pin is dead.
+  // below and that fresh session becomes the canonical one for next time.
   // Session keying — `session_mode = "keyed"` is `reuse` bucketed by a value
   // rendered from the payload, so one trigger drives one session PER chat /
   // customer / repo. A key that renders empty falls through to a fresh session
@@ -745,7 +774,7 @@ async function queueExistingTriggerSession(
     }
   }
 
-  if (spec.sessionMode === 'reuse' || spec.sessionMode === 'pinned') {
+  if (spec.sessionMode === 'reuse') {
     const reusable = await findReusableTriggerSession(project.projectId, spec.slug);
     if (reusable) {
       const queuedReuse = await queue(reusable.sessionId);

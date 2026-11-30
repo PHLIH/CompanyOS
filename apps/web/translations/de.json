@@ -21614,6 +21614,9 @@
       "modalDescription": "Prüfe die Website, bevor du das Passwort eingibst.",
       "pageDescription": "Prüfe die Website, bevor du das Passwort eingibst. Der Login wird verschlüsselt gespeichert."
     },
+    "secretIntakeProvider": {
+      "delivery": "Zustellung: Modellanbieter-Schlüssel – gespeichert unter Models → Providers für diesen Workspace. Nur das Kortix-Modell-Gateway nutzt ihn; er gelangt nie in eine Sandbox."
+    },
     "sessionEmbed": {
       "sectionTitle": "Einbetten",
       "sectionDescription": "Nur für Seiten derselben Website. Betrachter müssen bereits angemeldet sein und Zugriff auf diese Sitzung haben; die Anmeldung innerhalb eines websiteübergreifenden iframes wird nicht unterstützt.",

@@ -45,8 +45,10 @@ export interface SecretFieldSpec {
 import type { ConnectorConnectOwner } from '../projects/lib/connection-access';
 
 /** `runtime`: an env var. `connector`: server-side for a connector.
- *  `browser`: a website login (`projects/lib/browser-logins.ts`). */
-export type SecretScope = 'runtime' | 'connector' | 'browser';
+ *  `browser`: a website login (`projects/lib/browser-logins.ts`).
+ *  `provider`: a model provider key for the LLM gateway, saved as a provider
+ *  key of the workspace (Models → Providers), never in a sandbox env. */
+export type SecretScope = 'runtime' | 'connector' | 'browser' | 'provider';
 
 interface BasePayload {
   exp: number;

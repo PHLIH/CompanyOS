@@ -62,6 +62,7 @@ import {
 import { capturePersonEvent } from './product-events';
 import { workspaceIdParam } from '../../shared/route-params';
 import { accountsView, metadataMerge, metadataMergeSubtree, projectsView, updateProjectRowsReturning } from '../../workspaces/rows';
+import { analyticsSource } from '../../middleware/analytics-source';
 
 /** The body of a restore: the workspace's ids, name, lifecycle and deletion date. */
 function workspaceLifecycleBody(record: WorkspaceRecord) {
@@ -441,6 +442,7 @@ export function registerProjectSettingsRoutes(): void {
           body: { name: record.name, ...rest },
           scope: { userId, accountId: target.accountId, accountRole: role },
           projectId: target.projectId,
+          source: analyticsSource(c),
         },
         () => {},
       );

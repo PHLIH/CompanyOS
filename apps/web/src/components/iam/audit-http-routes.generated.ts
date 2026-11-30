@@ -541,6 +541,7 @@ const AUDIT_HTTP_ROUTE_KEYS = [
   "POST|v1|p|ticket",
   "GET|v1|platform",
   "POST|v1|platform|boot-timeline",
+  "POST|v1|platform|egress-pin",
   "DELETE|v1|platform|github-app",
   "POST|v1|platform|github-app|app",
   "GET|v1|platform|github-app|install-callback",
