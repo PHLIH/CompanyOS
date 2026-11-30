@@ -11199,7 +11199,11 @@ const catalog = {
       "unreadCount": "{count, plural, one {# unread message} other {# unread messages}}",
       "mentions": "{count, plural, one {# mention} other {# mentions}}",
       "agentWorking": "{name} is working",
-      "agentsWorking": "{name} and {count, plural, one {# other agent} other {# other agents}} are working"
+      "agentsWorking": "{name} and {count, plural, one {# other agent} other {# other agents}} are working",
+      "markRead": "Mark as read",
+      "mute": "Mute",
+      "unmute": "Unmute",
+      "copyLink": "Copy link"
     },
     "conversation": {
       "tab": "Conversation",

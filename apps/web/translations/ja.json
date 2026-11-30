@@ -27998,7 +27998,11 @@
       "unreadCount": "{count, plural, one {#件の未読メッセージ} other {#件の未読メッセージ}}",
       "mentions": "{count, plural, one {#件のメンション} other {#件のメンション}}",
       "agentWorking": "{name} が作業中",
-      "agentsWorking": "{name} と他 {count, plural, one {#件のエージェント} other {#件のエージェント}}が作業中"
+      "agentsWorking": "{name} と他 {count, plural, one {#件のエージェント} other {#件のエージェント}}が作業中",
+      "markRead": "既読にする",
+      "mute": "ミュート",
+      "unmute": "ミュートを解除",
+      "copyLink": "リンクをコピー"
     },
     "conversation": {
       "tab": "会話",

@@ -1,6 +1,7 @@
 'use client';
 
-import { BellSlashIcon, HashIcon, LockSimpleIcon, MagnifyingGlassIcon, TrayIcon } from '@phosphor-icons/react';
+import { BellSimpleIcon, BellSlashIcon, CheckIcon, HashIcon, LinkSimpleIcon, LockSimpleIcon, MagnifyingGlassIcon, TrayIcon } from '@phosphor-icons/react';
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '../../primitives/context-menu';
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useTranslations } from '../../i18n';
@@ -17,7 +18,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '../
 import { useUiPathname, useUiRouter } from '../../providers/ui-provider';
 import { AddChannelDialog } from '../channels/add-channel-dialog';
 import { AuthorAvatar, AuthorStack } from '../channels/author-avatar';
-import { type SidebarConversation, useSidebarConversations } from '../channels/channels-data';
+import { type SidebarConversation, type SidebarData, useSidebarConversations } from '../channels/channels-data';
 import { isUnread, stepConversation } from '../channels/model/conversation';
 import { RowTrail } from '../channels/sidebar-trail';
 import { ProjectReviewNavItem } from './footer/project-review-nav';
@@ -127,7 +128,7 @@ export function ProjectSpacesNav({
           </li>
         ) : null}
         {data.channels.map((row) => (
-          <ConversationRow key={row.spaceId} row={row} active={isAt(pathname, row.href)} onNavigate={closeOnPhone} />
+          <ConversationRow key={row.spaceId} row={row} data={data} active={isAt(pathname, row.href)} onNavigate={closeOnPhone} />
         ))}
         {data.ready && data.channels.length === 0 && !data.error ? (
           <li>
@@ -139,7 +140,7 @@ export function ProjectSpacesNav({
 
         <ChatSectionHeading label={t('directMessages')} actionLabel={t('newMessage')} onAction={() => { closeOnPhone(); router.push(newMessageHref); }} />
         {data.directs.map((row) => (
-          <ConversationRow key={row.spaceId} row={row} active={isAt(pathname, row.href)} onNavigate={closeOnPhone} />
+          <ConversationRow key={row.spaceId} row={row} data={data} active={isAt(pathname, row.href)} onNavigate={closeOnPhone} />
         ))}
       </SidebarMenu>
       <AddChannelDialog projectId={projectId} open={addOpen} onOpenChange={setAddOpen} />
@@ -147,11 +148,13 @@ export function ProjectSpacesNav({
   );
 }
 
-function ConversationRow({ row, active, onNavigate }: { row: SidebarConversation; active: boolean; onNavigate: () => void }) {
+function ConversationRow({ row, data, active, onNavigate }: { row: SidebarConversation; data: SidebarData; active: boolean; onNavigate: () => void }) {
   const t = useTranslations('channels.sidebar');
   const unread = isUnread(row);
   const Glyph = row.isPrivate ? LockSimpleIcon : HashIcon;
   return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={active} tooltip={row.name} className="text-sidebar-foreground gap-2 px-2">
         <HoverPrefetchLink href={row.href} onClick={onNavigate}>
@@ -170,5 +173,21 @@ function ConversationRow({ row, active, onNavigate }: { row: SidebarConversation
         </HoverPrefetchLink>
       </SidebarMenuButton>
     </SidebarMenuItem>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="min-w-48">
+        <ContextMenuItem disabled={!unread} onSelect={() => data.markRead(row)}>
+          <CheckIcon />
+          {t('markRead')}
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => data.setMuted(row, !row.muted)}>
+          {row.muted ? <BellSimpleIcon /> : <BellSlashIcon />}
+          {row.muted ? t('unmute') : t('mute')}
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => void navigator.clipboard?.writeText(new URL(row.href, window.location.origin).toString())}>
+          <LinkSimpleIcon />
+          {t('copyLink')}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }

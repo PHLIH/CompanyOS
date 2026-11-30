@@ -27998,7 +27998,11 @@
       "unreadCount": "{count, plural, one {# mensagem não lida} other {# mensagens não lidas}}",
       "mentions": "{count, plural, one {# menção} other {# menções}}",
       "agentWorking": "{name} está trabalhando",
-      "agentsWorking": "{name} e {count, plural, one {mais # agente} other {mais # agentes}} estão trabalhando"
+      "agentsWorking": "{name} e {count, plural, one {mais # agente} other {mais # agentes}} estão trabalhando",
+      "markRead": "Marcar como lido",
+      "mute": "Silenciar",
+      "unmute": "Reativar som",
+      "copyLink": "Copiar link"
     },
     "conversation": {
       "tab": "Conversa",

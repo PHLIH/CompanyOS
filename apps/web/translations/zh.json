@@ -27998,7 +27998,11 @@
       "unreadCount": "{count, plural, one {# 条未读消息} other {# 条未读消息}}",
       "mentions": "{count, plural, one {# 条提及} other {# 条提及}}",
       "agentWorking": "{name} 正在处理",
-      "agentsWorking": "{name} 和{count, plural, one {另外 # 个智能体} other {另外 # 个智能体}}正在处理"
+      "agentsWorking": "{name} 和{count, plural, one {另外 # 个智能体} other {另外 # 个智能体}}正在处理",
+      "markRead": "标为已读",
+      "mute": "静音",
+      "unmute": "取消静音",
+      "copyLink": "复制链接"
     },
     "conversation": {
       "tab": "对话",

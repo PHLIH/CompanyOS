@@ -105,6 +105,15 @@ export function useSidebarConversations(projectId: string): SidebarData {
   useChannelStreamOnce(projectId);
   const directory = useChannelDirectory(projectId);
   const overview = useChannelOverview(projectId);
+  const actionsNow = useChannelActions(projectId, { selfUserId: directory.viewerId });
+  const act = useRef(actionsNow);
+  act.current = actionsNow;
+  const markRead = useCallback((row: SidebarConversation) => {
+    if (row.lastSeq > 0 && !row.spaceId.startsWith('agent:')) act.current.markRead.mutate({ spaceId: row.spaceId, input: { seq: row.lastSeq } });
+  }, []);
+  const setMuted = useCallback((row: SidebarConversation, muted: boolean) => {
+    if (!row.spaceId.startsWith('agent:')) act.current.markRead.mutate({ spaceId: row.spaceId, input: { muted } });
+  }, []);
   return useMemo<SidebarData>(() => {
     const bySpace = new Map((overview.data?.spaces ?? []).map((space) => [space.space_id, space]));
     const base = (entry: ChannelOverviewSpace | undefined) => ({
@@ -113,6 +122,7 @@ export function useSidebarConversations(projectId: string): SidebarData {
       muted: entry?.muted ?? false,
       working: (entry?.working_runs ?? []).map((run) => runView(run, directory)),
       lastActivityAt: entry?.last_message_at ?? null,
+      lastSeq: entry?.last_seq ?? 0,
     });
     const agents: SidebarConversation[] = directory.agents
       .filter((agent) => agent.status !== 'off')
@@ -163,11 +173,13 @@ export function useSidebarConversations(projectId: string): SidebarData {
       channels,
       directs,
       inboxUnread: overview.data?.inbox_unread ?? 0,
+      markRead,
+      setMuted,
       ready: directory.ready,
       error: overview.error,
       retry: () => void overview.refetch(),
     };
-  }, [overview.data, overview.error, overview.refetch, directory, projectId]);
+  }, [overview.data, overview.error, overview.refetch, directory, projectId, markRead, setMuted]);
 }
 
 /* ── One conversation ──────────────────────────────────────────────────── */

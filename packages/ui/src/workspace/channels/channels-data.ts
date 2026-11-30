@@ -13,6 +13,8 @@ export interface SidebarConversation extends ConversationSummary {
   paused?: boolean;
   /** A person DM: the other people, for its avatar. */
   people: ChannelAuthor[];
+  /** The newest seq: "Mark as read" moves the read position here. */
+  lastSeq: number;
 }
 
 export interface SidebarData {
@@ -20,6 +22,9 @@ export interface SidebarData {
   channels: SidebarConversation[];
   directs: SidebarConversation[];
   inboxUnread: number;
+  /** Row menu: read, unread and mute a conversation. */
+  markRead: (row: SidebarConversation) => void;
+  setMuted: (row: SidebarConversation, muted: boolean) => void;
   ready: boolean;
   error: unknown;
   retry: () => void;

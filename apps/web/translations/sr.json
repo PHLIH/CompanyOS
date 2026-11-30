@@ -27998,7 +27998,11 @@
       "unreadCount": "{count, plural, one {# непрочитана порука} other {Непрочитаних порука: #}}",
       "mentions": "{count, plural, one {# помињање} other {# помињања}}",
       "agentWorking": "{name} ради",
-      "agentsWorking": "{name} и {count, plural, one {још # агент} other {други агенти (#)}} раде"
+      "agentsWorking": "{name} и {count, plural, one {још # агент} other {други агенти (#)}} раде",
+      "markRead": "Означи као прочитано",
+      "mute": "Утишај",
+      "unmute": "Укључи звук",
+      "copyLink": "Копирај везу"
     },
     "conversation": {
       "tab": "Разговор",
