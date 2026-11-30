@@ -21426,7 +21426,8 @@
       "textf14554abf742": "会话恢复",
       "text9b166fdc8348": "从唤醒已停止的沙盒到其运行时首次响应的时间，以及每个阶段的平均值。",
       "text2c501fc3ba5b": "恢复次数",
-      "text421f441370b1": "阶段（平均）"
+      "text421f441370b1": "阶段（平均）",
+      "text1fcd222d44e6": "可访问此工作区的人和智能体。"
     },
     "publicShareConfirm": {
       "title": "创建公开链接？",
@@ -27966,6 +27967,7 @@
     "changeRole": "更改角色",
     "openAgent": "打开智能体",
     "agentKind": "智能体",
-    "filterAgents": "智能体"
+    "filterAgents": "智能体",
+    "sectionTitle": "此智能体可以做什么"
   }
 }

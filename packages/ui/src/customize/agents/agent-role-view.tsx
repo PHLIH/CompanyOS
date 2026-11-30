@@ -63,7 +63,7 @@ export function AgentRoleView({
 
   return (
     <div className="space-y-8" data-testid="agent-role">
-      <EditorSection title={t('title')} description={t('description')}>
+      <EditorSection title={t('sectionTitle')} description={t('description')}>
         <SettingRow label={t('role')} help={t('roleHelp')}>
           <div className="sm:w-64" data-testid="agent-role-select">
             {isLoading || !accountId ? (
@@ -76,6 +76,7 @@ export function AgentRoleView({
               <RoleSelect
                 scope="project"
                 accountId={accountId}
+                ariaLabel={t('role')}
                 value={mine.value}
                 allowNone
                 noneLabel={t('defaultRole')}

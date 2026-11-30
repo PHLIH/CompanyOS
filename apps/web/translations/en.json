@@ -21472,7 +21472,8 @@
       "textf14554abf742": "Session resume",
       "text9b166fdc8348": "Time from waking a stopped sandbox until its runtime answers, with the average of each phase.",
       "text2c501fc3ba5b": "Resumes",
-      "text421f441370b1": "Phases (avg)"
+      "text421f441370b1": "Phases (avg)",
+      "text1fcd222d44e6": "People and agents with access to this workspace."
     },
     "publicShareConfirm": {
       "title": "Create a public link?",
@@ -27966,6 +27967,7 @@
     "changeRole": "Change role",
     "openAgent": "Open agent",
     "agentKind": "Agent",
-    "filterAgents": "Agents"
+    "filterAgents": "Agents",
+    "sectionTitle": "What this agent can do"
   }
 }

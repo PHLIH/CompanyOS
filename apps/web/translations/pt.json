@@ -21426,7 +21426,8 @@
       "textf14554abf742": "Retomada de sessão",
       "text9b166fdc8348": "Tempo desde o despertar de um sandbox parado até a primeira resposta do runtime, com a média de cada fase.",
       "text2c501fc3ba5b": "Retomadas",
-      "text421f441370b1": "Fases (média)"
+      "text421f441370b1": "Fases (média)",
+      "text1fcd222d44e6": "Pessoas e agentes com acesso a este espaço de trabalho."
     },
     "publicShareConfirm": {
       "title": "Criar um link público?",
@@ -27966,6 +27967,7 @@
     "changeRole": "Alterar função",
     "openAgent": "Abrir agente",
     "agentKind": "Agente",
-    "filterAgents": "Agentes"
+    "filterAgents": "Agentes",
+    "sectionTitle": "O que este agente pode fazer"
   }
 }

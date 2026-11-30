@@ -21426,7 +21426,8 @@
       "textf14554abf742": "Reanudación de sesiones",
       "text9b166fdc8348": "Tiempo desde que se despierta un sandbox detenido hasta que responde su entorno de ejecución, con el promedio de cada fase.",
       "text2c501fc3ba5b": "Reanudaciones",
-      "text421f441370b1": "Fases (promedio)"
+      "text421f441370b1": "Fases (promedio)",
+      "text1fcd222d44e6": "Personas y agentes con acceso a este espacio de trabajo."
     },
     "publicShareConfirm": {
       "title": "¿Crear un enlace público?",
@@ -27966,6 +27967,7 @@
     "changeRole": "Cambiar rol",
     "openAgent": "Abrir agente",
     "agentKind": "Agente",
-    "filterAgents": "Agentes"
+    "filterAgents": "Agentes",
+    "sectionTitle": "Lo que puede hacer este agente"
   }
 }

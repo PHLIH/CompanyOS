@@ -21426,7 +21426,8 @@
       "textf14554abf742": "Reprise de session",
       "text9b166fdc8348": "Temps entre le réveil d'une sandbox arrêtée et la première réponse de son runtime, avec la moyenne de chaque phase.",
       "text2c501fc3ba5b": "Reprises",
-      "text421f441370b1": "Phases (moy.)"
+      "text421f441370b1": "Phases (moy.)",
+      "text1fcd222d44e6": "Personnes et agents ayant accès à cet espace de travail."
     },
     "publicShareConfirm": {
       "title": "Créer un lien public ?",
@@ -27966,6 +27967,7 @@
     "changeRole": "Changer le rôle",
     "openAgent": "Ouvrir l'agent",
     "agentKind": "Agent",
-    "filterAgents": "Agents"
+    "filterAgents": "Agents",
+    "sectionTitle": "Ce que cet agent peut faire"
   }
 }

@@ -6370,7 +6370,8 @@ const catalog = {
       "textccf59f978ef6": "No connector events here yet",
       "text82cbc4a4def0": "Connector events are not set up on this deployment, so no connector can send them yet.",
       "text458ceb31019b": "Connector event triggers",
-      "text27ca9df9dbaa": "Connector event triggers are off"
+      "text27ca9df9dbaa": "Connector event triggers are off",
+      "text1fcd222d44e6": "People and agents with access to this workspace."
     },
     "publicShareConfirm": {
       "title": "Create a public link?",
@@ -11124,7 +11125,8 @@ const catalog = {
     "changeRole": "Change role",
     "openAgent": "Open agent",
     "agentKind": "Agent",
-    "filterAgents": "Agents"
+    "filterAgents": "Agents",
+    "sectionTitle": "What this agent can do"
   }
 };
 

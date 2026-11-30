@@ -21426,7 +21426,8 @@
       "textf14554abf742": "Sitzungsfortsetzung",
       "text9b166fdc8348": "Zeit vom Aufwecken einer gestoppten Sandbox bis zur ersten Antwort ihrer Laufzeit, mit dem Durchschnitt jeder Phase.",
       "text2c501fc3ba5b": "Fortsetzungen",
-      "text421f441370b1": "Phasen (Ø)"
+      "text421f441370b1": "Phasen (Ø)",
+      "text1fcd222d44e6": "Personen und Agenten mit Zugriff auf diesen Workspace."
     },
     "publicShareConfirm": {
       "title": "Öffentlichen Link erstellen?",
@@ -27966,6 +27967,7 @@
     "changeRole": "Rolle ändern",
     "openAgent": "Agent öffnen",
     "agentKind": "Agent",
-    "filterAgents": "Agenten"
+    "filterAgents": "Agenten",
+    "sectionTitle": "Was dieser Agent tun darf"
   }
 }

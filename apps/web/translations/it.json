@@ -21426,7 +21426,8 @@
       "textf14554abf742": "Ripresa della sessione",
       "text9b166fdc8348": "Tempo dal risveglio di una sandbox arrestata fino alla prima risposta del suo runtime, con la media di ogni fase.",
       "text2c501fc3ba5b": "Riprese",
-      "text421f441370b1": "Fasi (media)"
+      "text421f441370b1": "Fasi (media)",
+      "text1fcd222d44e6": "Persone e agenti con accesso a questo workspace."
     },
     "publicShareConfirm": {
       "title": "Creare un link pubblico?",
@@ -27966,6 +27967,7 @@
     "changeRole": "Cambia ruolo",
     "openAgent": "Apri agente",
     "agentKind": "Agente",
-    "filterAgents": "Agenti"
+    "filterAgents": "Agenti",
+    "sectionTitle": "Cosa può fare questo agente"
   }
 }

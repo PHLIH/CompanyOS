@@ -81,6 +81,7 @@ export function WorkspaceAgentRows({
           <MemberTableRow
             key={row.identity.service_account_id}
             onOpen={() => open(row.agentName)}
+            openLabel={row.agentName}
             avatar={<AgentMark slug={row.agentName} />}
             name={row.agentName}
             email={t('agentKind')}

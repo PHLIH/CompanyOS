@@ -15,6 +15,7 @@ export const ACCOUNT_HUB_TRANSLATION_KEYS: Readonly<Record<string, string>> = {
   Members: 'text1044a4c056d0',
   'Name and security for this workspace.': 'text022186f89dba',
   'People with access to this workspace.': 'text9937c618d525',
+  'People and agents with access to this workspace.': 'text1fcd222d44e6',
   Plan: 'textfa8ed0bdabdd',
   'Plan, wallet, and spend for this workspace.': 'text1ff0d2da36a6',
   Workspaces: 'text04e2a9728af7',
