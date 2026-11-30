@@ -83,8 +83,13 @@ function budgetResponse(
 ) {
   const rule = budgetRuleFromRow(row);
   const member = row.subjectUserId ? (emails.get(row.subjectUserId) ?? null) : null;
-  // A member reads the meters of "each member" for themselves only.
-  const top = spend.top?.filter((entry) => viewer.full || rule.per !== 'member' || entry.value === viewer.userId);
+  // `top` names members, sessions, agents and triggers: a manager reads it; a
+  // member reads only their own row of an "each member" budget, and no other.
+  const top = viewer.full
+    ? spend.top
+    : rule.per === 'member'
+      ? spend.top?.filter((entry) => entry.value === viewer.userId)
+      : undefined;
   const subject = budgetSubject(rule);
   return {
     budget_id: row.budgetId,

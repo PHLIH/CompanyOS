@@ -130,11 +130,20 @@ export function perValue(rule: Pick<BudgetRule, 'per'>, filter: SpendFilter): st
 }
 
 /**
+ * Where a `total` budget starts counting: 2026-10-01 00:00 UTC, the first day
+ * the per-budget spend totals cover (gateway_spend_rollup is backfilled from
+ * it, migration 20261130194543980). Every read path of a `total` budget, the
+ * rollup and the log rows alike, starts here, so a total means the same on
+ * each: all spend since spend tracking began.
+ */
+export const SPEND_TRACKING_START = new Date(Date.UTC(2026, 9, 1));
+
+/**
  * The first instant of a budget's current period: the UTC hour, UTC midnight,
- * the Monday of a week, the 1st of a month. `total` starts at the epoch.
+ * the Monday of a week, the 1st of a month. `total`: SPEND_TRACKING_START.
  */
 export function startOfBudgetPeriod(period: Period, now: Date = new Date()): Date {
-  if (period === 'total') return new Date(0);
+  if (period === 'total') return new Date(SPEND_TRACKING_START);
   if (period === 'hour') {
     return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), now.getUTCHours()));
   }

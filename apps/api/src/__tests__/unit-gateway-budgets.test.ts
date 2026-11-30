@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
-import { gatewayBudgets, gatewayRequestLogs, gatewaySpendDaily } from '@kortix/db';
+import { gatewayBudgetRules, gatewayBudgets, gatewayRequestLogs, gatewaySpendDaily } from '@kortix/db';
 import type { AuthedPrincipal } from '@kortix/llm-gateway';
 import type { SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
@@ -46,7 +46,8 @@ mock.module('../shared/db', () => ({
         // The real SQL of both paths runs against PostgreSQL in
         // llm-gateway/gateway-spend-daily.integration.test.ts.
         where: async () => {
-          if (table === gatewayBudgets) return budgetRows;
+          if (table === gatewayBudgets) return budgetRows.map((row, i) => ({ budgetId: row.budgetId ?? `budget-${i}`, createdAt: new Date(i), ...row }));
+          if (table === gatewayBudgetRules) return [];
           if (table !== gatewaySpendDaily && table !== gatewayRequestLogs) {
             throw new Error('unexpected table in mocked db.select().from()');
           }

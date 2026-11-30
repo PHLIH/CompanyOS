@@ -295,3 +295,32 @@ describe('secretMergeRefusal — a person may override, an agent may not', () =>
     expect(refusal?.body.findings).toEqual(scan.findings);
   });
 });
+
+describe('a budget anywhere in kortix.yaml needs the budgets permission', () => {
+  const agents = (budget: string) => `agents:\n  newsletter:\n    prompt: hi\n${budget}`;
+  const triggers = (budget: string) =>
+    `triggers:\n  - slug: digest\n    on: { cron: "0 0 8 * * *" }\n    run: { agent: newsletter, prompt: go }\n${budget}`;
+
+  test('raising an agent budget needs the budgets action, beside the agent action', () => {
+    const required = requiredManifestActions(
+      agents('    budget: { credits: 100, period: day }\n'),
+      agents('    budget: { credits: 100000, period: day }\n'),
+    );
+    expect(required).toContain('project.settings.write');
+    expect(required).toContain('project.agent.write');
+  });
+
+  test('removing a trigger budget, or moving it to another trigger, needs the budgets action', () => {
+    expect(requiredManifestActions(triggers('    budget: { credits: 500 }\n'), triggers(''))).toContain('project.settings.write');
+    const moved = triggers('    budget: { credits: 500 }\n').replace('slug: digest', 'slug: other');
+    expect(requiredManifestActions(triggers('    budget: { credits: 500 }\n'), moved)).toContain('project.settings.write');
+  });
+
+  test('an agent edit that leaves its budget alone does not ask for it', () => {
+    const required = requiredManifestActions(
+      agents('    budget: { credits: 100 }\n'),
+      agents('    budget: { credits: 100 }\n').replace('prompt: hi', 'prompt: hello'),
+    );
+    expect(required).toEqual(['project.agent.write']);
+  });
+});

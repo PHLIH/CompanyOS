@@ -5377,9 +5377,6 @@ export const gatewayBudgetPeriodEnum = kortixSchema.enum('gateway_budget_period'
   'day',
   'week',
   'month',
-  // One UTC clock hour, and all recorded spend (never resets).
-  'hour',
-  'total',
 ]);
 export const gatewayBudgetActionEnum = kortixSchema.enum('gateway_budget_action', [
   'block',
@@ -5398,9 +5395,38 @@ export const gatewayBudgets = kortixSchema.table(
     limitUsd: numeric('limit_usd', { precision: 12, scale: 4 }).notNull(),
     period: gatewayBudgetPeriodEnum('period').default('month').notNull(),
     action: gatewayBudgetActionEnum('action').default('block').notNull(),
-    // Targets narrow the budget to the requests that match ALL of them; null
-    // matches every value. `scope: 'member'` + `subject_user_id` is the member
-    // target. The rules are in apps/api/src/llm-gateway/budget-rules.ts.
+    createdBy: uuid('created_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_gateway_budgets_project').on(table.projectId),
+    index('idx_gateway_budgets_lookup').on(table.projectId, table.scope),
+  ],
+);
+
+/**
+ * Gateway budgets that code before spend controls (2026-11-30) cannot
+ * evaluate: a budget with a target (model, agent, trigger, source, session,
+ * gateway key), an "each" budget (`per`), an `hour` or `total` period, or one
+ * declared in kortix.yaml. Those older API versions read only gateway_budgets
+ * and would count such a row as a whole-workspace budget, so during a rolling
+ * deploy or after a rollback they never see these rows. A plain workspace or
+ * member budget per day, week or month stays in gateway_budgets. The rules are
+ * in apps/api/src/llm-gateway/budget-rules.ts; budget-store.ts picks the table.
+ */
+export const gatewayBudgetRules = kortixSchema.table(
+  'gateway_budget_rules',
+  {
+    budgetId: uuid('budget_id').defaultRandom().primaryKey(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    scope: text('scope').default('project').notNull(),
+    subjectUserId: uuid('subject_user_id'),
+    limitUsd: numeric('limit_usd', { precision: 12, scale: 4 }).notNull(),
+    period: text('period').default('month').notNull(),
+    action: text('action').default('block').notNull(),
     /** The served model as a wire id (`kortix/` stripped). */
     targetModel: text('target_model'),
     /** The session's `agent_name`. */
@@ -5422,13 +5448,18 @@ export const gatewayBudgets = kortixSchema.table(
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    index('idx_gateway_budgets_project').on(table.projectId),
-    index('idx_gateway_budgets_lookup').on(table.projectId, table.scope),
+    index('idx_gateway_budget_rules_project').on(table.projectId),
+    uniqueIndex('idx_gateway_budget_rules_declared')
+      .on(table.projectId, table.declaredKey)
+      .where(sql`${table.declaredKey} is not null`),
+    check('gateway_budget_rules_scope_check', sql`${table.scope} IN ('project', 'member')`),
+    check('gateway_budget_rules_period_check', sql`${table.period} IN ('hour', 'day', 'week', 'month', 'total')`),
+    check('gateway_budget_rules_action_check', sql`${table.action} IN ('block', 'warn')`),
     check(
-      'gateway_budgets_per_check',
+      'gateway_budget_rules_per_check',
       sql`${table.per} IS NULL OR ${table.per} IN ('member', 'session', 'agent', 'trigger', 'model')`,
     ),
-    check('gateway_budgets_origin_check', sql`${table.origin} IN ('runtime', 'declared')`),
+    check('gateway_budget_rules_origin_check', sql`${table.origin} IN ('runtime', 'declared')`),
   ],
 );
 

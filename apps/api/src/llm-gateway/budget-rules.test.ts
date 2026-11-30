@@ -119,8 +119,8 @@ describe('periods', () => {
     expect(budgetPeriodResetsAt('hour', at('2026-12-31T23:30:00Z'))?.toISOString()).toBe('2027-01-01T00:00:00.000Z');
   });
 
-  test('total starts at the epoch and never resets', () => {
-    expect(startOfBudgetPeriod('total', at('2026-11-30T14:00:00Z')).getTime()).toBe(0);
+  test('total starts where spend tracking began (2026-10-01) and never resets', () => {
+    expect(startOfBudgetPeriod('total', at('2026-11-30T14:00:00Z')).toISOString()).toBe('2026-10-01T00:00:00.000Z');
     expect(budgetPeriodResetsAt('total', at('2026-11-30T14:00:00Z'))).toBeNull();
   });
 });

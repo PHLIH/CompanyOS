@@ -443,6 +443,18 @@ describe('handleImageRequest', () => {
     }
   });
 
+  test('a used-up image model budget is a 402 budget_exceeded with its message', async () => {
+    const refusal = new GatewayResolutionError('budget_exceeded', 'Model "codex/gpt-image-2" budget (100 credits/day) is used up. It resets at 00:00 UTC.', 'Raise the budget, choose another model, or wait until it resets.');
+    const { calls, traces, run } = setup({ resolveRoute: async () => { throw refusal; } });
+    const response = await run({ model: 'codex/gpt-image-2', prompt: 'a red cube' });
+    expect(response.status).toBe(402);
+    const body = (await response.json()) as ErrorBody;
+    expect(body.code).toBe('budget_exceeded');
+    expect(body.message).toBe(refusal.message);
+    expect(calls).toHaveLength(0);
+    expect(traces[0]).toMatchObject({ ok: false, status: 402, errorCode: 'budget_exceeded' });
+  });
+
   test('every planned model failing at resolution answers the last model’s own code', async () => {
     const { calls, run } = setup({
       resolveRoute: async () => plan('google/gemini-2.5-flash-image', 'codex/gpt-image-2'),

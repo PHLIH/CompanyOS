@@ -15,9 +15,13 @@ export interface RouteBudgetVerdict {
  * whose budget is used up leaves the chain, so a failover cannot spend past
  * it. A project without such a budget pays one memoized read and no query.
  */
-export async function applyModelBudgets(principal: AuthedPrincipal, route: ModelRoutePlan): Promise<RouteBudgetVerdict> {
+export async function applyModelBudgets(
+  principal: AuthedPrincipal,
+  route: ModelRoutePlan,
+  options: { reserve?: boolean } = {},
+): Promise<RouteBudgetVerdict> {
   if (!principal.projectId || !(await projectHasModelBudgets(principal.projectId))) return { route };
-  const primary = await checkBudget(principal, 'block', { phase: 'model', model: route.primaryModel });
+  const primary = await checkBudget(principal, 'block', { phase: 'model', model: route.primaryModel, reserve: options.reserve });
   if (primary.crossings?.length) {
     const projectId = principal.projectId;
     void import('./budget-alerts')

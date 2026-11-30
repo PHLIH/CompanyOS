@@ -50,9 +50,10 @@ export async function alertBudgetCrossings(projectId: string, crossings: BudgetC
   let sent = 0;
   for (const crossing of crossings) {
     const start = startOfBudgetPeriod(crossing.period);
-    // An "each" budget alerts once per value (each session, agent, ...).
-    const each = crossing.perValue ? `:${crossing.perValue.slice(0, 200)}` : '';
-    const key = `billing:budget-alert:${crossing.budgetId}${each}:${crossing.threshold}:${start.toISOString()}`;
+    // One alert per budget, threshold and period, also for an "each" budget:
+    // the first value to cross is named in it (a session fan-out would
+    // otherwise send one email per session).
+    const key = `billing:budget-alert:${crossing.budgetId}:${crossing.threshold}:${start.toISOString()}`;
     if (handled.has(key)) continue;
     if (handled.size >= HANDLED_MAX) handled.clear();
     handled.add(key);
@@ -93,7 +94,10 @@ async function emailBudgetManagers(projectId: string, crossing: BudgetCrossing):
   const whose = target
     ? `The ${PERIOD_WORD[crossing.period]} ${target.replace(/^Your /, '').replace(/^This session's$/, 'session')} budget in ${projectName}${member ? ` (${member})` : ''}`
     : member ? `${member}'s ${PERIOD_WORD[crossing.period]} budget in ${projectName}` : `The ${PERIOD_WORD[crossing.period]} budget of ${projectName}`;
-  const status = `${whose} is at ${formatUsdAsCredits(crossing.spentUsd)} of ${credits(crossing.limitUsd)} (${Math.floor((crossing.spentUsd / crossing.limitUsd) * 100)}%).`;
+  const first = crossing.perValue && !crossing.label?.includes(`"${crossing.perValue}"`)
+    ? ` The first to reach it: ${crossing.perValue.slice(0, 64)}.`
+    : '';
+  const status = `${whose} is at ${formatUsdAsCredits(crossing.spentUsd)} of ${credits(crossing.limitUsd)} (${Math.floor((crossing.spentUsd / crossing.limitUsd) * 100)}%).${first}`;
   const consequence =
     crossing.action === 'warn'
       ? 'It is a warn-only budget: requests keep running.'

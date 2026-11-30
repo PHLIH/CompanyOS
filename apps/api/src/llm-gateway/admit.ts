@@ -5,7 +5,7 @@ import { logger } from '../lib/logger';
 import { assertLlmBillingActive, authorizeRequest } from './hooks';
 import { resolveCandidates } from './resolution/resolve-candidates';
 import { resolveGatewayRoute } from './routing';
-import { releaseBudgetReservation } from './budgets';
+import { releaseRequestReservations } from './budgets';
 import { applyModelBudgets } from './route-budgets';
 import { getProjectRoutingPolicy } from '../repositories/project-routing-policies';
 import { getProjectGatewayResolution } from '../repositories/project-model-access';
@@ -87,8 +87,8 @@ async function admit(token: unknown, input: unknown) {
     // The budgets that name a model are decided now that the route names it.
     const budgets = await applyModelBudgets(principal, route);
     if (budgets.refusal) {
-      // Return what the admission step reserved: this request never runs.
-      releaseBudgetReservation(principal.projectId, principal.userId, principal.sessionId);
+      // Return what this request's own checks reserved: it never runs.
+      await releaseRequestReservations();
       return done({
         admission: { ok: false as const, status: 402, errorCode: 'budget_exceeded', message: budgets.refusal, principal },
       });

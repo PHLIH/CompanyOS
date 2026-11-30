@@ -27267,7 +27267,7 @@
     "lineTotal": "{spent} од {limit} кредита укупно",
     "perHour": "по сату",
     "perTotal": "укупно",
-    "neverResets": "Никад се не ресетује",
+    "neverResets": "Од 1. окт. 2026. · никад се не ресетује",
     "targetAgent": "Агент „{name}“",
     "targetTrigger": "Окидач „{name}“",
     "targetModel": "Модел „{name}“",

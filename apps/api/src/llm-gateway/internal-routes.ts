@@ -270,7 +270,11 @@ export function createInternalGatewayRoutes() {
     try {
       const routed = await resolveGatewayRoute(principal as AuthedPrincipal, input as ModelRouteInput);
       // The budgets that name a model, as /admit decides them (route-budgets.ts).
-      const { route, refusal } = await applyModelBudgets(principal as AuthedPrincipal, routed);
+      // No reservation: the gateway retries this call, and nothing would
+      // release a retry's reservation. On this legacy path (a gateway without
+      // /admit) the overshoot of a model budget is bounded by the requests in
+      // flight at once, each by its own cost.
+      const { route, refusal } = await applyModelBudgets(principal as AuthedPrincipal, routed, { reserve: false });
       if (refusal) {
         return c.json({
           route: null,

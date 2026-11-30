@@ -1371,7 +1371,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `budgets[].credits` | number | required | The most credits the matching requests may spend in one period. A number above 0. |
-| `budgets[].period` | `hour`, `day`, `week`, `month`, `total` | `month` | The UTC calendar period the spend counts in: `hour`, `day`, `week` (from Monday), `month`, or `total` (never resets). |
+| `budgets[].period` | `hour`, `day`, `week`, `month`, `total` | `month` | The UTC calendar period the spend counts in: `hour`, `day`, `week` (from Monday), `month`, or `total` (all spend since 2026-10-01, never resets). |
 | `budgets[].action` | `block`, `warn` | `block` | `block`: when the limit is used up, the gateway refuses requests with `402` `budget_exceeded` until the period resets. `warn`: requests continue. Both email the workspace owners, admins and managers at 80% and at 100%. |
 | `budgets[].model` | string | — | Count only requests that this model served. `kortix/<id>` and `<id>` are the same model. |
 | `budgets[].agent` | string | — | Count only sessions of this agent. An agent this file does not declare is a warning. |
@@ -1490,7 +1490,8 @@ A budget is a limit in credits for one period. It counts the requests that match
 | Gateway key | — (runtime only) | Requests with one gateway key. |
 
 - **`per`** makes an "each" budget: the limit applies to each member, session, agent, trigger or model separately. `per: session` with `credits: 500` stops any one session at 500 credits. A `per` cannot repeat a target of the same name: `agent: newsletter` with `per: agent` is an error.
-- **`period`** is a UTC calendar period: `hour`, `day`, `week` (from Monday), `month` (the default), or `total`, which never resets.
+- **`period`** is a UTC calendar period: `hour`, `day`, `week` (from Monday), `month` (the default), or `total`, which never resets. `total` counts all spend since 2026-10-01 00:00 UTC, when per-budget spend tracking began.
+- Claude subscription models (`claude-agent/<id>`) run through Claude Code on your Claude account and are not checked against budgets.
 - **`action: block`** (the default) refuses requests once the limit is used up. The gateway answers `402` with `code` `budget_exceeded` and a message that names the budget, such as `Agent "newsletter" budget (2,000 credits/day) is used up. It resets at 00:00 UTC.` **`action: warn`** lets requests continue.
 - Workspace owners, admins and managers get an email at 80% and at 100% of every budget.
 - A workspace holds at most 100 budgets.
@@ -1512,6 +1513,9 @@ A budget or an allowed-models list in kortix.yaml is declared: the file owns it.
 - Edit the file to change one. Remove an entry to remove its budget. Remove `models.allowed` to allow every model again.
 - A budget's identity is its targets, `per`, `period` and `action`. A new `credits` value changes only the limit of the same budget.
 - Budgets and allowed models set outside the file stay as they are.
+- An invalid `budgets` entry, `budget:` shorthand or `models.allowed` changes nothing: the budgets and the list the file applied before stay, and the sync reports the error. Fix the file to apply it.
+- Deleting kortix.yaml removes its budgets and its allowed models.
+- A change to any budget in the file, a `budget:` on an agent or a trigger included, needs the permission that a `budgets` change needs (`workspace.settings.write`).
 
 `kortix validate` checks each budget: `credits` above 0, known keys and values, no `per` that repeats a target, and no two budgets with the same targets, `per`, `period` and `action`. An `agent` that the file does not declare is a warning. A running workspace drops an invalid `budgets` entry, turns off an agent or a trigger whose `budget` is invalid, and allows every model when `models` is invalid.
 

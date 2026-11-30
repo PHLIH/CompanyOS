@@ -10627,7 +10627,7 @@ const catalog = {
     "lineTotal": "{spent} of {limit} credits in total",
     "perHour": "per hour",
     "perTotal": "in total",
-    "neverResets": "Never resets",
+    "neverResets": "Since Oct 1, 2026 · never resets",
     "targetAgent": "Agent “{name}”",
     "targetTrigger": "Trigger “{name}”",
     "targetModel": "Model “{name}”",

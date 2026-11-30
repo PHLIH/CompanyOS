@@ -650,7 +650,7 @@ function budgetEntrySchema(fixed?: 'agent' | 'trigger'): JsonSchemaFragment {
       type: 'string',
       enum: [...BUDGET_PERIODS],
       default: 'month',
-      description: 'The UTC calendar period the spend counts in: `hour`, `day`, `week` (from Monday), `month`, or `total` (never resets).',
+      description: 'The UTC calendar period the spend counts in: `hour`, `day`, `week` (from Monday), `month`, or `total` (all spend since 2026-10-01, never resets).',
     },
     action: {
       type: 'string',

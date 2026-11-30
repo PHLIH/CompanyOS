@@ -29,6 +29,7 @@ mock.module('./budgets', () => ({
   checkBudget: async () => ({ exceeded: false }),
   releaseBudgetReservation: () => {},
   projectHasModelBudgets: async () => false,
+  releaseRequestReservations: async () => {},
 }));
 const usageEvents: unknown[] = [];
 const actualHooks = await import('./hooks');

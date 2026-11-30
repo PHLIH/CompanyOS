@@ -7,7 +7,7 @@
 // worker inherits its parent's trigger); settling a day recomputes it; and
 // checkBudget refuses with the budget's own words.
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
-import { gatewayBudgets, gatewayRequestLogs, gatewaySpendRollup, gatewaySpendRollupPendingDays, projectSessions } from '@kortix/db';
+import { gatewayBudgetRules, gatewayRequestLogs, gatewaySpendRollup, gatewaySpendRollupPendingDays, projectSessions } from '@kortix/db';
 import { and, eq, sql } from 'drizzle-orm';
 
 const confirmed = Boolean(
@@ -184,7 +184,7 @@ withDb('gateway_spend_rollup and targeted budgets', () => {
       userId,
       sessionId: sid(project, session),
     });
-    await db.insert(gatewayBudgets).values([
+    await db.insert(gatewayBudgetRules).values([
       // 1.85 spent today by the newsletter agent: used up.
       { projectId: project.project_id, scope: 'project', limitUsd: '1.5', period: 'day', action: 'block', targetAgent: 'newsletter' },
       // Each session at most 1.0 today: the trigger session spent 0.75.

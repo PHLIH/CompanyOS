@@ -203,6 +203,11 @@ export function requiredManifestActions(baseText: string | null, headText: strin
   // Moving an agent onto another environment can change what its sandbox reaches.
   if (agentFieldChanged(before.agents, after.agents, 'environment')) required.add('project.sandbox.write');
   if (keysRemoved(before.skills, after.skills)) required.add('project.agent.write');
+  // A budget anywhere in the file (an agent's or a trigger's `budget:`) needs
+  // what a top-level `budgets` change needs.
+  if (agentFieldChanged(before.agents, after.agents, 'budget') || triggerBudgetsChanged(before.triggers, after.triggers)) {
+    required.add(SECTION_ACTION.get('budgets') ?? UNLISTED_SECTION_ACTION);
+  }
   const was = triggersByKey(before.triggers);
   const now = triggersByKey(after.triggers);
   for (const [key, value] of now) {
@@ -211,6 +216,18 @@ export function requiredManifestActions(baseText: string | null, headText: strin
   }
   for (const key of was.keys()) if (!now.has(key)) required.add('project.trigger.delete');
   return MANIFEST_WRITE_ACTIONS.filter((action) => required.has(action));
+}
+
+/** Does any trigger's `budget:` differ, a trigger added or removed with one included? */
+function triggerBudgetsChanged(before: unknown, after: unknown): boolean {
+  const budgetsOf = (triggers: unknown): string[] =>
+    (Array.isArray(triggers) ? triggers : [])
+      .filter((entry): entry is Record<string, unknown> => !!entry && typeof entry === 'object')
+      .filter((entry) => entry.budget !== undefined && entry.budget !== null)
+      // The trigger it belongs to is part of it: moving a budget retargets it.
+      .map((entry) => canonicalJson([entry.slug ?? entry.name ?? null, entry.budget]))
+      .sort();
+  return canonicalJson(budgetsOf(before)) !== canonicalJson(budgetsOf(after));
 }
 
 /** Does `after` lack a key `before` has? A `skills` registry is a map (or a list of names). */

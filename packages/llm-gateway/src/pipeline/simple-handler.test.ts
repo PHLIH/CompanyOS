@@ -201,6 +201,31 @@ describe('simple gateway pipeline', () => {
     expect(errors.join(' ')).toContain('admission');
   });
 
+  test('a used-up model budget from the route step is a 402 budget_exceeded, not a retryable 502', async () => {
+    const usage: UsageEvent[] = [];
+    const traces: GatewayTrace[] = [];
+    const message = 'Model "requested-model" budget (100 credits/day) is used up. It resets at 00:00 UTC.';
+    const response = await handleChatCompletions(
+      {
+        hooks: {
+          ...hooks(usage, traces),
+          resolveRoute: async () => {
+            throw new GatewayResolutionError('budget_exceeded', message, 'Raise the budget, choose another model, or wait until it resets.');
+          },
+        },
+        logger: { info() {}, warn() {}, error() {} },
+        fetchImpl: async () => new Response('{}', { status: 200 }),
+      },
+      { authorization: 'Bearer token', rawBody: JSON.stringify({ model: 'requested-model', messages: [{ role: 'user', content: 'hi' }] }) },
+    );
+    expect(response.status).toBe(402);
+    const body = (await response.json()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe('budget_exceeded');
+    expect(body.error.message).toBe(message);
+    expect(response.headers.get('retry-after')).toBeNull();
+    expect(traces.at(-1)?.status).toBe(402);
+  });
+
   test('dispatches once and passes a provider 503 through without fallback or retry', async () => {
     const usage: UsageEvent[] = [];
     const traces: GatewayTrace[] = [];

@@ -1,5 +1,5 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
-import { gatewayApiKeys, gatewayBudgets, projectSessions } from '@kortix/db';
+import { and, eq, sql } from 'drizzle-orm';
+import { gatewayApiKeys, gatewayBudgetRules, gatewayBudgets, projectSessions } from '@kortix/db';
 import { db } from '../shared/db';
 import {
   BUDGET_PER,
@@ -11,11 +11,43 @@ import {
 } from './budget-rules';
 import { toWireModel } from './resolution/effective';
 
-// Reads and writes of gateway_budgets for the REST routes and the kortix.yaml
-// sync. Declared budgets (origin 'declared') change only through kortix.yaml.
+// Reads and writes of the gateway budgets for the REST routes and the
+// kortix.yaml sync. Two tables hold them:
+//
+//   gateway_budgets       a plain workspace or member budget per day, week or
+//                         month, made at runtime: the only shape API code from
+//                         before spend controls can evaluate.
+//   gateway_budget_rules  everything else: a target, `per`, `hour`/`total`,
+//                         or a kortix.yaml declaration.
+//
+// Older API code reads gateway_budgets only, so during a rolling deploy or
+// after a rollback it never counts a targeted row as a whole-workspace limit.
+// A write that changes a budget's shape moves it between the tables and keeps
+// its id. Declared budgets (origin 'declared') change only through kortix.yaml.
 
 export const MAX_BUDGETS_PER_PROJECT = 100;
-export type BudgetRow = typeof gatewayBudgets.$inferSelect;
+
+/** One budget, from either table, in one shape. */
+export interface BudgetRow {
+  budgetId: string;
+  projectId: string;
+  scope: string;
+  subjectUserId: string | null;
+  limitUsd: string;
+  period: string;
+  action: string;
+  targetModel: string | null;
+  targetAgent: string | null;
+  targetTrigger: string | null;
+  targetSource: string | null;
+  targetSessionId: string | null;
+  targetKeyId: string | null;
+  per: string | null;
+  origin: string;
+  declaredKey: string | null;
+  createdBy: string | null;
+  createdAt: Date;
+}
 
 /** A budget's definition as the API and kortix.yaml describe it. */
 export interface BudgetDefinition {
@@ -39,10 +71,21 @@ export class BudgetError extends Error {
   }
 }
 
+const DECLARED = 'This budget is declared in kortix.yaml. Change or remove it there.';
+
 const clean = (value: string | null | undefined): string | null => {
   const trimmed = typeof value === 'string' ? value.trim() : '';
   return trimmed ? trimmed : null;
 };
+
+/** Older API code can evaluate this budget: it may live in gateway_budgets. */
+export function isLegacyShape(definition: BudgetDefinition, origin: 'runtime' | 'declared' = 'runtime'): boolean {
+  return origin === 'runtime'
+    && definition.per === null
+    && (definition.period === 'day' || definition.period === 'week' || definition.period === 'month')
+    && [definition.model, definition.agent, definition.trigger, definition.source, definition.sessionId, definition.keyId]
+      .every((target) => target === null);
+}
 
 /** Normalize a definition: trimmed targets, the model as a wire id. Throws BudgetError on a contradiction. */
 export function normalizeBudgetDefinition(input: BudgetDefinition): BudgetDefinition {
@@ -89,7 +132,17 @@ async function assertTargetsInProject(projectId: string, definition: BudgetDefin
   }
 }
 
-function columns(definition: BudgetDefinition) {
+function legacyColumns(definition: BudgetDefinition) {
+  return {
+    scope: definition.scope,
+    subjectUserId: definition.subjectUserId,
+    limitUsd: String(definition.limitUsd),
+    period: definition.period as 'day' | 'week' | 'month',
+    action: definition.action,
+  };
+}
+
+function ruleColumns(definition: BudgetDefinition) {
   return {
     scope: definition.scope,
     subjectUserId: definition.subjectUserId,
@@ -125,33 +178,77 @@ export function budgetDefinitionOf(row: BudgetRow): BudgetDefinition {
   };
 }
 
-const isNull = (column: Parameters<typeof eq>[0], value: string | null) =>
-  value === null ? sql`${column} is null` : eq(column, value);
+function fromLegacy(row: typeof gatewayBudgets.$inferSelect): BudgetRow {
+  return {
+    budgetId: row.budgetId,
+    projectId: row.projectId,
+    scope: row.scope,
+    subjectUserId: row.subjectUserId,
+    limitUsd: row.limitUsd,
+    period: row.period,
+    action: row.action,
+    targetModel: null,
+    targetAgent: null,
+    targetTrigger: null,
+    targetSource: null,
+    targetSessionId: null,
+    targetKeyId: null,
+    per: null,
+    origin: 'runtime',
+    declaredKey: null,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt,
+  };
+}
 
-/** A project's budgets. `onlyFor`: a viewer who sees only budgets of no member or of themselves. */
+/** Every budget of a project, both tables. `onlyFor`: a viewer who sees only budgets of no member or of themselves. */
 export async function listBudgets(projectId: string, onlyFor: string | null = null): Promise<BudgetRow[]> {
-  return db
-    .select()
-    .from(gatewayBudgets)
-    .where(
-      and(
-        eq(gatewayBudgets.projectId, projectId),
-        onlyFor === null
-          ? undefined
-          : sql`(${gatewayBudgets.subjectUserId} is null or ${gatewayBudgets.subjectUserId} = ${onlyFor})`,
-      ),
-    )
-    .orderBy(gatewayBudgets.createdAt);
+  const visible = (column: typeof gatewayBudgets.subjectUserId | typeof gatewayBudgetRules.subjectUserId) =>
+    onlyFor === null ? undefined : sql`(${column} is null or ${column} = ${onlyFor})`;
+  const [legacy, rules] = await Promise.all([
+    db.select().from(gatewayBudgets).where(and(eq(gatewayBudgets.projectId, projectId), visible(gatewayBudgets.subjectUserId))),
+    db.select().from(gatewayBudgetRules).where(and(eq(gatewayBudgetRules.projectId, projectId), visible(gatewayBudgetRules.subjectUserId))),
+  ]);
+  return [...legacy.map(fromLegacy), ...(rules as BudgetRow[])]
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 }
 
 async function assertRoom(projectId: string): Promise<void> {
-  const [row] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(gatewayBudgets)
-    .where(eq(gatewayBudgets.projectId, projectId));
-  if ((row?.n ?? 0) >= MAX_BUDGETS_PER_PROJECT) {
+  const [row] = await db.execute<{ n: number }>(sql`
+    select (select count(*) from kortix.gateway_budgets where project_id = ${projectId})
+         + (select count(*) from kortix.gateway_budget_rules where project_id = ${projectId}) as n`);
+  if (Number(row?.n ?? 0) >= MAX_BUDGETS_PER_PROJECT) {
     throw new BudgetError(400, `A workspace has at most ${MAX_BUDGETS_PER_PROJECT} budgets.`, 'too_many_budgets');
   }
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Write `definition` as budget `budgetId` into the table its shape belongs to (the other table loses it). */
+async function store(
+  tx: Tx,
+  projectId: string,
+  budgetId: string | null,
+  definition: BudgetDefinition,
+  meta: { createdBy: string | null; createdAt?: Date },
+): Promise<string> {
+  if (budgetId) {
+    await tx.delete(gatewayBudgets).where(and(eq(gatewayBudgets.budgetId, budgetId), eq(gatewayBudgets.projectId, projectId)));
+    await tx.delete(gatewayBudgetRules).where(and(eq(gatewayBudgetRules.budgetId, budgetId), eq(gatewayBudgetRules.projectId, projectId)));
+  }
+  const keep = { ...(budgetId ? { budgetId } : {}), ...(meta.createdAt ? { createdAt: meta.createdAt } : {}), updatedAt: new Date() };
+  if (isLegacyShape(definition)) {
+    const [row] = await tx
+      .insert(gatewayBudgets)
+      .values({ projectId, ...legacyColumns(definition), createdBy: meta.createdBy, ...keep })
+      .returning({ budgetId: gatewayBudgets.budgetId });
+    return row!.budgetId;
+  }
+  const [row] = await tx
+    .insert(gatewayBudgetRules)
+    .values({ projectId, ...ruleColumns(definition), createdBy: meta.createdBy, ...keep })
+    .returning({ budgetId: gatewayBudgetRules.budgetId });
+  return row!.budgetId;
 }
 
 /** Create a runtime budget. */
@@ -159,23 +256,28 @@ export async function createBudget(projectId: string, input: BudgetDefinition, c
   const definition = normalizeBudgetDefinition(input);
   await assertTargetsInProject(projectId, definition);
   await assertRoom(projectId);
-  const [row] = await db
-    .insert(gatewayBudgets)
-    .values({ projectId, ...columns(definition), createdBy })
-    .returning({ budgetId: gatewayBudgets.budgetId });
-  return row!.budgetId;
+  return db.transaction((tx) => store(tx, projectId, null, definition, { createdBy }));
 }
 
-async function runtimeBudget(projectId: string, budgetId: string): Promise<BudgetRow> {
-  const [row] = await db
+async function findBudget(projectId: string, budgetId: string): Promise<BudgetRow | null> {
+  const [legacy] = await db
     .select()
     .from(gatewayBudgets)
     .where(and(eq(gatewayBudgets.budgetId, budgetId), eq(gatewayBudgets.projectId, projectId)))
     .limit(1);
+  if (legacy) return fromLegacy(legacy);
+  const [rule] = await db
+    .select()
+    .from(gatewayBudgetRules)
+    .where(and(eq(gatewayBudgetRules.budgetId, budgetId), eq(gatewayBudgetRules.projectId, projectId)))
+    .limit(1);
+  return (rule as BudgetRow | undefined) ?? null;
+}
+
+async function runtimeBudget(projectId: string, budgetId: string): Promise<BudgetRow> {
+  const row = await findBudget(projectId, budgetId);
   if (!row) throw new BudgetError(404, 'Budget not found.', 'budget_not_found');
-  if (row.origin === 'declared') {
-    throw new BudgetError(409, 'This budget is declared in kortix.yaml. Change or remove it there.', 'budget_declared');
-  }
+  if (row.origin === 'declared') throw new BudgetError(409, DECLARED, 'budget_declared');
   return row;
 }
 
@@ -188,52 +290,45 @@ export async function updateBudget(projectId: string, budgetId: string, patch: P
   }
   const definition = normalizeBudgetDefinition(merged);
   await assertTargetsInProject(projectId, definition);
-  await db
-    .update(gatewayBudgets)
-    .set({ ...columns(definition), updatedAt: new Date() })
-    .where(eq(gatewayBudgets.budgetId, budgetId));
+  await db.transaction((tx) => store(tx, projectId, budgetId, definition, { createdBy: row.createdBy, createdAt: row.createdAt }));
+}
+
+/** Same scope, member, targets and `per`: the identity a PUT without an id matches (the period is not part of it). */
+function sameSignature(row: BudgetRow, definition: BudgetDefinition): boolean {
+  const stored = budgetDefinitionOf(row);
+  return stored.scope === definition.scope
+    && stored.subjectUserId === definition.subjectUserId
+    && stored.model === definition.model
+    && stored.agent === definition.agent
+    && stored.trigger === definition.trigger
+    && stored.source === definition.source
+    && stored.sessionId === definition.sessionId
+    && stored.keyId === definition.keyId
+    && stored.per === definition.per;
 }
 
 /**
  * The PUT without a budget id (the original contract): update the runtime
  * budget with the same scope, member, targets and `per`, else create one. The
- * period is not part of the match, as before targets existed.
+ * period is not part of the match, as before targets existed. A declared
+ * budget with that identity answers 409: kortix.yaml owns it.
  */
 export async function upsertBudget(projectId: string, input: BudgetDefinition, createdBy: string): Promise<string> {
   const definition = normalizeBudgetDefinition(input);
-  const b = gatewayBudgets;
-  const [existing] = await db
-    .select({ id: b.budgetId })
-    .from(b)
-    .where(
-      and(
-        eq(b.projectId, projectId),
-        eq(b.origin, 'runtime'),
-        eq(b.scope, definition.scope),
-        isNull(b.subjectUserId, definition.subjectUserId),
-        isNull(b.targetModel, definition.model),
-        isNull(b.targetAgent, definition.agent),
-        isNull(b.targetTrigger, definition.trigger),
-        isNull(b.targetSource, definition.source),
-        isNull(b.targetSessionId, definition.sessionId),
-        isNull(b.targetKeyId, definition.keyId),
-        isNull(b.per, definition.per),
-      ),
-    )
-    .limit(1);
-  if (!existing) return createBudget(projectId, definition, createdBy);
+  const matches = (await listBudgets(projectId)).filter((row) => sameSignature(row, definition));
+  const runtime = matches.find((row) => row.origin !== 'declared');
+  if (!runtime && matches.length) throw new BudgetError(409, DECLARED, 'budget_declared');
+  if (!runtime) return createBudget(projectId, definition, createdBy);
   await assertTargetsInProject(projectId, definition);
-  await db
-    .update(b)
-    .set({ ...columns(definition), updatedAt: new Date() })
-    .where(eq(b.budgetId, existing.id));
-  return existing.id;
+  await db.transaction((tx) => store(tx, projectId, runtime.budgetId, definition, { createdBy: runtime.createdBy, createdAt: runtime.createdAt }));
+  return runtime.budgetId;
 }
 
 /** Delete one runtime budget. */
 export async function deleteBudget(projectId: string, budgetId: string): Promise<void> {
   await runtimeBudget(projectId, budgetId);
   await db.delete(gatewayBudgets).where(and(eq(gatewayBudgets.budgetId, budgetId), eq(gatewayBudgets.projectId, projectId)));
+  await db.delete(gatewayBudgetRules).where(and(eq(gatewayBudgetRules.budgetId, budgetId), eq(gatewayBudgetRules.projectId, projectId)));
 }
 
 /** A kortix.yaml budget: its identity in the file and its definition. */
@@ -243,38 +338,39 @@ export interface DeclaredBudget {
 }
 
 /**
- * Make the project's declared budgets exactly `declared`: update the ones
- * whose key stays (their id, and so their alert history, stays too), insert
- * the new ones, delete the ones the file no longer has. Runtime budgets are
+ * Make the project's declared budgets exactly `declared`: upsert each by its
+ * key (an existing one keeps its id, and so its alert history; the unique
+ * index on (project_id, declared_key) makes two concurrent syncs converge on
+ * one row), delete the ones the file no longer has. Runtime budgets are
  * untouched. One transaction. Returns the counts.
  */
 export async function reconcileDeclaredBudgets(
   projectId: string,
   declared: readonly DeclaredBudget[],
-): Promise<{ inserted: number; updated: number; deleted: number }> {
+): Promise<{ upserted: number; deleted: number }> {
   return db.transaction(async (tx) => {
-    const b = gatewayBudgets;
-    const existing = await tx
-      .select({ id: b.budgetId, key: b.declaredKey })
-      .from(b)
-      .where(and(eq(b.projectId, projectId), eq(b.origin, 'declared')));
-    const byKey = new Map(existing.map((row) => [row.key ?? '', row.id]));
-    const keep = new Set<string>();
-    let inserted = 0;
-    let updated = 0;
+    const r = gatewayBudgetRules;
     for (const { key, definition } of declared) {
-      const id = byKey.get(key);
-      if (id) {
-        keep.add(id);
-        await tx.update(b).set({ ...columns(definition), updatedAt: new Date() }).where(eq(b.budgetId, id));
-        updated += 1;
-      } else {
-        await tx.insert(b).values({ projectId, ...columns(definition), origin: 'declared', declaredKey: key });
-        inserted += 1;
-      }
+      const columns = ruleColumns(definition);
+      await tx
+        .insert(r)
+        .values({ projectId, ...columns, origin: 'declared', declaredKey: key })
+        .onConflictDoUpdate({
+          target: [r.projectId, r.declaredKey],
+          targetWhere: sql`${r.declaredKey} is not null`,
+          set: { ...columns, origin: 'declared', updatedAt: new Date() },
+        });
     }
-    const stale = existing.filter((row) => !keep.has(row.id)).map((row) => row.id);
-    if (stale.length) await tx.delete(b).where(inArray(b.budgetId, stale));
-    return { inserted, updated, deleted: stale.length };
+    const keys = declared.map((entry) => entry.key);
+    const stale = await tx
+      .delete(r)
+      .where(and(
+        eq(r.projectId, projectId),
+        eq(r.origin, 'declared'),
+        keys.length ? sql`${r.declaredKey} not in (${sql.join(keys.map((k) => sql`${k}`), sql`, `)})` : undefined,
+      ))
+      .returning({ id: r.budgetId });
+    return { upserted: declared.length, deleted: stale.length };
   });
 }
+

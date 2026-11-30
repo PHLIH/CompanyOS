@@ -1,5 +1,5 @@
 {
-  "id": "595c9acc-2dfc-4245-9f52-adb452b14a4e",
+  "id": "d3102d57-2646-4059-83be-5e5d358fed2b",
   "prevId": "c2a88fa4-3715-470d-940b-862ff9894b27",
   "version": "7",
   "dialect": "postgresql",
@@ -16927,8 +16927,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "kortix.gateway_budgets": {
-      "name": "gateway_budgets",
+    "kortix.gateway_budget_rules": {
+      "name": "gateway_budget_rules",
       "schema": "kortix",
       "columns": {
         "budget_id": {
@@ -16946,10 +16946,10 @@
         },
         "scope": {
           "name": "scope",
-          "type": "gateway_budget_scope",
-          "typeSchema": "kortix",
+          "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'project'"
         },
         "subject_user_id": {
           "name": "subject_user_id",
@@ -16965,16 +16965,14 @@
         },
         "period": {
           "name": "period",
-          "type": "gateway_budget_period",
-          "typeSchema": "kortix",
+          "type": "text",
           "primaryKey": false,
           "notNull": true,
           "default": "'month'"
         },
         "action": {
           "name": "action",
-          "type": "gateway_budget_action",
-          "typeSchema": "kortix",
+          "type": "text",
           "primaryKey": false,
           "notNull": true,
           "default": "'block'"
@@ -17056,6 +17054,161 @@
         }
       },
       "indexes": {
+        "idx_gateway_budget_rules_project": {
+          "name": "idx_gateway_budget_rules_project",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_gateway_budget_rules_declared": {
+          "name": "idx_gateway_budget_rules_declared",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "declared_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"kortix\".\"gateway_budget_rules\".\"declared_key\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "gateway_budget_rules_project_id_projects_project_id_fk": {
+          "name": "gateway_budget_rules_project_id_projects_project_id_fk",
+          "tableFrom": "gateway_budget_rules",
+          "tableTo": "projects",
+          "schemaTo": "kortix",
+          "columnsFrom": [
+            "project_id"
+          ],
+          "columnsTo": [
+            "project_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "gateway_budget_rules_scope_check": {
+          "name": "gateway_budget_rules_scope_check",
+          "value": "\"kortix\".\"gateway_budget_rules\".\"scope\" IN ('project', 'member')"
+        },
+        "gateway_budget_rules_period_check": {
+          "name": "gateway_budget_rules_period_check",
+          "value": "\"kortix\".\"gateway_budget_rules\".\"period\" IN ('hour', 'day', 'week', 'month', 'total')"
+        },
+        "gateway_budget_rules_action_check": {
+          "name": "gateway_budget_rules_action_check",
+          "value": "\"kortix\".\"gateway_budget_rules\".\"action\" IN ('block', 'warn')"
+        },
+        "gateway_budget_rules_per_check": {
+          "name": "gateway_budget_rules_per_check",
+          "value": "\"kortix\".\"gateway_budget_rules\".\"per\" IS NULL OR \"kortix\".\"gateway_budget_rules\".\"per\" IN ('member', 'session', 'agent', 'trigger', 'model')"
+        },
+        "gateway_budget_rules_origin_check": {
+          "name": "gateway_budget_rules_origin_check",
+          "value": "\"kortix\".\"gateway_budget_rules\".\"origin\" IN ('runtime', 'declared')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "kortix.gateway_budgets": {
+      "name": "gateway_budgets",
+      "schema": "kortix",
+      "columns": {
+        "budget_id": {
+          "name": "budget_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scope": {
+          "name": "scope",
+          "type": "gateway_budget_scope",
+          "typeSchema": "kortix",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subject_user_id": {
+          "name": "subject_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "limit_usd": {
+          "name": "limit_usd",
+          "type": "numeric(12, 4)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "period": {
+          "name": "period",
+          "type": "gateway_budget_period",
+          "typeSchema": "kortix",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'month'"
+        },
+        "action": {
+          "name": "action",
+          "type": "gateway_budget_action",
+          "typeSchema": "kortix",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'block'"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
         "idx_gateway_budgets_project": {
           "name": "idx_gateway_budgets_project",
           "columns": [
@@ -17112,16 +17265,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "gateway_budgets_per_check": {
-          "name": "gateway_budgets_per_check",
-          "value": "\"kortix\".\"gateway_budgets\".\"per\" IS NULL OR \"kortix\".\"gateway_budgets\".\"per\" IN ('member', 'session', 'agent', 'trigger', 'model')"
-        },
-        "gateway_budgets_origin_check": {
-          "name": "gateway_budgets_origin_check",
-          "value": "\"kortix\".\"gateway_budgets\".\"origin\" IN ('runtime', 'declared')"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "kortix.gateway_idempotency_replays": {
@@ -38641,9 +38785,7 @@
       "values": [
         "day",
         "week",
-        "month",
-        "hour",
-        "total"
+        "month"
       ]
     },
     "kortix.gateway_budget_scope": {

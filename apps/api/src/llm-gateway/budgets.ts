@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
-import { gatewayBudgets, gatewayRequestLogs, gatewaySpendDaily, gatewaySpendPendingDays, projectSessions } from '@kortix/db';
+import { gatewayRequestLogs, gatewaySpendDaily, gatewaySpendPendingDays, projectSessions } from '@kortix/db';
 import type { AuthedPrincipal } from '@kortix/llm-gateway';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../shared/db';
@@ -23,6 +23,7 @@ import {
 } from './budget-rules';
 import { type SpendDimension, spendByDimension, spendFor } from './budget-spend';
 import { toWireModel } from './resolution/effective';
+import { listBudgets } from './budget-store';
 
 export type { Period } from './budget-rules';
 export { budgetPeriodResetsAt, startOfBudgetPeriod } from './budget-rules';
@@ -327,12 +328,36 @@ function dropReservation(key: string, reservation: Reservation): void {
   else reservationsByKey.set(key, rest);
 }
 
-function recordAdmission(print: string, taken: Array<[string, Reservation]>): void {
-  if (!taken.length) return;
+type Admission = { expiresAt: number; taken: Array<[string, Reservation]> };
+
+function recordAdmission(print: string, taken: Array<[string, Reservation]>): Admission | null {
+  if (!taken.length) return null;
   const now = Date.now();
   const list = (admissionsByFingerprint.get(print) ?? []).filter((a) => a.expiresAt > now);
-  list.push({ expiresAt: now + RESERVATION_TTL_MS, taken });
+  const admission = { expiresAt: now + RESERVATION_TTL_MS, taken };
+  list.push(admission);
   admissionsByFingerprint.set(print, list);
+  return admission;
+}
+
+/** The admissions this request took, shared by its checks through the request memo. */
+function requestAdmissions(): Promise<Array<{ print: string; admission: Admission }>> {
+  return memoInRequest('gateway-budget-admissions', async () => []);
+}
+
+/**
+ * Return exactly the reservations this request's own checks took (never
+ * another in-flight request's): for a request refused after admission, at the
+ * route step. Outside a request memo there is nothing to return.
+ */
+export async function releaseRequestReservations(): Promise<void> {
+  const mine = await requestAdmissions();
+  for (const { print, admission } of mine.splice(0)) {
+    for (const [key, reservation] of admission.taken) dropReservation(key, reservation);
+    const rest = (admissionsByFingerprint.get(print) ?? []).filter((a) => a !== admission);
+    if (rest.length) admissionsByFingerprint.set(print, rest);
+    else admissionsByFingerprint.delete(print);
+  }
 }
 
 function releaseOldestAdmission(print: string): void {
@@ -371,10 +396,9 @@ export function __resetBudgetReservationsForTests(): void {
 
 /** The project's budgets, read once per request (admission and route share it). */
 function loadBudgetRules(projectId: string): Promise<BudgetRule[]> {
-  return memoInRequest(`gateway-budgets:${projectId}`, async () => {
-    const rows = await db.select().from(gatewayBudgets).where(eq(gatewayBudgets.projectId, projectId));
-    return rows.map((row) => budgetRuleFromRow(row));
-  });
+  // Both tables (budget-store.ts): two primary-key-prefix reads in parallel.
+  return memoInRequest(`gateway-budgets:${projectId}`, async () =>
+    (await listBudgets(projectId)).map((row) => budgetRuleFromRow(row)));
 }
 
 /** The project has a block budget that names a model: the route step must check it. */
@@ -535,10 +559,9 @@ export async function checkBudget(
     if (reserve) taken.push([key, addReservation(key)]);
   }
   if (reserve) {
-    recordAdmission(
-      fingerprint(phase === 'model' ? 'model' : 'admission', projectId, principal.userId, principal.sessionId),
-      taken,
-    );
+    const print = fingerprint(phase === 'model' ? 'model' : 'admission', projectId, principal.userId, principal.sessionId);
+    const admission = recordAdmission(print, taken);
+    if (admission) (await requestAdmissions()).push({ print, admission });
   }
   return { exceeded: false, ...signals() };
 }

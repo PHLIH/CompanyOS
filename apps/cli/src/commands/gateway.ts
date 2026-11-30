@@ -529,9 +529,16 @@ async function gatewayBudget(rest: string[], opts: CtxOpts, json: boolean): Prom
       } else {
         if (flags.limitUsd === undefined) return fail('Pass --credits <n> (or --id <budgetId> to change one budget).');
         const def = budgetDefinition({ ...flags, limitUsd: flags.limitUsd });
-        const current = await ctx.client.get<GatewayBudgetsResponse>(base);
-        const match = matchingBudget(current.budgets ?? [], def);
-        if (match) {
+        // Without a target, `--per`, or an hour/total period this is the
+        // original command: one budget per scope and member, and a new
+        // `--period` changes that budget's period (the server's upsert).
+        const plain = !flags.per && Object.keys(flags.targets).length === 0 && flags.period !== 'hour' && flags.period !== 'total';
+        const current = plain ? null : await ctx.client.get<GatewayBudgetsResponse>(base);
+        const match = current ? matchingBudget(current.budgets ?? [], def) : undefined;
+        if (plain) {
+          result = await ctx.client.put<GatewayBudgetWriteResult>(base, def);
+          verb = 'updated';
+        } else if (match) {
           result = await ctx.client.put<GatewayBudgetWriteResult>(base, { budget_id: match.budget_id, ...def });
           verb = 'updated';
         } else {

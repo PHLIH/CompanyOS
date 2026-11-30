@@ -27267,7 +27267,7 @@
     "lineTotal": "总计 {spent} / {limit} 积分",
     "perHour": "每小时",
     "perTotal": "总计",
-    "neverResets": "永不重置",
+    "neverResets": "自 2026年10月1日起 · 永不重置",
     "targetAgent": "智能体“{name}”",
     "targetTrigger": "触发器“{name}”",
     "targetModel": "模型“{name}”",

@@ -3,7 +3,7 @@ import type {
   ModelRoutePlan,
   UpstreamDescriptor,
 } from '../domain';
-import { GatewayResolutionError } from '../errors';
+import { GatewayResolutionError, resolutionStatus } from '../errors';
 import {
   fallbackCandidates,
   fallbackModelsOf,
@@ -58,6 +58,30 @@ export async function routeChat(runtime: HandlerRuntime, admission: Omit<Admissi
     emit.mark('routed');
   } catch (error) {
     refundHold(hooks, principal, logger);
+    // A typed refusal from the route step (a used-up model budget, an image
+    // route with no image model) is the request's answer, not an outage.
+    if (error instanceof GatewayResolutionError) {
+      const status = resolutionStatus(error.code);
+      emit({
+        ...identity(principal),
+        requestedModel,
+        resolvedModel: routedModel,
+        status,
+        ok: false,
+        errorCode: error.code,
+        errorMessage: error.message,
+      });
+      return gatewayErrorResponse(status, {
+        message: error.message,
+        code: error.code,
+        provider: '',
+        requestedModel,
+        resolvedModel: routedModel,
+        requestId: id,
+        suggestion: error.suggestion,
+        retryAfterSeconds: error.retryAfterSeconds,
+      });
+    }
     emit({
       ...identity(principal),
       requestedModel,
@@ -178,7 +202,7 @@ export async function routeChat(runtime: HandlerRuntime, admission: Omit<Admissi
     const started = resolution ? await startChainWithout(resolution) : null;
     if (!started) {
       refundHold(hooks, principal, logger);
-      const status = resolution?.code === 'provider_pool_rate_limited' ? 429 : 400;
+      const status = resolutionStatus(resolution?.code);
       // The refusal the client sees is also the request's log row: a plan,
       // provider or model refusal is invisible in usage and logs without it
       // (KRTX-1749).

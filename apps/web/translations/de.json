@@ -27267,7 +27267,7 @@
     "lineTotal": "{spent} von {limit} Credits insgesamt",
     "perHour": "pro Stunde",
     "perTotal": "insgesamt",
-    "neverResets": "Wird nie zurückgesetzt",
+    "neverResets": "Seit 1. Okt. 2026 · wird nie zurückgesetzt",
     "targetAgent": "Agent „{name}“",
     "targetTrigger": "Trigger „{name}“",
     "targetModel": "Modell „{name}“",

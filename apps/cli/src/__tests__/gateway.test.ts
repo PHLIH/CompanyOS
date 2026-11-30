@@ -150,6 +150,14 @@ function startServer(): string {
       }
       if (url.pathname === `${base}/budgets` && req.method === 'PUT') {
         const body = entry.body as Record<string, unknown>;
+        if (!body.budget_id) {
+          // The server's own upsert (no id): one budget per scope and member.
+          const plain = budgets.find((b) => b.scope === body.scope && !b.agent && !b.model && !b.per && b.origin !== 'declared');
+          const row = plain ?? { budget_id: 'budget_plain', origin: 'runtime' };
+          Object.assign(row, body);
+          if (!plain) budgets.push(row as (typeof budgets)[number]);
+          return Response.json({ ok: true, budget_id: row.budget_id });
+        }
         const row = budgets.find((b) => b.budget_id === body.budget_id);
         if (!row) return Response.json({ error: 'Budget not found.', code: 'budget_not_found' }, { status: 404 });
         if (row.origin === 'declared') return Response.json(DECLARED, { status: 409 });
@@ -438,9 +446,11 @@ describe('kortix gateway command', () => {
       cfg,
     );
     expect(r.code).toBe(0);
-    const post = requests.find((q) => q.method === 'POST');
-    expect(post?.body).toMatchObject({ scope: 'project', limit_usd: 25, period: 'month' });
-    expect(r.stdout).toContain('budget created');
+    // No target, --per or hour/total: the original upsert, a PUT without an id.
+    const put = requests.find((q) => q.method === 'PUT');
+    expect(put?.body).toEqual({ scope: 'project', limit_usd: 25, period: 'month' });
+    expect(requests.some((q) => q.method === 'POST')).toBe(false);
+    expect(r.stdout).toContain('budget updated');
     expect(r.stdout).not.toContain('$');
     expect(r.stdout).not.toContain('USD');
   }, 15_000);

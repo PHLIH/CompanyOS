@@ -29,7 +29,34 @@ export async function reconcileDeclaredGatewayControls(
   projectId: string,
   accountId: string,
   manifest: unknown,
+  issues: ReadonlyArray<{ path: string; message: string; severity?: string }> = [],
 ): Promise<DeclaredControlsError[]> {
+  const errors: DeclaredControlsError[] = [];
+  const failed = (pattern: RegExp) => issues.filter((issue) => issue.severity !== 'warning' && pattern.test(issue.path));
+  const budgetIssues = failed(BUDGET_PATH);
+  const modelIssues = failed(/^models\b/);
+  // Fail closed: an invalid budget anywhere in the file (or `budgets` that is
+  // not a list) keeps every budget applied before, so a typo never uncaps spend.
+  if (budgetIssues.length) {
+    errors.push({ slug: '(budgets)', error: `${issueText(budgetIssues)} The budgets kortix.yaml applied before stay until this is fixed.` });
+  } else {
+    errors.push(...(await reconcileBudgets(projectId, manifest)));
+  }
+  if (modelIssues.length) {
+    errors.push({ slug: '(models)', error: `${issueText(modelIssues)} The allowed models applied before stay until this is fixed.` });
+  } else {
+    errors.push(...(await reconcileAllowedModels(projectId, accountId, manifest)));
+  }
+  return errors;
+}
+
+/** Validator issue paths of a budget: `budgets`, and the `budget` shorthand of an agent or a trigger. */
+const BUDGET_PATH = /^budgets\b|^agents\.[^.]+\.budget\b|^triggers\[\d+\]\.budget\b/;
+
+const issueText = (issues: ReadonlyArray<{ path: string; message: string }>) =>
+  `kortix.yaml ${issues.slice(0, 3).map((issue) => `${issue.path}: ${issue.message.replace(/\.$/, '')}`).join('; ')}${issues.length > 3 ? `; +${issues.length - 3} more` : ''}.`;
+
+async function reconcileBudgets(projectId: string, manifest: unknown): Promise<DeclaredControlsError[]> {
   const errors: DeclaredControlsError[] = [];
   const declared: DeclaredBudget[] = [];
   for (const entry of declaredGatewayBudgets(manifest)) {
@@ -59,8 +86,16 @@ export async function reconcileDeclaredGatewayControls(
   if (declared.length > MAX_BUDGETS_PER_PROJECT) {
     errors.push({ slug: '(budgets)', error: `kortix.yaml declares ${declared.length} budgets; the first ${MAX_BUDGETS_PER_PROJECT} apply.` });
   }
+  if (errors.length) {
+    // An entry the API refuses keeps the applied budgets too.
+    return [...errors, { slug: '(budgets)', error: 'The budgets kortix.yaml applied before stay until this is fixed.' }];
+  }
   await reconcileDeclaredBudgets(projectId, declared.slice(0, MAX_BUDGETS_PER_PROJECT));
+  return errors;
+}
 
+async function reconcileAllowedModels(projectId: string, accountId: string, manifest: unknown): Promise<DeclaredControlsError[]> {
+  const errors: DeclaredControlsError[] = [];
   const allowed = declaredAllowedModels(manifest);
   const stored = await getProjectRoutingPolicy(projectId);
   if (allowed) {

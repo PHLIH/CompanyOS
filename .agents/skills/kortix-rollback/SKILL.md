@@ -158,6 +158,28 @@ follow-up key exists). A target without that route receives no Resend mail at
 all; Resend's own retries (8 over about 31 h) then decide what arrives after
 the roll-forward. Delete nothing.
 
+### Gateway spend controls: rolling back past them
+
+From the release with gateway spend controls (PR #13371), a budget with a
+target, `per`, an `hour` or `total` period, or a kortix.yaml declaration lives
+in `kortix.gateway_budget_rules`; allowed models live in
+`project_llm_routing_policies.allowed_models`. An older api reads only
+`kortix.gateway_budgets` and never reads `allowed_models`, so after a rollback:
+
+- Plain workspace and member budgets (day, week, month) still apply.
+- Targeted, "each", hourly and total budgets, kortix.yaml budgets and allowed
+  models do NOT apply until the roll-forward. Nothing is refused by mistake; spend
+  they would cap runs uncapped. Tell the workspaces that rely on them.
+- The rollup trigger keeps writing `gateway_spend_rollup`; the older api ignores
+  it. Delete nothing: the roll-forward reads the rows again.
+
+List the budgets that stop applying:
+
+```sql
+select project_id, count(*) from kortix.gateway_budget_rules group by 1 order by 2 desc;
+select project_id from kortix.project_llm_routing_policies where allowed_models is not null;
+```
+
 ## 5. Per-surface availability (the engine handles this)
 
 You can't roll a surface BELOW where it existed. The gateway only entered prod

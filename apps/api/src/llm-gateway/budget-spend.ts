@@ -58,7 +58,9 @@ function routeOf(query: SpendQuery): Route {
   const dims = Object.keys(query.filter) as Array<keyof SpendFilter>;
   if (query.filter.session !== undefined) return 'session';
   if (query.period === 'hour') return 'logs';
-  if (dims.every((dim) => dim === 'actor')) return 'daily';
+  // `total` reads the rollup: gateway_spend_daily starts at its own install
+  // month, the rollup at SPEND_TRACKING_START (budget-rules.ts).
+  if (query.period !== 'total' && dims.every((dim) => dim === 'actor')) return 'daily';
   return 'rollup';
 }
 
@@ -175,8 +177,47 @@ async function rollupSpends(projectId: string, queries: SpendQuery[], starts: Da
   const settled = queries.map((_, i) => Number((row as Record<string, unknown> | undefined)?.[`b${i}`] ?? 0));
   const pending = row?.pending ?? [];
   if (!pending.length) return settled;
-  const fromLogs = await logSpends(projectId, queries, starts, { onlyDays: pending });
-  return settled.map((value, i) => value + (fromLogs[i] ?? 0));
+  // A closed pending day never changes (log rows are insert-only), so its sum
+  // is cached until the backfill settles it; only today's rows are read live.
+  // After a deploy that bounds a `total` budget to one read of the backlog per
+  // replica and filter, then one day of log rows per admission.
+  const today = utcDay(new Date());
+  const closed = pending.filter((day) => day < today).sort();
+  const open = pending.filter((day) => day >= today);
+  const closedSums = await cachedClosedDaySums(projectId, queries, starts, closed);
+  const openSums = open.length ? await logSpends(projectId, queries, starts, { onlyDays: open }) : queries.map(() => 0);
+  return settled.map((value, i) => value + (closedSums[i] ?? 0) + (openSums[i] ?? 0));
+}
+
+const CLOSED_DAY_TTL_MS = 10 * 60_000;
+const CLOSED_DAY_MAX = 2_000;
+// replica-local: the log-row sum of closed pending days per project, filter
+// and period start. The key carries the day set, so a settled day drops out.
+const closedDaySums = new Map<string, { at: number; value: number }>();
+
+/** Test seam: forget the cached closed-day sums. */
+export function __resetClosedDaySumsForTests(): void {
+  closedDaySums.clear();
+}
+
+async function cachedClosedDaySums(projectId: string, queries: SpendQuery[], starts: Date[], closed: string[]): Promise<number[]> {
+  if (!closed.length) return queries.map(() => 0);
+  const now = Date.now();
+  const keys = queries.map((q, i) => `${projectId}|${starts[i]!.toISOString()}|${JSON.stringify(q.filter)}|${closed.join(',')}`);
+  const out = keys.map((key) => {
+    const hit = closedDaySums.get(key);
+    return hit && now - hit.at < CLOSED_DAY_TTL_MS ? hit.value : null;
+  });
+  const missing = out.flatMap((value, i) => (value === null ? [i] : []));
+  if (missing.length) {
+    const sums = await logSpends(projectId, missing.map((i) => queries[i]!), missing.map((i) => starts[i]!), { onlyDays: closed });
+    if (closedDaySums.size >= CLOSED_DAY_MAX) closedDaySums.clear();
+    missing.forEach((index, j) => {
+      out[index] = sums[j] ?? 0;
+      closedDaySums.set(keys[index]!, { at: now, value: sums[j] ?? 0 });
+    });
+  }
+  return out.map((value) => value ?? 0);
 }
 
 /**

@@ -103,7 +103,21 @@ export type NoUpstreamReasonCode =
   | 'image_model_unavailable'
   | 'not_an_image_model'
   // The project's allowed-models list (routing policy) does not name the model.
-  | 'model_not_allowed';
+  | 'model_not_allowed'
+  // A gateway budget that names the routed model is used up (the route step).
+  | 'budget_exceeded';
+
+/**
+ * The HTTP status of a resolution refusal on every path (chat, images, audio,
+ * the route step and the upstream step): a used-up budget is a 402 like the
+ * admission budget refusal, never a retryable 5xx; a resting provider pool is
+ * a 429; every other refusal is a 400.
+ */
+export function resolutionStatus(code: NoUpstreamReasonCode | string | undefined): 400 | 402 | 429 {
+  if (code === 'budget_exceeded') return 402;
+  if (code === 'provider_pool_rate_limited') return 429;
+  return 400;
+}
 
 export class GatewayResolutionError extends Error {
   constructor(

@@ -27267,7 +27267,7 @@
     "lineTotal": "{spent} de {limit} créditos en total",
     "perHour": "por hora",
     "perTotal": "en total",
-    "neverResets": "No se restablece nunca",
+    "neverResets": "Desde el 1 oct 2026 · no se restablece nunca",
     "targetAgent": "Agente «{name}»",
     "targetTrigger": "Disparador «{name}»",
     "targetModel": "Modelo «{name}»",

@@ -27267,7 +27267,7 @@
     "lineTotal": "合計 {limit} クレジット中 {spent}",
     "perHour": "/時間",
     "perTotal": "合計",
-    "neverResets": "リセットされません",
+    "neverResets": "2026年10月1日から · リセットされません",
     "targetAgent": "エージェント「{name}」",
     "targetTrigger": "トリガー「{name}」",
     "targetModel": "モデル「{name}」",

@@ -27267,7 +27267,7 @@
     "lineTotal": "{spent} sur {limit} crédits au total",
     "perHour": "par heure",
     "perTotal": "au total",
-    "neverResets": "Ne se réinitialise jamais",
+    "neverResets": "Depuis le 1er oct. 2026 · ne se réinitialise jamais",
     "targetAgent": "Agent « {name} »",
     "targetTrigger": "Déclencheur « {name} »",
     "targetModel": "Modèle « {name} »",
