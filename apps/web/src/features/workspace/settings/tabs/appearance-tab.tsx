@@ -111,6 +111,8 @@ interface AppearanceTabCopy {
   conversationDensityDescription: string;
   richAnswers: string;
   richAnswersDescription: string;
+  foldFinishedWork: string;
+  foldFinishedWorkDescription: string;
   wallpaper: string;
   wallpaperDescription: string;
   defaultWallpaper: string;
@@ -134,6 +136,9 @@ export const DEFAULT_APPEARANCE_TAB_COPY: AppearanceTabCopy = {
   richAnswers: 'Rich answers',
   richAnswersDescription:
     'Show comparisons, tables, charts, and maps as visuals in answers. When off, the same content appears as text.',
+  foldFinishedWork: 'Fold finished work',
+  foldFinishedWorkDescription:
+    'When a reply is done, its steps fold under one “Worked for” line. The answer and anything it made stay open.',
   wallpaper: 'Wallpaper',
   wallpaperDescription: 'The background behind your workspace.',
   defaultWallpaper: 'Default',
@@ -287,6 +292,8 @@ interface AppearanceTabViewProps {
   onConversationDensityChange?: (density: ConversationDensity) => void;
   genuiEnabled?: boolean;
   onGenuiEnabledChange?: (enabled: boolean) => void;
+  foldFinishedWork?: boolean;
+  onFoldFinishedWorkChange?: (fold: boolean) => void;
   copy?: AppearanceTabCopy;
 }
 
@@ -432,6 +439,8 @@ export function AppearanceTabView({
   onConversationDensityChange = () => {},
   genuiEnabled = true,
   onGenuiEnabledChange = () => {},
+  foldFinishedWork = false,
+  onFoldFinishedWorkChange = () => {},
   copy = DEFAULT_APPEARANCE_TAB_COPY,
 }: AppearanceTabViewProps) {
   const customGradient = useMemo(() => customGradientConfig(customWallpaper), [customWallpaper]);
@@ -488,6 +497,21 @@ export function AppearanceTabView({
           checked={genuiEnabled}
           onCheckedChange={onGenuiEnabledChange}
           aria-label={copy.richAnswers}
+        />
+      </section>
+
+      <Separator />
+
+      {/* Fold finished work: off by default, every step of a reply stays in view. */}
+      <section className="flex items-start justify-between gap-4 md:gap-10">
+        <SettingsSubsectionHeader
+          title={copy.foldFinishedWork}
+          description={copy.foldFinishedWorkDescription}
+        />
+        <Switch
+          checked={foldFinishedWork}
+          onCheckedChange={onFoldFinishedWorkChange}
+          aria-label={copy.foldFinishedWork}
         />
       </section>
 
@@ -635,6 +659,9 @@ export function AppearanceTab() {
   const setConversationDensity = useUserPreferencesStore((s) => s.setConversationDensity);
   const genuiEnabled = useGenuiEnabled();
   const setGenuiEnabled = useUserPreferencesStore((s) => s.setGenuiEnabled);
+  // `=== true` — legacy persisted preferences predate this key.
+  const foldFinishedWork = useUserPreferencesStore((s) => s.preferences.foldFinishedWork === true);
+  const setFoldFinishedWork = useUserPreferencesStore((s) => s.setFoldFinishedWork);
 
   const copy = useMemo(
     () =>
@@ -661,6 +688,8 @@ export function AppearanceTab() {
       onConversationDensityChange={setConversationDensity}
       genuiEnabled={genuiEnabled}
       onGenuiEnabledChange={setGenuiEnabled}
+      foldFinishedWork={foldFinishedWork}
+      onFoldFinishedWorkChange={setFoldFinishedWork}
     />
   );
 }

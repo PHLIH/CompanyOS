@@ -20,7 +20,7 @@
 import { logger } from '../lib/logger';
 import { accountMembers, driveConflicts, driveMountRevocations, drives, iamRoles, projectSessionGroups, projectSessions, projectSpaceLinks, projectSpaceMembers, projectSpaces, roleAssignments, serviceAccounts, sessionSandboxes } from '@kortix/db';
 import { SESSION_GROUPS_DIR, sessionGroupDriveFolder, spaceDriveFolders } from '@kortix/shared';
-import { groupFolderAccess } from '../shared/session-group-access';
+import { groupFolderAccess, ownerSeesGroup, spaceFolderMountable } from '../shared/session-group-access';
 import { privateChannelAccess } from '../shared/space-access';
 import { and, asc, count, desc, eq, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { projectFeatureFlagEnabled } from '../feature-flags/for-project';
@@ -672,12 +672,22 @@ export async function sessionSpaceFolder(projectId: string, sessionId: string, g
 /**
  * The session's space is filed in, with `session_groups` on: its own group, or
  * for a session another session started, its parent's (a child is never filed
- * itself). Null for no group or the flag off.
+ * itself). Null for no group, the flag off, or a session whose owner
+ * (`created_by`) no longer sees the group (`ownerSeesGroup`): a person removed
+ * from a private space keeps their sessions, but their boxes no longer mount
+ * its folder. Also null for a session of a private space that reaches people
+ * beyond its owner (`spaceFolderMountable`: shared with the project or named
+ * people). Read when the box's mounts are planned (`planSessionDrives`).
  */
 export async function sessionGroupOf(projectId: string, sessionId: string): Promise<{ groupId: string; name: string; description: string | null } | null> {
   if (!(await projectFeatureFlagEnabled(projectId, 'session_groups'))) return null;
   const rows = (await db.execute(sql`
-    SELECT g.group_id, g.name, g.description
+    SELECT g.group_id, g.name, g.description, g.visibility, g.created_by AS group_created_by,
+           s.created_by AS owner_id, s.account_id,
+           s.visibility::text AS session_visibility, p.visibility::text AS parent_visibility,
+           (s.created_by IS NOT NULL AND EXISTS (
+              SELECT 1 FROM kortix.project_session_group_members m WHERE m.group_id = g.group_id AND m.user_id = s.created_by
+           )) AS owner_is_member
       FROM kortix.project_sessions s
       LEFT JOIN kortix.project_sessions p
         ON p.project_id = s.project_id
@@ -687,9 +697,26 @@ export async function sessionGroupOf(projectId: string, sessionId: string): Prom
        AND g.group_id = coalesce(s.group_id, p.group_id)
      WHERE s.session_id = ${sessionId} AND s.project_id = ${projectId}
      LIMIT 1
-  `)) as unknown as Array<{ group_id: string; name: string; description: string | null }>;
+  `)) as unknown as Array<{
+    group_id: string;
+    name: string;
+    description: string | null;
+    visibility: string;
+    group_created_by: string | null;
+    owner_id: string | null;
+    account_id: string;
+    owner_is_member: boolean;
+    session_visibility: string | null;
+    parent_visibility: string | null;
+  }>;
   const row = rows[0];
   if (!row) return null;
+  const audience = { groupVisibility: row.visibility, sessionVisibility: row.session_visibility, parentVisibility: row.parent_visibility };
+  if (!spaceFolderMountable(audience)) return null;
+  const seen = await ownerSeesGroup({ visibility: row.visibility, createdBy: row.group_created_by }, row.owner_id, !!row.owner_is_member, () =>
+    hasAccountSessionOversight(row.owner_id!, row.account_id).catch(() => false),
+  );
+  if (!seen) return null;
   return { groupId: row.group_id, name: row.name, description: row.description };
 }
 
@@ -858,6 +885,7 @@ export class DriveMountError extends Error {
 }
 
 export interface SessionFacts {
+  projectId: string;
   createdBy: string | null;
   visibility: string;
   origin: string;
@@ -868,6 +896,7 @@ export interface SessionFacts {
 async function sessionFacts(sessionId: string): Promise<SessionFacts | null> {
   const [row] = await db
     .select({
+      projectId: projectSessions.projectId,
       createdBy: projectSessions.createdBy,
       visibility: projectSessions.visibility,
       origin: projectSessions.origin,
@@ -897,21 +926,26 @@ export function isPersonalSession(session: SessionFacts | null, bootingUserId: s
 }
 
 /**
- * Why a session token may not make this Files call, or null when it may. The
- * token acts as the person who started the session, with that person's folder
- * access, so only in that person's own private session: a shared, chat or
- * unattended session gets none of their folders (as `planSessionDrives` mounts
- * none), and a move or delete there could change who reaches a folder.
+ * How a session token reaches Files. `person`: in its person's own private
+ * session, as that person, with their folder access. `session`: in any other
+ * session (shared, chat, scheduled, triggered, or a turn another member
+ * prompted), exactly the folders the session mounts (`planSessionDrives` with
+ * no person), so an unattended run reaches what its agent was granted and
+ * never a person's folders. null: no such session.
  */
-export function sessionFilesRefusal(session: SessionFacts | null, tokenUserId: string | null): string | null {
-  if (!session?.createdBy || session.createdBy !== tokenUserId) return 'Only a session a person started can use Files';
-  if (!isPersonalSession(session, tokenUserId)) return 'Only your own private session can use Files';
-  return null;
+export function sessionFilesScope(session: SessionFacts | null, tokenUserId: string | null): 'person' | 'session' | null {
+  if (!session) return null;
+  return isPersonalSession(session, tokenUserId) ? 'person' : 'session';
 }
 
-/** {@link sessionFilesRefusal} for a session by id. */
-export async function sessionFilesRefusalFor(sessionId: string, tokenUserId: string | null): Promise<string | null> {
-  return sessionFilesRefusal(await sessionFacts(sessionId), tokenUserId);
+/** {@link sessionFilesScope} for a session by id, with the session's facts. */
+export async function sessionFilesScopeFor(
+  sessionId: string,
+  tokenUserId: string | null,
+): Promise<{ scope: 'person' | 'session'; session: SessionFacts } | null> {
+  const session = await sessionFacts(sessionId);
+  const scope = sessionFilesScope(session, tokenUserId);
+  return scope && session ? { scope, session } : null;
 }
 
 /** Whether the session is the caller's own (its person's folder mounts in it). */

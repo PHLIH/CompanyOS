@@ -32,6 +32,8 @@ type SecretRow = {
   agents?: string[] | 'all' | null;
   /** False when the value is shared with specific people and not the caller. */
   usable: boolean;
+  /** False when only people are in its audience: a schedule or an automation never receives it. */
+  reachesScheduledRuns: boolean;
 };
 
 /**
@@ -39,12 +41,15 @@ type SecretRow = {
  * grant to the project), else the audience labels. `(not you)` marks a value
  * the caller lists only because they manage the project's secrets.
  */
-function secretAudienceLabel(row: { sharedWith: string[]; usable: boolean; agents?: string[] | 'all' | null }): string {
+function secretAudienceLabel(row: { sharedWith: string[]; usable: boolean; agents?: string[] | 'all' | null; reachesScheduledRuns: boolean }): string {
   const audience = row.sharedWith.length === 0 ? 'everyone' : row.sharedWith.join(', ');
   const people = row.usable ? audience : `${audience} (not you)`;
-  if (row.agents == null) return people;
+  // Agent sessions: the agents listed use it only in sessions of the people above, never in a
+  // schedule or an automation (Agent Evals on dev: "agents: worker" read as the worker's schedule having it).
+  const scope = row.reachesScheduledRuns ? '' : ' (in their own sessions only, never a schedule or automation)';
+  if (row.agents == null) return `${people}${scope}`;
   const agents = row.agents === 'all' ? 'all' : row.agents.join(', ') || 'none';
-  return `${people}; agents: ${agents}`;
+  return `${people}; agents: ${agents}${scope}`;
 }
 
 /**
@@ -142,6 +147,8 @@ export async function secretsLs(opts: CtxOpts, json = false): Promise<number> {
         ? []
         : (secret.shared_with ?? []).map((share) => share.label),
       usable: secret.usable ?? true,
+      // Only people (members, groups) in the audience: no schedule or automation receives the value.
+      reachesScheduledRuns: !(secret.shared_with ?? []).length || !(secret.shared_with ?? []).every((share) => ['member', 'group', 'user'].includes(String(share.principal_type))),
     };
   };
   // Inside an agent session the API lists only the identifiers that agent is
@@ -191,6 +198,7 @@ export async function secretsLs(opts: CtxOpts, json = false): Promise<number> {
         granted: isGranted(key),
         sharedWith: [],
         usable: true,
+        reachesScheduledRuns: true,
       });
     } else {
       for (const s of backing) {
@@ -229,6 +237,7 @@ export async function secretsLs(opts: CtxOpts, json = false): Promise<number> {
         shared_with: r.sharedWith,
         agents: r.agents,
         usable: r.usable,
+        reaches_scheduled_runs: r.reachesScheduledRuns,
         // Backward-compatible aliases for older CLI JSON consumers.
         key: r.key,
         has_value: r.available,

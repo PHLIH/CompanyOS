@@ -1,4 +1,5 @@
 import { DisclosureTrigger } from '../../primitives/disclosure';
+import { SessionDotMatrix } from '../../primitives/dot-matrix/session-dot-matrix';
 import { TextShimmer } from '../../primitives/text-shimmer';
 import { cn } from '../../lib/utils';
 import { CaretRightIcon } from '@phosphor-icons/react';
@@ -18,10 +19,13 @@ export function BurstSummaryTrigger({
   running,
   title,
   scope = 'burst',
+  live,
 }: {
   bare: boolean;
   running: boolean;
   title: string;
+  /** The turn's live line (`LiveStepsContext`): the dots, the current step and its time stand in for the title. */
+  live?: { sessionId: string; label: string; elapsed?: string };
   /** The named group of the enclosing `Disclosure` root. */
   scope?: 'burst' | 'work';
 }) {
@@ -61,6 +65,7 @@ export function BurstSummaryTrigger({
                 redundant: `text-shimmer.tsx` sets them, so an unmatched override
                 loses in dark mode. `tabular-nums` on both branches because the
                 count increments live during a run. */}
+            {live ? <SessionDotMatrix sessionId={live.sessionId} size={14} className="shrink-0" /> : null}
             {running ? (
               <TextShimmer
                 className={cn(
@@ -69,7 +74,7 @@ export function BurstSummaryTrigger({
                   'dark:[--base-color:color-mix(in_oklch,var(--muted-foreground)_55%,transparent)] dark:[--base-gradient-color:var(--muted-foreground)]',
                 )}
               >
-                {title}
+                {live ? live.label : title}
               </TextShimmer>
             ) : (
               <span className="min-w-0 truncate tabular-nums">{title}</span>
@@ -80,6 +85,7 @@ export function BurstSummaryTrigger({
                 which, because a running burst is forced open, is the state a
                 reader meets most. Without this the most-seen state of a clickable
                 row has no hover response at all. */}
+            {live?.elapsed ? <span className="shrink-0 tabular-nums">{live.elapsed}</span> : null}
             <CaretRightIcon
               className={cn(
                 'text-muted-foreground size-3.5 flex-none transition-[transform,color]',

@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1841,
-  "aliases": 719,
+  "count": 1856,
+  "aliases": 726,
   "routes": [
     {
       "method": "GET",
@@ -1638,6 +1638,10 @@
       "path": "/v1/connectors/oauth2/callback"
     },
     {
+      "method": "GET",
+      "path": "/v1/connectors/oauth2/client-metadata.json"
+    },
+    {
       "method": "POST",
       "path": "/v1/connectors/projects/:workspaceId/attachments",
       "aliasOf": "/v1/connectors/workspaces/:workspaceId/attachments"
@@ -2528,6 +2532,11 @@
       "method": "PUT",
       "path": "/v1/projects/:workspaceId/agents/:agentName/config",
       "aliasOf": "/v1/workspaces/:workspaceId/agents/:agentName/config"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/agents/:agentName/feedback",
+      "aliasOf": "/v1/workspaces/:workspaceId/agents/:agentName/feedback"
     },
     {
       "method": "PUT",
@@ -3571,6 +3580,11 @@
     },
     {
       "method": "GET",
+      "path": "/v1/projects/:workspaceId/environments",
+      "aliasOf": "/v1/workspaces/:workspaceId/environments"
+    },
+    {
+      "method": "GET",
       "path": "/v1/projects/:workspaceId/evals",
       "aliasOf": "/v1/workspaces/:workspaceId/evals"
     },
@@ -4111,6 +4125,11 @@
     },
     {
       "method": "GET",
+      "path": "/v1/projects/:workspaceId/reactions",
+      "aliasOf": "/v1/workspaces/:workspaceId/reactions"
+    },
+    {
+      "method": "GET",
       "path": "/v1/projects/:workspaceId/reminders",
       "aliasOf": "/v1/workspaces/:workspaceId/reminders"
     },
@@ -4298,6 +4317,11 @@
       "method": "PATCH",
       "path": "/v1/projects/:workspaceId/session-groups/:groupId",
       "aliasOf": "/v1/workspaces/:workspaceId/session-groups/:groupId"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/session-groups/:groupId/memory/update",
+      "aliasOf": "/v1/workspaces/:workspaceId/session-groups/:groupId/memory/update"
     },
     {
       "method": "PUT",
@@ -4511,6 +4535,11 @@
     },
     {
       "method": "GET",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/network",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/network"
+    },
+    {
+      "method": "GET",
       "path": "/v1/projects/:workspaceId/sessions/:sessionId/open-bundle",
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/open-bundle"
     },
@@ -4628,6 +4657,16 @@
       "method": "GET",
       "path": "/v1/projects/:workspaceId/sessions/:sessionId/reachable",
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/reachable"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/reactions",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/reactions"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/reactions",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/reactions"
     },
     {
       "method": "POST",
@@ -5563,6 +5602,10 @@
       "path": "/v1/workspaces/:workspaceId/agents/:agentName/config"
     },
     {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/agents/:agentName/feedback"
+    },
+    {
       "method": "PUT",
       "path": "/v1/workspaces/:workspaceId/agents/:agentName/scope"
     },
@@ -6492,6 +6535,10 @@
     },
     {
       "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/environments"
+    },
+    {
+      "method": "GET",
       "path": "/v1/workspaces/:workspaceId/evals"
     },
     {
@@ -7240,6 +7287,10 @@
     },
     {
       "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/reactions"
+    },
+    {
+      "method": "GET",
       "path": "/v1/workspaces/:workspaceId/reminders"
     },
     {
@@ -7431,6 +7482,10 @@
       "path": "/v1/workspaces/:workspaceId/session-groups/:groupId"
     },
     {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/session-groups/:groupId/memory/update"
+    },
+    {
       "method": "PUT",
       "path": "/v1/workspaces/:workspaceId/session-groups/:groupId/sharing"
     },
@@ -7600,6 +7655,10 @@
     },
     {
       "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/network"
+    },
+    {
+      "method": "GET",
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/open-bundle"
     },
     {
@@ -7693,6 +7752,14 @@
     {
       "method": "GET",
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/reachable"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/reactions"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/reactions"
     },
     {
       "method": "POST",

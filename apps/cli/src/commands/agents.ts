@@ -621,13 +621,13 @@ function savedPromptFile(resp: { block: AgentConfigBlock }, sent: AgentConfigBlo
  *  in apps/api/src/projects/routes/agent-config.ts, a strict schema).
  *  `repository_access` and `workspace` are obsolete: the API accepts and drops them. */
 const AGENT_CONFIG_PUT_KEYS = new Set([
-  'enabled', 'tools', 'sandbox', 'connectors', 'connectors_required', 'connectors_personal',
+  'enabled', 'tools', 'environment', 'sandbox', 'connectors', 'connectors_required', 'connectors_personal',
   'secrets', 'skills', 'apps', 'kortix_permissions', 'subagents', 'commands', 'extensions',
   'codemode', 'kortix_cli', 'repository_access', 'workspace', 'file', 'behavior',
 ]);
 
 /** `a.b.c=value` → set `a.b.c`. The value is JSON when it parses, else a
- *  string, so `enabled=false` and `sandbox=node22` both do the obvious thing. */
+ *  string, so `enabled=false` and `environment=node22` both do the obvious thing. */
 function applySet(block: Record<string, unknown>, assignment: string): string | null {
   const eq = assignment.indexOf('=');
   if (eq <= 0) return `--set needs <key>=<value>, got "${assignment}"`;

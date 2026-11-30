@@ -41,11 +41,11 @@ import {
 } from '../prompt-dedupe';
 import { recordSessionActivity } from '../../projects/session-activity';
 import { MEMORY_TURN_SYSTEM_MAX_CHARS } from '@kortix/api-contract';
-import { isMemoryTurnRoute, memoryChannelsOn, myKortixTurnMemory, turnSystemText, withMemoryTurn, withNoReply, withPromptAuthor, withSpaceAgents, withThreadFiles, withoutClientSystem } from '../../memory/turn-body';
+import { channelsFlagOn, isMemoryTurnRoute, memoryChannelsOn, myKortixTurnMemory, turnSystemText, withMemoryTurn, withNoReply, withPromptAuthor, withSpaceAgents, withThreadFiles, withoutClientSystem } from '../../memory/turn-body';
 import { isMyKortixAgentName } from '@kortix/shared';
 import { logger } from '../../lib/logger';
 import { isPlatinumConfigured } from '../../shared/platinum';
-import { chatThreadBoardTurn, messageAddressesOnlyPeople, missingClaudeSubscription, notifyMessageMentions, sessionModelPin, sessionSpaceAgents, sessionWhereTurn } from '../../projects/surface';
+import { chatThreadBoardTurn, messageAddressesOnlyPeople, missingClaudeSubscription, notifyMessageMentions, reactionsTurnContext, sessionModelPin, sessionSpaceAgents, sessionWhereTurn } from '../../projects/surface';
 import type { ForwardRequest, ForwardState } from './context';
 
 // Turn-start preparation on the forward path: runtime convergence before the
@@ -382,7 +382,8 @@ async function addMemoryTurnLayers(req: ForwardRequest, state: ForwardState): Pr
   // Who wrote the prompt, from the API's own delivery only (KRTX-5121).
   if (req.promptAuthor) state.requestBody = withPromptAuthor(state.requestBody, req.promptAuthor);
   const sessionId = req.record.sessionId;
-  const where = await sessionWhereTurn(req.record.projectId, sessionId).catch((error: unknown) => {
+  // The prompter: the caller's person, never a sandbox's own request (no person: the owner rule alone).
+  const where = await sessionWhereTurn(req.record.projectId, sessionId, req.sandboxAuthored ? null : req.userId).catch((error: unknown) => {
     logger.warn('[turn] turn start forwarded without its origin block', {
       session_id: sessionId,
       error: error instanceof Error ? error.message : String(error),
@@ -404,8 +405,10 @@ async function addMemoryTurnLayers(req: ForwardRequest, state: ForwardState): Pr
   if (where?.space?.kind === 'channel' && req.userId && !req.sandboxAuthored) {
     void notifyPersonMentions(req, state.requestBody);
   }
+  // Reactions people left on the thread since the agent's last turn (`channels`): feedback, never a turn of their own.
+  const reactions = where?.space ? await threadReactionsForTurn(req, sessionId) : null;
   const put = (parts: readonly (string | null | undefined)[]) => {
-    const system = turnSystemText(where?.system ?? null, [thread?.system, where?.spaceBrief, ...parts]);
+    const system = turnSystemText(where?.system ?? null, [thread?.system, ...parts, reactions, where?.spaceBrief]);
     if (system) state.requestBody = withMemoryTurn(state.requestBody, { system });
   };
   try {
@@ -469,7 +472,7 @@ export async function markMessageForPeople(input: {
     const message = personMessageOf(input.body);
     if (!message?.text.includes('@')) return input.body;
     if (!(await memoryChannelsOn(input.record.projectId))) return input.body;
-    const where = await sessionWhereTurn(input.record.projectId, input.record.sessionId);
+    const where = await sessionWhereTurn(input.record.projectId, input.record.sessionId, input.userId);
     if (where?.space?.kind !== 'channel') return input.body;
     const forPeople = await messageAddressesOnlyPeople({ accountId: input.record.accountId, projectId: input.record.projectId, authorId: input.userId, text: message.text });
     return forPeople ? withNoReply(input.body, input.path) : input.body;
@@ -505,6 +508,20 @@ async function notifyPersonMentions(req: ForwardRequest, body: ArrayBuffer | und
 }
 
 /** The thread-files turn of a session in a space (`memory/thread-files.ts`), or null: `chat` off, no space, any failure. */
+/** The thread's unseen reactions as `system` lines; null when the flag is off, there are none, or the read fails. */
+async function threadReactionsForTurn(req: ForwardRequest, sessionId: string): Promise<string | null> {
+  try {
+    if (!(await channelsFlagOn(req.record.projectId))) return null;
+    return await reactionsTurnContext(sessionId);
+  } catch (error) {
+    logger.warn('[turn] turn start forwarded without its reactions', {
+      session_id: sessionId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+}
+
 async function threadFilesForTurn(req: ForwardRequest) {
   try {
     if (!(await memoryChannelsOn(req.record.projectId))) return null;

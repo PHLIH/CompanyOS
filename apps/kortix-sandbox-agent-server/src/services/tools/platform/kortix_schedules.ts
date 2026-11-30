@@ -19,6 +19,7 @@
  */
 import { KORTIX_INCOMPLETE_CALL_TITLE, type KortixCardRow, type KortixToolError } from '@kortix/api-contract/kortix-tool-card'
 import { adminHref, capRows, cliArgProblem, cliError, cliJson, cliRun, fail, ok, parseJson, runKortix, type PlatformToolContext } from './platform'
+import { lastAnswer } from './kortix_sessions'
 
 const TOOL = 'kortix_schedules' as const
 /**
@@ -811,6 +812,105 @@ async function runNowOutcome(id: string, ranAt: number, context: PlatformToolCon
   return null
 }
 
+/** How many of the newest runs `runs` reads the session answer of. */
+const RUN_ANSWERS = 3
+
+/** What a run's session answered last ('' when it has not answered, or the log is unreadable). */
+async function sessionAnswer(sessionId: string, context: PlatformToolContext): Promise<string> {
+  const log = await runJson<unknown>(['sessions', 'log', sessionId, '--limit', '20', '--json'], context)
+  return 'error' in log ? '' : lastAnswer(log.value)
+}
+
+type TestRun = { status?: string; run_status?: string | null; error?: string | null; run_error?: string | null; session_id?: string | null; started_at?: string }
+
+/**
+ * How long run_now waits for its test run to settle. A test run takes 1 to 3 minutes, and a reply that
+ * only says "the test is running, I'll check later" leaves the person with no answer (Agent Evals on dev:
+ * 4 of 12 trials ended that way). Polls are counted, not timed: a test may freeze the clock.
+ */
+export const RUN_NOW_WAIT = { pollMs: 10_000, polls: 15 }
+
+/** The run run_now started (the newest since ranAt, 2 min of clock slack), once it settled or the wait ran out. */
+async function awaitTestRun(id: string, ranAt: number, context: PlatformToolContext): Promise<{ run?: TestRun; settled: boolean }> {
+  let run: TestRun | undefined
+  for (let poll = 0; poll < RUN_NOW_WAIT.polls && !context.signal?.aborted; poll++) {
+    if (poll > 0) await Bun.sleep(RUN_NOW_WAIT.pollMs)
+    const read = await runJson<{ runs?: TestRun[] }>(['triggers', 'runs', id, '--limit=5', '--json'], context)
+    if ('error' in read) return { run, settled: false }
+    run = (read.value.runs ?? []).find((r) => Date.parse(r.started_at ?? '') >= ranAt - 120_000)
+    if (!run || run.status === 'queued' || run.status === 'running') continue
+    if (run.run_status !== 'running') return { run, settled: true }
+    // The API settles a run's status from its turns minutes after the session ends: its session decides.
+    if (!run.session_id) continue
+    const session = await runJson<{ board_state?: string | null }>(['sessions', 'show', run.session_id, '--json'], context)
+    const state = 'error' in session ? null : session.value.board_state
+    if (state === 'completed' || state === 'idle') return { run: { ...run, run_status: 'completed' }, settled: true }
+    if (state === 'failed' || state === 'stopped') return { run: { ...run, run_status: state }, settled: true }
+  }
+  return { run, settled: false }
+}
+
+/** A test run's outcome once run_now waited for it: what the card says and what the data carries. */
+async function testRunOutcome(id: string, ranAt: number, context: PlatformToolContext) {
+  const { run, settled } = await awaitTestRun(id, ranAt, context)
+  const answer = settled && run?.session_id ? await sessionAnswer(run.session_id, context) : ''
+  const failed = !!run && (run.status === 'failed' || run.status === 'rejected' || run.run_status === 'failed' || run.run_status === 'stopped')
+  const outcome = !settled ? 'still running' : failed ? 'failed' : run?.status === 'skipped' ? 'skipped' : 'finished'
+  const said = answer ? `It said: ${short(answer, 400)}` : ''
+  const why = outcome === 'failed' ? [run?.error || run?.run_error, said].filter(Boolean).join(' ') : outcome === 'skipped' ? run?.error || '' : said
+  const data = { id, settled, outcome, status: run?.status ?? null, run_status: run?.run_status ?? null, error: run?.error || run?.run_error || null, session_id: run?.session_id ?? null, ...(answer ? { answer: answer.slice(0, 2000) } : {}) }
+  return { outcome, why, data }
+}
+
+/** run_now's answer: the test run's outcome and what its session said, so the reply can report it this turn. */
+async function testRunResult(action: string, id: string, ranAt: number, context: PlatformToolContext) {
+  const { outcome, why, data } = await testRunOutcome(id, ranAt, context)
+  const card =
+    outcome === 'still running'
+      ? { status: 'running' as const, title: 'The test run is still running', subtitle: `${id}: read runs for its outcome before you reply; it goes live only after the work succeeded.` }
+      : outcome === 'failed'
+        ? { status: 'error' as const, title: 'The test run failed', subtitle: why || `${id}: no reason given.` }
+        : outcome === 'skipped'
+          ? { status: 'done' as const, title: 'The test run was skipped', subtitle: why || `${id}: it has not shown the work yet.` }
+          : { status: 'done' as const, title: 'The test run finished', subtitle: `${why || 'Its session gave no answer.'} It passed only if the work itself worked: a run that could not do it failed, so keep it paused and say why.` }
+  return ok(TOOL, action, { ...card, links: [{ label: 'Triggers', href: adminHref(context.env, 'triggers') }] }, data)
+}
+
+/** The most schedules one run_now tests together. */
+const RUN_NOW_MANY = 8
+
+/**
+ * run_now on several schedules: every test run starts first, then all are awaited together, so the
+ * wait is one window instead of one per schedule. QualiLoop on dev: four schedules tested one by
+ * one turned a rename into a 48 min turn.
+ */
+async function runNowMany(action: string, ids: string[], context: PlatformToolContext) {
+  const started = await Promise.all(ids.map(async (id) => {
+    const ranAt = Date.now()
+    const fired = await cliRun(['triggers', 'run', id, ...(RUNTIME_ID.test(id) ? [] : ['--wait=0'])], context)
+    return { id, ranAt, error: 'error' in fired ? fired.error.message : null }
+  }))
+  const results = await Promise.all(started.map(async ({ id, ranAt, error }) =>
+    error ? { outcome: 'not started', why: short(error, 200), data: { id, outcome: 'not started', error } } : testRunOutcome(id, ranAt, context)))
+  // Each started run is this session's test of its schedule; resume reads that run, from when it started.
+  started.forEach(({ id, ranAt, error }) => { if (!error) noteTest(context, id, 'matched', ranAt) })
+  const counts = results.reduce<Record<string, number>>((acc, r) => ({ ...acc, [r.outcome]: (acc[r.outcome] ?? 0) + 1 }), {})
+  const order = ['finished', 'failed', 'still running', 'skipped', 'not started']
+  const settledOk = results.every((r) => r.outcome === 'finished')
+  return ok(
+    TOOL,
+    action,
+    {
+      status: results.some((r) => r.outcome === 'failed' || r.outcome === 'not started') ? 'error' : results.some((r) => r.outcome === 'still running') ? 'running' : 'done',
+      title: `${ids.length} test runs: ${order.filter((o) => counts[o]).map((o) => `${counts[o]} ${o}`).join(', ')}`,
+      ...(settledOk ? { subtitle: 'Each passed only if the work itself worked: a run that could not do it failed, so keep it paused and say why.' } : {}),
+      rows: results.map((r) => ({ title: `${r.data.id}: ${r.outcome}`, detail: r.why || (r.outcome === 'finished' ? 'Its session gave no answer.' : '') })),
+      links: [{ label: 'Triggers', href: adminHref(context.env, 'triggers') }],
+    },
+    { results: results.map((r) => r.data) },
+  )
+}
+
 /** `runs`: an automation's recent runs, newest first: what it started, skipped or failed. */
 async function automationRuns(args: Record<string, any>, context: PlatformToolContext) {
   const name = typeof args.name === 'string' ? args.name.trim() : typeof args.id === 'string' ? args.id.trim() : ''
@@ -823,15 +923,18 @@ async function automationRuns(args: Record<string, any>, context: PlatformToolCo
   if ('error' in read) return fail(TOOL, 'runs', `Could not read the runs of ${name}`, read.error, context)
   const runs = read.value.runs ?? []
   const tally = runs.reduce<Record<string, number>>((acc, run) => ({ ...acc, [run.status ?? 'unknown']: (acc[run.status ?? 'unknown'] ?? 0) + 1 }), {})
+  // A run's status says its session ended, not that the work worked (Agent Evals on dev: a sync with no
+  // key read "fired" after its test run): what the session answered is the outcome. The newest three only.
+  const answers = await Promise.all(runs.map((run, i) => (i < RUN_ANSWERS && run.session_id ? sessionAnswer(run.session_id, context) : Promise.resolve(''))))
   return ok(
     TOOL,
     'runs',
     {
       title: runs.length ? `${name}: ${runs.length} recent runs` : `${name} has not run yet`,
       ...(runs.length ? { subtitle: Object.entries(tally).map(([status, n]) => `${n} ${status}`).join(' · ') } : {}),
-      rows: capRows(runs.map((run) => ({ title: `${instant(run.started_at) || run.started_at || ''} · ${run.status ?? ''}${run.run_status ? ` (${run.run_status})` : ''}`, detail: short(run.error || run.run_error || (run.session_id ? `session ${run.session_id}` : ''), 120) }))),
+      rows: capRows(runs.map((run, i) => ({ title: `${instant(run.started_at) || run.started_at || ''} · ${run.status ?? ''}${run.run_status ? ` (${run.run_status})` : ''}`, detail: short(run.error || run.run_error || (answers[i] ? `It said: ${answers[i]}` : run.session_id ? `session ${run.session_id}` : ''), 200) }))),
     },
-    { name, tally, runs: runs.map((run) => ({ status: run.status, run_status: run.run_status ?? null, error: run.error || run.run_error || null, session_id: run.session_id ?? null, started_at: run.started_at })) },
+    { name, tally, runs: runs.map((run, i) => ({ status: run.status, run_status: run.run_status ?? null, error: run.error || run.run_error || null, session_id: run.session_id ?? null, started_at: run.started_at, ...(answers[i] ? { answer: answers[i]!.slice(0, 2000) } : {}) })) },
   )
 }
 
@@ -888,15 +991,17 @@ async function change(action: string, verb: keyof typeof VERB, id: string, conte
         // own limit: return once the fire is accepted, and read the outcome with `runs`.
         ...(verb === 'run_now' && !RUNTIME_ID.test(id) ? ['--wait=0'] : []),
       ]
+  const ranAt = Date.now()
   const done = await cliRun(argv, context)
   if ('error' in done) return fail(TOOL, action, FAILED_TITLE[verb] ?? 'Could not change it', done.error, context)
+  // run_now only starts the run: wait for its outcome, so the reply reports it instead of "it is running".
+  if (verb === 'run_now' && !id.startsWith('reminder.')) return testRunResult(action, id, ranAt, context)
   return ok(
     TOOL,
     action,
     {
       title: cli.title,
-      // run_now only starts the run: say where its outcome is, so a reply does not call it passed.
-      subtitle: verb === 'run_now' && !id.startsWith('reminder.') ? `${id}: started. Read runs for its outcome; it goes live only after the run succeeded.` : id,
+      subtitle: id,
       links: [{ label: 'Triggers', href: adminHref(context.env, 'triggers') }],
     },
     { id },
@@ -917,7 +1022,7 @@ export default {
     'If it answers that Loops are not enabled, tell the person and ask them or a workspace admin to turn Loops on in Workspace settings → Feature flags. ' +
     'Actions: `follow_up` (text + ONE of in "3h", at ISO time, every "4h" (min 5m), cron "0 9 * * 1-5" + timezone; with several, the first of at, in, cron, every is used); ' +
     '`wake_on` (text + on); `events` (connector); `list` (this session\'s follow-ups and wake-ons, and the project schedules, with ids); ' +
-    '`create` (prompt + agent + one schedule: each run starts a new session of that agent; with an agent it is saved paused: run_now tests it, resume puts it live); `pause`, `resume`, `run_now`, `remove` (each needs `id` as list shows it; `delete` = remove). To stop one, pause it: remove deletes it for good, so only when the person says delete or remove, after the yes. ' +
+    '`create` (prompt + agent + one schedule: each run starts a new session of that agent; with an agent it is saved paused: run_now tests it, resume puts it live); `pause`, `resume`, `run_now`, `remove` (each needs `id` as list shows it; `delete` = remove). `run_now` on a schedule or automation waits up to 2.5 min for its test run and returns the outcome and what its session said: report that in the same reply. To test several, pass them all in `ids` (up to 8) in one run_now: they run together in one wait, never one after another. To stop one, pause it: remove deletes it for good, so only when the person says delete or remove, after the yes. ' +
     'AUTOMATIONS (work that starts by itself whenever something happens, with no one asking: each new email from a customer, each new issue, each form submission, each failed build, every weekday at 9): `automate` (name + on + agent + prompt; on=connector_event: connector + event (+ config), run `events` first; an automation runs only on the shared sign-in of the workspace, so when the app still needs one, call kortix_connectors connect with for_trigger=true once (one card, never a private one first); webhook: secret_env, give the outside system the returned URL; app_event: app (+ event); schedule: every or cron + timezone). ' +
     'No event fits (none, or too coarse): have a colleague build a watcher App that posts App events, then `automate` its check (on=schedule + every + target_app + target_path "/tick": calls the App, no session, no model) and its work (on=app_event, with expect_event_within of a few check intervals). To tell the person in this chat instead, the work is `wake_on` on=app_event with expect_event_within. ' +
     'Do it well: 1) `filter` at the source so noise never starts a run (skip bots and Kortix itself, keep only the actions that matter: { "body.action": ["opened"], "body.sender.login": { "not": "kortix-bot" } }); ' +
@@ -956,6 +1061,7 @@ export default {
       at: { type: 'string', description: 'For follow_up and create: one time, ISO 8601.' },
       in: { type: 'string', description: 'For follow_up and create: once, after this long, e.g. "3h".' },
       id: { type: 'string', description: 'For pause, resume, run_now, remove: the id, as list shows it (reminder.<hex>, trigger.<hex> or a schedule slug).' },
+      ids: { type: 'array', items: { type: 'string' }, description: 'For run_now on several schedules or automations at once (up to 8): their ids, as list shows them. All test runs start together and are awaited in one window.' },
       force: { type: 'boolean', description: 'For resume: put it live without the test this session ran. Only when the person said to skip the test.' },
     },
     required: ['action'],
@@ -972,6 +1078,15 @@ export default {
     if (action === 'runs') return automationRuns(args, context)
     if (!(ACTIONS as readonly string[]).includes(action)) return fail(TOOL, action, 'Unknown action', { kind: 'invalid', message: `Use one of: ${ACTIONS.join(', ')}.` }, context)
     const verb = (action === 'delete' ? 'remove' : action) as keyof typeof VERB
+    if (verb === 'run_now' && Array.isArray(args.ids)) {
+      const ids = [...new Set(args.ids.map((value: unknown) => (typeof value === 'string' ? value.trim() : '')))] as string[]
+      // The same shapes as `id` below (CWE-22, CWE-88); a follow-up of this chat is not a schedule to test.
+      const bad = ids.find((value) => (!RUNTIME_ID.test(value) && !TRIGGER_SLUG.test(value)) || value.startsWith('reminder.'))
+      if (!ids.length || ids.length > RUN_NOW_MANY || bad !== undefined) {
+        return fail(TOOL, action, 'Which ones?', { kind: 'invalid', message: `\`ids\` takes 1 to ${RUN_NOW_MANY} schedule or automation ids exactly as list shows them (trigger.<12 hex> or a slug), no follow-ups.` }, context)
+      }
+      return runNowMany(action, ids, context)
+    }
     // `automate` names an automation by `name`; the verbs that follow it take the same word as `id`.
     const id = typeof args.id === 'string' && args.id.trim() ? args.id.trim() : typeof args.name === 'string' ? args.name.trim() : ''
     if (!id) return fail(TOOL, action, 'Which one?', { kind: 'invalid', message: 'Pass id (or name), as list shows it.' }, context)

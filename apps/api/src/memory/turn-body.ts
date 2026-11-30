@@ -28,6 +28,16 @@ export const memoryChannelsOn = ttlMemo({
 
 
 
+/** The `channels` flag of a project, memoized 30 s: thread reactions go into a turn only with it on. */
+export const channelsFlagOn = ttlMemo({
+  ttlMs: 30_000,
+  keyFn: (projectId: string) => projectId,
+  loader: async (projectId: string) => {
+    const [row] = await db.select({ metadata: projectsView.metadata }).from(projectsView).where(eq(projectsView.projectId, projectId)).limit(1);
+    return resolveFeatureFlag(row?.metadata, 'channels');
+  },
+});
+
 /** Only the Kortix prompt route carries the memory `system`: not `/steer`, not the box's OpenCode-shaped `prompt_async`. */
 export function isMemoryTurnRoute(method: string, path: string): boolean {
   const request = classifyRuntimeRequest(method, path);

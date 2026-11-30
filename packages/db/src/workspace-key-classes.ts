@@ -121,6 +121,8 @@ export const WORKSPACE_KEY_CLASSES = {
     'project_session_groups',
     'project_session_public_shares',
     'project_sessions',
+    // Reactions on session messages (2026-11-29): account_id and project_id NOT NULL.
+    'session_message_reactions',
     'project_snapshot_builds',
     'project_spaces',
     'project_trigger_event_polls',

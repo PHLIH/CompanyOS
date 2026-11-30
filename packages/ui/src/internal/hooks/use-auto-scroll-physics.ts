@@ -2,6 +2,8 @@
  *  It is the transcript's ONLY bottom gap — `session-chat.tsx` adds no bottom padding under
  *  the last turn. */
 export const BOTTOM_GAP_PX = 24;
+/** The space (px) above a sent message once it sits at the top of the viewport. */
+export const SENT_TOP_PX = 16;
 /** Within this many px of the end the reader counts as AT the end (scrollbar
  *  drags and wheel ticks rarely land on the exact pixel). */
 export const AT_END_PX = 4;
@@ -11,6 +13,20 @@ export const CHEVRON_PX = 120;
 /** How long after one of our own `scrollTop` writes a `scroll` event still
  *  counts as ours — one frame's slack, since the event lands later. */
 export const OWN_SCROLL_MS = 80;
+
+/**
+ * Pure: the room under the content, so the sent message can sit at the top of the viewport.
+ *
+ * `tail` is the height from the sent message's top to the end of the content. The room fills
+ * the rest of one viewport and never goes below the bottom gap: as the reply grows, the room
+ * shrinks by the same amount, so the content's total height, and every line on screen, stays
+ * put until the reply fills the viewport. With no sent message, the room is the bottom gap.
+ */
+export function roomUnderSent(input: { viewport: number; tail: number | null }): number {
+  if (input.tail === null || input.viewport <= 0) return BOTTOM_GAP_PX;
+  // Not rounded: the room absorbs the reply's growth to the sub-pixel, so a line never steps by 1 px.
+  return Math.max(BOTTOM_GAP_PX, input.viewport - SENT_TOP_PX - input.tail);
+}
 
 /** Pure: is the reader at the end? */
 export function isAtEnd(distanceFromEnd: number): boolean {

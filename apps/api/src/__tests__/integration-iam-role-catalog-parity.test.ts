@@ -105,7 +105,12 @@ describe.if(hasDatabase)('canonical RBAC seed == the code it replaces', () => {
     // `capture.read_all` and `capture.manage` (20261015003000001). Then rooms'
     // `project.room.read` and `project.room.write` (20261020130102200). Then
     // artifacts' `project.artifact.{read,write,manage,public}` (20261024055005000).
-    expect(seeded).toHaveLength(87);
+    // Session inventory enumeration is independent of transcript access (#13254).
+    expect(seeded).toHaveLength(88);
+    expect(seeded).toContain('project.session.list');
+    for (const key of ['member', 'manager']) {
+      expect(await systemRoleActions(key, 'project')).not.toContain('project.session.list');
+    }
     expect(seeded.filter((a) => a.startsWith('project.customize.'))).toEqual([]);
     // The decisions, stated positively so a regression is unambiguous.
     expect(seeded).not.toContain('project.cr.open');

@@ -166,3 +166,21 @@ describe('the catalogue is an index, never a list of what may be connected', () 
     });
   });
 });
+
+describe('an MCP server whose vendor refuses Kortix sign-in (Figma)', () => {
+  test('its registry MCP record is not listed; the API record is', async () => {
+    const page = await createConnectorCatalog({
+      fetch: (async () =>
+        new Response(
+          JSON.stringify({
+            data: [
+              { ...item('figma-mcp', 'mcp', 'Figma', 'figma.com'), connectUrl: 'https://mcp.figma.com/mcp' },
+              item('figma-api', 'openapi', 'Figma', 'figma.com'),
+            ],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        )) as unknown as typeof fetch,
+    }).list({ q: 'figma' });
+    expect(page.items.map((entry) => entry.id)).toEqual(['figma-api']);
+  });
+});

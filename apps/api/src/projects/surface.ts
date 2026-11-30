@@ -33,8 +33,13 @@ export { chatThreadBoardTurn } from './lib/chat-threads';
 export { sessionWhereTurn } from './lib/session-where';
 export { messageAddressesOnlyPeople, notifyMessageMentions } from './lib/space-posts';
 export { runSpaceWatcherTick } from './lib/space-watch/wake';
+export { runSpaceMemoryTick } from './lib/space-memory-update/service';
 export { runGoalReconcilerTick } from './goals/reconcile';
 export { sessionSpaceAgents } from './lib/front-thread';
+// Reactions (`channels`): unseen reactions on a thread, for the agent's next turn.
+export { reactionsTurnContext } from './message-reactions/service';
+// Reactions as answers: the yes/no rule a Slack reaction applies to a posted question.
+export { answerIntent, chatReactionMayAnswer, optionForIntent, tappableQuestion } from './message-reactions/service';
 
 // The eval runner's tick (consumed by worker/jobs/eval-runner). Loaded on the
 // first tick, not at import: the runner reaches provisioning and account
@@ -290,3 +295,6 @@ export { type DefaultMode, type ProjectPolicySpec, extractProjectPolicies, proje
 
 // One QualiLoop test turn against the real agent (consumed by ../qualiloop).
 export { runQualiloopTurn, QualiloopTurnError } from './qualiloop/turn';
+
+// A session's box onto its agent environment's current `network` (consumed by config-releases/repoint).
+export { applySessionNetworkPolicy } from './lib/session-network-apply';

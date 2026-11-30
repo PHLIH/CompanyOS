@@ -584,7 +584,12 @@ export function registerProjectSessionsRoutes(): void {
     }
     const loaded = await loadProjectForUser(c, projectId, 'read');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
-    await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_SESSION_READ);
+    const canListSessions = isProjectSessionPrincipal(c) && await projectCapabilityAllowed(
+      c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_SESSION_LIST,
+    );
+    if (!canListSessions) {
+      await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_SESSION_READ);
+    }
     const personId = personUserId(c, loaded);
 
     const spaceId = resolveFeatureFlag(loaded.row.metadata, 'chat') ? (query.space_id ?? null) : null;
@@ -595,6 +600,7 @@ export function registerProjectSessionsRoutes(): void {
     }
     const inventory = await loadProjectSessionInventory({
       actor: loaded.actor,
+      canListSessions,
       projectId,
       accountId: loaded.row.accountId,
       userId: loaded.userId,
@@ -781,6 +787,15 @@ export function registerProjectSessionsRoutes(): void {
     const intent = parseSharingIntent(body, loaded.userId);
       if (!intent)
         return c.json({ error: 'invalid sharing — mode must be project|private|members' }, 400);
+
+    // First, before any other admission step (one may upsert provider-secret pools).
+    // A session of a private Space (its own or its parent's) stays private to its owner: the Space
+    // shares it with the Space's members, and sharing it further would hand the Space's folder and
+    // memory to people who do not see the Space. Narrowing to private is always allowed.
+    if (intent.mode !== 'private') {
+      const { privateSpaceOfSession, SPACE_SESSION_PRIVATE } = await import('../lib/session-group-viewer');
+      if (await privateSpaceOfSession(projectId, sessionId)) return c.json(SPACE_SESSION_PRIVATE, 409);
+    }
 
     // Reachable only for a machine-owned session a manager is editing: `private`
     // means "the OWNER only", so saving it here would lock the editor out of a

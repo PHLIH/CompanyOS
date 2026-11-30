@@ -179,7 +179,7 @@ export function AgentPage({
   const configQuery = useAgentConfig(projectId, agentName);
   const editorOptionQueries = agentEditorOptionQueries(projectId);
   useQueries({
-    queries: [editorOptionQueries.secrets, editorOptionQueries.connectors, editorOptionQueries.sandboxes].map(
+    queries: [editorOptionQueries.secrets, editorOptionQueries.connectors, editorOptionQueries.environments].map(
       (query) => ({ ...query, enabled: canWrite }),
     ),
   });
@@ -829,6 +829,7 @@ function EditableAgentPage({
           <AgentTabBody>
             <AgentOverview
               part="basics"
+              projectId={projectId}
               agent={agent}
               config={config}
               block={draft}
@@ -1078,6 +1079,7 @@ function ReadOnlyAgentPage({
             {banner}
             <AgentOverview
               part="basics"
+              projectId={projectId}
               agent={agent}
               config={config}
               block={block}

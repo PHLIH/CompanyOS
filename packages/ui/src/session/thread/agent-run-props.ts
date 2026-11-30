@@ -106,12 +106,17 @@ export function hostAgentRuns(turns: readonly SessionLogTurn[], layout: SessionL
  * the turn list; a row whose run did not change keeps its props object, so its memoized row
  * still bails out. `disabled` (a messages-only thread): no runs.
  */
-export function useAgentRunLayout(turns: readonly SessionLogTurn[], disabled: boolean): AgentRunLayout {
+export function useAgentRunLayout(
+  turns: readonly SessionLogTurn[],
+  disabled: boolean,
+  /** The agents whose sessions ended (`SessionLogAgentRunsOptions.ended`): one that ended with no notice no longer holds its run live. */
+  ended?: ReadonlySet<string>,
+): AgentRunLayout {
   // The props each row got last time. A cache, not state: writing it never renders.
   const [previous] = useState(() => new Map<string, AgentRunRowProps>());
   return useMemo(() => {
     if (disabled) return EMPTY;
-    const layout = hostAgentRuns(turns, sessionLogAgentRuns(turns));
+    const layout = hostAgentRuns(turns, sessionLogAgentRuns(turns, { ended }));
     if (layout.runs.size === 0 && layout.settledLaunches.size === 0) {
       previous.clear();
       return EMPTY;
@@ -139,5 +144,5 @@ export function useAgentRunLayout(turns: readonly SessionLogTurn[], disabled: bo
     previous.clear();
     for (const [id, props] of next) previous.set(id, props);
     return { absorbed: layout.absorbed, propsOf: (turnId: string) => next.get(turnId) ?? NONE };
-  }, [turns, disabled, previous]);
+  }, [turns, disabled, ended, previous]);
 }

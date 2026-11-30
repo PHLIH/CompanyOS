@@ -27,6 +27,8 @@ import { NewAgentModalProvider } from './new-agent-modal-provider';
 import { ProjectNavItems } from './project-nav-items';
 import { ProjectSessionList } from './project-session-list';
 import { ProjectSpacesNav } from './project-spaces-nav';
+import { SIDEBAR_PEEK_CLOSE_DELAY_MS, SIDEBAR_PEEK_OPEN_DELAY_MS } from '../../primitives/sidebar-peek';
+import { isRailPanelPage, RailPageActions, RailPagePanel, railPanelPageOf, type RailPanelPage } from './rail-page-panel';
 import { SidebarMoreGroup } from './sidebar-more-group';
 import { useIsCreatingProjectSession } from '../../internal/hooks/projects/new-session-guard';
 import { useNewProjectSession } from '../../internal/hooks/projects/use-new-project-session';
@@ -48,6 +50,7 @@ import { UiLink as Link, useUiPathname, useUiRouter } from '../../providers/ui-p
 import { useCapabilityAccess } from '../../internal/layout/project-settings-nav';
 import { reviewHref } from '../../internal/lib/capability-tab-routes';
 import { SettingsReturnTracker, SidebarDrill } from './sidebar-drill';
+import { WorkspaceSettingsRailPublisher, type WorkspaceSettingsRailHost } from '../admin/workspace-settings-rail';
 import { ProjectRail } from './project-rail';
 import { SpaceFormModal } from '../session-spaces/space-form-modal';
 import { isProjectAdminPath } from '../../internal/layout/project-capability-nav';
@@ -74,8 +77,15 @@ export function ProjectSidebar({
   help,
   onOpenSearch,
   onOpenDownloadApp,
+  settingsHost,
 }: {
   projectId: string;
+  /**
+   * Which host pages Workspace settings lists (apps/web: the account panes).
+   * With the icon rail, the sidebar computes the Customize list itself from
+   * it, so hovering Customize on any page shows real rows.
+   */
+  settingsHost?: WorkspaceSettingsRailHost;
   /**
    * The footer's help control (apps/web passes `HelpMenu`: docs, support,
    * shortcuts, status, what's new). Without it, the sidebar has no footer.
@@ -112,9 +122,12 @@ export function ProjectSidebar({
   const railed = !isMobile && railFlag;
   // With the rail, the panel shows the sessions, or workspace settings by the route.
   const settingsOpen = isProjectAdminPath(pathname);
-  // Collapsed and hovered on the rail: the hovered item picks the list, not the route.
-  const [peekSection, setPeekSection] = useState<'home' | 'spaces' | 'customize'>('home');
-  const peeking = railed && !isExpanded && peek;
+  // Hovered on the rail: the hovered item picks the list, not the route. Collapsed, the
+  // hover peeks the panel; docked open, it swaps the panel's list until the pointer
+  // leaves the rail and the panel.
+  const [peekSection, setPeekSection] = useState<'home' | 'spaces' | 'customize' | RailPanelPage>('home');
+  const preview = useRailPreview(railed && isExpanded);
+  const peeking = railed && (isExpanded ? preview.on : peek);
   const peekOverride = peeking ? peekSection === 'customize' : undefined;
   const showingSettings = peekOverride ?? settingsOpen;
   // The rail's Spaces (`session_groups`): the panel lists the spaces on a spaces page, or while Spaces is hovered.
@@ -122,6 +135,15 @@ export function ProjectSidebar({
   const spacesHref = groupsOn ? (uiRoutes().sessionSpaces?.(projectId) ?? null) : null;
   const spacesOpen = !!spacesHref && !!pathname && (pathname === spacesHref || pathname.startsWith(`${spacesHref}/`));
   const showingSpaces = railed && !showingSettings && (peeking ? peekSection === 'spaces' : spacesOpen);
+  // Apps, Artifacts, Goals (rail only): the panel lists the page's items on that page, or while its rail icon is hovered.
+  const showingPage: RailPanelPage | null =
+    railed && !showingSettings && !showingSpaces
+      ? peeking
+        ? isRailPanelPage(peekSection) ? peekSection : null
+        : railPanelPageOf(projectId, pathname)
+      : null;
+  const pageLabel =
+    showingPage === 'apps' ? tI18nComplete.raw('text89dd748442c1') : showingPage === 'artifacts' ? t('artifacts') : showingPage === 'goals' ? t('goals') : '';
   // New space, from the Spaces title row (rail only).
   const [newSpaceOpen, setNewSpaceOpen] = useState(false);
   // Chat on, rail: the panel shows the chats or the sessions.
@@ -239,6 +261,8 @@ export function ProjectSidebar({
   return (
     // The New agent modal mounts beside <Sidebar>, outside the mobile sheet.
     <NewAgentModalProvider projectId={projectId}>
+    {/* With the icon rail, the Customize list is drawn on any page (its hover): the sidebar fills it itself. */}
+    {railed && settingsHost ? <WorkspaceSettingsRailPublisher projectId={projectId} host={settingsHost} /> : null}
     <Sidebar
       collapsible="offcanvas"
       variant="inset"
@@ -250,6 +274,8 @@ export function ProjectSidebar({
             help={help}
             settingsOpen={settingsOpen}
             onPeek={setPeekSection}
+            onPreviewEnter={preview.enter}
+            onPreviewLeave={preview.leave}
           />
         ) : undefined
       }
@@ -258,6 +284,9 @@ export function ProjectSidebar({
       // inner box, which already carries `bg-sidebar`. Painting it twice put a
       // square fill behind the flyout card and it showed at all four corners.
       className="[scrollbar-width:'none'] [-ms-overflow-style:'none'] [&::-webkit-scrollbar]:hidden"
+      // Docked open: the pointer on the panel keeps a rail preview up. Only then:
+      // these props replace the collapsed panel's own peek handlers.
+      {...(railed && isExpanded ? { onPointerEnter: preview.keep, onPointerLeave: preview.leave } : {})}
     >
       <SidebarHeader
         className="kx-project-sidebar-header space-y-2"
@@ -287,7 +316,7 @@ export function ProjectSidebar({
               !peek && 'kx-titlebar-row kx-titlebar-band-height kx-project-sidebar-titlebar',
             )}
           >
-            {chat && !showingSettings && !showingSpaces ? (
+            {chat && !showingSettings && !showingSpaces && !showingPage ? (
               // Chat on: two views of the panel, the chats and the sessions.
               <Tabs value={chatTab} onValueChange={(value) => setChatTab(value as 'chat' | 'sessions')} className="min-w-0 flex-1">
                 {/* `-ml-2.5` cancels the first trigger's `px-2.5`: its label starts on the list's label edge. */}
@@ -302,10 +331,13 @@ export function ProjectSidebar({
               </Tabs>
             ) : (
               <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">
-                {showingSettings ? t('customize') : showingSpaces ? tGroups('heading') : t('sessions')}
+                {showingSettings ? t('customize') : showingSpaces ? tGroups('heading') : showingPage ? pageLabel : t('sessions')}
               </span>
             )}
-            {showingSettings ? null : showingSpaces ? (
+            {showingSettings ? null : showingPage ? (
+              // The page itself, then create one, at the row's right edge.
+              <RailPageActions projectId={projectId} page={showingPage} label={pageLabel} />
+            ) : showingSpaces ? (
               // Spaces: the Spaces page, then New space, at the row's right edge.
               // `-mr-1.75` cancels the `icon-base` button's inset (29px box, 16px glyph):
               // the last glyph ends on the row's edge, as the title starts on it.
@@ -468,7 +500,7 @@ export function ProjectSidebar({
         >
           <SidebarGroup className="py-0">
             <SidebarMenu>
-              {chat || showingSpaces ? null : (
+              {chat || showingSpaces || showingPage ? null : (
                 <SidebarMenuItem>
                   {creatingSession ? (
                     <SidebarMenuButton
@@ -500,7 +532,9 @@ export function ProjectSidebar({
           </SidebarGroup>
 
           <SidebarGroup className="min-h-0 flex-1 flex-col py-0" ref={sessionsGroupRef}>
-            {chat ? (
+            {showingPage ? (
+              <RailPagePanel projectId={projectId} page={showingPage} />
+            ) : chat ? (
               <>
                 {/* Channels and Direct messages are the core surface. The
                     session list sits below them, closed by default: every
@@ -601,4 +635,51 @@ export function ProjectSidebar({
     <ConnectMcpModal open={connectMcpOpen} onOpenChange={setConnectMcpOpen} />
     </NewAgentModalProvider>
   );
+}
+
+/**
+ * Docked open, with the rail: a hover on a rail item shows that item's list in
+ * the panel. The same hover intent as the collapsed peek: 100 ms to show, so
+ * a pointer crossing the rail does not flash lists, and 250 ms to go back to
+ * the route's list after the pointer leaves the rail and the panel. While a
+ * menu opened from the list is up (it portals outside the panel), the list
+ * stays, so the menu's row does not unmount under the pointer.
+ */
+function useRailPreview(active: boolean) {
+  const [on, setOn] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clear = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  }, []);
+  useEffect(() => clear, [clear]);
+  useEffect(() => {
+    if (active) return;
+    clear();
+    setOn(false);
+  }, [active, clear]);
+
+  const enter = useCallback(() => {
+    clear();
+    if (on) return;
+    timer.current = setTimeout(() => setOn(true), SIDEBAR_PEEK_OPEN_DELAY_MS);
+  }, [clear, on]);
+  const leave = useCallback(() => {
+    clear();
+    const end = () => {
+      timer.current = null;
+      if (document.querySelector('[role="menu"]')) {
+        timer.current = setTimeout(end, SIDEBAR_PEEK_CLOSE_DELAY_MS);
+        return;
+      }
+      setOn(false);
+    };
+    timer.current = setTimeout(end, SIDEBAR_PEEK_CLOSE_DELAY_MS);
+  }, [clear]);
+  // Entering the panel keeps a preview that is up; it never starts one.
+  const keep = useCallback(() => {
+    if (on) clear();
+  }, [clear, on]);
+
+  return { on: active && on, enter, leave, keep };
 }

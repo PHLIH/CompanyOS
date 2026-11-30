@@ -40,6 +40,7 @@ import { resolveSetupLink } from './token';
 import { secretLinkSuperseded } from './mint-secret-link';
 import { watchConnectorCompletion } from './connector-completion-watch';
 import { composioConfigured, composioToolkitLogo } from '../connectors/composio';
+import { connectorIconFor } from '../connectors/connector-icons-live';
 import { connectorConnectedPrompt, notifyConnectorSession } from '../connectors/notify-session';
 import { readJsonObject } from '../shared/http-body';
 import { rethrowDatabaseError } from '../shared/database-errors';
@@ -519,10 +520,10 @@ setupLinksPublicApp.openapi(createRoute({
  * The display name and logo the in-chat card shows, so a connect link reads
  * "Connect Google Calendar" with its logo instead of a generic plug.
  *
- * The name comes from the project's connector row. The logo is the row's
- * `config.icon_url` when set, else the Composio catalogue logo for the link's
- * app — the same image the connectors catalogue shows. Connectors an agent adds
- * store no `icon_url`, so the catalogue is the source for almost every link.
+ * The name comes from the project's connector row. The logo is the one the
+ * connector list shows (`connector-icons-live.ts`: stored icon, Composio,
+ * catalogue, the custom MCP's own site), else the Composio logo for the
+ * link's app.
  * Both are `null` when nothing is known; the card then shows a monogram.
  */
 async function connectorIdentity(
@@ -531,17 +532,18 @@ async function connectorIdentity(
   app: string | null,
 ): Promise<{ connectorId: string | null; name: string | null; iconUrl: string | null }> {
   const [row] = await db
-    .select({ connectorId: connectors.connectorId, name: connectors.name, config: connectors.config })
+    .select({
+      connectorId: connectors.connectorId,
+      name: connectors.name,
+      provider: connectors.providerType,
+      config: connectors.config,
+    })
     .from(connectors)
     .where(and(eq(connectors.projectId, projectId), eq(connectors.slug, slug)))
     .limit(1);
-  const stored = (row?.config as { icon_url?: unknown } | null | undefined)?.icon_url;
   const iconUrl =
-    typeof stored === 'string' && stored.length > 0
-      ? stored
-      : app
-        ? await composioToolkitLogo(app)
-        : null;
+    (row ? await connectorIconFor({ slug, name: row.name, provider: row.provider, config: row.config }) : null) ??
+    (app ? await composioToolkitLogo(app) : null);
   return { connectorId: row?.connectorId ?? null, name: row?.name ?? null, iconUrl };
 }
 

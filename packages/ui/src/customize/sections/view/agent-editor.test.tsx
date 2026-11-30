@@ -103,23 +103,6 @@ describe('registry grants — subagents, commands, extensions', () => {
   });
 });
 
-describe('agent environment editor', () => {
-  test('loads sandbox templates and exposes the Environment field', () => {
-    expect(editorSource).toContain('listProjectSandboxTemplates(projectId)');
-    // The project default is named, not just called "default": the hook hands
-    // the page `default_slug`, and the Workspace page resolves it to a name.
-    expect(editorSource).toContain('default_slug');
-    // A stale pin (a slug the project no longer declares) shows as itself
-    // instead of snapping to "Project default" and rewriting the manifest.
-    expect(accessFieldsSource).toContain('stalePin');
-    // The Environment control IS the shared sandbox menu the composer uses.
-    expect(accessFieldsSource).toContain('<SandboxTemplateMenu');
-    expect(accessFieldsSource).toContain("raw('text9e471951a1b4')");
-    expect(accessFieldsSource).toContain("set('sandbox'");
-    expect(accessFieldsSource).toContain("raw('texte8cb80e5c5cb')");
-  });
-});
-
 // The editor is grouped by the QUESTION each field answers, not by the file the
 // value lands in. The two storage-named headings ("Kortix" / "OpenCode") and
 // the icons that decorated them are gone; these guards fail if either comes

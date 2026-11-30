@@ -111,6 +111,12 @@ function usePeopleDirectory(projectId: string) {
   }, [members.data, accountMembers.data]);
 }
 
+/** The project's people by user id: their display name, for "who reacted" and "who answered". */
+export function useMemberNames(projectId: string): Map<string, string> {
+  const directory = usePeopleDirectory(projectId);
+  return useMemo(() => new Map([...directory].map(([id, row]) => [id, row.name])), [directory]);
+}
+
 /** A project member's user id by their display name: a mention stored before mentions carried ids. */
 export function useMemberIdByName(projectId: string, name: string | null): string | null {
   const spaces = useProjectSpaces(projectId);

@@ -68,10 +68,11 @@ export async function secretsShare(args: string[], opts: CtxOpts, json = false):
         principal_id: id,
       }));
     let accountId: string | null = null;
+    let myId: string | null = null;
+    const me = async () => (myId ??= (await ctx.client.get<{ user_id: string }>('/me')).user_id);
     for (const who of users) {
       if (who === 'me') {
-        const me = await ctx.client.get<{ user_id: string }>('/me');
-        principals.push({ principal_type: 'user', principal_id: me.user_id });
+        principals.push({ principal_type: 'user', principal_id: await me() });
         continue;
       }
       accountId ??= (await ctx.client.get<{ account_id: string }>(`/workspaces/${ctx.projectId}`))
@@ -98,11 +99,24 @@ export async function secretsShare(args: string[], opts: CtxOpts, json = false):
         principals.push({ principal_type: 'agent', principal_id: hit.service_account_id });
       }
     }
+    // `share` replaces the audience: a list without the caller takes the value away from them
+    // (Agent Evals on dev: a share with --agent worker alone dropped the person from their own key).
+    let droppedSelf = false;
+    if (!everyone && target.usable !== false) {
+      const id = await me();
+      droppedSelf = !principals.some((p) => p.principal_type === 'user' && p.principal_id === id);
+    }
     const response = await ctx.client.post<ProjectSecret>(`/workspaces/${ctx.projectId}/secrets`, {
       name: target.name,
       identifier: target.identifier,
       shared_with: everyone ? [] : principals,
     });
+    // On stderr, so a --json reader still gets clean JSON.
+    if (droppedSelf) {
+      process.stderr.write(
+        `${status.warn(`You are no longer in the list: you cannot use ${target.identifier} yourself${groups.length > 0 ? ', unless a group above has you' : ''}. Share replaces the list: add --user me to keep it.`)}\n`,
+      );
+    }
     if (json) {
       emitJson(response);
       return 0;

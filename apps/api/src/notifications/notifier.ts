@@ -28,7 +28,7 @@ import { isNotificationEmailAvailable, sendImmediateNotificationEmail, type Imme
 import { sendExpoPushMessages, type ExpoPushMessage } from './expo-push';
 import { inboxStore, type InboxStore } from './inbox-store';
 import { loadEffectivePreferences } from './preferences';
-import { buildExpoMessages, buildPushContent } from './push-payload';
+import { buildExpoMessages, buildPushContent, type PushAnswerButtons } from './push-payload';
 import { sendWebPushToUser, type WebPushDeliveryInput } from './web-push-delivery';
 
 export interface DeliverInput {
@@ -57,6 +57,8 @@ export interface DeliverInput {
    * opted in (notification-kinds.ts, DEFAULT_NOTIFICATION_PREFERENCES).
    */
   emailDefault?: boolean;
+  /** A question one tap answers: the phone shows Yes/No buttons (push-payload.ts). */
+  answerButtons?: PushAnswerButtons | null;
 }
 
 export interface PresenceState {
@@ -155,6 +157,7 @@ export async function deliver(input: DeliverInput, deps: NotifierDeps = liveNoti
         triggerSlug: input.triggerSlug ?? null,
         accountId: input.accountId,
         calendarItemId: input.calendarItemId ?? null,
+        answerButtons: input.answerButtons ?? null,
       });
 
       // The kill switch stops pushes only; email has its own availability check.

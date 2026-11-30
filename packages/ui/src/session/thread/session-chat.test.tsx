@@ -584,18 +584,15 @@ describe('SessionChat moved turn sections', () => {
     ];
     try {
       const markup = renderChat();
-      // The settled turn folds its burst behind the "Worked" row (KRTX-2113);
-      // the row renders only through the turn's segmented steps section.
-      expect(markup).toContain('group/work');
-      expect(markup).toContain('>Worked</span>');
-      expect(markup).not.toContain('group/burst');
+      // The one call is its own row, in view, with no row over the turn (KRTX-5238).
+      expect(markup).toContain('echo synthetic-tool-output');
+      expect(markup).not.toContain('Worked');
     } finally {
       fixtureMessages = baseFixtureMessages;
     }
   });
 
-  // KRTX-2113: a settled turn folds its work into one "Worked for" row; the
-  // `show` deliverable and the final message stay visible below it.
+  // A settled turn with steps, a `show` deliverable and a final message (KRTX-2113, KRTX-5238).
   const foldTurn = (userId: string) => [
     userFixture(userId, 'build the synthetic report'),
     {
@@ -639,22 +636,19 @@ describe('SessionChat moved turn sections', () => {
     },
   ];
 
-  test('a settled turn shows the Worked row, then the agent\'s words, the hoisted show card and the final text (KRTX-5238)', () => {
+  test('a settled turn reads in call order: the agent\'s words, its steps, the show card and the final text, nothing folded (KRTX-5238)', () => {
     fixtureMessages = foldTurn('user-fold');
     try {
       const markup = renderChat();
-      expect(markup).toContain('Worked for 2m 14s');
+      // No row over the whole turn: Claude.ai draws none.
+      expect(markup).not.toContain('Worked for');
       expect(markup).toContain('Synthetic Deliverable');
       expect(markup).toContain('Here is the synthetic final answer.');
-      // The agent's words never fold: only its steps do.
       expect(markup).toContain('Let me check the synthetic config.');
-      expect(markup).not.toContain('group/burst');
-      // Order: row → words → deliverable → final text, as they were said.
-      const row = markup.indexOf('Worked for 2m 14s');
+      // Order: words → deliverable → final text, as they were said.
       const words = markup.indexOf('Let me check the synthetic config.');
       const card = markup.indexOf('Synthetic Deliverable');
       const final = markup.indexOf('Here is the synthetic final answer.');
-      expect(row).toBeLessThan(words);
       expect(words).toBeLessThan(card);
       expect(card).toBeLessThan(final);
     } finally {
@@ -699,7 +693,6 @@ describe('SessionChat moved turn sections', () => {
       const markup = renderChat();
       // The trailing burst renders no row, so it cannot end the turn: the
       // text before it is still the final text.
-      expect(markup).toContain('Worked for 4s');
       expect(markup).toContain('Synthetic answer after plumbing.');
     } finally {
       fixtureMessages = baseFixtureMessages;

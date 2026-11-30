@@ -48,6 +48,7 @@ import {
   GRANTABLE_KORTIX_PERMISSIONS,
   SECRET_NAME_RE,
   isGrantableKortixPermission,
+  isKortixPermissionGroup,
   isHumanOnlyKortixPermission,
   LEGACY_SANDBOX_KEYS,
   LEGACY_TOLERATED_KORTIX_PERMISSIONS,
@@ -152,6 +153,14 @@ export {
 } from './legacy';
 export { type AppliedFix, CANONICAL_REWRITES, type Deprecation, DEPRECATIONS, applyDeprecations, fixManifestText, rewriteManifestText } from './deprecations';
 export {
+  declaredEnvironments,
+  ENVIRONMENT_KEYS,
+  type EnvironmentRepoV3,
+  type EnvironmentStepV3,
+  type EnvironmentV3,
+  resolveAgentEnvironment,
+} from './environments';
+export {
   type PolicyArgCondition,
   FORBIDDEN_ARG_SEGMENTS,
   MAX_CONDITIONS_PER_POLICY,
@@ -233,6 +242,9 @@ export {
   ENV_NAME_RE,
   GRANTABLE_KORTIX_PERMISSIONS,
   GRANTABLE_KORTIX_WORKSPACE_PERMISSIONS,
+  KORTIX_PERMISSION_GROUPS,
+  isKortixPermissionGroup,
+  expandKortixPermissionGroup,
   isGrantableKortixPermission,
   isHumanOnlyKortixPermission,
   HEX_COLOR_RE_V2,
@@ -376,17 +388,19 @@ export interface ManifestIssue {
 /** Collections whose entries a running project turns off (`enabled: false`) on an error. */
 const OFF_COLLECTIONS = new Set(['agents', 'triggers']);
 /** Collections whose entries a running project drops on an error. */
-const DROP_COLLECTIONS = new Set(['connectors', 'apps', 'skills', 'tools', 'commands', 'extensions', 'spaces', 'sandbox.templates']);
+const DROP_COLLECTIONS = new Set(['connectors', 'apps', 'skills', 'tools', 'commands', 'extensions', 'spaces', 'environments']);
 /** Settings a running project resets to their default on an error. None of them grants access. */
-const RESET_KEYS = new Set(['project', 'default_agent', 'runtime']);
+const RESET_KEYS = new Set(['project', 'default_agent', 'default_environment', 'runtime']);
 
 /**
  * What a running project applies, given the validator's issues. A key the
  * format does not have is ignored. An agent or trigger with an error is turned
- * off; a connector, app, skill, tool, command, extension, space or sandbox
- * template with an error is dropped. Each of these only takes access away.
- * `project`, `default_agent` and `runtime` fall back to their defaults. An
- * error anywhere else (`sandbox`, `env`, `approvals`, `policy`, `imports`, a
+ * off; a connector, app, skill, tool, command, extension, space or
+ * environment with an error is dropped. Each of these only takes access away:
+ * an agent whose environment is dropped is turned off too, so a broken
+ * `network` never falls back to open internet. `project`, `default_agent`,
+ * `default_environment` and `runtime` fall back to their defaults. An
+ * error anywhere else (`env`, `approvals`, `policy`, `imports`, a
  * retired format, …) returns `{}`: the project runs only the built-in agents
  * the file turns on, so My Kortix (`builtin_agents.my_kortix: true`) can fix it. Pure: `raw` is not changed.
  */
@@ -397,25 +411,35 @@ export function usableManifest(raw: Record<string, unknown> | null, issues: read
   const drop = new Map<string, Set<string>>();
   for (const issue of issues) {
     if (issue.severity !== 'error' || issue.unknownKey) continue;
-    const m = /^(?:(sandbox)\.)?([a-z_]+)(?:\.([^.[]+)|\[(\d+)\])?/.exec(issue.path);
-    const collection = m ? (m[1] ? `${m[1]}.${m[2]}` : m[2]!) : '';
+    const m = /^()([a-z_]+)(?:\.([^.[]+)|\[(\d+)\])?/.exec(issue.path);
+    const collection = m?.[2] ?? '';
     const id = m?.[3] ?? m?.[4];
-    const container = collection === 'sandbox.templates' ? (out.sandbox as Record<string, unknown> | undefined)?.templates : out[collection];
+    const container = out[collection];
     const entry = id !== undefined && container && typeof container === 'object' ? (container as Record<string, unknown>)[id] : undefined;
     if (OFF_COLLECTIONS.has(collection) && isTable(entry)) {
       entry.enabled = false;
     } else if (DROP_COLLECTIONS.has(collection) && entry !== undefined) {
       if (!drop.has(collection)) drop.set(collection, new Set());
       drop.get(collection)!.add(id!);
-    } else if (!m?.[1] && RESET_KEYS.has(m?.[2] ?? '')) {
+    } else if (RESET_KEYS.has(collection)) {
       delete out[m![2]!];
     } else {
       return {};
     }
   }
+  // An agent never runs in a looser environment than the one it names: one whose environment is dropped is off.
+  const droppedEnvironments = drop.get('environments');
+  if (droppedEnvironments && isTable(out.agents)) {
+    const fallback = typeof out.default_environment === 'string' ? out.default_environment.trim() : '';
+    for (const block of Object.values(out.agents)) {
+      if (!isTable(block)) continue;
+      const named = typeof block.environment === 'string' && block.environment.trim() ? block.environment.trim() : fallback;
+      if (named && droppedEnvironments.has(named)) block.enabled = false;
+    }
+  }
   for (const [collection, ids] of drop) {
-    const holder = collection === 'sandbox.templates' ? (out.sandbox as Record<string, unknown>) : out;
-    const key = collection === 'sandbox.templates' ? 'templates' : collection;
+    const holder = out;
+    const key = collection;
     const value = holder[key];
     holder[key] = Array.isArray(value)
       ? value.filter((_, index) => !ids.has(String(index)))
@@ -572,7 +596,7 @@ export function validateGrantList(
     }
     const s = item.trim();
     // Either name is grantable: `project.session.start` or `workspace.session.start`.
-    if (checkAction && s !== '*' && !isGrantableKortixPermission(s)) {
+    if (checkAction && s !== '*' && !isGrantableKortixPermission(s) && !isKortixPermissionGroup(s)) {
       const renamedTo = DEPRECATED_KORTIX_PERMISSION_ALIASES[s];
       if (renamedTo) {
         // A RENAMED action, not a dead one: it still resolves to a real
@@ -610,7 +634,7 @@ export function validateGrantList(
       } else {
         issues.push({
           path: `${where}[${k}]`,
-          message: `"${s}" is not a Kortix permission (allowed: a workspace.* action or its legacy name; see kortix validate --scopes).`,
+          message: `"${s}" is not a Kortix permission (allowed: a registered action or terminal group.* pattern, e.g. workspace.session.* or session.*; see kortix validate --scopes).`,
           severity: 'error',
         });
       }
@@ -1001,7 +1025,7 @@ function validateSandboxTemplates(node: unknown, path: string, issues: ManifestI
  * manifest cannot know: a template that asks for it always gets the warning
  * that its sessions do not start where no residential IP is offered.
  */
-function validateResidentialProxy(value: unknown, path: string, issues: ManifestIssue[]): void {
+export function validateResidentialProxy(value: unknown, path: string, issues: ManifestIssue[]): void {
   if (value === undefined || value === false) return;
   if (value !== true && !isTable(value)) {
     issues.push({ path, message: '`residential_proxy` must be true, false, or a table with `country`.', severity: 'error' });
@@ -1966,7 +1990,7 @@ export function expectStringOrAbsent(value: unknown, path: string, issues: Manif
   }
 }
 
-function expectRelativePathOrAbsent(value: unknown, path: string, issues: ManifestIssue[]): void {
+export function expectRelativePathOrAbsent(value: unknown, path: string, issues: ManifestIssue[]): void {
   if (value === undefined || value === null) return;
   if (typeof value !== 'string') {
     issues.push({ path, message: 'must be a string path.', severity: 'error' });
@@ -1994,7 +2018,7 @@ function expectRelativePathOrAbsent(value: unknown, path: string, issues: Manife
   }
 }
 
-function expectBoundedIntOrAbsent(
+export function expectBoundedIntOrAbsent(
   value: unknown,
   path: string,
   bounds: { min: number; max: number },

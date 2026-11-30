@@ -191,6 +191,15 @@ describe('sessionLogAgentRuns', () => {
     expect(layout.settledLaunches.size).toBe(0);
   });
 
+  test('an agent the host knows ended waits on nothing, report or not: the run settles', () => {
+    const turns = [launch, report('r1', subagentNotice(1), 2), report('r2', idleNotice('checker', 2), 3)];
+    const run = sessionLogAgentRuns(turns, { ended: new Set([child(3)]) }).runs.get('r2')!;
+    expect(run.live).toBe(false);
+    expect(sessionLogAgentRunLabel(run)).toBe('Worked for 3m · 2 agents');
+    // An agent the host has no word on yet (just started, list not read) is still out.
+    expect(sessionLogAgentRuns(turns, { ended: new Set() }).runs.get('r2')!.live).toBe(true);
+  });
+
   test('the agent turn that is working keeps the run live', () => {
     const turns = [launch, report('r1', subagentNotice(1), 2), report('r2', subagentNotice(2), 3), turn({ id: 'r3', prompt: subagentNotice(3), start: 5, end: null, live: true })];
     const run = sessionLogAgentRuns(turns).runs.get('r3')!;

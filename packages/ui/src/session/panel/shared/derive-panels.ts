@@ -26,7 +26,7 @@ import {
   type WebSearchSource,
 } from '@kortix/sdk';
 import { getToolPrimaryArg, normalizeName } from '../../tool/tool-meta';
-import { extractReadableHtml } from '@kortix/shared';
+import { extractReadableHtml, safeHttpUrl } from '@kortix/shared';
 import {
   contextLabelForTool,
   createArtifactKind,
@@ -664,3 +664,6 @@ export function deriveContext(calls: ToolCallBlock[]): {
 
   return { files, web, tools };
 }
+
+/** The web pages one turn consulted: the SDK owns it, so mobile shows the same list. */
+export { deriveTurnSources, type TurnSource } from '@kortix/sdk';
