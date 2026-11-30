@@ -408,6 +408,10 @@ export function ConnectorsPage({
                 const connector = connectorForEntry(entry, connectors);
                 if (connector) forAgent.turnOn(connector.slug);
               },
+              isOn: (entry: CatalogEntry) => {
+                const connector = connectorForEntry(entry, connectors);
+                return connector !== null && forAgent.isOn(connector.slug);
+              },
             },
           }
         : {}),

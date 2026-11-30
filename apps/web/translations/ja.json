@@ -22486,7 +22486,8 @@
     "scopeAll": "すべて",
     "scopeAdded": "追加済み",
     "turnOn": "オンにする",
-    "turnOnNamed": "{agent} で {name} をオンにする"
+    "turnOnNamed": "{agent} で {name} をオンにする",
+    "onForAgent": "オン"
   },
   "connectMcp": {
     "title": "MCP で Kortix に接続",
@@ -28054,7 +28055,9 @@
     "noAgents": "このワークスペースにはまだエージェントがいません。",
     "forAgentReady": "{agent} 用に追加しました。戻ってオンにしてください。",
     "forAgentNeedsAccount": "{agent} 用に追加しました。アカウントを追加してから戻ってオンにしてください。",
-    "backToAgent": "{agent} に戻る"
+    "backToAgent": "{agent} に戻る",
+    "newAccount": "新しいアカウント…",
+    "newAccountFor": "新しい {connector} アカウント"
   },
   "connectorRulesDraft": {
     "unsaved": "未保存",

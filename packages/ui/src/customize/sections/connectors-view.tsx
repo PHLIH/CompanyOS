@@ -81,7 +81,7 @@ import {
   useSlackManifest,
   useSlackMode,
 } from '../../internal/hooks/channels/use-channels-installations';
-import { emptyProjectSlot, useAddAccount } from '../../internal/hooks/connectors/use-add-account';
+import { emptyProjectSlot } from '../../internal/hooks/connectors/use-add-account';
 import { useDeleteTunnelConnection } from '@kortix/sdk/react';
 import { useCopy } from '../../internal/hooks/use-copy';
 import { cn } from '../../internal/lib/utils';
@@ -118,7 +118,6 @@ import {
   waitForConnectionOAuth2,
 } from '@kortix/sdk';
 import { contract, qk, useFeatureFlag, useProjectAccountId } from '@kortix/sdk/react';
-import { AddAccountFields } from './add-account-fields';
 import {
   type EmailInbox,
   useEmailInboxes,
@@ -146,6 +145,7 @@ import { OAuth2ApplicationFields } from './connector-oauth2-application-fields';
 import { autoConnectPlan, mergeResourceDiscoveryIntoForm } from './connector-oauth2-auto';
 import { OAuth2CredentialFields } from './connector-oauth2-fields';
 import { startOAuth2SignIn } from './connector-oauth2-start';
+import { AddAccountDialog } from './add-account-dialog';
 import { useAddRequest } from './use-add-request';
 import { useCreateCustomConnector } from './use-create-custom-connector';
 import { AudienceText } from './view/audience-badge';
@@ -153,9 +153,6 @@ import {
   accountNeedsSignIn,
   accountVisibility,
   connectorConnectionRows,
-  type NewAccountDraft,
-  newAccountLabelTaken,
-  newAccountReady,
 } from './view/connector-connections';
 
 function SaveBar({
@@ -470,12 +467,6 @@ function ConnectionRow({
  * always the caller's own. Another member's private account is not visible
  * here and is not meant to be.
  */
-const EMPTY_NEW_ACCOUNT: NewAccountDraft = {
-  label: '',
-  audience: 'private',
-  picked: { memberIds: [], groupIds: [] },
-};
-
 export function ConnectionsList({
   projectId,
   connector,
@@ -614,23 +605,6 @@ export function ConnectionsList({
   // everyone in the project, or picked people and groups. The connector
   // profile itself is always the project's.
   const [addOpen, setAddOpen] = useState(false);
-  const [draft, setDraft] = useState<NewAccountDraft>(EMPTY_NEW_ACCOUNT);
-  // The proposed name is the next free one. Right after Install the dialog
-  // opens before this account list has loaded, so the proposal follows the
-  // list until the user types a name of their own.
-  const [labelEdited, setLabelEdited] = useState(false);
-  const closeAdd = () => setAddOpen(false);
-  const addAccount = useAddAccount({
-    projectId,
-    connector,
-    displayName,
-    onAdded: () => {
-      closeAdd();
-      refresh();
-    },
-    onCredential: openCredential,
-  });
-  const adding = addAccount.pending;
   const openAdd = () => {
     if (isComputer) {
       setComputerOpen(true);
@@ -640,21 +614,9 @@ export function ConnectionsList({
       setEmailOpen(true);
       return;
     }
-    // "Everyone in this workspace" for a person who may share, as model keys
-    // default: a trigger runs only on a shared account. "Only you" otherwise.
-    setDraft({ ...EMPTY_NEW_ACCOUNT, audience: canManageConnections ? 'project' : 'private', label: addAccount.proposedLabel() });
-    setLabelEdited(false);
     setAddOpen(true);
   };
-  const proposedLabel = addAccount.proposedLabel();
-  if (addOpen && !labelEdited && draft.label !== proposedLabel) setDraft({ ...draft, label: proposedLabel });
   useAddRequest(addRequest, openAdd, onAddRequestHandled);
-  const labelTaken = newAccountLabelTaken(draft, rows);
-  const canSubmitAdd =
-    !disabled && !adding && newAccountReady(draft, rows, { canManageConnections, accountId });
-  const submitAdd = () => {
-    if (canSubmitAdd) addAccount.submit(draft);
-  };
   const setDefault = useMutation({
     mutationFn: (connectionId: string) => setDefaultConnection(projectId, connectionId),
     onSuccess: () => {
@@ -848,52 +810,19 @@ export function ConnectionsList({
         />
       ) : null}
 
-      <Modal
-        open={addOpen}
-        onOpenChange={(open) => {
-          if (!open && !adding) closeAdd();
-        }}
-      >
-        <ModalContent className="lg:max-w-md">
-          <ModalHeader>
-            <ModalTitle>{tSharing('addAccountTitle', { connector: displayName })}</ModalTitle>
-            <ModalDescription>{tSharing('addAccountDescription')}</ModalDescription>
-          </ModalHeader>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              submitAdd();
-            }}
-          >
-            <ModalBody className="max-h-[60vh] space-y-4 overflow-y-auto">
-              <AddAccountFields
-                projectId={projectId}
-                value={draft}
-                onChange={(next) => {
-                  if (next.label !== draft.label) setLabelEdited(true);
-                  setDraft(next);
-                }}
-                labelTaken={labelTaken}
-                canManageConnections={canManageConnections}
-                accountId={accountId}
-                everyoneLabel={everyoneLabel}
-                hint={tI18nComplete.raw('text99953938d987')}
-                disabled={adding || disabled}
-                autoFocus
-              />
-            </ModalBody>
-            <ModalFooter className="sm:justify-between">
-              <Button type="button" variant="outline-ghost" onClick={closeAdd} disabled={adding}>
-                {tI18nComplete.raw('text19766ed6ccb2')}
-              </Button>
-              <Button type="submit" disabled={!canSubmitAdd}>
-                {adding ? <Loading className="size-4 shrink-0" /> : null}
-                {tI18nComplete.raw('text31fbef162594')}
-              </Button>
-            </ModalFooter>
-          </form>
-        </ModalContent>
-      </Modal>
+      {/* Add account: the same dialog an agent's Connectors table opens. */}
+      {!isComputer && !isEmail ? (
+        <AddAccountDialog
+          projectId={projectId}
+          connector={connector}
+          displayName={displayName}
+          open={addOpen}
+          onOpenChange={setAddOpen}
+          canManageConnections={canManageConnections}
+          onAdded={refresh}
+          onCredential={openCredential}
+        />
+      ) : null}
 
       <Modal
         open={renameTarget !== null}

@@ -22486,7 +22486,8 @@
     "scopeAll": "Tous",
     "scopeAdded": "Ajoutés",
     "turnOn": "Activer",
-    "turnOnNamed": "Activer {name} pour {agent}"
+    "turnOnNamed": "Activer {name} pour {agent}",
+    "onForAgent": "Actif"
   },
   "connectMcp": {
     "title": "Connecter Kortix via MCP",
@@ -28054,7 +28055,9 @@
     "noAgents": "Cet espace de travail n'a pas encore d'agent.",
     "forAgentReady": "Ajouté pour {agent}. Revenez pour l'activer.",
     "forAgentNeedsAccount": "Ajouté pour {agent}. Ajoutez un compte, puis revenez pour l'activer.",
-    "backToAgent": "Retour à {agent}"
+    "backToAgent": "Retour à {agent}",
+    "newAccount": "Nouveau compte…",
+    "newAccountFor": "Nouveau compte {connector}"
   },
   "connectorRulesDraft": {
     "unsaved": "Non enregistré",

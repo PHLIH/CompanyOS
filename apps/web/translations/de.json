@@ -22486,7 +22486,8 @@
     "scopeAll": "Alle",
     "scopeAdded": "Hinzugefügt",
     "turnOn": "Einschalten",
-    "turnOnNamed": "{name} für {agent} einschalten"
+    "turnOnNamed": "{name} für {agent} einschalten",
+    "onForAgent": "An"
   },
   "connectMcp": {
     "title": "Kortix über MCP verbinden",
@@ -28054,7 +28055,9 @@
     "noAgents": "Dieser Workspace hat noch keinen Agenten.",
     "forAgentReady": "Für {agent} hinzugefügt. Geh zurück, um ihn einzuschalten.",
     "forAgentNeedsAccount": "Für {agent} hinzugefügt. Füge ein Konto hinzu und geh dann zurück, um ihn einzuschalten.",
-    "backToAgent": "Zurück zu {agent}"
+    "backToAgent": "Zurück zu {agent}",
+    "newAccount": "Neues Konto…",
+    "newAccountFor": "Neues {connector}-Konto"
   },
   "connectorRulesDraft": {
     "unsaved": "Nicht gespeichert",

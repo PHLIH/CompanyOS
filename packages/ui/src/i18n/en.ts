@@ -7365,7 +7365,8 @@ const catalog = {
     "scopeAll": "All",
     "scopeAdded": "Added",
     "turnOn": "Turn on",
-    "turnOnNamed": "Turn on {name} for {agent}"
+    "turnOnNamed": "Turn on {name} for {agent}",
+    "onForAgent": "On"
   },
   "connectMcp": {
     "title": "Connect Kortix over MCP",
@@ -11255,7 +11256,9 @@ const catalog = {
     "noAgents": "This workspace has no agent yet.",
     "forAgentReady": "Added for {agent}. Go back to turn it on.",
     "forAgentNeedsAccount": "Added for {agent}. Add an account, then go back to turn it on.",
-    "backToAgent": "Back to {agent}"
+    "backToAgent": "Back to {agent}",
+    "newAccount": "New account…",
+    "newAccountFor": "New {connector} account"
   },
   "connectorRulesDraft": {
     "unsaved": "Unsaved",

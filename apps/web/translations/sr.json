@@ -22486,7 +22486,8 @@
     "scopeAll": "Сви",
     "scopeAdded": "Додати",
     "turnOn": "Uključi",
-    "turnOnNamed": "Uključi {name} za {agent}"
+    "turnOnNamed": "Uključi {name} za {agent}",
+    "onForAgent": "Uključeno"
   },
   "connectMcp": {
     "title": "Povežite Kortix preko MCP-a",
@@ -28054,7 +28055,9 @@
     "noAgents": "Ovaj radni prostor još nema agenta.",
     "forAgentReady": "Dodato za {agent}. Vrati se da ga uključiš.",
     "forAgentNeedsAccount": "Dodato za {agent}. Dodaj nalog, pa se vrati da ga uključiš.",
-    "backToAgent": "Nazad na {agent}"
+    "backToAgent": "Nazad na {agent}",
+    "newAccount": "Novi nalog…",
+    "newAccountFor": "Novi {connector} nalog"
   },
   "connectorRulesDraft": {
     "unsaved": "Није сачувано",

@@ -20,6 +20,7 @@ import {
   ModalTitle,
 } from '../../../primitives/modal';
 import { errorToast, successToast, warningToast } from '../../../primitives/toast';
+import { useProjectAgentIdentities } from '../../../access/access/agent-principals';
 import { useAddForAgent } from '../add-for-agent';
 import { connectorHref } from '../connector-routes';
 import { AudienceFields } from '../../sections/add-account-fields';
@@ -90,7 +91,14 @@ export function AddMcpServerDialog({
     : tSharing('visibilityEveryone');
 
   const [url, setUrl] = useState(app?.url ?? initial?.url ?? '');
-  const [audience, setAudience] = useState<Audience>({ audience: 'private', picked: NO_PICKS });
+  // Opened for an agent: the account is shared with that agent alone, as Add
+  // account does there. A choice the user makes replaces it.
+  const identities = useProjectAgentIdentities(projectId, forAgent !== null);
+  const agentId = forAgent ? identities.data?.find((a) => a.agent_name === forAgent.agentName)?.service_account_id : undefined;
+  const preset: Audience | null =
+    agentId && canManageConnections ? { audience: 'members', picked: { ...NO_PICKS, agentIds: [agentId] } } : null;
+  const [chosen, setAudience] = useState<Audience | null>(null);
+  const audience: Audience = chosen ?? preset ?? { audience: 'private', picked: NO_PICKS };
   // The phase running while Connect is pending: a slow server can stretch the
   // serial phases to minutes, and the wait must say what it is waiting on
   // (KRTX-4640).
@@ -174,7 +182,7 @@ export function AddMcpServerDialog({
     if (!next) {
       setUrl(app?.url ?? '');
       setNameEdit(null);
-      setAudience({ audience: 'private', picked: NO_PICKS });
+      setAudience(null);
       setStage(null);
     }
   };

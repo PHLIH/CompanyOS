@@ -13,7 +13,9 @@
  */
 
 import { PlusIcon, XIcon } from '@phosphor-icons/react';
-import { useQueryClient } from '@tanstack/react-query';
+import { listConnectors, type AdminConnector } from '@kortix/sdk';
+import { contract, qk, useProjectAccountId } from '@kortix/sdk/react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { KORTIX_CONNECTOR_SLUG } from '@kortix/shared/built-in-connectors';
@@ -33,7 +35,12 @@ import { Skeleton } from '../../primitives/skeleton';
 import { Switch } from '../../primitives/switch';
 import { errorToast } from '../../primitives/toast';
 import { agentHref } from '../../internal/lib/capability-tab-routes';
+import { useProjectAgentIdentities } from '../../access/access/agent-principals';
+import { PROJECT_ACTIONS } from '../../internal/lib/project-actions';
+import { useProjectCan } from '../../internal/lib/use-project-can';
 import { SaveBar } from '../agents/agent-page-chrome';
+import { AddAccountDialog } from '../sections/add-account-dialog';
+import { agentGrantHref } from '../connectors/add-for-agent';
 import { agentLocationHref } from '../agents/agent-tabs';
 import { useAgentAccess } from '../connectors/use-agent-access';
 import { connectorHref } from '../connectors/connector-routes';
@@ -45,6 +52,7 @@ import { useAccessEditor, type AccessEditor, type AccessEntry } from './use-acce
 import { useAgentConnectorAccess, useConnectorAccess } from './use-connector-access';
 
 const BASE = '__base';
+const NEW_ACCOUNT = '__new';
 
 // The table owns the tracks and every row is a subgrid, so the columns line
 // up across rows (the same layout as the workspace's connector table).
@@ -136,7 +144,7 @@ export function AgentConnectorAccessList({
           access: entry.connector.slug === KORTIX_CONNECTOR_SLUG ? kortixSwitch : undefined,
         }))}
       />
-      {adding ? <AddConnectorDialog projectId={projectId} open onOpenChange={setAdding} forAgent={{ agent: agentLabel, href: grantHref, turnOn: turnOnHere }} /> : null}
+      {adding ? <AddConnectorDialog projectId={projectId} open onOpenChange={setAdding} forAgent={{ agent: agentLabel, agentName, href: grantHref, turnOn: turnOnHere, isOn: (slug) => isOn(entries, editor, slug) }} /> : null}
     </section>
   );
 }
@@ -217,6 +225,11 @@ function useGrant(entries: readonly AccessEntry[], editor: AccessEditor, loaded:
   }, [slug, loaded, entries]);
 }
 
+function isOn(entries: readonly AccessEntry[], editor: AccessEditor, slug: string): boolean {
+  const entry = entries.find((e) => e.key === slug);
+  return entry !== undefined && editor.rowsOf(entry) !== null;
+}
+
 interface TableRow {
   entry: AccessEntry;
   leading: ReactNode;
@@ -246,6 +259,7 @@ function AccessTable({
   rows: TableRow[];
 }) {
   const t = useI18nTranslations('agentAccess');
+  const newAccount = useNewAccount(projectId, rows.map((row) => row.entry), editor);
   if (state.isPending) {
     return (
       <div className="space-y-2">
@@ -281,13 +295,94 @@ function AccessTable({
         </span>
       </div>
       {rows.map((row) => (
-        <AccessRow key={row.entry.key} projectId={projectId} row={row} editor={editor} editable={editable} />
+        <AccessRow
+          key={row.entry.key}
+          projectId={projectId}
+          row={row}
+          editor={editor}
+          editable={editable}
+          onNewAccount={newAccount.available ? () => newAccount.open(row.entry) : undefined}
+        />
       ))}
+      {newAccount.dialog}
     </div>
   );
 }
 
-function AccessRow({ projectId, row, editor, editable }: { projectId: string; row: TableRow; editor: AccessEditor; editable: boolean }) {
+/**
+ * New account, from a row: the Add account dialog opens here, its audience
+ * preset to the row's agent. Once the account exists the row holds it,
+ * unsaved; a sign-in on the provider's page returns with `?grant=`.
+ */
+function useNewAccount(projectId: string, entries: readonly AccessEntry[], editor: AccessEditor) {
+  const queryClient = useQueryClient();
+  const accountId = useProjectAccountId(projectId);
+  const canManage = useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_CONNECTOR_CONNECTIONS_MANAGE, { accountId }).allowed === true;
+  const connectors = useQuery({
+    queryKey: qk.project.connectors(projectId),
+    queryFn: () => listConnectors(projectId, { includeSchemas: false }),
+    ...contract('config'),
+  });
+  const identities = useProjectAgentIdentities(projectId);
+  const [target, setTarget] = useState<{ entry: AccessEntry; connector: AdminConnector; before: Set<string> } | null>(null);
+  const [waiting, setWaiting] = useState<{ key: string; before: Set<string> } | null>(null);
+
+  // The account was added: hold it on the row once the refetched list has it.
+  useEffect(() => {
+    if (!waiting) return;
+    const entry = entries.find((e) => e.key === waiting.key);
+    if (!entry) return;
+    const added = entry.connector.available_accounts.filter((a) => !waiting.before.has(a.connection_id));
+    if (added.length === 0) return;
+    const rows = editor.rowsOf(entry) ?? [];
+    editor.set(entry, [
+      ...rows,
+      ...added.map((a, i) => ({ connection_id: a.connection_id, label: a.label, policy_set: null, default: rows.length === 0 && i === 0 })),
+    ]);
+    setWaiting(null);
+    // Once per added account: the effect clears `waiting`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting, entries]);
+
+  const open = (entry: AccessEntry) => {
+    const connector = connectors.data?.connectors.find((c) => c.slug === entry.connector.slug);
+    if (connector) setTarget({ entry, connector, before: new Set(entry.connector.available_accounts.map((a) => a.connection_id)) });
+  };
+  const agentId = target ? identities.data?.find((a) => a.agent_name === target.entry.agent)?.service_account_id : undefined;
+  const dialog = target ? (
+    <AddAccountDialog
+      projectId={projectId}
+      connector={target.connector}
+      displayName={target.connector.name ?? target.connector.slug}
+      open
+      onOpenChange={(next) => (next ? undefined : setTarget(null))}
+      canManageConnections={canManage}
+      // For this agent: shared with it alone, never with the whole workspace by default.
+      initial={agentId && canManage ? { audience: 'members', picked: { memberIds: [], groupIds: [], agentIds: [agentId] } } : undefined}
+      returnUrl={`${window.location.origin}${agentGrantHref(projectId, target.entry.agent, target.entry.connector.slug)}`}
+      onAdded={() => {
+        setWaiting({ key: target.entry.key, before: target.before });
+        void queryClient.invalidateQueries({ queryKey: ['connector-access', projectId] });
+      }}
+    />
+  ) : null;
+  return { available: connectors.isSuccess, open, dialog };
+}
+
+function AccessRow({
+  projectId,
+  row,
+  editor,
+  editable,
+  onNewAccount,
+}: {
+  projectId: string;
+  row: TableRow;
+  editor: AccessEditor;
+  editable: boolean;
+  /** Opens Add account for this row, in place. */
+  onNewAccount?: () => void;
+}) {
   const t = useI18nTranslations('agentAccess');
   const { entry } = row;
   const { connector, cell } = entry;
@@ -337,13 +432,10 @@ function AccessRow({ projectId, row, editor, editable }: { projectId: string; ro
             {noAccount ? (
               <>
                 <span>{t('noAccountYet')}</span>
-                {editable ? (
-                  <Link
-                    href={connectorHref(projectId, connector.slug, { tab: 'accounts', addAccount: true })}
-                    className="text-foreground shrink-0 underline-offset-2 hover:underline"
-                  >
+                {editable && onNewAccount ? (
+                  <button type="button" onClick={onNewAccount} className="text-foreground shrink-0 underline-offset-2 hover:underline">
                     {t('addAccountFirst')}
-                  </Link>
+                  </button>
                 ) : null}
               </>
             ) : (
@@ -363,26 +455,44 @@ function AccessRow({ projectId, row, editor, editable }: { projectId: string; ro
                 ) : null}
                 <span className="text-foreground truncate">{account.label}</span>
                 {several && account.default ? <span className="text-muted-foreground shrink-0 text-xs">{t('default')}</span> : null}
-                {several && editable ? (
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    className="text-muted-foreground ml-auto shrink-0"
-                    aria-label={t('removeAccount', { account: account.label })}
-                    onClick={() => {
-                      const next = rows.filter((_, i) => i !== index);
-                      set(account.default && next[0] ? withDefault(next, next[0].connection_id) : next);
-                    }}
-                  >
-                    <XIcon className="size-3.5" />
-                  </Button>
-                ) : null}
+                <span className="ml-auto flex shrink-0 items-center gap-0.5">
+                  {editable && onNewAccount && addable.length === 0 && index === rows.length - 1 ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="text-muted-foreground"
+                      aria-label={t('newAccountFor', { connector: connector.name })}
+                      title={t('newAccountFor', { connector: connector.name })}
+                      onClick={onNewAccount}
+                    >
+                      <PlusIcon className="size-3.5" />
+                    </Button>
+                  ) : null}
+                  {several && editable ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="text-muted-foreground"
+                      aria-label={t('removeAccount', { account: account.label })}
+                      onClick={() => {
+                        const next = rows.filter((_, i) => i !== index);
+                        set(account.default && next[0] ? withDefault(next, next[0].connection_id) : next);
+                      }}
+                    >
+                      <XIcon className="size-3.5" />
+                    </Button>
+                  ) : null}
+                </span>
               </span>
             ))}
             {editable && addable.length > 0 ? (
               <Select
                 value=""
                 onValueChange={(id) => {
+                  if (id === NEW_ACCOUNT) {
+                    onNewAccount?.();
+                    return;
+                  }
                   const account = addable.find((a) => a.connection_id === id);
                   if (account) set([...rows, { connection_id: account.connection_id, label: account.label, policy_set: null, default: rows.length === 0 }]);
                 }}
@@ -390,7 +500,7 @@ function AccessRow({ projectId, row, editor, editable }: { projectId: string; ro
                 <SelectTrigger
                   variant="transparent"
                   arrow={false}
-                  className="text-muted-foreground hover:text-foreground -ml-2.5 w-auto gap-1.5 text-xs"
+                  className="text-muted-foreground hover:text-foreground -ml-2.5 w-fit justify-start gap-1.5 text-xs"
                   aria-label={t('addAccountTo', { connector: connector.name })}
                 >
                   <PlusIcon className="size-3.5 shrink-0" />
@@ -402,6 +512,7 @@ function AccessRow({ projectId, row, editor, editable }: { projectId: string; ro
                       {account.label}
                     </SelectItem>
                   ))}
+                  {onNewAccount ? <SelectItem value={NEW_ACCOUNT}>{t('newAccount')}</SelectItem> : null}
                 </SelectContent>
               </Select>
             ) : null}

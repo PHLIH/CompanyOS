@@ -22486,7 +22486,8 @@
     "scopeAll": "全部",
     "scopeAdded": "已添加",
     "turnOn": "开启",
-    "turnOnNamed": "为 {agent} 开启 {name}"
+    "turnOnNamed": "为 {agent} 开启 {name}",
+    "onForAgent": "已开启"
   },
   "connectMcp": {
     "title": "通过 MCP 连接 Kortix",
@@ -28054,7 +28055,9 @@
     "noAgents": "此工作区还没有智能体。",
     "forAgentReady": "已为 {agent} 添加。返回以开启它。",
     "forAgentNeedsAccount": "已为 {agent} 添加。先添加账户，再返回开启它。",
-    "backToAgent": "返回 {agent}"
+    "backToAgent": "返回 {agent}",
+    "newAccount": "新账户…",
+    "newAccountFor": "新的 {connector} 账户"
   },
   "connectorRulesDraft": {
     "unsaved": "未保存",
