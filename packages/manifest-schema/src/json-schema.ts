@@ -88,6 +88,11 @@ import {
   REGISTRY_NAME_RE,
   V2_RUNTIME_VALUES,
   AGENT_TITLE_MAX_LENGTH,
+  BUDGET_ACTIONS,
+  BUDGET_PER,
+  BUDGET_PERIODS,
+  BUDGET_SOURCES,
+  MAX_ALLOWED_MODELS,
 } from './constants';
 import {
   CONNECTOR_HEADER_NAME_MAX_LENGTH,
@@ -631,6 +636,66 @@ function triggerReadersSchema(): JsonSchemaFragment {
   } };
 }
 
+/**
+ * One gateway budget: a `budgets` entry, or an entry of an agent's or a
+ * trigger's `budget`, which fixes that target (`fixed`). Mirrors
+ * `parseBudgetEntry` (./budgets.ts). A duplicate budget and an undeclared
+ * `agent` are cross-entry rules: only the imperative validator checks them.
+ */
+function budgetEntrySchema(fixed?: 'agent' | 'trigger'): JsonSchemaFragment {
+  const sessions = fixed ? `this ${fixed}'s sessions` : 'the matching requests';
+  const properties: Record<string, JsonSchemaFragment | false> = {
+    credits: { type: 'number', exclusiveMinimum: 0, description: `The most credits ${sessions} may spend in one period. A number above 0.` },
+    period: {
+      type: 'string',
+      enum: [...BUDGET_PERIODS],
+      default: 'month',
+      description: 'The UTC calendar period the spend counts in: `hour`, `day`, `week` (from Monday), `month`, or `total` (never resets).',
+    },
+    action: {
+      type: 'string',
+      enum: [...BUDGET_ACTIONS],
+      default: 'block',
+      description:
+        '`block`: when the limit is used up, the gateway refuses requests with `402` `budget_exceeded` until the period resets. `warn`: requests continue. Both email the workspace owners, admins and managers at 80% and at 100%.',
+    },
+    model: { ...NON_BLANK_STRING, description: 'Count only requests that this model served. `kortix/<id>` and `<id>` are the same model.' },
+    agent: { ...SLUG_SCHEMA, description: 'Count only sessions of this agent. An agent this file does not declare is a warning.' },
+    trigger: { ...SLUG_SCHEMA, description: 'Count only sessions this trigger started (its slug), and their subagent sessions.' },
+    source: {
+      type: 'string',
+      enum: [...BUDGET_SOURCES],
+      description:
+        'Count only requests by what started the session: `member` (a person), `trigger`, `channel`, `api`, `system`, or `unattributed` (a request outside any session, such as a call with a gateway key).',
+    },
+    per: {
+      type: 'string',
+      enum: BUDGET_PER.filter((value) => value !== fixed),
+      description:
+        'An "each" budget: the limit applies to each member, session, agent, trigger or model separately. `per: session` with `credits: 500` stops any one session at 500 credits. Not with a target of the same name.',
+    },
+  };
+  if (fixed) properties[fixed] = false;
+  const free = (['agent', 'trigger', 'model'] as const).filter((dimension) => dimension !== fixed);
+  return {
+    type: 'object',
+    required: ['credits'],
+    properties,
+    additionalProperties: false,
+    allOf: free.map((dimension) => ({ if: { required: [dimension] }, then: { properties: { per: { not: { const: dimension } } } } })),
+  };
+}
+
+/** `agents.<name>.budget` / `triggers[].budget`: one budget or a list; the target is fixed to the agent or the trigger. */
+function ownerBudgetSchema(owner: 'agent' | 'trigger'): JsonSchemaFragment {
+  const entry = budgetEntrySchema(owner);
+  const ownerWord = owner === 'agent' ? "agent's" : "trigger's";
+  return {
+    description: `Gateway budgets that count only this ${ownerWord} sessions: one budget map or a list of them, with the keys of a \`budgets\` entry except \`${owner}\`. Read-only outside kortix.yaml.`,
+    oneOf: [entry, { type: 'array', minItems: 1, items: entry }],
+  };
+}
+
 function onRunTriggerSchema(): JsonSchemaFragment {
   const durationSchema: JsonSchemaFragment = { type: 'string', pattern: DURATION_RE.source };
   const appSlug: JsonSchemaFragment = { type: 'string', pattern: '^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$' };
@@ -666,6 +731,7 @@ function onRunTriggerSchema(): JsonSchemaFragment {
         description:
           '`skip` holds a fire while the previous run is active. With `run.session: reuse`, `pinned` or `keyed`: while the previous prompt still waits in that session. Default: `skip` for a schedule, `allow` for others.',
       },
+      budget: ownerBudgetSchema('trigger'),
       on: {
         description: 'What fires the trigger: a schedule (`cron`, `every` or `at`), a webhook, or an App event.',
         oneOf: [
@@ -778,6 +844,7 @@ function triggerSchema(): JsonSchemaFragment {
       max_runs_per_day: { type: 'integer', minimum: 1 },
       // skip holds a fire while the previous run is active, or its prompt still waits (KRTX-1721).
       overlap: { type: 'string', enum: ['skip', 'allow'] },
+      budget: ownerBudgetSchema('trigger'),
       secret_env: { type: 'string', pattern: ENV_NAME_PATTERN, description: 'Flat form of `on.webhook.secret`, with `type: webhook`.' },
       secretEnv: { type: 'string', pattern: ENV_NAME_PATTERN },
       // `type: event` only — the connector slug, the provider event type id
@@ -1445,6 +1512,7 @@ function agentBlockV3Schema(): JsonSchemaFragment {
         pattern: SPACE_SLUG_RE.source,
         description: 'The space the agent works in (a key of the top-level `spaces` map, or a bare slug). Grouping only.',
       },
+      budget: ownerBudgetSchema('agent'),
       network_egress: {
         ...v2.properties.network_egress,
         deprecated: true,
@@ -1699,6 +1767,26 @@ export function buildManifestSchema(): JsonSchemaFragment {
           },
         },
         additionalProperties: false,
+      },
+      models: {
+        type: 'object',
+        description: 'Which models the gateway serves to this workspace.',
+        properties: {
+          allowed: {
+            type: 'array',
+            minItems: 1,
+            maxItems: MAX_ALLOWED_MODELS,
+            items: NON_BLANK_STRING,
+            description: `The only models the gateway serves, as model ids. A request for another model gets \`400\` \`model_not_allowed\`, and fallbacks skip it. A Claude subscription model (\`claude-agent/<id>\`) is allowed when the list names any \`claude-agent/\` model. At most ${MAX_ALLOWED_MODELS}. Read-only outside kortix.yaml. Default: every model.`,
+          },
+        },
+        additionalProperties: false,
+      },
+      budgets: {
+        type: 'array',
+        description:
+          'Gateway budgets: a limit in credits on the requests that match every target in a period. Read-only outside kortix.yaml: remove an entry to remove its budget.',
+        items: budgetEntrySchema(),
       },
       agents: {
         type: 'object',

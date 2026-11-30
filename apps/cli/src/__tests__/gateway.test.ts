@@ -53,7 +53,26 @@ let routingProject = {
   visionModel: null as string | null,
   defaultFallback: null as { models: string[]; fallbackOn: string } | null,
   rules: [] as unknown[],
+  allowedModels: null as string[] | null,
+  allowedModelsDeclared: false,
 };
+
+// The budgets the mock lists; POST, PUT (by budget_id) and DELETE change it.
+type MockBudget = Record<string, unknown> & { budget_id: string };
+const OLD_SERVER_BUDGET: MockBudget = {
+  budget_id: 'budget_1',
+  scope: 'project',
+  subject_user_id: null,
+  limit_usd: 20,
+  period: 'day',
+  action: 'block',
+  spent_usd: 15,
+  period_start: '2026-10-13T00:00:00.000Z',
+  resets_at: '2026-10-14T00:00:00.000Z',
+};
+let budgets: MockBudget[] = [];
+let createdBudgets = 0;
+const DECLARED = { error: 'This budget is declared in kortix.yaml. Change or remove it there.', code: 'budget_declared' };
 
 function routingDoc() {
   return {
@@ -86,36 +105,62 @@ function startServer(): string {
       const base = `/v1/workspaces/${PROJECT}/gateway`;
 
       if (url.pathname === `${base}/routing-policy`) {
-        if (req.method === 'PUT') routingProject = entry.body as typeof routingProject;
+        if (req.method === 'PUT') {
+          const body = entry.body as Partial<typeof routingProject>;
+          if ('allowedModels' in body && routingProject.allowedModelsDeclared) {
+            return Response.json(
+              { error: 'The allowed models are declared in kortix.yaml (models.allowed). Change them there.', code: 'allowed_models_declared' },
+              { status: 409 },
+            );
+          }
+          routingProject = {
+            ...(body as typeof routingProject),
+            allowedModels: 'allowedModels' in body ? (body.allowedModels ?? null) : routingProject.allowedModels,
+            allowedModelsDeclared: routingProject.allowedModelsDeclared,
+          };
+        }
         if (req.method === 'DELETE')
           routingProject = {
             defaultModel: null,
             visionModel: null,
             defaultFallback: null,
             rules: [],
+            allowedModels: null,
+            allowedModelsDeclared: false,
           };
         return Response.json(routingDoc());
       }
       if (url.pathname === `${base}/budgets` && req.method === 'GET') {
-        return Response.json({
-          project_spend: { requests: 4, cost: 280 },
-          budgets: [
-            {
-              budget_id: 'budget_1',
-              scope: 'project',
-              subject_user_id: null,
-              limit_usd: 20,
-              period: 'day',
-              action: 'block',
-              spent_usd: 15,
-              period_start: '2026-10-13T00:00:00.000Z',
-              resets_at: '2026-10-14T00:00:00.000Z',
-            },
-          ],
-          members: [],
-        });
+        return Response.json({ project_spend: { requests: 4, cost: 280 }, budgets, members: [] });
+      }
+      if (url.pathname === `${base}/budgets` && req.method === 'POST') {
+        createdBudgets += 1;
+        const body = entry.body as Record<string, unknown>;
+        const created: MockBudget = {
+          period: 'month',
+          action: 'block',
+          ...body,
+          budget_id: `budget_new_${createdBudgets}`,
+          origin: 'runtime',
+          spent_usd: 0,
+          label: `Created budget ${createdBudgets}`,
+        };
+        budgets.push(created);
+        return Response.json({ ok: true, budget_id: created.budget_id }, { status: 201 });
       }
       if (url.pathname === `${base}/budgets` && req.method === 'PUT') {
+        const body = entry.body as Record<string, unknown>;
+        const row = budgets.find((b) => b.budget_id === body.budget_id);
+        if (!row) return Response.json({ error: 'Budget not found.', code: 'budget_not_found' }, { status: 404 });
+        if (row.origin === 'declared') return Response.json(DECLARED, { status: 409 });
+        Object.assign(row, body);
+        return Response.json({ ok: true, budget_id: row.budget_id });
+      }
+      if (url.pathname.startsWith(`${base}/budgets/`) && req.method === 'DELETE') {
+        const id = url.pathname.slice(`${base}/budgets/`.length);
+        const row = budgets.find((b) => b.budget_id === id);
+        if (row?.origin === 'declared') return Response.json(DECLARED, { status: 409 });
+        budgets = budgets.filter((b) => b.budget_id !== id);
         return Response.json({ ok: true });
       }
       if (url.pathname === `${base}/keys` && req.method === 'GET') {
@@ -228,7 +273,16 @@ describe('kortix gateway command', () => {
   beforeEach(() => {
     tmp = mkdtempSync(join(tmpdir(), 'kortix-gw-'));
     requests = [];
-    routingProject = { defaultModel: null, visionModel: null, defaultFallback: null, rules: [] };
+    routingProject = {
+      defaultModel: null,
+      visionModel: null,
+      defaultFallback: null,
+      rules: [],
+      allowedModels: null,
+      allowedModelsDeclared: false,
+    };
+    budgets = [{ ...OLD_SERVER_BUDGET }];
+    createdBudgets = 0;
     keysGatewayUrl = 'https://gw.test/v1/llm';
     process.env = { ...ORIGINAL_ENV };
     for (const key of SANDBOX_ENV_OVERRIDES) delete process.env[key];
@@ -253,10 +307,8 @@ describe('kortix gateway command', () => {
   test('routing set: reads current then PUTs a merged body (one field changed, rest preserved)', async () => {
     const cfg = writeConfig(startServer());
     routingProject = {
-      defaultModel: null,
+      ...routingProject,
       visionModel: 'claude-sonnet-4.6',
-      defaultFallback: null,
-      rules: [],
     };
     const r = await runCli(
       ['gateway', 'routing', 'set', '--default-model', 'openai/gpt-5.5', '--project', PROJECT],
@@ -276,10 +328,7 @@ describe('kortix gateway command', () => {
     const cfg = writeConfig(startServer());
     const generation = { 'openai/gpt-4.1': { temperature: 0.3 } };
     routingProject = {
-      defaultModel: null,
-      visionModel: null,
-      defaultFallback: null,
-      rules: [],
+      ...routingProject,
       modelGenerationConfig: generation,
     } as typeof routingProject;
     const r = await runCli(
@@ -296,22 +345,218 @@ describe('kortix gateway command', () => {
     const r = await runCli(['gateway', 'budget', '--project', PROJECT], cfg);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('WORKSPACE SPEND (this month)  28,000 credits · 4 req');
-    expect(r.stdout).toContain('1,500 of 2,000 credits/day project (block) resets 2026-10-14T00:00:00.000Z budget_1');
+    // A server without labels: the CLI composes the name from the scope and targets.
+    expect(r.stdout).toContain('Workspace budget  budget_1');
+    expect(r.stdout).toContain('1,500 of 2,000 credits per day · block · resets 2026-10-14T00:00:00.000Z');
     const raw = await runCli(['gateway', 'budget', '--json', '--project', PROJECT], cfg);
     expect(JSON.parse(raw.stdout).budgets[0].limit_usd).toBe(20);
   }, 15_000);
 
-  test('budget set: PUTs limit/scope with the expected shape', async () => {
+  test('budget ls: labels, targets, "each" top values, kortix.yaml budgets and total budgets', async () => {
+    const cfg = writeConfig(startServer());
+    budgets = [
+      {
+        budget_id: 'budget_each',
+        scope: 'project',
+        subject_user_id: null,
+        limit_usd: 20,
+        period: 'day',
+        action: 'block',
+        spent_usd: 12,
+        resets_at: '2026-12-01T00:00:00.000Z',
+        agent: 'newsletter',
+        per: 'session',
+        origin: 'declared',
+        label: 'Agent "newsletter" budget (2,000 credits/day)',
+        top: [
+          { value: 'session_a', spent_usd: 12 },
+          { value: 'session_b', spent_usd: 3 },
+        ],
+      },
+      {
+        budget_id: 'budget_total',
+        scope: 'project',
+        subject_user_id: null,
+        limit_usd: 50,
+        period: 'total',
+        action: 'warn',
+        spent_usd: 1,
+        model: 'kortix/minimax-m3',
+        source: 'api',
+        origin: 'runtime',
+      },
+    ];
+    const r = await runCli(['gateway', 'budget', 'ls', '--project', PROJECT], cfg);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('Agent "newsletter" budget (2,000 credits/day)  budget_each  (kortix.yaml, read-only)');
+    expect(r.stdout).toContain('1,200 of 2,000 credits per day for each session (highest) · block · resets 2026-12-01T00:00:00.000Z');
+    expect(r.stdout).toContain('session_a  1,200 credits');
+    expect(r.stdout).toContain('session_b  300 credits');
+    expect(r.stdout).toContain('Workspace budget: model kortix/minimax-m3, source api  budget_total');
+    expect(r.stdout).toContain('100 of 5,000 credits in total · warn · never resets');
+    expect(r.stdout).not.toContain('$');
+    expect(r.stdout).not.toContain('USD');
+  }, 15_000);
+
+  test('budget set: --credits creates a budget with its targets, "each" dimension and period', async () => {
+    const cfg = writeConfig(startServer());
+    const r = await runCli(
+      [
+        'gateway', 'budget', 'set', '--credits', '2000', '--period', 'hour', '--action', 'warn',
+        '--agent', 'newsletter', '--source', 'trigger', '--model', 'kortix/minimax-m3', '--trigger', 'nightly',
+        '--session', 'session_x', '--key', '00000000-0000-4000-8000-000000000001', '--per', 'session',
+        '--project', PROJECT,
+      ],
+      cfg,
+    );
+    expect(r.code).toBe(0);
+    const post = requests.find((q) => q.method === 'POST');
+    expect(post?.path).toBe(`/v1/workspaces/${PROJECT}/gateway/budgets`);
+    expect(post?.body).toEqual({
+      scope: 'project',
+      limit_usd: 20,
+      period: 'hour',
+      action: 'warn',
+      model: 'kortix/minimax-m3',
+      agent: 'newsletter',
+      trigger: 'nightly',
+      source: 'trigger',
+      session_id: 'session_x',
+      key_id: '00000000-0000-4000-8000-000000000001',
+      per: 'session',
+    });
+    expect(requests.some((q) => q.method === 'PUT')).toBe(false);
+    // The confirmation names the budget by the label the API gives it.
+    expect(r.stdout).toContain('budget created: Created budget 1  budget_new_1');
+    expect(r.stdout).not.toContain('$');
+  }, 15_000);
+
+  test('budget set: --limit keeps its old meaning (the API amount, 100 credits each) and prints credits only', async () => {
     const cfg = writeConfig(startServer());
     const r = await runCli(
       ['gateway', 'budget', 'set', '--limit', '25', '--period', 'month', '--project', PROJECT],
       cfg,
     );
     expect(r.code).toBe(0);
+    const post = requests.find((q) => q.method === 'POST');
+    expect(post?.body).toMatchObject({ scope: 'project', limit_usd: 25, period: 'month' });
+    expect(r.stdout).toContain('budget created');
+    expect(r.stdout).not.toContain('$');
+    expect(r.stdout).not.toContain('USD');
+  }, 15_000);
+
+  test('budget set: the same scope, targets, per and period updates the runtime budget by its id', async () => {
+    const cfg = writeConfig(startServer());
+    budgets = [
+      { budget_id: 'budget_yaml', scope: 'project', subject_user_id: null, limit_usd: 5, period: 'day', action: 'block', agent: 'newsletter', origin: 'declared' },
+      { budget_id: 'budget_week', scope: 'project', subject_user_id: null, limit_usd: 5, period: 'week', action: 'block', agent: 'newsletter', origin: 'runtime' },
+      { budget_id: 'budget_day', scope: 'project', subject_user_id: null, limit_usd: 5, period: 'day', action: 'block', agent: 'newsletter', model: null, origin: 'runtime', label: 'Agent "newsletter" budget (500 credits/day)' },
+    ];
+    const r = await runCli(
+      ['gateway', 'budget', 'set', '--credits', '900', '--period', 'day', '--agent', 'newsletter', '--project', PROJECT],
+      cfg,
+    );
+    expect(r.code).toBe(0);
+    expect(requests.some((q) => q.method === 'POST')).toBe(false);
     const put = requests.find((q) => q.method === 'PUT');
-    // --limit is USD (the API field); the confirmation names both units.
-    expect(put?.body).toMatchObject({ scope: 'project', limit_usd: 25, period: 'month' });
-    expect(r.stdout).toContain('budget set: 2,500 credits ($25.00)/month (project)');
+    expect(put?.body).toEqual({ budget_id: 'budget_day', scope: 'project', limit_usd: 9, period: 'day', agent: 'newsletter' });
+    expect(r.stdout).toContain('budget updated: Agent "newsletter" budget (500 credits/day)  budget_day');
+  }, 15_000);
+
+  test('budget set: a different period creates a second budget instead of changing the first', async () => {
+    const cfg = writeConfig(startServer());
+    budgets = [
+      { budget_id: 'budget_day', scope: 'project', subject_user_id: null, limit_usd: 5, period: 'day', action: 'block', agent: 'newsletter', origin: 'runtime' },
+    ];
+    const r = await runCli(
+      ['gateway', 'budget', 'set', '--credits', '9000', '--period', 'month', '--agent', 'newsletter', '--project', PROJECT],
+      cfg,
+    );
+    expect(r.code).toBe(0);
+    expect(requests.find((q) => q.method === 'POST')?.body).toMatchObject({ agent: 'newsletter', period: 'month', limit_usd: 90 });
+    expect(requests.some((q) => q.method === 'PUT')).toBe(false);
+  }, 15_000);
+
+  test('budget set --id: PUTs only the named fields of that budget', async () => {
+    const cfg = writeConfig(startServer());
+    const r = await runCli(
+      ['gateway', 'budget', 'set', '--id', 'budget_1', '--action', 'warn', '--project', PROJECT],
+      cfg,
+    );
+    expect(r.code).toBe(0);
+    const writes = requests.filter((q) => q.method !== 'GET');
+    expect(writes).toEqual([
+      { method: 'PUT', path: `/v1/workspaces/${PROJECT}/gateway/budgets`, body: { budget_id: 'budget_1', action: 'warn' } },
+    ]);
+    expect(r.stdout).toContain('budget updated: Workspace budget  budget_1');
+  }, 15_000);
+
+  test('budget set: rejects an unknown period, per or source before any request', async () => {
+    const cfg = writeConfig(startServer());
+    const period = await runCli(['gateway', 'budget', 'set', '--credits', '10', '--period', 'year', '--project', PROJECT], cfg);
+    expect(period.code).toBe(2);
+    expect(period.stderr).toContain('--period must be one of hour, day, week, month, total');
+    const per = await runCli(['gateway', 'budget', 'set', '--credits', '10', '--per', 'team', '--project', PROJECT], cfg);
+    expect(per.code).toBe(2);
+    const both = await runCli(['gateway', 'budget', 'set', '--credits', '10', '--limit', '1', '--project', PROJECT], cfg);
+    expect(both.code).toBe(2);
+    const none = await runCli(['gateway', 'budget', 'set', '--project', PROJECT], cfg);
+    expect(none.code).toBe(2);
+    expect(none.stderr).toContain('--credits');
+    expect(requests.filter((q) => q.method !== 'GET')).toEqual([]);
+  }, 15_000);
+
+  test('budget set --id on a kortix.yaml budget prints the API refusal', async () => {
+    const cfg = writeConfig(startServer());
+    budgets = [{ ...OLD_SERVER_BUDGET, origin: 'declared' }];
+    const r = await runCli(['gateway', 'budget', 'set', '--id', 'budget_1', '--credits', '10', '--project', PROJECT], cfg);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('This budget is declared in kortix.yaml. Change or remove it there.');
+  }, 15_000);
+
+  test('budget rm: a kortix.yaml budget prints the API refusal and exits 1', async () => {
+    const cfg = writeConfig(startServer());
+    budgets = [{ ...OLD_SERVER_BUDGET, origin: 'declared' }];
+    const r = await runCli(['gateway', 'budget', 'rm', 'budget_1', '--project', PROJECT], cfg);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('This budget is declared in kortix.yaml. Change or remove it there.');
+    expect(r.stdout).not.toContain('removed');
+  }, 15_000);
+
+  test('routing set --allowed-models: PUTs the list, `all` clears it, and get shows it', async () => {
+    const cfg = writeConfig(startServer());
+    const set = await runCli(
+      ['gateway', 'routing', 'set', '--allowed-models', 'kortix/minimax-m3, kortix/glm-5.3', '--project', PROJECT],
+      cfg,
+    );
+    expect(set.code).toBe(0);
+    expect(requests.find((q) => q.method === 'PUT')?.body).toMatchObject({
+      allowedModels: ['kortix/minimax-m3', 'kortix/glm-5.3'],
+    });
+    expect(set.stdout).toContain('allowed models  kortix/minimax-m3, kortix/glm-5.3');
+
+    requests = [];
+    const clear = await runCli(['gateway', 'routing', 'set', '--allowed-models', 'all', '--project', PROJECT], cfg);
+    expect(clear.code).toBe(0);
+    expect((requests.find((q) => q.method === 'PUT')?.body as Record<string, unknown>).allowedModels).toBeNull();
+    expect(clear.stdout).toContain('allowed models  every model');
+  }, 15_000);
+
+  test('routing set without --allowed-models leaves the stored list out of the body', async () => {
+    const cfg = writeConfig(startServer());
+    routingProject = { ...routingProject, allowedModels: ['kortix/minimax-m3'], allowedModelsDeclared: true };
+    const r = await runCli(['gateway', 'routing', 'set', '--vision-model', 'kortix/minimax-m3', '--project', PROJECT], cfg);
+    expect(r.code).toBe(0);
+    expect(requests.find((q) => q.method === 'PUT')?.body).not.toHaveProperty('allowedModels');
+    expect(r.stdout).toContain('allowed models  kortix/minimax-m3  (kortix.yaml, read-only)');
+  }, 15_000);
+
+  test('routing set --allowed-models on a kortix.yaml list prints the API refusal', async () => {
+    const cfg = writeConfig(startServer());
+    routingProject = { ...routingProject, allowedModels: ['kortix/minimax-m3'], allowedModelsDeclared: true };
+    const r = await runCli(['gateway', 'routing', 'set', '--allowed-models', 'all', '--project', PROJECT], cfg);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('The allowed models are declared in kortix.yaml (models.allowed). Change them there.');
   }, 15_000);
 
   test('keys new: POSTs the name and surfaces the one-time secret', async () => {

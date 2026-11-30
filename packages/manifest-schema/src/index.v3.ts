@@ -88,6 +88,7 @@ import {
 } from './index.v2';
 import { safeAgentFile, safeRepoPath, safeToolFile } from './layout';
 import { validateEvals } from './evals';
+import { type BudgetEntryV3, type ModelsBlockV3, validateSpendControls } from './budgets';
 import { BUILTIN_AGENT_KEYS, BUILTIN_AGENTS, LEGACY_MY_KORTIX_AGENT_NAME, type BuiltinAgentKey } from '@kortix/shared/my-kortix-agent';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -191,6 +192,8 @@ export interface AgentBlockV3 {
   environment?: string;
   /** The space the agent works in: a key of the top-level `spaces` map, or a bare slug. Grouping only, never a grant. */
   space?: string;
+  /** Gateway budgets that count this agent's sessions: one or a list. `agent` is set by the block (`./budgets`). */
+  budget?: Omit<BudgetEntryV3, 'agent'> | Array<Omit<BudgetEntryV3, 'agent'>>;
 }
 
 /** @deprecated The repos/setup shapes moved to `environments` (`./environments`). */
@@ -315,6 +318,7 @@ export interface ManifestV3 {
   extensions?: Record<string, ExtensionV3>;
   connectors?: Array<Record<string, unknown>>;
   apps?: Record<string, unknown>;
+  /** Each entry may carry `budget`: one or a list of `Omit<BudgetEntryV3, 'trigger'>` that count this trigger's sessions. */
   triggers?: Array<Record<string, unknown>>;
   trigger_session_readers?: TriggerReaders;
   policy?: Record<string, unknown>;
@@ -327,6 +331,10 @@ export interface ManifestV3 {
   evals?: Record<string, Record<string, unknown>>;
   /** Built-in agents the platform injects, keyed by built-in (`my_kortix`). `true` adds it to the project; absent or `false` = off. */
   builtin_agents?: Partial<Record<BuiltinAgentKey, boolean>>;
+  /** `allowed`: the only models the gateway serves to this workspace. Absent: every model (`./budgets`). */
+  models?: ModelsBlockV3;
+  /** Gateway budgets: a limit in credits per period on the requests that match every target (`./budgets`). */
+  budgets?: BudgetEntryV3[];
   agents: Record<string, AgentBlockV3>;
 }
 
@@ -355,6 +363,8 @@ const TOP_LEVEL_KEYS_V3 = [
   'spaces',
   'evals',
   'builtin_agents',
+  'models',
+  'budgets',
   'agents',
 ] as const;
 
@@ -383,7 +393,11 @@ const BEHAVIOR_KEYS_V3 = [
   'permission',
 ] as const;
 
-/** Every key an `agents.<name>` block may hold. The agent page maps each to a row. */
+/**
+ * Every key of an `agents.<name>` block the agent page edits: it maps each to a
+ * row. `budget` is the one other key (`AGENT_KEYS_V3`): a declared budget is
+ * read-only outside the file, and the gateway budgets page lists it.
+ */
 export const AGENT_BLOCK_KEYS_V3 = [
   'title',
   ...BEHAVIOR_KEYS_V3,
@@ -408,7 +422,7 @@ export const AGENT_BLOCK_KEYS_V3 = [
   'environment',
   'space',
 ] as const;
-const AGENT_KEYS_V3 = new Set<string>(AGENT_BLOCK_KEYS_V3);
+const AGENT_KEYS_V3 = new Set<string>([...AGENT_BLOCK_KEYS_V3, 'budget']);
 
 export { AGENT_TITLE_MAX_LENGTH } from './constants';
 
@@ -485,6 +499,7 @@ export function validateManifestBody(parsed: Record<string, unknown>, issues: Ma
   validateTriggerAgentRefsV2(parsed.triggers, 'triggers', [...agents.keys()], issues);
   validateAgentPolicySetRefs(parsed.agents, parsed.connectors, 'agents', issues);
   validateEvals(parsed.evals, 'evals', issues, [...agents.keys()]);
+  validateSpendControls(parsed, issues);
 }
 
 /**

@@ -566,3 +566,18 @@ export const RUNTIME_BUILTIN_AGENTS = ['build', 'plan', 'general', 'explore'] as
 
 /** The longest `agents.<name>.title`. */
 export const AGENT_TITLE_MAX_LENGTH = 80;
+
+// ─── Spend controls (`budgets`, `models`; see ./budgets.ts) ────────────────
+
+/** A budget's period: UTC calendar periods; `total` never resets. */
+export const BUDGET_PERIODS = ['hour', 'day', 'week', 'month', 'total'] as const;
+/** `block`: the gateway refuses requests (402 `budget_exceeded`). `warn`: an alert only. */
+export const BUDGET_ACTIONS = ['block', 'warn'] as const;
+/** What started the session. `unattributed`: a request outside any session (a gateway key called directly). */
+export const BUDGET_SOURCES = ['member', 'trigger', 'channel', 'api', 'system', 'unattributed'] as const;
+/** An "each" budget: the limit applies to each value of this dimension separately. */
+export const BUDGET_PER = ['member', 'session', 'agent', 'trigger', 'model'] as const;
+/** The most budgets a workspace holds, declared and set at runtime together (the API's MAX_BUDGETS_PER_PROJECT). */
+export const MAX_BUDGETS_PER_WORKSPACE = 100;
+/** The most `models.allowed` entries (the API's MAX_ALLOWED_MODELS). */
+export const MAX_ALLOWED_MODELS = 200;

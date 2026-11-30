@@ -3,6 +3,7 @@ import { Client } from '../core/client';
 import { log } from '../core/log';
 import { sleep } from '../core/poll';
 import { subscribe } from '../fixtures/billing';
+import { withDb } from '../fixtures/chat';
 
 flow('GW-1', { domain: 'llm-gateway', tags: ['deployed', 'smoke'], routes: ['GET /health'] }, async (ctx) => {
   const gw = new Client(ctx.env.gatewayUrl);
@@ -843,6 +844,148 @@ flow('GW-BUDGET-1', {
     const budgets = (await read()).budgets;
     if (budgets.some((b) => b.budget_id === memberBudgetId)) throw new Error('the removed member budget is still listed');
     expectPeriod(budgets.find((b) => b.scope === 'project'), 'month', 50);
+  });
+});
+
+// GW-BUDGET-2 — spend controls: a budget narrows to targets (model, agent,
+// trigger, source, session, gateway key, member), applies "each" (per), runs
+// per hour or in total, and the gateway refuses with the budget that stopped
+// it. Allowed models refuse every other model. The refusals happen before any
+// upstream call, so the local profile proves them without a provider key.
+// Rollup and per-dimension math: llm-gateway/gateway-spend-rollup.integration.test.ts.
+flow('GW-BUDGET-2', {
+  domain: 'llm-gateway',
+  routes: [
+    'POST /v1/workspaces/:projectId/gateway/budgets',
+    'PUT /v1/workspaces/:projectId/gateway/budgets',
+    'GET /v1/workspaces/:projectId/gateway/budgets',
+    'DELETE /v1/workspaces/:projectId/gateway/budgets/:budgetId',
+    'POST /v1/workspaces/:projectId/gateway/keys',
+    'GET /v1/workspaces/:projectId/gateway/routing-policy',
+    'PUT /v1/workspaces/:projectId/gateway/routing-policy',
+    'POST /v1/llm/chat/completions',
+  ],
+}, async (ctx) => {
+  interface Budget {
+    budget_id: string;
+    period: string;
+    limit_usd: number;
+    period_start: string;
+    resets_at?: string;
+    model: string | null;
+    agent: string | null;
+    per: string | null;
+    origin: string;
+    label: string;
+  }
+  const team = await ctx.fixtures.team();
+  const member = await team.addMember('member');
+  const project = await team.project();
+  await team.grantProjectRole(project.id, member.userId!, 'user');
+  const params = { projectId: project.id };
+  const path = '/v1/workspaces/:projectId/gateway/budgets';
+  const routing = '/v1/workspaces/:projectId/gateway/routing-policy';
+  const owner = ctx.client.as(ctx.P.OWNER);
+  const gateway = new Client(ctx.env.gatewayUrl);
+  const list = async () => {
+    const r = await owner.get(path, { params });
+    r.status(200);
+    return r.json<{ budgets: Budget[] }>().budgets;
+  };
+  let key = '';
+  let keyId = '';
+  const chat = (model: string) => gateway.withBearer(key, 'PROJECT_GATEWAY_KEY')
+    .post('/v1/llm/chat/completions', { model, messages: [{ role: 'user', content: 'Reply OK' }], max_tokens: 4 });
+  /** Spend on `model` today, written as the gateway writes it. */
+  const spend = (model: string, usd: number, withKey = false) => withDb(ctx, (db) => db.query(
+    `INSERT INTO kortix.gateway_request_logs
+       (request_id, account_id, project_id, key_id, requested_model, resolved_model, served_model, provider, status, ok,
+        final_cost_precise, upstream_cost_precise, billing_mode)
+     VALUES ('gwb2-' || gen_random_uuid(), $1::uuid, $2::uuid, $3::uuid, $4, $4, $4, 'kortix', 200, true, $5, 0, 'credits')`,
+    [team.id, project.id, withKey ? keyId : null, model, usd],
+  ));
+
+  await ctx.step('a member cannot create a budget; an anonymous caller is refused', async () => {
+    (await ctx.client.as(member).post(path, { limit_usd: 1, agent: 'newsletter' }, { params })).status(403);
+    (await ctx.client.as(ctx.P.ANON).post(path, { limit_usd: 1 }, { params })).status(401);
+  });
+  let agentBudget = '';
+  await ctx.step('POST creates targeted budgets: an agent "each session, total", a model per hour (kortix/ stripped)', async () => {
+    const created = await owner.post(path, { limit_usd: 5, period: 'total', agent: 'newsletter', per: 'session' }, { params });
+    created.status(201).body().has('$.ok', true).exists('$.budget_id');
+    agentBudget = created.json<{ budget_id: string }>().budget_id;
+    (await owner.post(path, { limit_usd: 2, period: 'hour', model: 'kortix/ke2e-pricey' }, { params })).status(201);
+    const budgets = await list();
+    const agent = budgets.find((b) => b.budget_id === agentBudget);
+    const model = budgets.find((b) => b.model === 'ke2e-pricey');
+    if (!agent || agent.period !== 'total' || agent.per !== 'session' || agent.origin !== 'runtime' || agent.resets_at !== undefined) {
+      throw new Error(`agent budget reads ${JSON.stringify(agent)}`);
+    }
+    if (agent.label !== 'Agent "newsletter" budget (500 credits total, each session)') throw new Error(`label ${agent.label}`);
+    const start = new Date(model?.period_start ?? 0);
+    const reset = new Date(model?.resets_at ?? 0);
+    if (!model || start.getUTCMinutes() !== 0 || reset.getTime() - start.getTime() !== 3_600_000) {
+      throw new Error(`hour budget reads ${JSON.stringify(model)}`);
+    }
+  });
+  await ctx.step('a contradictory or unknown target answers 400 and writes nothing', async () => {
+    const before = (await list()).length;
+    (await owner.post(path, { limit_usd: 1, agent: 'x', per: 'agent' }, { params })).status(400)
+      .body().has('$.code', 'invalid_budget');
+    (await owner.post(path, { limit_usd: 1, session_id: 'no-such-session' }, { params })).status(400);
+    (await owner.post(path, { limit_usd: 1, source: 'web' }, { params })).status(400);
+    if ((await list()).length !== before) throw new Error('a refused budget was written');
+  });
+  await ctx.step('PUT with budget_id changes only the named fields', async () => {
+    (await owner.put(path, { budget_id: agentBudget, limit_usd: 7 }, { params })).status(200).body().has('$.budget_id', agentBudget);
+    const agent = (await list()).find((b) => b.budget_id === agentBudget);
+    if (agent?.limit_usd !== 7 || agent.agent !== 'newsletter' || agent.per !== 'session' || agent.period !== 'total') {
+      throw new Error(`patched budget reads ${JSON.stringify(agent)}`);
+    }
+  });
+  await ctx.step('the gateway refuses a model whose hourly budget is used up, names it, and serves the budget-free models past admission', async () => {
+    const minted = await owner.post('/v1/workspaces/:projectId/gateway/keys', { name: 'budget verification' }, { params });
+    minted.status(200);
+    ({ secret_key: key, key_id: keyId } = minted.json<{ secret_key: string; key_id: string }>());
+    await spend('ke2e-pricey', 2.5);
+    const refused = await chat('kortix/ke2e-pricey');
+    refused.status(402).body().has('$.error.code', 'budget_exceeded');
+    const message = refused.json<{ error: { message: string } }>().error.message;
+    if (!/^Model "ke2e-pricey" budget \(200 credits\/hour\) is used up\. It resets at \d\d:00 UTC\.$/.test(message)) {
+      throw new Error(`refusal reads ${message}`);
+    }
+    // Another model passes the budget gate (it then has no provider here).
+    const other = await chat('ke2e-other');
+    if (other.statusCode === 402) throw new Error(`a model without a budget was refused: ${other.text()}`);
+  });
+  await ctx.step('a gateway key budget refuses that key at admission', async () => {
+    const created = await owner.post(path, { limit_usd: 1, period: 'day', key_id: keyId }, { params });
+    created.status(201);
+    await spend('ke2e-other', 1.5, true);
+    const refused = await chat('ke2e-other');
+    refused.status(402).body().has('$.error.code', 'budget_exceeded');
+    const message = refused.json<{ error: { message: string } }>().error.message;
+    if (!message.startsWith(`Gateway key "${keyId.slice(0, 8)}" budget (100 credits/day) is used up.`)) {
+      throw new Error(`refusal reads ${message}`);
+    }
+    (await owner.del(`${path}/:budgetId`, { params: { ...params, budgetId: created.json<{ budget_id: string }>().budget_id } })).status(200);
+  });
+  await ctx.step('allowed models: a list without the default is refused; a valid list is stored and refuses every other model', async () => {
+    const base = { defaultModel: 'ke2e-default', visionModel: null, defaultFallback: null, rules: [] };
+    (await owner.put(routing, { ...base, allowedModels: ['ke2e-only'] }, { params })).status(400)
+      .body().has('$.code', 'invalid_routing_policy');
+    (await owner.put(routing, { ...base, allowedModels: ['ke2e-default', 'kortix/ke2e-allowed'] }, { params })).status(200)
+      .body().has('$.project.allowedModels', ['ke2e-default', 'ke2e-allowed']).has('$.project.allowedModelsDeclared', false);
+    const refused = await chat('ke2e-elsewhere');
+    refused.status(400).body().has('$.error.code', 'model_not_allowed');
+    const message = refused.json<{ error: { message: string } }>().error.message;
+    if (message !== 'Model "ke2e-elsewhere" is not allowed in this workspace. Allowed models: ke2e-default, ke2e-allowed.') {
+      throw new Error(`refusal reads ${message}`);
+    }
+    // A body without the key keeps the list; null clears it.
+    (await owner.put(routing, base, { params })).status(200).body().has('$.project.allowedModels', ['ke2e-default', 'ke2e-allowed']);
+    (await owner.get(routing, { params })).status(200).body().has('$.project.allowedModels', ['ke2e-default', 'ke2e-allowed']);
+    (await owner.put(routing, { ...base, allowedModels: null }, { params })).status(200).body().has('$.project.allowedModels', null);
   });
 });
 

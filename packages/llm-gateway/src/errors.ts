@@ -101,7 +101,9 @@ export type NoUpstreamReasonCode =
   // An `/images/*` request: no image model is reachable, or the named model
   // does not generate images (the host's image route, `requires.imageOutput`).
   | 'image_model_unavailable'
-  | 'not_an_image_model';
+  | 'not_an_image_model'
+  // The project's allowed-models list (routing policy) does not name the model.
+  | 'model_not_allowed';
 
 export class GatewayResolutionError extends Error {
   constructor(

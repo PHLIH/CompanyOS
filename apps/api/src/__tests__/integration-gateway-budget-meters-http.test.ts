@@ -138,7 +138,7 @@ beforeAll(async () => {
       })),
     ])
     .returning({ budgetId: gatewayBudgets.budgetId, scope: gatewayBudgets.scope, period: gatewayBudgets.period });
-  for (const row of rows) budgetIds.set(row.budgetId, { scope: row.scope, period: row.period });
+  for (const row of rows) budgetIds.set(row.budgetId, { scope: row.scope, period: row.period as Period });
 }, 30_000);
 
 afterAll(async () => {

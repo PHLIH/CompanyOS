@@ -233,9 +233,17 @@ function alertBudgetCrossings(principal: Pick<AuthedPrincipal, 'projectId'>, cro
  */
 async function settleWarnBudgets(trace: GatewayTrace): Promise<void> {
   if (!trace.projectId || !(trace.finalCost || trace.upstreamCost)) return;
-  const principal = { accountId: trace.accountId, projectId: trace.projectId, userId: trace.actorUserId };
+  const principal = {
+    accountId: trace.accountId,
+    projectId: trace.projectId,
+    userId: trace.actorUserId,
+    ...(trace.sessionId ? { sessionId: trace.sessionId } : {}),
+    ...(trace.keyId ? { keyId: trace.keyId } : {}),
+  };
+  // The model that answered, by the rule of shared/served-model.ts.
+  const served = trace.servedModel || (trace.provider === 'kortix' ? trace.resolvedModel : trace.requestedModel) || null;
   try {
-    const { warnings, crossings } = await checkBudget(principal, 'warn');
+    const { warnings, crossings } = await checkBudget(principal, 'warn', { phase: 'all', model: served });
     logGatewayBudgetWarnings(principal, warnings);
     if (crossings?.length) {
       await (await import('./budget-alerts')).alertBudgetCrossings(trace.projectId, crossings);
@@ -486,7 +494,7 @@ export async function recordGatewayUsage(event: UsageEvent): Promise<void> {
   // The request is over: its cost is in the logged spend (or it cost nothing),
   // so its in-flight budget reservation must stop counting.
   // Claude passthrough authenticates without taking a block-budget reservation.
-  if (event.provider !== 'claude-agent') releaseBudgetReservation(event.projectId, event.actorUserId);
+  if (event.provider !== 'claude-agent') releaseBudgetReservation(event.projectId, event.actorUserId, event.sessionId);
   const pureHoldRefund = isPureHoldRefund(event);
   // A pure hold refund observed nothing — no upstream call happened.
   if (!pureHoldRefund) extendDeadlineForLlmActivity(event.sessionId);

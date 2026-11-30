@@ -18,10 +18,20 @@ import type { GatewayBudgetRow, GatewayBudgetsResponse } from '@kortix/sdk';
  */
 
 let data: GatewayBudgetsResponse;
+// Every write the section sends, by hook: the POST and the PUT bodies.
+const sent: { create: unknown[]; set: unknown[] } = { create: [], set: [] };
 mock.module('@kortix/sdk/react', () => ({
   useGatewayBudgets: () => ({ data }),
-  useSetGatewayBudget: () => ({ mutate: () => {}, isPending: false }),
+  useCreateGatewayBudget: () => ({
+    mutate: (input: unknown) => sent.create.push(input),
+    isPending: false,
+  }),
+  useSetGatewayBudget: () => ({ mutate: (input: unknown) => sent.set.push(input), isPending: false }),
   useDeleteGatewayBudget: () => ({ mutate: () => {}, isPending: false }),
+  // The model target reuses the Routing tab's picker.
+  useProjectModels: () => [],
+  modelKeyToWire: (model: { providerID: string; modelID: string }) =>
+    `${model.providerID}/${model.modelID}`,
 }));
 // The dialog's shell renders through a portal, which the test renderer cannot
 // traverse; the shell is not the subject, so render it inline and keep the
@@ -40,7 +50,8 @@ mock.module(
     ),
 );
 
-const { GatewayBudgetSection, budgetLimitInput, budgetLimitUsd } = await import('./gateway-budgets');
+const { GatewayBudgetSection, budgetLimitInput, budgetLimitUsd, budgetTargetsInput, partitionBudgets, perTaken } =
+  await import('./gateway-budgets');
 
 const RESET = '2026-10-14T00:00:00.000Z';
 const budget = (row: Partial<GatewayBudgetRow>): GatewayBudgetRow => ({
@@ -255,11 +266,223 @@ describe('the budget dialog’s segmented controls', () => {
       .findAll((node) => node.props.role === 'tab')
       .filter(isHost);
     expect(triggers.map((node) => node.props.children)).toEqual([
+      'Hourly',
       'Daily',
       'Weekly',
       'Monthly',
+      'Total',
       'Block',
       'Warn only',
+    ]);
+  });
+});
+
+describe('targeted budgets', () => {
+  test('an "each session" agent budget names its agent, reads its highest session and lists the top spenders', () => {
+    data = {
+      project_spend: { requests: 10, cost: 30 },
+      budgets: [
+        budget({
+          agent: 'newsletter',
+          per: 'session',
+          limit_usd: 20,
+          spent_usd: 17,
+          top: [
+            { value: 'session-aaaaaaaaaaaa-rest', spent_usd: 17 },
+            { value: 'session-b', spent_usd: 4 },
+          ],
+          origin: 'runtime',
+        }),
+      ],
+      members: [],
+    };
+    const out = text();
+    expect(out).toContain('Targeted budgets Add budget');
+    expect(out).toContain('Agent “newsletter” · each session Highest: 1,700 of 2,000 credits today Edit Remove');
+    expect(out).toContain('Blocks requests at the limit · ');
+    expect(out).toContain('Most spend: session-aaaa 1,700 · session-b 400');
+    // The workspace itself has no cap: the agent budget is not it.
+    expect(out).toContain('No cap · spend is unlimited');
+    expect(out).toContain('Approaching budget');
+    expect(out).toContain('Agent “newsletter” · each session — 85% used');
+  });
+
+  test('"each member" names the members by email, and a total budget never resets', () => {
+    data = {
+      project_spend: { requests: 10, cost: 30 },
+      budgets: [
+        budget({
+          model: 'glm-5',
+          per: 'member',
+          period: 'total',
+          resets_at: undefined,
+          limit_usd: 100,
+          spent_usd: 10,
+          top: [{ value: 'u1', spent_usd: 10 }],
+        }),
+      ],
+      members: [{ user_id: 'u1', email: 'alice@example.test', requests: 3, cost: 10, tokens: 1 }],
+    };
+    const out = text();
+    expect(out).toContain('Model “glm-5” · each member Highest: 1,000 of 10,000 credits in total');
+    expect(out).toContain('Blocks requests at the limit · Never resets');
+    expect(out).toContain('Most spend: alice@example.test 1,000');
+  });
+
+  test('a budget declared in kortix.yaml is read-only: no Edit, no Remove, and says where it is declared', () => {
+    data = {
+      project_spend: { requests: 0, cost: 0 },
+      budgets: [
+        budget({ trigger: 'daily-digest', source: 'trigger', origin: 'declared', spent_usd: 1 }),
+        budget({ origin: 'declared', period: 'month', limit_usd: 50, spent_usd: 5 }),
+      ],
+      members: [],
+    };
+    const out = text();
+    expect(out).toContain(
+      'Trigger “daily-digest” · Triggers 100 of 2,000 credits today Declared in kortix.yaml',
+    );
+    // The declared workspace cap keeps its panel, without Remove or Edit budget.
+    expect(out).toContain('500 of 5,000 credits this month · Blocks requests at the limit');
+    expect(out).not.toContain('Edit budget');
+    expect(out).not.toContain(' Edit ');
+    expect(out).not.toContain('Remove');
+    expect(out.match(/Declared in kortix\.yaml/g)?.length).toBe(2);
+  });
+
+  test('a read-only viewer sees targeted budgets with no Add budget', () => {
+    data = {
+      project_spend: { requests: 0, cost: 0 },
+      budgets: [budget({ model: 'glm-5', spent_usd: 1 })],
+      members: [],
+    };
+    const out = renderToStaticMarkup(<GatewayBudgetSection projectId="p1" />).replace(/<[^>]+>/g, ' ');
+    expect(out).toContain('Model “glm-5”');
+    expect(out).not.toContain('Add budget');
+    expect(out).not.toContain('Remove');
+  });
+
+  test('the workspace panel and member rows take one plain budget each; every other budget is a targeted row', () => {
+    const runtime = budget({ period: 'month' });
+    const second = budget({ period: 'day' });
+    const member = budget({ scope: 'member', subject_user_id: 'u1' });
+    const agent = budget({ agent: 'a' });
+    const groups = partitionBudgets([second, runtime, member, agent].map((b, i) => ({
+      ...b,
+      origin: i === 0 ? 'declared' : 'runtime',
+    })));
+    expect(groups.project?.budget_id).toBe(runtime.budget_id);
+    expect(groups.members.get('u1')?.budget_id).toBe(member.budget_id);
+    expect(groups.others.map((b) => b.budget_id)).toEqual([second.budget_id, agent.budget_id]);
+  });
+});
+
+describe('the Add budget dialog', () => {
+  const draft = { memberId: null, model: null, agent: '', trigger: '', source: null, per: null };
+
+  test('names every target, null when unset, so an edit clears a removed target', () => {
+    expect(budgetTargetsInput({ ...draft, agent: ' newsletter ', source: 'trigger', per: 'session' })).toEqual({
+      scope: 'project',
+      subject_user_id: null,
+      model: null,
+      agent: 'newsletter',
+      trigger: null,
+      source: 'trigger',
+      per: 'session',
+    });
+    expect(budgetTargetsInput({ ...draft, memberId: 'u1', model: 'glm-5' })).toMatchObject({
+      scope: 'member',
+      subject_user_id: 'u1',
+      model: 'glm-5',
+    });
+  });
+
+  test('a target takes its own dimension out of the split', () => {
+    expect([...perTaken({ ...draft, memberId: 'u1', agent: 'a' })].sort()).toEqual(['agent', 'member']);
+    expect([...perTaken(draft, 'session-1')]).toEqual(['session']);
+    expect(perTaken({ ...draft, agent: '  ' }).size).toBe(0);
+  });
+
+  async function open(label: string) {
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+      renderer = create(<GatewayBudgetSection projectId="p1" canWrite />);
+    });
+    if (!renderer) throw new Error('Renderer was not created');
+    const button = renderer.root
+      .findAllByType('button')
+      .find((node) => node.children.includes(label));
+    if (!button) throw new Error(`Missing button: ${label}`);
+    await act(async () => button.props.onClick());
+    return renderer;
+  }
+  const field = (renderer: ReactTestRenderer, id: string) =>
+    renderer.root.findAll((node) => node.type === 'input' && node.props.id === id)[0]!;
+  const type = async (renderer: ReactTestRenderer, id: string, value: string) =>
+    act(async () => field(renderer, id).props.onChange({ target: { value } }));
+  type Node = ReactTestRenderer['root'];
+  const textOf = (node: Node | string): string =>
+    typeof node === 'string' ? node : node.children.map((child) => textOf(child as Node | string)).join('');
+  const click = async (renderer: ReactTestRenderer, label: string) => {
+    const button = renderer.root
+      .findAll((node) => node.type === 'button' && node.props.disabled !== true)
+      .find((node) => textOf(node).includes(label));
+    if (!button) throw new Error(`Missing button: ${label}`);
+    await act(async () => button.props.onClick());
+  };
+
+  test('Add budget creates a budget with its limit in USD and every target (POST)', async () => {
+    data = { project_spend: { requests: 0, cost: 0 }, budgets: [], members: [] };
+    sent.create.length = 0;
+    sent.set.length = 0;
+    const renderer = await open('Add budget');
+    await type(renderer, 'budget-limit', '2000');
+    await type(renderer, 'budget-agent', 'newsletter');
+    await type(renderer, 'budget-trigger', 'daily-digest');
+    await click(renderer, 'Save budget');
+    expect(sent.set).toEqual([]);
+    expect(sent.create).toEqual([
+      {
+        limit_usd: 20,
+        period: 'month',
+        action: 'block',
+        scope: 'project',
+        subject_user_id: null,
+        model: null,
+        agent: 'newsletter',
+        trigger: 'daily-digest',
+        source: null,
+        per: null,
+      },
+    ]);
+  });
+
+  test('Edit changes the targeted budget by its budget_id (PUT)', async () => {
+    const row = budget({ agent: 'newsletter', per: 'session', period: 'week', limit_usd: 20, spent_usd: 1 });
+    data = { project_spend: { requests: 0, cost: 0 }, budgets: [row], members: [] };
+    sent.create.length = 0;
+    sent.set.length = 0;
+    const renderer = await open('Edit');
+    expect(field(renderer, 'budget-limit').props.value).toBe('2000');
+    expect(field(renderer, 'budget-agent').props.value).toBe('newsletter');
+    await type(renderer, 'budget-limit', '3000');
+    await type(renderer, 'budget-agent', '');
+    await click(renderer, 'Save budget');
+    expect(sent.create).toEqual([]);
+    expect(sent.set).toEqual([
+      {
+        budget_id: row.budget_id,
+        limit_usd: 30,
+        period: 'week',
+        action: 'block',
+        scope: 'project',
+        subject_user_id: null,
+        model: null,
+        agent: null,
+        trigger: null,
+        source: null,
+        per: 'session',
+      },
     ]);
   });
 });

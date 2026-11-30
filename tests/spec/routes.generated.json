@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1857,
-  "aliases": 726,
+  "count": 1859,
+  "aliases": 727,
   "routes": [
     {
       "method": "GET",
@@ -3733,6 +3733,11 @@
       "aliasOf": "/v1/workspaces/:workspaceId/gateway/budgets"
     },
     {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/gateway/budgets",
+      "aliasOf": "/v1/workspaces/:workspaceId/gateway/budgets"
+    },
+    {
       "method": "PUT",
       "path": "/v1/projects/:workspaceId/gateway/budgets",
       "aliasOf": "/v1/workspaces/:workspaceId/gateway/budgets"
@@ -6655,6 +6660,10 @@
     },
     {
       "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/gateway/budgets"
+    },
+    {
+      "method": "POST",
       "path": "/v1/workspaces/:workspaceId/gateway/budgets"
     },
     {

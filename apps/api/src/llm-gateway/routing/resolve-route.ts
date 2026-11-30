@@ -11,6 +11,12 @@ import type { ProjectModelGenerationConfig, ProjectRoutingFallback, ProjectRouti
 
 export interface ResolvedProjectRoutingPolicy {
   visionModel: string | null;
+  /**
+   * The only models the project's gateway serves; null/absent = every model.
+   * The route drops every other model from the fallback chain and never
+   * reroutes to one; resolve-candidates.ts refuses the primary.
+   */
+  allowedModels?: string[] | null;
   defaultFallback: ProjectRoutingFallback | null;
   rules: ProjectRoutingRule[];
   modelGenerationConfig?: ProjectModelGenerationConfig;
@@ -85,8 +91,14 @@ export function createGatewayRouteResolver(
 ): GatewayRouteResolver {
   const catalogModelFor = options.catalogModelFor ?? (() => undefined);
 
-  return async (principal, input) => {
-    if (input.requires.imageOutput && options.imageRoute) return options.imageRoute(principal, input.requestedModel);
+  const resolve = async (
+    principal: AuthedPrincipal,
+    input: ModelRouteInput,
+  ): Promise<{ plan: ModelRoutePlan; projectPolicy: ResolvedProjectRoutingPolicy | null }> => {
+    // An image route plans image models; resolve-candidates.ts enforces the allowed models on it.
+    if (input.requires.imageOutput && options.imageRoute) {
+      return { plan: await options.imageRoute(principal, input.requestedModel), projectPolicy: null };
+    }
     const fallbackPolicies = createModelFallbackPolicyEngine(valueOf(options.policies));
     const projectPolicy = principal.projectId && options.getProjectPolicy
       ? await options.getProjectPolicy(principal.projectId)
@@ -107,7 +119,7 @@ export function createGatewayRouteResolver(
       // since the 2026-08-10 slim-down) → keep the default model rather than
       // rerouting to a dead ref that resolves as model_not_found.
       const visionTarget = projectPolicy?.visionModel || valueOf(options.visionModel);
-      if (visionTarget) primaryModel = visionTarget;
+      if (visionTarget && permittedBy(projectPolicy, visionTarget)) primaryModel = visionTarget;
     }
 
     // Bound once per request (not per candidate) — cheap (a config lookup +
@@ -120,14 +132,14 @@ export function createGatewayRouteResolver(
 
     const exactRule = projectPolicy?.rules.find((rule) => rule.model === primaryModel);
     if (exactRule) {
-      return {
+      return { projectPolicy, plan: {
         policyId: `project:exact:${primaryModel}`,
         primaryModel,
         fallbackModels: exactRule.fallbackModels,
         fallbackOn: exactRule.fallbackOn,
         generationDefaults,
         generationDefaultsForModel,
-      };
+      } };
     }
 
     // The project's chain is a catch-all: it covers every model that has no
@@ -136,35 +148,46 @@ export function createGatewayRouteResolver(
     // default with every account paused, would otherwise take a request for
     // the project's own model out of the chain.
     if (projectPolicy?.defaultFallback) {
-      return {
+      return { projectPolicy, plan: {
         policyId: 'project:default',
         primaryModel,
         fallbackModels: projectPolicy.defaultFallback.models,
         fallbackOn: projectPolicy.defaultFallback.fallbackOn,
         generationDefaults,
         generationDefaultsForModel,
-      };
+      } };
     }
 
     const policy = fallbackPolicies.route(options.canonicalModel?.(primaryModel) ?? primaryModel);
     if (!policy) {
-      return {
+      return { projectPolicy, plan: {
         policyId: 'direct',
         primaryModel,
         fallbackModels: [],
         fallbackOn: 'transient',
         generationDefaults,
         generationDefaultsForModel,
-      };
+      } };
     }
 
-    return {
+    return { projectPolicy, plan: {
       policyId: policy.policyId,
       primaryModel,
       fallbackModels: policy.fallbackModels,
       fallbackOn: policy.fallbackOn,
       generationDefaults,
       generationDefaultsForModel,
-    };
+    } };
+  };
+
+  const canonical = options.canonicalModel ?? ((model: string) => model);
+  const permittedBy = (policy: ResolvedProjectRoutingPolicy | null, model: string) =>
+    !policy?.allowedModels || policy.allowedModels.some((entry) => canonical(entry) === canonical(model));
+
+  // Every plan's fallback chain keeps only the project's allowed models.
+  return async (principal, input) => {
+    const { plan, projectPolicy } = await resolve(principal, input);
+    if (!projectPolicy?.allowedModels || !plan.fallbackModels) return plan;
+    return { ...plan, fallbackModels: plan.fallbackModels.filter((model) => permittedBy(projectPolicy, model)) };
   };
 }

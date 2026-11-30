@@ -1,3 +1,14 @@
+import { creditsToDollars } from '@kortix/shared';
+import type {
+  CreateGatewayBudgetInput,
+  GatewayBudgetRow,
+  GatewayBudgetTargets,
+  GatewayBudgetsResponse,
+  GatewayBudgetWriteResult,
+  GatewayRoutingPolicyDocument,
+  UpdateGatewayBudgetInput,
+} from '@kortix/sdk';
+import { ApiError } from '../api/client.ts';
 import type { Auth } from '../api/auth.ts';
 import { sdkBackendUrl } from '../api/sdk.ts';
 import { fromWorkspaceAlias, splitHelp } from '../command-argv.ts';
@@ -9,7 +20,7 @@ import {
   takeFlagBool,
   takeFlagValue,
 } from '../command-helpers.ts';
-import { C, creditAmount, credits, help, money, pad, status } from '../style.ts';
+import { C, creditAmount, credits, help, pad, status } from '../style.ts';
 import { gatewayUsageQuery } from './gateway-usage.ts';
 
 // The LLM-gateway control-plane for the linked project: how it ROUTES
@@ -39,19 +50,34 @@ Routing:
                                       use a text-only default model.
     --fallback <id,id,…>              Fallback chain ("" to clear).
     --fallback-on transient|any-error
+    --allowed-models <id,id,…>|all    The only models the gateway serves; \`all\`
+                                      serves every model. The default, vision
+                                      and fallback models must be in the list.
+                                      A list in kortix.yaml is read-only here.
     --file <path|->                   Full policy JSON (stdin with -).
   routing reset                     Drop the workspace policy (fall back to
                                     account/platform defaults).
   routing preview <model> [--image] Resolve what a request would route to.
 
 Spend:
-  budget [ls]                       Budgets with their spend this period,
-                                    + this month's spend. --json.
-  budget set --limit <usd> [flags]  Upsert a budget. Shown in credits; --limit
-                                    takes USD (1 credit = $0.01): --limit 20
-                                    = 2,000 credits.
-    --scope workspace|member  --user <id>  --period day|week|month
-    --action block|warn
+  budget [ls]                       Budgets with their spend this period, their
+                                    targets, reset time and, for an "each"
+                                    budget, the values that spend most. --json.
+  budget set --credits <n> [flags]  Create or change a budget. A request counts
+                                    when it matches ALL the targets given.
+    --period hour|day|week|month|total  Default month (UTC). total never resets.
+    --action block|warn               Default block.
+    --scope workspace|member  --user <id>   A member's own requests.
+    --model <id>  --agent <name>  --trigger <slug>  --session <id>  --key <id>
+    --source member|trigger|channel|api|system|unattributed
+    --per member|session|agent|trigger|model
+                                      The limit applies to each value separately.
+    --id <budgetId>                   Change only the flags given on that budget.
+                                    Without --id, a workspace budget with the
+                                    same scope, targets, --per and --period is
+                                    changed; else a new budget is created.
+                                    --limit <n> is the older form: n x 100 credits.
+                                    Budgets declared in kortix.yaml are read-only.
   budget rm <budgetId>              Remove a budget.
 
 Access:
@@ -154,22 +180,7 @@ function takeAction(rest: string[], fallback: string): string {
 // EFFECTIVE resolution (project → account → platform) so it's clear where each
 // value comes from.
 
-interface RoutingPolicyDoc {
-  project: {
-    defaultModel: string | null;
-    visionModel: string | null;
-    defaultFallback: { models: string[]; fallbackOn: string } | null;
-    rules: { model: string; fallbackModels: string[]; fallbackOn: string }[];
-    modelGenerationConfig?: Record<string, Record<string, unknown>>;
-  };
-  effective: {
-    defaultModel: string;
-    defaultModelSource: string;
-    visionModel: string;
-    defaultFallback: { models: string[]; fallbackOn: string };
-  };
-  capabilities: { write: boolean };
-}
+type RoutingPolicyDoc = GatewayRoutingPolicyDocument;
 
 async function gatewayRouting(rest: string[], opts: CtxOpts, json: boolean): Promise<number> {
   const action = takeAction(rest, 'get');
@@ -208,12 +219,14 @@ async function gatewayRouting(rest: string[], opts: CtxOpts, json: boolean): Pro
       let visionModel: string | undefined;
       let fallback: string | undefined;
       let fallbackOn: string | undefined;
+      let allowedModels: string | undefined;
       let file: string | undefined;
       try {
         defaultModel = takeFlagValue(rest, ['--default-model', '--default']);
         visionModel = takeFlagValue(rest, ['--vision-model', '--vision']);
         fallback = takeFlagValue(rest, ['--fallback']);
         fallbackOn = takeFlagValue(rest, ['--fallback-on']);
+        allowedModels = takeFlagValue(rest, ['--allowed-models']);
         file = takeFlagValue(rest, ['--file']);
       } catch (err) {
         return fail((err as Error).message);
@@ -251,6 +264,14 @@ async function gatewayRouting(rest: string[], opts: CtxOpts, json: boolean): Pro
         } else if (fallbackOn !== undefined && body.defaultFallback) {
           (body.defaultFallback as { fallbackOn: string }).fallbackOn = fallbackOn;
         }
+        // Absent = the API keeps the stored list (also a kortix.yaml one).
+        if (allowedModels !== undefined) {
+          const models = allowedModels.split(',').map((m) => m.trim()).filter(Boolean);
+          if (allowedModels.trim() !== 'all' && !models.length) {
+            return fail('--allowed-models needs model ids (a,b) or all');
+          }
+          body.allowedModels = allowedModels.trim() === 'all' ? null : models;
+        }
       }
 
       const doc = await ctx.client.put<RoutingPolicyDoc>(base, body);
@@ -263,8 +284,16 @@ async function gatewayRouting(rest: string[], opts: CtxOpts, json: boolean): Pro
     );
     return 2;
   } catch (err) {
-    return surfaceApiError(err);
+    return declaredRefusal(err) ?? surfaceApiError(err);
   }
+}
+
+/** The models the gateway serves: the list, or every model; a kortix.yaml list is marked read-only. */
+function allowedModelsText(project: RoutingPolicyDoc['project']): string {
+  const models = project.allowedModels;
+  if (!models) return 'every model';
+  const declared = project.allowedModelsDeclared ? `  ${C.dim}(kortix.yaml, read-only)${C.reset}` : '';
+  return `${models.join(', ')}${declared}`;
 }
 
 function renderRouting(doc: RoutingPolicyDoc): number {
@@ -276,7 +305,8 @@ function renderRouting(doc: RoutingPolicyDoc): number {
     `\n  ${C.dim}EFFECTIVE ROUTING${C.reset}\n` +
       `  default model   ${C.bold}${e.defaultModel}${C.reset} ${C.dim}(${e.defaultModelSource})${C.reset}\n` +
       `  vision fallback ${e.visionModel} ${C.dim}(used when the default model cannot see images)${C.reset}\n` +
-      `  fallback        ${fb}\n`,
+      `  fallback        ${fb}\n` +
+      `  allowed models  ${allowedModelsText(doc.project)}\n`,
   );
   if (doc.project.rules.length) {
     process.stdout.write(`\n  ${C.dim}PER-MODEL RULES${C.reset}\n`);
@@ -284,7 +314,7 @@ function renderRouting(doc: RoutingPolicyDoc): number {
       process.stdout.write(`  ${r.model} → ${r.fallbackModels.join(' → ')} (${r.fallbackOn})\n`);
     }
   }
-  if (!doc.capabilities.write) {
+  if (doc.capabilities?.write === false) {
     process.stdout.write(
       `\n  ${C.dim}(read-only — you lack customize-write on this workspace)${C.reset}\n`,
     );
@@ -294,6 +324,173 @@ function renderRouting(doc: RoutingPolicyDoc): number {
 }
 
 // ── Budgets ─────────────────────────────────────────────────────────────────
+// GET/POST/PUT /gateway/budgets, DELETE /gateway/budgets/:id. Amounts travel
+// as `limit_usd`/`spent_usd` and print as credits only.
+
+const BUDGET_PERIODS = ['hour', 'day', 'week', 'month', 'total'] as const;
+const BUDGET_PER = ['member', 'session', 'agent', 'trigger', 'model'] as const;
+const BUDGET_SOURCES = ['member', 'trigger', 'channel', 'api', 'system', 'unattributed'] as const;
+const BUDGET_ACTIONS = ['block', 'warn'] as const;
+
+/** The target fields, in the order the CLI names them. */
+const TARGET_FIELDS = ['model', 'agent', 'trigger', 'source', 'session_id', 'key_id'] as const;
+type TargetField = (typeof TARGET_FIELDS)[number];
+const TARGET_WORDS: Record<TargetField, string> = {
+  model: 'model',
+  agent: 'agent',
+  trigger: 'trigger',
+  source: 'source',
+  session_id: 'session',
+  key_id: 'key',
+};
+
+/** `kortix/<id>` and `<id>` name the same model (the API's rule). */
+function sameModel(model: string | null | undefined): string | null {
+  if (!model) return null;
+  return model.startsWith('kortix/') ? model.slice('kortix/'.length) : model;
+}
+
+function oneOf<T extends string>(flag: string, value: string | undefined, allowed: readonly T[]): T | undefined {
+  if (value === undefined) return undefined;
+  if (!(allowed as readonly string[]).includes(value)) {
+    throw new Error(`${flag} must be one of ${allowed.join(', ')}`);
+  }
+  return value as T;
+}
+
+/** The budget's name: the API's label, else the scope and targets in words. */
+function budgetName(b: GatewayBudgetRow): string {
+  if (b.label) return b.label;
+  const member = b.subject_email ?? b.subject_user_id;
+  const who = b.scope !== 'member' ? 'Workspace budget' : member ? `Member ${member} budget` : 'Member budget';
+  const targets = TARGET_FIELDS.filter((f) => b[f]).map((f) => `${TARGET_WORDS[f]} ${b[f]}`);
+  return targets.length ? `${who}: ${targets.join(', ')}` : who;
+}
+
+function renderBudget(b: GatewayBudgetRow): string {
+  const declared = b.origin === 'declared' ? `  ${C.dim}(kortix.yaml, read-only)${C.reset}` : '';
+  const head = `  ${C.bold}${budgetName(b)}${C.reset}  ${C.faded}${b.budget_id}${C.reset}${declared}\n`;
+  const per = b.per ? ` for each ${b.per}` : '';
+  // The spend in the budget's own period: what the gateway checks (KRTX-1725).
+  // An "each" budget reports its highest value.
+  const spent = typeof b.spent_usd === 'number' ? `${creditAmount(b.spent_usd)} of ` : '';
+  const highest = b.per && typeof b.spent_usd === 'number' ? ' (highest)' : '';
+  const window = b.period === 'total' ? 'in total' : `per ${b.period}`;
+  const reset = b.period === 'total' ? 'never resets' : b.resets_at ? `resets ${b.resets_at}` : '';
+  const facts = [`${spent}${spend(b.limit_usd)} ${window}${per}${highest}`, b.action, reset].filter(Boolean);
+  let out = `${head}    ${facts.join(' · ')}\n`;
+  for (const top of b.top ?? []) {
+    out += `      ${top.value}  ${C.dim}${spend(top.spent_usd)}${C.reset}\n`;
+  }
+  return out;
+}
+
+/** The budget write the flags describe, or a usage error. */
+interface BudgetFlags {
+  id?: string;
+  scope?: 'project' | 'member';
+  user?: string;
+  limitUsd?: number;
+  period?: (typeof BUDGET_PERIODS)[number];
+  action?: (typeof BUDGET_ACTIONS)[number];
+  per?: (typeof BUDGET_PER)[number];
+  targets: Omit<GatewayBudgetTargets, 'per'>;
+}
+
+function takeBudgetFlags(rest: string[]): BudgetFlags {
+  const scope = fromWorkspaceAlias(takeFlagValue(rest, ['--scope']));
+  if (scope !== undefined && scope !== 'project' && scope !== 'member') {
+    throw new Error('--scope must be one of workspace, member');
+  }
+  const creditsFlag = takeFlagValue(rest, ['--credits']);
+  const limit = takeFlagValue(rest, ['--limit']);
+  if (creditsFlag !== undefined && limit !== undefined) throw new Error('Pass --credits or --limit, not both');
+  const amount = creditsFlag ?? limit;
+  let limitUsd: number | undefined;
+  if (amount !== undefined) {
+    const n = Number(amount);
+    if (!Number.isFinite(n) || n <= 0) throw new Error(`${creditsFlag !== undefined ? '--credits' : '--limit'} must be a positive number`);
+    // --credits counts credits; --limit is the API amount (100 credits each).
+    limitUsd = creditsFlag !== undefined ? creditsToDollars(n) : n;
+  }
+  const targets: BudgetFlags['targets'] = {};
+  const model = takeFlagValue(rest, ['--model']);
+  const agent = takeFlagValue(rest, ['--agent']);
+  const trigger = takeFlagValue(rest, ['--trigger']);
+  const source = oneOf('--source', takeFlagValue(rest, ['--source']), BUDGET_SOURCES);
+  const session = takeFlagValue(rest, ['--session']);
+  const key = takeFlagValue(rest, ['--key']);
+  if (model !== undefined) targets.model = model;
+  if (agent !== undefined) targets.agent = agent;
+  if (trigger !== undefined) targets.trigger = trigger;
+  if (source !== undefined) targets.source = source;
+  if (session !== undefined) targets.session_id = session;
+  if (key !== undefined) targets.key_id = key;
+  return {
+    id: takeFlagValue(rest, ['--id']),
+    scope,
+    user: takeFlagValue(rest, ['--user']),
+    limitUsd,
+    period: oneOf('--period', takeFlagValue(rest, ['--period']), BUDGET_PERIODS),
+    action: oneOf('--action', takeFlagValue(rest, ['--action']), BUDGET_ACTIONS),
+    per: oneOf('--per', takeFlagValue(rest, ['--per']), BUDGET_PER),
+    targets,
+  };
+}
+
+/** Only the fields the flags name: the PUT body of `--id`. */
+function budgetPatch(id: string, f: BudgetFlags): UpdateGatewayBudgetInput {
+  return {
+    budget_id: id,
+    ...(f.scope ? { scope: f.scope } : f.user ? { scope: 'member' as const } : {}),
+    ...(f.user ? { subject_user_id: f.user } : {}),
+    ...(f.limitUsd !== undefined ? { limit_usd: f.limitUsd } : {}),
+    ...(f.period ? { period: f.period } : {}),
+    ...(f.action ? { action: f.action } : {}),
+    ...f.targets,
+    ...(f.per ? { per: f.per } : {}),
+  };
+}
+
+/** A whole budget definition: the POST body. */
+function budgetDefinition(f: BudgetFlags & { limitUsd: number }): CreateGatewayBudgetInput & { scope: 'project' | 'member' } {
+  const scope = f.scope ?? (f.user ? 'member' : 'project');
+  return {
+    scope,
+    ...(scope === 'member' && f.user ? { subject_user_id: f.user } : {}),
+    limit_usd: f.limitUsd,
+    ...(f.period ? { period: f.period } : {}),
+    ...(f.action ? { action: f.action } : {}),
+    ...f.targets,
+    ...(f.per ? { per: f.per } : {}),
+  };
+}
+
+/**
+ * The workspace (runtime) budget this definition changes: the same scope,
+ * member, targets, `per` and period. A kortix.yaml budget never matches.
+ */
+function matchingBudget(rows: GatewayBudgetRow[], def: ReturnType<typeof budgetDefinition>): GatewayBudgetRow | undefined {
+  const period = def.period ?? 'month';
+  return rows.find(
+    (b) =>
+      b.origin !== 'declared' &&
+      b.scope === def.scope &&
+      (b.subject_user_id ?? null) === (def.subject_user_id ?? null) &&
+      b.period === period &&
+      (b.per ?? null) === (def.per ?? null) &&
+      TARGET_FIELDS.every((f) =>
+        f === 'model' ? sameModel(b.model) === sameModel(def.model) : (b[f] ?? null) === (def[f] ?? null),
+      ),
+  );
+}
+
+/** A 409 for a kortix.yaml-owned value: print the API's sentence as it is. */
+function declaredRefusal(err: unknown): number | null {
+  if (!(err instanceof ApiError) || err.status !== 409) return null;
+  process.stderr.write(`${status.err(err.message)}\n`);
+  return 1;
+}
 
 async function gatewayBudget(rest: string[], opts: CtxOpts, json: boolean): Promise<number> {
   const action = takeAction(rest, 'ls');
@@ -303,22 +500,14 @@ async function gatewayBudget(rest: string[], opts: CtxOpts, json: boolean): Prom
 
   try {
     if (action === 'ls' || action === 'list') {
-      const data = await ctx.client.get<any>(base);
+      const data = await ctx.client.get<GatewayBudgetsResponse>(base);
       if (json) return outJson(data);
       process.stdout.write(
         `\n  ${C.dim}WORKSPACE SPEND (this month)${C.reset}  ${spend(data.project_spend?.cost)} · ${data.project_spend?.requests ?? 0} req\n`,
       );
       if (data.budgets?.length) {
         process.stdout.write(`\n  ${C.dim}BUDGETS${C.reset}\n`);
-        for (const b of data.budgets) {
-          const who = b.scope === 'member' ? ` ${C.dim}user=${b.subject_user_id}${C.reset}` : '';
-          // The spend in the budget's own period: what the gateway checks (KRTX-1725).
-          const spent = typeof b.spent_usd === 'number' ? `${creditAmount(b.spent_usd)} of ` : '';
-          const reset = b.resets_at ? ` ${C.dim}resets ${b.resets_at}${C.reset}` : '';
-          process.stdout.write(
-            `  ${spent}${spend(b.limit_usd)}/${b.period} ${b.scope} (${b.action})${who}${reset} ${C.faded}${b.budget_id}${C.reset}\n`,
-          );
-        }
+        for (const b of data.budgets) process.stdout.write(renderBudget(b));
       } else {
         process.stdout.write(`\n  ${C.dim}No budgets set.${C.reset}\n`);
       }
@@ -326,32 +515,37 @@ async function gatewayBudget(rest: string[], opts: CtxOpts, json: boolean): Prom
       return 0;
     }
     if (action === 'set') {
-      let scope: string | undefined;
-      let user: string | undefined;
-      let limit: string | undefined;
-      let period: string | undefined;
-      let actionFlag: string | undefined;
+      let flags: BudgetFlags;
       try {
-        scope = fromWorkspaceAlias(takeFlagValue(rest, ['--scope']));
-        user = takeFlagValue(rest, ['--user']);
-        limit = takeFlagValue(rest, ['--limit']);
-        period = takeFlagValue(rest, ['--period']);
-        actionFlag = takeFlagValue(rest, ['--action']);
+        flags = takeBudgetFlags(rest);
       } catch (err) {
         return fail((err as Error).message);
       }
-      if (!limit) return fail('--limit <usd> is required');
-      const body: Record<string, unknown> = {
-        scope: scope ?? (user ? 'member' : 'project'),
-        limit_usd: Number(limit),
-        ...(period ? { period } : {}),
-        ...(actionFlag ? { action: actionFlag } : {}),
-        ...(user ? { subject_user_id: user } : {}),
-      };
-      await ctx.client.put(base, body);
-      process.stdout.write(
-        `\n  ${status.ok(`budget set: ${spend(limit)} (${money(limit)})/${body.period ?? 'month'} (${body.scope})`)}\n\n`,
-      );
+      let result: GatewayBudgetWriteResult;
+      let verb: 'created' | 'updated';
+      if (flags.id) {
+        result = await ctx.client.put<GatewayBudgetWriteResult>(base, budgetPatch(flags.id, flags));
+        verb = 'updated';
+      } else {
+        if (flags.limitUsd === undefined) return fail('Pass --credits <n> (or --id <budgetId> to change one budget).');
+        const def = budgetDefinition({ ...flags, limitUsd: flags.limitUsd });
+        const current = await ctx.client.get<GatewayBudgetsResponse>(base);
+        const match = matchingBudget(current.budgets ?? [], def);
+        if (match) {
+          result = await ctx.client.put<GatewayBudgetWriteResult>(base, { budget_id: match.budget_id, ...def });
+          verb = 'updated';
+        } else {
+          result = await ctx.client.post<GatewayBudgetWriteResult>(base, def);
+          verb = 'created';
+        }
+      }
+      const id = result.budget_id ?? flags.id;
+      // Re-read for the label the API gives the budget.
+      const after = await ctx.client.get<GatewayBudgetsResponse>(base);
+      const row = after.budgets?.find((b) => b.budget_id === id);
+      if (json) return outJson({ ...result, budget: row ?? null });
+      const name = row ? budgetName(row) : `${spend(flags.limitUsd)} ${flags.period === 'total' ? 'in total' : `per ${flags.period ?? 'month'}`}`;
+      process.stdout.write(`\n  ${status.ok(`budget ${verb}: ${name}${id ? `  ${id}` : ''}`)}\n\n`);
       return 0;
     }
     if (action === 'rm' || action === 'delete') {
@@ -364,7 +558,7 @@ async function gatewayBudget(rest: string[], opts: CtxOpts, json: boolean): Prom
     process.stderr.write(`${status.err(`unknown budget action "${action}"`)} — ls | set | rm\n`);
     return 2;
   } catch (err) {
-    return surfaceApiError(err);
+    return declaredRefusal(err) ?? surfaceApiError(err);
   }
 }
 

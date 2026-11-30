@@ -28,6 +28,7 @@ import {
 } from './gateway-usage-query';
 import { kortixBilledSpendSql, providerBilledSpendSql, totalSpendSql } from './llm-spend';
 import { llmValueBasis, llmValueFields } from './llm-value';
+import { sessionSourceLabelSql } from './session-source';
 import { servedModelSql } from './served-model';
 
 const logs = gatewayRequestLogs;
@@ -154,19 +155,16 @@ function dimensionExpr(dimension: UsageDimension, parent: ReturnType<typeof alia
     case 'agent':
       return sql<string>`coalesce(${projectSessions.agentName}, 'unknown')`;
     case 'source':
-      // SECOND COPY of the source-label rule in shared/session-costs.ts
-      // listProjectGatewaySourceSpend: the trigger slug that started the
-      // session (or its parent), else the initiator type, else 'unattributed'
-      // for a sessionless row, else 'unknown'. A presentation label, not money
-      // math, so it is duplicated with this pointer rather than forced through
-      // one factory across unlike query shapes.
-      return sql<string>`coalesce(
-        case when ${projectSessions.initiatorType} = 'trigger' then ${projectSessions.initiatorId} end,
-        case when ${parent.initiatorType} = 'trigger' then ${parent.initiatorId} end,
-        ${projectSessions.initiatorType}::text,
-        case when ${logs.sessionId} is null then 'unattributed' end,
-        'unknown'
-      )`;
+      // The one source rule (shared/session-source.ts), as GET /gateway/sources reads it.
+      return sessionSourceLabelSql(
+        {
+          sessionInitiator: projectSessions.initiatorType,
+          sessionInitiatorId: projectSessions.initiatorId,
+          parentInitiator: parent.initiatorType,
+          parentInitiatorId: parent.initiatorId,
+        },
+        logs.sessionId,
+      );
     case 'session':
       return sql<string>`${logs.sessionId}`;
     case 'day':

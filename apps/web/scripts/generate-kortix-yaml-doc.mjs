@@ -115,6 +115,8 @@ const TABLES = [
       policy: 'See [policy keys](#policy-keys).',
       policies: 'See [policy keys](#policy-keys).',
       approvals: 'See [policy keys](#policy-keys).',
+      models: 'See [models keys](#models-keys) and [Spend controls](#spend-controls).',
+      budgets: 'See [budgets keys](#budgets-keys) and [Spend controls](#spend-controls).',
     },
   },
   {
@@ -125,6 +127,7 @@ const TABLES = [
       permission: 'See [Permission rules](#permission-rules).',
       policy_sets: 'See [Connector rules and approvals](#connector-rules-and-approvals).',
       kortix_permissions: 'See [Agents](/docs/guide#agents).',
+      budget: 'See [budgets keys](#budgets-keys).',
     },
   },
   { heading: '### Registry entries' },
@@ -169,6 +172,7 @@ const TABLES = [
       ),
     ],
     expand: ['on', 'on.webhook', 'run'],
+    see: { budget: 'See [budgets keys](#budgets-keys).' },
     flagged: triggerFlagged,
     // camelCase and older spellings the parser still accepts. Documented: the snake_case key.
     skip: Object.fromEntries(
@@ -212,6 +216,8 @@ const TABLES = [
       ...Object.fromEntries(Object.entries(connectorRule).map(([name, node]) => [`policies[].${name}`, typeOf(node)])),
     },
   },
+  { heading: '#### models keys', rows: (table) => rows(root.models, 'models.', table) },
+  { heading: '#### budgets keys', rows: (table) => rows(root.budgets.items, 'budgets[].', table) },
   {
     heading: '#### apps keys',
     rows: (table) => [

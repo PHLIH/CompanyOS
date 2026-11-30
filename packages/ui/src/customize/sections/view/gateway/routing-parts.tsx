@@ -84,6 +84,10 @@ export interface RoutingLayoutProps {
   generationControls: ReactNode;
   controlsDisabled: boolean;
   writable: boolean;
+  /** kortix.yaml (`models.allowed`) declares the allowed models: shown, read-only. */
+  allowedModelsDeclared: boolean;
+  /** The models the draft routes to: the list "Limit models" starts from. */
+  usedModels: string[];
 }
 
 /**
@@ -188,14 +192,16 @@ export function ModelChip({
 /**
  * Searchable model list in a popover. `multiple` keeps the popover open and
  * numbers the picked models in pick order, so a whole backup chain is built
- * in one visit; single mode closes on pick. `leading` is an extra first row
- * (for example "Auto").
+ * in one visit; single mode closes on pick. `numbered={false}` checks the
+ * picked models instead, for a set with no order (the allowed models).
+ * `leading` is an extra first row (for example "Auto").
  */
 export function ModelPicker({
   models,
   selected,
   onToggle,
   multiple = false,
+  numbered = true,
   exclude = [],
   trigger,
   leading,
@@ -206,6 +212,7 @@ export function ModelPicker({
   selected: string[];
   onToggle: (wire: string) => void;
   multiple?: boolean;
+  numbered?: boolean;
   exclude?: string[];
   trigger: ReactNode;
   leading?: { label: string; active: boolean; onSelect: () => void };
@@ -253,7 +260,7 @@ export function ModelPicker({
                 >
                   <ModelMark model={model} />
                   <span className="min-w-0 flex-1 truncate">{pickerModelName(model)}</span>
-                  {order < 0 ? null : multiple ? (
+                  {order < 0 ? null : multiple && numbered ? (
                     <CountBadge count={order + 1} />
                   ) : (
                     <CheckIcon className="size-4 shrink-0" />

@@ -1,4 +1,5 @@
 import { drainCostReadQueries } from './cost-read-guard';
+import { sessionSourceLabelSql } from './session-source';
 import { llmValueFields, llmValueBasis } from './llm-value';
 import { numberValue, isoValue, type NumericValue, type TemporalValue } from './cost-values';
 import { gatewayRequestLogs, projectSessions, sandboxComputeSessions, sessionSandboxes } from '@kortix/db';
@@ -1046,13 +1047,16 @@ export function gatewaySourceSpendQuery(input: { accountId: string; projectId: s
     .groupBy(gatewayRequestLogs.sessionId)
     .as('per_session');
 
-  const sourceSql = sql<string>`coalesce(
-    case when ${projectSessions.initiatorType} = 'trigger' then ${projectSessions.initiatorId} end,
-    case when ${parent.initiatorType} = 'trigger' then ${parent.initiatorId} end,
-    ${projectSessions.initiatorType}::text,
-    case when ${perSession.sessionId} is null then 'unattributed' end,
-    'unknown'
-  )`;
+  // The one source rule (shared/session-source.ts).
+  const sourceSql = sessionSourceLabelSql(
+    {
+      sessionInitiator: projectSessions.initiatorType,
+      sessionInitiatorId: projectSessions.initiatorId,
+      parentInitiator: parent.initiatorType,
+      parentInitiatorId: parent.initiatorId,
+    },
+    perSession.sessionId,
+  );
 
   return db
     .select({

@@ -34,8 +34,9 @@ import {
   DropdownMenuTrigger,
 } from '../../../../primitives/dropdown-menu';
 import Hint from '../../../../primitives/hint';
+import { Switch } from '../../../../primitives/switch';
 import { cn } from '../../../../internal/lib/utils';
-import type { GatewayFallbackChain } from '@kortix/sdk';
+import type { GatewayFallbackChain, GatewayProjectRoutingPolicy } from '@kortix/sdk';
 
 import {
   AddModelButton,
@@ -162,6 +163,90 @@ function ModeMenu({
   );
 }
 
+/**
+ * Allowed models: off, the gateway serves every model; on, only the listed
+ * ones, and it refuses the rest. Turning it on starts from the models the
+ * draft already routes to, so the policy stays valid. A list declared in
+ * kortix.yaml shows its models and where it is declared, with no controls.
+ */
+function AllowedModels({
+  draft,
+  setDraft,
+  models,
+  selectableModels,
+  usedModels,
+  declared,
+  disabled,
+}: {
+  draft: GatewayProjectRoutingPolicy;
+  setDraft: (draft: GatewayProjectRoutingPolicy) => void;
+  models: RoutingModel[];
+  selectableModels: RoutingModel[];
+  usedModels: string[];
+  declared: boolean;
+  disabled: boolean;
+}) {
+  const t = useTranslations('gatewayRouting');
+  const allowed = draft.allowedModels ?? null;
+  const locked = disabled || declared;
+  const toggle = (wire: string) => {
+    const list = allowed ?? [];
+    setDraft({
+      ...draft,
+      allowedModels: list.includes(wire)
+        ? list.filter((model) => model !== wire)
+        : [...list, wire],
+    });
+  };
+  return (
+    <div className="space-y-3" data-allowed-models="">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
+          <p className="text-foreground text-sm">{t('allowedModels')}</p>
+          <p className="text-muted-foreground text-xs text-pretty">
+            {allowed ? t('allowedOnly') : t('allowedEvery')}
+          </p>
+        </div>
+        {declared ? (
+          <span className="text-muted-foreground shrink-0 text-xs">{t('allowedDeclared')}</span>
+        ) : (
+          <Switch
+            checked={allowed !== null}
+            disabled={disabled}
+            aria-label={t('limitModels')}
+            onCheckedChange={(on) =>
+              setDraft({ ...draft, allowedModels: on ? [...usedModels] : null })
+            }
+          />
+        )}
+      </div>
+      {allowed ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {allowed.map((wire) => (
+            <ModelChip
+              key={wire}
+              wire={wire}
+              models={models}
+              onRemove={locked ? undefined : () => toggle(wire)}
+            />
+          ))}
+          {locked ? null : (
+            <ModelPicker
+              multiple
+              numbered={false}
+              models={selectableModels}
+              selected={allowed}
+              onToggle={toggle}
+              trigger={<AddModelButton label={t('addAllowed')} />}
+            />
+          )}
+          {allowed.length === 0 ? <MutedText>{t('allowedNone')}</MutedText> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function RoutingSentenceLayout({
   draft,
   setDraft,
@@ -180,6 +265,8 @@ export function RoutingSentenceLayout({
   generationControls,
   controlsDisabled,
   writable,
+  allowedModelsDeclared,
+  usedModels,
 }: RoutingLayoutProps) {
   const t = useTranslations('gatewayRouting');
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
@@ -397,6 +484,16 @@ export function RoutingSentenceLayout({
           ),
         })}
       </div>
+
+      <AllowedModels
+        draft={draft}
+        setDraft={setDraft}
+        models={models}
+        selectableModels={selectableModels}
+        usedModels={usedModels}
+        declared={allowedModelsDeclared}
+        disabled={controlsDisabled}
+      />
 
       <Disclosure open={defaultsOpen} onOpenChange={setDefaultsOpen}>
         <DisclosureTrigger>

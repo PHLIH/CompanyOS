@@ -5,6 +5,8 @@ import { logger } from '../lib/logger';
 import { assertLlmBillingActive, authorizeRequest } from './hooks';
 import { resolveCandidates } from './resolution/resolve-candidates';
 import { resolveGatewayRoute } from './routing';
+import { releaseBudgetReservation } from './budgets';
+import { applyModelBudgets } from './route-budgets';
 import { getProjectRoutingPolicy } from '../repositories/project-routing-policies';
 import { getProjectGatewayResolution } from '../repositories/project-model-access';
 import { withRequestMemo } from '../shared/request-memo';
@@ -82,6 +84,16 @@ async function admit(token: unknown, input: unknown) {
   let route;
   try {
     route = await resolveGatewayRoute(principal, routeInput);
+    // The budgets that name a model are decided now that the route names it.
+    const budgets = await applyModelBudgets(principal, route);
+    if (budgets.refusal) {
+      // Return what the admission step reserved: this request never runs.
+      releaseBudgetReservation(principal.projectId, principal.userId, principal.sessionId);
+      return done({
+        admission: { ok: false as const, status: 402, errorCode: 'budget_exceeded', message: budgets.refusal, principal },
+      });
+    }
+    route = budgets.route;
     step('route');
   } catch (err) {
     // A refused image route is the request's answer, not a failed step.

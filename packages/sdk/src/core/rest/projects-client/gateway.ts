@@ -224,7 +224,51 @@ export interface GatewaySessions {
   sessions: GatewaySessionStat[];
 }
 
-export interface GatewayBudgetRow {
+/**
+ * A budget's period, in UTC: `hour`, `day`, `week` (from Monday), `month`
+ * (from the 1st), or `total`, which never resets.
+ */
+export type GatewayBudgetPeriod = 'hour' | 'day' | 'week' | 'month' | 'total';
+
+/**
+ * The dimension of an "each" budget: the limit applies to each member,
+ * session, agent, trigger or model separately.
+ */
+export type GatewayBudgetPer = 'member' | 'session' | 'agent' | 'trigger' | 'model';
+
+/**
+ * What started the session of the requests a budget counts. `unattributed` is
+ * a request outside any session (a gateway key called directly).
+ */
+export type GatewayBudgetSource = 'member' | 'trigger' | 'channel' | 'api' | 'system' | 'unattributed';
+
+/** One value of an "each" budget and its spend in the current period. */
+export interface GatewayBudgetTop {
+  /** The member user id, session id, agent name, trigger slug or model id. */
+  value: string;
+  spent_usd: number;
+}
+
+/**
+ * The targets that narrow a budget. A budget counts the requests that match
+ * ALL of its targets; `null` or absent matches every value.
+ */
+export interface GatewayBudgetTargets {
+  /** The served model. `kortix/<id>` and `<id>` name the same model. */
+  model?: string | null;
+  /** The session's agent name. */
+  agent?: string | null;
+  /** The slug of the trigger that started the session. */
+  trigger?: string | null;
+  source?: GatewayBudgetSource | null;
+  session_id?: string | null;
+  /** A gateway key id. */
+  key_id?: string | null;
+  /** Makes it an "each" budget. Cannot repeat a target's dimension (the API answers 400). */
+  per?: GatewayBudgetPer | null;
+}
+
+export interface GatewayBudgetRow extends GatewayBudgetTargets {
   budget_id: string;
   scope: 'project' | 'member';
   subject_user_id: string | null;
@@ -235,7 +279,7 @@ export interface GatewayBudgetRow {
    */
   subject_email?: string | null;
   limit_usd: number;
-  period: 'day' | 'week' | 'month';
+  period: GatewayBudgetPeriod;
   action: 'block' | 'warn';
   /**
    * Spend in this budget's current period: the number the gateway compares
@@ -245,8 +289,23 @@ export interface GatewayBudgetRow {
   spent_usd?: number;
   /** ISO time the current period started: 00:00 UTC, Monday for a week, the 1st for a month. */
   period_start?: string;
-  /** ISO time the current period ends and `spent_usd` starts again from 0. */
+  /**
+   * ISO time the current period ends and `spent_usd` starts again from 0.
+   * Absent for a `total` budget, which never resets.
+   */
   resets_at?: string;
+  /**
+   * `declared` = the budget is declared in kortix.yaml and is read-only here:
+   * a write or a delete answers 409 `budget_declared`. Absent on an older server.
+   */
+  origin?: 'runtime' | 'declared';
+  /** The budget in words, as a refusal names it: `Agent "newsletter" budget (2,000 credits/day)`. */
+  label?: string;
+  /**
+   * An "each" budget (`per` set): the values with the most spend this period.
+   * Its `spent_usd` is the highest one.
+   */
+  top?: GatewayBudgetTop[];
 }
 
 export interface GatewayMemberSpend {
@@ -264,12 +323,49 @@ export interface GatewayBudgetsResponse {
   members: GatewayMemberSpend[];
 }
 
-export interface SetGatewayBudgetInput {
+/**
+ * The body of `setGatewayBudget` without a `budget_id`: updates the budget
+ * with the same scope, member, targets and `per` (the period is not part of
+ * the match), else creates one. With a `budget_id` it changes the named
+ * fields of that budget; {@link UpdateGatewayBudgetInput} types that form
+ * without the required `scope` and `limit_usd`.
+ */
+export interface SetGatewayBudgetInput extends GatewayBudgetTargets {
   scope: 'project' | 'member';
   subject_user_id?: string | null;
   limit_usd: number;
-  period?: 'day' | 'week' | 'month';
+  period?: GatewayBudgetPeriod;
   action?: 'block' | 'warn';
+  budget_id?: string;
+}
+
+/** The body of `setGatewayBudget` that changes only the named fields of one budget. */
+export interface UpdateGatewayBudgetInput extends GatewayBudgetTargets {
+  budget_id: string;
+  scope?: 'project' | 'member';
+  subject_user_id?: string | null;
+  limit_usd?: number;
+  period?: GatewayBudgetPeriod;
+  action?: 'block' | 'warn';
+}
+
+/**
+ * The body of `createGatewayBudget`. `scope` defaults to `member` when
+ * `subject_user_id` is set, else `project`; `period` defaults to `month`;
+ * `action` to `block`.
+ */
+export interface CreateGatewayBudgetInput extends GatewayBudgetTargets {
+  scope?: 'project' | 'member';
+  subject_user_id?: string | null;
+  limit_usd: number;
+  period?: GatewayBudgetPeriod;
+  action?: 'block' | 'warn';
+}
+
+/** What a budget write returns. `budget_id` is absent on an older server. */
+export interface GatewayBudgetWriteResult {
+  ok: boolean;
+  budget_id?: string;
 }
 
 export interface GatewayKeyRow {
@@ -325,6 +421,13 @@ export interface GatewayProjectRoutingPolicy {
   /** Optional for back-compat with callers built before this field existed —
    *  the server defaults it to `{}` when omitted. */
   modelGenerationConfig?: Record<string, GatewayModelGenerationConfig>;
+  /**
+   * The only models the gateway serves; `null` = every model. On a write,
+   * absent keeps the stored list. A default, vision, fallback or rule model
+   * outside the list answers 400 `invalid_routing_policy`; a list declared in
+   * kortix.yaml answers 409 `allowed_models_declared`.
+   */
+  allowedModels?: string[] | null;
 }
 
 /** The workspace name of {@link GatewayProjectRoutingPolicy}: the same type. */
@@ -332,7 +435,10 @@ export type GatewayWorkspaceRoutingPolicy = GatewayProjectRoutingPolicy;
 
 export interface GatewayRoutingPolicyDocument {
   version: 1;
-  project: GatewayProjectRoutingPolicy;
+  project: GatewayProjectRoutingPolicy & {
+    /** True when kortix.yaml (`models.allowed`) declares `allowedModels`: read-only here. */
+    allowedModelsDeclared?: boolean;
+  };
   effective: {
     defaultModel: string;
     defaultModelSource: 'project' | 'account' | 'platform';
@@ -524,12 +630,28 @@ export async function getGatewayBudgets(projectId: string): Promise<GatewayBudge
   );
 }
 
+/** Creates a budget. A second budget with the same scope, member, targets and `per` is allowed. */
+export async function createGatewayBudget(
+  projectId: string,
+  input: CreateGatewayBudgetInput,
+): Promise<{ ok: boolean; budget_id: string }> {
+  return unwrap(
+    await backendApi.post<{ ok: boolean; budget_id: string }>(`/workspaces/${projectId}/gateway/budgets`, input),
+    'Gateway request failed',
+  );
+}
+
+/**
+ * With `budget_id`: changes the named fields of that budget. Without: updates
+ * the budget with the same scope, member, targets and `per`, else creates one.
+ * A budget declared in kortix.yaml rejects with the API's 409 `budget_declared`.
+ */
 export async function setGatewayBudget(
   projectId: string,
-  input: SetGatewayBudgetInput,
-): Promise<{ ok: boolean }> {
+  input: SetGatewayBudgetInput | UpdateGatewayBudgetInput,
+): Promise<GatewayBudgetWriteResult> {
   return unwrap(
-    await backendApi.put<{ ok: boolean }>(`/workspaces/${projectId}/gateway/budgets`, input),
+    await backendApi.put<GatewayBudgetWriteResult>(`/workspaces/${projectId}/gateway/budgets`, input),
     'Gateway request failed',
   );
 }

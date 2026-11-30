@@ -91,11 +91,14 @@ export const rowKortixBilledSpendSql: SQL<string> = sql`${gatewayRequestLogs.fin
 /**
  * Per-row: every dollar the request cost you.
  *
- * SECOND COPY: the plpgsql trigger function kortix.gateway_spend_daily_add()
- * (migration 20261020122531072_gateway_spend_daily.sql) writes this same rule
- * into gateway_spend_daily for every new log row, and the budgets read that
- * total. A rule change here needs a forward migration that replaces the
- * function and re-inserts the affected days into gateway_spend_pending_days.
+ * SECOND COPY: the plpgsql trigger functions kortix.gateway_spend_daily_add()
+ * (migration 20261020122531072_gateway_spend_daily.sql) and
+ * kortix.gateway_spend_rollup_add() (20261130181620475_gateway_spend_controls.sql)
+ * write this same rule into gateway_spend_daily and gateway_spend_rollup for
+ * every new log row, and the budgets read those totals. A rule change here
+ * needs a forward migration that replaces both functions and re-inserts the
+ * affected days into gateway_spend_pending_days and
+ * gateway_spend_rollup_pending_days.
  * llm-gateway/gateway-spend-daily.integration.test.ts pins the two together.
  */
 export const rowTotalSpendSql: SQL<string> = sql`(${gatewayRequestLogs.finalCost} + ${rowProviderBilledSpendSql})`;

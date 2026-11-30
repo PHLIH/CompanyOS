@@ -1,3 +1,4 @@
+import { getProjectRoutingPolicy } from './project-routing-policies';
 import { memoInRequest } from '../shared/request-memo';
 import { accountSecretResources, projectLlmRoutingPolicies, projectSecrets } from '@kortix/db';
 import { legacySecretNotMoved } from '../secrets/llm-credential-ledger';
@@ -44,11 +45,16 @@ export function getProjectGatewayResolution(projectId: string) {
 }
 
 async function readProjectGatewayResolution(projectId: string) {
-  const metadata = await readProjectMetadata(projectId);
+  const [metadata, routing] = await Promise.all([
+    readProjectMetadata(projectId),
+    getProjectRoutingPolicy(projectId),
+  ]);
   return {
     access: readModelAccess(metadata),
     customProviders: readCustomProviders(metadata),
     restrictedModels: readRestrictedModelGrants(metadata),
+    /** The routing policy's allowed models: the only models the gateway serves. null = every model. */
+    allowedModels: routing?.allowedModels ?? null,
   };
 }
 

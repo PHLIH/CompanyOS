@@ -137,7 +137,7 @@ describe('checkBudget', () => {
       const result = await checkBudget(principal());
       expect(result.exceeded).toBe(true);
       expect(result.message).toContain('5,000 credits/day');
-      expect(result.message).toContain("project's");
+      expect(result.message).toContain('Workspace budget');
     });
 
     test('member-scope budget only applies to the matching member', async () => {
@@ -412,7 +412,7 @@ describe('checkBudget spend measurement', () => {
     const result = await checkBudget(principal());
 
     expect(result.exceeded).toBe(true);
-    expect(result.message).toContain('1,260 credits used this month');
+    expect(result.message).toStartWith('Workspace budget (500 credits/month) is used up. It resets on ');
   });
 });
 
@@ -440,8 +440,7 @@ describe('checkBudget on the running total', () => {
     const result = await checkBudget(principal());
     expect(spendStatements).toEqual(['daily']);
     expect(result.exceeded).toBe(true);
-    expect(result.message).toContain('Your gateway budget (500 credits/day)');
-    expect(result.message).toContain('600 credits used this day');
+    expect(result.message).toBe('Your budget (500 credits/day) is used up. It resets at 00:00 UTC.');
   });
 
   test('under every limit → admitted, still one statement', async () => {

@@ -5,6 +5,8 @@ import {
   previewGatewayRoute,
   resetGatewayRoutingPolicy,
   setGatewayRoutingPolicy,
+  type GatewayRoutingPolicyDocument,
+  type GatewayWorkspaceRoutingPolicy,
 } from "./gateway";
 
 let calls: { url: string; method: string; body: unknown }[] = [];
@@ -78,4 +80,31 @@ test("routing policy transport supports get, whole-document set, reset, and prev
     url: expect.stringContaining("/workspaces/P1/gateway/routing-policy"),
     method: "DELETE",
   });
+});
+
+test("routing policy set carries the allowed models, and null allows every model", async () => {
+  const policy: GatewayWorkspaceRoutingPolicy = {
+    defaultModel: "kortix/minimax-m3",
+    visionModel: null,
+    defaultFallback: null,
+    rules: [],
+    allowedModels: ["kortix/minimax-m3", "kortix/glm-5.3"],
+  };
+  await setGatewayRoutingPolicy("P1", policy);
+  expect(last()).toMatchObject({ method: "PUT", body: { allowedModels: ["kortix/minimax-m3", "kortix/glm-5.3"] } });
+
+  await setGatewayRoutingPolicy("P1", { ...policy, allowedModels: null });
+  expect(last()?.body).toEqual({ ...policy, allowedModels: null });
+});
+
+test("routing policy document reports a kortix.yaml-declared allowed list", () => {
+  const project: GatewayRoutingPolicyDocument["project"] = {
+    defaultModel: null,
+    visionModel: null,
+    defaultFallback: null,
+    rules: [],
+    allowedModels: ["kortix/minimax-m3"],
+    allowedModelsDeclared: true,
+  };
+  expect(project.allowedModelsDeclared).toBe(true);
 });

@@ -403,4 +403,25 @@ describe('gateway control-plane route resolver — generation-defaults clamping'
     expect(imageRequests).toEqual(['auto']);
     expect(policyReads).toBe(2);
   });
+  test('allowed models: the fallback chain keeps only allowed models and the vision reroute needs an allowed target', async () => {
+    const limited = createGatewayRouteResolver({
+      defaultModel: 'model-default', visionModel: 'model-vision', supportsImage: (model) => model === 'model-vision',
+      policies: [{ id: 'platform', models: ['model-default'], fallbackModels: ['model-fallback', 'model-allowed'], fallbackOn: 'transient' }],
+      canonicalModel: (model) => (model.startsWith('kortix/') ? model.slice('kortix/'.length) : model),
+      getProjectPolicy: async () => ({
+        visionModel: null,
+        defaultFallback: null,
+        rules: [{ model: 'model-ruled', fallbackModels: ['model-fallback', 'kortix/model-allowed'], fallbackOn: 'transient' as const }],
+        allowedModels: ['model-default', 'model-ruled', 'model-allowed'],
+      }),
+    });
+    const scoped = { ...principal, projectId: 'p1' };
+    expect((await limited(scoped, { requestedModel: 'model-default', requires: { imageInput: false } })).fallbackModels)
+      .toEqual(['model-allowed']);
+    expect((await limited(scoped, { requestedModel: 'model-ruled', requires: { imageInput: false } })).fallbackModels)
+      .toEqual(['kortix/model-allowed']);
+    // model-vision is not allowed: an image request stays on the default instead of rerouting.
+    expect((await limited(scoped, { requestedModel: 'model-default', requires: { imageInput: true } })).primaryModel)
+      .toBe('model-default');
+  });
 });

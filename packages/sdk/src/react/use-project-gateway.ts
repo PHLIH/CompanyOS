@@ -3,8 +3,11 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
+  type CreateGatewayBudgetInput,
   type GatewayLogFilters,
   type SetGatewayBudgetInput,
+  type UpdateGatewayBudgetInput,
+  createGatewayBudget,
   createGatewayKey,
   deleteGatewayBudget,
   getGatewayBreakdown,
@@ -129,10 +132,18 @@ export function useGatewayBudgets(projectId: string | undefined) {
   });
 }
 
+export function useCreateGatewayBudget(projectId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateGatewayBudgetInput) => createGatewayBudget(projectId!, input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.project.gatewayBudgets(projectId ?? '') }),
+  });
+}
+
 export function useSetGatewayBudget(projectId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: SetGatewayBudgetInput) => setGatewayBudget(projectId!, input),
+    mutationFn: (input: SetGatewayBudgetInput | UpdateGatewayBudgetInput) => setGatewayBudget(projectId!, input),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.project.gatewayBudgets(projectId ?? '') }),
   });
 }

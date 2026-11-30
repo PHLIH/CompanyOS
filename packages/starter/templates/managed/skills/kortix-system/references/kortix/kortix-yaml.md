@@ -27,6 +27,8 @@ defaults keep today's behavior, so a valid file stays valid.
 | `triggers` | List of triggers (below). |
 | `policy`, `policies`, `approvals` | Connector call policies and how long a held call stays decidable (`approvals.ttl`: `30m`, `4h`, `7d`; default 24h). Approve runs the held call once, as its caller, and resumes the agent with the result: the agent does not repeat it. A caller without a workspace-scoped token repeats it within 15 minutes. |
 | `builtin_agents` | `my_kortix: true` adds My Kortix, the built-in agent (slug `mykortix`). Absent, `false` or an unreadable file = off. |
+| `models` | `allowed`: the only models the LLM gateway serves. Absent: every model (below). |
+| `budgets` | Gateway budgets: credits per period on the requests that match their targets (below). |
 | `spaces` | Work in progress: channels per area of work (below). |
 | `agents` | Map of agent name → agent block. Omitted: My Kortix only. |
 
@@ -51,6 +53,7 @@ defaults keep today's behavior, so a valid file stays valid.
 | `kortix_permissions` | `"*"`, `none` (default) or a list of `workspace.*` values (`project.*` names still validate). |
 | `environment` | The `environments` entry its sessions run in, or `default` (the Kortix image, open internet). Omitted: `default_environment`. A name `environments` does not declare is a sandbox template made in the dashboard (a warning). |
 | `space` | Work in progress: the space the agent works in. Grouping only, never a grant. |
+| `budget` | Gateway budgets of this agent's sessions: one map or a list, the keys of a `budgets` entry except `agent` (below). |
 
 `"*"` is every name, on every grant above. Quote it: a bare `*` is a YAML
 alias, so `tools: *` does not parse and `kortix validate` prints the quoted
@@ -198,7 +201,7 @@ triggers:
 
 - Other fields: `slug` (required, `[a-z0-9][a-z0-9_-]{0,127}`, unique across
   all files), `name`, `enabled` (default `true`), `filter` (dotted path →
-  value that must match).
+  value that must match), `budget` (the budgets of the sessions it starts, below).
 - `session`: `fresh` (default, a new session each fire), `reuse` (one
   long-lived session), `keyed` (with `session_key`), `pinned` (with
   `session_id`).
@@ -232,6 +235,17 @@ adds fixed values under the fire's own keys; `kortix triggers fire <slug>
 | Change request merged | `fired_at`, `change_request.cr_id`, `.number`, `.title`, `.base_ref`, `.head_ref`, `.merge_commit_sha` |
 | Manual fire (`kortix triggers fire`) | `source`, `actor`, `message`; `--payload` deep-merges over them |
 
+## budgets and models
+
+Both apply to every model request of the workspace: sessions, triggers, channels and gateway keys.
+
+- `budgets:` is a list. `budget:` on an agent counts that agent; on a trigger, the sessions it starts and their subagents. Each is one map or a list. "Cap the newsletter agent at 2,000 credits a day": `agents.newsletter.budget: { credits: 2000, period: day }`. "Each session at most 500 credits": `budget: { credits: 500, per: session }` on the trigger, or a `budgets` entry.
+- Keys: `credits` (required, above 0). `period`: `hour`, `day`, `week`, `month` (default) or `total` (never resets), in UTC. `action`: `block` (default) or `warn`. Targets, all must match: `model`, `agent`, `trigger` (slug), `source` (`member`, `trigger`, `channel`, `api`, `system`, `unattributed`: outside any session). `per` (`member`, `session`, `agent`, `trigger`, `model`): the limit applies to each value separately, never with a target of the same name.
+- A used-up `block` budget refuses requests with `402 budget_exceeded`: `Agent "newsletter" budget (2,000 credits/day) is used up. It resets at 00:00 UTC.` Owners, admins and managers get an email at 80% and 100%.
+- "Only allow these two models": `models: { allowed: [kimi-k3.1-pro, deepseek-v4.1-flash] }`. Another model gets `400 model_not_allowed`, and fallbacks skip it. The default, vision and fallback models must be in the list.
+- The file owns what it declares: the web app, the CLI and the API refuse to change it (`409 budget_declared`, `allowed_models_declared`). Remove an entry to remove its budget. Two budgets with the same targets, `per`, `period` and `action` are an error.
+- Without a CR: `kortix gateway budget set --credits 2000 --agent newsletter --period day` (also `--model`, `--trigger`, `--session`, `--key`, `--source`, `--per`, `--action`), `kortix gateway budget ls`, `kortix gateway budget rm <id>`, `kortix gateway routing set --allowed-models a,b` (`all`: every model). They need `workspace.gateway.budget.set` and `workspace.model.write`. A member, session or gateway-key budget exists only there.
+
 ## Problems
 
 `kortix validate` exits `1` on an error, unknown keys included. `kortix
@@ -242,33 +256,20 @@ error:
 | The error is in | At run time |
 | --- | --- |
 | An unknown key, anywhere | Ignored. |
-| An agent or a trigger | That entry is off. A session that names the agent fails with the issue. |
-| A connector, App, skill, tool, command, extension, space or environment | That entry is gone; an agent in a gone environment is off. |
-| `project` or `default_agent` | The key falls back to its default. |
+| An agent or a trigger, its `budget` included | That entry is off. A session that names the agent fails with the issue. |
+| A connector, App, skill, tool, command, extension, space, environment or `budgets` entry | That entry is gone; an agent in a gone environment is off. |
+| `project`, `default_agent` or `models` | The key falls back to its default (`models`: every model). |
 | `default_environment` | The key falls back to its default (the Kortix image). |
 | Anything else (`env`, `policy`, `policies`, `approvals`, `imports`, an unknown format version, YAML syntax) | No workspace agent runs. My Kortix runs when the file sets `builtin_agents.my_kortix: true`, so it can fix the file. |
 
-Each rule only takes access away. The workspace page shows the errors and
-the warnings without a fix id, with **Fix with My Kortix**. Every session's
-system prompt lists the errors.
+Each rule only takes access away. The workspace page shows the errors and the warnings without a fix id, with **Fix with My Kortix**. Every session's system prompt lists the errors.
 
-A deprecated key is not an error: it still works, and `kortix validate`
-warns with its replacement and a fix id. Run `kortix validate --fix` to
-rewrite every deprecated key (and the files `imports:` names) to the latest
-shape, comments kept. Never write a deprecated key in new config.
+A deprecated key is not an error: it still works, and `kortix validate` warns with its replacement and a fix id. Run `kortix validate --fix` to rewrite every deprecated key (and the files `imports:` names) to the latest shape, comments kept. Never write a deprecated key in new config.
 
-An older format still works: Kortix reads it converted, each agent `.md`
-frontmatter as the agent's keys and its body as the prompt. `kortix
-validate` warns once (`fix: legacy-format`), lists what has no place in
-this format, and validates the converted file. `kortix validate --fix`
-converts the files: it writes kortix.yaml, keeps only the prompt in each
-agent `.md`, and deletes the old files it replaces. Commit all of it in one
-CR. The other CLI commands that edit the file refuse until it is converted.
+An older format still works: Kortix reads it converted, each agent `.md` frontmatter as the agent's keys and its body as the prompt. `kortix validate` warns once (`fix: legacy-format`), lists what has no place in this format, and validates the converted file.
+`kortix validate --fix` converts the files: it writes kortix.yaml, keeps only the prompt in each agent `.md`, and deletes the old files it replaces. Commit all of it in one CR. The other CLI commands that edit the file refuse until it is converted.
 
 ## Edits from the dashboard and the CLI
 
-`kortix.yaml` owns what it declares. The web app, the API and the CLI
-(`--apply`) commit their edits to it on the default branch. A push that
-edits the file applies on the next sync. To change a declared setting,
-change the file or use a command that commits to it. Keep an entry's shape
-when you edit it: an `on:`/`run:` entry stays `on:`/`run:`.
+`kortix.yaml` owns what it declares. The web app, the API and the CLI (`--apply`) commit their edits to it on the default branch. A push that edits the file applies on the next sync.
+To change a declared setting, change the file or use a command that commits to it. Keep an entry's shape when you edit it: an `on:`/`run:` entry stays `on:`/`run:`. Declared budgets and `models.allowed` are the exception: no command commits them; edit the file.

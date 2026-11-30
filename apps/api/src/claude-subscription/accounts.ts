@@ -347,6 +347,17 @@ export async function claudeCredentialsForGateway(principal: {
       suggestion: 'Turn them on under Models, or choose another model.',
     } };
   }
+  // An allowed-models list admits Claude subscription models only when it
+  // names one: Claude Code picks its own side-step models, so the list is
+  // enforced per provider here, not per model id.
+  const allowed = resolution.allowedModels;
+  if (allowed && !allowed.some((model) => model.startsWith(`${CLAUDE_AGENT_PROVIDER_ID}/`))) {
+    return { error: {
+      status: 403, code: 'model_not_allowed',
+      message: `Claude subscription models are not allowed in this workspace. Allowed models: ${allowed.join(', ') || 'none'}.`,
+      suggestion: 'Choose an allowed model, or ask a workspace manager to change the allowed models under Models > Routing.',
+    } };
+  }
   try {
     const credentials = await resolveClaudeCredentials({
       accountId: principal.accountId, projectId: principal.projectId, userId: principal.userId,

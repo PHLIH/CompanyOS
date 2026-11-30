@@ -59,6 +59,9 @@ export const projectRoutingPolicyInputSchema = z
     // PUT payloads written before this field existed) keeps working
     // unchanged — additive, not a breaking schema change.
     modelGenerationConfig: generationConfig.default({}),
+    // The only models the gateway serves; null = every model. Optional: a body
+    // without the key keeps the stored list (gateway-routing-policy.ts).
+    allowedModels: z.array(modelId).max(200).nullable().optional(),
   })
   .superRefine((policy, ctx) => {
     const validateChain = (

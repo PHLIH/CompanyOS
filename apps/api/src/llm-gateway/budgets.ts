@@ -1,11 +1,31 @@
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
-import { gatewayBudgets, gatewayRequestLogs, gatewaySpendDaily, gatewaySpendPendingDays } from '@kortix/db';
+import { gatewayBudgets, gatewayRequestLogs, gatewaySpendDaily, gatewaySpendPendingDays, projectSessions } from '@kortix/db';
 import type { AuthedPrincipal } from '@kortix/llm-gateway';
+import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../shared/db';
-import { rowTotalSpendSql, totalSpendSql, totalSpendWhereSql } from '../shared/llm-spend';
-import { formatUsdAsCredits } from '@kortix/shared';
+import { rowTotalSpendSql, totalSpendSql } from '../shared/llm-spend';
+import { memoInRequest } from '../shared/request-memo';
+import { sessionSourceKindSql, sessionTriggerSql } from '../shared/session-source';
+import {
+  type BudgetRequest,
+  type BudgetRule,
+  type Period,
+  type SpendFilter,
+  bindBudget,
+  budgetExhaustedMessage,
+  budgetNeedsModel,
+  budgetNeedsSessionAttributes,
+  budgetPeriodResetsAt,
+  budgetRuleFromRow,
+  budgetSubject,
+  perValue,
+  startOfBudgetPeriod,
+} from './budget-rules';
+import { type SpendDimension, spendByDimension, spendFor } from './budget-spend';
+import { toWireModel } from './resolution/effective';
 
-export type Period = 'day' | 'week' | 'month';
+export type { Period } from './budget-rules';
+export { budgetPeriodResetsAt, startOfBudgetPeriod } from './budget-rules';
 
 /** A budget at or past 80% of its limit this period: who to tell (KRTX-1718). */
 export interface BudgetCrossing {
@@ -18,6 +38,10 @@ export interface BudgetCrossing {
   action: 'block' | 'warn';
   limitUsd: number;
   spentUsd: number;
+  /** Who the budget limits, in words (`Agent "newsletter"`, `Workspace`). */
+  label?: string;
+  /** An "each" budget: the member, session, agent, trigger or model that crossed. */
+  perValue?: string | null;
 }
 
 export interface BudgetCheckResult {
@@ -35,26 +59,13 @@ export interface BudgetCheckResult {
   crossings?: BudgetCrossing[];
 }
 
-/** The start of a budget's current period: UTC midnight, the Monday of a week, the 1st of a month. */
-export function startOfBudgetPeriod(period: Period, now: Date = new Date()): Date {
-  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  if (period === 'week') start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
-  if (period === 'month') start.setUTCDate(1);
-  return start;
-}
-
-/** When a budget's current period ends and its spend starts again from 0. */
-export function budgetPeriodResetsAt(period: Period, now: Date = new Date()): Date {
-  const next = startOfBudgetPeriod(period, now);
-  if (period === 'month') next.setUTCMonth(next.getUTCMonth() + 1);
-  else next.setUTCDate(next.getUTCDate() + (period === 'week' ? 7 : 1));
-  return next;
-}
-
 export interface BudgetSpend {
   spentUsd: number;
   periodStart: Date;
-  resetsAt: Date;
+  /** null for a `total` budget: it never resets. */
+  resetsAt: Date | null;
+  /** An "each" budget: the values with the most spend this period, most first. */
+  top?: Array<{ value: string; spentUsd: number }>;
 }
 
 /** gateway_spend_daily's key for a log row with no actor. */
@@ -75,77 +86,61 @@ async function dailyTotalsComplete(from: Date): Promise<boolean> {
   return !pending;
 }
 
+type BudgetRowLike = Parameters<typeof budgetRuleFromRow>[0];
+
+const PER_DIMENSION: Record<NonNullable<BudgetRule['per']>, SpendDimension> = {
+  member: 'actor',
+  session: 'session',
+  agent: 'agent',
+  trigger: 'trigger',
+  model: 'model',
+};
+const PER_METER_VALUES = 5;
+
+/** A budget's targets as a spend filter, with the `per` dimension left open. */
+function targetFilter(rule: BudgetRule): SpendFilter {
+  const filter: SpendFilter = {};
+  if (rule.scope === 'member' && rule.subjectUserId) filter.actor = rule.subjectUserId;
+  if (rule.keyId) filter.key = rule.keyId;
+  if (rule.sessionId) filter.session = rule.sessionId;
+  if (rule.model) filter.model = rule.model;
+  if (rule.agent) filter.agent = rule.agent;
+  if (rule.trigger) filter.trigger = rule.trigger;
+  if (rule.source) filter.source = rule.source;
+  return filter;
+}
+
 /**
  * Each budget's spend in its current period, in input order: the number
  * `checkBudget` compares with the limit. GET /gateway/budgets reports these
- * same numbers, so the meter and the gate cannot disagree (KRTX-1725). A
- * member budget counts the requests of its member only.
- *
- * One statement for any number of budgets, one filtered sum per budget. It
- * reads the running total gateway_spend_daily (one row per UTC day and actor),
- * or, while a day of the window is still pending, the log rows as before.
- * Budget periods start at UTC midnight, so whole UTC days cover them exactly.
+ * same numbers, so the meter and the gate cannot disagree (KRTX-1725). An
+ * "each" budget (`per`) has no single number: its meter is the value with the
+ * most spend, and `top` lists the values with the most spend.
  */
 export async function budgetSpends(
   projectId: string,
-  budgets: ReadonlyArray<{ scope: string; subjectUserId: string | null; period: string }>,
+  budgets: ReadonlyArray<BudgetRowLike>,
   now: Date = new Date(),
 ): Promise<BudgetSpend[]> {
   if (budgets.length === 0) return [];
-  const windows = budgets.map((budget) => {
-    const period = budget.period as Period;
+  const rules = budgets.map((row) => budgetRuleFromRow(row));
+  const plain = rules.map((rule, i) => ({ rule, i })).filter(({ rule }) => !rule.per);
+  const sums = await spendFor(projectId, plain.map(({ rule }) => ({ period: rule.period, filter: targetFilter(rule) })), now);
+  const spent = new Map(plain.map(({ i }, j) => [i, sums[j] ?? 0]));
+  const tops = await Promise.all(
+    rules.map((rule) => rule.per
+      ? spendByDimension(projectId, { period: rule.period, filter: targetFilter(rule) }, PER_DIMENSION[rule.per], PER_METER_VALUES, now)
+      : null),
+  );
+  return rules.map((rule, i) => {
+    const top = tops[i];
     return {
-      periodStart: startOfBudgetPeriod(period, now),
-      resetsAt: budgetPeriodResetsAt(period, now),
-      subject: budget.scope === 'member' && budget.subjectUserId ? budget.subjectUserId : null,
+      spentUsd: top ? (top[0]?.spentUsd ?? 0) : (spent.get(i) ?? 0),
+      periodStart: startOfBudgetPeriod(rule.period, now),
+      resetsAt: budgetPeriodResetsAt(rule.period, now),
+      ...(top ? { top } : {}),
     };
   });
-  const from = new Date(Math.min(...windows.map((w) => w.periodStart.getTime())));
-
-  // The pending-day check rides in the same statement as the sum, so the
-  // admission gate pays one round trip once every day has settled.
-  const d = gatewaySpendDaily;
-  const [daily] = await db
-    .select({
-      pending: sql<boolean>`exists (select 1 from ${gatewaySpendPendingDays} where ${gte(gatewaySpendPendingDays.day, utcDay(from))})`,
-      ...Object.fromEntries(
-        windows.map((w, i) => {
-          const rows = w.subject
-            ? sql`${gte(d.day, utcDay(w.periodStart))} and ${eq(d.actorUserId, w.subject)}`
-            : gte(d.day, utcDay(w.periodStart));
-          return [`b${i}`, sql<number>`coalesce(sum(${d.totalCost}) filter (where ${rows}), 0)::float8`];
-        }),
-      ),
-    })
-    .from(d)
-    .where(and(eq(d.projectId, projectId), gte(d.day, utcDay(from))));
-  let agg = daily as Record<string, unknown> | undefined;
-  if (daily?.pending) {
-    [agg] = await db
-      // TOTAL spend, not the Kortix-billed slice. A gateway budget caps what a
-      // project spends on inference; measuring it with `final_cost` alone made
-      // every budget on a BYOK project permanently inert, because BYOK routes
-      // resolve to `billingMode: 'none'` with `markup: 0` and bill 0 no matter
-      // how many tokens they burn. See shared/llm-spend.ts.
-      .select(
-        Object.fromEntries(
-          windows.map((w, i) => {
-            const inPeriod = gte(gatewayRequestLogs.createdAt, w.periodStart);
-            const rows = w.subject
-              ? sql`${inPeriod} and ${eq(gatewayRequestLogs.actorUserId, w.subject)}`
-              : inPeriod;
-            return [`b${i}`, totalSpendWhereSql(rows)];
-          }),
-        ),
-      )
-      .from(gatewayRequestLogs)
-      .where(and(eq(gatewayRequestLogs.projectId, projectId), gte(gatewayRequestLogs.createdAt, from)));
-  }
-  return windows.map((w, i) => ({
-    spentUsd: Number(agg?.[`b${i}`] ?? 0),
-    periodStart: w.periodStart,
-    resetsAt: w.resetsAt,
-  }));
 }
 
 export interface MonthToDateGatewaySpend {
@@ -286,13 +281,25 @@ const RESERVATION_TTL_MS = 5 * 60_000;
 interface Reservation {
   expiresAt: number;
 }
+// replica-local: in-flight reservations per budget key, see the comment above.
 const reservationsByKey = new Map<string, Reservation[]>();
+// replica-local: the reservations each admission took, oldest first, per
+// request fingerprint (project, actor, session) and phase, so a settled
+// request releases exactly one admission's worth.
+const admissionsByFingerprint = new Map<string, Array<{ expiresAt: number; taken: Array<[string, Reservation]> }>>();
 
-function reservationKey(projectId: string, subjectUserId: string | null): string {
-  return `${projectId}\u0000${subjectUserId ?? ''}`;
+/** One key per project budget and, for an "each" budget, per bound value. */
+function reservationKey(projectId: string, budgetId: string, bound: string | null): string {
+  return `${projectId}\u0000${budgetId}\u0000${bound ?? ''}`;
 }
 
-/** Sum of still-active (non-expired) reservations for a project/member key, purging expired ones as a side effect. */
+type Phase = 'admission' | 'model';
+
+function fingerprint(phase: Phase, projectId: string, userId: string | null | undefined, sessionId: string | null | undefined): string {
+  return `${phase}\u0000${projectId}\u0000${userId ?? ''}\u0000${sessionId ?? ''}`;
+}
+
+/** Sum of still-active (non-expired) reservations for a key, purging expired ones as a side effect. */
 function activeReservedUsd(key: string): number {
   const list = reservationsByKey.get(key);
   if (!list || list.length === 0) return 0;
@@ -320,118 +327,218 @@ function dropReservation(key: string, reservation: Reservation): void {
   else reservationsByKey.set(key, rest);
 }
 
-/**
- * Release the oldest active reservation on each block-budget key this request
- * could have reserved: the project key and the member key. Called once per
- * settled request. A key with no reservation on this process is left alone.
- */
-export function releaseBudgetReservation(projectId: string | null | undefined, userId: string | null | undefined): void {
-  if (!projectId) return;
-  const keys = [reservationKey(projectId, null)];
-  if (userId) keys.push(reservationKey(projectId, userId));
+function recordAdmission(print: string, taken: Array<[string, Reservation]>): void {
+  if (!taken.length) return;
   const now = Date.now();
-  for (const key of keys) {
-    const list = reservationsByKey.get(key);
-    if (!list) continue;
-    const index = list.findIndex((r) => r.expiresAt > now);
-    if (index >= 0) list.splice(index, 1);
-    const active = list.filter((r) => r.expiresAt > now);
-    if (active.length === 0) reservationsByKey.delete(key);
-    else reservationsByKey.set(key, active);
-  }
+  const list = (admissionsByFingerprint.get(print) ?? []).filter((a) => a.expiresAt > now);
+  list.push({ expiresAt: now + RESERVATION_TTL_MS, taken });
+  admissionsByFingerprint.set(print, list);
+}
+
+function releaseOldestAdmission(print: string): void {
+  const list = admissionsByFingerprint.get(print);
+  if (!list) return;
+  const now = Date.now();
+  const active = list.filter((a) => a.expiresAt > now);
+  const oldest = active.shift();
+  if (oldest) for (const [key, reservation] of oldest.taken) dropReservation(key, reservation);
+  if (active.length === 0) admissionsByFingerprint.delete(print);
+  else admissionsByFingerprint.set(print, active);
+}
+
+/**
+ * Release the reservations of one settled (or refused) request: the oldest
+ * admission of each phase this request's project, actor and session took.
+ * Called once per settled request. Nothing reserved on this process: no-op.
+ */
+export function releaseBudgetReservation(
+  projectId: string | null | undefined,
+  userId: string | null | undefined,
+  sessionId?: string | null,
+): void {
+  if (!projectId) return;
+  releaseOldestAdmission(fingerprint('admission', projectId, userId, sessionId));
+  releaseOldestAdmission(fingerprint('model', projectId, userId, sessionId));
 }
 
 /** Test-only seam: clears every in-flight reservation. */
 export function __resetBudgetReservationsForTests(): void {
   reservationsByKey.clear();
+  admissionsByFingerprint.clear();
 }
 
-/** The budget refusal or warning a caller reads, in credits (1 credit = $0.01). */
-function budgetExhaustedMessage(who: string, limitUsd: number, spentUsd: number, period: Period): string {
-  return `${who} gateway budget (${formatUsdAsCredits(limitUsd)} credits/${period}) is exhausted — ${formatUsdAsCredits(spentUsd)} credits used this ${period}.`;
+// ─── The budget check ───────────────────────────────────────────────────────
+
+/** The project's budgets, read once per request (admission and route share it). */
+function loadBudgetRules(projectId: string): Promise<BudgetRule[]> {
+  return memoInRequest(`gateway-budgets:${projectId}`, async () => {
+    const rows = await db.select().from(gatewayBudgets).where(eq(gatewayBudgets.projectId, projectId));
+    return rows.map((row) => budgetRuleFromRow(row));
+  });
 }
 
+/** The project has a block budget that names a model: the route step must check it. */
+export async function projectHasModelBudgets(projectId: string): Promise<boolean> {
+  return (await loadBudgetRules(projectId)).some((rule) => rule.action === 'block' && budgetNeedsModel(rule));
+}
+
+export interface SessionBudgetAttributes {
+  agent: string | null;
+  trigger: string | null;
+  source: string;
+}
+
+const SESSION_ATTRIBUTES_TTL_MS = 60_000;
+const SESSION_ATTRIBUTES_MAX = 5_000;
+// replica-local: a session's agent, trigger and source, for the budget check.
+// The trigger and source never change after creation; the agent rarely does,
+// and a minute of a stale agent only shifts which agent budget is checked.
+const sessionAttributes = new Map<string, { at: number; value: SessionBudgetAttributes }>();
+const parentSession = alias(projectSessions, 'budget_check_parent');
+
+/** Test-only seam: forget the cached session attributes. */
+export function __resetSessionBudgetAttributesForTests(): void {
+  sessionAttributes.clear();
+}
+
+/** A session's agent, trigger and source (the one source rule, shared/session-source.ts). */
+export async function sessionBudgetAttributes(sessionId: string): Promise<SessionBudgetAttributes> {
+  const hit = sessionAttributes.get(sessionId);
+  if (hit && Date.now() - hit.at < SESSION_ATTRIBUTES_TTL_MS) return hit.value;
+  const columns = {
+    sessionInitiator: projectSessions.initiatorType,
+    sessionInitiatorId: projectSessions.initiatorId,
+    parentInitiator: parentSession.initiatorType,
+    parentInitiatorId: parentSession.initiatorId,
+  };
+  const [row] = await db
+    .select({
+      agent: projectSessions.agentName,
+      trigger: sessionTriggerSql(columns),
+      source: sessionSourceKindSql(columns, projectSessions.sessionId),
+    })
+    .from(projectSessions)
+    .leftJoin(parentSession, eq(parentSession.sessionId, projectSessions.parentSessionId))
+    .where(eq(projectSessions.sessionId, sessionId))
+    .limit(1);
+  const value: SessionBudgetAttributes = row
+    ? { agent: row.agent ?? null, trigger: row.trigger ?? null, source: row.source }
+    : { agent: null, trigger: null, source: 'unknown' };
+  if (sessionAttributes.size >= SESSION_ATTRIBUTES_MAX) sessionAttributes.clear();
+  sessionAttributes.set(sessionId, { at: Date.now(), value });
+  return value;
+}
+
+export interface CheckBudgetOptions {
+  /**
+   * `admission` (default): every budget that does not name a model, before
+   * the route is known. `model`: the budgets that name a model, for `model`.
+   * `all`: both, for `model` (the settled request's served model).
+   */
+  phase?: 'admission' | 'model' | 'all';
+  /** The routed or served model. */
+  model?: string | null;
+  /** false: decide only, take no reservation (a fallback candidate's screen). */
+  reserve?: boolean;
+}
+
+type CheckPrincipal = Pick<AuthedPrincipal, 'projectId' | 'userId'> & Partial<Pick<AuthedPrincipal, 'sessionId' | 'keyId'>>;
+
+async function budgetRequest(principal: CheckPrincipal, model: string | null, rules: BudgetRule[]): Promise<BudgetRequest> {
+  const sessionId = principal.sessionId ?? null;
+  const attributes = sessionId && rules.some(budgetNeedsSessionAttributes)
+    ? await sessionBudgetAttributes(sessionId)
+    : null;
+  return {
+    userId: principal.userId ?? null,
+    keyId: principal.keyId ?? null,
+    sessionId,
+    model: model ? toWireModel(model) : null,
+    agent: attributes?.agent ?? null,
+    trigger: attributes?.trigger ?? null,
+    source: sessionId ? (attributes?.source ?? null) : 'unattributed',
+  };
+}
 
 /**
- * Evaluate the project's gateway budgets of one action. 'block' runs at
- * admission: the first exhausted one denies the request, and each admitted
- * request reserves against it. 'warn' never denies, so it runs at settlement,
- * after the response, off the latency path. An exhausted 'warn' budget goes into `warnings`.
+ * Evaluate the project's gateway budgets of one action for one request. 'block'
+ * runs at admission (and, for the budgets that name a model, at the route
+ * step): the first exhausted one denies the request, and each admitted
+ * request reserves against every block budget it counts toward. 'warn' never
+ * denies, so it runs at settlement, after the response, off the latency path.
+ * An exhausted 'warn' budget goes into `warnings`.
  */
 export async function checkBudget(
-  principal: AuthedPrincipal,
+  principal: CheckPrincipal,
   action: 'block' | 'warn' = 'block',
+  options: CheckBudgetOptions = {},
 ): Promise<BudgetCheckResult> {
-  if (!principal.projectId) return { exceeded: false };
-
-  const budgets = await db
-    .select()
-    .from(gatewayBudgets)
-    .where(eq(gatewayBudgets.projectId, principal.projectId));
-  if (budgets.length === 0) return { exceeded: false };
+  const { projectId } = principal;
+  if (!projectId) return { exceeded: false };
+  const phase = options.phase ?? 'admission';
+  const all = await loadBudgetRules(projectId);
+  const phased = all.filter((rule) => rule.action === action && (
+    phase === 'all' || (phase === 'model') === budgetNeedsModel(rule)
+  ));
+  if (phased.length === 0) return { exceeded: false };
+  const request = await budgetRequest(principal, options.model ?? null, phased);
+  const applicable = phased
+    .map((rule) => ({ rule, filter: bindBudget(rule, request) }))
+    .filter((entry): entry is { rule: BudgetRule; filter: SpendFilter } => entry.filter !== null);
+  if (applicable.length === 0) return { exceeded: false };
 
   const now = new Date();
+  // Every applicable budget in at most one statement per spend source.
+  const spends = await spendFor(projectId, applicable.map(({ rule, filter }) => ({ period: rule.period, filter })), now);
   const warnings: string[] = [];
   const crossings: BudgetCrossing[] = [];
   const signals = () => ({
     ...(warnings.length ? { warnings } : {}),
     ...(crossings.length ? { crossings } : {}),
   });
-  const applicable = budgets.filter(
-    (b) => b.action === action && !(b.scope === 'member' && b.subjectUserId !== principal.userId),
-  );
-  if (applicable.length === 0) return { exceeded: false };
-  // Every budget of this action in one statement.
-  const spends = await budgetSpends(principal.projectId, applicable, now);
   // What this check reserved: a refusal returns all of it, so a refused
-  // request never holds headroom another member's request needs.
+  // request never holds headroom another request needs.
   const taken: Array<[string, Reservation]> = [];
-  for (const [i, b] of applicable.entries()) {
-    const subject = b.scope === 'member' ? b.subjectUserId : null;
-    const spent = spends[i]?.spentUsd ?? 0;
-    const limit = Number(b.limitUsd);
+  const reserve = action === 'block' && options.reserve !== false;
+  for (const [i, { rule, filter }] of applicable.entries()) {
+    const spent = spends[i] ?? 0;
+    const limit = rule.limitUsd;
+    const bound = perValue(rule, filter);
     const threshold = spent >= limit ? 100 : spent >= limit * 0.8 ? 80 : null;
-    if (threshold && b.budgetId) {
+    if (threshold) {
       crossings.push({
-        budgetId: b.budgetId,
+        budgetId: rule.budgetId,
         threshold,
-        scope: b.scope as BudgetCrossing['scope'],
-        subjectUserId: subject,
-        period: b.period as Period,
-        action: b.action as BudgetCrossing['action'],
+        scope: rule.scope,
+        subjectUserId: rule.scope === 'member' ? rule.subjectUserId : rule.per === 'member' ? bound : null,
+        period: rule.period,
+        action: rule.action,
         limitUsd: limit,
         spentUsd: spent,
+        label: budgetSubject(rule, filter),
+        perValue: bound,
       });
     }
 
-    if (b.action === 'block') {
-      // Fold in other admissions still in flight for this exact project/
-      // member key — see the reservation comment above.
-      const key = reservationKey(principal.projectId, subject);
-      const effectiveSpent = spent + activeReservedUsd(key);
-      if (effectiveSpent >= limit) {
-        for (const [takenKey, reservation] of taken) dropReservation(takenKey, reservation);
-        const who = b.scope === 'member' ? 'Your' : "This project's";
-        return {
-          exceeded: true,
-          message: budgetExhaustedMessage(who, limit, spent, b.period),
-          ...signals(),
-        };
-      }
-      // Reserve for THIS admission before returning — the next concurrent
-      // check (even one that started a moment ago and hasn't settled) will
-      // see it.
-      taken.push([key, addReservation(key)]);
+    if (rule.action === 'warn') {
+      if (spent >= limit) warnings.push(budgetExhaustedMessage(rule, filter, now));
       continue;
     }
-
-    // action === 'warn': never blocks and never needs a reservation.
-    if (spent >= limit) {
-      const who = b.scope === 'member' ? 'Your' : "This project's";
-      warnings.push(
-        budgetExhaustedMessage(who, limit, spent, b.period),
-      );
+    // Fold in other admissions still in flight for this budget (and value).
+    const key = reservationKey(projectId, rule.budgetId, bound);
+    if (spent + activeReservedUsd(key) >= limit) {
+      for (const [takenKey, reservation] of taken) dropReservation(takenKey, reservation);
+      return { exceeded: true, message: budgetExhaustedMessage(rule, filter, now), ...signals() };
     }
+    // Reserve for THIS admission before returning: the next concurrent check
+    // (even one that started a moment ago and has not settled) sees it.
+    if (reserve) taken.push([key, addReservation(key)]);
+  }
+  if (reserve) {
+    recordAdmission(
+      fingerprint(phase === 'model' ? 'model' : 'admission', projectId, principal.userId, principal.sessionId),
+      taken,
+    );
   }
   return { exceeded: false, ...signals() };
 }

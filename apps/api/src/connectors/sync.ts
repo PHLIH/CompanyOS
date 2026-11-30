@@ -1,3 +1,4 @@
+import { reconcileDeclaredGatewayControls } from '../llm-gateway/declared-controls';
 import { customMcpIconForSync } from './connector-icons-live';
 import { createHash } from 'node:crypto';
 import { connectorConnections, connectorActions, connectorPolicies, connectorPolicySets, connectors, connectorProjectPolicies, connectorProjectSettings, connectorSyncFences, projectSessionConnectorBindings, tunnelConnections } from '@kortix/db';
@@ -580,6 +581,13 @@ async function syncProjectConnectorsFenced(
       errors.push({ slug: '(policies)', error: e.error });
     }
     await reconcileProjectPolicies(projectId, projectPoliciesParsed, fence);
+
+    // Gateway spend controls: `budgets`, agent/trigger `budget:`, `models.allowed`.
+    try {
+      errors.push(...(await reconcileDeclaredGatewayControls(projectId, accountId, runtimeManifest(manifest))));
+    } catch (error) {
+      errors.push({ slug: '(budgets)', error: error instanceof Error ? error.message : String(error) });
+    }
   }
 
   // Channel connectors (e.g. Slack) are INSTALL-driven, not manifest-driven:

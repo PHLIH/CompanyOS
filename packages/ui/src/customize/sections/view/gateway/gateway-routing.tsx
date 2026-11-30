@@ -52,7 +52,26 @@ export type { FallbackMode } from './routing-parts';
 type ValidationDraft = Pick<
   GatewayProjectRoutingPolicy,
   'defaultModel' | 'defaultFallback' | 'rules'
->;
+> &
+  Partial<Pick<GatewayProjectRoutingPolicy, 'visionModel' | 'allowedModels'>>;
+
+/** `kortix/<id>` and `<id>` name the same model (the gateway compares wire ids). */
+const sameModelId = (model: string) =>
+  model.startsWith('kortix/') ? model.slice('kortix/'.length) : model;
+
+/**
+ * The models of `used` that `allowed` does not list, deduped, in order. Empty
+ * when `allowed` is null: every model is allowed. The API refuses a policy
+ * that routes to one of these with 400 `invalid_routing_policy`.
+ */
+export function modelsOutsideAllowed(
+  allowed: string[] | null | undefined,
+  used: string[],
+): string[] {
+  if (!allowed) return [];
+  const listed = new Set(allowed.map(sameModelId));
+  return [...new Set(used.filter((model) => !listed.has(sameModelId(model))))];
+}
 
 export function fallbackModeForPolicy(
   fallback: GatewayProjectRoutingPolicy['defaultFallback'],
@@ -93,6 +112,25 @@ export function validateRoutingDraft(
     const issue = validateChain(rule.model, rule.fallbackModels);
     if (issue) return issue;
   }
+  if (draft.allowedModels) {
+    if (draft.allowedModels.length === 0) {
+      return 'Allow at least one model, or turn off Limit models.';
+    }
+    const outside = modelsOutsideAllowed(
+      draft.allowedModels,
+      collectPreviewTargets(
+        {
+          visionModel: draft.visionModel ?? null,
+          defaultFallback: draft.defaultFallback,
+          rules: draft.rules,
+        },
+        draft.defaultModel,
+      ),
+    );
+    if (outside.length) {
+      return `Add ${outside.join(', ')} to the allowed models, or route to allowed models only.`;
+    }
+  }
   return null;
 }
 
@@ -121,6 +159,24 @@ export function collectPreviewTargets(
   return [...targets];
 }
 
+/**
+ * The PUT body for a draft. `allowedModels` is sent (a list, or null for
+ * every model) unless kortix.yaml declares it: then it is left out, which
+ * keeps the stored list. The read-only `allowedModelsDeclared` is never sent.
+ */
+export function routingPolicyForSave(
+  draft: GatewayProjectRoutingPolicy & { allowedModelsDeclared?: boolean },
+  defaultModel: string | null,
+  allowedModelsDeclared: boolean,
+): GatewayProjectRoutingPolicy {
+  const { allowedModels, allowedModelsDeclared: _declared, ...policy } = draft;
+  return {
+    ...policy,
+    defaultModel,
+    ...(allowedModelsDeclared ? {} : { allowedModels: allowedModels ?? null }),
+  };
+}
+
 function clonePolicy(policy: GatewayProjectRoutingPolicy): GatewayProjectRoutingPolicy {
   return {
     ...policy,
@@ -129,6 +185,7 @@ function clonePolicy(policy: GatewayProjectRoutingPolicy): GatewayProjectRouting
       : null,
     rules: policy.rules.map((rule) => ({ ...rule, fallbackModels: [...rule.fallbackModels] })),
     modelGenerationConfig: { ...(policy.modelGenerationConfig ?? {}) },
+    allowedModels: policy.allowedModels ? [...policy.allowedModels] : null,
   };
 }
 
@@ -141,6 +198,7 @@ export function editablePolicySignature(policy: GatewayProjectRoutingPolicy): st
     defaultFallback: policy.defaultFallback,
     rules: policy.rules,
     modelGenerationConfig: policy.modelGenerationConfig ?? {},
+    allowedModels: policy.allowedModels ?? null,
   });
 }
 
@@ -284,6 +342,7 @@ export function GatewayRouting({
           draft.defaultModel,
           ...(draft.defaultFallback?.models ?? []),
           ...draft.rules.flatMap((rule) => [rule.model, ...rule.fallbackModels]),
+          ...(draft.allowedModels ?? []),
         ]
       : [];
     for (const wire of current) {
@@ -334,6 +393,7 @@ export function GatewayRouting({
     defaultFallback: policy.defaultFallback,
     rules: policy.rules,
     modelGenerationConfig: policy.modelGenerationConfig ?? {},
+    allowedModels: policy.allowedModels ?? null,
   });
   // The mode counts too: "try backups" with an empty chain serializes like
   // "show the error", but it is an unsaved (and invalid) choice.
@@ -345,6 +405,8 @@ export function GatewayRouting({
     : null;
   const primaryModel = projectDefaultWire ?? routing.data.effective.defaultModel;
   const validation = validateRoutingDraft({ ...draft, defaultModel: primaryModel }, fallbackMode);
+  // kortix.yaml (`models.allowed`) owns the list: it is shown, never sent.
+  const allowedModelsDeclared = routing.data.project.allowedModelsDeclared === true;
   const usedRuleModels = draft.rules.map((rule) => rule.model);
   const usedRuleModelSet = new Set(usedRuleModels);
   const selectableModels = models.filter(isSelectableModel);
@@ -452,6 +514,8 @@ export function GatewayRouting({
     generationControls,
     controlsDisabled,
     writable: Boolean(writable),
+    allowedModelsDeclared,
+    usedModels: collectPreviewTargets(draft, primaryModel),
   };
 
   return (
@@ -488,7 +552,7 @@ export function GatewayRouting({
           onSave={() => {
             const defaultModel = modelDefaults.data ? projectDefaultWire : draft.defaultModel;
             routing.set.mutate(
-              { ...draft, defaultModel },
+              routingPolicyForSave(draft, defaultModel, allowedModelsDeclared),
               {
                 onSuccess: async () => {
                   await Promise.all([

@@ -325,6 +325,11 @@
       "count": 1
     }
   },
+  "src/channels/core/install-secrets.ts": {
+    "kortix-api/projects-surface": {
+      "count": 1
+    }
+  },
   "src/channels/core/signed-state.ts": {
     "kortix-api/replica-local": {
       "count": 1
@@ -349,11 +354,6 @@
     }
   },
   "src/channels/email/session.ts": {
-    "kortix-api/projects-surface": {
-      "count": 1
-    }
-  },
-  "src/channels/core/install-secrets.ts": {
     "kortix-api/projects-surface": {
       "count": 1
     }
@@ -1089,11 +1089,6 @@
     },
     "no-restricted-properties": {
       "count": 3
-    }
-  },
-  "src/llm-gateway/budgets.ts": {
-    "kortix-api/replica-local": {
-      "count": 1
     }
   },
   "src/llm-gateway/credentials/codex.ts": {
@@ -1889,7 +1884,7 @@
       "count": 2
     },
     "no-restricted-syntax": {
-      "count": 6
+      "count": 4
     }
   },
   "src/projects/routes/git-backend.ts": {

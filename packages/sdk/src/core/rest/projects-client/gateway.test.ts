@@ -1,13 +1,16 @@
 import { beforeEach, expect, mock, test } from 'bun:test';
 import { configureKortix } from '../../http/config';
 import type {
+  CreateGatewayBudgetInput,
   GatewayBudgetRow,
+  UpdateGatewayBudgetInput,
   GatewayLogRow,
   GatewayModelStat,
   GatewayOverview,
   GatewaySeriesPoint,
 } from './gateway';
 import {
+  createGatewayBudget,
   createGatewayKey,
   deleteGatewayBudget,
   getGatewayBudgets,
@@ -165,6 +168,123 @@ test('setGatewayBudget PUTs the budget input', async () => {
     period: 'month',
     action: 'block',
   });
+});
+
+test('getGatewayBudgets returns a budget\'s targets, "each" dimension, origin, label and top values', async () => {
+  const budget = {
+    budget_id: 'B3',
+    scope: 'project',
+    subject_user_id: null,
+    subject_email: null,
+    limit_usd: 20,
+    period: 'day',
+    action: 'block',
+    spent_usd: 12,
+    period_start: '2026-11-30T00:00:00.000Z',
+    resets_at: '2026-12-01T00:00:00.000Z',
+    model: null,
+    agent: 'newsletter',
+    trigger: null,
+    source: 'trigger',
+    session_id: null,
+    key_id: null,
+    per: 'session',
+    origin: 'declared',
+    label: 'Agent "newsletter" budget (2,000 credits/day)',
+    top: [
+      { value: 'S1', spent_usd: 12 },
+      { value: 'S2', spent_usd: 3 },
+    ],
+  } satisfies GatewayBudgetRow;
+  nextResponse = {
+    status: 200,
+    body: { project_spend: { requests: 4, cost: 15 }, budgets: [budget], members: [] },
+  };
+  const [row] = (await getGatewayBudgets('P1')).budgets;
+  expect(row?.agent).toBe('newsletter');
+  expect(row?.per).toBe('session');
+  expect(row?.origin).toBe('declared');
+  expect(row?.label).toBe('Agent "newsletter" budget (2,000 credits/day)');
+  expect(row?.top).toEqual([
+    { value: 'S1', spent_usd: 12 },
+    { value: 'S2', spent_usd: 3 },
+  ]);
+});
+
+test('getGatewayBudgets returns a total budget without a reset time', async () => {
+  const budget = {
+    budget_id: 'B4',
+    scope: 'project',
+    subject_user_id: null,
+    limit_usd: 50,
+    period: 'total',
+    action: 'warn',
+    spent_usd: 1,
+    period_start: '1970-01-01T00:00:00.000Z',
+  } satisfies GatewayBudgetRow;
+  nextResponse = {
+    status: 200,
+    body: { project_spend: { requests: 1, cost: 1 }, budgets: [budget], members: [] },
+  };
+  const [row] = (await getGatewayBudgets('P1')).budgets;
+  expect(row?.period).toBe('total');
+  expect(row?.resets_at).toBeUndefined();
+});
+
+test('createGatewayBudget POSTs a new budget with its targets and returns its id', async () => {
+  nextResponse = { status: 201, body: { ok: true, budget_id: 'B9' } };
+  const input = {
+    limit_usd: 5,
+    period: 'hour',
+    action: 'warn',
+    model: 'kortix/minimax-m3',
+    trigger: 'nightly-report',
+    per: 'agent',
+  } satisfies CreateGatewayBudgetInput;
+  const result = await createGatewayBudget('P1', input);
+  expect(last().method).toBe('POST');
+  expect(last().url).toBe('http://test.local/workspaces/P1/gateway/budgets');
+  expect(last().body).toEqual(input);
+  expect(result).toEqual({ ok: true, budget_id: 'B9' });
+});
+
+test('setGatewayBudget upserts with targets and returns the budget id', async () => {
+  nextResponse = { status: 200, body: { ok: true, budget_id: 'B5' } };
+  const result = await setGatewayBudget('P1', {
+    scope: 'project',
+    limit_usd: 10,
+    period: 'week',
+    source: 'api',
+    key_id: '00000000-0000-4000-8000-000000000001',
+  });
+  expect(last().method).toBe('PUT');
+  expect(last().body).toEqual({
+    scope: 'project',
+    limit_usd: 10,
+    period: 'week',
+    source: 'api',
+    key_id: '00000000-0000-4000-8000-000000000001',
+  });
+  expect(result.budget_id).toBe('B5');
+});
+
+test('setGatewayBudget with a budget_id PUTs only the named fields', async () => {
+  nextResponse = { status: 200, body: { ok: true, budget_id: 'B6' } };
+  const patch = { budget_id: 'B6', action: 'warn' } satisfies UpdateGatewayBudgetInput;
+  const result = await setGatewayBudget('P1', patch);
+  expect(last().method).toBe('PUT');
+  expect(last().body).toEqual({ budget_id: 'B6', action: 'warn' });
+  expect(result).toEqual({ ok: true, budget_id: 'B6' });
+});
+
+test('setGatewayBudget surfaces the 409 of a kortix.yaml budget', async () => {
+  nextResponse = {
+    status: 409,
+    body: { error: 'This budget is declared in kortix.yaml. Change it there.', code: 'budget_declared' },
+  };
+  await expect(setGatewayBudget('P1', { budget_id: 'B7', limit_usd: 1 })).rejects.toThrow(
+    'This budget is declared in kortix.yaml',
+  );
 });
 
 test('deleteGatewayBudget deletes by budget id', async () => {

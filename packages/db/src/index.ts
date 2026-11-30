@@ -51,6 +51,8 @@ export {
   gatewayBudgets,
   gatewaySpendDaily,
   gatewaySpendPendingDays,
+  gatewaySpendRollup,
+  gatewaySpendRollupPendingDays,
   gatewayOtelConfigs,
   // Kortix tables
   projects,

@@ -25,6 +25,11 @@ const logs = gatewayRequestLogs;
  * (shared/gateway-usage-run.ts) group spend by it; keeping it single-source
  * stops a fallback model's charges from ever being misattributed to the
  * requested model that did not answer.
+ *
+ * SECOND COPY: kortix.gateway_spend_rollup_add() (migration
+ * 20261130181620475_gateway_spend_controls.sql) writes this same expression,
+ * with a leading `kortix/` stripped, into gateway_spend_rollup.model for the
+ * model budgets. A change here needs a forward migration that replaces it.
  */
 export const servedModelSql = sql<string>`coalesce(
   ${logs.servedModel},

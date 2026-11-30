@@ -42,6 +42,7 @@ import {
   stripBedrockInferenceProfilePrefix,
 } from './descriptors';
 import { isAwsRegion } from './aws-region';
+import { isModelAllowed, modelNotAllowedError } from '../routing/allowed-models';
 
 // Bedrock is the one native-transport BYOK provider whose credential is
 // multi-field (see packages/ui/src/internal/lib/llm-providers.ts's env-vars-per-provider
@@ -529,6 +530,12 @@ export async function resolveCandidates(
       providerDisabled ? 'This provider is disabled for this project.' : 'This model is disabled for this project.',
       'Choose an enabled model, or ask a project manager to enable it in Models.',
     );
+  }
+  // The project's allowed models are enforced on every model the gateway
+  // would serve: the routed model, each fallback, a held chain. A probe (a key
+  // check, a default-model probe) is not a request and is not refused.
+  if (!options?.probe && !isModelAllowed(resolution?.allowedModels, effectiveModel)) {
+    throw modelNotAllowedError(effectiveModel, resolution?.allowedModels ?? []);
   }
   const provider = effectiveModel.includes('/') ? effectiveModel.split('/')[0] : '';
   const context = { principal, effectiveModel, personalUserId, options };

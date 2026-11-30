@@ -20,6 +20,10 @@ export interface StoredProjectRoutingPolicy {
    * default); never read this field as if it were the answer on its own.
    */
   modelOverrides: Record<string, boolean>;
+  /** The only models the gateway serves (wire ids); null = every model. Enforced. */
+  allowedModels: string[] | null;
+  /** kortix.yaml `models.allowed` owns `allowedModels`: read-only through the API. */
+  allowedModelsDeclared: boolean;
 }
 
 function fromRow(row: typeof projectLlmRoutingPolicies.$inferSelect): StoredProjectRoutingPolicy {
@@ -35,7 +39,39 @@ function fromRow(row: typeof projectLlmRoutingPolicies.$inferSelect): StoredProj
     rules: row.rules,
     modelGenerationConfig: (row.modelGenerationConfig ?? {}) as ProjectModelGenerationConfig,
     modelOverrides: (row.modelOverrides ?? {}) as Record<string, boolean>,
+    allowedModels: Array.isArray(row.allowedModels) ? row.allowedModels : null,
+    allowedModelsDeclared: row.allowedModelsDeclared === true,
   };
+}
+
+/**
+ * Persist ONLY the allowed models, preserving the rest of the routing policy
+ * (upsert, like `setProjectModelOverrides`). `declared`: kortix.yaml owns the
+ * list. Callers validate the list against the policy first.
+ */
+export async function setProjectAllowedModels(params: {
+  projectId: string;
+  updatedBy: string | null;
+  allowedModels: string[] | null;
+  declared: boolean;
+}): Promise<void> {
+  await db
+    .insert(projectLlmRoutingPolicies)
+    .values({
+      projectId: params.projectId,
+      allowedModels: params.allowedModels,
+      allowedModelsDeclared: params.declared,
+      updatedBy: params.updatedBy,
+    })
+    .onConflictDoUpdate({
+      target: projectLlmRoutingPolicies.projectId,
+      set: {
+        allowedModels: params.allowedModels,
+        allowedModelsDeclared: params.declared,
+        updatedBy: params.updatedBy,
+        updatedAt: new Date(),
+      },
+    });
 }
 
 /**
@@ -93,8 +129,11 @@ export async function setProjectRoutingPolicy(params: {
   accountId: string;
   updatedBy: string;
   policy: ProjectRoutingPolicyInput;
+  /** Replace the allowed models; undefined keeps the stored list. */
+  allowedModels?: string[] | null;
 }): Promise<void> {
   const now = new Date();
+  const allowed = params.allowedModels === undefined ? {} : { allowedModels: params.allowedModels };
   await db.transaction(async (tx) => {
     const preferenceWhere = and(
       eq(accountModelPreferences.accountId, params.accountId),
@@ -142,6 +181,7 @@ export async function setProjectRoutingPolicy(params: {
         defaultFallbackOn: params.policy.defaultFallback?.fallbackOn ?? null,
         rules: params.policy.rules,
         modelGenerationConfig: params.policy.modelGenerationConfig,
+        ...allowed,
         updatedBy: params.updatedBy,
       })
       .onConflictDoUpdate({
@@ -152,6 +192,7 @@ export async function setProjectRoutingPolicy(params: {
           defaultFallbackOn: params.policy.defaultFallback?.fallbackOn ?? null,
           rules: params.policy.rules,
           modelGenerationConfig: params.policy.modelGenerationConfig,
+          ...allowed,
           updatedBy: params.updatedBy,
           updatedAt: now,
         },
@@ -164,9 +205,21 @@ export async function resetProjectRoutingPolicy(params: {
   accountId: string;
 }): Promise<void> {
   await db.transaction(async (tx) => {
-    await tx
+    // A kortix.yaml `models.allowed` list outlives a reset: the file owns it.
+    const [removed] = await tx
       .delete(projectLlmRoutingPolicies)
-      .where(eq(projectLlmRoutingPolicies.projectId, params.projectId));
+      .where(eq(projectLlmRoutingPolicies.projectId, params.projectId))
+      .returning({
+        allowedModels: projectLlmRoutingPolicies.allowedModels,
+        declared: projectLlmRoutingPolicies.allowedModelsDeclared,
+      });
+    if (removed?.declared) {
+      await tx.insert(projectLlmRoutingPolicies).values({
+        projectId: params.projectId,
+        allowedModels: removed.allowedModels,
+        allowedModelsDeclared: true,
+      });
+    }
     await tx
       .delete(accountModelPreferences)
       .where(

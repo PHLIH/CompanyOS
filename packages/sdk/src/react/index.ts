@@ -398,6 +398,7 @@ export {
   useGatewayLogFacets,
   useGatewayLog,
   useGatewayBudgets,
+  useCreateGatewayBudget,
   useSetGatewayBudget,
   useDeleteGatewayBudget,
   useGatewayKeys,

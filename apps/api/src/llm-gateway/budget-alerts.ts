@@ -20,8 +20,10 @@ import { type BudgetCrossing, type Period, startOfBudgetPeriod } from './budgets
 import { formatUsdAsCredits } from '@kortix/shared';
 import { projectsView } from '../workspaces/rows';
 
-const PERIOD_DAYS: Record<Period, number> = { day: 1, week: 7, month: 31 };
-const PERIOD_WORD: Record<Period, string> = { day: 'daily', week: 'weekly', month: 'monthly' };
+// How long a claim row lives past its period start. A `total` budget never
+// resets: its claim lives ten years, so each threshold alerts once.
+const PERIOD_DAYS: Record<Period, number> = { hour: 1, day: 1, week: 7, month: 31, total: 3650 };
+const PERIOD_WORD: Record<Period, string> = { hour: 'hourly', day: 'daily', week: 'weekly', month: 'monthly', total: 'total' };
 
 // replica-local: crossings this process already claimed or saw claimed, so a
 // busy project does not write the claim row on every request. The claim row
@@ -48,7 +50,9 @@ export async function alertBudgetCrossings(projectId: string, crossings: BudgetC
   let sent = 0;
   for (const crossing of crossings) {
     const start = startOfBudgetPeriod(crossing.period);
-    const key = `billing:budget-alert:${crossing.budgetId}:${crossing.threshold}:${start.toISOString()}`;
+    // An "each" budget alerts once per value (each session, agent, ...).
+    const each = crossing.perValue ? `:${crossing.perValue.slice(0, 200)}` : '';
+    const key = `billing:budget-alert:${crossing.budgetId}${each}:${crossing.threshold}:${start.toISOString()}`;
     if (handled.has(key)) continue;
     if (handled.size >= HANDLED_MAX) handled.clear();
     handled.add(key);
@@ -84,14 +88,22 @@ async function emailBudgetManagers(projectId: string, crossing: BudgetCrossing):
   const projectName = project.name?.trim() || 'a project';
   const credits = (usd: number) => `${formatUsdAsCredits(usd)} credits`;
   const member = crossing.subjectUserId ? emails.get(crossing.subjectUserId) || 'A member' : null;
-  const whose = member ? `${member}'s ${PERIOD_WORD[crossing.period]} budget in ${projectName}` : `The ${PERIOD_WORD[crossing.period]} budget of ${projectName}`;
+  // A targeted budget names its target (`Agent "newsletter"`); a plain one reads as before.
+  const target = crossing.label && crossing.label !== 'Workspace' && crossing.label !== 'Your' ? crossing.label : null;
+  const whose = target
+    ? `The ${PERIOD_WORD[crossing.period]} ${target.replace(/^Your /, '').replace(/^This session's$/, 'session')} budget in ${projectName}${member ? ` (${member})` : ''}`
+    : member ? `${member}'s ${PERIOD_WORD[crossing.period]} budget in ${projectName}` : `The ${PERIOD_WORD[crossing.period]} budget of ${projectName}`;
   const status = `${whose} is at ${formatUsdAsCredits(crossing.spentUsd)} of ${credits(crossing.limitUsd)} (${Math.floor((crossing.spentUsd / crossing.limitUsd) * 100)}%).`;
   const consequence =
     crossing.action === 'warn'
       ? 'It is a warn-only budget: requests keep running.'
       : crossing.threshold === 100
-        ? `It blocks: new requests are refused until the ${crossing.period} resets.`
-        : `At 100% it blocks new requests until the ${crossing.period} resets.`;
+        ? crossing.period === 'total'
+          ? 'It blocks: new requests are refused. It never resets.'
+          : `It blocks: new requests are refused until the ${crossing.period} resets.`
+        : crossing.period === 'total'
+          ? 'At 100% it blocks new requests. It never resets.'
+          : `At 100% it blocks new requests until the ${crossing.period} resets.`;
   const subject = member
     ? `${member} reached ${crossing.threshold}% of a gateway budget in ${projectName}`
     : `${projectName} reached ${crossing.threshold}% of its gateway budget`;

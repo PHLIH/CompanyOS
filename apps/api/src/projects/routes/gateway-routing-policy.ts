@@ -24,14 +24,57 @@ import {
   getProjectRoutingPolicy,
   resetProjectRoutingPolicy,
   setProjectRoutingPolicy,
+  type StoredProjectRoutingPolicy,
 } from '../../repositories/project-routing-policies';
 import { invalidateAccountModelDefaults } from '../../llm-gateway/resolution/default-model';
-import { parseProjectRoutingPolicyInput } from '../../llm-gateway/routing/project-policy';
+import { parseProjectRoutingPolicyInput, type ProjectRoutingPolicyInput } from '../../llm-gateway/routing/project-policy';
+import { MAX_ALLOWED_MODELS, isModelAllowed, normalizeAllowedModels } from '../../llm-gateway/routing/allowed-models';
 import { resolveGatewayRoute } from '../../llm-gateway/routing';
 import { rethrowDatabaseError } from '../../shared/database-errors';
 import { workspaceIdParam } from '../../shared/route-params';
 
 type RoutingContext = { projectId: string; accountId: string; userId: string };
+
+/**
+ * Why a routing-policy write breaks its allowed models, or null. The list the
+ * write leaves in force (the body's, else the stored one) must name the
+ * effective default, the vision model and every fallback and rule model: the
+ * gateway refuses every other model. A kortix.yaml list cannot change here.
+ */
+function allowedModelsProblem(
+  body: unknown,
+  policy: ProjectRoutingPolicyInput,
+  stored: StoredProjectRoutingPolicy | null,
+  effectivePrimary: string,
+): { status: 400 | 409; body: { error: string; code: string } } | null {
+  const named = !!body && typeof body === 'object' && 'allowedModels' in body;
+  const next = named ? (policy.allowedModels ? normalizeAllowedModels(policy.allowedModels) : null) : (stored?.allowedModels ?? null);
+  if (named && stored?.allowedModelsDeclared) {
+    const same = JSON.stringify(next ?? null) === JSON.stringify(stored.allowedModels ?? null);
+    if (!same) {
+      return { status: 409, body: { error: 'The allowed models are declared in kortix.yaml (models.allowed). Change them there.', code: 'allowed_models_declared' } };
+    }
+  }
+  if (!next) return null;
+  if (next.length > MAX_ALLOWED_MODELS) {
+    return { status: 400, body: { error: `At most ${MAX_ALLOWED_MODELS} allowed models.`, code: 'invalid_routing_policy' } };
+  }
+  const used = [
+    effectivePrimary,
+    policy.visionModel,
+    ...(policy.defaultFallback?.models ?? []),
+    ...policy.rules.flatMap((rule) => [rule.model, ...rule.fallbackModels]),
+  ].filter((model): model is string => !!model);
+  const outside = [...new Set(used.filter((model) => !isModelAllowed(next, model)))];
+  if (!outside.length) return null;
+  return {
+    status: 400,
+    body: {
+      error: `These models are not in the allowed models: ${outside.join(', ')}. Add them to the allowed models, or choose allowed models for the default, vision and fallbacks.`,
+      code: 'invalid_routing_policy',
+    },
+  };
+}
 
 function operatorFallbackFor(model: string) {
   const policies = effectiveFallbackPolicies(config.LLM_GATEWAY_FALLBACK_POLICIES, servedManagedModels().map((m) => m.id));
@@ -71,6 +114,10 @@ async function routingPolicyDocument(ctx: RoutingContext, canWrite: boolean) {
       visionModel: stored?.visionModel ?? null,
       defaultFallback: stored?.defaultFallback ?? null,
       rules: stored?.rules ?? [],
+      // The only models the gateway serves (null = every model). Declared =
+      // kortix.yaml `models.allowed` owns the list: read-only here.
+      allowedModels: stored?.allowedModels ?? null,
+      allowedModelsDeclared: stored?.allowedModelsDeclared ?? false,
       // Re-clamped on every READ too (not just trusted from what was stored) —
       // the live catalog can change after a value was written (a model
       // losing reasoning_options, temperature support flipping, ...), and
@@ -185,6 +232,13 @@ export function registerGatewayRoutingPolicyRoutes(): void {
       const defaults = await getAccountModelDefaults(loaded.row.accountId, projectId);
       const effectivePrimary =
         policy.defaultModel ?? defaults.account ?? platformDefaultModelId();
+      const stored = await getProjectRoutingPolicy(projectId);
+      const allowedProblem = allowedModelsProblem(body, policy, stored, effectivePrimary);
+      if (allowedProblem) return c.json(allowedProblem.body, allowedProblem.status);
+      const allowedModels =
+        body && typeof body === 'object' && 'allowedModels' in body && !stored?.allowedModelsDeclared
+          ? policy.allowedModels ? normalizeAllowedModels(policy.allowedModels) : null
+          : undefined;
       if (effectivePrimary && !modelAccessAllows(readModelAccess(loaded.row.metadata), effectivePrimary)) {
         return c.json({ error: 'Enable the default model and its provider before selecting it.', code: 'model_disabled' }, 409);
       }
@@ -222,6 +276,7 @@ export function registerGatewayRoutingPolicyRoutes(): void {
         accountId: loaded.row.accountId,
         updatedBy: loaded.userId,
         policy: { ...policy, modelGenerationConfig: clampedGenerationConfig },
+        allowedModels,
       });
       invalidateAccountModelDefaults(loaded.row.accountId);
       return c.json(

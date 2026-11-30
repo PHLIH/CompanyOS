@@ -161,6 +161,16 @@ describe('Costs — member caps', () => {
     expect(out).not.toContain('role="meter"');
   });
 
+  test('a member cap declared in kortix.yaml says so and has no Edit cap or Remove', () => {
+    const declared = { ...budget, origin: 'declared' } as typeof budget;
+    const out = renderToStaticMarkup(
+      <MemberRow member={member} budget={declared} spend={{ spent: 14.4, pct: 72 }} canWrite onSetCap={() => {}} onRemove={() => {}} />,
+    );
+    expect(out).toContain('Declared in kortix.yaml');
+    expect(out).not.toContain('Edit cap');
+    expect(out).not.toContain('<button');
+  });
+
   test('read-only members get no controls', () => {
     const out = renderToStaticMarkup(
       <MemberRow member={member} budget={budget} canWrite={false} onSetCap={() => {}} onRemove={() => {}} />,

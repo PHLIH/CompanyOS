@@ -178,6 +178,21 @@ export {
 } from './policy-sets';
 export { normalizeTriggerEntry, normalizeTriggerList } from './trigger-shape';
 export {
+  BUDGET_ACTIONS,
+  BUDGET_PER,
+  BUDGET_PERIODS,
+  BUDGET_SOURCES,
+  type BudgetAction,
+  type BudgetEntryV3,
+  type BudgetPer,
+  type BudgetPeriod,
+  type BudgetSource,
+  type DeclaredGatewayBudget,
+  declaredAllowedModels,
+  declaredGatewayBudgets,
+  type ModelsBlockV3,
+} from './budgets';
+export {
   TRIGGER_FILTER_OPERATORS,
   parseChangeRequestFilter,
   parseTriggerFilter,
@@ -388,18 +403,19 @@ export interface ManifestIssue {
 /** Collections whose entries a running project turns off (`enabled: false`) on an error. */
 const OFF_COLLECTIONS = new Set(['agents', 'triggers']);
 /** Collections whose entries a running project drops on an error. */
-const DROP_COLLECTIONS = new Set(['connectors', 'apps', 'skills', 'tools', 'commands', 'extensions', 'spaces', 'environments']);
+const DROP_COLLECTIONS = new Set(['connectors', 'apps', 'skills', 'tools', 'commands', 'extensions', 'spaces', 'environments', 'budgets']);
 /** Settings a running project resets to their default on an error. None of them grants access. */
-const RESET_KEYS = new Set(['project', 'default_agent', 'default_environment', 'runtime']);
+const RESET_KEYS = new Set(['project', 'default_agent', 'default_environment', 'runtime', 'models']);
 
 /**
  * What a running project applies, given the validator's issues. A key the
  * format does not have is ignored. An agent or trigger with an error is turned
- * off; a connector, app, skill, tool, command, extension, space or
- * environment with an error is dropped. Each of these only takes access away:
+ * off (an invalid `budget` on one included); a connector, app, skill, tool,
+ * command, extension, space, environment or `budgets` entry with an error is
+ * dropped. Each of these only takes access away:
  * an agent whose environment is dropped is turned off too, so a broken
  * `network` never falls back to open internet. `project`, `default_agent`,
- * `default_environment` and `runtime` fall back to their defaults. An
+ * `default_environment`, `runtime` and `models` (every model) fall back to their defaults. An
  * error anywhere else (`env`, `approvals`, `policy`, `imports`, a
  * retired format, …) returns `{}`: the project runs only the built-in agents
  * the file turns on, so My Kortix (`builtin_agents.my_kortix: true`) can fix it. Pure: `raw` is not changed.

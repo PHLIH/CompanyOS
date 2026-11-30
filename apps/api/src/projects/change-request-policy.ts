@@ -143,6 +143,12 @@ export const MANIFEST_SECTION_ACTIONS: ReadonlyArray<readonly [section: string, 
   ['runtime', 'project.settings.write'],
   ['imports', 'project.settings.write'],
   ['kortix_version', 'project.settings.write'],
+  // Gateway spend controls (budgets, models.allowed). The settings action, not
+  // project.gateway.budget.set / project.model.write: those are not in
+  // MANIFEST_WRITE_ACTIONS, and adding them would change what every direct
+  // push to the default branch needs.
+  ['budgets', 'project.settings.write'],
+  ['models', 'project.settings.write'],
 ];
 
 /** What a change to a top-level key with no row in `MANIFEST_SECTION_ACTIONS` needs. */

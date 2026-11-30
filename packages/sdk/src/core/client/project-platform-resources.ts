@@ -12,6 +12,8 @@ export function bindProjectPlatformResources(projectId: string) {
       sessions: (days?: number) => P.getGatewaySessions(projectId, days),
       errors: (days?: number) => P.getGatewayErrors(projectId, days),
       budgets: () => P.getGatewayBudgets(projectId),
+      createBudget: (input: Parameters<typeof P.createGatewayBudget>[1]) =>
+        P.createGatewayBudget(projectId, input),
       setBudget: (input: Parameters<typeof P.setGatewayBudget>[1]) =>
         P.setGatewayBudget(projectId, input),
       deleteBudget: (budgetId: string) => P.deleteGatewayBudget(projectId, budgetId),

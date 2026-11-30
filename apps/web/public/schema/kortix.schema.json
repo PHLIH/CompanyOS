@@ -818,6 +818,219 @@
                   "allow"
                 ]
               },
+              "budget": {
+                "description": "Gateway budgets that count only this trigger's sessions: one budget map or a list of them, with the keys of a `budgets` entry except `trigger`. Read-only outside kortix.yaml.",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "credits"
+                    ],
+                    "properties": {
+                      "credits": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "The most credits this trigger's sessions may spend in one period. A number above 0."
+                      },
+                      "period": {
+                        "type": "string",
+                        "enum": [
+                          "hour",
+                          "day",
+                          "week",
+                          "month",
+                          "total"
+                        ],
+                        "default": "month",
+                        "description": "The UTC calendar period the spend counts in: `hour`, `day`, `week` (from Monday), `month`, or `total` (never resets)."
+                      },
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "block",
+                          "warn"
+                        ],
+                        "default": "block",
+                        "description": "`block`: when the limit is used up, the gateway refuses requests with `402` `budget_exceeded` until the period resets. `warn`: requests continue. Both email the workspace owners, admins and managers at 80% and at 100%."
+                      },
+                      "model": {
+                        "type": "string",
+                        "pattern": "\\S",
+                        "description": "Count only requests that this model served. `kortix/<id>` and `<id>` are the same model."
+                      },
+                      "agent": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$",
+                        "description": "Count only sessions of this agent. An agent this file does not declare is a warning."
+                      },
+                      "trigger": false,
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "member",
+                          "trigger",
+                          "channel",
+                          "api",
+                          "system",
+                          "unattributed"
+                        ],
+                        "description": "Count only requests by what started the session: `member` (a person), `trigger`, `channel`, `api`, `system`, or `unattributed` (a request outside any session, such as a call with a gateway key)."
+                      },
+                      "per": {
+                        "type": "string",
+                        "enum": [
+                          "member",
+                          "session",
+                          "agent",
+                          "model"
+                        ],
+                        "description": "An \"each\" budget: the limit applies to each member, session, agent, trigger or model separately. `per: session` with `credits: 500` stops any one session at 500 credits. Not with a target of the same name."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "allOf": [
+                      {
+                        "if": {
+                          "required": [
+                            "agent"
+                          ]
+                        },
+                        "then": {
+                          "properties": {
+                            "per": {
+                              "not": {
+                                "const": "agent"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "if": {
+                          "required": [
+                            "model"
+                          ]
+                        },
+                        "then": {
+                          "properties": {
+                            "per": {
+                              "not": {
+                                "const": "model"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "credits"
+                      ],
+                      "properties": {
+                        "credits": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "description": "The most credits this trigger's sessions may spend in one period. A number above 0."
+                        },
+                        "period": {
+                          "type": "string",
+                          "enum": [
+                            "hour",
+                            "day",
+                            "week",
+                            "month",
+                            "total"
+                          ],
+                          "default": "month",
+                          "description": "The UTC calendar period the spend counts in: `hour`, `day`, `week` (from Monday), `month`, or `total` (never resets)."
+                        },
+                        "action": {
+                          "type": "string",
+                          "enum": [
+                            "block",
+                            "warn"
+                          ],
+                          "default": "block",
+                          "description": "`block`: when the limit is used up, the gateway refuses requests with `402` `budget_exceeded` until the period resets. `warn`: requests continue. Both email the workspace owners, admins and managers at 80% and at 100%."
+                        },
+                        "model": {
+                          "type": "string",
+                          "pattern": "\\S",
+                          "description": "Count only requests that this model served. `kortix/<id>` and `<id>` are the same model."
+                        },
+                        "agent": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$",
+                          "description": "Count only sessions of this agent. An agent this file does not declare is a warning."
+                        },
+                        "trigger": false,
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "member",
+                            "trigger",
+                            "channel",
+                            "api",
+                            "system",
+                            "unattributed"
+                          ],
+                          "description": "Count only requests by what started the session: `member` (a person), `trigger`, `channel`, `api`, `system`, or `unattributed` (a request outside any session, such as a call with a gateway key)."
+                        },
+                        "per": {
+                          "type": "string",
+                          "enum": [
+                            "member",
+                            "session",
+                            "agent",
+                            "model"
+                          ],
+                          "description": "An \"each\" budget: the limit applies to each member, session, agent, trigger or model separately. `per: session` with `credits: 500` stops any one session at 500 credits. Not with a target of the same name."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "allOf": [
+                        {
+                          "if": {
+                            "required": [
+                              "agent"
+                            ]
+                          },
+                          "then": {
+                            "properties": {
+                              "per": {
+                                "not": {
+                                  "const": "agent"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "if": {
+                            "required": [
+                              "model"
+                            ]
+                          },
+                          "then": {
+                            "properties": {
+                              "per": {
+                                "not": {
+                                  "const": "model"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
               "secret_env": {
                 "type": "string",
                 "pattern": "^[A-Z_][A-Z0-9_]*$",
@@ -1410,6 +1623,219 @@
                   "allow"
                 ],
                 "description": "`skip` holds a fire while the previous run is active. With `run.session: reuse`, `pinned` or `keyed`: while the previous prompt still waits in that session. Default: `skip` for a schedule, `allow` for others."
+              },
+              "budget": {
+                "description": "Gateway budgets that count only this trigger's sessions: one budget map or a list of them, with the keys of a `budgets` entry except `trigger`. Read-only outside kortix.yaml.",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "credits"
+                    ],
+                    "properties": {
+                      "credits": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "The most credits this trigger's sessions may spend in one period. A number above 0."
+                      },
+                      "period": {
+                        "type": "string",
+                        "enum": [
+                          "hour",
+                          "day",
+                          "week",
+                          "month",
+                          "total"
+                        ],
+                        "default": "month",
+                        "description": "The UTC calendar period the spend counts in: `hour`, `day`, `week` (from Monday), `month`, or `total` (never resets)."
+                      },
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "block",
+                          "warn"
+                        ],
+                        "default": "block",
+                        "description": "`block`: when the limit is used up, the gateway refuses requests with `402` `budget_exceeded` until the period resets. `warn`: requests continue. Both email the workspace owners, admins and managers at 80% and at 100%."
+                      },
+                      "model": {
+                        "type": "string",
+                        "pattern": "\\S",
+                        "description": "Count only requests that this model served. `kortix/<id>` and `<id>` are the same model."
+                      },
+                      "agent": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$",
+                        "description": "Count only sessions of this agent. An agent this file does not declare is a warning."
+                      },
+                      "trigger": false,
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "member",
+                          "trigger",
+                          "channel",
+                          "api",
+                          "system",
+                          "unattributed"
+                        ],
+                        "description": "Count only requests by what started the session: `member` (a person), `trigger`, `channel`, `api`, `system`, or `unattributed` (a request outside any session, such as a call with a gateway key)."
+                      },
+                      "per": {
+                        "type": "string",
+                        "enum": [
+                          "member",
+                          "session",
+                          "agent",
+                          "model"
+                        ],
+                        "description": "An \"each\" budget: the limit applies to each member, session, agent, trigger or model separately. `per: session` with `credits: 500` stops any one session at 500 credits. Not with a target of the same name."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "allOf": [
+                      {
+                        "if": {
+                          "required": [
+                            "agent"
+                          ]
+                        },
+                        "then": {
+                          "properties": {
+                            "per": {
+                              "not": {
+                                "const": "agent"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "if": {
+                          "required": [
+                            "model"
+                          ]
+                        },
+                        "then": {
+                          "properties": {
+                            "per": {
+                              "not": {
+                                "const": "model"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "credits"
+                      ],
+                      "properties": {
+                        "credits": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "description": "The most credits this trigger's sessions may spend in one period. A number above 0."
+                        },
+                        "period": {
+                          "type": "string",
+                          "enum": [
+                            "hour",
+                            "day",
+                            "week",
+                            "month",
+                            "total"
+                          ],
+                          "default": "month",
+                          "description": "The UTC calendar period the spend counts in: `hour`, `day`, `week` (from Monday), `month`, or `total` (never resets)."
+                        },
+                        "action": {
+                          "type": "string",
+                          "enum": [
+                            "block",
+                            "warn"
+                          ],
+                          "default": "block",
+                          "description": "`block`: when the limit is used up, the gateway refuses requests with `402` `budget_exceeded` until the period resets. `warn`: requests continue. Both email the workspace owners, admins and managers at 80% and at 100%."
+                        },
+                        "model": {
+                          "type": "string",
+                          "pattern": "\\S",
+                          "description": "Count only requests that this model served. `kortix/<id>` and `<id>` are the same model."
+                        },
+                        "agent": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$",
+                          "description": "Count only sessions of this agent. An agent this file does not declare is a warning."
+                        },
+                        "trigger": false,
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "member",
+                            "trigger",
+                            "channel",
+                            "api",
+                            "system",
+                            "unattributed"
+                          ],
+                          "description": "Count only requests by what started the session: `member` (a person), `trigger`, `channel`, `api`, `system`, or `unattributed` (a request outside any session, such as a call with a gateway key)."
+                        },
+                        "per": {
+                          "type": "string",
+                          "enum": [
+                            "member",
+                            "session",
+                            "agent",
+                            "model"
+                          ],
+                          "description": "An \"each\" budget: the limit applies to each member, session, agent, trigger or model separately. `per: session` with `credits: 500` stops any one session at 500 credits. Not with a target of the same name."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "allOf": [
+                        {
+                          "if": {
+                            "required": [
+                              "agent"
+                            ]
+                          },
+                          "then": {
+                            "properties": {
+                              "per": {
+                                "not": {
+                                  "const": "agent"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "if": {
+                            "required": [
+                              "model"
+                            ]
+                          },
+                          "then": {
+                            "properties": {
+                              "per": {
+                                "not": {
+                                  "const": "model"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
               },
               "on": {
                 "description": "What fires the trigger: a schedule (`cron`, `every` or `at`), a webhook, or an App event.",
@@ -3663,6 +4089,150 @@
       },
       "additionalProperties": false
     },
+    "models": {
+      "type": "object",
+      "description": "Which models the gateway serves to this workspace.",
+      "properties": {
+        "allowed": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "description": "The only models the gateway serves, as model ids. A request for another model gets `400` `model_not_allowed`, and fallbacks skip it. A Claude subscription model (`claude-agent/<id>`) is allowed when the list names any `claude-agent/` model. At most 200. Read-only outside kortix.yaml. Default: every model."
+        }
+      },
+      "additionalProperties": false
+    },
+    "budgets": {
+      "type": "array",
+      "description": "Gateway budgets: a limit in credits on the requests that match every target in a period. Read-only outside kortix.yaml: remove an entry to remove its budget.",
+      "items": {
+        "type": "object",
+        "required": [
+          "credits"
+        ],
+        "properties": {
+          "credits": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "The most credits the matching requests may spend in one period. A number above 0."
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "hour",
+              "day",
+              "week",
+              "month",
+              "total"
+            ],
+            "default": "month",
+            "description": "The UTC calendar period the spend counts in: `hour`, `day`, `week` (from Monday), `month`, or `total` (never resets)."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "block",
+              "warn"
+            ],
+            "default": "block",
+            "description": "`block`: when the limit is used up, the gateway refuses requests with `402` `budget_exceeded` until the period resets. `warn`: requests continue. Both email the workspace owners, admins and managers at 80% and at 100%."
+          },
+          "model": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "Count only requests that this model served. `kortix/<id>` and `<id>` are the same model."
+          },
+          "agent": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$",
+            "description": "Count only sessions of this agent. An agent this file does not declare is a warning."
+          },
+          "trigger": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$",
+            "description": "Count only sessions this trigger started (its slug), and their subagent sessions."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "member",
+              "trigger",
+              "channel",
+              "api",
+              "system",
+              "unattributed"
+            ],
+            "description": "Count only requests by what started the session: `member` (a person), `trigger`, `channel`, `api`, `system`, or `unattributed` (a request outside any session, such as a call with a gateway key)."
+          },
+          "per": {
+            "type": "string",
+            "enum": [
+              "member",
+              "session",
+              "agent",
+              "trigger",
+              "model"
+            ],
+            "description": "An \"each\" budget: the limit applies to each member, session, agent, trigger or model separately. `per: session` with `credits: 500` stops any one session at 500 credits. Not with a target of the same name."
+          }
+        },
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "agent"
+              ]
+            },
+            "then": {
+              "properties": {
+                "per": {
+                  "not": {
+                    "const": "agent"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "trigger"
+              ]
+            },
+            "then": {
+              "properties": {
+                "per": {
+                  "not": {
+                    "const": "trigger"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "model"
+              ]
+            },
+            "then": {
+              "properties": {
+                "per": {
+                  "not": {
+                    "const": "model"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
     "agents": {
       "type": "object",
       "description": "Agent name → agent block, here or in an imported file. A name is lowercase letters, digits, `-` and `_`, at most 128 characters.",
@@ -4586,6 +5156,219 @@
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
             "description": "The space the agent works in (a key of the top-level `spaces` map, or a bare slug). Grouping only."
+          },
+          "budget": {
+            "description": "Gateway budgets that count only this agent's sessions: one budget map or a list of them, with the keys of a `budgets` entry except `agent`. Read-only outside kortix.yaml.",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "credits"
+                ],
+                "properties": {
+                  "credits": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "The most credits this agent's sessions may spend in one period. A number above 0."
+                  },
+                  "period": {
+                    "type": "string",
+                    "enum": [
+                      "hour",
+                      "day",
+                      "week",
+                      "month",
+                      "total"
+                    ],
+                    "default": "month",
+                    "description": "The UTC calendar period the spend counts in: `hour`, `day`, `week` (from Monday), `month`, or `total` (never resets)."
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "block",
+                      "warn"
+                    ],
+                    "default": "block",
+                    "description": "`block`: when the limit is used up, the gateway refuses requests with `402` `budget_exceeded` until the period resets. `warn`: requests continue. Both email the workspace owners, admins and managers at 80% and at 100%."
+                  },
+                  "model": {
+                    "type": "string",
+                    "pattern": "\\S",
+                    "description": "Count only requests that this model served. `kortix/<id>` and `<id>` are the same model."
+                  },
+                  "agent": false,
+                  "trigger": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$",
+                    "description": "Count only sessions this trigger started (its slug), and their subagent sessions."
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "member",
+                      "trigger",
+                      "channel",
+                      "api",
+                      "system",
+                      "unattributed"
+                    ],
+                    "description": "Count only requests by what started the session: `member` (a person), `trigger`, `channel`, `api`, `system`, or `unattributed` (a request outside any session, such as a call with a gateway key)."
+                  },
+                  "per": {
+                    "type": "string",
+                    "enum": [
+                      "member",
+                      "session",
+                      "trigger",
+                      "model"
+                    ],
+                    "description": "An \"each\" budget: the limit applies to each member, session, agent, trigger or model separately. `per: session` with `credits: 500` stops any one session at 500 credits. Not with a target of the same name."
+                  }
+                },
+                "additionalProperties": false,
+                "allOf": [
+                  {
+                    "if": {
+                      "required": [
+                        "trigger"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "per": {
+                          "not": {
+                            "const": "trigger"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "required": [
+                        "model"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "per": {
+                          "not": {
+                            "const": "model"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "credits"
+                  ],
+                  "properties": {
+                    "credits": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "description": "The most credits this agent's sessions may spend in one period. A number above 0."
+                    },
+                    "period": {
+                      "type": "string",
+                      "enum": [
+                        "hour",
+                        "day",
+                        "week",
+                        "month",
+                        "total"
+                      ],
+                      "default": "month",
+                      "description": "The UTC calendar period the spend counts in: `hour`, `day`, `week` (from Monday), `month`, or `total` (never resets)."
+                    },
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "block",
+                        "warn"
+                      ],
+                      "default": "block",
+                      "description": "`block`: when the limit is used up, the gateway refuses requests with `402` `budget_exceeded` until the period resets. `warn`: requests continue. Both email the workspace owners, admins and managers at 80% and at 100%."
+                    },
+                    "model": {
+                      "type": "string",
+                      "pattern": "\\S",
+                      "description": "Count only requests that this model served. `kortix/<id>` and `<id>` are the same model."
+                    },
+                    "agent": false,
+                    "trigger": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$",
+                      "description": "Count only sessions this trigger started (its slug), and their subagent sessions."
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "member",
+                        "trigger",
+                        "channel",
+                        "api",
+                        "system",
+                        "unattributed"
+                      ],
+                      "description": "Count only requests by what started the session: `member` (a person), `trigger`, `channel`, `api`, `system`, or `unattributed` (a request outside any session, such as a call with a gateway key)."
+                    },
+                    "per": {
+                      "type": "string",
+                      "enum": [
+                        "member",
+                        "session",
+                        "trigger",
+                        "model"
+                      ],
+                      "description": "An \"each\" budget: the limit applies to each member, session, agent, trigger or model separately. `per: session` with `credits: 500` stops any one session at 500 credits. Not with a target of the same name."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "allOf": [
+                    {
+                      "if": {
+                        "required": [
+                          "trigger"
+                        ]
+                      },
+                      "then": {
+                        "properties": {
+                          "per": {
+                            "not": {
+                              "const": "trigger"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "if": {
+                        "required": [
+                          "model"
+                        ]
+                      },
+                      "then": {
+                        "properties": {
+                          "per": {
+                            "not": {
+                              "const": "model"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
           },
           "network_egress": {
             "type": "object",

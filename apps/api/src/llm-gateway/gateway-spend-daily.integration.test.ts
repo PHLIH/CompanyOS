@@ -24,12 +24,14 @@ const MEMBER_B = '00000000-0000-4000-a000-0000000000bb';
 const DAY_MS = 86_400_000;
 const utcDay = (d: Date) => d.toISOString().slice(0, 10);
 
+const budget = (scope: string, subjectUserId: string | null, period: string) =>
+  ({ budgetId: `b-${scope}-${period}`, scope, subjectUserId, period, limitUsd: 1, action: 'block' });
 const BUDGETS = [
-  { scope: 'project', subjectUserId: null, period: 'day' },
-  { scope: 'project', subjectUserId: null, period: 'week' },
-  { scope: 'project', subjectUserId: null, period: 'month' },
-  { scope: 'member', subjectUserId: MEMBER_A, period: 'month' },
-  { scope: 'member', subjectUserId: MEMBER_B, period: 'week' },
+  budget('project', null, 'day'),
+  budget('project', null, 'week'),
+  budget('project', null, 'month'),
+  budget('member', MEMBER_A, 'month'),
+  budget('member', MEMBER_B, 'week'),
 ];
 
 withDb('gateway_spend_daily running total', () => {

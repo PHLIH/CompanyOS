@@ -5,7 +5,9 @@ import {
   editablePolicySignature,
   fallbackModeForPolicy,
   hasAdvancedRoutingConfig,
+  modelsOutsideAllowed,
   moveFallback,
+  routingPolicyForSave,
   validateRoutingDraft,
 } from '@kortix/ui/customize/sections/view/gateway/gateway-routing';
 
@@ -172,5 +174,70 @@ describe('gateway routing editor helpers', () => {
         modelGenerationConfig: { 'codex/gpt-5.6-sol': { temperature: 0.5 } },
       }),
     ).not.toBe(editablePolicySignature(policy));
+  });
+
+  test('allowed models: every routed model must be listed; kortix/<id> and <id> are one model', () => {
+    expect(modelsOutsideAllowed(null, ['a', 'b'])).toEqual([]);
+    expect(modelsOutsideAllowed(['kortix/a'], ['a', 'b', 'b'])).toEqual(['b']);
+    const draft = {
+      defaultModel: 'primary',
+      visionModel: 'vision',
+      defaultFallback: { models: ['backup'], fallbackOn: 'transient' as const },
+      rules: [{ model: 'rule', fallbackModels: ['rule-backup'], fallbackOn: 'transient' as const }],
+    };
+    expect(validateRoutingDraft({ ...draft, allowedModels: null })).toBeNull();
+    expect(
+      validateRoutingDraft({
+        ...draft,
+        allowedModels: ['primary', 'vision', 'backup', 'rule', 'rule-backup'],
+      }),
+    ).toBeNull();
+    expect(validateRoutingDraft({ ...draft, allowedModels: ['primary', 'backup', 'rule'] })).toBe(
+      'Add vision, rule-backup to the allowed models, or route to allowed models only.',
+    );
+    expect(validateRoutingDraft({ ...draft, allowedModels: [] })).toBe(
+      'Allow at least one model, or turn off Limit models.',
+    );
+  });
+
+  test('allowed models are part of the dirty check and the hydration signature', () => {
+    const policy = {
+      defaultModel: null,
+      visionModel: null,
+      defaultFallback: null,
+      rules: [],
+      allowedModels: null,
+    };
+    expect(editablePolicySignature({ ...policy, allowedModels: ['a'] })).not.toBe(
+      editablePolicySignature(policy),
+    );
+    // An older server sends no allowedModels: the same as null.
+    expect(editablePolicySignature({ ...policy, allowedModels: undefined })).toBe(
+      editablePolicySignature(policy),
+    );
+  });
+
+  test('the save body sends allowedModels, and leaves it out when kortix.yaml declares it', () => {
+    const draft = {
+      defaultModel: 'stale',
+      visionModel: null,
+      defaultFallback: null,
+      rules: [],
+      allowedModels: ['a', 'b'],
+      allowedModelsDeclared: false,
+    };
+    expect(routingPolicyForSave(draft, 'a', false)).toEqual({
+      defaultModel: 'a',
+      visionModel: null,
+      defaultFallback: null,
+      rules: [],
+      allowedModels: ['a', 'b'],
+    });
+    expect(routingPolicyForSave({ ...draft, allowedModels: null }, 'a', false)).toMatchObject({
+      allowedModels: null,
+    });
+    const declared = routingPolicyForSave({ ...draft, allowedModelsDeclared: true }, 'a', true);
+    expect('allowedModels' in declared).toBe(false);
+    expect('allowedModelsDeclared' in declared).toBe(false);
   });
 });

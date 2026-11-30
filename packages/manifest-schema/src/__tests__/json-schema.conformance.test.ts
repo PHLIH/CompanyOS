@@ -1002,6 +1002,29 @@ const FIXTURES: Fixture[] = [
     input:
       'default_agent: w\nagents:\n  w: {}\napps:\n  site:\n    path: .\n    type: static\n    readiness_path: /\n',
   },
+  {
+    name: 'budgets, models.allowed, an agent budget and a trigger budget',
+    valid: true,
+    input: swapV3(
+      '    prompt: Write the weekly support report for the last 7 days.\n',
+      '    prompt: Write the weekly support report for the last 7 days.\n    budget: { credits: 500, period: day, per: session }\nmodels:\n  allowed: [kimi-k3.1-pro]\nbudgets:\n  - credits: 50000\n  - { credits: 90, period: hour, action: warn, model: kimi-k3.1-pro, agent: assistant, source: trigger, per: session }\n',
+    ).replace('    mode: subagent\n', '    mode: subagent\n    budget: [{ credits: 2000, period: day }, { credits: 9, period: total, per: model }]\n'),
+  },
+  { name: 'a budget without credits rejected', valid: false, input: 'budgets:\n  - { period: day }\n' },
+  { name: 'a budget with credits 0 rejected', valid: false, input: 'budgets:\n  - { credits: 0 }\n' },
+  { name: 'a budget with an unknown period rejected', valid: false, input: 'budgets:\n  - { credits: 1, period: year }\n' },
+  { name: 'a budget with an unknown key rejected', valid: false, input: 'budgets:\n  - { credits: 1, session_id: s }\n' },
+  { name: 'a budget with per equal to its agent target rejected', valid: false, input: 'budgets:\n  - { credits: 1, agent: w, per: agent }\n' },
+  { name: 'an agent budget naming an agent rejected', valid: false, input: 'agents:\n  w:\n    budget: { credits: 1, agent: x }\n' },
+  { name: 'an agent budget with per agent rejected', valid: false, input: 'agents:\n  w:\n    budget: { credits: 1, per: agent }\n' },
+  { name: 'an empty agent budget list rejected', valid: false, input: 'agents:\n  w:\n    budget: []\n' },
+  {
+    name: 'a trigger budget with per trigger rejected',
+    valid: false,
+    input: 'triggers:\n  - slug: t\n    on: { every: 5m }\n    run: { prompt: go }\n    budget: { credits: 1, per: trigger }\n',
+  },
+  { name: 'an empty models.allowed rejected', valid: false, input: 'models:\n  allowed: []\n' },
+  { name: 'an unknown key under models rejected', valid: false, input: 'models:\n  allow: [x]\n' },
 ];
 
 // Blank companions are absent values for sandbox selection, not competing keys.
@@ -1310,6 +1333,12 @@ describe('Known divergence: cross-field rules only the imperative validator enfo
   test("a trigger's agent naming an undeclared agent: imperative rejects, schema accepts", () => {
     const yaml =
       'default_agent: w\nagents:\n  w: {}\ntriggers:\n  - slug: t\n    type: cron\n    cron: "0 9 * * *"\n    prompt: go\n    agent: ghost\n';
+    expect(validateManifest(yaml).valid).toBe(false);
+    expect(validateCombined(parseYaml(yaml))).toBe(true);
+  });
+
+  test('two budgets with the same targets, per, period and action: imperative rejects, schema accepts', () => {
+    const yaml = 'budgets:\n  - { credits: 1, source: api }\n  - { credits: 2, source: api }\n';
     expect(validateManifest(yaml).valid).toBe(false);
     expect(validateCombined(parseYaml(yaml))).toBe(true);
   });

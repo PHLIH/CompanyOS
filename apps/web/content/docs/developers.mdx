@@ -1162,6 +1162,8 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `evals` | map | — | Eval suites. Each suite runs agents on Harbor-format tasks (an instruction, a sandbox and `tests/test.sh`, which writes the reward) and scores them. A suite is a job config in the field names of a Harbor job config, or `config: <path>` to a Harbor job config file. Start one with `kortix evals run <suite>`. Needs the `evals` feature. |
 | `spaces` | map | — | Spaces: channels with configured tabs. Agents join one with `agents.<name>.space`. |
 | `builtin_agents` | map | — | Built-in agents the platform adds to this project. Each is off unless set to true. |
+| `models` | map | — | Which models the gateway serves to this workspace. See [models keys](#models-keys) and [Spend controls](#spend-controls). |
+| `budgets` | list | — | Gateway budgets: a limit in credits on the requests that match every target in a period. Read-only outside kortix.yaml: remove an entry to remove its budget. See [budgets keys](#budgets-keys) and [Spend controls](#spend-controls). |
 | `agents` | map | — | Agent name → agent block, here or in an imported file. A name is lowercase letters, digits, `-` and `_`, at most 128 characters. See [Agent keys](#agent-keys). |
 
 ### Agent keys
@@ -1200,6 +1202,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `kortix_permissions` | grant | `none` | Registered workspace permissions or terminal group.* patterns (workspace.session.*, session.*, or legacy project.session.*). Groups include descendant grantable leaves; role ceilings and human-only exclusions still apply. `kortix validate --scopes` prints individual permissions. See [Agents](/docs/guide#agents). |
 | `environment` | string | `default_environment` | The `environments` entry this agent's sessions run in, or `default` (the Kortix image, open internet). |
 | `space` | string | — | The space the agent works in (a key of the top-level `spaces` map, or a bare slug). Grouping only. |
+| `budget` | map or list | — | Gateway budgets that count only this agent's sessions: one budget map or a list of them, with the keys of a `budgets` entry except `agent`. Read-only outside kortix.yaml. See [budgets keys](#budgets-keys). |
 
 ### Registry entries
 
@@ -1285,6 +1288,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `max_lateness` | string | — | Schedules only, `60s` or more. A missed fire later than this does not run. |
 | `expect_event_within` | string | — | App events only, `5m` or more. No event for this long tells the trigger's watchers once; the next event clears it. |
 | `overlap` | `skip`, `allow` | `skip` for a schedule, `allow` for others | `skip` holds a fire while the previous run is active. With `run.session: reuse`, `pinned` or `keyed`: while the previous prompt still waits in that session. |
+| `budget` | map or list | — | Gateway budgets that count only this trigger's sessions: one budget map or a list of them, with the keys of a `budgets` entry except `trigger`. Read-only outside kortix.yaml. See [budgets keys](#budgets-keys). |
 | `on` | map | required | What fires the trigger: a schedule (`cron`, `every` or `at`), a webhook, or an App event. |
 | `on.cron` | string | — | A 6-field cron expression, seconds first: `"0 0 9 * * 1"` is 09:00 every Monday. A trigger fires at most once every 60 seconds. |
 | `on.timezone` | string | `UTC` | An IANA time zone for `cron` and `at`. |
@@ -1356,6 +1360,25 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `policies[].conditions` | list | — | Every condition must hold. Each is `{ arg, match, negate }`: `arg` is a dot path into the call's arguments, `match` is a glob or a `/regex/`, and `negate: true` inverts it. |
 | `approvals.ttl` | string | `24h` | An integer and `m`, `h` or `d`, such as `30m`, `4h` or `7d`. Kortix clamps it to 5 minutes through 30 days. |
 
+#### models keys
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `models.allowed` | list | every model | The only models the gateway serves, as model ids. A request for another model gets `400` `model_not_allowed`, and fallbacks skip it. A Claude subscription model (`claude-agent/<id>`) is allowed when the list names any `claude-agent/` model. At most 200. Read-only outside kortix.yaml. |
+
+#### budgets keys
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `budgets[].credits` | number | required | The most credits the matching requests may spend in one period. A number above 0. |
+| `budgets[].period` | `hour`, `day`, `week`, `month`, `total` | `month` | The UTC calendar period the spend counts in: `hour`, `day`, `week` (from Monday), `month`, or `total` (never resets). |
+| `budgets[].action` | `block`, `warn` | `block` | `block`: when the limit is used up, the gateway refuses requests with `402` `budget_exceeded` until the period resets. `warn`: requests continue. Both email the workspace owners, admins and managers at 80% and at 100%. |
+| `budgets[].model` | string | — | Count only requests that this model served. `kortix/<id>` and `<id>` are the same model. |
+| `budgets[].agent` | string | — | Count only sessions of this agent. An agent this file does not declare is a warning. |
+| `budgets[].trigger` | string | — | Count only sessions this trigger started (its slug), and their subagent sessions. |
+| `budgets[].source` | `member`, `trigger`, `channel`, `api`, `system`, `unattributed` | — | Count only requests by what started the session: `member` (a person), `trigger`, `channel`, `api`, `system`, or `unattributed` (a request outside any session, such as a call with a gateway key). |
+| `budgets[].per` | `member`, `session`, `agent`, `trigger`, `model` | — | An "each" budget: the limit applies to each member, session, agent, trigger or model separately. `per: session` with `credits: 500` stops any one session at 500 credits. Not with a target of the same name. |
+
 #### apps keys
 
 | Key | Type | Default | Description |
@@ -1421,6 +1444,104 @@ approvals:
 - An agent `policy_sets` entry that names a set the connector does not define is an error. An entry for a connector the agent is not granted, or that `connectors` does not declare, is a warning: it does nothing.
 - `kortix validate` does not check `policy` or `policies`. When Kortix syncs connectors, it skips a malformed rule and reports it as a connector sync error.
 - A held call that nobody decides within `approvals.ttl` expires. Approving one is on [Connectors](/docs/guide#approving-a-held-action).
+
+### Spend controls
+
+The LLM gateway enforces two spend controls on every model request of a workspace: budgets and allowed models. They apply to sessions, triggers, channels and gateway keys alike. Declare them in kortix.yaml, or set them in **Customize** → **Models**, with `kortix gateway`, or through the REST API.
+
+```yaml
+models:
+  allowed: [kimi-k3.1-pro, deepseek-v4.1-flash]   # absent: every model
+
+budgets:
+  - credits: 50000                  # the whole workspace, each month
+  - credits: 20000
+    model: kimi-k3.1-pro            # requests that this model served
+    period: week
+    action: warn
+  - credits: 500
+    source: unattributed            # calls with a gateway key, outside any session
+    period: day
+
+agents:
+  newsletter:
+    prompt_file: agents/newsletter.md
+    budget: { credits: 2000, period: day }        # this agent's sessions
+
+triggers:
+  - slug: daily-digest
+    on: { cron: "0 0 8 * * *" }
+    run: { agent: newsletter, prompt: Write the digest. }
+    budget: { credits: 500, period: day, per: session }   # each session this trigger starts
+```
+
+#### Budgets
+
+A budget is a limit in credits for one period. It counts the requests that match all of its targets. A budget without targets counts the whole workspace.
+
+| Target | kortix.yaml | Counts |
+| --- | --- | --- |
+| Model | `model` | Requests that this model served. `kortix/<id>` and `<id>` are the same model. |
+| Agent | `agent`, or `agents.<name>.budget` | Sessions of this agent. |
+| Trigger | `trigger`, or `triggers[].budget` | Sessions this trigger started, and their subagent sessions. |
+| Source | `source` | Requests by what started the session: `member`, `trigger`, `channel`, `api`, `system`, or `unattributed` (a request outside any session, such as a call with a gateway key). |
+| Member | — (runtime only) | One member's requests. |
+| Session | — (runtime only) | One session's requests. |
+| Gateway key | — (runtime only) | Requests with one gateway key. |
+
+- **`per`** makes an "each" budget: the limit applies to each member, session, agent, trigger or model separately. `per: session` with `credits: 500` stops any one session at 500 credits. A `per` cannot repeat a target of the same name: `agent: newsletter` with `per: agent` is an error.
+- **`period`** is a UTC calendar period: `hour`, `day`, `week` (from Monday), `month` (the default), or `total`, which never resets.
+- **`action: block`** (the default) refuses requests once the limit is used up. The gateway answers `402` with `code` `budget_exceeded` and a message that names the budget, such as `Agent "newsletter" budget (2,000 credits/day) is used up. It resets at 00:00 UTC.` **`action: warn`** lets requests continue.
+- Workspace owners, admins and managers get an email at 80% and at 100% of every budget.
+- A workspace holds at most 100 budgets.
+
+#### Allowed models
+
+`models.allowed` lists the only models the gateway serves to the workspace. Without it, every model is allowed.
+
+- A request for another model gets `400` with `code` `model_not_allowed`: `Model "x" is not allowed in this workspace. Allowed models: a, b.`
+- Fallback chains and the vision fallback skip a model that is not allowed.
+- A Claude subscription model (`claude-agent/<id>`) is allowed when the list names any `claude-agent/` model: Claude Code picks its side models itself.
+- The routing policy must stay inside the list. A routing change whose default, vision, fallback or rule model is not allowed gets `400` with `code` `invalid_routing_policy`.
+
+#### Declared in kortix.yaml
+
+A budget or an allowed-models list in kortix.yaml is declared: the file owns it.
+
+- The web app, `kortix gateway` and the REST API show a declared budget with `origin: declared` and do not change it. A change or a delete gets `409` with `code` `budget_declared`. A routing change that sets `allowedModels` while the file declares `models.allowed` gets `409` with `code` `allowed_models_declared`.
+- Edit the file to change one. Remove an entry to remove its budget. Remove `models.allowed` to allow every model again.
+- A budget's identity is its targets, `per`, `period` and `action`. A new `credits` value changes only the limit of the same budget.
+- Budgets and allowed models set outside the file stay as they are.
+
+`kortix validate` checks each budget: `credits` above 0, known keys and values, no `per` that repeats a target, and no two budgets with the same targets, `per`, `period` and `action`. An `agent` that the file does not declare is a warning. A running workspace drops an invalid `budgets` entry, turns off an agent or a trigger whose `budget` is invalid, and allows every model when `models` is invalid.
+
+#### From the CLI
+
+```sh
+kortix gateway budget set --credits 2000 --agent newsletter --period day
+kortix gateway budget set --credits 500 --trigger daily-digest --per session --period day
+kortix gateway budget set --credits 50000 --source unattributed --action warn
+kortix gateway budget ls                 # spend this period, targets, reset time; --json
+kortix gateway budget rm <budgetId>
+kortix gateway routing set --allowed-models kimi-k3.1-pro,deepseek-v4.1-flash
+kortix gateway routing set --allowed-models all
+```
+
+`budget set` takes `--model`, `--agent`, `--trigger`, `--session`, `--key`, `--source`, `--per`, `--period` and `--action`. Without `--id`, it changes the workspace budget with the same scope, targets, `--per` and `--period`, else it creates one. `--id <budgetId>` changes only the flags given.
+
+#### From the REST API
+
+| Route | What it does |
+| --- | --- |
+| `GET /v1/workspaces/{workspaceId}/gateway/budgets` | Lists the budgets with their spend in the current period. |
+| `POST /v1/workspaces/{workspaceId}/gateway/budgets` | Creates a budget. Answers `201` with `budget_id`. |
+| `PUT /v1/workspaces/{workspaceId}/gateway/budgets` | With `budget_id`: changes only the fields in the body. Without it: sets the budget with the same scope, member, targets and `per`, or creates one. |
+| `DELETE /v1/workspaces/{workspaceId}/gateway/budgets/{budgetId}` | Removes a budget. |
+
+- **Write fields:** `limit_usd`, `period`, `action`, `scope` (`project` or `member`), `subject_user_id`, `model`, `agent`, `trigger`, `source`, `session_id`, `key_id`, `per`. `limit_usd` is the wire field for the limit, in the API's money unit: 1 `limit_usd` is 100 credits.
+- **Read fields:** the write fields, plus `budget_id`, `spent_usd`, `period_start`, `resets_at` (absent for `total`), `origin` (`runtime` or `declared`), `label` (the words of the refusal, such as `Agent "newsletter" budget (2,000 credits/day)`), and `top` on an "each" budget: `[{ value, spent_usd }]` for the values that spend most.
+- **Allowed models:** `GET /v1/workspaces/{workspaceId}/gateway/routing-policy` returns `project.allowedModels` (`null` is every model) and `project.allowedModelsDeclared`. A `PUT` with `allowedModels` sets the list; a `PUT` without it keeps the list.
+- **Errors:** `400` `invalid_budget` or `too_many_budgets`, `403` without permission to set budgets, `404` `budget_not_found`, `409` `budget_declared`.
 
 ### Environments
 
@@ -2813,7 +2934,9 @@ These are the codes clients branch on most. The linked section explains each fix
 | `subscription_required` | `402` | The account has no plan for Kortix-billed usage. | [Billing](/docs/guide#billing) |
 | `no_account` | `402` | The account has no credit account yet. Its setup is not complete. | [Billing](/docs/guide#billing) |
 | `entitlement_required` | `402` | The plan lacks `sso`, `scim`, `rbac`, `auditAccess`, or `branding`. The body names `entitlement`. | [Security](/docs/guide#security) |
-| `budget_exceeded` | `402` | A model budget set to block reached its limit. | [Models](/docs/guide#models) |
+| `budget_exceeded` | `402` | A gateway budget set to `block` is used up. The message names the budget and when it resets. | [Spend controls](#spend-controls) |
+| `model_not_allowed` | `400` | The model is not in the workspace's allowed models. The message lists them. | [Spend controls](#spend-controls) |
+| `budget_declared`, `allowed_models_declared` | `409` | kortix.yaml declares this budget or the allowed models. | [Spend controls](#spend-controls) |
 | `branding_unavailable` | `403` | Kortix Cloud does not offer branding. A write to `…/branding` answers this before any entitlement check. | [Self-hosting](/docs/developers#self-hosting) |
 | `feature_disabled` | `403` | The workspace has this feature flag off. The body names `feature`. | **Workspace admin** → **Feature flags** |
 | `feature_operator_only` | `403` | Only Kortix (a platform admin) may change this flag. | Ask a platform admin. |
@@ -2992,6 +3115,8 @@ curl https://gateway.kortix.com/v1/chat/completions \
 ```
 
 A model ID is `<provider>/<model>`. `GET /v1/models` lists the IDs that the workspace's providers serve. A gateway key reaches only the gateway's inference routes of its workspace: the REST API refuses it. `kortix gateway keys ls` lists the keys and `kortix gateway keys rm <keyId>` revokes one. `kortix gateway usage` and `kortix gateway logs` show the requests, errors and cost.
+
+The workspace's [spend controls](#spend-controls) apply to gateway keys too. A request over a `block` budget gets `402` `budget_exceeded`. A request for a model outside `models.allowed` gets `400` `model_not_allowed`. A budget with `source: unattributed` counts only requests outside any session, such as these calls; `key_id` limits one key.
 
 ## Apps reference
 
