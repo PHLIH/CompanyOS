@@ -69,6 +69,7 @@ export * from './goals';
 export * from './evals';
 export * from './calendar';
 export * from './channel-messages';
+export * from './channel-agent-runs';
 export * from './goal-file';
 export * from './notifications';
 export * from './chrome';
