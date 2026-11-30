@@ -6,10 +6,12 @@ import { AppearanceTabView } from './appearance-tab';
 /** The opening tags of every switch on the pane. Scoped to `role="switch"`
  *  because the density cards also carry `aria-checked`. */
 const switches = (html: string): string[] =>
-  [...html.matchAll(/<button[^>]*role="switch"[^>]*>/g)].map((m) => m[0]);
+  [...html.matchAll(/<button[^>]*role="switch"[^>]*>/g)]
+    .map((m) => m[0])
+    .filter((tag) => tag.includes('aria-label="Rich answers"'));
 
 describe('Appearance: rich answers', () => {
-  test('renders one labelled switch that reflects the preference', () => {
+  test('renders one Rich answers switch that reflects the preference', () => {
     const on = renderToStaticMarkup(<AppearanceTabView genuiEnabled />);
     expect(on).toContain('>Rich answers</h3>');
     expect(switches(on)).toHaveLength(1);

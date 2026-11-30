@@ -1071,6 +1071,15 @@ export async function listVolumeCommits(volume: DriveVolume, limit = 100, opts: 
   return r.commits ?? [];
 }
 
+/**
+ * Take a commit now (`POST /v1/volumes/:v/commit`). A shared volume commits on
+ * its own only every 10 minutes when something changed, so a caller whose
+ * writes are versions (Memory pages) commits after each one.
+ */
+export async function commitVolume(volume: DriveVolume): Promise<void> {
+  await call(volume, `${v(volume)}/commit`, { method: 'POST', body: '{}' });
+}
+
 export async function getVolumeCommit(volume: DriveVolume, commitId: string): Promise<VolumeCommit> {
   return callJson<VolumeCommit>(volume, `${v(volume)}/commits/${encodeURIComponent(commitId)}`);
 }
