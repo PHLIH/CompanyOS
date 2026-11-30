@@ -48,7 +48,7 @@ const sameTurns = (a: readonly SessionLogTurn[] | undefined, b: readonly Session
  * with no turn before it keeps its own anchor.
  */
 export function hostAgentRuns(turns: readonly SessionLogTurn[], layout: SessionLogAgentRuns): SessionLogAgentRuns {
-  if (layout.runs.size === 0) return layout;
+  if (layout.runs.size === 0 && !turns.some((turn) => turn.queued && isReportTurn(turn))) return layout;
   const index = new Map(turns.map((turn, i) => [turn.id, i] as const));
   const absorbed = new Set(layout.absorbed);
   const anchorOf = new Map(layout.anchorOf);
@@ -81,17 +81,27 @@ export function hostAgentRuns(turns: readonly SessionLogTurn[], layout: SessionL
   // belongs to the work that started it: it joins the run of the turn it follows from the
   // start, so it never moves from its own row into the fold later. Its question docks on the
   // composer and its cards stay in view; only its steps fold.
+  // A report still waiting in the inbox (`queued`) joins no SDK run yet; it takes its place
+  // under the person's turn now, even as that turn's first report, so it never draws on its own
+  // row for a moment and then moves up into the run (KRTX-5238: measured 22 px, ~110 ms).
   let host: SessionLogTurn | null = null;
+  let person: SessionLogTurn | null = null;
   for (const turn of turns) {
     if (!isReportTurn(turn)) {
       host = runs.has(turn.id) ? turn : null;
+      person = turn;
       continue;
     }
-    if (!host || absorbed.has(turn.id)) continue;
+    if (absorbed.has(turn.id)) continue;
+    if (!host && turn.queued && person) {
+      host = person;
+      runs.set(person.id, { anchor: person.id, turns: [], agents: 0, started: 0, reported: 0, durationMs: null, live: true, stopped: false });
+    }
+    if (!host) continue;
     const held = runs.get(host.id)!;
     absorbed.add(turn.id);
     anchorOf.set(turn.id, host.id);
-    runs.set(host.id, { ...held, turns: [...held.turns, turn.id], live: held.live || turn.live });
+    runs.set(host.id, { ...held, turns: [...held.turns, turn.id], live: held.live || turn.live || turn.queued });
   }
   for (const [id, run] of runs) {
     if (run.anchor !== id) continue;

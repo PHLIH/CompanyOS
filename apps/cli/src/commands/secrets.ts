@@ -46,6 +46,10 @@ Each secret has one EXPOSURE — can agent code read the value?
   none         No sandbox presence. A Kortix service spends the value (LLM
                gateway, connector, Git), or the secret is stored and disabled.
 
+An enforced secret reaches an agent whose \`secrets\` list names it, and My
+Kortix, which holds every secret its person can use. Any other agent with
+\`secrets: all\` does not receive it.
+
 Enforcement (enforced exposure) is ONE mechanism on every sandbox provider,
 not a menu. Agent code sends the handle with its ordinary HTTP
 client. \`kortix secrets call\` is the explicit door to the same hosts and the

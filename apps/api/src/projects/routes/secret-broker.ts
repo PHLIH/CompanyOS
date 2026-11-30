@@ -123,6 +123,7 @@ export function registerSecretBrokerRoutes(): void {
         accountId: loaded.row.accountId,
         sessionId,
         agentGrantEnv: agentGrant.env ?? 'all',
+        agentName: agentGrant.agent,
         shape,
       });
 

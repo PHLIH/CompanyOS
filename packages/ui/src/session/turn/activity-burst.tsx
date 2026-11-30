@@ -46,7 +46,7 @@ export { ActivityGroupStep, sameActivityGroupStepProps } from './activity-group-
  * segment and the agent works, that run's row is the turn's one live line, the way Claude.ai
  * shows it: the dots, the current step and its time, over the steps it opens to (KRTX-5238).
  */
-export const LiveStepsContext = createContext<{ sessionId: string; label: string; elapsed?: string } | null>(null);
+export const LiveStepsContext = createContext<{ sessionId: string; label: string; startedAt?: number | null } | null>(null);
 
 /** The agents that still work, by session id (the agents list): a run that started them says so. */
 export const AgentsWorkingContext = createContext<ReadonlySet<string>>(new Set());
@@ -117,8 +117,9 @@ function ActivityBurstImpl({
    * passed in by the chat surface rather than read here so this component
    * stays pure and testable under `renderToStaticMarkup`.
    *
-   * Neither density opens or closes a burst by itself (KRTX-5238): the reader's click is the
-   * only thing that does. 'minimal' also keeps the thought rows a bare burst pins open closed.
+   * 'normal' opens the run that is working, so its steps show as they happen, and folds it to
+   * its summary line when it settles; 'minimal' keeps it one line, and keeps closed the thought
+   * rows a bare burst pins open. A reader's click overrides both for good (KRTX-5238).
    */
   density?: ConversationDensity;
   /** The burst's state when it mounts. Read once: nothing re-applies it later. */
@@ -126,7 +127,11 @@ function ActivityBurstImpl({
 }) {
   const running = sessionLogBurstRunning(blocks, { working, trailing: isTrailing });
   const autoExpand = density !== 'minimal';
-  const [open, setOpen] = useState(defaultOpen);
+  // The reader's choice, once they click: it stands for good. Until then the run that is working
+  // opens on its own in 'normal' density, so its steps show as they happen, and folds back to its
+  // summary line when it settles (KRTX-5238: a closed "Thinking" line read as nothing happening).
+  // 'minimal' keeps it one line.
+  const [chosen, setChosen] = useState<boolean | null>(defaultOpen ? true : null);
 
   const steps = useMemo(() => sessionLogBurstSteps(blocks), [blocks]);
   const summary = useMemo(() => sessionLogBurstSummary(blocks), [blocks]);
@@ -156,7 +161,14 @@ function ActivityBurstImpl({
   // dots, the current step and its time. It settles into the bare row of its one step, the same
   // one line high.
   const liveSteps = useContext(LiveStepsContext);
-  const live = running && isTrailing && liveSteps?.label ? liveSteps : undefined;
+  // The live line names the work so far, then the current step ("Ran 2 commands, searched 15
+  // sources · Thinking"): the step alone read "Thinking" over a long run of work.
+  const live = useMemo(() => {
+    if (!(running && isTrailing && liveSteps?.label)) return undefined;
+    const done = sessionLogBurstWorkLabel(blocks);
+    const label = summary.total > 1 && done && done !== liveSteps.label ? `${done} · ${liveSteps.label}` : liveSteps.label;
+    return { ...liveSteps, label };
+  }, [running, isTrailing, liveSteps, summary, blocks]);
   // A run whose agents still work keeps its summary line: it is how the person sees them working.
   const bare = !live && !agentsOut && steps.length === 1 && summary.total === 1;
   if (steps.length === 0) return null;
@@ -164,8 +176,8 @@ function ActivityBurstImpl({
   return (
     <Disclosure
       // Bare is permanently open — there is no trigger to close it with.
-      open={bare || open}
-      onOpenChange={setOpen}
+      open={bare || (chosen ?? (autoExpand && running && isTrailing))}
+      onOpenChange={setChosen}
       className="group/burst flex-row"
     >
       <BurstSummaryTrigger bare={bare} running={running || agentsOut > 0} title={title} live={live} />

@@ -106,6 +106,8 @@ export interface RelaySessionGate {
   /** The agent token's secret-env grant, RAW — `authorizeSecretRelay`
    *  intersects it with the session allowlist itself. */
   agentGrantEnv: string[] | 'all';
+  /** The agent the token runs: My Kortix's `'all'` spends handles. */
+  agentName?: string | null;
 }
 
 /** The head-side context the framing passes down and the hop loop consumes. */
@@ -198,6 +200,7 @@ export async function prepareRelayRequest(
     accountId: gate.accountId,
     sessionId: gate.sessionId,
     agentGrantEnv: gate.agentGrantEnv,
+    agentName: gate.agentName,
     shape,
   });
 

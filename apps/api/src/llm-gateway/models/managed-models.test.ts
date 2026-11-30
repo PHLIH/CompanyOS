@@ -7,6 +7,7 @@ import {
   isKnownManagedModelId,
   isManagedAudioModelId,
   isRetiredManagedModelId,
+  automaticManagedModel,
   isRuntimeManagedModelId,
   loadManagedLineup,
   managedAudioModelIdsFromPlatinum,
@@ -123,25 +124,40 @@ const managed = (id: string): ManagedModel => ({
 });
 
 describe('resolvePlatformDefaultModelId — the platform default must always be reachable', () => {
-  const lineup = [managed('kimi-k3'), managed('morph-dsv4flash')];
+  // Platinum's order: Kimi first.
+  const lineup = [managed('kimi-k3.1-pro'), managed('morph-dsv4flash')];
+  const platinum = [managed('kimi-k3.1-pro'), managed('glm-5.3-flash'), managed('deepseek-v4.1-flash')];
 
   test('keeps the configured default when it is actually served', () => {
     const served = [managed('morph-glm53-744b'), ...lineup];
     expect(resolvePlatformDefaultModelId('morph-glm53-744b', served)).toBe('morph-glm53-744b');
   });
 
-  test('falls back to the first served model (Platinum order) when the configured default is unreachable', () => {
-    expect(resolvePlatformDefaultModelId('morph-glm53-744b', lineup)).toBe('kimi-k3');
+  test('falls back to the automatic choice when the configured default is unreachable', () => {
+    expect(resolvePlatformDefaultModelId('morph-glm53-744b', lineup)).toBe('morph-dsv4flash');
   });
 
   test('accepts and preserves the opencode `kortix/<id>` ref form', () => {
-    expect(resolvePlatformDefaultModelId('kortix/morph-glm53-744b', lineup)).toBe('kimi-k3');
+    expect(resolvePlatformDefaultModelId('kortix/morph-glm53-744b', lineup)).toBe('morph-dsv4flash');
     const served = [managed('morph-glm53-744b'), ...lineup];
     expect(resolvePlatformDefaultModelId('kortix/morph-glm53-744b', served)).toBe('kortix/morph-glm53-744b');
   });
 
-  test('an empty configured default takes the first served model', () => {
-    expect(resolvePlatformDefaultModelId('', lineup)).toBe('kimi-k3');
+  test('an empty configured default takes DeepSeek V4.1 Flash, then GLM 5.3 Flash, never Kimi', () => {
+    expect(resolvePlatformDefaultModelId('', platinum)).toBe('deepseek-v4.1-flash');
+    expect(resolvePlatformDefaultModelId('', platinum.filter((m) => m.id !== 'deepseek-v4.1-flash'))).toBe('glm-5.3-flash');
+    expect(resolvePlatformDefaultModelId('', [managed('kimi-k3.1-pro')])).toBe('');
+  });
+
+  test('Kimi is the default only when an operator configures it', () => {
+    expect(resolvePlatformDefaultModelId('kimi-k3.1-pro', platinum)).toBe('kimi-k3.1-pro');
+    expect(resolvePlatformDefaultModelId('kortix/kimi-k3.1-pro', platinum)).toBe('kortix/kimi-k3.1-pro');
+  });
+
+  test('the automatic image model skips Kimi too', () => {
+    const images = platinum.map((m) => ({ ...m, vision: m.id !== 'glm-5.3-flash' }));
+    expect(automaticManagedModel(images, (m) => m.vision)?.id).toBe('deepseek-v4.1-flash');
+    expect(automaticManagedModel(images.filter((m) => m.id !== 'deepseek-v4.1-flash'), (m) => m.vision)).toBeUndefined();
   });
 
   test('leaves a BYOK default untouched — it resolves from a project key, not a managed transport', () => {
@@ -175,9 +191,11 @@ describe('isRetiredManagedModelId', () => {
 });
 
 describe('a retired id follows the live lineup — no successor is hardcoded', () => {
-  test('canonicalManagedModelId maps a retired id to the first model Platinum lists', () => {
-    __setManagedLineupForTest([managed('qwen-x'), managed('deepseek-v4.1-flash')]);
+  test('canonicalManagedModelId maps a retired id to the automatic choice, never Kimi', () => {
+    __setManagedLineupForTest([managed('kimi-k3.1-pro'), managed('qwen-x')]);
     expect(canonicalManagedModelId('morph-dsv41flash')).toBe('qwen-x');
+    __setManagedLineupForTest([managed('kimi-k3.1-pro'), managed('qwen-x'), managed('deepseek-v4.1-flash')]);
+    expect(canonicalManagedModelId('kimi-k3')).toBe('deepseek-v4.1-flash');
     expect(canonicalManagedModelId('deepseek-v4.1-flash')).toBe('deepseek-v4.1-flash');
     __setManagedLineupForTest([]);
     expect(canonicalManagedModelId('morph-dsv41flash')).toBe('morph-dsv41flash');

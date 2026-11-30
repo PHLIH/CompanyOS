@@ -32,7 +32,8 @@ import { isGatewayManagedEnv } from '../../llm-gateway/sandbox-credentials';
 import { seedProjectDefaultModelOnConnect } from '../../llm-gateway/models/seed-default';
 import { verifyAndRecordAccountKey } from '../../llm-gateway/provider-verify';
 import { deleteWorkspaceProviderKeys, writeWorkspaceProviderKey } from '../../secrets/llm-credential-move';
-import { resolveSecretDelivery } from '../../secrets/strategy';
+import { myKortixDeliversHandles, resolveSecretDelivery } from '../../secrets/strategy';
+import { getSessionAgentContext } from '../../repositories/model-preferences';
 import { createRoute, z } from '@hono/zod-openapi';
 import { projectSecrets } from '@kortix/db';
 import { and, eq, isNull } from 'drizzle-orm';
@@ -253,6 +254,11 @@ export function registerSecretsRoutes(): void {
     // (`materializeSecretDelivery`). Without it a session listed an egress
     // secret as usable while its grant (`secrets: all`) withheld it, and the
     // agent saw an empty KORTIX_SECRET_CAPABILITIES with no reason.
+    // The session's own agent and the token's agent must both be My Kortix.
+    const myKortixSession =
+      !!agentGrant && !!callerSessionId && isMyKortixAgentName(agentGrant.agent)
+        ? myKortixDeliversHandles((await getSessionAgentContext(callerSessionId))?.agentName, agentGrant.agent)
+        : false;
     const withheldReason = (identifier: string, strategy: Parameters<typeof resolveSecretDelivery>[0]['strategy']) => {
       if (!agentGrant || !callerSessionId) return null;
       const delivery = resolveSecretDelivery({
@@ -261,6 +267,7 @@ export function registerSecretsRoutes(): void {
         agentGrantEnv: agentGrant.env ?? 'all',
         sessionAllowlist: null,
         sessionId: callerSessionId,
+        unscopedGrantDeliversHandles: myKortixSession,
       });
       return delivery.emit === 'nothing' && delivery.reason !== 'no_session' && delivery.reason !== 'session_allowlist_excludes'
         ? delivery.reason
