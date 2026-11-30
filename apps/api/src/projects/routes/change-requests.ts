@@ -21,7 +21,7 @@ import {
   invalidateProjectMirror,
   previewMerge,
   resolveBranchAheadState,
-  resolveBranchTip,
+  resolveLiveBranchTips,
 } from '../git';
 import { createRoute, z } from '@hono/zod-openapi';
 import { changeRequests, projectSessions, sessionSandboxes } from '@kortix/db';
@@ -56,8 +56,9 @@ import { workspaceIdParam } from '../../shared/route-params';
 
 /**
  * Refresh the CR's cached head/base SHAs against the live git tips. Used by
- * read endpoints so the UI never shows stale "X commits behind" state. No-op
- * when the SHAs already match or the CR is no longer open.
+ * read endpoints so the UI never shows stale "X commits behind" state, and
+ * `head_commit_sha` names the commit a merge would land. No-op when the SHAs
+ * already match or the CR is no longer open.
  */
 async function refreshCrTips(input: {
   cr: typeof changeRequests.$inferSelect;
@@ -72,10 +73,7 @@ async function refreshCrTips(input: {
   const { cr, project } = input;
   if (cr.status !== 'open') return;
   try {
-    const [baseSha, headSha] = await Promise.all([
-      resolveBranchTip(project, cr.baseRef),
-      resolveBranchTip(project, cr.headRef),
-    ]);
+    const { baseSha, headSha } = await resolveLiveBranchTips(project, cr.baseRef, cr.headRef);
     if (cr.headCommitSha === headSha && cr.baseCommitSha === baseSha) return;
     await db
       .update(changeRequests)

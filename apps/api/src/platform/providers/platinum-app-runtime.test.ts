@@ -48,6 +48,10 @@ const platinumJson = async (path: string, init: RequestInit = {}) => {
 
 mock.module("../../shared/platinum", () => ({
   isPlatinumConfigured: () => true,
+  // The file reads of the App diagnosis (`platinum.ts`): never reached here.
+  platinumFetch: async () => {
+    throw new Error("unexpected Platinum file request");
+  },
   // start() reads the /start status (a 202 means a restore is still running).
   platinumJsonResponse: async (path: string, init: RequestInit = {}) => {
     if (!path.endsWith("/start")) {

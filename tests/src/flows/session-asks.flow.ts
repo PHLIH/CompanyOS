@@ -159,3 +159,113 @@ flow(
     }
   },
 );
+
+flow(
+  'SESS-67',
+  {
+    domain: 'sessions',
+    requires: ['database'],
+    routes: [
+      'POST /v1/workspaces/:projectId/turn-question',
+      'POST /v1/workspaces/:projectId/turn-permission',
+      'GET /v1/workspaces/:projectId/asks',
+      'POST /v1/workspaces/:projectId/asks/:askId/answer',
+      'PATCH /v1/accounts/:accountId/iam/session-oversight',
+    ],
+    timeoutMs: 120_000,
+  },
+  async (ctx) => {
+    const t = await ctx.fixtures.team({ enterprise: true });
+    const project = await t.project();
+    const admin = await t.addMember('admin');
+    const author = await t.addMember('member');
+    await t.grantProjectRole(project.id, author.userId!, 'member');
+    const db = await openFlowDb(ctx.env);
+    const parked = await seedTurnSession(ctx, db, {
+      projectId: project.id,
+      accountId: t.id,
+      creator: author,
+      visibility: 'private',
+      metadata: { source: 'trigger:nightly' },
+    });
+    const params = { projectId: project.id };
+    const owner = ctx.client.as(ctx.P.OWNER);
+    const setOversight = (enabled: boolean) =>
+      owner.patch('/v1/accounts/:accountId/iam/session-oversight', { enabled }, { params: { accountId: t.id } });
+    const asksOf = async (who: typeof author) => {
+      const r = await ctx.client.as(who).get(asksRoute, { params });
+      r.status(200);
+      return r.json<{ asks: Ask[] }>().asks.filter((a) => a.session_id === parked.sessionId);
+    };
+    const answeredAt = async (requestId: string) =>
+      (await db.query('SELECT answered_at FROM kortix.session_pending_questions WHERE session_id = $1 AND request_id = $2', [parked.sessionId, requestId]))
+        .rows[0]?.answered_at ?? null;
+    const eventually = async (label: string, check: () => Promise<boolean>) => {
+      const deadline = Date.now() + 25_000;
+      while (Date.now() < deadline) {
+        if (await check()) return;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+      throw new Error(`SESS-67: ${label} did not hold within 25 s`);
+    };
+    try {
+      await ctx.step("a member's private session parks a question and a permission ask", async () => {
+        (await parked.sandbox.post('/v1/workspaces/:projectId/turn-question', {
+          session_id: parked.sessionId,
+          request_id: 'que_sess67',
+          runtime_session_id: 'ses_root',
+          parkable: true,
+          questions: [{ question: 'Ship it?', header: 'Ship', options: [{ label: 'Yes' }, { label: 'No' }] }],
+        }, { params })).status(200).body().has('$.live_wait_ms', 0);
+        (await parked.sandbox.post('/v1/workspaces/:projectId/turn-permission', {
+          session_id: parked.sessionId,
+          request_id: 'perm_sess67',
+          runtime_session_id: 'ses_root',
+          permission: 'bash',
+          patterns: ['git push origin main'],
+          tool: 'bash',
+          args_hash: PUSH_HASH,
+          args: { command: 'git push origin main' },
+        }, { params })).status(200).body().has('$.live_wait_ms', 0);
+        const kinds = (await asksOf(author)).map((a) => a.kind).sort().join();
+        if (kinds !== 'permission,question') throw new Error(`the owner lists ${kinds}`);
+      });
+
+      await ctx.step('with oversight off, an admin lists none of its asks and cannot answer one (403 ASK_SESSION_NOT_VISIBLE, nothing recorded)', async () => {
+        if ((await asksOf(admin)).length !== 0) throw new Error('an admin lists the asks of a private session it cannot open');
+        const [question, permission] = ['question', 'permission'].map((kind) => `${kind}:`);
+        const ids = (await asksOf(author)).map((a) => a.id);
+        const questionId = ids.find((id) => id.startsWith(question!))!;
+        const permissionId = ids.find((id) => id.startsWith(permission!))!;
+        (await ctx.client.as(admin).post(answerRoute, { answers: [['Yes']] }, { params: { ...params, askId: questionId } }))
+          .status(403).body().has('$.code', 'ASK_SESSION_NOT_VISIBLE');
+        (await ctx.client.as(admin).post(answerRoute, { dismiss: true }, { params: { ...params, askId: questionId } }))
+          .status(403).body().has('$.code', 'ASK_SESSION_NOT_VISIBLE');
+        (await ctx.client.as(admin).post(answerRoute, { reply: 'once' }, { params: { ...params, askId: permissionId } }))
+          .status(403).body().has('$.code', 'ASK_SESSION_NOT_VISIBLE');
+        if ((await answeredAt('que_sess67')) !== null) throw new Error('a refused answer closed the question');
+        if ((await asksOf(author)).length !== 2) throw new Error('a refused decision took an ask off the owner\'s list');
+      });
+
+      await ctx.step('with oversight on, the admin lists the question and answers it → 200; the answer is queued for the session as the admin', async () => {
+        (await setOversight(true)).status(200).body().has('$.enabled', true);
+        await eventually('the admin lists the asks', async () => (await asksOf(admin)).length === 2);
+        const questionId = (await asksOf(admin)).find((a) => a.kind === 'question')!.id;
+        (await ctx.client.as(admin).post(answerRoute, { answers: [['Yes']] }, { params: { ...params, askId: questionId } }))
+          .status(200).body().has('$.ok', true);
+        if ((await answeredAt('que_sess67')) === null) throw new Error('the answer did not close the question');
+        const { rows } = await db.query(
+          "SELECT actor_user_id, status FROM kortix.session_lifecycle_commands WHERE session_id = $1 AND idempotency_key = $2",
+          [parked.sessionId, `question:${parked.sessionId}:que_sess67`],
+        );
+        if (rows.length !== 1 || rows[0].actor_user_id !== admin.userId || rows[0].status === 'dead_lettered') {
+          throw new Error(`answer delivery row: ${JSON.stringify(rows)}`);
+        }
+      });
+    } finally {
+      await setOversight(false).catch(() => {});
+      await parked.cleanup();
+      await db.end();
+    }
+  },
+);

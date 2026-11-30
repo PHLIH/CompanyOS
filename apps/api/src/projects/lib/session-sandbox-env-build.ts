@@ -1,5 +1,5 @@
-
 import { projectSessions, projectSpaces } from '@kortix/db';
+import { myKortixDeliversHandles } from '../../secrets/strategy';
 import { COMPILED_AGENT_CONFIG_ENV, fitsInEnvString } from '@kortix/api-contract/compiled-agent-config-env';
 import { eq } from 'drizzle-orm';
 
@@ -251,6 +251,11 @@ async function loadSessionRuntimeSecrets(
       // chokepoint needs the session this env is being built FOR. Without it it
       // withholds them rather than falling back to plaintext.
       input.sessionId,
+      // My Kortix acts as its person: its `'all'` grant receives egress and
+      // broker secrets as handles (secrets/strategy.ts).
+      // `input.agentName` is the session's own agent (set at create), which
+      // also runs at boot.
+      { unscopedGrantDeliversHandles: myKortixDeliversHandles(input.agentName, input.agentName) },
     );
   } catch (err) {
     if (err instanceof AmbiguousSecretGrantError) {

@@ -85,7 +85,8 @@ export function useSessionNeedsYou(projectId: string, sessionId: string, options
 /**
  * Decide one ask. The ask leaves the cached list at once (the next card
  * shows), and the asks, the needs-input counts and the review summary refetch.
- * On a refusal (an ask someone else already decided) the list refetches too.
+ * On a refusal the list is put back as it was before the decision, and then
+ * refetches.
  */
 export function useAnswerSessionAsk(projectId: string) {
   const queryClient = useQueryClient();
@@ -96,6 +97,12 @@ export function useAnswerSessionAsk(projectId: string) {
       const before = queryClient.getQueryData<SessionAsksResponse>(qk.project.asks(projectId));
       queryClient.setQueryData(qk.project.asks(projectId), asksAfterDecision(before, askId, answer));
       return { before };
+    },
+    // A refusal (a private session the viewer may not answer, an ask someone
+    // else decided) puts the list back: the card stays until the refetch says
+    // it is gone, and the host shows the error.
+    onError: (_error, _input, context) => {
+      if (context?.before) queryClient.setQueryData(qk.project.asks(projectId), context.before);
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: qk.project.asks(projectId) });

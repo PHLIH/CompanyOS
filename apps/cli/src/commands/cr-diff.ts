@@ -183,7 +183,13 @@ export async function resolveCr(
       process.stderr.write(`${status.err(`No CR #${n} on this workspace.`)}\n`);
       return null;
     }
-    return match;
+    // The list serves each row as stored. The detail read refreshes an open
+    // CR's head and base against the branches, so `head_commit_sha` names
+    // the latest push. When it fails, the list row still answers.
+    return await ctx.client
+      .get<ChangeRequestDetailResponse>(`/workspaces/${ctx.projectId}/change-requests/${match.cr_id}`)
+      .then((resp) => resp.change_request ?? match)
+      .catch(() => match);
   } catch (err) {
     surfaceApiError(err);
     return null;

@@ -9061,6 +9061,18 @@
   },
   {
     "method": "POST",
+    "path": "/v1/platform/egress-pin",
+    "typed": true,
+    "operation_id": "platform.egress_pin.set",
+    "action": "none",
+    "exposure": "internal",
+    "summary": "Pin the calling sandbox's egress address for its IP family",
+    "tags": [
+      "platform"
+    ]
+  },
+  {
+    "method": "POST",
     "path": "/v1/platform/github-app/app",
     "typed": true,
     "operation_id": "platform.github_app.app.set",

@@ -318,6 +318,7 @@ import { ModelSwitchMarkers, RestoreNotice, hasOutOfContext, type FullTextState 
 
 import { useAgentRunLayout } from './agent-run-props';
 import { AgentsWorkingContext } from '../turn/activity-burst';
+import { AgentHandlesContext } from '../turn/subagent-notice-row';
 import {
   TranscriptTurnRow,
   isAgentNoticeTurn,
@@ -2565,6 +2566,16 @@ export function SessionChat({
     .sort()
     .join(',');
   const workingAgents = useMemo(() => new Set(workingAgentsKey ? workingAgentsKey.split(',') : []), [workingAgentsKey]);
+  // Each agent's handle, so its report names it from the first frame (`AgentHandlesContext`).
+  const agentHandlesKey = JSON.stringify(
+    childSessions
+      .flatMap((child) => (child.agent_handle?.trim() ? [[child.session_id, child.agent_handle.trim()] as const] : []))
+      .sort((a, b) => a[0].localeCompare(b[0])),
+  );
+  const agentHandles = useMemo(
+    () => new Map<string, string>(JSON.parse(agentHandlesKey) as [string, string][]),
+    [agentHandlesKey],
+  );
   const agentRunLayout = useAgentRunLayout(turns, transcriptRows, endedAgents);
   // Each turn reads only its own ending (`turnEndNotice` matches by message id): a row gets its
   // slice of the control plane's reading, and every other row one empty object that never
@@ -4955,6 +4966,7 @@ export function SessionChat({
                             />
                           )}
                         <AgentsWorkingContext.Provider value={workingAgents}>
+                        <AgentHandlesContext.Provider value={agentHandles}>
                         {turns.map((turn, turnIndex) => {
                           // Check if this turn is a compaction summary — and
                           // whether it actually PRODUCED one. A failed/aborted
@@ -5199,6 +5211,7 @@ export function SessionChat({
                             </Fragment>
                           );
                         })}
+                        </AgentHandlesContext.Provider>
                         </AgentsWorkingContext.Provider>
                         {modelSwitches.atEnd.length > 0 && (
                           <ModelSwitchMarkers

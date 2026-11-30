@@ -177,13 +177,19 @@ function rewriteToEnvironments(doc: Document): string[] {
     const stray = Object.keys(values).filter((key) => key !== 'templates' && key !== 'default');
     const collides = templates.some((t) => typeof (t as { slug?: unknown })?.slug === 'string' && taken.has(String((t as { slug: string }).slug).trim()));
     const defaultOk = values.default === undefined || (typeof values.default === 'string' && values.default.trim() !== '');
-    if (stray.length === 0 && !collides && defaultOk && templates.every((t) => t && typeof t === 'object' && typeof (t as { slug?: unknown }).slug === 'string')) {
+    if (stray.length === 0 && !collides && defaultOk) {
+      // As the runtime read templates: an entry without a string slug is skipped, and the
+      // first of two with one slug wins.
+      const seen = new Set<string>();
       const seq = sandbox.get('templates', true);
       const items = isSeq(seq) ? (seq as YAMLSeq).items : [];
       // Comments above `templates:` or its first entry go to the first environment.
       const listComment = [(pairOf(sandbox, 'templates')?.key as Commented | undefined)?.commentBefore, (seq as Commented | undefined)?.commentBefore].filter(Boolean).join('\n');
       templates.forEach((template, index) => {
-        const slug = String((template as Record<string, unknown>).slug).trim();
+        const rawSlug = template && typeof template === 'object' ? (template as Record<string, unknown>).slug : undefined;
+        if (typeof rawSlug !== 'string' || !rawSlug.trim() || seen.has(rawSlug.trim())) return;
+        const slug = rawSlug.trim();
+        seen.add(slug);
         const node = items[index];
         // Move the entry's own node, so its comments travel with it; a flow or odd entry is rebuilt.
         const value = isMap(node) ? node : doc.createNode(environmentFromTemplate(template as Record<string, unknown>));

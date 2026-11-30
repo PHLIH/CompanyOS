@@ -325,6 +325,8 @@ test('with chat on, neither the Spaces list nor the opened More group has an Inb
 // reachable only through ⌘K or a typed URL, while the mobile drawer lists
 // Review as a top row.
 const REVIEW_HREF = '/workspaces/synthetic-project/review';
+// Review is a default rail pin (DEFAULT_RAIL_PINS); these tests start from a person who unpinned everything.
+const unpinRail = () => localStorage.setItem('kortix:rail-pins:v2:synthetic-project', '[]');
 const reviewLinks = () => [...document.querySelectorAll(`a[href="${REVIEW_HREF}"]`)];
 
 test('the desktop sidebar shows Review first under New session, with what waits on the viewer', async () => {
@@ -343,6 +345,7 @@ test('the desktop sidebar shows Review first under New session, with what waits 
 
 test('sidebar_rail on, desktop: the rail holds Home and More (Search only with a search handler); Review moves from the sessions panel to the More menu', async () => {
   railOn = true;
+  unpinRail();
   await mountSidebar(1280);
   const rail = (container as unknown as HTMLElement).querySelector('nav[aria-label="navigation"]');
   expect(rail).not.toBeNull();
@@ -362,6 +365,7 @@ test('sidebar_rail on, desktop: the rail holds Home and More (Search only with a
 
 test('sidebar_rail on: the pin on a More row puts that page on the rail above More, and the pin again takes it off', async () => {
   railOn = true;
+  unpinRail();
   await mountSidebar(1280);
   const rail = (container as unknown as HTMLElement).querySelector('nav[aria-label="navigation"]')!;
   // The More menu is portaled out of the rail: a Review link inside the rail is the pinned icon.

@@ -29,9 +29,6 @@ A flag-gated skill exists only while its flag is on.
   your agent's environment declares a clone in `repos` (your prompt then names
   it and its setup progress). Otherwise `kortix workspaces clone` clones the
   repository onto your session branch. Send the change with `kortix cr`.
-- An **environment** is the machine an agent works on: image, size, outbound
-  network, repos and setup (`environments` in `kortix.yaml`). Your prompt's
-  `## Network` section states yours when it is restricted.
 - Only your session branch accepts your push. The push needs
   `workspace.gitops.read` in your agent's `kortix_permissions`.
 - Asked what Kortix can do: answer as `references/capabilities.md` says.
@@ -43,12 +40,8 @@ Your session runs on its own microVM: a whole Linux computer, root through
 - `/workspace`: this session's files, kept for the life of the session.
 - `/drives` (Drive): your files and the company's, kept until deleted. Save what the user keeps in `/drives/me` (`kortix-drives`). No `/drives`: Drive is off.
 - Anything else (home, `/tmp`, installed packages) can be gone when the session reopens.
-  To keep a package for every session, add it to your environment's image
-  (`references/kortix/kortix-yaml.md` → environments) and install it now too.
-- Network: a refused connection under a restricted `network` is the policy,
-  not an outage. `kortix sessions network` lists what is allowed and what was
-  blocked. To reach a host, propose a CR that adds it to the environment's
-  `network.allow`; never work around the policy.
+  To keep a package for every session, add it to your environment's image and install it now too.
+  A host refused under your prompt's `## Network` is policy: `kortix sessions network`; a CR adds it to `allow`.
 - "My desktop": a file goes to `~/Desktop` (their Drive folder); a program goes on
   your screen, which the user watches in the **Desktop** panel, or on their own
   computer. The `kortix-computer` skill decides which (`<which-desktop>`).
@@ -86,8 +79,7 @@ change request (CR) is the only way to the default branch. Do every step:
   out of the sandbox.
 - A merge also needs the write permission of each `kortix.yaml` section it changes: `agents`
   `workspace.agent.write`, `connectors` and `policy_sets` `workspace.connector.write`, `triggers`
-  `workspace.trigger.*`, `environments`, `default_environment` and an agent's `environment` `workspace.sandbox.write`,
-  `apps`, `skills`, `project` theirs. `503 CR_GOVERNANCE_UNVERIFIED`: retry.
+  `workspace.trigger.*`, `environments` and an agent's `environment` `workspace.sandbox.write`, `apps`, `skills`, `project` theirs. `503 CR_GOVERNANCE_UNVERIFIED`: retry.
 - Never commit a key or token: a merge that adds one gets `409 CR_SECRET_DETECTED` (file:line). Store it (`<credentials>`), rewrite the branch, force-push.
   For people: https://kortix.com/docs/developers#change-requests
 </change-requests>
@@ -107,7 +99,7 @@ state. Use `git` and the file tools for files and commits.
 
 | Task | Command |
 | --- | --- |
-| What every session does, talk to one | `kortix sessions status`, `sessions log <id>` (read-only), `sessions chat <id> --prompt "…"` |
+| What every session does, talk to one | `kortix sessions status`, `sessions log <id>` (read-only), `sessions chat <id> --prompt "…"`; your token reads every session it may message; parent and root markers: `references/session-model.md` |
 | Hand a task to another agent | The `agent` tool (default `session: "separate"`: its own session). From a session a person started it runs in the background: the report arrives later as a message. Deeper, one call waits up to 30 min. A follow-up goes to the same agent: `send_message` to its name, or `agent` with its `task_id` or name; a new agent only for separate parallel work. Not `sessions new` + `wait-for` |
 | Tell another session something; a team's task list | `send_message` (`list_agents` lists who you can reach), `task_create`/`task_list`/`task_update` (flag `agent_teams`; a teammate starts with `agent({ name, team: true })`, its role is for its session only); from a shell `kortix sessions message <to> "…"`, `sessions reachable`, `sessions inbound <id> accept\|hold\|refuse`, `kortix tasks ls\|add\|claim\|done` |
 | Change requests, the review inbox | `kortix cr ls\|show\|diff\|merge-preview`, `kortix review ls`; My Kortix: the `kortix_change_requests` tool |
@@ -247,15 +239,7 @@ tools: { lookup_order: tools/lookup_order.ts }
 commands:
   standup: { description: Post the standup summary., prompt_file: commands/standup.md }
 extensions: { audit: { pi: extensions/audit.ts } }   # or "npm:<package>@1.2.3"
-environments:                             # the machines agents work on
-  ops:
-    image: python:3.12-slim               # or dockerfile: <path>, or dockerfile_inline: |
-    cpu: 2
-    memory: 4                             # GiB
-    network: { allow: [api.orders.example.com, pypi.org] }   # omitted: open internet
-    repos: [{ path: /workspace }]         # cloned on the session branch
-    setup: [pip install -r requirements.txt]
-default_environment: ops                  # agents that name none
+environments: { ops: { image: python:3.12-slim, network: { allow: [pypi.org] }, repos: [{ path: /workspace }] } }  # agents pick one: environment:
 agents:
   kortix:
     description: Front-door agent.
@@ -271,7 +255,6 @@ agents:
     secrets: [ORDERS_API_KEY]
     kortix_permissions: [workspace.read, workspace.gitops.read, workspace.gitops.push]
   researcher:
-    environment: default                  # the Kortix image, open internet
     mode: subagent
     prompt: Research the question. Cite every source.
     tools: [read, grep, web_search, scrape_webpage]
@@ -298,13 +281,7 @@ triggers:
   the Kortix connector's rules then decide. `none` (the default) is off. A
   list still limits it to the listed values (`kortix validate --scopes`).
   You grant only what you hold.
-- `env.required`: a session starts without the value; its prompt names each
-  missing one, and you mint one secret link for all of them before work that
-  needs them (`<credentials>`).
-- `environments`: the machine an agent works on. Image or size keys build an
-  image; `network`, `repos` and `setup` apply per session. `network.allow`
-  restricts the sandbox to those hosts (Kortix itself stays reachable);
-  `deny` blocks IPv4 ranges. Enforced outside the sandbox, on Platinum.
+- `env.required`: a session starts without it; its prompt names a missing one (`<credentials>`).
 - A skill: `skills/<name>/SKILL.md`, the folder named like the skill, not
   `kortix-*`; frontmatter `name` and a quoted `description` that says when
   to load it. Register it, grant it, land it through a CR.

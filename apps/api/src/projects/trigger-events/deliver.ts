@@ -17,7 +17,7 @@ import { takeThrottledRunSlot } from '../lib/trigger-run-caps';
 import { recordTriggerRun, triggerRunFromFire } from '../trigger-execution-store';
 import type { GitTriggerSpec } from '../trigger-types';
 import { db } from '../../shared/db';
-import { ACCOUNT_STATE_FIRE_CODES } from '../lib/trigger-fire';
+import { ACCOUNT_STATE_FIRE_CODES, PINNED_SESSION_UNAVAILABLE } from '../lib/trigger-fire';
 import * as store from './store';
 import { eventTriggersEnabled } from './flag';
 import { connectorEventApp } from './mcp-source';
@@ -208,7 +208,8 @@ async function deliverToRow(
       }
       // Account state, not a server fault: the billing gate's convention. The
       // provider retries a 5xx forever, so the ingress must not answer one.
-      if (result.errorCode && ACCOUNT_STATE_FIRE_CODES.has(result.errorCode)) {
+      // A pinned session that cannot take the prompt is the same: no retry fixes it.
+      if (result.errorCode && (ACCOUNT_STATE_FIRE_CODES.has(result.errorCode) || result.errorCode === PINNED_SESSION_UNAVAILABLE)) {
         return { status: 'account_state', error, code: result.errorCode };
       }
       return 'failed';

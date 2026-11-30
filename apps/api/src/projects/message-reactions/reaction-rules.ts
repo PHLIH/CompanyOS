@@ -3,6 +3,7 @@
  * which emoji answers which option of a question. No I/O: unit-tested alone.
  */
 import type { RuntimeQuestion } from '@kortix/api-contract/transcript';
+import { isUuid } from '../../shared/validate';
 
 /** The emoji a chip or the Review card records when it picks an option. */
 export const PICK_EMOJI = '☑️';
@@ -11,7 +12,8 @@ export const YES_EMOJI: ReadonlySet<string> = new Set(['✅', '👍', '✔️', 
 export const NO_EMOJI: ReadonlySet<string> = new Set(['❌', '👎', '✖️', '🚫']);
 const YES_LABEL = /^(yes|yep|yeah|approve|approved|confirm|continue|proceed|go|go ahead|ok|okay|sure|do it|ship it|accept|allow|send|send it|merge|open it|looks good|lgtm)\b/i;
 const NO_LABEL = /^(no|nope|reject|decline|cancel|stop|skip|don'?t|do not|deny|not now|hold|wait|abort)\b/i;
-const MESSAGE_KEY = /^(root|(?:reply|message):[A-Za-z0-9_-]{1,64}|question:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const MESSAGE_KEY = /^(root|(?:reply|message):[A-Za-z0-9_-]{1,64})$/;
+const QUESTION_PREFIX = 'question:';
 const PICTOGRAPH = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
 
 /** How many lines of reactions one turn's context carries at most. */
@@ -25,7 +27,11 @@ export type AnswerIntent = 'yes' | 'no';
  * later message) or `question:<uuid>` (an agent question).
  */
 export function isMessageKey(value: unknown): value is string {
-  return typeof value === 'string' && MESSAGE_KEY.test(value);
+  if (typeof value !== 'string') return false;
+  if (MESSAGE_KEY.test(value)) return true;
+  // `question:<id>`: the id is a lowercase UUID (shared/validate.ts holds the one UUID check).
+  const id = value.startsWith(QUESTION_PREFIX) ? value.slice(QUESTION_PREFIX.length) : '';
+  return isUuid(id) && id === id.toLowerCase();
 }
 
 /** One emoji (a sequence counts as one): 1-32 characters, at least one pictograph, no whitespace or markup. */

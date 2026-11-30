@@ -213,6 +213,8 @@ export async function secretsRequest(rest: string[], opts: CtxOpts, json = false
       reason: 'agent_grant' | 'session_allowlist';
     }>;
     withheld_fix?: string;
+    /** A runtime or connector link that names a model provider key. */
+    notice?: string;
   };
   try {
     if (show) {
@@ -227,6 +229,7 @@ export async function secretsRequest(rest: string[], opts: CtxOpts, json = false
         agent: z.string().optional(),
         withheld: z.array(z.object({ name: z.string(), reason: z.enum(['agent_grant', 'session_allowlist']) })).optional(),
         withheld_fix: z.string().optional(),
+        notice: z.string().optional(),
       }).parse(JSON.parse(readFileSync(cacheFile, 'utf8')));
     } else {
       resp = await ctx.client.post(`/workspaces/${ctx.projectId}/secret-requests`, {
@@ -266,6 +269,8 @@ export async function secretsRequest(rest: string[], opts: CtxOpts, json = false
   const deliveryLine =
     resp.scope === 'browser'
       ? `Delivery: website login for ${(resp.sites ?? []).join(', ')} — the sandbox browser types it; you never see the username or password. Sign in with: agent-browser auth login <profile> --credential-provider kortix --item ${resp.names[0]} --url <sign-in page URL>`
+      : resp.scope === 'provider'
+        ? 'Delivery: model provider key — saved in Models → Providers for this workspace. Only the Kortix model gateway uses it; it never enters a sandbox.'
       : resp.scope === 'runtime' || resp.scope === 'connector'
         ? `Delivery: ${resp.scope} — ${resp.scope === 'runtime' ? 'real value in the sandbox environment' : 'server-side only; never in the sandbox environment'}.`
         : 'Delivery scope is unavailable. Ask the agent to confirm where this value will be used before saving.';
@@ -277,6 +282,7 @@ export async function secretsRequest(rest: string[], opts: CtxOpts, json = false
       `  ${C.dim}Valid for ${describeLinkValidity(resp.expires_at, Date.now())} (until ${resp.expires_at}).${C.reset}\n` +
       `  ${C.dim}Reuse this link until it expires — do not mint a new one while this one is live.${C.reset}\n\n`,
   );
+  if (resp.notice) process.stdout.write(`  ${status.warn(resp.notice)}\n\n`);
   // The value will be saved, and this session still will not see it. Say so
   // now, so the human does the one extra step in the same visit.
   if (resp.withheld && resp.withheld.length > 0) {

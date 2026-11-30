@@ -30,6 +30,10 @@ let sandboxesError: Error | null = null;
 
 mock.module('../../shared/platinum', () => ({
   isPlatinumConfigured: () => true,
+  // The file reads of the App diagnosis (`platinum.ts`): never reached here.
+  platinumFetch: async () => {
+    throw new Error('unexpected Platinum file request');
+  },
   platinumJsonResponse: async () => {
     throw new Error('unexpected Platinum materialization request');
   },

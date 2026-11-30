@@ -147,6 +147,7 @@ export const WORKSPACE_BINDINGS: readonly WorkspaceBindingRule[] = [
   // the sandbox ∧ session ∧ account binding (isSessionSandboxCredential).
   { pattern: '/v1/platform/runtime-projection', binding: OWN_SESSION, sessionBoundOnly: true },
   { pattern: '/v1/platform/boot-timeline', binding: OWN_SESSION, sessionBoundOnly: true },
+  { pattern: '/v1/platform/egress-pin', binding: OWN_SESSION, sessionBoundOnly: true },
   // Kortix in Chrome: the session asks for its owner's browser.
   { pattern: '/v1/chrome/attach', binding: OWN_SESSION, sessionBoundOnly: true },
   { pattern: '/v1/chrome/release', binding: OWN_SESSION, sessionBoundOnly: true },

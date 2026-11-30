@@ -26,9 +26,11 @@ import {
   parseGitAccount,
   repositoryAction,
   selectedGitAccount,
+  showGitAccountChoice,
   withGitAccount,
   withRepositoryAction,
 } from './repository-options';
+import { withRepositoryChoice } from './github-source';
 import { newWorkspaceReturnPath } from './source-param';
 import { useDebounce } from '../../hooks/use-debounce';
 import { useTranslations } from '../../i18n';
@@ -51,6 +53,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 /**
  * The repository fields on `/workspaces/new`: a git account manager, then the action.
+ *
+ * ## Off by default
+ *
+ * `GIT_ACCOUNT_CHOICE_ENABLED` is `false` since 2026-11-30: the form shows no
+ * git account control and creates a Kortix-managed repository, whatever
+ * `?source=` asked for. Only an instance without managed git shows the
+ * controls below (`showGitAccountChoice`), because there they are the only
+ * way to create. The operator-only managed import stays.
  *
  * ## Whose account, then what to do there
  *
@@ -109,23 +119,29 @@ export function AdvancedFields({
   const t = useTranslations('newWorkspace');
   const [addOpen, setAddOpen] = useState(false);
 
-  // Same cache key the account hub's Git tab and `connected-tab.tsx` use, so
-  // arriving here after connecting an account on either surface hits a warm
-  // cache instead of refetching.
-  const installationsQuery = useQuery({
-    queryKey: ['github-installations', accountId],
-    queryFn: () => listGitHubInstallations(accountId as string),
-    enabled: Boolean(accountId),
-    staleTime: 60_000,
-    retry: false,
-  });
-
   // Whether this instance can create a managed repository at all. Any
   // authenticated user may read it; the platform-admin status endpoint must
   // never be called from here.
   const managedQuery = useQuery({
     queryKey: MANAGED_GIT_BACKEND_KEY,
     queryFn: () => getManagedGitBackend(),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const choiceShown = showGitAccountChoice({
+    loading: managedQuery.isLoading,
+    configured: managedQuery.data?.configured ?? false,
+  });
+
+  // Same cache key the account hub's Git tab and `connected-tab.tsx` use, so
+  // arriving here after connecting an account on either surface hits a warm
+  // cache instead of refetching. Only read when the choice is on screen: a
+  // hidden choice has no use for the account's GitHub connections.
+  const installationsEnabled = Boolean(accountId) && choiceShown;
+  const installationsQuery = useQuery({
+    queryKey: ['github-installations', accountId],
+    queryFn: () => listGitHubInstallations(accountId as string),
+    enabled: installationsEnabled,
     staleTime: 60_000,
     retry: false,
   });
@@ -149,7 +165,11 @@ export function AdvancedFields({
     () => gitAccountOptions(connections, managedConfigured),
     [connections, managedConfigured],
   );
-  const optionsLoading = installationsQuery.isLoading || managedQuery.isLoading;
+  // `isFetched`, not `isLoading`: the installations read turns on only once
+  // the managed read lands, and the render that enables it must still count
+  // as loading, or the seed below runs on an empty list.
+  const optionsLoading =
+    managedQuery.isLoading || (installationsEnabled && !installationsQuery.isFetched);
   const selected = selectedGitAccount(options, state);
   const action = repositoryAction(state);
 
@@ -161,6 +181,14 @@ export function AdvancedFields({
   useEffect(() => {
     if (seeded.current || optionsLoading) return;
     seeded.current = true;
+    if (!choiceShown) {
+      // No choice on screen: the repository is Kortix managed, even when
+      // `?source=` (the GitHub setup round trip) named a GitHub source.
+      if (state.source !== 'managed') {
+        onChange(withRepositoryChoice(state, { kind: 'managed', installationId: null }));
+      }
+      return;
+    }
     const fallback = defaultGitAccount(options);
     // `managed` is already the initial state; only a connection is a change.
     if (!fallback || fallback.kind === 'managed') return;
@@ -197,99 +225,101 @@ export function AdvancedFields({
 
   return (
     <>
-      <div className="flex flex-col space-y-3">
-        <Label htmlFor="workspace-source">{t('repository.gitAccountLabel')}</Label>
-        {optionsLoading ? (
-          // The trigger's own shape (md: `h-10`, the field radius), so the
-          // Select lands in exactly the box that was holding its place — no
-          // spinner and no sentence that disappears a beat later.
-          <div
-            aria-busy="true"
-            aria-label={t('repository.loadingOptions')}
-            className="bg-muted h-10 w-full rounded-md motion-safe:animate-pulse"
-          />
-        ) : options.length === 0 ? (
-          // No connection AND no managed git: the only honest thing left is to
-          // say managed git is unavailable and offer to add a GitHub account.
-          <>
-            <p className="text-muted-foreground text-xs">{t('repository.managedUnavailable')}</p>
-            {accountId ? (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="w-fit gap-1.5"
-                onClick={() => setAddOpen(true)}
+      {choiceShown ? (
+        <div className="flex flex-col space-y-3">
+          <Label htmlFor="workspace-source">{t('repository.gitAccountLabel')}</Label>
+          {optionsLoading ? (
+            // The trigger's own shape (md: `h-10`, the field radius), so the
+            // Select lands in exactly the box that was holding its place — no
+            // spinner and no sentence that disappears a beat later.
+            <div
+              aria-busy="true"
+              aria-label={t('repository.loadingOptions')}
+              className="bg-muted h-10 w-full rounded-md motion-safe:animate-pulse"
+            />
+          ) : options.length === 0 ? (
+            // No connection AND no managed git: the only honest thing left is to
+            // say managed git is unavailable and offer to add a GitHub account.
+            <>
+              <p className="text-muted-foreground text-xs">{t('repository.managedUnavailable')}</p>
+              {accountId ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="w-fit gap-1.5"
+                  onClick={() => setAddOpen(true)}
+                >
+                  <Github className="size-4" />
+                  {t('repository.addGitHubAccount')}
+                </Button>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <Select
+                value={selected?.value ?? ''}
+                onValueChange={(value) => {
+                  // The last row is an action, not a choice: it opens the dialog
+                  // and leaves the picked account exactly as it was.
+                  if (value === ADD_ACCOUNT_VALUE) {
+                    setAddOpen(true);
+                    return;
+                  }
+                  const option = parseGitAccount(options, value);
+                  if (option) onChange(withGitAccount(state, option));
+                }}
               >
-                <Github className="size-4" />
-                {t('repository.addGitHubAccount')}
-              </Button>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <Select
-              value={selected?.value ?? ''}
-              onValueChange={(value) => {
-                // The last row is an action, not a choice: it opens the dialog
-                // and leaves the picked account exactly as it was.
-                if (value === ADD_ACCOUNT_VALUE) {
-                  setAddOpen(true);
-                  return;
-                }
-                const option = parseGitAccount(options, value);
-                if (option) onChange(withGitAccount(state, option));
-              }}
-            >
-              <SelectTrigger id="workspace-source" className="w-full" size="md">
-                <SelectValue placeholder={t('repository.selectGitAccount')} />
-              </SelectTrigger>
-              <SelectContent>
-                {options.map((option) => {
-                  const typeLabel = ownerTypeLabel(option);
-                  return (
-                    <SelectItem key={option.value} size="md" value={option.value}>
-                      <span className="flex items-baseline gap-2">
-                        <span>
-                          {option.kind === 'managed'
-                            ? t('repository.sources.managed.label')
-                            : githubInstallationLabel(option.ownerLogin)}
+                <SelectTrigger id="workspace-source" className="w-full" size="md">
+                  <SelectValue placeholder={t('repository.selectGitAccount')} />
+                </SelectTrigger>
+                <SelectContent>
+                  {options.map((option) => {
+                    const typeLabel = ownerTypeLabel(option);
+                    return (
+                      <SelectItem key={option.value} size="md" value={option.value}>
+                        <span className="flex items-baseline gap-2">
+                          <span>
+                            {option.kind === 'managed'
+                              ? t('repository.sources.managed.label')
+                              : githubInstallationLabel(option.ownerLogin)}
+                          </span>
+                          {typeLabel ? (
+                            <span className="text-muted-foreground text-xs">{typeLabel}</span>
+                          ) : null}
                         </span>
-                        {typeLabel ? (
-                          <span className="text-muted-foreground text-xs">{typeLabel}</span>
-                        ) : null}
-                      </span>
-                    </SelectItem>
-                  );
-                })}
-                {accountId ? (
-                  <>
-                    <SelectSeparator />
-                    <SelectItem size="md" value={ADD_ACCOUNT_VALUE}>
-                      <span className="flex items-center gap-2">
-                        <PlusIcon className="size-3.5" />
-                        {t('repository.addGitHubAccount')}
-                      </span>
-                    </SelectItem>
-                  </>
-                ) : null}
-              </SelectContent>
-            </Select>
-            {selected?.kind === 'managed' ? (
-              <p className="text-muted-foreground text-xs">
-                {t('repository.sources.managed.description')}
-                {/* GitHub installations are account-scoped: with no account
-                    to connect one to, say where GitHub connects instead of
-                    leaving a one-option list unexplained. */}
-                {noGitHubSourceAccount ? <> {t('repository.githubAfterCreate')}</> : null}
-              </p>
-            ) : null}
-            {installationsQuery.isError ? (
-              <p className="text-destructive text-xs">{t('repository.loadGitHubAccountsError')}</p>
-            ) : null}
-          </>
-        )}
-      </div>
+                      </SelectItem>
+                    );
+                  })}
+                  {accountId ? (
+                    <>
+                      <SelectSeparator />
+                      <SelectItem size="md" value={ADD_ACCOUNT_VALUE}>
+                        <span className="flex items-center gap-2">
+                          <PlusIcon className="size-3.5" />
+                          {t('repository.addGitHubAccount')}
+                        </span>
+                      </SelectItem>
+                    </>
+                  ) : null}
+                </SelectContent>
+              </Select>
+              {selected?.kind === 'managed' ? (
+                <p className="text-muted-foreground text-xs">
+                  {t('repository.sources.managed.description')}
+                  {/* GitHub installations are account-scoped: with no account
+                      to connect one to, say where GitHub connects instead of
+                      leaving a one-option list unexplained. */}
+                  {noGitHubSourceAccount ? <> {t('repository.githubAfterCreate')}</> : null}
+                </p>
+              ) : null}
+              {installationsQuery.isError ? (
+                <p className="text-destructive text-xs">{t('repository.loadGitHubAccountsError')}</p>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
 
       {selected?.kind === 'github' ? (
         <div className="flex flex-col space-y-3">

@@ -25,6 +25,9 @@ export {
 // A My Kortix session's grant, with the list a person allowed a colleague (consumed by platform/services/session-sandbox).
 export { myKortixSessionGrant } from './lib/colleague-access';
 
+// A session's repository access, decided again from the current kortix.yaml (consumed by config-releases/routes).
+export { refreshSessionRepositoryAccess } from './lib/session-repository-access';
+
 // Idle sessions off a fallback model (consumed by worker/jobs/session-model-fallback).
 export { revertIdleSessionFallbacks } from './lib/session-model-fallback-revert';
 
@@ -97,7 +100,7 @@ export {
 export { extractAgents, grantsByAgent, loadProjectAgents } from './agents';
 export { mentionTokens } from './lib/mentions';
 export { resolveAndAuthorizeAgentAs } from './lib/agent-access';
-export { isSpawnAncestor, loadVisibleSession } from './lib/session-visibility';
+export { isSpawnAncestor, loadVisibleSession, sessionTokenMayMessage } from './lib/session-visibility';
 export { sessionHoldsLiveTurn } from './session-lifecycle/inbox-admission';
 // Does a sandbox's runtime keep a prompt's message id (consumed by the sandbox proxy's wire-id placement).
 export { sandboxKeepsMessageIds } from './session-lifecycle/inbox-admission';

@@ -6,6 +6,7 @@ import { projectRoleGrants } from '../../iam/read-models';
 import { ACCOUNT_ACTIONS, assertAuthorized, authorize, listAccessible } from '../../iam';
 import { actorOf } from '../../iam/actor';
 import { setContextField } from '../../lib/request-context';
+import { analyticsSource } from '../../middleware/analytics-source';
 import { supabaseAuth } from '../../middleware/auth';
 import { auth, errors, json, lenientBody } from '../../openapi';
 import { db } from '../../shared/db';
@@ -55,6 +56,12 @@ import { projectsView } from '../../workspaces/rows';
  * a caller (either route) can still 403 before any provisioning work starts.
  */
 async function buildProvisionContext(c: Context): Promise<{ result: ProvisionResult } | { ctx: ProvisionContext }> {
+  const built = await provisionContextOf(c);
+  if ('ctx' in built) built.ctx.source = analyticsSource(c);
+  return built;
+}
+
+async function provisionContextOf(c: Context): Promise<{ result: ProvisionResult } | { ctx: ProvisionContext }> {
   let body = await readJsonObject(c);
   const caller = newWorkspaceCallerOf(c);
   const newWorkspace = async () => {

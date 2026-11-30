@@ -36,14 +36,22 @@ printf '%s' "$VALUE" | kortix secrets set BILLING_API_TOKEN=- --scope connector
 - `connector`: kept server-side, spent only by a connector.
 - An agent stores `runtime` and `connector` secrets only. Network
   enforcement, host lists and LLM gateway keys are for people (`403`).
+- A network-enforced secret reaches an agent whose `secrets` list names it.
+  `secrets: all` withholds it, except for My Kortix, which receives every
+  secret its person can use. `kortix secrets ls` names a withheld one.
 
 ## Mint a secret link
 
 ```sh
 kortix secrets request APOLLO_API_KEY SMARTLEAD_API_KEY --scope runtime     # your code reads them (the default)
 kortix secrets request BILLING_API_TOKEN --scope connector                  # only a connector spends it
+kortix secrets request DEEPSEEK_API_KEY --scope provider                    # a model provider key for the LLM gateway
 ```
 
+- `provider` saves a model provider key (names: `kortix providers ls --catalog`)
+  under Models → Providers, for the LLM gateway (`kortix providers ls` lists it).
+  A provider key on a `runtime` or `connector` link is a workspace secret the
+  gateway never reads: the mint answer's `notice` says so.
 - One link asks for several keys. Ask for everything in one message.
 - A link lasts 7 days (`--expires <minutes>`, at most 30 days) and sets only its names.
 - Every call makes a new link. A looping task (trigger, retry) records the

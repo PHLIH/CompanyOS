@@ -239,7 +239,7 @@ describe('kortix_connectors', () => {
 
   // QualiLoop on dev: connect before add answered "not a supported connect connector" (17 calls).
   test('connect on a connector the workspace has not added says to add it first', async () => {
-    fakeKortix(`'connectors connect gmail --owner me') echo '{"kortix_error":{"kind":"failed","status":404,"message":"not a supported connect connector"}}' >&2; exit 1 ;;`)
+    fakeKortix(`'connectors connect gmail --owner me --json') echo '{"kortix_error":{"kind":"failed","status":404,"message":"not a supported connect connector"}}' >&2; exit 1 ;;`)
     const result = await run('kortix_connectors', { action: 'connect', slug: 'gmail' })
     expect(result.card.title).toBe('gmail is not added yet')
     expect(result.error?.message).toContain('Add it first')
@@ -291,28 +291,46 @@ describe('kortix_connectors', () => {
   })
 
   test('connect: the sign-in link is the card action and the person must act', async () => {
-    fakeKortix(`'connectors connect gmail --owner me') echo 'Open this link to sign in: https://auth.example.com/connect?x=1' ;;`)
+    fakeKortix(`'connectors connect gmail --owner me --json') echo '{"provider":"composio","slug":"gmail","url":"https://auth.example.com/connect?x=1","connected":false}' ;;`)
     const result = await run('kortix_connectors', { action: 'connect', slug: 'gmail' })
     expect(result.card.status).toBe('needs_you')
     expect(result.card.links).toEqual([{ label: 'Sign in', href: 'https://auth.example.com/connect?x=1' }])
   })
 
+  // A connector declared `auth: api_key` minted an OAuth authorize URL its server refused (2026-11-25).
+  test('connect on a key-based connector asks for the key with a secret link, never a sign-in', async () => {
+    fakeKortix(`'connectors connect acme --owner me --json') echo '{"provider":"mcp","slug":"acme","url":null,"connected":false,"needs_credential":true,"auth_type":"api_key","next":["kortix secrets request ACME_API_KEY --scope connector","kortix connectors secret acme ACME_API_KEY"]}' ;;`)
+    const result = await run('kortix_connectors', { action: 'connect', slug: 'acme' })
+    expect(result.card.title).toBe('acme takes a key, not a sign-in')
+    expect(result.card.status).toBe('needs_you')
+    expect(result.card.subtitle).toContain('names: ["ACME_API_KEY"], for_connector: true')
+    expect(result.card.subtitle).toContain('kortix connectors secret acme ACME_API_KEY')
+    expect(result.card.links?.some((link) => link.label === 'Sign in')).toBe(false)
+  })
+
+  test('connect that answers with no link and no connection is not reported ready', async () => {
+    fakeKortix(`'connectors connect acme --owner me --json') echo '{"provider":"mcp","slug":"acme","url":null,"connected":false,"is_no_auth":false}' ;;`)
+    const result = await run('kortix_connectors', { action: 'connect', slug: 'acme' })
+    expect(result.ok).toBe(false)
+    expect(result.card.title).toBe('No sign-in link for acme')
+  })
+
   // An e2e run on dev: "watch my Gmail" posted a private card, then a shared
   // one, because a trigger runs only on the workspace's shared sign-in.
   test('connect for a trigger mints ONE shared sign-in, never a private one first', async () => {
-    fakeKortix(`'connectors connect gmail --owner project') echo 'Open this link to sign in: https://auth.example.com/connect?shared=1' ;;`)
+    fakeKortix(`'connectors connect gmail --owner project --json') echo '{"provider":"composio","slug":"gmail","url":"https://auth.example.com/connect?shared=1","connected":false}' ;;`)
     const result = await run('kortix_connectors', { action: 'connect', slug: 'gmail', for_trigger: true })
     expect(result.card.subtitle).toBe('Everyone in the workspace will use this sign-in, so triggers can run on it.')
     expect(result.card.links).toEqual([{ label: 'Sign in', href: 'https://auth.example.com/connect?shared=1' }])
-    expect(argvs()).toEqual(['connectors connect gmail --owner project'])
+    expect(argvs()).toEqual(['connectors connect gmail --owner project --json'])
   })
 
   test('connect for a trigger that the person may not share is refused, with no private card', async () => {
-    fakeKortix(`'connectors connect gmail --owner project') echo '{"kortix_error":{"kind":"denied","message":"forbidden","status":403}}' >&2; exit 1 ;;
+    fakeKortix(`'connectors connect gmail --owner project --json') echo '{"kortix_error":{"kind":"denied","message":"forbidden","status":403}}' >&2; exit 1 ;;
   ${ROSTER}`)
     const result = await run('kortix_connectors', { action: 'connect', slug: 'gmail', for_trigger: true })
     expect(result.card.status).toBe('denied')
-    expect(argvs().filter((line) => line.startsWith('connectors connect'))).toEqual(['connectors connect gmail --owner project'])
+    expect(argvs().filter((line) => line.startsWith('connectors connect'))).toEqual(['connectors connect gmail --owner project --json'])
   })
 })
 

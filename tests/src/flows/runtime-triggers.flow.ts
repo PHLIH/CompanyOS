@@ -150,10 +150,28 @@ flow(
         if (!listed.stdout.includes(loopId) || !listed.stdout.includes(crId)) throw new Error(`ls lacks a row: ${listed.stdout.slice(0, 600)}`);
       });
 
+      await ctx.step('`kortix triggers info <runtime id>` shows the runtime trigger, not "No trigger"', async () => {
+        const env = { KORTIX_TOKEN: session.secret, KORTIX_API_URL: ctx.env.apiUrl, KORTIX_PROJECT_ID: project.id, KORTIX_SESSION_ID: session.sessionId };
+        const json = await sandbox.run(['triggers', 'info', crId, '--json'], { env });
+        if (json.exitCode !== 0) throw new Error(`info --json exit ${json.exitCode}: ${json.all.slice(0, 600)}`);
+        const row = JSON.parse(json.stdout) as TriggerRow;
+        if (row.id !== crId || row.origin !== 'runtime' || row.source.type !== 'change_request' || row.target.kind !== 'session') {
+          throw new Error(`info --json row wrong: ${json.stdout.slice(0, 600)}`);
+        }
+        const text = await sandbox.run(['triggers', 'info', crId], { env });
+        if (text.exitCode !== 0 || !text.stdout.includes(`${crId}, runtime`) || !text.stdout.includes('paused')) {
+          throw new Error(`info text wrong (${text.exitCode}): ${text.all.slice(0, 600)}`);
+        }
+      });
+
       await ctx.step('delete → 200 and gone; ANON → 401', async () => {
         (await owner.del(ONE, { params: { ...params, id: crId } })).status(200).body().has('$.ok', true);
         const rows = (await owner.get(ALL, { params })).json<{ triggers: TriggerRow[] }>().triggers;
         if (rows.some((a) => a.id === crId)) throw new Error('delete did not remove the runtime trigger');
+        const gone = await sandbox.run(['triggers', 'info', crId], {
+          env: { KORTIX_TOKEN: session.secret, KORTIX_API_URL: ctx.env.apiUrl, KORTIX_PROJECT_ID: project.id, KORTIX_SESSION_ID: session.sessionId },
+        });
+        if (gone.exitCode !== 1 || !gone.stderr.includes(`No runtime trigger "${crId}"`)) throw new Error(`info after delete: ${gone.all.slice(0, 400)}`);
         (await ctx.client.as(ctx.P.ANON).get(ALL, { params })).status(401);
       });
     } finally {

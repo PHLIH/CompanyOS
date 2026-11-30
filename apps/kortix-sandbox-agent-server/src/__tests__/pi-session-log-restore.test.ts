@@ -232,6 +232,26 @@ describe('the next request after a restore equals modelView (the 7 golden fixtur
     }
   }, 60_000)
 
+  test('saved model overrides survive repeated daemon stop/start with an unchanged boot model', async () => {
+    const box = freshBox('sess-pi-stopped-model')
+    const service = box.service()
+    await service.lifecycle.start()
+    for (const modelID of ['other-model', MODEL_ID, 'other-model']) {
+      await service.lifecycle.stop()
+      await service.lifecycle.start()
+      const runtime = service.runtime()!
+      model.script([{ text: 'saved model applied' }])
+      const before = model.bodies.length
+      expect(await runtime.admit({
+        text: 'Use the saved session model', files: [],
+        model: { providerID: 'kortix', modelID },
+      }).done).toBe('completed')
+      expect(runtime.selectedModel()?.modelID).toBe(modelID)
+      expect(model.bodies).toHaveLength(before + 1)
+      expect(model.bodies[before]).toMatchObject({ model: modelID })
+    }
+  }, 60_000)
+
   test('reasoning (P7.3): a live model switch drops the first model\'s reasoning; back on the first model it returns as reasoning', async () => {
     const OTHER = 'other-model'
     const rt = await freshBox('sess-pi-model-switch').start()

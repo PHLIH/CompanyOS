@@ -87,17 +87,11 @@ Run the next commands from inside the clone. Outside it, commands use your defau
 </Tab>
 <Tab title="Web app">
 
-Open **Create a workspace** in the web app (`/new`). Type a **Workspace name**. With more than one account, pick the **Account**. Choose the repository under **Git account**:
+Open **Create a workspace** in the web app (`/new`). Type a **Workspace name** and click **Create workspace**. Kortix creates and manages a private repository for the workspace.
 
-| Choice | Result |
-| --- | --- |
-| **Kortix managed** | Kortix creates and manages a private repository. |
-| A GitHub account, **Create a new repository** | Kortix creates a private repository in that GitHub account. |
-| A GitHub account, **Import an existing repository** | Kortix links a repository you already have. It keeps its own files. |
+To put a workspace on a GitHub repository, run `kortix ship` (the CLI tab), or move the workspace later: [Replace the repository](#replace-the-repository).
 
-Click **Create workspace**. To work on it from a terminal, run `kortix workspaces clone`.
-
-An imported repository with no `kortix.yaml` runs no agent yet. Its workspace page shows **Copy setup prompt**: see [Set up an existing repository](#set-up-an-existing-repository).
+To work on it from a terminal, run `kortix workspaces clone`.
 
 </Tab>
 </Tabs>
@@ -274,10 +268,10 @@ A workspace has one of two kinds of repository. Both work the same way after the
 
 | Kind | What it is | How you get it |
 | --- | --- | --- |
-| Managed | Kortix creates and manages a private repository. You need no GitHub account. | Pick **Kortix managed** under **Git account** when you create a workspace. Or run `kortix ship` in a folder with no `origin` remote, or `kortix ship --origin managed`. |
-| GitHub | A repository in your GitHub account or organization. Kortix reaches it through the Kortix GitHub App, which you install under **Workspace settings** → **Git**, or through a GitHub token. | Pick a GitHub account under **Git account**, then **Create a new repository** or **Import an existing repository**. Or run `kortix ship` in a folder whose `origin` is on GitHub. |
+| Managed | Kortix creates and manages a private repository. You need no GitHub account. | Create a workspace in the web app: every new workspace gets a managed repository. Or run `kortix ship` in a folder with no `origin` remote, or `kortix ship --origin managed`. |
+| GitHub | A repository in your GitHub account or organization. Kortix reaches it through the Kortix GitHub App, which you install under **Workspace settings** → **Git**, or through a GitHub token. | Run `kortix ship` in a folder whose `origin` is on GitHub. Or move a workspace to GitHub: [Replace the repository](#replace-the-repository). |
 
-On a self-hosted instance, a platform admin sets up managed repositories in the admin console. `GET /v1/workspaces/managed-git/status` returns `configured: false` until then, and the new-workspace form says "Kortix-managed repositories are not available on this instance." See [Self-hosting](/docs/developers#self-hosting).
+On a self-hosted instance, a platform admin sets up managed repositories in the admin console. `GET /v1/workspaces/managed-git/status` returns `configured: false` until then, and the new-workspace form says "Kortix-managed repositories are not available on this instance." and asks for a GitHub account under **Git account** instead. See [Self-hosting](/docs/developers#self-hosting).
 
 #### The git origin
 
@@ -520,7 +514,9 @@ A session may read the repository only when two grants hold:
 
 Otherwise, repository calls answer `403` `session_repository_access_denied`, and the session's config release compiles only the session's own agent.
 
-Inside the sandbox, the branch is `$KORTIX_BRANCH_NAME`. The agent commits there and runs `git push origin HEAD`. The Git proxy accepts a push only to the session's own branch. [Inside a session sandbox](/docs/developers#inside-a-session-sandbox) lists the other variables.
+A running session follows the current `kortix.yaml` on the default branch. Merge `project.gitops.read` into the agent's `kortix_permissions`, and the same session can push and open a change request: no new session and no restart. The session's next repository call, its next box start and its next config reload decide its access again. The session token's own grant is renewed before every prompt. A grant you take back stops the session's repository calls the same way.
+
+Inside the sandbox, the branch is `$KORTIX_BRANCH_NAME`. The agent commits there and runs `git push origin HEAD`. The Git proxy accepts a push only to the session's own branch. A checkout on another branch (for example `main`, kept on the session's volume) pushes with `git push origin HEAD:$KORTIX_BRANCH_NAME`. [Inside a session sandbox](/docs/developers#inside-a-session-sandbox) lists the other variables.
 
 A pushed branch stays in the repository after the session stops and after the session is deleted. `/workspace` holds this session's files, kept for the life of the session. Work the agent did not push is gone when the session is deleted. See [Computers](/docs/guide#computers).
 
@@ -1131,7 +1127,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 - **Three keys are open by default:** `tools` is `"*"` (`kortix validate` warns when an agent omits it), `permission` is `allow`, and `codemode` is `on`.
 - **No session gets a checkout.** `/workspace` starts empty. An agent that reads or changes the repository runs `kortix workspaces clone`, and needs `project.gitops.read` in `kortix_permissions`.
 - **Names must exist.** A listed skill, command, extension, subagent or tool that is not registered or built in is an error.
-- **`secrets` reaches the sandbox.** A granted secret is an environment variable or a network-enforced secret in the agent's sandbox. Model logins, connector and git credentials stay with Kortix services: the agent's model and connector settings decide their use.
+- **`secrets` reaches the sandbox.** A granted secret is an environment variable or a network-enforced secret in the agent's sandbox. A network-enforced secret reaches an agent whose `secrets` list names it; `secrets: all` withholds it. My Kortix is the exception: it receives every secret its person can use, network-enforced ones included. Model logins, connector and git credentials stay with Kortix services: the agent's model and connector settings decide their use.
 - **Built in, with no entry.** The Kortix skills: `kortix-cli`, `kortix-memory` and the other `kortix-*` skills. The Kortix tools: `web_search`, `image_search`, `image_gen`, `scrape_webpage`, `show`. See [Kortix tools](/docs/developers#kortix-tools). The built-in tools: `bash`, `read`, `write`, `edit`, `glob`, `grep`, `question`, `task`. An agent loads a Kortix skill only when its `skills` grant names it or is `"*"`.
 - **My Kortix runs only when the file turns it on.** `builtin_agents: { my_kortix: true }` turns it on, and the starter sets it. No key, `false`, or a file Kortix cannot read leaves it off. With it off, a request for the agent `mykortix` returns `409 builtin_agent_disabled`.
 - **Which agent a session runs.** A session or trigger that names no agent runs `default_agent`. With My Kortix on and no `default_agent`, it runs My Kortix. A colleague My Kortix starts without naming an agent (an inline agent, `general`, a fork) runs as My Kortix, with My Kortix's own access and its own instructions. Any other session My Kortix starts names its agent: a create that names none is refused with 400 `AGENT_REQUIRED` and the agents to name, whatever `default_agent` is. Nothing picks an agent for it. A create that names My Kortix without inline instructions is refused with 400 `META_AGENT_RECURSION`. Both refusals carry `agents`, the project agents to name, and a message that names the fix: `agent_name` in the API, `--agent <name>` in `kortix sessions new`. `kortix doctor` run from a My Kortix session retries its test session once with the first agent listed. The starter manifest sets `builtin_agents.my_kortix: true`, `default_agent: mykortix` and one workspace agent, `worker`, so a new workspace runs My Kortix, and My Kortix hands project work to `worker` by name. A workspace made before `worker` existed keeps its `kortix` agent.
@@ -1301,7 +1297,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `run` | map | required | What a fire runs: an agent turn, or a call to an App. `prompt` is required unless `app` is set or the agent is a program agent (`agents.<name>.run`), whose input defaults to the payload. |
 | `run.agent` | string | `default_agent`. A program agent (`agents.<name>.run`) runs its command with the prompt as input | A declared agent. |
 | `run.prompt` | string | — | The first message of the run, as a template over the fire payload. `{{ body.order.id }}` is one value (an object renders as JSON); `{{ payload }}` is the whole payload as JSON. Roots: `trigger` and `fired_at` always; `body` and `headers` for a webhook; `event` for an event or App trigger; `change_request` for a change request; `source`, `actor` and `message` for a manual fire. A program agent reads the rendered prompt on stdin; omitted, it reads the whole payload as JSON. Required unless `run.app` is set or the agent is a program agent. |
-| `run.session` | `fresh`, `reuse`, `pinned`, `keyed` | `fresh` | `fresh`: a new session for each fire. `reuse`: the last session this trigger created, or a new one when none can continue. `pinned`: the session `run.session_id`. `keyed`: one session for each value of `run.session_key`. |
+| `run.session` | `fresh`, `reuse`, `pinned`, `keyed` | `fresh` | `fresh`: a new session for each fire. `reuse`: the last session this trigger created, or a new one when none can continue. `pinned`: the session `run.session_id` only; when it failed or was deleted the run fails and no other session gets the prompt. `keyed`: one session for each value of `run.session_key`. |
 | `run.session_key` | string | — | With `keyed`: a template over the payload, such as `"{{ body.chat_id }}"`. A key that renders empty runs `fresh`. |
 | `run.session_id` | string | — | The session to run in. Required with `pinned`. |
 | `run.model` | string | the agent's model | `provider/model`. |
@@ -1338,7 +1334,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `base_url` | string | — | `http`: the base URL. Required. |
 | `transport` | `http`, `sse` | `http` | `mcp` only. |
 | `spec` | string | — | `openapi` and `postman`: the spec URL or repository path. Without it the connector does not load. |
-| `authorization_strategy` | `project`, `user` | `project` | `project`: the connector's accounts belong to the project. `user`: each person connects their own account. |
+| `authorization_strategy` | `project`, `user` | `project` | Deprecated: Kortix ignores this key. Each account has its own owner: `kortix connectors connect <slug> --owner me` connects a private account, `--owner workspace` a shared one. `kortix connectors ls` reports `user` only when every account of the connector is private. |
 | `sensitive` | boolean | `false` | `true`: a call that no rule matches needs approval, reads included. |
 | `auth` | map | — | How Kortix sends the credential. The credential lives in Kortix, never in this file. |
 | `auth.type` | `bearer`, `basic`, `custom`, `api_key`, `oauth1`, `hmac`, `aws_sigv4`, `mtls`, `none` | required | `oauth1` works on `openapi`, `postman` and `http` only. |
@@ -1477,7 +1473,8 @@ An `allow` entry is a domain (`api.example.com`), a wildcard for its subdomains 
 - Kortix's own hosts stay reachable under every policy: the API (with it the `kortix` CLI, git and the secrets relay), the model gateway and the stores a sandbox boots from.
 - A domain covers ports 80 and 443, matched by the TLS SNI or the HTTP `Host`. Any other port, SSH included, needs an address or a range: clone over HTTPS.
 - IPv6, UDP and QUIC are refused under `allow` and `deny`.
-- A blocked HTTPS connection closes without a reply. A blocked HTTP request returns `403` with `X-Platinum-Egress: blocked`.
+- Under `allow`, only the allowed names resolve: another name fails with `Could not resolve host`, and DNS cannot carry data out. A host allowed only by address is reached by that address.
+- A blocked address closes without a reply or times out. A blocked HTTP request to an allowed address returns `403` with `X-Platinum-Egress: blocked`.
 - `kortix sessions network <session-id>` and `GET /v1/workspaces/:id/sessions/:sessionId/network` show a session's policy and every destination it was refused: host or address, port, protocol and count, never a path or a body. The agent's system prompt states the policy, so a refusal reads as the policy and not as an outage.
 - A restricted network runs on Platinum only. On another provider the session does not start (`[network-policy]`); it never falls back to open internet.
 - A merged change applies at once: every running sandbox of the workspace takes the new policy, and a stopped one takes it before it runs again.
@@ -6059,7 +6056,7 @@ const { applied_live, push_failed } = await s.changeModel('glm-5.3-flash');
 - `changeModel()` reconfigures pi without restarting. A running turn finishes on its current model.
 - `applied_live: true`: the running session took the model now. `false`: it applies at the next start.
 - `push_failed: true`: the model is stored, but the running runtime still uses the old one.
-- On a `stopped`, `failed` or `completed` session it returns `409` `SESSION_NOT_RUNNING`. Only the session owner or a workspace manager may call it; anyone else gets `403`.
+- A `stopped`, `failed` or `completed` session takes the model too: it applies at the next start. A deleted session returns `409` `SESSION_DELETED`; restore it first. Only the session owner or a workspace manager may call it; anyone else gets `403`.
 - The Kortix web and mobile apps open a session on its saved model. A model set at create or with `changeModel()` is the model their next message uses, unless the person picks another model in that session. `sessionModelCandidates()` from `@kortix/sdk` is the same ranking.
 
 A refused `restore()` throws an `ApiError` with `code` `session_not_deleted`, `session_sandbox_removal_pending` (retry in a minute) or `session_purged`. A refused `recover()` throws `session_not_lost`, `session_transcript_missing`, `session_sandbox_removal_pending` or `session_log_restore_off`.

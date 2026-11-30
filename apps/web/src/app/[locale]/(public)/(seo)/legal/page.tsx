@@ -12,7 +12,7 @@ import { Fragment, Suspense, useState, type ReactNode } from 'react';
 
 import { TERMS_LAST_UPDATED, TERMS_OF_SERVICE } from './terms-of-service';
 
-const LEGAL_LAST_UPDATED = 'November 23, 2026';
+const LEGAL_LAST_UPDATED = 'November 30, 2026';
 
 type LegalTab = 'imprint' | 'terms' | 'privacy';
 
@@ -310,7 +310,9 @@ function PrivacyPolicy() {
           button and menu names. It shows how you use a page, not what you or your workspace wrote.
           We use replays to find the places where the product is hard to use, and PostHog deletes
           them after 30 days. If you reject analytics in the cookie banner, we do not record your
-          visits. On our marketing website we also use Vercel Analytics and, through Google Tag
+          visits. Our mobile apps send PostHog which screens you open, when the app opens and when
+          you sign in, with the same random account identifier. The apps keep no analytics
+          identifier on your device and record no session replays. On our marketing website we also use Vercel Analytics and, through Google Tag
           Manager, advertising and measurement tags. A cookie banner asks for your consent before we
           set non-essential cookies where the law requires consent, and you can change your choice
           there at any time. We do not load advertising tags on signed-in pages of the Services.

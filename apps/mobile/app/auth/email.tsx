@@ -44,6 +44,7 @@ import { useAuthContext, useLanguage } from '@/contexts';
 import { magicLinkEnabled, passwordEnabled, type AuthMethod } from '@/lib/auth/auth-config';
 import { emailRequiresSso } from '@/lib/auth/sso-required';
 import { log } from '@/lib/logger';
+import { analytics } from '@/lib/analytics';
 
 /**
  * Email and password sit in one settings group (Jay, 2026-10-08): each field is
@@ -264,6 +265,8 @@ export default function EmailAuthScreen() {
       }
       setVerifying(true);
       clearMessages();
+      // The app may have restarted since the code was sent: this launch finishes the sign-in.
+      analytics.authStarted('email');
       try {
         const { data, error } = await supabase.auth.verifyOtp({
           email: (sentEmail ?? email).trim().toLowerCase(),

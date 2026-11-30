@@ -29,6 +29,10 @@ let createAnswer: Record<string, unknown> = { id: 'sbx_new', state: 'running' };
 
 mock.module('../../shared/platinum', () => ({
   isPlatinumConfigured: () => true,
+  // The file reads of the App diagnosis (`platinum.ts`): never reached here.
+  platinumFetch: async () => {
+    throw new Error('unexpected Platinum file request');
+  },
   platinumJsonResponse: async () => {
     throw new Error('unexpected Platinum materialization request');
   },

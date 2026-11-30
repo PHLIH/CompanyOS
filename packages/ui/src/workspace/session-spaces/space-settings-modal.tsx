@@ -24,6 +24,9 @@ import { SpaceIconBare, spaceIconValue } from './space-icon';
 import { SpaceMemoryPane } from './space-memory-pane';
 import { SpaceSharePanel } from './space-share-modal';
 
+/** Where a space's files mount in its sessions: a path, not copy. */
+const SPACE_DRIVE_PATH = '/drives/space';
+
 /** The API's limits (`SESSION_GROUP_NAME_MAX`, `SESSION_GROUP_DESCRIPTION_MAX`, `SESSION_GROUP_INSTRUCTIONS_MAX`). */
 const NAME_MAX = 80;
 const DESCRIPTION_MAX = 2000;
@@ -216,7 +219,7 @@ export function SpaceSettingsModal({
                 <h2 ref={titleRef} tabIndex={-1} className="text-foreground min-w-0 flex-1 truncate text-sm font-medium outline-none">
                   {paneTitle}
                 </h2>
-                {shown === 'files' ? <span className="text-muted-foreground hidden font-mono text-xs sm:inline">/drives/space</span> : null}
+                {shown === 'files' ? <span className="text-muted-foreground hidden font-mono text-xs sm:inline">{SPACE_DRIVE_PATH}</span> : null}
                 <Hint label={tSpaces('cancel')}>
                   <ModalClose asChild>
                     <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground -mr-2 shrink-0" aria-label={tSpaces('cancel')} disabled={pending}>
