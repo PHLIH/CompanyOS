@@ -29,9 +29,8 @@ import { app } from '../index';
 import { invalidateSessionOversight } from '../iam/session-oversight';
 import { loadSessionAccessRows, mayPromptSessions, maySeeSessions } from '../notifications/access';
 import { markInboxRead } from '../notifications/inbox-read';
-import { findForkSourceSpace, findSessionSpace, inheritedPrivateSpace, updateChannel } from '../projects/lib/project-spaces';
+import { findSessionSpace, privateChannelSource, updateChannel } from '../projects/lib/project-spaces';
 import { spaceAccessFor } from '../shared/space-access';
-import { resolveTriggerSpace } from '../projects/lib/trigger-space';
 import { createAccountToken } from '../repositories/account-tokens';
 import { applyAdminOverride } from '../billing/services/account-write-owner';
 import { recordAuditEvent, flushAuditEvents } from '../shared/audit';
@@ -354,16 +353,16 @@ describe('threads of P', () => {
     }
   });
 
-  test('the session list, space_id filter and q search hold no P thread for bob or a manager; alice gets them', async () => {
+  test('the session list and q search hold no P thread for bob or a manager; alice gets them', async () => {
     for (const key of [keys.bob, keys.manager]) {
-      expect(await listIds(key, `?space_id=${P}`)).toEqual([]);
       expect(await listIds(key, `?q=${WORD}`)).toEqual([]);
       const all = await listIds(key);
       for (const id of [THREAD, SIBLING, TRIGGER_RUN, ARCHIVED_THREAD]) expect(all).not.toContain(id);
     }
     expect((await listIds(keys.manager, '?scope=project')).some((id: string) => [THREAD, SIBLING, TRIGGER_RUN].includes(id as typeof THREAD))).toBe(false);
     expect(await listIds(keys.alice, `?q=${WORD}`)).toEqual([THREAD]);
-    expect((await listIds(keys.alice, `?space_id=${P}`)).sort()).toEqual([THREAD, SIBLING].sort());
+    const aliceAll = await listIds(keys.alice);
+    for (const id of [THREAD, SIBLING]) expect(aliceAll).toContain(id);
   });
 
   test('the #general thread token lists no P thread; the P thread token lists its siblings', async () => {
@@ -374,40 +373,27 @@ describe('threads of P', () => {
     expect((await req('GET', `/sessions/${SIBLING}`, keys.pToken)).status).toBe(200);
   });
 
-  test('S5 (filing): a new thread or fork lands in P only for its members and its own thread token', async () => {
+  test('P is found only for its members and its own thread token', async () => {
     const access = (userId: string, bound: string | null) => spaceAccessFor(PROJECT, userId, bound);
     expect(await findSessionSpace(PROJECT, P, await access(BOB, null))).toBeNull();
     expect(await findSessionSpace(PROJECT, P, await access(MANAGER, null))).toBeNull();
     expect(await findSessionSpace(PROJECT, P, await access(ALICE, GENERAL_THREAD))).toBeNull();
     expect((await findSessionSpace(PROJECT, P, await access(ALICE, null)))?.spaceId).toBe(P);
     expect((await findSessionSpace(PROJECT, P, await access(ALICE, THREAD)))?.spaceId).toBe(P);
-    expect(await findForkSourceSpace(PROJECT, THREAD, await access(BOB, null))).toBeNull();
-    expect((await findForkSourceSpace(PROJECT, THREAD, await access(ALICE, null)))?.space.spaceId).toBe(P);
   });
 
-  test('a fork or child (bound or body parent) of a P thread stays in P, a different space_id is 400, and a caller outside P (oversight included) gets 404', async () => {
+  test('a fork or child (bound or body parent) of an old P thread is private; a caller outside P (oversight included) gets 404', async () => {
     const as = async (userId: string, bound: string | null) => spaceAccessFor(PROJECT, userId, bound);
-    // A member's fork lands in P.
-    expect(await inheritedPrivateSpace(PROJECT, { forkFromSessionId: THREAD, parentSessionId: null, bodyParentSessionId: undefined, requestedSpaceId: undefined }, await as(ALICE, null)))
-      .toEqual({ spaceId: P });
-    // Asked into #general: refused, never filed elsewhere with the transcript.
-    const elsewhere = await inheritedPrivateSpace(PROJECT, { forkFromSessionId: THREAD, parentSessionId: null, bodyParentSessionId: undefined, requestedSpaceId: general }, await as(ALICE, null));
-    expect('error' in elsewhere! && elsewhere.error).toMatchObject({ status: 400, body: { code: 'private_channel_fork' } });
+    // A member's fork, a P thread's child, a person's parent_session_id: the source's channel.
+    expect(await privateChannelSource(PROJECT, [THREAD], await as(ALICE, null))).toEqual({ spaceId: P });
+    expect(await privateChannelSource(PROJECT, [undefined, THREAD], await as(ALICE, THREAD))).toEqual({ spaceId: P });
     // The oversight owner and a manager outside P: 404.
     for (const userId of [OWNER, MANAGER]) {
-      const res = await inheritedPrivateSpace(PROJECT, { forkFromSessionId: THREAD, parentSessionId: null, bodyParentSessionId: undefined, requestedSpaceId: undefined }, await as(userId, null));
-      expect('error' in res! && res.error.status).toBe(404);
+      const res = await privateChannelSource(PROJECT, [THREAD], await as(userId, null));
+      expect(res && 'error' in res && res.error.status).toBe(404);
     }
-    // A P thread's token spawning a child into #general: refused.
-    const child = await inheritedPrivateSpace(PROJECT, { forkFromSessionId: undefined, parentSessionId: THREAD, bodyParentSessionId: undefined, requestedSpaceId: general }, await as(ALICE, THREAD));
-    expect('error' in child! && child.error.status).toBe(400);
-    // a person's parent_session_id pointing at a P thread: same rule.
-    const humanChild = await inheritedPrivateSpace(PROJECT, { forkFromSessionId: undefined, parentSessionId: null, bodyParentSessionId: THREAD, requestedSpaceId: general }, await as(ALICE, null));
-    expect('error' in humanChild! && humanChild.error.status).toBe(400);
-    expect(await inheritedPrivateSpace(PROJECT, { forkFromSessionId: undefined, parentSessionId: null, bodyParentSessionId: THREAD, requestedSpaceId: undefined }, await as(ALICE, null)))
-      .toEqual({ spaceId: P });
     // A public source decides nothing.
-    expect(await inheritedPrivateSpace(PROJECT, { forkFromSessionId: GENERAL_THREAD, parentSessionId: null, bodyParentSessionId: undefined, requestedSpaceId: undefined }, await as(BOB, null))).toBeNull();
+    expect(await privateChannelSource(PROJECT, [GENERAL_THREAD], await as(BOB, null))).toBeNull();
   });
 
   test('a P thread\'s own agent token cannot mint a public share link of it; that is a person\'s decision', async () => {
@@ -487,13 +473,6 @@ describe('notifications, triggers, removal', () => {
     expect((await mayPromptSessions(OWNER, ACCOUNT, [THREAD])).has(THREAD)).toBe(false);
   });
 
-  test('bob cannot point a trigger at P (404); alice can', async () => {
-    const bob = await resolveTriggerSpace(PROJECT, P, { userId: BOB, bound: null });
-    expect('error' in bob && bob.error.status).toBe(404);
-    const alice = await resolveTriggerSpace(PROJECT, P, { userId: ALICE, bound: null });
-    expect('space' in alice && alice.space.spaceId).toBe(P);
-  });
-
   test('converting a public channel makes its creator, thread starters and link adders members, audited', async () => {
     await db.insert(projectSpaceLinks).values({ spaceId: PUBLIC_C, projectId: PROJECT, url: 'https://example.test/l', createdBy: ALICE });
     const viewer = { userId: MANAGER, manager: true, access: await spaceAccessFor(PROJECT, MANAGER, null) };
@@ -524,7 +503,8 @@ describe('notifications, triggers, removal', () => {
     const r = await req('GET', `/sessions/${THREAD}`, keys.alice);
     expect(r.status).toBe(404);
     expect((await req('GET', `/spaces/${P}/links`, keys.alice)).status).toBe(404);
-    expect(await listIds(keys.alice, `?space_id=${P}`)).toEqual([]);
+    const aliceLists = await listIds(keys.alice);
+    for (const id of [THREAD, SIBLING]) expect(aliceLists).not.toContain(id);
     const rows = [...(await loadSessionAccessRows([THREAD])).values()];
     expect((await maySeeSessions(ALICE, rows)).has(THREAD)).toBe(false);
   });
@@ -541,7 +521,8 @@ describe('notifications, triggers, removal', () => {
   });
 
   test('after alice\'s removal her P-thread token lists nothing of P, opens nothing of P and cannot rejoin', async () => {
-    expect(await listIds(keys.pToken, `?space_id=${P}`)).toEqual([]);
+    const tokenLists = await listIds(keys.pToken);
+    for (const id of [THREAD, SIBLING]) expect(tokenLists).not.toContain(id);
     expect((await req('GET', `/sessions/${THREAD}`, keys.pToken)).status).toBe(404);
     expect((await req('GET', `/sessions/${SIBLING}`, keys.pToken)).status).toBe(404);
     expect((await req('GET', `/spaces/${P}/links`, keys.pToken)).status).toBe(404);

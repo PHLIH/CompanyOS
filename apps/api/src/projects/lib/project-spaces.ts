@@ -1,8 +1,10 @@
 /**
  * Project spaces: channels (product word "Channel") and a member's DMs with one
- * agent, one table `kortix.project_spaces`. A thread is a `project_sessions` row
- * whose `space_id` points here. Behind the `chat` flag; the routes
- * live in `routes/project-spaces.ts`.
+ * agent, one table `kortix.project_spaces`. A channel stores its own messages
+ * (channels v2); no session is filed into a space any more, and
+ * `project_sessions.space_id` only points here for sessions filed before.
+ * Behind the `channels` flag (`chat` resolves to it); the routes live in
+ * `routes/project-spaces.ts`.
  *
  * Only `ensureDefaultSpace` ever sets `is_default`. Channel slugs are unique per
  * project INCLUDING archived channels, so a clash with an archived channel
@@ -47,14 +49,6 @@ export type SpaceResult = { space: SpaceRow; renamedFrom?: string; converted?: t
 
 const DEFAULT_SLUG = 'general';
 const SLUG_INDEX = 'uniq_project_spaces_channel_slug';
-const ASSIGN_BATCH = 1_000;
-/**
- * `metadata.first_prompt`: what a channel timeline shows as the thread's top
- * message. `SERVER_FIRST_PROMPT_MAX_CHARS` in
- * `packages/ui/src/workspace/spaces/space-timeline.ts` mirrors it: a prompt this
- * long reads as cut there, and its "Show more" opens the thread.
- */
-export const FIRST_PROMPT_MAX_CHARS = 500;
 
 /**
  * Who reads a space: a project manager (`project.members.manage`, never a
@@ -129,32 +123,24 @@ async function ensureDefaultSpaceCreated(projectId: string, accountId: string): 
 
 /**
  * The project's `#general`, created on first call. Idempotent under
- * concurrency. The call that creates it also files every session that is in
- * no space into it, so every path that needs `#general` (the toggle effect, a
- * channel list, a session create) converges a project whose
- * toggle effect failed before `#general` existed. No later call checks again.
- * It also makes `#general`'s Files folder, best effort and off the
- * caller's path (the Files tab makes it on open when this fails).
+ * concurrency. The call that creates it also makes `#general`'s Files folder,
+ * best effort and off the caller's path (the Files tab makes it on open when
+ * this fails). No session is filed into it.
  */
 export async function ensureDefaultSpace(projectId: string, accountId: string): Promise<SpaceRow> {
   const general = await ensureDefaultSpaceCreated(projectId, accountId);
-  if (general.created) {
-    void spaceFolders().then((m) => m.makeChannelFolders(accountId, projectId, DEFAULT_SLUG));
-    await assignUnassignedSessions(projectId, general.space.spaceId);
-  }
+  if (general.created) void spaceFolders().then((m) => m.makeChannelFolders(accountId, projectId, DEFAULT_SLUG));
   return general.space;
 }
 
 /**
- * The turn-on step of `chat`: `#general` (made if missing) and every
- * session in no space filed into it. `generalCreatedAt` tells a first turn-on
- * from a turn-on again (the caller compares it with the flag write's time).
+ * The turn-on step of `channels`: `#general`, made if missing. No session is
+ * filed. `generalCreatedAt` tells a first turn-on from a turn-on again (the
+ * caller compares it with the flag write's time).
  */
-export async function turnOnChannels(projectId: string, accountId: string): Promise<{ generalCreatedAt: Date; filed: number }> {
-  const general = await ensureDefaultSpaceCreated(projectId, accountId);
-  if (general.created) void spaceFolders().then((m) => m.makeChannelFolders(accountId, projectId, DEFAULT_SLUG));
-  const filed = await assignUnassignedSessions(projectId, general.space.spaceId);
-  return { generalCreatedAt: general.space.createdAt, filed };
+export async function turnOnChannels(projectId: string, accountId: string): Promise<{ generalCreatedAt: Date }> {
+  const general = await ensureDefaultSpace(projectId, accountId);
+  return { generalCreatedAt: general.createdAt };
 }
 
 /** Live channels the caller may see (default first, then oldest first), then the caller's DMs. */
@@ -268,9 +254,9 @@ function spaceNotFound(): { error: SpaceError } {
 }
 
 /**
- * The space a new session may be filed into: a live channel of the project or
- * the caller's own live DM. Anything else, including another member's DM,
- * reads as not found so a DM's existence is never disclosed.
+ * A live channel of the project or the caller's own live DM. Anything else,
+ * including another member's DM, reads as not found so a DM's existence is
+ * never disclosed.
  */
 export async function findSessionSpace(projectId: string, spaceId: string, access: SpaceAccess): Promise<SpaceRow | null> {
   const userId = access.userId;
@@ -357,85 +343,29 @@ export async function findLiveChannel(projectId: string, spaceId: string): Promi
   return row ?? null;
 }
 
-type SessionVisibility = 'private' | 'project' | 'restricted';
-
 /**
- * The sharing of a session filed into a space. A DM thread is private. A fork
- * keeps its source's sharing and never widens it: project-visible only when
- * its source is (a restricted source's grants are not copied, so its fork is
- * private). A new channel thread is project-visible.
+ * The private channel an old thread among `sessionIds` was filed in (before
+ * channels v2), when one was: a fork copies that thread's transcript and a
+ * child gets what its parent hands it, so the new session is private to its
+ * owner. `null`: no source was in a private channel. A caller who may not see
+ * the channel gets 404 (account oversight reads a thread, it never continues one).
  */
-export function spaceSessionVisibility(kind: 'channel' | 'dm' | 'direct', forkSourceVisibility?: SessionVisibility | null): SessionVisibility {
-  if (kind === 'dm') return 'private';
-  if (forkSourceVisibility == null) return 'project';
-  return forkSourceVisibility === 'project' ? 'project' : 'private';
-}
-
-/** A fork source's sharing; null when the source is not a session of this project. */
-export async function forkSourceVisibility(projectId: string, sourceSessionId: string): Promise<SessionVisibility | null> {
-  const [source] = await db
-    .select({ visibility: projectSessions.visibility })
-    .from(projectSessions)
-    .where(and(eq(projectSessions.projectId, projectId), eq(projectSessions.sessionId, sourceSessionId)))
-    .limit(1);
-  return (source?.visibility as SessionVisibility | undefined) ?? null;
-}
-
-/** A fork source's space, when the caller may file a session into it, and the source's sharing. */
-export async function findForkSourceSpace(
+export async function privateChannelSource(
   projectId: string,
-  sourceSessionId: string,
-  access: SpaceAccess,
-): Promise<{ space: SpaceRow; visibility: SessionVisibility } | null> {
-  const [source] = await db
-    .select({ spaceId: projectSessions.spaceId, visibility: projectSessions.visibility })
-    .from(projectSessions)
-    .where(and(eq(projectSessions.projectId, projectId), eq(projectSessions.sessionId, sourceSessionId)))
-    .limit(1);
-  const space = source?.spaceId ? await findSessionSpace(projectId, source.spaceId, access) : null;
-  return space ? { space, visibility: source!.visibility as SessionVisibility } : null;
-}
-
-/**
- * A fork or a child of a private channel's thread stays in that channel
- *: the fork copies the source's transcript, and a child
- * gets whatever its parent hands it. `null`: neither source is in a private
- * channel, the ordinary filing applies. A caller who may not see the channel
- * gets 404 (account oversight reads a thread, it never posts one). Another
- * `space_id` is 400 `private_channel_fork`.
- */
-export async function inheritedPrivateSpace(
-  projectId: string,
-  input: {
-    forkFromSessionId: unknown;
-    /** The bound caller's own session: the parent of what its agent spawns. */
-    parentSessionId: string | null;
-    /** A person's `parent_session_id`. */
-    bodyParentSessionId: unknown;
-    requestedSpaceId: unknown;
-  },
+  sessionIds: readonly unknown[],
   access: SpaceAccess,
 ): Promise<{ spaceId: string } | { error: SpaceError } | null> {
-  const ids = [input.forkFromSessionId, input.parentSessionId, input.bodyParentSessionId].filter((id): id is string => typeof id === 'string' && id.length > 0);
+  const ids = sessionIds.filter((id): id is string => typeof id === 'string' && id.length > 0);
   if (ids.length === 0) return null;
   const rows = await db
     .select({ space: projectSpaces })
     .from(projectSessions)
     .innerJoin(projectSpaces, eq(projectSpaces.spaceId, projectSessions.spaceId))
     .where(and(eq(projectSessions.projectId, projectId), inArray(projectSessions.sessionId, ids), eq(projectSpaces.visibility, 'private')));
-  const spaces = [...new Map(rows.map((row) => [row.space.spaceId, row.space])).values()];
-  if (spaces.length === 0) return null;
-  const forkRefused = {
-    error: {
-      status: 400 as const,
-      body: { error: 'A thread of a private channel can only be forked or continued inside that channel.', code: 'private_channel_fork' },
-    },
-  };
-  if (spaces.length > 1) return forkRefused;
-  const space = spaces[0]!;
-  if (!canSeeSpace(space, access)) return spaceNotFound();
-  if (input.requestedSpaceId !== undefined && input.requestedSpaceId !== space.spaceId) return forkRefused;
-  return { spaceId: space.spaceId };
+  if (rows.length === 0) return null;
+  const hidden = rows.find((row) => !canSeeSpace(row.space, access));
+  if (hidden) return spaceNotFound();
+  return { spaceId: rows[0]!.space.spaceId };
 }
 
 export async function updateChannel(
@@ -543,12 +473,6 @@ export async function updateChannel(
     // The timeline's "Kortix was added by Jay" lines. Best effort; never fails the PATCH.
     if (patch.agents) {
       await (await import('./project-space-activity')).recordAgentChanges(spaceId, row.agents ?? [], patch.agents, userId);
-    }
-    // A watched channel's feed (`spaces_proactive`): the agents added. Off the request's path.
-    if (patch.agents) {
-      void import('./space-watch/act')
-        .then(({ recordAgentsJoined }) => recordAgentsJoined(spaceId, row.agents ?? [], patch.agents ?? []))
-        .catch(() => undefined);
     }
     if (converting) {
       bustSpaceAccess(projectId);
@@ -695,29 +619,4 @@ export async function getOrCreateDm(
     })
     .returning();
   return row!;
-}
-
-/**
- * File every session that has no space into `defaultSpaceId`, 1,000 rows per
- * statement so no statement holds row locks for long, until a statement files
- * none (a short batch can come from a concurrent writer). Returns the row count.
- */
-export async function assignUnassignedSessions(projectId: string, defaultSpaceId: string): Promise<number> {
-  const unassigned = and(eq(projectSessions.projectId, projectId), isNull(projectSessions.spaceId));
-  let total = 0;
-  for (;;) {
-    const batch = db
-      .select({ sessionId: projectSessions.sessionId })
-      .from(projectSessions)
-      .where(unassigned)
-      .limit(ASSIGN_BATCH);
-    const updated = await db
-      .update(projectSessions)
-      .set({ spaceId: defaultSpaceId })
-      // `unassigned` again on the outer row: a session filed concurrently keeps its space.
-      .where(and(unassigned, inArray(projectSessions.sessionId, batch)))
-      .returning({ sessionId: projectSessions.sessionId });
-    if (updated.length === 0) return total;
-    total += updated.length;
-  }
 }

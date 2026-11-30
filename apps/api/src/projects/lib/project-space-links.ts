@@ -242,27 +242,6 @@ export async function collectMessageLinks(input: {
   await pruneSharedLinks(input.spaceId);
 }
 
-/**
- * `collectMessageLinks` after a person's prompt is accepted, without waiting
- * and never failing the send: only with `chat` on and a person
- * (`userId` null for an agent, a trigger or a service account).
- */
-export function collectMessageLinksInBackground(
-  input: Omit<Parameters<typeof collectMessageLinks>[0], 'userId'> & { userId: string | null; projectMetadata: unknown },
-): void {
-  const { userId, projectMetadata, ...rest } = input;
-  if (!userId || !rest.spaceId || !resolveFeatureFlag(projectMetadata, 'chat')) return;
-  // After the handler returns its response: the extraction never delays the send.
-  setImmediate(() => {
-    collectMessageLinks({ ...rest, userId }).catch((err) =>
-      logger.warn('[spaces] collecting message links failed', {
-        sessionId: rest.sessionId,
-        error: errorMessage(err),
-      }),
-    );
-  });
-}
-
 /** Drop the least recently shared unpinned collected links past `SPACE_SHARED_LINKS_MAX`; an added link stays. */
 async function pruneSharedLinks(spaceId: string): Promise<void> {
   const stale = db

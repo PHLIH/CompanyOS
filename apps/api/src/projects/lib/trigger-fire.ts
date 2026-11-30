@@ -4,7 +4,6 @@ import { toSessionModelRef } from '../../llm-gateway/resolution/effective';
 import type { PromptOverridesWire } from '../session-lifecycle/store';
 import { projectSessions, projectTriggerRuntime } from '@kortix/db';
 import { privateSpaceMemberIds } from '../../shared/space-access';
-import { liveTriggerSpace, triggerRunSpace } from './trigger-space';
 import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { db } from '../../shared/db';
 import { createSession, drainSessionLifecycleQueue, enqueueContinueSessionCommand, resolveProjectAutomationActor } from '../session-lifecycle';
@@ -49,18 +48,6 @@ import { GOAL_SESSION_SOURCE } from '../goals/effects';
 export async function resolveTriggerActor(project: ProjectRow): Promise<string | null> {
   return resolveProjectAutomationActor(project.accountId);
 }
-
-/**
- * A trigger from the project's config (kortix.yaml) never posts into a private
- * channel: whoever may change the config, inside the channel or not, would
- * decide what runs there and where its output goes.
- */
-export const PRIVATE_CHANNEL_TRIGGER = {
-  error:
-    'A trigger from the project config cannot post into a private channel: anyone who edits the config would decide what runs there. ' +
-    'Move the trigger to a public channel, or ask an agent in the private thread to set a loop.',
-  errorCode: 'private_channel_trigger',
-} as const;
 
 /** A reminder into a private channel whose author is no longer in it. */
 export const REMINDER_AUTHOR_NOT_IN_CHANNEL = {
@@ -498,11 +485,6 @@ async function fireGitTriggerOnce(input: {
   // A session target wakes one existing session, whatever its source: a loop's
   // schedule, a webhook, a connector or App event, a merged change request.
   if (target.kind === 'session') return fireSessionReminder(input, automation);
-  // A config trigger never runs into a private channel (PRIVATE_CHANNEL_TRIGGER).
-  const runSpace = triggerRunSpace(await liveTriggerSpace(project.projectId, spec.slug), spec.agent);
-  if (runSpace?.kind === 'channel' && runSpace.visibility === 'private') {
-    return { status: 'failed', ...PRIVATE_CHANNEL_TRIGGER, retryable: false };
-  }
   const actor = automation;
 
   const sessionKey = renderSessionKey(spec, payload);

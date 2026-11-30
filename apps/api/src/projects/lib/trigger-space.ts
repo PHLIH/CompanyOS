@@ -1,22 +1,20 @@
 /**
- * The channel or DM a trigger posts its runs to (`project_trigger_runtime.space_id`,
- * flag `chat`). Account-local like the trigger's access policy, so it
- * is not in the repo manifest. The routes validate it on write
- * (`resolveTriggerSpace`); session create reads it for every run of the trigger
- * (`liveTriggerSpace`), so a queued run resolves the space when it executes.
+ * The channel or DM a trigger was set to post its runs to
+ * (`project_trigger_runtime.space_id`), before channels v2. A run is never
+ * filed into a space now: a create stores no space and ignores `space_id`, and
+ * a PATCH may only clear a stored one (`space_id: null`). The stored space
+ * still decides who may edit a legacy DM or private-channel trigger and a DM
+ * trigger's sharing.
  */
 import type { TriggerSessionAccess } from '@kortix/api-contract';
 import { projectSpaces, projectTriggerRuntime } from '@kortix/db';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '../../shared/db';
-import { isUuid } from '../../shared/validate';
-import { resolveFeatureFlag } from '../../feature-flags/registry';
 import {
   PRIVATE_TRIGGER_SESSION_ACCESS,
   parseTriggerSessionAccess,
   validateTriggerSessionAccessPrincipals,
 } from '../trigger-session-access';
-import { SPACE_NOT_FOUND } from './project-spaces';
 import { canSeeSpace, spaceAccessFor } from '../../shared/space-access';
 
 type SpaceRow = typeof projectSpaces.$inferSelect;
@@ -39,58 +37,6 @@ export const PROJECT_TRIGGER_SESSION_ACCESS: TriggerSessionAccess = { mode: 'pro
  */
 function dmTriggerSessionAccess(space: SpaceRow): TriggerSessionAccess {
   return { mode: 'members', memberIds: [space.dmUserId!], groupIds: [] };
-}
-
-/**
- * The space a caller may point a trigger at: a live channel of the project the
- * caller may see, or the caller's own live DM. An unknown, archived or foreign
- * id and a private channel the caller is not in are 404; another member's DM
- * is 403.
- */
-export async function resolveTriggerSpace(
-  projectId: string,
-  spaceId: unknown,
-  caller: Pick<TriggerCaller, 'userId' | 'bound'>,
-): Promise<{ space: SpaceRow } | { error: TriggerSpaceError }> {
-  const { userId } = caller;
-  if (typeof spaceId !== 'string') {
-    return { error: { status: 400, body: { error: 'space_id must be a channel or DM id, or null', code: 'invalid_space_id' } } };
-  }
-  const [row] = isUuid(spaceId)
-    ? await db
-        .select()
-        .from(projectSpaces)
-        .where(and(eq(projectSpaces.projectId, projectId), eq(projectSpaces.spaceId, spaceId), isNull(projectSpaces.archivedAt)))
-        .limit(1)
-    : [];
-  if (!row || !canSeeSpace(row, await spaceAccessFor(projectId, userId, caller.bound))) {
-    return { error: { status: 404, body: SPACE_NOT_FOUND } };
-  }
-  if (row.kind === 'dm' && row.dmUserId !== userId) {
-    return {
-      error: { status: 403, body: { error: 'Only the member a DM belongs to can post a trigger to it.', code: 'space_forbidden' } },
-    };
-  }
-  return { space: row };
-}
-
-const isPrivateChannel = (space: SpaceRow) => space.kind === 'channel' && space.visibility === 'private';
-
-/**
- * 400 `private_channel_trigger`: a trigger lives in the project config, which
- * people outside a private channel may edit, so it never posts into one
- * (`PRIVATE_CHANNEL_TRIGGER` in trigger-fire.ts refuses its runs too).
- */
-function privateChannelTrigger(): { error: TriggerSpaceError } {
-  return {
-    error: {
-      status: 400,
-      body: {
-        error: 'A trigger cannot post into a private channel: the workspace config it lives in is editable by people outside the channel.',
-        code: 'private_channel_trigger',
-      },
-    },
-  };
 }
 
 /** The space stored on a trigger, archived or not; null when it has none. */
@@ -158,38 +104,27 @@ export function defaultTriggerCreateAccess(space: SpaceRow | null, sessionAccess
 }
 
 /**
- * A create body's space and sharing. `chat` off: `space_id` is
- * ignored, never stored. A DM trigger must run the DM's agent (400).
+ * A create body's sharing. `space_id` is ignored and no space is stored: a run
+ * is never filed into a channel.
  */
 export async function resolveTriggerSpaceCreate(
-  projectId: string,
   caller: TriggerCaller,
   body: Record<string, unknown>,
-  agent: string,
-): Promise<{ space: SpaceRow | null; access: TriggerSessionAccess } | { error: TriggerSpaceError }> {
-  let space: SpaceRow | null = null;
-  if (resolveFeatureFlag(caller.row.metadata, 'chat') && body.space_id != null) {
-    const found = await resolveTriggerSpace(projectId, body.space_id, caller);
-    if ('error' in found) return found;
-    if (isPrivateChannel(found.space)) return privateChannelTrigger();
-    space = found.space;
-  }
-  const mismatch = dmAgentMismatch(space, agent);
-  if (mismatch) return { error: { status: 400, body: mismatch } };
-  let access = defaultTriggerCreateAccess(space, body.session_access);
+): Promise<{ access: TriggerSessionAccess } | { error: TriggerSpaceError }> {
+  let access = defaultTriggerCreateAccess(null, body.session_access);
   if (!access) {
     const parsed = parseTriggerSessionAccess(body.session_access);
     if (!parsed.ok) return { error: { status: 400, body: { error: parsed.error } } };
     access = parsed.access;
   }
-  return (await checkPrincipals(caller.row.accountId, access)) ?? { space, access };
+  return (await checkPrincipals(caller.row.accountId, access)) ?? { access };
 }
 
 /**
  * `decideTriggerSpacePatch` for a PATCH body, with its `session_access` parsed
- * and checked. `chat` off: `space_id` is ignored. The stored space
- * is read whatever the flag, so a flag-off sharing write on a DM trigger stays
- * DM-only. Another member's DM trigger: anyone else may only move it out or
+ * and checked. `space_id: null` clears a stored space; any other `space_id` is
+ * ignored (no run is filed into a channel). The stored space is still read, so
+ * a sharing write on a legacy DM trigger stays DM-only. Another member's DM trigger: anyone else may only move it out or
  * switch it on or off (403). `agentSpace` is the space whose DM agent the PATCH
  * must run: set only when it sets the agent or moves the trigger, so a manifest
  * edit that changed the agent never blocks switching the trigger off (its runs
@@ -204,16 +139,7 @@ export async function resolveTriggerSpacePatch(
   const { userId } = caller;
   const parsed = body.session_access === undefined ? null : parseTriggerSessionAccess(body.session_access);
   if (parsed && !parsed.ok) return { error: { status: 400, body: { error: parsed.error } } };
-  let requested: SpaceRow | null | undefined;
-  if (resolveFeatureFlag(caller.row.metadata, 'chat') && 'space_id' in body) {
-    if (body.space_id === null) requested = null;
-    else {
-      const found = await resolveTriggerSpace(projectId, body.space_id, caller);
-      if ('error' in found) return found;
-      if (isPrivateChannel(found.space)) return privateChannelTrigger();
-      requested = found.space;
-    }
-  }
+  const requested: SpaceRow | null | undefined = 'space_id' in body && body.space_id === null ? null : undefined;
   const stored = await loadTriggerSpace(projectId, slug);
   const onlyMovesOrToggles = !Object.keys(body).some((key) => key !== 'space_id' && key !== 'enabled');
   if (stored?.kind === 'dm' && stored.dmUserId !== userId && !onlyMovesOrToggles) {
@@ -232,23 +158,6 @@ export async function resolveTriggerSpacePatch(
   if (invalid) return invalid;
   const checksAgent = decision.nextSpace !== undefined || 'agent' in body;
   return { ...decision, agentSpace: checksAgent ? decision.space : null };
-}
-
-/**
- * The space a run lands in: its trigger's live space, except a DM whose agent
- * the trigger no longer runs (the manifest changed outside the API). That run,
- * like one with no live space, goes to the default channel (null) with the
- * trigger's own sharing.
- */
-export function triggerRunSpace(space: SpaceRow | null, agentName: string | null | undefined): SpaceRow | null {
-  if (space?.kind === 'dm' && agentName !== space.dmAgentName) return null;
-  return space;
-}
-
-/** The space a run of this trigger lands in now: null when it has none or the space is archived. */
-export async function liveTriggerSpace(projectId: string, slug: string): Promise<SpaceRow | null> {
-  const space = await loadTriggerSpace(projectId, slug);
-  return space && !space.archivedAt ? space : null;
 }
 
 export async function setTriggerSpace(projectId: string, slug: string, spaceId: string | null): Promise<void> {

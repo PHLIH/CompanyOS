@@ -41,11 +41,11 @@ import {
 } from '../prompt-dedupe';
 import { recordSessionActivity } from '../../projects/session-activity';
 import { MEMORY_TURN_SYSTEM_MAX_CHARS } from '@kortix/api-contract';
-import { channelsFlagOn, isMemoryTurnRoute, memoryChannelsOn, myKortixTurnMemory, turnSystemText, withMemoryTurn, withNoReply, withPromptAuthor, withSpaceAgents, withThreadFiles, withoutClientSystem } from '../../memory/turn-body';
+import { isMemoryTurnRoute, memoryChannelsOn, turnSystemText, withMemoryTurn, withPromptAuthor, withoutClientSystem } from '../../memory/turn-body';
 import { isMyKortixAgentName } from '@kortix/shared';
 import { logger } from '../../lib/logger';
 import { isPlatinumConfigured } from '../../shared/platinum';
-import { chatThreadBoardTurn, messageAddressesOnlyPeople, missingClaudeSubscription, notifyMessageMentions, reactionsTurnContext, sessionModelPin, sessionSpaceAgents, sessionWhereTurn } from '../../projects/surface';
+import { missingClaudeSubscription, sessionModelPin, sessionWhereTurn } from '../../projects/surface';
 import type { ForwardRequest, ForwardState } from './context';
 
 // Turn-start preparation on the forward path: runtime convergence before the
@@ -361,17 +361,15 @@ export async function syncEnvBeforeTurnStart(
 
 /**
  * `system` on a Kortix prompt body: first "## Where you are" (every session,
- * any agent: its space, the surface it started from, who started it, its
+ * any agent: its Space, the surface it started from, who started it, its
  * parent session; `sessionWhereTurn`, one read), then the memory the turn
- * lists. My Kortix in the person's DM with it, or in no space: the person's
- * own index (`myKortixMemoryTurn`) and, under `chat`, the board of the chat's
- * other threads. Any other thread filed in a space, My Kortix in a channel
- * included: that space's memory layers (`memoryTurnContext`); a My Kortix
- * channel thread also gets the board. The first turn records the list
- * ("Used memory"). A `system` the client sent is always dropped: only the API
- * sets it. So is a client's `author`: the API's own delivery names the person
- * who wrote the prompt (`promptAuthor`). The total stays under MEMORY_TURN_SYSTEM_MAX_CHARS, cut from the
- * memory list. Any failure: the body goes on with what was built.
+ * lists. My Kortix: the person's own index (`myKortixMemoryTurn`). Any other
+ * agent: the memory layers of its session (`memoryTurnContext`). The first
+ * turn records the list ("Used memory"). A `system` the client sent is always
+ * dropped: only the API sets it. So is a client's `author`: the API's own
+ * delivery names the person who wrote the prompt (`promptAuthor`). The total
+ * stays under MEMORY_TURN_SYSTEM_MAX_CHARS, cut from the memory list. Any
+ * failure: the body goes on with what was built.
  * `/steer` never passes here (the API posts it to the box directly).
  */
 async function addMemoryTurnLayers(req: ForwardRequest, state: ForwardState): Promise<void> {
@@ -390,47 +388,24 @@ async function addMemoryTurnLayers(req: ForwardRequest, state: ForwardState): Pr
     });
     return null;
   });
-  // Thread files (`chat`): every session of the thread told its folder and how to read the conversation (its session log).
-  const thread = await threadFilesForTurn(req);
-  if (thread?.files) state.requestBody = withThreadFiles(state.requestBody, thread.files);
-  // A space's agents are a boundary: the router of a thread routes only to them (kortixd front-space.ts).
-  if (where?.space) {
-    const spaceAgents = await sessionSpaceAgents(sessionId).catch((error: unknown) => {
-      logger.warn('[turn] turn start forwarded without its space agents', { session_id: sessionId, error: error instanceof Error ? error.message : String(error) });
-      return null;
-    });
-    if (spaceAgents) state.requestBody = withSpaceAgents(state.requestBody, spaceAgents);
-  }
-  // A person's message in a channel notifies the people it @mentions, off the turn's path.
-  if (where?.space?.kind === 'channel' && req.userId && !req.sandboxAuthored) {
-    void notifyPersonMentions(req, state.requestBody);
-  }
-  // Reactions people left on the thread since the agent's last turn (`channels`): feedback, never a turn of their own.
-  const reactions = where?.space ? await threadReactionsForTurn(req, sessionId) : null;
   const put = (parts: readonly (string | null | undefined)[]) => {
-    const system = turnSystemText(where?.system ?? null, [thread?.system, ...parts, reactions, where?.spaceBrief]);
+    const system = turnSystemText(where?.system ?? null, [...parts, where?.spaceBrief]);
     if (system) state.requestBody = withMemoryTurn(state.requestBody, { system });
   };
   try {
-    const myKortix = isMyKortixAgentName(req.record.agentName);
-    if (myKortix && myKortixTurnMemory(where?.space ?? null, isMyKortixAgentName) === 'personal') {
-      const [memory, board] = await Promise.all([
-        isPlatinumConfigured()
-          ? import('../../memory/my-memory').then(({ myKortixMemoryTurn }) => myKortixMemoryTurn(req.record.projectId, sessionId, req.userId))
-          : null,
-        chatThreadBoardTurn(req.record.projectId, sessionId, req.userId),
-      ]);
-      // The board before the memory list: the end is what gets cut.
-      put([board, memory?.system]);
+    if (isMyKortixAgentName(req.record.agentName)) {
+      const memory = isPlatinumConfigured()
+        ? await import('../../memory/my-memory').then(({ myKortixMemoryTurn }) => myKortixMemoryTurn(req.record.projectId, sessionId, req.userId))
+        : null;
+      put([memory?.system]);
       return;
     }
-    const board = myKortix ? await chatThreadBoardTurn(req.record.projectId, sessionId, req.userId) : null;
     // Flag off: the memory and drives services are never loaded on this path.
-    if (!(await memoryChannelsOn(req.record.projectId))) return put([board]);
+    if (!(await memoryChannelsOn(req.record.projectId))) return put([]);
     const { memoryTurnContext } = await import('../../memory/turn-context');
     // The prompter decides whether the thread's personal layer is listed (its owner only).
     const turn = await memoryTurnContext(req.record.projectId, sessionId, req.userId);
-    put([board, turn?.system]);
+    put([turn?.system]);
     if (!turn) return;
     // "Used memory" is the first turn's list, recorded only when the list went out.
     // ponytail: recorded before delivery; a refused prompt or a daemon older than the `system` field still records it.
@@ -448,91 +423,6 @@ async function addMemoryTurnLayers(req: ForwardRequest, state: ForwardState): Pr
       session_id: sessionId,
       error: error instanceof Error ? error.message : String(error),
     });
-  }
-}
-
-/**
- * A person's message in a channel thread that @mentions only other people
- * (`messageAddressesOnlyPeople`) is for them: the body is marked no-reply, so
- * the message joins the thread and no turn runs. Runs before the turn identity
- * is read (`extractTurnIdentity`), so the ledger starts no turn for it. `chat`
- * off, a sandbox's own request, any other route or any failure: the body as it is.
- */
-export async function markMessageForPeople(input: {
-  record: SandboxRecord;
-  userId: string | null | undefined;
-  sandboxAuthored: boolean;
-  method: string;
-  path: string;
-  body: ArrayBuffer | undefined;
-}): Promise<ArrayBuffer | undefined> {
-  if (input.sandboxAuthored || !input.userId || !isMemoryTurnRoute(input.method, input.path)) return input.body;
-  try {
-    const { personMessageOf } = await import('../../memory/thread-files');
-    const message = personMessageOf(input.body);
-    if (!message?.text.includes('@')) return input.body;
-    if (!(await memoryChannelsOn(input.record.projectId))) return input.body;
-    const where = await sessionWhereTurn(input.record.projectId, input.record.sessionId, input.userId);
-    if (where?.space?.kind !== 'channel') return input.body;
-    const forPeople = await messageAddressesOnlyPeople({ accountId: input.record.accountId, projectId: input.record.projectId, authorId: input.userId, text: message.text });
-    return forPeople ? withNoReply(input.body, input.path) : input.body;
-  } catch (error) {
-    logger.warn('[space-posts] the message was forwarded as a prompt; its mentions were not read', {
-      session_id: input.record.sessionId,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return input.body;
-  }
-}
-
-/** The people a person's message @mentions get a notification (`notifyMessageMentions`); `chat` off: nothing. Never throws. */
-async function notifyPersonMentions(req: ForwardRequest, body: ArrayBuffer | undefined): Promise<void> {
-  try {
-    if (!(await memoryChannelsOn(req.record.projectId))) return;
-    const { personMessageOf } = await import('../../memory/thread-files');
-    const message = personMessageOf(body);
-    if (!message?.text.includes('@') || !req.userId) return;
-    await notifyMessageMentions({
-      projectId: req.record.projectId,
-      sessionId: req.record.sessionId,
-      authorId: req.userId,
-      text: message.text,
-      messageKey: message.id ?? `${req.record.sessionId}:${message.text.length}:${message.text.slice(0, 64)}`,
-    });
-  } catch (error) {
-    logger.warn('[space-posts] message mentions were not checked', {
-      session_id: req.record.sessionId,
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-}
-
-/** The thread-files turn of a session in a space (`memory/thread-files.ts`), or null: `chat` off, no space, any failure. */
-/** The thread's unseen reactions as `system` lines; null when the flag is off, there are none, or the read fails. */
-async function threadReactionsForTurn(req: ForwardRequest, sessionId: string): Promise<string | null> {
-  try {
-    if (!(await channelsFlagOn(req.record.projectId))) return null;
-    return await reactionsTurnContext(sessionId);
-  } catch (error) {
-    logger.warn('[turn] turn start forwarded without its reactions', {
-      session_id: sessionId,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return null;
-  }
-}
-
-async function threadFilesForTurn(req: ForwardRequest) {
-  try {
-    if (!(await memoryChannelsOn(req.record.projectId))) return null;
-    const { threadFilesTurn } = await import('../../memory/thread-files');
-    return await threadFilesTurn({ sessionId: req.record.sessionId });
-  } catch (error) {
-    logger.warn('[thread-files] turn start forwarded without thread files', {
-      session_id: req.record.sessionId,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return null;
   }
 }
 

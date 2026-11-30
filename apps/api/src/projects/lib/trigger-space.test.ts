@@ -6,30 +6,13 @@ import {
   PROJECT_TRIGGER_SESSION_ACCESS,
   decideTriggerSpacePatch,
   defaultTriggerCreateAccess,
-  triggerRunSpace,
 } from './trigger-space';
 
-type Space = Parameters<typeof triggerRunSpace>[0] & {};
+type Space = NonNullable<Parameters<typeof decideTriggerSpacePatch>[0]>;
 const channel = { spaceId: 'sp-ops', kind: 'channel', dmAgentName: null, dmUserId: null } as unknown as Space;
 const other = { spaceId: 'sp-launch', kind: 'channel', dmAgentName: null, dmUserId: null } as unknown as Space;
 const dm = { spaceId: 'sp-dm', kind: 'dm', dmAgentName: 'researcher', dmUserId: 'u1' } as unknown as Space;
 const members: TriggerSessionAccess = { mode: 'members', memberIds: ['u2'], groupIds: [] };
-
-describe('triggerRunSpace: the space a trigger run is filed in', () => {
-  test('a channel trigger runs in its channel, whatever its agent', () => {
-    expect(triggerRunSpace(channel, 'writer')).toBe(channel);
-  });
-
-  test('a DM trigger runs in the DM only with the DM agent; a manifest edit that changed the agent files it in the default channel', () => {
-    expect(triggerRunSpace(dm, 'researcher')).toBe(dm);
-    expect(triggerRunSpace(dm, 'writer')).toBeNull();
-    expect(triggerRunSpace(dm, undefined)).toBeNull();
-  });
-
-  test('no live space: the default channel', () => {
-    expect(triggerRunSpace(null, 'researcher')).toBeNull();
-  });
-});
 
 describe('decideTriggerSpacePatch: a PATCH that names a space', () => {
   test('a sharing save with the stored space_id re-shares earlier threads: the space did not change', () => {

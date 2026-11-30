@@ -460,10 +460,10 @@ export function registerTriggersRoutes(): void {
         });
         if (configurationError) return c.json(configurationError, 409);
       }
-      // The channel or DM its runs post to, and who sees its threads.
-      const placed = await resolveTriggerSpaceCreate(projectId, { ...loaded, bound: callerKortixSessionId(c) }, body, draft.agent);
+      // Who sees its runs. A run is never filed into a channel (`space_id` is ignored).
+      const placed = await resolveTriggerSpaceCreate({ ...loaded, bound: callerKortixSessionId(c) }, body);
       if ('error' in placed) return c.json(placed.error.body, placed.error.status);
-      const { space, access } = placed;
+      const { access } = placed;
 
       // A `pinned` trigger may only target a session of THIS project that the
       // author may see — never a nonexistent, another project's, or another
@@ -508,7 +508,6 @@ export function registerTriggersRoutes(): void {
       const createdSpecs = extractTriggers(committedManifest).specs;
       await reconcileProjectTriggerRuntime(projectId, createdSpecs);
       await reconcileEventSubscriptions(projectId, loaded.row.accountId, createdSpecs);
-      if (space) await setTriggerSpace(projectId, draft.slug, space.spaceId);
       await setTriggerSessionAccess({
         projectId,
         accountId: loaded.row.accountId,
@@ -654,7 +653,7 @@ export function registerTriggersRoutes(): void {
       // Only commit the repo manifest when a manifest field actually changed; a
       // PATCH that touches none is a no-op that skips git entirely.
       const touchesManifest = TRIGGER_MANIFEST_KEYS.some((k) => k in body);
-      // `space_id`: undefined leaves the space, null clears it. Flag off: ignored.
+      // `space_id: null` clears a legacy space; any other value is ignored.
       const spacePatch = await resolveTriggerSpacePatch(projectId, slug, { ...loaded, bound: callerKortixSessionId(c) }, body);
       if ('error' in spacePatch) return c.json(spacePatch.error.body, spacePatch.error.status);
       const { nextSpace, access, propagate, agentSpace } = spacePatch;

@@ -10,10 +10,8 @@
  * the API response does not wait for them. Every effect is retried once and
  * failures are logged at error level with the flag + project; the reconcilers
  * they call are themselves idempotent. The connector and event-subscription
- * ones re-run on their periodic sweeps. The `chat` backfill re-runs
- * only from the call that creates `#general` (`ensureDefaultSpace`: a channel
- * list or a session create): a failure after `#general` exists is
- * not retried until the flag is toggled again.
+ * ones re-run on their periodic sweeps. `#general` is also made by the first
+ * channel list (`ensureDefaultSpace`).
  */
 import type { FeatureFlagKey } from '@kortix/api-contract';
 import { reconcileChannelConnectors } from '../connectors/sync';
@@ -57,16 +55,16 @@ const TOGGLE_EFFECTS: Partial<Record<FeatureFlagKey, ToggleEffect>> = {
     if (resolveFeatureFlag(metadata, 'event_triggers')) await reconcileEventSubscriptionsFromCatalog(projectId, accountId);
     else await releaseProjectEventSubscriptions(projectId);
   },
-  // On: create `#general` and file every session that has no space into it. Off: nothing is deleted.
+  // On: create `#general`. No session is filed into it (channels v2). Off: nothing is deleted.
   // On again (off before the write, `#general` older than the write): mark the intro seen for the
-  // project's members (no intro on a second turn-on) and record the `#general` line with the count.
+  // project's members (no intro on a second turn-on). No session moved, so no "turned on again" line.
   // A `#general` made after the write (a channel list in the window before this effect) is a first on.
   // Both: running threads' /drives/README.md gains or drops its channel section (that never throws).
   chat: async ({ projectId, accountId, metadata, previousMetadata, writtenAt }) => {
     if (resolveFeatureFlag(metadata, 'chat')) {
-      const { generalCreatedAt, filed } = await turnOnChannels(projectId, accountId);
+      const { generalCreatedAt } = await turnOnChannels(projectId, accountId);
       if (writtenAt && generalCreatedAt < writtenAt && !resolveFeatureFlag(previousMetadata, 'chat')) {
-        await recordChannelsReenabled({ accountId, projectId }, filed, writtenAt);
+        await recordChannelsReenabled({ accountId, projectId }, 0, writtenAt);
       }
     }
     await refreshRunningThreadNotes(projectId);
@@ -105,7 +103,7 @@ async function runWithRetry(ctx: FeatureFlagToggleContext): Promise<void> {
     } catch (second) {
       console.error(
         `[feature-flags] toggle effect failed twice for '${ctx.key}' on project ${ctx.projectId}; ` +
-          'not retried here: connectors and event subscriptions converge on their periodic sweeps; chat converges only if #general did not exist yet (the call that creates it files unassigned sessions), else on the next toggle',
+          'not retried here: connectors and event subscriptions converge on their periodic sweeps; #general is made by the first channel list',
         second instanceof Error ? second.message : second,
         first instanceof Error ? `(first attempt: ${first.message})` : '',
       );

@@ -97,8 +97,6 @@ export interface SessionListFilter {
   q?: string | null;
   /** The session carries every one of these labels (exact match). */
   labels?: string[] | null;
-  /** Only sessions filed into this space (`chat`). */
-  spaceId?: string | null;
   /** Only sessions filed into this group, or (`'none'`) in no group (`session_groups`). */
   group?: string | 'none' | null;
   /** Only sessions this person started: `started_by=me`'s rule for another user id. */
@@ -220,7 +218,6 @@ function sessionListFilterSql(filter: SessionListFilter, viewerId: string): SQL 
   if (filter.parent === 'root') conditions.push(isNull(t.parentSessionId));
   else if (filter.parent) conditions.push(eq(t.parentSessionId, filter.parent));
   if (filter.startedBy) conditions.push(startedBySql(filter.startedBy, viewerId));
-  if (filter.spaceId) conditions.push(eq(t.spaceId, filter.spaceId));
   if (filter.group === 'none') conditions.push(isNull(t.groupId));
   else if (filter.group) conditions.push(eq(t.groupId, filter.group));
   if (filter.createdBy) conditions.push(startedByPersonSql(filter.createdBy));
@@ -466,7 +463,7 @@ function sessionCursorScope(input: SessionInventoryInput, filter: SessionListFil
     ordering: input.orderByActivity ? 'activity' : undefined,
     // A cursor is a scan position inside ONE filtered list.
     filter:
-      filter.parent || filter.startedBy || filter.q || filter.labels?.length || filter.view || filter.deleted || filter.spaceId ||
+      filter.parent || filter.startedBy || filter.q || filter.labels?.length || filter.view || filter.deleted ||
       filter.group || filter.createdBy || filter.agent || filter.updatedAfter || filter.teamLead || filter.working
         ? JSON.stringify([
             filter.parent ?? null,
@@ -475,7 +472,6 @@ function sessionCursorScope(input: SessionInventoryInput, filter: SessionListFil
             ...(filter.labels?.length ? [[...filter.labels].sort()] : []),
             ...(filter.view ? [{ view: filter.view }] : []),
             ...(filter.deleted ? [{ deleted: true }] : []),
-            ...(filter.spaceId ? [{ space: filter.spaceId }] : []),
             ...(filter.group ? [{ group: filter.group }] : []),
             ...(filter.createdBy ? [{ createdBy: filter.createdBy }] : []),
             ...(filter.agent ? [{ agent: filter.agent }] : []),
@@ -617,9 +613,9 @@ async function appendMissingAncestors(input: {
   // append, and children are read under the parent the client expanded. A
   // label filter promises only rows carrying every label, so it gets no
   // unlabeled ancestors either.
-  // A pinned, archived, deleted, space or group view promises only those rows.
+  // A pinned, archived, deleted or group view promises only those rows.
   const appendAncestors =
-    !filter.parent && !filter.labels?.length && !filter.view && !filter.deleted && !filter.spaceId &&
+    !filter.parent && !filter.labels?.length && !filter.view && !filter.deleted &&
     !filter.group && !filter.createdBy && !filter.agent && !filter.updatedAfter && !filter.teamLead && !filter.working;
   for (let depth = 0; appendAncestors && depth < MAX_ANCESTOR_DEPTH; depth += 1) {
     const missing = [

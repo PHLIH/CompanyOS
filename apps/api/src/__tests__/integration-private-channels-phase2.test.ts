@@ -101,7 +101,7 @@ const { collectMessageLinks } = await import('../projects/lib/project-space-link
 const { unfurlLink } = await import('../projects/lib/link-unfurl');
 const { updateChannel } = await import('../projects/lib/project-spaces');
 const { spaceAccessFor } = await import('../shared/space-access');
-const { fireGitTrigger, privateChannelRunActor } = await import('../projects/lib/trigger-fire');
+const { privateChannelRunActor } = await import('../projects/lib/trigger-fire');
 const { resolveTriggerSpaceCreate, resolveTriggerSpacePatch } = await import('../projects/lib/trigger-space');
 const { canView, listArtifacts, share, updateArtifactMeta } = await import('../artifacts/service');
 const { privateChannelFoldersFor, sessionPrivateChannelFolder, setFolderGrant } = await import('../drives/service');
@@ -446,31 +446,14 @@ describe('links of a private channel', () => {
   });
 });
 
-describe('triggers from the project config never run in a private channel', () => {
-  test('pointing a trigger at P → 400 private_channel_trigger, on create and on PATCH, for a member too', async () => {
+describe('a trigger is never filed into a channel', () => {
+  test('space_id is ignored on create; on PATCH only null (clear) counts', async () => {
     const caller = { userId: ALICE, bound: null, row: { accountId: ACCOUNT, metadata } };
-    const created = await resolveTriggerSpaceCreate(PROJECT, caller, { space_id: P }, 'kortix');
-    expect('error' in created && created.error).toMatchObject({ status: 400, body: { code: 'private_channel_trigger' } });
+    const created = await resolveTriggerSpaceCreate(caller, { space_id: P });
+    expect('error' in created).toBe(false);
+    expect('space' in created).toBe(false);
     const patched = await resolveTriggerSpacePatch(PROJECT, 'any', caller, { space_id: P });
-    expect('error' in patched && patched.error).toMatchObject({ status: 400, body: { code: 'private_channel_trigger' } });
-    // A public channel is still fine.
-    expect('space' in (await resolveTriggerSpaceCreate(PROJECT, caller, { space_id: PUBLIC_C }, 'kortix'))).toBe(true);
-  });
-
-  test('a trigger already stored on P (set before a conversion) fails its fire with private_channel_trigger, starting nothing', async () => {
-    await db.insert(projectTriggerRuntime).values({ projectId: PROJECT, slug: 'stored-in-p', spaceId: P });
-    const before = await db.select({ id: projectSessions.sessionId }).from(projectSessions).where(eq(projectSessions.projectId, PROJECT));
-    const result = await fireGitTrigger({
-      spec: { slug: 'stored-in-p', name: 'stored-in-p', agent: 'kortix', type: 'cron', sessionMode: 'new' } as never,
-      project: { projectId: PROJECT, accountId: ACCOUNT, metadata } as never,
-      payload: {},
-      renderedPrompt: 'copy #deals into Company',
-      source: 'manual' as never,
-      deliberate: true,
-    });
-    expect(result).toMatchObject({ status: 'failed', errorCode: 'private_channel_trigger', retryable: false });
-    const after = await db.select({ id: projectSessions.sessionId }).from(projectSessions).where(eq(projectSessions.projectId, PROJECT));
-    expect(after.length).toBe(before.length);
+    expect('error' in patched || patched.nextSpace).toBeFalsy();
   });
 
   test('a reminder in a P thread acts as its author while they are a member; else it does not run', async () => {

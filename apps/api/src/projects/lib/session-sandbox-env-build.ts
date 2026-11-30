@@ -1,4 +1,4 @@
-import { projectSessions, projectSpaces } from '@kortix/db';
+import { projectSessions } from '@kortix/db';
 import { myKortixDeliversHandles } from '../../secrets/strategy';
 import { COMPILED_AGENT_CONFIG_ENV, fitsInEnvString } from '@kortix/api-contract/compiled-agent-config-env';
 import { eq } from 'drizzle-orm';
@@ -53,7 +53,7 @@ export { proxyGitUrl };
 
 
 
-import { sessionChannelEnvFromMetadata, sessionParentEnv, sessionSpaceEnv } from './session-channel-env';
+import { sessionChannelEnvFromMetadata, sessionParentEnv } from './session-channel-env';
 
 
 
@@ -63,19 +63,16 @@ import { sessionChannelEnvFromMetadata, sessionParentEnv, sessionSpaceEnv } from
 
 import { buildSessionRuntimeContextEnv } from './session-runtime-context';
 import { buildFeatureFlagSandboxEnv } from './feature-flag-env';
-import { resolveFeatureFlag } from '../../feature-flags/registry';
 import { buildSessionRuntimeEnv } from './session-runtime-env';
 import { buildMyKortixConfig } from './my-kortix-agent';
 import { myKortixSessionGrant } from './colleague-access';
 
 import { resolveSessionPersonalOwner } from './personal-resources';
-import { projectsView } from '../../workspaces/rows';
 
 
 /**
- * Re-derive persisted channel env so every cold reprovision restores it, the
- * channel or DM the session is a thread of (`chat` on), and the session that
- * started this one (`KORTIX_PARENT_SESSION_ID`: the agent reads its
+ * Re-derive persisted channel env so every cold reprovision restores it, and
+ * the session that started this one (`KORTIX_PARENT_SESSION_ID`: the agent reads its
  * conversation with `kortix sessions log`).
  */
 async function buildSessionChannelEnv(sessionId: string): Promise<Record<string, string>> {
@@ -84,22 +81,11 @@ async function buildSessionChannelEnv(sessionId: string): Promise<Record<string,
       .select({
         metadata: projectSessions.metadata,
         parentSessionId: projectSessions.parentSessionId,
-        projectMetadata: projectsView.metadata,
-        spaceId: projectSpaces.spaceId,
-        kind: projectSpaces.kind,
-        slug: projectSpaces.slug,
-        dmAgentName: projectSpaces.dmAgentName,
       })
       .from(projectSessions)
-      .leftJoin(projectsView, eq(projectsView.projectId, projectSessions.projectId))
-      .leftJoin(projectSpaces, eq(projectSpaces.spaceId, projectSessions.spaceId))
       .where(eq(projectSessions.sessionId, sessionId))
       .limit(1);
-    const space =
-      row?.spaceId && row.kind && resolveFeatureFlag(row.projectMetadata, 'chat')
-        ? { spaceId: row.spaceId, kind: row.kind, slug: row.slug, dmAgentName: row.dmAgentName }
-        : null;
-    return { ...sessionChannelEnvFromMetadata(row?.metadata), ...sessionSpaceEnv(space), ...sessionParentEnv(row) };
+    return { ...sessionChannelEnvFromMetadata(row?.metadata), ...sessionParentEnv(row) };
   } catch (err) {
     console.warn('[session-env] failed to restore channel binding', {
       sessionId,

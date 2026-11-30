@@ -329,7 +329,7 @@ async function deliverInTx(tx: PeerTx, row: PeerRow, receiver: SessionRow, noRep
     placement: 'composer',
     delivery: 'steer',
     authorSessionId: row.fromSessionId,
-    // A space post that asks nothing: it joins the transcript, no turn runs (`space-posts.ts`).
+    // A message that asks nothing: it joins the transcript, no turn runs.
     ...(noReply ? { noReply: true } : {}),
   }))
     .onConflictDoNothing({ target: sessionLifecycleCommands.idempotencyKey });
@@ -400,7 +400,7 @@ export async function sendPeerMessage(input: {
   sender: SessionRow;
   body: PeerMessageSendBody;
   caller: PeerCaller;
-  /** A space post that asks nothing (`space-posts.ts`): delivered `noReply`, no turn of the receiver runs. */
+  /** A message that asks nothing: delivered `noReply`, no turn of the receiver runs. */
   noReply?: boolean;
 }): Promise<SendOutcome> {
   const { sender, body, caller } = input;
@@ -653,12 +653,6 @@ export async function lastTurnAnswer(sessionId: string): Promise<{ id: string | 
 
 /** A turn of `sessionId` closed (`settleTurnEnd`): stamp its excerpt, then send the idle notices it owes. Never throws. */
 export async function onPeerTurnEnded(sessionId: string, outcome: 'idle' | 'error', errorName?: string | null): Promise<void> {
-  if (outcome === 'idle') {
-    // The space watcher (`spaces_proactive`): a watched thread's turn as a feed line, or the watcher's own decision.
-    void import('../lib/space-watch/act')
-      .then(({ onSpaceSessionTurnEnded }) => onSpaceSessionTurnEnded(sessionId))
-      .catch(() => undefined);
-  }
   try {
     const excerpt = outcome === 'idle' ? await recordResultExcerpt(sessionId) : null;
     await firePeerIdleNotices({ sessionId, outcome, errorName, excerpt });

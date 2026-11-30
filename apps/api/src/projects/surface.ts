@@ -32,13 +32,9 @@ export { refreshSessionRepositoryAccess } from './lib/session-repository-access'
 export { revertIdleSessionFallbacks } from './lib/session-model-fallback-revert';
 
 // Chat (`chat`): a thread's board of the chat's other threads (consumed by the turn-start path).
-export { chatThreadBoardTurn } from './lib/chat-threads';
 export { sessionWhereTurn } from './lib/session-where';
-export { messageAddressesOnlyPeople, notifyMessageMentions } from './lib/space-posts';
-export { runSpaceWatcherTick } from './lib/space-watch/wake';
 export { runSpaceMemoryTick } from './lib/space-memory-update/service';
 export { runGoalReconcilerTick } from './goals/reconcile';
-export { sessionSpaceAgents } from './lib/front-thread';
 // Reactions (`channels`): unseen reactions on a thread, for the agent's next turn.
 export { reactionsTurnContext } from './message-reactions/service';
 // Reactions as answers: the yes/no rule a Slack reaction applies to a posted question.

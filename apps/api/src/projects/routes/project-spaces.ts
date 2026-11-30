@@ -80,7 +80,7 @@ import {
 } from '../lib/project-spaces';
 import { canSeeSpace, PRIVATE_CHANNELS_UNAVAILABLE, privateChannelsAvailable, spaceAccessFor } from '../../shared/space-access';
 import { callerKortixSessionId } from '../../middleware/caller-session';
-import { sessionPerson } from '../lib/chat-threads';
+import { sessionPerson } from '../lib/session-person';
 import { workspaceIdParam } from '../../shared/route-params';
 
 const projectParams = z.object({ workspaceId: z.string() });

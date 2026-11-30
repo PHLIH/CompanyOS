@@ -7,10 +7,10 @@
  *   platform operators only.)
  * - First turn-on: no "turned on again" record, even when `#general` is made
  *   by a channel list before the toggle effect runs.
- * - Turn on again: sessions started while it was off are filed into
- *   `#general`, `GET /spaces` returns `general_notice`, every project member's
- *   intro is marked seen (not an account member without project access), and
- *   a retry of the effect keeps the count.
+ * - Turn on again: no session is filed (channels v2), so `GET /spaces`
+ *   returns no `general_notice`; every project member's intro is marked seen
+ *   (not an account member without project access), and a retry of the
+ *   effect writes the same record.
  * - `GET /onboarding/channels` and `POST /onboarding/channels/marks`: marks
  *   and facts (a channel created, memory saved in `#general`, a DM).
  */
@@ -148,7 +148,7 @@ describe('the first turn-on', () => {
 });
 
 describe('turning Channels on again', () => {
-  test('the session started while off moves into #general, with the notice and no intro for project members', async () => {
+  test('the session started while off stays in no space: no notice, and no intro for project members', async () => {
     // First on: `#general` exists (made on the first channel list).
     const first = await req('GET', `${base}/spaces`, keys.priya);
     expect(first.status).toBe(200);
@@ -161,19 +161,20 @@ describe('turning Channels on again', () => {
     await toggle(PROJECT, true);
 
     const channels = await channelsMeta();
-    expect(channels.reenabled_count).toBe(1);
+    expect(channels.reenabled_count).toBe(0);
     const [session] = await db.select({ spaceId: projectSessions.spaceId }).from(projectSessions).where(eq(projectSessions.sessionId, OFF_WHILE));
-    expect(session!.spaceId).toBe(general.space_id);
+    expect(session!.spaceId).toBeNull();
+    expect(general.space_id).toBeString();
 
     const list = (await (await req('GET', `${base}/spaces`, keys.priya)).json()) as any;
-    expect(list.general_notice).toEqual({ kind: 'reenabled', at: channels.reenabled_at, count: 1 });
+    expect(list.general_notice).toBeUndefined();
     const onboarding = (await (await req('GET', `${base}/onboarding/channels`, keys.priya)).json()) as any;
     expect(onboarding.intro_seen).toBe(true);
     // Project members only: the account member without access to the project gets no mark.
     expect(await introMarks(PROJECT)).toEqual([MANAGER, PRIYA].sort());
   });
 
-  test('a retry of the effect keeps the count it already recorded', async () => {
+  test('a retry of the effect writes the same record: no session counted', async () => {
     await toggle(PROJECT, false);
     await db.insert(projectSessions).values([
       { sessionId: RETRY_A, accountId: ACCOUNT, projectId: PROJECT, branchName: 'a', createdBy: PRIYA, agentName: 'kortix' },
@@ -182,10 +183,10 @@ describe('turning Channels on again', () => {
     const ctx = await toggle(PROJECT, true);
     await runFeatureFlagToggleEffects(ctx);
     const channels = await channelsMeta();
-    expect(channels).toEqual({ reenabled_at: ctx.writtenAt.toISOString(), reenabled_count: 2 });
+    expect(channels).toEqual({ reenabled_at: ctx.writtenAt.toISOString(), reenabled_count: 0 });
   });
 
-  test('the marks insert fails once: the retry keeps the recorded count and writes the marks', async () => {
+  test('the marks insert fails once: the retry writes the record and the marks', async () => {
     await toggle(PROJECT, false);
     await db.insert(projectSessions).values({ sessionId: FAIL_ONCE, accountId: ACCOUNT, projectId: PROJECT, branchName: 'f', createdBy: PRIYA, agentName: 'kortix' });
     await db.delete(projectUserMarks).where(eq(projectUserMarks.projectId, PROJECT));
@@ -209,7 +210,7 @@ describe('turning Channels on again', () => {
     } finally {
       await db.execute(sql.raw(`drop trigger onb_fail on kortix.project_user_marks; drop function ${name}(); drop sequence ${name}`));
     }
-    expect(await channelsMeta()).toEqual({ reenabled_at: row!.updatedAt.toISOString(), reenabled_count: 1 });
+    expect(await channelsMeta()).toEqual({ reenabled_at: row!.updatedAt.toISOString(), reenabled_count: 0 });
     expect(await introMarks(PROJECT)).toEqual([MANAGER, PRIYA].sort());
   });
 

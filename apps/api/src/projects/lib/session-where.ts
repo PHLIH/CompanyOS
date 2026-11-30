@@ -1,12 +1,12 @@
 // "## Where you are": the first block of every session turn's `system` text
-// (sandbox-proxy/forward/turn-start.ts). It names the space the session is
-// filed in, the surface it was started from, the person who started it and
-// its parent session, so an agent always knows where it was launched from.
+// (sandbox-proxy/forward/turn-start.ts). It names the Space (session group)
+// the session is in, the surface it was started from, the person who started
+// it and its parent session, so an agent always knows where it was launched from.
 // One DB read per turn start, plus one Drive folder list for a session in a
 // space whose folder it mounts (the space memory titles); no box call.
 import { ttlMemo } from '../../shared/ttl-memo';
 import { SESSION_GROUP_INSTRUCTIONS_MAX } from '@kortix/api-contract';
-import { isMyKortixAgentName, sessionGroupDriveFolder } from '@kortix/shared';
+import { sessionGroupDriveFolder } from '@kortix/shared';
 import { sql } from 'drizzle-orm';
 import { MEMORY_DIR_NAME } from '../../drives/folders';
 import { projectFeatureFlagEnabled } from '../../feature-flags/for-project';
@@ -22,12 +22,7 @@ export const SESSION_WHERE_MAX_CHARS = 600;
 
 /** The session row and what it points at, as the one read returns it. */
 export interface SessionWhereRow {
-  space_id: string | null;
-  space_kind: 'channel' | 'dm' | 'direct' | null;
-  space_slug: string | null;
-  space_name: string | null;
-  space_dm_agent: string | null;
-  /** `metadata.source`: web, cli, mobile, trigger:<slug>, system:chat-post, agent, … */
+  /** `metadata.source`: web, cli, mobile, trigger:<slug>, agent, … */
   source: string | null;
   /** `metadata.trigger_slug`: the trigger that started the session, when one did. */
   trigger_slug: string | null;
@@ -110,8 +105,6 @@ export function sessionSourceText(source: string | null, triggerSlug: string | n
     const slug = triggerSlug ? ` (${oneLine(triggerSlug, 60)})` : '';
     return kind ? `a ${kind === 'cron' ? 'scheduled' : oneLine(kind, 30)} trigger${slug}` : `a trigger${slug}`;
   }
-  if (source === 'system:chat-post') return 'Kortix (it started this thread itself)';
-  if (source === 'system:space-watcher') return 'Kortix, watching this space for the person it works for';
   if (source === 'system:goal') return 'Kortix, working a goal for the person it belongs to';
   if (source === 'system' || source.startsWith('system:')) return 'Kortix (system)';
   // Channel sources carry their bot or inbox after a colon: `telegram:<bot>`, `email:<inbox>`.
@@ -119,36 +112,18 @@ export function sessionSourceText(source: string | null, triggerSlug: string | n
 }
 
 /**
- * A `dm` space as people see it (flag `chat`): the person's personal space
- * when its agent is My Kortix, else their private space with that agent.
- * Agents say "space", never "direct message".
- */
-export function privateSpaceText(agentName: string): string {
-  return isMyKortixAgentName(agentName)
-    ? "the person's personal space (private: only they and you)"
-    : `the person's private space with ${oneLine(agentName, 40)}`;
-}
-
-/**
  * The block's text (pure). Member-written values (names, titles) are one line
- * each, so none can start a heading, and the space name and parent title are
+ * each, so none can start a heading, and the Space name and parent title are
  * JSON-quoted, so none can close its quote and read as a directive. The person is named by display name,
  * never by email (`memberDisplayName` keeps only the part before `@`).
  */
 export function sessionWhereText(row: SessionWhereRow): string {
-  const space =
-    row.space_id && row.space_kind === 'channel'
-      ? `#${oneLine(row.space_slug ?? row.space_name ?? '', 40)}${row.space_name && row.space_name !== row.space_slug ? ` (${JSON.stringify(oneLine(row.space_name, 60))})` : ''}, space ${row.space_id}`
-      : row.space_id && row.space_kind === 'dm'
-        ? `${privateSpaceText(row.space_dm_agent ?? row.space_name ?? 'an agent')}, space ${row.space_id}`
-        : null;
   const name = row.person_name || row.person_full_name || row.person_email ? memberDisplayName({ displayName: row.person_name ?? row.person_full_name, email: row.person_email }) : '';
   const from = sessionSourceText(row.source, row.trigger_slug);
   const group = row.group_id && row.group_name ? `${JSON.stringify(oneLine(row.group_name, 80))}, id ${row.group_id} (see "This space" below)` : null;
   const lines = [
     '## Where you are',
-    ...(space ? [`- Space: ${space}`] : []),
-    ...(group ? [`- ${space ? 'Also in the space' : 'Space'}: ${group}`] : []),
+    ...(group ? [`- Space: ${group}`] : []),
     ...(from ? [`- Started from: ${from}`] : []),
     `- Started by: ${name ? oneLine(name, 60) : 'no person (an automation)'}`,
     ...(row.parent_session_id ? [`- Parent session: ${JSON.stringify(oneLine(row.parent_title || 'Untitled', 80))}, id ${row.parent_session_id}`] : []),
@@ -157,13 +132,12 @@ export function sessionWhereText(row: SessionWhereRow): string {
 }
 
 /**
- * One read: the session, its space, its parent session and the person who
+ * One read: the session, its Space, its parent session and the person who
  * started it. Null when the session is not in this project.
  */
 export async function readSessionWhere(projectId: string, sessionId: string, prompterId: string | null = null): Promise<SessionWhereRow | null> {
   const rows = (await db.execute(sql`
-    SELECT s.space_id, s.created_by AS owner_id, s.account_id,
-           sp.kind::text AS space_kind, sp.slug AS space_slug, sp.name AS space_name, sp.dm_agent_name AS space_dm_agent,
+    SELECT s.created_by AS owner_id, s.account_id,
            s.metadata->>'source' AS source,
            s.metadata->>'trigger_slug' AS trigger_slug,
            u.raw_user_meta_data->>'name' AS person_name,
@@ -180,9 +154,8 @@ export async function readSessionWhere(projectId: string, sessionId: string, pro
               SELECT 1 FROM kortix.project_session_group_members m WHERE m.group_id = g.group_id AND m.user_id = ${prompterId}::uuid
            )) AS prompter_is_member,
            sb.metadata->'driveMounts' AS drive_mounts,
-           coalesce(nullif(p.metadata->>'custom_name', ''), nullif(p.metadata->>'name', ''), nullif(p.metadata->>'chat_root_text', '')) AS parent_title
+           coalesce(nullif(p.metadata->>'custom_name', ''), nullif(p.metadata->>'name', '')) AS parent_title
       FROM kortix.project_sessions s
-      LEFT JOIN kortix.project_spaces sp ON sp.space_id = s.space_id AND sp.project_id = s.project_id
       LEFT JOIN kortix.project_sessions p
         ON p.project_id = s.project_id
        AND p.session_id = coalesce(s.parent_session_id, s.metadata->>'spawned_by_session')
@@ -381,13 +354,13 @@ export function withSpaceIfAllowed(found: SessionWhereRow, seen: boolean): Sessi
   return allowed ? found : { ...found, group_id: null, group_name: null, group_description: null, group_instructions: null };
 }
 
-/** The block for a session's turn, with the space it is filed in (for the memory choice) and its space brief. Null when the session is not found. */
+/** The block for a session's turn and its Space brief. Null when the session is not found. */
 export async function sessionWhereTurn(
   projectId: string,
   sessionId: string,
   /** The person prompting this turn; null for a sandbox-authored or automated turn (no person: the owner rule alone). */
   prompterId: string | null = null,
-): Promise<{ system: string; space: { kind: 'channel' | 'dm' | 'direct'; dmAgent: string | null } | null; spaceBrief: string | null } | null> {
+): Promise<{ system: string; spaceBrief: string | null } | null> {
   const prompter = prompterId && isUuid(prompterId) ? prompterId : null;
   const found = await readSessionWhere(projectId, sessionId, prompter);
   if (!found) return null;
@@ -411,7 +384,6 @@ export async function sessionWhereTurn(
   const memoryFiles = row.group_id && spaceMountPath(row) ? await spaceMemoryFilesForTurn(projectId, row.group_id) : null;
   return {
     system: sessionWhereText(row),
-    space: row.space_id && row.space_kind ? { kind: row.space_kind, dmAgent: row.space_dm_agent } : null,
     spaceBrief: sessionSpaceBrief(row, memoryFiles),
   };
 }

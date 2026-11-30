@@ -99,13 +99,9 @@ import { projectSessionMetadataMerge } from './session-metadata-merge';
 import { transitionSession } from '../session-lifecycle/status-transitions';
 import { mergeSessionSandboxEnv, parseSessionRuntimeContext, reservedRuntimeContextRefusal } from './session-runtime-context';
 import { resolveFeatureFlag } from '../../feature-flags/registry';
-import { AGENT_CHAT_CONTEXT_KEY, startsAgentChat } from './agent-directory';
-import { FRONT_THREAD_CONTEXT_KEY, FRONT_THREAD_METADATA_KEY, sessionIsFrontThread, sessionSpaceAgents, spaceRosterAllows, startsFrontThread } from './front-thread';
-import { SPACE_WATCHER_SOURCE, WATCHER_CONTEXT_KEY } from './space-watch/keys';
 import { resolveMyKortixSandbox } from './my-kortix-agent';
 import { spaceAccessFor } from '../../shared/space-access';
-import { FIRST_PROMPT_MAX_CHARS, SPACE_NOT_FOUND, ensureDefaultSpace, findForkSourceSpace, forkSourceVisibility, findLiveChannel, findSessionSpace, inheritedPrivateSpace, spaceSessionVisibility } from './project-spaces';
-import { liveTriggerSpace, triggerRunSpace } from './trigger-space';
+import { privateChannelSource } from './project-spaces';
 import { findSessionGroup } from './session-groups';
 import { canSeeGroup, groupMemberIds } from '../../shared/session-group-access';
 import { groupViewerFor, privateSpaceCreateSharing, privateSpaceOfSession, SPACE_SESSION_PRIVATE } from './session-group-viewer';
@@ -267,12 +263,10 @@ async function loadParentSession(
   visibility: SessionVisibility;
   origin: string;
   initiator: SessionInitiator | null;
-  spaceId: string | null;
 } | null> {
   const [parent] = await db
     .select({
       visibility: projectSessions.visibility,
-      spaceId: projectSessions.spaceId,
       projectId: projectSessions.projectId,
       origin: projectSessions.origin,
       initiatorType: projectSessions.initiatorType,
@@ -287,7 +281,6 @@ async function loadParentSession(
     visibility: parent.visibility as SessionVisibility,
     origin: parent.origin,
     initiator: parent.initiatorType ? { type: parent.initiatorType, id: parent.initiatorId } : null,
-    spaceId: parent.spaceId,
   };
 }
 
@@ -317,74 +310,25 @@ type SessionCreateMetadata = ReturnType<typeof buildSessionCreateMetadata>['meta
 
 
 /**
- * `chat` on: the space the body names, checked, and the sharing it
- * implies (`spaceSessionVisibility`: a channel thread is project-visible
- * unless the caller chose otherwise, a DM thread is private, a fork keeps its
- * source's sharing). Flag off: `space_id` is ignored. `space_id: null` on a
- * person's own create: no space (`filed: false`), as with the flag off.
+ * A session is never filed into a channel or DM (channels v2: a channel stores
+ * its own messages; `project_sessions.space_id` is no longer written). A fork
+ * or child of a thread an old private channel filed stays private to its
+ * owner: its transcript is the channel's. A caller who may not see that
+ * channel gets 404. `private`: the create is made `private`.
  */
-export async function resolveRequestedSessionSpace(input: CreateProjectSessionInput): Promise<
-  SessionCreateStep<{ filed: boolean; spaceId: string | null; visibility?: 'project' | 'private' | 'restricted' }>
-> {
+async function resolvePrivateChannelSource(input: CreateProjectSessionInput): Promise<SessionCreateStep<{ private: boolean }>> {
   const { project, body, userId } = input;
-  const access = () => spaceAccessFor(project.projectId, userId, input.callerSessionId ?? null);
-  // A fork or child of a private channel's thread stays in it, whatever the
-  // flag or the body says (`inheritedPrivateSpace`). A trigger run names no
-  // source, so it is not affected. No source named: no access read.
   const sourced = [body.fork_from_session_id, input.callerSessionId, body.parent_session_id].some(
     (id) => typeof id === 'string' && id.length > 0,
   );
-  const inherited = !sourced
-    ? null
-    : await inheritedPrivateSpace(
-        project.projectId,
-        {
-          forkFromSessionId: body.fork_from_session_id,
-          parentSessionId: input.callerSessionId ?? null,
-          bodyParentSessionId: body.parent_session_id,
-          requestedSpaceId: body.space_id,
-        },
-        await access(),
-      );
-  if (inherited) return 'error' in inherited ? inherited : { filed: true, spaceId: inherited.spaceId };
-  if (!resolveFeatureFlag(project.metadata, 'chat')) return { filed: false, spaceId: null };
-  // A run of a repo trigger lands in the trigger's live space, read when the
-  // create executes (a queued run sees the space as it is then). The space
-  // was checked when it was set on the trigger: a DM was the setter's own,
-  // while the run's actor is the automation stand-in. None or archived:
-  // `#general`, as is a DM whose agent the trigger no longer runs
-  // (`triggerRunSpace`). `source` and `trigger_*` are server-set (`createSession`).
-  const meta = input.metadata ?? {};
-  if (typeof meta.source === 'string' && meta.source.startsWith('trigger:') && meta.trigger_kind === 'git') {
-    const space = triggerRunSpace(
-      typeof meta.trigger_slug === 'string' ? await liveTriggerSpace(project.projectId, meta.trigger_slug) : null,
-      normalizeString(body.agent_name),
-    );
-    return space ? { filed: true, spaceId: space.spaceId, visibility: spaceSessionVisibility(space.kind) } : { filed: true, spaceId: null };
-  }
-  // A person's own create from the regular new-session composer: `space_id:
-  // null` files it in no space, as with the flag off. A fork or child keeps
-  // the rules below (null there reads as absent).
-  if (body.space_id === null && !sourced) return { filed: false, spaceId: null };
-  if (body.space_id === undefined || body.space_id === null) {
-    // A fork lands in its source's space while the caller may still post there,
-    // with its source's sharing (never wider); else in `#general`.
-    const fork = typeof body.fork_from_session_id === 'string'
-      ? await findForkSourceSpace(project.projectId, body.fork_from_session_id, await access())
-      : null;
-    if (!fork) return { filed: true, spaceId: null };
-    return { filed: true, spaceId: fork.space.spaceId, visibility: spaceSessionVisibility(fork.space.kind, fork.visibility) };
-  }
-  const space = typeof body.space_id === 'string' && isUuid(body.space_id)
-    ? await findSessionSpace(project.projectId, body.space_id, await access())
-    : null;
-  if (!space) return { error: { status: 404, body: SPACE_NOT_FOUND } };
-  // A fork into a named space keeps its source's sharing too, so naming a
-  // channel cannot publish a private or restricted transcript.
-  const sourceVisibility = typeof body.fork_from_session_id === 'string'
-    ? await forkSourceVisibility(project.projectId, body.fork_from_session_id)
-    : null;
-  return { filed: true, spaceId: space.spaceId, visibility: spaceSessionVisibility(space.kind, sourceVisibility) };
+  if (!sourced) return { private: false };
+  const found = await privateChannelSource(
+    project.projectId,
+    [body.fork_from_session_id, input.callerSessionId ?? null, body.parent_session_id],
+    await spaceAccessFor(project.projectId, userId, input.callerSessionId ?? null),
+  );
+  if (found && 'error' in found) return { error: found.error };
+  return { private: found !== null };
 }
 
 /**
@@ -600,8 +544,6 @@ async function validateSessionSecretsAllowlist(params: {
 async function resolveSessionAgent(params: {
   input: CreateProjectSessionInput;
   projectId: string;
-  /** The channel the session is filed in: its first launchable agent stands in for an unnamed one. */
-  channelAgents: readonly string[];
 }): Promise<
   SessionCreateStep<{
     loadedAgents: LoadedProjectAgents;
@@ -625,9 +567,7 @@ async function resolveSessionAgent(params: {
   // including older triggers and channel adapters that still send the sentinel.
   // A client from before the My Kortix rename sends `meta`: it starts a `mykortix` session.
   const requestedAgent =
-    canonicalAgentName(normalizeString(body.agent_name ?? body.agentName)) ??
-    params.channelAgents.find((name) => isLaunchableAgentName(name, loadedAgents)) ??
-    null;
+    canonicalAgentName(normalizeString(body.agent_name ?? body.agentName)) ?? null;
   const mirroredDefaultAgent = normalizeString(
     (project.metadata as Record<string, unknown> | null | undefined)?.default_agent,
   );
@@ -701,41 +641,16 @@ async function resolveSessionAgent(params: {
     callerIsMeta &&
     isWorkflowRunnerContext(body.runtime_context) &&
     !(await sessionIsWorkflowRunner(input.callerSessionId!));
-  // A router (flag `chat_front`, front-thread.ts) only talks: it may start My Kortix workers.
-  const callerIsFront =
-    callerIsMeta &&
-    !myKortixWorkflowRunner &&
-    resolveFeatureFlag(input.project.metadata, 'chat_front') &&
-    (await sessionIsFrontThread(input.callerSessionId!));
-  const frontWorker = platformMetaAgent && callerIsFront;
-  // A space's agents are a boundary: a router's worker runs only an agent of its space.
-  if (callerIsFront) {
-    const spaceAgents = await sessionSpaceAgents(input.callerSessionId!);
-    const check = spaceAgents ? spaceRosterAllows(spaceAgents, projectDefaultAgent, agentName) : null;
-    if (check && !check.allowed) {
-      return {
-        error: {
-          status: 400,
-          body: {
-            error: `"${agentName}" is not an agent of this channel. Pick one of: ${check.roster.join(', ')}.`,
-            code: 'AGENT_NOT_IN_SPACE',
-            roster: check.roster,
-          },
-        },
-      };
-    }
-  }
   // My Kortix names who works: a project agent, or itself for a colleague or a
   // workflow runner. Nothing is picked for it from `default_agent` or the order
-  // of the agents: an unnamed child is refused with the agents to name. A
-  // router's worker is the exception: the router picks by space (above).
+  // of the agents: an unnamed child is refused with the agents to name.
   // Both refusals list the project agents and the exact field to set, so a
   // caller (the CLI's `--agent`, an SDK host) can retry without guessing.
   const startableAgents = () =>
     loadedAgents.specs
       .filter((spec) => spec.enabled && !spec.subagent && !isMyKortixAgentName(spec.name))
       .map((spec) => spec.name);
-  if (callerIsMeta && !requestedAgent && !callerIsFront && !isWorkflowRunnerContext(body.runtime_context)) {
+  if (callerIsMeta && !requestedAgent && !isWorkflowRunnerContext(body.runtime_context)) {
     const agents = startableAgents();
     return {
       error: {
@@ -750,7 +665,7 @@ async function resolveSessionAgent(params: {
   }
   // An inline colleague (inline-colleague.ts) has My Kortix's own access, the list a person allowed it, and its own prompt.
   const myKortixColleague = platformMetaAgent && callerIsMeta && isInlineColleagueContext(body.runtime_context);
-  if (platformMetaAgent && callerIsMeta && !myKortixWorkflowRunner && !frontWorker && !myKortixColleague) {
+  if (platformMetaAgent && callerIsMeta && !myKortixWorkflowRunner && !myKortixColleague) {
     const agents = startableAgents();
     return {
       error: {
@@ -1388,8 +1303,6 @@ function buildSessionCreateMetadata(params: {
   parentSession: ParentSession;
   repositoryAccess: boolean;
   sandboxSlug: string;
-  /** Filed into a space: the first prompt is stored for the channel timeline. */
-  filed: boolean;
   workspaceVolume: WorkspaceVolume | null;
 }) {
   const {
@@ -1411,7 +1324,6 @@ function buildSessionCreateMetadata(params: {
     parentSession,
     repositoryAccess,
     sandboxSlug,
-    filed,
     workspaceVolume,
   } = params;
   const { project, userId, body } = input;
@@ -1475,16 +1387,9 @@ function buildSessionCreateMetadata(params: {
             : false,
     });
   const requestMetadata = normalizeJsonObject(body.metadata);
-  // The user's words: the clean title source of an envelope, else the prompt.
-  const firstPrompt = filed
-    ? (explicitTitleSource ??
-      normalizeString((body.pending_prompt as Record<string, unknown> | undefined)?.text) ??
-      initialPrompt)
-    : null;
   const metadata = {
     ...requestMetadata,
     ...(sessionName ? { custom_name: sessionName } : {}),
-    ...(firstPrompt ? { first_prompt: firstPrompt.slice(0, FIRST_PROMPT_MAX_CHARS) } : {}),
     ...(initialPrompt ? { initial_prompt: initialPrompt } : {}),
     // Harness context beside the prompt; server-read by the initial-turn claim.
     ...(initialContext ? { initial_context: initialContext } : {}),
@@ -1542,7 +1447,6 @@ async function insertSessionAndBindings(
     providerSecretPools: Record<string, string[]> | undefined;
     pendingPromptConversion: PendingPromptConversion | null;
     inheritedGrants: SecretGrant[];
-    spaceId: string | null;
     groupId: string | null;
     /** A person's allow of this colleague's access, used once here (colleague-access.ts). */
     colleagueAccessAllowId: string | null;
@@ -1569,7 +1473,6 @@ async function insertSessionAndBindings(
     providerSecretPools,
     pendingPromptConversion,
     inheritedGrants,
-    spaceId,
     groupId,
     colleagueAccessAllowId,
   } = params;
@@ -1595,7 +1498,6 @@ async function insertSessionAndBindings(
       visibility,
       origin,
       parentSessionId: parentSession?.sessionId ?? SessionCreateInputSchema.shape.parent_session_id.parse(body.parent_session_id) ?? null,
-      spaceId,
       groupId,
       initiatorType: initiator.type,
       initiatorId: initiator.id,
@@ -1949,20 +1851,18 @@ export async function createProjectSession(input: {
     // Flag `platinum_cache`: the volume starts as the project's newest saved workspace.
     cacheNamespace: resolveFeatureFlag(project.metadata, 'platinum_cache') ? workspaceCacheNamespace(projectId) : undefined,
   });
-  const requestedSpace = await resolveRequestedSessionSpace(input);
-  if (requestedSpace.error) return { error: requestedSpace.error };
+  const channelSource = await resolvePrivateChannelSource(input);
+  if (channelSource.error) return { error: channelSource.error };
   const requestedGroup = await resolveRequestedSessionGroup(input);
   if (requestedGroup.error) return { error: requestedGroup.error };
   // A session of a private Space, or a child of a session in one, is private to its owner
-  // (`SPACE_SESSION_PRIVATE`): with no sharing asked for it is made private; one asked or implied (a channel thread) beyond private is refused.
-  const spaceRule = privateSpaceCreateSharing(!!requestedGroup.privateGroup, input.visibility ?? requestedSpace.visibility ?? null);
+  // (`SPACE_SESSION_PRIVATE`): with no sharing asked for it is made private; one asked beyond private is refused.
+  const spaceRule = privateSpaceCreateSharing(!!requestedGroup.privateGroup, input.visibility ?? null);
   if (spaceRule === 'refuse') return { error: { status: 409, body: SPACE_SESSION_PRIVATE } };
   if (spaceRule === 'private') input = { ...input, visibility: 'private' };
-  // A space decides the sharing unless the caller set it explicitly; a private one (a DM, a fork of a private session) always does.
+  // A fork or child of an old private channel's thread is private, whatever the caller asked.
   const { parentSession, visibility, inheritedGrants } = await resolveSessionSharing(
-    requestedSpace.visibility && (input.visibility === undefined || requestedSpace.visibility === 'private')
-      ? { ...input, visibility: requestedSpace.visibility }
-      : input,
+    channelSource.private ? { ...input, visibility: 'private' } : input,
     accountId,
     projectId,
   );
@@ -2013,18 +1913,7 @@ export async function createProjectSession(input: {
   const { secretsAllowlist } = secretsCheck;
 
   const baseRef = normalizeString(body.base_ref ?? body.baseRef) ?? project.defaultBranch;
-  // A new thread in a channel with no agent named runs the channel's default
-  // (its first agent) for every caller: CLI, SDK, triggers, integrations. A
-  // fork keeps its source's agent and a child its spawner's choice.
-  const channelAgents =
-    requestedSpace.spaceId &&
-    !normalizeString(body.agent_name ?? body.agentName) &&
-    body.fork_from_session_id === undefined &&
-    body.parent_session_id === undefined &&
-    !input.callerSessionId
-      ? ((await findLiveChannel(projectId, requestedSpace.spaceId))?.agents ?? [])
-      : [];
-  const agent = await resolveSessionAgent({ input, projectId, channelAgents });
+  const agent = await resolveSessionAgent({ input, projectId });
   if (agent.error) return { error: agent.error };
   const { loadedAgents, projectDefaultAgent, agentName, platformMetaAgent, repositoryAccess } = agent;
   const colleagueAccessCheck = await checkColleagueAccessForCreate({ input, projectId, colleague: agent.myKortixColleague });
@@ -2129,10 +2018,6 @@ export async function createProjectSession(input: {
   }
 
   const { sessionId, initialPrompt, initialContext, initialTurn, pendingPromptConversion } = identity;
-  // No space named: the spawning session's, else `#general`.
-  const spaceId = requestedSpace.filed
-    ? (requestedSpace.spaceId ?? parentSession?.spaceId ?? (await ensureDefaultSpace(projectId, accountId)).spaceId)
-    : null;
   const { initiator, metadata } = buildSessionCreateMetadata({
     input,
     projectId,
@@ -2152,41 +2037,11 @@ export async function createProjectSession(input: {
     parentSession,
     repositoryAccess,
     sandboxSlug,
-    filed: requestedSpace.filed,
     // Only a Platinum session box mounts it. An unrecorded open is deleted.
     workspaceVolume: providerName === 'platinum' && !isMyKortixSandboxSlug(sandboxSlug) ? workspaceVolume : null,
   });
 
-  // The router (`chat_front`): server-side state alone makes this session a front, never the body.
-  const front = startsFrontThread({
-    projectMetadata: project.metadata,
-    spaceId,
-    platformMetaAgent,
-    callerSessionId: input.callerSessionId,
-    parentSessionId: body.parent_session_id,
-    forkFromSessionId: body.fork_from_session_id,
-    source: (input.metadata as Record<string, unknown> | undefined)?.source,
-  });
-  const sessionMetadata = front ? { ...metadata, [FRONT_THREAD_METADATA_KEY]: true } : metadata;
-  // A space's watcher (flag `spaces_proactive`, space-watch/): only the API's own create sets this source.
-  const watcher = (input.metadata as Record<string, unknown> | undefined)?.source === SPACE_WATCHER_SOURCE;
-  // A thread of a person's chat with an agent (`channels`): server-side state alone marks it.
-  const agentChat = !front && !watcher
-    ? await startsAgentChat({
-        projectMetadata: project.metadata,
-        spaceId,
-        agentName,
-        callerSessionId: input.callerSessionId,
-        parentSessionId: typeof body.parent_session_id === 'string' ? body.parent_session_id : null,
-      })
-    : false;
-  const runtimeContext = front
-    ? { ...parsedRuntimeContext.context, [FRONT_THREAD_CONTEXT_KEY]: true }
-    : watcher
-      ? { ...parsedRuntimeContext.context, [WATCHER_CONTEXT_KEY]: true }
-      : agentChat
-        ? { ...parsedRuntimeContext.context, [AGENT_CHAT_CONTEXT_KEY]: true }
-        : parsedRuntimeContext.context;
+  const runtimeContext = parsedRuntimeContext.context;
 
   let sessionRow: ProjectSessionRow | null = null;
   try {
@@ -2206,11 +2061,10 @@ export async function createProjectSession(input: {
         secretsAllowlist,
         connectorBindingsConfigured,
         inheritUnbound,
-        metadata: sessionMetadata,
+        metadata,
         providerSecretPools,
         pendingPromptConversion,
         inheritedGrants,
-        spaceId,
         groupId: requestedGroup.groupId,
         colleagueAccessAllowId,
       },

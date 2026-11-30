@@ -1,9 +1,8 @@
 /**
  * Integration test (real local DB): the one read behind a turn's
- * "## Where you are" block (`sessionWhereTurn`). It names the space a
- * session is filed in, the surface it started from, the person who started
- * it (by name, never email) and its parent session; a session in no space
- * says so.
+ * "## Where you are" block (`sessionWhereTurn`). It names the surface a
+ * session started from, the person who started it (by name, never email) and
+ * its parent session. A channel or DM an old session was filed in is not named.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { accounts, projectSessions, projectSpaces, projects } from '@kortix/db';
@@ -47,12 +46,9 @@ afterAll(async () => {
 });
 
 describe('sessionWhereTurn', () => {
-  test('a channel thread: the channel with its name and id, the surface, the person by name', async () => {
+  test('a session an old channel filed: no channel line (channels v2), the surface, the person by name', async () => {
     const where = await sessionWhereTurn(PROJECT, THREAD);
-    expect(where!.space).toEqual({ kind: 'channel', dmAgent: null });
-    expect(where!.system).toBe(
-      ['## Where you are', `- Space: #eng-${ENG.slice(0, 6)} ("Engineering"), space ${ENG}`, '- Started from: the web app', '- Started by: Priya Rao'].join('\n'),
-    );
+    expect(where!.system).toBe(['## Where you are', '- Started from: the web app', '- Started by: Priya Rao'].join('\n'));
     expect(where!.system).not.toContain('@');
   });
 
@@ -62,15 +58,13 @@ describe('sessionWhereTurn', () => {
     expect(where!.system).toContain(`- Parent session: "Ship the launch page", id ${THREAD}`);
   });
 
-  test('a DM thread names the DM and its agent', async () => {
+  test('a session an old DM filed names no space', async () => {
     const where = await sessionWhereTurn(PROJECT, DM_THREAD);
-    expect(where!.space).toEqual({ kind: 'dm', dmAgent: 'mykortix' });
-    expect(where!.system).toContain(`- Space: the person's personal space (private: only they and you), space ${DM}`);
+    expect(where!.system).not.toContain('- Space:');
   });
 
   test('a session in no space, started by a cron trigger; a session of another project is null', async () => {
     const where = await sessionWhereTurn(PROJECT, LOOSE);
-    expect(where!.space).toBeNull();
     expect(where!.system).toBe(
       ['## Where you are', '- Started from: a scheduled trigger (daily-report)', '- Started by: no person (an automation)'].join('\n'),
     );

@@ -44,7 +44,6 @@ import { startRetentionErasureWorker, stopRetentionErasureWorker } from './reten
 import { startSessionLogPurgeWorker, stopSessionLogPurgeWorker } from './session-log-purge';
 import { startStorageBillingWorker, stopStorageBillingWorker } from './storage-billing';
 import { startSessionModelFallbackWorker, stopSessionModelFallbackWorker } from './session-model-fallback';
-import { startSpaceWatcher, stopSpaceWatcher } from './space-watcher';
 import { startSpaceMemoryJob, stopSpaceMemoryJob } from './space-memory';
 import { startGoalReconciler, stopGoalReconciler } from './goal-reconciler';
 import { startEvalRunner, stopEvalRunner } from './eval-runner';
@@ -137,7 +136,6 @@ export const JOBS: readonly Job[] = [
   // The 90-day retention backstop: closures still open 80 days after their date. Daily; a minute apart while a backlog lasts.
   { ticks: { 'retention-erasure': 26 * HOUR }, start: startRetentionErasureWorker, stop: stopRetentionErasureWorker },
   // Proactive spaces (flag `spaces_proactive`): wake each watched space's watcher on new events, at most every 10 min.
-  { ticks: { 'space-watcher': 10 * MIN }, start: startSpaceWatcher, stop: stopSpaceWatcher },
   // Spaces (flag `session_groups`, `memory_auto_update` on): file durable facts from idle sessions into the Space memory, 5 Spaces per tick.
   // Stale limit: 3 min between ticks + up to 5 × ~80 s of model calls, with margin.
   { ticks: { 'space-memory': 15 * MIN }, start: startSpaceMemoryJob, stop: stopSpaceMemoryJob },
