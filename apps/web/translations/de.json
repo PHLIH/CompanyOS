@@ -28021,5 +28021,13 @@
     "addAccountFirst": "Konto hinzufügen",
     "addAppTitle": "App hinzufügen",
     "addAppDescription": "Installiere eine App für den Workspace. Sie erscheint dann unter Weitere Connectors und kann {agent} gegeben werden."
+  },
+  "connectorRulesDraft": {
+    "unsaved": "Nicht gespeichert",
+    "changedCount": "{count, plural, one {# Tool geändert} other {# Tools geändert}}",
+    "saved": "{count, plural, one {Regel gespeichert.} other {# Regeln gespeichert.}}",
+    "switchTitle": "{count, plural, one {# nicht gespeicherte Änderung verwerfen?} other {# nicht gespeicherte Änderungen verwerfen?}}",
+    "switchBody": "Ein anderer Regelsatz wird geöffnet. Speichere zuerst, um deine Änderungen hier zu behalten.",
+    "discardAndSwitch": "Verwerfen und wechseln"
   }
 }

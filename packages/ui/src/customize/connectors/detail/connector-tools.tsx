@@ -1,6 +1,8 @@
 'use client';
 import { ConnectorAdvancedTools } from './connector-advanced-tools';
 import { ConnectorPolicySetBar } from './connector-policy-sets';
+import { LeaveDialog, SaveBar } from '../../agents/agent-page-chrome';
+import { useUnsavedChangesGuard } from '../../shared/leave-guard';
 
 import { useLocalizedUiCatalog } from '../../../i18n/ui-catalog/use-localized-ui-catalog';
 import { useTranslations } from '../../../i18n';
@@ -97,6 +99,19 @@ interface PolicyWrite {
   rules: ConnectorPolicyRule[];
   paths?: readonly string[];
   choice?: PolicyChoice;
+  /** The decisions the saved rules give, shown until the server answers. */
+  effective?: PoliciesData['effective'];
+}
+
+/**
+ * Edits made on the rules list and not saved yet, for one rule set (null =
+ * the base rules). Clicks and Set all change the draft; one Save writes it.
+ */
+interface RulesDraft {
+  set: string | null;
+  rules: ConnectorPolicyRule[];
+  effective: PoliciesData['effective'];
+  changed: ReadonlySet<string>;
 }
 
 interface ConnectorToolsProps {
@@ -143,6 +158,7 @@ export function ConnectorTools({
 }: ConnectorToolsProps) {
   const t = useTranslations('connectorPages');
   const tSets = useTranslations('connectorPolicySets');
+  const tRules = useTranslations('connectorRulesDraft');
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const policySegments = useLocalizedUiCatalog(POLICY_SEGMENTS);
   const queryClient = useQueryClient();
@@ -179,8 +195,13 @@ export function ConnectorTools({
   });
   const baseEffective = useMemo(() => baseQuery.data?.effective ?? [], [baseQuery.data]);
 
-  const policies = useMemo(() => policiesQuery.data?.policies ?? [], [policiesQuery.data]);
-  const effective = useMemo(() => policiesQuery.data?.effective ?? [], [policiesQuery.data]);
+  const savedPolicies = useMemo(() => policiesQuery.data?.policies ?? [], [policiesQuery.data]);
+  const savedEffective = useMemo(() => policiesQuery.data?.effective ?? [], [policiesQuery.data]);
+  // Unsaved edits of THIS rule set; every view below reads them.
+  const [draft, setDraft] = useState<RulesDraft | null>(null);
+  const pending = draft && draft.set === policySet ? draft : null;
+  const policies = pending?.rules ?? savedPolicies;
+  const effective = pending?.effective ?? savedEffective;
   const toolPaths = useMemo(
     () => new Set(connector.actions.map((action) => action.path)),
     [connector.actions],
@@ -257,9 +278,10 @@ export function ConnectorTools({
               ...old,
               policies: orderPolicyRules(write.rules),
               effective:
-                write.paths && write.choice
+                write.effective ??
+                (write.paths && write.choice
                   ? previewEffective(old.effective ?? [], write.paths, write.choice, scope)
-                  : old.effective,
+                  : old.effective),
             }
           : old,
       );
@@ -289,12 +311,35 @@ export function ConnectorTools({
   const busy = writePolicies.isPending || sensitiveMutation.isPending;
   const frozen = !canWrite;
 
-  const setToolPolicy = (path: string, choice: PolicyChoice) =>
-    writePolicies.mutate({
-      rules: applyBulkPolicy(policies, [path], choice),
-      paths: [path],
-      choice,
+  // A click changes the draft; Save writes every change in one request.
+  const stage = (paths: readonly string[], choice: PolicyChoice) => {
+    if (paths.length === 0) return;
+    const changed = new Set(pending?.changed ?? []);
+    for (const path of paths) changed.add(path);
+    setDraft({
+      set: policySet,
+      rules: applyBulkPolicy(policies, paths, choice),
+      effective: previewEffective(effective, paths, choice, scope),
+      changed,
     });
+  };
+  const setToolPolicy = (path: string, choice: PolicyChoice) => stage([path], choice);
+  const saveDraft = () => {
+    if (!pending) return;
+    writePolicies.mutate(
+      { rules: pending.rules, effective: pending.effective },
+      {
+        onSuccess: () => {
+          setDraft(null);
+          successToast(tRules('saved', { count: pending.changed.size }));
+        },
+      },
+    );
+  };
+  const discardDraft = () => setDraft(null);
+  const leaveGuard = useUnsavedChangesGuard(pending !== null);
+  // Switching rule set with unsaved edits asks first.
+  const [switchTo, setSwitchTo] = useState<{ next: string | null } | null>(null);
 
   const alwaysAsks = (path: string) => effective.find((e) => e.path === path)?.always_asks === true;
   // ── Bulk apply ──────────────────────────────────────────────────────────
@@ -303,7 +348,6 @@ export function ConnectorTools({
   // exact count. Project-locked paths are excluded: writing a connector rule
   // under a project rule changes nothing. So are always-ask tools for Allow
   // and Ask: only Block or Default changes what an agent meets there.
-  const [bulk, setBulk] = useState<{ group: ToolGroup; choice: PolicyChoice } | null>(null);
   const bulkPathsFor = (group: ToolGroup, choice: PolicyChoice) => {
     const paths: string[] = [];
     for (const action of group.actions) {
@@ -313,7 +357,6 @@ export function ConnectorTools({
     }
     return paths;
   };
-  const bulkPaths = bulk ? bulkPathsFor(bulk.group, bulk.choice) : [];
 
   if (!canWrite) {
     return (
@@ -361,14 +404,15 @@ export function ConnectorTools({
   ].filter(Boolean);
 
   return (
-    <div className="space-y-5">
+    // Room under the last row while the save bar floats over the bottom.
+    <div className={cn('space-y-5', pending && 'pb-20')}>
       {showSets ? (
         <ConnectorPolicySetBar
           projectId={projectId}
           slug={slug}
           canWrite={canWrite}
           value={policySet}
-          onChange={onPolicySet}
+          onChange={(next) => (pending ? setSwitchTo({ next }) : onPolicySet(next))}
         />
       ) : null}
 
@@ -491,7 +535,7 @@ export function ConnectorTools({
                     {policySegments.map((segment) => (
                       <DropdownMenuItem
                         key={segment.choice}
-                        onSelect={() => setBulk({ group, choice: segment.choice })}
+                        onSelect={() => stage(bulkPathsFor(group, segment.choice), segment.choice)}
                       >
                         {segment.choice === 'default' ? choiceLabel('default') : segment.label}
                       </DropdownMenuItem>
@@ -530,6 +574,11 @@ export function ConnectorTools({
                                 <code className="text-muted-foreground max-w-full truncate font-mono text-xs">
                                   {row.path}
                                 </code>
+                              ) : null}
+                              {pending?.changed.has(action.path) ? (
+                                <span className="text-muted-foreground text-xs" data-testid="tool-unsaved">
+                                  {tRules('unsaved')}
+                                </span>
                               ) : null}
                             </div>
                             {choice === 'default' && !locked ? (
@@ -583,60 +632,43 @@ export function ConnectorTools({
       />
 
       <ConfirmDialog
-        open={bulk !== null}
+        open={switchTo !== null}
         onOpenChange={(open) => {
-          if (!open) setBulk(null);
+          if (!open) setSwitchTo(null);
         }}
-        title={
-          bulk
-            ? bulk.choice === 'default' && scope === 'set'
-              ? tSets('bulkInheritTitle', { count: bulkPaths.length })
-              : bulkConfirmTitle(bulkPaths.length, bulk.choice)
-            : ''
-        }
-        description={
-          bulk
-            ? bulk.choice === 'default' && scope === 'set'
-              ? tSets('bulkInheritBody', { group: bulk.group.label })
-              : bulkConfirmDescription(bulk.group.label, bulk.choice)
-            : ''
-        }
-        confirmLabel={
-          bulk
-            ? bulk.choice === 'default'
-              ? scope === 'set'
-                ? tSets('inherit')
-                : tI18nComplete.raw('text1707565fd3f0')
-              : tI18nComplete('text41ffc5e14073', { value0: POLICY_CHOICE_LABEL[bulk.choice] })
-            : 'Confirm'
-        }
-        isPending={writePolicies.isPending}
+        title={tRules('switchTitle', { count: pending?.changed.size ?? 0 })}
+        description={tRules('switchBody')}
+        confirmLabel={tRules('discardAndSwitch')}
+        confirmVariant="destructive"
         onConfirm={() => {
-          if (!bulk) return;
-          writePolicies.mutate({
-            rules: applyBulkPolicy(policies, bulkPaths, bulk.choice),
-            paths: bulkPaths,
-            choice: bulk.choice,
-          });
-          setBulk(null);
+          const next = switchTo?.next ?? null;
+          setDraft(null);
+          setSwitchTo(null);
+          onPolicySet(next);
+        }}
+      />
+
+      <SaveBar
+        dirty={pending !== null}
+        pending={writePolicies.isPending}
+        changed={tRules('changedCount', { count: pending?.changed.size ?? 0 })}
+        onDiscard={discardDraft}
+        onSave={saveDraft}
+      />
+      <LeaveDialog
+        open={leaveGuard.asking}
+        changed={tRules('changedCount', { count: pending?.changed.size ?? 0 })}
+        pending={writePolicies.isPending}
+        onStay={leaveGuard.stay}
+        onLeave={leaveGuard.leave}
+        onSaveAndLeave={() => {
+          if (!pending) return leaveGuard.leave();
+          writePolicies.mutate(
+            { rules: pending.rules, effective: pending.effective },
+            { onSuccess: () => { setDraft(null); leaveGuard.leave(); } },
+          );
         }}
       />
     </div>
   );
-}
-
-/** "Set 10 tools to Block?" does not describe clearing them, so Default gets
- *  its own sentence rather than a label substituted into the wrong verb. */
-function bulkConfirmTitle(count: number, choice: PolicyChoice): string {
-  const tools = `${count} ${count === 1 ? 'tool' : 'tools'}`;
-  return choice === 'default'
-    ? `Return ${tools} to the connector default?`
-    : `Set ${tools} to ${POLICY_CHOICE_LABEL[choice]}?`;
-}
-
-function bulkConfirmDescription(groupLabel: string, choice: PolicyChoice): string {
-  const tail = 'Pattern rules are left alone, and you can change any tool individually afterwards.';
-  return choice === 'default'
-    ? `Deletes the per-tool rule for every tool listed under ${groupLabel} right now, so each one follows the connector default again. ${tail}`
-    : `Every tool listed under ${groupLabel} right now is set to ${POLICY_CHOICE_LABEL[choice]}. ${tail}`;
 }

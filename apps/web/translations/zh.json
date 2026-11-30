@@ -28021,5 +28021,13 @@
     "addAccountFirst": "添加账号",
     "addAppTitle": "添加应用",
     "addAppDescription": "为工作区安装一个应用。安装后它会出现在其他连接器中，可以授予 {agent}。"
+  },
+  "connectorRulesDraft": {
+    "unsaved": "未保存",
+    "changedCount": "{count, plural, other {已更改 # 个工具}}",
+    "saved": "{count, plural, other {已保存 # 条规则。}}",
+    "switchTitle": "{count, plural, other {放弃 # 项未保存的更改？}}",
+    "switchBody": "将打开另一个规则集。要保留此处的更改，请先保存。",
+    "discardAndSwitch": "放弃并切换"
   }
 }

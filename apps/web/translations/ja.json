@@ -28021,5 +28021,13 @@
     "addAccountFirst": "アカウントを追加",
     "addAppTitle": "アプリを追加",
     "addAppDescription": "ワークスペースにアプリをインストールします。インストール後はほかのコネクタに表示され、{agent} に付与できます。"
+  },
+  "connectorRulesDraft": {
+    "unsaved": "未保存",
+    "changedCount": "{count, plural, other {# 件のツールを変更}}",
+    "saved": "{count, plural, other {# 件のルールを保存しました。}}",
+    "switchTitle": "{count, plural, other {未保存の変更 # 件を破棄しますか？}}",
+    "switchBody": "別のルールセットを開きます。ここでの変更を残すには先に保存してください。",
+    "discardAndSwitch": "破棄して切り替え"
   }
 }

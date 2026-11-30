@@ -28021,5 +28021,13 @@
     "addAccountFirst": "Adicionar uma conta",
     "addAppTitle": "Adicionar um app",
     "addAppDescription": "Instale um app para o espaço de trabalho. Depois ele aparece em Outros conectores, pronto para dar a {agent}."
+  },
+  "connectorRulesDraft": {
+    "unsaved": "Não salvo",
+    "changedCount": "{count, plural, one {# ferramenta alterada} other {# ferramentas alteradas}}",
+    "saved": "{count, plural, one {Regra salva.} other {# regras salvas.}}",
+    "switchTitle": "{count, plural, one {Descartar # alteração não salva?} other {Descartar # alterações não salvas?}}",
+    "switchBody": "Outro conjunto de regras será aberto. Salve antes para manter o que você mudou aqui.",
+    "discardAndSwitch": "Descartar e trocar"
   }
 }

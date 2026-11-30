@@ -28021,5 +28021,13 @@
     "addAccountFirst": "Ajouter un compte",
     "addAppTitle": "Ajouter une app",
     "addAppDescription": "Installez une app pour l'espace de travail. Elle apparaît ensuite sous Autres connecteurs, prête à être donnée à {agent}."
+  },
+  "connectorRulesDraft": {
+    "unsaved": "Non enregistré",
+    "changedCount": "{count, plural, one {# outil modifié} other {# outils modifiés}}",
+    "saved": "{count, plural, one {Règle enregistrée.} other {# règles enregistrées.}}",
+    "switchTitle": "{count, plural, one {Abandonner # modification non enregistrée ?} other {Abandonner # modifications non enregistrées ?}}",
+    "switchBody": "Un autre ensemble de règles s'ouvre. Enregistrez d'abord pour garder vos modifications ici.",
+    "discardAndSwitch": "Abandonner et changer"
   }
 }

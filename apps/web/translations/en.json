@@ -28021,5 +28021,13 @@
     "addAccountFirst": "Add an account",
     "addAppTitle": "Add an app",
     "addAppDescription": "Install an app for the workspace. It then shows under Other connectors, ready to give to {agent}."
+  },
+  "connectorRulesDraft": {
+    "unsaved": "Unsaved",
+    "changedCount": "{count, plural, one {# tool changed} other {# tools changed}}",
+    "saved": "{count, plural, one {Rule saved.} other {# rules saved.}}",
+    "switchTitle": "{count, plural, one {Discard # unsaved change?} other {Discard # unsaved changes?}}",
+    "switchBody": "Another rule set opens. Save first to keep what you changed here.",
+    "discardAndSwitch": "Discard and switch"
   }
 }
