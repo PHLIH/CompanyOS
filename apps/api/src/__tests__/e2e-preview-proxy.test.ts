@@ -1349,6 +1349,12 @@ describe('Preview proxy: forwarding', () => {
     expect(mockFetchCalls[0].url).toBe('https://preview.daytona.io/proxy-url/kortix/env');
   });
 
+  // The turn start also fires a detached `/kortix/health` read (asset
+  // convergence, `scheduleAssetConvergence`). It lands before, between or after
+  // these calls depending on module-load timing, so the retry contract leaves it out.
+  const envSyncAndForwardCalls = () =>
+    mockFetchCalls.map((call) => call.url).filter((url) => !url.endsWith('/kortix/health'));
+
   test('retries transient project env sync failures before forwarding prompt_async', async () => {
     mockFetchResponses = [
       { status: 502, body: 'Bad Gateway' },
@@ -1367,9 +1373,8 @@ describe('Preview proxy: forwarding', () => {
 
     expect(res.status).toBe(204);
     expect(mockWakeCalls).toEqual([TEST_SANDBOX_ID]);
-    expect(mockFetchCalls.map((call) => call.url)).toEqual([
+    expect(envSyncAndForwardCalls()).toEqual([
       'https://preview.daytona.io/proxy-url/kortix/env',
-      'https://preview.daytona.io/proxy-url/kortix/health',
       'https://preview.daytona.io/proxy-url/kortix/env',
       'https://preview.daytona.io/proxy-url/session/ses_123/prompt_async',
     ]);
@@ -1400,9 +1405,8 @@ describe('Preview proxy: forwarding', () => {
 
     expect(res.status).toBe(204);
     expect(mockWakeCalls).toEqual([TEST_SANDBOX_ID]);
-    expect(mockFetchCalls.map((call) => call.url)).toEqual([
+    expect(envSyncAndForwardCalls()).toEqual([
       'https://preview.daytona.io/proxy-url/kortix/env',
-      'https://preview.daytona.io/proxy-url/kortix/health',
       'https://preview.daytona.io/proxy-url/kortix/env',
       'https://preview.daytona.io/proxy-url/session/ses_123/prompt_async',
     ]);

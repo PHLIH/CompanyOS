@@ -26,7 +26,7 @@ import { HTTPException } from 'hono/http-exception';
 import { projectSessions } from '@kortix/db';
 import { SessionUpdateInputSchema } from '@kortix/api-contract';
 import { and, eq, sql } from 'drizzle-orm';
-import { callerHasManagerStanding, loadProjectForUser, loadVisibleSession, resolveSessionOwnerIdentities, assertProjectCapability, projectCapabilityAllowed, sessionIsTombstoned, sessionProjectId } from '../lib/access';
+import { agentSessionReadRefusal, callerHasManagerStanding, loadProjectForUser, loadVisibleSession, resolveSessionOwnerIdentities, assertProjectCapability, projectCapabilityAllowed, sessionIsTombstoned, sessionProjectId } from '../lib/access';
 import { OkSchema, SessionCreateAcceptedSchema, SessionCreateInputSchema, SessionDeleteResultSchema, SessionSchema, projectsApp, sessionsApp } from '../lib/app';
 import {
   hasOwn,
@@ -77,6 +77,7 @@ import { readSessionReplyCounts } from '../lib/session-reply-counts';
 import { readActiveChildAgents } from '../lib/session-active-child';
 import { turnPublishVerdict } from '../lib/http-session-access';
 import { workspaceIdParam } from '../../shared/route-params';
+import { analyticsSource } from '../../middleware/analytics-source';
 
 const NO_USER_STATE = { pinnedAt: null, archivedAt: null };
 
@@ -103,10 +104,14 @@ async function sessionReadResponse(c: Context<AppEnv>, projectId: string, sessio
   // A read: a subagent finds the session that spawned it (`kortix sessions log <parent>`).
   const visible = await loadVisibleSession(loaded, sessionId, c.get('sessionId') ?? null, callerKortixSessionId(c), {
     spawnAncestorRead: true,
+    peerRead: true,
     triggerReaderRead: true,
     personRead: true,
   });
-  if (!visible) return c.json({ error: 'Not found' }, 404);
+  if (!visible) {
+    const refusal = await agentSessionReadRefusal(loaded, sessionId, callerKortixSessionId(c));
+    return refusal ? c.json(refusal, 403) : c.json({ error: 'Not found' }, 404);
+  }
   // A soft-deleted session is gone for a read-by-id, exactly as it is for the
   // default list. `deleteSession` only stamps `metadata.deletedAt`
   // (session-lifecycle/actions.ts), and this loader never looked at it, so a
@@ -362,6 +367,7 @@ export function registerProjectSessionsRoutes(): void {
     const result = await createSession({
       // The surface it came through: ui, cli or mobile (KRTX-2914).
       source: sessionCreateSurface(c.req.header('x-kortix-client-version')),
+      analyticsSource: analyticsSource(c),
       project: loaded.row,
       userId: loaded.userId,
       requestingPrincipalType:
@@ -735,7 +741,7 @@ export function registerProjectSessionsRoutes(): void {
         },
       responses: {
           200: json(SessionSchema, 'The session'),
-          ...errors(400, 404),
+          ...errors(400, 403, 404),
       },
     }),
     async (c) => {

@@ -6573,6 +6573,9 @@ const catalog = {
       "modalTitle": "Add a website login",
       "modalDescription": "Check the site before you type the password."
     },
+    "secretIntakeProvider": {
+      "delivery": "Delivery: model provider key — saved in Models → Providers for this workspace. Only the Kortix model gateway uses it; it never enters a sandbox."
+    },
     "sessionEmbed": {
       "sectionTitle": "Embed",
       "sectionDescription": "For same-site pages only. Viewers must already be signed in with access to this session; signing in inside a cross-site iframe is not supported.",

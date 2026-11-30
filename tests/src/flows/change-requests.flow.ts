@@ -381,6 +381,115 @@ flow(
   },
 );
 
+/**
+ * CR-17 — a change request follows its head branch. An agent reported a
+ * request whose `head_commit_sha` kept the commit before its last push while
+ * the merge preview named the new one. A push another API process proxied
+ * (or one made on the upstream) is not noted in this process's mirror, so
+ * the request's reads ask the remote for the head. The merge records the
+ * head commit it landed, never the row's cached one.
+ */
+flow(
+  "CR-17",
+  {
+    domain: "change-requests",
+    requires: ["database"],
+    routes: [
+      "POST /v1/workspaces/:projectId/change-requests",
+      "GET /v1/workspaces/:projectId/change-requests/:crId",
+      "GET /v1/workspaces/:projectId/change-requests/:crId/diff",
+      "POST /v1/workspaces/:projectId/change-requests/:crId/merge",
+      "POST /v1/workspaces/:projectId/cli-token",
+    ],
+  },
+  async (ctx) => {
+    if (ctx.env.target !== "local") return; // the commits are pushed straight to the bare repository
+    const { execFileSync } = await import("node:child_process");
+    const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { Client: PgClient } = await import("pg");
+    const project = await ctx.fixtures.project({ managedGit: true });
+    const params = { projectId: project.id };
+    const owner = ctx.client.as(ctx.P.OWNER);
+    const db = new PgClient({ connectionString: ctx.env.databaseUrl! });
+    await db.connect();
+    const work = mkdtempSync(join(tmpdir(), "ke2e-cr17-"));
+    const git = (...a: string[]) => execFileSync("git", a, { cwd: work, stdio: "pipe" }).toString().trim();
+    const commit = (file: string) => {
+      writeFileSync(join(work, file), `${file}\n`);
+      git("add", "-A");
+      git("-c", "user.name=KE2E", "-c", "user.email=ke2e@kortix.invalid", "commit", "-qm", file);
+      return git("rev-parse", "HEAD");
+    };
+    const read = (crId: string) => owner.get("/v1/workspaces/:projectId/change-requests/:crId", { params: { ...params, crId } });
+    let base = "main";
+    let crId = "";
+    try {
+      await ctx.step("push one commit on a branch and open a change request: head_commit_sha is that commit", async () => {
+        const { rows } = await db.query("SELECT repo_url, default_branch FROM kortix.projects WHERE project_id = $1", [project.id]);
+        base = String(rows[0]?.default_branch || "main");
+        git("clone", "-q", "--branch", base, String(rows[0]?.repo_url), ".");
+        git("checkout", "-q", "-b", "ke2e-cr17");
+        const first = commit("first.txt");
+        git("push", "-q", "origin", "ke2e-cr17");
+        const r = await owner.post("/v1/workspaces/:projectId/change-requests", { title: "ke2e cr17", head_ref: "ke2e-cr17" }, { params });
+        r.status([200, 201]);
+        const created = r.json<{ change_request?: { cr_id: string; head_commit_sha: string }; cr_id?: string; head_commit_sha?: string }>();
+        const cr = created.change_request ?? { cr_id: created.cr_id!, head_commit_sha: created.head_commit_sha! };
+        crId = cr.cr_id;
+        if (cr.head_commit_sha !== first) throw new Error(`head_commit_sha ${cr.head_commit_sha}, pushed ${first}`);
+      });
+
+      await ctx.step("a second push the API did not proxy: the next read names the new head at once", async () => {
+        const second = commit("second.txt");
+        git("push", "-q", "origin", "ke2e-cr17");
+        (await read(crId)).status(200).body().has("$.change_request.head_commit_sha", second);
+      });
+
+      await ctx.step("another push, then the real CLI `kortix cr show <number> --json` names the new head (both reporters read it this way)", async () => {
+        const pushed = commit("cli.txt");
+        git("push", "-q", "origin", "ke2e-cr17");
+        const minted = await owner.post("/v1/workspaces/:projectId/cli-token", { name: ctx.fixtures.name("cr17") }, { params });
+        minted.status(201);
+        const cli = new CliSandbox("cr17");
+        ctx.track("cli-sandbox", cli.cwd);
+        try {
+          const env = { KORTIX_TOKEN: minted.json<{ secret_key: string }>().secret_key, KORTIX_PROJECT_ID: project.id, KORTIX_API_URL: ctx.env.apiUrl };
+          const shown = await cli.run(["cr", "show", "1", "--json"], { env });
+          if (shown.exitCode !== 0) throw new Error(`kortix cr show exited ${shown.exitCode}: ${shown.all.slice(0, 300)}`);
+          const out = JSON.parse(shown.stdout) as { change_request: { head_commit_sha: string }; merge_preview: { head_sha: string } | null };
+          if (out.change_request.head_commit_sha !== pushed || out.merge_preview?.head_sha !== pushed) {
+            throw new Error(`kortix cr show: head_commit_sha ${out.change_request.head_commit_sha}, merge_preview.head_sha ${out.merge_preview?.head_sha}, pushed ${pushed}`);
+          }
+        } finally {
+          cli.dispose();
+        }
+      });
+
+      await ctx.step("a third push and a moved base, merged with no read in between: the merged request names the head it landed, and its diff lists all three files", async () => {
+        const third = commit("third.txt");
+        git("push", "-q", "origin", "ke2e-cr17");
+        git("checkout", "-q", base);
+        commit("base-moved.txt");
+        git("push", "-q", "origin", base);
+        const merged = await owner.post("/v1/workspaces/:projectId/change-requests/:crId/merge", {}, { params: { ...params, crId } });
+        merged.status(200).body().has("$.change_request.status", "merged").has("$.change_request.head_commit_sha", third);
+        (await read(crId)).status(200).body().has("$.change_request.head_commit_sha", third);
+        const diff = await owner.get("/v1/workspaces/:projectId/change-requests/:crId/diff", { params: { ...params, crId } });
+        diff.status(200).body().has("$.head_sha", third);
+        const files = (diff.json<{ files: Array<{ path: string }> }>().files ?? []).map((f) => f.path).sort();
+        if (JSON.stringify(files) !== JSON.stringify(["cli.txt", "first.txt", "second.txt", "third.txt"])) {
+          throw new Error(`merged diff lists ${JSON.stringify(files)}`);
+        }
+      });
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      await db.end();
+    }
+  },
+);
+
 // ── CR-15 / CR-16 — what a merge may land on the base branch ─────────────────
 // Agent sessions come from the AGP fixture (tests/src/fixtures/agent-principals.ts):
 // the local profile has no sandbox, so it reproduces the production token row.

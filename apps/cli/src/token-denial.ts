@@ -58,9 +58,10 @@ export const CREDENTIAL_FENCE_REFUSED = 'credential_fence_refused';
 /** The fence's message tag, on servers before the typed code. */
 const FENCE_CHECK_TAG = '[check=token-project-scope:';
 
-/** The session was started without repository access: its agent's grant lacks
+/** The session has no repository access: its agent's grant lacks
  *  `project.gitops.read`, or the person who started it cannot read the files.
- *  Decided at session start, so a new session is the fix, not a new token. */
+ *  The API decides it again from the current kortix.yaml before it refuses, so
+ *  a merged grant is the fix: no new token and no new session. */
 export const SESSION_REPOSITORY_ACCESS_DENIED = 'session_repository_access_denied';
 const REPOSITORY_DENIAL_MESSAGE = 'session workspace does not allow repository access';
 
@@ -315,8 +316,8 @@ export async function printPermissionDenialIdentity(): Promise<void> {
   if (pending.code === SESSION_REPOSITORY_ACCESS_DENIED) {
     // Two layers: the token's scopes allowed the call; the workspace policy refused it.
     if (identity.agent) lines.push(`  ${C.dim}token     ${C.reset}scopes ${formatGrantList(identity.permissions)} (not the cause)`);
-    lines.push(`  ${C.dim}workspace ${C.reset}repository access denied: this session started without repository access`);
-    lines.push(`  ${C.dim}fix       ${C.reset}give the agent project.gitops.read in kortix_permissions, then start a new session as a person who can read the files`);
+    lines.push(`  ${C.dim}workspace ${C.reset}repository access denied: the current kortix.yaml gives this session no repository access`);
+    lines.push(`  ${C.dim}fix       ${C.reset}merge project.gitops.read into the agent's kortix_permissions; this session uses it from its next call (the person who started it must be able to read the files)`);
   } else if (identity.agent) {
     lines.push(`  ${C.dim}granted   ${C.reset}${formatGrantList(identity.permissions)}`);
     lines.push(`  ${C.dim}fix       ${C.reset}${agentFixLine(identity.agent, pending, identity.permissions)}`);

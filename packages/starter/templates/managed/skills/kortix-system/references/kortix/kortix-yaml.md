@@ -49,24 +49,22 @@ defaults keep today's behavior, so a valid file stays valid.
 | `connectors`, `secrets`, `apps` | `"*"`, `none` (default) or names. |
 | `policy_sets` | Connector slug → policy set name for this agent. |
 | `kortix_permissions` | `"*"`, `none` (default) or a list of `workspace.*` values (`project.*` names still validate). |
+| `environment` | The `environments` entry its sessions run in, or `default` (the Kortix image, open internet). Omitted: `default_environment`. A name `environments` does not declare is a sandbox template made in the dashboard (a warning). |
+| `space` | Work in progress: the space the agent works in. Grouping only, never a grant. |
 
 `"*"` is every name, on every grant above. Quote it: a bare `*` is a YAML
 alias, so `tools: *` does not parse and `kortix validate` prints the quoted
 line. `all` is the accepted alias, and a list that holds `"*"` is every name
 too.
-| `environment` | The `environments` entry its sessions run in, or `default` (the Kortix image, open internet). Omitted: `default_environment`. A name `environments` does not declare is a sandbox template made in the dashboard (a warning). |
-| `space` | Work in progress: the space the agent works in. Grouping only, never a grant. |
 
 ## spaces (work in progress)
 
-A space is a channel for one area of work, with configured tabs
-(`goals`, `apps`, `artifacts`, `files`, `app`, `artifact`, `link`, `board`).
-It grants nothing. Spaces show only while the workspace flag
-`chat` is on; it is off by default, and while it is off the
-keys are kept but have no effect. A Goals tab needs `goals` (off by
-default). Do not build a space
-unless the user asks and `kortix workspaces features` lists
-`chat` on.
+A space is a channel for one area of work, with configured tabs (`goals`,
+`apps`, `artifacts`, `files`, `app`, `artifact`, `link`, `board`). It grants
+nothing. Spaces show only while the workspace flag `chat` is on (off by
+default; while it is off, the keys are kept but have no effect). A Goals tab
+needs `goals` (off by default). Build a space only when the user asks and
+`kortix workspaces features` lists `chat` on.
 
 ```yaml
 spaces:
@@ -103,8 +101,6 @@ What an agent may do to the workspace through the CLI, the API and Git.
   `workspace.delete`). No agent session holds them, whatever its grant.
 - Your effective grant is your `kortix_permissions` within your ceiling role.
   `workspace.read` in your own workspace is always granted.
-- Old names (`project.cr.*`, `project.customize.*`) still validate and are
-  rewritten to the current values. Write the current values.
 - You grant only what you hold, in the agent editor, a scope route or a
   merged CR.
 

@@ -37,7 +37,7 @@ import { reportAccessRemedy } from '@/lib/auth/sso-required';
 import { authRedirect } from '@/lib/auth/mfa';
 import { GlobalUpgradeSheet } from '@/components/billing/GlobalUpgradeSheet';
 import { useFonts } from 'expo-font';
-import { SplashScreen, Stack, useRouter, useSegments } from 'expo-router';
+import { SplashScreen, Stack, usePathname, useRouter, useSegments } from 'expo-router';
 import { StatusBar, setStatusBarStyle } from 'expo-status-bar';
 import { NavigationBar } from 'expo-navigation-bar';
 import * as SystemUI from 'expo-system-ui';
@@ -55,6 +55,7 @@ import { Platform, LogBox, AppState, View } from 'react-native';
 import { configureReanimatedLogger, ReanimatedLogLevel } from 'react-native-reanimated';
 import { supabase } from '@/api/supabase';
 import { log } from '@/lib/logger';
+import { analytics } from '@/lib/analytics';
 import { useThemeStore } from '@/stores/theme-store';
 import { useBootStore } from '@/stores/boot-store';
 import { SPLASH_SAFETY_TIMEOUT_MS, shouldHideSplash } from '@/lib/boot/splash-gate';
@@ -398,6 +399,8 @@ export default function RootLayout() {
             if (isMobileRegistrationHandoffUrl(url)) {
               await grantWebRegistrationHandoff();
             }
+            // A sign-in finishes in this launch: the person's provider names its method.
+            analytics.authStarted();
 
             let callbackUser: {
               email?: string | null;
@@ -535,6 +538,7 @@ export default function RootLayout() {
                             />
                             <View className="flex-1">
                               <QueryCachePersistence />
+                              <AnalyticsScreens />
                               <SplashGate />
                               <AuthProtection>
                                 {/* Every stack is the native Stack with the platform default
@@ -634,6 +638,24 @@ export default function RootLayout() {
       </GestureHandlerRootView>
     </QueryClientProvider>
   );
+}
+
+/**
+ * One `$screen` per route change, named by the route file
+ * (`/projects/:id/sessions`), never by the path, which holds ids
+ * (lib/analytics/config.ts `screenNameOf`).
+ */
+function AnalyticsScreens() {
+  const pathname = usePathname();
+  const segments = useSegments() as string[];
+  const segmentsRef = React.useRef(segments);
+  segmentsRef.current = segments;
+
+  useEffect(() => {
+    analytics.screen(segmentsRef.current);
+  }, [pathname]);
+
+  return null;
 }
 
 /**

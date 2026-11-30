@@ -547,6 +547,11 @@ export async function appTokenResponse(
 
 const APP_SESSION_SECONDS = 8 * 60 * 60;
 
+/** A cookie's `aal2` holds for 8 h after the access link that proved it (`authTime`), and only when it records one. */
+function aalStillProven(payload: { aal?: 'aal2'; authTime?: number }, nowSeconds: number): boolean {
+  return payload.aal === 'aal2' && typeof payload.authTime === 'number' && nowSeconds < payload.authTime + APP_SESSION_SECONDS;
+}
+
 /**
  * Sliding gate session. An App open in a tab fetches a sign-in token about
  * every 14 minutes; when its `kortix` gate cookie has under half its 8 h left,
@@ -569,16 +574,20 @@ export function renewedAppAccessCookie(
   if (!payload || payload.kind !== 'kortix' || payload.userId !== userId || payload.revision !== app.accessRevision) {
     return null;
   }
-  if (payload.exp - Math.floor(now.getTime() / 1000) > APP_SESSION_SECONDS / 2) return null;
+  const nowSeconds = Math.floor(now.getTime() / 1000);
+  if (payload.exp - nowSeconds > APP_SESSION_SECONDS / 2) return null;
   const token = createAppAccessToken(
     {
       appId: app.appId,
       kind: 'kortix',
       userId,
-      // No `aal`: a renewal drops the second factor. The level then lasts at
-      // most the 8 h of the cookie the access link was redeemed into, never
-      // past the browser session that proved it (Strix, 2026-11-11). Reopening
-      // the App from Kortix at aal2 marks a new cookie.
+      // The second factor lasts at most 8 h after the access link that proved
+      // it, never past it (Strix, 2026-11-11). A renewal runs at the half-life
+      // (4 h), so dropping `aal` here cut it to 4 h and the App's viewer token
+      // got 403 account_mfa_required mid-session. The renewal keeps it only
+      // inside that 8 h window; reopening the App from Kortix at aal2 marks a
+      // new cookie.
+      ...(aalStillProven(payload, nowSeconds) ? { aal: 'aal2' as const } : {}),
       sessionKind: payload.sessionKind,
       authTime: payload.authTime,
       revision: app.accessRevision,

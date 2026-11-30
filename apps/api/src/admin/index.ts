@@ -1527,7 +1527,13 @@ adminApp.openapi(
     const { allocateRuntimeOnOpen } = await import('../projects/session-open');
     await allocateRuntimeOnOpen(
       { row: proj as any, userId: sess.createdBy ?? '' },
-      { sandboxProvider: target, baseRef: sess.baseRef, agentName: sess.agentName },
+      {
+        sandboxProvider: target,
+        baseRef: sess.baseRef,
+        agentName: sess.agentName,
+        metadata: (sess.metadata ?? null) as Record<string, unknown> | null,
+        createdBy: sess.createdBy,
+      },
       sess.projectId, sessionId,
     );
     const { recordProviderEvent } = await import('../platform/services/provider-events');

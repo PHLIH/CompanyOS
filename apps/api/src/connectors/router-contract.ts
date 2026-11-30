@@ -461,6 +461,10 @@ export interface ConnectorRouterDeps extends ConnectorRouterAuth {
     connectionId?: string;
     connected?: boolean;
     isNoAuth?: boolean;
+    /** The connector takes a key the person saves, not a sign-in (an `api_key` MCP server). */
+    needsCredential?: boolean;
+    /** With `needsCredential`: the connector's `auth.type`. */
+    authType?: string;
   } | null>;
   connectorFinalize?(
     projectId: string,

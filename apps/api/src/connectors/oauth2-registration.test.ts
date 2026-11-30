@@ -106,19 +106,44 @@ describe('registerOAuth2Client — RFC 7591 dynamic client registration', () => 
     expect(result).toEqual({ client_id: 'public-client', token_endpoint_auth_method: 'none' });
   });
 
-  test('the server-issued auth method wins; a secret method without a secret is an error', async () => {
-    await expect(
-      registerOAuth2Client(
-        {
-          registrationEndpoint: 'https://api.example.com/oauth/register',
-          redirectUri: 'https://api.kortix.com/v1/connectors/oauth2/callback',
+  test('a secret method issued without a secret registers again as a public client', async () => {
+    const requested: string[] = [];
+    const result = await registerOAuth2Client(
+      {
+        registrationEndpoint: 'https://api.example.com/oauth/register',
+        redirectUri: 'https://api.kortix.com/v1/connectors/oauth2/callback',
+      },
+      {
+        fetchImpl: async (_url, init) => {
+          const method = JSON.parse(String(init?.body)).token_endpoint_auth_method as string;
+          requested.push(method);
+          // The server echoes the requested method and never issues a secret.
+          return Response.json({ client_id: `client-${requested.length}`, token_endpoint_auth_method: method });
         },
-        {
-          fetchImpl: async () =>
-            Response.json({ client_id: 'x', token_endpoint_auth_method: 'client_secret_post' }),
+      },
+    );
+    expect(requested).toEqual(['client_secret_basic', 'none']);
+    expect(result).toEqual({ client_id: 'client-2', token_endpoint_auth_method: 'none' });
+  });
+
+  test('a refused second registration keeps the first client as a public client', async () => {
+    let calls = 0;
+    const result = await registerOAuth2Client(
+      {
+        registrationEndpoint: 'https://api.example.com/oauth/register',
+        redirectUri: 'https://api.kortix.com/v1/connectors/oauth2/callback',
+      },
+      {
+        fetchImpl: async () => {
+          calls += 1;
+          return calls === 1
+            ? Response.json({ client_id: 'first', token_endpoint_auth_method: 'client_secret_post' })
+            : Response.json({ error: 'invalid_client_metadata' }, { status: 400 });
         },
-      ),
-    ).rejects.toThrow('client_secret');
+      },
+    );
+    expect(calls).toBe(2);
+    expect(result).toEqual({ client_id: 'first', token_endpoint_auth_method: 'none' });
   });
 
   test('omits scope when none are requested and surfaces the provider error code', async () => {

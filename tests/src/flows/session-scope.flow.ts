@@ -80,6 +80,8 @@ async function seedBoundSession(
   project: { id: string; accountId?: string },
   label: string,
   branchName = 'main',
+  /** `project_sessions.created_by`: the launcher half of repository access. Default: the owner. */
+  createdBy?: string,
 ): Promise<{ sessionId: string; tokenId: string; token: string }> {
   const ownerUserId = ctx.P.OWNER.userId!;
   const accountId = project.accountId ?? ctx.P.OWNER.accountId!;
@@ -91,7 +93,7 @@ async function seedBoundSession(
     `INSERT INTO kortix.project_sessions
        (session_id, account_id, project_id, branch_name, agent_name, status, created_by, visibility)
      VALUES ($1, $2, $3, $5, 'kortix', 'running', $4, 'private')`,
-    [sessionId, accountId, project.id, ownerUserId, branchName],
+    [sessionId, accountId, project.id, createdBy ?? ownerUserId, branchName],
   );
   await db.query(
     `INSERT INTO kortix.session_sandboxes (sandbox_id, session_id, account_id, project_id, status)
@@ -493,15 +495,21 @@ flow(
     const project = await ctx.fixtures.project();
     const crId = randomUUID();
     const DENIED = 'session workspace does not allow repository access';
+    const RUNTIME = '{"repository_access":false,"workspace_mode":"runtime"}';
     let restricted: Awaited<ReturnType<typeof seedBoundSession>> | null = null;
     let unrestricted: Awaited<ReturnType<typeof seedBoundSession>> | null = null;
+    const storedAccess = async (sessionId: string) =>
+      (
+        await db.query<{ access: boolean | null; mode: string | null }>(
+          `SELECT metadata->'repository_access' AS access, metadata->>'workspace_mode' AS mode
+             FROM kortix.project_sessions WHERE session_id = $1`,
+          [sessionId],
+        )
+      ).rows[0];
     try {
-      await ctx.step('seed a runtime-workspace session (repository_access false) and a branch-workspace session, each with a bound credential', async () => {
-        restricted = await seedBoundSession(ctx, db, project, 'SCOPE-9 runtime');
-        await db.query(
-          `UPDATE kortix.project_sessions SET metadata = '{"repository_access":false,"workspace_mode":"runtime"}'::jsonb WHERE session_id = $1`,
-          [restricted.sessionId],
-        );
+      await ctx.step('seed a runtime-workspace session started by a person who cannot read the files (repository_access false) and a branch-workspace session, each with a bound credential', async () => {
+        restricted = await seedBoundSession(ctx, db, project, 'SCOPE-9 runtime', 'main', ctx.P.NONMEMBER.userId!);
+        await db.query(`UPDATE kortix.project_sessions SET metadata = $2::jsonb WHERE session_id = $1`, [restricted.sessionId, RUNTIME]);
         unrestricted = await seedBoundSession(ctx, db, project, 'SCOPE-9 branch', 'scope-9-branch');
       });
 
@@ -529,7 +537,8 @@ flow(
             .status(403)
             .body()
             .has('$.message', DENIED)
-            .has('$.code', 'session_repository_access_denied');
+            .has('$.code', 'session_repository_access_denied')
+            .matches('$.hint', /project\.gitops\.read/);
         });
         await ctx.step(`the branch-workspace credential reaches the change request lookup for ${suffix} → 404`, async () => {
           (await ctx.client.withBearer(unrestricted!.token, 'SESSION_TOKEN').get(`/v1/projects/:projectId/change-requests/:crId/${suffix}`, { params: { projectId: project.id, crId } }))
@@ -538,6 +547,10 @@ flow(
             .has('$.error', 'Change request not found');
         });
       }
+
+      await ctx.step('the refused runtime-workspace session still stores repository_access false', async () => {
+        deepStrictEqual(await storedAccess(restricted!.sessionId), { access: false, mode: 'runtime' });
+      });
 
       await ctx.step('the removed clone-credential route answers 404 to a session credential', async () => {
         (await ctx.client.withBearer(unrestricted!.token, 'SESSION_TOKEN').get('/v1/projects/:projectId/git/clone-credential', { params: { projectId: project.id } }))

@@ -2,6 +2,7 @@ import { createRoute, z } from '@hono/zod-openapi';
 import { PROJECT_ACTIONS } from '../../iam';
 import {
   type CustomLlmProviderDefinition,
+  CUSTOM_PROVIDER_MAX_MODELS,
   CustomLlmProviderInputSchema,
   customProviderIdError,
   probeCustomModels,
@@ -114,6 +115,24 @@ export function registerCustomProvidersRoutes(): void {
       providerId, name: customProviderSecretName(providerId),
     });
     const detected = await probeCustomModels(input.base_url, key);
+    if (input.import_models) {
+      if (detected.size === 0) {
+        return c.json({
+          error: `${input.base_url.replace(/\/+$/, '')}/models listed no models${key ? '' : ' (no key is saved for this provider)'}. Pass the models with --model.`,
+          code: 'models_not_listed',
+        }, 400);
+      }
+      const listed = new Set(input.models.map((model) => model.id));
+      const imported = [...detected.keys()].filter((id) => !listed.has(id)).map((id) => ({ id, name: id }));
+      const total = input.models.length + imported.length;
+      if (total > CUSTOM_PROVIDER_MAX_MODELS) {
+        return c.json({
+          error: `The endpoint lists ${total} models; a custom provider holds at most ${CUSTOM_PROVIDER_MAX_MODELS}. Pass the ones you want with --model.`,
+          code: 'too_many_models',
+        }, 400);
+      }
+      input.models = [...input.models, ...imported];
+    }
     const next = await writeProjectCustomProvider(projectId, providerId, input, detected);
     // A key saved before its endpoint existed is a legacy secret (no provider
     // to file it under yet): now that the provider exists it moves to the named store.

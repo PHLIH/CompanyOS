@@ -655,6 +655,30 @@ describe('Apps public edge', () => {
     });
   });
 
+  test('a browser sub-resource or fetch() never gets a 2xx while the App starts', async () => {
+    for (const status of ['starting', 'checking', 'ready', 'building'] as const) {
+      for (const dest of ['script', 'style', 'empty', 'font']) {
+        const response = appPublicStatusResponse(
+          new Request('https://dev-store-aaaaaaaaaaaaaaaa.apps.kortix.com/assets/composite-x.js', {
+            headers: { accept: '*/*', 'sec-fetch-dest': dest, 'sec-fetch-mode': 'cors', 'sec-fetch-site': 'same-origin' },
+          }),
+          { name: 'Storefront' },
+          { status },
+        );
+        expect(response.status).toBe(503);
+        expect(response.headers.get('retry-after')).toBe('3');
+        expect(response.headers.get('content-type')).toContain('application/json');
+      }
+    }
+    // A navigation keeps the branded 202 page; a machine client keeps 202 JSON.
+    const page = appPublicUnavailableResponse(
+      new Request('https://dev-store-aaaaaaaaaaaaaaaa.apps.kortix.com/', { headers: { 'sec-fetch-dest': 'document', accept: 'text/html' } }),
+      { name: 'Storefront' },
+    );
+    expect(page.status).toBe(202);
+    expect(appPublicUnavailableResponse().status).toBe(202);
+  });
+
   test('shows a stable failed state without auto-refreshing forever', async () => {
     const response = appPublicStatusResponse(
       new Request('https://dev-store-aaaaaaaaaaaaaaaa.apps.kortix.com/', {

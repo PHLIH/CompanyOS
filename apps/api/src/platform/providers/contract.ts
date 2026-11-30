@@ -358,6 +358,13 @@ export interface SandboxProvider {
    * converged from the control plane.
    */
   exec?(externalId: string, command: string[], opts: SandboxExecOptions): Promise<SandboxExecResult>;
+  /**
+   * Read a guest file through the provider's own file channel, without a
+   * shell in the image. `tailBytes` reads only the file's last bytes. Null
+   * when the file does not exist. Optional: App diagnostics use it to read
+   * what a machine left behind when its supervisor no longer answers.
+   */
+  readGuestFile?(externalId: string, path: string, opts?: { tailBytes?: number }): Promise<string | null>;
   resolveEndpoint(externalId: string): Promise<ResolvedEndpoint>;
   routeIngress(request: SandboxIngressRequest): SandboxIngressRoute;
   /**

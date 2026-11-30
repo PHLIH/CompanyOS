@@ -297,8 +297,10 @@ describe('a received email: stored before the ack, then run', () => {
     const first = await deliver(event);
     expect(first.status).toBe(200);
     expect(await first.json()).toEqual({ ok: true });
-    // Resend sends it again: still one stored email.
-    expect((await deliver(event)).status).toBe(200);
+    // Resend sends it again: still one stored email, acked as a duplicate.
+    const again = await deliver(event);
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual({ ok: true, duplicate: true });
     const jobs = await jobsOf(INBOX);
     expect(jobs.map((j) => [j.jobKey, j.status])).toEqual([[`email:${INBOX}:eml-${INBOX}-1`, 'queued']]);
     expect(Object.keys((jobs[0]!.payload as { data: object }).data).sort()).toEqual(

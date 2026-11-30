@@ -60,7 +60,7 @@ import { SANDBOX_VERSION, config } from '../../config';
 import { currentInstanceId } from '../../projects/instance-scope';
 import { isOpencodePort } from '../../shared/opencode-ports';
 import { logger } from '../../lib/logger';
-import { platinumJson, platinumJsonResponse, type PlatinumHttpError } from '../../shared/platinum';
+import { platinumFetch, platinumJson, platinumJsonResponse, type PlatinumHttpError } from '../../shared/platinum';
 import { isPlatinumNotRunningVerdict } from '../../shared/platinum-not-running';
 import { sandboxFrontendBaseUrl } from '../sandbox-frontend-url';
 import { serviceKeyForExternalId } from '../service-key';
@@ -1257,6 +1257,33 @@ export class PlatinumProvider implements SandboxProvider {
       stdout: result.stdout ?? '',
       stderr: result.stderr ?? result.error ?? '',
     };
+  }
+
+  /**
+   * `GET /v1/sandboxes/:id/files` through the in-VM agent: no shell needed in
+   * the image. A tail read stats the file first, then reads its last bytes
+   * (`offset`/`limit`). A `/proc` file reports size 0, so it is read whole.
+   */
+  async readGuestFile(externalId: string, path: string, opts: { tailBytes?: number } = {}): Promise<string | null> {
+    const query = new URLSearchParams({ path });
+    if (opts.tailBytes && opts.tailBytes > 0) {
+      const stat = await platinumFetch(`/v1/sandboxes/${externalId}/files/stat?${new URLSearchParams({ path })}`, {
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (stat.status === 404) return null;
+      if (!stat.ok) throw new Error(`Platinum stat ${path} returned ${stat.status}: ${(await stat.text()).slice(0, 200)}`);
+      const size = Number(((await stat.json()) as { size?: number }).size ?? 0);
+      if (size > opts.tailBytes) {
+        query.set('offset', String(size - opts.tailBytes));
+        query.set('limit', String(opts.tailBytes));
+      }
+    }
+    const response = await platinumFetch(`/v1/sandboxes/${externalId}/files?${query}`, {
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`Platinum read ${path} returned ${response.status}: ${(await response.text()).slice(0, 200)}`);
+    return response.text();
   }
 
   /**

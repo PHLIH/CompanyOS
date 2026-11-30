@@ -27,7 +27,17 @@ export function registerEmailWebhookRoutes(): void {
         body: { content: { 'application/json': { schema: z.any() } } },
       },
       responses: {
-        200: json(z.object({ ok: z.boolean(), ignored: z.boolean().optional() }), 'Accepted'),
+        200: json(
+          z.object({
+            ok: z.boolean(),
+            ignored: z.boolean().optional().describe('True when the event needs nothing from this API: another environment\'s inbox, the channel off, a sender the inbox refuses, or not a received email.'),
+            duplicate: z
+              .boolean()
+              .optional()
+              .describe('True when this email was already stored: a replay or a retry. Nothing new is processed; the first delivery already started its work.'),
+          }),
+          'Accepted',
+        ),
         ...errors(400, 401, 500),
       },
     }),
@@ -88,12 +98,18 @@ export function registerEmailWebhookRoutes(): void {
       }
       // Ack only after the store: a crash after the 200 loses nothing, and a
       // Resend retry of a stored email is a no-op. A failed store answers 500,
-      // so Resend retries it.
+      // so Resend retries it. A replay still answers 200 (a retry must stop),
+      // but says `duplicate`: it processed nothing new.
+      let stored: boolean;
       try {
-        await emitIntegrationEvent(inbound);
+        stored = await emitIntegrationEvent(inbound);
       } catch (error) {
         logger.error('[email-webhook] email not stored', { inboxId: event.data.inbox_id, emailId: inbound.id, error: String(error) });
         return c.json({ error: 'store failed' }, 500);
+      }
+      if (!stored) {
+        logger.info('[email-webhook] email already stored; replay acked as duplicate', { inboxId: event.data.inbox_id, emailId: inbound.id });
+        return c.json({ ok: true, duplicate: true });
       }
       return c.json({ ok: true });
     },

@@ -1,4 +1,5 @@
 import type { SessionPromptAdmissionReason } from '@kortix/api-contract';
+import { notifyAuthorOfUndeliveredMessage } from './undelivered-notice';
 import { projectSessions, sessionLifecycleCommands } from '@kortix/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { releaseCreateClaims } from '../../channels/core/threads';
@@ -520,6 +521,10 @@ export async function markCommandFailed(
         error: err instanceof Error ? err.message : String(err),
       }));
   }
+
+  // An agent's message given up: the agent was told at send time that it was
+  // accepted, so it hears that it never arrived (`undelivered-notice.ts`).
+  await notifyAuthorOfUndeliveredMessage(row, error);
 
   // A dead-lettered head opens no turn, so no turn end wakes the prompt behind
   // it. Make that row due now; the worker tick drains it within ~1 s.

@@ -205,11 +205,17 @@ export async function listVisibleTriggerRuns(input: {
   status?: TriggerRunApiStatus;
   limit: number;
   cursor: { createdAt: string; executionId: string } | null;
-}): Promise<{ runs: TriggerRun[]; next_cursor: string | null }> {
+}): Promise<{ runs: TriggerRun[]; next_cursor: string | null; hidden_count: number }> {
   const kept: RunRow[] = [];
+  // Rows left out for visibility: without the count an empty page read as "no runs".
+  let hidden = 0;
   const finish = async (nextCursor: string | null) => {
     const costs = await triggerRunCosts(input.loaded.row.projectId, kept.map((r) => r.row.executionId));
-    return { runs: kept.map((r) => serializeTriggerRun(r, costs.get(r.row.executionId))), next_cursor: nextCursor };
+    return {
+      runs: kept.map((r) => serializeTriggerRun(r, costs.get(r.row.executionId))),
+      next_cursor: nextCursor,
+      hidden_count: hidden,
+    };
   };
   let cursor = input.cursor;
   for (let page = 0; page < MAX_SCAN_PAGES; page += 1) {
@@ -225,7 +231,10 @@ export async function listVisibleTriggerRuns(input: {
     const sessionIds = batch.flatMap((r) => (r.row.sessionId ? [r.row.sessionId] : []));
     const visible = await loadVisibleSessionsForList(input.loaded, sessionIds, input.binding, input.binding, { triggerReaderRead: true, personRead: true });
     for (const [index, r] of batch.entries()) {
-      if (r.row.sessionId && !visible.has(r.row.sessionId)) continue;
+      if (r.row.sessionId && !visible.has(r.row.sessionId)) {
+        hidden += 1;
+        continue;
+      }
       kept.push(r);
       if (kept.length === input.limit) {
         return finish(more || index + 1 < batch.length ? encodeCursor(r) : null);

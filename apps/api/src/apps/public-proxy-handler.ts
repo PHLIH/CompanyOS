@@ -217,6 +217,9 @@ export async function proxyRunningApp(
   return respondFromUpstream(request, loaded, runtime, upstream, coldStart || recoveredProvider);
 }
 
+/** The pause before the one retry of a warm machine's failed upstream fetch. */
+const WARM_RETRY_DELAY_MS = 250;
+
 async function fetchWithRecovery(
   fetchUpstream: () => Promise<Response>,
   recoverProviderRuntime: (force: boolean) => Promise<void>,
@@ -230,13 +233,22 @@ async function fetchWithRecovery(
   try {
     upstream = await fetchUpstream();
   } catch {
-    try {
-      await recoverProviderRuntime(false);
-      recoveredProvider = true;
-      if (!replayableRequest) return { starting: await startingResponse() };
-      upstream = await fetchUpstream();
-    } catch {
-      return { starting: await startingResponse() };
+    // A warm machine that drops one connection (a burst of module chunks)
+    // gets one plain retry before the wake path, which answers "starting".
+    const retried = !coldStart && replayableRequest
+      ? await new Promise((resolve) => setTimeout(resolve, WARM_RETRY_DELAY_MS)).then(fetchUpstream).catch(() => null)
+      : null;
+    if (retried) {
+      upstream = retried;
+    } else {
+      try {
+        await recoverProviderRuntime(false);
+        recoveredProvider = true;
+        if (!replayableRequest) return { starting: await startingResponse() };
+        upstream = await fetchUpstream();
+      } catch {
+        return { starting: await startingResponse() };
+      }
     }
   }
 

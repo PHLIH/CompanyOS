@@ -90,6 +90,8 @@ const ICON_WIDTH = '2.8rem';
  * installations are account-scoped; the server creates the new workspace with
  * a grant for the one repository. With no such workspace Advanced offers the
  * managed source only, and GitHub connects later in Workspace settings › Git.
+ * Since 2026-11-30 Advanced shows no repository choice at all where managed
+ * git exists (`GIT_ACCOUNT_CHOICE_ENABLED`): every create is managed.
  *
  * This page issues no MUTATING request on mount. The only write is the one
  * the submit button drives, through `useCreateWorkspace`, with a stable

@@ -1449,16 +1449,6 @@ function useTurnSettledMeta({
 // now SessionTurnMeta's job, from turnDurationMs.
 const turnEndedAt = useMemo(() => sessionTurnEndedAt(turn), [turn]);
 const turnDurationMs = useMemo(() => sessionTurnDurationMs(turn), [turn]);
-const [liveDuration, setLiveDuration] = useState('');
-useEffect(() => {
-  if (!working) return;
-  const { startedAt } = sessionTurnSpan(turn);
-  if (startedAt == null) return;
-  const update = () => setLiveDuration(formatDuration(Date.now() - startedAt));
-  update();
-  const timer = setInterval(update, 1000);
-  return () => clearInterval(timer);
-}, [working, turn]);
 // Cost info (only when not working): the turn's cost, priced by the
 // transcript's `sessionLogTurns` call with the model pricing lookup.
 const costInfo = !working ? (turn.cost ?? undefined) : undefined;
@@ -2797,9 +2787,12 @@ function SessionTurnImpl(props: SessionTurnProps) {
   const lastSegment = turnSegments.at(-1);
   const liveLabel = status.statusPhrase.replace(/(\.\.\.|…)$/, '');
   const liveInSteps = model.agentWorking && !!liveLabel && lastSegment?.kind === 'burst' && burstDrawsRow(lastSegment.blocks);
+  // The live line's clock is the turn's, from the server's start time: it agrees with every step
+  // under it after a reload, and only the line's own clock ticks (`LiveElapsed`), not the turn.
+  const liveStartedAt = model.working ? sessionTurnSpan(turn).startedAt : null;
   const liveSteps = useMemo(
-    () => (liveInSteps ? { sessionId, label: liveLabel, elapsed: status.statusElapsedLabel } : null),
-    [liveInSteps, sessionId, liveLabel, status.statusElapsedLabel],
+    () => (liveInSteps ? { sessionId, label: liveLabel, startedAt: liveStartedAt } : null),
+    [liveInSteps, sessionId, liveLabel, liveStartedAt],
   );
   const { runTurns, agentRun } = props;
   // The run's report turns, after this turn's own, each whole and in call order: its notice, its

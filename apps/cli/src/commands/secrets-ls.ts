@@ -26,6 +26,8 @@ type SecretRow = {
   /** False for a declared key the calling agent's grant excludes: a value may
    *  be set, but this session never receives it and the API does not list it. */
   granted: boolean;
+  /** Why this session does not receive it, from the server's delivery decision. */
+  withheldReason?: string | null;
   /** Audience labels; empty = everyone in the project. */
   sharedWith: string[];
   /** Enabled manifest agents admitted by identifier; unknown on older servers. */
@@ -203,7 +205,7 @@ export async function secretsLs(opts: CtxOpts, json = false): Promise<number> {
     } else {
       for (const s of backing) {
         const state = itemState(s);
-        allRows.push({ identifier: s.identifier, key: s.name, spec, ...state, granted: true });
+        allRows.push({ identifier: s.identifier, key: s.name, spec, ...state, granted: !s.withheld_reason, withheldReason: s.withheld_reason ?? null });
       }
     }
   }
@@ -215,7 +217,8 @@ export async function secretsLs(opts: CtxOpts, json = false): Promise<number> {
         key: s.name,
         spec: 'undeclared',
         ...state,
-        granted: true,
+        granted: !s.withheld_reason,
+        withheldReason: s.withheld_reason ?? null,
       });
     }
   }
@@ -234,6 +237,7 @@ export async function secretsLs(opts: CtxOpts, json = false): Promise<number> {
         delivery_status: r.deliveryStatus,
         requires_rotation: r.requiresRotation,
         granted: r.granted,
+        withheld_reason: r.withheldReason ?? null,
         shared_with: r.sharedWith,
         agents: r.agents,
         usable: r.usable,
@@ -359,7 +363,20 @@ export async function secretsLs(opts: CtxOpts, json = false): Promise<number> {
         `Secrets page. Your own value: Delete my value on the Secrets page.${C.reset}\n`,
     );
   }
-  const notGranted = allRows.filter((row) => !row.granted);
+  // An egress or broker secret reaches only an agent whose grant names it:
+  // `secrets: all` withholds it (the server's `agent_grant_unscoped`).
+  const unscoped = allRows.filter((row) => row.withheldReason === 'agent_grant_unscoped');
+  if (agentScope && unscoped.length > 0) {
+    const names = unscoped.map((row) => row.key).join(', ');
+    process.stdout.write(
+      `  ${status.warn(
+        `${unscoped.length === 1 ? 'This egress or broker secret reaches' : 'These egress or broker secrets reach'} only an agent ` +
+          `that names ${unscoped.length === 1 ? 'it' : 'them'} (${names}). Agent ${agentScope.agent} has \`secrets: all\`, ` +
+          'so this session does not receive ' + (unscoped.length === 1 ? 'it.' : 'them.'),
+      )}\n`,
+    );
+  }
+  const notGranted = allRows.filter((row) => !row.granted && row.withheldReason !== 'agent_grant_unscoped');
   if (agentScope && notGranted.length > 0) {
     const names = notGranted.map((row) => row.key).join(', ');
     process.stdout.write(

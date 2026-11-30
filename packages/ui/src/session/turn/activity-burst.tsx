@@ -46,7 +46,7 @@ export { ActivityGroupStep, sameActivityGroupStepProps } from './activity-group-
  * segment and the agent works, that run's row is the turn's one live line, the way Claude.ai
  * shows it: the dots, the current step and its time, over the steps it opens to (KRTX-5238).
  */
-export const LiveStepsContext = createContext<{ sessionId: string; label: string; elapsed?: string } | null>(null);
+export const LiveStepsContext = createContext<{ sessionId: string; label: string; startedAt?: number | null } | null>(null);
 
 /** The agents that still work, by session id (the agents list): a run that started them says so. */
 export const AgentsWorkingContext = createContext<ReadonlySet<string>>(new Set());
@@ -156,7 +156,14 @@ function ActivityBurstImpl({
   // dots, the current step and its time. It settles into the bare row of its one step, the same
   // one line high.
   const liveSteps = useContext(LiveStepsContext);
-  const live = running && isTrailing && liveSteps?.label ? liveSteps : undefined;
+  // The live line names the work so far, then the current step ("Ran 2 commands, searched 15
+  // sources · Thinking"): the step alone read "Thinking" over a long run of work.
+  const live = useMemo(() => {
+    if (!(running && isTrailing && liveSteps?.label)) return undefined;
+    const done = sessionLogBurstWorkLabel(blocks);
+    const label = summary.total > 1 && done && done !== liveSteps.label ? `${done} · ${liveSteps.label}` : liveSteps.label;
+    return { ...liveSteps, label };
+  }, [running, isTrailing, liveSteps, summary, blocks]);
   // A run whose agents still work keeps its summary line: it is how the person sees them working.
   const bare = !live && !agentsOut && steps.length === 1 && summary.total === 1;
   if (steps.length === 0) return null;
