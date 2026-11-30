@@ -90,6 +90,12 @@ ALTER TABLE "kortix"."gateway_spend_rollup" ADD CONSTRAINT "gateway_spend_rollup
 ALTER TABLE "kortix"."gateway_spend_rollup" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "kortix"."gateway_spend_rollup_pending_days" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 REVOKE ALL ON TABLE "kortix"."gateway_spend_rollup", "kortix"."gateway_spend_rollup_pending_days" FROM anon, authenticated;--> statement-breakpoint
+-- The two source functions carry no SET clause, on purpose: Postgres inlines
+-- a plain IMMUTABLE SQL function into the calling query, but calls one with a
+-- SET clause once per row. Inlined, a budget read over 40k log rows takes
+-- tens of ms instead of 670 ms. Their bodies use only built-ins and
+-- schema-qualified names, so search_path cannot change what they do.
+--
 -- The trigger that started a session: its own, or its parent session's (a
 -- worker a trigger session spawned is billed to that trigger). NULL = none.
 CREATE FUNCTION kortix.gateway_session_trigger(
@@ -100,7 +106,6 @@ RETURNS text
 LANGUAGE sql
 IMMUTABLE
 PARALLEL SAFE
-SET search_path TO ''
 AS $function$
   SELECT coalesce(
     CASE WHEN session_initiator = 'trigger' THEN session_initiator_id END,
@@ -117,7 +122,6 @@ RETURNS text
 LANGUAGE sql
 IMMUTABLE
 PARALLEL SAFE
-SET search_path TO ''
 AS $function$
   SELECT CASE
     WHEN kortix.gateway_session_trigger(session_initiator, session_initiator_id, parent_initiator, parent_initiator_id) IS NOT NULL

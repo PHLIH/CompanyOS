@@ -95,16 +95,28 @@ function rollupConditions(filter: SpendFilter): SQL[] {
 const both = (conds: SQL[]): SQL => (conds.length ? (and(...conds) as SQL) : sql`true`);
 
 /** One statement over the log rows: one filtered sum per query. */
-async function logSpends(projectId: string, queries: SpendQuery[], starts: Date[], sessionId?: string): Promise<number[]> {
-  const from = new Date(Math.min(...starts.map((s) => s.getTime())));
+async function logSpends(
+  projectId: string,
+  queries: SpendQuery[],
+  starts: Date[],
+  options: { sessionId?: string; onlyDays?: string[] } = {},
+): Promise<number[]> {
+  // Only the pending days (a hybrid read): scan from the first of them.
+  const firstDay = options.onlyDays?.length ? new Date(`${[...options.onlyDays].sort()[0]}T00:00:00.000Z`) : null;
+  const floors = starts.map((s) => (firstDay && firstDay > s ? firstDay : s));
+  const from = new Date(Math.min(...floors.map((s) => s.getTime())));
   const join = queries.some((q) => needsSessionJoin(q.filter));
+  const onDays = options.onlyDays?.length
+    ? sql`((${logs.createdAt} at time zone 'UTC')::date)::text in (${sql.join(options.onlyDays.map((d) => sql`${d}`), sql`, `)})`
+    : undefined;
   const columns = Object.fromEntries(
-    queries.map((q, i) => [`b${i}`, totalSpendWhereSql(both([gte(logs.createdAt, starts[i]!), ...logConditions(q.filter)]))]),
+    queries.map((q, i) => [`b${i}`, totalSpendWhereSql(both([gte(logs.createdAt, floors[i]!), ...logConditions(q.filter)]))]),
   );
   const where = and(
     eq(logs.projectId, projectId),
     gte(logs.createdAt, from),
-    sessionId !== undefined ? eq(logs.sessionId, sessionId) : undefined,
+    options.sessionId !== undefined ? eq(logs.sessionId, options.sessionId) : undefined,
+    onDays,
   );
   const base = db.select(columns).from(logs);
   const [row] = join
@@ -138,13 +150,19 @@ async function dailySpends(projectId: string, queries: SpendQuery[], starts: Dat
   return queries.map((_, i) => Number((row as Record<string, unknown> | undefined)?.[`b${i}`] ?? 0));
 }
 
-/** gateway_spend_rollup for targeted filters; the log rows while a day is pending. */
+/**
+ * gateway_spend_rollup for targeted filters. A pending day of the window
+ * (before the trigger existed, or the install day) is read from its log rows
+ * instead, and only that day: settled days stay on the rollup, so the install
+ * day costs one day of log rows, not the whole period.
+ */
 async function rollupSpends(projectId: string, queries: SpendQuery[], starts: Date[]): Promise<number[]> {
   const from = new Date(Math.min(...starts.map((s) => s.getTime())));
   const r = gatewaySpendRollup;
+  const pendingDays = sql`(select ${gatewaySpendRollupPendingDays.day} from ${gatewaySpendRollupPendingDays} where ${gte(gatewaySpendRollupPendingDays.day, utcDay(from))})`;
   const [row] = await db
     .select({
-      pending: sql<boolean>`exists (select 1 from ${gatewaySpendRollupPendingDays} where ${gte(gatewaySpendRollupPendingDays.day, utcDay(from))})`,
+      pending: sql<string[] | null>`(select array_agg(p.day::text) from ${pendingDays} p)`,
       ...Object.fromEntries(
         queries.map((q, i) => [
           `b${i}`,
@@ -153,9 +171,12 @@ async function rollupSpends(projectId: string, queries: SpendQuery[], starts: Da
       ),
     })
     .from(r)
-    .where(and(eq(r.projectId, projectId), gte(r.day, utcDay(from))));
-  if (row?.pending) return logSpends(projectId, queries, starts);
-  return queries.map((_, i) => Number((row as Record<string, unknown> | undefined)?.[`b${i}`] ?? 0));
+    .where(and(eq(r.projectId, projectId), gte(r.day, utcDay(from)), sql`${r.day} not in ${pendingDays}`));
+  const settled = queries.map((_, i) => Number((row as Record<string, unknown> | undefined)?.[`b${i}`] ?? 0));
+  const pending = row?.pending ?? [];
+  if (!pending.length) return settled;
+  const fromLogs = await logSpends(projectId, queries, starts, { onlyDays: pending });
+  return settled.map((value, i) => value + (fromLogs[i] ?? 0));
 }
 
 /**
@@ -175,7 +196,7 @@ export async function spendFor(projectId: string, queries: readonly SpendQuery[]
       const group = indexes.map((i) => queries[i]!);
       const starts = group.map((q) => startOfBudgetPeriod(q.period, now));
       const sums = key.startsWith('session:')
-        ? await logSpends(projectId, group, starts, group[0]!.filter.session)
+        ? await logSpends(projectId, group, starts, { sessionId: group[0]!.filter.session })
         : key === 'logs'
           ? await logSpends(projectId, group, starts)
           : key === 'daily'
