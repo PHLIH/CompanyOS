@@ -264,7 +264,22 @@ async function fetchJson(fetchImpl: FetchImpl, url: string, headers: Record<stri
   return response.json().catch(() => null);
 }
 
-async function providerUsage(row: UsageRow, fetchImpl: FetchImpl): Promise<SubscriptionUsage | null> {
+// Routing must reject malformed evidence before the display parser can drop or
+// normalize it. Null windows are an explicit provider absence, not a bad read.
+const capacityWindow = z.object({
+  utilization: z.number().finite().min(0).max(100),
+  resets_at: z.string().datetime({ offset: true }).nullable().optional(),
+}).nullable().optional();
+const claudeCapacityBody = z.object(Object.fromEntries(
+  Object.keys(CLAUDE_WINDOWS).map(name => [name, capacityWindow]),
+)).extend({
+  extra_usage: z.object({
+    is_enabled: z.boolean(),
+    utilization: z.number().finite().min(0).max(100).nullable().optional(),
+  }).refine(extra => !extra.is_enabled || typeof extra.utilization === 'number').nullable().optional(),
+});
+
+async function providerUsage(row: UsageRow, fetchImpl: FetchImpl, capacity = false): Promise<SubscriptionUsage | null> {
   if (row.providerId === 'claude-agent') {
     const token = readAccountSecret(row.accountId, row.secretId, row.valueEnc);
     if (!token) return null;
@@ -273,6 +288,7 @@ async function providerUsage(row: UsageRow, fetchImpl: FetchImpl): Promise<Subsc
       fetchJson(fetchImpl, 'https://api.anthropic.com/api/oauth/usage', headers),
       refreshClaudeAccount(row, headers, fetchImpl),
     ]);
+    if (capacity && !claudeCapacityBody.safeParse(body).success) return null;
     return claudeUsageFromBody(body);
   }
   // Read-only: the stored access token as is. A usage read never refreshes a
@@ -346,6 +362,6 @@ export async function refreshSubscriptionUsage(
 /** A routing decision needs a successful provider read, never the UI's cached
  * fallback after authentication/network failure. Does not alter the UI refresh contract. */
 export async function readSubscriptionCapacity(row: UsageRow, fetchImpl: FetchImpl = (input, init) => fetch(input, init)): Promise<SubscriptionUsage | null> {
-  const usage = await providerUsage(row, fetchImpl);
+  const usage = await providerUsage(row, fetchImpl, true);
   return usage?.windows.length ? usage : null;
 }

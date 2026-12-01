@@ -84,7 +84,7 @@ export const TRIGGER_PATCH_SHAPE = {
     prompt_template: z.string().optional().openapi({ description: 'New prompt.' }),
     agent: z.string().optional().openapi({ description: 'Agent to run.' }),
     capacity_fallback_models: z.array(z.string()).min(1).max(2).optional(),
-  model: z.string().optional().openapi({ description: 'Model as provider/model.' }),
+    model: z.string().optional().openapi({ description: 'Model as provider/model.' }),
     enabled: z.boolean().optional().openapi({ description: 'Turn the trigger on or off.' }),
     cron: z.string().optional().openapi({ description: 'Cron expression.' }),
     schedule: z.string().optional().openapi({ description: 'Alias of cron.' }),
