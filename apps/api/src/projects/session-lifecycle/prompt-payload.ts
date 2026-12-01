@@ -93,6 +93,8 @@ export interface QueuedContinueSessionPayload {
    *  dead-letter alert so "which automation lost its prompt" is answerable
    *  from the log line alone. */
   triggerSlug?: string | null;
+  /** Durable audit, independent of mutable delivery state in result. */
+  capacityRouting?: { intendedModel: string; model: string; reason: string };
   /**
    * Written by `deliverThroughQueue` for a producer that used to call
    * `continueSession` directly (a channel reply, a question answer). Two things

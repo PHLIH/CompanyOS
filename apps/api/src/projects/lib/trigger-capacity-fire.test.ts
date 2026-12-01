@@ -24,7 +24,12 @@ mock.module('./trigger-create-claim',()=>({triggerCreateKey:()=>null,claimTrigge
 mock.module('../../iam/account-analytics',()=>({captureAccountProductEvent:()=>{}}));
 const { fireGitTrigger }=await import('./trigger-fire');
 const spec:GitTriggerSpec={slug:'capacity-test',path:'kortix.yaml',name:'Capacity test',type:'cron',agent:'default',model:'claude-agent/opus',capacityFallbackModels:['claude-agent/sonnet','codex/gpt-6.1-sol'],enabled:true,promptTemplate:'synthetic prompt',cron:'0 0 9 * * *',runAt:null,timezone:'UTC',secretEnv:null,sessionMode:'fresh',pinnedSessionId:null,sessionKey:null,filter:null};
-const project={projectId:'synthetic-project',accountId:'synthetic-account'} as ProjectRow;
+const project: ProjectRow = {
+ projectId: 'synthetic-project', accountId: 'synthetic-account', name: 'Synthetic project',
+ repoUrl: 'https://example.test/synthetic.git', defaultBranch: 'dev', manifestPath: 'kortix.yaml',
+ status: 'active', secretDefaultStrategy: 'runtime', metadata: {}, idempotencyKey: null,
+ sandboxProviderGeneration: 0, lastOpenedAt: null, createdAt: new Date(0), updatedAt: new Date(0), splitPending: false,
+};
 const input={spec,project,payload:{},renderedPrompt:'synthetic prompt',source:'manual' as const,deliberate:true};
 test('real fire emits selected create model and durable audit, then restores intended on next fresh fire',async()=>{
  exhausted=true;reuse=false;await fireGitTrigger(input);

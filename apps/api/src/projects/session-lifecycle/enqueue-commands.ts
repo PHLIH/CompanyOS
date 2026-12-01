@@ -77,6 +77,7 @@ export function buildContinueSessionCommandValues(input: EnqueueContinueSessionC
     text: input.text,
     executionId: input.executionId ?? null,
     triggerSlug: input.triggerSlug ?? null,
+    ...(input.capacityRouting ? { capacityRouting: input.capacityRouting } : {}),
     // Omitted rather than nulled: absence is what tells every reader "this row
     // predates the inbox / did not come from it", and a null would read as
     // "came from the inbox with no id", which is a different thing.

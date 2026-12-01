@@ -30,3 +30,12 @@ test('canonical manifest validator accepts opt-in in on/run and rejects invalid 
  validateTriggers([{slug:'digest',on:{cron:entry.cron},run:{prompt:entry.prompt,model:entry.model,capacity_fallback_models:chain}}], 'triggers', issues);expect(issues).toEqual([]);
  validateTriggers([{...entry,capacity_fallback_models:['codex/gpt-6.1-terra']}], 'triggers', issues);expect(issues.some(issue=>issue.path.endsWith('capacity_fallback_models'))).toBe(true);
 });
+
+test('malformed nested and comma-joined fallback entries are rejected consistently', () => {
+ for (const capacity_fallback_models of [[['codex/gpt-6.1-sol']], ['claude-agent/sonnet,codex/gpt-6.1-sol']]) {
+  const issues: Parameters<typeof validateTriggers>[2] = [];
+  validateTriggers([{...entry,capacity_fallback_models}], 'triggers', issues);
+  expect(issues.some(issue => issue.path.endsWith('capacity_fallback_models'))).toBe(true);
+  expect(parseTriggerDraft({...entry,capacity_fallback_models}, {existingSlug:null})).toHaveProperty('error');
+ }
+});

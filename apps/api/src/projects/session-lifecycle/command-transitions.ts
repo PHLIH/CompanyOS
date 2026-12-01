@@ -347,7 +347,10 @@ export async function markCommandForwarded(
     .set({
       status: 'succeeded',
       sessionId,
-      result: sql`${JSON.stringify(forwarded)}::jsonb || CASE
+      result: sql`jsonb_strip_nulls(jsonb_build_object('trigger_capacity_routing',
+        COALESCE(${sessionLifecycleCommands.payload}->'capacityRouting',
+          ${sessionLifecycleCommands.result}->'trigger_capacity_routing')))
+        || ${JSON.stringify(forwarded)}::jsonb || CASE
         WHEN COALESCE(${sessionLifecycleCommands.payload}->>'consumedOnDelivery', '') = 'true'
         THEN '{"status": "delivered"}'::jsonb
         WHEN ${stopPausedOnDeliverySql}
