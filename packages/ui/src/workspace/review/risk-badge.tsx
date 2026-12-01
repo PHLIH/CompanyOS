@@ -11,12 +11,14 @@
  *   carries colour; the bars are ink.
  * - `RiskBadge`: the glyph and "Low risk" as a quiet property (no pill), plus
  *   at most one reason after it. For a row or a header.
- * - `RiskSummary`: what to do about the level, and every reason. For the
- *   Review pane, under its property row.
+ * - `RiskSummary`: what to do about the level, and every reason, as an Alert
+ *   in the level's tone (information, warning, stop) led by the glyph. For
+ *   the Review pane, under its property row.
  */
 
 import { useTranslations } from '../../i18n';
 import { cn } from '../../internal/lib/utils';
+import { Alert, AlertMedia, AlertTitle } from '../../primitives/alert';
 import type { ReviewRisk } from './types';
 
 /**
@@ -188,23 +190,38 @@ export function RiskSummary({
   const tRisk = useTranslations('hardcodedUi.reviewRisk');
   if (!isChangeRisk(risk)) {
     return blockers.length > 0 ? (
-      <div data-testid="risk-summary" className="space-y-1.5">
+      <Alert variant="warning" data-testid="risk-summary">
         <ReasonList reasons={blockers} />
-      </div>
+      </Alert>
     ) : null;
   }
   const lines = [...blockers, ...(risk === 'low' ? [] : reasons)];
   return (
-    <div data-testid="risk-summary" data-risk={risk} data-pending={pending || undefined} className="space-y-1.5">
-      <p className="text-foreground text-sm text-pretty">{tRisk(`guidance.${risk}`)}</p>
+    <Alert
+      variant={RISK_ALERT[risk]}
+      data-testid="risk-summary"
+      data-risk={risk}
+      data-pending={pending || undefined}
+    >
+      <AlertMedia>
+        <RiskGlyph level={risk} className={risk === 'high' ? 'text-kortix-red' : 'text-foreground'} />
+      </AlertMedia>
+      <AlertTitle className="font-medium text-pretty">{tRisk(`guidance.${risk}`)}</AlertTitle>
       {lines.length > 0 ? <ReasonList reasons={lines} /> : null}
-    </div>
+    </Alert>
   );
 }
 
+/** The Alert tone of each level: neutral information, a warning, a stop. */
+const RISK_ALERT: Record<ChangeRisk, 'default' | 'warning' | 'destructive'> = {
+  low: 'default',
+  medium: 'warning',
+  high: 'destructive',
+};
+
 function ReasonList({ reasons }: { reasons: string[] }) {
   return (
-    <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
+    <ul className="text-foreground mt-1 list-disc space-y-0.5 pl-5 text-sm">
       {reasons.map((reason) => (
         <li key={reason} className="text-pretty">
           {reason}

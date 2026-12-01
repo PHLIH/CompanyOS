@@ -88,9 +88,9 @@ test('low-risk changes that merge cleanly lead the list under Low risk, with Mer
     expect(section!.textContent).toContain('Change 2');
     expect(section!.textContent).not.toContain('Change 3');
     expect(section!.textContent).toContain('Merge all');
-    // The medium one says why, in plain words.
-    expect(host.textContent).toContain('Changes code that runs');
-    expect(host.textContent).toContain('Edits the same 2 files as a newer change');
+    // A change row is its title alone: the why lives in the pane.
+    expect(host.textContent).not.toContain('Changes code that runs');
+    expect(host.textContent).not.toContain('Edits the same 2 files as a newer change');
   } finally {
     act(() => root.unmount());
   }
@@ -125,6 +125,49 @@ test('Merge all keeps a refused change in the list with its reason in plain word
     await act(async () => confirm!.click());
     expect(host.textContent).toContain('The agent updated this change after you opened it.');
     expect(host.textContent).not.toContain('fatal');
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+test('a change row is its title alone, with its outputs as type icons where the status circle was', async () => {
+  const { host, root } = await mount([
+    change(5, 'low', {
+      riskReasons: [],
+      whatChanged: [
+        'people/plan.docx: Plan',
+        'people/tasks.xlsx: Tracker',
+        'decks/kickoff.pptx: Slides',
+        'reports/q3.pdf: Summary',
+        'scripts/build.py: Build script',
+      ],
+    }),
+    change(6, 'low', { riskReasons: [], whatChanged: ['scripts/only.py: Code only'] }),
+  ]);
+  try {
+    const row = (n: number) =>
+      [...host.querySelectorAll('li')].find((li) => li.textContent?.includes(`Change ${n}`))!;
+    // No second line: no session, seed or summary text under the title.
+    expect(row(5).querySelector('.mt-0\\.5')).toBeNull();
+    // Up to three type icons, then "+1"; code is not an output icon.
+    const outputs = row(5).querySelector('[data-row-outputs]')!;
+    expect(outputs.getAttribute('data-row-outputs')).toBe('4');
+    expect([...outputs.querySelectorAll('svg[data-file-kind]')].map((svg) => svg.getAttribute('data-file-kind'))).toEqual([
+      'doc',
+      'sheet',
+      'slides',
+    ]);
+    expect(outputs.textContent).toBe('+1');
+    expect(outputs.getAttribute('aria-label')).toBe('plan.docx, tasks.xlsx, kickoff.pptx, q3.pdf');
+    // No status circle on a change row; a change with no outputs shows nothing there.
+    expect(row(6).querySelector('[data-row-outputs]')).toBeNull();
+    expect(row(6).querySelector('[aria-label="Needs you"]')).toBeNull();
+    // The time stays under it.
+    expect(row(5).textContent).toMatch(/\d+[dhm]/);
+    // The risk glyph sits close to the title: the row's gap is one step, not three.
+    const inner = [row(5), ...row(5).querySelectorAll('*')].find((el) => el.className.toString().includes('py-2.5'))!;
+    expect(inner.className).toContain('gap-1.5');
+    expect(inner.className).not.toContain('gap-3');
   } finally {
     act(() => root.unmount());
   }

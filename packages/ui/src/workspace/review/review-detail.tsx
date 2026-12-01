@@ -56,7 +56,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { ChangeFiles, type ChangeFileFocus } from './change-files';
 import { ChangeOutputPreview } from './change-output-preview';
-import { OutputTiles, isPreviewableOutput, type OutputTileFile } from './change-output-tiles';
+import { OutputTiles, isPreviewableOutput, isPreviewedType, type OutputTileFile } from './change-output-tiles';
 import { FileTypeIcon, fileTypeKind } from '../../icons/file-type-icon';
 import { Hint } from '../../primitives/hint';
 import { formatItemAgeLong } from './review-actions';
@@ -147,6 +147,27 @@ export function parseOutcomeLine(line: string): OutcomeFileLine | null {
   if (lead && !note) return { path, description: line.trim().replace(/^[-*•]\s*/, '') };
   const description = [lead?.trim(), note?.trim()].filter(Boolean).join(' · ');
   return description ? { path, description } : { path };
+}
+
+/** How many output paths a list row reads. */
+const ROW_OUTPUTS = 6;
+
+/**
+ * The outputs a change's list row shows as type icons: the files its agent
+ * reported (`path: description` lines) that What changed draws as pictures
+ * or text, at most six. Empty when the agent named none.
+ */
+export function changeOutputPaths(item: Extract<ReviewItem, { kind: 'change' }>): string[] {
+  const d = item.detail;
+  const summary = `#${d.number} · ${d.advanced.headRef} → ${d.advanced.baseRef}`;
+  const paths: string[] = [];
+  for (const line of d.whatChanged ?? []) {
+    if (line === summary) continue;
+    const file = parseOutcomeLine(line);
+    if (file && isPreviewableOutput(file.path) && !paths.includes(file.path)) paths.push(file.path);
+    if (paths.length === ROW_OUTPUTS) break;
+  }
+  return paths;
 }
 
 /** The diff file an outcome path names: the same path, or the one it is a tail of. */
@@ -252,6 +273,10 @@ function WhatChanged({
 }
 
 const OUTPUT_ROW = 'flex w-full min-w-0 items-start gap-2.5 rounded-md px-3 py-2 text-left';
+
+/** Changes keeps text and code, and a deleted file of any type: only its diff shows it went. */
+const notPreviewed = (file: { path: string; status: string }) =>
+  !isPreviewedType(file.path) || file.status === 'deleted' || file.status === 'D';
 
 /** True when the diff deletes the file an outcome path names: there is nothing at the head to open. */
 function isDeletedIn(path: string, files: DiffFile[]): boolean {
@@ -376,10 +401,12 @@ function LazyChangeFiles({
   crId,
   focus,
   onPreviewFile,
+  include,
 }: {
   crId: string;
   focus: ChangeFileFocus | null;
   onPreviewFile?: (path: string) => void;
+  include?: (file: { path: string; status: string }) => boolean;
 }) {
   const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
   const ref = useRef<HTMLDivElement>(null);
@@ -402,7 +429,7 @@ function LazyChangeFiles({
   return (
     <div ref={ref} data-pane-part="changes">
       {near || focus ? (
-        <ChangeFiles crId={crId} focus={focus} onPreviewFile={onPreviewFile} />
+        <ChangeFiles crId={crId} focus={focus} onPreviewFile={onPreviewFile} include={include} />
       ) : (
         <h2 className="text-foreground text-sm font-medium">{tOutcome('changes')}</h2>
       )}
@@ -582,7 +609,11 @@ function ChangeBody({
         </section>
       )}
 
-      {d.crId ? <LazyChangeFiles crId={d.crId} focus={focus} onPreviewFile={openPreview} /> : null}
+      {/* Changes lists only what reads as a diff: text and code. Documents,
+          slides, sheets, pages and images are pictures in What changed. */}
+      {d.crId && diffFiles.some(notPreviewed) ? (
+        <LazyChangeFiles crId={d.crId} focus={focus} onPreviewFile={openPreview} include={notPreviewed} />
+      ) : null}
     </>
   );
 }
@@ -1280,14 +1311,14 @@ function UndoMergeControl({
   ) : null;
 }
 
-/** A ref as a quiet secondary badge, mono; a long one is cut, with the full value on hover. */
+/** A ref as a quiet secondary badge (fill, no ring), mono; a long one is cut, with the full value on hover. */
 function RefBadge({ value, part }: { value: string; part: 'base' | 'head' }) {
   const badge = (
     <Badge
       variant="secondary"
       size="sm"
       data-ref={part}
-      className="h-5 max-w-48 min-w-0 justify-start px-1.5 font-mono text-xs font-normal tracking-normal"
+      className="h-5 max-w-48 min-w-0 justify-start px-1.5 font-mono text-xs font-normal tracking-normal ring-0"
     >
       <span className="min-w-0 truncate">{value}</span>
     </Badge>

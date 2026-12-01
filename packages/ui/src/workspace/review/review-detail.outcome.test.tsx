@@ -93,6 +93,16 @@ test('the pane leads with the result, then refs, properties, risk, outputs, chec
       previewUrl: 'https://preview.example.test/pricing',
       checked: ['Page builds'],
       riskReasons: [{ code: 'runs_code', count: 2, paths: [] }],
+      advanced: {
+        headRef: 'h',
+        baseRef: 'main',
+        headSha: '',
+        baseSha: '',
+        additions: 3,
+        deletions: 1,
+        files: [{ path: 'src/pricing.ts', status: 'modified', additions: 3, deletions: 1 }],
+        mergeMode: 'merge',
+      },
     }),
     actions(),
   );
@@ -661,5 +671,132 @@ test('previewable outputs are a grid of tiles, capped with "+N more"; a tile and
     expect(dialog()!.querySelector('[data-file-type]')?.textContent).toBe('MD');
   } finally {
     act(() => root.unmount());
+  }
+});
+
+async function mountWithDiff(item: Change, files: { path: string; status: string }[], patch: string) {
+  const { ProjectFilesProvider } = await import('../../files/project/context');
+  const { changeRequestKeys } = await import('../../files/project/hooks/use-change-requests');
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
+  qc.setQueryData(changeRequestKeys.diff('project-1', 'cr-7'), {
+    files: files.map((f) => ({ ...f, additions: 2, deletions: 0 })),
+    patch,
+    files_changed: files.length,
+    additions: 2 * files.length,
+    deletions: 0,
+    head_sha: 'c'.repeat(40),
+  });
+  // No observer: the Changes list mounts at once.
+  const io = globalThis.IntersectionObserver;
+  // @ts-expect-error -- removed for this render only
+  delete globalThis.IntersectionObserver;
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={qc}>
+        <IntlTestProvider>
+          <TestUiHost>
+            <ProjectFilesProvider value={{ projectId: 'project-1', ref: '' }}>
+              <ReviewDetail item={item} actions={actions()} onBack={() => undefined} onResolved={() => undefined} />
+            </ProjectFilesProvider>
+          </TestUiHost>
+        </IntlTestProvider>
+      </QueryClientProvider>,
+    ),
+  );
+  if (io) globalThis.IntersectionObserver = io;
+  return { host, unmount: () => act(() => root.unmount()) };
+}
+
+test('Changes lists only text and code, in one bordered list with no chevron; a row folds its diff', async () => {
+  const files = [
+    { path: 'out/a.pdf', status: 'added' },
+    { path: 'out/b.docx', status: 'added' },
+    { path: 'out/c.png', status: 'added' },
+    { path: 'notes/plan.md', status: 'added' },
+    { path: 'src/build.py', status: 'added' },
+  ];
+  const { host, unmount } = await mountWithDiff(
+    change('needs_you', 'low', { whatChanged: files.map((f) => `${f.path}: Output`) }),
+    files,
+    // No patch text: the open rows say so instead of mounting the diff view.
+    '',
+  );
+  try {
+    const section = host.querySelector('[data-pane-part="changes"]')!;
+    const rows = [...section.querySelectorAll<HTMLElement>('[data-change-file]')];
+    expect(rows.map((r) => r.dataset.changeFile)).toEqual(['notes/plan.md', 'src/build.py']);
+    // One rounded bordered container, rows divided inside it.
+    const list = rows[0].parentElement!;
+    for (const cls of ['rounded-lg', 'border', 'divide-y']) expect(list.className).toContain(cls);
+    expect(rows[0].className).not.toContain('border-b');
+    // No chevron: the row's only glyphs are none; the whole row folds the diff.
+    const toggle = rows[1].querySelector<HTMLElement>('[aria-expanded]')!;
+    expect(toggle.querySelector('svg')).toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    // The full-screen preview still pages through every output.
+    await act(async () => host.querySelector<HTMLButtonElement>('button[data-output-file="out/a.pdf"]')!.click());
+    expect(document.body.querySelector('[data-file-position]')?.textContent).toBe('1 of 5');
+  } finally {
+    unmount();
+  }
+});
+
+test('a change whose files are all previewed in What changed has no Changes section', async () => {
+  const files = [
+    { path: 'out/a.pdf', status: 'added' },
+    { path: 'out/b.xlsx', status: 'added' },
+  ];
+  const { host, unmount } = await mountWithDiff(
+    change('needs_you', 'low', { whatChanged: files.map((f) => `${f.path}: Output`) }),
+    files,
+    '',
+  );
+  try {
+    expect(host.querySelector('[data-pane-part="changes"]')).toBeNull();
+    expect(host.querySelectorAll('[data-output-tiles] [data-output-file]')).toHaveLength(2);
+  } finally {
+    unmount();
+  }
+});
+
+test('the risk guidance is an Alert in the level\'s tone, led by the risk glyph', async () => {
+  const tone = { low: 'bg-kortix-blue/15', medium: 'bg-kortix-orange/15', high: 'bg-kortix-red/15' } as const;
+  for (const level of ['low', 'medium', 'high'] as const) {
+    const { host, unmount } = await mount(
+      change('needs_you', level, { riskReasons: level === 'low' ? [] : [{ code: 'runs_code', count: 1, paths: [] }] }),
+      actions(),
+    );
+    try {
+      const alert = host.querySelector('[data-testid="risk-summary"]')!;
+      expect(alert.getAttribute('data-slot')).toBe('alert');
+      expect(alert.className).toContain(tone[level]);
+      expect(alert.querySelector('[data-slot="alert-media"] svg')).not.toBeNull();
+      expect(alert.querySelector('[data-slot="alert-glyph"]')).toBeNull();
+    } finally {
+      unmount();
+    }
+  }
+});
+
+test('ref badges are a fill with no ring; tiles are one radius step up with a 20 px type icon', async () => {
+  const files = [{ path: 'out/a.pdf', status: 'added' }];
+  const { host, unmount } = await mountWithDiff(
+    change('needs_you', 'low', { whatChanged: ['out/a.pdf: Output'] }),
+    files,
+    '',
+  );
+  try {
+    for (const badge of host.querySelectorAll('[data-ref]')) expect(badge.className).toContain('ring-0');
+    const tile = host.querySelector('button[data-output-file="out/a.pdf"]')!;
+    expect(tile.querySelector('.aspect-4\\/3')?.className).toContain('rounded-lg');
+    const icon = [...tile.querySelectorAll('svg[data-file-kind]')].at(-1)!;
+    expect(icon.getAttribute('class')).toContain('size-5');
+  } finally {
+    unmount();
   }
 });

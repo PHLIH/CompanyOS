@@ -60,6 +60,46 @@ export function isPreviewableOutput(path: string): boolean {
   return dot > 0 && PREVIEWABLE.has(name.slice(dot + 1));
 }
 
+/**
+ * Types "What changed" shows as a picture: documents, slides, sheets, web
+ * pages and images. The Changes list leaves them out; their diff is bytes or
+ * markup nobody reads. Markdown and text stay in Changes: their diff reads.
+ */
+const PREVIEWED_TYPES = new Set([
+  'pdf',
+  'doc',
+  'docx',
+  'odt',
+  'rtf',
+  'ppt',
+  'pptx',
+  'odp',
+  'key',
+  'xls',
+  'xlsx',
+  'ods',
+  'csv',
+  'tsv',
+  'html',
+  'htm',
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'avif',
+  'svg',
+  'heic',
+  'bmp',
+]);
+
+/** True when What changed shows this file as a picture, so Changes need not list it. */
+export function isPreviewedType(path: string): boolean {
+  const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
+  const dot = name.lastIndexOf('.');
+  return dot > 0 && PREVIEWED_TYPES.has(name.slice(dot + 1));
+}
+
 const isHtml = (path: string) => /\.html?$/i.test(path);
 
 /**
@@ -160,9 +200,9 @@ export function OutputTiles({
               type="button"
               data-output-more=""
               onClick={() => onOpen(files[shown.length].target)}
-              className="group focus-visible:ring-ring block w-full rounded-md text-left focus-visible:ring-2 focus-visible:outline-none"
+              className="group focus-visible:ring-ring block w-full rounded-lg text-left focus-visible:ring-2 focus-visible:outline-none"
             >
-              <span className="bg-muted text-muted-foreground group-hover:text-foreground duration-fast relative flex aspect-4/3 items-center justify-center rounded-md border text-sm font-medium tabular-nums transition-colors">
+              <span className="bg-muted text-muted-foreground group-hover:text-foreground duration-fast relative flex aspect-4/3 items-center justify-center rounded-lg border text-sm font-medium tabular-nums transition-colors">
                 {tOutcome("moreOutputs", { count: rest })}
               </span>
             </button>
@@ -214,11 +254,11 @@ function OutputTile({
       aria-label={tOutcome("previewFile", { name })}
       title={file.path}
       onClick={() => onOpen(file.target)}
-      className="group focus-visible:ring-ring flex w-full min-w-0 flex-col gap-2 rounded-md text-left focus-visible:ring-2 focus-visible:outline-none"
+      className="group focus-visible:ring-ring flex w-full min-w-0 flex-col gap-2 rounded-lg text-left focus-visible:ring-2 focus-visible:outline-none"
     >
       <span
         ref={frameRef}
-        className="bg-muted relative block aspect-4/3 w-full overflow-hidden rounded-md border"
+        className="bg-muted relative block aspect-4/3 w-full overflow-hidden rounded-lg border"
       >
         {near && projectId && headRef ? (
           <ProjectFilesProvider value={{ projectId, ref: headRef }}>
@@ -233,8 +273,10 @@ function OutputTile({
           className="bg-hover duration-fast pointer-events-none absolute inset-0 opacity-0 transition-opacity group-hover:opacity-100"
         />
       </span>
-      <span className="flex min-w-0 items-center gap-1.5 px-0.5 text-sm">
-        <FileTypeIcon name={name} className="size-4" />
+      <span className="flex min-w-0 items-center gap-2 text-sm">
+        {/* -ml-0.5: the page sits 2.5 of 16 units inside its box; this puts its
+            edge on the frame's edge. */}
+        <FileTypeIcon name={name} className="-ml-0.5 size-5" />
         <span className="text-foreground min-w-0 truncate font-medium">
           {name}
         </span>

@@ -16,7 +16,6 @@ import { splitPath, splitUnifiedPatch } from '../../changes';
 import { DiffRenderer } from '../../files/project/components/diff-renderer';
 import { useChangeRequestDiff } from '../../files/project/hooks/use-change-requests';
 import { cn } from '../../internal/lib/utils';
-import { CaretDownIcon as ChevronDown } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 /** A file the pane asked to show: `seq` changes on every ask, so asking twice scrolls twice. */
@@ -29,11 +28,14 @@ export function ChangeFiles({
   crId,
   focus,
   onPreviewFile,
+  include,
 }: {
   crId: string;
   focus?: ChangeFileFocus | null;
   /** Open a file full screen as it is on the change's head. Absent: names do not open. */
   onPreviewFile?: (path: string) => void;
+  /** Which files the list shows. Absent: every file the change touched. */
+  include?: (file: { path: string; status: string }) => boolean;
 }) {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
@@ -43,7 +45,7 @@ export function ChangeFiles({
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const patchByPath = useMemo(() => splitUnifiedPatch(data?.patch ?? ''), [data?.patch]);
 
-  const files = data?.files ?? [];
+  const files = (data?.files ?? []).filter((f) => !include || include(f));
   const listRef = useRef<HTMLDivElement>(null);
   // A file row in "What changed" asks for its diff: open it (adjusted during
   // render, once per ask) and bring it into view once the list is drawn.
@@ -98,39 +100,26 @@ export function ChangeFiles({
         });
       // A deleted file has nothing at the head to open.
       const previewable = !!onPreviewFile && f.status !== 'deleted';
-      const nameParts = (
-        <>
-          <span className="text-foreground font-medium">{name}</span>
-          {dir && <span className="text-muted-foreground ml-1.5">{dir}</span>}
-        </>
-      );
       return (
-        <section
-          key={f.path}
-          data-change-file={f.path}
-          className="border-border scroll-mt-16 border-b py-1"
-        >
-          {previewable ? (
-            // The name opens the file; the caret and the rest of the row fold the diff.
-            <div
-              className="hover:bg-hover duration-fast flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-left transition-colors"
-              onClick={toggle}
-            >
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggle();
-                }}
-                aria-expanded={open}
-                aria-label={f.path}
-                className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -m-1 shrink-0 rounded-sm p-1 focus-visible:ring-2 focus-visible:outline-none"
-              >
-                <ChevronDown
-                  className={cn('size-3.5 shrink-0 transition-transform', !open && '-rotate-90')}
-                />
-              </button>
-              <span className="min-w-0 flex-1 truncate text-sm">
+        <section key={f.path} data-change-file={f.path} className="scroll-mt-16">
+          {/* The whole row folds the diff; the name, when it can, opens the file. */}
+          <div
+            role="button"
+            tabIndex={0}
+            aria-expanded={open}
+            aria-label={f.path}
+            onClick={toggle}
+            onKeyDown={(e) => {
+              if (e.target !== e.currentTarget) return;
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggle();
+              }
+            }}
+            className="hover:bg-hover duration-fast focus-visible:ring-ring flex w-full cursor-pointer items-center gap-2 px-3 py-2.5 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+          >
+            <span className="min-w-0 flex-1 truncate text-sm">
+              {previewable ? (
                 <button
                   type="button"
                   data-change-file-preview={f.path}
@@ -139,48 +128,25 @@ export function ChangeFiles({
                     e.stopPropagation();
                     onPreviewFile(f.path);
                   }}
-                  className="focus-visible:ring-ring max-w-full truncate rounded-sm text-left underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+                  className="text-foreground focus-visible:ring-ring max-w-full truncate rounded-sm text-left font-medium underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
                 >
-                  {nameParts}
+                  {name}
                 </button>
-              </span>
-              <DiffStat
-                additions={f.additions}
-                deletions={f.deletions}
-                className="shrink-0 text-xs"
-              />
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={toggle}
-              aria-expanded={open}
-              className="hover:bg-hover duration-fast flex w-full items-center gap-2 rounded-md px-2 py-2 text-left transition-colors"
-            >
-              <ChevronDown
-                className={cn(
-                  'text-muted-foreground size-3.5 shrink-0 transition-transform',
-                  !open && '-rotate-90',
-                )}
-              />
-              <span className="min-w-0 flex-1 truncate text-sm">{nameParts}</span>
-              <DiffStat
-                additions={f.additions}
-                deletions={f.deletions}
-                className="shrink-0 text-xs"
-              />
-            </button>
-          )}
+              ) : (
+                <span className="text-foreground font-medium">{name}</span>
+              )}
+              {dir && <span className="text-muted-foreground ml-1.5">{dir}</span>}
+            </span>
+            <DiffStat additions={f.additions} deletions={f.deletions} className="shrink-0 text-xs" />
+          </div>
           {open ? (
             patch ? (
-              <div className="pt-1 pb-2">
+              <div className="border-border border-t">
                 <DiffRenderer patch={patch} />
               </div>
             ) : (
-              <div className="text-muted-foreground px-2 pt-1 pb-3 text-xs">
-                {tI18nComplete.raw(
-                  patchTruncated ? 'texte3d92a0125e7' : 'text903237107ab6',
-                )}
+              <div className="border-border text-muted-foreground border-t px-3 py-3 text-xs">
+                {tI18nComplete.raw(patchTruncated ? 'texte3d92a0125e7' : 'text903237107ab6')}
               </div>
             )
           ) : null}
@@ -207,7 +173,12 @@ export function ChangeFiles({
           </Button>
         )}
       </div>
-      <div ref={listRef}>
+      <div
+        ref={listRef}
+        className={cn(
+          files.length > 0 && !isLoading && !isError && 'divide-border divide-y overflow-hidden rounded-lg border',
+        )}
+      >
         {body}
       </div>
     </section>

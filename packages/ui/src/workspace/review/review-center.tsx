@@ -112,7 +112,8 @@ import {
   reviewApprovalDenyOnly,
   reviewApprovalDetails,
 } from './approval-modal';
-import { ClosePaneButton, type ReviewActions, ReviewDetail } from './review-detail';
+import { ClosePaneButton, type ReviewActions, ReviewDetail, changeOutputPaths } from './review-detail';
+import { FileTypeIcon } from '../../icons/file-type-icon';
 import { ReviewSwipeDeck } from './review-swipe-deck';
 import {
   ROW_MERGED_GLYPH,
@@ -262,6 +263,45 @@ function RowTile({ item, className }: { item: ReviewItem; className?: string }) 
   );
 }
 
+/** How many output icons a row shows before "+N". */
+const ROW_OUTPUT_ICONS = 3;
+
+/**
+ * A change's outputs as their type icons, in a tight row: at most three,
+ * then "+N". One hint lists every file name.
+ */
+function OutputTypeIcons({ paths }: { paths: string[] }) {
+  const names = paths.map((path) => path.slice(path.lastIndexOf('/') + 1));
+  const shown = names.slice(0, ROW_OUTPUT_ICONS);
+  const more = names.length - shown.length;
+  return (
+    <Hint
+      label={
+        <span className="flex flex-col">
+          {names.map((name) => (
+            <span key={name}>{name}</span>
+          ))}
+        </span>
+      }
+      side="left"
+    >
+      <span
+        role="img"
+        aria-label={names.join(', ')}
+        data-row-outputs={names.length}
+        className="flex shrink-0 items-center gap-0.5"
+      >
+        {shown.map((name) => (
+          <FileTypeIcon key={name} name={name} className="size-4" />
+        ))}
+        {more > 0 ? (
+          <span className="text-muted-foreground ml-0.5 text-xs tabular-nums">+{more}</span>
+        ) : null}
+      </span>
+    </Hint>
+  );
+}
+
 function ItemRow({
   item,
   idx,
@@ -332,6 +372,7 @@ function ItemRow({
   const selectable = !!selection && !selection.disabled;
   const highRisk = segment !== 'done' && item.risk === 'high';
   const riskLine = riskReasonLine(item, (key, values) => tRisk(key as never, values as never));
+  const outputs = item.kind === 'change' ? changeOutputPaths(item) : [];
 
   // One fixed 32 px slot: the tile, swapped for the checkbox on row hover and
   // for the whole of select mode. Nothing shifts.
@@ -392,55 +433,66 @@ function ItemRow({
           <span className="text-muted-foreground shrink-0 text-sm tabular-nums">#{number}</span>
         )}
       </span>
-      <span className="text-muted-foreground mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
-        {note ? (
-          <span className="flex min-w-0 items-center gap-1">
-            <WarningIcon aria-hidden className="text-kortix-orange size-3.5 shrink-0" />
-            <span className="truncate">{note}</span>
-          </span>
-        ) : denyOnly ? (
-          <span className="flex min-w-0 items-center gap-1">
-            <WarningIcon aria-hidden className="text-kortix-orange size-3.5 shrink-0" />
-            <span className="truncate">{tReview('canOnlyBeDenied')}</span>
-          </span>
-        ) : mergeNote ? (
-          <span className="truncate">{mergeNote}</span>
-        ) : pending && riskLine ? (
-          <>
-            <span className="truncate">{riskLine}</span>
-            {diff && (diff.additions > 0 || diff.deletions > 0) ? (
-              <>
-                <Dot />
+      {/* A change is its title and its outputs: no second line, unless a
+          Merge all refused it and the row says why. */}
+      {item.kind === 'change' && !note ? null : (
+        <span className="text-muted-foreground mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
+          {note ? (
+            <span className="flex min-w-0 items-center gap-1">
+              <WarningIcon aria-hidden className="text-kortix-orange size-3.5 shrink-0" />
+              <span className="truncate">{note}</span>
+            </span>
+          ) : denyOnly ? (
+            <span className="flex min-w-0 items-center gap-1">
+              <WarningIcon aria-hidden className="text-kortix-orange size-3.5 shrink-0" />
+              <span className="truncate">{tReview('canOnlyBeDenied')}</span>
+            </span>
+          ) : mergeNote ? (
+            <span className="truncate">{mergeNote}</span>
+          ) : pending && riskLine ? (
+            <>
+              <span className="truncate">{riskLine}</span>
+              {diff && (diff.additions > 0 || diff.deletions > 0) ? (
+                <>
+                  <Dot />
+                  <DiffStat additions={diff.additions} deletions={diff.deletions} className="shrink-0 text-xs" />
+                </>
+              ) : null}
+            </>
+          ) : (
+            <>
+              {/* One fact, no author: the agent's name is noise on every row. */}
+              {item.kind === 'approval' && segment !== 'done' && item.expiresAt ? (
+                <ExpiresIn iso={item.expiresAt} />
+              ) : diff && (diff.additions > 0 || diff.deletions > 0) ? (
                 <DiffStat additions={diff.additions} deletions={diff.deletions} className="shrink-0 text-xs" />
-              </>
-            ) : null}
-          </>
-        ) : (
-          <>
-            {/* One fact, no author: the agent's name is noise on every row. */}
-            {item.kind === 'approval' && segment !== 'done' && item.expiresAt ? (
-              <ExpiresIn iso={item.expiresAt} />
-            ) : diff && (diff.additions > 0 || diff.deletions > 0) ? (
-              <DiffStat additions={diff.additions} deletions={diff.deletions} className="shrink-0 text-xs" />
-            ) : where ? (
-              <span className="truncate">{where}</span>
-            ) : null}
-          </>
-        )}
-      </span>
+              ) : where ? (
+                <span className="truncate">{where}</span>
+              ) : null}
+            </>
+          )}
+        </span>
+      )}
     </>
   );
 
-  // Right column: where it stands on top, how old it is below.
+  // Right column: where it stands on top (a change: the types of its
+  // outputs), how old it is below.
   const trailing = (
     <span className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
       {/* A native span carries the label and Hint's ref: the weighted glyph
           wrappers (review-meta.ts) forward only `className`. */}
-      <Hint label={statusLabel}>
-        <span role="img" aria-label={statusLabel} className="flex shrink-0">
-          <glyph.icon className={cn('size-4 shrink-0', glyph.className)} />
-        </span>
-      </Hint>
+      {item.kind === 'change' ? (
+        outputs.length > 0 ? (
+          <OutputTypeIcons paths={outputs} />
+        ) : null
+      ) : (
+        <Hint label={statusLabel}>
+          <span role="img" aria-label={statusLabel} className="flex shrink-0">
+            <glyph.icon className={cn('size-4 shrink-0', glyph.className)} />
+          </span>
+        </Hint>
+      )}
       <span className="text-muted-foreground flex items-center gap-1 text-xs">
         {highRisk ? (
           <Hint label={tBulk('riskHigh')}>
@@ -460,7 +512,13 @@ function ItemRow({
   // back to the trigger that is about to unmount.
   const enteringSelect = useRef(false);
 
-  const rowClass = 'relative flex items-start gap-3 rounded-md px-2.5 py-2.5';
+  // A change leads with its 16 px risk glyph centred in the 32 px slot: the
+  // slot's own inset already spaces it from the title.
+  // With one line of title, it centres on the outputs-and-time column.
+  const rowClass = cn(
+    'relative flex rounded-md px-2.5 py-2.5',
+    item.kind === 'change' ? 'items-center gap-1.5' : 'items-start gap-3',
+  );
 
   // Select mode: the whole row is the option (trigger-list.tsx), with no
   // open button and no menu inside it to steal the click.
