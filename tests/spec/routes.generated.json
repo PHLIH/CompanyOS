@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1857,
-  "aliases": 726,
+  "count": 1901,
+  "aliases": 748,
   "routes": [
     {
       "method": "GET",
@@ -3073,6 +3073,36 @@
       "aliasOf": "/v1/workspaces/:workspaceId/change-requests/:crId/request-changes"
     },
     {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/channel-agent-runs/:runId/retry",
+      "aliasOf": "/v1/workspaces/:workspaceId/channel-agent-runs/:runId/retry"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/channel-agent-runs/:runId/stop",
+      "aliasOf": "/v1/workspaces/:workspaceId/channel-agent-runs/:runId/stop"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/projects/:workspaceId/channel-messages/:messageId",
+      "aliasOf": "/v1/workspaces/:workspaceId/channel-messages/:messageId"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/projects/:workspaceId/channel-messages/:messageId",
+      "aliasOf": "/v1/workspaces/:workspaceId/channel-messages/:messageId"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/projects/:workspaceId/channel-messages/:messageId/reactions/:emoji",
+      "aliasOf": "/v1/workspaces/:workspaceId/channel-messages/:messageId/reactions/:emoji"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/projects/:workspaceId/channel-messages/:messageId/reactions/:emoji",
+      "aliasOf": "/v1/workspaces/:workspaceId/channel-messages/:messageId/reactions/:emoji"
+    },
+    {
       "method": "GET",
       "path": "/v1/projects/:workspaceId/channels/bindings",
       "aliasOf": "/v1/workspaces/:workspaceId/channels/bindings"
@@ -3193,6 +3223,26 @@
       "aliasOf": "/v1/workspaces/:workspaceId/channels/email/mode"
     },
     {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/channels/inbox",
+      "aliasOf": "/v1/workspaces/:workspaceId/channels/inbox"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/channels/overview",
+      "aliasOf": "/v1/workspaces/:workspaceId/channels/overview"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/channels/read-all",
+      "aliasOf": "/v1/workspaces/:workspaceId/channels/read-all"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/channels/search",
+      "aliasOf": "/v1/workspaces/:workspaceId/channels/search"
+    },
+    {
       "method": "POST",
       "path": "/v1/projects/:workspaceId/channels/slack/bind-thread",
       "aliasOf": "/v1/workspaces/:workspaceId/channels/slack/bind-thread"
@@ -3236,6 +3286,11 @@
       "method": "POST",
       "path": "/v1/projects/:workspaceId/channels/slack/oauth/complete",
       "aliasOf": "/v1/workspaces/:workspaceId/channels/slack/oauth/complete"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/channels/stream",
+      "aliasOf": "/v1/workspaces/:workspaceId/channels/stream"
     },
     {
       "method": "POST",
@@ -3341,11 +3396,6 @@
       "method": "GET",
       "path": "/v1/projects/:workspaceId/channels/telegram/users/:user_id/photo",
       "aliasOf": "/v1/workspaces/:workspaceId/channels/telegram/users/:user_id/photo"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/projects/:workspaceId/chat/threads",
-      "aliasOf": "/v1/workspaces/:workspaceId/chat/threads"
     },
     {
       "method": "DELETE",
@@ -4393,6 +4443,51 @@
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/audit/events"
     },
     {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/channel",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/channel/history",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/history"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/channel/messages",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/messages"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/channel/messages/:messageId",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/messages/:messageId"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/channel/messages/:messageId",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/messages/:messageId"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/channel/reactions",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/reactions"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/channel/search",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/search"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/channel/step",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/step"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/channel/thread",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/thread"
+    },
+    {
       "method": "POST",
       "path": "/v1/projects/:workspaceId/sessions/:sessionId/commit-push",
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/commit-push"
@@ -4916,24 +5011,39 @@
       "aliasOf": "/v1/workspaces/:workspaceId/spaces/:spaceId/members/:userId"
     },
     {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/spaces/:spaceId/messages",
+      "aliasOf": "/v1/workspaces/:workspaceId/spaces/:spaceId/messages"
+    },
+    {
       "method": "POST",
-      "path": "/v1/projects/:workspaceId/spaces/:spaceId/posts",
-      "aliasOf": "/v1/workspaces/:workspaceId/spaces/:spaceId/posts"
+      "path": "/v1/projects/:workspaceId/spaces/:spaceId/messages",
+      "aliasOf": "/v1/workspaces/:workspaceId/spaces/:spaceId/messages"
     },
     {
       "method": "GET",
-      "path": "/v1/projects/:workspaceId/spaces/:spaceId/proactive",
-      "aliasOf": "/v1/workspaces/:workspaceId/spaces/:spaceId/proactive"
+      "path": "/v1/projects/:workspaceId/spaces/:spaceId/messages/:messageId/thread",
+      "aliasOf": "/v1/workspaces/:workspaceId/spaces/:spaceId/messages/:messageId/thread"
     },
     {
-      "method": "PUT",
-      "path": "/v1/projects/:workspaceId/spaces/:spaceId/proactive",
-      "aliasOf": "/v1/workspaces/:workspaceId/spaces/:spaceId/proactive"
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/spaces/:spaceId/read",
+      "aliasOf": "/v1/workspaces/:workspaceId/spaces/:spaceId/read"
     },
     {
       "method": "PUT",
       "path": "/v1/projects/:workspaceId/spaces/:spaceId/tabs",
       "aliasOf": "/v1/workspaces/:workspaceId/spaces/:spaceId/tabs"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/spaces/:spaceId/typing",
+      "aliasOf": "/v1/workspaces/:workspaceId/spaces/:spaceId/typing"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/spaces/direct",
+      "aliasOf": "/v1/workspaces/:workspaceId/spaces/direct"
     },
     {
       "method": "POST",
@@ -6130,6 +6240,30 @@
       "path": "/v1/workspaces/:workspaceId/change-requests/:crId/request-changes"
     },
     {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/channel-agent-runs/:runId/retry"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/channel-agent-runs/:runId/stop"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/workspaces/:workspaceId/channel-messages/:messageId"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/workspaces/:workspaceId/channel-messages/:messageId"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/workspaces/:workspaceId/channel-messages/:messageId/reactions/:emoji"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/workspaces/:workspaceId/channel-messages/:messageId/reactions/:emoji"
+    },
+    {
       "method": "GET",
       "path": "/v1/workspaces/:workspaceId/channels/bindings"
     },
@@ -6226,6 +6360,22 @@
       "path": "/v1/workspaces/:workspaceId/channels/email/mode"
     },
     {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/channels/inbox"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/channels/overview"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/channels/read-all"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/channels/search"
+    },
+    {
       "method": "POST",
       "path": "/v1/workspaces/:workspaceId/channels/slack/bind-thread"
     },
@@ -6260,6 +6410,10 @@
     {
       "method": "POST",
       "path": "/v1/workspaces/:workspaceId/channels/slack/oauth/complete"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/channels/stream"
     },
     {
       "method": "POST",
@@ -6344,10 +6498,6 @@
     {
       "method": "GET",
       "path": "/v1/workspaces/:workspaceId/channels/telegram/users/:user_id/photo"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/workspaces/:workspaceId/chat/threads"
     },
     {
       "method": "DELETE",
@@ -7542,6 +7692,42 @@
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/audit/events"
     },
     {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/history"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/messages"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/messages/:messageId"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/messages/:messageId"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/reactions"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/search"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/step"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/channel/thread"
+    },
+    {
       "method": "POST",
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/commit-push"
     },
@@ -7954,20 +8140,32 @@
       "path": "/v1/workspaces/:workspaceId/spaces/:spaceId/members/:userId"
     },
     {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/spaces/:spaceId/messages"
+    },
+    {
       "method": "POST",
-      "path": "/v1/workspaces/:workspaceId/spaces/:spaceId/posts"
+      "path": "/v1/workspaces/:workspaceId/spaces/:spaceId/messages"
     },
     {
       "method": "GET",
-      "path": "/v1/workspaces/:workspaceId/spaces/:spaceId/proactive"
+      "path": "/v1/workspaces/:workspaceId/spaces/:spaceId/messages/:messageId/thread"
     },
     {
-      "method": "PUT",
-      "path": "/v1/workspaces/:workspaceId/spaces/:spaceId/proactive"
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/spaces/:spaceId/read"
     },
     {
       "method": "PUT",
       "path": "/v1/workspaces/:workspaceId/spaces/:spaceId/tabs"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/spaces/:spaceId/typing"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/spaces/direct"
     },
     {
       "method": "POST",

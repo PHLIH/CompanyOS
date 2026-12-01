@@ -358,22 +358,22 @@ const FLAGS: readonly FeatureFlagDef[] = [
     key: 'channels',
     name: 'Channels',
     description:
-      "Slack-style channels and a chat with each of the workspace's agents, in one sidebar: Agents and Channels. Every message in a channel starts a thread. Replaces the session list; existing sessions move into #general.",
+      "Slack-style channels, direct messages and a chat with each callable agent, in one sidebar: Agents and Channels. People and agents post messages; an agent works in its own session and posts back. Sessions stay in the session list.",
     stability: 'experimental',
     wip: true,
     available: () => true,
     platformDefault: () => false,
     enforcement: 'routes',
     enforcementNote:
-      'The one switch for channels, DMs and agent chats (product owner, 2026-11-26). `chat` is withdrawn into it: `chat` resolves exactly as `channels`, ' +
-      'so every `chat` gate below (spaces routes, chat threads, session filing, thread files, memory) follows this flag. A stored `experimental.chat` ' +
-      'override no longer counts: a project that had `chat` on turns `channels` on. PATCH /features with `chat` or `project_channels` writes `channels` ' +
-      '(released clients). Turning it on runs `chat`\'s toggle effects too: #general, and every session without a space filed into it ' +
-      '(feature-flags/write.ts, toggle-effects.ts). API: GET /agent-directory and POST /agent-directory/:name/pause answer 403 feature_disabled ' +
-      'while off (routes/agent-directory.ts); a paused agent starts no automatic trigger run only while on (lib/agent-directory.ts agentPauseReason). ' +
-      'BOX: a person\'s thread in their chat with an agent gets `kortix.agent_chat` in runtime_context (lib/session-create.ts), and pi adds the ' +
-      'reply note (harness/pi/agent-chat.ts). WEB: the chat sidebar shows Agents and Channels; /dm/:agent is the agent chat and is 404 while off. ' +
-      'The flag adds no table of its own (project_space_activity belongs to channels); turning it off loses no data.',
+      'The one switch for channels, DMs and agent chats (product owner, 2026-11-26). `chat` is withdrawn into it and resolves exactly as `channels`; ' +
+      'a stored `experimental.chat` override no longer counts, and PATCH /features with `chat` or `project_channels` writes `channels`. ' +
+      'MODEL (channels v2): a channel stores its own messages and is never a session. No session is filed into a space: session create, ' +
+      'triggers and the toggle never write `project_sessions.space_id` (lib/session-create.ts, lib/trigger-space.ts); a session that was filed ' +
+      'before keeps its row and its private-channel access rule (shared/space-access.ts). Turning it on creates #general (toggle-effects.ts). ' +
+      'AGENTS: the callable agents are My Kortix when `builtin_agents.my_kortix` is true, then `mode: primary` agents (lib/agent-directory.ts); ' +
+      'POST /spaces/dm and a channel\'s agent list refuse any other agent. GET /agent-directory and POST /agent-directory/:name/pause answer 403 ' +
+      'feature_disabled while off; a paused agent starts no automatic trigger run only while on (agentPauseReason). ' +
+      'Turning it off deletes no data.',
   },
   {
     key: 'chat',
@@ -389,21 +389,14 @@ const FLAGS: readonly FeatureFlagDef[] = [
     platformDefault: () => false,
     enforcement: 'routes',
     enforcementNote:
-      'Off ⇒ every /projects/:id/spaces route and POST /projects/:id/chat/threads answer 403 feature_disabled (projects/routes/project-spaces.ts, projects/routes/chat-threads.ts); ' +
-      'session create/list ignore space_id. On: the person\'s DM with My Kortix is their chat; each My Kortix thread in it gets the board of the other threads at turn start ' +
-      '(projects/lib/chat-threads.ts). Turning it on creates #general and files every session without a space into it (feature-flags/toggle-effects.ts). ' +
-      'THREAD FILES (memory/thread-files.ts): every session of a space thread (workers too) mounts the space\'s Files folder read-write ' +
-      '(drives/service.ts sessionSpaceFolder; a private channel\'s as before). The conversation is never copied into files: ' +
-      'each turn\'s system text names the thread\'s root session (read with `kortix sessions log <id>`), the thread folder ' +
-      '(<space folder>/threads/<slug>-<id>/ with work/ and results/) and context.md. ' +
+      'Off ⇒ every /projects/:id/spaces route answers 403 feature_disabled (projects/routes/project-spaces.ts). No session is filed into a space ' +
+      '(channels v2; see `channels`). A session filed before keeps mounting its space\'s Files folder read-write (drives/service.ts sessionSpaceFolder). ' +
       'RESOLUTION: exactly `channels` (withdrawn); experimental.chat, experimental.project_channels and experimental.infinichat are inert. ' +
       'BOX: absent from KORTIX_FEATURE_FLAGS (projects/lib/feature-flag-env.ts), so kortixd withholds the kortix-channel-memory skill; a change reaches the next new box. ' +
-      'WEB: a Chat row (/projects/:id/chat) and the spaces list replace New session and the session list; /projects/:id/chat renders FeatureGateScreen while off. ' +
       'PRIVATE CHANNELS (shared/space-access.ts) are enforced whatever this flag says, and created only with KORTIX_PRIVATE_CHANNELS_ENABLED. ' +
       'Revocation windows after a removal or a conversion: REST ≤ 10 s on another replica (access memo; busted at once on the serving one), ' +
       'proxy ≤ 10 s more (verdict cache; cleared on the serving replica), /events SSE, proxied SSE and proxied WebSockets ≤ 60 s (re-check; WebSockets of the serving replica at once). ' +
-      'A channel created private reads as public on another replica for ≤ 10 s. ' +
-      'Accepted limits: a private thread\'s git branch is readable like any branch, and agent config, skills, MCP tools and network egress are not private.',
+      'A channel created private reads as public on another replica for ≤ 10 s.',
   },
   {
     key: 'shared_drives',
@@ -523,18 +516,8 @@ const FLAGS: readonly FeatureFlagDef[] = [
     platformDefault: () => false,
     enforcement: 'behavioral',
     enforcementNote:
-      'Off ⇒ every thread runs as before. API: on together with `chat`, a top-level My Kortix session created in a space ' +
-      '(no parent, no fork, no session caller) gets the reserved runtime_context key `kortix.front` and the server-managed ' +
-      'metadata `kortix_front` (projects/lib/front-thread.ts); a request body cannot set either. Only such a front may start ' +
-      'a My Kortix worker, an exception to META_AGENT_RECURSION; a worker of any other project agent is a normal hand-off. ' +
-      'BOX: a front keeps its agent\'s own tools for quick work plus `agent`, `send_message` and `task_stop` (harness/pi/front.ts); ' +
-      'each `agent` call starts or continues one named background worker as an agent of the thread\'s space (the API sends ' +
-      '`space_agents`; a spawn outside it is 400 AGENT_NOT_IN_SPACE), else the project\'s agents from `/detail`. A worker writes ' +
-      'its full result to the thread\'s results/<name>-<n>.md and reports the path; the front links it. KORTIX_PI_CLOUD_SUBAGENTS_MAX_DEPTH is 3 so a worker keeps its own ' +
-      'subagents (projects/lib/feature-flag-env.ts). Each worker prompt ends with a "Context files" block (the thread ' +
-      'folder, the thread\'s session id to read with `kortix sessions log`, context.md, the worker\'s work/<name>/ folder) from the prompt body\'s ' +
-      '`thread_files`, which only the API sets (memory/thread-files.ts, with `chat`). WEB: a front thread\'s "Open full ' +
-      'session" opens its worker.',
+      'Always off. The API no longer marks a front (the router lived on session-filed channel threads, removed in channels v2). ' +
+      'kortixd keeps the dormant router code (harness/pi/front.ts) for boxes of old sessions.',
   },
   {
     key: 'spaces_proactive',
@@ -549,14 +532,8 @@ const FLAGS: readonly FeatureFlagDef[] = [
     platformDefault: () => false,
     enforcement: 'behavioral',
     enforcementNote:
-      'Off ⇒ nothing is recorded and no watcher wakes. API: with `chat` and this flag on and a space\'s Proactive on ' +
-      '(`project_space_watchers`, PUT /projects/:id/spaces/:spaceId/proactive), each finished turn of a top-level thread, ' +
-      'an ask open over 2 h, and a person or agent joining write one row to `project_space_events` (projects/lib/space-watch/). ' +
-      'The `space-watcher` job wakes the space\'s one watcher session (source `system:space-watcher`, private to the space\'s ' +
-      'owner, not filed in the space) at most once per 10 min and 24 times a day, at once for an overdue ask. It mirrors the ' +
-      'feed to events.md in the space folder. BOX: runtime_context `kortix.watcher` gives the watcher no tools ' +
-      '(harness/pi/watcher.ts); its answer is one JSON decision that the API carries out at turn end through the space post ' +
-      'path, in that space only, with the owner\'s rights. WEB: the Proactive and Daily brief rows in Space details.',
+      'Always off. The space watcher (projects/lib/space-watch/, the space-watcher job, /spaces/:spaceId/proactive) was removed with ' +
+      'session-filed channel threads in channels v2; its tables stay until a later migration drops them.',
   },
   {
     key: 'program_agents',
