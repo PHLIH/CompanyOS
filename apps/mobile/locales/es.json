@@ -1467,6 +1467,29 @@
       "unknown": "La fusión no terminó. Actualiza para ver si se aplicó."
     },
     "dismissed": "Solicitud de cambio #{{number}} descartada",
-    "dismissedNoNumber": "Solicitud de cambio descartada"
+    "dismissedNoNumber": "Solicitud de cambio descartada",
+    "outputs": {
+      "whatChanged": "Qué cambió",
+      "checked": "Qué se comprobó",
+      "openPreview": "Abrir vista previa",
+      "moreFiles_one": "{{count}} archivo más",
+      "moreFiles_other": "{{count}} archivos más",
+      "previewFile": "Vista previa de {{name}}",
+      "position": "{{index}} de {{total}}",
+      "previous": "Archivo anterior",
+      "next": "Archivo siguiente",
+      "share": "Compartir",
+      "download": "Descargar",
+      "saved": "Guardado en {{folder}}",
+      "saveFailed": "No se guardó el archivo. Inténtalo de nuevo.",
+      "noPreview": "No hay vista previa para este tipo de archivo",
+      "tooLarge": "Este archivo es demasiado grande para la vista previa",
+      "loadFailed": "El archivo no se cargó",
+      "notFound": "Este archivo no está en el cambio",
+      "tryAgain": "Reintentar",
+      "emptyCsv": "Este archivo no tiene filas",
+      "csvTruncated_one": "Se muestra la primera {{count}} fila",
+      "csvTruncated_other": "Se muestran las primeras {{count}} filas"
+    }
   }
 }

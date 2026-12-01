@@ -1467,6 +1467,29 @@
       "unknown": "A mesclagem não terminou. Atualize para ver se foi aplicada."
     },
     "dismissed": "Solicitação de mudança #{{number}} descartada",
-    "dismissedNoNumber": "Solicitação de mudança descartada"
+    "dismissedNoNumber": "Solicitação de mudança descartada",
+    "outputs": {
+      "whatChanged": "O que mudou",
+      "checked": "O que foi verificado",
+      "openPreview": "Abrir pré-visualização",
+      "moreFiles_one": "Mais {{count}} arquivo",
+      "moreFiles_other": "Mais {{count}} arquivos",
+      "previewFile": "Pré-visualizar {{name}}",
+      "position": "{{index}} de {{total}}",
+      "previous": "Arquivo anterior",
+      "next": "Próximo arquivo",
+      "share": "Compartilhar",
+      "download": "Baixar",
+      "saved": "Salvo em {{folder}}",
+      "saveFailed": "O arquivo não foi salvo. Tente de novo.",
+      "noPreview": "Sem pré-visualização para este tipo de arquivo",
+      "tooLarge": "Este arquivo é grande demais para pré-visualizar",
+      "loadFailed": "O arquivo não carregou",
+      "notFound": "Este arquivo não está na alteração",
+      "tryAgain": "Tentar de novo",
+      "emptyCsv": "Este arquivo não tem linhas",
+      "csvTruncated_one": "Mostrando a primeira linha ({{count}})",
+      "csvTruncated_other": "Mostrando as primeiras {{count}} linhas"
+    }
   }
 }

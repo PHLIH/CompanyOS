@@ -1467,6 +1467,29 @@
       "unknown": "Das Zusammenführen wurde nicht abgeschlossen. Aktualisiere, um zu sehen, ob es geklappt hat."
     },
     "dismissed": "Änderungsanfrage #{{number}} verworfen",
-    "dismissedNoNumber": "Änderungsanfrage verworfen"
+    "dismissedNoNumber": "Änderungsanfrage verworfen",
+    "outputs": {
+      "whatChanged": "Was sich geändert hat",
+      "checked": "Was geprüft wurde",
+      "openPreview": "Vorschau öffnen",
+      "moreFiles_one": "{{count}} weitere Datei",
+      "moreFiles_other": "{{count}} weitere Dateien",
+      "previewFile": "Vorschau von {{name}}",
+      "position": "{{index}} von {{total}}",
+      "previous": "Vorherige Datei",
+      "next": "Nächste Datei",
+      "share": "Teilen",
+      "download": "Herunterladen",
+      "saved": "Gespeichert in {{folder}}",
+      "saveFailed": "Die Datei wurde nicht gespeichert. Versuche es erneut.",
+      "noPreview": "Keine Vorschau für diesen Dateityp",
+      "tooLarge": "Diese Datei ist zu groß für eine Vorschau",
+      "loadFailed": "Die Datei wurde nicht geladen",
+      "notFound": "Diese Datei ist nicht in der Änderung",
+      "tryAgain": "Erneut versuchen",
+      "emptyCsv": "Diese Datei hat keine Zeilen",
+      "csvTruncated_one": "Die erste {{count}} Zeile wird angezeigt",
+      "csvTruncated_other": "Die ersten {{count}} Zeilen werden angezeigt"
+    }
   }
 }

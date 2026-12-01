@@ -1467,6 +1467,29 @@
       "unknown": "L'unione non è stata completata. Aggiorna per vedere se è andata a buon fine."
     },
     "dismissed": "Richiesta di modifica #{{number}} scartata",
-    "dismissedNoNumber": "Richiesta di modifica scartata"
+    "dismissedNoNumber": "Richiesta di modifica scartata",
+    "outputs": {
+      "whatChanged": "Cosa è cambiato",
+      "checked": "Cosa è stato verificato",
+      "openPreview": "Apri anteprima",
+      "moreFiles_one": "{{count}} altro file",
+      "moreFiles_other": "Altri {{count}} file",
+      "previewFile": "Anteprima di {{name}}",
+      "position": "{{index}} di {{total}}",
+      "previous": "File precedente",
+      "next": "File successivo",
+      "share": "Condividi",
+      "download": "Scarica",
+      "saved": "Salvato in {{folder}}",
+      "saveFailed": "Il file non è stato salvato. Riprova.",
+      "noPreview": "Nessuna anteprima per questo tipo di file",
+      "tooLarge": "Questo file è troppo grande per l’anteprima",
+      "loadFailed": "Il file non si è caricato",
+      "notFound": "Questo file non è nella modifica",
+      "tryAgain": "Riprova",
+      "emptyCsv": "Questo file non ha righe",
+      "csvTruncated_one": "Mostra la prima riga ({{count}})",
+      "csvTruncated_other": "Mostra le prime {{count}} righe"
+    }
   }
 }

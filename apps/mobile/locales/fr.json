@@ -1467,6 +1467,29 @@
       "unknown": "La fusion n'a pas abouti. Actualisez pour voir si elle a été appliquée."
     },
     "dismissed": "Demande de modification #{{number}} écartée",
-    "dismissedNoNumber": "Demande de modification écartée"
+    "dismissedNoNumber": "Demande de modification écartée",
+    "outputs": {
+      "whatChanged": "Ce qui a changé",
+      "checked": "Ce qui a été vérifié",
+      "openPreview": "Ouvrir l’aperçu",
+      "moreFiles_one": "{{count}} fichier de plus",
+      "moreFiles_other": "{{count}} fichiers de plus",
+      "previewFile": "Aperçu de {{name}}",
+      "position": "{{index}} sur {{total}}",
+      "previous": "Fichier précédent",
+      "next": "Fichier suivant",
+      "share": "Partager",
+      "download": "Télécharger",
+      "saved": "Enregistré dans {{folder}}",
+      "saveFailed": "Le fichier n’a pas été enregistré. Réessaie.",
+      "noPreview": "Pas d’aperçu pour ce type de fichier",
+      "tooLarge": "Ce fichier est trop volumineux pour l’aperçu",
+      "loadFailed": "Le fichier ne s’est pas chargé",
+      "notFound": "Ce fichier n’est pas dans la modification",
+      "tryAgain": "Réessayer",
+      "emptyCsv": "Ce fichier n’a aucune ligne",
+      "csvTruncated_one": "Affichage de la première ligne ({{count}})",
+      "csvTruncated_other": "Affichage des {{count}} premières lignes"
+    }
   }
 }

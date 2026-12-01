@@ -14,6 +14,12 @@
  * - output: the agent's note, a text preview, a link to the live preview.
  * - batch: the finished items, one sign-off.
  *
+ * A change leads with its result in one sentence (the agent's outcome
+ * summary, else the title; the title muted under it when they differ), and
+ * its "What changed" lists the outputs as file rows (`change-outputs.ts`). A
+ * row opens the file full screen as it is on the change's head
+ * (`ChangeOutputPreviewSheet`, pushed over this sheet).
+ *
  * A change shows its risk under the title: a badge (signal bars and "Medium
  * risk") and the reason sentence (`review-risk.ts`, web's `risk-copy.ts`).
  *
@@ -70,6 +76,7 @@ import { KortixBottomSheetModal, useCloseThen, useSheetSurface, useContentSheetB
 import { SheetBackButton } from '@/components/kortix/sheet-push';
 import { useToast } from '@/components/kortix/toast-provider';
 import { ReviewFileDiff } from '@/components/review/ReviewFileDiff';
+import { ChangeOutputPreviewSheet } from '@/components/review/ChangeOutputPreviewSheet';
 import { RiskSignal } from '@/components/review/RiskSignal';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -91,6 +98,7 @@ import { reviewVerdictErrorText } from '@/lib/review/merge-error';
 import { riskLevelKey, riskReasonLine } from '@/lib/review/review-risk';
 import { hasMergeConflicts, resolveConflictsPrompt } from '@/lib/review/change-request-recovery';
 import { changeRequestWebUrl, reviewDetailRows, splitFilePath } from '@/lib/review/review-detail';
+import { changeHeadRef, outputPreviewList } from '@/lib/review/change-outputs';
 import { ReviewBody } from '@/components/review/ReviewItemBody';
 import {
   reviewKindLabel,
@@ -355,6 +363,9 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
     // The file whose diff is pushed over the details (a change's Files row).
     const [openFile, setOpenFile] = React.useState<string | null>(null);
     const [askingFeedback, setAskingFeedback] = React.useState(false);
+    // The outputs the full-screen preview pages through, and the open one.
+    const [outputPreview, setOutputPreview] = React.useState<{ paths: string[]; index: number } | null>(null);
+    const outputSheetRef = React.useRef<SheetRef>(null);
     // The verdict waiting for its confirm dialog, deferred past the close:
     // the dialog opens from `onDismiss`, after the sheet has closed. The
     // shared close-then slot (a ref, not state: `dismiss()` runs in the same
@@ -435,6 +446,7 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
       setFeedback('');
       setAskingFeedback(false);
       setOpenFile(null);
+      setOutputPreview(null);
       const queued = takeAfterClose();
       if (queued) setConfirming(queued);
       onDismiss?.();
@@ -467,6 +479,17 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
       // A file's diff reads at full height, as in the session actions sheet.
       modalRef.current?.snapToPosition('100%');
     }, []);
+    // A change's outputs read at its head commit; none known, no preview.
+    const headRef = item?.kind === 'change' ? changeHeadRef(diffQuery.data, item.detail) : '';
+    const previewOutput = React.useCallback(
+      (path: string) => {
+        if (item?.kind !== 'change') return;
+        haptics.tap();
+        setOutputPreview(outputPreviewList(diffQuery.data?.files ?? item.detail.advanced.files, path));
+        outputSheetRef.current?.open();
+      },
+      [item, diffQuery.data],
+    );
     const popFile = React.useCallback(() => {
       haptics.tap();
       setOpenFile(null);
@@ -558,10 +581,18 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
             }}>
             {item ? (
               <>
-                {/* The sheet's title row names the kind; this is the item. */}
+                {/* The sheet's title row names the kind; this is the item. A
+                    change leads with its result (the agent's outcome summary). */}
                 <Text variant="large" className="px-2">
-                  {item.title}
+                  {item.kind === 'change' ? (item.detail.outcomeSummary ?? item.title) : item.title}
                 </Text>
+                {item.kind === 'change' &&
+                item.detail.outcomeSummary &&
+                item.detail.outcomeSummary !== item.title ? (
+                  <Text variant="muted" className="-mt-2 px-2">
+                    {item.title}
+                  </Text>
+                ) : null}
                 {waitsOnOthers ? (
                   <Text variant="muted" className="px-2">
                     {t(approvalWaitingWhoKey(waitingCall?.resolvers))}
@@ -595,6 +626,7 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
                   diffFailed={diffQuery.isError}
                   onRetryDiff={() => void diffQuery.refetch()}
                   onOpenFile={pushFile}
+                  onPreviewOutput={headRef ? previewOutput : undefined}
                   isDark={isDark}
                 />
 
@@ -651,6 +683,18 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
           </SheetScrollView>
           )}
         </KortixBottomSheetModal>
+
+        {item?.kind === 'change' && headRef ? (
+          <ChangeOutputPreviewSheet
+            ref={outputSheetRef}
+            projectId={projectId}
+            headRef={headRef}
+            paths={outputPreview?.paths ?? []}
+            index={outputPreview?.index ?? 0}
+            onIndexChange={(index) => setOutputPreview((prev) => (prev ? { ...prev, index } : prev))}
+            onDismiss={() => setOutputPreview(null)}
+          />
+        ) : null}
 
         <ConfirmVerdictDialog
           confirming={confirming}

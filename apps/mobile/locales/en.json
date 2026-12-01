@@ -1468,6 +1468,29 @@
       "unknown": "The merge did not finish. Refresh to see whether it landed."
     },
     "dismissed": "Change request #{{number}} dismissed",
-    "dismissedNoNumber": "Change request dismissed"
+    "dismissedNoNumber": "Change request dismissed",
+    "outputs": {
+      "whatChanged": "What changed",
+      "checked": "What was checked",
+      "openPreview": "Open preview",
+      "moreFiles_one": "{{count}} more file",
+      "moreFiles_other": "{{count}} more files",
+      "previewFile": "Preview {{name}}",
+      "position": "{{index}} of {{total}}",
+      "previous": "Previous file",
+      "next": "Next file",
+      "share": "Share",
+      "download": "Download",
+      "saved": "Saved to {{folder}}",
+      "saveFailed": "The file was not saved. Try again.",
+      "noPreview": "No preview for this file type",
+      "tooLarge": "This file is too large to preview",
+      "loadFailed": "The file did not load",
+      "notFound": "This file is not in the change",
+      "tryAgain": "Try again",
+      "emptyCsv": "This file has no rows",
+      "csvTruncated_one": "Showing the first {{count}} row",
+      "csvTruncated_other": "Showing the first {{count}} rows"
+    }
   }
 }

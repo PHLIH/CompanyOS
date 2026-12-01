@@ -3,8 +3,9 @@ import i18next from 'i18next';
 
 import { SUPPORTED_LOCALES } from '@/lib/utils/locale-config';
 
-// The Review page's risk badge, reason sentences, merge failures and the
-// Dismiss toast's Undo resolve in every locale from its own bundle.
+// The Review page's risk badge, reason sentences, merge failures, the
+// Dismiss toast's Undo and the output preview resolve in every locale from
+// its own bundle.
 
 const KEYS = [
   'review.risk.level.none',
@@ -53,6 +54,27 @@ const KEYS = [
     'forbidden',
     'unknown',
   ].map((key) => `review.mergeError.${key}`),
+  ...[
+    'whatChanged',
+    'checked',
+    'openPreview',
+    'moreFiles',
+    'previewFile',
+    'position',
+    'previous',
+    'next',
+    'share',
+    'download',
+    'saved',
+    'saveFailed',
+    'noPreview',
+    'tooLarge',
+    'loadFailed',
+    'notFound',
+    'tryAgain',
+    'emptyCsv',
+    'csvTruncated',
+  ].map((key) => `review.outputs.${key}`),
 ];
 
 async function instanceFor(locale: string) {
@@ -83,6 +105,11 @@ describe('review strings', () => {
     expect(en.t('review.undo')).toBe('Undo');
     expect(en.t('review.risk.blocked.conflictNoCount')).toBe('Edits the same files as a newer change');
     expect(en.t('review.dismissed', { number: 7 })).toBe('Change request #7 dismissed');
+    expect(en.t('review.outputs.whatChanged')).toBe('What changed');
+    expect(en.t('review.outputs.checked')).toBe('What was checked');
+    expect(en.t('review.outputs.position', { index: 2, total: 5 })).toBe('2 of 5');
+    expect(en.t('review.outputs.moreFiles', { count: 3 })).toBe('3 more files');
+    expect(en.t('review.outputs.moreFiles', { count: 1 })).toBe('1 more file');
   });
 
   for (const locale of SUPPORTED_LOCALES.filter((locale) => locale !== 'en')) {

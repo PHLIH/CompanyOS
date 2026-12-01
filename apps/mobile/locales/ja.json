@@ -1458,6 +1458,27 @@
       "unknown": "マージは完了しませんでした。更新して反映されたか確認してください。"
     },
     "dismissed": "変更リクエスト #{{number}} を却下しました",
-    "dismissedNoNumber": "変更リクエストを却下しました"
+    "dismissedNoNumber": "変更リクエストを却下しました",
+    "outputs": {
+      "whatChanged": "変更内容",
+      "checked": "確認した内容",
+      "openPreview": "プレビューを開く",
+      "moreFiles_other": "ほか {{count}} 個のファイル",
+      "previewFile": "{{name}} をプレビュー",
+      "position": "{{index}} / {{total}}",
+      "previous": "前のファイル",
+      "next": "次のファイル",
+      "share": "共有",
+      "download": "ダウンロード",
+      "saved": "{{folder}} に保存しました",
+      "saveFailed": "ファイルを保存できませんでした。もう一度お試しください。",
+      "noPreview": "このファイル形式はプレビューできません",
+      "tooLarge": "このファイルは大きすぎてプレビューできません",
+      "loadFailed": "ファイルを読み込めませんでした",
+      "notFound": "このファイルは変更に含まれていません",
+      "tryAgain": "再試行",
+      "emptyCsv": "このファイルには行がありません",
+      "csvTruncated_other": "最初の {{count}} 行を表示しています"
+    }
   }
 }
