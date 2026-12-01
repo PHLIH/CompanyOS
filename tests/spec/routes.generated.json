@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1814,
-  "aliases": 704,
+  "count": 1859,
+  "aliases": 727,
   "routes": [
     {
       "method": "GET",
@@ -58,6 +58,10 @@
     {
       "method": "POST",
       "path": "/internal/gateway/claude-credentials"
+    },
+    {
+      "method": "POST",
+      "path": "/internal/gateway/claude-forbidden"
     },
     {
       "method": "POST",
@@ -1182,6 +1186,10 @@
       "path": "/v1/admin/api/projects/:id/features"
     },
     {
+      "method": "PUT",
+      "path": "/v1/admin/api/projects/:id/restricted-models"
+    },
+    {
       "method": "GET",
       "path": "/v1/admin/api/provider-analytics"
     },
@@ -1628,6 +1636,10 @@
     {
       "method": "GET",
       "path": "/v1/connectors/oauth2/callback"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/connectors/oauth2/client-metadata.json"
     },
     {
       "method": "POST",
@@ -2163,36 +2175,12 @@
       "path": "/v1/llm/*"
     },
     {
-      "method": "GET",
-      "path": "/v1/marketplace/items"
+      "method": "ALL",
+      "path": "/v1/marketplace"
     },
     {
-      "method": "GET",
-      "path": "/v1/marketplace/items/:id"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/marketplace/items/:id/file"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/marketplace/marketplaces"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/marketplace/marketplaces/featured"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/marketplace/sources"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/marketplace/sources"
-    },
-    {
-      "method": "DELETE",
-      "path": "/v1/marketplace/sources/:id"
+      "method": "ALL",
+      "path": "/v1/marketplace/*"
     },
     {
       "method": "DELETE",
@@ -2375,6 +2363,10 @@
       "path": "/v1/platform/boot-timeline"
     },
     {
+      "method": "POST",
+      "path": "/v1/platform/egress-pin"
+    },
+    {
       "method": "DELETE",
       "path": "/v1/platform/github-app"
     },
@@ -2517,6 +2509,16 @@
     },
     {
       "method": "GET",
+      "path": "/v1/projects/:workspaceId/agent-directory",
+      "aliasOf": "/v1/workspaces/:workspaceId/agent-directory"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/agent-directory/:name/pause",
+      "aliasOf": "/v1/workspaces/:workspaceId/agent-directory/:name/pause"
+    },
+    {
+      "method": "GET",
       "path": "/v1/projects/:workspaceId/agent-identities",
       "aliasOf": "/v1/workspaces/:workspaceId/agent-identities"
     },
@@ -2534,6 +2536,11 @@
       "method": "PUT",
       "path": "/v1/projects/:workspaceId/agents/:agentName/config",
       "aliasOf": "/v1/workspaces/:workspaceId/agents/:agentName/config"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/agents/:agentName/feedback",
+      "aliasOf": "/v1/workspaces/:workspaceId/agents/:agentName/feedback"
     },
     {
       "method": "PUT",
@@ -2896,6 +2903,26 @@
       "aliasOf": "/v1/workspaces/:workspaceId/artifacts/:artifactId/versions"
     },
     {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/artifacts/folders",
+      "aliasOf": "/v1/workspaces/:workspaceId/artifacts/folders"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/artifacts/folders",
+      "aliasOf": "/v1/workspaces/:workspaceId/artifacts/folders"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/projects/:workspaceId/artifacts/folders/:folderId",
+      "aliasOf": "/v1/workspaces/:workspaceId/artifacts/folders/:folderId"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/projects/:workspaceId/artifacts/folders/:folderId",
+      "aliasOf": "/v1/workspaces/:workspaceId/artifacts/folders/:folderId"
+    },
+    {
       "method": "POST",
       "path": "/v1/projects/:workspaceId/artifacts/share",
       "aliasOf": "/v1/workspaces/:workspaceId/artifacts/share"
@@ -2944,6 +2971,16 @@
       "method": "GET",
       "path": "/v1/projects/:workspaceId/branches",
       "aliasOf": "/v1/workspaces/:workspaceId/branches"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/browser-logins",
+      "aliasOf": "/v1/workspaces/:workspaceId/browser-logins"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/browser-logins/resolve",
+      "aliasOf": "/v1/workspaces/:workspaceId/browser-logins/resolve"
     },
     {
       "method": "GET",
@@ -3537,6 +3574,21 @@
     },
     {
       "method": "GET",
+      "path": "/v1/projects/:workspaceId/dictation",
+      "aliasOf": "/v1/workspaces/:workspaceId/dictation"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/dictation",
+      "aliasOf": "/v1/workspaces/:workspaceId/dictation"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/environments",
+      "aliasOf": "/v1/workspaces/:workspaceId/environments"
+    },
+    {
+      "method": "GET",
       "path": "/v1/projects/:workspaceId/evals",
       "aliasOf": "/v1/workspaces/:workspaceId/evals"
     },
@@ -4077,6 +4129,11 @@
     },
     {
       "method": "GET",
+      "path": "/v1/projects/:workspaceId/reactions",
+      "aliasOf": "/v1/workspaces/:workspaceId/reactions"
+    },
+    {
+      "method": "GET",
       "path": "/v1/projects/:workspaceId/reminders",
       "aliasOf": "/v1/workspaces/:workspaceId/reminders"
     },
@@ -4242,6 +4299,11 @@
     },
     {
       "method": "POST",
+      "path": "/v1/projects/:workspaceId/secrets/service-account",
+      "aliasOf": "/v1/workspaces/:workspaceId/secrets/service-account"
+    },
+    {
+      "method": "POST",
       "path": "/v1/projects/:workspaceId/secrets/sync",
       "aliasOf": "/v1/workspaces/:workspaceId/secrets/sync"
     },
@@ -4264,6 +4326,21 @@
       "method": "PATCH",
       "path": "/v1/projects/:workspaceId/session-groups/:groupId",
       "aliasOf": "/v1/workspaces/:workspaceId/session-groups/:groupId"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/session-groups/:groupId/memory/update",
+      "aliasOf": "/v1/workspaces/:workspaceId/session-groups/:groupId/memory/update"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/projects/:workspaceId/session-groups/:groupId/sharing",
+      "aliasOf": "/v1/workspaces/:workspaceId/session-groups/:groupId/sharing"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/projects/:workspaceId/session-groups/:groupId/tabs",
+      "aliasOf": "/v1/workspaces/:workspaceId/session-groups/:groupId/tabs"
     },
     {
       "method": "PUT",
@@ -4467,6 +4544,11 @@
     },
     {
       "method": "GET",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/network",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/network"
+    },
+    {
+      "method": "GET",
       "path": "/v1/projects/:workspaceId/sessions/:sessionId/open-bundle",
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/open-bundle"
     },
@@ -4586,6 +4668,16 @@
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/reachable"
     },
     {
+      "method": "DELETE",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/reactions",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/reactions"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/reactions",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/reactions"
+    },
+    {
       "method": "POST",
       "path": "/v1/projects/:workspaceId/sessions/:sessionId/recover",
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/recover"
@@ -4692,11 +4784,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/projects/:workspaceId/sessions/:sessionId/transcript",
-      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/transcript"
-    },
-    {
-      "method": "GET",
       "path": "/v1/projects/:workspaceId/sessions/:sessionId/turn",
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/turn"
     },
@@ -4782,6 +4869,11 @@
       "method": "PATCH",
       "path": "/v1/projects/:workspaceId/spaces/:spaceId",
       "aliasOf": "/v1/workspaces/:workspaceId/spaces/:spaceId"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/spaces/:spaceId/activity",
+      "aliasOf": "/v1/workspaces/:workspaceId/spaces/:spaceId/activity"
     },
     {
       "method": "GET",
@@ -4964,6 +5056,21 @@
       "aliasOf": "/v1/workspaces/:workspaceId/version-diff"
     },
     {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/workspace-cache",
+      "aliasOf": "/v1/workspaces/:workspaceId/workspace-cache"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/workspace-cache",
+      "aliasOf": "/v1/workspaces/:workspaceId/workspace-cache"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/workspace-cache/build",
+      "aliasOf": "/v1/workspaces/:workspaceId/workspace-cache/build"
+    },
+    {
       "method": "POST",
       "path": "/v1/projects/create-repo",
       "aliasOf": "/v1/workspaces/create-repo"
@@ -5065,6 +5172,10 @@
     {
       "method": "GET",
       "path": "/v1/public/responses/:token"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/qualiloop/chat"
     },
     {
       "method": "POST",
@@ -5477,6 +5588,14 @@
     },
     {
       "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/agent-directory"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/agent-directory/:name/pause"
+    },
+    {
+      "method": "GET",
       "path": "/v1/workspaces/:workspaceId/agent-identities"
     },
     {
@@ -5490,6 +5609,10 @@
     {
       "method": "PUT",
       "path": "/v1/workspaces/:workspaceId/agents/:agentName/config"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/agents/:agentName/feedback"
     },
     {
       "method": "PUT",
@@ -5716,6 +5839,22 @@
       "path": "/v1/workspaces/:workspaceId/artifacts/:artifactId/versions"
     },
     {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/artifacts/folders"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/artifacts/folders"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/workspaces/:workspaceId/artifacts/folders/:folderId"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/workspaces/:workspaceId/artifacts/folders/:folderId"
+    },
+    {
       "method": "POST",
       "path": "/v1/workspaces/:workspaceId/artifacts/share"
     },
@@ -5822,6 +5961,14 @@
     {
       "method": "POST",
       "path": "/v1/workspaces/:workspaceId/branding/assets/:kind"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/browser-logins"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/browser-logins/resolve"
     },
     {
       "method": "GET",
@@ -6386,6 +6533,18 @@
     {
       "method": "GET",
       "path": "/v1/workspaces/:workspaceId/detail"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/dictation"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/dictation"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/environments"
     },
     {
       "method": "GET",
@@ -7137,6 +7296,10 @@
     },
     {
       "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/reactions"
+    },
+    {
+      "method": "GET",
       "path": "/v1/workspaces/:workspaceId/reminders"
     },
     {
@@ -7309,6 +7472,10 @@
     },
     {
       "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/secrets/service-account"
+    },
+    {
+      "method": "POST",
       "path": "/v1/workspaces/:workspaceId/secrets/sync"
     },
     {
@@ -7326,6 +7493,18 @@
     {
       "method": "PATCH",
       "path": "/v1/workspaces/:workspaceId/session-groups/:groupId"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/session-groups/:groupId/memory/update"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/workspaces/:workspaceId/session-groups/:groupId/sharing"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/workspaces/:workspaceId/session-groups/:groupId/tabs"
     },
     {
       "method": "PUT",
@@ -7489,6 +7668,10 @@
     },
     {
       "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/network"
+    },
+    {
+      "method": "GET",
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/open-bundle"
     },
     {
@@ -7584,6 +7767,14 @@
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/reachable"
     },
     {
+      "method": "DELETE",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/reactions"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/reactions"
+    },
+    {
       "method": "POST",
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/recover"
     },
@@ -7669,10 +7860,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/transcript"
-    },
-    {
-      "method": "GET",
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/turn"
     },
     {
@@ -7734,6 +7921,10 @@
     {
       "method": "PATCH",
       "path": "/v1/workspaces/:workspaceId/spaces/:spaceId"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/spaces/:spaceId/activity"
     },
     {
       "method": "GET",
@@ -7902,6 +8093,18 @@
     {
       "method": "GET",
       "path": "/v1/workspaces/:workspaceId/version-diff"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/workspace-cache"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/workspace-cache"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/workspace-cache/build"
     },
     {
       "method": "POST",

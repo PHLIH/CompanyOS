@@ -755,6 +755,7 @@ flow(
     await ctx.step('setup: a Pipedream Linear connector, a Pipedream app with no Kortix app, and an MCP server', async () => {
       await create({ slug: 'issues', name: 'Issues', provider: 'pipedream', app: 'linear_app', allow_legacy_pipedream: true });
       await create({ slug: 'crm', name: 'CRM', provider: 'pipedream', app: 'pipedrive', allow_legacy_pipedream: true });
+      await create({ slug: 'design', name: 'Design', provider: 'pipedream', app: 'figma', allow_legacy_pipedream: true });
       await create({ slug: 'desk', provider: 'mcp', url: 'https://ke2e.kortix.test/mcp', auth: { type: 'none' } });
     });
 
@@ -766,6 +767,9 @@ flow(
         throw new Error(`issues entry is wrong: ${JSON.stringify(issues)}`);
       }
       if (crm?.to !== null) throw new Error(`a Pipedream app with no Kortix app must list to: null: ${JSON.stringify(crm)}`);
+      // Figma's MCP server registers only clients Figma approved: no move target.
+      const design = list.find((m) => m.slug === 'design');
+      if (design?.to !== null) throw new Error(`a Figma connector must list to: null: ${JSON.stringify(design)}`);
       if (list.some((m) => m.slug === 'desk')) throw new Error('an mcp connector is not a move');
     });
 
@@ -993,6 +997,25 @@ flow(
         .has('$.status', 'active')
         .exists('$.connection_id');
       connectionId = r.json<any>().connection_id;
+    });
+
+    await ctx.step('abandon a pending connection through the guarded revoke boundary → revoked', async () => {
+      const created = await ctx.client.as(ctx.P.OWNER).post('/v1/projects/:projectId/connections', {
+        connector_alias: slug, owner_type: 'project', label: 'Abandoned OAuth',
+      }, { params: { projectId: p.id } });
+      created.status(201);
+      const id = created.json<{ connection_id: string }>().connection_id;
+      const revoked = await ctx.client.as(ctx.P.OWNER).put(
+        '/v1/projects/:projectId/connections/:connectionId/revoke',
+        { pending_only: true }, { params: { projectId: p.id, connectionId: id } },
+      );
+      revoked.status(200).body().has('$.ok', true);
+      const listed = await ctx.client.as(ctx.P.OWNER).get('/v1/projects/:projectId/connections', {
+        params: { projectId: p.id },
+      });
+      const row = listed.json<{ connections: { connection_id: string; status: string }[] }>()
+        .connections.find((item) => item.connection_id === id);
+      if (row?.status !== 'revoked') throw new Error('Abandoned account was not revoked');
     });
 
     await ctx.step('missing required fields → 400', async () => {
@@ -2180,6 +2203,8 @@ flow(
       'POST /v1/projects/:projectId/connections/:connectionId/oauth2/device/:sessionId',
       'GET /v1/projects/:projectId/connections/:connectionId/oauth2/status',
       'GET /v1/connectors/oauth2/callback',
+      'GET /v1/connectors/oauth2/client-metadata.json',
+      'POST /v1/projects/:projectId/connections/me',
     ],
   },
   async (ctx) => {
@@ -2218,6 +2243,39 @@ flow(
     );
     created.status(201);
     const connectionId = created.json<any>().connection_id;
+
+    await ctx.step('the public Client ID Metadata Document names itself and the one callback', async () => {
+      // A server that reads CIMD (Vercel) takes this URL as Kortix's client_id.
+      const doc = await ctx.client.as(ctx.P.ANON).get('/v1/connectors/oauth2/client-metadata.json');
+      doc.status(200);
+      const body = doc.json<{ client_id: string; redirect_uris: string[]; token_endpoint_auth_method: string; client_name: string }>();
+      if (!body.client_id.endsWith('/v1/connectors/oauth2/client-metadata.json')) throw new Error(`client_id is not the document URL: ${body.client_id}`);
+      if (body.redirect_uris.length !== 1 || !body.redirect_uris[0]!.endsWith('/v1/connectors/oauth2/callback')) {
+        throw new Error(`redirect_uris is not the one callback: ${JSON.stringify(body.redirect_uris)}`);
+      }
+      if (body.token_endpoint_auth_method !== 'none' || body.client_name !== 'Kortix') throw new Error(`unexpected client: ${JSON.stringify(body)}`);
+    });
+
+    await ctx.step('a connector whose slug starts with a digit (an app named 21st) takes a project and a member account', async () => {
+      // The web names a connector after its app; the manifest allows a
+      // leading digit, so every route that takes the slug must too.
+      const digitSlug = `21st-ke2e-${Date.now().toString(36)}`;
+      (await ctx.client.as(ctx.P.OWNER).post(
+        '/v1/connectors/projects/:projectId/connectors',
+        { slug: digitSlug, provider: 'mcp', url: 'https://ke2e.kortix.test/21st/mcp', auth: { type: 'none' } },
+        { params: { projectId: p.id } },
+      )).status(200);
+      (await ctx.client.as(ctx.P.OWNER).post(
+        '/v1/projects/:projectId/connections',
+        { connector_alias: digitSlug, owner_type: 'project', label: '21st' },
+        { params: { projectId: p.id } },
+      )).status(201).body().exists('$.connection_id');
+      (await ctx.client.as(ctx.P.OWNER).post(
+        '/v1/projects/:projectId/connections/me',
+        { connector_alias: digitSlug, label: '21st mine' },
+        { params: { projectId: p.id } },
+      )).status([200, 201]).body().exists('$.connection_id');
+    });
 
     await ctx.step('save and read a redacted generic OAuth2 application', async () => {
       const saved = await ctx.client.as(ctx.P.OWNER).put(
@@ -2337,6 +2395,25 @@ flow(
             { params: { projectId: p.id, connectionId } },
           );
         incompleteRegistration.status(400);
+        // Figma registers only MCP clients it approved: Kortix refuses before
+        // the request and names the way out, never a bare 403 provider_error.
+        const figmaRegistration = await ctx.client.as(ctx.P.OWNER).post(
+          '/v1/projects/:projectId/connections/:connectionId/oauth2/register',
+          {
+            registration_endpoint: 'https://api.figma.com/v1/oauth/mcp/register',
+            token_url: 'https://api.figma.com/v1/oauth/token',
+            authorization_url: 'https://www.figma.com/oauth/mcp',
+            scopes: ['mcp:connect'],
+          },
+          { params: { projectId: p.id, connectionId } },
+        );
+        figmaRegistration
+          .status(400)
+          .body()
+          .has(
+            '$.error',
+            'Figma lets only MCP clients it approved sign in to its MCP server, and Kortix is not approved yet. Connect Figma through its API connector instead.',
+          );
         // A non-member is stopped by the project gate before the connection
         // is ever looked up, so this is 403 — the same code every other
         // NONMEMBER step in this flow asserts — not the handler's 404.
@@ -6734,6 +6811,136 @@ flow(
       if (listed.find((row) => row.connection_id === connectionId)?.status !== 'revoked') {
         throw new Error(`the account is not revoked: ${JSON.stringify(listed)}`);
       }
+    });
+  },
+);
+
+flow(
+  'CONN-44',
+  {
+    domain: 'connectors',
+    routes: [
+      'POST /v1/connectors/projects/:projectId/connectors',
+      'GET /v1/connectors/connect-status',
+      'POST /v1/connectors/projects/:projectId/connectors/:slug/connect',
+      'POST /v1/connectors/projects/:projectId/connectors/:slug/connect/finalize',
+      'GET /v1/connectors/projects/:projectId/sessions/:sessionId/connect-requests',
+      'POST /v1/projects/:projectId/connect-requests',
+      'GET /v1/projects/:projectId/connections',
+      'PUT /v1/projects/:projectId/connections/:connectionId/revoke',
+      'DELETE /v1/connectors/projects/:projectId/connectors/:slug',
+      'GET /v1/connectors/projects/:projectId/connectors',
+    ],
+  },
+  async (ctx) => {
+    const team = await ctx.fixtures.team();
+    const project = await team.project({ managedGit: true });
+    const member = await team.addMember('member');
+    const colleague = await team.addMember('member');
+    await team.grantProjectRole(project.id, member.userId!, 'member');
+    await team.grantProjectRole(project.id, colleague.userId!, 'member');
+    const owner = ctx.client.as(ctx.P.OWNER);
+    const asMember = ctx.client.as(member);
+    const asColleague = ctx.client.as(colleague);
+    const params = { projectId: project.id };
+    const stamp = Date.now().toString(36);
+    // An MCP server with nothing to sign in to: the connect routes answer
+    // without a hosted provider, so the contract holds on every deployment.
+    const slug = `ke2e-own-${stamp}`;
+    const mailSlug = `ke2e-own-mail-${stamp}`;
+    const connectUrl = '/v1/connectors/projects/:projectId/connectors/:slug/connect';
+    const finalizeUrl = '/v1/connectors/projects/:projectId/connectors/:slug/connect/finalize';
+    type Row = { connection_id: string; connector_alias: string; owner_type: string; owner_id: string | null; status: string };
+    const rowsOf = async (client: typeof asMember) => {
+      const r = await client.get('/v1/projects/:projectId/connections', { params });
+      r.status(200);
+      return r.json<{ connections: Row[] }>().connections.filter((row) => row.connector_alias === slug);
+    };
+
+    await ctx.step('the owner adds an MCP connector and a Composio Gmail connector → 200', async () => {
+      (await owner.post('/v1/connectors/projects/:projectId/connectors', { slug, provider: 'mcp', url: 'https://ke2e.kortix.test/mcp', auth: { type: 'none' } }, { params, timeoutMs: 60_000 }))
+        .status(200)
+        .body()
+        .has('$.ok', true);
+      (await owner.post('/v1/connectors/projects/:projectId/connectors', { slug: mailSlug, name: 'Mail', provider: 'composio', app: 'gmail' }, { params, timeoutMs: 60_000 }))
+        .status(200)
+        .body()
+        .has('$.ok', true);
+    });
+
+    await ctx.step('a plain member starts their own sign-in (owner "me") → 200, not 403', async () => {
+      (await asMember.post(connectUrl, { owner: 'me' }, { params: { ...params, slug } }))
+        .status(200)
+        .body()
+        .has('$.provider', 'mcp')
+        .has('$.connected', true);
+      // No owner is "me": the start the CLI and the mobile app send.
+      (await asMember.post(connectUrl, {}, { params: { ...params, slug } })).status(200).body().has('$.provider', 'mcp');
+    });
+
+    let mine = '';
+    await ctx.step('the member finalizes it → 200 with an account that is theirs alone', async () => {
+      const r = await asMember.post(finalizeUrl, { owner: 'me' }, { params: { ...params, slug } });
+      r.status(200).body().has('$.provider', 'mcp').exists('$.connectionId');
+      mine = r.json<{ connectionId: string }>().connectionId;
+      const listed = await rowsOf(asMember);
+      const row = listed.find((item) => item.connection_id === mine);
+      if (row?.owner_type !== 'member' || row.owner_id !== member.userId) {
+        throw new Error(`expected a member-owned account of the member, got ${JSON.stringify(listed)}`);
+      }
+    });
+
+    await ctx.step('the member mints their own connect link → never a permission refusal', async () => {
+      const status = (await owner.get('/v1/connectors/connect-status')).json<{ providers?: string[] }>();
+      const hosted = (status.providers ?? []).length > 0;
+      const r = await asMember.post('/v1/projects/:projectId/connect-requests', { slug: mailSlug }, { params });
+      if (!hosted) {
+        // No hosted provider here: the route answers about the deployment.
+        r.status(501).body().exists('$.error');
+        return;
+      }
+      r.status(200).body().has('$.owner', 'me').matches('$.url', /\/connect\/ksl_/);
+    });
+
+    await ctx.step('the member reads what a session waits on → 200; a non-member → 403', async () => {
+      const sessionParams = { ...params, sessionId: '00000000-0000-4000-a000-000000000044' };
+      (await asMember.get('/v1/connectors/projects/:projectId/sessions/:sessionId/connect-requests', { params: sessionParams }))
+        .status(200)
+        .body()
+        .has('$.connectors', []);
+      (await ctx.client.as(ctx.P.NONMEMBER).get('/v1/connectors/projects/:projectId/sessions/:sessionId/connect-requests', { params: sessionParams })).status(403);
+    });
+
+    await ctx.step('the shared account stays administration: owner "project" → 403 for the member', async () => {
+      (await asMember.post(connectUrl, { owner: 'project' }, { params: { ...params, slug } })).status(403);
+      (await asMember.post(finalizeUrl, { owner: 'project' }, { params: { ...params, slug } })).status(403);
+      (await asMember.post('/v1/projects/:projectId/connect-requests', { slug: mailSlug, owner: 'project' }, { params })).status(403);
+    });
+
+    await ctx.step('the member cannot remove the connector → 403; it is still there', async () => {
+      (await asMember.del('/v1/connectors/projects/:projectId/connectors/:slug', { params: { ...params, slug } })).status(403);
+      const listed = (await owner.get('/v1/connectors/projects/:projectId/connectors', { params })).json<{ connectors: Array<{ slug: string }> }>();
+      if (!listed.connectors.some((item) => item.slug === slug)) throw new Error(`the connector was removed: ${JSON.stringify(listed)}`);
+    });
+
+    await ctx.step("a colleague never reaches the member's account: not listed, finalize 404, revoke 404", async () => {
+      if ((await rowsOf(asColleague)).some((row) => row.connection_id === mine)) {
+        throw new Error("the colleague lists the member's private account");
+      }
+      (await asColleague.post(finalizeUrl, { owner: 'me', connection_id: mine }, { params: { ...params, slug } })).status(404);
+      (await asColleague.put('/v1/projects/:projectId/connections/:connectionId/revoke', {}, { params: { ...params, connectionId: mine } })).status(404);
+      const row = (await rowsOf(asMember)).find((item) => item.connection_id === mine);
+      if (row?.status !== 'active') throw new Error(`the colleague changed the account: ${JSON.stringify(row)}`);
+    });
+
+    await ctx.step('a non-member cannot start a sign-in in this workspace → 403', async () => {
+      (await ctx.client.as(ctx.P.NONMEMBER).post(connectUrl, { owner: 'me' }, { params: { ...params, slug } })).status(403);
+    });
+
+    await ctx.step('the member disconnects their own account → 200, and it reads revoked', async () => {
+      (await asMember.put('/v1/projects/:projectId/connections/:connectionId/revoke', {}, { params: { ...params, connectionId: mine } })).status(200);
+      const row = (await rowsOf(asMember)).find((item) => item.connection_id === mine);
+      if (row?.status !== 'revoked') throw new Error(`the account is not revoked: ${JSON.stringify(row)}`);
     });
   },
 );

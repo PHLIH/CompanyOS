@@ -3,6 +3,7 @@
 // A folder the caller may not see answers 404, so a path is never an oracle
 // for someone's private folder.
 
+import { SESSION_GROUPS_DIR } from '@kortix/shared';
 import { logger } from '../lib/logger';
 import { createRoute, z } from '@hono/zod-openapi';
 import type { Context } from 'hono';
@@ -57,6 +58,7 @@ import {
   PRIVATE_CHANNELS_DIR,
   type PrivateChannelFolders,
   privateChannelFolderOf,
+  reservedRootInUse,
 } from './folders';
 import {
   type DriveRow,
@@ -64,6 +66,7 @@ import {
   driveSubjectFor,
   driveVolume,
   privateChannelRows,
+  sessionGroupFolderNames,
   enforceProjectMounts,
   ensureProjectDrive,
   getDrive,
@@ -72,7 +75,10 @@ import {
   openConflictRows,
   readDriveVolume,
   removeFolderGrant,
-  sessionFilesRefusalFor,
+  type SessionFacts,
+  planSessionDrives,
+  projectPrivateChannelFolders,
+  sessionFilesScopeFor,
   setFolderGrant,
   toDriveJson,
   userEmails,
@@ -106,8 +112,8 @@ import {
   statVolumeFile,
   writeVolumeFile,
   FILE_CHANGED_MESSAGE,
-  type VolumeCommit,
 } from './volumes';
+import { versionAuthor, versionKind } from './version-labels';
 
 export const MAX_DRIVE_UPLOAD_BYTES = MAX_DRIVE_REQUEST_BYTES;
 /** A block of the block upload, as storage takes it. */
@@ -236,8 +242,14 @@ interface Caller {
   userId: string;
   subject: FolderSubject;
   grants: FolderGrant[];
-  personalFolder: string;
+  /** The caller's own folder; null for a session that reaches only its own folders. */
+  personalFolder: string | null;
+  /** Set for a session token outside its person's own private session (`sessionCallerOn`). */
+  session?: { principalId: string; agentName: string };
 }
+
+// replica-local: one entry per in-flight request, dropped with the request.
+const sessionScopes = new WeakMap<Request, { sessionId: string; session: SessionFacts }>();
 
 /**
  * The name each person's own folder lists under: their display name, else
@@ -264,6 +276,8 @@ async function callerOn(c: DriveContext, drive: DriveRow): Promise<Caller> {
   const userId = callerId(c);
   const projectId = drive.projectId!;
   if (!(await mayUseProject(c, projectId, 'read'))) fail(404, 'Files not found');
+  const scoped = sessionScopes.get(c.req.raw);
+  if (scoped) return sessionCallerOn(drive, userId, scoped.sessionId, scoped.session);
   const bound = callerKortixSessionId(c);
   const actor = await actorFor(c, drive.accountId);
   const human = isHumanCaller({ credentialKind: actor?.credential.kind, boundSessionId: bound });
@@ -272,6 +286,47 @@ async function callerOn(c: DriveContext, drive: DriveRow): Promise<Caller> {
     ...(await driveSubjectFor(drive, userId, (action) => mayUseProject(c, projectId, action), bound, human, () =>
       usableDriveAgents(actor ?? null, projectId),
     )),
+  };
+}
+
+/**
+ * A session outside its person's own private session (shared, chat,
+ * scheduled, triggered): exactly the folders it mounts, at the mount's level,
+ * with no slot limit (as `kortix search` reads them). Its person's folders and
+ * an admin's reach never count. Every stored grant stays in `grants`, reaching
+ * nobody here, so a move or delete still sees a shared folder and asks for
+ * `manage`, which a session never has.
+ */
+async function sessionCallerOn(drive: DriveRow, userId: string, sessionId: string, session: SessionFacts): Promise<Caller> {
+  const projectId = drive.projectId!;
+  if (session.projectId !== projectId) fail(404, 'Files not found');
+  const [plan, grants, privateChannelFolders] = await Promise.all([
+    planSessionDrives({
+      accountId: drive.accountId,
+      projectId,
+      sessionId,
+      bootingUserId: null,
+      agentName: session.agentName,
+      slots: Number.MAX_SAFE_INTEGER,
+    }),
+    listFolderGrants(drive),
+    projectPrivateChannelFolders(projectId),
+  ]);
+  const principalId = `session:${sessionId}`;
+  const reach: FolderGrant[] = plan.mounts.map((m) => ({
+    path: m.path,
+    level: m.readOnly ? 'read' : 'write',
+    principalType: 'agent',
+    principalId,
+    source: 'system',
+  }));
+  return {
+    drive,
+    userId,
+    grants: [...grants, ...reach],
+    personalFolder: null,
+    subject: { agentIds: new Set([principalId]), admin: false, privateChannelFolders },
+    session: { principalId, agentName: session.agentName },
   };
 }
 
@@ -303,12 +358,40 @@ async function loadDrive(c: DriveContext): Promise<Caller> {
 /** The caller's access at `path`; 404 for a path they may not see, 403 when they see it but need more. */
 function need(caller: Caller, path: string, level: FolderLevel): FolderAccess {
   const access = folderAccess(path, caller.grants, caller.subject);
+  if (caller.session) needInSession(caller.session.agentName, path, access, level, folderVisible(path, caller.grants, caller.subject));
   if (!folderVisible(path, caller.grants, caller.subject)) fail(404, 'File or folder not found');
   if (!folderAccessAtLeast(access, level)) {
     fail(403, level === 'manage' ? 'You cannot change who has access to this folder' : level === 'write' ? 'You can only view this folder' : 'You cannot open this folder');
   }
   noteAdminOpen(caller, path, level);
   return access;
+}
+
+/**
+ * {@link need} for a session that reaches only its own folders. The message
+ * names the fix (add the folder to the agent) and is the same for every path
+ * the session does not reach, so it says nothing about what exists there.
+ */
+function needInSession(agentName: string, path: string, access: FolderAccess, level: FolderLevel, visible: boolean): void {
+  if (level === 'manage' && access !== 'manage') {
+    fail(403, 'A session cannot change who has access to a folder. Ask a project admin to change it in Drive.', 'session_cannot_share');
+  }
+  if (folderAccessAtLeast(access, level)) return;
+  if (access === 'none' && !visible) {
+    fail(
+      404,
+      `This session does not reach ${path}. A shared, chat or scheduled session reaches only the folders added to its agent "${agentName}" and its thread's folder. ` +
+        `A project admin adds the folder in Drive (Share → agent "${agentName}") or runs \`kortix drive share <folder> --agent ${agentName} [--write]\` in their own session.`,
+      'folder_not_granted_to_agent',
+    );
+  }
+  if (level === 'write' && access === 'read') {
+    fail(
+      403,
+      `This session can only read ${path}: agent "${agentName}" has read access. A project admin gives it write access in Drive or with \`kortix drive share <folder> --agent ${agentName} --write\`.`,
+      'folder_read_only_for_agent',
+    );
+  }
 }
 
 /**
@@ -319,7 +402,7 @@ function sharedDrivesOf(caller: Caller): Array<{ path: string; access: FolderAcc
   const paths = new Set<string>();
   for (const g of caller.grants) {
     if (g.principalType !== 'agent' || !grantReaches(g, { agentIds: caller.subject.agentIds })) continue;
-    if (pathWithinFolder(g.path, caller.personalFolder)) continue;
+    if (caller.personalFolder && pathWithinFolder(g.path, caller.personalFolder)) continue;
     paths.add(g.path);
   }
   return [...paths]
@@ -338,8 +421,8 @@ function structural(path: string, caller: Caller): boolean {
   return (
     path === '/' ||
     path === USERS_DIR ||
-    // `/Channels` holds the tree together only while it holds a private channel's folder.
-    (path === PRIVATE_CHANNELS_DIR && privateFolders(caller).size > 0) ||
+    // `/Channels` and `/Spaces` hold the tree together only while they hold a reserved folder.
+    reservedRootInUse(path, privateFolders(caller)) ||
     personalFolderOf(path) === path ||
     privateChannelFolderOf(path, privateFolders(caller)) === path ||
     path === caller.personalFolder
@@ -412,19 +495,6 @@ const sameVersion = (a: string, b: string) => bareVersion(a) === bareVersion(b);
 const baseName = (p: string) => p.split('/').filter(Boolean).pop() ?? '';
 const parentOf = (p: string) => p.slice(0, p.lastIndexOf('/')) || '/';
 
-function versionKind(kind: string): z.infer<typeof DriveVersionSchema>['kind'] {
-  if (kind === 'init' || kind === 'fork') return 'created';
-  if (kind === 'restore') return 'restore';
-  if (kind === 'api' || kind === 'import') return 'edit';
-  return 'sync';
-}
-
-function versionAuthor(commit: VolumeCommit): z.infer<typeof DriveVersionSchema>['author'] {
-  if (commit.author?.kind === 'sandbox' || commit.kind === 'merge' || commit.kind === 'fast') return 'session';
-  if (commit.author?.kind === 'api_key' || commit.author?.kind === 'user') return 'drive';
-  return 'system';
-}
-
 /** The agents a project declares that start sessions (subagents never own one). Best effort. */
 async function projectAgentNames(projectId: string): Promise<string[]> {
   try {
@@ -441,13 +511,15 @@ export const drivesApp = makeOpenApiApp<AppEnv>();
 drivesApp.use('*', combinedAuth);
 // A sandbox token names no person, so it has no folder access to act with.
 drivesApp.use('*', rejectSandboxTokens);
-// A session token acts as the person who started the session, and only in
-// their own private session (`sessionFilesRefusal`).
+// A session token acts as the person who started the session in their own
+// private session; in any other session it reaches only the folders the
+// session mounts (`sessionFilesScope`, `sessionCallerOn`).
 drivesApp.use('*', async (c, next) => {
   const sessionId = c.get('sessionId');
   if (c.get('authType') === 'pat' && sessionId) {
-    const refusal = await sessionFilesRefusalFor(sessionId, c.get('userId') ?? null);
-    if (refusal) fail(403, refusal);
+    const found = await sessionFilesScopeFor(sessionId, c.get('userId') ?? null);
+    if (!found) fail(403, 'Only a session a person started can use Files');
+    if (found.scope === 'session') sessionScopes.set(c.req.raw, { sessionId, session: found.session });
   }
   await next();
 });
@@ -717,6 +789,8 @@ drivesApp.openapi(
     const channelNames = entries.some((e) => privateChannelFolderOf(e.path, privateFolders(caller)) === e.path)
       ? new Map((await privateChannelRows(drive.projectId!)).flatMap((r) => (r.folder && r.slug ? [[r.folder, `#${r.slug}`] as const] : [])))
       : null;
+    // A space's folder is named by its id (`/Spaces/<group_id>`); it lists under the space's name.
+    const spaceNames = path === SESSION_GROUPS_DIR ? await sessionGroupFolderNames(drive.projectId!) : null;
     return c.json({
       access: folderAccess(path, grants, subject),
       entries: entries
@@ -724,6 +798,7 @@ drivesApp.openapi(
         .map((e) => ({
           ...e,
           ...(channelNames?.has(e.path) ? { name: channelNames.get(e.path)! } : {}),
+          ...(spaceNames?.has(e.path) ? { name: spaceNames.get(e.path)! } : {}),
           ...(personNames?.has(e.path) ? { name: personNames.get(e.path)! } : {}),
           access: folderAccess(e.path, grants, subject),
           ...(e.type === 'dir' && sharedPaths.has(e.path) ? { shared: true } : {}),
@@ -1129,7 +1204,7 @@ drivesApp.openapi(
     const caller = await loadDrive(c);
     const path = drivePath(c.req.query('path'), { allowRoot: true });
     const access = path === '/' ? folderAccess('/', caller.grants, caller.subject) : need(caller, path, 'read');
-    const covering = grantsCovering(path, caller.grants, privateFolders(caller));
+    const covering = grantsCovering(path, caller.grants, privateFolders(caller)).filter((g) => g.principalId !== caller.session?.principalId);
     const labels = await grantLabels(caller.drive, covering);
     return c.json({
       path,

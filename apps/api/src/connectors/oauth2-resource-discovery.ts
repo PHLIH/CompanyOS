@@ -22,6 +22,7 @@ import {
   httpsMetadataUrl,
   providerFetch,
 } from './oauth2-lifecycle';
+import { closedRegistrationMessage, closedRegistrationVendor } from './oauth2-closed-registration';
 
 export type ProtectedResourceProvider = 'mcp' | 'http' | 'graphql';
 
@@ -43,6 +44,8 @@ export interface ProtectedResourceOAuth2Discovery {
   /** Kortix signs in with its own OAuth client (a catalogue app with no
    *  dynamic registration); register without `registration_endpoint`. */
   kortix_client?: boolean;
+  /** Set when the server registers only clients its vendor approved: why. */
+  registration_refused?: string;
   token_endpoint_auth_methods_supported?: string[];
   code_challenge_methods_supported?: string[];
   /** Scopes to request: `WWW-Authenticate scope`, else PRM, else AS-wide. */
@@ -278,6 +281,10 @@ export async function discoverProtectedResourceOAuth2(
   for (const key of Object.keys(metadata) as (keyof OAuth2ApplicationInput)[]) {
     if (metadata[key] === undefined) delete metadata[key];
   }
+  // A server that registers only clients its vendor approved is not
+  // one-click: its endpoint would refuse Kortix (oauth2-closed-registration.ts).
+  const closedVendor = closedRegistrationVendor(authorizationServer.registration_endpoint);
+  const registrationEndpoint = closedVendor ? undefined : authorizationServer.registration_endpoint;
   if (!authorizationServer.registration_endpoint) {
     warnings.push(
       'The authorization server does not advertise dynamic client registration (RFC 7591); a pre-registered client_id is required.',
@@ -292,9 +299,8 @@ export async function discoverProtectedResourceOAuth2(
     ...(prm ? { protected_resource_metadata_url: prm.url } : {}),
     ...(issuer ? { authorization_server: issuer } : {}),
     metadata,
-    ...(authorizationServer.registration_endpoint
-      ? { registration_endpoint: authorizationServer.registration_endpoint }
-      : {}),
+    ...(registrationEndpoint ? { registration_endpoint: registrationEndpoint } : {}),
+    ...(closedVendor ? { registration_refused: closedRegistrationMessage(closedVendor) } : {}),
     ...(authorizationServer.token_endpoint_auth_methods_supported
       ? {
           token_endpoint_auth_methods_supported:

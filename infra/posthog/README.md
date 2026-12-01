@@ -2,20 +2,21 @@
 
 Terraform definitions for the Kortix product-analytics dashboards in PostHog
 EU Cloud, project `334925` ("Kortix"). Applying this folder creates or updates
-8 dashboards, their insights, and 4 conversion-goal actions. Definitions live
+9 dashboards, their insights, and 4 conversion-goal actions. Definitions live
 here; data lives in PostHog. The event contract and the privacy rules are in
 the `product-analytics` skill (`.agents/skills/product-analytics/SKILL.md`).
 
 | Dashboard | Answers |
 | --- | --- |
-| Kortix · Activation | Do new users reach a completed agent turn, and how fast? |
-| Kortix · Engagement | DAU/WAU/MAU (any event and `prompt_sent`), stickiness, weekly retention, lifecycle, surface mix |
+| Kortix · Activation | Do new users reach a completed agent turn, and how fast? Signups by app; mobile sign-ins let in vs turned away |
+| Kortix · Engagement | DAU/WAU/MAU (any event and `prompt_sent`), weekly active people by app (web, desktop, iOS, Android), stickiness, weekly retention, lifecycle, surface mix |
 | Kortix · Providers & models | Which LLM providers get configured, whether keys verify, prompts and users by model |
 | Kortix · Sessions | Session starts by provider, boot latency, active time by stop reason, turn outcomes and error rate |
 | Kortix · Setup & adoption | Connectors, secrets, triggers, apps, feature flags, billing gates and the checkout funnel |
 | Kortix · Acquisition | Visitors, referrers, UTM source and campaign, landing pages and bounce, first-touch source of signups, visitor → signup |
 | Kortix · Conversion | Goals per day (Signed up, Activated, Subscribed, Topped up), visitor → paid funnel, signup → paid rate, checkout by tier, billing gate → top-up, time to paid |
-| Kortix · Setup | The setup prompt: runs started → template → onboard green → ready (per `setup_id`, and by coding agent), prompt copied → first real run, copies by template, minutes to ready, where onboard stops |
+| Kortix · Setup | The setup prompt: prompt copies and setups started (two numbers, never joined), runs started → template → onboard green → ready (per `setup_id`, and by coding agent), setup started → first real run per person, copies by template, minutes to ready, where onboard stops |
+| Kortix · Speed | Page load and in-app navigation to data shown (`screen_ready`), p75 by continent, country and screen; API reads per screen |
 
 Every insight sets `filterTestAccounts`. The project's test-account filter
 keeps `environment = production` and drops the cohort "Internal / Test users",

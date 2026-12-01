@@ -200,6 +200,22 @@ describe('a save of a trigger the account has no model for', () => {
     expect((await runtimeOf('saved-app')).at).toBeNull();
   });
 
+  test('a program agent trigger needs no model: the save leaves it on and ends its model pause; with program_agents off it pauses', async () => {
+    modelRefusal = NO_MODEL;
+    const spec = cronSpec('saved-program', { agent: 'runner', runsProgram: true });
+    await seedTrigger('saved-program', spec);
+    await autoPauseTrigger(project.project_id, 'saved-program', MODEL_PAUSE, new Date());
+    await db.update(projects).set({ metadata: { experimental: { program_agents: true } } }).where(eq(projects.projectId, project.project_id));
+    try {
+      expect(await gateTriggerSetup({ projectId: project.project_id, accountId: project.account_id, specs: [spec as never] })).toBeNull();
+      expect(await runtimeOf('saved-program')).toMatchObject({ at: null, reason: null, resumedAt: expect.any(Date) });
+    } finally {
+      await db.update(projects).set({ metadata: {} }).where(eq(projects.projectId, project.project_id));
+    }
+    expect(await gateTriggerSetup({ projectId: project.project_id, accountId: project.account_id, specs: [spec as never] })).toBe(NO_MODEL);
+    expect(await runtimeOf('saved-program')).toMatchObject({ at: expect.any(Date), reason: MODEL_PAUSE });
+  });
+
   test('a later save once a model is usable resumes it', async () => {
     modelRefusal = null;
     expect(await gateTriggerSetup({ projectId: project.project_id, accountId: project.account_id, specs: [cronSpec('saved-on') as never] })).toBeNull();

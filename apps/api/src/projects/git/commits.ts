@@ -100,11 +100,13 @@ function decodeStatusChar(code: string): GitCommitFile['status'] {
  * Resolve a ref (branch name, tag, "HEAD") to a full 40-char commit SHA.
  * Used by the snapshot builder to pin a build to a specific commit even
  * when the default branch moves underneath it.
+ * `freshness: true` asks the remote for this ref now: a session branch pushed
+ * straight to the upstream is not in the mirror until the next refresh.
  */
 export async function resolveCommitSha(
   project: GitBackedProject,
   ref?: string,
-  freshness: Extract<MirrorRefresh, false | 'tip-proof'> = false,
+  freshness: MirrorRefresh = false,
 ): Promise<string> {
   const treeRef = validateRef(ref || project.defaultBranch);
   const repoPath = await (freshness
@@ -518,13 +520,18 @@ export async function getCommitDiff(
   return { hash: sha, parent: ids[1] ?? null, patch: result.stdout };
 }
 
-/** Resolves a branch name to its tip commit SHA (full 40-char hex). */
+/**
+ * Resolves a branch name to its tip commit SHA (full 40-char hex). Unforced,
+ * the mirror may be one refresh interval old. `freshness` asks the remote
+ * about this branch alone (see `MirrorRefresh`).
+ */
 export async function resolveBranchTip(
   project: GitBackedProject,
   ref: string,
+  freshness: MirrorRefresh = false,
 ): Promise<string> {
   validateRef(ref);
-  const repoPath = await refreshMirror(project);
+  const repoPath = await (freshness ? refreshMirror(project, freshness, { freshRef: ref }) : refreshMirror(project));
   // refs/heads/<ref> stays fully qualified: a tag must never shadow a branch.
   return resolveCommitShaAt(repoPath, `refs/heads/${ref}`);
 }

@@ -101,244 +101,6 @@ describe('validateManifest — env', () => {
   });
 });
 
-describe('validateManifest — sandbox.templates', () => {
-  test('valid image-based template passes', () => {
-    const { valid, issues } = summarize(`
-sandbox:
-  templates:
-    - slug: py
-      name: Python
-      image: python:3.12-slim
-      cpu: 2
-      memory: 4
-      disk: 20
-`);
-    expect(valid).toBe(true);
-    expect(issues.every((i) => i.severity !== 'error')).toBe(true);
-  });
-
-  test('container_runtime accepts a boolean and rejects anything else', () => {
-    const ok = summarize(`
-sandbox:
-  templates:
-    - slug: dev
-      dockerfile: .kortix/Dockerfile.dev
-      container_runtime: true
-`);
-    expect(ok.valid).toBe(true);
-    const bad = summarize(`
-sandbox:
-  templates:
-    - slug: dev
-      dockerfile: .kortix/Dockerfile.dev
-      container_runtime: yes
-`);
-    expect(bad.errorPaths).toContain('sandbox.templates[0].container_runtime');
-  });
-
-  test('rejects entries with both image AND dockerfile', () => {
-    const { errorPaths } = summarize(`
-sandbox:
-  templates:
-    - slug: bad
-      image: python:3.12-slim
-      dockerfile: .kortix/Dockerfile.x
-`);
-    expect(errorPaths).toContain('sandbox.templates[0]');
-  });
-
-  test('accepts an entry with neither image nor dockerfile: the platform base image', () => {
-    const { valid, errorPaths } = summarize(`
-sandbox:
-  templates:
-    - slug: web
-      cpu: 4
-`);
-    expect(valid).toBe(true);
-    expect(errorPaths).toEqual([]);
-  });
-
-  describe('residential_proxy', () => {
-    const template = (value: string) => summarize(`sandbox:
-  templates:
-    - slug: web
-      residential_proxy: ${value}
-`);
-    const NOTICE = 'sandbox.templates[0].residential_proxy';
-
-    test('true and a table with an ISO 3166-1 alpha-2 country are valid, with the deployment notice', () => {
-      for (const value of ['true', '{ country: us }', '{ country: DE }', '{}']) {
-        const result = template(value);
-        expect(result.valid).toBe(true);
-        expect(result.errorPaths).toEqual([]);
-        expect(result.warningPaths).toEqual([NOTICE]);
-      }
-    });
-
-    test('false is off: no notice', () => {
-      const result = template('false');
-      expect(result.valid).toBe(true);
-      expect(result.warningPaths).toEqual([]);
-    });
-
-    test('a country that is not a two-letter code is an error', () => {
-      for (const value of ['{ country: usa }', '{ country: 1 }', '{ country: "" }']) {
-        expect(template(value).errorPaths).toContain(`${NOTICE}.country`);
-      }
-    });
-
-    test('another type is an error', () => {
-      for (const value of ['"yes"', '1', '[us]']) {
-        expect(template(value).errorPaths).toContain(NOTICE);
-      }
-    });
-
-    test('an unknown key warns and does not block', () => {
-      const result = template('{ country: us, city: berlin }');
-      expect(result.valid).toBe(true);
-      expect(result.warningPaths).toContain(`${NOTICE}.city`);
-    });
-  });
-
-  test('rejects "default" as a reserved slug', () => {
-    const { errorPaths } = summarize(`
-sandbox:
-  templates:
-    - slug: default
-      image: ubuntu:22.04
-`);
-    expect(errorPaths).toContain('sandbox.templates[0].slug');
-  });
-
-  test('rejects "latest" image tag with a warning (does not block)', () => {
-    const { valid, warningPaths } = summarize(`
-sandbox:
-  templates:
-    - slug: ml
-      image: python:latest
-`);
-    expect(valid).toBe(true);
-    expect(warningPaths).toContain('sandbox.templates[0].image');
-  });
-
-  test('rejects image without a tag or digest', () => {
-    const { errorPaths } = summarize(`
-sandbox:
-  templates:
-    - slug: x
-      image: ubuntu
-`);
-    expect(errorPaths).toContain('sandbox.templates[0].image');
-  });
-
-  test('rejects bad slug format', () => {
-    const { errorPaths } = summarize(`
-sandbox:
-  templates:
-    - slug: Bad Slug!
-      image: ubuntu:22.04
-`);
-    expect(errorPaths).toContain('sandbox.templates[0].slug');
-  });
-
-  test('rejects duplicate slugs', () => {
-    const { errorPaths } = summarize(`
-sandbox:
-  templates:
-    - slug: ml
-      image: python:3.12-slim
-    - slug: ml
-      image: python:3.11-slim
-`);
-    expect(errorPaths).toContain('sandbox.templates[1].slug');
-  });
-
-  test('rejects out-of-bounds cpu', () => {
-    const { errorPaths } = summarize(`
-sandbox:
-  templates:
-    - slug: tiny
-      image: alpine:3.20
-      cpu: 0
-`);
-    expect(errorPaths).toContain('sandbox.templates[0].cpu');
-  });
-
-  test('rejects relative-path-escape Dockerfiles', () => {
-    const { errorPaths } = summarize(`
-sandbox:
-  templates:
-    - slug: esc
-      dockerfile: ../etc/Dockerfile
-`);
-    expect(errorPaths).toContain('sandbox.templates[0].dockerfile');
-  });
-
-  test('reads the singular sandbox table as one template named as the default (deprecated)', () => {
-    const result = validateManifest(`
-sandbox:
-  dockerfile: .kortix/Dockerfile
-`);
-    expect(result.valid).toBe(true);
-    expect(result.issues.find((i) => i.path === 'sandbox')).toMatchObject({ severity: 'warning', fix: 'sandbox-singular' });
-    expect(result.parsed?.sandbox).toEqual({ templates: [{ slug: 'project', dockerfile: '.kortix/Dockerfile' }], default: 'project' });
-  });
-
-  test('accepts sandbox.default pointing at a defined template', () => {
-    const { valid } = summarize(`
-sandbox:
-  templates:
-    - slug: dev
-      image: ubuntu:24.04
-  default: dev
-`);
-    expect(valid).toBe(true);
-  });
-
-  test('accepts sandbox.default = "default" (the platform image)', () => {
-    const { valid } = summarize(`
-sandbox:
-  default: default
-`);
-    expect(valid).toBe(true);
-  });
-
-  test('rejects sandbox.default that names no defined template', () => {
-    const { valid, errorPaths } = summarize(`
-sandbox:
-  templates:
-    - slug: dev
-      image: ubuntu:24.04
-  default: ghost
-`);
-    expect(valid).toBe(false);
-    expect(errorPaths).toContain('sandbox.default');
-  });
-
-  test('reads the deprecated sandboxes list as sandbox.templates', () => {
-    const result = validateManifest(`
-sandboxes:
-  - slug: ml
-    image: python:3.12-slim
-`);
-    expect(result.valid).toBe(true);
-    expect(result.issues.find((i) => i.path === 'sandboxes')).toMatchObject({ severity: 'warning', fix: 'sandbox-templates' });
-    expect(result.parsed?.sandbox).toEqual({ templates: [{ slug: 'ml', image: 'python:3.12-slim' }] });
-  });
-
-  test('warns on gpu key (not supported)', () => {
-    const { warningPaths, valid } = summarize(`
-sandbox:
-  templates:
-    - slug: gpu
-      image: nvidia/cuda:12.2.0-base-ubuntu22.04
-      gpu: 1
-`);
-    expect(valid).toBe(true);
-    expect(warningPaths).toContain('sandbox.templates[0].gpu');
-  });
-});
-
 describe('validateManifest — triggers', () => {
   test('cron trigger requires cron expression and prompt', () => {
     const { errorPaths } = summarize(`
@@ -443,17 +205,20 @@ connectors:
     expect(missing.warningPaths).toContain('connectors[0].spec');
   });
 
-  test('auth.secret is rejected', () => {
-    const { errorPaths } = summarize(`
+  test('auth.secret names a project secret: a secret name is accepted, anything else is rejected', () => {
+    const connector = (secret: string) => `
 connectors:
   - slug: stripe
     provider: openapi
     spec: https://example.com/openapi.json
     auth:
       type: bearer
-      secret: STRIPE_API_KEY
-`);
-    expect(errorPaths).toContain('connectors[0].auth.secret');
+      secret: ${secret}
+`;
+    expect(summarize(connector('STRIPE_API_KEY')).errorPaths).not.toContain('connectors[0].auth.secret');
+    expect(summarize(connector('sk_live_not_a_name')).errorPaths).toContain('connectors[0].auth.secret');
+    expect(summarize(connector('42')).errorPaths).toContain('connectors[0].auth.secret');
+    expect(summarize(connector('" STRIPE_API_KEY "')).errorPaths).toContain('connectors[0].auth.secret');
   });
 
   test('a valid `headers` table is accepted', () => {
@@ -771,21 +536,6 @@ describe('validateManifest — input tolerance (mirrors runtime parser)', () => 
   });
 });
 
-describe('formatIssues', () => {
-  test('renders both errors and warnings in a stable shape', () => {
-    const { issues } = validateManifest(`
-kortix_version: 3
-sandbox:
-  templates:
-    - slug: default
-      image: ubuntu:22.04
-`);
-    const text = formatIssues(issues, { color: false });
-    expect(text).toContain('error sandbox.templates[0].slug');
-    expect(text).toContain('warning kortix_version');
-  });
-});
-
 describe('validateManifest — triggers type: event', () => {
   const paths = (fields: string) =>
     validateManifest(`triggers:\n  - slug: pr\n    prompt: go\n${fields.replace(/^/gm, '    ')}\n`).issues.map((i) => i.path);
@@ -888,5 +638,32 @@ describe('apps: release config (processes, services, mounts, vm, deploy, labels)
       'apps.db.display.space: must be a space slug (lowercase letters, digits, "-" or "_", at most 63 characters).',
       'apps.db.display.agent: must be an agent name.',
     ]);
+  });
+});
+
+describe('validateManifest — on/run trigger agent references', () => {
+  const trigger = (agent: unknown) => ({
+    agents: { writer: { prompt: 'Write.', tools: '*' } },
+    triggers: [{ slug: 'digest', on: { every: '5m' }, run: { agent, prompt: 'Go.' } }],
+  });
+
+  test('rejects an undeclared agent at the nested path', () => {
+    const result = summarize(trigger('ghost'));
+    expect(result.valid).toBe(false);
+    expect(result.errorPaths).toEqual(['triggers[0].run.agent']);
+    expect(result.issues[0].message).toContain('does not match any declared agent');
+  });
+
+  test.each(['writer', ' writer ', 'default', 'mykortix', 'meta', undefined, null])('accepts %s', (agent) => {
+    expect(summarize(trigger(agent)).errorPaths).toEqual([]);
+  });
+
+  test.each(['', '   ', 42, false])('rejects invalid agent %s at the nested path', (agent) => {
+    expect(summarize(trigger(agent)).errorPaths).toContain('triggers[0].run.agent');
+  });
+
+  test('keeps flat references checked', () => {
+    expect(summarize({ triggers: [{ slug: 'digest', type: 'cron', every: '5m', agent: 'ghost', prompt: 'Go.' }] }).errorPaths)
+      .toContain('triggers[0].agent');
   });
 });

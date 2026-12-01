@@ -16,7 +16,7 @@
 // `window.__TAURI__` bridge shape (see preload.js) so the web app's desktop
 // bridge (apps/web/src/lib/desktop.ts) runs UNCHANGED.
 
-const { app, BrowserWindow, Menu, dialog, shell, ipcMain, nativeImage, nativeTheme, safeStorage, clipboard, globalShortcut } = require('electron');
+const { app, BrowserWindow, Menu, dialog, shell, ipcMain, nativeImage, nativeTheme, safeStorage, clipboard, globalShortcut, session } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { setupAutoUpdates, checkForUpdatesInteractive } = require('./updater');
@@ -36,7 +36,7 @@ const { openInstanceChooser, focusInstanceChooser } = require('./instance-choose
 const { explainNetError, hostOf, normalizeInstanceUrl } = require('./instance-rules');
 const { createInstanceStore } = require('./instance-store');
 const { isConfiguredAppUrl, isTrustedAppSender } = require('./native-sender');
-const { isAppPath, isPreviewHost } = require('./nav-rules');
+const { isAppPath, isPreviewHost, isStripeHostedPage } = require('./nav-rules');
 const { rendererGoneNeedsRecovery } = require('./renderer-recovery');
 const { setupCrashTelemetry } = require('./crash-telemetry');
 const { NAVIGATION_SHORTCUTS, historyTarget } = require('./navigation');
@@ -50,6 +50,7 @@ const {
 const { setupComputer } = require('./computer-tray');
 const { setAttentionBadge } = require('./attention-badge');
 const { setupQuickEntry } = require('./quick-entry');
+const { installMediaPermissionPolicy } = require('./media-permission');
 const { attachContextMenu } = require('./context-menu');
 const { SHORTCUTS, shortcutLabel } = require('./quick-entry-rules');
 
@@ -232,6 +233,7 @@ function shouldLoadInApp(urlStr) {
   if (u.pathname.startsWith('/auth/v1/')) return false;
   const host = u.hostname;
   if (isPreviewHost(host)) return true;
+  if (isStripeHostedPage(u)) return true;
   // Navigation and native commands share the configured frontend origin.
   if (isConfiguredAppUrl(urlStr, instanceStore.appUrl()) && isAppPath(u.pathname)) return true;
   return false;
@@ -1343,6 +1345,13 @@ if (!gotLock) {
     }
 
     applyUserAgent();
+    // Browser permissions: the app's own page gets what it uses, the microphone
+    // included; previews and popups only harmless ones. See media-permission.js.
+    installMediaPermissionPolicy(session.defaultSession, {
+      appWebContents: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null),
+      appUrl: () => instanceStore.appUrl(),
+      onDenied: (url, permission) => console.warn('[permissions] refused', { url, permission }),
+    });
     computerShell = setupComputer({
       channel: CHANNEL,
       appUrl: () => instanceStore.appUrl(),

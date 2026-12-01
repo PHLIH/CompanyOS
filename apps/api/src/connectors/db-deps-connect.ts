@@ -40,6 +40,23 @@ export function composioConnectionMetadata(input: {
   };
 }
 
+/** Keep transcript references from the live row when provider IO used an older snapshot. */
+export function composioMetadataWrite(metadata: Record<string, unknown>, completed = false, preserveRequestingSession = false) {
+  const waiting = readRequestingSessionId(metadata);
+  return sql`(${JSON.stringify(metadata)}::jsonb
+    || jsonb_build_object('requesting_session_id', ${preserveRequestingSession
+      ? sql`coalesce(${connectorConnections.metadata}->'requesting_session_id', 'null'::jsonb)`
+      : sql`coalesce(to_jsonb(${waiting}::text), ${connectorConnections.metadata}->'requesting_session_id', 'null'::jsonb)`}))
+    || jsonb_build_object('connect_session_ids', (
+      select coalesce(jsonb_agg(distinct value), '[]'::jsonb)
+      from jsonb_array_elements(
+        coalesce(${connectorConnections.metadata}->'connect_session_ids', '[]'::jsonb)
+        || ${JSON.stringify(metadata.connect_session_ids ?? [])}::jsonb
+        || ${JSON.stringify(completed && waiting ? [waiting] : [])}::jsonb
+      ) entries(value)
+    ))`;
+}
+
 /**
  * The Kortix session whose agent asked for this connector, as stored on the
  * connection row. Provider-neutral on purpose: Composio writes it inside
@@ -58,32 +75,27 @@ export async function mergeRequestingSession(
   requestingSessionId: string | null | undefined,
 ): Promise<void> {
   if (!requestingSessionId) return;
-  const [row] = await db
-    .select({ metadata: connectorConnections.metadata })
-    .from(connectorConnections)
-    .where(eq(connectorConnections.connectionId, connectionId))
-    .limit(1);
   await db
     .update(connectorConnections)
     .set({
-      metadata: {
-        ...((row?.metadata ?? {}) as Record<string, unknown>),
-        requesting_session_id: requestingSessionId,
-      },
+      metadata: sql`coalesce(${connectorConnections.metadata}, '{}'::jsonb)
+        || jsonb_build_object('requesting_session_id', ${requestingSessionId}::text)`,
       updatedAt: sql`now()`,
     })
     .where(eq(connectorConnections.connectionId, connectionId));
 }
 
 /**
- * Clear the session waiting on this connection and return it, in one
- * statement: only the caller that clears it notifies, so the finalize poll,
+ * Archive the session for its transcript card, then consume its notification
+ * in one statement: only the caller that clears it notifies, so the finalize poll,
  * the completion watch and the OAuth callback tell the agent once between them.
  */
 export async function takeRequestingSession(connectionId: string): Promise<string | null> {
   const rows = (await db.execute(sql`
     update kortix.connector_connections c
-       set metadata = c.metadata - 'requesting_session_id'
+       set metadata = (c.metadata - 'requesting_session_id') || jsonb_build_object(
+         'connect_session_ids', coalesce(c.metadata->'connect_session_ids', '[]'::jsonb)
+           || jsonb_build_array(old.waiting))
       from (select connection_id, metadata->>'requesting_session_id' as waiting
               from kortix.connector_connections
              where connection_id = ${connectionId}
@@ -125,9 +137,31 @@ export async function loadMcpConnector(projectId: string, slug: string) {
   const config = row?.config as { url?: unknown; auth?: { type?: unknown } } | null;
   const url = config?.url;
   if (!row || row.providerType !== 'mcp' || typeof url !== 'string' || !url) return null;
+  const authType = typeof config?.auth?.type === 'string' ? config.auth.type : 'none';
   // A server declared with `auth: none` (a public one) has nothing to sign in to.
-  const needsSignIn = config?.auth?.type !== undefined && config.auth.type !== 'none';
-  return { connectorId: row.connectorId, accountId: row.accountId, url, needsSignIn };
+  const needsSignIn = authType !== 'none';
+  return {
+    connectorId: row.connectorId,
+    accountId: row.accountId,
+    url,
+    needsSignIn,
+    authType,
+    signInFits: mcpAuthTakesSignIn(authType),
+  };
+}
+
+/**
+ * Whether an OAuth sign-in can authorize an MCP connector with this `auth.type`.
+ * The sign-in stores an access token, and the gateway sends the credential as
+ * the connector's auth says (`applyAuth` in call.ts). Only `bearer` sends it as
+ * `Authorization: Bearer <token>`. An `api_key` connector sends it in its own
+ * header (`X-Api-Key: <token>`), where an access token is not a key: it takes
+ * the key the person saves. Its server may still publish OAuth metadata, so
+ * discovery alone cannot decide (2026-11-25: a connector declared `api_key`
+ * minted an authorize URL the server then refused).
+ */
+export function mcpAuthTakesSignIn(authType: string): boolean {
+  return authType === 'bearer';
 }
 
 /**
@@ -281,7 +315,7 @@ export async function recordFinishedComposioAuthorization(input: {
     previous: metadata,
     connectedAs,
   });
-  if (!(await completeConnection(input.connectionId, null, { metadata: next }))) return null;
+  if (!(await completeConnection(input.connectionId, null, { metadata: composioMetadataWrite(next, true, true) }))) return null;
   if (connectedAs) await relabelToIdentity({ connectionId: input.connectionId, identity: connectedAs });
   return next;
 }
@@ -334,8 +368,11 @@ export async function connectLinkEligibility(
   // An MCP server signs in through Kortix's own OAuth flow (oauth2-store
   // `startConnectionSignIn`): a link works when that sign-in is one click.
   if (row.providerType === 'mcp') {
-    const url = (row.config as { url?: unknown } | null)?.url;
-    if (typeof url !== 'string' || !(await mcpOneClickSignIn(url))) {
+    const mcpConfig = row.config as { url?: unknown; auth?: { type?: unknown } } | null;
+    const url = mcpConfig?.url;
+    const authType = typeof mcpConfig?.auth?.type === 'string' ? mcpConfig.auth.type : 'none';
+    // A key-based connector has no sign-in page to link to (`mcpAuthTakesSignIn`).
+    if (typeof url !== 'string' || !mcpAuthTakesSignIn(authType) || !(await mcpOneClickSignIn(url))) {
       return { ok: false, reason: 'unsupported_provider', providerType: row.providerType };
     }
     return { ok: true, connectorId: row.connectorId, app: mcpAppForUrl(url)?.slug ?? slug, providerType: 'mcp' };

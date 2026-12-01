@@ -58,6 +58,7 @@
     "./checkbox": "./src/primitives/checkbox.tsx",
     "./checkbox-group": "./src/primitives/checkbox-group.tsx",
     "./collapsible": "./src/primitives/collapsible.tsx",
+    "./color-picker": "./src/primitives/color-picker.tsx",
     "./command": "./src/primitives/command.tsx",
     "./components.css": "./src/styles/components.css",
     "./composer": "./src/session/composer/index.ts",
@@ -119,7 +120,6 @@
     "./customize/shared/capability-page-shell": "./src/customize/shared/capability-page-shell.tsx",
     "./customize/shared/capability-skeleton": "./src/customize/shared/capability-skeleton.tsx",
     "./customize/shared/customize-tab-bar": "./src/customize/shared/customize-tab-bar.tsx",
-    "./customize/shared/entity/entity-files": "./src/customize/shared/entity/entity-files.ts",
     "./customize/shared/feature-gate-screen": "./src/customize/shared/feature-gate-screen.tsx",
     "./customize/shared/use-customize-prefetch": "./src/customize/shared/use-customize-prefetch.ts",
     "./customize/shared/with-search": "./src/customize/shared/with-search.ts",
@@ -195,6 +195,7 @@
     "./entity-avatar": "./src/primitives/entity-avatar.tsx",
     "./error-boundary": "./src/primitives/error-boundary.tsx",
     "./error-state": "./src/primitives/error-state.tsx",
+    "./expandable-search": "./src/primitives/expandable-search.tsx",
     "./faded-scroll-area": "./src/primitives/faded-scroll-area.tsx",
     "./favicon-avatar": "./src/primitives/favicon-avatar.tsx",
     "./field": "./src/primitives/field.tsx",
@@ -214,6 +215,7 @@
     "./glyph-picker": "./src/primitives/glyph-picker.tsx",
     "./glyph-registry": "./src/primitives/glyph-registry.tsx",
     "./glyph-tint": "./src/primitives/glyph-tint.ts",
+    "./gradient-wallpaper": "./src/primitives/gradient-wallpaper.tsx",
     "./hint": "./src/primitives/hint.tsx",
     "./histogram-bars": "./src/primitives/histogram-bars.tsx",
     "./hover-card": "./src/primitives/hover-card.tsx",
@@ -318,7 +320,6 @@
     "./internal/lib/navigation/router-bridge": "./src/internal/lib/navigation/router-bridge.ts",
     "./internal/lib/onboarding/landing-destination": "./src/internal/lib/onboarding/landing-destination.ts",
     "./internal/lib/onboarding/last-project-cookie": "./src/internal/lib/onboarding/last-project-cookie.ts",
-    "./internal/lib/onboarding/provision-errors": "./src/internal/lib/onboarding/provision-errors.ts",
     "./internal/lib/onboarding/use-app-home": "./src/internal/lib/onboarding/use-app-home.ts",
     "./internal/lib/project-preamble": "./src/internal/lib/project-preamble.ts",
     "./internal/lib/promo-art": "./src/internal/lib/promo-art.ts",
@@ -423,6 +424,7 @@
     "./portal": "./src/primitives/portal.tsx",
     "./preview-image": "./src/primitives/preview-image.tsx",
     "./print.css": "./src/styles/print.css",
+    "./profile-hover-card": "./src/primitives/profile-hover-card.tsx",
     "./progress": "./src/primitives/progress.tsx",
     "./progress-ring": "./src/primitives/progress-ring.tsx",
     "./project-icon-picker": "./src/primitives/project-icon-picker.tsx",
@@ -448,11 +450,9 @@
     "./session/composer/session-chat-input": "./src/session/composer/session-chat-input.tsx",
     "./session/list/session-status-mark": "./src/session/list/session-status-mark.tsx",
     "./session/models/ask-owner-for-credits-button": "./src/session/models/ask-owner-for-credits-button.tsx",
-    "./session/models/connect-model-step": "./src/session/models/connect-model-step.tsx",
     "./session/models/model-grouping": "./src/session/models/model-grouping.ts",
     "./session/models/model-search-empty": "./src/session/models/model-search-empty.tsx",
     "./session/models/model-selector": "./src/session/models/model-selector.tsx",
-    "./session/models/use-workspace-model-gate": "./src/session/models/use-workspace-model-gate.ts",
     "./session/panel/audit/audit-credential-label": "./src/session/panel/audit/audit-credential-label.ts",
     "./session/panel/easy/detail-view": "./src/session/panel/easy/detail-view.tsx",
     "./session/participants/session-participants": "./src/session/participants/session-participants.tsx",
@@ -500,6 +500,7 @@
     "./slider-native": "./src/primitives/slider-native.tsx",
     "./sliding-tab-indicator": "./src/primitives/sliding-tab-indicator.tsx",
     "./slot": "./src/primitives/slot.tsx",
+    "./sort-menu": "./src/primitives/sort-menu.tsx",
     "./split-sheet": "./src/primitives/split-sheet.tsx",
     "./spotlight-card": "./src/primitives/spotlight-card.tsx",
     "./status": "./src/primitives/status.tsx",
@@ -519,7 +520,6 @@
     "./theme.css": "./src/styles/theme.css",
     "./theme/wallpapers": "./src/theme/wallpapers.ts",
     "./toast": "./src/primitives/toast.tsx",
-    "./toast-clearance": "./src/primitives/toast-clearance.ts",
     "./toggle": "./src/primitives/toggle.tsx",
     "./tokens.css": "./src/styles/tokens.css",
     "./tooltip": "./src/primitives/tooltip.tsx",
@@ -531,10 +531,12 @@
     "./wallpaper-shaders": "./src/primitives/wallpaper-shaders.tsx",
     "./workspace": "./src/workspace/index.ts",
     "./workspace/admin/project-admin-dashboard": "./src/workspace/admin/project-admin-dashboard.tsx",
+    "./workspace/admin/workspace-settings-rail": "./src/workspace/admin/workspace-settings-rail.tsx",
     "./workspace/calendar/calendar-page": "./src/workspace/calendar/calendar-page.tsx",
     "./workspace/home/access-requests-bell": "./src/workspace/home/access-requests-bell.tsx",
     "./workspace/home/first-chat": "./src/workspace/home/first-chat.tsx",
     "./workspace/home/mobile-app-promo": "./src/workspace/home/mobile-app-promo.tsx",
+    "./workspace/home/onboarding-art": "./src/workspace/home/onboarding-art.tsx",
     "./workspace/home/sandbox-picker": "./src/workspace/home/sandbox-picker.tsx",
     "./workspace/home/welcome-body": "./src/workspace/home/welcome-body.tsx",
     "./workspace/inbox/workspace-inbox": "./src/workspace/inbox/workspace-inbox.tsx",
@@ -543,11 +545,10 @@
     "./workspace/layout/sidebar-cookie": "./src/workspace/layout/sidebar-cookie.ts",
     "./workspace/new/account-param": "./src/workspace/new/account-param.ts",
     "./workspace/new/advanced-fields": "./src/workspace/new/advanced-fields.tsx",
-    "./workspace/new/clone-param": "./src/workspace/new/clone-param.ts",
     "./workspace/new/new-workspace-form": "./src/workspace/new/new-workspace-form.ts",
-    "./workspace/new/provision-new-workspace": "./src/workspace/new/provision-new-workspace.ts",
     "./workspace/new/source-param": "./src/workspace/new/source-param.ts",
     "./workspace/new/use-create-workspace": "./src/workspace/new/use-create-workspace.ts",
+    "./workspace/new/use-git-account-choice": "./src/workspace/new/use-git-account-choice.ts",
     "./workspace/new/use-project-quota": "./src/workspace/new/use-project-quota.ts",
     "./workspace/new/workspace-handoff": "./src/workspace/new/workspace-handoff.tsx",
     "./workspace/new/workspace-name": "./src/workspace/new/workspace-name.ts",
@@ -560,8 +561,11 @@
     "./workspace/review/mock-data": "./src/workspace/review/mock-data.ts",
     "./workspace/review/review-center": "./src/workspace/review/review-center.tsx",
     "./workspace/review/types": "./src/workspace/review/types.ts",
+    "./workspace/session-spaces/space-detail-page": "./src/workspace/session-spaces/space-detail-page.tsx",
+    "./workspace/session-spaces/space-icon": "./src/workspace/session-spaces/space-icon.tsx",
+    "./workspace/session-spaces/spaces-page": "./src/workspace/session-spaces/spaces-page.tsx",
     "./workspace/settings/use-leave-workspace": "./src/workspace/settings/use-leave-workspace.tsx",
-    "./workspace/setup/workspace-setup-page": "./src/workspace/setup/workspace-setup-page.tsx",
+    "./workspace/setup/workspace-setup-modal": "./src/workspace/setup/workspace-setup-modal.tsx",
     "./workspace/sidebar/footer/project-apps-nav": "./src/workspace/sidebar/footer/project-apps-nav.tsx",
     "./workspace/sidebar/footer/project-balance-warning": "./src/workspace/sidebar/footer/project-balance-warning.tsx",
     "./workspace/sidebar/footer/project-manifest-issues-alert": "./src/workspace/sidebar/footer/project-manifest-issues-alert.tsx",
@@ -570,7 +574,6 @@
     "./workspace/sidebar/footer/project-upgrade-button": "./src/workspace/sidebar/footer/project-upgrade-button.tsx",
     "./workspace/sidebar/footer/sandbox-health": "./src/workspace/sidebar/footer/sandbox-health.ts",
     "./workspace/sidebar/modal/share-session-modal": "./src/workspace/sidebar/modal/share-session-modal.tsx",
-    "./workspace/sidebar/project-nav-items": "./src/workspace/sidebar/project-nav-items.tsx",
     "./workspace/sidebar/project-session-list": "./src/workspace/sidebar/project-session-list.tsx",
     "./workspace/sidebar/project-sidebar": "./src/workspace/sidebar/project-sidebar.tsx",
     "./workspace/sidebar/session-brief-hover-card": "./src/workspace/sidebar/session-brief-hover-card.tsx",
@@ -724,6 +727,10 @@
       "./collapsible": {
         "types": "./dist/primitives/collapsible.d.ts",
         "import": "./dist/primitives/collapsible.js"
+      },
+      "./color-picker": {
+        "types": "./dist/primitives/color-picker.d.ts",
+        "import": "./dist/primitives/color-picker.js"
       },
       "./command": {
         "types": "./dist/primitives/command.d.ts",
@@ -965,10 +972,6 @@
       "./customize/shared/customize-tab-bar": {
         "types": "./dist/customize/shared/customize-tab-bar.d.ts",
         "import": "./dist/customize/shared/customize-tab-bar.js"
-      },
-      "./customize/shared/entity/entity-files": {
-        "types": "./dist/customize/shared/entity/entity-files.d.ts",
-        "import": "./dist/customize/shared/entity/entity-files.js"
       },
       "./customize/shared/feature-gate-screen": {
         "types": "./dist/customize/shared/feature-gate-screen.d.ts",
@@ -1267,6 +1270,10 @@
         "types": "./dist/primitives/error-state.d.ts",
         "import": "./dist/primitives/error-state.js"
       },
+      "./expandable-search": {
+        "types": "./dist/primitives/expandable-search.d.ts",
+        "import": "./dist/primitives/expandable-search.js"
+      },
       "./faded-scroll-area": {
         "types": "./dist/primitives/faded-scroll-area.d.ts",
         "import": "./dist/primitives/faded-scroll-area.js"
@@ -1339,6 +1346,10 @@
       "./glyph-tint": {
         "types": "./dist/primitives/glyph-tint.d.ts",
         "import": "./dist/primitives/glyph-tint.js"
+      },
+      "./gradient-wallpaper": {
+        "types": "./dist/primitives/gradient-wallpaper.d.ts",
+        "import": "./dist/primitives/gradient-wallpaper.js"
       },
       "./hint": {
         "types": "./dist/primitives/hint.d.ts",
@@ -1756,10 +1767,6 @@
         "types": "./dist/internal/lib/onboarding/last-project-cookie.d.ts",
         "import": "./dist/internal/lib/onboarding/last-project-cookie.js"
       },
-      "./internal/lib/onboarding/provision-errors": {
-        "types": "./dist/internal/lib/onboarding/provision-errors.d.ts",
-        "import": "./dist/internal/lib/onboarding/provision-errors.js"
-      },
       "./internal/lib/onboarding/use-app-home": {
         "types": "./dist/internal/lib/onboarding/use-app-home.d.ts",
         "import": "./dist/internal/lib/onboarding/use-app-home.js"
@@ -2170,6 +2177,10 @@
         "import": "./dist/primitives/preview-image.js"
       },
       "./print.css": "./dist/styles/print.css",
+      "./profile-hover-card": {
+        "types": "./dist/primitives/profile-hover-card.d.ts",
+        "import": "./dist/primitives/profile-hover-card.js"
+      },
       "./progress": {
         "types": "./dist/primitives/progress.d.ts",
         "import": "./dist/primitives/progress.js"
@@ -2270,10 +2281,6 @@
         "types": "./dist/session/models/ask-owner-for-credits-button.d.ts",
         "import": "./dist/session/models/ask-owner-for-credits-button.js"
       },
-      "./session/models/connect-model-step": {
-        "types": "./dist/session/models/connect-model-step.d.ts",
-        "import": "./dist/session/models/connect-model-step.js"
-      },
       "./session/models/model-grouping": {
         "types": "./dist/session/models/model-grouping.d.ts",
         "import": "./dist/session/models/model-grouping.js"
@@ -2285,10 +2292,6 @@
       "./session/models/model-selector": {
         "types": "./dist/session/models/model-selector.d.ts",
         "import": "./dist/session/models/model-selector.js"
-      },
-      "./session/models/use-workspace-model-gate": {
-        "types": "./dist/session/models/use-workspace-model-gate.d.ts",
-        "import": "./dist/session/models/use-workspace-model-gate.js"
       },
       "./session/panel/audit/audit-credential-label": {
         "types": "./dist/session/panel/audit/audit-credential-label.d.ts",
@@ -2478,6 +2481,10 @@
         "types": "./dist/primitives/slot.d.ts",
         "import": "./dist/primitives/slot.js"
       },
+      "./sort-menu": {
+        "types": "./dist/primitives/sort-menu.d.ts",
+        "import": "./dist/primitives/sort-menu.js"
+      },
       "./split-sheet": {
         "types": "./dist/primitives/split-sheet.d.ts",
         "import": "./dist/primitives/split-sheet.js"
@@ -2545,10 +2552,6 @@
         "types": "./dist/primitives/toast.d.ts",
         "import": "./dist/primitives/toast.js"
       },
-      "./toast-clearance": {
-        "types": "./dist/primitives/toast-clearance.d.ts",
-        "import": "./dist/primitives/toast-clearance.js"
-      },
       "./toggle": {
         "types": "./dist/primitives/toggle.d.ts",
         "import": "./dist/primitives/toggle.js"
@@ -2590,6 +2593,10 @@
         "types": "./dist/workspace/admin/project-admin-dashboard.d.ts",
         "import": "./dist/workspace/admin/project-admin-dashboard.js"
       },
+      "./workspace/admin/workspace-settings-rail": {
+        "types": "./dist/workspace/admin/workspace-settings-rail.d.ts",
+        "import": "./dist/workspace/admin/workspace-settings-rail.js"
+      },
       "./workspace/calendar/calendar-page": {
         "types": "./dist/workspace/calendar/calendar-page.d.ts",
         "import": "./dist/workspace/calendar/calendar-page.js"
@@ -2605,6 +2612,10 @@
       "./workspace/home/mobile-app-promo": {
         "types": "./dist/workspace/home/mobile-app-promo.d.ts",
         "import": "./dist/workspace/home/mobile-app-promo.js"
+      },
+      "./workspace/home/onboarding-art": {
+        "types": "./dist/workspace/home/onboarding-art.d.ts",
+        "import": "./dist/workspace/home/onboarding-art.js"
       },
       "./workspace/home/sandbox-picker": {
         "types": "./dist/workspace/home/sandbox-picker.d.ts",
@@ -2638,17 +2649,9 @@
         "types": "./dist/workspace/new/advanced-fields.d.ts",
         "import": "./dist/workspace/new/advanced-fields.js"
       },
-      "./workspace/new/clone-param": {
-        "types": "./dist/workspace/new/clone-param.d.ts",
-        "import": "./dist/workspace/new/clone-param.js"
-      },
       "./workspace/new/new-workspace-form": {
         "types": "./dist/workspace/new/new-workspace-form.d.ts",
         "import": "./dist/workspace/new/new-workspace-form.js"
-      },
-      "./workspace/new/provision-new-workspace": {
-        "types": "./dist/workspace/new/provision-new-workspace.d.ts",
-        "import": "./dist/workspace/new/provision-new-workspace.js"
       },
       "./workspace/new/source-param": {
         "types": "./dist/workspace/new/source-param.d.ts",
@@ -2657,6 +2660,10 @@
       "./workspace/new/use-create-workspace": {
         "types": "./dist/workspace/new/use-create-workspace.d.ts",
         "import": "./dist/workspace/new/use-create-workspace.js"
+      },
+      "./workspace/new/use-git-account-choice": {
+        "types": "./dist/workspace/new/use-git-account-choice.d.ts",
+        "import": "./dist/workspace/new/use-git-account-choice.js"
       },
       "./workspace/new/use-project-quota": {
         "types": "./dist/workspace/new/use-project-quota.d.ts",
@@ -2706,13 +2713,25 @@
         "types": "./dist/workspace/review/types.d.ts",
         "import": "./dist/workspace/review/types.js"
       },
+      "./workspace/session-spaces/space-detail-page": {
+        "types": "./dist/workspace/session-spaces/space-detail-page.d.ts",
+        "import": "./dist/workspace/session-spaces/space-detail-page.js"
+      },
+      "./workspace/session-spaces/space-icon": {
+        "types": "./dist/workspace/session-spaces/space-icon.d.ts",
+        "import": "./dist/workspace/session-spaces/space-icon.js"
+      },
+      "./workspace/session-spaces/spaces-page": {
+        "types": "./dist/workspace/session-spaces/spaces-page.d.ts",
+        "import": "./dist/workspace/session-spaces/spaces-page.js"
+      },
       "./workspace/settings/use-leave-workspace": {
         "types": "./dist/workspace/settings/use-leave-workspace.d.ts",
         "import": "./dist/workspace/settings/use-leave-workspace.js"
       },
-      "./workspace/setup/workspace-setup-page": {
-        "types": "./dist/workspace/setup/workspace-setup-page.d.ts",
-        "import": "./dist/workspace/setup/workspace-setup-page.js"
+      "./workspace/setup/workspace-setup-modal": {
+        "types": "./dist/workspace/setup/workspace-setup-modal.d.ts",
+        "import": "./dist/workspace/setup/workspace-setup-modal.js"
       },
       "./workspace/sidebar/footer/project-apps-nav": {
         "types": "./dist/workspace/sidebar/footer/project-apps-nav.d.ts",
@@ -2745,10 +2764,6 @@
       "./workspace/sidebar/modal/share-session-modal": {
         "types": "./dist/workspace/sidebar/modal/share-session-modal.d.ts",
         "import": "./dist/workspace/sidebar/modal/share-session-modal.js"
-      },
-      "./workspace/sidebar/project-nav-items": {
-        "types": "./dist/workspace/sidebar/project-nav-items.d.ts",
-        "import": "./dist/workspace/sidebar/project-nav-items.js"
       },
       "./workspace/sidebar/project-session-list": {
         "types": "./dist/workspace/sidebar/project-session-list.d.ts",

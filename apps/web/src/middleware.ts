@@ -25,6 +25,7 @@ import {
   resolveMiddlewareIdentity,
   type MiddlewareUser,
 } from '@/lib/supabase/middleware-identity';
+import { SESSION_ENDED_COOKIE, SESSION_ENDED_REASON } from '@/lib/auth/session-expiry';
 import { readUnverifiedSession } from '@/lib/supabase/session-cookie';
 import { authCookieOptions, hasPanelMarker, panelAuthUrl } from '@/lib/supabase/panel-cookies';
 import { redirectPreservingCookies } from '@/lib/supabase/redirect-preserving-session';
@@ -54,7 +55,6 @@ const MARKETING_ROUTES = [
   '/download',
   '/enterprise',
   '/legal',
-  '/marketplace',
   '/pricing',
   '/security',
   '/self-hosted',
@@ -91,7 +91,7 @@ function isExactMarketingPath(pathname: string): boolean {
 // Pure marketing/promo routes that a self-host with the landing page disabled
 // (KORTIX_PUBLIC_DISABLE_LANDING_PAGE) should NOT serve — they bounce to the
 // app. Functional public routes (/auth, /docs, /legal,
-// /marketplace, /share, /download, /maintenance, …) stay reachable; only the
+// /share, /download, /maintenance, …) stay reachable; only the
 // marketing site itself is deactivated.
 const SELF_HOST_MARKETING_ONLY = [
   '/about',
@@ -173,12 +173,12 @@ const PUBLIC_ROUTES = [
   '/auth/callback',
   '/logout', // Signing OUT must never require signing IN — a protected /logout would be bounced to /auth?redirect=/logout, and the sign-in would land right back here
   '/auth/signup',
+  '/signup', // The explanation before the account; it hands over to /auth
   '/auth/forgot-password',
   '/auth/reset-password',
   '/legal',
   '/api/auth',
   '/share', // Shared content should be public
-  '/marketplace', // Public read-only marketplace directory; installs still require auth
   '/secret-intake', // Agent-minted secret setup links — token-gated, MUST be openable with no login (e.g. from a Slack link)
   '/connect', // Agent-minted Pipedream Quick Connect links — token-gated, MUST be openable with no login (distinct from authed /connectors)
   '/master-login', // Master password admin login
@@ -284,7 +284,6 @@ const DESKTOP_ALLOWED_ROUTES = [
   '/capture',
   '/github',
   '/cli',
-  '/marketplace',
   '/maintenance',
   '/countryerror',
   '/debug',
@@ -701,7 +700,7 @@ export async function middleware(request: NextRequest) {
   // marketing surface is deactivated: the homepage and every marketing route
   // bounce straight to the app — authenticated users to /workspaces, everyone
   // else to /auth. Functional public routes (/docs, /legal,
-  // /marketplace, /share, …) are unaffected. Read via process.env directly —
+  // /share, …) are unaffected. Read via process.env directly —
   // NEXT_PUBLIC_ vars are inlined at build time, so in Docker containers they'd
   // carry the image's placeholder value; the runtime container env
   // (KORTIX_PUBLIC_/NEXT_PUBLIC_ set at `docker run`) is what must win here,
@@ -736,6 +735,15 @@ export async function middleware(request: NextRequest) {
   // disabled (the bounce target depends on the session). Every other public
   // page is the same for everyone: static HTML, no Supabase round trip, no
   // token refresh. The browser client refreshes its own session.
+  // `/signup` explains Kortix the product before the account. A self-host with
+  // the marketing site off goes straight to sign-in, with the query the link
+  // carried (a return URL, an invite).
+  if (disableLandingPage && pathname === '/signup') {
+    return finalizeEnvironmentAccess(
+      NextResponse.redirect(new URL(`/auth${request.nextUrl.search}`, request.url)),
+    );
+  }
+
   if (isPublicRoute && pathname !== '/' && !(disableLandingPage && isMarketingContent)) {
     return finalizeEnvironmentAccess(rewriteToLocale(cookieLocale()));
   }
@@ -774,6 +782,12 @@ export async function middleware(request: NextRequest) {
   let authError: Error | null = null;
 
   const isAuthRoute = pathname === '/auth' || pathname.startsWith('/auth/');
+  // Read before the identity check: a bounce below says whether the request
+  // still carried a session, so /auth can explain that it ended (KRTX-1978).
+  const cookieSession = readUnverifiedSession(
+    request.cookies.getAll(),
+    KORTIX_SUPABASE_AUTH_COOKIE,
+  );
 
   if (!isAuthRoute) {
     // What the cookie alone says, before any auth client exists. Creating the
@@ -794,10 +808,6 @@ export async function middleware(request: NextRequest) {
     // the cookie is left untouched, and the browser client — the one writer
     // that always sees its own rotation — refreshes the session on /auth and
     // carries the user back to `redirect`.
-    const cookieSession = readUnverifiedSession(
-      request.cookies.getAll(),
-      KORTIX_SUPABASE_AUTH_COOKIE,
-    );
     const plan = cookieIdentityPlan(
       typeof cookieSession?.expires_at === 'number' ? cookieSession.expires_at : null,
       Date.now(),
@@ -960,24 +970,33 @@ export async function middleware(request: NextRequest) {
       url.pathname = '/auth';
       const redirectTarget = `${pathname}${request.nextUrl.search || ''}`;
       url.searchParams.set('redirect', redirectTarget);
+      if (cookieSession || request.cookies.has(SESSION_ENDED_COOKIE)) {
+        url.searchParams.set('reason', SESSION_ENDED_REASON);
+      }
       // Must preserve the self-heal cookie-clear above — without it, the
       // browser bounces to /auth still carrying the poisoned cookie, and the
       // auth page's own client-side session check has to rediscover the same
       // invalidity from scratch before it can show a usable form.
       const bounceResponse = redirectPreservingSession(url);
+      const bounceCookie = {
+        httpOnly: true,
+        path: '/',
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+      } as const;
+      // This bounce can answer a prefetch the router drops, while its
+      // Set-Cookie still clears the session (KRTX-1978): remember that it
+      // ended until the next click, which arrives with no session cookie.
+      if (cookieSession) {
+        bounceResponse.cookies.set(SESSION_ENDED_COOKIE, '1', { ...bounceCookie, maxAge: 60 * 60 });
+      }
       // Attach WHO was bounced. `redirect` alone says where, and the auth flows
       // downstream cannot tell an expired session returning to its own project
       // from a different account picking up the previous one's path.
       bounceResponse.cookies.set(
         AUTH_BOUNCE_COOKIE,
         serializeAuthBounce(bounceOwnerId, redirectTarget),
-        {
-          httpOnly: true,
-          maxAge: AUTH_BOUNCE_MAX_AGE,
-          path: '/',
-          sameSite: 'lax',
-          secure: process.env.NODE_ENV === 'production',
-        },
+        { ...bounceCookie, maxAge: AUTH_BOUNCE_MAX_AGE },
       );
       return finalizeEnvironmentAccess(bounceResponse);
     }

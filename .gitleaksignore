@@ -171,3 +171,19 @@ d61aa124384b7232c32c08d17d566e797f142133:apps/cli/src/__tests__/plan.blackbox.te
 # value Harbor ships in its own open-source client (src/harbor/auth/constants.py).
 # It reads public eval tasks; it is not a Kortix credential.
 6093ff1aa5ad5338b4aa0af63221a870cf702001:apps/api/src/projects/evals/hub.ts:generic-api-key:22
+# apps/cli/src/__tests__/secrets-browser-plugin.test.ts holds a SYNTHETIC test
+# password ('synthetic-pw-…', with quote and brace characters to test JSON
+# escaping) that a fake API returns to the CLI's agent-browser plugin. It is no
+# credential anywhere.
+248a69bbc5f339dc154a8e75336b2a890efdff02:apps/cli/src/__tests__/secrets-browser-plugin.test.ts:generic-api-key:8
+# Synthetic workspace-cache content keys in parser/poll fixtures, not API credentials.
+# Both historical literals are constructed ws-<content>-<suffix>-<timestamp> values.
+ce4e12f5c6a841944497179430b4b2cd68d1c708:apps/api/src/__tests__/unit-workspace-cache-builder.test.ts:generic-api-key:78
+6805b7b38bf0f174f9c96b9e4bf695c30f39d069:apps/api/src/__tests__/unit-workspace-cache-builder.test.ts:generic-api-key:50
+# Synthetic keys in My Kortix eval fixtures (a task that pastes a key into chat, and one that
+# stores a key for an automation): `acme_test_…` and `rk_test_…`, never real credentials.
+e6b61d24dec8fc7b18f3478124d7d05ef75edce2:evals/my-kortix/key-pasted-in-chat/steps/paste/solution/solve.sh:generic-api-key:3
+06e7026cd447aa1c0216ba2defd0c7b398a023f5:evals/my-kortix/automation-private-key/steps/try-it/workdir/setup.sh:generic-api-key:2
+# The mobile app's PostHog project key (`phc_…`): a public, write-only client key that ships
+# in every app build, the same key the web app sends. It reads no data.
+ad586e052b2644646e90823a583d2d3af497b9b3:apps/mobile/lib/analytics/config.ts:generic-api-key:25

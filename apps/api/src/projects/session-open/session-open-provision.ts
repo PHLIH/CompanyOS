@@ -17,9 +17,9 @@ import { classifySandboxProvisioningFailure } from '../../platform/services/sand
 import { withProjectGitAuth } from '../lib/git';
 import { type ProjectRow } from '../lib/serializers';
 import { allocateSessionRuntime } from '../lib/session-runtime-allocator';
+import { refreshSessionRepositoryAccess } from '../lib/session-repository-access';
 import {
   projectImageAllowedForSession,
-  repositoryAccessFromSessionMetadata,
   sandboxSlugFromSessionMetadata,
 } from '../lib/session-sandbox-metadata';
 import { buildSessionSandboxEnvVars, sandboxCallbackUnreachableReason } from '../lib/sessions';
@@ -57,6 +57,8 @@ export async function allocateRuntimeOnOpen(
     /** `null`: no box ever ran a turn, so the initial prompt is still owed. */
     runtimeSessionId?: string | null;
     metadata?: Record<string, unknown> | null;
+    /** `project_sessions.created_by`: the launcher half of repository access. */
+    createdBy?: string | null;
   },
   projectId: string,
   sessionId: string,
@@ -67,10 +69,24 @@ export async function allocateRuntimeOnOpen(
   if (!(config.ALLOWED_SANDBOX_PROVIDERS as readonly string[]).includes(providerName)) return;
   if (sandboxCallbackUnreachableReason()) return;
   await transitionSession('provision', sessionId, { error: null });
+  // A new box takes its env and image from the agent's grant of NOW, both ways.
+  const repositoryAccess = await refreshSessionRepositoryAccess({
+    sessionId,
+    projectId,
+    accountId: loaded.row.accountId,
+    agentName: session.agentName,
+    createdBy: session.createdBy ?? null,
+    metadata: session.metadata,
+  });
   const sessionModel =
     typeof session.metadata?.model === 'string' ? session.metadata.model : null;
   const runtimeMetadata = { opened_at: new Date().toISOString(), ...(extraRuntimeMetadata ?? {}) };
-  const sessionMetadata = { ...(session.metadata ?? {}), ...runtimeMetadata };
+  const sessionMetadata = {
+    ...(session.metadata ?? {}),
+    repository_access: repositoryAccess,
+    workspace_mode: repositoryAccess ? 'branch' : 'runtime',
+    ...runtimeMetadata,
+  };
   // The daemon claims the initial prompt only from a `delivering` turn on the
   // sandbox row. A box that replaces one that never ran carries it again, or
   // the session boots idle with no message (same rule as a restart).
@@ -88,10 +104,7 @@ export async function allocateRuntimeOnOpen(
     providerName,
     baseRef: session.baseRef ?? loaded.row.defaultBranch,
     agentName: session.agentName ?? 'default',
-    allowProjectImage: projectImageAllowedForSession(
-      session.agentName,
-      repositoryAccessFromSessionMetadata(session.metadata),
-    ),
+    allowProjectImage: projectImageAllowedForSession(session.agentName, repositoryAccess),
     sandboxSlug: sandboxSlugFromSessionMetadata(session.metadata),
     runtimeMetadata,
     sessionMetadata,
@@ -108,7 +121,7 @@ export async function allocateRuntimeOnOpen(
         sessionModel,
         defaultBranch: loaded.row.defaultBranch,
         manifestPath: loaded.row.manifestPath,
-        repositoryAccess: repositoryAccessFromSessionMetadata(session.metadata),
+        repositoryAccess,
       }),
     resolveGitProject: async () => withProjectGitAuth(loaded.row),
   });

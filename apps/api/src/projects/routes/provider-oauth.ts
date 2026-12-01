@@ -13,6 +13,7 @@ import {
   pollOpencodeDeviceAuth,
   startOpencodeDeviceAuth,
 } from '../../llm-gateway/credentials/opencode-console';
+import { DeviceAuthUnavailableError } from '../../llm-gateway/credentials/codex-core';
 import { resolveCatalogUpstream } from '../../llm-gateway/models/provider-registry';
 import { requestPersonalOwner } from '../lib/personal-resources';
 import {
@@ -164,10 +165,10 @@ export function registerProviderOauthRoutes(): void {
         },
       responses: {
           200: json(z.any(), 'Device challenge'),
-          ...errors(400, 401, 403, 404, 502),
+          ...errors(400, 401, 403, 404, 502, 503),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const provider = c.req.param('provider');
     const body = await readJsonObject(c);
@@ -207,6 +208,11 @@ export function registerProviderOauthRoutes(): void {
       challenge = await cfg.start();
     } catch (err) {
       rethrowDatabaseError(err);
+      // The provider's outage: a typed 503 the SDK shows and does not report.
+      if (err instanceof DeviceAuthUnavailableError) {
+        c.header('Retry-After', '30');
+        return c.json({ error: err.message, code: 'provider_auth_unavailable' }, 503);
+      }
       return c.json({
         error: err instanceof Error ? err.message : `Failed to start ${cfg.label} authorization`,
       }, 502);
@@ -258,7 +264,7 @@ export function registerProviderOauthRoutes(): void {
           ...errors(400, 401, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const provider = c.req.param('provider');
     const body = await readJsonObject(c);
@@ -371,7 +377,7 @@ export function registerProviderOauthRoutes(): void {
           ...errors(401, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const loaded = await loadProjectForUser(c, projectId, 'read');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -422,7 +428,7 @@ export function registerProviderOauthRoutes(): void {
           ...errors(401, 403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const provider = c.req.param('provider');
     const loaded = await loadProjectForUser(c, projectId, 'read');

@@ -1200,7 +1200,9 @@
     "archivedView": "Archiviate",
     "archivedEmpty": "Le sessioni che archivi verranno mostrate qui.",
     "stoppedBy": "Interrotto da {{name}}",
-    "stopNotAllowed": "Solo il membro che ha avviato questa esecuzione, il proprietario della sessione o un gestore del workspace può interromperla."
+    "stopNotAllowed": "Solo il membro che ha avviato questa esecuzione, il proprietario della sessione o un gestore del workspace può interromperla.",
+    "turnSources_one": "{{count}} fonte",
+    "turnSources_other": "{{count}} fonti"
   },
   "genui": {
     "call": "Chiama",
@@ -1397,6 +1399,16 @@
     "saving": "Salvataggio…",
     "openError": "Impossibile aprire questo artefatto",
     "more": "Azioni dell’artefatto",
-    "unavailable": "Gli artefatti non sono disponibili in questo workspace"
+    "unavailable": "Gli artefatti non sono disponibili in questo workspace",
+    "moveToFolder": "Sposta nella cartella",
+    "folderRoot": "Nessuna cartella",
+    "movedToFolder": "Spostato in {{name}}",
+    "moveFailed": "Impossibile spostare l’artefatto",
+    "emptyFolder": "Nessun artefatto in questa cartella",
+    "emptyUnfiled": "Nessun artefatto senza cartella",
+    "askAgent": "Chiedi all’IA",
+    "askAgentRemove": "Rimuovi {{title}}",
+    "askAgentLoadError": "Impossibile allegare «{{title}}». Toccalo per riprovare o rimuovilo.",
+    "askAgentLoading": "«{{title}}» è ancora in allegato. Invia di nuovo tra un attimo."
   }
 }

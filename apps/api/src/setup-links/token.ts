@@ -37,11 +37,18 @@ export interface SecretFieldSpec {
   name: string;
   label?: string;
   description?: string;
+  /** `browser` scope only: the hosts this website login may be typed on. The
+   *  form shows them; the submit stores them as the login's site list. */
+  sites?: string[];
 }
 
 import type { ConnectorConnectOwner } from '../projects/lib/connection-access';
 
-export type SecretScope = 'runtime' | 'connector';
+/** `runtime`: an env var. `connector`: server-side for a connector.
+ *  `browser`: a website login (`projects/lib/browser-logins.ts`).
+ *  `provider`: a model provider key for the LLM gateway, saved as a provider
+ *  key of the workspace (Models → Providers), never in a sandbox env. */
+export type SecretScope = 'runtime' | 'connector' | 'browser' | 'provider';
 
 interface BasePayload {
   exp: number;

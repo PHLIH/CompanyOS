@@ -6,8 +6,10 @@ import { type ConnectorCatalogItem, type ConnectorSurfaceVariant, createConnecto
 import { fallbackIconSource } from './connector-icon';
 import {
   KORTIX_APPS,
+  mcpAppCatalogItem,
   MCP_APPS,
   availableMcpApps,
+  mcpAppAvailable,
   kortixClientApplication,
   catalogDegraded,
   composioCatalogItem,
@@ -44,6 +46,12 @@ describe('the Kortix MCP app catalogue', () => {
       ...KORTIX_APPS.flatMap((entry) => (entry.icon ? [entry.icon.split('/').pop()!] : [])),
     ]);
     expect(readdirSync(ICONS).filter((file) => !listed.has(file))).toEqual([]);
+  });
+
+  test('an app whose vendor refuses Kortix sign-in (Figma) is not available, so it is neither listed nor a move target', () => {
+    const figma = MCP_APPS.find((app) => app.slug === 'figma')!;
+    expect(mcpAppAvailable(figma)).toBe(false);
+    expect(availableMcpApps().some((app) => app.slug === 'figma')).toBe(false);
   });
 
   test('an app on a Kortix client is listed only when that client is configured', () => {
@@ -483,5 +491,18 @@ describe('X: one-click sign-in with Kortix’s own X client', () => {
     expect(requests[1]?.body.get('refresh_token')).toBe('refresh-1');
     expect(requests[1]?.body.has('client_secret')).toBe(false);
     expect(JSON.parse(refreshed.updatedValue ?? '{}').token.refresh_token).toBe('refresh-2');
+  });
+});
+
+// My Kortix must name what a sign-in asks for before the person says yes; it can only read it here.
+describe('sign-in access in plain words', () => {
+  test('every app that asks Kortix\'s client for scopes says what they let agents do, and the catalogue carries it', () => {
+    const scoped = MCP_APPS.filter((app) => app.auth.kind === 'kortix_client' && app.auth.scopes.length > 0);
+    expect(scoped.length).toBeGreaterThan(5);
+    for (const app of scoped) expect(app.access, app.slug).toMatch(/^[A-Z].+\.$/);
+    const gmail = MCP_APPS.find((app) => app.slug === 'gmail')!;
+    expect(mcpAppCatalogItem(gmail).access).toContain('send');
+    const linear = MCP_APPS.find((app) => app.slug === 'linear')!;
+    expect(mcpAppCatalogItem(linear).access).toBeUndefined();
   });
 });

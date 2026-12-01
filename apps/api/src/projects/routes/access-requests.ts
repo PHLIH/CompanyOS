@@ -72,10 +72,10 @@ export function registerAccessRequestsRoutes(): void {
       responses: {
           200: json(z.any(), 'Existing access request or access state'),
           201: json(z.any(), 'Access request created'),
-          ...errors(404),
+          ...errors(404, 429),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const userId = c.get('userId') as string;
     const requesterEmail = ((c.get('userEmail') as string | undefined) ?? '').trim().toLowerCase();
@@ -172,10 +172,10 @@ export function registerAccessRequestsRoutes(): void {
         },
       responses: {
           200: json(z.any(), 'Pending access requests'),
-          ...errors(404),
+          ...errors(404, 429),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     // Floor is 'read' (project membership); the real gate is the members.manage
     // leaf below, so a custom role granting ONLY members.manage (no project.write)
@@ -218,7 +218,7 @@ export function registerAccessRequestsRoutes(): void {
           ...errors(400, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const requestId = c.req.param('requestId');
     const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -311,7 +311,7 @@ export function registerAccessRequestsRoutes(): void {
           ...errors(404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const requestId = c.req.param('requestId');
     const loaded = await loadProjectForUser(c, projectId, 'read');

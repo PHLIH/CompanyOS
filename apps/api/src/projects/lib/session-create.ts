@@ -1,3 +1,4 @@
+import type { EnvironmentNetwork } from '@kortix/shared/sandbox';
 import { copySessionLog, withForkAttachmentCleanup } from '../session-log-fork';
 import { platformDefaultModelId } from '../../llm-gateway/models/served-managed-models';
 import { servableProjectCatalog } from '../../llm-gateway/models/servable-catalog';
@@ -36,7 +37,12 @@ import { selectProvider } from '../../platform/services/provider-balancer';
 import { ProvisionTimeline } from '../../platform/services/provision-timeline';
 import { provisionSessionSandbox } from '../../platform/services/session-sandbox';
 import { resolveSessionPlacement } from '../../platform/services/sandbox-region';
-import { startWorkspaceVolume, WORKSPACE_VOLUME_SESSION_KEY, type WorkspaceVolume } from '../../platform/services/workspace-volume';
+import {
+  startWorkspaceVolume,
+  WORKSPACE_VOLUME_SESSION_KEY,
+  workspaceCacheNamespace,
+  type WorkspaceVolume,
+} from '../../platform/services/workspace-volume';
 
 
 import { db } from '../../shared/db';
@@ -49,7 +55,7 @@ import {
   projectRequiresDeclaredAgents,
   resolveGovernedAgentGrant,
   sandboxFromLoadedAgents,
-  agentGrantAllowsRepository,
+  networkFromLoadedAgents,
 } from '../agents';
 import { convertPendingPromptToInboxRow } from '../session-lifecycle/pending-prompt';
 
@@ -68,8 +74,10 @@ import {
 import { type ProjectRow, type ProjectSessionRow, type RequestAuditContext, normalizeString } from './serializers';
 import { normalizeJsonObject } from '../../shared/json';
 import { isUuid } from '../../shared/validate';
+import { agentRunsProgram } from '../agents/program';
 import {
   canonicalConnectorAlias,
+  isSessionChannelConnector,
   parseSessionConnectorBindings,
   sessionConnectorBindingsRequirePrivateVisibility,
   validateSessionConnectorBindings,
@@ -92,12 +100,16 @@ import { projectSessionMetadataMerge } from './session-metadata-merge';
 import { transitionSession } from '../session-lifecycle/status-transitions';
 import { mergeSessionSandboxEnv, parseSessionRuntimeContext, reservedRuntimeContextRefusal } from './session-runtime-context';
 import { resolveFeatureFlag } from '../../feature-flags/registry';
+import { AGENT_CHAT_CONTEXT_KEY, startsAgentChat } from './agent-directory';
 import { FRONT_THREAD_CONTEXT_KEY, FRONT_THREAD_METADATA_KEY, sessionIsFrontThread, sessionSpaceAgents, spaceRosterAllows, startsFrontThread } from './front-thread';
 import { SPACE_WATCHER_SOURCE, WATCHER_CONTEXT_KEY } from './space-watch/keys';
 import { resolveMyKortixSandbox } from './my-kortix-agent';
 import { spaceAccessFor } from '../../shared/space-access';
 import { FIRST_PROMPT_MAX_CHARS, SPACE_NOT_FOUND, ensureDefaultSpace, findForkSourceSpace, forkSourceVisibility, findLiveChannel, findSessionSpace, inheritedPrivateSpace, spaceSessionVisibility } from './project-spaces';
 import { liveTriggerSpace, triggerRunSpace } from './trigger-space';
+import { findSessionGroup } from './session-groups';
+import { canSeeGroup, groupMemberIds } from '../../shared/session-group-access';
+import { groupViewerFor, privateSpaceCreateSharing, privateSpaceOfSession, SPACE_SESSION_PRIVATE } from './session-group-viewer';
 
 import {
 } from '../../git-proxy/project-snapshot';
@@ -105,7 +117,7 @@ import {
 import { buildSessionSandboxEnvVars } from './session-sandbox-env-build';
 import { sandboxCallbackUnreachableReason, sandboxCallbackDeadTunnelReason } from './session-callback-probe';
 import type { Actor } from '../../iam/actor';
-import { launcherMayReadRepository } from './launcher-repository-access';
+import { repositoryAccessFor } from './session-repository-access';
 import { loadVisibleSession, sessionIsTombstoned } from './session-visibility';
 import { HUMAN_SESSION_SURFACES } from './session-surface';
 import { isWorkflowRunnerContext, sessionIsWorkflowRunner } from './workflow-runner';
@@ -125,6 +137,7 @@ import { surfaceSessionIdOf } from './session-asks';
 import { childSessionLimitRefusal } from './child-session-limit';
 import type { SessionInvocationSource } from '../session-lifecycle/types';
 import { captureProductEvent } from '../../shared/product-analytics';
+import type { AnalyticsSource } from '../../middleware/analytics-source';
 /** Every status a failed create answers with. Routes that create a session
  *  declare these, so the published spec lists them. */
 export const SESSION_CREATE_ERROR_STATUSES = [400, 402, 403, 404, 409, 429, 500, 503] as const;
@@ -373,6 +386,51 @@ export async function resolveRequestedSessionSpace(input: CreateProjectSessionIn
     ? await forkSourceVisibility(project.projectId, body.fork_from_session_id)
     : null;
   return { filed: true, spaceId: space.spaceId, visibility: spaceSessionVisibility(space.kind, sourceVisibility) };
+}
+
+/**
+ * `session_groups` on: the space (session group) a person's own top-level
+ * create names (`group_id`), checked; a fork with none named keeps its
+ * source's space only when the caller sees that space. A session another
+ * session starts is never filed: it reads its parent's space
+ * (`sessionGroupOf`). Flag off, or `null`: no space. An id that is not a group
+ * of this project, or one the caller does not see: 404 `group_not_found`.
+ */
+export async function resolveRequestedSessionGroup(
+  input: CreateProjectSessionInput,
+): Promise<SessionCreateStep<{ groupId: string | null; privateGroup?: boolean }>> {
+  const { project, body } = input;
+  if (!resolveFeatureFlag(project.metadata, 'session_groups')) return { groupId: null };
+  const parentId = input.callerSessionId ?? (typeof body.parent_session_id === 'string' && body.parent_session_id.length > 0 ? body.parent_session_id : null);
+  // A child is never filed itself: it reads its parent's Space, and inherits its rule (private stays private).
+  if (parentId) return { groupId: null, privateGroup: (await privateSpaceOfSession(project.projectId, parentId)) !== null };
+  if (body.group_id === null) return { groupId: null };
+  if (body.group_id === undefined) {
+    if (typeof body.fork_from_session_id !== 'string') return { groupId: null };
+    const [source] = await db
+      .select({ groupId: projectSessions.groupId })
+      .from(projectSessions)
+      .where(and(eq(projectSessions.projectId, project.projectId), eq(projectSessions.sessionId, body.fork_from_session_id)))
+      .limit(1);
+    // A space shares its Files folder read-write with every session in it. A
+    // fork of a session someone shared with you, from a space that is not
+    // shared with you, lands outside that space.
+    const forked = source?.groupId ? await visibleGroup(input, source.groupId) : null;
+    return { groupId: forked?.groupId ?? null, privateGroup: forked?.visibility === 'private' };
+  }
+  const group = typeof body.group_id === 'string' && isUuid(body.group_id) ? await visibleGroup(input, body.group_id) : null;
+  // A private group says nothing to someone it is not shared with: the same 404.
+  if (!group) return { error: { status: 404, body: { error: 'No such space in this workspace.', code: 'group_not_found' } } };
+  return { groupId: group.groupId, privateGroup: group.visibility === 'private' };
+}
+
+/** The group when it is a group of this project that the caller sees; else null. */
+async function visibleGroup(input: CreateProjectSessionInput, groupId: string): Promise<{ groupId: string; visibility: string } | null> {
+  const { project } = input;
+  const group = await findSessionGroup(project.projectId, groupId);
+  if (!group || !input.userId) return null;
+  const members = (await groupMemberIds([group.groupId])).get(group.groupId) ?? [];
+  return canSeeGroup(group, members, await groupViewerFor(input.userId, project.accountId)) ? { groupId: group.groupId, visibility: group.visibility } : null;
 }
 
 /** The session's sharing: explicit, or inherited from the spawning session. */
@@ -660,7 +718,7 @@ async function resolveSessionAgent(params: {
         error: {
           status: 400,
           body: {
-            error: `"${agentName}" is not an agent of this space. Pick one of: ${check.roster.join(', ')}.`,
+            error: `"${agentName}" is not an agent of this channel. Pick one of: ${check.roster.join(', ')}.`,
             code: 'AGENT_NOT_IN_SPACE',
             roster: check.roster,
           },
@@ -708,13 +766,20 @@ async function resolveSessionAgent(params: {
   }
   // Whether this session's box may receive repository bytes (the full config
   // release, every agent's compiled config, the project image) and use the
-  // repository routes. Decided by grants, never by kortix.yaml: the agent's
-  // grant must allow `project.gitops.read` and the launching person must hold
+  // repository routes. Decided by grants: the agent's grant must allow
+  // `project.gitops.read` and the launching person must hold
   // `project.file.read`. A service account is governed by its own grant alone.
-  const repositoryAccess =
-    agentGrantAllowsRepository(agentName, loadedAgents) &&
-    (input.requestingPrincipalType === 'service_account' ||
-      (await launcherMayReadRepository(input.userId, project.accountId, projectId)));
+  // The same rule runs again when the grant changes (session-repository-access.ts).
+  const repositoryAccess = await repositoryAccessFor({
+    agentName,
+    loadedAgents,
+    launcher:
+      input.requestingPrincipalType === 'service_account'
+        ? { kind: 'service_account' }
+        : { kind: 'person', userId: input.userId },
+    accountId: project.accountId,
+    projectId,
+  });
 
   return { loadedAgents, projectDefaultAgent, agentName, platformMetaAgent, repositoryAccess, myKortixColleague };
 }
@@ -874,10 +939,14 @@ async function resolveSessionModel(params: {
 > {
   const { input, accountId, projectId, agentName, loadedAgents, visibility, origin } = params;
   const { project, userId, body } = input;
-  const freeModelsOnly = !(await accountMayUseManagedModels(accountId));
   // The key selection this session starts with: the caller's, else none, and
   // the gateway uses every key the session may use when it runs.
   const providerSecretPools = body.provider_secret_pools as Record<string, string[]> | undefined;
+  // A program agent runs its command for each turn and never calls a model: it
+  // pins none, a requested model is ignored, and no catalog refuses it.
+  const spec = loadedAgents.specs.find((candidate) => candidate.name === agentName);
+  if (agentRunsProgram(spec, project.metadata)) return { providerSecretPools, sessionModel: null, sessionModelSource: null };
+  const freeModelsOnly = !(await accountMayUseManagedModels(accountId));
   // Whose personal keys the gateway will use for this session (spec 2026-09-22
   // §2.3): a private session's person, nobody for a shared or unattended one.
   // Every model check below uses it, so a model reached only through one
@@ -1034,8 +1103,10 @@ async function validateSessionConnectorsForAgent(params: {
   const { input, accountId, projectId, agentName, loadedAgents, parsedConnectorBindings, visibility } = params;
   const { userId } = input;
   // Every connector this session binds explicitly must be granted to the
-  // session's agent. Nothing is required any more: an unconnected connector no
-  // longer refuses the create, it denies at the call with a connect link.
+  // session's agent, except the connector of the channel that creates it (an
+  // email thread binds its inbox): an agent with `connectors: none` still
+  // answers on its channel. Nothing is required any more: an unconnected
+  // connector no longer refuses the create, it denies at the call with a connect link.
   const grantCheckAliases = new Set<string>(
     parsedConnectorBindings.bindings ? Object.keys(parsedConnectorBindings.bindings) : [],
   );
@@ -1043,7 +1114,10 @@ async function validateSessionConnectorsForAgent(params: {
   if (grantCheckAliases.size > 0) {
     loadedAgentGrant = grantFromLoadedAgents(agentName, loadedAgents);
     for (const alias of grantCheckAliases) {
-      if (!agentMayUseConnector(loadedAgentGrant, canonicalConnectorAlias(alias))) {
+      if (
+        !agentMayUseConnector(loadedAgentGrant, canonicalConnectorAlias(alias)) &&
+        !(await isSessionChannelConnector(projectId, alias, input.metadata?.source))
+      ) {
         return {
           error: {
             status: 403,
@@ -1104,6 +1178,7 @@ async function resolveSessionSandboxPlacement(params: {
     sandboxSlug: string;
     providerLocked: boolean;
     providerName: SandboxProviderName;
+    network: EnvironmentNetwork | null;
   }>
 > {
   const { project, body, agentName, loadedAgents, platformMetaAgent } = params;
@@ -1161,7 +1236,9 @@ async function resolveSessionSandboxPlacement(params: {
   const providerName: SandboxProviderName = providerLocked
     ? (picked as { provider: string }).provider as SandboxProviderName
     : await selectProvider();
-  return { sandboxSlug, providerLocked, providerName };
+  // The agent's environment network. My Kortix runs on its own sandbox with open internet.
+  const network = platformMetaAgent ? null : networkFromLoadedAgents(agentName, loadedAgents);
+  return { sandboxSlug, providerLocked, providerName, network };
 }
 
 /** A non-default sandbox template must exist in the project before the session row does. */
@@ -1471,6 +1548,7 @@ async function insertSessionAndBindings(
     pendingPromptConversion: PendingPromptConversion | null;
     inheritedGrants: SecretGrant[];
     spaceId: string | null;
+    groupId: string | null;
     /** A person's allow of this colleague's access, used once here (colleague-access.ts). */
     colleagueAccessAllowId: string | null;
   },
@@ -1497,6 +1575,7 @@ async function insertSessionAndBindings(
     pendingPromptConversion,
     inheritedGrants,
     spaceId,
+    groupId,
     colleagueAccessAllowId,
   } = params;
   const { userId, body } = input;
@@ -1522,6 +1601,7 @@ async function insertSessionAndBindings(
       origin,
       parentSessionId: parentSession?.sessionId ?? SessionCreateInputSchema.shape.parent_session_id.parse(body.parent_session_id) ?? null,
       spaceId,
+      groupId,
       initiatorType: initiator.type,
       initiatorId: initiator.id,
       secretsAllowlist,
@@ -1661,6 +1741,7 @@ async function provisionCreatedSession(params: {
   providerLocked: boolean;
   initialTurn: ReturnType<typeof prepareInitialSandboxTurn> | null;
   sandboxSlug: string;
+  network: EnvironmentNetwork | null;
 }): Promise<void> {
   const {
     input,
@@ -1676,6 +1757,7 @@ async function provisionCreatedSession(params: {
     providerLocked,
     initialTurn,
     sandboxSlug,
+    network,
   } = params;
   const { project, userId, body } = input;
   const tl = new ProvisionTimeline(sessionId, 'session-create');
@@ -1755,6 +1837,7 @@ async function provisionCreatedSession(params: {
       resolveGitProject: async () => projectWithGitAuthPromise,
       baseRef,
       sandboxSlug,
+      network,
     });
 
     // provisionSessionSandbox returns once its row is inserted; provider
@@ -1784,6 +1867,17 @@ async function provisionCreatedSession(params: {
     // doesn't sit on a ⏳ until the 30-min GC. No-op for non-channel sessions.
     notifySessionProvisioningFailed(sessionId, message);
   }
+}
+
+/**
+ * The `source` of a create's product events: the client the request named
+ * (`desktop` included), else the invocation source in the analytics names
+ * (the web app's `ui` is `web`).
+ */
+function createEventSource(analyticsSource: AnalyticsSource | undefined, invocationSource: unknown): string | null {
+  if (analyticsSource) return analyticsSource;
+  if (invocationSource === 'ui') return 'web';
+  return typeof invocationSource === 'string' ? invocationSource : null;
 }
 
 export async function createProjectSession(input: {
@@ -1824,6 +1918,8 @@ export async function createProjectSession(input: {
   /** The request-time capability verdict for operator-managed (non-member)
    * connections. Personal connections ignore this and remain owner-only. */
   mayManageSystemConnections?: boolean;
+  /** The client that asked, for the product events (`CreateSessionCommand.analyticsSource`). */
+  analyticsSource?: AnalyticsSource;
 }): Promise<{
   row?: ProjectSessionRow;
   error?: SessionCreateError;
@@ -1854,11 +1950,19 @@ export async function createProjectSession(input: {
   const sandboxRegion = await resolveSessionPlacement(projectId, project.metadata);
   const workspaceVolume = startWorkspaceVolume({
     sessionId: identity.sessionId,
-    projectMetadata: project.metadata,
     location: sandboxRegion.location,
+    // Flag `platinum_cache`: the volume starts as the project's newest saved workspace.
+    cacheNamespace: resolveFeatureFlag(project.metadata, 'platinum_cache') ? workspaceCacheNamespace(projectId) : undefined,
   });
   const requestedSpace = await resolveRequestedSessionSpace(input);
   if (requestedSpace.error) return { error: requestedSpace.error };
+  const requestedGroup = await resolveRequestedSessionGroup(input);
+  if (requestedGroup.error) return { error: requestedGroup.error };
+  // A session of a private Space, or a child of a session in one, is private to its owner
+  // (`SPACE_SESSION_PRIVATE`): with no sharing asked for it is made private; one asked or implied (a channel thread) beyond private is refused.
+  const spaceRule = privateSpaceCreateSharing(!!requestedGroup.privateGroup, input.visibility ?? requestedSpace.visibility ?? null);
+  if (spaceRule === 'refuse') return { error: { status: 409, body: SPACE_SESSION_PRIVATE } };
+  if (spaceRule === 'private') input = { ...input, visibility: 'private' };
   // A space decides the sharing unless the caller set it explicitly; a private one (a DM, a fork of a private session) always does.
   const { parentSession, visibility, inheritedGrants } = await resolveSessionSharing(
     requestedSpace.visibility && (input.visibility === undefined || requestedSpace.visibility === 'private')
@@ -1972,7 +2076,7 @@ export async function createProjectSession(input: {
   });
   if (placement.error) return { error: placement.error };
   let { sandboxSlug } = placement;
-  const { providerLocked, providerName } = placement;
+  const { providerLocked, providerName, network } = placement;
 
   const callbackUnreachable =
     sandboxCallbackUnreachableReason() ?? (await sandboxCallbackDeadTunnelReason());
@@ -2010,7 +2114,7 @@ export async function createProjectSession(input: {
           project_id: projectId,
           reason: String((billingCheck.error.body as { code?: unknown }).code ?? 'unknown'),
           where: 'session_create',
-          source: createSource === 'ui' ? 'web' : createSource,
+          source: createEventSource(input.analyticsSource, createSource),
         },
       });
     }
@@ -2071,11 +2175,23 @@ export async function createProjectSession(input: {
   const sessionMetadata = front ? { ...metadata, [FRONT_THREAD_METADATA_KEY]: true } : metadata;
   // A space's watcher (flag `spaces_proactive`, space-watch/): only the API's own create sets this source.
   const watcher = (input.metadata as Record<string, unknown> | undefined)?.source === SPACE_WATCHER_SOURCE;
+  // A thread of a person's chat with an agent (`channels`): server-side state alone marks it.
+  const agentChat = !front && !watcher
+    ? await startsAgentChat({
+        projectMetadata: project.metadata,
+        spaceId,
+        agentName,
+        callerSessionId: input.callerSessionId,
+        parentSessionId: typeof body.parent_session_id === 'string' ? body.parent_session_id : null,
+      })
+    : false;
   const runtimeContext = front
     ? { ...parsedRuntimeContext.context, [FRONT_THREAD_CONTEXT_KEY]: true }
     : watcher
       ? { ...parsedRuntimeContext.context, [WATCHER_CONTEXT_KEY]: true }
-      : parsedRuntimeContext.context;
+      : agentChat
+        ? { ...parsedRuntimeContext.context, [AGENT_CHAT_CONTEXT_KEY]: true }
+        : parsedRuntimeContext.context;
 
   let sessionRow: ProjectSessionRow | null = null;
   try {
@@ -2100,6 +2216,7 @@ export async function createProjectSession(input: {
         pendingPromptConversion,
         inheritedGrants,
         spaceId,
+        groupId: requestedGroup.groupId,
         colleagueAccessAllowId,
       },
       runtimeContext,
@@ -2150,8 +2267,7 @@ export async function createProjectSession(input: {
       properties: {
         project_id: projectId,
         session_id: sessionId,
-        // The analytics surface names: the web app's `ui` is `web`.
-        source: source === 'ui' ? 'web' : typeof source === 'string' ? source : null,
+        source: createEventSource(input.analyticsSource, source),
         with_prompt: Boolean(body.pending_prompt ?? body.initial_prompt),
       },
     });
@@ -2172,7 +2288,7 @@ export async function createProjectSession(input: {
           session_id: sessionId,
           model: promptModelRef(pendingModel) ?? sessionModel ?? 'default',
           attachment_count: parts.filter((part) => part.type === 'file').length,
-          source: source === 'ui' ? 'web' : typeof source === 'string' ? source : null,
+          source: createEventSource(input.analyticsSource, source),
           at_create: true,
         },
       });
@@ -2208,6 +2324,7 @@ export async function createProjectSession(input: {
     providerLocked,
     initialTurn,
     sandboxSlug,
+    network,
   });
 
   return {

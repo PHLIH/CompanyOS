@@ -17,8 +17,8 @@ export interface TriggerRuntimeCatalogStore {
 
 /**
  * Drop every pinned session id that is not a session of this project. The
- * runtime catalog then never names a foreign session, and a later fire takes
- * the trigger's own reuse/create path.
+ * runtime catalog then never names a foreign session, and a later fire of the
+ * pinned trigger fails with the reason (trigger-fire.ts pinnedSessionRefusal).
  */
 async function withProjectPins(
   projectId: string,

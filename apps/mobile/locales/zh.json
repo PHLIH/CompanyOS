@@ -1200,7 +1200,9 @@
     "archivedView": "已归档",
     "archivedEmpty": "你归档的会话将显示在这里。",
     "stoppedBy": "由 {{name}} 停止",
-    "stopNotAllowed": "只有发起此次运行的成员、会话所有者或工作区管理者可以停止它。"
+    "stopNotAllowed": "只有发起此次运行的成员、会话所有者或工作区管理者可以停止它。",
+    "turnSources_one": "{{count}} 个来源",
+    "turnSources_other": "{{count}} 个来源"
   },
   "genui": {
     "call": "致电",
@@ -1392,6 +1394,16 @@
     "saving": "正在保存…",
     "openError": "无法打开此工件",
     "more": "工件操作",
-    "unavailable": "此工作区不提供工件"
+    "unavailable": "此工作区不提供工件",
+    "moveToFolder": "移至文件夹",
+    "folderRoot": "无文件夹",
+    "movedToFolder": "已移动到 {{name}}",
+    "moveFailed": "无法移动产物",
+    "emptyFolder": "此文件夹中没有作品",
+    "emptyUnfiled": "没有未归档的产物",
+    "askAgent": "询问 AI",
+    "askAgentRemove": "移除 {{title}}",
+    "askAgentLoadError": "无法附加“{{title}}”。点按重试，或将其移除。",
+    "askAgentLoading": "“{{title}}”仍在附加中。请稍后再发送。"
   }
 }

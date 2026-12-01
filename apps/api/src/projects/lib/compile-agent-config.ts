@@ -46,6 +46,8 @@ import {
   AGENT_RUN_TIMEOUT_DEFAULT_SECONDS,
   AGENT_RUN_TIMEOUT_MAX_SECONDS,
   parseDurationSeconds,
+  type EnvironmentV3,
+  resolveAgentEnvironment,
 } from '@kortix/manifest-schema';
 import {
   isRepoFileNotFoundError,
@@ -84,6 +86,14 @@ export class CompileAgentConfigError extends Error {
   ) {
     super(message);
     this.name = 'CompileAgentConfigError';
+  }
+}
+
+/** The prompt files of one compile hold more than the caller's `maxPromptChars`. */
+export class PromptFilesTooLargeError extends Error {
+  constructor(readonly limit: number) {
+    super(`the prompt files of kortix.yaml hold more than ${limit} characters in all`);
+    this.name = 'PromptFilesTooLargeError';
   }
 }
 
@@ -323,6 +333,8 @@ function compileManifest(
       subagents: subagentUniverse(blocks, name),
       extensions: Object.keys(extensions),
     });
+    const network = compiledNetwork(manifest, name);
+    if (network && !agent[name]!.disable) agent[name]!.network = network;
   }
   if (selected !== undefined && agent[selected]?.disable) {
     throw new CompileAgentConfigError(`Agent "${selected}" is off. ${manifestIssueSummary(issues.filter((i) => i.severity === 'error' && !i.unknownKey && i.path.startsWith(`agents.${selected}.`)))}`, selected);
@@ -373,6 +385,14 @@ function compileManifest(
       ? { manifest_issues: reportedManifestIssues(issues.filter((i) => i.severity === 'error')) }
       : {}),
   };
+}
+
+/** The agent's environment network as the daemon tells it (`CompiledAgent.network`); undefined for open internet. */
+function compiledNetwork(manifest: Record<string, unknown>, name: string): CompiledAgent['network'] {
+  const resolved = resolveAgentEnvironment(manifest, name);
+  const network = resolved?.environment.network;
+  if (!resolved || !network || (network.allow === undefined && network.deny === undefined)) return undefined;
+  return { environment: resolved.name, ...(network.allow !== undefined ? { allow: network.allow } : {}), ...(network.deny !== undefined ? { deny: network.deny } : {}) };
 }
 
 /** One agent block. An agent that is off compiles to `disable` alone: nothing else of it runs. */
@@ -443,11 +463,25 @@ export function agentConfigEtag(compiled: string | null | undefined): string | n
 }
 
 /** The agent a session runs: `default` (or none) means `default_agent`. */
-function manifestAgentBlock(manifest: Record<string, unknown>, agentName?: string | null): AgentBlockV3 | undefined {
+/** The concrete agent name: `default` and none are the session layer's "no agent chosen" (sessions.ts), like the runtime's. */
+function manifestAgentName(manifest: Record<string, unknown>, agentName?: string | null): string {
   const requested = agentName?.trim();
-  // `default` is the session layer's "no agent chosen" (sessions.ts), like the runtime's.
-  const name = requested && requested !== 'default' ? requested : typeof manifest.default_agent === 'string' ? manifest.default_agent : '';
-  return mapOf<AgentBlockV3>(manifest.agents)[name];
+  return requested && requested !== 'default' ? requested : typeof manifest.default_agent === 'string' ? manifest.default_agent : '';
+}
+
+function manifestAgentBlock(manifest: Record<string, unknown>, agentName?: string | null): AgentBlockV3 | undefined {
+  return mapOf<AgentBlockV3>(manifest.agents)[manifestAgentName(manifest, agentName)];
+}
+
+/**
+ * The environment the session agent runs in: its `environment`, else
+ * `default_environment`. Null: the Kortix image with open internet. No agent
+ * name (or `default`) means `default_agent`.
+ */
+export function manifestAgentEnvironment(raw: unknown, agentName?: string | null): { name: string; environment: EnvironmentV3 } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const manifest = raw as Record<string, unknown>;
+  return resolveAgentEnvironment(manifest, manifestAgentName(manifest, agentName));
 }
 
 /**
@@ -491,16 +525,15 @@ export interface SessionWorkspaceSetup {
 }
 
 /**
- * The session agent's `workspace: { repos, setup }`, normalized (a repo's path defaults to
- * `/workspace`). Null when it declares neither: nothing is cloned and nothing runs. The
- * validator already refused a bad shape; anything it let through that is not a string is
- * dropped here rather than sent to the box.
+ * The `repos` and `setup` of the session agent's environment, normalized (a repo's path
+ * defaults to `/workspace`). Null when it declares neither: nothing is cloned and nothing
+ * runs. The validator already refused a bad shape; anything it let through that is not a
+ * string is dropped here rather than sent to the box.
  */
 export function manifestWorkspaceSetup(raw: unknown, agentName?: string | null): SessionWorkspaceSetup | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const workspace = (manifestAgentBlock(raw as Record<string, unknown>, agentName) as { workspace?: unknown } | undefined)?.workspace;
-  if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace)) return null;
-  const { repos, setup } = workspace as { repos?: unknown; setup?: unknown };
+  const environment = manifestAgentEnvironment(raw, agentName)?.environment;
+  if (!environment) return null;
+  const { repos, setup } = environment as { repos?: unknown; setup?: unknown };
   const normalizedRepos = (Array.isArray(repos) ? repos : []).flatMap((repo) => {
     if (!repo || typeof repo !== 'object') return [];
     const { path, sparse } = repo as { path?: unknown; sparse?: unknown };
@@ -562,7 +595,16 @@ interface CompileReadOptions {
    * 60s TTL. Omitted keeps the plain TTL behavior.
    */
   forceRefresh?: MirrorRefresh;
+  /**
+   * The characters every prompt file of one compile may hold in all. Past it
+   * the compile throws `PromptFilesTooLargeError` before it reads more, and
+   * compiles nothing. Omitted: no bound but each file's own.
+   */
+  maxPromptChars?: number;
 }
+
+/** Prompt files read at once under `maxPromptChars`: at most this many files past the bound are held. */
+const BOUNDED_PROMPT_READS = 8;
 
 /**
  * Compiled configs by the commit they were compiled from. A commit never
@@ -628,9 +670,17 @@ export function __setCompiledAtCommitBudgetForTests(bytes: number): void {
 /**
  * Every prompt file the manifest names (agents and commands), read at `ref`.
  * A missing file is left out (the compile turns its agent off and names the
- * file in `manifest_issues`); any other read failure throws.
+ * file in `manifest_issues`); any other read failure throws. Past
+ * `maxPromptChars` in all: `PromptFilesTooLargeError`, and no file is read
+ * after.
  */
-async function readPromptFiles(project: GitBackedProject, raw: Record<string, unknown>, ref: string, overlay: Record<string, string> = {}): Promise<Record<string, string>> {
+async function readPromptFiles(
+  project: GitBackedProject,
+  raw: Record<string, unknown>,
+  ref: string,
+  overlay: Record<string, string> = {},
+  maxPromptChars = Infinity,
+): Promise<Record<string, string>> {
   const paths = new Set<string>();
   for (const block of [...Object.values(mapOf<{ prompt_file?: unknown }>(raw.agents)), ...Object.values(mapOf<{ prompt_file?: unknown }>(raw.commands))]) {
     if (typeof block?.prompt_file === 'string' && safeAgentFile(block.prompt_file)) paths.add(block.prompt_file);
@@ -642,18 +692,31 @@ async function readPromptFiles(project: GitBackedProject, raw: Record<string, un
   // A converted legacy file (in the overlay) reads without the repo.
   await prefetchRepoFiles(project, [...paths].filter((path) => overlay[path] === undefined), ref);
   const files: Record<string, string> = {};
-  await Promise.all([...paths].map(async (path) => {
-    // A converted legacy file: the prompt without its frontmatter, or a command moved out of the harness folder.
-    if (overlay[path] !== undefined) {
-      files[path] = overlay[path];
-      return;
+  const queue = [...paths];
+  let chars = 0;
+  const readNext = async () => {
+    for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
+      // A converted legacy file: the prompt without its frontmatter, or a command moved out of the harness folder.
+      let text = overlay[path];
+      if (text === undefined) {
+        try {
+          text = await readRepoFile(project, path, ref);
+        } catch (err) {
+          if (!isRepoFileNotFoundError(err)) throw err;
+          continue;
+        }
+      }
+      chars += text.length;
+      if (chars > maxPromptChars) {
+        queue.length = 0;
+        throw new PromptFilesTooLargeError(maxPromptChars);
+      }
+      files[path] = text;
     }
-    try {
-      files[path] = await readRepoFile(project, path, ref);
-    } catch (err) {
-      if (!isRepoFileNotFoundError(err)) throw err;
-    }
-  }));
+  };
+  // Unbounded, every file is read at once, as before the bound existed.
+  const lanes = Number.isFinite(maxPromptChars) ? BOUNDED_PROMPT_READS : queue.length;
+  await Promise.all(Array.from({ length: Math.min(lanes, queue.length) }, readNext));
   return files;
 }
 
@@ -711,7 +774,7 @@ export async function resolveCompiledAgentConfigForSession(
   if (hit) return hit.compiled;
   // Every file is read at the commit the manifest came from: a sha read
   // needs no mirror fetch, and all files come from one commit.
-  const compiled = JSON.stringify(compileAgentConfig(read.usable, await readPromptFiles(project, read.usable, read.found.commit ?? ref, read.found.legacy?.overlay), [...read.issues]));
+  const compiled = JSON.stringify(compileAgentConfig(read.usable, await readPromptFiles(project, read.usable, read.found.commit ?? ref, read.found.legacy?.overlay, options.maxPromptChars), [...read.issues]));
   rememberCompiled(key, { raw: read.usable, compiled });
   return compiled;
 }
@@ -750,7 +813,7 @@ export async function resolveSelectedAgentConfigForSession(
   const hit = compiledAt(key);
   if (hit?.compiled) return hit.compiled;
   // Read at the manifest's own commit, as the full compile does.
-  const compiled = JSON.stringify(compileSelectedAgentConfig(read.usable, agentName, await readPromptFiles(project, read.usable, read.found.commit ?? ref, read.found.legacy?.overlay), [...read.issues]));
+  const compiled = JSON.stringify(compileSelectedAgentConfig(read.usable, agentName, await readPromptFiles(project, read.usable, read.found.commit ?? ref, read.found.legacy?.overlay, options.maxPromptChars), [...read.issues]));
   rememberCompiled(key, { raw: read.usable, compiled });
   return compiled;
 }

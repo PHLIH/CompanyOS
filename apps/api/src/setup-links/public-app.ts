@@ -27,6 +27,7 @@ import {
   type SessionWithheldSecrets,
 } from '../projects/lib/session-secret-reach';
 import { isValidSecretName, projectSecretsDeletedSince, writeSharedProjectSecret } from '../projects/secrets';
+import { browserLoginSavedPrompt, saveBrowserLoginsFromLink } from '../projects/surface';
 import { writeWorkspaceProviderKey } from '../secrets/llm-credential-move';
 import { clearSecretAudience, setSecretAudience } from '../projects/lib/secret-audience';
 import { resolveUserIdentities } from '../projects/lib/user-identity';
@@ -39,6 +40,7 @@ import { resolveSetupLink } from './token';
 import { secretLinkSuperseded } from './mint-secret-link';
 import { watchConnectorCompletion } from './connector-completion-watch';
 import { composioConfigured, composioToolkitLogo } from '../connectors/composio';
+import { connectorIconFor } from '../connectors/connector-icons-live';
 import { connectorConnectedPrompt, notifyConnectorSession } from '../connectors/notify-session';
 import { readJsonObject } from '../shared/http-body';
 import { rethrowDatabaseError } from '../shared/database-errors';
@@ -62,12 +64,18 @@ const SecretLinkErrors = errors(400, 404, 409, 410);
 const ConnectorLinkErrors = errors(400, 404, 409, 410, 501, 502);
 
 const SecretLinkSchema = z.object({
-  scope: z.enum(['runtime', 'connector']),
+  scope: z.enum(['runtime', 'connector', 'browser', 'provider']),
   kind: z.literal('secret'),
   project_name: z.string(),
   requester: z.object({ label: z.string().nullable() }).nullable(),
   fields: z.array(
-    z.object({ name: z.string(), label: z.string().nullable(), description: z.string().nullable() }),
+    z.object({
+      name: z.string(),
+      label: z.string().nullable(),
+      description: z.string().nullable(),
+      /** `browser` scope: the hosts this website login may be typed on. */
+      sites: z.array(z.string()).optional(),
+    }),
   ),
   expires_at: z.string(),
 });
@@ -235,15 +243,19 @@ setupLinksPublicApp.openapi(createRoute({
   }
 
   const requester = await linkRequester(resolved.projectId, resolved.payload.uid);
+  const isLogin = resolved.payload.scope === 'browser';
   return c.json({
     kind: 'secret' as const,
     scope: resolved.payload.scope,
     project_name: project.name,
-    requester: requester ? { label: requester.label } : null,
+    // A provider key is a workspace key (Models → Providers): it cannot be
+    // kept to the person who asked, so the form offers no audience.
+    requester: requester && resolved.payload.scope !== 'provider' ? { label: requester.label } : null,
     fields: resolved.payload.fields.map((f) => ({
       name: f.name,
       label: f.label ?? null,
       description: f.description ?? null,
+      ...(isLogin ? { sites: f.sites ?? [] } : {}),
     })),
     expires_at: new Date(resolved.payload.exp).toISOString(),
   });
@@ -258,7 +270,10 @@ setupLinksPublicApp.openapi(createRoute({
   request: {
     params: TokenParams,
     body: { content: { 'application/json': { schema: lenientBody({
-      values: z.record(z.string(), z.string()).openapi({ description: 'Values keyed by secret name.' }),
+      values: z.record(z.string(), z.string()).optional().openapi({ description: 'Values keyed by secret name.' }),
+      logins: z.record(z.string(), z.object({ username: z.string(), password: z.string() })).optional().openapi({
+        description: 'For a `browser` link: the website login keyed by its name.',
+      }),
       only_requester: z.boolean().optional().openapi({ description: 'Keep the values to the member who asked.' }),
     }) } } },
   },
@@ -306,6 +321,9 @@ setupLinksPublicApp.openapi(createRoute({
     if (payload.uid && !(await linkRequester(resolved.projectId, payload.uid))) {
       return c.json({ error: 'This link is no longer valid — ask the agent for a fresh one' }, 410);
     }
+    if (body?.only_requester === true && payload.scope === 'provider') {
+      return c.json({ error: 'A provider key is shared with the workspace; it cannot be kept to one person' }, 400);
+    }
     const requester = body?.only_requester === true ? await linkRequester(resolved.projectId, payload.uid) : null;
     if (body?.only_requester === true && !requester) {
       return c.json({ error: 'This link cannot keep the values to one person' }, 400);
@@ -315,6 +333,27 @@ setupLinksPublicApp.openapi(createRoute({
     // Single use per key, without a table: a key written after the link was
     // minted is spent. The shared (non-personal) row's updated_at is the marker.
     const mintedAt = new Date(payload.iat ?? payload.exp - 7 * 24 * 60 * 60_000);
+
+    // A website login: `{ username, password }` per name, stored for the
+    // sandbox browser only (projects/lib/browser-logins.ts).
+    if (payload.scope === 'browser') {
+      const logins = body?.logins && typeof body.logins === 'object' ? (body.logins as Record<string, unknown>) : {};
+      const outcome = await saveBrowserLoginsFromLink({
+        projectId: resolved.projectId,
+        fields: payload.fields,
+        logins,
+        requesterId: requester?.id ?? null,
+        accountId,
+        createdBy: payload.uid,
+        mintedAt,
+      });
+      if (!outcome.ok) return c.json({ error: outcome.error }, outcome.status);
+      if (outcome.saved.length === 0) {
+        if (outcome.spent > 0) return c.json({ error: 'This link was already used — ask the agent for a fresh one' }, 409);
+        return c.json({ error: 'Enter a username and a password' }, 400);
+      }
+      return { saved: outcome.saved, providerKeys: [] as Array<{ name: string; value: string }>, logins: true };
+    }
     let spent = 0;
     const saved: string[] = [];
     const providerKeys: Array<{ name: string; value: string }> = [];
@@ -325,6 +364,18 @@ setupLinksPublicApp.openapi(createRoute({
       if (!allowed.has(name) || !isValidSecretName(name)) continue;
       const value = typeof rawValue === 'string' ? rawValue : '';
       if (!value) continue;
+      const [login] = await db.select({ consumer: projectSecrets.consumer, strategy: projectSecrets.strategy, strategyLocked: projectSecrets.strategyLocked }).from(projectSecrets)
+        .where(and(
+          eq(projectSecrets.projectId, resolved.projectId),
+          eq(projectSecrets.identifier, name),
+          isNull(projectSecrets.ownerUserId),
+        )).limit(1);
+      if (login?.consumer === 'connector' && login.strategy === 'runtime' && login.strategyLocked) {
+        return c.json({ error: `${name} is an App-only credential and cannot be replaced through this link.` }, 409);
+      }
+      if (login?.consumer === 'browser') {
+        return c.json({ error: `${name} is a website login. Ask the agent for a login link instead.` }, 409);
+      }
       const [written] = await db.select({ id: projectSecrets.secretId }).from(projectSecrets)
         .where(and(
           eq(projectSecrets.projectId, resolved.projectId),
@@ -341,7 +392,9 @@ setupLinksPublicApp.openapi(createRoute({
           eq(projectSecrets.identifier, name),
           isNull(projectSecrets.ownerUserId),
         )).limit(1);
-      if (shared?.consumer === 'llm_gateway' && payload.uid) {
+      // A `provider` link (minted only for provider key names) and a value for
+      // an existing provider key both go to the named account.
+      if ((payload.scope === 'provider' || shared?.consumer === 'llm_gateway') && payload.uid) {
         // Single use, as for every key: a provider key is spent once its
         // named account was written after the link was minted.
         const [writtenNamed] = await db.select({ id: accountSecretResources.secretId }).from(accountSecretResources)
@@ -356,6 +409,8 @@ setupLinksPublicApp.openapi(createRoute({
         saved.push(name);
         continue;
       }
+      // A provider link with no minting member has no one to own the key.
+      if (payload.scope === 'provider') continue;
       const audience =
         requester && accountId
           ? { accountId, projectId: resolved.projectId, principals: [{ principal_type: 'user' as const, principal_id: requester.id }], grantedBy: requester.id }
@@ -383,23 +438,42 @@ setupLinksPublicApp.openapi(createRoute({
       return c.json({ error: 'No values provided for the requested keys' }, 400);
     }
 
-    return { saved, providerKeys };
+    return { saved, providerKeys, logins: false };
   });
   if (result instanceof Response) return result as never;
-  const { saved, providerKeys } = result;
+  const { saved, providerKeys, logins } = result;
+  if (logins) {
+    // A login never enters an env, so there is nothing to propagate.
+    const sid = resolved.payload.sid ?? null;
+    const reach = sid ? await sessionWithheldSecrets(sid, saved) : null;
+    if (sid) void notifyRequestingSession(sid, resolved.projectId, resolved.payload.uid, saved, reach, 'login');
+    return c.json({ ok: true as const, saved, ...(reach ? { agent: reach.agent, withheld: reach.withheld } : {}) });
+  }
+  const unsaved: string[] = [];
   if (providerKeys.length) {
     const accountId = await projectAccount(resolved.projectId);
     for (const key of providerKeys) {
       const moved = accountId
         ? await writeWorkspaceProviderKey({ accountId, projectId: resolved.projectId, userId: payload.uid!, ...key })
         : null;
-      // A name no reader reads keeps the old write.
-      if (!moved) await writeSharedProjectSecret({ projectId: resolved.projectId, ...key, scope: payload.scope, createdBy: payload.uid });
+      // A name no reader reads keeps the old write. A `provider` link names
+      // only provider keys (checked at mint), so it never writes a sandbox secret.
+      const scope = payload.scope === 'connector' ? 'connector' : 'runtime';
+      if (moved) continue;
+      if (payload.scope === 'provider') {
+        unsaved.push(key.name);
+        continue;
+      }
+      await writeSharedProjectSecret({ projectId: resolved.projectId, ...key, scope, createdBy: payload.uid });
     }
   }
+  if (unsaved.length > 0) {
+    return c.json({ error: `${unsaved.join(', ')} could not be saved as a provider key of this workspace.` }, 409);
+  }
 
-  // Live-propagate so an active session sees the new value without a restart.
-  void propagateProjectSecretsToActiveSandboxes(resolved.projectId);
+  // Live-propagate so an active session sees the new value without a restart;
+  // a provider key changes the models the session is served.
+  void propagateProjectSecretsToActiveSandboxes(resolved.projectId, { refreshModels: providerKeys.length > 0 });
 
   // Notify the requesting session that the secret was submitted, so the agent
   // can immediately retry whatever needed the credential instead of re-minting
@@ -468,10 +542,10 @@ setupLinksPublicApp.openapi(createRoute({
  * The display name and logo the in-chat card shows, so a connect link reads
  * "Connect Google Calendar" with its logo instead of a generic plug.
  *
- * The name comes from the project's connector row. The logo is the row's
- * `config.icon_url` when set, else the Composio catalogue logo for the link's
- * app — the same image the connectors catalogue shows. Connectors an agent adds
- * store no `icon_url`, so the catalogue is the source for almost every link.
+ * The name comes from the project's connector row. The logo is the one the
+ * connector list shows (`connector-icons-live.ts`: stored icon, Composio,
+ * catalogue, the custom MCP's own site), else the Composio logo for the
+ * link's app.
  * Both are `null` when nothing is known; the card then shows a monogram.
  */
 async function connectorIdentity(
@@ -480,17 +554,18 @@ async function connectorIdentity(
   app: string | null,
 ): Promise<{ connectorId: string | null; name: string | null; iconUrl: string | null }> {
   const [row] = await db
-    .select({ connectorId: connectors.connectorId, name: connectors.name, config: connectors.config })
+    .select({
+      connectorId: connectors.connectorId,
+      name: connectors.name,
+      provider: connectors.providerType,
+      config: connectors.config,
+    })
     .from(connectors)
     .where(and(eq(connectors.projectId, projectId), eq(connectors.slug, slug)))
     .limit(1);
-  const stored = (row?.config as { icon_url?: unknown } | null | undefined)?.icon_url;
   const iconUrl =
-    typeof stored === 'string' && stored.length > 0
-      ? stored
-      : app
-        ? await composioToolkitLogo(app)
-        : null;
+    (row ? await connectorIconFor({ slug, name: row.name, provider: row.provider, config: row.config }) : null) ??
+    (app ? await composioToolkitLogo(app) : null);
   return { connectorId: row?.connectorId ?? null, name: row?.name ?? null, iconUrl };
 }
 
@@ -823,6 +898,7 @@ async function notifyRequestingSession(
   actorUserId: string | null,
   saved: string[],
   reach: SessionWithheldSecrets | null,
+  kind: 'secret' | 'login' = 'secret',
 ): Promise<void> {
   try {
     const [session] = await db
@@ -849,7 +925,7 @@ async function notifyRequestingSession(
       accountId: session.accountId,
       sessionId,
       actorUserId,
-      text: secretSubmittedPrompt(saved, reach),
+      text: kind === 'login' ? browserLoginSavedPrompt(saved, reach) : secretSubmittedPrompt(saved, reach),
       idempotencyKey,
     });
     drainSessionLifecycleQueue({ idempotencyKey, burst: false }).catch(() => {});

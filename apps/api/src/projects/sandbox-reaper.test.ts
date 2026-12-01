@@ -51,6 +51,7 @@ let turnObservationByToken: Record<string, 'active' | 'terminal' | 'unknown'> = 
 let turnObservationCalls: Array<{ sandboxId: string; token: string }> = [];
 /** Did the daemon ANSWER this token's probe at all? False = nothing came back. */
 let daemonAnsweredByToken: Record<string, boolean> = {};
+let legacyRepairSchedules: Array<{ sandboxId: string; keptCheck: boolean }> = [];
 /** The daemon's own word for HOW the turn ended, when it reported one. */
 let daemonTurnEndBySandbox: Record<string, 'completed' | 'failed' | 'abandoned'> = {};
 /** The daemon's `turn_orphaned_prompt`: a user message on record with nothing
@@ -405,6 +406,10 @@ const reapAndReconcileSandboxes = (
   scope?: { sandboxIds?: readonly string[]; activeTurnsOnly?: boolean },
 ) =>
   sandboxReaper.reapAndReconcileSandboxes(now, {
+    scheduleLegacyRuntimeBootstrap: (row: { sandboxId: string; metadata: Record<string, unknown> | null }) => {
+      legacyRepairSchedules.push({ sandboxId: row.sandboxId, keptCheck: 'legacyRuntimeCheck' in (row.metadata ?? {}) });
+      return true;
+    },
     renewActiveSandboxTurn: async (sandboxId: string, token: string) => {
       activeTurnRenewalCalls.push({ sandboxId, token });
       return activeTurnRenewalBySandbox[sandboxId] ?? 'inactive';
@@ -536,6 +541,7 @@ beforeEach(() => {
   turnObservationByToken = {};
   turnObservationCalls = [];
   daemonAnsweredByToken = {};
+  legacyRepairSchedules = [];
   daemonTurnEndBySandbox = {};
   orphanedPromptByToken = {};
   turnWaitingByRuntimeSession = {};
@@ -2221,6 +2227,35 @@ describe('reapAndReconcileSandboxes — the one rule: deadline_at <= now', () =>
         },
       },
     });
+
+  // Prod 2026-11-28: a box's daemon starved 13 s after a "current" check, and
+  // the repair skipped it on every pass for 4 h on that cached verdict. The
+  // pass's own turn probe already knows the daemon did not answer.
+  const checkedCurrent = (c: ReturnType<typeof unknownTurnCandidate>) => ({
+    ...c,
+    metadata: { ...(c.metadata ?? {}), legacyRuntimeCheck: { at: new Date(NOW.getTime() - 60_000).toISOString(), klass: 'current' } },
+  });
+
+  test('a running box whose turn probe gets no answer drops its cached current verdict for the repair', async () => {
+    candidates = [checkedCurrent(unknownTurnCandidate(NOW.getTime() - 10 * 60_000))];
+    statusByExternal['ext-1'] = 'running';
+    turnObservationByToken['mute-token'] = 'unknown';
+    daemonAnsweredByToken['mute-token'] = false;
+
+    await reapAndReconcileSandboxes(NOW);
+
+    expect(legacyRepairSchedules).toEqual([{ sandboxId: 'sb-1', keptCheck: false }]);
+  });
+
+  test('a daemon that answers the turn probe keeps its cached verdict, whatever it said', async () => {
+    candidates = [checkedCurrent(unknownTurnCandidate(NOW.getTime() - 10 * 60_000))];
+    statusByExternal['ext-1'] = 'running';
+    turnObservationByToken['mute-token'] = 'unknown';
+
+    await reapAndReconcileSandboxes(NOW);
+
+    expect(legacyRepairSchedules).toEqual([{ sandboxId: 'sb-1', keptCheck: true }]);
+  });
 
   test('REGRESSION: a daemon that answers without describing the turn is drip-extended', async () => {
     candidates = [unknownTurnCandidate(NOW.getTime() - 10 * 60_000)];

@@ -9,8 +9,14 @@ import {
   renameWorkspaceSessionGroup,
   reorderWorkspaceSessionGroups,
   setWorkspaceSessionGroup,
+  setWorkspaceSessionGroupSharing,
+  setWorkspaceSessionGroupTabs,
+  updateWorkspaceSessionGroup,
+  updateWorkspaceSessionGroupMemory,
   type CreateProjectSessionGroupInput,
   type ProjectSessionGroup,
+  type UpdateWorkspaceSessionGroupInput,
+  type WorkspaceSessionGroupSharingInput,
 } from '../core/rest/projects-client/session-groups';
 import { contract } from './query-contracts';
 import { qk } from './query-keys';
@@ -86,8 +92,77 @@ export function useRenameWorkspaceSessionGroup(projectId: string) {
   });
 }
 
+/**
+ * Change who sees a group. Who sees its sessions changes with it, so every
+ * session list refetches too. A caller who may not manage it rejects with
+ * `ApiError` code `group_manage_forbidden`.
+ */
+export function useSetWorkspaceSessionGroupSharing(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (args: { groupId: string; input: WorkspaceSessionGroupSharingInput }) =>
+      setWorkspaceSessionGroupSharing(projectId, args.groupId, args.input),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: qk.project.sessionGroups(projectId) }),
+        queryClient.invalidateQueries({ queryKey: qk.project.sessionsScope(projectId) }),
+      ]),
+    onError: callerShowsError,
+  });
+}
+
+/** Replace a group's tabs (the whole ordered list). */
+export function useSetWorkspaceSessionGroupTabs(projectId: string) {
+  const invalidate = useInvalidateSessionGroups(projectId);
+  return useMutation({
+    mutationFn: (args: { groupId: string; tabs: Parameters<typeof setWorkspaceSessionGroupTabs>[2] }) =>
+      setWorkspaceSessionGroupTabs(projectId, args.groupId, args.tabs),
+    onSuccess: invalidate,
+    onError: callerShowsError,
+  });
+}
+
 /** @deprecated Use `useRenameWorkspaceSessionGroup`. Kept permanently. */
 export const useRenameProjectSessionGroup = useRenameWorkspaceSessionGroup;
+
+/** Rename a group, change its description, or both. A taken name rejects with `ApiError` code `group_name_taken`. */
+export function useUpdateWorkspaceSessionGroup(projectId: string) {
+  const invalidate = useInvalidateSessionGroups(projectId);
+  return useMutation({
+    mutationFn: (args: { groupId: string; input: UpdateWorkspaceSessionGroupInput }) =>
+      updateWorkspaceSessionGroup(projectId, args.groupId, args.input),
+    onSuccess: invalidate,
+    onError: callerShowsError,
+  });
+}
+
+/**
+ * After a memory update: the groups list (`memory_updated_at`), the space's
+ * memory layer and its pages, and every open page (an update may have
+ * rewritten one). Another layer's lists keep their rows.
+ */
+function invalidateAfterSpaceMemoryUpdate(queryClient: QueryClient, projectId: string, groupId: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: qk.project.sessionGroups(projectId) }),
+    queryClient.invalidateQueries({ queryKey: qk.project.memoryLayer(projectId, groupId) }),
+    queryClient.invalidateQueries({ queryKey: [...qk.project.memory(projectId), 'page'] }),
+  ]);
+}
+
+/**
+ * Update a space's memory now (`updateWorkspaceSessionGroupMemory`): resolves
+ * `{ updated_pages, sessions, memory_updated_at }`, then the groups list and
+ * the space's memory pages refetch. A refusal rejects with `ApiError` code
+ * `memory_unavailable`, `memory_model_unavailable` or `memory_update_running`.
+ */
+export function useUpdateWorkspaceSessionGroupMemory(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (groupId: string) => updateWorkspaceSessionGroupMemory(projectId, groupId),
+    onSuccess: (_result, groupId) => invalidateAfterSpaceMemoryUpdate(queryClient, projectId, groupId),
+    onError: callerShowsError,
+  });
+}
 
 /** Delete a group. Its sessions move to no group, so its list and the no-group lists refetch too. */
 export function useDeleteWorkspaceSessionGroup(projectId: string) {

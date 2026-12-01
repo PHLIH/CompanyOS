@@ -1200,7 +1200,9 @@
     "archivedView": "Arquivadas",
     "archivedEmpty": "As sessões que você arquivar aparecerão aqui.",
     "stoppedBy": "Interrompido por {{name}}",
-    "stopNotAllowed": "Somente o membro que iniciou esta execução, o proprietário da sessão ou um gerente do espaço de trabalho pode interrompê-la."
+    "stopNotAllowed": "Somente o membro que iniciou esta execução, o proprietário da sessão ou um gerente do espaço de trabalho pode interrompê-la.",
+    "turnSources_one": "{{count}} fonte",
+    "turnSources_other": "{{count}} fontes"
   },
   "genui": {
     "call": "Ligar",
@@ -1397,6 +1399,16 @@
     "saving": "Salvando…",
     "openError": "Não é possível abrir este artefato",
     "more": "Ações do artefato",
-    "unavailable": "Os artefatos não estão disponíveis neste espaço de trabalho"
+    "unavailable": "Os artefatos não estão disponíveis neste espaço de trabalho",
+    "moveToFolder": "Mover para pasta",
+    "folderRoot": "Sem pasta",
+    "movedToFolder": "Movido para {{name}}",
+    "moveFailed": "Não foi possível mover o artefato",
+    "emptyFolder": "Nenhum artefato nesta pasta",
+    "emptyUnfiled": "Nenhum artefato sem pasta",
+    "askAgent": "Perguntar à IA",
+    "askAgentRemove": "Remover {{title}}",
+    "askAgentLoadError": "Não foi possível anexar “{{title}}”. Toque para tentar de novo ou remova.",
+    "askAgentLoading": "“{{title}}” ainda está sendo anexado. Envie de novo em instantes."
   }
 }

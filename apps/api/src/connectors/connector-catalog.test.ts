@@ -51,6 +51,18 @@ describe('connector catalogue search', () => {
     ]);
   });
 
+  test('an exact category ranks with name prefixes, so a popular app in it comes before a niche app named after it', async () => {
+    const index = [
+      { ...item('gmail', 'mcp', 'Gmail', 'gmail.com', 'Read and send email in your inbox.'), categories: ['email'] },
+      item('emailable', 'openapi', 'Emailable', 'emailable.com', 'Verify addresses'),
+      item('sendgrid', 'openapi', 'SendGrid', 'sendgrid.com', 'Send transactional email'),
+    ];
+    const page = await createConnectorCatalog({
+      fetch: (async () => new Response(JSON.stringify({ data: index }), { headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch,
+    }).list({ q: 'email' });
+    expect(page.items.map((entry) => entry.name)).toEqual(['Gmail', 'Emailable', 'SendGrid']);
+  });
+
   test('browsing without a query also shows each app once, in index order', async () => {
     const page = await catalog().list({});
     expect(page.items.map((entry) => entry.domain)).toEqual([
@@ -152,5 +164,23 @@ describe('the catalogue is an index, never a list of what may be connected', () 
       url: 'https://api.wisprflow.ai/connect/mcp',
       connector: { provider: 'mcp', url: 'https://api.wisprflow.ai/connect/mcp', transport: 'http' },
     });
+  });
+});
+
+describe('an MCP server whose vendor refuses Kortix sign-in (Figma)', () => {
+  test('its registry MCP record is not listed; the API record is', async () => {
+    const page = await createConnectorCatalog({
+      fetch: (async () =>
+        new Response(
+          JSON.stringify({
+            data: [
+              { ...item('figma-mcp', 'mcp', 'Figma', 'figma.com'), connectUrl: 'https://mcp.figma.com/mcp' },
+              item('figma-api', 'openapi', 'Figma', 'figma.com'),
+            ],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        )) as unknown as typeof fetch,
+    }).list({ q: 'figma' });
+    expect(page.items.map((entry) => entry.id)).toEqual(['figma-api']);
   });
 });

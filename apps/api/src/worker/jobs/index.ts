@@ -45,8 +45,10 @@ import { startSessionLogPurgeWorker, stopSessionLogPurgeWorker } from './session
 import { startStorageBillingWorker, stopStorageBillingWorker } from './storage-billing';
 import { startSessionModelFallbackWorker, stopSessionModelFallbackWorker } from './session-model-fallback';
 import { startSpaceWatcher, stopSpaceWatcher } from './space-watcher';
+import { startSpaceMemoryJob, stopSpaceMemoryJob } from './space-memory';
 import { startGoalReconciler, stopGoalReconciler } from './goal-reconciler';
 import { startEvalRunner, stopEvalRunner } from './eval-runner';
+import { startWorkspaceCacheBuilder, stopWorkspaceCacheBuilder } from './workspace-cache-builder';
 import { startSlackTurnGc, stopSlackTurnGc } from './slack-turn-gc';
 import { startTeamsTurnGc, stopTeamsTurnGc } from './teams-turn-gc';
 import { startProjectTriggerScheduler, stopProjectTriggerScheduler, triggerSweepStalled } from './trigger-scheduler';
@@ -134,9 +136,14 @@ export const JOBS: readonly Job[] = [
   { ticks: { 'retention-erasure': 26 * HOUR }, start: startRetentionErasureWorker, stop: stopRetentionErasureWorker },
   // Proactive spaces (flag `spaces_proactive`): wake each watched space's watcher on new events, at most every 10 min.
   { ticks: { 'space-watcher': 10 * MIN }, start: startSpaceWatcher, stop: stopSpaceWatcher },
+  // Spaces (flag `session_groups`, `memory_auto_update` on): file durable facts from idle sessions into the Space memory, 5 Spaces per tick.
+  // Stale limit: 3 min between ticks + up to 5 × ~80 s of model calls, with margin.
+  { ticks: { 'space-memory': 15 * MIN }, start: startSpaceMemoryJob, stop: stopSpaceMemoryJob },
   // Goals (flag `goals`): finishes partial creates, repairs heartbeats, flags lost owners and stalled verifications.
   { ticks: { 'goal-reconciler': 10 * MIN }, start: startGoalReconciler, stop: stopGoalReconciler },
   { ticks: { 'eval-runner': 10 * MIN }, start: startEvalRunner, stop: stopEvalRunner },
+  // Workspace cache (flag `platinum_cache`): each project's daily rebuild by its recorded builder.
+  { ticks: { 'workspace-cache-builder': 20 * MIN }, start: startWorkspaceCacheBuilder, stop: stopWorkspaceCacheBuilder },
   // Idle sessions off a fallback model once their own model serves again.
   { ticks: { 'session-model-fallback': 10 * MIN }, start: startSessionModelFallbackWorker, stop: stopSessionModelFallbackWorker },
   // Closed pending days of the gateway spend running total.

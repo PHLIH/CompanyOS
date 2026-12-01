@@ -1,28 +1,23 @@
 # Credentials and setup links
-
 How to get an API key or a connected app without sending the user to a
 settings page.
-
 ## The rule
-
 1. **You have the value** (pasted in chat, in a file, "use this key"):
    store it in the same turn. Do not mint a link, do not ask again, never
    echo the value. A `403` means your agent may not write secrets: use rule 2.
 2. **You lack the value:** mint a setup link and put its URL in your reply,
    in the same turn. Never ask for a key in chat. Never say "open Customize →
    Connectors".
-
 | You need | Mint | The user gets |
 | --- | --- | --- |
 | A key, token or other secret value | A secret link: `kortix secrets request` | A fill-in form |
+| A website's username and password, to sign in with the browser | A login link: `kortix secrets request NAME --login --site HOST` | A sign-in form |
 | An app account (Gmail, GitHub, …) | A connect link: `kortix connectors connect` | A sign-in |
-
 Slack is neither: `kortix channels connect` prints its install link. Never
 request `SLACK_BOT_TOKEN` and never add a connector for Slack: the channel
 is `kortix_slack`, which Kortix builds. Both links open a dialog in the web
 app and a tappable link in Slack or Teams. A value entered through a link
 never passes through you.
-
 ## Store a value you have
 
 ```sh
@@ -35,23 +30,50 @@ printf '%s' "$VALUE" | kortix secrets set BILLING_API_TOKEN=- --scope connector
 - `connector`: kept server-side, spent only by a connector.
 - An agent stores `runtime` and `connector` secrets only. Network
   enforcement, host lists and LLM gateway keys are for people (`403`).
+- A network-enforced secret reaches an agent whose `secrets` list names it.
+  `secrets: all` withholds it, except for My Kortix, which receives every
+  secret its person can use. `kortix secrets ls` names a withheld one.
 
 ## Mint a secret link
 
 ```sh
 kortix secrets request APOLLO_API_KEY SMARTLEAD_API_KEY --scope runtime     # your code reads them (the default)
 kortix secrets request BILLING_API_TOKEN --scope connector                  # only a connector spends it
+kortix secrets request DEEPSEEK_API_KEY --scope provider                    # a model provider key for the LLM gateway
 ```
 
-- **`runtime` (the default) delivers the value to you as an env var.**
-  `connector` keeps it server-side for a connector, never in the sandbox.
+- `provider` saves a model provider key (names: `kortix providers ls --catalog`)
+  under Models → Providers, for the LLM gateway (`kortix providers ls` lists it).
+  A provider key on a `runtime` or `connector` link is a workspace secret the
+  gateway never reads: the mint answer's `notice` says so.
 - One link asks for several keys. Ask for everything in one message.
 - A link lasts 7 days (`--expires <minutes>`, at most 30 days) and sets only its names.
-- Minting is not idempotent: every call makes a new link. A looping task
-  (trigger, retry) records the link and its `expires_at`, checks whether the
-  secret is set, and mints again only when the link expired.
-  `kortix secrets request <names> --show` prints the saved link.
+- Every call makes a new link. A looping task (trigger, retry) records the
+  link and its `expires_at` and mints again only when the secret is unset and
+  the link expired. `kortix secrets request <names> --show` prints it.
 - `withheld` names keys your agent will not receive: relay its `withheld_fix`.
+
+## Sign in to a website
+
+A website login is a username and password the browser types into a sign-in
+page. You see only its name. Use it for a site with no connector.
+
+```sh
+kortix secrets logins                                            # your logins, their sites, ready or not
+kortix secrets request CRM_LOGIN --login --site app.example.com  # ask the person for one
+agent-browser auth login crm --credential-provider kortix --item CRM_LOGIN --url https://app.example.com/login
+```
+
+- `--site` names every host of the sign-in flow exactly (`app.example.com`,
+  not `example.com`). On any other host the sign-in is refused.
+- Unusual fields: `--username-selector`, `--password-selector`,
+  `--submit-selector`. A form reached by clicking: `--no-navigate`, same `--url`.
+- The login stays saved: in a later session, run `auth login` again.
+- "could not resolve credentials": `kortix secrets logins` prints the fix.
+- Never ask for a password in chat, type one with `fill` or `type`, read a
+  password field back, screenshot it or print it.
+- Two-page sign-in, one-time code, passkey or CAPTCHA: ask the person to take
+  over the Desktop.
 
 ## Mint a connect link
 
@@ -59,9 +81,11 @@ kortix secrets request BILLING_API_TOKEN --scope connector                  # on
    `kortix connectors add <slug> --provider composio --app <app> --apply`.
    Never pick a legacy provider by yourself; ask the user first.
 2. Pick the owner before you mint. It is set at sign-in:
-   - `--owner project`: a shared account. Every session of the workspace acts
-     as it. Tell the user to sign in as the workspace's shared identity (a team
-     or service account), never their own login.
+   - `--owner project`: a shared account every session acts as. The user signs
+     in the workspace's shared identity, never their own login. Only some agents?
+     `kortix connectors connections share <connection-id> --agent <agent>`.
+     Every other agent is then refused it. `kortix connectors agents <slug>`
+     shows which agents can call (`can_call`) and each account's allowlist.
    - `--owner me` (default): private to this user, used only in their own
      sessions. Use it for a person's own account.
    - A trigger or automation (a wake-up on a new email, a scheduled run) uses
@@ -85,17 +109,8 @@ identity, then `kortix connectors accounts <slug> --default <label>`, then
 
 ## Write links in the reply
 
-The web app turns each link into a card with the app's logo and a button.
-
-```
-I need two apps connected for the report:
-
-https://<app>/connect/ksl_…
-https://<app>/connect/ksl_…
-```
-
-- One link per line. Never put links in a table.
-- One line above them says what they are for.
+Put each link on its own line, never in a table, under one line that says
+what they are for. The web app turns each link into a card with a button.
 
 ## After the user fills it in
 
@@ -125,13 +140,7 @@ login), tell them once: "Everyone in the workspace can use it now. To keep it
 to you, run `kortix secrets share <NAME> --user me`." For a value only one
 agent's trigger needs, suggest `kortix secrets share <NAME> --agent <agent>`.
 
-## Quick reference
-
-| Goal | Command |
-| --- | --- |
-| Store a value you have | `kortix secrets set <NAME>=- [--scope connector]` |
-| Ask for a value your code reads | `kortix secrets request <NAME…> --scope runtime` |
-| Ask for a connector's key | `kortix secrets request <NAME…> --scope connector` |
-| Connect an app account | `kortix connectors connect <slug> [--owner project] --label "<name>"` |
-| Check a secret arrived | `kortix secrets ls` |
-| Check an app connected | `kortix connectors ls`, `kortix connectors accounts <slug>` |
+## Service account directly into a project secret
+`kortix secrets create-service-account BOT_TOKEN --name backend --role member --json` requires a live interactive session and the person's token-create rights; headless callers remain blocked. `--workspace <id>` selects the target; `--description` is optional.
+The server stores the bearer directly and returns only `service_account_id` and `secret_name`. Never request or print the token. This App-only secret is not injected into the requesting sandbox or available through connector reads; bind its identifier through the existing server-side App secret mapping.
+This protects the provisioning path, not against malicious App code: deployed code controls its environment and could expose secrets. Never log or return them. Delivery is locked. To rotate, disable the previous service account first, delete its secret, then create a new credential. Deleting a secret alone does not revoke its bearer.

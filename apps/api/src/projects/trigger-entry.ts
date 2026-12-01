@@ -6,11 +6,13 @@ import {
   TRIGGER_MAX_EXPECT_EVENT_WITHIN_SECONDS,
   formatDurationSeconds,
   normalizeTriggerList,
+  parseTriggerReaders,
   parseChangeRequestFilter,
   parseDurationSeconds,
   parseTriggerFilter,
 } from '@kortix/manifest-schema';
 import { isPlainObject } from '../shared/json';
+import { agentRunCommand } from './agents/program';
 import type { GitBackedProject } from './git';
 import { MANIFEST_FILENAME, readManifest, runtimeManifest } from './manifest-io';
 import { validateTriggerCron, validateTriggerTimezone } from './trigger-schedule';
@@ -178,8 +180,8 @@ export function parseExpectEventWithin(
  */
 export function parseRunCaps(
   row: Record<string, unknown>,
-): { maxRunsPerHour?: number; maxRunsPerDay?: number } | { error: string } {
-  const caps: { maxRunsPerHour?: number; maxRunsPerDay?: number } = {};
+): { maxRunsPerHour?: number; maxRunsPerDay?: number; hardRunCaps?: boolean } | { error: string } {
+  const caps: { maxRunsPerHour?: number; maxRunsPerDay?: number; hardRunCaps?: boolean } = {};
   for (const [field, key] of [['max_runs_per_hour', 'maxRunsPerHour'], ['max_runs_per_day', 'maxRunsPerDay']] as const) {
     const raw = row[field];
     if (raw === undefined || raw === null) continue;
@@ -187,6 +189,10 @@ export function parseRunCaps(
       return { error: `${field} must be a whole number of at least 1` };
     }
     caps[key] = raw;
+  }
+  if (row.hard_run_caps !== undefined) {
+    if (typeof row.hard_run_caps !== 'boolean') return { error: 'hard_run_caps must be a boolean' };
+    caps.hardRunCaps = row.hard_run_caps;
   }
   return caps;
 }
@@ -238,11 +244,7 @@ interface ProgramAgents {
 
 function programAgentsOf(manifest: ParsedManifest): ProgramAgents {
   const agents = isPlainObject(manifest.raw.agents) ? (manifest.raw.agents as Record<string, unknown>) : {};
-  const names = new Set(
-    Object.entries(agents).flatMap(([name, block]) =>
-      isPlainObject(block) && typeof (block as { run?: unknown }).run === 'string' && ((block as { run: string }).run).trim() ? [name] : [],
-    ),
-  );
+  const names = new Set(Object.entries(agents).flatMap(([name, block]) => (agentRunCommand(block) ? [name] : [])));
   const raw = manifest.raw.default_agent;
   return { names, defaultAgent: typeof raw === 'string' && raw.trim() ? raw.trim() : null };
 }
@@ -267,6 +269,8 @@ export function extractTriggers(manifest: ParsedManifest): LoadedTriggers {
     };
   }
 
+  const sharedReaders = manifest.raw.trigger_session_readers === undefined ? null : parseTriggerReaders(manifest.raw.trigger_session_readers);
+  if (sharedReaders && 'error' in sharedReaders) return { specs: [], errors: [{ slug: '(top-level)', path: filename, error: sharedReaders.error }] };
   const specs: GitTriggerSpec[] = [];
   const errors: GitTriggerParseError[] = [];
   const seenSlugs = new Set<string>();
@@ -291,7 +295,7 @@ export function extractTriggers(manifest: ParsedManifest): LoadedTriggers {
       return;
     }
     seenSlugs.add(result.spec.slug);
-    specs.push(result.spec);
+    specs.push({ ...result.spec, ...(sharedReaders && 'readers' in sharedReaders ? { defaultSessionReaders: sharedReaders.readers } : {}) });
   });
 
   specs.sort((a, b) => a.slug.localeCompare(b.slug));
@@ -374,11 +378,13 @@ export function triggerSpecToFlatEntry(spec: GitTriggerSpec): Record<string, unk
     type: spec.type,
     agent: spec.agent,
   };
+  if (spec.sessionReaders) entry.session_readers = spec.sessionReaders;
   // Only emit model when set so manifests on the "Default" path stay byte-stable.
   if (spec.model) entry.model = spec.model;
   if (spec.capacityFallbackModels) entry.capacity_fallback_models = spec.capacityFallbackModels;
   entry.enabled = spec.enabled;
   // Only when set, like model: an uncapped manifest stays byte-stable.
+  if (spec.hardRunCaps) entry.hard_run_caps = true;
   if (spec.maxRunsPerHour) entry.max_runs_per_hour = spec.maxRunsPerHour;
   if (spec.maxRunsPerDay) entry.max_runs_per_day = spec.maxRunsPerDay;
   if (spec.overlap) entry.overlap = spec.overlap;
@@ -483,11 +489,13 @@ export function triggerSpecToOnRunEntry(spec: GitTriggerSpec): Record<string, un
       };
   return {
     slug: spec.slug,
+    ...(spec.sessionReaders ? { session_readers: spec.sessionReaders } : {}),
     ...(spec.name !== spec.slug ? { name: spec.name } : {}),
     on,
     run,
     ...(spec.enabled ? {} : { enabled: false }),
     ...(Object.keys(filter).length > 0 ? { filter } : {}),
+    ...(spec.hardRunCaps ? { hard_run_caps: true } : {}),
     ...(spec.maxRunsPerHour ? { max_runs_per_hour: spec.maxRunsPerHour } : {}),
     ...(spec.maxRunsPerDay ? { max_runs_per_day: spec.maxRunsPerDay } : {}),
     ...(spec.overlap ? { overlap: spec.overlap } : {}),
@@ -547,6 +555,8 @@ function parseTriggerEntry(
   if ('error' in lateness) return err(slug, lateness.error);
   const silence = parseExpectEventWithin(row, type);
   if ('error' in silence) return err(slug, silence.error);
+  const readers = row.session_readers === undefined ? null : parseTriggerReaders(row.session_readers);
+  if (readers && 'error' in readers) return err(slug, readers.error);
   const caps = parseRunCaps(row);
   if ('error' in caps) return err(slug, caps.error);
   const overlap = parseOverlap(row);
@@ -594,7 +604,7 @@ function parseTriggerEntry(
         : 'default';
   const model = typeof row.model === 'string' && row.model.trim() ? row.model.trim() : null;
   const capacityFallbackModels = row.capacity_fallback_models;
-  if (capacityFallbackModels !== undefined && (!['claude-agent/opus', 'claude-agent/sonnet'].includes(model ?? '') || !Array.isArray(capacityFallbackModels) || capacityFallbackModels.length === 0 || capacityFallbackModels.length > 2 || capacityFallbackModels.some(value => typeof value !== 'string') || !['claude-agent/sonnet,codex/gpt-6.1-sol', 'codex/gpt-6.1-sol'].includes(capacityFallbackModels.join(',')))) return err(slug, 'capacity_fallback_models requires explicit Claude model and Sonnet/Sol or Sol chain');
+  if (capacityFallbackModels !== undefined && (!['claude-agent/opus', 'claude-agent/sonnet'].includes(model ?? '') || !Array.isArray(capacityFallbackModels) || capacityFallbackModels.length === 0 || capacityFallbackModels.length > 2 || capacityFallbackModels.some(value => typeof value !== 'string') || !((capacityFallbackModels.length === 1 && capacityFallbackModels[0] === 'codex/gpt-6.1-sol') || (capacityFallbackModels.length === 2 && capacityFallbackModels[0] === 'claude-agent/sonnet' && capacityFallbackModels[1] === 'codex/gpt-6.1-sol')))) return err(slug, 'capacity_fallback_models requires explicit Claude model and Sonnet/Sol or Sol chain');
   const enabled = coerceBool(row.enabled, true);
 
   const sessionModeRaw =
@@ -670,9 +680,11 @@ function parseTriggerEntry(
     name,
     agent,
     model,
-    ...(capacityFallbackModels ? { capacityFallbackModels: capacityFallbackModels as string[] } : {}),
+    ...(capacityFallbackModels ? { capacityFallbackModels: capacityFallbackModels.filter((value): value is string => typeof value === 'string') } : {}),
+    ...(runsProgram ? { runsProgram: true as const } : {}),
     enabled,
     promptTemplate: prompt,
+    ...(readers && 'readers' in readers ? { sessionReaders: readers.readers } : {}),
     ...(runPayload ? { runPayload } : {}),
     ...parsedTarget,
     sessionMode,

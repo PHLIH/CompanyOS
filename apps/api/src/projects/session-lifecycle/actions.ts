@@ -14,9 +14,9 @@ import { refreshResumedSandboxRuntimeAssets } from '../lib/sandbox-runtime-refre
 import { allocateSessionRuntime } from '../lib/session-runtime-allocator';
 import {
   projectImageAllowedForSession,
-  repositoryAccessFromSessionMetadata,
   sandboxSlugFromSessionMetadata,
 } from '../lib/session-sandbox-metadata';
+import { refreshSessionRepositoryAccess } from '../lib/session-repository-access';
 import {
   buildSessionSandboxEnvVars,
   sandboxCallbackDeadTunnelReason,
@@ -213,6 +213,8 @@ type RestartSessionInput = {
     agentName: string | null;
     runtimeSessionId: string | null;
     metadata?: Record<string, unknown> | null;
+    /** `project_sessions.created_by`: the launcher half of repository access. */
+    createdBy?: string | null;
   };
   projectId: string;
   sessionId: string;
@@ -299,6 +301,15 @@ async function provisionReplacementRuntime(
       : null;
 
   await transitionSession('provision', sessionId, { error: null, sandboxUrl: null });
+  // A new box takes its env and image from the agent's grant of NOW, both ways.
+  const repositoryAccess = await refreshSessionRepositoryAccess({
+    sessionId,
+    projectId,
+    accountId: loaded.row.accountId,
+    agentName: session.agentName,
+    createdBy: session.createdBy ?? null,
+    metadata: session.metadata,
+  });
 
   const runtimeMetadata = { restarted_at: new Date().toISOString() };
   allocateSessionRuntime({
@@ -310,11 +321,16 @@ async function provisionReplacementRuntime(
     providerName,
     baseRef: session.baseRef ?? loaded.row.defaultBranch,
     agentName: session.agentName ?? 'default',
-    allowProjectImage: projectImageAllowedForSession(session.agentName, repositoryAccessFromSessionMetadata(session.metadata)),
+    allowProjectImage: projectImageAllowedForSession(session.agentName, repositoryAccess),
     sandboxSlug: sandboxSlugFromSessionMetadata(session.metadata),
     runtimeMetadata,
     initialTurn,
-    sessionMetadata: { ...(session.metadata ?? {}), ...runtimeMetadata },
+    sessionMetadata: {
+      ...(session.metadata ?? {}),
+      repository_access: repositoryAccess,
+      workspace_mode: repositoryAccess ? 'branch' : 'runtime',
+      ...runtimeMetadata,
+    },
     buildEnvVars: () =>
       buildSessionSandboxEnvVars({
         accountId: loaded.row.accountId,
@@ -329,7 +345,7 @@ async function provisionReplacementRuntime(
         manifestPath: loaded.row.manifestPath,
         // A restarted My Kortix session must keep its runtime and config.
         platformMetaAgent: isMyKortixAgentName(session.agentName ?? ''),
-        repositoryAccess: repositoryAccessFromSessionMetadata(session.metadata),
+        repositoryAccess,
       }),
     resolveGitProject: async () => withProjectGitAuth(loaded.row as any),
   });
@@ -522,7 +538,10 @@ async function runRestartInPlace(restart: InPlaceRestart): Promise<void> {
 async function restartProviderBox(restart: InPlaceRestart): Promise<void> {
   const { loaded, projectId, sessionId, existingSandbox, externalId, provider, restartId } = restart;
   if (!(await ownsRestart(restart, 'before_stop'))) return;
-  await provider.stop(externalId).catch(() => {});
+  // A restart is a reboot: the stop keeps only the disk, so the start below
+  // cold-boots. A memory resume brought back the very state a restart is for
+  // (prod 2026-11-28: two wake-ladder restarts resumed 40 runaway processes).
+  await provider.stop(externalId, { discardMemory: true }).catch(() => {});
   if (!(await ownsRestart(restart, 'after_stop'))) return;
   invalidateSandbox(externalId);
   await db
@@ -538,8 +557,8 @@ async function restartProviderBox(restart: InPlaceRestart): Promise<void> {
       ),
     );
   await provider.start(externalId, {
-    // A restore from cold storage runs inside start() and can outlast
-    // the restart lease; keep it, fenced to this restart.
+    // A restore from cold storage, or a wait for host capacity, runs inside
+    // start() and can outlast the restart lease; keep it, fenced to this restart.
     onProgress: async () => {
       const leaseExpiresAt = new Date(Date.now() + RUNTIME_RESTART_LEASE_MS);
       await db

@@ -40,19 +40,55 @@ export async function resolveSessionBinding(
   return { kind: 'ok', loaded };
 }
 
+/**
+ * The 403 for a run or lifecycle call on a session the caller may only read:
+ * a trigger run it reads as a trigger reader, the session that spawned its
+ * own, a session it may message (`peerRead`: a message respects the
+ * receiver's inbound setting, a direct prompt would not), or a session My
+ * Kortix reads for its person. Those reads are read-only, so start, restart,
+ * recover and prompt refuse them (`/start` wakes a session it may message). The refusal
+ * was a 404 "Not found" while `kortix sessions info` showed the session.
+ * Null when the caller cannot read the session either: that stays 404.
+ */
+export async function readOnlySessionResponse(
+  c: Context,
+  loaded: LoadedProject,
+  sessionId: string,
+  action: string,
+): Promise<(Response & TypedResponse<{ error: string; code: string }, 403, 'json'>) | null> {
+  const readable = await loadVisibleSession(loaded, sessionId, c.get('sessionId') ?? null, callerKortixSessionId(c), {
+    spawnAncestorRead: true,
+    peerRead: true,
+    triggerReaderRead: true,
+    personRead: true,
+  });
+  if (!readable || sessionIsTombstoned(readable.row)) return null;
+  return c.json(
+    {
+      error: `You can read this session, but you cannot ${action} it. Its owner or an account owner or admin can.`,
+      code: 'session_read_only',
+    },
+    403,
+  );
+}
+
 /** The owner/manager gate of restart, recover, stop, delete and restore; each route words its own 403. */
 export async function loadLifecycleSession(
   c: Context,
   loaded: LoadedProject,
   sessionId: string,
   refusal: string,
-  options: { rejectTombstoned: boolean },
+  options: { rejectTombstoned: boolean; action?: string },
 ): Promise<
   | { kind: 'error'; response: LifecycleGateErrorResponse }
   | { kind: 'ok'; visible: VisibleSession }
 > {
   const visible = await loadVisibleSession(loaded, sessionId, c.get('sessionId') ?? null, callerKortixSessionId(c));
-  if (!visible || (options.rejectTombstoned && sessionIsTombstoned(visible.row)))
+  if (!visible) {
+    const readOnly = options.action ? await readOnlySessionResponse(c, loaded, sessionId, options.action) : null;
+    return { kind: 'error', response: readOnly ?? c.json({ error: 'Not found' }, 404) };
+  }
+  if (options.rejectTombstoned && sessionIsTombstoned(visible.row))
     return { kind: 'error', response: c.json({ error: 'Not found' }, 404) };
   if (!visible.canManageLifecycle)
     return { kind: 'error', response: c.json({ error: refusal }, 403) };

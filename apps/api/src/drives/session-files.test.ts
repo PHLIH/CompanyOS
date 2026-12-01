@@ -1,26 +1,34 @@
-/** A session token on /v1/drives acts as the person who started the session, only in their private session. */
+/**
+ * A session token on /v1/drives: in its person's own private session it acts
+ * as that person; in any other session (shared, chat, scheduled, triggered)
+ * it reaches only the folders the session mounts.
+ */
 import { describe, expect, test } from 'bun:test';
-import { type SessionFacts, sessionFilesRefusal } from './service';
+import { type SessionFacts, sessionFilesScope } from './service';
 
 const ANA = '22222222-2222-4222-8222-222222222222';
 const BOB = '33333333-3333-4333-8333-333333333333';
-const own: SessionFacts = { createdBy: ANA, visibility: 'private', origin: 'user', agentName: 'kortix', metadata: null };
+const PROJECT = '44444444-4444-4444-8444-444444444444';
+const own: SessionFacts = { projectId: PROJECT, createdBy: ANA, visibility: 'private', origin: 'user', agentName: 'kortix', metadata: null };
 
-describe('sessionFilesRefusal', () => {
+describe('sessionFilesScope', () => {
   test('her own private session uses Files as her', () => {
-    expect(sessionFilesRefusal(own, ANA)).toBeNull();
+    expect(sessionFilesScope(own, ANA)).toBe('person');
   });
 
-  // A move or delete there could change who reaches a folder, so no call at all.
-  test('a shared, Slack or scheduled session she started is refused', () => {
-    expect(sessionFilesRefusal({ ...own, visibility: 'project' }, ANA)).toContain('private session');
-    expect(sessionFilesRefusal({ ...own, metadata: { source: 'slack' } }, ANA)).toContain('private session');
-    expect(sessionFilesRefusal({ ...own, origin: 'schedule' }, ANA)).toContain('private session');
+  test('a shared, Slack or scheduled session reaches only its own folders', () => {
+    expect(sessionFilesScope({ ...own, visibility: 'project' }, ANA)).toBe('session');
+    expect(sessionFilesScope({ ...own, metadata: { source: 'slack' } }, ANA)).toBe('session');
+    expect(sessionFilesScope({ ...own, origin: 'schedule' }, ANA)).toBe('session');
+    expect(sessionFilesScope({ ...own, createdBy: null, origin: 'trigger' }, ANA)).toBe('session');
   });
 
-  test('a token for someone else, a session nobody started, or no session is refused', () => {
-    expect(sessionFilesRefusal(own, BOB)).toContain('person started');
-    expect(sessionFilesRefusal({ ...own, createdBy: null, origin: 'trigger' }, ANA)).toContain('person started');
-    expect(sessionFilesRefusal(null, ANA)).toContain('person started');
+  test('another person prompting her session never gets her folders', () => {
+    expect(sessionFilesScope(own, BOB)).toBe('session');
+    expect(sessionFilesScope(own, null)).toBe('session');
+  });
+
+  test('an unknown session is refused', () => {
+    expect(sessionFilesScope(null, ANA)).toBeNull();
   });
 });

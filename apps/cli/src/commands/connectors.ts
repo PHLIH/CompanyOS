@@ -24,7 +24,14 @@ import {
   takeFlagValue,
   takeFlagValues,
 } from '../command-helpers.ts';
-import { UUID_RE, resolveUserId } from '../iam.ts';
+import {
+  OBJECT_GRANT_ROLE,
+  UUID_RE,
+  iamBase,
+  resolveAgentServiceAccountIds,
+  resolveUserId,
+  type IamAssignment,
+} from '../iam.ts';
 import {
   appendArrayBlock,
   arrayEntryExists,
@@ -88,7 +95,7 @@ interface Connection {
   /** Who the account was authorized as. Absent on older servers. */
   connected_as?: string | null;
   /** A shared account's grants. Empty: everyone in the project may use it. */
-  shared_with?: Array<{ principal_type: string; label: string }>;
+  shared_with?: Array<{ grant_id: string; principal_type: string; label: string }>;
   /** `false`: listed only because the caller manages the project's connections. */
   usable?: boolean;
 }
@@ -274,7 +281,8 @@ Connectors. Three things, one per question:
             agent with \`kortix agents scope <agent> --policy-set <slug>=<set>\`.
 A call is decided in this order: workspace rules → the agent's rule set →
 the profile's base rules → sensitive tools ask → the workspace default mode.
-Which agents may call a profile at all: \`kortix agents scope\`, \`kortix grants\`.
+Which agents can call a profile (grant + account allowlist): \`kortix connectors agents <slug>\`.
+Change the grant: \`kortix agents scope\`, \`kortix grants\`.
 
 Everything below applies on the cloud workspace at once (a commit to kortix.yaml
 on main), except \`add\`/\`rm\`/\`policy set --default\` without --apply, which
@@ -361,8 +369,11 @@ Rules:
                                     one rule set instead.
   policy <slug> effective           What each tool does for a caller, after
        [--policy-set <name>]        every layer, and which layer decided.
-  agents <slug> [--json]            Which agents may call the profile, and the
-                                    rule set each one gets.
+  agents <slug> [--json]            Which agents can call the profile: its
+                                    grant, its rule set, and a shared account
+                                    it may use (an account shared with
+                                    --agent refuses every other agent). Lists
+                                    each shared account's allowed agents.
   rules [--json]                    Every agent × every profile: access and
                                     rule set, one table.
   policy ls [--json]                Workspace rules: they gate every profile.
@@ -515,6 +526,16 @@ Subcommands:
                                     shared account only they may use (--everyone:
                                     the whole workspace). Needs the right to manage
                                     the workspace's connections.
+  share <id> --agent <name>… [--group <id>]… [--user <email|id>]…
+                                    Allow agents (and people) on a SHARED account.
+                                    The first grant limits the account to its
+                                    grantees: every other agent and person is
+                                    refused it, by name, id or default. Refused
+                                    while a grant shares it with everyone:
+                                    revoke that grant first. Revoke a
+                                    grant with kortix access revoke <assignment-id>
+                                    (ids: kortix access assignments); revoking the
+                                    last opens it to the whole workspace again.
   connect <id> [options]            Start a connection's sign-in (Composio,
                                     Pipedream, or an MCP server with one-click
                                     sign-in). Prints the URL to open.
@@ -601,6 +622,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
   let shareGroups: string[] = [];
   let shareUsers: string[] = [];
   let shareEveryone = false;
+  let shareAgents: string[] = [];
   try {
     json = takeFlagBool(rest, ['--json']);
     applyRemote = takeFlagBool(rest, ['--apply']);
@@ -655,6 +677,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
     shareGroups = takeFlagValues(rest, ['--group']);
     shareUsers = takeFlagValues(rest, ['--user', '--member']);
     shareEveryone = takeFlagBool(rest, ['--everyone']);
+    shareAgents = takeFlagValues(rest, ['--agent']);
     asStdin = takeFlagBool(rest, ['--stdin']);
     statusOnly = takeFlagBool(rest, ['--status']);
     deviceFlow = takeFlagBool(rest, ['--device']);
@@ -709,7 +732,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
         mine,
         asStdin,
         rawArgs: rest,
-        share: { groups: shareGroups, users: shareUsers, everyone: shareEveryone },
+        share: { groups: shareGroups, users: shareUsers, agents: shareAgents, everyone: shareEveryone },
       });
     }
     switch (sub) {
@@ -932,12 +955,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
         // A bare `-` reads the value from stdin. It starts with '-', so it's
         // not in `positional` — detect it on the raw arg list.
         const wantStdin = asStdin || rest.includes('-');
-        let value = positional[1];
-        if (wantStdin) {
-          value = (await readStdin()).replace(/\n$/, '');
-        } else if (!value) {
-          value = await promptSecret(`  value for ${C.bold}${slug}${C.reset}`);
-        }
+        const value = await resolveCredentialInput(positional[1], wantStdin, `  value for ${C.bold}${slug}${C.reset}`);
         if (!value) {
           process.stderr.write(`${status.err('No value provided.')}\n`);
           return 2;
@@ -1067,8 +1085,9 @@ export async function runConnectors(argv: string[]): Promise<number> {
           return missing('--expires <positive minutes>');
         }
         // WHO the new account belongs to. `me` is the default — the human
-        // authorizes themselves — and `project` shares the account with every
-        // member (the API gates that on project.connector.write). The field is
+        // authorizes themselves, which any member may — and `project` shares
+        // the account with every member (the API gates that on
+        // project.connector.write and connections.manage). The field is
         // sent ONLY when asked for: a shipped CLI talks to whatever API version
         // its host runs and the connect body is `.strict()`, so an unrequested
         // `owner` would 400 the whole command against an API that predates it.
@@ -1111,9 +1130,40 @@ export async function runConnectors(argv: string[]): Promise<number> {
           sessionId?: string;
           connectionId?: string;
           requestId?: string;
+          needsCredential?: boolean;
+          authType?: string;
         }>(`${ex}/connectors/${encodeURIComponent(slug)}/connect`, {
           ...(owner ? { owner } : {}),
         });
+        // A key-based connector (an `api_key` MCP server) has no sign-in: the
+        // person saves its key through a secret link, never in chat.
+        if (resp.needsCredential) {
+          const name = connectorKeyName(slug);
+          const next = [
+            `kortix secrets request ${name} --scope connector`,
+            `kortix connectors secret ${slug} ${name}`,
+          ];
+          if (json) {
+            emitJson({
+              provider: resp.provider,
+              slug,
+              app: resp.app ?? null,
+              url: null,
+              connected: false,
+              needs_credential: true,
+              auth_type: resp.authType ?? null,
+              next,
+            });
+            return 0;
+          }
+          process.stdout.write(
+            `\n  ${C.bold}${slug} takes a key, not a sign-in${C.reset}${resp.authType ? ` ${C.dim}(auth: ${resp.authType})${C.reset}` : ''}\n` +
+              `  ${C.dim}Ask the person for it with a secret link, then bind it:${C.reset}\n` +
+              next.map((line) => `  ${C.cyan}${line}${C.reset}\n`).join('') +
+              `  ${C.dim}Or add the key in Settings → Connectors → ${slug}.${C.reset}\n\n`,
+          );
+          return 0;
+        }
         const output = {
           provider: resp.provider,
           slug,
@@ -1202,12 +1252,13 @@ export async function runConnectors(argv: string[]): Promise<number> {
         const slug = positional[0];
         if (!slug) return missing('a connector slug');
 
+        const response = await ctx.client.get<{
+          connector: string;
+          accounts: ConnectorAccountRow[];
+        }>(`${ex}/connectors/${encodeURIComponent(slug)}/accounts`);
+        const accounts = response.accounts ?? [];
+
         if (f.default !== undefined) {
-          const response = await ctx.client.get<{
-            connector: string;
-            accounts: ConnectorAccountRow[];
-          }>(`${ex}/connectors/${encodeURIComponent(slug)}/accounts`);
-          const accounts = response.accounts ?? [];
           const wanted = f.default.trim().toLowerCase();
           const matches = accounts.filter(
             (a) =>
@@ -1246,16 +1297,11 @@ export async function runConnectors(argv: string[]): Promise<number> {
           return 0;
         }
 
-        const response = await ctx.client.get<{
-          connector: string;
-          accounts: ConnectorAccountRow[];
-        }>(`${ex}/connectors/${encodeURIComponent(slug)}/accounts`);
-        const accounts = response.accounts ?? [];
         // A computer is paired on the machine itself, never through `connect`.
         const isComputer = slug === 'computer';
         const note = isComputer
           ? 'No computer is connected. Connect one from the Kortix desktop app, or run `npx @kortix/agent-tunnel connect` on the computer.'
-          : `Nothing is connected to "${slug}" yet. Run 'kortix connectors connect ${slug} --owner me'.`;
+          : `No account on "${slug}" that you can use here. If 'kortix connectors ls' lists one, it is not shared with this session: ask its owner to share it. Otherwise run 'kortix connectors connect ${slug} --owner me'.`;
         if (json) {
           // Byte-identical to the gateway face agents already parse.
           emitJson({ connector: slug, accounts, ...(accounts.length === 0 ? { note } : {}) });
@@ -1266,8 +1312,12 @@ export async function runConnectors(argv: string[]): Promise<number> {
           return 0;
         }
         if (accounts.length === 0) {
+          // The listing is what THIS caller may run as. An account that exists
+          // but is not shared here is left out, and a second sign-in only adds a
+          // duplicate of it: say so before suggesting one.
           process.stdout.write(
-            `  ${C.dim}No connected accounts.${C.reset}\n` +
+            `  ${C.dim}No account you can use here.${C.reset}\n` +
+              `  ${C.dim}If ${C.reset}${C.cyan}kortix connectors ls${C.reset}${C.dim} lists an account on ${slug}, it is not shared with this session: ask its owner to share it, do not connect another.${C.reset}\n` +
               `  ${C.dim}Connect one: ${C.reset}${C.cyan}kortix connectors connect ${slug} --owner me${C.reset}\n` +
               `  ${C.dim}(shared with the whole workspace instead: ${C.reset}${C.cyan}kortix connectors connect ${slug} --owner workspace${C.reset}${C.dim})${C.reset}\n`,
           );
@@ -1777,16 +1827,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
           const parsedConditions = parsePolicyConditions(conditions);
           if ('error' in parsedConditions) return fail(parsedConditions.error);
           const currentProject = await loadProject();
-          const next = [
-            ...currentProject.policies.filter((p) => p.match !== match),
-            {
-              match,
-              action,
-              ...(parsedConditions.conditions.length
-                ? { conditions: parsedConditions.conditions }
-                : {}),
-            },
-          ];
+          const next = replacePolicyRule(currentProject.policies, match, action, parsedConditions);
           await ctx.client.put(projectPolicies, {
             policies: next,
             defaultMode: currentProject.defaultMode,
@@ -1913,15 +1954,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
           } catch (err) {
             return surfacePolicySetError(err, { slug });
           }
-          // Read-merge-write: every other rule goes back with its conditions.
-          const next = [
-            ...current.filter((p) => p.match !== match),
-            {
-              match,
-              action,
-              ...(parsedConditions.conditions.length ? { conditions: parsedConditions.conditions } : {}),
-            },
-          ];
+          const next = replacePolicyRule(current, match, action, parsedConditions);
           const failed = await write(next);
           if (failed !== null) return failed;
           if (json) {
@@ -1969,21 +2002,12 @@ export async function runConnectors(argv: string[]): Promise<number> {
       case 'agents': {
         const slug = positional[0];
         if (!slug) return missing('a connector slug');
-        const resp = await ctx.client.get<{ agents: { agent: string; granted: boolean; policy_set: string | null }[] }>(
-          `${ex}/connectors/${encodeURIComponent(slug)}/agents`,
-        );
+        const resp = await ctx.client.get<ConnectorAgentsView>(`${ex}/connectors/${encodeURIComponent(slug)}/agents`);
         if (json) {
           emitJson(resp);
           return 0;
         }
-        const w = Math.max(...resp.agents.map((a) => a.agent.length), 5);
-        process.stdout.write('\n');
-        for (const a of resp.agents) {
-          process.stdout.write(
-            `  ${C.cyan}${pad(a.agent, w)}${C.reset}  ${a.granted ? (a.policy_set ? `rule set ${a.policy_set}` : 'base rules') : `${C.dim}no access${C.reset}`}\n`,
-          );
-        }
-        process.stdout.write(`\n  ${C.dim}Change: kortix agents scope <agent> --policy-set ${slug}=<set|base>${C.reset}\n\n`);
+        process.stdout.write(renderConnectorAgents(slug, resp));
         return 0;
       }
       // Every profile × every agent: access and rule set, one table.
@@ -2018,6 +2042,91 @@ export async function runConnectors(argv: string[]): Promise<number> {
   } catch (err) {
     return surfaceApiError(err);
   }
+}
+
+/** GET .../connectors/:slug/agents. `can_call` and `accounts` are absent on older servers. */
+interface ConnectorAgentsView {
+  agents: Array<{
+    agent: string;
+    granted: boolean;
+    policy_set: string | null;
+    policy_set_missing?: boolean;
+    may_use?: boolean;
+    can_call?: boolean;
+    blocked_by?: 'not_granted' | 'policy_set_missing' | 'no_account' | 'not_signed_in' | null;
+    accounts?: Array<{ connection_id: string; label: string; connected: boolean }>;
+  }>;
+  accounts?: Array<{
+    connection_id: string;
+    label: string;
+    is_default: boolean;
+    connected: boolean;
+    shared_with_everyone: boolean;
+    allowed_agents: string[];
+    allowed_people: number;
+    agents: string[];
+  }>;
+  private_accounts?: number;
+}
+
+const AGENT_BLOCKER_TEXT: Record<string, string> = {
+  no_account: 'no shared account allows it',
+  policy_set_missing: 'its rule set is not defined on this profile: every call is blocked',
+  not_signed_in: 'not signed in yet: sign in before it can call',
+};
+
+/** `connectors agents <slug>`: per agent, can it call; per shared account, who may use it. */
+export function renderConnectorAgents(slug: string, view: ConnectorAgentsView): string {
+  const rules = (a: ConnectorAgentsView['agents'][number]) => (a.policy_set ? `rule set ${a.policy_set}` : 'base rules');
+  const w = Math.max(...view.agents.map((a) => a.agent.length), 5);
+  const out: string[] = [''];
+  if (!view.accounts) {
+    for (const a of view.agents) {
+      out.push(`  ${C.cyan}${pad(a.agent, w)}${C.reset}  ${a.granted ? rules(a) : `${C.dim}no access${C.reset}`}`);
+    }
+    out.push('', `  ${C.dim}Change: kortix agents scope <agent> --policy-set ${slug}=<set|base>${C.reset}`, '', '');
+    return out.join('\n');
+  }
+  for (const a of view.agents) {
+    const via = (a.accounts ?? []).map((account) => account.label).join(', ');
+    // can call: it runs now. allowed: an account allows it, but a sign-in or its
+    // rule set still stops the call. refused: granted, but no account allows it.
+    const verdict = a.can_call ? 'can call' : !a.granted ? 'no access' : a.accounts?.length ? 'allowed' : 'refused';
+    const why = AGENT_BLOCKER_TEXT[a.blocked_by ?? ''];
+    const detail = !a.granted ? '' : [rules(a), via ? `via ${via}` : '', a.can_call ? '' : why].filter(Boolean).join(' · ');
+    const tone = a.can_call ? C.green : a.granted && a.accounts?.length ? '' : C.dim;
+    out.push(`  ${C.cyan}${pad(a.agent, w)}${C.reset}  ${tone}${pad(verdict, 9)}${tone ? C.reset : ''}  ${detail}`.trimEnd());
+  }
+  out.push('', `  ${C.dim}Shared accounts${C.reset}`);
+  if (view.accounts.length === 0) out.push(`  ${C.dim}none${C.reset}`);
+  const lw = Math.max(...view.accounts.map((account) => account.label.length), 5);
+  for (const account of view.accounts) {
+    const flags = [account.is_default ? 'default' : '', account.connected ? '' : 'not signed in'].filter(Boolean);
+    const named = [
+      account.allowed_agents.join(', '),
+      account.allowed_people ? `${account.allowed_people} people/groups (in their private sessions)` : '',
+    ].filter(Boolean);
+    const audience = account.shared_with_everyone
+      ? 'every agent granted the profile'
+      : named.length
+        ? `only ${named.join(' and ')}`
+        : 'nobody (its allowlist names no live agent)';
+    out.push(
+      `  ${pad(account.label, lw)}  ${C.dim}${account.connection_id}${flags.length ? ` · ${flags.join(' · ')}` : ''}${C.reset}`,
+      `  ${pad('', lw)}  allowed: ${audience}`,
+    );
+  }
+  if (view.private_accounts) {
+    out.push(`  ${C.dim}+ ${view.private_accounts} private account(s): an agent uses one only in its owner's private sessions${C.reset}`);
+  }
+  out.push(
+    '',
+    `  ${C.dim}Rules: kortix agents scope <agent> --policy-set ${slug}=<set|base>${C.reset}`,
+    `  ${C.dim}Who may use an account: kortix connectors connections share <connection-id> --agent <name>${C.reset}`,
+    '',
+    '',
+  );
+  return out.join('\n');
 }
 
 /** GET .../connectors/:slug/policy-sets */
@@ -2155,8 +2264,8 @@ async function runConnections(input: {
   mine: boolean;
   asStdin: boolean;
   rawArgs: string[];
-  /** `share`: who may use the account (`--group`, `--user`, `--everyone`). */
-  share: { groups: string[]; users: string[]; everyone: boolean };
+  /** `share`: who may use the account (`--group`, `--user`, `--agent`, `--everyone`). */
+  share: { groups: string[]; users: string[]; agents: string[]; everyone: boolean };
 }): Promise<number> {
   const { action, positional, ctx, flags, json, all, mine, asStdin, rawArgs, share } = input;
   if (!action || action === '-h' || action === '--help') {
@@ -2280,12 +2389,7 @@ async function runConnections(input: {
       const connectionId = positional[0];
       if (!connectionId) return missing('a connection id');
       const wantStdin = asStdin || rawArgs.includes('-');
-      let value = positional[1];
-      if (wantStdin) {
-        value = (await readStdin()).replace(/\n$/, '');
-      } else if (!value) {
-        value = await promptSecret(`  value for connection ${C.bold}${connectionId}${C.reset}`);
-      }
+      const value = await resolveCredentialInput(positional[1], wantStdin, `  value for connection ${C.bold}${connectionId}${C.reset}`);
       if (!value) return fail('No value provided.');
       const response = await ctx.client.put<{ ok: true }>(
         `${base}/${encodeURIComponent(connectionId)}/credential`,
@@ -2346,11 +2450,12 @@ async function runConnections(input: {
     case 'share': {
       const connectionId = positional[0];
       if (!connectionId) return missing('a connection id');
-      if (share.everyone && share.groups.length + share.users.length > 0) {
-        return fail('--everyone shares it with the whole workspace; drop --group and --user');
+      const named = share.groups.length + share.users.length + share.agents.length;
+      if (share.everyone && named > 0) {
+        return fail('--everyone shares it with the whole workspace; drop --group, --user and --agent');
       }
-      if (!share.everyone && share.groups.length + share.users.length === 0) {
-        return missing('who can use it: --group <id>, --user <email|id>, or --everyone');
+      if (!share.everyone && named === 0) {
+        return missing('who can use it: --group <id>, --user <email|id>, --agent <name>, or --everyone');
       }
       const principals: ConnectionSharePrincipal[] = share.groups.map((id) => ({
         principal_type: 'group',
@@ -2368,6 +2473,9 @@ async function runConnections(input: {
         const userId = await resolveUserId(ctx.client, accountId, who);
         if (!userId) return 1;
         principals.push({ principal_type: 'user', principal_id: userId });
+      }
+      if (share.agents.length > 0) {
+        return shareWithAgents(ctx, connectionId, principals, share.agents, json);
       }
       const response = await withKortixScope(ctx.auth, () =>
         shareConnection(ctx.projectId, connectionId, principals),
@@ -2685,6 +2793,12 @@ export function oauth2AuthorizeSteps(
     },
     scopes,
   };
+}
+
+/** The secret name a connector's key is saved under by default: `cekura` → `CEKURA_API_KEY`. */
+export function connectorKeyName(slug: string): string {
+  const base = slug.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  return `${/^[A-Z]/.test(base) ? base : `CONNECTOR_${base}`}_API_KEY`;
 }
 
 export function connectorSecretBindingInput(
@@ -3056,10 +3170,92 @@ function normalizePolicyAction(
   }
 }
 
+function replacePolicyRule(current: PolicyRule[], match: string, action: string, parsedConditions: { conditions: PolicyCondition[] }): PolicyRule[] {
+  // Read-merge-write: every other rule goes back with its conditions.
+  return [
+    ...current.filter((p) => p.match !== match),
+    {
+      match,
+      action,
+      ...(parsedConditions.conditions.length ? { conditions: parsedConditions.conditions } : {}),
+    },
+  ];
+}
+
+async function resolveCredentialInput(value: string | undefined, wantStdin: boolean, label: string): Promise<string | undefined> {
+  if (wantStdin) {
+    value = (await readStdin()).replace(/\n$/, '');
+  } else if (!value) {
+    value = await promptSecret(label);
+  }
+  return value;
+}
+
 async function readStdin(): Promise<string> {
   const chunks: Uint8Array[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Uint8Array);
   return Buffer.concat(chunks).toString('utf8');
+}
+
+/**
+ * `connections share <id> --agent <name>`: add agents (and any named people or
+ * groups) to a SHARED account's audience, one `connection` grant each, through
+ * the assignment route `kortix access grant --connection` uses. Every grant
+ * only narrows or adds one grantee, so a failure part-way never opens the
+ * account to more than was asked. A private account is refused by the server
+ * (404): share it first. An account a grant still opens to everyone is
+ * refused before any write: next to that grant an agent grant limits nobody.
+ */
+async function shareWithAgents(
+  ctx: NonNullable<Awaited<ReturnType<typeof resolveProjectContext>>>,
+  connectionId: string,
+  people: ConnectionSharePrincipal[],
+  agents: string[],
+  json: boolean,
+): Promise<number> {
+  const { connections } = await ctx.client.get<{ connections: Connection[] }>(
+    `/workspaces/${ctx.projectId}/connections`,
+  );
+  const everyone = connections
+    .find((connection) => connection.connection_id === connectionId)
+    ?.shared_with?.find((share) => share.principal_type === 'project');
+  if (everyone) {
+    process.stderr.write(
+      `${status.err(`Connection ${connectionId} is shared with everyone in the workspace, so a grant to an agent limits nobody. Revoke that grant first, then run this again: kortix access revoke ${everyone.grant_id}`)}\n`,
+    );
+    return 1;
+  }
+  const agentIds = await resolveAgentServiceAccountIds(ctx.client, ctx.projectId, agents);
+  if (!agentIds) return 1;
+  const grantees = [
+    ...people.map((principal) => ({ type: principal.principal_type, id: principal.principal_id })),
+    ...agentIds.map((id) => ({ type: 'service_account' as const, id })),
+  ];
+  const assignments: IamAssignment[] = [];
+  for (const grantee of grantees) {
+    assignments.push(
+      await ctx.client.post<IamAssignment>(`${iamBase(ctx.projectId)}/assignments`, {
+        principal_type: grantee.type,
+        principal_id: grantee.id,
+        role_key: OBJECT_GRANT_ROLE,
+        scope_type: 'project',
+        scope_id: ctx.projectId,
+        object_type: 'connection',
+        object_id: connectionId,
+      }),
+    );
+  }
+  if (json) {
+    emitJson({ assignments });
+    return 0;
+  }
+  process.stdout.write(
+    `${status.ok(`Connection ${C.bold}${connectionId}${C.reset} is usable by ${agents.join(', ')}${people.length ? ` and ${people.length} more` : ''}`)}\n`,
+  );
+  process.stdout.write(
+    `  ${C.dim}An agent uses it in every session of the agent, triggers included. Every agent and person not granted is refused it${people.length ? ', except in a private session of a person granted it' : ''}. See: kortix connectors connections ls${C.reset}\n`,
+  );
+  return 0;
 }
 
 /**

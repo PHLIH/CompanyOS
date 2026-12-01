@@ -39,7 +39,7 @@ import {
   telegramInbound,
 } from './channels';
 import { connectorApp } from './connectors';
-import { nativeOAuth2CallbackApp } from './connectors/oauth2-callback';
+import { nativeOAuth2CallbackApp, registerNativeOAuth2CallbackRoutes } from './connectors/oauth2-callback';
 import { edgeApp } from './edge/tls-check';
 // STATIC, not `await import(...)`. See the note at the mount site: a top-level
 // await anywhere above the last `app.route(...)` leaves the route table, the
@@ -47,7 +47,6 @@ import { edgeApp } from './edge/tls-check';
 // `app` before it settles.
 import { gitProxyApp } from './git-proxy';
 import { mountLlmGateway } from './llm-gateway/wire';
-import { marketplaceApp } from './marketplace';
 import { createMcpApp } from './mcp';
 import { oauthApp } from './oauth';
 import { opsApp } from './ops';
@@ -225,6 +224,8 @@ app.use('/v1/platform/boot-timeline', supabaseAuth);
 // mounted without this is not "insecure" — it is UNREACHABLE, answering 403 to
 // every fire-and-forget push, in silence.
 app.use('/v1/platform/runtime-projection', supabaseAuth);
+// Same for the daemon's per-family egress pin at boot (platform/routes/egress-pin.ts).
+app.use('/v1/platform/egress-pin', supabaseAuth);
 app.route('/v1/platform', platformApp); // /v1/platform, /v1/platform/sandbox/version
 // A project's sign-in token issuer: public OpenID configuration and key set
 // (apps/token-issuer-routes.ts). Mounted BEFORE projectsApp, whose `/*`
@@ -260,7 +261,6 @@ app.route('/v1/sessions', sessionsApp); // GET /v1/sessions/:sessionId — one s
 // falls back to app.fetch), so the mount binds it here instead of importing
 // the app back — that would cycle app.ts and inbound-dispatch.ts.
 app.route('/v1/mcp', createMcpApp((req) => dispatchInProcess(req, app)));
-app.route('/v1/marketplace', marketplaceApp); // /v1/marketplace — browse the registry catalog
 
 // /v1/skills — the kortix-managed system skills (how Kortix itself works), served
 // straight out of @kortix/starter so the text always matches this deploy. This is
@@ -373,6 +373,12 @@ import { publicResponsesApp, registerPublicResponseRoutes } from './public-respo
 registerPublicResponseRoutes();
 app.route('/v1/public/responses', publicResponsesApp); // GET /v1/public/responses/:token
 
+// QualiLoop test endpoint — secret-gated (X-Agent-Secret), off unless
+// QUALILOOP_AGENT_SECRET and QUALILOOP_KORTIX_PROJECT_ID are set. See qualiloop/.
+import { qualiloopApp, registerQualiloopRoutes } from './qualiloop';
+registerQualiloopRoutes();
+app.route('/v1/qualiloop', qualiloopApp); // POST /v1/qualiloop/chat
+
 // Artifact content — PUBLIC, capability-gated. A signed view token (minted by
 // /v1/projects/:id/artifacts*) or a public artifact's id is the capability;
 // every page is served as a CSP sandbox. See artifacts/content-routes.ts.
@@ -394,6 +400,7 @@ app.route('/v1/admin', adminApp);
 
 // OAuth2 provider — public token endpoint, auth on authorize/consent
 app.route('/v1/oauth', oauthApp);
+registerNativeOAuth2CallbackRoutes(nativeOAuth2CallbackApp);
 app.route('/v1/connectors/oauth2', nativeOAuth2CallbackApp);
 
 // TUNNEL_ENABLED=false: the relay never starts, so every tunnel route answers

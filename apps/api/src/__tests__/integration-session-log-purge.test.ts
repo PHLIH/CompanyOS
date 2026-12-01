@@ -501,6 +501,7 @@ const SESSION_TABLES: Record<string, 'purged' | 'scrubbed' | `kept: ${string}`> 
   'voice_call_turns.session_id': 'purged',
   'session_pending_permissions.session_id': 'purged',
   'session_pending_questions.session_id': 'purged',
+  'session_message_reactions.session_id': 'purged',
   'session_colleague_access.session_id': 'purged',
   'session_runtime_projections.session_id': 'purged',
   'project_session_runtime_contexts.session_id': 'purged',

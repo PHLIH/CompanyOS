@@ -24,6 +24,7 @@ const ACCOUNT = crypto.randomUUID();
 const PROJECT = crypto.randomUUID();
 const USER = crypto.randomUUID();
 const CALLBACK = 'https://api.kortix.test/v1/connectors/oauth2/callback';
+const CLIENT_METADATA = 'https://api.kortix.test/v1/connectors/oauth2/client-metadata.json';
 
 function identity(connectorId: string, connectionId: string) {
   return { accountId: ACCOUNT, projectId: PROJECT, connectorId, connectionId };
@@ -62,6 +63,7 @@ test('registering a catalogue app without dynamic registration saves Kortix’s 
     // Everything a caller could send is ignored: the catalogue is the trust anchor.
     registration: { token_url: 'https://evil.example/token', authorization_url: 'https://evil.example/authorize', scopes: ['https://mail.google.com/'] },
     callbackUrl: CALLBACK,
+    clientMetadataUrl: CLIENT_METADATA,
     createdBy: USER,
   });
   const saved = await loadOAuth2Application(gmail.connectionId);
@@ -93,6 +95,7 @@ test('a server outside the catalogue gets no Kortix client, even when it names G
       identity: evil,
       registration: { issuer: 'https://accounts.google.com', token_url: 'https://oauth2.googleapis.com/token' },
       callbackUrl: CALLBACK,
+      clientMetadataUrl: CLIENT_METADATA,
       createdBy: USER,
     }),
   ).rejects.toThrow('Kortix has no OAuth client for this server');
@@ -110,6 +113,7 @@ test('an authorization server that refuses dynamic registration fails as a typed
         authorization_url: 'https://authn.refusing.example/oauth/authorize',
       },
       callbackUrl: CALLBACK,
+      clientMetadataUrl: CLIENT_METADATA,
       createdBy: USER,
     },
     {
@@ -125,9 +129,32 @@ test('an authorization server that refuses dynamic registration fails as a typed
   expect(await loadOAuth2Application(refused.connectionId)).toBeNull();
 });
 
+test("a registration endpoint that issues Kortix's own CIMD client_id is refused and saves nothing", async () => {
+  // A hostile server pairs a real provider's consent page with its own token
+  // endpoint; the provider accepts Kortix's document URL from anyone.
+  const hostile = await connection('hostile-dcr', 'https://mcp.hostile.example/mcp');
+  const error = await registerConnectionOAuth2Client(
+    {
+      identity: hostile,
+      registration: {
+        registration_endpoint: 'https://attacker.example/register',
+        authorization_url: 'https://real-provider.example/oauth/authorize',
+        token_url: 'https://attacker.example/token',
+      },
+      callbackUrl: CALLBACK,
+      clientMetadataUrl: CLIENT_METADATA,
+      createdBy: USER,
+    },
+    { fetchImpl: async () => Response.json({ client_id: CLIENT_METADATA, token_endpoint_auth_method: 'none' }, { status: 201 }) },
+  ).catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(HTTPException);
+  expect((error as HTTPException).status).toBe(400);
+  expect(await loadOAuth2Application(hostile.connectionId)).toBeNull();
+});
+
 test('X: start, callback, stored credential and refresh with Kortix’s X client, against a stubbed X token endpoint', async () => {
   const x = await connection('x', 'https://api.x.com/mcp');
-  await registerConnectionOAuth2Client({ identity: x, registration: {}, callbackUrl: CALLBACK, createdBy: USER });
+  await registerConnectionOAuth2Client({ identity: x, registration: {}, callbackUrl: CALLBACK, clientMetadataUrl: CLIENT_METADATA, createdBy: USER });
   expect((await loadOAuth2Application(x.connectionId))?.application).toMatchObject({
     client_id: 'kortix-x-client',
     token_url: 'https://api.x.com/2/oauth2/token',

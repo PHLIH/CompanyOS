@@ -22,6 +22,7 @@ import { qualifiedColumn } from '../../shared/sql-qualified-column';
 import { generateSessionTitleFromFirstPrompt } from '../session-title-generate';
 import { resolveProjectAutomationActor } from './actor';
 import { sessionIsTombstoned } from '../lib/session-visibility';
+import { promptAuthorName } from '../lib/prompt-author';
 import { awakeDeliveryTarget, deliverAfterWake, undoDeliveryWake, type SendOutcome } from './deliver';
 import { sandboxRuntimeEndpoint } from '../runtime-session-mapping';
 import { sessionTransitionLeaves, transitionSession } from './status-transitions';
@@ -30,6 +31,7 @@ import { effortVariantForPrompt } from '../lib/effort-default';
 import type { ContinueSessionCommand, SessionDeliveryOutcome } from './types';
 import { onDevTunnel, staleDevTunnelReason } from '../../platform/dev-tunnel-stamp';
 import { PromptNeverLandedError, postPrompt, readRuntimeMessage } from './runtime-client';
+import { deliveryCredentialBinding } from './delivery-credential';
 
 export async function continueSession(
   command: ContinueSessionCommand,
@@ -140,6 +142,9 @@ export async function continueSession(
   // Observed here so a delivery that never reaches `sendPrompt` leaves no
   // unhandled rejection; `sendPrompt` awaits the original and throws.
   turnIdentity.catch(() => undefined);
+  // The name the model reads above a person's prompt (KRTX-5121), read
+  // alongside the wake. Never throws: no name sends the prompt without one.
+  const author = promptAuthorName(command.authorUserId ?? null);
   // The project's default reasoning effort, clamped to the model this prompt
   // runs on. Injected only when the prompt carries no variant of its own (the
   // composer's "Auto", a Slack message, a trigger fire): an explicit session
@@ -154,6 +159,19 @@ export async function continueSession(
   // pre-prompt env sync resolves that agent's grant. The delivery's env
   // prefetch must name the SAME string, or the sync cannot take it.
   const turnAgent = promptAgent(command.overrides?.agent, session.agentName);
+  // Null (the person alone) for every row but an agent's prompt to a session
+  // it spawned that the person may not reach: see `deliveryCredentialBinding`.
+  // Read once, alongside the wake; a failed read keeps null, as before.
+  const binding = command.authorSessionId
+    ? deliveryCredentialBinding({
+        authorSessionId: command.authorSessionId,
+        sessionId,
+        projectId: session.projectId,
+        accountId: session.accountId,
+        userId,
+        metadata: session.metadata,
+      }).catch(() => null)
+    : Promise.resolve(null);
   const sendPrompt = async (
     externalId: string,
     runtimeSessionId: string,
@@ -181,10 +199,12 @@ export async function continueSession(
         wireMessageId: command.wireMessageId,
         materializationKey: command.materializationKey,
         noReply: command.noReply,
+        author: await author,
         source: command.source,
         accountId: session.accountId,
         projectId: session.projectId,
         sandboxRecord,
+        boundCredentialSessionId: await binding,
         onBodyBytes: (bytes) => {
           bodyBytes = Math.max(bodyBytes, bytes);
         },

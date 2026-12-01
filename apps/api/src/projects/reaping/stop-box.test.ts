@@ -16,6 +16,9 @@ let stopClaimGranted = true;
 let stopClaimCalls: Array<{ sandboxId: string; token: string }> = [];
 let stopClaimReleaseCalls: Array<{ sandboxId: string; token: string }> = [];
 let providerStopCalls: string[] = [];
+let providerStopOpts: Array<Record<string, unknown> | undefined> = [];
+let loopbackExit: number | null = 0;
+let execCalls: string[][] = [];
 let providerStopError: Error | null = null;
 let applyStoppedCalls: Array<Record<string, unknown>> = [];
 let callOrder: string[] = [];
@@ -44,10 +47,16 @@ mock.module('./box-queries', () => ({
 
 mock.module('../../platform/providers', () => ({
   getProvider: (_name: string) => ({
-    stop: async (externalId: string) => {
+    stop: async (externalId: string, opts?: Record<string, unknown>) => {
       callOrder.push('provider.stop');
       providerStopCalls.push(externalId);
+      providerStopOpts.push(opts);
       if (providerStopError) throw providerStopError;
+    },
+    exec: async (_externalId: string, command: string[]) => {
+      execCalls.push(command);
+      if (loopbackExit === null) throw new Error('platinum exec timeout');
+      return { exitCode: loopbackExit, stdout: '', stderr: '' };
     },
   }),
 }));
@@ -412,5 +421,61 @@ describe('stopExpiredBox — pre-stop abort', () => {
 
     expect(applyStoppedCalls).toEqual([]);
     expect(stopClaimReleaseCalls).toEqual([{ sandboxId: 'sb-1', token: stopClaimCalls[0]?.token }]);
+  });
+});
+
+// Prod 2026-11-28: the reaper stopped a box at its 4 h turn deadline while 40
+// runaway processes held its memory and the daemon did not answer. The stop
+// saved a memory image, and every later start resumed the same stall. A
+// deadline stop of a box whose daemon is silent on the box's own loopback now
+// keeps only the disk; a daemon silent only through the ingress keeps memory
+// (the 2026-09-29 rule: an ingress miss is not a lifecycle fact).
+describe('stopExpiredBox: a box whose daemon is dead stops without memory', () => {
+  const silentIngress = async () => {
+    const err = new Error('The operation timed out.');
+    err.name = 'TimeoutError';
+    throw err;
+  };
+  beforeEach(() => {
+    providerStopOpts = [];
+    execCalls = [];
+    loopbackExit = 0;
+    stopClaimGranted = true;
+    providerStopError = null;
+    abortServiceKey = 'daemon-service-key';
+    __resetAbortMissSamplerForTests();
+  });
+  afterAll(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  test('silent through the ingress and on the box loopback: the provider is asked to drop memory', async () => {
+    globalThis.fetch = silentIngress as unknown as typeof fetch;
+    loopbackExit = 28;
+    await stopExpiredBox(row, NOW, 'deadline_expired');
+    expect(execCalls).toHaveLength(1);
+    expect(execCalls[0]!.join(' ')).toContain('127.0.0.1:8000/kortix/health');
+    expect(providerStopOpts.at(-1)).toEqual({ discardMemory: true });
+  });
+
+  test('an exec that cannot reach the box counts as silent too', async () => {
+    globalThis.fetch = silentIngress as unknown as typeof fetch;
+    loopbackExit = null;
+    await stopExpiredBox(row, NOW, 'deadline_expired');
+    expect(providerStopOpts.at(-1)).toEqual({ discardMemory: true });
+  });
+
+  test('silent only through the ingress: the box keeps its memory', async () => {
+    globalThis.fetch = silentIngress as unknown as typeof fetch;
+    loopbackExit = 0;
+    await stopExpiredBox(row, NOW, 'deadline_expired');
+    expect(providerStopOpts.at(-1)?.discardMemory).not.toBe(true);
+  });
+
+  test('a daemon that answers the abort keeps memory, and the loopback is never asked', async () => {
+    globalThis.fetch = (async () => new Response(JSON.stringify({ ok: true }), { status: 200 })) as unknown as typeof fetch;
+    await stopExpiredBox(row, NOW, 'deadline_expired');
+    expect(execCalls).toHaveLength(0);
+    expect(providerStopOpts.at(-1)?.discardMemory).not.toBe(true);
   });
 });

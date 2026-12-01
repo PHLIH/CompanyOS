@@ -1,6 +1,7 @@
 import type { CatalogReasoningOption } from '@kortix/llm-catalog';
 import { config } from '../../config';
 import { logger } from '../../lib/logger';
+import { isExplicitOnlyManagedModelId } from './explicit-only';
 
 /**
  * A Kortix managed model: one model Platinum Inference offers, paid from
@@ -205,11 +206,11 @@ const RETIRED_MANAGED_MODEL_IDS = new Set([
 
 /**
  * A stored managed id as the gateway should serve it: a retired id becomes the
- * first model Platinum lists (its preferred default); anything else is itself.
- * No successor is hardcoded: the lineup decides.
+ * automatic choice (`automaticManagedModel`), never an explicit-only model;
+ * anything else is itself.
  */
 export function canonicalManagedModelId(id: string): string {
-  return RETIRED_MANAGED_MODEL_IDS.has(id) ? (lineup[0]?.id ?? id) : id;
+  return RETIRED_MANAGED_MODEL_IDS.has(id) ? (automaticManagedModel(lineup)?.id ?? lineup[0]?.id ?? id) : id;
 }
 
 /** In the current lineup, or a retired id stored sessions may still carry. */
@@ -227,14 +228,30 @@ function bareManagedId(ref: string): string {
   return ref.startsWith('kortix/') ? ref.slice('kortix/'.length) : ref;
 }
 
+/** The automatic choice when no model is configured: these first, in order, then any other served model. */
+const AUTOMATIC_MANAGED_ORDER = ['deepseek-v4.1-flash', 'glm-5.3-flash'];
+
+/** The served model the platform picks by itself, or undefined when only explicit-only models are served. */
+export function automaticManagedModel(
+  served: readonly ManagedModel[],
+  accept: (model: ManagedModel) => boolean = () => true,
+): ManagedModel | undefined {
+  const usable = served.filter((model) => !isExplicitOnlyManagedModelId(model.id) && accept(model));
+  for (const id of AUTOMATIC_MANAGED_ORDER) {
+    const model = usable.find((candidate) => candidate.id === id);
+    if (model) return model;
+  }
+  return usable[0];
+}
+
 /**
  * The platform default model, guaranteed reachable.
  *
  * `configured` (`LLM_GATEWAY_DEFAULT_MODEL`) is what an operator asked for.
- * Empty, or a managed id Platinum does not serve now: the first served model
- * (Platinum lists in order of preference). A BYOK ref (`provider/model`) is
- * returned untouched: it resolves from a project key, and
- * `degradeUnservableDefault` probes that case per project.
+ * Empty, or a managed id Platinum does not serve now: the automatic choice
+ * (`automaticManagedModel`), never an explicit-only model. A BYOK ref
+ * (`provider/model`) is returned untouched: it resolves from a project key,
+ * and `degradeUnservableDefault` probes that case per project.
  */
 export function resolvePlatformDefaultModelId(
   configured: string,
@@ -244,5 +261,5 @@ export function resolvePlatformDefaultModelId(
   if (trimmed.includes('/') && !trimmed.startsWith('kortix/')) return trimmed;
   const bare = bareManagedId(trimmed);
   if (bare && served.some((model) => model.id === bare)) return trimmed;
-  return served[0]?.id ?? trimmed;
+  return automaticManagedModel(served)?.id ?? trimmed;
 }

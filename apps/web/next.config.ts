@@ -9,8 +9,9 @@ import path from 'path';
 import { buildBlumeDocs, getBlumeDocsOutputPaths } from './scripts/blume-docs.mjs';
 import { BLOG_ORIGIN } from './src/config/blog-origin';
 import { resolveTurbopackFileSystemCacheForBuild } from './src/config/turbopack-build-cache';
+import { relativizeTurbopackLoaders } from './src/config/turbopack-portable-loaders';
 import { locales } from './src/i18n/catalog.mjs';
-import { workspaceRedirects } from './src/lib/workspace-redirects';
+import { DESKTOP_SHELL_HEADER, workspaceRedirects } from './src/lib/workspace-redirects';
 import { SHIPPED_ICON_WEIGHTS } from '@kortix/ui/lib/icon-config';
 import {
   embedContentSecurityPolicy,
@@ -523,11 +524,18 @@ const nextConfig = (): NextConfig => ({
         destination: '/workspaces',
         permanent: false,
       },
-      // The paths people type to sign in or up (KRTX-3154). /auth asks for the
+      // The paths people type to sign in (KRTX-3154). /auth asks for the
       // email first and picks sign-in or sign-up itself.
       {
-        source: '/:path(login|signin|sign-in|signup|sign-up|register)',
+        source: '/:path(login|signin|sign-in)',
         destination: '/auth',
+        permanent: false,
+      },
+      // The paths people type to sign up land on /signup, which explains
+      // Kortix and then hands over to /auth with the same query.
+      {
+        source: '/:path(sign-up|register)',
+        destination: '/signup',
         permanent: false,
       },
       // The per-release changelog moved to /changelog/releases (2026-10-19);
@@ -974,6 +982,21 @@ const nextConfig = (): NextConfig => ({
         { source: `/markdown${page}.md`, destination: '/markdown/index.md', permanent: true },
         { source: `/markdown${page}/:path*`, destination: '/markdown/index.md', permanent: true },
       ]),
+      // The marketplace was removed on 2026-11-20. Its pages are indexed public
+      // URLs, so each one (any item path, any locale) lands on the use-case
+      // library with a 308. The desktop shell is excluded: installed shells
+      // list /marketplace as an app path, and a redirect to /use-cases would
+      // open the browser and leave the window empty. The middleware sends the
+      // shell to its landing page instead.
+      ...['/marketplace', '/marketplace/:path*'].flatMap((source) => [
+        { source, destination: '/use-cases', permanent: true, missing: [DESKTOP_SHELL_HEADER] },
+        {
+          source: `/:locale(${locales.join('|')})${source}`,
+          destination: '/:locale/use-cases',
+          permanent: true,
+          missing: [DESKTOP_SHELL_HEADER],
+        },
+      ]),
       // /cli was removed on 2026-10-29; the CLI is documented in the docs
       // tree. Exact path only: /cli/authorize is the CLI sign-in flow.
       { source: '/cli', destination: '/docs/developers#cli', permanent: true },
@@ -1235,13 +1258,6 @@ const nextConfig = (): NextConfig => ({
         source: '/.well-known/apple-app-site-association',
         headers: [{ key: 'Content-Type', value: 'application/json' }],
       },
-      // Kortix in Chrome is not launched: its docs page is reachable by link from the app on
-      // dev, and no search engine indexes it (content/docs/connect/chrome.mdx `noindex`).
-      // Remove with the page's `noindex` at launch.
-      ...['/docs/connect/chrome', '/docs/connect/chrome.md', '/docs/connect/chrome.mdx'].map((source) => ({
-        source,
-        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
-      })),
       {
         source: '/fonts/:path*',
         headers: [
@@ -1312,7 +1328,8 @@ const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 export default function config(phase: string) {
   ensureBlumeDocsBuilt(phase);
 
-  return withSentryConfig(withBetterStack(withMDX(withNextIntl(nextConfig()))), {
+  // Relative loader paths keep the Turbopack dev cache valid in another worktree (see turbopack-portable-loaders.ts).
+  return withSentryConfig(withBetterStack(relativizeTurbopackLoaders(withMDX(withNextIntl(nextConfig())), __dirname)), {
     // Suppresses source map uploading logs during build
     silent: true,
 

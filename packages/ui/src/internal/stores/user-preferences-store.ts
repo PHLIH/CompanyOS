@@ -8,6 +8,12 @@ import {
 } from '../lib/interface-theme-defaults';
 import { createSafeJSONStorage } from '../lib/storage/managed-storage';
 import { DEFAULT_WALLPAPER_ID } from '../../theme/wallpapers';
+import type {
+  CustomWallpaperConfig,
+  GradientWallpaperId,
+  PresetOverride,
+  PresetOverrides,
+} from '../../theme/wallpaper-gradients';
 import { create } from 'zustand';
 
 // A literal here for the persisted-store registry (persisted-store-coverage.test.ts reads
@@ -59,6 +65,18 @@ export interface UserPreferences {
   darkTheme: DarkThemeId;
   /** Selected desktop wallpaper ID */
   wallpaperId: string;
+  /**
+   * The user's own gradient, drawn when `wallpaperId` is 'custom'. Legacy
+   * persisted preferences predate this key: read sites go through
+   * `normalizeCustomWallpaper`.
+   */
+  customWallpaper?: CustomWallpaperConfig;
+  /**
+   * Colours and finish picked for a gradient preset, by preset id. Legacy
+   * persisted preferences predate this key: read sites go through
+   * `normalizePresetOverrides`.
+   */
+  wallpaperOverrides?: PresetOverrides;
   /** Session action panel mode — defaults to 'easy' for all users */
   panelMode: PanelMode;
   /**
@@ -78,6 +96,11 @@ export interface UserPreferences {
    * `=== true`. See `internal/hooks/use-reduced-motion.ts`.
    */
   reduceMotion?: boolean;
+  /**
+   * Fold a finished turn's steps under one "Worked for" line, so only its answer stays open.
+   * Off by default. Legacy persisted preferences predate this key: read sites use `=== true`.
+   */
+  foldFinishedWork?: boolean;
 }
 
 // ============================================================================
@@ -113,6 +136,13 @@ interface UserPreferencesState {
   /** Set the active desktop wallpaper by ID */
   setWallpaperId: (wallpaperId: string) => void;
 
+  /** Replace the custom wallpaper's pattern, finish and colors */
+  setCustomWallpaper: (customWallpaper: CustomWallpaperConfig) => void;
+
+  /** Change a gradient preset's colours or finish; null restores it as shipped */
+  setWallpaperOverride: (id: GradientWallpaperId, override: PresetOverride | null) => void;
+
+
   /** Flip between easy and advanced */
   togglePanelMode: () => void;
 
@@ -124,6 +154,7 @@ interface UserPreferencesState {
 
   /** Turn the app-wide "Reduce motion" switch on or off */
   setReduceMotion: (reduce: boolean) => void;
+  setFoldFinishedWork: (fold: boolean) => void;
 
   /** Get the label for the current tab switch modifier (e.g. "Cmd" or "Ctrl") */
   getModifierLabel: () => string;
@@ -138,6 +169,7 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   conversationDensity: 'normal',
   genuiEnabled: true,
   reduceMotion: false,
+  foldFinishedWork: false,
 };
 
 export const useUserPreferencesStore = create<UserPreferencesState>()(
@@ -156,6 +188,14 @@ export const useUserPreferencesStore = create<UserPreferencesState>()(
 
       setWallpaperId: (wallpaperId) => get().patchPreferences({ wallpaperId }),
 
+      setCustomWallpaper: (customWallpaper) => get().patchPreferences({ customWallpaper }),
+
+      setWallpaperOverride: (id, override) => {
+        const { [id]: _removed, ...rest } = get().preferences.wallpaperOverrides ?? {};
+        get().patchPreferences({ wallpaperOverrides: override ? { ...rest, [id]: override } : rest });
+      },
+
+
       togglePanelMode: () => {
         const current = get().preferences;
         // Legacy users' persisted preferences predate this key entirely, so
@@ -172,6 +212,8 @@ export const useUserPreferencesStore = create<UserPreferencesState>()(
       setGenuiEnabled: (enabled) => get().patchPreferences({ genuiEnabled: enabled }),
 
       setReduceMotion: (reduce) => get().patchPreferences({ reduceMotion: reduce }),
+
+      setFoldFinishedWork: (fold) => get().patchPreferences({ foldFinishedWork: fold }),
 
       getModifierLabel: () => {
         const mod = get().preferences.keyboard.tabSwitchModifier;

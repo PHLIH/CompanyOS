@@ -428,7 +428,11 @@ export async function projectImageRegion(projectId: string): Promise<string | un
 export async function computeTemplateIdentity(
   project: GitBackedProject,
   template: ResolvedTemplate,
-  deps: { imageRegion?: (projectId: string) => Promise<string | undefined> } = {},
+  deps: {
+    imageRegion?: (projectId: string) => Promise<string | undefined>;
+    /** Read-only views may use the request's bounded stale mirror policy. */
+    freshness?: false | 'tip-proof';
+  } = {},
 ): Promise<{
   snapshotName: string;
   contentHash: string;
@@ -459,7 +463,7 @@ export async function computeTemplateIdentity(
     );
   }
   const runtimeFingerprint = await currentRuntimeArtifactFingerprint();
-  const { dockerfile: userDockerfile, commit } = await resolveUserDockerfile(project, template);
+  const { dockerfile: userDockerfile, commit } = await resolveUserDockerfile(project, template, deps.freshness);
   const region = template.isShared
     ? undefined
     : await (deps.imageRegion ?? projectImageRegion)(project.projectId);
@@ -510,6 +514,7 @@ export async function computeTemplateIdentity(
 export async function resolveUserDockerfile(
   project: GitBackedProject,
   template: ResolvedTemplate,
+  freshness: false | 'tip-proof' = 'tip-proof',
 ): Promise<{ dockerfile: string; commit: string | null }> {
   if (template.isShared) return { dockerfile: PLATFORM_DEFAULT_USER_DOCKERFILE, commit: null };
   if (template.dockerfilePath) {
@@ -519,7 +524,7 @@ export async function resolveUserDockerfile(
     // as one. So a project with its own Dockerfile paid a full fetch on nearly
     // every new session, in front of the provider create. One branch at most
     // now, and the proof the env build shares makes it none.
-    const commitSha = await resolveCommitSha(project, project.defaultBranch, 'tip-proof');
+    const commitSha = await resolveCommitSha(project, project.defaultBranch, freshness);
     const bytes = await readRepoFile(project, template.dockerfilePath, commitSha);
     const normalized = normalizeUserDockerfileForSnapshot(bytes);
     if (!normalized.trim()) {
@@ -782,7 +787,8 @@ function rowToResolved(row: DbSandboxTemplate): ResolvedTemplate {
 }
 
 /**
- * Upsert `sandbox.templates` entries from the project's kortix.yaml into the DB.
+ * Upsert the image-building `environments` of the project's kortix.yaml into the DB
+ * (one template per environment, slug = its name).
  * Best-effort: a broken manifest never blocks the boot path.
  */
 async function syncManifestTemplatesForProject(project: GitBackedProject): Promise<void> {
@@ -803,6 +809,7 @@ async function syncManifestTemplatesForProject(project: GitBackedProject): Promi
           provider: config.getDefaultProvider(),
           image: tpl.image ?? null,
           dockerfilePath: tpl.dockerfile ?? null,
+          dockerfileInline: tpl.dockerfileInline ?? null,
           entrypoint: tpl.entrypoint ?? null,
           cpu: clamp(tpl.spec.cpu, SANDBOX_SPEC_LIMITS.cpu),
           memoryGb: clamp(tpl.spec.memory, SANDBOX_SPEC_LIMITS.memory),
@@ -817,6 +824,7 @@ async function syncManifestTemplatesForProject(project: GitBackedProject): Promi
             name: tpl.name ?? tpl.slug,
             image: tpl.image ?? null,
             dockerfilePath: tpl.dockerfile ?? null,
+            dockerfileInline: tpl.dockerfileInline ?? null,
             entrypoint: tpl.entrypoint ?? null,
             cpu: clamp(tpl.spec.cpu, SANDBOX_SPEC_LIMITS.cpu),
             memoryGb: clamp(tpl.spec.memory, SANDBOX_SPEC_LIMITS.memory),
@@ -828,7 +836,7 @@ async function syncManifestTemplatesForProject(project: GitBackedProject): Promi
         });
     }
 
-    // Persist `sandbox.default` → projects.metadata.default_sandbox_slug, so
+    // Persist `default_environment` (when it builds an image) → projects.metadata.default_sandbox_slug, so
     // session boot can cheaply pick the project's default template without a
     // git fetch. Only honor a default that names a template we just synced
     // (else it would point at nothing); clear it otherwise.

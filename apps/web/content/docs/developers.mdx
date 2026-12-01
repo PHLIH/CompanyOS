@@ -87,17 +87,11 @@ Run the next commands from inside the clone. Outside it, commands use your defau
 </Tab>
 <Tab title="Web app">
 
-Open **Create a workspace** in the web app (`/new`). Type a **Workspace name**. With more than one account, pick the **Account**. Choose the repository under **Git account**:
+Open **Create a workspace** in the web app (`/new`). Type a **Workspace name** and click **Create workspace**. Kortix creates and manages a private repository for the workspace.
 
-| Choice | Result |
-| --- | --- |
-| **Kortix managed** | Kortix creates and manages a private repository. |
-| A GitHub account, **Create a new repository** | Kortix creates a private repository in that GitHub account. |
-| A GitHub account, **Import an existing repository** | Kortix links a repository you already have. It keeps its own files. |
+To put a workspace on a GitHub repository, run `kortix ship` (the CLI tab), or move the workspace later: [Replace the repository](#replace-the-repository).
 
-Click **Create workspace**. To work on it from a terminal, run `kortix workspaces clone`.
-
-An imported repository with no `kortix.yaml` runs no agent yet. Its workspace page shows **Copy setup prompt**: see [Set up an existing repository](#set-up-an-existing-repository).
+To work on it from a terminal, run `kortix workspaces clone`.
 
 </Tab>
 </Tabs>
@@ -136,13 +130,13 @@ Ask all your questions in one message. Never print a secret value.
 Your agent reads the guide at [kortix.com/setup.md](https://kortix.com/setup.md) and does each step with you:
 
 1. Installs the `kortix` CLI and signs you in (one click in your browser; a new person signs up on the same page).
-2. Reads the repository, your other repositories and the software you use, and matches them to the [templates](#templates). It notes whether your product is one repository (a monorepo counts as one) or several, and the skills and agents you already have. It asks nothing yet.
-3. Asks every question in one message of at most 8 questions, each with its recommended answer. It starts with what the agents will do in your repository, then asks: the template (the one that fits, and at most one more), its sources to start with, where work lands, the software to connect (every app it found, and "Anything missing?"), Slack, the models, and where Kortix lives: in this repository (recommended for one repository or a monorepo), or in a new repository Kortix hosts (recommended for several). You reply once: `go`, or `go` with changes.
-4. Reuses what you have. In your repository, each skill folder stays where it is and is registered in `kortix.yaml` (`skills: { <name>: .claude/skills/<name> }`), and each `.claude/agents/<name>.md` becomes an agent's `prompt_file`. In a new repository, it copies your skills there.
+2. Reads the repository, your other repositories and the software you use, and matches them to the [templates](#templates). It notes which repositories hold your product's code, and the skills and agents you already have. It asks nothing yet.
+3. Asks every question in one message of at most 8 questions, each with its recommended answer. It starts with what the agents will do in your repository, then asks: the template (the one that fits, and at most one more), its sources to start with, where work lands, the software to connect (every app it found, and "Anything missing?"), Slack and the models. You reply once: `go`, or `go` with changes.
+4. Puts Kortix in a new repository Kortix hosts, in a folder beside your clone, and copies your skills there. Your code stays where it is: the agents reach each code repository on GitHub, and nobody installs the Kortix GitHub App on your organization. A workspace that already runs on your repository keeps its setup there: each skill folder stays where it is and is registered in `kortix.yaml` (`skills: { <name>: .claude/skills/<name> }`), and each `.claude/agents/<name>.md` becomes an agent's `prompt_file`.
 5. Writes the dev environment: a `Dockerfile` at the root (a sandbox template) and the `dev-environment` skill in `skills/dev-environment/` (the install, start and test commands every agent loads).
 6. Uploads the `.env` names classed `local` that your app reads, never a value it read itself (`kortix env push --names`, `--only`). A `remote` or `prod` name is never uploaded.
 7. Leaves the plan your agents run on to you, on the setup page: your Claude or ChatGPT subscription, shared with the workspace so triggered sessions use it, or an API key.
-8. Runs `kortix validate`, commits the Kortix files (on your default branch, or as a pull request you merge), and runs `kortix onboard`. In your repository, the workspace runs on that GitHub repository through the Kortix GitHub App.
+8. Runs `kortix validate`, commits the Kortix files on the new repository's default branch, and runs `kortix onboard`, which creates the workspace and pushes them.
 9. Stores each template secret: it generates a random webhook secret, and opens the [setup page](#plan-one-go-onboard) in your browser, where you connect each app, add Kortix to Slack and paste your GitHub token. No value passes through the agent. With Slack added, your team gives the agents work by mentioning @Kortix in a channel or in a direct message.
 10. Creates the GitHub webhooks with your own `gh`.
 11. Proves the dev environment: it starts a Kortix session on the workspace image, which installs your app, starts it, runs the tests and opens it with agent-browser while it measures peak memory and disk. It reads the real command output, fixes the `Dockerfile`, the skill or a missing secret, and resizes the sandbox from the measured peaks (`kortix sandboxes update`), until the check passes. The final report names the size and its cost per hour: a running sandbox costs $0.0324 per vCPU-hour plus $0.0108 per GB-hour of memory, and a stopped one only its disk.
@@ -274,10 +268,10 @@ A workspace has one of two kinds of repository. Both work the same way after the
 
 | Kind | What it is | How you get it |
 | --- | --- | --- |
-| Managed | Kortix creates and manages a private repository. You need no GitHub account. | Pick **Kortix managed** under **Git account** when you create a workspace. Or run `kortix ship` in a folder with no `origin` remote, or `kortix ship --origin managed`. |
-| GitHub | A repository in your GitHub account or organization. Kortix reaches it through the Kortix GitHub App, which you install under **Workspace settings** → **Git**, or through a GitHub token. | Pick a GitHub account under **Git account**, then **Create a new repository** or **Import an existing repository**. Or run `kortix ship` in a folder whose `origin` is on GitHub. |
+| Managed | Kortix creates and manages a private repository. You need no GitHub account. | Create a workspace in the web app: every new workspace gets a managed repository. Or run `kortix ship` in a folder with no `origin` remote, or `kortix ship --origin managed`. |
+| GitHub | A repository in your GitHub account or organization. Kortix reaches it through the Kortix GitHub App, which you install under **Workspace settings** → **Git**, or through a GitHub token. | Run `kortix ship` in a folder whose `origin` is on GitHub. Or move a workspace to GitHub: [Replace the repository](#replace-the-repository). |
 
-On a self-hosted instance, a platform admin sets up managed repositories in the admin console. `GET /v1/workspaces/managed-git/status` returns `configured: false` until then, and the new-workspace form says "Kortix-managed repositories are not available on this instance." See [Self-hosting](/docs/developers#self-hosting).
+On a self-hosted instance, a platform admin sets up managed repositories in the admin console. `GET /v1/workspaces/managed-git/status` returns `configured: false` until then, and the new-workspace form says "Kortix-managed repositories are not available on this instance." and asks for a GitHub account under **Git account** instead. See [Self-hosting](/docs/developers#self-hosting).
 
 #### The git origin
 
@@ -459,7 +453,7 @@ IP allowlist and MFA policies of the account apply to git requests too.
 - A session pushes only its own branch, the branch named after its `session_id`.
 - Any other branch needs `project.gitops.ref.any` in the agent's `kortix_permissions`. Deleting a branch needs `project.gitops.ref.delete`.
 - A push to the default branch also needs `project.agent.write`, `project.trigger.create`, `project.trigger.update` and `project.trigger.delete`.
-- The agent's `kortix_permissions` must list the permission, or be `"*"`, and the agent's ceiling role must also hold it. Neither widens the other. The role of the person who started the session is not an input. An agent with no `kortix_permissions` key holds no workspace permission. See [What an agent may do](/docs/guide#agents).
+- The agent's `kortix_permissions` must list the permission, include a matching group wildcard, or be `"*"`, and the agent's ceiling role must also hold it. Neither widens the other. The role of the person who started the session is not an input. An agent with no `kortix_permissions` key holds no workspace permission. See [What an agent may do](/docs/guide#agents).
 
 By default, agents land work through [change requests](#change-requests). [Agents](/docs/guide#agents) shows how to grant permissions.
 
@@ -488,20 +482,22 @@ Each session works on its own branch. The branch name is the `session_id`, with 
 
 Kortix never checks out the repository at session start. `/workspace` starts empty. To work on the repository, the agent runs `kortix workspaces clone` (or `git clone "$KORTIX_REPO_URL"`) in its sandbox.
 
-To have every session of an agent start with the code and a ready dev environment, declare it on the agent:
+To have every session of an agent start with the code and a ready dev environment, declare it on the agent's environment:
 
 ```yaml
+environments:
+  node:
+    image: node:22-bookworm        # the machine (see Environments below)
+    repos:
+      - path: /workspace           # or a folder under it
+        sparse: [apps/web]         # optional: only these folders of a monorepo
+    setup:
+      - pnpm install                         # in the first clone's folder
+      - { run: pnpm build, cwd: apps/web }   # in a folder of it
 agents:
   dev:
     kortix_permissions: [workspace.gitops.read]
-    workspace:
-      sandbox: node                # the machine: a sandbox.templates slug
-      repos:
-        - path: /workspace         # or a folder under it
-          sparse: [apps/web]       # optional: only these folders of a monorepo
-      setup:
-        - pnpm install                         # in the first clone's folder
-        - { run: pnpm build, cwd: apps/web }   # in a folder of it
+    environment: node
 ```
 
 - The session starts and takes its first turn at once. The clones and `setup` run in the background after it starts.
@@ -518,7 +514,9 @@ A session may read the repository only when two grants hold:
 
 Otherwise, repository calls answer `403` `session_repository_access_denied`, and the session's config release compiles only the session's own agent.
 
-Inside the sandbox, the branch is `$KORTIX_BRANCH_NAME`. The agent commits there and runs `git push origin HEAD`. The Git proxy accepts a push only to the session's own branch. [Inside a session sandbox](/docs/developers#inside-a-session-sandbox) lists the other variables.
+A running session follows the current `kortix.yaml` on the default branch. Merge `project.gitops.read` into the agent's `kortix_permissions`, and the same session can push and open a change request: no new session and no restart. The session's next repository call, its next box start and its next config reload decide its access again. The session token's own grant is renewed before every prompt. A grant you take back stops the session's repository calls the same way.
+
+Inside the sandbox, the branch is `$KORTIX_BRANCH_NAME`. The agent commits there and runs `git push origin HEAD`. The Git proxy accepts a push only to the session's own branch. A checkout on another branch (for example `main`, kept on the session's volume) pushes with `git push origin HEAD:$KORTIX_BRANCH_NAME`. [Inside a session sandbox](/docs/developers#inside-a-session-sandbox) lists the other variables.
 
 A pushed branch stays in the repository after the session stops and after the session is deleted. `/workspace` holds this session's files, kept for the life of the session. Work the agent did not push is gone when the session is deleted. See [Computers](/docs/guide#computers).
 
@@ -595,7 +593,33 @@ After the merge, running sessions on that base pick up the new config, and Korti
 
 - An agent that declares `kortix_permissions` merges only when the grant includes `project.gitops.merge`. An agent without `kortix_permissions` cannot merge.
 - A session cannot merge a change request it opened unless its grant in `kortix.yaml` includes `project.gitops.merge`. Without it, the merge returns `403` `CR_SELF_MERGE_REFUSED`.
-- A merge that changes `agents`, `default_agent` or `triggers` also needs the permission the direct edit needs: `project.agent.write`, or `project.trigger.create`, `.update` or `.delete`. The merging agent cannot grant any permission it does not hold.
+- A merge also needs the permission that edits each `kortix.yaml` section it changes (table below), compared between the base branch and what the merge lands. The merging agent cannot grant any permission it does not hold. The same rule holds for a person: a custom role with `project.gitops.merge` but without `project.connector.write` cannot merge a change to a connector.
+
+| Section the change request changes | The merge also needs |
+| --- | --- |
+| `agents`, `default_agent`, `builtin_agents`, `tools`, `extensions`, `evals` | `project.agent.write` |
+| `connectors`, `policies`, `policy`, `approvals`, an agent's `policy_sets` | `project.connector.write` |
+| `triggers` | `project.trigger.create`, `.update` or `.delete`; `trigger_session_readers`: `.update` |
+| `apps` | `project.app.write` |
+| `skills` | `project.skill.write` |
+| `commands` | `project.command.write` |
+| `sandbox` | `project.sandbox.write` |
+| `env` | `project.secret.write` |
+| `project`, `spaces`, `imports`, any other key | `project.settings.write` |
+
+The Manager, Admin and Owner roles hold all of them. An agent session that pushes the default branch directly needs all of them too.
+
+#### Secrets in a change request
+
+The merge reads every commit the change request adds to its base: a merge commit by what its resolution adds, and a file git calls binary as text. A line that holds a provider-shaped key stops the merge: a private key, or an Anthropic, OpenAI-style, GitHub, AWS access key, Slack, Google API or Stripe live key. The answer is `409` `CR_SECRET_DETECTED`. Its `findings` name the `file`, `line`, `commit` and `rule` of each key, never the value.
+
+1. Store the value as a secret: `kortix secrets request <NAME>`, or `kortix secrets set <NAME>=-` with the value on stdin.
+2. Read it from the environment in the code.
+3. Remove the key from every commit of the branch, then force-push it. A commit that deletes the key is not enough: the merge carries the earlier commit.
+
+A change the check cannot read in full has more than 500 commits or 20 merge commits, a patch over 32 MB or an octopus merge, or takes more than 10 seconds to check. A long-lived branch merged into `main` is often one. A person merges it without an override, and the change request records the reason, who and when in `metadata.secret_scan_skipped`. An agent session, a service account, a key bound to a workspace or an OAuth token gets `409` `CR_SECRET_SCAN_INCOMPLETE`: split the change or ask a person to merge it.
+
+A person who checked a finding, such as a test fixture, merges anyway with `kortix cr merge <cr> --allow-secrets` (REST: `{"allow_secrets": true}`). The change request records who did it and the findings in `metadata.secret_override`. Only a person's browser sign-in or a personal key bound to no workspace may override: an agent session, a service account, a key bound to a workspace or an OAuth token gets `403` `CR_SECRET_OVERRIDE_REFUSED`.
 
 A grant that names `project.cr.open` or `project.cr.merge` counts as `project.gitops.push` or `project.gitops.merge`. Write the `gitops` name in new grants.
 
@@ -606,7 +630,7 @@ A grant that names `project.cr.open` or `project.cr.merge` counts as `project.gi
 | List, show, diff, merge preview | Read access to the workspace. |
 | Open | `project.gitops.push` |
 | Edit, close, reopen | Write access to the workspace. An agent also needs `project.gitops.push`. |
-| Merge | `project.gitops.merge`, plus the manifest permissions above for an agent. |
+| Merge | `project.gitops.merge`, plus the manifest permissions above, for a person and for an agent. |
 | Request changes | `project.review.act` |
 
 #### `kortix cr` commands
@@ -620,7 +644,7 @@ A grant that names `project.cr.open` or `project.cr.merge` counts as `project.gi
 | `kortix cr diff <cr>` | Prints the unified diff. |
 | `kortix cr open --head <branch> --title <t> [--base <branch>] [--description <t>]` | Opens a change request. Aliases: `--from`, `--into`, `--body`. |
 | `kortix cr merge-preview <cr>` | Shows whether it can merge, and the conflicts. |
-| `kortix cr merge <cr> [--message <t>]` | Merges it. |
+| `kortix cr merge <cr> [--message <t>] [--allow-secrets]` | Merges it. `--allow-secrets` merges past the secret check; only a person may. |
 | `kortix cr request-changes <cr> --message <t>` | Sends the note to the agent that opened it. |
 | `kortix cr close <cr>` | Closes it without a merge. |
 | `kortix cr reopen <cr>` | Reopens a closed one. |
@@ -640,7 +664,11 @@ Each command takes `--workspace <id>` and `--host <name>`. `ls`, `show`, `diff`,
 | (conflict) | `409` | The merge conflicts. The body lists the files. |
 | (not open) | `409` | The change request is merged or closed. |
 | `CR_SELF_MERGE_REFUSED` | `403` | A session tried to merge its own change request without a merge grant. |
-| `CR_GOVERNANCE_UNVERIFIED` | `503` | Kortix could not read the manifest to check an agent's merge. Nothing merged. Retry. |
+| `CR_SECRET_DETECTED` | `409` | A commit of the change request adds a key. `findings` lists file, line, commit and rule. See [Secrets in a change request](#secrets-in-a-change-request). |
+| `CR_SECRET_SCAN_INCOMPLETE` | `409` | The secret check could not read the change in full and the caller is not a person. `unscanned` says why. Split it, or a person merges it. |
+| `CR_SECRET_OVERRIDE_REFUSED` | `403` | An agent session, a service account, a workspace-bound key or an OAuth token sent `allow_secrets`. Only a person may. |
+| `CR_HEAD_MOVED` | `409` | The head or the base branch moved after the merge checked it. Nothing merged. Retry. |
+| `CR_GOVERNANCE_UNVERIFIED` | `503` | Kortix could not read the change request to check the merge. Nothing merged. Retry. |
 | (manifest unreadable) | `502` | Kortix could not read the manifest from the head branch. |
 
 ### The Review page
@@ -935,9 +963,10 @@ Each row still validates. `kortix validate --fix` writes the replacement with th
 | `agent-connectors-personal` | `connectors_personal` | `connectors_required` |
 | `agent-repository-access` | `repository_access: true` | `kortix_permissions` gains `workspace.gitops.read`; the key goes (deprecation `agent-workspace`). |
 | `agent-workspace-mode` | `workspace: branch` or `workspace: runtime` | `branch` adds `workspace.gitops.read`; `runtime` adds nothing; the key goes (deprecation `agent-workspace`). |
-| `agent-workspace` | An agent's `workspace: branch \| runtime \| read`, `workspace: { project_repository }` or `repository_access: …` | `project_repository: true` adds `workspace.gitops.read` to `kortix_permissions` (`"*"` already holds it); any other value adds nothing. The old key goes; a `workspace` map keeps its other keys. To clone at start, use `workspace: { repos: [...] }`. |
-| `sandbox-templates` | The top-level `sandboxes` list | `sandbox.templates` |
-| `sandbox-singular` | Image keys (`image`, `dockerfile`, `context`, …) set on `sandbox` itself | One `sandbox.templates` entry, named as `sandbox.default` |
+| `agent-workspace` | An agent's `workspace: branch \| runtime \| read`, `workspace: { project_repository }` or `repository_access: …` | `project_repository: true` adds `workspace.gitops.read` to `kortix_permissions` (`"*"` already holds it); any other value adds nothing. The old key goes; a `workspace` map keeps its other keys for the `environments` rewrite. |
+| `sandbox-templates` | The top-level `sandboxes` list | `sandbox.templates`, then `environments` |
+| `sandbox-singular` | Image keys (`image`, `dockerfile`, `context`, …) set on `sandbox` itself | One `sandbox.templates` entry, then `environments` |
+| `environments` | `sandbox.templates`, `sandbox.default`, an agent's `sandbox`, its `workspace: { sandbox, repos, setup }` and `network_egress` | `environments`, `default_environment` and `agents.<name>.environment`. A template becomes the environment of its slug (`residential_proxy` moves under `network`). Repos and setup move into the environment: the shared one when every agent on it has the same, else a new one named after the agent. `network_egress` never took effect and is deleted. |
 | `acp-runtimes` | `runtimes`, and an agent's `runtime` and `agent` | Nothing: delete them. Every session runs pi. |
 | `permission-renamed` | A renamed Kortix permission, such as `project.cr.open` | Its new name (`kortix validate --scopes` lists them) |
 | `tool-retired` | A retired Kortix tool name in `tools`: `kortix-connectors_call`, `kortix-connectors_describe`, `memory` | Nothing: the name is removed, unless the workspace registers its own tool under it (`tools.memory`). For `memory`: agents edit `memory/` with the file tools. |
@@ -1098,7 +1127,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 - **Three keys are open by default:** `tools` is `"*"` (`kortix validate` warns when an agent omits it), `permission` is `allow`, and `codemode` is `on`.
 - **No session gets a checkout.** `/workspace` starts empty. An agent that reads or changes the repository runs `kortix workspaces clone`, and needs `project.gitops.read` in `kortix_permissions`.
 - **Names must exist.** A listed skill, command, extension, subagent or tool that is not registered or built in is an error.
-- **`secrets` reaches the sandbox.** A granted secret is an environment variable or a network-enforced secret in the agent's sandbox. Model logins, connector and git credentials stay with Kortix services: the agent's model and connector settings decide their use.
+- **`secrets` reaches the sandbox.** A granted secret is an environment variable or a network-enforced secret in the agent's sandbox. A network-enforced secret reaches an agent whose `secrets` list names it; `secrets: all` withholds it. My Kortix is the exception: it receives every secret its person can use, network-enforced ones included. Model logins, connector and git credentials stay with Kortix services: the agent's model and connector settings decide their use.
 - **Built in, with no entry.** The Kortix skills: `kortix-cli`, `kortix-memory` and the other `kortix-*` skills. The Kortix tools: `web_search`, `image_search`, `image_gen`, `scrape_webpage`, `show`. See [Kortix tools](/docs/developers#kortix-tools). The built-in tools: `bash`, `read`, `write`, `edit`, `glob`, `grep`, `question`, `task`. An agent loads a Kortix skill only when its `skills` grant names it or is `"*"`.
 - **My Kortix runs only when the file turns it on.** `builtin_agents: { my_kortix: true }` turns it on, and the starter sets it. No key, `false`, or a file Kortix cannot read leaves it off. With it off, a request for the agent `mykortix` returns `409 builtin_agent_disabled`.
 - **Which agent a session runs.** A session or trigger that names no agent runs `default_agent`. With My Kortix on and no `default_agent`, it runs My Kortix. A colleague My Kortix starts without naming an agent (an inline agent, `general`, a fork) runs as My Kortix, with My Kortix's own access and its own instructions. Any other session My Kortix starts names its agent: a create that names none is refused with 400 `AGENT_REQUIRED` and the agents to name, whatever `default_agent` is. Nothing picks an agent for it. A create that names My Kortix without inline instructions is refused with 400 `META_AGENT_RECURSION`. Both refusals carry `agents`, the project agents to name, and a message that names the fix: `agent_name` in the API, `--agent <name>` in `kortix sessions new`. `kortix doctor` run from a My Kortix session retries its test session once with the first agent listed. The starter manifest sets `builtin_agents.my_kortix: true`, `default_agent: mykortix` and one workspace agent, `worker`, so a new workspace runs My Kortix, and My Kortix hands project work to `worker` by name. A workspace made before `worker` existed keeps its `kortix` agent.
@@ -1114,10 +1143,13 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `imports` | list | — | YAML files or folders whose collections merge into this file. See [imports](#imports). |
+| `config_validator` | string | — | Required validator command for platform config writes. Runs the base commit policy in an authenticated caller-owned running project sandbox, never in the API process. The base manifest selects the command and program; KORTIX_CANDIDATE_ROOT points to the complete candidate tree that the policy must read. Session-bound callers use only their own session. Platform writes cannot change or remove an existing config_validator. While enabled, platform writes may edit only existing manifest source files; policy scripts, dependencies, new imports and other repository files require a reviewed Git change. A missing sandbox, timeout or nonzero exit refuses the write with manifest_invalid. The sandbox is the workspace trust boundary: the command can access that sandbox, not only its cleared environment. No sandbox is created or started for a config write. |
 | `default_agent` | string | — | The agent a session or trigger runs when it names none, and the agent My Kortix starts when it names none. A declared agent that is enabled and whose `mode` is `primary` or `all`, or `mykortix` when `builtin_agents.my_kortix` is true. Omitted: My Kortix when it is on. |
+| `trigger_session_readers` | map | — | Shared additive reader default for newly created trigger sessions. Existing sharing and IAM are unchanged. No implicit backfill. |
 | `project` | map | — | `name`: the project's name. A push that changes it renames the project, and a rename in Kortix commits it here. `description`: text for people who read the repository. |
 | `env` | map | — | The secret names the project expects. Values live in Secrets, never in this file. See [env keys](#env-keys). |
-| `sandbox` | map | the platform image | Sandbox templates and the project's default template. See [sandbox keys](#sandbox-keys). |
+| `environments` | map | — | The machines agents work on: name → image, size, network, repos, setup. An agent picks one with `environment`. See [environments keys](#environments-keys). |
+| `default_environment` | string | — | The environment of every agent that names none. Omitted or `default`: the Kortix image, open internet. |
 | `triggers` | list | — | Schedules, webhooks and App events that start agent work. See [triggers keys](#triggers-keys) and [Triggers](/docs/guide#triggers). |
 | `connectors` | list | — | Apps and APIs agents can call. See [connectors keys](#connectors-keys) and [Connectors](/docs/guide#connectors). |
 | `apps` | map | — | App slug → App block. See [apps keys](#apps-keys). |
@@ -1151,7 +1183,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `permission` | `ask`, `allow`, `deny` or map | `allow` | Which tool calls run, ask a person, or never run: `allow`, `ask` or `deny` (`"*"` and `all` also mean `allow`). `skill` and `task` belong to `skills` and `subagents`. See [Permission rules](#permission-rules). |
 | `prompt` | string | — | The system prompt. Set `prompt` or `prompt_file`, not both. Not with `run`. |
 | `prompt_file` | string | — | A repository path to a `.md` file. The file is the system prompt. A leading `---` frontmatter block is dropped, so an agent file another tool reads (`.claude/agents/<name>.md`) works as is. |
-| `run` | string | — | A program agent: the shell command (`bash -c`) each turn runs instead of a model, once, in the session's sandbox. It runs in the first `workspace.repos` path (else `/workspace`), after `workspace.setup` is done, with the agent's secrets, `KORTIX_TOKEN` and `KORTIX_API_URL` (pass them to `createKortix` from `@kortix/sdk` to act as the agent). Input: the message on stdin, and `{ version, session_id, agent, prompt }` as JSON in the file `$KORTIX_EVENT_PATH`. A trigger that omits `prompt` sends its whole payload as JSON, with its `run.payload` merged in. Reply: stdout, rendered as Markdown (first 256 KiB). A non-zero exit fails the turn with the end of stderr, and the run is not retried. A run past `timeout` (default `30m`) is stopped. Stop ends the command's process group. Excludes `model`, `prompt` and `prompt_file`; model keys have no effect. Needs the `program_agents` feature. |
+| `run` | string | — | A program agent: the shell command (`bash -c`) each turn runs instead of a model, once, in the session's sandbox. It runs in the first `repos` path of the agent's environment (else `/workspace`), after its `setup` is done, with the agent's secrets, `KORTIX_TOKEN` and `KORTIX_API_URL` (pass them to `createKortix` from `@kortix/sdk` to act as the agent). Input: the message on stdin, and `{ version, session_id, agent, prompt }` as JSON in the file `$KORTIX_EVENT_PATH`. A trigger that omits `prompt` sends its whole payload as JSON, with its `run.payload` merged in. Reply: stdout, rendered as Markdown (first 256 KiB). A non-zero exit fails the turn with the end of stderr, and the run is not retried. A run past `timeout` (default `30m`) is stopped. Stop ends the command's process group. Excludes `model`, `prompt` and `prompt_file`; model keys have no effect. Needs the `program_agents` feature. |
 | `timeout` | string | `30m` | A program agent's run limit, a duration from `1s` to `6h` (`"30m"`, `"2h"`). A run that is still going is stopped (SIGTERM, then SIGKILL after 5 s) and the turn fails. Only with `run`. |
 | `enabled` | boolean | `true` | `false`: no session starts with the agent, and no agent starts it as a subagent. |
 | `codemode` | `on`, `only`, `off` | `on` | `on`: the model gets every tool plus `codemode`, which runs one JavaScript script that calls the other tools. `only`: `codemode` alone. `off`: no `codemode`. A script's calls follow the agent's `permission`. |
@@ -1166,14 +1198,9 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `policy_sets` | map | the base rules | Connector slug → the name of a policy set on that connector. See [Connector rules and approvals](#connector-rules-and-approvals). |
 | `secrets` | grant | `none` | Secret names the agent's sandbox receives. |
 | `apps` | grant | `none` | App slugs the agent may open when the App's access is restricted or private. |
-| `kortix_permissions` | grant | `none` | Project permissions (`project.*`) the agent holds, whoever starts the session. `kortix validate --scopes` prints them. An account permission is an error. See [Agents](/docs/guide#agents). |
-| `sandbox` | string | `sandbox.default` | A template slug, or `default` for the platform image. |
+| `kortix_permissions` | grant | `none` | Registered workspace permissions or terminal group.* patterns (workspace.session.*, session.*, or legacy project.session.*). Groups include descendant grantable leaves; role ceilings and human-only exclusions still apply. `kortix validate --scopes` prints individual permissions. See [Agents](/docs/guide#agents). |
+| `environment` | string | `default_environment` | The `environments` entry this agent's sessions run in, or `default` (the Kortix image, open internet). |
 | `space` | string | — | The space the agent works in (a key of the top-level `spaces` map, or a bare slug). Grouping only. |
-| `network_egress` | map | — | Only `{ version: 1, default: deny, rules: [] }`. It validates with a warning: Kortix does not enforce it. |
-| `workspace` | map or string | — | What this agent's sessions get to work in. Nothing is cloned and nothing runs unless it says so. `repos` and `setup` run in the background after the session starts: they never hold its first turn. |
-| `workspace.sandbox` | string | — | A `sandbox.templates` slug, or `default`: the machine. Same as the agent's `sandbox` key. |
-| `workspace.repos` | list | — | Explicit clones of the workspace repository, on the session branch. Needs `workspace.gitops.read` in `kortix_permissions`. None by default. |
-| `workspace.setup` | list | — | Steps run in order after the clones, each in its own login shell with the agent's secrets, in the first clone's folder (or `/workspace`). A `cd` does not carry to the next step. A failure stops the rest; the session keeps running. |
 
 ### Registry entries
 
@@ -1223,31 +1250,37 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `env.required` | list | — | Secret names the project needs: uppercase letters, digits and `_`, not starting with a digit. The dashboard and `kortix ship` ask for a missing value. A missing value does not block a session. |
 | `env.optional` | list | — | Secret names the same prompts offer. Values live in Secrets, never in this file. |
 
-#### sandbox keys
+#### environments keys
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `sandbox.templates` | list | — | Named sandbox images. |
-| `sandbox.templates[].slug` | string | required | Unique. Lowercase letters, digits, `-` and `_`, at most 64 characters. `default` is reserved. |
-| `sandbox.templates[].name` | string | the slug | The label in the template picker. |
-| `sandbox.templates[].entrypoint` | string | the image's | Overrides the container entrypoint. |
-| `sandbox.templates[].image` | string | — | An image with a tag or a digest. No tag is an error. `:latest` is a warning. Set `image` or `dockerfile`, not both. Neither: the platform base image. |
-| `sandbox.templates[].dockerfile` | string | — | A repository path to a Dockerfile. `kortix validate` lints it: no `COPY` from the repository, no `RUN` heredoc, a Debian-family base image. |
-| `sandbox.templates[].cpu` | integer, 1 or more | the platform default | vCPU cores. Above 32 is a warning, and Kortix uses 32. |
-| `sandbox.templates[].memory` | integer, 1 or more | the platform default | GiB of memory. Above 128 is a warning, and Kortix uses 128. |
-| `sandbox.templates[].disk` | integer, 1 or more | the platform default | GiB of disk. Above 500 is a warning, and Kortix uses 500. |
-| `sandbox.templates[].container_runtime` | boolean | `false` | `true`: Docker runs inside the sandbox. |
-| `sandbox.templates[].residential_proxy` | boolean or map | — | `true`, or `{ country: us }`: the sandbox's web traffic leaves through a residential IP address, billed per GB from credits. Kortix hosts and package registries connect directly. Sessions start only where the deployment offers it. Not part of the image. |
-| `sandbox.default` | string | `default` | A slug from `sandbox.templates`, or `default` for the platform image. |
+| `environments.<name>` | map | — | One machine agents work on. Image or machine keys build an image; `network`, `repos` and `setup` apply per session. Empty: the Kortix image with open internet. |
+| `environments.<name>.name` | string | the key | The label in the dashboard. |
+| `environments.<name>.image` | string | — | An image with a tag or a digest. No tag is an error. `:latest` is a warning. At most one of `image`, `dockerfile`, `dockerfile_inline`. None: the Kortix image. |
+| `environments.<name>.dockerfile` | string | — | A repository path to a Dockerfile. `kortix validate` lints it: no `COPY` from the repository, no `RUN` heredoc, a Debian-family base image. |
+| `environments.<name>.dockerfile_inline` | string | — | The Dockerfile itself, as a block (`dockerfile_inline: \|`). It starts with `FROM`; `kortix validate` lints it like `dockerfile`. |
+| `environments.<name>.entrypoint` | string | the image's | Overrides the container entrypoint. |
+| `environments.<name>.cpu` | integer, 1 or more | the platform default | vCPU cores. Above 32 is a warning, and Kortix uses 32. |
+| `environments.<name>.memory` | integer, 1 or more | the platform default | GiB of memory. Above 128 is a warning, and Kortix uses 128. |
+| `environments.<name>.disk` | integer, 1 or more | the platform default | GiB of disk. Above 500 is a warning, and Kortix uses 500. |
+| `environments.<name>.container_runtime` | boolean | `false` | `true`: Docker runs inside the sandbox. |
+| `environments.<name>.network` | map | — | The sandbox's outbound network, enforced outside the sandbox. Omitted: open internet. `allow`: only these destinations (`[]` = no internet). `deny`: open internet except these IPv4 ranges. Kortix's own hosts stay reachable either way. |
+| `environments.<name>.network.allow` | list | — | Only these destinations, at most 56. `[]`: no internet. |
+| `environments.<name>.network.deny` | list | — | Open internet except these IPv4 addresses and CIDR ranges (each /8 or narrower). |
+| `environments.<name>.network.residential_proxy` | boolean or map | — | `true`, or `{ country: us }`: the sandbox's web traffic leaves through a residential IP address, billed per GB from credits. Kortix hosts and package registries connect directly. Sessions start only where the deployment offers it. Not part of the image. |
+| `environments.<name>.repos` | list | — | Explicit clones of the workspace repository, on the session branch. Needs `workspace.gitops.read` in the agent's `kortix_permissions`. None by default. |
+| `environments.<name>.setup` | list | — | Steps run in order after the clones, each in its own login shell with the agent's secrets, in the first clone's folder (or `/workspace`). A `cd` does not carry to the next step. A failure stops the rest; the session keeps running. |
 
 #### triggers keys
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
+| `session_readers` | map | — | Additive read-only policy for new sessions; overrides trigger_session_readers in full. |
 | `slug` | string | required | Unique. Lowercase letters, digits, `-` and `_`, at most 128 characters. |
 | `name` | string | the slug | The label in the dashboard. |
 | `enabled` | boolean | `true` | `false`: the trigger does not fire. |
 | `filter` | map | — | Payload path → a value (equals), or one operator: `not`, `in`, `exists`, `prefix`, `not_prefix`. A fire runs only when every path matches. |
+| `hard_run_caps` | boolean | — | Atomically cap every fire, including manual fires. No implicit manual override. |
 | `max_runs_per_hour` | integer, 1 or more | `60` | Runs the trigger starts in any 60 minutes. |
 | `max_runs_per_day` | integer, 1 or more | — | Runs the trigger starts in a UTC day. |
 | `max_lateness` | string | — | Schedules only, `60s` or more. A missed fire later than this does not run. |
@@ -1265,7 +1298,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `run` | map | required | What a fire runs: an agent turn, or a call to an App. `prompt` is required unless `app` is set or the agent is a program agent (`agents.<name>.run`), whose input defaults to the payload. |
 | `run.agent` | string | `default_agent`. A program agent (`agents.<name>.run`) runs its command with the prompt as input | A declared agent. |
 | `run.prompt` | string | — | The first message of the run, as a template over the fire payload. `{{ body.order.id }}` is one value (an object renders as JSON); `{{ payload }}` is the whole payload as JSON. Roots: `trigger` and `fired_at` always; `body` and `headers` for a webhook; `event` for an event or App trigger; `change_request` for a change request; `source`, `actor` and `message` for a manual fire. A program agent reads the rendered prompt on stdin; omitted, it reads the whole payload as JSON. Required unless `run.app` is set or the agent is a program agent. |
-| `run.session` | `fresh`, `reuse`, `pinned`, `keyed` | `fresh` | `fresh`: a new session for each fire. `reuse`: the last session this trigger created, or a new one when none can continue. `pinned`: the session `run.session_id`. `keyed`: one session for each value of `run.session_key`. |
+| `run.session` | `fresh`, `reuse`, `pinned`, `keyed` | `fresh` | `fresh`: a new session for each fire. `reuse`: the last session this trigger created, or a new one when none can continue. `pinned`: the session `run.session_id` only; when it failed or was deleted the run fails and no other session gets the prompt. `keyed`: one session for each value of `run.session_key`. |
 | `run.session_key` | string | — | With `keyed`: a template over the payload, such as `"{{ body.chat_id }}"`. A key that renders empty runs `fresh`. |
 | `run.session_id` | string | — | The session to run in. Required with `pinned`. |
 | `run.model` | string | the agent's model | `provider/model`. |
@@ -1303,10 +1336,11 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `base_url` | string | — | `http`: the base URL. Required. |
 | `transport` | `http`, `sse` | `http` | `mcp` only. |
 | `spec` | string | — | `openapi` and `postman`: the spec URL or repository path. Without it the connector does not load. |
-| `authorization_strategy` | `project`, `user` | `project` | `project`: the connector's accounts belong to the project. `user`: each person connects their own account. |
+| `authorization_strategy` | `project`, `user` | `project` | Deprecated: Kortix ignores this key. Each account has its own owner: `kortix connectors connect <slug> --owner me` connects a private account, `--owner workspace` a shared one. `kortix connectors ls` reports `user` only when every account of the connector is private. |
 | `sensitive` | boolean | `false` | `true`: a call that no rule matches needs approval, reads included. |
 | `auth` | map | — | How Kortix sends the credential. The credential lives in Kortix, never in this file. |
 | `auth.type` | `bearer`, `basic`, `custom`, `api_key`, `oauth1`, `hmac`, `aws_sigv4`, `mtls`, `none` | required | `oauth1` works on `openapi`, `postman` and `http` only. |
+| `auth.secret` | string | — | The name of the project secret Kortix sends as the credential. Its value lives in Secrets, never in this file. |
 | `auth.in` | `header`, `query`, `cookie` | `header` | Where the credential goes. |
 | `auth.name` | string | — | The header, query or cookie name. Required for `custom` and `api_key`. |
 | `auth.prefix` | string | — | Text before the credential value, such as `Bearer`. |
@@ -1390,46 +1424,83 @@ approvals:
 - `kortix validate` does not check `policy` or `policies`. When Kortix syncs connectors, it skips a malformed rule and reports it as a connector sync error.
 - A held call that nobody decides within `approvals.ttl` expires. Approving one is on [Connectors](/docs/guide#approving-a-held-action).
 
-### Sandbox templates
+### Environments
 
-A session picks its sandbox template in this order:
+An environment is the machine an agent works on: its image, its size, its outbound network, and the repositories and setup steps a session prepares when it starts. Declare them under `environments`. An agent names one with `environment`; `default_environment` covers every agent that names none.
+
+```yaml
+environments:
+  research:
+    image: python:3.12-slim                  # or dockerfile: Dockerfile.ml, or dockerfile_inline: |
+    cpu: 2
+    memory: 4                                # GiB
+    network:
+      allow: [pypi.org, files.pythonhosted.org, "*.githubusercontent.com"]
+    repos: [{ path: /workspace }]
+    setup: [pip install -r requirements.txt]
+  offline:
+    network: { allow: [] }                   # no internet, the Kortix image
+default_environment: research
+agents:
+  researcher: { prompt: Research the question., tools: "*", environment: research }
+  reviewer: { prompt: Review the change., tools: "*", environment: offline }
+```
+
+A session picks its image in this order:
 
 1. The template the session request names.
-2. The `sandbox` of the agent the session runs.
-3. `sandbox.default`.
-4. The platform image.
+2. The `environment` of the agent the session runs.
+3. `default_environment`.
+4. The Kortix image.
 
-A hardware value below 1 is an error. A value above the maximum is a warning, and Kortix clamps it. `gpu` is a warning and does nothing. An image key set directly on `sandbox` (`image`, `dockerfile`, `slug`, `cpu`, `memory`, `disk`, `entrypoint`, `context`, `context_dir`, `gpu`) is an error: put it in a template.
+- An environment that sets `image`, `dockerfile`, `dockerfile_inline`, `cpu`, `memory`, `disk`, `entrypoint` or `container_runtime` is built as its own image, named after it, when the change request merges. Its first session waits for that build. One that sets only `network`, `repos` or `setup` runs on the Kortix image and builds nothing.
+- `dockerfile_inline: |` holds the Dockerfile text. `kortix validate` lints it like a Dockerfile in the repository.
+- A hardware value below 1 is an error. A value above the maximum is a warning, and Kortix clamps it.
+- `default` is reserved: the Kortix image with open internet. `environment: default` pins an agent to it.
+- An agent may name a sandbox template made in the dashboard: `kortix validate` warns, because the file cannot see it.
+- Changing `environments`, `default_environment` or an agent's `environment` needs `workspace.sandbox.write`, by change request and by the agent editor alike.
 
-A template with neither `image` nor `dockerfile` builds the platform image with its own size and settings. Its first session waits for that build, like any template.
+#### Network
+
+`network` sets what the sandbox can reach. The sandbox provider enforces it on the host, outside the sandbox, so a program inside cannot turn it off or ignore it.
+
+| `network` | The sandbox reaches |
+| --- | --- |
+| omitted | The whole internet. |
+| `allow: [entries]` | Only those. `allow: []` is no internet. |
+| `deny: [ranges]` | The whole internet except those IPv4 addresses and ranges, each `/8` or narrower. Not with `allow`. |
+
+An `allow` entry is a domain (`api.example.com`), a wildcard for its subdomains (`*.example.com`, which does not match `example.com` itself), an IPv4 address or an IPv4 CIDR range, at most 56 of them. `kortix validate` refuses a scheme, a path, a port, IPv6 and `*`.
+
+- Kortix's own hosts stay reachable under every policy: the API (with it the `kortix` CLI, git and the secrets relay), the model gateway and the stores a sandbox boots from.
+- A domain covers ports 80 and 443, matched by the TLS SNI or the HTTP `Host`. Any other port, SSH included, needs an address or a range: clone over HTTPS.
+- IPv6, UDP and QUIC are refused under `allow` and `deny`.
+- Under `allow`, only the allowed names resolve: another name fails with `Could not resolve host`, and DNS cannot carry data out. A host allowed only by address is reached by that address.
+- A blocked address closes without a reply or times out. A blocked HTTP request to an allowed address returns `403` with `X-Platinum-Egress: blocked`.
+- `kortix sessions network <session-id>` and `GET /v1/workspaces/:id/sessions/:sessionId/network` show a session's policy and every destination it was refused: host or address, port, protocol and count, never a path or a body. The agent's system prompt states the policy, so a refusal reads as the policy and not as an outage.
+- A restricted network runs on Platinum only. On another provider the session does not start (`[network-policy]`); it never falls back to open internet.
+- A merged change applies at once: every running sandbox of the workspace takes the new policy, and a stopped one takes it before it runs again.
+- A secret delivered at the network edge is spent by Kortix outside the sandbox: its hosts need no `allow` entry.
+- An environment with an error in `network` is dropped, and every agent that runs in it is off until it is fixed.
+
+Hosts a build usually needs: npm `registry.npmjs.org`; PyPI `pypi.org`, `files.pythonhosted.org`; GitHub `github.com`, `codeload.github.com`, `objects.githubusercontent.com`; Debian and Ubuntu packages `deb.debian.org`, `security.debian.org`, `archive.ubuntu.com`, `security.ubuntu.com`.
 
 #### Residential IP
 
-`residential_proxy` on a template sends the sandbox's web traffic through a residential IP address. `country` is an ISO 3166-1 alpha-2 code; without it, the address can be in any country.
+`network.residential_proxy` sends the sandbox's web traffic through a residential IP address. `country` is an ISO 3166-1 alpha-2 code; without it, the address can be in any country.
 
 ```yaml
-sandbox:
-  default: web
-  templates:
-    - slug: web
-      residential_proxy: true
-    - slug: shop-us
-      image: python:3.12-slim
-      residential_proxy: { country: us }
+environments:
+  web:
+    network: { residential_proxy: true }
+  shop-us:
+    image: python:3.12-slim
+    network: { residential_proxy: { country: us } }
 ```
 
-1. Traffic through the residential address is billed per GB from your credits.
-2. Kortix's own hosts (the API, the model gateway, the storage of boot files) and common package registries connect directly.
-3. UDP is blocked while it is on, so QUIC and WebRTC cannot reveal the sandbox's own address.
-4. A session on the template starts only where the deployment offers a residential IP, and only on the Platinum sandbox provider. Elsewhere it does not start, with the message "This sandbox template asks for a residential IP, which this deployment does not offer". It never falls back to the sandbox's own address. `kortix validate` prints a warning for every template that asks.
-5. It is a boot setting, not part of the image: changing it rebuilds nothing. A new sandbox uses the current value; a running one keeps its own.
-6. A template created in **Workspace admin** → **Sandbox templates** has the same setting, the **Residential IP** box.
-
-What each place on the sandbox keeps:
-
-- `/workspace` holds this session's files, kept for the life of the session.
-- `/drives` (Drive) holds your files (`/drives/me`), shared across your sessions and kept until deleted. A Shared Drive that the agent belongs to mounts at `/drives/<name>`. Shared Drives is experimental and off by default. Turn it on in **Workspace admin** → **Feature flags**. See [Drive](/docs/guide#drive).
-- Anything else (home directory, `/tmp`, installed packages) can be gone when the session reopens. Put tools in a sandbox template.
+- Traffic to Kortix and the common package registries connects directly. Each gigabyte through the residential IP is billed from credits.
+- A session starts only where the deployment offers a residential IP (Platinum with it on). Elsewhere it does not start; it never falls back to the sandbox's own address.
+- A change to `residential_proxy` applies to sessions that start after it.
 
 ### imports
 
@@ -1500,14 +1571,14 @@ My Kortix, the built-in agent, has nine more tools. Eight run the in-sandbox `ko
 | `kortix_agents` | `list`, `models`, `get`, `create`, `update`, `set_access` | `kortix agents ls`, `models ls`, `agents config`, `agents scope` |
 | `kortix_sessions` | `list`, `read`, `message`, `stop` | `kortix sessions ls`, `sessions log`, `sessions chat --queue`, `sessions stop` |
 | `kortix_schedules` | `follow_up`, `wake_on`, `events`, `list`, `create`, `automate`, `test`, `runs`, `pause`, `resume`, `remove` (alias `delete`), `run_now` | `kortix loop`, `triggers add --on …`, `triggers events --connector`, `triggers ls` and `loops ls`, `triggers add --runtime`, `triggers add <slug> --apply`, `triggers fire --dry-run`, `triggers runs`, `triggers pause/resume/rm/run` |
-| `kortix_connectors` | `list`, `find`, `add`, `connect` | `kortix connectors ls`, `connectors catalog`, `connectors catalog install`, `connectors connect` |
+| `kortix_connectors` | `list`, `find`, `add`, `connect`, `secret` | `kortix connectors ls`, `connectors catalog`, `connectors catalog install`, `connectors connect`, `secrets ls` and `secrets request` (an already saved key returns who it reaches, not a new link) |
 | `kortix_people` | `list`, `pending`, `invite`, `set_role`, `remove` | `kortix access ls`, `access pending`, `access invite`, `access grant`, `access revoke` |
 | `kortix_access` | `me`, `who_can_grant` | `kortix whoami`, `kortix access ls` |
 | `kortix_usage` | `summary`, `top_sessions` | `kortix billing costs` |
 | `kortix_change_requests` | `list`, `get`, `merge`, `close` | `kortix cr ls --limit --cursor`, `cr show`, `cr diff`, `cr merge`, `cr close` |
 | `kortix_memory` | `list`, `view`, `save`, `delete` | No CLI: `/v1/workspaces/:id/memory/me/agent/mykortix`. See [My Kortix memory](#my-kortix-memory). |
 
-- **`kortix_schedules`.** `follow_up`, `wake_on`, `list`, `create`, `pause`, `resume`, `remove` and `run_now` change runtime rows that apply at once, with no change to the workspace files. `automate` writes a standing trigger to `kortix.yaml` on the default branch, for a schedule, a webhook, a connector event or an App event. `test` runs it with a sample payload and fires nothing. `runs` lists its recent runs.
+- **`kortix_schedules`.** `follow_up`, `wake_on`, `list`, `create`, `pause`, `resume`, `remove` and `run_now` change runtime rows that apply at once, with no change to the workspace files. `automate` writes a standing trigger to `kortix.yaml` on the default branch, for a schedule, a webhook, a connector event or an App event. `test` runs it with a sample payload and fires nothing. `run_now` waits up to 2.5 minutes for the run it starts and returns the outcome and what the run's session answered. With `ids` (up to 8), it starts every run first and waits for all of them in one window. `runs` lists the recent runs, with the last answer of the three newest.
 - **`kortix_change_requests` `list`** returns one page, newest first: `limit` (default 50, at most 100) and `cursor`. `data` has `count`, `truncated` and `next_cursor`; pass `next_cursor` back as `cursor` for the next page. A page also stops before its rows pass 36 KB, so the output is always whole JSON.
 - **`kortix_agents` `models`** lists the models the session can run now. `data.offered` is the count of every model the workspace offers, the enabled set `kortix models ls` lists. `data.not_runnable` names the offered models that need a provider connected first. `data.default` is the workspace default, with `default_runnable`.
 - **Permissions.** Each tool acts with the session token, so Kortix checks every action against the person's own workspace role. A refusal comes back as `error.kind: "denied"` with `error.grantors`: the workspace managers, workspace owners and admins who can grant it. The card shows them.
@@ -2257,7 +2328,6 @@ Every command prints its subcommands and flags with `kortix <command> --help`, o
 | `channels <subcommand>` | Slack and Microsoft Teams connections, and the agent each channel runs. | [Channels](/docs/guide#channels) |
 | `sandboxes <subcommand>` | Sandbox templates, their builds and their health. | [Computers](/docs/guide#computers) |
 | `apps <subcommand>` | Deploy and manage Apps: sites and servers with stable Kortix URLs. | [Apps reference](/docs/developers#apps-reference) |
-| `marketplace <subcommand>` | Search, show, install and uninstall marketplace skills. | [Skills](/docs/guide#skills) |
 
 **Files, changes and triggers**
 
@@ -2270,6 +2340,7 @@ Every command prints its subcommands and flags with `kortix <command> --help`, o
 | `review <subcommand>` | The review inbox: change requests, held connector calls and submitted outputs. | [Git](/docs/developers#git) |
 | `triggers <subcommand>` | Every trigger, `kortix.yaml` and runtime: `ls` lists both, `add` writes `kortix.yaml` (with `--on`, `--session` or `--runtime` it creates a runtime trigger), `fire`, `enable`, `disable`, `run`, `pause`, `resume` and `rm` take a slug or a runtime id. | [Triggers](/docs/guide#triggers) |
 | `loops <subcommand>` | A schedule into one session (a loop: a trigger that wakes the session that created it). `kortix loop "…" --in 24h` adds one. Alias: `reminders`. | [Triggers](/docs/guide#triggers) |
+| `chrome <subcommand>` | Inside a session: drive the person's own Chrome through the Kortix extension (`use`, `release`, `ls`, `status`). | [Kortix in Chrome](/docs/connect/chrome) |
 | `artifacts <subcommand>` | Publish, save, share and list docs and pages from Drive, and read their versions. | [Artifact commands](#artifact-commands) |
 | `capture <subcommand>` | Search the Capture timeline of the person you act for. Capture is off until an account admin turns it on. | [Capture](/docs/capture) |
 
@@ -2404,7 +2475,7 @@ The commands below are `kortix artifacts <subcommand>`. `kortix artifacts --help
 
 | Command | Effect |
 | --- | --- |
-| `kortix validate` | Check `kortix.yaml` against the schema, lint each `sandbox.templates` Dockerfile, and warn about large files in git. Exit `0` valid, `1` errors, `2` file not found. `--file <path>`, `--json`, `--no-dockerfile-lint`, `--fix` (rewrites deprecated shapes first). `--scopes` prints every grantable `kortix_permissions` value. `kortix ship` runs the same checks. |
+| `kortix validate` | Check `kortix.yaml` against the schema, lint each environment's Dockerfile (inline ones too), and warn about large files in git. Exit `0` valid, `1` errors, `2` file not found. `--file <path>`, `--json`, `--no-dockerfile-lint`, `--fix` (rewrites deprecated shapes first). `--scopes` prints every grantable `kortix_permissions` value. `kortix ship` runs the same checks. |
 | `kortix schema` | Print the `kortix.yaml` JSON Schema. `--url` prints its URL instead: `https://kortix.com/schema/kortix.schema.json`. |
 | `kortix doctor` | Check the login and workspace, then start a throwaway session, send `ping` and wait for a reply. `--no-session`, `--keep-session`, `--prompt "<text>"`, `--timeout <seconds>`: how long to wait for the sandbox (default 180). Exit `0` pass, `1` fail. |
 | `kortix system-skills list` | List the Kortix system skills. |
@@ -2565,7 +2636,7 @@ a prefix that names its kind. Create and manage them on
 | `kortix_pat_` | Workspace key (**Workspace settings** → **API keys**, `POST /v1/workspaces/<id>/tokens`, `kortix tokens new --scope …`) | One workspace. Every other workspace answers `403 credential_fence_refused`. | You, with your current role, narrowed by the key's scope. |
 | `kortix_pat_` | Personal key (`kortix login`, **Preferences** → **Personal keys**, `POST /v1/accounts/tokens` without `project_id`) | Every workspace you belong to. | You, with your role in each workspace. |
 | `kortix_sa_` | Service account key (**Workspace settings** → **Tokens & automation**, `kortix tokens service-accounts new`) | The service account's workspace. | The service account. It has no access until someone assigns it a role. |
-| `kortix_oat_` | OAuth access token from [Sign in with Kortix](/docs/developers#sign-in-with-kortix). It lasts 1 hour. A `kortix_ort_` refresh token gets a new one. | The workspace you chose on the consent screen. A token issued before 2026-11-06 reaches every workspace. | The person who approved the app. |
+| `kortix_oat_` | OAuth access token from [Sign in with Kortix](/docs/developers#sign-in-with-kortix). It lasts 1 hour. A `kortix_ort_` refresh token gets a new one. | The workspace you chose on the consent screen, or every workspace you can open when you chose **All my workspaces**. A token issued before 2026-11-06 reaches every workspace. | The person who approved the app. |
 | `kortix_gw_` | Workspace gateway key (`kortix gateway keys new`) | The LLM gateway inference routes of one workspace, and nothing else. See [Call the LLM gateway from your own app](#call-the-llm-gateway-from-your-own-app). | The workspace. |
 | `kortix_scim_` | SCIM token (**Workspace settings** → **Identity & directory**) | Directory sync under `/scim/v2` for one account. | The directory. |
 | `kortix_pat_` in `KORTIX_TOKEN` | Session token. Kortix sets it in every session sandbox. | The session's workspace. It ends with the session. | The agent of that one session. |
@@ -2673,7 +2744,7 @@ permanently, so a script written against them keeps working.
 
 | Canonical | Legacy (permanent) | Relation |
 |---|---|---|
-| `GET /v1/workspaces` | `GET /v1/projects` | Different routes. The canonical list holds every workspace you can open, across every account, in one request, with `workspace_id`, `role` and `state`. The legacy list holds one account's projects (`?account_id=`). A workspace key lists its one workspace. |
+| `GET /v1/workspaces` | `GET /v1/projects` | Different routes. The canonical list holds every workspace you can open, across every account, in one request, with `workspace_id`, `role` and `state`. The legacy list holds, for a person (a session or an unscoped personal access token), the projects of every account they belong to, or one account's with `?account_id=`. A credential bound to one account lists that account's; a workspace key lists its one workspace. |
 | `POST /v1/workspaces` | `POST /v1/projects/provision` with `new_workspace: true` | Different routes. The canonical create always makes a new workspace (`201`, the `Workspace`). `Accept: text/event-stream` streams the phases and ends with `{type: "done", project, workspace}`. `POST /v1/projects` imports a GitHub repository into an account. |
 | `GET /v1/workspaces/:workspaceId` | `GET /v1/projects/:projectId` | Different routes. The canonical record adds a top-level `role`, `state`, `split_pending`, `deletion_scheduled_for` and the `workspace` settings block. |
 | `PATCH /v1/workspaces/:workspaceId` | `PATCH /v1/projects/:projectId` | Different routes. The canonical update takes `name`, `icon`, `icon_glyph`, `default_branch`, `manifest_path` and `secret_default_strategy`, and answers `400 workspace_setting_read_only` for a key of the settings block, with `field` and `writer` (the route that writes it). |
@@ -2766,13 +2837,16 @@ These are the codes clients branch on most. The linked section explains each fix
 | `workspace_setting_read_only` | `400` | `PATCH /v1/workspaces/:id` named a workspace setting. `field` and `writer` (the route that writes it) are in the body. | The `writer` route. |
 | `workspace_ambiguous` | `409` | A legacy account key names several workspaces (an account the split has not reached). | Name the workspace id. |
 | `no_workspace` | `409` | You belong to no workspace yet. | `POST /v1/workspaces`, or accept an invite. |
-| `new_workspace_requires_person` | `403` | An API key, a service account or a workspace key tried to create a workspace. | Sign in, or use a personal key. |
+| `new_workspace_requires_person` | `403` | An API key, a service account, a workspace key, an OAuth token bound to one workspace or an App viewer token tried to create a workspace. | Sign in, use a personal key, or reconnect the OAuth app and choose **All my workspaces**. |
 | `account_creation_restricted` | `403` | The deployment lets only its admin create workspaces. | Ask an admin for an invite. |
 | `request_deadline` | `503` | A request ran past the API's 25-second processing limit. | Retry the read. Check the state before you repeat a write. |
 | `git_mirror_unavailable` | `503` | The workspace repository is temporarily unreachable. | Retry after `Retry-After`. [Git](/docs/developers#git) |
 | `repository_push_rejected` | `409` | The git host refused a push because of branch protection or repository rules. | [Git](/docs/developers#who-can-clone-and-push) |
 | `CR_HEAD_NOT_AHEAD` | `422` | The change request branch has no commits ahead of its base. | [Git](/docs/developers#change-requests) |
 | `CR_SELF_MERGE_REFUSED` | `403` | A session tried to merge its own change request without a `project.gitops.merge` grant. | [Git](/docs/developers#change-requests) |
+| `CR_SECRET_DETECTED` | `409` | A commit of the change request adds a key. The merge is blocked. `findings` names file, line, commit and rule, never the value. | [Git](/docs/developers#secrets-in-a-change-request) |
+| `CR_SECRET_SCAN_INCOMPLETE` | `409` | The secret check could not read the change request in full, and only a person merges it. | [Git](/docs/developers#secrets-in-a-change-request) |
+| `CR_SECRET_OVERRIDE_REFUSED` | `403` | An agent session asked to merge past the secret check. Only a person may. | [Git](/docs/developers#secrets-in-a-change-request) |
 | `MANIFEST_INVALID` | `422` | The change request makes `kortix.yaml` invalid. The merge is blocked. `issues` lists the errors. | [kortix.yaml reference](/docs/developers#kortixyaml-reference) |
 | `PERSONAL_SECRET_REQUIRES_PRIVATE_SESSION` | `409` | You tried to share a session that holds a secret shared only with you. | [Security](/docs/guide#security) |
 | `project_secret_write_limit` | `429` | The workspace wrote secrets more than 100 times in one hour. | [Security](/docs/guide#security) |
@@ -2888,9 +2962,9 @@ Point a coding agent at `https://kortix.com/llms.txt` for the concepts and at
 [Kortix MCP server](/docs/guide#other-ai-tools-mcp) reads the route reference itself through
 `search_api` and `describe_api`.
 
-### Call the LLM gateway from your own app
-
 <a id="use-the-gateway-from-your-own-tools" />
+
+### Call the LLM gateway from your own app
 
 The LLM gateway serves your workspace's models to your own code, with the same providers, routing, fallback models and budgets that sessions use. Your app calls it with a gateway key, through an OpenAI- or Anthropic-compatible endpoint.
 
@@ -3318,7 +3392,7 @@ A self-hosted instance without billing has none of these limits.
 
 ### Volumes and snapshots
 
-A volume is a Platinum volume, separate from the machine's root disk. A
+A volume is a [Platinum volume](https://www.platinum.dev/docs/volumes), separate from the machine's root disk. A
 `mounts` entry in the release config declares it.
 
 ```yaml
@@ -4148,7 +4222,7 @@ Run `kortix self-host doctor` and fix every failing check. See [Secure the insta
 Off the box:
 
 - **Sandboxes.** Every session runs in its own Platinum sandbox. `kortix-api` creates it with `PLATINUM_API_KEY`. The sandbox calls back to the instance's public API URL, `KORTIX_URL`.
-- **What a session keeps.** `/workspace` holds this session's files, kept for the life of the session. `/drives/me` (Drive, **My files**) holds the person's own files, shared across that person's sessions and kept until deleted. Anything else (home directory, `/tmp`, installed packages) can be gone when the session reopens. Put tools in a [sandbox template](/docs/developers#sandbox-templates).
+- **What a session keeps.** `/workspace` holds this session's files, kept for the life of the session. `/drives/me` (Drive, **My files**) holds the person's own files, shared across that person's sessions and kept until deleted. Anything else (home directory, `/tmp`, installed packages) can be gone when the session reopens. Put tools in an [environment](/docs/developers#environments) image.
 - **Drive and App volumes.** Each Drive and each App volume is a Platinum volume. Its data is at Platinum, not on the server.
 - **Images.** `kortix/kortix-frontend`, `kortix/kortix-api` and `kortix/kortix-gateway` on Docker Hub. Pulls need no credentials.
 - **Model providers.** The gateway calls the providers your workspaces connect.
@@ -4540,8 +4614,9 @@ A manual `update` uses the same rollout as the daily run. When another update ho
 
 `init` or `update` without `--tag` moves the instance back to its channel. To change auto-update, the time or the timezone, run `kortix self-host configure`, then `kortix self-host start`.
 
-#### Upgrading an instance that predates the session log
 <a id="sessions-saved-by-an-older-version" />
+
+#### Upgrading an instance that predates the session log
 
 An instance that ran a version before the session log holds some session history in an older v1 store. Version `0.14.9` converts that store by itself, in a background pass on the leader API container. The pass logs this line when it finishes:
 
@@ -4557,8 +4632,9 @@ Later versions do not convert the v1 store. Their `kortix-migrate` step refuses 
 
 A new install updates without these steps.
 
-#### Upgrading: provider keys move to Models → Providers
 <a id="legacy-credential-backfill" />
+
+#### Upgrading: provider keys move to Models → Providers
 
 Older versions kept LLM provider keys (API keys, ChatGPT and OpenCode logins, the Bedrock region, custom provider keys) as project secrets. They now live in **Models → Providers**. From version `0.15.9`, the leader API container moves the old keys there by itself: once a few seconds after it starts, then once a day. It moves each key once, deletes nothing and never logs a value. When a pass ends, `kortix self-host logs kortix-api` shows a line that contains:
 
@@ -4912,6 +4988,14 @@ Each run creates a new session, and the session appears in the web app with the 
 - 0.15.0 removed the other subpaths, such as `@kortix/sdk/turns` and `@kortix/sdk/projects-client`. Import the same names from the root. The list is in [Removed in 0.15.0](/docs/developers#removed-in-0150).
 - A runtime does not serve every session control. Check a control with `runtimeSupports` before you show it: see [Gate on runtime capabilities](/docs/developers#gate-on-runtime-capabilities).
 - Changes per release are in the [CHANGELOG](https://github.com/kortix-ai/CompanyOS/blob/dev/packages/sdk/CHANGELOG.md). Runnable examples are in [packages/sdk/examples](https://github.com/kortix-ai/CompanyOS/tree/dev/packages/sdk/examples) on GitHub. The npm package does not include them.
+
+### Artifact gallery folders
+
+Import `listArtifactFolders`, `createArtifactFolder`, `updateArtifactFolder`, and `deleteArtifactFolder` from `@kortix/sdk`. React consumers use `useArtifactFolders` and `useArtifactFolderMutations` from `@kortix/sdk/react`.
+
+Folders organize the gallery. Pass `folder_id` when creating, sharing, or updating an Artifact. Use `null` to move it to the root. `listArtifacts(projectId, { folder_id: 'root' })` lists unfiled Artifacts. Omit `folder_id` to list across folders. Folders nest: pass `parent_folder_id` to `createArtifactFolder` to create one inside another, or to `updateArtifactFolder` to move it (`null` moves it to the root). A missing parent returns `404`; a move into the folder itself or one of its subfolders returns `409`. Deleting a folder moves its subfolders and Artifacts up one level. File paths, links, and sharing do not change.
+
+Folder names are workspace-visible. Creating requires artifact write permission. Editing or deleting requires artifact write permission plus folder ownership or artifact management permission. Moving an Artifact requires its existing management permission. Folder membership grants no access.
 
 ## SDK authentication
 
@@ -5321,7 +5405,13 @@ when you mount `handler` elsewhere.
 #### Consent and revocation
 
 The first sign-in shows a Kortix consent screen with your app's name and
-scopes. Kortix remembers the approval per person and app. Later sign-ins
+scopes. An app that asks for the `kortix` scope also asks which workspaces it
+gets. **All my workspaces** is the default: the token has the person's whole
+reach, the same as `kortix login`: every workspace they can open, including
+ones they join later, and it can create workspaces. Picking one workspace
+narrows the token to it: a request for another workspace answers
+`403 credential_fence_refused`.
+Kortix remembers the approval per person and app. Later sign-ins
 return straight to your app. A person revokes an app with
 `kortix.accounts.connectedApps.list()` and `.revoke(clientId)`, or on the web
 and in the CLI as [Security](/docs/guide#security) describes. After a revoke, the
@@ -5968,7 +6058,7 @@ const { applied_live, push_failed } = await s.changeModel('glm-5.3-flash');
 - `changeModel()` reconfigures pi without restarting. A running turn finishes on its current model.
 - `applied_live: true`: the running session took the model now. `false`: it applies at the next start.
 - `push_failed: true`: the model is stored, but the running runtime still uses the old one.
-- On a `stopped`, `failed` or `completed` session it returns `409` `SESSION_NOT_RUNNING`. Only the session owner or a workspace manager may call it; anyone else gets `403`.
+- A `stopped`, `failed` or `completed` session takes the model too: it applies at the next start. A deleted session returns `409` `SESSION_DELETED`; restore it first. Only the session owner or a workspace manager may call it; anyone else gets `403`.
 - The Kortix web and mobile apps open a session on its saved model. A model set at create or with `changeModel()` is the model their next message uses, unless the person picks another model in that session. `sessionModelCandidates()` from `@kortix/sdk` is the same ranking.
 
 A refused `restore()` throws an `ApiError` with `code` `session_not_deleted`, `session_sandbox_removal_pending` (retry in a minute) or `session_purged`. A refused `recover()` throws `session_not_lost`, `session_transcript_missing`, `session_sandbox_removal_pending` or `session_log_restore_off`.
@@ -6279,7 +6369,7 @@ A workspace is one account and its one project. Its id is `workspace_id`, always
 - With `onEvent`, it streams the same request (`Accept: text/event-stream`) and reports the phases `validating`, `creating_repository`, `registering` and `seeding`; the last frame is `{type: "done", project, workspace}`. On React Native, omit `onEvent`.
 - On an older API it sends `new_workspace: true` to `POST /v1/projects/provision` instead.
 - `403` `account_creation_restricted`: the deployment lets only its admin create accounts. Ask an admin for an invite.
-- `403` `new_workspace_requires_person`: only a signed-in person or a personal key creates a workspace, never an API key, a service account or a workspace key.
+- `403` `new_workspace_requires_person`: only a signed-in person, a personal key or an OAuth app granted **All my workspaces** creates a workspace, never an API key, a service account, a workspace key, an OAuth token bound to one workspace or an App viewer token.
 
 ```ts
 import { createWorkspace, isNoWorkspaceError } from '@kortix/sdk';
@@ -6303,8 +6393,7 @@ Renaming the workspace renames both rows: `PATCH /v1/workspaces/:id` with a new 
 | `idempotency_key` | Send the same key on every attempt at one create. A retry then returns the workspace of the first attempt. The key is scoped to the account. It identifies the attempt, not the payload: a reused key with a different `name` returns the first workspace. |
 | `account_id` | The account that owns the workspace. Omitted, and the caller has no workspace or its default account already holds its project: a NEW workspace is created (`201`, its own `account_id`). Named, and that account already holds its project: `409` `workspace_has_project` with `workspace_id` in the body (`isWorkspaceHasProjectError`). Prefer `createWorkspace`. |
 | `starter_template` | `general-knowledge-worker` or `minimal`. |
-| `source_item_id` | Clone a `registry:project` marketplace item instead of the starter. It wins over `starter_template`. |
-| `marketplace_items` | Marketplace item ids to install. |
+| `source_item_id` · `marketplace_items` | **Deprecated.** The marketplace was removed (2026-11-20). `source_item_id` answers `400`; `marketplace_items` is ignored. |
 | `default_branch` | The branch of the new repository. Omit it for the server default. |
 | `icon` · `icon_glyph` | An emoji string, or a `WorkspaceGlyph` object. `icon_glyph` wins when both are set. An invalid value is dropped and never fails the create. |
 
@@ -6527,6 +6616,28 @@ await p.secrets.setGitCredential({ token: process.env.GIT_TOKEN! });
 
 ### Run triggers
 
+A workspace can declare an additive read-only default for newly created trigger sessions:
+
+```yaml
+trigger_session_readers:
+  humans: members
+  agents: []
+triggers:
+  - slug: daily-report
+    session_readers: { humans: none, agents: [] }
+    on: { cron: "0 0 9 * * *" }
+    run: { prompt: "Write the daily report." }
+```
+
+`session_readers` replaces the shared default in full. Omit it to inherit; an explicit empty map grants nobody. `humans: members` checks current workspace membership on each request. Removing a member removes this reader standing. `agents` lists exact agent names, never wildcards; no agent, including My Kortix, receives an implicit grant. Declaring an agent does not grant it workspace/API permissions: those gates still apply independently.
+
+Reconcile stores the normalized policy for later session creation. It does not reshare existing sessions, reused sessions or pinned targets. No bulk backfill is implicit or exposed by this feature; a later authorized migration must select and audit its targets explicitly. A session retains the reader policy stamped at creation. A later explicit session-sharing choice clears that stamp, including a choice of private. DMs never receive additive readers; private-channel membership and deleted-session gates still apply.
+
+Reader standing permits session inventory, session details, the saved session log and authorized trigger-run history reads only. It does not permit prompts, start/restart/stop/delete, configuration or scope changes, sharing, approval answers or runtime proxy access. Existing independent owner/manager privileges remain unchanged.
+
+In trigger history, `status: fired` means delivery, not a successful agent turn. Inspect `run_status`, `run_error` and `ended_at` for terminal execution. Hidden runs are not counted as successes: an empty page with `next_cursor` can still have older authorized records.
+
+
 A trigger starts a session, or calls an App, on a schedule, a webhook or an App event. `p.triggers.create(input)` returns the whole trigger list (`{ triggers, errors, triggers_paused }`).
 
 ```ts
@@ -6595,6 +6706,24 @@ await p.approvals.resolve('<execution_id>', 'deny', { note: 'Send it to the ops 
 ```
 
 The `executionId` of a held call from code is `ConnectorApprovalPendingError.executionId`. With a workspace-scoped token, poll the by-id read until `detail.run.state` is final; do not repeat the `run`. With any other token, repeat the identical `run` after approval. `p.approvals.sessionsNeedingInput()` returns `{ total, sessions }`: the count of held calls per session. The Review inbox (`p.review.*`) is in [SDK reference > The workspace handle](/docs/developers#sdk-reference).
+
+### Message the workspace's agents
+
+Experimental, behind the workspace flag `channels`. The agent directory lists the agents from `kortix.yaml` that a person can message, each in their own chat. Every agent except `mode: subagent` ones is listed. An agent's chat is the person's DM space with the agent, and each message in it starts a thread, which is one session.
+
+```ts
+const directory = kortix.workspace(workspaceId).agentDirectory;
+const agents = await directory.list();
+const chat = await kortix.workspace(workspaceId).spaces.dm('marketing');
+await directory.setPaused('marketing', true); // { agent, stopped_sessions }
+```
+
+| Route | What it does |
+| -- | -- |
+| `GET /v1/workspaces/:id/agent-directory` | The agents the caller can message, with `status` (`active`, `paused`, `off`) and the caller's `chat_space_id`. |
+| `POST /v1/workspaces/:id/agent-directory/:name/pause` | `{ paused }`. A paused agent gets messages, but no automatic trigger starts it, and its running tasks stop. Needs the trigger-update permission. |
+
+Both routes answer 403 `feature_disabled` while `channels` is off.
 
 ### Deploy and operate Apps
 
@@ -6822,15 +6951,15 @@ While the session starts, pick the view by this rule:
 Saved history is the copy of the session log that the API stores. A stopped sandbox does not block it.
 
 - The first read holds the newest 40 messages. `loadOlder()` pages back. Without a log in the store, it pages the runtime.
+- While the sandbox runs, `useSession` reads the newest page again with `GET …/log?live=1`: after the first read, after a reconnect, when the tab becomes visible and at each turn end. The API answers the sandbox's own page, which is ahead of the stored copy by the journal (5 s during a turn). When the sandbox does not answer within 2 s, the API answers the stored copy. A stored copy removes no reply that is newer than its own last message. The client never reads the sandbox's log itself.
 - An unknown `savedTranscript` is `'loading'`, never `'none'`.
 - When `GET …/log` fails (a `5xx`, the network, a `404` with no `code`, an invalid page), `useSession` keeps the copy on screen and reads the page again after 2 s, 10 s and 30 s, or after the API's `Retry-After` (at most 60 s).
 - No hook reads `GET …/transcript`.
 
-To show a session before `useSession` binds it, for example on a connecting screen, call `readSavedSessionCopy({ projectId, sessionId, runtimeSessionId })` from `@kortix/sdk`. It never throws and resolves `{ log, empty, envelope }`:
+To show a session before `useSession` binds it, for example on a connecting screen, call `readSavedSessionCopy({ projectId, sessionId, runtimeSessionId })` from `@kortix/sdk`. It never throws and resolves `{ log, empty }`:
 
 - `log` is the newest session-log page (`GET …/log`). A new session with no stored log answers `404` `session_log_missing`: `log` is `null` and nothing else is read.
 - `empty` is `true` when the page proves the conversation empty and no turn ended or is open. Show the composer then.
-- `envelope` is deprecated and always `null`.
 
 `useSession` reads the log page again when it binds.
 
@@ -7256,7 +7385,7 @@ Two device stores keep what a person already saw, so a reload or a cold start pa
 | Store | Keeps | Default bounds |
 | --- | --- | --- |
 | `createPersistedQueryCache({ storage, userId, shouldPersist })` | React Query results that `shouldPersist` accepts. `isPersistableQueryKey` accepts accounts, workspaces, workspace detail, session lists and session rows. A restored entry refetches when it is first read. | 1,000,000 characters, 7 days |
-| `createSavedCopyStore({ storage, userId })`, registered with `setSavedCopyStore` | The saved session copies the server sent. `useSession` paints a kept copy before the server answers. | 12 sessions, 1,500,000 characters, 300,000 characters per copy, 14 days |
+| `createSavedCopyStore({ storage, userId })`, registered with `setSavedCopyStore` | The newest session-log page (`GET …/log`) of each session the person opened. `useSession` paints a kept page before the server answers. | 12 sessions, 1,500,000 characters, 300,000 characters per page, 14 days |
 
 ```ts
 import type { QueryClient } from '@tanstack/react-query';
@@ -8478,7 +8607,7 @@ Stable entry points follow semver. A deep path into `dist/` has no semver.
 | `billing` | Plan, credit balance, transactions, usage, per-session usage, subscription. | `/billing/…` |
 | `sandboxShares` | Public share links for one sandbox port. | `/p/share` |
 | `connectStatus()` | Whether the managed OAuth connect provider is configured on this instance. | `/connectors/connect-status` |
-| `marketplace` | The public marketplace catalog and its sources. | `/marketplace/…` |
+| `marketplace` | **Deprecated.** The marketplace was removed (2026-11-20). Every call rejects with `410 ENDPOINT_RETIRED`. Removed in the next major release of the SDK. | `/marketplace/…` |
 | `capture` | Kortix Capture for one account, the device sign-in approval, and the caller's own reads. | `/accounts/{accountId}/capture/…`, `/capture/…` |
 | `notifications` | The caller's notification inbox and preferences, Web Push, and the push tokens of native devices. | `/notifications/…` |
 | `mobileClientPolicy()` | `{ minimum_version, store_url_ios, store_url_android }`. A `null` field means the operator set no value. Needs no token. | `/clients/mobile` |
@@ -8502,7 +8631,7 @@ The same calls exist as functions: `listWorkspaces`, `getWorkspace`, `updateWork
 | --- | --- |
 | `list()` · `listForAccount(accountId)` | Workspaces the caller can open · workspaces in one account. |
 | `get(projectId)` · `detail(projectId)` | The summary · the full detail with config. |
-| `provision(input)` | A new workspace on a new Kortix-managed repository. Input: `{ name, account_id?, seed_starter?, starter_template?: 'general-knowledge-worker' \| 'minimal', marketplace_items?, source_item_id?, default_branch?, icon?, icon_glyph?, idempotency_key? }`. |
+| `provision(input)` | A new workspace on a new Kortix-managed repository. Input: `{ name, account_id?, seed_starter?, starter_template?: 'general-knowledge-worker' \| 'minimal', default_branch?, icon?, icon_glyph?, idempotency_key? }`. |
 | `create(input)` · `createRepo(input)` | A workspace on an existing `repo_url` · a workspace on a new GitHub repository. |
 | `update(projectId, input)` · `archive(projectId)` | Change settings · archive. |
 | `llmCatalog(projectId)` · `modelPicker(projectId)` | The full model catalog · the compact list for a model picker. |
@@ -8528,13 +8657,10 @@ The same calls exist as functions: `listWorkspaces`, `getWorkspace`, `updateWork
 | `gitBackend.get()` | `{ configured, kind: 'app' \| 'pat' \| null, owner }`. Any signed-in user can read it. |
 | `gitBackend.repositories({ search?, limit? })` | Repositories under that owner. Self-host operators only; other callers get `403`. |
 
-#### `kortix.marketplace` and `kortix.sandboxShares`
+#### `kortix.sandboxShares`
 
 | Method | What it does |
 | --- | --- |
-| `marketplace.items(options?)` · `.item(id)` · `.itemFile(id, path)` | Browse the catalog · one item · one file of an item. |
-| `marketplace.marketplaces()` · `.featured()` | All marketplaces · featured marketplaces. |
-| `marketplace.sources.list()` · `.add(input)` · `.remove(id)` | Marketplace sources. |
 | `sandboxShares.list(sandboxId)` · `.create({ sandboxId, port, ttl?, label? })` · `.revoke(sandboxId, token)` | Public share links for one sandbox port. |
 
 ### Accounts, IAM, billing and notifications
@@ -8684,6 +8810,7 @@ Capture belongs to the account. `kortix.capture.account(accountId)` binds one ac
 | `audit(options?)` | The workspace's audit timeline. |
 | `skills.create(input)` · `skills.remove(…)` | Write a skill to the default branch · remove one. A whole-folder removal includes user edits; shared dependencies stay. |
 | `attachments.upload(…)` · `.delete(…)` · `.createController(options?)` | Prompt attachments, and a controller that tracks uploads for a composer. |
+| `dictation.info()` · `dictation.transcribe(audio, { surface?, signal? })` | Speech-to-text for a composer. `info()` returns `{ available, credits_per_minute, max_seconds, max_bytes }`. `transcribe` takes a recorded clip (a `Blob`, or a `{ uri, name, type }` device file on React Native; WebM, Ogg, MP4/M4A, MP3, WAV or FLAC, up to 10 minutes and 25 MB) and returns `{ text, seconds, credits }`. It is charged 1 credit per minute from the workspace credits, billed per second, on every plan, speech or not. A clip with no speech returns `text: ''`. The audio and the text are not stored. A refusal throws `ApiError` with `code`: `insufficient_credits` or `budget_exceeded` (402), `rate_limit_exceeded` (429), `dictation_unavailable`, `dictation_busy` or `dictation_failed` (503). Needs permission to start sessions. |
 | `onboardingComplete(…)` | Marks workspace onboarding done. |
 | `updateFeatureFlag(key, enabled)` | Sets one flag for the workspace (`PATCH /projects/{projectId}/features`). `key` is one of `FEATURE_FLAG_KEYS`. `enabled: null` clears the override. Needs `project.settings.write`. |
 | `claudeSubscription.get()` · `.startLogin(target?)` · `.completeLogin(input)` · `.setToken(token, target?)` | The caller's Claude Pro or Max accounts. The API never returns a token. |
@@ -8949,7 +9076,7 @@ See [Computers](/docs/guide#computers).
 | Conversation | `compact({ providerID, modelID }?)` | Summarizes the context. Needs the `session.compact` capability. |
 | Conversation | `rewind(messageId)` · `restoreRewind()` | Rewind to a message · undo the rewind. Needs the `session.rewind` capability; pi does not serve it. |
 | Stored reads | `turn()` | The current turn, read on the server. |
-| Stored reads | `log({ thread?, before_seq?, limit? }?)` | One page of the stored session log, or `null` when the session has none. It answers while the sandbox is stopped. |
+| Stored reads | `log({ thread?, before_seq?, limit?, live? }?)` | One page of the stored session log, or `null` when the session has none. It answers while the sandbox is stopped. With `live: true`, the API answers the running sandbox's own newest page (`source: 'box'`), and its stored log (`source: 'store'`) when the sandbox is not running or does not answer within 2 s. |
 | Stored reads | `liveLog({ thread?, before_seq?, limit? }?)` | One page of a thread of the sandbox's own session log, ahead of `log()` while a turn runs. |
 | Stored reads | `messageAuthors()` · `modelUsage()` · `usage()` · `cost()` · `audit(limit?, options?)` | Who wrote each message · which model answered each turn and what Kortix billed · what the session and every session it started cost, in USD (model calls, plus `compute_cost` for its boxes and `billed_cost`, everything Kortix debited) · the session's usage record · the session's audit actions. |
 | Model and agent | `setModel({ providerID, modelID } \| undefined)` · `setAgent(agent)` | The model or agent of every later `send` on this handle. `send(text, { model, agent })` overrides it for one prompt. |
@@ -8972,7 +9099,7 @@ See [Computers](/docs/guide#computers).
 | Agents | `workflows.list()` · `workflows.control(runId, body)` | The workflow runs on this session's sandbox, newest first · pause, resume or stop a run, or restart one of its agents. `list` starts a sleeping session. |
 | Loops | `reminders.list()` · `.create(input)` · `.update(reminderId, input)` · `.remove(reminderId)` · `.run(reminderId)` | The session's reminders. `run` fires one now; the schedule does not move. |
 
-`s.transcript()`, `s.transcriptSync()`, `s.pending()` and `s.runtime` are deprecated. See [Deprecated names](#deprecated-names).
+`s.pending()` and `s.runtime` are deprecated. See [Deprecated names](#deprecated-names).
 
 ### React hooks
 
@@ -9003,7 +9130,7 @@ Every hook is in `@kortix/sdk/react`. Most are React Query hooks: unless a row s
 | Hook | What it returns |
 | --- | --- |
 | `useAccounts({ userId, enabled })` | The caller's accounts. Pass the signed-in person's `userId` in a host where the person can change without a reload. |
-| `useWorkspaces({ userId, enabled })` | Every workspace the caller can open, across accounts: `{ workspaces, accounts, isLoading, isError, refetch }`. (`useProjects(accountId?)`, one account's list, is deprecated.) |
+| `useWorkspaces({ userId, enabled })` | Every workspace the caller can open, across accounts: `{ workspaces, accounts, isLoading, isError, refetch }`. (`useProjects(accountId?)`, the legacy project list, is deprecated: one account's with `accountId`, else every account of a person.) |
 | `useWorkspaceSessions(projectId, options)` | One workspace's sessions, paged, newest activity first. Read `sessions` (flat) and `fetchNextPage`. Filters as in [Sessions](#sessions). Adds `keepPreviousData` (keep the old rows while a new filter loads), `refetchInterval` and `pollFirstPageOnly` (experimental). |
 | `useWorkspaceModels(projectId)` | Selectable models as `FlatModel[]`. Empty while the list loads. |
 | `useWorkspaceModelPickerCatalog(projectId)` | The model-picker record per model (`reasoning_options`, `temperature`, `limit`). |
@@ -9193,12 +9320,12 @@ Pure functions over session-log blocks, from the root `@kortix/sdk`. They have n
 | Name | What it does |
 | --- | --- |
 | `sessionLogTurns(thread, options?)` | One `SessionLogTurn` per user message: `id`, `user`, `assistant` (the replies, by `reply_to` then order), `partial` (the prompt is not loaded), `blocks`, `status`, `error` (`code`, `message`, `details`, `raw`), `cost` (the replies' usage priced with the platform markup), `compaction` (`block`, `hasContent`, `inFlight`), `threads` (the sub-threads it spawned), `plan`, `shell` (the bash call of a shell turn, which needs `session.shell`), `response` (the last text block), `attachments`, `live`, `queued`, `retrying`. Options: `busy`, `liveMessageId`, `held` (the prompts the inbox holds, in queue order), `threads`, `pricing`, `hideOutOfContext`. `hideOutOfContext: true` leaves out every message with `in_context: false` that is not streaming. A turn keeps its identity while its messages and derived fields do. |
-| `sessionLogTurnSegments(blocks, options?)` | The segments of a turn: `burst` (a run of non-text blocks), `text`, `standalone` (a `show`, `image_gen` or sub-agent call, or a call named in `standaloneCallIds`), `show-group` (adjacent `show` calls). |
+| `sessionLogTurnSegments(blocks, options?)` | The segments of a turn: `burst` (a run of non-text blocks), `text`, `standalone` (a `show`, `image_gen` or sub-agent call, or a call named in `standaloneCallIds`), `show-group` (adjacent `show` calls). A failed `show` call is in no segment. |
 | `splitSessionLogTurnWork(segments, { working })` | The settled-turn fold: `work`, `hoisted` (the deliverables: `show-group` segments and `show`, `show_user` and `image_gen` calls, in call order), `final` (the last text). `null` while the turn works or has no work. |
 | `sessionLogBurstSteps(blocks)` | The rows of a burst: `thought` (a run of reasoning), `block`, `group` (same-family calls, with `family`, `label`, `status`). An answered question is its own row. |
 | `sessionLogBurstSummary(blocks)` | A burst's step counts: `total` (a run of reasoning is one), `failed`, `completed`, `hasPlumbing`. |
 | `sessionLogBurstRunning(blocks, { working, trailing? })` | Whether the burst is in progress. Never once the turn stops working. |
-| `sessionLogShowGroupCall(calls)` | A `show-group` segment as one `show` call: `input.items` is the carousel; a failed call keeps its slot as an `error` item. |
+| `sessionLogShowGroupCall(calls)` | A `show-group` segment as one `show` call: `input.items` is the carousel. A failed call adds no item; it stays in the session log. `id` is the first call's, `call_id` the first call that did not fail. |
 | `sessionLogAnsweredQuestionCall(call, answers, input?)` | A `question` call shown as answered before the runtime confirms the answers. |
 | `sessionLogRetrying(thread)` | Whether the thread's last reply is open with a retryable provider error, read without grouping turns. Pass it into `busy`. |
 | `sessionLogActivityText(turn, childMessages?)` | The activity line of a live turn, for example `Reading files...`. A running task reads its sub-thread's messages. |
@@ -9291,8 +9418,25 @@ Pure functions over v1 messages (`MessageWithParts`, `kortix.transcript.v1`, `KO
 | `isTextPart`, `isToolPart`, `isReasoningPart`, `isFilePart`, `isAgentPart`, `isCompactionPart`, `isSnapshotPart`, `isPatchPart`, `isStepPart`, `getPartText` | Type guards. |
 | `sortSessions(now)` · `childMapByParent(sessions)` · `allDescendantIds(map, id)` | Session list order and hierarchy. |
 | `getFilename`, `getDirectory`, `relativizePath`, `stripAnsi`, `formatTokens` | Formatting. |
+| `getSessionStats(messages)` · `sumSessionStats(items)` · `sumSessionTokens(tokens)` | A transcript's message count, cost, token counters and latest time · their sum over sessions · the token total. `useSessionStatsTotals(runtimeId, sessionIds)` (`@kortix/sdk/react`) reads and sums them for many sessions. |
 
 The grouping and status functions accept the structural types `PartLike`, `MessageInfoLike`, `TurnLike`, `ToolStateLike` and `SessionStatusLike`, so your own message shapes work.
+
+### Removed with the v1 transcript
+
+The session-log major is a breaking release. The API serves no `GET …/sessions/:sid/transcript` and no `/v1/public/session-shares/**`, so the SDK removed every name that read them. The session log (`GET …/log`) is every session's saved history.
+
+| Removed | Use instead |
+| --- | --- |
+| `getSessionTranscript`, `getSessionTranscriptSync`, `s.transcript()`, `s.transcriptSync()` | `getSessionLogPage(projectId, sessionId, query)` or `s.log(query)`. |
+| The types `SessionTranscript`, `SessionTranscriptMessage`, `SessionTranscriptToolCall`, `SessionTranscriptSource`, `SessionTranscriptSyncEnvelope`, `SessionTranscriptSyncMessage` | `SessionLogPage`, `SessionLogMessage`, `SessionLogBlock`. |
+| `loadSessionTranscriptMessages` | `loadSessionExportMessages(sessionId, kortixSessionScope?)`: the session log first, else the runtime. |
+| `isPaintableSavedCopy`, `savedCopyEmptyRoot` | No replacement. `readSavedSessionCopy` returns `empty`. |
+| `findActiveTranscriptShare`, `getPublicSessionShare`, `getPublicSessionShareMessages`, `PublicSessionShareError`, `PublicSessionShareMeta`, `PublicSessionTranscript`, `PublicSessionTranscriptMessage`, `PublicSessionTranscriptToolCall` | No replacement. The API removed public transcript sharing. |
+| `saveSessionToIDB`, `flushIDBWrites`, `loadSessionFromIDB`, `loadAllSessionIdsFromIDB`, `pruneIDBCache` | No replacement. They stored nothing. |
+| `FeatureFlagKey` member `session_transcript_history` | No replacement. Every session saves its history in the session log. |
+
+Four shapes changed with them. The snapshot's `transcript` leg is always `{ known: true, requested: false }`, and `getSessionOpenBundle` takes no `transcript` option. `SavedCopyStore` reads and writes a `SessionLogPage`. `SavedSessionCopy` has no `envelope`. `useSessionSync`'s `mirror` option accepts only `null`.
 
 ### Removed in 0.15.0
 
@@ -9319,10 +9463,8 @@ Each name below carries `@deprecated` and resolves until a later major version. 
 | --- | --- |
 | `wireIdClock`, `wireIdClockAt`, `wireIdClockDelta`, `maxWireIdClock`, `isWireIdAheadOf`, `newestWireIdClock`, `mintWireMessageIdAbove`, `MintWireMessageIdAboveInput`, `MintedWireMessageId`, `WIRE_ID_TIME_SCALE`, `WIRE_ID_TIME_MASK`, `WIRE_ID_CLOCK_TOLERANCE`, `WIRE_ID_BACKDATE_MS` | `mintWireMessageId` and `WIRE_MESSAGE_ID`, which stay current. Message ids are opaque. |
 | `s.runtime` | The session methods: `messages`, `pendingRequests`, `answerPermission`, `answerQuestion`, `compact`, `send`, `abort`, `rewind`. |
-| `s.transcript()` · `s.transcriptSync()` | `s.log(query)`. |
 | `s.pending()` | `s.pendingRequests()`. |
 | `p.sessions.ensureWarm()` · `p.sessions.claimWarm(input)` | `p.sessions.create()`. They reject with `ENDPOINT_RETIRED`. |
-| `findActiveTranscriptShare`, `getPublicSessionShare`, `getPublicSessionShareMessages`, `PublicSessionShareError`, `PublicSessionShareMeta`, `PublicSessionTranscript`, `PublicSessionTranscriptMessage`, `PublicSessionTranscriptToolCall` | No replacement. The API removed public transcript sharing; every call returns `404`. |
 | `clientSource` (a `createKortix` option) | Remove it. It is inert. Send `clientVersion` to identify a release. |
 | `p.updateExperimentalFeature` · `updateExperimentalFeature` · `ExperimentalFeatureKey` · `ExperimentalFeatureView` | `p.updateFeatureFlag` · `updateFeatureFlag` · `FeatureFlagKey` · `FeatureFlagView` |
 | `p.connectors.setAuthorizationStrategy` · `setConnectorAuthorizationStrategy` | Remove the call. It changes nothing. |
@@ -9340,7 +9482,7 @@ Every name that says Project has a workspace twin: `Project` → `Workspace`, `p
 
 | Legacy name | Use instead |
 | --- | --- |
-| `listProjects()` · `useProjects(accountId?)` · `UseProjectsOptions` · `projectsQueryOptions` · `ProjectsKey` · `ProjectsListKey` | `listWorkspaces()` · `useWorkspaces()` · `UseWorkspacesOptions`: every workspace of the caller, across accounts. The legacy calls list one account. |
+| `listProjects()` · `useProjects(accountId?)` · `UseProjectsOptions` · `projectsQueryOptions` · `ProjectsKey` · `ProjectsListKey` | `listWorkspaces()` · `useWorkspaces()` · `UseWorkspacesOptions`: every workspace of the caller, across accounts. The legacy calls list, for a person, the projects of every account they belong to, or one account's with `accountId`; a credential bound to one account lists that account's. |
 | `getProject(id)` · `updateProject(id, input)` | `getWorkspace(id)` · `updateWorkspace(id, input)` |
 | `createProject(input)` | `linkRepository(input)` (`POST /v1/workspaces/link-repository`) |
 | `inviteProjectMember(id, email, role)` | `inviteWorkspaceMember(id, input)` |
@@ -9391,3 +9533,43 @@ CLI: `kortix sessions model get [session-id]`, `set [session-id] <model>`,
 and `switch [session-id] <model> --prompt "Continue verification" --idempotency-key verification-model-1`.
 The new verbs default to `KORTIX_SESSION_ID`. The existing `sessions model <session-id> <model>` remains supported.
 Never send a peer message to yourself to continue a model switch.
+
+
+### Session inventory permission
+
+Grant `session.list` in an agent's `kortix_permissions` to enumerate live sessions in its own workspace:
+
+```yaml
+agents:
+  observer:
+    prompt: Inspect session inventory.
+    kortix_permissions: [session.list]
+```
+
+`project.session.list` and `workspace.session.list` name the same permission. The agent's IAM ceiling must also allow it when a custom role is bound. The permission does not cross the credential's project/workspace or account boundary.
+
+Use `kortix sessions ls` or `GET /v1/projects/<workspace_id>/sessions`. Follow the response's `X-Next-Cursor` header as `cursor` to read subsequent pages. Existing filters still apply. Unrelated sessions are inventory entries only: `can_access` is false and conversation names, prompts, labels and metadata stay redacted. This grant does not permit transcript reads, session prompts, lifecycle changes, sharing changes, deleted-session recovery, or access to another workspace. Those operations retain their existing permissions and session visibility checks. Agents without this grant retain their existing enumeration behavior.
+
+### Permission group wildcards
+
+Use terminal `.*` entries in `kortix_permissions` to grant a registered group:
+
+```yaml
+agents:
+  worker:
+    prompt: Help with sessions.
+    kortix_permissions: [session.*, workspace.gitops.read]
+```
+
+`workspace.*` selects every agent-grantable workspace permission, not arbitrary permission names.
+`workspace.session.*`, legacy `project.session.*`, and shorthand `session.*` select the same session group.
+Every dotted prefix of a registered grantable permission is a group, including nested groups such as
+`workspace.session.bindings.*` and `workspace.gitops.ref.*`. Legacy administration groups such as
+`billing.*`, `member.*`, and `role.*` retain their registry names; their canonical names start with `workspace.`.
+A group includes all descendant leaves, but never similarly prefixed siblings: `session.*` does not match `sessions`.
+Unknown groups, interior stars, and partial-segment stars are invalid. Use a list for group patterns;
+scalar `"*"` and `"all"` keep their existing global meaning. Exact entries can be mixed with groups.
+
+Groups resolve against the current permission registry when the grant is loaded. Future grantable leaves
+under that prefix are included on the next grant resolution; already minted credentials retain their resolved list.
+Existing explicit lists do not change. Role ceilings, human-only exclusions and workspace boundaries still apply.

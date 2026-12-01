@@ -18,10 +18,16 @@ planned, in flight, or parked, so another person or agent can pick it up.
 
 | Topic | Status |
 |---|---|
+| [`volume-first/`](volume-first/README.md) | planned (Marko, 2026-11-30): the workspace is one volume (`/config` + Drive), git is a background two-way sync, no change requests; `config` write is a scope; P0 Platinum retention, P1 reads, P2 no change requests, P3 sync, P4 cutover; stopgap #13386 |
+| [`event-core/`](event-core/README.md) | parked, intent only: the event log as the core primitive (every source in, a handler per event type, lineage as the graph); verdict: consolidate the 7+ per-source stores behind triggers, no rewrite; D1–D6 open (Marko, 2026-11-30) |
+| [`managed-pi-agents/`](managed-pi-agents/README.md) | parked, intent only: managed pi agents in Platinum (loop in a durable object, the sandbox is tools), Kortix wraps them; research done, D1–D7 open; D7: Platinum becomes the AI agent cloud, Kortix is the product layer and customer #1 (Marko, 2026-11-30) |
+| [`change-request-auto-merge/`](change-request-auto-merge/README.md) | parked, not built: change requests merge by themselves by default, gated by a Kortix permission (Marko, 2026-11-28) |
+| [`automation-test-gate/`](automation-test-gate/README.md) | planned, not built: an agent's automation goes live only after its test on every path (API-side rule); kortixd half shipped in #13195, #13210 |
 | [`continual-learning/`](continual-learning/README.md) | planned, not built: learning built into My Kortix and the default harness (observe, learner agent, self-written eval gate, skill and eval maintenance); 4 decisions open |
 | [`agent-benchmark-expansion/`](agent-benchmark-expansion/README.md) | research done 2026-11-17: the agent-eval landscape and a ranked backlog of tasks and graders for `evals/my-kortix` |
 | [`opencode-history-recovery/`](opencode-history-recovery/README.md) | done and removed: OpenCode-era conversations copied off archived Platinum boxes on prod (6,267 written); Daytona written off; script deleted, restorable from `550757a87b` |
 | [`harness-architecture-diagram/`](harness-architecture-diagram/README.md) | designed, not built: the home-page harness diagram (mock + box copy); placement A (own section) or B (replaces the Framework tab) open |
+| [`per-agent-config-release/`](per-agent-config-release/README.md) | planned, D1–D3 decided 2026-11-23: one config release per (commit, agent) with only the files that agent uses; shadow mode proves no miss before the flip |
 | [`project-repository-access/`](project-repository-access/README.md) | phase 1 on dev (#11492 partial object store, #11501 named image steps); target decided: one Platinum volume per project (git inside, external repos only a sync target); interim: box checkouts off the API, branch-scoped refreshes, shared config snapshot |
 | [`stateless-sessions/`](stateless-sessions/README.md) | target decided: a session is its workspace + transcript on its volume, the transcript file is the one source of truth, the sandbox is disposable; stage 1 on dev (#11503), the rest not started |
 | [`long-horizon-runtime/`](long-horizon-runtime/README.md) | planned (`my-kortix-v2`), phase 1 decided: retrieval from the full record instead of compaction, an orchestrator that never waits, background commands, workers that own their threads |
@@ -37,3 +43,4 @@ planned, in flight, or parked, so another person or agent can pick it up.
 | [`prompt-identity/`](prompt-identity/README.md) | building (`prompt-identity`): one id per prompt, visible from accept to answer |
 | [`my-kortix-account-actions/`](my-kortix-account-actions/README.md) | planned: account-level My Kortix actions as server-side held approvals |
 | [`oauth-mfa-level/`](oauth-mfa-level/README.md) | closed, not needed: bound grants pass the MFA gate; only grants made before v0.15.3 need a reconnect. The App viewer half shipped in #12423 |
+| [`synthetic-users-rl-envs/`](synthetic-users-rl-envs/README.md) | parked, intent only: generated RL environments and synthetic users for My Kortix (2026-11-29) |

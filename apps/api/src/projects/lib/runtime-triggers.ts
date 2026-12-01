@@ -53,7 +53,7 @@ export function triggerSourceOf(type: GitTriggerType): TriggerSource {
   return type === 'cron' ? 'schedule' : type;
 }
 
-/** What one fire does. `reminder` marks the session target; a pinned kortix.yaml trigger falls back to its agent, so it targets the agent. */
+/** What one fire does. `reminder` marks the session target; a pinned kortix.yaml trigger runs its agent in the pinned session, so it targets the agent. */
 export function triggerTargetOf(spec: Pick<GitTriggerSpec, 'agent' | 'target' | 'reminder' | 'pinnedSessionId'>): TriggerTarget {
   if (spec.target?.app) return { kind: 'app', app: spec.target.app };
   // A session row whose pin was lost still dispatches to the session path, which pauses it.
@@ -277,7 +277,7 @@ export async function listRuntimeAgentTriggers(projectId: string): Promise<Runti
   return db
     .select()
     .from(projectTriggerRuntime)
-    .where(and(eq(projectTriggerRuntime.projectId, projectId), or(like(projectTriggerRuntime.slug, `${RUNTIME_TRIGGER_ID_PREFIX}%`), like(projectTriggerRuntime.slug, `${LEGACY_RUNTIME_TRIGGER_ID_PREFIX}%`)), notSessionTarget))
+    .where(and(eq(projectTriggerRuntime.projectId, projectId), or(like(projectTriggerRuntime.slug, `${RUNTIME_TRIGGER_ID_PREFIX}%`), like(projectTriggerRuntime.slug, `${LEGACY_RUNTIME_TRIGGER_ID_PREFIX}%`)), sql`jsonb_typeof(${projectTriggerRuntime.scheduleSpec}) = 'object'`, notSessionTarget))
     .orderBy(asc(projectTriggerRuntime.slug))
     // ponytail: one page of 200, like the loop list; add a cursor when a project holds more.
     .limit(200);

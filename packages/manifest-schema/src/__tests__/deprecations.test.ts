@@ -22,8 +22,35 @@ const CASES: Record<string, [string, string, Record<string, unknown>]> = {
   'agent-repository-access': ['agents:\n  a:\n    prompt: x\n    tools: all\n    repository_access: true\n', 'agents.a.repository_access', { agents: { a: { prompt: 'x', tools: 'all', kortix_permissions: ['workspace.gitops.read'] } } }],
   'agent-workspace-mode': ['agents:\n  a:\n    prompt: x\n    tools: all\n    workspace: branch\n', 'agents.a.workspace', { agents: { a: { prompt: 'x', tools: 'all', kortix_permissions: ['workspace.gitops.read'] } } }],
   'agent-workspace': ['agents:\n  a:\n    prompt: x\n    tools: all\n    workspace: { project_repository: true }\n', 'agents.a.workspace', { agents: { a: { prompt: 'x', tools: 'all', kortix_permissions: ['workspace.gitops.read'] } } }],
-  'sandbox-templates': ['sandboxes:\n  - slug: py\n    image: python:3.12-slim\n', 'sandboxes', { sandbox: { templates: [{ slug: 'py', image: 'python:3.12-slim' }] } }],
-  'sandbox-singular': ['sandbox:\n  dockerfile: Dockerfile\n  context: .\n', 'sandbox', { sandbox: { templates: [{ slug: 'project', dockerfile: 'Dockerfile', context: '.' }], default: 'project' } }],
+  'sandbox-templates': ['sandboxes:\n  - slug: py\n    image: python:3.12-slim\n', 'sandboxes', { environments: { py: { image: 'python:3.12-slim' } } }],
+  'sandbox-singular': ['sandbox:\n  dockerfile: Dockerfile\n  context: .\n', 'sandbox', { environments: { project: { dockerfile: 'Dockerfile' } }, default_environment: 'project' }],
+  environments: [
+    [
+      'sandbox:',
+      '  default: py',
+      '  templates:',
+      '    # keep me',
+      '    - slug: py',
+      '      image: python:3.12-slim',
+      '      cpu: 2',
+      'agents:',
+      '  a:',
+      '    prompt: x',
+      '    tools: all',
+      '    sandbox: py',
+      '    workspace:',
+      '      repos: [{ path: /workspace }]',
+      '      setup: [pnpm install]',
+      '    network_egress: { version: 1, default: deny, rules: [] }',
+      '',
+    ].join('\n'),
+    'sandbox',
+    {
+      environments: { py: { image: 'python:3.12-slim', cpu: 2, repos: [{ path: '/workspace' }], setup: ['pnpm install'] } },
+      default_environment: 'py',
+      agents: { a: { prompt: 'x', tools: 'all', environment: 'py' } },
+    },
+  ],
   'acp-runtimes': ['runtimes:\n  opencode:\n    harness: opencode\nagents:\n  a:\n    prompt: x\n    tools: all\n    runtime: opencode\n', 'runtimes', { agents: { a: { prompt: 'x', tools: 'all' } } }],
   'permission-renamed': ['agents:\n  a:\n    prompt: x\n    tools: all\n    kortix_permissions: [project.cr.open]\n', 'agents.a.kortix_permissions', { agents: { a: { prompt: 'x', tools: 'all', kortix_permissions: ['project.gitops.push'] } } }],
   'tool-retired': ['agents:\n  a:\n    prompt: x\n    tools: [web_search, kortix-connectors_call]\n', 'agents.a.tools', { agents: { a: { prompt: 'x', tools: ['web_search'] } } }],
@@ -70,7 +97,6 @@ test('--fix changes only the lines a deprecation changes: no folding, padding, s
     '  a:',
     `    prompt: "${'x '.repeat(70).trim()}"`,
     '    tools: [read, bash]',
-    '    sandbox: default',
     '    skills:',
     '    - one',
     '    - two',
@@ -78,6 +104,9 @@ test('--fix changes only the lines a deprecation changes: no folding, padding, s
     '',
   ].join('\n');
   expect(fixManifestText(`kortix_version: 3\n${rest}`).text).toBe(rest);
+  // `sandbox: default` named the Kortix image: the environments rewrite deletes the line and changes no other.
+  const withSandbox = rest.replace('    skills:\n', '    sandbox: default\n    skills:\n');
+  expect(fixManifestText(withSandbox).text).toBe(rest);
 });
 
 test('a conflict is not rewritten: it stays an error', () => {
@@ -151,16 +180,63 @@ describe('agent-workspace keeps what project_repository: true meant: the agent m
   });
 });
 
-describe('agent-workspace leaves the current workspace map alone', () => {
-  const agent = (text: string) => (parseManifestText(text).agents as Record<string, Record<string, unknown>>).a;
+describe('agent-workspace leaves the repos and setup to the environments rewrite', () => {
   test('a map with project_repository loses only that key, and true still grants the clone', () => {
-    const a = agent('agents:\n  a:\n    prompt: x\n    workspace:\n      project_repository: true\n      setup: [pnpm install]\n');
-    expect(a.workspace).toEqual({ setup: ['pnpm install'] });
-    expect(a.kortix_permissions).toEqual(['workspace.gitops.read']);
+    const parsed = parseManifestText('agents:\n  a:\n    prompt: x\n    workspace:\n      project_repository: true\n      setup: [pnpm install]\n');
+    expect(parsed.environments).toEqual({ a: { setup: ['pnpm install'] } });
+    expect((parsed.agents as Record<string, Record<string, unknown>>).a).toEqual({ prompt: 'x', tools: '*', kortix_permissions: ['workspace.gitops.read'], environment: 'a' });
   });
-  test('a current map is not a deprecation', () => {
+  test('a repos-only map is not an agent-workspace fix', () => {
     const text = 'agents:\n  a:\n    prompt: x\n    workspace:\n      repos: [{ path: /workspace }]\n';
-    expect(agent(text).workspace).toEqual({ repos: [{ path: '/workspace' }] });
     expect(validateManifest(text).issues.filter((issue) => issue.fix === 'agent-workspace')).toEqual([]);
+  });
+});
+
+describe('environments rewrite: repos and setup land where they keep their meaning', () => {
+  const read = (text: string) => parseManifestText(text) as { environments?: Record<string, unknown>; default_environment?: string; agents: Record<string, Record<string, unknown>> };
+  const templates = 'sandbox:\n  templates:\n    - slug: py\n      image: python:3.12-slim\n';
+
+  test('agents on one template with different setup each get their own copy; the template keeps no clones', () => {
+    const parsed = read(`${templates}agents:\n  a:\n    prompt: x\n    sandbox: py\n    workspace: { setup: [make a] }\n  b:\n    prompt: y\n    sandbox: py\n    workspace: { setup: [make b] }\n  c:\n    prompt: z\n    sandbox: py\n`);
+    expect(parsed.environments).toEqual({
+      py: { image: 'python:3.12-slim' },
+      a: { image: 'python:3.12-slim', setup: ['make a'] },
+      b: { image: 'python:3.12-slim', setup: ['make b'] },
+    });
+    expect([parsed.agents.a?.environment, parsed.agents.b?.environment, parsed.agents.c?.environment]).toEqual(['a', 'b', 'py']);
+  });
+
+  test('agents on one template with the same repos share it', () => {
+    const parsed = read(`${templates}agents:\n  a:\n    prompt: x\n    sandbox: py\n    workspace: { repos: [{ path: /workspace }] }\n  b:\n    prompt: y\n    sandbox: py\n    workspace: { repos: [{ path: /workspace }] }\n`);
+    expect(parsed.environments).toEqual({ py: { image: 'python:3.12-slim', repos: [{ path: '/workspace' }] } });
+    expect([parsed.agents.a?.environment, parsed.agents.b?.environment]).toEqual(['py', 'py']);
+  });
+
+  test('a new environment never takes a name already used', () => {
+    const parsed = read(`sandbox:\n  templates:\n    - slug: a\n      image: python:3.12-slim\nagents:\n  a:\n    prompt: x\n    workspace: { setup: [make] }\n  b:\n    prompt: y\n    sandbox: a\n`);
+    expect(parsed.environments).toEqual({ a: { image: 'python:3.12-slim' }, 'a-env': { setup: ['make'] } });
+    expect(parsed.agents.a?.environment).toBe('a-env');
+  });
+
+  test('residential_proxy moves under network', () => {
+    expect(read('sandbox:\n  templates:\n    - slug: r\n      image: python:3.12-slim\n      residential_proxy: { country: de }\n').environments).toEqual({
+      r: { image: 'python:3.12-slim', network: { residential_proxy: { country: 'de' } } },
+    });
+  });
+
+  test('a sandbox that conflicts with workspace.sandbox stays an error', () => {
+    const result = validateManifest(`${templates}agents:\n  a:\n    prompt: x\n    tools: all\n    sandbox: py\n    workspace: { sandbox: other }\n`);
+    expect(result.issues.find((i) => i.path === 'agents.a.sandbox')).toMatchObject({ severity: 'error' });
+  });
+
+  test('network_egress beside an environment is deleted; the environment stays', () => {
+    const parsed = read('agents:\n  a:\n    prompt: x\n    environment: default\n    network_egress: { version: 1, default: deny, rules: [] }\n');
+    expect(parsed.agents.a).toEqual({ prompt: 'x', tools: '*', environment: 'default' });
+  });
+
+  test('network_egress alone is deleted: it never took effect', () => {
+    const parsed = read('agents:\n  a:\n    prompt: x\n    network_egress: { version: 1, default: deny, rules: [] }\n');
+    expect(parsed.agents.a).toEqual({ prompt: 'x', tools: '*' });
+    expect(parsed.environments).toBeUndefined();
   });
 });

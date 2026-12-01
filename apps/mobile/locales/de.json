@@ -1200,7 +1200,9 @@
     "archivedView": "Archiviert",
     "archivedEmpty": "Sitzungen, die du archivierst, erscheinen hier.",
     "stoppedBy": "Gestoppt von {{name}}",
-    "stopNotAllowed": "Nur das Mitglied, das diesen Lauf gestartet hat, der Inhaber der Sitzung oder ein Manager des Workspace kann ihn stoppen."
+    "stopNotAllowed": "Nur das Mitglied, das diesen Lauf gestartet hat, der Inhaber der Sitzung oder ein Manager des Workspace kann ihn stoppen.",
+    "turnSources_one": "{{count}} Quelle",
+    "turnSources_other": "{{count}} Quellen"
   },
   "genui": {
     "call": "Anrufen",
@@ -1397,6 +1399,16 @@
     "saving": "Wird gespeichert…",
     "openError": "Dieses Artefakt kann nicht geöffnet werden",
     "more": "Artefakt-Aktionen",
-    "unavailable": "Artefakte sind in diesem Workspace nicht verfügbar"
+    "unavailable": "Artefakte sind in diesem Workspace nicht verfügbar",
+    "moveToFolder": "In Ordner verschieben",
+    "folderRoot": "Kein Ordner",
+    "movedToFolder": "Verschoben nach {{name}}",
+    "moveFailed": "Artefakt konnte nicht verschoben werden",
+    "emptyFolder": "Keine Artefakte in diesem Ordner",
+    "emptyUnfiled": "Keine Artefakte ohne Ordner",
+    "askAgent": "KI fragen",
+    "askAgentRemove": "{{title}} entfernen",
+    "askAgentLoadError": "„{{title}}“ konnte nicht angehängt werden. Tippe darauf, um es erneut zu versuchen, oder entferne es.",
+    "askAgentLoading": "„{{title}}“ wird noch angehängt. Sende gleich noch einmal."
   }
 }
