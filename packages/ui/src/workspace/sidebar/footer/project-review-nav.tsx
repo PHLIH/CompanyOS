@@ -20,8 +20,11 @@ import { useUiPathname } from '../../../providers/ui-provider';
 export function ProjectReviewNavItem({
   projectId,
   itemClassName,
+  bare = false,
 }: {
   projectId: string;
+  /** The rail's More menu: no count. */
+  bare?: boolean;
   /** Added to the list item's classes (the Spaces list sets Review apart with spacing). */
   itemClassName?: string;
 }) {
@@ -37,7 +40,7 @@ export function ProjectReviewNavItem({
     <ProjectNavRow active={active} label={t('spaces.review')} href={href} itemClassName={itemClassName}>
       <GitPullRequestIcon />
       <span className="min-w-0 flex-1 truncate">{t('spaces.review')}</span>
-      {needsYou > 0 ? <CountBadge count={needsYou} tone="waiting" /> : null}
+      {!bare && needsYou > 0 ? <CountBadge count={needsYou} tone="waiting" /> : null}
     </ProjectNavRow>
   );
 }

@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1862,
-  "aliases": 730,
+  "count": 1864,
+  "aliases": 731,
   "routes": [
     {
       "method": "GET",
@@ -4335,6 +4335,11 @@
     },
     {
       "method": "POST",
+      "path": "/v1/projects/:workspaceId/secrets/service-account",
+      "aliasOf": "/v1/workspaces/:workspaceId/secrets/service-account"
+    },
+    {
+      "method": "POST",
       "path": "/v1/projects/:workspaceId/secrets/sync",
       "aliasOf": "/v1/workspaces/:workspaceId/secrets/sync"
     },
@@ -7488,6 +7493,10 @@
     {
       "method": "PUT",
       "path": "/v1/workspaces/:workspaceId/secrets/:name/personal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/secrets/service-account"
     },
     {
       "method": "POST",

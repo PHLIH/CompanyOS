@@ -2464,7 +2464,7 @@
     "operation_id": "connectors.agents.list",
     "action": "project.connector.write",
     "exposure": "agent",
-    "summary": "Every agent: may it use this connector, and under which rule set",
+    "summary": "Every agent: may it call this connector through an account it may use, and under which rule set",
     "tags": [
       "connector"
     ]
@@ -11551,6 +11551,18 @@
     "action": "project.read",
     "exposure": "internal",
     "summary": "Stream one policy-bound HTTPS request without exposing the secret",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/workspaces/:workspaceId/secrets/service-account",
+    "typed": true,
+    "operation_id": "secrets.service_account.create",
+    "action": "project.credentials.issue",
+    "exposure": "agent",
+    "summary": "Create a member service account directly into an App-only secret",
     "tags": [
       "workspaces"
     ]

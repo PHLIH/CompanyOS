@@ -303,3 +303,10 @@ describe('space mutation audit labels', () => {
     });
   }
 });
+
+test('service-account secret provisioning labels its route, alias and event', () => {
+  for (const path of ['/v1/projects/:workspaceId/secrets/service-account', '/v1/workspaces/:workspaceId/secrets/service-account']) {
+    expect(auditLabelForRoute('POST', path)?.action).toBe('secret.service_account.create');
+  }
+  expect(auditLabelForAction('iam.service_account.create_secret')?.title).toBe('Created service account in project secret');
+});

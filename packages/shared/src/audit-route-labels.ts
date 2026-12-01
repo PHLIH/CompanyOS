@@ -788,6 +788,7 @@ export const AUDIT_ROUTE_LABELS: Readonly<Record<string, AuditRouteLabel | strin
   'GET /v1/projects/:workspaceId/sandboxes': 'GET /v1/projects/:workspaceId/sandbox-templates',
   'POST /v1/projects/:workspaceId/secret-requests': { action: 'secret.request.create', title: 'Created secret request' },
   'GET /v1/projects/:workspaceId/secrets': { action: 'secret.list', title: 'Listed project secrets' },
+  'POST /v1/projects/:workspaceId/secrets/service-account': { action: 'secret.service_account.create', title: 'Created service account in project secret', events: ['iam.service_account.create_secret'] },
   'POST /v1/projects/:workspaceId/secrets': { action: 'secret.set', title: 'Set project secret', events: ['secret.created', 'secret.updated'] },
   'POST /v1/projects/:workspaceId/secrets/:identifier/broker': { action: 'secret.broker.proxy', title: 'Sent request via secret broker' },
   'POST /v1/projects/:workspaceId/secrets/:identifier/grant': { action: 'secret.agent.grant', title: 'Granted secret to an agent' },

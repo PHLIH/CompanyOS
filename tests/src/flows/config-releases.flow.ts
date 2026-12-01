@@ -522,7 +522,7 @@ flow(
     domain: 'config-releases',
     requires: ['database'],
     timeoutMs: 180_000,
-    routes: [MINT, DESCRIPTOR, ...GIT_PROXY],
+    routes: [MINT, DESCRIPTOR, 'POST /v1/projects/:projectId/sessions', 'GET /v1/workspaces/:projectId/detail', ...GIT_PROXY],
   },
   async (ctx) => {
     const fixture = await setup(ctx);
@@ -531,14 +531,44 @@ flow(
       const sibling = await fixture.mint();
       const otherProject = await fixture.team.project();
 
+      await ctx.step('local fetch comparison covers session agent resolution and project refresh', async () => {
+        if (ctx.env.target !== 'local') return;
+        const params = { projectId: fixture.projectId };
+        // Exercise the real session-create manifest read, then refuse before
+        // cloud provisioning: this fixture deliberately disables My Kortix.
+        for (const label of ['cold', 'warm']) {
+          const start = new Date().toISOString();
+          const r = await ctx.client.as(ctx.P.OWNER).post('/v1/projects/:projectId/sessions', { agent_name: 'mykortix' }, { params });
+          r.status(409).body().has('$.code', 'builtin_agent_disabled');
+          console.info(`git-window session-start-${label} ${start} ${new Date().toISOString()}`);
+        }
+        const start = new Date().toISOString();
+        (await ctx.client.as(ctx.P.OWNER).get('/v1/workspaces/:projectId/detail', { params })).status(200);
+        console.info(`git-window project-refresh ${start} ${new Date().toISOString()}`);
+      });
       await ctx.step('ANON posting for a session is rejected with 401', async () => {
         const r = await fixture.descriptor(null, own.sessionId);
         if (r.status !== 401) throw new Error(`expected 401, got ${r.status}`);
       });
       await ctx.step("the session's own sandbox token receives a descriptor (200)", async () => {
+        const start = new Date().toISOString();
         const r = await fixture.descriptor(own.secret, own.sessionId);
+        if (ctx.env.target === 'local') console.info(`git-window release-build ${start} ${new Date().toISOString()}`);
         if (r.status !== 200) throw new Error(`expected 200, got ${r.status}: ${JSON.stringify(r.body)}`);
         if (r.body.format !== 'config-release-v2') throw new Error(`unexpected format ${r.body.format}`);
+      });
+      await ctx.step('expired base-tip checks keep the same release when upstream is unchanged', async () => {
+        const initial = await fixture.descriptor(own.secret, own.sessionId);
+        for (let i = 0; i < 2; i++) {
+          await fixture.db.query('UPDATE kortix.base_tip_checks SET checked_at = $2, proven_at = NULL WHERE project_id = $1', [fixture.projectId, new Date(0)]);
+          const start = new Date().toISOString();
+          const r = await fixture.descriptor(own.secret, own.sessionId);
+          if (ctx.env.target === 'local') console.info(`git-window periodic-refresh-${i} ${start} ${new Date().toISOString()}`);
+          if (r.status !== 200) throw new Error(`expected 200, got ${r.status}`);
+          if (r.body.release_id !== initial.body.release_id || r.body.source_commit !== initial.body.source_commit) {
+            throw new Error('an unchanged upstream changed the release');
+          }
+        }
       });
       await ctx.step("a sibling session's token in the same project is refused (403) for this session", async () => {
         const r = await fixture.descriptor(sibling.secret, own.sessionId);
