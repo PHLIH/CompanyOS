@@ -281,6 +281,11 @@ Screens:
   that needs an account first opens the connector page with
   `?for=<agent>` and a "Back to <agent>" row.
 - The floating promo card is off on settings pages: it covered the Save bar.
+- Add account is one dialog (`sections/add-account-dialog.tsx`), used by the
+  connector page's Accounts list and the access table. Marko, 2026-12-01: adding
+  an account "redirects me to a new tab". From an agent it opens in place,
+  shares the account with that agent alone, and the row holds it unsaved. Each
+  row has one +: a spare account of the connector, or "New account…".
 
 Proposal canvas: https://claude.ai/artifact/BvhBvNtDUcbtWaKgiKyg5q.
 Not built from it: catalogue categories and a dedicated "Connect by URL"
