@@ -499,6 +499,7 @@ flow(
     routes: [
       'POST /v1/workspaces/:workspaceId/tokens',
       'POST /v1/workspaces/:workspaceId/iam/service-accounts',
+      'POST /v1/workspaces/:workspaceId/secrets/service-account',
       'POST /v1/billing/auto-topup/configure',
       'DELETE /v1/workspaces/:workspaceId',
       'GET /v1/workspaces/:workspaceId/members',
@@ -549,6 +550,13 @@ flow(
         (await session.post('/v1/billing/auto-topup/configure', { account_id: team.id, enabled: true, threshold: 5, amount: 20 }))
           .status(403).body().has('$.code', 'operation_not_for_agents');
         (await session.del(`/v1/workspaces/${w.id}`)).status(202).body().has('$.status', 'pending_approval');
+      });
+
+      await ctx.step('minting a service account straight into a secret → 202, held for a person; no secret is written yet', async () => {
+        (await session.post(`/v1/workspaces/${w.id}/secrets/service-account`, { secret_name: 'WSA8_BOT_TOKEN', name: 'wsa8-bot', role: 'member' }))
+          .status(202).body().has('$.status', 'pending_approval').has('$.operation', 'secrets.service_account.create');
+        const { rows } = await db.query(`SELECT 1 FROM kortix.project_secrets WHERE project_id = $1 AND name = 'WSA8_BOT_TOKEN'`, [w.id]);
+        if (rows.length !== 0) throw new Error('the held call wrote the secret before approval');
       });
 
       await ctx.step('the owner in the browser keeps the same power: POST /iam/service-accounts → 201; the workspace still answers 200', async () => {
