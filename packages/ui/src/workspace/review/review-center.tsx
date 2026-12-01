@@ -1958,12 +1958,12 @@ export function ReviewCenter({
           >
             <TabsList variant="secondary" size="sm">
               {segments.map((s) => (
-                <TabsTrigger key={s.value} value={s.value} className="w-fit flex-none px-2.5">
+                <TabsTrigger key={s.value} value={s.value} size="sm" className="w-fit flex-none data-[state=active]:bg-action data-[state=active]:text-action-foreground">
                   {s.label}
                 </TabsTrigger>
               ))}
               {needsYouDeck && !cards ? (
-                <TabsTrigger value="questions" className="w-fit flex-none gap-1.5 px-2.5">
+                <TabsTrigger value="questions" size="sm" className="w-fit flex-none gap-1.5 data-[state=active]:bg-action data-[state=active]:text-action-foreground">
                   {tDeck('questions')}
                   <CountBadge count={sessionAsks.length} />
                 </TabsTrigger>
@@ -2202,11 +2202,11 @@ export function ReviewCenter({
             <div className="flex shrink-0 justify-center pt-1">
               <Tabs value={deckTab} onValueChange={(v) => setDeckTab(v as 'reviews' | 'questions')}>
                 <TabsList variant="secondary" size="sm">
-                  <TabsTrigger value="reviews" className="w-fit flex-none gap-1.5 px-2.5">
+                  <TabsTrigger value="reviews" size="sm" className="w-fit flex-none gap-1.5 data-[state=active]:bg-action data-[state=active]:text-action-foreground">
                     {tDeck('reviews')}
                     <CountBadge count={visible.length} />
                   </TabsTrigger>
-                  <TabsTrigger value="questions" className="w-fit flex-none gap-1.5 px-2.5">
+                  <TabsTrigger value="questions" size="sm" className="w-fit flex-none gap-1.5 data-[state=active]:bg-action data-[state=active]:text-action-foreground">
                     {tDeck('questions')}
                     <CountBadge count={sessionAsks.length} />
                   </TabsTrigger>
