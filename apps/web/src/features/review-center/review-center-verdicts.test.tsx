@@ -435,8 +435,9 @@ describe('a pending approval row', () => {
   const expiringIn = (ms: number) =>
     ({ ...APPROVAL, expiresAt: new Date(Date.now() + ms).toISOString() }) as ReviewItem;
   const expiryLabel = () =>
-    [...document.querySelectorAll('span')].find((span) =>
-      span.textContent?.startsWith('Expires in'),
+    // The innermost span: the row's meta line now starts with the label too.
+    [...document.querySelectorAll('span')].find(
+      (span) => span.textContent?.startsWith('Expires in') && !span.querySelector('span'),
     );
 
   /** The orange glyph in the row's meta line, beside the label. */

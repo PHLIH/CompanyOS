@@ -35,8 +35,6 @@ import {
   sessionDriveMountPath,
 } from '../../internal/files/session-drive-files';
 import { useFilePreviewStore } from '../../internal/stores/file-preview-store';
-import { AgentMarkGlyph, agentMarkVars } from '../../internal/components/agent-mark';
-import { fileIconFor } from '../../internal/lib/utils/file-utils';
 import { cn } from '../../internal/lib/utils';
 import { splitPath } from '../../changes';
 import type { ReviewVerdict } from '@kortix/sdk';
@@ -55,11 +53,14 @@ import {
   XCircleIcon as XCircle,
   XIcon as X,
 } from '@phosphor-icons/react';
-import { createElement, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChangeFiles, type ChangeFileFocus } from './change-files';
 import { ChangeOutputPreview } from './change-output-preview';
+import { OutputTiles, isPreviewableOutput, type OutputTileFile } from './change-output-tiles';
+import { FileTypeIcon, fileTypeKind } from '../../icons/file-type-icon';
+import { Hint } from '../../primitives/hint';
 import { formatItemAgeLong } from './review-actions';
-import { PROPERTY_BADGE, RiskBadge, RiskPendingBadge, RiskSummary } from './risk-badge';
+import { PROPERTY, RiskBadge, RiskPendingBadge, RiskSummary } from './risk-badge';
 import { riskBlockerLine, riskReasonLines } from './risk-copy';
 import { canUndoMerge, mergeNote } from './undo-copy';
 import {
@@ -175,6 +176,8 @@ function WhatChanged({
   diffFiles,
   onShowFile,
   onPreviewFile,
+  projectId,
+  headRef,
 }: {
   lines: string[];
   impact?: string;
@@ -182,6 +185,8 @@ function WhatChanged({
   diffFiles: DiffFile[];
   onShowFile: (path: string) => void;
   onPreviewFile?: (path: string) => void;
+  projectId: string;
+  headRef: string;
 }) {
   const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
   const parsed = lines.map((line) => ({ line, file: parseOutcomeLine(line) }));
@@ -191,11 +196,23 @@ function WhatChanged({
     lines.length > 0
       ? reported
       : diffFiles.filter((f) => f.status === 'added').map((f) => ({ path: f.path }));
-  const shown = files.slice(0, OUTPUT_ROWS);
-  const more = files.length - shown.length;
+  // Preview first: an output the head still has, of a type a tile can draw,
+  // is a tile. Code and the rest stay compact rows.
+  const tiles: OutputTileFile[] = [];
+  const rows: OutcomeFileLine[] = [];
+  for (const file of files) {
+    const target = diffFiles.length > 0 ? matchDiffFile(file.path, diffFiles) : file.path;
+    if (onPreviewFile && target && !isDeletedIn(file.path, diffFiles) && isPreviewableOutput(target)) {
+      tiles.push({ path: file.path, target });
+    } else {
+      rows.push(file);
+    }
+  }
+  const shown = rows.slice(0, OUTPUT_ROWS);
+  const more = rows.length - shown.length;
   if (text.length === 0 && files.length === 0 && !impact && !previewUrl) return null;
   return (
-    <section data-pane-part="what-changed" className="space-y-2">
+    <section data-pane-part="what-changed" className="space-y-3">
       <h2 className="text-foreground text-sm font-medium">{tOutcome('whatChanged')}</h2>
       {text.length > 0 && (
         <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
@@ -206,8 +223,11 @@ function WhatChanged({
           ))}
         </ul>
       )}
+      {tiles.length > 0 && onPreviewFile ? (
+        <OutputTiles files={tiles} projectId={projectId} headRef={headRef} onOpen={onPreviewFile} />
+      ) : null}
       {shown.length > 0 || previewUrl ? (
-        <ul className="divide-border divide-y overflow-hidden rounded-md border">
+        <ul className="-mx-3">
           {shown.map((file) => (
             <OutputRow
               key={file.path}
@@ -231,8 +251,7 @@ function WhatChanged({
   );
 }
 
-const OUTPUT_ROW =
-  'flex w-full min-w-0 items-start gap-2.5 px-3 py-2 text-left';
+const OUTPUT_ROW = 'flex w-full min-w-0 items-start gap-2.5 rounded-md px-3 py-2 text-left';
 
 /** True when the diff deletes the file an outcome path names: there is nothing at the head to open. */
 function isDeletedIn(path: string, files: DiffFile[]): boolean {
@@ -263,11 +282,9 @@ function OutputRow({
 }) {
   const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
   const { name, dir } = splitPath(file.path);
-  // One table picks the glyph for every file surface (`fileIconFor`).
-  const glyph = fileIconFor(name);
   const body = (
     <>
-      {createElement(glyph, { 'aria-hidden': true, className: 'text-muted-foreground mt-0.5 size-4 shrink-0' })}
+      <FileTypeIcon name={name} className="mt-0.5 size-4" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="min-w-0 truncate text-sm">
           <span className="text-foreground font-medium">{name}</span>
@@ -284,7 +301,7 @@ function OutputRow({
     return (
       <li
         data-output-file={file.path}
-        data-file-icon={glyph.displayName}
+        data-file-icon={fileTypeKind(name)}
         title={file.path}
         className="flex items-stretch"
       >
@@ -310,7 +327,7 @@ function OutputRow({
     );
   }
   return (
-    <li data-output-file={file.path} data-file-icon={glyph.displayName} title={file.path}>
+    <li data-output-file={file.path} data-file-icon={fileTypeKind(name)} title={file.path}>
       {target ? (
         <button
           type="button"
@@ -534,6 +551,8 @@ function ChangeBody({
         diffFiles={diffFiles}
         onShowFile={(path) => setFocus((prev) => ({ path, seq: (prev?.seq ?? 0) + 1 }))}
         onPreviewFile={openPreview}
+        projectId={projectId}
+        headRef={headRef ?? ''}
       />
 
       {(checked.length > 0 || verification.length > 0) && (
@@ -1261,10 +1280,31 @@ function UndoMergeControl({
   ) : null;
 }
 
+/** A ref as a quiet secondary badge, mono; a long one is cut, with the full value on hover. */
+function RefBadge({ value, part }: { value: string; part: 'base' | 'head' }) {
+  const badge = (
+    <Badge
+      variant="secondary"
+      size="sm"
+      data-ref={part}
+      className="h-5 max-w-48 min-w-0 justify-start px-1.5 font-mono text-xs font-normal tracking-normal"
+    >
+      <span className="min-w-0 truncate">{value}</span>
+    </Badge>
+  );
+  return value.length > 24 ? (
+    <Hint label={value} side="bottom" align="start" sideOffset={6} alignOffset={0}>
+      {badge}
+    </Hint>
+  ) : (
+    badge
+  );
+}
+
 /**
- * Under a change's title: the refs, quiet and mono (`main ← <head>`), then
- * the counts (`3 files · +38 −2`). The live diff query is shared with the
- * body (same key), so this costs no extra request.
+ * The refs as two quiet badges (`main` ← head), then the counts
+ * (`3 files +38 −2`): the tail of the property row. The live diff query is
+ * shared with the body (same key), so this costs no extra request.
  */
 function ChangeMeta({ item }: { item: Extract<ReviewItem, { kind: 'change' }> }) {
   const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
@@ -1278,31 +1318,93 @@ function ChangeMeta({ item }: { item: Extract<ReviewItem, { kind: 'change' }> })
   const hasCounts = files > 0 || additions > 0 || deletions > 0;
   if (!hasRefs && !hasCounts) return null;
   return (
-    <div data-pane-part="meta" className="text-muted-foreground space-y-1 text-xs">
+    <>
       {hasRefs ? (
-        <p className="flex min-w-0 items-center gap-1.5 font-mono">
-          <span className="shrink-0">{adv.baseRef || '—'}</span>
-          <ArrowLeft className="size-3 shrink-0" aria-label={tOutcome('into')} />
-          <span className="min-w-0 truncate" title={adv.headRef}>
-            {adv.headRef || '—'}
-          </span>
-        </p>
+        <span data-testid="change-refs" className={PROPERTY}>
+          <RefBadge value={adv.baseRef || '—'} part="base" />
+          <ArrowLeft
+            role="img"
+            aria-label={tOutcome('into')}
+            className="text-muted-foreground size-3.5 shrink-0"
+          />
+          <RefBadge value={adv.headRef || '—'} part="head" />
+        </span>
       ) : null}
       {hasCounts ? (
-        <p data-testid="change-counts" className="flex items-center gap-1.5 tabular-nums">
+        <span data-testid="change-counts" className={cn(PROPERTY, 'tabular-nums')}>
           {files > 0 ? <span>{tRisk('files', { count: files })}</span> : null}
-          {files > 0 && (additions > 0 || deletions > 0) ? <span aria-hidden>·</span> : null}
           <DiffStat additions={additions} deletions={deletions} />
-        </p>
+        </span>
       ) : null}
-    </div>
+    </>
   );
 }
 
 /**
- * A change's property row: its status, its risk, who made it and when, as
- * small bordered pills; then how a merge landed, when it says more than
- * "Merged".
+ * The full time of an instant in the reader's locale and time zone:
+ * "1 Dec 2026, 14:02 UTC+5:30". Null for a value that is not a date.
+ */
+export function formatFullTimestamp(iso: string, locale?: string, timeZone?: string): string | null {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  // Date and time apart, joined by a comma: one combined format puts "at"
+  // between them in some engines.
+  const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone }).format(date);
+  const time = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZoneName: 'shortOffset',
+    timeZone,
+  })
+    .format(date)
+    .replace(/\bGMT(?=[+-]|$)/, 'UTC');
+  return `${day}, ${time}`;
+}
+
+/** A status the pane names: open, merged, merge undone, dismissed. */
+type ChangeStatusGlyph = 'open' | 'merged' | 'undone' | 'dismissed';
+
+/**
+ * The status as one 14 px glyph. Open: a thin blue ring. Merged: a green disc
+ * with a check. Dismissed: a muted disc with an x. Merge undone: a muted disc
+ * with a curved arrow back.
+ */
+function StatusGlyph({ status }: { status: ChangeStatusGlyph }) {
+  if (status === 'open') {
+    return (
+      <svg viewBox="0 0 16 16" aria-hidden className="text-kortix-blue size-3.5 shrink-0">
+        <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      </svg>
+    );
+  }
+  const tone = status === 'merged' ? 'text-kortix-green' : 'text-muted-foreground';
+  const mark =
+    status === 'merged'
+      ? 'M5.25 8.25 7.1 10 10.75 6.25'
+      : status === 'dismissed'
+        ? 'M5.75 5.75l4.5 4.5M10.25 5.75l-4.5 4.5'
+        : 'M6.5 5 4.75 6.75 6.5 8.5M4.75 6.75h4a2.25 2.25 0 0 1 0 4.5H7';
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden className={cn('size-3.5 shrink-0', tone)}>
+      <circle cx="8" cy="8" r="7" fill="currentColor" />
+      <path
+        d={mark}
+        fill="none"
+        stroke="var(--background)"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * A change's one property row under its title: status, risk and time (each
+ * an icon and a word, muted, no border), the refs and the counts, then how a
+ * merge landed when it says more than "Merged". The time shows the full
+ * timestamp on hover.
  */
 function ChangeProperties({
   item,
@@ -1313,44 +1415,70 @@ function ChangeProperties({
 }) {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
-  const status = ROW_STATUS_GLYPH[item.status];
-  const label =
+  const tUndo = useTranslations('hardcodedUi.reviewUndo');
+  const undone = item.status === 'approved' && !!item.detail.revertedAt;
+  const glyph: ChangeStatusGlyph | null =
     item.status === 'needs_you'
+      ? 'open'
+      : undone
+        ? 'undone'
+        : item.status === 'approved'
+          ? 'merged'
+          : item.status === 'dismissed'
+            ? 'dismissed'
+            : null;
+  const label =
+    glyph === 'open'
       ? tOutcome('status.open')
-      : item.status === 'approved'
-        ? tOutcome('status.merged')
-        : item.status === 'dismissed'
-          ? tOutcome('status.dismissed')
-          : reviewStatusLabel(item.status, tI18nComplete);
+      : glyph === 'undone'
+        ? tUndo('mergeUndone')
+        : glyph === 'merged'
+          ? tOutcome('status.merged')
+          : glyph === 'dismissed'
+            ? tOutcome('status.dismissed')
+            : reviewStatusLabel(item.status, tI18nComplete);
+  const fallback = ROW_STATUS_GLYPH[item.status];
   const waiting = item.status === 'needs_you';
-  // The placeholder name has no mark: it is no agent's face.
-  const named = item.agent && item.agent !== 'Agent';
+  const fullTime = formatFullTimestamp(item.createdAt);
+  // The status already says "Merge undone": the note would repeat it.
+  const note = undone ? null : mergeLine;
   return (
-    <div data-pane-part="properties" className="flex flex-wrap items-center gap-1.5">
-      <Badge variant="outline" size="sm" data-testid="change-status" className={PROPERTY_BADGE}>
-        <status.icon className={status.className} />
+    <div data-pane-part="properties" className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <span data-testid="change-status" data-status={glyph ?? item.status} className={PROPERTY}>
+        {glyph ? (
+          <StatusGlyph status={glyph} />
+        ) : (
+          <fallback.icon className={cn('size-3.5 shrink-0', fallback.className)} />
+        )}
         {label}
-      </Badge>
+      </span>
       {item.detail.riskReasons !== undefined ? (
         <RiskBadge risk={item.risk} pending={waiting} />
       ) : (
         <RiskPendingBadge pending={waiting} />
       )}
-      <Badge variant="outline" size="sm" data-testid="change-author" className={PROPERTY_BADGE}>
-        {named ? (
-          <span aria-hidden className="flex shrink-0" style={agentMarkVars(item.agent)}>
-            <AgentMarkGlyph slug={item.agent} size={14} trim />
-          </span>
-        ) : null}
-        {item.agent}
-      </Badge>
-      <Badge variant="outline" size="sm" className={PROPERTY_BADGE}>
-        <Clock className="text-muted-foreground" />
-        {formatItemAgeLong(item.createdAt)}
-      </Badge>
-      {mergeLine ? (
-        <span data-testid="merge-note" className="text-muted-foreground ml-1 text-xs">
-          {mergeLine}
+      {fullTime ? (
+        <Hint label={fullTime} side="bottom" align="start" sideOffset={6} alignOffset={0}>
+          <time
+            data-testid="change-time"
+            dateTime={item.createdAt}
+            tabIndex={0}
+            className={cn(PROPERTY, 'focus-visible:ring-ring rounded-sm focus-visible:ring-2 focus-visible:outline-none')}
+          >
+            <Clock aria-hidden className="size-3.5 shrink-0" />
+            {formatItemAgeLong(item.createdAt)}
+          </time>
+        </Hint>
+      ) : (
+        <span data-testid="change-time" className={PROPERTY}>
+          <Clock aria-hidden className="size-3.5 shrink-0" />
+          {formatItemAgeLong(item.createdAt)}
+        </span>
+      )}
+      <ChangeMeta item={item} />
+      {note ? (
+        <span data-testid="merge-note" className="text-muted-foreground text-xs">
+          {note}
         </span>
       ) : null}
     </div>
@@ -1506,7 +1634,7 @@ export function ReviewDetail({
       {/* The pane's toolbar: what this is on the left, what you can do on the
           right, and Close apart from the actions. It stays put while the body
           scrolls. */}
-      <header className="border-border bg-background sticky top-0 z-10 flex min-h-11 shrink-0 items-center gap-2 border-b px-4 py-1.5">
+      <header className="border-border bg-background sticky top-0 z-10 flex h-11 shrink-0 items-center gap-2 border-b px-4">
         <ClosePaneButton onClick={onBack} part="back" />
         {change ? (
           // A change reads as a breadcrumb: its number, then its title.
@@ -1565,10 +1693,7 @@ export function ReviewDetail({
               {change.detail.outcomeSummary && change.detail.outcomeSummary !== change.title ? (
                 <p className="text-muted-foreground text-sm text-pretty">{change.title}</p>
               ) : null}
-              <div className="space-y-3 pt-1">
-                <ChangeMeta item={change} />
-                <ChangeProperties item={change} mergeLine={merged} />
-              </div>
+              <ChangeProperties item={change} mergeLine={merged} />
             </>
           ) : (
             <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">

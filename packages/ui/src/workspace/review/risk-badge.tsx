@@ -5,48 +5,80 @@
  * the Review row and pane, the change dialog, the session's result card and
  * Files › Proposed changes.
  *
- * - `RiskSignal`: one status glyph. A shield with a check for low risk, a
- *   plain shield for medium, a shield with a warning for high, a dashed ring
- *   when the change is not rated. The glyph is the only colour.
- * - `RiskBadge`: the glyph and the level in a small bordered pill
- *   (`PROPERTY_BADGE`, the same pill as the Review pane's status), plus at
- *   most one reason after it. For a row or a header.
+ * - `RiskSignal`: one small glyph, read like a priority. Three ascending bars
+ *   with one filled for low and two for medium, a rounded red square with
+ *   "!" for high, three dashes when the change is not rated. Only high
+ *   carries colour; the bars are ink.
+ * - `RiskBadge`: the glyph and "Low risk" as a quiet property (no pill), plus
+ *   at most one reason after it. For a row or a header.
  * - `RiskSummary`: what to do about the level, and every reason. For the
  *   Review pane, under its property row.
  */
 
-import {
-  CircleDashedIcon,
-  ShieldCheckIcon,
-  ShieldIcon,
-  ShieldWarningIcon,
-  type Icon as PhosphorIcon,
-} from '@phosphor-icons/react';
 import { useTranslations } from '../../i18n';
 import { cn } from '../../internal/lib/utils';
-import { Badge } from '../../primitives/badge';
 import type { ReviewRisk } from './types';
 
 /**
- * The small bordered pill of a change's properties (status, risk, author,
- * time). `Badge` is mono and uppercase by default, which reads as code; a
- * property reads as a word.
+ * One property of a change (status, risk, author, time): an icon and a word,
+ * muted, with no border. Every property in the Review pane's row uses it.
  */
-export const PROPERTY_BADGE =
-  'h-6 gap-1.5 px-2 font-sans text-xs font-normal tracking-normal normal-case [&>svg]:!size-3.5';
+export const PROPERTY = 'text-muted-foreground inline-flex min-w-0 items-center gap-1.5 text-xs';
 
-/** The glyph and the colour of each level. `none`: not rated. */
-const RISK_GLYPH: Record<ReviewRisk, { icon: PhosphorIcon; tone: string; weight: 'fill' | 'bold' }> = {
-  none: { icon: CircleDashedIcon, tone: 'text-muted-foreground', weight: 'bold' },
-  low: { icon: ShieldCheckIcon, tone: 'text-kortix-green', weight: 'fill' },
-  medium: { icon: ShieldIcon, tone: 'text-kortix-orange', weight: 'fill' },
-  high: { icon: ShieldWarningIcon, tone: 'text-kortix-red', weight: 'fill' },
-};
+/** The bars' x positions and heights, left to right, on a 16 px grid. */
+const BARS = [
+  { x: 1.5, y: 9, h: 5.5 },
+  { x: 6.5, y: 5.75, h: 8.75 },
+  { x: 11.5, y: 2.5, h: 12 },
+] as const;
+
+/** How many bars each level fills. */
+const FILLED: Record<'low' | 'medium', number> = { low: 1, medium: 2 };
+
+/** The level's glyph as one 16 × 16 SVG, coloured by `className`. The risk filter's trigger draws it too. */
+export function RiskGlyph({ level, className }: { level: ReviewRisk; className?: string }) {
+  if (level === 'high') {
+    return (
+      <svg viewBox="0 0 16 16" aria-hidden className={className}>
+        <rect x="1" y="1" width="14" height="14" rx="3.5" fill="currentColor" />
+        <rect x="7.1" y="3.75" width="1.8" height="5.5" rx="0.9" fill="var(--destructive-foreground)" />
+        <circle cx="8" cy="11.6" r="1.05" fill="var(--destructive-foreground)" />
+      </svg>
+    );
+  }
+  if (level === 'none') {
+    return (
+      <svg viewBox="0 0 16 16" aria-hidden className={className}>
+        {BARS.map((bar) => (
+          <rect key={bar.x} x={bar.x} y="7.25" width="3" height="1.5" rx="0.75" fill="currentColor" />
+        ))}
+      </svg>
+    );
+  }
+  const filled = FILLED[level];
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden className={className}>
+      {BARS.map((bar, i) => (
+        <rect
+          key={bar.x}
+          data-filled={i < filled || undefined}
+          x={bar.x}
+          y={bar.y}
+          width="3"
+          height={bar.h}
+          rx="1"
+          fill="currentColor"
+          fillOpacity={i < filled ? 1 : 0.3}
+        />
+      ))}
+    </svg>
+  );
+}
 
 /**
- * The risk as one status glyph. `pending`: the change still waits on someone,
- * so the glyph carries its colour; a settled change draws it neutral.
- * `small`: 14 px for a pill or a menu row; else a 20 px glyph centred in the
+ * The risk as one glyph. `pending`: the change still waits on someone, so
+ * the glyph is ink (red for high); a settled change draws it muted.
+ * `small`: 14 px for a property or a menu row; else 16 px centred in the
  * list row's 32 px leading slot.
  */
 export function RiskSignal({
@@ -59,8 +91,14 @@ export function RiskSignal({
   small?: boolean;
 }) {
   const tRisk = useTranslations('hardcodedUi.reviewRisk');
-  const level = RISK_GLYPH[risk] ? risk : 'medium';
-  const { icon: Glyph, tone, weight } = RISK_GLYPH[level];
+  const level: ReviewRisk =
+    risk === 'none' || risk === 'low' || risk === 'medium' || risk === 'high' ? risk : 'medium';
+  const tone =
+    level === 'none' || !pending
+      ? 'text-muted-foreground'
+      : level === 'high'
+        ? 'text-kortix-red'
+        : 'text-foreground';
   return (
     <span
       role="img"
@@ -68,11 +106,7 @@ export function RiskSignal({
       aria-label={level === 'none' ? tRisk('notRated') : tRisk(`level.${level}`)}
       className={cn('flex shrink-0 items-center justify-center', small ? 'size-3.5' : 'size-8')}
     >
-      <Glyph
-        aria-hidden
-        weight={weight}
-        className={cn(small ? 'size-3.5' : 'size-5', pending ? tone : 'text-muted-foreground')}
-      />
+      <RiskGlyph level={level} className={cn(small ? 'size-3.5' : 'size-4', tone)} />
     </span>
   );
 }
@@ -84,7 +118,7 @@ const isChangeRisk = (risk: ReviewRisk | null | undefined): risk is ChangeRisk =
   risk === 'low' || risk === 'medium' || risk === 'high';
 
 /**
- * The glyph and "Medium risk" in a pill, with one reason after a dot when
+ * The glyph and "Medium risk" as a quiet property, with one reason after a dot when
  * given. Nothing for an unrated change (`risk` null) or a `none` rating.
  */
 export function RiskBadge({
@@ -106,10 +140,10 @@ export function RiskBadge({
       data-risk={risk}
       className={cn('text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs', className)}
     >
-      <Badge variant="outline" size="sm" className={PROPERTY_BADGE}>
+      <span data-slot="risk-level" className="inline-flex shrink-0 items-center gap-1.5">
         <RiskSignal risk={risk} pending={pending} small />
         {tRisk(`level.${risk}`)}
-      </Badge>
+      </span>
       {reason ? (
         <>
           <span aria-hidden>·</span>
@@ -121,16 +155,16 @@ export function RiskBadge({
 }
 
 /**
- * The Review pane's risk pill when the change is not rated: the dashed ring
+ * The Review pane's risk property when the change is not rated: three dashes
  * and "Checking risk…" while it waits, "Not rated yet" once settled.
  */
 export function RiskPendingBadge({ pending }: { pending: boolean }) {
   const tRisk = useTranslations('hardcodedUi.reviewRisk');
   return (
-    <Badge variant="outline" size="sm" data-testid="risk-badge" data-risk="none" className={PROPERTY_BADGE}>
+    <span data-testid="risk-badge" data-risk="none" className={PROPERTY}>
       <RiskSignal risk="none" pending={false} small />
-      <span className="text-muted-foreground">{pending ? tRisk('checking') : tRisk('notRated')}</span>
-    </Badge>
+      {pending ? tRisk('checking') : tRisk('notRated')}
+    </span>
   );
 }
 
@@ -138,7 +172,7 @@ export function RiskPendingBadge({ pending }: { pending: boolean }) {
  * The Review pane's risk block, under the property row that names the level:
  * what to do about it, then the reasons. A low-risk change shows only the
  * guidance; `blockers` (why it cannot merge now) show at every level.
- * Nothing for an unrated change: its pill says so.
+ * Nothing for an unrated change: its property says so.
  */
 export function RiskSummary({
   risk,

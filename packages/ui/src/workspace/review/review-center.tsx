@@ -19,7 +19,7 @@ import { Checkbox } from '../../primitives/checkbox';
 import { ConfirmDialog } from '../../primitives/confirm-dialog';
 import { CountBadge } from '../../primitives/count-badge';
 import { isEasyApply, riskReasonLine } from './risk-copy';
-import { RiskSignal } from './risk-badge';
+import { RiskGlyph, RiskSignal } from './risk-badge';
 import { mergeFailure } from './merge-failure';
 import { mergeNote } from './undo-copy';
 import { Button } from '../../primitives/button';
@@ -163,7 +163,6 @@ function ExpiresIn({ iso }: { iso: string }) {
   if (!left) return null;
   return (
     <>
-      <Dot />
       {left.soon ? (
         <ClockCountdown aria-hidden className="text-kortix-orange size-3.5 shrink-0" />
       ) : null}
@@ -418,19 +417,13 @@ function ItemRow({
           </>
         ) : (
           <>
-            <span className="max-w-[45%] shrink-0 truncate">{item.agent}</span>
+            {/* One fact, no author: the agent's name is noise on every row. */}
             {item.kind === 'approval' && segment !== 'done' && item.expiresAt ? (
               <ExpiresIn iso={item.expiresAt} />
             ) : diff && (diff.additions > 0 || diff.deletions > 0) ? (
-              <>
-                <Dot />
-                <DiffStat additions={diff.additions} deletions={diff.deletions} className="shrink-0 text-xs" />
-              </>
+              <DiffStat additions={diff.additions} deletions={diff.deletions} className="shrink-0 text-xs" />
             ) : where ? (
-              <>
-                <Dot />
-                <span className="truncate">{where}</span>
-              </>
+              <span className="truncate">{where}</span>
             ) : null}
           </>
         )}
@@ -2075,11 +2068,7 @@ export function ReviewCenter({
                 </DropdownMenuSub>
                 <DropdownMenuSub>
                   <DropdownMenuSubTrigger>
-                    <span className="flex size-4 items-end justify-center gap-px pb-px" aria-hidden>
-                      {[0, 1, 2].map((i) => (
-                        <span key={i} className={cn('w-0.75 rounded-[1px] bg-current', ['h-1.5', 'h-2.5', 'h-3.5'][i])} />
-                      ))}
-                    </span>
+                    <RiskGlyph level="medium" className="size-4" />
                     {tRisk('filter')}
                   </DropdownMenuSubTrigger>
                   <DropdownMenuSubContent className="w-52">

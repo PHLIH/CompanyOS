@@ -220,6 +220,11 @@ export interface FileContentRendererProps {
    * tile, a `show` card.
    */
   showCaption?: boolean;
+  /**
+   * Draw the file alone, with no viewer toolbar (PDF, DOCX, XLSX, CSV): a
+   * thumbnail of the file, such as a Review output tile.
+   */
+  compact?: boolean;
 }
 
 export function FileContentRenderer({
@@ -242,6 +247,7 @@ export function FileContentRenderer({
   codeEditorEditorClassName,
   reloadKey = 0,
   showCaption = false,
+  compact = false,
 }: FileContentRendererProps) {
   const {
     source, Breadcrumbs, fileContent, isLoading, error,
@@ -443,6 +449,7 @@ export function FileContentRenderer({
                 fitOnOpen={fitOnOpen}
                 findText={findText}
                 showDownload={false}
+                compact={compact}
               />
             </Suspense>
           )}
@@ -455,6 +462,7 @@ export function FileContentRenderer({
                 fileName={fileName}
                 className="h-full"
                 showDownload={false}
+                compact={compact}
               />
             </Suspense>
           )}
@@ -480,6 +488,7 @@ export function FileContentRenderer({
                 fileName={fileName}
                 className="h-full"
                 showDownload={false}
+                compact={compact}
               />
             </Suspense>
           )}
@@ -506,6 +515,7 @@ export function FileContentRenderer({
                 fileName={fileName}
                 className="h-full"
                 showDownload={false}
+                compact={compact}
               />
             </Suspense>
           )}

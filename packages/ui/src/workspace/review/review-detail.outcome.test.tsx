@@ -99,16 +99,25 @@ test('the pane leads with the result, then refs, properties, risk, outputs, chec
   try {
     expect(host.querySelector('h1')?.textContent).toBe('Pricing page offers yearly billing');
     const order = [...host.querySelectorAll('[data-pane-part]')].map((el) => el.getAttribute('data-pane-part'));
-    expect(order).toEqual(['meta', 'properties', 'risk', 'what-changed', 'checked', 'changes']);
-    expect(host.querySelector('[data-pane-part="meta"]')?.textContent).toContain('main');
+    expect(order).toEqual(['properties', 'risk', 'what-changed', 'checked', 'changes']);
+    expect(host.querySelector('[data-testid="change-refs"]')?.textContent).toContain('main');
     expect(host.querySelector('[data-testid="change-counts"]')?.textContent).toContain('+3');
-    // The property row: status, risk, author, time.
+    // One property row: status, risk, time, refs and counts; no author.
     expect(host.querySelector('[data-testid="change-status"]')?.textContent).toBe('Open');
     const badge = host.querySelector('[data-testid="risk-badge"]')!;
     expect(badge.getAttribute('data-risk')).toBe('medium');
     expect(badge.textContent).toContain('Medium risk');
     expect(badge.querySelector('[data-risk-glyph="medium"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="change-author"]')?.textContent).toBe('Growth agent');
+    expect(host.querySelector('[data-testid="change-author"]')).toBeNull();
+    const row = host.querySelector('[data-pane-part="properties"]')!;
+    expect([...row.children].map((el) => el.getAttribute('data-testid'))).toEqual([
+      'change-status',
+      'risk-badge',
+      'change-time',
+      'change-refs',
+      'change-counts',
+    ]);
+    expect(row.textContent).not.toContain('Growth agent');
     const risk = host.querySelector('[data-testid="risk-summary"]')!;
     expect(risk.textContent).toContain('Read what changed');
     expect(risk.textContent).toContain('Changes code that runs');
@@ -205,14 +214,23 @@ test('each "path: description" line is a file row with its type glyph; a line wi
     const rows = [...host.querySelectorAll<HTMLElement>('[data-output-file]')];
     const icon = (path: string) => rows.find((r) => r.dataset.outputFile === path)?.dataset.fileIcon;
     expect(rows).toHaveLength(8);
-    expect(icon('reports/q3/summary.pdf')).toBe('FilePdfIcon');
-    expect(icon('proposal.docx')).toBe('FileDocIcon');
-    expect(icon('decks/kickoff.pptx')).toBe('FilePptIcon');
-    expect(icon('data/forecast.xlsx')).toBe('FileXlsIcon');
-    expect(icon('data/leads.csv')).toBe('FileCsvIcon');
-    expect(icon('site/index.html')).toBe('FileHtmlIcon');
-    expect(icon('notes/README.md')).toBe('FileMdIcon');
-    expect(icon('img/hero.png')).toBe('FilePngIcon');
+    expect(icon('reports/q3/summary.pdf')).toBe('pdf');
+    expect(icon('proposal.docx')).toBe('doc');
+    expect(icon('decks/kickoff.pptx')).toBe('slides');
+    expect(icon('data/forecast.xlsx')).toBe('sheet');
+    expect(icon('data/leads.csv')).toBe('sheet');
+    expect(icon('site/index.html')).toBe('web');
+    expect(icon('notes/README.md')).toBe('text');
+    expect(icon('img/hero.png')).toBe('image');
+    // Each family has its own colour.
+    const tone = (path: string) =>
+      rows.find((r) => r.dataset.outputFile === path)?.querySelector('svg[data-file-kind]')?.getAttribute('class');
+    expect(tone('reports/q3/summary.pdf')).toContain('text-kortix-red');
+    expect(tone('proposal.docx')).toContain('text-kortix-blue');
+    expect(tone('data/forecast.xlsx')).toContain('text-kortix-green');
+    expect(tone('decks/kickoff.pptx')).toContain('text-kortix-orange');
+    expect(tone('img/hero.png')).toContain('text-kortix-purple');
+    expect(tone('notes/README.md')).toContain('text-muted-foreground');
     // Name in ink, its folder and the note muted.
     const pdf = rows[0];
     expect(pdf.querySelector('.font-medium')?.textContent).toBe('summary.pdf');
@@ -331,7 +349,11 @@ test('an undone merge reads "Merge undone" and offers Merge again', async () => 
     actions({ undoMerge: () => undefined, mergeAgain: (item) => again.push(item.detail.crId!) }),
   );
   try {
-    expect(host.querySelector('[data-testid="merge-note"]')?.textContent).toBe('Merge undone');
+    // The status says it; no note repeats it.
+    const status = host.querySelector('[data-testid="change-status"]')!;
+    expect(status.getAttribute('data-status')).toBe('undone');
+    expect(status.textContent).toBe('Merge undone');
+    expect(host.querySelector('[data-testid="merge-note"]')).toBeNull();
     const button = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Merge again'));
     await act(async () => button!.click());
     expect(again).toEqual(['cr-7']);
@@ -419,7 +441,9 @@ test('an output row opens the full-screen preview at the head; the arrows step t
     });
   try {
     expect(dialog()).toBeNull();
-    const row = host.querySelector<HTMLButtonElement>('[data-output-file="reports/q3.pdf"] [data-output-preview]');
+    // Both outputs are previewable: each is a tile, and the tile opens the preview.
+    expect(host.querySelectorAll('[data-output-tiles] [data-output-file]')).toHaveLength(2);
+    const row = host.querySelector<HTMLButtonElement>('button[data-output-file="reports/q3.pdf"]');
     expect(row?.getAttribute('aria-label')).toBe('Preview q3.pdf');
     await act(async () => row!.click());
     expect(dialog()).not.toBeNull();
@@ -433,6 +457,208 @@ test('an output row opens the full-screen preview at the head; the arrows step t
     expect(dialog()!.querySelector('[data-file-type]')?.textContent).toBe('XLSX');
     await key('Escape');
     expect(dialog()).toBeNull();
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+test('the risk glyph reads like a priority: dashes, one or two of three bars, a red square for high', async () => {
+  const { RiskSignal } = await import('./risk-badge');
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <IntlTestProvider>
+        {(['none', 'low', 'medium', 'high'] as const).map((level) => (
+          <RiskSignal key={level} risk={level} pending small />
+        ))}
+        <RiskSignal risk="high" pending={false} small />
+      </IntlTestProvider>,
+    ),
+  );
+  try {
+    const glyph = (level: string) => host.querySelectorAll(`[data-risk-glyph="${level}"]`)[0]!;
+    // Not rated: three dashes on one line, muted.
+    const dashes = [...glyph('none').querySelectorAll('rect')];
+    expect(dashes).toHaveLength(3);
+    expect(new Set(dashes.map((d) => d.getAttribute('y')))).toEqual(new Set(['7.25']));
+    expect(glyph('none').querySelector('svg')?.getAttribute('class')).toContain('text-muted-foreground');
+    // Low and medium: three ascending bars, one or two filled, in ink.
+    expect(glyph('low').querySelectorAll('rect')).toHaveLength(3);
+    expect(glyph('low').querySelectorAll('rect[data-filled]')).toHaveLength(1);
+    expect(glyph('medium').querySelectorAll('rect[data-filled]')).toHaveLength(2);
+    expect(glyph('medium').querySelector('svg')?.getAttribute('class')).toContain('text-foreground');
+    const heights = [...glyph('medium').querySelectorAll('rect')].map((r) => Number(r.getAttribute('height')));
+    expect(heights).toEqual([...heights].sort((a, b) => a - b));
+    // High: one rounded square with "!", the only colour.
+    const high = glyph('high');
+    expect(high.querySelectorAll('rect')).toHaveLength(2);
+    expect(high.querySelector('circle')).not.toBeNull();
+    expect(high.querySelector('svg')?.getAttribute('class')).toContain('text-kortix-red');
+    expect(high.getAttribute('aria-label')).toBe('High risk');
+    // A settled change draws it muted.
+    const settled = host.querySelectorAll('[data-risk-glyph="high"]')[1]!;
+    expect(settled.querySelector('svg')?.getAttribute('class')).toContain('text-muted-foreground');
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+test('the property row is icon and word, with no pill: status per state, risk and time', async () => {
+  const cases = [
+    [change('needs_you', 'low'), 'open', 'Open'],
+    [change('approved', 'low'), 'merged', 'Merged'],
+    [change('dismissed', 'low'), 'dismissed', 'Dismissed'],
+    [change('approved', 'low', { revertedAt: '2026-12-01T10:00:00Z' }), 'undone', 'Merge undone'],
+  ] as const;
+  for (const [item, state, label] of cases) {
+    const { host, unmount } = await mount(item, actions({ undoMerge: () => undefined, mergeAgain: () => undefined }));
+    try {
+      const row = host.querySelector('[data-pane-part="properties"]')!;
+      const status = row.querySelector('[data-testid="change-status"]')!;
+      expect(status.getAttribute('data-status')).toBe(state);
+      expect(status.textContent).toBe(label);
+      expect(status.querySelector('svg')).not.toBeNull();
+      // No pill around a property: the only badges are the two refs.
+      const props = [...row.children].filter((el) => el.getAttribute('data-testid') !== 'change-refs');
+      for (const el of props) {
+        expect(el.querySelector('[data-slot="badge"]')).toBeNull();
+        expect(el.outerHTML).not.toContain('ring-1');
+        expect(el.outerHTML).not.toContain('border');
+      }
+    } finally {
+      unmount();
+    }
+  }
+  const { host, unmount } = await mount(change('needs_you', 'medium'), actions());
+  try {
+    const open = host.querySelector('[data-testid="change-status"] svg')!;
+    expect(open.getAttribute('class')).toContain('text-kortix-blue');
+    expect(open.querySelector('circle')?.getAttribute('fill')).toBe('none');
+    expect(host.querySelector('[data-testid="risk-badge"]')?.textContent).toBe('Medium risk');
+  } finally {
+    unmount();
+  }
+});
+
+test('the refs are two secondary mono badges joined by an arrow; a long head is cut', async () => {
+  const head = 'kortix/session-3f2b9c1e-8a77-4c1d-9e0f-2b6a1c9d7e55';
+  const { host, unmount } = await mount(
+    change('needs_you', 'low', {
+      advanced: { headRef: head, baseRef: 'main', headSha: '', baseSha: '', additions: 3, deletions: 1, files: [], mergeMode: 'merge' },
+    }),
+    actions(),
+  );
+  try {
+    const refs = host.querySelector('[data-testid="change-refs"]')!;
+    const base = refs.querySelector('[data-ref="base"]')!;
+    const tip = refs.querySelector('[data-ref="head"]')!;
+    for (const badge of [base, tip]) {
+      expect(badge.getAttribute('data-slot')).toBe('badge');
+      expect(badge.className).toContain('bg-secondary');
+      expect(badge.className).toContain('font-mono');
+    }
+    expect(base.textContent).toBe('main');
+    expect(tip.textContent).toBe(head);
+    expect(tip.querySelector('.truncate')).not.toBeNull();
+    const arrow = refs.querySelector('svg[aria-label="into"]')!;
+    expect(arrow.getAttribute('class')).toContain('size-3.5');
+    expect(refs.textContent).not.toContain('←');
+  } finally {
+    unmount();
+  }
+});
+
+test('the time property carries the full timestamp in the reader\'s zone', async () => {
+  const { formatFullTimestamp } = await import('./review-detail');
+  expect(formatFullTimestamp('2026-12-01T08:32:00Z', 'en-GB', 'Asia/Kolkata')).toBe('1 Dec 2026, 14:02 UTC+5:30');
+  expect(formatFullTimestamp('not a date')).toBeNull();
+  const { host, unmount } = await mount(change('needs_you', 'low'), actions());
+  try {
+    const time = host.querySelector<HTMLElement>('[data-testid="change-time"]')!;
+    expect(time.tagName).toBe('TIME');
+    expect(time.getAttribute('datetime')).toBe('2026-11-30T00:00:00Z');
+    await act(async () => {
+      time.dispatchEvent(new win.FocusEvent('focus', { bubbles: false }) as unknown as Event);
+      time.dispatchEvent(new win.FocusEvent('focusin', { bubbles: true }) as unknown as Event);
+    });
+    const tip = document.body.querySelector('[data-slot="tooltip-content"]');
+    expect(tip?.textContent).toBe(formatFullTimestamp('2026-11-30T00:00:00Z') ?? 'invalid');
+  } finally {
+    unmount();
+  }
+});
+
+test('previewable outputs are a grid of tiles, capped with "+N more"; a tile and "+N more" open the preview', async () => {
+  const { ProjectFilesProvider } = await import('../../files/project/context');
+  const paths = [
+    'out/a.pdf',
+    'out/b.docx',
+    'out/c.pptx',
+    'out/d.xlsx',
+    'out/e.png',
+    'out/f.md',
+    'out/g.csv',
+    'out/h.html',
+  ];
+  const item = change('needs_you', 'low', {
+    whatChanged: [...paths.map((p) => `${p}: Output ${p.slice(4, 5)}`), 'src/build.py: Build script'],
+    advanced: {
+      headRef: 'h',
+      baseRef: 'main',
+      headSha: 'b'.repeat(40),
+      baseSha: '',
+      additions: 0,
+      deletions: 0,
+      files: [...paths, 'src/build.py'].map((path) => ({ path, status: 'added', additions: 0, deletions: 0 })),
+      mergeMode: 'merge',
+    },
+  });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={qc}>
+        <IntlTestProvider>
+          <TestUiHost>
+            <ProjectFilesProvider value={{ projectId: 'project-1', ref: '' }}>
+              <ReviewDetail item={item} actions={actions()} onBack={() => undefined} onResolved={() => undefined} />
+            </ProjectFilesProvider>
+          </TestUiHost>
+        </IntlTestProvider>
+      </QueryClientProvider>,
+    ),
+  );
+  const dialog = () => document.body.querySelector<HTMLElement>('[data-file-preview-overlay][role="dialog"]');
+  try {
+    const grid = host.querySelector('[data-output-tiles]')!;
+    const tiles = [...grid.querySelectorAll<HTMLElement>('[data-output-file]')];
+    // Six cells: five tiles and "+3 more".
+    expect(tiles.map((t) => t.dataset.outputFile)).toEqual(paths.slice(0, 5));
+    expect(grid.querySelector('[data-output-more]')?.textContent).toBe('+3 more');
+    // Under the frame: the coloured type icon and the file name, nothing else.
+    const first = tiles[0];
+    expect(first.querySelector('svg[data-file-kind="pdf"]')).not.toBeNull();
+    expect(first.textContent).toBe('a.pdf');
+    expect(first.getAttribute('title')).toBe('out/a.pdf');
+    // Code is not a tile: it stays a compact row.
+    expect(grid.querySelector('[data-output-file="src/build.py"]')).toBeNull();
+    expect(host.querySelector('li[data-output-file="src/build.py"]')).not.toBeNull();
+    // A tile opens the full-screen preview at its file.
+    await act(async () => tiles[2].click());
+    expect(dialog()!.querySelector('[data-file-position]')?.textContent).toBe('3 of 9');
+    expect(dialog()!.querySelector('[data-file-type]')?.textContent).toBe('PPTX');
+    await act(async () => {
+      window.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }) as unknown as Event);
+    });
+    expect(dialog()).toBeNull();
+    // "+3 more" opens the preview at the first output the grid does not show.
+    await act(async () => grid.querySelector<HTMLButtonElement>('[data-output-more]')!.click());
+    expect(dialog()!.querySelector('[data-file-position]')?.textContent).toBe('6 of 9');
+    expect(dialog()!.querySelector('[data-file-type]')?.textContent).toBe('MD');
   } finally {
     act(() => root.unmount());
   }

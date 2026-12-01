@@ -6880,6 +6880,7 @@ const catalog = {
       "changes": "Changes",
       "into": "into",
       "moreFiles": "{count, plural, one {# more file} other {# more files}}",
+      "moreOutputs": "+{count} more",
       "showChanges": "Show the changes to {name}",
       "previewFile": "Preview {name}",
       "position": "{index} of {total}"

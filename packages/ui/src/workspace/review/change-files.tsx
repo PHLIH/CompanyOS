@@ -80,7 +80,7 @@ export function ChangeFiles({
     );
   } else if (isError || files.length === 0) {
     body = (
-      <div className="bg-popover text-muted-foreground rounded-md border px-4 py-8 text-center text-sm">
+      <div className="text-muted-foreground py-6 text-center text-sm">
         {tI18nComplete.raw('text9de1afb68dd7')}
       </div>
     );
@@ -108,12 +108,12 @@ export function ChangeFiles({
         <section
           key={f.path}
           data-change-file={f.path}
-          className="bg-popover scroll-mt-16 overflow-hidden rounded-md border"
+          className="border-border scroll-mt-16 border-b py-1"
         >
           {previewable ? (
             // The name opens the file; the caret and the rest of the row fold the diff.
             <div
-              className="hover:bg-hover duration-fast flex w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left transition-colors"
+              className="hover:bg-hover duration-fast flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-left transition-colors"
               onClick={toggle}
             >
               <button
@@ -155,7 +155,7 @@ export function ChangeFiles({
               type="button"
               onClick={toggle}
               aria-expanded={open}
-              className="hover:bg-hover duration-fast flex w-full items-center gap-2 px-4 py-2.5 text-left transition-colors"
+              className="hover:bg-hover duration-fast flex w-full items-center gap-2 rounded-md px-2 py-2 text-left transition-colors"
             >
               <ChevronDown
                 className={cn(
@@ -173,11 +173,11 @@ export function ChangeFiles({
           )}
           {open ? (
             patch ? (
-              <div className="border-border border-t">
+              <div className="pt-1 pb-2">
                 <DiffRenderer patch={patch} />
               </div>
             ) : (
-              <div className="border-border bg-hover/40 text-muted-foreground border-t px-4 py-3 text-center text-xs">
+              <div className="text-muted-foreground px-2 pt-1 pb-3 text-xs">
                 {tI18nComplete.raw(
                   patchTruncated ? 'texte3d92a0125e7' : 'text903237107ab6',
                 )}
@@ -207,7 +207,7 @@ export function ChangeFiles({
           </Button>
         )}
       </div>
-      <div ref={listRef} className="space-y-2">
+      <div ref={listRef}>
         {body}
       </div>
     </section>
