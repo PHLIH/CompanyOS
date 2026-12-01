@@ -129,7 +129,7 @@ export function ProjectArtifactsNavItem({ projectId }: { projectId: string }) {
 
 /** One artifact: its type glyph and its title. */
 /** The desktop tab strip is mounted (apps/web/src/features/desktop-tabs/desktop-tabs-gate.tsx). */
-export function desktopTabsMounted(): boolean {
+function desktopTabsMounted(): boolean {
   return typeof document !== 'undefined' && document.documentElement.hasAttribute('data-kx-desktop-tabs-mounted');
 }
 

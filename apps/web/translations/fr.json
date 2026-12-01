@@ -1376,10 +1376,6 @@
         "platinum_cache": {
           "name": "Cache de l'espace de travail",
           "description": "Les nouvelles sessions démarrent avec /workspace restauré depuis le cache enregistré de cet espace de travail sur Platinum : un checkout préparé avec ses node_modules et le store pnpm, en une seconde environ au lieu de minutes d'installation. Un administrateur de l’espace de travail enregistre une session préparée comme cache. Désactivé, chaque session démarre avec un /workspace vide."
-        },
-        "sidebar_rail": {
-          "name": "Barre d'icônes latérale",
-          "description": "Sur ordinateur, une barre d'icônes fixe se place à côté de la barre latérale : Accueil, Rechercher et Plus en haut ; Aide, Personnaliser et le bouton du panneau en bas. Plus liste toutes les autres pages, et l'épingle d'une ligne place cette page sur la barre. Panneau réduit, survoler Accueil, Espaces ou Personnaliser affiche le panneau sur cette liste."
         }
       },
       "channelsSwitch": {
@@ -1682,18 +1678,6 @@
     "pin": "Épingler la barre latérale",
     "resize": "Redimensionner la barre latérale",
     "resizeHelp": "Faites glisser pour redimensionner — double-cliquez pour réinitialiser",
-    "iconRail": {
-      "navigation": "Navigation de l'espace de travail",
-      "home": "Accueil",
-      "more": "Plus",
-      "pinTab": "Afficher l'onglet",
-      "unpinTab": "Masquer l'onglet",
-      "appsEmpty": "Aucune app pour l’instant",
-      "artifactsEmpty": "Aucun artefact pour l’instant",
-      "goalsEmpty": "Aucun objectif pour l’instant",
-      "searchGoals": "Rechercher des objectifs",
-      "noMatches": "Aucun résultat"
-    },
     "customize": "Personnaliser",
     "sessions": "Sessions",
     "sessionViewOptions": "Options d'affichage des sessions",
@@ -1949,7 +1933,6 @@
     "appsNoMatches": "Aucun résultat",
     "spaces": {
       "channels": "Canaux",
-      "chat": "Discussion",
       "addChannel": "Nouveau canal",
       "loadError": "Impossible de charger les canaux.",
       "newAgent": "Nouvel agent",
@@ -11162,7 +11145,6 @@
       "text131a9516440b": "Dans le client SCIM de votre fournisseur d’identité, collez les deux valeurs affichées ci-dessus : « Base / Tenant URL » est l’URL du tenant (l’IdP ajoute /Users et /Groups), et le Bearer token est le secret.",
       "text1327d65dc73c": "Une plateforme, huit équipes aux missions totalement différentes. Ce que les ventes, le marketing, le produit, l’ingénierie, la finance, les RH, l’IT et la data science peuvent déléguer — et ce qui revient.",
       "text1329b0068f14": "Utiliser les composants <Button> et <IconButton>",
-      "text13324ae62b23": "Cela démarre une nouvelle session qui édite le fichier source de {value0} pour vous.",
       "text133e716aadbe": "Aucun espace de travail pour le moment",
       "text1342ec89ae42": "N’expire jamais",
       "text13447731697e": "Icône de l’espace de travail : {value0}. Changez-le",
@@ -12714,7 +12696,6 @@
       "text4118fb4fed0e": "Supprimé",
       "text41232780dc9c": "lorsque vous liez un connecteur,",
       "text412c9a761b4a": "Votre application → SSO → Group Attributes",
-      "text412cc9a16edd": "'s source.",
       "text41528be66c4c": "Il s’arrête là où vous le lui demandez",
       "text415dcc179975": "Le paiement n’a pas démarré",
       "text416476d59f76": "Accès à la session mis à jour",
@@ -13795,7 +13776,6 @@
       "text60acc53f13a5": "Sombre",
       "text60b5535b6518": "planifications planification cron tâches planifiées webhooks webhook http endpoint requête entrante déclencheurs récurrents programmés",
       "text60c3907ec269": "À qui cela s’adresse",
-      "text60c72685917f": "Cela démarre un nouveau chat pour modifier",
       "text60ca7b35a944": "Renvoyer l’invitation",
       "text60cbc40cdfac": "Attachez-vous à un espace de travail : chaque membre hérite du rôle.",
       "text60d3eb13fad7": "Autorisation automatique de toutes les demandes de permission pour cette session",
@@ -18086,7 +18066,6 @@
       "textdbf788502aee": "Illustration. Les chiffres sont fictifs et cohérents entre eux, et ne proviennent pas d’un vrai grand livre.",
       "textdbf8335a82da": "Une célébration doit porter sur ce qui est célébré. Cette explosion reprend l’icône de l’espace de travail — son glyphe dans sa propre couleur, son emoji tel quel, ou la tuile portant son initiale tracée à la craie lorsqu’il n’a ni l’un ni l’autre. La priorité est celle d’EntityAvatar, extraite dans src/lib/confetti-identity.ts, afin que les particules ne puissent jamais afficher un visage absent de la tuile.",
       "textdc0451eb46ce": "Importer un document Word",
-      "textdc0a04e35f6e": "Voulez-vous vraiment envoyer ?",
       "textdc0badfb53b1": "always_run, require_approval, block. Une règle correspond à un glob sur des chemins d’outils entièrement qualifiés ; une seule ligne peut donc couvrir un appel ou tout un connecteur.",
       "textdc1a581b7bf7": "Capacité du sandbox préchauffée",
       "textdc1af0dafb8f": "Révoquer — muté vers le support au T1",
@@ -24944,8 +24923,6 @@
       "actsAsYou": "Agit au nom de la personne qui lance la session",
       "askToEditAgent": "Demander à My Kortix de modifier",
       "deleteAgent": "Delete {name}",
-      "deleteTitle": "Delete {name}?",
-      "deleteBody": "My Kortix ouvre une demande de modification pour retirer cet agent de kortix.yaml. Rien ne change avant votre fusion.",
       "deletePrompt": "Delete the \"{name}\" agent (its config lives at `{path}`): remove it from kortix.yaml and remove its triggers. Then open a change request so I can review and merge it.",
       "leaveTitle": "Quitter sans enregistrer les modifications ?",
       "leaveBody": "Your changes to {tabs} are not saved.",
@@ -25113,8 +25090,6 @@
       "previewCopied": "Copié",
       "previewAccessScoped": "Seulement ce dont le travail a besoin",
       "previewAccessNone": "Aucun",
-      "editInstructionsConfirmTitle": "Veuillez confirmer",
-      "editInstructionsConfirmBody": "Voulez-vous vraiment modifier les instructions ? My Kortix démarre une nouvelle session pour faire la modification.",
       "colorHelp": "La couleur de l’agent dans les sélecteurs. Enregistrée dans kortix.yaml ; le runtime pi ne l’utilise pas encore.",
       "providerOptions": "Options du fournisseur",
       "providerOptionsHelp": "Réglages supplémentaires pour le fournisseur du modèle, en JSON. Enregistrés dans kortix.yaml ; le runtime pi ne les applique pas encore.",
@@ -27975,5 +27950,9 @@
     "newApp": "Nouvelle application",
     "noStart": "Vous ne pouvez pas créer d'applications ici",
     "noStartHint": "Demandez à une personne qui gère le workspace de vous autoriser à démarrer des sessions."
+  },
+  "configureComposer": {
+    "title": "Nouveau chat",
+    "description": "Modifiez la demande, puis envoyez-la. Rien n'est envoyé ni modifié avant que vous appuyiez sur Envoyer."
   }
 }

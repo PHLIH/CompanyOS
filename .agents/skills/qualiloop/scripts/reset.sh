@@ -177,12 +177,13 @@ done
 check() { local n; n=$(eval "$2"); echo "left: $1 = $n"; [ "$n" = 0 ] || left=1; }
 check triggers "echo $t"
 check apps "api GET /projects/$P/apps | jq '.apps | length'"
-check connectors "api GET /connectors/projects/$P/connectors | jq '(.connectors // .) | length'"
+# The workspace's own email channel (kortix_email) comes back by itself, empty, after the delete above.
+check connectors "api GET /connectors/projects/$P/connectors | jq '[(.connectors // .)[] | select(.slug != \"kortix_email\")] | length'"
 check secrets "api GET /projects/$P/secrets | jq '.items | length'"
 check sessions "api GET '/projects/$P/sessions?limit=200' | jq length"
 check artifacts "api GET /projects/$P/artifacts | jq '.artifacts | length'"
 check invites "api GET /accounts/$W/invites | jq length"
 check "member blocks" "api GET /workspaces/$P/gateway/budgets | jq '[(.budgets // .)[] | select(.scope == \"member\" and .action == \"block\")] | length'"
 check "agent models" "api GET /workspaces/$P/model-defaults | jq '.agentDefaults // {} | length'"
-check "home files""api GET '/drives/$D/files?path=$(uri "$home")' | jq '.entries | length'"
+check "home files" "api GET '/drives/$D/files?path=$(uri "$home")' | jq '.entries | length'"
 exit $left

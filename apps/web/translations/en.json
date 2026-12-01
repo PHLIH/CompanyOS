@@ -1196,10 +1196,6 @@
         "platinum_cache": {
           "name": "Workspace cache",
           "description": "New sessions start with /workspace restored from this workspace's saved cache on Platinum: a prepared checkout with its node_modules and pnpm store, in about a second instead of minutes of setup. A workspace admin saves a prepared session as the cache. Off, every session starts with an empty /workspace."
-        },
-        "sidebar_rail": {
-          "name": "Sidebar rail",
-          "description": "On desktop, a fixed icon rail sits beside the sidebar: Home, Search and More at the top, Help, Customize and the panel toggle at the bottom. More lists every other page, and a pin on a row puts that page on the rail. With the panel collapsed, hovering Home, Spaces or Customize shows the panel on that list."
         }
       },
       "channelsSwitch": {
@@ -1682,18 +1678,6 @@
     "pin": "Pin sidebar",
     "resize": "Resize sidebar",
     "resizeHelp": "Drag to resize — double-click to reset",
-    "iconRail": {
-      "navigation": "Workspace navigation",
-      "home": "Home",
-      "more": "More",
-      "pinTab": "Show tab",
-      "unpinTab": "Hide tab",
-      "appsEmpty": "No apps yet",
-      "artifactsEmpty": "No artifacts yet",
-      "goalsEmpty": "No goals yet",
-      "searchGoals": "Search goals",
-      "noMatches": "No matches"
-    },
     "customize": "Customize",
     "sessions": "Sessions",
     "sessionViewOptions": "Session view options",
@@ -1949,7 +1933,6 @@
     "appsNoMatches": "No matches",
     "spaces": {
       "channels": "Channels",
-      "chat": "Chat",
       "addChannel": "New channel",
       "loadError": "Could not load channels.",
       "newAgent": "New agent",
@@ -11207,7 +11190,6 @@
       "text131a9516440b": "In your identity provider’s SCIM client, paste the two values shown above: \"Base / Tenant URL\" is the Tenant URL (the IdP appends /Users and /Groups), and the Bearer token is the secret.",
       "text1327d65dc73c": "One platform, eight teams with completely different work. What sales, marketing, product, engineering, finance, people, IT and data science can each hand off — and what comes back.",
       "text1329b0068f14": "Use <Button> and <IconButton> components",
-      "text13324ae62b23": "This starts a new session that edits {value0}'s source file for you.",
       "text133e716aadbe": "No workspace yet",
       "text1342ec89ae42": "Expires never",
       "text13447731697e": "Workspace icon: {value0}. Change it",
@@ -12759,7 +12741,6 @@
       "text4118fb4fed0e": "Removed",
       "text41232780dc9c": "when you bind a connector,",
       "text412c9a761b4a": "Your app → SSO → Group Attributes",
-      "text412cc9a16edd": "'s source.",
       "text41528be66c4c": "It stops where you told it to stop",
       "text415dcc179975": "Checkout did not start",
       "text416476d59f76": "Session access updated",
@@ -13840,7 +13821,6 @@
       "text60acc53f13a5": "Dark",
       "text60b5535b6518": "schedules schedule cron scheduled tasks webhooks webhook http endpoint incoming request triggers timed recurring",
       "text60c3907ec269": "Who it's for",
-      "text60c72685917f": "This starts a new chat to edit",
       "text60ca7b35a944": "Resend invite",
       "text60cbc40cdfac": "Attach to a workspace — every member inherits the role.",
       "text60d3eb13fad7": "Auto-allowing all permission requests for this session",
@@ -18131,7 +18111,6 @@
       "textdbf788502aee": "Illustration. Figures are fictional and internally consistent, not a real ledger.",
       "textdbf8335a82da": "A celebration should be about the thing being celebrated. This burst is made of the workspace's own icon — its glyph in its own colour, its emoji as-is, or the chalk initial tile it wears when it has neither. The precedence is EntityAvatar's, extracted into src/lib/confetti-identity.ts, so the particles can never show a face the tile does not.",
       "textdc0451eb46ce": "Upload Word document",
-      "textdc0a04e35f6e": "Are you sure you want to send?",
       "textdc0badfb53b1": "always_run, require_approval, block. A rule matches a glob over fully-qualified tool paths, so one line can cover a single call or a whole connector.",
       "textdc1a581b7bf7": "Prewarmed sandbox capacity",
       "textdc1af0dafb8f": "Revoke — moved to Support in Q1",
@@ -24944,8 +24923,6 @@
       "actsAsYou": "Acts as the person who starts the session",
       "askToEditAgent": "Ask My Kortix to edit",
       "deleteAgent": "Delete {name}",
-      "deleteTitle": "Delete {name}?",
-      "deleteBody": "My Kortix opens a change request that removes this agent from kortix.yaml. Nothing changes until you merge it.",
       "deletePrompt": "Delete the \"{name}\" agent (its config lives at `{path}`): remove it from kortix.yaml and remove its triggers. Then open a change request so I can review and merge it.",
       "leaveTitle": "Leave with unsaved changes?",
       "leaveBody": "Your changes to {tabs} are not saved.",
@@ -25114,8 +25091,6 @@
       "previewCopied": "Copied",
       "previewAccessScoped": "Only what the work needs",
       "previewAccessNone": "None",
-      "editInstructionsConfirmTitle": "Please confirm",
-      "editInstructionsConfirmBody": "Are you sure you want to edit the instructions? My Kortix starts a new session to make the change.",
       "colorHelp": "The agent's color in pickers. Saved in kortix.yaml; the pi runtime does not use it yet.",
       "providerOptions": "Provider options",
       "providerOptionsHelp": "Extra settings for the model provider, as JSON. Saved in kortix.yaml; the pi runtime does not apply them yet.",
@@ -27975,5 +27950,9 @@
     "newApp": "New app",
     "noStart": "You cannot create apps here",
     "noStartHint": "Ask a workspace manager to let you start sessions."
+  },
+  "configureComposer": {
+    "title": "New chat",
+    "description": "Edit the request, then send it. Nothing is sent or changed until you press Send."
   }
 }

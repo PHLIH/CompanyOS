@@ -271,6 +271,15 @@ describe('resolveFeatureFlag — explicit override wins', () => {
     expect(buildFeatureFlagCatalog(metadata).map((flag) => flag.key)).not.toContain('marketplace');
   });
 
+  test('sidebar_rail withdrawn: the icon rail was removed (KRTX-5329) and a stored override is inert', () => {
+    // A project that turned the rail on keeps the one sidebar. The key must not
+    // resurface as a served flag, a catalog row, or a PATCH target.
+    expect(isFeatureFlagKey('sidebar_rail')).toBe(false);
+    const metadata = { experimental: { sidebar_rail: true } };
+    expect(Object.keys(resolveFeatureFlags(metadata))).not.toContain('sidebar_rail');
+    expect(buildFeatureFlagCatalog(metadata).map((flag) => flag.key)).not.toContain('sidebar_rail');
+  });
+
   test('teams graduated: every project can connect Teams and a stored override is inert', () => {
     // Projects that turned Teams on or off while it was a flag keep the value
     // in metadata. It must not resurface as a key, a catalog row, or a gate.

@@ -1376,10 +1376,6 @@
         "platinum_cache": {
           "name": "Keš radnog prostora",
           "description": "Nove sesije počinju sa /workspace vraćenim iz sačuvanog keša ovog radnog prostora na Platinumu: pripremljen checkout sa node_modules i pnpm skladištem, za oko sekundu umesto minuta pripreme. Administrator radnog prostora čuva pripremljenu sesiju kao keš. Isključeno, svaka sesija počinje sa praznim /workspace."
-        },
-        "sidebar_rail": {
-          "name": "Трака са иконама",
-          "description": "На рачунару, фиксна трака са иконама стоји поред бочне траке: Почетна, Претрага и Још на врху; Помоћ, Прилагоди и прекидач панела на дну. Још приказује све остале странице, а чиода на реду ставља ту страницу на траку. Када је панел скупљен, прелазак мишем преко Почетне, Простора или Прилагоди приказује панел са тим списком."
         }
       },
       "channelsSwitch": {
@@ -1682,18 +1678,6 @@
     "pin": "Закачи бочну траку",
     "resize": "Промени ширину бочне траке",
     "resizeHelp": "Превуците за промену ширине — кликните двапут за враћање",
-    "iconRail": {
-      "navigation": "Навигација радног простора",
-      "home": "Почетна",
-      "more": "Још",
-      "pinTab": "Прикажи картицу",
-      "unpinTab": "Сакриј картицу",
-      "appsEmpty": "Još nema aplikacija",
-      "artifactsEmpty": "Još nema artefakata",
-      "goalsEmpty": "Još nema ciljeva",
-      "searchGoals": "Pretraži ciljeve",
-      "noMatches": "Nema rezultata"
-    },
     "customize": "Прилагоди",
     "sessions": "Сесије",
     "sessionViewOptions": "Опције приказа сесија",
@@ -1949,7 +1933,6 @@
     "appsNoMatches": "Nema rezultata",
     "spaces": {
       "channels": "Канали",
-      "chat": "Ћаскање",
       "addChannel": "Нови канал",
       "loadError": "Учитавање канала није успело.",
       "newAgent": "Нови агент",
@@ -11162,7 +11145,6 @@
       "text131a9516440b": "У SCIM клијенту вашег добављача идентитета налепите две вредности приказане изнад: „Base / Tenant URL“ је Tenant URL (IdP додаје /Users и /Groups), а Bearer token је тајна вредност.",
       "text1327d65dc73c": "Једна платформа, осам тимова са потпуно различитим послом. Шта продаја, маркетинг, производ, инжењеринг, финансије, људски ресурси, IT и наука о подацима могу да предају — и шта се враћа.",
       "text1329b0068f14": "Користите компоненте <Button> и <IconButton>",
-      "text13324ae62b23": "Ово започиње нову сесију која за вас уређује изворну датотеку {value0}.",
       "text133e716aadbe": "Радни простор још не постоји",
       "text1342ec89ae42": "Никада не истиче",
       "text13447731697e": "Икона радног простора: {value0}. Промени то",
@@ -12714,7 +12696,6 @@
       "text4118fb4fed0e": "Уклоњено",
       "text41232780dc9c": "када повежете конектор,",
       "text412c9a761b4a": "Ваша апликација → SSO → Group Attributes",
-      "text412cc9a16edd": "'s извора.",
       "text41528be66c4c": "Зауставља се тамо где сте рекли",
       "text415dcc179975": "Плаћање није започето",
       "text416476d59f76": "Приступ сесији је ажуриран",
@@ -13795,7 +13776,6 @@
       "text60acc53f13a5": "Тамна",
       "text60b5535b6518": "распореди распоред cron заказани задаци webhooks webhook http endpoint долазни захтев окидачи временски периодични",
       "text60c3907ec269": "Коме је намењено",
-      "text60c72685917f": "Ово покреће ново ћаскање за измену",
       "text60ca7b35a944": "Поново пошаљи позивницу",
       "text60cbc40cdfac": "Повежите се са радним простором — сваки члан наслеђује улогу.",
       "text60d3eb13fad7": "Аутоматски дозвољава све захтеве за дозволе у овој сесији",
@@ -18086,7 +18066,6 @@
       "textdbf788502aee": "Илустрација. Цифре су измишљене и интерно доследне, нису из стварне главне књиге.",
       "textdbf8335a82da": "Прослава треба да буде посвећена ономе што се слави. Овај сноп је направљен од иконе самог радног простора — њеног глифа у сопственој боји, њеног емоџија у изворном облику или плочице са почетним словом у стилу креде коју користи када нема ниједно од тога. Приоритет је дефинисан у EntityAvatar's и издвојен у src/lib/confetti-identity.ts, тако да честице никада не могу приказати лице које плочица нема.",
       "textdc0451eb46ce": "Отпреми Word документ",
-      "textdc0a04e35f6e": "Да ли сте сигурни да желите да пошаљете?",
       "textdc0badfb53b1": "always_run, require_approval, block. Правило упоређује glob са потпуно квалификованим путањама алатки, па један ред може обухватити један позив или цео конектор.",
       "textdc1a581b7bf7": "Капацитет sandbox-а унапред припремљен",
       "textdc1af0dafb8f": "Опозови — прешао у Support у Q1",
@@ -24944,8 +24923,6 @@
       "actsAsYou": "Делује као особа која покреће сесију",
       "askToEditAgent": "Замоли My Kortix да измени",
       "deleteAgent": "Delete {name}",
-      "deleteTitle": "Delete {name}?",
-      "deleteBody": "My Kortix отвара захтев за измену који уклања агента из kortix.yaml. Ништа се не мења док га не спојите.",
       "deletePrompt": "Delete the \"{name}\" agent (its config lives at `{path}`): remove it from kortix.yaml and remove its triggers. Then open a change request so I can review and merge it.",
       "leaveTitle": "Напустити са несачуваним изменама?",
       "leaveBody": "Your changes to {tabs} are not saved.",
@@ -25113,8 +25090,6 @@
       "previewCopied": "Копирано",
       "previewAccessScoped": "Само оно што посао захтева",
       "previewAccessNone": "Ништа",
-      "editInstructionsConfirmTitle": "Потврдите",
-      "editInstructionsConfirmBody": "Да ли сте сигурни да желите да измените упутства? My Kortix покреће нову сесију за ову измену.",
       "colorHelp": "Боја агента у изборницима. Чува се у kortix.yaml; pi окружење је још не користи.",
       "providerOptions": "Опције провајдера",
       "providerOptionsHelp": "Додатна подешавања за провајдера модела, као JSON. Чувају се у kortix.yaml; pi окружење их још не примењује.",
@@ -27975,5 +27950,9 @@
     "newApp": "Nova aplikacija",
     "noStart": "Ovde ne možeš da praviš aplikacije",
     "noStartHint": "Zamoli osobu koja upravlja workspace-om da ti dozvoli pokretanje sesija."
+  },
+  "configureComposer": {
+    "title": "Ново ћаскање",
+    "description": "Измените захтев, па га пошаљите. Ништа се не шаље нити мења док не притиснете Пошаљи."
   }
 }

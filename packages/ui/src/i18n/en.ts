@@ -876,10 +876,6 @@ const catalog = {
         "platinum_cache": {
           "name": "Workspace cache",
           "description": "New sessions start with /workspace restored from this workspace's saved cache on Platinum: a prepared checkout with its node_modules and pnpm store, in about a second instead of minutes of setup. A workspace admin saves a prepared session as the cache. Off, every session starts with an empty /workspace."
-        },
-        "sidebar_rail": {
-          "name": "Sidebar rail",
-          "description": "On desktop, a fixed icon rail sits beside the sidebar: Home, Search and More at the top, Help, Customize and the panel toggle at the bottom. More lists every other page, and a pin on a row puts that page on the rail. With the panel collapsed, hovering Home, Spaces or Customize shows the panel on that list."
         }
       },
       "channelsSwitch": {
@@ -1150,18 +1146,6 @@ const catalog = {
     "pin": "Pin sidebar",
     "resize": "Resize sidebar",
     "resizeHelp": "Drag to resize — double-click to reset",
-    "iconRail": {
-      "navigation": "Workspace navigation",
-      "home": "Home",
-      "more": "More",
-      "pinTab": "Show tab",
-      "unpinTab": "Hide tab",
-      "appsEmpty": "No apps yet",
-      "artifactsEmpty": "No artifacts yet",
-      "goalsEmpty": "No goals yet",
-      "searchGoals": "Search goals",
-      "noMatches": "No matches"
-    },
     "customize": "Customize",
     "sessions": "Sessions",
     "sessionViewOptions": "Session view options",
@@ -1417,7 +1401,6 @@ const catalog = {
     "appsNoMatches": "No matches",
     "spaces": {
       "channels": "Channels",
-      "chat": "Chat",
       "addChannel": "New channel",
       "loadError": "Could not load channels.",
       "newAgent": "New agent",
@@ -3132,7 +3115,6 @@ const catalog = {
       "text12b9961bc6a4": "Optional x5t#S256 JWT header value.",
       "text12dc6dbd8fc8": "Falls back to the workspace's configured default agent.",
       "text12f67f8539c4": "Availability",
-      "text13324ae62b23": "This starts a new session that edits {value0}'s source file for you.",
       "text133e716aadbe": "No workspace yet",
       "text13447731697e": "Workspace icon: {value0}. Change it",
       "text134c461eb9c4": "Add a workspace secret",
@@ -3659,7 +3641,6 @@ const catalog = {
       "text4118deee6e13": "Upload files",
       "text4118fb4fed0e": "Removed",
       "text41232780dc9c": "when you bind a connector,",
-      "text412cc9a16edd": "'s source.",
       "text416476d59f76": "Session access updated",
       "text4190c0c7ec72": "Open file",
       "text41a01f64505d": "strategy requires one encrypted JSON object.",
@@ -4048,7 +4029,6 @@ const catalog = {
       "text60a0d83510ea": "Add condition",
       "text60acc53f13a5": "Dark",
       "text60b5535b6518": "schedules schedule cron scheduled tasks webhooks webhook http endpoint incoming request triggers timed recurring",
-      "text60c72685917f": "This starts a new chat to edit",
       "text60cbc40cdfac": "Attach to a workspace — every member inherits the role.",
       "text60d3eb13fad7": "Auto-allowing all permission requests for this session",
       "text60f718418db9": "Resume Trigger",
@@ -5567,7 +5547,6 @@ const catalog = {
       "textdbe0414753c1": "Please wait a moment before trying again.",
       "textdbf362d4f210": "Copy link",
       "textdc0451eb46ce": "Upload Word document",
-      "textdc0a04e35f6e": "Are you sure you want to send?",
       "textdc258e9a953b": "Could not read the server's metadata",
       "textdc380888c4e2": "Loading",
       "textdc40ace03968": "· until {value0}",
@@ -8208,7 +8187,6 @@ const catalog = {
     "sessions": "Sessions",
     "you": "You",
     "anotherMember": "A teammate",
-    "newGoal": "New goal",
     "paused": "Paused",
     "criteriaMet": "{met} of {total} done criteria met",
     "state": {
@@ -8381,8 +8359,6 @@ const catalog = {
       "actsAsYou": "Acts as the person who starts the session",
       "askToEditAgent": "Ask My Kortix to edit",
       "deleteAgent": "Delete {name}",
-      "deleteTitle": "Delete {name}?",
-      "deleteBody": "My Kortix opens a change request that removes this agent from kortix.yaml. Nothing changes until you merge it.",
       "deletePrompt": "Delete the \"{name}\" agent (its config lives at `{path}`): remove it from kortix.yaml and remove its triggers. Then open a change request so I can review and merge it.",
       "leaveTitle": "Leave with unsaved changes?",
       "leaveBody": "Your changes to {tabs} are not saved.",
@@ -8551,8 +8527,6 @@ const catalog = {
       "previewCopied": "Copied",
       "previewAccessScoped": "Only what the work needs",
       "previewAccessNone": "None",
-      "editInstructionsConfirmTitle": "Please confirm",
-      "editInstructionsConfirmBody": "Are you sure you want to edit the instructions? My Kortix starts a new session to make the change.",
       "colorHelp": "The agent's color in pickers. Saved in kortix.yaml; the pi runtime does not use it yet.",
       "providerOptions": "Provider options",
       "providerOptionsHelp": "Extra settings for the model provider, as JSON. Saved in kortix.yaml; the pi runtime does not apply them yet.",
@@ -11130,36 +11104,6 @@ const catalog = {
     "share": "Share",
     "notMember": "Share a session only with members of this workspace."
   },
-  "appsList": {
-    "search": "Search Apps",
-    "noMatch": "No App matches",
-    "create": "Create app",
-    "viewLabel": "View",
-    "viewGrid": "Grid",
-    "viewList": "List",
-    "columnName": "Name",
-    "columnStatus": "Status",
-    "columnUpdated": "Updated",
-    "tabsLabel": "Kinds",
-    "tabs": {
-      "all": "All",
-      "app": "Apps",
-      "slides": "Slides",
-      "sheet": "Sheets",
-      "doc": "Docs",
-      "pdf": "PDFs",
-      "page": "Pages"
-    },
-    "kind": {
-      "app": "App",
-      "slides": "Slides",
-      "sheet": "Sheet",
-      "doc": "Doc",
-      "pdf": "PDF",
-      "page": "Page"
-    },
-    "columnKind": "Kind"
-  },
   "questionPrompt": {
     "submitFailed": "Could not submit answers. Your answers are saved here. Try again.",
     "submitted": "Answers submitted",
@@ -11176,6 +11120,10 @@ const catalog = {
     "clarificationFailed": "Could not send clarification. Try again.",
     "discussionLabel": "Discuss the question without answering it",
     "sendClarification": "Send clarification"
+  },
+  "configureComposer": {
+    "title": "New chat",
+    "description": "Edit the request, then send it. Nothing is sent or changed until you press Send."
   }
 };
 

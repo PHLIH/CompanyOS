@@ -1376,10 +1376,6 @@
         "platinum_cache": {
           "name": "ワークスペースキャッシュ",
           "description": "新しいセッションは、Platinum に保存されたこのワークスペースのワークスペースキャッシュから /workspace を復元して始まります。node_modules と pnpm ストアを含む準備済みのチェックアウトが、数分のセットアップではなく約 1 秒で用意されます。ワークスペース管理者が準備済みのセッションをキャッシュとして保存します。オフの場合、各セッションは空の /workspace で始まります。"
-        },
-        "sidebar_rail": {
-          "name": "サイドバーのアイコンレール",
-          "description": "デスクトップでは、サイドバーの横に固定のアイコンレールが表示されます。上部にホーム、検索、その他、下部にヘルプ、カスタマイズ、パネルの切り替えがあります。その他には他のすべてのページが並び、行のピンでそのページをレールに追加できます。パネルを折りたたんだ状態でホーム、スペース、カスタマイズにカーソルを合わせると、その一覧のパネルが表示されます。"
         }
       },
       "channelsSwitch": {
@@ -1682,18 +1678,6 @@
     "pin": "サイドバーを固定",
     "resize": "サイドバーのサイズを変更",
     "resizeHelp": "ドラッグしてサイズ変更 — ダブルクリックでリセット",
-    "iconRail": {
-      "navigation": "ワークスペースのナビゲーション",
-      "home": "ホーム",
-      "more": "その他",
-      "pinTab": "タブを表示",
-      "unpinTab": "タブを非表示",
-      "appsEmpty": "まだアプリはありません",
-      "artifactsEmpty": "まだアーティファクトはありません",
-      "goalsEmpty": "まだ目標はありません",
-      "searchGoals": "目標を検索",
-      "noMatches": "一致するものはありません"
-    },
     "customize": "カスタマイズ",
     "sessions": "セッション",
     "sessionViewOptions": "セッション表示オプション",
@@ -1949,7 +1933,6 @@
     "appsNoMatches": "一致するものはありません",
     "spaces": {
       "channels": "チャンネル",
-      "chat": "チャット",
       "addChannel": "新しいチャンネル",
       "loadError": "チャンネルを読み込めませんでした。",
       "newAgent": "新しいエージェント",
@@ -11162,7 +11145,6 @@
       "text131a9516440b": "IdPのSCIMクライアントに、上記の2つの値を貼り付けます。「Base / Tenant URL」はTenant URLです（IdPが/Usersと/Groupsを追加します）。Bearer tokenはシークレットです。",
       "text1327d65dc73c": "まったく異なる業務を行う8チームに、1つのプラットフォーム。営業、マーケティング、プロダクト、エンジニアリング、財務、人事、IT、データサイエンスが任せられる仕事と、その成果を紹介します。",
       "text1329b0068f14": "<Button>と<IconButton>コンポーネントを使用する",
-      "text13324ae62b23": "これにより、{value0} のソース ファイルを編集する新しいセッションが開始されます。",
       "text133e716aadbe": "ワークスペースはまだありません",
       "text1342ec89ae42": "有効期限なし",
       "text13447731697e": "ワークスペースアイコン: {value0}。変更してください",
@@ -12714,7 +12696,6 @@
       "text4118fb4fed0e": "削除済み",
       "text41232780dc9c": "コネクターをバインドしたとき、",
       "text412c9a761b4a": "アプリ → SSO → Group Attributes",
-      "text412cc9a16edd": "のソース。",
       "text41528be66c4c": "指定した場所で停止",
       "text415dcc179975": "チェックアウトを開始できませんでした",
       "text416476d59f76": "セッションアクセスが更新されました",
@@ -13795,7 +13776,6 @@
       "text60acc53f13a5": "ダーク",
       "text60b5535b6518": "スケジュール schedule cron 定期タスク webhooks webhook http endpoint 受信リクエスト トリガー 時間指定 繰り返し",
       "text60c3907ec269": "対象ユーザー",
-      "text60c72685917f": "編集用の新しいチャットを開始します",
       "text60ca7b35a944": "招待を再送信",
       "text60cbc40cdfac": "ワークスペースにアタッチする - すべてのメンバーがロールを継承します。",
       "text60d3eb13fad7": "このセッション中はすべての権限リクエストを自動的に許可します",
@@ -18086,7 +18066,6 @@
       "textdbf788502aee": "イメージ。数値は架空ですが、内部整合性があります。実際の台帳ではありません。",
       "textdbf8335a82da": "祝う対象そのものが主役になるべきです。この紙吹雪はワークスペース独自のアイコンから作られています。グリフは本来の色で、絵文字はそのまま、どちらもない場合は表示されているチョーク風の頭文字タイルを使います。優先順位はEntityAvatarのものを使用し、src/lib/confetti-identity.tsに切り出しています。そのため、タイルにない顔が紙吹雪に表示されることはありません。",
       "textdc0451eb46ce": "Wordドキュメントをアップロード",
-      "textdc0a04e35f6e": "送信しますか？",
       "textdc0badfb53b1": "always_run、require_approval、block。ルールは完全修飾されたツールパスに対するglobに一致するため、1行で単一の呼び出しからコネクター全体まで対象にできます。",
       "textdc1a581b7bf7": "サンドボックス容量を事前起動しました",
       "textdc1af0dafb8f": "取り消し — Q1 に Support へ異動",
@@ -24944,8 +24923,6 @@
       "actsAsYou": "セッションを開始したメンバーとして動作",
       "askToEditAgent": "My Kortix に編集を依頼",
       "deleteAgent": "Delete {name}",
-      "deleteTitle": "Delete {name}?",
-      "deleteBody": "My Kortix が、このエージェントを kortix.yaml から削除する変更リクエストを作成します。マージするまで変更されません。",
       "deletePrompt": "Delete the \"{name}\" agent (its config lives at `{path}`): remove it from kortix.yaml and remove its triggers. Then open a change request so I can review and merge it.",
       "leaveTitle": "変更を保存せずに移動しますか？",
       "leaveBody": "Your changes to {tabs} are not saved.",
@@ -25113,8 +25090,6 @@
       "previewCopied": "コピー済み",
       "previewAccessScoped": "作業に必要なものだけ",
       "previewAccessNone": "なし",
-      "editInstructionsConfirmTitle": "確認してください",
-      "editInstructionsConfirmBody": "指示を編集しますか？My Kortix が変更のために新しいセッションを開始します。",
       "colorHelp": "ピッカーでのエージェントの色。kortix.yaml に保存されます。pi ランタイムはまだ使用しません。",
       "providerOptions": "プロバイダーオプション",
       "providerOptionsHelp": "モデルプロバイダー向けの追加設定（JSON）。kortix.yaml に保存されます。pi ランタイムはまだ適用しません。",
@@ -27975,5 +27950,9 @@
     "newApp": "新しいアプリ",
     "noStart": "ここではアプリを作成できません",
     "noStartHint": "ワークスペースの管理者に、セッションを開始できるよう依頼してください。"
+  },
+  "configureComposer": {
+    "title": "新しいチャット",
+    "description": "依頼を編集してから送信してください。送信を押すまで、何も送信も変更もされません。"
   }
 }

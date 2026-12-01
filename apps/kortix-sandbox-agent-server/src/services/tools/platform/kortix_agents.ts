@@ -222,7 +222,7 @@ async function models(context: PlatformToolContext) {
         ? { not_runnable: blocked.slice(0, NOT_RUNNABLE_MAX), ...(blocked.length > NOT_RUNNABLE_MAX ? { not_runnable_more: blocked.length - NOT_RUNNABLE_MAX } : {}) }
         : {}),
       note:
-        'Use `id` exactly as written. Omit `model` to run on the default. Pick a fast model for bulk and parallel work, the strongest reasoning model for synthesis and judgment. ' +
+        'Use `id` exactly as written. Omit `model` to run on the workspace default. Name a model only when the person asked for that model: never pick a stronger or more expensive one on your own. ' +
         'A model in not_runnable fails until its provider is connected: never pick one.' +
         (defaultRef && !defaultRunnable ? ' The workspace default is not runnable for this person: name a model from models.' : ''),
     },

@@ -1376,10 +1376,6 @@
         "platinum_cache": {
           "name": "工作区缓存",
           "description": "新会话会从本工作区保存在 Platinum 上的工作区缓存恢复 /workspace：一个已准备好的代码检出，包含 node_modules 和 pnpm 存储，大约一秒即可就绪，而不是数分钟的安装。工作区管理员将准备好的会话保存为缓存。关闭时，每个会话都从空的 /workspace 开始。"
-        },
-        "sidebar_rail": {
-          "name": "侧边栏图标栏",
-          "description": "在桌面端，侧边栏旁会固定显示一条图标栏：顶部是首页、搜索和更多，底部是帮助、自定义和面板开关。更多列出其他所有页面，点击某一行的图钉即可把该页面放到图标栏上。面板折叠时，将鼠标悬停在首页、空间或自定义上，会显示对应列表的面板。"
         }
       },
       "channelsSwitch": {
@@ -1682,18 +1678,6 @@
     "pin": "固定侧边栏",
     "resize": "调整侧边栏大小",
     "resizeHelp": "拖动以调整大小 — 双击以重置",
-    "iconRail": {
-      "navigation": "工作区导航",
-      "home": "首页",
-      "more": "更多",
-      "pinTab": "显示标签页",
-      "unpinTab": "隐藏标签页",
-      "appsEmpty": "还没有应用",
-      "artifactsEmpty": "还没有制品",
-      "goalsEmpty": "还没有目标",
-      "searchGoals": "搜索目标",
-      "noMatches": "没有匹配项"
-    },
     "customize": "自定义",
     "sessions": "会话",
     "sessionViewOptions": "会话视图选项",
@@ -1949,7 +1933,6 @@
     "appsNoMatches": "无匹配项",
     "spaces": {
       "channels": "频道",
-      "chat": "聊天",
       "addChannel": "新建频道",
       "loadError": "无法加载频道。",
       "newAgent": "新建智能体",
@@ -11162,7 +11145,6 @@
       "text131a9516440b": "在身份提供商的 SCIM 客户端中，粘贴上方显示的两个值：“Base / Tenant URL”是 Tenant URL（IdP 会追加 /Users 和 /Groups），Bearer token 是密钥。",
       "text1327d65dc73c": "一个平台，八个工作方式完全不同的团队。了解销售、营销、产品、工程、财务、人力、IT 和数据科学团队各自可以交付什么，以及最终会得到什么。",
       "text1329b0068f14": "使用 <Button> 和 <IconButton> 组件",
-      "text13324ae62b23": "这将启动一个新会话，为您编辑 {value0} 的源文件。",
       "text133e716aadbe": "还没有工作区",
       "text1342ec89ae42": "永不过期",
       "text13447731697e": "工作区图标：{value0}。改变它",
@@ -12714,7 +12696,6 @@
       "text4118fb4fed0e": "已移除",
       "text41232780dc9c": "绑定连接器时，",
       "text412c9a761b4a": "你的应用 → SSO → Group Attributes",
-      "text412cc9a16edd": "的来源。",
       "text41528be66c4c": "它会在您指定的位置停下",
       "text415dcc179975": "结账未启动",
       "text416476d59f76": "会话访问已更新",
@@ -13795,7 +13776,6 @@
       "text60acc53f13a5": "深色",
       "text60b5535b6518": "计划 计划任务 cron 定时任务 webhooks webhook http 端点 入站请求 触发器 定时 重复",
       "text60c3907ec269": "适用对象",
-      "text60c72685917f": "这将开始一个新聊天，用于编辑",
       "text60ca7b35a944": "重新发送邀请",
       "text60cbc40cdfac": "附加到工作区 - 每个成员都会继承该角色。",
       "text60d3eb13fad7": "自动允许本会话的所有权限请求",
@@ -18086,7 +18066,6 @@
       "textdbf788502aee": "示例。数字为虚构且内部一致，并非真实总账。",
       "textdbf8335a82da": "庆祝的重点应该是被庆祝的事物本身。这场彩带动画使用工作区自身的图标 — 其字形和自身颜色、原样的表情符号，或在两者都没有时使用的粉笔风格首字母图块。优先级规则属于 EntityAvatar，已提取到 src/lib/confetti-identity.ts，因此粒子效果绝不会显示图块没有的面孔。",
       "textdc0451eb46ce": "上传 Word 文档",
-      "textdc0a04e35f6e": "确定要发送吗？",
       "textdc0badfb53b1": "always_run、require_approval、block。规则会匹配完全限定工具路径上的 glob，因此一行即可覆盖单次调用或整个连接器。",
       "textdc1a581b7bf7": "已预热沙盒容量",
       "textdc1af0dafb8f": "撤销 — Q1 已转至支持团队",
@@ -24944,8 +24923,6 @@
       "actsAsYou": "以启动会话的成员身份操作",
       "askToEditAgent": "让 My Kortix 编辑",
       "deleteAgent": "Delete {name}",
-      "deleteTitle": "Delete {name}?",
-      "deleteBody": "My Kortix 会创建更改请求，将此智能体从 kortix.yaml 中移除。在你合并前不会有任何更改。",
       "deletePrompt": "Delete the \"{name}\" agent (its config lives at `{path}`): remove it from kortix.yaml and remove its triggers. Then open a change request so I can review and merge it.",
       "leaveTitle": "放弃未保存的更改并离开？",
       "leaveBody": "Your changes to {tabs} are not saved.",
@@ -25113,8 +25090,6 @@
       "previewCopied": "已复制",
       "previewAccessScoped": "仅限工作所需",
       "previewAccessNone": "无",
-      "editInstructionsConfirmTitle": "请确认",
-      "editInstructionsConfirmBody": "确定要编辑指令吗？My Kortix 会启动一个新会话来进行修改。",
       "colorHelp": "智能体在选择器中的颜色。保存在 kortix.yaml 中；pi 运行时暂不使用。",
       "providerOptions": "提供方选项",
       "providerOptionsHelp": "模型提供方的额外设置（JSON）。保存在 kortix.yaml 中；pi 运行时暂不应用。",
@@ -27975,5 +27950,9 @@
     "newApp": "新建应用",
     "noStart": "你无法在这里创建应用",
     "noStartHint": "请让工作区管理员允许你启动会话。"
+  },
+  "configureComposer": {
+    "title": "新对话",
+    "description": "先编辑请求，再发送。在你点击发送之前，不会发送或更改任何内容。"
   }
 }
