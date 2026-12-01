@@ -187,3 +187,21 @@ describe('the full-screen view shows the caption section only when caption data 
     }
   });
 });
+
+describe('HTML from a source with no sandbox behind it', () => {
+  const page = '<!doctype html><title>Menu</title><h1>Lunch</h1><script>parent.document.title = "x"</script>';
+  const read = { data: { type: 'text', content: page }, isLoading: false, error: null, refetch: async () => undefined };
+  const gitRef = { ...source, id: 'git-ref', bytesOnly: true, useFileContent: () => read } as FileSource;
+
+  test('renders the page in an opaque-origin frame from its own text', () => {
+    const html = renderToStaticMarkup(
+      <FileSourceProvider value={gitRef}><FileContentRenderer filePath="site/menu.html" readOnly /></FileSourceProvider>,
+    );
+    expect(html).toContain('data-html-source-preview');
+    // Scripts run, but without allow-same-origin the page cannot reach this app.
+    const sandbox = /sandbox="([^"]*)"/.exec(html)?.[1] ?? '';
+    expect(sandbox).toContain('allow-scripts');
+    expect(sandbox).not.toContain('allow-same-origin');
+    expect(html).toContain('srcDoc=');
+  });
+});

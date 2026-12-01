@@ -375,3 +375,65 @@ test('a viewer who may not merge sees no Undo merge', async () => {
     unmount();
   }
 });
+
+test('an output row opens the full-screen preview at the head; the arrows step through outputs and Esc closes it', async () => {
+  const { ProjectFilesProvider } = await import('../../files/project/context');
+  const item = change('needs_you', 'low', {
+    whatChanged: ['reports/q3.pdf: Board summary', 'plans/tasks.xlsx: Task tracker'],
+    advanced: {
+      headRef: 'h',
+      baseRef: 'main',
+      headSha: 'a'.repeat(40),
+      baseSha: '',
+      additions: 0,
+      deletions: 0,
+      files: [
+        { path: 'reports/q3.pdf', status: 'added', additions: 0, deletions: 0 },
+        { path: 'plans/tasks.xlsx', status: 'added', additions: 0, deletions: 0 },
+        { path: 'old/draft.docx', status: 'deleted', additions: 0, deletions: 0 },
+      ],
+      mergeMode: 'merge',
+    },
+  });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={qc}>
+        <IntlTestProvider>
+          <TestUiHost>
+            <ProjectFilesProvider value={{ projectId: 'project-1', ref: '' }}>
+              <ReviewDetail item={item} actions={actions()} onBack={() => undefined} onResolved={() => undefined} />
+            </ProjectFilesProvider>
+          </TestUiHost>
+        </IntlTestProvider>
+      </QueryClientProvider>,
+    ),
+  );
+  const dialog = () => document.body.querySelector<HTMLElement>('[data-file-preview-overlay][role="dialog"]');
+  const key = (k: string) =>
+    act(async () => {
+      window.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true }) as unknown as Event);
+    });
+  try {
+    expect(dialog()).toBeNull();
+    const row = host.querySelector<HTMLButtonElement>('[data-output-file="reports/q3.pdf"] [data-output-preview]');
+    expect(row?.getAttribute('aria-label')).toBe('Preview q3.pdf');
+    await act(async () => row!.click());
+    expect(dialog()).not.toBeNull();
+    // The deleted file is not an output to open: two, not three.
+    expect(dialog()!.querySelector('[data-file-position]')?.textContent).toBe('1 of 2');
+    expect(dialog()!.querySelector('[data-file-type]')?.textContent).toBe('PDF');
+    // A fixed set of files at one commit: no history control.
+    expect(dialog()!.textContent).not.toContain('History');
+    await key('ArrowRight');
+    expect(dialog()!.querySelector('[data-file-position]')?.textContent).toBe('2 of 2');
+    expect(dialog()!.querySelector('[data-file-type]')?.textContent).toBe('XLSX');
+    await key('Escape');
+    expect(dialog()).toBeNull();
+  } finally {
+    act(() => root.unmount());
+  }
+});

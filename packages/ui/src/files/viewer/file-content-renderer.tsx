@@ -613,8 +613,7 @@ export function FileContentRenderer({
             fileContent.type === 'text' &&
             !imageDataUrl &&
             !csvAsTable &&
-            // HTML has its own preview/source branches above, except from a
-            // bytes-only source: there it is plain text in the editor.
+            // HTML has its own preview / source branches above.
             !isHtmlFile && (
               <div
                 className={cn(
