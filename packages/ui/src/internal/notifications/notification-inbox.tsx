@@ -40,6 +40,7 @@ import { useNotificationInbox } from '@kortix/sdk/react';
 import {
   AtIcon,
   BellIcon,
+  ChatCircleSlashIcon,
   ChecksIcon,
   GitPullRequestIcon,
   GearSixIcon,
@@ -78,6 +79,9 @@ const KIND_MARK: Record<LiveKind, { icon: KindIcon; className: string }> = {
   capture_device_down: { icon: solid(WarningIcon), className: 'text-kortix-red' },
   capture_device_recovered: { icon: SolidCheckIcon, className: 'text-kortix-green' },
   mention: { icon: solid(AtIcon), className: 'text-muted-foreground' },
+  // A channel whose messages start no session (an email inbox, a Slack team…).
+  channel_failed: { icon: solid(ChatCircleSlashIcon), className: 'text-kortix-red' },
+  channel_recovered: { icon: SolidCheckIcon, className: 'text-kortix-green' },
   review_waiting: { icon: solid(GitPullRequestIcon), className: 'text-kortix-yellow' },
 };
 

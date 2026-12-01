@@ -434,6 +434,9 @@ test('project(id).channels covers slack and email', async () => {
 
   await kortix.project('PID123').channels.email.mode();
   expect(last().url).toContain('/workspaces/PID123/channels/email/mode');
+
+  await kortix.project('PID123').channels.health();
+  expect(last()).toMatchObject({ method: 'GET', url: 'http://test.local/workspaces/PID123/channels/health' });
 });
 
 test('project(id).channels.telegram binds the project id on every call', async () => {

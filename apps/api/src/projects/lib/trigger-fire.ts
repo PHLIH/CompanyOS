@@ -8,6 +8,7 @@ import { liveTriggerSpace, triggerRunSpace } from './trigger-space';
 import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { db } from '../../shared/db';
 import { createSession, drainSessionLifecycleQueue, enqueueContinueSessionCommand, resolveProjectAutomationActor } from '../session-lifecycle';
+import { enqueueUnlessNoticed } from '../session-notice-batch';
 import type { GitTriggerSpec } from '../triggers';
 import type { ProjectRow, RequestAuditContext } from './serializers';
 import { renderSessionKey, triggerFilterMatches } from './trigger-payload';
@@ -313,6 +314,8 @@ async function enqueueTriggerPrompt(input: {
   model?: string | null;
   /** `actor` is a person whose deferred prompt this is: the turn acts as them. */
   bindTurnIdentity?: boolean;
+  /** The platform notice this prompt carries: a session that already got it gets no second prompt. */
+  noticeKey?: string | null;
 }): Promise<'queued' | 'deduped' | 'no-session' | 'failed' | 'not-in-channel' | 'private-channel' | BillingRefusal> {
   // Scoped to the trigger's own project and account. A pinned `session_id` is
   // manifest text, so a session of any other project is "no session" here and
@@ -350,7 +353,7 @@ async function enqueueTriggerPrompt(input: {
   const billing = await checkBillingAdmission(input.project.accountId);
   if (!billing.ok) return { status: 'failed', error: billing.message, errorCode: billing.reason, retryable: false };
 
-  const { deduped } = await enqueueContinueSessionCommand({
+  const enqueue = () => enqueueContinueSessionCommand({
     source: `trigger:${input.source}`,
     projectId: input.project.projectId,
     accountId: input.project.accountId,
@@ -364,8 +367,9 @@ async function enqueueTriggerPrompt(input: {
     overrides: triggerModelOverride(input.model),
     ...(input.bindTurnIdentity ? { bindTurnIdentity: true } : {}),
   });
-  // The same delivery again: its prompt is already queued or delivered (KRTX-1735).
-  if (deduped) return 'deduped';
+  const queued = input.noticeKey ? await enqueueUnlessNoticed(input.sessionId, input.noticeKey, enqueue) : await enqueue();
+  // The same delivery again, or its notice: already queued or delivered (KRTX-1735, KRTX-5211).
+  if (queued === 'noticed' || queued.deduped) return 'deduped';
   // Fast path only — the 1 s lifecycle worker is the delivery guarantee. Targeted
   // when the fire has a key: an untargeted kick delivers whichever row is oldest.
   drainSessionLifecycleQueue(
@@ -426,6 +430,8 @@ async function fireGitTriggerOnce(input: {
   deliberate?: boolean;
   /** Authenticated session dispatcher; never supplied by the payload. */
   callerSessionId?: string | null;
+  /** The platform notice the prompt carries into an existing session (enqueueTriggerPrompt). */
+  noticeKey?: string | null;
 }): Promise<{
   /** `skipped`: a run cap or an auto-pause (KRTX-1721) held it; `reason` says which. */
   status: 'fired' | 'queued' | 'failed' | 'skipped';
@@ -624,6 +630,7 @@ async function fireSessionReminder(
         project, sessionId, actor: runAs, text: reminderPromptText(spec, input.renderedPrompt), source: 'reminder',
         triggerSlug: spec.slug, model: null,
         idempotencyKey: input.idempotencyKey ?? null,
+        noticeKey: input.noticeKey ?? null,
         bindTurnIdentity: !!author,
       })
     : 'no-session';
@@ -729,6 +736,7 @@ async function queueExistingTriggerSession(
       project, sessionId, actor, text: renderedPrompt, source,
       triggerSlug: spec.slug, model: spec.model,
       idempotencyKey: input.idempotencyKey ?? null,
+      noticeKey: input.noticeKey ?? null,
     });
   // The session the prompt went to, the billing refusal (it ends the fire: a
   // fresh session would be refused the same way), or null when that session

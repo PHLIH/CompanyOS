@@ -9,8 +9,8 @@
  * `categoryId: 'kortix_question_yesno'` and `data.answer = { askId, yes, no }`. `kind` is one of the inbox
  * kinds (KRTX-1742); `type` keeps the pre-inbox name of the 4 session kinds
  * (`completion`, `error`, `question`, `permission`), which a server from
- * before the inbox sends alone, with no `notificationId`. An automation alert
- * has no session: its tap opens the project.
+ * before the inbox sends alone, with no `notificationId`. An automation or a
+ * channel alert has no session: its tap opens the project.
  * This file holds the matching client side: the Android channels, the
  * kind → channel/sound map, the payload parser, the foreground rule, the
  * preference wire format, and this phone's per-kind switches.
@@ -77,10 +77,12 @@ export function deliveryForKind(
     case 'turn_done':
     case 'automation_recovered':
     case 'capture_device_recovered':
+    case 'channel_recovered':
       return { channelId: CHANNEL_COMPLETE, iosSound: 'kortix_complete.wav' };
     case 'turn_error':
     case 'automation_failed':
     case 'capture_device_down':
+    case 'channel_failed':
       return { channelId: CHANNEL_ERROR, iosSound: 'kortix_error.wav' };
     case 'question':
     case 'permission':

@@ -31,9 +31,10 @@
  * it back. A manual fire is never held: a person who fires it sees the 402.
  */
 import { projectTriggerRuntime } from '@kortix/db';
-import { and, eq, inArray, isNotNull, like, or } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, like, or, sql } from 'drizzle-orm';
 import { checkBillingAdmission } from '../../billing/services/billing-gate';
 import { projectFeatureFlagEnabled } from '../../feature-flags/for-project';
+import { programAgentsOn } from '../agents/program';
 import { logger } from '../../lib/logger';
 import { db } from '../../shared/db';
 import { errorMessage } from '../../shared/error-message';
@@ -186,6 +187,9 @@ export async function resumeSetupPauses(input: { projectId?: string; now?: Date 
       slug: projectTriggerRuntime.slug,
       reason: projectTriggerRuntime.autoPausedReason,
       accountId: projectsView.accountId,
+      // A program agent's trigger needs no model (agents/program.ts).
+      runsProgram: sql<boolean>`coalesce((${projectTriggerRuntime.scheduleSpec} ->> 'runsProgram')::boolean, false)`,
+      projectMetadata: projectsView.metadata,
     })
     .from(projectTriggerRuntime)
     .innerJoin(projectsView, eq(projectsView.projectId, projectTriggerRuntime.projectId))
@@ -221,7 +225,10 @@ export async function resumeSetupPauses(input: { projectId?: string; now?: Date 
     const code = setupPauseCode(row.reason);
     if (!code || !row.accountId) continue;
     try {
-      const healed = code === 'billing' ? await billingOk(row.accountId) : await modelOk(row.accountId, row.projectId);
+      const healed =
+        code === 'billing'
+          ? await billingOk(row.accountId)
+          : (row.runsProgram && programAgentsOn(row.projectMetadata)) || (await modelOk(row.accountId, row.projectId));
       if (!healed) continue;
       // Only the pause that was read: a pause for another cause since stays.
       const cleared = await db

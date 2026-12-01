@@ -4,6 +4,7 @@ import {
   addEmailDomain,
   addEmailInbox,
   listEmailInboxes,
+  getChannelDeliveryHealth,
   removeEmailInbox,
   updateEmailInbox,
   connectEmail,
@@ -53,6 +54,7 @@ import {
   type ChannelBinding,
   type EmailInbox,
   type ChannelAccessPlatform,
+  type ChannelDeliveryHealth,
 } from './channels';
 import type { DiscoverKortixApp } from './connectors';
 import type { CHANNELS, ChannelPlatformId } from '../../../../../shared/src/channel-descriptors';
@@ -797,6 +799,7 @@ const INBOX: EmailInbox = {
   sender_policy: { mode: 'allow_all', allowed_emails: [], allowed_domains: [], allowed_regex: null },
   agent_name: null,
   created_at: '2026-10-24T00:00:00.000Z',
+  delivery: null,
 };
 
 test('listEmailInboxes reads the accounts of the email connector', async () => {
@@ -805,6 +808,58 @@ test('listEmailInboxes reads the accounts of the email connector', async () => {
   expect(last()).toMatchObject({ method: 'GET' });
   expect(last().url).toMatch(/\/workspaces\/P1\/channels\/email\/inboxes$/);
   expect(inboxes).toEqual([INBOX]);
+});
+
+test('listEmailInboxes carries each inbox\'s delivery outcome and open failure streak', async () => {
+  const failing: EmailInbox = {
+    ...INBOX,
+    connection_id: 'c2',
+    delivery: {
+      failing_since: '2026-12-01T10:00:00.000Z',
+      failure_count: 3,
+      last_failure_at: '2026-12-01T10:05:00.000Z',
+      last_failure_code: 'no_model',
+      last_failure_message: 'No model is configured for this workspace.',
+      last_success_at: '2026-11-30T09:00:00.000Z',
+    },
+  };
+  nextResponse = { status: 200, body: { inboxes: [INBOX, failing] } };
+  const [quiet, broken] = await listEmailInboxes('P1');
+  expect(quiet?.delivery).toBeNull();
+  expect(broken?.delivery?.failing_since).toBe('2026-12-01T10:00:00.000Z');
+  expect(broken?.delivery?.failure_count).toBe(3);
+  expect(broken?.delivery?.last_failure_message).toBe('No model is configured for this workspace.');
+});
+
+describe('getChannelDeliveryHealth', () => {
+  const SLACK: ChannelDeliveryHealth = {
+    platform: 'slack',
+    workspace_id: 'T0SYNTH',
+    failing_since: '2026-12-01T10:00:00.000Z',
+    failure_count: 2,
+    last_failure_at: '2026-12-01T10:02:00.000Z',
+    last_failure_code: 'billing',
+    last_failure_message: 'The workspace has no credits left.',
+    last_success_at: null,
+  };
+
+  test('GETs the workspace channel health route and returns its channels', async () => {
+    nextResponse = { status: 200, body: { channels: [SLACK] } };
+    const channels = await getChannelDeliveryHealth('P 1');
+    expect(last()).toMatchObject({ method: 'GET' });
+    expect(last().url).toMatch(/\/workspaces\/P%201\/channels\/health$/);
+    expect(channels).toEqual([SLACK]);
+  });
+
+  test('a body without channels reads as none', async () => {
+    nextResponse = { status: 200, body: {} };
+    expect(await getChannelDeliveryHealth('P1')).toEqual([]);
+  });
+
+  test('a refused read surfaces the server error', async () => {
+    nextResponse = { status: 404, body: { error: 'Not found' } };
+    await expect(getChannelDeliveryHealth('P1')).rejects.toThrow();
+  });
 });
 
 test('addEmailInbox posts the inbox with who may use it; the key travels in the body', async () => {

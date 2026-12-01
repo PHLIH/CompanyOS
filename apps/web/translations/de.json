@@ -3593,7 +3593,9 @@
       "automation_recovered": "Entwarnung",
       "capture_device_down": "Capture-Computer gestoppt",
       "capture_device_recovered": "Capture-Computer nimmt wieder auf",
-      "mention": "Erwähnungen"
+      "mention": "Erwähnungen",
+      "channel_failed": "Kanal gestört",
+      "channel_recovered": "Kanal funktioniert wieder"
     },
     "kindDescription": {
       "turn_done": "Ein Durchlauf endet.",
@@ -3605,7 +3607,9 @@
       "automation_recovered": "Ein fehlschlagender Trigger oder eine Schleife funktioniert wieder.",
       "capture_device_down": "Ein Kortix-Capture-Computer nimmt nicht auf. Geht an Personen, die Capture verwalten.",
       "capture_device_recovered": "Ein gestoppter Kortix-Capture-Computer nimmt wieder auf.",
-      "mention": "Jemand anderes erwähnt dich oder fügt dich einem Kalendereintrag hinzu."
+      "mention": "Jemand anderes erwähnt dich oder fügt dich einem Kalendereintrag hinzu.",
+      "channel_failed": "Ein E-Mail-Postfach oder eine Chat-App startet aus ihren Nachrichten keine Sitzung. Geht an Personen, die den Workspace verwalten.",
+      "channel_recovered": "Ein gestörter Kanal startet wieder Sitzungen."
     },
     "inbox": {
       "title": "Posteingang",
@@ -3635,6 +3639,7 @@
       "openSession": "Sitzung öffnen",
       "openReminders": "Schleifen öffnen",
       "openTriggers": "Trigger öffnen",
+      "openChannels": "Kanäle öffnen",
       "openConversation": "Unterhaltung öffnen"
     },
     "session": {
@@ -22374,6 +22379,8 @@
     "connectAccount": "Verbinden",
     "notSignedIn": "Nicht angemeldet",
     "credentialRejected": "Zugangsdaten abgelehnt: ersetzen",
+    "deliveryEmailFailed": "{count, plural, one {Eine E-Mail ist {time} fehlgeschlagen} other {# E-Mails fehlgeschlagen, die letzte {time}}}",
+    "deliveryMessageFailed": "{count, plural, one {Eine Nachricht ist {time} fehlgeschlagen} other {# Nachrichten fehlgeschlagen, die letzte {time}}}",
     "infoRunsOver": "Läuft über",
     "waysToConnect": "Verbindungsarten",
     "recommended": "Empfohlen",
@@ -25566,6 +25573,8 @@
     "exportWaiting": "Deine Änderungen werden gespeichert, dann exportiert…",
     "exportBlocked": "Export abgebrochen: Deine letzten Änderungen sind nicht gespeichert.",
     "clearFilters": "Filter zurücksetzen",
+    "typeApp": "App",
+    "appsLoadFailed": "Apps konnten nicht geladen werden",
     "linkCopyFailed": "Der Link konnte nicht kopiert werden. Markiere ihn im Feld und kopiere ihn.",
     "shareDropsPeople": "{count, plural, one {Beim Speichern wird die hinzugefügte Person entfernt. Nur Privat behält eine Liste von Personen.} other {Beim Speichern werden die # hinzugefügten Personen entfernt. Nur Privat behält eine Liste von Personen.}}",
     "askAgentHistoryError": "Frühere Chats konnten nicht geladen werden.",
@@ -27993,9 +28002,13 @@
     "submitted": "Antworten gesendet",
     "submitting": "Antworten werden gesendet…",
     "review": "Antworten prüfen",
+    "position": "{current} von {total}",
+    "minimize": "Frage minimieren",
+    "expand": "Frage anzeigen",
     "removeCustom": "Eigene Antwort entfernen: {answer}",
     "customAnswer": "Eigene Antwort",
     "customPlaceholder": "Antwort eingeben",
+    "clarifyPlaceholder": "Eine Frage? Um Klärung bitten",
     "submitAnswer": "Antwort senden",
     "addAnswer": "Antwort hinzufügen",
     "nextQuestion": "Nächste Frage",

@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { RuntimeQuestion } from '@kortix/api-contract/transcript';
 import type { PushDeviceTokenRow } from './device-tokens';
-import { buildExpoMessages, buildPushContent, QUESTION_YESNO_CATEGORY, type PushAnswerButtons } from './push-payload';
+import { buildExpoMessages, buildPushContent, notificationUrl, pushBodyFor, QUESTION_YESNO_CATEGORY, type PushAnswerButtons } from './push-payload';
 import { answerButtonsOf } from './session-push';
 
 const PROJECT = '00000000-0000-4000-8000-000000000001';
@@ -94,5 +94,20 @@ describe('buildExpoMessages — the answer category on the Expo message', () => 
 
   test('the Web Push payload never carries the buttons', () => {
     expect('answer' in content({ askId: ASK, yes: 'Yes', no: 'No' }).payload).toBe(false);
+  });
+});
+
+describe('a channel health alert', () => {
+  test('opens the Channels tab of the workspace connectors, where the failing channel shows its error', () => {
+    for (const kind of ['channel_failed', 'channel_recovered']) {
+      expect(notificationUrl({ notificationId: 'n-1', projectId: PROJECT, sessionId: null, triggerSlug: null, kind })).toBe(
+        `/projects/${PROJECT}/admin/connectors?scope=channels&notification=n-1`,
+      );
+    }
+  });
+
+  test('pushes the failure reason, and a plain line when it works again', () => {
+    expect(pushBodyFor('channel_failed', 'No model is configured')).toBe('Failing: No model is configured');
+    expect(pushBodyFor('channel_recovered', '')).toBe('This channel works again.');
   });
 });

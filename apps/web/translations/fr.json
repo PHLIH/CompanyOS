@@ -3593,7 +3593,9 @@
       "automation_recovered": "Alerte de rétablissement",
       "capture_device_down": "Ordinateur Capture arrêté",
       "capture_device_recovered": "Ordinateur Capture à nouveau en marche",
-      "mention": "Mentions"
+      "mention": "Mentions",
+      "channel_failed": "Canal en échec",
+      "channel_recovered": "Canal de nouveau opérationnel"
     },
     "kindDescription": {
       "turn_done": "Un tour se termine.",
@@ -3605,7 +3607,9 @@
       "automation_recovered": "Un déclencheur ou une boucle en échec fonctionne de nouveau.",
       "capture_device_down": "Un ordinateur Kortix Capture n’enregistre pas. Envoyé aux personnes qui gèrent Capture.",
       "capture_device_recovered": "Un ordinateur Kortix Capture arrêté enregistre à nouveau.",
-      "mention": "Quelqu’un d’autre vous mentionne ou vous ajoute à un élément du calendrier."
+      "mention": "Quelqu’un d’autre vous mentionne ou vous ajoute à un élément du calendrier.",
+      "channel_failed": "Une boîte e-mail ou une app de chat ne démarre aucune session à partir de ses messages. Envoyé aux personnes qui gèrent l’espace de travail.",
+      "channel_recovered": "Un canal en échec démarre de nouveau des sessions."
     },
     "inbox": {
       "title": "Boîte de réception",
@@ -3635,6 +3639,7 @@
       "openSession": "Ouvrir la session",
       "openReminders": "Ouvrir les boucles",
       "openTriggers": "Ouvrir les déclencheurs",
+      "openChannels": "Ouvrir les canaux",
       "openConversation": "Ouvrir la conversation"
     },
     "session": {
@@ -22374,6 +22379,8 @@
     "connectAccount": "Connecter",
     "notSignedIn": "Non connecté",
     "credentialRejected": "Identifiant refusé : remplacez-le",
+    "deliveryEmailFailed": "{count, plural, one {Un e-mail a échoué {time}} other {# e-mails ont échoué, le dernier {time}}}",
+    "deliveryMessageFailed": "{count, plural, one {Un message a échoué {time}} other {# messages ont échoué, le dernier {time}}}",
     "infoRunsOver": "Fonctionne via",
     "waysToConnect": "Façons de se connecter",
     "recommended": "Recommandé",
@@ -25566,6 +25573,8 @@
     "exportWaiting": "Enregistrement de vos modifications, puis export…",
     "exportBlocked": "Export arrêté : vos dernières modifications ne sont pas enregistrées.",
     "clearFilters": "Effacer les filtres",
+    "typeApp": "App",
+    "appsLoadFailed": "Impossible de charger les Apps",
     "linkCopyFailed": "Impossible de copier le lien. Sélectionnez-le dans le champ et copiez-le.",
     "shareDropsPeople": "{count, plural, one {L’enregistrement retire la personne ajoutée. Seul Privé conserve une liste de personnes.} other {L’enregistrement retire les # personnes ajoutées. Seul Privé conserve une liste de personnes.}}",
     "askAgentHistoryError": "Impossible de charger les discussions précédentes.",
@@ -27993,9 +28002,13 @@
     "submitted": "Réponses envoyées",
     "submitting": "Envoi des réponses…",
     "review": "Vérifier les réponses",
+    "position": "{current} sur {total}",
+    "minimize": "Réduire la question",
+    "expand": "Afficher la question",
     "removeCustom": "Supprimer la réponse personnalisée : {answer}",
     "customAnswer": "Réponse personnalisée",
     "customPlaceholder": "Saisissez votre réponse",
+    "clarifyPlaceholder": "Une question ? Demandez une précision",
     "submitAnswer": "Envoyer la réponse",
     "addAnswer": "Ajouter une réponse",
     "nextQuestion": "Question suivante",

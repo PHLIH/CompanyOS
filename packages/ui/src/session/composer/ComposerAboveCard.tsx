@@ -13,13 +13,10 @@ import { QuoteList } from './quote-list';
 import { SmoothHeight } from './smooth-height';
 
 /**
- * A full-width bar between a docked question and the card (the notice). The
- * question, this bar, and the card read as one surface: square top, and the
- * side segments of the ring the question starts and the card ends. The clip
- * keeps only the side ring, so no ring line crosses a seam.
+ * The notice bar while an ask is docked: a square middle row of the muted
+ * tray, between the ask and the card.
  */
-const DOCKED_MIDDLE_LAYER_CLASS =
-  'ring-muted/15 rounded-t-none ring-3 [clip-path:inset(0_-8px_0_-8px)]';
+const DOCKED_MIDDLE_LAYER_CLASS = 'rounded-none border-0';
 
 /**
  * The composer's stack ABOVE the card: the `'above'` `/` dock anchor, the
@@ -134,8 +131,9 @@ export function ComposerAboveCard({
             data-composer-strip
             className={cn(
               COMPOSER_INPUT_SLOT_CLASS,
-              questionActive &&
-                'bg-background ring-muted/15 ring-3 [clip-path:inset(-8px_-8px_0_-8px)]',
+              // Docked: this strip is the top of the tray around the card
+              // (`COMPOSER_DOCK_TRAY_BOTTOM_CLASS` in `ComposerCard` is the rest).
+              questionActive && 'border-0 pt-0.5 pb-0',
             )}
           >
             {inputSlot}

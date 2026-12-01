@@ -3593,7 +3593,9 @@
       "automation_recovered": "恢复提醒",
       "capture_device_down": "Capture 电脑已停止",
       "capture_device_recovered": "Capture 电脑恢复录制",
-      "mention": "提及"
+      "mention": "提及",
+      "channel_failed": "渠道故障",
+      "channel_recovered": "渠道已恢复"
     },
     "kindDescription": {
       "turn_done": "一轮结束。",
@@ -3605,7 +3607,9 @@
       "automation_recovered": "失败的触发器或循环恢复正常。",
       "capture_device_down": "有一台 Kortix Capture 电脑未在录制。发送给管理 Capture 的人员。",
       "capture_device_recovered": "停止的 Kortix Capture 电脑已重新录制。",
-      "mention": "其他人提及你，或把你添加到日历中的事项。"
+      "mention": "其他人提及你，或把你添加到日历中的事项。",
+      "channel_failed": "某个邮件收件箱或聊天应用无法根据其消息启动会话。发送给管理工作区的人员。",
+      "channel_recovered": "出现故障的渠道重新开始启动会话。"
     },
     "inbox": {
       "title": "收件箱",
@@ -3635,6 +3639,7 @@
       "openSession": "打开会话",
       "openReminders": "打开循环",
       "openTriggers": "打开触发器",
+      "openChannels": "打开渠道",
       "openConversation": "打开对话"
     },
     "session": {
@@ -22374,6 +22379,8 @@
     "connectAccount": "连接",
     "notSignedIn": "未登录",
     "credentialRejected": "凭据被拒绝：请替换",
+    "deliveryEmailFailed": "{count, plural, other {# 封邮件失败，最近一次在{time}}}",
+    "deliveryMessageFailed": "{count, plural, other {# 条消息失败，最近一次在{time}}}",
     "infoRunsOver": "运行方式",
     "waysToConnect": "连接方式",
     "recommended": "推荐",
@@ -25566,6 +25573,8 @@
     "exportWaiting": "正在保存你的编辑，然后导出…",
     "exportBlocked": "导出已停止：你最近的编辑尚未保存。",
     "clearFilters": "清除筛选",
+    "typeApp": "应用",
+    "appsLoadFailed": "无法加载应用",
     "linkCopyFailed": "无法复制链接。请在输入框中选中后复制。",
     "shareDropsPeople": "{count, plural, other {保存后将移除你添加的 # 人。只有“私密”会保留人员列表。}}",
     "askAgentHistoryError": "无法加载之前的聊天。",
@@ -27993,9 +28002,13 @@
     "submitted": "回答已提交",
     "submitting": "正在提交回答…",
     "review": "检查回答",
+    "position": "{current} / {total}",
+    "minimize": "最小化问题",
+    "expand": "显示问题",
     "removeCustom": "移除自定义回答：{answer}",
     "customAnswer": "自定义回答",
     "customPlaceholder": "输入你的回答",
+    "clarifyPlaceholder": "有疑问？请求澄清",
     "submitAnswer": "提交回答",
     "addAnswer": "添加回答",
     "nextQuestion": "下一个问题",

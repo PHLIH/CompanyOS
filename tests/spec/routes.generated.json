@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1867,
-  "aliases": 731,
+  "count": 1869,
+  "aliases": 732,
   "routes": [
     {
       "method": "GET",
@@ -3203,6 +3203,11 @@
       "aliasOf": "/v1/workspaces/:workspaceId/channels/email/mode"
     },
     {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/channels/health",
+      "aliasOf": "/v1/workspaces/:workspaceId/channels/health"
+    },
+    {
       "method": "POST",
       "path": "/v1/projects/:workspaceId/channels/slack/bind-thread",
       "aliasOf": "/v1/workspaces/:workspaceId/channels/slack/bind-thread"
@@ -6257,6 +6262,10 @@
     {
       "method": "GET",
       "path": "/v1/workspaces/:workspaceId/channels/email/mode"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/channels/health"
     },
     {
       "method": "POST",

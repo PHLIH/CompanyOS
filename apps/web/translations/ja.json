@@ -3593,7 +3593,9 @@
       "automation_recovered": "復旧アラート",
       "capture_device_down": "Capture のコンピューターが停止",
       "capture_device_recovered": "Capture のコンピューターが復旧",
-      "mention": "メンション"
+      "mention": "メンション",
+      "channel_failed": "チャネルの障害",
+      "channel_recovered": "チャネルが復旧"
     },
     "kindDescription": {
       "turn_done": "ターンが終了します。",
@@ -3605,7 +3607,9 @@
       "automation_recovered": "失敗していたトリガーまたはループが再び動作します。",
       "capture_device_down": "Kortix Capture のコンピューターが記録していません。Capture の管理者に送られます。",
       "capture_device_recovered": "停止していた Kortix Capture のコンピューターが再び記録しています。",
-      "mention": "他の人があなたをメンションするか、カレンダーの項目にあなたを追加したとき。"
+      "mention": "他の人があなたをメンションするか、カレンダーの項目にあなたを追加したとき。",
+      "channel_failed": "メールの受信箱またはチャットアプリが、メッセージからセッションを開始できません。ワークスペースの管理者に送られます。",
+      "channel_recovered": "障害のあったチャネルが再びセッションを開始します。"
     },
     "inbox": {
       "title": "受信トレイ",
@@ -3635,6 +3639,7 @@
       "openSession": "セッションを開く",
       "openReminders": "ループを開く",
       "openTriggers": "トリガーを開く",
+      "openChannels": "チャネルを開く",
       "openConversation": "会話を開く"
     },
     "session": {
@@ -22374,6 +22379,8 @@
     "connectAccount": "接続",
     "notSignedIn": "未サインイン",
     "credentialRejected": "認証情報が拒否されました: 置き換えてください",
+    "deliveryEmailFailed": "{count, plural, other {# 件のメールが失敗しました（最後は{time}）}}",
+    "deliveryMessageFailed": "{count, plural, other {# 件のメッセージが失敗しました（最後は{time}）}}",
     "infoRunsOver": "接続方式",
     "waysToConnect": "接続方法",
     "recommended": "おすすめ",
@@ -25566,6 +25573,8 @@
     "exportWaiting": "編集を保存してからエクスポートします…",
     "exportBlocked": "エクスポートを中止しました: 最新の編集が保存されていません。",
     "clearFilters": "フィルターをクリア",
+    "typeApp": "アプリ",
+    "appsLoadFailed": "アプリを読み込めませんでした",
     "linkCopyFailed": "リンクをコピーできませんでした。フィールドで選択してコピーしてください。",
     "shareDropsPeople": "{count, plural, other {保存すると、追加した # 人が外れます。ユーザーの一覧を保持するのは「非公開」だけです。}}",
     "askAgentHistoryError": "以前のチャットを読み込めませんでした。",
@@ -27993,9 +28002,13 @@
     "submitted": "回答を送信しました",
     "submitting": "回答を送信中…",
     "review": "回答を確認",
+    "position": "{current} / {total}",
+    "minimize": "質問を最小化",
+    "expand": "質問を表示",
     "removeCustom": "自由回答を削除: {answer}",
     "customAnswer": "自由回答",
     "customPlaceholder": "回答を入力",
+    "clarifyPlaceholder": "質問がありますか？確認を依頼",
     "submitAnswer": "回答を送信",
     "addAnswer": "回答を追加",
     "nextQuestion": "次の質問",

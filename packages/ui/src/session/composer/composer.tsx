@@ -473,6 +473,8 @@ export interface SessionChatInputProps {
    *  goes full width and the card squares its top corners, so both read as
    *  one surface. */
   questionActive?: boolean;
+  /** While a question is open: the editor's placeholder, over the default answer prompt. */
+  questionPlaceholder?: string | null;
   /**
    * A labeled submit button replaces the icon send/stop control, busy or
    * not. Set while the composer edits a queued message: its send saves the
@@ -541,6 +543,21 @@ export const COMPOSER_SHELL_CLASS = 'relative z-10 mx-auto w-full max-w-210 shri
  */
 export const COMPOSER_INPUT_SLOT_CLASS =
   'bg-sidebar border-border flex w-full flex-col items-center gap-2 rounded-t-xl border border-b-0 p-1 empty:hidden';
+
+/**
+ * While an ask is docked (a question, an approval, an access request), one
+ * muted tray holds the ask AND the composer card: the card sits inset at its
+ * bottom, fully rounded. The tray has no border and the card no shadow. Concentric corners: the tray is
+ * `rounded-xl` with a `p-1` inset, so the card inside is `rounded-lg`.
+ *
+ * The session composer draws the tray in two parts, so the underbar (attach,
+ * agent, settings) stays outside it: the strip above the card is the top
+ * (`COMPOSER_INPUT_SLOT_CLASS`), and `COMPOSER_DOCK_TRAY_BOTTOM_CLASS` wraps
+ * only the card. A host that draws the ask and its card itself (the inbox
+ * deck) uses the whole tray, `COMPOSER_DOCK_TRAY_CLASS`.
+ */
+export const COMPOSER_DOCK_TRAY_CLASS = 'bg-sidebar flex w-full flex-col rounded-xl p-1';
+export const COMPOSER_DOCK_TRAY_BOTTOM_CLASS = 'bg-sidebar w-full rounded-b-xl px-1 pb-1';
 
 /** Stable empty defaults so a fresh `[]` per render never breaks memoization. */
 export const EMPTY_AGENTS: Agent[] = [];
@@ -631,6 +648,7 @@ function ComposerImpl(props: SessionChatInputProps) {
   questionButtonLabel = null,
   questionCanAct = true,
   onQuestionAction,
+  questionPlaceholder,
   escCount = 0,
   parentClassName,
   } = props;
@@ -2243,6 +2261,7 @@ function ComposerImpl(props: SessionChatInputProps) {
     lockForApproval,
     lockForQuestion,
     questionButtonLabel,
+    questionPlaceholder,
     placeholder: hint ?? placeholder,
   });
 

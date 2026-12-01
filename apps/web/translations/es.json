@@ -3593,7 +3593,9 @@
       "automation_recovered": "Alerta de recuperación",
       "capture_device_down": "Ordenador de Capture detenido",
       "capture_device_recovered": "Ordenador de Capture graba de nuevo",
-      "mention": "Menciones"
+      "mention": "Menciones",
+      "channel_failed": "Canal con fallos",
+      "channel_recovered": "Canal funciona de nuevo"
     },
     "kindDescription": {
       "turn_done": "Un turno termina.",
@@ -3605,7 +3607,9 @@
       "automation_recovered": "Un trigger o bucle que fallaba vuelve a funcionar.",
       "capture_device_down": "Un ordenador de Kortix Capture no graba. Se envía a quien administra Capture.",
       "capture_device_recovered": "Un ordenador de Kortix Capture que se detuvo vuelve a grabar.",
-      "mention": "Otra persona te menciona o te añade a un elemento del calendario."
+      "mention": "Otra persona te menciona o te añade a un elemento del calendario.",
+      "channel_failed": "Un buzón de correo o una app de chat no inicia ninguna sesión a partir de sus mensajes. Se envía a quien administra el espacio de trabajo.",
+      "channel_recovered": "Un canal con fallos vuelve a iniciar sesiones."
     },
     "inbox": {
       "title": "Bandeja de entrada",
@@ -3635,6 +3639,7 @@
       "openSession": "Abrir sesión",
       "openReminders": "Abrir bucles",
       "openTriggers": "Abrir triggers",
+      "openChannels": "Abrir canales",
       "openConversation": "Abrir conversación"
     },
     "session": {
@@ -22374,6 +22379,8 @@
     "connectAccount": "Conectar",
     "notSignedIn": "Sin iniciar sesión",
     "credentialRejected": "Credencial rechazada: reemplázala",
+    "deliveryEmailFailed": "{count, plural, one {Un correo falló {time}} other {# correos fallaron, el último {time}}}",
+    "deliveryMessageFailed": "{count, plural, one {Un mensaje falló {time}} other {# mensajes fallaron, el último {time}}}",
     "infoRunsOver": "Se ejecuta sobre",
     "waysToConnect": "Formas de conectar",
     "recommended": "Recomendado",
@@ -25566,6 +25573,8 @@
     "exportWaiting": "Guardando tus cambios y luego exportando…",
     "exportBlocked": "Exportación detenida: tus últimos cambios no están guardados.",
     "clearFilters": "Quitar filtros",
+    "typeApp": "App",
+    "appsLoadFailed": "No se pudieron cargar las Apps",
     "linkCopyFailed": "No se pudo copiar el enlace. Selecciónalo en el campo y cópialo.",
     "shareDropsPeople": "{count, plural, one {Al guardar se quita la persona que añadiste. Solo Privado mantiene una lista de personas.} other {Al guardar se quitan las # personas que añadiste. Solo Privado mantiene una lista de personas.}}",
     "askAgentHistoryError": "No se pudieron cargar los chats anteriores.",
@@ -27993,9 +28002,13 @@
     "submitted": "Respuestas enviadas",
     "submitting": "Enviando respuestas…",
     "review": "Revisar respuestas",
+    "position": "{current} de {total}",
+    "minimize": "Minimizar pregunta",
+    "expand": "Mostrar pregunta",
     "removeCustom": "Eliminar respuesta personalizada: {answer}",
     "customAnswer": "Respuesta personalizada",
     "customPlaceholder": "Escribe tu propia respuesta",
+    "clarifyPlaceholder": "¿Tienes una pregunta? Pide una aclaración",
     "submitAnswer": "Enviar respuesta",
     "addAnswer": "Añadir respuesta",
     "nextQuestion": "Siguiente pregunta",

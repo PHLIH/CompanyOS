@@ -3593,7 +3593,9 @@
       "automation_recovered": "Обавештење о опоравку",
       "capture_device_down": "Capture рачунар је стао",
       "capture_device_recovered": "Capture рачунар поново снима",
-      "mention": "Pominjanja"
+      "mention": "Pominjanja",
+      "channel_failed": "Канал не ради",
+      "channel_recovered": "Канал поново ради"
     },
     "kindDescription": {
       "turn_done": "Потез се завршава.",
@@ -3605,7 +3607,9 @@
       "automation_recovered": "Окидач или петља који нису успевали поново раде.",
       "capture_device_down": "Kortix Capture рачунар не снима. Шаље се људима који управљају Capture-ом.",
       "capture_device_recovered": "Kortix Capture рачунар који је стао поново снима.",
-      "mention": "Neko drugi te pomene ili te doda u stavku u kalendaru."
+      "mention": "Neko drugi te pomene ili te doda u stavku u kalendaru.",
+      "channel_failed": "Имејл сандуче или апликација за ћаскање не покреће сесију из својих порука. Шаље се људима који управљају радним простором.",
+      "channel_recovered": "Канал који није радио поново покреће сесије."
     },
     "inbox": {
       "title": "Пријемно сандуче",
@@ -3635,6 +3639,7 @@
       "openSession": "Отвори сесију",
       "openReminders": "Отвори петље",
       "openTriggers": "Отвори окидаче",
+      "openChannels": "Отвори канале",
       "openConversation": "Otvori razgovor"
     },
     "session": {
@@ -22374,6 +22379,8 @@
     "connectAccount": "Poveži",
     "notSignedIn": "Nije prijavljeno",
     "credentialRejected": "Akreditiv je odbijen: zamenite ga",
+    "deliveryEmailFailed": "{count, plural, one {# имејл није успео, последњи {time}} few {# имејла нису успела, последњи {time}} other {# имејлова није успело, последњи {time}}}",
+    "deliveryMessageFailed": "{count, plural, one {# порука није успела, последња {time}} few {# поруке нису успеле, последња {time}} other {# порука није успело, последња {time}}}",
     "infoRunsOver": "Ради преко",
     "waysToConnect": "Начини повезивања",
     "recommended": "Препоручено",
@@ -25566,6 +25573,8 @@
     "exportWaiting": "Чувају се ваше измене, затим извоз…",
     "exportBlocked": "Извоз је заустављен: ваше последње измене нису сачуване.",
     "clearFilters": "Обриши филтере",
+    "typeApp": "Апликација",
+    "appsLoadFailed": "Није могуће учитати апликације",
     "linkCopyFailed": "Веза није могла да се копира. Изаберите је у пољу и копирајте.",
     "shareDropsPeople": "{count, plural, one {Чувањем се уклања # особа коју сте додали. Само Приватно чува листу особа.} few {Чувањем се уклањају # особе које сте додали. Само Приватно чува листу особа.} other {Чувањем се уклања # особа које сте додали. Само Приватно чува листу особа.}}",
     "askAgentHistoryError": "Ранији разговори нису могли да се учитају.",
@@ -27993,9 +28002,13 @@
     "submitted": "Odgovori su poslati",
     "submitting": "Slanje odgovora…",
     "review": "Pregledajte odgovore",
+    "position": "{current} od {total}",
+    "minimize": "Umanji pitanje",
+    "expand": "Prikaži pitanje",
     "removeCustom": "Ukloni sopstveni odgovor: {answer}",
     "customAnswer": "Sopstveni odgovor",
     "customPlaceholder": "Unesite svoj odgovor",
+    "clarifyPlaceholder": "Imate pitanje? Zatražite pojašnjenje",
     "submitAnswer": "Pošalji odgovor",
     "addAnswer": "Dodaj odgovor",
     "nextQuestion": "Sledeće pitanje",

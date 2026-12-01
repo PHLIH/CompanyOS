@@ -2096,6 +2096,32 @@ flow(
   },
 );
 
+// CHN-37 — Channel delivery health: a reader lists the outcome of every
+// channel install that has received a message. The local profile sends no
+// channel message, so the list is empty here; the failure streak, its alert
+// and its recovery run in the DB suite integration-channel-delivery-health.
+flow(
+  "CHN-37",
+  {
+    domain: "channels",
+    routes: ["GET /v1/workspaces/:projectId/channels/health"],
+  },
+  async (ctx) => {
+    const p = await ctx.fixtures.sharedProject();
+    const params = { params: { projectId: p.id } };
+    await ctx.step("OWNER reads the health of a workspace whose channels received nothing → 200 {channels: []}", async () => {
+      const r = await ctx.client.as(ctx.P.OWNER).get("/v1/workspaces/:projectId/channels/health", params);
+      r.status(200).body().has("$.channels", []);
+    });
+    await ctx.step("NONMEMBER → 403/404; ANON → 401", async () => {
+      const r = await ctx.client.as(ctx.P.NONMEMBER).get("/v1/workspaces/:projectId/channels/health", params);
+      r.status([403, 404]);
+      const anon = await ctx.client.as(ctx.P.ANON).get("/v1/workspaces/:projectId/channels/health", params);
+      anon.status(401);
+    });
+  },
+);
+
 // CHN-EM1 — Email domains: which addresses a Resend key can create inboxes
 // on. The managed team offers only its managed domain (operator switch);
 // custom domains need the project's own key; malformed input is refused
