@@ -64,7 +64,7 @@ import { messageAvatarPerson, messageSessionAuthor, type AvatarPerson } from '@/
 import { stopRefusalMessage, turnStoppedBy, viewerMayStop } from '@/lib/session/turn-stop';
 import { ParticipantAvatar } from '@/components/session/ParticipantAvatar';
 import { latestAssistantAgent, threadAgents } from '@/lib/session/composer-config';
-import { isModelUnavailable } from '@/lib/session/composer-model';
+import { agentRunsProgram, isModelUnavailable } from '@/lib/session/composer-model';
 import { offeredModelCount } from '@/lib/session/model-picker';
 import type { SubAgentRelation } from '@/lib/session/sub-agents';
 import { anchorChangeRequests, sessionChangeRequests } from '@/lib/session/session-change-requests';
@@ -966,6 +966,8 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
   const modelUnavailable = isModelUnavailable({
     loading: modelsLoading,
     modelCount: offeredModelCount(models),
+    // The session's agent: the one it was created with, else the project default.
+    programAgent: agentRunsProgram(projectConfig, boundAgentName ?? projectConfig?.default_agent),
   });
   const connectSheetRef = useRef<SheetRef>(null);
   const handleConnectModel = useCallback(() => {

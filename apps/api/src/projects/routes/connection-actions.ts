@@ -146,7 +146,7 @@ export function registerConnectionActionsRoutes(): void {
         ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const connectionId = c.req.param('connectionId');
       const parsed = ShareConnectionInput.safeParse(await readJsonObject(c));
@@ -334,11 +334,11 @@ export function registerConnectionActionsRoutes(): void {
           },
         },
         responses: {
-          200: json(z.object({ ok: z.literal(true) }), 'Updated'),
+          200: json(z.object({ ok: z.boolean() }), 'Updated'),
           ...errors(400, 403, 404, 409),
         },
       }),
-      async (c: any) => {
+      async (c) => {
         const projectId = workspaceIdParam(c);
         const connectionId = c.req.param('connectionId');
         const mutable = await loadMutableConnection(c, projectId, connectionId);
@@ -492,7 +492,7 @@ export function registerConnectionActionsRoutes(): void {
         }
         // The default shared account may have changed: activate or park pending event triggers.
         await reconcileEventSubscriptionsFromCatalog(projectId, loaded.row.accountId);
-        return c.json({ ok: true });
+        return c.json({ ok: true }, 200);
       },
     );
   }
@@ -531,7 +531,7 @@ export function registerConnectionActionsRoutes(): void {
           ...errors(400, 403, 404, 409, 501),
         },
       }),
-      async (c: any) => {
+      async (c) => {
         const projectId = workspaceIdParam(c);
         const connectionId = c.req.param('connectionId');
         const mutable = await loadMutableConnection(c, projectId, connectionId);
@@ -562,9 +562,9 @@ export function registerConnectionActionsRoutes(): void {
               redirects: parseRedirects(await readJsonObject(c)),
             });
             if (!connectUrl) return c.json({ error: 'This MCP server has no one-click sign-in' }, 409);
-            return c.json({ app: connection.connectorAlias, connectUrl });
+            return c.json({ app: connection.connectorAlias, connectUrl }, 200);
           }
-          return c.json({ connected: (await oauth2ConnectionStatus(connectionId)).status === 'active' });
+          return c.json({ connected: (await oauth2ConnectionStatus(connectionId)).status === 'active' }, 200);
         }
         // Provider-neutral, like the connector-scoped route and the connect-link
         // intake. This was Pipedream-only, so a Composio connector's labelled
@@ -590,7 +590,7 @@ export function registerConnectionActionsRoutes(): void {
               ),
             );
           }
-          return c.json(await finalizeComposioConnect(projectId, connectionId, connection, app, loaded.userId));
+          return c.json(await finalizeComposioConnect(projectId, connectionId, connection, app, loaded.userId), 200);
         }
         if (!pipedreamConfigured()) {
           return c.json({ error: 'pipedream not configured' }, 501);

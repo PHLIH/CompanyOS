@@ -58,6 +58,7 @@ import { ImagesUnsupportedBar, ModelConnectionBar } from '../models/model-connec
 import { type ModelDefaultControls } from '../models/model-selector';
 import { useModelConnectionGate } from '../models/use-model-connection-gate';
 import { NO_AGENT_ACCESS_HINT, NO_AGENT_ACCESS_LABEL } from './composer-agent-access';
+import { resolveProgramAgent } from './agent-selector';
 import { useComposerDropZone } from './composer-drop-zone';
 import type { DraftScope, StoredDraft } from './draft/composer-draft';
 import { finishedDraftUploads, keepUnsentUploadFile, restoreDraftUploads } from './draft/draft-uploads';
@@ -1403,8 +1404,11 @@ function ComposerImpl(props: SessionChatInputProps) {
   const availableSelectedModel = entitlementsPending
     ? selectedModel
     : resolveAvailableSelectedModel(selectedModel, isSelectableModel);
+  // A program agent (`run`) runs its command, never a model: no model is needed to send.
+  const programAgent = resolveProgramAgent(primaryAgents, selectedAgent);
+  const needsModel = modelRequired && !programAgent;
   const modelUnavailable = isModelRequiredButUnavailable({
-    modelRequired,
+    modelRequired: needsModel,
     selectedModel: availableSelectedModel,
     lockForQuestion,
     // The same two "not in yet" flags `noModelsConnected` below reads. Without
@@ -1415,7 +1419,7 @@ function ComposerImpl(props: SessionChatInputProps) {
     entitlementsPending,
   });
   const noModelsConnected =
-    modelRequired &&
+    needsModel &&
     !lockForQuestion &&
     !modelsLoading &&
     !entitlementsPending &&

@@ -53,6 +53,9 @@ import { log, setLoggerUserId } from '@/lib/logger';
 import { analytics } from '@/lib/analytics';
 import { queryCachePersistence } from '@/lib/query/query-cache';
 import { releaseSavedCopies } from '@/lib/session/saved-copy-registry';
+import { settleDictationDraftWrites } from '@/stores/composer-draft-store';
+import { releaseDictation } from '@/lib/session/dictation-lifecycle';
+import { removeAllClips } from '@/lib/session/dictation-clips';
 
 /**
  * Sign-out: reset the in-memory stores that hold the previous user's data.
@@ -974,6 +977,10 @@ export function useAuth() {
       // query client clear below would otherwise schedule one more write.
       await queryCachePersistence.release();
       await releaseSavedCopies();
+      if (authState.user?.id) await releaseDictation(authState.user.id);
+      await settleDictationDraftWrites();
+      // Every kept clip goes: an ended login has already set `user` to null here.
+      await removeAllClips();
 
       // Delete this device's push token row while the auth token still works.
       // Bounded (3 s) and never throws: sign-out does not wait on it failing.
@@ -1004,7 +1011,7 @@ export function useAuth() {
       setIsSigningOut(false);
       return { success: true };
     }
-  }, [queryClient, isSigningOut]);
+  }, [queryClient, isSigningOut, authState.user?.id]);
 
   /** Enterprise SSO for the email's domain (self-hosted instances; see app/auth/email.tsx). */
   const signInWithSSO = useCallback(

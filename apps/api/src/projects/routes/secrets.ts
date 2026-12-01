@@ -150,7 +150,7 @@ export function registerSecretsRoutes(): void {
           ...errors(404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const started = performance.now();
     const stages: Record<string, number> = {};
@@ -356,11 +356,11 @@ export function registerSecretsRoutes(): void {
           },
         },
       responses: {
-          200: json(SecretWriteResultSchema, 'The created secret'),
-          ...errors(400, 404, 409),
+          200: json(SecretWriteResultSchema.or(z.object({ identifier: z.string(), name: z.string(), strategy: z.string(), consumer: z.string(), configured: z.boolean(), stored_in: z.string(), secret_resource_id: z.string(), provider_id: z.string(), delivery_sync: z.null(), verification: z.object({}).passthrough().nullable() })), 'The created secret'),
+          ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const body = await readJsonObject(c);
     const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -381,7 +381,7 @@ export function registerSecretsRoutes(): void {
     // a name the gateway reads.
     // A write with no consumer to an existing provider key row (the web
     // secrets manager, an agent) is the same provider key write.
-    const redirectProviderKey = async (): Promise<Response | null> => {
+    const redirectProviderKey = async () => {
       if (sharedWith.value && sharedWith.value.length > 0) {
         return c.json({
           error: 'A provider key is shared from Models → Providers, not with shared_with.',
@@ -660,7 +660,7 @@ export function registerSecretsRoutes(): void {
           ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const identifier = c.req.param('name')?.trim();
     const loaded = await loadProjectForUser(c, projectId, 'read');

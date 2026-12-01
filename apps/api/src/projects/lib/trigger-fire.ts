@@ -19,6 +19,7 @@ import { accountMemberRow } from '../../iam/membership-read';
 import type { TriggerFireSource } from './trigger-webhook-auth';
 import { claimTriggerCreate, releaseTriggerCreate, triggerCreateKey } from './trigger-create-claim';
 import { triggerModelRefusal } from './trigger-model-gate';
+import { programAgentsOn } from '../agents/program';
 import { pauseTriggerOnAccountRefusal } from './trigger-setup-pause';
 import { alertTriggerAutoPaused, alertTriggerThrottled, clearTriggerAlert } from './trigger-alerts';
 import { autoPauseTrigger, readTriggerAutoPause, triggerAutoPauseReason, triggerRunCapVerdict, reserveTriggerRun } from './trigger-run-caps';
@@ -803,7 +804,11 @@ async function createGitTriggerSession(
   // the chat composer gates on: zero enabled models = nothing to run. Only
   // the fresh-create path gates — reminders and re-prompts of an existing
   // session keep their semantics.
-  const refusal = await triggerModelRefusal({ projectId: project.projectId, accountId: project.accountId, actor });
+  // A program agent never calls a model (agents/program.ts).
+  const refusal =
+    spec.runsProgram && programAgentsOn(project.metadata)
+      ? null
+      : await triggerModelRefusal({ projectId: project.projectId, accountId: project.accountId, actor });
   if (refusal) return { status: 'failed', error: refusal, errorCode: 'no_usable_model' };
   const sessionResult = await createSession({
     source: `trigger:${source}`,

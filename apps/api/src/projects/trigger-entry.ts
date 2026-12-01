@@ -12,6 +12,7 @@ import {
   parseTriggerFilter,
 } from '@kortix/manifest-schema';
 import { isPlainObject } from '../shared/json';
+import { agentRunCommand } from './agents/program';
 import type { GitBackedProject } from './git';
 import { MANIFEST_FILENAME, readManifest, runtimeManifest } from './manifest-io';
 import { validateTriggerCron, validateTriggerTimezone } from './trigger-schedule';
@@ -243,11 +244,7 @@ interface ProgramAgents {
 
 function programAgentsOf(manifest: ParsedManifest): ProgramAgents {
   const agents = isPlainObject(manifest.raw.agents) ? (manifest.raw.agents as Record<string, unknown>) : {};
-  const names = new Set(
-    Object.entries(agents).flatMap(([name, block]) =>
-      isPlainObject(block) && typeof (block as { run?: unknown }).run === 'string' && ((block as { run: string }).run).trim() ? [name] : [],
-    ),
-  );
+  const names = new Set(Object.entries(agents).flatMap(([name, block]) => (agentRunCommand(block) ? [name] : [])));
   const raw = manifest.raw.default_agent;
   return { names, defaultAgent: typeof raw === 'string' && raw.trim() ? raw.trim() : null };
 }
@@ -679,6 +676,7 @@ function parseTriggerEntry(
     name,
     agent,
     model,
+    ...(runsProgram ? { runsProgram: true as const } : {}),
     enabled,
     promptTemplate: prompt,
     ...(readers && 'readers' in readers ? { sessionReaders: readers.readers } : {}),

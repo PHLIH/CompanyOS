@@ -263,6 +263,17 @@ export interface SandboxExecOptions {
   timeoutMs: number;
 }
 
+/**
+ * `discardMemory`: keep only the disk, so the next start cold-boots. For a box
+ * whose memory is the problem (a daemon starved by runaway processes): a
+ * memory image would bring the same state back on every start (prod
+ * 2026-11-28, three starts). Platinum honors it (`POST /stop {"memory":"discard"}`);
+ * a provider without the option stops as before.
+ */
+export interface SandboxStopOptions {
+  discardMemory?: boolean;
+}
+
 export interface SandboxStartOptions {
   /**
    * Called while start() waits on provider-side work that legitimately
@@ -339,7 +350,7 @@ export interface SandboxProvider {
    * Null when the provider does not report them.
    */
   getBlockedConnections?(externalId: string): Promise<BlockedConnection[] | null>;
-  stop(externalId: string): Promise<void>;
+  stop(externalId: string, opts?: SandboxStopOptions): Promise<void>;
   remove(externalId: string): Promise<void>;
   getStatus(externalId: string): Promise<SandboxStatus>;
   /**

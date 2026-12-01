@@ -94,6 +94,8 @@ export interface TurnEndContext {
  * returns the 403 wall each kind used to hand-write, or null when the caller
  * presented the sandbox credential.
  */
+export function requireSandboxCredential(c: RelayResponder, authenticatedSandboxId: null, kind: string): Response;
+export function requireSandboxCredential(c: RelayResponder, authenticatedSandboxId: string | null, kind: string): Response | null;
 export function requireSandboxCredential(
   c: RelayResponder,
   authenticatedSandboxId: string | null,
@@ -167,9 +169,9 @@ export async function abandonTurn(
   c: RelayResponder,
   body: TurnStreamBody,
   authenticatedSandboxId: string | null,
-): Promise<Response | null> {
+): Promise<Response> {
   if (!authenticatedSandboxId) {
-    return requireSandboxCredential(c, authenticatedSandboxId, 'turn_abandoned');
+    return requireSandboxCredential(c, null, 'turn_abandoned');
   }
   const turnToken = body.turn_token?.trim();
   if (!turnToken) return c.json({ error: 'turn_token is required' }, 400);
@@ -186,9 +188,9 @@ export async function acceptTurn(
   c: RelayResponder,
   body: TurnStreamBody,
   authenticatedSandboxId: string | null,
-): Promise<Response | null> {
+): Promise<Response> {
   if (!authenticatedSandboxId) {
-    return requireSandboxCredential(c, authenticatedSandboxId, 'turn_accepted');
+    return requireSandboxCredential(c, null, 'turn_accepted');
   }
   const turnToken = body.turn_token?.trim();
   const runtimeSessionId = body.runtime_session_id?.trim();
@@ -218,9 +220,9 @@ export async function beginTurn(
   c: RelayResponder,
   body: TurnStreamBody,
   authenticatedSandboxId: string | null,
-): Promise<Response | null> {
+): Promise<Response> {
   if (!authenticatedSandboxId) {
-    return requireSandboxCredential(c, authenticatedSandboxId, 'turn_begin');
+    return requireSandboxCredential(c, null, 'turn_begin');
   }
   const runtimeSessionId = body.runtime_session_id?.trim();
   const messageId = body.turn_message_id?.trim();
@@ -497,7 +499,7 @@ async function publishTurnEnd(
   }
   // The turn's last assistant text (kortixd sends it on `end`): the reply a
   // chat thread gets when the agent ran no `slack send` of its own.
-  const finalText = status === 'idle' && typeof body.text === 'string' ? body.text : undefined;
+  const finalText = status === 'idle' && typeof body.text === 'string' ? relayAnswerText(body.text) || undefined : undefined;
   const turnMessageId = typeof body.turn_message_id === 'string' && body.turn_message_id ? body.turn_message_id : null;
   // A turn no Slack message started (a colleague's report) answers the thread
   // when its prompt's source says the platform started it for that thread.
@@ -662,9 +664,9 @@ export async function readSteer(
   body: TurnStreamBody,
   sessionId: string,
   authenticatedSandboxId: string | null,
-): Promise<Response | null> {
+): Promise<Response> {
   if (!authenticatedSandboxId) {
-    return requireSandboxCredential(c, authenticatedSandboxId, 'steer_read');
+    return requireSandboxCredential(c, null, 'steer_read');
   }
   const messageId = body.turn_message_id?.trim();
   if (!messageId) return c.json({ error: 'turn_message_id is required' }, 400);
@@ -681,9 +683,9 @@ export async function dropSteer(
   body: TurnStreamBody,
   sessionId: string,
   authenticatedSandboxId: string | null,
-): Promise<Response | null> {
+): Promise<Response> {
   if (!authenticatedSandboxId) {
-    return requireSandboxCredential(c, authenticatedSandboxId, 'steer_dropped');
+    return requireSandboxCredential(c, null, 'steer_dropped');
   }
   const messageId = body.turn_message_id?.trim();
   if (!messageId) return c.json({ error: 'turn_message_id is required' }, 400);

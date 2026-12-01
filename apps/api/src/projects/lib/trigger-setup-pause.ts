@@ -31,8 +31,9 @@
  * it back. A manual fire is never held: a person who fires it sees the 402.
  */
 import { projectTriggerRuntime } from '@kortix/db';
-import { and, eq, isNotNull, like, or } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, like, or } from 'drizzle-orm';
 import { checkBillingAdmission } from '../../billing/services/billing-gate';
+import { projectFeatureFlagEnabled } from '../../feature-flags/for-project';
 import { logger } from '../../lib/logger';
 import { db } from '../../shared/db';
 import { errorMessage } from '../../shared/error-message';
@@ -119,10 +120,17 @@ export async function gateTriggerSetup(input: {
   specs: readonly GitTriggerSpec[];
   now?: Date;
 }): Promise<string | null> {
-  const on = input.specs.filter(startsSession);
-  if (on.length === 0) return null;
   const now = input.now ?? new Date();
+  let on = input.specs.filter(startsSession);
   try {
+    // A program agent's trigger needs no model: it never pauses for one, and a
+    // pause it got before (or with the flag off) ends now.
+    const programs = on.filter((spec) => spec.runsProgram);
+    if (programs.length > 0 && (await projectFeatureFlagEnabled(input.projectId, 'program_agents'))) {
+      await resumeModelPauses(input.projectId, programs.map((spec) => spec.slug), now);
+      on = on.filter((spec) => !spec.runsProgram);
+    }
+    if (on.length === 0) return null;
     const actor = await resolveProjectAutomationActor(input.accountId);
     if (!actor) return null;
     const refusal = await triggerModelRefusal({ projectId: input.projectId, accountId: input.accountId, actor });
@@ -136,6 +144,24 @@ export async function gateTriggerSetup(input: {
   } catch (err) {
     logger.warn('[trigger-setup-pause] save check failed', { project_id: input.projectId, error: errorMessage(err) });
     return null;
+  }
+}
+
+/** End the no-model pause of these triggers; another cause's pause stays. */
+async function resumeModelPauses(projectId: string, slugs: readonly string[], now: Date): Promise<void> {
+  const resumed = await db
+    .update(projectTriggerRuntime)
+    .set({ autoPausedAt: null, autoPausedReason: null, autoPauseResumedAt: now, updatedAt: now })
+    .where(
+      and(
+        eq(projectTriggerRuntime.projectId, projectId),
+        inArray(projectTriggerRuntime.slug, [...slugs]),
+        like(projectTriggerRuntime.autoPausedReason, `${PREFIX.no_usable_model}%`),
+      ),
+    )
+    .returning({ slug: projectTriggerRuntime.slug });
+  for (const { slug } of resumed) {
+    logger.info('[trigger-setup-pause] trigger resumed: a program agent needs no model', { project_id: projectId, slug });
   }
 }
 

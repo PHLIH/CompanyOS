@@ -145,6 +145,18 @@ describe('agents — `agents:` map', () => {
     });
   });
 
+  test('a program agent carries its trimmed `run`; a model agent carries none', () => {
+    const { specs, errors } = parseAgents(`
+  janitor:
+    run: "  node janitor.js  "
+  writer:
+    prompt: Write.
+`);
+    expect(errors).toEqual([]);
+    expect(specs.find((spec) => spec.name === 'janitor')?.run).toBe('node janitor.js');
+    expect(specs.find((spec) => spec.name === 'writer')?.run).toBeUndefined();
+  });
+
   test('connectors/kortix_permissions/secrets lists resolve via resolveGrantSet; `secrets` maps onto AgentSpec.env', () => {
     const { specs, errors } = parseAgents(`
   support:

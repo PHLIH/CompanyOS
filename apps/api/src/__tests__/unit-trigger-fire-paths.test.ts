@@ -1498,6 +1498,40 @@ describe('git-backed triggers — runtime fire paths', () => {
     ]);
   });
 
+  test('a webhook fire on a program agent with no usable model answers 202 and spawns the session; with program_agents off it is 402', async () => {
+    catalogFixture = { models: {}, modelOverrides: {}, defaultModel: undefined, usingDefaults: true };
+    const hook = webhookEntry({ slug: 'hook', name: 'Hook', secretEnv: 'HOOK_SECRET', agent: 'runner', prompt: 'New {{ body.action }}' });
+    repoFiles.set(MANIFEST_PATH, `${MANIFEST_PREAMBLE}agents:\n  runner:\n    run: "echo program-ran"\ntriggers:\n${hook}\n`);
+    secretValues.set('HOOK_SECRET', 'shhh');
+    const fire = (deliveryId: string) => {
+      const rawBody = JSON.stringify({ action: 'opened' });
+      const stamp = webhookTimestamp();
+      return createApp().request(`/v1/webhooks/projects/${PROJECT_ID}/hook`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Kortix-Timestamp': stamp,
+          'X-Kortix-Signature': sign(rawBody, stamp, 'shhh'),
+          'X-Kortix-Delivery-Id': deliveryId,
+        },
+        body: rawBody,
+      });
+    };
+
+    projectRow.metadata = { experimental: { llm_gateway: true } };
+    const off = await fire('program-off-1');
+    expect(off.status).toBe(402);
+    expect(await off.json()).toMatchObject({ code: 'no_usable_model' });
+    expect(sessionRows).toHaveLength(0);
+
+    projectRow.metadata = { experimental: { llm_gateway: true, program_agents: true } };
+    const on = await fire('program-on-1');
+    expect(on.status).toBe(202);
+    expect(await on.json()).toMatchObject({ status: 'fired' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sessionRows).toHaveLength(1);
+  });
+
   test('the same webhook fire with one enabled model answers 202 and spawns the session (KRTX-1505)', async () => {
     projectRow.metadata = { experimental: { llm_gateway: true } };
     seedManifest(webhookEntry({ slug: 'hook', name: 'Hook', secretEnv: 'HOOK_SECRET', prompt: 'New {{ body.action }}' }));

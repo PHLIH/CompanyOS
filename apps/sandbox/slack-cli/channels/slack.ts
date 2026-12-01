@@ -698,16 +698,21 @@ Commands:
   download     (--url, --out)
   manifest     (--url, --project-id, [--name])
 
-Block Kit (rich messages):
-  --blocks '[{"type":"header","text":{"type":"plain_text","text":"Hi"}},
-              {"type":"section","text":{"type":"mrkdwn","text":"*bold* + _italic_"}},
-              {"type":"divider"},
-              {"type":"actions","elements":[{"type":"button","text":{"type":"plain_text","text":"OK"},"action_id":"ok"}]}]'
-  --blocks-file message.json    # read JSON from a file
+Formatting the answer:
+  send "<markdown>" renders as native Block Kit: headings, lists, one table,
+  code, quotes, dividers. Write Markdown; do not hand-build blocks for prose.
+
+Block Kit (cards, carousels, charts, data tables, buttons only):
+  send --text "<the answer in one line>" --blocks-file answer.json
+  --blocks '<json array>'       # inline JSON
+  --blocks-file answer.json     # read JSON from a file
   --blocks -                    # read JSON from stdin
-  Design visually + copy JSON from: https://app.slack.com/block-kit-builder
-  --text is always sent as the notification fallback; if omitted, the first
-  section/header text is used.
+  {"type":"markdown","text":"..."} blocks render like a Markdown answer.
+  --text is the notification line and the fallback when Slack rejects the
+  blocks: put the real answer in it, never "Done.".
+  Check the shape (no token): curl -s https://slack.com/api/blocks.validate \\
+    --data-urlencode "blocks@answer.json"
+  Validated patterns: the kortix-slack skill, references/block-kit-patterns.md
 `);
       break;
   }

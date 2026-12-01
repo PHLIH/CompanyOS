@@ -298,10 +298,8 @@ message of step 3.
 2. **The other repositories.** \`gh repo list <owner> --limit 100 --json name,description,pushedAt,isArchived\`
    for the owner of this repository's origin, plus the repositories this one
    names (submodules, workflow \`uses:\` of the same owner, links in the docs).
-   Note the ones pushed in the last 90 days and what each one is. Then name
-   the shape: one repository (a monorepo is one: several apps, one
-   repository), or one product over several repositories (a web app, an API,
-   services, each in its own). The shape decides where Kortix lives (step 3).
+   Note the ones pushed in the last 90 days and what each one is, and which
+   ones hold the product's code: the agents reach each of them on GitHub.
    Check the person's rights on each code repository:
    \`gh api repos/<owner>/<repo> --jq .permissions\`. \`onboard\` creates the
    GitHub webhooks with their \`gh\`, which needs \`admin\`. Without it, say so on
@@ -411,24 +409,13 @@ The questions:
      already runs another, adding it here moves it. Say so in the question;
   6. the models: the person's Claude plan, their ChatGPT plan, or an API
      key; the reviewer on the strongest model;
-  7. where Kortix lives, from the shape you named in step 2, with the
-     workspace name:
-     a) this repository (recommended for one repository or a monorepo):
-        \`kortix.yaml\`, \`agents/\` and \`skills/\` go next to the code, the
-        workspace runs on this GitHub repository, and the team's own skills
-        and agents are reused where they are. Ask how the files land: a
-        commit on the default branch (recommended when the team pushes
-        there) or a pull request they merge;
-     b) a new repository Kortix hosts (recommended for a product over
-        several repositories): the agents reach each code repository on
-        GitHub;
-  8. the template's questions from step 2;
-  9. a repository rule that conflicts with the agents: which one wins;
-  10. the task for the real run in step 7, from what you found.
+  7. the template's questions from step 2;
+  8. a repository rule that conflicts with the agents: which one wins;
+  9. the task for the real run in step 7, from what you found.
 - **More than 8:** keep the 8 with the largest effect. Put every other
   decision, with the answer you will use, on the \`Defaults:\` line: the env
   names to upload (every \`local\` name the app reads; never a \`remote\` or
-  \`prod\` one), the sandbox size with its cost ("4 vCPU, 8 GB, 30 GB disk:
+  \`prod\` one), the workspace name, the sandbox size with its cost ("4 vCPU, 8 GB, 30 GB disk:
   about $${sandboxHourlyUsd(4, 8).toFixed(2)} an hour while a session runs"), the Kortix
   rule in \`AGENTS.md\` (default: add it).
 - **A gap is a question only when a chosen source needs it.** An
@@ -455,15 +442,28 @@ After the reply:
 
 ## 4. Write the configuration
 
-Where you work follows the step 3 answer "where Kortix lives".
+Kortix lives in a new repository that Kortix hosts, never in the person's
+GitHub repository. A workspace on their repository needs the Kortix GitHub App
+installed on its owner, and only an owner of that organization can install
+it. The code stays where it is; the agents reach each code repository on
+GitHub.
 
-**In this repository** (one repository or a monorepo). The configuration goes
-next to the code, at the repository root (a monorepo's root, never one app's
-folder), and the workspace runs on this GitHub repository: every session
-starts from it. Work in this repository on its default branch. When the person
-has uncommitted work here, never commit, stash or discard it: work in
-\`git worktree add ../<repo>-kortix <default branch>\` instead. Reuse what the
-repository has, where it is, and never copy or move it:
+Work in a folder beside this one: \`kortix workspaces clone <workspace_id>
+../<repo>-kortix\` when the plan shows the workspace, else a new folder
+\`../<repo>-kortix\` with \`git init\` and no \`origin\` remote: \`onboard\`
+creates the Kortix-hosted repository from it (step 6). Run every later
+\`kortix\` command there. Copy the skills you found in step 2 into
+\`skills/<name>/\` there, so the agents have them too. A template:
+\`kortix templates add <id> --repo <owner/repo> --branch <default branch>
+--json\`, with the main code repository named.
+
+**The one exception: the workspace exists already.** When the prompt says
+the workspace reads \`kortix.yaml\` from a repository on a branch, it runs on
+that repository: push the setup there and create no other. Work in that
+repository on that branch. When the person has uncommitted work there, never
+commit, stash or discard it: work in \`git worktree add ../<repo>-kortix
+<branch>\` instead. Reuse what the repository has, where it is, and never copy
+or move it:
 
 - each skill folder you found in step 2, by its path:
   \`skills: { <name>: .claude/skills/<name> }\`. The folder's last segment is
@@ -473,21 +473,12 @@ repository has, where it is, and never copy or move it:
   ignored, so give the agent its own \`tools\` and \`model\`);
 - the root \`AGENTS.md\` (else \`CLAUDE.md\`): every session reads it as it is.
 
-A template: \`kortix templates add <id> --json\` (the repository and branch come
-from \`origin\`). It refuses a file that exists and differs: rename the
-template's file, never overwrite the team's.
+A template there: \`kortix templates add <id> --json\` (the repository and
+branch come from \`origin\`). It refuses a file that exists and differs: rename
+the template's file, never overwrite the team's.
 
-**In a new repository** (a product over several repositories). Work in a
-folder beside this one: \`kortix workspaces clone <workspace_id>
-../<repo>-kortix\` when the plan shows the workspace, else a new folder with
-\`git init\`. Run every later \`kortix\` command there. The code stays where it
-is; the agents reach each code repository on GitHub. Copy the skills you found
-into \`skills/<name>/\` there, so the agents have them too. A template:
-\`kortix templates add <id> --repo <owner/repo> --branch <default branch>
---json\`, with the main code repository named.
-
-Both use the layout of every workspace repository: \`kortix.yaml\` at the root,
-each agent's prompt in \`agents/<name>.md\` (or the file it already has), each
+Either way, use the layout of every workspace repository: \`kortix.yaml\` at
+the root, each agent's prompt in \`agents/<name>.md\` (or the file it already has), each
 skill in \`skills/<name>/\` (or the folder it already has). A template adds
 \`<id>.yaml\` (which \`kortix.yaml\` imports) and its settings JSON at the root.
 Never write a \`.kortix/\` folder: it holds only the CLI's local state.
@@ -524,9 +515,10 @@ room it never uses. Step 7 measures the real need.
 
 Write the \`dev-environment\` skill in \`skills/dev-environment/\` (or the folder
 the team's own has). It starts with how a session gets the code, because a
-session's \`/workspace\` starts empty: in this repository, \`kortix workspaces
-clone\` (the workspace repository is the code); in a new repository, the
-GitHub clone with the token the template names. Then the install, start and
+session's \`/workspace\` starts empty: the GitHub clone of each code
+repository with the token the template names (on a workspace that exists
+already on the code repository, \`kortix workspaces clone\`: the workspace
+repository is the code). Then the install, start and
 test commands. A loop that works on the code clones it from GitHub with the
 GitHub token its template names (\`FACTORY_GITHUB_TOKEN\` for the Software
 Factory), so that token is a required secret. Then:
@@ -545,18 +537,16 @@ Fix every error and warning in the files you wrote. Two rules save a round:
   labels there, and an event from any other repository never starts a run.
 
 Commit the Kortix files before step 6: \`onboard\` refuses any other
-uncommitted change, and the workspace reads the default branch. In this
-repository, the step 3 answer decides how they land:
+uncommitted change, and the workspace reads the default branch. Commit only
+the Kortix files on the default branch; \`onboard\` pushes it.
 
-- **A commit:** commit only the Kortix files on the default branch. \`onboard\`
-  pushes it. A protected branch refuses the push: say so in one line and
-  open a pull request instead.
-- **A pull request:** \`git switch -c kortix/setup\`, commit, push,
-  \`gh pr create\`. When the person has merged it, switch to the default
-  branch, pull, and go on. Never point the workspace at \`kortix/setup\` to
-  start before the merge: many repositories delete a merged branch
-  (\`delete_branch_on_merge\`), and the workspace would then read a branch
-  that no longer exists.
+On a workspace that exists already, a protected branch can refuse the push:
+say so in one line and open a pull request instead: \`git switch -c
+kortix/setup\`, commit, push, \`gh pr create\`. When the person has merged it,
+switch to the default branch, pull, and go on. Never point the workspace at
+\`kortix/setup\` to start before the merge: many repositories delete a merged
+branch (\`delete_branch_on_merge\`), and the workspace would then read a
+branch that no longer exists.
 
 ## 5. Connect the models
 
@@ -621,8 +611,10 @@ other hook with the command \`kortix doctor --loops\` prints.
 A source that is off needs nothing: a disabled Slack trigger asks for no Slack
 connection.
 
-In this repository, \`ship\` links the workspace to it through the Kortix GitHub
-App. The first run asks for the App's install on this repository: a
+\`ship\` creates the workspace and its Kortix-hosted repository from the folder
+of step 4 and pushes it there: no GitHub App install. On a workspace that
+exists already on the person's repository, \`ship\` reaches it through the
+Kortix GitHub App, and a run can ask for the App's install: a
 \`github_app_install\` action with its link.
 
 Exit 0 is done and green. Exit 4: steps are left. A \`user_action\` the page
@@ -721,12 +713,13 @@ ${agentBlock(target)}
   skills (never committed). An \`AGENTS.md\` the repository already has is
   kept: it gets one marked Kortix section at the end. A code repository
   without \`kortix.yaml\` gets the MCP server and the rule below, nothing else.
-- Unless the person said no in step 3, add this rule to the repository's \`AGENTS.md\` (and
-  \`CLAUDE.md\` when it exists): "This repository runs Kortix loops, defined
-  in \`kortix.yaml\`. To reach an outside tool, use the Kortix connectors
-  (\`kortix connectors\` or the Kortix MCP server) before any local
-  credential. To add or change a loop, edit \`kortix.yaml\`, run \`kortix
-  validate\`, then \`kortix ship\`."
+- Unless the person said no in step 3, add this rule to the code repository's \`AGENTS.md\` (and
+  \`CLAUDE.md\` when it exists): "Kortix loops work on this repository. They
+  are defined in \`kortix.yaml\` in the Kortix workspace repository
+  (\`kortix workspaces clone <workspace_id>\`). To reach an outside tool, use
+  the Kortix connectors (\`kortix connectors\` or the Kortix MCP server)
+  before any local credential. To add or change a loop, edit that
+  \`kortix.yaml\`, run \`kortix validate\`, then \`kortix ship\` there."
 - Use the CLI for setup and scripts, the MCP server in conversation. Both
   reach the same workspace.
 
