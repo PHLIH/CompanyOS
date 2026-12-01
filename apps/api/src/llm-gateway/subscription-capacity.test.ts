@@ -40,3 +40,24 @@ test('raw malformed evidence holds routing instead of authorizing Sol; valid exh
   else expect(select()).toMatchObject({model:'codex/gpt-6.1-sol', reason:'claude-exhausted'});
  }
 });
+
+test('raw utilization preserves routing precision at the exhaustion boundary', async () => {
+ const reset = new Date(Date.now() + 3600000).toISOString();
+ for (const name of ['five_hour', 'seven_day', 'seven_day_opus']) {
+  for (const utilization of [99.94, 99.95, 99.96, 99.999999, 100]) {
+   const snapshot = await readSubscriptionCapacity(row, async () => Response.json({ [name]: { utilization, resets_at: reset } }));
+   expect(snapshot?.windows[0]?.used_percent).toBe(utilization);
+   expect(selectTriggerCapacityModel({ model: 'claude-agent/opus', fallbacks: ['codex/gpt-6.1-sol'], snapshots: [snapshot], available: ['codex/gpt-6.1-sol'], now: Date.now() }).model)
+    .toBe(utilization < 100 ? 'claude-agent/opus' : 'codex/gpt-6.1-sol');
+  }
+ }
+});
+
+test('extra usage retains precision and display reads retain their existing rounding', async () => {
+ const body = { five_hour: { utilization: 99.96, resets_at: new Date(Date.now() + 3600000).toISOString() }, extra_usage: { is_enabled: true, utilization: 99.96 } };
+ const capacity = await readSubscriptionCapacity(row, async () => Response.json(body));
+ expect(capacity?.windows.map(window => window.used_percent)).toEqual([99.96, 99.96]);
+ expect(capacity?.limited).toBe(false);
+ const { claudeUsageFromBody } = await import('./subscription-usage');
+ expect(claudeUsageFromBody(body)?.windows.map(window => window.used_percent)).toEqual([100, 100]);
+});

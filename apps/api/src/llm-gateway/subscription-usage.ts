@@ -13,7 +13,7 @@
  */
 import { accountSecretResources } from '@kortix/db';
 import { CLAUDE_AGENT_PROVIDER_ID } from '@kortix/api-contract/claude-agent';
-import { byWindowLength, isBlockingWindow, resetIso, usageSnapshot, type SubscriptionUsage, type UsageWindowInput } from '@kortix/llm-gateway';
+import { byWindowLength, isBlockingWindow, resetIso, usageSnapshot, windowId, type SubscriptionUsage, type UsageWindowInput } from '@kortix/llm-gateway';
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from '@hono/zod-openapi';
 import { db } from '../shared/db';
@@ -230,7 +230,7 @@ const CLAUDE_WINDOWS: Record<string, number | null> = { five_hour: 300, seven_da
  * with `utilization` 0–100, and `extra_usage` (`is_enabled`, `utilization`)
  * when the plan pays for usage past its limits.
  */
-export function claudeUsageFromBody(body: unknown, now = Date.now()): SubscriptionUsage | null {
+export function claudeUsageFromBody(body: unknown, now = Date.now(), capacity = false): SubscriptionUsage | null {
   if (!body || typeof body !== 'object') return null;
   const windows: UsageWindowInput[] = [];
   for (const [name, minutes] of Object.entries(CLAUDE_WINDOWS)) {
@@ -248,7 +248,14 @@ export function claudeUsageFromBody(body: unknown, now = Date.now()): Subscripti
   if (extra?.is_enabled === true && typeof extra.utilization === 'number') {
     windows.push({ fallback: 'extra_usage', used_percent: extra.utilization, window_minutes: null, resets_at: null });
   }
-  return withLimit(usageSnapshot(windows.sort(byWindowLength), { limited: false, now, source: 'usage_endpoint' }), false);
+  windows.sort(byWindowLength);
+  // Display snapshots round to tenths. Routing must retain the provider's exact
+  // utilization so a nearly full window never becomes evidence of exhaustion.
+  const usage: SubscriptionUsage | null = capacity && windows.length ? {
+    windows: windows.map(({ fallback, ...window }) => ({ id: windowId(window.window_minutes, fallback), ...window })),
+    limited: false, observed_at: new Date(now).toISOString(), source: 'usage_endpoint',
+  } : usageSnapshot(windows, { limited: false, now, source: 'usage_endpoint' });
+  return withLimit(usage, false);
 }
 
 type UsageRow = Pick<typeof accountSecretResources.$inferSelect,
@@ -289,7 +296,7 @@ async function providerUsage(row: UsageRow, fetchImpl: FetchImpl, capacity = fal
       refreshClaudeAccount(row, headers, fetchImpl),
     ]);
     if (capacity && !claudeCapacityBody.safeParse(body).success) return null;
-    return claudeUsageFromBody(body);
+    return claudeUsageFromBody(body, Date.now(), capacity);
   }
   // Read-only: the stored access token as is. A usage read never refreshes a
   // login and never marks it for reconnection; model calls do both. An expired
