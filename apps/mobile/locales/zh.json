@@ -1405,5 +1405,59 @@
     "askAgentRemove": "移除 {{title}}",
     "askAgentLoadError": "无法附加“{{title}}”。点按重试，或将其移除。",
     "askAgentLoading": "“{{title}}”仍在附加中。请稍后再发送。"
+  },
+  "review": {
+    "risk": {
+      "level": {
+        "none": "无风险",
+        "low": "低风险",
+        "medium": "中风险",
+        "high": "高风险"
+      },
+      "reason": {
+        "governed_manifest": "更改智能体可自行执行或启动的内容",
+        "grant_change": "更改智能体被允许执行的操作",
+        "secret_found": "包含密码或密钥",
+        "scan_incomplete": "Kortix 未能完成安全检查",
+        "steers_agent": "更改智能体的指令",
+        "runs_code": "更改会运行的代码",
+        "config": "更改配置",
+        "special_file": "添加链接或可执行文件",
+        "deletes_files_other": "删除 {{count}} 个文件",
+        "large_other": "大型更改：{{count}} 个文件",
+        "unknown_type": "包含 Kortix 不评级的文件类型"
+      },
+      "blocked": {
+        "conflict_other": "与较新的更改编辑了相同的 {{count}} 个文件",
+        "nothing_to_merge": "已在工作区中",
+        "conflictNoCount": "与较新的更改编辑了相同的文件"
+      }
+    },
+    "undo": "撤销",
+    "reopenFailed": "Kortix 无法重新打开此更改。它仍处于已忽略状态。",
+    "actionFailed": "操作未完成。没有任何更改。",
+    "mergeError": {
+      "conflict_other": "此更改与较新的更改编辑了相同的 {{count}} 个文件。未合并任何内容。",
+      "conflictNoCount": "此更改与较新的更改编辑了相同的文件。未合并任何内容。",
+      "headMoved": "合并期间工作区发生了变化。未合并任何内容。请重试。",
+      "alreadyMerged": "此更改已合并。没有任何更改。",
+      "alreadyDismissed": "此更改已被忽略。未合并任何内容。",
+      "notOpen": "此更改已不再打开。未合并任何内容。",
+      "nothingToMerge": "此更改已在工作区中。没有任何更改。",
+      "headGone": "智能体的此更改副本已不存在。未合并任何内容。",
+      "secret": "此更改包含密码或密钥。未合并任何内容。",
+      "manifestInvalid": "此更改会破坏 kortix.yaml。未合并任何内容。",
+      "governanceUnverified": "Kortix 无法检查此更改允许智能体做什么。未合并任何内容。",
+      "selfMerge": "智能体不能合并自己的更改。未合并任何内容。",
+      "repoDisconnected": "工作区的仓库已断开连接。未合并任何内容。",
+      "pushRejected": "仓库托管方拒绝了此更改。未合并任何内容。",
+      "gitUnavailable": "Kortix 无法连接到仓库。未合并任何内容。请重试。",
+      "failed": "合并失败。未合并任何内容。",
+      "riskNotLow": "此更改已不再是低风险。未合并任何内容。",
+      "forbidden": "你没有在此合并的权限。未合并任何内容。",
+      "unknown": "合并未完成。请刷新查看是否已生效。"
+    },
+    "dismissed": "已忽略更改请求 #{{number}}",
+    "dismissedNoNumber": "已忽略更改请求"
   }
 }

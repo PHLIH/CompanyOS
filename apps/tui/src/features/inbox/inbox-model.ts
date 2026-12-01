@@ -31,6 +31,7 @@ export const KIND_LABEL: Record<InboxNotificationKind, string> = {
   capture_device_down: 'Capture computer stopped',
   capture_device_recovered: 'Capture computer recording again',
   mention: 'Mentions',
+  review_waiting: 'Changes waiting for review',
   message: 'Message',
 };
 
@@ -42,6 +43,7 @@ const NEEDS_YOU: ReadonlySet<InboxNotificationKind> = new Set([
   'automation_failed',
   'capture_device_down',
   'mention',
+  'review_waiting',
 ]);
 
 /** One-column glyph by kind. Color is for the glyph only; the shape names the kind. */
@@ -56,6 +58,7 @@ const KIND_MARK: Record<InboxNotificationKind, { glyph: string; tone: InboxTone 
   capture_device_down: { glyph: '!', tone: 'bad' },
   capture_device_recovered: { glyph: '✓', tone: 'ok' },
   mention: { glyph: '@', tone: 'busy' },
+  review_waiting: { glyph: '±', tone: 'busy' },
   message: { glyph: '"', tone: 'idle' },
 };
 

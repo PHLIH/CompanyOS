@@ -44,6 +44,7 @@ import { contract, invalidateProjectIdentity, qk } from '@kortix/sdk/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useUiRouter, useUiViewerId } from '../../../providers/ui-provider';
 import { SettingsTabHeader } from '../settings-tab-header';
+import { ReviewAutomationSettings } from './review-automation-settings';
 
 /** Asked for in ONE batched probe. `project.delete` and `project.settings.write` are
  *  separate permissions — see `ProjectSettingsGeneralProps.canDelete`. */
@@ -705,6 +706,8 @@ export function GeneralTab({
           <>
             <SplitNoticeBanner workspaceId={projectId} />
             <GeneralWorkspaceCard project={project} canManage={canEdit} canManageEffort={canEditEffort} />
+            {/* Review automation (flag `review_automation`): the low-risk auto-merge switch. */}
+            <ReviewAutomationSettings projectId={projectId} />
             {slot}
           </>
         ) : undefined

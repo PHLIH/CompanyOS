@@ -34,7 +34,7 @@ describe('labels', () => {
   test('a verdict reads as the action it performs on that kind', () => {
     expect(reviewVerdictLabel('change', 'approve')).toBe('Merge');
     expect(reviewVerdictLabel('change', 'changes')).toBe('Request changes');
-    expect(reviewVerdictLabel('change', 'dismiss')).toBe('Close');
+    expect(reviewVerdictLabel('change', 'dismiss')).toBe('Dismiss');
     expect(reviewVerdictLabel('approval', 'approve')).toBe('Approve');
     expect(reviewVerdictLabel('approval', 'reject')).toBe('Deny');
     expect(reviewVerdictLabel('output', 'approve')).toBe('Approve');
@@ -51,11 +51,12 @@ describe('verdict rules', () => {
   });
 
   test('a verdict that cannot be undone confirms first', () => {
-    // Merging a change, running a connector call, and closing or denying.
+    // Merging a change, and running or denying a connector call.
     expect(verdictNeedsConfirm('change', 'approve')).toBe(true);
     expect(verdictNeedsConfirm('approval', 'approve')).toBe(true);
     expect(verdictNeedsConfirm('approval', 'reject')).toBe(true);
-    expect(verdictNeedsConfirm('change', 'dismiss')).toBe(true);
+    // Dismiss is undone from its toast, not confirmed.
+    expect(verdictNeedsConfirm('change', 'dismiss')).toBe(false);
     expect(verdictNeedsConfirm('output', 'approve')).toBe(false);
     expect(verdictNeedsConfirm('decision', 'answer')).toBe(false);
     expect(verdictNeedsConfirm('output', 'changes')).toBe(false);
@@ -111,7 +112,7 @@ describe('reviewVerdictToast', () => {
   test('a change names its number', () => {
     expect(reviewVerdictToast('change', 'approve', 8)).toBe('Change request #8 merged');
     expect(reviewVerdictToast('change', 'changes', 8)).toBe('Changes requested on #8');
-    expect(reviewVerdictToast('change', 'dismiss', 8)).toBe('Change request #8 closed');
+    expect(reviewVerdictToast('change', 'dismiss', 8)).toBe('Change request #8 dismissed');
     expect(reviewVerdictToast('change', 'approve')).toBe('Change request merged');
   });
 

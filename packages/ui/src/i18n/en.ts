@@ -526,7 +526,16 @@ const catalog = {
       "transferMove": "Move workspace",
       "transferMoveTo": "Move to {name}",
       "transferSuccess": "Workspace transferred",
-      "transferFailed": "Transfer failed"
+      "transferFailed": "Transfer failed",
+      "reviewAutomation": {
+        "title": "Review",
+        "autoMerge": "Merge low-risk changes automatically",
+        "grace": "A change Kortix rates low risk merges {minutes} minutes after it opens or changes, at most 20 a day. Turning this off stops it.",
+        "ruleSetBy": "Rule set by {name}",
+        "stopped": "Turned off by Kortix: the person who set the rule can no longer merge.",
+        "noPermission": "Only people who can merge changes can turn this on or off.",
+        "updateFailed": "Could not save the setting. Try again."
+      }
     },
     "sandbox": {
       "states": {
@@ -880,6 +889,10 @@ const catalog = {
         "sidebar_rail": {
           "name": "Sidebar rail",
           "description": "On desktop, a fixed icon rail sits beside the sidebar: Home, Search and More at the top, Help, Customize and the panel toggle at the bottom. More lists every other page, and a pin on a row puts that page on the rail. With the panel collapsed, hovering Home, Spaces or Customize shows the panel on that list."
+        },
+        "review_automation": {
+          "name": "Review reminders",
+          "description": "People hear about proposed changes that wait for review: on the 2nd working day the person who started the session, on the 5th also the people who can merge. About a week after the last activity, and a day after the last reminder, a change still waiting is dismissed; its work is kept, and Reopen brings it back and starts the wait over. Nothing is ever merged because of its age."
         }
       },
       "channelsSwitch": {
@@ -1720,7 +1733,7 @@ const catalog = {
       "merge": "Merge",
       "merging": "Merging…",
       "moreActions": "More actions",
-      "close": "Close change request",
+      "close": "Dismiss",
       "openInReview": "Open in Review",
       "resolveConflict": "Resolve conflict",
       "open": "Open",
@@ -1728,9 +1741,9 @@ const catalog = {
       "closed": "Closed",
       "conflicts": "{count, plural, one {# conflict} other {# conflicts}}",
       "mergedToast": "Change request #{number} merged",
-      "closedToast": "Change request #{number} closed",
+      "closedToast": "Change request #{number} dismissed",
       "mergeFailed": "Could not merge the change request.",
-      "closeFailed": "Could not close the change request.",
+      "closeFailed": "Could not dismiss the change request.",
       "files": "{count, plural, one {# file} other {# files}}",
       "into": "into {branch}",
       "number": "Change request #{number}",
@@ -1738,7 +1751,9 @@ const catalog = {
       "mergeInto": "Merge into {branch}",
       "readyToMerge": "ready to merge",
       "mergedInto": "Merged into {branch}",
-      "closedNote": "Closed without merging"
+      "closedNote": "Dismissed without merging",
+      "reopenFailed": "Could not restore the change request.",
+      "autoDismissed": "Dismissed automatically after {days, plural, one {# day} other {# days}}"
     }
   },
   "agents": {
@@ -2364,7 +2379,8 @@ const catalog = {
       "automation_recovered": "Recovery alert",
       "capture_device_down": "Capture computer stopped",
       "capture_device_recovered": "Capture computer recording again",
-      "mention": "Mentions"
+      "mention": "Mentions",
+      "review_waiting": "Changes waiting for review"
     },
     "kindDescription": {
       "turn_done": "A turn ends.",
@@ -2376,7 +2392,8 @@ const catalog = {
       "automation_recovered": "A failing trigger or loop works again.",
       "capture_device_down": "A Kortix Capture computer is not recording. Sent to people who manage Capture.",
       "capture_device_recovered": "A Kortix Capture computer that stopped records again.",
-      "mention": "Someone else mentions you or adds you to an item on the calendar."
+      "mention": "Someone else mentions you or adds you to an item on the calendar.",
+      "review_waiting": "Changes wait for your review. At most one message a day."
     },
     "inbox": {
       "title": "Inbox",
@@ -6493,7 +6510,7 @@ const catalog = {
       "dismiss": "Dismiss",
       "undo": "Undo",
       "allowSession": "Allow {tool} for the session",
-      "typeAnswer": "Or type your answer",
+      "typeAnswer": "Type an answer…",
       "answered": "Answer sent",
       "dismissed": "Question dismissed",
       "approved": "Approved",
@@ -6547,6 +6564,53 @@ const catalog = {
       "reasonForbidden": "not allowed",
       "reasonNotFound": "not found",
       "reasonNotBulkActionable": "decide individually"
+    },
+    "reviewRisk": {
+      "filter": "Risk",
+      "any": "Any risk",
+      "level": {
+        "none": "No risk",
+        "low": "Low risk",
+        "medium": "Medium risk",
+        "high": "High risk"
+      },
+      "sectionTitle": "Low risk",
+      "sectionHint": "Ready to merge. Each one only edits documents, data or images.",
+      "mergeAll": "Merge all",
+      "merging": "Merging {done} of {total}",
+      "stop": "Stop",
+      "confirmTitle": "{count, plural, one {Merge # change?} other {Merge # changes?}}",
+      "confirmDescription": "Kortix checks each one again before it merges. A change that is no longer low risk is skipped.",
+      "confirmAction": "{count, plural, one {Merge # change} other {Merge # changes}}",
+      "doneAll": "{count, plural, one {# merged} other {# merged}}",
+      "doneSome": "{merged} merged · {skipped} not merged",
+      "stopped": "Stopped. {merged} merged, {left} not started.",
+      "notMerged": "Not merged: {reason}",
+      "reason": {
+        "governed_manifest": "Changes what an agent may do or start on its own",
+        "grant_change": "Changes what an agent is allowed to do",
+        "secret_found": "Contains a password or key",
+        "scan_incomplete": "Kortix could not finish its safety check",
+        "steers_agent": "Changes an agent's instructions",
+        "runs_code": "Changes code that runs",
+        "config": "Changes configuration",
+        "special_file": "Adds a link or a runnable file",
+        "deletes_files": "{count, plural, one {Deletes # file} other {Deletes # files}}",
+        "large": "Large change: {count, plural, one {# file} other {# files}}",
+        "unknown_type": "Has a file type Kortix does not rate"
+      },
+      "blocked": {
+        "conflict": "{count, plural, one {Edits the same file as a newer change} other {Edits the same # files as a newer change}}",
+        "nothing_to_merge": "Already in the workspace"
+      },
+      "checking": "Checking risk…",
+      "files": "{count, plural, one {# file} other {# files}}",
+      "guidance": {
+        "low": "Safe to merge without reading",
+        "medium": "Read what changed",
+        "high": "Ask someone who knows this area, or open the session"
+      },
+      "notRated": "Not rated yet"
     },
     "approvalWaiting": {
       "byManager": "Waiting for anyone who manages this workspace to approve or deny it.",
@@ -6645,6 +6709,96 @@ const catalog = {
       "cancel": "Cancel",
       "reviews": "Reviews",
       "questions": "Questions"
+    },
+    "mergeFailure": {
+      "nothingMerged": "Nothing was merged.",
+      "nothingUndone": "Nothing was undone.",
+      "stillMerging": "Still merging…",
+      "stillUndoing": "Still undoing…",
+      "stillHint": "Kortix checks the change again in a moment.",
+      "notFinished": "The merge did not finish.",
+      "notFinishedHint": "Open the change and try again.",
+      "conflict": "{count, plural, =0 {This change and a newer one edit the same files.} one {This change and a newer one edit the same file.} other {This change and a newer one edit the same # files.}}",
+      "headMoved": "The agent updated this change after you opened it.",
+      "alreadyInWorkspace": "This change is already in the workspace.",
+      "alreadyMerged": "Someone already merged this change.",
+      "alreadyDismissed": "Someone already dismissed this change.",
+      "headGone": "The work for this change was deleted.",
+      "secret": "{count, plural, =0 {This change contains a password or key.} one {This change contains a password or key in # place.} other {This change contains a password or key in # places.}}",
+      "secretHint": "Kortix does not merge it.",
+      "scanIncomplete": "Kortix could not finish its safety check.",
+      "manifest": "{count, plural, =0 {The workspace configuration in this change has errors.} one {The workspace configuration in this change has # error.} other {The workspace configuration in this change has # errors.}}",
+      "governanceUnverified": "Kortix could not check what this change lets agents do.",
+      "disconnected": "Kortix lost its connection to your repository.",
+      "pushRejected": "Your repository refused the change because of a rule set there.",
+      "unavailable": "The repository did not answer.",
+      "riskNotLow": "Not merged: this change is no longer low risk.",
+      "selfMerge": "An agent cannot merge a change it opened.",
+      "forbidden": "You do not have permission to merge here.",
+      "undoForbidden": "You do not have permission to undo this merge.",
+      "forbiddenHint": "Anyone who manages this workspace can do it.",
+      "generic": "Could not merge this change.",
+      "undoGeneric": "Could not undo the merge.",
+      "reapplyGeneric": "Could not merge this change again.",
+      "notMerged": "This change is not merged.",
+      "alreadyUndone": "Someone already undid this merge.",
+      "notUndone": "This merge is not undone.",
+      "undoConflict": "{count, plural, =0 {Later changes edit the same files.} one {A later change edits the same file.} other {Later changes edit the same # files.}}",
+      "undoNotAttributable": "This change was merged as part of another one.",
+      "undoNotAttributableHint": "Undo the merge of that change instead.",
+      "undoGoverned": "This merge changed the workspace configuration. Kortix cannot undo it yet.",
+      "undoEmpty": "The files are already as they were before this merge.",
+      "personOnly": "Only a person can undo a merge.",
+      "action": {
+        "solveWithAgent": "Solve with agent",
+        "fixWithAgent": "Fix with agent",
+        "askAgent": "Ask the agent to remove it",
+        "reconnect": "Reconnect",
+        "repositorySettings": "Open repository settings",
+        "tryAgain": "Try again",
+        "dismiss": "Dismiss",
+        "open": "Open"
+      }
+    },
+    "reviewUndo": {
+      "undoMerge": "Undo merge",
+      "mergeAgain": "Merge again",
+      "undoing": "Undoing…",
+      "merging": "Merging…",
+      "mergeUndone": "Merge undone",
+      "mergedAsPartOf": "Merged as part of #{number}",
+      "mergedAsPartOfAnother": "Merged as part of another change",
+      "mergedAutomatically": "Merged automatically · rule set by {name}",
+      "confirmTitle": "Undo the merge of #{number}?",
+      "confirmTitleUnnumbered": "Undo this merge?",
+      "confirmDescription": "Undo restores the files. It cannot take back a trigger that already ran.",
+      "undoneToast": "Merge of #{number} undone",
+      "undoneToastUnnumbered": "Merge undone",
+      "mergedAgainToast": "Change #{number} merged again",
+      "mergedAgainToastUnnumbered": "Change merged again",
+      "mergedToastUnnumbered": "Change merged"
+    },
+    "reviewOutcome": {
+      "openPreview": "Open preview",
+      "whatChanged": "What changed",
+      "checked": "What was checked",
+      "reportedByAgent": "Reported by the agent",
+      "review": "Review",
+      "moreActions": "More actions",
+      "openSession": "Open session",
+      "dismiss": "Dismiss",
+      "dismissHint": "Close without merging. You can reopen it.",
+      "status": {
+        "open": "Open",
+        "merged": "Merged",
+        "dismissed": "Dismissed"
+      },
+      "changes": "Changes",
+      "into": "into",
+      "moreFiles": "{count, plural, one {# more file} other {# more files}}",
+      "showChanges": "Show the changes to {name}",
+      "previewFile": "Preview {name}",
+      "position": "{index} of {total}"
     }
   },
   "commandPalette": {

@@ -70,9 +70,13 @@ const VERDICT_LABEL: Record<ReviewVerdict, string> = {
   dismiss: 'Dismiss',
 };
 
-/** A verdict names the action it performs: approving a change merges it. */
+/**
+ * A verdict names the action it performs: approving a change merges it. A
+ * change's dismiss reads Dismiss, as on web: it is undoable (the toast's Undo
+ * reopens it), so it is neither red nor confirmed.
+ */
 const VERDICT_LABEL_BY_KIND: Partial<Record<ReviewItemKind, Partial<Record<ReviewVerdict, string>>>> = {
-  change: { approve: 'Merge', dismiss: 'Close' },
+  change: { approve: 'Merge', dismiss: 'Dismiss' },
   approval: { reject: 'Deny' },
   batch: { approve: 'Approve all' },
 };
@@ -97,7 +101,7 @@ export function reviewVerdictToast(kind: ReviewItemKind, verdict: ReviewVerdict,
   if (kind === 'change') {
     const name = number != null ? `Change request #${number}` : 'Change request';
     if (verdict === 'approve') return `${name} merged`;
-    if (verdict === 'dismiss' || verdict === 'reject') return `${name} closed`;
+    if (verdict === 'dismiss' || verdict === 'reject') return `${name} dismissed`;
     if (verdict === 'changes') return number != null ? `Changes requested on #${number}` : 'Changes requested';
   }
   return VERDICT_TOAST[verdict];
@@ -109,11 +113,12 @@ export function verdictNeedsFeedback(verdict: ReviewVerdict): boolean {
 }
 
 /**
- * A verdict that cannot be undone confirms first: merging or closing a change,
- * and running or denying a connector call.
+ * A verdict that cannot be undone confirms first: merging a change, and
+ * running or denying a connector call. Dismissing a change does not: its
+ * toast carries Undo.
  */
 export function verdictNeedsConfirm(kind: ReviewItemKind, verdict: ReviewVerdict): boolean {
-  if (kind === 'change') return verdict === 'approve' || verdict === 'dismiss';
+  if (kind === 'change') return verdict === 'approve';
   if (kind === 'approval') return verdict === 'approve' || verdict === 'reject';
   return false;
 }

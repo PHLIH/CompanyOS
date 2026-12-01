@@ -302,3 +302,8 @@ export { runQualiloopTurn, QualiloopTurnError } from './qualiloop/turn';
 
 // A session's box onto its agent environment's current `network` (consumed by config-releases/repoint).
 export { applySessionNetworkPolicy } from './lib/session-network-apply';
+
+// Review automation (flag `review_automation`): the reminder and dismiss passes (consumed by worker/jobs/review-*).
+export { runReviewRemindersTick, runReviewStaleDismissTick } from './review-waiting-tick';
+// The low-risk auto-merge pass (consumed by worker/jobs/review-auto-merge).
+export { runReviewAutoMergeTick } from './review-auto-merge-tick';

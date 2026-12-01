@@ -140,6 +140,10 @@ export function bindProjectOperationsReview(projectId: string) {
         P.actReviewItem(projectId, ...a),
       bulkAct: (input: Parameters<typeof P.bulkActReviewItems>[1]) =>
         P.bulkActReviewItems(projectId, input),
+      /** The workspace review policy: reminders, dismissal after N days, the low-risk auto-merge rule. */
+      policy: () => P.getReviewPolicy(projectId),
+      /** Change the review policy. A person only, with `project.gitops.merge`. */
+      updatePolicy: (patch: Parameters<typeof P.updateReviewPolicy>[1]) => P.updateReviewPolicy(projectId, patch),
     },
 
     /** The manager inbox of connector-gated actions awaiting approve/deny (APPROVE / ASK / BLOCK). */

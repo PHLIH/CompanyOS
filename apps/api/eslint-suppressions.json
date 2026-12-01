@@ -325,6 +325,11 @@
       "count": 1
     }
   },
+  "src/channels/core/install-secrets.ts": {
+    "kortix-api/projects-surface": {
+      "count": 1
+    }
+  },
   "src/channels/core/signed-state.ts": {
     "kortix-api/replica-local": {
       "count": 1
@@ -349,11 +354,6 @@
     }
   },
   "src/channels/email/session.ts": {
-    "kortix-api/projects-surface": {
-      "count": 1
-    }
-  },
-  "src/channels/core/install-secrets.ts": {
     "kortix-api/projects-surface": {
       "count": 1
     }
@@ -1794,9 +1794,6 @@
     }
   },
   "src/projects/routes/change-request-actions.ts": {
-    "no-console": {
-      "count": 3
-    },
     "no-restricted-syntax": {
       "count": 3
     }

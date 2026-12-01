@@ -1410,5 +1410,63 @@
     "askAgentRemove": "Rimuovi {{title}}",
     "askAgentLoadError": "Impossibile allegare «{{title}}». Toccalo per riprovare o rimuovilo.",
     "askAgentLoading": "«{{title}}» è ancora in allegato. Invia di nuovo tra un attimo."
+  },
+  "review": {
+    "risk": {
+      "level": {
+        "none": "Nessun rischio",
+        "low": "Rischio basso",
+        "medium": "Rischio medio",
+        "high": "Rischio alto"
+      },
+      "reason": {
+        "governed_manifest": "Cambia ciò che un agente può fare o avviare da solo",
+        "grant_change": "Cambia ciò che un agente è autorizzato a fare",
+        "secret_found": "Contiene una password o una chiave",
+        "scan_incomplete": "Kortix non è riuscito a completare il controllo di sicurezza",
+        "steers_agent": "Cambia le istruzioni di un agente",
+        "runs_code": "Cambia codice che viene eseguito",
+        "config": "Cambia la configurazione",
+        "special_file": "Aggiunge un link o un file eseguibile",
+        "deletes_files_one": "Elimina {{count}} file",
+        "deletes_files_other": "Elimina {{count}} file",
+        "large_one": "Modifica ampia: {{count}} file",
+        "large_other": "Modifica ampia: {{count}} file",
+        "unknown_type": "Contiene un tipo di file che Kortix non valuta"
+      },
+      "blocked": {
+        "conflict_one": "Modifica lo stesso file di una modifica più recente",
+        "conflict_other": "Modifica gli stessi {{count}} file di una modifica più recente",
+        "nothing_to_merge": "Già nel workspace",
+        "conflictNoCount": "Modifica gli stessi file di una modifica più recente"
+      }
+    },
+    "undo": "Annulla",
+    "reopenFailed": "Kortix non è riuscito a riaprire questa modifica. Resta scartata.",
+    "actionFailed": "L'azione non è stata completata. Non è cambiato nulla.",
+    "mergeError": {
+      "conflict_one": "Questa modifica e una più recente modificano lo stesso file. Non è stato unito nulla.",
+      "conflict_other": "Questa modifica e una più recente modificano gli stessi {{count}} file. Non è stato unito nulla.",
+      "conflictNoCount": "Questa modifica e una più recente modificano gli stessi file. Non è stato unito nulla.",
+      "headMoved": "Il workspace è cambiato durante l'unione. Non è stato unito nulla. Riprova.",
+      "alreadyMerged": "Questa modifica è già unita. Non è cambiato nulla.",
+      "alreadyDismissed": "Questa modifica è stata scartata. Non è stato unito nulla.",
+      "notOpen": "Questa modifica non è più aperta. Non è stato unito nulla.",
+      "nothingToMerge": "Questa modifica è già nel workspace. Non è cambiato nulla.",
+      "headGone": "La copia dell'agente di questa modifica non esiste più. Non è stato unito nulla.",
+      "secret": "Questa modifica contiene una password o una chiave. Non è stato unito nulla.",
+      "manifestInvalid": "Questa modifica rende kortix.yaml non valido. Non è stato unito nulla.",
+      "governanceUnverified": "Kortix non è riuscito a verificare cosa questa modifica consente agli agenti. Non è stato unito nulla.",
+      "selfMerge": "Un agente non può unire la propria modifica. Non è stato unito nulla.",
+      "repoDisconnected": "Il repository del workspace è scollegato. Non è stato unito nulla.",
+      "pushRejected": "L'host del repository ha rifiutato la modifica. Non è stato unito nulla.",
+      "gitUnavailable": "Kortix non è riuscito a raggiungere il repository. Non è stato unito nulla. Riprova.",
+      "failed": "L'unione non è riuscita. Non è stato unito nulla.",
+      "riskNotLow": "Questa modifica non è più a rischio basso. Non è stato unito nulla.",
+      "forbidden": "Non hai il permesso di unire qui. Non è stato unito nulla.",
+      "unknown": "L'unione non è stata completata. Aggiorna per vedere se è andata a buon fine."
+    },
+    "dismissed": "Richiesta di modifica #{{number}} scartata",
+    "dismissedNoNumber": "Richiesta di modifica scartata"
   }
 }

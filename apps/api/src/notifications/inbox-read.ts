@@ -10,7 +10,14 @@ import { calendarItems, notifications } from '@kortix/db';
 import type { NotificationKindName } from '@kortix/shared/notification-kinds';
 import { resolveFeatureFlag } from '../feature-flags/registry';
 import { db } from '../shared/db';
-import { loadSessionAccessRows, mayReadProjects, mayReadProjectTriggers, maySeeSessions, type SessionAccessRow } from './access';
+import {
+  loadSessionAccessRows,
+  mayReadProjectChangeRequests,
+  mayReadProjects,
+  mayReadProjectTriggers,
+  maySeeSessions,
+  type SessionAccessRow,
+} from './access';
 import { mfaWithheldAccounts } from './mfa-gate';
 import { inboxStore } from './inbox-store';
 import { resolvedAskNotifications } from './inbox-resolution';
@@ -55,6 +62,24 @@ const isAccountNotification = (kind: string) => kind.startsWith('capture_device_
 
 /** A calendar mention (flag `calendar`): readable while its item exists and the person may open the project. */
 const isCalendarNotification = (row: InboxRowForFilter) => row.kind === 'mention' && Boolean(row.calendarItemId);
+
+/**
+ * Changes waiting for review (flag `review_automation`): one row per person,
+ * project and day, naming no session. Readable while the project's flag is on
+ * and the person may read its change requests (`project.gitops.read`).
+ */
+const isReviewNotification = (row: InboxRowForFilter) => row.kind === 'review_waiting' && row.projectId !== null;
+
+/** The rows' projects whose `review_automation` flag is on. No query when no row is a review row. */
+async function reviewFlagOnProjects(rows: readonly InboxRowForFilter[]): Promise<Set<string>> {
+  const ids = [...new Set(rows.flatMap((row) => (isReviewNotification(row) ? [row.projectId!] : [])))];
+  if (ids.length === 0) return new Set();
+  const found = await db
+    .select({ projectId: projectsView.projectId, experimental: sql<unknown>`${projectsView.metadata}->'experimental'` })
+    .from(projectsView)
+    .where(inArray(projectsView.projectId, ids));
+  return new Set(found.flatMap((row) => (resolveFeatureFlag({ experimental: row.experimental }, 'review_automation') ? [row.projectId] : [])));
+}
 
 /**
  * The calendar rows' items that still exist in a project whose `calendar` flag
@@ -182,9 +207,22 @@ async function visible<T extends InboxRowForFilter>(
     for (const projectId of await mayReadProjects(userId, accountId, [...ids])) calendarReadable.add(`${accountId}:${projectId}`);
   }));
 
+  const reviewFlagOn = await reviewFlagOnProjects(open);
+  const reviewProjects = new Map<string, Set<string>>();
+  for (const row of open) {
+    if (!isReviewNotification(row) || !reviewFlagOn.has(row.projectId!)) continue;
+    const ids = reviewProjects.get(row.accountId) ?? new Set<string>();
+    ids.add(row.projectId!);
+    reviewProjects.set(row.accountId, ids);
+  }
+  const reviewReadable = new Set<string>();
+  await Promise.all([...reviewProjects].map(async ([accountId, ids]) => {
+    for (const projectId of await mayReadProjectChangeRequests(userId, accountId, [...ids])) reviewReadable.add(`${accountId}:${projectId}`);
+  }));
+
   const triggerProjects = new Map<string, Set<string>>();
   for (const row of open) {
-    if (row.sessionId || !row.projectId || isCalendarNotification(row)) continue;
+    if (row.sessionId || !row.projectId || isCalendarNotification(row) || isReviewNotification(row)) continue;
     const ids = triggerProjects.get(row.accountId) ?? new Set<string>();
     ids.add(row.projectId);
     triggerProjects.set(row.accountId, ids);
@@ -198,6 +236,8 @@ async function visible<T extends InboxRowForFilter>(
     isAccountNotification(row.kind) ||
     (isCalendarNotification(row)
       ? liveItems.has(row.calendarItemId!) && calendarReadable.has(`${row.accountId}:${row.projectId}`)
+      : isReviewNotification(row)
+        ? reviewReadable.has(`${row.accountId}:${row.projectId}`)
       : row.sessionId ? seen.has(row.sessionId) : readable.has(`${row.accountId}:${row.projectId}`)),
   );
   return { rows: kept, sessions, projectNames };

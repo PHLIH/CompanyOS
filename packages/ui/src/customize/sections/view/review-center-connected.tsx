@@ -14,14 +14,16 @@ import { useTranslations } from '../../../i18n';
  * prototype.
  */
 
-import { errorToast, infoToast, successToast } from '../../../primitives/toast';
+import { errorToast, infoToast, successToast, undoToast } from '../../../primitives/toast';
 import { useProjectContext } from '../../../files/project/context';
 import { useChangeRequestRecovery } from '../../../files/project/hooks/use-change-request-recovery';
 import {
   useCloseChangeRequest,
   useMergeChangeRequest,
+  useReopenChangeRequest,
   useRequestChangesOnChangeRequest,
 } from '../../../files/project/hooks/use-change-requests';
+import { fetchChangeRequest, performMerge } from '../../../files/project/api/change-requests';
 import { useProjectCans } from '../../../internal/lib/use-project-can';
 import { useSettingsPanelStore } from '../../../internal/stores/settings-panel-store';
 import {
@@ -54,6 +56,12 @@ import {
 } from '../../../workspace/review/review-actions';
 import { AskDeck, DECK_KINDS, deckOrder } from '../../../session/prompts/ask-deck';
 import { ReviewCenter } from '../../../workspace/review/review-center';
+import { readMergeError, isStillMerging } from '../../../workspace/review/merge-failure';
+import {
+  useMergeFeedback,
+  useUndoMerge,
+  waitForChangeRequest,
+} from '../../../workspace/review/merge-feedback';
 import { REVIEW_VERDICT_ANNOUNCED } from '../../../workspace/review/review-reducer';
 
 /**
@@ -63,13 +71,14 @@ import { REVIEW_VERDICT_ANNOUNCED } from '../../../workspace/review/review-reduc
  */
 const PREFETCH_LIMIT = 8;
 
-/** How long the merge-conflict toast with its Resolve button stays up: a
- *  display time, not motion. */
-const CONFLICT_TOAST_MS = 10_000;
+/** A handler that ignores the inbox's verdict callbacks: a toast's retry reports for itself. */
+const noop = () => undefined;
 
 export function ReviewCenterConnected({ projectName }: { projectName: string }) {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const tHardcodedUi = useTranslations('hardcodedUi');
+  const tChange = useTranslations('sessionUi.changeRequest');
+  const tUndo = useTranslations('hardcodedUi.reviewUndo');
   const ctx = useProjectContext();
   const projectId = ctx?.projectId ?? '';
   // Which verdicts this viewer gets (KRTX-1720): the leaves each verdict's
@@ -124,8 +133,11 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
   const resolve = useResolveReviewApproval();
   const merge = useMergeChangeRequest();
   const close = useCloseChangeRequest();
+  const reopen = useReopenChangeRequest();
   const requestChanges = useRequestChangesOnChangeRequest();
   const { startRecovery, startingCrId } = useChangeRequestRecovery();
+  const mergeFeedback = useMergeFeedback();
+  const undo = useUndoMerge({ onChanged: () => invalidateReviewInbox(qc, projectId) });
 
   // Session names for the per-session filter + group headers (sessionId → label).
   // Also names the originating session in each approval's description.
@@ -249,46 +261,71 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
     // endpoint 409s on `cr:` ids ("act on this item from its source view").
     const crId = crChangeRequestId(id);
     if (crId) {
+      // A failure toast names its change: the pane has already moved on to the
+      // next item when the server answers.
+      const item = items.find((candidate) => candidate.id === id);
+      const number = item?.kind === 'change' ? item.detail.number : undefined;
+      const entity = item
+        ? { label: number != null ? `#${number} ${item.title}` : item.title }
+        : undefined;
       if (verdict === 'approve') {
+        const target = { crId, number, title: item?.title };
         merge.mutateAsync(crId).then(
           () => {
-            successToast(tI18nComplete.raw('text0cad31cba248'));
+            successToast(
+              number != null
+                ? tChange('mergedToast', { number })
+                : tUndo('mergedToastUnnumbered'),
+              { entity, actions: [undo.undoAction(target)] },
+            );
             refreshInbox();
             announced();
           },
-          (e: Error) => {
-            refused(e);
-            if ((e as { code?: string }).code === 'MERGE_CONFLICT') {
-              const item = items.find((candidate) => candidate.id === id);
-              const conflicts = (e as { data?: { conflicts?: string[] } }).data?.conflicts ?? [];
-              refreshInbox();
-              if (item?.kind === 'change') {
-                errorToast(tI18nComplete.raw('text3923e8556e27'), {
-                  description: tI18nComplete.raw('text3d33bdd92001'),
-                  duration: CONFLICT_TOAST_MS,
-                  actions: [
-                    {
-                      label: tI18nComplete.raw('texte8a1fa10c8d2'),
-                      onClick: () => recoverChange(item, conflicts),
-                    },
-                  ],
-                });
-                return;
-              }
-            }
-            errorToast(e.message);
+          (e: unknown) => {
+            // The list may be stale (already merged, a new push): read it again.
+            refreshInbox();
+            const conflicts = readMergeError(e).data.conflicts;
+            const { failure, settled } = mergeFeedback.report(e, {
+              target,
+              onSettled: refreshInbox,
+              handlers: {
+                solve_with_agent:
+                  item?.kind === 'change'
+                    ? () => recoverChange(item, Array.isArray(conflicts) ? (conflicts as string[]) : [])
+                    : undefined,
+                try_again: () => actOnItem(id, 'approve', undefined, noop, noop, noop),
+                dismiss: () => actOnItem(id, 'dismiss', undefined, noop, noop, noop),
+              },
+            });
+            // A merge that already landed is a success. One that ran out of
+            // time keeps its row "Merging" until the change settles.
+            if (failure.kind === 'landed') announced();
+            else if (settled) void settled.then((done) => (done ? announced() : refused(e)));
+            else refused(e);
           },
         );
-      } else if (verdict === 'reject') {
+      } else if (verdict === 'reject' || verdict === 'dismiss') {
+        // Dismiss closes the change request. The work is kept, so Undo reopens it.
         close.mutateAsync(crId).then(
           () => {
-            infoToast(tI18nComplete.raw('text67382c89fdde'));
+            undoToast(tI18nComplete.raw('text5280b011dd29'), {
+              undoLabel: tI18nComplete.raw('texta8283ade3185'),
+              onUndo: () => {
+                reopen.mutateAsync(crId).then(
+                  () => {
+                    infoToast(tI18nComplete.raw('text5d561a1e3f17'));
+                    refreshInbox();
+                  },
+                  () => errorToast(tChange('reopenFailed'), { entity }),
+                );
+              },
+            });
             refreshInbox();
             announced();
           },
           (e: Error) => {
             refused(e);
-            errorToast(e.message);
+            errorToast(tChange('closeFailed'), { entity });
           },
         );
       } else {
@@ -348,6 +385,8 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
   }
 
   return (
+    <>
+    {undo.confirm}
     <ReviewCenter
       sessionAsks={deckAsks}
       selectedAskId={currentAskId}
@@ -394,11 +433,45 @@ export function ReviewCenterConnected({ projectName }: { projectName: string }) 
       sessionLabels={sessionLabels}
       onAct={handleAct}
       onBulkAct={handleBulkAct}
+      // Merge all in the Low risk section: one merge per change, low risk only.
+      // The server rates each one again on the commits it lands.
+      onMergeLowRisk={async (id) => {
+        const crId = crChangeRequestId(id);
+        if (!crId) throw new Error('Not a change request');
+        try {
+          await performMerge(projectId, crId, { max_risk: 'low' });
+        } catch (e) {
+          // Already in the workspace: merged. Out of time: the merge may still
+          // land, so read the change until it settles.
+          if (readMergeError(e).code === 'CR_NOTHING_TO_MERGE') return;
+          if (
+            isStillMerging(e) &&
+            (await waitForChangeRequest(
+              () => fetchChangeRequest(projectId, crId),
+              (cr) => cr.status === 'merged',
+            ))
+          ) {
+            return;
+          }
+          throw e;
+        }
+      }}
+      onMergeLowRiskDone={refreshInbox}
       verdictAllowed={(item, verdict) => reviewVerdictAllowed(item, verdict, cans)}
       onRefresh={() => void refetch()}
       recoveringCrId={startingCrId}
       onRecoverChange={recoverChange}
+      onUndoMerge={(item) =>
+        item.detail.crId &&
+        undo.requestUndo({ crId: item.detail.crId, number: item.detail.number, title: item.title })
+      }
+      onMergeAgain={(item) =>
+        item.detail.crId &&
+        undo.mergeAgain({ crId: item.detail.crId, number: item.detail.number, title: item.title })
+      }
+      undoPendingCrId={undo.pending?.crId ?? null}
       onOpenSession={openSession}
     />
+    </>
   );
 }

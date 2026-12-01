@@ -258,6 +258,64 @@ describe('kortix cr — review parity', () => {
     expect(opened.stdout).toContain(expected);
   });
 
+  test('--help documents the outcome flags of open', async () => {
+    const r = await runCli(['cr', '--help']);
+    expect(r.code).toBe(0);
+    for (const fragment of ['--summary "<text>"', '--changed "<line>"', '--checked "<line>"', '--preview-url <url>']) {
+      expect(r.stdout).toContain(fragment);
+    }
+  });
+
+  test('open sends the outcome flags as one outcome object', async () => {
+    const config = writeConfig(startServer());
+    const r = await runCli(
+      [
+        'cr', 'open', '--head', 'feature', '--title', 'Synthetic change', '--workspace', PROJECT,
+        '--summary', 'Adds the yearly price',
+        '--changed', 'Pricing table', '--changed', 'Footer link',
+        '--checked', 'Opened the page at 375 px',
+        '--preview-url', 'https://preview.example.test/pricing',
+      ],
+      config,
+    );
+    expect(r.code).toBe(0);
+    const post = calls.find((c) => c.method === 'POST');
+    expect(post?.body).toEqual({
+      head_ref: 'feature',
+      title: 'Synthetic change',
+      outcome: {
+        summary: 'Adds the yearly price',
+        changed: ['Pricing table', 'Footer link'],
+        checked: ['Opened the page at 375 px'],
+        preview_url: 'https://preview.example.test/pricing',
+      },
+    });
+  });
+
+  test('open without outcome flags sends no outcome', async () => {
+    const config = writeConfig(startServer());
+    const r = await runCli(['cr', 'open', '--head', 'feature', '--title', 'Synthetic change', '--workspace', PROJECT], config);
+    expect(r.code).toBe(0);
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ head_ref: 'feature', title: 'Synthetic change' });
+  });
+
+  test('open rejects an outcome over the limits before any request', async () => {
+    const config = writeConfig(startServer());
+    const cases: Array<[string[], string]> = [
+      [['--summary', 'a'.repeat(201)], '--summary has 201 characters'],
+      [Array.from({ length: 9 }, (_, i) => ['--changed', `line ${i}`]).flat(), '--changed was given 9 times'],
+      [['--checked', 'b'.repeat(161)], 'a --checked line has 161 characters'],
+      [['--preview-url', 'ftp://files.example.test/a'], '--preview-url must be an http or https URL'],
+      [['--preview-url', `https://files.example.test/${'a'.repeat(2048)}`], '--preview-url is longer than 2048 characters'],
+    ];
+    for (const [flags, message] of cases) {
+      const r = await runCli(['cr', 'open', '--head', 'feature', '--title', 'Synthetic change', '--workspace', PROJECT, ...flags], config);
+      expect(r.code).toBe(2);
+      expect(r.stderr).toContain(message);
+    }
+    expect(calls).toEqual([]);
+  });
+
   // KRTX-3371: the requests a merge carried are merged too, and the CLI says which.
   test('merge names the requests whose commits landed with it', async () => {
     const config = writeConfig(startServer());

@@ -229,7 +229,11 @@ function runReviewVerdictCall(projectId: string, plan: ReviewVerdictCall): Promi
  */
 export function useReviewVerdict(
   projectId: string,
-  options: { onSuccess?: (input: ReviewVerdictInput) => void; onError?: (error: unknown) => void } = {},
+  options: {
+    onSuccess?: (input: ReviewVerdictInput) => void;
+    /** `input.plan.call` names the call that failed: a merge maps its code (`merge-error.ts`). */
+    onError?: (error: unknown, input: ReviewVerdictInput) => void;
+  } = {},
 ) {
   const queryClient = useQueryClient();
   const { onSuccess, onError } = options;
@@ -248,7 +252,7 @@ export function useReviewVerdict(
         withReviewItemStatus(old, itemId, status),
       );
     },
-    onError: (error) => onError?.(error),
+    onError: (error, input) => onError?.(error, input),
     onSettled: (_data, _error, { plan }) => {
       invalidateReviewItems(queryClient, projectId);
       if (plan.call === 'merge' || plan.call === 'close' || plan.call === 'request_changes') {

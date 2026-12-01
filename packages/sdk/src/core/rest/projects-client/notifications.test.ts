@@ -276,23 +276,32 @@ describe('notification preferences', () => {
 });
 
 describe('hiddenNotificationKinds', () => {
-  const project = (calendar: boolean) => ({ experimental: { calendar } });
+  // Both flagged kinds follow their own flag: `mention` → `calendar`, `review_waiting` → `review_automation`.
+  const project = (on: boolean) => ({ experimental: { calendar: on, review_automation: on } });
+  const FLAGGED: InboxNotificationKind[] = ['mention', 'review_waiting'];
 
   test('`mention` hides while the `calendar` flag is off in every project, and shows once one project has it on', () => {
-    expect(hiddenNotificationKinds({ hidden_kinds: [] }, [project(false), project(false)])).toEqual(['mention']);
-    expect(hiddenNotificationKinds({ hidden_kinds: [] }, [project(false), project(true)])).toEqual([]);
+    const calendar = (on: boolean) => ({ experimental: { calendar: on, review_automation: true } });
+    expect(hiddenNotificationKinds({ hidden_kinds: [] }, [calendar(false), calendar(false)])).toEqual(['mention']);
+    expect(hiddenNotificationKinds({ hidden_kinds: [] }, [calendar(false), calendar(true)])).toEqual([]);
   });
 
-  test('no projects, projects not loaded yet, or a project without a flag map: `mention` stays hidden', () => {
-    expect(hiddenNotificationKinds({ hidden_kinds: [] }, [])).toEqual(['mention']);
-    expect(hiddenNotificationKinds({ hidden_kinds: [] }, undefined)).toEqual(['mention']);
-    expect(hiddenNotificationKinds(undefined, [{}, { experimental: null }])).toEqual(['mention']);
+  test('`review_waiting` hides while the `review_automation` flag is off in every project, and shows once one project has it on', () => {
+    const review = (on: boolean) => ({ experimental: { calendar: true, review_automation: on } });
+    expect(hiddenNotificationKinds({ hidden_kinds: [] }, [review(false), review(false)])).toEqual(['review_waiting']);
+    expect(hiddenNotificationKinds({ hidden_kinds: [] }, [review(false), review(true)])).toEqual([]);
+  });
+
+  test('no projects, projects not loaded yet, or a project without a flag map: every flagged kind stays hidden', () => {
+    expect(hiddenNotificationKinds({ hidden_kinds: [] }, [])).toEqual(FLAGGED);
+    expect(hiddenNotificationKinds({ hidden_kinds: [] }, undefined)).toEqual(FLAGGED);
+    expect(hiddenNotificationKinds(undefined, [{}, { experimental: null }])).toEqual(FLAGGED);
   });
 
   test('the kinds the API hides always hide, each once, in the API\'s order first', () => {
     expect(hiddenNotificationKinds({ hidden_kinds: ['shared', 'mention'] }, [project(true)])).toEqual(['shared', 'mention']);
-    expect(hiddenNotificationKinds({ hidden_kinds: ['mention'] }, [project(false)])).toEqual(['mention']);
-    expect(hiddenNotificationKinds({ hidden_kinds: ['shared'] }, undefined)).toEqual(['shared', 'mention']);
+    expect(hiddenNotificationKinds({ hidden_kinds: ['mention'] }, [project(false)])).toEqual(FLAGGED);
+    expect(hiddenNotificationKinds({ hidden_kinds: ['shared'] }, undefined)).toEqual(['shared', ...FLAGGED]);
   });
 
   test('an older API without hidden_kinds hides only the flagged kinds', () => {
@@ -301,7 +310,7 @@ describe('hiddenNotificationKinds', () => {
 
   test('takes the workspace list as useWorkspaces returns it (typecheck)', () => {
     const workspaces: WorkspaceSummary[] = [];
-    expect(hiddenNotificationKinds(undefined, workspaces)).toEqual(['mention']);
+    expect(hiddenNotificationKinds(undefined, workspaces)).toEqual(FLAGGED);
   });
 });
 

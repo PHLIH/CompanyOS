@@ -6,8 +6,9 @@ import { useTranslations } from '../../i18n';
  * finished, what changed, what needs approval, and what's waiting on a decision,
  * across web and Slack-triggered sessions.
  *
- * Built for speed: keyboard-driven (j/k, Enter, a, e, d, x, 1-3, /, ?), every
- * action is undoable, and live search. In Needs you, a row's checkbox (on
+ * Built for speed: keyboard-driven (j/k, Enter, a, e, d, x, 1-3, /, ?) and
+ * live search. Dismissing a change request offers Undo (it reopens it); a merged
+ * change offers Undo merge. In Needs you, a row's checkbox (on
  * hover) or `x` starts select mode: the floating bar approves, denies or
  * dismisses up to 50 items through `onBulkAct`.
  * Prototype: mock data, optimistic local actions.
@@ -17,6 +18,10 @@ import { Badge } from '../../primitives/badge';
 import { Checkbox } from '../../primitives/checkbox';
 import { ConfirmDialog } from '../../primitives/confirm-dialog';
 import { CountBadge } from '../../primitives/count-badge';
+import { isEasyApply, riskReasonLine } from './risk-copy';
+import { RiskSignal } from './risk-badge';
+import { mergeFailure } from './merge-failure';
+import { mergeNote } from './undo-copy';
 import { Button } from '../../primitives/button';
 import {
   DropdownMenu,
@@ -84,6 +89,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { statusToVerdict } from './map';
 import { getLocalizedMockItems } from './mock-data';
 import {
+  crChangeRequestId,
   BULK_MAX,
   BULK_VERDICT,
   type BulkResult,
@@ -236,6 +242,8 @@ function RowTile({ item, className }: { item: ReviewItem; className?: string }) 
           iconUrl={who.iconUrl}
           size="md"
         />
+      ) : item.risk ? (
+        <RiskSignal risk={item.risk} pending={pending} />
       ) : (
         <span
           className={cn(
@@ -266,6 +274,8 @@ function ItemRow({
   onAskChanges,
   onDismiss,
   onOpenSession,
+  note,
+  mergeNote,
   selection,
 }: {
   item: ReviewItem;
@@ -286,6 +296,10 @@ function ItemRow({
   onAskChanges?: () => void;
   onDismiss?: () => void;
   onOpenSession?: () => void;
+  /** A one-line note that replaces the row's facts (a Merge all that skipped it). */
+  note?: string;
+  /** A merged change's line: "Merge undone", "Merged as part of #8", "Merged automatically · …". */
+  mergeNote?: string | null;
   /** A row a bar verb acts on. `selecting`: select mode is on, so a click
    *  toggles the row (shift: a range) instead of opening it. `disabled`: in
    *  select mode, a row no bar verb acts on. Null: the row shows no checkbox. */
@@ -299,6 +313,7 @@ function ItemRow({
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const tBulk = useTranslations('hardcodedUi.reviewBulk');
   const tReview = useTranslations('hardcodedUi.approvalPage');
+  const tRisk = useTranslations('hardcodedUi.reviewRisk');
   const segment = segmentForStatus(item.status);
   const pending = segment === 'needs_you';
   const number = item.kind === 'change' ? item.detail.number : undefined;
@@ -317,6 +332,7 @@ function ItemRow({
   const selecting = selection?.selecting ?? false;
   const selectable = !!selection && !selection.disabled;
   const highRisk = segment !== 'done' && item.risk === 'high';
+  const riskLine = riskReasonLine(item, (key, values) => tRisk(key as never, values as never));
 
   // One fixed 32 px slot: the tile, swapped for the checkbox on row hover and
   // for the whole of select mode. Nothing shifts.
@@ -378,11 +394,28 @@ function ItemRow({
         )}
       </span>
       <span className="text-muted-foreground mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
-        {denyOnly ? (
+        {note ? (
+          <span className="flex min-w-0 items-center gap-1">
+            <WarningIcon aria-hidden className="text-kortix-orange size-3.5 shrink-0" />
+            <span className="truncate">{note}</span>
+          </span>
+        ) : denyOnly ? (
           <span className="flex min-w-0 items-center gap-1">
             <WarningIcon aria-hidden className="text-kortix-orange size-3.5 shrink-0" />
             <span className="truncate">{tReview('canOnlyBeDenied')}</span>
           </span>
+        ) : mergeNote ? (
+          <span className="truncate">{mergeNote}</span>
+        ) : pending && riskLine ? (
+          <>
+            <span className="truncate">{riskLine}</span>
+            {diff && (diff.additions > 0 || diff.deletions > 0) ? (
+              <>
+                <Dot />
+                <DiffStat additions={diff.additions} deletions={diff.deletions} className="shrink-0 text-xs" />
+              </>
+            ) : null}
+          </>
         ) : (
           <>
             <span className="max-w-[45%] shrink-0 truncate">{item.agent}</span>
@@ -685,9 +718,14 @@ export function ReviewCenter({
   loadMore,
   onAct,
   onBulkAct,
+  onMergeLowRisk,
+  onMergeLowRiskDone,
   onOpenSession,
   onRecoverChange,
   recoveringCrId,
+  onUndoMerge,
+  onMergeAgain,
+  undoPendingCrId,
   onRefresh,
   isLoading,
   isFetching,
@@ -741,11 +779,22 @@ export function ReviewCenter({
     ids: string[],
     verdict: ReviewVerdict,
   ) => void | Promise<readonly BulkResult[] | undefined>;
+  /** Connected mode: merge one change only if the server rates it low risk now
+   *  (Merge all in the Low risk section). Rejects when it does not merge. */
+  onMergeLowRisk?: (id: string) => Promise<void>;
+  /** Connected mode: a Merge all run ended; read the inbox again. */
+  onMergeLowRiskDone?: () => void;
   /** Connected mode: open a session (e.g. to watch the agent revise a change). */
   onOpenSession?: (sessionId: string) => void;
   /** Connected mode: start a recovery session for a conflicted change. */
   onRecoverChange?: (item: Extract<ReviewItem, { kind: 'change' }>, conflicts: string[]) => void;
   recoveringCrId?: string | null;
+  /** Connected mode: undo a merged change (the host confirms first). */
+  onUndoMerge?: (item: Extract<ReviewItem, { kind: 'change' }>) => void;
+  /** Connected mode: merge an undone change again. */
+  onMergeAgain?: (item: Extract<ReviewItem, { kind: 'change' }>) => void;
+  /** The change whose undo or merge again is in flight. */
+  undoPendingCrId?: string | null;
   /** Connected mode: force an immediate poll instead of waiting for the
    *  interval — the "Live" indicator doubles as this refresh affordance. */
   onRefresh?: () => void;
@@ -785,7 +834,14 @@ export function ReviewCenter({
   const [localSegment, setLocalSegment] = useState<ReviewSegment>('needs_you');
   const segment = segmentProp ?? localSegment;
   const setSegment = onSegmentChange ?? setLocalSegment;
+  // Questions agents ask live in their own tab, apart from the review items.
+  const [questionsTab, setQuestionsTab] = useState(false);
+  const showQuestions = questionsTab && !!needsYouDeck;
   const [kindFilter, setKindFilter] = useState<ReviewKind | 'all'>('all');
+  const [riskFilter, setRiskFilter] = useState<ReviewRisk | 'all'>('all');
+  const tRisk = useTranslations('hardcodedUi.reviewRisk');
+  const tFail = useTranslations('hardcodedUi.mergeFailure');
+  const tUndo = useTranslations('hardcodedUi.reviewUndo');
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const tPane = useTranslations('hardcodedUi.reviewPane');
@@ -868,10 +924,55 @@ export function ReviewCenter({
     [idParam, pathname, router, search],
   );
   const labelFor = useMemo(() => (id: string) => sessionLabels?.[id], [sessionLabels]);
-  const visible = useMemo(
-    () => filterItems(items, segment, kindFilter, query, sessionFilter),
-    [items, segment, kindFilter, query, sessionFilter],
+  // The Low risk section leads Needs you: low-risk changes that merge cleanly
+  // now, ready for Merge all. Everything else keeps its order below it.
+  const easyApplyOn = connected && !!onMergeLowRisk && segment === 'needs_you';
+  const visible = useMemo(() => {
+    const matching = filterItems(items, segment, kindFilter, query, sessionFilter).filter(
+      (i) => riskFilter === 'all' || i.risk === riskFilter,
+    );
+    if (!easyApplyOn) return matching;
+    const easy = matching.filter((i) => isEasyApply(i) && verdictAllowed(i, 'approve'));
+    if (easy.length === 0) return matching;
+    const ids = new Set(easy.map((i) => i.id));
+    return [...easy, ...matching.filter((i) => !ids.has(i.id))];
+  }, [items, segment, kindFilter, query, sessionFilter, riskFilter, easyApplyOn, verdictAllowed]);
+  const easyApply = useMemo(
+    () => (easyApplyOn ? visible.filter((i) => isEasyApply(i) && verdictAllowed(i, 'approve')) : []),
+    [visible, easyApplyOn, verdictAllowed],
   );
+
+  /** Merge the Low risk section one change at a time. A failure never stops the rest. */
+  const runMergeAll = async () => {
+    setMergeConfirm(false);
+    if (!onMergeLowRisk) return;
+    const targets = easyApply.slice(0, BULK_MAX);
+    stopMergeRef.current = false;
+    setMergeRun({ done: 0, total: targets.length });
+    const skipped = new Map<string, string>();
+    let merged = 0;
+    let done = 0;
+    for (const item of targets) {
+      if (stopMergeRef.current) break;
+      try {
+        await onMergeLowRisk(item.id);
+        merged += 1;
+        setItems((current) => setStatus(current, item.id, 'approved'));
+      } catch (e) {
+        // The row keeps the reason in plain words: never the server's raw text.
+        skipped.set(item.id, mergeFailure(e, 'merge', (key, values) => tFail(key as never, values as never)).title);
+      }
+      done += 1;
+      setMergeRun({ done, total: targets.length });
+    }
+    const left = targets.length - done;
+    setMergeRun(null);
+    setNotMerged(skipped);
+    onMergeLowRiskDone?.();
+    if (stopMergeRef.current) infoToast(tRisk('stopped', { merged, left }));
+    else if (skipped.size === 0) successToast(tRisk('doneAll', { count: merged }));
+    else infoToast(tRisk('doneSome', { merged, skipped: skipped.size }));
+  };
   // Reviews first; questions when no review waits, until the viewer picks.
   // With no questions there is no switch: the deck is the reviews.
   const deckTab =
@@ -934,6 +1035,11 @@ export function ReviewCenter({
   // 'key' when `x` opened it: the bar then skips its enter animation.
   const [selectMode, setSelectMode] = useState<false | 'pointer' | 'key'>(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  // Merge all in the Low risk section: progress, a stop, and why a change was skipped.
+  const [mergeRun, setMergeRun] = useState<{ done: number; total: number } | null>(null);
+  const [mergeConfirm, setMergeConfirm] = useState(false);
+  const [notMerged, setNotMerged] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const stopMergeRef = useRef(false);
   const [anchorId, setAnchorId] = useState<string | null>(null);
   const [bulkProgress, setBulkProgress] = useState<{
     label: string;
@@ -1146,6 +1252,12 @@ export function ReviewCenter({
     return !!item && verdictAllowed(item, verdict);
   };
 
+  /** The number of a loaded change, by its `cr_id`: names the change that carried a merge. */
+  const changeNumber = (crId: string) => {
+    const found = items.find((i) => i.kind === 'change' && i.detail.crId === crId);
+    return found?.kind === 'change' ? found.detail.number : undefined;
+  };
+
   const actions: ReviewActions = {
     resolve: (id, status, message, feedback) => {
       const verdict = statusToVerdict(status);
@@ -1169,6 +1281,10 @@ export function ReviewCenter({
     openSession: onOpenSession,
     recoverChange: onRecoverChange,
     recoveringCrId,
+    undoMerge: onUndoMerge,
+    mergeAgain: onMergeAgain,
+    undoPendingCrId,
+    changeNumber,
     allows: verdictAllowed,
     connected,
     pendingId,
@@ -1192,7 +1308,7 @@ export function ReviewCenter({
     }
     // Change Requests never one-click-ship from the inbox, even via the `a`
     // shortcut — merging needs the full diff in view, so this always opens
-    // the detail (its "Ship it" button is the real merge action).
+    // the detail (its "Merge" button is the real merge action).
     if (item.kind === 'approval' || item.kind === 'decision' || item.kind === 'change') {
       setSelectedId(item.id); // needs a choice / full context — open the detail
       return;
@@ -1233,7 +1349,12 @@ export function ReviewCenter({
   };
 
   const dismissIds = (requested: string[]) => {
-    const ids = requested.filter((id) => allowsId(id, 'dismiss'));
+    const allowed = requested.filter((id) => allowsId(id, 'dismiss'));
+    // A change request has no bulk path: Dismiss closes each one through its
+    // own flow, which offers Undo (reopen).
+    const changeIds = connected ? allowed.filter((id) => crChangeRequestId(id) !== null) : [];
+    for (const id of changeIds) actions.resolve(id, 'dismissed', tI18nComplete.raw('text5280b011dd29'));
+    const ids = allowed.filter((id) => !changeIds.includes(id));
     if (ids.length === 0) return;
     if (connected && onBulkAct) {
       const outcome = connectedBulkOutcome(ids, 'dismiss');
@@ -1441,6 +1562,12 @@ export function ReviewCenter({
       onOpenSession={
         item.sessionId && onOpenSession ? () => onOpenSession(item.sessionId!) : undefined
       }
+      note={notMerged.get(item.id)}
+      mergeNote={
+        item.kind === 'change' && item.status === 'approved'
+          ? mergeNote(item.detail, (key, values) => tUndo(key as never, values as never), changeNumber)
+          : null
+      }
       selection={
         selectMode || selectableIds.includes(item.id)
           ? {
@@ -1578,7 +1705,7 @@ export function ReviewCenter({
   const activeKind = kindFilter === 'all' ? null : kindFilters.find((f) => f.value === kindFilter);
   const activeSession =
     sessionFilter === 'all' ? null : sessionOpts.find((s) => s.sessionId === sessionFilter);
-  const filtered = !!activeKind || !!activeSession || grouped;
+  const filtered = !!activeKind || !!activeSession || grouped || riskFilter !== 'all';
   const showSearch = searchOpen || query.length > 0;
   const clearFilters = () => {
     setKindFilter('all');
@@ -1614,8 +1741,7 @@ export function ReviewCenter({
       // Nothing on the pages read so far matches, and more pages exist:
       // offer them, never the empty state (KRTX-1727).
       <div className="pt-6">{loadMoreButton}</div>
-    ) : visible.length === 0 && wide && visibleAsks.length > 0 ? null
-    : visible.length === 0 && segment === 'needs_you' && needsYouDeck && !query && !wide ? (
+    ) : visible.length === 0 && segment === 'needs_you' && needsYouDeck && !query && !wide && cards ? (
       // Narrow inbox: the deck above owns the Needs you empty state; an empty
       // list under open asks must not say "all caught up". Once the deck
       // draws nothing (`peer-empty`), it does.
@@ -1634,11 +1760,7 @@ export function ReviewCenter({
         title={
           query
             ? tI18nComplete.raw('text2df01a03ff43')
-            : segment === 'needs_you' && needsYouDeck
-              ? // The asks deck beside the list still waits on you: not "all
-                // caught up", only no review items.
-                tI18nComplete.raw('textf4c7f41c12d6')
-              : segment === 'needs_you'
+            : segment === 'needs_you'
                 ? tI18nComplete.raw('text2f485b9971df')
               : tI18nComplete.raw('textf4c7f41c12d6')
         }
@@ -1676,9 +1798,41 @@ export function ReviewCenter({
         ))}
       </div>
     ) : (
-      <ul {...listProps} {...listboxProps} className={LIST_CLASS}>
-        {visible.map((item, idx) => renderRow(item, idx, false))}
-      </ul>
+      <div {...listProps}>
+        {easyApply.length > 0 ? (
+          <section aria-label={tRisk('sectionTitle')} className="pb-2">
+            <div className="flex h-9 items-center gap-2 px-2.5">
+              <h2 className="text-foreground text-sm font-medium">{tRisk('sectionTitle')}</h2>
+              <CountBadge count={easyApply.length} />
+              {mergeRun ? (
+                <span className="text-muted-foreground ml-auto flex items-center gap-2 text-xs tabular-nums">
+                  <Loading className="size-3.5 shrink-0" />
+                  {tRisk('merging', { done: mergeRun.done, total: mergeRun.total })}
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => {
+                      stopMergeRef.current = true;
+                    }}
+                  >
+                    {tRisk('stop')}
+                  </Button>
+                </span>
+              ) : (
+                <Button size="xs" className="ml-auto" onClick={() => setMergeConfirm(true)}>
+                  {tRisk('mergeAll')}
+                </Button>
+              )}
+            </div>
+            <ul {...listboxProps} className={LIST_CLASS}>
+              {easyApply.map((item, idx) => renderRow(item, idx, false))}
+            </ul>
+          </section>
+        ) : null}
+        <ul {...listboxProps} className={cn(LIST_CLASS, easyApply.length > 0 && 'border-t pt-2')}>
+          {visible.slice(easyApply.length).map((item, idx) => renderRow(item, idx + easyApply.length, false))}
+        </ul>
+      </div>
     );
 
   const deckBody =
@@ -1784,7 +1938,7 @@ export function ReviewCenter({
     paneEmpty
   );
   // Wide inbox, Needs you: the asks deck holds the empty pane.
-  const deckInPane = wide && segment === 'needs_you' && !!needsYouDeck && !cards;
+  const deckInPane = wide && showQuestions && !cards;
 
   return (
     // Two panes in a named container: the inbox's own width picks the layout,
@@ -1806,8 +1960,14 @@ export function ReviewCenter({
         {/* List header: which list on the left, how to narrow it on the right. */}
         <div className="border-border flex h-11 shrink-0 items-center gap-1 border-b px-2.5">
           <Tabs
-            value={segment}
+            value={showQuestions ? 'questions' : segment}
             onValueChange={(v) => {
+              if (v === 'questions') {
+                setQuestionsTab(true);
+                setSelectedId(null);
+                return;
+              }
+              setQuestionsTab(false);
               setSegment(v as ReviewSegment);
               markSeen();
             }}
@@ -1819,6 +1979,12 @@ export function ReviewCenter({
                   {s.label}
                 </TabsTrigger>
               ))}
+              {needsYouDeck && !cards ? (
+                <TabsTrigger value="questions" className="w-fit flex-none gap-1.5 px-2.5">
+                  {tDeck('questions')}
+                  <CountBadge count={sessionAsks.length} />
+                </TabsTrigger>
+              ) : null}
             </TabsList>
           </Tabs>
 
@@ -1901,6 +2067,38 @@ export function ReviewCenter({
                             {(kindCounts[f.value] ?? 0) > 0 && (
                               <CountBadge count={kindCounts[f.value] ?? 0} className="ml-auto" />
                             )}
+                          </DropdownMenuRadioItem>
+                        );
+                      })}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <span className="flex size-4 items-end justify-center gap-px pb-px" aria-hidden>
+                      {[0, 1, 2].map((i) => (
+                        <span key={i} className={cn('w-0.75 rounded-[1px] bg-current', ['h-1.5', 'h-2.5', 'h-3.5'][i])} />
+                      ))}
+                    </span>
+                    {tRisk('filter')}
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="w-52">
+                    <DropdownMenuRadioGroup
+                      value={riskFilter}
+                      onValueChange={(v) => setRiskFilter(v as ReviewRisk | 'all')}
+                    >
+                      <DropdownMenuRadioItem value="all" side="left">
+                        {tRisk('any')}
+                      </DropdownMenuRadioItem>
+                      {(['high', 'medium', 'low', 'none'] as const).map((level) => {
+                        const count = filterItems(items, segment, kindFilter, query, sessionFilter).filter(
+                          (i) => i.risk === level,
+                        ).length;
+                        return (
+                          <DropdownMenuRadioItem key={level} value={level} side="left">
+                            <RiskSignal risk={level} pending small />
+                            {tRisk(`level.${level}`)}
+                            {count > 0 && <CountBadge count={count} className="ml-auto" />}
                           </DropdownMenuRadioItem>
                         );
                       })}
@@ -2037,7 +2235,7 @@ export function ReviewCenter({
               </Tabs>
             </div>
           ) : null}
-          {segment === 'needs_you' && needsYouDeck && (cards || !wide) ? (
+          {(cards ? segment === 'needs_you' : showQuestions) && needsYouDeck && (cards || !wide) ? (
             // `peer`: when the deck draws nothing (its Undo window after the
             // last card), the list's empty state below shows instead. In
             // cards mode the stack not shown stays mounted, paused: switching
@@ -2053,7 +2251,15 @@ export function ReviewCenter({
           {cards && deckTab === 'reviews' && visible.length > 0 && loadMore?.isError ? (
             <div className="flex shrink-0 justify-center pb-2">{loadMoreButton}</div>
           ) : null}
-          {wide && !cards ? visibleAsks.map((ask) => (
+          {!cards && showQuestions && visibleAsks.length === 0 ? (
+            <EmptyState
+              icon={CheckCircleSolid}
+              size="sm"
+              title={tI18nComplete.raw('text2f485b9971df')}
+              description={tI18nComplete.raw('text67735374cc20')}
+            />
+          ) : null}
+          {wide && !cards && showQuestions ? visibleAsks.map((ask) => (
             <Button
               key={ask.id}
               data-testid="review-ask-row"
@@ -2077,8 +2283,8 @@ export function ReviewCenter({
               </span>
             </Button>
           )) : null}
-          {cards ? null : listBody}
-          {visible.length > 0 && loadMore && !cards ? <div className="pt-2">{loadMoreButton}</div> : null}
+          {cards || showQuestions ? null : listBody}
+          {visible.length > 0 && loadMore && !cards && !showQuestions ? <div className="pt-2">{loadMoreButton}</div> : null}
         </div>
 
         {selectMode && segment === 'needs_you' ? (
@@ -2145,6 +2351,16 @@ export function ReviewCenter({
         confirmLabel={confirmCopy.confirm}
         confirmVariant={confirm.verb === 'approve' ? 'default' : 'destructive'}
         onConfirm={() => void runBulk(confirm.verb)}
+      />
+
+      <ConfirmDialog
+        open={mergeConfirm}
+        onOpenChange={setMergeConfirm}
+        title={tRisk('confirmTitle', { count: Math.min(easyApply.length, BULK_MAX) })}
+        description={tRisk('confirmDescription')}
+        confirmLabel={tRisk('confirmAction', { count: Math.min(easyApply.length, BULK_MAX) })}
+        confirmVariant="default"
+        onConfirm={() => void runMergeAll()}
       />
 
       <KeyboardHelp open={helpOpen} onClose={() => setHelpOpen(false)} />

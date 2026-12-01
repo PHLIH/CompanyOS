@@ -667,6 +667,24 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'UI-ONLY: the web project sidebar (packages/ui/src/workspace/sidebar/project-sidebar.tsx) mounts ProjectRail on desktop while this is on. ' +
       'Off, the sidebar is unchanged. Mobile never shows the rail. No route reads it. BOX: listed in KORTIX_FEATURE_FLAGS like every enabled flag; nothing in the box reads it.',
   },
+  {
+    key: 'review_automation',
+    name: 'Review reminders',
+    description:
+      'People hear about proposed changes that wait for review: on the 2nd working day the person who started the session, on the 5th also the people who can merge. About a week after the last activity, and a day after the last reminder, a change still waiting is dismissed; its work is kept, and Reopen brings it back and starts the wait over. Nothing is ever merged because of its age.',
+    stability: 'experimental',
+    available: () => true,
+    platformDefault: () => false,
+    enforcement: 'behavioral',
+    enforcementNote:
+      'BEHAVIORAL: two leader jobs act only on projects with this flag on — review-reminders (worker/jobs/review-reminders.ts, the `review_waiting` notification) ' +
+      'and review-stale-dismiss (worker/jobs/review-stale-dismiss.ts, closes an open change request after `review_policy.stale_dismiss_days`, default 7, of no activity). ' +
+      'Off, neither job reads or writes anything of the project. The settings in projects.metadata.review_policy (projects/review-policy.ts) stay. ' +
+      'NOTIFICATIONS: the `review_waiting` settings row hides while the flag is off in every workspace of the person (@kortix/sdk hiddenNotificationKinds); ' +
+      'a `review_waiting` row of a project whose flag is off again leaves the inbox, the unread count and the digest (inbox-read.ts reviewFlagOnProjects). ' +
+      'BRANCHES: the head branch of an automatically dismissed change request is kept 90 days after it closed (maintenance.ts), flag on or off. ' +
+      'BOX: listed in KORTIX_FEATURE_FLAGS like every enabled flag; nothing in the box reads it.',
+  },
 ];
 
 const FLAG_BY_KEY: Record<FeatureFlagKey, FeatureFlagDef> = Object.fromEntries(

@@ -15,6 +15,7 @@ import {
   surfaceApiError,
   takeFlagBool,
   takeFlagValue,
+  takeFlagValues,
   type CtxOpts,
 } from '../command-helpers.ts';
 import { C, help, pad, status } from '../style.ts';
@@ -47,6 +48,13 @@ Subcommands:
   diff <cr> [--no-color] [--json]        Show the CR's unified diff.
   open --head <ver> [--base <ver>]       Open a new CR.
        --title "<text>" [--description "<text>"]
+       [--summary "<text>"]              What the change does, in one sentence
+                                         (up to 200 characters).
+       [--changed "<line>"]...           What changed, one line per flag
+                                         (repeat up to 8 times, 160 characters each).
+       [--checked "<line>"]...           What you checked, one line per flag
+                                         (repeat up to 8 times, 160 characters each).
+       [--preview-url <url>]             An http(s) link to see the result.
   merge <cr> [--message "<text>"]        Merge an open CR into its base. A merge
         [--allow-secrets]                that adds what looks like a key or token
                                          is refused (409, file:line and rule);
@@ -60,6 +68,18 @@ Subcommands:
                 [--json]                 before opening a CR.
 
 <cr> can be a CR number (e.g. 3) or a CR uuid.
+
+Inside a session, push your session branch and run open without asking:
+that is how you deliver. A workspace rule about GitHub writes does not
+cover your own session branch or cr open. Ask first only when the person
+told you in this conversation to ask before you open a change request. A
+merge always needs the person. The person reads --summary, --changed and
+--checked in Review. Example:
+  kortix cr open --title "Show yearly prices" \\
+    --summary "The pricing page shows the yearly price next to the monthly one." \\
+    --changed "Pricing table: new yearly column" --changed "Toggle under the header" \\
+    --checked "Opened /pricing at 375 px and 1280 px" \\
+    --preview-url https://example.test/pricing
 
 request-changes records the note on the CR and delivers it to the originating
 session, booting its sandbox if it is asleep. It needs project.review.act —
@@ -323,21 +343,84 @@ async function crShow(ref: string | undefined, opts: CtxOpts, json = false): Pro
   return 0;
 }
 
+/** `outcome` on POST /change-requests. Limits match the server (CR_OUTCOME_INVALID). */
+interface OpenOutcome {
+  summary?: string;
+  changed?: string[];
+  checked?: string[];
+  preview_url?: string;
+}
+
+const OUTCOME_SUMMARY_MAX = 200;
+const OUTCOME_LIST_MAX_ITEMS = 8;
+const OUTCOME_LINE_MAX = 160;
+const OUTCOME_URL_MAX = 2048;
+
+/**
+ * Validate the outcome flags before any request. Returns the body field, null
+ * when no flag was given, or the argument error to report.
+ */
+export function parseOpenOutcome(input: {
+  summary?: string;
+  changed: string[];
+  checked: string[];
+  previewUrl?: string;
+}): OpenOutcome | null | string {
+  const outcome: OpenOutcome = {};
+  const summary = input.summary?.trim();
+  if (summary) {
+    if (summary.length > OUTCOME_SUMMARY_MAX) {
+      return `--summary has ${summary.length} characters; the limit is ${OUTCOME_SUMMARY_MAX}`;
+    }
+    outcome.summary = summary;
+  }
+  for (const [flag, key] of [['--changed', 'changed'], ['--checked', 'checked']] as const) {
+    const lines = input[key].map((line) => line.trim()).filter(Boolean);
+    if (lines.length > OUTCOME_LIST_MAX_ITEMS) {
+      return `${flag} was given ${lines.length} times; the limit is ${OUTCOME_LIST_MAX_ITEMS}`;
+    }
+    const long = lines.find((line) => line.length > OUTCOME_LINE_MAX);
+    if (long) return `a ${flag} line has ${long.length} characters; the limit is ${OUTCOME_LINE_MAX}`;
+    if (lines.length > 0) outcome[key] = lines;
+  }
+  const previewUrl = input.previewUrl?.trim();
+  if (previewUrl) {
+    if (previewUrl.length > OUTCOME_URL_MAX) return `--preview-url is longer than ${OUTCOME_URL_MAX} characters`;
+    let protocol = '';
+    try {
+      protocol = new URL(previewUrl).protocol;
+    } catch {
+      // reported below
+    }
+    if (protocol !== 'http:' && protocol !== 'https:') return '--preview-url must be an http or https URL';
+    outcome.preview_url = previewUrl;
+  }
+  return Object.keys(outcome).length > 0 ? outcome : null;
+}
+
 async function crOpen(argv: string[], opts: CtxOpts): Promise<number> {
   let headRef: string | undefined;
   let baseRef: string | undefined;
   let title: string | undefined;
   let description: string | undefined;
   let sessionId: string | undefined;
+  let outcome: OpenOutcome | null | string;
   try {
     headRef = takeFlagValue(argv, ['--head', '--from']);
     baseRef = takeFlagValue(argv, ['--base', '--into']);
     title = takeFlagValue(argv, ['--title', '-t']);
     description = takeFlagValue(argv, ['--description', '--body']);
     sessionId = takeFlagValue(argv, ['--session']);
+    outcome = parseOpenOutcome({
+      summary: takeFlagValue(argv, ['--summary']),
+      changed: takeFlagValues(argv, ['--changed']),
+      checked: takeFlagValues(argv, ['--checked']),
+      previewUrl: takeFlagValue(argv, ['--preview-url']),
+    });
   } catch (err) {
     return fail((err as Error).message);
   }
+  if (typeof outcome === 'string') return argError(outcome, HELP);
 
   // Inside a sandbox the agent already knows the branch and session it's on.
   // Fall back to those env vars so `kortix cr open --title "..."` from inside
@@ -358,6 +441,8 @@ async function crOpen(argv: string[], opts: CtxOpts): Promise<number> {
   if (baseRef) body.base_ref = baseRef;
   if (description) body.description = description;
   if (sessionId) body.session_id = sessionId;
+  // A server older than the outcome field ignores it (the body is lenient).
+  if (outcome) body.outcome = outcome;
 
   let created: ChangeRequest;
   try {

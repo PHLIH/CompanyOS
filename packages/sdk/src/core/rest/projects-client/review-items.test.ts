@@ -98,6 +98,90 @@ describe('mapApiReviewItem', () => {
     });
   });
 
+  test('carries the server risk rating of a change request', () => {
+    const detail = changeDetailOf(
+      mapApiReviewItem({
+        ...row,
+        review_item_id: 'cr:43',
+        kind: 'change',
+        risk: 'medium',
+        detail: {
+          cr_id: '43',
+          risk_reasons: [{ code: 'runs_code', count: 3, paths: ['src/a.ts'] }],
+          ready: false,
+          blocked: { code: 'conflict', count: 2 },
+          files_changed: 4,
+          lines_changed: 79,
+        },
+      }),
+    );
+    expect(detail.riskReasons).toEqual([{ code: 'runs_code', count: 3, paths: ['src/a.ts'] }]);
+    expect(detail.ready).toBe(false);
+    expect(detail.blocked).toEqual({ code: 'conflict', count: 2 });
+    expect(detail.filesChanged).toBe(4);
+    expect(detail.linesChanged).toBe(79);
+  });
+
+  test('carries the outcome the agent reported and prefers what_changed', () => {
+    const detail = changeDetailOf(
+      mapApiReviewItem({
+        ...row,
+        review_item_id: 'cr:45',
+        kind: 'change',
+        detail: {
+          cr_id: '45',
+          description: 'Old free-form text',
+          outcome_summary: 'Pricing page offers yearly billing',
+          what_changed: ['Adds a yearly toggle', 'Shows the saving'],
+          checked: ['Page builds'],
+          preview_url: 'https://preview.example.test/pricing',
+        },
+      }),
+    );
+    expect(detail.outcomeSummary).toBe('Pricing page offers yearly billing');
+    expect(detail.whatChanged).toEqual(['Adds a yearly toggle', 'Shows the saving']);
+    expect(detail.checked).toEqual(['Page builds']);
+    expect(detail.previewUrl).toBe('https://preview.example.test/pricing');
+  });
+
+  test('carries the undo and auto-merge facts of a merged change', () => {
+    const detail = changeDetailOf(
+      mapApiReviewItem({
+        ...row,
+        review_item_id: 'cr:46',
+        kind: 'change',
+        status: 'done',
+        detail: {
+          cr_id: '46',
+          reverted_at: '2026-12-01T10:00:00.000Z',
+          landed_via: 'cr-8',
+          landed_via_number: 8,
+          auto_merged_by_name: 'Sam',
+        },
+      }),
+    );
+    expect(detail.revertedAt).toBe('2026-12-01T10:00:00.000Z');
+    expect(detail.landedViaCrId).toBe('cr-8');
+    expect(detail.landedViaNumber).toBe(8);
+    expect(detail.autoMergedByName).toBe('Sam');
+  });
+
+  test('a change without outcome or undo facts leaves them undefined', () => {
+    const detail = changeDetailOf(mapApiReviewItem({ ...row, kind: 'change', detail: { cr_id: '47' } }));
+    expect(detail.outcomeSummary).toBeUndefined();
+    expect(detail.checked).toBeUndefined();
+    expect(detail.revertedAt).toBeUndefined();
+    expect(detail.landedViaNumber).toBeUndefined();
+    expect(detail.landedViaCrId).toBeUndefined();
+    expect(detail.autoMergedByName).toBeUndefined();
+  });
+
+  test('a change not yet rated has no risk facts', () => {
+    const detail = changeDetailOf(mapApiReviewItem({ ...row, kind: 'change', detail: { cr_id: '44' } }));
+    expect(detail.riskReasons).toBeUndefined();
+    expect(detail.ready).toBeUndefined();
+  });
+
   test('a change with an empty detail still yields safe arrays and uses the summary', () => {
     const detail = changeDetailOf(mapApiReviewItem({ ...row, kind: 'change', detail: {} }));
     expect(detail.whatChanged).toEqual(['Built from the brief']);

@@ -19,13 +19,17 @@ import {
   fetchVersionDiff,
   performClose,
   performMerge,
+  performReapply,
   performReopen,
   performRequestChanges,
+  performRevert,
   type ChangeRequest,
   type ChangeRequestDetailResponse,
   type ChangeRequestDiffResponse,
   type ChangeRequestMergePreview,
   type ChangeRequestMergeResponse,
+  type ChangeRequestReapplyResponse,
+  type ChangeRequestRevertResponse,
   type ChangeRequestStatus,
   type VersionDiffPreview,
 } from '../api/change-requests';
@@ -405,6 +409,31 @@ export function useMergeChangeRequest() {
   const invalidate = useInvalidateAll();
   return useMutation<ChangeRequestMergeResponse, Error, string>({
     mutationFn: (crId) => performMerge(projectId, crId),
+    onSuccess: invalidate,
+  });
+}
+
+/**
+ * Undo a merge. The change stays merged in its history; its files go back to
+ * how they were before it. Refusals carry the C2 codes (`merge-failure.ts`).
+ */
+export function useRevertChangeRequest() {
+  const ctx = useProjectContext();
+  const projectId = ctx?.projectId ?? '';
+  const invalidate = useInvalidateAll();
+  return useMutation<ChangeRequestRevertResponse, Error, string>({
+    mutationFn: (crId) => performRevert(projectId, crId),
+    onSuccess: invalidate,
+  });
+}
+
+/** Merge an undone change again. */
+export function useReapplyChangeRequest() {
+  const ctx = useProjectContext();
+  const projectId = ctx?.projectId ?? '';
+  const invalidate = useInvalidateAll();
+  return useMutation<ChangeRequestReapplyResponse, Error, string>({
+    mutationFn: (crId) => performReapply(projectId, crId),
     onSuccess: invalidate,
   });
 }

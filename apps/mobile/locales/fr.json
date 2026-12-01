@@ -1410,5 +1410,63 @@
     "askAgentRemove": "Retirer {{title}}",
     "askAgentLoadError": "Impossible de joindre « {{title}} ». Touchez-le pour réessayer, ou retirez-le.",
     "askAgentLoading": "« {{title}} » est encore en cours d’ajout. Renvoyez dans un instant."
+  },
+  "review": {
+    "risk": {
+      "level": {
+        "none": "Aucun risque",
+        "low": "Risque faible",
+        "medium": "Risque moyen",
+        "high": "Risque élevé"
+      },
+      "reason": {
+        "governed_manifest": "Modifie ce qu'un agent peut faire ou lancer seul",
+        "grant_change": "Modifie ce qu'un agent a le droit de faire",
+        "secret_found": "Contient un mot de passe ou une clé",
+        "scan_incomplete": "Kortix n'a pas pu terminer son contrôle de sécurité",
+        "steers_agent": "Modifie les instructions d'un agent",
+        "runs_code": "Modifie du code exécuté",
+        "config": "Modifie la configuration",
+        "special_file": "Ajoute un lien ou un fichier exécutable",
+        "deletes_files_one": "Supprime {{count}} fichier",
+        "deletes_files_other": "Supprime {{count}} fichiers",
+        "large_one": "Changement important : {{count}} fichier",
+        "large_other": "Changement important : {{count}} fichiers",
+        "unknown_type": "Contient un type de fichier que Kortix n'évalue pas"
+      },
+      "blocked": {
+        "conflict_one": "Modifie le même fichier qu'un changement plus récent",
+        "conflict_other": "Modifie les mêmes {{count}} fichiers qu'un changement plus récent",
+        "nothing_to_merge": "Déjà dans l'espace de travail",
+        "conflictNoCount": "Modifie les mêmes fichiers qu'un changement plus récent"
+      }
+    },
+    "undo": "Annuler",
+    "reopenFailed": "Kortix n'a pas pu rouvrir ce changement. Il reste écarté.",
+    "actionFailed": "L'action n'a pas abouti. Rien n'a changé.",
+    "mergeError": {
+      "conflict_one": "Ce changement et un plus récent modifient le même fichier. Rien n'a été fusionné.",
+      "conflict_other": "Ce changement et un plus récent modifient les mêmes {{count}} fichiers. Rien n'a été fusionné.",
+      "conflictNoCount": "Ce changement et un plus récent modifient les mêmes fichiers. Rien n'a été fusionné.",
+      "headMoved": "L'espace de travail a changé pendant la fusion. Rien n'a été fusionné. Réessayez.",
+      "alreadyMerged": "Ce changement est déjà fusionné. Rien n'a changé.",
+      "alreadyDismissed": "Ce changement a été écarté. Rien n'a été fusionné.",
+      "notOpen": "Ce changement n'est plus ouvert. Rien n'a été fusionné.",
+      "nothingToMerge": "Ce changement est déjà dans l'espace de travail. Rien n'a changé.",
+      "headGone": "La copie de ce changement chez l'agent n'existe plus. Rien n'a été fusionné.",
+      "secret": "Ce changement contient un mot de passe ou une clé. Rien n'a été fusionné.",
+      "manifestInvalid": "Ce changement rend kortix.yaml invalide. Rien n'a été fusionné.",
+      "governanceUnverified": "Kortix n'a pas pu vérifier ce que ce changement permet aux agents. Rien n'a été fusionné.",
+      "selfMerge": "Un agent ne peut pas fusionner son propre changement. Rien n'a été fusionné.",
+      "repoDisconnected": "Le dépôt de l'espace de travail est déconnecté. Rien n'a été fusionné.",
+      "pushRejected": "L'hébergeur du dépôt a refusé le changement. Rien n'a été fusionné.",
+      "gitUnavailable": "Kortix n'a pas pu joindre le dépôt. Rien n'a été fusionné. Réessayez.",
+      "failed": "La fusion a échoué. Rien n'a été fusionné.",
+      "riskNotLow": "Ce changement n'est plus à risque faible. Rien n'a été fusionné.",
+      "forbidden": "Vous n'avez pas le droit de fusionner ici. Rien n'a été fusionné.",
+      "unknown": "La fusion n'a pas abouti. Actualisez pour voir si elle a été appliquée."
+    },
+    "dismissed": "Demande de modification #{{number}} écartée",
+    "dismissedNoNumber": "Demande de modification écartée"
   }
 }

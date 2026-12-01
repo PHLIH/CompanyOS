@@ -157,6 +157,8 @@ const NEEDS_YOU_KINDS: ReadonlySet<InboxNotification['kind']> = new Set([
   'capture_device_down',
   // Someone asked you for something on the calendar, or gave you an item.
   'mention',
+  // Proposed changes wait for your review (flag `review_automation`).
+  'review_waiting',
 ]);
 
 /**

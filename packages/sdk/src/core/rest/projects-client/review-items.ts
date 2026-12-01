@@ -42,6 +42,31 @@ export interface ReviewChangeDetail {
   conflicts?: string[];
   /** `mapApiReviewItem` always sets it. Optional for a hand-built item. */
   requestedChanges?: ReviewRequestedChange[];
+  /**
+   * Why the server rated the change above low risk, strongest first: a reason
+   * code, how many files carry it and up to three of them. Absent until the
+   * server has rated the change.
+   */
+  riskReasons?: { code: string; count: number; paths: string[] }[];
+  /** True when the change merges cleanly now. Absent until rated. */
+  ready?: boolean;
+  /** Why it cannot merge now (`conflict`, `nothing_to_merge`); null when it can. */
+  blocked?: { code: string; count: number } | null;
+  /** Files and changed lines the merge lands. Absent until rated. */
+  filesChanged?: number;
+  linesChanged?: number;
+  /** The result in one sentence, as the agent reported it. Absent for an older change. */
+  outcomeSummary?: string;
+  /** What the agent reports it checked. Absent when it reported nothing. */
+  checked?: string[];
+  /** When a person undid the merge. Absent while the merge stands. */
+  revertedAt?: string;
+  /** `cr_id` of the change whose merge carried this one, when it did. */
+  landedViaCrId?: string;
+  /** Number of the change whose merge carried this one, when the server sends it. */
+  landedViaNumber?: number;
+  /** Name of the person whose auto-merge rule merged this change. */
+  autoMergedByName?: string;
   advanced: {
     headRef: string;
     baseRef: string;
@@ -276,12 +301,31 @@ const nonEmptyLines = (text: string): string[] =>
     .map((line) => line.trim())
     .filter(Boolean);
 
+/** The server's risk rating of a change request, when it has one. */
+function riskFacts(detail: AnyRecord): Partial<ReviewChangeDetail> {
+  const reasons = asArray<AnyRecord>(detail.risk_reasons);
+  if (!reasons) return {};
+  const blocked = detail.blocked === null ? null : asRecord(detail.blocked);
+  return {
+    riskReasons: reasons.map((reason) => ({
+      code: asString(reason.code) ?? 'unknown',
+      count: asNumber(reason.count),
+      paths: asArray<string>(reason.paths) ?? [],
+    })),
+    ready: detail.ready === true,
+    blocked: blocked && asString(blocked.code) ? { code: asString(blocked.code)!, count: asNumber(blocked.count) } : null,
+    filesChanged: asNumber(detail.files_changed),
+    linesChanged: asNumber(detail.lines_changed),
+  };
+}
+
 function changeDetail(detail: AnyRecord, row: ApiReviewItem): ReviewChangeDetail {
   const advanced = asRecord(detail.advanced);
   // A structured `whatChanged` wins over the free-form description, which is
   // plain text with one bullet per line.
   const description = asString(detail.description);
   const whatChanged =
+    asArray<string>(detail.what_changed) ??
     asArray<string>(detail.whatChanged) ??
     (description ? nonEmptyLines(description) : row.summary ? [row.summary] : []);
   return {
@@ -293,6 +337,13 @@ function changeDetail(detail: AnyRecord, row: ApiReviewItem): ReviewChangeDetail
     previewUrl: asString(detail.previewUrl) ?? asString(detail.preview_url),
     conflicts: asArray<string>(detail.conflicts),
     requestedChanges: asArray<ReviewRequestedChange>(detail.requested_changes) ?? [],
+    ...riskFacts(detail),
+    outcomeSummary: asString(detail.outcome_summary),
+    checked: asArray<string>(detail.checked),
+    revertedAt: asString(detail.reverted_at),
+    landedViaCrId: asString(detail.landed_via),
+    landedViaNumber: typeof detail.landed_via_number === 'number' ? detail.landed_via_number : undefined,
+    autoMergedByName: asString(detail.auto_merged_by_name),
     advanced: {
       headRef: asString(advanced.headRef) ?? asString(detail.head_ref) ?? '',
       baseRef: asString(advanced.baseRef) ?? asString(detail.base_ref) ?? '',

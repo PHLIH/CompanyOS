@@ -5,6 +5,8 @@ import {
   ensureCommitTrees,
   ensureStoreObjects,
   hostFromRepoUrl,
+  invalidateProjectMirror,
+  isGitOperationError,
   refreshMirror,
   runGit,
   runGitBuffer,
@@ -327,6 +329,77 @@ export async function wouldBeMergeCommit(
   return commit.stdout.trim();
 }
 
+/** The head is already part of the base: merging it would land nothing. */
+export class NothingToMergeError extends Error {
+  readonly code = 'CR_NOTHING_TO_MERGE';
+
+  constructor() {
+    super('Everything in this change is already on its base branch. Nothing was merged.');
+    this.name = 'NothingToMergeError';
+  }
+}
+
+/** A push the remote refused because its tip is not the one the commit builds on. */
+const STALE_TIP_PUSH_PATTERN = /\[rejected\][^\n]*\((?:fetch first|non-fast-forward|stale info)\)/i;
+
+/**
+ * Move `baseRef` from `fromSha` to `toSha` in the store and on the remote:
+ * a compare-and-set `update-ref`, then a plain push (never a force push), so a
+ * base that moved anywhere refuses the move. A refused move puts the store's
+ * ref back, drops the mirror's freshness so the next read fetches, and throws
+ * `HeadMovedError` for a moved base (the caller may check again) or the push
+ * error as is (a branch rule, a host outage: `http-errors.ts` types both).
+ */
+export async function moveBaseBranch(
+  project: GitBackedProject,
+  repoPath: string,
+  baseRef: string,
+  fromSha: string,
+  toSha: string,
+  options: { thin?: boolean } = {},
+): Promise<void> {
+  validateRef(baseRef);
+  try {
+    await runGit(['update-ref', `refs/heads/${baseRef}`, toSha, fromSha], repoPath, false);
+  } catch {
+    invalidateProjectMirror(project.projectId);
+    // Another write in this process moved the ref after it was read.
+    throw new HeadMovedError(fromSha, 'unknown');
+  }
+  // `--no-thin`: see commit-writer.ts. A thin pack reads the previous version
+  // of each changed file to delta against it.
+  const args = ['push', ...(options.thin ? [] : ['--no-thin']), 'origin', `${toSha}:refs/heads/${baseRef}`];
+  try {
+    await authGitPush(project, repoPath, args);
+  } catch (error) {
+    invalidateProjectMirror(project.projectId);
+    const stale = isGitOperationError(error) && STALE_TIP_PUSH_PATTERN.test(`${error.stderr}\n${error.message}`);
+    // A timeout or a dropped connection after the host applied the update
+    // still fails here. Ask the host: when its base is the new commit, the
+    // move happened, and answering "nothing moved" would strand it.
+    if (!stale && (await remoteBranchTip(project, repoPath, baseRef)) === toSha) return;
+    await runGit(['update-ref', `refs/heads/${baseRef}`, fromSha, toSha], repoPath, false).catch(() => {});
+    if (stale) throw new HeadMovedError(fromSha, 'unknown');
+    throw error;
+  }
+}
+
+/** The host's tip of `branch` (`ls-remote`), or undefined when the host did not answer. */
+export async function remoteBranchTip(project: GitBackedProject, repoPath: string, branch: string): Promise<string | null | undefined> {
+  validateRef(branch);
+  const remote = await runGitCapture(
+    ['ls-remote', '--heads', 'origin', `refs/heads/${branch}`],
+    repoPath,
+    project.gitAuthToken,
+    undefined,
+    hostFromRepoUrl(project.repoUrl),
+    project.gitAuthHeaders,
+  ).catch(() => null);
+  if (!remote || remote.exitCode !== 0) return undefined;
+  const sha = remote.stdout.trim().split(/\s+/, 1)[0] ?? '';
+  return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+}
+
 export class MergeConflictError extends Error {
   readonly code = 'MERGE_CONFLICT';
 
@@ -355,7 +428,7 @@ async function changesFromBase(repoPath: string, mergeBase: string, tip: string)
  * reads arrives through the store's per-object fetch. Over
  * DIFF_BLOB_FETCH_MAX_BYTES nothing is prefetched.
  */
-async function ensureMergeObjects(repoPath: string, mergeBase: string | null, baseSha: string, headSha: string): Promise<void> {
+export async function ensureMergeObjects(repoPath: string, mergeBase: string | null, baseSha: string, headSha: string): Promise<void> {
   if (!mergeBase) return;
   await ensureCommitTrees(repoPath, [mergeBase, baseSha, headSha]);
   const [ours, theirs] = await Promise.all([
@@ -483,18 +556,14 @@ export async function mergeBranches(
   if (options.expectedBaseSha && options.expectedBaseSha !== baseShaBefore) {
     throw new HeadMovedError(options.expectedBaseSha, baseShaBefore);
   }
-  if (baseShaBefore === headSha) {
-    throw new Error('Branches already point at the same commit');
+  // The head is the base, or behind it: its commits are all in the base.
+  if (baseShaBefore === headSha || mergeBase === headSha) {
+    throw new NothingToMergeError();
   }
 
   // Fast-forward: just advance base to head and push.
   if (mergeBase === baseShaBefore) {
-    await runGit(
-      ['update-ref', `refs/heads/${baseRef}`, headSha, baseShaBefore],
-      repoPath,
-      false,
-    );
-    await authGitPush(project, repoPath, ['push', 'origin', `${headSha}:refs/heads/${baseRef}`]);
+    await moveBaseBranch(project, repoPath, baseRef, baseShaBefore, headSha, { thin: true });
     return {
       merge_commit_sha: headSha,
       fast_forward: true,
@@ -537,19 +606,7 @@ export async function mergeBranches(
     throw new Error('commit-tree did not return a valid commit SHA');
   }
 
-  await runGit(
-    ['update-ref', `refs/heads/${baseRef}`, mergeCommitSha, baseShaBefore],
-    repoPath,
-    false,
-  );
-  // `--no-thin`: see commit-writer.ts. A thin pack reads the previous version
-  // of each merged file to delta against it.
-  await authGitPush(project, repoPath, [
-    'push',
-    '--no-thin',
-    'origin',
-    `${mergeCommitSha}:refs/heads/${baseRef}`,
-  ]);
+  await moveBaseBranch(project, repoPath, baseRef, baseShaBefore, mergeCommitSha);
 
   return {
     merge_commit_sha: mergeCommitSha,

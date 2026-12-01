@@ -79,6 +79,7 @@ export const FeatureFlagMapSchema = z.object({
   review_swipe: z.boolean(),
   platinum_cache: z.boolean(),
   sidebar_rail: z.boolean(),
+  review_automation: z.boolean(),
 });
 export type FeatureFlagMap = z.infer<typeof FeatureFlagMapSchema>;
 
@@ -2773,6 +2774,17 @@ export const ChangeRequestSchema = z.object({
   metadata: JsonObjectSchema,
   created_at: z.string(),
   updated_at: z.string(),
+  /** When the merge was undone; null when never undone or merged again. */
+  reverted_at: z.string().nullable().optional(),
+  reverted_by: z.string().nullable().optional(),
+  /** The commit on the base branch that undid the merge. */
+  revert_commit_sha: z.string().nullable().optional(),
+  /** The change request whose merge carried this one's commits; null when merged on its own. */
+  landed_via: z.string().nullable().optional(),
+  /** Set when the review policy merged it automatically. */
+  auto_merged: z.object({ enabled_by: z.string(), enabled_by_name: z.string().nullable() }).nullable().optional(),
+  /** Set when the review policy dismissed it after `after_days` without activity. */
+  auto_dismissed: z.object({ at: z.string(), after_days: z.number() }).nullable().optional(),
 });
 export type ChangeRequest = z.infer<typeof ChangeRequestSchema>;
 

@@ -1411,5 +1411,63 @@
     "askAgentRemove": "Remove {{title}}",
     "askAgentLoadError": "Couldn't attach “{{title}}”. Tap it to try again, or remove it.",
     "askAgentLoading": "“{{title}}” is still attaching. Send again in a moment."
+  },
+  "review": {
+    "risk": {
+      "level": {
+        "none": "No risk",
+        "low": "Low risk",
+        "medium": "Medium risk",
+        "high": "High risk"
+      },
+      "reason": {
+        "governed_manifest": "Changes what an agent may do or start on its own",
+        "grant_change": "Changes what an agent is allowed to do",
+        "secret_found": "Contains a password or key",
+        "scan_incomplete": "Kortix could not finish its safety check",
+        "steers_agent": "Changes an agent's instructions",
+        "runs_code": "Changes code that runs",
+        "config": "Changes configuration",
+        "special_file": "Adds a link or a runnable file",
+        "deletes_files_one": "Deletes {{count}} file",
+        "deletes_files_other": "Deletes {{count}} files",
+        "large_one": "Large change: {{count}} file",
+        "large_other": "Large change: {{count}} files",
+        "unknown_type": "Has a file type Kortix does not rate"
+      },
+      "blocked": {
+        "conflict_one": "Edits the same file as a newer change",
+        "conflict_other": "Edits the same {{count}} files as a newer change",
+        "nothing_to_merge": "Already in the workspace",
+        "conflictNoCount": "Edits the same files as a newer change"
+      }
+    },
+    "undo": "Undo",
+    "reopenFailed": "Kortix could not reopen this change. It stays dismissed.",
+    "actionFailed": "The action did not finish. Nothing changed.",
+    "mergeError": {
+      "conflict_one": "This change and a newer one edit the same file. Nothing was merged.",
+      "conflict_other": "This change and a newer one edit the same {{count}} files. Nothing was merged.",
+      "conflictNoCount": "This change and a newer one edit the same files. Nothing was merged.",
+      "headMoved": "The workspace changed during the merge. Nothing was merged. Try again.",
+      "alreadyMerged": "This change is already merged. Nothing changed.",
+      "alreadyDismissed": "This change was dismissed. Nothing was merged.",
+      "notOpen": "This change is no longer open. Nothing was merged.",
+      "nothingToMerge": "This change is already in the workspace. Nothing changed.",
+      "headGone": "The agent's copy of this change no longer exists. Nothing was merged.",
+      "secret": "This change contains a password or key. Nothing was merged.",
+      "manifestInvalid": "This change breaks kortix.yaml. Nothing was merged.",
+      "governanceUnverified": "Kortix could not check what this change lets agents do. Nothing was merged.",
+      "selfMerge": "An agent cannot merge its own change. Nothing was merged.",
+      "repoDisconnected": "The workspace's repository is disconnected. Nothing was merged.",
+      "pushRejected": "The repository host refused the change. Nothing was merged.",
+      "gitUnavailable": "Kortix could not reach the repository. Nothing was merged. Try again.",
+      "failed": "The merge failed. Nothing was merged.",
+      "riskNotLow": "This change is no longer low risk. Nothing was merged.",
+      "forbidden": "You do not have permission to merge here. Nothing was merged.",
+      "unknown": "The merge did not finish. Refresh to see whether it landed."
+    },
+    "dismissed": "Change request #{{number}} dismissed",
+    "dismissedNoNumber": "Change request dismissed"
   }
 }

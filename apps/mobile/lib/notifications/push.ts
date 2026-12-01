@@ -87,6 +87,7 @@ export function deliveryForKind(
     case 'shared':
     case 'mention':
     case 'message':
+    case 'review_waiting':
       return { channelId: CHANNEL_ATTENTION, iosSound: 'kortix_attention.wav' };
   }
 }

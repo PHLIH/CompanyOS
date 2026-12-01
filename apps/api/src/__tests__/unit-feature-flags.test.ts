@@ -212,6 +212,21 @@ describe('resolveFeatureFlag — explicit override wins', () => {
     expect(resolveFeatureFlag({ experimental: { sidebar_rail: false } }, 'sidebar_rail')).toBe(false);
   });
 
+  test('review_automation is an experimental, explicit opt-in flag enforced by its jobs: off by default, a stored true turns it on', () => {
+    expect(findCatalogFlag('review_automation')).toMatchObject({
+      name: 'Review reminders',
+      stability: 'experimental',
+      enabled: false,
+      operator_only: false,
+    });
+    const def = REGISTERED_FEATURE_FLAGS.find((f) => f.key === 'review_automation')!;
+    expect(def.enforcement).toBe('behavioral');
+    expect(def.platformDefault()).toBe(false);
+    expect(resolveFeatureFlag({}, 'review_automation')).toBe(false);
+    expect(resolveFeatureFlag({ experimental: { review_automation: true } }, 'review_automation')).toBe(true);
+    expect(resolveFeatureFlag({ experimental: { review_automation: false } }, 'review_automation')).toBe(false);
+  });
+
   test('connectors_v2 and connectors_api_discover graduated: one catalog for every project, a stored override is inert', () => {
     // 2026-10-24: the Kortix catalog (MCP apps, integrations.sh, Composio) is the
     // only connectors path. Projects that stored either key keep the value in

@@ -54,6 +54,15 @@ import {
 } from '@phosphor-icons/react';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { useMemo, useState } from 'react';
+import { useMergeFeedback, useUndoMerge } from '../../../workspace/review/merge-feedback';
+import { RiskBadge } from '../../../workspace/review/risk-badge';
+import { changeRequestRisk, riskReasonLines } from '../../../workspace/review/risk-copy';
+import {
+  autoDismissedAfterDays,
+  canUndoMerge,
+  changeRequestMergeFacts,
+  mergeNote,
+} from '../../../workspace/review/undo-copy';
 import type { ChangeRequestRecoveryBlocker, ManifestIssue } from '../change-request-recovery';
 import { useProjectContext } from '../context';
 import { uiRoutes } from '../../../lib/routes';
@@ -87,6 +96,9 @@ interface ChangeRequestDetailDialogProps {
 
 export function ChangeRequestDetailDialog({ crId, onClose, onOpenChangeRequest }: ChangeRequestDetailDialogProps) {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
+  const tChange = useTranslations('sessionUi.changeRequest');
+  const tRisk = useTranslations('hardcodedUi.reviewRisk');
+  const tUndo = useTranslations('hardcodedUi.reviewUndo');
   const router = useUiRouter();
   const open = crId !== null;
   const detailQuery = useChangeRequest(crId);
@@ -102,7 +114,7 @@ export function ChangeRequestDetailDialog({ crId, onClose, onOpenChangeRequest }
   const manifestFile = useProjectManifestHealth(projectId)?.path ?? 'kortix.yaml';
 
   // Each decision shows only for a viewer who holds the leaves its route
-  // asserts (KRTX-1720), the same mapping as the Review Center: Apply changes
+  // asserts (KRTX-1720), the same mapping as the Review Center: Merge
   // merges (project.write + project.gitops.merge), Dismiss and Reopen close
   // and reopen (project.write). An unresolved probe offers none of them.
   const controls = changeRequestControlsFrom(useProjectCans(projectId, REVIEW_CONTROL_ACTIONS));
@@ -111,8 +123,23 @@ export function ChangeRequestDetailDialog({ crId, onClose, onOpenChangeRequest }
   const reopenMutation = useReopenChangeRequest();
   const { startRecovery, startingCrId } = useChangeRequestRecovery();
   const [layout, setLayout] = useState<DiffLayout>('unified');
+  const mergeFeedback = useMergeFeedback();
+  const undo = useUndoMerge();
 
   const cr = detailQuery.data?.change_request;
+  // The change whose merge carried this one, read for its number.
+  const carrier = useChangeRequest(cr?.landed_via ?? null, { enabled: Boolean(cr?.landed_via) });
+  const risk = cr && cr.status === 'open' ? changeRequestRisk(cr) : null;
+  const facts = cr ? changeRequestMergeFacts(cr) : null;
+  const undoTarget = cr ? { crId: cr.cr_id, number: cr.number, title: cr.title } : null;
+  const autoDismissedDays = cr?.status === 'closed' ? autoDismissedAfterDays(cr) : null;
+  const undoBusy = Boolean(cr && undo.pending?.crId === cr.cr_id);
+  const mergedLine =
+    cr?.status === 'merged' && facts
+      ? mergeNote(facts, (key, values) => tUndo(key as never, values as never), (id) =>
+          id === carrier.data?.change_request.cr_id ? carrier.data.change_request.number : undefined,
+        )
+      : null;
   const diff = diffQuery.data;
   const preview = previewQuery.data;
 
@@ -167,11 +194,20 @@ export function ChangeRequestDetailDialog({ crId, onClose, onOpenChangeRequest }
   const handleApply = () => {
     if (!crId) return;
     mergeMutation.mutate(crId, {
-      onSuccess: () => successToast(tI18nComplete.raw('textafb5023c3c05')),
-      // Recoverable blocks render in the dialog. Everything else stays a toast.
+      onSuccess: () =>
+        successToast(cr ? tChange('mergedToast', { number: cr.number }) : tUndo('mergedToastUnnumbered'), {
+          entity: cr ? { label: `#${cr.number} ${cr.title}` } : undefined,
+          actions: undoTarget ? [undo.undoAction(undoTarget)] : undefined,
+        }),
+      // Recoverable blocks render in the dialog. Everything else is a toast in
+      // plain words (`merge-failure.ts`).
       onError: (err) => {
         const code = (err as { code?: string })?.code;
-        if (code !== 'MANIFEST_INVALID' && code !== 'MERGE_CONFLICT') errorToast(err.message);
+        if (code === 'MANIFEST_INVALID' || code === 'MERGE_CONFLICT' || !undoTarget) return;
+        mergeFeedback.report(err, {
+          target: undoTarget,
+          handlers: { try_again: handleApply, dismiss: handleDismiss },
+        });
       },
     });
   };
@@ -266,6 +302,13 @@ export function ChangeRequestDetailDialog({ crId, onClose, onOpenChangeRequest }
                 </ModalTitle>
                 <ChangeRequestStatusBadge cr={cr} onOpenChangeRequest={onOpenChangeRequest} />
               </div>
+              {risk ? (
+                <RiskBadge
+                  className="mt-1.5"
+                  risk={risk.level}
+                  reason={riskReasonLines(risk, (key, values) => tRisk(key as never, values as never))[0]}
+                />
+              ) : null}
               <p className="text-muted-foreground mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs">
                 <span className="tabular-nums">#{cr.number}</span>
                 <span className="text-muted-foreground" aria-hidden>
@@ -401,6 +444,49 @@ export function ChangeRequestDetailDialog({ crId, onClose, onOpenChangeRequest }
             dialog put these in the header on desktop and in a sticky bar on
             mobile, so the same two buttons lived in two different places.
         --------------------------------------------------------------- */}
+        {cr && cr.status === 'merged' && (mergedLine || (controls.canMerge && facts && canUndoMerge(facts))) && (
+          <div
+            data-testid="merged-footer"
+            className="border-border bg-sidebar/95 flex shrink-0 items-center gap-2 border-t px-5 py-3 backdrop-blur-sm"
+            style={{ paddingBottom: 'calc(var(--spacing) * 3 + env(safe-area-inset-bottom))' }}
+          >
+            {mergedLine ? (
+              cr.landed_via && onOpenChangeRequest ? (
+                <button
+                  type="button"
+                  className="text-muted-foreground hover:text-foreground truncate text-xs transition-colors"
+                  onClick={() => onOpenChangeRequest(cr.landed_via as string)}
+                >
+                  {mergedLine}
+                </button>
+              ) : (
+                <span className="text-muted-foreground truncate text-xs">{mergedLine}</span>
+              )
+            ) : null}
+            {controls.canMerge && facts && canUndoMerge(facts) && undoTarget ? (
+              <Button
+                variant="secondary"
+                disabled={undoBusy}
+                onClick={() => (facts.revertedAt ? undo.mergeAgain(undoTarget) : undo.requestUndo(undoTarget))}
+                className="ml-auto active:scale-[0.96]"
+              >
+                {undoBusy ? (
+                  <Loading className="size-4 shrink-0" />
+                ) : facts.revertedAt ? null : (
+                  <ArrowCounterClockwiseIcon className="size-4" />
+                )}
+                {facts.revertedAt
+                  ? undoBusy
+                    ? tUndo('merging')
+                    : tUndo('mergeAgain')
+                  : undoBusy
+                    ? tUndo('undoing')
+                    : tUndo('undoMerge')}
+              </Button>
+            ) : null}
+          </div>
+        )}
+
         {cr && cr.status !== 'merged' && hasDecision && (
           <div
             className="border-border bg-sidebar/95 flex shrink-0 items-center gap-2 border-t px-5 py-3 backdrop-blur-sm"
@@ -412,7 +498,7 @@ export function ChangeRequestDetailDialog({ crId, onClose, onOpenChangeRequest }
               <>
                 {controls.canClose ? (
                   <Button
-                    variant="outline-ghost"
+                    variant="secondary"
                     onClick={handleDismiss}
                     disabled={closeMutation.isPending}
                     className="active:scale-[0.96]"
@@ -422,7 +508,7 @@ export function ChangeRequestDetailDialog({ crId, onClose, onOpenChangeRequest }
                   </Button>
                 ) : null}
                 {/* When something blocks the apply, the primary button IS the
-                    way out of it. A disabled "Apply changes" beside a banner
+                    way out of it. A disabled "Merge" beside a banner
                     carrying its own button gave the reader a dead control and a
                     live one for the same problem. The way out stands in for
                     the apply, so it follows the merge leaves too. */}
@@ -453,12 +539,18 @@ export function ChangeRequestDetailDialog({ crId, onClose, onOpenChangeRequest }
                       <CheckIcon className="size-4" />
                     )}
                     {mergeMutation.isPending
-                      ? tI18nComplete.raw('text3329a9bb48b9')
-                      : tI18nComplete.raw('text85045ccc0567')}
+                      ? tChange('merging')
+                      : tChange('merge')}
                   </Button>
                 )}
               </>
             ) : (
+              <>
+              {autoDismissedDays != null ? (
+                <span data-testid="auto-dismissed" className="text-muted-foreground truncate text-xs">
+                  {tChange('autoDismissed', { days: autoDismissedDays })}
+                </span>
+              ) : null}
               <Button
                 variant="outline"
                 onClick={handleReopen}
@@ -472,10 +564,12 @@ export function ChangeRequestDetailDialog({ crId, onClose, onOpenChangeRequest }
                 )}
                 {tI18nComplete.raw('texta886d1dc4f12')}
               </Button>
+              </>
             )}
           </div>
         )}
       </ModalContent>
+      {undo.confirm}
     </Modal>
   );
 }

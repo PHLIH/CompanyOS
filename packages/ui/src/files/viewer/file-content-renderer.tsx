@@ -34,7 +34,7 @@ import { type Variant } from 'motion/react';
 import { useReducedMotion } from '../../internal/hooks/use-reduced-motion';
 import { Disclosure, DisclosureContent } from '../../primitives/disclosure';
 // Direct module import, not the feature barrel: the barrel re-exports THIS file.
-import { HtmlPreview } from './html-preview';
+import { HtmlPreview, HtmlSourcePreview } from './html-preview';
 import { JsonTreeView } from './json-tree-view';
 import { FileHeader } from './file-header';
 import { useFileContentState } from './use-file-content-state';
@@ -555,7 +555,12 @@ export function FileContentRenderer({
           {/* HTML preview — served by the sandbox's static file server, so the
               page's own relative assets resolve. `HtmlPreview` owns the wait,
               the retry and the frame; the session panel renders the same one. */}
-          {isHtmlFile && isHtmlPreview && (
+          {/* A source with no sandbox (a git ref) has no server to serve the
+              page: its markup renders in an opaque-origin frame instead. */}
+          {isHtmlFile && isHtmlPreview && bytesOnly && !isLoading && !error && fileContent?.type === 'text' && (
+            <HtmlSourcePreview html={fileContent.content} fileName={fileName} />
+          )}
+          {isHtmlFile && isHtmlPreview && !bytesOnly && (
             <HtmlPreview
               key={`html-preview-${filePath}`}
               path={toSandboxAbsolutePath(filePath)}

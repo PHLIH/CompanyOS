@@ -99,7 +99,8 @@ change request, and you open it — the user reviews and merges:
 ```bash
 kortix validate                                   # schema + repository size warnings
 git add . && git commit -m "…" && git push origin HEAD
-kortix cr open --title "…" --description "…"     # head + session auto-detected in a sandbox
+kortix cr open --title "…" --description "…" \
+  --summary "…" --changed "…" --checked "…"     # deliver: no permission needed; head + session auto-detected
 ```
 
 Never commit big static assets (video, datasets, build output): every session

@@ -40,6 +40,21 @@ export interface ChangeRequest {
   metadata: Record<string, unknown>;
   created_at: string;
   updated_at: string;
+  /** When the merge was undone (`revertChangeRequest`); null after it was merged
+   *  again or never undone. Absent on older servers. */
+  reverted_at?: string | null;
+  /** Who undid the merge. Absent on older servers. */
+  reverted_by?: string | null;
+  /** The commit that undid the merge. Absent on older servers. */
+  revert_commit_sha?: string | null;
+  /** The `cr_id` of the change request whose merge carried this one's commits,
+   *  or null when it was merged on its own. Absent on older servers. */
+  landed_via?: string | null;
+  /** Set when the review policy merged it automatically. Absent on older servers. */
+  auto_merged?: { enabled_by: string; enabled_by_name: string | null } | null;
+  /** Set when the review policy dismissed it after `after_days` days without
+   *  activity. Absent on older servers. */
+  auto_dismissed?: { at: string; after_days: number } | null;
 }
 
 export interface ChangeRequestDetailResponse {
@@ -205,7 +220,11 @@ export async function openChangeRequest(
 export async function mergeChangeRequest(
   projectId: string,
   crId: string,
-  input?: { message?: string },
+  input?: {
+    message?: string;
+    /** `'low'`: merge only if the server rates the change low risk now; else 409 `CR_RISK_NOT_LOW`. */
+    max_risk?: 'low';
+  },
 ) {
   return unwrap(
     await backendApi.post<ChangeRequestMergeResponse>(
@@ -230,6 +249,43 @@ export async function reopenChangeRequest(projectId: string, crId: string) {
     await backendApi.post<ChangeRequest>(
       `/workspaces/${projectId}/change-requests/${crId}/reopen`,
       {},
+    ),
+  );
+}
+
+export interface ChangeRequestRevertResponse {
+  change_request: ChangeRequest;
+  revert: { commit_sha: string };
+}
+
+export interface ChangeRequestReapplyResponse {
+  change_request: ChangeRequest;
+  reapply: { commit_sha: string };
+}
+
+/**
+ * Undo a merged change request: the server adds one commit to the base branch
+ * that takes the change's files back. A person only. Refusals are 409 with
+ * `code`: `CR_NOT_MERGED`, `CR_ALREADY_REVERTED`, `REVERT_CONFLICT` (+`conflicts`),
+ * `REVERT_NOT_ATTRIBUTABLE`, `REVERT_GOVERNED`, `REVERT_EMPTY`.
+ */
+export async function revertChangeRequest(projectId: string, crId: string) {
+  return unwrap(
+    await backendApi.post<ChangeRequestRevertResponse>(
+      `/workspaces/${projectId}/change-requests/${crId}/revert`,
+      {},
+      { showErrors: false },
+    ),
+  );
+}
+
+/** Merge an undone change request again: the inverse of its undo commit. 409 `CR_NOT_REVERTED` when it is not undone. */
+export async function reapplyChangeRequest(projectId: string, crId: string) {
+  return unwrap(
+    await backendApi.post<ChangeRequestReapplyResponse>(
+      `/workspaces/${projectId}/change-requests/${crId}/reapply`,
+      {},
+      { showErrors: false },
     ),
   );
 }

@@ -59,6 +59,7 @@ import { shortRef } from '@/lib/review/review-detail';
 import { ReviewDetailSheet, type ReviewDetailSheetRef } from '@/components/review/ReviewDetailSheet';
 import { ReviewSwipeDeck } from '@/components/review/ReviewSwipeDeck';
 import { REVIEW_KIND_ICONS } from '@/components/review/review-icons';
+import { RiskSignal } from '@/components/review/RiskSignal';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -82,6 +83,8 @@ import {
   type ReviewTone,
 } from '@/lib/review/review-meta';
 import { planReviewVerdict } from '@/lib/review/review-verdict';
+import { reviewVerdictErrorText } from '@/lib/review/merge-error';
+import { riskLevelKey, riskReasonLine } from '@/lib/review/review-risk';
 import { reviewKeys, useReviewItems, useReviewVerdict } from '@/lib/review/use-review';
 import { THEME } from '@/lib/utils/theme';
 import { sessionDisplayTitle } from '@/lib/session/session-list';
@@ -150,9 +153,10 @@ export function ReviewPage({
       haptics.success();
       toast.success(reviewVerdictToast(input.kind, input.verdict, input.number));
     },
-    onError: (failure) => {
+    onError: (failure, input) => {
       haptics.warning();
-      toast.error((failure as Error)?.message ?? 'The review action failed');
+      // A merge says why in one sentence, and that nothing was merged.
+      toast.error(reviewVerdictErrorText(t, failure, input.plan.call));
     },
   });
   const sendVerdict = React.useCallback(
@@ -338,18 +342,30 @@ export function ReviewPage({
                   <SettingsGroup>
                     {visible.map((item) => {
                       const meta = [item.agent, formatReviewAge(item.createdAt)].filter(Boolean).join(' · ');
+                      // A change leads with its risk (signal bars) and says
+                      // why it is not low risk, in place of its summary.
+                      const reason = riskReasonLine(item);
+                      const lead = reason ? t(reason.key, reason.values) : item.summary;
                       return (
                         <SettingsRow
                           key={item.id}
                           leading={
-                            <Icon
-                              as={REVIEW_KIND_ICONS[item.kind]}
-                              size={20}
-                              color={toneColor(reviewItemTone(item.kind, item.status))}
-                            />
+                            item.kind === 'change' ? (
+                              <RiskSignal
+                                risk={item.risk}
+                                pending={item.status === 'needs_you'}
+                                accessibilityLabel={t(riskLevelKey(item.risk))}
+                              />
+                            ) : (
+                              <Icon
+                                as={REVIEW_KIND_ICONS[item.kind]}
+                                size={20}
+                                color={toneColor(reviewItemTone(item.kind, item.status))}
+                              />
+                            )
                           }
                           label={item.title}
-                          description={item.summary ? `${item.summary} · ${meta}` : meta}
+                          description={lead ? `${lead} · ${meta}` : meta}
                           onPress={() => openItem(item.id)}
                         />
                       );

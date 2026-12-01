@@ -31,12 +31,14 @@ import Reanimated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import { useColorScheme } from 'nativewind';
 import type { ReviewItem, ReviewVerdict } from '@kortix/sdk';
+import { useTranslation } from 'react-i18next';
 
 import { GlassButtons, LIQUID_GLASS_AVAILABLE } from '@/components/kortix/liquid-glass';
 import { SurfaceContext } from '@/components/kortix/surface-context';
 import { useToast } from '@/components/kortix/toast-provider';
 import { DetailRows } from '@/components/review/ReviewDetailSheet';
 import { ReviewBody } from '@/components/review/ReviewItemBody';
+import { RiskSignal } from '@/components/review/RiskSignal';
 import { REVIEW_KIND_ICONS } from '@/components/review/review-icons';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -54,6 +56,7 @@ import { useChangeRequestDiff, useChangeRequestMergePreview } from '@/lib/projec
 import { reviewDetailRows } from '@/lib/review/review-detail';
 import { formatReviewAge, reviewItemTone, reviewKindLabel, reviewVerdictLabel } from '@/lib/review/review-meta';
 import { reviewSwipeVerdicts } from '@/lib/review/review-swipe';
+import { riskLevelKey, riskReasonLine } from '@/lib/review/review-risk';
 import { THEME, withAlpha } from '@/lib/utils/theme';
 
 /** How long a verdict waits for Undo before it is sent. */
@@ -630,8 +633,11 @@ function CardContent({
   onAnswer: (text: string | undefined) => void;
   onOpen: () => void;
 }) {
+  const { t } = useTranslation();
   const accent = THEME.accent[isDark ? 'dark' : 'light'];
   const tone = reviewItemTone(item.kind, item.status);
+  // A change reads its risk as the list does: signal bars, level, reason.
+  const riskReason = item.kind === 'change' ? riskReasonLine(item) : null;
   const tint = tone === 'muted' ? THEME[isDark ? 'dark' : 'light'].mutedForeground : accent[tone];
   // A change's diff and merge preview, as the detail sheet reads them (cached).
   const crId = item.kind === 'change' ? (item.detail.crId ?? null) : null;
@@ -669,7 +675,14 @@ function CardContent({
             {item.title}
           </Text>
           {item.summary ? <Text className="text-base leading-6 text-muted-foreground">{item.summary}</Text> : null}
-          {item.risk === 'high' ? (
+          {item.kind === 'change' ? (
+            <View className="flex-row items-center gap-1.5 pt-1">
+              <RiskSignal risk={item.risk} pending={item.status === 'needs_you'} />
+              <Text variant="muted" className="flex-1 text-[13px]">
+                {t(riskLevelKey(item.risk)) + (riskReason ? ` · ${t(riskReason.key, riskReason.values)}` : '')}
+              </Text>
+            </View>
+          ) : item.risk === 'high' ? (
             <View className="flex-row items-center gap-1.5 pt-1">
               <Icon as={WarningIcon} size={16} color={accent.orange} />
               <Text variant="muted" className="text-[13px]">

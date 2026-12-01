@@ -97,6 +97,7 @@ export const INBOX_NOTIFICATION_KINDS = [
   'capture_device_down',
   'capture_device_recovered',
   'mention',
+  'review_waiting',
 ] as const;
 
 /** The kinds the API sends today: every entry of {@link INBOX_NOTIFICATION_KINDS}. */
@@ -107,7 +108,9 @@ type LiveInboxNotificationKind = (typeof INBOX_NOTIFICATION_KINDS)[number];
  * agent asks (`question`, `permission`), a session was shared with you
  * (`shared`), an automation fails or works again, or a Capture computer stops
  * recording or records again (`capture_device_down`, `capture_device_recovered`),
- * or someone else @mentioned you or added you to a calendar item (`mention`, flag `calendar`).
+ * or someone else @mentioned you or added you to a calendar item (`mention`, flag `calendar`),
+ * or proposed changes wait for your review for 2 or 5 working days (`review_waiting`, flag
+ * `review_automation`: one row a day at most, it links to the workspace's Review page).
  * `message` is deprecated: a room message. Rooms were removed (2026-11); the API no longer serves these routes. Removed in the next major.
  */
 export type InboxNotificationKind = LiveInboxNotificationKind | 'message';
@@ -206,12 +209,15 @@ export interface NotificationPreferences {
 }
 
 /** The feature flag each flagged kind exists behind: off in every project of the caller, the kind cannot reach them. */
-const NOTIFICATION_KIND_FLAGS: ReadonlyArray<readonly [InboxNotificationKind, string]> = [['mention', 'calendar']];
+const NOTIFICATION_KIND_FLAGS: ReadonlyArray<readonly [InboxNotificationKind, string]> = [
+  ['mention', 'calendar'],
+  ['review_waiting', 'review_automation'],
+];
 
 /**
  * The kinds a notification settings screen leaves out: the API's
  * `hidden_kinds`, then each kind whose feature flag is off in every project
- * the caller is in (`mention`: flag `calendar`). Pass the caller's projects
+ * the caller is in (`mention`: flag `calendar`; `review_waiting`: flag `review_automation`). Pass the caller's projects
  * across accounts (`useWorkspaces`), which the app has already loaded; while
  * they are not loaded (`undefined`), a flagged kind stays hidden.
  */
@@ -243,6 +249,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences['kinds'] 
   capture_device_down: { push: true, email: true },
   capture_device_recovered: { push: true, email: false },
   mention: { push: true, email: true },
+  review_waiting: { push: true, email: false },
 };
 
 /** The caller's effective preferences (the defaults with their saved choices applied). */

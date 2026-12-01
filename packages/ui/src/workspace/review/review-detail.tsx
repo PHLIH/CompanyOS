@@ -11,6 +11,12 @@ import { useTranslations } from '../../i18n';
 
 import { Badge } from '../../primitives/badge';
 import { Button } from '../../primitives/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../primitives/dropdown-menu';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '../../primitives/item';
 import { Kbd } from '../../primitives/kbd';
 import Loading from '../../primitives/loading';
@@ -29,22 +35,36 @@ import {
   sessionDriveMountPath,
 } from '../../internal/files/session-drive-files';
 import { useFilePreviewStore } from '../../internal/stores/file-preview-store';
+import { AgentMarkGlyph, agentMarkVars } from '../../internal/components/agent-mark';
+import { fileIconFor } from '../../internal/lib/utils/file-utils';
 import { cn } from '../../internal/lib/utils';
+import { splitPath } from '../../changes';
 import type { ReviewVerdict } from '@kortix/sdk';
 import {
   ArrowLeftIcon as ArrowLeft,
   ArrowUpRightIcon as ArrowUpRight,
+  ArrowCounterClockwiseIcon as ArrowCounterClockwise,
   CheckIcon as Check,
   CheckCircleIcon as CheckCircleSolid,
+  ClockIcon as Clock,
+  DotsThreeIcon as DotsThree,
+  GitDiffIcon as GitDiff,
   EyeIcon as Eye,
+  LinkSimpleIcon as LinkSimple,
   SparkleIcon as SparklesSolid,
+  XCircleIcon as XCircle,
   XIcon as X,
 } from '@phosphor-icons/react';
-import { useEffect, useRef, useState } from 'react';
-import { ChangeFiles } from './change-files';
+import { createElement, useEffect, useRef, useState } from 'react';
+import { ChangeFiles, type ChangeFileFocus } from './change-files';
+import { ChangeOutputPreview } from './change-output-preview';
 import { formatItemAgeLong } from './review-actions';
+import { PROPERTY_BADGE, RiskBadge, RiskPendingBadge, RiskSummary } from './risk-badge';
+import { riskBlockerLine, riskReasonLines } from './risk-copy';
+import { canUndoMerge, mergeNote } from './undo-copy';
 import {
   APPROVAL_ACTION_ICON,
+  ROW_STATUS_GLYPH,
   ROW_TILE,
   ROW_TILE_NEUTRAL,
   STATUS_META,
@@ -74,6 +94,14 @@ export interface ReviewActions {
    *  `reviewVerdictAllowed` over the viewer's leaves. A control for a verdict
    *  it refuses does not render. */
   allows: (item: ReviewItem, verdict: ReviewVerdict) => boolean;
+  /** Undo a merged change (the host confirms first). Absent: no Undo merge. */
+  undoMerge?: (item: Extract<ReviewItem, { kind: 'change' }>) => void;
+  /** Merge an undone change again. */
+  mergeAgain?: (item: Extract<ReviewItem, { kind: 'change' }>) => void;
+  /** The change whose undo or merge again is in flight. */
+  undoPendingCrId?: string | null;
+  /** The number of a loaded change by its `cr_id`: names the change that carried a merge. */
+  changeNumber?: (crId: string) => number | undefined;
 }
 
 /** A muted bordered panel — the friendly content surface. */
@@ -88,6 +116,288 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 // ── change ────────────────────────────────────────────────────────────────
+/** A diff file, as the pane reads it: the live diff's list, else the item's own. */
+type DiffFile = { path: string; status: string };
+
+/** The file an outcome line names, and what the agent says about it. */
+export interface OutcomeFileLine {
+  path: string;
+  description?: string;
+}
+
+// A path is one token with a folder or an extension, optionally in backticks:
+// `reports/q3.pdf`, `index.html`. A short lead-in may come first ("New page
+// community/board.md: …"). A sentence with a word and a colon ("Note: …")
+// names no file.
+const OUTCOME_FILE_LINE =
+  /^(?:[-*•]\s*)?(?:([^:`]{1,40}?)\s+)?`?([^\s:`]*\/[^\s:`]+|[^\s:/`]+\.[A-Za-z][A-Za-z0-9]{0,7})`?\s*(?::\s+(.+))?$/;
+
+/**
+ * Reads one "What changed" line as `path: description`. Null for a line that
+ * names no file: it renders as plain text. A lead-in before the path stays
+ * in the description.
+ */
+export function parseOutcomeLine(line: string): OutcomeFileLine | null {
+  const match = OUTCOME_FILE_LINE.exec(line.trim());
+  if (!match) return null;
+  const [, lead, path, note] = match;
+  // "Format script in package.json": with no note, the whole line says what
+  // happened to the file.
+  if (lead && !note) return { path, description: line.trim().replace(/^[-*•]\s*/, '') };
+  const description = [lead?.trim(), note?.trim()].filter(Boolean).join(' · ');
+  return description ? { path, description } : { path };
+}
+
+/** The diff file an outcome path names: the same path, or the one it is a tail of. */
+function matchDiffFile(path: string, files: DiffFile[]): string | null {
+  const clean = path.replace(/^\.?\//, '');
+  const hit =
+    files.find((f) => f.path === clean) ??
+    files.find((f) => f.path.endsWith(`/${clean}`) || clean.endsWith(`/${f.path}`));
+  return hit?.path ?? null;
+}
+
+/** How many output rows show before the rest fold into "N more files". */
+const OUTPUT_ROWS = 8;
+
+/**
+ * "What changed" as outputs: each `path: description` line is a file row
+ * (its type's glyph, the name, the folder, what the agent says about it), a
+ * line without a path is plain text, and a preview link is a link row. A
+ * change whose agent reported nothing lists the files it adds. A file row
+ * opens the file full screen as it is on the change's head; its trailing
+ * button shows the file's diff in Changes below.
+ */
+function WhatChanged({
+  lines,
+  impact,
+  previewUrl,
+  diffFiles,
+  onShowFile,
+  onPreviewFile,
+}: {
+  lines: string[];
+  impact?: string;
+  previewUrl?: string;
+  diffFiles: DiffFile[];
+  onShowFile: (path: string) => void;
+  onPreviewFile?: (path: string) => void;
+}) {
+  const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
+  const parsed = lines.map((line) => ({ line, file: parseOutcomeLine(line) }));
+  const text = parsed.filter((p) => !p.file).map((p) => p.line);
+  const reported = parsed.flatMap((p) => (p.file ? [p.file] : []));
+  const files: OutcomeFileLine[] =
+    lines.length > 0
+      ? reported
+      : diffFiles.filter((f) => f.status === 'added').map((f) => ({ path: f.path }));
+  const shown = files.slice(0, OUTPUT_ROWS);
+  const more = files.length - shown.length;
+  if (text.length === 0 && files.length === 0 && !impact && !previewUrl) return null;
+  return (
+    <section data-pane-part="what-changed" className="space-y-2">
+      <h2 className="text-foreground text-sm font-medium">{tOutcome('whatChanged')}</h2>
+      {text.length > 0 && (
+        <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
+          {text.map((line) => (
+            <li key={line} className="text-pretty">
+              {line}
+            </li>
+          ))}
+        </ul>
+      )}
+      {shown.length > 0 || previewUrl ? (
+        <ul className="divide-border divide-y overflow-hidden rounded-md border">
+          {shown.map((file) => (
+            <OutputRow
+              key={file.path}
+              file={file}
+              // Before the diff loads every row may ask; once it has, only a
+              // row whose file is in it.
+              target={diffFiles.length > 0 ? matchDiffFile(file.path, diffFiles) : file.path}
+              deleted={isDeletedIn(file.path, diffFiles)}
+              onShowFile={onShowFile}
+              onPreviewFile={onPreviewFile}
+            />
+          ))}
+          {previewUrl ? <PreviewLinkRow url={previewUrl} /> : null}
+        </ul>
+      ) : null}
+      {more > 0 ? (
+        <p className="text-muted-foreground text-xs tabular-nums">{tOutcome('moreFiles', { count: more })}</p>
+      ) : null}
+      {impact ? <p className="text-muted-foreground text-sm text-pretty">{impact}</p> : null}
+    </section>
+  );
+}
+
+const OUTPUT_ROW =
+  'flex w-full min-w-0 items-start gap-2.5 px-3 py-2 text-left';
+
+/** True when the diff deletes the file an outcome path names: there is nothing at the head to open. */
+function isDeletedIn(path: string, files: DiffFile[]): boolean {
+  const hit = matchDiffFile(path, files);
+  return !!hit && files.some((f) => f.path === hit && (f.status === 'deleted' || f.status === 'D'));
+}
+
+const ROW_HOVER =
+  'hover:bg-hover duration-fast focus-visible:ring-ring transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset';
+
+/**
+ * One output: the file type's glyph, the name in ink, its folder and the
+ * agent's note muted. The row opens the preview; the trailing button shows
+ * the diff. A deleted file, or one with no preview, shows the diff instead.
+ */
+function OutputRow({
+  file,
+  target,
+  deleted,
+  onShowFile,
+  onPreviewFile,
+}: {
+  file: OutcomeFileLine;
+  target: string | null;
+  deleted: boolean;
+  onShowFile: (path: string) => void;
+  onPreviewFile?: (path: string) => void;
+}) {
+  const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
+  const { name, dir } = splitPath(file.path);
+  // One table picks the glyph for every file surface (`fileIconFor`).
+  const glyph = fileIconFor(name);
+  const body = (
+    <>
+      {createElement(glyph, { 'aria-hidden': true, className: 'text-muted-foreground mt-0.5 size-4 shrink-0' })}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="min-w-0 truncate text-sm">
+          <span className="text-foreground font-medium">{name}</span>
+          {dir ? <span className="text-muted-foreground ml-1.5">{dir}</span> : null}
+        </span>
+        {file.description ? (
+          <span className="text-muted-foreground mt-0.5 text-sm text-pretty">{file.description}</span>
+        ) : null}
+      </span>
+    </>
+  );
+  const preview = target && !deleted && onPreviewFile ? target : null;
+  if (preview && target) {
+    return (
+      <li
+        data-output-file={file.path}
+        data-file-icon={glyph.displayName}
+        title={file.path}
+        className="flex items-stretch"
+      >
+        <button
+          type="button"
+          data-output-preview=""
+          aria-label={tOutcome('previewFile', { name })}
+          onClick={() => onPreviewFile?.(preview)}
+          className={cn(OUTPUT_ROW, 'flex-1', ROW_HOVER)}
+        >
+          {body}
+        </button>
+        <button
+          type="button"
+          aria-label={tOutcome('showChanges', { name })}
+          title={tOutcome('showChanges', { name })}
+          onClick={() => onShowFile(target)}
+          className={cn('text-muted-foreground hover:text-foreground flex w-10 shrink-0 items-start justify-center pt-2.5', ROW_HOVER)}
+        >
+          <GitDiff aria-hidden className="size-4" />
+        </button>
+      </li>
+    );
+  }
+  return (
+    <li data-output-file={file.path} data-file-icon={glyph.displayName} title={file.path}>
+      {target ? (
+        <button
+          type="button"
+          aria-label={tOutcome('showChanges', { name })}
+          onClick={() => onShowFile(target)}
+          className={cn(OUTPUT_ROW, ROW_HOVER)}
+        >
+          {body}
+        </button>
+      ) : (
+        <div className={OUTPUT_ROW}>{body}</div>
+      )}
+    </li>
+  );
+}
+
+/** The agent's preview link: a link glyph and the host it opens. */
+function PreviewLinkRow({ url }: { url: string }) {
+  const host = new URL(url).host;
+  return (
+    <li data-output-link={host}>
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={cn(
+          OUTPUT_ROW,
+          'hover:bg-hover duration-fast focus-visible:ring-ring items-center transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset',
+        )}
+      >
+        <LinkSimple aria-hidden className="text-muted-foreground size-4 shrink-0" />
+        <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">{host}</span>
+        <ArrowUpRight aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+      </a>
+    </li>
+  );
+}
+
+/**
+ * Changes, the diff list, mounted when it nears the viewport: the diff text
+ * renders only for a reader who scrolls to it. The query behind it already
+ * ran for the counts, so mounting costs no request. A file row that asks for
+ * a file mounts it at once.
+ */
+function LazyChangeFiles({
+  crId,
+  focus,
+  onPreviewFile,
+}: {
+  crId: string;
+  focus: ChangeFileFocus | null;
+  onPreviewFile?: (path: string) => void;
+}) {
+  const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
+  const ref = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    const el = ref.current;
+    if (near || !el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setNear(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '600px 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
+  return (
+    <div ref={ref} data-pane-part="changes">
+      {near || focus ? (
+        <ChangeFiles crId={crId} focus={focus} onPreviewFile={onPreviewFile} />
+      ) : (
+        <h2 className="text-foreground text-sm font-medium">{tOutcome('changes')}</h2>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A change, outcome first (contract C3): the risk and what to do about it,
+ * what it made, what the agent checked, then Changes, the diff list. The
+ * title, refs, counts and properties sit above it in `ReviewDetail`.
+ */
 function ChangeBody({
   item,
   actions,
@@ -100,13 +410,56 @@ function ChangeBody({
   conflicts: string[];
 }) {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
+  const tRisk = useTranslations('hardcodedUi.reviewRisk');
+  const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
   const d = item.detail;
-  const whatChanged = d.whatChanged ?? [];
   const verification = d.verification ?? [];
+  const checked = d.checked ?? [];
   const requested = d.requestedChanges ?? [];
   const recovering = actions.recoveringCrId === d.crId;
+  const waiting = item.status === 'needs_you';
+  const translate = (key: string, values?: Record<string, string | number>) =>
+    tRisk(key as never, values as never);
+  // Not rated yet: the server has not sent its reasons.
+  const rated = d.riskReasons !== undefined;
+  const blocker = riskBlockerLine(d, translate);
+  // Shared with the counts and `ChangeFiles` (same query key): no extra request.
+  const diff = useChangeRequestDiff(d.crId ?? null);
+  const diffFiles: DiffFile[] = diff.data?.files ?? d.advanced.files;
+  const [focus, setFocus] = useState<ChangeFileFocus | null>(null);
+  // The outputs a reviewer can open: every file the change leaves at its head.
+  const projectId = useProjectContext()?.projectId ?? '';
+  const headRef = diff.data?.head_sha || d.advanced.headSha || d.advanced.headRef;
+  const outputs = diffFiles.filter((f) => f.status !== 'deleted' && f.status !== 'D').map((f) => f.path);
+  const [preview, setPreview] = useState<{ paths: string[]; index: number } | null>(null);
+  const openPreview =
+    projectId && headRef
+      ? (path: string) => {
+          const paths = outputs.includes(path) ? outputs : [path, ...outputs];
+          setPreview({ paths, index: paths.indexOf(path) });
+        }
+      : undefined;
   return (
     <>
+      <ChangeOutputPreview
+        projectId={projectId}
+        headRef={headRef}
+        paths={preview?.paths ?? []}
+        index={preview?.index ?? null}
+        onIndexChange={(index) => setPreview((prev) => (prev ? { ...prev, index } : prev))}
+        onClose={() => setPreview(null)}
+      />
+      {rated || blocker ? (
+        <div data-pane-part="risk">
+          <RiskSummary
+            risk={rated ? item.risk : null}
+            reasons={riskReasonLines(d, translate)}
+            blockers={blocker ? [blocker] : []}
+            pending={waiting}
+          />
+        </div>
+      ) : null}
+
       {requested.length > 0 && (
         <Item variant="outline" size="sm">
           <ItemContent>
@@ -137,47 +490,6 @@ function ChangeBody({
         </Item>
       )}
 
-      {(whatChanged.length > 0 || d.impact) && (
-        <div className="space-y-2">
-          {whatChanged.length > 0 && (
-            <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
-              {whatChanged.map((line) => (
-                <li key={line} className="text-pretty">
-                  {line}
-                </li>
-              ))}
-            </ul>
-          )}
-          {d.impact && <p className="text-muted-foreground text-sm text-pretty">{d.impact}</p>}
-        </div>
-      )}
-
-      {(verification.length > 0 || httpUrl(d.previewUrl)) && (
-        <Item variant="outline" size="sm">
-          <ItemContent>
-            <ItemTitle>{tI18nComplete.raw('text7140f4f19dec')}</ItemTitle>
-            {verification.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {verification.map((v) => (
-                  <Badge key={v.label} variant={VERIFICATION_BADGE[v.tone]} size="sm">
-                    {v.label}
-                  </Badge>
-                ))}
-              </div>
-            )}
-          </ItemContent>
-          {httpUrl(d.previewUrl) && (
-            <ItemActions>
-              <Button variant="outline" size="sm" asChild>
-                <a href={httpUrl(d.previewUrl)} target="_blank" rel="noopener noreferrer">
-                  {tI18nComplete.raw('textf7afe3dde18c')}
-                </a>
-              </Button>
-            </ItemActions>
-          )}
-        </Item>
-      )}
-
       {conflicts.length > 0 && (
         <Item variant="warning" size="sm">
           <ItemContent>
@@ -187,7 +499,7 @@ function ChangeBody({
             </ItemTitle>
             <ItemDescription>{tI18nComplete.raw('text0ffc4db692f7')}</ItemDescription>
           </ItemContent>
-          {/* The fix stands in for Ship it, so it follows the merge verdict. */}
+          {/* The fix stands in for Merge, so it follows the merge verdict. */}
           {actions.allows(item, 'approve') ? (
             <ItemActions>
               <Button
@@ -209,6 +521,49 @@ function ChangeBody({
           ) : null}
         </Item>
       )}
+
+      <WhatChanged
+        // With no report and no description, the SDK falls back to the API
+        // row's summary (`#128 · <head> → main`): that names no output, and
+        // the refs already show above. Such a change lists the files it adds.
+        lines={(d.whatChanged ?? []).filter(
+          (line) => line !== `#${d.number} · ${d.advanced.headRef} → ${d.advanced.baseRef}`,
+        )}
+        impact={d.impact}
+        previewUrl={httpUrl(d.previewUrl)}
+        diffFiles={diffFiles}
+        onShowFile={(path) => setFocus((prev) => ({ path, seq: (prev?.seq ?? 0) + 1 }))}
+        onPreviewFile={openPreview}
+      />
+
+      {(checked.length > 0 || verification.length > 0) && (
+        <section data-pane-part="checked" className="space-y-2">
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-foreground text-sm font-medium">{tOutcome('checked')}</h2>
+            <span className="text-muted-foreground text-xs">{tOutcome('reportedByAgent')}</span>
+          </div>
+          {checked.length > 0 && (
+            <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
+              {checked.map((line) => (
+                <li key={line} className="text-pretty">
+                  {line}
+                </li>
+              ))}
+            </ul>
+          )}
+          {verification.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {verification.map((v) => (
+                <Badge key={v.label} variant={VERIFICATION_BADGE[v.tone]} size="sm">
+                  {v.label}
+                </Badge>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {d.crId ? <LazyChangeFiles crId={d.crId} focus={focus} onPreviewFile={openPreview} /> : null}
     </>
   );
 }
@@ -695,6 +1050,7 @@ function ActionBar({
   onBack,
   conflicts,
   checkingConflicts,
+  nothingToMerge,
   composing,
   setComposing,
 }: {
@@ -703,6 +1059,8 @@ function ActionBar({
   onBack: () => void;
   conflicts: string[];
   checkingConflicts: boolean;
+  /** The change is already in its base: a merge would be refused. */
+  nothingToMerge: boolean;
   composing: boolean;
   setComposing: (v: boolean) => void;
 }) {
@@ -715,31 +1073,42 @@ function ActionBar({
       </span>
     );
   }
-  // The session that produced this item is where its reasoning lives.
+  // The session that produced this item is where its reasoning lives. A
+  // change keeps it, with Dismiss, in its ⋯ menu.
   const openSession =
-    item.sessionId && actions.openSession ? (
+    item.kind !== 'change' && item.sessionId && actions.openSession ? (
       <Button
-        variant="secondary"
+        variant="ghost"
         size="sm"
         onClick={() => actions.openSession?.(item.sessionId as string)}
       >
         {tI18nComplete.raw('textb205bb47f81a')}
       </Button>
     ) : null;
+  const overflow =
+    item.kind === 'change' ? <ChangeOverflowMenu item={item} actions={actions} onBack={onBack} /> : null;
   if (item.status !== 'needs_you') {
+    // A change names its state in the body's property row.
     return (
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <span className="text-muted-foreground text-xs">
-          {reviewStatusLabel(item.status, tI18nComplete)} · {formatItemAgeLong(item.createdAt)}
-        </span>
+        {item.kind === 'change' ? null : (
+          <span className="text-muted-foreground text-xs">
+            {reviewStatusLabel(item.status, tI18nComplete)} · {formatItemAgeLong(item.createdAt)}
+          </span>
+        )}
         {openSession}
+        {overflow}
+        {item.kind === 'change' && item.status === 'approved' ? (
+          <UndoMergeControl item={item} actions={actions} />
+        ) : null}
       </div>
     );
   }
 
   // change · output · batch. Each control shows only for a verdict the viewer
-  // may give (KRTX-1720). Ship it on a change merges it; the conflict fix stands
-  // in for Ship it, so it follows the same verdict.
+  // may give (KRTX-1720). One primary (Merge), one secondary (Ask for
+  // changes); the rest of a change sits in its ⋯ menu. The conflict fix
+  // stands in for Merge, so it follows the same verdict.
   const secondaryLabel = item.secondaryAction;
   const hasConflicts = item.kind === 'change' && conflicts.length > 0;
   const showPrimary = actions.allows(item, 'approve');
@@ -747,8 +1116,9 @@ function ActionBar({
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       {openSession}
+      {overflow}
       {secondaryLabel && !composing && actions.allows(item, 'changes') && (
-        <Button variant="ghost" size="sm" onClick={() => setComposing(true)}>
+        <Button variant="secondary" size="sm" onClick={() => setComposing(true)}>
           {secondaryLabel}
         </Button>
       )}
@@ -775,9 +1145,9 @@ function ActionBar({
       ) : (
         <Button
           size="sm"
-          // Ready to ship reads as success. Only high risk keeps the brake.
+          // Ready to merge reads as success. Only high risk keeps the brake.
           variant={item.risk === 'high' ? 'danger' : checkingConflicts ? 'warning' : 'success'}
-          disabled={checkingConflicts}
+          disabled={checkingConflicts || nothingToMerge}
           onClick={() => {
             actions.resolve(item.id, 'approved', `${item.primaryAction} · done`);
             onBack();
@@ -791,47 +1161,199 @@ function ActionBar({
   );
 }
 
-/** `main ← feat/branch · 1 file · +38 −2` — the facts a reviewer scans first. */
-function ChangeFacts({ item }: { item: Extract<ReviewItem, { kind: 'change' }> }) {
-  const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
+/**
+ * A change's quiet actions: Open session, and Dismiss with what it does.
+ * Dismiss closes the request: the work is kept, the inbox's toast offers
+ * Undo, and the D key does the same. Nothing to offer, no menu.
+ */
+function ChangeOverflowMenu({
+  item,
+  actions,
+  onBack,
+}: {
+  item: Extract<ReviewItem, { kind: 'change' }>;
+  actions: ReviewActions;
+  onBack: () => void;
+}) {
+  const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
+  const sessionId = item.sessionId;
+  const canOpen = Boolean(sessionId && actions.openSession);
+  const canDismiss = item.status === 'needs_you' && actions.allows(item, 'dismiss');
+  if (!canOpen && !canDismiss) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={tOutcome('moreActions')}
+          data-testid="change-overflow"
+          className="text-muted-foreground hover:text-foreground"
+        >
+          <DotsThree weight="bold" className="size-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-76">
+        {canOpen ? (
+          <DropdownMenuItem
+            className="items-start gap-2.5 py-1.5"
+            onSelect={() => actions.openSession?.(sessionId as string)}
+          >
+            <ArrowUpRight className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+            <span className="text-foreground text-sm font-[550]">{tOutcome('openSession')}</span>
+          </DropdownMenuItem>
+        ) : null}
+        {canDismiss ? (
+          <DropdownMenuItem
+            data-testid="change-dismiss"
+            className="items-start gap-2.5 py-1.5"
+            onSelect={() => {
+              actions.resolve(item.id, 'dismissed');
+              onBack();
+            }}
+          >
+            <XCircle className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-foreground text-sm font-[550]">{tOutcome('dismiss')}</span>
+              <span className="text-muted-foreground mt-0.5 text-xs font-normal text-pretty">
+                {tOutcome('dismissHint')}
+              </span>
+            </span>
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * A merged change's own control: **Undo merge**, or **Merge again** once the
+ * merge is undone. A change carried by another merge has none: its undo is
+ * that merge's. Shown only to a viewer who may merge.
+ */
+function UndoMergeControl({
+  item,
+  actions,
+}: {
+  item: Extract<ReviewItem, { kind: 'change' }>;
+  actions: ReviewActions;
+}) {
+  const tUndo = useTranslations('hardcodedUi.reviewUndo');
+  if (!actions.allows(item, 'approve') || !canUndoMerge(item.detail)) return null;
+  const busy = actions.undoPendingCrId != null && actions.undoPendingCrId === item.detail.crId;
+  if (item.detail.revertedAt) {
+    return actions.mergeAgain ? (
+      <Button size="sm" variant="secondary" disabled={busy} onClick={() => actions.mergeAgain?.(item)}>
+        {busy ? <Loading className="size-3.5 shrink-0" /> : null}
+        {busy ? tUndo('merging') : tUndo('mergeAgain')}
+      </Button>
+    ) : null;
+  }
+  return actions.undoMerge ? (
+    <Button size="sm" variant="secondary" disabled={busy} onClick={() => actions.undoMerge?.(item)}>
+      {busy ? (
+        <Loading className="size-3.5 shrink-0" />
+      ) : (
+        <ArrowCounterClockwise className="size-3.5 shrink-0" />
+      )}
+      {busy ? tUndo('undoing') : tUndo('undoMerge')}
+    </Button>
+  ) : null;
+}
+
+/**
+ * Under a change's title: the refs, quiet and mono (`main ← <head>`), then
+ * the counts (`3 files · +38 −2`). The live diff query is shared with the
+ * body (same key), so this costs no extra request.
+ */
+function ChangeMeta({ item }: { item: Extract<ReviewItem, { kind: 'change' }> }) {
+  const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
+  const tRisk = useTranslations('hardcodedUi.reviewRisk');
   const adv = item.detail.advanced;
-  const crId = item.detail.crId ?? null;
-  // The live diff query is shared with `ChangeFiles` below (same key), so this
-  // costs no extra request; it just lets the header agree with the file list.
-  const diff = useChangeRequestDiff(crId);
-  const files = diff.data?.files_changed ?? adv.files.length;
+  const diff = useChangeRequestDiff(item.detail.crId ?? null);
+  const files = diff.data?.files_changed ?? item.detail.filesChanged ?? adv.files.length;
   const additions = diff.data?.additions ?? adv.additions;
   const deletions = diff.data?.deletions ?? adv.deletions;
   const hasRefs = Boolean(adv.baseRef || adv.headRef);
   const hasCounts = files > 0 || additions > 0 || deletions > 0;
   if (!hasRefs && !hasCounts) return null;
   return (
-    <>
-      {hasRefs && (
-        <span className="flex items-center gap-1.5">
-          <Badge variant="secondary" className="border-0 align-middle font-mono ring-0" size="sm">
-            {adv.baseRef || '—'}
-          </Badge>
-          <ArrowLeft
-            className="text-muted-foreground size-3.5 shrink-0"
-            aria-label={tI18nComplete.raw('text75857a458999')}
-          />
-          <Badge
-            variant="secondary"
-            size="sm"
-            className="line-clamp-1 max-w-96 truncate border-0 align-middle font-mono ring-0"
-          >
-            <span className="truncate">{adv.headRef || '—'}</span>
-          </Badge>
-        </span>
+    <div data-pane-part="meta" className="text-muted-foreground space-y-1 text-xs">
+      {hasRefs ? (
+        <p className="flex min-w-0 items-center gap-1.5 font-mono">
+          <span className="shrink-0">{adv.baseRef || '—'}</span>
+          <ArrowLeft className="size-3 shrink-0" aria-label={tOutcome('into')} />
+          <span className="min-w-0 truncate" title={adv.headRef}>
+            {adv.headRef || '—'}
+          </span>
+        </p>
+      ) : null}
+      {hasCounts ? (
+        <p data-testid="change-counts" className="flex items-center gap-1.5 tabular-nums">
+          {files > 0 ? <span>{tRisk('files', { count: files })}</span> : null}
+          {files > 0 && (additions > 0 || deletions > 0) ? <span aria-hidden>·</span> : null}
+          <DiffStat additions={additions} deletions={deletions} />
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A change's property row: its status, its risk, who made it and when, as
+ * small bordered pills; then how a merge landed, when it says more than
+ * "Merged".
+ */
+function ChangeProperties({
+  item,
+  mergeLine,
+}: {
+  item: Extract<ReviewItem, { kind: 'change' }>;
+  mergeLine: string | null;
+}) {
+  const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
+  const tOutcome = useTranslations('hardcodedUi.reviewOutcome');
+  const status = ROW_STATUS_GLYPH[item.status];
+  const label =
+    item.status === 'needs_you'
+      ? tOutcome('status.open')
+      : item.status === 'approved'
+        ? tOutcome('status.merged')
+        : item.status === 'dismissed'
+          ? tOutcome('status.dismissed')
+          : reviewStatusLabel(item.status, tI18nComplete);
+  const waiting = item.status === 'needs_you';
+  // The placeholder name has no mark: it is no agent's face.
+  const named = item.agent && item.agent !== 'Agent';
+  return (
+    <div data-pane-part="properties" className="flex flex-wrap items-center gap-1.5">
+      <Badge variant="outline" size="sm" data-testid="change-status" className={PROPERTY_BADGE}>
+        <status.icon className={status.className} />
+        {label}
+      </Badge>
+      {item.detail.riskReasons !== undefined ? (
+        <RiskBadge risk={item.risk} pending={waiting} />
+      ) : (
+        <RiskPendingBadge pending={waiting} />
       )}
-      {files > 0 && (
-        <span className="tabular-nums">
-          {files} {files === 1 ? 'file' : 'files'}
+      <Badge variant="outline" size="sm" data-testid="change-author" className={PROPERTY_BADGE}>
+        {named ? (
+          <span aria-hidden className="flex shrink-0" style={agentMarkVars(item.agent)}>
+            <AgentMarkGlyph slug={item.agent} size={14} trim />
+          </span>
+        ) : null}
+        {item.agent}
+      </Badge>
+      <Badge variant="outline" size="sm" className={PROPERTY_BADGE}>
+        <Clock className="text-muted-foreground" />
+        {formatItemAgeLong(item.createdAt)}
+      </Badge>
+      {mergeLine ? (
+        <span data-testid="merge-note" className="text-muted-foreground ml-1 text-xs">
+          {mergeLine}
         </span>
-      )}
-      <DiffStat additions={additions} deletions={deletions} />
-    </>
+      ) : null}
+    </div>
   );
 }
 
@@ -952,8 +1474,10 @@ export function ReviewDetail({
   onResolved: () => void;
 }) {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
+  const tUndo = useTranslations('hardcodedUi.reviewUndo');
   const crId = item.kind === 'change' ? (item.detail.crId ?? null) : null;
-  const mergePreview = useChangeRequestMergePreview(crId, Boolean(crId));
+  // A settled change has nothing left to preview: its merge state is final.
+  const mergePreview = useChangeRequestMergePreview(crId, Boolean(crId) && item.status === 'needs_you');
   const [composing, setComposing] = useState(false);
 
   const previewHasConflicts = Boolean(
@@ -969,60 +1493,89 @@ export function ReviewDetail({
       : [];
   const tile = ROW_TILE[item.kind];
   const number = item.kind === 'change' ? item.detail.number : undefined;
-  // A change waiting on you is "Open", the way a pull request is; every other
-  // state keeps the inbox's own label.
-  const open = item.status === 'needs_you' && item.kind === 'change';
-  const statusLabel = open
-    ? tI18nComplete.raw('texted077f3d8125')
-    : reviewStatusLabel(item.status, tI18nComplete);
-  const statusBadge = open ? 'success' : STATUS_META[item.status].badge;
   const secondaryLabel = item.secondaryAction;
+  const merged =
+    item.kind === 'change' && item.status === 'approved'
+      ? mergeNote(item.detail, (key, values) => tUndo(key as never, values as never), actions.changeNumber)
+      : null;
+
+  const change = item.kind === 'change' ? item : null;
 
   return (
     <article className="flex min-h-full w-full flex-col">
-      {/* The pane's toolbar: what this is and its state on the left, what you
-          can do on the right. It stays put while the body scrolls. */}
-      <header className="border-border bg-background sticky top-0 z-10 flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b px-4 py-1.5">
+      {/* The pane's toolbar: what this is on the left, what you can do on the
+          right, and Close apart from the actions. It stays put while the body
+          scrolls. */}
+      <header className="border-border bg-background sticky top-0 z-10 flex min-h-11 shrink-0 items-center gap-2 border-b px-4 py-1.5">
         <ClosePaneButton onClick={onBack} part="back" />
-        <span
-          className={cn(
-            'flex size-6 shrink-0 items-center justify-center rounded-sm',
-            item.status === 'needs_you' ? tile.tint : ROW_TILE_NEUTRAL,
-          )}
-        >
-          <tile.icon className="size-3.5" />
-        </span>
-        <span className="text-muted-foreground truncate text-sm">
-          {item.kind === 'change' ? item.project : reviewKindLabel(item.kind, tI18nComplete)}
-          {number != null && <span className="tabular-nums"> #{number}</span>}
-        </span>
-        <Badge variant={statusBadge} size="sm" className="shrink-0">
-          {statusLabel}
-        </Badge>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        {change ? (
+          // A change reads as a breadcrumb: its number, then its title.
+          <div data-testid="pane-crumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
+            {number != null ? (
+              <span className="text-muted-foreground shrink-0 tabular-nums">#{number}</span>
+            ) : null}
+            <span className="text-foreground min-w-0 truncate" title={change.title}>
+              {change.title}
+            </span>
+          </div>
+        ) : (
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <span
+              className={cn(
+                'flex size-6 shrink-0 items-center justify-center rounded-sm',
+                item.status === 'needs_you' ? tile.tint : ROW_TILE_NEUTRAL,
+              )}
+            >
+              <tile.icon className="size-3.5" />
+            </span>
+            <span className="text-muted-foreground truncate text-sm">
+              {reviewKindLabel(item.kind, tI18nComplete)}
+            </span>
+            <Badge variant={STATUS_META[item.status].badge} size="sm" className="shrink-0">
+              {reviewStatusLabel(item.status, tI18nComplete)}
+            </Badge>
+          </div>
+        )}
+        <div className="flex shrink-0 items-center gap-2">
           <ActionBar
             item={item}
             actions={actions}
             onBack={onResolved}
             conflicts={conflicts}
             checkingConflicts={Boolean(crId) && mergePreview.isLoading}
+            nothingToMerge={Boolean(crId) && mergePreview.data?.is_up_to_date === true}
             composing={composing}
             setComposing={setComposing}
           />
+          {/* Close is not an action: a rule sets it apart from the group. */}
+          <span aria-hidden className="bg-border hidden h-4 w-px @3xl/inbox:block" />
           <ClosePaneButton onClick={onBack} part="close" />
         </div>
       </header>
 
       <div className="mx-auto w-full max-w-4xl px-6 pt-6 pb-10">
         <div className="space-y-2">
+          {/* A change leads with its result in one sentence (C3): the agent's
+              summary, else the title. */}
           <h1 className="text-foreground text-xl font-semibold tracking-tight text-pretty wrap-anywhere">
-            {item.title}
+            {change ? (change.detail.outcomeSummary ?? change.title) : item.title}
           </h1>
-          <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
-            <span>{item.agent}</span>
-            {item.kind === 'change' && <ChangeFacts item={item} />}
-            <span>{formatItemAgeLong(item.createdAt)}</span>
-          </div>
+          {change ? (
+            <>
+              {change.detail.outcomeSummary && change.detail.outcomeSummary !== change.title ? (
+                <p className="text-muted-foreground text-sm text-pretty">{change.title}</p>
+              ) : null}
+              <div className="space-y-3 pt-1">
+                <ChangeMeta item={change} />
+                <ChangeProperties item={change} mergeLine={merged} />
+              </div>
+            </>
+          ) : (
+            <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+              <span>{item.agent}</span>
+              <span>{formatItemAgeLong(item.createdAt)}</span>
+            </div>
+          )}
         </div>
 
         <div className="mt-8 space-y-8">
@@ -1035,16 +1588,20 @@ export function ReviewDetail({
             />
           )}
 
-          <section className="space-y-3">
-            <h2 className="text-foreground text-sm font-medium">
-              {tI18nComplete.raw('text526e0087cc3f')}
-            </h2>
-            <div className="space-y-4">
+          {item.kind === 'change' ? (
+            <div className="space-y-6">
               <KindBody item={item} actions={actions} onClose={onResolved} conflicts={conflicts} />
             </div>
-          </section>
-
-          {crId && <ChangeFiles crId={crId} />}
+          ) : (
+            <section className="space-y-3">
+              <h2 className="text-foreground text-sm font-medium">
+                {tI18nComplete.raw('text526e0087cc3f')}
+              </h2>
+              <div className="space-y-4">
+                <KindBody item={item} actions={actions} onClose={onResolved} conflicts={conflicts} />
+              </div>
+            </section>
+          )}
         </div>
       </div>
     </article>

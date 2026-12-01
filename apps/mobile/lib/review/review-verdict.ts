@@ -50,7 +50,7 @@ export function planReviewVerdict(
 }
 
 const VERDICTS_BY_KIND: Record<ReviewItemKind, ReviewVerdict[]> = {
-  // The footer's verdicts. A change's Close (`dismiss`) is not among them: it
+  // The footer's verdicts. A change's Dismiss (`dismiss`) is not among them: it
   // is the sheet's last row, apart from Merge (Jay, 2026-09-21 / 2026-09-27).
   change: ['approve', 'changes'],
   approval: ['approve', 'reject'],

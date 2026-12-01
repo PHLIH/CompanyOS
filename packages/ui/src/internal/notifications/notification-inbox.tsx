@@ -41,6 +41,7 @@ import {
   AtIcon,
   BellIcon,
   ChecksIcon,
+  GitPullRequestIcon,
   GearSixIcon,
   QuestionIcon,
   ShareIcon,
@@ -77,6 +78,7 @@ const KIND_MARK: Record<LiveKind, { icon: KindIcon; className: string }> = {
   capture_device_down: { icon: solid(WarningIcon), className: 'text-kortix-red' },
   capture_device_recovered: { icon: SolidCheckIcon, className: 'text-kortix-green' },
   mention: { icon: solid(AtIcon), className: 'text-muted-foreground' },
+  review_waiting: { icon: solid(GitPullRequestIcon), className: 'text-kortix-yellow' },
 };
 
 /** Where "Notification settings" goes: a page (outside a project) or the Settings overlay (inside one). */

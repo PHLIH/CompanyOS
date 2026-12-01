@@ -37,6 +37,7 @@ import {
   approvalTargetOf,
   mayResolveApproval,
 } from './lib/approval-authority';
+import { riskNeedsCompute, scheduleChangeRequestRisk } from './change-request-risk-compute';
 
 type ReviewItemRow = typeof reviewItems.$inferSelect;
 type ChangeRequestRow = typeof changeRequests.$inferSelect;
@@ -341,9 +342,12 @@ export async function collectInboxItems(
     ...safeMap('native', nativeRows, (row) =>
       placed(serializeReviewItem(row), SOURCE_RANK.native, row.reviewItemId, row),
     ),
-    ...safeMap('change_requests', crRows, (row) =>
-      placed(changeRequestToReviewItem(row), SOURCE_RANK.change_request, row.crId, row),
-    ),
+    ...safeMap('change_requests', crRows, (row) => {
+      // A missing or stale rating is computed in the background; this page
+      // shows the stored one and the next poll the new one.
+      if (riskNeedsCompute(row)) scheduleChangeRequestRisk(row.crId);
+      return placed(changeRequestToReviewItem(row), SOURCE_RANK.change_request, row.crId, row);
+    }),
     ...safeMap('connector_calls', execRows, (row) =>
       placed(
         connectorCallToReviewItem(row, opts.connectorCallVerdict?.(row)),

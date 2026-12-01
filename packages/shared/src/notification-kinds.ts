@@ -17,6 +17,7 @@ export const NOTIFICATION_KINDS = [
   'capture_device_down',
   'capture_device_recovered',
   'mention',
+  'review_waiting',
 ] as const;
 
 export type NotificationKindName = (typeof NOTIFICATION_KINDS)[number];
@@ -54,6 +55,10 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationKindPreferences = {
   // One named person, never a broadcast: the email goes in the digest, only
   // while the row is still unread 15 minutes later.
   mention: { push: true, email: true },
+  // Proposed changes wait for review (flag `review_automation`): at most one row
+  // per person, workspace and UTC day, on working day 2 and 5 of the wait. Push
+  // only by default; email joins the digest when the person turns it on.
+  review_waiting: { push: true, email: false },
 };
 
 /** Kinds emailed as soon as they happen. Every other kind with email on joins the digest. */

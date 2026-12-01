@@ -60,6 +60,7 @@ export function pushBodyFor(kind: NotificationKindName, detail: string): string 
   if (kind === 'automation_recovered') return 'This trigger works again.';
   if (kind === 'capture_device_down' || kind === 'capture_device_recovered') return detail || 'Open Kortix Capture to see it.';
   if (kind === 'mention') return detail || 'Open the calendar to see it.';
+  if (kind === 'review_waiting') return detail || 'Open Review to see them.';
   return detail || 'Open Kortix to see it.';
 }
 
@@ -95,6 +96,10 @@ export function notificationUrl(input: {
   // A calendar mention opens the item in the workspace calendar.
   if (input.kind === 'mention' && input.projectId && input.calendarItemId) {
     return `/projects/${encodeURIComponent(input.projectId)}/calendar?item=${encodeURIComponent(input.calendarItemId)}&notification=${encodeURIComponent(input.notificationId)}`;
+  }
+  // Changes waiting for review open the workspace's Review page (flag `review_automation`).
+  if (input.kind === 'review_waiting' && input.projectId) {
+    return `/projects/${encodeURIComponent(input.projectId)}/review${query}`;
   }
   if (input.projectId && input.sessionId) {
     return `/projects/${encodeURIComponent(input.projectId)}/sessions/${encodeURIComponent(input.sessionId)}${query}`;
@@ -147,6 +152,7 @@ const SOUNDS: Record<NotificationKindName, { sound: string; channelId: string }>
   capture_device_down: { sound: 'kortix_error.wav', channelId: 'session-error' },
   capture_device_recovered: { sound: 'kortix_complete.wav', channelId: 'session-complete' },
   mention: { sound: 'kortix_attention.wav', channelId: 'session-attention' },
+  review_waiting: { sound: 'kortix_attention.wav', channelId: 'session-attention' },
 };
 const SILENT_CHANNEL_ID = 'session-silent';
 

@@ -63,7 +63,78 @@ export function serializeChangeRequest(
     metadata: row.metadata ?? {},
     created_at: row.createdAt.toISOString(),
     updated_at: row.updatedAt.toISOString(),
+    ...undoFieldsOf(row.metadata, row.status),
   };
+}
+
+function objectOrNull(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+function stringOrNull(value: unknown): string | null {
+  return typeof value === 'string' && value ? value : null;
+}
+
+/**
+ * The merge's undo state, as top-level fields (review system C2). `reverted_*`
+ * are set only while the merge stays undone: merging it again clears them.
+ * `metadata.revert` holds the latest undo and its merge-again; a second undo
+ * replaces it. `auto_dismissed` shows only on a closed row: a merge that
+ * followed the dismissal wins.
+ */
+export function undoFieldsOf(metadata: Record<string, unknown> | null | undefined, status?: string): Pick<
+  ChangeRequest,
+  'reverted_at' | 'reverted_by' | 'revert_commit_sha' | 'landed_via' | 'auto_merged' | 'auto_dismissed'
+> {
+  const revert = activeRevertOf(metadata);
+  const auto = objectOrNull(metadata?.auto);
+  const enabledBy = stringOrNull(auto?.enabled_by);
+  const dismissed = objectOrNull(metadata?.auto_dismissed);
+  const dismissedAt = stringOrNull(dismissed?.at);
+  const afterDays = dismissed?.after_days;
+  return {
+    auto_dismissed:
+      (status === undefined || status === 'closed') && dismissedAt && typeof afterDays === 'number' && Number.isFinite(afterDays)
+        ? { at: dismissedAt, after_days: afterDays }
+        : null,
+    reverted_at: revert?.at ?? null,
+    reverted_by: revert?.by ?? null,
+    revert_commit_sha: revert?.commit_sha ?? null,
+    landed_via: stringOrNull(metadata?.landed_via),
+    auto_merged: enabledBy ? { enabled_by: enabledBy, enabled_by_name: stringOrNull(auto?.enabled_by_name) } : null,
+  };
+}
+
+/** `metadata.revert` as stored by an undo (C2). */
+export interface StoredRevert {
+  at: string;
+  by: string | null;
+  commit_sha: string;
+  reapplied_at?: string;
+  reapplied_by?: string;
+  reapply_commit_sha?: string;
+}
+
+/** The stored undo, whether or not it was merged again since; null when the merge was never undone. */
+export function storedRevertOf(metadata: Record<string, unknown> | null | undefined): StoredRevert | null {
+  const revert = objectOrNull(metadata?.revert);
+  const at = stringOrNull(revert?.at);
+  const commitSha = stringOrNull(revert?.commit_sha);
+  if (!revert || !at || !commitSha) return null;
+  return {
+    at,
+    by: stringOrNull(revert.by),
+    commit_sha: commitSha,
+    ...(stringOrNull(revert.reapplied_at) ? { reapplied_at: revert.reapplied_at as string } : {}),
+    ...(stringOrNull(revert.reapplied_by) ? { reapplied_by: revert.reapplied_by as string } : {}),
+    ...(stringOrNull(revert.reapply_commit_sha) ? { reapply_commit_sha: revert.reapply_commit_sha as string } : {}),
+  };
+}
+
+/** The undo in force: stored and not merged again since. */
+export function activeRevertOf(metadata: Record<string, unknown> | null | undefined): StoredRevert | null {
+  const revert = storedRevertOf(metadata);
+  return revert && !revert.reapplied_at ? revert : null;
 }
 
 export interface ListChangeRequestsForProjectOptions {
@@ -172,11 +243,14 @@ export async function supersededByFor(
  *   - `merge` may leave `closed`: the git merge already landed on the base
  *     branch when the row is written, and git is the truth. A close that
  *     raced the merge loses to it.
+ *   - `autoMerge` (the auto-merge job) leaves `open` only: a person who
+ *     dismissed the change meanwhile wins, and the job never merges it.
  *   - `close` leaves `open` only. A merged request is never closed.
  *   - `reopen` leaves `closed` only. A merged request is never reopened.
  */
 export const CHANGE_REQUEST_TRANSITIONS = {
   merge: { from: ['open', 'closed'], to: 'merged' },
+  autoMerge: { from: ['open'], to: 'merged' },
   close: { from: ['open'], to: 'closed' },
   reopen: { from: ['closed'], to: 'open' },
 } as const satisfies Record<string, { from: readonly ChangeRequestStatus[]; to: ChangeRequestStatus }>;
@@ -194,30 +268,50 @@ export function recordChangeRequestMerge(
     'mergedAt' | 'mergedBy' | 'mergeCommitSha' | 'headCommitSha' | 'baseCommitSha'
   >,
   metadataPatch?: Record<string, unknown>,
+  /** `true` for the auto-merge job: the row must still be `open` (`CHANGE_REQUEST_TRANSITIONS.autoMerge`). */
+  automated = false,
 ): Promise<TransitionResult<ChangeRequestRow>> {
   const metadata = metadataPatch
     ? { metadata: sql`coalesce(${changeRequests.metadata}, '{}'::jsonb) || ${JSON.stringify(metadataPatch)}::jsonb` }
     : {};
-  return transitionStatus(changeRequests, changeRequests.status, CHANGE_REQUEST_TRANSITIONS.merge, {
+  const transition = automated ? CHANGE_REQUEST_TRANSITIONS.autoMerge : CHANGE_REQUEST_TRANSITIONS.merge;
+  return transitionStatus(changeRequests, changeRequests.status, transition, {
     where: eq(changeRequests.crId, crId),
     set: { ...set, ...metadata, closedAt: null, closedBy: null, updatedAt: new Date() },
   });
 }
 
-/** Close an open request. Lost race: it is merged or closed already. */
-export function closeChangeRequest(crId: string, closedBy: string): Promise<TransitionResult<ChangeRequestRow>> {
+/** `metadata || patch` in the UPDATE itself: keys written meanwhile are kept. */
+function metadataMerge(patch: Record<string, unknown>): SQL {
+  return sql`coalesce(${changeRequests.metadata}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb`;
+}
+
+/**
+ * Close an open request. Lost race: it is merged or closed already.
+ * `metadataPatch` merges its keys into the row's metadata in the same UPDATE
+ * (`auto_dismissed` from the dismiss job).
+ */
+export function closeChangeRequest(
+  crId: string,
+  closedBy: string,
+  metadataPatch?: Record<string, unknown>,
+): Promise<TransitionResult<ChangeRequestRow>> {
   const now = new Date();
   return transitionStatus(changeRequests, changeRequests.status, CHANGE_REQUEST_TRANSITIONS.close, {
     where: eq(changeRequests.crId, crId),
-    set: { closedAt: now, closedBy, updatedAt: now },
+    set: { closedAt: now, closedBy, updatedAt: now, ...(metadataPatch ? { metadata: metadataMerge(metadataPatch) } : {}) },
   });
 }
 
-/** Reopen a closed request. Lost race: it is open or merged. */
+/**
+ * Reopen a closed request. Lost race: it is open or merged. Stamps
+ * `metadata.reopened_at` in the same UPDATE: the review reminder clock reads it.
+ */
 export function reopenChangeRequest(crId: string): Promise<TransitionResult<ChangeRequestRow>> {
+  const now = new Date();
   return transitionStatus(changeRequests, changeRequests.status, CHANGE_REQUEST_TRANSITIONS.reopen, {
     where: eq(changeRequests.crId, crId),
-    set: { closedAt: null, closedBy: null, updatedAt: new Date() },
+    set: { closedAt: null, closedBy: null, updatedAt: now, metadata: metadataMerge({ reopened_at: now.toISOString() }) },
   });
 }
 
@@ -236,7 +330,7 @@ export async function markChangeRequestsLanded(input: {
   projectId: string;
   baseRef: string;
   exceptCrId: string;
-  mergedBy: string;
+  mergedBy: string | null;
   merge: { merge_commit_sha: string; base_sha_before: string };
   resolveLanded: (headRefs: string[]) => Promise<Map<string, string>>;
 }): Promise<ChangeRequestRef[]> {
@@ -255,10 +349,14 @@ export async function markChangeRequestsLanded(input: {
     .limit(LANDED_CHECK_LIMIT);
   if (open.length === 0) return [];
   const landed = await input.resolveLanded([...new Set(open.map((row) => row.headRef))]);
+  const reverted = await revertedHeadShas(input.projectId, input.baseRef);
   const marked: ChangeRequestRef[] = [];
   for (const row of open) {
     const tip = landed.get(row.headRef);
     if (!tip) continue;
+    // Its commits are in the base's history only because an undone merge
+    // put them there: the files are gone, so the request did not land.
+    if (reverted.has(tip)) continue;
     const [updated] = await db
       .update(changeRequests)
       .set({
@@ -268,6 +366,9 @@ export async function markChangeRequestsLanded(input: {
         mergeCommitSha: input.merge.merge_commit_sha,
         headCommitSha: tip,
         baseCommitSha: input.merge.base_sha_before,
+        // The request whose merge carried it. Undo refuses a carried row
+        // (`REVERT_NOT_ATTRIBUTABLE`): its own commits are not one range.
+        metadata: sql`coalesce(${changeRequests.metadata}, '{}'::jsonb) || ${JSON.stringify({ landed_via: input.exceptCrId })}::jsonb`,
         updatedAt: new Date(),
       })
       .where(and(eq(changeRequests.crId, row.crId), eq(changeRequests.status, 'open')))
@@ -275,6 +376,137 @@ export async function markChangeRequestsLanded(input: {
     if (updated) marked.push({ cr_id: updated.crId, number: updated.number });
   }
   return marked;
+}
+
+/** The head commits of the merged requests on `baseRef` whose merge is undone now. */
+async function revertedHeadShas(projectId: string, baseRef: string): Promise<Set<string>> {
+  const rows = await db
+    .select({ headCommitSha: changeRequests.headCommitSha, metadata: changeRequests.metadata })
+    .from(changeRequests)
+    .where(
+      and(
+        eq(changeRequests.projectId, projectId),
+        eq(changeRequests.baseRef, baseRef),
+        eq(changeRequests.status, 'merged'),
+        sql`jsonb_typeof(${changeRequests.metadata}->'revert') = 'object'`,
+      ),
+    );
+  return new Set(
+    rows.filter((row) => row.headCommitSha && activeRevertOf(row.metadata)).map((row) => row.headCommitSha as string),
+  );
+}
+
+/** An undo or a merge-again in flight holds `metadata.revert_pending`; a claim older than this is abandoned. */
+const REVERT_CLAIM_STALE_SECONDS = 120;
+
+export type RevertOperation = 'revert' | 'reapply';
+
+/**
+ * Claim a merged request for one undo (`revert`) or merge-again (`reapply`):
+ * one compare-and-set on its metadata, so two clicks cannot both push an
+ * inverse commit. `revert` needs no undo in force; `reapply` needs one.
+ * Null: the row is not in that state, or another claim holds it. The caller
+ * re-reads the row to say which.
+ */
+export async function claimChangeRequestRevert(
+  crId: string,
+  op: RevertOperation,
+  by: string,
+  at: string,
+): Promise<ChangeRequestRow | null> {
+  const revert = sql`${changeRequests.metadata}->'revert'`;
+  // coalesce: on a row never undone `->'revert'` is NULL, and NOT NULL would drop the row.
+  const undone = sql`coalesce(jsonb_typeof(${revert}) = 'object' and not (${revert} ? 'reapplied_at'), false)`;
+  const [row] = await db
+    .update(changeRequests)
+    .set({
+      metadata: sql`coalesce(${changeRequests.metadata}, '{}'::jsonb) || ${JSON.stringify({ revert_pending: { op, by, at } })}::jsonb`,
+    })
+    .where(
+      and(
+        eq(changeRequests.crId, crId),
+        eq(changeRequests.status, 'merged'),
+        sql`(${changeRequests.metadata}->'revert_pending' is null
+          or (case when ${changeRequests.metadata}->'revert_pending'->>'at' ~ '^\d{4}-\d{2}-\d{2}T'
+                   then (${changeRequests.metadata}->'revert_pending'->>'at')::timestamptz
+                   else '-infinity'::timestamptz end) < now() - ${sql.raw(`interval '${REVERT_CLAIM_STALE_SECONDS} seconds'`)})`,
+        op === 'revert' ? sql`not ${undone}` : undone,
+      ),
+    )
+    .returning();
+  return row ?? null;
+}
+
+/** An undo or merge-again in flight, as `claimChangeRequestRevert` stored it. */
+export interface PendingRevert {
+  op: RevertOperation;
+  by: string;
+  at: string;
+  /** The inverse commit, written before its push (`setPendingRevertCommit`). */
+  commit_sha: string | null;
+}
+
+export function pendingRevertOf(metadata: Record<string, unknown> | null | undefined): PendingRevert | null {
+  const pending = objectOrNull(metadata?.revert_pending);
+  const op = pending?.op;
+  const at = stringOrNull(pending?.at);
+  if (!pending || (op !== 'revert' && op !== 'reapply') || !at) return null;
+  return { op, at, by: stringOrNull(pending.by) ?? '', commit_sha: stringOrNull(pending.commit_sha) };
+}
+
+/** Name the inverse commit on the claim at `claimAt` before it is pushed, so a lost answer can be recovered. */
+export async function setPendingRevertCommit(crId: string, claimAt: string, commitSha: string): Promise<void> {
+  await db
+    .update(changeRequests)
+    .set({ metadata: sql`jsonb_set(${changeRequests.metadata}, '{revert_pending,commit_sha}', to_jsonb(${commitSha}::text))` })
+    .where(and(eq(changeRequests.crId, crId), sql`${changeRequests.metadata}->'revert_pending'->>'at' = ${claimAt}`));
+}
+
+/** The merged requests whose commits `crId`'s merge carried (`metadata.landed_via`). */
+export async function changeRequestsCarriedBy(projectId: string, crId: string): Promise<number[]> {
+  const rows = await db
+    .select({ number: changeRequests.number })
+    .from(changeRequests)
+    .where(
+      and(
+        eq(changeRequests.projectId, projectId),
+        eq(changeRequests.status, 'merged'),
+        sql`${changeRequests.metadata}->>'landed_via' = ${crId}`,
+      ),
+    )
+    .orderBy(asc(changeRequests.number));
+  return rows.map((row) => row.number);
+}
+
+/** Drop a claim this caller holds (the git step failed). */
+export async function releaseChangeRequestRevert(crId: string, at: string): Promise<void> {
+  await db
+    .update(changeRequests)
+    .set({ metadata: sql`${changeRequests.metadata} - 'revert_pending'` })
+    .where(and(eq(changeRequests.crId, crId), sql`${changeRequests.metadata}->'revert_pending'->>'at' = ${at}`));
+}
+
+/**
+ * Record the undo or the merge-again the claim at `at` pushed, and drop the
+ * claim, in one statement. Status stays `merged`.
+ */
+export async function recordChangeRequestRevert(
+  crId: string,
+  op: RevertOperation,
+  claimAt: string,
+  entry: { by: string; commitSha: string },
+): Promise<ChangeRequestRow | null> {
+  const now = new Date().toISOString();
+  const metadata =
+    op === 'revert'
+      ? sql`(${changeRequests.metadata} - 'revert_pending') || ${JSON.stringify({ revert: { at: now, by: entry.by, commit_sha: entry.commitSha } })}::jsonb`
+      : sql`(${changeRequests.metadata} - 'revert_pending') || jsonb_build_object('revert', coalesce(${changeRequests.metadata}->'revert', '{}'::jsonb) || ${JSON.stringify({ reapplied_at: now, reapplied_by: entry.by, reapply_commit_sha: entry.commitSha })}::jsonb)`;
+  const [row] = await db
+    .update(changeRequests)
+    .set({ metadata, updatedAt: new Date() })
+    .where(and(eq(changeRequests.crId, crId), sql`${changeRequests.metadata}->'revert_pending'->>'at' = ${claimAt}`))
+    .returning();
+  return row ?? null;
 }
 
 /**
@@ -371,11 +603,14 @@ export async function recordRequestedChange(
 ): Promise<ChangeRequestRow | null> {
   const cr = await getCrById(crId, projectId);
   if (!cr) return null;
-  const meta = (cr.metadata as Record<string, unknown> | null) ?? {};
+  // One jsonb append inside the UPDATE, never read-modify-write: a merge, an
+  // undo or a second note written meanwhile keeps its keys.
+  const list = sql`${changeRequests.metadata}->'requested_changes'`;
   const [row] = await db
     .update(changeRequests)
     .set({
-      metadata: { ...meta, requested_changes: [...requestedChangesOf(cr), entry] },
+      metadata: sql`coalesce(${changeRequests.metadata}, '{}'::jsonb) || jsonb_build_object('requested_changes',
+        (case when jsonb_typeof(${list}) = 'array' then ${list} else '[]'::jsonb end) || jsonb_build_array(${JSON.stringify(entry)}::jsonb))`,
       updatedAt: new Date(),
     })
     // crId may be the display number ("233", "#233") that getCrById just

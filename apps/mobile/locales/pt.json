@@ -1410,5 +1410,63 @@
     "askAgentRemove": "Remover {{title}}",
     "askAgentLoadError": "Não foi possível anexar “{{title}}”. Toque para tentar de novo ou remova.",
     "askAgentLoading": "“{{title}}” ainda está sendo anexado. Envie de novo em instantes."
+  },
+  "review": {
+    "risk": {
+      "level": {
+        "none": "Sem risco",
+        "low": "Risco baixo",
+        "medium": "Risco médio",
+        "high": "Risco alto"
+      },
+      "reason": {
+        "governed_manifest": "Muda o que um agente pode fazer ou iniciar sozinho",
+        "grant_change": "Muda o que um agente tem permissão para fazer",
+        "secret_found": "Contém uma senha ou chave",
+        "scan_incomplete": "O Kortix não conseguiu concluir a verificação de segurança",
+        "steers_agent": "Muda as instruções de um agente",
+        "runs_code": "Muda código que é executado",
+        "config": "Muda a configuração",
+        "special_file": "Adiciona um link ou um arquivo executável",
+        "deletes_files_one": "Exclui {{count}} arquivo",
+        "deletes_files_other": "Exclui {{count}} arquivos",
+        "large_one": "Mudança grande: {{count}} arquivo",
+        "large_other": "Mudança grande: {{count}} arquivos",
+        "unknown_type": "Tem um tipo de arquivo que o Kortix não avalia"
+      },
+      "blocked": {
+        "conflict_one": "Edita o mesmo arquivo que uma mudança mais recente",
+        "conflict_other": "Edita os mesmos {{count}} arquivos que uma mudança mais recente",
+        "nothing_to_merge": "Já está no workspace",
+        "conflictNoCount": "Edita os mesmos arquivos que uma mudança mais recente"
+      }
+    },
+    "undo": "Desfazer",
+    "reopenFailed": "O Kortix não conseguiu reabrir esta mudança. Ela continua descartada.",
+    "actionFailed": "A ação não terminou. Nada mudou.",
+    "mergeError": {
+      "conflict_one": "Esta mudança e uma mais recente editam o mesmo arquivo. Nada foi mesclado.",
+      "conflict_other": "Esta mudança e uma mais recente editam os mesmos {{count}} arquivos. Nada foi mesclado.",
+      "conflictNoCount": "Esta mudança e uma mais recente editam os mesmos arquivos. Nada foi mesclado.",
+      "headMoved": "O workspace mudou durante a mesclagem. Nada foi mesclado. Tente novamente.",
+      "alreadyMerged": "Esta mudança já foi mesclada. Nada mudou.",
+      "alreadyDismissed": "Esta mudança foi descartada. Nada foi mesclado.",
+      "notOpen": "Esta mudança não está mais aberta. Nada foi mesclado.",
+      "nothingToMerge": "Esta mudança já está no workspace. Nada mudou.",
+      "headGone": "A cópia do agente desta mudança não existe mais. Nada foi mesclado.",
+      "secret": "Esta mudança contém uma senha ou chave. Nada foi mesclado.",
+      "manifestInvalid": "Esta mudança invalida o kortix.yaml. Nada foi mesclado.",
+      "governanceUnverified": "O Kortix não conseguiu verificar o que esta mudança permite aos agentes. Nada foi mesclado.",
+      "selfMerge": "Um agente não pode mesclar a própria mudança. Nada foi mesclado.",
+      "repoDisconnected": "O repositório do workspace está desconectado. Nada foi mesclado.",
+      "pushRejected": "O servidor do repositório recusou a mudança. Nada foi mesclado.",
+      "gitUnavailable": "O Kortix não conseguiu acessar o repositório. Nada foi mesclado. Tente novamente.",
+      "failed": "A mesclagem falhou. Nada foi mesclado.",
+      "riskNotLow": "Esta mudança não é mais de risco baixo. Nada foi mesclado.",
+      "forbidden": "Você não tem permissão para mesclar aqui. Nada foi mesclado.",
+      "unknown": "A mesclagem não terminou. Atualize para ver se foi aplicada."
+    },
+    "dismissed": "Solicitação de mudança #{{number}} descartada",
+    "dismissedNoNumber": "Solicitação de mudança descartada"
   }
 }

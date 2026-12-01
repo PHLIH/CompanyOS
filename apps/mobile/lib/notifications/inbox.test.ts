@@ -43,6 +43,7 @@ describe('KIND_LABEL', () => {
       capture_device_down: 'Capture computer stopped',
       capture_device_recovered: 'Capture computer recording again',
       mention: 'Mentions',
+      review_waiting: 'Changes waiting for review',
       message: 'Message',
     });
   });

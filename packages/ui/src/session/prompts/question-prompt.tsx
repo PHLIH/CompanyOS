@@ -94,6 +94,12 @@ interface QuestionPromptProps {
   onDiscuss?: (text: string) => Promise<unknown>;
   /** Called whenever the question's action state changes (for syncing to the send button). */
   onActionChange?: (action: QuestionAction, canAct: boolean) => void;
+  /**
+   * The card form, for a host that draws its own answer line and footer (the
+   * Review questions card): no collapse control, no close button, no second
+   * custom-answer field. Typed answers come through `submitCustomAnswer`.
+   */
+  compact?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -101,7 +107,7 @@ interface QuestionPromptProps {
 // ---------------------------------------------------------------------------
 
 export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPromptProps>(
-  function QuestionPrompt({ request, onReply, onReject, onActionChange, onDiscuss }, ref) {
+  function QuestionPrompt({ request, onReply, onReject, onActionChange, onDiscuss, compact = false }, ref) {
     const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
     const tCommon = useTranslations('common');
     const tQuestion = useTranslations('questionPrompt');
@@ -327,10 +333,11 @@ export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPro
 
     return (
       <div className="relative isolate z-10 w-full">
-        <div className="flex w-full items-center gap-2 px-3 py-1 pr-1.5">
+        <div className={cn('flex w-full items-center gap-2 px-3 py-1 pr-1.5', compact && isSingle && 'hidden')}>
           {/* The label is the disclosure: it toggles the body. Collapsed, it
               shows the question itself so the pending ask stays readable. */}
           <button
+            disabled={compact}
             type="button"
             onClick={() => setCollapsed((c) => !c)}
             aria-expanded={!collapsed}
@@ -352,12 +359,14 @@ export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPro
                 {collapsed ? collapsedLabel : stepLabel}
               </span>
             )}
-            <CaretDownIcon
-              className={cn(
-                'duration-normal size-3 shrink-0 transition-transform ease-out motion-reduce:transition-none',
-                collapsed && '-rotate-90',
-              )}
-            />
+            {compact ? null : (
+              <CaretDownIcon
+                className={cn(
+                  'duration-normal size-3 shrink-0 transition-transform ease-out motion-reduce:transition-none',
+                  collapsed && '-rotate-90',
+                )}
+              />
+            )}
           </button>
           {!isSingle && !collapsed && (
             <div className="flex shrink-0 items-center">
@@ -383,14 +392,16 @@ export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPro
           )}
           {/* A real <button>: Enter AND Space activate it natively, and Space no
               longer scrolls the transcript out from under the question. */}
-          <button
-            type="button"
-            onClick={reject}
-            aria-label={tI18nComplete.raw('text31d11513a187')}
-            className="text-muted-foreground hover:text-foreground hover:bg-muted hit-area-2 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors"
-          >
-            <Close className="size-3" />
-          </button>
+          {compact ? null : (
+            <button
+              type="button"
+              onClick={reject}
+              aria-label={tI18nComplete.raw('text31d11513a187')}
+              className="text-muted-foreground hover:text-foreground hover:bg-muted hit-area-2 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors"
+            >
+              <Close className="size-3" />
+            </button>
+          )}
         </div>
 
         {error && (
@@ -454,7 +465,12 @@ export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPro
               </div>
             ) : currentQuestion ? (
               <div className="flex flex-col gap-1.5">
-                <div className="text-foreground max-h-[300px] overflow-y-auto px-3 text-sm leading-relaxed font-medium">
+                <div
+                  className={cn(
+                    'text-foreground max-h-[300px] overflow-y-auto px-3 leading-relaxed font-medium',
+                    compact ? 'pb-1 text-base' : 'text-sm',
+                  )}
+                >
                   <QuestionMarkdown
                     content={
                       currentQuestion.question +
@@ -522,7 +538,7 @@ export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPro
             {isMulti && currentAnswers.filter((answer) => !options.some((option) => option.label === answer)).map((answer) => (
               <Button key={answer} size="sm" variant="ghost" className="mx-3" onClick={() => toggle(answer)} aria-label={tQuestion('removeCustom', { answer })}>{answer}</Button>
             ))}
-            {showCustom && !isConfirm && (
+            {showCustom && !isConfirm && !compact && (
               <form
                 className="space-y-2 px-3 py-2"
                 onSubmit={(event) => {

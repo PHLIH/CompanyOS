@@ -43,6 +43,21 @@ import { readJsonObject } from '../../shared/http-body';
 import { deliverThroughQueue } from '../session-lifecycle';
 import { rethrowDatabaseError } from '../../shared/database-errors';
 import { workspaceIdParam } from '../../shared/route-params';
+import { mergeChangeRequestOutcome, parseChangeRequestOutcome } from '../change-request-outcome';
+
+/** OpenAPI shape of the optional `outcome` body field (change-request-outcome.ts). */
+const OutcomeBodySchema = z
+  .object({
+    summary: z.string().max(200).optional().openapi({ description: 'One sentence: what the change does for the person. Up to 200 characters.' }),
+    changed: z.array(z.string().max(160)).max(8).optional().openapi({ description: 'What changed, one line each. Up to 8 lines of 160 characters.' }),
+    checked: z.array(z.string().max(160)).max(8).optional().openapi({ description: 'What the agent checked, one line each. Up to 8 lines of 160 characters.' }),
+    preview_url: z.string().optional().openapi({ description: 'An http or https link where the person can see the result.' }),
+  })
+  .optional()
+  .openapi({
+    description:
+      'What the change did, as the agent reports it. Stored in `metadata.outcome`. On PATCH the named keys replace the stored ones. An invalid shape answers 400 `CR_OUTCOME_INVALID`.',
+  });
 
 // ─── Change Requests ────────────────────────────────────────────────────────
 // Kortix-native PR layer. The CR is metadata stored alongside the project;
@@ -209,6 +224,7 @@ export function registerChangeRequestsRoutes(): void {
             description: z.string().optional().openapi({ description: 'Description, markdown.' }),
             base_ref: z.string().optional().openapi({ description: 'Branch to merge into. Defaults to the session base or the project default branch.' }),
             session_id: z.string().optional().openapi({ description: 'Session that made the changes. Set automatically for a session token.' }),
+            outcome: OutcomeBodySchema,
           }) } } },
       },
       responses: {
@@ -242,6 +258,8 @@ export function registerChangeRequestsRoutes(): void {
       const title = normalizeString(body.title);
       if (!title) return c.json({ error: 'title is required' }, 400);
       const description = normalizeString(body.description) ?? '';
+      const outcomeParse = parseChangeRequestOutcome(body.outcome);
+      if (!outcomeParse.ok) return c.json({ error: outcomeParse.error, code: outcomeParse.code }, 400);
       const headRef = normalizeString(body.head_ref ?? body.headRef);
       if (!headRef) return c.json({ error: 'head_ref is required' }, 400);
       // The session must be resolved BEFORE the base, because a session's own
@@ -345,6 +363,7 @@ export function registerChangeRequestsRoutes(): void {
         baseCommitSha: baseSha,
         originSessionId,
         createdBy: loaded.userId,
+        ...(outcomeParse.outcome ? { metadata: { outcome: outcomeParse.outcome } } : {}),
       });
       if (!inserted) return c.json({ error: 'Failed to allocate CR number' }, 500);
 
@@ -549,25 +568,26 @@ export function registerChangeRequestsRoutes(): void {
   );
 
   // PATCH /v1/projects/:projectId/change-requests/:crId
-  // Body: { title?, description? }
+  // Body: { title?, description?, outcome? }
 
   projectsApp.openapi(
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/change-requests/{crId}',
       tags: ['change-requests'],
-      summary: 'Edit a change request title or description',
+      summary: 'Edit a change request title, description or outcome',
       ...auth,
       request: {
         params: z.object({ workspaceId: z.string(), crId: z.string() }),
         body: { content: { 'application/json': { schema: lenientBody({
             title: z.string().optional().openapi({ description: 'New title.' }),
             description: z.string().optional().openapi({ description: 'New description.' }),
+            outcome: OutcomeBodySchema,
           }) } } },
       },
       responses: {
         200: json(ChangeRequestSchema, 'The updated change request'),
-        ...errors(404, 409),
+        ...errors(400, 404, 409),
       },
     }),
     async (c) => {
@@ -581,6 +601,9 @@ export function registerChangeRequestsRoutes(): void {
       await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_GITOPS_PUSH);
       assertAgentScope(c, PROJECT_ACTIONS.PROJECT_GITOPS_PUSH);
 
+      const outcomeParse = parseChangeRequestOutcome(body.outcome);
+      if (!outcomeParse.ok) return c.json({ error: outcomeParse.error, code: outcomeParse.code }, 400);
+
       const cr = await getCrById(crId, projectId);
       if (!cr) return c.json({ error: 'Change request not found' }, 404);
       if (cr.status !== 'open') {
@@ -593,6 +616,14 @@ export function registerChangeRequestsRoutes(): void {
       const title = normalizeString(body.title);
       if (title) updates.title = title;
       if (typeof body.description === 'string') updates.description = body.description;
+
+      if (outcomeParse.outcome) {
+        // One statement merges the outcome into metadata.outcome and writes
+        // the other fields, so no concurrent metadata write is lost.
+        const merged = await mergeChangeRequestOutcome(cr.crId, projectId, outcomeParse.outcome, updates);
+        if (!merged) return c.json({ error: 'Change request is no longer open' }, 409);
+        return c.json(serializeChangeRequest(merged));
+      }
 
       const [row] = await db
         .update(changeRequests)

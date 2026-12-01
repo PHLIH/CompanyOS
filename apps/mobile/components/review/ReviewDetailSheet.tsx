@@ -14,8 +14,13 @@
  * - output: the agent's note, a text preview, a link to the live preview.
  * - batch: the finished items, one sign-off.
  *
+ * A change shows its risk under the title: a badge (signal bars and "Medium
+ * risk") and the reason sentence (`review-risk.ts`, web's `risk-copy.ts`).
+ *
  * A change offers Merge and Request changes, side by side, in the footer; its
- * Close is the sheet's last row instead (Jay, 2026-09-21 / 2026-09-27). While its merge preview reports conflicts, Merge reads
+ * Dismiss is the sheet's last row instead (Jay, 2026-09-21 / 2026-09-27). Dismiss
+ * is neither red nor confirmed: it sends at once, and its toast carries Undo,
+ * which reopens the change request. While its merge preview reports conflicts, Merge reads
  * "Resolve conflicts" (Jay, 2026-09-27): it closes the sheet, opens the
  * session that opened the change — never a new one — and sends it the
  * resolve prompt (`change-request-recovery.ts`). A change opened by hand with
@@ -31,8 +36,10 @@
  * Each verdict shows only for a viewer who holds the leaves its route asserts
  * (KRTX-1720, `reviewVerdictAllowed` in `@kortix/sdk`, the rule the web inbox
  * reads too), from one `useCans` probe: Merge needs project.write +
- * project.gitops.merge; Request changes, Close, a decision's answer and every
- * native verdict need project.write + project.review.act. A built-in member
+ * project.gitops.merge; Request changes, Dismiss, a decision's answer and every
+ * native verdict need project.write + project.review.act. A failed merge
+ * toasts one sentence for its code that says nothing was merged
+ * (`merge-error.ts`). A built-in member
  * gets none of them, and an unresolved probe offers none. A connector call
  * shows Approve and Deny to the viewer the API lets decide it (a project
  * manager or the session's launcher; `canResolve`). Anyone else reads who
@@ -52,6 +59,7 @@ import {
   type ReviewVerdict,
 } from '@kortix/sdk';
 import { useTranslation } from 'react-i18next';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCans } from '@kortix/sdk/react';
 import { useColorScheme } from 'nativewind';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -62,6 +70,8 @@ import { KortixBottomSheetModal, useCloseThen, useSheetSurface, useContentSheetB
 import { SheetBackButton } from '@/components/kortix/sheet-push';
 import { useToast } from '@/components/kortix/toast-provider';
 import { ReviewFileDiff } from '@/components/review/ReviewFileDiff';
+import { RiskSignal } from '@/components/review/RiskSignal';
+import { Badge } from '@/components/ui/badge';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -76,7 +86,9 @@ import { Text } from '@/components/ui/text';
 import { haptics } from '@/lib/haptics';
 import { ChatsTeardropIcon, GlobeIcon, XCircleIcon, XIcon } from '@/lib/icons';
 import { Icon } from '@/components/ui/icon';
-import { useChangeRequestDiff, useChangeRequestMergePreview } from '@/lib/projects/hooks';
+import { useChangeRequestDiff, useChangeRequestMergePreview, useReopenChangeRequest } from '@/lib/projects/hooks';
+import { reviewVerdictErrorText } from '@/lib/review/merge-error';
+import { riskLevelKey, riskReasonLine } from '@/lib/review/review-risk';
 import { hasMergeConflicts, resolveConflictsPrompt } from '@/lib/review/change-request-recovery';
 import { changeRequestWebUrl, reviewDetailRows, splitFilePath } from '@/lib/review/review-detail';
 import { ReviewBody } from '@/components/review/ReviewItemBody';
@@ -88,7 +100,7 @@ import {
   verdictNeedsFeedback,
 } from '@/lib/review/review-meta';
 import { planReviewVerdict, reviewVerdictsFor } from '@/lib/review/review-verdict';
-import { useReviewVerdict } from '@/lib/review/use-review';
+import { invalidateReviewItems, useReviewVerdict } from '@/lib/review/use-review';
 import { openLink } from '@/lib/utils/open-link';
 import { useSessionPromptRequestStore } from '@/stores/session-prompt-request-store';
 import { approvalWaitingWhoKey, approvalWaitsOnOthers } from '@/lib/session/connector-handoff';
@@ -301,14 +313,41 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
     const toast = useToast();
     const { t } = useTranslation();
     const cans = useCans({ projectId }, REVIEW_CONTROL_ACTIONS);
+    const queryClient = useQueryClient();
+    const reopenMutation = useReopenChangeRequest(projectId);
     const verdictMutation = useReviewVerdict(projectId, {
       onSuccess: (input) => {
         haptics.success();
-        toast.success(reviewVerdictToast(input.kind, input.verdict, input.number));
+        if (input.plan.call !== 'close') {
+          toast.success(reviewVerdictToast(input.kind, input.verdict, input.number));
+          return;
+        }
+        // Dismiss is undone from its toast: Undo reopens the change request.
+        // Its text is translated, like its Undo.
+        const text =
+          input.number != null ? t('review.dismissed', { number: input.number }) : t('review.dismissedNoNumber');
+        const { changeRequestId } = input.plan;
+        toast.success(text, {
+          action: {
+            label: t('review.undo'),
+            kind: 'undo',
+            onPress: () => {
+              haptics.tap();
+              reopenMutation.mutate(changeRequestId, {
+                onSuccess: () => invalidateReviewItems(queryClient, projectId),
+                onError: () => {
+                  haptics.warning();
+                  toast.error(t('review.reopenFailed'));
+                },
+              });
+            },
+          },
+        });
       },
-      onError: (error) => {
+      onError: (error, input) => {
         haptics.warning();
-        toast.error((error as Error)?.message ?? 'The review action failed');
+        // A merge says why in one sentence, and that nothing was merged.
+        toast.error(reviewVerdictErrorText(t, error, input.plan.call));
       },
     });
 
@@ -416,6 +455,7 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
     const crId = item?.kind === 'change' ? (item.detail.crId ?? null) : null;
     const diffQuery = useChangeRequestDiff(projectId, crId);
     const previewQuery = useChangeRequestMergePreview(projectId, crId, actionable);
+    const riskReason = item ? riskReasonLine(item) : null;
     const detailRows = React.useMemo(
       () => (item ? reviewDetailRows(item, { diff: diffQuery.data, preview: previewQuery.data }) : []),
       [item, diffQuery.data, previewQuery.data],
@@ -528,6 +568,21 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
                   </Text>
                 ) : null}
 
+                {/* A change's risk: the badge, then why (web's reason line). */}
+                {item.kind === 'change' ? (
+                  <View className="flex-row flex-wrap items-center gap-2 px-2">
+                    <Badge variant="secondary">
+                      <RiskSignal risk={item.risk} pending={actionable} size="sm" />
+                      <Text>{t(riskLevelKey(item.risk))}</Text>
+                    </Badge>
+                    {riskReason ? (
+                      <Text variant="muted" className="flex-1">
+                        {t(riskReason.key, riskReason.values)}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+
                 <DetailRows rows={detailRows} />
 
                 <ReviewBody
@@ -577,16 +632,15 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
                   />
                 ) : null}
 
-                {/* Last in the sheet, alone and destructive (Jay, 2026-09-27):
-                    close the change request without merging. The `dismiss`
-                    verdict — it confirms after the sheet closes, then closes
-                    the change request (`planReviewVerdict` → `close`). */}
+                {/* Last in the sheet, alone (Jay, 2026-09-27): dismiss the
+                    change request without merging. The `dismiss` verdict
+                    closes it (`planReviewVerdict` → `close`) at once, with no
+                    confirm and not red: the toast's Undo reopens it. */}
                 {item.kind === 'change' && actionable && allows('dismiss') && !askingFeedback ? (
                   <SettingsGroup>
                     <SettingsRow
                       icon={XCircleIcon}
-                      label="Close change request"
-                      destructive
+                      label={reviewVerdictLabel('change', 'dismiss')}
                       right={null}
                       onPress={() => handleVerdict('dismiss')}
                     />

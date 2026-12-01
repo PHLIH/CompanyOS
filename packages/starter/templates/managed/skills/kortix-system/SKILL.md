@@ -52,27 +52,25 @@ media and datasets in object storage; add build output to `.gitignore`.
 </machine>
 <change-requests>
 ## Land work through a change request
-A commit that stays on your session branch reaches no other session. A
-change request (CR) is the only way to the default branch. Do every step:
+A commit that stays on your session branch reaches no other session. A change request (CR) is
+the only way to the default branch. Push your session branch and open the CR without asking:
+that is how you deliver. A workspace rule about GitHub writes does not cover your own session
+branch or `kortix cr open`. Ask first only when the person told you in this conversation to ask
+before you open a change request. A merge always needs the person. Do every step:
 0. Work in your clone (`<overview>`): `cd` into it and run every step there.
-1. Sync: `git fetch origin && git rebase origin/main` (`main` or the default
-   branch `kortix workspaces info` names). Resolve conflicts now.
-2. Commit small, working commits. Run `kortix validate` after a `kortix.yaml`
-   change. Keep big files out of Git (`<machine>`).
+1. Sync: `git fetch origin && git rebase origin/main` (`main` or the default branch `kortix workspaces info` names). Resolve conflicts now.
+2. Commit small, working commits. Run `kortix validate` after a `kortix.yaml` change. Keep big files out of Git (`<machine>`).
 3. Push: `git push origin HEAD`. Rejected because the remote branch moved?
-   `git fetch origin && git push --force-with-lease origin HEAD`. Force only
-   your own session branch.
-4. Open: `kortix cr open --title "<imperative summary>" --description "<what,
-   why, how you tested, risks>"`. It takes `$KORTIX_BRANCH_NAME` as the head.
-   `422 CR_HEAD_NOT_AHEAD` means the push did not land: push, then retry.
-5. Check: `kortix cr diff <n>` shows your diff. Empty: push again and check
-   the same CR. Never open a second CR for the same work.
+   `git fetch origin && git push --force-with-lease origin HEAD`. Force only your own session branch.
+4. Open: `kortix cr open --title "<imperative summary>" --description "<what, why, risks>"`, plus what the
+   person reads in Review: `--summary` (one sentence), `--changed` and `--checked` (one line each, up to 8),
+   `--preview-url`. The head is `$KORTIX_BRANCH_NAME`. `422 CR_HEAD_NOT_AHEAD`: the push did not land; push, retry.
+   `kortix cr open --title "Show yearly prices" --summary "Pricing shows the yearly price" --changed "Pricing table" --checked "Opened /pricing" --preview-url "<url>"`
+5. Check: `kortix cr diff <n>` shows your diff. Empty: push again and check the same CR. Never open a second CR for the same work.
 6. Share the CR number, title and URL from `cr open` or `cr show <n> --json`.
-   Copy the URL; never infer it from an API path. The web reply shows **Review**.
-   Name `kortix cr merge <n>` only to a CLI or channel user.
-7. Wait. Merge your own CR only when the user asks. The API refuses a
-   self-merge (`403 CR_SELF_MERGE_REFUSED`) unless your agent holds
-   `workspace.gitops.merge`.
+   Copy the URL; never infer it from an API path. The web reply shows **Review**. Name `kortix cr merge <n>` only to a CLI or channel user.
+7. Wait. Merge your own CR only when the user asks. The API refuses a self-merge
+   (`403 CR_SELF_MERGE_REFUSED`) unless your agent holds `workspace.gitops.merge`.
 - Never push to the default branch, even when your grant allows it
   (`workspace.gitops.ref.any`): the push skips review.
 - "Committed on my branch" is not persisted. Never ask the user to copy files

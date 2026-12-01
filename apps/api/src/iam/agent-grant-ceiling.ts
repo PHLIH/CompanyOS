@@ -23,9 +23,10 @@ import { buildDenialError } from './denial-message';
 import type { Actor } from './actor';
 
 // The request readers `isGovernedAgentWriter` and `assertNoGrantEscalation`
-// read the Hono context, so they live in `middleware/agent-grant-ceiling.ts`.
-// Re-exported here so every importer keeps working.
-export { assertNoGrantEscalation } from '../middleware/agent-grant-ceiling';
+// read the Hono context, so they live in `middleware/agent-grant-ceiling.ts`;
+// route files import them from there. Not re-exported here: the worker
+// (auto-merge job → change-request-merge.ts) imports this module and must not
+// load the HTTP layer (`unit-worker-entry-imports.test.ts`).
 
 /**
  * `policy_sets` is not a list of things held: rule sets are not ordered by

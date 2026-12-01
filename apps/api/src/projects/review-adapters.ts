@@ -13,6 +13,7 @@ import { APPROVAL_RERUN_WINDOW_MS } from '../connectors/approval-expiry';
 import { isPlainRecord } from '../connectors/args-preview';
 import type { serializeReviewItem } from './review-items';
 import type { ApprovalResolvers } from './lib/approval-authority';
+import { storedRiskOf } from './change-request-risk';
 
 type ReviewItemDTO = ReturnType<typeof serializeReviewItem>;
 type ChangeRequestRow = typeof changeRequests.$inferSelect;
@@ -238,12 +239,82 @@ export const CR_REVIEW_STATUS: Record<ChangeRequestRow['status'], ReviewItemDTO[
   closed: 'rejected',
 };
 
+function nonEmptyString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value : null;
+}
+
+/** The value when it is an http or https URL: the client renders it as a link. */
+function httpUrl(value: unknown): string | null {
+  const text = nonEmptyString(value);
+  if (!text) return null;
+  try {
+    const { protocol } = new URL(text);
+    return protocol === 'http:' || protocol === 'https:' ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+function stringLines(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const lines = value.filter((line): line is string => typeof line === 'string' && line.trim() !== '');
+  return lines.length > 0 ? lines : null;
+}
+
+/**
+ * The agent's report (`metadata.outcome`, change-request-outcome.ts) as the
+ * item detail shows it. Absent keys stay absent, so an old row reads as before.
+ */
+function crOutcomeDetail(meta: Record<string, unknown>): Record<string, unknown> {
+  const outcome = isPlainRecord(meta.outcome) ? meta.outcome : null;
+  if (!outcome) return {};
+  const summary = nonEmptyString(outcome.summary);
+  const changed = stringLines(outcome.changed);
+  const checked = stringLines(outcome.checked);
+  const previewUrl = httpUrl(outcome.preview_url);
+  return {
+    ...(summary ? { outcome_summary: summary } : {}),
+    ...(changed ? { what_changed: changed } : {}),
+    ...(checked ? { checked } : {}),
+    ...(previewUrl ? { preview_url: previewUrl } : {}),
+  };
+}
+
+/**
+ * Undo and auto-merge facts as the item detail shows them:
+ * - `reverted_at`: `metadata.revert.at`, unless a later `reapplied_at` merged
+ *   the change again.
+ * - `landed_via`: the cr_id of the change that carried this one (stored at
+ *   `metadata.landed_via`). The number of that change needs a second query, so the
+ *   adapter returns the id; the client resolves the number when it needs it.
+ * - `auto_merged_by_name`: who set the rule that merged it automatically.
+ */
+function crHistoryDetail(cr: ChangeRequestRow, meta: Record<string, unknown>): Record<string, unknown> {
+  const revert = isPlainRecord(meta.revert) ? meta.revert : null;
+  const revertedAt = nonEmptyString(revert?.at);
+  const reappliedAt = nonEmptyString(revert?.reapplied_at);
+  const stillReverted =
+    revertedAt !== null && (reappliedAt === null || Date.parse(reappliedAt) <= Date.parse(revertedAt));
+  const landedVia = nonEmptyString(meta.landed_via);
+  const auto = isPlainRecord(meta.auto) ? meta.auto : null;
+  const autoBy = nonEmptyString(auto?.enabled_by_name);
+  return {
+    ...(stillReverted ? { reverted_at: revertedAt } : {}),
+    ...(landedVia ? { landed_via: landedVia } : {}),
+    ...(autoBy ? { auto_merged_by_name: autoBy } : {}),
+  };
+}
+
 /** A Change Request, presented as a `change` review item. */
 export function changeRequestToReviewItem(cr: ChangeRequestRow): ReviewItemDTO {
-  const rc = (cr.metadata as Record<string, unknown> | null)?.requested_changes;
+  const meta = isPlainRecord(cr.metadata) ? cr.metadata : {};
+  const rc = meta.requested_changes;
   const requested = (Array.isArray(rc) ? rc : []) as Array<{ text?: string }>;
   const lastFeedback = requested.length > 0 ? (requested[requested.length - 1].text ?? null) : null;
   const status = CR_REVIEW_STATUS[cr.status] ?? 'needs_you';
+  // An open change shows its latest rating even while a new one is computed
+  // (the row must not jump); a closed or merged one shows the rating it had.
+  const risk = storedRiskOf(cr.metadata, null);
   return {
     review_item_id: `${CR_ID_PREFIX}${cr.crId}`,
     account_id: cr.accountId,
@@ -251,8 +322,9 @@ export function changeRequestToReviewItem(cr: ChangeRequestRow): ReviewItemDTO {
     origin_session_id: cr.originSessionId,
     kind: 'change',
     status,
-    // Heuristic until the diff size is available; the friendly UI re-derives.
-    risk: 'medium',
+    // The stored rating (change-request-risk.ts). Until the first one is
+    // computed the change reads as medium: never low on no evidence.
+    risk: risk?.level ?? 'medium',
     source: 'web',
     title: cr.title,
     summary: `#${cr.number} · ${cr.headRef} → ${cr.baseRef}`,
@@ -263,6 +335,18 @@ export function changeRequestToReviewItem(cr: ChangeRequestRow): ReviewItemDTO {
       head_ref: cr.headRef,
       description: cr.description,
       requested_changes: requested,
+      ...(risk
+        ? {
+            risk_reasons: risk.reasons,
+            ready: risk.ready,
+            blocked: risk.blocked,
+            files_changed: risk.files_changed,
+            lines_changed: risk.lines_changed,
+            risk_head_sha: risk.head_sha,
+          }
+        : {}),
+      ...crOutcomeDetail(meta),
+      ...crHistoryDetail(cr, meta),
     },
     agent: '',
     created_by: cr.createdBy,

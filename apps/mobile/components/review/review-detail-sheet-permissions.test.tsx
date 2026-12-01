@@ -20,11 +20,17 @@ const can = (allowed: boolean, isLoading = false): Can => ({ allowed, reason: nu
 let cans: Record<string, Can> = {};
 const probes: Array<{ target: unknown; actions: readonly string[] }> = [];
 let sendCalls: Array<{ itemId: string; verdict: string }> = [];
+// The verdict hook's callbacks, so a test can land or fail a verdict.
+let verdictOptions: any;
+let toasts: Array<{ type: string; text: string; options?: any }> = [];
+let reopenCalls: string[] = [];
+let invalidated = 0;
 // The Merge/dismiss confirm (`AlertDialog`): its `open` and the footer's
 // two buttons, captured so a test can drive the dialog like the real one.
 let alertOpen: boolean | null = null;
 let alertOnOpenChange: ((open: boolean) => void) | null = null;
 let rows: string[] = [];
+let rowProps: Record<string, any> = {};
 let body: any;
 let previewData: { is_up_to_date: boolean; can_merge: boolean; conflicts: string[] } | undefined;
 const idle = { data: undefined, isLoading: false, isError: false, refetch() {} };
@@ -59,12 +65,25 @@ const fakes: Record<string, Record<string, unknown>> = {
     SettingsGroup: host('Group'),
     SettingsRow: (props: any) => {
       rows.push(props.label);
+      rowProps[props.label] = props;
       return null;
     },
   },
-  '@/components/kortix/toast-provider': { useToast: () => ({ error() {}, success() {} }) },
+  '@/components/kortix/toast-provider': {
+    useToast: () => ({
+      error: (text: string) => toasts.push({ type: 'error', text }),
+      success: (text: string, options?: any) => toasts.push({ type: 'success', text, options }),
+    }),
+  },
+  '@tanstack/react-query': { useQueryClient: () => ({}) },
+  '@/components/ui/badge': { Badge: host('Badge') },
   // The key stands in for the string: the catalogs have their own key test.
-  'react-i18next': { useTranslation: () => ({ t: (key: string) => key }) },
+  // Values follow it, so a test can read the count a sentence carries.
+  'react-i18next': {
+    useTranslation: () => ({
+      t: (key: string, values?: Record<string, unknown>) => (values ? `${key} ${JSON.stringify(values)}` : key),
+    }),
+  },
   '@/components/ui/button': { Button: host('Button') },
   '@/components/ui/text': { Text: host('Text') },
   '@/components/review/ReviewItemBody': {
@@ -77,13 +96,27 @@ const fakes: Record<string, Record<string, unknown>> = {
   '@/lib/projects/hooks': {
     useChangeRequestDiff: () => idle,
     useChangeRequestMergePreview: () => ({ ...idle, data: previewData }),
+    useReopenChangeRequest: () => ({
+      mutate: (crId: string, callbacks?: { onSuccess?: () => void }) => {
+        reopenCalls.push(crId);
+        callbacks?.onSuccess?.();
+      },
+    }),
   },
   '@/lib/review/review-detail': {
     changeRequestWebUrl: () => 'https://example.test',
     reviewDetailRows: () => [],
     splitFilePath: (path: string) => ({ name: path }),
   },
-  '@/lib/review/use-review': { useReviewVerdict: () => ({ mutate: (args: any) => sendCalls.push(args) }) },
+  '@/lib/review/use-review': {
+    useReviewVerdict: (_projectId: string, options: any) => {
+      verdictOptions = options;
+      return { mutate: (args: any) => sendCalls.push(args) };
+    },
+    invalidateReviewItems: () => {
+      invalidated += 1;
+    },
+  },
   '@/components/ui/alert-dialog': {
     AlertDialog: ({ open, onOpenChange, children }: any) => {
       alertOpen = open;
@@ -108,6 +141,8 @@ const fakes: Record<string, Record<string, unknown>> = {
 const real = new Set([
   'react',
   '@kortix/sdk',
+  '@/lib/review/merge-error',
+  '@/lib/review/review-risk',
   '@/lib/review/review-verdict',
   '@/lib/review/review-meta',
   '@/lib/review/change-request-recovery',
@@ -150,8 +185,12 @@ let sheetRef: any;
 function renderAs(item: unknown, next: Record<string, Can>) {
   cans = next;
   rows = [];
+  rowProps = {};
   body = undefined;
   sendCalls = [];
+  toasts = [];
+  reopenCalls = [];
+  invalidated = 0;
   alertOpen = null;
   alertOnOpenChange = null;
   sheetRef = React.createRef();
@@ -197,28 +236,28 @@ describe('review sheet verdicts', () => {
     });
   });
 
-  test('a manager gets Merge, Request changes and Close on a change request', () => {
+  test('a manager gets Merge, Request changes and Dismiss on a change request', () => {
     renderAs(CHANGE, MANAGER);
     expect(footer()).toEqual(['Request changes', 'Merge']);
-    expect(rows).toContain('Close change request');
+    expect(rows).toContain('Dismiss');
   });
 
-  test('a built-in member gets no Merge, no Request changes and no Close', () => {
+  test('a built-in member gets no Merge, no Request changes and no Dismiss', () => {
     renderAs(CHANGE, MEMBER);
     expect(footer()).toEqual([]);
-    expect(rows).not.toContain('Close change request');
+    expect(rows).not.toContain('Dismiss');
   });
 
-  test('a custom role with review.act but without gitops.merge sends back and closes, and does not merge', () => {
+  test('a custom role with review.act but without gitops.merge sends back and dismisses, and does not merge', () => {
     renderAs(CHANGE, allow('project.write', 'project.review.act'));
     expect(footer()).toEqual(['Request changes']);
-    expect(rows).toContain('Close change request');
+    expect(rows).toContain('Dismiss');
   });
 
   test('while the probe is unresolved, no verdict shows (fail closed)', () => {
     renderAs(CHANGE, {});
     expect(footer()).toEqual([]);
-    expect(rows).not.toContain('Close change request');
+    expect(rows).not.toContain('Dismiss');
   });
 
   test('a native output: a manager gets its three verdicts, a member none', () => {
@@ -337,5 +376,84 @@ describe('review sheet verdicts', () => {
     act(() => cancel.props.onPress());
     expect(sendCalls).toEqual([]);
     expect(alertOpen).toBe(false);
+  });
+
+  test('Dismiss is not red and sends at once, with no confirm', () => {
+    renderAs(CHANGE, MANAGER);
+    act(() => sheetRef.current.open());
+    expect(rowProps.Dismiss.destructive).toBeFalsy();
+    act(() => rowProps.Dismiss.onPress());
+    expect(alertOpen).toBe(false);
+    expect(sendCalls.length).toBe(1);
+    expect(sendCalls[0]).toMatchObject({ itemId: 'cr:42', verdict: 'dismiss', plan: { call: 'close', changeRequestId: '42' } });
+  });
+
+  test("a dismissed change's toast carries Undo, which reopens it and refreshes the review list", () => {
+    renderAs(CHANGE, MANAGER);
+    act(() =>
+      verdictOptions.onSuccess({
+        itemId: 'cr:42',
+        verdict: 'dismiss',
+        plan: { call: 'close', changeRequestId: '42' },
+        kind: 'change',
+        number: 7,
+      }),
+    );
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0].text).toBe('review.dismissed {"number":7}');
+    const action = toasts[0].options.action;
+    expect(action).toMatchObject({ label: 'review.undo', kind: 'undo' });
+    act(() => action.onPress());
+    expect(reopenCalls).toEqual(['42']);
+    expect(invalidated).toBe(1);
+  });
+
+  test('a merge toast has no Undo', () => {
+    renderAs(CHANGE, MANAGER);
+    act(() =>
+      verdictOptions.onSuccess({
+        itemId: 'cr:42',
+        verdict: 'approve',
+        plan: { call: 'merge', changeRequestId: '42' },
+        kind: 'change',
+        number: 7,
+      }),
+    );
+    expect(toasts[0]).toEqual({ type: 'success', text: 'Change request #7 merged', options: undefined });
+  });
+
+  test('a refused merge toasts the sentence for its code, not the server message', () => {
+    renderAs(CHANGE, MANAGER);
+    const merge = { itemId: 'cr:42', verdict: 'approve', plan: { call: 'merge', changeRequestId: '42' }, kind: 'change' };
+    act(() =>
+      verdictOptions.onError(
+        { message: 'raw server text', status: 409, code: 'MERGE_CONFLICT', details: { conflicts: ['a.md', 'b.md'] } },
+        merge,
+      ),
+    );
+    act(() => verdictOptions.onError({ message: 'Forbidden', status: 403, code: '403' }, merge));
+    expect(toasts.map((toast) => toast.text)).toEqual([
+      'review.mergeError.conflict {"count":2}',
+      'review.mergeError.forbidden',
+    ]);
+  });
+
+  test("a change shows its risk badge and the reason it is not low risk", () => {
+    const risky = {
+      ...CHANGE,
+      risk: 'medium',
+      detail: { ...CHANGE.detail, riskReasons: [{ code: 'runs_code', count: 3, paths: [] }], blocked: null },
+    };
+    renderAs(risky, MANAGER);
+    const texts = tree.root.findAllByType('Text').map((t: any) => String(t.props.children));
+    expect(texts).toContain('review.risk.level.medium');
+    expect(texts).toContain('review.risk.reason.runs_code {"count":3}');
+  });
+
+  test('a low-risk change shows its badge and no reason', () => {
+    renderAs({ ...CHANGE, risk: 'low', detail: { ...CHANGE.detail, riskReasons: [], blocked: null } }, MANAGER);
+    const texts = tree.root.findAllByType('Text').map((t: any) => String(t.props.children));
+    expect(texts).toContain('review.risk.level.low');
+    expect(texts.some((text: string) => text.startsWith('review.risk.reason'))).toBe(false);
   });
 });

@@ -1,49 +1,16 @@
 /** Change request resolution: merge, close, and reopen. */
 import { createRoute, z } from '@hono/zod-openapi';
 import { PROJECT_ACTIONS } from '../../iam';
-import { agentMayPerform, assertAgentScope, getAgentGrant, isProjectSessionPrincipal } from '../../iam/agent-scope';
-import { logger } from '../../lib/logger';
-import { refusesSelfMerge, secretMergeRefusal } from '../change-request-policy';
-// Its own module, not the `../git` barrel: several route suites replace the
-// barrel wholesale with `mock.module`.
-import { classifyMerge, type MergeClassification } from '../change-request-governance';
-import { assertNoGrantEscalation } from '../../iam/agent-grant-ceiling';
+import { assertAgentScope, getAgentGrant, isProjectSessionPrincipal } from '../../iam/agent-scope';
 import { actorOf } from '../../iam/actor';
-import { actsAsFullIdentity } from '../../iam/person-credential';
-import { auth, boundedIssues, errors, json, lenientBody } from '../../openapi';
-import { kickProjectTemplatePrebuilds } from '../../snapshots/builder';
-import { kickPiPackageBundle } from '../../pi-packages/bundle';
-import { resolveManifestPiPackageLists } from '../lib/compile-agent-config';
-import {
-  closeChangeRequest,
-  getCrById,
-  markChangeRequestsLanded,
-  recordChangeRequestMerge,
-  reopenChangeRequest,
-  serializeChangeRequest,
-} from '../change-requests';
-import { wakeGoalForMergedChangeRequest } from '../lib/goal-wake';
-import {
-  HeadMovedError,
-  headRefsLandedIn,
-  invalidateProjectMirror,
-  MergeConflictError,
-  mergeBranches,
-  readManifestFromRepo,
-} from '../git';
+import { auth, errors, json, lenientBody } from '../../openapi';
+import { closeChangeRequest, getCrById, reopenChangeRequest, serializeChangeRequest } from '../change-requests';
+import { mergeChangeRequestAsActor } from '../change-request-merge';
 import { assertProjectCapability, loadProjectForUser } from '../lib/access';
 import { projectsApp } from '../lib/app';
-import { withProjectGitAuth } from '../lib/git';
-import { enqueueProjectSnapshot } from '../../git-proxy/project-snapshot';
 import { normalizeString } from '../lib/serializers';
 import { readJsonObject } from '../../shared/http-body';
-import { rethrowDatabaseError } from '../../shared/database-errors';
 import { workspaceIdParam } from '../../shared/route-params';
-
-/** Checks and merges one request runs when only its base branch moves meanwhile. */
-const CR_MERGE_ATTEMPTS = 3;
-/** No new attempt starts this late: the API answers every request within 25 s. */
-const CR_MERGE_RETRY_WINDOW_MS = 12_000;
 
 export function registerChangeRequestActionsRoutes(): void {
   // POST /v1/projects/:projectId/change-requests/:crId/merge
@@ -60,6 +27,10 @@ export function registerChangeRequestActionsRoutes(): void {
         params: z.object({ workspaceId: z.string(), crId: z.string() }),
         body: { content: { 'application/json': { schema: lenientBody({
             message: z.string().optional().openapi({ description: 'Merge commit message. Optional; the body itself is optional.' }),
+            max_risk: z.enum(['low']).optional().openapi({
+              description:
+                "Merge only if the server rates the change low risk for the exact commits it lands; else 409 `CR_RISK_NOT_LOW` and nothing is merged. Review's Merge all sends it.",
+            }),
             allow_secrets: z.boolean().optional().openapi({
               description:
                 'Merge although the secret check flags what the change adds (409 `CR_SECRET_DETECTED`). A person only: any other credential gets 403 `CR_SECRET_OVERRIDE_REFUSED`. A change the check could not read in full needs no override from a person; it is recorded in `metadata.secret_scan_skipped`.',
@@ -100,359 +71,30 @@ export function registerChangeRequestActionsRoutes(): void {
 
       const cr = await getCrById(crId, projectId);
       if (!cr) return c.json({ error: 'Change request not found' }, 404);
-      if (cr.status !== 'open') {
-        return c.json({ error: `Change request is ${cr.status}` }, 409);
-      }
 
-      // An explicit agent grant permits self merge. Ungoverned sessions keep the
-      // original protection because a null grant makes assertAgentScope a no-op.
-      const agentGrant = getAgentGrant(c);
-      if (
-        refusesSelfMerge({
+      // Everything after the HTTP gates is the merge service, which a job
+      // calls too (change-request-merge.ts). Refusals come back typed.
+      const outcome = await mergeChangeRequestAsActor({
+        actor: await actorOf(c, loaded.row.accountId),
+        project: loaded.row,
+        cr,
+        message: normalizeString(body.message),
+        allowSecrets: body.allow_secrets === true,
+        ...(body.max_risk === 'low' ? { maxRisk: 'low' as const } : {}),
+        facts: {
+          authType: c.get('authType') as string | undefined,
+          isSessionPrincipal: isProjectSessionPrincipal(c),
           actingSessionId: (c.get('sessionId') as string | null | undefined) ?? null,
-          originSessionId: cr.originSessionId ?? null,
-          hasExplicitMergeGrant: agentGrant !== null
-            && agentMayPerform(agentGrant, PROJECT_ACTIONS.PROJECT_GITOPS_MERGE),
-        })
-      ) {
-        return c.json(
-          {
-            error:
-              `Change request #${cr.number} was opened by this session. ` +
-              'Self merge requires an explicit project.gitops.merge grant in kortix.yaml.',
-            code: 'CR_SELF_MERGE_REFUSED',
-          },
-          403,
-        );
-      }
-
-      const customMessage = normalizeString(body.message);
-      const allowSecrets = body.allow_secrets === true;
-      const projectForGit = await withProjectGitAuth(loaded.row);
-
-      // The check reads the base tip, and the merge refuses a base that moved
-      // since it read it (`expectedBaseSha`). Agents push to the base all the
-      // time, so a moved base runs the whole check again against the new tip
-      // and merges again, while the request deadline leaves room. A head that
-      // moved still answers 409: the person checked a different push.
-      const startedAt = Date.now();
-      let change!: MergeClassification;
-      let result!: Awaited<ReturnType<typeof mergeBranches>>;
-      for (let attempt = 1; ; attempt += 1) {
-        // Classify the change before it lands, for every principal. A change to
-        // `agents`, `default_agent`, `triggers`, `connectors`, `policies` or
-        // `policy` needs the permission the direct route for that change
-        // asserts: a merge never does what its merger could not do directly. A
-        // person's built-in role holds them; a custom role may not (the API
-        // takes one without them), and an agent's kortix_permissions list is
-        // flat. The classification also reads what the change's commits add,
-        // for the secret check below. Both read one head commit, and the merge
-        // lands exactly that commit.
-        try {
-          change = await classifyMerge(projectForGit, cr);
-        } catch (err) {
-          // The error's name and code only: a manifest parse error quotes the
-          // line it failed on, and that line can hold a key.
-          logger.warn('[cr-merge] could not read the change to classify the merge; refusing it', {
-            cr: cr.number,
-            error: err instanceof Error ? err.name : typeof err,
-            code: (err as { code?: unknown } | null)?.code ?? null,
-          });
-          // Header inline, never `c.header(...)` first — same race as the
-          // journal 429 (KRTX-2737): the deadline may have answered already.
-          return c.json(
-            {
-              error:
-                `Could not read change request #${cr.number} to check what it changes. ` +
-                'The merge was not applied. Retry it.',
-              code: 'CR_GOVERNANCE_UNVERIFIED',
-              action: PROJECT_ACTIONS.PROJECT_GITOPS_MERGE,
-            },
-            503,
-            { 'Retry-After': '5' },
-          );
-        }
-        for (const action of change.required) {
-          await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, action);
-        }
-        // And a merging agent grants only what it holds (iam/agent-grant-ceiling.ts).
-        await assertNoGrantEscalation(c, projectId, change.grantsBefore, change.grantsAfter);
-
-        // Secret check: a key the change's commits add would reach the base
-        // branch and its history, and a change the scan could not read in full
-        // is not clean. A person who checked it may merge anyway
-        // (`allow_secrets`); an agent session may not. A finding names file,
-        // line, commit and rule, never the value.
-        // Only the person's full identity overrides: a browser session or a
-        // personal key bound to no workspace. Never a session, a service
-        // account, a workspace key or an OAuth token (iam/person-credential.ts).
-        const actorIsPerson =
-          !isProjectSessionPrincipal(c) &&
-          actsAsFullIdentity(c.get('authType') as string | undefined, await actorOf(c, loaded.row.accountId));
-        const refusal = secretMergeRefusal({
-          crNumber: cr.number,
-          baseRef: cr.baseRef,
-          scan: change.secrets,
-          actorIsPerson,
-          allowSecrets,
-        });
-        if (refusal) return c.json(refusal.body, refusal.status);
-        // Manifest gate: a CR cannot merge if the would-be-merged manifest doesn't
-        // validate against the canonical schema. We read the manifest from the HEAD
-        // branch (what's about to be merged), preferring kortix.yaml over kortix.yml.
-        // If the head doesn't have a manifest, that's fine: it still merges. The same validator runs in the CLI's
-        // `kortix ship` pre-flight, so CLI users see the same diagnostic before push.
-        try {
-          const { validateManifest, manifestCandidatePaths, ManifestImportError } = await import('@kortix/manifest-schema');
-          // `found.content` is the MERGED document when the head declares
-          // `imports:`, so the gate validates what the platform will actually run.
-          // A broken import (missing file, duplicate name, cycle) blocks the merge
-          // with the same 422 a schema violation gets.
-          const found = await readManifestFromRepo(
-            projectForGit,
-            manifestCandidatePaths(projectForGit.manifestPath),
-            change.manifestRef,
-          ).catch((err: unknown) => {
-            if (err instanceof ManifestImportError) return { importError: err.message } as const;
-            throw err;
-          });
-          if (found && 'importError' in found) {
-            return c.json(
-              {
-                error: 'Manifest validation failed — merge blocked.',
-                code: 'MANIFEST_INVALID',
-                ...boundedIssues([{ path: 'imports', message: found.importError, severity: 'error' }]),
-              },
-              422,
-            );
-          }
-          if (found && found.content.trim()) {
-            // The root text carries line numbers; a merged `imports:` document has none to give.
-            const verdict = validateManifest(found.imports ? found.imports.raw : found.content);
-            if (!verdict.valid) {
-              return c.json(
-                {
-                  error: 'Manifest validation failed — merge blocked.',
-                  code: 'MANIFEST_INVALID',
-                  ...boundedIssues(verdict.issues),
-                },
-                422,
-              );
-            }
-          }
-        } catch (err) {
-          // Manifest absent on this branch (404 in the mirror) is fine; surface
-          // anything else as a 502 so the user knows something else is broken.
-          const msg = err instanceof Error ? err.message : String(err);
-          if (!/(not found|enoent|404)/i.test(msg)) {
-            return c.json({ error: `Failed to read the manifest from head branch: ${msg}` }, 502);
-          }
-        }
-
-        try {
-          result = await mergeBranches(projectForGit, cr.baseRef, cr.headRef, {
-            message: customMessage ?? `Merge CR #${cr.number}: ${cr.title}`,
-            authorName: 'Kortix',
-            authorEmail: 'noreply@kortix.ai',
-            expectedHeadSha: change.headSha,
-            expectedBaseSha: change.baseSha,
-          });
-        } catch (error) {
-          if (error instanceof HeadMovedError) {
-            if (error.expected === change.baseSha && attempt < CR_MERGE_ATTEMPTS && Date.now() - startedAt < CR_MERGE_RETRY_WINDOW_MS) {
-              logger.info('[cr-merge] the base branch moved during the check; checking again', { cr: cr.number, attempt });
-              continue;
-            }
-            return c.json({ error: error.message, code: error.code }, 409);
-          }
-          if (error instanceof MergeConflictError) {
-            return c.json(
-              {
-                error: error.message,
-                code: error.code,
-                conflicts: error.conflicts,
-              },
-              409,
-            );
-          }
-          rethrowDatabaseError(error);
-          return c.json(
-            {
-              error: error instanceof Error ? error.message : 'Merge failed',
-            },
-            409,
-          );
-        }
-        break;
-      }
-
-      // What lets a person's merge through is recorded on the request and
-      // logged: a finding they overrode, or a check that could not read it all.
-      // Never a value.
-      const at = new Date().toISOString();
-      const secretOverride =
-        change.secrets.total > 0
-          ? {
-              by: loaded.userId,
-              at,
-              findings: change.secrets.findings.map(({ commit, file, line, rule }) => ({ commit, file, line, rule })),
-              findings_total: change.secrets.total,
-              ...(change.secrets.unscanned ? { unscanned: change.secrets.unscanned } : {}),
-            }
-          : null;
-      const secretScanSkipped =
-        !secretOverride && change.secrets.unscanned ? { reason: change.secrets.unscanned, by: loaded.userId, at } : null;
-      if (secretOverride) {
-        logger.warn('[cr-merge] a person merged past the secret check', {
-          projectId,
-          cr: cr.number,
-          userId: loaded.userId,
-          rules: [...new Set(secretOverride.findings.map((f) => f.rule))],
-          findings: secretOverride.findings_total,
-          unscanned: change.secrets.unscanned ?? null,
-        });
-      }
-      if (secretScanSkipped) {
-        logger.warn('[cr-merge] a person merged a change the secret check could not read', {
-          projectId,
-          cr: cr.number,
-          userId: loaded.userId,
-          reason: secretScanSkipped.reason,
-        });
-      }
-
-      // The base tip moved server-side (no proxy push saw it): queue the project
-      // snapshot archive for the exact merged SHA so the next fresh session
-      // boots from S3. Fire-and-forget; the merge is already durable.
-      void enqueueProjectSnapshot({
-        projectId: loaded.row.projectId,
-        ref: cr.baseRef,
-        commitSha: result.base_sha_after,
-        repoUrl: loaded.row.repoUrl,
-      }).catch((err) => {
-        console.warn('[project-snapshot] enqueue after merge failed', {
-          projectId: loaded.row.projectId,
-          error: err instanceof Error ? err.message : String(err),
-        });
+          agentGrant: getAgentGrant(c),
+        },
       });
-
-      // crId here is whatever the caller sent (a UUID, a number, "#233"):
-      // bind the write to the RESOLVED row's canonical id, never the raw path
-      // param — a numeric id that matched above must not 22P02 this update
-      // after the merge has already landed. A close that raced this merge
-      // loses to it (the code is on the base branch); a second merge of the
-      // same request that raced this one records nothing and answers 409.
-      const merged = await recordChangeRequestMerge(cr.crId, {
-        mergedAt: new Date(),
-        mergedBy: loaded.userId,
-        mergeCommitSha: result.merge_commit_sha,
-        // Capture the SHAs that were active at merge time. head_commit_sha
-        // is the head commit the merge landed (mergeBranches refuses any
-        // other), not the merge commit and not the row's cached tip, which
-        // can lag a late push: the merged-CR diff re-renders base...head.
-        headCommitSha: change.headSha,
-        baseCommitSha: result.base_sha_before,
-      }, secretOverride || secretScanSkipped
-        ? {
-            ...(secretOverride ? { secret_override: secretOverride } : {}),
-            ...(secretScanSkipped ? { secret_scan_skipped: secretScanSkipped } : {}),
-          }
-        : undefined);
-      if (!merged.applied) {
-        return c.json({ error: 'Change request is merged' }, 409);
-      }
-      const row = merged.row;
-
-      // The merge can carry other open requests' commits (the requests below
-      // it in a stack, or a second request on the same branch): they landed
-      // too (KRTX-3371). The merge is durable, so a failure here only logs.
-      const alsoMerged = await markChangeRequestsLanded({
-        projectId,
-        baseRef: cr.baseRef,
-        exceptCrId: cr.crId,
-        mergedBy: loaded.userId,
-        merge: result,
-        resolveLanded: (headRefs) => headRefsLandedIn(projectForGit, result.base_sha_after, headRefs),
-      }).catch((error: unknown) => {
-        logger.warn('[cr-merge] could not mark the requests the merge carried', {
-          projectId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-        return [];
-      });
-
-      invalidateProjectMirror(projectId);
-      // SEAM (Triggers, "change request merged" source): a merge wakes the
-      // goal the CR's origin session works on (lib/goal-wake.ts). Best-effort.
-      void wakeGoalForMergedChangeRequest({ project: loaded.row, changeRequest: cr }).catch((error: unknown) =>
-        logger.warn('[cr-merge] goal wake failed', { projectId, error: error instanceof Error ? error.message : String(error) }),
-      );
-      // The `change_request` trigger source: every trigger this merge
-      // matches fires (lib/change-request-triggers.ts). Best-effort and not
-      // awaited: the merge is durable and its response must not wait on a fire.
-      void import('../lib/change-request-triggers')
-        .then(({ fireChangeRequestMergedTriggers }) =>
-          fireChangeRequestMergedTriggers(loaded.row, [
-            {
-              cr_id: cr.crId,
-              number: cr.number,
-              title: cr.title,
-              base_ref: cr.baseRef,
-              head_ref: cr.headRef,
-              merge_commit_sha: result.merge_commit_sha,
-            },
-            ...alsoMerged.map((other) => ({ cr_id: other.cr_id, number: other.number, base_ref: cr.baseRef, merge_commit_sha: result.merge_commit_sha })),
-          ]),
-        )
-        .catch(() => {});
-      // The merge moved the CR's base branch. Sessions on it converge.
-      void import('../lib/config-convergence-triggers')
-        .then((triggers) => triggers.notifyBaseBranchMoved(projectId, cr.baseRef, 'change-request-merge'))
-        .catch(() => {});
-
-      // A merged CR may have edited a `sandbox.templates` Dockerfile or spec.
-      // Reconcile this project's own templates and pre-build any whose identity
-      // drifted, so the next session boots off cache instead of a cold build. The
-      // platform default is global (built at startup), so it's deliberately not
-      // touched here. Best-effort, never blocks the merge response.
-      kickProjectTemplatePrebuilds(projectForGit, {
-        accountId: loaded.row.accountId,
-        source: 'cr-merge',
-      });
-
-      // A merged CR may have changed kortix.yaml `harnesses.pi` (top level or an
-      // agent's): build every distinct agent package list now, so the next pi
-      // session downloads its bundle instead of booting without its packages.
-      // Agents with the same list share one build. Best-effort, never blocks.
-      void resolveManifestPiPackageLists(projectForGit, cr.baseRef).then((lists) => {
-        for (const packages of lists) kickPiPackageBundle(packages, { projectId, source: 'cr-merge' });
-      });
-
-      // A merged CR may have edited kortix.yaml's `connectors:` list. The connector DB
-      // cache (what the gateway + dashboard read) is derived from the manifest, so
-      // reconcile it from the new tip — best-effort, never blocks the merge
-      // response. The manifest in git stays the source of truth either way; the
-      // periodic sweep is the backstop if this best-effort call fails.
-      void import('../../connectors/sync')
-        .then(({ syncProjectConnectors }) => syncProjectConnectors(projectId, loaded.row.accountId))
-        .then((res) => {
-          if (res.errors.length) {
-            console.warn('[change-requests] connector reconcile had errors', projectId, res.errors);
-          }
-        })
-        .catch((err) =>
-          console.warn(
-            '[change-requests] connector reconcile failed',
-            projectId,
-            err instanceof Error ? err.message : err,
-          ),
-        );
-
-      return c.json({
-        change_request: serializeChangeRequest(row),
-        merge: result,
-        also_merged: alsoMerged,
-      });
+      if (outcome.ok) return c.json(outcome.body);
+      // A permission denial, a branch rule on the host and a host outage are
+      // the global typed errors (http-errors.ts): throw them there.
+      if (outcome.rethrow) throw outcome.rethrow;
+      // Header inline, never `c.header(...)` first: the request deadline may
+      // have answered already (KRTX-2737).
+      return c.json(outcome.body, outcome.status, outcome.headers);
     },
   );
 
@@ -486,7 +128,7 @@ export function registerChangeRequestActionsRoutes(): void {
       const cr = await getCrById(crId, projectId);
       if (!cr) return c.json({ error: 'Change request not found' }, 404);
       if (cr.status === 'merged') {
-        return c.json({ error: 'Cannot close a merged change request' }, 409);
+        return c.json({ error: 'Cannot close a merged change request', code: 'CR_NOT_OPEN', status: cr.status }, 409);
       }
 
       // Bind the write to the resolved row's canonical id (see the merge route).
@@ -496,7 +138,7 @@ export function registerChangeRequestActionsRoutes(): void {
         // and a close that raced another close answers with that close.
         const now = await getCrById(cr.crId, projectId);
         if (now?.status === 'closed') return c.json(serializeChangeRequest(now));
-        return c.json({ error: 'Cannot close a merged change request' }, 409);
+        return c.json({ error: 'Cannot close a merged change request', code: 'CR_NOT_OPEN', status: now?.status ?? null }, 409);
       }
       const row = closed.row;
       return c.json(serializeChangeRequest(row));

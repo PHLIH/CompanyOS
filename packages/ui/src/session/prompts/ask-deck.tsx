@@ -28,7 +28,6 @@ import { AgentMark } from '../../internal/components/agent-mark';
 import { cn } from '../../internal/lib/utils';
 import { Button } from '../../primitives/button';
 import { EmptyState } from '../../primitives/empty-state';
-import { Kbd } from '../../primitives/kbd';
 import { Skeleton } from '../../primitives/skeleton';
 import { errorToast, undoToast } from '../../primitives/toast';
 import type { PermissionRequest, QuestionRequest } from '../../internal/session-types';
@@ -227,13 +226,7 @@ export function AskDeck({
     return <EmptyState icon={CheckIcon} title={t('emptyTitle')} description={t('emptyDescription')} />;
   }
   return (
-    <section aria-label={t('label')} className="flex w-full flex-col gap-3">
-      <div className="text-muted-foreground flex items-center justify-between text-xs">
-        <span>{t('remaining', { count: deck.length })}</span>
-        <span className="hidden items-center gap-2 sm:flex">
-          <Kbd>←</Kbd> {t('no')} <Kbd>→</Kbd> {t('yes')} <Kbd>S</Kbd> {t('skip')}
-        </span>
-      </div>
+    <section aria-label={t('label')} className="flex w-full flex-col">
       <AskCard
         key={current.id}
         ask={current}
@@ -360,7 +353,7 @@ function AskCard({
 
   return (
     <article
-      className="flex w-full touch-pan-y flex-col transition-transform duration-fast ease-out"
+      className="bg-background border-border flex w-full touch-pan-y flex-col rounded-xl border transition-transform duration-fast ease-out"
       style={drag ? { transform: `translateX(${drag}px) rotate(${drag / 40}deg)` } : undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -370,13 +363,33 @@ function AskCard({
         setDrag(0);
       }}
     >
-      {/* The docked strip, as above the session composer. */}
-      <div className={cn(COMPOSER_INPUT_SLOT_CLASS, 'bg-background ring-muted/15 ring-3 [clip-path:inset(-8px_-8px_0_-8px)]')}>
+      {/* Who asks and from where: one quiet line above the question. */}
+      <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 px-4 pt-3.5 pb-1 text-xs">
+        {ask.agent_name ? (
+          <span className="text-foreground flex shrink-0 items-center gap-1.5">
+            <AgentMark slug={ask.agent_name} size={14} />
+            {agentDisplayName(ask.agent_name)}
+          </span>
+        ) : null}
+        {ask.session_title ? (
+          <button
+            type="button"
+            className="hover:text-foreground min-w-0 truncate underline-offset-2 hover:underline"
+            onClick={() => onOpenSession?.(ask.surface_session_id)}
+          >
+            {ask.session_title}
+          </button>
+        ) : null}
+        <span className="shrink-0">· {relativeTime(ask.asked_at)}</span>
+        {fromWorker ? <span className="shrink-0">· {t('fromWorker')}</span> : null}
+      </div>
+      <div className="px-1 pb-1">
         {question ? (
           <QuestionPrompt
             key={question.id}
             ref={promptRef}
             request={question}
+            compact
             onReply={(_id, answers) => onDecide('yes', answers)}
             onReject={() => onDecide('no')}
             onActionChange={onActionChange}
@@ -399,59 +412,34 @@ function AskCard({
           />
         ) : null}
       </div>
-      {/* The composer card under it: the answer line for a question, where it was asked for both. */}
-      <div className="bg-background border-border ring-muted/15 ring-3 [clip-path:inset(0_-8px_-8px_-8px)] flex w-full flex-col rounded-b-xl border">
+      {/* One answer line and one way out. Picking an option answers; typing does too. */}
+      <div className="border-border flex items-center gap-2 border-t px-4 py-2.5">
         {question ? (
-          <div className="flex items-end gap-2 px-3 pt-3 pb-2">
-            <textarea
-              rows={1}
-              value={typed}
-              placeholder={t('typeAnswer')}
-              aria-label={t('typeAnswer')}
-              onChange={(event) => setTyped(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
-                  event.preventDefault();
-                  send();
-                }
-              }}
-              className="text-foreground placeholder:text-muted-foreground max-h-40 min-h-6 flex-1 resize-none bg-transparent text-sm leading-6 outline-none"
-            />
-            <Button
-              size="sm"
-              disabled={!canSend}
-              onClick={send}
-              aria-label={sendLabel}
-              className="shrink-0 rounded-full"
-            >
-              {action.action === 'next' && !typed.trim() ? sendLabel : <ArrowUpIcon weight="bold" className="size-3.5" />}
-            </Button>
-          </div>
-        ) : null}
-        <div className={cn('text-muted-foreground flex items-center gap-2 px-3 pb-2 text-xs', !question && 'pt-2')}>
-          {ask.agent_name ? (
-            // The agent that asks: its pixel mark and name, before the task it asks from.
-            <span className="text-foreground flex shrink-0 items-center gap-1.5">
-              <AgentMark slug={ask.agent_name} size={14} />
-              {agentDisplayName(ask.agent_name)}
-            </span>
-          ) : null}
-          {ask.session_title ? (
-            <button
-              type="button"
-              className="hover:text-foreground min-w-0 truncate underline-offset-2 hover:underline"
-              onClick={() => onOpenSession?.(ask.surface_session_id)}
-            >
-              {ask.session_title}
-            </button>
-          ) : null}
-          <span className="shrink-0">{t('askedAgo', { time: relativeTime(ask.asked_at) })}</span>
-          {fromWorker ? <span className="shrink-0">· {t('fromWorker')}</span> : null}
-          <Button size="xs" variant="ghost" className="text-muted-foreground ml-auto" onClick={onSkip}>
-            {t('skip')}
-            <Kbd className="ml-1">S</Kbd>
+          <textarea
+            rows={1}
+            value={typed}
+            placeholder={t('typeAnswer')}
+            aria-label={t('typeAnswer')}
+            onChange={(event) => setTyped(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                send();
+              }
+            }}
+            className="text-foreground placeholder:text-muted-foreground max-h-40 min-h-6 flex-1 resize-none bg-transparent text-sm leading-6 outline-none"
+          />
+        ) : (
+          <span className="flex-1" />
+        )}
+        <Button size="sm" variant="ghost" className="text-muted-foreground shrink-0" onClick={onSkip}>
+          {t('skip')}
+        </Button>
+        {question ? (
+          <Button size="sm" disabled={!canSend} onClick={send} aria-label={sendLabel} className="shrink-0">
+            {action.action === 'next' && !typed.trim() ? sendLabel : t('send')}
           </Button>
-        </div>
+        ) : null}
       </div>
     </article>
   );

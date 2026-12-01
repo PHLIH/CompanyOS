@@ -169,3 +169,33 @@ function HtmlPreviewFrame({
     />
   );
 }
+
+/**
+ * An HTML file from a source with no sandbox behind it (a git ref: the Files
+ * page, a change's outputs on the Review page). Nothing serves the file, so the
+ * markup goes to the frame as `srcDoc`. The frame follows the same `document`
+ * policy as a served page: scripts run, but the origin is opaque, so the page
+ * cannot reach this app's DOM, cookies or storage. Relative stylesheets and
+ * images do not resolve: an `about:srcdoc` document has no URL to resolve them
+ * against. A self-contained page renders in full.
+ */
+export function HtmlSourcePreview({
+  html,
+  fileName,
+  className,
+}: {
+  html: string;
+  fileName: string;
+  className?: string;
+}) {
+  return (
+    <iframe
+      data-html-source-preview=""
+      srcDoc={html}
+      title={fileName}
+      className={cn(HTML_PREVIEW_IFRAME_CLASS, className)}
+      sandbox={framePolicy('document', 'about:srcdoc').sandbox}
+      referrerPolicy="no-referrer"
+    />
+  );
+}

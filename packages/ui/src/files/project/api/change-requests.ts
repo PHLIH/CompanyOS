@@ -14,7 +14,9 @@ import {
   listChangeRequests,
   mergeChangeRequest,
   openChangeRequest,
+  reapplyChangeRequest,
   reopenChangeRequest,
+  revertChangeRequest,
   requestChangesOnChangeRequest,
   type ChangeRequest,
   type ListChangeRequestsOptions,
@@ -22,6 +24,8 @@ import {
   type ChangeRequestDiffResponse,
   type ChangeRequestMergePreview,
   type ChangeRequestMergeResponse,
+  type ChangeRequestReapplyResponse,
+  type ChangeRequestRevertResponse,
   type ChangeRequestStatus,
   type CommitSessionResult,
   type VersionDiffPreview,
@@ -33,6 +37,8 @@ export type {
   ChangeRequestDiffResponse,
   ChangeRequestMergePreview,
   ChangeRequestMergeResponse,
+  ChangeRequestReapplyResponse,
+  ChangeRequestRevertResponse,
   ChangeRequestStatus,
   CommitSessionResult,
   VersionDiffPreview,
@@ -72,8 +78,8 @@ export async function createChangeRequest(
   return openChangeRequest(projectId, input);
 }
 
-export async function performMerge(projectId: string, crId: string) {
-  return mergeChangeRequest(projectId, crId);
+export async function performMerge(projectId: string, crId: string, input?: { max_risk?: 'low' }) {
+  return mergeChangeRequest(projectId, crId, input);
 }
 
 export async function performClose(projectId: string, crId: string) {
@@ -82,6 +88,16 @@ export async function performClose(projectId: string, crId: string) {
 
 export async function performReopen(projectId: string, crId: string) {
   return reopenChangeRequest(projectId, crId);
+}
+
+/** Undo a merge: the change's files go back to how they were before it. A person only. */
+export async function performRevert(projectId: string, crId: string) {
+  return revertChangeRequest(projectId, crId);
+}
+
+/** Merge an undone change again. */
+export async function performReapply(projectId: string, crId: string) {
+  return reapplyChangeRequest(projectId, crId);
 }
 
 export async function performRequestChanges(projectId: string, crId: string, feedback: string) {
