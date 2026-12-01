@@ -59,13 +59,14 @@ mock.module('@kortix/ui/internal/hooks/projects/use-new-project-session', () => 
 }));
 // The `chat` flag, read by the sidebar through the SDK hook.
 let channelsOn = false;
-// The `sidebar_rail` flag: the desktop icon rail.
-let railOn = false;
+// Every other flag on: a project that turned on every experiment, including
+// the withdrawn `sidebar_rail` (the desktop icon rail, removed in KRTX-5329).
+let everyFlagOn = false;
 const realSdkReact = await import('@kortix/sdk/react');
 mock.module('@kortix/sdk/react', () => ({
   ...realSdkReact,
   useFeatureFlag: (_projectId: string, key: string) => ({
-    enabled: (key === 'chat' && channelsOn) || (key === 'sidebar_rail' && railOn),
+    enabled: key === 'chat' ? channelsOn : everyFlagOn,
     isLoading: false,
   }),
   useProjectSpaces: () => ({
@@ -203,7 +204,7 @@ afterEach(async () => {
     // No storage in this environment.
   }
   channelsOn = false;
-  railOn = false;
+  everyFlagOn = false;
   newSessionCalls = 0;
   reviewAccess = { settled: true, tabs: ['review'] };
   if (root) {
@@ -325,14 +326,13 @@ test('with chat on, neither the Spaces list nor the opened More group has an Inb
 // reachable only through ⌘K or a typed URL, while the mobile drawer lists
 // Review as a top row.
 const REVIEW_HREF = '/workspaces/synthetic-project/review';
-// Review is a default rail pin (DEFAULT_RAIL_PINS); these tests start from a person who unpinned everything.
-const unpinRail = () => localStorage.setItem('kortix:rail-pins:v2:synthetic-project', '[]');
+// The pages the old rail's More menu held that this harness serves (Drive and
+// Apps need a platform that stores files and an apps list).
+const PAGE_HREFS = ['review', 'admin', 'calendar', 'goals', 'artifacts'].map((page) => `/workspaces/synthetic-project/${page}`);
 const reviewLinks = () => [...document.querySelectorAll(`a[href="${REVIEW_HREF}"]`)];
 
 test('the desktop sidebar shows Review first under New session, with what waits on the viewer', async () => {
   await mountSidebar(1280);
-  // `sidebar_rail` off: no rail, the sidebar as it was.
-  expect((container as unknown as HTMLElement).querySelector('nav[aria-label="navigation"]')).toBeNull();
   const links = reviewLinks();
   expect(links).toHaveLength(1);
   // 2 from the review summary + 1 open question; the approval is already in the summary.
@@ -343,53 +343,50 @@ test('the desktop sidebar shows Review first under New session, with what waits 
   expect(review).toBeLessThan(html.indexOf('data-testid="session-list"'));
 });
 
-test('sidebar_rail on, desktop: the rail holds Home and More (Search only with a search handler); Review moves from the sessions panel to the More menu', async () => {
-  railOn = true;
-  unpinRail();
+// KRTX-5329: the icon rail beside the sidebar is gone, so navigation is one
+// sidebar. A project that turned the old `sidebar_rail` flag on (and every
+// other experiment) gets no second column, and the pages the rail's More menu
+// held are rows of the sidebar itself, with their counts.
+test('one sidebar: a project that turned the old icon rail on gets no rail, and its pages are sidebar rows', async () => {
+  everyFlagOn = true;
   await mountSidebar(1280);
-  const rail = (container as unknown as HTMLElement).querySelector('nav[aria-label="navigation"]');
-  expect(rail).not.toBeNull();
-  expect(rail!.querySelector('a[aria-label="home"]')).not.toBeNull();
-  expect(rail!.querySelector('button[aria-label="more"]')).not.toBeNull();
-  // Mounted without onOpenSearch: no Search button.
-  expect(rail!.querySelector('button[aria-label="search"]')).toBeNull();
-  // Home: New session and the sessions, no page rows.
+  const body = document.body as unknown as HTMLElement;
+  expect(body.querySelector('[data-slot="sidebar-rail-column"]')).toBeNull();
+  expect(body.querySelector('nav[aria-label="navigation"]')).toBeNull();
+  // Every destination is a link inside the one sidebar, in the nav order.
+  const sidebar = body.querySelector('[data-slot="sidebar-inner"]')!;
+  expect(sidebar).not.toBeNull();
+  const hrefs = [...sidebar.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'));
+  const order = PAGE_HREFS.map((href) => hrefs.indexOf(href));
+  expect(order.every((at) => at > -1)).toBe(true);
+  expect([...order].sort((a, b) => a - b)).toEqual(order);
+  // Review keeps its count (the rail's More menu dropped counts).
+  expect(reviewLinks()[0]!.textContent).toBe('spaces.review3');
   expect(container!.innerHTML).toContain('newSession');
-  expect(reviewLinks()).toHaveLength(0);
-  await act(async () => (rail!.querySelector('button[aria-label="more"]') as HTMLButtonElement).click());
-  const links = reviewLinks();
-  expect(links).toHaveLength(1);
-  // The rail's More menu shows no counts.
-  expect(links[0]!.textContent).toBe('spaces.review');
 });
 
-test('sidebar_rail on: the pin on a More row puts that page on the rail above More, and the pin again takes it off', async () => {
-  railOn = true;
-  unpinRail();
+test('one sidebar, collapsed and expanded: it hides and comes back whole, still with no rail', async () => {
+  everyFlagOn = true;
   await mountSidebar(1280);
-  const rail = (container as unknown as HTMLElement).querySelector('nav[aria-label="navigation"]')!;
-  // The More menu is portaled out of the rail: a Review link inside the rail is the pinned icon.
-  const pinnedReview = () => rail.querySelectorAll(`a[href="${REVIEW_HREF}"]`);
-  expect(pinnedReview()).toHaveLength(0);
-  await act(async () => (rail.querySelector('button[aria-label="more"]') as HTMLButtonElement).click());
-  const pin = document.querySelector('button[aria-label="pinTab"]') as HTMLButtonElement;
-  expect(pin).not.toBeNull();
-  await act(async () => pin.click());
-  expect(pinnedReview()).toHaveLength(1);
-  // Above More: the pinned icon comes first in the rail's order.
-  const more = rail.querySelector('button[aria-label="more"]')!;
-  expect(pinnedReview()[0]!.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  const unpin = document.querySelector('button[aria-label="unpinTab"]') as HTMLButtonElement;
-  expect(unpin).not.toBeNull();
-  await act(async () => unpin.click());
-  expect(pinnedReview()).toHaveLength(0);
+  const body = document.body as unknown as HTMLElement;
+  const state = () => body.querySelector('[data-slot="sidebar"]')?.getAttribute('data-state');
+  const collapse = () => body.querySelector('button[aria-label="collapse"], button[aria-label="pin"]') as HTMLButtonElement;
+  expect(state()).toBe('expanded');
+  await act(async () => collapse().click());
+  expect(state()).toBe('collapsed');
+  expect(body.querySelector('[data-slot="sidebar-rail-column"]')).toBeNull();
+  await act(async () => win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'b', metaKey: true })));
+  expect(state()).toBe('expanded');
+  expect(reviewLinks()).toHaveLength(1);
 });
 
-test('sidebar_rail on, phone: no rail, the mobile sheet is unchanged', async () => {
-  railOn = true;
+test('one sidebar on a phone: the sheet lists the same pages, with no rail', async () => {
+  everyFlagOn = true;
   await mountSidebar(390);
-  expect(document.querySelector('nav[aria-label="navigation"]')).toBeNull();
-  expect(reviewLinks()).toHaveLength(1);
+  const body = document.body as unknown as HTMLElement;
+  expect(body.querySelector('[data-slot="sidebar-rail-column"]')).toBeNull();
+  const hrefs = [...body.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'));
+  for (const href of PAGE_HREFS) expect(hrefs).toContain(href);
 });
 
 test('the mobile sheet shows the Review row', async () => {

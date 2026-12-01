@@ -68,6 +68,9 @@ interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
+// The library is built from MDX. Reject unknown slugs before a streamed shell can return 200.
+export const dynamicParams = false;
+
 export function generateStaticParams() {
   return getAllUseCases().map((post) => ({ slug: post.slug }));
 }

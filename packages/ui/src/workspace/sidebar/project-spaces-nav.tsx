@@ -54,14 +54,7 @@ function isAt(pathname: string | null, href: string): boolean {
  * skeleton for navigation); the personal row renders at once, since `/chat`
  * creates that space on first open.
  */
-export function ProjectSpacesNav({
-  projectId,
-  review = true,
-}: {
-  projectId: string;
-  /** False: Review is a button on the panel's title row (the icon rail, `sidebar_rail`). */
-  review?: boolean;
-}) {
+export function ProjectSpacesNav({ projectId }: { projectId: string }) {
   const t = useTranslations('sidebar');
   const pathname = useUiPathname();
   const spaces = useProjectSpaces(projectId);
@@ -82,7 +75,7 @@ export function ProjectSpacesNav({
       <SidebarMenu className="gap-px" onKeyDown={moveFocus}>
         {/* The Review page, the same row the default sidebar shows first.
             Spacing, not a rule, sets Review apart from the spaces. */}
-        {review ? <ProjectReviewNavItem projectId={projectId} itemClassName="mb-2" /> : null}
+        <ProjectReviewNavItem projectId={projectId} itemClassName="mb-2" />
         <SpaceRow
           projectId={projectId}
           space={personal}
