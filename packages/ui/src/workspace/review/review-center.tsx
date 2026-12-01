@@ -32,7 +32,6 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -72,9 +71,7 @@ import {
   CardsIcon as Cards,
   ChatsIcon as Chats,
   CheckCircleIcon as CheckCircleSolid,
-  CheckSquareIcon,
   ClockCountdownIcon as ClockCountdown,
-  DotsThreeIcon as DotsThree,
   FunnelSimpleIcon as FunnelSimple,
   MagnifyingGlassIcon as Search,
   ShapesIcon as Shapes,
@@ -510,7 +507,6 @@ function ItemRow({
 
   // The menu's Select hands focus to the row (select mode drops the menu), not
   // back to the trigger that is about to unmount.
-  const enteringSelect = useRef(false);
 
   // A change leads with its 16 px risk glyph centred in the 32 px slot: the
   // slot's own inset already spaces it from the title.
@@ -572,71 +568,7 @@ function ItemRow({
         {body}
       </button>
 
-      <span className="relative flex shrink-0">
-        <span className="group-focus-within:invisible group-hover:invisible">{trailing}</span>
-        {/* The row menu takes the right column's place on hover and focus. */}
-        <span className="invisible absolute top-0 right-0 group-focus-within:visible group-hover:visible">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={tI18nComplete('textcbd7bbfcd257', { value0: item.title })}
-                className="text-muted-foreground"
-              >
-                <DotsThree className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="w-52"
-              onCloseAutoFocus={(e) => {
-                if (enteringSelect.current) e.preventDefault();
-                enteringSelect.current = false;
-              }}
-            >
-              <DropdownMenuItem onClick={onOpen}>
-                {tI18nComplete.raw('texted077f3d8125')}
-                <DropdownMenuShortcut>↵</DropdownMenuShortcut>
-              </DropdownMenuItem>
-              {onOpenSession && (
-                <DropdownMenuItem onClick={onOpenSession}>
-                  {tI18nComplete.raw('textb205bb47f81a')}
-                </DropdownMenuItem>
-              )}
-              {pending && (onAskChanges || onDismiss) && <DropdownMenuSeparator />}
-              {pending && onAskChanges && (
-                <DropdownMenuItem onClick={onAskChanges}>
-                  {tI18nComplete.raw('text705364916412')}
-                  <DropdownMenuShortcut>e</DropdownMenuShortcut>
-                </DropdownMenuItem>
-              )}
-              {pending && onDismiss && (
-                <DropdownMenuItem variant="destructive" onClick={onDismiss}>
-                  {tI18nComplete.raw('text48845bff334a')}
-                  <DropdownMenuShortcut>d</DropdownMenuShortcut>
-                </DropdownMenuItem>
-              )}
-              {/* The touch and Tab path into select mode (Triggers parity). */}
-              {selectable && selection ? (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      enteringSelect.current = true;
-                      selection.onToggle(false);
-                    }}
-                  >
-                    <CheckSquareIcon />
-                    {tI18nComplete.raw('text2a78025de6aa')}
-                    <DropdownMenuShortcut>x</DropdownMenuShortcut>
-                  </DropdownMenuItem>
-                </>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </span>
-      </span>
+      <span className="flex shrink-0">{trailing}</span>
     </li>
   );
 }

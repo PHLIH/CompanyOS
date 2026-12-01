@@ -197,27 +197,6 @@ describe('selecting rows', () => {
     expect(text()).not.toContain('selected');
   });
 
-  test('the row menu Select enters select mode on that row (touch and Tab path)', async () => {
-    mount([call(1), call(2)]);
-    const trigger = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="More actions for Send report 2"]',
-    )!;
-    await act(async () => {
-      // A real tap: pointerdown, mousedown, then click. A touch press opens the menu on click.
-      trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-      trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
-      trigger.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
-    });
-    const item = [...document.querySelectorAll('[role="menuitem"]')].find((el) =>
-      el.textContent?.startsWith('Select'),
-    )!;
-    click(item);
-    expect(text()).toContain('1 selected');
-    expect(option('Send report 2').getAttribute('aria-selected')).toBe('true');
-    // Focus lands on the row, not on the unmounted menu trigger.
-    expect(document.activeElement).toBe(option('Send report 2'));
-  });
-
   test('in select mode j moves DOM focus to the next row', () => {
     mount([call(1), call(2)]);
     press('x');

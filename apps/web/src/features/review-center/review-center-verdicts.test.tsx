@@ -172,39 +172,6 @@ describe('the inbox shortcuts a, e and d', () => {
   });
 });
 
-describe('the row menu', () => {
-  /** Opens the ⋯ menu of the first row and returns its item labels. */
-  function openRowMenu(): string[] {
-    const trigger = document.querySelector<HTMLButtonElement>(
-      `button[aria-label="More actions for ${OUTPUT.title}"]`,
-    )!;
-    act(() => {
-      // A real tap: pointerdown, mousedown, then click. A touch press opens the menu on click.
-      trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-      trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
-      trigger.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
-    });
-    return [...document.querySelectorAll('[role="menuitem"]')].map(
-      (item) => item.textContent?.replace(/[ed↵]$/, '').trim() ?? '',
-    );
-  }
-
-  test('a built-in member gets Open, and no Ask for changes and no Dismiss', () => {
-    mount([OUTPUT], MEMBER);
-    const labels = openRowMenu();
-    expect(labels).toContain('Open');
-    expect(labels).not.toContain('Ask for changes');
-    expect(labels).not.toContain('Dismiss');
-  });
-
-  test('a manager gets Ask for changes and Dismiss', () => {
-    mount([OUTPUT], MANAGER);
-    const labels = openRowMenu();
-    expect(labels).toContain('Ask for changes');
-    expect(labels).toContain('Dismiss');
-  });
-});
-
 describe('an item opens in the detail pane beside the list', () => {
   /** The detail pane's item: `ReviewDetail` renders one `article`. */
   const pane = () => document.querySelector<HTMLElement>('article');
