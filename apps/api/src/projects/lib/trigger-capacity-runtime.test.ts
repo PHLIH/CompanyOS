@@ -2,10 +2,11 @@ import { expect, mock, test } from 'bun:test';
 let ids: string[] = ['shared'];
 let snapshots: unknown[] = [];
 let refused = false;
+let verification: string | null = null;
 const scopes: unknown[] = [];
 const queries: unknown[] = [];
 mock.module('../../secrets/account-resource',()=>({listUsableGatewaySecrets:async(input:unknown)=>{scopes.push(input);return ids.map(secretId=>({secretId}));}}));
-mock.module('../../shared/db',()=>({db:{select:()=>({from:()=>({where:async(query:unknown)=>{queries.push(query);return ids.map(secretId=>({secretId,needsReauthAt:refused?new Date():null}));}})})}}));
+mock.module('../../shared/db',()=>({db:{select:()=>({from:()=>({where:async(query:unknown)=>{queries.push(query);return ids.map(secretId=>({secretId,verifyStatus:verification,needsReauthAt:refused?new Date():null}));}})})}}));
 mock.module('../../llm-gateway/subscription-usage',()=>({readSubscriptionCapacity:async(row:{secretId:string})=>snapshots[ids.indexOf(row.secretId)]}));
 mock.module('../../llm-gateway/models/servable-catalog',()=>({servableProjectCatalog:async(input:unknown)=>{scopes.push(input);return {models:{'codex/gpt-6.1-sol':{enabled:true,available:true}}};}}));
 const { triggerCapacityModel } = await import('./trigger-capacity-runtime');
@@ -25,4 +26,14 @@ test('no shared account, unknown usage and refused authentication hold',async()=
 test('no opt-in and security do not perform provider reads',async()=>{
  const count=scopes.length;expect(await triggerCapacityModel({...input,fallbacks:undefined})).toEqual({model:input.model});
  expect(await triggerCapacityModel({...input,model:'morph/model'})).toEqual({model:'morph/model'});expect(scopes.length).toBe(count);
+});
+
+test('forbidden shared login holds despite healthy usage or exhausted fallback evidence',async()=>{
+ ids=['shared'];refused=false;verification='invalid';
+ for (const limited of [false,true]) {
+  snapshots=[usage(limited)];
+  await expect(triggerCapacityModel(input)).rejects.toThrow('forbidden');
+ }
+ verification=null;snapshots=[usage(false)];
+ expect(await triggerCapacityModel(input)).toEqual({model:input.model});
 });
