@@ -2364,7 +2364,9 @@ const catalog = {
       "automation_recovered": "Recovery alert",
       "capture_device_down": "Capture computer stopped",
       "capture_device_recovered": "Capture computer recording again",
-      "mention": "Mentions"
+      "mention": "Mentions",
+      "channel_failed": "Channel failing",
+      "channel_recovered": "Channel working again"
     },
     "kindDescription": {
       "turn_done": "A turn ends.",
@@ -2376,7 +2378,9 @@ const catalog = {
       "automation_recovered": "A failing trigger or loop works again.",
       "capture_device_down": "A Kortix Capture computer is not recording. Sent to people who manage Capture.",
       "capture_device_recovered": "A Kortix Capture computer that stopped records again.",
-      "mention": "Someone else mentions you or adds you to an item on the calendar."
+      "mention": "Someone else mentions you or adds you to an item on the calendar.",
+      "channel_failed": "An email inbox or a chat app starts no session from its messages. Sent to people who manage the workspace.",
+      "channel_recovered": "A failing channel starts sessions again."
     },
     "inbox": {
       "title": "Inbox",
@@ -2406,6 +2410,7 @@ const catalog = {
       "openSession": "Open session",
       "openReminders": "Open loops",
       "openTriggers": "Open triggers",
+      "openChannels": "Open channels",
       "openConversation": "Open conversation"
     },
     "session": {
@@ -7201,6 +7206,8 @@ const catalog = {
     "connectAccount": "Connect",
     "notSignedIn": "Not signed in",
     "credentialRejected": "Credential rejected: replace it",
+    "deliveryEmailFailed": "{count, plural, one {An email failed {time}} other {# emails failed, the last {time}}}",
+    "deliveryMessageFailed": "{count, plural, one {A message failed {time}} other {# messages failed, the last {time}}}",
     "infoRunsOver": "Runs over",
     "waysToConnect": "Ways to connect",
     "recommended": "Recommended",
@@ -8921,6 +8928,8 @@ const catalog = {
     "exportWaiting": "Saving your edits, then exporting…",
     "exportBlocked": "Export stopped: your latest edits are not saved.",
     "clearFilters": "Clear filters",
+    "typeApp": "App",
+    "appsLoadFailed": "Could not load Apps",
     "linkCopyFailed": "Could not copy the link. Select it in the field and copy it.",
     "shareDropsPeople": "{count, plural, one {Saving removes the person you added. Only Private keeps a list of people.} other {Saving removes the # people you added. Only Private keeps a list of people.}}",
     "askAgentHistoryError": "Could not load earlier chats.",
@@ -11236,9 +11245,13 @@ const catalog = {
     "submitted": "Answers submitted",
     "submitting": "Submitting answers…",
     "review": "Review answers",
+    "position": "{current} of {total}",
+    "minimize": "Minimize question",
+    "expand": "Show question",
     "removeCustom": "Remove custom answer: {answer}",
     "customAnswer": "Custom answer",
     "customPlaceholder": "Type your own answer",
+    "clarifyPlaceholder": "Have a question? Ask for clarification",
     "submitAnswer": "Submit answer",
     "addAnswer": "Add answer",
     "nextQuestion": "Next question",

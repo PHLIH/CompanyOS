@@ -522,6 +522,7 @@ export function SessionChat({
   hostQuote,
 }: SessionChatProps) {
   const tHardcodedUi = useTranslations('hardcodedUi');
+  const tQuestionPrompt = useTranslations('questionPrompt');
   // A channel's thread panel: turns are message rows, full width, end-anchored.
   const rowsContext = useContext(TranscriptRowsContext);
   const composerAutoFocus = useContext(ComposerAutoFocusContext);
@@ -5467,6 +5468,9 @@ export function SessionChat({
                 onCustomAnswer={handleCustomAnswer}
                 questionButtonLabel={renderedQuestion ? questionAction.label : null}
                 questionActive={!!renderedQuestion || approvalDocked || accessDocked}
+                // A docked question's answers are given in its card; the
+                // composer asks the agent about it (`QuestionPrompt` `onDiscuss`).
+                questionPlaceholder={questionLock ? tQuestionPrompt('clarifyPlaceholder') : null}
                 questionCanAct={questionAction.canAct}
                 onQuestionAction={handleQuestionAction}
                 aboveSlot={chatAboveSlot}

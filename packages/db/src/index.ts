@@ -88,6 +88,7 @@ export {
   projectMonitorBoxes,
   sessionLifecycleCommands,
   chatChannelBindings,
+  chatDeliveryHealth,
   chatInstalls,
   chatPendingAuthMessages,
   chatThreads,
