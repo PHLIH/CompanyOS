@@ -24,7 +24,14 @@ import {
   takeFlagValue,
   takeFlagValues,
 } from '../command-helpers.ts';
-import { UUID_RE, resolveUserId } from '../iam.ts';
+import {
+  OBJECT_GRANT_ROLE,
+  UUID_RE,
+  iamBase,
+  resolveAgentServiceAccountIds,
+  resolveUserId,
+  type IamAssignment,
+} from '../iam.ts';
 import {
   appendArrayBlock,
   arrayEntryExists,
@@ -88,7 +95,7 @@ interface Connection {
   /** Who the account was authorized as. Absent on older servers. */
   connected_as?: string | null;
   /** A shared account's grants. Empty: everyone in the project may use it. */
-  shared_with?: Array<{ principal_type: string; label: string }>;
+  shared_with?: Array<{ grant_id: string; principal_type: string; label: string }>;
   /** `false`: listed only because the caller manages the project's connections. */
   usable?: boolean;
 }
@@ -515,6 +522,16 @@ Subcommands:
                                     shared account only they may use (--everyone:
                                     the whole workspace). Needs the right to manage
                                     the workspace's connections.
+  share <id> --agent <name>… [--group <id>]… [--user <email|id>]…
+                                    Allow agents (and people) on a SHARED account.
+                                    The first grant limits the account to its
+                                    grantees: every other agent and person is
+                                    refused it, by name, id or default. Refused
+                                    while a grant shares it with everyone:
+                                    revoke that grant first. Revoke a
+                                    grant with kortix access revoke <assignment-id>
+                                    (ids: kortix access assignments); revoking the
+                                    last opens it to the whole workspace again.
   connect <id> [options]            Start a connection's sign-in (Composio,
                                     Pipedream, or an MCP server with one-click
                                     sign-in). Prints the URL to open.
@@ -601,6 +618,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
   let shareGroups: string[] = [];
   let shareUsers: string[] = [];
   let shareEveryone = false;
+  let shareAgents: string[] = [];
   try {
     json = takeFlagBool(rest, ['--json']);
     applyRemote = takeFlagBool(rest, ['--apply']);
@@ -655,6 +673,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
     shareGroups = takeFlagValues(rest, ['--group']);
     shareUsers = takeFlagValues(rest, ['--user', '--member']);
     shareEveryone = takeFlagBool(rest, ['--everyone']);
+    shareAgents = takeFlagValues(rest, ['--agent']);
     asStdin = takeFlagBool(rest, ['--stdin']);
     statusOnly = takeFlagBool(rest, ['--status']);
     deviceFlow = takeFlagBool(rest, ['--device']);
@@ -709,7 +728,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
         mine,
         asStdin,
         rawArgs: rest,
-        share: { groups: shareGroups, users: shareUsers, everyone: shareEveryone },
+        share: { groups: shareGroups, users: shareUsers, agents: shareAgents, everyone: shareEveryone },
       });
     }
     switch (sub) {
@@ -2165,8 +2184,8 @@ async function runConnections(input: {
   mine: boolean;
   asStdin: boolean;
   rawArgs: string[];
-  /** `share`: who may use the account (`--group`, `--user`, `--everyone`). */
-  share: { groups: string[]; users: string[]; everyone: boolean };
+  /** `share`: who may use the account (`--group`, `--user`, `--agent`, `--everyone`). */
+  share: { groups: string[]; users: string[]; agents: string[]; everyone: boolean };
 }): Promise<number> {
   const { action, positional, ctx, flags, json, all, mine, asStdin, rawArgs, share } = input;
   if (!action || action === '-h' || action === '--help') {
@@ -2351,11 +2370,12 @@ async function runConnections(input: {
     case 'share': {
       const connectionId = positional[0];
       if (!connectionId) return missing('a connection id');
-      if (share.everyone && share.groups.length + share.users.length > 0) {
-        return fail('--everyone shares it with the whole workspace; drop --group and --user');
+      const named = share.groups.length + share.users.length + share.agents.length;
+      if (share.everyone && named > 0) {
+        return fail('--everyone shares it with the whole workspace; drop --group, --user and --agent');
       }
-      if (!share.everyone && share.groups.length + share.users.length === 0) {
-        return missing('who can use it: --group <id>, --user <email|id>, or --everyone');
+      if (!share.everyone && named === 0) {
+        return missing('who can use it: --group <id>, --user <email|id>, --agent <name>, or --everyone');
       }
       const principals: ConnectionSharePrincipal[] = share.groups.map((id) => ({
         principal_type: 'group',
@@ -2373,6 +2393,9 @@ async function runConnections(input: {
         const userId = await resolveUserId(ctx.client, accountId, who);
         if (!userId) return 1;
         principals.push({ principal_type: 'user', principal_id: userId });
+      }
+      if (share.agents.length > 0) {
+        return shareWithAgents(ctx, connectionId, principals, share.agents, json);
       }
       const response = await withKortixScope(ctx.auth, () =>
         shareConnection(ctx.projectId, connectionId, principals),
@@ -3092,6 +3115,67 @@ async function readStdin(): Promise<string> {
   const chunks: Uint8Array[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Uint8Array);
   return Buffer.concat(chunks).toString('utf8');
+}
+
+/**
+ * `connections share <id> --agent <name>`: add agents (and any named people or
+ * groups) to a SHARED account's audience, one `connection` grant each, through
+ * the assignment route `kortix access grant --connection` uses. Every grant
+ * only narrows or adds one grantee, so a failure part-way never opens the
+ * account to more than was asked. A private account is refused by the server
+ * (404): share it first. An account a grant still opens to everyone is
+ * refused before any write: next to that grant an agent grant limits nobody.
+ */
+async function shareWithAgents(
+  ctx: NonNullable<Awaited<ReturnType<typeof resolveProjectContext>>>,
+  connectionId: string,
+  people: ConnectionSharePrincipal[],
+  agents: string[],
+  json: boolean,
+): Promise<number> {
+  const { connections } = await ctx.client.get<{ connections: Connection[] }>(
+    `/workspaces/${ctx.projectId}/connections`,
+  );
+  const everyone = connections
+    .find((connection) => connection.connection_id === connectionId)
+    ?.shared_with?.find((share) => share.principal_type === 'project');
+  if (everyone) {
+    process.stderr.write(
+      `${status.err(`Connection ${connectionId} is shared with everyone in the workspace, so a grant to an agent limits nobody. Revoke that grant first, then run this again: kortix access revoke ${everyone.grant_id}`)}\n`,
+    );
+    return 1;
+  }
+  const agentIds = await resolveAgentServiceAccountIds(ctx.client, ctx.projectId, agents);
+  if (!agentIds) return 1;
+  const grantees = [
+    ...people.map((principal) => ({ type: principal.principal_type, id: principal.principal_id })),
+    ...agentIds.map((id) => ({ type: 'service_account' as const, id })),
+  ];
+  const assignments: IamAssignment[] = [];
+  for (const grantee of grantees) {
+    assignments.push(
+      await ctx.client.post<IamAssignment>(`${iamBase(ctx.projectId)}/assignments`, {
+        principal_type: grantee.type,
+        principal_id: grantee.id,
+        role_key: OBJECT_GRANT_ROLE,
+        scope_type: 'project',
+        scope_id: ctx.projectId,
+        object_type: 'connection',
+        object_id: connectionId,
+      }),
+    );
+  }
+  if (json) {
+    emitJson({ assignments });
+    return 0;
+  }
+  process.stdout.write(
+    `${status.ok(`Connection ${C.bold}${connectionId}${C.reset} is usable by ${agents.join(', ')}${people.length ? ` and ${people.length} more` : ''}`)}\n`,
+  );
+  process.stdout.write(
+    `  ${C.dim}An agent uses it in every session of the agent, triggers included. Every agent and person not granted is refused it${people.length ? ', except in a private session of a person granted it' : ''}. See: kortix connectors connections ls${C.reset}\n`,
+  );
+  return 0;
 }
 
 /**

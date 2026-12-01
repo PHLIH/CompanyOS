@@ -59,6 +59,7 @@ export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
   'space.updated': 'Agent changed a space for its person',
   'space.members.added': 'Agent added people to a space',
   'space.members.removed': 'Agent removed a person from a space',
+  'iam.service_account.create_secret': 'Created service account in project secret',
   'iam.assignment.granted': 'Granted a role',
   'iam.assignment.revoked': 'Revoked a role assignment',
   'iam.assignment.expired': 'Expired a role',

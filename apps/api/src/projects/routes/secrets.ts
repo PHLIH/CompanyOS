@@ -74,6 +74,7 @@ import {
 
 import { registerSecretRateLimitRoutes } from './secret-rate-limit';
 import { registerSecretPersonalRoutes } from './secret-personal';
+import { registerSecretServiceAccountRoutes } from './secret-service-account';
 import { registerSecretSyncRoutes } from './secret-sync';
 import { capturePersonEvent } from './product-events';
 import { workspaceIdParam } from '../../shared/route-params';
@@ -107,6 +108,7 @@ export function registerSecretsRoutes(): void {
   registerSecretRateLimitRoutes();
   registerSecretPersonalRoutes();
   registerSecretSyncRoutes();
+  registerSecretServiceAccountRoutes();
 
   // GET /v1/projects/:projectId/secrets
   // Readable by any project member: returns each secret IDENTIFIER as the
@@ -436,6 +438,7 @@ export function registerSecretsRoutes(): void {
         name: projectSecrets.name,
         strategy: projectSecrets.strategy,
         consumer: projectSecrets.consumer,
+        strategyLocked: projectSecrets.strategyLocked,
       })
       .from(projectSecrets)
       .where(and(
@@ -444,6 +447,7 @@ export function registerSecretsRoutes(): void {
         isNull(projectSecrets.ownerUserId),
       ))
       .limit(1);
+    if (existing?.strategyLocked && existing.consumer === 'connector' && existing.strategy === 'runtime') return c.json({ error: 'App-only credential cannot be overwritten; disable the previous service account, delete this secret, then create a new credential.', code: 'secret_strategy_locked' }, 409);
     if (!existing && value === null) {
       return c.json({ error: 'value is required' }, 400);
     }

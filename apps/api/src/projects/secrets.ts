@@ -87,11 +87,17 @@ export async function writeSharedProjectSecret(input: {
       },
       // A website login keeps its `{ username, password }` shape: a plain
       // value never overwrites it (`browser-logins.ts`). The intake refuses
-      // that case with a 409 before it gets here.
-      setWhere: notBrowserLogin(),
+      // that case with a 409 before it gets here. Locked App-only credentials
+      // likewise cannot be rotated or reclassified by a generic value write.
+      setWhere: and(notBrowserLogin(), or(
+        ne(projectSecrets.strategy, 'runtime'),
+        isNull(projectSecrets.consumer),
+        ne(projectSecrets.consumer, 'connector'),
+        eq(projectSecrets.strategyLocked, false),
+      )),
     })
     .returning({ secretId: projectSecrets.secretId });
-  if (!row) throw new Error(`${identifier} is a website login; a plain value cannot replace it`);
+  if (!row) throw new Error(`${identifier} is a protected credential; a plain value cannot replace it`);
   return row.secretId;
 }
 
@@ -211,6 +217,8 @@ export async function confineSharedProjectSecretToConnector(
         eq(projectSecrets.identifier, identifier),
         isNull(projectSecrets.ownerUserId),
         notBrowserLogin(),
+        // A locked App-only bearer may never become connector-broker usable.
+        or(eq(projectSecrets.strategyLocked, false), isNull(projectSecrets.strategyLocked)),
       ),
     );
 }
@@ -239,6 +247,8 @@ export async function listProjectSecrets(projectId: string): Promise<Record<stri
         name: projectSecrets.name,
         valueEnc: projectSecrets.valueEnc,
         scope: projectSecrets.scope,
+        consumer: projectSecrets.consumer,
+        strategyLocked: projectSecrets.strategyLocked,
         updatedAt: projectSecrets.updatedAt,
       })
       .from(projectSecrets)
@@ -252,7 +262,7 @@ export async function listProjectSecrets(projectId: string): Promise<Record<stri
     if (row.name.toUpperCase().startsWith('KORTIX_')) continue;
     // Connector credentials / Pipedream bindings are resolved server-side by the
     // Connector gateway — never injected into the sandbox env.
-    if (row.scope === 'connector') continue;
+    if (row.scope === 'connector' || (row.strategyLocked && row.consumer === 'connector')) continue;
     const canonical = row.identifier === row.name;
     if (row.name in env && winnerIsCanonical.has(row.name) && !canonical) continue;
     env[row.name] = decryptNamedProjectSecret(projectId, row.valueEnc, `Project secret ${row.identifier}`);

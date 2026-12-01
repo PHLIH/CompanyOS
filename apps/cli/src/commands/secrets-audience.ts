@@ -16,7 +16,7 @@ import {
 
   type CtxOpts,
 } from '../command-helpers.ts';
-import { resolveUserId } from '../iam.ts';
+import { resolveAgentServiceAccountIds, resolveUserId } from '../iam.ts';
 import { C, status } from '../style.ts';
 import { IDENTIFIER_RE } from './secrets-delivery.ts';
 
@@ -81,24 +81,9 @@ export async function secretsShare(args: string[], opts: CtxOpts, json = false):
       if (!userId) return 1;
       principals.push({ principal_type: 'user', principal_id: userId });
     }
-    if (agents.length > 0) {
-      // An agent is its service account, one per (project, agent).
-      const identities = (
-        await ctx.client.get<{
-          agents: Array<{ service_account_id: string; agent_name: string | null }>;
-        }>(`/workspaces/${ctx.projectId}/agent-identities`)
-      ).agents;
-      for (const name of agents) {
-        const hit = identities.find((agent) => agent.agent_name === name);
-        if (!hit) {
-          process.stderr.write(
-            `${status.err(`No agent "${name}" in this workspace. See: kortix agents ls`)}\n`,
-          );
-          return 1;
-        }
-        principals.push({ principal_type: 'agent', principal_id: hit.service_account_id });
-      }
-    }
+    const agentIds = await resolveAgentServiceAccountIds(ctx.client, ctx.projectId, agents);
+    if (!agentIds) return 1;
+    for (const id of agentIds) principals.push({ principal_type: 'agent', principal_id: id });
     // `share` replaces the audience: a list without the caller takes the value away from them
     // (Agent Evals on dev: a share with --agent worker alone dropped the person from their own key).
     let droppedSelf = false;
