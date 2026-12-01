@@ -179,7 +179,7 @@ export function AgentPage({
   const configQuery = useAgentConfig(projectId, agentName);
   const editorOptionQueries = agentEditorOptionQueries(projectId);
   useQueries({
-    queries: [editorOptionQueries.secrets, editorOptionQueries.connectors, editorOptionQueries.sandboxes].map(
+    queries: [editorOptionQueries.secrets, editorOptionQueries.connectors, editorOptionQueries.environments].map(
       (query) => ({ ...query, enabled: canWrite }),
     ),
   });
@@ -557,7 +557,6 @@ function AgentActions({
   const startSession = useNewProjectSession(projectId);
   const configure = useConfigureThread(projectId);
   const makeDefault = useDefaultAgent(projectId);
-  const [confirm, setConfirm] = useState<'edit' | 'delete' | null>(null);
   const isDefault = config.default_agent === agent.name;
   const mode = agent.mode?.toLowerCase();
   const startBlocked =
@@ -617,12 +616,20 @@ function AgentActions({
               <StarIcon className="size-4" />
               {isDefault ? tI18nComplete.raw('texte8cb80e5c5cb') : tI18nComplete.raw('texte8f43f910a4e')}
             </DropdownMenuItem>
-            <DropdownMenuItem disabled={configure.pending} onSelect={() => setConfirm('edit')}>
+            {/* Both open the composer with the request to My Kortix, which proposes the change as a change request. */}
+            <DropdownMenuItem
+              disabled={configure.pending}
+              onSelect={() => configure.compose(editConfigPrompt('agent', agent.name, agent.path))}
+            >
               <AgentMark slug={MY_KORTIX_AGENT_NAME} />
               {t('askToEditAgent')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" disabled={configure.pending} onSelect={() => setConfirm('delete')}>
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={configure.pending}
+              onSelect={() => configure.compose(t('deletePrompt', { name: agent.name, path: agent.path }))}
+            >
               <TrashIcon className="size-4" />
               {t('deleteAgent', { name: agentDisplayName(agent.name, agent.title) })}
             </DropdownMenuItem>
@@ -630,30 +637,7 @@ function AgentActions({
         </DropdownMenu>
       ) : null}
 
-      {/* Both open a new chat with My Kortix, which proposes the change as a
-          change request. A new chat is a bigger step than a menu row, so ask. */}
-      <ConfirmDialog
-        open={confirm !== null}
-        onOpenChange={(open) => (open ? undefined : setConfirm(null))}
-        title={confirm === 'delete' ? t('deleteTitle', { name: agentDisplayName(agent.name, agent.title) }) : tI18nComplete.raw('text24ba36a8ec86')}
-        description={
-          confirm === 'delete'
-            ? t('deleteBody')
-            : tI18nComplete('text13324ae62b23', { value0: agent.name })
-        }
-        confirmLabel={tI18nComplete.raw('text0bce1a892dec')}
-        cancelLabel={tI18nComplete.raw('text19766ed6ccb2')}
-        confirmVariant={confirm === 'delete' ? 'destructive' : 'default'}
-        onConfirm={() => {
-          const kind = confirm;
-          setConfirm(null);
-          configure.start(
-            kind === 'delete'
-              ? t('deletePrompt', { name: agent.name, path: agent.path })
-              : editConfigPrompt('agent', agent.name, agent.path),
-          );
-        }}
-      />
+      {configure.composer}
     </>
   );
 }
@@ -829,6 +813,7 @@ function EditableAgentPage({
           <AgentTabBody>
             <AgentOverview
               part="basics"
+              projectId={projectId}
               agent={agent}
               config={config}
               block={draft}
@@ -850,7 +835,7 @@ function EditableAgentPage({
               editor={editor}
               sourcePath={sourcePath}
               showSpace={spacesOn}
-              onAskMyKortix={() => configure.start(editConfigPrompt('agent', agent.name, agent.path))}
+              onAskMyKortix={() => configure.compose(editConfigPrompt('agent', agent.name, agent.path))}
               focusInstructions={location.open === 'instructions'}
             />
           </AgentTabBody>
@@ -1014,6 +999,7 @@ function EditableAgentPage({
             if (await onSave()) leaveGuard.leave();
           }}
         />
+        {configure.composer}
       </div>
     </LeaveGuardProvider>
   );
@@ -1078,6 +1064,7 @@ function ReadOnlyAgentPage({
             {banner}
             <AgentOverview
               part="basics"
+              projectId={projectId}
               agent={agent}
               config={config}
               block={block}

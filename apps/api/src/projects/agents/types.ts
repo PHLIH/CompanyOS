@@ -1,3 +1,4 @@
+import type { EnvironmentNetwork } from '@kortix/shared/sandbox';
 import type { ManifestIssue } from '@kortix/manifest-schema';
 import type { BuiltinAgentKey } from '@kortix/shared';
 
@@ -46,8 +47,15 @@ export interface AgentSpec {
    * gateway is the source of truth for entitlement.
    */
   model: string | null;
-  /** Default sandbox template slug for sessions started with this agent. */
+  /** A program agent's command (`run`): each turn runs it in place of a model step
+   *  (agents/program.ts). Absent for a model agent. */
+  run?: string;
+  /** The template slug of the agent's `environment`: its name when it builds an image, `default` when it runs on the platform image, null when the agent names none. */
   sandbox?: string | null;
+  /** The `environments` entry the agent runs in (its own, else `default_environment`); null: the Kortix image. */
+  environment?: string | null;
+  /** The outbound network of the agent's environment (`environments.<name>.network`). Null or absent: open internet. */
+  network?: EnvironmentNetwork | null;
 }
 
 export interface AgentParseError {

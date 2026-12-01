@@ -14,9 +14,10 @@ import {
 } from '@kortix/api-contract';
 import { connectors } from '@kortix/db';
 import { and, eq } from 'drizzle-orm';
+import { HTTPException } from 'hono/http-exception';
 import { config } from '../../config';
 import { ensureDefaultConnection } from '../../connectors/credentials';
-import { nativeOAuth2CallbackUrl } from '../../connectors/oauth2-callback-url';
+import { nativeOAuth2ClientUrls } from '../../connectors/oauth2-callback-url';
 import {
   createAuthorizationCodeSession,
   createDeviceAuthorizationSession,
@@ -56,8 +57,8 @@ const DevicePollSchema = z.object({
   error_code: z.string().optional(),
 });
 
-function callbackUrl(requestUrl: string): string {
-  return nativeOAuth2CallbackUrl(requestUrl, config.KORTIX_OAUTH_CALLBACK_ORIGIN || config.KORTIX_URL);
+function clientUrls(requestUrl: string) {
+  return nativeOAuth2ClientUrls(requestUrl, config.KORTIX_OAUTH_CALLBACK_ORIGIN || config.KORTIX_URL);
 }
 
 function allowedRedirectUri(value: string | undefined, projectId: string): string | undefined {
@@ -282,12 +283,15 @@ export function registerOauth2ConnectorsRoutes(): void {
       const application = await registerConnectionOAuth2Client({
         identity: mutable.connection,
         registration: parsed.data,
-        callbackUrl: callbackUrl(c.req.url),
+        ...clientUrls(c.req.url),
         createdBy: mutable.loaded.userId,
       });
       return c.json({ application: redactOAuth2Application(application) });
     } catch (error) {
       rethrowDatabaseError(error);
+      // A typed refusal (`code: oauth_client_registration_refused`) keeps its
+      // body: the app's error handler answers with the exception's own response.
+      if (error instanceof HTTPException && error.res) throw error;
       return c.json({ error: (error as Error).message }, 400);
     }
   });
@@ -318,7 +322,7 @@ export function registerOauth2ConnectorsRoutes(): void {
       const started = await createAuthorizationCodeSession({
         connectionId,
         initiatedBy: mutable.loaded.userId,
-        callbackUrl: callbackUrl(c.req.url),
+        callbackUrl: clientUrls(c.req.url).callbackUrl,
         scopes: parsed.data.scopes,
         successRedirectUri,
         errorRedirectUri,

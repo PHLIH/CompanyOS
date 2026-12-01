@@ -282,6 +282,12 @@ export const qk = {
     needsInput: (id: string) => [...qk.project.scope(id), 'needs-input'] as const,
     /** `listSessionAsks` — every open ask (question, permission ask, connector approval) the viewer may decide. */
     asks: (id: string) => [...qk.project.scope(id), 'asks'] as const,
+    /** Invalidation prefix for every `useMessageReactions` list. Never pass this as a `queryKey`. */
+    reactionsScope: (id: string) => [...qk.project.scope(id), 'reactions'] as const,
+    /** `listMessageReactions` — the reactions on one set of threads, keyed by the sorted set. */
+    reactions: (id: string, sessionIds: readonly string[]) => [...qk.project.reactionsScope(id), [...sessionIds].sort().join(',')] as const,
+    /** `getAgentFeedback` — 👍/👎 on one agent's replies. */
+    agentFeedback: (id: string, agentName: string) => [...qk.project.scope(id), 'agent-feedback', agentName] as const,
 
     /** `getReviewSummary` — the needs-you counts the always-mounted badges poll. */
     reviewSummary: (id: string) => [...qk.project.scope(id), 'review-summary'] as const,
@@ -641,6 +647,8 @@ export const qk = {
     unifiedTriggers: (id: string) => [...qk.project.scope(id), 'unified-triggers'] as const,
     /** `listProjectSpaces` — the project's channels and the caller's DMs. */
     spaces: (id: string) => [...qk.project.scope(id), 'spaces'] as const,
+    /** `listWorkspaceAgentDirectory` — the agents the caller can message. Under `spaces`, so opening a DM refreshes each agent's `chat_space_id`. */
+    agentDirectory: (id: string) => [...qk.project.spaces(id), 'agent-directory'] as const,
     /** `listProjectSessionGroups` — the project's session groups, in order. */
     sessionGroups: (id: string) => [...qk.project.scope(id), 'session-groups'] as const,
     /** `listProjectSpaceApps` — one channel's Apps. Under `apps`, so every App mutation's invalidation refetches it. */
@@ -649,6 +657,7 @@ export const qk = {
     spaceLinks: (id: string, spaceId: string) => [...qk.project.spaces(id), spaceId, 'links'] as const,
     /** `listProjectSpaceMembers` — a channel's people (the header roster, the Members tab). Under `spaces`, so a spaces refresh refreshes it. */
     spaceMembers: (id: string, spaceId: string) => [...qk.project.spaces(id), spaceId, 'members'] as const,
+    spaceActivity: (id: string, spaceId: string) => [...qk.project.spaces(id), spaceId, 'activity'] as const,
     /** `getProjectSpaceProactive` — a space's watcher settings (`spaces_proactive`). Under `spaces`, so a spaces refresh refreshes it. */
     spaceProactive: (id: string, spaceId: string) => [...qk.project.spaces(id), spaceId, 'proactive'] as const,
     /** `getProjectSpaceGeneralNotice` — `#general`'s turned-on-again line. Under `spaces`, so a spaces refresh refreshes it. */
@@ -766,6 +775,8 @@ export const qk = {
 
     sandboxes: (id: string) => [...qk.project.scope(id), 'sandboxes'] as const,
     sandboxTemplates: (id: string) => [...qk.project.sandboxes(id), 'templates'] as const,
+    /** `listWorkspaceEnvironments`: the `environments` kortix.yaml declares. */
+    environments: (id: string) => [...qk.project.detail(id), 'environments'] as const,
     snapshots: (id: string) => [...qk.project.scope(id), 'snapshots'] as const,
 
     /** Prefix for the gateway family — keys, budgets, series, logs, overview. */

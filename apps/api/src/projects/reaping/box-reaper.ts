@@ -42,6 +42,7 @@ import { PlatinumExecOutcomeUnknownError } from '../../shared/platinum';
 import { logger } from '../../lib/logger';
 import { sandboxBelongsToThisInstance } from '../instance-scope';
 import { scheduleLegacyRuntimeBootstrap } from '../lib/legacy-runtime-bootstrap-wiring';
+import { LEGACY_CHECK_METADATA_KEY } from '../lib/legacy-runtime-bootstrap';
 import { ORPHANED_PROMPT_MIN_AGE_MS, REAP_CONCURRENCY } from '../reaper-constants';
 import { preserveEstablishedRuntime } from '../runtime-identity';
 import { extendUnconfirmedTurnDeadline, shortenSandboxDeadline } from '../sandbox-deadline';
@@ -392,21 +393,6 @@ async function reapRunningSandbox(
       err instanceof Error ? err.message : err,
     ),
   );
-  // A running box whose daemon predates runtime convergence can never
-  // update itself; give it a supervisor and a current daemon from here.
-  // Fire-and-forget behind its own gates (legacy-runtime-bootstrap.ts):
-  // one health probe per box per 6 h on a converged fleet, never under
-  // a busy runtime, bounded attempts per API build. A box that installs its
-  // own pending update (`updatesItself`) is probed every pass, never
-  // relaunched, until it converges or ~6 h of ticks pass without it.
-  dependencies.scheduleLegacyRuntimeBootstrap({
-    sandboxId: row.sandboxId,
-    sessionId: row.sessionId ?? null,
-    accountId: row.accountId ?? null,
-    provider: row.provider,
-    externalId: row.externalId,
-    metadata: (row.metadata ?? null) as Record<string, unknown> | null,
-  });
   // A running box has answered the pending-stop question. Dropping the
   // marker here is what keeps the confirmation about THIS provider
   // transition: an aged marker left on a healthy box would let the next
@@ -423,6 +409,30 @@ async function reapRunningSandbox(
   const turns = storedSandboxTurns(row.metadata);
   const { observedActiveTokens, unreadableTurns, backedOffProbes, answeredProbes } =
     await probeTurnRecords(pass, row, provider, turns);
+
+  // A running box whose daemon predates runtime convergence can never
+  // update itself; give it a supervisor and a current daemon from here.
+  // Fire-and-forget behind its own gates (legacy-runtime-bootstrap.ts):
+  // one health probe per box per 6 h on a converged fleet, never under
+  // a busy runtime, bounded attempts per API build. A box that installs its
+  // own pending update (`updatesItself`) is probed every pass, never
+  // relaunched, until it converges or ~6 h of ticks pass without it.
+  //
+  // This pass sent a turn probe and the daemon answered none: a cached
+  // "current" verdict predates that, so it is dropped and the repair probes
+  // now, as session open and the edge refusal already do (prod 2026-11-28: a
+  // box starved 13 s after its last check went unrepaired for 4 h).
+  const metadata = (row.metadata ?? null) as Record<string, unknown> | null;
+  const daemonSilent = turns.length > backedOffProbes && answeredProbes === 0;
+  const { [LEGACY_CHECK_METADATA_KEY]: _staleCheck, ...freshMetadata } = metadata ?? {};
+  dependencies.scheduleLegacyRuntimeBootstrap({
+    sandboxId: row.sandboxId,
+    sessionId: row.sessionId ?? null,
+    accountId: row.accountId ?? null,
+    provider: row.provider,
+    externalId: row.externalId,
+    metadata: daemonSilent ? freshMetadata : metadata,
+  });
 
   // Refresh the idle deadline only from fresh evidence for the exact
   // token observed above. A stale record or unreadable daemon cannot

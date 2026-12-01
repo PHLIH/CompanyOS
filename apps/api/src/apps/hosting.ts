@@ -13,6 +13,21 @@ import {
   type BuildLogTap,
   type SandboxProviderAdapter,
 } from '../snapshots/providers';
+import {
+  diagnoseAppRuntime,
+  type AppRuntimeDiagnosis,
+  type DiagnosisTarget,
+} from './runtime-diagnosis';
+
+/**
+ * A provider proxy answers 502 "upstream unreachable" when nothing listens on
+ * the control port: kortix-appd is not running. Say that, not "upstream".
+ */
+export function describeControlError(message: string): string {
+  if (!/status returned 502/.test(message) || !/unreachable|failed to connect|connection refused/i.test(message)) return message;
+  return `kortix-appd is unreachable on its control port ${APP_CONTROL_PORT}: nothing answers there, so the supervisor `
+    + `exited or never started (${message})`;
+}
 
 export const APP_CONTROL_PORT = 7331;
 export const APP_INGRESS_PORT = 8080;
@@ -375,6 +390,7 @@ export class AppHostingProvider {
   ): Promise<AppdStatus> {
     const deadline = Date.now() + timeoutMs;
     let lastError = 'runtime did not answer';
+    let lastRestartError: string | null = null;
     let nextRestartAt = 0;
     while (Date.now() < deadline) {
       try {
@@ -386,20 +402,73 @@ export class AppHostingProvider {
         lastError = `status=${status.status} ready=${status.ready}`;
       } catch (error) {
         if (error instanceof Error && error.message.startsWith('kortix-appd failed')) throw error;
-        lastError = error instanceof Error ? error.message : String(error);
+        lastError = describeControlError(error instanceof Error ? error.message : String(error));
         const unauthorized = /kortix-appd status returned (?:401|403):/.test(lastError);
         if (!unauthorized && Date.now() >= nextRestartAt) {
           nextRestartAt = Date.now() + APPD_RESTART_INTERVAL_MS;
           try {
             await this.dependencies.runtimeProvider(provider).ensureAppRuntimeStarted(externalId);
+            lastRestartError = null;
           } catch (restartError) {
-            lastError = `appd restart failed: ${restartError instanceof Error ? restartError.message : String(restartError)}`;
+            // Kept apart: the next status poll overwrites lastError within 500 ms.
+            lastRestartError = restartError instanceof Error ? restartError.message : String(restartError);
           }
         }
       }
       await this.dependencies.sleep(500);
     }
-    throw new Error(`App readiness timed out after ${timeoutMs}ms (${lastError})`);
+    const restart = lastRestartError ? `; starting kortix-appd failed: ${lastRestartError.slice(0, 300)}` : '';
+    throw new Error(`App readiness timed out after ${timeoutMs}ms (${lastError}${restart})`);
+  }
+
+  /**
+   * Describe a machine that failed readiness, before it is removed: appd's
+   * status and log ring when it answers, else its bootstrap log, plus its
+   * process ids, listening ports and mounts read through the provider's file
+   * channel. Best-effort; never throws.
+   */
+  async diagnose(
+    provider: SandboxProviderName,
+    externalId: string,
+    runtimeId: string,
+    target: DiagnosisTarget,
+  ): Promise<AppRuntimeDiagnosis> {
+    const runtimeProvider = this.resolveRuntimeProvider(provider);
+    const readGuestFile = runtimeProvider?.readGuestFile?.bind(runtimeProvider);
+    return diagnoseAppRuntime({
+      status: () => this.status(provider, externalId, runtimeId),
+      logLines: async () => {
+        // The ring returns oldest first from a cursor; page to its end. The
+        // diagnosis drops Caddy's per-request lines before it keeps the tail.
+        let cursor = 0;
+        let tail: string[] = [];
+        for (let page = 0; page < 12; page++) {
+          const body = await this.logs(provider, externalId, runtimeId, cursor, 1000) as {
+            entries?: Array<{ source?: string; line?: string }>;
+            next_cursor?: number;
+          };
+          const entries = body.entries ?? [];
+          tail = [...tail, ...entries.map((entry) => `[${entry.source ?? 'app'}] ${entry.line ?? ''}`)].slice(-2_000);
+          if (entries.length < 1000 || !body.next_cursor || body.next_cursor === cursor) break;
+          cursor = body.next_cursor;
+        }
+        return tail;
+      },
+      ...(readGuestFile
+        ? {
+            readFile: async (path: string, tailBytes?: number) => {
+              // A /proc file reads back empty through a file channel (its size
+              // is 0); it is read with `cat` through the provider's exec.
+              if (path.startsWith('/proc/') && runtimeProvider?.exec) {
+                const result = await runtimeProvider.exec(externalId, ['cat', path], { timeoutMs: 10_000 });
+                if (result.exitCode !== 0) throw new Error(`cat ${path} exited ${result.exitCode}: ${result.stderr.slice(0, 200)}`);
+                return result.stdout;
+              }
+              return readGuestFile(externalId, path, tailBytes ? { tailBytes } : {});
+            },
+          }
+        : {}),
+    }, target);
   }
 
   private async controlRequest(

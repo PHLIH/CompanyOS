@@ -61,7 +61,7 @@ export async function onSpaceSessionTurnEnded(sessionId: string): Promise<void> 
 /** A watched space's top-level thread finished a turn: one feed line. */
 async function recordThreadTurn(sessionId: string): Promise<void> {
   const [row] = await db
-    .select({ spaceId: projectSessions.spaceId, parent: projectSessions.parentSessionId, agentName: projectSessions.agentName, metadata: projectSessions.metadata })
+    .select({ projectId: projectSessions.projectId, spaceId: projectSessions.spaceId, parent: projectSessions.parentSessionId, agentName: projectSessions.agentName, metadata: projectSessions.metadata })
     .from(projectSessions)
     .where(eq(projectSessions.sessionId, sessionId))
     .limit(1);
@@ -72,6 +72,7 @@ async function recordThreadTurn(sessionId: string): Promise<void> {
   if (!answer?.text.trim()) return;
   const title = sessionTitleFromMetadata(row.metadata);
   await recordSpaceEvent({
+    projectId: row.projectId,
     spaceId: row.spaceId,
     kind: 'turn_finished',
     line: eventLine({ kind: 'turn_finished', threadId: sessionId, title, result: answer.text, agent: row.agentName }, new Date()),
@@ -183,7 +184,7 @@ async function carryOut(input: {
 }
 
 /** People joined a watched channel: one line. Never throws. */
-export async function recordMembersJoined(spaceId: string, userIds: readonly string[]): Promise<void> {
+export async function recordMembersJoined(projectId: string, spaceId: string, userIds: readonly string[]): Promise<void> {
   if (userIds.length === 0) return;
   try {
     const watch = await readWatcher(spaceId);
@@ -192,6 +193,7 @@ export async function recordMembersJoined(spaceId: string, userIds: readonly str
     const names = userIds.map((id) => identities.get(id)?.displayName?.trim() || identities.get(id)?.email?.split('@')[0] || 'A member');
     const now = new Date();
     await recordSpaceEvent({
+      projectId,
       spaceId,
       kind: 'member_joined',
       line: eventLine({ kind: 'member_joined', names }, now),
@@ -203,12 +205,13 @@ export async function recordMembersJoined(spaceId: string, userIds: readonly str
 }
 
 /** Agents were added to a watched channel: one line. Never throws. */
-export async function recordAgentsJoined(spaceId: string, before: readonly string[], after: readonly string[]): Promise<void> {
+export async function recordAgentsJoined(projectId: string, spaceId: string, before: readonly string[], after: readonly string[]): Promise<void> {
   const added = after.filter((name) => !before.includes(name));
   if (added.length === 0) return;
   try {
     const now = new Date();
     await recordSpaceEvent({
+      projectId,
       spaceId,
       kind: 'agent_joined',
       line: eventLine({ kind: 'agent_joined', names: added }, now),

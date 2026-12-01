@@ -8,6 +8,7 @@ import { resolveTokenPrincipal } from '../../connectors/db-deps-principal';
 import { bearerToken } from '../../shared/bearer-token';
 import { channelOfSessionMetadata, isUnattendedSessionMetadata, releaseChannelQuestion, unattendedQuestionSentinel } from '../../channels/question-release';
 import { releaseRuntimeQuestion } from '../session-lifecycle/release-runtime-question';
+import { questionQuorum } from '../lib/question-answer';
 import { PROJECT_ACTIONS } from '../../iam';
 import { logger } from '../../lib/logger';
 import { isSessionSandboxCredential } from '../../middleware/session-sandbox-credential';
@@ -62,7 +63,7 @@ export function registerTurnQuestionsRoutes(): void {
         ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
 
       // The session this credential is BOUND to, when it is a sandbox token.
@@ -154,6 +155,9 @@ export function registerTurnQuestionsRoutes(): void {
       }
 
       // Validate + coerce to RuntimeQuestion[]. A daemon built before W5 may send an option with only `value`.
+      // A quorum turns one person's answer into a single vote: only the
+      // session's own agent may ask for one, never a person's token.
+      const agentAsked = isProjectSessionPrincipal(c);
       const questions: QuestionInfo[] = [];
       for (const q of body.questions) {
         if (!q || typeof q !== 'object') continue;
@@ -171,12 +175,14 @@ export function registerTurnQuestionsRoutes(): void {
             label: String(o.label ?? o.value),
             description: typeof o.description === 'string' ? o.description : '',
           }));
+        const quorum = agentAsked ? questionQuorum(obj.quorum, !!obj.multiple) : null;
         questions.push({
           question,
           header: obj.header ? String(obj.header) : '',
           options,
           multiple: !!obj.multiple,
           custom: obj.custom === false ? false : true,
+          ...(quorum ? { quorum } : {}),
         });
       }
       if (questions.length === 0) {
@@ -280,6 +286,9 @@ export function registerTurnQuestionsRoutes(): void {
             sessionId,
             projectId,
             question: questions[0]?.question,
+            // Yes/No buttons on the phone: only a question the runtime named (`buttonsFor`) can be answered from them.
+            questions,
+            askId: buttonsFor ? `question:${buttonsFor}` : null,
             requestId: pendingRequestId,
             threadCarriesAsk: channel !== null && result.ok,
           },
@@ -367,7 +376,7 @@ export function registerTurnQuestionsRoutes(): void {
       request: { params: z.object({ workspaceId: z.string(), sessionId: z.string() }) },
       responses: { 200: json(AnyObject, 'Open question, or null'), ...errors(404) },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const sessionId = c.req.param('sessionId');
       const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -407,9 +416,9 @@ export function registerTurnQuestionsRoutes(): void {
         params: z.object({ workspaceId: z.string(), sessionId: z.string() }),
         body: { content: { 'application/json': { schema: AnyObject } } },
       },
-      responses: { 200: json(AnyObject, 'Answer delivered'), ...errors(400, 404, 409) },
+      responses: { 200: json(AnyObject, 'Answer delivered'), ...errors(400, 403, 404, 409) },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const sessionId = c.req.param('sessionId');
       // The `question` tool exists so the agent YIELDS TO A HUMAN. An

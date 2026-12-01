@@ -69,16 +69,21 @@ mock.module('@/components/kortix/kortix-loader', () => ({ KortixLoader: host('lo
 mock.module('@/components/kortix/dictation-waveform', () => ({ DictationWaveform: host('waveform') }));
 mock.module('@/components/kortix/StopIcon', () => ({ StopIcon: host('icon-stop') }));
 mock.module('@/components/session/composer-attachment-tiles', () => ({ ComposerAttachmentTiles: none }));
-mock.module('@/hooks/useDictation', () => ({
-  useDictation: () => ({
-    active: false,
-    state: 'idle',
-    levels: [] as number[],
-    start: () => {},
-    cancel: () => {},
-    finish: () => {},
-  }),
-}));
+let dictationPending: string[] = [];
+const retried: string[] = [];
+const idleDictation = () => ({
+  active: false,
+  state: 'idle',
+  levels: [] as number[],
+  pending: dictationPending,
+  start: () => {},
+  cancel: () => {},
+  finish: () => {},
+  retry: (uri: string) => retried.push(uri),
+  discard: () => {},
+});
+mock.module('@/hooks/useDictation', () => ({ useDictation: idleDictation }));
+mock.module('@/components/kortix/confirm-dialog', () => ({ useConfirmDialog: () => ({ confirm: () => {}, dialog: null }) }));
 
 let Composer: typeof import('./composer').Composer;
 beforeAll(async () => {
@@ -90,6 +95,8 @@ afterEach(() => {
   act(() => tree?.unmount());
   tree = undefined;
   buttons.length = 0;
+  dictationPending = [];
+  retried.length = 0;
 });
 
 const render = (props: Record<string, unknown>) => {
@@ -184,8 +191,22 @@ describe('composer control row', () => {
     expect(cancel!.size).toBe('icon-md');
     expect(cancel!.hitSlop).toBe(4);
     expect(done!.size).toBe('icon-md');
-    mock.module('@/hooks/useDictation', () => ({
-      useDictation: () => ({ active: false, state: 'idle', levels: [], start: () => {}, cancel: () => {}, finish: () => {} }),
-    }));
+    mock.module('@/hooks/useDictation', () => ({ useDictation: idleDictation }));
+  });
+
+  test('a kept recording shows Discard and Retry; Retry sends the oldest clip', () => {
+    dictationPending = ['file:///docs/ExpoAudio/dictation-a.m4a', 'file:///docs/ExpoAudio/dictation-b.m4a'];
+    render({ value: '', onChangeText: () => {}, onSubmit: () => {} });
+    const discard = buttons.find((b) => b.accessibilityLabel === 'Discard recording');
+    const retry = buttons.find((b) => b.accessibilityLabel === 'Transcribe recording again');
+    expect(discard).toBeTruthy();
+    expect(retry).toBeTruthy();
+    act(() => (retry!.onPress as () => void)());
+    expect(retried).toEqual(['file:///docs/ExpoAudio/dictation-a.m4a']);
+  });
+
+  test('no kept recording, no recovery row', () => {
+    render({ value: '', onChangeText: () => {}, onSubmit: () => {} });
+    expect(buttons.some((b) => b.accessibilityLabel === 'Transcribe recording again')).toBe(false);
   });
 });

@@ -64,11 +64,15 @@ mock.module('@/hooks/useDictation', () => ({
     active: false,
     state: 'idle',
     levels: [] as number[],
+    pending: [] as string[],
     start: () => {},
     cancel: () => {},
     finish: () => {},
+    retry: () => {},
+    discard: () => {},
   }),
 }));
+mock.module('@/components/kortix/confirm-dialog', () => ({ useConfirmDialog: () => ({ confirm: () => {}, dialog: null }) }));
 // The theme lives behind the expo-router barrel bun cannot parse; the question
 // behavior under test does not depend on the palette's values.
 mock.module('@/lib/utils/theme', () => ({

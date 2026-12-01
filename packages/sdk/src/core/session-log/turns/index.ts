@@ -53,6 +53,7 @@ export {
   sessionLogAgentRuns,
   type SessionLogAgentRun,
   type SessionLogAgentRuns,
+  type SessionLogAgentRunsOptions,
 } from './agent-runs';
 export {
   sessionLogTurns,

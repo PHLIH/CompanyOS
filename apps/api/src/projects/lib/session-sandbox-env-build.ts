@@ -1,5 +1,5 @@
-
 import { projectSessions, projectSpaces } from '@kortix/db';
+import { myKortixDeliversHandles } from '../../secrets/strategy';
 import { COMPILED_AGENT_CONFIG_ENV, fitsInEnvString } from '@kortix/api-contract/compiled-agent-config-env';
 import { eq } from 'drizzle-orm';
 
@@ -143,6 +143,7 @@ async function resolveSessionAgentConfig(input: SessionSandboxEnvInput): Promise
   manifestCodemode: 'off' | 'on' | 'only' | null;
   manifestContext: 'record' | 'summary' | null;
   workspaceSetup: SessionWorkspaceSetup | null;
+  requiredSecrets: string[];
 }> {
   let agentGrantEnv: string[] | 'all' | undefined;
 
@@ -160,6 +161,7 @@ async function resolveSessionAgentConfig(input: SessionSandboxEnvInput): Promise
   let manifestCodemode: 'off' | 'on' | 'only' | null = null;
   let manifestContext: 'record' | 'summary' | null = null;
   let workspaceSetup: SessionWorkspaceSetup | null = null;
+  let requiredSecrets: string[] = [];
   if (input.defaultBranch && !input.platformMetaAgent) {
     const gitProject = {
       projectId: input.projectId,
@@ -173,6 +175,8 @@ async function resolveSessionAgentConfig(input: SessionSandboxEnvInput): Promise
       manifestCodemode = manifestPiCodemode(raw, input.agentName);
       manifestContext = manifestPiContext(raw, input.agentName);
       workspaceSetup = manifestWorkspaceSetup(raw, input.agentName);
+      const required = (raw.env as { required?: unknown } | undefined)?.required;
+      requiredSecrets = Array.isArray(required) ? required.filter((name): name is string => typeof name === 'string' && name.trim() !== '') : [];
     };
     // `'tip-proof'`: the base ref was at the remote's tip within the refresh
     // interval, proven by this process or adopted from another
@@ -217,7 +221,7 @@ async function resolveSessionAgentConfig(input: SessionSandboxEnvInput): Promise
       }),
     ]);
   }
-  return { agentGrantEnv, compiledAgentConfig, manifestPackages, manifestCodemode, manifestContext, workspaceSetup };
+  return { agentGrantEnv, compiledAgentConfig, manifestPackages, manifestCodemode, manifestContext, workspaceSetup, requiredSecrets };
 }
 
 /** Read the session's runtime secrets and drop the ones the sandbox must never hold. */
@@ -247,6 +251,11 @@ async function loadSessionRuntimeSecrets(
       // chokepoint needs the session this env is being built FOR. Without it it
       // withholds them rather than falling back to plaintext.
       input.sessionId,
+      // My Kortix acts as its person: its `'all'` grant receives egress and
+      // broker secrets as handles (secrets/strategy.ts).
+      // `input.agentName` is the session's own agent (set at create), which
+      // also runs at boot.
+      { unscopedGrantDeliversHandles: myKortixDeliversHandles(input.agentName, input.agentName) },
     );
   } catch (err) {
     if (err instanceof AmbiguousSecretGrantError) {
@@ -452,7 +461,7 @@ export async function buildSessionSandboxEnvVars(input: SessionSandboxEnvInput):
     ),
   );
 
-  const { compiledAgentConfig, manifestPackages, manifestCodemode, manifestContext, workspaceSetup } = await agentConfigRead;
+  const { compiledAgentConfig, manifestPackages, manifestCodemode, manifestContext, workspaceSetup, requiredSecrets } = await agentConfigRead;
   const piPackagesBundle = await piPackagesRead;
   await policyRead;
   const sessionModel = await modelRead;
@@ -499,6 +508,7 @@ export async function buildSessionSandboxEnvVars(input: SessionSandboxEnvInput):
       piCodemode: manifestCodemode,
       piContext: manifestContext,
       workspaceSetup,
+      requiredSecrets,
       repositoryAccess: input.repositoryAccess ?? true,
       piPackagesBundle,
     }),

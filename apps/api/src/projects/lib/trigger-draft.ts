@@ -1,3 +1,4 @@
+import { parseTriggerReaders, type TriggerReaders } from '@kortix/manifest-schema';
 import type { TriggerList } from '@kortix/api-contract';
 import { hiddenSpaceIds } from '../../shared/space-access';
 import { apps, connectorConnections, connectors, projectSpaces, projectTriggerRuntime } from '@kortix/db';
@@ -139,6 +140,7 @@ export async function loadTriggersForResponse(
 
   return {
     triggers: specs.map((spec) => ({
+      ...(spec.sessionReaders ?? spec.defaultSessionReaders ? { session_readers: spec.sessionReaders ?? spec.defaultSessionReaders } : {}),
       slug: spec.slug,
       path: spec.path,
       name: spec.name,
@@ -194,6 +196,7 @@ export async function loadTriggersForResponse(
       // A change_request trigger's branch reads back as `filter.base`, as kortix.yaml writes it.
       filter: spec.type === 'change_request' && spec.changeRequest?.base ? { ...spec.filter, base: spec.changeRequest.base } : spec.filter,
       // Run caps (KRTX-1721); null = unset (the hourly default, 60, applies).
+      hard_run_caps: spec.hardRunCaps ?? false,
       max_runs_per_hour: spec.maxRunsPerHour ?? null,
       max_runs_per_day: spec.maxRunsPerDay ?? null,
       // Overlap (KRTX-1721); null = unset (`skip` for cron, `allow` otherwise).
@@ -292,6 +295,7 @@ export function eventStatusFor(row: store.EventSubscriptionRow | undefined, flag
 }
 
 export interface TriggerDraft {
+  sessionReaders?: TriggerReaders;
   slug: string;
   name: string;
   type: GitTriggerType;
@@ -309,7 +313,8 @@ export interface TriggerDraft {
   maxLatenessSeconds?: number;
   /** For type=app only — the silence alert (`expect_event_within`), in whole seconds. */
   expectEventWithinSeconds?: number;
-  /** Any type — the run caps (`max_runs_per_hour`, `max_runs_per_day`, KRTX-1721). Omitted when unset. */
+  /** Include manual fires in atomically reserved run caps. */
+  hardRunCaps?: boolean;
   maxRunsPerHour?: number;
   maxRunsPerDay?: number;
   /** `overlap` (KRTX-1721), every session mode. Omitted when unset: the type's default applies. */
@@ -398,7 +403,9 @@ export function parseTriggerDraft(
   if ('error' in parsedFilter) return parsedFilter;
   const { filter } = parsedFilter;
 
-  const common = { slug, name, agent, model, ...(capacityFallbackModels ? { capacityFallbackModels: capacityFallbackModels as string[] } : {}), enabled, promptTemplate, sessionMode, pinnedSessionId, sessionKey, filter, ...(runPayload ? { runPayload } : {}) };
+  const readers = body.session_readers === undefined || body.session_readers === null ? null : parseTriggerReaders(body.session_readers);
+  if (readers && 'error' in readers) return readers;
+  const common = { ...(readers && 'readers' in readers ? { sessionReaders: readers.readers } : {}), slug, name, agent, model, ...(capacityFallbackModels ? { capacityFallbackModels } : {}), enabled, promptTemplate, sessionMode, pinnedSessionId, sessionKey, filter, ...(runPayload ? { runPayload } : {}) };
   const lateness = parseMaxLateness(body, type);
   if ('error' in lateness) return lateness;
   const silence = parseExpectEventWithin(body, type);
@@ -460,7 +467,7 @@ function parseDraftSession(body: Record<string, unknown>, type: GitTriggerType):
   return { sessionMode, pinnedSessionId, sessionKey };
 }
 
-type DraftCommon = Pick<TriggerDraft, 'slug' | 'name' | 'agent' | 'model' | 'capacityFallbackModels' | 'enabled' | 'promptTemplate' | 'sessionMode' | 'pinnedSessionId' | 'sessionKey' | 'filter' | 'runPayload'>;
+type DraftCommon = Pick<TriggerDraft, 'slug' | 'name' | 'agent' | 'model' | 'capacityFallbackModels' | 'enabled' | 'promptTemplate' | 'sessionMode' | 'pinnedSessionId' | 'sessionKey' | 'filter' | 'runPayload' | 'sessionReaders'>;
 
 function parseEventDraft(body: Record<string, unknown>, common: DraftCommon): TriggerDraft | { error: string } {
   const event = parseEventFields(body, 'event_config');
@@ -558,6 +565,7 @@ export function specToBody(spec: GitTriggerSpec): Record<string, unknown> {
   const noCronWiring = spec.type === 'event' || spec.type === 'app';
   return {
     slug: spec.slug,
+    session_readers: spec.sessionReaders ?? null,
     name: spec.name,
     type: spec.type,
     agent: spec.agent,
@@ -579,6 +587,7 @@ export function specToBody(spec: GitTriggerSpec): Record<string, unknown> {
     max_lateness: spec.maxLatenessSeconds ? formatDurationSeconds(spec.maxLatenessSeconds) : null,
     expect_event_within: spec.expectEventWithinSeconds ? formatDurationSeconds(spec.expectEventWithinSeconds) : null,
     // Kept on PATCH, like max_lateness: an edit of any other field keeps the caps.
+    hard_run_caps: spec.hardRunCaps ?? false,
     max_runs_per_hour: spec.maxRunsPerHour ?? null,
     max_runs_per_day: spec.maxRunsPerDay ?? null,
     // An agent run's static input (`run.payload`); kept on PATCH.
@@ -615,6 +624,7 @@ export function draftToSpec(
 ): GitTriggerSpec {
   return {
     slug: draft.slug,
+    ...(draft.sessionReaders ? { sessionReaders: draft.sessionReaders } : {}),
     // Use the ACTUAL manifest path (`kortix.yml`, a custom path).
     path: `${manifestPath}#triggers.${draft.slug}`,
     name: draft.name,
@@ -631,6 +641,7 @@ export function draftToSpec(
     secretEnv: draft.secretEnv,
     ...(draft.maxLatenessSeconds ? { maxLatenessSeconds: draft.maxLatenessSeconds } : {}),
     ...(draft.expectEventWithinSeconds ? { expectEventWithinSeconds: draft.expectEventWithinSeconds } : {}),
+    ...(draft.hardRunCaps ? { hardRunCaps: true } : {}),
     ...(draft.maxRunsPerHour ? { maxRunsPerHour: draft.maxRunsPerHour } : {}),
     ...(draft.maxRunsPerDay ? { maxRunsPerDay: draft.maxRunsPerDay } : {}),
     ...(draft.overlap ? { overlap: draft.overlap } : {}),

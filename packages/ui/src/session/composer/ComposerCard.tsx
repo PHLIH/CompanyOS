@@ -13,17 +13,20 @@ import type {
   RefObject,
   SetStateAction,
 } from 'react';
-import { lazy, Suspense, useContext, useMemo, useRef } from 'react';
-import { useToastClearance } from '../../primitives/toast-clearance';
+import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { SpaceMentionContext } from './menus/space-mentions';
+import type { DriveMentionSource } from './menus/mention-menu';
 import { useFeatureFlag } from '@kortix/sdk/react';
 
 import { ModelConnectionLayoutContext } from '../models/model-connection-layout';
 import { ImagesUnsupportedBar, ModelConnectionBar } from '../models/model-connection-gate';
 import { AnimatedComposerPlaceholder } from './animated-placeholder';
 import { AttachmentTiles } from './attachment-tiles';
+import { DictationControl } from './dictation/dictation-control';
+import { useComposerDictation } from './dictation/use-composer-dictation';
 import {
+  COMPOSER_DOCK_TRAY_BOTTOM_CLASS,
   EMPTY_AGENTS,
   EMPTY_COMMANDS,
   EMPTY_MODELS,
@@ -74,6 +77,8 @@ export interface ComposerCardDerived {
   attachedFiles: AttachedFile[];
   promptAttachmentItems: UsePromptAttachmentsResult['attachments'];
   removeAttachedFile: (index: number) => void;
+  /** The project's Drive files in the `@` menu; null where Drive is off. */
+  driveMentions: DriveMentionSource | null;
   retryAttachedFile: (id: string) => void;
   pastes: PastedContent[];
   removePaste: (id: string) => void;
@@ -129,6 +134,7 @@ export function ComposerCard({
   attachedFiles,
   promptAttachmentItems,
   removeAttachedFile,
+  driveMentions,
   retryAttachedFile,
   pastes,
   removePaste,
@@ -216,13 +222,40 @@ export function ComposerCard({
   slashMenuPlacement = 'above',
   cardClassName,
   call,
+  inline = false,
+  hideAgentPicker = false,
 }: ComposerCardProps) {
   const connectionsAbove = useContext(ModelConnectionLayoutContext) === 'above';
   const cardRef = useRef<HTMLDivElement>(null);
-  // A composer docked at the window bottom keeps toasts above its Send/Stop button.
-  useToastClearance(cardRef, slashMenuPlacement === 'above');
   const { attachAccept, modelPickerEnabled } = useUiHostConfig();
   const inlineUnderbar = underbarPlacement === 'inline';
+
+  // `inline`: one row while the text fits a line. Once it wraps, or anything is
+  // attached, the card opens to its two rows and stays open until the box is
+  // empty again: closing on width alone would flicker, since the one-row editor
+  // is narrower than the card's and wraps sooner.
+  const editorBoxRef = useRef<HTMLDivElement>(null);
+  const [wrapped, setWrapped] = useState(false);
+  useEffect(() => {
+    if (!inline) return;
+    if (isEmpty) {
+      setWrapped(false);
+      return;
+    }
+    const box = editorBoxRef.current;
+    const editable = box?.querySelector<HTMLElement>('[contenteditable]');
+    if (!editable) return;
+    const measure = () => {
+      const lineHeight = Number.parseFloat(getComputedStyle(editable).lineHeight) || 20;
+      if (editable.scrollHeight > lineHeight * 1.5) setWrapped(true);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(editable);
+    return () => observer.disconnect();
+  }, [inline, isEmpty]);
+  const collapsed =
+    inline && !wrapped && attachedFiles.length === 0 && pastes.length === 0 && commandAttachmentPlan.kind !== 'refuse';
 
   /*
     `chat_input` on: one control under the card for the agent, model, effort
@@ -232,6 +265,7 @@ export function ComposerCard({
     drawing itself (`ChatInputOverridesProvider`). Off, nothing here changes.
   */
   const chatInputEnabled = useFeatureFlag(projectId ?? null, 'chat_input').enabled;
+  const dictation = useComposerDictation({ projectId, editorRef });
   // Inside a space the `@` menu is its people and agents (`menus/space-mentions.ts`).
   const spaceMentions = useContext(SpaceMentionContext);
   const chatInputOpen = agentMenuOpen || modelMenuOpen || reasoningMenuOpen;
@@ -291,6 +325,10 @@ export function ComposerCard({
   return (
     <ChatInputOverridesProvider enabled={chatInputEnabled}>
     {connectionsAbove ? <ModelConnectionBar show={noModelsConnected} /> : null}
+    {/* Docked ask: the bottom of the muted tray, around the card only, so the
+        underbar stays outside it. Always this one wrapper, so docking never
+        remounts the card (and its editor); without an ask it is `display: contents`. */}
+    <div className={questionActive ? COMPOSER_DOCK_TRAY_BOTTOM_CLASS : 'contents'}>
     <div
       ref={cardRef}
       onDragEnter={handleDragEnter}
@@ -298,26 +336,29 @@ export function ComposerCard({
       onDragLeave={handleDragLeave}
       onDrop={handleDropFiles}
       className={cn(
-        // One shadow, from the ladder. `shadow-card` is defined nowhere in
-        // `globals.css` and `shadow-xl` was dead — twMerge dropped it for the
-        // arbitrary `shadow-[…oklch…]` that followed, which was the only
-        // raw colour left in the composer.
-        'bg-background border-border relative isolate z-10 w-full rounded-xl border',
-        'pt-3',
+        // The global border (`border`: 0.8px `border-border`), like every other
+        // surface; not `border-strong` (Jay, 2026-11-26). No shadow: it sits in
+        // the page, flat.
+        'bg-background relative isolate z-10 w-full rounded-xl border',
+        // `inline` draws its own even inset (below); the full composer keeps its top band,
+        // and so does `inline` while tiles sit above the text.
+        collapsed || (inline && attachedFiles.length === 0 && pastes.length === 0) ? 'pt-0' : 'pt-3',
         // The drag border swaps colour AND gains a ring. Without this it
         // snapped: a hard flash the moment a file crossed the card.
         'duration-normal ease-default transition-[border-color]',
         'motion-reduce:transition-none',
         cardClassName,
-        isDragOver && 'border-ring ring-ring/15 border ring',
+        // `border-ring!`: the drag colour must beat any border colour a host
+        // passes in `cardClassName`.
+        isDragOver && 'border-ring! ring-ring/15 ring',
         // A layer above (`ComposerAboveCard`) owns the top corners: a notice,
         // or a visible strip (known only to CSS, through `data-composer-stack`).
-        (notice || questionActive) &&
-          'rounded-t-none',
-        '[[data-composer-stack]:has(>[data-composer-strip]:not(:empty))+&]:rounded-t-none',
-        // The bottom half of the ring the docked question starts (see
-        // `ComposerAboveCard`); the clip drops it along the seam.
-        questionActive && 'ring-muted/15 ring-3 [clip-path:inset(0_-8px_-8px_-8px)]',
+        !questionActive && notice && 'rounded-t-none',
+        !questionActive &&
+          '[[data-composer-stack]:has(>[data-composer-strip]:not(:empty))+&]:rounded-t-none',
+        // Docked ask: the card sits inset on the muted tray
+        // (`COMPOSER_DOCK_TRAY_CLASS`), fully rounded, concentric with it.
+        questionActive && 'rounded-lg',
       )}
     >
       {/* What the dimmed card is asking for. Without it the drag state said
@@ -392,7 +433,14 @@ export function ComposerCard({
 
         <div
           className={cn(
-            'flex min-w-0 flex-col px-2 pb-2',
+            // Collapsed: attach | text | send in one row. The toolbar's two halves
+            // take the outer columns (`ComposerToolbar collapsed`); the editor the middle.
+            collapsed
+              ? 'grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-0 p-1.5'
+              : inline
+                ? // Open: the same inset as one row on every side, and a shorter scroll (70% of the full composer's).
+                  'flex min-w-0 flex-col p-1.5 [&_[contenteditable]]:max-h-[31vh] sm:[&_[contenteditable]]:max-h-[28vh]'
+                : 'flex min-w-0 flex-col px-2 pb-2',
             lockForApproval && 'composer-locked-approval',
             (attachedFiles.length > 0 || pastes.length > 0) && 'pt-3',
           )}
@@ -410,7 +458,15 @@ export function ComposerCard({
             only a press that TERMINATES here may be forwarded.
           */}
           <div
-            className="relative min-w-0 cursor-text px-1 pb-9"
+            ref={editorBoxRef}
+            className={cn(
+              'relative min-w-0 cursor-text',
+              // Inline, the text starts where the paperclip's glyph starts: one left edge in both states.
+              collapsed
+                ? // One line, centred on the buttons: no empty min-height under it, and the paperclip's own inset as the gap.
+                  // Up 1px: the line box centres the descenders too, so the letters sat ~1.5px under the icons' centre.
+                  'col-start-2 row-start-1 -translate-y-px py-1 pr-1 pl-0 [&_[contenteditable]]:min-h-0' : inline ? 'px-1.5 pt-2 pb-3' : 'px-1 pb-9',
+            )}
             onMouseDown={(e) => {
               if (
                 !shouldFocusEditorFromPadding({
@@ -444,6 +500,7 @@ export function ComposerCard({
                 sessions={allSessions ?? []}
                 currentSessionId={sessionId}
                 spaceMentions={spaceMentions}
+                driveMentions={driveMentions}
                 commands={commands}
                 actions={slashActions}
                 files={slashFiles}
@@ -463,10 +520,12 @@ export function ComposerCard({
             onChange={handleFileSelect}
           />
           <ComposerToolbar
+            collapsed={collapsed}
             noModel={programAgent}
             leading={
               inlineUnderbar ? (
                 <ComposerUnderbar
+                  hideAgentPicker={hideAgentPicker}
                   variant="inline"
                   agentPickerCompact={agentPickerCompact}
                   onAttachClick={handleAttachClick}
@@ -532,10 +591,13 @@ export function ComposerCard({
             modelUnavailable={modelUnavailable}
             agentUnavailable={agentUnavailable}
             call={call}
+            dictation={dictation ? <DictationControl dictation={dictation} disabled={disabled} /> : undefined}
+            dictationActive={!!dictation && dictation.phase !== 'idle' && dictation.phase !== 'starting'}
             onSubmit={() => handleSubmit()}
           />
         </div>
       </div>
+    </div>
     </div>
 
     {/*
@@ -556,6 +618,7 @@ export function ComposerCard({
     */}
     {inlineUnderbar ? null : (
       <ComposerUnderbar
+        hideAgentPicker={hideAgentPicker}
         onAttachClick={handleAttachClick}
         agents={primaryAgents}
         selectedAgent={selectedAgent}

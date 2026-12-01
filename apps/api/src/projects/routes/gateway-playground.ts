@@ -85,7 +85,7 @@ export function registerGatewayPlaygroundRoutes(): void {
       },
       responses: { 200: json(z.any(), 'Playground results'), ...errors(400, 402, 404) },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -123,6 +123,9 @@ export function registerGatewayPlaygroundRoutes(): void {
         return c.json({ error: err.message, code: 'budget_exceeded' }, 402);
       }
 
+      // The request middleware only races the handler; abort the buffered
+      // provider fetch too, including its body, when its budget or client ends.
+      const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(25_000)]);
       const results = await Promise.all(
         models.map(async (model) => {
           const requestId = crypto.randomUUID();
@@ -157,7 +160,7 @@ export function registerGatewayPlaygroundRoutes(): void {
             const start = Date.now();
             // A provider's refusal (a rejected key, a quota) is the answer the
             // person tests for: kept as a response, so its message and trace stay.
-            const res = await callUpstream(request, descriptor).catch((err) =>
+            const res = await callUpstream(request, descriptor, { signal }).catch((err) =>
               err instanceof UpstreamHttpError ? new Response(err.body, { status: err.status }) : null);
             const tried = [shownProvider(descriptor)];
             if (!res) throw new Error('Request failed');

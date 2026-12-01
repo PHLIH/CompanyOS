@@ -357,13 +357,14 @@ describe("Resend webhook: store, then ack", () => {
     });
   };
 
-  test("an email Resend sends again is acked and stays stored once", async () => {
+  test("an email Resend sends again is acked as a duplicate and stays stored once", async () => {
     inboxWebhookSecret = SECRET;
-    // The insert conflicts with the stored email: no row comes back.
+    // The insert conflicts with the stored email: no row comes back. The ack
+    // stays 200 (Resend must not retry) and says nothing new was processed.
     dbResults = [[{ projectId: "proj-1" }], [CHANNEL_ON], []];
     const res = await post(event, "msg_again");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toEqual({ ok: true, duplicate: true });
     expect(dbResults).toHaveLength(0);
   });
 
@@ -619,6 +620,17 @@ describe("handleEmailEvent", () => {
     [],
     [{ connectionId: "connection-email-1" }],
   ];
+
+  test("a refused create fails the consumer with a safe code instead of consuming the email", async () => {
+    setChannelLifecycleForTest({
+      createCommandStatus: async () => null,
+      resolveProjectAutomationActor: async () => 'user-1',
+      createSession: async () => ({ status: 'failed', error: { status: 403, body: { code: 'CONNECTOR_NOT_ASSIGNED', error: 'private manifest detail' } } }),
+    });
+    dbResults = [[CHANNEL_ON], [], [PROJECT_ROW], [{ agentName: 'dispatcher', sessionModel: null }], [{ eventId: 'email:threadcreate:inb-1:thr-1' }]];
+    await expect(handleEmailEvent(stored(), { finalAttempt: false })).rejects.toThrow('Email session creation failed: CONNECTOR_NOT_ASSIGNED');
+    expect(continueCalls).toHaveLength(0);
+  });
 
   test("first email reads its body and creates one project-visible session bound to the thread", async () => {
     dbResults = [

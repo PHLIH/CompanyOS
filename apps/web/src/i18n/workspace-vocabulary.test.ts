@@ -86,6 +86,16 @@ describe('English copy says "workspace", not "project"', () => {
     expect(offenders).toEqual([]);
   });
 
+  test('app templates describe tasks and briefs without the retired container noun', () => {
+    for (const template of [en.appCreate.templates.projectBoard, en.appCreate.templates.projectBrief]) {
+      expect(template.title).not.toMatch(PROJECT_WORD);
+      expect(template.prompt).not.toMatch(PROJECT_WORD);
+      expect(template.prompt.length).toBeGreaterThan(40);
+    }
+    expect(en.appCreate.templates.projectBoard.prompt).toContain('Tasks sit in columns');
+    expect(en.appCreate.templates.projectBrief.prompt).toContain('milestones');
+  });
+
   test('every allowed value still needs its entry', () => {
     const stale = Object.keys(ALLOWED).filter((key) => {
       const value = english.get(key);

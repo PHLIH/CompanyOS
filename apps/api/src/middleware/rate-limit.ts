@@ -57,7 +57,7 @@ async function rateLimitExceededResponse(
   c: Context,
   result: RateLimitResult,
   auditContext: AuditContext,
-): Promise<Response> {
+) {
   await auditRateLimitHit(c, auditContext, result);
   return c.json(
     {
@@ -75,7 +75,7 @@ export async function enforceRateLimit(
   key: string,
   policy: RateLimitPolicy,
   auditContext: AuditContext,
-): Promise<Response | null> {
+) {
   const result = limiter.check(key, policy);
   setHeaders(c, result);
 
@@ -101,11 +101,12 @@ const projectWebhookRejectedRunLimiter = new TokenBucketRateLimiter('project_web
 const projectSecretWriteLimiter = new TokenBucketRateLimiter('project_secret_write');
 const llmGatewayLimiter = new TokenBucketRateLimiter('llm_gateway');
 const feedbackLimiter = new TokenBucketRateLimiter('feedback');
+const dictationLimiter = new TokenBucketRateLimiter('dictation');
 const setupEventLimiter = new TokenBucketRateLimiter('setup_event');
 const deviceTokenReleaseLimiter = new TokenBucketRateLimiter('device_token_release');
 
 /**
- * Per-session ceiling on the stored-log reads (`GET …/log`, `GET …/transcript`,
+ * Per-session ceiling on the stored-log reads (`GET …/log`,
  * `GET …/snapshot` and its `/open-bundle` alias, `KORTIX_SESSION_LOG_READS_PER_MIN`,
  * 300). INCIDENT 2026-11-10 23:38 UTC (KRTX-4696): one CLI client polled the stored
  * log of ONE session in waves that peaked near 24 requests/s for minutes (about 50k
@@ -150,6 +151,63 @@ export function storedLogReadDenial(c: Context, sessionId: string): StoredLogRea
       retry_after_seconds: retryAfterSeconds,
     },
     retryAfter: String(retryAfterSeconds),
+  };
+}
+
+const usageRollupLimiter = new TokenBucketRateLimiter('usage_rollup');
+/** Concurrent rollups one caller may hold; the DB pool is 6 connections (DEFAULT_DB_POOL_MAX). */
+const USAGE_ROLLUPS_IN_FLIGHT_PER_CALLER = 2;
+// replica-local: the pool this guards is per replica too, so each replica counts its own in-flight rollups.
+const usageRollupInFlight = new Map<string, number>();
+
+/**
+ * Per-caller ceiling on the cost reads (`GET /v1/usage`, `/session-costs`,
+ * `/session-costs/{sessionId}`, `/cost-by-project`, `/cost-summary`; `KORTIX_USAGE_ROLLUPS_PER_MIN`, 60 per
+ * route). INCIDENT 2026-11-13 22:09 UTC (KRTX-4895): one CLI client sent
+ * ~500–800 req/min for four minutes, 368 of them `GET /v1/usage/session-costs`.
+ * Each rollup is a heavy aggregation that holds a DB pool connection until the
+ * 25 s request deadline, so ~140 concurrent callers drained the pool; every other
+ * route (about 40, `GET /v1/notifications` among them) then waited in the auth
+ * lookup for a connection and answered 503 at 25 s (348 5xx of 4955 requests in
+ * one 5-min bucket). The bucket is keyed on (caller, route): a caller only spends
+ * their own budget. 60/min per route keeps every real dashboard, export and CLI
+ * report unthrottled. Replica-local, like every limiter here. Runs after auth, so
+ * the caller is the authenticated user id (else the client key); the 429 carries
+ * `Retry-After` and writes no audit row (a flood must not become an audit flood).
+ */
+export function createUsageRollupRateLimitMiddleware() {
+  const deny = (c: Context, retryAfterSeconds: number) =>
+    c.json(
+      {
+        error: 'rate_limit_exceeded',
+        message: 'Cost rollups are being requested faster than the limit. Slow the polling or honor Retry-After.',
+        retry_after_seconds: retryAfterSeconds,
+      },
+      429,
+      { 'Retry-After': String(retryAfterSeconds) },
+    );
+  return async (c: Context, next: Next) => {
+    const userId = c.get('userId');
+    const caller = typeof userId === 'string' && userId ? userId : requestClientKey(c);
+    // The bucket bounds requests per minute, not connections held: it starts full,
+    // so 60 simultaneous rollups would still park the whole pool until the 25 s
+    // deadline. Cap what one caller may have in flight across every rollup route.
+    const inFlight = usageRollupInFlight.get(caller) ?? 0;
+    if (inFlight >= USAGE_ROLLUPS_IN_FLIGHT_PER_CALLER) return deny(c, 1);
+    // Keyed on the route pattern: every `/session-costs/{sessionId}` read spends one bucket.
+    const result = usageRollupLimiter.check(`${caller}:${c.req.routePath}`, {
+      limit: positiveInt(config.KORTIX_USAGE_ROLLUPS_PER_MIN, 60),
+      windowMs: 60_000,
+    });
+    if (!result.allowed) return deny(c, Math.ceil((result.retryAfterMs ?? result.resetMs) / 1000));
+    usageRollupInFlight.set(caller, inFlight + 1);
+    try {
+      return await next();
+    } finally {
+      const left = (usageRollupInFlight.get(caller) ?? 1) - 1;
+      if (left <= 0) usageRollupInFlight.delete(caller);
+      else usageRollupInFlight.set(caller, left);
+    }
   };
 }
 
@@ -332,6 +390,32 @@ export function createFeedbackRateLimitMiddleware() {
       },
     };
   });
+}
+
+/**
+ * Guards `POST /v1/projects/:id/dictation`, keyed on the caller's user id. A
+ * person dictates a few times a minute at most; 20 stops a loop from turning
+ * the route into a free-running transcription API. Reads pass through.
+ */
+export function createDictationRateLimitMiddleware() {
+  const guard = createAuditedRateLimitMiddleware(dictationLimiter, (c) => {
+    const userId = c.get('userId') as string | undefined;
+    const key = userId ? `user:${userId}` : `ip:${requestClientKey(c)}`;
+    return {
+      key,
+      policy: {
+        limit: positiveInt(config.KORTIX_DICTATION_REQS_PER_MIN, 20),
+        windowMs: 60_000,
+      },
+      auditContext: {
+        action: RATE_LIMIT_EXCEEDED_ACTION,
+        resourceType: 'dictation',
+        resourceId: userId ?? null,
+        metadata: { limiter: 'dictation' },
+      },
+    };
+  });
+  return async (c: Context, next: Next) => (c.req.method === 'POST' ? guard(c, next) : next());
 }
 
 /**
@@ -558,5 +642,6 @@ export function resetRateLimiters() {
   projectSecretWriteLimiter.reset();
   llmGatewayLimiter.reset();
   feedbackLimiter.reset();
+  dictationLimiter.reset();
   deviceTokenReleaseLimiter.reset();
 }

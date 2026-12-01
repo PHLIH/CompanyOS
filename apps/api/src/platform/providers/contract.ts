@@ -115,6 +115,41 @@ export interface CreateSandboxOpts {
    * not start elsewhere.
    */
   residentialProxy?: { bypass: string[]; country?: string };
+  /**
+   * The agent environment's `network` (platform/services/session-network.ts):
+   * outbound destinations the provider enforces outside the box, applied
+   * before its first packet. Absent: open internet. Platinum only; a session
+   * with it does not start elsewhere.
+   */
+  network?: { allowOut: string[]; denyOut: string[] };
+}
+
+/** One refused outbound destination of a box, aggregated. */
+export interface BlockedConnection {
+  /** The hostname the box asked for (TLS SNI, HTTP Host or DNS name), when known. */
+  host: string | null;
+  /** The IPv4 address, when the box dialed an address. */
+  address: string | null;
+  port: number | null;
+  protocol: string;
+  count: number;
+  firstSeen: string;
+  lastSeen: string;
+}
+
+/** The whole outbound policy of one box: Platinum replaces it as a unit. */
+export interface SandboxNetworkPolicy {
+  network?: CreateSandboxOpts['network'];
+  residentialProxy?: CreateSandboxOpts['residentialProxy'];
+}
+
+/** The Platinum `network` body of a policy: `{}` is open internet with no residential IP. */
+export function platinumNetworkBody(policy: SandboxNetworkPolicy): Record<string, unknown> {
+  return {
+    ...(policy.residentialProxy ? { residential_proxy: policy.residentialProxy } : {}),
+    ...(policy.network?.allowOut.length ? { allow_out: policy.network.allowOut } : {}),
+    ...(policy.network?.denyOut.length ? { deny_out: policy.network.denyOut } : {}),
+  };
 }
 
 export function sandboxWorkloadType(opts: CreateSandboxOpts): SandboxWorkloadType {
@@ -228,16 +263,31 @@ export interface SandboxExecOptions {
   timeoutMs: number;
 }
 
+/**
+ * `discardMemory`: keep only the disk, so the next start cold-boots. For a box
+ * whose memory is the problem (a daemon starved by runaway processes): a
+ * memory image would bring the same state back on every start (prod
+ * 2026-11-28, three starts). Platinum honors it (`POST /stop {"memory":"discard"}`);
+ * a provider without the option stops as before.
+ */
+export interface SandboxStopOptions {
+  discardMemory?: boolean;
+}
+
 export interface SandboxStartOptions {
   /**
    * Called while start() waits on provider-side work that legitimately
-   * outlasts a plain start: today a Platinum restore from cold storage, which
-   * takes minutes under load. A caller holding a time-boxed claim on the start
-   * (a wake or restart lease) renews it here, so the claim does not lapse and
-   * hand the box to cleanup while it is still coming up. Called at most every
-   * 30 s, only while that work is observed in progress; a throw is ignored.
+   * outlasts a plain start: today Platinum's restore from cold storage, which
+   * takes minutes under load, or its wait for host capacity or another start.
+   * A caller holding a time-boxed claim on the start (a wake or restart lease)
+   * renews it here, so the claim does not lapse and hand the box to cleanup
+   * while it is still coming up. Called at most every 30 s per kind (a new
+   * kind is reported at once), only while that work is observed in progress;
+   * a throw is ignored. `archive`: the box is restoring from cold storage;
+   * `wait`: any other wait (no host capacity yet, a start in flight, a
+   * relocation).
    */
-  onProgress?: () => Promise<void>;
+  onProgress?: (kind: 'archive' | 'wait') => Promise<void>;
 }
 
 export interface SandboxProvider {
@@ -285,7 +335,22 @@ export interface SandboxProvider {
    * an in-sandbox process cannot renew its own lifecycle.
    */
   renewLifecycle(externalId: string): Promise<void>;
-  stop(externalId: string): Promise<void>;
+  /**
+   * Replace the box's outbound network policy (the agent environment's
+   * `network`, plus its residential IP). `network` undefined is open internet.
+   * `applied`: in force now. `stored`: the box is not running and gets it
+   * before its first packet at the next start. `not-running`: the provider
+   * cannot hold it for a stopped box; the caller applies it after the start.
+   * Absent on a provider that cannot enforce a network policy.
+   */
+  updateNetwork?(externalId: string, policy: SandboxNetworkPolicy): Promise<'applied' | 'stored' | 'not-running'>;
+  /**
+   * The outbound connections the provider refused for this box, newest first:
+   * destination, port, protocol and counts, never a path, header or body.
+   * Null when the provider does not report them.
+   */
+  getBlockedConnections?(externalId: string): Promise<BlockedConnection[] | null>;
+  stop(externalId: string, opts?: SandboxStopOptions): Promise<void>;
   remove(externalId: string): Promise<void>;
   getStatus(externalId: string): Promise<SandboxStatus>;
   /**
@@ -304,6 +369,13 @@ export interface SandboxProvider {
    * converged from the control plane.
    */
   exec?(externalId: string, command: string[], opts: SandboxExecOptions): Promise<SandboxExecResult>;
+  /**
+   * Read a guest file through the provider's own file channel, without a
+   * shell in the image. `tailBytes` reads only the file's last bytes. Null
+   * when the file does not exist. Optional: App diagnostics use it to read
+   * what a machine left behind when its supervisor no longer answers.
+   */
+  readGuestFile?(externalId: string, path: string, opts?: { tailBytes?: number }): Promise<string | null>;
   resolveEndpoint(externalId: string): Promise<ResolvedEndpoint>;
   routeIngress(request: SandboxIngressRequest): SandboxIngressRoute;
   /**

@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import type { ParsedManifest } from '../triggers';
 import { logger } from '../../lib/logger';
 import { VALID_ACTIONS, toLegacyAction } from '../../iam/actions';
 import { isHumanOnlyAction } from '@kortix/shared/workspace-actions';
+import { DEFAULT_SANDBOX_SLUG, type EnvironmentNetwork, environmentBuildsImage } from '@kortix/shared/sandbox';
 import type { GitBackedProject, MirrorRefresh } from '../git';
 import {
   GRANTABLE_KORTIX_PERMISSIONS as SCHEMA_GRANTABLE_KORTIX_PERMISSIONS,
@@ -9,10 +11,12 @@ import {
   RETIRED_KORTIX_PERMISSIONS,
   isManifestSyntaxError,
   resolveGrantSet,
+  isKortixPermissionGroup,
   SLUG_RE,
   type GrantSetV2,
 } from '@kortix/manifest-schema';
 import { readAgentBlockV2 } from '../lib/agent-config-v2';
+import { agentRunCommand } from './program';
 import { projectBuiltinAgents } from '../lib/my-kortix-agent';
 import {
   MANIFEST_FILENAME,
@@ -51,9 +55,11 @@ export function extractAgents(manifest: ParsedManifest): LoadedAgents {
 
   const specs: AgentSpec[] = [];
   const errors: AgentParseError[] = [];
+  const environments = manifest.raw.environments as Record<string, unknown> | undefined;
+  const defaultEnvironment = typeof manifest.raw.default_environment === 'string' ? manifest.raw.default_environment.trim() : '';
   for (const [name, block] of Object.entries(raw as Record<string, unknown>)) {
     // With `imports:`, attribute the agent to the file that declares it.
-    const result = parseAgentEntry(name, block, manifest.imports?.origins.agents[name] ?? filename);
+    const result = parseAgentEntry(name, block, manifest.imports?.origins.agents[name] ?? filename, environments, defaultEnvironment);
     if (!result.ok) {
       errors.push(result.error);
       continue;
@@ -160,7 +166,14 @@ export async function loadProjectAgents(
     issues: applied.issues,
     // The file's own switch: no manifest committed yet turns nothing on.
     builtinAgents: projectBuiltinAgents(manifest?.raw ?? null),
-    manifest: { revision: applied.revision ?? null, commit: applied.commit ?? null },
+    // An imported agent can change while the root blob stays identical. Grant
+    // provenance must identify the merged policy, not only kortix.yaml.
+    manifest: {
+      revision: applied.imports
+        ? createHash('sha256').update(JSON.stringify(applied.raw)).digest('hex')
+        : applied.revision ?? null,
+      commit: applied.commit ?? null,
+    },
   };
 }
 
@@ -177,7 +190,7 @@ interface ParseErr { ok: false; error: AgentParseError }
  * the CR-merge gate (a raw git push) can't smuggle an ungrantable action into
  * a grant.
  */
-function parseAgentEntry(name: string, block: unknown, filename: string): ParseOk | ParseErr {
+function parseAgentEntry(name: string, block: unknown, filename: string, environments?: Record<string, unknown>, defaultEnvironment = ''): ParseOk | ParseErr {
   const err = (message: string): ParseErr => makeAgentError(name, message, filename);
 
   if (!SLUG_RE.test(name)) {
@@ -190,10 +203,20 @@ function parseAgentEntry(name: string, block: unknown, filename: string): ParseO
   // Only a literal `false` disables (the validator rejects any other value).
   const enabled = row.enabled !== false;
   const model = typeof row.model === 'string' ? row.model : null;
-  // `workspace.sandbox` is the same choice as `sandbox` (the validator refuses two different ones).
-  const workspaceSandbox = (row.workspace as { sandbox?: unknown } | undefined)?.sandbox;
-  const sandboxValue = typeof row.sandbox === 'string' && row.sandbox.trim() ? row.sandbox : workspaceSandbox;
-  const sandbox = typeof sandboxValue === 'string' && sandboxValue.trim() ? sandboxValue.trim() : null;
+  const run = agentRunCommand(row);
+  // The template slug of the agent's `environment`: the environment's name when it builds an
+  // image, else the platform image (`default`), which an environment of only network/repos/setup
+  // runs on. No `environment`: null, so `default_environment`'s image (the project default) applies.
+  const environment = typeof row.environment === 'string' && row.environment.trim() ? row.environment.trim() : null;
+  // A name `environments` does not declare is a template made in the dashboard (the validator warns).
+  const declared = environment !== null && environments !== undefined && environment in environments;
+  const sandbox = environment === null ? null : !declared || environmentBuildsImage(environments?.[environment]) ? environment : DEFAULT_SANDBOX_SLUG;
+  // The outbound network of the environment the agent runs in: its own, else `default_environment`'s.
+  // Null: open internet. The validator turned off an agent whose environment it dropped.
+  const runsIn = environment ?? (defaultEnvironment || null);
+  const environmentBlock = runsIn && runsIn !== DEFAULT_SANDBOX_SLUG ? environments?.[runsIn] : undefined;
+  const networkValue = environmentBlock && typeof environmentBlock === 'object' ? (environmentBlock as { network?: unknown }).network : undefined;
+  const network = networkValue && typeof networkValue === 'object' && !Array.isArray(networkValue) ? (networkValue as EnvironmentNetwork) : null;
 
   const connectorsResolved = resolveGrantSet(row.connectors, 'none');
   const connectorsRequired = Array.isArray(row.connectors_required)
@@ -237,7 +260,10 @@ function parseAgentEntry(name: string, block: unknown, filename: string): ParseO
       env: toGrantSet(resolveGrantSet(row.secrets, 'none')),
       apps: toGrantSet(resolveGrantSet(row.apps, 'none')),
       model,
+      ...(run ? { run } : {}),
       sandbox,
+      environment: runsIn && runsIn !== DEFAULT_SANDBOX_SLUG ? runsIn : null,
+      network,
     },
   };
 }
@@ -280,7 +306,7 @@ function toGrantSet(value: GrantSetV2): GrantSet {
 function validateKortixAction(raw: string): string | null {
   // Either name: `workspace.session.start` is `project.session.start`.
   const action = toLegacyAction(raw);
-  if (GRANTABLE_KORTIX_PERMISSIONS.has(action)) return null;
+  if (isKortixPermissionGroup(raw) || GRANTABLE_KORTIX_PERMISSIONS.has(action)) return null;
   // A RENAMED action still resolves — `canonicalizeGrantActions` rewrites it to
   // the live leaf. Accept it here: rejecting it would push the spec into
   // `loaded.errors`, and an agent whose manifest failed to parse is given an

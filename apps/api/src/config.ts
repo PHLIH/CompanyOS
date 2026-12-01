@@ -550,6 +550,8 @@ const envSchema = z.object({
   // are blocked. Set explicitly to "false" only for legacy fallback where
   // Slack messages should run as the bound project owner.
   SLACK_REQUIRE_USER_IDENTITY: optBoolTrue,
+  // The Slack Web API base the bot posts through. Overridable for tests.
+  SLACK_API_URL: optUrl('https://slack.com/api'),
 
   // ── Channels — email (Resend Inboxes) ─────────────────────────────────────
   // The managed team key is RESEND_API_KEY (also the transactional sender).
@@ -653,7 +655,7 @@ const envSchema = z.object({
   // Runtime routing is control-plane configuration, not a model-catalog
   // constant baked into the gateway binary. Operators can replace the default
   // and define any number of exact-match fallback policies without code changes.
-  // Empty = the first model Platinum Inference lists (platformDefaultModelId).
+  // Empty = DeepSeek V4.1 Flash, then GLM 5.3 Flash, never Kimi (platformDefaultModelId).
   LLM_GATEWAY_DEFAULT_MODEL: optStr,
   // Model used when the default receives an image. Empty = the first managed
   // model that reads images (platformVisionModelId).
@@ -708,11 +710,16 @@ const envSchema = z.object({
   // mounts, with the folders synced in by the box's daemon.
   KORTIX_DRIVES_SESSION_MOUNT: optStr,
   KORTIX_DRIVES_SYNC: optStr,
-  // `on` (or 1/true/yes): `workspace_volume` (stateless sandboxes) is on for
-  // every project without its own choice; dev and prod set it.
-  // `off` (or 0/false/no): no new session gets a /workspace volume, whatever its
-  // project's flag says. Unset: each project's own choice, default off. A
-  // session that already has a volume keeps it (platform/services/workspace-volume.ts).
+  // Shared (live) drive volumes for NEW drives. Off (the default): a new drive
+  // gets a block volume, whose commits give memory page history and Files →
+  // Versions. On: a new drive gets a shared volume when storage serves them;
+  // a shared volume has no commits, so it has no version history. A drive that
+  // is already shared stays shared either way.
+  KORTIX_SHARED_DRIVES: optBoolFalse,
+  // Stateless sandboxes kill switch. `off` (or 0/false/no): no new session gets
+  // a /workspace volume. Unset, `on` or anything else: every new Platinum
+  // session gets one (the default since 2026-11-23). A session that already
+  // has a volume keeps it (platform/services/workspace-volume.ts).
   KORTIX_WORKSPACE_VOLUMES: optStr,
   // The `us_region` default for a project that has made no choice: true puts
   // its new Files and sessions in KORTIX_PLATINUM_US_REGION. Off by default;
@@ -975,9 +982,10 @@ const envSchema = z.object({
   POSTMAN_API_KEY: optStr,
 
   // ── Kortix in Chrome ─────────────────────────────────────────────────────
-  // Master switch until launch: on in local and dev only. Off, /v1/chrome/* and
-  // the extension's control socket answer 404 and the `chrome` project flag is
-  // unavailable (feature-flags/registry.ts).
+  // On in local, dev, staging and prod; off on a self-hosted server (the store
+  // build signs in to kortix.com only). Off, /v1/chrome/* and the extension's
+  // control socket answer 404 and the `chrome` project flag is unavailable
+  // (feature-flags/registry.ts).
   KORTIX_CHROME_ENABLED: optBoolFalse,
 
   // ── Residential proxy ────────────────────────────────────────────────────
@@ -1006,6 +1014,8 @@ const envSchema = z.object({
   KORTIX_PUBLIC_RESPONSE_REQS_PER_MIN: optInt(3000),
   KORTIX_DEMO_REQUEST_REQS_PER_MIN: optInt(10),
   KORTIX_FEEDBACK_REQS_PER_MIN: optInt(10),
+  // Composer dictations per user per minute (POST /v1/projects/:id/dictation).
+  KORTIX_DICTATION_REQS_PER_MIN: optInt(20),
   KORTIX_LLM_ROUTER_REQS_PER_MIN_FREE: optInt(60),
   KORTIX_LLM_ROUTER_REQS_PER_MIN_PAID: optInt(600),
   // Per-credential bound on the LLM gateway mount (/v1/llm and its
@@ -1019,6 +1029,10 @@ const envSchema = z.object({
   // Per-session ceiling on stored-log reads (GET /v1/workspaces/:id/sessions/:id/log);
   // why and how it sits: the sessionLogReadLimiter in middleware/rate-limit.ts (KRTX-4696).
   KORTIX_SESSION_LOG_READS_PER_MIN: optInt(300),
+  // Per-caller ceiling, per route, on the account-wide cost rollups
+  // (/v1/usage/session-costs, /cost-by-project, /cost-summary); why:
+  // createUsageRollupRateLimitMiddleware in middleware/rate-limit.ts (KRTX-4895).
+  KORTIX_USAGE_ROLLUPS_PER_MIN: optInt(60),
   // Proxies in front of the API that APPEND to X-Forwarded-For. The client is
   // the entry this many places from the right; everything to its left was
   // written by the client. Cloud: Cloudflare + ALB = 2. Self-host Caddy
@@ -1136,6 +1150,14 @@ const envSchema = z.object({
   // `X-Kortix-Signature: sha256=<HMAC-SHA256 of the raw body>` with the secret.
   // Inert unless both are set (accounts/sales-outbox.ts).
   SALES_RECONCILIATION_TOKEN: optStr,
+  // ── QualiLoop test endpoint (qualiloop/) ────────────────────────────────
+  // POST /v1/qualiloop/chat answers 404 unless the secret and the Kortix
+  // project the test sessions run in are both set. The project key and traces
+  // URL send each test turn's trace to QualiLoop; without them no trace leaves.
+  QUALILOOP_AGENT_SECRET: optStr,
+  QUALILOOP_KORTIX_PROJECT_ID: optStr,
+  QUALILOOP_PROJECT_KEY: optStr,
+  QUALILOOP_OTLP_TRACES_URL: optStr,
   SIGNUP_WEBHOOK_URL: optStr,
   SIGNUP_WEBHOOK_SECRET: optStr,
 
@@ -1608,6 +1630,7 @@ export const config = {
   SLACK_OAUTH_SCOPES: env.SLACK_OAUTH_SCOPES,
   SLACK_HOME_HERO_URL: env.SLACK_HOME_HERO_URL,
   SLACK_REQUIRE_USER_IDENTITY: env.SLACK_REQUIRE_USER_IDENTITY,
+  SLACK_API_URL: env.SLACK_API_URL,
 
   // ─── Channels (email, Resend Inboxes) ────────────────────────────────────
   RESEND_API_URL: env.RESEND_API_URL,
@@ -1668,6 +1691,7 @@ export const config = {
   KORTIX_SNAPSHOT_REAP_PREDECESSOR: env.KORTIX_SNAPSHOT_REAP_PREDECESSOR,
   KORTIX_DRIVES_SESSION_MOUNT: env.KORTIX_DRIVES_SESSION_MOUNT,
   KORTIX_DRIVES_SYNC: env.KORTIX_DRIVES_SYNC,
+  KORTIX_SHARED_DRIVES: env.KORTIX_SHARED_DRIVES,
   KORTIX_WORKSPACE_VOLUMES: env.KORTIX_WORKSPACE_VOLUMES,
   KORTIX_PLATINUM_US_REGION_DEFAULT: env.KORTIX_PLATINUM_US_REGION_DEFAULT,
   KORTIX_PROJECT_SNAPSHOT_MODE: env.KORTIX_PROJECT_SNAPSHOT_MODE,
@@ -1814,11 +1838,13 @@ export const config = {
   KORTIX_PUBLIC_RESPONSE_REQS_PER_MIN: env.KORTIX_PUBLIC_RESPONSE_REQS_PER_MIN,
   KORTIX_DEMO_REQUEST_REQS_PER_MIN: env.KORTIX_DEMO_REQUEST_REQS_PER_MIN,
   KORTIX_FEEDBACK_REQS_PER_MIN: env.KORTIX_FEEDBACK_REQS_PER_MIN,
+  KORTIX_DICTATION_REQS_PER_MIN: env.KORTIX_DICTATION_REQS_PER_MIN,
   KORTIX_LLM_ROUTER_REQS_PER_MIN_FREE: env.KORTIX_LLM_ROUTER_REQS_PER_MIN_FREE,
   KORTIX_LLM_ROUTER_REQS_PER_MIN_PAID: env.KORTIX_LLM_ROUTER_REQS_PER_MIN_PAID,
   KORTIX_LLM_GATEWAY_REQS_PER_MIN: env.KORTIX_LLM_GATEWAY_REQS_PER_MIN,
   KORTIX_PROXY_REQS_PER_MIN: env.KORTIX_PROXY_REQS_PER_MIN,
   KORTIX_SESSION_LOG_READS_PER_MIN: env.KORTIX_SESSION_LOG_READS_PER_MIN,
+  KORTIX_USAGE_ROLLUPS_PER_MIN: env.KORTIX_USAGE_ROLLUPS_PER_MIN,
   KORTIX_TRUSTED_PROXY_HOPS: env.KORTIX_TRUSTED_PROXY_HOPS,
   KORTIX_UNKNOWN_TOKEN_ATTEMPTS_PER_MIN: env.KORTIX_UNKNOWN_TOKEN_ATTEMPTS_PER_MIN,
   KORTIX_TRIGGER_MAX_PROVISIONING_SESSIONS_PER_PROJECT:
@@ -1866,6 +1892,10 @@ export const config = {
 
   // ─── Signup webhook (signup → sales factory) ──────────────────────────────
   SALES_RECONCILIATION_TOKEN: env.SALES_RECONCILIATION_TOKEN,
+  QUALILOOP_AGENT_SECRET: env.QUALILOOP_AGENT_SECRET,
+  QUALILOOP_KORTIX_PROJECT_ID: env.QUALILOOP_KORTIX_PROJECT_ID,
+  QUALILOOP_PROJECT_KEY: env.QUALILOOP_PROJECT_KEY,
+  QUALILOOP_OTLP_TRACES_URL: env.QUALILOOP_OTLP_TRACES_URL,
   SIGNUP_WEBHOOK_URL: env.SIGNUP_WEBHOOK_URL,
   SIGNUP_WEBHOOK_SECRET: env.SIGNUP_WEBHOOK_SECRET,
 

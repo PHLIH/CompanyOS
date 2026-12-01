@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { PROD_TARGET, loopPrompt, sandboxHourlyUsd, setupGuide, setupHostName, setupPromptFor, setupTarget, templatePrompt } from './setup-guide';
+import { PROD_TARGET, loopPrompt, sandboxHourlyUsd, setupGuide, setupHostName, setupPrompt, setupPromptFor, setupTarget, templatePrompt } from './setup-guide';
+import { CLOUD_HOST_NAME } from './host-config/config';
 
 // A prompt copied on a deployment must name that deployment's guide, and the
 // guide must point the CLI at that deployment's API (founder call 2026-11-10).
@@ -38,7 +39,10 @@ describe('setup target', () => {
     // An installed CLI can be older than the guide: the installer runs every time, never behind `command -v`.
     expect(guide).not.toContain('command -v kortix ||');
     expect(setupGuide()).not.toContain('command -v kortix ||');
-    expect(setupGuide()).not.toContain('kortix hosts use');
+    // Production selects the built-in cloud host: the CLI keeps the host an earlier guide chose.
+    expect(setupGuide()).toContain(`kortix hosts use ${CLOUD_HOST_NAME}`);
+    expect(setupGuide()).toContain(`kortix hosts current   # must print ${CLOUD_HOST_NAME}`);
+    expect(setupGuide()).not.toContain('kortix hosts add');
     // The MCP server the guide registers is this deployment's own.
     expect(guide).toContain('claude mcp add --transport http kortix https://dev-api.kortix.com/v1/mcp');
     expect(setupGuide()).toContain('codex mcp add kortix --url https://api.kortix.com/v1/mcp');
@@ -83,13 +87,32 @@ describe('templates in the setup guide', () => {
     expect(guide).toContain('--channels\` takes the Slack channels the reply named');
   });
 
-  test('the guide lets the person keep Kortix in their repository, reuses its skills, and proves the dev environment', () => {
+  // A workspace on the person's own GitHub repository needs the Kortix GitHub
+  // App on its owner, which only an organization owner can install: a new
+  // workspace always gets a Kortix-hosted repository (KRTX-5336).
+  test('a new workspace lives in a repository Kortix hosts, never in the person\'s GitHub repository', () => {
     const guide = setupGuide();
-    // Where Kortix lives: this repository for one repository or a monorepo, a new one for several.
-    expect(guide).toContain('a) this repository (recommended for one repository or a monorepo)');
-    expect(guide).toContain('b) a new repository Kortix hosts (recommended for a product over');
+    expect(guide).toContain('Kortix lives in a new repository that Kortix hosts, never in the person\'s\nGitHub repository.');
+    expect(guide).toContain('\`../<repo>-kortix\` with \`git init\` and no \`origin\` remote');
+    expect(guide).toContain('kortix templates add <id> --repo <owner/repo> --branch <default branch>');
+    expect(guide).toContain('no GitHub App install');
+    // No question offers the person's repository any more.
+    expect(guide).not.toContain('where Kortix lives');
+    expect(guide).not.toContain('a) this repository');
+    expect(guide).not.toContain('In this repository, \`ship\` links the workspace');
+  });
+
+  test('a workspace that exists already on the person\'s repository keeps its setup there', () => {
+    const guide = setupGuide();
+    expect(setupPrompt({ repository: 'acme/app', branch: 'main' })).toContain('it reads kortix.yaml from acme/app on main. Push the setup there.');
+    expect(guide).toContain('**The one exception: the workspace exists already.**');
+    expect(guide).toContain('push the setup there and create no other');
     expect(guide).toContain('skills: { <name>: .claude/skills/<name> }');
     expect(guide).toContain('agents.<name>.prompt_file: .claude/agents/<name>.md');
+  });
+
+  test('the guide connects every app and proves the dev environment', () => {
+    const guide = setupGuide();
     // Every app found, not only the ones a loop calls.
     expect(guide).toContain('whether a loop calls it or not');
     expect(guide).toContain('"Anything missing?"');

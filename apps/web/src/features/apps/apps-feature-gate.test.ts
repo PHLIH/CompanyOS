@@ -93,6 +93,8 @@ for (const [name, experimental] of [
     // Flags come from the bare project row (`useFeatureFlag`).
     queryClient.setQueryData(qk.project.summary(projectId), { project_id: projectId, experimental });
     queryClient.setQueryData(qk.project.apps(projectId), []);
+    // The page also lists artifacts: none here.
+    queryClient.setQueryData(qk.project.artifactList(projectId, JSON.stringify({ scope: 'all', limit: 200 })), []);
     const host = win.document.createElement('div');
     win.document.body.append(host);
     const root = createRoot(host as unknown as Element);
@@ -164,8 +166,7 @@ test('the Apps header is the capability tab bar, not a settings masthead', () =>
     uiSourcePath('internal/layout/project-page-header.tsx'),
     'utf8',
   );
-  const BAR = 'relative flex shrink-0 items-center gap-1 border-b px-2';
-  expect(header).toContain(`kx-titlebar-row kx-capability-titlebar ${BAR}`);
+  expect(header).toContain('export const PROJECT_PAGE_HEADER_CLASS');
   expect(view).toContain('<ProjectPageHeader');
 
   // `CustomizeSectionWrapper` is the settings-section shell: an 80px centred

@@ -19,7 +19,7 @@
 // ordinary folder. An artifact rooted there is viewed only
 // by them, whatever its sharing, and is never `project` or `public`.
 import { assertDriveFilesFit, assertDriveWriteFits, forgetDriveUsage } from '../drives/limits';
-import { artifacts, projectSessions } from '@kortix/db';
+import { artifactFolders, artifacts, projectSessions } from '@kortix/db';
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { config } from '../config';
 import { signStableChannelState } from '../channels/core/signed-state';
@@ -43,6 +43,7 @@ import {
 import {
   type DriveVolume,
   DriveStorageError,
+  isKortixInternalPath,
   listVolumeCommits,
   listVolumeFiles,
   readVolumeFile,
@@ -50,12 +51,12 @@ import {
   writeVolumeFile,
   writeVolumeFiles,
 } from '../drives/volumes';
-import { ARTIFACT_TYPE_KEYS, docTitle, htmlTitle, typeOfEntry, type ArtifactType } from './formats';
+import { ARTIFACT_TYPE_KEYS, docTitle, htmlTitle, kindFitsType, typeOfEntry, type ArtifactKind, type ArtifactType } from './formats';
 import { entrySaves } from './versions';
 export const ARTIFACT_VISIBILITIES = ['private', 'project', 'public'] as const;
 export type ArtifactVisibility = (typeof ARTIFACT_VISIBILITIES)[number];
 export type ArtifactRow = typeof artifacts.$inferSelect;
-export type { ArtifactType };
+export type { ArtifactKind, ArtifactType };
 
 export const MAX_FILE_BYTES = 16 * 1024 * 1024;
 export const MAX_PUBLISH_BYTES = 32 * 1024 * 1024;
@@ -148,6 +149,7 @@ export interface Author {
  * only: nothing derives access from it. Null clears a field.
  */
 export interface Binding {
+  folder_id?: string | null;
   space?: string | null;
   agent?: string | null;
 }
@@ -213,6 +215,15 @@ function refuseWiderThanChannel(folder: string | null, visibility: ArtifactVisib
   }
 }
 
+/** 400 kind_mismatch when `kind` does not go with `type`: doc only with a doc, the others only with html. */
+function refuseKindMismatch(kind: ArtifactKind | undefined | null, type: string): void {
+  if (kind && !kindFitsType(kind, type)) {
+    throw new ArtifactError(400, kind === 'doc'
+      ? 'kind doc is only for a doc (index.md)'
+      : `kind ${kind} is only for an html artifact (index.html)`, 'kind_mismatch');
+  }
+}
+
 function decodeFile(path: string, file: FileInput): Uint8Array<ArrayBuffer> {
   if (typeof file.content === 'string') return new Uint8Array(Buffer.from(file.content, 'utf8'));
   if (typeof file.content_base64 === 'string') return new Uint8Array(Buffer.from(file.content_base64, 'base64'));
@@ -265,14 +276,16 @@ async function exists(volume: DriveVolume, path: string): Promise<boolean> {
 export async function publishNew(
   scope: { accountId: string; projectId: string },
   author: Author,
-  input: { title?: string; description?: string | null; visibility?: ArtifactVisibility; files: Record<string, FileInput> } & Binding,
+  input: { title?: string; description?: string | null; visibility?: ArtifactVisibility; kind?: ArtifactKind; files: Record<string, FileInput> } & Binding,
   channelFolder: string | null = null,
 ): Promise<ArtifactRow> {
+  if (input.folder_id) await requireArtifactFolder(scope.projectId, input.folder_id);
   if (channelFolder) refuseWiderThanChannel(channelFolder, input.visibility);
   const files = encodeFiles(input.files);
   const entry = ENTRIES.find((e) => files.some((f) => f.rel === e));
   if (!entry) throw new ArtifactError(400, 'An artifact needs an index.md (a doc) or an index.html (a page)', 'missing_entry');
   const type = typeOfEntry(entry)!;
+  refuseKindMismatch(input.kind, type);
   const entryText = new TextDecoder().decode(files.find((f) => f.rel === entry)!.bytes);
   const title = input.title?.trim() || titleOf(type, entryText) || 'Untitled';
   const drive = await ensureProjectDrive(scope.accountId, scope.projectId);
@@ -289,14 +302,14 @@ export async function publishNew(
   });
   forgetDriveUsage(drive.platinumVolumeName);
   const binding = await bindingAtCreate(author, input);
-  const [row] = await db.insert(artifacts).values({
+  const row = await insertGalleryArtifact({
     projectId: scope.projectId, accountId: scope.accountId, driveId: drive.driveId,
-    root: written.root, entry, folder: true, title, type,
+    root: written.root, entry, folder: true, title, type, kind: input.kind ?? null,
     description: input.description ?? null, visibility: input.visibility ?? 'private',
-    createdByUserId: author.userId, createdBySessionId: author.sessionId,
+    createdByUserId: author.userId, createdBySessionId: author.sessionId, galleryFolderId: input.folder_id ?? null,
     ...binding,
-  }).returning();
-  return row!;
+  }, true);
+  return row;
 }
 
 /**
@@ -307,8 +320,9 @@ export async function share(
   scope: { accountId: string; projectId: string },
   author: Author,
   viewer: Viewer,
-  input: { path: string; title?: string; description?: string | null; visibility?: ArtifactVisibility } & Binding,
+  input: { path: string; title?: string; description?: string | null; visibility?: ArtifactVisibility; kind?: ArtifactKind } & Binding,
 ): Promise<ArtifactRow> {
+  if (input.folder_id) await requireArtifactFolder(scope.projectId, input.folder_id);
   const path = normalizeDrivePath(input.path);
   if (!path || path === '/') throw new ArtifactError(400, 'Name a file or a folder in Files', 'invalid_path');
   const drive = await ensureProjectDrive(scope.accountId, scope.projectId);
@@ -335,17 +349,17 @@ export async function share(
     refuseWiderThanChannel(await privateFolderOfRoot(scope.projectId, target.root), input.visibility);
   }
   const type = typeOfEntry(target.entry)!;
+  refuseKindMismatch(input.kind, type);
   const text = await (await readVolumeFile(driveVolume(drive), join(target.root, target.entry))).text();
   const binding = await bindingAtCreate(author, input);
-  const [row] = await db.insert(artifacts).values({
+  const row = await insertGalleryArtifact({
     projectId: scope.projectId, accountId: scope.accountId, driveId: drive.driveId,
-    root: target.root, entry: target.entry, folder: target.folder, type,
+    root: target.root, entry: target.entry, folder: target.folder, type, kind: input.kind ?? null,
     title: input.title?.trim() || titleOf(type, text) || target.entry,
     description: input.description ?? null, visibility: input.visibility ?? 'private',
-    createdByUserId: author.userId, createdBySessionId: author.sessionId,
+    createdByUserId: author.userId, createdBySessionId: author.sessionId, galleryFolderId: input.folder_id ?? null,
     ...binding,
-  }).onConflictDoNothing().returning();
-  if (!row) throw new ArtifactError(409, 'This path is already an artifact', 'already_shared');
+  });
   return row;
 }
 
@@ -378,8 +392,9 @@ export async function entryVersion(row: ArtifactRow, at?: string): Promise<strin
  */
 export async function publishChanges(
   row: ArtifactRow,
-  input: { title?: string; description?: string | null; files: Record<string, FileInput>; base_version?: string },
+  input: { title?: string; description?: string | null; kind?: ArtifactKind; files: Record<string, FileInput>; base_version?: string },
 ): Promise<ArtifactRow> {
+  refuseKindMismatch(input.kind, row.type);
   const drive = await driveOf(row);
   const files = encodeFiles(input.files).map((f) => ({ ...f, rel: row.folder ? f.rel : f.rel === 'index.md' || f.rel === 'index.html' ? row.entry : f.rel }));
   if (!row.folder && files.some((f) => f.rel !== row.entry)) throw new ArtifactError(400, `This artifact is one file: publish only ${row.entry}`, 'single_file');
@@ -413,6 +428,7 @@ export async function publishChanges(
       updatedAt: new Date(),
       ...(title ? { title } : {}),
       ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.kind ? { kind: input.kind } : {}),
     }).where(eq(artifacts.artifactId, row.artifactId)).returning();
     return updated!;
   });
@@ -473,7 +489,7 @@ export async function listFiles(row: ArtifactRow, at?: string): Promise<Array<{ 
     }
     const prefix = row.root === '/' ? '/' : `${row.root}/`;
     return (await listVolumeFiles(volume, row.root, true, undefined, at))
-      .filter((e) => e.type === 'file')
+      .filter((e) => e.type === 'file' && !isKortixInternalPath(e.path))
       .map((e) => ({ path: e.path.slice(prefix.length), size: e.size, content_type: contentTypeFor(e.path) }))
       .sort((a, b) => a.path.localeCompare(b.path));
   }, () => []);
@@ -504,7 +520,7 @@ export type ListScope = 'all' | 'mine' | 'shared' | 'pinned';
 export async function listArtifacts(
   projectId: string,
   viewer: Pick<Viewer, 'userId' | 'privateFolders' | 'allPrivateFolders'>,
-  opts: { scope: ListScope; type?: string; q?: string; limit: number; space?: string; agents?: string[]; unbound?: boolean },
+  opts: { scope: ListScope; type?: string; q?: string; limit: number; space?: string; agents?: string[]; unbound?: boolean; folder_id?: string },
 ) {
   const userId = viewer.userId;
   const visible = sql`(${artifacts.visibility} <> 'private' or ${artifacts.createdByUserId} = ${userId} or ${userId}::uuid = any(${artifacts.sharedWithUserIds}))`;
@@ -524,6 +540,7 @@ export async function listArtifacts(
   } else if (opts.agents?.length) {
     filters.push(inArray(artifacts.agent, opts.agents));
   }
+  if (opts.folder_id) filters.push(opts.folder_id === 'root' ? isNull(artifacts.galleryFolderId) : eq(artifacts.galleryFolderId, opts.folder_id));
   if (opts.unbound) filters.push(isNull(artifacts.space), isNull(artifacts.agent));
   if (opts.scope === 'mine') filters.push(eq(artifacts.createdByUserId, userId));
   if (opts.scope === 'shared') filters.push(sql`${artifacts.createdByUserId} <> ${userId}`);
@@ -547,16 +564,19 @@ export function canManage(row: ArtifactRow, viewer: Viewer): boolean {
 
 export async function updateArtifactMeta(
   row: ArtifactRow,
-  patch: { title?: string; description?: string | null; visibility?: ArtifactVisibility; shared_with_user_ids?: string[] } & Binding,
+  patch: { title?: string; description?: string | null; visibility?: ArtifactVisibility; kind?: ArtifactKind; shared_with_user_ids?: string[] } & Binding,
 ): Promise<ArtifactRow> {
+  refuseKindMismatch(patch.kind, row.type);
   if (patch.visibility && patch.visibility !== 'private') refuseWiderThanChannel(await artifactPrivateFolder(row), patch.visibility);
   const meta = {
     ...(patch.title?.trim() ? { title: patch.title.trim() } : {}),
     ...(patch.description !== undefined ? { description: patch.description } : {}),
     ...(patch.visibility ? { visibility: patch.visibility } : {}),
+    ...(patch.kind ? { kind: patch.kind } : {}),
     ...(patch.shared_with_user_ids ? { sharedWithUserIds: [...new Set(patch.shared_with_user_ids)] } : {}),
   };
   const binding = {
+    ...(patch.folder_id !== undefined ? { galleryFolderId: patch.folder_id } : {}),
     ...(patch.space !== undefined ? { space: patch.space } : {}),
     ...(patch.agent !== undefined ? { agent: patch.agent } : {}),
   };
@@ -564,13 +584,19 @@ export async function updateArtifactMeta(
   // it "updated" (the gallery sorts by updated_at). An empty patch still
   // writes updatedAt, so the statement always sets a column.
   const touched = Object.keys(meta).length > 0 || Object.keys(binding).length === 0;
-  const [updated] = await db.update(artifacts).set({
-    ...binding,
-    ...meta,
-    ...(touched ? { updatedAt: new Date() } : {}),
-  }).where(eq(artifacts.artifactId, row.artifactId)).returning();
-  if (!updated) throw new ArtifactError(404, 'Artifact not found', 'not_found');
-  return updated;
+  return db.transaction(async tx => {
+    if (patch.folder_id) {
+      const [folder] = await tx.select().from(artifactFolders).where(and(eq(artifactFolders.projectId, row.projectId), eq(artifactFolders.folderId, patch.folder_id))).for('key share');
+      if (!folder) throw new ArtifactError(404, 'Folder not found', 'folder_not_found');
+    }
+    const [updated] = await tx.update(artifacts).set({
+      ...binding,
+      ...meta,
+      ...(touched ? { updatedAt: new Date() } : {}),
+    }).where(eq(artifacts.artifactId, row.artifactId)).returning();
+    if (!updated) throw new ArtifactError(404, 'Artifact not found', 'not_found');
+    return updated;
+  });
 }
 
 export async function setPinned(row: ArtifactRow, userId: string, pinned: boolean): Promise<ArtifactRow> {
@@ -589,4 +615,28 @@ export async function unshare(row: ArtifactRow): Promise<void> {
 
 export function isArtifactType(value: string): value is ArtifactType {
   return (ARTIFACT_TYPE_KEYS as readonly string[]).includes(value);
+}
+
+/** The destination must belong to the artifact's workspace. */
+export async function requireArtifactFolder(projectId: string, folderId: string) {
+  const [folder] = await db.select().from(artifactFolders).where(and(eq(artifactFolders.projectId, projectId), eq(artifactFolders.folderId, folderId))).limit(1);
+  if (!folder) throw new ArtifactError(404, 'Folder not found', 'folder_not_found');
+  return folder;
+}
+
+/** Hold the destination through the membership write. A publish already wrote Files,
+ * so a concurrently deleted destination sends that completed artifact to the root. */
+async function insertGalleryArtifact(values: typeof artifacts.$inferInsert, publishAtRoot = false): Promise<ArtifactRow> {
+  return db.transaction(async tx => {
+    if (values.galleryFolderId) {
+      const [folder] = await tx.select().from(artifactFolders).where(and(eq(artifactFolders.projectId, values.projectId), eq(artifactFolders.folderId, values.galleryFolderId))).for('key share');
+      if (!folder) {
+        if (!publishAtRoot) throw new ArtifactError(404, 'Folder not found', 'folder_not_found');
+        values = { ...values, galleryFolderId: null };
+      }
+    }
+    const [row] = await tx.insert(artifacts).values(values).onConflictDoNothing().returning();
+    if (!row) throw new ArtifactError(409, 'This path is already an artifact', 'already_shared');
+    return row;
+  });
 }

@@ -1,6 +1,6 @@
 import { connectors, projectSecrets, projectSecretTombstones } from '@kortix/db';
 import type { Database } from '@kortix/db';
-import { and, desc, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, ne, or } from 'drizzle-orm';
 import { isGatewayManagedEnv } from '../llm-gateway/sandbox-credentials';
 import {
   type SecretConsumer,
@@ -85,9 +85,26 @@ export async function writeSharedProjectSecret(input: {
         rotatedAt: now,
         updatedAt: now,
       },
+      // A website login keeps its `{ username, password }` shape: a plain
+      // value never overwrites it (`browser-logins.ts`). The intake refuses
+      // that case with a 409 before it gets here. Locked App-only credentials
+      // likewise cannot be rotated or reclassified by a generic value write.
+      setWhere: and(notBrowserLogin(), or(
+        ne(projectSecrets.strategy, 'runtime'),
+        isNull(projectSecrets.consumer),
+        ne(projectSecrets.consumer, 'connector'),
+        eq(projectSecrets.strategyLocked, false),
+      )),
     })
     .returning({ secretId: projectSecrets.secretId });
-  return row!.secretId;
+  if (!row) throw new Error(`${identifier} is a protected credential; a plain value cannot replace it`);
+  return row.secretId;
+}
+
+/** Rows that are not website logins. A login's value is JSON with a password
+ *  in it: only the browser consumer reads it, never a generic secret map. */
+function notBrowserLogin() {
+  return or(isNull(projectSecrets.consumer), ne(projectSecrets.consumer, 'browser'));
 }
 
 /** A deletion older than the longest setup-link TTL (MAX_TTL_MINUTES in
@@ -158,7 +175,29 @@ export async function projectSecretsDeletedSince(
   return rows.map((row) => row.name);
 }
 
-/** Lock a legacy runtime secret to the server-side connector boundary. */
+/**
+ * The identifiers among `identifiers` that name a website login (consumer
+ * `browser`). A connector may never bind one: its value is a person's password
+ * for one site, and a connector would send it to the connector's own host.
+ */
+export async function websiteLoginIdentifiers(projectId: string, identifiers: string[]): Promise<Set<string>> {
+  if (identifiers.length === 0) return new Set();
+  const rows = await db
+    .select({ identifier: projectSecrets.identifier })
+    .from(projectSecrets)
+    .where(
+      and(
+        eq(projectSecrets.projectId, projectId),
+        inArray(projectSecrets.identifier, identifiers),
+        isNull(projectSecrets.ownerUserId),
+        eq(projectSecrets.consumer, 'browser'),
+      ),
+    );
+  return new Set(rows.map((row) => row.identifier));
+}
+
+/** Lock a legacy runtime secret to the server-side connector boundary. A
+ *  website login is never rewritten: it stays the browser's alone. */
 export async function confineSharedProjectSecretToConnector(
   projectId: string,
   identifier: string,
@@ -177,6 +216,9 @@ export async function confineSharedProjectSecretToConnector(
         eq(projectSecrets.projectId, projectId),
         eq(projectSecrets.identifier, identifier),
         isNull(projectSecrets.ownerUserId),
+        notBrowserLogin(),
+        // A locked App-only bearer may never become connector-broker usable.
+        or(eq(projectSecrets.strategyLocked, false), isNull(projectSecrets.strategyLocked)),
       ),
     );
 }
@@ -205,10 +247,12 @@ export async function listProjectSecrets(projectId: string): Promise<Record<stri
         name: projectSecrets.name,
         valueEnc: projectSecrets.valueEnc,
         scope: projectSecrets.scope,
+        consumer: projectSecrets.consumer,
+        strategyLocked: projectSecrets.strategyLocked,
         updatedAt: projectSecrets.updatedAt,
       })
       .from(projectSecrets)
-      .where(and(eq(projectSecrets.projectId, projectId), isNull(projectSecrets.ownerUserId)))
+      .where(and(eq(projectSecrets.projectId, projectId), isNull(projectSecrets.ownerUserId), notBrowserLogin()))
       .orderBy(desc(projectSecrets.updatedAt)),
   });
 
@@ -218,7 +262,7 @@ export async function listProjectSecrets(projectId: string): Promise<Record<stri
     if (row.name.toUpperCase().startsWith('KORTIX_')) continue;
     // Connector credentials / Pipedream bindings are resolved server-side by the
     // Connector gateway — never injected into the sandbox env.
-    if (row.scope === 'connector') continue;
+    if (row.scope === 'connector' || (row.strategyLocked && row.consumer === 'connector')) continue;
     const canonical = row.identifier === row.name;
     if (row.name in env && winnerIsCanonical.has(row.name) && !canonical) continue;
     env[row.name] = decryptNamedProjectSecret(projectId, row.valueEnc, `Project secret ${row.identifier}`);
@@ -288,6 +332,8 @@ export async function listResolvedProjectSecrets(
       and(
         eq(projectSecrets.projectId, projectId),
         eq(projectSecrets.scope, 'runtime'),
+        // A website login never enters an env, an App or a capability list.
+        notBrowserLogin(),
         userId
           ? or(isNull(projectSecrets.ownerUserId), eq(projectSecrets.ownerUserId, userId))
           : isNull(projectSecrets.ownerUserId),
@@ -390,6 +436,8 @@ export async function materializeSecretDelivery(
   input: {
     sessionId: string | null;
     grantEnv: string[] | 'all' | undefined;
+    /** My Kortix: its `'all'` grant receives egress and broker rows (`resolveSecretDelivery`). */
+    unscopedGrantDeliversHandles?: boolean;
     mintHandleFor: SecretHandleMinter;
   },
 ): Promise<ResolvedProjectSecret[]> {
@@ -420,6 +468,7 @@ export async function materializeSecretDelivery(
       sessionId: input.sessionId,
       agentGrantEnv: input.grantEnv ?? null,
       sessionAllowlist: null,
+      unscopedGrantDeliversHandles: input.unscopedGrantDeliversHandles,
     });
     const consumer =
       row.consumer ??
@@ -495,6 +544,8 @@ export async function listProjectSecretsSnapshotForUser(
   userId: string | null,
   grantEnv?: string[] | 'all',
   sessionId?: string | null,
+  /** My Kortix runs the session: its `'all'` grant receives egress and broker rows. */
+  opts: { unscopedGrantDeliversHandles?: boolean } = {},
 ): Promise<{
   env: Record<string, string>;
   names: string[];
@@ -529,6 +580,7 @@ export async function listProjectSecretsSnapshotForUser(
   const delivered = await materializeSecretDelivery(selected, env, {
     sessionId: sessionId ?? null,
     grantEnv,
+    unscopedGrantDeliversHandles: opts.unscopedGrantDeliversHandles,
     mintHandleFor: async (row) => {
       if (!sessionId) throw new Error('Secret handle delivery requires a session');
       return mintSessionSecretHandle(projectId, sessionId, row);
@@ -544,6 +596,7 @@ export async function listProjectSecretsSnapshotForUser(
   const capabilities = buildSecretCapabilities(delivered, {
     grantEnv,
     sessionId: sessionId ?? null,
+    unscopedGrantDeliversHandles: opts.unscopedGrantDeliversHandles,
   });
   return {
     env,

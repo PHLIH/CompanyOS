@@ -62,18 +62,10 @@ export function setupSteps({
 }
 
 /**
- * The open steps this viewer can finish: a secret needs secret write; a
- * connector sign-in and Slack need connector write (the Slack install route
- * checks `project.connector.write`). The home banner counts these.
+ * The required open steps this viewer can finish. Installed connectors are optional.
+ * A required secret needs secret write; Slack needs connector write.
+ * Task-requested connector sign-ins live in the session transcript instead.
  */
 export function openStepsFor(steps: SetupStep[], can: { connect: boolean; setSecrets: boolean }): SetupStep[] {
-  return steps.filter((step) => !step.done && (step.kind === 'secret' ? can.setSecrets : can.connect));
-}
-
-/**
- * A dismissed banner stays hidden until a step opens that was not open when
- * the viewer dismissed it, for example a connector a later setup added.
- */
-export function setupBannerDismissed(open: SetupStep[], dismissedIds: readonly string[] | null): boolean {
-  return dismissedIds !== null && open.every((step) => dismissedIds.includes(step.id));
+  return steps.filter((step) => !step.done && step.kind !== 'connector' && (step.kind === 'secret' ? can.setSecrets : can.connect));
 }

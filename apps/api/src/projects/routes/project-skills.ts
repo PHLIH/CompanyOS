@@ -1,3 +1,5 @@
+import { ManifestWriteRefusedError } from '../manifest-io';
+import { configCommitMessage } from '../lib/config-commit-message';
 // POST /v1/projects/:projectId/skills — create a skill on the default branch.
 //
 // The Skills catalog's "New" control has two ways in: a configure chat session
@@ -146,11 +148,12 @@ export function registerProjectSkillsRoutes(): void {
         files: writes.files, deletes: [...plan.deletes, ...writes.deletes], alsoExpect: writes.alsoExpect,
         branch: project.defaultBranch, expectedCommit: commit,
         expectedFileRevision: { path: manifest.path || loaded.row.manifestPath || 'kortix.yaml', sha: manifest.revision, candidatePaths: manifest.candidatePaths },
-        message: `chore: remove project skill ${body.data.folder}`,
+        message: configCommitMessage(`chore: remove project skill ${body.data.folder}`),
       });
       invalidateProjectResourceConfig(projectId);
       return c.json({ ok: true as const, commitSha: result.commitSha, removed: plan.deletes }, 200);
     } catch (error) {
+      if (error instanceof ManifestWriteRefusedError) throw error;
       if (error instanceof GitFileRevisionConflictError || isRemotePushPolicyRejection(error)) {
         return c.json({ error: error.message }, 409);
       }
@@ -279,10 +282,11 @@ export function registerProjectSkillsRoutes(): void {
           sha: manifest.revision ?? null,
           candidatePaths: manifest.candidatePaths,
         },
-        message,
+        message: configCommitMessage(message),
       });
       invalidateProjectResourceConfig(projectId);
     } catch (err) {
+      if (err instanceof ManifestWriteRefusedError) throw err;
       if (err instanceof GitFileRevisionConflictError) {
         return c.json({ error: err.message }, 409);
       }

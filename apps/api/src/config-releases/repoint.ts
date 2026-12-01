@@ -85,6 +85,8 @@ export async function repointSessionAgentToDeclaredDefault(
     return false;
   }
   if (updated.length === 0) return false;
+  // The new agent may run in another environment: its box takes that environment's network.
+  void import('../projects/surface').then(({ applySessionNetworkPolicy }) => applySessionNetworkPolicy(subject.sessionId, 'agent-repoint'));
 
   await recordAuditEvent({
     accountId: subject.accountId,

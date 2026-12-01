@@ -130,6 +130,7 @@ import {
   EmailInboxHome,
   EmailSenderPolicyDialog,
 } from '../connectors/detail/email-inboxes';
+import { ChannelDeliveryFailure } from './component/channel-delivery-failure';
 import { credentialWriteTarget, oauth2DiscoveryConnectionKey } from './connector-credential-target';
 import {
   buildOAuth2ApplicationInput,
@@ -176,7 +177,7 @@ function SaveBar({
   const tI18nHardcoded = useTranslations('hardcodedUi');
   if (!dirty) return null;
   return (
-    <div className="border-border/60 mt-5 flex items-center justify-end gap-2 border-t pt-4">
+    <div className="border-border mt-5 flex items-center justify-end gap-2 border-t pt-4">
       <span className="text-muted-foreground mr-auto flex items-center gap-1.5 text-xs">
         <span className="bg-kortix-orange size-1.5 rounded-full" />
         {tI18nHardcoded.raw(
@@ -208,7 +209,7 @@ function CodeSnippet({
   return (
     <div
       className={cn(
-        'border-border/60 bg-card flex w-full overflow-x-auto rounded-md border',
+        'border-border bg-card flex w-full overflow-x-auto rounded-md border',
         className,
       )}
     >
@@ -739,6 +740,10 @@ export function ConnectionsList({
           ? [
               inbox.email !== connection.label ? <span key="address">{inbox.email}</span> : null,
               <EmailInboxHome key="home" inbox={inbox} />,
+              // Its emails start no session until the cause is fixed: say so on the row.
+              inbox.delivery?.failing_since ? (
+                <ChannelDeliveryFailure key="delivery" outcome={inbox.delivery} unit="email" />
+              ) : null,
             ]
           : undefined
       }
@@ -1366,7 +1371,7 @@ export function SlackConnectForm({
           <div
             className={cn(
               'space-y-5',
-              !customOnly && 'border-border/60 bg-card rounded-md border p-4',
+              !customOnly && 'border-border bg-card rounded-md border p-4',
             )}
           >
             {!customOnly && (
@@ -1439,7 +1444,7 @@ export function SlackConnectForm({
                   tI18nComplete.raw('text2cf7a6e21f7e'),
                 ].map((step, index) => (
                   <li key={step} className="text-muted-foreground flex gap-2 text-xs">
-                    <span className="border-border/60 bg-muted/40 text-foreground flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs font-medium">
+                    <span className="border-border bg-muted/40 text-foreground flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs font-medium">
                       {index + 1}
                     </span>
                     <span className="pt-0.5">{step}</span>
@@ -1631,7 +1636,7 @@ export function ConnectionSection({
             {connector.authorizationStrategy === 'project' &&
               connector.authSecret &&
               onSetCredential && (
-                <div className="border-border/60 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t pt-4">
                   <div className="min-w-0">
                     <p className="text-sm font-medium">
                       {tI18nHardcoded.raw('i18nComplete.textb1c42b3ce118')}
@@ -2381,7 +2386,7 @@ export function CustomConnectorForm({
               )}
             </BannerAlertDescription></BannerAlert>
           )}
-          <div className="border-border/60 flex justify-end border-t pt-5">
+          <div className="border-border flex justify-end border-t pt-5">
             <Button
               type="submit"
               size="sm"
@@ -2818,7 +2823,7 @@ export function SetCredentialModal({
           </div>
         ) : plan.kind === 'client_id_required' ? (
           <BannerAlert variant="default" ><BannerAlertTitle>{tI18nHardcoded.raw('i18nComplete.textcb7c06207756')}</BannerAlertTitle><BannerAlertDescription>
-            {tI18nHardcoded.raw('i18nComplete.text0dbb23e7febb')}
+            {plan.reason ?? tI18nHardcoded.raw('i18nComplete.text0dbb23e7febb')}
           </BannerAlertDescription></BannerAlert>
         ) : plan.kind === 'manual' && !manualSetup ? (
           <BannerAlert variant="default" ><BannerAlertTitle>{tI18nHardcoded.raw('i18nComplete.texteb99bb9a22f3')}</BannerAlertTitle><BannerAlertDescription>

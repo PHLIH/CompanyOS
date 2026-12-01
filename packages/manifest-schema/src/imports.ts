@@ -6,10 +6,11 @@
  *       - software-factory.yaml      # a single file
  *
  * An imported file declares only the COLLECTIONS — `triggers`, `connectors`,
- * `agents`, `apps`, `tools`, `skills`, `commands`, `extensions` — and may itself
- * carry `imports:` (nesting). Everything else (`default_agent`, `project`,
- * `sandbox`, `env`, …) stays in the root file, so there is exactly one place that answers
- * "which agent is the default" or "which image boots".
+ * `agents`, `environments`, `apps`, `tools`, `skills`, `commands`, `extensions` —
+ * and may itself carry `imports:` (nesting). Everything else (`default_agent`,
+ * `default_environment`, `project`, `env`, …) stays in the root file, so there is
+ * exactly one place that answers "which agent is the default" or "which
+ * environment an agent that names none runs in".
  *
  * The rules, all of them:
  *   - Paths are repository-relative. No `..`, no absolute paths, no globs.
@@ -34,7 +35,7 @@ export const MANIFEST_IMPORTS_KEY = 'imports';
 /** List collections; entries are identified by `slug`. */
 export const IMPORTABLE_LIST_KEYS = ['triggers', 'connectors'] as const;
 /** Map collections; entries are identified by their key. */
-export const IMPORTABLE_MAP_KEYS = ['agents', 'apps', 'tools', 'skills', 'commands', 'extensions'] as const;
+export const IMPORTABLE_MAP_KEYS = ['agents', 'environments', 'apps', 'tools', 'skills', 'commands', 'extensions'] as const;
 
 export type ImportableKey =
   | (typeof IMPORTABLE_LIST_KEYS)[number]

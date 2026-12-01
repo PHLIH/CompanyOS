@@ -86,7 +86,7 @@ export function ProjectArtifactsNavItem({ projectId }: { projectId: string }) {
         </span>
         {t('artifacts')}
       </ProjectNavRow>
-      <NavHoverCardContent {...card.contentProps}>
+      <NavHoverCardContent {...card.contentProps} className="w-80">
         {showSearch ? (
           <div className="border-border border-b p-1">
             <InputGroupSearch>
@@ -129,7 +129,7 @@ export function ProjectArtifactsNavItem({ projectId }: { projectId: string }) {
 
 /** One artifact: its type glyph and its title. */
 /** The desktop tab strip is mounted (apps/web/src/features/desktop-tabs/desktop-tabs-gate.tsx). */
-function desktopTabsMounted(): boolean {
+export function desktopTabsMounted(): boolean {
   return typeof document !== 'undefined' && document.documentElement.hasAttribute('data-kx-desktop-tabs-mounted');
 }
 

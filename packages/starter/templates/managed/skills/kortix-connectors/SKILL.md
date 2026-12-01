@@ -45,9 +45,11 @@ audits it. The sandbox carries only `KORTIX_TOKEN`.
    A trigger or automation runs only on that shared account: for one, mint
    the `--owner workspace` link (tool: `for_trigger=true`) and only that one.
    Never post a private link first and a shared one after it.
-   You act with your person's rights: it works when they may manage the
-   workspace's connections (an owner, admin or manager) and your grant
-   includes it. A refusal names the missing permission and who holds it.
+   Every member may connect their own account. A shared one
+   (`--owner workspace`) needs `workspace.connector.connections.manage`: a
+   declared agent holds it through its `kortix_permissions`, My Kortix through
+   its person's role (an owner, admin or manager). A refusal names the missing
+   permission and who holds it.
 3. **Pick the account** (see `<accounts>`). With 2 or more accounts, pass
    `--account "<label>"`.
 4. **Read the action before calling it.** `kortix connectors show <slug>.<action>`
@@ -85,6 +87,20 @@ Every time you call a profile you have not listed accounts for:
    with `kortix connectors accounts <slug> --default <label>`.
 
 Report which account ran when it could matter: read the result's `account`.
+
+**Which agents can call a profile** is two gates, and both must pass: the
+agent's grant (`connectors:` in kortix.yaml) and an account the agent may use.
+A shared account limited to named agents
+(`kortix connectors connections share <connection-id> --agent <name>`) refuses
+every other agent, so a grant alone does not mean the agent can call.
+`kortix connectors agents <slug>` answers both. Per agent (`--json`):
+`may_use` (granted, and a shared account allows it), `can_call` (it can call
+now) and `blocked_by` (`not_granted`, `no_account`, `not_signed_in`,
+`policy_set_missing`). Per shared account: `allowed_agents`. Answer "who can
+use X" from `may_use` and `can_call`, never from `granted` alone, and say
+when the only allowed account still needs a sign-in. A private account
+reaches an agent only in its owner's private sessions: it is counted in
+`private_accounts`, never credited to an agent.
 
 ```sh
 $ kortix connectors accounts gmail
@@ -221,7 +237,7 @@ connectors:
       read_only:
         description: Read and search, never send
         policies:
-          - match: send_*
+          - match: /^(send_|reply_to_thread$|forward_message$)/   # every way Gmail sends
             action: block
 agents:
   support:
@@ -236,15 +252,24 @@ Each command commits `kortix.yaml` on the default branch and syncs:
 ```sh
 kortix connectors policy-sets gmail ls                                  # sets + the agents that use each
 kortix connectors policy-sets gmail create read_only --template read-only   # or ask-before-writes
-kortix connectors policy gmail --policy-set read_only set "send_*" block   # ls, set, rm, clear
+kortix connectors policy gmail --policy-set read_only set "/^(send_|reply_to_thread$|forward_message$)/" block   # ls, set, rm, clear
 kortix connectors policy gmail effective --policy-set read_only         # what each tool does now
 kortix connectors policy-sets gmail rename read_only readonly           # agents move with it
 kortix connectors policy-sets gmail rm readonly                         # refused while an agent uses it
 kortix agents scope support --policy-set gmail=read_only                # gmail=base removes the entry
-kortix connectors agents gmail                                          # who calls gmail, with which set
+kortix connectors agents gmail                                          # who can call gmail, through which account, with which set
 kortix connectors rules                                                 # every agent × every profile
 ```
 
+- **A rule about an action covers every tool that does it.** List the
+  profile's tools first (`kortix connectors catalog tools <app>` when no account
+  is signed in, else `policy <slug> effective`). Gmail sends through
+  `send_email`, `send_draft`, `reply_to_thread` and `forward_message`, so
+  `send_*` alone leaves replies and forwards free.
+- **A rule for everyone goes in the base rules** (`kortix connectors policy
+  <slug> set "<match>" ask`, no `--policy-set`). A rule set binds one agent
+  only: you, the person's own token and every other agent keep the base rules.
+- Say what a rule does only after `policy <slug> effective` shows it.
 - `--template read-only` blocks every tool that is not a read;
   `ask-before-writes` asks for them. Unknown-risk tools count as writes.
   Check the result with `policy <slug> effective`.
@@ -320,6 +345,16 @@ Build the rest while you wait. Recipes: `references/sdk.md`.
 - Use the CLI for one-off actions; `@kortix/sdk` for durable workflows and
   for App, backend and program code. Never use raw provider tokens.
 - Confirm irreversible work before a destructive call.
+- `rm --apply`, `add --apply`, `catalog install` and the `policy` and
+  `policy-sets` commands change `kortix.yaml` on the default branch at once,
+  with no change request. Run them only for what the human asked. To propose
+  a change for review, edit `kortix.yaml` in your clone and open a change
+  request; merging one that changes `connectors`, `policies` or `policy`
+  needs `workspace.connector.write`.
+- Never write a key, token or password into a file: code, `kortix.yaml`
+  (`headers:` included) or `.env`. Store it with `kortix secrets set` or
+  `kortix secrets request` (Credentials above). A change request whose commits
+  add one does not merge (`409 CR_SECRET_DETECTED`).
 </rules>
 
 </skill>

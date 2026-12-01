@@ -191,7 +191,9 @@ export function connectorDenialBody(
         hint:
           `Connector "${input.connector}" has a signed-in account, but it is not shared with ${audience}. ` +
           `Ask the account's owner (a workspace admin for a shared account) to share it with ${target} or the workspace ` +
-          `in Settings → Connectors → ${input.connector}, then retry. Do not start a new sign-in: it adds a duplicate account.`,
+          `in Settings → Connectors → ${input.connector}, then retry. An account shared only with specific people runs only ` +
+          `in a private session: a session shared with the workspace cannot use it unless it is shared with the session's agent. ` +
+          `Do not start a new sign-in: it adds a duplicate account.`,
       };
     }
     case 'account_required':

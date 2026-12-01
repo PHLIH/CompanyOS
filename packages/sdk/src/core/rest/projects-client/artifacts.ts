@@ -16,6 +16,13 @@ import { unwrap } from './shared';
 
 /** `doc`: a document Kortix styles and people edit in place. `html`: any page or bundle, served as written. */
 export type ArtifactType = 'doc' | 'html';
+/**
+ * What an artifact is, for the gallery: a finer label than `type`. `doc` goes
+ * only with type `doc`; `slides` (a deck), `sheet` (a spreadsheet-like table),
+ * `pdf` and `page` (any other page) only with `html`. The server answers 400
+ * `kind_mismatch` otherwise.
+ */
+export type ArtifactKind = 'slides' | 'sheet' | 'doc' | 'pdf' | 'page';
 export type ArtifactVisibility = 'private' | 'project' | 'public';
 export type ArtifactListScope = 'all' | 'mine' | 'shared' | 'pinned';
 
@@ -28,10 +35,17 @@ export interface ArtifactPerson {
 
 export interface Artifact {
   artifact_id: string;
+  /** Gallery folder only; does not change Files paths or access. */
+  folder_id?: string | null;
   project_id: string;
   title: string;
   description: string | null;
   type: ArtifactType;
+  /**
+   * The kind the publisher named, else derived by the server: `doc` for a doc,
+   * `pdf` for a .pdf entry, else `page`. Never null. Older servers omit it.
+   */
+  kind?: ArtifactKind;
   /** The shared path in Files: a folder, or a single file. */
   path: string;
   /** The page a reader opens: `index.md` / `index.html` in a folder, or the file's name. */
@@ -62,6 +76,7 @@ export interface Artifact {
 
 /** Where an artifact is grouped. Grouping only: it grants nothing. Null clears a field. */
 export interface ArtifactBindingInput {
+  folder_id?: string | null;
   /** A space slug. */
   space?: string | null;
   /** An agent name. Default on publish/share from a session: that session's agent. */
@@ -69,6 +84,8 @@ export interface ArtifactBindingInput {
 }
 
 export interface ListArtifactsOptions {
+  /** Omit for all folders; use root for unfiled artifacts. */
+  folder_id?: string;
   scope?: ArtifactListScope;
   type?: ArtifactType;
   q?: string;
@@ -127,6 +144,8 @@ export interface PublishArtifactInput extends ArtifactBindingInput {
   description?: string | null;
   /** Default private. */
   visibility?: ArtifactVisibility;
+  /** What it is. Default: derived (`doc` for index.md, else `page`). */
+  kind?: ArtifactKind;
   /** path → file. `index.md` makes a doc, `index.html` a page. Stored in your folder in Files. */
   files: Record<string, ArtifactFileInput>;
 }
@@ -137,11 +156,14 @@ export interface ShareArtifactPathInput extends ArtifactBindingInput {
   title?: string;
   description?: string | null;
   visibility?: ArtifactVisibility;
+  kind?: ArtifactKind;
 }
 
 export interface SaveArtifactInput {
   title?: string;
   description?: string | null;
+  /** Mark what it is now, e.g. `slides` once a page became a deck. Unset: unchanged. */
+  kind?: ArtifactKind;
   /** path → file, written into the artifact in Files. */
   files: Record<string, ArtifactFileInput>;
   /** The `entry_version` you edited; a newer save fails with 409 `version_conflict`. */
@@ -152,6 +174,8 @@ export interface UpdateArtifactInput extends ArtifactBindingInput {
   title?: string;
   description?: string | null;
   visibility?: ArtifactVisibility;
+  /** Unset: unchanged. */
+  kind?: ArtifactKind;
   /** People who may view a private artifact. Replaces the list. */
   shared_with_user_ids?: string[];
 }
@@ -277,4 +301,38 @@ export function parseArtifactUrl(url: string): { projectId: string | null; artif
   if (inProject) return { projectId: inProject[1]!.toLowerCase(), artifactId: inProject[2]!.toLowerCase() };
   const shared = ARTIFACT_PUBLIC.exec(path);
   return shared ? { projectId: null, artifactId: shared[1]!.toLowerCase() } : null;
+}
+
+/** A workspace-visible gallery folder. Membership never grants artifact access. */
+export interface ArtifactFolder {
+  folder_id: string;
+  project_id: string;
+  /** The folder this one sits in; null at the gallery root. */
+  parent_folder_id: string | null;
+  name: string;
+  icon: string | null;
+  icon_glyph: { name: string; color: string } | null;
+  can_manage: boolean;
+}
+
+export interface ArtifactFolderInput {
+  name: string;
+  /** Create inside, or move into, this folder; null moves it to the gallery root. */
+  parent_folder_id?: string | null;
+  icon?: string | null;
+  icon_glyph?: { name: string; color: string } | null;
+}
+
+export async function listArtifactFolders(projectId: string): Promise<ArtifactFolder[]> {
+  return unwrap(await backendApi.get<{ folders: ArtifactFolder[] }>(`${base(projectId)}/folders`)).folders;
+}
+export async function createArtifactFolder(projectId: string, input: ArtifactFolderInput): Promise<ArtifactFolder> {
+  return unwrap(await backendApi.post<ArtifactFolder>(`${base(projectId)}/folders`, input));
+}
+export async function updateArtifactFolder(projectId: string, folderId: string, input: Partial<ArtifactFolderInput>): Promise<ArtifactFolder> {
+  return unwrap(await backendApi.patch<ArtifactFolder>(`${base(projectId)}/folders/${encodeURIComponent(folderId)}`, input));
+}
+/** Removes the folder; its subfolders and artifacts move up one level. */
+export async function deleteArtifactFolder(projectId: string, folderId: string): Promise<void> {
+  unwrap(await backendApi.delete(`${base(projectId)}/folders/${encodeURIComponent(folderId)}`));
 }

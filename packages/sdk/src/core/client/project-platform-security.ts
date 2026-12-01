@@ -5,6 +5,8 @@ import type { DropFirst } from './binding-types';
 export function bindProjectPlatformSecurity(projectId: string) {
   return {
     channels: {
+      /** Each channel install's last delivery outcome and open failure streak. */
+      health: () => P.getChannelDeliveryHealth(projectId),
       slack: {
         installation: () => P.getSlackInstallation(projectId),
         connect: (input: Parameters<typeof P.connectSlack>[1]) => P.connectSlack(projectId, input),

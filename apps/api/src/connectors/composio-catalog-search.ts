@@ -313,6 +313,27 @@ export async function composioVisibleToolkits(
   return visibleCatalog(catalogClient);
 }
 
+/**
+ * A toolkit's logo from the cached, fully paged catalogue. The SDK's
+ * `toolkits.get()` stops at 1000 of ~2100 toolkits and has no cursor, so a
+ * toolkit past that page (`mobbin_mcp`) is found only here. Hidden toolkits are
+ * included: an installed connector keeps its logo. `null` when the slug is not
+ * listed or the catalogue is unavailable; never throws.
+ */
+export async function composioCatalogLogo(
+  slug: string,
+  catalogClient: ComposioCatalogClient = composioRestClient(),
+): Promise<string | null> {
+  const key = slug.trim().toLowerCase();
+  if (!key) return null;
+  try {
+    const catalog = await catalogSnapshot(catalogClient);
+    return catalog.find((item) => item.slug.toLowerCase() === key)?.meta.logo || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Test seam: replace the deployment's REST client; `null` restores the real one. */
 export function setComposioRestClientForTest(next: ComposioCatalogClient | null): void {
   client = next ?? undefined;

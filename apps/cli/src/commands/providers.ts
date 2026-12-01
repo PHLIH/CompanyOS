@@ -99,11 +99,15 @@ Subcommands:
                                     default: linked).
   custom ls [--json]                List custom OpenAI-compatible endpoints.
   custom set <id> --base-url <url> --model <model>[=<name>] [--model …]
-             [--name <name>] [--key-stdin]
+             [--import-models] [--name <name>] [--key-stdin]
                                     Create or replace an endpoint. --model
-                                    repeats; it replaces the model list.
-                                    --name defaults to <id>. --key-stdin
-                                    saves the API key read from stdin as
+                                    repeats; it replaces the model list
+                                    (at most 500). --import-models adds
+                                    every model the endpoint's GET /models
+                                    lists, read by Kortix with the saved
+                                    key; run it again to refresh. --name
+                                    defaults to <id>. --key-stdin saves
+                                    the API key read from stdin as
                                     CUSTOM_<ID>_API_KEY.
   custom rm <id>                    Remove the endpoint and its
                                     CUSTOM_<ID>_API_KEY secret.
@@ -280,7 +284,7 @@ export async function runProviders(argv: string[]): Promise<number> {
   let json = false;
   let catalog = false;
   let search: string | undefined;
-  let custom: CustomFlags = { models: [], keyStdin: false };
+  let custom: CustomFlags = { models: [], keyStdin: false, importModels: false };
   let tokenStdin = false;
   let claude: ClaudeFlags = { start: false, private: false };
   let label: string | undefined;
@@ -314,6 +318,7 @@ export async function runProviders(argv: string[]): Promise<number> {
         baseUrl: takeFlagValue(rest, ['--base-url']),
         models: takeFlagValues(rest, ['--model']),
         keyStdin: takeFlagBool(rest, ['--key-stdin']),
+        importModels: takeFlagBool(rest, ['--import-models']),
       };
     }
   } catch (err) {
@@ -1128,7 +1133,12 @@ async function deleteProviderKeys(ctx: ProjectCtx, keys: NamedAccount[]): Promis
 
 // ── custom OpenAI-compatible endpoints ────────────────────────────────────
 
-interface CustomFlags { name?: string; baseUrl?: string; models: string[]; keyStdin: boolean }
+interface CustomFlags { name?: string; baseUrl?: string; models: string[]; keyStdin: boolean; importModels: boolean }
+
+/** The key secret of a custom provider: `CUSTOM_<ID>_API_KEY` (the API's `customProviderSecretName`). */
+function customSecretName(id: string): string {
+  return `CUSTOM_${id.toUpperCase().replace(/-/g, '_')}_API_KEY`;
+}
 
 /** `--model id=Name` → `{ id, name }`; a bare id names itself. */
 export function parseCustomModel(value: string): { id: string; name: string } {
@@ -1153,7 +1163,9 @@ async function providersCustom(
   if (!id) return missing('a custom provider id');
   if (action !== 'set') return customRm(id, opts);
   if (!flags.baseUrl) return fail('Pass --base-url <url> (the OpenAI-compatible API root, e.g. https://host/v1).');
-  if (flags.models.length === 0) return fail('Pass at least one --model <model>[=<name>].');
+  if (flags.models.length === 0 && !flags.importModels) {
+    return fail('Pass at least one --model <model>[=<name>], or --import-models.');
+  }
 
   let key: string | undefined;
   if (flags.keyStdin) {
@@ -1165,22 +1177,24 @@ async function providersCustom(
   const base = `/workspaces/${ctx.projectId}/custom-providers`;
   let provider: CustomLlmProvider;
   try {
-    provider = await ctx.client.put<CustomLlmProvider>(`${base}/${encodeURIComponent(id)}`, {
-      name: flags.name ?? id,
-      base_url: flags.baseUrl,
-      models: flags.models.map(parseCustomModel),
-    });
     if (key) {
       // The same write the web Custom form makes: the gateway spends the key,
-      // the sandbox never sees it.
+      // the sandbox never sees it. Saved before the endpoint: the save reads
+      // the endpoint's `GET /models` with it.
       await ctx.client.post<ProjectSecret>(`/workspaces/${ctx.projectId}/secrets`, {
-        name: provider.secret_name,
+        name: customSecretName(id),
         value: key,
         strategy: 'broker',
         consumer: 'llm_gateway',
       });
-      provider = { ...provider, has_key: true };
     }
+    provider = await ctx.client.put<CustomLlmProvider>(`${base}/${encodeURIComponent(id)}`, {
+      name: flags.name ?? id,
+      base_url: flags.baseUrl,
+      models: flags.models.map(parseCustomModel),
+      ...(flags.importModels ? { import_models: true } : {}),
+    });
+    if (key) provider = { ...provider, has_key: true };
   } catch (err) {
     return surfaceApiError(err);
   }

@@ -98,6 +98,8 @@ export interface ProjectSecret {
     | 'git_proxy'
     | 'http_broker'
     | 'network'
+    /** A website login the sandbox browser types (`kortix secrets logins`). */
+    | 'browser'
     | null;
   /** Whether the selected delivery path is usable. */
   delivery_status?: 'available' | 'unavailable' | 'disabled';
@@ -114,6 +116,9 @@ export interface ProjectSecret {
   }>;
   /** False when the value is shared with specific people and the caller is not one of them. */
   usable?: boolean;
+  /** Read from a session: why that session does not receive this secret
+   *  (`agent_grant_unscoped`: an egress or broker secret needs a grant that names it). */
+  withheld_reason?: 'agent_grant_unscoped' | 'agent_grant_excludes' | 'denied' | null;
   /** Can the server decrypt the shared value? Absent when none is set, and on older servers. */
   status?: 'ok' | 'undecryptable';
   /** The caller's own override; `status` says whether the server can decrypt it. */
@@ -425,6 +430,8 @@ export interface TriggerRun {
 export interface TriggerRunList {
   runs: TriggerRun[];
   next_cursor: string | null;
+  /** Runs left out because the caller may not open their session. An older API omits it. */
+  hidden_count?: number;
 }
 
 // ── Change Requests ───────────────────────────────────────────────────────

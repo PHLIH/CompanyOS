@@ -150,7 +150,7 @@ async function writeEventsFile(place: { drive: DriveRow; folder: string } | null
 /** The owner as the watcher reads them: their name and the exact `@` token that mentions them. */
 async function ownerName(userId: string): Promise<string> {
   const who = (await resolveUserIdentities([userId])).get(userId);
-  const name = who?.displayName?.trim() || who?.email?.split('@')[0] || 'the space owner';
+  const name = who?.displayName?.trim() || who?.email?.split('@')[0] || 'the channel owner';
   const token = await mentionOf(userId);
   return token ? `${name} (mention them as ${token})` : name;
 }
@@ -205,7 +205,7 @@ export async function recordOverdueAsks(candidates: readonly WatchCandidate[], n
       const thread = threads.get(ask.surface_session_id);
       if (!thread || !watched.has(thread.spaceId)) continue;
       const line = eventLine({ kind: 'ask_overdue', threadId: ask.surface_session_id, title: thread.title, ask: ask.title, askedAt: new Date(ask.asked_at) }, now);
-      if (await recordSpaceEvent({ spaceId: thread.spaceId, kind: 'ask_overdue', line, dedupeKey: `ask:${ask.id}`, urgent: true })) written += 1;
+      if (await recordSpaceEvent({ projectId, spaceId: thread.spaceId, kind: 'ask_overdue', line, dedupeKey: `ask:${ask.id}`, urgent: true })) written += 1;
     }
   }
   return written;

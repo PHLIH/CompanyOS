@@ -1,6 +1,7 @@
 'use client';
 
 import { attachmentMime } from '../../internal/lib/attachment-mime';
+import { appendDriveRefs, keptDriveRefs } from '../../internal/lib/project-preamble';
 import { AttachmentPreview } from './attachment-preview';
 import { getFileCategory } from '../../files/viewer/preview-policy';
 import { uiRoutes } from '../../lib/routes';
@@ -1164,6 +1165,8 @@ export function UserMessageBubble({
           <div
             ref={textRef}
             id={textId}
+            // What the person wrote: a session replay hides it even where it matches our labels.
+            data-replay-content=""
             className={cn(
               'max-w-full min-w-0',
               !quoted && BUBBLE_TEXT,
@@ -1236,7 +1239,13 @@ export function UserMessageActions({
   rewindDisabled,
   deliveryStatus,
   toolbar = false,
+  lead,
+  trail,
 }: {
+  /** In a row's toolbar: the host's actions before the row's own (the quick reactions). */
+  lead?: React.ReactNode;
+  /** In a row's toolbar: the host's actions after the row's own (copy the thread's link, More). */
+  trail?: React.ReactNode;
   /**
    * A message row (`TranscriptRowsContext`): the row's header shows the time,
    * so the buttons float in its toolbar and only the delivery status stays in
@@ -1266,7 +1275,7 @@ export function UserMessageActions({
   const hasMeta = timestamp !== null;
 
   // Nothing to say and nothing to do — don't leave an empty row behind.
-  if (!hasMeta && !copyText && !deliveryStatus) return null;
+  if (!hasMeta && !copyText && !deliveryStatus && !lead && !trail) return null;
 
   const buttons = copyText ? (
     <div className="flex shrink-0 items-center gap-0.5">
@@ -1282,7 +1291,7 @@ export function UserMessageActions({
             aria-label={tI18nComplete.raw('text673d6a594efa')}
             onClick={() => onRewind?.(messageId as string, rewindPromptText ?? '')}
           >
-            <PencilSimpleIcon weight="regular" className={cn('text-foreground', toolbar ? 'size-3.5' : 'size-4')} />
+            <PencilSimpleIcon weight="regular" className="text-foreground size-4" />
           </Button>
         </Hint>
       )}
@@ -1290,8 +1299,8 @@ export function UserMessageActions({
       <CopyButton
         code={copyText}
         size={toolbar ? 'md' : 'sm'}
-        // In a row's toolbar every glyph is 14px (`size-3.5`), the channel row's too.
-        className={toolbar ? 'focus-visible:ring-ring focus-visible:ring-2 [&_svg]:size-3.5!' : undefined}
+        // In a row's toolbar every glyph is 16px, the channel row's too.
+        className={toolbar ? 'focus-visible:ring-ring focus-visible:ring-2' : undefined}
         hintSide="top"
         label={tI18nComplete.raw('texte21f935f11d7')}
       />
@@ -1302,7 +1311,13 @@ export function UserMessageActions({
     return (
       <>
         {deliveryStatus}
-        {buttons ? <RowToolbar>{buttons}</RowToolbar> : null}
+        {buttons || lead || trail ? (
+          <RowToolbar>
+            {lead}
+            {buttons}
+            {trail}
+          </RowToolbar>
+        ) : null}
       </>
     );
   }
@@ -1531,7 +1546,10 @@ export function UserMessage({
   uploadStatus,
   pendingText,
   onOpenPastedContent,
+  rowActions,
 }: {
+  /** A channel thread's extra toolbar actions for this message, given its text (`TranscriptRows.messageActions`). */
+  rowActions?: (text: string) => { lead?: React.ReactNode; trail?: React.ReactNode } | undefined;
   /** The user message, as a session-log record. */
   message: SessionLogMessage;
   /** Who wrote this message, from the server's prompt record. */
@@ -1604,7 +1622,7 @@ export function UserMessage({
     () => parseProjectReferences(textAfterFiles),
     [textAfterFiles],
   );
-  const { cleanText: textAfterFileMentions, files: fileMentionRefs } = useMemo(
+  const { cleanText: textAfterFileMentions, files: fileMentionRefs, drives: driveMentionRefs } = useMemo(
     () => parseFileMentionReferences(textAfterProjects),
     [textAfterProjects],
   );
@@ -1759,9 +1777,12 @@ export function UserMessage({
   // a read-only turn shows no controls. The row itself still renders, because
   // the timestamp is meta, not a control, and should not vanish with them.
   const rows = useContext(TranscriptRowsContext) !== null;
+  const extra = rows ? rowActions?.(copyText) : undefined;
   const actions = (
     <UserMessageActions
       toolbar={rows}
+      lead={extra?.lead}
+      trail={extra?.trail}
       timestamp={Number.isFinite(createdAt) && createdAt > 0 ? createdAt : null}
       copyText={copyText && onRewind ? copyText : undefined}
       messageId={message.message_id}
@@ -1820,6 +1841,7 @@ export function UserMessage({
   }, [effectiveCommandInfo, message.blocks]);
 
   const sessionTitles = useMemo(() => sessionRefs.map((s) => s.title), [sessionRefs]);
+  const driveNames = useMemo(() => driveMentionRefs.map((d) => d.name), [driveMentionRefs]);
 
   // Build highlighted text segments — see `../thread/mention-segments.ts`. The walk
   // used to live inline here and in `optimistic-turn.tsx`, and the two copies
@@ -1831,10 +1853,11 @@ export function UserMessage({
           text: bodyText,
           sourceRefs,
           sessionTitles,
+          driveNames,
           agentNames,
         }),
       ),
-    [bodyText, sourceRefs, sessionTitles, agentNames],
+    [bodyText, sourceRefs, sessionTitles, driveNames, agentNames],
   );
 
   /**
@@ -1933,6 +1956,9 @@ export function UserMessage({
         // Static: an agent is named, not navigable. Same surface,
         // no press affordance it cannot honour.
         <MentionChip key={seg.key} kind="agent" label={seg.text.replace(/^@/, '')} />
+      ) : seg.type === 'drive' ? (
+        // Static: the file itself is in the attachment strip.
+        <MentionChip key={seg.key} kind="drive" label={seg.text.replace(/^@/, '')} />
       ) : (
         <span key={seg.key}>{seg.text}</span>
       ),
@@ -1940,7 +1966,7 @@ export function UserMessage({
 
   const renderRunSegments = (runText: string) =>
     renderSegments(
-      keyMentionSegments(buildMentionSegments({ text: runText, sessionTitles, agentNames })),
+      keyMentionSegments(buildMentionSegments({ text: runText, sessionTitles, driveNames, agentNames })),
     );
 
   /** One text run of a quoted body. The run holding `COMMAND_SLOT` draws the
@@ -1970,7 +1996,14 @@ export function UserMessage({
         attachments={allAttachments}
         pending={editPending}
         onCancel={onEditCancel}
-        onSend={(text, kept) => onEditSend(message.message_id, text, kept)}
+        onSend={(text, kept) =>
+          onEditSend(
+            message.message_id,
+            // The inline editor holds plain text: the Drive refs of the chips and files it kept go again.
+            appendDriveRefs(text, keptDriveRefs(text, driveMentionRefs, kept.map((file) => file.filename))),
+            kept,
+          )
+        }
       />
     );
   }

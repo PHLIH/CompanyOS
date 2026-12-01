@@ -1,3 +1,5 @@
+import type { Context, TypedResponse } from 'hono';
+import type { AppEnv } from '../../types';
 /** Project model catalog, picker, access, enablement, and default-model preferences. */
 import { readModelAccess } from '../../llm-gateway/model-access';
 import { changeProjectModelAccess, getProjectModelAccess } from '../../repositories/project-model-access';
@@ -9,6 +11,7 @@ import { llmPriceMarkup } from '../../billing/services/tiers';
 import { PROJECT_ACTIONS } from '../../iam';
 import { isSessionSandboxCredential } from '../../middleware/session-sandbox-credential';
 import { gatewayModelCatalog } from '../../llm-gateway/models/catalog-models';
+import { isRetiredManagedModelId } from '../../llm-gateway/models/managed-models';
 import { unavailableCatalog } from '../../llm-gateway/models/picker-catalog';
 import { servableProjectCatalog } from '../../llm-gateway/models/servable-catalog';
 import { runtimeModelCatalog } from '../../llm-gateway/models/runtime-catalog';
@@ -68,10 +71,10 @@ const ModelDefaultBody = z.object({
 //   1. project visible to the caller      → else 404 'Not found'
 //   2. project.model.write                → else 403 (thrown)
 async function loadModelDefaultsWriter(
-  c: any,
+  c: Context<AppEnv>,
   projectId: string,
 ): Promise<
-  | Response
+  | (Response & TypedResponse<{ error: string }, 404, 'json'>)
   | { ownerAccountId: string; userId: string; row: ProjectRow; loaded: NonNullable<Awaited<ReturnType<typeof loadProjectForUser>>> }
 > {
   const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -139,7 +142,7 @@ export function registerModelsRoutes(): void {
         ...errors(403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const accountId = c.get('accountId') as string | undefined;
       const sandboxId = c.get('sandboxId') as string | undefined;
@@ -200,7 +203,7 @@ export function registerModelsRoutes(): void {
         ...errors(403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -242,7 +245,7 @@ export function registerModelsRoutes(): void {
     summary: 'Read project provider and model access', ...auth,
     request: { params: z.object({ workspaceId: z.string() }) },
     responses: { 200: { description: 'OK', content: { 'application/json': { schema: z.any() } } }, ...errors(403, 404) },
-  }), async (c: any) => {
+  }), async (c) => {
     const projectId = workspaceIdParam(c);
     const loaded = await loadProjectForUser(c, projectId, 'read');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -261,7 +264,7 @@ export function registerModelsRoutes(): void {
     request: { params: z.object({ workspaceId: z.string() }),
       body: { content: { 'application/json': { schema: modelAccessChangeBody } } } },
     responses: { 200: { description: 'OK', content: { 'application/json': { schema: z.any() } } }, ...errors(400, 403, 404, 409) },
-  }), async (c: any) => {
+  }), async (c) => {
     const projectId = workspaceIdParam(c);
     const writer = await loadModelDefaultsWriter(c, projectId);
     if (writer instanceof Response) return writer;
@@ -304,7 +307,7 @@ export function registerModelsRoutes(): void {
         ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const writer = await loadModelDefaultsWriter(c, projectId);
       if (writer instanceof Response) return writer;
@@ -374,7 +377,7 @@ export function registerModelsRoutes(): void {
         ...errors(403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -417,7 +420,7 @@ export function registerModelsRoutes(): void {
         ...errors(403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -468,7 +471,7 @@ export function registerModelsRoutes(): void {
         ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const writer = await loadModelDefaultsWriter(c, projectId);
       if (writer instanceof Response) return writer;
@@ -510,6 +513,12 @@ export function registerModelsRoutes(): void {
 
       const claudeAgent = checkClaudeAgentRef(model);
       if (claudeAgent.kind === 'invalid') return c.json({ error: claudeAgent.message, code: 'invalid_model' }, 400);
+      // The servability check below maps a retired managed id to the current lineup (so old
+      // sessions keep running). A stored default must not: GET would report the retired id
+      // while every session runs the lineup's first model.
+      if (isRetiredManagedModelId(model.startsWith('kortix/') ? model.slice('kortix/'.length) : model)) {
+        return c.json({ error: `Model "${model}" was retired. Pick another model.`, code: 'model_retired' }, 409);
+      }
       const freeModelsOnly = !(await accountMayUseManagedModels(ownerAccountId));
       const servable = await isModelServableForAccount({
         userId,
@@ -568,7 +577,7 @@ export function registerModelsRoutes(): void {
         ...errors(400, 403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const writer = await loadModelDefaultsWriter(c, projectId);
       if (writer instanceof Response) return writer;

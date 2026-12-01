@@ -58,7 +58,7 @@ export function registerComputersRoutes(): void {
         ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       // Refuses session and agent tokens: attaching a machine is its owner's act.
       requireUserCredential(c);
       const projectId = workspaceIdParam(c);

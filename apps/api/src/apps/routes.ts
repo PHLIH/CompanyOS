@@ -248,6 +248,9 @@ function serializeDeployment(row: typeof appDeployments.$inferSelect) {
     ready_at: row.readyAt?.toISOString() ?? null,
     failed_at: row.failedAt?.toISOString() ?? null,
     created_by: row.createdBy,
+    source_commit: row.sourceCommit,
+    source_ref: row.sourceRef,
+    source_force: row.sourceForce,
     source_session_id: row.sourceSessionId,
     actor_type: row.actorType,
     created_at: row.createdAt.toISOString(),
@@ -478,7 +481,8 @@ export function registerAppsRoutes(): void {
       // session token skips the MFA gate without a second factor, so the
       // viewer token it leads to must not count as one.
       const aal = c.get('authType') === 'supabase' && c.get('mfaAal') === 'aal2' ? 'aal2' : undefined;
-      const session = appAccessSessionUrl(appPublicUrl(row), row, loaded.userId, new Date(), aal);
+      const session = appAccessSessionUrl(appPublicUrl(row), row, loaded.userId, new Date(), aal,
+        c.get('authType') === 'supabase' ? 'browser' : 'access_link');
       return c.json({ url: session.url, expires_at: session.expiresAt.toISOString() });
     },
   );
@@ -861,6 +865,9 @@ export function registerAppsRoutes(): void {
         body: { content: { 'application/json': { schema: z.object({
           artifact_id: z.string().uuid().optional(),
           source: SourceSchema,
+          source_commit: z.string().regex(/^[0-9a-f]{40}$|^[0-9a-f]{64}$/).optional(),
+          source_ref: z.string().min(1).max(1024).regex(/^[^\p{Cc}\p{Cf}]+$/u).nullable().optional(),
+          source_force: z.boolean().optional(),
           provider: z.enum(['platinum', 'daytona']).optional(),
           environment: EnvironmentSchema.optional(),
           secrets: SecretMappingsSchema.optional(),
@@ -929,6 +936,9 @@ export function registerAppsRoutes(): void {
           sourceKind: source.kind, hostingProvider,
           createdBy: loaded.userId,
           sourceSessionId: callerKortixSessionId(c),
+          sourceCommit: body.source_commit,
+          sourceRef: body.source_ref,
+          sourceForce: body.source_force ?? false,
           actorType: appDeploymentActorType(c),
           runtimeVersion: APP_RUNTIME_VERSION,
           buildSpec: {
@@ -1262,6 +1272,9 @@ export function registerAppsRoutes(): void {
           sourceSessionId: callerKortixSessionId(c),
           actorType: appDeploymentActorType(c),
           runtimeVersion: APP_RUNTIME_VERSION,
+          sourceCommit: target.sourceCommit,
+          sourceRef: target.sourceRef,
+          sourceForce: target.sourceForce,
           buildSpec: target.buildSpec,
           runtimeSpec: {},
           config: target.config,
