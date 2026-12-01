@@ -1376,6 +1376,10 @@
         "platinum_cache": {
           "name": "Cache do espaço de trabalho",
           "description": "Novas sessões começam com /workspace restaurado do cache salvo deste espaço de trabalho no Platinum: um checkout pronto com node_modules e o store do pnpm, em cerca de um segundo em vez de minutos de preparação. Um administrador do espaço de trabalho salva uma sessão preparada como cache. Desligado, cada sessão começa com /workspace vazio."
+        },
+        "sidebar_rail": {
+          "name": "Barra de ícones lateral",
+          "description": "No desktop, uma barra fixa de ícones fica ao lado da barra lateral: Início, Buscar e Mais no topo; Ajuda, Personalizar e o botão do painel embaixo. Mais lista todas as outras páginas, e o alfinete de uma linha coloca essa página na barra. Com o painel recolhido, passar o cursor sobre Início, Espaços ou Personalizar mostra o painel nessa lista."
         }
       },
       "channelsSwitch": {
@@ -1678,6 +1682,18 @@
     "pin": "Fixar barra lateral",
     "resize": "Redimensionar barra lateral",
     "resizeHelp": "Arraste para redimensionar — clique duas vezes para repor",
+    "iconRail": {
+      "navigation": "Navegação do espaço de trabalho",
+      "home": "Início",
+      "more": "Mais",
+      "pinTab": "Mostrar aba",
+      "unpinTab": "Ocultar aba",
+      "appsEmpty": "Ainda não há apps",
+      "artifactsEmpty": "Ainda não há artefatos",
+      "goalsEmpty": "Ainda não há metas",
+      "searchGoals": "Buscar metas",
+      "noMatches": "Nenhum resultado"
+    },
     "customize": "Personalizar",
     "sessions": "Sessões",
     "sessionViewOptions": "Opções de visualização das sessões",
@@ -1933,6 +1949,7 @@
     "appsNoMatches": "Nenhum resultado",
     "spaces": {
       "channels": "Canais",
+      "chat": "Chat",
       "addChannel": "Novo canal",
       "loadError": "Não foi possível carregar os canais.",
       "newAgent": "Novo agente",

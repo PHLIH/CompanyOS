@@ -84,6 +84,8 @@ agent-browser auth login crm --credential-provider kortix --item CRM_LOGIN --url
    - `--owner project`: a shared account every session acts as. The user signs
      in the workspace's shared identity, never their own login. Only some agents?
      `kortix connectors connections share <connection-id> --agent <agent>`.
+     Every other agent is then refused it. `kortix connectors agents <slug>`
+     shows which agents can call (`can_call`) and each account's allowlist.
    - `--owner me` (default): private to this user, used only in their own
      sessions. Use it for a person's own account.
    - A trigger or automation (a wake-up on a new email, a scheduled run) uses

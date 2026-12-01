@@ -18,7 +18,7 @@ import {
   type Icon,
 } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import {
   ACCOUNT_TAB_FOR_SECTION,
@@ -39,15 +39,18 @@ import type { AccountSection } from '../../internal/account-hub/sections';
 import { useAccountHubAccess } from '../../internal/account-hub/use-account-hub-access';
 import { captureHref } from '../../internal/capture/use-capture-area';
 import { useAccountsList } from '../../internal/hooks/account/use-accounts-list';
+import { isProjectAdminPath } from '../../internal/layout/project-capability-nav';
 import { adminResourceRowOpen, capabilityAccess } from '../../internal/layout/project-settings-nav';
 import { CUSTOMIZE_SECTION_GATE_ACTIONS, isCustomizeSectionVisible, PROJECT_ACTIONS } from '../../internal/lib/project-actions';
 import { useProjectCans, useProjectPageCans, type CanResult } from '../../internal/lib/use-project-can';
-import type { WorkspaceSettingsRail } from '../../internal/stores/workspace-settings-rail-store';
+import { useWorkspaceSettingsRailStore, type WorkspaceSettingsRail } from '../../internal/stores/workspace-settings-rail-store';
+import { useUiPathname } from '../../providers/ui-provider';
 
 /**
  * The Workspace settings rail (which sections the caller may open, in their
- * groups), computed for the settings page (`ProjectAdminDashboard`), which
- * publishes it to the sidebar's settings list.
+ * groups), computed once for the settings page (`ProjectAdminDashboard`) and
+ * for the project sidebar (`WorkspaceSettingsRailPublisher`). One rule set,
+ * so the sidebar's Customize list and the page never disagree.
  */
 
 /** Which host pages exist (`apps/web` provides both): a row for a missing page is not listed. */
@@ -271,4 +274,29 @@ export function railFromGroups(
     footer: footer ? toRail(footer) : null,
     active,
   };
+}
+
+/**
+ * Publishes the rail from outside the settings page, so the sidebar's
+ * Customize list (the icon rail's hover, its drill) draws real rows on every
+ * page, not a skeleton that only the settings page could end. It publishes
+ * again whenever an answer changes (a retried probe, a late Capture row). On
+ * Workspace settings it stands aside: the page publishes the same rows and
+ * also knows the active section. Renders nothing.
+ */
+export function WorkspaceSettingsRailPublisher({ projectId, host }: { projectId: string; host: WorkspaceSettingsRailHost }) {
+  const tSettings = useI18nTranslations('workspaces.settings');
+  const { groups, settled, accessCheckFailed } = useWorkspaceSettingsRailGroups(projectId, host);
+  const onSettingsPage = isProjectAdminPath(useUiPathname());
+  const setRail = useWorkspaceSettingsRailStore((s) => s.setRail);
+  useEffect(() => {
+    if (onSettingsPage) return;
+    if (accessCheckFailed) {
+      setRail({ projectId, groups: [], footer: null, active: undefined });
+      return;
+    }
+    if (!settled) return;
+    setRail(railFromGroups(projectId, groups, (id) => tSettings(`groups.${id}`), undefined));
+  }, [onSettingsPage, accessCheckFailed, settled, groups, projectId, setRail, tSettings]);
+  return null;
 }

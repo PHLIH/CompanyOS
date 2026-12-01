@@ -281,7 +281,8 @@ Connectors. Three things, one per question:
             agent with \`kortix agents scope <agent> --policy-set <slug>=<set>\`.
 A call is decided in this order: workspace rules → the agent's rule set →
 the profile's base rules → sensitive tools ask → the workspace default mode.
-Which agents may call a profile at all: \`kortix agents scope\`, \`kortix grants\`.
+Which agents can call a profile (grant + account allowlist): \`kortix connectors agents <slug>\`.
+Change the grant: \`kortix agents scope\`, \`kortix grants\`.
 
 Everything below applies on the cloud workspace at once (a commit to kortix.yaml
 on main), except \`add\`/\`rm\`/\`policy set --default\` without --apply, which
@@ -368,8 +369,11 @@ Rules:
                                     one rule set instead.
   policy <slug> effective           What each tool does for a caller, after
        [--policy-set <name>]        every layer, and which layer decided.
-  agents <slug> [--json]            Which agents may call the profile, and the
-                                    rule set each one gets.
+  agents <slug> [--json]            Which agents can call the profile: its
+                                    grant, its rule set, and a shared account
+                                    it may use (an account shared with
+                                    --agent refuses every other agent). Lists
+                                    each shared account's allowed agents.
   rules [--json]                    Every agent × every profile: access and
                                     rule set, one table.
   policy ls [--json]                Workspace rules: they gate every profile.
@@ -1998,21 +2002,12 @@ export async function runConnectors(argv: string[]): Promise<number> {
       case 'agents': {
         const slug = positional[0];
         if (!slug) return missing('a connector slug');
-        const resp = await ctx.client.get<{ agents: { agent: string; granted: boolean; policy_set: string | null }[] }>(
-          `${ex}/connectors/${encodeURIComponent(slug)}/agents`,
-        );
+        const resp = await ctx.client.get<ConnectorAgentsView>(`${ex}/connectors/${encodeURIComponent(slug)}/agents`);
         if (json) {
           emitJson(resp);
           return 0;
         }
-        const w = Math.max(...resp.agents.map((a) => a.agent.length), 5);
-        process.stdout.write('\n');
-        for (const a of resp.agents) {
-          process.stdout.write(
-            `  ${C.cyan}${pad(a.agent, w)}${C.reset}  ${a.granted ? (a.policy_set ? `rule set ${a.policy_set}` : 'base rules') : `${C.dim}no access${C.reset}`}\n`,
-          );
-        }
-        process.stdout.write(`\n  ${C.dim}Change: kortix agents scope <agent> --policy-set ${slug}=<set|base>${C.reset}\n\n`);
+        process.stdout.write(renderConnectorAgents(slug, resp));
         return 0;
       }
       // Every profile × every agent: access and rule set, one table.
@@ -2047,6 +2042,91 @@ export async function runConnectors(argv: string[]): Promise<number> {
   } catch (err) {
     return surfaceApiError(err);
   }
+}
+
+/** GET .../connectors/:slug/agents. `can_call` and `accounts` are absent on older servers. */
+interface ConnectorAgentsView {
+  agents: Array<{
+    agent: string;
+    granted: boolean;
+    policy_set: string | null;
+    policy_set_missing?: boolean;
+    may_use?: boolean;
+    can_call?: boolean;
+    blocked_by?: 'not_granted' | 'policy_set_missing' | 'no_account' | 'not_signed_in' | null;
+    accounts?: Array<{ connection_id: string; label: string; connected: boolean }>;
+  }>;
+  accounts?: Array<{
+    connection_id: string;
+    label: string;
+    is_default: boolean;
+    connected: boolean;
+    shared_with_everyone: boolean;
+    allowed_agents: string[];
+    allowed_people: number;
+    agents: string[];
+  }>;
+  private_accounts?: number;
+}
+
+const AGENT_BLOCKER_TEXT: Record<string, string> = {
+  no_account: 'no shared account allows it',
+  policy_set_missing: 'its rule set is not defined on this profile: every call is blocked',
+  not_signed_in: 'not signed in yet: sign in before it can call',
+};
+
+/** `connectors agents <slug>`: per agent, can it call; per shared account, who may use it. */
+export function renderConnectorAgents(slug: string, view: ConnectorAgentsView): string {
+  const rules = (a: ConnectorAgentsView['agents'][number]) => (a.policy_set ? `rule set ${a.policy_set}` : 'base rules');
+  const w = Math.max(...view.agents.map((a) => a.agent.length), 5);
+  const out: string[] = [''];
+  if (!view.accounts) {
+    for (const a of view.agents) {
+      out.push(`  ${C.cyan}${pad(a.agent, w)}${C.reset}  ${a.granted ? rules(a) : `${C.dim}no access${C.reset}`}`);
+    }
+    out.push('', `  ${C.dim}Change: kortix agents scope <agent> --policy-set ${slug}=<set|base>${C.reset}`, '', '');
+    return out.join('\n');
+  }
+  for (const a of view.agents) {
+    const via = (a.accounts ?? []).map((account) => account.label).join(', ');
+    // can call: it runs now. allowed: an account allows it, but a sign-in or its
+    // rule set still stops the call. refused: granted, but no account allows it.
+    const verdict = a.can_call ? 'can call' : !a.granted ? 'no access' : a.accounts?.length ? 'allowed' : 'refused';
+    const why = AGENT_BLOCKER_TEXT[a.blocked_by ?? ''];
+    const detail = !a.granted ? '' : [rules(a), via ? `via ${via}` : '', a.can_call ? '' : why].filter(Boolean).join(' · ');
+    const tone = a.can_call ? C.green : a.granted && a.accounts?.length ? '' : C.dim;
+    out.push(`  ${C.cyan}${pad(a.agent, w)}${C.reset}  ${tone}${pad(verdict, 9)}${tone ? C.reset : ''}  ${detail}`.trimEnd());
+  }
+  out.push('', `  ${C.dim}Shared accounts${C.reset}`);
+  if (view.accounts.length === 0) out.push(`  ${C.dim}none${C.reset}`);
+  const lw = Math.max(...view.accounts.map((account) => account.label.length), 5);
+  for (const account of view.accounts) {
+    const flags = [account.is_default ? 'default' : '', account.connected ? '' : 'not signed in'].filter(Boolean);
+    const named = [
+      account.allowed_agents.join(', '),
+      account.allowed_people ? `${account.allowed_people} people/groups (in their private sessions)` : '',
+    ].filter(Boolean);
+    const audience = account.shared_with_everyone
+      ? 'every agent granted the profile'
+      : named.length
+        ? `only ${named.join(' and ')}`
+        : 'nobody (its allowlist names no live agent)';
+    out.push(
+      `  ${pad(account.label, lw)}  ${C.dim}${account.connection_id}${flags.length ? ` · ${flags.join(' · ')}` : ''}${C.reset}`,
+      `  ${pad('', lw)}  allowed: ${audience}`,
+    );
+  }
+  if (view.private_accounts) {
+    out.push(`  ${C.dim}+ ${view.private_accounts} private account(s): an agent uses one only in its owner's private sessions${C.reset}`);
+  }
+  out.push(
+    '',
+    `  ${C.dim}Rules: kortix agents scope <agent> --policy-set ${slug}=<set|base>${C.reset}`,
+    `  ${C.dim}Who may use an account: kortix connectors connections share <connection-id> --agent <name>${C.reset}`,
+    '',
+    '',
+  );
+  return out.join('\n');
 }
 
 /** GET .../connectors/:slug/policy-sets */

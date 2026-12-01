@@ -150,7 +150,7 @@ export type FeatureFlagKey =
   | 'calendar'
   /** Workspace cache: a new session's /workspace starts from the project's saved cache on Platinum (checkout, node_modules, pnpm store). Experimental, off by default. */
   | 'platinum_cache'
-  /** @deprecated Withdrawn 2026-11-30 — the desktop icon rail beside the sidebar was removed; navigation is the one sidebar. The API no longer lists, resolves, or accepts it. Removed in the next major. */
+  /** Sidebar rail: a fixed icon rail (Home, Search, More) beside the sidebar panel on desktop. Client-only, off by default. */
   | 'sidebar_rail'
   /** @deprecated Withdrawn — agents messaging people left the product. The API no longer lists, resolves, or accepts it. Removed in the next major. */
   | 'human_messaging';
@@ -189,8 +189,7 @@ type GraduatedFeatureFlagKey =
   | 'artifacts'
   | 'artifact_comments'
   | 'workspace_volume'
-  | 'chrome'
-  | 'sidebar_rail';
+  | 'chrome';
 /** The keys `KortixProject.experimental` carries on every response. */
 type ServedFeatureFlagKey = Exclude<FeatureFlagKey, GraduatedFeatureFlagKey>;
 
@@ -220,6 +219,7 @@ export const FEATURE_FLAG_KEYS: readonly FeatureFlagKey[] = [
   'calendar',
   'review_swipe',
   'platinum_cache',
+  'sidebar_rail',
 ] as const;
 
 /**

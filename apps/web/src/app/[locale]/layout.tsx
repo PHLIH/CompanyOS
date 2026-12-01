@@ -378,7 +378,7 @@ export default async function RootLayout({
         >
           <LazyMotionProvider>
             <IconProvider>
-              <TooltipProvider delayDuration={150}>
+              <TooltipProvider>
                 <AuthProvider>
                   <I18nProvider initialLocale={htmlLang}>
                     {/* Publishes the App Router to packages/ui/src/internal/lib/navigation/router-bridge so

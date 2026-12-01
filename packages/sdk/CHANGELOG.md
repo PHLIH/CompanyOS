@@ -5,13 +5,6 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
-### Changed (the Sidebar rail flag is withdrawn)
-- The `sidebar_rail` project flag ("Sidebar rail", experimental, off by default) is withdrawn
-  (2026-11-30): the desktop icon rail beside the sidebar was removed, and navigation lives in the
-  one sidebar. `FeatureFlagKey` keeps `sidebar_rail`, marked `@deprecated`; `FEATURE_FLAG_KEYS`
-  no longer lists it, the API no longer sends `experimental.sidebar_rail`, and
-  `useFeatureFlag(projectId, 'sidebar_rail')` reports `enabled: false`.
-
 ### Added (session statistics; additive)
 - `getSessionStats(messages)`: a transcript's message count, `getSessionCost`, the five
   step-finish token counters (absent ones count as zero) and the latest message time
