@@ -244,7 +244,9 @@ export function Start({ projectId, onOpen }: { projectId: string; onOpen: (url: 
 }
 ```
 
-Names: `BrowserLanding`, `SessionBrowser`
+Styles: `ADDRESS_PILL_CLASS` (the address field of the browser's bar) and `SESSION_BAR_CLASS` (a docked top bar), for a bar that must look like the browser's (an open App's header).
+
+Names: `ADDRESS_PILL_CLASS`, `BrowserLanding`, `SESSION_BAR_CLASS`, `SessionBrowser`
 
 ## `@kortix/ui/apps`
 
