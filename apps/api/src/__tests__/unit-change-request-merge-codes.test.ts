@@ -1,7 +1,7 @@
 // Review system C1: every merge refusal carries a code, and the two git
 // failures the host causes reach the global typed errors.
 import { describe, expect, test } from 'bun:test';
-import { mergeChangeRequestAsActor, typedGitRefusal } from '../projects/change-request-merge';
+import { mergeChangeRequestAsActor, mergeNoticeSessionOf, typedGitRefusal } from '../projects/change-request-merge';
 import { GitOperationError } from '../projects/git/mirror';
 import { actorForUser } from '../iam/actor';
 
@@ -58,5 +58,22 @@ describe('serialized review state', () => {
     });
     expect(undoFieldsOf({}).auto_dismissed).toBeNull();
     expect(undoFieldsOf({ revert: { at: 'x', commit_sha: 'a'.repeat(40), reapplied_at: 'y' } }).reverted_at).toBeNull();
+  });
+});
+
+describe('who hears of a merge', () => {
+  const cr = { originSessionId: 'session-1' } as never;
+
+  test("a person's merge tells the session that opened the change", () => {
+    expect(mergeNoticeSessionOf({ cr })).toBe('session-1');
+    expect(mergeNoticeSessionOf({ cr, automated: false })).toBe('session-1');
+  });
+
+  test('an automatic merge wakes no session: Review lists it as merged automatically', () => {
+    expect(mergeNoticeSessionOf({ cr, automated: true })).toBeNull();
+  });
+
+  test('a change with no session tells nobody', () => {
+    expect(mergeNoticeSessionOf({ cr: { originSessionId: null } as never })).toBeNull();
   });
 });

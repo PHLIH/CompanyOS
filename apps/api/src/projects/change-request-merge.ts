@@ -386,6 +386,18 @@ function secretMetadata(change: MergeClassification, by: string | null, at: stri
   };
 }
 
+/**
+ * The session told that the change merged: the one that opened it, for a
+ * person's merge. An automatic merge tells no session: the notice wakes a
+ * stopped box and starts a turn, and that turn's end pushes "finished" to the
+ * person, so the rule's up to 20 merges a day would be 20 wake-ups and 20
+ * pushes. Review lists each one in Done as merged automatically.
+ */
+export function mergeNoticeSessionOf(input: { automated?: boolean; cr: Pick<ChangeRequestRow, 'originSessionId'> }): string | null {
+  if (input.automated) return null;
+  return input.cr.originSessionId ?? null;
+}
+
 /** Best-effort work after a durable merge: snapshots, goal wake, triggers, convergence, builds, connectors. */
 function afterMerge(ctx: MergeContext, result: MergeResult, alsoMerged: ChangeRequestRef[]): void {
   const { project, cr } = ctx.input;
@@ -401,14 +413,15 @@ function afterMerge(ctx: MergeContext, result: MergeResult, alsoMerged: ChangeRe
   // the CR's origin session works on (lib/goal-wake.ts).
   void wakeGoalForMergedChangeRequest({ project, changeRequest: cr }).catch(warn('goal wake'));
   // The `change_request` trigger source: every trigger this merge matches
-  // fires, and the CR's origin session gets its one merge notice
-  // (lib/change-request-triggers.ts). Not awaited: the merge is durable.
+  // fires, and the CR's origin session gets its one merge notice unless the
+  // merge was automatic (lib/change-request-triggers.ts). Not awaited: the
+  // merge is durable.
   void import('./lib/change-request-triggers')
     .then(({ fireChangeRequestMergedTriggers }) =>
       fireChangeRequestMergedTriggers(project, [
         { cr_id: cr.crId, number: cr.number, title: cr.title, base_ref: cr.baseRef, head_ref: cr.headRef, merge_commit_sha: result.merge_commit_sha },
         ...alsoMerged.map((other) => ({ cr_id: other.cr_id, number: other.number, base_ref: cr.baseRef, merge_commit_sha: result.merge_commit_sha })),
-      ], cr.originSessionId ?? null),
+      ], mergeNoticeSessionOf(ctx.input)),
     )
     .catch(() => {});
   notifyBaseMoved(ctx.projectForGit, project, cr.baseRef, 'change-request-merge');
