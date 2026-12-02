@@ -209,6 +209,7 @@ mock.module('../channels/slack-api', () => ({
   joinChannel: async () => true,
   openDmChannel: async () => 'D1',
   postBlocks: async () => 'ts',
+  postBlocksResult: async () => ({ ok: true, ts: 'ts' }),
   postEphemeral: async (_token: string, channel: string, user: string, text: string, _blocks?: unknown[], threadTs?: string) => {
     ephemerals.push({ channel, user, text, threadTs });
     return true;
@@ -223,6 +224,7 @@ mock.module('../channels/slack-api', () => ({
   startStream: async () => 'ts',
   stopStream: async () => {},
   updateBlocks: async () => {},
+  updateBlocksResult: async () => ({ ok: true, ts: 'ts' }),
   updateMessage: async () => {},
 }));
 

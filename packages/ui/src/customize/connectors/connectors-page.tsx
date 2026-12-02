@@ -683,25 +683,28 @@ export function ConnectorsPage({
 
   const addMenu =
     canWrite && !channelsActive ? (
-      <NewEntityMenu
-        label={railLayout ? tTabs('addConnector') : tI18nComplete.raw('text18fdd549b2ed')}
-        pending={configure.pending}
-        onChat={() => configure.start(newConfigPrompt('connector'))}
-        quick={{
-          icon: PlugsConnectedIcon,
-          label: tPages('addMcpMenu'),
-          description: tPages('addMcpMenuHint'),
-          onSelect: () => {
-            setMcpApp(null);
-            setPanel('mcp');
-          },
-        }}
-        manual={{
-          label: tI18nComplete.raw('text90ccaee30bdc'),
-          description: tI18nComplete.raw('textb0fbe9dc1fcc'),
-          onSelect: () => setPanel('custom'),
-        }}
-      />
+      <>
+        <NewEntityMenu
+          label={railLayout ? tTabs('addConnector') : tI18nComplete.raw('text18fdd549b2ed')}
+          pending={configure.pending}
+          onChat={() => configure.compose(newConfigPrompt('connector'))}
+          quick={{
+            icon: PlugsConnectedIcon,
+            label: tPages('addMcpMenu'),
+            description: tPages('addMcpMenuHint'),
+            onSelect: () => {
+              setMcpApp(null);
+              setPanel('mcp');
+            },
+          }}
+          manual={{
+            label: tI18nComplete.raw('text90ccaee30bdc'),
+            description: tI18nComplete.raw('textb0fbe9dc1fcc'),
+            onSelect: () => setPanel('custom'),
+          }}
+        />
+        {configure.composer}
+      </>
     ) : undefined;
 
   return (

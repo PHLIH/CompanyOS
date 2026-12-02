@@ -19,8 +19,14 @@ import {
 } from '../projects/lib/connection-access';
 import {
   canonicalConnectorAlias,
+  connectorConnectionIsConnected,
   listEntitledConnectorConnections,
 } from '../projects/lib/session-connector-bindings';
+// Namespace imports: suites that stub these modules with an explicit export
+// list would otherwise fail to LINK on a name they omit.
+import * as iamAuthorize from '../iam/authorize';
+import * as serviceAccountsRepo from '../repositories/service-accounts';
+import type { ConnectorAccountAudience, ConnectorAgentReach } from './agent-rules-matrix';
 import { db } from '../shared/db';
 import { completeConnection, connectConnection } from './connection-status';
 import { connectorAttachmentStore } from './attachments';
@@ -886,9 +892,104 @@ export const dbConnectorRouterDeps: ConnectorRouterDeps = {
   getDiscoverConnector: (id) => kortixMcpCatalog.detail(id),
   getProjectPolicies: getProjectPoliciesFromManifest,
   getRulesMatrix: rulesMatrixFromManifest,
+  getConnectorAgentReach: connectorAgentReach,
   setProjectPolicies: (projectId, accountId, policies, defaultMode) =>
     setProjectPoliciesInManifest(projectId, accountId, policies, defaultMode),
 };
+
+/**
+ * One connector's shared accounts with their allowlists, and the shared
+ * accounts each agent may use in EVERY session of the agent. The second answer
+ * is the gateway's own resolution (`listEntitledConnectorConnections`) for an
+ * unattended run of that agent: its service account, no person behind it, a
+ * shared session. A private account (or a shared one allowlisted to a person)
+ * reaches an agent only in that person's private session, so it is counted,
+ * never credited to the agent.
+ */
+async function connectorAgentReach(
+  projectId: string,
+  slug: string,
+  agents: readonly string[],
+): Promise<ConnectorAgentReach | null> {
+  const accountId = await accountKeyOfWorkspace(projectId);
+  if (!accountId) return null;
+  const alias = canonicalConnectorAlias(slug);
+  const [connector] = await db
+    .select({
+      connectorId: connectors.connectorId,
+      projectId: connectors.projectId,
+      slug: connectors.slug,
+      name: connectors.name,
+      providerType: connectors.providerType,
+      config: connectors.config,
+      enabled: connectors.enabled,
+      status: connectors.status,
+    })
+    .from(connectors)
+    .where(and(eq(connectors.accountId, accountId), eq(connectors.projectId, projectId), eq(connectors.slug, alias)))
+    .limit(1);
+  // Declared in kortix.yaml, not synced yet: no account, nobody can call it.
+  if (!connector) return { accounts: [], private_accounts: 0, reachable: {} };
+  const rows = await db
+    .select({
+      connectionId: connectorConnections.connectionId,
+      label: connectorConnections.label,
+      isDefault: connectorConnections.isDefault,
+      ownerType: connectorConnections.ownerType,
+      ownerId: connectorConnections.ownerId,
+      status: connectorConnections.status,
+      metadata: connectorConnections.metadata,
+    })
+    .from(connectorConnections)
+    .where(and(eq(connectorConnections.connectorId, connector.connectorId), eq(connectorConnections.status, 'active')))
+    .orderBy(desc(connectorConnections.isDefault), asc(connectorConnections.label));
+  const [identities, grants] = await Promise.all([
+    serviceAccountsRepo.listAgentServiceAccounts(accountId),
+    iamAuthorize.loadObjectGrants(projectId, 'connection'),
+  ]);
+  const agentIdOf = new Map<string, string>();
+  const agentNameOf = new Map<string, string>();
+  for (const identity of identities) {
+    if (identity.projectId !== projectId || !identity.agentName) continue;
+    agentIdOf.set(identity.agentName, identity.serviceAccountId);
+    agentNameOf.set(identity.serviceAccountId, identity.agentName);
+  }
+  const accounts: ConnectorAccountAudience[] = [];
+  for (const row of rows) {
+    if (row.ownerType !== 'project') continue;
+    const audience = grants.get(row.connectionId) ?? [];
+    const everyone = audience.length === 0 || audience.some((grant) => grant.principalType === 'project');
+    const agentGrants = audience.filter((grant) => grant.principalType === 'service_account');
+    accounts.push({
+      connection_id: row.connectionId,
+      label: row.label,
+      is_default: row.isDefault,
+      connected: await connectorConnectionIsConnected({ connector, connection: { ...row, metadata: row.metadata ?? {} } }),
+      shared_with_everyone: everyone,
+      // A deleted agent's grant names nobody: it stays a grant, under no name.
+      allowed_agents: everyone ? [] : agentGrants.flatMap((grant) => agentNameOf.get(grant.principalId) ?? []).sort(),
+      allowed_people: everyone ? 0 : audience.length - agentGrants.length,
+    });
+  }
+  const reachable: Record<string, string[]> = {};
+  for (const agent of agents) {
+    const entitled = await listEntitledConnectorConnections({
+      accountId,
+      projectId,
+      alias,
+      connectorRow: connector,
+      visibility: 'project',
+      agentPrincipal: { onBehalfOfUserId: null, agentId: agentIdOf.get(agent) ?? null },
+      includeNotConnected: true,
+    });
+    reachable[agent] = entitled.filter((row) => row.ownerType === 'project').map((row) => row.connectionId);
+  }
+  return {
+    accounts,
+    private_accounts: rows.filter((row) => row.ownerType === 'member').length,
+    reachable,
+  };
+}
 
 /**
  * Where the provider sends the person after an agent-started sign-in: the

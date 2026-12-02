@@ -43,7 +43,7 @@ describe('effectiveNotificationPreferences', () => {
   test('email is opt-in for the kinds only the notification center ever mailed', () => {
     // The inbox and push are on for everyone; these emails reach a person only
     // when they turn them on, so graduating the center mails nobody new.
-    for (const kind of ['turn_done', 'turn_error', 'question', 'permission', 'shared', 'automation_recovered', 'capture_device_recovered'] as const) {
+    for (const kind of ['turn_done', 'turn_error', 'question', 'permission', 'shared', 'automation_recovered', 'capture_device_recovered', 'channel_recovered'] as const) {
       expect(DEFAULT_NOTIFICATION_PREFERENCES[kind]).toEqual({ push: true, email: false });
     }
     // Mailed before the center was on by default (health and auto-pause alerts,
@@ -51,6 +51,8 @@ describe('effectiveNotificationPreferences', () => {
     for (const kind of ['automation_failed', 'capture_device_down'] as const) {
       expect(DEFAULT_NOTIFICATION_PREFERENCES[kind]).toEqual({ push: true, email: true });
     }
+    // A channel whose messages start no session: its managers hear it by email at once.
+    expect(DEFAULT_NOTIFICATION_PREFERENCES.channel_failed).toEqual({ push: true, email: true });
     // A mention names one person: mailed in the digest when still unread.
     expect(DEFAULT_NOTIFICATION_PREFERENCES.mention).toEqual({ push: true, email: true });
   });

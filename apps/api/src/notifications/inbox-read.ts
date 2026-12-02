@@ -55,6 +55,8 @@ const isAccountNotification = (kind: string) => kind.startsWith('capture_device_
 
 /** A calendar mention (flag `calendar`): readable while its item exists and the person may open the project. */
 const isCalendarNotification = (row: InboxRowForFilter) => row.kind === 'mention' && Boolean(row.calendarItemId);
+/** A channel health row (channels/core/delivery-health.ts): its project must be readable, not its triggers. */
+const isChannelNotification = (row: InboxRowForFilter) => row.kind.startsWith('channel_') && !row.sessionId;
 
 /**
  * The calendar rows' items that still exist in a project whose `calendar` flag
@@ -172,11 +174,12 @@ async function visible<T extends InboxRowForFilter>(
   const liveItems = await liveCalendarItems(open.filter(isCalendarNotification));
   const calendarRows = open.filter((row) => isCalendarNotification(row) && liveItems.has(row.calendarItemId!));
   const calendarProjects = new Map<string, Set<string>>();
-  for (const row of calendarRows) {
+  for (const row of [...calendarRows, ...open.filter(isChannelNotification)]) {
     const ids = calendarProjects.get(row.accountId) ?? new Set<string>();
     ids.add(row.projectId!);
     calendarProjects.set(row.accountId, ids);
   }
+  // Calendar and channel rows: the project must be readable.
   const calendarReadable = new Set<string>();
   await Promise.all([...calendarProjects].map(async ([accountId, ids]) => {
     for (const projectId of await mayReadProjects(userId, accountId, [...ids])) calendarReadable.add(`${accountId}:${projectId}`);
@@ -184,7 +187,7 @@ async function visible<T extends InboxRowForFilter>(
 
   const triggerProjects = new Map<string, Set<string>>();
   for (const row of open) {
-    if (row.sessionId || !row.projectId || isCalendarNotification(row)) continue;
+    if (row.sessionId || !row.projectId || isCalendarNotification(row) || isChannelNotification(row)) continue;
     const ids = triggerProjects.get(row.accountId) ?? new Set<string>();
     ids.add(row.projectId);
     triggerProjects.set(row.accountId, ids);
@@ -198,6 +201,8 @@ async function visible<T extends InboxRowForFilter>(
     isAccountNotification(row.kind) ||
     (isCalendarNotification(row)
       ? liveItems.has(row.calendarItemId!) && calendarReadable.has(`${row.accountId}:${row.projectId}`)
+      : isChannelNotification(row)
+      ? calendarReadable.has(`${row.accountId}:${row.projectId}`)
       : row.sessionId ? seen.has(row.sessionId) : readable.has(`${row.accountId}:${row.projectId}`)),
   );
   return { rows: kept, sessions, projectNames };

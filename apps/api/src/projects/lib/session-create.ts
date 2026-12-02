@@ -74,6 +74,7 @@ import {
 import { type ProjectRow, type ProjectSessionRow, type RequestAuditContext, normalizeString } from './serializers';
 import { normalizeJsonObject } from '../../shared/json';
 import { isUuid } from '../../shared/validate';
+import { agentRunsProgram } from '../agents/program';
 import {
   canonicalConnectorAlias,
   isSessionChannelConnector,
@@ -938,10 +939,14 @@ async function resolveSessionModel(params: {
 > {
   const { input, accountId, projectId, agentName, loadedAgents, visibility, origin } = params;
   const { project, userId, body } = input;
-  const freeModelsOnly = !(await accountMayUseManagedModels(accountId));
   // The key selection this session starts with: the caller's, else none, and
   // the gateway uses every key the session may use when it runs.
   const providerSecretPools = body.provider_secret_pools as Record<string, string[]> | undefined;
+  // A program agent runs its command for each turn and never calls a model: it
+  // pins none, a requested model is ignored, and no catalog refuses it.
+  const spec = loadedAgents.specs.find((candidate) => candidate.name === agentName);
+  if (agentRunsProgram(spec, project.metadata)) return { providerSecretPools, sessionModel: null, sessionModelSource: null };
+  const freeModelsOnly = !(await accountMayUseManagedModels(accountId));
   // Whose personal keys the gateway will use for this session (spec 2026-09-22
   // §2.3): a private session's person, nobody for a shared or unattended one.
   // Every model check below uses it, so a model reached only through one

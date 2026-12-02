@@ -715,6 +715,7 @@ function onRunTriggerSchema(): JsonSchemaFragment {
             description:
               '`fresh`: a new session for each fire. `reuse`: the last session this trigger created, or a new one when none can continue. `pinned`: the session `run.session_id` only; when it failed or was deleted the run fails and no other session gets the prompt. `keyed`: one session for each value of `run.session_key`.',
           },
+          capacity_fallback_models: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 2, description: 'Optional exhaustion-only fallback for an explicit `claude-agent/opus` or `claude-agent/sonnet` model: `["claude-agent/sonnet", "codex/gpt-6.1-sol"]` or `["codex/gpt-6.1-sol"]`. Each fire checks fresh project-shared Claude capacity; only confirmed exhaustion selects an available fallback. Unknown or stale capacity holds the fire. The configured model stays unchanged and is re-evaluated on every fire, restoring Claude after reset. Not a network or authentication error retry chain.' },
           session_key: {
             ...NON_BLANK_STRING,
             description: 'With `keyed`: a template over the payload, such as `"{{ body.chat_id }}"`. A key that renders empty runs `fresh`.',
@@ -752,6 +753,7 @@ function triggerSchema(): JsonSchemaFragment {
       agent_name: { type: 'string' },
       enabled: enabledValueSchema(),
       session_mode: { ...normalizedEnumSchema(['fresh', 'reuse', 'pinned', 'keyed']), description: 'Flat form of `run.session`.' },
+      capacity_fallback_models: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 2, description: 'Flat form of `run.capacity_fallback_models`: the same explicit Claude exhaustion-only fallback policy.' },
       session_key: { type: 'string', description: 'Flat form of `run.session_key`.' },
       sessionKey: { type: 'string' },
       filter: triggerFilterSchema(),
@@ -1498,6 +1500,10 @@ export function buildManifestSchema(): JsonSchemaFragment {
         type: 'array',
         description: 'YAML files or folders whose collections merge into this file.',
         items: { type: 'string', pattern: IMPORT_PATH_PATTERN },
+      },
+      config_validator: {
+        ...NON_BLANK_STRING,
+        description: 'Required validator command for platform config writes. Runs the base commit policy in an authenticated caller-owned running project sandbox, never in the API process. The base manifest selects the command and program; KORTIX_CANDIDATE_ROOT points to the complete candidate tree that the policy must read. Session-bound callers use only their own session. Platform writes cannot change or remove an existing config_validator. While enabled, platform writes may edit only existing manifest source files; policy scripts, dependencies, new imports and other repository files require a reviewed Git change. A missing sandbox, timeout or nonzero exit refuses the write with manifest_invalid. The sandbox is the workspace trust boundary: the command can access that sandbox, not only its cleared environment. No sandbox is created or started for a config write.',
       },
       default_agent: {
         ...NON_BLANK_STRING,

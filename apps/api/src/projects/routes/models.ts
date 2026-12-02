@@ -1,3 +1,5 @@
+import type { Context, TypedResponse } from 'hono';
+import type { AppEnv } from '../../types';
 /** Project model catalog, picker, access, enablement, and default-model preferences. */
 import { readModelAccess } from '../../llm-gateway/model-access';
 import { changeProjectModelAccess, getProjectModelAccess } from '../../repositories/project-model-access';
@@ -69,10 +71,10 @@ const ModelDefaultBody = z.object({
 //   1. project visible to the caller      → else 404 'Not found'
 //   2. project.model.write                → else 403 (thrown)
 async function loadModelDefaultsWriter(
-  c: any,
+  c: Context<AppEnv>,
   projectId: string,
 ): Promise<
-  | Response
+  | (Response & TypedResponse<{ error: string }, 404, 'json'>)
   | { ownerAccountId: string; userId: string; row: ProjectRow; loaded: NonNullable<Awaited<ReturnType<typeof loadProjectForUser>>> }
 > {
   const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -140,7 +142,7 @@ export function registerModelsRoutes(): void {
         ...errors(403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const accountId = c.get('accountId') as string | undefined;
       const sandboxId = c.get('sandboxId') as string | undefined;
@@ -201,7 +203,7 @@ export function registerModelsRoutes(): void {
         ...errors(403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -243,7 +245,7 @@ export function registerModelsRoutes(): void {
     summary: 'Read project provider and model access', ...auth,
     request: { params: z.object({ workspaceId: z.string() }) },
     responses: { 200: { description: 'OK', content: { 'application/json': { schema: z.any() } } }, ...errors(403, 404) },
-  }), async (c: any) => {
+  }), async (c) => {
     const projectId = workspaceIdParam(c);
     const loaded = await loadProjectForUser(c, projectId, 'read');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -262,7 +264,7 @@ export function registerModelsRoutes(): void {
     request: { params: z.object({ workspaceId: z.string() }),
       body: { content: { 'application/json': { schema: modelAccessChangeBody } } } },
     responses: { 200: { description: 'OK', content: { 'application/json': { schema: z.any() } } }, ...errors(400, 403, 404, 409) },
-  }), async (c: any) => {
+  }), async (c) => {
     const projectId = workspaceIdParam(c);
     const writer = await loadModelDefaultsWriter(c, projectId);
     if (writer instanceof Response) return writer;
@@ -305,7 +307,7 @@ export function registerModelsRoutes(): void {
         ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const writer = await loadModelDefaultsWriter(c, projectId);
       if (writer instanceof Response) return writer;
@@ -375,7 +377,7 @@ export function registerModelsRoutes(): void {
         ...errors(403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -418,7 +420,7 @@ export function registerModelsRoutes(): void {
         ...errors(403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -469,7 +471,7 @@ export function registerModelsRoutes(): void {
         ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const writer = await loadModelDefaultsWriter(c, projectId);
       if (writer instanceof Response) return writer;
@@ -575,7 +577,7 @@ export function registerModelsRoutes(): void {
         ...errors(400, 403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const writer = await loadModelDefaultsWriter(c, projectId);
       if (writer instanceof Response) return writer;

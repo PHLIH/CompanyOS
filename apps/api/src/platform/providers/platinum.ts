@@ -78,6 +78,7 @@ import type {
   SandboxNetworkPolicy,
   SandboxProvider,
   SandboxStartOptions,
+  SandboxStopOptions,
   SandboxStatus,
 } from './contract';
 import {
@@ -1375,14 +1376,19 @@ export class PlatinumProvider implements SandboxProvider {
    * NEXT pass retries the same box — never a false "stopped" for a VM that is
    * still on.
    */
-  async stop(externalId: string): Promise<void> {
+  async stop(externalId: string, opts: SandboxStopOptions = {}): Promise<void> {
     // Auto-resume off BEFORE the stop: Platinum resumed a box on a stray request
     // 1.3 s after `stop.done`, with its row already stopped and its token dead.
     await disableAutoResume(
       externalId,
       await platinumJson<PlatinumSandbox>(`/v1/sandboxes/${externalId}`).catch(() => null),
     );
-    await platinumJson(`/v1/sandboxes/${externalId}/stop`, { method: 'POST' });
+    await platinumJson(
+      `/v1/sandboxes/${externalId}/stop`,
+      opts.discardMemory
+        ? { method: 'POST', body: JSON.stringify({ memory: 'discard' }) }
+        : { method: 'POST' },
+    );
     const deadlineMs = stopConfirmDeadlineMs();
     const pollMs = stopConfirmPollMs();
     const deadline = Date.now() + deadlineMs;

@@ -30,6 +30,7 @@ export function serviceAccountPrincipal(c: Context, id: string, accountId: strin
   c.set('accountId', accountId);
   c.set('iamTokenId', id);
   setSentryUser({ id, accountId });
+  setContextField('authType', 'service_account');
   setContextField('userId', id);
   setContextField('authSessionId', '');
   setContextField('accountId', accountId);
@@ -79,6 +80,7 @@ export function patPrincipal(c: Context, result: Awaited<ReturnType<typeof impor
     });
   }
   setSentryUser({ id: userId, accountId: result.accountId });
+  setContextField('authType', c.get('authType'));
   setContextField('userId', userId);
   setContextField('authSessionId', result.sessionId ?? '');
   if (result.accountId) setContextField('accountId', result.accountId);
@@ -103,6 +105,7 @@ export async function jwtPrincipal(c: Context, userId: string, email: string, pa
   }
   if (!preview && path === 'local') await jitSyncSso(userId, email, payload);
   setSentryUser({ id: userId, email: sentryEmail ?? email });
+  setContextField('authType', c.get('authType'));
   setContextField('userId', userId);
   setContextField('authSessionId', typeof payload?.session_id === 'string' ? payload.session_id : '');
   setContextField('userEmail', email);

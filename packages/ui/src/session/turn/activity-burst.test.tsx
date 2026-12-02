@@ -892,12 +892,14 @@ describe('ActivityBurst', () => {
       expect(markup).not.toContain('pnpm build');
     });
 
-    test('…normal density stays collapsed too (KRTX-5238), and the reader\'s open shows the command', () => {
-      // The control: proves the assertion above can fail. Without it, a
-      // refactor that stopped rendering the command at all would keep the
-      // minimal test green for the wrong reason.
-      expect(renderBurst(liveParts(), { working: true, isTrailing: true })).not.toContain('pnpm build');
-      expect(renderBurst(liveParts(), { working: true, isTrailing: true, open: true })).toContain('pnpm build');
+    test('…normal density opens the run while it works, so its steps show as they happen, and folds it once it settles (KRTX-5238)', () => {
+      // The control: proves the minimal assertion above can fail. A closed "Thinking" line over
+      // running commands read as nothing happening, and left the density setting doing nothing.
+      expect(renderBurst(liveParts(), { working: true, isTrailing: true })).toContain('pnpm build');
+      const settled: Part[] = [done('1', 'read', { filePath: '/workspace/a.ts' }), done('2', 'bash', { command: 'pnpm build' })];
+      expect(renderBurst(settled, { working: false, isTrailing: true })).not.toContain('pnpm build');
+      // An earlier run, no longer the turn's last segment, stays folded while the turn works.
+      expect(renderBurst(liveParts(), { working: true, isTrailing: false })).not.toContain('pnpm build');
     });
 
     test('a live bare thought keeps its text behind the caret', () => {

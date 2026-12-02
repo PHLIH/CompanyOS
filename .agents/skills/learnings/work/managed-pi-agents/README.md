@@ -1,6 +1,6 @@
 ---
 title: Managed pi agents in Platinum; Kortix wraps them (the agent loop leaves the sandbox)
-status: parked, intent only (Marko, 2026-11-30); research done, nothing built, 6 decisions open
+status: parked, intent only (Marko, 2026-11-30); research done, nothing built, 7 decisions open
 owner: Marko Kraemer (decisions), agent sessions (build)
 updated: 2026-11-30
 ---
@@ -210,6 +210,55 @@ The managed agents product is then a Platinum-owned Worker (pi-durable) that
 Platinum deploys into each org's fleet: one Durable Object per agent session,
 tools over the sandbox API.
 
+## Larger intent: Platinum is the AI agent cloud (Marko, 2026-11-30)
+
+Marko asked: make Platinum the AI agent cloud end to end, Kortix wraps pi
+agents, and every part of Kortix becomes a Platinum primitive that anyone can
+mix and match.
+
+Platinum's stated goal is already "one stop for every AI workload"
+(`../platinum/docs/POSITIONING.md`). The change is the unit: from workloads
+(sandboxes, runners, apps) to agents. Each Kortix part maps to a primitive:
+
+| Kortix part today | Platinum primitive | Platinum today |
+|---|---|---|
+| Computer: sandbox, snapshot, fork, network rules, secrets on egress | Sandboxes, volumes | Available |
+| Files, drive, memory | Volumes | Available |
+| Browser | Browsers | Early access (`flags.browsers_enabled`) |
+| Kortix Apps | Apps | Early access (`flags.apps_enabled`) |
+| Agent loop and transcript (pi in kortixd) | Agents (pi-durable in Workers) | Not built (this topic) |
+| LLM gateway: routing, billing, budgets, Claude passthrough | Inference | Routing only: no budgets, no Anthropic passthrough |
+| Connectors: OAuth, MCP, APIs, rules, approvals | Tools | Not built |
+| Triggers and schedules | Agents alarms, webhooks | Alarms in Workers only; no trigger product |
+| Channels, email inbox | Inbound | Not built |
+
+Kortix keeps the product layer: workspaces, IAM, members, `kortix.yaml`,
+templates, the web, desktop and mobile apps, and billing to its customers.
+The `@kortix/sdk` and `kortix.transcript.v1` stay the client contract.
+
+Conditions:
+
+1. Kortix is customer #1 through Platinum's public API and SDK only. No
+   internal route, no private flag. This proves each primitive.
+2. One primitive at a time. Each runs Kortix in production before the next
+   starts.
+3. Primitives stay generic. No Kortix concept (project, `kortix.yaml`,
+   workspace) enters Platinum (the same rule that keeps the gateway and SDK generic).
+4. Every primitive self-hosts. Platinum ships nothing that runs only on its
+   own infrastructure (`POSITIONING.md`, "What we're not").
+
+Risks:
+
+- Platinum runs one control plane and one Postgres; HA is on its roadmap
+  (`POSITIONING.md`, "The honest constraint list"). Every Kortix surface then
+  depends on it. This is already true for sandboxes.
+- Two products for one small team. The market is crowded: Cloudflare (Agents,
+  Sandbox, AI Gateway), Anthropic Managed Agents, Vercel, Rivet, E2B, Daytona.
+  Platinum's difference: self-hostable, a microVM per sandbox, open models,
+  an open agent loop (pi, MIT).
+- Moving the gateway into Platinum Inference reverses D3. D3 holds until
+  Inference has budgets and the Claude passthrough.
+
 ## Decisions open
 
 | # | Decision | Recommendation |
@@ -220,6 +269,7 @@ tools over the sandbox API.
 | D4 | Public Platinum product or internal substrate first | Internal first. Public after Kortix runs on it. |
 | D5 | Computer per agent | No declaration. Tiers escalate on demand over one set of files on the agent's volume: just-bash first, then a Platinum micro-VM on the first command just-bash cannot run. unkernel is a later middle tier, after a probe. |
 | D6 | Fleet layout: one celld microVM per org, or shared platform fleets | Shared fleets, sharded by org (one fleet per host, orgs assigned by hash). The loop host runs only Platinum's own pi-durable code, so it needs the isolation of a multi-tenant SaaS process, not a VM per tenant. Every object is keyed by org and session. Customer code (extensions, custom tools) runs in the sandbox, never in the loop host. A dedicated fleet per org stays an enterprise option. |
+| D7 | Platinum becomes the AI agent cloud: every Kortix part a generic Platinum primitive, Kortix the product layer and customer #1 | Yes, under the four conditions above. Order: Agents (after the probe; removes kortixd, ~47k LOC, and ~53k LOC of apps/api orchestration), then Inference with budgets (absorbs the gateway), then Tools (connectors), then triggers and Inbound. |
 
 ## How to pick it up
 

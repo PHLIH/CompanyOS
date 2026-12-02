@@ -38,11 +38,11 @@ export function registerProjectAccessRoutes(): void {
           params: z.object({ workspaceId: z.string() }),
         },
       responses: {
-          200: json(z.array(AccessMemberSchema), 'Access members'),
+          200: json(z.object({ members: z.array(AccessMemberSchema) }).passthrough(), 'Access members'),
           ...errors(404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const loaded = await loadProjectForUser(c, projectId, 'read');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -52,7 +52,7 @@ export function registerProjectAccessRoutes(): void {
       buildProjectAccessView(loaded),
       visibleDirectory(await actorOf(c, loaded.row.accountId)),
     ]);
-    return c.json(visibleProjectRoster(view, visible));
+    return c.json(visibleProjectRoster(view, visible), 200);
   },
   );
 
@@ -75,7 +75,7 @@ export function registerProjectAccessRoutes(): void {
           ...errors(400, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const targetUserId = c.req.param('userId');
     const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -111,7 +111,7 @@ export function registerProjectAccessRoutes(): void {
         project_role: null,
         effective_project_role: 'manager',
         has_implicit_access: true,
-      });
+      }, 200);
     }
 
     await grantProjectRole({
@@ -129,7 +129,7 @@ export function registerProjectAccessRoutes(): void {
       project_role: role,
       effective_project_role: role,
       has_implicit_access: false,
-    });
+    }, 200);
   },
   );
 
@@ -150,7 +150,7 @@ export function registerProjectAccessRoutes(): void {
           ...errors(404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const targetUserId = c.req.param('userId');
     const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -173,7 +173,7 @@ export function registerProjectAccessRoutes(): void {
     });
     invalidateIamCacheForUser(targetUserId);
 
-    return c.json({ ok: true });
+    return c.json({ ok: true }, 200);
   },
   );
 }

@@ -2,10 +2,10 @@
 
 import { useTranslations } from '../../i18n';
 /**
- * QuestionPrompt — compact self-contained inline chip inside the chat input card.
+ * QuestionPrompt — the question card docked on top of the chat input card.
  *
- * - Compact header row (icon + summary + dismiss/chevron)
- * - Expandable body with question options
+ * - Header: the question, an `n of N` pager, minimize and dismiss
+ * - Lettered option rows (A, B, …); checkbox rows for multi-select
  * - Single-question immediate submit on pick
  * - Multi-select toggle + Next/Confirm flow
  * - Explicit custom answer and clarification controls; composer answers remain supported
@@ -13,7 +13,7 @@ import { useTranslations } from '../../i18n';
 
 import { cn } from '../../lib/utils';
 import type { QuestionAnswer, QuestionInfo, QuestionRequest } from '../../internal/session-types';
-import { CaretDownIcon, CaretLeftIcon, CaretRightIcon, CheckIcon } from '@phosphor-icons/react';
+import { CaretLeftIcon, CaretRightIcon, CaretUpIcon, MinusIcon } from '@phosphor-icons/react';
 import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -46,7 +46,7 @@ function QuestionMarkdown({ content, className }: { content: string; className?:
           ol: ({ children }) => <ol className="my-0.5 list-decimal pl-4">{children}</ol>,
           li: ({ children }) => <li className="my-0">{children}</li>,
           code: ({ children }) => (
-            <code className="bg-muted rounded px-1 py-0.5 font-mono text-xs">{children}</code>
+            <code className="bg-muted rounded-sm px-1 py-0.5 font-mono text-xs">{children}</code>
           ),
           a: ({ href, children }) => (
             <a
@@ -93,7 +93,8 @@ interface QuestionPromptProps {
   onReject: (requestId: string) => void;
   onDiscuss?: (text: string) => Promise<unknown>;
   /** Called whenever the question's action state changes (for syncing to the send button). */
-  onActionChange?: (action: QuestionAction, canAct: boolean) => void;
+  /** `acceptsCustom`: the current step takes a typed answer (a host may say so in its composer). */
+  onActionChange?: (action: QuestionAction, canAct: boolean, acceptsCustom: boolean) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -101,7 +102,10 @@ interface QuestionPromptProps {
 // ---------------------------------------------------------------------------
 
 export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPromptProps>(
-  function QuestionPrompt({ request, onReply, onReject, onActionChange, onDiscuss }, ref) {
+  function QuestionPrompt(
+    { request, onReply, onReject, onActionChange, onDiscuss },
+    ref,
+  ) {
     const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
     const tCommon = useTranslations('common');
     const tQuestion = useTranslations('questionPrompt');
@@ -117,6 +121,12 @@ export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPro
     const [discussion, setDiscussion] = useState<string | null>(null);
     const [discussing, setDiscussing] = useState(false);
     const discussingRef = useRef(false);
+    /**
+     * A composer host (`onActionChange`) that also takes discussion
+     * (`onDiscuss`): its composer is always for asking about the question,
+     * and answers, typed ones included, are given in this card.
+     */
+    const clarifyInComposer = Boolean(onActionChange) && Boolean(onDiscuss);
     const [answered, setAnswered] = useState(false);
     const reply = useCallback(
       async (values: QuestionAnswer[]) => {
@@ -198,8 +208,31 @@ export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPro
       [currentQuestion?.options, isMulti, toggle, pick],
     );
 
-    /** Called by the parent (via ref) when the user types a custom answer in the main textarea and hits send. */
-    const handleCustomSubmit = useCallback(
+    /** Send a clarification request: discussion, never an answer. True when it was sent. */
+    const discuss = useCallback(
+      async (text: string): Promise<boolean> => {
+        if (!onDiscuss || !text.trim() || discussingRef.current) return false;
+        discussingRef.current = true;
+        setDiscussing(true);
+        setError(null);
+        try {
+          await onDiscuss(
+            `Please clarify this question (this is not my answer):\n${currentQuestion?.question ?? questions.map((q) => q.question).join('\n')}\n\n${text}`,
+          );
+          return true;
+        } catch {
+          setError(tQuestion('clarificationFailed'));
+          return false;
+        } finally {
+          discussingRef.current = false;
+          setDiscussing(false);
+        }
+      },
+      [onDiscuss, currentQuestion?.question, questions, tQuestion],
+    );
+
+    /** A typed answer to the current step: from the card's answer row, or a host's composer. */
+    const answerCustom = useCallback(
       (value: string) => {
         const trimmed = value.trim();
         if (!trimmed || submitting.current || answered || (!isConfirm && !showCustom)) return;
@@ -235,6 +268,18 @@ export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPro
       [isConfirm, isMulti, answers, tab, pick, questions, reply, answered, showCustom],
     );
 
+    /** Called by the parent (via ref) with the composer's text: a clarification, or a typed answer. */
+    const handleCustomSubmit = useCallback(
+      (value: string) => {
+        if (clarifyInComposer) {
+          void discuss(value);
+          return;
+        }
+        answerCustom(value);
+      },
+      [clarifyInComposer, discuss, answerCustom],
+    );
+
     const advanceToNext = useCallback(() => {
       if (currentAnswers.length > 0) {
         setTab(tab + 1);
@@ -253,7 +298,8 @@ export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPro
       if (replying || answered) return false;
       if (action === 'submit') return answers.every((answer) => answer.length > 0);
       if (action === 'next') return currentAnswers.length > 0;
-      return true;
+      // 'send' with an empty composer: a discussion host has nothing to send.
+      return !clarifyInComposer;
     })();
 
     const submit = useCallback(() => {
@@ -272,21 +318,22 @@ export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPro
     }, [action, submit, advanceToNext]);
 
     // Notify parent of action state changes
+    const acceptsCustom = clarifyInComposer || (showCustom && !isConfirm);
     useEffect(() => {
-      onActionChange?.(action, canAct);
-    }, [action, canAct, onActionChange]);
+      onActionChange?.(action, canAct, acceptsCustom);
+    }, [action, canAct, acceptsCustom, onActionChange]);
 
     // Expose imperative handle for parent-driven interaction
     useImperativeHandle(
       ref,
       () => ({
         submitCustomAnswer: handleCustomSubmit,
-        acceptsCustom: showCustom && !isConfirm,
+        acceptsCustom,
         action,
         canAct,
         performAction,
       }),
-      [handleCustomSubmit, showCustom, isConfirm, action, canAct, performAction],
+      [handleCustomSubmit, acceptsCustom, action, canAct, performAction],
     );
 
     const reject = useCallback(() => {
@@ -314,106 +361,130 @@ export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPro
 
     // -----------------------------------------------------------------------
     // Render — the question docks onto the composer card as one surface:
-    // a quiet `2 / 3 · Header` line, the question, then radio rows. Custom
-    // answers are typed in the composer right below.
+    // the question as the title (pager and minimize on the right), then one
+    // row per option. A single-choice row carries its letter and answers on
+    // click; a multi-choice row carries a checkbox and Next steps on.
     // -----------------------------------------------------------------------
 
     const total = questions.length;
-    const stepLabel = isConfirm ? tQuestion('review') : currentQuestion?.header?.trim() || '';
-    const collapsedLabel = isConfirm
-      ? stepLabel
-      : questionPlainLine(currentQuestion?.question ?? '') || stepLabel;
+    const title = isConfirm
+      ? tQuestion('review')
+      : questionPlainLine(currentQuestion?.question ?? '') || currentQuestion?.header?.trim() || '';
     const confirmRows = isConfirm ? confirmRowLabels(questions) : null;
+    // Typed answers go in the card's answer row, unless a composer host takes
+    // them in its composer (one without discussion, the inbox deck).
+    const composerHost = Boolean(onActionChange);
+    const inlineCustom = showCustom && !isConfirm && (!composerHost || clarifyInComposer);
+    const customExtras = isMulti
+      ? currentAnswers.filter((answer) => !options.some((option) => option.label === answer))
+      : [];
+    // A composer host's send button already says Next / Submit answers.
+    const stepButtons = !composerHost && (isConfirm || isMulti);
+    // The inline discussion form is for a host without a composer.
+    const showFooter = stepButtons || (Boolean(onDiscuss) && !composerHost);
 
     return (
       <div className="relative isolate z-10 w-full">
-        <div className="flex w-full items-center gap-2 px-3 py-1 pr-1.5">
-          {/* The label is the disclosure: it toggles the body. Collapsed, it
-              shows the question itself so the pending ask stays readable. */}
-          <button
-            type="button"
-            onClick={() => setCollapsed((c) => !c)}
-            aria-expanded={!collapsed}
-            aria-controls={`${request.id}-panel`}
-            className="text-muted-foreground hover:text-foreground flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left text-xs transition-colors"
-          >
-            {!isSingle && (
-              <span className="shrink-0 tabular-nums">
-                {Math.min(tab + 1, total)} / {total}
-              </span>
-            )}
-            {(collapsed ? collapsedLabel : stepLabel) && (
-              <span className={cn('min-w-0 truncate', collapsed && 'text-foreground')}>
-                {!isSingle && (
-                  <span aria-hidden="true" className="text-muted-foreground">
-                    ·{' '}
-                  </span>
-                )}
-                {collapsed ? collapsedLabel : stepLabel}
-              </span>
-            )}
-            <CaretDownIcon
-              className={cn(
-                'duration-normal size-3 shrink-0 transition-transform ease-out motion-reduce:transition-none',
-                collapsed && '-rotate-90',
+        <div className="flex w-full items-start gap-2 pt-0.5 pr-1 pl-3">
+          {collapsed ? (
+            <button
+              type="button"
+              onClick={() => setCollapsed(false)}
+              aria-expanded={false}
+              aria-controls={`${request.id}-panel`}
+              className="text-muted-foreground hover:text-foreground min-h-7 min-w-0 flex-1 cursor-pointer truncate text-left text-sm transition-colors"
+            >
+              {title}
+            </button>
+          ) : (
+            <div className="text-foreground min-h-7 min-w-0 flex-1 py-1 text-sm leading-5">
+              {isConfirm || !currentQuestion ? (
+                title
+              ) : (
+                <div className="max-h-[160px] overflow-y-auto">
+                  <QuestionMarkdown
+                    className="[&_p]:my-0 [&_p+p]:mt-1"
+                    content={
+                      currentQuestion.question +
+                      (isMulti ? ` ${tI18nComplete.raw('text79139c621384')}` : '')
+                    }
+                  />
+                </div>
               )}
-            />
-          </button>
-          {!isSingle && !collapsed && (
-            <div className="flex shrink-0 items-center">
-              <button
-                type="button"
-                onClick={() => setTab(tab - 1)}
-                disabled={tab === 0}
-                aria-label={tCommon('back')}
-                className="text-muted-foreground hover:text-foreground hover:bg-muted hit-area-2 inline-flex size-6 cursor-pointer items-center justify-center rounded-md transition-colors disabled:pointer-events-none disabled:opacity-30"
-              >
-                <CaretLeftIcon className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={advanceToNext}
-                disabled={isConfirm || currentAnswers.length === 0}
-                aria-label={tCommon('next')}
-                className="text-muted-foreground hover:text-foreground hover:bg-muted hit-area-2 inline-flex size-6 cursor-pointer items-center justify-center rounded-md transition-colors disabled:pointer-events-none disabled:opacity-30"
-              >
-                <CaretRightIcon className="size-3.5" />
-              </button>
             </div>
           )}
-          {/* A real <button>: Enter AND Space activate it natively, and Space no
-              longer scrolls the transcript out from under the question. */}
-          <button
-            type="button"
-            onClick={reject}
-            aria-label={tI18nComplete.raw('text31d11513a187')}
-            className="text-muted-foreground hover:text-foreground hover:bg-muted hit-area-2 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors"
-          >
-            <Close className="size-3" />
-          </button>
+          {/* Two groups, apart: the pager, then the card's own controls. No
+              enlarged hit areas here: on neighbours they overlap, and a click
+              meant for minimize landed on dismiss. */}
+          <div className="flex h-7 shrink-0 items-center gap-3">
+            {!isSingle && (
+              <div
+                className={cn(
+                  'text-muted-foreground flex items-center text-xs tabular-nums',
+                  collapsed && 'opacity-50',
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => setTab(tab - 1)}
+                  disabled={tab === 0 || collapsed}
+                  aria-label={tCommon('back')}
+                  className={ICON_BUTTON}
+                >
+                  <CaretLeftIcon className="size-3.5" />
+                </button>
+                <span className="px-0.5">
+                  {tQuestion('position', { current: Math.min(tab + 1, total), total })}
+                </span>
+                <button
+                  type="button"
+                  onClick={advanceToNext}
+                  disabled={isConfirm || currentAnswers.length === 0 || collapsed}
+                  aria-label={tCommon('next')}
+                  className={ICON_BUTTON}
+                >
+                  <CaretRightIcon className="size-3.5" />
+                </button>
+              </div>
+            )}
+            <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setCollapsed((c) => !c)}
+              aria-expanded={!collapsed}
+              aria-controls={`${request.id}-panel`}
+              aria-label={collapsed ? tQuestion('expand') : tQuestion('minimize')}
+              className={ICON_BUTTON}
+            >
+              {collapsed ? <CaretUpIcon className="size-3.5" /> : <MinusIcon className="size-3.5" />}
+            </button>
+            {/* A real <button>: Enter AND Space activate it natively, and Space no
+                longer scrolls the transcript out from under the question. */}
+            <button
+              type="button"
+              onClick={reject}
+              aria-label={tI18nComplete.raw('text31d11513a187')}
+              className={ICON_BUTTON}
+            >
+              <Close className="size-3.5" />
+            </button>
+            </div>
+          </div>
         </div>
 
         {error && (
-          <p role="alert" className="text-destructive px-3 py-2 text-sm">
+          <p role="alert" className="text-destructive px-3 pb-1 text-sm">
             {error}
           </p>
         )}
-        {/* Body — scrollable so long option lists don't blow up the card. The
-            0fr/1fr grid row animates the collapse without measuring height. */}
+
+        {/* Body — scrollable so long option lists don't blow up the card.
+            Minimized, it stays mounted (hidden) so `aria-controls` resolves. */}
         <div
-          className={cn(
-            'duration-normal grid transition-[grid-template-rows] ease-out motion-reduce:transition-none',
-            collapsed ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]',
-          )}
-        >
-          <div
             id={`${request.id}-panel`}
+            hidden={collapsed}
             aria-label={isSingle ? undefined : tI18nComplete.raw('text9a72221a2747')}
-            inert={collapsed}
-            className={cn(
-              'duration-normal min-h-0 overflow-y-auto px-px transition-opacity ease-out motion-reduce:transition-none',
-              collapsed ? 'pb-0 opacity-0' : 'max-h-[420px] pb-1.5',
-            )}
+            className="max-h-[420px] min-h-0 overflow-y-auto pb-0.5"
           >
             {confirmRows ? (
               <div className="flex flex-col">
@@ -427,7 +498,7 @@ export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPro
                       type="button"
                       onClick={() => setTab(i)}
                       className={cn(
-                        'hover:bg-muted/60 flex w-full cursor-pointer rounded-lg px-3 py-2 text-left transition-colors',
+                        ROW,
                         confirmRows.stacked ? 'flex-col gap-0.5' : 'items-baseline gap-4',
                       )}
                     >
@@ -442,7 +513,7 @@ export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPro
                       </span>
                       <span
                         className={cn(
-                          'min-w-0 flex-1 truncate text-sm',
+                          'min-w-0 flex-1 truncate',
                           done ? 'text-foreground' : 'text-muted-foreground',
                         )}
                       >
@@ -453,157 +524,204 @@ export const QuestionPrompt = React.forwardRef<QuestionPromptHandle, QuestionPro
                 })}
               </div>
             ) : currentQuestion ? (
-              <div className="flex flex-col gap-1.5">
-                <div className="text-foreground max-h-[300px] overflow-y-auto px-3 text-sm leading-relaxed font-medium">
-                  <QuestionMarkdown
-                    content={
-                      currentQuestion.question +
-                      (isMulti ? tI18nComplete.raw('text79139c621384') : '')
-                    }
-                  />
-                </div>
-
-                <div className="flex flex-col">
-                  {options.map((opt, i) => {
-                    const isPicked = currentAnswerSet.has(opt.label);
-                    // Adjacent picked rows join into one block: only the run's
-                    // outer corners stay rounded.
-                    const joinsAbove =
-                      isPicked && currentAnswerSet.has(options[i - 1]?.label ?? '');
-                    const joinsBelow =
-                      isPicked && currentAnswerSet.has(options[i + 1]?.label ?? '');
-                    const { title, recommended } = splitRecommended(opt.label);
-                    return (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        aria-pressed={isPicked}
-                        onClick={() => selectOption(i)}
-                        className={cn(
-                          'group duration-normal flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-3 py-2 text-left transition-colors ease-out',
-                          isPicked ? 'bg-muted' : 'hover:bg-muted/60',
-                          joinsAbove && 'rounded-t-none',
-                          joinsBelow && 'rounded-b-none',
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition-colors',
-                            isPicked
-                              ? 'bg-foreground border-foreground'
-                              : 'border-muted-foreground/40 group-hover:border-foreground/60',
-                          )}
-                        >
-                          {isPicked && (
-                            <CheckIcon weight="bold" className="text-background size-2.5" />
-                          )}
-                        </span>
-                        <span className="flex min-w-0 flex-col gap-0.5">
-                          <span className="flex min-w-0 items-baseline gap-2">
-                            <span className="text-foreground text-sm font-medium">{title}</span>
-                            {recommended && (
-                              <span className="text-muted-foreground shrink-0 text-xs">
-                                {recommended}
-                              </span>
-                            )}
-                          </span>
-                          {opt.description && (
-                            <span className="text-muted-foreground text-xs leading-relaxed">
-                              {opt.description}
+              <div className="flex flex-col">
+                {options.map((opt, i) => {
+                  const isPicked = currentAnswerSet.has(opt.label);
+                  const { title: optTitle, recommended } = splitRecommended(opt.label);
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      aria-pressed={isPicked}
+                      onClick={() => selectOption(i)}
+                      className={cn(ROW, 'items-start gap-3', isPicked && !isMulti && 'bg-muted')}
+                    >
+                      <OptionMarker multi={isMulti} picked={isPicked} index={i} />
+                      <span className="flex min-w-0 flex-col gap-0.5">
+                        <span className="flex min-w-0 items-baseline gap-2">
+                          <span className="text-foreground">{optTitle}</span>
+                          {recommended && (
+                            <span className="text-muted-foreground shrink-0 text-xs">
+                              {recommended}
                             </span>
                           )}
                         </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : null}
-            {isMulti && currentAnswers.filter((answer) => !options.some((option) => option.label === answer)).map((answer) => (
-              <Button key={answer} size="sm" variant="ghost" className="mx-3" onClick={() => toggle(answer)} aria-label={tQuestion('removeCustom', { answer })}>{answer}</Button>
-            ))}
-            {showCustom && !isConfirm && (
-              <form
-                className="space-y-2 px-3 py-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  if (!custom.trim()) return;
-                  handleCustomSubmit(custom);
-                  if (!isSingle) setCustom('');
-                }}
-              >
-                <label className="text-muted-foreground text-xs" htmlFor={`${request.id}-custom`}>
-                  {tQuestion('customAnswer')}
-                </label>
-                <Textarea
-                  id={`${request.id}-custom`}
-                  value={custom}
-                  onChange={(event) => setCustom(event.target.value)}
-                  placeholder={tQuestion('customPlaceholder')}
-                />
-                <Button type="submit" size="sm" disabled={!custom.trim()}>
-                  {isSingle ? tQuestion('submitAnswer') : isMulti ? tQuestion('addAnswer') : tQuestion('nextQuestion')}
-                </Button>
-              </form>
-            )}
-            {isConfirm && (
-              <Button size="sm" className="m-3" onClick={submit}>
-                {tQuestion('submitAnswers')}
-              </Button>
-            )}
-            {onDiscuss && (
-              <div className="space-y-2 px-3 py-2">
-                {discussion === null ? (
-                  <Button size="sm" variant="ghost" onClick={() => setDiscussion('')}>
-                    {tQuestion('askClarification')}
-                  </Button>
-                ) : (
+                        {opt.description && (
+                          <span className="text-muted-foreground text-xs leading-relaxed">
+                            {opt.description}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+                {/* Custom answers added to a multi-choice question: checked rows, a click removes one. */}
+                {customExtras.map((answer) => (
+                  <button
+                    key={answer}
+                    type="button"
+                    onClick={() => toggle(answer)}
+                    aria-pressed
+                    aria-label={tQuestion('removeCustom', { answer })}
+                    className={cn(ROW, 'items-start gap-3')}
+                  >
+                    <OptionMarker multi picked index={0} />
+                    <span className="text-foreground min-w-0 break-words">{answer}</span>
+                  </button>
+                ))}
+                {inlineCustom && (
                   <form
-                    className="space-y-2"
-                    onSubmit={async (event) => {
+                    className="flex items-center gap-3 rounded-lg px-3 py-1"
+                    onSubmit={(event) => {
                       event.preventDefault();
-                      if (!discussion.trim() || discussingRef.current) return;
-                      discussingRef.current = true;
-                      setDiscussing(true);
-                      setError(null);
-                      try {
-                        await onDiscuss(
-                          `Please clarify this question (this is not my answer):\n${currentQuestion?.question ?? questions.map((q) => q.question).join('\n')}\n\n${discussion}`,
-                        );
-                        setDiscussion(null);
-                      } catch {
-                        setError(tQuestion('clarificationFailed'));
-                      } finally {
-                        discussingRef.current = false;
-                        setDiscussing(false);
-                      }
+                      if (!custom.trim()) return;
+                      answerCustom(custom);
+                      if (!isSingle) setCustom('');
                     }}
                   >
-                    <label
-                      htmlFor={`${request.id}-discussion`}
-                      className="text-muted-foreground text-xs"
-                    >
-                      {tQuestion('discussionLabel')}
-                    </label>
-                    <Textarea
-                      id={`${request.id}-discussion`}
-                      value={discussion}
-                      onChange={(event) => setDiscussion(event.target.value)}
-                      disabled={discussing}
+                    {isMulti ? (
+                      <span aria-hidden="true" className="size-[18px] shrink-0" />
+                    ) : (
+                      <OptionMarker multi={false} picked={false} index={options.length} />
+                    )}
+                    <input
+                      id={`${request.id}-custom`}
+                      value={custom}
+                      onChange={(event) => setCustom(event.target.value)}
+                      placeholder={tQuestion('customPlaceholder')}
+                      aria-label={tQuestion('customAnswer')}
+                      className="text-foreground placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent py-0.5 text-sm outline-none"
                     />
-                    <Button type="submit" size="sm" disabled={discussing || !discussion.trim()}>
-                      {tQuestion('sendClarification')}
+                    <Button type="submit" size="xs" variant="outline" disabled={!custom.trim()}>
+                      {isSingle
+                        ? tQuestion('submitAnswer')
+                        : isMulti
+                          ? tQuestion('addAnswer')
+                          : tQuestion('nextQuestion')}
                     </Button>
                   </form>
                 )}
               </div>
+            ) : null}
+
+            {onDiscuss && !composerHost && discussion !== null && (
+              <form
+                className="flex flex-col gap-1.5 px-3 pt-1.5"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  if (await discuss(discussion)) setDiscussion(null);
+                }}
+              >
+                <label htmlFor={`${request.id}-discussion`} className="text-muted-foreground text-xs">
+                  {tQuestion('discussionLabel')}
+                </label>
+                <Textarea
+                  id={`${request.id}-discussion`}
+                  value={discussion}
+                  onChange={(event) => setDiscussion(event.target.value)}
+                  disabled={discussing}
+                  className="bg-background min-h-16"
+                />
+                <div className="flex justify-end gap-1">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => setDiscussion(null)}
+                    disabled={discussing}
+                  >
+                    {tCommon('cancel')}
+                  </Button>
+                  <Button type="submit" size="xs" disabled={discussing || !discussion.trim()}>
+                    {tQuestion('sendClarification')}
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {showFooter && (
+              <div className="flex items-center gap-2 px-1.5 pt-0.5">
+                {onDiscuss && !composerHost && discussion === null && (
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    className="text-muted-foreground"
+                    onClick={() => setDiscussion('')}
+                  >
+                    {tQuestion('askClarification')}
+                  </Button>
+                )}
+                {!stepButtons ? null : isConfirm ? (
+                  <Button size="xs" className="ml-auto" onClick={submit} disabled={!canAct}>
+                    {tQuestion('submitAnswers')}
+                  </Button>
+                ) : isMulti && !isSingle ? (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    className="ml-auto"
+                    onClick={advanceToNext}
+                    disabled={currentAnswers.length === 0}
+                  >
+                    {tCommon('next')}
+                  </Button>
+                ) : null}
+              </div>
             )}
           </div>
-        </div>
       </div>
     );
   },
 );
+
+const ICON_BUTTON =
+  'text-muted-foreground hover:text-foreground hover:bg-muted inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors disabled:pointer-events-none disabled:opacity-40';
+
+const ROW =
+  'hover:bg-muted/70 flex w-full cursor-pointer rounded-lg px-3 py-1.5 text-left text-sm transition-colors';
+
+/** The row's leading mark: its letter (A, B, …) for one choice, a checkbox for many. */
+function OptionMarker({ multi, picked, index }: { multi: boolean; picked: boolean; index: number }) {
+  if (multi) {
+    return (
+      <span
+        aria-hidden="true"
+        className={cn(
+          'mt-px flex size-[18px] shrink-0 items-center justify-center rounded-sm border-[length:calc(var(--border-width,1px)*1.5)] transition-colors',
+          picked ? 'border-kortix-blue bg-kortix-blue text-background' : 'border-border bg-background',
+        )}
+      >
+        {picked && (
+          <svg viewBox="0 0 16 16" fill="none" className="size-3">
+            <path
+              d="M3.5 8.5l3 3 6-7"
+              stroke="currentColor"
+              strokeWidth={2.25}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        )}
+      </span>
+    );
+  }
+  return (
+    <span aria-hidden="true" className="text-muted-foreground min-w-3 shrink-0 text-xs leading-5">
+      {optionLetter(index)}
+    </span>
+  );
+}
+
+/** A, B, … Z, then AA, AB, … for the rare list longer than 26. */
+export function optionLetter(index: number): string {
+  let n = index;
+  let out = '';
+  do {
+    out = String.fromCharCode(65 + (n % 26)) + out;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return out;
+}
 
 /** Agents mark the suggested option by suffixing its label with
  *  "(Recommended)". Show that as a quiet tag; the reply keeps the raw label. */

@@ -678,11 +678,8 @@ export function ChatInputControl({
               key={agent.name}
               checked={agent.name === displayedName}
               onSelect={() => onAgentChange?.(agent.name)}
-              icon={<AgentMark slug={agent.name} size={21} tile={28} />}
+              icon={<AgentMark slug={agent.name} size={14} />}
               label={label(agent.name)}
-              description={
-                isMyKortixAgentName(agent.name) ? t('myKortixRoutes') : agent.description
-              }
             />
           ))}
           {filteredAgents.length === 0 ? (

@@ -97,7 +97,7 @@ function PanelToggleHint({
     <Hint
       side="bottom"
       sideOffset={4}
-      delayDuration={300}
+     
       // No ⌘I hint here: that shortcut toggles the right side as a whole, and
       // this Advanced-mode button is a narrower thing — the detail panel only.
       label={

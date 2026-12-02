@@ -1376,7 +1376,7 @@ describe('kortix_schedules resume after run_now', () => {
       { title: 'trigger.eeeeeeeeeeee: failed', detail: 'no key' },
     ])
     // Both fire before either is read: the waits overlap instead of adding up.
-    expect(argvs().slice(0, 2)).toEqual(['triggers run trigger.dddddddddddd', 'triggers run trigger.eeeeeeeeeeee'])
+    expect(argvs().slice(0, 2).sort()).toEqual(['triggers run trigger.dddddddddddd', 'triggers run trigger.eeeeeeeeeeee'])
     // The one that succeeded counts as tested; the failed one stays paused.
     expect((await run('kortix_schedules', { action: 'resume', id: 'trigger.dddddddddddd' })).ok).toBe(true)
     expect((await run('kortix_schedules', { action: 'resume', id: 'trigger.eeeeeeeeeeee' })).ok).toBe(false)

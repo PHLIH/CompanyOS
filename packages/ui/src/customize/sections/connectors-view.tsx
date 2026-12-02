@@ -130,6 +130,7 @@ import {
   EmailInboxHome,
   EmailSenderPolicyDialog,
 } from '../connectors/detail/email-inboxes';
+import { ChannelDeliveryFailure } from './component/channel-delivery-failure';
 import { credentialWriteTarget, oauth2DiscoveryConnectionKey } from './connector-credential-target';
 import {
   buildOAuth2ApplicationInput,
@@ -739,6 +740,10 @@ export function ConnectionsList({
           ? [
               inbox.email !== connection.label ? <span key="address">{inbox.email}</span> : null,
               <EmailInboxHome key="home" inbox={inbox} />,
+              // Its emails start no session until the cause is fixed: say so on the row.
+              inbox.delivery?.failing_since ? (
+                <ChannelDeliveryFailure key="delivery" outcome={inbox.delivery} unit="email" />
+              ) : null,
             ]
           : undefined
       }

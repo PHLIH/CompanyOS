@@ -46,7 +46,7 @@ export function AgentCallButton({ projectId, agentName }: { projectId: string; a
     }
   };
   return (
-    <Hint side="bottom" sideOffset={4} delayDuration={300} label={t('start')}>
+    <Hint side="bottom" sideOffset={4} label={t('start')}>
       <Button variant="secondary" size="sm" aria-label={t('start')} disabled={inCall} onClick={() => void call()}>
         <PhoneIcon weight="fill" className="size-3.5 shrink-0" />
         <span className="hidden sm:inline">{t('call')}</span>

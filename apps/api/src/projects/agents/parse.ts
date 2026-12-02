@@ -16,6 +16,7 @@ import {
   type GrantSetV2,
 } from '@kortix/manifest-schema';
 import { readAgentBlockV2 } from '../lib/agent-config-v2';
+import { agentRunCommand } from './program';
 import { projectBuiltinAgents } from '../lib/my-kortix-agent';
 import {
   MANIFEST_FILENAME,
@@ -202,6 +203,7 @@ function parseAgentEntry(name: string, block: unknown, filename: string, environ
   // Only a literal `false` disables (the validator rejects any other value).
   const enabled = row.enabled !== false;
   const model = typeof row.model === 'string' ? row.model : null;
+  const run = agentRunCommand(row);
   // The template slug of the agent's `environment`: the environment's name when it builds an
   // image, else the platform image (`default`), which an environment of only network/repos/setup
   // runs on. No `environment`: null, so `default_environment`'s image (the project default) applies.
@@ -258,6 +260,7 @@ function parseAgentEntry(name: string, block: unknown, filename: string, environ
       env: toGrantSet(resolveGrantSet(row.secrets, 'none')),
       apps: toGrantSet(resolveGrantSet(row.apps, 'none')),
       model,
+      ...(run ? { run } : {}),
       sandbox,
       environment: runsIn && runsIn !== DEFAULT_SANDBOX_SLUG ? runsIn : null,
       network,

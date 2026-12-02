@@ -51,7 +51,8 @@ export interface Analytics {
   screen(segments: readonly string[]): void;
   /**
    * A sign-in starts in this launch: a sign-in button, or an auth callback link
-   * (`method` unknown: the user's Supabase provider names it).
+   * (`method` unknown: the method of the button that started it, else the
+   * user's Supabase provider).
    */
   authStarted(method?: string): void;
   /** A new person signed in on the phone and the app signed them out (login-only). */
@@ -166,7 +167,8 @@ export function createAnalytics(project: PostHogProject | null, options: Analyti
       run((posthog) => void posthog.screen(name));
     },
     authStarted(method) {
-      pending = { method: method ? authMethodOf(method) : null };
+      // Android Google returns through the callback link: keep the method its button set.
+      pending = { method: method ? authMethodOf(method) : (pending?.method ?? null) };
     },
     authRejected() {
       const method = takeMethod(null);

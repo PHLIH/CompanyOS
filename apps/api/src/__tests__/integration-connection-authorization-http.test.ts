@@ -3,7 +3,7 @@
  * token, not a submitted owner id or project role, decides which personal
  * connection may be listed, mutated, bound, or shared.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -858,6 +858,28 @@ describe('connection owner authorization over HTTP', () => {
     );
     expect(badRegister.status).toBe(400);
     expect(((await badRegister.json()) as { error: string }).error).toContain('token_url');
+
+    // A server that refuses registration, with no CIMD way in, answers a typed
+    // refusal that names the API-token fallback, never the raw provider error.
+    const refuse = async () => Response.json({ error: 'invalid_redirect_uri' }, { status: 400 });
+    const refusingFetch = spyOn(globalThis, 'fetch').mockImplementation(
+      Object.assign(refuse, { preconnect: globalThis.fetch.preconnect }),
+    );
+    try {
+      const refused = await request(
+        'POST',
+        `/v1/projects/${PROJECT}/connections/${ALICE_CONNECTION}/oauth2/register`,
+        alice,
+        { registration_endpoint: 'https://8.8.8.8/register', token_url: 'https://8.8.8.8/token' },
+      );
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual({
+        code: 'oauth_client_registration_refused',
+        error: 'The authorization server 8.8.8.8 refused to register Kortix as an OAuth client (400: invalid_redirect_uri). Connect with an API token instead.',
+      });
+    } finally {
+      refusingFetch.mockRestore();
+    }
 
     // The chain itself, against a scripted provider (the connector's base URL
     // is the protected resource; the store resolves it from the connection).
