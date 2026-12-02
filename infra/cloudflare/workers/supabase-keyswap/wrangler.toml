@@ -1,0 +1,40 @@
+# Supabase public-key swap in front of supa.kortix.com for the London →
+# Frankfurt Supabase project move. See worker.mjs for what it changes.
+#
+# NOT deployed. Deploy only in the switch window, after the Frankfurt project
+# exists and its publishable key is known:
+#   wrangler secret put KEY_MAP --env prod
+#     value: {"<London publishable>":"<Frankfurt publishable>",
+#             "<London legacy anon JWT>":"<Frankfurt publishable>"}
+#   wrangler deploy --env prod
+# then set the supa.kortix.com DNS record to proxied (the route below only
+# runs on a proxied record).
+#
+# ORIGIN decides how requests reach the new project:
+#   unset (preferred): the Worker forwards to the same URL and Cloudflare sends
+#     it to the record's CNAME target, orange-to-orange onto the Supabase custom
+#     domain of the NEW project. OAuth, SAML and email links keep
+#     supa.kortix.com. Not proven yet: needs a project with the custom-domain
+#     add-on (blocked 2026-12-02 by overdue Supabase invoices).
+#   https://<new ref>.supabase.co (proven on dev 2026-12-02): works for auth,
+#     refresh, storage, realtime and OAuth redirects, but Supabase then sees
+#     every client as the Cloudflare Workers address 2a06:98c0:3600::103, OAuth
+#     and SAML callbacks move to <new ref>.supabase.co, and email links show
+#     that host.
+#
+# Rollback: delete the route (or set the record back to DNS-only); the record
+# keeps its CNAME, so clients reach whatever project it points at.
+#
+# Auth: CLOUDFLARE_API_TOKEN with Workers Scripts:Edit + Workers Routes:Edit +
+# DNS:Edit on kortix.com.
+main = "worker.mjs"
+compatibility_date = "2026-06-01"
+workers_dev = false
+account_id = "9785405a992435bb0c7bd19f9b6d26d5"
+
+[env.prod]
+name = "supabase-keyswap-prod"
+# A zone ROUTE over the existing record, never custom_domain = true: a custom
+# domain would claim the record and replace its CNAME, which ends the
+# orange-to-orange path to the Supabase custom domain.
+routes = [{ pattern = "supa.kortix.com/*", zone_name = "kortix.com" }]
