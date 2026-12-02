@@ -12,8 +12,8 @@
 # ACTIVE_BACKEND is "eu-central-1". ../prod-eu-central-1/README.md has the
 # steps for all three Frankfurt roots.
 #
-# Built idle: the API and gateway start at 0 tasks (api_task_count,
-# gateway_task_count) and manage_dns is false.
+# Live since the EU move: api_task_count and gateway_task_count hold the live
+# floors, and manage_dns writes this stack's own origin records.
 #
 # Naming: local.name is "kortix-dev-euc1". IAM role and S3 bucket names are
 # account- or world-global, and the Ohio stack owns the "kortix-dev-euc1"
