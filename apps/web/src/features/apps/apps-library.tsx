@@ -52,7 +52,7 @@ export function itemTimes(item: LibraryItem): { created: string; updated: string
   return { created: source.created_at, updated: source.updated_at };
 }
 
-/** The tab row: All, then only the kinds the project has. Nothing until the lists load. */
+/** The tab row: All and Apps, then only the artifact kinds the project has. Nothing until the lists load. */
 export function LibraryTabs({
   value,
   onValueChange,
@@ -64,7 +64,7 @@ export function LibraryTabs({
 }) {
   const t = useTranslations('appsList');
   if (!counts) return null;
-  const tabs = LIBRARY_TABS.filter((tab) => tab === 'all' || counts[tab] > 0);
+  const tabs = LIBRARY_TABS.filter((tab) => tab === 'all' || tab === 'app' || counts[tab] > 0);
   return (
     <Tabs value={value} onValueChange={(next) => onValueChange(next as LibraryTab)}>
       {/* Many kinds outgrow a phone: the row scrolls sideways. */}

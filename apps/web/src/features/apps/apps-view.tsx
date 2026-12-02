@@ -208,7 +208,7 @@ export function AppsView({
   const background = apps.data ? arrange(hiddenApps(apps.data, canAdmin)) : [];
   // The project page also lists the artifacts agents publish, a tab per kind.
   // The agent editor's pane grants Apps only: no artifacts, no tabs.
-  const [tab, setTab] = useState<LibraryTab>('all');
+  const [tab, setTab] = useState<LibraryTab>('app');
   // The list route serves at most 200 newest-first and has no cursor. A full
   // list means older artifacts exist: a search then asks the server, as the
   // Artifacts gallery does, so they still match.
@@ -222,10 +222,11 @@ export function AppsView({
   const artifactEntries = searchSource
     .filter((artifact) => !query || artifact.title.toLowerCase().includes(query))
     .map((artifact): LibraryItem => ({ type: 'artifact', artifact, kind: artifactKind(artifact) }));
-  // A picked kind with nothing left in it (a delete elsewhere) shows All: its tab is gone.
+  // An empty artifact kind falls back to All when its tab disappears.
+  // Apps stays selected even without deployed Apps.
   const kindCount = (key: LibraryTab) =>
     key === 'app' ? (apps.data ? gridApps(apps.data, canAdmin).length : 0) : (artifacts.data ?? []).filter((a) => artifactKind(a) === key).length;
-  if (tab !== 'all' && !apps.isLoading && !artifacts.isLoading && kindCount(tab) === 0) setTab('all');
+  if (tab !== 'all' && tab !== 'app' && !apps.isLoading && !artifacts.isLoading && kindCount(tab) === 0) setTab('all');
   const showApps = tab === 'all' || tab === 'app';
   const appItems = grid.map((app): LibraryItem => ({ type: 'app', app }));
   const tabArtifacts = artifactEntries.filter((item) => tab === 'all' || (item.type === 'artifact' && item.kind === tab));
