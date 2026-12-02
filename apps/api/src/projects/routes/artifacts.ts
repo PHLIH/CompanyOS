@@ -163,7 +163,7 @@ const ArtifactDetailSchema = ArtifactSchema.extend({
   entry_version: z.string().nullable().openapi({ description: 'The entry file version now. Pass it as base_version when you save.' }),
   version: z.object({
     id: z.string().nullable().openapi({ description: 'The commit shown, null for the current state.' }),
-    files: z.array(z.object({ path: z.string(), size: z.number(), content_type: z.string() })),
+    files: z.array(z.object({ path: z.string(), size: z.number(), content_type: z.string(), revision: z.string().optional() })),
     view_url: z.string(),
   }),
   participants: ParticipantsSchema.optional(),
@@ -249,7 +249,7 @@ async function participants(c: Context, access: { loaded: { userId: string | nul
 /** The artifact now, or at one commit: its files and a signed URL that shows exactly that. */
 async function detail(row: ArtifactRow, viewer: Viewer, at?: string) {
   const [base] = await serialize([row], viewer);
-  const [canEdit, version, files] = await Promise.all([mayWrite(row, viewer), entryVersion(row), listFiles(row, at)]);
+  const [canEdit, version, files] = await Promise.all([mayWrite(row, viewer), entryVersion(row, at), listFiles(row, at)]);
   return {
     ...base!,
     can_edit: canEdit,

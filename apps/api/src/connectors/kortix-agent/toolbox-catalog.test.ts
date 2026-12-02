@@ -2,7 +2,7 @@ import { afterAll, beforeEach, expect, test } from 'bun:test';
 
 let ledger: string[] = [];
 
-const { kortixAgentMcpUrl, KORTIX_SESSION_HEADER } = await import('./host');
+const { kortixAgentMcpUrl, KORTIX_CALLER_SESSION_HEADER } = await import('./host');
 const { dispatchKortixAgentMcp } = await import('./server');
 const { encodeAccountState } = await import('./state');
 const { setTregApiForTests, tregMeta } = await import('./treg');
@@ -83,7 +83,7 @@ async function call(name: string, args: Record<string, unknown>) {
   const token = stored ? encodeAccountState(stored) : TOKEN;
   const res = await dispatchKortixAgentMcp(new Request(kortixAgentMcpUrl('toolbox'), {
     method: 'POST',
-    headers: { authorization: `Bearer ${token}`, [KORTIX_SESSION_HEADER]: SESSION },
+    headers: { authorization: `Bearer ${token}`, [KORTIX_CALLER_SESSION_HEADER]: SESSION },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
   }));
   return ((await res.json()) as { result: { structuredContent?: any; isError?: boolean; content: Array<{ text: string }> } }).result;

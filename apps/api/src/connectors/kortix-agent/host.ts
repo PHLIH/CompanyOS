@@ -13,8 +13,15 @@
 
 export const KORTIX_AGENT_MCP_ORIGIN = 'https://agent.mcp.kortix.com';
 
-/** The calling session, which the gateway sets on every request to these servers; empty outside a session. */
-export const KORTIX_SESSION_HEADER = 'x-kortix-session';
+/**
+ * Who calls, as the gateway knows it: the calling session, and the person the
+ * call acts for. The gateway sets both on every request to these servers,
+ * after any header a connector declares, so a caller can never name another
+ * session or person. A server scopes what it keeps by them (each agent's own
+ * key ring). Empty when the call has no session or no person.
+ */
+export const KORTIX_CALLER_SESSION_HEADER = 'x-kortix-caller-session';
+export const KORTIX_CALLER_USER_HEADER = 'x-kortix-caller-user';
 
 export const KORTIX_AGENT_SERVICES = ['authenticator', 'kortix', 'toolbox'] as const;
 export type KortixAgentService = (typeof KORTIX_AGENT_SERVICES)[number];

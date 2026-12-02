@@ -19,16 +19,18 @@ slug is `kortix-agent-authenticator`; `kortix connectors ls` confirms it.
 </overview>
 
 <accounts>
-Each account of the connector is one key ring: its own keys and recovery
-codes, one key per site login. The tools manage the keys inside one account
-(`add_key`, `list_keys`, `remove_key`); the connector manages the accounts.
+Your keys are yours. Every agent has its own key ring, and only that agent
+reaches it: another agent, a person, or the same workspace's other agents
+never list, read or use your keys or their codes. Kortix decides whose ring a
+call uses from the session it comes from, never from your arguments:
 
-The install creates one account that the whole workspace shares. A person can
-add more on the connector's page (Add account) and share each one like any
-connector account: with the workspace, with chosen people or agents, or with
-nobody else. With 2 or more accounts, pass `--account "<label>"` on every
-call, and use the same account for a site every time: a key lives only in the
-account that stored it.
+- an agent's sessions share that agent's ring, whoever started them;
+- My Kortix has one ring per person;
+- a person's own call outside an agent session uses that person's ring.
+
+The connector has one account and needs no `--account`. A key never leaves
+the ring that stored it, so two agents never share a two-factor login: each
+agent signs in to a site with its own login and its own key.
 </accounts>
 
 <set-up>

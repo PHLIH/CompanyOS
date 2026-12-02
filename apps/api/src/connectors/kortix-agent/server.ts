@@ -19,7 +19,8 @@ import { bearerToken } from '../../shared/bearer-token';
 import { KORTIX_CALLER_HEADER, verifyCaller } from '../../shared/in-process-caller';
 import { logger } from '../../lib/logger';
 import { kortixAgentTools, toolListing } from './catalog';
-import { KORTIX_SESSION_HEADER, kortixAgentServiceForUrl, type KortixAgentService } from './host';
+import { callerRing, UnknownCaller, type CallerRing } from './caller';
+import { KORTIX_CALLER_SESSION_HEADER, KORTIX_CALLER_USER_HEADER, kortixAgentServiceForUrl, type KortixAgentService } from './host';
 import { type AccountState, decodeAccountState, InvalidAccountToken, updateAccountState } from './state';
 import { type AgentTool, ToolInputError } from './tool';
 
@@ -30,6 +31,11 @@ const SERVICE_TITLES: Record<KortixAgentService, string> = {
   kortix: 'Kortix',
   toolbox: 'Kortix Toolbox',
 };
+
+/** Services that keep state per caller (a key ring per agent). */
+const SERVICE_KEEPS_RINGS: Record<KortixAgentService, boolean> = { authenticator: true, kortix: false, toolbox: false };
+/** The ring of a service that keeps nothing per caller: never read. */
+const NO_RING: CallerRing = { key: '', owner: '' };
 
 /** The workspace flag a service ships behind; null: it is in every workspace. */
 const SERVICE_FLAGS: Record<KortixAgentService, FeatureFlagKey | null> = {
@@ -73,7 +79,7 @@ export function setKortixAgentClockForTests(fn: (() => number) | null, wait?: (m
   sleep = wait ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 }
 
-async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountState, sessionId: string | null, request: Request): Promise<Answer> {
+async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountState, caller: { sessionId: string | null; userId: string | null }, request: Request): Promise<Answer> {
   const name = rpc.params.name;
   if (typeof name !== 'string') return rpcError(rpc.id, -32602, 'Invalid params: name must be a tool name');
   const tool = kortixAgentTools(service).find((t) => t.name === name) as AgentTool<Record<string, unknown>> | undefined;
@@ -81,6 +87,17 @@ async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountSta
   const flag = SERVICE_FLAGS[service];
   if (flag && !(await flagEnabled(state.projectId, flag))) {
     return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: toolError(featureDisabledBody(flag).error) } };
+  }
+  // Every call works in its caller's own ring (./caller.ts): one agent never sees another's keys.
+  // A service that keeps nothing per caller (Kortix, Toolbox) never reads it, so it needs no caller.
+  let ring: CallerRing = NO_RING;
+  if (SERVICE_KEEPS_RINGS[service]) {
+    try {
+      ring = await callerRing({ projectId: state.projectId, ...caller });
+    } catch (error) {
+      if (error instanceof UnknownCaller) return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: toolError(error.message) } };
+      throw error;
+    }
   }
   const args = rpc.params.arguments && typeof rpc.params.arguments === 'object' ? (rpc.params.arguments as Record<string, unknown>) : {};
   let current = state;
@@ -92,7 +109,8 @@ async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountSta
     },
     now: () => clock(),
     sleep: (ms: number) => sleep(ms),
-    sessionId,
+    ring,
+    sessionId: caller.sessionId,
     caller: verifyCaller(request.headers.get(KORTIX_CALLER_HEADER)),
   };
   try {
@@ -157,7 +175,16 @@ async function answer(service: KortixAgentService, request: Request): Promise<An
     case 'tools/list':
       return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: { tools: kortixAgentTools(service).map(toolListing) } } };
     case 'tools/call':
-      return callTool(service, rpc, state, request.headers.get(KORTIX_SESSION_HEADER) || null, request);
+      return callTool(
+        service,
+        rpc,
+        state,
+        {
+          sessionId: request.headers.get(KORTIX_CALLER_SESSION_HEADER) || null,
+          userId: request.headers.get(KORTIX_CALLER_USER_HEADER) || null,
+        },
+        request,
+      );
     default:
       return rpcError(rpc.id, -32601, `Method not found: ${rpc.method}`);
   }

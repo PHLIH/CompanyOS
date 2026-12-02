@@ -57,7 +57,7 @@ import {
 } from './credentials';
 import { recordFinishedComposioAuthorization } from './db-deps-connect';
 import { connectorEgressFetch } from './egress';
-import { KORTIX_SESSION_HEADER, kortixAgentServiceForUrl } from './kortix-agent/host';
+import { KORTIX_CALLER_SESSION_HEADER, KORTIX_CALLER_USER_HEADER, kortixAgentServiceForUrl } from './kortix-agent/host';
 import { KORTIX_CALLER_HEADER, signCaller } from '../shared/in-process-caller';
 import { sessionTrust } from '../shared/session-trust';
 import { CredentialNotSharedError } from './gateway';
@@ -827,8 +827,8 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
     executeComputerCall,
     // Every connector request resolves and checks its target, on each
     // redirect hop too. See egress.ts. Kortix's own in-process servers also
-    // learn which session calls (a browser copy per session), set last so no
-    // configured header can name another session.
+    // learn who calls (kortix-agent/host.ts), set last so no declared header
+    // can name another session or person.
     fetchImpl: (url, init) =>
       connectorEgressFetch(
         url,
@@ -837,7 +837,8 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
               ...init,
               headers: {
                 ...init.headers,
-                [KORTIX_SESSION_HEADER]: principal.sessionId ?? '',
+                [KORTIX_CALLER_SESSION_HEADER]: principal.sessionId ?? '',
+                [KORTIX_CALLER_USER_HEADER]: principal.userId ?? '',
                 // The caller the `kortix` connector acts as, signed: no configured header can forge it.
                 [KORTIX_CALLER_HEADER]: principal.tokenId
                   ? signCaller({ tokenId: principal.tokenId, sessionId: principal.sessionId, approvedExecutionId: principal.approvedExecutionId ?? null })

@@ -1985,7 +1985,7 @@
       "off": "Désactivé",
       "noMessages": "Aucun message pour l’instant",
       "newAgent": "Nouvel agent",
-      "newAgentPrompt": "Je veux un nouvel agent. Demande-moi ce dont il doit s’occuper et comment nous saurons qu’il a terminé. Propose-le ensuite et, quand je dis oui, ajoute-le à kortix.yaml comme agent avec toutes les apps de l’espace de travail (connectors: all)."
+      "newAgentPrompt": "Je veux un nouvel agent. Demande-moi ce dont il doit s’occuper et comment nous saurons qu’il a terminé. Propose-le ensuite et, quand je dis oui, ajoute-le à kortix.yaml comme agent avec toutes les apps de l’espace de travail (connectors: all). Mets primary: true pour qu’il apparaisse dans la barre latérale."
     }
   },
   "dashboard": {
@@ -2364,7 +2364,7 @@
         "title": "Agents",
         "description": "Les autres agents à qui celui-ci peut confier du travail avec l’outil agent.",
         "all": "Chaque sous-agent de cet espace de travail, y compris ceux ajoutés plus tard.",
-        "empty": "Aucun autre agent ne peut encore être appelé. Réglez « Qui peut le lancer » d’un agent sur Sous-agent ou Tous pour le voir ici."
+        "empty": "Aucun autre agent dans ce projet pour l’instant."
       },
       "commands": {
         "title": "Commandes",
@@ -11326,7 +11326,6 @@
       "text12cef29dfa4d": "Deux façons d’y accéder",
       "text12dc6dbd8fc8": "Utilise par défaut l’agent configuré pour l’espace de travail.",
       "text12e59d221a29": "href rend toute la carte cliquable, tandis que onClick l’affiche comme un bouton étiré ; dans les deux cas, les actions du pied de page restent cliquables indépendamment au-dessus. external ouvre un nouvel onglet.",
-      "text12f67f8539c4": "Disponibilité",
       "text12f89c97fe94": "L’écran Schedules est un sélecteur : toutes les quelques minutes, les jours ouvrés, chaque mois ou une seule fois au moment de votre choix. Le cron brut est la solution de secours, pas un prérequis.",
       "text130011756125": "Activé",
       "text131829d7a832": "Liste Attributes & Claims avec les revendications configurées",
@@ -14749,7 +14748,6 @@
       "text77b330358055": "Rien de publié ni d’affirmé sans intervention humaine.",
       "text77d1cb4e55a5": "Configuration d’une application SAML SaaS Cloudflare avec les champs Entity ID et ACS URL",
       "text77d50891d3e8": "JSON Settings de l’application Auth0 SAML2 Web App avec les valeurs audience et NameID",
-      "text77e2bc11f6ab": "Obligatoire. C’est ainsi que les autres agents décident de l’appeler.",
       "text77f3d2bcb376": "enterpriseCtaPrimary",
       "text77fe4eba38d8": "Tous les dépôts",
       "text77ff6343ff46": "Toute personne dont le rôle d'accès inclut l'autorisation project.trigger.update (Manager par défaut), ainsi que les propriétaires et administrateurs de l'espace de travail. Le propre agent du déclencheur le peut toujours.",
@@ -17518,7 +17516,6 @@
       "textc7a1b38bba89": "Échec de l’ajout du mappage",
       "textc7a9aa43558f": "Aucun modèle pour le moment",
       "textc7affccb91f2": "afin qu’un identifiant ne puisse pas se retrouver dans l’enregistrement.",
-      "textc7bcb471c03d": "Afficher dans les sélecteurs",
       "textc7ce396fcd33": "Prompts mis en file",
       "textc7d4ebcd952a": "# qui est autorisé à utiliser la clé Stripe ?",
       "textc7d9554dd4da": "skills de la plateforme injectés dans chaque session au démarrage",
@@ -18311,7 +18308,6 @@
       "textdd422a57c3ed": "Aucune fonctionnalité ne correspond à votre recherche.",
       "textdd430cfb3b0a": "Échec de la validation du code de parrainage",
       "textdd465809683b": "Redémarrage de « {value0} »…",
-      "textdd4971af3f91": "Désactivé le masque du sélecteur de sessions. Les autres agents peuvent toujours l’appeler.",
       "textdd61d5ff27c4": "activé",
       "textdd69a8f7d8d9": "Configuration de la stratégie Cloudflare Access avec règles",
       "textdd6abe6fa86c": "Jetable par conception",
@@ -20820,8 +20816,6 @@
       "textdae75dce541f": "Met en pause toutes les planifications et tous les webhooks de cet espace de travail.",
       "textced57bebd466": "Réactive les planifications et les webhooks de cet espace de travail.",
       "agentsListSubagentsTitle": "Sous-agents",
-      "agentsListSubagentsHint": "D'autres agents les appellent pendant une session. Personne ne démarre de chat avec eux.",
-      "agentsListAlsoSubagent": "Aussi sous-agent",
       "servedModelTurnRow": "{requested} a échoué ({reason}) — passage à {served}.",
       "servedModelTurnRowRepeated": "{requested} a échoué ({reason}) sur {count, number} requêtes — passage à {served}.",
       "servedModelReason": "{reason, select, provider_pool_rate_limited {limite atteinte} rate_limit_exceeded {limite de débit} model_busy {surchargé} provider_reauth_required {reconnexion requise} authentication_error {connexion refusée} provider_not_connected {non connecté} model_unavailable {indisponible} context_length_exceeded {contexte trop long} upstream_timeout {délai dépassé} upstream_inactivity_timeout {délai dépassé} upstream_incomplete_stream {flux interrompu} upstream_stream_error {flux interrompu} other {erreur}}",
@@ -22448,6 +22442,7 @@
     "statusNoTools": "Aucun outil",
     "connectAccount": "Connecter",
     "notSignedIn": "Non connecté",
+    "perAgentKeyRings": "Chaque agent a son propre trousseau de clés",
     "credentialRejected": "Identifiant refusé : remplacez-le",
     "deliveryEmailFailed": "{count, plural, one {Un e-mail a échoué {time}} other {# e-mails ont échoué, le dernier {time}}}",
     "deliveryMessageFailed": "{count, plural, one {Un message a échoué {time}} other {# messages ont échoué, le dernier {time}}}",
@@ -25127,13 +25122,10 @@
       "description": "Description",
       "descriptionPlaceholder": "Ce que fait cet agent, en une ligne",
       "descriptionHelp": "Une ligne sur ce que fait cet agent. Les autres agents la lisent pour choisir un sous-agent.",
-      "descriptionHelpSubagent": "Obligatoire. Les autres agents la lisent pour décider quand appeler cet agent.",
       "builtIn": "Built-in",
       "default": "Default",
       "disabled": "Disabled",
       "kindPrimary": "Agent",
-      "kindSubagent": "Subagent",
-      "kindBoth": "Agent and subagent",
       "instructions": "Instructions",
       "instructionsEdit": "Edit instructions",
       "instructionsWrite": "Write instructions",
@@ -25172,10 +25164,8 @@
       "projectWide": "Dans tout l’espace de travail",
       "spaceValue": "Canal : {space}",
       "startPrimary": "People start it",
-      "startSubagent": "Agents call it",
       "startBoth": "Les personnes et les agents peuvent le lancer",
       "startDisabled": "Cet agent est désactivé.",
-      "startSubagentBlocked": "Les sous-agents sont appelés par d’autres agents, pas lancés directement.",
       "defaultAgent": "Default agent",
       "actsAsYou": "Agit au nom de la personne qui lance la session",
       "askToEditAgent": "Demander à My Kortix de modifier",
@@ -25240,9 +25230,6 @@
       "needsSignInShort": "Needs sign-in",
       "availability": "Availability",
       "enabledHelp": "Off stops new sessions of {name}.",
-      "showInPickers": "Show in pickers",
-      "showInPickersHelp": "Les personnes le choisissent au lancement d’une session.",
-      "whoStarts": "Qui peut le lancer",
       "modeDefault": "Valeur par défaut de l’espace de travail",
       "space": "Canal",
       "model": "Model",
@@ -25314,8 +25301,6 @@
       "statusEnabled": "Activé",
       "statusDisabled": "Désactivé",
       "inPickers": "Dans les sélecteurs",
-      "pickerShown": "Visible",
-      "pickerHidden": "Masqué",
       "startedBy": "Lancé par",
       "inThePicker": "Dans le sélecteur",
       "source": "Source",
@@ -27100,7 +27085,13 @@
     "title": "Utiliser votre abonnement Claude",
     "description": "Les modèles Claude passent par Claude Code avec votre propre forfait Claude Pro ou Max. Seules vos sessions utilisent votre forfait.",
     "starting": "Ouverture de Claude…",
-    "approveDescription": "Connectez-vous avec le compte Claude qui a votre forfait, autorisez la demande et copiez le code que Claude affiche.",
+    "stepApproveTitle": "Approuver sur claude.com",
+    "stepApproveDescription": "Connecte-toi avec le compte Claude qui a ton forfait Pro ou Max, puis sélectionne Authorize.",
+    "stepCopyTitle": "Copier le code affiché par claude.com",
+    "stepCopyDescription": "claude.com affiche le code une fois que tu as sélectionné Authorize.",
+    "stepPasteTitle": "Coller le code ici",
+    "stepPasteDescription": "Claude se connecte seulement quand tu colles le code. Le code est valable 10 minutes.",
+    "codePlaceholder": "Colle le code",
     "codeLabel": "Code de claude.com",
     "connect": "Connecter Claude",
     "connecting": "Connexion…",
@@ -27112,6 +27103,11 @@
     "codeError": "Impossible de connecter Claude avec ce code. Reconnectez-vous et collez le nouveau code.",
     "connectClaude": "Connecter Claude",
     "reconnectClaude": "Reconnecter Claude"
+  },
+  "chatgptDeviceCode": {
+    "title": "D’abord, autorisez les codes d’appareil dans ChatGPT",
+    "description": "ChatGPT refuse ce code tant que la connexion par code d’appareil n’est pas activée. Dans ChatGPT, ouvrez Settings → Security and login et activez « Enable device code sign-in for Codex ». Une seule fois suffit.",
+    "openSettings": "Ouvrir les paramètres ChatGPT"
   },
   "contextReset": {
     "pill": "Nouveau contexte · historique complet conservé",
@@ -28221,6 +28217,17 @@
   "configureComposer": {
     "title": "Nouveau chat",
     "description": "Modifiez la demande, puis envoyez-la. Rien n'est envoyé ni modifié avant que vous appuyiez sur Envoyer."
+  },
+  "agentPrimary": {
+    "primaryTitle": "Dans la barre latérale",
+    "primaryHint": "Dans la barre latérale et le compositeur de chacun. Les personnes leur parlent.",
+    "primaryTooMany": "{count} agents dans la barre latérale. Elle fonctionne mieux avec 7 au plus.",
+    "otherTitle": "Autres agents",
+    "otherHint": "Pas dans la barre latérale. Ils fonctionnent de la même façon : les personnes, les déclencheurs, les canaux et d’autres agents les lancent. Cherchez dans le compositeur pour en lancer un.",
+    "showInSidebar": "Afficher dans la barre latérale",
+    "showInSidebarHelp": "L’affiche dans la barre latérale et le compositeur de chacun. Les personnes, les déclencheurs, les canaux et d’autres agents peuvent le lancer dans tous les cas.",
+    "shown": "Affiché",
+    "notShown": "Non affiché"
   },
   "agentRole": {
     "title": "Kortix",

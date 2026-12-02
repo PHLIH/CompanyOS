@@ -53,6 +53,7 @@ import {
   type AgentGrantSetV2,
   getAgentConfig,
   getProjectDetail,
+  isPrimaryAgent,
   listProjectResourceGrants,
   type ProjectConfigSummary,
   readProjectFile,
@@ -322,8 +323,7 @@ function blockFromScope(agent: Agent): AgentConfigBlock {
     behavior: {
       description: agent.description ?? undefined,
       model: agent.model ?? undefined,
-      mode: (agent.mode as 'primary' | 'subagent' | 'all' | null) ?? undefined,
-      hidden: agent.hidden,
+      ...(isPrimaryAgent(agent) ? { primary: true } : {}),
     },
   };
 }
@@ -403,24 +403,18 @@ function useOverviewFacts(
 
 /**
  * The breadcrumb's badges beside the name: only states worth flagging.
- * Default, Off, and how it starts when a person cannot start it alone.
+ * Default and Off.
  */
 function HeaderBadges({ agent, config, block }: { agent: Agent; config: ProjectConfigSummary; block: AgentConfigBlock }) {
   const t = useI18nTranslations('agentEditor.tabs');
   const tPage = useI18nTranslations('agentEditor.page');
   const enabled = block.enabled !== false;
-  const mode = (block.behavior?.mode ?? agent.mode ?? 'primary').toLowerCase();
   const isDefault = config.default_agent === agent.name;
   return (
     <>
       {isDefault ? (
         <Badge variant="secondary" size="xs">
           {tPage('default')}
-        </Badge>
-      ) : null}
-      {mode === 'subagent' ? (
-        <Badge variant="muted" size="xs">
-          {t('startSubagent')}
         </Badge>
       ) : null}
       {!enabled ? (
@@ -563,13 +557,7 @@ function AgentActions({
   const configure = useConfigureThread(projectId);
   const makeDefault = useDefaultAgent(projectId);
   const isDefault = config.default_agent === agent.name;
-  const mode = agent.mode?.toLowerCase();
-  const startBlocked =
-    agent.enabled === false
-      ? t('startDisabled')
-      : mode === 'subagent'
-        ? t('startSubagentBlocked')
-        : null;
+  const startBlocked = agent.enabled === false ? t('startDisabled') : null;
   const startLabel = tI18nComplete.raw('textb1c52ee3677d');
   const start = (
     <>

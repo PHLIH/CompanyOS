@@ -1985,7 +1985,7 @@
       "off": "Aus",
       "noMessages": "Noch keine Nachrichten",
       "newAgent": "Neuer Agent",
-      "newAgentPrompt": "Ich möchte einen neuen Agenten. Frag mich, wofür er zuständig sein soll und woran wir erkennen, dass er fertig ist. Schlag ihn dann vor, und wenn ich zustimme, füge ihn in kortix.yaml als Agent mit jeder Workspace-App hinzu (connectors: all)."
+      "newAgentPrompt": "Ich möchte einen neuen Agenten. Frag mich, wofür er zuständig sein soll und woran wir erkennen, dass er fertig ist. Schlag ihn dann vor, und wenn ich zustimme, füge ihn in kortix.yaml als Agent mit jeder Workspace-App hinzu (connectors: all). Setze primary: true, damit er in der Seitenleiste erscheint."
     }
   },
   "dashboard": {
@@ -2364,7 +2364,7 @@
         "title": "Agenten",
         "description": "Andere Agenten, an die dieser Agent mit dem Agent-Tool Arbeit abgeben kann.",
         "all": "Jeder Subagent in diesem Workspace, auch später hinzugefügte.",
-        "empty": "Noch kann kein anderer Agent aufgerufen werden. Setze bei einem Agenten „Wer kann ihn starten“ auf Subagent oder Alle, damit er hier erscheint."
+        "empty": "In diesem Projekt gibt es noch keinen anderen Agenten."
       },
       "commands": {
         "title": "Befehle",
@@ -11326,7 +11326,6 @@
       "text12cef29dfa4d": "Zwei Einstiegsmöglichkeiten",
       "text12dc6dbd8fc8": "Verwendet standardmäßig den für den Workspace konfigurierten Standard-Agenten.",
       "text12e59d221a29": "href rendert einen gestreckten Link über die gesamte Karte, onClick einen gestreckten Button; in beiden Fällen bleiben die Aktionen in der Fußzeile darüber unabhängig anklickbar. external öffnet einen neuen Tab.",
-      "text12f67f8539c4": "Verfügbarkeit",
       "text12f89c97fe94": "Der Bildschirm „Zeitpläne“ ist ein Auswahlmenü — alle paar Minuten, wochentags, monatlich oder einmal zu einem von Ihnen gewählten Zeitpunkt. Raw Cron ist der Ausweg dahinter, nicht die Zugangsvoraussetzung.",
       "text130011756125": "An",
       "text131829d7a832": "Liste „Attributes & Claims“ mit den konfigurierten Claims",
@@ -14749,7 +14748,6 @@
       "text77b330358055": "Nichts veröffentlicht, nichts behauptet – ohne eine Person.",
       "text77d1cb4e55a5": "Cloudflare-SaaS-SAML-App-Konfiguration mit Feldern für Entity ID und ACS URL",
       "text77d50891d3e8": "Settings-JSON der Auth0 SAML2 Web App mit Audience- und NameID-Werten",
-      "text77e2bc11f6ab": "Erforderlich. So entscheiden andere Agents, wie sie ihn aufrufen.",
       "text77f3d2bcb376": "enterpriseCtaPrimary",
       "text77fe4eba38d8": "Alle Repositories",
       "text77ff6343ff46": "Jeder, dessen Zugriffsrolle die Berechtigung project.trigger.update umfasst – standardmäßig Manager – sowie Workspace-Inhaber und Administratoren. Der eigene Agent des Auslösers kann dies immer tun.",
@@ -17518,7 +17516,6 @@
       "textc7a1b38bba89": "Zuordnung konnte nicht hinzugefügt werden",
       "textc7a9aa43558f": "Noch keine Modelle",
       "textc7affccb91f2": "damit ein Zugangsschlüssel nicht im Datensatz landen kann.",
-      "textc7bcb471c03d": "In Auswahllisten anzeigen",
       "textc7ce396fcd33": "Eingaben in der Warteschlange",
       "textc7d4ebcd952a": "# Wer darf den Stripe-Schlüssel verwenden?",
       "textc7d9554dd4da": "Plattform-Skills, die beim Start in jede Sitzung injiziert werden",
@@ -18311,7 +18308,6 @@
       "textdd422a57c3ed": "Keine Berechtigungen entsprechen deiner Suche.",
       "textdd430cfb3b0a": "Empfehlungscode konnte nicht validiert werden",
       "textdd465809683b": "„{value0}“ wird neu gestartet …",
-      "textdd4971af3f91": "Deaktiviert wird der Agent aus der Sitzungsauswahl entfernt. Andere Agenten können ihn weiterhin aufrufen.",
       "textdd61d5ff27c4": "aktiviert",
       "textdd69a8f7d8d9": "Cloudflare-Access-Richtlinienkonfiguration mit Regeln",
       "textdd6abe6fa86c": "Von vornherein entbehrlich",
@@ -20820,8 +20816,6 @@
       "textdae75dce541f": "Pausiert alle Zeitpläne und Webhooks in diesem Workspace.",
       "textced57bebd466": "Schaltet die Zeitpläne und Webhooks dieses Workspace wieder ein.",
       "agentsListSubagentsTitle": "Subagenten",
-      "agentsListSubagentsHint": "Andere Agenten rufen diese während einer Sitzung auf. Niemand startet einen Chat mit ihnen.",
-      "agentsListAlsoSubagent": "Auch Subagent",
       "servedModelTurnRow": "{requested} ist fehlgeschlagen ({reason}) — zu {served} gewechselt.",
       "servedModelTurnRowRepeated": "{requested} ist bei {count, number} Anfragen fehlgeschlagen ({reason}) — zu {served} gewechselt.",
       "servedModelReason": "{reason, select, provider_pool_rate_limited {Limit erreicht} rate_limit_exceeded {Ratenlimit} model_busy {ausgelastet} provider_reauth_required {muss neu verbunden werden} authentication_error {Anmeldung abgelehnt} provider_not_connected {nicht verbunden} model_unavailable {nicht verfügbar} context_length_exceeded {Kontext zu lang} upstream_timeout {Zeitüberschreitung} upstream_inactivity_timeout {Zeitüberschreitung} upstream_incomplete_stream {Stream abgebrochen} upstream_stream_error {Stream abgebrochen} other {Fehler}}",
@@ -22448,6 +22442,7 @@
     "statusNoTools": "Keine Tools",
     "connectAccount": "Verbinden",
     "notSignedIn": "Nicht angemeldet",
+    "perAgentKeyRings": "Jeder Agent hat einen eigenen Schlüsselbund",
     "credentialRejected": "Zugangsdaten abgelehnt: ersetzen",
     "deliveryEmailFailed": "{count, plural, one {Eine E-Mail ist {time} fehlgeschlagen} other {# E-Mails fehlgeschlagen, die letzte {time}}}",
     "deliveryMessageFailed": "{count, plural, one {Eine Nachricht ist {time} fehlgeschlagen} other {# Nachrichten fehlgeschlagen, die letzte {time}}}",
@@ -25127,13 +25122,10 @@
       "description": "Description",
       "descriptionPlaceholder": "Was dieser Agent tut, in einer Zeile",
       "descriptionHelp": "Eine Zeile darüber, was dieser Agent tut. Andere Agenten lesen sie bei der Wahl eines Unteragenten.",
-      "descriptionHelpSubagent": "Erforderlich. Andere Agenten entscheiden anhand dieser Beschreibung, wann sie ihn aufrufen.",
       "builtIn": "Built-in",
       "default": "Default",
       "disabled": "Disabled",
       "kindPrimary": "Agent",
-      "kindSubagent": "Subagent",
-      "kindBoth": "Agent and subagent",
       "instructions": "Instructions",
       "instructionsEdit": "Edit instructions",
       "instructionsWrite": "Write instructions",
@@ -25172,10 +25164,8 @@
       "projectWide": "Im gesamten Workspace",
       "spaceValue": "Kanal: {space}",
       "startPrimary": "People start it",
-      "startSubagent": "Agents call it",
       "startBoth": "Personen und Agenten können ihn starten",
       "startDisabled": "Dieser Agent ist deaktiviert.",
-      "startSubagentBlocked": "Unteragenten werden von anderen Agenten aufgerufen, nicht direkt gestartet.",
       "defaultAgent": "Default agent",
       "actsAsYou": "Handelt als die Person, die die Sitzung startet",
       "askToEditAgent": "My Kortix um Bearbeitung bitten",
@@ -25240,9 +25230,6 @@
       "needsSignInShort": "Needs sign-in",
       "availability": "Availability",
       "enabledHelp": "Off stops new sessions of {name}.",
-      "showInPickers": "Show in pickers",
-      "showInPickersHelp": "Personen wählen ihn beim Start einer Sitzung.",
-      "whoStarts": "Wer ihn starten kann",
       "modeDefault": "Workspace-Standard",
       "space": "Kanal",
       "model": "Model",
@@ -25314,8 +25301,6 @@
       "statusEnabled": "Aktiviert",
       "statusDisabled": "Deaktiviert",
       "inPickers": "In Auswahlen",
-      "pickerShown": "Sichtbar",
-      "pickerHidden": "Ausgeblendet",
       "startedBy": "Gestartet von",
       "inThePicker": "In der Auswahl",
       "source": "Quelle",
@@ -27100,7 +27085,13 @@
     "title": "Claude-Abo verwenden",
     "description": "Claude-Modelle laufen über Claude Code mit deinem eigenen Claude-Pro- oder -Max-Plan. Nur deine Sitzungen nutzen deinen Plan.",
     "starting": "Claude wird geöffnet…",
-    "approveDescription": "Melde dich mit dem Claude-Konto an, das deinen Plan hat, bestätige die Anfrage und kopiere den Code, den Claude dir zeigt.",
+    "stepApproveTitle": "Auf claude.com bestätigen",
+    "stepApproveDescription": "Melde dich mit dem Claude-Konto an, das deinen Pro- oder Max-Plan hat, und wähle dann „Authorize“.",
+    "stepCopyTitle": "Den Code von claude.com kopieren",
+    "stepCopyDescription": "claude.com zeigt den Code, nachdem du „Authorize“ gewählt hast.",
+    "stepPasteTitle": "Den Code hier einfügen",
+    "stepPasteDescription": "Claude wird erst verbunden, wenn du den Code einfügst. Der Code gilt 10 Minuten.",
+    "codePlaceholder": "Code einfügen",
     "codeLabel": "Code von claude.com",
     "connect": "Claude verbinden",
     "connecting": "Wird verbunden…",
@@ -27112,6 +27103,11 @@
     "codeError": "Claude konnte mit diesem Code nicht verbunden werden. Melde dich erneut an und füge den neuen Code ein.",
     "connectClaude": "Claude verbinden",
     "reconnectClaude": "Claude erneut verbinden"
+  },
+  "chatgptDeviceCode": {
+    "title": "Erst Gerätecodes in ChatGPT erlauben",
+    "description": "ChatGPT lehnt diesen Code ab, bis die Anmeldung per Gerätecode aktiviert ist. Öffne in ChatGPT Settings → Security and login und aktiviere „Enable device code sign-in for Codex“. Das ist nur einmal nötig.",
+    "openSettings": "ChatGPT-Einstellungen öffnen"
   },
   "contextReset": {
     "pill": "Neuer Kontext · voller Verlauf bleibt",
@@ -28221,6 +28217,17 @@
   "configureComposer": {
     "title": "Neuer Chat",
     "description": "Bearbeite die Anfrage und sende sie dann. Erst wenn du auf Senden drückst, wird etwas gesendet oder geändert."
+  },
+  "agentPrimary": {
+    "primaryTitle": "In der Seitenleiste",
+    "primaryHint": "In der Seitenleiste und im Eingabefeld aller. Menschen sprechen mit ihnen.",
+    "primaryTooMany": "{count} Agenten in der Seitenleiste. Sie funktioniert am besten mit höchstens 7.",
+    "otherTitle": "Weitere Agenten",
+    "otherHint": "Nicht in der Seitenleiste. Sie funktionieren gleich: Menschen, Trigger, Kanäle und andere Agenten starten sie. Suche im Eingabefeld, um einen zu starten.",
+    "showInSidebar": "In der Seitenleiste zeigen",
+    "showInSidebarHelp": "Zeigt ihn in der Seitenleiste und im Eingabefeld aller. Menschen, Trigger, Kanäle und andere Agenten können ihn in jedem Fall starten.",
+    "shown": "Angezeigt",
+    "notShown": "Nicht angezeigt"
   },
   "agentRole": {
     "title": "Kortix",
