@@ -621,6 +621,30 @@ describe('checkBudget: agent and group budgets (KRTX-1843)', () => {
     expect(await check('session-3')).toBe(false); // writer: 0.6 + 0.0
   });
 
+  test('two concurrent first requests of two sessions of one agent: one is admitted, one refused', async () => {
+    budgetRows = [agentBudget('1')];
+    sessionAgents = { 'session-1': 'researcher', 'session-2': 'researcher' };
+    spendQueue = [0.6, 0.6];
+    const results = await Promise.all([
+      checkBudget(principal({ sessionId: 'session-1' })),
+      checkBudget(principal({ sessionId: 'session-2' })),
+    ]);
+    // 0.6 settled + 0.5 of the other in-flight request ≥ 1.
+    expect(results.map((r) => r.exceeded).sort()).toEqual([false, true]);
+  });
+
+  test('concurrent first requests of two users of one capped group: one is admitted, one refused', async () => {
+    budgetRows = [{ ...groupBudget('1'), budgetId: 'b-g1' }];
+    groupMembers = { 'group-1': ['user-1', 'user-2'] };
+    userGroups = [{ groupId: 'group-1', name: 'Design' }];
+    spendQueue = [0.6, 0.6];
+    const results = await Promise.all([
+      checkBudget(principal({ userId: 'user-1' })),
+      checkBudget(principal({ userId: 'user-2' })),
+    ]);
+    expect(results.map((r) => r.exceeded).sort()).toEqual([false, true]);
+  });
+
   test("a group budget's reservation is released by the settlement of its requester", async () => {
     budgetRows = [groupBudget('1')];
     userGroups = [{ groupId: 'group-1', name: 'Design' }];

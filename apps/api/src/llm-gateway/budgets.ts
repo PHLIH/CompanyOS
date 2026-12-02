@@ -414,9 +414,29 @@ function sessionReservationKey(projectId: string, sessionId: string): string {
   return reservationKey(projectId, `session:${sessionId}`);
 }
 
-/** The in-flight reservations of these users or sessions, by their keys. */
+// replica-local: the agent each in-flight session ran when it was admitted,
+// by its session reservation key. An agent's in-flight sum reads it for a
+// session admitted while this check awaited its reads; the database answers
+// for every other in-flight session. Dropped when the session's key empties.
+const admittedAgentBySession = new Map<string, string>();
+
+/** The in-flight reservations of these users, by their keys. */
 function reservedUsdOf(keys: readonly string[]): number {
   return keys.reduce((sum, key) => sum + activeReservedUsd(key), 0);
+}
+
+/**
+ * The in-flight reservations of the sessions that run `agentName` now. Runs
+ * in the same synchronous step as the admission's own reservation, so a
+ * concurrent admission is either counted here or sees this one.
+ */
+function agentReservedUsd(projectId: string, agentName: string, currentAgents: ReadonlyMap<string, string>): number {
+  let sum = 0;
+  for (const sessionId of inFlightSessionIds(projectId)) {
+    const key = sessionReservationKey(projectId, sessionId);
+    if ((currentAgents.get(sessionId) ?? admittedAgentBySession.get(key)) === agentName) sum += activeReservedUsd(key);
+  }
+  return sum;
 }
 
 /** The sessions of a project that hold an in-flight reservation on this process. */
@@ -467,7 +487,8 @@ export function releaseBudgetReservation(
   if (!projectId) return;
   const keys = [reservationKey(projectId, null)];
   if (userId) keys.push(reservationKey(projectId, userId), actorReservationKey(projectId, userId));
-  if (sessionId) keys.push(sessionReservationKey(projectId, sessionId));
+  const sessionKey = sessionId ? sessionReservationKey(projectId, sessionId) : null;
+  if (sessionKey) keys.push(sessionKey);
   const now = Date.now();
   for (const key of keys) {
     const list = reservationsByKey.get(key);
@@ -478,11 +499,13 @@ export function releaseBudgetReservation(
     if (active.length === 0) reservationsByKey.delete(key);
     else reservationsByKey.set(key, active);
   }
+  if (sessionKey && !reservationsByKey.has(sessionKey)) admittedAgentBySession.delete(sessionKey);
 }
 
 /** Test-only seam: clears every in-flight reservation. */
 export function __resetBudgetReservationsForTests(): void {
   reservationsByKey.clear();
+  admittedAgentBySession.clear();
 }
 
 /** The budget refusal or warning a caller reads, in credits (1 credit = $0.01). */
@@ -536,44 +559,34 @@ function budgetApplies(
   return true;
 }
 
-/** The in-flight key set a group or agent budget counts (`inFlightKeysBySubject`); null for a project or member budget. */
-function subjectOf(budget: BudgetSubject): string | null {
-  if (budget.scope === 'group') return `group:${budget.subjectGroupId ?? ''}`;
-  if (budget.scope === 'agent') return `agent:${budget.subjectAgentName ?? ''}`;
-  return null;
-}
-
 /**
- * The in-flight reservation keys each block group and agent budget counts:
- * the user keys of the group's members now, and the session keys of the
- * in-flight sessions that run the agent now. One statement per scope, only
- * when a block budget of that scope applies.
+ * What the block group and agent budgets read to count in-flight requests:
+ * each group's members now, and the current agent of each session in flight
+ * when the read starts. One statement per scope, only when a block budget of
+ * that scope applies.
  */
-async function inFlightKeysBySubject(
+async function inFlightSubjects(
   projectId: string,
   budgets: ReadonlyArray<BudgetSubject & { action: string }>,
-): Promise<Map<string, string[]>> {
+): Promise<{ groupMembers: Map<string, string[]>; sessionAgents: Map<string, string> }> {
   const blocks = budgets.filter((b) => b.action === 'block');
   const groupIds = blocks.flatMap((b) => (b.scope === 'group' && b.subjectGroupId ? [b.subjectGroupId] : []));
-  const agentNames = new Set(blocks.flatMap((b) => (b.scope === 'agent' && b.subjectAgentName ? [b.subjectAgentName] : [])));
-  const keys = new Map<string, string[]>();
-  const add = (subject: string, key: string) => keys.set(subject, [...(keys.get(subject) ?? []), key]);
+  const groupMembers = new Map<string, string[]>();
   if (groupIds.length > 0) {
-    for (const row of await groupMemberRows(groupIds)) add(`group:${row.groupId}`, actorReservationKey(projectId, row.userId));
+    for (const row of await groupMemberRows(groupIds)) {
+      groupMembers.set(row.groupId, [...(groupMembers.get(row.groupId) ?? []), row.userId]);
+    }
   }
-  const sessionIds = agentNames.size > 0 ? inFlightSessionIds(projectId) : [];
+  const sessionAgents = new Map<string, string>();
+  const sessionIds = blocks.some((b) => b.scope === 'agent') ? inFlightSessionIds(projectId) : [];
   if (sessionIds.length > 0) {
-    const sessions = await db
+    const rows = await db
       .select({ sessionId: projectSessions.sessionId, agentName: projectSessions.agentName })
       .from(projectSessions)
       .where(and(eq(projectSessions.projectId, projectId), inArray(projectSessions.sessionId, sessionIds)));
-    for (const row of sessions) {
-      if (agentNames.has(row.agentName) && sessionIds.includes(row.sessionId)) {
-        add(`agent:${row.agentName}`, sessionReservationKey(projectId, row.sessionId));
-      }
-    }
+    for (const row of rows) if (sessionIds.includes(row.sessionId)) sessionAgents.set(row.sessionId, row.agentName);
   }
-  return keys;
+  return { groupMembers, sessionAgents };
 }
 
 /**
@@ -619,7 +632,9 @@ export async function checkBudget(
   const reserveOwnKeys = () => {
     if (blockScopes.has('group')) addReservation(actorReservationKey(projectId, principal.userId));
     if (blockScopes.has('agent') && principal.sessionId) {
-      addReservation(sessionReservationKey(projectId, principal.sessionId));
+      const key = sessionReservationKey(projectId, principal.sessionId);
+      addReservation(key);
+      if (subjects.agentName) admittedAgentBySession.set(key, subjects.agentName);
     }
   };
   if (applicable.length === 0) {
@@ -628,7 +643,7 @@ export async function checkBudget(
   }
   // Every budget of this action in one statement (two with an agent budget).
   const spends = await budgetSpends(projectId, applicable, now);
-  const inFlightKeys = await inFlightKeysBySubject(projectId, applicable);
+  const inFlight = await inFlightSubjects(projectId, applicable);
   // What this check reserved: a refusal returns all of it, so a refused
   // request never holds headroom another member's request needs.
   const taken: Array<[string, Reservation]> = [];
@@ -658,10 +673,13 @@ export async function checkBudget(
       // Fold in other admissions still in flight for this budget — see the
       // reservation comment above. A group counts its members' requests, an
       // agent the requests of the sessions that run it.
-      const subjectKey = subjectOf(b);
-      const key = subjectKey ? null : budgetReservationKey(projectId, b);
-      const inFlight = key ? activeReservedUsd(key) : reservedUsdOf(inFlightKeys.get(subjectKey ?? '') ?? []);
-      if (spent + inFlight >= limit) {
+      const key = b.scope === 'group' || b.scope === 'agent' ? null : budgetReservationKey(projectId, b);
+      const reserved = key
+        ? activeReservedUsd(key)
+        : b.scope === 'group'
+          ? reservedUsdOf((inFlight.groupMembers.get(b.subjectGroupId ?? '') ?? []).map((u) => actorReservationKey(projectId, u)))
+          : agentReservedUsd(projectId, b.subjectAgentName ?? '', inFlight.sessionAgents);
+      if (spent + reserved >= limit) {
         for (const [takenKey, reservation] of taken) dropReservation(takenKey, reservation);
         return {
           exceeded: true,
