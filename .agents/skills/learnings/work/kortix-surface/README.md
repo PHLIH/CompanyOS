@@ -302,6 +302,47 @@ Proposal canvas: https://claude.ai/artifact/BvhBvNtDUcbtWaKgiKyg5q.
 Not built from it: catalogue categories and a dedicated "Connect by URL"
 footer (the dialog keeps the existing type filter and "Other ways").
 
+## Phase 11: one row per agent and account (2026-12-02)
+
+Marko: "just add CONNECTOR with an account & the ruleset for that given
+thing"; reference: a "give this agent access to your connections" dialog.
+
+- **One row = one agent × one account**: connector or agent, the account and
+  who it signs in as, Shared or Private, the access level, ⋯. Agent ›
+  Connectors and Connector › Agents render the same row
+  (`packages/ui/src/customize/access/agent-connections.tsx`, data and the
+  save actions in `use-agent-connections.ts`). Every change saves at once;
+  the agent page rebases its kortix.yaml draft afterwards (`rebase` in
+  `agent-editor.tsx`), so a later Save never writes back an old `connectors`.
+- **Levels are rule sets** (`access-level.ts`): `read-access` and
+  `full-access` are shared sets on each connector, written from the API
+  templates `read_access` (likely reads run, `*` asks: a tool added later
+  asks) and `full_access` (`*` runs). Customize… writes the agent's own set on
+  that account, `<agent>-<account>`: picked tools run, `*` asks. A set named
+  by hand shows by its name. Workspace rules still win over every level.
+- **Kortix keeps one editor**, its own page: switch, role, Allow / Ask / Block
+  by topic. Its row links there; Customize never opens on Kortix (on/off
+  switches would erase its Block rules).
+- **Add connection**: the workspace's spare accounts with "+ Read access ▾",
+  then "Connect a new account" (Connect {app}: the level, who may use it,
+  Continue). A sign-in on the provider's page returns with
+  `?grant=<slug>&level=<level>` and gives the new account there.
+- **Agent keys**: a workspace key that acts as an agent, outside a session,
+  runs under the agent's rules like its sessions (`isAgentRequest` in
+  `middleware/agent-operation-gate.ts`; WS-AUTH-20, WS-AUTH-15).
+- **`kortix_permissions` lists stay, enforced, not "legacy"**: the list is
+  checked in 7 places (handler `authorize`, git ref push scopes, merges, chat
+  threads, the rules gate) and is the only least-privilege control for git
+  pushes. No rewrite keeps that meaning, so none runs; the button that wrote
+  `"*"` over a list is gone, and the page says what the list does. Retiring
+  it needs role or rules to cover git scopes first: an open design question.
+- **Removed from this branch**: Kortix Browser and Kortix Phone (Humanoid
+  identity work, kept there) with their config and catalogue entries; the old
+  access table (`connector-access.tsx`, `use-access-editor.ts`,
+  `connector-access-draft.ts`). dev's Agent Authenticator (#13464, behind
+  `agent_authenticator`) replaces this branch's copy.
+- Open: the connector's Accounts tab still lists accounts as cards.
+
 ## Phase 2: agent rules on the Kortix API
 
 One rule engine and one hold system for every connector, `kortix`
