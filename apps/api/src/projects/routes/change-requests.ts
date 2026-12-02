@@ -52,6 +52,11 @@ const OutcomeBodySchema = z
     changed: z.array(z.string().max(160)).max(8).optional().openapi({ description: 'What changed, one line each. Up to 8 lines of 160 characters.' }),
     checked: z.array(z.string().max(160)).max(8).optional().openapi({ description: 'What the agent checked, one line each. Up to 8 lines of 160 characters.' }),
     preview_url: z.string().optional().openapi({ description: 'An http or https link where the person can see the result.' }),
+    options: z
+      .array(z.object({ label: z.string().max(60), recommended: z.boolean().optional() }))
+      .max(3)
+      .optional()
+      .openapi({ description: 'Choices the person picks from when a decision is needed. Up to 3 labels of 60 characters; at most one `recommended`.' }),
   })
   .optional()
   .openapi({

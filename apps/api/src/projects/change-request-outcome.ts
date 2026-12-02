@@ -12,12 +12,21 @@ export const OUTCOME_SUMMARY_MAX = 200;
 export const OUTCOME_LIST_MAX_ITEMS = 8;
 export const OUTCOME_LINE_MAX = 160;
 export const OUTCOME_URL_MAX = 2048;
+export const OUTCOME_OPTIONS_MAX = 3;
+export const OUTCOME_OPTION_LABEL_MAX = 60;
+
+/** A choice the agent offers the person (C6). At most one is recommended. */
+export interface ChangeRequestOption {
+  label: string;
+  recommended?: boolean;
+}
 
 export interface ChangeRequestOutcome {
   summary?: string;
   changed?: string[];
   checked?: string[];
   preview_url?: string;
+  options?: ChangeRequestOption[];
 }
 
 export type OutcomeParse =
@@ -43,6 +52,37 @@ function parseLines(value: unknown, field: 'changed' | 'checked'): string[] | st
     if (line) lines.push(line);
   }
   return lines;
+}
+
+/**
+ * The choices the agent offers: up to 3, each a label of 1 to 60 characters,
+ * at most one `recommended`. Returns the error sentence on a bad shape.
+ */
+function parseOptions(value: unknown): ChangeRequestOption[] | string {
+  if (!Array.isArray(value)) return 'outcome.options must be an array of { label, recommended? }';
+  if (value.length > OUTCOME_OPTIONS_MAX) {
+    return `outcome.options has ${value.length} choices; the limit is ${OUTCOME_OPTIONS_MAX}`;
+  }
+  const options: ChangeRequestOption[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return 'outcome.options must be an array of { label, recommended? }';
+    }
+    const { label, recommended } = entry as Record<string, unknown>;
+    if (typeof label !== 'string' || !label.trim()) return 'every choice in outcome.options needs a label';
+    const text = label.trim();
+    if (text.length > OUTCOME_OPTION_LABEL_MAX) {
+      return `a choice in outcome.options has ${text.length} characters; the limit is ${OUTCOME_OPTION_LABEL_MAX}`;
+    }
+    if (recommended !== undefined && recommended !== null && typeof recommended !== 'boolean') {
+      return 'outcome.options[].recommended must be true or false';
+    }
+    options.push(recommended === true ? { label: text, recommended: true } : { label: text });
+  }
+  if (options.filter((option) => option.recommended).length > 1) {
+    return 'outcome.options may mark at most one choice as recommended';
+  }
+  return options;
 }
 
 /**
@@ -89,6 +129,12 @@ export function parseChangeRequestOutcome(raw: unknown): OutcomeParse {
       }
       outcome.preview_url = value;
     }
+  }
+
+  if (input.options !== undefined && input.options !== null) {
+    const options = parseOptions(input.options);
+    if (typeof options === 'string') return invalid(options);
+    if (options.length > 0) outcome.options = options;
   }
 
   return { ok: true, outcome: Object.keys(outcome).length > 0 ? outcome : null };

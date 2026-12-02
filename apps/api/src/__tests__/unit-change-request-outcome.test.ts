@@ -64,4 +64,20 @@ describe('parseChangeRequestOutcome', () => {
     rejected({ preview_url: 'javascript:alert(1)' });
     rejected({ preview_url: 'ftp://files.example.test/a' });
   });
+
+  test('options: up to 3 labels, trimmed, at most one recommended (C6)', () => {
+    expect(
+      parseChangeRequestOutcome({ options: [{ label: ' Merge it ', recommended: true }, { label: 'Use the short title' }] }),
+    ).toEqual({ ok: true, outcome: { options: [{ label: 'Merge it', recommended: true }, { label: 'Use the short title' }] } });
+    expect(parseChangeRequestOutcome({ options: [] })).toEqual({ ok: true, outcome: null });
+  });
+
+  test('options: every bad shape answers CR_OUTCOME_INVALID', () => {
+    expect(rejected({ options: 'Merge' })).toContain('outcome.options');
+    expect(rejected({ options: [{ label: 'a' }, { label: 'b' }, { label: 'c' }, { label: 'd' }] })).toContain('the limit is 3');
+    expect(rejected({ options: [{ label: 'x'.repeat(61) }] })).toContain('the limit is 60');
+    expect(rejected({ options: [{ label: '  ' }] })).toContain('needs a label');
+    expect(rejected({ options: [{ label: 'a', recommended: 'yes' }] })).toContain('recommended');
+    expect(rejected({ options: [{ label: 'a', recommended: true }, { label: 'b', recommended: true }] })).toContain('at most one');
+  });
 });
