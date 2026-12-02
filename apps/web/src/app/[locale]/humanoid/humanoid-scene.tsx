@@ -152,6 +152,8 @@ function Robot({ expression, job, speakingRef, signals, onCall, onReady }: Human
 
   const clock = useThree((state) => state.clock);
   useEffect(() => onReady?.(), [onReady]);
+  // Leaving the page frees the figure's GPU buffers, textures and programs.
+  useEffect(() => () => rig.dispose(), [rig]);
   const framesRef = useRef(0);
   const awakeAtRef = useRef(0);
   const dozingRef = useRef(false);

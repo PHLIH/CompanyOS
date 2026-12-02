@@ -110,9 +110,23 @@ export class Rig {
 
   /** Dresses the figure for `job`: the new outfit knits in from the neck down, and she looks it over. */
   wear(job: Job, time: number) {
-    this.wardrobe.wear(job, time);
+    // Only a new outfit has her look herself over: the first `none` on load changes nothing.
+    if (!this.wardrobe.wear(job, time)) return;
     this.dressedAt = time;
     this.cheered = false;
+  }
+
+  /** Frees the GPU side: every part's geometries and materials, and the face's texture. */
+  dispose() {
+    const materials = new Set<THREE.Material>();
+    this.root.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.geometry.dispose();
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material);
+    });
+    for (const material of materials) material.dispose();
+    this.face.dispose();
   }
 
   /**

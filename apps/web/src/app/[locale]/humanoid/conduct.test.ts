@@ -161,13 +161,14 @@ describe('Conduct: listening', () => {
     expect(early).toBe(20);
   });
 
-  test('on a call she holds eye contact instead of following the pointer', () => {
+  test('on a call she holds eye contact instead of following the pointer, even at the edge', () => {
     const conduct = new Conduct(seeded(5));
     let centred = 0;
     let frames = 0;
-    run(conduct, 0, 30, () => ({ onCall: true, heard: 0, pointerX: 0.6, pointerY: 0.8 }), (_, out) => {
+    // Outside her own glances away, the eyes stay on the viewer.
+    run(conduct, 0, 30, () => ({ onCall: true, heard: 0, pointerX: 0.95, pointerY: 0.9 }), (_, out) => {
       frames++;
-      if (out.gazeY === 0) centred++;
+      if (out.gazeX === 0 && out.gazeY === 0) centred++;
     });
     expect(centred / frames).toBeGreaterThan(0.75);
   });

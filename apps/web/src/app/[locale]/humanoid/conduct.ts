@@ -324,7 +324,8 @@ export class Conduct {
       gx = this.aside.x;
       gy = this.aside.y;
     } else if (onCall) {
-      gx = Math.round(input.pointerX * 0.6);
+      // Eye contact: on a call the viewer is the camera, not the pointer (the head still leans toward it a little).
+      gx = 0;
       gy = 0;
     } else {
       gx = clamp(Math.round(input.pointerX * 1.4 + this.glanceX), -1, 1);

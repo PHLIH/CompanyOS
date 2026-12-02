@@ -217,3 +217,22 @@ describe('Mood: intensity', () => {
     expect(loud.angerNow(0)).toBeGreaterThan(quiet.angerNow(0) * 1.5);
   });
 });
+
+describe('Mood: one greeting a call', () => {
+  test('a redial after a dropped connection does not greet again mid-conversation', () => {
+    const mood = new Mood();
+    mood.on({ type: 'ready' }, 0);
+    expect(mood.feel(0.1, false, false)).toBe('surprised');
+    mood.on({ type: 'line', role: 'user', text: 'My dog died.' }, 10);
+    mood.on({ type: 'ready' }, 12);
+    expect(mood.feel(12.1, false, false)).toBe('concerned');
+  });
+
+  test('a new call greets again', () => {
+    const mood = new Mood();
+    mood.on({ type: 'ready' }, 0);
+    mood.reset();
+    mood.on({ type: 'ready' }, 100);
+    expect(mood.feel(100.1, false, false)).toBe('surprised');
+  });
+});

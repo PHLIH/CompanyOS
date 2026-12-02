@@ -57,14 +57,21 @@ export function CallControl({ signals, onActive }: { signals: CallSignals; onAct
   const project = newest(projects.data);
   const voice = useFeatureFlag(project?.project_id ?? null, 'voice_call');
   const [call, setCall] = useState<{ projectId: string; sessionId: string } | null>(null);
+  const callIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    callIdRef.current = call?.sessionId ?? null;
+  }, [call]);
   const [report, setReport] = useState<CallReport>(IDLE);
   const [caption, setCaption] = useState<CallReport['line']>(null);
 
   const captionTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The call reports its latest line with every change of state; only a new line is a new caption.
+  const lastLineRef = useRef<CallReport['line']>(null);
   const onReport = useCallback((next: Partial<CallReport>) => {
     setReport((prev) => ({ ...prev, ...next }));
     // The last line said stays up for a few seconds, then the stage is empty again.
-    if (!next.line?.text) return;
+    if (!next.line?.text || next.line === lastLineRef.current) return;
+    lastLineRef.current = next.line;
     setCaption(next.line);
     clearTimeout(captionTimer.current);
     captionTimer.current = setTimeout(() => setCaption(null), 6000);
@@ -101,8 +108,12 @@ export function CallControl({ signals, onActive }: { signals: CallSignals; onAct
     setReport({ phase: 'booting', line: null, micBlocked: false, muted: false });
     setCaption(null);
     setCall({ projectId: project.project_id, sessionId });
-    // The box is polled from now; a new session's row lands a moment later, as on the agent page's Call.
-    if (!again) void createProjectSession(project.project_id, { session_id: sessionId }).catch(() => onReport({ phase: 'failed' }));
+    // The box is polled from now; a new session's row lands a moment later, as on the agent page's Call. A create
+    // that fails late fails only its own call, not one started after it.
+    if (!again)
+      void createProjectSession(project.project_id, { session_id: sessionId }).catch(() => {
+        if (callIdRef.current === sessionId) onReport({ phase: 'failed' });
+      });
   }, [user, project, voice.enabled, router, onReport]);
 
   const end = useCallback(() => setCall(null), []);
@@ -162,7 +173,7 @@ export function CallControl({ signals, onActive }: { signals: CallSignals; onAct
       <p
         aria-live="polite"
         data-humanoid-caption
-        className={`min-h-[2.5rem] max-w-md text-center text-sm leading-snug text-balance transition-opacity duration-slow ease-out motion-reduce:transition-none ${
+        className={`min-h-11 max-w-md text-center text-sm leading-snug text-balance transition-opacity duration-slow ease-out motion-reduce:transition-none ${
           caption ? 'opacity-100' : 'opacity-0'
         } ${caption?.role === 'user' ? 'text-white/45' : 'text-white/85'}`}
       >

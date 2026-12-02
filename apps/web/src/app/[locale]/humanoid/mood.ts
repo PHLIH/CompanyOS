@@ -94,10 +94,12 @@ export class Mood {
   /** When her voice was last audible, as `feel` saw it, and whether it was a moment ago. */
   private voiceAt = -Infinity;
   private wasSpeaking = false;
+  private greeted = false;
 
   reset() {
     this.voiceAt = -Infinity;
     this.wasSpeaking = false;
+    this.greeted = false;
     this.anger = 0;
     this.warmth = 0;
     this.flashes = [];
@@ -122,7 +124,10 @@ export class Mood {
   on(event: MoodEvent, now: number) {
     switch (event.type) {
       case 'ready':
-        // A greeting: the eyes open wide for a moment (the brow flash people give on meeting), then a smile.
+        // A greeting: the eyes open wide for a moment (the brow flash people give on meeting), then a smile. Once a
+        // call: a redial after a dropped connection sends `ready` again, mid-conversation.
+        if (this.greeted) return;
+        this.greeted = true;
         return this.show(now, ['surprised', 0.22], ['happy', 1.4]);
       case 'interrupted':
         // The relay clears playback at every new turn; only a clear while she is talking cuts her off.

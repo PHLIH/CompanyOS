@@ -253,13 +253,15 @@ export class Wardrobe {
   }
 
   /** Starts changing into `job`'s outfit at `time`. A change still running finishes at once, so changes never stack. */
-  wear(job: Job, time: number) {
-    if (job === this.job) return;
+  /** Starts the change to `job`'s outfit at `time`; false when she already wears it. */
+  wear(job: Job, time: number): boolean {
+    if (job === this.job) return false;
     write(this.from, JOBS[this.job]);
     write(this.to, JOBS[job]);
     this.job = job;
     this.startedAt = time;
     this.progress.value = 0;
+    return true;
   }
 
   /**

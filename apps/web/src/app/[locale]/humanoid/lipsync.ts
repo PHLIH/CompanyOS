@@ -13,8 +13,10 @@
  * Spectral centroid cannot tell EE from OO (it follows openness), these two ratios can: 87% right on spread / open /
  * round across 528 adult female vowels (Hillenbrand et al. 1995), stable for thresholds ±2 dB around these.
  *
- * Timing: a shape holds at least 80 ms (50 ms into or out of closed), so the mouth never flickers (Rhubarb: 70 ms
- * minimum; shorter flickers); the majority of the last three raw reads decides; wide to closed passes through mid.
+ * Timing: a shape holds at least 80 ms, so the mouth never flickers (Rhubarb: 70 ms minimum; shorter flickers); the
+ * majority of the last three raw reads decides; wide to closed passes through mid. Closing is faster: two closed
+ * frames close the mouth (33 ms hold), because a P or B closure lasts only 40–120 ms; on her real voice the slower
+ * 50 ms hold missed every closure in "Peter Piper".
  * The mouth trails the sound by about 20–40 ms (analysis window + frame), inside the 45 ms at which people notice
  * sound leading picture (ITU-R BT.1359-1).
  *

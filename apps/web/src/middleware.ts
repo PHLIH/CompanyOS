@@ -126,7 +126,6 @@ const SELF_HOST_MARKETING_ONLY = [
 // route means adding its segment here; it only affects signed-out visitors.
 const PROTECTED_APP_PREFIXES = [
   '/a1o',
-  '/humanoid',
   '/admin',
   '/approve',
   '/capture',
