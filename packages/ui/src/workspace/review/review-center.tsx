@@ -109,8 +109,7 @@ import {
   reviewApprovalDenyOnly,
   reviewApprovalDetails,
 } from './approval-modal';
-import { ClosePaneButton, type ReviewActions, ReviewDetail, changeOutputPaths } from './review-detail';
-import { FileTypeIcon } from '../../icons/file-type-icon';
+import { ClosePaneButton, type ReviewActions, ReviewDetail } from './review-detail';
 import { ReviewSwipeDeck } from './review-swipe-deck';
 import {
   ROW_MERGED_GLYPH,
@@ -260,45 +259,6 @@ function RowTile({ item, className }: { item: ReviewItem; className?: string }) 
   );
 }
 
-/** How many output icons a row shows before "+N". */
-const ROW_OUTPUT_ICONS = 3;
-
-/**
- * A change's outputs as their type icons, in a tight row: at most three,
- * then "+N". One hint lists every file name.
- */
-function OutputTypeIcons({ paths }: { paths: string[] }) {
-  const names = paths.map((path) => path.slice(path.lastIndexOf('/') + 1));
-  const shown = names.slice(0, ROW_OUTPUT_ICONS);
-  const more = names.length - shown.length;
-  return (
-    <Hint
-      label={
-        <span className="flex flex-col">
-          {names.map((name) => (
-            <span key={name}>{name}</span>
-          ))}
-        </span>
-      }
-      side="left"
-    >
-      <span
-        role="img"
-        aria-label={names.join(', ')}
-        data-row-outputs={names.length}
-        className="flex shrink-0 items-center gap-0.5"
-      >
-        {shown.map((name) => (
-          <FileTypeIcon key={name} name={name} className="size-4" />
-        ))}
-        {more > 0 ? (
-          <span className="text-muted-foreground ml-0.5 text-xs tabular-nums">+{more}</span>
-        ) : null}
-      </span>
-    </Hint>
-  );
-}
-
 function ItemRow({
   item,
   idx,
@@ -369,7 +329,6 @@ function ItemRow({
   const selectable = !!selection && !selection.disabled;
   const highRisk = segment !== 'done' && item.risk === 'high';
   const riskLine = riskReasonLine(item, (key, values) => tRisk(key as never, values as never));
-  const outputs = item.kind === 'change' ? changeOutputPaths(item) : [];
 
   // One fixed 32 px slot: the tile, swapped for the checkbox on row hover and
   // for the whole of select mode. Nothing shifts.
@@ -473,17 +432,12 @@ function ItemRow({
     </>
   );
 
-  // Right column: where it stands on top (a change: the types of its
-  // outputs), how old it is below.
+  // Right column: where it stands on top (not shown for a change), how old it is below.
   const trailing = (
     <span className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
       {/* A native span carries the label and Hint's ref: the weighted glyph
           wrappers (review-meta.ts) forward only `className`. */}
-      {item.kind === 'change' ? (
-        outputs.length > 0 ? (
-          <OutputTypeIcons paths={outputs} />
-        ) : null
-      ) : (
+      {item.kind === 'change' ? null : (
         <Hint label={statusLabel}>
           <span role="img" aria-label={statusLabel} className="flex shrink-0">
             <glyph.icon className={cn('size-4 shrink-0', glyph.className)} />
@@ -1802,7 +1756,7 @@ export function ReviewCenter({
                   </Button>
                 </span>
               ) : (
-                <Button size="xs" className="ml-auto" onClick={() => setMergeConfirm(true)}>
+                <Button size="xs" variant="secondary" className="ml-auto" onClick={() => setMergeConfirm(true)}>
                   {tRisk('mergeAll')}
                 </Button>
               )}
@@ -1956,14 +1910,14 @@ export function ReviewCenter({
             }}
             className="min-w-0"
           >
-            <TabsList variant="secondary" size="sm">
+            <TabsList variant="secondary" size="xs">
               {segments.map((s) => (
-                <TabsTrigger key={s.value} value={s.value} size="sm" className="w-fit flex-none data-[state=active]:bg-action data-[state=active]:text-action-foreground">
+                <TabsTrigger key={s.value} value={s.value} size="xs" className="w-fit flex-none data-[state=active]:bg-action data-[state=active]:text-action-foreground">
                   {s.label}
                 </TabsTrigger>
               ))}
               {needsYouDeck && !cards ? (
-                <TabsTrigger value="questions" size="sm" className="w-fit flex-none gap-1.5 data-[state=active]:bg-action data-[state=active]:text-action-foreground">
+                <TabsTrigger value="questions" size="xs" className="w-fit flex-none gap-1.5 data-[state=active]:bg-action data-[state=active]:text-action-foreground">
                   {tDeck('questions')}
                   <CountBadge count={sessionAsks.length} />
                 </TabsTrigger>
@@ -2201,12 +2155,12 @@ export function ReviewCenter({
             // ask. Two decks stacked on one screen read as clutter.
             <div className="flex shrink-0 justify-center pt-1">
               <Tabs value={deckTab} onValueChange={(v) => setDeckTab(v as 'reviews' | 'questions')}>
-                <TabsList variant="secondary" size="sm">
-                  <TabsTrigger value="reviews" size="sm" className="w-fit flex-none gap-1.5 data-[state=active]:bg-action data-[state=active]:text-action-foreground">
+                <TabsList variant="secondary" size="xs">
+                  <TabsTrigger value="reviews" size="xs" className="w-fit flex-none gap-1.5 data-[state=active]:bg-action data-[state=active]:text-action-foreground">
                     {tDeck('reviews')}
                     <CountBadge count={visible.length} />
                   </TabsTrigger>
-                  <TabsTrigger value="questions" size="sm" className="w-fit flex-none gap-1.5 data-[state=active]:bg-action data-[state=active]:text-action-foreground">
+                  <TabsTrigger value="questions" size="xs" className="w-fit flex-none gap-1.5 data-[state=active]:bg-action data-[state=active]:text-action-foreground">
                     {tDeck('questions')}
                     <CountBadge count={sessionAsks.length} />
                   </TabsTrigger>

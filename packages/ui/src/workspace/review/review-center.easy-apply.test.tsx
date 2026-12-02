@@ -130,7 +130,7 @@ test('Merge all keeps a refused change in the list with its reason in plain word
   }
 });
 
-test('a change row is its title alone, with its outputs as type icons where the status circle was', async () => {
+test('a change row is its title alone, with no output icons and no status circle', async () => {
   const { host, root } = await mount([
     change(5, 'low', {
       riskReasons: [],
@@ -149,18 +149,9 @@ test('a change row is its title alone, with its outputs as type icons where the 
       [...host.querySelectorAll('li')].find((li) => li.textContent?.includes(`Change ${n}`))!;
     // No second line: no session, seed or summary text under the title.
     expect(row(5).querySelector('.mt-0\\.5')).toBeNull();
-    // Up to three type icons, then "+1"; code is not an output icon.
-    const outputs = row(5).querySelector('[data-row-outputs]')!;
-    expect(outputs.getAttribute('data-row-outputs')).toBe('4');
-    expect([...outputs.querySelectorAll('svg[data-file-kind]')].map((svg) => svg.getAttribute('data-file-kind'))).toEqual([
-      'doc',
-      'sheet',
-      'slides',
-    ]);
-    expect(outputs.textContent).toBe('+1');
-    expect(outputs.getAttribute('aria-label')).toBe('plan.docx, tasks.xlsx, kickoff.pptx, q3.pdf');
-    // No status circle on a change row; a change with no outputs shows nothing there.
-    expect(row(6).querySelector('[data-row-outputs]')).toBeNull();
+    // No output icons and no status circle on a change row.
+    expect(row(5).querySelector('svg[data-file-kind]')).toBeNull();
+    expect(row(5).querySelector('[aria-label="Needs you"]')).toBeNull();
     expect(row(6).querySelector('[aria-label="Needs you"]')).toBeNull();
     // The time stays under it.
     expect(row(5).textContent).toMatch(/\d+[dhm]/);
