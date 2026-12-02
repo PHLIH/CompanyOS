@@ -15,6 +15,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 
 import { useTranslations } from '../../i18n';
+import { useUiViewer } from '../../providers/ui-provider';
 import { ConnectorLogo } from '../../internal/connector-logo/connector-logo';
 import { installedConnectorLogoSource } from '../../internal/connector-logo/connector-logo-source';
 import { useAddAccount } from '../../internal/hooks/connectors/use-add-account';
@@ -100,6 +101,7 @@ function ConnectAccountBody({
   const name = connector.name ?? connector.slug;
   const project = useQuery({ queryKey: qk.project.detail(projectId), queryFn: () => getProjectDetail(projectId), ...contract('config') });
   const workspace = project.data?.project?.name ?? '';
+  const viewerId = useUiViewer()?.id ?? null;
   const [level, setLevel] = useState<Preset>('read');
   const [reach, setReach] = useState<Reach>(agentServiceAccountId ? 'agent' : 'everyone');
   const add = useAddAccount({
@@ -179,7 +181,12 @@ function ConnectAccountBody({
           add.submit({
             label: add.proposedLabel(),
             audience: reach === 'agent' && agentServiceAccountId ? 'members' : canShareWithEveryone ? 'project' : 'private',
-            picked: { memberIds: [], groupIds: [], ...(reach === 'agent' && agentServiceAccountId ? { agentIds: [agentServiceAccountId] } : {}) },
+            // "Only {agent} and you": the person who connects it may use it too.
+            picked: {
+              memberIds: reach === 'agent' && viewerId ? [viewerId] : [],
+              groupIds: [],
+              ...(reach === 'agent' && agentServiceAccountId ? { agentIds: [agentServiceAccountId] } : {}),
+            },
           })
         }
       >
