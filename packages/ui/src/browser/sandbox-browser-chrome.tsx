@@ -87,6 +87,14 @@ export function parseAddressInput(value: string): string | null {
   return toInternalUrl(parsed.port, parsed.path);
 }
 
+/**
+ * The address pill: the muted field between Home and Reload. Exported so a bar
+ * that names its page instead of typing it (an open App's title bar) draws the
+ * same field instead of restating it.
+ */
+export const ADDRESS_PILL_CLASS =
+  'bg-muted flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md border border-transparent px-2 text-xs tracking-tight transition-colors';
+
 const NO_SUGGESTIONS: readonly { label: string; url: string }[] = [];
 
 /**
@@ -236,7 +244,7 @@ export function SandboxAddressBar({
           </Hint>
           <div
             className={cn(
-              'bg-muted flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md border border-transparent px-2 text-xs tracking-tight transition-colors',
+              ADDRESS_PILL_CLASS,
               addressError && 'border-kortix-red/60 focus-within:border-kortix-red/60 animate-shake',
             )}
           >
