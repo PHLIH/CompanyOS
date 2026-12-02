@@ -1,6 +1,6 @@
 ---
 name: kortix-evals
-description: "Eval-driven development for agents: write tasks with a verifier that scores them, run an agent on them, read the score, change the agent, run again, and keep only changes that score better. Tasks use the Harbor format (instruction.md, task.toml, tests/test.sh writes the reward), suites live under `evals:` in kortix.yaml, `kortix evals` runs and compares them, and `kortix evals judge` scores open-ended work with a model. Load before you build or change an agent, its prompt, skills, tools or model; when someone asks whether an agent got better or worse; when asked to benchmark, eval, evalmaxx or benchmaxx; to run Terminal-Bench or another Harbor dataset; or to write an eval task or a grader."
+description: "Measure agent changes with Harbor tasks, verifiers and before/after scores. Load before changing prompts, skills, tools or models, or for benchmarks, datasets and graders."
 metadata:
   kortix-feature-flag: evals
 ---

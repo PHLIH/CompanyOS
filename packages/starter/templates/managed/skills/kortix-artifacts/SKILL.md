@@ -1,6 +1,6 @@
 ---
 name: kortix-artifacts
-description: "Share work from the workspace's Drive as artifacts with the `kortix artifacts` CLI: a `doc` (a Markdown file people read and edit in place, exportable as PDF) or an `html` page (a slide deck, dashboard, mockup, tool or app). The files stay plain files in Drive; every save is a version from the Drive history; people open artifacts in the Kortix app under Artifacts and share them with the project, chosen people, or anyone with a link. Load when the user asks for a doc, report, write-up, plan, proposal, spec, decision record, comparison, deck, slides, presentation, dashboard, tracker, mockup, tool, page, or anything meant to be read, kept or shared; when a reply would run past a screen of structured content; or when the user names an artifact or an artifact link."
+description: "Default delivery for briefs, reports, plans, research, comparisons, decks and dashboards: private artifacts shown with show. Load for readable deliverables, artifact links or revisions. Short answers stay in chat; honor explicit file formats."
 ---
 
 <skill name="kortix-artifacts">
@@ -9,7 +9,7 @@ description: "Share work from the workspace's Drive as artifacts with the `korti
 Before every publish:
 1. **Title = a name**, 2–4 words, no colon, dash or arrow: `--title "Scheduler migration"`,
    never `--title "Scheduler migration: off the cron VM"`. The explanation goes in
-   `--description`.
+   `--description`, one sentence shown under the title.
 2. **Private unless told otherwise.** A named person ("send it to Ada") →
    `--with <email>`. Only an explicit "everyone in the workspace" →
    `--visibility project`. "The team" or "for review" names nobody: ask who,
@@ -38,16 +38,21 @@ design method). For any diagram, read `references/diagrams.md`.
 </overview>
 
 <when>
-Make an artifact when the result is something the user will read, keep, share,
-present or come back to: a plan, a spec, a report, a comparison, a deck, a
-dashboard, a tool. Also make one when an answer would run past about a screen
-of structured content (headings, tables, steps).
+Default to a private artifact for briefs, reports, plans, research, comparisons,
+decks and read-only dashboards. Use doc for prose and html for slides or layout.
+Publish with `kortix artifacts publish`, then call `show` with its app link.
+Short answers stay in chat. An explicit inline chart or cards request uses
+`kortix-genui`; do not turn it into a saved deliverable unless asked.
 
-Answer in chat when the answer is a few sentences, a quick fact, or a short
-list. A code change belongs in the repository, not in an artifact.
+Honor explicit PDF, DOCX, PPTX, XLSX, CSV, JSON or other file-format requests:
+create that format, save it through `kortix-drives`, and show the file. Never
+substitute HTML for a requested export. Code belongs in its repository; an
+App with persistent shared data or sign-in belongs to `kortix-apps`.
 
-Change the existing artifact when the user asks to revise, extend or fix one.
-Never publish a second copy (see `<update>`).
+Update an existing artifact with `--id`, never make a second copy. If publishing
+is unavailable or refused, say why and show the local file when allowed. Never
+broaden visibility, change grants or copy private-channel content elsewhere to
+get delivery working. Sharing and private-channel limits are in `<checklist>`.
 </when>
 
 <method>
@@ -78,24 +83,9 @@ Never publish a second copy (see `<update>`).
 </method>
 
 <naming>
-The title is the artifact's name in the gallery, beside dozens of others.
-- Write a name, not a caption: a short noun phrase, usually 2–4 words,
-  specific to the subject ("Q3 churn report", "Pricing page v2", "Card deck").
-  A page that answers one question may take that question as its name.
-- Use the user's own name for the thing when they have one.
-- Never use a bare category ("Report", "Dashboard", "Plan"). Never add an
-  explanation after a dash, a colon or an arrow:
-
-  | Wrong | Right |
-  |---|---|
-  | `Docs search migration: hosted vendor → Postgres FTS` | `Docs search migration` |
-  | `Q3 Report – churn, revenue and retention` | `Q3 churn report` |
-  | `Dashboard` | `Support queue health` |
-
-  Pass the name with `--title`. The doc's own `# heading` may say more.
-- Put the explanation in `--description`, one sentence: the gallery shows it
-  under the title.
-- Keep the title stable across saves.
+Use the user's name for the thing, otherwise a specific short noun phrase.
+Keep it stable across saves. The checklist owns title and description rules;
+the doc's own heading may say more than its gallery title.
 </naming>
 
 <planning>
@@ -140,19 +130,8 @@ Pass it with `--kind` when you publish an html artifact:
 A kind that does not fit the type (`--kind slides` on a `.md`, `--kind doc` on
 html) fails with `kind_mismatch`.
 
-**doc**: one `# Title`, then headings, paragraphs, **bold**, *italic*,
-`code`, links, bulleted, numbered and task lists (`- [ ]`), quotes, code
-blocks, tables, ` ```mermaid ` diagrams, images and videos (files in `media/` next to
-`index.md`, referenced relatively), `---`. No HTML layout, CSS or scripts.
-Need charts or layout? Make an html artifact.
-
-**html**: a complete page, served exactly as written: write the `<!doctype>`,
-the viewport meta and the `<title>` yourself. It runs sandboxed (no cookies;
-storage may throw; no access to Kortix). Its images, data and scripts sit in
-the same folder and load by relative path. Load libraries from a CDN at a
-pinned version (Chart.js for charts, Reveal.js for decks). It must work from
-400 px to a large screen and in light and dark. The full contract is in
-`references/design.md`.
+The document and HTML page contracts live in `references/design.md` (sections
+2–4 and 8). Read it before writing; do not add scripts or HTML layout to a doc.
 </types>
 
 <publish>
@@ -168,19 +147,13 @@ A `.md` file is a doc; anything else is html. The command prints the artifact
 id, its path in Drive and its app link. Hand it over with `show` (the app link
 as `url`) and one line on what it shows. Never paste the content into the chat.
 
-A new artifact is **private**: the person who runs this session (and you) can
-see it. Share it only as far as the user asks. Named people mean `--with`.
-Only an explicit "everyone in the workspace" means `--visibility project`; "the
-team" or "for review" alone does not: ask who, or share with the people named
-in the thread. Only an explicit "public" or "anyone with the link" means
-public:
+Sharing follows `<checklist>`; public means an explicit request for public or
+anyone-with-the-link access. Ask before public links. Never publish secrets,
+tokens or customer data.
 
-    kortix artifacts share <id> --visibility project        # every workspace member
-    kortix artifacts share <id> --with ada@example.com      # chosen people (private)
-    kortix artifacts share <id> --visibility public         # anyone with the link
-
-Ask before `public`: a public link works without a login. Never publish
-secrets, tokens or customer data.
+    kortix artifacts share <id> --visibility project        # only when explicitly requested
+    kortix artifacts share <id> --with ada@example.com      # named people
+    kortix artifacts share <id> --visibility public         # ask first
 </publish>
 
 <update>
@@ -234,8 +207,8 @@ agent its `kortix_permissions` in kortix.yaml):
 | `workspace.artifact.public` | give an artifact a public link |
 
 Saving also needs write access to the folder in Drive. A refused public link
-answers 403 `public_link_forbidden`: share with the workspace instead and tell
-the user.
+answers 403 `public_link_forbidden`: report the refusal. Do not share with the
+workspace instead unless the user explicitly asks.
 </commands>
 
 </skill>

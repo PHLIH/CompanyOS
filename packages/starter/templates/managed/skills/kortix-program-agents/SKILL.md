@@ -1,6 +1,6 @@
 ---
 name: kortix-program-agents
-description: "Write a program agent: an agent in kortix.yaml with `run: <command>` that runs code for each turn instead of a model. Load when someone asks for an agent, a trigger or an automation that runs a script, a TS/JS/Python file, `@kortix/sdk` code or any fixed sequence of steps with no judgment, or when you edit an agent block that has `run`."
+description: "Build script-driven agents with run in kortix.yaml. Load for fixed-step TS, JS, Python or SDK automations without model judgment, or when editing an agent with run."
 metadata:
   kortix-feature-flag: program_agents
 ---

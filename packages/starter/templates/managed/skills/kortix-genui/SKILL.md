@@ -1,12 +1,15 @@
 ---
 name: kortix-genui
-description: "Renders rich UI in the Kortix web and mobile chat: step rows with photos, option cards, checklists, maps, image galleries, tables, charts, stat rows, comparisons. Load it FIRST, before you answer, when the user asks for: a guide, how-to or first-time process done in the real world (a trip, a flight, a visa, a recipe, a repair, a move); a plan, route or itinerary; places, hotels or products to pick from; a ranking, comparison, or pros and cons; things to bring or prepare; a schedule; 2 or more numbers (key numbers, metrics, survey answers, shares, a trend); or to see something as cards, a chart, a graph, a table or a map (answer in the reply, not with an image, a file or the show tool). Not for chat, short facts, explaining a concept, code or terminal steps, translating, plain text, or Slack, Teams, email and files."
+description: "Render compact visual answers as openui in web or mobile chat: cards, steps, maps, tables and charts. Load for an inline visual answer or onboarding. Readable deliverables follow kortix-artifacts; not for Slack, Teams, email or files."
 ---
 
 # Generative UI
 
 The Kortix chat renders `openui` code blocks inside your markdown reply as rich UI: step rows with photos,
 option cards, checklists, image galleries, maps, tables, comparisons, stat rows, and charts.
+
+Readable deliverables follow `kortix-artifacts`. The rules below apply to compact
+inline answers and explicit requests for in-chat visuals, not saved reports.
 
 ## The shape of a visual answer
 

@@ -1,6 +1,6 @@
 ---
 name: kortix-apps
-description: "Build, deploy and operate Kortix Apps through the pre-authenticated CLI or SDK: static sites and SPAs, Dockerfile or OCI servers, workers, and stateful backends (a database, a Convex backend) with persistent volumes, snapshots and built-in Kortix sign-in. Use when the user asks to publish, host, deploy, preview, inspect, scale, wake, suspend, roll back, debug, or remove an App; asks for a database, an API, a backend, a data model, auth, or 'store this'; asks for an internal tool, business app, CRM, tracker, dashboard, portal, or any app the team logs in to; before writing any Convex code; or asks what an App costs or how it runs."
+description: "Build, deploy and operate hosted sites, servers, workers and Convex backends. Load for Apps, persistent data, login, realtime, deployment or operating costs. A read-only report, deck or dashboard follows kortix-artifacts."
 ---
 
 # Kortix Apps
@@ -43,6 +43,9 @@ another host.
    `kortix apps deploy`. Leave a backend, a worker or a poller unlisted.
 
 ## Choose what to build
+
+A read-only report, deck or dashboard follows `kortix-artifacts`. Use an App
+when it needs persistent shared data, sign-in, a service or scheduled execution.
 
 | The user wants | Build | Reference |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 ---
 name: kortix-slack
-description: How to CONNECT Slack (one command — `kortix channels connect`, prints a one-click install link) and how to answer in Slack as a teammate. Covers the live plan-block stream (`slack step` with --detail/--output, `slack send` to finalize the answer), file uploads, posting to other channels/threads, reactions, search, message editing/deletion, and how to write the answer (short, answer first), in Markdown that the platform renders as native Block Kit, with `--blocks-file` and validated patterns (references/block-kit-patterns.md) for cards, carousels, charts, data tables and buttons. Load this when the user asks to connect/set up Slack, when the turn is triggered from Slack (the prompt mentions a Slack workspace/channel/thread, or `$SLACK_CHANNEL_ID` is set in the env), when this session messages someone in Slack and needs their reply to come back (thread binding, `slack bind-thread`), or when the user asks how to do anything in Slack.
+description: "Connect Slack and work in its threads: progress, replies, files, questions, history, search and Block Kit. Load for Slack setup, a Slack-triggered turn, or a message whose reply must return to this session."
 ---
 
 <skill name="slack">

@@ -1,6 +1,6 @@
 ---
 name: kortix-memory
-description: How to read, write, and curate workspace memory in `memory/` — the workspace brain. Load this skill whenever you (or a scheduled memory curator) need to add, update, or reorganize what this workspace knows about itself. Defines the rubric for what belongs in memory, the file structure, and the change-request flow for landing memory edits on `main`.
+description: "Curate the workspace brain in memory/: durable team knowledge, conventions and decisions, with an index and change requests. Load for workspace memory updates or a curator pass, not personal memory."
 ---
 
 <skill name="kortix-memory">

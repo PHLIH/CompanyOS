@@ -1,6 +1,6 @@
 ---
 name: kortix-calendar
-description: "The workspace's shared calendar for people and agents: dated items with the people on them and comments, beside the scheduled triggers and Loops. Use `kortix calendar` to put a dated item or a meeting on the calendar, ask a person for something by adding and @mentioning them, record a deadline, check what is due for you or for a person, and answer comments. Load when you need a person to act by a date, when someone asks what is coming up or what they owe, when you plan dated work, or when a message starts with [Calendar · <id>]."
+description: "Manage shared dated work and meetings with kortix calendar. Load for deadlines, upcoming items, requests for a person by a date or a Calendar notification. Agent automation belongs to kortix-system."
 metadata:
   kortix-feature-flag: calendar
 ---

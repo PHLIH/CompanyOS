@@ -1,6 +1,6 @@
 ---
 name: kortix-user-memory
-description: "Per-user memory in the user's own Drive folder: `/drives/me/Memory`. Who this user is, how they like to work, what they corrected, what they are working on — kept across every session they start, private to them. Load at the start of a task for a person, when the user says remember / forget / you should know, when they correct how you work, or when you learn a durable fact about them."
+description: "Read and maintain a person's private memory. Load at task start, for remember or forget, corrections, preferences or durable facts about that person. Storage layout follows kortix-drives."
 ---
 
 <skill name="kortix-user-memory">
@@ -20,6 +20,7 @@ they start.
   Kortix keeps with its `kortix_memory` tool. Read it if it helps; leave
   its files to My Kortix and the user.
 
+Load `kortix-drives` for the common memory-file format and privacy rules.
 User memory is not workspace or team memory. Where every other fact goes is
 the one table in the `kortix-drives` skill (`<memory>`).
 </overview>

@@ -1,6 +1,6 @@
 ---
 name: kortix-onboarding
-description: "Onboard a person to Kortix in chat, end to end, for any company, role, industry, size, language or tool stack: explain what Kortix is (the operating system for the company), ask their full name and company, research both on the web, save the person to their private memory, set up the shared company workspace, invite teammates, connect their team chat and the software they use, show what Kortix can do with GenUI, and finish one real first task. Load when the first message is \"Onboard me\" (or its translation: \"Führ mich durch Kortix\", \"Guíame para empezar con Kortix\", \"Fais-moi découvrir Kortix\", \"Guidami alla scoperta di Kortix\", \"Kortixの使い方を案内して\", \"Me guie pelo Kortix\", \"Уведи ме у Kortix\", \"带我上手 Kortix\"), when the user asks to be onboarded, asks what Kortix is, what it can do or where to start, or is a teammate whose user memory is still empty."
+description: "Onboard a person in their language: learn their work, save memory, connect team chat and software, and finish a real task. Load for Onboard me, getting started, or a teammate with empty user memory."
 ---
 
 # Onboarding

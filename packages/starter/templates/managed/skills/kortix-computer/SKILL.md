@@ -1,6 +1,6 @@
 ---
 name: kortix-computer
-description: How to reach a user's CONNECTED COMPUTER (their laptop, desktop, or server) from a Kortix session — read/write files, run shell commands, and drive the desktop (click/type/screenshot) on that machine. A connected computer is an ACCOUNT of the workspace's `computer` connector, called through the same `kortix connectors` path as every other connector, with `--account` picking the machine. Load this when the task is about acting ON a specific physical computer the user has connected ("on my laptop…", "read ~/Downloads on my machine", "run this on my desktop", "click the button on my screen"), or when the user asks how the agent reaches their computer. ALSO load it when the user mentions their own machine or its files and no computer may be connected yet ("my local files", "my Desktop", a path like `~/…`, `/Users/…`, "the repo on my laptop") — this sandbox cannot see their disk, and the skill says how to tell them to connect it. For files INSIDE this sandbox, use normal shell/fs — not this. Load it too whenever the user says "my desktop" or "put it on my desktop" — it says which of three desktops they mean (their Drive folder, this session's screen, their own computer).
+description: "Act on a connected physical computer: its files, shell or desktop. Load for my laptop, my Mac, local files or my desktop; distinguish Drive, the session desktop and the user's computer. Not for sandbox files."
 ---
 
 <skill name="kortix-computer">

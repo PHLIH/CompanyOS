@@ -1,10 +1,9 @@
 ---
 name: kortix-system
-description: "How Kortix works and how to change a Kortix workspace from a session: land work through a change request, drive Kortix with the in-sandbox `kortix` CLI, keep files where they last, store or request credentials, schedule work, know the computer a session runs on (its own microVM, its desktop, what lasts) make an installed package last for every session (an environment's image), control what a sandbox can reach on the network (an environment's `network`), know what the session runtime (pi) can and cannot do, and edit or fix `kortix.yaml`. Load when the user asks what Kortix can do or how it works; asks to create or change an agent, skill, tool, command, extension, permission, model, trigger or loop; asks whether an agent got better or worse, or to benchmark, eval or compare agents or models; asks to save, persist, schedule or ship work; asks what machine you run on, to install software for good, to allow or block a host, or why a connection is refused, or to put something on \"my desktop\"; you just sent, submitted or started something whose result comes later (a reply, an order, a deploy, a change request, a person's answer); or your system prompt lists `kortix.yaml` issues."
+description: "Operate Kortix: workspace configuration, agents, tools, change requests, credentials, schedules, environments, network and runtime. Load for platform changes, setup, persistent software or follow-through after an action whose result arrives later."
 ---
 <skill name="kortix-system">
 <live-skills>
-## Skills, served live
 Your system prompt lists every skill your agent may load, with its path. Read
 a skill's `SKILL.md` with `read` before you work on its topic. Paths inside a
 skill are relative to its folder.
@@ -38,7 +37,8 @@ A flag-gated skill exists only while its flag is on.
 Your session runs on its own microVM: a whole Linux computer, root through
 `sudo`. `/MACHINE.md` lists its tools and explains its desktop.
 - `/workspace`: this session's files, kept for the life of the session.
-- `/drives` (Drive): your files and the company's, kept until deleted. Save what the user keeps in `/drives/me` (`kortix-drives`). No `/drives`: Drive is off.
+- Storage, mounts and memory placement: `kortix-drives` (no mount does not mean Drive is off).
+- Readable deliverables: `kortix-artifacts` owns the private artifact default, explicit file formats and `show` delivery.
 - Anything else (home, `/tmp`, installed packages) can be gone when the session reopens.
   To keep a package for every session, add it to your environment's image and install it now too.
   A host refused under your prompt's `## Network` is policy: `kortix sessions network`; a CR adds it to `allow`.

@@ -1,6 +1,6 @@
 ---
 name: kortix-goals
-description: "Work a goal until an independent verifier passes every done criterion, across days or weeks: the Goals API holds the state, the goal folder in Files (`GOAL.md` brief, `log.md`, `evidence/`) holds the work, and the `kortix goals` CLI moves it. Load when a prompt starts or wakes a goal (\"Goal wake\", a goal_id, \"Verify the goal\"), when you receive a `[GOAL CHECK]` message, when the user gives an outcome rather than a task (\"make sure X\", \"keep at it until\", \"make this a goal\", \"/goal\"), or when someone asks how a goal is going."
+description: "Own a goal across turns until an independent verifier passes its criteria. Load for goal starts, wakes, checks, verification or status, or an outcome that outlives this turn."
 metadata:
   kortix-feature-flag: goals
 ---
