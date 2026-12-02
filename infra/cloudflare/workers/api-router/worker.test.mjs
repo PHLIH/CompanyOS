@@ -614,6 +614,41 @@ describe('api-router worker', () => {
     expect(gatewayResponse.headers.get('X-Backend')).toBeNull();
   });
 
+  test('routes API and gateway requests to the eu-central-1 (Frankfurt) origins of every environment', async () => {
+    const wrangler = readFileSync(new URL('./wrangler.toml', import.meta.url), 'utf8');
+    const varsOf = (name) => {
+      const block = wrangler.match(
+        new RegExp(`\\[env\\.${name}\\.vars\\]([\\s\\S]*?)(?=\\n\\[env\\.|\\s*$)`),
+      )?.[1] ?? '';
+      return Object.fromEntries(
+        [...block.matchAll(/^([A-Z_0-9]+) = "([^"]*)"$/gm)].map((m) => [m[1], m[2]]),
+      );
+    };
+    const cases = [
+      ['prod', 'https://api.kortix.com', 'https://gateway.kortix.com', 'api-euc1', 'gateway-euc1'],
+      ['staging', 'https://staging-api.kortix.com', 'https://gateway-staging.kortix.com', 'staging-api-euc1', 'gateway-staging-euc1'],
+      ['dev', 'https://dev-api.kortix.com', 'https://gateway-dev.kortix.com', 'dev-api-euc1', 'gateway-dev-euc1'],
+    ];
+    for (const [name, apiHost, gatewayHost, apiOrigin, gatewayOrigin] of cases) {
+      const flipped = {
+        ...varsOf(name),
+        ACTIVE_BACKEND: 'eu-central-1',
+        GATEWAY_ACTIVE_BACKEND: 'eu-central-1',
+      };
+      const proxiedUrls = [];
+      globalThis.fetch = async (request) => {
+        proxiedUrls.push(request.url);
+        return new Response('ok', { status: 200 });
+      };
+      await worker.fetch(new Request(`${apiHost}/v1/health`), flipped);
+      await worker.fetch(new Request(`${gatewayHost}/health/live`), flipped);
+      expect(proxiedUrls).toEqual([
+        `https://${apiOrigin}.kortix.com/v1/health`,
+        `https://${gatewayOrigin}.kortix.com/health/live`,
+      ]);
+    }
+  });
+
   // ── Maintenance write freeze ─────────────────────────────────────────────
   // The worker refuses writes only when an operator sets
   // MAINTENANCE_LEVEL_OVERRIDE=blocking on it. Until 2026-11 it also fetched
