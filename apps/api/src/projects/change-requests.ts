@@ -306,12 +306,19 @@ export function closeChangeRequest(
 /**
  * Reopen a closed request. Lost race: it is open or merged. Stamps
  * `metadata.reopened_at` in the same UPDATE: the review reminder clock reads it.
+ * Drops `metadata.dismissal` (review v2 C7): the person took the dismissal
+ * back, so its reason no longer counts towards a rule suggestion.
  */
 export function reopenChangeRequest(crId: string): Promise<TransitionResult<ChangeRequestRow>> {
   const now = new Date();
   return transitionStatus(changeRequests, changeRequests.status, CHANGE_REQUEST_TRANSITIONS.reopen, {
     where: eq(changeRequests.crId, crId),
-    set: { closedAt: null, closedBy: null, updatedAt: now, metadata: metadataMerge({ reopened_at: now.toISOString() }) },
+    set: {
+      closedAt: null,
+      closedBy: null,
+      updatedAt: now,
+      metadata: sql`(coalesce(${changeRequests.metadata}, '{}'::jsonb) - 'dismissal') || ${JSON.stringify({ reopened_at: now.toISOString() })}::jsonb`,
+    },
   });
 }
 

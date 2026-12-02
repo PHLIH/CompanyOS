@@ -11,6 +11,7 @@ import { projectsApp } from '../lib/app';
 import { normalizeString } from '../lib/serializers';
 import { readJsonObject } from '../../shared/http-body';
 import { workspaceIdParam } from '../../shared/route-params';
+import { DISMISS_REASONS, dismissalOf, parseDismissInput, suggestionAfterDismiss } from '../change-request-dismissal';
 
 export function registerChangeRequestActionsRoutes(): void {
   // POST /v1/projects/:projectId/change-requests/:crId/merge
@@ -109,15 +110,26 @@ export function registerChangeRequestActionsRoutes(): void {
       ...auth,
       request: {
         params: z.object({ workspaceId: z.string(), crId: z.string() }),
+        body: { content: { 'application/json': { schema: lenientBody({
+            reason: z.enum(DISMISS_REASONS).optional().openapi({
+              description: 'Why it did not need the person. Stored in `metadata.dismissal` with the close.',
+            }),
+            note: z.string().max(500).optional(),
+          }) } } },
       },
       responses: {
-        200: json(z.any(), 'OK'),
-        ...errors(404, 409),
+        200: json(
+          z.any(),
+          'The change request. With `reason: agent_could_merge`, after 3 such dismissals of document-only changes in one folder by the same person, it adds `suggestion: { kind: "auto_merge_path", path_prefix, file_kinds, count }`.',
+        ),
+        ...errors(400, 404, 409),
       },
     }),
     async (c) => {
       const projectId = workspaceIdParam(c);
       const crId = c.req.param('crId');
+      const dismiss = parseDismissInput(await readJsonObject(c));
+      if (!dismiss.ok) return c.json({ error: dismiss.error, code: 'CR_DISMISS_INVALID' }, 400);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
       // Managing a CR's lifecycle is part of the change-request capability,
@@ -131,8 +143,10 @@ export function registerChangeRequestActionsRoutes(): void {
         return c.json({ error: 'Cannot close a merged change request', code: 'CR_NOT_OPEN', status: cr.status }, 409);
       }
 
+      // The reason is stored with the close, in the same statement.
+      const dismissal = await dismissalOf(loaded.row, cr, dismiss, loaded.userId);
       // Bind the write to the resolved row's canonical id (see the merge route).
-      const closed = await closeChangeRequest(cr.crId, loaded.userId);
+      const closed = await closeChangeRequest(cr.crId, loaded.userId, dismissal ? { dismissal } : undefined);
       if (!closed.applied) {
         // The row moved after the read: a merge that raced the close wins,
         // and a close that raced another close answers with that close.
@@ -141,7 +155,8 @@ export function registerChangeRequestActionsRoutes(): void {
         return c.json({ error: 'Cannot close a merged change request', code: 'CR_NOT_OPEN', status: now?.status ?? null }, 409);
       }
       const row = closed.row;
-      return c.json(serializeChangeRequest(row));
+      const suggestion = dismissal ? await suggestionAfterDismiss(projectId, loaded.userId, dismissal) : null;
+      return c.json({ ...serializeChangeRequest(row), ...(suggestion ? { suggestion } : {}) });
     },
   );
 
