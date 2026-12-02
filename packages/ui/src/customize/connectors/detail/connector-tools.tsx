@@ -126,6 +126,10 @@ export interface AgentRulesScope {
   outsideRole: ReadonlySet<string> | null;
   /** The role's name, for the lock's reason. */
   roleLabel: string | null;
+  /** The set its own rules live in. Default: named after the agent (`agentRuleSetName`). */
+  ownSet?: string;
+  /** Give the set to the agent after a save. Default: the agent's one row on a connector with no account (Kortix). */
+  assign?: (set: string) => Promise<unknown>;
 }
 
 /** An embedding page's Save bar drives this editor's draft (the agent page). */
@@ -199,7 +203,7 @@ export function ConnectorTools({
   // Null edits the base rules; a name edits that policy set's rules. The
   // query key carries it, so each list caches on its own.
   // An agent's page edits the agent's set: the one it has, else its own, made on the first save.
-  const agentSet = agent ? (agent.ruleSet ?? agentRuleSetName(agent.name)) : null;
+  const agentSet = agent ? (agent.ruleSet ?? agent.ownSet ?? agentRuleSetName(agent.name)) : null;
   const agentSetExists = agent ? agent.ruleSets.includes(agentSet!) : true;
   const [policySet, setPolicySet] = useState<string | null>(agentSet);
   const onPolicySet = useCallback((next: string | null) => setPolicySet(next), []);
@@ -337,7 +341,8 @@ export function ConnectorTools({
         policySet: policySet ?? undefined,
       });
       if (agent && policySet && agent.ruleSet !== policySet) {
-        await setAgentConnectorAccess(projectId, agent.name, slug, [{ connection_id: null, policy_set: policySet, default: true }]);
+        if (agent.assign) await agent.assign(policySet);
+        else await setAgentConnectorAccess(projectId, agent.name, slug, [{ connection_id: null, policy_set: policySet, default: true }]);
       }
       return result;
     },
@@ -512,7 +517,7 @@ export function ConnectorTools({
       ) : null}
 
       {/* A set other agents share: a change here changes them too, so say so. */}
-      {agent?.ruleSet && agent.ruleSet !== agentRuleSetName(agent.name) ? (
+      {agent?.ruleSet && agent.ruleSet !== (agent.ownSet ?? agentRuleSetName(agent.name)) ? (
         <p className="text-muted-foreground text-xs text-pretty" data-testid="agent-rules-scope">
           {t('toolsAgentSharedSet', { agent: agent.label, set: agent.ruleSet })}
         </p>

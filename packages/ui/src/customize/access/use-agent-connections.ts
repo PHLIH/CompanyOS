@@ -9,10 +9,8 @@
  */
 
 import {
-  getConnectorPolicies,
   listConnections,
   listConnectors,
-  setConnectorPolicies,
   upsertConnectorPolicySet,
   type AccessConnector,
   type AgentConnectorAccessCell,
@@ -22,7 +20,7 @@ import { contract, qk } from '@kortix/sdk/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
-import { customPolicies, customSetName, levelOfSet, presetSetName, type AccessLevel } from './access-level';
+import { levelOfSet, presetSetName, type AccessLevel } from './access-level';
 import { useAgentConnectorAccess, useConnectorAccess, useSaveConnectorAccess } from './use-connector-access';
 
 export type AccountReach = 'shared' | 'private';
@@ -49,9 +47,12 @@ export interface ConnectionRow {
   siblings: number;
   /** Every account the agent holds on this connector, as saved: what a change rewrites. */
   held: HeldAccount[];
+  /** The connector's rule sets. */
+  ruleSets: readonly string[];
 }
 
-export type LevelPick = Exclude<AccessLevel, 'custom'> | { custom: Iterable<string> };
+/** A preset, the workspace's rules (`base`), or a set that exists (the agent's own, saved by Customize). */
+export type LevelPick = Exclude<AccessLevel, 'custom'> | 'base' | { set: string };
 
 type Cell = AgentConnectorAccessCell;
 type AccountOf = { connection_id: string | null; label: string; owner_type: string };
@@ -87,6 +88,7 @@ function rowsOf(agent: string, connector: AccessConnector, cell: Cell, byId: Map
       isDefault: false,
       siblings: 0,
       held,
+      ruleSets: connector.policy_sets,
       ...extra,
     };
   };
@@ -117,16 +119,12 @@ function useAccessActions(projectId: string, allSlugs: readonly string[], onSave
   const queryClient = useQueryClient();
   const save = useSaveConnectorAccess(projectId);
 
-  /** The rule set for a level, created (or, for a preset, refreshed from the current tools) first. */
-  const setFor = async (row: ConnectionRow, pick: LevelPick): Promise<string> => {
-    if (typeof pick === 'string') {
-      const name = presetSetName(pick);
-      await upsertConnectorPolicySet(projectId, row.slug, name, { template: pick === 'read' ? 'read_access' : 'full_access' });
-      return name;
-    }
-    const name = customSetName(row.agent, row.builtIn ? null : row.label);
-    await upsertConnectorPolicySet(projectId, row.slug, name);
-    await setConnectorPolicies(projectId, row.slug, customPolicies(pick.custom), { policySet: name });
+  /** The rule set for a level: a preset is created, or refreshed from the current tools, first. Null: the workspace's rules. */
+  const setFor = async (row: ConnectionRow, pick: LevelPick): Promise<string | null> => {
+    if (pick === 'base') return null;
+    if (typeof pick !== 'string') return pick.set;
+    const name = presetSetName(pick);
+    await upsertConnectorPolicySet(projectId, row.slug, name, { template: pick === 'read' ? 'read_access' : 'full_access' });
     return name;
   };
   // No account left: the connector leaves the agent's kortix.yaml grant too.
@@ -171,8 +169,6 @@ function useAccessActions(projectId: string, allSlugs: readonly string[], onSave
       mutationFn: (row: ConnectionRow) => write(row, row.held.map((a) => ({ ...a, default: a.connection_id === row.connectionId }))),
       onSettled: refresh,
     }),
-    /** The rules of a row's set, for Customize… and "N tools approved". */
-    loadSet: (slug: string, set: string | null) => getConnectorPolicies(projectId, slug, { policySet: set ?? undefined }),
   };
 }
 

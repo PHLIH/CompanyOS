@@ -42,17 +42,18 @@ import { AddConnectorDialog } from '../connectors/connectors-page';
 import { useAgentAccess } from '../connectors/use-agent-access';
 import { SetCredentialModal } from '../sections/connectors-view';
 import { AccessLevelMenu, GiveAccessButton } from './access-level-menu';
-import { allowedTools, type AccessLevel } from './access-level';
+import type { AccessLevel } from './access-level';
 import { ConnectAccountDialog } from './connect-account-dialog';
 import { CustomizeToolsDialog, type CustomizeTarget } from './customize-tools-dialog';
 import { agentRuleSetName } from '../connectors/detail/connector-tools';
 import { useConnectorLogos } from './use-connector-logos';
 import { useAgentConnections, useConnectorAgents, type ConnectionRow, type LevelPick } from './use-agent-connections';
 
-type Preset = Exclude<AccessLevel, 'custom'>;
+type Preset = Exclude<AccessLevel, 'custom'> | 'base';
 
 /** Where Customize… was opened: a given row, or an account about to be given. */
-type Customizing = CustomizeTarget & { row: ConnectionRow; giving: boolean };
+/** Customize…'s target: `assign` gives the saved set to the account, the first time too. */
+type Customizing = CustomizeTarget;
 
 export function AgentConnections({
   projectId,
@@ -89,7 +90,7 @@ export function AgentConnections({
       fail,
     );
   const openCustomize = (row: ConnectionRow, giving: boolean) =>
-    setCustomizing({ row, giving, slug: row.slug, connectorName: row.connectorName, account: row.label, policySet: giving ? null : row.policySet });
+    setCustomizing({ row, agentLabel, assign: (set) => (giving ? data.give : data.setLevel).mutateAsync({ row, pick: { set } }).then(() => successToast(t('levelSaved', { account: row.label })), fail) });
 
   return (
     <section className="space-y-4" data-testid="agent-connections">
@@ -162,17 +163,8 @@ export function AgentConnections({
 
       <CustomizeToolsDialog
         projectId={projectId}
-        agentLabel={agentLabel}
         target={customizing}
-        loadSet={data.loadSet}
-        onApply={(allowed) =>
-          (customizing!.giving ? data.give : data.setLevel)
-            .mutateAsync({ row: customizing!.row, pick: { custom: allowed } })
-            .then(() => {
-              void queryClient.invalidateQueries({ queryKey: ['connector-policies', projectId] });
-              successToast(t('levelSaved', { account: customizing!.row.label }));
-            }, fail)
-        }
+        canWrite={editable}
         onOpenChange={(open) => (open ? undefined : setCustomizing(null))}
       />
       {connect.dialogs}
@@ -228,7 +220,6 @@ function GivenRow({
   const tAccess = useTranslations('agentAccess');
   const isKortix = row.slug === KORTIX_CONNECTOR_SLUG;
   const toolbox = row.builtIn && !isKortix;
-  const approved = useApprovedCount(projectId, row);
   return (
     <li className="flex items-center gap-3 px-4 py-3" data-testid={`connection-${row.key}`}>
       <span className="shrink-0">{leading}</span>
@@ -258,7 +249,6 @@ function GivenRow({
             value={row.level}
             ruleSet={row.policySet}
             label={row.label}
-            approved={approved}
             disabled={!canEdit}
             onPick={onPick}
             onCustomize={onCustomize}
@@ -299,19 +289,6 @@ function GivenRow({
       </span>
     </li>
   );
-}
-
-/** "N tools approved" for an account under its own picks. */
-function useApprovedCount(projectId: string, row: ConnectionRow): number | null {
-  const query = useQuery({
-    queryKey: ['connector-policies', projectId, row.slug, row.policySet ?? 'base', 'approved'],
-    queryFn: () => getConnectorPolicies(projectId, row.slug, { policySet: row.policySet ?? undefined }),
-    enabled: row.level === 'custom',
-    staleTime: 30_000,
-  });
-  if (!query.data) return null;
-  const allowed = allowedTools(query.data.policies);
-  return allowed === 'all' ? null : allowed.size;
 }
 
 function AddConnectionDialog({
@@ -444,7 +421,8 @@ function useConnectFlow(projectId: string, agentName: string, agentLabel: string
   const router = useUiRouter();
   const pathname = useUiPathname();
   const grantSlug = search?.get('grant') ?? null;
-  const grantLevel = (search?.get('level') === 'full' ? 'full' : 'read') as Preset;
+  const levelParam = search?.get('level');
+  const grantLevel: Preset = levelParam === 'full' || levelParam === 'base' ? levelParam : 'read';
   const handled = useRef<string | null>(null);
 
   const spareOf = (slug: string) => data.available.filter((row) => row.slug === slug);
@@ -564,7 +542,7 @@ export function ConnectorAgents({ projectId, slug, canEdit }: { projectId: strin
       fail,
     );
   const openCustomize = (row: ConnectionRow, give: boolean) =>
-    setCustomizing({ row, giving: give, slug: row.slug, connectorName: row.connectorName, account: row.label, policySet: give ? null : row.policySet });
+    setCustomizing({ row, agentLabel: row.agent, assign: (set) => (give ? data.give : data.setLevel).mutateAsync({ row, pick: { set } }).then(() => successToast(t('levelSaved', { account: row.label })), fail) });
   const kortixHrefOf = (agent: string) => agentLocationHref(agentHref(projectId, agent), 'access', 'actions');
 
   return (
@@ -645,17 +623,8 @@ export function ConnectorAgents({ projectId, slug, canEdit }: { projectId: strin
 
       <CustomizeToolsDialog
         projectId={projectId}
-        agentLabel={customizing?.row.agent ?? ''}
         target={customizing}
-        loadSet={data.loadSet}
-        onApply={(allowed) =>
-          (customizing!.giving ? data.give : data.setLevel)
-            .mutateAsync({ row: customizing!.row, pick: { custom: allowed } })
-            .then(() => {
-              void queryClient.invalidateQueries({ queryKey: ['connector-policies', projectId] });
-              successToast(t('levelSaved', { account: customizing!.row.label }));
-            }, fail)
-        }
+        canWrite={canEdit}
         onOpenChange={(open) => (open ? undefined : setCustomizing(null))}
       />
     </section>

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { allowedTools, customPolicies, customSetName, levelOfSet } from './access-level';
+import { customSetName, levelOfSet } from './access-level';
 
 describe('levelOfSet', () => {
   test('the shared presets and an agent’s own picks on one account', () => {
@@ -19,22 +19,5 @@ describe('customSetName', () => {
   test('agent and account as one valid set name', () => {
     expect(customSetName('worker', 'Sales team')).toBe('worker-sales-team');
     expect(customSetName('Sales Bot', 'Support / EU')).toBe('sales-bot-support-eu');
-  });
-});
-
-describe('own picks', () => {
-  test('each picked tool runs; every other tool, a later one included, asks', () => {
-    expect(customPolicies(['list_issues'])).toEqual([
-      { match: 'list_issues', action: 'always_run' },
-      { match: '*', action: 'require_approval' },
-    ]);
-  });
-  test('read back: the picked tools; `*` that runs means every tool', () => {
-    expect([...(allowedTools(customPolicies(['a', 'b'])) as Set<string>)]).toEqual(['a', 'b']);
-    expect(allowedTools([{ match: '*', action: 'always_run' }])).toBe('all');
-  });
-  test('a rule with conditions is not a plain approval', () => {
-    const allowed = allowedTools([{ match: 'send', action: 'always_run', conditions: [{ arg: 'to', match: '*@example.test' }] }]);
-    expect((allowed as Set<string>).has('send')).toBe(false);
   });
 });

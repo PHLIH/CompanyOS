@@ -1,9 +1,10 @@
 'use client';
 
 /**
- * The access an agent has to one account: Read access, Full access, or
- * Customize…. To give an account it is a split button ("+ Read access" and a
- * menu); for a given account it is a menu that names the current level.
+ * The access an agent has to one account: the workspace's rules, Read access,
+ * Full access, or its own rules (Customize…: Allow, Ask or Block per tool). To
+ * give an account it is a split button ("+ Read access" and a menu); for a
+ * given account it is a menu that names the current level.
  */
 
 import { CaretDownIcon, CheckIcon, PlusIcon } from '@phosphor-icons/react';
@@ -15,12 +16,16 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { humanizeToolName } from '../connectors/tools/tool-groups';
 import type { AccessLevel } from './access-level';
 
-type Preset = Exclude<AccessLevel, 'custom'>;
+type Preset = Exclude<AccessLevel, 'custom'> | 'base';
 
-function LevelItems({ value, onPick, onCustomize }: { value: AccessLevel | null; onPick: (level: Preset) => void; onCustomize: () => void }) {
+function LevelItems({ value, onPick, onCustomize }: { value: AccessLevel | 'base' | null; onPick: (level: Preset) => void; onCustomize: () => void }) {
   const t = useTranslations('agentConnections');
   return (
     <>
+      <DropdownMenuItem onSelect={() => onPick('base')}>
+        <span className="flex-1">{t('workspaceRules')}</span>
+        {value === 'base' ? <CheckIcon className="size-4 shrink-0" /> : null}
+      </DropdownMenuItem>
       {(['read', 'full'] as const).map((level) => (
         <DropdownMenuItem key={level} onSelect={() => onPick(level)}>
           <span className="flex-1">{t(level === 'read' ? 'readAccess' : 'fullAccess')}</span>
@@ -75,7 +80,6 @@ export function AccessLevelMenu({
   value,
   ruleSet,
   label,
-  approved,
   onPick,
   onCustomize,
   disabled,
@@ -85,8 +89,6 @@ export function AccessLevelMenu({
   ruleSet?: string | null;
   /** The account, for the accessible name. */
   label: string;
-  /** Tools its own picks run without asking (`custom`). */
-  approved?: number | null;
   onPick: (level: Preset) => void;
   onCustomize: () => void;
   disabled?: boolean;
@@ -98,9 +100,7 @@ export function AccessLevelMenu({
       : value === 'full'
         ? t('fullAccess')
         : value === 'custom'
-          ? approved == null
-            ? t('customAccess')
-            : t('toolsApproved', { count: approved })
+          ? t('ownRules')
           : ruleSet
             ? humanizeToolName(ruleSet)
             : t('workspaceRules');
@@ -113,7 +113,7 @@ export function AccessLevelMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
-        <LevelItems value={value} onPick={onPick} onCustomize={onCustomize} />
+        <LevelItems value={value ?? (ruleSet ? null : 'base')} onPick={onPick} onCustomize={onCustomize} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

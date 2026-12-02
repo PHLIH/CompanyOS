@@ -1,17 +1,17 @@
 /**
- * An agent's access to one account: Read access, Full access, or its own
- * picks (Customize…). Each is a rule set on the connector:
+ * An agent's access to one account: the workspace's rules, Read access, Full
+ * access, or its own rules (Customize…). Each but the first is a rule set on
+ * the connector:
  *
  *   read-access   shared by every agent with Read access (template `read_access`)
  *   full-access   shared by every agent with Full access (template `full_access`)
- *   <agent>-<account>   one agent's own picks on one account
+ *   <agent>-<account>   one agent's own rules on one account
  *
- * Its own picks are the tools that always run; every other tool asks first
- * (`*` last). A workspace rule still wins over every level, and a role still
- * caps what an agent reaches in Kortix.
+ * Its own set holds Allow, Ask or Block per tool, edited in the same rules
+ * editor as the connector's Rules tab; a tool it does not name follows the
+ * workspace's rules. A workspace rule still wins over every level, and a role
+ * still caps what an agent reaches in Kortix.
  */
-import type { ConnectorPolicyRule } from '@kortix/sdk';
-
 import { agentRuleSetName } from '../connectors/detail/connector-tools';
 
 export const READ_ACCESS_SET = 'read-access';
@@ -42,19 +42,4 @@ export function customSetName(agent: string, account: string | null): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 40);
   return slug ? `${base}-${slug}` : base;
-}
-
-/** The rules of own picks: each picked tool runs, every other tool asks. */
-export function customPolicies(allowed: Iterable<string>): ConnectorPolicyRule[] {
-  return [...[...allowed].map((match) => ({ match, action: 'always_run' as const })), { match: '*', action: 'require_approval' }];
-}
-
-/** The tools a set lets run without asking. `all` when a `*` rule runs everything. */
-export function allowedTools(policies: readonly ConnectorPolicyRule[]): Set<string> | 'all' {
-  const allowed = new Set<string>();
-  for (const rule of policies) {
-    if (rule.match === '*') return rule.action === 'always_run' ? 'all' : allowed;
-    if (rule.action === 'always_run' && !rule.conditions?.length) allowed.add(rule.match);
-  }
-  return allowed;
 }
