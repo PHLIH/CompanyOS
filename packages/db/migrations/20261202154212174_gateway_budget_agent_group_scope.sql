@@ -27,6 +27,14 @@ set statement_timeout = '30s';
 --
 -- enum-value-checked: two new values that no environment can hold yet, so no faked or rebaselined baseline skipped them; every env gets them from this file through `pnpm --filter @kortix/db migrate`, and IF NOT EXISTS makes a re-run a no-op.
 -- mixed-version-safe: code from before this migration never reads the new columns, and the only writer of the 'agent' and 'group' values is the PUT /gateway/budgets body of the same release. During the rollout an old API process reads such a row as a project budget, so set agent and group budgets after the rollout finishes.
+--
+-- Rolling the code back: old code applies an 'agent' or 'group' row to the
+-- whole project with the whole project's spend. Before old code serves
+-- traffic, export the rows (\copy (select * from kortix.gateway_budgets where
+-- scope in ('agent','group')) to 'gateway_budgets_agent_group.csv' csv header),
+-- delete them (delete from kortix.gateway_budgets where scope in
+-- ('agent','group')), and check that none is left. After a roll forward,
+-- \copy them back. The enum values and columns can stay.
 ALTER TYPE "kortix"."gateway_budget_scope" ADD VALUE IF NOT EXISTS 'agent';--> statement-breakpoint
 ALTER TYPE "kortix"."gateway_budget_scope" ADD VALUE IF NOT EXISTS 'group';--> statement-breakpoint
 ALTER TABLE "kortix"."gateway_budgets" ADD COLUMN IF NOT EXISTS "subject_agent_name" text;--> statement-breakpoint
