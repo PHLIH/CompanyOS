@@ -22677,7 +22677,15 @@
     "scopeAdded": "追加済み",
     "turnOn": "オンにする",
     "turnOnNamed": "{agent} で {name} をオンにする",
-    "onForAgent": "オン"
+    "onForAgent": "オン",
+    "toolsNotInRole": "ロール外 ({role})",
+    "toolsAgentSharedSet": "{agent} はルールセット「{set}」を使っています。変更はそれを使うすべてのエージェントに適用されます。",
+    "toolsGroupAsk": "確認 {count}",
+    "toolsGroupBlocked": "ブロック {count}",
+    "toolsGroupControl": "{group} のすべての操作のルール",
+    "toolsSummaryOutsideRole": "ロール外 {count}",
+    "toolsGroupOutsideRole": "ロール外 {count}",
+    "toolsNotInRoleShort": "ロール外"
   },
   "connectMcp": {
     "title": "MCP で Kortix に接続",
@@ -28181,27 +28189,21 @@
     "description": "依頼を編集してから送信してください。送信を押すまで、何も送信も変更もされません。"
   },
   "agentRole": {
-    "title": "ロール",
-    "description": "人のロールと同じく、このエージェントが到達できる上限です。各コネクタのルールが、実行するもの、先に人に確認するもの、ブロックするものを決めます。",
+    "title": "Kortix",
+    "description": "{agent} が Kortix でできること。ロールが上限で、ルールが実行・事前確認・ブロックを決めます。",
     "role": "ロール",
-    "roleHelp": "エージェントの既定: エージェントが持てるすべての権限。マネージャーまたはメンバーを選ぶと、人と同じように絞り込まれます。",
+    "roleHelp": "人と同じく、到達できる上限です。エージェントの既定: エージェントが持てるすべての操作。ロール外の操作は下のルールでロックされます。",
     "roleHidden": "管理者に表示",
     "noIdentity": "Kortix はこのエージェントの ID を最初のセッションで作成します。",
     "defaultRole": "エージェントの既定",
     "roleSaved": "{agent} のロールを保存しました。",
     "roleFailed": "ロールを保存できませんでした。",
-    "rules": "ルール",
-    "rulesHelp": "各コネクタのツールごとに、許可、確認、ブロックを設定します。Kortix API は Kortix コネクタです。",
-    "openConnectors": "コネクタ",
-    "alwaysAsks": "常に人に確認",
-    "alwaysAsksHelp": "どのロールやルールでも、エージェントが単独でこれを行うことはできません。ルールでブロックできます。",
-    "alwaysAsksValue": "キーの作成、請求の変更、ワークスペースの削除",
     "legacyTitle": "kortix.yaml の制限",
     "legacyDescription": "{count, plural, other {kortix.yaml はこのエージェントに # 件の Kortix アクションを許可しています。}} リストのアクションは実行され、それ以外はすべてブロックされます。",
     "legacyListLabel": "リストのアクション",
     "legacyListHelp": "ロールとルールを使う: 以後はロールと Kortix ルールが決め、ルールで先に人に確認できます。",
     "useRules": "ロールとルールを使う",
-    "kortixOff": "このエージェントでは Kortix API がオフです。コネクタで Kortix をオンにすると、ロールとルールが決めます。",
+    "kortixOff": "{agent} の Kortix はオフです。上でオンにすると、できることを設定できます。",
     "limitedNote": "kortix.yaml で制限",
     "dialogTitle": "{agent} のロール",
     "dialogDescription": "このエージェントが到達できる上限です。各コネクタのルールが、実行するもの、先に確認するもの、ブロックするものを決めます。",
@@ -28211,10 +28213,14 @@
     "openAgent": "エージェントを開く",
     "agentKind": "エージェント",
     "filterAgents": "エージェント",
-    "sectionTitle": "このエージェントができること",
+    "sectionTitle": "Kortix",
     "kortixOn": "オン",
     "kortixOffShort": "オフ",
-    "builtInAgentsIntro": "すべてのエージェントがこのコネクタを持っています。ここで各エージェントのルールを選びます。Kortix API のオン・オフは各エージェントのコネクタページで切り替えます。"
+    "builtInAgentsIntro": "すべてのエージェントがこのコネクタを持っています。ここで各エージェントのルールを選びます。Kortix API のオン・オフは各エージェントのコネクタページで切り替えます。",
+    "kortixApi": "Kortix API",
+    "kortixApiHelp": "オフ: {agent} は CLI、MCP、API のいずれでも Kortix を使えません。",
+    "rulesTitle": "ルール",
+    "rulesDescription": "トピックごとまたは操作ごとに: 許可、確認、ブロック。継承はワークスペースの Kortix ルールに従います。キー作成など人専用の操作は常に確認します。"
   },
   "agentAccess": {
     "agentTitle": "コネクタ",
@@ -28252,7 +28258,8 @@
     "forAgentReady": "{agent} 用に追加しました。戻ってオンにしてください。",
     "forAgentNeedsAccount": "{agent} 用に追加しました。アカウントを追加してから戻ってオンにしてください。",
     "backToAgent": "{agent} に戻る",
-    "newAccount": "新しいアカウント…"
+    "newAccount": "新しいアカウント…",
+    "ownRules": "独自のルール"
   },
   "connectorRulesDraft": {
     "unsaved": "未保存",
@@ -28287,5 +28294,22 @@
     "workspaceRules": "ワークスペースのルール",
     "addConnectorFor": "{agent} にコネクタを追加",
     "addConnectorForDescription": "アプリを接続します。{agent} のコネクタにオンの状態で戻り、保存できます。"
+  },
+  "kortixTopics": {
+    "sessions": "セッションとチャット",
+    "agents": "エージェントとスキル",
+    "automations": "トリガーと自動化",
+    "memory": "目標とメモリ",
+    "files": "ファイルとコード",
+    "connectors": "コネクタとアカウント",
+    "channels": "チャンネル",
+    "apps": "アプリとサンドボックス",
+    "models": "モデル",
+    "secrets": "シークレットとキー",
+    "people": "メンバーとアクセス",
+    "billing": "請求",
+    "workspace": "ワークスペース設定",
+    "audit": "監査とキャプチャ",
+    "other": "その他"
   }
 }

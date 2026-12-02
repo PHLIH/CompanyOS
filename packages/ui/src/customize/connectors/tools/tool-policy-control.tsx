@@ -29,6 +29,8 @@ export interface ToolPolicyControlProps {
    * disabled and the control says why.
    */
   alwaysAsksReason?: string;
+  /** A group of tools that do not all decide the same: no segment is lit, and any press sets them all. */
+  mixed?: boolean;
 }
 
 /**
@@ -55,6 +57,7 @@ export function ToolPolicyControl({
   lockedReason,
   defaultLabel,
   alwaysAsksReason,
+  mixed = false,
 }: ToolPolicyControlProps) {
   const policySegments = useLocalizedUiCatalog(POLICY_SEGMENTS);
   const locked = Boolean(lockedReason);
@@ -66,7 +69,7 @@ export function ToolPolicyControl({
       className={cn(tabsSegmentedTrackClasses, 'inline-flex h-7 shrink-0 items-stretch gap-0.5')}
     >
       {policySegments.map((segment) => {
-        const selected = value === segment.choice;
+        const selected = !mixed && value === segment.choice;
         // Allow could never take effect, and Ask is what Default already does.
         const fixed = Boolean(alwaysAsksReason) && (segment.choice === 'always_run' || segment.choice === 'require_approval');
         return (

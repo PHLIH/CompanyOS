@@ -45,6 +45,7 @@ import { agentLocationHref } from '../agents/agent-tabs';
 import { useAgentAccess } from '../connectors/use-agent-access';
 import { connectorHref } from '../connectors/connector-routes';
 import { AddConnectorDialog } from '../connectors/connectors-page';
+import { agentRuleSetName } from '../connectors/detail/connector-tools';
 import { humanizeToolName as ruleSetLabel } from '../connectors/tools/tool-groups';
 import { useConnectorLogos } from './use-connector-logos';
 import { addableAccounts, turnOn, withDefault, type AccessDraftRow } from './connector-access-draft';
@@ -80,6 +81,7 @@ export function AgentConnectorAccessList({
   canEdit,
   kortixSwitch,
   grantHref,
+  kortixHref,
 }: {
   projectId: string;
   agentName: string;
@@ -92,6 +94,8 @@ export function AgentConnectorAccessList({
   kortixSwitch?: ReactNode;
   /** This page with a connector to turn on: where Add connector comes back to. */
   grantHref: (slug: string) => string;
+  /** The agent's own Kortix view: its role and its rules on Kortix. */
+  kortixHref?: string;
 }) {
   const t = useI18nTranslations('agentAccess');
   const tTable = useI18nTranslations('connectorTable');
@@ -142,6 +146,7 @@ export function AgentConnectorAccessList({
           href: connectorHref(projectId, entry.connector.slug),
           runsAsSelf: agentLabel,
           access: entry.connector.slug === KORTIX_CONNECTOR_SLUG ? kortixSwitch : undefined,
+          rulesHref: entry.connector.slug === KORTIX_CONNECTOR_SLUG ? kortixHref : undefined,
         }))}
       />
       {adding ? <AddConnectorDialog projectId={projectId} open onOpenChange={setAdding} forAgent={{ agent: agentLabel, agentName, href: grantHref, turnOn: turnOnHere, isOn: (slug) => isOn(entries, editor, slug) }} /> : null}
@@ -294,6 +299,8 @@ interface TableRow {
   runsAsSelf: string;
   /** Replaces the access switch (the Kortix row's own switch). */
   access?: ReactNode;
+  /** Where its rules are edited, when not the connector's Rules tab. */
+  rulesHref?: string;
 }
 
 function AccessTable({
@@ -557,12 +564,17 @@ function AccessRow({
         {on
           ? rows.map((account, index) => (
               <span key={account.connection_id ?? index} className={LINE}>
-                {connector.policy_sets.length === 0 || !editable ? (
+                {/* Kortix's rules live on the agent's Kortix view: a link there, never a picker of set names. */}
+                {connector.policy_sets.length === 0 || !editable || row.rulesHref ? (
                   <Link
-                    href={connectorHref(projectId, connector.slug, { tab: 'rules' })}
+                    href={row.rulesHref ?? connectorHref(projectId, connector.slug, { tab: 'rules' })}
                     className="text-foreground truncate underline-offset-2 hover:underline"
                   >
-                    {account.policy_set ? ruleSetLabel(account.policy_set) : t('baseRules')}
+                    {account.policy_set === agentRuleSetName(entry.agent)
+                      ? t('ownRules')
+                      : account.policy_set
+                        ? ruleSetLabel(account.policy_set)
+                        : t('baseRules')}
                   </Link>
                 ) : (
                   <Select value={account.policy_set ?? BASE} onValueChange={(value) => setRow(index, { policy_set: value === BASE ? null : value })}>

@@ -281,6 +281,17 @@ Screens:
   that needs an account first opens the connector page with
   `?for=<agent>` and a "Back to <agent>" row.
 - The floating promo card is off on settings pages: it covered the Save bar.
+- One place for what an agent may do in Kortix: the agent page's "Kortix"
+  view (`agents/agent-kortix-view.tsx`, was "Role") holds the Kortix API
+  switch, the role (the ceiling, shared with people) and the agent's own
+  Kortix rules. Marko, 2026-12-02: role and Kortix rules read as two words
+  for one thing; option A, both kept, one view. The rules are a rule set
+  named after the agent, made on its first save and given to it through its
+  access row; the workspace's set strip counts access-row users too.
+  Actions outside the role are locked ("Not in role") and counted apart.
+- Kortix rules by topic (`connectors/tools/kortix-topics.ts`): 87 API areas
+  in 14 topics, one Allow/Ask/Block per topic, rows titled by the
+  operation's summary. Read/Write grouping stays for other connectors.
 - Add account is one dialog (`sections/add-account-dialog.tsx`), used by the
   connector page's Accounts list and the access table. Marko, 2026-12-01: adding
   an account "redirects me to a new tab". From an agent it opens in place,

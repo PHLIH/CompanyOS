@@ -7460,7 +7460,15 @@ const catalog = {
     "scopeAdded": "Added",
     "turnOn": "Turn on",
     "turnOnNamed": "Turn on {name} for {agent}",
-    "onForAgent": "On"
+    "onForAgent": "On",
+    "toolsNotInRole": "Outside its role ({role})",
+    "toolsAgentSharedSet": "{agent} uses the rule set \"{set}\". Changes here apply to every agent on it.",
+    "toolsGroupAsk": "{count} ask",
+    "toolsGroupBlocked": "{count} blocked",
+    "toolsGroupControl": "Rule for every action in {group}",
+    "toolsSummaryOutsideRole": "{count} outside its role",
+    "toolsGroupOutsideRole": "{count} outside its role",
+    "toolsNotInRoleShort": "Not in role"
   },
   "connectMcp": {
     "title": "Connect Kortix over MCP",
@@ -11286,27 +11294,21 @@ const catalog = {
     "description": "Edit the request, then send it. Nothing is sent or changed until you press Send."
   },
   "agentRole": {
-    "title": "Role",
-    "description": "The most this agent can reach, like a person's role. Its rules on each connector decide what runs, what asks a person first, and what is blocked.",
+    "title": "Kortix",
+    "description": "What {agent} may do in Kortix. Its role is the most it can reach; its rules decide what runs, what asks you first, and what is blocked.",
     "role": "Role",
-    "roleHelp": "Default for agents: every permission an agent may hold. Manager or Member narrows it, as it does for a person.",
+    "roleHelp": "The most it can reach, as for a person. Default for agents: every action an agent may hold. Actions outside its role are locked in the rules below.",
     "roleHidden": "Visible to admins",
     "noIdentity": "Kortix creates this agent's identity on its first session.",
     "defaultRole": "Default for agents",
     "roleSaved": "Role of {agent} saved.",
     "roleFailed": "Could not save the role.",
-    "rules": "Rules",
-    "rulesHelp": "Allow, Ask or Block for each tool, on each connector. The Kortix API is the Kortix connector.",
-    "openConnectors": "Connectors",
-    "alwaysAsks": "Always asks a person",
-    "alwaysAsksHelp": "No role or rule lets an agent do these alone. A rule can block them.",
-    "alwaysAsksValue": "Create keys, change billing, delete the workspace",
     "legacyTitle": "Limit in kortix.yaml",
     "legacyDescription": "{count, plural, one {kortix.yaml lets this agent use # Kortix action.} other {kortix.yaml lets this agent use # Kortix actions.}} Listed actions run. Every other one is blocked.",
     "legacyListLabel": "Listed actions",
     "legacyListHelp": "Use role and rules: the role and the Kortix rules decide from then on, and a rule can ask a person first.",
     "useRules": "Use role and rules",
-    "kortixOff": "The Kortix API is off for this agent. Turn on Kortix under Connectors to let its role and rules decide.",
+    "kortixOff": "Kortix is off for {agent}. Turn it on above to set what it may do.",
     "limitedNote": "Limited by kortix.yaml",
     "dialogTitle": "Role of {agent}",
     "dialogDescription": "The most this agent can reach. Its rules on each connector decide what runs, what asks first, and what is blocked.",
@@ -11316,10 +11318,14 @@ const catalog = {
     "openAgent": "Open agent",
     "agentKind": "Agent",
     "filterAgents": "Agents",
-    "sectionTitle": "What this agent can do",
+    "sectionTitle": "Kortix",
     "kortixOn": "On",
     "kortixOffShort": "Off",
-    "builtInAgentsIntro": "Every agent holds this connector. Pick the rules each agent gets here. Turn the Kortix API on or off on each agent's Connectors page."
+    "builtInAgentsIntro": "Every agent holds this connector. Pick the rules each agent gets here. Turn the Kortix API on or off on each agent's Connectors page.",
+    "kortixApi": "Kortix API",
+    "kortixApiHelp": "Off: {agent} cannot use Kortix at all, through the CLI, MCP or the API.",
+    "rulesTitle": "Rules",
+    "rulesDescription": "Per topic or per action: Allow, Ask, or Block. Inherit follows the workspace's Kortix rules. People-only actions, such as creating keys, always ask."
   },
   "agentAccess": {
     "agentTitle": "Connectors",
@@ -11357,7 +11363,8 @@ const catalog = {
     "forAgentReady": "Added for {agent}. Go back to turn it on.",
     "forAgentNeedsAccount": "Added for {agent}. Add an account, then go back to turn it on.",
     "backToAgent": "Back to {agent}",
-    "newAccount": "New account…"
+    "newAccount": "New account…",
+    "ownRules": "Own rules"
   },
   "connectorRulesDraft": {
     "unsaved": "Unsaved",
@@ -11392,6 +11399,23 @@ const catalog = {
     "workspaceRules": "Workspace rules",
     "addConnectorFor": "Add a connector for {agent}",
     "addConnectorForDescription": "Connect an app. It comes back to {agent}'s Connectors, turned on, ready to save."
+  },
+  "kortixTopics": {
+    "sessions": "Sessions and chat",
+    "agents": "Agents and skills",
+    "automations": "Triggers and automations",
+    "memory": "Goals and memory",
+    "files": "Files and code",
+    "connectors": "Connectors and accounts",
+    "channels": "Channels",
+    "apps": "Apps and sandboxes",
+    "models": "Models",
+    "secrets": "Secrets and keys",
+    "people": "Members and access",
+    "billing": "Billing",
+    "workspace": "Workspace settings",
+    "audit": "Audit and capture",
+    "other": "Other"
   }
 };
 

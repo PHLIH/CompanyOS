@@ -22677,7 +22677,15 @@
     "scopeAdded": "已添加",
     "turnOn": "开启",
     "turnOnNamed": "为 {agent} 开启 {name}",
-    "onForAgent": "已开启"
+    "onForAgent": "已开启",
+    "toolsNotInRole": "超出其角色（{role}）",
+    "toolsAgentSharedSet": "{agent} 使用规则集“{set}”。此处的更改适用于使用它的每个智能体。",
+    "toolsGroupAsk": "{count} 个询问",
+    "toolsGroupBlocked": "{count} 个阻止",
+    "toolsGroupControl": "{group} 中每个操作的规则",
+    "toolsSummaryOutsideRole": "{count} 个超出其角色",
+    "toolsGroupOutsideRole": "{count} 个超出其角色",
+    "toolsNotInRoleShort": "不在角色内"
   },
   "connectMcp": {
     "title": "通过 MCP 连接 Kortix",
@@ -28181,27 +28189,21 @@
     "description": "先编辑请求，再发送。在你点击发送之前，不会发送或更改任何内容。"
   },
   "agentRole": {
-    "title": "角色",
-    "description": "此智能体能达到的上限，与人的角色相同。它在每个连接器上的规则决定哪些直接运行、哪些先询问人、哪些被阻止。",
+    "title": "Kortix",
+    "description": "{agent} 在 Kortix 中可以做什么。角色是它能达到的上限；规则决定哪些直接运行、哪些先问你、哪些被阻止。",
     "role": "角色",
-    "roleHelp": "智能体默认：智能体可拥有的每项权限。选择经理或成员会像对人一样收窄权限。",
+    "roleHelp": "与人一样的上限。智能体默认：智能体可拥有的所有操作。角色之外的操作在下方规则中被锁定。",
     "roleHidden": "管理员可见",
     "noIdentity": "Kortix 会在此智能体的首次会话中创建其身份。",
     "defaultRole": "智能体默认",
     "roleSaved": "已保存 {agent} 的角色。",
     "roleFailed": "无法保存角色。",
-    "rules": "规则",
-    "rulesHelp": "在每个连接器上为每个工具设置允许、询问或阻止。Kortix API 就是 Kortix 连接器。",
-    "openConnectors": "连接器",
-    "alwaysAsks": "始终询问人",
-    "alwaysAsksHelp": "任何角色或规则都不能让智能体独自做这些事。规则可以阻止它们。",
-    "alwaysAsksValue": "创建密钥、更改账单、删除工作区",
     "legacyTitle": "kortix.yaml 中的限制",
     "legacyDescription": "{count, plural, other {kortix.yaml 允许此智能体使用 # 个 Kortix 操作。}} 列出的操作会运行，其余全部被阻止。",
     "legacyListLabel": "列出的操作",
     "legacyListHelp": "使用角色和规则：此后由角色和 Kortix 规则决定，规则可以先询问人。",
     "useRules": "使用角色和规则",
-    "kortixOff": "此智能体的 Kortix API 已关闭。在连接器中打开 Kortix，让角色和规则来决定。",
+    "kortixOff": "{agent} 的 Kortix 已关闭。在上方开启后即可设置它能做什么。",
     "limitedNote": "受 kortix.yaml 限制",
     "dialogTitle": "{agent} 的角色",
     "dialogDescription": "此智能体能达到的上限。它在每个连接器上的规则决定哪些运行、哪些先询问、哪些被阻止。",
@@ -28211,10 +28213,14 @@
     "openAgent": "打开智能体",
     "agentKind": "智能体",
     "filterAgents": "智能体",
-    "sectionTitle": "此智能体可以做什么",
+    "sectionTitle": "Kortix",
     "kortixOn": "开启",
     "kortixOffShort": "关闭",
-    "builtInAgentsIntro": "每个智能体都拥有此连接器。在这里为每个智能体选择规则。在每个智能体的连接器页面开启或关闭 Kortix API。"
+    "builtInAgentsIntro": "每个智能体都拥有此连接器。在这里为每个智能体选择规则。在每个智能体的连接器页面开启或关闭 Kortix API。",
+    "kortixApi": "Kortix API",
+    "kortixApiHelp": "关闭：{agent} 完全无法通过 CLI、MCP 或 API 使用 Kortix。",
+    "rulesTitle": "规则",
+    "rulesDescription": "按主题或按操作：允许、询问或阻止。继承遵循工作区的 Kortix 规则。仅限人的操作（例如创建密钥）始终询问。"
   },
   "agentAccess": {
     "agentTitle": "连接器",
@@ -28252,7 +28258,8 @@
     "forAgentReady": "已为 {agent} 添加。返回以开启它。",
     "forAgentNeedsAccount": "已为 {agent} 添加。先添加账户，再返回开启它。",
     "backToAgent": "返回 {agent}",
-    "newAccount": "新账户…"
+    "newAccount": "新账户…",
+    "ownRules": "自己的规则"
   },
   "connectorRulesDraft": {
     "unsaved": "未保存",
@@ -28287,5 +28294,22 @@
     "workspaceRules": "工作区规则",
     "addConnectorFor": "为 {agent} 添加连接器",
     "addConnectorForDescription": "连接一个应用。它会以开启状态回到 {agent} 的连接器，等待保存。"
+  },
+  "kortixTopics": {
+    "sessions": "会话与聊天",
+    "agents": "智能体与技能",
+    "automations": "触发器与自动化",
+    "memory": "目标与记忆",
+    "files": "文件与代码",
+    "connectors": "连接器与账户",
+    "channels": "频道",
+    "apps": "应用与沙箱",
+    "models": "模型",
+    "secrets": "密钥与令牌",
+    "people": "成员与访问",
+    "billing": "计费",
+    "workspace": "工作区设置",
+    "audit": "审计与捕获",
+    "other": "其他"
   }
 }

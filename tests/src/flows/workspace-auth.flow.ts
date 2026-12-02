@@ -1413,6 +1413,8 @@ flow(
       'POST /v1/workspaces/:workspaceId/approvals/:executionId',
       'GET /v1/connectors/projects/:projectId/connectors/:slug/policies',
       'PUT /v1/connectors/projects/:projectId/connectors/:slug/policies',
+      'PUT /v1/connectors/projects/:projectId/connectors/:slug/policy-sets/:name',
+      'PUT /v1/connectors/projects/:projectId/agents/:agentName/access/:slug',
     ],
   },
   async (ctx) => {
@@ -1484,6 +1486,20 @@ flow(
         // The page and the gate are one decision: what the page shows is what a direct call gets.
         (await steward.client.get(`/v1/workspaces/${w}/keys`)).status(403);
         (await owner.put(url, { policies: [] })).status(200);
+        (await steward.client.get(`/v1/workspaces/${w}/keys`)).status(200);
+      });
+
+      await ctx.step("steward's own Kortix rules, as its Kortix page saves them: a set `steward` that blocks keys.list, given to steward → its direct call gets 403 while the workspace's rules still run it; access removed → 200", async () => {
+        const base = `/v1/connectors/projects/${w}/connectors/kortix`;
+        (await owner.put(`${base}/policy-sets/steward`, {})).status(200);
+        (await owner.put(`${base}/policies?policy_set=steward`, { policies: [{ match: 'keys.list', action: 'block' }] })).status(200);
+        const access = `/v1/connectors/projects/${w}/agents/steward/access/kortix`;
+        (await owner.put(access, { accounts: [{ connection_id: null, policy_set: 'steward', default: true }] })).status(200);
+        (await steward.client.get(`/v1/workspaces/${w}/keys`)).status(403);
+        // Only steward's set blocks it: the workspace's own Kortix rules still let keys.list run.
+        const effective = (await owner.get(`${base}/policies`)).status(200).json<{ effective: Array<{ path: string; action: string }> }>().effective;
+        if (effective.find((e) => e.path === 'keys.list')?.action !== 'always_run') throw new Error('the workspace rules changed with the agent set');
+        (await owner.put(access, { accounts: [] })).status(200);
         (await steward.client.get(`/v1/workspaces/${w}/keys`)).status(200);
       });
 

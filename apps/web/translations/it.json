@@ -22677,7 +22677,15 @@
     "scopeAdded": "Aggiunti",
     "turnOn": "Attiva",
     "turnOnNamed": "Attiva {name} per {agent}",
-    "onForAgent": "Attivo"
+    "onForAgent": "Attivo",
+    "toolsNotInRole": "Fuori dal suo ruolo ({role})",
+    "toolsAgentSharedSet": "{agent} usa il set di regole \"{set}\". Le modifiche valgono per ogni agente che lo usa.",
+    "toolsGroupAsk": "{count} chiedono",
+    "toolsGroupBlocked": "{count} bloccate",
+    "toolsGroupControl": "Regola per ogni azione in {group}",
+    "toolsSummaryOutsideRole": "{count} fuori dal suo ruolo",
+    "toolsGroupOutsideRole": "{count} fuori dal suo ruolo",
+    "toolsNotInRoleShort": "Fuori dal ruolo"
   },
   "connectMcp": {
     "title": "Collega Kortix tramite MCP",
@@ -28181,27 +28189,21 @@
     "description": "Modifica la richiesta, poi inviala. Non viene inviato né modificato nulla finché non premi Invia."
   },
   "agentRole": {
-    "title": "Ruolo",
-    "description": "Il massimo che questo agente può raggiungere, come il ruolo di una persona. Le sue regole su ogni connettore decidono cosa viene eseguito, cosa chiede prima a una persona e cosa viene bloccato.",
+    "title": "Kortix",
+    "description": "Cosa può fare {agent} in Kortix. Il suo ruolo è il massimo che raggiunge; le sue regole decidono cosa gira, cosa ti chiede prima e cosa è bloccato.",
     "role": "Ruolo",
-    "roleHelp": "Predefinito per gli agenti: ogni permesso che un agente può avere. Manager o Membro lo restringe, come per una persona.",
+    "roleHelp": "Il massimo che raggiunge, come per una persona. Predefinito per agenti: ogni azione che un agente può avere. Le azioni fuori dal ruolo sono bloccate sotto.",
     "roleHidden": "Visibile agli amministratori",
     "noIdentity": "Kortix crea l'identità di questo agente alla sua prima sessione.",
     "defaultRole": "Predefinito per gli agenti",
     "roleSaved": "Ruolo di {agent} salvato.",
     "roleFailed": "Impossibile salvare il ruolo.",
-    "rules": "Regole",
-    "rulesHelp": "Consenti, Chiedi o Blocca per ogni strumento, su ogni connettore. L'API Kortix è il connettore Kortix.",
-    "openConnectors": "Connettori",
-    "alwaysAsks": "Chiede sempre a una persona",
-    "alwaysAsksHelp": "Nessun ruolo o regola permette a un agente di farlo da solo. Una regola può bloccarlo.",
-    "alwaysAsksValue": "Creare chiavi, modificare la fatturazione, eliminare lo spazio di lavoro",
     "legacyTitle": "Limite in kortix.yaml",
     "legacyDescription": "{count, plural, one {kortix.yaml consente a questo agente # azione Kortix.} other {kortix.yaml consente a questo agente # azioni Kortix.}} Le azioni elencate vengono eseguite. Tutte le altre sono bloccate.",
     "legacyListLabel": "Azioni elencate",
     "legacyListHelp": "Usa ruolo e regole: da quel momento decidono il ruolo e le regole Kortix, e una regola può chiedere prima a una persona.",
     "useRules": "Usa ruolo e regole",
-    "kortixOff": "L'API Kortix è disattivata per questo agente. Attiva Kortix in Connettori perché decidano il suo ruolo e le sue regole.",
+    "kortixOff": "Kortix è disattivato per {agent}. Attivalo sopra per decidere cosa può fare.",
     "limitedNote": "Limitato da kortix.yaml",
     "dialogTitle": "Ruolo di {agent}",
     "dialogDescription": "Il massimo che questo agente può raggiungere. Le sue regole su ogni connettore decidono cosa viene eseguito, cosa chiede prima e cosa viene bloccato.",
@@ -28211,10 +28213,14 @@
     "openAgent": "Apri agente",
     "agentKind": "Agente",
     "filterAgents": "Agenti",
-    "sectionTitle": "Cosa può fare questo agente",
+    "sectionTitle": "Kortix",
     "kortixOn": "Attivo",
     "kortixOffShort": "Disattivo",
-    "builtInAgentsIntro": "Ogni agente ha questo connettore. Scegli qui le regole di ogni agente. Attiva o disattiva l'API Kortix nella pagina Connettori di ogni agente."
+    "builtInAgentsIntro": "Ogni agente ha questo connettore. Scegli qui le regole di ogni agente. Attiva o disattiva l'API Kortix nella pagina Connettori di ogni agente.",
+    "kortixApi": "API Kortix",
+    "kortixApiHelp": "Disattivato: {agent} non può usare Kortix in alcun modo, né via CLI, MCP o API.",
+    "rulesTitle": "Regole",
+    "rulesDescription": "Per argomento o per azione: Consenti, Chiedi o Blocca. Eredita segue le regole Kortix del workspace. Le azioni solo per persone, come creare chiavi, chiedono sempre."
   },
   "agentAccess": {
     "agentTitle": "Connettori",
@@ -28252,7 +28258,8 @@
     "forAgentReady": "Aggiunto per {agent}. Torna indietro per attivarlo.",
     "forAgentNeedsAccount": "Aggiunto per {agent}. Aggiungi un account, poi torna indietro per attivarlo.",
     "backToAgent": "Torna a {agent}",
-    "newAccount": "Nuovo account…"
+    "newAccount": "Nuovo account…",
+    "ownRules": "Regole proprie"
   },
   "connectorRulesDraft": {
     "unsaved": "Non salvato",
@@ -28287,5 +28294,22 @@
     "workspaceRules": "Regole del workspace",
     "addConnectorFor": "Aggiungi un connettore per {agent}",
     "addConnectorForDescription": "Collega un'app. Torna nei connettori di {agent}, attiva e pronta da salvare."
+  },
+  "kortixTopics": {
+    "sessions": "Sessioni e chat",
+    "agents": "Agenti e skill",
+    "automations": "Trigger e automazioni",
+    "memory": "Obiettivi e memoria",
+    "files": "File e codice",
+    "connectors": "Connettori e account",
+    "channels": "Canali",
+    "apps": "App e sandbox",
+    "models": "Modelli",
+    "secrets": "Segreti e chiavi",
+    "people": "Membri e accesso",
+    "billing": "Fatturazione",
+    "workspace": "Impostazioni del workspace",
+    "audit": "Audit e capture",
+    "other": "Altro"
   }
 }
