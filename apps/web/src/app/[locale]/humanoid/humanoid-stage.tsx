@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { CallReport, CallSignals } from './call';
 import { CallControl } from './call-control';
@@ -55,6 +55,18 @@ export function HumanoidStage() {
         : call.phase === 'thinking'
           ? 'thinking'
           : 'listening';
+
+  // Arrow keys move the job picker's choice and focus with it; Home and End jump to the ends.
+  const onJobKey = useCallback((event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    const index = JOB_KEYS.indexOf(job);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? JOB_KEYS.length - 1 : step ? (index + step + JOB_KEYS.length) % JOB_KEYS.length : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    setJob(JOB_KEYS[next]);
+    const buttons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    buttons?.[next]?.focus();
+  }, [job]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -111,8 +123,12 @@ export function HumanoidStage() {
               type="button"
               role="radio"
               aria-checked={job === key}
+              // One tab stop for the group; the arrow keys move the choice (the ARIA radio group pattern).
+              tabIndex={job === key ? 0 : -1}
               onClick={() => setJob(key)}
-              className={`shrink-0 cursor-pointer rounded-full px-2 py-1.5 text-xs tracking-tight transition-colors sm:px-3.5 ${
+              onKeyDown={onJobKey}
+              // Picked by arrow keys as often as by pointer: the change is instant, never animated.
+              className={`shrink-0 cursor-pointer rounded-full px-2 py-1.5 text-xs tracking-tight sm:px-3.5 outline-none focus-visible:ring-2 focus-visible:ring-kortix-base ${
                 job === key ? 'bg-white text-black' : 'text-white/55 hover:text-white'
               }`}
             >
@@ -122,7 +138,7 @@ export function HumanoidStage() {
         </div>
       </div>
       {/* CC BY 4.0 asks for this credit wherever the work is shown. */}
-      <p className="absolute inset-x-4 bottom-3 text-center text-xs leading-tight text-white/35 sm:right-auto sm:text-left">
+      <p className="absolute inset-x-4 bottom-3 text-center text-xs leading-tight text-white/50 sm:right-auto sm:text-left">
         Based on{' '}
         <a className="underline-offset-2 hover:underline" href={CREDIT.source} target="_blank" rel="noreferrer">
           Ball Joint Doll Basemesh

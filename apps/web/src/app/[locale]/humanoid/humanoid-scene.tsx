@@ -9,7 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { supportsWebGL2 } from '@kortix/ui/shader-safe';
 
 import type { CallSignals } from './call';
-import type { ExpressionName as Expression } from './expressions';
+import { EXPRESSION_WORDS, type ExpressionName as Expression } from './expressions';
 import type { Job } from './outfits';
 import { Lips } from './lipsync';
 import { Rig } from './rig';
@@ -213,9 +213,15 @@ function Robot({ expression, job, speakingRef, signals, onCall, onReady }: Human
     // A background tab returns with one huge delta: clamp it so nothing snaps.
     rig.update(time, Math.min(delta, 0.05), state.pointer.x, state.pointer.y, Math.min(level, 1), speaking, still, heard, onCall, viseme);
     // The face and mouth on show, on the canvas as `data-face` and `data-mouth`: tests read them without pixels.
-    const { dataset } = state.gl.domElement;
+    const canvas = state.gl.domElement;
+    const { dataset } = canvas;
     const showing = rig.face.showing ?? '';
-    if (dataset.face !== showing) dataset.face = showing;
+    if (dataset.face !== showing) {
+      dataset.face = showing;
+      // Her expression for screen readers too: the canvas is an image named by what her face shows.
+      canvas.setAttribute('role', 'img');
+      canvas.setAttribute('aria-label', showing ? `Kortix humanoid, ${EXPRESSION_WORDS[showing]}` : 'Kortix humanoid');
+    }
     const mouth = viseme ?? '';
     if (dataset.mouth !== mouth) dataset.mouth = mouth;
   });

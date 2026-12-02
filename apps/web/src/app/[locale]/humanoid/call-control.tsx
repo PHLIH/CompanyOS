@@ -175,7 +175,7 @@ export function CallControl({ signals, onActive }: { signals: CallSignals; onAct
         data-humanoid-caption
         className={`min-h-11 max-w-md text-center text-sm leading-snug text-balance transition-opacity duration-slow ease-out motion-reduce:transition-none ${
           caption ? 'opacity-100' : 'opacity-0'
-        } ${caption?.role === 'user' ? 'text-white/45' : 'text-white/85'}`}
+        } ${caption?.role === 'user' ? 'text-white/55' : 'text-white/85'}`}
       >
         {caption?.text}
       </p>
@@ -185,7 +185,9 @@ export function CallControl({ signals, onActive }: { signals: CallSignals; onAct
             className={`size-1.5 rounded-full bg-white ${report.phase === 'booting' || report.phase === 'dialing' ? 'animate-pulse motion-reduce:animate-none' : ''}`}
             aria-hidden
           />
-          <span className="text-xs tracking-tight text-white/70">{report.muted && live ? 'Muted' : status}</span>
+          <span aria-live="polite" className="text-xs tracking-tight text-white/70">
+            {report.muted && live ? 'Muted' : status}
+          </span>
           {live && (
             <button
               type="button"
@@ -193,7 +195,7 @@ export function CallControl({ signals, onActive }: { signals: CallSignals; onAct
               aria-pressed={report.muted}
               aria-label={report.muted ? 'Unmute (M)' : 'Mute (M)'}
               title={report.muted ? 'Unmute (M)' : 'Mute (M)'}
-              className={`flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors duration-fast ease-out ${
+              className={`flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors duration-fast ease-out outline-none focus-visible:ring-2 focus-visible:ring-kortix-base ${
                 report.muted ? 'bg-white text-black' : 'text-white/70 hover:bg-white/10 hover:text-white'
               }`}
             >
@@ -204,7 +206,7 @@ export function CallControl({ signals, onActive }: { signals: CallSignals; onAct
             type="button"
             onClick={end}
             aria-label="End call"
-            className="flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs tracking-tight text-black transition-opacity hover:opacity-85"
+            className="flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs tracking-tight text-black transition-opacity hover:opacity-85 outline-none focus-visible:ring-2 focus-visible:ring-kortix-base"
           >
             <PhoneXIcon size={13} weight="fill" aria-hidden />
             End
@@ -215,13 +217,13 @@ export function CallControl({ signals, onActive }: { signals: CallSignals; onAct
           type="button"
           onClick={start}
           disabled={authLoading || (!!user && (!project || !voice.enabled))}
-          className="flex cursor-pointer items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-medium tracking-tight text-black transition-opacity hover:opacity-85 disabled:cursor-default disabled:opacity-40"
+          className="flex cursor-pointer items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-medium tracking-tight text-black transition-opacity hover:opacity-85 disabled:pointer-events-none disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-kortix-base"
         >
           <PhoneIcon size={15} weight="fill" aria-hidden />
           {user || authLoading ? 'Join call' : 'Sign in to join'}
         </button>
       )}
-      {notice && <p className="max-w-xs text-center text-xs leading-snug text-white/40">{notice}</p>}
+      {notice && <p className="max-w-xs text-center text-xs leading-snug text-white/55">{notice}</p>}
     </div>
   );
 }

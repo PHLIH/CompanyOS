@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { EXPRESSION_KEYBOARD, EXPRESSION_KEYS, EXPRESSIONS, FACE_COLUMNS, FACE_ROWS, meterHeight, SPEAKING_MOUTHS } from './expressions';
+import { EXPRESSION_KEYBOARD, EXPRESSION_KEYS, EXPRESSION_WORDS, EXPRESSIONS, FACE_COLUMNS, FACE_ROWS, meterHeight, SPEAKING_MOUTHS } from './expressions';
 import { TONE_FACES } from './mood';
 
 describe('expressions', () => {
@@ -37,5 +37,11 @@ describe('expressions', () => {
     expect(meterHeight(0.03)).toBe(3);
     expect(meterHeight(0.1)).toBe(4);
     expect(meterHeight(1)).toBe(4);
+  });
+});
+
+describe('EXPRESSION_WORDS', () => {
+  test('every expression has words for screen readers', () => {
+    for (const name of EXPRESSION_KEYS) expect(EXPRESSION_WORDS[name]?.length).toBeGreaterThan(0);
   });
 });

@@ -361,6 +361,26 @@ export const EXPRESSIONS = {
 
 export type ExpressionName = keyof typeof EXPRESSIONS;
 
+/** Her expression in words, for the figure's accessible name ("Kortix humanoid, looking concerned"). */
+export const EXPRESSION_WORDS: Record<ExpressionName, string> = {
+  neutral: 'calm',
+  happy: 'happy',
+  curious: 'curious',
+  thinking: 'thinking',
+  listening: 'listening',
+  surprised: 'surprised',
+  sad: 'sad',
+  stern: 'stern',
+  mad: 'angry',
+  sleepy: 'asleep',
+  love: 'delighted',
+  wink: 'winking',
+  dead: 'disconnected',
+  connecting: 'connecting',
+  concerned: 'concerned',
+  excited: 'excited',
+};
+
 /** Keys 1–9, then 0, then q w e r t y, in this order. */
 export const EXPRESSION_KEYS = Object.keys(EXPRESSIONS) as ExpressionName[];
 export const EXPRESSION_KEYBOARD = '1234567890qwerty';
