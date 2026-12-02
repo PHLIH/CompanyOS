@@ -5,6 +5,15 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added (agent and group gateway budgets; additive)
+- `GatewayBudgetRow.scope` and `SetGatewayBudgetInput.scope` take `'agent'` and `'group'` next to
+  `'project'` and `'member'`. An agent budget caps every session that runs the agent
+  (`subject_agent_name`); a group budget caps the summed spend of one account group's members
+  (`subject_group_id`, read back with `subject_group_name`). Every applicable budget binds; the
+  gateway checks the narrowest first (agent, member, group, project).
+- `GatewayBudgetsResponse.groups`: the account groups a budget manager can cap, empty for anyone
+  else. The new fields are optional: an older API does not send them.
+
 ### Added (channel delivery health; additive)
 - `getChannelDeliveryHealth(projectId)` and `kortix.project(id).channels.health()`: `GET
   /workspaces/{id}/channels/health`, one `ChannelDeliveryHealth` per channel install that has

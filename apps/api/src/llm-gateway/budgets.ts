@@ -1,19 +1,50 @@
-import { and, desc, eq, gte, sql } from 'drizzle-orm';
-import { gatewayBudgets, gatewayRequestLogs, gatewaySpendDaily, gatewaySpendPendingDays } from '@kortix/db';
+import { and, desc, eq, gte, type SQL, sql } from 'drizzle-orm';
+import {
+  accountGroupMembers,
+  gatewayBudgets,
+  gatewayRequestLogs,
+  gatewaySpendDaily,
+  gatewaySpendPendingDays,
+  projectSessions,
+} from '@kortix/db';
 import type { AuthedPrincipal } from '@kortix/llm-gateway';
+import { groupsForMemberRows } from '../iam/group-read';
 import { db } from '../shared/db';
 import { rowTotalSpendSql, totalSpendSql, totalSpendWhereSql } from '../shared/llm-spend';
 import { formatUsdAsCredits } from '@kortix/shared';
 
 export type Period = 'day' | 'week' | 'month';
+export type BudgetScope = 'project' | 'member' | 'agent' | 'group';
+
+/**
+ * The order the gate checks budgets in, narrowest first (KRTX-1843): an agent
+ * budget caps one agent's sessions, a member budget one person, a group budget
+ * the members of one account group together, the project budget everything.
+ * Every applicable budget binds. The order decides which exhausted budget the
+ * refusal names: the narrowest one, so the person reads the cap they can act on.
+ */
+const SCOPE_RANK: Record<BudgetScope, number> = { agent: 0, member: 1, group: 2, project: 3 };
+
+/** The subject columns of a gateway_budgets row: who it caps. */
+export interface BudgetSubject {
+  scope: string;
+  subjectUserId: string | null;
+  subjectAgentName?: string | null;
+  subjectGroupId?: string | null;
+  period: string;
+}
 
 /** A budget at or past 80% of its limit this period: who to tell (KRTX-1718). */
 export interface BudgetCrossing {
   budgetId: string;
   /** The highest threshold reached; spend only grows within a period. */
   threshold: 80 | 100;
-  scope: 'project' | 'member';
+  scope: BudgetScope;
   subjectUserId: string | null;
+  /** scope 'agent': the agent it caps. */
+  subjectAgentName: string | null;
+  /** scope 'group': the group's name, for the alert. */
+  subjectGroupName: string | null;
   period: Period;
   action: 'block' | 'warn';
   limitUsd: number;
@@ -75,20 +106,34 @@ async function dailyTotalsComplete(from: Date): Promise<boolean> {
   return !pending;
 }
 
+/** Which actors a budget counts: one member, the members of one group, or everyone (null). */
+function actorFilter(budget: BudgetSubject, actor: typeof gatewaySpendDaily.actorUserId | typeof gatewayRequestLogs.actorUserId): SQL | null {
+  if (budget.scope === 'member' && budget.subjectUserId) return eq(actor, budget.subjectUserId);
+  if (budget.scope === 'group' && budget.subjectGroupId) {
+    return sql`${actor} in (select ${accountGroupMembers.userId} from ${accountGroupMembers} where ${eq(accountGroupMembers.groupId, budget.subjectGroupId)})`;
+  }
+  return null;
+}
+
 /**
  * Each budget's spend in its current period, in input order: the number
  * `checkBudget` compares with the limit. GET /gateway/budgets reports these
  * same numbers, so the meter and the gate cannot disagree (KRTX-1725). A
- * member budget counts the requests of its member only.
+ * member budget counts the requests of its member only, a group budget the
+ * requests of every member of its group, and an agent budget the requests of
+ * every session that runs its agent (KRTX-1843).
  *
- * One statement for any number of budgets, one filtered sum per budget. It
- * reads the running total gateway_spend_daily (one row per UTC day and actor),
- * or, while a day of the window is still pending, the log rows as before.
- * Budget periods start at UTC midnight, so whole UTC days cover them exactly.
+ * One statement for any number of project, member and group budgets, one
+ * filtered sum per budget. It reads the running total gateway_spend_daily (one
+ * row per UTC day and actor), or, while a day of the window is still pending,
+ * the log rows as before. Budget periods start at UTC midnight, so whole UTC
+ * days cover them exactly. gateway_spend_daily has no agent dimension, so the
+ * agent budgets add one statement over the log rows of their agents' sessions
+ * (`agentSpends`).
  */
 export async function budgetSpends(
   projectId: string,
-  budgets: ReadonlyArray<{ scope: string; subjectUserId: string | null; period: string }>,
+  budgets: ReadonlyArray<BudgetSubject>,
   now: Date = new Date(),
 ): Promise<BudgetSpend[]> {
   if (budgets.length === 0) return [];
@@ -97,9 +142,71 @@ export async function budgetSpends(
     return {
       periodStart: startOfBudgetPeriod(period, now),
       resetsAt: budgetPeriodResetsAt(period, now),
-      subject: budget.scope === 'member' && budget.subjectUserId ? budget.subjectUserId : null,
+      budget,
     };
   });
+  const agentIndexes = windows.flatMap((w, i) => (w.budget.scope === 'agent' ? [i] : []));
+  const actorWindows = windows.filter((w) => w.budget.scope !== 'agent');
+  const spent = new Map<number, number>();
+  if (agentIndexes.length > 0) {
+    const agent = await agentSpends(projectId, agentIndexes.map((i) => windows[i]!));
+    agentIndexes.forEach((index, n) => spent.set(index, agent[n] ?? 0));
+  }
+  if (actorWindows.length > 0) {
+    const actor = await actorSpends(projectId, actorWindows);
+    let n = 0;
+    windows.forEach((w, index) => {
+      if (w.budget.scope !== 'agent') spent.set(index, actor[n++] ?? 0);
+    });
+  }
+  return windows.map((w, i) => ({
+    spentUsd: spent.get(i) ?? 0,
+    periodStart: w.periodStart,
+    resetsAt: w.resetsAt,
+  }));
+}
+
+interface SpendWindow {
+  periodStart: Date;
+  budget: BudgetSubject;
+}
+
+/**
+ * The spend of each agent budget: the log rows of the project's sessions that
+ * run its agent. The session rollup index (project_id, session_id, created_at,
+ * covering the cost columns) answers it without the wide log rows.
+ */
+async function agentSpends(projectId: string, windows: SpendWindow[]): Promise<number[]> {
+  const l = gatewayRequestLogs;
+  const s = projectSessions;
+  const from = new Date(Math.min(...windows.map((w) => w.periodStart.getTime())));
+  const sessionsOf = (agentNames: SQL) =>
+    sql`${l.sessionId} in (select ${s.sessionId} from ${s} where ${eq(s.projectId, projectId)} and ${s.agentName} ${agentNames})`;
+  const names = [...new Set(windows.map((w) => w.budget.subjectAgentName ?? ''))];
+  const [row] = await db
+    .select(
+      Object.fromEntries(
+        windows.map((w, i) => [
+          `b${i}`,
+          totalSpendWhereSql(
+            sql`${gte(l.createdAt, w.periodStart)} and ${sessionsOf(sql`= ${w.budget.subjectAgentName ?? ''}`)}`,
+          ),
+        ]),
+      ),
+    )
+    .from(l)
+    .where(
+      and(
+        eq(l.projectId, projectId),
+        gte(l.createdAt, from),
+        sessionsOf(sql`in (${sql.join(names.map((name) => sql`${name}`), sql`, `)})`),
+      ),
+    );
+  return windows.map((_, i) => Number((row as Record<string, unknown> | undefined)?.[`b${i}`] ?? 0));
+}
+
+/** The spend of each project, member and group budget, in one statement. */
+async function actorSpends(projectId: string, windows: SpendWindow[]): Promise<number[]> {
   const from = new Date(Math.min(...windows.map((w) => w.periodStart.getTime())));
 
   // The pending-day check rides in the same statement as the sum, so the
@@ -110,8 +217,9 @@ export async function budgetSpends(
       pending: sql<boolean>`exists (select 1 from ${gatewaySpendPendingDays} where ${gte(gatewaySpendPendingDays.day, utcDay(from))})`,
       ...Object.fromEntries(
         windows.map((w, i) => {
-          const rows = w.subject
-            ? sql`${gte(d.day, utcDay(w.periodStart))} and ${eq(d.actorUserId, w.subject)}`
+          const actors = actorFilter(w.budget, d.actorUserId);
+          const rows = actors
+            ? sql`${gte(d.day, utcDay(w.periodStart))} and ${actors}`
             : gte(d.day, utcDay(w.periodStart));
           return [`b${i}`, sql<number>`coalesce(sum(${d.totalCost}) filter (where ${rows}), 0)::float8`];
         }),
@@ -131,9 +239,8 @@ export async function budgetSpends(
         Object.fromEntries(
           windows.map((w, i) => {
             const inPeriod = gte(gatewayRequestLogs.createdAt, w.periodStart);
-            const rows = w.subject
-              ? sql`${inPeriod} and ${eq(gatewayRequestLogs.actorUserId, w.subject)}`
-              : inPeriod;
+            const actors = actorFilter(w.budget, gatewayRequestLogs.actorUserId);
+            const rows = actors ? sql`${inPeriod} and ${actors}` : inPeriod;
             return [`b${i}`, totalSpendWhereSql(rows)];
           }),
         ),
@@ -141,11 +248,7 @@ export async function budgetSpends(
       .from(gatewayRequestLogs)
       .where(and(eq(gatewayRequestLogs.projectId, projectId), gte(gatewayRequestLogs.createdAt, from)));
   }
-  return windows.map((w, i) => ({
-    spentUsd: Number(agg?.[`b${i}`] ?? 0),
-    periodStart: w.periodStart,
-    resetsAt: w.resetsAt,
-  }));
+  return windows.map((_, i) => Number(agg?.[`b${i}`] ?? 0));
 }
 
 export interface MonthToDateGatewaySpend {
@@ -292,6 +395,24 @@ function reservationKey(projectId: string, subjectUserId: string | null): string
   return `${projectId}\u0000${subjectUserId ?? ''}`;
 }
 
+/** The reservation key of a budget: the project, one member, one agent or one group. */
+function budgetReservationKey(projectId: string, budget: BudgetSubject): string {
+  if (budget.scope === 'agent') return reservationKey(projectId, `agent:${budget.subjectAgentName ?? ''}`);
+  if (budget.scope === 'group') return reservationKey(projectId, `group:${budget.subjectGroupId ?? ''}`);
+  return reservationKey(projectId, budget.scope === 'member' ? budget.subjectUserId : null);
+}
+
+// replica-local: the agent and group reservation keys of each requester's
+// last admission (project, user, session), so the settlement of its request
+// releases them: a settled usage event names its project, user and session,
+// not the agent or the groups the gate resolved. An entry is dropped once none
+// of its keys holds a reservation.
+const subjectKeysByRequester = new Map<string, string[]>();
+
+function requesterKey(projectId: string, userId: string | null | undefined, sessionId: string | null | undefined): string {
+  return `${projectId}\u0000${userId ?? ''}\u0000${sessionId ?? ''}`;
+}
+
 /** Sum of still-active (non-expired) reservations for a project/member key, purging expired ones as a side effect. */
 function activeReservedUsd(key: string): number {
   const list = reservationsByKey.get(key);
@@ -322,12 +443,19 @@ function dropReservation(key: string, reservation: Reservation): void {
 
 /**
  * Release the oldest active reservation on each block-budget key this request
- * could have reserved: the project key and the member key. Called once per
- * settled request. A key with no reservation on this process is left alone.
+ * could have reserved: the project key, the member key, and the agent and
+ * group keys of the requester's admission. Called once per settled request. A
+ * key with no reservation on this process is left alone.
  */
-export function releaseBudgetReservation(projectId: string | null | undefined, userId: string | null | undefined): void {
+export function releaseBudgetReservation(
+  projectId: string | null | undefined,
+  userId: string | null | undefined,
+  sessionId?: string | null,
+): void {
   if (!projectId) return;
-  const keys = [reservationKey(projectId, null)];
+  const requester = requesterKey(projectId, userId, sessionId);
+  const subjectKeys = subjectKeysByRequester.get(requester) ?? [];
+  const keys = [reservationKey(projectId, null), ...subjectKeys];
   if (userId) keys.push(reservationKey(projectId, userId));
   const now = Date.now();
   for (const key of keys) {
@@ -339,11 +467,15 @@ export function releaseBudgetReservation(projectId: string | null | undefined, u
     if (active.length === 0) reservationsByKey.delete(key);
     else reservationsByKey.set(key, active);
   }
+  if (subjectKeys.length > 0 && subjectKeys.every((key) => !reservationsByKey.has(key))) {
+    subjectKeysByRequester.delete(requester);
+  }
 }
 
 /** Test-only seam: clears every in-flight reservation. */
 export function __resetBudgetReservationsForTests(): void {
   reservationsByKey.clear();
+  subjectKeysByRequester.clear();
 }
 
 /** The budget refusal or warning a caller reads, in credits (1 credit = $0.01). */
@@ -351,23 +483,72 @@ function budgetExhaustedMessage(who: string, limitUsd: number, spentUsd: number,
   return `${who} gateway budget (${formatUsdAsCredits(limitUsd)} credits/${period}) is exhausted — ${formatUsdAsCredits(spentUsd)} credits used this ${period}.`;
 }
 
+/** Whose budget a refusal or a warning names. */
+function budgetOwner(scope: BudgetScope, agentName: string | null | undefined, groupName: string | null): string {
+  if (scope === 'member') return 'Your';
+  if (scope === 'agent') return `The ${agentName ?? ''} agent's`;
+  if (scope === 'group') return `The ${groupName ?? ''} group's`;
+  return "This project's";
+}
+
+/**
+ * Who the request is, for the agent and group budgets: the agent its session
+ * runs, and the account groups its user is in. Read only when a budget of
+ * that scope exists, so a project with project and member budgets pays no
+ * extra statement. A request with no session matches no agent budget.
+ */
+async function requestSubjects(
+  principal: AuthedPrincipal,
+  projectId: string,
+  budgets: ReadonlyArray<BudgetSubject>,
+): Promise<{ agentName: string | null; groups: Map<string, string> }> {
+  const [session, groups] = await Promise.all([
+    budgets.some((b) => b.scope === 'agent') && principal.sessionId
+      ? db
+          .select({ agentName: projectSessions.agentName })
+          .from(projectSessions)
+          .where(and(eq(projectSessions.sessionId, principal.sessionId), eq(projectSessions.projectId, projectId)))
+      : [],
+    budgets.some((b) => b.scope === 'group') ? groupsForMemberRows(principal.accountId, principal.userId) : [],
+  ]);
+  return {
+    agentName: session[0]?.agentName ?? null,
+    groups: new Map(groups.map((g) => [g.groupId, g.name])),
+  };
+}
+
+/** True when the budget caps this request: its project, its member, its agent or one of its groups. */
+function budgetApplies(
+  budget: BudgetSubject,
+  principal: AuthedPrincipal,
+  subjects: { agentName: string | null; groups: Map<string, string> },
+): boolean {
+  if (budget.scope === 'member') return budget.subjectUserId === principal.userId;
+  if (budget.scope === 'agent') return !!subjects.agentName && budget.subjectAgentName === subjects.agentName;
+  if (budget.scope === 'group') return !!budget.subjectGroupId && subjects.groups.has(budget.subjectGroupId);
+  return true;
+}
 
 /**
  * Evaluate the project's gateway budgets of one action. 'block' runs at
- * admission: the first exhausted one denies the request, and each admitted
- * request reserves against it. 'warn' never denies, so it runs at settlement,
- * after the response, off the latency path. An exhausted 'warn' budget goes into `warnings`.
+ * admission: every applicable budget binds, checked narrowest first (agent,
+ * member, group, project — `SCOPE_RANK`), and the first exhausted one denies
+ * the request, so the refusal names the narrowest cap. Each admitted request
+ * reserves against every block budget it passed. 'warn' never denies, so it
+ * runs at settlement, after the response, off the latency path. An exhausted
+ * 'warn' budget goes into `warnings`.
  */
 export async function checkBudget(
   principal: AuthedPrincipal,
   action: 'block' | 'warn' = 'block',
 ): Promise<BudgetCheckResult> {
-  if (!principal.projectId) return { exceeded: false };
+  const { projectId } = principal;
+  if (!projectId) return { exceeded: false };
 
   const budgets = await db
     .select()
     .from(gatewayBudgets)
-    .where(eq(gatewayBudgets.projectId, principal.projectId));
+    .where(eq(gatewayBudgets.projectId, projectId));
   if (budgets.length === 0) return { exceeded: false };
 
   const now = new Date();
@@ -377,17 +558,22 @@ export async function checkBudget(
     ...(warnings.length ? { warnings } : {}),
     ...(crossings.length ? { crossings } : {}),
   });
-  const applicable = budgets.filter(
-    (b) => b.action === action && !(b.scope === 'member' && b.subjectUserId !== principal.userId),
-  );
+  const ofAction = budgets.filter((b) => b.action === action);
+  if (ofAction.length === 0) return { exceeded: false };
+  const subjects = await requestSubjects(principal, projectId, ofAction);
+  const applicable = ofAction
+    .filter((b) => budgetApplies(b, principal, subjects))
+    .sort((a, b) => SCOPE_RANK[a.scope] - SCOPE_RANK[b.scope]);
   if (applicable.length === 0) return { exceeded: false };
-  // Every budget of this action in one statement.
-  const spends = await budgetSpends(principal.projectId, applicable, now);
+  // Every budget of this action in one statement (two with an agent budget).
+  const spends = await budgetSpends(projectId, applicable, now);
   // What this check reserved: a refusal returns all of it, so a refused
   // request never holds headroom another member's request needs.
   const taken: Array<[string, Reservation]> = [];
   for (const [i, b] of applicable.entries()) {
     const subject = b.scope === 'member' ? b.subjectUserId : null;
+    const groupName = b.scope === 'group' && b.subjectGroupId ? (subjects.groups.get(b.subjectGroupId) ?? null) : null;
+    const who = budgetOwner(b.scope, b.subjectAgentName, groupName);
     const spent = spends[i]?.spentUsd ?? 0;
     const limit = Number(b.limitUsd);
     const threshold = spent >= limit ? 100 : spent >= limit * 0.8 ? 80 : null;
@@ -395,8 +581,10 @@ export async function checkBudget(
       crossings.push({
         budgetId: b.budgetId,
         threshold,
-        scope: b.scope as BudgetCrossing['scope'],
+        scope: b.scope,
         subjectUserId: subject,
+        subjectAgentName: b.scope === 'agent' ? b.subjectAgentName : null,
+        subjectGroupName: groupName,
         period: b.period as Period,
         action: b.action as BudgetCrossing['action'],
         limitUsd: limit,
@@ -405,13 +593,12 @@ export async function checkBudget(
     }
 
     if (b.action === 'block') {
-      // Fold in other admissions still in flight for this exact project/
-      // member key — see the reservation comment above.
-      const key = reservationKey(principal.projectId, subject);
+      // Fold in other admissions still in flight for this exact budget key —
+      // see the reservation comment above.
+      const key = budgetReservationKey(projectId, b);
       const effectiveSpent = spent + activeReservedUsd(key);
       if (effectiveSpent >= limit) {
         for (const [takenKey, reservation] of taken) dropReservation(takenKey, reservation);
-        const who = b.scope === 'member' ? 'Your' : "This project's";
         return {
           exceeded: true,
           message: budgetExhaustedMessage(who, limit, spent, b.period),
@@ -426,12 +613,14 @@ export async function checkBudget(
     }
 
     // action === 'warn': never blocks and never needs a reservation.
-    if (spent >= limit) {
-      const who = b.scope === 'member' ? 'Your' : "This project's";
-      warnings.push(
-        budgetExhaustedMessage(who, limit, spent, b.period),
-      );
-    }
+    if (spent >= limit) warnings.push(budgetExhaustedMessage(who, limit, spent, b.period));
+  }
+  // The agent and group keys this admission reserved, for its settlement.
+  const subjectKeys = applicable
+    .filter((b) => b.action === 'block' && (b.scope === 'agent' || b.scope === 'group'))
+    .map((b) => budgetReservationKey(projectId, b));
+  if (subjectKeys.length > 0) {
+    subjectKeysByRequester.set(requesterKey(projectId, principal.userId, principal.sessionId), subjectKeys);
   }
   return { exceeded: false, ...signals() };
 }
