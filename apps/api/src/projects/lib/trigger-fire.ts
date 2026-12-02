@@ -1,3 +1,4 @@
+import { logger } from '../../lib/logger';
 import { checkBillingAdmission } from '../../billing/services/billing-gate';
 import { agentPauseReason } from './agent-directory';
 import { toSessionModelRef } from '../../llm-gateway/resolution/effective';
@@ -19,6 +20,7 @@ import { triggerTargetOf } from './runtime-triggers';
 import { accountMemberRow } from '../../iam/membership-read';
 import type { TriggerFireSource } from './trigger-webhook-auth';
 import { claimTriggerCreate, releaseTriggerCreate, triggerCreateKey } from './trigger-create-claim';
+import { triggerCapacityModel } from './trigger-capacity-runtime';
 import { triggerModelRefusal } from './trigger-model-gate';
 import { programAgentsOn } from '../agents/program';
 import { pauseTriggerOnAccountRefusal } from './trigger-setup-pause';
@@ -312,6 +314,7 @@ async function enqueueTriggerPrompt(input: {
   idempotencyKey?: string | null;
   /** The trigger's configured model; carried on the prompt for a re-prompted session. */
   model?: string | null;
+  capacityRouting?: { intendedModel: string; model: string; reason: string };
   /** `actor` is a person whose deferred prompt this is: the turn acts as them. */
   bindTurnIdentity?: boolean;
   /** The platform notice this prompt carries: a session that already got it gets no second prompt. */
@@ -361,6 +364,7 @@ async function enqueueTriggerPrompt(input: {
     actorUserId: actor,
     text: input.text,
     triggerSlug: input.triggerSlug,
+    ...(input.capacityRouting ? { capacityRouting: input.capacityRouting } : {}),
     // Same per-due-slot key the create path uses — a fire the sweep timed out
     // on but that actually enqueued isn't duplicated when the next tick retries.
     idempotencyKey: input.idempotencyKey ?? null,
@@ -428,6 +432,7 @@ async function fireGitTriggerOnce(input: {
   request?: RequestAuditContext;
   /** Explicit manual fire bypasses soft caps only; hard caps always apply. */
   deliberate?: boolean;
+  capacityRouting?: { intendedModel: string; model: string; reason: string };
   /** Authenticated session dispatcher; never supplied by the payload. */
   callerSessionId?: string | null;
   /** The platform notice the prompt carries into an existing session (enqueueTriggerPrompt). */
@@ -511,6 +516,15 @@ async function fireGitTriggerOnce(input: {
     return { status: 'failed', ...PRIVATE_CHANNEL_TRIGGER, retryable: false };
   }
   const actor = automation;
+  // Keep the manifest model intact. Every fire, including keyed/reuse, resolves
+  // capacity again so the first fire after reset restores the intended model.
+  try {
+    const capacity = await triggerCapacityModel({ accountId: project.accountId, projectId: project.projectId, actor, model: spec.model, fallbacks: spec.capacityFallbackModels });
+    if (capacity.reason) logger.info('[triggers] capacity fallback', { slug: spec.slug, intendedModel: spec.model, model: capacity.model, reason: capacity.reason });
+    input = { ...input, spec: { ...spec, model: capacity.model }, ...(spec.capacityFallbackModels && spec.model && capacity.model ? { capacityRouting: { intendedModel: spec.model, model: capacity.model, reason: capacity.reason ?? 'claude-available' } } : {}) };
+  } catch (error) {
+    return { status: 'failed', error: error instanceof Error ? error.message : 'Trigger capacity unavailable', errorCode: 'capacity_unknown', retryable: true };
+  }
 
   const sessionKey = renderSessionKey(spec, payload);
   const queued = await queueExistingTriggerSession(input, actor, sessionKey);
@@ -735,6 +749,7 @@ async function queueExistingTriggerSession(
     enqueueTriggerPrompt({
       project, sessionId, actor, text: renderedPrompt, source,
       triggerSlug: spec.slug, model: spec.model,
+      ...(input.capacityRouting ? { capacityRouting: input.capacityRouting } : {}),
       idempotencyKey: input.idempotencyKey ?? null,
       noticeKey: input.noticeKey ?? null,
     });
@@ -838,6 +853,7 @@ async function createGitTriggerSession(
       // (null) leaves resolution to that chain — see GitTriggerSpec.model.
       ...(spec.model ? { model: spec.model } : {}),
       metadata: {
+        ...(input.capacityRouting ? { trigger_capacity_routing: input.capacityRouting } : {}),
         trigger_source: source,
         trigger_kind: 'git',
         trigger_slug: spec.slug,
@@ -850,6 +866,7 @@ async function createGitTriggerSession(
       },
     },
     metadata: {
+      ...(input.capacityRouting ? { trigger_capacity_routing: input.capacityRouting } : {}),
       trigger_source: source,
       trigger_kind: 'git',
       trigger_slug: spec.slug,

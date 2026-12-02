@@ -34,7 +34,7 @@ describe('trigger PATCH body keys', () => {
   test('TRIGGER_MANIFEST_KEYS is the keys whose change writes the manifest', () => {
     expect([...TRIGGER_MANIFEST_KEYS].sort()).toEqual(
       [
-        'session_readers', 'agent', 'app', 'connector', 'cron', 'enabled', 'every', 'event', 'event_account', 'event_config',
+        'capacity_fallback_models', 'session_readers', 'agent', 'app', 'connector', 'cron', 'enabled', 'every', 'event', 'event_account', 'event_config',
         'event_source', 'expect_event_within', 'filter', 'max_lateness', 'max_runs_per_day',
         'max_runs_per_hour', 'model', 'name', 'overlap', 'prompt_template', 'promptTemplate', 'run_at',
         'runAt', 'schedule', 'secret_env', 'secretEnv', 'session_id', 'sessionId', 'session_key',
