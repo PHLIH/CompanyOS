@@ -6,7 +6,7 @@ import type {
   TokenCounts,
   UpstreamDescriptor,
 } from '../domain';
-import { GatewayResolutionError } from '../errors';
+import { GatewayResolutionError, resolutionErrorStatus } from '../errors';
 import type { FetchImpl } from '../http';
 import { upstreamHeaders } from '../http/call-upstream';
 import { trimTrailingSlash } from '../transports/ai-sdk/model';
@@ -226,7 +226,7 @@ async function resolve(run: Run, prefetched: AdmitResult | null): Promise<Upstre
     candidates = answered ?? (await run.hooks.resolveUpstream(run.principal, run.model));
   } catch (error) {
     if (error instanceof GatewayResolutionError) {
-      return { status: 400, code: error.code, message: error.message, suggestion: error.suggestion };
+      return { status: resolutionErrorStatus(error.code), code: error.code, message: error.message, suggestion: error.suggestion };
     }
     run.logger.error(`[gateway] ${run.id}: audio resolution unavailable — ${error instanceof Error ? error.message : String(error)}`);
     return { status: 502, code: 'routing_unavailable', message: 'Model routing is unavailable', suggestion: 'Retry the request.' };

@@ -22254,6 +22254,72 @@
     "failedToast": "No se pudo actualizar este ajuste",
     "shareDisclosure": "Los propietarios y administradores del espacio de trabajo pueden abrir cualquier sesión de este espacio de trabajo, elijas lo que elijas aquí."
   },
+  "dataBoundary": {
+    "label": "Límite de datos de la UE",
+    "description": "Mantiene los datos de este workspace en la UE. Las funciones que envían datos fuera de la UE se desactivan.",
+    "noPermissionDescription": "Mantiene los datos de este workspace en la UE. Solo los propietarios y administradores del workspace pueden cambiarlo.",
+    "enableTitle": "¿Activar el límite de datos de la UE?",
+    "enableDescription": "Los modelos de Kortix, los inicios de sesión de Claude y ChatGPT, los conectores de Composio y Pipedream, los canales, la búsqueda web y las notificaciones push se desactivan para todos en este workspace. Los modelos solo funcionan con tus propias claves para un endpoint de la UE.",
+    "enableConfirm": "Activar",
+    "disableTitle": "¿Desactivar el límite de datos de la UE?",
+    "disableDescription": "Todas las funciones vuelven a funcionar, y el trabajo nuevo en este workspace puede enviar datos fuera de la UE.",
+    "disableConfirm": "Desactivar",
+    "enabledToast": "Límite de datos de la UE activado",
+    "disabledToast": "Límite de datos de la UE desactivado",
+    "failedToast": "No se pudo cambiar el límite de datos de la UE",
+    "loadErrorTitle": "No se pudo cargar el límite de datos de la UE",
+    "retry": "Intentar de nuevo",
+    "partsTitle": "Ubicación de los datos",
+    "incomplete": "{count, plural, one {# parte sigue} other {# partes siguen}} fuera de la UE.",
+    "blockersTitle": "Quita esto primero",
+    "states": {
+      "in_eu": "En la UE",
+      "blocked": "Desactivado",
+      "open": "Fuera de la UE"
+    },
+    "parts": {
+      "hosting": {
+        "name": "Servidores y almacenamiento de Kortix",
+        "in_eu": "Funcionan en la UE.",
+        "open": "Funcionan fuera de la UE en esta instalación."
+      },
+      "workspace_config": {
+        "name": "Configuración del workspace",
+        "in_eu": "Guardada en la UE.",
+        "open": "Guardada en un repositorio de GitHub en Estados Unidos."
+      },
+      "sandboxes": {
+        "name": "Sandboxes y archivos",
+        "in_eu": "Cada sandbox funciona en la UE.",
+        "open": "Los sandboxes pueden funcionar en Estados Unidos."
+      },
+      "models": {
+        "name": "Modelos de IA",
+        "blocked": "Solo funcionan tus propias claves para un endpoint de la UE, como Amazon Bedrock en una región de la UE.",
+        "open": "Los modelos de Kortix y los inicios de sesión de Claude y ChatGPT usan proveedores en Estados Unidos."
+      },
+      "connectors": {
+        "name": "Conectores de Composio y Pipedream",
+        "blocked": "Los conectores de Google siguen funcionando.",
+        "open": "Funcionan en Estados Unidos."
+      },
+      "channels": {
+        "name": "Canales",
+        "blocked": "Slack, Microsoft Teams, Telegram, Discord y correo electrónico.",
+        "open": "Slack, Microsoft Teams, Telegram, Discord y el correo electrónico funcionan en Estados Unidos."
+      },
+      "web_search": {
+        "name": "Búsqueda web",
+        "blocked": "Los agentes no pueden usar la búsqueda web ni el lector de páginas integrados.",
+        "open": "Funciona a través de servicios en Estados Unidos."
+      },
+      "push_notifications": {
+        "name": "Notificaciones push",
+        "blocked": "Las notificaciones por correo y en la app siguen llegando.",
+        "open": "Se envían a través de servicios en Estados Unidos."
+      }
+    }
+  },
   "agentPrincipals": {
     "title": "Qué puede hacer este agente",
     "description": "Las personas que pueden ejecutar este agente actúan con estos permisos.",

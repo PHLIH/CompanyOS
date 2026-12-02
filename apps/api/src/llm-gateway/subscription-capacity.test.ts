@@ -1,6 +1,10 @@
 import { expect, mock, test } from 'bun:test';
 const secrets = await import('../secrets/account-resource');
 mock.module('../secrets/account-resource',()=>({...secrets,readAccountSecret:()=> 'synthetic-token'}));
+// The EU data boundary: a stored login sends its token to a US provider on every read.
+let boundary: 'eu' | null = null;
+const boundaryCore = await import('../accounts/data-boundary-core');
+mock.module('../accounts/data-boundary-core', () => ({ ...boundaryCore, accountDataBoundary: async () => boundary }));
 const { selectTriggerCapacityModel } = await import('../projects/lib/trigger-capacity');
 const { readSubscriptionCapacity } = await import('./subscription-usage');
 const row: Parameters<typeof readSubscriptionCapacity>[0] = {secretId:'synthetic',accountId:'synthetic-account',projectId:'synthetic-project',providerId:'claude-agent',valueEnc:'synthetic',createdBy:'synthetic-user',updatedAt:new Date(),usageCheckedAt:new Date(),providerAccount:{email:'test@example.test',plan:'max',checked_at:new Date().toISOString()},usage:{limited:true,observed_at:new Date(Date.now()-120000).toISOString(),source:'response',windows:[{id:'weekly',window_minutes:10080,used_percent:100,resets_at:new Date(Date.now()+3600000).toISOString()}]}};
@@ -85,5 +89,19 @@ test('unknown raw provider scopes hold before parsing, including healthy and mal
    expect(snapshot).toBeNull();
    expect(() => selectTriggerCapacityModel({ model: 'claude-agent/opus', fallbacks: ['codex/gpt-6.1-sol'], snapshots: [snapshot], available: ['codex/gpt-6.1-sol'], now: Date.now() })).toThrow('invalid');
   }
+ }
+});
+
+test('inside the EU data boundary a stored login is never sent to the provider: capacity and usage reads are refused', async () => {
+ const { refreshSubscriptionUsage } = await import('./subscription-usage');
+ boundary = 'eu';
+ let calls = 0;
+ const fetchImpl = async () => { calls++; return Response.json({}); };
+ try {
+  await expect(readSubscriptionCapacity(row, fetchImpl)).rejects.toMatchObject({ body: { code: 'data_boundary', feature: 'subscription_login' } });
+  await expect(refreshSubscriptionUsage({ ...row, usageCheckedAt: null }, fetchImpl)).rejects.toMatchObject({ body: { code: 'data_boundary', feature: 'subscription_login' } });
+  expect(calls).toBe(0);
+ } finally {
+  boundary = null;
  }
 });

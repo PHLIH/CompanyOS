@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1878,
-  "aliases": 734,
+  "count": 1882,
+  "aliases": 736,
   "routes": [
     {
       "method": "GET",
@@ -543,6 +543,16 @@
       "method": "GET",
       "path": "/v1/accounts/:workspaceId/capture/timeline/items",
       "aliasOf": "/v1/workspaces/:workspaceId/capture/timeline/items"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/accounts/:workspaceId/data-boundary",
+      "aliasOf": "/v1/workspaces/:workspaceId/data-boundary"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/accounts/:workspaceId/data-boundary",
+      "aliasOf": "/v1/workspaces/:workspaceId/data-boundary"
     },
     {
       "method": "GET",
@@ -6580,6 +6590,14 @@
     {
       "method": "PUT",
       "path": "/v1/workspaces/:workspaceId/custom-providers/:providerId"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/data-boundary"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/workspaces/:workspaceId/data-boundary"
     },
     {
       "method": "PUT",

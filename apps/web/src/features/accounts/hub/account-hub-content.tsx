@@ -59,6 +59,7 @@ import { ManagedGitNotice } from '@kortix/ui/access/iam/managed-git-notice';
 import { MemberAccessPanel } from '@/components/iam/member-access-panel';
 import { MfaRequiredCard } from '@/components/iam/mfa-required-card';
 import { SessionOversightCard } from '@kortix/ui/access/iam/session-oversight-card';
+import { DataBoundaryCard } from '@kortix/ui/access/iam/data-boundary-card';
 import { OAuthAppsCard } from '@/components/iam/oauth-apps-card';
 import { RolesTab } from '@/components/iam/roles-tab';
 import { ScimCard } from '@/components/iam/scim-card';
@@ -706,6 +707,10 @@ export function AccountHubContent({
                 <AccountSessionsPanel accountId={account.account_id} canManage={canWriteAccount} />
               </div>
               <KeyRulesCard accountId={account.account_id} canManage={canWriteAccount} />
+              {/* Where the workspace's data lives, and the switch that keeps
+                  it in the EU. The API decides every state and refusal
+                  (accounts/data-boundary.ts); see `data-boundary-card.tsx`. */}
+              <DataBoundaryCard accountId={account.account_id} />
             </div>
           ) : null}
           {/* section-panes:end — source tests slice the panes up to here. */}

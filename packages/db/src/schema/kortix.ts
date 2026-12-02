@@ -245,10 +245,17 @@ export const accounts = kortixSchema.table(
    *  API owns every URL here (uploads go through
    *  `POST /accounts/:id/branding/assets/:kind`); clients never write one. */
   branding: jsonb('branding').default({}).notNull().$type<AccountBrandingRecord>(),
+  /** Data boundary: `'eu'` keeps the account's work inside the EU. Every
+   *  feature that would send its data to a service outside the EU is refused
+   *  (`apps/api/src/accounts/data-boundary.ts`). NULL = no boundary.
+   *  `PATCH /accounts/:id/data-boundary`. Not mirrored in `kortix.workspaces`
+   *  until Release 2. */
+  dataBoundary: text('data_boundary').$type<'eu'>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
+    check('accounts_data_boundary_check', sql`${table.dataBoundary} IS NULL OR ${table.dataBoundary} = 'eu'`),
     // Serves GET /v1/admin/api/accounts (the admin console's default,
     // unfiltered accounts list): `ORDER BY created_at DESC LIMIT $page_size`.
     // Without this index `accounts` had only its primary key, so Postgres

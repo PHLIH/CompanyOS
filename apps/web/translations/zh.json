@@ -22254,6 +22254,72 @@
     "failedToast": "无法更新此设置",
     "shareDisclosure": "无论你在这里如何选择，工作区所有者和管理员都可以打开此工作区中的所有会话。"
   },
+  "dataBoundary": {
+    "label": "欧盟数据边界",
+    "description": "将此工作区的数据保留在欧盟内。会把数据发送到欧盟以外的功能将被关闭。",
+    "noPermissionDescription": "将此工作区的数据保留在欧盟内。只有工作区所有者和管理员可以更改此设置。",
+    "enableTitle": "开启欧盟数据边界？",
+    "enableDescription": "此工作区中所有人的 Kortix 模型、Claude 和 ChatGPT 登录、Composio 和 Pipedream 连接器、频道、网页搜索和推送通知都将关闭。模型只能使用你自己的欧盟端点密钥。",
+    "enableConfirm": "开启",
+    "disableTitle": "关闭欧盟数据边界？",
+    "disableDescription": "所有功能恢复可用，此工作区中的新工作可能会把数据发送到欧盟以外。",
+    "disableConfirm": "关闭",
+    "enabledToast": "欧盟数据边界已开启",
+    "disabledToast": "欧盟数据边界已关闭",
+    "failedToast": "无法更改欧盟数据边界",
+    "loadErrorTitle": "无法加载欧盟数据边界",
+    "retry": "重试",
+    "partsTitle": "数据位置",
+    "incomplete": "{count, plural, other {仍有 # 项在欧盟以外。}}",
+    "blockersTitle": "请先移除这些",
+    "states": {
+      "in_eu": "在欧盟内",
+      "blocked": "已关闭",
+      "open": "在欧盟以外"
+    },
+    "parts": {
+      "hosting": {
+        "name": "Kortix 服务器和存储",
+        "in_eu": "在欧盟内运行。",
+        "open": "在此部署中于欧盟以外运行。"
+      },
+      "workspace_config": {
+        "name": "工作区配置",
+        "in_eu": "存储在欧盟内。",
+        "open": "存储在美国的 GitHub 仓库中。"
+      },
+      "sandboxes": {
+        "name": "沙箱和文件",
+        "in_eu": "每个沙箱都在欧盟内运行。",
+        "open": "沙箱可能在美国运行。"
+      },
+      "models": {
+        "name": "AI 模型",
+        "blocked": "只能使用你自己的欧盟端点密钥，例如欧盟区域的 Amazon Bedrock。",
+        "open": "Kortix 模型以及 Claude 和 ChatGPT 登录使用美国的提供商。"
+      },
+      "connectors": {
+        "name": "Composio 和 Pipedream 连接器",
+        "blocked": "Google 连接器仍可使用。",
+        "open": "在美国运行。"
+      },
+      "channels": {
+        "name": "频道",
+        "blocked": "Slack、Microsoft Teams、Telegram、Discord 和电子邮件。",
+        "open": "Slack、Microsoft Teams、Telegram、Discord 和电子邮件在美国运行。"
+      },
+      "web_search": {
+        "name": "网页搜索",
+        "blocked": "智能体无法使用内置的网页搜索和网页读取。",
+        "open": "通过美国的服务运行。"
+      },
+      "push_notifications": {
+        "name": "推送通知",
+        "blocked": "电子邮件和应用内通知仍会送达。",
+        "open": "通过美国的服务发送。"
+      }
+    }
+  },
   "agentPrincipals": {
     "title": "此智能体可以做什么",
     "description": "可以运行此智能体的人，都以这些权限行事。",

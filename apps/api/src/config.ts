@@ -742,6 +742,11 @@ const envSchema = z.object({
   // its new Files and sessions in KORTIX_PLATINUM_US_REGION. Off by default;
   // dev sets it (deploy-dev.yml). Inert while KORTIX_PLATINUM_US_REGION is unset.
   KORTIX_PLATINUM_US_REGION_DEFAULT: optBoolFalse,
+  // True once this deployment's API servers, database and file storage all run
+  // inside the EU. Read only by the EU data boundary status
+  // (accounts/data-boundary.ts): false shows "Kortix hosting" as an open part.
+  // Kortix cloud sets it after the Frankfurt move; an EU self-host may set it.
+  KORTIX_HOSTING_IN_EU: optBoolFalse,
   // The fresh-session Git fast path: KORTIX_SESSION_FRESH and the base-tip +
   // scaffold-delta hint (inline or remote bundle). Default ON;
   // `false` restores the pre-2026-08-27 create-time contract. The daemon side
@@ -1722,6 +1727,7 @@ export const config = {
   KORTIX_WORKSPACE_VOLUMES: env.KORTIX_WORKSPACE_VOLUMES,
   KORTIX_CONFIG_VOLUMES: env.KORTIX_CONFIG_VOLUMES,
   KORTIX_PLATINUM_US_REGION_DEFAULT: env.KORTIX_PLATINUM_US_REGION_DEFAULT,
+  KORTIX_HOSTING_IN_EU: env.KORTIX_HOSTING_IN_EU,
   KORTIX_PROJECT_SNAPSHOT_MODE: env.KORTIX_PROJECT_SNAPSHOT_MODE,
   KORTIX_GIT_OBJECT_STORE: env.KORTIX_GIT_OBJECT_STORE,
   KORTIX_PROJECT_SNAPSHOT_S3_BUCKET: env.KORTIX_PROJECT_SNAPSHOT_S3_BUCKET,

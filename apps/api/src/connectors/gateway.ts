@@ -199,6 +199,13 @@ export interface GatewayDeps {
     | 'computer_unpaired'
   >;
   /**
+   * The EU data boundary (accounts/data-boundary.ts): the refusal sentence
+   * when the account keeps its data in the EU, else null. Composio and
+   * Pipedream run in the United States, so their calls are denied. Optional:
+   * absent = no boundary.
+   */
+  connectorDataBoundaryRefusal?(accountId: string): Promise<string | null>;
+  /**
    * v2 X7: the retired `computer` call argument named a machine. Resolves it
    * (an account label or the machine's tunnel id) to one of the caller's
    * reachable computer accounts on `slug`. `not_computer` when `slug` is not a
@@ -1056,6 +1063,15 @@ export async function handleCall(deps: GatewayDeps, input: CallInput): Promise<C
     const { reason, message } = channelRefusal;
     await audit(deps, input, connector, 'denied', action.risk, { reason, message });
     return { status: 'denied', reason, message };
+  }
+
+  const boundaryRefusal =
+    connector.provider === 'composio' || connector.provider === 'pipedream'
+      ? await deps.connectorDataBoundaryRefusal?.(input.accountId)
+      : null;
+  if (boundaryRefusal) {
+    await audit(deps, input, connector, 'denied', action.risk, { reason: 'data_boundary' });
+    return { status: 'denied', reason: 'data_boundary', message: boundaryRefusal };
   }
 
   const emailExecution = await resolveEmailExecutionContext(deps, input, connector, resolved.slug);

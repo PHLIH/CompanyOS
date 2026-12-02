@@ -38,6 +38,7 @@ import { CLAUDE_ACCOUNT, countUsableClaudeAccounts, deleteOwnClaudeAccounts } fr
 import { checkNamedConnection } from '../../secrets/provider-accounts';
 import { captureProductEvent } from '../../shared/product-analytics';
 import { analyticsSource } from '../../middleware/analytics-source';
+import { accountDataBoundary, dataBoundaryRefusal } from '../../accounts/data-boundary';
 
 const Params = z.object({ workspaceId: z.string() });
 
@@ -114,6 +115,18 @@ async function caller(c: ProjectContext, projectId: string): Promise<Caller | Re
   return { accountId: loaded.row.accountId, userId: loaded.userId, projectId };
 }
 
+/**
+ * A sign-in sends the account's model traffic to Anthropic (United States):
+ * refused while the account keeps its data in the EU (accounts/data-boundary.ts).
+ */
+async function writeCaller(c: ProjectContext, projectId: string): Promise<Caller | Refusal> {
+  const who = await caller(c, projectId);
+  if ('body' in who) return who;
+  if (!(await accountDataBoundary(who.accountId))) return who;
+  const refusal = dataBoundaryRefusal('subscription_login');
+  return { body: { ...refusal, message: refusal.error }, status: 403 };
+}
+
 async function status(who: Caller) {
   const accounts = await countUsableClaudeAccounts(who.accountId, who.projectId, who.userId);
   return { connected: accounts > 0, accounts };
@@ -174,7 +187,7 @@ export function registerClaudeSubscriptionRoutes(): void {
     async (c) => {
       const { workspaceId: projectId } = c.req.valid('param');
       const body = c.req.valid('json');
-      const who = await caller(c, projectId);
+      const who = await writeCaller(c, projectId);
       if ('body' in who) return c.json(who.body, who.status);
       const target = await accountTarget(c, who, body);
       if ('body' in target) return c.json(target.body, target.status);
@@ -204,7 +217,7 @@ export function registerClaudeSubscriptionRoutes(): void {
     async (c) => {
       const { workspaceId: projectId } = c.req.valid('param');
       const body = c.req.valid('json');
-      const who = await caller(c, projectId);
+      const who = await writeCaller(c, projectId);
       if ('body' in who) return c.json(who.body, who.status);
       let secretId: string | null;
       try {
@@ -242,7 +255,7 @@ export function registerClaudeSubscriptionRoutes(): void {
       const { workspaceId: projectId } = c.req.valid('param');
       const body = c.req.valid('json');
       const token = body.token.trim();
-      const who = await caller(c, projectId);
+      const who = await writeCaller(c, projectId);
       if ('body' in who) return c.json(who.body, who.status);
       if (!CLAUDE_TOKEN_PATTERN.test(token)) {
         return c.json(

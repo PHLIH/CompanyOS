@@ -33,6 +33,7 @@
     "./access/access/principal-picker": "./src/access/access/principal-picker.tsx",
     "./access/access/workspace-role-dialog": "./src/access/access/workspace-role-dialog.tsx",
     "./access/iam/add-github-account-dialog": "./src/access/iam/add-github-account-dialog.tsx",
+    "./access/iam/data-boundary-card": "./src/access/iam/data-boundary-card.tsx",
     "./access/iam/managed-git-notice": "./src/access/iam/managed-git-notice.tsx",
     "./access/iam/session-oversight-card": "./src/access/iam/session-oversight-card.tsx",
     "./access/sharing-picker": "./src/access/sharing-picker.tsx",
@@ -627,6 +628,10 @@
       "./access/iam/add-github-account-dialog": {
         "types": "./dist/access/iam/add-github-account-dialog.d.ts",
         "import": "./dist/access/iam/add-github-account-dialog.js"
+      },
+      "./access/iam/data-boundary-card": {
+        "types": "./dist/access/iam/data-boundary-card.d.ts",
+        "import": "./dist/access/iam/data-boundary-card.js"
       },
       "./access/iam/managed-git-notice": {
         "types": "./dist/access/iam/managed-git-notice.d.ts",

@@ -1,6 +1,6 @@
 {
-  "id": "4fcdbad8-5de6-4052-8d3b-1c37d526cfc4",
-  "prevId": "94eb409b-368d-4787-a567-8f1ba183567f",
+  "id": "dbc40ed6-71c4-4c1f-b444-49063f3b345c",
+  "prevId": "ef6d207a-b3f5-4fa9-a2fd-242e5dff26ff",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2725,6 +2725,12 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
+        "data_boundary": {
+          "name": "data_boundary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2761,7 +2767,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "accounts_data_boundary_check": {
+          "name": "accounts_data_boundary_check",
+          "value": "\"kortix\".\"accounts\".\"data_boundary\" IS NULL OR \"kortix\".\"accounts\".\"data_boundary\" = 'eu'"
+        }
+      },
       "isRLSEnabled": false
     },
     "kortix.app_access_grants": {

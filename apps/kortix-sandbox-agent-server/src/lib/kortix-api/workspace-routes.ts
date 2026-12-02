@@ -22,6 +22,7 @@ const WORKSPACE_ACCOUNT_FAMILIES: ReadonlySet<string> = new Set([
   'automations',
   'branding',
   'capture',
+  'data-boundary',
   'dpa',
   'iam',
   'invites',

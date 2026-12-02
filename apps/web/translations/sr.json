@@ -22254,6 +22254,72 @@
     "failedToast": "Подешавање није могло да се ажурира",
     "shareDisclosure": "Власници и администратори радног простора могу да отворе сваку сесију у овом радном простору, без обзира на избор овде."
   },
+  "dataBoundary": {
+    "label": "Граница података ЕУ",
+    "description": "Држи податке овог workspace-а у ЕУ. Функције које шаљу податке ван ЕУ су искључене.",
+    "noPermissionDescription": "Држи податке овог workspace-а у ЕУ. Само власници и админи workspace-а могу то да промене.",
+    "enableTitle": "Укључити границу података ЕУ?",
+    "enableDescription": "Kortix модели, Claude и ChatGPT пријаве, Composio и Pipedream конектори, канали, претрага веба и push обавештења се искључују за све у овом workspace-у. Модели раде само са вашим кључевима за ЕУ endpoint.",
+    "enableConfirm": "Укључи",
+    "disableTitle": "Искључити границу података ЕУ?",
+    "disableDescription": "Све функције поново раде, а нови рад у овом workspace-у може да шаље податке ван ЕУ.",
+    "disableConfirm": "Искључи",
+    "enabledToast": "Граница података ЕУ је укључена",
+    "disabledToast": "Граница података ЕУ је искључена",
+    "failedToast": "Граница података ЕУ није могла да се промени",
+    "loadErrorTitle": "Граница података ЕУ није могла да се учита",
+    "retry": "Покушај поново",
+    "partsTitle": "Локације података",
+    "incomplete": "{count, plural, one {# део је још} few {# дела су још} other {# делова је још}} ван ЕУ.",
+    "blockersTitle": "Прво уклоните ово",
+    "states": {
+      "in_eu": "У ЕУ",
+      "blocked": "Искључено",
+      "open": "Ван ЕУ"
+    },
+    "parts": {
+      "hosting": {
+        "name": "Kortix сервери и складиште",
+        "in_eu": "Раде у ЕУ.",
+        "open": "На овој инсталацији раде ван ЕУ."
+      },
+      "workspace_config": {
+        "name": "Конфигурација workspace-а",
+        "in_eu": "Чува се у ЕУ.",
+        "open": "Чува се у GitHub репозиторијуму у САД."
+      },
+      "sandboxes": {
+        "name": "Sandbox-ови и фајлови",
+        "in_eu": "Сваки sandbox ради у ЕУ.",
+        "open": "Sandbox-ови могу да раде у САД."
+      },
+      "models": {
+        "name": "AI модели",
+        "blocked": "Раде само ваши кључеви за ЕУ endpoint, нпр. Amazon Bedrock у ЕУ региону.",
+        "open": "Kortix модели и Claude и ChatGPT пријаве користе провајдере у САД."
+      },
+      "connectors": {
+        "name": "Composio и Pipedream конектори",
+        "blocked": "Google конектори и даље раде.",
+        "open": "Раде у САД."
+      },
+      "channels": {
+        "name": "Канали",
+        "blocked": "Slack, Microsoft Teams, Telegram, Discord и имејл.",
+        "open": "Slack, Microsoft Teams, Telegram, Discord и имејл раде у САД."
+      },
+      "web_search": {
+        "name": "Претрага веба",
+        "blocked": "Агенти не могу да користе уграђену претрагу веба и читач страница.",
+        "open": "Ради преко сервиса у САД."
+      },
+      "push_notifications": {
+        "name": "Push обавештења",
+        "blocked": "Имејл и обавештења у апликацији и даље стижу.",
+        "open": "Шаљу се преко сервиса у САД."
+      }
+    }
+  },
   "agentPrincipals": {
     "title": "Шта овај агент може да ради",
     "description": "Људи који смеју да покрећу овог агента делују са овим дозволама.",

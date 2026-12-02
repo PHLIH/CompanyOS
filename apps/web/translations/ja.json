@@ -22254,6 +22254,72 @@
     "failedToast": "この設定を更新できませんでした",
     "shareDisclosure": "ここでの選択にかかわらず、ワークスペースのオーナーと管理者はこのワークスペースのすべてのセッションを開けます。"
   },
+  "dataBoundary": {
+    "label": "EUデータ境界",
+    "description": "このワークスペースのデータをEU内に保ちます。EU外にデータを送る機能はオフになります。",
+    "noPermissionDescription": "このワークスペースのデータをEU内に保ちます。変更できるのはワークスペースのオーナーと管理者だけです。",
+    "enableTitle": "EUデータ境界をオンにしますか？",
+    "enableDescription": "Kortixモデル、ClaudeとChatGPTのログイン、ComposioとPipedreamのコネクタ、チャンネル、ウェブ検索、プッシュ通知が、このワークスペースの全員に対してオフになります。モデルはEUのエンドポイント用の自分のキーでのみ使えます。",
+    "enableConfirm": "オンにする",
+    "disableTitle": "EUデータ境界をオフにしますか？",
+    "disableDescription": "すべての機能が再び使えるようになり、このワークスペースの新しい作業がEU外にデータを送る可能性があります。",
+    "disableConfirm": "オフにする",
+    "enabledToast": "EUデータ境界をオンにしました",
+    "disabledToast": "EUデータ境界をオフにしました",
+    "failedToast": "EUデータ境界を変更できませんでした",
+    "loadErrorTitle": "EUデータ境界を読み込めませんでした",
+    "retry": "再試行",
+    "partsTitle": "データの保存場所",
+    "incomplete": "{count, plural, other {# 件の項目がまだEU外にあります。}}",
+    "blockersTitle": "先に削除するもの",
+    "states": {
+      "in_eu": "EU内",
+      "blocked": "オフ",
+      "open": "EU外"
+    },
+    "parts": {
+      "hosting": {
+        "name": "Kortixのサーバーとストレージ",
+        "in_eu": "EU内で稼働しています。",
+        "open": "このデプロイではEU外で稼働しています。"
+      },
+      "workspace_config": {
+        "name": "ワークスペースの設定",
+        "in_eu": "EU内に保存されています。",
+        "open": "米国のGitHubリポジトリに保存されています。"
+      },
+      "sandboxes": {
+        "name": "サンドボックスとファイル",
+        "in_eu": "すべてのサンドボックスがEU内で稼働します。",
+        "open": "サンドボックスは米国で稼働することがあります。"
+      },
+      "models": {
+        "name": "AIモデル",
+        "blocked": "EUのエンドポイント用の自分のキーだけが使えます（EUリージョンのAmazon Bedrockなど）。",
+        "open": "KortixモデルとClaude・ChatGPTのログインは米国のプロバイダーを使います。"
+      },
+      "connectors": {
+        "name": "ComposioとPipedreamのコネクタ",
+        "blocked": "Googleコネクタは引き続き使えます。",
+        "open": "米国で稼働します。"
+      },
+      "channels": {
+        "name": "チャンネル",
+        "blocked": "Slack、Microsoft Teams、Telegram、Discord、メール。",
+        "open": "Slack、Microsoft Teams、Telegram、Discord、メールは米国で稼働します。"
+      },
+      "web_search": {
+        "name": "ウェブ検索",
+        "blocked": "エージェントは組み込みのウェブ検索とページ読み取りを使えません。",
+        "open": "米国のサービスを経由します。"
+      },
+      "push_notifications": {
+        "name": "プッシュ通知",
+        "blocked": "メールとアプリ内の通知は引き続き届きます。",
+        "open": "米国のサービスを経由して送信されます。"
+      }
+    }
+  },
   "agentPrincipals": {
     "title": "このエージェントができること",
     "description": "このエージェントを実行できる人は、これらの権限で行動します。",

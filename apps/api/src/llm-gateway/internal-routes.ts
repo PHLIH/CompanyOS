@@ -30,6 +30,8 @@ import { claudeCredentialsForGateway, markClaudeAccountForbidden, markClaudeAcco
 import { refreshRefusedOpencodeLogin } from './credentials/opencode-console';
 import { codexDescriptor } from './resolution/descriptors';
 import { resolveGatewayRoute } from './routing';
+import { accountDataBoundary } from '../accounts/data-boundary-core';
+import { dataBoundaryResolutionError } from './data-boundary';
 
 // HTTP control plane for the OUT-OF-PROCESS gateway pod. Every handler is a thin
 // wrapper over the shared in-process hooks in ./hooks — the standalone service
@@ -193,10 +195,18 @@ export function createInternalGatewayRoutes() {
       principal: z.object({
         accountId: z.string().uuid(), projectId: z.string().uuid().optional(), userId: z.string().uuid(),
         sessionId: z.string().nullish(), keyId: z.string().optional(), personalUserId: z.string().uuid().nullish(),
+        dataBoundary: z.literal('eu').optional(),
       }),
       model: z.string().max(200).nullish(),
     }).safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'Invalid Claude credential request' }, 400);
+    // Claude Code calls Anthropic in the United States: never for an EU-boundary
+    // account. Also read fresh: the gate must not depend on the gateway pod's
+    // version carrying the principal field.
+    if (parsed.data.principal.dataBoundary || await accountDataBoundary(parsed.data.principal.accountId)) {
+      const refusal = dataBoundaryResolutionError('subscription_login');
+      return c.json({ error: { status: 403, code: refusal.code, message: refusal.message, suggestion: refusal.suggestion } });
+    }
     return c.json(await claudeCredentialsForGateway(parsed.data.principal, parsed.data.model ?? null));
   });
 
@@ -315,7 +325,7 @@ export function createInternalGatewayRoutes() {
     const full = gatewayModelCatalog(p.projectId);
     const unavailable = unavailableCatalog(full, gatewayModelCatalog(undefined, {
       freeManagedOnly: !!p.freeModelsOnly,
-    }));
+    }), p.dataBoundary === 'eu');
     return c.json({ models: Object.fromEntries(Object.entries(full).map(([id, model]) => [
       id, { ...model, availability: unavailable[id]?.availability ?? 'available' },
     ])) });

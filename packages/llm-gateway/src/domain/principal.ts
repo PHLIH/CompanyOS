@@ -21,6 +21,13 @@ export interface AuthedPrincipal {
   // with internal billing on). The served catalog still includes BYOK/Codex
   // project models so users can connect their own provider.
   freeModelsOnly?: boolean;
+  // The account's data boundary (accounts.data_boundary,
+  // apps/api/src/accounts/data-boundary.ts): 'eu' keeps its data inside the EU;
+  // null = read, none. Attached at authentication like `freeModelsOnly`, which
+  // 'eu' also sets: no Kortix-managed model serves such an account, only its
+  // own keys for an EU endpoint (Amazon Bedrock in an `eu-*` region). Absent =
+  // not read (a principal built outside authentication): resolution reads it.
+  dataBoundary?: 'eu' | null;
   // The account/agent-configured default model this principal's session should use
   // when it asks for the synthetic `auto` model — a concrete gateway wire model
   // (e.g. 'glm-5.3-flash', 'anthropic/claude-sonnet-4.6'), never `auto`. Resolved once at

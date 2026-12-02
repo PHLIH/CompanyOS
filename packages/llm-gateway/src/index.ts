@@ -55,6 +55,7 @@ export {
   TimeoutError,
   UpstreamHttpError,
   looksLikeTerminalAuthFailure,
+  resolutionErrorStatus,
 } from './errors';
 export type { NoUpstreamReasonCode, UpstreamErrorKind } from './errors';
 
