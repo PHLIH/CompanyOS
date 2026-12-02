@@ -14,7 +14,7 @@ import { rowTotalSpendSql, totalSpendSql, totalSpendWhereSql } from '../shared/l
 import { formatUsdAsCredits } from '@kortix/shared';
 
 export type Period = 'day' | 'week' | 'month';
-export type BudgetScope = 'project' | 'member' | 'agent' | 'group';
+type BudgetScope = 'project' | 'member' | 'agent' | 'group';
 
 /**
  * The order the gate checks budgets in, narrowest first (KRTX-1843): an agent
@@ -26,7 +26,7 @@ export type BudgetScope = 'project' | 'member' | 'agent' | 'group';
 const SCOPE_RANK: Record<BudgetScope, number> = { agent: 0, member: 1, group: 2, project: 3 };
 
 /** The subject columns of a gateway_budgets row: who it caps. */
-export interface BudgetSubject {
+interface BudgetSubject {
   scope: string;
   subjectUserId: string | null;
   subjectAgentName?: string | null;
@@ -145,22 +145,18 @@ export async function budgetSpends(
       budget,
     };
   });
-  const agentIndexes = windows.flatMap((w, i) => (w.budget.scope === 'agent' ? [i] : []));
-  const actorWindows = windows.filter((w) => w.budget.scope !== 'agent');
-  const spent = new Map<number, number>();
-  if (agentIndexes.length > 0) {
-    const agent = await agentSpends(projectId, agentIndexes.map((i) => windows[i]!));
-    agentIndexes.forEach((index, n) => spent.set(index, agent[n] ?? 0));
-  }
-  if (actorWindows.length > 0) {
-    const actor = await actorSpends(projectId, actorWindows);
-    let n = 0;
-    windows.forEach((w, index) => {
-      if (w.budget.scope !== 'agent') spent.set(index, actor[n++] ?? 0);
-    });
-  }
-  return windows.map((w, i) => ({
-    spentUsd: spent.get(i) ?? 0,
+  // Agent budgets read the log rows (gateway_spend_daily has no agent
+  // dimension); the others read the running total. Each list keeps input order.
+  const agentSpent = windows.some((w) => w.budget.scope === 'agent')
+    ? await agentSpends(projectId, windows.filter((w) => w.budget.scope === 'agent'))
+    : [];
+  const actorSpent = windows.some((w) => w.budget.scope !== 'agent')
+    ? await actorSpends(projectId, windows.filter((w) => w.budget.scope !== 'agent'))
+    : [];
+  let agentAt = 0;
+  let actorAt = 0;
+  return windows.map((w) => ({
+    spentUsd: (w.budget.scope === 'agent' ? agentSpent[agentAt++] : actorSpent[actorAt++]) ?? 0,
     periodStart: w.periodStart,
     resetsAt: w.resetsAt,
   }));
@@ -202,7 +198,7 @@ async function agentSpends(projectId: string, windows: SpendWindow[]): Promise<n
         sessionsOf(sql`in (${sql.join(names.map((name) => sql`${name}`), sql`, `)})`),
       ),
     );
-  return windows.map((_, i) => Number((row as Record<string, unknown> | undefined)?.[`b${i}`] ?? 0));
+  return windows.map((_, i) => Number(row?.[`b${i}`] ?? 0));
 }
 
 /** The spend of each project, member and group budget, in one statement. */
