@@ -2040,6 +2040,25 @@ describe('one-call admission (hooks.admit)', () => {
     expect(usage.at(-1)?.billingHoldUsd).toBe(0.01);
   });
 
+  // KRTX-1843: the API releases exactly the budget entry its admission recorded.
+  test("the settlement's usage event carries the admission's budget entry back to the host", async () => {
+    const usage: UsageEvent[] = [];
+    const response = await handleChatCompletions({
+      hooks: {
+        ...hooks(usage, []),
+        admit: async () => ({
+          admission: { ok: true, principal: { ...principal, budgetReservationId: 'entry-1' } },
+          route: { policyId: 'route', primaryModel: 'primary-model', fallbackModels: [] },
+          upstream: [primary],
+        }),
+      },
+      logger,
+      fetchImpl: async () => new Response(JSON.stringify({ choices: [], usage: { prompt_tokens: 3, completion_tokens: 2 } }), { status: 200, headers: { 'content-type': 'application/json' } }),
+    }, { authorization: 'Bearer token', rawBody: JSON.stringify({ model: 'requested-model', messages: [{ role: 'user', content: 'hi' }] }) });
+    expect(response.status).toBe(200);
+    expect(usage.at(-1)?.budgetReservationId).toBe('entry-1');
+  });
+
   test("the host's admission steps land in the trace with the gateway<->API network share", async () => {
     const traces: GatewayTrace[] = [];
     const response = await handleChatCompletions({

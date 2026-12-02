@@ -155,6 +155,7 @@ export function createSettlement(input: SettlementInput, current: () => Settleme
         streaming,
         requestId: id,
         ...(principal.billingHold ? { billingHoldUsd: principal.billingHold.amountUsd } : {}),
+        budgetReservationId: principal.budgetReservationId,
         ...(estimated ? { usageEstimated: true } : {}),
       });
     }

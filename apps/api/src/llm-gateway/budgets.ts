@@ -64,6 +64,11 @@ export interface BudgetCheckResult {
   warnings?: string[];
   /** Budgets at or past 80% this period, for the budget alerts. */
   crossings?: BudgetCrossing[];
+  /**
+   * The in-flight entry an admitted 'block' check recorded. Its settlement
+   * passes it to `releaseBudgetReservation` to release exactly this entry.
+   */
+  reservationId?: string;
 }
 
 /** The start of a budget's current period: UTC midnight, the Monday of a week, the 1st of a month. */
@@ -377,12 +382,15 @@ export async function settleGatewaySpendDay(): Promise<boolean> {
 // agent budget the entries of the sessions that run the agent now. A user can
 // join a group, and a release can repoint a session to another agent, while a
 // request runs; the entry then counts for the new group or agent with nothing
-// to move. Entries of one (user, session) are interchangeable, so a
-// settlement that drops the oldest one of its (user, session) is exact.
+// to move. A settlement releases its own entry by the id its admission
+// returned; an entry that already expired is gone, so a late settlement
+// releases nothing. A usage event without the id (a gateway older than
+// KRTX-1843) releases the oldest live entry of its (user, session).
 const RESERVATION_USD = 0.5;
 const RESERVATION_TTL_MS = 5 * 60_000;
 
 interface InFlight {
+  id: string;
   userId: string;
   sessionId: string | null;
   /**
@@ -411,19 +419,24 @@ function purgeExpired(now: number): void {
 }
 
 /**
- * Release the oldest in-flight entry of this (project, user, session): the
- * request has settled and its cost is in the logged spend. Called once per
- * settled request; an entry this process does not hold is left alone.
+ * Release the in-flight entry of a settled request: its cost is in the logged
+ * spend now. With the admission's `reservationId`, exactly that entry, and
+ * nothing once it expired. Without one, the oldest live entry of this (user,
+ * session). Called once per settled request; an entry this process does not
+ * hold is left alone.
  */
 export function releaseBudgetReservation(
   projectId: string | null | undefined,
   userId: string | null | undefined,
   sessionId?: string | null,
+  reservationId?: string | null,
 ): void {
   if (!projectId) return;
   purgeExpired(Date.now());
   const list = inFlightOf(projectId);
-  const index = list.findIndex((e) => e.userId === userId && e.sessionId === (sessionId ?? null));
+  const index = reservationId
+    ? list.findIndex((e) => e.id === reservationId)
+    : list.findIndex((e) => e.userId === userId && e.sessionId === (sessionId ?? null));
   if (index < 0) return;
   list.splice(index, 1);
   if (list.length === 0) inFlightByProject.delete(projectId);
@@ -612,15 +625,18 @@ export async function checkBudget(
     if (spent >= limit) warnings.push(budgetExhaustedMessage(who, limit, spent, b.period));
   }
   if (action === 'block') {
+    const id = crypto.randomUUID();
     inFlightByProject.set(projectId, [
       ...inFlightOf(projectId),
       {
+        id,
         userId: principal.userId,
         sessionId: principal.sessionId ?? null,
         agentName: subjects.agentName,
         expiresAt: clock + RESERVATION_TTL_MS,
       },
     ]);
+    return { exceeded: false, reservationId: id, ...signals() };
   }
   return { exceeded: false, ...signals() };
 }

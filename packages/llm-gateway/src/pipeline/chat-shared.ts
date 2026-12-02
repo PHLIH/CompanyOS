@@ -205,6 +205,7 @@ export function refundHold(
     streaming: false,
     requestId: requestId(),
     billingHoldUsd: principal.billingHold.amountUsd,
+    budgetReservationId: principal.budgetReservationId,
   };
   // A failed refund leaves the caller's admission hold un-returned — small, but
   // it is the customer's money and an empty `.catch(() => {})` is how the last

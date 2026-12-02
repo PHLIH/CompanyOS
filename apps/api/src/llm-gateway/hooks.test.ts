@@ -5,7 +5,7 @@ let billingCalls = 0;
 let budgetCalls = 0;
 let budgetActions: Array<string | undefined> = [];
 // What the block budget check answers; a test sets an exhausted budget.
-let budgetVerdict: { exceeded: boolean; message?: string } = { exceeded: false };
+let budgetVerdict: { exceeded: boolean; message?: string; reservationId?: string } = { exceeded: false };
 
 // authorizeRequest() is the standalone/out-of-process gateway's combined
 // auth+billing+budget RPC (backs POST /internal/gateway/authorize). Before the
@@ -84,6 +84,8 @@ mock.module('../repositories/account-tokens', () => ({
 // The order of the trace row write and the budget checks, per test.
 let calls: string[] = [];
 let budgetReleases = 0;
+// The arguments of the last budget release.
+let lastRelease: unknown[] = [];
 
 // Settlement stops at the usage write, after it names the row's route.
 mock.module('../shared/usage-events', () => ({
@@ -110,7 +112,10 @@ mock.module('./budgets', () => ({
     calls.push(`checkBudget ${action ?? 'block'}`);
     return action === 'warn' ? { exceeded: false } : budgetVerdict;
   },
-  releaseBudgetReservation: () => { budgetReleases += 1; },
+  releaseBudgetReservation: (...args: unknown[]) => {
+    budgetReleases += 1;
+    lastRelease = args;
+  },
 }));
 
 // A minimal stand-in for the real `BillingGateError` (HTTPException + `.reason`)
@@ -248,6 +253,16 @@ describe('authorizeRequest — budgets and the credit gate both bind (KRTX-1843)
       expect(result.errorCode).toBe('budget_exceeded');
       expect(result.message).toBe("The Design group's gateway budget is exhausted.");
     }
+  });
+
+  test("an admitted request's principal carries its budget entry, and its settlement releases that entry", async () => {
+    budgetVerdict = { exceeded: false, reservationId: 'entry-1' };
+    const result = await authorizeRequest('good', { deferBilling: true });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.principal.budgetReservationId).toBe('entry-1');
+    const event = { accountId: 'acct-1', actorUserId: 'user-1', projectId: 'proj-1', sessionId: 'session-1', provider: 'openai', model: 'm', promptTokens: 1, completionTokens: 1, cachedTokens: 0, cacheWriteTokens: 0, upstreamCost: 0, finalCost: 0, billingMode: 'none' as const, streaming: false, requestId: 'req-entry', budgetReservationId: 'entry-1' };
+    await recordGatewayUsage(event).catch(() => {});
+    expect(lastRelease).toEqual(['proj-1', 'user-1', 'session-1', 'entry-1']);
   });
 
   test('a new gateway refuses an exhausted budget before the deferred credit hold', async () => {

@@ -534,9 +534,9 @@ describe('checkBudget: agent and group budgets (KRTX-1843)', () => {
     budgetRows = [agentBudget('1')];
     sessionAgents = { 'session-2': 'writer' };
     spendQueue = [2];
-    expect(await checkBudget(principal({ sessionId: 'session-2' }))).toEqual({ exceeded: false });
+    expect((await checkBudget(principal({ sessionId: 'session-2' }))).exceeded).toBe(false);
     expect(spendStatements).toEqual([]);
-    expect(await checkBudget(principal())).toEqual({ exceeded: false });
+    expect((await checkBudget(principal())).exceeded).toBe(false);
     // No session to look up: one read for the session above, none for this request.
     expect(subjectReads).toEqual(['session']);
   });
@@ -555,7 +555,7 @@ describe('checkBudget: agent and group budgets (KRTX-1843)', () => {
     budgetRows = [groupBudget('1')];
     userGroups = [{ groupId: 'group-2', name: 'Sales' }];
     spendQueue = [3];
-    expect(await checkBudget(principal())).toEqual({ exceeded: false });
+    expect((await checkBudget(principal())).exceeded).toBe(false);
     expect(spendStatements).toEqual([]);
   });
 
@@ -690,6 +690,30 @@ describe('checkBudget: agent and group budgets (KRTX-1843)', () => {
     expect((await checkBudget(principal({ userId: 'user-2' }))).exceeded).toBe(true);
   });
 
+  test('a settlement with its admission id releases exactly that entry, not the oldest of its user', async () => {
+    budgetRows = [{ ...groupBudget('10'), budgetId: 'b-g1' }];
+    userGroups = [{ groupId: 'group-1', name: 'Design' }];
+    const first = await checkBudget(principal());
+    const second = await checkBudget(principal());
+    releaseBudgetReservation('project-1', 'user-1', null, second.reservationId);
+    // Releasing the same id again is a no-op: the first entry stays.
+    releaseBudgetReservation('project-1', 'user-1', null, second.reservationId);
+    expect(__inFlightSizeForTests()).toEqual({ projects: 1, entries: 1 });
+    releaseBudgetReservation('project-1', 'user-1', null, first.reservationId);
+    expect(__inFlightSizeForTests()).toEqual({ projects: 0, entries: 0 });
+  });
+
+  test('a refused or warn check records no entry and returns no id', async () => {
+    budgetRows = [agentBudget('1'), { ...agentBudget('1'), action: 'warn' as const }];
+    spendQueue = [2];
+    const refused = await checkBudget(principal({ sessionId: 'session-1' }));
+    expect(refused.exceeded).toBe(true);
+    expect(refused.reservationId).toBeUndefined();
+    spendQueue = [0];
+    expect((await checkBudget(principal({ sessionId: 'session-1' }), 'warn')).reservationId).toBeUndefined();
+    expect(__inFlightSizeForTests()).toEqual({ projects: 0, entries: 0 });
+  });
+
   test('overlapping requests of one user release one reservation each, whichever settles first', async () => {
     budgetRows = [{ ...groupBudget('1.4'), budgetId: 'b-g1' }];
     groupMembers = { 'group-1': ['user-1', 'user-2'] };
@@ -759,6 +783,27 @@ describe('checkBudget: agent and group budgets (KRTX-1843)', () => {
 
   describe('expiry', () => {
     afterEach(() => setSystemTime());
+
+    test("a request that settles after its entry expired releases nothing, not a newer request's entry", async () => {
+      budgetRows = [{ ...groupBudget('1'), budgetId: 'b-g1' }];
+      groupMembers = { 'group-1': ['user-1', 'user-2'] };
+      userGroups = [{ groupId: 'group-1', name: 'Design' }];
+      setSystemTime(new Date('2026-12-02T12:00:00Z'));
+      const a = await checkBudget(principal());
+      setSystemTime(new Date('2026-12-02T12:04:00Z'));
+      const b = await checkBudget(principal());
+      expect(a.reservationId).toBeString();
+      expect(b.reservationId).not.toBe(a.reservationId);
+      // A outlived its TTL; it settles while B still runs.
+      setSystemTime(new Date('2026-12-02T12:05:01Z'));
+      releaseBudgetReservation('project-1', 'user-1', null, a.reservationId);
+      spendQueue = [0.6];
+      // 0.6 settled + B's 0.5 in flight ≥ 1.
+      expect((await checkBudget(principal({ userId: 'user-2' }))).exceeded).toBe(true);
+      releaseBudgetReservation('project-1', 'user-1', null, b.reservationId);
+      spendQueue = [0.6];
+      expect((await checkBudget(principal({ userId: 'user-2' }))).exceeded).toBe(false);
+    });
 
     test('an expired reservation is dropped with everything it recorded, in every project', async () => {
       budgetRows = [agentBudget('1000')];

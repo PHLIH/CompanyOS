@@ -281,6 +281,7 @@ async function recordUsage(run: Run, cost: { upstreamCost: number; finalCost: nu
       requestId: run.id,
       operation: `audio.${run.operation}`,
       ...(principal.billingHold ? { billingHoldUsd: principal.billingHold.amountUsd } : {}),
+      budgetReservationId: principal.budgetReservationId,
     });
   } catch (error) {
     run.logger.error(`[gateway] ${run.id}: audio usage was not recorded — ${error instanceof Error ? error.message : String(error)}`);

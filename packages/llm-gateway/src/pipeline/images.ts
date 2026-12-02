@@ -499,6 +499,7 @@ async function settle(run: Run, descriptor: UpstreamDescriptor, model: string, r
       requestId: run.id,
       operation: `images.${run.req.operation}` as const,
       ...(principal.billingHold ? { billingHoldUsd: principal.billingHold.amountUsd } : {}),
+      budgetReservationId: principal.budgetReservationId,
     });
   } catch (error) {
     run.logger.error(`[gateway] ${run.id}: image usage was not recorded — ${error instanceof Error ? error.message : String(error)}`);
