@@ -22,7 +22,7 @@ function flatten(catalog: Catalog, prefix = '', out = new Map<string, string>())
   return out;
 }
 
-const english = flatten(en as Catalog);
+const english = flatten(en as unknown as Catalog);
 
 describe('one translation translates one English text', () => {
   for (const locale of LOCALES) {
