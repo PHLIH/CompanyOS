@@ -29,7 +29,12 @@ import {
   changeRequestToReviewItem,
   connectorCallToReviewItem,
   decidedCallState,
+  type ChangeItemContext,
 } from './review-adapters';
+import { RISK_RULES_VERSION } from './change-request-risk';
+import { autoMergeRuleOfMetadata } from './review-auto-merge-eta';
+import type { ReviewPolicy } from './review-policy';
+import { projectsView } from '../workspaces/rows';
 import {
   type ApprovalCaller,
   type ApprovalResolvers,
@@ -187,7 +192,7 @@ function compareInboxOrder(a: InboxCursor, b: InboxCursor): number {
 }
 
 /** `created_at` as `YYYY-MM-DDTHH:MM:SS.ffffffZ`, the cursor's spelling. */
-const microIso = (column: AnyColumn) =>
+const microIso = (column: AnyColumn | SQL) =>
   sql<string>`to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
 /** The SQL twin of `SEGMENT_RANK` over one source's status column. */
@@ -200,7 +205,7 @@ function afterCursorSql(
   after: InboxCursor | null | undefined,
   source: number,
   rank: SQL,
-  at: AnyColumn,
+  at: AnyColumn | SQL,
   id: AnyColumn,
 ): SQL | undefined {
   if (!after) return undefined;
@@ -213,6 +218,13 @@ function afterCursorSql(
         : sql`${id} < ${after.id}::uuid`;
   return sql`(${rank} > ${after.rank} or (${rank} = ${after.rank} and (${at} < ${ts} or (${at} = ${ts} and ${tie}))))`;
 }
+
+/**
+ * The time a row sorts by within its segment: pending rows by when they were
+ * raised, decided rows (Done) by when they were decided, newest first.
+ */
+const nativeSortTime = sql`(case when ${reviewItems.status} in ('needs_you', 'waiting') then ${reviewItems.createdAt} else coalesce(${reviewItems.actedAt}, ${reviewItems.createdAt}) end)`;
+const changeSortTime = sql`(case when ${changeRequests.status} = 'open' then ${changeRequests.createdAt} else coalesce(${changeRequests.mergedAt}, ${changeRequests.closedAt}, ${changeRequests.createdAt}) end)`;
 
 /** The CR statuses whose inbox status falls in `segment` (`CR_REVIEW_STATUS`). */
 export function changeRequestStatusesForSegment(
@@ -311,9 +323,10 @@ function safeMap<T, R>(label: string, rows: T[], fn: (row: T) => R): R[] {
 export function changeRequestInboxItem(
   row: ChangeRequestRow,
   scheduleRisk: (crId: string) => void = scheduleChangeRequestRisk,
+  context: ChangeItemContext = {},
 ): ReturnType<typeof changeRequestToReviewItem> {
   if (riskNeedsCompute(row)) scheduleRisk(row.crId);
-  return changeRequestToReviewItem(row);
+  return changeRequestToReviewItem(row, context);
 }
 
 // `can_resolve` + `resolvers` are set on connector calls only.
@@ -342,6 +355,8 @@ export async function collectInboxItems(
     connectorCallVerdict?: (row: PendingConnectorCall) => ConnectorCallVerdict | undefined;
     /** Queues a change request's rating. Tests replace it. */
     scheduleRisk?: (crId: string) => void;
+    /** What change items add from outside their row (the auto-merge rule). */
+    changeContext?: ChangeItemContext;
   } = {},
 ): Promise<{ items: InboxItem[]; nextCursor: string | null }> {
   const limit = opts.limit ?? REVIEW_PAGE_DEFAULT_LIMIT;
@@ -370,7 +385,7 @@ export async function collectInboxItems(
     // A missing or stale rating is computed in the background; this page
     // shows the stored one and the next poll the new one.
     ...safeMap('change_requests', crRows, (row) =>
-      placed(changeRequestInboxItem(row, scheduleRisk), SOURCE_RANK.change_request, row.crId, row),
+      placed(changeRequestInboxItem(row, scheduleRisk, opts.changeContext), SOURCE_RANK.change_request, row.crId, row),
     ),
     ...safeMap('connector_calls', execRows, (row) =>
       placed(
@@ -508,7 +523,7 @@ export async function listInboxItems(
     {
       native: (q) =>
         db
-          .select({ ...getTableColumns(reviewItems), sortAt: microIso(reviewItems.createdAt) })
+          .select({ ...getTableColumns(reviewItems), sortAt: microIso(nativeSortTime) })
           .from(reviewItems)
           .where(
             and(
@@ -521,19 +536,19 @@ export async function listInboxItems(
                 q.after,
                 SOURCE_RANK.native,
                 nativeRank,
-                reviewItems.createdAt,
+                nativeSortTime,
                 reviewItems.reviewItemId,
               ),
             ),
           )
-          .orderBy(nativeRank, desc(reviewItems.createdAt), desc(reviewItems.reviewItemId))
+          .orderBy(nativeRank, desc(nativeSortTime), desc(reviewItems.reviewItemId))
           .limit(q.limit + 1),
       changeRequests: async (q) => {
         if (q.kind && q.kind !== 'change') return [];
         const statuses = q.segment ? changeRequestStatusesForSegment(q.segment) : null;
         if (statuses?.length === 0) return [];
         return db
-          .select({ ...getTableColumns(changeRequests), sortAt: microIso(changeRequests.createdAt) })
+          .select({ ...getTableColumns(changeRequests), sortAt: microIso(changeSortTime) })
           .from(changeRequests)
           .where(
             and(
@@ -545,19 +560,23 @@ export async function listInboxItems(
                 q.after,
                 SOURCE_RANK.change_request,
                 crRank,
-                changeRequests.createdAt,
+                changeSortTime,
                 changeRequests.crId,
               ),
             ),
           )
-          .orderBy(crRank, desc(changeRequests.createdAt), desc(changeRequests.crId))
+          .orderBy(crRank, desc(changeSortTime), desc(changeRequests.crId))
           .limit(q.limit + 1);
       },
       connectorApprovals: async () => calls,
       outdatedRisk: () =>
         openChangeRequestsWithOutdatedRisk(projectId, view.where(changeRequests.originSessionId, changeRequests.createdBy)),
     },
-    { ...query, connectorCallVerdict: await connectorCallVerdicts(calls, resolveCaller) },
+    {
+      ...query,
+      connectorCallVerdict: await connectorCallVerdicts(calls, resolveCaller),
+      changeContext: { autoMergeRule: await autoMergeRuleFor(projectId) },
+    },
   );
 }
 
@@ -587,7 +606,7 @@ export async function getInboxItem(
       .where(and(eq(changeRequests.crId, rawId), eq(changeRequests.projectId, projectId)))
       .limit(1);
     if (!row || !(await view.allows({ sessionId: row.originSessionId, createdBy: row.createdBy }))) return null;
-    return changeRequestInboxItem(row);
+    return changeRequestInboxItem(row, scheduleChangeRequestRisk, { autoMergeRule: await autoMergeRuleFor(projectId) });
   }
   if (source === 'call') {
     const [call] = await pendingConnectorCalls(projectId, view, undefined, rawId);
@@ -862,4 +881,44 @@ export async function bulkActReview(
     results.push(outcome === 'resolved' ? { id, ok: true } : { id, ok: false, code: outcome });
   }
   return { rows, results };
+}
+
+/** The project's auto-merge rule when it is on (C10), else null. A failed read is null: no ETA. */
+async function autoMergeRuleFor(projectId: string): Promise<ReviewPolicy | null> {
+  try {
+    const [row] = await db.select({ metadata: projectsView.metadata }).from(projectsView).where(eq(projectsView.projectId, projectId)).limit(1);
+    return row ? autoMergeRuleOfMetadata(row.metadata) : null;
+  } catch (error) {
+    captureException(error, { reviewInboxSource: 'auto_merge_rule' });
+    return null;
+  }
+}
+
+/**
+ * Every open change the caller may read that is low risk and ready to merge
+ * now, on any page: rated low for its current head under the current rules,
+ * ready and unblocked, and no person set it above low for that head. "Low
+ * risk N" and Merge all count from it.
+ */
+export async function lowRiskReadyTotal(projectId: string, view: ReadView): Promise<number> {
+  const risk = sql`${changeRequests.metadata} -> 'risk'`;
+  const override = sql`${changeRequests.metadata} -> 'risk_override'`;
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(changeRequests)
+    .where(
+      and(
+        eq(changeRequests.projectId, projectId),
+        eq(changeRequests.status, 'open'),
+        isNotNull(changeRequests.headCommitSha),
+        sql`${risk} ->> 'level' = 'low'`,
+        sql`${risk} ->> 'ready' = 'true'`,
+        sql`coalesce(jsonb_typeof(${risk} -> 'blocked'), 'null') = 'null'`,
+        sql`${risk} ->> 'head_sha' = ${changeRequests.headCommitSha}`,
+        sql`${risk} ->> 'rules_version' = ${String(RISK_RULES_VERSION)}`,
+        sql`not (coalesce(${override} ->> 'head_sha', '') = ${changeRequests.headCommitSha} and coalesce(${override} ->> 'level', 'low') <> 'low')`,
+        view.where(changeRequests.originSessionId, changeRequests.createdBy),
+      ),
+    );
+  return Number(row?.n ?? 0);
 }

@@ -14,6 +14,9 @@ import { isPlainRecord } from '../connectors/args-preview';
 import type { serializeReviewItem } from './review-items';
 import type { ApprovalResolvers } from './lib/approval-authority';
 import { storedRiskOf } from './change-request-risk';
+import { validRiskOverride } from './change-request-risk-override';
+import { autoMergeAtOf } from './review-auto-merge-eta';
+import type { ReviewPolicy } from './review-policy';
 
 type ReviewItemDTO = ReturnType<typeof serializeReviewItem>;
 type ChangeRequestRow = typeof changeRequests.$inferSelect;
@@ -305,8 +308,47 @@ function crHistoryDetail(cr: ChangeRequestRow, meta: Record<string, unknown>): R
   };
 }
 
+/** The agent's choices (`metadata.outcome.options`, C6), each with `recommended` set. */
+function crOptionsDetail(meta: Record<string, unknown>): Record<string, unknown> {
+  const outcome = isPlainRecord(meta.outcome) ? meta.outcome : null;
+  if (!outcome || !Array.isArray(outcome.options)) return {};
+  const options = outcome.options
+    .filter((option): option is Record<string, unknown> => isPlainRecord(option) && nonEmptyString(option.label) !== null)
+    .slice(0, 3)
+    .map((option) => ({ label: option.label as string, recommended: option.recommended === true }));
+  return options.length > 0 ? { options } : {};
+}
+
+/**
+ * What people did on the change in review v2: replies to the agent (C5,
+ * `metadata.replies`), the dismissal reason (C7, `metadata.dismissal`, on a
+ * closed change only).
+ */
+function crPeopleDetail(cr: ChangeRequestRow, meta: Record<string, unknown>): Record<string, unknown> {
+  const replies = Array.isArray(meta.replies)
+    ? meta.replies
+        .filter((reply): reply is Record<string, unknown> => isPlainRecord(reply) && nonEmptyString(reply.at) !== null)
+        .map((reply) => ({ at: reply.at as string, by: nonEmptyString(reply.by), mode: reply.mode === 'changes' ? 'changes' : 'ask' }))
+    : [];
+  const dismissal = cr.status === 'closed' && isPlainRecord(meta.dismissal) ? meta.dismissal : null;
+  const reason = nonEmptyString(dismissal?.reason);
+  return {
+    ...(replies.length > 0 ? { replies } : {}),
+    ...(dismissal && (reason || nonEmptyString(dismissal.note))
+      ? { dismissal: { reason, note: nonEmptyString(dismissal.note), by: nonEmptyString(dismissal.by), at: nonEmptyString(dismissal.at) } }
+      : {}),
+  };
+}
+
+/** What the change item may add from outside its row. */
+export interface ChangeItemContext {
+  /** The workspace's auto-merge rule when it is on (`autoMergeRuleOfMetadata`); adds `auto_merge_at`. */
+  autoMergeRule?: ReviewPolicy | null;
+  now?: Date;
+}
+
 /** A Change Request, presented as a `change` review item. */
-export function changeRequestToReviewItem(cr: ChangeRequestRow): ReviewItemDTO {
+export function changeRequestToReviewItem(cr: ChangeRequestRow, context: ChangeItemContext = {}): ReviewItemDTO {
   const meta = isPlainRecord(cr.metadata) ? cr.metadata : {};
   const rc = meta.requested_changes;
   const requested = (Array.isArray(rc) ? rc : []) as Array<{ text?: string }>;
@@ -315,6 +357,10 @@ export function changeRequestToReviewItem(cr: ChangeRequestRow): ReviewItemDTO {
   // An open change shows its latest rating even while a new one is computed
   // (the row must not jump); a closed or merged one shows the rating it had.
   const risk = storedRiskOf(cr.metadata, null);
+  // A person's level for this head (C9) wins over the computed one until the next push.
+  const override = cr.status === 'open' ? validRiskOverride(meta, cr.headCommitSha) : null;
+  const autoMergeAt =
+    cr.status === 'open' && context.autoMergeRule ? autoMergeAtOf(cr, context.autoMergeRule, context.now ?? new Date()) : null;
   return {
     review_item_id: `${CR_ID_PREFIX}${cr.crId}`,
     account_id: cr.accountId,
@@ -324,7 +370,7 @@ export function changeRequestToReviewItem(cr: ChangeRequestRow): ReviewItemDTO {
     status,
     // The stored rating (change-request-risk.ts). Until the first one is
     // computed the change reads as medium: never low on no evidence.
-    risk: risk?.level ?? 'medium',
+    risk: override?.level ?? risk?.level ?? 'medium',
     source: 'web',
     title: cr.title,
     summary: `#${cr.number} · ${cr.headRef} → ${cr.baseRef}`,
@@ -346,7 +392,16 @@ export function changeRequestToReviewItem(cr: ChangeRequestRow): ReviewItemDTO {
           }
         : {}),
       ...crOutcomeDetail(meta),
+      ...crOptionsDetail(meta),
       ...crHistoryDetail(cr, meta),
+      ...crPeopleDetail(cr, meta),
+      ...(override
+        ? {
+            risk_override: { level: override.level, by: override.by, by_name: override.by_name, at: override.at, note: override.note },
+            computed_risk: risk?.level ?? null,
+          }
+        : {}),
+      ...(autoMergeAt ? { auto_merge_at: autoMergeAt } : {}),
     },
     agent: '',
     created_by: cr.createdBy,
