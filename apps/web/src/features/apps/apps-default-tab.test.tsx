@@ -97,11 +97,9 @@ function selected(host: Element, tab: string) {
   return host.querySelector(`[data-testid="apps-tab-${tab}"]`)?.getAttribute('data-state');
 }
 async function click(host: Element, tab: string) {
-  const target = host.querySelector(`[data-testid="apps-tab-${tab}"]`);
+  const target = host.querySelector<HTMLButtonElement>(`[data-testid="apps-tab-${tab}"]`);
   expect(target).not.toBeNull();
-  if (target instanceof win.HTMLElement) {
-    await act(async () => target.click());
-  }
+  await act(async () => target?.click());
 }
 
 test('Apps is selected on entry; All and Docs remain explicit alternate filters', async () => {
