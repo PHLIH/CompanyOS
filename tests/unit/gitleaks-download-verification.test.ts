@@ -18,7 +18,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -85,24 +85,18 @@ function serve(release: Release): string {
   return dir;
 }
 
-function run(script: string, releaseDir: string): { status: number | null; out: string } {
+function run(script: string, releaseDir: string): { status: number | null; out: string; localBinary: boolean } {
   const cwd = mkdtempSync(join(tmpdir(), 'gitleaks-run-'));
-  // An install into /usr/local/bin lands here instead: on a developer machine the
-  // fixture must never replace the real gitleaks (or fail on someone else's).
-  const bin = join(cwd, 'bin');
-  mkdirSync(bin);
   const result = spawnSync('bash', ['-c', script], {
     cwd,
     env: {
       ...process.env,
-      PATH: `${bin}:${process.env.PATH ?? ''}`,
-      GITLEAKS_BIN: bin,
       GITLEAKS_VERSION: VERSION,
       GITLEAKS_BASE: `file://${releaseDir}`,
     },
     encoding: 'utf8',
   });
-  return { status: result.status, out: `${result.stdout}${result.stderr}` };
+  return { status: result.status, out: `${result.stdout}${result.stderr}`, localBinary: existsSync(join(cwd, 'gitleaks')) };
 }
 
 // Both workflows install the scanner before it decides whether a committed
@@ -119,18 +113,17 @@ for (const { file, step } of workflows) {
   // run unchanged. An unverified install reads neither `base` nor
   // GITLEAKS_VERSION, so it fails here before it can download anything.
   expectReleaseBase(source, step);
-  const script = runBlock(source, step)
-    .replace(BASE_ASSIGNMENT, 'base="$GITLEAKS_BASE"')
-    .replaceAll(' -C /usr/local/bin ', ' -C "$GITLEAKS_BIN" ');
+  const script = runBlock(source, step).replace(BASE_ASSIGNMENT, 'base="$GITLEAKS_BASE"');
 
   describe(`${file} installs a verified gitleaks`, () => {
     test('downloads, verifies and runs the genuine release', () => {
       const archive = tarGz();
-      const { status, out } = run(
+      const { status, out, localBinary } = run(
         script,
         serve({ archive, sums: `${sha256(archive)}  ${ARCHIVE}\n` }),
       );
       expect(status, out).toBe(0);
+      expect(localBinary, 'installs in the writable workspace, not a privileged system directory').toBe(true);
       expect(out).toContain(`${ARCHIVE}: OK`);
       expect(out).toContain('gitleaks-ran');
     });

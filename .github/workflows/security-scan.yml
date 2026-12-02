@@ -213,10 +213,10 @@ jobs:
           grep -q " ${archive}$" checksums.txt
           curl -sSfL "${base}/${archive}" -o "${archive}"
           sha256sum -c --ignore-missing checksums.txt
-          tar -xzf "${archive}" -C /usr/local/bin gitleaks
-          gitleaks version
+          tar -xzf "${archive}" gitleaks
+          ./gitleaks version
       - name: Scan full history
         run: |
           # This workflow is report-oriented (see header). The blocking PR secret
           # gate lives in secret-scan.yml and scans only the PR commit range.
-          gitleaks detect --source . --redact --no-banner --exit-code 0
+          ./gitleaks detect --source . --redact --no-banner --exit-code 0
