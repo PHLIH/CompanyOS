@@ -144,6 +144,7 @@ export class Rig {
     heard: number | null = null,
     onCall = false,
     viseme: Viseme | null = null,
+    voiceRemaining: number | null = null,
   ) {
     const progress = this.wardrobe.update(time);
     // While the fabric runs down her body she looks down at it, and back up as it reaches the thighs.
@@ -164,6 +165,7 @@ export class Rig {
       pointerY,
       canBlink: canBlink(shown),
       eyesBusy: EYES_BUSY.has(shown),
+      voiceRemaining,
     });
     this.face.update(time, dt, act.gazeX, lookDown > 0.4 ? 1 : act.gazeY, act.lid, level, speaking, heard, viseme);
     const k = 1 - Math.exp(-dt * 3);

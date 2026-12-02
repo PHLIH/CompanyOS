@@ -17,6 +17,8 @@ export interface CallSignals {
   micLevelRef: RefObject<number>;
   /** Reads her voice's spectrum now, for lip sync; null without a call's speaker. */
   spectrumRef: RefObject<(() => VoiceSpectrum | null) | null>;
+  /** When the speech received so far finishes playing (`performance.now() / 1000`): when her turn will end. */
+  speechEndRef: RefObject<number>;
   /** The agent's voice is audible now. */
   speakingRef: RefObject<boolean>;
   /** Shows an expression over her mood for a few seconds; set by the scene once the figure exists. */
@@ -106,13 +108,14 @@ function LiveCall({
   onReport: (report: Partial<CallReport>) => void;
   controlsRef: RefObject<CallControls | null>;
 }) {
-  const { levelRef, micLevelRef, spectrumRef, speakingRef, mood } = signals;
+  const { levelRef, micLevelRef, spectrumRef, speechEndRef, speakingRef, mood } = signals;
   // Her agent at work: from its tool starting until its result comes back.
   const [workingSince, setWorkingSince] = useState<number | null>(null);
   const { state, muted, toggleMute } = useVoiceCall(sessionId, sandboxId, {
     levelRef,
     micLevelRef,
     spectrumRef,
+    speechEndRef,
     onMessage: (message: VoiceRelayMessage) => {
       const event = moodEventOf(message);
       if (event) mood.on(event, performance.now() / 1000);

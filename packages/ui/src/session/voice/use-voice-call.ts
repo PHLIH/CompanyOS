@@ -48,6 +48,12 @@ export interface VoiceCallOptions {
   micLevelRef?: RefObject<number>;
   /** Set while the call runs: reads the voice's spectrum now (for lip sync), or null before the speaker starts. */
   spectrumRef?: RefObject<(() => VoiceSpectrum | null) | null>;
+  /**
+   * When the voice audio received so far finishes playing, in `performance.now() / 1000` seconds; 0 before any.
+   * The relay sends speech faster than it plays (a 20 s answer arrives with ~16 s still queued), so this says when
+   * the voice's turn will end. A cleared playback ends it now.
+   */
+  speechEndRef?: RefObject<number>;
 }
 
 export type { VoiceSpectrum };
@@ -95,6 +101,7 @@ export function useVoiceCall(sessionId: string, sandboxId: string, options: Voic
     let audio: CallAudio | undefined;
     let redial: ReturnType<typeof setTimeout> | undefined;
     let frame = 0;
+    let outRate = 0;
     let heardAt = -Infinity;
     let snapAt = -Infinity;
 
@@ -138,6 +145,7 @@ export function useVoiceCall(sessionId: string, sandboxId: string, options: Voic
 
     const onReady = (message: RelayMessage) => {
       step({ type: 'ready', at: Date.now() });
+      outRate = message.outRate ?? 0;
       // A redialed call is a new call on the relay: it sees the shared screen again.
       shareRef.current?.sampler.snap();
       const started = (audio = new CallAudio());
@@ -163,7 +171,14 @@ export function useVoiceCall(sessionId: string, sandboxId: string, options: Voic
     };
 
     const onMessage = (event: MessageEvent) => {
-      if (event.data instanceof ArrayBuffer) return void audio?.play(event.data);
+      if (event.data instanceof ArrayBuffer) {
+        const { speechEndRef } = optionsRef.current;
+        if (speechEndRef && outRate > 0) {
+          const now = performance.now() / 1000;
+          speechEndRef.current = Math.max(speechEndRef.current, now) + event.data.byteLength / 2 / outRate;
+        }
+        return void audio?.play(event.data);
+      }
       let message: RelayMessage;
       try {
         message = JSON.parse(event.data as string) as RelayMessage;
@@ -175,6 +190,7 @@ export function useVoiceCall(sessionId: string, sandboxId: string, options: Voic
     };
 
     const handle = (message: RelayMessage) => {
+      if (message.type === 'clear' && optionsRef.current.speechEndRef) optionsRef.current.speechEndRef.current = performance.now() / 1000;
       if (playback.handle(message)) return;
       switch (message.type) {
         case 'ready':

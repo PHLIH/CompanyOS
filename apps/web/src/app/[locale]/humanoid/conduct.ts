@@ -91,6 +91,11 @@ export const CONDUCT = {
   avertHead: { side: 0.16, up: 0.11, down: 0.12 },
   glanceHead: 0.4,
 
+  /**
+   * Handing over the turn: eye contact for her last ~2.4 s of speech (Andrist 2014: 2.41 ± 0.56 s), so the caller
+   * sees the turn is theirs. The relay sends speech seconds ahead of the sound, so the end is known in advance.
+   */
+  yieldGaze: 2.4,
   /** Head beats on stressed syllables while she speaks, and a small dip as each phrase starts. */
   beatDepth: 0.022,
   beatSpacing: 0.3,
@@ -119,6 +124,8 @@ export interface ConductInput {
   canBlink: boolean;
   /** The face shown moves its own eyes (thinking, loading): no gaze on top. */
   eyesBusy: boolean;
+  /** Seconds of her speech left to play while she speaks (known ahead from the queued audio), else null. */
+  voiceRemaining?: number | null;
 }
 
 export interface ConductOutput {
@@ -268,11 +275,13 @@ export class Conduct {
       this.talkRun = 0;
     }
 
-    // Her voice: thinking carries into her answer, or she looks away to take the floor; beats and phrase dips.
+    // Her voice: thinking carries into her answer, or she looks away to take the floor; beats and phrase dips. In
+    // the last seconds of her answer she looks at the caller and stays there: the turn is theirs.
+    const yielding = speaking && input.voiceRemaining != null && input.voiceRemaining <= c.yieldGaze;
     if (speaking && !this.wasSpeaking) {
       this.voiceSince = time;
       if (this.aside?.kind === 'think') this.aside.until = Math.min(this.aside.until, time + this.between(c.thinkIntoSpeech));
-      else if (this.rand() < c.floorAvert) this.aside = this.avert('floor', c.floorDirections, time + this.between(c.floorFor));
+      else if (!yielding && this.rand() < c.floorAvert) this.aside = this.avert('floor', c.floorDirections, time + this.between(c.floorFor));
       else this.aside = null;
       this.nextGlance = time + this.between(c.speakGlanceEvery);
       this.beat = { start: time, depth: c.phraseDip, length: 0.35 };
@@ -300,8 +309,8 @@ export class Conduct {
     }
 
     // Glances: off a call around the room; on a call short looks away from the viewer.
-    if (this.aside && time > this.aside.until) this.aside = null;
-    if (!this.aside && time > this.nextGlance) {
+    if (this.aside && (time > this.aside.until || yielding)) this.aside = null;
+    if (!this.aside && !yielding && time > this.nextGlance) {
       if (mode === 'idle') {
         this.glanceX = this.rand() < 0.6 ? 0 : this.side();
         this.glanceY = this.rand() < 0.8 ? 0 : this.side();

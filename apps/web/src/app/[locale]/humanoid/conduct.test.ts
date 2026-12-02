@@ -234,3 +234,49 @@ describe('squashEyes', () => {
     expect(rows.slice(2).filter((row) => row.includes('#')).length).toBe(1);
   });
 });
+
+describe('Conduct: handing over the turn', () => {
+  test('the last 2.4 s of a long answer are eye contact, every time', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const conduct = new Conduct(seeded(seed));
+      // A 10 s answer from t = 1: the remaining speech counts down from 10 s.
+      run(
+        conduct,
+        0,
+        11,
+        (t) => ({ onCall: true, heard: 0, speaking: t > 1, level: t > 1 ? 0.25 : 0, voiceRemaining: t > 1 ? Math.max(0, 11 - t) : null }),
+        (t, out) => {
+          if (t > 8.65 && t < 11) expect(out.gazeX === 0 && out.gazeY === 0).toBe(true);
+        },
+      );
+    }
+  });
+
+  test('a short answer ("Sure thing.") does not look away to take the floor', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const conduct = new Conduct(seeded(seed));
+      run(
+        conduct,
+        0,
+        3,
+        (t) => ({ onCall: true, heard: 0, speaking: t > 1 && t < 2.5, level: 0.25, voiceRemaining: t > 1 && t < 2.5 ? 2.5 - t : null }),
+        (t, out) => {
+          if (t > 1 && t < 2.5) expect(out.gazeX === 0 && out.gazeY === 0).toBe(true);
+        },
+      );
+    }
+  });
+
+  test('without the queued-speech signal she behaves as before (looks away at the start of most answers)', () => {
+    let averted = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const conduct = new Conduct(seeded(seed));
+      let away = false;
+      run(conduct, 0, 1.4, (t) => ({ onCall: true, heard: 0, speaking: t > 1, level: 0.2 }), (t, out) => {
+        if (t > 1.05 && (out.gazeX !== 0 || out.gazeY !== 0)) away = true;
+      });
+      if (away) averted++;
+    }
+    expect(averted).toBeGreaterThan(9);
+  });
+});

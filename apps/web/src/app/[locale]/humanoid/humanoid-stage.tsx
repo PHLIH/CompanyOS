@@ -33,10 +33,11 @@ export function HumanoidStage() {
   const levelRef = useRef(0);
   const micLevelRef = useRef(0);
   const spectrumRef = useRef<CallSignals['spectrumRef']['current']>(null);
+  const speechEndRef = useRef(0);
   const callSpeakingRef = useRef(false);
   const reactRef = useRef<CallSignals['reactRef']['current']>(null);
   const signals = useMemo<CallSignals>(
-    () => ({ levelRef, micLevelRef, spectrumRef, speakingRef: callSpeakingRef, reactRef, mood: new Mood() }),
+    () => ({ levelRef, micLevelRef, spectrumRef, speechEndRef, speakingRef: callSpeakingRef, reactRef, mood: new Mood() }),
     [],
   );
   const [call, setCall] = useState<CallReport | null>(null);

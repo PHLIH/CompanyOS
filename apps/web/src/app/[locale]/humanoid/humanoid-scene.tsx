@@ -163,7 +163,7 @@ function Robot({ expression, job, speakingRef, signals, onCall, onReady }: Human
     awakeAtRef.current = clock.elapsedTime;
   }, [rig, expression, clock]);
   useEffect(() => rig.wear(job, clock.elapsedTime), [rig, job, clock]);
-  const { levelRef, micLevelRef, spectrumRef, speakingRef: callSpeakingRef, reactRef, mood } = signals;
+  const { levelRef, micLevelRef, spectrumRef, speechEndRef, speakingRef: callSpeakingRef, reactRef, mood } = signals;
   const lips = useMemo(() => new Lips(), []);
   useEffect(() => {
     reactRef.current = (name, seconds) => rig.face.react(name, seconds);
@@ -211,7 +211,9 @@ function Robot({ expression, job, speakingRef, signals, onCall, onReady }: Human
       rig.face.feel(dozingRef.current ? 'sleepy' : null);
     }
     // A background tab returns with one huge delta: clamp it so nothing snaps.
-    rig.update(time, Math.min(delta, 0.05), state.pointer.x, state.pointer.y, Math.min(level, 1), speaking, still, heard, onCall, viseme);
+    // How much of her answer is left to play: the speech arrives seconds ahead of the sound.
+    const voiceRemaining = voice ? Math.max(0, speechEndRef.current - performance.now() / 1000) : null;
+    rig.update(time, Math.min(delta, 0.05), state.pointer.x, state.pointer.y, Math.min(level, 1), speaking, still, heard, onCall, viseme, voiceRemaining);
     // The face and mouth on show, on the canvas as `data-face` and `data-mouth`: tests read them without pixels.
     const canvas = state.gl.domElement;
     const { dataset } = canvas;
