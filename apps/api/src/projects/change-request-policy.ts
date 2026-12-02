@@ -143,6 +143,7 @@ export const MANIFEST_SECTION_ACTIONS: ReadonlyArray<readonly [section: string, 
   ['runtime', 'project.settings.write'],
   ['imports', 'project.settings.write'],
   ['kortix_version', 'project.settings.write'],
+  ['config_validator', 'project.settings.write'],
 ];
 
 /** What a change to a top-level key with no row in `MANIFEST_SECTION_ACTIONS` needs. */
