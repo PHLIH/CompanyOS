@@ -197,6 +197,21 @@ describe('resolveFeatureFlag — explicit override wins', () => {
     expect(resolveFeatureFlag({ experimental: { event_triggers: false } }, 'event_triggers')).toBe(false);
   });
 
+  test('sidebar_rail is an experimental, explicit opt-in flag: off by default, a stored true turns the rail on', () => {
+    expect(findCatalogFlag('sidebar_rail')).toMatchObject({
+      name: 'Sidebar rail',
+      stability: 'experimental',
+      enabled: false,
+      operator_only: false,
+    });
+    const def = REGISTERED_FEATURE_FLAGS.find((f) => f.key === 'sidebar_rail')!;
+    expect(def.enforcement).toBe('ui-only');
+    expect(def.platformDefault()).toBe(false);
+    expect(resolveFeatureFlag({}, 'sidebar_rail')).toBe(false);
+    expect(resolveFeatureFlag({ experimental: { sidebar_rail: true } }, 'sidebar_rail')).toBe(true);
+    expect(resolveFeatureFlag({ experimental: { sidebar_rail: false } }, 'sidebar_rail')).toBe(false);
+  });
+
   test('connectors_v2 and connectors_api_discover graduated: one catalog for every project, a stored override is inert', () => {
     // 2026-10-24: the Kortix catalog (MCP apps, integrations.sh, Composio) is the
     // only connectors path. Projects that stored either key keep the value in

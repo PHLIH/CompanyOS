@@ -40,6 +40,11 @@ import { readJsonObject } from '../../shared/http-body';
 import { rethrowDatabaseError } from '../../shared/database-errors';
 import { workspaceIdParam } from '../../shared/route-params';
 
+/** Checks and merges one request runs when only its base branch moves meanwhile. */
+const CR_MERGE_ATTEMPTS = 3;
+/** No new attempt starts this late: the API answers every request within 25 s. */
+const CR_MERGE_RETRY_WINDOW_MS = 12_000;
+
 export function registerChangeRequestActionsRoutes(): void {
   // POST /v1/projects/:projectId/change-requests/:crId/merge
   // Body: { message?: string }
@@ -66,7 +71,7 @@ export function registerChangeRequestActionsRoutes(): void {
         ...errors(403, 404, 409, 422, 502, 503),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const crId = c.req.param('crId');
       const body = await readJsonObject(c);
@@ -125,65 +130,162 @@ export function registerChangeRequestActionsRoutes(): void {
       const allowSecrets = body.allow_secrets === true;
       const projectForGit = await withProjectGitAuth(loaded.row);
 
-      // Classify the change before it lands, for every principal. A change to
-      // `agents`, `default_agent`, `triggers`, `connectors`, `policies` or
-      // `policy` needs the permission the direct route for that change
-      // asserts: a merge never does what its merger could not do directly. A
-      // person's built-in role holds them; a custom role may not (the API
-      // takes one without them), and an agent's kortix_permissions list is
-      // flat. The classification also reads what the change's commits add,
-      // for the secret check below. Both read one head commit, and the merge
-      // lands exactly that commit.
-      let change: MergeClassification;
-      try {
-        change = await classifyMerge(projectForGit, cr);
-      } catch (err) {
-        // The error's name and code only: a manifest parse error quotes the
-        // line it failed on, and that line can hold a key.
-        logger.warn('[cr-merge] could not read the change to classify the merge; refusing it', {
-          cr: cr.number,
-          error: err instanceof Error ? err.name : typeof err,
-          code: (err as { code?: unknown } | null)?.code ?? null,
-        });
-        // Header inline, never `c.header(...)` first — same race as the
-        // journal 429 (KRTX-2737): the deadline may have answered already.
-        return c.json(
-          {
-            error:
-              `Could not read change request #${cr.number} to check what it changes. ` +
-              'The merge was not applied. Retry it.',
-            code: 'CR_GOVERNANCE_UNVERIFIED',
-            action: PROJECT_ACTIONS.PROJECT_GITOPS_MERGE,
-          },
-          503,
-          { 'Retry-After': '5' },
-        );
-      }
-      for (const action of change.required) {
-        await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, action);
-      }
-      // And a merging agent grants only what it holds (iam/agent-grant-ceiling.ts).
-      await assertNoGrantEscalation(c, projectId, change.grantsBefore, change.grantsAfter);
+      // The check reads the base tip, and the merge refuses a base that moved
+      // since it read it (`expectedBaseSha`). Agents push to the base all the
+      // time, so a moved base runs the whole check again against the new tip
+      // and merges again, while the request deadline leaves room. A head that
+      // moved still answers 409: the person checked a different push.
+      const startedAt = Date.now();
+      let change!: MergeClassification;
+      let result!: Awaited<ReturnType<typeof mergeBranches>>;
+      for (let attempt = 1; ; attempt += 1) {
+        // Classify the change before it lands, for every principal. A change to
+        // `agents`, `default_agent`, `triggers`, `connectors`, `policies` or
+        // `policy` needs the permission the direct route for that change
+        // asserts: a merge never does what its merger could not do directly. A
+        // person's built-in role holds them; a custom role may not (the API
+        // takes one without them), and an agent's kortix_permissions list is
+        // flat. The classification also reads what the change's commits add,
+        // for the secret check below. Both read one head commit, and the merge
+        // lands exactly that commit.
+        try {
+          change = await classifyMerge(projectForGit, cr);
+        } catch (err) {
+          // The error's name and code only: a manifest parse error quotes the
+          // line it failed on, and that line can hold a key.
+          logger.warn('[cr-merge] could not read the change to classify the merge; refusing it', {
+            cr: cr.number,
+            error: err instanceof Error ? err.name : typeof err,
+            code: (err as { code?: unknown } | null)?.code ?? null,
+          });
+          // Header inline, never `c.header(...)` first — same race as the
+          // journal 429 (KRTX-2737): the deadline may have answered already.
+          return c.json(
+            {
+              error:
+                `Could not read change request #${cr.number} to check what it changes. ` +
+                'The merge was not applied. Retry it.',
+              code: 'CR_GOVERNANCE_UNVERIFIED',
+              action: PROJECT_ACTIONS.PROJECT_GITOPS_MERGE,
+            },
+            503,
+            { 'Retry-After': '5' },
+          );
+        }
+        for (const action of change.required) {
+          await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, action);
+        }
+        // And a merging agent grants only what it holds (iam/agent-grant-ceiling.ts).
+        await assertNoGrantEscalation(c, projectId, change.grantsBefore, change.grantsAfter);
 
-      // Secret check: a key the change's commits add would reach the base
-      // branch and its history, and a change the scan could not read in full
-      // is not clean. A person who checked it may merge anyway
-      // (`allow_secrets`); an agent session may not. A finding names file,
-      // line, commit and rule, never the value.
-      // Only the person's full identity overrides: a browser session or a
-      // personal key bound to no workspace. Never a session, a service
-      // account, a workspace key or an OAuth token (iam/person-credential.ts).
-      const actorIsPerson =
-        !isProjectSessionPrincipal(c) &&
-        actsAsFullIdentity(c.get('authType') as string | undefined, await actorOf(c, loaded.row.accountId));
-      const refusal = secretMergeRefusal({
-        crNumber: cr.number,
-        baseRef: cr.baseRef,
-        scan: change.secrets,
-        actorIsPerson,
-        allowSecrets,
-      });
-      if (refusal) return c.json(refusal.body, refusal.status);
+        // Secret check: a key the change's commits add would reach the base
+        // branch and its history, and a change the scan could not read in full
+        // is not clean. A person who checked it may merge anyway
+        // (`allow_secrets`); an agent session may not. A finding names file,
+        // line, commit and rule, never the value.
+        // Only the person's full identity overrides: a browser session or a
+        // personal key bound to no workspace. Never a session, a service
+        // account, a workspace key or an OAuth token (iam/person-credential.ts).
+        const actorIsPerson =
+          !isProjectSessionPrincipal(c) &&
+          actsAsFullIdentity(c.get('authType') as string | undefined, await actorOf(c, loaded.row.accountId));
+        const refusal = secretMergeRefusal({
+          crNumber: cr.number,
+          baseRef: cr.baseRef,
+          scan: change.secrets,
+          actorIsPerson,
+          allowSecrets,
+        });
+        if (refusal) return c.json(refusal.body, refusal.status);
+        // Manifest gate: a CR cannot merge if the would-be-merged manifest doesn't
+        // validate against the canonical schema. We read the manifest from the HEAD
+        // branch (what's about to be merged), preferring kortix.yaml over kortix.yml.
+        // If the head doesn't have a manifest, that's fine: it still merges. The same validator runs in the CLI's
+        // `kortix ship` pre-flight, so CLI users see the same diagnostic before push.
+        try {
+          const { validateManifest, manifestCandidatePaths, ManifestImportError } = await import('@kortix/manifest-schema');
+          // `found.content` is the MERGED document when the head declares
+          // `imports:`, so the gate validates what the platform will actually run.
+          // A broken import (missing file, duplicate name, cycle) blocks the merge
+          // with the same 422 a schema violation gets.
+          const found = await readManifestFromRepo(
+            projectForGit,
+            manifestCandidatePaths(projectForGit.manifestPath),
+            change.manifestRef,
+          ).catch((err: unknown) => {
+            if (err instanceof ManifestImportError) return { importError: err.message } as const;
+            throw err;
+          });
+          if (found && 'importError' in found) {
+            return c.json(
+              {
+                error: 'Manifest validation failed — merge blocked.',
+                code: 'MANIFEST_INVALID',
+                ...boundedIssues([{ path: 'imports', message: found.importError, severity: 'error' }]),
+              },
+              422,
+            );
+          }
+          if (found && found.content.trim()) {
+            // The root text carries line numbers; a merged `imports:` document has none to give.
+            const verdict = validateManifest(found.imports ? found.imports.raw : found.content);
+            if (!verdict.valid) {
+              return c.json(
+                {
+                  error: 'Manifest validation failed — merge blocked.',
+                  code: 'MANIFEST_INVALID',
+                  ...boundedIssues(verdict.issues),
+                },
+                422,
+              );
+            }
+          }
+        } catch (err) {
+          // Manifest absent on this branch (404 in the mirror) is fine; surface
+          // anything else as a 502 so the user knows something else is broken.
+          const msg = err instanceof Error ? err.message : String(err);
+          if (!/(not found|enoent|404)/i.test(msg)) {
+            return c.json({ error: `Failed to read the manifest from head branch: ${msg}` }, 502);
+          }
+        }
+
+        try {
+          result = await mergeBranches(projectForGit, cr.baseRef, cr.headRef, {
+            message: customMessage ?? `Merge CR #${cr.number}: ${cr.title}`,
+            authorName: 'Kortix',
+            authorEmail: 'noreply@kortix.ai',
+            expectedHeadSha: change.headSha,
+            expectedBaseSha: change.baseSha,
+          });
+        } catch (error) {
+          if (error instanceof HeadMovedError) {
+            if (error.expected === change.baseSha && attempt < CR_MERGE_ATTEMPTS && Date.now() - startedAt < CR_MERGE_RETRY_WINDOW_MS) {
+              logger.info('[cr-merge] the base branch moved during the check; checking again', { cr: cr.number, attempt });
+              continue;
+            }
+            return c.json({ error: error.message, code: error.code }, 409);
+          }
+          if (error instanceof MergeConflictError) {
+            return c.json(
+              {
+                error: error.message,
+                code: error.code,
+                conflicts: error.conflicts,
+              },
+              409,
+            );
+          }
+          rethrowDatabaseError(error);
+          return c.json(
+            {
+              error: error instanceof Error ? error.message : 'Merge failed',
+            },
+            409,
+          );
+        }
+        break;
+      }
+
       // What lets a person's merge through is recorded on the request and
       // logged: a finding they overrode, or a check that could not read it all.
       // Never a value.
@@ -217,90 +319,6 @@ export function registerChangeRequestActionsRoutes(): void {
           userId: loaded.userId,
           reason: secretScanSkipped.reason,
         });
-      }
-
-      // Manifest gate: a CR cannot merge if the would-be-merged manifest doesn't
-      // validate against the canonical schema. We read the manifest from the HEAD
-      // branch (what's about to be merged), preferring kortix.yaml over kortix.yml.
-      // If the head doesn't have a manifest, that's fine: it still merges. The same validator runs in the CLI's
-      // `kortix ship` pre-flight, so CLI users see the same diagnostic before push.
-      try {
-        const { validateManifest, manifestCandidatePaths, ManifestImportError } = await import('@kortix/manifest-schema');
-        // `found.content` is the MERGED document when the head declares
-        // `imports:`, so the gate validates what the platform will actually run.
-        // A broken import (missing file, duplicate name, cycle) blocks the merge
-        // with the same 422 a schema violation gets.
-        const found = await readManifestFromRepo(
-          projectForGit,
-          manifestCandidatePaths(projectForGit.manifestPath),
-          change.manifestRef,
-        ).catch((err: unknown) => {
-          if (err instanceof ManifestImportError) return { importError: err.message } as const;
-          throw err;
-        });
-        if (found && 'importError' in found) {
-          return c.json(
-            {
-              error: 'Manifest validation failed — merge blocked.',
-              code: 'MANIFEST_INVALID',
-              ...boundedIssues([{ path: 'imports', message: found.importError, severity: 'error' }]),
-            },
-            422,
-          );
-        }
-        if (found && found.content.trim()) {
-          // The root text carries line numbers; a merged `imports:` document has none to give.
-          const verdict = validateManifest(found.imports ? found.imports.raw : found.content);
-          if (!verdict.valid) {
-            return c.json(
-              {
-                error: 'Manifest validation failed — merge blocked.',
-                code: 'MANIFEST_INVALID',
-                ...boundedIssues(verdict.issues),
-              },
-              422,
-            );
-          }
-        }
-      } catch (err) {
-        // Manifest absent on this branch (404 in the mirror) is fine; surface
-        // anything else as a 502 so the user knows something else is broken.
-        const msg = err instanceof Error ? err.message : String(err);
-        if (!/(not found|enoent|404)/i.test(msg)) {
-          return c.json({ error: `Failed to read the manifest from head branch: ${msg}` }, 502);
-        }
-      }
-
-      let result: Awaited<ReturnType<typeof mergeBranches>>;
-      try {
-        result = await mergeBranches(projectForGit, cr.baseRef, cr.headRef, {
-          message: customMessage ?? `Merge CR #${cr.number}: ${cr.title}`,
-          authorName: 'Kortix',
-          authorEmail: 'noreply@kortix.ai',
-          expectedHeadSha: change.headSha,
-          expectedBaseSha: change.baseSha,
-        });
-      } catch (error) {
-        if (error instanceof HeadMovedError) {
-          return c.json({ error: error.message, code: error.code }, 409);
-        }
-        if (error instanceof MergeConflictError) {
-          return c.json(
-            {
-              error: error.message,
-              code: error.code,
-              conflicts: error.conflicts,
-            },
-            409,
-          );
-        }
-        rethrowDatabaseError(error);
-        return c.json(
-          {
-            error: error instanceof Error ? error.message : 'Merge failed',
-          },
-          409,
-        );
       }
 
       // The base tip moved server-side (no proxy push saw it): queue the project
@@ -370,8 +388,9 @@ export function registerChangeRequestActionsRoutes(): void {
         logger.warn('[cr-merge] goal wake failed', { projectId, error: error instanceof Error ? error.message : String(error) }),
       );
       // The `change_request` trigger source: every trigger this merge
-      // matches fires (lib/change-request-triggers.ts). Best-effort and not
-      // awaited: the merge is durable and its response must not wait on a fire.
+      // matches fires, and the CR's origin session gets its one merge notice
+      // (lib/change-request-triggers.ts). Best-effort and not awaited: the
+      // merge is durable and its response must not wait on a fire.
       void import('../lib/change-request-triggers')
         .then(({ fireChangeRequestMergedTriggers }) =>
           fireChangeRequestMergedTriggers(loaded.row, [
@@ -384,7 +403,7 @@ export function registerChangeRequestActionsRoutes(): void {
               merge_commit_sha: result.merge_commit_sha,
             },
             ...alsoMerged.map((other) => ({ cr_id: other.cr_id, number: other.number, base_ref: cr.baseRef, merge_commit_sha: result.merge_commit_sha })),
-          ]),
+          ], cr.originSessionId),
         )
         .catch(() => {});
       // The merge moved the CR's base branch. Sessions on it converge.
@@ -455,7 +474,7 @@ export function registerChangeRequestActionsRoutes(): void {
         ...errors(404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const crId = c.req.param('crId');
       const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -502,7 +521,7 @@ export function registerChangeRequestActionsRoutes(): void {
         ...errors(404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const crId = c.req.param('crId');
       const loaded = await loadProjectForUser(c, projectId, 'read');

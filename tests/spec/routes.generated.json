@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1857,
-  "aliases": 726,
+  "count": 1865,
+  "aliases": 728,
   "routes": [
     {
       "method": "GET",
@@ -1176,6 +1176,22 @@
     {
       "method": "GET",
       "path": "/v1/admin/api/impersonate/active"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/admin/api/instance-admins"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/admin/api/instance-admins/:userId"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/admin/api/instance-admins/:userId"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/admin/api/instance-admins/candidates"
     },
     {
       "method": "GET",
@@ -3193,6 +3209,11 @@
       "aliasOf": "/v1/workspaces/:workspaceId/channels/email/mode"
     },
     {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/channels/health",
+      "aliasOf": "/v1/workspaces/:workspaceId/channels/health"
+    },
+    {
       "method": "POST",
       "path": "/v1/projects/:workspaceId/channels/slack/bind-thread",
       "aliasOf": "/v1/workspaces/:workspaceId/channels/slack/bind-thread"
@@ -4296,6 +4317,11 @@
       "method": "PUT",
       "path": "/v1/projects/:workspaceId/secrets/:name/personal",
       "aliasOf": "/v1/workspaces/:workspaceId/secrets/:name/personal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/secrets/service-account",
+      "aliasOf": "/v1/workspaces/:workspaceId/secrets/service-account"
     },
     {
       "method": "POST",
@@ -6226,6 +6252,10 @@
       "path": "/v1/workspaces/:workspaceId/channels/email/mode"
     },
     {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/channels/health"
+    },
+    {
       "method": "POST",
       "path": "/v1/workspaces/:workspaceId/channels/slack/bind-thread"
     },
@@ -7464,6 +7494,10 @@
     {
       "method": "PUT",
       "path": "/v1/workspaces/:workspaceId/secrets/:name/personal"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/secrets/service-account"
     },
     {
       "method": "POST",

@@ -186,6 +186,7 @@ export const WORKSPACE_KEY_CLASSES = {
     'artifact_events',
     'base_tip_checks',
     'chat_channel_bindings',
+    'chat_delivery_health',
     'chat_installs',
     'chat_pending_auth_messages',
     'chat_threads',

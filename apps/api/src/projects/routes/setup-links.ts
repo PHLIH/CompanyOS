@@ -68,7 +68,7 @@ export function registerSetupLinksRoutes(): void {
         ...errors(400, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const body = await readJsonObject(c);
       // Floor 'read'; project.secret.write is the real gate — the same leaf as
@@ -240,7 +240,7 @@ export function registerSetupLinksRoutes(): void {
         ...errors(400, 403, 404, 409, 501),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const body = await readJsonObject(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');

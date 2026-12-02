@@ -21,6 +21,7 @@ import { MAX_RUNTIME_UNREACHABLE_RETRIES, markCommandFailed, parkPromptForUnreac
 import type { PromptOverridesWire, PromptPartWire } from './prompt-payload';
 import { DELIVERY_FAILURE_COPY, type SessionDeliveryOutcome, type SessionInvocationSource } from './types';
 import { inboxPromptPersonId, promptAuthorName } from '../lib/prompt-author';
+import { recordChannelCommandOutcome } from '../../channels/core/delivery-health';
 
 
 const NOT_LANDED_RETRY_DELAY_MS = 2_000;
@@ -55,6 +56,8 @@ async function markDelivered(row: SessionLifecycleCommandRow, payload: QueuedCon
   if (wireMessageId) await markCommandForwarded(row, row.sessionId!, wireMessageId, noReply ? { noReply } : undefined);
   else await markCommandSucceeded(row, { status: 'delivered' }, row.sessionId);
   tl.mark('marked');
+  // A channel's follow-up reached its session: the channel works.
+  await recordChannelCommandOutcome(row, { ok: true });
   // The session moved on: a question asked before this prompt was sent waits
   // on nobody (KRTX-1739). One asked after it belongs to the turn this starts.
   // A prompt that joined a live turn started none: the runtime queues it

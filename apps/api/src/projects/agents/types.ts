@@ -47,6 +47,9 @@ export interface AgentSpec {
    * gateway is the source of truth for entitlement.
    */
   model: string | null;
+  /** A program agent's command (`run`): each turn runs it in place of a model step
+   *  (agents/program.ts). Absent for a model agent. */
+  run?: string;
   /** The template slug of the agent's `environment`: its name when it builds an image, `default` when it runs on the platform image, null when the agent names none. */
   sandbox?: string | null;
   /** The `environments` entry the agent runs in (its own, else `default_environment`); null: the Kortix image. */

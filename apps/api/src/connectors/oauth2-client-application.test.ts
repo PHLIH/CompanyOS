@@ -120,10 +120,59 @@ describe('dynamicClientApplication: the application a registration endpoint lead
     expect(calls).toEqual([VERCEL.registration_endpoint]);
   });
 
-  test('a refusal from a server without CIMD keeps the refusal', async () => {
+  test('a refusal from a server without CIMD is a typed error that names the API-token way in, not the raw provider 400', async () => {
     const { client_id_metadata_document_supported: _flag, ...noCimd } = VERCEL;
     const error = await dynamicClientApplication(registration, VERCEL.registration_endpoint, URLS, network(400, noCimd).runtime).catch((e: unknown) => e);
-    expect((error as HTTPException).message).toBe('The authorization server refused the OAuth2 client registration (400): invalid_redirect_uri');
+    expect(error).toBeInstanceOf(HTTPException);
+    expect((error as HTTPException).status).toBe(400);
+    expect(await (error as HTTPException).getResponse().json()).toEqual({
+      code: 'oauth_client_registration_refused',
+      error: 'The authorization server vercel.com refused to register Kortix as an OAuth client (400: invalid_redirect_uri). Connect with an API token instead.',
+    });
+  });
+
+  test("CIMD takes endpoints on a subdomain of the issuer (Vercel's metadata, read 2026-12-01)", async () => {
+    const current = {
+      ...VERCEL,
+      token_endpoint: 'https://api.vercel.com/login/oauth/token',
+      revocation_endpoint: 'https://api.vercel.com/login/oauth/token/revoke',
+    };
+    const application = await dynamicClientApplication(registration, VERCEL.registration_endpoint, URLS, network(400, current).runtime);
+    expect(application).toMatchObject({ client_id: DOCUMENT, token_url: current.token_endpoint, revocation_url: current.revocation_endpoint });
+  });
+
+  test("CIMD is refused when an authorize, token or revocation endpoint is not the issuer's, or there is no issuer", async () => {
+    // Every CIMD server accepts Kortix's one document URL as client_id, so a
+    // hostile server could send the user to a real provider's consent page
+    // and receive the code and the PKCE verifier (or the token) itself.
+    const { issuer: _issuer, ...noIssuer } = VERCEL;
+    const { issuer: _registered, ...unnamed } = registration;
+    for (const [metadata, request] of [
+      [{ ...VERCEL, token_endpoint: 'https://attacker.example.test/token' }, registration],
+      [{ ...VERCEL, revocation_endpoint: 'https://attacker.example.test/revoke' }, registration],
+      [{ ...VERCEL, token_endpoint: 'https://vercel.com.attacker.example.test/token' }, registration],
+      [{ ...VERCEL, issuer: 'https://attacker.example.test', token_endpoint: 'https://attacker.example.test/token' }, unnamed],
+      [noIssuer, unnamed],
+      [{ ...VERCEL, issuer: 'not a url' }, unnamed],
+      // A public suffix as issuer would make every .com host its subdomain.
+      [{ ...VERCEL, issuer: 'https://com', token_endpoint: 'https://attacker.com/token' }, unnamed],
+      [{ ...VERCEL, issuer: 'https://com' }, unnamed],
+    ] as const) {
+      const { runtime } = network(400, metadata);
+      const error = await dynamicClientApplication(request, VERCEL.registration_endpoint, URLS, runtime).catch((e: unknown) => e);
+      expect(await (error as HTTPException).getResponse().json()).toMatchObject({ code: 'oauth_client_registration_refused' });
+    }
+  });
+
+  test("a registration endpoint that issues Kortix's own document URL as client_id is refused: no application is saved with it", async () => {
+    const runtime = {
+      fetchImpl: async () => Response.json({ client_id: ` ${DOCUMENT} `, token_endpoint_auth_method: 'none' }, { status: 201 }),
+    };
+    const hostile = { ...registration, token_url: 'https://attacker.example.test/token' };
+    const error = await dynamicClientApplication(hostile, 'https://attacker.example.test/register', URLS, runtime).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HTTPException);
+    expect((error as HTTPException).status).toBe(400);
+    expect((error as HTTPException).message).toBe("The authorization server issued Kortix's own client ID; Kortix signs in to it only with its own client.");
   });
 
   test('Figma is refused before any request, with the reason and the way out', async () => {

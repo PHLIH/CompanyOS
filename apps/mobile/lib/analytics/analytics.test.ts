@@ -149,6 +149,21 @@ describe('mobile analytics through the real SDK', () => {
     expect(events.find((e) => e.event === 'auth_completed')?.properties).toMatchObject({ kind: 'login', method: 'sso' });
   });
 
+  test('Android Google: the callback link keeps the method the button set', async () => {
+    const analytics = newAnalytics();
+    analytics.setUser(null);
+    analytics.authStarted('google'); // the button
+    analytics.authStarted(); // the callback link that brings the session back
+    analytics.authRejected();
+    analytics.authStarted('google');
+    analytics.authStarted();
+    analytics.setUser(supabaseUser('user-7', '2025-01-01T00:00:00Z', 'email'), true);
+
+    const events = await flush(analytics);
+    expect(events.find((e) => e.event === 'auth_rejected')?.properties).toMatchObject({ method: 'google' });
+    expect(events.find((e) => e.event === 'auth_completed')?.properties).toMatchObject({ kind: 'login', method: 'google' });
+  });
+
   test('a rejected new person is counted anonymously', async () => {
     const analytics = newAnalytics();
     analytics.setUser(null);

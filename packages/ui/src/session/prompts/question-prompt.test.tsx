@@ -173,6 +173,7 @@ test("uses host translations for custom-answer and clarification controls", asyn
   const messages = {
     ...defaultUiMessages,
     questionPrompt: {
+      ...defaultUiMessages.questionPrompt,
       customAnswer: "Eigene Antwort",
       customPlaceholder: "Antwort eingeben",
       submitAnswer: "Antwort senden",
@@ -200,4 +201,39 @@ test("uses host translations for custom-answer and clarification controls", asyn
   await act(async () => {
     tree.unmount();
   });
+});
+
+test('a composer host with discussion: composer text clarifies, the card row answers', async () => {
+  const ref = React.createRef<import('./question-prompt').QuestionPromptHandle>();
+  const replies: string[][][] = [];
+  const discussion: string[] = [];
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(
+      <QuestionPrompt
+        ref={ref}
+        request={request}
+        onReject={() => undefined}
+        onReply={(_id, answers) => { replies.push(answers); }}
+        onActionChange={() => undefined}
+        onDiscuss={async (value) => { discussion.push(value); }}
+      />,
+    );
+  });
+  // No button to press and no inline discussion form: the composer always clarifies.
+  expect(tree.root.findAllByType('button').some((b) => b.children.includes('Ask for clarification'))).toBe(false);
+  expect(tree.root.findAllByType('textarea')).toHaveLength(0);
+  expect(ref.current?.canAct).toBe(false);
+  await act(async () => { ref.current?.submitCustomAnswer('Does this include tables?'); });
+  await act(async () => { ref.current?.submitCustomAnswer('And charts?'); });
+  expect(discussion).toHaveLength(2);
+  expect(discussion[0]).toContain('not my answer');
+  expect(replies).toEqual([]);
+  // A typed answer goes through the card's own answer row.
+  const input = tree.root.findAllByType('input').find((el) => el.props.id?.endsWith('-custom'));
+  expect(input).toBeDefined();
+  await act(async () => { input?.props.onChange({ target: { value: 'Markdown' } }); });
+  await act(async () => { tree.root.findAllByType('form')[0].props.onSubmit({ preventDefault() {} }); });
+  expect(replies).toEqual([[['Markdown']]]);
+  await act(async () => { tree.unmount(); });
 });

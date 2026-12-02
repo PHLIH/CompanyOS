@@ -1659,7 +1659,17 @@ const catalog = {
       "use": "Use",
       "noOneMatches": "No one matches",
       "drive": "Drive",
-      "driveSearchFailed": "Could not search Drive."
+      "driveSearchFailed": "Could not search Drive.",
+      "catFiles": "Files",
+      "catSkills": "Skills",
+      "catSessions": "Sessions",
+      "catAgents": "Agents",
+      "catPeople": "People",
+      "catArtifacts": "Artifacts",
+      "catApps": "Apps",
+      "uploadFiles": "Upload files",
+      "attachOrMention": "Attach or mention",
+      "catReview": "Review"
     },
     "history": {
       "restoreTitle": "Some earlier content could not be restored",
@@ -1837,8 +1847,8 @@ const catalog = {
     "startingSession": "Starting session…",
     "sessionStarted": "Session started",
     "failedToStartSession": "Failed to start session",
-    "hintSkills": "Type / for skills, commands, and files",
-    "hintMentions": "Type @ to mention files and agents",
+    "hintSkills": "Type @ to add files, skills, artifacts and apps",
+    "hintMentions": "Type @ to mention people, agents, sessions and change requests",
     "hintWorkspaceFile": "Ask about any file in your workspace",
     "hintCommandPalette": "Press {modifier}K to open the command palette",
     "hintSwitchAgents": "Press Tab to switch agents",
@@ -2364,7 +2374,9 @@ const catalog = {
       "automation_recovered": "Recovery alert",
       "capture_device_down": "Capture computer stopped",
       "capture_device_recovered": "Capture computer recording again",
-      "mention": "Mentions"
+      "mention": "Mentions",
+      "channel_failed": "Channel failing",
+      "channel_recovered": "Channel working again"
     },
     "kindDescription": {
       "turn_done": "A turn ends.",
@@ -2376,7 +2388,9 @@ const catalog = {
       "automation_recovered": "A failing trigger or loop works again.",
       "capture_device_down": "A Kortix Capture computer is not recording. Sent to people who manage Capture.",
       "capture_device_recovered": "A Kortix Capture computer that stopped records again.",
-      "mention": "Someone else mentions you or adds you to an item on the calendar."
+      "mention": "Someone else mentions you or adds you to an item on the calendar.",
+      "channel_failed": "An email inbox or a chat app starts no session from its messages. Sent to people who manage the workspace.",
+      "channel_recovered": "A failing channel starts sessions again."
     },
     "inbox": {
       "title": "Inbox",
@@ -2406,6 +2420,7 @@ const catalog = {
       "openSession": "Open session",
       "openReminders": "Open loops",
       "openTriggers": "Open triggers",
+      "openChannels": "Open channels",
       "openConversation": "Open conversation"
     },
     "session": {
@@ -2413,6 +2428,86 @@ const catalog = {
       "unmute": "Unmute notifications",
       "muted": "Notifications muted",
       "unmuted": "Notifications unmuted"
+    }
+  },
+  "workspaceOnboarding": {
+    "setup": {
+      "title": "Set up your selected apps",
+      "description": "Connect only the apps you chose. Go back to change your selection, or continue and connect later."
+    },
+    "progress": "Step {current} of {total}",
+    "back": "Back",
+    "continue": "Continue",
+    "skip": "Skip for now",
+    "tryAgain": "Try again",
+    "connected": "Connected",
+    "profile": {
+      "title": "Tell Kortix about your team",
+      "description": "Your answers give the agents context from the first message. Every field is optional.",
+      "useCase": "What will you use Kortix for?",
+      "useCaseNote": "Tell us in a few words",
+      "size": "Team size",
+      "sizeOption": "{size} people",
+      "domain": "Company website",
+      "saveFailed": "Your answers were not saved. {reason}",
+      "domainPlaceholder": "acme.com"
+    },
+    "useCases": {
+      "founder": "Running a company",
+      "engineering": "Engineering",
+      "product_design": "Product and design",
+      "sales": "Sales",
+      "marketing": "Marketing",
+      "support": "Customer support",
+      "finance_ops": "Finance and operations",
+      "hr_recruiting": "People and hiring",
+      "other": "Something else"
+    },
+    "model": {
+      "title": "Connect a model",
+      "description": "Agents need a model to run. Use your ChatGPT or Claude subscription, or any provider with your own key.",
+      "ready": "{count, plural, one {# model ready} other {# models ready}}",
+      "addKey": "Add provider key",
+      "readFailed": "The model list could not be read."
+    },
+    "apps": {
+      "title": "Bring your tools",
+      "description": "Connect the apps your team works in. Connector credentials are brokered server-side and never enter the machine.",
+      "slackMeta": "Mention Kortix in a channel with a task",
+      "addSlack": "Add to Slack",
+      "connect": "Connect",
+      "connectName": "Connect {name}",
+      "meta": {
+        "github": "Repositories, issues and pull requests",
+        "gmail": "Read and draft email",
+        "googlecalendar": "Meetings and availability",
+        "notion": "Docs and wikis",
+        "linear": "Issues and projects"
+      },
+      "more": "3,000+ apps in a click.",
+      "browse": "Browse all apps",
+      "readFailed": "The workspace's apps could not be read.",
+      "search": "Find an app to connect",
+      "noResults": "No matching apps here. Try another name.",
+      "loading": "Loading apps…",
+      "loadMore": "Show more apps"
+    },
+    "finish": {
+      "title": "Review and open your workspace",
+      "description": "This is what the agents start with. Anything not connected can be added later.",
+      "cta": "Open workspace",
+      "failed": "Setup could not be finished. {reason}",
+      "profileSaved": "Team profile saved",
+      "profileSkipped": "Team profile skipped",
+      "modelMissing": "No model connected",
+      "appsConnected": "{count, plural, one {# app connected} other {# apps connected}}",
+      "appsSkipped": "No apps connected",
+      "modelWarning": "Sessions cannot run until a model is connected. The first chat offers to connect one."
+    },
+    "art": {
+      "workspace": "Your Kortix workspace",
+      "shared": "Shared agents, skills and memory",
+      "changeRequest": "change request"
     }
   },
   "firstChat": {
@@ -3132,7 +3227,6 @@ const catalog = {
       "text12b9961bc6a4": "Optional x5t#S256 JWT header value.",
       "text12dc6dbd8fc8": "Falls back to the workspace's configured default agent.",
       "text12f67f8539c4": "Availability",
-      "text13324ae62b23": "This starts a new session that edits {value0}'s source file for you.",
       "text133e716aadbe": "No workspace yet",
       "text13447731697e": "Workspace icon: {value0}. Change it",
       "text134c461eb9c4": "Add a workspace secret",
@@ -3659,7 +3753,6 @@ const catalog = {
       "text4118deee6e13": "Upload files",
       "text4118fb4fed0e": "Removed",
       "text41232780dc9c": "when you bind a connector,",
-      "text412cc9a16edd": "'s source.",
       "text416476d59f76": "Session access updated",
       "text4190c0c7ec72": "Open file",
       "text41a01f64505d": "strategy requires one encrypted JSON object.",
@@ -4048,7 +4141,6 @@ const catalog = {
       "text60a0d83510ea": "Add condition",
       "text60acc53f13a5": "Dark",
       "text60b5535b6518": "schedules schedule cron scheduled tasks webhooks webhook http endpoint incoming request triggers timed recurring",
-      "text60c72685917f": "This starts a new chat to edit",
       "text60cbc40cdfac": "Attach to a workspace — every member inherits the role.",
       "text60d3eb13fad7": "Auto-allowing all permission requests for this session",
       "text60f718418db9": "Resume Trigger",
@@ -4254,7 +4346,7 @@ const catalog = {
       "text7179ea0035fc": "Clear filters",
       "text7188838c37b5": "Currently",
       "text71bf03ad1f6b": "Select a branch",
-      "text71c0873a1cc2": "Which secrets reach this session. The default is the agent’s grant — everything its kortix.yaml allows — and narrowing it here only ever takes access away.",
+      "text71c0873a1cc2": "The secrets this session can read. By default, everything the agent’s kortix.yaml allows. Narrowing the list only removes access.",
       "text71ea14bcd4ab": "Could not reset routing",
       "text72298eb4f45a": "Finish setting up billing",
       "text7251cfc3ceab": "Private key PEM",
@@ -5567,7 +5659,6 @@ const catalog = {
       "textdbe0414753c1": "Please wait a moment before trying again.",
       "textdbf362d4f210": "Copy link",
       "textdc0451eb46ce": "Upload Word document",
-      "textdc0a04e35f6e": "Are you sure you want to send?",
       "textdc258e9a953b": "Could not read the server's metadata",
       "textdc380888c4e2": "Loading",
       "textdc40ace03968": "· until {value0}",
@@ -6309,7 +6400,7 @@ const catalog = {
       "text8c712bd7c1ec": "sidebar customize reorder hide show navigation rows",
       "text3fa17bba73e1": "This workspace has no plan yet. Pick a monthly amount of credits to run sessions. Every member shares one pool.",
       "text6821e42be2c1": "Your wallet is empty, so sessions can’t run. Add credits to keep compute and the latest AI models going — your plan is unaffected.",
-      "text1554fd387f25": "Free is $0: 500 credits a month on your first workspace and every feature, with your own key or ChatGPT subscription for models. Kortix-managed models need a paid plan. Paid plans are credits: pick a monthly amount, members are free and unlimited, and one pool covers the whole workspace. Self-hosting the software costs nothing; you pay your own model bill and your own compute bill instead.",
+      "text1554fd387f25": "Free is $0: 500 credits a month on your first workspace and every feature, with your own key or ChatGPT subscription for models. Kortix-managed models need a paid plan. Paid plans are credits: pick a monthly amount, members are free and unlimited, and one pool covers the whole workspace. With self-hosting, you run the infrastructure and pay for your own compute and models.",
       "text5dffd4db88c5": "Your plan, credits, and billing for this workspace.",
       "textad828837ddd8": "members member workspace access collaborators people teammates roster who can see permissions grant share",
       "textf651529d7e60": "workspace account members organization roster owners admins",
@@ -7108,6 +7199,7 @@ const catalog = {
     "addMcpFailed": "Could not add the MCP server",
     "install": "Install",
     "installNamed": "Install {name}",
+    "selectNamed": "Select {name}",
     "added": "Added",
     "installedIn": "Installed in {project}",
     "installedHere": "Installed",
@@ -7126,6 +7218,8 @@ const catalog = {
     "connectAccount": "Connect",
     "notSignedIn": "Not signed in",
     "credentialRejected": "Credential rejected: replace it",
+    "deliveryEmailFailed": "{count, plural, one {An email failed {time}} other {# emails failed, the last {time}}}",
+    "deliveryMessageFailed": "{count, plural, one {A message failed {time}} other {# messages failed, the last {time}}}",
     "infoRunsOver": "Runs over",
     "waysToConnect": "Ways to connect",
     "recommended": "Recommended",
@@ -8381,8 +8475,6 @@ const catalog = {
       "actsAsYou": "Acts as the person who starts the session",
       "askToEditAgent": "Ask My Kortix to edit",
       "deleteAgent": "Delete {name}",
-      "deleteTitle": "Delete {name}?",
-      "deleteBody": "My Kortix opens a change request that removes this agent from kortix.yaml. Nothing changes until you merge it.",
       "deletePrompt": "Delete the \"{name}\" agent (its config lives at `{path}`): remove it from kortix.yaml and remove its triggers. Then open a change request so I can review and merge it.",
       "leaveTitle": "Leave with unsaved changes?",
       "leaveBody": "Your changes to {tabs} are not saved.",
@@ -8551,8 +8643,6 @@ const catalog = {
       "previewCopied": "Copied",
       "previewAccessScoped": "Only what the work needs",
       "previewAccessNone": "None",
-      "editInstructionsConfirmTitle": "Please confirm",
-      "editInstructionsConfirmBody": "Are you sure you want to edit the instructions? My Kortix starts a new session to make the change.",
       "colorHelp": "The agent's color in pickers. Saved in kortix.yaml; the pi runtime does not use it yet.",
       "providerOptions": "Provider options",
       "providerOptionsHelp": "Extra settings for the model provider, as JSON. Saved in kortix.yaml; the pi runtime does not apply them yet.",
@@ -8850,6 +8940,8 @@ const catalog = {
     "exportWaiting": "Saving your edits, then exporting…",
     "exportBlocked": "Export stopped: your latest edits are not saved.",
     "clearFilters": "Clear filters",
+    "typeApp": "App",
+    "appsLoadFailed": "Could not load Apps",
     "linkCopyFailed": "Could not copy the link. Select it in the field and copy it.",
     "shareDropsPeople": "{count, plural, one {Saving removes the person you added. Only Private keeps a list of people.} other {Saving removes the # people you added. Only Private keeps a list of people.}}",
     "askAgentHistoryError": "Could not load earlier chats.",
@@ -11165,9 +11257,13 @@ const catalog = {
     "submitted": "Answers submitted",
     "submitting": "Submitting answers…",
     "review": "Review answers",
+    "position": "{current} of {total}",
+    "minimize": "Minimize question",
+    "expand": "Show question",
     "removeCustom": "Remove custom answer: {answer}",
     "customAnswer": "Custom answer",
     "customPlaceholder": "Type your own answer",
+    "clarifyPlaceholder": "Have a question? Ask for clarification",
     "submitAnswer": "Submit answer",
     "addAnswer": "Add answer",
     "nextQuestion": "Next question",
@@ -11176,6 +11272,10 @@ const catalog = {
     "clarificationFailed": "Could not send clarification. Try again.",
     "discussionLabel": "Discuss the question without answering it",
     "sendClarification": "Send clarification"
+  },
+  "configureComposer": {
+    "title": "New chat",
+    "description": "Edit the request, then send it. Nothing is sent or changed until you press Send."
   }
 };
 

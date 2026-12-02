@@ -54,12 +54,14 @@ const hiddenAncestor = (node: ReturnType<typeof findBurst>) => {
   return current;
 };
 
-test('a live turn shows its run of steps in place, closed, and nothing changes at completion (KRTX-5238)', async () => {
+test('a live turn shows its run of steps in place and open, and folds it at completion without remounting it (KRTX-5238)', async () => {
+  // Open while the agent works, so its steps show as they happen: a closed "Thinking" line over
+  // running commands read as nothing happening. Folded once settled, so the answer leads.
   await act(async () => { mounted = create(render(true)); });
   const burst = findBurst();
   expect(turnRows()).toHaveLength(0);
   expect(hiddenAncestor(burst)).toBeNull();
-  expect(burst.findAllByType(Disclosure)[0].props.open).toBe(false);
+  expect(burst.findAllByType(Disclosure)[0].props.open).toBe(true);
   await act(async () => mounted?.update(render(false)));
   expect(findBurst()).toBe(burst);
   expect(turnRows()).toHaveLength(0);

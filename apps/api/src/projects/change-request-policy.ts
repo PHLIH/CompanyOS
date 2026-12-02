@@ -138,6 +138,7 @@ export const MANIFEST_SECTION_ACTIONS: ReadonlyArray<readonly [section: string, 
   ['env', 'project.secret.write'],
   ['trigger_session_readers', 'project.trigger.update'],
   // PATCH /projects/:id (manifest-project-name.ts) and the file's own shape
+  ['config_validator', 'project.settings.write'],
   ['project', 'project.settings.write'],
   ['spaces', 'project.settings.write'],
   ['runtime', 'project.settings.write'],

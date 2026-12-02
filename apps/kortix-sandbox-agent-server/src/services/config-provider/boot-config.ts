@@ -200,46 +200,24 @@ async function readArchive(archive: Buffer): Promise<Map<string, ArchiveMember>>
   }
   const members = new Map<string, ArchiveMember>()
   const problems: string[] = []
-  const pending: Promise<void>[] = []
-  await new Promise<void>((resolvePromise, reject) => {
-    const parser = new tar.Parser({ strict: true })
-    parser.on('entry', (entry: tar.ReadEntry) => {
-      const path = entry.path.replace(/\/+$/, '')
-      if (entry.type === 'Directory') {
-        entry.resume()
-        return
-      }
-      if (entry.type !== 'File' && entry.type !== 'OldFile' && entry.type !== 'SymbolicLink') {
-        problems.push(`${path}: unsupported entry type ${entry.type}`)
-        entry.resume()
-        return
-      }
-      if (members.has(path)) problems.push(`${path}: listed twice in the archive`)
-      if (entry.type === 'SymbolicLink') {
-        members.set(path, { kind: 'symlink', content: Buffer.from(entry.linkpath ?? ''), executable: false })
-        entry.resume()
-        return
-      }
-      const chunks: Buffer[] = []
-      pending.push(
-        new Promise<void>((done) => {
-          entry.on('data', (chunk: Buffer) => chunks.push(chunk))
-          entry.on('end', () => {
-            members.set(path, {
-              kind: 'file',
-              content: Buffer.concat(chunks),
-              executable: ((entry.mode ?? 0) & 0o111) !== 0,
-            })
-            done()
-          })
-        }),
-      )
+  for await (const entry of tar.entries(tarBytes, { strict: true })) {
+    const path = entry.path.replace(/\/+$/, '')
+    if (entry.type === 'Directory') continue
+    if (entry.type !== 'File' && entry.type !== 'OldFile' && entry.type !== 'SymbolicLink') {
+      problems.push(`${path}: unsupported entry type ${entry.type}`)
+      continue
+    }
+    if (members.has(path)) problems.push(`${path}: listed twice in the archive`)
+    if (entry.type === 'SymbolicLink') {
+      members.set(path, { kind: 'symlink', content: Buffer.from(entry.linkpath ?? ''), executable: false })
+      continue
+    }
+    members.set(path, {
+      kind: 'file',
+      content: Buffer.from(await entry.bytes()),
+      executable: ((entry.mode ?? 0) & 0o111) !== 0,
     })
-    parser.on('error', reject)
-    parser.on('end', () => resolvePromise())
-    parser.end(tarBytes)
-  })
-  await Promise.all(pending)
+  }
   if (problems.length > 0) throw new Error(`boot config: archive refused: ${problems.join('; ')}`)
   return members
 }

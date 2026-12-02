@@ -966,7 +966,7 @@ export function ModelSelector({
           shouldFilter={false}
           className={cn(
             'min-h-0 flex-1 rounded-none bg-transparent',
-            '[&_[cmdk-group]]:px-1.5 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0',
+            '[&_[cmdk-group]]:px-1 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0',
             // No hairlines in a host pane: the search is a filled field, groups part by space.
             '[&_[data-slot=command-input-wrapper]]:bg-muted [&_[data-slot=command-input-wrapper]]:mx-2 [&_[data-slot=command-input-wrapper]]:h-8 [&_[data-slot=command-input-wrapper]]:gap-2 [&_[data-slot=command-input-wrapper]]:rounded-md [&_[data-slot=command-input-wrapper]]:border-b-0 [&_[data-slot=command-input-wrapper]]:px-2.5',
             '[&_[data-slot=command-input]]:h-8 [&_[data-slot=command-input]]:text-sm',
@@ -1004,23 +1004,29 @@ export function ModelSelector({
             type="button"
             aria-label={triggerLoading ? tModel('loading') : undefined}
             variant={triggerVariant}
-            size="sm"
+            size="xs"
             // `min-w-0 shrink`: in a narrow toolbar (a channel's thread panel) the
             // model name truncates; the controls beside it keep their width.
-            className={cn('min-w-0 shrink rounded-lg hit-area-y-3', triggerVariant === 'ghost' && 'text-muted-foreground')}
+            // While models load, the button itself is the skeleton: the same
+            // height and full rounding as the controls beside it, no caret.
+            className={cn('min-w-0 shrink', triggerLoading && 'bg-primary/10 w-24 animate-pulse')}
           >
-            <span className={cn('max-w-30 truncate', triggerLabelClassName)}>{triggerLabel}</span>
-            {showEffort && (
-              <span className="shrink-0">
-                {currentEffort ? effortLabel(currentEffort) : t('auto')}
-              </span>
+            {triggerLoading ? null : (
+              <>
+                <span className={cn('max-w-30 truncate', triggerLabelClassName)}>{triggerLabel}</span>
+                {showEffort && (
+                  <span className="shrink-0">
+                    {currentEffort ? effortLabel(currentEffort) : t('auto')}
+                  </span>
+                )}
+                <ChevronDown
+                  className={cn(
+                    'duration-moderate size-3 transition-transform ease-out',
+                    open && 'rotate-180',
+                  )}
+                />
+              </>
             )}
-            <ChevronDown
-              className={cn(
-                'duration-moderate size-3 transition-transform ease-out',
-                open && 'rotate-180',
-              )}
-            />
           </Button>
           )}
         </CommandPopoverTrigger>

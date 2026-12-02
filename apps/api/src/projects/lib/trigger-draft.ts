@@ -302,6 +302,7 @@ export interface TriggerDraft {
   agent: string;
   /** Wire-form model (`provider/model`) or null for "Default" (resolve at fire time). */
   model: string | null;
+  capacityFallbackModels?: string[];
   enabled: boolean;
   promptTemplate: string;
   cron: string | null;
@@ -390,6 +391,9 @@ export function parseTriggerDraft(
   const agent = normalizeString(body.agent ?? body.agent_name) ?? 'default';
   // null/empty model = "Default" — leave it to the resolution chain at fire time.
   const model = normalizeString(body.model) ?? null;
+  // PATCH null removes the opt-in; omission keeps the merged policy.
+  const capacityFallbackModels = body.capacity_fallback_models ?? undefined;
+  if (capacityFallbackModels !== undefined && (!['claude-agent/opus', 'claude-agent/sonnet'].includes(model ?? '') || !Array.isArray(capacityFallbackModels) || !((capacityFallbackModels.length === 1 && capacityFallbackModels[0] === 'codex/gpt-6.1-sol') || (capacityFallbackModels.length === 2 && capacityFallbackModels[0] === 'claude-agent/sonnet' && capacityFallbackModels[1] === 'codex/gpt-6.1-sol')))) return { error: 'capacity_fallback_models requires explicit Claude model and Sonnet/Sol or Sol chain' };
   const enabled = normalizeBoolean(body.enabled) ?? true;
 
   const session = parseDraftSession(body, type);
@@ -402,7 +406,7 @@ export function parseTriggerDraft(
 
   const readers = body.session_readers === undefined || body.session_readers === null ? null : parseTriggerReaders(body.session_readers);
   if (readers && 'error' in readers) return readers;
-  const common = { ...(readers && 'readers' in readers ? { sessionReaders: readers.readers } : {}), slug, name, agent, model, enabled, promptTemplate, sessionMode, pinnedSessionId, sessionKey, filter, ...(runPayload ? { runPayload } : {}) };
+  const common = { ...(readers && 'readers' in readers ? { sessionReaders: readers.readers } : {}), slug, name, agent, model, ...(capacityFallbackModels ? { capacityFallbackModels: capacityFallbackModels.filter((value): value is string => typeof value === 'string') } : {}), enabled, promptTemplate, sessionMode, pinnedSessionId, sessionKey, filter, ...(runPayload ? { runPayload } : {}) };
   const lateness = parseMaxLateness(body, type);
   if ('error' in lateness) return lateness;
   const silence = parseExpectEventWithin(body, type);
@@ -464,7 +468,7 @@ function parseDraftSession(body: Record<string, unknown>, type: GitTriggerType):
   return { sessionMode, pinnedSessionId, sessionKey };
 }
 
-type DraftCommon = Pick<TriggerDraft, 'slug' | 'name' | 'agent' | 'model' | 'enabled' | 'promptTemplate' | 'sessionMode' | 'pinnedSessionId' | 'sessionKey' | 'filter' | 'runPayload' | 'sessionReaders'>;
+type DraftCommon = Pick<TriggerDraft, 'slug' | 'name' | 'agent' | 'model' | 'capacityFallbackModels' | 'enabled' | 'promptTemplate' | 'sessionMode' | 'pinnedSessionId' | 'sessionKey' | 'filter' | 'runPayload' | 'sessionReaders'>;
 
 function parseEventDraft(body: Record<string, unknown>, common: DraftCommon): TriggerDraft | { error: string } {
   const event = parseEventFields(body, 'event_config');
@@ -567,6 +571,7 @@ export function specToBody(spec: GitTriggerSpec): Record<string, unknown> {
     type: spec.type,
     agent: spec.agent,
     model: spec.model,
+    ...(spec.capacityFallbackModels ? { capacity_fallback_models: spec.capacityFallbackModels } : {}),
     enabled: spec.enabled,
     prompt_template: spec.promptTemplate,
     cron: spec.cron,
@@ -627,6 +632,7 @@ export function draftToSpec(
     type: draft.type,
     agent: draft.agent,
     model: draft.model,
+    ...(draft.capacityFallbackModels ? { capacityFallbackModels: draft.capacityFallbackModels } : {}),
     enabled: draft.enabled,
     promptTemplate: draft.promptTemplate,
     ...(draft.runPayload ? { runPayload: draft.runPayload } : {}),

@@ -14,8 +14,10 @@ let launcherAsked: unknown[] | undefined;
 mock.module('../../billing/services/billing-gate', () => ({ checkBillingAdmission: async () => billing }));
 mock.module('../../billing/services/entitlements', () => ({ accountMayUseManagedModels: async () => mayUseManagedModels }));
 mock.module('../../shared/audit', () => ({ recordAuditEvent: async () => {} }));
+/** The manifest's agents. */
+let agentSpecs: Array<Record<string, unknown>> = [];
 mock.module('../agents', () => ({
-  loadProjectAgents: async () => ({ specs: [], errors: [], defaultAgent: 'default', builtinAgents: { my_kortix: false } }),
+  loadProjectAgents: async () => ({ specs: agentSpecs, errors: [], defaultAgent: 'default', builtinAgents: { my_kortix: false } }),
   agentGrantAllowsRepository: () => agentAllowsRepository,
   sandboxFromLoadedAgents: () => null,
 }));
@@ -179,6 +181,30 @@ test('a free-tier account with no model and an empty catalog is refused before a
     expect(inserted).toBeUndefined();
   } finally {
     catalogModels = { 'openai/gpt-x': {} };
+  }
+});
+
+// A program agent (`run`) never calls a model: with `program_agents` on it
+// starts with none, whatever the catalog holds. With the flag off it is a
+// model agent and gets the same refusal.
+test('a program agent starts with no model and an empty catalog; with program_agents off it is refused', async () => {
+  mayUseManagedModels = false;
+  catalogModels = {};
+  agentSpecs = [{ name: 'runner', path: 'kortix.yaml#agents.runner', enabled: true, connectors: [], permissions: [], env: [], model: null, run: 'echo program-ran' }];
+  const flagged = { ...project, metadata: { experimental: { program_agents: true } } } as typeof project;
+  try {
+    const started = await createProjectSession({ project: flagged, userId: 'synthetic-user', requestingPrincipalType: 'human', body: { agent_name: 'runner', model: 'openai/gpt-x' } });
+    expect(started.error).toBeUndefined();
+    expect(inserted?.agentName).toBe('runner');
+    expect((inserted?.metadata as Record<string, unknown> | undefined)?.model).toBeUndefined();
+
+    inserted = undefined;
+    const refused = await createProjectSession({ project, userId: 'synthetic-user', requestingPrincipalType: 'human', body: { agent_name: 'runner' } });
+    expect(refused.error?.body).toMatchObject({ code: 'no_model_available' });
+    expect(inserted).toBeUndefined();
+  } finally {
+    catalogModels = { 'openai/gpt-x': {} };
+    agentSpecs = [];
   }
 });
 

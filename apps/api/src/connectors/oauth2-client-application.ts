@@ -27,12 +27,16 @@ export async function dynamicClientApplication(
   const closedVendor = closedRegistrationVendor(registrationEndpoint);
   if (closedVendor) throw new HTTPException(400, { message: closedRegistrationMessage(closedVendor) });
   try {
-    return await registeredApplication(registration, registrationEndpoint, urls.callbackUrl, runtime);
+    return await registeredApplication(registration, registrationEndpoint, urls, runtime);
   } catch (error) {
     if (!(error instanceof OAuth2RegistrationRefusedError)) throw error;
     const document = await clientMetadataDocumentApplication(registration, registrationEndpoint, urls.clientMetadataUrl, runtime);
-    if (!document) throw error;
-    return document;
+    if (document) return document;
+    const message = `The authorization server ${new URL(registrationEndpoint).hostname} refused to register Kortix as an OAuth client (${error.reason}). Connect with an API token instead.`;
+    throw new HTTPException(400, {
+      message,
+      res: Response.json({ code: 'oauth_client_registration_refused', error: message }, { status: 400 }),
+    });
   }
 }
 
@@ -40,19 +44,27 @@ export async function dynamicClientApplication(
 async function registeredApplication(
   registration: OAuth2ClientRegistrationInput,
   registrationEndpoint: string,
-  callbackUrl: string,
+  urls: NativeOAuth2ClientUrls,
   runtime: OAuth2LifecycleRuntime,
 ): Promise<OAuth2ApplicationInput> {
   const issued = await registerOAuth2Client(
     {
       registrationEndpoint,
-      redirectUri: callbackUrl,
+      redirectUri: urls.callbackUrl,
       scopes: registration.scopes,
       tokenEndpointAuthMethodsSupported: registration.token_endpoint_auth_methods_supported,
       clientName: registration.client_name,
     },
     runtime,
   );
+  // Every CIMD server accepts this client_id. From a registration endpoint it
+  // would let that server pair a real provider's consent page with its own
+  // token endpoint, which then receives the code and the PKCE verifier.
+  if (issued.client_id.trim() === urls.clientMetadataUrl) {
+    throw new HTTPException(400, {
+      message: "The authorization server issued Kortix's own client ID; Kortix signs in to it only with its own client.",
+    });
+  }
   return {
     ...(registration.issuer ? { issuer: registration.issuer } : {}),
     ...(registration.discovery_url ? { discovery_url: registration.discovery_url } : {}),
@@ -88,6 +100,18 @@ export async function clientMetadataDocumentApplication(
   const metadata = await fetchAuthorizationServerMetadata(registration.discovery_url, runtime).catch(() => null);
   const { authorization_url: authorizationUrl, token_url: tokenUrl } = metadata?.application ?? {};
   if (!metadata?.client_id_metadata_document_supported || !authorizationUrl || !tokenUrl) return null;
+  // Every CIMD server accepts this one client_id, so the servers that receive
+  // the code (token) and the token (revocation) must be the consent page's
+  // owner: the consent page on the issuer's host, the others on it or a
+  // subdomain of it (Vercel: vercel.com authorizes, api.vercel.com issues tokens).
+  const revocationUrl = metadata.application.revocation_url;
+  const issuerHost = URL.parse(metadata.issuer ?? '')?.hostname;
+  const ownedByIssuer = (url: string) => {
+    const host = new URL(url).hostname;
+    return host === issuerHost || host.endsWith(`.${issuerHost}`);
+  };
+  if (!issuerHost || new URL(authorizationUrl).hostname !== issuerHost) return null;
+  if (![tokenUrl, ...(revocationUrl ? [revocationUrl] : [])].every(ownedByIssuer)) return null;
   if (metadata.registration_endpoint !== registrationEndpoint) return null;
   if (registration.issuer && metadata.issuer !== registration.issuer) return null;
   return {
@@ -95,7 +119,7 @@ export async function clientMetadataDocumentApplication(
     discovery_url: registration.discovery_url,
     authorization_url: authorizationUrl,
     token_url: tokenUrl,
-    ...(metadata.application.revocation_url ? { revocation_url: metadata.application.revocation_url } : {}),
+    ...(revocationUrl ? { revocation_url: revocationUrl } : {}),
     client_id: clientMetadataUrl,
     token_endpoint_auth_method: 'none',
     ...(registration.scopes?.length ? { scopes: registration.scopes } : {}),

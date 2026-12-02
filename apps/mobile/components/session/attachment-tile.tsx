@@ -256,13 +256,13 @@ function PastePage({ preview, corner }: { preview: string; corner?: ReactNode })
 /**
  * Web: `Badge variant="secondary" size="xs"` + `uppercase` — `rounded-[5px]
  * px-1.5 py-[0.1rem] font-mono text-[0.8rem] font-medium tracking-tight
- * bg-secondary/80 ring-1 ring-inset ring-border/60`.
+ * bg-secondary/80`, no border.
  */
 function ExtensionBadge({ ext, fill = 'bg-secondary/80' }: { ext: string; fill?: string }) {
   return (
     <Badge
       variant="secondary"
-      className={`${fill} border-border/60 rounded-[5px]`}
+      className={`${fill} rounded-[5px]`}
       style={{ paddingHorizontal: webSpace(1.5), paddingVertical: 0.1 * 16 }}
     >
       <Text

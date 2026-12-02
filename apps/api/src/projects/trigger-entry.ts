@@ -12,6 +12,7 @@ import {
   parseTriggerFilter,
 } from '@kortix/manifest-schema';
 import { isPlainObject } from '../shared/json';
+import { agentRunCommand } from './agents/program';
 import type { GitBackedProject } from './git';
 import { MANIFEST_FILENAME, readManifest, runtimeManifest } from './manifest-io';
 import { validateTriggerCron, validateTriggerTimezone } from './trigger-schedule';
@@ -243,11 +244,7 @@ interface ProgramAgents {
 
 function programAgentsOf(manifest: ParsedManifest): ProgramAgents {
   const agents = isPlainObject(manifest.raw.agents) ? (manifest.raw.agents as Record<string, unknown>) : {};
-  const names = new Set(
-    Object.entries(agents).flatMap(([name, block]) =>
-      isPlainObject(block) && typeof (block as { run?: unknown }).run === 'string' && ((block as { run: string }).run).trim() ? [name] : [],
-    ),
-  );
+  const names = new Set(Object.entries(agents).flatMap(([name, block]) => (agentRunCommand(block) ? [name] : [])));
   const raw = manifest.raw.default_agent;
   return { names, defaultAgent: typeof raw === 'string' && raw.trim() ? raw.trim() : null };
 }
@@ -384,6 +381,7 @@ export function triggerSpecToFlatEntry(spec: GitTriggerSpec): Record<string, unk
   if (spec.sessionReaders) entry.session_readers = spec.sessionReaders;
   // Only emit model when set so manifests on the "Default" path stay byte-stable.
   if (spec.model) entry.model = spec.model;
+  if (spec.capacityFallbackModels) entry.capacity_fallback_models = spec.capacityFallbackModels;
   entry.enabled = spec.enabled;
   // Only when set, like model: an uncapped manifest stays byte-stable.
   if (spec.hardRunCaps) entry.hard_run_caps = true;
@@ -487,6 +485,7 @@ export function triggerSpecToOnRunEntry(spec: GitTriggerSpec): Record<string, un
         ...(spec.sessionMode === 'pinned' && spec.pinnedSessionId ? { session_id: spec.pinnedSessionId } : {}),
         ...(keyedByKey ? { session_key: spec.sessionKey } : {}),
         ...(spec.model ? { model: spec.model } : {}),
+        ...(spec.capacityFallbackModels ? { capacity_fallback_models: spec.capacityFallbackModels } : {}),
       };
   return {
     slug: spec.slug,
@@ -604,6 +603,8 @@ function parseTriggerEntry(
         ? row.agent_name.trim()
         : 'default';
   const model = typeof row.model === 'string' && row.model.trim() ? row.model.trim() : null;
+  const capacityFallbackModels = row.capacity_fallback_models;
+  if (capacityFallbackModels !== undefined && (!['claude-agent/opus', 'claude-agent/sonnet'].includes(model ?? '') || !Array.isArray(capacityFallbackModels) || capacityFallbackModels.length === 0 || capacityFallbackModels.length > 2 || capacityFallbackModels.some(value => typeof value !== 'string') || !((capacityFallbackModels.length === 1 && capacityFallbackModels[0] === 'codex/gpt-6.1-sol') || (capacityFallbackModels.length === 2 && capacityFallbackModels[0] === 'claude-agent/sonnet' && capacityFallbackModels[1] === 'codex/gpt-6.1-sol')))) return err(slug, 'capacity_fallback_models requires explicit Claude model and Sonnet/Sol or Sol chain');
   const enabled = coerceBool(row.enabled, true);
 
   const sessionModeRaw =
@@ -679,6 +680,8 @@ function parseTriggerEntry(
     name,
     agent,
     model,
+    ...(capacityFallbackModels ? { capacityFallbackModels: capacityFallbackModels.filter((value): value is string => typeof value === 'string') } : {}),
+    ...(runsProgram ? { runsProgram: true as const } : {}),
     enabled,
     promptTemplate: prompt,
     ...(readers && 'readers' in readers ? { sessionReaders: readers.readers } : {}),

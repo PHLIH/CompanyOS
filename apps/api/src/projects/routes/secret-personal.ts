@@ -52,10 +52,10 @@ export function registerSecretPersonalRoutes(): void {
         },
       responses: {
           200: json(z.any(), 'OK'),
-          ...errors(400, 404),
+          ...errors(400, 403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const body = await readJsonObject(c);
     const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -161,10 +161,10 @@ export function registerSecretPersonalRoutes(): void {
         },
       responses: {
           200: json(z.any(), 'OK'),
-          ...errors(400, 404),
+          ...errors(400, 403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const name = c.req.param('name')?.trim().toUpperCase();
     const loaded = await loadProjectForUser(c, projectId, 'read');

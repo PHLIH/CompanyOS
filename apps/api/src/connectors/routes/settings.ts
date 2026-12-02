@@ -7,6 +7,7 @@ import { areValidConditions, isValidMatcher } from '@kortix/manifest-schema';
 import { normalizeConditions } from '../policy';
 import type { ConnectorRouterDeps, ProjectPolicyView } from '../router';
 import { POLICY_SET_TEMPLATES, isPolicySetTemplate, templatePolicies } from '../policy-templates';
+import { connectorAgentsView } from '../agent-rules-matrix';
 import {
   CrudOkSchema,
   OpaqueSchema,
@@ -317,7 +318,7 @@ function registerRulesReadModelRoutes(app: OpenAPIHono, deps: ConnectorRouterDep
       method: 'get',
       path: '/projects/{workspaceId}/connectors/{slug}/agents',
       tags: ['connector'],
-      summary: 'Every agent: may it use this connector, and under which rule set',
+      summary: 'Every agent: may it call this connector through an account it may use, and under which rule set',
       ...auth,
       request: { params: ProjectSlugParam },
       responses: { 200: json(OpaqueSchema, 'Agents of a connector'), ...errors(403, 404, 501) },
@@ -331,11 +332,9 @@ function registerRulesReadModelRoutes(app: OpenAPIHono, deps: ConnectorRouterDep
       const matrix = await deps.getRulesMatrix(projectId);
       const connector = matrix?.connectors.find((row) => row.slug === slug);
       if (!matrix || !connector) return c.json({ error: 'connector not found', code: 'connector_not_found' }, 404);
-      return c.json({
-        slug,
-        policy_sets: connector.policy_sets,
-        agents: matrix.agents.map(({ agent, cells }) => ({ agent, ...cells[slug]! })),
-      });
+      const granted = matrix.agents.filter(({ cells }) => cells[slug]?.granted).map(({ agent }) => agent);
+      const reach = deps.getConnectorAgentReach ? await deps.getConnectorAgentReach(projectId, slug, granted) : null;
+      return c.json(connectorAgentsView(slug, matrix, reach));
     },
   );
 

@@ -161,6 +161,12 @@ import {
 import { UiLink as Link, useUiPathname, useUiRouter, useUiSearchParams } from '../../../providers/ui-provider';
 import { useEffect, useMemo, useState } from 'react';
 import { useTunnelConnections } from '@kortix/sdk/react';
+import {
+  platformFailure,
+  useChannelDeliveryHealth,
+  useChannelFailure,
+  type ChannelDeliveryHealth,
+} from '../../../internal/hooks/channels/use-channel-delivery-health';
 import { ComputerHero } from '../../connectors/detail/computer-app-page';
 import { FeatureGateScreen } from '../../shared/feature-gate-screen';
 import {
@@ -207,9 +213,11 @@ export function ChannelsSection({ projectId, platform }: { projectId: string; pl
 
   // Every channel draws as a hero, connected or not: its own page shows one
   // platform, the Channels tab every platform, one under the other.
+  // A failing channel comes first: its alert links here, and the reason must be in view.
+  const health = useChannelDeliveryHealth(projectId).data;
   const platforms: ChannelPlatform[] = platform
     ? [platform]
-    : CHANNEL_PLATFORM_IDS.filter((pf) => pf !== 'email' || emailEnabled);
+    : failingFirst(CHANNEL_PLATFORM_IDS.filter((pf) => pf !== 'email' || emailEnabled), health);
   // The Kortix tab also holds the computer, where this deployment can pair one
   // (the machine list answers 503 where computers are off).
   const computersEnabled = useTunnelConnections({ refetchInterval: false }).isSuccess;
@@ -326,6 +334,7 @@ function SlackChannelRow({
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const tPages = useTranslations('connectorPages');
   const disconnect = useDisconnectSlack();
+  const failure = useChannelFailure(projectId, 'slack');
 
   return (
     <ChannelRow
@@ -333,6 +342,7 @@ function SlackChannelRow({
       name="Slack"
       connected
       detail={installation.workspaceName ?? installation.workspaceId}
+      failure={failure}
       pitch={tI18nComplete.raw('text9bd1c37ed121')}
       hero={{
         title: tI18nComplete.raw('text89e9e20668f3'),
@@ -1059,6 +1069,7 @@ function TeamsChannelRow({
   const { data: install } = useTeamsInstall(projectId);
   const { data: mode } = useTeamsMode(projectId);
   const disconnect = useDisconnectTeams();
+  const failure = useChannelFailure(projectId, 'teams');
 
   const connected = Boolean(install);
   const installUrl = mode?.orgConsentUrl ?? null;
@@ -1090,6 +1101,7 @@ function TeamsChannelRow({
       name="Microsoft Teams"
       connected={connected}
       detail={detail}
+      failure={failure}
       pitch={tI18nComplete.raw('text9225e456b795')}
       hero={{
         title: tI18nComplete.raw('textc1bd5ca19f5f'),
@@ -1143,3 +1155,11 @@ function TeamsChannelRow({
   );
 }
 
+/** The platforms in their usual order, the ones with an open failure streak first. */
+export function failingFirst(
+  platforms: readonly ChannelPlatform[],
+  health: readonly ChannelDeliveryHealth[] | undefined,
+): ChannelPlatform[] {
+  const failing = platforms.filter((pf) => platformFailure(health, pf));
+  return [...failing, ...platforms.filter((pf) => !failing.includes(pf))];
+}

@@ -57,7 +57,7 @@ async function rateLimitExceededResponse(
   c: Context,
   result: RateLimitResult,
   auditContext: AuditContext,
-): Promise<Response> {
+) {
   await auditRateLimitHit(c, auditContext, result);
   return c.json(
     {
@@ -75,7 +75,7 @@ export async function enforceRateLimit(
   key: string,
   policy: RateLimitPolicy,
   auditContext: AuditContext,
-): Promise<Response | null> {
+) {
   const result = limiter.check(key, policy);
   setHeaders(c, result);
 

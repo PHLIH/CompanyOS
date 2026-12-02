@@ -247,7 +247,7 @@ export async function createChannel(
     // channel whose creator re-adds people from the Members tab. A private
     // channel with no member is visible to nobody, so it is deleted instead.
     try {
-      await insertSpaceMembers(row!.spaceId, [viewer.userId, ...(input.member_ids ?? [])], viewer.userId);
+      await insertSpaceMembers(projectId, row!.spaceId, [viewer.userId, ...(input.member_ids ?? [])], viewer.userId);
     } catch (error) {
       if (row!.visibility === 'private') await db.delete(projectSpaces).where(eq(projectSpaces.spaceId, row!.spaceId));
       throw error;
@@ -547,7 +547,7 @@ export async function updateChannel(
     // A watched channel's feed (`spaces_proactive`): the agents added. Off the request's path.
     if (patch.agents) {
       void import('./space-watch/act')
-        .then(({ recordAgentsJoined }) => recordAgentsJoined(spaceId, row.agents ?? [], patch.agents ?? []))
+        .then(({ recordAgentsJoined }) => recordAgentsJoined(projectId, spaceId, row.agents ?? [], patch.agents ?? []))
         .catch(() => undefined);
     }
     if (converting) {
