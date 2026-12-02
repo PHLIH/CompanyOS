@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { changeRequests } from '@kortix/db';
 import { RISK_RULES_VERSION, type ChangeRiskReason, type RiskFileChange, type StoredChangeRisk } from '../projects/change-request-risk';
-import { anchorPlace, formatReplyPrompt, parseReplyInput } from '../projects/change-request-reply';
+import { anchorPlace, formatReplyPrompt, parseReplyInput, replyRecord } from '../projects/change-request-reply';
 import { dismissalScope, parseDismissInput, ruleSuggestion, type DismissalScope } from '../projects/change-request-dismissal';
 import { decideRiskOverride, parseRiskOverrideInput, validRiskOverride } from '../projects/change-request-risk-override';
 import { parsePersonalRuleInput, personalRulesOf } from '../projects/review-personal-rules';
@@ -307,6 +307,18 @@ describe('C10 auto-merge ETA', () => {
       autoMergeAtOf(cr({ metadata: { ...meta, risk_override: { level: 'medium', by: 'u', at: 'x', head_sha: HEAD } } }), rule, NOW),
     ).toBeNull();
     expect(autoMergeAtOf(cr({ status: 'merged', metadata: meta }), rule, NOW)).toBeNull();
+  });
+
+  test('the ETA follows the job: a reply on an older head no longer blocks, one on this head does', () => {
+    const meta = seen('2026-12-02T11:30:00.000Z');
+    expect(autoMergeAtOf(cr({ metadata: { ...meta, replies: [{ at: 'x', mode: 'ask', head_sha: 'c'.repeat(40) }] } }), rule, NOW)).toBe('2026-12-02T12:30:00.000Z');
+    expect(autoMergeAtOf(cr({ metadata: { ...meta, replies: [{ at: 'x', mode: 'ask', head_sha: HEAD }] } }), rule, NOW)).toBeNull();
+  });
+
+  test('a reply records the head it was sent on, so a later push lets the change merge again', () => {
+    expect(replyRecord({ headCommitSha: HEAD }, 'user-1', { mode: 'changes', text: 'Shorter', anchors: [] }, '2026-12-02T10:00:00Z')).toEqual({
+      at: '2026-12-02T10:00:00Z', by: 'user-1', mode: 'changes', chars: 7, anchors: 0, head_sha: HEAD,
+    });
   });
 
   test('the review item carries auto_merge_at only with the rule', () => {

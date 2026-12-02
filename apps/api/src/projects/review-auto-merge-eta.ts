@@ -5,14 +5,14 @@
  *
  * A change has an ETA when the workspace rule is on and the change is
  * eligible now apart from its grace period: open, current head rated low,
- * ready, unblocked, no failure on this head, no person action. A person's
- * reply or a risk override other than `low` also counts as a person action.
+ * ready, unblocked, no failure on this head, no person action, no reply on
+ * this head, no risk override above `low` (all in `autoMergeEligibility`, the
+ * job's own rule, so "Merging soon" never lists a change the job skips).
  * The ETA is the end of the grace period, or now when it already ended. A head
  * the job has not seen yet starts its grace at the job's next look, so it
  * reads as now + grace.
  */
 import { resolveFeatureFlag } from '../feature-flags/registry';
-import { validRiskOverride } from './change-request-risk-override';
 import { autoMergeEligibility, graceAnchor, type AutoMergeChange } from './review-auto-merge';
 import { reviewPolicyOfMetadata, type ReviewPolicy } from './review-policy';
 
@@ -27,10 +27,6 @@ export function autoMergeRuleOfMetadata(metadata: unknown): ReviewPolicy | null 
 /** ISO time the rule merges this change, or null when it will not. Pure. */
 export function autoMergeAtOf(change: AutoMergeChange, rule: ReviewPolicy | null, now: Date): string | null {
   if (!rule) return null;
-  const meta = change.metadata ?? {};
-  if (Array.isArray(meta.replies) && meta.replies.length > 0) return null;
-  const override = validRiskOverride(meta, change.headCommitSha);
-  if (override && override.level !== 'low') return null;
   const verdict = autoMergeEligibility(change, rule, now);
   if (!verdict.eligible && verdict.reason !== 'grace') return null;
   const graceMs = rule.auto_merge_grace_minutes * 60_000;

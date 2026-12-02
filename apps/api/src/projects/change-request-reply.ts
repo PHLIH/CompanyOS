@@ -178,8 +178,13 @@ async function replyTarget(cr: ChangeRequestRow) {
   return session;
 }
 
-/** Append `{at, by, mode, chars}` to `metadata.replies`, keeping the newest {@link REPLIES_KEPT}. */
-async function recordReply(crId: string, entry: { at: string; by: string; mode: ReplyMode; chars: number; anchors: number }) {
+/** One `metadata.replies` entry. `head_sha` is the head the person replied on: auto-merge skips the change until a new head is pushed. Pure. */
+export function replyRecord(cr: Pick<ChangeRequestRow, 'headCommitSha'>, userId: string, input: Pick<ReplyInput, 'mode' | 'text' | 'anchors'>, at: string) {
+  return { at, by: userId, mode: input.mode, chars: input.text.length, anchors: input.anchors.length, head_sha: cr.headCommitSha };
+}
+
+/** Append one {@link replyRecord} to `metadata.replies`, keeping the newest {@link REPLIES_KEPT}. */
+async function recordReply(crId: string, entry: ReturnType<typeof replyRecord>) {
   const base = sql`(case when jsonb_typeof(${changeRequests.metadata}) = 'object' then ${changeRequests.metadata} else '{}'::jsonb end)`;
   const list = sql`((case when jsonb_typeof(${changeRequests.metadata}->'replies') = 'array' then ${changeRequests.metadata}->'replies' else '[]'::jsonb end) || jsonb_build_array(${JSON.stringify(entry)}::jsonb))`;
   await db
@@ -255,7 +260,7 @@ export async function sendChangeRequestReply(args: {
     if (input.mode === 'changes') {
       await recordRequestedChange(cr.crId, cr.projectId, { text: input.text, by: userId, at });
     }
-    await recordReply(cr.crId, { at, by: userId, mode: input.mode, chars: input.text.length, anchors: input.anchors.length });
+    await recordReply(cr.crId, replyRecord(cr, userId, input, at));
     void drainSessionLifecycleQueue({ idempotencyKey, burst: false }).catch(() => undefined);
   }
   return {

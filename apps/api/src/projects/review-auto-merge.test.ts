@@ -12,8 +12,11 @@ import {
   nextAutoMergeAttempt,
   nextAutoMergeClock,
   personActed,
+  personalRuleCovers,
+  personalRulesInForce,
   type AutoMergeChange,
 } from './review-auto-merge';
+import type { PersonalRule } from './review-personal-rules';
 
 const HEAD = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
@@ -197,5 +200,67 @@ describe('autoMergePolicyHash', () => {
     expect(autoMergePolicyHash(base)).toHaveLength(16);
     expect(autoMergePolicyHash({ ...base, enabled_by: 'u2' })).not.toBe(autoMergePolicyHash(base));
     expect(autoMergePolicyHash({ ...base, auto_merge_grace_minutes: 30 })).not.toBe(autoMergePolicyHash(base));
+  });
+});
+
+describe('review v2: replies, risk overrides and personal rules', () => {
+  const reply = (head: string | undefined, at = minutesAgo(30)) => ({ at: at.toISOString(), by: 'u', mode: 'ask', chars: 10, anchors: 0, ...(head ? { head_sha: head } : {}) });
+  const override = (level: string, head = HEAD) => ({ level, by: 'u', by_name: 'Ada', at: minutesAgo(10).toISOString(), note: null, head_sha: head });
+
+  test('a reply on the current head stops the merge, in any mode', () => {
+    for (const mode of ['ask', 'changes']) {
+      expect(autoMergeEligibility(change({}, { replies: [{ ...reply(HEAD), mode }] }), POLICY, NOW)).toEqual({ eligible: false, reason: 'replied' });
+    }
+  });
+
+  test('a reply with no recorded head stops the merge (fail closed)', () => {
+    expect(autoMergeEligibility(change({}, { replies: [reply(undefined)] }), POLICY, NOW)).toEqual({ eligible: false, reason: 'replied' });
+  });
+
+  test('a push after the reply (a new head) lets the change merge again', () => {
+    expect(autoMergeEligibility(change({}, { replies: [reply(OTHER)] }), POLICY, NOW)).toMatchObject({ eligible: true });
+  });
+
+  test('a valid override above low stops the merge; a stale one does not count', () => {
+    expect(autoMergeEligibility(change({}, { risk_override: override('high') }), POLICY, NOW)).toEqual({ eligible: false, reason: 'override_not_low' });
+    expect(autoMergeEligibility(change({}, { risk_override: override('medium') }), POLICY, NOW)).toEqual({ eligible: false, reason: 'override_not_low' });
+    expect(autoMergeEligibility(change({}, { risk_override: override('high', OTHER) }), POLICY, NOW)).toMatchObject({ eligible: true });
+  });
+
+  test('an override lowered to low still needs every other rule: computed low, ready, grace', () => {
+    expect(autoMergeEligibility(change({}, { risk_override: override('low') }), POLICY, NOW)).toMatchObject({ eligible: true });
+    expect(autoMergeEligibility(change({}, { risk: risk({ level: 'medium' }), risk_override: override('low') }), POLICY, NOW)).toEqual({ eligible: false, reason: 'not_low' });
+    expect(autoMergeEligibility(change({}, { risk: risk({ ready: false }), risk_override: override('low') }), POLICY, NOW)).toEqual({ eligible: false, reason: 'not_ready' });
+  });
+
+  const rule = (over: Partial<PersonalRule> = {}): PersonalRule => ({
+    id: 'docs-md', kind: 'auto_merge_path', path_prefix: 'docs/', file_kinds: ['md', 'pdf'], enabled: true, source: 'you', created_at: minutesAgo(600).toISOString(), ...over,
+  });
+  const file = (path: string, status = 'A') => ({ path, status, oldMode: status === 'A' ? '000000' : '100644', newMode: '100644' });
+
+  test('a personal rule covers a change only when every file is in its folder and of a listed kind', () => {
+    expect(personalRuleCovers(rule(), [file('docs/a.md'), file('docs/sub/b.pdf', 'M')])).toBe(true);
+    expect(personalRuleCovers(rule(), [file('docs/a.md'), file('notes/b.md')])).toBe(false);
+    expect(personalRuleCovers(rule(), [file('docs/a.md'), file('docs/b.csv')])).toBe(false);
+    expect(personalRuleCovers(rule(), [file('docs/a.md', 'D')])).toBe(false);
+    expect(personalRuleCovers(rule(), [])).toBe(false);
+    expect(personalRuleCovers(rule({ enabled: false }), [file('docs/a.md')])).toBe(false);
+    // Never code or steering files, even when a rule lists them.
+    expect(personalRuleCovers(rule({ file_kinds: ['ts'] }), [file('docs/a.ts')])).toBe(false);
+    expect(personalRuleCovers(rule({ path_prefix: 'agents/' }), [file('agents/a.md')])).toBe(false);
+    // A prefix is a folder: docs/ does not cover docs-old/.
+    expect(personalRuleCovers(rule({ path_prefix: 'docs/' }), [file('docs-old/a.md')])).toBe(false);
+  });
+
+  test('the personal rules in force: enabled ones, by owner; none while the workspace rule is on', () => {
+    const meta = (auto: string) => ({
+      review_policy: {
+        auto_merge: auto,
+        personal: { u1: { rules: [rule(), rule({ id: 'off', enabled: false })] }, u2: { rules: [rule({ id: 'x' })] }, u3: { rules: 'bad' } },
+      },
+    });
+    expect(personalRulesInForce(meta('off')).map((r) => [r.ownerId, r.rule.id])).toEqual([['u1', 'docs-md'], ['u2', 'x']]);
+    expect(personalRulesInForce(meta('low_risk'))).toEqual([]);
+    expect(personalRulesInForce({})).toEqual([]);
   });
 });

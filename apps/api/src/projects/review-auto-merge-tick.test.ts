@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from 'bun:test';
 import { RISK_RULES_VERSION } from './change-request-risk';
 import { mergeIfStillEligible, type PreMergeDeps } from './review-auto-merge-tick';
+import type { PersonalRule } from './review-personal-rules';
 import type { ReviewPolicy } from './review-policy';
 
 const HEAD = 'a'.repeat(40);
@@ -46,6 +47,7 @@ function deps(over: Partial<PreMergeDeps> = {}) {
   const all: PreMergeDeps = {
     isLeader: () => true,
     readRule: async () => RULE,
+    readPersonalRule: async () => null,
     ownerMayMerge: async () => true,
     stopRule,
     readChange: async () => row(),
@@ -55,7 +57,7 @@ function deps(over: Partial<PreMergeDeps> = {}) {
   return { all, merge: (over.merge as typeof merge | undefined) ?? merge, stopRule };
 }
 
-const pass = { project: { projectId: PROJECT, accountId: PROJECT, policy: RULE }, row: {} as never, actor: {} as never, ownerName: 'Ada' };
+const pass = { project: { projectId: PROJECT, accountId: PROJECT, policy: RULE, personal: [] }, row: {} as never, actor: {} as never, ownerName: 'Ada' };
 const run = (d: PreMergeDeps) => mergeIfStillEligible({ pass, crId: CR, headSha: HEAD, now: NOW }, d);
 
 describe('mergeIfStillEligible: fresh reads right before the merge', () => {
@@ -64,7 +66,7 @@ describe('mergeIfStillEligible: fresh reads right before the merge', () => {
     expect(await run(d.all)).toEqual({ kind: 'merged', headSha: HEAD });
     expect(d.merge).toHaveBeenCalledTimes(1);
     const input = (d.merge.mock.calls[0] as unknown as [Record<string, unknown>])[0];
-    expect(input).toMatchObject({ automated: true, maxRisk: 'low', expectedHeadSha: HEAD, auto: { enabled_by: OWNER, enabled_by_name: 'Ada' } });
+    expect(input).toMatchObject({ automated: true, maxRisk: 'low', expectedHeadSha: HEAD, auto: { enabled_by: OWNER, enabled_by_name: 'Ada', rule: 'workspace' } });
   });
 
   test('a change a person dismissed after selection is not merged', async () => {
@@ -119,5 +121,61 @@ describe('mergeIfStillEligible: fresh reads right before the merge', () => {
     const merge = mock(async () => ({ ok: false as const, status: 409 as const, code: 'CR_RISK_NOT_LOW', body: {} }));
     const d = deps({ merge: merge as unknown as PreMergeDeps['merge'] });
     expect(await run(d.all)).toEqual({ kind: 'refused', headSha: HEAD, status: 409, code: 'CR_RISK_NOT_LOW' });
+  });
+});
+
+describe('mergeIfStillEligible: review v2 person actions', () => {
+  test('a reply on the current head after selection is not merged', async () => {
+    const d = deps({ readChange: async () => row({}, { replies: [{ at: ago(1), by: OWNER, mode: 'ask', chars: 5, anchors: 0, head_sha: HEAD }] }) });
+    expect(await run(d.all)).toEqual({ kind: 'skip', reason: 'replied' });
+    expect(d.merge).not.toHaveBeenCalled();
+  });
+
+  test('a risk raised above low after selection is not merged', async () => {
+    const d = deps({ readChange: async () => row({}, { risk_override: { level: 'high', by: OWNER, at: ago(1), head_sha: HEAD } }) });
+    expect(await run(d.all)).toEqual({ kind: 'skip', reason: 'override_not_low' });
+    expect(d.merge).not.toHaveBeenCalled();
+  });
+});
+
+describe('mergeIfStillEligible: a personal rule (workspace rule off)', () => {
+  const PERSONAL: PersonalRule = {
+    id: 'docs-md', kind: 'auto_merge_path', path_prefix: 'docs/', file_kinds: ['md'], enabled: true, source: 'you', created_at: ago(24 * 60),
+  };
+  const personal = { ownerId: OWNER, rule: PERSONAL };
+  const runPersonal = (d: PreMergeDeps) => mergeIfStillEligible({ pass, crId: CR, headSha: HEAD, now: NOW, personal }, d);
+  const inForce = async () => ({ rule: PERSONAL, graceMinutes: 60 });
+
+  test('merges as the rule owner and records the personal rule', async () => {
+    const d = deps({ readRule: async () => null, readPersonalRule: inForce });
+    expect(await runPersonal(d.all)).toEqual({ kind: 'merged', headSha: HEAD });
+    const input = (d.merge.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+    expect(input).toMatchObject({ automated: true, maxRisk: 'low', auto: { enabled_by: OWNER, enabled_by_name: 'Ada', rule: 'personal', rule_id: 'docs-md' } });
+  });
+
+  test('stops when the workspace rule was turned on, or the personal rule was turned off or changed', async () => {
+    for (const over of [
+      { readRule: async () => RULE, readPersonalRule: inForce },
+      { readRule: async () => null, readPersonalRule: async () => null },
+      { readRule: async () => null, readPersonalRule: async () => ({ rule: { ...PERSONAL, path_prefix: 'notes/' }, graceMinutes: 60 }) },
+    ] as Partial<PreMergeDeps>[]) {
+      const d = deps(over);
+      expect(await runPersonal(d.all)).toEqual({ kind: 'stop' });
+      expect(d.merge).not.toHaveBeenCalled();
+    }
+  });
+
+  test('an owner who lost the merge permission ends the pass and touches no workspace rule', async () => {
+    const d = deps({ readRule: async () => null, readPersonalRule: inForce, ownerMayMerge: async () => false });
+    expect(await runPersonal(d.all)).toEqual({ kind: 'stop' });
+    expect(d.stopRule).not.toHaveBeenCalled();
+    expect(d.merge).not.toHaveBeenCalled();
+  });
+
+  test('the grace counts from when the rule was made', async () => {
+    const fresh = { ...PERSONAL, created_at: ago(10) };
+    const d = deps({ readRule: async () => null, readPersonalRule: async () => ({ rule: fresh, graceMinutes: 60 }) });
+    expect(await mergeIfStillEligible({ pass, crId: CR, headSha: HEAD, now: NOW, personal: { ownerId: OWNER, rule: fresh } }, d.all)).toEqual({ kind: 'skip', reason: 'grace' });
+    expect(d.merge).not.toHaveBeenCalled();
   });
 });

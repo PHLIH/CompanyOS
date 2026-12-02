@@ -8,8 +8,13 @@
  *   - it is open and names a head commit;
  *   - no person acted on it: nobody asked for changes, reopened it, or undid
  *     its merge, and the dismiss rule never closed it;
+ *   - nobody replied on its current head (`metadata.replies`, any mode, a
+ *     comment send included); a new head pushed after the reply resets this;
  *   - its stored risk (`metadata.risk`) was computed for the current head,
  *     with the current rules, and says `low`, `ready`, not blocked;
+ *   - a person's risk override for the current head (`metadata.risk_override`)
+ *     is authoritative: anything but `low` stops it. A lowered override does
+ *     not replace the computed rating: the merge rates the commits again;
  *   - the job has not already failed to merge this head (see
  *     {@link attemptBlocks}: a refusal is never retried on the same head; a
  *     host outage is retried at most {@link MAX_RETRYABLE_ATTEMPTS} times, no
@@ -28,7 +33,9 @@
  * (`CR_RISK_NOT_LOW`): the stored risk only picks candidates.
  */
 import { createHash } from 'node:crypto';
-import { RISK_RULES_VERSION, storedRiskOf, type StoredChangeRisk } from './change-request-risk';
+import { RISK_RULES_VERSION, fileRiskReason, storedRiskOf, type RiskFileChange, type StoredChangeRisk } from './change-request-risk';
+import { validRiskOverride } from './change-request-risk-override';
+import { personalRulesOf, type PersonalRule } from './review-personal-rules';
 import type { ReviewPolicy } from './review-policy';
 
 /** At most this many automatic merges per project in any 24 h. Plan C6 (*estimate*). */
@@ -71,6 +78,8 @@ export type AutoMergeSkip =
   | 'not_open'
   | 'no_head'
   | 'person_acted'
+  | 'replied'
+  | 'override_not_low'
   | 'failed_on_head'
   | 'risk_unknown'
   | 'not_low'
@@ -133,6 +142,20 @@ export function personActed(metadata: Record<string, unknown> | null): boolean {
   return false;
 }
 
+/**
+ * A person replied to the agent on this head (C5, `metadata.replies`): the
+ * agent may be about to change it. A reply recorded without its head counts
+ * for every head (fail closed).
+ */
+export function repliedOnHead(metadata: Record<string, unknown> | null, headSha: string): boolean {
+  const replies = metadata?.replies;
+  if (!Array.isArray(replies)) return false;
+  return replies.some((entry) => {
+    const head = record(entry)?.head_sha;
+    return typeof head !== 'string' || head === headSha;
+  });
+}
+
 /** The stored failure on this head stops another attempt now. */
 export function attemptBlocks(attempt: AutoMergeAttempt | null, headSha: string, now: Date): boolean {
   if (!attempt || attempt.head_sha !== headSha) return false;
@@ -169,6 +192,9 @@ export function autoMergeEligibility(
   const headSha = change.headCommitSha;
   if (!headSha) return { eligible: false, reason: 'no_head' };
   if (personActed(change.metadata)) return { eligible: false, reason: 'person_acted' };
+  if (repliedOnHead(change.metadata, headSha)) return { eligible: false, reason: 'replied' };
+  const override = validRiskOverride(change.metadata, headSha);
+  if (override && override.level !== 'low') return { eligible: false, reason: 'override_not_low' };
   if (attemptBlocks(autoMergeAttemptOf(change.metadata), headSha, now)) return { eligible: false, reason: 'failed_on_head' };
   const risk = storedRiskOf(change.metadata, headSha);
   if (!risk) return { eligible: false, reason: 'risk_unknown' };
@@ -236,4 +262,48 @@ export function autoMergePolicyHash(policy: Pick<ReviewPolicy, 'auto_merge' | 'a
     AUTO_MERGE_DAILY_CAP,
   ]);
   return createHash('sha256').update(canonical).digest('hex').slice(0, 16);
+}
+
+/** One person's enabled `auto_merge_path` rule (review v2 C8). */
+export interface PersonalRuleInForce {
+  ownerId: string;
+  rule: PersonalRule;
+}
+
+/**
+ * The enabled personal rules of a project, by owner. Empty while the workspace
+ * rule is on: then personal rules add nothing. Pure.
+ */
+export function personalRulesInForce(metadata: unknown): PersonalRuleInForce[] {
+  const policy = record(record(metadata)?.review_policy);
+  if (!policy || policy.auto_merge === 'low_risk') return [];
+  const personal = record(policy.personal);
+  if (!personal) return [];
+  return Object.keys(personal)
+    .sort()
+    .flatMap((ownerId) => personalRulesOf(metadata, ownerId).filter((rule) => rule.enabled).map((rule) => ({ ownerId, rule })));
+}
+
+function extensionOf(path: string): string {
+  const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1) : '';
+}
+
+/**
+ * The rule covers the whole change: at least one file, every file added or
+ * changed (no deletion) inside its folder, of a kind it lists, and plain
+ * content by the risk engine's rules. Pure.
+ */
+export function personalRuleCovers(rule: PersonalRule, files: readonly RiskFileChange[], manifestPath = 'kortix.yaml'): boolean {
+  if (!rule.enabled || files.length === 0) return false;
+  const prefix = rule.path_prefix.endsWith('/') ? rule.path_prefix : `${rule.path_prefix}/`;
+  const kinds = new Set(rule.file_kinds.map((kind) => kind.toLowerCase()));
+  return files.every(
+    (file) =>
+      file.status !== 'D' &&
+      file.path.startsWith(prefix) &&
+      kinds.has(extensionOf(file.path)) &&
+      fileRiskReason(file, manifestPath) === null,
+  );
 }
