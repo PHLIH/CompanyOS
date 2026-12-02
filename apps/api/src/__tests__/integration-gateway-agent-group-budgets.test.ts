@@ -24,7 +24,7 @@ import {
 import type { AuthedPrincipal } from '@kortix/llm-gateway';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { app } from '../index';
-import { checkBudget } from '../llm-gateway/budgets';
+import { __resetBudgetReservationsForTests, checkBudget, releaseBudgetReservation } from '../llm-gateway/budgets';
 import { createAccountToken } from '../repositories/account-tokens';
 import { db } from '../shared/db';
 import { insertIntoView } from './helpers/compat-views';
@@ -226,6 +226,35 @@ describe('checkBudget: agent and group spend on real Postgres', () => {
       );
       expect((await checkBudget(principal(MEMBER, writerByMember))).exceeded).toBe(false);
     } finally {
+      await db.delete(gatewayBudgets).where(sql`${gatewayBudgets.projectId} = ${project.project_id} and ${gatewayBudgets.action} = 'block'`);
+    }
+  });
+});
+
+describe('checkBudget: in-flight requests of an agent on real Postgres', () => {
+  test('an agent counts the in-flight requests of the sessions that run it now, also after a repoint', async () => {
+    __resetBudgetReservationsForTests();
+    // researcher spent $3 today; each in-flight request reserves $0.50.
+    await db.insert(gatewayBudgets).values({
+      projectId: project.project_id,
+      scope: 'agent',
+      subjectAgentName: 'researcher',
+      limitUsd: '3.4',
+      period: 'day',
+      action: 'block',
+    });
+    try {
+      expect((await checkBudget(principal(MEMBER, researcherByMember))).exceeded).toBe(false);
+      // The other researcher session sees the first one in flight: $3 + $0.50 ≥ $3.40.
+      expect((await checkBudget(principal(OTHER, researcherByOther))).exceeded).toBe(true);
+      // A release repoints the in-flight session to writer: its request now counts there.
+      await db.update(projectSessions).set({ agentName: 'writer' }).where(eq(projectSessions.sessionId, researcherByMember));
+      expect((await checkBudget(principal(OTHER, researcherByOther))).exceeded).toBe(false);
+    } finally {
+      await db.update(projectSessions).set({ agentName: 'researcher' }).where(eq(projectSessions.sessionId, researcherByMember));
+      releaseBudgetReservation(project.project_id, MEMBER, researcherByMember);
+      releaseBudgetReservation(project.project_id, OTHER, researcherByOther);
+      __resetBudgetReservationsForTests();
       await db.delete(gatewayBudgets).where(sql`${gatewayBudgets.projectId} = ${project.project_id} and ${gatewayBudgets.action} = 'block'`);
     }
   });

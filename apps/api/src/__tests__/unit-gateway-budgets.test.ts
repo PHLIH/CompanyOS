@@ -41,8 +41,8 @@ let budgetRows: Array<{
   action: 'block' | 'warn';
 }> = [];
 
-// The agent the principal's session runs, and the account groups of its user.
-let sessionAgent: string | null = null;
+// The agent each session runs now, and the account groups of the principal's user.
+let sessionAgents: Record<string, string> = {};
 let userGroups: Array<{ groupId: string; name: string }> = [];
 // The current members of each group.
 let groupMembers: Record<string, string[]> = {};
@@ -67,7 +67,7 @@ mock.module('../shared/db', () => ({
           if (table === gatewayBudgets) return budgetRows;
           if (table === projectSessions) {
             subjectReads.push('session');
-            return sessionAgent ? [{ agentName: sessionAgent }] : [];
+            return Object.entries(sessionAgents).map(([sessionId, agentName]) => ({ sessionId, agentName }));
           }
           if (table !== gatewaySpendDaily && table !== gatewayRequestLogs) {
             throw new Error('unexpected table in mocked db.select().from()');
@@ -495,7 +495,7 @@ describe('checkBudget: agent and group budgets (KRTX-1843)', () => {
     subjectReads = [];
     pendingDay = false;
     budgetRows = [];
-    sessionAgent = 'researcher';
+    sessionAgents = { 'session-1': 'researcher' };
     userGroups = [];
     groupMembers = { 'group-1': ['user-1'], 'group-2': [] };
     __resetBudgetReservationsForTests();
@@ -532,7 +532,7 @@ describe('checkBudget: agent and group budgets (KRTX-1843)', () => {
 
   test("another agent's session and a request with no session are not capped by an agent budget", async () => {
     budgetRows = [agentBudget('1')];
-    sessionAgent = 'writer';
+    sessionAgents = { 'session-2': 'writer' };
     spendQueue = [2];
     expect(await checkBudget(principal({ sessionId: 'session-2' }))).toEqual({ exceeded: false });
     expect(spendStatements).toEqual([]);
@@ -603,6 +603,22 @@ describe('checkBudget: agent and group budgets (KRTX-1843)', () => {
     expect(await check()).toBe(true);
     releaseBudgetReservation('project-1', 'user-1', 'session-1');
     expect(await check()).toBe(false);
+  });
+
+  test("a session counts toward the agent it runs now: a repointed session's request moves to its new agent", async () => {
+    budgetRows = [agentBudget('1'), { ...agentBudget('1'), subjectAgentName: 'writer' }];
+    const check = async (sessionId: string) => {
+      spendQueue = [0.6];
+      return (await checkBudget(principal({ sessionId }))).exceeded;
+    };
+    sessionAgents = { 'session-1': 'researcher', 'session-2': 'researcher', 'session-3': 'writer' };
+    expect(await check('session-1')).toBe(false); // researcher: 0.6 + 0.0
+    // A release repoints session-1 to writer while its request runs: its spend will count there.
+    sessionAgents = { 'session-1': 'writer', 'session-2': 'researcher', 'session-3': 'writer' };
+    expect(await check('session-2')).toBe(false); // researcher: 0.6 + 0.0
+    expect(await check('session-3')).toBe(true); // writer: 0.6 + 0.5 of session-1
+    releaseBudgetReservation('project-1', 'user-1', 'session-1');
+    expect(await check('session-3')).toBe(false); // writer: 0.6 + 0.0
   });
 
   test("a group budget's reservation is released by the settlement of its requester", async () => {
