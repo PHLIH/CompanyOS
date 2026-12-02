@@ -949,6 +949,14 @@ Choose a model in the composer's model picker. A stopped session uses the new mo
 </Step>
 <Step title="Set a budget">
 Open **Customize** → **Models** → **Costs**. Set a limit per day, week or month. Choose **Block** to refuse new requests at the limit, or **Warn only** to let them run.
+
+Under the workspace budget you can also cap:
+
+- **Member caps**: one person's requests.
+- **Agent caps**: every session that runs one agent, whoever started it.
+- **Group caps**: the requests of all members of one account group, added together.
+
+Every cap that applies to a request binds. A narrower cap never lifts a wider one. The gateway checks the narrowest cap first, in this order: agent, member, group, workspace. A refused request names the first cap that is used up. From a terminal, run `kortix gateway budget set --limit <usd> --agent <name>` or `--group <groupId>`.
 </Step>
 </Steps>
 

@@ -1103,11 +1103,6 @@
       "count": 3
     }
   },
-  "src/llm-gateway/budgets.ts": {
-    "kortix-api/replica-local": {
-      "count": 1
-    }
-  },
   "src/llm-gateway/credentials/codex.ts": {
     "kortix-api/projects-surface": {
       "count": 1
