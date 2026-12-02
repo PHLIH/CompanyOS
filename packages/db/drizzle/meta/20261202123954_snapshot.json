@@ -1,6 +1,6 @@
 {
   "id": "1934e7a9-95b2-49b0-8217-cfc02971d557",
-  "prevId": "b22e3253-e18d-4c0b-a6bd-8e8bd70157a5",
+  "prevId": "1572e309-5337-4599-b633-2e75f5f6e4e7",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -27289,6 +27289,18 @@
         "auto_pause_resumed_at": {
           "name": "auto_pause_resumed_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pause_exempt_at": {
+          "name": "pause_exempt_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pause_exempt_by": {
+          "name": "pause_exempt_by",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },

@@ -14845,7 +14845,7 @@
       "text7b10a4e55d64": "- 自动修复机械性问题，其余添加评论",
       "text7b1eb4d58456": "AES-256-GCM，每个工作区一个密钥",
       "text7b2aba63cf85": "唯一诚实的例外",
-      "text7b355872be1c": "搜索命令、会话...",
+      "text7b355872be1c": "搜索命令和页面...",
       "text7b390afe6940": "工作区 · 权限帮助",
       "text7b3a98463022": "可重新运行",
       "text7b3c138b383d": "Kortix API 文档",
@@ -21899,7 +21899,12 @@
     "copyFailed": "无法复制到剪贴板",
     "threads": "话题",
     "recentThreads": "最近的话题",
-    "searchChannels": "搜索频道、话题、命令..."
+    "searchChannels": "搜索频道、话题、命令...",
+    "searchAppearance": "搜索主题...",
+    "themesHeading": "主题",
+    "wallpapersHeading": "壁纸",
+    "appearanceSettings": "外观设置",
+    "searchWallpapers": "搜索壁纸..."
   },
   "personalWelcome": {
     "dismiss": "关闭",
@@ -24084,6 +24089,25 @@
     "failedToast": "无法更改触发器。请重试。",
     "bannerTitle": "此工作区的所有触发器已暂停",
     "bannerDescription": "在所有者或管理员于工作区设置中恢复之前，这里不会自动运行任何内容。手动运行触发器仍然可用。"
+  },
+  "schedulingPause": {
+    "title": "触发器已暂停",
+    "bodyReminder": "此提醒已保存，但在此工作区的触发器恢复前不会运行。",
+    "bodyTrigger": "此触发器已保存，但在此工作区的触发器恢复前不会运行。",
+    "bodyMany": "这些计划已保存，但在此工作区的触发器恢复前不会运行。",
+    "askManager": "管理此工作区的任何人都可以恢复它们。",
+    "askOwner": "所有者或管理员可以恢复它们。",
+    "resume": "恢复所有触发器",
+    "runThisOne": "仅运行这一个",
+    "runThese": "仅运行这些",
+    "viewTriggers": "查看触发器",
+    "exempt": "在触发器暂停期间仍会运行",
+    "confirmTitle": "恢复所有触发器？",
+    "confirmDescription": "此工作区暂停的触发器会重新运行。你单独暂停的触发器仍保持暂停。暂停期间错过的计划会运行一次。",
+    "confirmAction": "全部恢复",
+    "resumedToast": "触发器已恢复",
+    "resumeFailed": "无法恢复触发器。请重试。",
+    "exemptFailed": "无法仅运行这一个。请重试。"
   },
   "triggerConditions": {
     "operatorLabel": "条件 {value0} — 运算符",

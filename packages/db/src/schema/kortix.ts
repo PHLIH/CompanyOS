@@ -2673,6 +2673,11 @@ export const projectTriggerRuntime = kortixSchema.table(
     autoPausedAt: timestamp('auto_paused_at', { withTimezone: true }),
     autoPausedReason: text('auto_paused_reason'),
     autoPauseResumedAt: timestamp('auto_pause_resumed_at', { withTimezone: true }),
+    // "Run just this one": set while this schedule fires although its project
+    // or account pauses every trigger. A person sets it (never an agent), with
+    // the right that lifts each pause in effect. Kept until the row is removed.
+    pauseExemptAt: timestamp('pause_exempt_at', { withTimezone: true }),
+    pauseExemptBy: uuid('pause_exempt_by'),
     // The channel or DM (`project_spaces`) this trigger's runs post to as
     // threads (`chat` flag). Account-local like the access policy,
     // so not in the manifest. null = no space: the run lands in `#general`.

@@ -14845,7 +14845,7 @@
       "text7b10a4e55d64": "- 機械的な部分は自動修正し、残りはコメントする",
       "text7b1eb4d58456": "AES-256-GCM、ワークスペースごとにキー",
       "text7b2aba63cf85": "正直な例外が1つ",
-      "text7b355872be1c": "コマンド、セッションを検索…",
+      "text7b355872be1c": "コマンドとページを検索…",
       "text7b390afe6940": "ワークスペース · 権限ヘルプ",
       "text7b3a98463022": "再実行可能",
       "text7b3c138b383d": "Kortix API ドキュメント",
@@ -21899,7 +21899,12 @@
     "copyFailed": "クリップボードにコピーできませんでした",
     "threads": "スレッド",
     "recentThreads": "最近のスレッド",
-    "searchChannels": "チャンネル、スレッド、コマンドを検索…"
+    "searchChannels": "チャンネル、スレッド、コマンドを検索…",
+    "searchAppearance": "テーマを検索…",
+    "themesHeading": "テーマ",
+    "wallpapersHeading": "壁紙",
+    "appearanceSettings": "外観の設定",
+    "searchWallpapers": "壁紙を検索…"
   },
   "personalWelcome": {
     "dismiss": "閉じる",
@@ -24084,6 +24089,25 @@
     "failedToast": "トリガーを変更できませんでした。もう一度お試しください。",
     "bannerTitle": "このワークスペースのすべてのトリガーは一時停止中です",
     "bannerDescription": "オーナーまたは管理者がワークスペース設定で再開するまで、ここでは何も自動で実行されません。トリガーの手動実行は引き続き使えます。"
+  },
+  "schedulingPause": {
+    "title": "トリガーは一時停止中です",
+    "bodyReminder": "このリマインダーは保存されていますが、このワークスペースのトリガーが再開されるまで実行されません。",
+    "bodyTrigger": "このトリガーは保存されていますが、このワークスペースのトリガーが再開されるまで実行されません。",
+    "bodyMany": "これらのスケジュールは保存されていますが、このワークスペースのトリガーが再開されるまで実行されません。",
+    "askManager": "このワークスペースを管理するメンバーなら誰でも再開できます。",
+    "askOwner": "オーナーまたは管理者が再開できます。",
+    "resume": "すべてのトリガーを再開",
+    "runThisOne": "これだけ実行",
+    "runThese": "これらだけ実行",
+    "viewTriggers": "トリガーを表示",
+    "exempt": "トリガーの一時停止中も実行されます",
+    "confirmTitle": "すべてのトリガーを再開しますか？",
+    "confirmDescription": "このワークスペースで一時停止中のトリガーが再び実行されます。個別に一時停止したトリガーは停止したままです。一時停止中に逃したスケジュールは1回実行されます。",
+    "confirmAction": "すべて再開",
+    "resumedToast": "トリガーを再開しました",
+    "resumeFailed": "トリガーを再開できませんでした。もう一度お試しください。",
+    "exemptFailed": "これだけを実行できませんでした。もう一度お試しください。"
   },
   "triggerConditions": {
     "operatorLabel": "条件 {value0} — 演算子",

@@ -14845,7 +14845,7 @@
       "text7b10a4e55d64": "- Corrige automáticamente lo mecánico y comenta el resto",
       "text7b1eb4d58456": "AES-256-GCM, una clave por espacio de trabajo",
       "text7b2aba63cf85": "Una excepción honesta",
-      "text7b355872be1c": "Buscar comandos, sesiones...",
+      "text7b355872be1c": "Buscar comandos y páginas...",
       "text7b390afe6940": "Espacio de trabajo · Ayuda sobre permisos",
       "text7b3a98463022": "Volver a ejecutar",
       "text7b3c138b383d": "Documentación de la API de Kortix",
@@ -21899,7 +21899,12 @@
     "copyFailed": "No se pudo copiar al portapapeles",
     "threads": "Hilos",
     "recentThreads": "Hilos recientes",
-    "searchChannels": "Buscar canales, hilos, comandos..."
+    "searchChannels": "Buscar canales, hilos, comandos...",
+    "searchAppearance": "Buscar temas...",
+    "themesHeading": "Temas",
+    "wallpapersHeading": "Fondos",
+    "appearanceSettings": "Ajustes de apariencia",
+    "searchWallpapers": "Buscar fondos..."
   },
   "personalWelcome": {
     "dismiss": "Cerrar",
@@ -24084,6 +24089,25 @@
     "failedToast": "No se pudieron cambiar los activadores. Inténtalo de nuevo.",
     "bannerTitle": "Todos los activadores de este espacio de trabajo están en pausa",
     "bannerDescription": "Aquí nada se ejecuta por sí solo hasta que un propietario o administrador los reanude en la configuración del espacio de trabajo. Ejecutar un disparador a mano sigue funcionando."
+  },
+  "schedulingPause": {
+    "title": "Los activadores están en pausa",
+    "bodyReminder": "Este recordatorio está guardado, pero no se ejecutará hasta que se reanuden los activadores de este espacio de trabajo.",
+    "bodyTrigger": "Este activador está guardado, pero no se ejecutará hasta que se reanuden los activadores de este espacio de trabajo.",
+    "bodyMany": "Estas programaciones están guardadas, pero no se ejecutarán hasta que se reanuden los activadores de este espacio de trabajo.",
+    "askManager": "Cualquier persona que gestione este espacio de trabajo puede reanudarlos.",
+    "askOwner": "Un propietario o administrador puede reanudarlos.",
+    "resume": "Reanudar todos los activadores",
+    "runThisOne": "Ejecutar solo este",
+    "runThese": "Ejecutar solo estos",
+    "viewTriggers": "Ver activadores",
+    "exempt": "Se ejecuta mientras los activadores están en pausa",
+    "confirmTitle": "¿Reanudar todos los activadores?",
+    "confirmDescription": "Los activadores en pausa para este espacio de trabajo vuelven a ejecutarse. Los que pausaste uno a uno siguen en pausa. Una programación perdida durante la pausa se ejecuta una vez.",
+    "confirmAction": "Reanudar todo",
+    "resumedToast": "Activadores reanudados",
+    "resumeFailed": "No se pudieron reanudar los activadores. Inténtalo de nuevo.",
+    "exemptFailed": "No se pudo permitir que este se ejecute. Inténtalo de nuevo."
   },
   "triggerConditions": {
     "operatorLabel": "Condición {value0}: operador",

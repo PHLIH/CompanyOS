@@ -17,7 +17,7 @@
  * bubbles, which use the component).
  */
 
-import { chalkColors } from '@kortix/shared';
+import { chalkInk } from '@kortix/shared';
 
 import { cn } from '../../lib/utils';
 import { AgentMarkGlyph, agentMarkVars } from '../../internal/components/agent-mark';
@@ -163,7 +163,7 @@ export interface ChipVisual {
  * whole-chip colour: chalk ink on a light tint of that chalk, no glyph.
  */
 export function chipVisual(kind: string, label: string, value?: string): ChipVisual {
-  const ink = () => chalkColors(value || label).foreground;
+  const ink = () => chalkInk(value || label);
   switch (kind) {
     case 'app':
       return { iconPath: CHIP_ICON_PATHS.globe, iconClass: 'text-kortix-blue' };
@@ -172,12 +172,12 @@ export function chipVisual(kind: string, label: string, value?: string): ChipVis
     case 'artifact':
       return { iconPath: CHIP_ICON_PATHS.cards, iconColor: ink() };
     case 'command':
-      return { iconPath: CHIP_ICON_PATHS.lightning, iconColor: chalkColors(label).foreground };
+      return { iconPath: CHIP_ICON_PATHS.lightning, iconColor: chalkInk(label) };
     case 'person': {
-      const chalk = chalkColors(value || label);
+      const color = chalkInk(value || label);
       return {
         iconPath: null,
-        style: { backgroundColor: `color-mix(in oklab, ${chalk.foreground} 12%, transparent)`, color: chalk.foreground },
+        style: { backgroundColor: `color-mix(in oklab, ${color} 14%, transparent)`, color },
       };
     }
     case 'file':

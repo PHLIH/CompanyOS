@@ -470,7 +470,7 @@ describe('buildSecretView ⇄ SecretSchema', () => {
     expect(parsed.configured).toBe(false);
     expect(parsed.effective_source).toBe('mine');
     // The fixture's `valueEnc` is no real envelope, so the override reads undecryptable.
-    expect(parsed.mine).toEqual({ active: true, updated_at: NOW.toISOString(), status: 'undecryptable' });
+    expect(parsed.mine).toEqual({ active: true, updated_at: NOW.toISOString(), status: 'undecryptable', value_issue: null });
     expect(parsed.status).toBeUndefined();
   });
 

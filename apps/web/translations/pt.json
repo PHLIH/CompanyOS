@@ -14845,7 +14845,7 @@
       "text7b10a4e55d64": "- Corrija automaticamente o mecânico e comente o restante",
       "text7b1eb4d58456": "AES-256-GCM, uma chave por espaço de trabalho",
       "text7b2aba63cf85": "Uma exceção honesta",
-      "text7b355872be1c": "Pesquisar comandos, sessões...",
+      "text7b355872be1c": "Pesquisar comandos e páginas...",
       "text7b390afe6940": "Espaço de trabalho · Ajuda sobre permissões",
       "text7b3a98463022": "Executável novamente",
       "text7b3c138b383d": "Documentação da API do Kortix",
@@ -21899,7 +21899,12 @@
     "copyFailed": "Não foi possível copiar para a área de transferência",
     "threads": "Threads",
     "recentThreads": "Threads recentes",
-    "searchChannels": "Pesquisar canais, threads, comandos..."
+    "searchChannels": "Pesquisar canais, threads, comandos...",
+    "searchAppearance": "Pesquisar temas...",
+    "themesHeading": "Temas",
+    "wallpapersHeading": "Papéis de parede",
+    "appearanceSettings": "Configurações de aparência",
+    "searchWallpapers": "Pesquisar papéis de parede..."
   },
   "personalWelcome": {
     "dismiss": "Fechar",
@@ -24084,6 +24089,25 @@
     "failedToast": "Não foi possível alterar os gatilhos. Tente novamente.",
     "bannerTitle": "Todos os gatilhos deste espaço de trabalho estão pausados",
     "bannerDescription": "Nada aqui roda sozinho até que um proprietário ou administrador os retome nas configurações do espaço de trabalho. Executar um gatilho manualmente continua funcionando."
+  },
+  "schedulingPause": {
+    "title": "Os gatilhos estão pausados",
+    "bodyReminder": "Este lembrete está salvo, mas só será executado quando os gatilhos deste espaço de trabalho forem retomados.",
+    "bodyTrigger": "Este gatilho está salvo, mas só será executado quando os gatilhos deste espaço de trabalho forem retomados.",
+    "bodyMany": "Estes agendamentos estão salvos, mas só serão executados quando os gatilhos deste espaço de trabalho forem retomados.",
+    "askManager": "Qualquer pessoa que gerencie este espaço de trabalho pode retomá-los.",
+    "askOwner": "Um proprietário ou administrador pode retomá-los.",
+    "resume": "Retomar todos os gatilhos",
+    "runThisOne": "Executar só este",
+    "runThese": "Executar só estes",
+    "viewTriggers": "Ver gatilhos",
+    "exempt": "Executa enquanto os gatilhos estão pausados",
+    "confirmTitle": "Retomar todos os gatilhos?",
+    "confirmDescription": "Os gatilhos pausados neste espaço de trabalho voltam a ser executados. Os que você pausou um por um continuam pausados. Um agendamento perdido durante a pausa é executado uma vez.",
+    "confirmAction": "Retomar tudo",
+    "resumedToast": "Gatilhos retomados",
+    "resumeFailed": "Não foi possível retomar os gatilhos. Tente novamente.",
+    "exemptFailed": "Não foi possível executar só este. Tente novamente."
   },
   "triggerConditions": {
     "operatorLabel": "Condição {value0} — operador",

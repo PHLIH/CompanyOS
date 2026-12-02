@@ -6759,7 +6759,12 @@ const catalog = {
     "copyFailed": "Could not copy to the clipboard",
     "threads": "Threads",
     "recentThreads": "Recent threads",
-    "searchChannels": "Search channels, threads, commands..."
+    "searchChannels": "Search channels, threads, commands...",
+    "searchAppearance": "Search themes...",
+    "themesHeading": "Themes",
+    "wallpapersHeading": "Wallpapers",
+    "appearanceSettings": "Appearance settings",
+    "searchWallpapers": "Search wallpapers..."
   },
   "customProvider": {
     "intro": "Endpoints the catalogue does not carry.",
@@ -8243,6 +8248,25 @@ const catalog = {
     "failedToast": "Couldn't change triggers. Try again.",
     "bannerTitle": "All triggers in this workspace are paused",
     "bannerDescription": "Nothing here runs on its own until an owner or admin resumes them in workspace settings. Running a trigger by hand still works."
+  },
+  "schedulingPause": {
+    "title": "Triggers are paused",
+    "bodyReminder": "This reminder is saved, but it won't run until triggers in this workspace resume.",
+    "bodyTrigger": "This trigger is saved, but it won't run until triggers in this workspace resume.",
+    "bodyMany": "These schedules are saved, but they won't run until triggers in this workspace resume.",
+    "askManager": "Anyone who manages this workspace can resume them.",
+    "askOwner": "An owner or admin can resume them.",
+    "resume": "Resume all triggers",
+    "runThisOne": "Run just this one",
+    "runThese": "Run just these",
+    "viewTriggers": "View triggers",
+    "exempt": "Runs while triggers are paused",
+    "confirmTitle": "Resume all triggers?",
+    "confirmDescription": "Triggers paused for this workspace start running again. Triggers you paused one by one stay paused. A schedule missed while paused runs once.",
+    "confirmAction": "Resume all",
+    "resumedToast": "Triggers resumed",
+    "resumeFailed": "Could not resume triggers. Try again.",
+    "exemptFailed": "Could not let this one run. Try again."
   },
   "triggerConditions": {
     "operatorLabel": "Condition {value0} — operator",

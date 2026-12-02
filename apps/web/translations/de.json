@@ -14845,7 +14845,7 @@
       "text7b10a4e55d64": "- Mechanisches automatisch beheben, den Rest kommentieren",
       "text7b1eb4d58456": "AES-256-GCM, ein Schlüssel pro Workspace",
       "text7b2aba63cf85": "Eine ehrliche Ausnahme",
-      "text7b355872be1c": "Befehle, Sitzungen suchen...",
+      "text7b355872be1c": "Befehle und Seiten suchen...",
       "text7b390afe6940": "Workspace · Hilfe zu Berechtigungen",
       "text7b3a98463022": "Erneut ausführbar",
       "text7b3c138b383d": "Kortix API-Dokumentation",
@@ -21899,7 +21899,12 @@
     "copyFailed": "Kopieren in die Zwischenablage fehlgeschlagen",
     "threads": "Threads",
     "recentThreads": "Letzte Threads",
-    "searchChannels": "Kanäle, Threads, Befehle suchen..."
+    "searchChannels": "Kanäle, Threads, Befehle suchen...",
+    "searchAppearance": "Designs suchen...",
+    "themesHeading": "Designs",
+    "wallpapersHeading": "Hintergründe",
+    "appearanceSettings": "Darstellungseinstellungen",
+    "searchWallpapers": "Hintergründe suchen..."
   },
   "personalWelcome": {
     "dismiss": "Schließen",
@@ -24084,6 +24089,25 @@
     "failedToast": "Trigger konnten nicht geändert werden. Versuche es erneut.",
     "bannerTitle": "Alle Trigger in diesem Workspace sind pausiert",
     "bannerDescription": "Hier läuft nichts von selbst, bis ein Inhaber oder Admin sie in den Workspace-Einstellungen fortsetzt. Ein manuell ausgeführter Auslöser funktioniert weiterhin."
+  },
+  "schedulingPause": {
+    "title": "Trigger sind pausiert",
+    "bodyReminder": "Diese Erinnerung ist gespeichert, läuft aber erst, wenn die Trigger in diesem Workspace fortgesetzt werden.",
+    "bodyTrigger": "Dieser Trigger ist gespeichert, läuft aber erst, wenn die Trigger in diesem Workspace fortgesetzt werden.",
+    "bodyMany": "Diese Zeitpläne sind gespeichert, laufen aber erst, wenn die Trigger in diesem Workspace fortgesetzt werden.",
+    "askManager": "Alle, die diesen Workspace verwalten, können sie fortsetzen.",
+    "askOwner": "Ein Inhaber oder Admin kann sie fortsetzen.",
+    "resume": "Alle Trigger fortsetzen",
+    "runThisOne": "Nur diesen ausführen",
+    "runThese": "Nur diese ausführen",
+    "viewTriggers": "Trigger ansehen",
+    "exempt": "Läuft, während Trigger pausiert sind",
+    "confirmTitle": "Alle Trigger fortsetzen?",
+    "confirmDescription": "Für diesen Workspace pausierte Trigger laufen wieder. Einzeln pausierte Trigger bleiben pausiert. Ein während der Pause verpasster Zeitplan läuft einmal.",
+    "confirmAction": "Alle fortsetzen",
+    "resumedToast": "Trigger fortgesetzt",
+    "resumeFailed": "Trigger konnten nicht fortgesetzt werden. Versuche es erneut.",
+    "exemptFailed": "Konnte diesen nicht freigeben. Versuche es erneut."
   },
   "triggerConditions": {
     "operatorLabel": "Bedingung {value0} — Operator",

@@ -14845,7 +14845,7 @@
       "text7b10a4e55d64": "- Corriger automatiquement les éléments mécaniques, commenter le reste",
       "text7b1eb4d58456": "AES-256-GCM, une clé par espace de travail",
       "text7b2aba63cf85": "Une exception, en toute transparence",
-      "text7b355872be1c": "Rechercher des commandes, sessions...",
+      "text7b355872be1c": "Rechercher des commandes et des pages...",
       "text7b390afe6940": "Espace de travail · Aide sur les permissions",
       "text7b3a98463022": "Relançable",
       "text7b3c138b383d": "Documentation de l’API Kortix",
@@ -21899,7 +21899,12 @@
     "copyFailed": "Impossible de copier dans le presse-papiers",
     "threads": "Fils",
     "recentThreads": "Fils récents",
-    "searchChannels": "Rechercher des canaux, fils, commandes..."
+    "searchChannels": "Rechercher des canaux, fils, commandes...",
+    "searchAppearance": "Rechercher des thèmes...",
+    "themesHeading": "Thèmes",
+    "wallpapersHeading": "Fonds d'écran",
+    "appearanceSettings": "Paramètres d'apparence",
+    "searchWallpapers": "Rechercher des fonds d'écran..."
   },
   "personalWelcome": {
     "dismiss": "Fermer",
@@ -24084,6 +24089,25 @@
     "failedToast": "Impossible de modifier les déclencheurs. Réessayez.",
     "bannerTitle": "Tous les déclencheurs de cet espace de travail sont en pause",
     "bannerDescription": "Rien ne s'exécute seul ici tant qu'un propriétaire ou un administrateur ne les reprend pas dans les paramètres de l'espace de travail. Lancer un déclencheur à la main fonctionne toujours."
+  },
+  "schedulingPause": {
+    "title": "Les déclencheurs sont en pause",
+    "bodyReminder": "Ce rappel est enregistré, mais il ne s'exécutera pas tant que les déclencheurs de cet espace de travail ne reprennent pas.",
+    "bodyTrigger": "Ce déclencheur est enregistré, mais il ne s'exécutera pas tant que les déclencheurs de cet espace de travail ne reprennent pas.",
+    "bodyMany": "Ces planifications sont enregistrées, mais elles ne s'exécuteront pas tant que les déclencheurs de cet espace de travail ne reprennent pas.",
+    "askManager": "Toute personne qui gère cet espace de travail peut les reprendre.",
+    "askOwner": "Un propriétaire ou un administrateur peut les reprendre.",
+    "resume": "Reprendre tous les déclencheurs",
+    "runThisOne": "Exécuter seulement celui-ci",
+    "runThese": "Exécuter seulement ceux-ci",
+    "viewTriggers": "Voir les déclencheurs",
+    "exempt": "S'exécute pendant que les déclencheurs sont en pause",
+    "confirmTitle": "Reprendre tous les déclencheurs ?",
+    "confirmDescription": "Les déclencheurs en pause pour cet espace de travail recommencent à s'exécuter. Ceux que vous avez mis en pause un par un restent en pause. Une planification manquée pendant la pause s'exécute une fois.",
+    "confirmAction": "Tout reprendre",
+    "resumedToast": "Déclencheurs repris",
+    "resumeFailed": "Impossible de reprendre les déclencheurs. Réessayez.",
+    "exemptFailed": "Impossible de laisser celui-ci s'exécuter. Réessayez."
   },
   "triggerConditions": {
     "operatorLabel": "Condition {value0} — opérateur",

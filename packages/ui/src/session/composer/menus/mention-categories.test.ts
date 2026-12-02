@@ -95,12 +95,12 @@ describe('artifact and App chips on the wire', () => {
 });
 
 describe('chip colours', () => {
-  test('a person chip is chalk ink on a light tint of the same chalk, with no glyph', async () => {
+  test('a person chip is chalk ink (deep in light, bright in dark) on a tint of the same chalk, with no glyph', async () => {
     const { chipVisual } = await import('../../thread/mention-chip');
     const visual = chipVisual('person', 'Marko', 'marko');
     expect(visual.iconPath).toBeNull();
-    expect(visual.style?.color).toMatch(/^hsl\(/);
-    expect(visual.style?.backgroundColor).toBe(`color-mix(in oklab, ${visual.style?.color} 12%, transparent)`);
+    expect(visual.style?.color).toMatch(/^light-dark\(hsl\(.* 36%\), hsl\(.* 74%\)\)$/);
+    expect(visual.style?.backgroundColor).toBe(`color-mix(in oklab, ${visual.style?.color} 14%, transparent)`);
   });
 
   test('a skill chip wears the lightning glyph', async () => {

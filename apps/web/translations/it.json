@@ -14845,7 +14845,7 @@
       "text7b10a4e55d64": "- Correggi automaticamente ciò che è meccanico, commenta il resto",
       "text7b1eb4d58456": "AES-256-GCM, una chiave per workspace",
       "text7b2aba63cf85": "Un’unica eccezione, dichiarata",
-      "text7b355872be1c": "Cerca comandi, sessioni...",
+      "text7b355872be1c": "Cerca comandi e pagine...",
       "text7b390afe6940": "Workspace · Guida alle autorizzazioni",
       "text7b3a98463022": "Rieseguibile",
       "text7b3c138b383d": "Documentazione dell'API di Kortix",
@@ -21899,7 +21899,12 @@
     "copyFailed": "Impossibile copiare negli appunti",
     "threads": "Thread",
     "recentThreads": "Thread recenti",
-    "searchChannels": "Cerca canali, thread, comandi..."
+    "searchChannels": "Cerca canali, thread, comandi...",
+    "searchAppearance": "Cerca temi...",
+    "themesHeading": "Temi",
+    "wallpapersHeading": "Sfondi",
+    "appearanceSettings": "Impostazioni aspetto",
+    "searchWallpapers": "Cerca sfondi..."
   },
   "personalWelcome": {
     "dismiss": "Chiudi",
@@ -24084,6 +24089,25 @@
     "failedToast": "Impossibile modificare i trigger. Riprova.",
     "bannerTitle": "Tutti i trigger di questo workspace sono in pausa",
     "bannerDescription": "Qui nulla si avvia da solo finché un proprietario o un amministratore non le riprende nelle impostazioni del workspace. Eseguire un trigger a mano funziona ancora."
+  },
+  "schedulingPause": {
+    "title": "I trigger sono in pausa",
+    "bodyReminder": "Questo promemoria è salvato, ma non verrà eseguito finché i trigger di questo workspace non riprendono.",
+    "bodyTrigger": "Questo trigger è salvato, ma non verrà eseguito finché i trigger di questo workspace non riprendono.",
+    "bodyMany": "Queste pianificazioni sono salvate, ma non verranno eseguite finché i trigger di questo workspace non riprendono.",
+    "askManager": "Chiunque gestisca questo workspace può riprenderli.",
+    "askOwner": "Un proprietario o un amministratore può riprenderli.",
+    "resume": "Riprendi tutti i trigger",
+    "runThisOne": "Esegui solo questo",
+    "runThese": "Esegui solo questi",
+    "viewTriggers": "Vedi trigger",
+    "exempt": "Viene eseguito mentre i trigger sono in pausa",
+    "confirmTitle": "Riprendere tutti i trigger?",
+    "confirmDescription": "I trigger in pausa per questo workspace riprendono a funzionare. Quelli messi in pausa uno per uno restano in pausa. Una pianificazione persa durante la pausa viene eseguita una volta.",
+    "confirmAction": "Riprendi tutto",
+    "resumedToast": "Trigger ripresi",
+    "resumeFailed": "Impossibile riprendere i trigger. Riprova.",
+    "exemptFailed": "Impossibile eseguire solo questo. Riprova."
   },
   "triggerConditions": {
     "operatorLabel": "Condizione {value0} — operatore",

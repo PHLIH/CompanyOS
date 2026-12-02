@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1870,
-  "aliases": 732,
+  "count": 1876,
+  "aliases": 735,
   "routes": [
     {
       "method": "GET",
@@ -4765,6 +4765,11 @@
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/reminders/:reminderId"
     },
     {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/reminders/:reminderId",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/reminders/:reminderId"
+    },
+    {
       "method": "PATCH",
       "path": "/v1/projects/:workspaceId/sessions/:sessionId/reminders/:reminderId",
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/reminders/:reminderId"
@@ -5083,6 +5088,11 @@
       "aliasOf": "/v1/workspaces/:workspaceId/triggers/runtime/:id"
     },
     {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/triggers/runtime/:id",
+      "aliasOf": "/v1/workspaces/:workspaceId/triggers/runtime/:id"
+    },
+    {
       "method": "PATCH",
       "path": "/v1/projects/:workspaceId/triggers/runtime/:id",
       "aliasOf": "/v1/workspaces/:workspaceId/triggers/runtime/:id"
@@ -5091,6 +5101,11 @@
       "method": "POST",
       "path": "/v1/projects/:workspaceId/triggers/runtime/:id/run",
       "aliasOf": "/v1/workspaces/:workspaceId/triggers/runtime/:id/run"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/triggers/scheduling-state",
+      "aliasOf": "/v1/workspaces/:workspaceId/triggers/scheduling-state"
     },
     {
       "method": "POST",
@@ -7848,6 +7863,10 @@
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/reminders/:reminderId"
     },
     {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/reminders/:reminderId"
+    },
+    {
       "method": "PATCH",
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/reminders/:reminderId"
     },
@@ -8120,12 +8139,20 @@
       "path": "/v1/workspaces/:workspaceId/triggers/runtime/:id"
     },
     {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/triggers/runtime/:id"
+    },
+    {
       "method": "PATCH",
       "path": "/v1/workspaces/:workspaceId/triggers/runtime/:id"
     },
     {
       "method": "POST",
       "path": "/v1/workspaces/:workspaceId/triggers/runtime/:id/run"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/triggers/scheduling-state"
     },
     {
       "method": "POST",

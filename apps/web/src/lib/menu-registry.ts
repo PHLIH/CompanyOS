@@ -32,7 +32,6 @@ import type { RuntimeCapability } from '@kortix/sdk';
 import {
   ActivityIcon as Activity,
   AlarmIcon as AlarmClock,
-  SquaresFourIcon as Blocks,
   RobotIcon as Bot,
   ChatCircleIcon as ChatCircle,
   GearSixIcon as CogOne,
@@ -73,6 +72,8 @@ import {
   UserPlusIcon as UserPlus,
   UsersIcon as UsersSolid,
   ImagesSquareIcon as WallpaperIcon,
+  LightningIcon as Zap,
+  CirclesThreePlusIcon as CirclesThreePlus,
 } from '@phosphor-icons/react';
 import type { ComponentType } from 'react';
 
@@ -592,7 +593,7 @@ export const menuRegistry: MenuItemDef[] = [
   {
     id: 'proj-skills',
     label: 'Skills',
-    icon: Blocks,
+    icon: Zap,
     group: 'navigation',
     showIn: ['commandPalette'],
     kind: 'navigate',
@@ -696,8 +697,11 @@ export const menuRegistry: MenuItemDef[] = [
     keywords: 'secrets secret env environment variables credentials vault egress store',
   },
   {
+    // The one Members row. "Workspace members", "Invite members" and
+    // "Workspace · Members" all opened /workspaces/<id>/admin/members, so the
+    // palette offers it once; the page has the Invite button.
     id: 'proj-members',
-    label: 'Workspace members',
+    label: 'Members',
     icon: UsersSolid,
     group: 'navigation',
     showIn: ['commandPalette'],
@@ -712,9 +716,8 @@ export const menuRegistry: MenuItemDef[] = [
     // navigation and paints the capabilities shell first.
     actionId: 'openProjectMembers',
     requiresProject: true,
-    // The roster half. 'invite' belongs to `proj-invite`, the verb row.
     keywords:
-      'members member workspace access collaborators people teammates roster who can see permissions grant share',
+      'members member workspace access collaborators people teammates teammate roster who can see permissions grant share invite add email organization owners admins',
   },
   {
     id: 'proj-files',
@@ -753,7 +756,21 @@ export const menuRegistry: MenuItemDef[] = [
     href: '/workspaces/{projectId}/artifacts',
     requiresProject: true,
     requiresFlag: 'artifacts',
-    keywords: 'artifacts docs doc slides deck presentation board design dashboard page published share',
+    keywords: 'artifacts artefacts artefact docs doc slides deck presentation board design dashboard page published share',
+  },
+  {
+    // The workspace's Spaces: named folders of its sessions (flag
+    // `session_groups`). One space is /workspaces/<id>/space/<groupId>.
+    id: 'proj-spaces',
+    label: 'Spaces',
+    icon: CirclesThreePlus,
+    group: 'navigation',
+    showIn: ['commandPalette'],
+    kind: 'navigate',
+    href: '/workspaces/{projectId}/spaces',
+    requiresProject: true,
+    requiresFlag: 'session_groups',
+    keywords: 'spaces space folders groups session groups organize',
   },
   {
     // The project's goals (flag `goals`): the sidebar Goals row
@@ -861,17 +878,6 @@ export const menuRegistry: MenuItemDef[] = [
     href: '/workspaces/{projectId}/review',
     requiresProject: true,
     keywords: 'review center inbox approvals awaiting waiting needs you outputs queue',
-  },
-  {
-    id: 'proj-invite',
-    label: 'Invite members',
-    icon: UserPlus,
-    group: 'navigation',
-    showIn: ['commandPalette'],
-    kind: 'action',
-    actionId: 'inviteMembers',
-    requiresProject: true,
-    keywords: 'invite members add teammate email collaborator people access send',
   },
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -1045,19 +1051,6 @@ export const menuRegistry: MenuItemDef[] = [
       'general workspace organization org company name sign in rules teams manage security mfa danger zone rename delete',
   },
   {
-    id: 'account-members',
-    label: 'Workspace · Members',
-    icon: UsersSolid,
-    group: 'account',
-    showIn: ['commandPalette'],
-    kind: 'account',
-    accountTab: 'members',
-    // 'members' alone stays off this row: it names the project settings
-    // Members tab, which is a different roster. These words name the ACCOUNT
-    // roster specifically.
-    keywords: 'workspace account members organization roster owners admins',
-  },
-  {
     id: 'account-billing',
     label: 'Workspace · Billing',
     icon: CreditCardSolid,
@@ -1192,6 +1185,37 @@ export const menuRegistry: MenuItemDef[] = [
   },
 
   // ──────────────────────────────────────────────────────────────────────────
+  // APPEARANCE — the door to the Appearance sub-command palette
+  // ──────────────────────────────────────────────────────────────────────────
+  // The palette maps this id to its 'appearance' page (SUBMENU_PAGE_BY_ID in
+  // command-palette.tsx), which lists the theme rows below; the `wallpaper`
+  // row opens the wallpaper sub-command palette. The palette never lists
+  // theme or wallpaper rows at its root: a theme name typed at the root opens
+  // Appearance, a wallpaper name opens Wallpaper.
+  {
+    id: 'appearance',
+    label: 'Appearance',
+    icon: PaintBrush,
+    group: 'view',
+    showIn: ['commandPalette'],
+    kind: 'action',
+    actionId: 'openAppearance',
+    keywords: 'appearance theme themes dark light mode colors look',
+  },
+  {
+    // The door to the wallpaper sub-command palette (`wallpaper` in
+    // SUBMENU_PAGE_BY_ID). The Appearance page opens it too.
+    id: 'wallpaper',
+    label: 'Wallpaper',
+    icon: WallpaperIcon,
+    group: 'view',
+    showIn: ['commandPalette'],
+    kind: 'action',
+    actionId: 'openWallpapers',
+    keywords: 'wallpaper wallpapers background appearance shader',
+  },
+
+  // ──────────────────────────────────────────────────────────────────────────
   // THEME
   // ──────────────────────────────────────────────────────────────────────────
   // Same rows, same order as INTERFACE_THEME_OPTIONS (features/layout/interface-theme.tsx).
@@ -1274,7 +1298,9 @@ export const menuRegistry: MenuItemDef[] = [
     showIn: ['commandPalette'],
     kind: 'wallpaper',
     wallpaperValue: wp.id,
-    keywords: `wallpaper wallpapers background appearance ${wp.id}${
+    // No "appearance": that word opens the whole appearance sub-command
+    // palette, so it must not read as a query for wallpapers only.
+    keywords: `wallpaper wallpapers background ${wp.id}${
       wp.type === 'shader' ? ' shader shaders animated' : ''
     }`,
   })),

@@ -19,7 +19,6 @@
 
 import type { AgentCapabilityGrant, AgentConfigBlock, ProjectConfigSummary } from '@kortix/sdk';
 import {
-  BookOpenTextIcon,
   CommandIcon,
   CpuIcon,
   CubeIcon,
@@ -39,6 +38,7 @@ import {
   TreeStructureIcon,
   UsersIcon,
   WrenchIcon,
+  LightningIcon,
 } from '@phosphor-icons/react';
 import { useAgentFeedback, useFeatureFlag } from '@kortix/sdk/react';
 import { useState } from 'react';
@@ -77,7 +77,7 @@ export const SECTION_ICON: Record<AgentConfigSectionKey, Icon> = {
   people: UsersIcon,
   basics: SlidersHorizontalIcon,
   triggers: TimerIcon,
-  skills: BookOpenTextIcon,
+  skills: LightningIcon,
   subagents: TreeStructureIcon,
   commands: CommandIcon,
   extensions: PuzzlePieceIcon,

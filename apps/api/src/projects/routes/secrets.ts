@@ -62,6 +62,7 @@ import {
   summarizeDeliverySync,
 } from '../lib/secret-writes';
 import { SECRET_DELIVERY_NEEDS_PERSON, resolveSecretWriteInput } from '../lib/secret-write-input';
+import { secretIsEnvDelivered, secretValueWriteRefusalFor } from '../lib/secret-env-budget';
 import { callerKortixSessionId } from '../../middleware/caller-session';
 import { loadConnectionSharing } from '../lib/connection-sharing';
 import {
@@ -478,6 +479,22 @@ export function registerSecretsRoutes(): void {
       return c.json({
         error: `identifier "${identifier}" already exists with key "${existing!.name}" — delete it first to reuse the identifier with a different key`,
       }, 409);
+    }
+
+    // A value the sandbox environment cannot carry would make every spawn in
+    // the workspace's sandboxes fail. Refuse it here, with its size.
+    if (value !== null) {
+      const refusal = await secretValueWriteRefusalFor({
+        projectId,
+        label: identifier,
+        name,
+        value,
+        envDelivered: secretIsEnvDelivered(
+          explicitStrategy ?? existing?.strategy,
+          explicitConsumer !== undefined ? explicitConsumer : existing?.consumer,
+        ),
+      });
+      if (refusal) return c.json(refusal, 400);
     }
 
     // A NEW secret narrowed to an audience: write the audience first, under the

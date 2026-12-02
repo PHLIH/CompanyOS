@@ -304,3 +304,6 @@ export { listEntitledConnectorConnectionsBatch } from './lib/session-connector-b
 
 // A session's box onto its agent environment's current `network` (consumed by config-releases/repoint).
 export { applySessionNetworkPolicy } from './lib/session-network-apply';
+
+// The write-time check for a value the sandbox environment cannot carry (consumed by setup-links/public-app).
+export { secretValueWriteRefusalFor } from './lib/secret-env-budget';

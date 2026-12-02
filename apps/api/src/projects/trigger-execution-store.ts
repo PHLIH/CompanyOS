@@ -1,5 +1,5 @@
 import { projectTriggerExecutions, projectTriggerRuntime } from '@kortix/db';
-import { and, asc, eq, gte, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { formatDurationSeconds } from '@kortix/manifest-schema';
 import { db } from '../shared/db';
 import { featureFlagDef } from '../feature-flags/registry';
@@ -40,6 +40,16 @@ function triggerPayload(input: {
   };
 }
 
+/** True while this trigger fires through its project's and account's pause ("Run just this one"). */
+export async function triggerPauseExempt(projectId: string, slug: string): Promise<boolean> {
+  const [row] = await db
+    .select({ at: projectTriggerRuntime.pauseExemptAt })
+    .from(projectTriggerRuntime)
+    .where(and(eq(projectTriggerRuntime.projectId, projectId), eq(projectTriggerRuntime.slug, slug)))
+    .limit(1);
+  return row?.at != null;
+}
+
 /**
  * Atomically materialize due schedule slots.
  *
@@ -73,10 +83,16 @@ export async function claimDueScheduleSlots(input: {
         eq(projectTriggerRuntime.enabled, true),
         eq(projectTriggerRuntime.triggerType, 'cron'),
         lte(projectTriggerRuntime.nextFireAt, input.now),
-        sql`coalesce(${projectsView.metadata} ->> 'triggers_paused', 'false') <> 'true'`,
-        // Pause all triggers (KRTX-1721): the slot stays due and unclaimed,
-        // so resuming fires a missed slot once.
-        accountAutomationsRunSql(projectsView.accountId),
+        // The project's pause, then Pause all triggers (KRTX-1721): the slot
+        // stays due and unclaimed, so resuming fires a missed slot once. A
+        // row a person exempted ("Run just this one") fires through both.
+        or(
+          isNotNull(projectTriggerRuntime.pauseExemptAt),
+          and(
+            sql`coalesce(${projectsView.metadata} ->> 'triggers_paused', 'false') <> 'true'`,
+            accountAutomationsRunSql(projectsView.accountId),
+          ),
+        ),
         // An auto-paused trigger (KRTX-1721) stays due and unclaimed until it is resumed.
         isNull(projectTriggerRuntime.autoPausedAt),
         // A session reminder fires only while its project has the `reminders`

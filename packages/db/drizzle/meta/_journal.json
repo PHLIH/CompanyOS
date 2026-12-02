@@ -1916,7 +1916,14 @@
     {
       "idx": 273,
       "version": "7",
-      "when": 1796215195003,
+      "when": 1796214427000,
+      "tag": "20261202122707_trigger_pause_exempt",
+      "breakpoints": true
+    },
+    {
+      "idx": 274,
+      "version": "7",
+      "when": 1796218584314,
       "tag": "20261202123954_agent_connector_access",
       "breakpoints": true
     }

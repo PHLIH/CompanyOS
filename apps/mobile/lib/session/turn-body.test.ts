@@ -376,6 +376,26 @@ describe('turnWorkSplit (KRTX-2113, web TurnToolBlocks fold)', () => {
     expect(split?.final.map((s) => (s.kind === 'text' ? s.block.id : null))).toEqual([final.id]);
   });
 
+  test('settled: a standalone call whose paused notice may show stays out of the fold', () => {
+    const output = JSON.stringify({
+      ok: true,
+      tool: 'kortix_schedules',
+      action: 'follow_up',
+      card: { title: 'Follow-up set: in 30s', status: 'done' },
+      data: { id: 'reminder.0123456789ab' },
+    });
+    const read = tool('read');
+    const remindId = 'call_remind';
+    const remind = tool('kortix_schedules', { input: { action: 'follow_up' }, output }, remindId);
+    const final = text('Reminder set.');
+    const blocks = blocksOf([read, remind, final]);
+    const split = turnWorkSplit(turnSegments(blocks, new Set([remindId])), false);
+    expect(split?.work.map((s) => s.kind)).toEqual(['burst']);
+    expect(split?.hoisted.map((s) => (s.kind === 'standalone' ? s.block.call_id : null))).toEqual([remindId]);
+    // Only the notice was work: nothing left to fold.
+    expect(turnWorkSplit(turnSegments(blocksOf([remind, text('Reminder set.')]), new Set([remindId])), false)).toBeNull();
+  });
+
   test('settled with no work (text, or deliverable + text): null', () => {
     expect(turnWorkSplit(segments([text('Hi.')]), false)).toBeNull();
     expect(turnWorkSplit(segments([shownFile(), text('Done.')]), false)).toBeNull();
