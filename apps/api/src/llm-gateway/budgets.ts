@@ -574,7 +574,18 @@ export async function checkBudget(
   const applicable = ofAction
     .filter((b) => budgetApplies(b, principal, subjects))
     .sort((a, b) => SCOPE_RANK[a.scope] - SCOPE_RANK[b.scope]);
-  if (applicable.length === 0) return { exceeded: false };
+  // With a block group budget in the project, every admitted request reserves
+  // on its user's key, in a capped group or not: a group counts its current
+  // members, and a user can join one while the request runs.
+  const reserveActor = () => {
+    if (ofAction.some((b) => b.action === 'block' && b.scope === 'group')) {
+      addReservation(actorReservationKey(projectId, principal.userId));
+    }
+  };
+  if (applicable.length === 0) {
+    reserveActor();
+    return { exceeded: false };
+  }
   // Every budget of this action in one statement (two with an agent budget).
   const spends = await budgetSpends(projectId, applicable, now);
   // The current members of each block group budget, whose in-flight requests it counts.
@@ -636,8 +647,8 @@ export async function checkBudget(
     if (spent >= limit) warnings.push(budgetExhaustedMessage(who, limit, spent, b.period));
   }
   // One reservation on the user's own key counts this admission in every
-  // group it is in.
-  if (blockGroupIds.length > 0) addReservation(actorReservationKey(projectId, principal.userId));
+  // group the user is in, now or later in the request.
+  reserveActor();
   // The agent key this admission reserved, for its settlement.
   const agentBudget = applicable.find((b) => b.action === 'block' && b.scope === 'agent');
   if (agentBudget) {

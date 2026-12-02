@@ -637,6 +637,19 @@ describe('checkBudget: agent and group budgets (KRTX-1843)', () => {
     expect(await check('user-3', 'group-2')).toBe(true);
   });
 
+  test('a request of a user outside every capped group counts once its user joins one while it runs', async () => {
+    budgetRows = [{ ...groupBudget('1'), budgetId: 'b-g1' }];
+    groupMembers = { 'group-1': ['user-2'] };
+    userGroups = [];
+    spendQueue = [0.6];
+    expect((await checkBudget(principal({ userId: 'user-1' }))).exceeded).toBe(false); // no budget applies
+    groupMembers = { 'group-1': ['user-1', 'user-2'] };
+    userGroups = [{ groupId: 'group-1', name: 'Design' }];
+    spendQueue = [0.6];
+    // 0.6 settled + user-1's 0.5 in flight ≥ 1.
+    expect((await checkBudget(principal({ userId: 'user-2' }))).exceeded).toBe(true);
+  });
+
   test('overlapping requests of one user release one reservation each, whichever settles first', async () => {
     budgetRows = [{ ...groupBudget('1.4'), budgetId: 'b-g1' }];
     groupMembers = { 'group-1': ['user-1', 'user-2'] };
