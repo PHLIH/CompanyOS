@@ -101,6 +101,7 @@ kortix validate                                   # schema + repository size war
 git add . && git commit -m "…" && git push origin HEAD
 kortix cr open --title "…" --description "…" \
   --summary "…" --changed "…" --checked "…"     # deliver: no permission needed; head + session auto-detected
+kortix cr open --title "…" --option "Merge it" --option "…" --recommend 1   # a decision: up to 3 choices
 ```
 
 Never commit big static assets (video, datasets, build output): every session

@@ -33,7 +33,8 @@ only for a package that is not pre-installed; no venvs or
    a working state. Message says the *why*, not the what.
 6. **Deliver through a change request.** Push your session branch and run
    `kortix cr open` with `--summary`, `--changed`, `--checked` and
-   `--preview-url` when you have one, without asking: that is how you
+   `--preview-url` when you have one (and `--option "<label>"` choices with
+   `--recommend <n>` when the person must decide), without asking: that is how you
    deliver. A workspace rule about GitHub writes does not cover your own
    session branch or `kortix cr open`. Ask first only when the person told
    you in this conversation to ask before you open a change request. A

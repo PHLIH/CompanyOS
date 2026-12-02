@@ -64,7 +64,8 @@ before you open a change request. A merge always needs the person. Do every step
    `git fetch origin && git push --force-with-lease origin HEAD`. Force only your own session branch.
 4. Open: `kortix cr open --title "<imperative summary>" --description "<what, why, risks>"`, plus what the
    person reads in Review: `--summary` (one sentence), `--changed` and `--checked` (one line each, up to 8),
-   `--preview-url`. The head is `$KORTIX_BRANCH_NAME`. `422 CR_HEAD_NOT_AHEAD`: the push did not land; push, retry.
+   `--preview-url`; when the person must decide, end with choices: `--option "<label>"` (up to 3) and `--recommend <n>`.
+   Head: `$KORTIX_BRANCH_NAME`. `422 CR_HEAD_NOT_AHEAD`: the push did not land; push, retry.
    `kortix cr open --title "Show yearly prices" --summary "Pricing shows the yearly price" --changed "Pricing table" --checked "Opened /pricing" --preview-url "<url>"`
 5. Check: `kortix cr diff <n>` shows your diff. Empty: push again and check the same CR. Never open a second CR for the same work.
 6. Share the CR number, title and URL from `cr open` or `cr show <n> --json`.
