@@ -72,9 +72,11 @@ describe('native test-lane workflow', () => {
     expect(once.sort()).toEqual(full.filter((name) => !sliced.has(name)).sort());
   });
 
-  test('gives packages-rest Chromium (apps/web layout test) and no lane a browser prestart', () => {
-    expect(testWorkflow).toContain('pnpm --dir tests exec playwright install --with-deps chromium');
-    expect(testWorkflow).toContain("if: matrix.lane == 'packages-rest'");
+  test('gives packages-rest (apps/web layout test) and core-db (runner unit tests) Chromium, and no lane a browser prestart', () => {
+    expect(laneStep('Install Chromium')).toContain('pnpm --dir tests exec playwright install --with-deps chromium');
+    for (const step of ['Restore Chromium', 'Install Chromium']) {
+      expect(laneStep(step)).toContain("if: matrix.lane == 'packages-rest' || matrix.lane == 'core-db'");
+    }
     expect(testWorkflow).not.toContain('Prestart Supabase for the browser lane');
   });
 

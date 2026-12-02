@@ -151,6 +151,6 @@ export async function guardTurnRevoke(
 }
 
 /** Send a guard denial as the route's JSON error response. */
-export function sessionAccessDenied(c: Context, denial: SessionAccessDenial): Response {
+export function sessionAccessDenied(c: Context, denial: SessionAccessDenial) {
   return c.json({ error: denial.error }, denial.status);
 }

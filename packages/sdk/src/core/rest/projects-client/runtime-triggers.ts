@@ -6,6 +6,7 @@
 // a loop, or one made with `createRuntimeTrigger` — and changes here.
 
 import { backendApi } from '../../http/api-client';
+import type { SchedulingState } from './scheduling';
 import { unwrap } from './shared';
 
 /** What fires a trigger. `schedule` covers cron, every, at and in. */
@@ -58,6 +59,14 @@ export interface UnifiedTrigger {
   path?: string;
   /** Runtime only: the creator's user id. */
   created_by?: string | null;
+  /** Runtime only: fires while the workspace pauses its triggers ("Run just this one"). */
+  pause_exempt?: boolean;
+  /** The row itself is on. Declared rows always carry it; runtime rows from servers with the pause card. */
+  enabled?: boolean;
+  /** Runtime only: a failure or a run cap paused it. */
+  auto_paused?: boolean;
+  /** Runtime create, single read and update only: whether it fires on its own now, and what the caller may do. */
+  scheduling?: SchedulingState;
 }
 
 export interface UnifiedTriggerList {
@@ -95,6 +104,18 @@ const runtimePath = (projectId: string, triggerId: string) =>
 /** Every trigger the caller can see: kortix.yaml triggers, loops, and runtime triggers. */
 export async function listUnifiedTriggers(projectId: string) {
   return unwrap(await backendApi.get<UnifiedTriggerList>(`/workspaces/${projectId}/triggers/all`));
+}
+
+/**
+ * One runtime row — a loop (`reminder.<hex>`) or a runtime trigger
+ * (`trigger.<hex>`) — with `scheduling`. `null` when it is gone (404). A
+ * session-target row takes the loop gates; an agent-target one
+ * `project.trigger.read`.
+ */
+export async function getRuntimeTrigger(projectId: string, triggerId: string): Promise<UnifiedTrigger | null> {
+  const response = await backendApi.get<UnifiedTrigger>(runtimePath(projectId, triggerId), { showErrors: false });
+  if (response.error?.status === 404) return null;
+  return unwrap(response);
 }
 
 /** Create a runtime trigger: stored in the database, no kortix.yaml commit. */

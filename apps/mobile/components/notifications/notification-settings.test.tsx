@@ -92,6 +92,8 @@ const KINDS = {
   automation_recovered: { push: false, email: false },
   capture_device_down: { push: true, email: true },
   capture_device_recovered: { push: true, email: false },
+  channel_failed: { push: true, email: true },
+  channel_recovered: { push: true, email: false },
 };
 function recordWith(extra: Record<string, unknown> = {}) {
   return {
@@ -149,11 +151,14 @@ describe('Settings → Notifications', () => {
       'Capture computer stopped',
       'Capture computer recording again',
       'Mentions',
+      'Channel failing',
+      'Channel working again',
       'Device settings',
     ]);
     expect(row('Turn failed').right.props.checked).toBe(false);
     expect(row('Question').right.props.checked).toBe(true);
     expect(row('Recovery alert').right.props.checked).toBe(false);
+    expect(row('Channel failing').right.props.checked).toBe(true);
   });
 
   test('a kind in hidden_kinds has no row; the retired Message kind never has one', async () => {

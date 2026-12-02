@@ -6,6 +6,7 @@
  * before accounts; they act on the default inbox.
  */
 import { createRoute, z } from '@hono/zod-openapi';
+import { type ChannelDeliveryHealth, readChannelDeliveryHealth } from '../../channels/core/delivery-health';
 import type { Context } from 'hono';
 import {
   type ResendDomain,
@@ -72,8 +73,11 @@ export function registerChannelEmailRoutes(): void {
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
       if (!emailChannelOn(loaded.row.metadata)) return c.json({ inboxes: [] });
-      const accounts = (await listEmailInboxAccounts(projectId)).filter((a) => visibleTo(a, loaded.userId));
-      return c.json({ inboxes: accounts.map(inboxView) });
+      const [accounts, health] = await Promise.all([
+        listEmailInboxAccounts(projectId).then((all) => all.filter((a) => visibleTo(a, loaded.userId))),
+        readChannelDeliveryHealth(projectId),
+      ]);
+      return c.json({ inboxes: accounts.map((a) => inboxView(a, health.get(`email:${a.inboxId}`))) });
     },
   );
 
@@ -196,7 +200,7 @@ export function registerChannelEmailRoutes(): void {
         ...errors(404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -409,7 +413,8 @@ export function registerChannelEmailRoutes(): void {
 // ─── Inbox accounts ─────────────────────────────────────────────────────────
 
 /** An inbox on the wire (snake_case, like the connection routes). */
-function inboxView(a: EmailInboxAccount) {
+/** `delivery`: the inbox's last outcome and open failure streak (channels/core/delivery-health.ts); null before its first email. */
+function inboxView(a: EmailInboxAccount, delivery?: ChannelDeliveryHealth) {
   return {
     connection_id: a.connectionId,
     inbox_id: a.inboxId,
@@ -429,6 +434,7 @@ function inboxView(a: EmailInboxAccount) {
     },
     agent_name: a.agentName,
     created_at: a.createdAt,
+    delivery: delivery ?? null,
   };
 }
 

@@ -209,7 +209,7 @@ flow(
 
 flow(
   'TRG-3',
-  { domain: 'triggers', routes: ['PATCH /v1/workspaces/:projectId/triggers/:slug'] },
+  { domain: 'triggers', routes: ['PATCH /v1/workspaces/:projectId/triggers/:slug', 'GET /v1/workspaces/:projectId/files/content'] },
   async (ctx) => {
     const p = await ctx.fixtures.project({ managedGit: true });
     await ctx.client
@@ -222,6 +222,8 @@ flow(
           cron: '0 0 3 * * *',
           timezone: 'UTC',
           prompt_template: 'x',
+          model: 'claude-agent/opus',
+          capacity_fallback_models: ['codex/gpt-6.1-sol'],
         },
         { params: { projectId: p.id } },
       );
@@ -240,6 +242,20 @@ flow(
       if (!row || row.enabled !== false || row.name !== 'Toggle Me' || row.cron !== '0 0 3 * * *' || row.prompt_template !== 'x') {
         throw new Error(`PATCH {enabled:false} did not keep the rest of the spec: ${JSON.stringify(row)}`);
       }
+    });
+    await ctx.step('clear capacity policy → committed removal, intended Claude model stays', async () => {
+      const owner = ctx.client.as(ctx.P.OWNER);
+      const r = await owner.patch('/v1/workspaces/:projectId/triggers/:slug',
+        { capacity_fallback_models: null },
+        { params: { projectId: p.id, slug: 'toggle-me' } });
+      r.status(200);
+      expectTriggerModel(r.json<{ triggers: TriggerRow[] }>(), 'toggle-me', 'claude-agent/opus');
+      const content = await owner.get('/v1/workspaces/:projectId/files/content',
+        { params: { projectId: p.id }, query: { path: 'kortix.yaml' } });
+      content.status(200);
+      const text = content.json<{ content: string }>().content;
+      if (text.includes('capacity_fallback_models')) throw new Error('cleared policy remains in committed manifest');
+      if (!text.includes('model: claude-agent/opus')) throw new Error('clearing policy changed intended model');
     });
     // Regression: a PATCH body with ONLY `model` must still persist — it was
     // previously dropped silently (manifest-key allowlist omitted "model").

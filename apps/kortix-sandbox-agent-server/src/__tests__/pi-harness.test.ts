@@ -1227,6 +1227,30 @@ describe('pi harness', () => {
     expect(JSON.stringify(gateway.sent[before]!.filter((m) => m.role === 'system'))).toContain('You write docs.')
   })
 
+  test('a program agent boots and runs with no model: no KORTIX_MODEL, an empty catalog, and no model call', async () => {
+    const compiled = JSON.stringify({ default_agent: 'runner', agent: { runner: { run: 'echo program-ran', tools: { '*': false }, prompt: 'Program agent.' } } })
+    const r = await boot({
+      script: [],
+      catalog: {},
+      env: { KORTIX_AGENT_NAME: 'runner', KORTIX_COMPILED_AGENT_CONFIG: compiled, KORTIX_FEATURE_FLAGS: 'program_agents', PATH: process.env.PATH ?? '' },
+    })
+    const runtime = r.service.runtime()!
+    expect(runtime.selectedModel()).toMatchObject({ providerID: 'program', modelID: 'runner' })
+    const before = gateway.sent.length
+    await promptAndSettle(r, 'hi')
+    const page = (await r.bearer(`/kortix/runtime/messages/${runtime.rootId}`).then((res) => res.json())) as WirePage
+    const reply = page.messages.filter((m) => m.info.role === 'assistant').at(-1)!
+    expect(reply.parts.filter((part) => part.type === 'text').map((part) => part.text).join('').trim()).toBe('program-ran')
+    expect(reply.info.error).toBeUndefined()
+    expect(gateway.sent.length).toBe(before)
+  })
+
+  test('a model agent with no KORTIX_MODEL and an empty catalog still does not start', async () => {
+    await expect(
+      boot({ script: [], catalog: {}, env: { KORTIX_COMPILED_AGENT_CONFIG: JSON.stringify({ agent: { build: { prompt: 'You build.' } } }) } }),
+    ).rejects.toThrow('pi harness has no model')
+  })
+
   test('a permission ask is reported for the approval push (W1 B9)', async () => {
     const asked: Array<{ id: string; sessionID: string; permission: string; patterns: string[] }> = []
     const r = await boot({

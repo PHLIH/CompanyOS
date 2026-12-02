@@ -1,7 +1,8 @@
 'use client';
 
-import type { Artifact, ArtifactListScope } from '@kortix/sdk';
-import { useArtifactFolders, useArtifactMutations, useArtifacts, useProjectConfig } from '@kortix/sdk/react';
+import type { App, Artifact, ArtifactListScope } from '@kortix/sdk';
+import { useArtifactFolders, useArtifactMutations, useArtifacts, useProjectConfig, useWorkspaceApps } from '@kortix/sdk/react';
+import { cardPreviewApp, gridApps } from '@kortix/ui/apps';
 import { Button } from '@kortix/ui/button';
 
 import { EmptyState } from '@kortix/ui/empty-state';
@@ -12,13 +13,16 @@ import Loading from '@kortix/ui/loading';
 import { Skeleton } from '@kortix/ui/skeleton';
 import { SortMenu, useStoredSort } from '@kortix/ui/sort-menu';
 import { Tabs, TabsList, TabsTrigger } from '@kortix/ui/tabs';
+import { LIBRARY_TAB_ACTIVE } from '@/features/apps/apps-library';
 import { errorToast, successToast } from '@kortix/ui/toast';
 import {
   ALL_SPACES,
+  PROJECT_ACTIONS,
   ProjectPageHeader,
   SpaceFilterTabs,
   spaceFilterLabel,
   spaceScope,
+  useProjectCan,
   useSpaceFilter,
   useSpacesEnabled,
 } from '@kortix/ui/workspace';
@@ -31,7 +35,7 @@ import { useTranslations } from '@/i18n/use-translations';
 
 import { ArtifactFolderActions, ArtifactFolderCrumb, ArtifactFolderEditor, ArtifactFolderTile } from './artifact-folders';
 import { folderChildren, folderPath } from './artifact-folder-tree';
-import { ArtifactCard, CreatingCard, useColumnWidth } from './artifact-card';
+import { AppArtifactCard, ArtifactCard, CreatingCard, useColumnWidth } from './artifact-card';
 import { artifactHref } from './artifact-meta';
 
 const SCOPES: ArtifactListScope[] = ['all', 'mine', 'shared', 'pinned'];
@@ -45,6 +49,11 @@ function matches(a: Artifact, scope: ArtifactListScope, q: string, viewerId: str
   if (scope === 'shared' && a.created_by.user_id === viewerId) return false;
   if (scope === 'pinned' && !a.pinned) return false;
   return !q || a.title.toLowerCase().includes(q) || !!a.description?.toLowerCase().includes(q);
+}
+
+/** An App has no owner, pin or folder here: it shows under All, at the root, and matches its name. */
+function appMatches(app: App, scope: ArtifactListScope, q: string): boolean {
+  return scope === 'all' && (!q || app.name.toLowerCase().includes(q) || app.slug.includes(q));
 }
 
 type ArtifactSort = 'activity' | 'name' | 'created';
@@ -109,12 +118,27 @@ export function ArtifactsGallery({ projectId }: { projectId: string }) {
   const useServer = paged && filtered && (server.data !== undefined || server.isError);
   const list = useServer ? server : all;
   const cards = list.data ?? [];
+  // Apps are an artifact type (KRTX-5217). The list holds only the Apps the viewer may open (the
+  // API filters it by each App's access), and the Apps page's own card rule picks the cards: a tab
+  // of an App or a background App is never a second card. Every App action stays on its own page.
+  const appList = useWorkspaceApps(projectId);
+  const canAdminApps = useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_APP_ADMIN).allowed === true;
+  const apps = folderId ? [] : gridApps(appList.data ?? [], canAdminApps);
+  // Apps show only at the root, under All: there a pending or failed App list must not read as
+  // an empty gallery. The failure itself shows at the root on every tab.
+  const appsFailed = !folderId && appList.isError && !appList.data;
+  const appsListed = !folderId && scope === 'all';
   // An artifact sits in its bound space, else its agent's space, else Project-wide.
   // Spaces are Work in progress: with `chat` off every artifact is
   // project-wide, and the page shows no filter, chip or "Move to space".
   const config = useProjectConfig(projectId);
   const spacesOn = useSpacesEnabled(projectId);
-  const { spaces, groups, spaceOf } = spaceScope(cards, config, spacesOn, (artifact) => artifact);
+  const { spaces, groups, spaceOf } = spaceScope<Artifact | App>(
+    [...cards, ...apps],
+    config,
+    spacesOn,
+    (item) => ('artifact_id' in item ? item : item.display),
+  );
   const labels = new Map(groups.map((group) => [group.name, group.label]));
   const [space, setSpace] = useSpaceFilter(projectId);
   const tSort = useTranslations('listSort');
@@ -130,6 +154,7 @@ export function ArtifactsGallery({ projectId }: { projectId: string }) {
     ),
     sort,
   );
+  const shownApps = apps.filter((app) => appMatches(app, scope, query) && (space === ALL_SPACES || spaceOf(app) === space));
 
   return (
     <div role="region" aria-label={t('title')} className="flex h-svh flex-col overflow-hidden">
@@ -183,18 +208,31 @@ export function ArtifactsGallery({ projectId }: { projectId: string }) {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8 pb-20 md:px-8">
           {!folderId && folders.isError ? <ErrorState title={t('folderLoadFailed')} action={<Button variant="outline" size="sm" onClick={() => folders.refetch()}>{t('retry')}</Button>} /> : null}
+          {appsFailed ? <ErrorState title={t('appsLoadFailed')} action={<Button variant="outline" size="sm" onClick={() => appList.refetch()}>{t('retry')}</Button>} /> : null}
           {!filtered && childFolders.length ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{childFolders.map(folder => <ArtifactFolderTile key={folder.folder_id} folder={folder} folders={allFolders} projectId={projectId} onOpen={() => setFolderId(folder.folder_id)} />)}</div> : null}
           <section className="flex flex-col gap-4">
             <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                <Tabs className="min-w-0 overflow-x-auto" value={scope} onValueChange={(v) => setScope(v as ArtifactListScope)}>
-                  <TabsList variant="segmented" className="w-max">
+                {/* Scrolls inside a padded wrapper, as on the Apps page: an
+                    `overflow-x-auto` on the list itself clips the active pill. */}
+                <Tabs className="min-w-0" value={scope} onValueChange={(v) => setScope(v as ArtifactListScope)}>
+                  <div className="-m-1 [scrollbar-width:none] overflow-x-auto p-1">
+                  {/* The Apps page's tab list: the same variant, size and active fill. */}
+                  <TabsList variant="secondary" size="xs" className="w-max">
                     {SCOPES.map((s) => (
-                      <TabsTrigger key={s} value={s} id={`artifact-scope-${s}`} aria-controls="artifact-gallery-panel" className="px-1.5 sm:px-3">
+                      <TabsTrigger
+                        key={s}
+                        value={s}
+                        id={`artifact-scope-${s}`}
+                        aria-controls="artifact-gallery-panel"
+                        size="xs"
+                        className={LIBRARY_TAB_ACTIVE}
+                      >
                         {t(`scope.${s}`)}
                       </TabsTrigger>
                     ))}
                   </TabsList>
+                  </div>
                 </Tabs>
                 {/* The search, focused on arrival on desktop; "/" jumps back to it. */}
                 <InputGroupSearch className="w-full min-w-0 sm:w-64">
@@ -237,9 +275,9 @@ export function ArtifactsGallery({ projectId }: { projectId: string }) {
                 ))}
               </div>
             ) : (<>
-              {shown.length === 0 && !create.isPending && paged && filtered && (server.isLoading || server.isPlaceholderData) ? (
+              {shown.length === 0 && !shownApps.length && !create.isPending && ((appsListed && appList.isLoading) || (paged && filtered && (server.isLoading || server.isPlaceholderData))) ? (
                 <div role="status" aria-label={tCommon('loading')} className="flex justify-center py-12"><Loading className="size-5" /></div>
-              ) : shown.length === 0 && !create.isPending ? (
+              ) : shown.length === 0 && !shownApps.length && !create.isPending && !(appsListed && appsFailed) ? (
               <EmptyState
                 title={
                   q || scope !== 'all'
@@ -289,6 +327,16 @@ export function ArtifactsGallery({ projectId }: { projectId: string }) {
                     space={spacesOn && space === ALL_SPACES ? labels.get(spaceOf(artifact)) : undefined}
                     current={spaceOf(artifact)}
                     spaces={spaces}
+                  />
+                ))}
+                {apps.map((app) => (
+                  <AppArtifactCard
+                    key={app.app_id}
+                    projectId={projectId}
+                    app={app}
+                    shown={cardPreviewApp(appList.data ?? [], app, canAdminApps)}
+                    hidden={!shownApps.includes(app)}
+                    space={spacesOn && space === ALL_SPACES ? labels.get(spaceOf(app)) : undefined}
                   />
                 ))}
               </div>

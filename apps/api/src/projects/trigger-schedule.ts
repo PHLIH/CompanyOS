@@ -16,6 +16,7 @@ export interface TriggerScheduleSpec {
   timezone: string;
   agent: string;
   model: string | null;
+  capacityFallbackModels?: string[];
   promptTemplate: string;
   sessionMode: string;
   pinnedSessionId: string | null;
@@ -86,6 +87,7 @@ export function triggerScheduleRevision(spec: TriggerScheduleSpec): string {
     timezone: spec.timezone,
     agent: spec.agent,
     model: spec.model,
+    ...(spec.capacityFallbackModels ? { capacityFallbackModels: spec.capacityFallbackModels } : {}),
     promptTemplate: spec.promptTemplate,
     sessionMode: spec.sessionMode,
     pinnedSessionId: spec.pinnedSessionId,

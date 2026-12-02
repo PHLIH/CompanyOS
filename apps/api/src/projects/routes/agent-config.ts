@@ -1,3 +1,4 @@
+import { ManifestWriteRefusedError } from '../manifest-io';
 import { configCommitMessage } from '../lib/config-commit-message';
 // Agent-config CRUD — the dashboard "agent builder" surface.
 //
@@ -205,7 +206,7 @@ export function registerAgentConfigRoutes(): void {
       request: { params: z.object({ workspaceId: z.string(), agentName: z.string() }) },
       responses: { 200: json(z.any(), 'The agent config block'), ...errors(400, 403, 404, 409) },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const agentName = c.req.param('agentName');
       const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -303,7 +304,7 @@ export function registerAgentConfigRoutes(): void {
         ...errors(400, 403, 404, 409, 502),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -362,6 +363,7 @@ export function registerAgentConfigRoutes(): void {
                 },
         });
       } catch (error) {
+        if (error instanceof ManifestWriteRefusedError) throw error;
         if (error instanceof GitFileRevisionConflictError) {
           return c.json({ error: error.message }, 409);
         }
@@ -405,7 +407,7 @@ export function registerAgentConfigRoutes(): void {
         ...errors(400, 403, 404, 409, 502),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const agentName = c.req.param('agentName');
       const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -568,6 +570,7 @@ export function registerAgentConfigRoutes(): void {
                 },
         });
       } catch (err) {
+        if (err instanceof ManifestWriteRefusedError) throw err;
         if (err instanceof GitFileRevisionConflictError) {
           return c.json({ error: err.message }, 409);
         }

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { PLATINUM_MODELS_RESPONSE, TEST_MANAGED_LINEUP } from '../../__tests__/fixtures/managed-lineup';
 import {
   canonicalManagedModelId,
+  retiredManagedModelReplacement,
   getRuntimeManagedModel,
   isKnownManagedModelId,
   isManagedAudioModelId,
@@ -124,9 +125,9 @@ const managed = (id: string): ManagedModel => ({
 });
 
 describe('resolvePlatformDefaultModelId — the platform default must always be reachable', () => {
-  // Platinum's order: Kimi first.
-  const lineup = [managed('kimi-k3.1-pro'), managed('morph-dsv4flash')];
-  const platinum = [managed('kimi-k3.1-pro'), managed('glm-5.3-flash'), managed('deepseek-v4.1-flash')];
+  // Platinum's order: Amazon Ergo first.
+  const lineup = [managed('ergo-1.0'), managed('morph-dsv4flash')];
+  const platinum = [managed('ergo-1.0'), managed('glm-5.3-flash'), managed('deepseek-v4.1-flash')];
 
   test('keeps the configured default when it is actually served', () => {
     const served = [managed('morph-glm53-744b'), ...lineup];
@@ -143,18 +144,19 @@ describe('resolvePlatformDefaultModelId — the platform default must always be 
     expect(resolvePlatformDefaultModelId('kortix/morph-glm53-744b', served)).toBe('kortix/morph-glm53-744b');
   });
 
-  test('an empty configured default takes DeepSeek V4.1 Flash, then GLM 5.3 Flash, never Kimi', () => {
+  test('an empty configured default takes DeepSeek V4.1 Flash, then GLM 5.3 Flash, never Ergo or Kimi', () => {
     expect(resolvePlatformDefaultModelId('', platinum)).toBe('deepseek-v4.1-flash');
     expect(resolvePlatformDefaultModelId('', platinum.filter((m) => m.id !== 'deepseek-v4.1-flash'))).toBe('glm-5.3-flash');
-    expect(resolvePlatformDefaultModelId('', [managed('kimi-k3.1-pro')])).toBe('');
+    expect(resolvePlatformDefaultModelId('', [managed('ergo-1.0')])).toBe('');
+    expect(resolvePlatformDefaultModelId('', [managed('kimi-k3.1-pro-abliterated')])).toBe('');
   });
 
-  test('Kimi is the default only when an operator configures it', () => {
-    expect(resolvePlatformDefaultModelId('kimi-k3.1-pro', platinum)).toBe('kimi-k3.1-pro');
-    expect(resolvePlatformDefaultModelId('kortix/kimi-k3.1-pro', platinum)).toBe('kortix/kimi-k3.1-pro');
+  test('Ergo is the default only when an operator configures it', () => {
+    expect(resolvePlatformDefaultModelId('ergo-1.0', platinum)).toBe('ergo-1.0');
+    expect(resolvePlatformDefaultModelId('kortix/ergo-1.0', platinum)).toBe('kortix/ergo-1.0');
   });
 
-  test('the automatic image model skips Kimi too', () => {
+  test('the automatic image model skips Ergo too', () => {
     const images = platinum.map((m) => ({ ...m, vision: m.id !== 'glm-5.3-flash' }));
     expect(automaticManagedModel(images, (m) => m.vision)?.id).toBe('deepseek-v4.1-flash');
     expect(automaticManagedModel(images.filter((m) => m.id !== 'deepseek-v4.1-flash'), (m) => m.vision)).toBeUndefined();
@@ -190,14 +192,37 @@ describe('isRetiredManagedModelId', () => {
   });
 });
 
-describe('a retired id follows the live lineup — no successor is hardcoded', () => {
-  test('canonicalManagedModelId maps a retired id to the automatic choice, never Kimi', () => {
-    __setManagedLineupForTest([managed('kimi-k3.1-pro'), managed('qwen-x')]);
+describe('a retired id follows the live lineup', () => {
+  test('canonicalManagedModelId maps a retired id to the automatic choice, never Ergo', () => {
+    __setManagedLineupForTest([managed('ergo-1.0'), managed('qwen-x')]);
     expect(canonicalManagedModelId('morph-dsv41flash')).toBe('qwen-x');
-    __setManagedLineupForTest([managed('kimi-k3.1-pro'), managed('qwen-x'), managed('deepseek-v4.1-flash')]);
+    __setManagedLineupForTest([managed('ergo-1.0'), managed('qwen-x'), managed('deepseek-v4.1-flash')]);
     expect(canonicalManagedModelId('kimi-k3')).toBe('deepseek-v4.1-flash');
     expect(canonicalManagedModelId('deepseek-v4.1-flash')).toBe('deepseek-v4.1-flash');
     __setManagedLineupForTest([]);
     expect(canonicalManagedModelId('morph-dsv41flash')).toBe('morph-dsv41flash');
+  });
+
+  test('Kimi K3.1 Pro keeps working while Platinum serves it, so Kortix and Platinum may ship in either order', () => {
+    __setManagedLineupForTest([managed('kimi-k3.1-pro'), managed('deepseek-v4.1-flash')]);
+    expect(isRetiredManagedModelId('kimi-k3.1-pro')).toBe(false);
+    expect(canonicalManagedModelId('kimi-k3.1-pro')).toBe('kimi-k3.1-pro');
+    expect(retiredManagedModelReplacement('kimi-k3.1-pro')).toBeUndefined();
+    __setManagedLineupForTest([managed('kimi-k3.1-pro'), managed('ergo-1.0'), managed('deepseek-v4.1-flash')]);
+    expect(canonicalManagedModelId('kimi-k3.1-pro')).toBe('kimi-k3.1-pro');
+    __setManagedLineupForTest([]);
+  });
+
+  test('once Platinum drops Kimi K3.1 Pro it is retired and moves to Amazon Ergo, its replacement, while Platinum serves Ergo', () => {
+    __setManagedLineupForTest([managed('ergo-1.0'), managed('deepseek-v4.1-flash')]);
+    expect(isRetiredManagedModelId('kimi-k3.1-pro')).toBe(true);
+    expect(isKnownManagedModelId('kimi-k3.1-pro')).toBe(true);
+    expect(canonicalManagedModelId('kimi-k3.1-pro')).toBe('ergo-1.0');
+    expect(retiredManagedModelReplacement('kimi-k3.1-pro')).toBe('ergo-1.0');
+    expect(retiredManagedModelReplacement('kimi-k3')).toBeUndefined();
+    __setManagedLineupForTest([managed('deepseek-v4.1-flash')]);
+    expect(canonicalManagedModelId('kimi-k3.1-pro')).toBe('deepseek-v4.1-flash');
+    expect(retiredManagedModelReplacement('kimi-k3.1-pro')).toBeUndefined();
+    __setManagedLineupForTest([]);
   });
 });

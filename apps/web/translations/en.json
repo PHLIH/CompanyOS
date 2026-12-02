@@ -2246,7 +2246,17 @@
       "use": "Use",
       "noOneMatches": "No one matches",
       "drive": "Drive",
-      "driveSearchFailed": "Could not search Drive."
+      "driveSearchFailed": "Could not search Drive.",
+      "catFiles": "Files",
+      "catSkills": "Skills",
+      "catSessions": "Sessions",
+      "catAgents": "Agents",
+      "catPeople": "People",
+      "catArtifacts": "Artifacts",
+      "catApps": "Apps",
+      "uploadFiles": "Upload files",
+      "attachOrMention": "Attach or mention",
+      "catReview": "Review"
     },
     "history": {
       "restoreTitle": "Some earlier content could not be restored",
@@ -2517,8 +2527,8 @@
     "startingSession": "Starting session…",
     "sessionStarted": "Session started",
     "failedToStartSession": "Failed to start session",
-    "hintSkills": "Type / for skills, commands, and files",
-    "hintMentions": "Type @ to mention files and agents",
+    "hintSkills": "Type @ to add files, skills, artifacts and apps",
+    "hintMentions": "Type @ to mention people, agents, sessions and change requests",
     "hintWorkspaceFile": "Ask about any file in your workspace",
     "hintCommandPalette": "Press {modifier}K to open the command palette",
     "hintSwitchAgents": "Press Tab to switch agents",
@@ -2919,7 +2929,7 @@
         },
         "credit": {
           "question": "What does a credit buy?",
-          "answer": "1 credit is $0.01. Credits pay for the agent computer, billed per second per resource: {vcpuRate} per vCPU-hour, {memoryRate} per GB of RAM per hour, {diskRate} per GB of storage per month. The default {spec} machine uses about {creditsPerHour} credits an hour, so 1 credit is about {minutes} minutes. A stopped computer uses no compute. Its stored files are billed as storage. Credits also pay for Kortix models, at the provider's base price plus a {fee}% platform fee. Your own API key is free for the first $1,000 of model usage a month, then 5% of the provider's price is paid from credits. A ChatGPT subscription uses no credits."
+          "answer": "1 credit is $0.01. Credits pay for the agent computer, billed per second per resource: {vcpuRate} per vCPU-hour, {memoryRate} per GB of RAM per hour, {diskRate} per GB of storage per month. The default {spec} machine uses about {creditsPerHour} credits an hour, so 1 credit is about {minutes} minutes. A stopped computer uses no compute. Its stored files are billed as storage. Credits also pay for Kortix models, at the provider's base price plus a {fee}% platform fee. Your provider bills your API-key usage directly. Kortix waives its BYOK fee on the first $1,000 of monthly list-price usage, then charges 5% per request unless waived. A ChatGPT subscription uses no credits for model calls; running computer and storage charges still apply."
         },
         "amounts": {
           "question": "How much do I pay each month?",
@@ -2935,7 +2945,7 @@
         },
         "models": {
           "question": "Do models use credits?",
-          "answer": "Kortix models do, and your own API keys past $1,000 of model usage a month. Kortix models cost the provider's base price plus a {fee}% platform fee, paid from credits, and the app shows the base prices. With your own API key, model usage goes to your provider: the first $1,000 a month is free, then 5% of the provider's price is paid from credits. A connected ChatGPT subscription uses no credits."
+          "answer": "Your provider bills model usage directly. Kortix waives its BYOK fee for the first $1,000 of list-price usage per UTC calendar month, then charges 5% per request from credits. Licensed Enterprise or account overrides can waive this fee. Kortix-managed model calls cost the provider base price plus a {fee}% platform fee. Connect your ChatGPT subscription for model calls without a Kortix model-call charge. Running computer and storage charges still apply."
         },
         "topup": {
           "question": "Can I add credits mid-month?",
@@ -2952,6 +2962,10 @@
         "enterprise": {
           "question": "What about Enterprise?",
           "answer": "Everything in Credits plus SAML SSO, SCIM directory sync (Okta, Microsoft Entra, JumpCloud), advanced RBAC, audit logs, an SLA and DPA, and Cloud / VPC / on-prem deployment. Talk to us for volume pricing."
+        },
+        "computer": {
+          "question": "When does a cloud computer use credits?",
+          "answer": "Your agent runs on this computer, including connector-only tasks. Compute is billed while the computer is running, including idle time, not only when it uses a browser or terminal. Default computer ({spec}): ≈ {rate} per running hour (≈ {credits} credits). Billed per second for reserved resources; other computer sizes cost differently. Running hours add up: 3 computers × 1 hour = 3 computer-hours, ≈ {concurrent} in compute. Model usage and stored files are extra. Sleep stops compute charges. Stored files can still incur storage charges. Closing the chat is not the same as sleeping the computer."
         }
       },
       "hero": {
@@ -2965,22 +2979,21 @@
       "hours": {
         "eyebrow": "Agent hours",
         "title": "1 credit buys about {minutes} minutes of agent computer",
-        "description": "Credits pay for the agent computer: the cloud machine where your agent runs code, browses and edits files. It bills per second while it runs and uses no compute while it is stopped. Its stored files are billed as storage.",
         "rate": {
           "value": "1 credit = $0.01",
           "note": "Every tier buys credits at this rate."
         },
         "hour": {
           "value": "{creditsPerHour} credits = 1 hour",
-          "note": "Of agent computer ({spec}). Billed per second. Nothing while it is stopped."
+          "note": "Default size · {spec}"
         },
         "tier": {
           "value": "{tierUsd} a month ≈ {hours} hours",
-          "note": "Of agent computer, when model usage runs on your own keys."
+          "note": "Compute only · combined running hours"
         },
         "rates": {
           "title": "Compute rates",
-          "note": "Billed per second for the size you reserve. A stopped computer uses no compute. Its stored files are billed as storage.",
+          "note": "Reserved resources, billed per second.",
           "vcpu": {
             "label": "vCPU",
             "price": "{price} / hour"
@@ -3000,21 +3013,33 @@
         "title": "Models are billed separately from the agent computer",
         "description": "Credits pay for the agent computer. What a model call costs depends on where the model comes from.",
         "keys": {
-          "tag": "Free to $1,000/mo",
+          "tag": "BYOK fee allowance",
           "title": "Your own API keys",
-          "body": "Add a key from Anthropic, OpenAI or any other provider. Model usage goes straight to your provider. The first $1,000 a month is free, then Kortix adds 5%, paid from credits."
+          "body": "Your provider bills model usage directly. Kortix waives its BYOK fee for the first $1,000 of list-price usage per UTC calendar month, then charges 5% per request from credits. Licensed Enterprise or account overrides can waive this fee. Computer and storage charges still apply."
         },
         "chatgpt": {
-          "tag": "No credits",
+          "tag": "No model-call credits",
           "title": "Your ChatGPT subscription",
-          "body": "Connect your ChatGPT subscription. Your agents use it for model calls and no credits are spent."
+          "body": "Connect your ChatGPT subscription for model calls without a Kortix model-call charge. Running computer and storage charges still apply."
         },
         "kortix": {
           "tag": "Paid from credits",
           "title": "Kortix models",
           "body": "No key to manage. Each call costs the provider's base price plus a {fee}% platform fee, paid from credits. The app shows base prices."
         },
-        "summary": "With your own keys, credits pay for the agent computer and 5% of model usage past $1,000 a month."
+        "summary": "Model charges are separate from running computer hours and storage. Subscriptions and your own keys do not remove computer charges."
+      },
+      "computer": {
+        "running": "Your agent runs on this computer, including connector-only tasks. Compute is billed while the computer is running, including idle time, not only when it uses a browser or terminal.",
+        "rate": "Default computer ({spec}): ≈ {rate} per running hour (≈ {credits} credits). Billed per second for reserved resources; other computer sizes cost differently.",
+        "concurrent": "Running hours add up: 3 computers × 1 hour = 3 computer-hours, ≈ {concurrent} in compute. Model usage and stored files are extra.",
+        "sleep": "Sleep stops compute charges. Stored files can still incur storage charges. Closing the chat is not the same as sleeping the computer.",
+        "models": "Model usage is separate. A connected ChatGPT subscription has no Kortix model-call charge; computer charges still apply. With your own API key, you pay your provider, plus any applicable Kortix BYOK fee.",
+        "separate": "Default size. Models and storage billed separately.",
+        "details": "How billing works",
+        "label": "Cloud computer",
+        "session": "Each session, including connector tasks, runs a cloud computer.",
+        "hourly": "≈ {rate} / running hour"
       }
     },
     "access": {
@@ -3638,7 +3663,9 @@
       "automation_recovered": "Recovery alert",
       "capture_device_down": "Capture computer stopped",
       "capture_device_recovered": "Capture computer recording again",
-      "mention": "Mentions"
+      "mention": "Mentions",
+      "channel_failed": "Channel failing",
+      "channel_recovered": "Channel working again"
     },
     "kindDescription": {
       "turn_done": "A turn ends.",
@@ -3650,7 +3677,9 @@
       "automation_recovered": "A failing trigger or loop works again.",
       "capture_device_down": "A Kortix Capture computer is not recording. Sent to people who manage Capture.",
       "capture_device_recovered": "A Kortix Capture computer that stopped records again.",
-      "mention": "Someone else mentions you or adds you to an item on the calendar."
+      "mention": "Someone else mentions you or adds you to an item on the calendar.",
+      "channel_failed": "An email inbox or a chat app starts no session from its messages. Sent to people who manage the workspace.",
+      "channel_recovered": "A failing channel starts sessions again."
     },
     "inbox": {
       "title": "Inbox",
@@ -3680,6 +3709,7 @@
       "openSession": "Open session",
       "openReminders": "Open loops",
       "openTriggers": "Open triggers",
+      "openChannels": "Open channels",
       "openConversation": "Open conversation"
     },
     "session": {
@@ -3984,6 +4014,138 @@
         "8": "Study pricing strategies of successful D2C subscription box companies",
         "9": "Research the competitive landscape of AI-powered cybersecurity solutions"
       }
+    }
+  },
+  "signup": {
+    "home": "Kortix home",
+    "signIn": "Sign in",
+    "progress": "Step {current} of {total}",
+    "continue": "Continue",
+    "back": "Back",
+    "skip": "Skip intro",
+    "team": {
+      "title": "Where does your team work?",
+      "description": "Kortix is the open-source CompanyOS. Pick one to see how it fits.",
+      "email": "Email",
+      "solo": "Just me for now",
+      "teams": "Microsoft Teams"
+    },
+    "alone": {
+      "title": "Today, everyone uses AI alone",
+      "description": "Separate chats, context pasted in again and again, and results stuck in one person's tab."
+    },
+    "together": {
+      "title": "A workspace for people and agents",
+      "description": "Work together in the Kortix workspace. Your team shares agents, skills and company memory, from the web, Slack or the CLI."
+    },
+    "memory": {
+      "title": "A framework underneath. A repo you own.",
+      "description": "kortix.yaml declares your agents, tools and triggers. Extend the pi agents with skills, build on @kortix/sdk and @kortix/ui, and keep every change in git."
+    },
+    "tools": {
+      "title": "Agents work in the apps you already use",
+      "description": "3,000+ apps in a click, plus MCP, OpenAPI, Postman, GraphQL and raw HTTP.",
+      "channel": "Add Kortix to {channel}, invite the bot, mention it with a task."
+    },
+    "work": {
+      "title": "Agents deliver finished work",
+      "description": "Each session runs on its own isolated cloud computer. Session work reaches main through a change request a person approves."
+    },
+    "finish": {
+      "title": "Create your workspace",
+      "description": "Start on the Free plan. Your account comes first, then a workspace of your own.",
+      "cta": "Create your account",
+      "signIn": "I already have an account",
+      "pointOpen": "Open source. Read it, fork it, audit it.",
+      "pointModels": "Any model provider with your own keys. Or your ChatGPT or Claude Pro/Max subscription, subject to the provider's limits.",
+      "pointHost": "Run on Kortix Cloud or your own infrastructure. With self-hosting, you manage the servers and pay for compute and models."
+    },
+    "art": {
+      "workspace": "Your workspace",
+      "shared": "Shared agents, skills and memory",
+      "changeTitle": "Weekly pipeline report",
+      "changeMeta": "Change request opened by an agent",
+      "review": "Ready for review"
+    }
+  },
+  "workspaceOnboarding": {
+    "setup": {
+      "title": "Set up your selected apps",
+      "description": "Connect only the apps you chose. Go back to change your selection, or continue and connect later."
+    },
+    "progress": "Step {current} of {total}",
+    "back": "Back",
+    "continue": "Continue",
+    "skip": "Skip for now",
+    "tryAgain": "Try again",
+    "connected": "Connected",
+    "profile": {
+      "title": "Tell Kortix about your team",
+      "description": "Your answers give the agents context from the first message. Every field is optional.",
+      "useCase": "What will you use Kortix for?",
+      "useCaseNote": "Tell us in a few words",
+      "size": "Team size",
+      "sizeOption": "{size} people",
+      "domain": "Company website",
+      "saveFailed": "Your answers were not saved. {reason}",
+      "domainPlaceholder": "acme.com"
+    },
+    "useCases": {
+      "founder": "Running a company",
+      "engineering": "Engineering",
+      "product_design": "Product and design",
+      "sales": "Sales",
+      "marketing": "Marketing",
+      "support": "Customer support",
+      "finance_ops": "Finance and operations",
+      "hr_recruiting": "People and hiring",
+      "other": "Something else"
+    },
+    "model": {
+      "title": "Connect a model",
+      "description": "Agents need a model to run. Use your ChatGPT or Claude subscription, or any provider with your own key.",
+      "ready": "{count, plural, one {# model ready} other {# models ready}}",
+      "addKey": "Add provider key",
+      "readFailed": "The model list could not be read."
+    },
+    "apps": {
+      "title": "Bring your tools",
+      "description": "Connect the apps your team works in. Connector credentials are brokered server-side and never enter the machine.",
+      "slackMeta": "Mention Kortix in a channel with a task",
+      "addSlack": "Add to Slack",
+      "connect": "Connect",
+      "connectName": "Connect {name}",
+      "meta": {
+        "github": "Repositories, issues and pull requests",
+        "gmail": "Read and draft email",
+        "googlecalendar": "Meetings and availability",
+        "notion": "Docs and wikis",
+        "linear": "Issues and projects"
+      },
+      "more": "3,000+ apps in a click.",
+      "browse": "Browse all apps",
+      "readFailed": "The workspace's apps could not be read.",
+      "search": "Find an app to connect",
+      "noResults": "No matching apps here. Try another name.",
+      "loading": "Loading apps…",
+      "loadMore": "Show more apps"
+    },
+    "finish": {
+      "title": "Review and open your workspace",
+      "description": "This is what the agents start with. Anything not connected can be added later.",
+      "cta": "Open workspace",
+      "failed": "Setup could not be finished. {reason}",
+      "profileSaved": "Team profile saved",
+      "profileSkipped": "Team profile skipped",
+      "modelMissing": "No model connected",
+      "appsConnected": "{count, plural, one {# app connected} other {# apps connected}}",
+      "appsSkipped": "No apps connected",
+      "modelWarning": "Sessions cannot run until a model is connected. The first chat offers to connect one."
+    },
+    "art": {
+      "workspace": "Your Kortix workspace",
+      "shared": "Shared agents, skills and memory",
+      "changeRequest": "change request"
     }
   },
   "firstChat": {
@@ -4814,7 +4976,7 @@
       "line267JsxTextStarsOnGitHub": "stars on GitHub",
       "line269JsxTextALeadingOpenSourceAIWorkspace": "The open-source alternative to Claude Cowork and ChatGPT Work.",
       "line331JsxTextGiveYourCompanyAWorkforce": "Run your whole company from one repo you own.",
-      "line334JsxTextFreeToSelfHostManagedCloudFrom20": "Start with one workflow, connect the tools it needs, and let your team use it from Slack, the web, or the CLI. Self-host for free, or managed cloud from $20 / seat + usage.",
+      "line334JsxTextFreeToSelfHostManagedCloudFrom20": "Start with one workflow, connect the tools it needs, and let your team use it from Slack, the web, or the CLI. Run on your own infrastructure, or managed cloud from $20 / seat + usage.",
       "line337JsxTextGetStarted": "Get started",
       "line338JsxTextTalkToSales": "Request demo",
       "line339JsxTextSeePricing": "See pricing",
@@ -11107,7 +11269,7 @@
       "text0ffc4db692f7": "Start an agent session from this change. The agent merges the latest base branch, resolves the conflicts, runs checks, and opens a replacement change.",
       "text100a17657e7b": "A set of permissions. A permission is one action, like reading a secret or managing members. Built-in roles cover the common sets; a custom role names its own.",
       "text101f2ff3de22": "Rows",
-      "text102fd4438086": "Give your company a workforce of agents that run on a schedule, ship real deliverables, and improve one reviewed change at a time. Free to self-host, managed cloud from $20.",
+      "text102fd4438086": "Give your company a workforce of agents that run on a schedule, ship real deliverables, and improve one reviewed change at a time. Self-host on your own infrastructure, managed cloud from $20.",
       "text103433433717": "repeat(auto-fill, minmax(150px, 1fr))",
       "text1044a4c056d0": "Members",
       "text1044b2d7aa48": "to send",
@@ -11150,7 +11312,7 @@
       "text115e22ef7526": "Kortix links a chat sender to a Kortix account before the agent runs for them. Run /kortix login and sign in. An unlinked sender gets a prompt to link, not a session — so a stranger in a shared channel cannot spend your compute.",
       "text1169a4e6f771": "Do the reading. Keep the deciding.",
       "text1171c854cfa8": "No ledger entries",
-      "text11776662ccda": "Kortix is the open-source CompanyOS where your company’s knowledge compounds. Free to start, free to self-host, free to own your learning loop.",
+      "text11776662ccda": "Kortix is the open-source CompanyOS where your company’s knowledge compounds. Free to start, self-host on your own infrastructure, free to own your learning loop.",
       "text1178e164da4c": "Variance, with the reason attached",
       "text11790d7a2dd3": "Run Kortix on your own machine, with your files and your terminal.",
       "text1185f37d33b0": "deleted",
@@ -11786,7 +11948,7 @@
       "text244210e48437": "workspace",
       "text24433c70eba5": "Activate",
       "text244b84350614": "planner",
-      "text2461783e77d5": "Self-hosting is free and always will be. Kortix Cloud is the same product with the box, the upgrades and the sandbox tier taken off your hands.",
+      "text2461783e77d5": "With self-hosting, you manage the infrastructure and its costs. Kortix Cloud is the same product with the box, the upgrades and the sandbox tier taken off your hands.",
       "text2463759d5e71": "Read windows, UI trees, and screenshots",
       "text2467c93661b7": "Session overrides configured",
       "text246d55bd2682": "Start this workspace's sessions with it",
@@ -11835,7 +11997,7 @@
       "text25c9ab3f2bf6": "Can't show these links",
       "text25cb42517890": "Failed to delete webhook",
       "text25cc3dcfa2a5": "Grant this member a workspace from the workspace's Access list.",
-      "text25d01f9cf522": "Same freedom, built for more than one person. Free to start, free to self-host.",
+      "text25d01f9cf522": "Same freedom, built for more than one person. Free to start, self-host on your own infrastructure.",
       "text25d302d271e6": "For up to one hour, everything you do lands on this workspace. Every change you make is written to the customer's own audit log with your identity attached.",
       "text25df917eafc7": "If your site is a repo, the copy is code — and a copy change is a change request with a preview, reviewed exactly like a code change, by whoever owns the words.",
       "text25e8e1211a52": "Agents open change requests. Merge is default-deny for an agent and granted explicitly in kortix.yaml — so an agent cannot widen its own reach without a change someone else approves.",
@@ -11939,7 +12101,7 @@
       "text29151178dbf3": "Custom Application",
       "text292117ca3ac2": "user message · 2 attachments → same square tile, no cap",
       "text29241ab2d244": "Pick a date",
-      "text2928e9dd01ed": "Hand a Kortix agent a real task and get a finished result back. Free to start, free to self-host.",
+      "text2928e9dd01ed": "Hand a Kortix agent a real task and get a finished result back. Free to start, self-host on your own infrastructure.",
       "text292ad1466ce9": "Do NOT enable the Advanced settings \"SAML attribute transform (JSONata)\" to build groups — a JSONata transform OVERRIDES all your SAML attribute statements, wiping out the email/id/firstName/lastName mappings from the previous step. Use plain attribute statements only.",
       "text292fd30cb1b5": "Failed to allow permissions",
       "text29300070ca98": "19 days",
@@ -12114,7 +12276,7 @@
       "text2e3571a5c710": "reviewed by a person, then merged",
       "text2e4186244bbd": "Token name",
       "text2e46006a5eeb": "End time",
-      "text2e531f2487d9": "Connect your first tool and watch it come back with something you can use. Free to start, free to self-host.",
+      "text2e531f2487d9": "Connect your first tool and watch it come back with something you can use. Free to start, self-host on your own infrastructure.",
       "text2e53bdcd0740": "Tool",
       "text2e544a292f69": "Shift",
       "text2e5532bea639": "Product name cleared",
@@ -13438,7 +13600,7 @@
       "text5439ad4a88da": "Listed gateway models",
       "text544792b85010": "switch workspace workspaces project projects change move open all list",
       "text54483ce856e0": "Replace credential",
-      "text54529c95dca9": "Start with one job, connect the tools it needs, and reach it from Slack, the web or the CLI. Free to start, free to self-host.",
+      "text54529c95dca9": "Start with one job, connect the tools it needs, and reach it from Slack, the web or the CLI. Free to start, self-host on your own infrastructure.",
       "text545403adb9e5": "No fallback models.",
       "text545c02357695": "Audience",
       "text546dc281747b": "I’ve added the identity provider metadata URL",
@@ -14246,7 +14408,7 @@
       "text6c848b936d1d": "Hide cron expression",
       "text6c8a12831e1d": "Brand & content",
       "text6c94c3a6a6fa": "It is the same Compose project everywhere. What changes is where you point the domain and how much you give it.",
-      "text6cad1856bada": "Self-host free",
+      "text6cad1856bada": "Self-host on your infrastructure",
       "text6caf3e311a76": "and the rest of your repo",
       "text6cc00d310273": "Where it runs",
       "text6cd606384bc7": "Loading connector…",
@@ -14408,7 +14570,7 @@
       "text719c3c6a2b2f": "GB disk",
       "text71b53d04ac61": "Zero Trust → Access → Applications → Add an application",
       "text71bf03ad1f6b": "Select a branch",
-      "text71c0873a1cc2": "Which secrets reach this session. The default is the agent’s grant — everything its kortix.yaml allows — and narrowing it here only ever takes access away.",
+      "text71c0873a1cc2": "The secrets this session can read. By default, everything the agent’s kortix.yaml allows. Narrowing the list only removes access.",
       "text71e68e9c4045": "Quality gates built in",
       "text71ea14bcd4ab": "Could not reset routing",
       "text71f30b5dbccf": "SAML via a PingOne application",
@@ -14728,7 +14890,7 @@
       "text7b10a4e55d64": "- Auto-fix the mechanical, comment the rest",
       "text7b1eb4d58456": "AES-256-GCM, key per workspace",
       "text7b2aba63cf85": "One honest exception",
-      "text7b355872be1c": "Search commands, sessions...",
+      "text7b355872be1c": "Search commands and pages...",
       "text7b390afe6940": "Workspace · Permissions help",
       "text7b3a98463022": "Re-runnable",
       "text7b3c138b383d": "Kortix API documentation",
@@ -14804,7 +14966,7 @@
       "text7d870610b59d": "Added the connector, but authorization failed: {value0}",
       "text7d92aa0e75c4": "Operator switch",
       "text7d9eb7acb13e": "Close",
-      "text7da07ad47ba0": "Connect your tools and hand a Kortix agent a real task. Free to start, free to self-host.",
+      "text7da07ad47ba0": "Connect your tools and hand a Kortix agent a real task. Free to start, self-host on your own infrastructure.",
       "text7db20897053b": "People",
       "text7db7002fa9e9": "Join Kortix with my referral link",
       "text7dc864ffbdfe": "Group runs by",
@@ -14857,7 +15019,7 @@
       "text7ed6e98ab599": "Failed to update policy",
       "text7ed7c4532413": "SAML / OIDC single sign-on for the workspace.",
       "text7ed96629073e": "Name A–Z",
-      "text7ee0ad224441": "Kortix passes the test of sovereignty. Free to start, free to self-host, free to own your AI future.",
+      "text7ee0ad224441": "Kortix passes the test of sovereignty. Free to start, self-host on your own infrastructure, free to own your AI future.",
       "text7eeb9965afc9": "Start building your learning loop today.",
       "text7eeffb726e71": "Features you can switch on before they are generally available.",
       "text7ef60018d7f5": "I’ve turned on the sync actions",
@@ -18472,7 +18634,7 @@
       "texte5ee1e7e84aa": "Session expired",
       "texte5fb560ba65a": "On the SSO tab, copy the \"Issuer URL\" (it is a live, hosted metadata endpoint) and paste it below — keep the \"Dynamic configuration\" option selected. Prefer this over pasting XML: the hosted URL auto-refreshes if OneLogin rotates the signing certificate.",
       "texte5fd643538b9": "Workspace · Audit log",
-      "texte60053964d37": "Kortix is the open-source CompanyOS where your company's knowledge compounds. Connect your tools, deploy an agent, and start accumulating your own token capital. Free to start, free to self-host.",
+      "texte60053964d37": "Kortix is the open-source CompanyOS where your company's knowledge compounds. Connect your tools, deploy an agent, and start accumulating your own token capital. Free to start, self-host on your own infrastructure.",
       "texte600bb5b5953": "Repository and organisation membership is access too, and it is the access that most often outlives the reason for it. It reads the org state and reports what does not match your documented roles.",
       "texte61180e0dd8a": "Link expired",
       "texte6158ee80566": "claim) to specific IAM groups.",
@@ -20537,7 +20699,7 @@
       "text146aaf3c71fa": "Keeps SSO, SCIM, RBAC, and audit entitled for a signed Enterprise workspace that is also billed through a paid plan, so the Stripe reconciliation cannot strip them.",
       "text517105fd13ce": "Credits fund sandbox compute — even a BYOK trial needs wallet balance to run sessions. The free welcome grant is $2.",
       "text2f1d17f50af8": "Enterprise unlocks SAML SSO, SCIM directory sync, RBAC and audit access for this workspace. The billed plan is unchanged.",
-      "text1554fd387f25": "Free is $0: 500 credits a month on your first workspace and every feature, with your own key or ChatGPT subscription for models. Kortix-managed models need a paid plan. Paid plans are credits: pick a monthly amount, members are free and unlimited, and one pool covers the whole workspace. Self-hosting the software costs nothing; you pay your own model bill and your own compute bill instead.",
+      "text1554fd387f25": "Free is $0: 500 credits a month on your first workspace and every feature, with your own key or ChatGPT subscription for models. Kortix-managed models need a paid plan. Paid plans are credits: pick a monthly amount, members are free and unlimited, and one pool covers the whole workspace. With self-hosting, you run the infrastructure and pay for your own compute and models.",
       "text5dffd4db88c5": "Your plan, credits, and billing for this workspace.",
       "text49fd64c206dd": "Your plan is active. Credits are ready.",
       "textad828837ddd8": "members member workspace access collaborators people teammates roster who can see permissions grant share",
@@ -21476,7 +21638,36 @@
       "textf14554abf742": "Session resume",
       "text9b166fdc8348": "Time from waking a stopped sandbox until its runtime answers, with the average of each phase.",
       "text2c501fc3ba5b": "Resumes",
-      "text421f441370b1": "Phases (avg)"
+      "text421f441370b1": "Phases (avg)",
+      "text8273a67b55a7": "Admins",
+      "text7224bf4cf7a2": "Admins open this console and manage this server. Make anyone who signs in here an admin, including people who sign in with SSO.",
+      "text2c8a8b0247df": "Workspace creation",
+      "text9bd752daf658": "Only admins create workspaces on this server.",
+      "text7f929cfe7001": "Everyone who signs in creates workspaces on this server.",
+      "texta3194cd8c5de": "Set by KORTIX_RESTRICT_ACCOUNT_CREATION in the server config.",
+      "textba29f0645213": "Add an admin",
+      "text872c68953b10": "Search users by email",
+      "textd0647b423f55": "No user matches.",
+      "text34d9bc4dab71": "Make admin",
+      "textec8d6c06d1ca": "Only a super admin adds or removes admins on this deployment.",
+      "text2cb4a5918a1b": "SSO · {value0}",
+      "textfc9ae546a5a0": "Email sign-in",
+      "textcf901426d721": "Not signed up yet",
+      "textfce1370ce618": "Server config",
+      "text0b3ed3c66487": "Added by {value0}",
+      "texta4f100d2c0f7": "Added in the console",
+      "text2ed0efb6d1a5": "Super admin",
+      "textc455ab5917b8": "Remove {value0} as admin?",
+      "textab920e62b04e": "They lose access to this console. Where workspace creation is restricted, they can no longer create workspaces.",
+      "text93c97e7a1a67": "{value0} is now an admin.",
+      "textf6ff0805b7bf": "{value0} is no longer an admin.",
+      "text4e34261c4390": "Could not change admins.",
+      "text1a71221d0f95": "Could not load admins: {value0}",
+      "textcadc8ba2da41": "Email not verified",
+      "text1bf7b3dade91": "Make {value0} an admin?",
+      "textb448661eefae": "They open this console and manage this server.",
+      "text87e058c3675b": "This email is not verified. The SSO provider of the account {value0} (id {value1}) asserted it, so this login may belong to someone else. Make it an admin only if you know who signs in through that provider.",
+      "text7085530253b0": "This email is not verified: this server confirms sign-ups without mail, so whoever signed up first holds the address. Make it an admin only if you know who signed up."
     },
     "publicShareConfirm": {
       "title": "Create a public link?",
@@ -21752,7 +21943,12 @@
     "copyFailed": "Could not copy to the clipboard",
     "threads": "Threads",
     "recentThreads": "Recent threads",
-    "searchChannels": "Search channels, threads, commands..."
+    "searchChannels": "Search channels, threads, commands...",
+    "searchAppearance": "Search themes...",
+    "themesHeading": "Themes",
+    "wallpapersHeading": "Wallpapers",
+    "appearanceSettings": "Appearance settings",
+    "searchWallpapers": "Search wallpapers..."
   },
   "personalWelcome": {
     "dismiss": "Dismiss",
@@ -22225,6 +22421,7 @@
     "addMcpFailed": "Could not add the MCP server",
     "install": "Install",
     "installNamed": "Install {name}",
+    "selectNamed": "Select {name}",
     "added": "Added",
     "installedIn": "Installed in {project}",
     "installedHere": "Installed",
@@ -22243,6 +22440,8 @@
     "connectAccount": "Connect",
     "notSignedIn": "Not signed in",
     "credentialRejected": "Credential rejected: replace it",
+    "deliveryEmailFailed": "{count, plural, one {An email failed {time}} other {# emails failed, the last {time}}}",
+    "deliveryMessageFailed": "{count, plural, one {A message failed {time}} other {# messages failed, the last {time}}}",
     "infoRunsOver": "Runs over",
     "waysToConnect": "Ways to connect",
     "recommended": "Recommended",
@@ -23876,6 +24075,25 @@
     "bannerTitle": "All triggers in this workspace are paused",
     "bannerDescription": "Nothing here runs on its own until an owner or admin resumes them in workspace settings. Running a trigger by hand still works."
   },
+  "schedulingPause": {
+    "title": "Triggers are paused",
+    "bodyReminder": "This reminder is saved, but it won't run until triggers in this workspace resume.",
+    "bodyTrigger": "This trigger is saved, but it won't run until triggers in this workspace resume.",
+    "bodyMany": "These schedules are saved, but they won't run until triggers in this workspace resume.",
+    "askManager": "Anyone who manages this workspace can resume them.",
+    "askOwner": "An owner or admin can resume them.",
+    "resume": "Resume all triggers",
+    "runThisOne": "Run just this one",
+    "runThese": "Run just these",
+    "viewTriggers": "View triggers",
+    "exempt": "Runs while triggers are paused",
+    "confirmTitle": "Resume all triggers?",
+    "confirmDescription": "Triggers paused for this workspace start running again. Triggers you paused one by one stay paused. A schedule missed while paused runs once.",
+    "confirmAction": "Resume all",
+    "resumedToast": "Triggers resumed",
+    "resumeFailed": "Could not resume triggers. Try again.",
+    "exemptFailed": "Could not let this one run. Try again."
+  },
   "triggerConditions": {
     "operatorLabel": "Condition {value0} — operator",
     "equals": "is",
@@ -25435,6 +25653,8 @@
     "exportWaiting": "Saving your edits, then exporting…",
     "exportBlocked": "Export stopped: your latest edits are not saved.",
     "clearFilters": "Clear filters",
+    "typeApp": "App",
+    "appsLoadFailed": "Could not load Apps",
     "linkCopyFailed": "Could not copy the link. Select it in the field and copy it.",
     "shareDropsPeople": "{count, plural, one {Saving removes the person you added. Only Private keeps a list of people.} other {Saving removes the # people you added. Only Private keeps a list of people.}}",
     "askAgentHistoryError": "Could not load earlier chats.",
@@ -27862,9 +28082,13 @@
     "submitted": "Answers submitted",
     "submitting": "Submitting answers…",
     "review": "Review answers",
+    "position": "{current} of {total}",
+    "minimize": "Minimize question",
+    "expand": "Show question",
     "removeCustom": "Remove custom answer: {answer}",
     "customAnswer": "Custom answer",
     "customPlaceholder": "Type your own answer",
+    "clarifyPlaceholder": "Have a question? Ask for clarification",
     "submitAnswer": "Submit answer",
     "addAnswer": "Add answer",
     "nextQuestion": "Next question",

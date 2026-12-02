@@ -205,7 +205,7 @@ export async function recordOverdueAsks(candidates: readonly WatchCandidate[], n
       const thread = threads.get(ask.surface_session_id);
       if (!thread || !watched.has(thread.spaceId)) continue;
       const line = eventLine({ kind: 'ask_overdue', threadId: ask.surface_session_id, title: thread.title, ask: ask.title, askedAt: new Date(ask.asked_at) }, now);
-      if (await recordSpaceEvent({ spaceId: thread.spaceId, kind: 'ask_overdue', line, dedupeKey: `ask:${ask.id}`, urgent: true })) written += 1;
+      if (await recordSpaceEvent({ projectId, spaceId: thread.spaceId, kind: 'ask_overdue', line, dedupeKey: `ask:${ask.id}`, urgent: true })) written += 1;
     }
   }
   return written;

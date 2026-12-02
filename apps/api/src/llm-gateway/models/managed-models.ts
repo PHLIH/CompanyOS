@@ -205,22 +205,40 @@ const RETIRED_MANAGED_MODEL_IDS = new Set([
 ]);
 
 /**
- * A stored managed id as the gateway should serve it: a retired id becomes the
- * automatic choice (`automaticManagedModel`), never an explicit-only model;
- * anything else is itself.
+ * A model leaving the lineup and the model that replaces it. The old id is
+ * retired once Platinum stops serving it, so either side may ship first: Kimi
+ * keeps working until Platinum drops it, then its picks move to the
+ * replacement. 2026-12-02: Amazon Ergo replaced Kimi K3.1 Pro.
+ */
+const REPLACED_MANAGED_MODELS: Readonly<Record<string, string>> = {
+  'kimi-k3.1-pro': 'ergo-1.0',
+};
+
+/**
+ * A stored managed id as the gateway should serve it: a retired id becomes its
+ * replacement while Platinum serves it, else the automatic choice
+ * (`automaticManagedModel`), never another explicit-only model; anything else
+ * is itself.
  */
 export function canonicalManagedModelId(id: string): string {
-  return RETIRED_MANAGED_MODEL_IDS.has(id) ? (automaticManagedModel(lineup)?.id ?? lineup[0]?.id ?? id) : id;
+  if (!isRetiredManagedModelId(id)) return id;
+  return retiredManagedModelReplacement(id) ?? automaticManagedModel(lineup)?.id ?? lineup[0]?.id ?? id;
+}
+
+/** The model that replaced a retired id, while Platinum serves it. */
+export function retiredManagedModelReplacement(id: string): string | undefined {
+  const successor = isRetiredManagedModelId(id) ? REPLACED_MANAGED_MODELS[id] : undefined;
+  return successor && byId.has(successor) ? successor : undefined;
 }
 
 /** In the current lineup, or a retired id stored sessions may still carry. */
 export function isKnownManagedModelId(id: string): boolean {
-  return byId.has(id) || RETIRED_MANAGED_MODEL_IDS.has(id);
+  return byId.has(id) || isRetiredManagedModelId(id);
 }
 
 /** Explicitly retired — distinct from merely "not currently servable". */
 export function isRetiredManagedModelId(id: string): boolean {
-  return RETIRED_MANAGED_MODEL_IDS.has(id);
+  return RETIRED_MANAGED_MODEL_IDS.has(id) || (Object.hasOwn(REPLACED_MANAGED_MODELS, id) && !byId.has(id));
 }
 
 /** Strip the runtime's `kortix/` provider namespace off a managed ref. */

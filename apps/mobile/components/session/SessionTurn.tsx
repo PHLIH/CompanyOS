@@ -51,6 +51,9 @@ import {
   type ToolCallBlock,
   type TurnSource,
 } from '@kortix/sdk';
+import { useSchedulingState } from '@kortix/sdk/react';
+import { hasHeldSchedule } from '@/lib/session/scheduling-pause';
+import { ConnectorHandoffContext } from './tool/shared/connector-handoff-context';
 import type { PermissionRequest, QuestionRequest, SessionStatus } from '@/lib/session/types';
 import type { Command } from '@/lib/session/runtime-data';
 import { detectCommandFromText } from '@/lib/session/detect-command';
@@ -267,9 +270,13 @@ function SessionTurnImpl({
   // ── Segments ──
   // Pending permissions and connector calls that ask the user to connect or
   // approve (COR-158) render as their own transcript rows, not in a burst.
+  // A call that armed a schedule stands alone only while the project pauses its triggers.
+  const scheduleProjectId = React.useContext(ConnectorHandoffContext)?.projectId ?? null;
+  const heldSchedule = useMemo(() => hasHeldSchedule(blocks), [blocks]);
+  const schedulingPaused = useSchedulingState(heldSchedule ? scheduleProjectId : null).data?.paused === true;
   const standaloneCallIds = useMemo(
-    () => standaloneCallIdsFor(permissions, sessionId, blocks),
-    [permissions, sessionId, blocks],
+    () => standaloneCallIdsFor(permissions, sessionId, blocks, schedulingPaused),
+    [permissions, sessionId, blocks, schedulingPaused],
   );
   // Inside an agent run the agent's relays between colleagues (`send_message`) are noise.
   const inRun = !!runLabel || !!runMember;
@@ -506,7 +513,8 @@ function SessionTurnImpl({
           {segments.map((segment) => {
             const isWork = split !== null && workSegments.has(segment);
             if (runMember === 'answer' && isWork) return null;
-            if (runMember === 'work' && split && !isWork) return null;
+            // The work half draws only work: a member with no fold (`split` null) draws its answer half only.
+            if (runMember === 'work' && !isWork) return null;
             if (isWork && !workMounted && !runMember) return null;
             const node = renderSegment(segment, isWork);
             if (!React.isValidElement(node)) return null;

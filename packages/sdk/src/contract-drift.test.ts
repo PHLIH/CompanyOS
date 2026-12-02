@@ -38,6 +38,7 @@ import type { SessionLogPage } from './core/session-log/source';
 import type { KortixAccount } from './core/rest/projects-client/accounts';
 import type { ChangeRequest } from './core/rest/projects-client/change-requests';
 import type { KortixProject } from './core/rest/projects-client/projects';
+import type { SchedulingState, WorkspaceSchedulingState } from './core/rest/projects-client/scheduling';
 import type {
   SessionStartImageState,
   SessionStartImageStep,
@@ -147,6 +148,12 @@ export function contractDrift(): void {
   noPhantom<NoPhantom<ChannelsOnboarding['get_started'], C.ChannelsOnboarding['get_started']>>();
   fits<C.ChannelsOnboardingMark>(wire<ChannelsOnboardingMark>());
   fits<ChannelsOnboardingMark>(wire<C.ChannelsOnboardingMark>());
+
+  // Paused scheduling (`scheduling` on a loop or runtime trigger; `GET …/triggers/scheduling-state`).
+  fits<SchedulingState>(wire<C.SchedulingState>());
+  noPhantom<NoPhantom<SchedulingState, C.SchedulingState>>();
+  fits<WorkspaceSchedulingState>(wire<C.WorkspaceSchedulingState>());
+  noPhantom<NoPhantom<WorkspaceSchedulingState, C.WorkspaceSchedulingState>>();
 
   // Memory (`/projects/:id/memory/*`, files in Drive). The inputs are checked the other way: what the SDK sends parses.
   fits<ProjectMemoryLayer>(wire<C.MemoryLayer>());

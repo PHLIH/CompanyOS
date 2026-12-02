@@ -71,6 +71,10 @@ const DELEGATED_WRITE_DENIED: readonly RegExp[] = [
   // register a client, approve it, and hold a 30-day refresh token that App
   // deletion and access-policy changes never revoke (Strix, 2026-11-11).
   /^\/v1\/oauth\/authorize\/consent(\/|$)/,
+  // Granting or revoking an instance admin: the role row outlives the grant,
+  // so a connected app could keep the admin console after it is disconnected
+  // (Strix, 2026-12-02).
+  /^\/v1\/admin\/api\/instance-admins(\/|$)/,
 ];
 
 export function oauthScopeAllowsPath(scopes: readonly string[], path: string, method = 'GET'): boolean {

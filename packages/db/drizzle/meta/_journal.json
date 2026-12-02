@@ -1905,6 +1905,20 @@
       "when": 1795960580779,
       "tag": "20261129135620_session_message_reactions",
       "breakpoints": true
+    },
+    {
+      "idx": 272,
+      "version": "7",
+      "when": 1796148294140,
+      "tag": "20261201180454_chat_delivery_health",
+      "breakpoints": true
+    },
+    {
+      "idx": 273,
+      "version": "7",
+      "when": 1796214427000,
+      "tag": "20261202122707_trigger_pause_exempt",
+      "breakpoints": true
     }
   ]
 }

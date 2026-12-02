@@ -217,8 +217,7 @@ export { LIVE as liveClosedAccountSql } from './session-log-purge';
 
 // Git reads (consumed by config-releases/publish.ts and config-releases/base-tip.ts).
 export { resolveCommitSha, resolveCommitShaAt } from './git/commits';
-export { ensureMirrorAccess, publishTipProofsTo, refreshIntervalMs, refreshMirror, useSharedTipProof } from './git/mirror';
-export { resolveRemoteBranchTip } from './git/branches';
+export { publishTipProofsTo, refreshIntervalMs, refreshMirror, useSharedTipProof } from './git/mirror';
 export type { GitBackedProject } from './git/types';
 // Saved config summaries, rebuilt when a base ref moves (consumed by ../config-releases/publish).
 export { savedProjectConfig, scheduleConfigSummary } from './config-summary/service';
@@ -302,3 +301,6 @@ export { runQualiloopTurn, QualiloopTurnError } from './qualiloop/turn';
 
 // A session's box onto its agent environment's current `network` (consumed by config-releases/repoint).
 export { applySessionNetworkPolicy } from './lib/session-network-apply';
+
+// The write-time check for a value the sandbox environment cannot carry (consumed by setup-links/public-app).
+export { secretValueWriteRefusalFor } from './lib/secret-env-budget';

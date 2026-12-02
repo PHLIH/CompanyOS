@@ -1,28 +1,26 @@
 /**
  * QuestionPrompt — the agent's question, shown in place of the chat input.
  *
- * The card is the composer card (`ComposerCard`), same `px-4 pb-3 pt-1`
- * inset, so answering reads as typing a reply. One question at a time: the
- * question, its options as plain rows, a text field for your own answer, then
- * the composer's control row (Skip · Back · step · send).
+ * It docks above the chat input, which stays: answers are given here, and
+ * the chat input asks the agent about the question (`SessionPage`). One
+ * muted tray: a slim row with the step and minimize / skip, the question at
+ * full width, the options (a letter for one answer, a checkbox for several),
+ * your own answer, then Back and Next / Send at the bottom.
  *
  * A single-choice option answers on tap and moves on. Multi-choice options
  * toggle; send moves on. The last step sends every answer. Rules live in
  * `lib/session/question-prompt.ts`.
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import { COMPOSER_CONTROL_HIT_SLOP } from '@/components/kortix/composer';
-import { ComposerCard } from '@/components/kortix/composer-card';
 import { ComposerList } from '@/components/kortix/composer-popover';
 import { PressableSurface } from '@/components/kortix/pressable-surface';
 import { INPUT_FONT_FAMILY, INPUT_FONT_SIZE } from '@/components/kortix/pill-input';
-import { ArrowUpIcon, CheckIcon } from '@/lib/icons';
-import { BUTTON_LABEL_MAX_FONT_SCALE } from '@/lib/ui/font-scale';
+import { CaretDownIcon, CaretUpIcon, CheckIcon, XIcon } from '@/lib/icons';
 import { THEME } from '@/lib/utils/theme';
 import { useTone } from '@/lib/utils/tone';
 import {
@@ -36,11 +34,13 @@ interface QuestionPromptProps {
   request: QuestionRequest;
   onReply: (requestId: string, answers: QuestionAnswer[]) => void | Promise<void>;
   onReject: (requestId: string) => void | Promise<void>;
-  /** Focus the answer field at mount: the card replaces a composer that had the keyboard up. */
+  /** Focus the answer field at mount. */
   autoFocus?: boolean;
+  /** The step on screen, so the host's chat input can name it in a clarification. */
+  onStepChange?: (step: number) => void;
 }
 
-export function QuestionPrompt({ request, onReply, onReject, autoFocus }: QuestionPromptProps) {
+export function QuestionPrompt({ request, onReply, onReject, autoFocus, onStepChange }: QuestionPromptProps) {
   const tone = useTone();
   const colors = THEME[tone];
 
@@ -114,21 +114,62 @@ export function QuestionPrompt({ request, onReply, onReject, autoFocus }: Questi
     void submit(() => onReject(request.id));
   }, [onReject, request.id, submit]);
 
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    onStepChange?.(step);
+  }, [step, onStepChange]);
+  const canGoBack = step > 0 && !replying;
+
   if (!question) return null;
 
   return (
-    <View className="px-4 pb-3 pt-1">
-      <ComposerCard>
-        <View className="gap-0.5 px-2 pb-2 pt-1">
-          <Text className="font-roobert-medium text-base leading-6">{question.question}</Text>
-          {isMulti ? (
+    <View className="px-4 pb-2 pt-1">
+      {/* One muted tray: a slim meta row (step, minimize, skip), the
+          question at full width, the options, then the answer row and the
+          step's actions at the bottom, under the thumb. */}
+      <View className="rounded-3xl bg-sidebar px-1.5 pb-1.5 pt-1">
+        <View className="flex-row items-center pl-2.5">
+          <Text
+            className="font-roobert flex-1 text-sm text-muted-foreground"
+            style={{ fontVariant: ['tabular-nums'] }}
+          >
+            {stepLabel ?? ''}
+          </Text>
+          {/* No hit slop: neighbours' slops overlap and steal taps. */}
+          <Button
+            variant="ghost"
+            size="icon-md"
+            onPress={() => setCollapsed((c) => !c)}
+            accessibilityLabel={collapsed ? 'Show question' : 'Minimize question'}
+            accessibilityState={{ expanded: !collapsed }}
+          >
+            <Icon as={collapsed ? CaretUpIcon : CaretDownIcon} size={16} className="text-muted-foreground" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-md"
+            disabled={replying}
+            onPress={skip}
+            accessibilityLabel="Skip question"
+          >
+            <Icon as={XIcon} size={16} className="text-muted-foreground" />
+          </Button>
+        </View>
+        <View className="gap-0.5 px-2.5 pb-1">
+          <Text
+            className="font-roobert-medium text-base leading-6"
+            numberOfLines={collapsed ? 1 : undefined}
+          >
+            {question.question}
+          </Text>
+          {isMulti && !collapsed ? (
             <Text className="font-roobert text-sm text-muted-foreground">Select all that apply</Text>
           ) : null}
         </View>
 
-        {options.length > 0 ? (
+        {!collapsed && options.length > 0 ? (
           <ComposerList keyboardShouldPersistTaps="handled">
-            {options.map((opt) => {
+            {options.map((opt, index) => {
               const isPicked = picked.includes(opt.label);
               return (
                 <PressableSurface
@@ -139,14 +180,30 @@ export function QuestionPrompt({ request, onReply, onReject, autoFocus }: Questi
                   accessibilityState={{ disabled: replying, ...(isMulti ? { checked: isPicked } : {}) }}
                   style={({ pressed }) => ({
                     flexDirection: 'row',
-                    alignItems: 'center',
+                    alignItems: 'flex-start',
                     gap: 12,
-                    paddingHorizontal: 12,
+                    paddingHorizontal: 10,
                     paddingVertical: 10,
                     borderRadius: 16,
-                    backgroundColor: isPicked || pressed ? colors.secondary : 'transparent',
+                    // Picked: the page colour on the muted tray, no border.
+                    backgroundColor: isPicked ? colors.background : pressed ? colors.secondary : 'transparent',
                   })}
                 >
+                  {isMulti ? (
+                    <View
+                      className={
+                        isPicked
+                          ? 'mt-0.5 h-5 w-5 items-center justify-center rounded-md bg-kortix-blue'
+                          : 'mt-0.5 h-5 w-5 rounded-md border border-border bg-background'
+                      }
+                    >
+                      {isPicked ? <Icon as={CheckIcon} size={13} className="text-white" /> : null}
+                    </View>
+                  ) : (
+                    <Text className="font-roobert w-4 text-sm leading-6 text-muted-foreground">
+                      {optionLetter(index)}
+                    </Text>
+                  )}
                   <View className="flex-1 gap-0.5">
                     <Text className="font-roobert text-base leading-6">{opt.label}</Text>
                     {opt.description ? (
@@ -155,14 +212,15 @@ export function QuestionPrompt({ request, onReply, onReject, autoFocus }: Questi
                       </Text>
                     ) : null}
                   </View>
-                  {isMulti && isPicked ? <Icon as={CheckIcon} size={16} /> : null}
                 </PressableSurface>
               );
             })}
           </ComposerList>
         ) : null}
 
-        {showCustom ? (
+        {error ? <Text variant="muted" className="px-2.5 pb-1">{error}</Text> : null}
+
+        {!collapsed && showCustom ? (
           <TextInput
             value={draft}
             editable={!replying}
@@ -174,7 +232,7 @@ export function QuestionPrompt({ request, onReply, onReject, autoFocus }: Questi
             placeholderTextColor={colors.mutedForeground}
             // Never raises the keyboard on its own: a question arrives while the
             // user reads. The return key sends and keeps the focus, so the
-            // keyboard stays for the next step or for the composer.
+            // keyboard stays for the next step.
             autoFocus={autoFocus}
             returnKeyType="send"
             submitBehavior="submit"
@@ -184,57 +242,55 @@ export function QuestionPrompt({ request, onReply, onReject, autoFocus }: Questi
               fontFamily: INPUT_FONT_FAMILY,
               fontSize: INPUT_FONT_SIZE,
               minHeight: 40,
-              paddingHorizontal: 12,
+              paddingHorizontal: 10,
               paddingTop: 10,
-              paddingBottom: 12,
+              paddingBottom: 10,
             }}
           />
         ) : null}
 
-        {error ? <Text variant="muted">{error}</Text> : null}
-
-        <View className="flex-row items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            className="rounded-full"
-            hitSlop={COMPOSER_CONTROL_HIT_SLOP}
-            disabled={replying}
-            onPress={skip}
-          >
-            <Text maxFontSizeMultiplier={BUTTON_LABEL_MAX_FONT_SCALE.sm}>Skip</Text>
-          </Button>
-          {step > 0 ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="rounded-full"
-              hitSlop={COMPOSER_CONTROL_HIT_SLOP}
-              disabled={replying}
-              onPress={() => { if (!inFlight.current) setStep(step - 1); }}
-            >
-              <Text maxFontSizeMultiplier={BUTTON_LABEL_MAX_FONT_SCALE.sm}>Back</Text>
-            </Button>
-          ) : null}
-          <View className="flex-1" />
-          {stepLabel ? (
-            <Text className="font-roobert text-sm text-muted-foreground">{stepLabel}</Text>
-          ) : null}
-          {showCustom || isMulti ? (
-            <Button
-              variant={canSend ? 'default' : 'secondary'}
-              size="icon-md"
-              className="rounded-full"
-              hitSlop={COMPOSER_CONTROL_HIT_SLOP}
-              onPress={send}
-              disabled={replying || !canSend}
-              accessibilityLabel={isLast ? 'Send answer' : 'Next question'}
-            >
-              <Icon as={ArrowUpIcon} size={18} />
-            </Button>
-          ) : null}
-        </View>
-      </ComposerCard>
+        {/* The step's actions, under the thumb: Back, and Next or Send. The
+            chat input under the card is for asking about the question. */}
+        {!collapsed && (step > 0 || showCustom || isMulti) ? (
+          <View className="flex-row items-center gap-2 pl-1 pt-1">
+            {step > 0 ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="rounded-full"
+                disabled={!canGoBack}
+                onPress={() => { if (!inFlight.current) setStep(step - 1); }}
+              >
+                <Text>Back</Text>
+              </Button>
+            ) : null}
+            <View className="flex-1" />
+            {showCustom || isMulti ? (
+              <Button
+                variant={canSend ? 'default' : 'secondary'}
+                size="sm"
+                className="rounded-full"
+                onPress={send}
+                disabled={replying || !canSend}
+                accessibilityLabel={isLast ? 'Send answer' : 'Next question'}
+              >
+                <Text>{isLast ? 'Send' : 'Next'}</Text>
+              </Button>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
     </View>
   );
+}
+
+/** A, B, … Z, then AA, AB, … for the rare list longer than 26. */
+export function optionLetter(index: number): string {
+  let n = index;
+  let out = '';
+  do {
+    out = String.fromCharCode(65 + (n % 26)) + out;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return out;
 }

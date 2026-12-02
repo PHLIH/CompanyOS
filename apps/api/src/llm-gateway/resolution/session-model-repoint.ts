@@ -31,7 +31,7 @@ import { eq } from 'drizzle-orm';
 import { recordAuditEvent } from '../../shared/audit';
 import { db } from '../../shared/db';
 import { logger } from '../../lib/logger';
-import { isRetiredManagedModelId } from '../models/managed-models';
+import { isRetiredManagedModelId, retiredManagedModelReplacement } from '../models/managed-models';
 import { platformDefaultModelId } from '../models/served-managed-models';
 import { resolveEffectiveModel } from './default-model';
 import { toSessionModelRef, toWireModel } from './effective';
@@ -83,6 +83,7 @@ export async function repointRetiredSessionModel(
     wire,
     projectDefault,
     subject.freeModelsOnly ? null : platformDefaultModelId(),
+    subject.freeModelsOnly ? null : (retiredManagedModelReplacement(wire) ?? null),
   );
   if (decision.kind === 'kept') return sessionModelRef; // nothing usable to move to; the turn error names the cause
 

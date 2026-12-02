@@ -146,7 +146,7 @@ export function registerConnectionActionsRoutes(): void {
         ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const connectionId = c.req.param('connectionId');
       const parsed = ShareConnectionInput.safeParse(await readJsonObject(c));
@@ -328,17 +328,19 @@ export function registerConnectionActionsRoutes(): void {
                 schema:
                   operation === 'credential'
                     ? UpdateConnectionCredentialInputSchema
-                    : z.object({}).strict(),
+                    : operation === 'revoke'
+                      ? z.object({ pending_only: z.boolean().optional() }).strict()
+                      : z.object({}).strict(),
               },
             },
           },
         },
         responses: {
-          200: json(z.object({ ok: z.literal(true) }), 'Updated'),
+          200: json(z.object({ ok: z.boolean() }), 'Updated'),
           ...errors(400, 403, 404, 409),
         },
       }),
-      async (c: any) => {
+      async (c) => {
         const projectId = workspaceIdParam(c);
         const connectionId = c.req.param('connectionId');
         const mutable = await loadMutableConnection(c, projectId, connectionId);
@@ -470,8 +472,15 @@ export function registerConnectionActionsRoutes(): void {
           });
         } else {
           if (operation === 'revoke') {
-            await revokeConnectionOAuth2(connectionId);
-            await revokeConnections(eq(connectorConnections.connectionId, connectionId));
+            const body = await readJsonObject(c);
+            const parsed = z.object({ pending_only: z.boolean().optional() }).strict().safeParse(body);
+            if (!parsed.success) return c.json({ error: 'Invalid revoke options' }, 400);
+            // Abandoning consent must not disconnect an account whose callback won the race.
+            if (!parsed.data.pending_only) await revokeConnectionOAuth2(connectionId);
+            const revoked = await revokeConnections(eq(connectorConnections.connectionId, connectionId), {
+              pendingOnly: parsed.data.pending_only,
+            });
+            if (revoked.length === 0) return c.json({ ok: true });
           } else {
             // A deliberate turn-on: offboarding's revokedReason
             // (connectors/computers.ts) no longer holds. `loadMutableConnection`
@@ -492,7 +501,7 @@ export function registerConnectionActionsRoutes(): void {
         }
         // The default shared account may have changed: activate or park pending event triggers.
         await reconcileEventSubscriptionsFromCatalog(projectId, loaded.row.accountId);
-        return c.json({ ok: true });
+        return c.json({ ok: true }, 200);
       },
     );
   }
@@ -531,7 +540,7 @@ export function registerConnectionActionsRoutes(): void {
           ...errors(400, 403, 404, 409, 501),
         },
       }),
-      async (c: any) => {
+      async (c) => {
         const projectId = workspaceIdParam(c);
         const connectionId = c.req.param('connectionId');
         const mutable = await loadMutableConnection(c, projectId, connectionId);
@@ -562,9 +571,9 @@ export function registerConnectionActionsRoutes(): void {
               redirects: parseRedirects(await readJsonObject(c)),
             });
             if (!connectUrl) return c.json({ error: 'This MCP server has no one-click sign-in' }, 409);
-            return c.json({ app: connection.connectorAlias, connectUrl });
+            return c.json({ app: connection.connectorAlias, connectUrl }, 200);
           }
-          return c.json({ connected: (await oauth2ConnectionStatus(connectionId)).status === 'active' });
+          return c.json({ connected: (await oauth2ConnectionStatus(connectionId)).status === 'active' }, 200);
         }
         // Provider-neutral, like the connector-scoped route and the connect-link
         // intake. This was Pipedream-only, so a Composio connector's labelled
@@ -590,7 +599,7 @@ export function registerConnectionActionsRoutes(): void {
               ),
             );
           }
-          return c.json(await finalizeComposioConnect(projectId, connectionId, connection, app, loaded.userId));
+          return c.json(await finalizeComposioConnect(projectId, connectionId, connection, app, loaded.userId), 200);
         }
         if (!pipedreamConfigured()) {
           return c.json({ error: 'pipedream not configured' }, 501);

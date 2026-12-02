@@ -2246,7 +2246,17 @@
       "use": "Utiliser",
       "noOneMatches": "Personne ne correspond",
       "drive": "Drive",
-      "driveSearchFailed": "Impossible de rechercher dans Drive."
+      "driveSearchFailed": "Impossible de rechercher dans Drive.",
+      "catFiles": "Fichiers",
+      "catSkills": "Skills",
+      "catSessions": "Sessions",
+      "catAgents": "Agents",
+      "catPeople": "Personnes",
+      "catArtifacts": "Artefacts",
+      "catApps": "Apps",
+      "uploadFiles": "Importer des fichiers",
+      "attachOrMention": "Joindre ou mentionner",
+      "catReview": "Revue"
     },
     "history": {
       "restoreTitle": "Une partie du contenu précédent n’a pas pu être restaurée",
@@ -2495,8 +2505,8 @@
     "startingSession": "Démarrage de la session…",
     "sessionStarted": "Session démarrée",
     "failedToStartSession": "Impossible de démarrer la session",
-    "hintSkills": "Tape / pour les compétences, les commandes et les fichiers",
-    "hintMentions": "Tape @ pour mentionner des fichiers et des agents",
+    "hintSkills": "Tapez @ pour ajouter des fichiers, skills, artefacts et apps",
+    "hintMentions": "Tapez @ pour mentionner des personnes, agents, sessions et demandes de modification",
     "hintWorkspaceFile": "Pose une question sur un fichier de l’espace de travail",
     "hintCommandPalette": "Appuie sur {modifier}K pour ouvrir la palette de commandes",
     "hintSwitchAgents": "Appuie sur Tab pour changer d'agent",
@@ -2919,7 +2929,7 @@
         },
         "credit": {
           "question": "Que permet d'acheter un crédit ?",
-          "answer": "1 crédit vaut 0,01 $. Les crédits paient l'ordinateur d'agent, facturé à la seconde et par ressource : {vcpuRate} par vCPU et par heure, {memoryRate} par Go de RAM et par heure, {diskRate} par Go de stockage et par mois. La machine par défaut de {spec} consomme environ {creditsPerHour} crédits par heure, soit environ {minutes} minutes par crédit. Un ordinateur à l'arrêt ne consomme pas de calcul. Ses fichiers stockés sont facturés comme stockage. Les crédits paient aussi les modèles Kortix, au prix de base du fournisseur plus {fee} % de frais de plateforme. Votre propre clé d'API est gratuite pour les premiers 1 000 $ d'usage de modèles par mois, puis 5 % du prix du fournisseur sont payés en crédits. Un abonnement ChatGPT ne consomme aucun crédit."
+          "answer": "1 crédit vaut 0,01 $. Les crédits paient l'ordinateur d'agent, facturé à la seconde et par ressource : {vcpuRate} par vCPU et par heure, {memoryRate} par Go de RAM et par heure, {diskRate} par Go de stockage et par mois. La machine par défaut de {spec} consomme environ {creditsPerHour} crédits par heure, soit environ {minutes} minutes par crédit. Un ordinateur à l'arrêt ne consomme pas de calcul. Ses fichiers stockés sont facturés comme stockage. Les crédits paient aussi les modèles Kortix, au prix de base du fournisseur plus {fee} % de frais de plateforme. Votre fournisseur facture directement l'usage de votre clé API. Kortix exonère ses frais BYOK sur les premiers 1 000 $ d'usage mensuel au prix catalogue, puis facture 5 % par requête sauf exonération. Un abonnement ChatGPT ne consomme aucun crédit pour les appels de modèle ; les frais d'ordinateur en fonctionnement et de stockage restent dus."
         },
         "amounts": {
           "question": "Combien dois-je payer chaque mois ?",
@@ -2935,7 +2945,7 @@
         },
         "models": {
           "question": "Les modèles consomment-ils des crédits ?",
-          "answer": "Les modèles Kortix, et vos propres clés d'API au-delà de 1 000 $ d'usage de modèles par mois. Les modèles Kortix coûtent le prix de base du fournisseur plus {fee} % de frais de plateforme, payés en crédits, et l'application affiche les prix de base. Avec votre propre clé d'API, l'usage du modèle va à votre fournisseur : les premiers 1 000 $ par mois sont gratuits, puis 5 % du prix du fournisseur sont payés en crédits. Un abonnement ChatGPT connecté ne consomme aucun crédit."
+          "answer": "Votre fournisseur facture directement l'usage des modèles. Kortix exonère ses frais BYOK sur les premiers 1 000 $ d'usage au prix catalogue par mois civil UTC, puis prélève 5 % par requête en crédits. Une licence Enterprise ou des dérogations du compte peuvent exonérer ces frais. Les appels aux modèles gérés par Kortix coûtent le prix de base du fournisseur plus {fee} % de frais de plateforme. Connectez votre abonnement ChatGPT pour des appels de modèle sans frais Kortix par appel. Les frais d'ordinateur en fonctionnement et de stockage restent dus."
         },
         "topup": {
           "question": "Puis-je ajouter des crédits en cours de mois ?",
@@ -2952,6 +2962,10 @@
         "enterprise": {
           "question": "Et pour Enterprise ?",
           "answer": "Tout ce qui est dans Crédits, plus SAML SSO, synchronisation d'annuaire SCIM (Okta, Microsoft Entra, JumpCloud), RBAC avancé, journaux d'audit, SLA et DPA, et déploiement Cloud / VPC / sur site. Contactez-nous pour une tarification au volume."
+        },
+        "computer": {
+          "question": "Quand un ordinateur cloud consomme-t-il des crédits ?",
+          "answer": "Votre agent utilise cet ordinateur, même pour les tâches utilisant uniquement des connecteurs. Le calcul est facturé tant que l'ordinateur fonctionne, même inactif, et pas seulement lorsqu'il utilise un navigateur ou un terminal. Ordinateur par défaut ({spec}) : ≈ {rate} par heure de fonctionnement (≈ {credits} crédits). Ressources réservées facturées à la seconde ; les autres tailles ont des coûts différents. Les heures s'additionnent : 3 ordinateurs × 1 heure = 3 heures-ordinateur, soit ≈ {concurrent} de calcul. L'usage des modèles et les fichiers stockés sont en supplément. La mise en veille arrête les frais de calcul. Les fichiers stockés peuvent toujours entraîner des frais de stockage. Fermer le chat ne met pas l'ordinateur en veille."
         }
       },
       "hero": {
@@ -2965,22 +2979,21 @@
       "hours": {
         "eyebrow": "Heures d'agent",
         "title": "1 crédit correspond à environ {minutes} minutes d'ordinateur d'agent",
-        "description": "Les crédits paient l'ordinateur de l'agent : la machine cloud où votre agent exécute du code, navigue et modifie des fichiers. Il est facturé à la seconde tant qu'il tourne et ne consomme pas de calcul à l'arrêt. Ses fichiers stockés sont facturés comme stockage.",
         "rate": {
           "value": "1 crédit = 0,01 $",
           "note": "Chaque palier fournit des crédits à ce tarif."
         },
         "hour": {
           "value": "{creditsPerHour} crédits = 1 heure",
-          "note": "D'ordinateur d'agent ({spec}). Facturé à la seconde. Rien à l'arrêt."
+          "note": "Taille par défaut · {spec}"
         },
         "tier": {
           "value": "{tierUsd} par mois ≈ {hours} heures",
-          "note": "D'ordinateur d'agent, quand l'usage des modèles passe par vos propres clés."
+          "note": "Calcul uniquement · heures de fonctionnement cumulées"
         },
         "rates": {
           "title": "Tarifs de calcul",
-          "note": "Facturé à la seconde selon la taille réservée. Un ordinateur arrêté ne consomme pas de calcul. Ses fichiers stockés sont facturés comme stockage.",
+          "note": "Ressources réservées, facturées à la seconde.",
           "vcpu": {
             "label": "vCPU",
             "price": "{price} / heure"
@@ -3000,21 +3013,33 @@
         "title": "Les modèles sont facturés séparément de l'ordinateur d'agent",
         "description": "Les crédits paient l'ordinateur de l'agent. Le coût d'un appel de modèle dépend de l'origine du modèle.",
         "keys": {
-          "tag": "Gratuit jusqu'à 1 000 $/mois",
+          "tag": "Frais BYOK offerts jusqu'à 1 000 $/mois",
           "title": "Vos propres clés d'API",
-          "body": "Ajoutez une clé Anthropic, OpenAI ou de tout autre fournisseur. L'usage du modèle va directement à votre fournisseur. Les premiers 1 000 $ par mois sont gratuits, puis Kortix ajoute 5 %, payés en crédits."
+          "body": "Votre fournisseur facture directement l'usage des modèles. Kortix exonère ses frais BYOK sur les premiers 1 000 $ d'usage au prix catalogue par mois civil UTC, puis prélève 5 % par requête en crédits. Une licence Enterprise ou des dérogations du compte peuvent exonérer ces frais. Les frais d'ordinateur et de stockage restent dus."
         },
         "chatgpt": {
-          "tag": "Aucun crédit",
+          "tag": "Aucun crédit pour les appels de modèle",
           "title": "Votre abonnement ChatGPT",
-          "body": "Connectez votre abonnement ChatGPT. Vos agents l'utilisent pour les appels de modèle et aucun crédit n'est dépensé."
+          "body": "Connectez votre abonnement ChatGPT pour des appels de modèle sans frais Kortix par appel. Les frais d'ordinateur en fonctionnement et de stockage restent dus."
         },
         "kortix": {
           "tag": "Payé en crédits",
           "title": "Modèles Kortix",
           "body": "Aucune clé à gérer. Chaque appel coûte le prix de base du fournisseur plus {fee} % de frais de plateforme, payés en crédits. L'application affiche les prix de base."
         },
-        "summary": "Avec vos propres clés, les crédits paient l'ordinateur d'agent et 5 % de l'usage des modèles au-delà de 1 000 $ par mois."
+        "summary": "Les frais de modèle sont distincts des heures de fonctionnement et du stockage. Les abonnements et vos propres clés ne suppriment pas les frais d'ordinateur."
+      },
+      "computer": {
+        "running": "Votre agent utilise cet ordinateur, même pour les tâches utilisant uniquement des connecteurs. Le calcul est facturé tant que l'ordinateur fonctionne, même inactif, et pas seulement lorsqu'il utilise un navigateur ou un terminal.",
+        "rate": "Ordinateur par défaut ({spec}) : ≈ {rate} par heure de fonctionnement (≈ {credits} crédits). Ressources réservées facturées à la seconde ; les autres tailles ont des coûts différents.",
+        "concurrent": "Les heures s'additionnent : 3 ordinateurs × 1 heure = 3 heures-ordinateur, soit ≈ {concurrent} de calcul. L'usage des modèles et les fichiers stockés sont en supplément.",
+        "sleep": "La mise en veille arrête les frais de calcul. Les fichiers stockés peuvent toujours entraîner des frais de stockage. Fermer le chat ne met pas l'ordinateur en veille.",
+        "models": "L'usage des modèles est séparé. Un abonnement ChatGPT connecté n'entraîne aucuns frais Kortix pour les appels de modèle ; les frais d'ordinateur restent dus. Avec votre clé API, vous payez votre fournisseur et les éventuels frais BYOK de Kortix.",
+        "separate": "Configuration par défaut. Modèles et stockage facturés séparément.",
+        "details": "Comprendre la facturation",
+        "label": "Ordinateur cloud",
+        "session": "Chaque session, y compris les tâches de connecteurs, utilise un ordinateur cloud.",
+        "hourly": "≈ {rate} / heure de fonctionnement"
       }
     },
     "access": {
@@ -3593,7 +3618,9 @@
       "automation_recovered": "Alerte de rétablissement",
       "capture_device_down": "Ordinateur Capture arrêté",
       "capture_device_recovered": "Ordinateur Capture à nouveau en marche",
-      "mention": "Mentions"
+      "mention": "Mentions",
+      "channel_failed": "Canal en échec",
+      "channel_recovered": "Canal de nouveau opérationnel"
     },
     "kindDescription": {
       "turn_done": "Un tour se termine.",
@@ -3605,7 +3632,9 @@
       "automation_recovered": "Un déclencheur ou une boucle en échec fonctionne de nouveau.",
       "capture_device_down": "Un ordinateur Kortix Capture n’enregistre pas. Envoyé aux personnes qui gèrent Capture.",
       "capture_device_recovered": "Un ordinateur Kortix Capture arrêté enregistre à nouveau.",
-      "mention": "Quelqu’un d’autre vous mentionne ou vous ajoute à un élément du calendrier."
+      "mention": "Quelqu’un d’autre vous mentionne ou vous ajoute à un élément du calendrier.",
+      "channel_failed": "Une boîte e-mail ou une app de chat ne démarre aucune session à partir de ses messages. Envoyé aux personnes qui gèrent l’espace de travail.",
+      "channel_recovered": "Un canal en échec démarre de nouveau des sessions."
     },
     "inbox": {
       "title": "Boîte de réception",
@@ -3635,6 +3664,7 @@
       "openSession": "Ouvrir la session",
       "openReminders": "Ouvrir les boucles",
       "openTriggers": "Ouvrir les déclencheurs",
+      "openChannels": "Ouvrir les canaux",
       "openConversation": "Ouvrir la conversation"
     },
     "session": {
@@ -3939,6 +3969,138 @@
         "8": "Étudier les stratégies de prix des entreprises de boîtes d'abonnement D2C réussies",
         "9": "Rechercher le paysage concurrentiel des solutions de cybersécurité alimentées par l'IA"
       }
+    }
+  },
+  "signup": {
+    "home": "Accueil Kortix",
+    "signIn": "Se connecter",
+    "progress": "Étape {current} sur {total}",
+    "continue": "Continuer",
+    "back": "Retour",
+    "skip": "Passer l'intro",
+    "team": {
+      "title": "Où travaille votre équipe ?",
+      "description": "Kortix est le CompanyOS open source. Choisissez une option pour voir comment il s'intègre.",
+      "email": "E-mail",
+      "solo": "Juste moi pour l'instant",
+      "teams": "Microsoft Teams"
+    },
+    "alone": {
+      "title": "Aujourd'hui, chacun utilise l'IA seul",
+      "description": "Des conversations séparées, le même contexte collé encore et encore, et des résultats bloqués dans l'onglet d'une seule personne."
+    },
+    "together": {
+      "title": "Un workspace pour les personnes et les agents",
+      "description": "Travaillez dans le workspace Kortix. Votre équipe partage agents, skills et mémoire depuis le web, Slack ou la CLI."
+    },
+    "memory": {
+      "title": "Un framework en dessous. Votre propre dépôt.",
+      "description": "kortix.yaml définit agents, outils et déclencheurs. Étendez les agents pi avec des skills, utilisez @kortix/sdk et @kortix/ui et versionnez chaque changement dans Git."
+    },
+    "tools": {
+      "title": "Les agents travaillent dans les apps que vous utilisez déjà",
+      "description": "Plus de 3 000 apps en un clic, plus MCP, OpenAPI, Postman, GraphQL et HTTP brut.",
+      "channel": "Ajoutez Kortix à {channel}, invitez le bot, mentionnez-le avec une tâche."
+    },
+    "work": {
+      "title": "Les agents livrent un travail terminé",
+      "description": "Chaque session tourne sur son propre ordinateur cloud isolé. Le travail d'une session atteint main par une change request qu'une personne approuve."
+    },
+    "finish": {
+      "title": "Créez votre workspace",
+      "description": "Commencez avec le plan Free. D'abord votre compte, puis un workspace à vous.",
+      "cta": "Créer votre compte",
+      "signIn": "J'ai déjà un compte",
+      "pointOpen": "Open source. Lisez-le, forkez-le, auditez-le.",
+      "pointModels": "N'importe quel fournisseur de modèles avec vos propres clés. Ou votre abonnement ChatGPT ou Claude Pro/Max, dans les limites du fournisseur.",
+      "pointHost": "Utilisez Kortix Cloud ou votre infrastructure. En auto-hébergement, vous gérez et payez les serveurs, le calcul et les modèles."
+    },
+    "art": {
+      "workspace": "Votre workspace",
+      "shared": "Agents, skills et mémoire partagés",
+      "changeTitle": "Rapport hebdomadaire du pipeline",
+      "changeMeta": "Change request ouverte par un agent",
+      "review": "Prête pour revue"
+    }
+  },
+  "workspaceOnboarding": {
+    "setup": {
+      "title": "Configurez les apps sélectionnées",
+      "description": "Connectez les apps choisies. Revenez pour modifier votre sélection ou connectez-les plus tard."
+    },
+    "progress": "Étape {current} sur {total}",
+    "back": "Retour",
+    "continue": "Continuer",
+    "skip": "Passer pour l'instant",
+    "tryAgain": "Réessayer",
+    "connected": "Connecté",
+    "profile": {
+      "title": "Parlez de votre équipe à Kortix",
+      "description": "Vos réponses donnent du contexte aux agents dès le premier message. Tous les champs sont facultatifs.",
+      "useCase": "Pour quoi utiliserez-vous Kortix ?",
+      "useCaseNote": "Dites-le en quelques mots",
+      "size": "Taille de l'équipe",
+      "sizeOption": "{size} personnes",
+      "domain": "Site web de l'entreprise",
+      "saveFailed": "Vos réponses n'ont pas été enregistrées. {reason}",
+      "domainPlaceholder": "acme.com"
+    },
+    "useCases": {
+      "founder": "Diriger une entreprise",
+      "engineering": "Ingénierie",
+      "product_design": "Produit et design",
+      "sales": "Ventes",
+      "marketing": "Marketing",
+      "support": "Support client",
+      "finance_ops": "Finance et opérations",
+      "hr_recruiting": "RH et recrutement",
+      "other": "Autre chose"
+    },
+    "model": {
+      "title": "Connecter un modèle",
+      "description": "Les agents ont besoin d'un modèle pour fonctionner. Utilisez votre abonnement ChatGPT ou Claude, ou n'importe quel fournisseur avec votre propre clé.",
+      "ready": "{count, plural, one {# modèle prêt} other {# modèles prêts}}",
+      "addKey": "Ajouter une clé de fournisseur",
+      "readFailed": "La liste des modèles n'a pas pu être lue."
+    },
+    "apps": {
+      "title": "Apportez vos outils",
+      "description": "Connectez les apps où travaille votre équipe. Les identifiants des connecteurs sont gérés côté serveur et n'entrent jamais dans la machine.",
+      "slackMeta": "Mentionnez Kortix dans un canal avec une tâche",
+      "addSlack": "Ajouter à Slack",
+      "connect": "Connecter",
+      "connectName": "Connecter {name}",
+      "meta": {
+        "github": "Dépôts, issues et pull requests",
+        "gmail": "Lire et rédiger des e-mails",
+        "googlecalendar": "Réunions et disponibilités",
+        "notion": "Docs et wikis",
+        "linear": "Issues et projets"
+      },
+      "more": "Plus de 3 000 apps en un clic.",
+      "browse": "Voir toutes les apps",
+      "readFailed": "Les apps du workspace n'ont pas pu être lues.",
+      "search": "Rechercher une app à connecter",
+      "noResults": "Aucune app correspondante. Essayez un autre nom.",
+      "loading": "Chargement des apps…",
+      "loadMore": "Afficher plus d’apps"
+    },
+    "finish": {
+      "title": "Vérifiez et ouvrez votre workspace",
+      "description": "Voici ce avec quoi les agents commencent. Tout ce qui n'est pas connecté peut être ajouté plus tard.",
+      "cta": "Ouvrir le workspace",
+      "failed": "La configuration n'a pas pu être terminée. {reason}",
+      "profileSaved": "Profil de l'équipe enregistré",
+      "profileSkipped": "Profil de l'équipe ignoré",
+      "modelMissing": "Aucun modèle connecté",
+      "appsConnected": "{count, plural, one {# app connectée} other {# apps connectées}}",
+      "appsSkipped": "Aucune app connectée",
+      "modelWarning": "Les sessions ne peuvent pas s'exécuter tant qu'aucun modèle n'est connecté. Le premier chat propose d'en connecter un."
+    },
+    "art": {
+      "workspace": "Votre workspace",
+      "shared": "Agents, skills et mémoire partagés",
+      "changeRequest": "demande de modification"
     }
   },
   "firstChat": {
@@ -4769,7 +4931,7 @@
       "line267JsxTextStarsOnGitHub": "étoiles sur GitHub",
       "line269JsxTextALeadingOpenSourceAIWorkspace": "Une plateforme d’IA source-available pour toute l’entreprise.",
       "line331JsxTextGiveYourCompanyAWorkforce": "Faites tourner votre entreprise avec l’IA.",
-      "line334JsxTextFreeToSelfHostManagedCloudFrom20": "Gratuit en self-hosting. Cloud managé à partir de 20 $ par siège + usage. Lancez votre premier agent aujourd’hui — ou laissez-nous l’adapter à vos workflows lors d’une démo en direct.",
+      "line334JsxTextFreeToSelfHostManagedCloudFrom20": "Commencez par un workflow, connectez les outils dont il a besoin et laissez votre équipe l’utiliser depuis Slack, le web ou la CLI. Exécutez-le sur votre propre infrastructure ou dans le cloud géré à partir de 20 $ par siège + usage.",
       "line337JsxTextGetStarted": "Commencer",
       "line338JsxTextTalkToSales": "Contacter l'équipe commerciale",
       "line339JsxTextSeePricing": "Voir les tarifs",
@@ -11062,7 +11224,7 @@
       "text0ffc4db692f7": "Démarrez une session d’agent depuis cette modification. L’agent fusionne la dernière branche de base, résout les conflits, exécute les vérifications et ouvre une modification de remplacement.",
       "text100a17657e7b": "Un ensemble d’autorisations. Une autorisation correspond à une action, comme lire un secret ou gérer les membres. Les rôles intégrés couvrent les ensembles courants ; un rôle personnalisé définit les siens.",
       "text101f2ff3de22": "Lignes",
-      "text102fd4438086": "Donnez à votre entreprise une équipe d’agents qui s’exécutent selon un calendrier, livrent des résultats concrets et s’améliorent à chaque modification contrôlée. Gratuit en auto-hébergement, cloud géré à partir de 20 $.",
+      "text102fd4438086": "Donnez à votre entreprise une équipe d’agents qui s’exécutent selon un planning, livrent de vrais résultats et s’améliorent à chaque changement relu. Auto-hébergé sur votre propre infrastructure, cloud géré à partir de 20 $.",
       "text103433433717": "repeat(auto-fill, minmax(150px, 1fr))",
       "text1044a4c056d0": "Membres",
       "text1044b2d7aa48": "à envoyer",
@@ -11105,7 +11267,7 @@
       "text115e22ef7526": "Kortix associe un expéditeur de chat à un compte Kortix avant que l’agent n’agisse pour lui. Exécutez /kortix login et connectez-vous. Un expéditeur non associé reçoit une invitation à se connecter, pas une session — ainsi, un inconnu dans un canal partagé ne peut pas dépenser vos ressources de calcul.",
       "text1169a4e6f771": "Faites la lecture. Gardez la décision.",
       "text1171c854cfa8": "Aucune entrée dans le registre",
-      "text11776662ccda": "Kortix est le CompanyOS open source où les connaissances de votre entreprise se renforcent. Gratuit pour commencer, auto-héberger et posséder votre boucle d’apprentissage.",
+      "text11776662ccda": "Kortix est le CompanyOS open source où le savoir de votre entreprise s’accumule. Gratuit pour commencer, auto-hébergé sur votre propre infrastructure, libre de posséder votre boucle d’apprentissage.",
       "text1178e164da4c": "Écart, avec sa cause",
       "text11790d7a2dd3": "Exécuter Kortix sur votre propre machine, avec vos fichiers et votre terminal.",
       "text1185f37d33b0": "supprimé",
@@ -11741,7 +11903,7 @@
       "text244210e48437": "espace de travail",
       "text24433c70eba5": "Activate",
       "text244b84350614": "planner",
-      "text2461783e77d5": "L’auto-hébergement est gratuit et le restera toujours. Kortix Cloud est le même produit, avec la machine, les mises à niveau et le niveau sandbox pris en charge pour vous.",
+      "text2461783e77d5": "En auto-hébergement, vous gérez l’infrastructure et ses coûts. Kortix Cloud est le même produit, avec le serveur, les mises à jour et le niveau sandbox pris en charge pour vous.",
       "text2463759d5e71": "Lire les fenêtres, les arborescences UI et les captures d’écran",
       "text2467c93661b7": "Remplacements de session configurés",
       "text246d55bd2682": "Démarrer les sessions de cet espace de travail avec ce modèle",
@@ -11790,7 +11952,7 @@
       "text25c9ab3f2bf6": "Impossible d’afficher ces liens",
       "text25cb42517890": "Échec de la suppression du webhook",
       "text25cc3dcfa2a5": "Accordez à ce membre l’accès à un espace de travail depuis la liste Accès de l’espace de travail.",
-      "text25d01f9cf522": "La même liberté, conçue pour plus d’une personne. Gratuit pour commencer, gratuit à auto-héberger.",
+      "text25d01f9cf522": "La même liberté, conçue pour plus d’une personne. Gratuit pour commencer, auto-hébergé sur votre propre infrastructure.",
       "text25d302d271e6": "Pendant une heure maximum, toutes vos actions s’appliquent à cet espace de travail. Chaque modification est inscrite dans le journal d’audit du client avec votre identité.",
       "text25df917eafc7": "Si votre site est un dépôt, le texte est du code — et une modification de texte est une demande de modification avec aperçu, relue exactement comme une modification de code par la personne responsable des contenus.",
       "text25e8e1211a52": "Les agents ouvrent des demandes de changement. La fusion est refusée par défaut pour un agent et accordée explicitement dans kortix.yaml — ainsi, un agent ne peut pas étendre son propre accès sans une modification approuvée par quelqu’un d’autre.",
@@ -11894,7 +12056,7 @@
       "text29151178dbf3": "Application personnalisée",
       "text292117ca3ac2": "message utilisateur · 2 pièces jointes → même vignette carrée, sans limite",
       "text29241ab2d244": "Choisir une date",
-      "text2928e9dd01ed": "Confiez une vraie tâche à un agent Kortix et récupérez un résultat terminé. Gratuit pour commencer, gratuit à auto-héberger.",
+      "text2928e9dd01ed": "Confiez une vraie tâche à un agent Kortix et récupérez un résultat fini. Gratuit pour commencer, auto-hébergé sur votre propre infrastructure.",
       "text292ad1466ce9": "N’activez PAS le paramètre avancé « SAML attribute transform (JSONata) » pour créer les groupes — une transformation JSONata REMPLACE toutes vos déclarations d’attributs SAML et efface les mappages email/id/firstName/lastName de l’étape précédente. Utilisez uniquement des déclarations d’attributs classiques.",
       "text292fd30cb1b5": "Échec de l’autorisation des permissions",
       "text29300070ca98": "19 jours",
@@ -12069,7 +12231,7 @@
       "text2e3571a5c710": "examinée par une personne, puis fusionnée",
       "text2e4186244bbd": "Nom du jeton",
       "text2e46006a5eeb": "Heure de fin",
-      "text2e531f2487d9": "Connectez votre premier outil et regardez-le revenir avec quelque chose d’utilisable. Gratuit pour commencer, gratuit à auto-héberger.",
+      "text2e531f2487d9": "Connectez votre premier outil et voyez-le revenir avec quelque chose d’utilisable. Gratuit pour commencer, auto-hébergé sur votre propre infrastructure.",
       "text2e53bdcd0740": "Outil",
       "text2e544a292f69": "Maj",
       "text2e5532bea639": "Nom du produit effacé",
@@ -13393,7 +13555,7 @@
       "text5439ad4a88da": "Modèles de passerelle répertoriés",
       "text544792b85010": "changer d’espace de travail espaces de travail projet projets modifier déplacer ouvrir tous liste",
       "text54483ce856e0": "Remplacer l’identifiant",
-      "text54529c95dca9": "Commencez par une tâche, connectez les outils nécessaires et accédez-y depuis Slack, le Web ou la CLI. Gratuit pour commencer, gratuit à auto-héberger.",
+      "text54529c95dca9": "Commencez par une tâche, connectez les outils dont elle a besoin et accédez-y depuis Slack, le web ou la CLI. Gratuit pour commencer, auto-hébergé sur votre propre infrastructure.",
       "text545403adb9e5": "Aucun modèle de secours.",
       "text545c02357695": "Audience",
       "text546dc281747b": "J’ai ajouté l’URL des métadonnées du fournisseur d’identité",
@@ -14201,7 +14363,7 @@
       "text6c848b936d1d": "Masquer l’expression cron",
       "text6c8a12831e1d": "Marque et contenu",
       "text6c94c3a6a6fa": "C’est le même projet Compose partout. Ce qui change, c’est la destination du domaine et les ressources que vous lui accordez.",
-      "text6cad1856bada": "Auto-héberger gratuitement",
+      "text6cad1856bada": "Auto-hébergez sur votre infrastructure",
       "text6caf3e311a76": "et le reste de votre dépôt",
       "text6cc00d310273": "Où elle s’exécute",
       "text6cd606384bc7": "Chargement du connecteur…",
@@ -14683,7 +14845,7 @@
       "text7b10a4e55d64": "- Corriger automatiquement les éléments mécaniques, commenter le reste",
       "text7b1eb4d58456": "AES-256-GCM, une clé par espace de travail",
       "text7b2aba63cf85": "Une exception, en toute transparence",
-      "text7b355872be1c": "Rechercher des commandes, sessions...",
+      "text7b355872be1c": "Rechercher des commandes et des pages...",
       "text7b390afe6940": "Espace de travail · Aide sur les permissions",
       "text7b3a98463022": "Relançable",
       "text7b3c138b383d": "Documentation de l’API Kortix",
@@ -14759,7 +14921,7 @@
       "text7d870610b59d": "Connecteur ajouté, mais l’autorisation a échoué : {value0}",
       "text7d92aa0e75c4": "Interrupteur opérateur",
       "text7d9eb7acb13e": "Fermer",
-      "text7da07ad47ba0": "Connectez vos outils et confiez une vraie tâche à un agent Kortix. Gratuit pour commencer, gratuit à auto-héberger.",
+      "text7da07ad47ba0": "Connectez vos outils et confiez une vraie tâche à un agent Kortix. Gratuit pour commencer, auto-hébergé sur votre propre infrastructure.",
       "text7db20897053b": "Personnes",
       "text7db7002fa9e9": "Rejoindre Kortix avec mon lien de parrainage",
       "text7dc864ffbdfe": "Regrouper les exécutions par",
@@ -14812,7 +14974,7 @@
       "text7ed6e98ab599": "Échec de la mise à jour de la politique",
       "text7ed7c4532413": "Connexion unique SAML / OIDC pour l’espace de travail.",
       "text7ed96629073e": "Nom A–Z",
-      "text7ee0ad224441": "Kortix réussit le test de souveraineté. Gratuit pour commencer, gratuit à auto-héberger, gratuit pour posséder votre avenir IA.",
+      "text7ee0ad224441": "Kortix réussit le test de la souveraineté. Gratuit pour commencer, auto-hébergé sur votre propre infrastructure, libre de posséder votre avenir avec l’IA.",
       "text7eeb9965afc9": "Commencez à construire votre boucle d’apprentissage aujourd’hui.",
       "text7eeffb726e71": "Fonctionnalités que vous pouvez activer avant qu’elles ne soient généralement disponibles.",
       "text7ef60018d7f5": "J’ai activé les actions de synchronisation",
@@ -18427,7 +18589,7 @@
       "texte5ee1e7e84aa": "Session expirée",
       "texte5fb560ba65a": "Dans l’onglet SSO, copiez l’« Issuer URL » (un point de terminaison de métadonnées hébergé et actif) et collez-la ci-dessous ; laissez l’option « Dynamic configuration » sélectionnée. Préférez cette méthode au collage du XML : l’URL hébergée s’actualise automatiquement si OneLogin renouvelle le certificat de signature.",
       "texte5fd643538b9": "Espace de travail · Journal d’audit",
-      "texte60053964d37": "Kortix est le CompanyOS open source où les connaissances de votre entreprise se renforcent. Connectez vos outils, déployez un agent et commencez à accumuler votre propre capital de tokens. Gratuit pour démarrer, gratuit à auto-héberger.",
+      "texte60053964d37": "Kortix est le CompanyOS open source où le savoir de votre entreprise s’accumule. Connectez vos outils, déployez un agent et commencez à accumuler votre propre capital de tokens. Gratuit pour commencer, auto-hébergé sur votre propre infrastructure.",
       "texte600bb5b5953": "L’appartenance aux dépôts et aux organisations constitue aussi un accès, et c’est celui qui survit le plus souvent à sa justification. Il lit l’état de l’organisation et signale ce qui ne correspond pas à vos rôles documentés.",
       "texte61180e0dd8a": "Lien expiré",
       "texte6158ee80566": "claim) vers des groupes IAM spécifiques.",
@@ -20492,7 +20654,7 @@
       "text146aaf3c71fa": "Maintient SSO, SCIM, RBAC et audit activés pour un espace de travail Enterprise signé également facturé via un forfait payant, afin que le rapprochement Stripe ne les retire pas.",
       "text517105fd13ce": "Les crédits financent le calcul en sandbox : même un essai BYOK nécessite un solde de portefeuille pour exécuter des sessions. Le crédit de bienvenue gratuit est de 2 $.",
       "text2f1d17f50af8": "Enterprise débloque SAML SSO, la synchronisation d'annuaire SCIM, RBAC et l'accès à l'audit pour cet espace de travail. Le forfait facturé ne change pas.",
-      "text1554fd387f25": "Free coûte 0 $ — 500 crédits par mois sur votre premier espace de travail et toutes les fonctionnalités, avec votre propre clé ou votre abonnement ChatGPT pour les modèles. Les modèles gérés par Kortix nécessitent un forfait payant. Les forfaits payants sont en crédits : choisissez un montant mensuel, les membres sont gratuits et illimités, et un seul pool couvre tout l'espace de travail. L'auto-hébergement du logiciel ne coûte rien ; vous payez à la place votre propre facture de modèles et de calcul.",
+      "text1554fd387f25": "Free coûte 0 $ : 500 crédits par mois sur votre premier espace de travail et toutes les fonctionnalités, avec votre propre clé ou votre abonnement ChatGPT pour les modèles. Les modèles gérés par Kortix nécessitent un forfait payant. Les forfaits payants sont des crédits : choisissez un montant mensuel, les membres sont gratuits et illimités, et une seule réserve couvre tout l’espace de travail. En auto-hébergement, vous exploitez l’infrastructure et payez votre propre calcul et vos modèles.",
       "text5dffd4db88c5": "Votre forfait, vos crédits et la facturation de cet espace de travail.",
       "text49fd64c206dd": "Votre forfait est actif. Les crédits sont prêts.",
       "textad828837ddd8": "membres membre accès à l’espace de travail collaborateurs personnes coéquipiers liste qui peut voir permissions accorder partager",
@@ -21431,7 +21593,36 @@
       "textf14554abf742": "Reprise de session",
       "text9b166fdc8348": "Temps entre le réveil d'une sandbox arrêtée et la première réponse de son runtime, avec la moyenne de chaque phase.",
       "text2c501fc3ba5b": "Reprises",
-      "text421f441370b1": "Phases (moy.)"
+      "text421f441370b1": "Phases (moy.)",
+      "text8273a67b55a7": "Administrateurs",
+      "text7224bf4cf7a2": "Les administrateurs ouvrent cette console et gèrent ce serveur. Nommez administrateur toute personne qui se connecte ici, y compris par SSO.",
+      "text2c8a8b0247df": "Création d’espaces de travail",
+      "text9bd752daf658": "Seuls les administrateurs créent des espaces de travail sur ce serveur.",
+      "text7f929cfe7001": "Toute personne connectée crée des espaces de travail sur ce serveur.",
+      "texta3194cd8c5de": "Défini par KORTIX_RESTRICT_ACCOUNT_CREATION dans la configuration du serveur.",
+      "textba29f0645213": "Ajouter un administrateur",
+      "text872c68953b10": "Rechercher des utilisateurs par e-mail",
+      "textd0647b423f55": "Aucun utilisateur ne correspond.",
+      "text34d9bc4dab71": "Nommer administrateur",
+      "textec8d6c06d1ca": "Seul un super-administrateur ajoute ou retire des administrateurs sur ce déploiement.",
+      "text2cb4a5918a1b": "SSO · {value0}",
+      "textfc9ae546a5a0": "Connexion par e-mail",
+      "textcf901426d721": "Pas encore inscrit",
+      "textfce1370ce618": "Configuration du serveur",
+      "text0b3ed3c66487": "Ajouté par {value0}",
+      "texta4f100d2c0f7": "Ajouté dans la console",
+      "text2ed0efb6d1a5": "Super-administrateur",
+      "textc455ab5917b8": "Retirer {value0} des administrateurs ?",
+      "textab920e62b04e": "Cette personne perd l’accès à cette console. Là où la création d’espaces de travail est restreinte, elle ne peut plus en créer.",
+      "text93c97e7a1a67": "{value0} est maintenant administrateur.",
+      "textf6ff0805b7bf": "{value0} n’est plus administrateur.",
+      "text4e34261c4390": "Impossible de modifier les administrateurs.",
+      "text1a71221d0f95": "Impossible de charger les administrateurs : {value0}",
+      "textcadc8ba2da41": "E-mail non vérifié",
+      "text1bf7b3dade91": "Nommer {value0} administrateur ?",
+      "textb448661eefae": "Cette personne pourra ouvrir cette console et gérer ce serveur.",
+      "text87e058c3675b": "Cet e-mail n’est pas vérifié. Le fournisseur SSO du compte {value0} (id {value1}) l’a déclaré, donc cette connexion peut appartenir à quelqu’un d’autre. Ne la nommez administrateur que si vous savez qui se connecte via ce fournisseur.",
+      "text7085530253b0": "Cet e-mail n’est pas vérifié : ce serveur confirme les inscriptions sans e-mail, donc l’adresse appartient à la première personne inscrite. Ne la nommez administrateur que si vous savez qui s’est inscrit."
     },
     "publicShareConfirm": {
       "title": "Créer un lien public ?",
@@ -21707,7 +21898,12 @@
     "copyFailed": "Impossible de copier dans le presse-papiers",
     "threads": "Fils",
     "recentThreads": "Fils récents",
-    "searchChannels": "Rechercher des canaux, fils, commandes..."
+    "searchChannels": "Rechercher des canaux, fils, commandes...",
+    "searchAppearance": "Rechercher des thèmes...",
+    "themesHeading": "Thèmes",
+    "wallpapersHeading": "Fonds d'écran",
+    "appearanceSettings": "Paramètres d'apparence",
+    "searchWallpapers": "Rechercher des fonds d'écran..."
   },
   "personalWelcome": {
     "dismiss": "Fermer",
@@ -22225,6 +22421,7 @@
     "addMcpFailed": "Impossible d'ajouter le serveur MCP",
     "install": "Installer",
     "installNamed": "Installer {name}",
+    "selectNamed": "Sélectionner {name}",
     "added": "Ajouté",
     "installedIn": "Installé dans {project}",
     "installedHere": "Installé",
@@ -22243,6 +22440,8 @@
     "connectAccount": "Connecter",
     "notSignedIn": "Non connecté",
     "credentialRejected": "Identifiant refusé : remplacez-le",
+    "deliveryEmailFailed": "{count, plural, one {Un e-mail a échoué {time}} other {# e-mails ont échoué, le dernier {time}}}",
+    "deliveryMessageFailed": "{count, plural, one {Un message a échoué {time}} other {# messages ont échoué, le dernier {time}}}",
     "infoRunsOver": "Fonctionne via",
     "waysToConnect": "Façons de se connecter",
     "recommended": "Recommandé",
@@ -23876,6 +24075,25 @@
     "bannerTitle": "Tous les déclencheurs de cet espace de travail sont en pause",
     "bannerDescription": "Rien ne s'exécute seul ici tant qu'un propriétaire ou un administrateur ne les reprend pas dans les paramètres de l'espace de travail. Lancer un déclencheur à la main fonctionne toujours."
   },
+  "schedulingPause": {
+    "title": "Les déclencheurs sont en pause",
+    "bodyReminder": "Ce rappel est enregistré, mais il ne s'exécutera pas tant que les déclencheurs de cet espace de travail ne reprennent pas.",
+    "bodyTrigger": "Ce déclencheur est enregistré, mais il ne s'exécutera pas tant que les déclencheurs de cet espace de travail ne reprennent pas.",
+    "bodyMany": "Ces planifications sont enregistrées, mais elles ne s'exécuteront pas tant que les déclencheurs de cet espace de travail ne reprennent pas.",
+    "askManager": "Toute personne qui gère cet espace de travail peut les reprendre.",
+    "askOwner": "Un propriétaire ou un administrateur peut les reprendre.",
+    "resume": "Reprendre tous les déclencheurs",
+    "runThisOne": "Exécuter seulement celui-ci",
+    "runThese": "Exécuter seulement ceux-ci",
+    "viewTriggers": "Voir les déclencheurs",
+    "exempt": "S'exécute pendant que les déclencheurs sont en pause",
+    "confirmTitle": "Reprendre tous les déclencheurs ?",
+    "confirmDescription": "Les déclencheurs en pause pour cet espace de travail recommencent à s'exécuter. Ceux que vous avez mis en pause un par un restent en pause. Une planification manquée pendant la pause s'exécute une fois.",
+    "confirmAction": "Tout reprendre",
+    "resumedToast": "Déclencheurs repris",
+    "resumeFailed": "Impossible de reprendre les déclencheurs. Réessayez.",
+    "exemptFailed": "Impossible de laisser celui-ci s'exécuter. Réessayez."
+  },
   "triggerConditions": {
     "operatorLabel": "Condition {value0} — opérateur",
     "equals": "est",
@@ -25435,6 +25653,8 @@
     "exportWaiting": "Enregistrement de vos modifications, puis export…",
     "exportBlocked": "Export arrêté : vos dernières modifications ne sont pas enregistrées.",
     "clearFilters": "Effacer les filtres",
+    "typeApp": "App",
+    "appsLoadFailed": "Impossible de charger les Apps",
     "linkCopyFailed": "Impossible de copier le lien. Sélectionnez-le dans le champ et copiez-le.",
     "shareDropsPeople": "{count, plural, one {L’enregistrement retire la personne ajoutée. Seul Privé conserve une liste de personnes.} other {L’enregistrement retire les # personnes ajoutées. Seul Privé conserve une liste de personnes.}}",
     "askAgentHistoryError": "Impossible de charger les discussions précédentes.",
@@ -27862,9 +28082,13 @@
     "submitted": "Réponses envoyées",
     "submitting": "Envoi des réponses…",
     "review": "Vérifier les réponses",
+    "position": "{current} sur {total}",
+    "minimize": "Réduire la question",
+    "expand": "Afficher la question",
     "removeCustom": "Supprimer la réponse personnalisée : {answer}",
     "customAnswer": "Réponse personnalisée",
     "customPlaceholder": "Saisissez votre réponse",
+    "clarifyPlaceholder": "Une question ? Demandez une précision",
     "submitAnswer": "Envoyer la réponse",
     "addAnswer": "Ajouter une réponse",
     "nextQuestion": "Question suivante",

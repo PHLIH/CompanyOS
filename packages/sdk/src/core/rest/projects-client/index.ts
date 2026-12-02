@@ -53,6 +53,7 @@ export * from './review-items';
 export * from './sandbox-shares';
 export * from './session-reminders';
 export * from './runtime-triggers';
+export * from './scheduling';
 export * from './rooms';
 export * from './multi-agent';
 export * from './artifacts';

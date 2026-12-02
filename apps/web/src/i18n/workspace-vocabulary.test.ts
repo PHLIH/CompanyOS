@@ -48,6 +48,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
   'hardcodedUi.i18nComplete.textab66ce448ad0': 'a Docker Compose project',
   'hardcodedUi.i18nComplete.textc28e1cbeedd6': 'a Docker Compose project',
   'spaces.memory.group.workstreams': 'a memory group for workstreams',
+  'workspaceOnboarding.apps.meta.linear': "Linear's own projects, in the Linear connector's description",
   'goals.templates.prepareProjectHandoff.title': "a goal template about the customer's project",
   'goals.templates.prepareProjectHandoff.description':
     "a goal template about the customer's project",

@@ -153,6 +153,23 @@ describe('My Kortix agent', () => {
     expect(section).not.toMatch(/\$|price|cost/i);
   });
 
+  // KRTX-5325: a colleague briefed from scratch re-researched what the chat already held, and the
+  // page skills ran browser QA loops on a one-page explainer. The fork names the kortixd `agent`
+  // option (`fork`, extensions/subagents.ts) with a named type, so the child keeps its own access.
+  test('the prompt hands chat-made work over as a fork and asks for the first complete result', () => {
+    const section = MY_KORTIX_PROMPT.slice(
+      MY_KORTIX_PROMPT.indexOf('## How you work'),
+      MY_KORTIX_PROMPT.indexOf('## Custom colleagues on the fly'),
+    );
+    expect(section).toContain('**Work made from this chat goes as a fork.**');
+    expect(section).toContain('`fork: true` and the colleague\'s `subagent_type`');
+    expect(section).toContain('under its own agent and access');
+    expect(section).toContain('A colleague that must not see the whole chat gets a written brief instead.');
+    expect(section).toContain('build it once, look at it once, and hand it over');
+    expect(section).toContain('no end-to-end browser testing');
+    expect(section).toContain('Polish follows the person\'s feedback');
+  });
+
   test('forces the meta sandbox and rejects an explicit alternate sandbox', () => {
     expect(resolveMyKortixSandbox(undefined)).toBe('mykortix');
     expect(resolveMyKortixSandbox('mykortix')).toBe('mykortix');

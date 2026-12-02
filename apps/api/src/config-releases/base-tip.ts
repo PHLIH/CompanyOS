@@ -22,22 +22,15 @@
 
 import { baseTipChecks } from '@kortix/db';
 import { and, eq, isNull, lt, ne, or } from 'drizzle-orm';
-import { ensureMirrorAccess, refreshIntervalMs, resolveRemoteBranchTip, type GitBackedProject } from '../projects/surface';
+import { refreshIntervalMs, refreshMirror, resolveCommitShaAt, type GitBackedProject } from '../projects/surface';
 import { db } from '../shared/db';
 
 const EXPIRED = new Date(0);
 
-/** Ask for the tip only. The release builder fetches a commit when it needs it. */
+/** Ask the upstream for `ref`'s tip now, and bring the mirror to it. */
 async function askUpstream(project: GitBackedProject, ref: string): Promise<string> {
-  const access = await ensureMirrorAccess(project);
-  const tip = await resolveRemoteBranchTip({
-    ...project,
-    repoUrl: access.repoUrl,
-    gitAuthToken: access.token,
-    gitAuthHeaders: access.headers,
-  }, ref.replace(/^refs\/heads\//, ''));
-  if (!tip) throw new Error('Base branch does not exist on the upstream');
-  return tip;
+  const repoPath = await refreshMirror(project, true, { freshRef: ref.replace(/^refs\/heads\//, '') });
+  return resolveCommitShaAt(repoPath, ref);
 }
 
 export interface BaseTipStore {
