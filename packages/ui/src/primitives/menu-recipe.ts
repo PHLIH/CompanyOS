@@ -168,6 +168,7 @@ export const MENU_PANEL_STATIC = cn(FLOATING_PANEL_SURFACE, 'p-1 py-[0.25rem]');
 /** Group label: `px-2` matches every row, so labels and rows share a left edge. */
 export const MENU_LABEL = 'text-muted-foreground px-2 py-1 text-xs font-medium tracking-normal';
 
-export const MENU_SEPARATOR = 'bg-border -mx-1.5 my-1 h-px';
+// The global border at its token width, not a 1px filled box.
+export const MENU_SEPARATOR = 'border-border -mx-1.5 my-1 border-t';
 
 export const MENU_SHORTCUT = 'ml-auto text-xs tracking-widest opacity-60';

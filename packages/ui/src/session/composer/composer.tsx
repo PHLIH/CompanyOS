@@ -227,6 +227,12 @@ export interface SessionChatInputProps {
    */
   commandsResolved?: boolean;
   /**
+   * The commands a chip may RUN, when narrower than `commands` (the list the
+   * `@` menu offers). A session offers the workspace's skills while its
+   * runtime lists none; only the runtime's own list may run as a command.
+   */
+  runnableCommands?: Command[];
+  /**
    * The session's own files, as `/` palette rows — the Outputs card's
    * deliverables and the Context card's reads, built by
    * `menus/slash-files.ts`'s `sessionSlashFiles`.
@@ -603,6 +609,7 @@ function ComposerImpl(props: SessionChatInputProps) {
   commands: runtimeCommands = EMPTY_COMMANDS,
   /** Whether the live command list has EVER resolved — see `planUnresolvedCommandChip`. */
   commandsResolved = false,
+  runnableCommands: runnableCommandsProp,
   slashFiles = EMPTY_SLASH_FILES,
   onCommand,
   onHoldCommand,
@@ -774,6 +781,7 @@ function ComposerImpl(props: SessionChatInputProps) {
   const hostSlashRows = (useSlashActions ?? useNoSlashActions)();
   // A host that hides the harness lists none of its commands, and a typed "/init" stays text.
   const commands = runtimeSlashEnabled ? runtimeCommands : EMPTY_COMMANDS;
+  const runnableCommands = runtimeSlashEnabled ? (runnableCommandsProp ?? runtimeCommands) : EMPTY_COMMANDS;
   const dragDepthRef = useRef(0);
   const savedDocBeforeQuestionRef = useRef<JSONContent | null>(null);
   // A host that owns the controller leaves this composer's own one idle: hooks
@@ -998,12 +1006,20 @@ function ComposerImpl(props: SessionChatInputProps) {
       if (!files) return;
       appendAttachedFiles(Array.from(files));
       e.target.value = '';
+      // Back to typing: the caret returns to the message once the files land.
+      // One frame later, so a menu that opened the picker (the `+` menu) has
+      // finished handing focus back to its trigger first.
+      requestAnimationFrame(() => editorRef.current?.focus());
     },
     [disabled, lockForQuestion, appendAttachedFiles],
   );
 
   const handleAttachClick = useCallback(() => {
-    fileInputRef.current?.click();
+    const input = fileInputRef.current;
+    if (!input) return;
+    // A dismissed picker returns to typing too (`cancel` fires on the input).
+    input.addEventListener('cancel', () => requestAnimationFrame(() => editorRef.current?.focus()), { once: true });
+    input.click();
   }, []);
 
   // "Add context" (Task 5): a fresh `attachRequestId` opens the same file
@@ -1475,9 +1491,11 @@ function ComposerImpl(props: SessionChatInputProps) {
    * Kept out of `submitDisabled` on purpose: that value also gates the voice
    * recorder, and dictation is one of the ways out of this state.
    */
+  // A skill chip with files attached sends as an ordinary message (the skill
+  // named inline, the files carried), so it never refuses: see `handleSubmit`.
   const commandAttachmentPlan = planCommandAttachments(
     {
-      isCommand: draftWillRunCommand(draftCommandChipLabel, commands),
+      isCommand: attachedFiles.length === 0 && draftWillRunCommand(draftCommandChipLabel, runnableCommands),
       attachmentCount: attachedFiles.length,
     },
     tI18nComplete,
@@ -1843,10 +1861,15 @@ function ComposerImpl(props: SessionChatInputProps) {
       // Every quote leads the message, or the command args, as its own
       // `<reply_context>` line. A question's custom answer below reads
       // `draft.text`, so it never carries them.
+      // A skill chip runs as a command only when no file is attached. With
+      // files, the message goes out as an ordinary message that names the
+      // skill inline (`/name ...`) and carries the files: picking a skill from
+      // `@` next to a file must not refuse the send. An empty list is how
+      // `planDraftSubmission` already sends a chip it cannot run.
       const plan = planDraftSubmission({
         commandName: draft?.commandName,
         text: draft?.text ?? '',
-        commands: commands ?? [],
+        commands: filesNow.length ? [] : runnableCommands,
         commandSplit: draft?.commandSplit,
         quotes: quotesNow.map((quote) => quote.text),
         pastes: pastesNow,
@@ -1951,7 +1974,8 @@ function ComposerImpl(props: SessionChatInputProps) {
       // the files back to the stash, so there is nothing there to lose.
       const unresolvedGuard = planUnresolvedCommandChip(
         {
-          commandName: draft?.commandName,
+          // With files the chip is sent as text by design (above), not lost.
+          commandName: filesNow.length ? undefined : draft?.commandName,
           commandsResolved,
           attachmentCount: filesNow.length,
         },
@@ -2299,6 +2323,8 @@ function ComposerImpl(props: SessionChatInputProps) {
     promptAttachmentItems,
     removeAttachedFile,
     driveMentions,
+    // Inside a space the `@` menu lists people and agents only.
+    mentionProjectId: spaceMentions ? null : (projectId ?? null),
     retryAttachedFile,
     pastes,
     removePaste,

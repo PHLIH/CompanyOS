@@ -1299,6 +1299,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `run.agent` | string | `default_agent`. A program agent (`agents.<name>.run`) runs its command with the prompt as input | A declared agent. |
 | `run.prompt` | string | — | The first message of the run, as a template over the fire payload. `{{ body.order.id }}` is one value (an object renders as JSON); `{{ payload }}` is the whole payload as JSON. Roots: `trigger` and `fired_at` always; `body` and `headers` for a webhook; `event` for an event or App trigger; `change_request` for a change request; `source`, `actor` and `message` for a manual fire. A program agent reads the rendered prompt on stdin; omitted, it reads the whole payload as JSON. Required unless `run.app` is set or the agent is a program agent. |
 | `run.session` | `fresh`, `reuse`, `pinned`, `keyed` | `fresh` | `fresh`: a new session for each fire. `reuse`: the last session this trigger created, or a new one when none can continue. `pinned`: the session `run.session_id` only; when it failed or was deleted the run fails and no other session gets the prompt. `keyed`: one session for each value of `run.session_key`. |
+| `run.capacity_fallback_models` | list | — | Optional exhaustion-only fallback for an explicit `claude-agent/opus` or `claude-agent/sonnet` model: `["claude-agent/sonnet", "codex/gpt-6.1-sol"]` or `["codex/gpt-6.1-sol"]`. Each fire checks fresh project-shared Claude capacity; only confirmed exhaustion selects an available fallback. Unknown or stale capacity holds the fire. The configured model stays unchanged and is re-evaluated on every fire, restoring Claude after reset. Not a network or authentication error retry chain. |
 | `run.session_key` | string | — | With `keyed`: a template over the payload, such as `"{{ body.chat_id }}"`. A key that renders empty runs `fresh`. |
 | `run.session_id` | string | — | The session to run in. Required with `pinned`. |
 | `run.model` | string | the agent's model | `provider/model`. |
@@ -1309,6 +1310,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `type` | `cron`, `webhook`, `app`, `change_request` | — | Required in the flat form: the trigger without `on` and `run`. `type` next to `on` is an error. |
 | `agent` | string | — | Flat form of `run.agent`. |
 | `session_mode` | `fresh`, `reuse`, `pinned`, `keyed` | — | Flat form of `run.session`. |
+| `capacity_fallback_models` | list | — | Flat form of `run.capacity_fallback_models`: the same explicit Claude exhaustion-only fallback policy. |
 | `session_key` | string | — | Flat form of `run.session_key`. |
 | `session_id` | string | — | Flat form of `run.session_id`. |
 | `prompt` | string | — | Flat form of `run.prompt`. |
@@ -4391,9 +4393,9 @@ Other rules that keep a domain clear of these filters:
 
 ### First sign-in and setup
 
-1. **Create the admin account.** Run `kortix self-host admin add you@example.com`. It creates a confirmed account, adds the address to `KORTIX_PLATFORM_ADMIN_EMAILS` when it is missing, and prints a one-time password. Sign in at `https://<domain>/auth` and change the password. A password, email-code or social sign-in matches the admin list. A SAML sign-in never does. Run the command again for each further admin. To remove an admin, set the full comma-separated list: `kortix self-host env set KORTIX_PLATFORM_ADMIN_EMAILS=you@example.com`. The value replaces the list.
+1. **Create the admin account.** Run `kortix self-host admin add you@example.com`. It creates a confirmed account, adds the address to `KORTIX_PLATFORM_ADMIN_EMAILS` when it is missing, and prints a one-time password. Sign in at `https://<domain>/auth` and change the password. A password, email-code or social sign-in matches the admin list. A SAML sign-in never does. To make a person who signs in with SSO an admin, add them on **Admins** in the admin console (`/admin/admins`). Run the command again for each further admin. To remove an admin, set the full comma-separated list: `kortix self-host env set KORTIX_PLATFORM_ADMIN_EMAILS=you@example.com`. The value replaces the list.
 2. **Connect managed git.** Open `/admin/git`. Kortix creates and pushes every new workspace repository through this one GitHub identity. Pick **Create a GitHub App** (recommended), **Paste an existing App**, or **Use an access token**. Until it is set, Kortix cannot create workspace repositories. You can still connect an existing repository. See [Git](/docs/developers#git).
-3. **Create the team's workspace** at `/workspaces/new`. A workspace holds its people, agents, sessions, connectors, files and billing. A self-hosted instance lets only platform admins create a workspace by default (`KORTIX_RESTRICT_ACCOUNT_CREATION`); everyone else joins by invite.
+3. **Create the team's workspace** at `/workspaces/new`. A workspace holds its people, agents, sessions, connectors, files and billing. A self-hosted instance lets only platform admins create a workspace by default (`KORTIX_RESTRICT_ACCOUNT_CREATION`); everyone else joins by invite. To let more people create workspaces, make them admins on **Admins** (`/admin/admins`).
 4. **Invite your team and set up SSO** in **Workspace settings** → **Members** and → **Identity**. A legacy personal account (one made at sign-up before Workspaces) cannot hold SAML SSO (`403` `sso_personal_account`); create a new workspace for the team instead.
 5. **Add a model key** in the workspace: **Customize** → **Models** → **Providers**, or `kortix providers set <provider>`. Both add the key to the same Providers list. A key added with `kortix providers set` is shared with everyone in the workspace; add `--private` to keep it to you. Each workspace needs its own key. A self-hosted instance has no Kortix-managed models. A workspace can connect **Platinum** as its provider with a Platinum API key. See [Connect your own provider](/docs/guide#models).
 6. **Turn on email.** Set one connection string:
@@ -4484,15 +4486,16 @@ Set `EMAIL_URL` before you invite people. Without it, invite a person only after
 
 ### The platform admin console
 
-Platform admins open `/admin`. On a self-hosted instance, a platform admin is a person listed in `KORTIX_PLATFORM_ADMIN_EMAILS`.
+Platform admins open `/admin`. On a self-hosted instance, a platform admin is a person listed in `KORTIX_PLATFORM_ADMIN_EMAILS`, or a user an admin added on **Admins** (`/admin/admins`). The config list matches a password, email-code or social sign-in only. **Admins** adds a user by user id, so it also makes a person who signs in with SSO an admin. Each SSO row names the account whose identity provider signs the user in. Any admin of a self-hosted instance adds and removes admins there. On Kortix Cloud only a super admin does. An admin cannot remove themselves, and a config admin is removed only from `KORTIX_PLATFORM_ADMIN_EMAILS`. The page also says who creates workspaces (`KORTIX_RESTRICT_ACCOUNT_CREATION`).
 
 | Page | Path | What it holds |
 |---|---|---|
 | Overview | `/admin` | Live instance numbers, refreshed every 15 seconds. |
 | Accounts | `/admin/accounts` | Every account. Filter, sort and inspect one. |
-| Workspaces | `/admin/projects` | Every workspace across every account, most active first, with its operator-managed feature flags. |
+| Workspaces | `/admin/workspaces` | Every workspace across every account, most active first, with its operator-managed feature flags. |
 | Analytics | `/admin/analytics` | Daily platform activity, by UTC day. |
 | Sandboxes | `/admin/sandboxes` | Where new sandboxes are placed, and the live fleet. |
+| Admins | `/admin/admins` | The instance's admins: the server config and the users added here, SSO users included. Add, remove, and see who creates workspaces. |
 | Git | `/admin/git` | The instance's managed GitHub identity. When `MANAGED_GIT_*` environment variables set it, the page is read-only. |
 | Maintenance | `/admin/utils` | System-wide notices and the full-lockdown switch. |
 

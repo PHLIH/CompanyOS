@@ -43,7 +43,7 @@ overrides:
   uuid@>=7.0.0 <11.1.1: 11.1.1
   uuid@>=13.0.0 <13.0.1: 13.0.1
   postcss@>=8.0.0 <8.5.23: 8.5.23
-  fast-xml-parser@>=5.0.0 <5.7.0: 5.7.2
+  fast-xml-parser@>=5.0.0 <5.12.1: 5.12.1
   '@xmldom/xmldom@>=0.0.0 <0.8.15': 0.8.15
   dompurify@>=3.0.0 <3.4.17: 3.4.17
   '@hono/node-server@>=1.0.0 <2.1.6': 2.1.6
@@ -69,7 +69,7 @@ overrides:
   yaml@>=1.0.0 <1.10.3: 1.10.3
   picomatch@>=4.0.0 <4.0.4: 4.0.4
   picomatch@>=3.0.0 <3.0.2: 3.0.2
-  tar@>=0.0.0 <7.5.21: 7.5.21
+  tar@>=0.0.0 <7.5.24: 7.5.24
   file-type@>=21.0.0 <21.3.1: 21.3.1
   minimatch@>=3.0.0 <3.1.4: 3.1.4
   minimatch@>=9.0.0 <9.0.7: 9.0.7
@@ -93,19 +93,22 @@ overrides:
   dir-compare>minimatch: workspace:@kortix/minimatch-compat@*
   filelist>minimatch: workspace:@kortix/minimatch-compat@*
   '@electron/asar>minimatch': workspace:@kortix/minimatch-compat@*
-  '@earendil-works/pi-coding-agent>minimatch': 11.0.1
-  '@electron/universal>minimatch': 11.0.1
-  '@expo/fingerprint>minimatch': 11.0.1
-  '@linaria/react>minimatch': 11.0.1
-  '@logtail/node>minimatch': 11.0.1
-  '@typescript-eslint/typescript-estree>minimatch': 11.0.1
-  '@wyw-in-js/shared>minimatch': 11.0.1
-  app-builder-lib>minimatch: 11.0.1
+  '@earendil-works/pi-coding-agent>minimatch': 11.0.10
+  '@electron/universal>minimatch': 11.0.10
+  '@expo/fingerprint>minimatch': 11.0.10
+  '@linaria/react>minimatch': 11.0.10
+  '@logtail/node>minimatch': 11.0.10
+  '@typescript-eslint/typescript-estree>minimatch': 11.0.10
+  '@wyw-in-js/shared>minimatch': 11.0.10
+  app-builder-lib>minimatch: 11.0.10
   '@electron/asar>glob': 14.0.6
   rimraf@2>glob: 14.0.6
   follow-redirects@>=1.0.0 <1.16.2: 1.16.2
   glob@>=9.0.0 <14.0.6: 14.0.6
   cross-spawn@>=7.0.0 <7.1.0: 7.1.0
+  ws@>=8.0.0 <8.23.0: 8.23.1
+  ws@>=7.0.0 <7.5.14: 7.5.14
+  terser@>=5.0.0 <5.51.3: 5.51.4
 
 patchedDependencies:
   '@electron/asar@3.4.1':
@@ -260,10 +263,10 @@ importers:
         version: 0.1.0-alpha.76
       '@composio/core':
         specifier: 0.17.0
-        version: 0.17.0(@aws-sdk/credential-provider-node@3.972.62)(@smithy/signature-v4@5.6.2)(ws@8.22.0)(zod@4.6.7)
+        version: 0.17.0(@aws-sdk/credential-provider-node@3.972.62)(@smithy/signature-v4@5.6.2)(ws@8.23.1)(zod@4.6.7)
       '@daytonaio/sdk':
         specifier: ^0.184.0
-        version: 0.184.0(ws@8.22.0)
+        version: 0.184.0(ws@8.23.1)
       '@hono/zod-openapi':
         specifier: 1.6.2
         version: 1.6.2(hono@4.13.18)(zod@4.6.7)
@@ -358,8 +361,8 @@ importers:
         specifier: ^14.0.0
         version: 14.25.0
       tar:
-        specifier: 7.5.21
-        version: 7.5.21
+        specifier: 8.0.5
+        version: 8.0.5
       yaml:
         specifier: ^2.8.2
         version: 2.9.1
@@ -451,8 +454,8 @@ importers:
         specifier: 1.9.0
         version: 1.9.0
       tar:
-        specifier: 7.5.21
-        version: 7.5.21
+        specifier: 8.0.5
+        version: 8.0.5
       yaml:
         specifier: ^2.8.2
         version: 2.9.1
@@ -522,8 +525,8 @@ importers:
         specifier: 3.6.2
         version: 3.6.2
       tar:
-        specifier: ^7.5.22
-        version: 7.5.22
+        specifier: 8.0.5
+        version: 8.0.5
       typebox:
         specifier: 1.3.27
         version: 1.3.27
@@ -958,7 +961,7 @@ importers:
         version: 0.5.11
       '@opentui/react':
         specifier: 0.5.11
-        version: 0.5.11(react-devtools-core@7.0.1)(react@19.3.0)(typescript@5.9.3)(web-tree-sitter@0.25.10)(ws@8.22.0)
+        version: 0.5.11(react-devtools-core@7.0.1)(react@19.3.0)(typescript@5.9.3)(web-tree-sitter@0.25.10)(ws@8.23.1)
       '@tanstack/react-query':
         specifier: ^5.75.2
         version: 5.103.0(react@19.3.0)
@@ -1304,7 +1307,7 @@ importers:
         version: 1.447.12(@types/react@19.2.18)(react@19.3.0)
       pptx-react-viewer:
         specifier: ^1.15.0
-        version: 1.25.5(fast-xml-parser@5.11.2)(framer-motion@12.43.0)(i18next@26.4.2)(jspdf@4.2.1)(jszip@3.10.2)(lucide-react@1.61.0)(react-dom@19.3.0)(react-i18next@17.0.14)(react-icons@5.7.0)(react@19.3.0)
+        version: 1.25.5(fast-xml-parser@5.12.1)(framer-motion@12.43.0)(i18next@26.4.2)(jspdf@4.2.1)(jszip@3.10.2)(lucide-react@1.61.0)(react-dom@19.3.0)(react-i18next@17.0.14)(react-icons@5.7.0)(react@19.3.0)
       react:
         specifier: ^19.2.0
         version: 19.3.0
@@ -1670,8 +1673,8 @@ importers:
         specifier: ^4.13.18
         version: 4.13.18
       ws:
-        specifier: ^8.18.0
-        version: 8.21.3
+        specifier: 8.23.1
+        version: 8.23.1
     devDependencies:
       '@types/bun':
         specifier: ^1.3.9
@@ -1813,8 +1816,8 @@ importers:
   packages/minimatch-compat:
     dependencies:
       minimatch:
-        specifier: 11.0.1
-        version: 11.0.1
+        specifier: 11.0.10
+        version: 11.0.10
       picomatch:
         specifier: 4.0.7
         version: 4.0.7
@@ -2126,7 +2129,7 @@ importers:
         version: 1.17.1
       pptx-react-viewer:
         specifier: ^1.15.0
-        version: 1.25.5(fast-xml-parser@5.11.2)(framer-motion@12.43.0)(i18next@26.4.2)(jspdf@4.2.1)(jszip@3.10.2)(lucide-react@1.61.0)(react-dom@19.3.0)(react-i18next@17.0.14)(react-icons@5.7.0)(react@19.3.0)
+        version: 1.25.5(fast-xml-parser@5.12.1)(framer-motion@12.43.0)(i18next@26.4.2)(jspdf@4.2.1)(jszip@3.10.2)(lucide-react@1.61.0)(react-dom@19.3.0)(react-i18next@17.0.14)(react-icons@5.7.0)(react@19.3.0)
       react-day-picker:
         specifier: ^8.10.1
         version: 8.10.2(date-fns@3.6.0)(react@19.3.0)
@@ -2193,6 +2196,9 @@ importers:
       use-intl:
         specifier: ^4.13.4
         version: 4.14.5(react@19.3.0)
+      voice-glow:
+        specifier: 0.5.0
+        version: 0.5.0(react-dom@19.3.0)(react@19.3.0)
       yaml:
         specifier: ^2.8.2
         version: 2.9.1
@@ -5281,7 +5287,7 @@ packages:
     resolution: {integrity: sha512-MXC5JGRVdiQ4EgLricy9o/mqBa1+1T7wHFZ6Q4ZJkrjzZqOMvxTgy21Zlb5J/1oGkB2bg9UDzpH8PkXCp/D4zA==}
     dev: false
 
-  /@composio/core@0.17.0(@aws-sdk/credential-provider-node@3.972.62)(@smithy/signature-v4@5.6.2)(ws@8.22.0)(zod@4.6.7):
+  /@composio/core@0.17.0(@aws-sdk/credential-provider-node@3.972.62)(@smithy/signature-v4@5.6.2)(ws@8.23.1)(zod@4.6.7):
     resolution: {integrity: sha512-HJzpKWgise3piltWorEHt07nrjUR3gPZnBmrFgnJXx5+6AiKn79YGBYLytdtuMscElLt/7pHOIxfcaYpiGkJ7A==}
     peerDependencies:
       zod: 4.6.7
@@ -5290,7 +5296,7 @@ packages:
       '@composio/json-schema-to-zod': 0.3.0(zod@4.6.7)
       '@types/json-schema': 7.0.15
       is-fs-case-sensitive: 2.0.0
-      openai: 7.15.0(@aws-sdk/credential-provider-node@3.972.62)(@smithy/signature-v4@5.6.2)(ws@8.22.0)(zod@4.6.7)
+      openai: 7.15.0(@aws-sdk/credential-provider-node@3.972.62)(@smithy/signature-v4@5.6.2)(ws@8.23.1)(zod@4.6.7)
       picocolors: 1.1.1
       pusher-js: 8.6.0
       semver: 7.8.5
@@ -5362,7 +5368,7 @@ packages:
       - supports-color
     dev: false
 
-  /@daytonaio/sdk@0.184.0(ws@8.22.0):
+  /@daytonaio/sdk@0.184.0(ws@8.23.1):
     resolution: {integrity: sha512-9dIzN1keoS10DVVXoI1f1WEz/FeJc0iTIv2z21Yg844j2gdCclsvQJVhV3rUHRxinRLSuyr312PIb9/xZEglDg==}
     deprecated: 'Moved to @daytona/sdk, same API, no breaking changes. Please update: npm uninstall @daytonaio/sdk && npm i @daytona/sdk'
     dependencies:
@@ -5385,10 +5391,10 @@ packages:
       expand-tilde: 2.0.2
       fast-glob: 3.3.3
       form-data: 4.0.6
-      isomorphic-ws: 5.0.0(ws@8.22.0)
+      isomorphic-ws: 5.0.0(ws@8.23.1)
       pathe: 2.0.3
       shell-quote: 1.11.0
-      tar: 7.5.21
+      tar: 7.5.24
     transitivePeerDependencies:
       - debug
       - supports-color
@@ -5525,7 +5531,7 @@ packages:
       hosted-git-info: 9.0.3
       ignore: 7.0.8
       jiti: 2.7.0
-      minimatch: 11.0.1
+      minimatch: 11.0.10
       proper-lockfile: 4.1.2
       quickjs-wasi: 3.6.2
       semver: 7.8.5
@@ -5683,7 +5689,7 @@ packages:
       debug: 4.4.3
       dir-compare: 4.2.0
       fs-extra: 11.4.0
-      minimatch: 11.0.1
+      minimatch: 11.0.10
       plist: 3.1.1
     transitivePeerDependencies:
       - supports-color
@@ -6808,7 +6814,7 @@ packages:
       '@expo/router-server': 58.0.21(@expo/metro-runtime@58.0.17)(expo-constants@58.0.14)(expo-font@58.0.11)(expo-router@58.0.29)(expo-server@58.0.6)(expo@58.0.22)(react-dom@19.3.0)(react@19.3.0)
       '@expo/schema-utils': 58.0.3
       '@expo/spawn-async': 1.8.0
-      '@expo/ws-tunnel': 2.0.1(ws@8.22.0)
+      '@expo/ws-tunnel': 2.0.1(ws@8.23.1)
       '@expo/xcpretty': 4.4.7
       '@react-native/asset-utils': 0.88.1
       '@react-native/dev-middleware': 0.88.1
@@ -6849,7 +6855,7 @@ packages:
       terminal-link: 2.1.1
       toqr: 0.1.1
       wrap-ansi: 7.0.0
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - '@expo/dom-webview'
       - '@expo/metro-runtime'
@@ -6968,7 +6974,7 @@ packages:
       getenv: 2.0.0
       glob: 14.0.6
       ignore: 5.3.2
-      minimatch: 11.0.1
+      minimatch: 11.0.10
       resolve-from: 5.0.0
       semver: 7.8.5
     transitivePeerDependencies:
@@ -7293,12 +7299,12 @@ packages:
       react-native-worklets: 0.13.0(@babel/core@7.29.7)(@react-native/metro-config@0.88.0)(react-native@0.88.1)(react@19.3.0)
       sf-symbols-typescript: 2.2.0
 
-  /@expo/ws-tunnel@2.0.1(ws@8.22.0):
+  /@expo/ws-tunnel@2.0.1(ws@8.23.1):
     resolution: {integrity: sha512-mljsRffbOHzmSimYQbQu9h9NR3alwCCwEEouRGFL4QRTt8dNvsNtKEPa/5jHmtDLDtsh4xXsWKwzjN9BTpeXHQ==}
     peerDependencies:
-      ws: ^8.0.0
+      ws: 8.23.1
     dependencies:
-      ws: 8.22.0
+      ws: 8.23.1
 
   /@expo/xcpretty@4.4.7:
     resolution: {integrity: sha512-EbxYllZ7/ozONVZd425cm4XnolfW+AmSFT5aP7Jdno6oc3WrYQcHz2CO20z/2rwWwYgztmV2PXvYH+BQ8YFjqg==}
@@ -7457,7 +7463,7 @@ packages:
       google-auth-library: 10.9.1
       p-retry: 4.6.2
       protobufjs: 7.6.5
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -7834,9 +7840,6 @@ packages:
     dependencies:
       minipass: 7.1.3
 
-  /@isaacs/nonrecursive-glob-match@1.0.3:
-    resolution: {integrity: sha512-SI7kyKHq4XXDRozw+r9GlRZkia1ZkFrpLW98r2IC2Bpr8YkFGE3fvjzmxCG0x78A++69HmDNrDvSMYBZmHGpKA==}
-
   /@isaacs/nonrecursive-glob-match@1.1.0:
     resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
 
@@ -8105,7 +8108,7 @@ packages:
       '@linaria/core': 6.3.0
       '@wyw-in-js/processor-utils': 0.6.0
       '@wyw-in-js/shared': 0.6.0
-      minimatch: 11.0.1
+      minimatch: 11.0.10
       react: 19.3.0
       react-html-attributes: 1.4.6
       resolve: 1.22.12
@@ -8142,7 +8145,7 @@ packages:
       '@logtail/types': 0.5.8
       '@msgpack/msgpack': 2.8.0
       '@types/stack-trace': 0.0.33
-      minimatch: 11.0.1
+      minimatch: 11.0.10
       stack-trace: 0.0.10
     dev: false
 
@@ -8203,7 +8206,7 @@ packages:
       node-fetch: 2.7.0
       nopt: 8.1.0
       semver: 7.8.5
-      tar: 7.5.21
+      tar: 7.5.24
     transitivePeerDependencies:
       - encoding
       - supports-color
@@ -8559,14 +8562,6 @@ packages:
   /@noble/hashes@2.4.0:
     resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
     engines: {node: '>= 20.19.0'}
-    dev: false
-
-  /@nodable/entities@2.2.0:
-    resolution: {integrity: sha512-9uGyhaQavEUMC8AIddIjau4NsnsXhou+j5sBAGojCM1oxmQpVKTWR/9JxABD6UAv12vpIms55fPZKFQEhG6uBg==}
-    dev: false
-
-  /@nodable/entities@3.0.0:
-    resolution: {integrity: sha512-8L9xFeTYKhm49xfIypoe2W5wV1m/3Z58kT+7kR9A8OyFxcPduI4VmxaUMQyKYrRjUoLLSXv6EKKID5Tvj9cUVw==}
     dev: false
 
   /@nodable/entities@3.1.0:
@@ -9279,18 +9274,18 @@ packages:
       - typescript
     dev: false
 
-  /@opentui/react@0.5.11(react-devtools-core@7.0.1)(react@19.3.0)(typescript@5.9.3)(web-tree-sitter@0.25.10)(ws@8.22.0):
+  /@opentui/react@0.5.11(react-devtools-core@7.0.1)(react@19.3.0)(typescript@5.9.3)(web-tree-sitter@0.25.10)(ws@8.23.1):
     resolution: {integrity: sha512-ACH6Kpl3/O1zdNL0sZtzrnxfw0+auJu4eefIbPTAPuNEessyuhd2xvV4agrdWRJCeogywS7er5k7uS/8YRWnZg==}
     peerDependencies:
       react: '>=19.2.0'
       react-devtools-core: ^7.0.1
-      ws: ^8.18.0
+      ws: 8.23.1
     dependencies:
       '@opentui/core': 0.5.11(typescript@5.9.3)(web-tree-sitter@0.25.10)
       react: 19.3.0
       react-devtools-core: 7.0.1
       react-reconciler: 0.33.0(react@19.3.0)
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - typescript
       - web-tree-sitter
@@ -11044,7 +11039,7 @@ packages:
       nullthrows: 1.1.1
       open: 8.4.2
       serve-static: 1.16.3
-      ws: 7.5.13
+      ws: 7.5.14
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -15428,7 +15423,7 @@ packages:
       '@typescript-eslint/types': 8.70.0
       '@typescript-eslint/visitor-keys': 8.70.0
       debug: 4.4.3
-      minimatch: 11.0.1
+      minimatch: 11.0.10
       semver: 7.8.5
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -16017,7 +16012,7 @@ packages:
     engines: {node: '>= 20'}
     peerDependencies:
       '@aws-sdk/credential-provider-web-identity': '*'
-      ws: '>=8'
+      ws: 8.23.1
     peerDependenciesMeta:
       '@aws-sdk/credential-provider-web-identity':
         optional: true
@@ -16478,7 +16473,7 @@ packages:
     dependencies:
       debug: 4.4.3
       find-up: 5.0.0
-      minimatch: 11.0.1
+      minimatch: 11.0.10
     transitivePeerDependencies:
       - supports-color
     dev: false
@@ -16972,13 +16967,13 @@ packages:
       js-yaml: 4.3.2
       json5: 2.2.3
       lazy-val: 1.0.5
-      minimatch: 11.0.1
+      minimatch: 11.0.10
       pkijs: 3.4.3
       plist: 3.1.0
       proper-lockfile: 4.1.2
       resedit: 1.7.2
       semver: 7.7.4
-      tar: 7.5.21
+      tar: 7.5.24
       temp-file: 3.4.0
       tiny-async-pool: 1.3.0
       unzipper: 0.12.5
@@ -17724,7 +17719,7 @@ packages:
       dompurify: 3.4.17
       dotenv: 17.4.2
       epub-gen-memory: 1.1.2
-      fast-xml-parser: 5.11.1
+      fast-xml-parser: 5.12.1
       get-tsconfig: 4.14.3
       github-slugger: 2.0.0
       gray-matter: 4.0.3
@@ -18590,7 +18585,7 @@ packages:
       esbuild: 0.28.1
       prettier: 3.9.7
       react: 19.3.0
-      ws: 8.21.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -21418,45 +21413,23 @@ packages:
     dependencies:
       fast-string-width: 3.0.2
 
-  /fast-xml-builder@1.3.1:
-    resolution: {integrity: sha512-pIM/1n3ntFXKYrUZwW7QCK0gAW7XY+wzj1YMIV3tLDvPj/V+zTGJK5e3/4WJfwj0qWw2ElNXiTixda/R+3YSug==}
+  /fast-xml-builder@1.3.2:
+    resolution: {integrity: sha512-OX91VSlShLPDgRZV7tk/YQ4l8tT75QziF5Ixg8g4PFbCVPjuTWwN+yQfAxLJ0dufJpprdOd6HlM74Jhd39TcBQ==}
     dependencies:
       path-expression-matcher: 1.6.2
       xml-naming: 0.3.0
     dev: false
 
-  /fast-xml-parser@5.11.1:
-    resolution: {integrity: sha512-TBw6K/fxoQGGjCmZDw9w/ZwP3uDcnTM4YH/g+PFRWr8sbe5idXtxNN6vITh4+1ruCZaho6uBFurElsA7F0zzgw==}
-    hasBin: true
-    dependencies:
-      '@nodable/entities': 3.0.0
-      fast-xml-builder: 1.3.1
-      is-unsafe: 2.0.2
-      path-expression-matcher: 1.6.2
-      strnum: 2.4.2
-      xml-naming: 0.3.0
-    dev: false
-
-  /fast-xml-parser@5.11.2:
-    resolution: {integrity: sha512-R9iDuNrQYeQut46cn2r2wHKn4HYzVDvDm5J1wW+koZewykv0yuO2HChTYeZtrULyHIDM9cj9TUXloCsueCQUog==}
+  /fast-xml-parser@5.12.1:
+    resolution: {integrity: sha512-wR8dO/fx+z8C5exuem1e7BKOWvjsuzvjS/tvA/Xu3Z1zQqJGcXrPzXbcAiaMgp2KjreEROcTkmnnisrcmJ2hYQ==}
     hasBin: true
     dependencies:
       '@nodable/entities': 3.1.0
-      fast-xml-builder: 1.3.1
-      is-unsafe: 2.0.2
+      fast-xml-builder: 1.3.2
+      is-unsafe: 2.0.3
       path-expression-matcher: 1.6.2
       strnum: 2.5.1
       xml-naming: 0.3.0
-    dev: false
-
-  /fast-xml-parser@5.7.2:
-    resolution: {integrity: sha512-P7oW7tLbYnhOLQk/Gv7cZgzgMPP/XN03K02/Jy6Y/NHzyIAIpxuZIM/YqAkfiXFPxA2CTm7NtCijK9EDu09u2w==}
-    hasBin: true
-    dependencies:
-      '@nodable/entities': 2.2.0
-      fast-xml-builder: 1.3.1
-      path-expression-matcher: 1.6.2
-      strnum: 2.4.2
     dev: false
 
   /fastdom@1.0.12:
@@ -22275,7 +22248,7 @@ packages:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.21.3
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -23194,8 +23167,8 @@ packages:
     dependencies:
       which-typed-array: 1.1.22
 
-  /is-unsafe@2.0.2:
-    resolution: {integrity: sha512-HgbIHPBH0KHHCcjLfGsCvhtPTVxjaAZlXjwdz7/GQC40SjSe4sfQsar8J5VFo8JOSbarkpV0OLG95bbaNd9aAQ==}
+  /is-unsafe@2.0.3:
+    resolution: {integrity: sha512-ZBllczCCO267vgdFb6Tq3pv+LhHaCiGMdr+ZsuL+OopruAg7S+3ZDs1vD0RPC0uSrkjzbraxaGjtX1YBxjPeFQ==}
     dev: false
 
   /is-weakmap@2.0.2:
@@ -23257,12 +23230,12 @@ packages:
     engines: {node: '>=20'}
     dev: true
 
-  /isomorphic-ws@5.0.0(ws@8.22.0):
+  /isomorphic-ws@5.0.0(ws@8.23.1):
     resolution: {integrity: sha512-muId7Zzn9ywDsyXgTIafTry2sV3nySZeUDe6YedVd1Hvuuep5AsIlqK+XefWpYTyJG5e503F2xIuT2lcU6rCSw==}
     peerDependencies:
-      ws: '*'
+      ws: 8.23.1
     dependencies:
-      ws: 8.22.0
+      ws: 8.23.1
     dev: false
 
   /isomorphic.js@0.2.5:
@@ -24717,7 +24690,7 @@ packages:
     engines: {node: ^22.13.0 || ^24.3.0 || >= 26.0.0}
     dependencies:
       flow-enums-runtime: 0.0.6
-      terser: 5.51.2
+      terser: 5.51.4
 
   /metro-resolver@0.87.1:
     resolution: {integrity: sha512-FXH/brY69wT6sPxaSW8BhMmDGD/6irmBr/cL4rUi+VWwqR3pbvdcfUOfyjcHucgQ7pe5IW3xJY21eHKLVKNumQ==}
@@ -24837,7 +24810,7 @@ packages:
       serialize-error: 2.1.0
       source-map: 0.5.7
       throat: 5.0.0
-      ws: 7.5.13
+      ws: 7.5.14
       yargs: 17.7.3
     transitivePeerDependencies:
       - bufferutil
@@ -25287,13 +25260,6 @@ packages:
     resolution: {integrity: sha512-z0yWI+4FDrrweS8Zmt4Ej5HdJmky15+L2e6Wgn3+iK5fWzb6T3fhNFq2+MeTRb064c6Wr4N/wv0DzQTjNzHNGQ==}
     engines: {node: '>=10'}
 
-  /minimatch@11.0.1:
-    resolution: {integrity: sha512-t+Vn6DX4wPCxS23y03C0uhF7S1jpi1GfqPrnlEipCJaA2ykiNbMkVlDutZtmvLfRcUN6R8AYVlzTsQrT4RZoLQ==}
-    engines: {node: 18 || 20 || >=22}
-    dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.0.3
-      brace-expansion: 5.0.12
-
   /minimatch@11.0.10:
     resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
     engines: {node: 20 || >=22}
@@ -25363,7 +25329,7 @@ packages:
       jest-worker: 27.5.1
       postcss: 8.5.23
       schema-utils: 4.8.1(webpack@5.112.0)
-      terser: 5.51.2
+      terser: 5.51.4
       webpack: 5.112.0(postcss@8.5.23)
     dev: false
 
@@ -25761,7 +25727,7 @@ packages:
       nopt: 9.0.0
       proc-log: 6.1.0
       semver: 7.8.5
-      tar: 7.5.21
+      tar: 7.5.24
       tinyglobby: 0.2.17
       undici: 6.29.1
       which: 6.0.1
@@ -26042,7 +26008,7 @@ packages:
       is-docker: 2.2.1
       is-wsl: 2.2.0
 
-  /openai@7.15.0(@aws-sdk/credential-provider-node@3.972.62)(@smithy/signature-v4@5.6.2)(ws@8.22.0)(zod@4.6.7):
+  /openai@7.15.0(@aws-sdk/credential-provider-node@3.972.62)(@smithy/signature-v4@5.6.2)(ws@8.23.1)(zod@4.6.7):
     resolution: {integrity: sha512-2DIwesnPSduw68MFx7nAdgvshrgvS8WOan5W8+tgUMlAy/tY+Q41g80Pa+w/v64rHA6rtn+dketa8QvMVxU96w==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
@@ -26050,7 +26016,7 @@ packages:
       '@smithy/hash-node': '>=4.3.0 <5'
       '@smithy/signature-v4': '>=5.4.0 <6'
       undici: 6.29.1
-      ws: ^8.21.0
+      ws: 8.23.1
       zod: 4.6.7
     peerDependenciesMeta:
       '@aws-sdk/credential-provider-node':
@@ -26068,7 +26034,7 @@ packages:
     dependencies:
       '@aws-sdk/credential-provider-node': 3.972.62
       '@smithy/signature-v4': 5.6.2
-      ws: 8.22.0
+      ws: 8.23.1
       zod: 4.6.7
     dev: false
 
@@ -26080,7 +26046,7 @@ packages:
       '@smithy/hash-node': '>=4.3.0 <5'
       '@smithy/signature-v4': '>=5.4.0 <6'
       undici: 6.29.1
-      ws: ^8.21.0
+      ws: 8.23.1
       zod: 4.6.7
     peerDependenciesMeta:
       '@aws-sdk/credential-provider-node':
@@ -26104,7 +26070,7 @@ packages:
     resolution: {integrity: sha512-zpnod1EYNkMP3xg18bhMknvzdaxz5ePUyHakO/7zwEIq/Y8T0SsliS9a+YXCWQCvn+5LfE//UtDVoUULcKdVAQ==}
     dependencies:
       '@types/json-schema': 7.0.15
-      fast-xml-parser: 5.7.2
+      fast-xml-parser: 5.12.1
       json-pointer: 0.6.2
     dev: false
 
@@ -26892,10 +26858,10 @@ packages:
     engines: {node: '>=20'}
     dev: true
 
-  /pptx-react-viewer@1.25.5(fast-xml-parser@5.11.2)(framer-motion@12.43.0)(i18next@26.4.2)(jspdf@4.2.1)(jszip@3.10.2)(lucide-react@1.61.0)(react-dom@19.3.0)(react-i18next@17.0.14)(react-icons@5.7.0)(react@19.3.0):
+  /pptx-react-viewer@1.25.5(fast-xml-parser@5.12.1)(framer-motion@12.43.0)(i18next@26.4.2)(jspdf@4.2.1)(jszip@3.10.2)(lucide-react@1.61.0)(react-dom@19.3.0)(react-i18next@17.0.14)(react-icons@5.7.0)(react@19.3.0):
     resolution: {integrity: sha512-IZCohWVwcYlxQ3qD351lFs8QdpY2CQvMwwiy4eiBzek2svVh31XXSxNsvfyYP/6oY/UNhQdqpZvPb+d0JIMbvw==}
     peerDependencies:
-      fast-xml-parser: ^5.10.1
+      fast-xml-parser: 5.12.1
       framer-motion: ^12.42.2
       i18next: ^26.3.6
       jspdf: ^4.2.1
@@ -26908,7 +26874,7 @@ packages:
     dependencies:
       clsx: 2.1.1
       dompurify: 3.4.17
-      fast-xml-parser: 5.11.2
+      fast-xml-parser: 5.12.1
       framer-motion: 12.43.0(react-dom@19.3.0)(react@19.3.0)
       html2canvas-pro: 2.4.3
       i18next: 26.4.2(typescript@5.9.3)
@@ -27431,7 +27397,7 @@ packages:
     resolution: {integrity: sha512-ePrwPfxAnB+7hgnEr8vpKxL9cmnp7F322t8oqcPshbIQQhDKgFDW4tjhF2wjVbdXF9O/nyuy3sQWd9JGpiLPvA==}
     dependencies:
       shell-quote: 1.11.0
-      ws: 7.5.13
+      ws: 7.5.14
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -27440,7 +27406,7 @@ packages:
     resolution: {integrity: sha512-C3yNvRHaizlpiASzy7b9vbnBGLrhvdhl1CbdU6EnZgxPNbai60szdLtl+VL76UNOt5bOoVTOz5rNWZxgGt+Gsw==}
     dependencies:
       shell-quote: 1.11.0
-      ws: 7.5.13
+      ws: 7.5.14
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -27911,7 +27877,7 @@ packages:
       stacktrace-parser: 0.1.11
       tinyglobby: 0.2.17
       whatwg-fetch: 3.6.20
-      ws: 7.5.13
+      ws: 7.5.14
       yargs: 17.7.3
     transitivePeerDependencies:
       - '@babel/core'
@@ -29846,12 +29812,6 @@ packages:
       qs: 6.16.1
     dev: false
 
-  /strnum@2.4.2:
-    resolution: {integrity: sha512-rDG3Ah4TV0k1hWvLSzkZtMmLN9+eS+h3knq4MP6A42Y3Yh5qGNnOUs1jJkoSr8FG5dsL28c7KgkIBzSEykqtuw==}
-    dependencies:
-      anynum: 1.0.1
-    dev: false
-
   /strnum@2.5.1:
     resolution: {integrity: sha512-UM4nTLWzQiDBseVxUGxN0wJzIk0UU89Qi7pKXz9qISo+lhviJikTuikBsK/oFRlpvYHvSdz0TVoLyQ+sEpYwxA==}
     dependencies:
@@ -30154,8 +30114,8 @@ packages:
       readable-stream: 3.6.2
     dev: false
 
-  /tar@7.5.21:
-    resolution: {integrity: sha512-XdhtCvlMywwxpCW8YEq3lOXBJpUPTR2OHHcwLPO3HwsJqOHa2Ok/oJ7ruGzp+JrKoRPVCzJwAdEjqLW/vNRPHA==}
+  /tar@7.5.24:
+    resolution: {integrity: sha512-to/OxuCk5DeVONcjjODT7aeoRq5NIPPlfPc0tNML+wLlnf6u5BcJz97Uukv3pT3jzorkFhUevylkAiBr+ZmV2w==}
     engines: {node: '>=18'}
     dependencies:
       '@isaacs/fs-minipass': 4.0.1
@@ -30164,15 +30124,9 @@ packages:
       minizlib: 3.1.0
       yallist: 5.0.0
 
-  /tar@7.5.22:
-    resolution: {integrity: sha512-MFO/QzvtAOmJbkhOaCTvbGcFN9L9b+JunIsDwaKljSOdcLMea3NJ1k9Usz/rjdfSXTq4dfzfeS7W4p4YOAAHeA==}
-    engines: {node: '>=18'}
-    dependencies:
-      '@isaacs/fs-minipass': 4.0.1
-      chownr: 3.0.0
-      minipass: 7.1.3
-      minizlib: 3.1.0
-      yallist: 5.0.0
+  /tar@8.0.5:
+    resolution: {integrity: sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w==}
+    engines: {node: '>=22'}
     dev: false
 
   /temp-file@3.4.0:
@@ -30197,8 +30151,8 @@ packages:
       ansi-escapes: 4.3.2
       supports-hyperlinks: 2.3.0
 
-  /terser@5.51.2:
-    resolution: {integrity: sha512-bWnjSNscmuI+GJze6ZupnHP8G/cTcsJF+bXCeQknk2SHQsgbNJnLrqiH9jZ2W4STPVXH2mDKKRX3iwPhc9Cn/Q==}
+  /terser@5.51.4:
+    resolution: {integrity: sha512-VPi1CkDvCWLGUVIToctNBG+NdHbSXwOPjHJnQ3pdB0XknaldnI76wSkAFOGxV2ZdkzOP5d6gpQ5c58XvDghRvw==}
     engines: {node: '>=10'}
     hasBin: true
     dependencies:
@@ -31182,7 +31136,7 @@ packages:
       sass-embedded: ^1.70.0
       stylus: '>=0.54.8'
       sugarss: ^5.0.0
-      terser: ^5.16.0
+      terser: 5.51.4
       tsx: ^4.8.1
       yaml: ^2.4.2
     peerDependenciesMeta:
@@ -31233,7 +31187,7 @@ packages:
       sass-embedded: ^1.70.0
       stylus: '>=0.54.8'
       sugarss: ^5.0.0
-      terser: ^5.16.0
+      terser: 5.51.4
       tsx: ^4.8.1
       yaml: ^2.4.2
     peerDependenciesMeta:
@@ -31287,7 +31241,7 @@ packages:
       sass-embedded: ^1.70.0
       stylus: '>=0.54.8'
       sugarss: ^5.0.0
-      terser: ^5.16.0
+      terser: 5.51.4
       tsx: ^4.8.1
       yaml: ^2.4.2
     peerDependenciesMeta:
@@ -31407,6 +31361,16 @@ packages:
 
   /vlq@1.0.1:
     resolution: {integrity: sha512-gQpnTgkubC6hQgdIcRdYGDSDc+SaujOdyesZQMv6JlfQee/9Mp0Qhnys6WxDWvQnL5WZdT7o2Ul187aSt0Rq+w==}
+
+  /voice-glow@0.5.0(react-dom@19.3.0)(react@19.3.0):
+    resolution: {integrity: sha512-ADmrdAhsBUDJKSo8+ng0F9zo3OzjDOS7+oEajjG26X/SYzYMLAw2lprVIeaUXFIHSvkkn9ehEF3VDVnRKTCPOw==}
+    peerDependencies:
+      react: '>=18.0.0'
+      react-dom: '>=18.0.0'
+    dependencies:
+      react: 19.3.0
+      react-dom: 19.3.0(react@19.3.0)
+    dev: false
 
   /void-elements@3.1.0:
     resolution: {integrity: sha512-Dhxzh5HZuiHQhbvTW9AMetFfBHDMYpo23Uo9btPXgdYP+3T5S+p+jgNy7spra+veYhBP2dCSgxR/i2Y02h5/6w==}
@@ -31881,8 +31845,8 @@ packages:
       signal-exit: 4.1.0
     dev: false
 
-  /ws@7.5.13:
-    resolution: {integrity: sha512-rsKI6xDBFVf4r/x8XyChGK04QR/XHroxs/jUcoWvtEZM8TPU/X/uIY9B1CsSzYws9ZJb/6bbBu7dPhFW00CAoA==}
+  /ws@7.5.14:
+    resolution: {integrity: sha512-u9Oi2nQ8SZnTUAf6spLLKF5TyqoG3Nbbrd4ai6Sjo4P24bycDewhQqtNMIg4bFpnpH/TD4qk4IuAVhT0HIIqug==}
     engines: {node: '>=8.3.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -31893,32 +31857,8 @@ packages:
       utf-8-validate:
         optional: true
 
-  /ws@8.21.0:
-    resolution: {integrity: sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
-  /ws@8.21.3:
-    resolution: {integrity: sha512-201TZ/kPWxoPr/OKWjquZR1SWKXcvxdH+e1xrx89b3YbmzLMFCLfnaG1HFIgWzJOEWZ7MvpK++odZufgYR50Rw==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
-  /ws@8.22.0:
-    resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
+  /ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -32015,7 +31955,7 @@ packages:
       y-protocols: 1.0.7(yjs@13.6.33)
       yjs: 13.6.33
     optionalDependencies:
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - supports-color

@@ -43,3 +43,5 @@ export {
   localizedAppCopy,
 } from './app-shared';
 export { isKortixAppUrl } from './kortix-app-url';
+// The web viewer's bar and address pill: the open App's title bar is built from them.
+export { ADDRESS_PILL_CLASS, SESSION_BAR_CLASS } from '../internal/layout/panel-chrome';

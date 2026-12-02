@@ -1672,7 +1672,17 @@ const catalog = {
       "use": "Use",
       "noOneMatches": "No one matches",
       "drive": "Drive",
-      "driveSearchFailed": "Could not search Drive."
+      "driveSearchFailed": "Could not search Drive.",
+      "catFiles": "Files",
+      "catSkills": "Skills",
+      "catSessions": "Sessions",
+      "catAgents": "Agents",
+      "catPeople": "People",
+      "catArtifacts": "Artifacts",
+      "catApps": "Apps",
+      "uploadFiles": "Upload files",
+      "attachOrMention": "Attach or mention",
+      "catReview": "Review"
     },
     "history": {
       "restoreTitle": "Some earlier content could not be restored",
@@ -1852,8 +1862,8 @@ const catalog = {
     "startingSession": "Starting session…",
     "sessionStarted": "Session started",
     "failedToStartSession": "Failed to start session",
-    "hintSkills": "Type / for skills, commands, and files",
-    "hintMentions": "Type @ to mention files and agents",
+    "hintSkills": "Type @ to add files, skills, artifacts and apps",
+    "hintMentions": "Type @ to mention people, agents, sessions and change requests",
     "hintWorkspaceFile": "Ask about any file in your workspace",
     "hintCommandPalette": "Press {modifier}K to open the command palette",
     "hintSwitchAgents": "Press Tab to switch agents",
@@ -2513,7 +2523,8 @@ const catalog = {
     },
     "art": {
       "workspace": "Your Kortix workspace",
-      "shared": "Shared agents, skills and memory"
+      "shared": "Shared agents, skills and memory",
+      "changeRequest": "change request"
     }
   },
   "firstChat": {
@@ -4352,7 +4363,7 @@ const catalog = {
       "text7179ea0035fc": "Clear filters",
       "text7188838c37b5": "Currently",
       "text71bf03ad1f6b": "Select a branch",
-      "text71c0873a1cc2": "Which secrets reach this session. The default is the agent’s grant — everything its kortix.yaml allows — and narrowing it here only ever takes access away.",
+      "text71c0873a1cc2": "The secrets this session can read. By default, everything the agent’s kortix.yaml allows. Narrowing the list only removes access.",
       "text71ea14bcd4ab": "Could not reset routing",
       "text72298eb4f45a": "Finish setting up billing",
       "text7251cfc3ceab": "Private key PEM",
@@ -7343,6 +7354,7 @@ const catalog = {
     "addMcpFailed": "Could not add the MCP server",
     "install": "Install",
     "installNamed": "Install {name}",
+    "selectNamed": "Select {name}",
     "added": "Added",
     "installedIn": "Installed in {project}",
     "installedHere": "Installed",

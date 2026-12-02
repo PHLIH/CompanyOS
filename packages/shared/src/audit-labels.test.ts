@@ -310,3 +310,11 @@ test('service-account secret provisioning labels its route, alias and event', ()
   }
   expect(auditLabelForAction('iam.service_account.create_secret')?.title).toBe('Created service account in project secret');
 });
+
+test('channel health reads have one label across workspace route names', () => {
+  for (const path of ['/v1/projects/:workspaceId/channels/health', '/v1/workspaces/:workspaceId/channels/health']) {
+    expect(auditLabelForRoute('GET', path)).toMatchObject({
+      action: 'channel.health.read', title: 'Checked channel health',
+    });
+  }
+});

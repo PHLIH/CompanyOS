@@ -2259,7 +2259,17 @@
       "use": "Use",
       "noOneMatches": "No one matches",
       "drive": "Drive",
-      "driveSearchFailed": "Could not search Drive."
+      "driveSearchFailed": "Could not search Drive.",
+      "catFiles": "Files",
+      "catSkills": "Skills",
+      "catSessions": "Sessions",
+      "catAgents": "Agents",
+      "catPeople": "People",
+      "catArtifacts": "Artifacts",
+      "catApps": "Apps",
+      "uploadFiles": "Upload files",
+      "attachOrMention": "Attach or mention",
+      "catReview": "Review"
     },
     "history": {
       "restoreTitle": "Some earlier content could not be restored",
@@ -2532,8 +2542,8 @@
     "startingSession": "Starting session…",
     "sessionStarted": "Session started",
     "failedToStartSession": "Failed to start session",
-    "hintSkills": "Type / for skills, commands, and files",
-    "hintMentions": "Type @ to mention files and agents",
+    "hintSkills": "Type @ to add files, skills, artifacts and apps",
+    "hintMentions": "Type @ to mention people, agents, sessions and change requests",
     "hintWorkspaceFile": "Ask about any file in your workspace",
     "hintCommandPalette": "Press {modifier}K to open the command palette",
     "hintSwitchAgents": "Press Tab to switch agents",
@@ -2934,7 +2944,7 @@
         },
         "credit": {
           "question": "What does a credit buy?",
-          "answer": "1 credit is $0.01. Credits pay for the agent computer, billed per second per resource: {vcpuRate} per vCPU-hour, {memoryRate} per GB of RAM per hour, {diskRate} per GB of storage per month. The default {spec} machine uses about {creditsPerHour} credits an hour, so 1 credit is about {minutes} minutes. A stopped computer uses no compute. Its stored files are billed as storage. Credits also pay for Kortix models, at the provider's base price plus a {fee}% platform fee. Your own API key is free for the first $1,000 of model usage a month, then 5% of the provider's price is paid from credits. A ChatGPT subscription uses no credits."
+          "answer": "1 credit is $0.01. Credits pay for the agent computer, billed per second per resource: {vcpuRate} per vCPU-hour, {memoryRate} per GB of RAM per hour, {diskRate} per GB of storage per month. The default {spec} machine uses about {creditsPerHour} credits an hour, so 1 credit is about {minutes} minutes. A stopped computer uses no compute. Its stored files are billed as storage. Credits also pay for Kortix models, at the provider's base price plus a {fee}% platform fee. Your provider bills your API-key usage directly. Kortix waives its BYOK fee on the first $1,000 of monthly list-price usage, then charges 5% per request unless waived. A ChatGPT subscription uses no credits for model calls; running computer and storage charges still apply."
         },
         "amounts": {
           "question": "How much do I pay each month?",
@@ -2950,7 +2960,7 @@
         },
         "models": {
           "question": "Do models use credits?",
-          "answer": "Kortix models do, and your own API keys past $1,000 of model usage a month. Kortix models cost the provider's base price plus a {fee}% platform fee, paid from credits, and the app shows the base prices. With your own API key, model usage goes to your provider: the first $1,000 a month is free, then 5% of the provider's price is paid from credits. A connected ChatGPT subscription uses no credits."
+          "answer": "Your provider bills model usage directly. Kortix waives its BYOK fee for the first $1,000 of list-price usage per UTC calendar month, then charges 5% per request from credits. Licensed Enterprise or account overrides can waive this fee. Kortix-managed model calls cost the provider base price plus a {fee}% platform fee. Connect your ChatGPT subscription for model calls without a Kortix model-call charge. Running computer and storage charges still apply."
         },
         "topup": {
           "question": "Can I add credits mid-month?",
@@ -2967,6 +2977,10 @@
         "enterprise": {
           "question": "What about Enterprise?",
           "answer": "Everything in Credits plus SAML SSO, SCIM directory sync (Okta, Microsoft Entra, JumpCloud), advanced RBAC, audit logs, an SLA and DPA, and Cloud / VPC / on-prem deployment. Talk to us for volume pricing."
+        },
+        "computer": {
+          "question": "When does a cloud computer use credits?",
+          "answer": "Your agent runs on this computer, including connector-only tasks. Compute is billed while the computer is running, including idle time, not only when it uses a browser or terminal. Default computer ({spec}): ≈ {rate} per running hour (≈ {credits} credits). Billed per second for reserved resources; other computer sizes cost differently. Running hours add up: 3 computers × 1 hour = 3 computer-hours, ≈ {concurrent} in compute. Model usage and stored files are extra. Sleep stops compute charges. Stored files can still incur storage charges. Closing the chat is not the same as sleeping the computer."
         }
       },
       "hero": {
@@ -2980,22 +2994,21 @@
       "hours": {
         "eyebrow": "Agent hours",
         "title": "1 credit buys about {minutes} minutes of agent computer",
-        "description": "Credits pay for the agent computer: the cloud machine where your agent runs code, browses and edits files. It bills per second while it runs and uses no compute while it is stopped. Its stored files are billed as storage.",
         "rate": {
           "value": "1 credit = $0.01",
           "note": "Every tier buys credits at this rate."
         },
         "hour": {
           "value": "{creditsPerHour} credits = 1 hour",
-          "note": "Of agent computer ({spec}). Billed per second. Nothing while it is stopped."
+          "note": "Default size · {spec}"
         },
         "tier": {
           "value": "{tierUsd} a month ≈ {hours} hours",
-          "note": "Of agent computer, when model usage runs on your own keys."
+          "note": "Compute only · combined running hours"
         },
         "rates": {
           "title": "Compute rates",
-          "note": "Billed per second for the size you reserve. A stopped computer uses no compute. Its stored files are billed as storage.",
+          "note": "Reserved resources, billed per second.",
           "vcpu": {
             "label": "vCPU",
             "price": "{price} / hour"
@@ -3015,21 +3028,33 @@
         "title": "Models are billed separately from the agent computer",
         "description": "Credits pay for the agent computer. What a model call costs depends on where the model comes from.",
         "keys": {
-          "tag": "Free to $1,000/mo",
+          "tag": "BYOK fee allowance",
           "title": "Your own API keys",
-          "body": "Add a key from Anthropic, OpenAI or any other provider. Model usage goes straight to your provider. The first $1,000 a month is free, then Kortix adds 5%, paid from credits."
+          "body": "Your provider bills model usage directly. Kortix waives its BYOK fee for the first $1,000 of list-price usage per UTC calendar month, then charges 5% per request from credits. Licensed Enterprise or account overrides can waive this fee. Computer and storage charges still apply."
         },
         "chatgpt": {
-          "tag": "No credits",
+          "tag": "No model-call credits",
           "title": "Your ChatGPT subscription",
-          "body": "Connect your ChatGPT subscription. Your agents use it for model calls and no credits are spent."
+          "body": "Connect your ChatGPT subscription for model calls without a Kortix model-call charge. Running computer and storage charges still apply."
         },
         "kortix": {
           "tag": "Paid from credits",
           "title": "Kortix models",
           "body": "No key to manage. Each call costs the provider's base price plus a {fee}% platform fee, paid from credits. The app shows base prices."
         },
-        "summary": "With your own keys, credits pay for the agent computer and 5% of model usage past $1,000 a month."
+        "summary": "Model charges are separate from running computer hours and storage. Subscriptions and your own keys do not remove computer charges."
+      },
+      "computer": {
+        "running": "Your agent runs on this computer, including connector-only tasks. Compute is billed while the computer is running, including idle time, not only when it uses a browser or terminal.",
+        "rate": "Default computer ({spec}): ≈ {rate} per running hour (≈ {credits} credits). Billed per second for reserved resources; other computer sizes cost differently.",
+        "concurrent": "Running hours add up: 3 computers × 1 hour = 3 computer-hours, ≈ {concurrent} in compute. Model usage and stored files are extra.",
+        "sleep": "Sleep stops compute charges. Stored files can still incur storage charges. Closing the chat is not the same as sleeping the computer.",
+        "models": "Model usage is separate. A connected ChatGPT subscription has no Kortix model-call charge; computer charges still apply. With your own API key, you pay your provider, plus any applicable Kortix BYOK fee.",
+        "separate": "Default size. Models and storage billed separately.",
+        "details": "How billing works",
+        "label": "Cloud computer",
+        "session": "Each session, including connector tasks, runs a cloud computer.",
+        "hourly": "≈ {rate} / running hour"
       }
     },
     "access": {
@@ -4136,7 +4161,8 @@
     },
     "art": {
       "workspace": "Your Kortix workspace",
-      "shared": "Shared agents, skills and memory"
+      "shared": "Shared agents, skills and memory",
+      "changeRequest": "change request"
     }
   },
   "firstChat": {
@@ -14561,7 +14587,7 @@
       "text719c3c6a2b2f": "GB disk",
       "text71b53d04ac61": "Zero Trust → Access → Applications → Add an application",
       "text71bf03ad1f6b": "Select a branch",
-      "text71c0873a1cc2": "Which secrets reach this session. The default is the agent’s grant — everything its kortix.yaml allows — and narrowing it here only ever takes access away.",
+      "text71c0873a1cc2": "The secrets this session can read. By default, everything the agent’s kortix.yaml allows. Narrowing the list only removes access.",
       "text71e68e9c4045": "Quality gates built in",
       "text71ea14bcd4ab": "Could not reset routing",
       "text71f30b5dbccf": "SAML via a PingOne application",
@@ -21629,7 +21655,36 @@
       "textf14554abf742": "Session resume",
       "text9b166fdc8348": "Time from waking a stopped sandbox until its runtime answers, with the average of each phase.",
       "text2c501fc3ba5b": "Resumes",
-      "text421f441370b1": "Phases (avg)"
+      "text421f441370b1": "Phases (avg)",
+      "text8273a67b55a7": "Admins",
+      "text7224bf4cf7a2": "Admins open this console and manage this server. Make anyone who signs in here an admin, including people who sign in with SSO.",
+      "text2c8a8b0247df": "Workspace creation",
+      "text9bd752daf658": "Only admins create workspaces on this server.",
+      "text7f929cfe7001": "Everyone who signs in creates workspaces on this server.",
+      "texta3194cd8c5de": "Set by KORTIX_RESTRICT_ACCOUNT_CREATION in the server config.",
+      "textba29f0645213": "Add an admin",
+      "text872c68953b10": "Search users by email",
+      "textd0647b423f55": "No user matches.",
+      "text34d9bc4dab71": "Make admin",
+      "textec8d6c06d1ca": "Only a super admin adds or removes admins on this deployment.",
+      "text2cb4a5918a1b": "SSO · {value0}",
+      "textfc9ae546a5a0": "Email sign-in",
+      "textcf901426d721": "Not signed up yet",
+      "textfce1370ce618": "Server config",
+      "text0b3ed3c66487": "Added by {value0}",
+      "texta4f100d2c0f7": "Added in the console",
+      "text2ed0efb6d1a5": "Super admin",
+      "textc455ab5917b8": "Remove {value0} as admin?",
+      "textab920e62b04e": "They lose access to this console. Where workspace creation is restricted, they can no longer create workspaces.",
+      "text93c97e7a1a67": "{value0} is now an admin.",
+      "textf6ff0805b7bf": "{value0} is no longer an admin.",
+      "text4e34261c4390": "Could not change admins.",
+      "text1a71221d0f95": "Could not load admins: {value0}",
+      "textcadc8ba2da41": "Email not verified",
+      "text1bf7b3dade91": "Make {value0} an admin?",
+      "textb448661eefae": "They open this console and manage this server.",
+      "text87e058c3675b": "This email is not verified. The SSO provider of the account {value0} (id {value1}) asserted it, so this login may belong to someone else. Make it an admin only if you know who signs in through that provider.",
+      "text7085530253b0": "This email is not verified: this server confirms sign-ups without mail, so whoever signed up first holds the address. Make it an admin only if you know who signed up."
     },
     "publicShareConfirm": {
       "title": "Create a public link?",
@@ -22516,6 +22571,7 @@
     "addMcpFailed": "Could not add the MCP server",
     "install": "Install",
     "installNamed": "Install {name}",
+    "selectNamed": "Select {name}",
     "added": "Added",
     "installedIn": "Installed in {project}",
     "installedHere": "Installed",

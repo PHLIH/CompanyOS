@@ -1,6 +1,7 @@
 'use client';
 
 
+import { withWorkspaceSkills } from '../composer/workspace-skills';
 import { parseModelSwitches, placeModelSwitches } from './model-switches';
 import { uiRoutes } from '../../lib/routes';
 import { isQuestionTool } from '@kortix/sdk';
@@ -4087,7 +4088,13 @@ export function SessionChat({
     questionPromptRef.current?.performAction();
   }, []);
 
-  const chatCommands = useMemo(() => agentCommands || [], [agentCommands]);
+  // The runtime's list; workspace skills fill in while it lists none
+  // (`withWorkspaceSkills`). Only the runtime's list runs a chip as a command.
+  const chatCommands = useMemo(
+    () => withWorkspaceSkills(agentCommands, projectConfig?.skills),
+    [agentCommands, projectConfig?.skills],
+  );
+  const runnableChatCommands = useMemo(() => agentCommands || [], [agentCommands]);
 
   /**
    * Where this session's unsent draft is persisted.
@@ -5435,6 +5442,7 @@ export function SessionChat({
                 onAgentChange={handleAgentChange}
                 noAccessibleAgents={noAccessibleAgents}
                 commands={chatCommands}
+                runnableCommands={runnableChatCommands}
                 commandsResolved={agentCommands !== undefined}
                 slashFiles={chatSlashFiles}
                 onOpenPastedContent={panel ? stableOpenPastedContent : undefined}

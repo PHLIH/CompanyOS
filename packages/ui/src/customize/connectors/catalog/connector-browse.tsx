@@ -118,6 +118,7 @@ const CatalogEntryCard = memo(function CatalogEntryCard({
   hrefFor: (entry: CatalogEntry) => string;
   install: CatalogInstall;
 }) {
+  const t = useTranslations('connectorPages');
   const href = hrefFor(entry);
   const connected = isCatalogEntryConnected(entry, connectedKeys);
   const shared = {
@@ -130,7 +131,7 @@ const CatalogEntryCard = memo(function CatalogEntryCard({
   if (selection) {
     return <CatalogCard {...shared} trailing={undefined}
       onClick={() => selection.onToggle(entry)}
-      select={{ checked: selection.keys.has(entry.key), onCheckedChange: () => selection.onToggle(entry), label: `Select ${entry.name}` }} />;
+      select={{ checked: selection.keys.has(entry.key), onCheckedChange: () => selection.onToggle(entry), label: t('selectNamed', { name: entry.name }) }} />;
   }
   // Only the Install control needs to sit beside the link. The "Added" badge
   // stays inside it, so a click on the badge still opens the page.

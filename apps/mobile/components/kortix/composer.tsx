@@ -60,6 +60,7 @@ import { StopIcon } from './StopIcon';
 import { ComposerAttachmentTiles } from '@/components/session/composer-attachment-tiles';
 import { type ComposerAttachmentUpload } from '@/lib/session/composer-uploads';
 import { KortixLoader } from '@/components/kortix/kortix-loader';
+import { DictationGlow } from '@/components/kortix/dictation-glow';
 import { DictationWaveform } from '@/components/kortix/dictation-waveform';
 import { useDictation } from '@/hooks/useDictation';
 import { useConfirmDialog } from '@/components/kortix/confirm-dialog';
@@ -249,6 +250,15 @@ export function Composer({
             style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(colors.background, FROSTED[isDark ? 'dark' : 'light'].tintAlpha) }]}
           />
         )}
+        {/* The voice glow: behind the content, over the card's own background. */}
+        {showMic ? (
+          <DictationGlow
+            levels={dictation.levels}
+            active={dictation.state === 'listening'}
+            radius={CARD_RADIUS}
+            dark={isDark}
+          />
+        ) : null}
         {header ? <View className="px-2 pb-1 pt-1">{header}</View> : null}
 
         {keptClip ? (

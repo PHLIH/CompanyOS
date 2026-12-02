@@ -613,7 +613,7 @@ function ProjectListRow({ project, onSelect }: { project: KortixProject; onSelec
         <span className="text-foreground min-w-0 truncate text-sm">{project.name}</span>
         {/* Someone waits on a manager here: the one action this pane asks for. */}
         {pendingCount > 0 ? (
-          <Badge variant="warning" className="shrink-0 normal-case tabular-nums ring-0">
+          <Badge variant="warning" className="shrink-0 normal-case tabular-nums">
             {tI18nComplete.raw('textdb0e960b68b5')} · {pendingCount}
           </Badge>
         ) : null}
@@ -1560,7 +1560,7 @@ function MemberAccessRow({
       roleCell={
         hint ? (
           <RoleHint hint={hint}>
-            <Badge variant={tone} className="max-w-full truncate normal-case ring-0">
+            <Badge variant={tone} className="max-w-full truncate normal-case">
               {badgeLabel}
             </Badge>
           </RoleHint>

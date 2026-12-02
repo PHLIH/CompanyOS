@@ -67,6 +67,8 @@ mock.module('@/components/ui/text', () => ({ Text: host('text'), TextClassContex
 mock.module('@/components/kortix/pill-input', () => ({ INPUT_FONT_FAMILY: 'roobert', INPUT_FONT_SIZE: 16, PillInput: host('pill-input') }));
 mock.module('@/components/kortix/kortix-loader', () => ({ KortixLoader: host('loader') }));
 mock.module('@/components/kortix/dictation-waveform', () => ({ DictationWaveform: host('waveform') }));
+// Skia does not load under bun; the glow is decoration over the waveform.
+mock.module('@/components/kortix/dictation-glow', () => ({ DictationGlow: none }));
 mock.module('@/components/kortix/StopIcon', () => ({ StopIcon: host('icon-stop') }));
 mock.module('@/components/session/composer-attachment-tiles', () => ({ ComposerAttachmentTiles: none }));
 let dictationPending: string[] = [];

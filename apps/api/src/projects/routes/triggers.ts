@@ -333,6 +333,7 @@ export function registerTriggersRoutes(): void {
             prompt_template: z.string().openapi({ description: 'Prompt the agent receives on each fire. Webhook payload templates like {{ body.x }} are allowed.' }),
             slug: z.string().optional().openapi({ description: 'Explicit slug (a-z, 0-9, _, -). Defaults to a slug of name.' }),
             agent: z.string().optional().openapi({ description: 'Agent to run. Default "default".' }),
+            capacity_fallback_models: z.array(z.string()).min(1).max(2).optional(),
             model: z.string().optional().openapi({ description: 'Model as provider/model. Empty uses the default model.' }),
             enabled: z.boolean().optional().openapi({ description: 'Default true.' }),
             cron: z.string().optional().openapi({ description: 'Cron expression. Required for a cron trigger unless run_at is set.' }),

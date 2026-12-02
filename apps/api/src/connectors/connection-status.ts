@@ -25,6 +25,7 @@ import { type SQL, and, eq, inArray, or, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 
 import { db } from '../shared/db';
+import { qualifiedColumn } from '../shared/sql-qualified-column';
 import { type StatusExecutor, transitionStatus, transitionStatusAll } from '../shared/status-transition';
 
 type ConnectionRow = typeof connectorConnections.$inferSelect;
@@ -168,10 +169,10 @@ export async function revokeConnections(
       {
         where,
         ...(options.pendingOnly ? { guard: sql`
-          ${connectorConnections.metadata}->>'connected_account_id' IS NULL
-          AND coalesce(${connectorConnections.metadata}->>'is_no_auth', 'false') <> 'true'
+          ${qualifiedColumn(connectorConnections.metadata)}->>'connected_account_id' IS NULL
+          AND coalesce(${qualifiedColumn(connectorConnections.metadata)}->>'is_no_auth', 'false') <> 'true'
           AND NOT EXISTS (SELECT 1 FROM ${connectionCredentials}
-            WHERE ${connectionCredentials.connectionId} = ${connectorConnections.connectionId})
+            WHERE ${connectionCredentials.connectionId} = ${qualifiedColumn(connectorConnections.connectionId)})
         ` } : {}),
         set: {
           ...options.set,

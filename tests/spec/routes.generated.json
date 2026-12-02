@@ -1,6 +1,6 @@
 {
   "generatedAt": "static",
-  "count": 1869,
+  "count": 1873,
   "aliases": 732,
   "routes": [
     {
@@ -1176,6 +1176,22 @@
     {
       "method": "GET",
       "path": "/v1/admin/api/impersonate/active"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/admin/api/instance-admins"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/admin/api/instance-admins/:userId"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/admin/api/instance-admins/:userId"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/admin/api/instance-admins/candidates"
     },
     {
       "method": "GET",

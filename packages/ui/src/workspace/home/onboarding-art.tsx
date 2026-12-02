@@ -8,6 +8,7 @@ import {
 } from "@phosphor-icons/react";
 import { KortixLogo } from "../../primitives/kortix-logo";
 import { ConnectorLogo } from "../../internal/connector-logo/connector-logo";
+import { useTranslations } from "../../i18n";
 
 /** Product diagrams, not screenshots or claims about the current workspace. */
 export function OnboardingArt({
@@ -27,6 +28,7 @@ export function OnboardingArt({
   label: string;
   detail: string;
 }) {
+  const t = useTranslations("workspaceOnboarding");
   return (
     <div
       aria-hidden
@@ -147,8 +149,8 @@ export function OnboardingArt({
           <div className="flex flex-col gap-5 p-5">
             <div className="text-muted-foreground flex items-center gap-2 font-mono text-xs">
               <GitBranchIcon className="size-4" />
-              session/work <ArrowRightIcon className="ml-auto size-4" /> change
-              request
+              {"session/work"} <ArrowRightIcon className="ml-auto size-4" />{" "}
+              {t("art.changeRequest")}
             </div>
             <div className="flex items-center gap-3">
               <FileIcon className="text-muted-foreground size-8" />
@@ -174,9 +176,9 @@ export function OnboardingArt({
           </div>
           <div className="grid grid-cols-3">
             <div className="text-muted-foreground flex flex-col gap-3 border-r p-4 font-mono text-xs">
-              <span>agents/</span>
-              <span>skills/</span>
-              <span>memory/</span>
+              <span>{"agents/"}</span>
+              <span>{"skills/"}</span>
+              <span>{"memory/"}</span>
             </div>
             <div className="col-span-2 flex flex-col gap-5 p-5">
               <div className="flex gap-2">
