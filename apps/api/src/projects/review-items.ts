@@ -37,7 +37,7 @@ import {
   approvalTargetOf,
   mayResolveApproval,
 } from './lib/approval-authority';
-import { riskNeedsCompute, scheduleChangeRequestRisk } from './change-request-risk-compute';
+import { openChangeRequestsWithOutdatedRisk, riskNeedsCompute, scheduleChangeRequestRisk } from './change-request-risk-compute';
 
 type ReviewItemRow = typeof reviewItems.$inferSelect;
 type ChangeRequestRow = typeof changeRequests.$inferSelect;
@@ -258,6 +258,13 @@ export interface InboxSources {
     query: InboxQuery & { limit: number },
   ) => Promise<Sortable<ChangeRequestRow>[]>;
   connectorApprovals: () => Promise<PendingConnectorCall[]>;
+  /**
+   * Open change requests, on any page, whose stored rating is missing or
+   * outdated (`openChangeRequestsWithOutdatedRisk`). Each read queues their
+   * computation, so every open change is rated within a few polls, not only
+   * the rows of the loaded page.
+   */
+  outdatedRisk?: () => Promise<string[]>;
 }
 
 /**
@@ -295,6 +302,20 @@ function safeMap<T, R>(label: string, rows: T[], fn: (row: T) => R): R[] {
   return out;
 }
 
+/**
+ * A change request as an inbox item. A missing, outdated or old rating is
+ * queued for computation: the next read shows the new one. The list and the
+ * read by id (the pane's link to a change past the loaded pages) both go
+ * through here, so opening a change never leaves it on "Checking risk…".
+ */
+export function changeRequestInboxItem(
+  row: ChangeRequestRow,
+  scheduleRisk: (crId: string) => void = scheduleChangeRequestRisk,
+): ReturnType<typeof changeRequestToReviewItem> {
+  if (riskNeedsCompute(row)) scheduleRisk(row.crId);
+  return changeRequestToReviewItem(row);
+}
+
 // `can_resolve` + `resolvers` are set on connector calls only.
 type InboxItem = ReturnType<typeof serializeReviewItem> & {
   can_resolve?: boolean;
@@ -319,14 +340,18 @@ export async function collectInboxItems(
     /** The caller's resolve verdict for one pending call (`mayResolveApproval`)
      *  and who decides it. Undefined: no verdict, fail closed. */
     connectorCallVerdict?: (row: PendingConnectorCall) => ConnectorCallVerdict | undefined;
+    /** Queues a change request's rating. Tests replace it. */
+    scheduleRisk?: (crId: string) => void;
   } = {},
 ): Promise<{ items: InboxItem[]; nextCursor: string | null }> {
   const limit = opts.limit ?? REVIEW_PAGE_DEFAULT_LIMIT;
   const query = { ...opts, limit };
-  const [nativeRows, crRows, execRows] = await Promise.all([
+  const scheduleRisk = opts.scheduleRisk ?? scheduleChangeRequestRisk;
+  const [nativeRows, crRows, execRows, outdatedRisk] = await Promise.all([
     safeSource('native', () => sources.native(query)),
     safeSource('change_requests', () => sources.changeRequests(query)),
     safeSource('connector_calls', sources.connectorApprovals),
+    sources.outdatedRisk ? safeSource('outdated_risk', sources.outdatedRisk) : Promise.resolve([] as string[]),
   ]);
   const placed = (item: InboxItem, source: number, id: string, row: Sortable<{ createdAt: Date }>) => ({
     item,
@@ -342,12 +367,11 @@ export async function collectInboxItems(
     ...safeMap('native', nativeRows, (row) =>
       placed(serializeReviewItem(row), SOURCE_RANK.native, row.reviewItemId, row),
     ),
-    ...safeMap('change_requests', crRows, (row) => {
-      // A missing or stale rating is computed in the background; this page
-      // shows the stored one and the next poll the new one.
-      if (riskNeedsCompute(row)) scheduleChangeRequestRisk(row.crId);
-      return placed(changeRequestToReviewItem(row), SOURCE_RANK.change_request, row.crId, row);
-    }),
+    // A missing or stale rating is computed in the background; this page
+    // shows the stored one and the next poll the new one.
+    ...safeMap('change_requests', crRows, (row) =>
+      placed(changeRequestInboxItem(row, scheduleRisk), SOURCE_RANK.change_request, row.crId, row),
+    ),
     ...safeMap('connector_calls', execRows, (row) =>
       placed(
         connectorCallToReviewItem(row, opts.connectorCallVerdict?.(row)),
@@ -357,6 +381,8 @@ export async function collectInboxItems(
       ),
     ),
   ];
+  // After the page's own rows: the open changes past it with an outdated rating.
+  for (const crId of outdatedRisk) scheduleRisk(crId);
   const segmentStatuses = opts.segment ? statusesForSegment(opts.segment) : null;
   const matching = all
     .filter(
@@ -528,6 +554,8 @@ export async function listInboxItems(
           .limit(q.limit + 1);
       },
       connectorApprovals: async () => calls,
+      outdatedRisk: () =>
+        openChangeRequestsWithOutdatedRisk(projectId, view.where(changeRequests.originSessionId, changeRequests.createdBy)),
     },
     { ...query, connectorCallVerdict: await connectorCallVerdicts(calls, resolveCaller) },
   );
@@ -559,7 +587,7 @@ export async function getInboxItem(
       .where(and(eq(changeRequests.crId, rawId), eq(changeRequests.projectId, projectId)))
       .limit(1);
     if (!row || !(await view.allows({ sessionId: row.originSessionId, createdBy: row.createdBy }))) return null;
-    return changeRequestToReviewItem(row);
+    return changeRequestInboxItem(row);
   }
   if (source === 'call') {
     const [call] = await pendingConnectorCalls(projectId, view, undefined, rawId);

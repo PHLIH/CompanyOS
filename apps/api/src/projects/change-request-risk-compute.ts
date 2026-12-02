@@ -8,7 +8,7 @@
 // a computation here and shows the old value meanwhile. The merge itself never
 // trusts the stored value: it classifies again.
 
-import { and, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { changeRequests } from '@kortix/db';
 import { db } from '../shared/db';
 import { logger } from '../lib/logger';
@@ -139,6 +139,42 @@ export async function computeChangeRequestRisk(crId: string): Promise<StoredChan
     })
     .where(and(eq(changeRequests.crId, crId), eq(changeRequests.status, 'open')));
   return risk;
+}
+
+/** Outdated ratings one read queues at most (see {@link openChangeRequestsWithOutdatedRisk}). */
+export const RISK_BACKFILL_LIMIT = 20;
+
+/**
+ * Open change requests of the project whose stored rating does not describe
+ * their head under the current rules: none, older rules, or another head.
+ * The Review list reads one page, and the auto-merge job reads only rated
+ * changes, so without this a change past the first page keeps an outdated
+ * rating until someone scrolls to it. Never rated first, then the oldest
+ * rating, so one change that never matches cannot hold the others back.
+ */
+export async function openChangeRequestsWithOutdatedRisk(
+  projectId: string,
+  extra?: SQL,
+  limit = RISK_BACKFILL_LIMIT,
+): Promise<string[]> {
+  const rows = await db
+    .select({ crId: changeRequests.crId })
+    .from(changeRequests)
+    .where(
+      and(
+        eq(changeRequests.projectId, projectId),
+        eq(changeRequests.status, 'open'),
+        sql`(
+          (${changeRequests.metadata} -> 'risk' ->> 'rules_version') is distinct from ${String(RISK_RULES_VERSION)}
+          or (${changeRequests.headCommitSha} is not null
+              and (${changeRequests.metadata} -> 'risk' ->> 'head_sha') is distinct from ${changeRequests.headCommitSha})
+        )`,
+        extra,
+      ),
+    )
+    .orderBy(sql`(${changeRequests.metadata} -> 'risk' ->> 'computed_at') asc nulls first`, desc(changeRequests.createdAt))
+    .limit(limit);
+  return rows.map((row) => row.crId);
 }
 
 /** Whether a stored value must be computed again for this row. */

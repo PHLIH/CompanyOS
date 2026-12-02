@@ -7,7 +7,8 @@
  *   1. The rule's owner (`enabled_by`) must still hold `project.gitops.merge`.
  *      If not, the rule turns itself off (`auto_merge_stopped`) and nothing
  *      merges; a person turns it on again. A failed permission read skips the
- *      project this tick.
+ *      project this tick. Open changes with a missing or outdated rating are
+ *      queued for one (up to 20), so the next tick can consider them.
  *   2. The daily cap: automatic merges in the last 24 h, counted in the database.
  *   3. Open changes stored as low risk, oldest first: record the head the job
  *      sees (`metadata.auto_merge_clock`), apply the rules, then the loop guard.
@@ -36,6 +37,7 @@ import { db } from '../shared/db';
 import { isLeader } from '../shared/leader-election';
 import { metadataMergeSubtree, projectsView, updateProjectRowsReturning } from '../workspaces/rows';
 import { mergeChangeRequestAsActor } from './change-request-merge';
+import { openChangeRequestsWithOutdatedRisk, scheduleChangeRequestRisk } from './change-request-risk-compute';
 import { getCrById } from './change-requests';
 import { loadProjectRow } from './lib/project-access';
 import type { ProjectRow } from './lib/serializers';
@@ -68,6 +70,8 @@ interface RuleProject {
 
 export interface ReviewAutoMergeResult {
   projects: number;
+  /** Open changes whose missing or outdated rating the tick queued (see `openChangeRequestsWithOutdatedRisk`). */
+  rated: number;
   merged: number;
   refused: number;
   stopped: number;
@@ -353,6 +357,13 @@ async function passProject(project: RuleProject, budget: number, now: Date, resu
     logger.warn('[review auto-merge] rule stopped: its owner can no longer merge', { projectId: project.projectId, owner: project.policy.enabled_by });
     return 0;
   }
+  // Only rated changes are candidates, and the Review list rates only what a
+  // person loads: rate the rest here, so the rule keeps working while nobody
+  // looks. The ratings land in the background; the next tick reads them.
+  for (const crId of await openChangeRequestsWithOutdatedRisk(project.projectId)) {
+    scheduleChangeRequestRisk(crId);
+    result.rated += 1;
+  }
   const allowance = Math.min(budget, autoMergeBudget(await autoMergedInWindow(project.projectId, now)));
   if (allowance === 0) {
     result.skipped.daily_cap = (result.skipped.daily_cap ?? 0) + 1;
@@ -390,7 +401,7 @@ async function passProject(project: RuleProject, budget: number, now: Date, resu
 
 /** One tick over every project whose rule is on. Never throws for one project. */
 export async function runReviewAutoMergeTick(now = new Date()): Promise<ReviewAutoMergeResult> {
-  const result: ReviewAutoMergeResult = { projects: 0, merged: 0, refused: 0, stopped: 0, skipped: {} };
+  const result: ReviewAutoMergeResult = { projects: 0, rated: 0, merged: 0, refused: 0, stopped: 0, skipped: {} };
   let budget = MAX_MERGES_PER_TICK;
   for (const project of await ruleProjects()) {
     if (budget <= 0) break;
