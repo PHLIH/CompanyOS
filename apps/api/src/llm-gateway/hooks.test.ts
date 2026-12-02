@@ -1,9 +1,11 @@
-import { beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { tierGrantsAllModels } from '../billing/services/tiers';
 let accountTier = 'credits';
 let billingCalls = 0;
 let budgetCalls = 0;
 let budgetActions: Array<string | undefined> = [];
+// What the block budget check answers; a test sets an exhausted budget.
+let budgetVerdict: { exceeded: boolean; message?: string } = { exceeded: false };
 
 // authorizeRequest() is the standalone/out-of-process gateway's combined
 // auth+billing+budget RPC (backs POST /internal/gateway/authorize). Before the
@@ -106,7 +108,7 @@ mock.module('./budgets', () => ({
     budgetCalls += 1;
     budgetActions.push(action);
     calls.push(`checkBudget ${action ?? 'block'}`);
-    return { exceeded: false };
+    return action === 'warn' ? { exceeded: false } : budgetVerdict;
   },
   releaseBudgetReservation: () => { budgetReleases += 1; },
 }));
@@ -150,6 +152,7 @@ describe('authorizeRequest — billing 402 carries the real reason, not a hardco
     billingCalls = 0;
     budgetCalls = 0;
     billingThrow = null;
+    budgetVerdict = { exceeded: false };
   });
 
   test.each([
@@ -208,6 +211,51 @@ describe('authorizeRequest — billing 402 carries the real reason, not a hardco
     expect(result.ok).toBe(true);
     expect(billingCalls).toBe(0);
     if (result.ok) expect(result.principal.billingHold).toBeUndefined();
+  });
+});
+
+// KRTX-1843: how the gateway budgets compose with the account's credits. Both
+// bind: budget headroom never admits a request the credit gate refuses, and
+// funded credits never admit a request an exhausted budget refuses.
+describe('authorizeRequest — budgets and the credit gate both bind (KRTX-1843)', () => {
+  beforeEach(() => {
+    accountTier = 'credits';
+    billingCalls = 0;
+    budgetCalls = 0;
+    billingThrow = null;
+    budgetVerdict = { exceeded: false };
+  });
+  afterEach(() => {
+    budgetVerdict = { exceeded: false };
+  });
+
+  test('out of credits refuses with the credit reason, whatever budget headroom is left', async () => {
+    billingThrow = () => {
+      throw new BillingGateError('insufficient_credits', 0, 'Out of credits. Top up to continue.', 'acct-1');
+    };
+    const result = await authorizeRequest('good');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errorCode).toBe('insufficient_credits');
+  });
+
+  test('an exhausted budget refuses a funded account, naming the budget', async () => {
+    budgetVerdict = { exceeded: true, message: "The Design group's gateway budget is exhausted." };
+    const result = await authorizeRequest('good');
+    expect(billingCalls).toBe(1);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.status).toBe(402);
+      expect(result.errorCode).toBe('budget_exceeded');
+      expect(result.message).toBe("The Design group's gateway budget is exhausted.");
+    }
+  });
+
+  test('a new gateway refuses an exhausted budget before the deferred credit hold', async () => {
+    budgetVerdict = { exceeded: true, message: "The researcher agent's gateway budget is exhausted." };
+    const result = await authorizeRequest('good', { deferBilling: true });
+    expect(billingCalls).toBe(0);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errorCode).toBe('budget_exceeded');
   });
 });
 
