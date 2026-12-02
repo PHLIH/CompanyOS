@@ -183,6 +183,47 @@ suite('Workspaces R2a: twin foreign keys into kortix.workspaces', () => {
     });
   });
 
+  test('delivery health defers its project twin, preserves external workspace ids, and cascades with the project', async () => {
+    await withClient(async (client) => {
+      try {
+        await client.query('begin');
+        await client.query(`insert into kortix.accounts (account_id, name) values ($1, 'Synthetic delivery')`, [ACCOUNT]);
+        await client.query(
+          `insert into kortix.projects (project_id, account_id, name, repo_url) values ($1, $2, 'Synthetic delivery', 'https://example.invalid/delivery.git')`,
+          [PROJECT, ACCOUNT],
+        );
+        // This is an external platform identifier, not the Kortix workspace UUID.
+        await client.query(
+          `insert into kortix.chat_delivery_health (project_id, platform, workspace_id) values ($1, 'slack', 'synthetic-team')`,
+          [PROJECT],
+        );
+        await client.query('commit');
+        const { rows } = await client.query(
+          `select workspace_id from kortix.chat_delivery_health where project_id = $1`, [PROJECT],
+        );
+        expect(rows).toEqual([{ workspace_id: 'synthetic-team' }]);
+
+        await client.query('begin');
+        await client.query(`delete from kortix.workspaces where workspace_id = $1`, [PROJECT]);
+        const refused = await client.query('commit').then(
+          () => null,
+          (error: { code?: string; constraint?: string }) => error,
+        );
+        expect(refused?.code).toBe('23503');
+        expect(refused?.constraint).toBe('chat_delivery_health_project_id_workspaces_fk');
+
+        await client.query(`delete from kortix.projects where project_id = $1`, [PROJECT]);
+        const { rows: gone } = await client.query(
+          `select count(*)::int as n from kortix.chat_delivery_health where project_id = $1`, [PROJECT],
+        );
+        expect(gone).toEqual([{ n: 0 }]);
+      } finally {
+        await client.query('rollback').catch(() => undefined);
+        await client.query(`delete from kortix.accounts where account_id = $1`, [ACCOUNT]);
+      }
+    });
+  });
+
   test('an account whose id is the first uuid: the first pass skips it, the nil-uuid pass restores it', async () => {
     await withClient(async (client) => {
       try {
