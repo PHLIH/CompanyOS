@@ -47,6 +47,10 @@ export interface GitTriggerSpec {
    * run. Catalog-availability is validated at the route layer, not here.
    */
   model: string | null;
+  /** Explicit exhaustion-only fallback chain; never a generic retry policy. */
+  capacityFallbackModels?: string[];
+  /** The agent runs a program (`agents.<name>.run`), so with `program_agents` on its fire needs no model (agents/program.ts). */
+  runsProgram?: true;
   /** When false, the scheduler / webhook receiver skip this entry. */
   enabled: boolean;
   /**

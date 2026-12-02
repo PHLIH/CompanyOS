@@ -54,11 +54,11 @@ export function registerSandboxTemplatesRoutes(): void {
           params: z.object({ workspaceId: z.string() }),
         },
       responses: {
-          200: json(z.array(SandboxTemplateSchema), 'Sandbox templates'),
+          200: json(z.object({ items: z.array(SandboxTemplateSchema), default_slug: z.string() }).passthrough(), 'Sandbox templates'),
           ...errors(404, 500),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const loaded = await loadProjectForUser(c, projectId, 'read');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -73,7 +73,7 @@ export function registerSandboxTemplatesRoutes(): void {
         default_slug: sessionDefaultSlug(templates, loaded.row.metadata, DEFAULT_SANDBOX_SLUG),
         provider_mode: observation.providerMode,
         selected_provider: observation.selectedProvider,
-      });
+      }, 200);
     } catch (err) {
       rethrowDatabaseError(err);
       const message = err instanceof Error ? err.message : String(err);
@@ -115,7 +115,7 @@ export function registerSandboxTemplatesRoutes(): void {
           ...errors(400, 404, 409, 503),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const loaded = await loadProjectForUser(c, projectId, 'read');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -217,10 +217,10 @@ export function registerSandboxTemplatesRoutes(): void {
         },
       responses: {
           200: json(z.any(), 'OK'),
-          ...errors(400, 404),
+          ...errors(400, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const templateId = c.req.param('templateId');
     const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -280,7 +280,7 @@ export function registerSandboxTemplatesRoutes(): void {
         slug: updated.slug,
         build_status: 'started',
         providers: templateBuildProviders(),
-      });
+      }, 200);
     } catch (err) {
       rethrowDatabaseError(err);
       const message = err instanceof Error ? err.message : String(err);
@@ -305,11 +305,12 @@ export function registerSandboxTemplatesRoutes(): void {
           params: z.object({ workspaceId: z.string(), templateId: z.string() }),
         },
       responses: {
+          204: { description: 'Deleted' },
           200: json(z.any(), 'OK'),
           ...errors(400, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const templateId = c.req.param('templateId');
     const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -411,7 +412,7 @@ export function registerSandboxTemplatesRoutes(): void {
           ...errors(403, 404, 503),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const templateId = c.req.param('templateId');
     const loaded = await loadProjectForUser(c, projectId, 'read');

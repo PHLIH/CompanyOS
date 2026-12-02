@@ -538,7 +538,10 @@ async function runRestartInPlace(restart: InPlaceRestart): Promise<void> {
 async function restartProviderBox(restart: InPlaceRestart): Promise<void> {
   const { loaded, projectId, sessionId, existingSandbox, externalId, provider, restartId } = restart;
   if (!(await ownsRestart(restart, 'before_stop'))) return;
-  await provider.stop(externalId).catch(() => {});
+  // A restart is a reboot: the stop keeps only the disk, so the start below
+  // cold-boots. A memory resume brought back the very state a restart is for
+  // (prod 2026-11-28: two wake-ladder restarts resumed 40 runaway processes).
+  await provider.stop(externalId, { discardMemory: true }).catch(() => {});
   if (!(await ownsRestart(restart, 'after_stop'))) return;
   invalidateSandbox(externalId);
   await db

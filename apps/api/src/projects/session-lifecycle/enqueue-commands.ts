@@ -40,6 +40,7 @@ export interface EnqueueContinueSessionCommandInput {
   text: string;
   executionId?: string | null;
   triggerSlug?: string | null;
+  capacityRouting?: { intendedModel: string; model: string; reason: string };
   availableAt?: Date;
   /** Dedupe key — a repeat enqueue (double-resolve race) is a no-op. */
   idempotencyKey?: string | null;
@@ -76,6 +77,7 @@ export function buildContinueSessionCommandValues(input: EnqueueContinueSessionC
     text: input.text,
     executionId: input.executionId ?? null,
     triggerSlug: input.triggerSlug ?? null,
+    ...(input.capacityRouting ? { capacityRouting: input.capacityRouting } : {}),
     // Omitted rather than nulled: absence is what tells every reader "this row
     // predates the inbox / did not come from it", and a null would read as
     // "came from the inbox with no id", which is a different thing.
@@ -103,7 +105,7 @@ export function buildContinueSessionCommandValues(input: EnqueueContinueSessionC
     sessionId: input.sessionId,
     idempotencyKey: input.idempotencyKey ?? null,
     payload: payload as unknown as Record<string, unknown>,
-    result: input.held ? { held: true } : {},
+    result: { ...(input.held ? { held: true } : {}), ...(input.capacityRouting ? { trigger_capacity_routing: input.capacityRouting } : {}) },
     availableAt: input.availableAt ?? now,
     updatedAt: now,
   };

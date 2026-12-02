@@ -13,6 +13,7 @@ import {
   ArrowClockwiseIcon as GrRefresh,
 } from '@phosphor-icons/react';
 import { Home } from '../internal/icons/home';
+import { ADDRESS_PILL_CLASS } from '../internal/layout/panel-chrome';
 import {
   parseAddressInput,
   SandboxAddressBar,
@@ -163,6 +164,10 @@ describe('SandboxAddressBar — the shared toolbar', () => {
     // Back, forward, home, reload. Home is disabled because the landing IS home.
     expect(html.match(/<button/g)?.length).toBe(4);
     expect(html.match(/disabled=""/g)?.length).toBe(4);
+  });
+
+  test('the address sits in the shared pill the open App title bar also uses', () => {
+    expect(render(bar())).toContain(`<div class="${ADDRESS_PILL_CLASS}">`);
   });
 
   test('Home is a labelled button, not a decorative globe', () => {

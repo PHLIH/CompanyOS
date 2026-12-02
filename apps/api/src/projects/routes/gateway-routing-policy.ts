@@ -105,7 +105,7 @@ async function routingPolicyDocument(ctx: RoutingContext, canWrite: boolean) {
 
 const routingPolicyResponses = {
   200: json(z.any(), 'Project gateway routing policy'),
-  ...errors(400, 403, 404),
+  ...errors(400, 403, 404, 409),
 };
 
 export function registerGatewayRoutingPolicyRoutes(): void {
@@ -122,7 +122,7 @@ export function registerGatewayRoutingPolicyRoutes(): void {
       request: { params: z.object({ workspaceId: z.string() }) },
       responses: routingPolicyResponses,
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -162,7 +162,7 @@ export function registerGatewayRoutingPolicyRoutes(): void {
       },
       responses: routingPolicyResponses,
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -256,7 +256,7 @@ export function registerGatewayRoutingPolicyRoutes(): void {
       request: { params: z.object({ workspaceId: z.string() }) },
       responses: routingPolicyResponses,
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -307,7 +307,7 @@ export function registerGatewayRoutingPolicyRoutes(): void {
       },
       responses: routingPolicyResponses,
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);

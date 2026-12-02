@@ -1909,8 +1909,15 @@
     {
       "idx": 272,
       "version": "7",
-      "when": 1796077333912,
-      "tag": "20261130222213_agent_connector_access",
+      "when": 1796148294140,
+      "tag": "20261201180454_chat_delivery_health",
+      "breakpoints": true
+    },
+    {
+      "idx": 273,
+      "version": "7",
+      "when": 1796215195003,
+      "tag": "20261202123954_agent_connector_access",
       "breakpoints": true
     }
   ]

@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1864,
-  "aliases": 731,
+  "count": 1870,
+  "aliases": 732,
   "routes": [
     {
       "method": "GET",
@@ -1176,6 +1176,22 @@
     {
       "method": "GET",
       "path": "/v1/admin/api/impersonate/active"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/admin/api/instance-admins"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/admin/api/instance-admins/:userId"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/admin/api/instance-admins/:userId"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/admin/api/instance-admins/candidates"
     },
     {
       "method": "GET",
@@ -3227,6 +3243,11 @@
       "method": "GET",
       "path": "/v1/projects/:workspaceId/channels/email/mode",
       "aliasOf": "/v1/workspaces/:workspaceId/channels/email/mode"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/channels/health",
+      "aliasOf": "/v1/workspaces/:workspaceId/channels/health"
     },
     {
       "method": "POST",
@@ -6253,6 +6274,10 @@
     {
       "method": "GET",
       "path": "/v1/workspaces/:workspaceId/channels/email/mode"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/channels/health"
     },
     {
       "method": "POST",

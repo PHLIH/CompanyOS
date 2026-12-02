@@ -5,6 +5,19 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added (channel delivery health; additive)
+- `getChannelDeliveryHealth(projectId)` and `kortix.project(id).channels.health()`: `GET
+  /workspaces/{id}/channels/health`, one `ChannelDeliveryHealth` per channel install that has
+  received a message: `platform`, `workspace_id`, the open failure streak (`failing_since`,
+  `failure_count`) and the last failure (`last_failure_at`, `last_failure_code`,
+  `last_failure_message`) and success (`last_success_at`). A failed message starts no session.
+- `EmailInbox.delivery`: the same outcome for one inbox (`ChannelDeliveryOutcome`), `null` until
+  its first email. Optional: an older API does not send it.
+- `INBOX_NOTIFICATION_KINDS` and `DEFAULT_NOTIFICATION_PREFERENCES` list `channel_failed` (push
+  and email on) and `channel_recovered` (push on, email off): a channel stops turning its
+  messages into sessions, or works again. They go to the workspace managers and a private
+  inbox's owner.
+
 ### Added (session statistics; additive)
 - `getSessionStats(messages)`: a transcript's message count, `getSessionCost`, the five
   step-finish token counters (absent ones count as zero) and the latest message time

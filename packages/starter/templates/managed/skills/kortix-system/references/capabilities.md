@@ -1,7 +1,6 @@
 # What Kortix can do
 
-Use this page to answer "what can you do?", "can you do X?" and "how does
-Kortix compare to <tool>?". For configuration, use `SKILL.md`.
+For capability questions and product comparisons, use this page; for configuration, use `SKILL.md`.
 
 ## How to answer
 

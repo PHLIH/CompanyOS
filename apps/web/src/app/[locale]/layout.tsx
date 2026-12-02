@@ -252,6 +252,13 @@ export default async function RootLayout({
   // A self-host instance's own logo and name, for signed-out pages and for an
   // account without branding. Always null on Vercel (the Kortix cloud).
   const instanceBranding = await readInstanceBranding();
+  // Agentation annotation toolbar, development builds on localhost only. The
+  // import sits behind the NODE_ENV check so a production build drops the
+  // module and the package from every bundle, not only from the render.
+  const AgentationDev =
+    process.env.NODE_ENV === 'development'
+      ? (await import('@/components/dev/agentation-dev')).AgentationDev
+      : null;
 
   return (
     <html
@@ -394,6 +401,7 @@ export default async function RootLayout({
                     {/* The window's one Back: every screen gets an exit on the
                     desktop shell unless its shell navigates already. */}
                     <DesktopBackButton />
+                    {AgentationDev && <AgentationDev />}
                     <ReactQueryProvider>
                       <Toaster />
                       {/* Global "Request a demo" qualifier modal — mounted once here

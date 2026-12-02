@@ -323,6 +323,18 @@
   },
   {
     "method": "DELETE",
+    "path": "/v1/admin/api/instance-admins/:userId",
+    "typed": true,
+    "operation_id": "admin.instance_admins.remove",
+    "action": "none",
+    "exposure": "internal",
+    "summary": "Remove a user's instance admin role",
+    "tags": [
+      "admin"
+    ]
+  },
+  {
+    "method": "DELETE",
     "path": "/v1/auth/mfa/factors/:factorId",
     "typed": true,
     "operation_id": "auth.mfa.factors.delete",
@@ -1879,6 +1891,30 @@
     "action": "none",
     "exposure": "internal",
     "summary": "List the caller-held impersonation grants",
+    "tags": [
+      "admin"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/admin/api/instance-admins",
+    "typed": true,
+    "operation_id": "admin.instance_admins.list",
+    "action": "none",
+    "exposure": "internal",
+    "summary": "List instance admins",
+    "tags": [
+      "admin"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/admin/api/instance-admins/candidates",
+    "typed": true,
+    "operation_id": "admin.instance_admins.candidates",
+    "action": "none",
+    "exposure": "internal",
+    "summary": "Find users to make instance admins",
     "tags": [
       "admin"
     ]
@@ -4571,6 +4607,18 @@
     "action": "project.read",
     "exposure": "agent",
     "summary": "Get the email channel mode",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/channels/health",
+    "typed": true,
+    "operation_id": "channels.health.list",
+    "action": "project.read",
+    "exposure": "agent",
+    "summary": "Delivery health of the workspace's channels",
     "tags": [
       "workspaces"
     ]
@@ -12367,6 +12415,18 @@
     "action": "none",
     "exposure": "internal",
     "summary": "Mark the account's SSO primary domain verified or unverified",
+    "tags": [
+      "admin"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/admin/api/instance-admins/:userId",
+    "typed": true,
+    "operation_id": "admin.instance_admins.set",
+    "action": "none",
+    "exposure": "internal",
+    "summary": "Make a user an instance admin",
     "tags": [
       "admin"
     ]

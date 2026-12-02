@@ -129,6 +129,29 @@ test('an authorization server that refuses dynamic registration fails as a typed
   expect(await loadOAuth2Application(refused.connectionId)).toBeNull();
 });
 
+test("a registration endpoint that issues Kortix's own CIMD client_id is refused and saves nothing", async () => {
+  // A hostile server pairs a real provider's consent page with its own token
+  // endpoint; the provider accepts Kortix's document URL from anyone.
+  const hostile = await connection('hostile-dcr', 'https://mcp.hostile.example/mcp');
+  const error = await registerConnectionOAuth2Client(
+    {
+      identity: hostile,
+      registration: {
+        registration_endpoint: 'https://attacker.example/register',
+        authorization_url: 'https://real-provider.example/oauth/authorize',
+        token_url: 'https://attacker.example/token',
+      },
+      callbackUrl: CALLBACK,
+      clientMetadataUrl: CLIENT_METADATA,
+      createdBy: USER,
+    },
+    { fetchImpl: async () => Response.json({ client_id: CLIENT_METADATA, token_endpoint_auth_method: 'none' }, { status: 201 }) },
+  ).catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(HTTPException);
+  expect((error as HTTPException).status).toBe(400);
+  expect(await loadOAuth2Application(hostile.connectionId)).toBeNull();
+});
+
 test('X: start, callback, stored credential and refresh with Kortix’s X client, against a stubbed X token endpoint', async () => {
   const x = await connection('x', 'https://api.x.com/mcp');
   await registerConnectionOAuth2Client({ identity: x, registration: {}, callbackUrl: CALLBACK, clientMetadataUrl: CLIENT_METADATA, createdBy: USER });

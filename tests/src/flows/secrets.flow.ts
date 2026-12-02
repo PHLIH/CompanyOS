@@ -2690,3 +2690,27 @@ flow('SEC-LOGIN-1', {
     } finally { await db.end(); }
   });
 }));
+
+flow('SEC-SA-1', {
+  domain: 'secrets',
+  routes: [
+    'POST /v1/projects/:projectId/secrets/service-account',
+    'POST /v1/workspaces/:projectId/secrets/service-account',
+    'GET /v1/projects/:projectId/secrets',
+  ],
+}, async ctx => {
+  const team = await ctx.fixtures.team();
+  const project = await team.project({ seed: true });
+  const owner = ctx.client.as(ctx.P.OWNER);
+  const params = { projectId: project.id };
+  await ctx.step('a person token cannot mint a service-account credential through either workspace route', async () => {
+    for (const route of [
+      '/v1/projects/:projectId/secrets/service-account',
+      '/v1/workspaces/:projectId/secrets/service-account',
+    ]) {
+      (await owner.post(route, { secret_name: 'SERVICE_TEST', name: 'Flow service account', role: 'member' }, { params })).status(403);
+    }
+    const secrets = (await owner.get('/v1/projects/:projectId/secrets', { params })).status(200).text();
+    if (secrets.includes('SERVICE_TEST')) throw new Error('a refused credential request stored a secret');
+  });
+});

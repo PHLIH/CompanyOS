@@ -1,5 +1,6 @@
 'use client';
 
+import { withWorkspaceSkills } from './workspace-skills';
 import { type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ComposerAutoFocusContext } from './composer-focus-context';
 
@@ -241,17 +242,31 @@ export function ComposerChatInput({
   // The slash menu lists only the commands the selected agent may run.
   const { data: runtimeCommands } = useRuntimeCommands({ agent: selectedAgentName ?? undefined });
   // Home has no session runtime. Project detail supplies its server-filtered catalog.
+  const configSkills = useMemo<Command[]>(
+    () =>
+      (projectConfig?.skills ?? []).map((skill): Command => ({
+        name: skill.name,
+        description: skill.description ?? undefined,
+        source: 'skill',
+        template: '',
+        hints: [],
+      })),
+    [projectConfig?.skills],
+  );
+  // A session lists the runtime's commands, its agent's granted skills among
+  // them. A runtime that lists no skill (not answered yet, or stopped) falls
+  // back to the workspace's skills, so `@skills:` is never empty on a session
+  // page while it lists them on the project home. A skill the runtime cannot
+  // run then sends as text naming it (`planDraftSubmission`).
+  const sessionCommands = useMemo(
+    () => withWorkspaceSkills(runtimeCommands, projectConfig?.skills),
+    [runtimeCommands, projectConfig?.skills],
+  );
   const commands: Command[] | undefined = sessionId
-    ? runtimeCommands
+    ? sessionCommands
     : projectConfig
       ? [
-          ...projectConfig.skills.map((skill): Command => ({
-            name: skill.name,
-            description: skill.description ?? undefined,
-            source: 'skill',
-            template: '',
-            hints: [],
-          })),
+          ...configSkills,
           ...projectConfig.commands.map((command): Command => ({
             name: command.name,
             description: command.description ?? undefined,
@@ -376,7 +391,10 @@ export function ComposerChatInput({
       selectedVariant={local.model.variant.current ?? null}
       onVariantChange={(v) => local.model.variant.set(v ?? undefined)}
       commands={commands || []}
-      commandsResolved={commands !== undefined}
+      // Only the runtime's own list runs a chip as a command, and only its
+      // answer resolves the list (`planUnresolvedCommandChip`).
+      runnableCommands={sessionId ? (runtimeCommands ?? []) : undefined}
+      commandsResolved={sessionId ? runtimeCommands !== undefined : commands !== undefined}
       draftScope={draftScope}
       draftHandoffScope={draftHandoffScope}
       draftActive={draftActive}

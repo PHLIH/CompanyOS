@@ -51,10 +51,11 @@ export function registerProjectInvitesRoutes(): void {
         },
       responses: {
           200: json(z.any(), 'OK'),
+          201: json(z.object({ status: z.string(), email: z.string(), invite_id: z.string(), project_role: z.string(), invite_url: z.string(), email_sent: z.boolean(), email_skip_reason: z.string().nullable(), message: z.string() }), 'Invitation created'),
           ...errors(400, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const loaded = await loadProjectForUser(c, projectId, 'read');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -226,7 +227,7 @@ export function registerProjectInvitesRoutes(): void {
       project_role: implicitAccess ? null : role,
       effective_project_role: implicitAccess ? 'manager' : role,
       has_implicit_access: implicitAccess,
-    });
+    }, 200);
   },
   );
 
@@ -258,7 +259,7 @@ export function registerProjectInvitesRoutes(): void {
           ...errors(404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const loaded = await loadProjectForUser(c, projectId, 'read');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -350,7 +351,7 @@ export function registerProjectInvitesRoutes(): void {
           ...errors(404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const inviteId = c.req.param('inviteId');
     const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -428,7 +429,7 @@ export function registerProjectInvitesRoutes(): void {
           ...errors(404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const inviteId = c.req.param('inviteId');
     const loaded = await loadProjectForUser(c, projectId, 'read');

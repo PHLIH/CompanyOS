@@ -91,7 +91,7 @@ describe('dependency contract — every external binary the worktree spawns is d
     // declaring them in DEPS would only add a check that can never fail. `lsof`
     // is spawned directly (not via `bash -lc`) so that a missing binary surfaces
     // as ENOENT and `listenPorts` can fall back to the recorded status.
-    const allowed = new Set([...depBins, 'bash', 'git', 'node', 'ps', 'lsof', 'stripe', 'cloudflared', 'dotenvx']);
+    const allowed = new Set([...depBins, 'bash', 'git', 'node', 'ps', 'lsof', 'stripe', 'cloudflared', 'dotenvx', 'find', 'du', 'df', 'gh']);
     const spawned = new Set(
       [...libSrc.matchAll(/(?:run|sh|spawn)\(\s*\[\s*'([a-z][a-z0-9-]*)'/g)].map((m) => m[1]),
     );

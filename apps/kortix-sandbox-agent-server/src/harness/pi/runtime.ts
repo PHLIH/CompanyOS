@@ -60,7 +60,7 @@ import { listCheckout } from './extensions/workflow-store'
 import { promptOrigin, TRIGGER_EVENT_TAG, ULTRACODE_SYSTEM_LINE, ultracodeRequested, type PromptOrigin } from './prompt-origin'
 import { modelPromptText, PROMPT_AUTHOR_SECTION, type PromptAuthor } from './prompt-author'
 import { enabledFeatureFlags } from '@/lib/config/feature-flags'
-import { PROGRAM_AGENTS_FLAG, PROGRAM_PROVIDER_ID, programStep, type ProgramRun } from './program'
+import { PROGRAM_AGENTS_FLAG, PROGRAM_PROVIDER_ID, programProvider, programSelectedModel, programStep, type ProgramRun } from './program'
 import type { WorkflowRunMetadata } from '@kortix/api-contract/kortix-tool-card'
 import type { WorkflowControlBody } from '@kortix/api-contract/multi-agent'
 import type { RuntimeCapability } from '@kortix/api-contract/runtime-relay'
@@ -883,7 +883,7 @@ export class PiRuntime {
       const catalog = this.models?.live ? this.models.catalog : await this.prefetchCatalog()
       this.catalogFetch = null
       this.models = await this.buildModels(catalog)
-      this.selected = this.models.select(nativeModelId(this.env.KORTIX_MODEL) ?? nativeModelId(this.compiledAgent()?.model ?? this.compiled?.model))
+      this.selected = this.selectFor(this.agentName, this.defaultModelId())
       // `KORTIX_PI_CODEMODE` (the API sends the session agent's), else the session agent's compiled
       // `codemode`, else `on`. Extensions load once, so a later agent switch or config push keeps it.
       this.codemodeMode = this.cfg.piCodemode ?? this.compiled?.agent?.[this.sessionAgentName]?.codemode ?? 'on'
@@ -973,8 +973,8 @@ export class PiRuntime {
         extensions: [this.nestedCallGate(), this.presentationExtension(), this.turnExtension(), ...this.contextExtensions(), subagents(this.kortixHost()), workflow(this.kortixHost()), ...this.voiceExtensions(), ...this.multiAgentExtensions(), ...this.goalModeExtensions(), ...this.followThroughExtensions(), this.replyGuardExtension(), ...codemodeExtensions(this.codemodeMode, coding.createCodemodeExtension), ...local, ...project.extensions],
         systemPrompt: () => this.systemPrompt(),
         skillAllowed: (name) => skillGranted(this.policy, name),
-        // Every provider a turn may switch to: the gateway, and Claude subscription models.
-        providers: [this.models.models.getProvider(KORTIX_PROVIDER_ID), this.models.models.getProvider(CLAUDE_AGENT_PROVIDER_ID)],
+        // Every provider a turn may switch to: the gateway, Claude subscription models, and a program agent's stand-in.
+        providers: [this.models.models.getProvider(KORTIX_PROVIDER_ID), this.models.models.getProvider(CLAUDE_AGENT_PROVIDER_ID), programProvider(this.programAgents())],
         compaction: (floor) => this.compactionFor(floor),
       })
       const extensionsMs = performance.now() - extensionsStartedAt
@@ -1062,7 +1062,7 @@ export class PiRuntime {
     // The list it has: an env push never waits for the gateway. The refresh below picks up a newly connected provider.
     this.models = await this.buildModels(this.models.live ? this.models.catalog : null)
     this.refreshModelsSoon()
-    this.selected = this.models.select(nativeModelId(this.env.KORTIX_MODEL) ?? nativeModelId(this.compiledAgent()?.model ?? this.compiled?.model))
+    this.selected = this.selectFor(this.agentName, this.defaultModelId())
     this.policy = compilePermissionPolicy(this.compiledAgent()?.permission)
     this.permissions.setPolicy(this.policy)
     this.skills = await this.loadSkills()
@@ -1092,7 +1092,8 @@ export class PiRuntime {
   private async reloadModels(): Promise<void> {
     if (!this.agent || !this.models) return
     this.models = await this.buildModels()
-    this.selected = this.models.select(this.selected ? selectId(this.selected.providerID, this.selected.modelID) : null)
+    const kept = this.selected && this.selected.providerID !== PROGRAM_PROVIDER_ID ? selectId(this.selected.providerID, this.selected.modelID) : null
+    this.selected = this.selectFor(this.agentName, kept ?? this.defaultModelId())
     this.agent.state.model = this.selected.model
     // A model whose limits the catalog now reports differently compacts at a different threshold.
     await this.pi?.applyCompaction((floor) => this.compactionFor(floor))
@@ -1147,7 +1148,7 @@ export class PiRuntime {
     const modelId = input.model
       ? promptModelId(input.model)
       : input.agent ? nativeModelId(this.compiled?.agent?.[agentName]?.model) : null
-    const selected = modelId ? this.models!.select(modelId) : this.selected!
+    const selected = this.programRun(agentName) ? programSelectedModel(agentName) : modelId ? this.models!.select(modelId) : this.selected!
     this.publishUserMessage(this.rootId, messageId, input, { agent: agentName, selected })
     this.parkOpenAsks()
     // A command, a skill or a template: a `noReply` append would hand the model its text, so it runs as a turn.
@@ -1588,7 +1589,9 @@ export class PiRuntime {
     const modelId = turn.input.model
       ? promptModelId(turn.input.model)
       : turn.input.agent ? nativeModelId(this.compiled?.agent?.[turn.agent]?.model) : null
-    if (modelId) this.selected = this.models!.select(modelId)
+    // A program agent's turn runs on its stand-in; a model turn after one goes back to a model.
+    if (this.programRun(turn.agent)) this.selected = programSelectedModel(turn.agent)
+    else if (modelId || this.selected?.providerID === PROGRAM_PROVIDER_ID) this.selected = this.models!.select(modelId ?? this.defaultModelId())
     // The turn's first model call reads every `noReply` message before it.
     this.unreadNoReply.clear()
     this.applyAgent(turn.agent)
@@ -2771,6 +2774,11 @@ export class PiRuntime {
     return this.compiled?.agent?.[this.agentName]
   }
 
+  /** The compiled agents that run a program. */
+  private programAgents(): string[] {
+    return Object.entries(this.compiled?.agent ?? {}).flatMap(([name, agent]) => (agent?.run?.trim() ? [name] : []))
+  }
+
   /** The run of `agent` when it is a program agent (`run`); null for a model agent. */
   private programRun(agent: string, sessionId: string = this.sessionId): ProgramRun | null {
     const command = this.compiled?.agent?.[agent]?.run?.trim()
@@ -3014,7 +3022,19 @@ export class PiRuntime {
       defaultModelRef: this.env.KORTIX_MODEL ?? this.compiledAgent()?.model ?? this.compiled?.model ?? null,
       catalog,
       claude: { stateDir: this.cfg.piStateDir, cwd: this.workspace, env: this.env },
+      // A program agent's session needs no model: one with none boots, and only a model turn fails.
+      modelOptional: this.programRun(this.agentName) !== null,
     })
+  }
+
+  /** The model id a session starts on: `KORTIX_MODEL`, else the agent's or the config's pin; null: the catalog's first. */
+  private defaultModelId(): string | null {
+    return nativeModelId(this.env.KORTIX_MODEL) ?? nativeModelId(this.compiledAgent()?.model ?? this.compiled?.model)
+  }
+
+  /** The model a turn of `agent` runs on: a program agent's stand-in, else the served model `modelId`. */
+  private selectFor(agent: string, modelId: string | null): SelectedModel {
+    return this.programRun(agent) ? programSelectedModel(agent) : this.models!.select(modelId)
   }
 
   selectedModel(): SelectedModel | null {

@@ -77,10 +77,10 @@ export function registerPublicSharesRoutes(): void {
       },
       responses: {
         200: json(z.any(), 'Preview candidates'),
-        ...errors(400, 404),
+        ...errors(400, 403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const sessionId = c.req.param('sessionId');
       if (!isUuid(sessionId)) return c.json({ error: 'Invalid session id' }, 400);
@@ -116,10 +116,10 @@ export function registerPublicSharesRoutes(): void {
       },
       responses: {
         200: json(z.any(), 'Public shares'),
-        ...errors(400, 404),
+        ...errors(400, 403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const sessionId = c.req.param('sessionId');
       if (!isUuid(sessionId)) return c.json({ error: 'Invalid session id' }, 400);
@@ -160,7 +160,7 @@ export function registerPublicSharesRoutes(): void {
         ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const sessionId = c.req.param('sessionId');
       if (!isUuid(sessionId)) return c.json({ error: 'Invalid session id' }, 400);
@@ -213,7 +213,7 @@ export function registerPublicSharesRoutes(): void {
         ...errors(400, 403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const sessionId = c.req.param('sessionId');
       const shareId = c.req.param('shareId');

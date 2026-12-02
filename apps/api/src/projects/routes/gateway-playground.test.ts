@@ -17,7 +17,7 @@
  * `project-cli-token-list.test.ts` (`mock.module` is process-global in
  * bun:test, so this runs in its own file).
  */
-import { beforeEach, describe, expect, mock, test } from 'bun:test';
+import { beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 
 describe('playgroundModelError (unit)', () => {
   test('a database error never echoes its message', async () => {
@@ -99,6 +99,7 @@ class UpstreamHttpError extends Error {
 }
 /** The next upstream call throws this instead of answering. */
 let upstreamThrows: Error | null = null;
+const upstreamSignals: Array<AbortSignal | undefined> = [];
 /** Traces the route logged. */
 const traces: Array<Record<string, unknown>> = [];
 // A refusal the next resolve throws instead of answering (no usable key).
@@ -125,7 +126,8 @@ mock.module('../../llm-gateway/models/catalog-models', () => ({
 
 mock.module('@kortix/llm-gateway', () => ({
   calculateCost: () => ({ upstreamCost: 0, finalCost: 0 }),
-  callUpstream: async () => {
+  callUpstream: async (_body: unknown, _descriptor: unknown, opts?: { signal?: AbortSignal }) => {
+    upstreamSignals.push(opts?.signal);
     if (upstreamThrows) throw upstreamThrows;
     return {
       ok: true,
@@ -161,11 +163,12 @@ mock.module('../../llm-gateway/hooks', () => ({
 const { projectsApp } = await import('../lib/app');
 (await import('./gateway-playground')).registerGatewayPlaygroundRoutes();
 
-function runPlayground(models: string[]) {
+function runPlayground(models: string[], signal?: AbortSignal) {
   return projectsApp.request(`/${PROJECT_ID}/gateway/playground`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ prompt: 'hello', models }),
+    signal,
   });
 }
 
@@ -180,6 +183,7 @@ beforeEach(() => {
   resolveRefusal = null;
   upstreamThrows = null;
   traces.length = 0;
+  upstreamSignals.length = 0;
 });
 
 describe('POST /:projectId/gateway/playground — a database error never reaches the client', () => {
@@ -252,4 +256,29 @@ describe('POST /:projectId/gateway/playground — a provider refusal', () => {
     expect(traces).toHaveLength(1);
     expect(traces[0]).toMatchObject({ status: 401, ok: false, errorMessage: 'invalid x-api-key' });
   });
+});
+
+ test('playground bounds upstream work and propagates client cancellation', async () => {
+  const deadline = new AbortController();
+  const timeout = spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+  const client = new AbortController();
+  try {
+    const response = await runPlayground(['claude-sonnet-4.6'], client.signal);
+    expect(response.status).toBe(200);
+    expect(timeout).toHaveBeenCalledWith(25_000);
+    const signal = upstreamSignals[0];
+    expect(signal).toBeDefined();
+    expect(signal?.aborted).toBe(false);
+    client.abort();
+    expect(signal?.aborted).toBe(true);
+
+    await runPlayground(['claude-sonnet-4.6']);
+    const second = upstreamSignals[1];
+    expect(second?.aborted).toBe(false);
+    deadline.abort(new DOMException('timed out', 'TimeoutError'));
+    expect(second?.aborted).toBe(true);
+    expect(second?.reason.name).toBe('TimeoutError');
+  } finally {
+    timeout.mockRestore();
+  }
 });

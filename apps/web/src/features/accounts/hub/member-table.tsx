@@ -202,7 +202,7 @@ export function MemberTableRow({
         {/* The role as a neutral borderless `Badge`, the same recipe as the
             Roles pane's Built-in / Custom tags. */}
         {roleCell ?? (
-          <Badge variant={tone} className="max-w-full truncate normal-case ring-0">
+          <Badge variant={tone} className="max-w-full truncate normal-case">
             {role}
           </Badge>
         )}

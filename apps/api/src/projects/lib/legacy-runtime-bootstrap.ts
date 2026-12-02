@@ -920,10 +920,20 @@ export function describeLegacyBootstrapRetry(
  * `deps`; every side effect is injected so the policy is unit-testable and the
  * wiring (DB, provider, ingress, audit) lives in one place.
  */
-/** The box's own loopback health, over provider exec. False on any failure, a timeout included. */
-async function loopbackAnswers(deps: LegacyBootstrapDeps): Promise<boolean> {
-  const r = await deps.exec([...LOOPBACK_PROBE_COMMAND], LOOPBACK_PROBE_TIMEOUT_MS).catch(() => null);
+/**
+ * The daemon as the box itself sees it: `/kortix/health` on 127.0.0.1 over
+ * provider exec, no ingress in the path. False on any failure, an exec timeout
+ * included (a starved box answers exec late or never).
+ */
+export async function boxLoopbackAnswers(
+  exec: (command: string[], timeoutMs: number) => Promise<SandboxExecResult>,
+): Promise<boolean> {
+  const r = await exec([...LOOPBACK_PROBE_COMMAND], LOOPBACK_PROBE_TIMEOUT_MS).catch(() => null);
   return r?.exitCode === 0;
+}
+
+function loopbackAnswers(deps: LegacyBootstrapDeps): Promise<boolean> {
+  return boxLoopbackAnswers(deps.exec);
 }
 
 /**

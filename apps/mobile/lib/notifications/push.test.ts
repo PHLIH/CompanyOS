@@ -65,6 +65,8 @@ describe('deliveryForKind', () => {
     expect(deliveryForKind('shared', true)).toEqual(attention);
     expect(deliveryForKind('turn_error', true)).toEqual(error);
     expect(deliveryForKind('automation_failed', true)).toEqual(error);
+    expect(deliveryForKind('channel_failed', true)).toEqual(error);
+    expect(deliveryForKind('channel_recovered', true)).toEqual(complete);
   });
 
   test('sound off → silent channel, no iOS sound, for every kind', () => {

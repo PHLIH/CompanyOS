@@ -1,3 +1,4 @@
+import { logger } from '../../lib/logger';
 import { checkBillingAdmission } from '../../billing/services/billing-gate';
 import { agentPauseReason } from './agent-directory';
 import { toSessionModelRef } from '../../llm-gateway/resolution/effective';
@@ -8,6 +9,7 @@ import { liveTriggerSpace, triggerRunSpace } from './trigger-space';
 import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { db } from '../../shared/db';
 import { createSession, drainSessionLifecycleQueue, enqueueContinueSessionCommand, resolveProjectAutomationActor } from '../session-lifecycle';
+import { enqueueUnlessNoticed } from '../session-notice-batch';
 import type { GitTriggerSpec } from '../triggers';
 import type { ProjectRow, RequestAuditContext } from './serializers';
 import { renderSessionKey, triggerFilterMatches } from './trigger-payload';
@@ -18,7 +20,9 @@ import { triggerTargetOf } from './runtime-triggers';
 import { accountMemberRow } from '../../iam/membership-read';
 import type { TriggerFireSource } from './trigger-webhook-auth';
 import { claimTriggerCreate, releaseTriggerCreate, triggerCreateKey } from './trigger-create-claim';
+import { triggerCapacityModel } from './trigger-capacity-runtime';
 import { triggerModelRefusal } from './trigger-model-gate';
+import { programAgentsOn } from '../agents/program';
 import { pauseTriggerOnAccountRefusal } from './trigger-setup-pause';
 import { alertTriggerAutoPaused, alertTriggerThrottled, clearTriggerAlert } from './trigger-alerts';
 import { autoPauseTrigger, readTriggerAutoPause, triggerAutoPauseReason, triggerRunCapVerdict, reserveTriggerRun } from './trigger-run-caps';
@@ -310,8 +314,11 @@ async function enqueueTriggerPrompt(input: {
   idempotencyKey?: string | null;
   /** The trigger's configured model; carried on the prompt for a re-prompted session. */
   model?: string | null;
+  capacityRouting?: { intendedModel: string; model: string; reason: string };
   /** `actor` is a person whose deferred prompt this is: the turn acts as them. */
   bindTurnIdentity?: boolean;
+  /** The platform notice this prompt carries: a session that already got it gets no second prompt. */
+  noticeKey?: string | null;
 }): Promise<'queued' | 'deduped' | 'no-session' | 'failed' | 'not-in-channel' | 'private-channel' | BillingRefusal> {
   // Scoped to the trigger's own project and account. A pinned `session_id` is
   // manifest text, so a session of any other project is "no session" here and
@@ -349,7 +356,7 @@ async function enqueueTriggerPrompt(input: {
   const billing = await checkBillingAdmission(input.project.accountId);
   if (!billing.ok) return { status: 'failed', error: billing.message, errorCode: billing.reason, retryable: false };
 
-  const { deduped } = await enqueueContinueSessionCommand({
+  const enqueue = () => enqueueContinueSessionCommand({
     source: `trigger:${input.source}`,
     projectId: input.project.projectId,
     accountId: input.project.accountId,
@@ -357,14 +364,16 @@ async function enqueueTriggerPrompt(input: {
     actorUserId: actor,
     text: input.text,
     triggerSlug: input.triggerSlug,
+    ...(input.capacityRouting ? { capacityRouting: input.capacityRouting } : {}),
     // Same per-due-slot key the create path uses — a fire the sweep timed out
     // on but that actually enqueued isn't duplicated when the next tick retries.
     idempotencyKey: input.idempotencyKey ?? null,
     overrides: triggerModelOverride(input.model),
     ...(input.bindTurnIdentity ? { bindTurnIdentity: true } : {}),
   });
-  // The same delivery again: its prompt is already queued or delivered (KRTX-1735).
-  if (deduped) return 'deduped';
+  const queued = input.noticeKey ? await enqueueUnlessNoticed(input.sessionId, input.noticeKey, enqueue) : await enqueue();
+  // The same delivery again, or its notice: already queued or delivered (KRTX-1735, KRTX-5211).
+  if (queued === 'noticed' || queued.deduped) return 'deduped';
   // Fast path only — the 1 s lifecycle worker is the delivery guarantee. Targeted
   // when the fire has a key: an untargeted kick delivers whichever row is oldest.
   drainSessionLifecycleQueue(
@@ -423,8 +432,11 @@ async function fireGitTriggerOnce(input: {
   request?: RequestAuditContext;
   /** Explicit manual fire bypasses soft caps only; hard caps always apply. */
   deliberate?: boolean;
+  capacityRouting?: { intendedModel: string; model: string; reason: string };
   /** Authenticated session dispatcher; never supplied by the payload. */
   callerSessionId?: string | null;
+  /** The platform notice the prompt carries into an existing session (enqueueTriggerPrompt). */
+  noticeKey?: string | null;
 }): Promise<{
   /** `skipped`: a run cap or an auto-pause (KRTX-1721) held it; `reason` says which. */
   status: 'fired' | 'queued' | 'failed' | 'skipped';
@@ -504,6 +516,15 @@ async function fireGitTriggerOnce(input: {
     return { status: 'failed', ...PRIVATE_CHANNEL_TRIGGER, retryable: false };
   }
   const actor = automation;
+  // Keep the manifest model intact. Every fire, including keyed/reuse, resolves
+  // capacity again so the first fire after reset restores the intended model.
+  try {
+    const capacity = await triggerCapacityModel({ accountId: project.accountId, projectId: project.projectId, actor, model: spec.model, fallbacks: spec.capacityFallbackModels });
+    if (capacity.reason) logger.info('[triggers] capacity fallback', { slug: spec.slug, intendedModel: spec.model, model: capacity.model, reason: capacity.reason });
+    input = { ...input, spec: { ...spec, model: capacity.model }, ...(spec.capacityFallbackModels && spec.model && capacity.model ? { capacityRouting: { intendedModel: spec.model, model: capacity.model, reason: capacity.reason ?? 'claude-available' } } : {}) };
+  } catch (error) {
+    return { status: 'failed', error: error instanceof Error ? error.message : 'Trigger capacity unavailable', errorCode: 'capacity_unknown', retryable: true };
+  }
 
   const sessionKey = renderSessionKey(spec, payload);
   const queued = await queueExistingTriggerSession(input, actor, sessionKey);
@@ -623,6 +644,7 @@ async function fireSessionReminder(
         project, sessionId, actor: runAs, text: reminderPromptText(spec, input.renderedPrompt), source: 'reminder',
         triggerSlug: spec.slug, model: null,
         idempotencyKey: input.idempotencyKey ?? null,
+        noticeKey: input.noticeKey ?? null,
         bindTurnIdentity: !!author,
       })
     : 'no-session';
@@ -727,7 +749,9 @@ async function queueExistingTriggerSession(
     enqueueTriggerPrompt({
       project, sessionId, actor, text: renderedPrompt, source,
       triggerSlug: spec.slug, model: spec.model,
+      ...(input.capacityRouting ? { capacityRouting: input.capacityRouting } : {}),
       idempotencyKey: input.idempotencyKey ?? null,
+      noticeKey: input.noticeKey ?? null,
     });
   // The session the prompt went to, the billing refusal (it ends the fire: a
   // fresh session would be refused the same way), or null when that session
@@ -803,7 +827,11 @@ async function createGitTriggerSession(
   // the chat composer gates on: zero enabled models = nothing to run. Only
   // the fresh-create path gates — reminders and re-prompts of an existing
   // session keep their semantics.
-  const refusal = await triggerModelRefusal({ projectId: project.projectId, accountId: project.accountId, actor });
+  // A program agent never calls a model (agents/program.ts).
+  const refusal =
+    spec.runsProgram && programAgentsOn(project.metadata)
+      ? null
+      : await triggerModelRefusal({ projectId: project.projectId, accountId: project.accountId, actor });
   if (refusal) return { status: 'failed', error: refusal, errorCode: 'no_usable_model' };
   const sessionResult = await createSession({
     source: `trigger:${source}`,
@@ -825,6 +853,7 @@ async function createGitTriggerSession(
       // (null) leaves resolution to that chain — see GitTriggerSpec.model.
       ...(spec.model ? { model: spec.model } : {}),
       metadata: {
+        ...(input.capacityRouting ? { trigger_capacity_routing: input.capacityRouting } : {}),
         trigger_source: source,
         trigger_kind: 'git',
         trigger_slug: spec.slug,
@@ -837,6 +866,7 @@ async function createGitTriggerSession(
       },
     },
     metadata: {
+      ...(input.capacityRouting ? { trigger_capacity_routing: input.capacityRouting } : {}),
       trigger_source: source,
       trigger_kind: 'git',
       trigger_slug: spec.slug,

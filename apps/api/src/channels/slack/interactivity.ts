@@ -826,6 +826,28 @@ export async function handleViewSubmission(
   await spawnAgentTurn(meta.projectId, envelope, event, { ...turnScope(inbound), authorizedResume: true });
 }
 
+/**
+ * The clicked element is a link button. Slack's callback does not always carry
+ * the button's `url`, so the button is also found in the message's blocks by
+ * its `block_id` and `action_id`.
+ */
+function isLinkButton(
+  payload: SlackInteractionPayload,
+  action: NonNullable<SlackInteractionPayload['actions']>[number],
+): boolean {
+  if (action.url) return true;
+  const blockId = (action as { block_id?: string }).block_id;
+  const found = (node: unknown, inBlock: boolean, depth: number): boolean => {
+    if (depth > 12 || !node || typeof node !== 'object') return false;
+    if (Array.isArray(node)) return node.some((n) => found(n, inBlock, depth + 1));
+    const obj = node as Record<string, unknown>;
+    const here = inBlock || !blockId || obj.block_id === blockId;
+    if (here && obj.action_id === action.action_id && typeof obj.url === 'string' && obj.url) return true;
+    return Object.values(obj).some((v) => typeof v === 'object' && found(v, here, depth + 1));
+  };
+  return found(payload.message?.blocks, false, 0);
+}
+
 export async function handleBlockAction(
   payload: SlackInteractionPayload,
   inbound: SlackInbound = CANONICAL_SLACK_INBOUND,
@@ -930,6 +952,10 @@ export async function handleBlockAction(
     });
     return;
   }
+
+  // A link button ("View PR", "Open preview") opens its `url` in the browser.
+  // Slack still reports the click; it is not a choice and starts no turn.
+  if (isLinkButton(payload, action)) return;
 
   // Anything else is an agent-emitted button (typically inside a carousel card
   // or actions block from `slack send --blocks-file ...`). Route the click back

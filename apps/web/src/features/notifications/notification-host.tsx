@@ -70,6 +70,7 @@ const HIDDEN_POLL_MS = 60_000;
 
 const ARRIVAL_LABEL = {
   session: 'arrival.openSession',
+  channels: 'arrival.openChannels',
   reminders: 'arrival.openReminders',
   triggers: 'arrival.openTriggers',
 } as const;

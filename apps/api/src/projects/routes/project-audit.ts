@@ -492,12 +492,11 @@ export function registerProjectAuditRoutes(): void {
         }),
       },
       responses: {
-        200: json(AuditListSchema, 'Canonical project audit page'),
+        200: json(AuditListSchema.extend({ events: z.array(AuditEventSchema.extend({ actor_type: z.string().nullable(), outcome: z.string().nullable(), metadata: z.record(z.string(), z.unknown()).nullable() })) }), 'Canonical project audit page'),
         ...errors(400, 402, 403, 404),
       },
     }),
-    // biome-ignore lint/suspicious/noExplicitAny: Current OpenAPI response unions require the established untyped route-handler boundary.
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -567,7 +566,7 @@ export function registerProjectAuditRoutes(): void {
       return c.json({
         events: rows.map((row) => serializeAuditEvent(row, names)),
         next_cursor: hasMore && last ? `${last.occurredAt.toISOString()}|${last.eventId}` : null,
-      });
+      }, 200);
     },
   );
 
@@ -665,7 +664,7 @@ export function registerProjectAuditRoutes(): void {
       const { toInsert, suppressed } = rateLimitIngestBatch({ accountId, projectId, sessionId, parsed });
 
       if (toInsert.length === 0) {
-        return c.json({ accepted: parsed.accepted, inserted: 0, duplicates: 0, suppressed });
+        return c.json({ accepted: parsed.accepted, inserted: 0, duplicates: 0, suppressed }, 200);
       }
 
       const { attempted, insertedCount, contended } = await writeIngestBatch({
@@ -710,7 +709,7 @@ export function registerProjectAuditRoutes(): void {
           { 'Retry-After': String(AUDIT_INGEST_RETRY_AFTER_SECONDS) },
         );
       }
-      return c.json(result);
+      return c.json(result, 200);
     },
   );
 
@@ -746,7 +745,7 @@ export function registerProjectAuditRoutes(): void {
             agent: z.string().nullable(),
             audit_access: z.boolean(),
             count: z.number().int(),
-            events: z.array(AuditEventSchema),
+            events: z.array(AuditEventSchema.extend({ actor_type: z.string().nullable(), outcome: z.string().nullable(), metadata: z.record(z.string(), z.unknown()).nullable() })),
             next_cursor: z.string().nullable(),
             actions: z.array(z.record(z.string(), z.unknown())),
           }),
@@ -755,8 +754,7 @@ export function registerProjectAuditRoutes(): void {
         ...errors(400, 404),
       },
     }),
-    // biome-ignore lint/suspicious/noExplicitAny: Current OpenAPI response unions require the established untyped route-handler boundary.
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const sessionId = c.req.param('sessionId');
       if (!isUuid(sessionId)) return c.json({ error: 'Invalid session id' }, 400);
@@ -851,7 +849,7 @@ export function registerProjectAuditRoutes(): void {
         next_cursor: nextCursor,
         // Most-recent-first trail of every connector-gated action this session took.
         actions: auditActions.actions,
-      });
+      }, 200);
     },
   );
 }

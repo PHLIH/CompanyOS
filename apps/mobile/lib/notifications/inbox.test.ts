@@ -43,6 +43,8 @@ describe('KIND_LABEL', () => {
       capture_device_down: 'Capture computer stopped',
       capture_device_recovered: 'Capture computer recording again',
       mention: 'Mentions',
+      channel_failed: 'Channel failing',
+      channel_recovered: 'Channel working again',
       message: 'Message',
     });
   });
@@ -112,6 +114,13 @@ describe('inboxOpenTarget', () => {
 
   test('an automation alert opens its project', () => {
     expect(inboxOpenTarget(row({ kind: 'automation_failed', session_id: null, trigger_slug: 'nightly-report' }))).toEqual({
+      projectId: 'proj-1',
+      sessionId: null,
+    });
+  });
+
+  test('a channel alert opens its project: the app has no Connectors screen', () => {
+    expect(inboxOpenTarget(row({ kind: 'channel_failed', session_id: null, title: 'Email (support@example.test)' }))).toEqual({
       projectId: 'proj-1',
       sessionId: null,
     });
