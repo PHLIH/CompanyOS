@@ -25,6 +25,11 @@ mock.module('../channels/slack-api', () => ({
     record('postBlocks')(...a);
     return '99.99';
   },
+  // The answer ladder's writes, recorded under the write's name.
+  postBlocksResult: async (...a: unknown[]) => {
+    record('postBlocks')(...a);
+    return { ok: true, ts: '99.99' };
+  },
   postMessage: async (...a: unknown[]) => {
     record('postMessage')(...a);
     return '99.99';
@@ -39,6 +44,10 @@ mock.module('../channels/slack-api', () => ({
   updateBlocks: async (...a: unknown[]) => {
     record('updateBlocks')(...a);
     return true; // chat.update succeeded (real updateBlocks returns a boolean)
+  },
+  updateBlocksResult: async (...a: unknown[]) => {
+    record('updateBlocks')(...a);
+    return { ok: true, ts: a[2] };
   },
   updateMessage: async (...a: unknown[]) => record('updateMessage')(...a),
 }));
@@ -114,6 +123,7 @@ mock.module('../shared/db', () => ({
 
 const {
   answerFooter,
+  claimAnswerRescue,
   finalizeTurn,
   repaintLivePlan,
   relayTurnAnswerDetailed,
@@ -195,18 +205,18 @@ describe('finalizeTurn (chat.update only — no streaming)', () => {
     expect(calls('addReaction').length).toBe(0); // ✅ reserved for a real answer
   });
 
-  test('answer close renders plan + answer section via chat.update and adds ✅', async () => {
+  test('answer close renders plan + the answer as rich text via chat.update and adds ✅', async () => {
     const handle = liveHandle();
     await finalizeTurn(handle, { answer: 'All done.' });
 
     expect(calls('stopStream').length).toBe(0);
     const updates = calls('updateBlocks');
     expect(updates.length).toBe(1);
-    expect(updates[0]!.args[3]).toBe('Task complete');
+    expect(updates[0]!.args[3]).toBe('All done.') // the answer is the message text; the plan keeps its title;
     const blocks = updates[0]!.args[4] as Array<{ type: string; tasks?: Array<{ status: string }> }>;
     expect(blocks[0]!.type).toBe('plan');
     expect(blocks[0]!.tasks![0]!.status).toBe('complete');
-    expect(blocks.map((b) => b.type)).toEqual(['plan', 'section', 'actions']);
+    expect(blocks.map((b) => b.type)).toEqual(['plan', 'rich_text', 'actions']);
     expect(calls('addReaction').length).toBe(1);
   });
 
@@ -233,7 +243,7 @@ describe('finalizeTurn (chat.update only — no streaming)', () => {
     expect(String(post!.args[2])).toBe('Quick reply.');
     // The answer, then the footer that opens the session.
     const blocks = post!.args[3] as Array<{ type: string; elements?: Array<{ url?: string }> }>;
-    expect(blocks.map((b) => b.type)).toEqual(['section', 'actions']);
+    expect(blocks.map((b) => b.type)).toEqual(['rich_text', 'actions']);
     expect(blocks[1]!.elements![0]!.url).toContain('sess-1');
     expect(calls('addReaction').length).toBe(1);
   });
@@ -307,7 +317,7 @@ describe('a turn row past expires_at is still live', () => {
     const ok = await relayTurnAnswer('sess-1', 'Late answer.');
     expect(ok).toBe(true);
     const [update] = calls('updateBlocks');
-    expect(update?.args[3]).toBe('Task complete');
+    expect(update?.args[3]).toBe('Late answer.');
     expect(calls('addReaction').length).toBe(1); // ✅ on a real answer
     expect(calls('removeReaction').length).toBe(1); // ⏳ cleared
   });
@@ -344,7 +354,29 @@ describe('answer rescue when the GC already deleted the row', () => {
     expect(post?.args[1]).toBe('C1'); // channel
     expect(post?.args[4]).toBe('10.10'); // posted in-thread, not top-level
     const blocks = post?.args[3] as Array<{ type: string }>;
-    expect(blocks.map((b) => b.type)).toEqual(['section', 'actions']);
+    expect(blocks.map((b) => b.type)).toEqual(['rich_text', 'actions']);
+  });
+
+  test('renders the rescued Markdown answer as Block Kit, with its mrkdwn as the text', async () => {
+    dbResults = [
+      [], // loadTurn — row gone
+      sessionRow({ slack: { channel: 'C1', thread_ts: '10.10' } }),
+      [{ eventId: 'slack:answerrescue:sess-1' }], // claimAnswerRescue wins
+    ];
+
+    expect(await relayTurnAnswer('sess-1', '## Fixed\n\n- **api** redeployed\n- web unchanged')).toBe(true);
+    const [post] = calls('postBlocks');
+    expect(post?.args[2]).toBe('*Fixed*\n\n• *api* redeployed\n• web unchanged');
+    expect((post?.args[3] as Array<{ type: string }>).map((b) => b.type)).toEqual(['header', 'rich_text', 'actions']);
+  });
+
+  test('two blocks-only answers with the same text claim different rescue keys', async () => {
+    dbResults = [[{ eventId: 'a' }], [{ eventId: 'b' }]];
+    await claimAnswerRescue('sess-1', 'Done.', [{ type: 'section', text: { type: 'mrkdwn', text: 'one' } }]);
+    await claimAnswerRescue('sess-1', 'Done.', [{ type: 'section', text: { type: 'mrkdwn', text: 'two' } }]);
+    const keys = dbWrites.filter((w) => w.op === 'insert.values').map((w) => (w.payload as { eventId: string }).eventId);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).not.toBe(keys[1]);
   });
 
   test('stays silent for a session that did not come from Slack', async () => {

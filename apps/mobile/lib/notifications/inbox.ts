@@ -33,6 +33,8 @@ export const KIND_LABEL: Record<InboxNotificationKind, string> = {
   capture_device_down: 'Capture computer stopped',
   capture_device_recovered: 'Capture computer recording again',
   mention: 'Mentions',
+  channel_failed: 'Channel failing',
+  channel_recovered: 'Channel working again',
   // Retired with Rooms (2026-11); the SDK type still carries the kind.
   message: 'Message',
 };
@@ -70,7 +72,10 @@ export function inboxRowLabel(row: InboxNotification, now: number): string {
     .join(', ');
 }
 
-/** Where a row opens: its session, else its project (an automation alert), else nowhere. */
+/**
+ * Where a row opens: its session, else its project (an automation or a
+ * channel alert: the app has no Connectors screen), else nowhere.
+ */
 export function inboxOpenTarget(row: InboxNotification): { projectId: string; sessionId: string | null } | null {
   if (!row.project_id) return null;
   return { projectId: row.project_id, sessionId: row.session_id };

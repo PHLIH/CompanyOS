@@ -159,7 +159,7 @@ def drive_get(path, dest):
     return os.path.exists(dest) and os.path.getsize(dest) > 0
 
 
-ASK = re.compile(r'\?[*_]*\s*$|\?\*\*|\?(?=\s+(I[\'’]ll|I will|If you|Otherwise|Until)\b)|\b(shall I|should I|want me to|do you want|ok to|okay to|go ahead\?|confirm\b(?!ed)|set it up\?|proceed\?|say\W{0,3}(the word|yes|go)|give me the (go|ok)|once you (say|confirm|approve)|with your (yes|ok|go-ahead)|reply\W{0,4}(yes|with)|needs? your (explicit )?(yes|ok|approval)|tell me which)|🙋', re.I | re.M)
+ASK = re.compile(r'\?[*_]*\s*$|\?\*\*|\?(?=\s+(I[\'’]ll|I will|If you|Otherwise|Until)\b)|\b(shall I|should I|want me to|do you want|ok to|okay to|go ahead\?|confirm\b(?!ed)|set it up\?|proceed\?|say\W{0,3}(the word|yes|go)|give me the (go|ok)|once you (say|confirm|approve)|with your (yes|ok|go-ahead)|reply\W{0,4}(yes|with)|needs? your (explicit )?(yes|ok|approval)|wait(s|ing)? (on|for) your (yes|ok|go[- ]?ahead|approval|word|confirmation)|tell me which)|🙋', re.I | re.M)
 
 
 def asked_person():

@@ -50,6 +50,20 @@ afterEach(() => {
 });
 
 describe('public SEO/AEO content coverage', () => {
+  test('removed use cases have no public records, sitemap entries or Markdown twins', () => {
+    const records = getPublicContentRecords({ includeUseCases: true });
+    const urls = sitemap().map((entry) => new URL(entry.url).pathname);
+    for (const slug of ['phishing-triage', 'compliance-monitoring']) {
+      expect(records.some((record) => record.htmlPath === `/use-cases/${slug}`)).toBe(false);
+      expect(urls).not.toContain(`/use-cases/${slug}`);
+      expect(urls).not.toContain(`/markdown/use-cases/${slug}.md`);
+      expect(resolvePublicMarkdown(['use-cases', `${slug}.md`])).toBeNull();
+    }
+    for (const slug of ['access-requests', 'employee-offboarding']) {
+      expect(records.some((record) => record.htmlPath === `/use-cases/${slug}`)).toBe(true);
+    }
+  });
+
   test('leaves blog posts to the blog app and points crawlers at its indexes', () => {
     // The blog is its own app served at /blog (next.config.ts rewrite), with
     // its own sitemap, llms.txt and Markdown twins. None of it is listed here.

@@ -364,12 +364,15 @@ setupLinksPublicApp.openapi(createRoute({
       if (!allowed.has(name) || !isValidSecretName(name)) continue;
       const value = typeof rawValue === 'string' ? rawValue : '';
       if (!value) continue;
-      const [login] = await db.select({ consumer: projectSecrets.consumer }).from(projectSecrets)
+      const [login] = await db.select({ consumer: projectSecrets.consumer, strategy: projectSecrets.strategy, strategyLocked: projectSecrets.strategyLocked }).from(projectSecrets)
         .where(and(
           eq(projectSecrets.projectId, resolved.projectId),
           eq(projectSecrets.identifier, name),
           isNull(projectSecrets.ownerUserId),
         )).limit(1);
+      if (login?.consumer === 'connector' && login.strategy === 'runtime' && login.strategyLocked) {
+        return c.json({ error: `${name} is an App-only credential and cannot be replaced through this link.` }, 409);
+      }
       if (login?.consumer === 'browser') {
         return c.json({ error: `${name} is a website login. Ask the agent for a login link instead.` }, 409);
       }

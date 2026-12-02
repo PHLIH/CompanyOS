@@ -1504,3 +1504,143 @@ flow(
     });
   },
 );
+
+// ADM-26 — instance admins are granted by user id, so an SSO user can be one.
+// The server-config allowlist never matches an SSO identity (ADM-25); a
+// granted role is the one way an SSO user reaches the admin console and, where
+// KORTIX_RESTRICT_ACCOUNT_CREATION is on, creates workspaces. The test stack
+// runs with billing on, as Kortix cloud does, so only a super admin adds or
+// removes admins there; a self-host lets every admin do it (proven in
+// apps/api/src/admin/instance-admins.integration.test.ts).
+flow(
+  "ADM-26",
+  {
+    domain: "admin",
+    routes: [
+      "GET /v1/admin/api/instance-admins",
+      "GET /v1/admin/api/instance-admins/candidates",
+      "PUT /v1/admin/api/instance-admins/:userId",
+      "DELETE /v1/admin/api/instance-admins/:userId",
+    ],
+  },
+  async (ctx) => {
+    await ctx.step("ANON → 401", async () => {
+      (await ctx.client.as(ctx.P.ANON).get("/v1/admin/api/instance-admins")).status(401);
+    });
+    await ctx.step("non-admin OWNER → 403 on every instance-admin route", async () => {
+      const owner = ctx.client.as(ctx.P.OWNER);
+      (await owner.get("/v1/admin/api/instance-admins")).status(403);
+      (await owner.get("/v1/admin/api/instance-admins/candidates", { query: { q: "e2e" } })).status(403);
+      (await owner.put("/v1/admin/api/instance-admins/:userId", undefined, { params: { userId: NOPE } })).status(403);
+      (await owner.del("/v1/admin/api/instance-admins/:userId", { params: { userId: NOPE } })).status(403);
+    });
+    if (!ctx.env.capabilities.database) return;
+
+    const superAdmin = await ctx.fixtures.user({ label: "SUPER-ADMIN", noAccount: true });
+    const plainAdmin = await ctx.fixtures.user({ label: "PLAIN-ADMIN", noAccount: true });
+    const member = await ctx.fixtures.user({ label: "SSO-MEMBER", noAccount: true });
+    const roles = [superAdmin.userId!, plainAdmin.userId!];
+    await ctx.step("seed one super admin and one admin", async () => {
+      await withDb(ctx, (db) =>
+        db.query(
+          `INSERT INTO kortix.platform_user_roles (account_id, role) VALUES ($1, 'super_admin'), ($2, 'admin')`,
+          roles,
+        ),
+      );
+    });
+    try {
+      const sa = ctx.client.as(superAdmin);
+      let sso!: ReturnType<typeof ctx.client.withBearer>;
+      await ctx.step("the member signs in through an IdP", async () => {
+        sso = ctx.client.withBearer(await ssoFixtureToken(ctx.env, member, crypto.randomUUID(), []), "SSO-MEMBER");
+        (await sso.get("/v1/user-roles")).status(200).body().has("$.isAdmin", false);
+        (await sso.get("/v1/admin/api/instance-admins")).status(403);
+      });
+
+      await ctx.step("the picker finds the SSO member by part of the email; one character → 400", async () => {
+        const r = await sa.get("/v1/admin/api/instance-admins/candidates", { query: { q: member.email!.split("@")[0]!.slice(-12) } });
+        r.status(200);
+        const found = r.json<{ users: Array<{ user_id: string; sso: boolean; email_trusted: boolean; is_admin: boolean }> }>().users;
+        const row = found.find((u) => u.user_id === member.userId);
+        // The fixture IdP never proved its domain: the email is only asserted.
+        if (!row || row.sso !== true || row.email_trusted !== false || row.is_admin !== false) {
+          throw new Error(`picker row for the SSO member is wrong: ${JSON.stringify(row ?? found)}`);
+        }
+        (await sa.get("/v1/admin/api/instance-admins/candidates", { query: { q: "a" } })).status(400);
+      });
+
+      await ctx.step("a plain admin on a billing deployment cannot add admins → can_manage false, 403", async () => {
+        const plain = ctx.client.as(plainAdmin);
+        (await plain.get("/v1/admin/api/instance-admins")).status(200).body().has("$.can_manage", false);
+        (await plain.put("/v1/admin/api/instance-admins/:userId", undefined, { params: { userId: member.userId! } }))
+          .status(403)
+          .body()
+          .has("$.code", "instance_admin_manage_denied");
+      });
+
+      await ctx.step("an IdP-asserted email is never granted in one call → 409 instance_admin_email_unverified", async () => {
+        (await sa.put("/v1/admin/api/instance-admins/:userId", undefined, { params: { userId: member.userId! } }))
+          .status(409)
+          .body()
+          .has("$.code", "instance_admin_email_unverified");
+        (await sso.get("/v1/user-roles")).status(200).body().has("$.isAdmin", false);
+      });
+
+      await ctx.step("the super admin confirms (allow_unverified_email) → 200; the member is an admin", async () => {
+        (await sa.put(
+          "/v1/admin/api/instance-admins/:userId",
+          { allow_unverified_email: true },
+          { params: { userId: member.userId! } },
+        ))
+          .status(200)
+          .body()
+          .has("$.ok", true);
+        (await sso.get("/v1/user-roles")).status(200).body().has("$.isAdmin", true);
+        const list = await sso.get("/v1/admin/api/instance-admins");
+        list.status(200).body().has("$.can_manage", false).exists("$.workspace_creation");
+        const row = list.json<{ admins: Array<Record<string, unknown>> }>().admins.find((a) => a.user_id === member.userId);
+        if (
+          !row ||
+          row.sso !== true ||
+          row.email_trusted !== false ||
+          row.granted !== true ||
+          row.from_config !== false ||
+          row.granted_by_email !== superAdmin.email
+        ) {
+          throw new Error(`list row for the granted SSO member is wrong: ${JSON.stringify(row)}`);
+        }
+      });
+
+      await ctx.step("an unknown or malformed user id → 404 user_not_found", async () => {
+        (await sa.put("/v1/admin/api/instance-admins/:userId", undefined, { params: { userId: NOPE } }))
+          .status(404)
+          .body()
+          .has("$.code", "user_not_found");
+        (await sa.put("/v1/admin/api/instance-admins/:userId", undefined, { params: { userId: "not-a-uuid" } })).status(404);
+      });
+
+      await ctx.step("the super admin cannot remove themselves → 409 instance_admin_self", async () => {
+        (await sa.del("/v1/admin/api/instance-admins/:userId", { params: { userId: superAdmin.userId! } }))
+          .status(409)
+          .body()
+          .has("$.code", "instance_admin_self");
+      });
+
+      await ctx.step("the super admin revokes the member → 200; the member is out; again → 404", async () => {
+        (await sa.del("/v1/admin/api/instance-admins/:userId", { params: { userId: member.userId! } })).status(200);
+        (await sso.get("/v1/user-roles")).status(200).body().has("$.isAdmin", false);
+        (await sso.get("/v1/admin/api/instance-admins")).status(403);
+        (await sa.del("/v1/admin/api/instance-admins/:userId", { params: { userId: member.userId! } }))
+          .status(404)
+          .body()
+          .has("$.code", "instance_admin_not_found");
+      });
+    } finally {
+      await withDb(ctx, (db) =>
+        db.query(`DELETE FROM kortix.platform_user_roles WHERE account_id = ANY($1::uuid[])`, [
+          [...roles, member.userId!],
+        ]),
+      );
+    }
+  },
+);

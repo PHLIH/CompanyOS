@@ -89,7 +89,7 @@ import { uploadErrorMessage } from '@/lib/session/composer-uploads';
 import { subscribeComposerFocus, takeComposerFocus } from '@/lib/onboarding/composer-handoff';
 import { draftKey } from '@/lib/session/composer-draft';
 import { useComposerDraft } from '@/lib/session/use-composer-draft';
-import { isModelUnavailable, sessionModelRef, selectComposerModel } from '@/lib/session/composer-model';
+import { agentRunsProgram, isModelUnavailable, sessionModelRef, selectComposerModel } from '@/lib/session/composer-model';
 import { planComposerSend } from '@/lib/session/send-plan';
 import { useLocalConfigStore } from '@/lib/session/local-config';
 import { composerChip, homeAgentPick, threadAgents, type PickerOption } from '@/lib/session/composer-config';
@@ -370,6 +370,7 @@ export function ProjectHome({
   const modelUnavailable = isModelUnavailable({
     loading: modelsLoading,
     modelCount: offeredModelCount(models),
+    programAgent: agentRunsProgram(projectConfig, agentName),
   });
   // The chip names the agent; the model name stands in when no agent
   // resolves. While the agents or the models load, the chip stays hidden.
@@ -653,6 +654,7 @@ function HomeComposer({
       )}
       <Composer
         {...composer}
+        draftKey={draftKey({ kind: 'project', projectId })}
         projectId={projectId}
         value={draft}
         onChangeText={handleChangeText}

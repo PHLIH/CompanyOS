@@ -22,7 +22,7 @@ import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import type { Context } from 'hono';
 import { createRoute, z } from '@hono/zod-openapi';
 import { loadProjectForUser, assertProjectCapability } from '../lib/access';
-import { AnyObject, SnapshotSchema, projectsApp } from '../lib/app';
+import { AnyObject, SandboxTemplateSchema, SnapshotSchema, projectsApp } from '../lib/app';
 import { loadGitProject } from '../lib/git';
 import { allowStaleMirrorReads } from '../git/mirror';
 import {
@@ -245,7 +245,7 @@ export function invalidateSandboxHealth(projectId: string): void {
 async function loadSandboxWriter(
   c: Context,
   projectId: string,
-): Promise<Response | NonNullable<Awaited<ReturnType<typeof loadProjectForUser>>>> {
+): Promise<(Response & import('hono').TypedResponse<{ error: string }, 404, 'json'>) | NonNullable<Awaited<ReturnType<typeof loadProjectForUser>>>> {
   const loaded = await loadProjectForUser(c, projectId, 'read');
   if (!loaded) return c.json({ error: 'Not found' }, 404);
   // Capability gate: rebuilding snapshots/templates re-provisions infra. Gated on
@@ -280,7 +280,7 @@ export function registerSandboxesRoutes(): void {
           ...errors(404, 500),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const loaded = await loadProjectForUser(c, projectId, 'read');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -294,7 +294,7 @@ export function registerSandboxesRoutes(): void {
         default_slug: sessionDefaultSlug(templates, loaded.row.metadata, DEFAULT_SANDBOX_SLUG),
         provider_mode: observation.providerMode,
         selected_provider: observation.selectedProvider,
-      });
+      }, 200);
     } catch (err) {
       rethrowDatabaseError(err);
       const message = err instanceof Error ? err.message : String(err);
@@ -314,11 +314,11 @@ export function registerSandboxesRoutes(): void {
           params: z.object({ workspaceId: z.string() }),
         },
       responses: {
-          200: json(z.array(SnapshotSchema), 'Snapshots'),
+          200: json(z.object({ templates: z.array(SandboxTemplateSchema) }).passthrough(), 'Snapshots'),
           ...errors(404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const loaded = await loadProjectForUser(c, projectId, 'read');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -361,7 +361,7 @@ export function registerSandboxesRoutes(): void {
       status: serializeSandboxStatus(resolved),
       provider_mode: observation.providerMode,
       selected_provider: observation.selectedProvider,
-    });
+    }, 200);
   },
   );
 
@@ -380,7 +380,7 @@ export function registerSandboxesRoutes(): void {
           ...errors(404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const loaded = await loadProjectForUser(c, projectId, 'read');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -402,7 +402,7 @@ export function registerSandboxesRoutes(): void {
       // abort. The losing work settles in the background; the next poll retries.
     }
 
-    return c.json(payload);
+    return c.json(payload, 200);
   },
   );
 
@@ -427,7 +427,7 @@ export function registerSandboxesRoutes(): void {
           ...errors(403, 404, 409, 502, 503),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const loaded = await loadSandboxWriter(c, projectId);
     if (loaded instanceof Response) return loaded;
@@ -544,10 +544,10 @@ export function registerSandboxesRoutes(): void {
         },
       responses: {
           201: json(z.any(), 'OK'),
-          ...errors(404, 409),
+          ...errors(400, 402, 403, 404, 409, 429, 500, 503),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const loaded = await loadSandboxWriter(c, projectId);
     if (loaded instanceof Response) return loaded;

@@ -380,7 +380,7 @@ const parametersFor = (defaultGeneral: boolean) => Type.Object({
   model: Type.Optional(
     Type.String({
       description:
-        'A `provider/model` ref for this hand-off, such as kortix/glm-5.3: it overrides the model of the named subagent_type, the inline agent and a fork. The agent\'s own model (else this session\'s) when absent. A follow-up (task_id) keeps its model.',
+        'A `provider/model` ref for this hand-off, such as kortix/glm-5.3: it overrides the model of the named subagent_type, the inline agent and a fork. The agent\'s own model (else this session\'s) when absent. Set it only when the person named a model for this work. A follow-up (task_id) keeps its model.',
     }),
   ),
   subagent_type: Type.Optional(

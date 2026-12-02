@@ -665,7 +665,7 @@ function GroupMembersCard({
                   overrides && badgeLabel ? (
                     <Badge
                       size="sm"
-                      className="bg-kortix-orange/15 text-kortix-orange border-transparent capitalize"
+                      className="bg-kortix-orange/15 text-kortix-orange capitalize"
                       title={tI18nComplete.raw('texte7b5b15c4227')}
                     >
                       {badgeLabel}

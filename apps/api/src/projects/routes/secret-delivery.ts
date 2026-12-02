@@ -48,7 +48,7 @@ export function registerSecretDeliveryRoutes(): void {
         ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const identifier = c.req.param('identifier')?.trim();
       const parsed = UpdateSecretStrategyInputSchema.safeParse(await readJsonObject(c));
@@ -184,6 +184,7 @@ export function registerSecretDeliveryRoutes(): void {
       // A website login is typed only by the sandbox browser
       // (projects/lib/browser-logins.ts). Any other delivery would hand its
       // `{ username, password }` to the env, a handle or a server.
+      if (existing.strategyLocked && existing.consumer === 'connector' && existing.strategy === 'runtime') return c.json({ error: 'App-only credential delivery is locked', code: 'secret_strategy_locked' }, 409);
       if (existing.consumer === 'browser') {
         return c.json(
           {

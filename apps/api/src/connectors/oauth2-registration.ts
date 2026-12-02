@@ -45,8 +45,11 @@ export function isRegistrationRefusal(status: number): boolean {
 
 /** The authorization server refused the registration (`isRegistrationRefusal`). */
 export class OAuth2RegistrationRefusedError extends HTTPException {
-  constructor(message: string) {
-    super(400, { message });
+  /** The server's answer, `<status>: <error>`, e.g. `400: invalid_redirect_uri`. */
+  readonly reason: string;
+  constructor(serverStatus: number, serverError: string) {
+    super(400, { message: `The authorization server refused the OAuth2 client registration (${serverStatus}): ${serverError}` });
+    this.reason = `${serverStatus}: ${serverError}`;
   }
 }
 
@@ -123,10 +126,8 @@ async function postRegistration(
     // Error that 500s the connect flow and pages (handleHttpException captures
     // every HTTPException ≥ 500 to Sentry, so the status stays 4xx here; the
     // discovery path answers the same class of failure with a 400).
-    const message = `The authorization server refused the OAuth2 client registration (${response.status}): ${safeError(payload)}`;
-    throw isRegistrationRefusal(response.status)
-      ? new OAuth2RegistrationRefusedError(message)
-      : new HTTPException(400, { message });
+    const refused = new OAuth2RegistrationRefusedError(response.status, safeError(payload));
+    throw isRegistrationRefusal(response.status) ? refused : new HTTPException(400, { message: refused.message });
   }
   if (typeof payload.client_id !== 'string' || !payload.client_id.trim()) {
     throw new HTTPException(400, {

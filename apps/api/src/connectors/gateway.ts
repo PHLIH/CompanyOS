@@ -35,6 +35,8 @@ import {
   paramHintsFromSchema,
   missingPathArg,
 } from './call';
+import { shapeSlackPostArgs, withoutSlackBlocks } from '../channels/slack/outgoing';
+import { isSlackBlockRejection } from '../channels/slack/agent-blocks';
 import { configuredTimeoutMs, withTimeout } from '../shared/with-timeout';
 import { invalidArgsReason } from './args-validate';
 /**
@@ -1530,6 +1532,12 @@ async function runConnectorAction(
         connector.provider === 'channel'
           ? withChannelDefaults(connector.platform ?? '', input.actionPath, executionArgs)
           : executionArgs;
+      // An agent's Slack post: Markdown text → mrkdwn plus rendered blocks,
+      // agent blocks sanitized (channels/slack/outgoing.ts). With or without a session.
+      const unshapedArgs = providerArgs;
+      if (connector.provider === 'channel' && connector.platform === 'slack') {
+        providerArgs = shapeSlackPostArgs(input.actionPath, providerArgs);
+      }
       if (
         connector.provider === 'channel' &&
         connector.platform === 'slack' &&
@@ -1600,6 +1608,22 @@ async function runConnectorAction(
           }),
         );
       result = await runAction();
+      // Slack refused the post's blocks (rendered or the agent's): post the
+      // same text without them, once, so the message still lands. Only a
+      // refusal of the payload proves nothing was posted.
+      if (
+        connector.provider === 'channel' &&
+        connector.platform === 'slack' &&
+        input.actionPath === 'send_message' &&
+        Array.isArray(providerArgs.blocks) &&
+        isSlackBlockRejection(slackError(result.data), providerArgs.blocks)
+      ) {
+        const retry = withoutSlackBlocks(providerArgs, unshapedArgs);
+        if (typeof retry.text === 'string' && retry.text.trim()) {
+          providerArgs = retry;
+          result = await runAction();
+        }
+      }
       // A read of a public channel the bot is not in: join it, then read
       // again, once. The join is its own call through this whole gateway: the
       // write gate (never another workspace's channel), this agent's rules for

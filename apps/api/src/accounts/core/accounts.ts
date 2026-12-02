@@ -190,7 +190,7 @@ export function registerAccountRoutes(): void {
       if (config.KORTIX_RESTRICT_ACCOUNT_CREATION && !(await isPlatformAdmin(userId))) {
         return c.json(
           {
-            error: 'Creating new accounts is restricted to the server admin on this deployment',
+            error: 'Only admins create workspaces on this server. Ask an admin to invite you, or to make you an admin.',
             code: 'account_creation_restricted',
           },
           403,

@@ -97,6 +97,8 @@ export const INBOX_NOTIFICATION_KINDS = [
   'capture_device_down',
   'capture_device_recovered',
   'mention',
+  'channel_failed',
+  'channel_recovered',
 ] as const;
 
 /** The kinds the API sends today: every entry of {@link INBOX_NOTIFICATION_KINDS}. */
@@ -107,7 +109,9 @@ type LiveInboxNotificationKind = (typeof INBOX_NOTIFICATION_KINDS)[number];
  * agent asks (`question`, `permission`), a session was shared with you
  * (`shared`), an automation fails or works again, or a Capture computer stops
  * recording or records again (`capture_device_down`, `capture_device_recovered`),
- * or someone else @mentioned you or added you to a calendar item (`mention`, flag `calendar`).
+ * or someone else @mentioned you or added you to a calendar item (`mention`, flag `calendar`),
+ * or a channel (an email inbox, a Slack team…) stops turning its messages into
+ * sessions or works again (`channel_failed`, `channel_recovered`).
  * `message` is deprecated: a room message. Rooms were removed (2026-11); the API no longer serves these routes. Removed in the next major.
  */
 export type InboxNotificationKind = LiveInboxNotificationKind | 'message';
@@ -243,6 +247,8 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences['kinds'] 
   capture_device_down: { push: true, email: true },
   capture_device_recovered: { push: true, email: false },
   mention: { push: true, email: true },
+  channel_failed: { push: true, email: true },
+  channel_recovered: { push: true, email: false },
 };
 
 /** The caller's effective preferences (the defaults with their saved choices applied). */

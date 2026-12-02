@@ -962,6 +962,21 @@ describe('POST /v1/projects/:projectId/secrets audit', () => {
     resetPropagation();
   });
 
+  test('App-only overwrite advice requires disabling the old service account before deleting its secret', async () => {
+    row = secretRow({ strategyLocked: true, strategy: 'runtime', consumer: 'connector' });
+    const response = await buildApp().request(`/v1/projects/${PROJECT_ID}/secrets`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'SERVICE_API_KEY', value: 'synthetic-replacement' }),
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: 'secret_strategy_locked',
+      error: 'App-only credential cannot be overwritten; disable the previous service account, delete this secret, then create a new credential.',
+    });
+    expect(updates).toHaveLength(0);
+    expect(audits).toHaveLength(0);
+  });
+
   test('records a metadata-only create event and marks the value rotated', async () => {
     const response = await buildApp().request(`/v1/projects/${PROJECT_ID}/secrets`, {
       method: 'POST',

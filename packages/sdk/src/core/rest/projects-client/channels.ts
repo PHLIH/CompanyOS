@@ -790,6 +790,12 @@ export interface EmailInbox {
   /** The agent its mail starts; null = the project default. */
   agent_name: string | null;
   created_at: string;
+  /**
+   * The inbox's last delivery outcome and its open failure streak; null until
+   * its first email. `failing_since` set: its emails start no session.
+   * Absent from an API older than 2026-12.
+   */
+  delivery?: ChannelDeliveryOutcome | null;
 }
 
 export interface AddEmailInboxInput {
@@ -820,6 +826,49 @@ export interface RemoveEmailInboxResult {
   status: 'deleted';
   /** True when Resend deleted the inbox (Kortix created it); false: only unlinked. */
   inbox_deleted: boolean;
+}
+
+// ── Channel delivery health ────────────────────────────────────────────────
+// Every message a channel receives ends in one recorded outcome per channel
+// install. A failed message (no model, no credits…) starts no session and
+// opens a failure streak; the next delivered message closes it.
+
+/** One channel install's last outcome and open failure streak. */
+export interface ChannelDeliveryOutcome {
+  /** Start of the open failure streak; null while delivery works. */
+  failing_since: string | null;
+  /** Messages that failed in the open streak (0 while delivery works). */
+  failure_count: number;
+  last_failure_at: string | null;
+  /** A stable reason code, e.g. `no_model`; null before the first failure. */
+  last_failure_code: string | null;
+  /** The reason in words, as the workspace managers' `channel_failed` notification says it. */
+  last_failure_message: string | null;
+  last_success_at: string | null;
+}
+
+/** A channel install's delivery health (`GET /workspaces/{id}/channels/health`). */
+export interface ChannelDeliveryHealth extends ChannelDeliveryOutcome {
+  /** `slack`, `teams`, `email`, `telegram` or `discord`. */
+  platform: string;
+  /** The install's platform id: a Slack team, an email inbox id, a bot id. */
+  workspace_id: string;
+}
+
+/**
+ * The delivery health of the workspace's channels: one entry per channel
+ * install that has received a message. Another member's private email inbox
+ * is not listed.
+ */
+export async function getChannelDeliveryHealth(projectId: string): Promise<ChannelDeliveryHealth[]> {
+  const data = unwrap(
+    await backendApi.get<{ channels?: ChannelDeliveryHealth[] }>(
+      `/workspaces/${encodeURIComponent(projectId)}/channels/health`,
+      { showErrors: false },
+    ),
+    'Failed to read channel delivery health',
+  );
+  return data.channels ?? [];
 }
 
 /** The inboxes you can see: every shared one, and your own private ones. */

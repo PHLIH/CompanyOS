@@ -686,7 +686,7 @@ async function sessionsNew(
   if (!ctx) return 1;
 
   try {
-    await requireConnectedModel(ctx.client, ctx.projectId);
+    await requireConnectedModel(ctx.client, ctx.projectId, agent);
   } catch (error) {
     return surfaceApiError(error);
   }

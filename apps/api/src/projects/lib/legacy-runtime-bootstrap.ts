@@ -377,6 +377,67 @@ export const DEAD_DAEMON_CONFIRM_MS = 5_000;
 /** The daemon as the box itself sees it — no provider ingress in the path. */
 const LOOPBACK_HEALTH_URL = 'http://127.0.0.1:8000/kortix/health';
 const LOOPBACK_PROBE_TIMEOUT_MS = 15_000;
+const LOOPBACK_PROBE_COMMAND = ['bash', '-c', `curl -fsS --max-time 3 -o /dev/null ${LOOPBACK_HEALTH_URL}`];
+
+/**
+ * TOOL RELIEF. Before a silent daemon is relaunched, stop the agent's tool
+ * commands (`tool-relief.sh`: every process group a `bash`/`sh` child of the
+ * daemon leads; Claude Code and every other daemon child are left alone).
+ *
+ * Prod 2026-11-28: one bash call started 40 CLI processes at once on a 4 GB
+ * box. RAM and swap filled, the daemon (in the same cgroup) stopped answering,
+ * and every exec-based relaunch timed out. The box's memory snapshot then
+ * brought the same 40 processes back on every wake, for 8 h of box time. One
+ * kill of that process group freed 2.5 GB, and the daemon answered within a
+ * minute with the turn intact. A relaunch would have killed the daemon too.
+ */
+let toolReliefScript: string | null = null;
+/** The exact argv of the relief exec (tests tell it apart from the relaunch script by it). */
+export function toolReliefCommand(): string[] {
+  toolReliefScript ??= readFileSync(fileURLToPath(new URL('./tool-relief.sh', import.meta.url)), 'utf8');
+  return ['bash', '-c', toolReliefScript];
+}
+/**
+ * A starved box runs exec slowly: provider exec lands in the same throttled
+ * cgroup. The script prints its report right after the kill, so a timeout past
+ * that point still returns it in the partial stdout.
+ */
+const TOOL_RELIEF_TIMEOUT_MS = 90_000;
+/** Loopback re-checks after a relief that stopped something, before the relaunch is the answer. */
+export const TOOL_RELIEF_RECHECKS = 4;
+const TOOL_RELIEF_RECHECK_GAP_MS = 10_000;
+
+export interface ToolReliefReport {
+  groups: number;
+  processes: number;
+  memAvailableMbBefore: number;
+  /** Null when the exec ended before the script measured it (its first report line). */
+  memAvailableMbAfter: number | null;
+  swapFreeMbAfter: number;
+}
+
+/**
+ * The relief script's LAST report line (the second one adds the memory
+ * measured after the kill), or null when the exec printed none.
+ */
+export function parseToolReliefReport(stdout: string): ToolReliefReport | null {
+  const line = stdout.split('\n').filter((l) => l.startsWith('{"relief":')).at(-1);
+  if (!line) return null;
+  try {
+    const r = JSON.parse(line) as Record<string, unknown>;
+    const n = (k: string) => (typeof r[k] === 'number' && Number.isFinite(r[k]) ? (r[k] as number) : 0);
+    const mb = (k: string) => Math.round(n(k) / 1024);
+    return {
+      groups: n('groups'),
+      processes: n('processes'),
+      memAvailableMbBefore: mb('mem_available_kb_before'),
+      memAvailableMbAfter: n('mem_available_kb_after') < 0 ? null : mb('mem_available_kb_after'),
+      swapFreeMbAfter: mb('swap_free_kb_after'),
+    };
+  } catch {
+    return null;
+  }
+}
 
 export type RelaunchStrategy = 'pt-app' | 'next-start';
 
@@ -585,6 +646,8 @@ export type LegacyBootstrapOutcome =
   | 'skipped-blocked'
   | 'staged'
   | 'converged'
+  /** The daemon answered again after the agent's tool commands were stopped (TOOL RELIEF); nothing relaunched. */
+  | 'relieved'
   | 'failed';
 
 export interface LegacyBootstrapInput {
@@ -857,6 +920,68 @@ export function describeLegacyBootstrapRetry(
  * `deps`; every side effect is injected so the policy is unit-testable and the
  * wiring (DB, provider, ingress, audit) lives in one place.
  */
+/**
+ * The daemon as the box itself sees it: `/kortix/health` on 127.0.0.1 over
+ * provider exec, no ingress in the path. False on any failure, an exec timeout
+ * included (a starved box answers exec late or never).
+ */
+export async function boxLoopbackAnswers(
+  exec: (command: string[], timeoutMs: number) => Promise<SandboxExecResult>,
+): Promise<boolean> {
+  const r = await exec([...LOOPBACK_PROBE_COMMAND], LOOPBACK_PROBE_TIMEOUT_MS).catch(() => null);
+  return r?.exitCode === 0;
+}
+
+function loopbackAnswers(deps: LegacyBootstrapDeps): Promise<boolean> {
+  return boxLoopbackAnswers(deps.exec);
+}
+
+/**
+ * TOOL RELIEF on a box whose daemon is silent on its own loopback: stop the
+ * agent's tool commands, then give the daemon `TOOL_RELIEF_RECHECKS` chances
+ * to answer. A daemon that answers keeps its turn and its memory, and nothing
+ * is relaunched. Null = no relief (nothing stopped, or the exec reported
+ * nothing): the caller relaunches as before.
+ */
+async function relieveToolCommands(
+  input: LegacyBootstrapInput,
+  deps: LegacyBootstrapDeps,
+): Promise<{ outcome: 'relieved'; detail: string } | null> {
+  const exec = await deps.exec(toolReliefCommand(), TOOL_RELIEF_TIMEOUT_MS).catch(() => null);
+  const report = exec ? parseToolReliefReport(exec.stdout) : null;
+  if (!report || report.groups === 0) {
+    deps.log('daemon silent on the box loopback; no tool command stopped', {
+      sandboxId: input.sandboxId,
+      externalId: input.externalId,
+      exitCode: exec?.exitCode ?? null,
+    });
+    return null;
+  }
+  let answered = false;
+  for (let i = 0; i < TOOL_RELIEF_RECHECKS && !answered; i++) {
+    await deps.sleep(TOOL_RELIEF_RECHECK_GAP_MS);
+    answered = await loopbackAnswers(deps);
+  }
+  const summary = { ...report, reason: input.reason, daemonAnswered: answered };
+  await deps.audit({
+    outcome: answered ? 'success' : 'failure',
+    phase: 'tool-relief',
+    summary,
+    ...(answered ? {} : { error: 'the daemon stayed silent after its tool commands were stopped' }),
+  });
+  deps.log(
+    answered
+      ? 'stopped the agent tool commands; the daemon answers again'
+      : 'stopped the agent tool commands; the daemon is still silent, relaunching',
+    { sandboxId: input.sandboxId, externalId: input.externalId, ...summary },
+  );
+  if (!answered) return null;
+  return {
+    outcome: 'relieved',
+    detail: `stopped ${report.processes} process(es) in ${report.groups} tool command(s); MemAvailable ${report.memAvailableMbBefore} -> ${report.memAvailableMbAfter ?? '?'} MB`,
+  };
+}
+
 export async function bootstrapLegacyRuntime(
   input: LegacyBootstrapInput,
   deps: LegacyBootstrapDeps,
@@ -1024,16 +1149,15 @@ async function probeRuntimeForBootstrap(
       // reads exactly like a corpse (prod 2026-09-29: ~18 min of edge timeouts
       // to a healthy daemon). The box's own loopback is the authority, asked
       // before any record, token or script touches the box.
-      const loopback = await deps
-        .exec(['bash', '-c', `curl -fsS --max-time 3 -o /dev/null ${LOOPBACK_HEALTH_URL}`], LOOPBACK_PROBE_TIMEOUT_MS)
-        .catch(() => null);
-      if (loopback?.exitCode === 0) {
+      if (await loopbackAnswers(deps)) {
         deps.log('daemon answers on the box loopback; the ingress was silent, nothing to repair', {
           sandboxId: input.sandboxId,
           externalId: input.externalId,
         });
         return { result: { outcome: 'not-legacy', detail: 'daemon alive in the box; the ingress was unreachable', classification } };
       }
+      const relief = await relieveToolCommands(input, deps);
+      if (relief) return { result: { ...relief, classification } };
       deadDaemonOnRunningBox = true;
       deps.log('daemon gone on a running box; relaunching the runtime chain', {
         sandboxId: input.sandboxId,

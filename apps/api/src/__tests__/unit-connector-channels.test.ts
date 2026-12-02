@@ -384,6 +384,64 @@ describe('handleCall — channel (slack)', () => {
     expect(fetchCalls).toHaveLength(1);
   });
 
+  test('a Markdown answer reaches Slack as mrkdwn text plus rendered blocks, with or without a session', async () => {
+    const { deps, fetchCalls } = makeDeps('{"ok":true,"ts":"123.45","channel":"C123"}');
+    const text = '## Release status\n\n- **API** deployed\n- Web pending';
+    for (const sessionId of ['sess-1', null]) {
+      expect((await handleCall(deps, { ...input, sessionId, args: { channel: 'C123', thread_ts: '1.2', text } })).status).toBe('ok');
+    }
+    expect(fetchCalls).toHaveLength(2);
+    for (const call of fetchCalls) {
+      const body = JSON.parse(expectDefined(call.body));
+      expect(body.channel).toBe('C123');
+      expect(body.thread_ts).toBe('1.2');
+      expect(body.text).toBe('*Release status*\n\n• *API* deployed\n• Web pending');
+      expect(body.blocks.map((b: { type: string }) => b.type)).toEqual(['header', 'rich_text']);
+    }
+  });
+
+  test('Slack refusing the rendered blocks posts the same text again without them, once', async () => {
+    const { deps, fetchCalls } = makeDeps('{"ok":true,"ts":"123.45","channel":"C123"}');
+    const replies = ['{"ok":false,"error":"invalid_blocks"}', '{"ok":true,"ts":"123.46","channel":"C123"}'];
+    deps.fetchImpl = async (url, init) => {
+      fetchCalls.push({ url, ...init });
+      return { status: 200, ok: true, text: async () => replies.shift() ?? '{"ok":true}' };
+    };
+    const res = await handleCall(deps, { ...input, args: { channel: 'C123', thread_ts: '1.2', text: '## Status\n\n- api ok' } });
+    expect(res.status).toBe('ok');
+    expect(fetchCalls).toHaveLength(2);
+    const [first, second] = fetchCalls.map((c) => JSON.parse(expectDefined(c.body)));
+    expect(Array.isArray(first.blocks)).toBe(true);
+    expect(second.blocks).toBeUndefined();
+    expect(second.text).toBe(first.text);
+    expect(second.thread_ts).toBe('1.2');
+  });
+
+  test('a blocks-only post with no text still retries without blocks, carrying the table rows', async () => {
+    const { deps, fetchCalls } = makeDeps('{"ok":true}');
+    const replies = ['{"ok":false,"error":"invalid_blocks"}', '{"ok":true,"ts":"1.2","channel":"C123"}'];
+    deps.fetchImpl = async (url, init) => {
+      fetchCalls.push({ url, ...init });
+      return { status: 200, ok: true, text: async () => replies.shift() ?? '{"ok":true}' };
+    };
+    const blocks = [{ type: 'table', rows: [[{ type: 'raw_text', text: 'Hosting' }, { type: 'raw_text', text: '$40' }]] }];
+    await handleCall(deps, { ...input, args: { channel: 'C123', blocks } });
+    expect(fetchCalls).toHaveLength(2);
+    expect(JSON.parse(expectDefined(fetchCalls[1]?.body)).text).toContain('Hosting · $40');
+  });
+
+  test('a failure that may have posted (internal_error) is not posted again', async () => {
+    const { deps, fetchCalls } = makeDeps('{"ok":false,"error":"internal_error"}');
+    await handleCall(deps, { ...input, args: { channel: 'C123', text: '## Status\n\n- api ok' } });
+    expect(fetchCalls).toHaveLength(1);
+  });
+
+  test('plain one-line text goes out unchanged except **bold** → *bold*', async () => {
+    const { deps, fetchCalls } = makeDeps('{"ok":true,"ts":"123.45","channel":"C123"}');
+    await handleCall(deps, { ...input, args: { channel: 'C123', text: 'Deployed **v2** to dev.' } });
+    expect(JSON.parse(expectDefined(fetchCalls[0]?.body))).toEqual({ channel: 'C123', text: 'Deployed *v2* to dev.' });
+  });
+
   test('a post with no session, or no known author, goes out as the app', async () => {
     const { deps, fetchCalls } = makeDeps('{"ok":true,"ts":"123.45","channel":"C123"}');
     deps.slackAuthor = async () => null;

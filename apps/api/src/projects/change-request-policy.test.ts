@@ -225,6 +225,15 @@ describe('requiredManifestActions — a merge needs what the direct route assert
     expect(requiredManifestActions(base, `${base}env:\n  optional: [ORDERS_API_KEY]\n`)).toEqual(['project.secret.write']);
   });
 
+  test('config validator add, edit and removal keep settings-write authorization', () => {
+    const first = `${base}config_validator: scripts/check.ts\n`;
+    const changed = `${base}config_validator: scripts/other.ts\n`;
+    for (const [before, after] of [[base, first], [first, changed], [first, base]]) {
+      expect(requiredManifestActions(before, after)).toEqual(['project.settings.write']);
+    }
+    expect(requiredManifestActions(first, first)).toEqual([]);
+  });
+
   test('every top-level kortix.yaml key has a row; a key without one needs project.settings.write', () => {
     const rows = new Set(MANIFEST_SECTION_ACTIONS.map(([section]) => section));
     const keys = Object.keys((KORTIX_JSON_SCHEMA as { properties: Record<string, unknown> }).properties);
