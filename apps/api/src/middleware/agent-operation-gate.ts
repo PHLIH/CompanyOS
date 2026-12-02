@@ -1,8 +1,9 @@
 /**
- * The agent rule gate: every request an agent session makes to the Kortix API
- * is decided by its operation's rules before the handler runs
- * (`iam/kortix-rules.ts`). People, personal tokens and workspace keys are not
- * gated here; their IAM role decides in the handler, as it does for agents.
+ * The agent rule gate: every request an agent makes to the Kortix API, from a
+ * session or with a workspace key that acts as it, is decided by its
+ * operation's rules before the handler runs (`iam/kortix-rules.ts`). People,
+ * personal tokens and bot keys are not gated here; their IAM role decides in
+ * the handler, as it does for agents.
  *
  * Called by the auth middleware right after it accepts a session token, so it
  * covers every authenticated route, wherever its auth is mounted.
@@ -26,9 +27,14 @@ import { getAgentGrant } from './agent-scope';
 /** What the agent tells the approver about a held call (the gateway's `approval_context`). */
 export const APPROVAL_CONTEXT_HEADER = 'x-kortix-approval-context';
 
-/** True for a token bound to a session: the credential every agent session holds. */
-function isAgentSessionRequest(c: Context): boolean {
-  return c.get('authType') === 'pat' && Boolean(c.get('sessionId'));
+/**
+ * True for a credential that acts as an agent: the token every agent session
+ * holds, or a workspace key that acts as an agent outside a session. Both run
+ * under the agent's rules; a person's own token and a bot's key do not.
+ */
+function isAgentRequest(c: Context): boolean {
+  if (c.get('authType') === 'pat' && Boolean(c.get('sessionId'))) return true;
+  return c.get('authType') === 'service_account' && Boolean(getAgentGrant(c)?.agent);
 }
 
 const isJson = (c: Context) => (c.req.header('content-type') ?? '').toLowerCase().includes('application/json');
@@ -194,7 +200,7 @@ const BEFORE_HOLD: Record<string, (c: Context, args: Record<string, unknown>) =>
 
 /** Decide the request: nothing for allow, a Response for ask, a thrown 403 for block. */
 export async function gateAgentOperation(c: Context): Promise<Response | undefined> {
-  if (!isAgentSessionRequest(c)) return undefined;
+  if (!isAgentRequest(c)) return undefined;
   const matched = requestOperation(c);
   if (!matched) return undefined;
   const { operation, path } = matched;
@@ -208,7 +214,8 @@ export async function gateAgentOperation(c: Context): Promise<Response | undefin
     projectId
       ? loadPlatformConnectorRules(projectId, KORTIX_CONNECTOR_SLUG, setName, grant?.agent ?? null)
       : Promise.resolve({ connectorPolicies: [] as Policy[], setPolicies: setName ? null : undefined }),
-    sessionTrust(c.get('sessionId') as string),
+    // A key outside a session read no outside message: it acts with the agent's own trust.
+    c.get('sessionId') ? sessionTrust(c.get('sessionId') as string) : Promise.resolve('principal' as const),
   ]);
   const projectPolicies = stored.filter(isKortixPolicy);
   const conditional = [...projectPolicies, ...own.connectorPolicies, ...(own.setPolicies ?? [])].some(

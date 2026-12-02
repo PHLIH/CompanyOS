@@ -25,7 +25,6 @@ import { useAgentRoles } from '../../access/access/agent-role';
 import { RoleSelect, builtinRoleLabel, type RoleValue } from '../../access/access/role-select';
 import { useTranslations as useI18nTranslations } from '../../i18n';
 import { Badge } from '../../primitives/badge';
-import { Button } from '../../primitives/button';
 import { Skeleton } from '../../primitives/skeleton';
 import { Switch } from '../../primitives/switch';
 import { errorToast, successToast } from '../../primitives/toast';
@@ -55,7 +54,6 @@ export function AgentKortixView({
   agentLabel,
   kortixPermissions,
   onKortixChange,
-  onUseRules,
   canManageRole,
   canEditRules,
   onDraft,
@@ -67,8 +65,6 @@ export function AgentKortixView({
   kortixPermissions: AgentGrantSetV2 | undefined;
   /** Turns Kortix on (`"*"`) or off. Absent when read-only. */
   onKortixChange?: (on: boolean) => void;
-  /** Writes `kortix_permissions: "*"` over an old list. Absent when read-only. */
-  onUseRules?: () => void;
   canManageRole: boolean;
   canEditRules: boolean;
   /** The page's Save bar saves the rules. */
@@ -171,13 +167,6 @@ export function AgentKortixView({
                 </li>
               ))}
             </ul>
-            {onUseRules ? (
-              <div>
-                <Button variant="secondary" size="sm" onClick={onUseRules} data-testid="agent-use-rules">
-                  {t('useRules')}
-                </Button>
-              </div>
-            ) : null}
           </SettingBlock>
         </EditorSection>
       ) : null}

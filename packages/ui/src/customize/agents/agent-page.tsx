@@ -110,7 +110,7 @@ import { editConfigPrompt, useConfigureThread } from '../use-configure-thread';
 import { Switch } from '../../primitives/switch';
 import { AgentKortixView } from './agent-kortix-view';
 import type { RulesDraftHost } from '../connectors/detail/connector-tools';
-import { AgentConnectorAccessList, useAgentConnectorEditor } from '../access/connector-access';
+import { AgentConnections } from '../access/agent-connections';
 import { agentGrantHref } from '../connectors/add-for-agent';
 import { useBuiltInConnectorRows } from './built-in-connector-rows';
 import { AgentModel, AgentScope } from './agent-detail-aside';
@@ -753,15 +753,17 @@ function EditableAgentPage({
   const facts = useOverviewFacts(projectId, agent.name, config, draft);
   const spacesOn = useSpacesEnabled(projectId);
 
-  // Connector access (accounts and rules per connector) is edited on the
-  // Connectors view and saved by the same Save bar as kortix.yaml.
-  const connectorAccess = useAgentConnectorEditor(projectId, agent.name);
-  const accessEditor = connectorAccess.editor;
+  // The Connectors view saves at once; a change that also edits kortix.yaml
+  // (a connector removed) becomes this draft's baseline.
+  const onConnectionsSaved = useCallback(async () => {
+    const fresh = await getAgentConfig(projectId, agent.name).catch(() => null);
+    if (fresh?.block) editor.rebase(fresh.block);
+  }, [projectId, agent.name, editor]);
   // The Kortix view's rules: their draft saves with this page's Save bar too.
   const [rulesDraft, setRulesDraft] = useState<RulesDraftHost | null>(null);
   const [rulesSaving, setRulesSaving] = useState(false);
-  const dirty = editor.isDirty || accessEditor.isDirty || rulesDraft !== null;
-  const pending = update.isPending || accessEditor.pending || rulesSaving;
+  const dirty = editor.isDirty || rulesDraft !== null;
+  const pending = update.isPending || rulesSaving;
 
   const onSave = useCallback(async (): Promise<boolean> => {
     if (!dirty || pending) return !dirty;
@@ -778,19 +780,13 @@ function EditableAgentPage({
           setRulesSaving(false);
         }
       }
-      if (accessEditor.isDirty) {
-        await accessEditor.save();
-        // Turning a connector off also edits kortix.yaml: start the draft from it.
-        const fresh = await getAgentConfig(projectId, agent.name);
-        if (fresh.block) editor.commit(fresh.block);
-      }
       successToast(tI18nComplete('text6b0bbffdbd6e', { value0: name }));
       return true;
     } catch (e) {
       errorToast((e as Error)?.message ?? tI18nComplete.raw('text166442c65e8e'));
       return false;
     }
-  }, [dirty, pending, editor, update, accessEditor, rulesDraft, projectId, agent.name, name, tI18nComplete]);
+  }, [dirty, pending, editor, update, rulesDraft, name, tI18nComplete]);
   const saveNow = useCallback(() => void onSave(), [onSave]);
 
   // Tab links change only the query on this path: the draft survives them, so
@@ -809,9 +805,8 @@ function EditableAgentPage({
   const railItems = railGroups.flatMap((group) => group.items);
   const dirtyItems = useMemo(() => {
     const items = changedItems(editor.draft, editor.baseline);
-    const withAccess = accessEditor.isDirty && !items.includes('connectors') ? [...items, 'connectors' as const] : items;
-    return rulesDraft && !withAccess.includes('actions') ? [...withAccess, 'actions' as const] : withAccess;
-  }, [editor.draft, editor.baseline, accessEditor.isDirty, rulesDraft]);
+    return rulesDraft && !items.includes('actions') ? [...items, 'actions' as const] : items;
+  }, [editor.draft, editor.baseline, rulesDraft]);
   const changed = new Intl.ListFormat(locale, { type: 'conjunction' }).format(
     dirtyItems.map((key) => railItems.find((item) => item.key === key)?.label ?? key),
   );
@@ -909,7 +904,6 @@ function EditableAgentPage({
                 agentLabel={name}
                 kortixPermissions={draft.kortix_permissions ?? draft.kortix_cli}
                 onKortixChange={(on) => set('kortix_permissions', on ? 'all' : 'none')}
-                onUseRules={() => set('kortix_permissions', 'all')}
                 canManageRole={canManageMembers}
                 canEditRules
                 onDraft={setRulesDraft}
@@ -917,25 +911,9 @@ function EditableAgentPage({
             </AgentTabBody>
           );
         if (view === 'connectors') {
-          const kortix = builtInRow(KORTIX_CONNECTOR_SLUG);
           return (
             <AgentTabBody className={`${RAIL_COLUMN} space-y-5`}>
-              <AgentConnectorAccessList
-                projectId={projectId}
-                agentName={agent.name}
-                agentLabel={name}
-                access={connectorAccess}
-                grantHref={(slug) => agentGrantHref(projectId, agent.name, slug)}
-                kortixHref={sectionLocationHref(pathname, 'actions')}
-                kortixSwitch={
-                  kortix?.onCheckedChange ? (
-                    <span className="flex items-center gap-2">
-                      {kortix.note}
-                      <Switch aria-label={tAccess('kortixApi')} checked={kortix.checked} onCheckedChange={kortix.onCheckedChange} />
-                    </span>
-                  ) : undefined
-                }
-              />
+              <AgentConnections projectId={projectId} agentName={agent.name} agentLabel={name} kortixHref={sectionLocationHref(pathname, 'actions')} onSaved={onConnectionsSaved} />
             </AgentTabBody>
           );
         }
@@ -1035,7 +1013,6 @@ function EditableAgentPage({
           onConfirm={() => {
             setConfirmDiscard(false);
             editor.discard();
-            accessEditor.discard();
             rulesDraft?.discard();
           }}
         />

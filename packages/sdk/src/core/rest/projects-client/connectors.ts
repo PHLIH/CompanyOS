@@ -1484,7 +1484,11 @@ export async function upsertConnectorPolicySet(
  * asks a person for each. A tool whose name says nothing gets the rule too.
  * Applying a template replaces the set's rules.
  */
-export type ConnectorPolicySetTemplate = 'read_only' | 'ask_before_writes';
+/**
+ * `read_access`: likely reads run, every other tool asks first.
+ * `full_access`: every tool runs. A workspace rule still wins over both.
+ */
+export type ConnectorPolicySetTemplate = 'read_only' | 'ask_before_writes' | 'read_access' | 'full_access';
 
 /** One agent on one connector: may it use it, and under which rule set. */
 export interface ConnectorAgentRow {

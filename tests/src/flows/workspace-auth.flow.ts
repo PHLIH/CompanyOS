@@ -1075,13 +1075,15 @@ flow(
       });
 
       let stewardKey!: Key;
-      await ctx.step("acts_as agent steward → 201; it authorizes as the agent: sessions and secrets 200, minting a key → 403 agent_human_only_action; audit names the agent, no person", async () => {
+      await ctx.step("acts_as agent steward → 201; it authorizes as the agent: sessions and secrets 200, minting a service account waits for a person (202), a key acting as a person → 403; audit names the agent, no person", async () => {
         stewardKey = await mint(ctx.P.OWNER, { name: 'wsa15-steward', acts_as: 'agent', agent: 'steward' });
         if (stewardKey.acts_as.type !== 'agent' || stewardKey.acts_as.name !== 'steward' || !stewardKey.acts_as.service_account_id) throw new Error(JSON.stringify(stewardKey.acts_as));
         const agent = ctx.client.as(as(stewardKey, 'STEWARD_KEY'));
         (await agent.get(`/v1/workspaces/${w.id}/sessions`)).status(200);
         (await agent.get(`/v1/workspaces/${w.id}/secrets`)).status(200);
-        (await agent.post(`/v1/workspaces/${w.id}/iam/service-accounts`, { name: 'from-agent-key' })).status(403).body().has('$.code', 'agent_human_only_action');
+        // A key that acts as an agent runs under the agent's rules: a mint waits for a person, as from a session.
+        (await agent.post(`/v1/workspaces/${w.id}/iam/service-accounts`, { name: 'from-agent-key' })).status(202).body()
+          .has('$.status', 'pending_approval').has('$.operation', 'iam.service_accounts.create');
         (await agent.post(keys, { name: 'from-agent-key', acts_as: 'me' })).status(403);
         const rows = await auditOf(stewardKey.key_id);
         const read = rows.find((row) => row.actor_type === 'agent');
@@ -1489,18 +1491,25 @@ flow(
         (await steward.client.get(`/v1/workspaces/${w}/keys`)).status(200);
       });
 
-      await ctx.step("steward's own Kortix rules, as its Kortix page saves them: a set `steward` that blocks keys.list, given to steward → its direct call gets 403 while the workspace's rules still run it; access removed → 200", async () => {
+      await ctx.step("steward's own Kortix rules, as its Kortix page saves them: a set `steward` that blocks keys.list, given to steward → its direct call gets 403, from its session and with a workspace key that acts as it, while the workspace's rules still run it; access removed → 200", async () => {
         const base = `/v1/connectors/projects/${w}/connectors/kortix`;
         (await owner.put(`${base}/policy-sets/steward`, {})).status(200);
-        (await owner.put(`${base}/policies?policy_set=steward`, { policies: [{ match: 'keys.list', action: 'block' }] })).status(200);
+        (await owner.put(`${base}/policies?policy_set=steward`, {
+          policies: [{ match: 'keys.list', action: 'block' }, { match: 'sessions.list', action: 'block' }],
+        })).status(200);
         const access = `/v1/connectors/projects/${w}/agents/steward/access/kortix`;
         (await owner.put(access, { accounts: [{ connection_id: null, policy_set: 'steward', default: true }] })).status(200);
         (await steward.client.get(`/v1/workspaces/${w}/keys`)).status(403);
+        // A key that acts as steward, outside any session, runs under the same rules.
+        const minted = (await owner.post(`/v1/workspaces/${w}/keys`, { name: 'wsa20-steward-key', acts_as: 'agent', agent: 'steward' })).status(201);
+        const stewardKey = ctx.client.as(keyPrincipal(ctx.P.OWNER, minted.json<{ secret_key: string }>().secret_key, 'WSA20_STEWARD_KEY'));
+        (await stewardKey.get(`/v1/workspaces/${w}/sessions`)).status(403).body().has('$.code', 'policy_block').has('$.operation', 'sessions.list');
         // Only steward's set blocks it: the workspace's own Kortix rules still let keys.list run.
         const effective = (await owner.get(`${base}/policies`)).status(200).json<{ effective: Array<{ path: string; action: string }> }>().effective;
         if (effective.find((e) => e.path === 'keys.list')?.action !== 'always_run') throw new Error('the workspace rules changed with the agent set');
         (await owner.put(access, { accounts: [] })).status(200);
         (await steward.client.get(`/v1/workspaces/${w}/keys`)).status(200);
+        (await stewardKey.get(`/v1/workspaces/${w}/sessions`)).status(200);
       });
 
       await ctx.step('steward asks for a key acting as its person → 403 agent_key_acts_as_minter at once: nothing is held, no key', async () => {
