@@ -162,6 +162,10 @@ const ignoredPathParts = [
   // (#12644): the copy is still being cut for the launch. Remove these entries
   // and move the copy into i18n keys when the flag turns on.
   '/src/app/[locale]/(public)/loopmaxxing/',
+  // Unannounced, noindex /humanoid (#13470, 2026-12-02): the call page's copy is still being cut, its credit line is
+  // a CC BY attribution (title, author and licence stay verbatim), and its shaders are GLSL in template strings.
+  // Move the copy into i18n keys and remove this entry when /humanoid is announced.
+  '/src/app/[locale]/humanoid/',
   '/src/features/marketing/one-prompt/',
   '/src/features/marketing/kit/announcement-bar.tsx',
   // Legal texts are English only by design: one authoritative version, like

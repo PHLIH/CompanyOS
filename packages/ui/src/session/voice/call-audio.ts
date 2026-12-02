@@ -56,7 +56,7 @@ export interface CallAudioStart {
 
 /** The voice's spectrum at one moment: dB per bin (−Infinity for none), `binHz` apart. Reused between reads. */
 export interface VoiceSpectrum {
-  db: Float32Array;
+  db: Float32Array<ArrayBuffer>;
   binHz: number;
 }
 

@@ -484,9 +484,9 @@
     "./session/turn/channel-message": "./src/session/turn/channel-message.ts",
     "./session/turn/queued-prompt-bubbles": "./src/session/turn/queued-prompt-bubbles.tsx",
     "./session/turn/user-message": "./src/session/turn/user-message.tsx",
-    "./session/voice/voice-call-card": "./src/session/voice/voice-call-card.tsx",
     "./session/voice/use-call-box": "./src/session/voice/use-call-box.ts",
     "./session/voice/use-voice-call": "./src/session/voice/use-voice-call.ts",
+    "./session/voice/voice-call-card": "./src/session/voice/voice-call-card.tsx",
     "./session/voice/voice-call-state": "./src/session/voice/voice-call-state.ts",
     "./settings-row": "./src/primitives/settings-row.tsx",
     "./settings-section-header": "./src/primitives/settings-section-header.tsx",
@@ -2420,9 +2420,21 @@
         "types": "./dist/session/turn/user-message.d.ts",
         "import": "./dist/session/turn/user-message.js"
       },
+      "./session/voice/use-call-box": {
+        "types": "./dist/session/voice/use-call-box.d.ts",
+        "import": "./dist/session/voice/use-call-box.js"
+      },
+      "./session/voice/use-voice-call": {
+        "types": "./dist/session/voice/use-voice-call.d.ts",
+        "import": "./dist/session/voice/use-voice-call.js"
+      },
       "./session/voice/voice-call-card": {
         "types": "./dist/session/voice/voice-call-card.d.ts",
         "import": "./dist/session/voice/voice-call-card.js"
+      },
+      "./session/voice/voice-call-state": {
+        "types": "./dist/session/voice/voice-call-state.d.ts",
+        "import": "./dist/session/voice/voice-call-state.js"
       },
       "./settings-row": {
         "types": "./dist/primitives/settings-row.d.ts",
