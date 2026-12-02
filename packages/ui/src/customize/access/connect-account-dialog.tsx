@@ -117,8 +117,9 @@ function ConnectAccountBody({
     },
   });
   const managed = isManagedConnectorProvider(connector.provider);
-  // A managed app and an MCP server sign in on the provider's page.
-  const signsIn = managed || connector.provider === 'mcp';
+  // A managed app, and an MCP server that needs a credential, sign in on the
+  // provider's page; one with no credential is ready at once (useAddAccount).
+  const signsIn = managed || (connector.provider === 'mcp' && Boolean(connector.authSecret));
 
   return (
     <ModalBody className="flex flex-col items-center gap-5 pt-8 pb-6">

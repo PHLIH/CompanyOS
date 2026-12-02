@@ -11526,7 +11526,8 @@ const catalog = {
     "giveAgentDescription": "Each agent with each account it can still be given.",
     "giveAgentNone": "Every agent already has every {connector} account, or the connector has no account yet.",
     "noAgentsTitle": "No agent uses {connector} yet",
-    "noAgentsDescription": "Give an agent an account to let it work through this connector."
+    "noAgentsDescription": "Give an agent an account to let it work through this connector.",
+    "customizeTitleOne": "Tools {agent} may run on {connector}"
   }
 };
 

@@ -28418,6 +28418,7 @@
     "giveAgentDescription": "各エージェントと、まだ付与できる各アカウント。",
     "giveAgentNone": "すべてのエージェントが {connector} のすべてのアカウントを既に持っているか、コネクタにまだアカウントがありません。",
     "noAgentsTitle": "{connector} を使うエージェントはまだいません",
-    "noAgentsDescription": "エージェントにアカウントを付与すると、このコネクタで作業できます。"
+    "noAgentsDescription": "エージェントにアカウントを付与すると、このコネクタで作業できます。",
+    "customizeTitleOne": "{agent} が {connector} で実行できるツール"
   }
 }

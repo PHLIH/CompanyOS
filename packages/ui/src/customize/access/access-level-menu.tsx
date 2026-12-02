@@ -12,6 +12,7 @@ import { useTranslations } from '../../i18n';
 import { Button } from '../../primitives/button';
 import { ButtonGroup } from '../../primitives/button-group';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../../primitives/dropdown-menu';
+import { humanizeToolName } from '../connectors/tools/tool-groups';
 import type { AccessLevel } from './access-level';
 
 type Preset = Exclude<AccessLevel, 'custom'>;
@@ -72,6 +73,7 @@ export function GiveAccessButton({
 /** The level of a given account, as a menu that changes it. */
 export function AccessLevelMenu({
   value,
+  ruleSet,
   label,
   approved,
   onPick,
@@ -79,6 +81,8 @@ export function AccessLevelMenu({
   disabled,
 }: {
   value: AccessLevel | null;
+  /** A rule set that is not a level (named by hand in kortix.yaml): shown by its name. */
+  ruleSet?: string | null;
   /** The account, for the accessible name. */
   label: string;
   /** Tools its own picks run without asking (`custom`). */
@@ -97,7 +101,9 @@ export function AccessLevelMenu({
           ? approved == null
             ? t('customAccess')
             : t('toolsApproved', { count: approved })
-          : t('workspaceRules');
+          : ruleSet
+            ? humanizeToolName(ruleSet)
+            : t('workspaceRules');
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

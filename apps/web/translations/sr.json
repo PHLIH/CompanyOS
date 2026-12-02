@@ -28418,6 +28418,7 @@
     "giveAgentDescription": "Сваки агент са сваким налогом који још може да добије.",
     "giveAgentNone": "Сваки агент већ има сваки {connector} налог, или конектор још нема налог.",
     "noAgentsTitle": "Ниједан агент још не користи {connector}",
-    "noAgentsDescription": "Дајте агенту налог да би радио преко овог конектора."
+    "noAgentsDescription": "Дајте агенту налог да би радио преко овог конектора.",
+    "customizeTitleOne": "Алати које {agent} сме да покреће на {connector}"
   }
 }

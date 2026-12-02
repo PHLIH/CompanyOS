@@ -22,6 +22,7 @@ import Loading from '../../primitives/loading';
 import { Modal, ModalBody, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '../../primitives/modal';
 import { Skeleton } from '../../primitives/skeleton';
 import { Switch } from '../../primitives/switch';
+import { humanizeToolName } from '../connectors/tools/tool-groups';
 import { allowedTools } from './access-level';
 import type { useAgentConnections } from './use-agent-connections';
 
@@ -89,7 +90,7 @@ export function CustomizeToolsDialog({
     return out;
   }, [base.data]);
 
-  const titleOf = (action: ConnectorAction) => action.name || action.path;
+  const titleOf = (action: ConnectorAction) => humanizeToolName(action.name || action.path);
 
   const groups: Group[] = useMemo(() => {
     const read = actions.filter((a) => (a.likely_risk ?? a.risk) === 'read');
@@ -130,7 +131,12 @@ export function CustomizeToolsDialog({
       return next;
     });
 
-  const title = target ? t('customizeTitle', { agent: agentLabel, account: target.account, connector: target.connectorName }) : '';
+  // An account named after its connector is named once.
+  const title = !target
+    ? ''
+    : target.account === target.connectorName
+      ? t('customizeTitleOne', { agent: agentLabel, connector: target.connectorName })
+      : t('customizeTitle', { agent: agentLabel, account: target.account, connector: target.connectorName });
 
   return (
     <Modal open={open} onOpenChange={(next) => (!saving ? onOpenChange(next) : undefined)}>

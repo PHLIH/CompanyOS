@@ -256,6 +256,7 @@ function GivenRow({
         ) : (
           <AccessLevelMenu
             value={row.level}
+            ruleSet={row.policySet}
             label={row.label}
             approved={approved}
             disabled={!canEdit}

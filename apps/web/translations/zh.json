@@ -28418,6 +28418,7 @@
     "giveAgentDescription": "每个智能体及其仍可获得的每个账户。",
     "giveAgentNone": "每个智能体都已拥有所有 {connector} 账户，或该连接器还没有账户。",
     "noAgentsTitle": "还没有智能体使用 {connector}",
-    "noAgentsDescription": "给智能体一个账户，让它通过此连接器工作。"
+    "noAgentsDescription": "给智能体一个账户，让它通过此连接器工作。",
+    "customizeTitleOne": "{agent} 可在 {connector} 上运行的工具"
   }
 }

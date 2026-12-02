@@ -28418,6 +28418,7 @@
     "giveAgentDescription": "Cada agente com cada conta que ainda pode receber.",
     "giveAgentNone": "Todos os agentes já têm todas as contas de {connector}, ou o conector ainda não tem contas.",
     "noAgentsTitle": "Nenhum agente usa {connector} ainda",
-    "noAgentsDescription": "Dê uma conta a um agente para que trabalhe através deste conector."
+    "noAgentsDescription": "Dê uma conta a um agente para que trabalhe através deste conector.",
+    "customizeTitleOne": "Ferramentas que {agent} pode executar em {connector}"
   }
 }
