@@ -56,7 +56,8 @@ test('an otpauth URI gives issuer, account and options', () => {
 });
 
 test('bad keys are refused with a reason', () => {
-  expect(() => parseTotpKey({ uri: 'otpauth://hotp/x?secret=JBSWY3DP' })).toThrow('time-based');
+  expect(() => parseTotpKey({ uri: 'otpauth://steam/x?secret=JBSWY3DP' })).toThrow('otpauth://totp/… or otpauth://hotp/…');
+  expect(parseTotpKey({ uri: 'otpauth://hotp/x?secret=JBSWY3DP&counter=3' })).toMatchObject({ type: 'hotp', counter: 3 });
   expect(() => parseTotpKey({ uri: 'otpauth://totp/x' })).toThrow('no secret');
   expect(() => parseTotpKey({ secret: 'not base32!' })).toThrow(TotpInputError);
   expect(() => parseTotpKey({ secret: 'JBSWY3DP', digits: 4 })).toThrow('digits');

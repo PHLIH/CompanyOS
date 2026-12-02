@@ -880,6 +880,18 @@ const catalog = {
         "sidebar_rail": {
           "name": "Sidebar rail",
           "description": "On desktop, a fixed icon rail sits beside the sidebar: Home, Search and More at the top, Help, Customize and the panel toggle at the bottom. More lists every other page, and a pin on a row puts that page on the rail. With the panel collapsed, hovering Home, Spaces or Customize shows the panel on that list."
+        },
+        "config_volume": {
+          "name": "Config volume",
+          "description": "This workspace's config (kortix.yaml, agents/, skills/) lives on one versioned Platinum volume instead of in git. Kortix turns it on, one workspace at a time."
+        },
+        "change_request_automerge": {
+          "name": "Change request auto-merge",
+          "description": "A change request from an agent that holds the permission `project.config.automerge` merges by itself instead of waiting for a review. Kortix turns it on, one workspace at a time."
+        },
+        "agent_authenticator": {
+          "name": "Agent Authenticator",
+          "description": "Agents get their own authenticator app: the Kortix Agent Authenticator connector stores two-factor keys and recovery codes, encrypted in Kortix, and gives the agent one code at a time to sign in to any site that offers an authenticator app."
         }
       },
       "channelsSwitch": {
@@ -1068,7 +1080,6 @@ const catalog = {
   "sidebar": {
     "goals": "Goals",
     "evals": "Evals",
-    "artifacts": "Artifacts",
     "referAndEarn": "Refer & Earn",
     "referralShareTitle": "Refer Friends",
     "referralShareSubtitle": "Get 400 credits",
@@ -1157,7 +1168,6 @@ const catalog = {
       "pinTab": "Show tab",
       "unpinTab": "Hide tab",
       "appsEmpty": "No apps yet",
-      "artifactsEmpty": "No artifacts yet",
       "goalsEmpty": "No goals yet",
       "searchGoals": "Search goals",
       "noMatches": "No matches"
@@ -1413,7 +1423,6 @@ const catalog = {
     "drive": "Drive",
     "repo": "Repo",
     "searchApps": "Search apps",
-    "searchArtifacts": "Search artifacts",
     "appsNoMatches": "No matches",
     "spaces": {
       "channels": "Channels",
@@ -9934,7 +9943,8 @@ const catalog = {
   },
   "appsModal": {
     "title": "Apps and extensions",
-    "subtitle": "Use Kortix in your browser, on your computer and from your tools.",
+    "subtitle": "Use Kortix in your browser, on your computer, on your phone and from your tools.",
+    "allDownloads": "All downloads",
     "mock": {
       "group": "Kortix · Return my order",
       "button": "Start return",
@@ -9954,7 +9964,7 @@ const catalog = {
       "summary": "{count, plural, one {# browser} other {# browsers}} · {online} online"
     },
     "computer": {
-      "title": "Your computer",
+      "title": "Your devices",
       "thisComputer": "This computer",
       "thisComputerDescription": "Let sessions use your files and terminal.",
       "connected": "Connected",
@@ -9964,6 +9974,9 @@ const catalog = {
       "desktopDescription": "Kortix as an app on your computer.",
       "desktopRunning": "You are using it.",
       "download": "Download",
+      "phone": "Phone app",
+      "phoneDescription": "Kortix on iPhone, iPad and Android.",
+      "getPhoneApp": "Get the app",
       "manageLabel": "Manage this computer",
       "connectLabel": "Connect this computer"
     },

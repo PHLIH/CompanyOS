@@ -1,22 +1,24 @@
 /**
- * Kortix's agent-identity MCP servers: MCP Streamable HTTP, JSON responses.
+ * Kortix's own MCP servers (./host.ts): MCP Streamable HTTP, JSON responses.
  *
  * `POST /<service>` with `Authorization: Bearer <the account's credential>`
  * (./state.ts). Answers `initialize`, `ping`, `tools/list` and `tools/call`;
  * HTTP 401 when the credential is missing or not this service's, so the
- * gateway marks it rejected; a tool error (`isError`) for a refused call.
+ * gateway marks it rejected; a tool error (`isError`) for a refused call,
+ * and for every call while the workspace's flag for a flagged service is off
+ * (the authenticator: `agent_authenticator`): however the connector was
+ * added, no code is read.
  *
  * {@link dispatchKortixAgentMcp} is the in-process entry `../egress.ts` uses
  * for every request to `https://agent.mcp.kortix.com` (./host.ts).
  */
+import { featureDisabledBody } from '../../feature-flags/gate';
+import { projectFeatureFlagEnabled } from '../../feature-flags/for-project';
+import type { FeatureFlagKey } from '../../feature-flags/registry';
 import { bearerToken } from '../../shared/bearer-token';
-import { logger } from '../../lib/logger';
-import { AUTHENTICATOR_TOOLS } from './authenticator';
-import { BROWSER_TOOLS } from './browser';
-import { PHONE_TOOLS } from './phone';
-import { TOOLBOX_TOOLS } from './toolbox';
-import { kortixOperationTools } from './kortix';
 import { KORTIX_CALLER_HEADER, verifyCaller } from '../../shared/in-process-caller';
+import { logger } from '../../lib/logger';
+import { kortixAgentTools, toolListing } from './catalog';
 import { KORTIX_SESSION_HEADER, kortixAgentServiceForUrl, type KortixAgentService } from './host';
 import { type AccountState, decodeAccountState, InvalidAccountToken, updateAccountState } from './state';
 import { type AgentTool, ToolInputError } from './tool';
@@ -25,23 +27,21 @@ const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
 const SERVICE_TITLES: Record<KortixAgentService, string> = {
   authenticator: 'Kortix Agent Authenticator',
-  browser: 'Kortix Browser',
   kortix: 'Kortix',
-  phone: 'Kortix Phone',
   toolbox: 'Kortix Toolbox',
 };
 
-const TOOLS: Record<KortixAgentService, () => readonly AgentTool<never>[]> = {
-  authenticator: () => AUTHENTICATOR_TOOLS as readonly AgentTool<never>[],
-  browser: () => BROWSER_TOOLS as readonly AgentTool<never>[],
-  // Read from the route registry, which app.ts fills at boot.
-  kortix: kortixOperationTools,
-  phone: () => PHONE_TOOLS as readonly AgentTool<never>[],
-  toolbox: () => TOOLBOX_TOOLS as readonly AgentTool<never>[],
+/** The workspace flag a service ships behind; null: it is in every workspace. */
+const SERVICE_FLAGS: Record<KortixAgentService, FeatureFlagKey | null> = {
+  authenticator: 'agent_authenticator',
+  kortix: null,
+  toolbox: null,
 };
 
-export function kortixAgentTools(service: KortixAgentService): readonly AgentTool<never>[] {
-  return TOOLS[service]();
+let flagEnabled: (projectId: string, key: FeatureFlagKey) => Promise<boolean> = projectFeatureFlagEnabled;
+/** Tests answer the flag; never called in production. */
+export function setKortixAgentFlagForTests(fn: ((projectId: string, key: FeatureFlagKey) => Promise<boolean>) | null): void {
+  flagEnabled = fn ?? projectFeatureFlagEnabled;
 }
 
 type Answer = { status: number; body: unknown; headers?: Record<string, string> };
@@ -65,21 +65,23 @@ function toolResult(output: unknown): Record<string, unknown> {
 
 const toolError = (message: string) => ({ content: [{ type: 'text', text: message }], isError: true });
 
-export function toolListing(tool: AgentTool<never>): Record<string, unknown> {
-  return { name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema, annotations: { title: tool.title, ...tool.annotations } };
-}
-
 let clock = () => Date.now();
-/** Tests fix the clock; never called in production. */
-export function setKortixAgentClockForTests(fn: (() => number) | null): void {
+let sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** Tests fix the clock and make waits advance it; never called in production. */
+export function setKortixAgentClockForTests(fn: (() => number) | null, wait?: (ms: number) => Promise<void>): void {
   clock = fn ?? (() => Date.now());
+  sleep = wait ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 }
 
 async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountState, sessionId: string | null, request: Request): Promise<Answer> {
   const name = rpc.params.name;
   if (typeof name !== 'string') return rpcError(rpc.id, -32602, 'Invalid params: name must be a tool name');
-  const tool = TOOLS[service]().find((t) => t.name === name) as AgentTool<Record<string, unknown>> | undefined;
+  const tool = kortixAgentTools(service).find((t) => t.name === name) as AgentTool<Record<string, unknown>> | undefined;
   if (!tool) return rpcError(rpc.id, -32602, `Unknown tool: ${name}. tools/list names the ${SERVICE_TITLES[service]} tools.`);
+  const flag = SERVICE_FLAGS[service];
+  if (flag && !(await flagEnabled(state.projectId, flag))) {
+    return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: toolError(featureDisabledBody(flag).error) } };
+  }
   const args = rpc.params.arguments && typeof rpc.params.arguments === 'object' ? (rpc.params.arguments as Record<string, unknown>) : {};
   let current = state;
   const ctx = {
@@ -89,6 +91,7 @@ async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountSta
       return current.data;
     },
     now: () => clock(),
+    sleep: (ms: number) => sleep(ms),
     sessionId,
     caller: verifyCaller(request.headers.get(KORTIX_CALLER_HEADER)),
   };
@@ -152,7 +155,7 @@ async function answer(service: KortixAgentService, request: Request): Promise<An
     case 'ping':
       return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: {} } };
     case 'tools/list':
-      return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: { tools: TOOLS[service]().map(toolListing) } } };
+      return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: { tools: kortixAgentTools(service).map(toolListing) } } };
     case 'tools/call':
       return callTool(service, rpc, state, request.headers.get(KORTIX_SESSION_HEADER) || null, request);
     default:

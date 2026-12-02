@@ -75,7 +75,7 @@ export async function saveResult(
 }
 
 /**
- * A connector result that IS a file (a Kortix Browser screenshot): an
+ * A connector result that IS a file (a screenshot, a document): an
  * output with `data_base64` and `mime_type`. The bytes go to `path` (or a
  * new file under the temp dir, named by `file_name`), and the envelope keeps
  * everything else plus `saved_to` and `bytes`: base64 never reaches the

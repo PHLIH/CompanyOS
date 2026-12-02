@@ -677,8 +677,10 @@ export function ConnectionsList({
           : null;
   // Re-open the credential entry for an existing direct-provider account —
   // wired from the row menu ("Set credential") and reused right after
-  // `useAddAccount` creates a brand new one.
-  const setCredential = isDirectProvider
+  // `useAddAccount` creates a brand new one. Never for a connector whose
+  // credential Kortix mints (`platform`, the Agent Authenticator): a pasted
+  // value would replace the account's encrypted key ring.
+  const setCredential = isDirectProvider && connector.credentialSource !== 'platform'
     ? (connection: Connection) =>
         openCredential({
           connectionId: connection.connection_id,

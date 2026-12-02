@@ -1,13 +1,19 @@
 /**
- * Time-based one-time passwords (RFC 6238, over HOTP RFC 4226) and the
- * `otpauth://` key URI that sites show as a QR code. Pure: the clock is an
- * argument.
+ * One-time passwords: time-based (TOTP, RFC 6238) and counter-based (HOTP,
+ * RFC 4226), and the `otpauth://` key URI that sites show as a QR code. Pure:
+ * the clock is an argument.
  */
 import { createHmac } from 'node:crypto';
 
 export type TotpAlgorithm = 'SHA1' | 'SHA256' | 'SHA512';
 
 export interface TotpKey {
+  /** Counter-based (HOTP) keys say so; a key without `type` is time-based. */
+  type?: 'hotp';
+  /** HOTP only: the counter of the NEXT code. */
+  counter?: number;
+  /** TOTP only: the last time step a code was handed out for; the next code is a later step. */
+  lastStep?: number;
   /** The shared secret, base32 (RFC 4648), as the site shows it. */
   secret: string;
   issuer: string | null;
@@ -67,6 +73,9 @@ function algorithmOf(raw: string | null): TotpAlgorithm {
   throw new TotpInputError(`algorithm must be SHA1, SHA256 or SHA512, not ${raw}`);
 }
 
+/** HOTP counters start at 0 and stay a safe integer. */
+const MAX_COUNTER = Number.MAX_SAFE_INTEGER;
+
 function intIn(raw: string | null, fallback: number, min: number, max: number, name: string): number {
   if (raw === null || raw === '') return fallback;
   const value = Number(raw);
@@ -87,6 +96,9 @@ export function parseTotpKey(input: {
   digits?: number | null;
   period?: number | null;
   algorithm?: string | null;
+  /** "totp" (default) or "hotp", for a bare secret. */
+  type?: string | null;
+  counter?: number | null;
 }): TotpKey {
   if (input.uri) {
     let url: URL;
@@ -96,7 +108,8 @@ export function parseTotpKey(input: {
       throw new TotpInputError('the otpauth URI is not a URL');
     }
     if (url.protocol !== 'otpauth:') throw new TotpInputError('the URI must start with otpauth://');
-    if (url.hostname.toLowerCase() !== 'totp') throw new TotpInputError('only time-based keys (otpauth://totp/…) are supported');
+    const type = url.hostname.toLowerCase();
+    if (type !== 'totp' && type !== 'hotp') throw new TotpInputError('the URI must be otpauth://totp/… or otpauth://hotp/…');
     const label = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
     const [labelIssuer, labelAccount] = label.includes(':') ? label.split(/:(.*)/s, 2) : [null, label];
     const secret = url.searchParams.get('secret');
@@ -108,6 +121,7 @@ export function parseTotpKey(input: {
       algorithm: algorithmOf(url.searchParams.get('algorithm')),
       digits: intIn(url.searchParams.get('digits'), 6, 6, 8, 'digits'),
       period: intIn(url.searchParams.get('period'), 30, 15, 120, 'period'),
+      ...(type === 'hotp' ? { type: 'hotp' as const, counter: intIn(url.searchParams.get('counter'), 0, 0, MAX_COUNTER, 'counter') } : {}),
     };
     base32Decode(key.secret);
     return key;
@@ -121,6 +135,9 @@ export function parseTotpKey(input: {
     digits: intIn(input.digits == null ? null : String(input.digits), 6, 6, 8, 'digits'),
     period: intIn(input.period == null ? null : String(input.period), 30, 15, 120, 'period'),
   };
+  const type = (input.type ?? 'totp').toLowerCase();
+  if (type !== 'totp' && type !== 'hotp') throw new TotpInputError(`type must be totp or hotp, not ${input.type}`);
+  if (type === 'hotp') Object.assign(key, { type: 'hotp', counter: intIn(input.counter == null ? null : String(input.counter), 0, 0, MAX_COUNTER, 'counter') });
   base32Decode(key.secret);
   return key;
 }

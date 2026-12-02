@@ -131,7 +131,7 @@ const NATIVE_TOOLS: readonly AgentTool[] = [
   {
     name: 'scrape',
     title: 'Read web pages',
-    description: `Read up to ${URL_LIST_MAX} pages as clean markdown (Firecrawl), with title and metadata. A page that fails is reported in its own entry; the others still return. For a page behind a login, use the Kortix Browser.`,
+    description: `Read up to ${URL_LIST_MAX} pages as clean markdown (Firecrawl), with title and metadata. A page that fails is reported in its own entry; the others still return.`,
     inputSchema: schema({
       url: s('One page.'),
       urls: { type: 'array', items: { type: 'string' }, description: `Several pages, at most ${URL_LIST_MAX}.` },

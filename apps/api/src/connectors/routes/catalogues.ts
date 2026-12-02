@@ -11,7 +11,7 @@ import type { ConnectorRouterDeps } from '../router';
 import { OpaqueSchema, ProjectParam, featureNotSupportedResponse } from './shared';
 import { rethrowDatabaseError } from '../../shared/database-errors';
 import { workspaceIdParam } from '../../shared/route-params';
-import { kortixAgentServiceForUrl } from '../kortix-agent/host';
+import { KORTIX_AGENT_SLUGS, kortixAgentServiceForUrl } from '../kortix-agent/host';
 
 const OneClickParam = z.enum(['1', 'true', '0', 'false']).optional();
 const oneClickQuery = (c: { req: { query(name: string): string | undefined } }) =>
@@ -390,13 +390,19 @@ function registerDiscoverToolsAndInstallRoutes(app: OpenAPIHono, deps: Connector
 }
 
 /**
- * The Kortix apps a project cannot use yet: Email is behind its own flag
- * (`email_channel`), Discord needs the deployment's Kortix Discord application.
- * Hidden from the listings, and its detail answers 404.
+ * The Kortix apps a project cannot use yet: Email and the Agent Authenticator
+ * are behind their own flags (`email_channel`, `agent_authenticator`), Discord
+ * needs the deployment's Kortix Discord application. Hidden from the listings,
+ * and its detail answers 404.
  */
 async function hiddenKortixApps(deps: ConnectorRouterDeps, projectId: string): Promise<Set<string>> {
   const hidden = new Set<string>();
-  if (!(await deps.featureFlagEnabled(projectId, 'email_channel'))) hidden.add('native:email');
+  const [email, authenticator] = await Promise.all([
+    deps.featureFlagEnabled(projectId, 'email_channel'),
+    deps.featureFlagEnabled(projectId, 'agent_authenticator'),
+  ]);
+  if (!email) hidden.add('native:email');
+  if (!authenticator) hidden.add(`kortix:${KORTIX_AGENT_SLUGS.authenticator}`);
   if (deps.discordAvailable && !deps.discordAvailable()) hidden.add('native:discord');
   return hidden;
 }

@@ -6,7 +6,7 @@ import type { ToolAnnotations } from '../google/tool';
 import type { InProcessCaller } from '../../shared/in-process-caller';
 import type { AccountState } from './state';
 
-export { DESTRUCTIVE, READ, WRITE, ToolInputError, optInt, optStr, reqStr, s, i, schema } from '../google/tool';
+export { DESTRUCTIVE, READ, WRITE, ToolInputError, optInt, optStr, reqStr, s, i, schema, strList, strs } from '../google/tool';
 
 export interface AgentToolContext<D> {
   /** The account's state, decrypted from its credential. */
@@ -19,6 +19,8 @@ export interface AgentToolContext<D> {
   update(mutate: (data: D) => D): Promise<D>;
   /** The clock, in ms. */
   now(): number;
+  /** Wait `ms` on the same clock. */
+  sleep(ms: number): Promise<void>;
   /** The calling session (set by the gateway), or null for a call outside a session. */
   sessionId: string | null;
   /** The caller the gateway signed (`x-kortix-caller`), or null; the `kortix` connector acts as it. */

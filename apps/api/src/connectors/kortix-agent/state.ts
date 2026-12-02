@@ -1,15 +1,13 @@
 /**
- * The credential of a Kortix agent-identity account IS its state: the TOTP
- * secrets of an authenticator, the browser id of a browser, the number of a
- * phone. Encrypted with the workspace's secret key and stored as the
+ * The credential of a Kortix agent-identity account IS its state: for the
+ * authenticator, its TOTP keys and recovery codes. Encrypted with the workspace's secret key and stored as the
  * account's connection credential. The gateway sends it as the Bearer on every
  * call; the server decrypts it, and a tool that changes the state writes the
  * new value back to the same credential row. It is never returned to a model.
  *
  *   ka1.<workspace id>.<encryptProjectSecret(workspace id, JSON)>
  *
- * Every session of an account can call it at once (one browser, many
- * sessions), so a change is a read-modify-write under the connection's row
+ * Every session of an account can call it at once, so a change is a read-modify-write under the connection's row
  * lock ({@link updateAccountState}), never a blind overwrite.
  */
 import { and, eq, sql } from 'drizzle-orm';
@@ -31,6 +29,9 @@ export interface AccountState<D = Record<string, unknown>> {
 }
 
 export class InvalidAccountToken extends Error {}
+
+/** An account's state never grows past this many bytes of JSON. */
+export const ACCOUNT_STATE_MAX_BYTES = 1024 * 1024;
 
 export function encodeAccountState(state: AccountState): string {
   const { projectId, ...rest } = state;
@@ -78,6 +79,8 @@ const updateStored: StateStore = (state, mutate) =>
     // The stored row is the truth; the Bearer this call carried may be a few writes old.
     const current = row ? (decodeAccountState(decryptProjectSecret(state.projectId, row.valueEnc), state.service) as typeof state) : state;
     const next = { ...current, data: mutate(current.data) };
+    const bytes = Buffer.byteLength(JSON.stringify(next.data));
+    if (bytes > ACCOUNT_STATE_MAX_BYTES) throw new Error(`the account state would be ${bytes} bytes; the limit is ${ACCOUNT_STATE_MAX_BYTES}`);
     // The credential column holds the token encrypted once more, as every connection credential is.
     const valueEnc = encryptProjectSecret(state.projectId, encodeAccountState(next as AccountState));
     if (row) {

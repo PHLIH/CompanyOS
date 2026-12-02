@@ -31,7 +31,6 @@ import { connectorIdentity } from './catalog-install';
 import { appNameKey } from './connect-direct-twins';
 import { googleMcpUrl } from './google/host';
 import { kortixAgentMcpUrl } from './kortix-agent/host';
-import { phoneProviderConfigured } from './kortix-agent/phone';
 import { kortixOAuthClients } from './kortix-oauth-clients';
 import { closedRegistrationVendorForMcpUrl } from './oauth2-closed-registration';
 import {
@@ -79,8 +78,11 @@ export interface McpApp {
   categories: string[];
   /** The MCP endpoint (Streamable HTTP). */
   url: string;
-  /** `apps/web/public/connector-icons/<slug>.svg` exists. */
-  icon: boolean;
+  /**
+   * `true`: `apps/web/public/connector-icons/<slug>.svg` exists. A string names
+   * another file there: a Kortix-built server's mark (`authenticator`).
+   */
+  icon: boolean | string;
   auth: { kind: 'dcr' } | { kind: 'none' } | KortixClientAuth;
   /**
    * What a sign-in lets agents do, in plain words, written from `auth.scopes`.
@@ -149,17 +151,8 @@ export const MCP_APPS: readonly McpApp[] = [
   // Kortix's agent-identity servers (./kortix-agent): served in-process, no sign-in;
   // Kortix mints each account's credential. The URLs never reach the network.
   {
-    slug: 'kortix_agent_authenticator', name: 'Kortix Agent Authenticator', description: 'An authenticator app for agents: stores 2FA (TOTP) keys and gives the current code.', domain: 'authenticator.kortix', categories: ['security'], url: kortixAgentMcpUrl('authenticator'), icon: false, auth: NONE,
-    access: 'Store two-factor (TOTP) keys for the sites an agent signs in to and read their current codes. The keys stay encrypted in Kortix and are never shown.',
-  },
-  {
-    slug: 'kortix_browser', name: 'Kortix Browser', description: 'A browser of its own for an agent: a Chromium on Platinum that keeps its logins, shared by every session.', domain: 'browser.kortix', categories: ['developer-tools'], url: kortixAgentMcpUrl('browser'), icon: false, auth: NONE,
-    access: 'Start, connect to, pause and reset a browser that belongs to the account, and back up its logins. The connection URL is short-lived.',
-  },
-  {
-    slug: 'kortix_phone', name: 'Kortix Phone', description: 'A phone number of its own for an agent: receives text-message codes, sends texts.', domain: 'phone.kortix', categories: ['communication'], url: kortixAgentMcpUrl('phone'), icon: false, auth: NONE,
-    access: 'Get a phone number for the account (the first one is bought), read the texts it receives and the codes in them, and send texts from it.',
-    available: phoneProviderConfigured,
+    slug: 'kortix_agent_authenticator', name: 'Kortix Agent Authenticator', description: 'An authenticator app for agents, like Google Authenticator: two-factor (2FA, MFA, TOTP) keys, one-time verification codes and recovery codes.', domain: 'authenticator.kortix', categories: ['security'], url: kortixAgentMcpUrl('authenticator'), icon: 'authenticator', auth: NONE,
+    access: 'Store two-factor (TOTP) keys and recovery codes for the sites an agent signs in to, and read their current codes. The keys stay encrypted in Kortix and are never shown.',
   },
   {
     slug: 'kortix_toolbox', name: 'Kortix Toolbox', description: 'Paid tools with no sign-in: web search, page reading, images, and thousands of data tools (people, companies, SEO, social, jobs, markets), billed to credits.', domain: 'toolbox.kortix', categories: ['search'], url: kortixAgentMcpUrl('toolbox'), icon: false, auth: NONE,
@@ -333,6 +326,7 @@ export function kortixClientIdentity(
 const POPULAR = ['gmail', 'google_calendar', 'slack', 'github', 'notion', 'linear', 'google_drive', 'hubspot', 'atlassian', 'figma', 'airtable', 'stripe'];
 
 export function mcpAppIcon(app: McpApp): string | null {
+  if (typeof app.icon === 'string') return `/connector-icons/${app.icon}.svg`;
   return app.icon ? `/connector-icons/${app.slug}.svg` : null;
 }
 

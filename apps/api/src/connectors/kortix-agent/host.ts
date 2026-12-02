@@ -1,6 +1,6 @@
 /**
- * Kortix's own MCP servers: the authenticator, the browser and the phone an
- * agent uses as its own, Kortix Toolbox (paid tools, no sign-in), and `kortix`
+ * Kortix's own MCP servers: the authenticator an agent uses as its own
+ * (behind the `agent_authenticator` flag), Kortix Toolbox (paid tools, no sign-in), and `kortix`
  * (the Kortix API itself, acting as the caller). Served by this API in-process, like the
  * Google servers (../google/host.ts): `../egress.ts` hands every request for
  * {@link KORTIX_AGENT_MCP_ORIGIN} to `dispatchKortixAgentMcp`, and the name
@@ -16,7 +16,7 @@ export const KORTIX_AGENT_MCP_ORIGIN = 'https://agent.mcp.kortix.com';
 /** The calling session, which the gateway sets on every request to these servers; empty outside a session. */
 export const KORTIX_SESSION_HEADER = 'x-kortix-session';
 
-export const KORTIX_AGENT_SERVICES = ['authenticator', 'browser', 'kortix', 'phone', 'toolbox'] as const;
+export const KORTIX_AGENT_SERVICES = ['authenticator', 'kortix', 'toolbox'] as const;
 export type KortixAgentService = (typeof KORTIX_AGENT_SERVICES)[number];
 
 const SERVICE_SET: ReadonlySet<string> = new Set(KORTIX_AGENT_SERVICES);
@@ -27,9 +27,7 @@ export const TOOLBOX_CONNECTOR_SLUG = 'kortix_toolbox';
 /** The connector slug each service installs as. */
 export const KORTIX_AGENT_SLUGS: Record<KortixAgentService, string> = {
   authenticator: 'kortix_agent_authenticator',
-  browser: 'kortix_browser',
   kortix: 'kortix',
-  phone: 'kortix_phone',
   toolbox: TOOLBOX_CONNECTOR_SLUG,
 };
 

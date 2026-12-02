@@ -6,9 +6,7 @@ log apply to them like to every connector.
 
 ```sh
 kortix connectors catalog install kortix:kortix_toolbox            # slug kortix-toolbox
-kortix connectors catalog install kortix:kortix_browser            # slug kortix-browser
-kortix connectors catalog install kortix:kortix_agent_authenticator # slug kortix-agent-authenticator
-kortix connectors catalog install kortix:kortix_phone              # slug kortix-phone, where the server has a phone provider
+kortix connectors catalog install kortix:kortix_agent_authenticator # slug kortix-agent-authenticator, where the workspace turned it on
 ```
 
 ## Kortix Toolbox: paid tools, billed to credits
@@ -52,66 +50,7 @@ need later is downloaded.
 - One call is capped (data tools at a few credits, generation at the price
   of a long video clip); a refusal names the cap.
 
-## Kortix Browser: the workspace's own signed-in browser
-
-One browser identity per account: its saved logins and its stored site
-passwords. Every session gets its own copy, started signed in everywhere the
-identity saved a login, so copies run side by side.
-
-| Action | Use |
-|---|---|
-| `connect` | Your session's copy and a short-lived CDP URL |
-| `save_login` | After signing in: save that site's login for every copy |
-| `logins` | Known sites and usernames (never passwords) |
-| `remember_login` | Store a username and password, or `generate_password` for a sign-up; `forget` deletes one |
-| `fill_login` | Type the stored login into your copy's sign-in form; the password never passes through you |
-| `copies` · `release` | The open copies; close yours when done |
-| `reset` | Close every copy and delete every saved login |
-
-Drive the page yourself with the CDP URL:
-
-```sh
-kortix connectors call kortix-browser connect '{}' --out /tmp/browser.json
-CDP=$(jq -r .data.result.structuredContent.cdp_url /tmp/browser.json)
-agent-browser --cdp "$CDP" open https://example.com/login
-```
-
-Steps to sign in to a site:
-
-1. `connect`, then open the sign-in page with agent-browser.
-2. `logins`: a stored login for the site means `fill_login` with `submit:
-   true`. No stored login and a new account: `remember_login` with the
-   username and `generate_password: true`, then `fill_login` on the sign-up
-   form.
-3. Pass the checks the site asks for: a code by email (the workspace's
-   inbox), by text message (`kortix-phone` `wait_for_code`), or a 2FA app
-   (`kortix-agent-authenticator` `get_code`).
-4. `save_login` with the site.
-
-Done when the site shows you signed in and `logins` lists it with a
-`saved_at` time.
-
-The CDP URL is a credential: keep it in a shell variable or a file under
-`/tmp`, never in a message or a committed file.
-
 ## Kortix Agent Authenticator: 2FA codes
 
-| Action | Use |
-|---|---|
-| `add_account` | Store the key a site shows when you turn on two-factor sign-in (the `otpauth://` URI behind the QR code, or the setup key); it answers the first code |
-| `get_code` | The current code, by id, label, issuer or account |
-| `list_accounts` | Stored keys (never the secrets) |
-| `remove_account` | Delete one, after two-factor sign-in is off on that site |
-
-## Kortix Phone: a number of its own
-
-| Action | Use |
-|---|---|
-| `get_number` | The account's number; the first call buys one (country, area code) |
-| `wait_for_code` | Wait for the text a site sends; pass `since` from just before you asked for it |
-| `list_messages` | Received texts, newest first, with the codes found in each |
-| `send_sms` | Send a text from the number |
-| `release_number` | Give the number up for good |
-
-The catalog lists Kortix Phone only where the Kortix server has a phone
-provider set up.
+Behind the workspace's `agent_authenticator` flag. Its keys, codes, recovery
+codes and the QR-code flow are in the `kortix-authenticator` skill.
