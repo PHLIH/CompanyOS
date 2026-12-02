@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1873,
-  "aliases": 732,
+  "count": 1883,
+  "aliases": 737,
   "routes": [
     {
       "method": "GET",
@@ -3090,6 +3090,11 @@
     },
     {
       "method": "POST",
+      "path": "/v1/projects/:workspaceId/change-requests/:crId/reply",
+      "aliasOf": "/v1/workspaces/:workspaceId/change-requests/:crId/reply"
+    },
+    {
+      "method": "POST",
       "path": "/v1/projects/:workspaceId/change-requests/:crId/request-changes",
       "aliasOf": "/v1/workspaces/:workspaceId/change-requests/:crId/request-changes"
     },
@@ -3097,6 +3102,11 @@
       "method": "POST",
       "path": "/v1/projects/:workspaceId/change-requests/:crId/revert",
       "aliasOf": "/v1/workspaces/:workspaceId/change-requests/:crId/revert"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/projects/:workspaceId/change-requests/:crId/risk",
+      "aliasOf": "/v1/workspaces/:workspaceId/change-requests/:crId/risk"
     },
     {
       "method": "GET",
@@ -4197,6 +4207,21 @@
       "method": "PATCH",
       "path": "/v1/projects/:workspaceId/review-policy",
       "aliasOf": "/v1/workspaces/:workspaceId/review-policy"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/review-policy/me",
+      "aliasOf": "/v1/workspaces/:workspaceId/review-policy/me"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/projects/:workspaceId/review-policy/me/rules/:ruleId",
+      "aliasOf": "/v1/workspaces/:workspaceId/review-policy/me/rules/:ruleId"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/projects/:workspaceId/review-policy/me/rules/:ruleId",
+      "aliasOf": "/v1/workspaces/:workspaceId/review-policy/me/rules/:ruleId"
     },
     {
       "method": "POST",
@@ -6177,11 +6202,19 @@
     },
     {
       "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/change-requests/:crId/reply"
+    },
+    {
+      "method": "POST",
       "path": "/v1/workspaces/:workspaceId/change-requests/:crId/request-changes"
     },
     {
       "method": "POST",
       "path": "/v1/workspaces/:workspaceId/change-requests/:crId/revert"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/workspaces/:workspaceId/change-requests/:crId/risk"
     },
     {
       "method": "GET",
@@ -7378,6 +7411,18 @@
     {
       "method": "PATCH",
       "path": "/v1/workspaces/:workspaceId/review-policy"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/review-policy/me"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/workspaces/:workspaceId/review-policy/me/rules/:ruleId"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/workspaces/:workspaceId/review-policy/me/rules/:ruleId"
     },
     {
       "method": "POST",

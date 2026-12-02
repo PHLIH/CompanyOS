@@ -2788,6 +2788,46 @@ export const ChangeRequestSchema = z.object({
 });
 export type ChangeRequest = z.infer<typeof ChangeRequestSchema>;
 
+/** Why a person dismissed a change (`POST …/close` body `reason`, review v2 C7). */
+export const ChangeRequestDismissReasonSchema = z.enum(['agent_could_merge', 'not_my_area', 'duplicate', 'not_wanted']);
+export type ChangeRequestDismissReason = z.infer<typeof ChangeRequestDismissReasonSchema>;
+
+/** A personal auto-merge rule Kortix suggests after repeated `agent_could_merge` dismissals. */
+export const ReviewRuleSuggestionSchema = z.object({
+  kind: z.literal('auto_merge_path'),
+  path_prefix: z.string(),
+  file_kinds: z.array(z.string()),
+  count: z.number(),
+});
+export type ReviewRuleSuggestion = z.infer<typeof ReviewRuleSuggestionSchema>;
+
+/** `POST …/close`: the change request, plus `suggestion` when one applies. */
+export const ChangeRequestCloseResultSchema = ChangeRequestSchema.extend({
+  suggestion: ReviewRuleSuggestionSchema.optional(),
+});
+export type ChangeRequestCloseResult = z.infer<typeof ChangeRequestCloseResultSchema>;
+
+/** `POST …/change-requests/:crId/reply` (review v2 C5). */
+export const ChangeRequestReplyResultSchema = z.object({
+  sent: z.literal(true),
+  session_id: z.string(),
+  prompt_id: z.string(),
+  deduped: z.boolean(),
+});
+export type ChangeRequestReplyResult = z.infer<typeof ChangeRequestReplyResultSchema>;
+
+/** One of a person's own review rules (`GET /review-policy/me`, review v2 C8). */
+export const PersonalReviewRuleSchema = z.object({
+  id: z.string(),
+  kind: z.literal('auto_merge_path'),
+  path_prefix: z.string(),
+  file_kinds: z.array(z.string()),
+  enabled: z.boolean(),
+  source: z.enum(['you', 'learned', 'suggested']),
+  created_at: z.string(),
+});
+export type PersonalReviewRule = z.infer<typeof PersonalReviewRuleSchema>;
+
 /** `GET /v1/projects/:id/change-requests`: an envelope, not a bare array. One
  *  page, newest first; `next_cursor` is the next page's `cursor`, null on the
  *  last page. */

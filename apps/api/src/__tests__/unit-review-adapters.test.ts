@@ -310,9 +310,8 @@ describe('changeRequestToReviewItem', () => {
     const item = changeRequestToReviewItem({
       ...baseCr,
       status: 'merged',
-      landedVia: 'cr-0',
-      metadata: { auto: { enabled_by: 'user-5', enabled_by_name: 'Sam Example' } },
-    } as ChangeRequestRow);
+      metadata: { landed_via: 'cr-0', auto: { enabled_by: 'user-5', enabled_by_name: 'Sam Example' } },
+    });
     expect(item.detail).toMatchObject({ landed_via: 'cr-0', auto_merged_by_name: 'Sam Example' });
   });
 });
