@@ -55,6 +55,9 @@ Subcommands:
        [--checked "<line>"]...           What you checked, one line per flag
                                          (repeat up to 8 times, 160 characters each).
        [--preview-url <url>]             An http(s) link to see the result.
+       [--option "<label>"]...           A choice the person picks from when a
+                                         decision is needed (up to 3, 60 characters).
+       [--recommend <n>]                 Mark choice <n> (1-based) as recommended.
   merge <cr> [--message "<text>"]        Merge an open CR into its base. A merge
         [--allow-secrets]                that adds what looks like a key or token
                                          is refused (409, file:line and rule);
@@ -80,6 +83,10 @@ merge always needs the person. The person reads --summary, --changed and
     --changed "Pricing table: new yearly column" --changed "Toggle under the header" \\
     --checked "Opened /pricing at 375 px and 1280 px" \\
     --preview-url https://example.test/pricing
+When the person must decide something, end with choices instead of a
+question in the description; "Merge it" as a choice is the Merge button:
+  kortix cr open --title "Rename the plans" --summary "Two names fit." \\
+    --option "Merge it" --option "Use Basic and Pro" --recommend 1
 
 request-changes records the note on the CR and delivers it to the originating
 session, booting its sandbox if it is asleep. It needs project.review.act —
@@ -349,9 +356,12 @@ interface OpenOutcome {
   changed?: string[];
   checked?: string[];
   preview_url?: string;
+  options?: { label: string; recommended?: boolean }[];
 }
 
 const OUTCOME_SUMMARY_MAX = 200;
+const OUTCOME_OPTIONS_MAX = 3;
+const OUTCOME_OPTION_LABEL_MAX = 60;
 const OUTCOME_LIST_MAX_ITEMS = 8;
 const OUTCOME_LINE_MAX = 160;
 const OUTCOME_URL_MAX = 2048;
@@ -365,6 +375,8 @@ export function parseOpenOutcome(input: {
   changed: string[];
   checked: string[];
   previewUrl?: string;
+  options?: string[];
+  recommend?: string;
 }): OpenOutcome | null | string {
   const outcome: OpenOutcome = {};
   const summary = input.summary?.trim();
@@ -395,6 +407,22 @@ export function parseOpenOutcome(input: {
     if (protocol !== 'http:' && protocol !== 'https:') return '--preview-url must be an http or https URL';
     outcome.preview_url = previewUrl;
   }
+  const labels = (input.options ?? []).map((label) => label.trim()).filter(Boolean);
+  if (labels.length > OUTCOME_OPTIONS_MAX) return `--option was given ${labels.length} times; the limit is ${OUTCOME_OPTIONS_MAX}`;
+  const longLabel = labels.find((label) => label.length > OUTCOME_OPTION_LABEL_MAX);
+  if (longLabel) return `an --option has ${longLabel.length} characters; the limit is ${OUTCOME_OPTION_LABEL_MAX}`;
+  let recommended = 0;
+  if (input.recommend !== undefined) {
+    recommended = Number(input.recommend);
+    if (!Number.isInteger(recommended) || recommended < 1 || recommended > labels.length) {
+      return labels.length === 0
+        ? '--recommend needs at least one --option'
+        : `--recommend must be a number from 1 to ${labels.length}`;
+    }
+  }
+  if (labels.length > 0) {
+    outcome.options = labels.map((label, index) => (index + 1 === recommended ? { label, recommended: true } : { label }));
+  }
   return Object.keys(outcome).length > 0 ? outcome : null;
 }
 
@@ -416,6 +444,8 @@ async function crOpen(argv: string[], opts: CtxOpts): Promise<number> {
       changed: takeFlagValues(argv, ['--changed']),
       checked: takeFlagValues(argv, ['--checked']),
       previewUrl: takeFlagValue(argv, ['--preview-url']),
+      options: takeFlagValues(argv, ['--option']),
+      recommend: takeFlagValue(argv, ['--recommend']),
     });
   } catch (err) {
     return fail((err as Error).message);
