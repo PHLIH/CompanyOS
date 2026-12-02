@@ -117,6 +117,21 @@ export function CallControl({ signals, onActive }: { signals: CallSignals; onAct
   }, [user, project, voice.enabled, router, onReport]);
 
   const end = useCallback(() => setCall(null), []);
+
+  // A fresh box can take minutes to boot where no warm one waits (138 s on a PR preview): the wait shows its
+  // length instead of a status that never changes.
+  const waiting = call !== null && (report.phase === 'booting' || report.phase === 'dialing');
+  const [waited, setWaited] = useState(0);
+  useEffect(() => {
+    if (!waiting) return;
+    const started = Date.now();
+    const timer = setInterval(() => setWaited(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => {
+      clearInterval(timer);
+      setWaited(0);
+    };
+  }, [waiting]);
+  const clock = `${Math.floor(waited / 60)}:${String(waited % 60).padStart(2, '0')}`;
   const controlsRef = useRef<CallControls | null>(null);
   const toggleMute = useCallback(() => controlsRef.current?.toggleMute(), []);
   const live = call !== null && (report.phase === 'live' || report.phase === 'thinking');
@@ -143,7 +158,9 @@ export function CallControl({ signals, onActive }: { signals: CallSignals; onAct
           ? `Voice calls are off in ${project.name}. Turn them on in its settings.`
           : report.micBlocked && call
             ? 'Your microphone is blocked: she can speak, but cannot hear you.'
-            : null;
+            : waiting && waited >= 10
+              ? 'Her computer is starting. A fresh one can take up to two minutes.'
+              : null;
   const status = !call
     ? null
     : report.phase === 'booting'
@@ -187,6 +204,7 @@ export function CallControl({ signals, onActive }: { signals: CallSignals; onAct
           />
           <span aria-live="polite" className="text-xs tracking-tight text-white/70">
             {report.muted && live ? 'Muted' : status}
+            {waiting && waited >= 5 && <span className="tabular-nums text-white/55"> · {clock}</span>}
           </span>
           {live && (
             <button
