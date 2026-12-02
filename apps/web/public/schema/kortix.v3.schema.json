@@ -136,7 +136,7 @@
     "default_agent": {
       "type": "string",
       "pattern": "\\S",
-      "description": "The agent a session or trigger runs when it names none, and the agent My Kortix starts when it names none. A declared agent that is enabled and whose `mode` is `primary` or `all`, or `mykortix` when `builtin_agents.my_kortix` is true. Omitted: My Kortix when it is on."
+      "description": "The agent a session or trigger runs when it names none, and the agent My Kortix starts when it names none. A declared, enabled agent, or `mykortix` when `builtin_agents.my_kortix` is true. Omitted: My Kortix when it is on."
     },
     "runtime": {
       "type": "string",
@@ -3701,6 +3701,11 @@
             "maxLength": 80,
             "description": "The agent's name as people read it, e.g. \"GitHub PR reviewer\". The key under `agents` stays its id: sessions, triggers and @-mentions use the key. Default: the key in sentence case."
           },
+          "primary": {
+            "type": "boolean",
+            "default": false,
+            "description": "Show this agent up front: in the sidebar and the composer's agent list. Add it only for agents people talk to directly. Nothing else differs: every agent can be started by people, triggers, channels, Apps and other agents. `kortix validate` warns past 7 enabled primary agents."
+          },
           "description": {
             "type": "string",
             "description": "What the agent does. An agent that may start it as a subagent reads it to choose."
@@ -3716,8 +3721,8 @@
               "subagent",
               "all"
             ],
-            "default": "all",
-            "description": "The agent's tier. `primary`: a person talks to it; it is in every person's sidebar and composer, people and triggers run it, and no agent starts it. `all` (Background): triggers, channels and other agents start it; it stays out of the sidebar, and a person starts it from Customize › Agents or by searching the composer. `subagent`: only another agent starts it; agent pickers hide it. `kortix validate` warns past 7 enabled `primary` agents."
+            "deprecated": true,
+            "description": "Replaced by `primary: true`. `mode: primary` reads as `primary: true`; `all` and `subagent` change nothing. `kortix validate --fix` rewrites it."
           },
           "variant": {
             "type": "string",
@@ -3759,8 +3764,8 @@
           },
           "hidden": {
             "type": "boolean",
-            "default": false,
-            "description": "`true`: agent pickers do not list the agent."
+            "deprecated": true,
+            "description": "Changes nothing: an agent without `primary: true` is not shown up front. `kortix validate --fix` deletes it."
           },
           "options": {
             "type": "object",
@@ -4056,7 +4061,7 @@
             ]
           },
           "subagents": {
-            "description": "Agents this agent may start with the `agent` tool (alias `task`): declared, enabled, `mode` `subagent` or `all`, and not itself. A subagent cannot start another subagent.",
+            "description": "Agents this agent may start with the `agent` tool (alias `task`): declared, enabled, and not itself. A subagent cannot start another subagent.",
             "oneOf": [
               {
                 "type": "array",

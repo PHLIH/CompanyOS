@@ -41,7 +41,7 @@ explain a non-visual video exception in one sentence.
 
 **English only**, every section. Keep the template headings unchanged.
 
-**The title and body become the commit message on `dev`, public forever.** Say what the
+**The title and body stay public forever; the title becomes the commit on `dev`.** Say what the
 code change does and keep the context behind it vague: no security detail before the fix
 is in prod, no infrastructure identifiers, private links, business numbers, incident
 narrative, or names of who approved or asked (`AGENTS.md` → "Commit messages and PR text

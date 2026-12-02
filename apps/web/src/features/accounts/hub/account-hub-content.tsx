@@ -86,6 +86,7 @@ import { errorToast, infoToast, successToast, warningToast } from '@kortix/ui/to
 import { UserAvatar } from '@kortix/ui/user-avatar';
 import { BillingTab } from '@/features/accounts/settings/billing-tab';
 import { BrandingTab } from '@/features/accounts/settings/branding-tab';
+import { LegalTab } from '@/features/accounts/settings/legal-tab';
 import { TransactionsTab } from '@/features/accounts/settings/transactions-tab';
 import { ALL_PROJECTS } from '@/features/billing/cost-explorer/cost-explorer';
 import { GlobalUpgradeModal } from '@/features/billing/global-upgrade-modal';
@@ -679,6 +680,12 @@ export function AccountHubContent({
             ) : (
               <EnterpriseUpsell feature="branding" accountId={account.account_id} />
             )
+          ) : null}
+
+          {/* Legal: the optional data processing addendum, signed in
+              Documenso. Owner or admin on the Kortix cloud (rail rule). */}
+          {activeSection === 'legal' && sectionVisible.legal ? (
+            <LegalTab accountId={account.account_id} />
           ) : null}
 
           {/* Security: how hard it is to hold a session here, who may open

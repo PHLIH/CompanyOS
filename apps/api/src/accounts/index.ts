@@ -20,6 +20,7 @@ import { registerBrandingRoutes } from './branding';
 import { registerSecretResourceRoutes } from './secret-resources';
 import { registerCaptureRoutes } from '../capture/account-routes';
 import { registerCaptureEnrollmentRoutes } from '../capture/enrollment-routes';
+import { registerDpaRoutes } from '../legal/routes';
 
 accountsRouter.use('/*', supabaseAuth);
 // Resolve the workspace in the path, then enforce its session policy (max
@@ -57,5 +58,7 @@ registerSecretResourceRoutes();
 registerCaptureRoutes();
 // Kortix Capture IT rollout: enrollment tokens and the computers waiting on them.
 registerCaptureEnrollmentRoutes();
+// Self-serve Data Processing Addendum signing (Documenso): /:accountId/dpa.
+registerDpaRoutes();
 
 export { accountsRouter };

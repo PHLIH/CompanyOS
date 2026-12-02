@@ -175,6 +175,10 @@ export function useAccountHubAccess(accountId: string | undefined): AccountHubAc
     // Kortix cloud (billing on) does not offer branding: the API serves no
     // brand there and refuses the writes (apps/api/src/accounts/branding.ts).
     branding: canWriteAccount === true && !billingActive,
+    // The DPA: signing and the signed PDF assert `account.write`. Kortix
+    // cloud only: a self-hosted deployment is its own processor and has no
+    // Kortix DPA to sign.
+    legal: canWriteAccount === true && billingActive,
     // Reference copy — no data, no mutations, nothing to gate.
     help: true,
   };

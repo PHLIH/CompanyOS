@@ -7,9 +7,9 @@ function spec(name: string, extra: Partial<AgentSpec> = {}): AgentSpec {
 }
 
 describe('agentDirectoryFromAgents', () => {
-  test('lists messageable agents in manifest order and leaves subagents out', () => {
+  test('lists primary agents and the default in manifest order', () => {
     const loaded: LoadedAgents = {
-      specs: [spec('marketing', { model: 'anthropic/claude-opus-5-5', primary: true }), spec('writer', { subagent: true }), spec('sales')],
+      specs: [spec('marketing', { model: 'anthropic/claude-opus-5-5', primary: true }), spec('writer'), spec('sales')],
       errors: [],
       defaultAgent: 'sales',
     };
@@ -27,7 +27,7 @@ describe('agentDirectoryFromAgents', () => {
     expect(entries[1]).toMatchObject({ is_default: true, chat_space_id: 'space-1' });
   });
 
-  test('lists primary agents and the default; background agents stay out', () => {
+  test('lists primary agents and the default; every other agent stays out', () => {
     const loaded: LoadedAgents = {
       specs: [spec('support', { primary: true }), spec('digest'), spec('loop'), spec('sales', { primary: true })],
       errors: [],

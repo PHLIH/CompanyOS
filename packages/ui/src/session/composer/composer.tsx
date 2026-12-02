@@ -23,7 +23,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useActiveSpace } from '../../internal/stores/active-space-store';
 import { MoonIcon, WarningIcon } from '@phosphor-icons/react';
-import { downloadDriveFile, SESSION_NOTICE, type SessionLogMessage } from '@kortix/sdk';
+import { downloadDriveFile, isSelectableAgent, SESSION_NOTICE, type SessionLogMessage } from '@kortix/sdk';
 import { agentDisplayName, MAX_PROMPT_ATTACHMENT_BYTES, newPastedContentId, type PastedContent, splitPastedContent, trimPastedText } from '@kortix/shared';
 import type { JSONContent } from '@tiptap/core';
 import type { RefObject } from 'react';
@@ -941,7 +941,7 @@ function ComposerImpl(props: SessionChatInputProps) {
   const [activeSpace] = useActiveSpace(projectId ?? '');
   const scopeConfig = useProjectConfig(projectId);
   const primaryAgents = useMemo(() => {
-    const base = agents.filter((a) => !a.hidden && a.mode !== 'subagent');
+    const base = agents.filter(isSelectableAgent);
     if (!activeSpace || !scopeConfig) return base;
     const spaceByName = new Map(scopeConfig.agents.map((a) => [a.name, a.space ?? null]));
     return base.filter(

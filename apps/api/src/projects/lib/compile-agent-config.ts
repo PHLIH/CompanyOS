@@ -71,8 +71,8 @@ type CompiledAgentEntry = CompiledAgent & { permission?: PermissionConfigV2 };
  * The compiled agent set `compileAgentConfig` produces (`CompiledAgentSet`).
  * `model` is the default agent's compiled model, so a session that picked no
  * agent starts on the model its default agent resolves to; omitted when that
- * agent declares none. `default_agent` is omitted when that agent is disabled
- * or a subagent, which cannot run as the primary. `manifest_issues`: the
+ * agent declares none. `default_agent` is omitted when that agent is disabled.
+ * `manifest_issues`: the
  * file's errors, at most `MANIFEST_ISSUE_LIMIT`; omitted when there are none.
  * kortixd lists them in the session's config notice.
  */
@@ -102,8 +102,8 @@ const PROGRAM_AGENT_FALLBACK_PROMPT =
   'This agent runs a program, and this sandbox cannot run program agents yet. Do not call any tool. ' +
   'Reply with exactly this line: "This sandbox cannot run program agents yet. It updates itself within a few minutes: send the message again then."';
 
-/** Behavior keys an agent block copies onto its compiled agent. */
-const BEHAVIOR_KEYS = ['description', 'mode', 'model', 'variant', 'temperature', 'top_p', 'options', 'color', 'steps', 'hidden'] as const;
+/** Behavior keys an agent block copies onto its compiled agent. The deprecated `mode` and `hidden` are not copied. */
+const BEHAVIOR_KEYS = ['description', 'model', 'variant', 'temperature', 'top_p', 'options', 'color', 'steps'] as const;
 
 /** The agent-config editor's wire schema for the `behavior` half of a PUT
  *  body: the behavior keys of an `agents.<name>` block, typed for their real
@@ -111,6 +111,9 @@ const BEHAVIOR_KEYS = ['description', 'mode', 'model', 'variant', 'temperature',
 export const AgentBehaviorConfigSchema = z
   .object({
     description: z.string().max(2000).optional(),
+    /** Show the agent up front (sidebar, composer agent list). `false` deletes the key. */
+    primary: z.boolean().optional(),
+    /** @deprecated Old clients: `primary` maps to `primary: true`, any other mode to `false`. Never written. */
     mode: z.enum(['primary', 'subagent', 'all']).optional(),
     model: z.string().max(200).optional(),
     variant: z.string().max(200).optional(),
@@ -118,6 +121,7 @@ export const AgentBehaviorConfigSchema = z
     top_p: z.number().optional(),
     /** The `.md` BODY (the system prompt text), not a file path. */
     prompt: z.string().max(50_000).optional(),
+    /** @deprecated Changes nothing; never written. */
     hidden: z.boolean().optional(),
     options: z.record(z.string(), z.any()).optional(),
     color: z.string().max(64).optional(),
@@ -294,10 +298,10 @@ function promptText(files: Record<string, string>, path: string, where: string, 
   return null;
 }
 
-/** The declared agents any agent may start as subagents: enabled, mode `subagent` or `all`. */
+/** The declared agents any agent may start as subagents: every enabled agent, whatever its `mode`. */
 function subagentPool(blocks: Record<string, AgentBlockV3>): string[] {
   return Object.entries(blocks)
-    .filter(([, block]) => block.enabled !== false && (block.mode ?? 'all') !== 'primary')
+    .filter(([, block]) => block.enabled !== false)
     .map(([name]) => name);
 }
 
@@ -392,7 +396,7 @@ function compileManifest(
 
   const primary = selected ?? (typeof m.default_agent === 'string' ? m.default_agent : undefined);
   const primaryAgent = primary ? agent[primary] : undefined;
-  const runnable = primaryAgent && !primaryAgent.disable && primaryAgent.mode !== 'subagent';
+  const runnable = primaryAgent && !primaryAgent.disable;
   return {
     schema: 3,
     ...(primaryAgent?.model ? { model: primaryAgent.model } : {}),
@@ -428,7 +432,10 @@ function compileAgent(
   universe: { skills: string[]; subagents: string[]; extensions: string[] },
 ): CompiledAgentEntry {
   if (block.enabled === false) return { disable: true };
-  const out: CompiledAgentEntry = {};
+  // `mode` is the wire's visibility field (the runtime state lists it): `primary`, else `all`.
+  // ponytail: `all`, not omitted, because a daemon built before 2026-12-02 offers only
+  // `subagent`/`all` agents to the agent tool; drop it once no such daemon runs.
+  const out: CompiledAgentEntry = { mode: block.primary === true || block.mode === 'primary' ? 'primary' : 'all' };
   for (const key of BEHAVIOR_KEYS) {
     if (block[key] !== undefined) (out as Record<string, unknown>)[key] = block[key];
   }

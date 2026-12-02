@@ -734,7 +734,7 @@ async function resolveSessionAgent(params: {
   // caller (the CLI's `--agent`, an SDK host) can retry without guessing.
   const startableAgents = () =>
     loadedAgents.specs
-      .filter((spec) => spec.enabled && !spec.subagent && !isMyKortixAgentName(spec.name))
+      .filter((spec) => spec.enabled && !isMyKortixAgentName(spec.name))
       .map((spec) => spec.name);
   if (callerIsMeta && !requestedAgent && !callerIsFront && !isWorkflowRunnerContext(body.runtime_context)) {
     const agents = startableAgents();

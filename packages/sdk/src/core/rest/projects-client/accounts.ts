@@ -309,6 +309,81 @@ export async function resetAccountBranding(accountId: string) {
   return unwrap(await backendApi.delete<AccountBrandingState>(`/accounts/${accountId}/branding`));
 }
 
+// ─── Data Processing Addendum (DPA) ─────────────────────────────────────────
+
+/** Where one DPA document is: open, signed by everyone, declined, or withdrawn. */
+export type AccountDpaStatus = 'pending' | 'signed' | 'declined' | 'cancelled';
+
+/** One DPA document of an account. */
+export interface AccountDpaAgreement {
+  agreement_id: string;
+  status: AccountDpaStatus;
+  /** The customer's legal name, as written into the document. */
+  company_name: string;
+  signer_name: string;
+  /** True when the caller started this document. */
+  started_by_me: boolean;
+  /** When the customer signed; null until then. A pending row with a date waits for Kortix's signature. */
+  customer_signed_at: string | null;
+  /** When every party had signed. */
+  completed_at: string | null;
+  created_at: string;
+  /** False when Kortix has published a newer DPA since this one was made. */
+  current_version: boolean;
+}
+
+/** `available` is false when the deployment does not offer DPA signing. */
+export interface AccountDpaState {
+  available: boolean;
+  /** The newest signed DPA. */
+  signed: AccountDpaAgreement | null;
+  /** The open document, if any. */
+  pending: AccountDpaAgreement | null;
+}
+
+export interface StartAccountDpaSigningInput {
+  /** The customer's legal name, 1–200 characters. */
+  company_name: string;
+  /** The caller's full name, 1–200 characters. They sign with their own email. */
+  signer_name: string;
+}
+
+export interface AccountDpaSigningLink {
+  agreement_id: string;
+  /** The Documenso page where the caller signs. It returns to Kortix when done. */
+  signing_url: string;
+}
+
+/**
+ * The account's DPA state. Any member may read it. An open document is read
+ * back from Documenso first, so the state is current after the signer returns.
+ * Takes an account id or a workspace id.
+ */
+export async function getAccountDpa(accountId: string) {
+  return unwrap(await backendApi.get<AccountDpaState>(`/accounts/${accountId}/dpa`));
+}
+
+/**
+ * A signing link for the caller (owner or admin). The same caller with the
+ * same names gets the open document back; any other start replaces it.
+ * Rejects with `ApiError` and a `code`: 409 `dpa_already_signed`,
+ * `dpa_awaiting_countersignature` or `dpa_in_progress`; 429 `dpa_start_limit`;
+ * 502 `documenso_error`; 503 `dpa_unavailable`.
+ */
+export async function startAccountDpaSigning(accountId: string, input: StartAccountDpaSigningInput) {
+  return unwrap(
+    await backendApi.post<AccountDpaSigningLink>(`/accounts/${accountId}/dpa/sign`, input, {
+      // Every refusal is an expected business state; the pane shows it inline.
+      showErrors: false,
+    }),
+  );
+}
+
+/** The signed DPA as a PDF, with every signature and the signing audit trail (owner or admin). */
+export async function downloadAccountDpa(accountId: string, agreementId: string) {
+  return unwrap(await backendApi.get<Blob>(`/accounts/${accountId}/dpa/${agreementId}/document`));
+}
+
 /** @deprecated Use `listWorkspaceMembers(workspaceId)`. Kept permanently. */
 export async function listAccountMembers(accountId: string) {
   return unwrap(await backendApi.get<AccountMember[]>(`/accounts/${accountId}/members`));

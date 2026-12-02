@@ -30,7 +30,7 @@ import {
   updateProjectDefaultAgent,
 } from '@kortix/sdk';
 import { contract, qk, useProjectAccountId } from '@kortix/sdk/react';
-import { agentTier, type AgentTier } from '@kortix/sdk';
+import { isPrimaryAgent } from '@kortix/sdk';
 import { MagnifyingGlassIcon, PlusIcon } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
@@ -59,7 +59,6 @@ import {
   InputGroupSearchInput,
 } from '../../primitives/input-group';
 import { useUiPathname, useUiRouter, useUiSearchParams } from '../../providers/ui-provider';
-import { AGENT_MODE_LABEL, AGENT_MODES } from '../sections/view/agent-editor-catalog';
 import { CatalogNoMatch } from '../shared/catalog/catalog-empty-state';
 import { CatalogGridSkeleton } from '../shared/catalog/catalog-grid';
 import { GRID_CLASSNAME } from '../shared/catalog/catalog-grid-tokens';
@@ -77,7 +76,7 @@ export function AgentsPage({ projectId }: { projectId: string }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
   const t = useI18nTranslations('agentEditor.tabs');
   const tPage = useI18nTranslations('agentEditor.page');
-  const tTier = useI18nTranslations('agentTiers');
+  const tPrimary = useI18nTranslations('agentPrimary');
   const accountId = useProjectAccountId(projectId);
   const canWrite = useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_AGENT_WRITE, { accountId }).allowed === true;
   const canReadTriggers =
@@ -145,14 +144,14 @@ export function AgentsPage({ projectId }: { projectId: string }) {
   const agents = useMemo(() => toArray(config?.agents), [config]);
   const filtered = useMemo(() => filterAgents(agents, { query }), [agents, query]);
   const defaultAgent = config?.default_agent ?? null;
-  // The agents a person starts first (the default leading), subagents after.
+  // Primary agents first, the default leading.
   const work = useMemo(
     () =>
       filtered
         .filter((agent) => !agent.platform)
         .sort(
           (a, b) =>
-            TIER_ORDER[agentTier(a)] - TIER_ORDER[agentTier(b)] ||
+            Number(isPrimaryAgent(b)) - Number(isPrimaryAgent(a)) ||
             Number(b.name === defaultAgent) - Number(a.name === defaultAgent) ||
             agentDisplayName(a.name, a.title).localeCompare(agentDisplayName(b.name, b.title)),
         ),
@@ -165,12 +164,10 @@ export function AgentsPage({ projectId }: { projectId: string }) {
   const spaceFilter = activeSpace ?? ALL_SPACES;
   const shown = spaceFilter === ALL_SPACES ? work : (groups.find((g) => g.name === spaceFilter)?.items ?? work);
 
-  // Three tiers (2026-12-02): primary agents people talk to get the cover
-  // cards, the default first; background agents that triggers, channels and
-  // other agents start come next; subagents last.
-  const primaryAgents = shown.filter((agent) => agentTier(agent) === 'primary');
-  const backgroundAgents = shown.filter((agent) => agentTier(agent) === 'background');
-  const subagents = shown.filter((agent) => agentTier(agent) === 'subagent');
+  // Two lists (2026-12-02): `primary: true` agents are shown up front, in the
+  // sidebar and the composer; every other agent works the same way but is not.
+  const primaryAgents = shown.filter(isPrimaryAgent);
+  const otherAgents = shown.filter((agent) => !isPrimaryAgent(agent));
   const card = (agent: Agent, cover?: string) => (
     <AgentCoverCard
       key={agent.name}
@@ -224,25 +221,17 @@ export function AgentsPage({ projectId }: { projectId: string }) {
             {groups.length > 0 ? (
               <CatalogSpaceTabs groups={groups} value={spaceFilter} onValueChange={(v) => setActiveSpace(v === ALL_SPACES ? null : v)} />
             ) : null}
-            <TierSection
+            <AgentSection
               id="primary-agents-heading"
-              title={tTier('primaryTitle')}
-              hint={primaryAgents.length > PRIMARY_AGENT_LIMIT ? tTier('primaryTooMany', { count: primaryAgents.length }) : tTier('primaryHint')}
+              title={tPrimary('primaryTitle')}
+              hint={primaryAgents.length > PRIMARY_AGENT_LIMIT ? tPrimary('primaryTooMany', { count: primaryAgents.length }) : tPrimary('primaryHint')}
               count={primaryAgents.length}
             >
               {primaryAgents.map((agent) => card(agent, agent.name === defaultAgent ? tPage('default') : undefined))}
-            </TierSection>
-            <TierSection id="background-agents-heading" title={tTier('backgroundTitle')} hint={tTier('backgroundHint')} count={backgroundAgents.length}>
-              {backgroundAgents.map((agent) => card(agent, agent.name === defaultAgent ? tPage('default') : undefined))}
-            </TierSection>
-            <TierSection
-              id="subagents-heading"
-              title={tI18nComplete.raw('agentsListSubagentsTitle')}
-              hint={tI18nComplete.raw('agentsListSubagentsHint')}
-              count={subagents.length}
-            >
-              {subagents.map((agent) => card(agent))}
-            </TierSection>
+            </AgentSection>
+            <AgentSection id="other-agents-heading" title={tPrimary('otherTitle')} hint={tPrimary('otherHint')} count={otherAgents.length}>
+              {otherAgents.map((agent) => card(agent, agent.name === defaultAgent ? tPage('default') : undefined))}
+            </AgentSection>
           </section>
         ) : null}
       </div>
@@ -290,14 +279,11 @@ export function AgentsPage({ projectId }: { projectId: string }) {
   );
 }
 
-const TIER_ORDER: Record<AgentTier, number> = { primary: 0, background: 1, subagent: 2 };
-const TIER_MODE = { primary: 'primary', background: 'all', subagent: 'subagent' } as const satisfies Record<AgentTier, (typeof AGENT_MODES)[number]>;
-
-/** The sidebar holds this many primary agents well; past it the Primary hint says so. `kortix validate` warns at the same count. */
+/** The sidebar holds this many primary agents well; past it the hint says so. `kortix validate` warns at the same count. */
 const PRIMARY_AGENT_LIMIT = 7;
 
-/** One tier: a heading with its count and one line, then the cards. Renders nothing when the tier is empty. */
-function TierSection({ id, title, hint, count, children }: { id: string; title: string; hint: string; count: number; children: ReactNode }) {
+/** One list: a heading with its count and one line, then the cards. Renders nothing when it is empty. */
+function AgentSection({ id, title, hint, count, children }: { id: string; title: string; hint: string; count: number; children: ReactNode }) {
   if (count === 0) return null;
   return (
     <section aria-labelledby={id} className="space-y-2">
@@ -344,24 +330,11 @@ function AgentCardFacts({
   );
 }
 
-/**
- * Card badges — the agent's role, disabled. The default agent is marked on
- * the cover instead.
- *
- * Every card names its role (KRTX-4810) with the same labels the properties
- * panel's "Who can start it" select shows, so a helper My Kortix created reads
- * as a subagent at a glance and a promoted one shows as primary. An undeclared
- * mode reads as primary — the runtime's own assumption (`agent-filter.ts`).
- */
+/** Card badges: Off. The section says whether it is shown up front; the cover marks the default. */
 function AgentCardBadges({ agent }: { agent: Agent }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
-  // The tier's label; `all` and no mode are both Background.
-  const role = TIER_MODE[agentTier(agent)];
   return (
     <>
-      <Badge variant="muted" size="xs">
-        {AGENT_MODE_LABEL[role]}
-      </Badge>
       {agent.enabled === false ? (
         <Badge variant="muted" size="xs">
           {tI18nComplete.raw('text75081b593d15')}
@@ -387,10 +360,7 @@ function DefaultAgentSelector({
 }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
   const queryClient = useQueryClient();
-  // A subagent cannot start a chat, so it is not offered as the default.
-  const availableAgents = toArray(config.agents).filter(
-    (agent) => agent.enabled !== false && agentTier(agent) !== 'subagent',
-  );
+  const availableAgents = toArray(config.agents).filter((agent) => agent.enabled !== false);
   const current = config.default_agent;
   const mutation = useMutation({
     mutationFn: (agentName: string) => updateProjectDefaultAgent(projectId, agentName),

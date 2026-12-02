@@ -680,6 +680,17 @@ const envSchema = z.object({
   // ── Billing — RevenueCat (optional) ──────────────────────────────────────
   REVENUECAT_WEBHOOK_SECRET: optStr,
 
+  // ── Legal — Documenso (optional): self-serve DPA signing ─────────────────
+  // Workspace settings › Legal offers "Sign the DPA" only when both the API key
+  // and the template are set (apps/api/src/legal/dpa.ts). The key is a
+  // Documenso team API token; the template is the DPA template's envelope id
+  // (`envelope_…`). The webhook secret is the value of the Documenso webhook
+  // that points at /v1/webhooks/documenso; unset, that route answers 404.
+  DOCUMENSO_URL: optUrl('https://app.documenso.com'),
+  DOCUMENSO_API_KEY: optStr,
+  DOCUMENSO_DPA_TEMPLATE_ID: optStr,
+  DOCUMENSO_WEBHOOK_SECRET: optStr,
+
   // ── Daytona — LEGACY fallback provider (removal scheduled; use Platinum) ──
   // Required only if ALLOWED_SANDBOX_PROVIDERS includes daytona.
   // Note: there is intentionally no DAYTONA_SNAPSHOT here. Every sandbox
@@ -1689,6 +1700,12 @@ export const config = {
 
   // ─── RevenueCat (Billing) ─────────────────────────────────────────────────
   REVENUECAT_WEBHOOK_SECRET: env.REVENUECAT_WEBHOOK_SECRET,
+
+  // ─── Legal — Documenso (self-serve DPA signing) ──────────────────────────
+  DOCUMENSO_URL: env.DOCUMENSO_URL,
+  DOCUMENSO_API_KEY: env.DOCUMENSO_API_KEY,
+  DOCUMENSO_DPA_TEMPLATE_ID: env.DOCUMENSO_DPA_TEMPLATE_ID,
+  DOCUMENSO_WEBHOOK_SECRET: env.DOCUMENSO_WEBHOOK_SECRET,
 
   // ─── Daytona (Sandbox provisioning + preview proxy) ───────────────────────
   // No DAYTONA_SNAPSHOT here — see comment in the env schema above. Every

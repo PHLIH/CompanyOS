@@ -1453,7 +1453,7 @@ const catalog = {
       "off": "Off",
       "noMessages": "No messages yet",
       "newAgent": "New agent",
-      "newAgentPrompt": "I want a new agent. Ask me what it should own and how we'll know it's done. Then propose it, and when I say yes, add it to kortix.yaml as an agent with every workspace app (connectors: all). Make it mode: primary, so it shows in the sidebar."
+      "newAgentPrompt": "I want a new agent. Ask me what it should own and how we'll know it's done. Then propose it, and when I say yes, add it to kortix.yaml as an agent with every workspace app (connectors: all). Set primary: true, so it shows in the sidebar."
     }
   },
   "thread": {
@@ -1766,7 +1766,7 @@ const catalog = {
         "title": "Agents",
         "description": "Other agents this one can hand work to, with the agent tool.",
         "all": "Every subagent in this workspace, including ones added later.",
-        "empty": "No other agent can be called yet. Set an agent's “Who can start it” to Subagent or All to list it here."
+        "empty": "No other agent in this project yet."
       },
       "commands": {
         "title": "Commands",
@@ -3235,7 +3235,6 @@ const catalog = {
       "text129e6ae61447": "Ordered timeline",
       "text12b9961bc6a4": "Optional x5t#S256 JWT header value.",
       "text12dc6dbd8fc8": "Falls back to the workspace's configured default agent.",
-      "text12f67f8539c4": "Availability",
       "text133e716aadbe": "No workspace yet",
       "text13447731697e": "Workspace icon: {value0}. Change it",
       "text134c461eb9c4": "Add a workspace secret",
@@ -3837,6 +3836,7 @@ const catalog = {
       "text472590ae974d": "Provider",
       "text476b90bdc143": "@Kortix",
       "text477d50f7ddbf": "One-click OAuth 2.1 available",
+      "text4787eaf7c938": "Legal",
       "text47bd29075f8b": "Content",
       "text47c3d9d2f5c7": "Loading connectors…",
       "text47d2a515ef2f": "Loading...",
@@ -4430,7 +4430,6 @@ const catalog = {
       "text7761b572aba8": "Browser notifications",
       "text778ed69bedf7": "Preparing changes…",
       "text77a860cbc585": "Send to agent",
-      "text77e2bc11f6ab": "Required. This is how other agents decide to call it.",
       "text77f3d2bcb376": "enterpriseCtaPrimary",
       "text77ff6343ff46": "Anyone whose access role includes the project.trigger.update permission — Manager by default — plus workspace owners and admins. The trigger's own agent always can.",
       "text7804f7a79a9e": "Finished",
@@ -5381,7 +5380,6 @@ const catalog = {
       "textc78ffe195710": "Platform",
       "textc795f93da2e5": "· grant no longer matches an agent",
       "textc7a9aa43558f": "No models yet",
-      "textc7bcb471c03d": "Show in pickers",
       "textc7f937836f5d": "Choose",
       "textc8134fda3694": "Saving commits to your workspace repo.",
       "textc8392f8bbd61": "Retry a failed init on another provider",
@@ -5682,7 +5680,6 @@ const catalog = {
       "textdd28b5cb26fd": "Read-only tools",
       "textdd2c0eb6ea5c": "Dockerfile",
       "textdd465809683b": "Restarting \"{value0}\"…",
-      "textdd4971af3f91": "Off keeps it out of the session picker. Other agents can still call it.",
       "textdd61d5ff27c4": "activated",
       "textdd84425b72da": "LinkedIn",
       "textdd9e881230eb": "archived",
@@ -6427,7 +6424,6 @@ const catalog = {
       "textdae75dce541f": "Pauses every schedule and webhook in this workspace.",
       "textced57bebd466": "Turns this workspace’s schedules and webhooks back on.",
       "agentsListSubagentsTitle": "Subagents",
-      "agentsListSubagentsHint": "Other agents call these during a session. Nobody starts a chat with them.",
       "servedModelTurnRow": "{requested} failed ({reason}) — switched to {served}.",
       "servedModelTurnRowRepeated": "{requested} failed ({reason}) on {count, number} requests — switched to {served}.",
       "servedModelReason": "{reason, select, provider_pool_rate_limited {limit reached} rate_limit_exceeded {rate limited} model_busy {busy} provider_reauth_required {needs reconnection} authentication_error {sign-in rejected} provider_not_connected {not connected} model_unavailable {unavailable} context_length_exceeded {context too long} upstream_timeout {timed out} upstream_inactivity_timeout {timed out} upstream_incomplete_stream {stream cut off} upstream_stream_error {stream cut off} other {error}}",
@@ -6521,7 +6517,8 @@ const catalog = {
       "textccf59f978ef6": "No connector events here yet",
       "text82cbc4a4def0": "Connector events are not set up on this deployment, so no connector can send them yet.",
       "text458ceb31019b": "Connector event triggers",
-      "text27ca9df9dbaa": "Connector event triggers are off"
+      "text27ca9df9dbaa": "Connector event triggers are off",
+      "textb63ea0e1cfef": "The DPA sets the terms under which Kortix processes personal data for this workspace. Signing it is optional."
     },
     "publicShareConfirm": {
       "title": "Create a public link?",
@@ -8461,13 +8458,10 @@ const catalog = {
       "description": "Description",
       "descriptionPlaceholder": "What this agent does, in one line",
       "descriptionHelp": "One line on what this agent does. Other agents read it when they pick a subagent.",
-      "descriptionHelpSubagent": "Required. Other agents read it to decide when to call this one.",
       "builtIn": "Built-in",
       "default": "Default",
       "disabled": "Disabled",
       "kindPrimary": "Agent",
-      "kindSubagent": "Subagent",
-      "kindBoth": "Agent and subagent",
       "instructions": "Instructions",
       "instructionsEdit": "Edit instructions",
       "instructionsWrite": "Write instructions",
@@ -8506,10 +8500,8 @@ const catalog = {
       "projectWide": "Workspace-wide",
       "spaceValue": "Channel: {space}",
       "startPrimary": "People start it",
-      "startSubagent": "Agents call it",
       "startBoth": "People and agents can start it",
       "startDisabled": "This agent is off.",
-      "startSubagentBlocked": "Subagents are called by other agents, not started directly.",
       "defaultAgent": "Default agent",
       "actsAsYou": "Acts as the person who starts the session",
       "askToEditAgent": "Ask My Kortix to edit",
@@ -8575,9 +8567,6 @@ const catalog = {
       "needsSignInShort": "Needs sign-in",
       "availability": "Availability",
       "enabledHelp": "Off stops new sessions of {name}.",
-      "showInPickers": "Show in pickers",
-      "showInPickersHelp": "People pick it when they start a session.",
-      "whoStarts": "Who can start it",
       "modeDefault": "Workspace default",
       "space": "Channel",
       "model": "Model",
@@ -8649,8 +8638,6 @@ const catalog = {
       "statusEnabled": "Enabled",
       "statusDisabled": "Disabled",
       "inPickers": "In pickers",
-      "pickerShown": "Shown",
-      "pickerHidden": "Hidden",
       "startedBy": "Started by",
       "inThePicker": "In the picker",
       "source": "Source",
@@ -10417,6 +10404,11 @@ const catalog = {
     "connectClaude": "Connect Claude",
     "reconnectClaude": "Reconnect Claude"
   },
+  "chatgptDeviceCode": {
+    "title": "First, allow device codes in ChatGPT",
+    "description": "ChatGPT refuses this code until device code sign-in is on. In ChatGPT, open Settings → Security and login and turn on “Enable device code sign-in for Codex”. You do this once.",
+    "openSettings": "Open ChatGPT settings"
+  },
   "contextReset": {
     "pill": "Fresh context · full history kept",
     "pillRunning": "Freeing up context…",
@@ -10588,6 +10580,7 @@ const catalog = {
         "help": "Help",
         "plan": "Plan",
         "usage": "Usage",
+        "legal": "Legal",
         "agents": "Agents",
         "connectors": "Connectors",
         "skills": "Skills",
@@ -11330,17 +11323,16 @@ const catalog = {
     "title": "New chat",
     "description": "Edit the request, then send it. Nothing is sent or changed until you press Send."
   },
-  "agentTiers": {
-    "primaryTitle": "Primary",
-    "primaryHint": "In everyone’s sidebar and composer. People talk to them.",
-    "primaryTooMany": "{count} primary agents. The sidebar works best with 7 or fewer.",
-    "backgroundTitle": "Background",
-    "backgroundHint": "Triggers, channels and other agents start these. Search the composer, or open one, to start a session.",
-    "modeDefault": "Background (no mode)",
-    "modeDefaultHelp": "No mode means Background: out of the sidebar. Choose Primary to put it there.",
-    "modeHelpPrimary": "People talk to it: it is in the sidebar and the composer. Other agents cannot call it.",
-    "modeHelpBackground": "Triggers, channels and other agents start it. It stays out of the sidebar.",
-    "modeHelpSubagent": "Other agents call it. It never shows in the session picker."
+  "agentPrimary": {
+    "primaryTitle": "In the sidebar",
+    "primaryHint": "Shown in everyone’s sidebar and composer. People talk to these.",
+    "primaryTooMany": "{count} agents in the sidebar. It works best with 7 or fewer.",
+    "otherTitle": "Other agents",
+    "otherHint": "Not in the sidebar. They work the same way: people, triggers, channels and other agents start them. Search the composer to start one.",
+    "showInSidebar": "Show in sidebar",
+    "showInSidebarHelp": "Puts it in everyone’s sidebar and composer. People, triggers, channels and other agents can start it either way.",
+    "shown": "Shown",
+    "notShown": "Not shown"
   }
 };
 

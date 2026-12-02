@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { configureKortix } from '../../http/config';
-import { agentTier, isSelectableAgent, primaryAgents, selectableWorkspaceAgents } from './project-agents';
+import { isPrimaryAgent, isSelectableAgent, primaryAgents, selectableWorkspaceAgents } from './project-agents';
 import type { ProjectConfigSummary } from './projects';
 
 type ConfigAgent = ProjectConfigSummary['agents'][number];
@@ -25,16 +25,16 @@ const base = { backendUrl: '', getToken: async () => null };
 afterEach(() => configureKortix(base));
 
 describe('isSelectableAgent', () => {
-  test('accepts primary, all, and mode-less agents', () => {
+  test('accepts every enabled agent, whatever its mode or hidden flag', () => {
     expect(isSelectableAgent({ name: 'a', mode: 'primary' })).toBe(true);
     expect(isSelectableAgent({ name: 'b', mode: 'all' })).toBe(true);
     expect(isSelectableAgent({ name: 'c', mode: null })).toBe(true);
     expect(isSelectableAgent({ name: 'd' })).toBe(true);
+    expect(isSelectableAgent({ name: 'e', mode: 'subagent' })).toBe(true);
+    expect(isSelectableAgent({ name: 'f', hidden: true })).toBe(true);
   });
 
-  test('rejects subagents, hidden agents, and disabled agents', () => {
-    expect(isSelectableAgent({ name: 'a', mode: 'subagent' })).toBe(false);
-    expect(isSelectableAgent({ name: 'b', hidden: true })).toBe(false);
+  test('rejects disabled agents', () => {
     expect(isSelectableAgent({ name: 'c', enabled: false })).toBe(false);
   });
 
@@ -73,7 +73,7 @@ describe('selectableProjectAgents', () => {
         'kortix',
       ),
     );
-    expect(roster.map((a) => a.name)).toEqual(['kortix', 'engineering']);
+    expect(roster.map((a) => a.name)).toEqual(['kortix', 'engineering', 'explore']);
   });
 
   test('reads only default_agent: the deprecated open_code_default_agent does not reorder', () => {
@@ -93,46 +93,51 @@ describe('selectableProjectAgents', () => {
   });
 });
 
-describe('agentTier', () => {
-  test('primary only when the agent declares it', () => {
-    expect(agentTier({ mode: 'primary' })).toBe('primary');
+describe('isPrimaryAgent', () => {
+  test('true for primary: true', () => {
+    expect(isPrimaryAgent({ primary: true })).toBe(true);
+    expect(isPrimaryAgent({ primary: false })).toBe(false);
+    expect(isPrimaryAgent({ primary: null })).toBe(false);
   });
 
-  test('a subagent stays a subagent', () => {
-    expect(agentTier({ mode: 'subagent' })).toBe('subagent');
+  test('true for the older mode: primary, in any case or spacing', () => {
+    expect(isPrimaryAgent({ mode: 'primary' })).toBe(true);
+    expect(isPrimaryAgent({ mode: 'Primary ' })).toBe(true);
   });
 
-  test('all, no mode, and an unknown mode are background', () => {
-    expect(agentTier({ mode: 'all' })).toBe('background');
-    expect(agentTier({ mode: null })).toBe('background');
-    expect(agentTier({})).toBe('background');
-    expect(agentTier({ mode: 'Primary ' })).toBe('primary');
+  test('false for all, subagent, no mode and an unknown mode', () => {
+    expect(isPrimaryAgent({ mode: 'all' })).toBe(false);
+    expect(isPrimaryAgent({ mode: 'subagent' })).toBe(false);
+    expect(isPrimaryAgent({ mode: null })).toBe(false);
+    expect(isPrimaryAgent({})).toBe(false);
+    expect(isPrimaryAgent({ mode: 'sidebar' })).toBe(false);
   });
 });
 
 describe('primaryAgents', () => {
   const roster = [
     agent('support', { mode: 'primary' }),
+    agent('sales', { primary: true }),
     agent('digest', { mode: 'all' }),
     agent('loop'),
     agent('helper', { mode: 'subagent' }),
     agent('off', { mode: 'primary', enabled: false }),
-    agent('quiet', { mode: 'primary', hidden: true }),
   ];
 
   test('keeps only selectable agents that declare mode: primary, in order', () => {
-    expect(primaryAgents(roster).map((a) => a.name)).toEqual(['support']);
+    expect(primaryAgents(roster).map((a) => a.name)).toEqual(['support', 'sales']);
   });
 
-  test('keeps a named background agent: the default, or the one a session runs', () => {
-    expect(primaryAgents(roster, { include: ['loop', null, undefined, 'digest'] }).map((a) => a.name)).toEqual([
+  test('keeps a named agent: the default, or the one a session runs, whatever its mode', () => {
+    expect(primaryAgents(roster, { include: ['loop', null, undefined, 'helper'] }).map((a) => a.name)).toEqual([
       'support',
-      'digest',
+      'sales',
       'loop',
+      'helper',
     ]);
   });
 
-  test('never brings back a subagent, a hidden or a disabled agent by name', () => {
-    expect(primaryAgents(roster, { include: ['helper', 'off', 'quiet'] }).map((a) => a.name)).toEqual(['support']);
+  test('never brings back a disabled agent by name', () => {
+    expect(primaryAgents(roster, { include: ['off'] }).map((a) => a.name)).toEqual(['support', 'sales']);
   });
 });

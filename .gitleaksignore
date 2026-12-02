@@ -187,3 +187,8 @@ e6b61d24dec8fc7b18f3478124d7d05ef75edce2:evals/my-kortix/key-pasted-in-chat/step
 # The mobile app's PostHog project key (`phc_…`): a public, write-only client key that ships
 # in every app build, the same key the web app sends. It reads no data.
 ad586e052b2644646e90823a583d2d3af497b9b3:apps/mobile/lib/analytics/config.ts:generic-api-key:25
+# Frankfurt roots (#13508): a hostname and a plan-only placeholder ARN, not secrets.
+dc8478ad61138aa32e53265ee8b9873e1b99f4bf:infra/terraform/environments/prod-eu-central-1/main.tf:generic-api-key:53
+dc8478ad61138aa32e53265ee8b9873e1b99f4bf:infra/terraform/environments/prod-eu-central-1/README.md:generic-api-key:50
+# The commit that added the two lines above quoted the placeholder in a comment.
+661dc7432b0ece568f0ff1a998e634f3bc547c80:.gitleaksignore:generic-api-key:191

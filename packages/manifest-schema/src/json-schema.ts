@@ -59,9 +59,7 @@ import {
   KORTIX_PERMISSION_GROUPS,
   RETIRED_KORTIX_PERMISSIONS,
   HEX_COLOR_RE_V2,
-  PI_PACKAGE_NAME_RE,
   PI_PACKAGE_NPM_RE,
-  PI_PACKAGE_PATH_RE,
   LEGACY_SANDBOX_KEYS,
   PERMISSION_ACTION_ONLY_KEYS_V2,
   PERMISSION_ACTIONS_V2,
@@ -284,8 +282,8 @@ function agentMdFrontmatterSchema(): JsonSchemaFragment {
       mode: {
         type: 'string',
         enum: [...AGENT_MODES_V2],
-        default: 'all',
-        description: 'The agent\'s tier. `primary`: a person talks to it; it is in every person\'s sidebar and composer, people and triggers run it, and no agent starts it. `all` (Background): triggers, channels and other agents start it; it stays out of the sidebar, and a person starts it from Customize › Agents or by searching the composer. `subagent`: only another agent starts it; agent pickers hide it. `kortix validate` warns past 7 enabled `primary` agents.',
+        deprecated: true,
+        description: 'Replaced by `primary: true`. `mode: primary` reads as `primary: true`; `all` and `subagent` change nothing. `kortix validate --fix` rewrites it.',
       },
       variant: {
         type: 'string',
@@ -305,7 +303,7 @@ function agentMdFrontmatterSchema(): JsonSchemaFragment {
           { type: 'string', enum: [...AGENT_THEME_COLORS_V2] },
         ],
       },
-      hidden: { type: 'boolean', default: false, description: '`true`: agent pickers do not list the agent.' },
+      hidden: { type: 'boolean', deprecated: true, description: 'Changes nothing: an agent without `primary: true` is not shown up front. `kortix validate --fix` deletes it.' },
       disable: { type: 'boolean' },
       options: { type: 'object', description: 'Accepted. Sessions do not use it.' },
       permission: permissionConfigSchema(),
@@ -1046,135 +1044,6 @@ function toolsWordSchema(): JsonSchemaFragment {
   return { type: 'string', anyOf: [{ enum: ['*', 'all', 'none'] }, everyWordSchema()] };
 }
 
-/** `agents.<name>.tools` — which tools the agent may use (`AgentToolsV2`). */
-function agentToolsSchema(): JsonSchemaFragment {
-  const names = { type: 'array', items: NON_BLANK_STRING };
-  return {
-    description:
-      'Which tools this agent may use: harness tools (bash, read, edit, …), Kortix tools (web_search, memory, show, …) and project tools (top-level `tools`). ' +
-      '`"*"` (default; every tool; `all` is its alias) or `none`; a list allows only those; `{ exclude: [...] }` allows every tool but those. A map of tool name → boolean is the earlier form.',
-    oneOf: [
-      toolsWordSchema(),
-      names,
-      { type: 'object', required: ['exclude'], properties: { exclude: names }, additionalProperties: false },
-      { type: 'object', not: { required: ['exclude'] }, additionalProperties: { type: 'boolean' } },
-    ],
-  };
-}
-
-/** `agents.<name>` (v2) — GOVERNANCE ONLY (spec §2.2). Every OpenCode
- *  behavioral field is a hard validation error here — modeled by simply
- *  never listing them in `properties` + `additionalProperties: false`, so
- *  any of them (or a stray `env`, the v1 name) fails as "not allowed". */
-function agentBlockV2Schema(): JsonSchemaFragment {
-  return {
-    type: 'object',
-    properties: {
-      file: {
-        type: 'string',
-        pattern: AGENT_FILE_PATTERN,
-        description: "Repo-relative path of this agent's .md (frontmatter + prompt). Defaults to agents/<name>.md.",
-      },
-      enabled: { type: 'boolean' },
-      tools: agentToolsSchema(),
-      sandbox: SLUG_SCHEMA,
-      // Declaration only; no provider network boundary enforces this yet.
-      network_egress: {
-        type: 'object',
-        required: ['version', 'default', 'rules'],
-        properties: { version: { const: 1 }, default: { const: 'deny' }, rules: { type: 'array', maxItems: 0 } },
-        additionalProperties: false,
-        description: 'Non-enforcing declaration. Outbound network access remains unrestricted until provider gateway isolation ships.',
-      },
-      connectors: grantSetSchema(),
-      connectors_required: {
-        type: 'array',
-        items: NON_BLANK_STRING,
-        description: 'Connector slugs that must resolve before the session starts.',
-      },
-      connectors_personal: {
-        type: 'array',
-        items: NON_BLANK_STRING,
-        deprecated: true,
-        description: 'Deprecated input alias for connectors_required.',
-      },
-      policy_sets: {
-        type: 'object',
-        description: 'Connector slug → the policy set (connectors[].policy_sets) this agent gets on it. Absent: the base rules.',
-        additionalProperties: { type: 'string', pattern: POLICY_SET_NAME_RE.source },
-      },
-      secrets: grantSetSchema(),
-      skills: excludableGrantSchema('Skills this agent may load.'),
-      apps: {
-        ...grantSetSchema({ type: 'string', pattern: APP_GRANT_ENTRY_PATTERN }),
-        description:
-          'Kortix Apps (by App slug) this agent may open when the App is restricted or private. Deny by default.',
-      },
-      kortix_permissions: kortixPermissionsGrantSetSchema(),
-      kortix_cli: deprecatedKortixCliGrantSetSchema(),
-      repository_access: { type: 'boolean', deprecated: true, description: 'Ignored: a session never checks out the project repository at boot.' },
-      workspace: { deprecated: true, description: 'Ignored: a session never checks out the project repository at boot.' },
-      // This agent's pi packages, on top of the top-level list; `exclude` drops top-level ones.
-      harnesses: harnessesSchema('agent'),
-    },
-    additionalProperties: false,
-  };
-}
-
-/** `harnesses:` — top level (every agent) or on one agent (adds `exclude`). */
-function harnessesSchema(scope: 'project' | 'agent'): JsonSchemaFragment {
-  const source = { type: 'string', anyOf: [{ pattern: PI_PACKAGE_NPM_RE.source }, { pattern: PI_PACKAGE_PATH_RE.source }] };
-  return {
-    type: 'object',
-    properties: {
-      opencode: {
-        type: 'object',
-        properties: {
-          plugins: { type: 'array', items: { type: 'string', pattern: '^[a-zA-Z0-9_-]+\\.[cm]?[jt]s$' } },
-          ...(scope === 'agent' ? { exclude: { type: 'array', items: { type: 'string', pattern: '^[a-zA-Z0-9_-]+\\.[cm]?[jt]s$' } } } : {}),
-        },
-        additionalProperties: false,
-      },
-      pi: {
-        type: 'object',
-        properties: {
-          packages: {
-            type: 'array',
-            maxItems: 20,
-            items: {
-              oneOf: [
-                source,
-                {
-                  type: 'object',
-                  required: ['source'],
-                  properties: {
-                    source,
-                    extensions: { type: 'array', items: { type: 'string' } },
-                    skills: { type: 'array', items: { type: 'string' } },
-                    prompts: { type: 'array', items: { type: 'string' } },
-                    themes: { type: 'array', items: { type: 'string' } },
-                  },
-                  additionalProperties: false,
-                },
-              ],
-            },
-          },
-          codemode: {
-            type: 'string',
-            enum: ['off', 'on', 'only'],
-            description: "pi's codemode tool: the model writes a script that calls the other tools. on (default) keeps the other tools declared, only gives the model codemode alone, off removes it. An agent's value replaces the top-level one.",
-          },
-          ...(scope === 'agent'
-            ? { exclude: { type: 'array', items: { type: 'string', anyOf: [{ pattern: PI_PACKAGE_NAME_RE.source }, { pattern: PI_PACKAGE_PATH_RE.source }] } } }
-            : {}),
-        },
-        additionalProperties: false,
-      },
-    },
-    additionalProperties: false,
-  };
-}
-
 function appStringMapSchema(): JsonSchemaFragment {
   return {
     type: 'object',
@@ -1362,7 +1231,6 @@ function piSourceV3Schema(): JsonSchemaFragment {
 
 /** `agents.<name>` (v3): behavior and grants in one block. */
 function agentBlockV3Schema(): JsonSchemaFragment {
-  const v2 = agentBlockV2Schema();
   const behavior = agentMdFrontmatterSchema().properties;
   delete behavior.disable;
   const permission = permissionConfigSchema();
@@ -1376,6 +1244,11 @@ function agentBlockV3Schema(): JsonSchemaFragment {
         pattern: '\\S',
         maxLength: AGENT_TITLE_MAX_LENGTH,
         description: 'The agent\'s name as people read it, e.g. "GitHub PR reviewer". The key under `agents` stays its id: sessions, triggers and @-mentions use the key. Default: the key in sentence case.',
+      },
+      primary: {
+        type: 'boolean',
+        default: false,
+        description: "Show this agent up front: in the sidebar and the composer's agent list. Add it only for agents people talk to directly. Nothing else differs: every agent can be started by people, triggers, channels, Apps and other agents. `kortix validate` warns past 7 enabled primary agents.",
       },
       ...behavior,
       permission: {
@@ -1424,39 +1297,44 @@ function agentBlockV3Schema(): JsonSchemaFragment {
       },
       skills: excludableGrantSchema('Registered skills and Kortix skills the agent may load. `{ exclude: [...] }` grants every one but those.'),
       subagents: namedGrantSchema(
-        'Agents this agent may start with the `agent` tool (alias `task`): declared, enabled, `mode` `subagent` or `all`, and not itself. A subagent cannot start another subagent.',
+        'Agents this agent may start with the `agent` tool (alias `task`): declared, enabled, and not itself. A subagent cannot start another subagent.',
       ),
       commands: namedGrantSchema('Registered commands the agent runs.'),
       extensions: excludableGrantSchema('Registered extensions that a session of the agent loads. `{ exclude: [...] }` grants every one but those.'),
-      connectors: namedGrantSchema('Connector slugs the agent may call.', v2.properties.connectors),
-      connectors_required: { ...v2.properties.connectors_required, description: 'Connector slugs, a subset of `connectors`. Sessions do not check it.' },
+      connectors: namedGrantSchema('Connector slugs the agent may call.', grantSetSchema()),
+      connectors_required: { type: 'array', items: NON_BLANK_STRING, description: 'Connector slugs, a subset of `connectors`. Sessions do not check it.' },
       policy_sets: {
-        ...v2.properties.policy_sets,
+        type: 'object',
         description: 'Connector slug → the name of a policy set on that connector. Default: the base rules.',
+        additionalProperties: { type: 'string', pattern: POLICY_SET_NAME_RE.source },
       },
-      secrets: namedGrantSchema("Secret names the agent's sandbox receives.", v2.properties.secrets),
-      apps: namedGrantSchema("App slugs the agent may open when the App's access is restricted or private.", v2.properties.apps),
+      secrets: namedGrantSchema("Secret names the agent's sandbox receives.", grantSetSchema()),
+      apps: namedGrantSchema("App slugs the agent may open when the App's access is restricted or private.", grantSetSchema({ type: 'string', pattern: APP_GRANT_ENTRY_PATTERN })),
       kortix_permissions: namedGrantSchema(
         'Registered workspace permissions or terminal group.* patterns (workspace.session.*, session.*, or legacy project.session.*). Groups include descendant grantable leaves; role ceilings and human-only exclusions still apply. `kortix validate --scopes` prints individual permissions.',
-        v2.properties.kortix_permissions,
+        kortixPermissionsGrantSetSchema(),
       ),
       environment: { type: 'string', pattern: SLUG_SCHEMA.pattern, description: `The \`environments\` entry this agent's sessions run in, or \`${RESERVED_SANDBOX_SLUG}\` (the Kortix image, open internet). Default: \`default_environment\`.` },
-      sandbox: { ...v2.properties.sandbox, deprecated: true, description: 'Deprecated: use `environment` (same value).' },
+      sandbox: { ...SLUG_SCHEMA, deprecated: true, description: 'Deprecated: use `environment` (same value).' },
       space: {
         type: 'string',
         pattern: SPACE_SLUG_RE.source,
         description: 'The space the agent works in (a key of the top-level `spaces` map, or a bare slug). Grouping only.',
       },
+      // Declaration only; no provider network boundary enforces this yet.
       network_egress: {
-        ...v2.properties.network_egress,
-        deprecated: true,
+        type: 'object',
+        required: ['version', 'default', 'rules'],
+        properties: { version: { const: 1 }, default: { const: 'deny' }, rules: { type: 'array', maxItems: 0 } },
+        additionalProperties: false,
         description: 'Deprecated: it never took effect and is deleted. Set `network` on the agent\'s environment.',
+        deprecated: true,
       },
       // Deprecated shapes (`DEPRECATIONS` in ./deprecations.ts): they still work; `kortix validate --fix` rewrites them.
       disable: { type: 'boolean', deprecated: true, description: 'Deprecated: use `enabled` (the opposite value).' },
-      env: { ...v2.properties.secrets, deprecated: true, description: 'Deprecated: use `secrets` (same value).' },
+      env: { ...grantSetSchema(), deprecated: true, description: 'Deprecated: use `secrets` (same value).' },
       kortix_cli: { ...deprecatedKortixCliGrantSetSchema(), description: 'Deprecated: use `kortix_permissions` (same value).' },
-      connectors_personal: { ...v2.properties.connectors_personal, deprecated: true, description: 'Deprecated: use `connectors_required` (same value).' },
+      connectors_personal: { type: 'array', items: NON_BLANK_STRING, deprecated: true, description: 'Deprecated: use `connectors_required` (same value).' },
       repository_access: { type: 'boolean', deprecated: true, description: 'Deprecated and ignored: a session never checks out the project repository at boot. Delete the key.' },
       workspace: {
         deprecated: true,
@@ -1507,7 +1385,7 @@ export function buildManifestSchema(): JsonSchemaFragment {
       },
       default_agent: {
         ...NON_BLANK_STRING,
-        description: 'The agent a session or trigger runs when it names none, and the agent My Kortix starts when it names none. A declared agent that is enabled and whose `mode` is `primary` or `all`, or `mykortix` when `builtin_agents.my_kortix` is true. Omitted: My Kortix when it is on.',
+        description: 'The agent a session or trigger runs when it names none, and the agent My Kortix starts when it names none. A declared, enabled agent, or `mykortix` when `builtin_agents.my_kortix` is true. Omitted: My Kortix when it is on.',
       },
       runtime: { type: 'string', enum: [...V2_RUNTIME_VALUES], deprecated: true, description: 'Selects nothing: every new session runs pi.' },
       ...shared,

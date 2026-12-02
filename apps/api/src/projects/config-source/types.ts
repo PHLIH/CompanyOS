@@ -122,6 +122,9 @@ export interface ConfigSource {
    */
   readFile(path: string, opts?: { at?: ConfigVersionId }): Promise<string>;
 
+  /** Best-effort batch warmup; subsequent reads remain authoritative. */
+  prefetchFiles(paths: readonly string[], opts?: { at?: ConfigVersionId }): Promise<void>;
+
   /**
    * Every file (no directories) at `at` (default: head), as repo-relative
    * paths. `prefix` names a directory: `agents` and `agents/` list everything

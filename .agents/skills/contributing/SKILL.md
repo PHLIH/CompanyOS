@@ -190,8 +190,8 @@ gh pr view <pr> --json body --jq .body | grep -cE '\]\(\./output/'              
 - Self-merge when the change is verified (`AGENTS.md` → "Default delivery", rule 5): the
   local checks passed and the PR is mergeable. Do not wait for the user's approval, and do
   not wait for a CI check: none runs. `gh pr merge <pr> --squash`.
-- The squash merge copies the PR title and body into the commit message on `dev`. Read
-  both once more before the merge: no customer data, no confidential context (`AGENTS.md`
+- The PR title becomes the commit message on `dev`, and the title and body stay public
+  forever. Read both once more before the merge: no customer data, no confidential context (`AGENTS.md`
   → "Commit messages and PR text are public forever").
 - Right before the merge, run `scripts/check-strix-review.sh <pr>`. Strix posts a security
   review about a minute after a PR opens. Exit 2: no finished review yet, so wait and run
