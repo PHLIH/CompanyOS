@@ -57,3 +57,61 @@ export async function updateReviewPolicy(projectId: string, patch: ReviewPolicyP
   );
   return res.review_policy;
 }
+
+/** Where a personal rule came from: set by the person, learned, or a suggestion they accepted. */
+export type PersonalReviewRuleSource = 'you' | 'learned' | 'suggested';
+
+/**
+ * One of a person's own review rules: changes to these document kinds in this
+ * folder may merge automatically for changes the person started, inside the
+ * workspace's auto-merge rule and never above low risk.
+ */
+export interface PersonalReviewRule {
+  id: string;
+  kind: 'auto_merge_path';
+  path_prefix: string;
+  file_kinds: string[];
+  enabled: boolean;
+  source: PersonalReviewRuleSource;
+  created_at: string;
+}
+
+export interface PersonalReviewRuleInput {
+  /** A folder, e.g. `docs/`. A folder that runs, configures or steers an agent is refused. */
+  path_prefix: string;
+  /** Document, table and image kinds only, e.g. `['md', 'csv']`. */
+  file_kinds: string[];
+  /** Default true. */
+  enabled?: boolean;
+  /** Default `you`. */
+  source?: PersonalReviewRuleSource;
+}
+
+/** The caller's own review rules, oldest first. A person only. */
+export async function getMyReviewRules(projectId: string): Promise<PersonalReviewRule[]> {
+  const res = unwrap(await backendApi.get<{ rules: PersonalReviewRule[] }>(`/workspaces/${projectId}/review-policy/me`));
+  return res.rules;
+}
+
+/** Create or replace the caller's rule `ruleId` (1 to 64 letters, digits, - or _). 400 `REVIEW_RULE_INVALID`; 409 `REVIEW_RULES_LIMIT` at 50 rules. */
+export async function putMyReviewRule(projectId: string, ruleId: string, input: PersonalReviewRuleInput): Promise<PersonalReviewRule[]> {
+  const res = unwrap(
+    await backendApi.put<{ rules: PersonalReviewRule[] }>(
+      `/workspaces/${projectId}/review-policy/me/rules/${encodeURIComponent(ruleId)}`,
+      input,
+      { showErrors: false },
+    ),
+  );
+  return res.rules;
+}
+
+/** Remove the caller's rule `ruleId`; 404 `REVIEW_RULE_NOT_FOUND` when it has none by that id. */
+export async function deleteMyReviewRule(projectId: string, ruleId: string): Promise<PersonalReviewRule[]> {
+  const res = unwrap(
+    await backendApi.delete<{ rules: PersonalReviewRule[] }>(
+      `/workspaces/${projectId}/review-policy/me/rules/${encodeURIComponent(ruleId)}`,
+      { showErrors: false },
+    ),
+  );
+  return res.rules;
+}

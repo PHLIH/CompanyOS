@@ -67,6 +67,20 @@ export interface ReviewChangeDetail {
   landedViaNumber?: number;
   /** Name of the person whose auto-merge rule merged this change. */
   autoMergedByName?: string;
+  /** Choices the agent offers, in order; at most one recommended. Absent when it offered none. */
+  options?: { label: string; recommended: boolean }[];
+  /**
+   * A person's risk level for the current head; the item's `risk` already
+   * shows it. `computedRisk` is Kortix's own rating. Absent when none, or
+   * after the next push.
+   */
+  riskOverride?: { level: ReviewItemRisk; byName?: string; at?: string; note?: string; computedRisk?: ReviewItemRisk };
+  /** When the workspace's auto-merge rule will merge this change (ISO). Absent when it will not. */
+  autoMergeAt?: string;
+  /** People's replies to the agent from Review, oldest first. */
+  replies?: { at: string; mode: 'ask' | 'changes' }[];
+  /** Why a person dismissed it (closed changes only). */
+  dismissal?: { reason?: string; note?: string; at?: string };
   advanced: {
     headRef: string;
     baseRef: string;
@@ -319,6 +333,47 @@ function riskFacts(detail: AnyRecord): Partial<ReviewChangeDetail> {
   };
 }
 
+const RISKS: readonly string[] = ['low', 'medium', 'high'];
+const asRisk = (value: unknown): ReviewItemRisk | undefined =>
+  typeof value === 'string' && RISKS.includes(value) ? (value as ReviewItemRisk) : undefined;
+
+/** Choices, a person's risk level, the auto-merge time, replies and the dismissal reason. Absent keys stay absent. */
+function reviewV2Facts(detail: AnyRecord): Partial<ReviewChangeDetail> {
+  const facts: Partial<ReviewChangeDetail> = {};
+  const options = (asArray<AnyRecord>(detail.options) ?? [])
+    .map(asRecord)
+    .filter((option) => asString(option.label))
+    .map((option) => ({ label: asString(option.label)!, recommended: option.recommended === true }));
+  if (options.length > 0) facts.options = options;
+  const override = asRecord(detail.risk_override);
+  const level = asRisk(override.level);
+  if (level) {
+    facts.riskOverride = {
+      level,
+      ...(asString(override.by_name) ? { byName: asString(override.by_name) } : {}),
+      ...(asString(override.at) ? { at: asString(override.at) } : {}),
+      ...(asString(override.note) ? { note: asString(override.note) } : {}),
+      ...(asRisk(detail.computed_risk) ? { computedRisk: asRisk(detail.computed_risk) } : {}),
+    };
+  }
+  const autoMergeAt = asString(detail.auto_merge_at);
+  if (autoMergeAt) facts.autoMergeAt = autoMergeAt;
+  const replies = (asArray<AnyRecord>(detail.replies) ?? [])
+    .map(asRecord)
+    .filter((reply) => asString(reply.at))
+    .map((reply) => ({ at: asString(reply.at)!, mode: reply.mode === 'changes' ? ('changes' as const) : ('ask' as const) }));
+  if (replies.length > 0) facts.replies = replies;
+  const dismissal = asRecord(detail.dismissal);
+  if (asString(dismissal.reason) || asString(dismissal.note)) {
+    facts.dismissal = {
+      ...(asString(dismissal.reason) ? { reason: asString(dismissal.reason) } : {}),
+      ...(asString(dismissal.note) ? { note: asString(dismissal.note) } : {}),
+      ...(asString(dismissal.at) ? { at: asString(dismissal.at) } : {}),
+    };
+  }
+  return facts;
+}
+
 function changeDetail(detail: AnyRecord, row: ApiReviewItem): ReviewChangeDetail {
   const advanced = asRecord(detail.advanced);
   // A structured `whatChanged` wins over the free-form description, which is
@@ -344,6 +399,7 @@ function changeDetail(detail: AnyRecord, row: ApiReviewItem): ReviewChangeDetail
     landedViaCrId: asString(detail.landed_via),
     landedViaNumber: typeof detail.landed_via_number === 'number' ? detail.landed_via_number : undefined,
     autoMergedByName: asString(detail.auto_merged_by_name),
+    ...reviewV2Facts(detail),
     advanced: {
       headRef: asString(advanced.headRef) ?? asString(detail.head_ref) ?? '',
       baseRef: asString(advanced.baseRef) ?? asString(detail.base_ref) ?? '',

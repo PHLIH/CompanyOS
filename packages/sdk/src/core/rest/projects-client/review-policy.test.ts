@@ -1,6 +1,14 @@
 import { beforeEach, expect, mock, test } from 'bun:test';
 import { configureKortix } from '../../http/config';
-import { getReviewPolicy, updateReviewPolicy, type ReviewPolicy } from './review-policy';
+import {
+  deleteMyReviewRule,
+  getMyReviewRules,
+  getReviewPolicy,
+  putMyReviewRule,
+  updateReviewPolicy,
+  type PersonalReviewRule,
+  type ReviewPolicy,
+} from './review-policy';
 
 let calls: { url: string; method: string; body: unknown }[] = [];
 let nextResponse: { status: number; body: unknown } = { status: 200, body: {} };
@@ -64,4 +72,37 @@ test('kortix.project(id).review.policy() and .updatePolicy() bind the workspace 
   expect(calls.at(-1)).toMatchObject({ url: 'http://test.local/workspaces/P2/review-policy', method: 'GET' });
   await kortix.project('P2').review.updatePolicy({ auto_merge: 'off' });
   expect(calls.at(-1)).toEqual({ url: 'http://test.local/workspaces/P2/review-policy', method: 'PATCH', body: { auto_merge: 'off' } });
+});
+
+const RULE: PersonalReviewRule = {
+  id: 'docs-md',
+  kind: 'auto_merge_path',
+  path_prefix: 'docs/',
+  file_kinds: ['md'],
+  enabled: true,
+  source: 'suggested',
+  created_at: '2026-12-02T10:00:00.000Z',
+};
+
+test('getMyReviewRules GETs the caller\'s own rules', async () => {
+  nextResponse = { status: 200, body: { rules: [RULE] } };
+  expect(await getMyReviewRules('P1')).toEqual([RULE]);
+  expect(calls[0]).toEqual({ url: 'http://test.local/workspaces/P1/review-policy/me', method: 'GET', body: undefined });
+});
+
+test('putMyReviewRule PUTs one rule by id and returns the rules', async () => {
+  nextResponse = { status: 200, body: { rules: [RULE] } };
+  const rules = await putMyReviewRule('P1', 'docs-md', { path_prefix: 'docs/', file_kinds: ['md'], source: 'suggested' });
+  expect(calls[0]).toEqual({
+    url: 'http://test.local/workspaces/P1/review-policy/me/rules/docs-md',
+    method: 'PUT',
+    body: { path_prefix: 'docs/', file_kinds: ['md'], source: 'suggested' },
+  });
+  expect(rules).toEqual([RULE]);
+});
+
+test('deleteMyReviewRule DELETEs one rule and returns the rest', async () => {
+  nextResponse = { status: 200, body: { rules: [] } };
+  expect(await deleteMyReviewRule('P1', 'docs-md')).toEqual([]);
+  expect(calls[0]).toEqual({ url: 'http://test.local/workspaces/P1/review-policy/me/rules/docs-md', method: 'DELETE', body: undefined });
 });

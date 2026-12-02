@@ -166,6 +166,43 @@ describe('mapApiReviewItem', () => {
     expect(detail.autoMergedByName).toBe('Sam');
   });
 
+  test('carries review v2 facts: choices, risk override, auto-merge time, replies, dismissal', () => {
+    const detail = changeDetailOf(
+      mapApiReviewItem({
+        ...row,
+        review_item_id: 'cr:48',
+        kind: 'change',
+        risk: 'high',
+        detail: {
+          cr_id: '48',
+          options: [{ label: 'Merge it', recommended: true }, { label: 'Shorter title', recommended: false }, { bad: 1 }],
+          risk_override: { level: 'high', by: 'user-2', by_name: 'Sam', at: '2026-12-02T10:00:00.000Z', note: 'payroll' },
+          computed_risk: 'low',
+          auto_merge_at: '2026-12-02T12:30:00.000Z',
+          replies: [{ at: '2026-12-02T09:00:00.000Z', by: 'user-2', mode: 'changes' }],
+          dismissal: { reason: 'duplicate', note: null, by: 'user-2', at: '2026-12-02T11:00:00.000Z' },
+        },
+      }),
+    );
+    expect(detail.options).toEqual([
+      { label: 'Merge it', recommended: true },
+      { label: 'Shorter title', recommended: false },
+    ]);
+    expect(detail.riskOverride).toEqual({ level: 'high', byName: 'Sam', at: '2026-12-02T10:00:00.000Z', note: 'payroll', computedRisk: 'low' });
+    expect(detail.autoMergeAt).toBe('2026-12-02T12:30:00.000Z');
+    expect(detail.replies).toEqual([{ at: '2026-12-02T09:00:00.000Z', mode: 'changes' }]);
+    expect(detail.dismissal).toEqual({ reason: 'duplicate', at: '2026-12-02T11:00:00.000Z' });
+  });
+
+  test('a change without review v2 facts leaves them undefined', () => {
+    const detail = changeDetailOf(mapApiReviewItem({ ...row, kind: 'change', detail: { cr_id: '49' } }));
+    expect(detail.options).toBeUndefined();
+    expect(detail.riskOverride).toBeUndefined();
+    expect(detail.autoMergeAt).toBeUndefined();
+    expect(detail.replies).toBeUndefined();
+    expect(detail.dismissal).toBeUndefined();
+  });
+
   test('a change without outcome or undo facts leaves them undefined', () => {
     const detail = changeDetailOf(mapApiReviewItem({ ...row, kind: 'change', detail: { cr_id: '47' } }));
     expect(detail.outcomeSummary).toBeUndefined();

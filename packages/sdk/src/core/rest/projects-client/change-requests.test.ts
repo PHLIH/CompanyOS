@@ -1,6 +1,15 @@
 import { beforeEach, expect, mock, test } from 'bun:test';
 import { configureKortix } from '../../http/config';
-import { getChangeRequest, listChangeRequests, reapplyChangeRequest, revertChangeRequest, updateChangeRequest } from './change-requests';
+import {
+  closeChangeRequest,
+  getChangeRequest,
+  listChangeRequests,
+  reapplyChangeRequest,
+  replyToChangeRequest,
+  revertChangeRequest,
+  setChangeRequestRisk,
+  updateChangeRequest,
+} from './change-requests';
 
 let calls: { url: string; method: string; body: unknown }[] = [];
 let nextResponse: { status: number; body: unknown } = { status: 200, body: {} };
@@ -81,4 +90,58 @@ test('getChangeRequest returns auto_dismissed on the change request', async () =
   const res = await getChangeRequest('P1', 'cr-1');
   const dismissed: { at: string; after_days: number } | null | undefined = res.change_request.auto_dismissed;
   expect(dismissed).toEqual({ at: '2026-12-08T09:00:00.000Z', after_days: 7 });
+});
+
+test('replyToChangeRequest POSTs /reply with mode, text and anchors and returns the prompt', async () => {
+  nextResponse = { status: 200, body: { sent: true, session_id: 's-1', prompt_id: 'p-1', deduped: false } };
+  const res = await replyToChangeRequest('P1', 'cr-1', {
+    mode: 'changes',
+    text: 'Use net revenue',
+    anchors: [{ path: 'data.xlsx', sheet: 'Q1', cell: 'B4', note: 'Gross here' }],
+  });
+  expect(calls[0]).toEqual({
+    url: 'http://test.local/workspaces/P1/change-requests/cr-1/reply',
+    method: 'POST',
+    body: { mode: 'changes', text: 'Use net revenue', anchors: [{ path: 'data.xlsx', sheet: 'Q1', cell: 'B4', note: 'Gross here' }] },
+  });
+  expect(res).toEqual({ sent: true, session_id: 's-1', prompt_id: 'p-1', deduped: false });
+});
+
+test('replyToChangeRequest throws CR_NO_SESSION when the change has no session', async () => {
+  nextResponse = { status: 409, body: { error: 'This change has no session to reply to.', code: 'CR_NO_SESSION' } };
+  await expect(replyToChangeRequest('P1', 'cr-1', { mode: 'ask', text: 'Why?' })).rejects.toThrow('no session');
+});
+
+test('closeChangeRequest sends the dismiss reason and returns the rule suggestion', async () => {
+  nextResponse = {
+    status: 200,
+    body: { cr_id: 'cr-1', status: 'closed', suggestion: { kind: 'auto_merge_path', path_prefix: 'docs/', file_kinds: ['md'], count: 3 } },
+  };
+  const res = await closeChangeRequest('P1', 'cr-1', { reason: 'agent_could_merge', note: 'docs only' });
+  expect(calls[0]).toEqual({
+    url: 'http://test.local/workspaces/P1/change-requests/cr-1/close',
+    method: 'POST',
+    body: { reason: 'agent_could_merge', note: 'docs only' },
+  });
+  expect(res.suggestion).toEqual({ kind: 'auto_merge_path', path_prefix: 'docs/', file_kinds: ['md'], count: 3 });
+});
+
+test('closeChangeRequest without a reason still sends an empty body', async () => {
+  nextResponse = { status: 200, body: { cr_id: 'cr-1', status: 'closed' } };
+  const res = await closeChangeRequest('P1', 'cr-1');
+  expect(calls[0]?.body).toEqual({});
+  expect(res.suggestion).toBeUndefined();
+});
+
+test('setChangeRequestRisk PATCHes /risk and throws the refusal', async () => {
+  nextResponse = { status: 200, body: { review_item: { review_item_id: 'cr:cr-1', risk: 'high' } } };
+  const res = await setChangeRequestRisk('P1', 'cr-1', { level: 'high', note: 'payroll' });
+  expect(calls[0]).toEqual({
+    url: 'http://test.local/workspaces/P1/change-requests/cr-1/risk',
+    method: 'PATCH',
+    body: { level: 'high', note: 'payroll' },
+  });
+  expect(res.review_item.risk).toBe('high');
+  nextResponse = { status: 409, body: { error: 'Only a change to documents can be lowered.', code: 'CR_RISK_OVERRIDE_REFUSED', reason: 'not_content' } };
+  await expect(setChangeRequestRisk('P1', 'cr-1', { level: 'low' })).rejects.toThrow('can be lowered');
 });

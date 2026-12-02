@@ -63,3 +63,10 @@ test('bulkActReviewItems returns one typed result per id', async () => {
   expect(code).toBe('expired');
   expect(res.updated).toBe(1);
 });
+
+test('listReviewItems returns low_risk_ready_total over every page', async () => {
+  nextBody = { review_items: [], next_cursor: null, low_risk_ready_total: 45 };
+  const page = await listReviewItems('P1', { segment: 'needs_you' });
+  const total: number | undefined = page.low_risk_ready_total;
+  expect(total).toBe(45);
+});
