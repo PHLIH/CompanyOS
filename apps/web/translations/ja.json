@@ -28351,9 +28351,9 @@
   },
   "agentConnections": {
     "title": "コネクタ",
-    "description": "{agent} が使うアカウントと、確認なしで実行される操作です。それ以外は、まず人に確認します。",
-    "addConnection": "接続を追加",
-    "addTitle": "{agent} に接続へのアクセスを付与",
+    "description": "{agent} が使うアカウント。各アカウントはルールに従います：コネクタの既定ルール、読み取りアクセス、フルアクセス、または独自ルール。ワークスペースのルールが常に優先されます。",
+    "addConnection": "アカウントを追加",
+    "addTitle": "{agent} にアカウントを付与",
     "addDescription": "ワークスペースにあるアカウントを付与するか、新しいアカウントを接続します。",
     "searchPlaceholder": "アカウントとアプリを検索",
     "noSpareAccounts": "{agent} はこのワークスペースのすべてのアカウントをすでに持っています。",
@@ -28363,7 +28363,6 @@
     "readAccess": "読み取りアクセス",
     "fullAccess": "フルアクセス",
     "customize": "カスタマイズ…",
-    "workspaceRules": "ワークスペースのルール",
     "giveReadAccess": "{account} に読み取りアクセスを付与",
     "moreLevels": "{account} のその他のアクセスレベル",
     "accessFor": "{account} へのアクセス: {level}",
@@ -28386,7 +28385,7 @@
     "levelSaved": "{account} へのアクセスを保存しました",
     "removed": "{account} へのアクセスを削除しました",
     "customizeTitle": "{agent} が {account}（{connector}）で実行できるツール",
-    "customizeDescription": "ツールごとに許可・確認・ブロック。継承はワークスペースのルールに従い、ワークスペースのルールが常に優先されます。",
+    "customizeDescription": "ツールごとに許可・確認・ブロック。継承はコネクタの既定ルールに従います。ワークスペースのルールが常に優先されます。",
     "cancel": "キャンセル",
     "connectTitle": "{connector} を接続",
     "whoMayUse": "このアカウントを使える人",
@@ -28406,7 +28405,12 @@
     "saveRules": "ルールを保存",
     "ownRules": "独自ルール",
     "accessLabel": "{agent} のアクセス",
-    "accessHelp": "読み取りアクセスは読み取りを実行し、それ以外は事前に確認します。接続後にツールごとのルールをカスタマイズできます。",
-    "connectDescription": "アプリのアカウントをワークスペースに追加し、{agent} に付与します。"
+    "accessHelp": "エージェントのコネクタページで変更したり、ツールごとに許可・確認・ブロックを設定したりできます。",
+    "connectDescription": "アプリのアカウントをワークスペースに追加し、{agent} に付与します。",
+    "levelDefaultHelp": "コネクタのルール。すべてのエージェントで共通です。",
+    "levelReadHelp": "読み取りは実行されます。それ以外はまず人に確認します。",
+    "levelFullHelp": "すべてのツールが実行されます。",
+    "levelCustomHelp": "ツールごとに許可・確認・ブロック。このエージェントとこのアカウントのみ。",
+    "agentsTitle": "エージェント"
   }
 }

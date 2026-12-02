@@ -110,7 +110,7 @@ export function ConnectorAccounts({
         signsIn={signsIn}
         addRequest={addRequest}
         onAddRequestHandled={onAddRequestHandled}
-        addVariant="default"
+        addVariant="secondary"
         titleAddon={
           showAccountInfo ? (
             <AccountInfo projectId={projectId} displayName={displayName} />

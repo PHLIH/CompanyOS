@@ -28351,9 +28351,9 @@
   },
   "agentConnections": {
     "title": "Conectores",
-    "description": "As contas com que {agent} trabalha e o que é executado sem perguntar. Tudo o resto pergunta primeiro a uma pessoa.",
-    "addConnection": "Adicionar conexão",
-    "addTitle": "Dar a {agent} acesso a conexões",
+    "description": "As contas com que {agent} trabalha. Cada uma segue as suas regras: as regras predefinidas do conector, acesso de leitura, acesso total ou as próprias. Uma regra do workspace ganha sempre.",
+    "addConnection": "Adicionar conta",
+    "addTitle": "Dar uma conta a {agent}",
     "addDescription": "Partilhe uma conta do espaço de trabalho ou conecte uma nova.",
     "searchPlaceholder": "Pesquisar contas e apps",
     "noSpareAccounts": "{agent} já tem todas as contas deste espaço de trabalho.",
@@ -28363,7 +28363,6 @@
     "readAccess": "Acesso de leitura",
     "fullAccess": "Acesso total",
     "customize": "Personalizar…",
-    "workspaceRules": "Regras do espaço de trabalho",
     "giveReadAccess": "Dar acesso de leitura a {account}",
     "moreLevels": "Mais níveis de acesso para {account}",
     "accessFor": "Acesso a {account}: {level}",
@@ -28386,7 +28385,7 @@
     "levelSaved": "Acesso a {account} guardado",
     "removed": "Acesso a {account} removido",
     "customizeTitle": "Ferramentas que {agent} pode executar em {account} ({connector})",
-    "customizeDescription": "Permitir, Perguntar ou Bloquear por ferramenta. Herdar segue as regras do workspace, e uma regra do workspace ganha sempre.",
+    "customizeDescription": "Permitir, Perguntar ou Bloquear por ferramenta. Herdar segue as regras predefinidas do conector. Uma regra do workspace ganha sempre.",
     "cancel": "Cancelar",
     "connectTitle": "Conectar {connector}",
     "whoMayUse": "Quem pode usar esta conta",
@@ -28406,7 +28405,12 @@
     "saveRules": "Guardar regras",
     "ownRules": "Regras próprias",
     "accessLabel": "Acesso de {agent}",
-    "accessHelp": "O acesso de leitura executa as leituras e pergunta antes de tudo o resto. Personalize as regras por ferramenta depois de ligar.",
-    "connectDescription": "Adiciona uma conta da app ao workspace e dá-a a {agent}."
+    "accessHelp": "Pode alterá-lo, ou definir Permitir, Perguntar ou Bloquear por ferramenta, na página Conectores do agente.",
+    "connectDescription": "Adiciona uma conta da app ao workspace e dá-a a {agent}.",
+    "levelDefaultHelp": "As regras do conector, iguais para todos os agentes.",
+    "levelReadHelp": "As leituras correm. Tudo o resto pergunta primeiro a uma pessoa.",
+    "levelFullHelp": "Todas as ferramentas correm.",
+    "levelCustomHelp": "Permitir, Perguntar ou Bloquear por ferramenta, só para este agente e esta conta.",
+    "agentsTitle": "Agentes"
   }
 }

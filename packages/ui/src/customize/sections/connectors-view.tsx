@@ -9,12 +9,9 @@ import {
   CopyIcon as Copy,
   DotsThreeIcon,
   ArrowSquareOutIcon as ExternalLink,
-  LockIcon as Lock,
   PlugIcon as Plug,
   PlusIcon as Plus,
   ShareNetworkIcon,
-  UsersIcon as Users,
-  UsersThreeIcon as UsersThree,
   XIcon as X,
 } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -149,7 +146,9 @@ import { startOAuth2SignIn } from './connector-oauth2-start';
 import { AddAccountDialog } from './add-account-dialog';
 import { useAddRequest } from './use-add-request';
 import { useCreateCustomConnector } from './use-create-custom-connector';
-import { AudienceText } from './view/audience-badge';
+import { AccountAudience, withAgentDisplayNames } from './view/audience-badge';
+import { ConnectorLogo } from '../../internal/connector-logo/connector-logo';
+import { installedConnectorLogoSource } from '../../internal/connector-logo/connector-logo-source';
 import {
   accountNeedsSignIn,
   accountVisibility,
@@ -240,8 +239,11 @@ function ConnectionRow({
   disabled = false,
   meta,
   menuItems,
+  logo,
 }: {
   connection: Connection;
+  /** The connector's logo, leading the row. */
+  logo?: ReactNode;
   /** A provider's own facts about the account, on its meta line (an inbox's address and home). */
   meta?: ReactNode;
   /** A provider's own row actions, above Disconnect (an inbox's "Who can email"). */
@@ -284,26 +286,16 @@ function ConnectionRow({
   // Only the owner of a connection may change it: your own personal connection,
   // or, for a project authorization, a project manager.
   const mayMutate = isProjectAuthorization ? canManage : isMine;
-  const visibility = accountVisibility(connection, viewerId);
-  const everyoneWithAccess = (connection.shared_with ?? []).map((share) => share.label);
+  const named = withAgentDisplayNames(connection);
+  const visibility = accountVisibility(named, viewerId);
+  const everyoneWithAccess = (named.shared_with ?? []).map((share) => share.label);
 
   const { copy } = useCopy({ successMessage: tI18nComplete.raw('text56ee71f3ece0') });
 
   return (
     <li className="flex items-center gap-3 px-4 py-3">
-      {/* Who may use it, as a glyph: neutral, so the row reads by its label. */}
-      <span
-        aria-hidden
-        className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md"
-      >
-        {visibility.kind === 'you' ? (
-          <Lock className="size-4" />
-        ) : visibility.kind === 'everyone' ? (
-          <UsersThree className="size-4" />
-        ) : (
-          <Users className="size-4" />
-        )}
-      </span>
+      {/* The connector's logo, as on every account row (an agent's Connectors). */}
+      {logo ? <span className="shrink-0">{logo}</span> : null}
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-sm font-medium">{connection.label}</span>
@@ -314,9 +306,6 @@ function ConnectionRow({
           )}
         </div>
         <InlineMeta>
-          {/* Who may use this account. Plain text: the row's one meta line,
-              not a chip beside the name. The hint lists every name. */}
-          <AudienceText visibility={visibility} labels={everyoneWithAccess} />
           {meta}
           {/* Listed only because the caller manages the project's connections. */}
           {connection.usable === false ? tSharing('notSharedWithYou') : null}
@@ -351,6 +340,10 @@ function ConnectionRow({
               row menu copies it. */}
         </InlineMeta>
       </div>
+      {/* Who may use it: its own column, as on every account row. The hint lists every name. */}
+      <span className="hidden w-48 shrink-0 sm:block">
+        <AccountAudience visibility={visibility} labels={everyoneWithAccess} />
+      </span>
       {/* Share and the row menu: one control group, so the pair reads as one
           set of actions for this account. */}
       {/* An account that never finished signing in (an abandoned OAuth flow)
@@ -697,6 +690,7 @@ export function ConnectionsList({
     <ConnectionRow
       key={connection.connection_id}
       connection={connection}
+      logo={<ConnectorLogo source={installedConnectorLogoSource(connector)} size="md" />}
       // An array, not a fragment: InlineMeta separates its children, and a
       // fragment is one child (address and home ran together).
       meta={

@@ -28351,9 +28351,9 @@
   },
   "agentConnections": {
     "title": "Connecteurs",
-    "description": "Les comptes avec lesquels {agent} travaille, et ce qui s'exécute sans demander. Tout le reste demande d'abord à une personne.",
-    "addConnection": "Ajouter une connexion",
-    "addTitle": "Donner à {agent} l'accès aux connexions",
+    "description": "Les comptes via lesquels {agent} travaille. Chacun suit ses règles : les règles par défaut du connecteur, l'accès en lecture, l'accès complet, ou les siennes. Une règle de l'espace de travail l'emporte toujours.",
+    "addConnection": "Ajouter un compte",
+    "addTitle": "Donner un compte à {agent}",
     "addDescription": "Partagez un compte de l'espace de travail ou connectez-en un nouveau.",
     "searchPlaceholder": "Rechercher des comptes et des apps",
     "noSpareAccounts": "{agent} a déjà tous les comptes de cet espace de travail.",
@@ -28363,7 +28363,6 @@
     "readAccess": "Accès en lecture",
     "fullAccess": "Accès complet",
     "customize": "Personnaliser…",
-    "workspaceRules": "Règles de l'espace de travail",
     "giveReadAccess": "Donner l'accès en lecture à {account}",
     "moreLevels": "Plus de niveaux d'accès pour {account}",
     "accessFor": "Accès à {account} : {level}",
@@ -28386,7 +28385,7 @@
     "levelSaved": "Accès à {account} enregistré",
     "removed": "Accès à {account} retiré",
     "customizeTitle": "Outils que {agent} peut exécuter sur {account} ({connector})",
-    "customizeDescription": "Autoriser, Demander ou Bloquer par outil. Hériter suit les règles de l'espace de travail, et une règle de l'espace de travail l'emporte toujours.",
+    "customizeDescription": "Autoriser, Demander ou Bloquer par outil. Hériter suit les règles par défaut du connecteur. Une règle de l'espace de travail l'emporte toujours.",
     "cancel": "Annuler",
     "connectTitle": "Connecter {connector}",
     "whoMayUse": "Qui peut utiliser ce compte",
@@ -28406,7 +28405,12 @@
     "saveRules": "Enregistrer les règles",
     "ownRules": "Règles propres",
     "accessLabel": "Accès de {agent}",
-    "accessHelp": "L'accès en lecture exécute les lectures et demande avant tout le reste. Personnalisez les règles par outil après la connexion.",
-    "connectDescription": "Ajoute un compte de l'app à l'espace de travail et le donne à {agent}."
+    "accessHelp": "Vous pouvez le modifier, ou régler Autoriser, Demander ou Bloquer par outil, sur la page Connecteurs de l'agent.",
+    "connectDescription": "Ajoute un compte de l'app à l'espace de travail et le donne à {agent}.",
+    "levelDefaultHelp": "Les règles du connecteur, les mêmes pour chaque agent.",
+    "levelReadHelp": "Les lectures s'exécutent. Tout le reste demande d'abord à une personne.",
+    "levelFullHelp": "Chaque outil s'exécute.",
+    "levelCustomHelp": "Autoriser, Demander ou Bloquer par outil, pour cet agent et ce compte seulement.",
+    "agentsTitle": "Agents"
   }
 }

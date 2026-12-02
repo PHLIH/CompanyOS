@@ -28351,9 +28351,9 @@
   },
   "agentConnections": {
     "title": "Connettori",
-    "description": "Gli account con cui lavora {agent} e ciò che viene eseguito senza chiedere. Tutto il resto chiede prima a una persona.",
-    "addConnection": "Aggiungi connessione",
-    "addTitle": "Dai a {agent} accesso alle connessioni",
+    "description": "Gli account con cui lavora {agent}. Ognuno segue le sue regole: le regole predefinite del connettore, accesso in lettura, accesso completo o le proprie. Una regola del workspace vince sempre.",
+    "addConnection": "Aggiungi account",
+    "addTitle": "Dai un account a {agent}",
     "addDescription": "Condividi un account dello spazio di lavoro o collegane uno nuovo.",
     "searchPlaceholder": "Cerca account e app",
     "noSpareAccounts": "{agent} ha già tutti gli account di questo spazio di lavoro.",
@@ -28363,7 +28363,6 @@
     "readAccess": "Accesso in lettura",
     "fullAccess": "Accesso completo",
     "customize": "Personalizza…",
-    "workspaceRules": "Regole dello spazio di lavoro",
     "giveReadAccess": "Dai accesso in lettura a {account}",
     "moreLevels": "Altri livelli di accesso per {account}",
     "accessFor": "Accesso a {account}: {level}",
@@ -28386,7 +28385,7 @@
     "levelSaved": "Accesso a {account} salvato",
     "removed": "Accesso a {account} rimosso",
     "customizeTitle": "Strumenti che {agent} può eseguire su {account} ({connector})",
-    "customizeDescription": "Consenti, Chiedi o Blocca per strumento. Eredita segue le regole del workspace, e una regola del workspace vince sempre.",
+    "customizeDescription": "Consenti, Chiedi o Blocca per strumento. Eredita segue le regole predefinite del connettore. Una regola del workspace vince sempre.",
     "cancel": "Annulla",
     "connectTitle": "Collega {connector}",
     "whoMayUse": "Chi può usare questo account",
@@ -28406,7 +28405,12 @@
     "saveRules": "Salva regole",
     "ownRules": "Regole proprie",
     "accessLabel": "Accesso di {agent}",
-    "accessHelp": "L'accesso in lettura esegue le letture e chiede prima di tutto il resto. Personalizza le regole per strumento dopo la connessione.",
-    "connectDescription": "Aggiunge un account dell'app al workspace e lo dà a {agent}."
+    "accessHelp": "Puoi cambiarlo, o impostare Consenti, Chiedi o Blocca per strumento, nella pagina Connettori dell'agente.",
+    "connectDescription": "Aggiunge un account dell'app al workspace e lo dà a {agent}.",
+    "levelDefaultHelp": "Le regole del connettore, uguali per ogni agente.",
+    "levelReadHelp": "Le letture vengono eseguite. Tutto il resto chiede prima a una persona.",
+    "levelFullHelp": "Ogni strumento viene eseguito.",
+    "levelCustomHelp": "Consenti, Chiedi o Blocca per strumento, solo per questo agente e questo account.",
+    "agentsTitle": "Agenti"
   }
 }

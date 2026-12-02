@@ -98,6 +98,7 @@ function ConnectAccountBody({
   onClose: () => void;
 }) {
   const t = useTranslations('agentConnections');
+  const tSets = useTranslations('connectorPolicySets');
   const name = connector.name ?? connector.slug;
   const project = useQuery({ queryKey: qk.project.detail(projectId), queryFn: () => getProjectDetail(projectId), ...contract('config') });
   const workspace = project.data?.project?.name ?? '';
@@ -140,7 +141,7 @@ function ConnectAccountBody({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="base">{t('workspaceRules')}</SelectItem>
+              <SelectItem value="base">{tSets('baseRules')}</SelectItem>
               <SelectItem value="read">{t('readAccess')}</SelectItem>
               <SelectItem value="full">{t('fullAccess')}</SelectItem>
             </SelectContent>

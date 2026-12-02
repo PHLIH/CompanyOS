@@ -28351,9 +28351,9 @@
   },
   "agentConnections": {
     "title": "连接器",
-    "description": "{agent} 使用的账户，以及无需询问即可运行的操作。其他操作会先询问人员。",
-    "addConnection": "添加连接",
-    "addTitle": "让 {agent} 访问连接",
+    "description": "{agent} 使用的账户。每个账户遵循其规则：连接器的默认规则、读取权限、完全权限或自有规则。工作区规则始终优先。",
+    "addConnection": "添加账户",
+    "addTitle": "给 {agent} 一个账户",
     "addDescription": "授予工作区已有的账户，或连接新账户。",
     "searchPlaceholder": "搜索账户和应用",
     "noSpareAccounts": "{agent} 已拥有此工作区中的所有账户。",
@@ -28363,7 +28363,6 @@
     "readAccess": "只读权限",
     "fullAccess": "完全权限",
     "customize": "自定义…",
-    "workspaceRules": "工作区规则",
     "giveReadAccess": "授予 {account} 只读权限",
     "moreLevels": "{account} 的更多访问级别",
     "accessFor": "对 {account} 的访问：{level}",
@@ -28386,7 +28385,7 @@
     "levelSaved": "已保存对 {account} 的访问权限",
     "removed": "已移除对 {account} 的访问权限",
     "customizeTitle": "{agent} 可在 {account}（{connector}）上运行的工具",
-    "customizeDescription": "按工具允许、询问或阻止。继承遵循工作区规则，工作区规则始终优先。",
+    "customizeDescription": "按工具允许、询问或阻止。继承遵循连接器的默认规则。工作区规则始终优先。",
     "cancel": "取消",
     "connectTitle": "连接 {connector}",
     "whoMayUse": "谁可以使用此账户",
@@ -28406,7 +28405,12 @@
     "saveRules": "保存规则",
     "ownRules": "自有规则",
     "accessLabel": "{agent} 的访问权限",
-    "accessHelp": "读取权限运行读取操作，其他操作先询问。连接后可按工具自定义规则。",
-    "connectDescription": "将该应用的账户添加到工作区并交给 {agent}。"
+    "accessHelp": "可在智能体的连接器页面更改，或按工具设置允许、询问或阻止。",
+    "connectDescription": "将该应用的账户添加到工作区并交给 {agent}。",
+    "levelDefaultHelp": "连接器的规则，所有智能体相同。",
+    "levelReadHelp": "读取操作直接运行，其他操作先询问人员。",
+    "levelFullHelp": "所有工具直接运行。",
+    "levelCustomHelp": "按工具允许、询问或阻止，仅适用于此智能体和此账户。",
+    "agentsTitle": "智能体"
   }
 }

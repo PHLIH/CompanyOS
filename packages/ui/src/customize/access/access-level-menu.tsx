@@ -18,25 +18,29 @@ import type { AccessLevel } from './access-level';
 
 type Preset = Exclude<AccessLevel, 'custom'> | 'base';
 
+/** One choice: its name, and a line on what it does. */
+function LevelItem({ label, help, checked, onSelect }: { label: string; help: string; checked: boolean; onSelect: () => void }) {
+  return (
+    <DropdownMenuItem onSelect={onSelect} className="items-start">
+      <span className="min-w-0 flex-1">
+        <span className="block">{label}</span>
+        <span className="text-muted-foreground block text-xs text-pretty">{help}</span>
+      </span>
+      {checked ? <CheckIcon className="mt-0.5 size-4 shrink-0" /> : null}
+    </DropdownMenuItem>
+  );
+}
+
 function LevelItems({ value, onPick, onCustomize }: { value: AccessLevel | 'base' | null; onPick: (level: Preset) => void; onCustomize: () => void }) {
   const t = useTranslations('agentConnections');
+  const tSets = useTranslations('connectorPolicySets');
   return (
     <>
-      <DropdownMenuItem onSelect={() => onPick('base')}>
-        <span className="flex-1">{t('workspaceRules')}</span>
-        {value === 'base' ? <CheckIcon className="size-4 shrink-0" /> : null}
-      </DropdownMenuItem>
-      {(['read', 'full'] as const).map((level) => (
-        <DropdownMenuItem key={level} onSelect={() => onPick(level)}>
-          <span className="flex-1">{t(level === 'read' ? 'readAccess' : 'fullAccess')}</span>
-          {value === level ? <CheckIcon className="size-4 shrink-0" /> : null}
-        </DropdownMenuItem>
-      ))}
+      <LevelItem label={tSets('baseRules')} help={t('levelDefaultHelp')} checked={value === 'base'} onSelect={() => onPick('base')} />
+      <LevelItem label={t('readAccess')} help={t('levelReadHelp')} checked={value === 'read'} onSelect={() => onPick('read')} />
+      <LevelItem label={t('fullAccess')} help={t('levelFullHelp')} checked={value === 'full'} onSelect={() => onPick('full')} />
       <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={onCustomize}>
-        <span className="flex-1">{t('customize')}</span>
-        {value === 'custom' ? <CheckIcon className="size-4 shrink-0" /> : null}
-      </DropdownMenuItem>
+      <LevelItem label={t('customize')} help={t('levelCustomHelp')} checked={value === 'custom'} onSelect={onCustomize} />
     </>
   );
 }
@@ -67,7 +71,7 @@ export function GiveAccessButton({
             <CaretDownIcon className="size-3.5" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-44">
+        <DropdownMenuContent align="end" className="w-72">
           <LevelItems value={null} onPick={onPick} onCustomize={onCustomize} />
         </DropdownMenuContent>
       </DropdownMenu>
@@ -94,6 +98,7 @@ export function AccessLevelMenu({
   disabled?: boolean;
 }) {
   const t = useTranslations('agentConnections');
+  const tSets = useTranslations('connectorPolicySets');
   const current =
     value === 'read'
       ? t('readAccess')
@@ -103,7 +108,7 @@ export function AccessLevelMenu({
           ? t('ownRules')
           : ruleSet
             ? humanizeToolName(ruleSet)
-            : t('workspaceRules');
+            : tSets('baseRules');
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -112,7 +117,7 @@ export function AccessLevelMenu({
           <CaretDownIcon className="size-3.5 shrink-0" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-44">
+      <DropdownMenuContent align="end" className="w-72">
         <LevelItems value={value ?? (ruleSet ? null : 'base')} onPick={onPick} onCustomize={onCustomize} />
       </DropdownMenuContent>
     </DropdownMenu>

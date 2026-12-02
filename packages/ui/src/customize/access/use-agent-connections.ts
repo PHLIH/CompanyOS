@@ -39,6 +39,8 @@ export interface ConnectionRow {
   /** Who the account signs in as (an email, a handle), when known. */
   identity: string | null;
   reach: AccountReach;
+  /** The account as the workspace lists it, for who may use it; null when the viewer cannot see it. */
+  connection: Connection | null;
   /** Given to the agent: its rule set and level. */
   policySet: string | null;
   level: AccessLevel | null;
@@ -83,6 +85,7 @@ function rowsOf(agent: string, connector: AccessConnector, cell: Cell, byId: Map
       label: account.label,
       identity: connection?.connected_as ?? null,
       reach: reachOf(connection, account.owner_type),
+      connection: connection ?? null,
       policySet: null,
       level: null,
       isDefault: false,

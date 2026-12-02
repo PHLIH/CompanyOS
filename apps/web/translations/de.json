@@ -28351,9 +28351,9 @@
   },
   "agentConnections": {
     "title": "Connectoren",
-    "description": "Die Konten, über die {agent} arbeitet, und was ohne Rückfrage läuft. Alles andere fragt zuerst eine Person.",
-    "addConnection": "Verbindung hinzufügen",
-    "addTitle": "{agent} Zugriff auf Verbindungen geben",
+    "description": "Die Konten, über die {agent} arbeitet. Jedes folgt seinen Regeln: den Standardregeln des Connectors, Lesezugriff, Vollzugriff oder eigenen. Eine Workspace-Regel gewinnt immer.",
+    "addConnection": "Konto hinzufügen",
+    "addTitle": "{agent} ein Konto geben",
     "addDescription": "Ein Konto des Workspace freigeben oder ein neues verbinden.",
     "searchPlaceholder": "Konten und Apps suchen",
     "noSpareAccounts": "{agent} hat bereits jedes Konto dieses Workspace.",
@@ -28363,7 +28363,6 @@
     "readAccess": "Lesezugriff",
     "fullAccess": "Vollzugriff",
     "customize": "Anpassen…",
-    "workspaceRules": "Workspace-Regeln",
     "giveReadAccess": "{account} mit Lesezugriff freigeben",
     "moreLevels": "Weitere Zugriffsstufen für {account}",
     "accessFor": "Zugriff auf {account}: {level}",
@@ -28386,7 +28385,7 @@
     "levelSaved": "Zugriff auf {account} gespeichert",
     "removed": "Zugriff auf {account} entfernt",
     "customizeTitle": "Tools, die {agent} auf {account} ({connector}) ausführen darf",
-    "customizeDescription": "Erlauben, Fragen oder Blockieren pro Tool. Erben folgt den Workspace-Regeln, und eine Workspace-Regel gewinnt immer.",
+    "customizeDescription": "Erlauben, Fragen oder Blockieren pro Tool. Erben folgt den Standardregeln des Connectors. Eine Workspace-Regel gewinnt immer.",
     "cancel": "Abbrechen",
     "connectTitle": "{connector} verbinden",
     "whoMayUse": "Wer dieses Konto nutzen darf",
@@ -28406,7 +28405,12 @@
     "saveRules": "Regeln speichern",
     "ownRules": "Eigene Regeln",
     "accessLabel": "Zugriff von {agent}",
-    "accessHelp": "Lesezugriff führt Lesevorgänge aus und fragt vor allem anderen. Die Regeln pro Tool passt du nach dem Verbinden an.",
-    "connectDescription": "Fügt dem Workspace ein Konto der App hinzu und gibt es {agent}."
+    "accessHelp": "Du kannst es ändern oder pro Tool Erlauben, Fragen oder Blockieren festlegen, auf der Connectoren-Seite des Agenten.",
+    "connectDescription": "Fügt dem Workspace ein Konto der App hinzu und gibt es {agent}.",
+    "levelDefaultHelp": "Die Regeln des Connectors, für jeden Agenten gleich.",
+    "levelReadHelp": "Lesevorgänge laufen. Alles andere fragt zuerst eine Person.",
+    "levelFullHelp": "Jedes Tool läuft.",
+    "levelCustomHelp": "Erlauben, Fragen oder Blockieren pro Tool, nur für diesen Agenten und dieses Konto.",
+    "agentsTitle": "Agenten"
   }
 }

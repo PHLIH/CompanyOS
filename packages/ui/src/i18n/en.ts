@@ -11459,9 +11459,9 @@ const catalog = {
   },
   "agentConnections": {
     "title": "Connectors",
-    "description": "The accounts {agent} works through, and what runs without asking. Anything else asks a person first.",
-    "addConnection": "Add connection",
-    "addTitle": "Give {agent} access to connections",
+    "description": "The accounts {agent} works through. Each follows its rules: the connector's default rules, Read access, Full access, or its own. A workspace rule always wins.",
+    "addConnection": "Add account",
+    "addTitle": "Give {agent} an account",
     "addDescription": "Give an account the workspace has, or connect a new one.",
     "searchPlaceholder": "Search accounts and apps",
     "noSpareAccounts": "{agent} already has every account in this workspace.",
@@ -11471,7 +11471,6 @@ const catalog = {
     "readAccess": "Read access",
     "fullAccess": "Full access",
     "customize": "Customize…",
-    "workspaceRules": "Workspace rules",
     "giveReadAccess": "Give {account} with read access",
     "moreLevels": "More access levels for {account}",
     "accessFor": "Access to {account}: {level}",
@@ -11494,7 +11493,7 @@ const catalog = {
     "levelSaved": "Access to {account} saved",
     "removed": "Access to {account} removed",
     "customizeTitle": "Tools {agent} may run on {account} ({connector})",
-    "customizeDescription": "Allow, Ask or Block per tool. Inherit follows the workspace's rules, and a workspace rule always wins.",
+    "customizeDescription": "Allow, Ask or Block per tool. Inherit follows the connector's default rules. A workspace rule always wins.",
     "cancel": "Cancel",
     "connectTitle": "Connect {connector}",
     "whoMayUse": "Who may use this account",
@@ -11514,8 +11513,13 @@ const catalog = {
     "saveRules": "Save rules",
     "ownRules": "Own rules",
     "accessLabel": "{agent}'s access",
-    "accessHelp": "Read access runs reads and asks before anything else. Customize the rules per tool after connecting.",
-    "connectDescription": "Adds an account of the app to the workspace and gives it to {agent}."
+    "accessHelp": "You can change it, or set Allow, Ask or Block per tool, on the agent's Connectors page.",
+    "connectDescription": "Adds an account of the app to the workspace and gives it to {agent}.",
+    "levelDefaultHelp": "The connector's rules, the same for every agent.",
+    "levelReadHelp": "Reads run. Anything else asks a person first.",
+    "levelFullHelp": "Every tool runs.",
+    "levelCustomHelp": "Allow, Ask or Block per tool, for this agent and account only.",
+    "agentsTitle": "Agents"
   }
 };
 

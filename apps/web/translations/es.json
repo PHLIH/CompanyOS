@@ -28351,9 +28351,9 @@
   },
   "agentConnections": {
     "title": "Conectores",
-    "description": "Las cuentas con las que trabaja {agent} y lo que se ejecuta sin preguntar. Todo lo demás pregunta primero a una persona.",
-    "addConnection": "Añadir conexión",
-    "addTitle": "Dar a {agent} acceso a conexiones",
+    "description": "Las cuentas con las que trabaja {agent}. Cada una sigue sus reglas: las reglas predeterminadas del conector, acceso de lectura, acceso completo o las suyas propias. Una regla del workspace siempre gana.",
+    "addConnection": "Añadir cuenta",
+    "addTitle": "Dar una cuenta a {agent}",
     "addDescription": "Comparte una cuenta del espacio de trabajo o conecta una nueva.",
     "searchPlaceholder": "Buscar cuentas y apps",
     "noSpareAccounts": "{agent} ya tiene todas las cuentas de este espacio de trabajo.",
@@ -28363,7 +28363,6 @@
     "readAccess": "Acceso de lectura",
     "fullAccess": "Acceso total",
     "customize": "Personalizar…",
-    "workspaceRules": "Reglas del espacio de trabajo",
     "giveReadAccess": "Dar acceso de lectura a {account}",
     "moreLevels": "Más niveles de acceso para {account}",
     "accessFor": "Acceso a {account}: {level}",
@@ -28386,7 +28385,7 @@
     "levelSaved": "Acceso a {account} guardado",
     "removed": "Acceso a {account} quitado",
     "customizeTitle": "Herramientas que {agent} puede ejecutar en {account} ({connector})",
-    "customizeDescription": "Permitir, Preguntar o Bloquear por herramienta. Heredar sigue las reglas del workspace, y una regla del workspace siempre gana.",
+    "customizeDescription": "Permitir, Preguntar o Bloquear por herramienta. Heredar sigue las reglas predeterminadas del conector. Una regla del workspace siempre gana.",
     "cancel": "Cancelar",
     "connectTitle": "Conectar {connector}",
     "whoMayUse": "Quién puede usar esta cuenta",
@@ -28406,7 +28405,12 @@
     "saveRules": "Guardar reglas",
     "ownRules": "Reglas propias",
     "accessLabel": "Acceso de {agent}",
-    "accessHelp": "El acceso de lectura ejecuta las lecturas y pregunta antes de todo lo demás. Personaliza las reglas por herramienta tras conectar.",
-    "connectDescription": "Añade una cuenta de la app al workspace y se la da a {agent}."
+    "accessHelp": "Puedes cambiarlo, o fijar Permitir, Preguntar o Bloquear por herramienta, en la página Conectores del agente.",
+    "connectDescription": "Añade una cuenta de la app al workspace y se la da a {agent}.",
+    "levelDefaultHelp": "Las reglas del conector, iguales para todos los agentes.",
+    "levelReadHelp": "Las lecturas se ejecutan. Todo lo demás pregunta antes a una persona.",
+    "levelFullHelp": "Todas las herramientas se ejecutan.",
+    "levelCustomHelp": "Permitir, Preguntar o Bloquear por herramienta, solo para este agente y esta cuenta.",
+    "agentsTitle": "Agentes"
   }
 }
