@@ -1985,7 +1985,7 @@
       "off": "Desativado",
       "noMessages": "Nenhuma mensagem ainda",
       "newAgent": "Novo agente",
-      "newAgentPrompt": "Quero um novo agente. Pergunte-me pelo que ele deve ser responsável e como saberemos que terminou. Depois proponha-o e, quando eu disser sim, adicione-o ao kortix.yaml como agente com todos os apps do workspace (connectors: all)."
+      "newAgentPrompt": "Quero um novo agente. Pergunte-me pelo que ele deve ser responsável e como saberemos que terminou. Depois proponha-o e, quando eu disser sim, adicione-o ao kortix.yaml como agente com todos os apps do workspace (connectors: all). Defina mode: primary para que apareça na barra lateral."
     }
   },
   "dashboard": {
@@ -22451,6 +22451,7 @@
     "statusNoTools": "Sem ferramentas",
     "connectAccount": "Conectar",
     "notSignedIn": "Sem login",
+    "perAgentKeyRings": "Cada agente tem o próprio chaveiro",
     "credentialRejected": "Credencial rejeitada: substitua-a",
     "deliveryEmailFailed": "{count, plural, one {Um e-mail falhou {time}} other {# e-mails falharam, o último {time}}}",
     "deliveryMessageFailed": "{count, plural, one {Uma mensagem falhou {time}} other {# mensagens falharam, a última {time}}}",
@@ -28214,5 +28215,17 @@
   "configureComposer": {
     "title": "Novo chat",
     "description": "Edite o pedido e depois envie-o. Nada é enviado nem alterado até você clicar em Enviar."
+  },
+  "agentTiers": {
+    "primaryTitle": "Principal",
+    "primaryHint": "Na barra lateral e no compositor de todos. As pessoas falam com eles.",
+    "primaryTooMany": "{count} agentes principais. A barra lateral funciona melhor com 7 ou menos.",
+    "backgroundTitle": "Em segundo plano",
+    "backgroundHint": "Gatilhos, canais e outros agentes os iniciam. Pesquise no compositor, ou abra um, para iniciar uma sessão.",
+    "modeDefault": "Em segundo plano (sem modo)",
+    "modeDefaultHelp": "Sem modo significa Em segundo plano: fora da barra lateral. Escolha Principal para exibi-lo lá.",
+    "modeHelpPrimary": "As pessoas falam com ele: está na barra lateral e no compositor. Outros agentes não podem chamá-lo.",
+    "modeHelpBackground": "Gatilhos, canais e outros agentes o iniciam. Fica fora da barra lateral.",
+    "modeHelpSubagent": "Outros agentes o chamam. Nunca aparece no seletor de sessão."
   }
 }

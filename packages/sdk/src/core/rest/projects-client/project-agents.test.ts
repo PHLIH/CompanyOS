@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { configureKortix } from '../../http/config';
-import { isSelectableAgent, selectableWorkspaceAgents } from './project-agents';
+import { agentTier, isSelectableAgent, primaryAgents, selectableWorkspaceAgents } from './project-agents';
 import type { ProjectConfigSummary } from './projects';
 
 type ConfigAgent = ProjectConfigSummary['agents'][number];
@@ -90,5 +90,49 @@ describe('selectableProjectAgents', () => {
 
   test('returns an empty roster for a config without agents', () => {
     expect(selectableWorkspaceAgents(config([]))).toEqual([]);
+  });
+});
+
+describe('agentTier', () => {
+  test('primary only when the agent declares it', () => {
+    expect(agentTier({ mode: 'primary' })).toBe('primary');
+  });
+
+  test('a subagent stays a subagent', () => {
+    expect(agentTier({ mode: 'subagent' })).toBe('subagent');
+  });
+
+  test('all, no mode, and an unknown mode are background', () => {
+    expect(agentTier({ mode: 'all' })).toBe('background');
+    expect(agentTier({ mode: null })).toBe('background');
+    expect(agentTier({})).toBe('background');
+    expect(agentTier({ mode: 'Primary ' })).toBe('primary');
+  });
+});
+
+describe('primaryAgents', () => {
+  const roster = [
+    agent('support', { mode: 'primary' }),
+    agent('digest', { mode: 'all' }),
+    agent('loop'),
+    agent('helper', { mode: 'subagent' }),
+    agent('off', { mode: 'primary', enabled: false }),
+    agent('quiet', { mode: 'primary', hidden: true }),
+  ];
+
+  test('keeps only selectable agents that declare mode: primary, in order', () => {
+    expect(primaryAgents(roster).map((a) => a.name)).toEqual(['support']);
+  });
+
+  test('keeps a named background agent: the default, or the one a session runs', () => {
+    expect(primaryAgents(roster, { include: ['loop', null, undefined, 'digest'] }).map((a) => a.name)).toEqual([
+      'support',
+      'digest',
+      'loop',
+    ]);
+  });
+
+  test('never brings back a subagent, a hidden or a disabled agent by name', () => {
+    expect(primaryAgents(roster, { include: ['helper', 'off', 'quiet'] }).map((a) => a.name)).toEqual(['support']);
   });
 });

@@ -1985,7 +1985,7 @@
       "off": "Disattivato",
       "noMessages": "Ancora nessun messaggio",
       "newAgent": "Nuovo agente",
-      "newAgentPrompt": "Voglio un nuovo agente. Chiedimi di cosa deve occuparsi e come sapremo che ha finito. Poi proponilo e, quando dico sì, aggiungilo a kortix.yaml come agente con tutte le app del workspace (connectors: all)."
+      "newAgentPrompt": "Voglio un nuovo agente. Chiedimi di cosa deve occuparsi e come sapremo che ha finito. Poi proponilo e, quando dico sì, aggiungilo a kortix.yaml come agente con tutte le app del workspace (connectors: all). Impostalo su mode: primary, così compare nella barra laterale."
     }
   },
   "dashboard": {
@@ -22451,6 +22451,7 @@
     "statusNoTools": "Nessuno strumento",
     "connectAccount": "Connetti",
     "notSignedIn": "Accesso non effettuato",
+    "perAgentKeyRings": "Ogni agente ha il proprio portachiavi",
     "credentialRejected": "Credenziale rifiutata: sostituiscila",
     "deliveryEmailFailed": "{count, plural, one {Un’email non è riuscita {time}} other {# email non riuscite, l’ultima {time}}}",
     "deliveryMessageFailed": "{count, plural, one {Un messaggio non è riuscito {time}} other {# messaggi non riusciti, l’ultimo {time}}}",
@@ -28214,5 +28215,17 @@
   "configureComposer": {
     "title": "Nuova chat",
     "description": "Modifica la richiesta, poi inviala. Non viene inviato né modificato nulla finché non premi Invia."
+  },
+  "agentTiers": {
+    "primaryTitle": "Principale",
+    "primaryHint": "Nella barra laterale e nel compositore di tutti. Le persone parlano con loro.",
+    "primaryTooMany": "{count} agenti principali. La barra laterale funziona meglio con 7 o meno.",
+    "backgroundTitle": "In background",
+    "backgroundHint": "Trigger, canali e altri agenti li avviano. Cerca nel compositore, o aprine uno, per avviare una sessione.",
+    "modeDefault": "In background (nessuna modalità)",
+    "modeDefaultHelp": "Nessuna modalità significa In background: fuori dalla barra laterale. Scegli Principale per mostrarlo lì.",
+    "modeHelpPrimary": "Le persone parlano con lui: è nella barra laterale e nel compositore. Altri agenti non possono chiamarlo.",
+    "modeHelpBackground": "Trigger, canali e altri agenti lo avviano. Resta fuori dalla barra laterale.",
+    "modeHelpSubagent": "Altri agenti lo chiamano. Non compare mai nel selettore di sessione."
   }
 }

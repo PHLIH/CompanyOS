@@ -40,7 +40,7 @@ import {
   modelProviderMode,
   useRuntimeProviders,
 } from '@kortix/sdk/react';
-import { AGENT_MODE_HELP, AGENT_MODE_LABEL, AGENT_MODES, agentPromotes } from './agent-editor-catalog';
+import { AGENT_MODE_HELP_KEY, AGENT_MODE_LABEL, AGENT_MODES, agentPromotes } from './agent-editor-catalog';
 import { EditorSection, InlineAction, SettingBlock, SettingRow } from './agent-editor-primitives';
 
 /** Matches the access section's inherit sentinel — `Select` reads `""` as no value. */
@@ -69,6 +69,7 @@ export function BasicsSection({
 }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
   const tSpace = useI18nTranslations('agentEditor.tabs');
+  const tTier = useI18nTranslations('agentTiers');
   return (
     <EditorSection
       title={tI18nComplete.raw('text8fdd2ee8475e')}
@@ -110,7 +111,7 @@ export function BasicsSection({
 
       <SettingRow
         label={tI18nComplete.raw('text12f67f8539c4')}
-        help={oc.mode ? AGENT_MODE_HELP[oc.mode] : tI18nComplete.raw('text64f405e80a8d')}
+        help={oc.mode ? tTier(AGENT_MODE_HELP_KEY[oc.mode]) : tTier('modeDefaultHelp')}
       >
         <Select
           value={oc.mode ?? INHERIT}
@@ -126,7 +127,7 @@ export function BasicsSection({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={INHERIT}>{tI18nComplete.raw('texte8cb80e5c5cb')}</SelectItem>
+            <SelectItem value={INHERIT}>{tTier('modeDefault')}</SelectItem>
             {AGENT_MODES.map((mode) => (
               <SelectItem key={mode} value={mode}>
                 {AGENT_MODE_LABEL[mode]}

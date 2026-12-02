@@ -1188,7 +1188,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `title` | string | the key in sentence case | The agent's name as people read it, e.g. "GitHub PR reviewer". The key under `agents` stays its id: sessions, triggers and @-mentions use the key. |
 | `description` | string | — | What the agent does. An agent that may start it as a subagent reads it to choose. |
 | `model` | string | the project default | `provider/model`. See [Models](/docs/guide#models). |
-| `mode` | `primary`, `subagent`, `all` | `all` | `primary`: people and triggers run it; no agent starts it. `subagent`: only another agent starts it; agent pickers hide it. `all`: both. |
+| `mode` | `primary`, `subagent`, `all` | `all` | The agent's tier. `primary`: a person talks to it; it is in every person's sidebar and composer, people and triggers run it, and no agent starts it. `all` (Background): triggers, channels and other agents start it; it stays out of the sidebar, and a person starts it from Customize › Agents or by searching the composer. `subagent`: only another agent starts it; agent pickers hide it. `kortix validate` warns past 7 enabled `primary` agents. |
 | `variant` | string | — | The model's reasoning level: `minimal`, `low`, `medium`, `high`, `xhigh` or `max`, when the model offers it. |
 | `temperature` | number | the model's | Sampling temperature. A model that refuses a custom temperature ignores it. |
 | `top_p` | number | the model's | Nucleus sampling. |

@@ -1985,7 +1985,7 @@
       "off": "Désactivé",
       "noMessages": "Aucun message pour l’instant",
       "newAgent": "Nouvel agent",
-      "newAgentPrompt": "Je veux un nouvel agent. Demande-moi ce dont il doit s’occuper et comment nous saurons qu’il a terminé. Propose-le ensuite et, quand je dis oui, ajoute-le à kortix.yaml comme agent avec toutes les apps de l’espace de travail (connectors: all)."
+      "newAgentPrompt": "Je veux un nouvel agent. Demande-moi ce dont il doit s’occuper et comment nous saurons qu’il a terminé. Propose-le ensuite et, quand je dis oui, ajoute-le à kortix.yaml comme agent avec toutes les apps de l’espace de travail (connectors: all). Mets-le en mode: primary pour qu’il apparaisse dans la barre latérale."
     }
   },
   "dashboard": {
@@ -22451,6 +22451,7 @@
     "statusNoTools": "Aucun outil",
     "connectAccount": "Connecter",
     "notSignedIn": "Non connecté",
+    "perAgentKeyRings": "Chaque agent a son propre trousseau de clés",
     "credentialRejected": "Identifiant refusé : remplacez-le",
     "deliveryEmailFailed": "{count, plural, one {Un e-mail a échoué {time}} other {# e-mails ont échoué, le dernier {time}}}",
     "deliveryMessageFailed": "{count, plural, one {Un message a échoué {time}} other {# messages ont échoué, le dernier {time}}}",
@@ -28214,5 +28215,17 @@
   "configureComposer": {
     "title": "Nouveau chat",
     "description": "Modifiez la demande, puis envoyez-la. Rien n'est envoyé ni modifié avant que vous appuyiez sur Envoyer."
+  },
+  "agentTiers": {
+    "primaryTitle": "Principal",
+    "primaryHint": "Dans la barre latérale et le compositeur de chacun. Les personnes leur parlent.",
+    "primaryTooMany": "{count} agents principaux. La barre latérale fonctionne mieux avec 7 au plus.",
+    "backgroundTitle": "Arrière-plan",
+    "backgroundHint": "Les déclencheurs, les canaux et d’autres agents les lancent. Cherchez dans le compositeur, ou ouvrez-en un, pour démarrer une session.",
+    "modeDefault": "Arrière-plan (aucun mode)",
+    "modeDefaultHelp": "Aucun mode signifie Arrière-plan : hors de la barre latérale. Choisissez Principal pour l’y placer.",
+    "modeHelpPrimary": "Les personnes lui parlent : il est dans la barre latérale et le compositeur. Les autres agents ne peuvent pas l’appeler.",
+    "modeHelpBackground": "Les déclencheurs, les canaux et d’autres agents le lancent. Il reste hors de la barre latérale.",
+    "modeHelpSubagent": "D’autres agents l’appellent. Il n’apparaît jamais dans le sélecteur de session."
   }
 }

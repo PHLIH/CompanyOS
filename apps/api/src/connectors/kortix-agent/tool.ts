@@ -3,6 +3,7 @@
  * argument readers are the Google servers' (../google/tool.ts).
  */
 import type { ToolAnnotations } from '../google/tool';
+import type { CallerRing } from './caller';
 import type { AccountState } from './state';
 
 export { DESTRUCTIVE, READ, WRITE, ToolInputError, optInt, optStr, reqStr, s, i, schema, strList, strs } from '../google/tool';
@@ -20,6 +21,8 @@ export interface AgentToolContext<D> {
   now(): number;
   /** Wait `ms` on the same clock. */
   sleep(ms: number): Promise<void>;
+  /** The caller's own key ring (./caller.ts): a tool reads and writes only this one. */
+  ring: CallerRing;
 }
 
 export interface AgentTool<D = Record<string, unknown>> {

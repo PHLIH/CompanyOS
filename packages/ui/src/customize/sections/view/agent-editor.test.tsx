@@ -246,7 +246,9 @@ describe('display-name maps — Select renders the value verbatim', () => {
         const label = labels[value];
         expect(label).toBeString();
         expect(label!.length).toBeGreaterThan(0);
-        expect(label![0]).toBe(value[0]!.toUpperCase());
+        // Capitalized display text, never the raw value: `all` reads "Background" (the tier name).
+        expect(label![0]).toBe(label![0]!.toUpperCase());
+        expect(label).not.toBe(value);
       }
     }
   });

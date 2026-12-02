@@ -16,6 +16,9 @@ export interface AgentSpec {
   enabled: boolean;
   /** `mode: subagent`: the agent only runs as another agent's subagent. */
   subagent?: true;
+  /** `mode: primary`: a person talks to it, so it is listed in the sidebar.
+   *  `mode: all` and no mode are the background tier (`agentTier` in @kortix/sdk). */
+  primary?: true;
   /** Which connectors (by slug) this agent may use. `[]` = none (default). */
   connectors: GrantSet;
   /** Connectors that must resolve before the session starts. */

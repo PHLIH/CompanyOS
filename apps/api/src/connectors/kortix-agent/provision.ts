@@ -3,6 +3,9 @@
  * mints its credential, the account's empty encrypted state (./state.ts), the
  * first time the account is set up or used. Idempotent.
  */
+import { and, eq, ne } from 'drizzle-orm';
+import { connectorConnections } from '@kortix/db';
+import { db } from '../../shared/db';
 import { resolveConnectionCredentialValue, upsertConnectionCredential } from '../credentials';
 import { kortixAgentServiceForUrl, type KortixAgentService } from './host';
 import { encodeAccountState } from './state';
@@ -38,4 +41,38 @@ export async function provisionKortixAgentAccountIfOwn(input: {
   if (!service) return false;
   await ensureKortixAgentAccount({ projectId: input.projectId, connectorId: input.connectorId, connectionId: input.connectionId, service });
   return true;
+}
+
+/**
+ * Why a person may not add this account, or null. A Kortix agent-identity
+ * connector keeps exactly one account: inside it every agent, and every
+ * person calling on their own, has a private key ring (./caller.ts), so a
+ * second account would only split the same callers across two of them.
+ * Re-adding the existing account by its label stays allowed (it repairs it).
+ */
+export async function kortixAgentAccountRefusal(input: {
+  connectorId: string;
+  providerType: string;
+  config: unknown;
+  label: string;
+}): Promise<string | null> {
+  if (input.providerType !== 'mcp') return null;
+  if (!kortixAgentServiceForUrl(String((input.config as { url?: unknown } | null)?.url ?? ''))) return null;
+  const [other] = await db
+    .select({ label: connectorConnections.label })
+    .from(connectorConnections)
+    .where(
+      and(
+        eq(connectorConnections.connectorId, input.connectorId),
+        // Only the shared account counts: a member-owned row is reachable by
+        // its owner alone, so it must never refuse anyone else's add.
+        eq(connectorConnections.ownerType, 'project'),
+        ne(connectorConnections.status, 'revoked'),
+        ne(connectorConnections.label, input.label),
+      ),
+    )
+    .limit(1);
+  return other
+    ? 'This connector keeps one account: inside it every agent, and every person calling on their own, has a private key ring. Use that account.'
+    : null;
 }

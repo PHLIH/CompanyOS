@@ -1985,7 +1985,7 @@
       "off": "Aus",
       "noMessages": "Noch keine Nachrichten",
       "newAgent": "Neuer Agent",
-      "newAgentPrompt": "Ich möchte einen neuen Agenten. Frag mich, wofür er zuständig sein soll und woran wir erkennen, dass er fertig ist. Schlag ihn dann vor, und wenn ich zustimme, füge ihn in kortix.yaml als Agent mit jeder Workspace-App hinzu (connectors: all)."
+      "newAgentPrompt": "Ich möchte einen neuen Agenten. Frag mich, wofür er zuständig sein soll und woran wir erkennen, dass er fertig ist. Schlag ihn dann vor, und wenn ich zustimme, füge ihn in kortix.yaml als Agent mit jeder Workspace-App hinzu (connectors: all). Setze mode: primary, damit er in der Seitenleiste erscheint."
     }
   },
   "dashboard": {
@@ -22451,6 +22451,7 @@
     "statusNoTools": "Keine Tools",
     "connectAccount": "Verbinden",
     "notSignedIn": "Nicht angemeldet",
+    "perAgentKeyRings": "Jeder Agent hat einen eigenen Schlüsselbund",
     "credentialRejected": "Zugangsdaten abgelehnt: ersetzen",
     "deliveryEmailFailed": "{count, plural, one {Eine E-Mail ist {time} fehlgeschlagen} other {# E-Mails fehlgeschlagen, die letzte {time}}}",
     "deliveryMessageFailed": "{count, plural, one {Eine Nachricht ist {time} fehlgeschlagen} other {# Nachrichten fehlgeschlagen, die letzte {time}}}",
@@ -28214,5 +28215,17 @@
   "configureComposer": {
     "title": "Neuer Chat",
     "description": "Bearbeite die Anfrage und sende sie dann. Erst wenn du auf Senden drückst, wird etwas gesendet oder geändert."
+  },
+  "agentTiers": {
+    "primaryTitle": "Primär",
+    "primaryHint": "In der Seitenleiste und im Eingabefeld aller. Menschen sprechen mit ihnen.",
+    "primaryTooMany": "{count} primäre Agenten. Die Seitenleiste funktioniert am besten mit höchstens 7.",
+    "backgroundTitle": "Hintergrund",
+    "backgroundHint": "Trigger, Kanäle und andere Agenten starten diese. Suche im Eingabefeld oder öffne einen, um eine Sitzung zu starten.",
+    "modeDefault": "Hintergrund (kein Modus)",
+    "modeDefaultHelp": "Kein Modus bedeutet Hintergrund: nicht in der Seitenleiste. Wähle Primär, um ihn dort anzuzeigen.",
+    "modeHelpPrimary": "Menschen sprechen mit ihm: Er ist in der Seitenleiste und im Eingabefeld. Andere Agenten können ihn nicht aufrufen.",
+    "modeHelpBackground": "Trigger, Kanäle und andere Agenten starten ihn. Er bleibt außerhalb der Seitenleiste.",
+    "modeHelpSubagent": "Andere Agenten rufen ihn auf. Er erscheint nie in der Sitzungsauswahl."
   }
 }

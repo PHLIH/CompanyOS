@@ -4,6 +4,8 @@
   Keep detailed commands/output, design detail, RCAs and risk/rollback notes in linked
   PR comments or evidence. Do not weaken testing, safety or reviewer/merge gates.
   A PR into dev runs no CI. This repo is public: synthetic data only.
+  The title and body become the commit message on dev, public forever: no customer
+  data, security detail, infrastructure IDs, private links, business numbers or names.
   See .agents/skills/create-pr/SKILL.md.
 -->
 

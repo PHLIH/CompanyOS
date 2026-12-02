@@ -32,6 +32,39 @@ export function isSelectableAgent(agent: SelectableAgentFields): boolean {
 }
 
 /**
+ * Where an agent sits. `primary`: a person talks to it; it is in the sidebar
+ * and the composer's picker. `background`: triggers, channels and other agents
+ * start it (`mode: all`, or no mode). `subagent`: only other agents call it.
+ */
+export type AgentTier = 'primary' | 'background' | 'subagent';
+
+/**
+ * The tier of an agent, from its declared `mode` alone. An agent is primary
+ * only when it declares `mode: primary`: a project that adds agents does not
+ * crowd the sidebar until a person promotes one.
+ */
+export function agentTier(agent: { mode?: string | null }): AgentTier {
+  const mode = agent.mode?.trim().toLowerCase();
+  if (mode === 'primary') return 'primary';
+  if (mode === 'subagent') return 'subagent';
+  return 'background';
+}
+
+/**
+ * The agents a person talks to: selectable (`isSelectableAgent`) and primary,
+ * in the order given. `include` names background agents to keep anyway: the
+ * project default, or the agent a session already runs. It never brings back
+ * an agent `isSelectableAgent` refuses.
+ */
+export function primaryAgents<T extends SelectableAgentFields>(
+  agents: readonly T[],
+  options?: { include?: ReadonlyArray<string | null | undefined> },
+): T[] {
+  const include = new Set(options?.include?.filter((name): name is string => !!name));
+  return agents.filter((agent) => isSelectableAgent(agent) && (agentTier(agent) === 'primary' || include.has(agent.name)));
+}
+
+/**
  * The agents a user can pick for a project, from the Kortix project config
  * (`GET /projects/:id/detail` → `config`), with the project default first.
  *

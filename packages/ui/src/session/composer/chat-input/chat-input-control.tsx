@@ -217,7 +217,7 @@ export function ChatInputControl({
   const tHardcodedUi = useTranslations('hardcodedUi');
   const tPooled = useTranslations('pooledSecrets');
   const overrides = useChatInputOverrides();
-  const { primaryAgents, label } = useComposerAgentChoices(agents);
+  const { primaryAgents, label } = useComposerAgentChoices(agents, selectedAgent);
   const baseId = useId();
 
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);

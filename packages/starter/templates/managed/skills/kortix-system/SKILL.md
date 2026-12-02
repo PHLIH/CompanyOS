@@ -213,7 +213,7 @@ environments: { ops: { image: python:3.12-slim, network: { allow: [pypi.org] }, 
 agents:
   kortix:
     description: Front-door agent.
-    mode: primary                         # primary | subagent | all
+    mode: primary                         # primary (sidebar) | all (background, the default) | subagent
     prompt_file: agents/kortix.md         # or prompt: "…"
     permission: { bash: { "git push --force *": ask, "*": allow } }
     tools: "*"                            # "*" is every name; `all` is the same
@@ -242,6 +242,16 @@ triggers:
   `{ exclude: [names] }`: every one but those.
 - A grant is `all`, `none` or a list of registered names. `subagents` names
   declared agents with `mode: subagent` or `all`.
+- Tiers: `mode: primary` puts an agent in every person's sidebar and composer;
+  `all` or no mode is background (triggers, channels and agents start it);
+  `subagent` runs only when an agent calls it. Keep 7 or fewer primary
+  (`kortix validate` warns past that).
+- Before you add an agent, take the first that fits: a better way to do a
+  job is a skill; the same job on a clock or an event is a trigger on an
+  existing agent; part of an agent's job is a subagent of it; only work that
+  needs its own connectors, secrets, model or permissions is a new agent, in
+  the background tier. Set `primary` only when the person says they will
+  talk to it directly.
 - `tools`: set it on every agent: `all`, `none`, a list, or `{ exclude:
   [names] }`. Omitted, the agent gets every tool and `kortix validate` warns.
   A `tools:` registry entry with a Kortix tool's name replaces that tool.

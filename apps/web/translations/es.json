@@ -1985,7 +1985,7 @@
       "off": "Desactivado",
       "noMessages": "Aún no hay mensajes",
       "newAgent": "Nuevo agente",
-      "newAgentPrompt": "Quiero un nuevo agente. Pregúntame de qué debe encargarse y cómo sabremos que ha terminado. Luego propónmelo y, cuando diga que sí, añádelo a kortix.yaml como agente con todas las apps del espacio de trabajo (connectors: all)."
+      "newAgentPrompt": "Quiero un nuevo agente. Pregúntame de qué debe encargarse y cómo sabremos que ha terminado. Luego propónmelo y, cuando diga que sí, añádelo a kortix.yaml como agente con todas las apps del espacio de trabajo (connectors: all). Ponle mode: primary para que aparezca en la barra lateral."
     }
   },
   "dashboard": {
@@ -22451,6 +22451,7 @@
     "statusNoTools": "Sin herramientas",
     "connectAccount": "Conectar",
     "notSignedIn": "Sin iniciar sesión",
+    "perAgentKeyRings": "Cada agente tiene su propio llavero de claves",
     "credentialRejected": "Credencial rechazada: reemplázala",
     "deliveryEmailFailed": "{count, plural, one {Un correo falló {time}} other {# correos fallaron, el último {time}}}",
     "deliveryMessageFailed": "{count, plural, one {Un mensaje falló {time}} other {# mensajes fallaron, el último {time}}}",
@@ -28214,5 +28215,17 @@
   "configureComposer": {
     "title": "Nuevo chat",
     "description": "Edita la solicitud y luego envíala. No se envía ni cambia nada hasta que pulses Enviar."
+  },
+  "agentTiers": {
+    "primaryTitle": "Principal",
+    "primaryHint": "En la barra lateral y el compositor de todos. Las personas hablan con ellos.",
+    "primaryTooMany": "{count} agentes principales. La barra lateral funciona mejor con 7 o menos.",
+    "backgroundTitle": "En segundo plano",
+    "backgroundHint": "Los disparadores, los canales y otros agentes los inician. Busca en el compositor, o abre uno, para iniciar una sesión.",
+    "modeDefault": "En segundo plano (sin modo)",
+    "modeDefaultHelp": "Sin modo significa en segundo plano: fuera de la barra lateral. Elige Principal para mostrarlo allí.",
+    "modeHelpPrimary": "Las personas hablan con él: está en la barra lateral y en el compositor. Otros agentes no pueden llamarlo.",
+    "modeHelpBackground": "Los disparadores, los canales y otros agentes lo inician. Queda fuera de la barra lateral.",
+    "modeHelpSubagent": "Otros agentes lo llaman. Nunca aparece en el selector de sesiones."
   }
 }

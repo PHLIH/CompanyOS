@@ -48,8 +48,9 @@ reviewable and self-hostable.
 
 - **It is code you own.** Agents, skills, memory and triggers are a Git
   repository. Nothing is a black box.
-- **A workforce, not one assistant.** Specialist agents run in parallel and
-  share one company memory.
+- **A team, not one assistant.** A few primary agents you talk to hand work
+  to background agents and subagents that run in parallel and share one
+  company memory.
 - **Real output.** Agents run on real computers, return finished files and
   deployed sites, and act in connected tools.
 - **Reviewed improvement.** Every lasting change to the workspace is a change

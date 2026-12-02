@@ -17,7 +17,8 @@ import type { FeatureFlagKey } from '../../feature-flags/registry';
 import { bearerToken } from '../../shared/bearer-token';
 import { logger } from '../../lib/logger';
 import { kortixAgentTools, toolListing } from './catalog';
-import { kortixAgentServiceForUrl, type KortixAgentService } from './host';
+import { callerRing, UnknownCaller } from './caller';
+import { KORTIX_CALLER_SESSION_HEADER, KORTIX_CALLER_USER_HEADER, kortixAgentServiceForUrl, type KortixAgentService } from './host';
 import { type AccountState, decodeAccountState, InvalidAccountToken, updateAccountState } from './state';
 import { type AgentTool, ToolInputError } from './tool';
 
@@ -67,13 +68,21 @@ export function setKortixAgentClockForTests(fn: (() => number) | null, wait?: (m
   sleep = wait ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 }
 
-async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountState): Promise<Answer> {
+async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountState, caller: { sessionId: string | null; userId: string | null }): Promise<Answer> {
   const name = rpc.params.name;
   if (typeof name !== 'string') return rpcError(rpc.id, -32602, 'Invalid params: name must be a tool name');
   const tool = kortixAgentTools(service).find((t) => t.name === name) as AgentTool<Record<string, unknown>> | undefined;
   if (!tool) return rpcError(rpc.id, -32602, `Unknown tool: ${name}. tools/list names the ${SERVICE_TITLES[service]} tools.`);
   if (!(await flagEnabled(state.projectId, SERVICE_FLAGS[service]))) {
     return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: toolError(featureDisabledBody(SERVICE_FLAGS[service]).error) } };
+  }
+  // Every call works in its caller's own ring (./caller.ts): one agent never sees another's keys.
+  let ring;
+  try {
+    ring = await callerRing({ projectId: state.projectId, ...caller });
+  } catch (error) {
+    if (error instanceof UnknownCaller) return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: toolError(error.message) } };
+    throw error;
   }
   const args = rpc.params.arguments && typeof rpc.params.arguments === 'object' ? (rpc.params.arguments as Record<string, unknown>) : {};
   let current = state;
@@ -85,6 +94,7 @@ async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountSta
     },
     now: () => clock(),
     sleep: (ms: number) => sleep(ms),
+    ring,
   };
   try {
     const output = await tool.run(args, ctx);
@@ -148,7 +158,10 @@ async function answer(service: KortixAgentService, request: Request): Promise<An
     case 'tools/list':
       return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: { tools: kortixAgentTools(service).map(toolListing) } } };
     case 'tools/call':
-      return callTool(service, rpc, state);
+      return callTool(service, rpc, state, {
+        sessionId: request.headers.get(KORTIX_CALLER_SESSION_HEADER) || null,
+        userId: request.headers.get(KORTIX_CALLER_USER_HEADER) || null,
+      });
     default:
       return rpcError(rpc.id, -32601, `Method not found: ${rpc.method}`);
   }

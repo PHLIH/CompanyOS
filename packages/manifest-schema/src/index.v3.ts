@@ -489,11 +489,33 @@ export function validateManifestBody(parsed: Record<string, unknown>, issues: Ma
     environments: declaredEnvironments(parsed),
   };
   const agents = validateAgentsV3(parsed.agents, 'agents', registry, issues);
+  warnOnManyPrimaryAgents(parsed.agents, 'agents', issues);
   validateBuiltinAgentsV3(parsed.builtin_agents, 'builtin_agents', agents, issues);
   validateDefaultAgentV3(parsed.default_agent, 'default_agent', agents, myKortixDeclaredOn(parsed.builtin_agents), issues);
   validateTriggerAgentRefsV2(parsed.triggers, 'triggers', [...agents.keys()], issues);
   validateAgentPolicySetRefs(parsed.agents, parsed.connectors, 'agents', issues);
   validateEvals(parsed.evals, 'evals', issues, [...agents.keys()]);
+}
+
+/** The sidebar holds this many primary agents well (`agentTier` in @kortix/sdk). */
+const PRIMARY_AGENT_LIMIT = 7;
+
+/**
+ * Warn past {@link PRIMARY_AGENT_LIMIT} enabled `mode: primary` agents: each one
+ * is a row in every person's sidebar. A warning, never an error: the manifest
+ * still runs.
+ */
+function warnOnManyPrimaryAgents(node: unknown, path: string, issues: ManifestIssue[]): void {
+  if (!isTable(node)) return;
+  const primary = Object.values(node).filter(
+    (block) => isTable(block) && block.mode === 'primary' && block.enabled !== false,
+  ).length;
+  if (primary <= PRIMARY_AGENT_LIMIT) return;
+  issues.push({
+    path,
+    message: `${primary} agents are mode: primary, and each one is a row in every person's sidebar. Keep ${PRIMARY_AGENT_LIMIT} or fewer: set mode: all on the agents triggers, channels or other agents start.`,
+    severity: 'warning',
+  });
 }
 
 /**

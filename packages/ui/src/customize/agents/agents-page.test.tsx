@@ -93,12 +93,14 @@ describe('AgentsPage role badge', () => {
     ]);
     expect(markup).toContain('>Primary</span>');
     expect(markup).toContain('>Subagent</span>');
-    expect(markup).toContain('>All</span>');
+    expect(markup).toContain('>Background</span>');
   });
 
-  test('an undeclared mode reads as primary — the runtime\'s own assumption', () => {
+  // 2026-12-02: no mode is the Background tier, the validator's own reading (`all`).
+  test('an undeclared mode reads as background', () => {
     const markup = render([agentWithMode('undeclared')]);
-    expect(markup).toContain('>Primary</span>');
+    expect(markup).toContain('>Background</span>');
+    expect(markup).not.toContain('>Primary</span>');
     expect(markup).not.toContain('>Subagent</span>');
   });
 });

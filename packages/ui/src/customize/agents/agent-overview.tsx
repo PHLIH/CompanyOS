@@ -59,7 +59,7 @@ import {
 import { StatusDot } from '../../primitives/status';
 import { SettingsSectionHeader } from '../../primitives/settings-section-header';
 import { Switch } from '../../primitives/switch';
-import { agentPromotes, AGENT_MODE_LABEL, AGENT_MODES } from '../sections/view/agent-editor-catalog';
+import { agentPromotes, AGENT_MODE_HELP_KEY, AGENT_MODE_LABEL, AGENT_MODES } from '../sections/view/agent-editor-catalog';
 import { EditorSection, EditorSectionStyleProvider, SettingRow } from '../sections/view/agent-editor-primitives';
 import {
   type AgentConfigSectionKey,
@@ -414,6 +414,7 @@ function OverviewSettings({
   projectId?: string;
 }) {
   const t = useI18nTranslations('agentEditor.tabs');
+  const tTier = useI18nTranslations('agentTiers');
   const behavior = block.behavior ?? {};
   const enabled = block.enabled !== false;
   const shown = !behavior.hidden;
@@ -424,7 +425,7 @@ function OverviewSettings({
   const [addingSpace, setAddingSpace] = useState(false);
   const spaces = config.spaces ?? [];
   const spaceNames = new Set(spaces.map((s) => s.name));
-  const modeLabel = behavior.mode ? AGENT_MODE_LABEL[behavior.mode] : t('modeDefault');
+  const modeLabel = behavior.mode ? AGENT_MODE_LABEL[behavior.mode] : tTier('modeDefault');
   const face = colorFace(behavior.color, t);
   const value = (text: string) => <p className="text-foreground text-sm sm:text-right">{text}</p>;
   return (
@@ -442,7 +443,7 @@ function OverviewSettings({
             )}
           </div>
         </SettingRow>
-        <SettingRow label={t('whoStarts')}>
+        <SettingRow label={t('whoStarts')} help={behavior.mode ? tTier(AGENT_MODE_HELP_KEY[behavior.mode]) : tTier('modeDefaultHelp')}>
           {editor ? (
             <Select
               value={behavior.mode ?? INHERIT}
@@ -458,7 +459,7 @@ function OverviewSettings({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={INHERIT}>{t('modeDefault')}</SelectItem>
+                <SelectItem value={INHERIT}>{tTier('modeDefault')}</SelectItem>
                 {AGENT_MODES.map((mode) => (
                   <SelectItem key={mode} value={mode}>
                     {AGENT_MODE_LABEL[mode]}

@@ -503,3 +503,26 @@ describe('agents.<name>.title', () => {
     expect(errorPaths(titled('[a, b]'))).toContain('agents.assistant.title');
   });
 });
+
+describe('primary agent count', () => {
+  const manifest = (primary: number, extra = '') =>
+    `agents:\n${Array.from({ length: primary }, (_, i) => `  a${i}:\n    mode: primary\n    prompt: hi\n    tools: "*"\n`).join('')}${extra}`;
+  const tierWarnings = (yaml: string) =>
+    validateManifest(yaml).issues.filter((i: ManifestIssue) => i.path === 'agents' && i.severity === 'warning');
+
+  test('7 primary agents pass quietly', () => {
+    expect(tierWarnings(manifest(7))).toEqual([]);
+  });
+
+  test('8 primary agents warn once on agents, naming the count and the fix', () => {
+    const warnings = tierWarnings(manifest(8));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]!.message).toContain('8 agents');
+    expect(warnings[0]!.message).toContain('mode: all');
+  });
+
+  test('a disabled primary agent and a background agent do not count', () => {
+    const extra = '  off:\n    mode: primary\n    enabled: false\n    prompt: hi\n    tools: "*"\n  loop:\n    prompt: hi\n    tools: "*"\n';
+    expect(tierWarnings(manifest(7, extra))).toEqual([]);
+  });
+});

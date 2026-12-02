@@ -1985,7 +1985,7 @@
       "off": "已关闭",
       "noMessages": "暂无消息",
       "newAgent": "新建智能体",
-      "newAgentPrompt": "我想要一个新的智能体。先问我它应该负责什么，以及我们如何判断它已完成。然后提出方案，在我同意后，把它作为拥有工作区所有应用（connectors: all）的智能体添加到 kortix.yaml。"
+      "newAgentPrompt": "我想要一个新的智能体。先问我它应该负责什么，以及我们如何判断它已完成。然后提出方案，在我同意后，把它作为拥有工作区所有应用（connectors: all）的智能体添加到 kortix.yaml。请设为 mode: primary，使它出现在侧边栏中。"
     }
   },
   "dashboard": {
@@ -22451,6 +22451,7 @@
     "statusNoTools": "无工具",
     "connectAccount": "连接",
     "notSignedIn": "未登录",
+    "perAgentKeyRings": "每个智能体都有自己的密钥环",
     "credentialRejected": "凭据被拒绝：请替换",
     "deliveryEmailFailed": "{count, plural, other {# 封邮件失败，最近一次在{time}}}",
     "deliveryMessageFailed": "{count, plural, other {# 条消息失败，最近一次在{time}}}",
@@ -28214,5 +28215,17 @@
   "configureComposer": {
     "title": "新对话",
     "description": "先编辑请求，再发送。在你点击发送之前，不会发送或更改任何内容。"
+  },
+  "agentTiers": {
+    "primaryTitle": "主要",
+    "primaryHint": "出现在每个人的侧边栏和输入框中。人们与它们对话。",
+    "primaryTooMany": "{count} 个主要智能体。侧边栏最多 7 个时效果最好。",
+    "backgroundTitle": "后台",
+    "backgroundHint": "由触发器、频道和其他智能体启动。在输入框中搜索，或打开一个，即可开始会话。",
+    "modeDefault": "后台（无模式）",
+    "modeDefaultHelp": "无模式即后台：不在侧边栏中。选择主要即可显示在那里。",
+    "modeHelpPrimary": "人们与它对话：它在侧边栏和输入框中。其他智能体不能调用它。",
+    "modeHelpBackground": "由触发器、频道和其他智能体启动。它不在侧边栏中。",
+    "modeHelpSubagent": "由其他智能体调用。它不会出现在会话选择器中。"
   }
 }

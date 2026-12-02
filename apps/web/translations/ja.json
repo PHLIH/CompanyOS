@@ -1985,7 +1985,7 @@
       "off": "オフ",
       "noMessages": "まだメッセージはありません",
       "newAgent": "新しいエージェント",
-      "newAgentPrompt": "新しいエージェントがほしいです。何を担当させるか、どうなれば完了と判断するかを私に聞いてください。それから提案し、私が承認したら、ワークスペースのすべてのアプリ（connectors: all）を持つエージェントとして kortix.yaml に追加してください。"
+      "newAgentPrompt": "新しいエージェントがほしいです。何を担当させるか、どうなれば完了と判断するかを私に聞いてください。それから提案し、私が承認したら、ワークスペースのすべてのアプリ（connectors: all）を持つエージェントとして kortix.yaml に追加してください。サイドバーに表示されるよう、mode: primary にしてください。"
     }
   },
   "dashboard": {
@@ -22451,6 +22451,7 @@
     "statusNoTools": "ツールなし",
     "connectAccount": "接続",
     "notSignedIn": "未サインイン",
+    "perAgentKeyRings": "エージェントごとに専用のキーリング",
     "credentialRejected": "認証情報が拒否されました: 置き換えてください",
     "deliveryEmailFailed": "{count, plural, other {# 件のメールが失敗しました（最後は{time}）}}",
     "deliveryMessageFailed": "{count, plural, other {# 件のメッセージが失敗しました（最後は{time}）}}",
@@ -28214,5 +28215,17 @@
   "configureComposer": {
     "title": "新しいチャット",
     "description": "依頼を編集してから送信してください。送信を押すまで、何も送信も変更もされません。"
+  },
+  "agentTiers": {
+    "primaryTitle": "プライマリ",
+    "primaryHint": "全員のサイドバーとコンポーザーに表示されます。人が話しかけるエージェントです。",
+    "primaryTooMany": "プライマリエージェントが{count}個あります。サイドバーは7個以下が最適です。",
+    "backgroundTitle": "バックグラウンド",
+    "backgroundHint": "トリガー、チャンネル、他のエージェントが起動します。セッションを始めるには、コンポーザーで検索するか、開いてください。",
+    "modeDefault": "バックグラウンド（モードなし）",
+    "modeDefaultHelp": "モードなしはバックグラウンドです。サイドバーには表示されません。表示するにはプライマリを選んでください。",
+    "modeHelpPrimary": "人が話しかけます。サイドバーとコンポーザーに表示されます。他のエージェントからは呼び出せません。",
+    "modeHelpBackground": "トリガー、チャンネル、他のエージェントが起動します。サイドバーには表示されません。",
+    "modeHelpSubagent": "他のエージェントが呼び出します。セッションの選択肢には表示されません。"
   }
 }

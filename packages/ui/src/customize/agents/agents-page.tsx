@@ -30,9 +30,10 @@ import {
   updateProjectDefaultAgent,
 } from '@kortix/sdk';
 import { contract, qk, useProjectAccountId } from '@kortix/sdk/react';
+import { agentTier, type AgentTier } from '@kortix/sdk';
 import { MagnifyingGlassIcon, PlusIcon } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { useTranslations as useI18nTranslations } from '../../i18n';
 import { useSlashFocus } from '../../internal/hooks';
@@ -66,7 +67,7 @@ import { ALL_SPACES, CatalogSpaceTabs } from '../shared/catalog/catalog-space-ta
 import { toArray } from '../shared/utils';
 import { AgentAccessText } from './agent-access-text';
 import { AgentCoverCard } from './agent-cover-card';
-import { agentInMode, filterAgents } from './agent-filter';
+import { filterAgents } from './agent-filter';
 import { CapabilityPageShell } from '../shared/capability-page-shell';
 import { CreateAgentModal } from './create-agent-modal';
 
@@ -76,6 +77,7 @@ export function AgentsPage({ projectId }: { projectId: string }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
   const t = useI18nTranslations('agentEditor.tabs');
   const tPage = useI18nTranslations('agentEditor.page');
+  const tTier = useI18nTranslations('agentTiers');
   const accountId = useProjectAccountId(projectId);
   const canWrite = useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_AGENT_WRITE, { accountId }).allowed === true;
   const canReadTriggers =
@@ -141,7 +143,7 @@ export function AgentsPage({ projectId }: { projectId: string }) {
   }, [grantsQuery.data]);
 
   const agents = useMemo(() => toArray(config?.agents), [config]);
-  const filtered = useMemo(() => filterAgents(agents, { mode: null, query }), [agents, query]);
+  const filtered = useMemo(() => filterAgents(agents, { query }), [agents, query]);
   const defaultAgent = config?.default_agent ?? null;
   // The agents a person starts first (the default leading), subagents after.
   const work = useMemo(
@@ -150,7 +152,7 @@ export function AgentsPage({ projectId }: { projectId: string }) {
         .filter((agent) => !agent.platform)
         .sort(
           (a, b) =>
-            Number(agentInMode(b, 'primary')) - Number(agentInMode(a, 'primary')) ||
+            TIER_ORDER[agentTier(a)] - TIER_ORDER[agentTier(b)] ||
             Number(b.name === defaultAgent) - Number(a.name === defaultAgent) ||
             agentDisplayName(a.name, a.title).localeCompare(agentDisplayName(b.name, b.title)),
         ),
@@ -163,11 +165,12 @@ export function AgentsPage({ projectId }: { projectId: string }) {
   const spaceFilter = activeSpace ?? ALL_SPACES;
   const shown = spaceFilter === ALL_SPACES ? work : (groups.find((g) => g.name === spaceFilter)?.items ?? work);
 
-  // Agents first, subagents second (Marko, 2026-10-17): the agents a person
-  // starts get the cover cards, the default first; the ones other agents call
-  // sit in their own section. `all` is usable both ways and stays with the first.
-  const primaryAgents = shown.filter((agent) => agentInMode(agent, 'primary'));
-  const subagents = shown.filter((agent) => !agentInMode(agent, 'primary'));
+  // Three tiers (2026-12-02): primary agents people talk to get the cover
+  // cards, the default first; background agents that triggers, channels and
+  // other agents start come next; subagents last.
+  const primaryAgents = shown.filter((agent) => agentTier(agent) === 'primary');
+  const backgroundAgents = shown.filter((agent) => agentTier(agent) === 'background');
+  const subagents = shown.filter((agent) => agentTier(agent) === 'subagent');
   const card = (agent: Agent, cover?: string) => (
     <AgentCoverCard
       key={agent.name}
@@ -217,27 +220,29 @@ export function AgentsPage({ projectId }: { projectId: string }) {
     return (
       <div className="space-y-8">
         {work.length > 0 ? (
-          <section className="space-y-3">
+          <section className="space-y-8">
             {groups.length > 0 ? (
               <CatalogSpaceTabs groups={groups} value={spaceFilter} onValueChange={(v) => setActiveSpace(v === ALL_SPACES ? null : v)} />
             ) : null}
-            {primaryAgents.length > 0 ? (
-              <div className={GRID_CLASSNAME}>
-                {primaryAgents.map((agent) => card(agent, agent.name === defaultAgent ? tPage('default') : undefined))}
-              </div>
-            ) : null}
-            {subagents.length > 0 ? (
-              <section aria-labelledby="subagents-heading" className={cn('space-y-2', primaryAgents.length > 0 && 'pt-5')}>
-                <div>
-                  <h2 id="subagents-heading" className="text-foreground text-sm font-medium">
-                    {tI18nComplete.raw('agentsListSubagentsTitle')}{' '}
-                    <span className="text-muted-foreground font-normal tabular-nums">{subagents.length}</span>
-                  </h2>
-                  <p className="text-muted-foreground mt-1 text-xs">{tI18nComplete.raw('agentsListSubagentsHint')}</p>
-                </div>
-                <div className={GRID_CLASSNAME}>{subagents.map((agent) => card(agent))}</div>
-              </section>
-            ) : null}
+            <TierSection
+              id="primary-agents-heading"
+              title={tTier('primaryTitle')}
+              hint={primaryAgents.length > PRIMARY_AGENT_LIMIT ? tTier('primaryTooMany', { count: primaryAgents.length }) : tTier('primaryHint')}
+              count={primaryAgents.length}
+            >
+              {primaryAgents.map((agent) => card(agent, agent.name === defaultAgent ? tPage('default') : undefined))}
+            </TierSection>
+            <TierSection id="background-agents-heading" title={tTier('backgroundTitle')} hint={tTier('backgroundHint')} count={backgroundAgents.length}>
+              {backgroundAgents.map((agent) => card(agent, agent.name === defaultAgent ? tPage('default') : undefined))}
+            </TierSection>
+            <TierSection
+              id="subagents-heading"
+              title={tI18nComplete.raw('agentsListSubagentsTitle')}
+              hint={tI18nComplete.raw('agentsListSubagentsHint')}
+              count={subagents.length}
+            >
+              {subagents.map((agent) => card(agent))}
+            </TierSection>
           </section>
         ) : null}
       </div>
@@ -285,6 +290,28 @@ export function AgentsPage({ projectId }: { projectId: string }) {
   );
 }
 
+const TIER_ORDER: Record<AgentTier, number> = { primary: 0, background: 1, subagent: 2 };
+const TIER_MODE = { primary: 'primary', background: 'all', subagent: 'subagent' } as const satisfies Record<AgentTier, (typeof AGENT_MODES)[number]>;
+
+/** The sidebar holds this many primary agents well; past it the Primary hint says so. `kortix validate` warns at the same count. */
+const PRIMARY_AGENT_LIMIT = 7;
+
+/** One tier: a heading with its count and one line, then the cards. Renders nothing when the tier is empty. */
+function TierSection({ id, title, hint, count, children }: { id: string; title: string; hint: string; count: number; children: ReactNode }) {
+  if (count === 0) return null;
+  return (
+    <section aria-labelledby={id} className="space-y-2">
+      <div>
+        <h2 id={id} className="text-foreground text-sm font-medium">
+          {title} <span className="text-muted-foreground font-normal tabular-nums">{count}</span>
+        </h2>
+        <p className="text-muted-foreground mt-1 text-xs">{hint}</p>
+      </div>
+      <div className={GRID_CLASSNAME}>{children}</div>
+    </section>
+  );
+}
+
 /**
  * The card's facts line: what the configuration grants (KRTX-3025), in the
  * one grant vocabulary (All, None or a count, `AgentAccessText`), then the
@@ -328,10 +355,8 @@ function AgentCardFacts({
  */
 function AgentCardBadges({ agent }: { agent: Agent }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
-  const declared = agent.mode?.toLowerCase();
-  const role = declared && (AGENT_MODES as readonly string[]).includes(declared)
-    ? (declared as (typeof AGENT_MODES)[number])
-    : 'primary';
+  // The tier's label; `all` and no mode are both Background.
+  const role = TIER_MODE[agentTier(agent)];
   return (
     <>
       <Badge variant="muted" size="xs">
@@ -364,7 +389,7 @@ function DefaultAgentSelector({
   const queryClient = useQueryClient();
   // A subagent cannot start a chat, so it is not offered as the default.
   const availableAgents = toArray(config.agents).filter(
-    (agent) => agent.enabled !== false && agentInMode(agent, 'primary'),
+    (agent) => agent.enabled !== false && agentTier(agent) !== 'subagent',
   );
   const current = config.default_agent;
   const mutation = useMutation({

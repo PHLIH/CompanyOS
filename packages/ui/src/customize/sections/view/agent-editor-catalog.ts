@@ -11,21 +11,24 @@ export const AGENT_MODES = ['primary', 'subagent', 'all'] as const;
 export const AGENT_MODE_LABEL: Record<(typeof AGENT_MODES)[number], string> = {
   primary: 'Primary',
   subagent: 'Subagent',
-  all: 'All',
+  // `mode: all` is the Background tier (`agentTier` in @kortix/sdk): triggers, channels and agents start it.
+  all: 'Background',
 };
 export const AGENT_MODE_HELP: Record<(typeof AGENT_MODES)[number], string> = {
-  primary: 'People pick it to start a session. Other agents cannot call it.',
+  primary: 'People talk to it: it is in the sidebar and the composer. Other agents cannot call it.',
   subagent: 'Other agents call it. It never shows in the session picker.',
-  all: 'People can start it, and other agents can call it.',
+  all: 'Triggers, channels and other agents start it. It stays out of the sidebar.',
 };
+
+/** The `agentTiers` catalog key of the translated help line, per declared mode. */
+export const AGENT_MODE_HELP_KEY = { primary: 'modeHelpPrimary', all: 'modeHelpBackground', subagent: 'modeHelpSubagent' } as const;
 
 /**
  * Whether a "Who can start it" change from `current` to `next` promotes the
  * agent out of subagent — and must also clear "Show in pickers" (KRTX-4810).
  * An agent created by My Kortix is a subagent hidden from the pickers; if
  * promoting it left `hidden` set, the pickers would never list it and the
- * promotion would look broken. `next` undefined is the workspace default,
- * which reads as primary.
+ * promotion would look broken. `next` undefined is no mode, the Background tier.
  */
 export function agentPromotes(current: string | undefined, next: string | undefined): boolean {
   return current === 'subagent' && next !== 'subagent';

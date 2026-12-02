@@ -3717,7 +3717,7 @@
               "all"
             ],
             "default": "all",
-            "description": "`primary`: people and triggers run it; no agent starts it. `subagent`: only another agent starts it; agent pickers hide it. `all`: both."
+            "description": "The agent's tier. `primary`: a person talks to it; it is in every person's sidebar and composer, people and triggers run it, and no agent starts it. `all` (Background): triggers, channels and other agents start it; it stays out of the sidebar, and a person starts it from Customize › Agents or by searching the composer. `subagent`: only another agent starts it; agent pickers hide it. `kortix validate` warns past 7 enabled `primary` agents."
           },
           "variant": {
             "type": "string",

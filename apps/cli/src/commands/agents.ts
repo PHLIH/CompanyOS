@@ -188,13 +188,14 @@ function renderAgent(
   const pin = pins[agent.name];
   const model = agentModel(agent, pin);
   const modelText = model ? `${C.cyan}${model}${C.reset}` : `${C.dim}model default${C.reset}`;
-  // The web Agents card's badges: the default-agent star, the mode (omitted
-  // for the implicit primary) and disabled.
+  // The web Agents card's badges: the default-agent star, the tier and
+  // disabled. The tier is the web's: primary, background (mode all or no
+  // mode), subagent (agentTier in @kortix/sdk).
   const markers: string[] = [];
   if (agent.name === defaultAgent) markers.push('default agent');
   if (pin) markers.push('pin');
-  const mode = agent.mode?.toLowerCase();
-  if (mode && mode !== 'primary') markers.push(mode);
+  const mode = agent.mode?.trim().toLowerCase();
+  markers.push(mode === 'primary' ? 'primary' : mode === 'subagent' ? 'subagent' : 'background');
   if (agent.enabled === false) markers.push('disabled');
   const tail = markers.length > 0 ? ` ${C.dim}· ${markers.join(' · ')}${C.reset}` : '';
   // A built-in agent has no file: say what it is instead of a path.

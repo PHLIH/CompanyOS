@@ -14,7 +14,10 @@ import { projectsView, updateProjectRowsReturning } from '../../workspaces/rows'
 
 /**
  * The agent directory of a project, in manifest order, My Kortix first when the
- * project runs it. A `mode: subagent` agent is not listed: a person cannot message it.
+ * project runs it. Listed: the primary agents (`mode: primary`) and the project
+ * default. A background agent (`mode: all`, or no mode) runs from triggers,
+ * channels and other agents and stays out of the sidebar; a subagent cannot be
+ * messaged at all.
  * An agent that cannot start (`enabled: false` or a block with an error) is
  * listed with status `off`, so the sidebar can say why it does not answer.
  *
@@ -37,6 +40,7 @@ export function agentDirectoryFromAgents(loaded: LoadedAgents, dmByAgent: Readon
   }
   for (const spec of loaded.specs) {
     if (spec.subagent) continue;
+    if (!spec.primary && spec.name !== defaultAgent) continue;
     if (spec.name === MY_KORTIX_AGENT_NAME) continue;
     entries.push({
       name: spec.name,
