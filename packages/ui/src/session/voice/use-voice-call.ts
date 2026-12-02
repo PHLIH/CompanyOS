@@ -1,9 +1,9 @@
 'use client';
 
 import { getAuthToken, getSandboxUrlForExternalId, probePreviewPort } from '@kortix/sdk';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 
-import { CallAudio } from './call-audio';
+import { CallAudio, type VoiceSpectrum } from './call-audio';
 import { canShareScreen, sampleScreen, SCREEN_MEDIA, type ScreenSampler } from './screen-share';
 import {
   AUDIBLE_RMS,
@@ -22,7 +22,8 @@ import { VOICE_PORT, voiceCallSocketUrl, voiceRelayHealthUrl } from './voice-cal
 /** The relay asks for a fresh screen frame at most this often (`{type:'snap'}`). */
 const SNAP_GAP_MS = 700;
 
-interface RelayMessage {
+/** A JSON message from the box's voice relay (packages/voice README, "The call, from the browser"). */
+export interface VoiceRelayMessage {
   type?: string;
   on?: boolean;
   role?: string;
@@ -30,6 +31,34 @@ interface RelayMessage {
   text?: string;
   inRate?: number;
   outRate?: number;
+  /** `event` messages: what happened. `tool` messages: which tool runs. */
+  kind?: string;
+  name?: string;
+  /** `event` messages of kind `tone`: the delivery the relay chose for the reply ("warmly", "playfully"). */
+  tone?: string;
+}
+type RelayMessage = VoiceRelayMessage;
+
+export interface VoiceCallOptions {
+  /** Every relay message as it arrives, after the call has handled it: a host can react to turns, tools and events. */
+  onMessage?: (message: VoiceRelayMessage) => void;
+  /** Set every frame while the voice plays: its output level (RMS of the last 512 samples); 0 when there is no audio. */
+  levelRef?: RefObject<number>;
+  /** Set on every microphone frame sent: the caller's level (RMS, 0–1); 0 while muted or without audio. */
+  micLevelRef?: RefObject<number>;
+  /** Set while the call runs: reads the voice's spectrum now (for lip sync), or null before the speaker starts. */
+  spectrumRef?: RefObject<(() => VoiceSpectrum | null) | null>;
+}
+
+export type { VoiceSpectrum };
+
+/** RMS of one PCM16 frame, 0–1. */
+function pcmLevel(pcm: ArrayBuffer): number {
+  const samples = new Int16Array(pcm);
+  if (!samples.length) return 0;
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+  return Math.sqrt(sum / samples.length) / 32768;
 }
 
 /** What the share and mute controls reach of the call the effect runs. */
@@ -43,7 +72,7 @@ interface LiveCall {
  * id), for as long as the caller is mounted. It dials the box's relay, plays the voice, sends the microphone and a
  * shared screen, redials a live call that drops, and releases everything on unmount and when the tab closes.
  */
-export function useVoiceCall(sessionId: string, sandboxId: string) {
+export function useVoiceCall(sessionId: string, sandboxId: string, options: VoiceCallOptions = {}) {
   const [state, setState] = useState<CallState>(INITIAL_CALL);
   const [muted, setMuted] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -51,6 +80,11 @@ export function useVoiceCall(sessionId: string, sandboxId: string) {
   const mutedRef = useRef(false);
   const liveRef = useRef<LiveCall | null>(null);
   const shareRef = useRef<{ sampler: ScreenSampler; stop: (tell: boolean) => void } | null>(null);
+  // The latest options, read by the running call: a new callback each render must not redial.
+  const optionsRef = useRef(options);
+  useEffect(() => {
+    optionsRef.current = options;
+  });
 
   useEffect(() => {
     if (!sandboxId) return;
@@ -74,6 +108,8 @@ export function useVoiceCall(sessionId: string, sandboxId: string) {
       cancelAnimationFrame(frame);
       audio?.stop();
       audio = undefined;
+      if (optionsRef.current.levelRef) optionsRef.current.levelRef.current = 0;
+      if (optionsRef.current.micLevelRef) optionsRef.current.micLevelRef.current = 0;
     };
     const step = (event: CallEvent) => {
       current = reduceCall(current, event);
@@ -87,10 +123,14 @@ export function useVoiceCall(sessionId: string, sandboxId: string) {
       return current;
     };
     liveRef.current = { send, mute: (on) => audio?.mute(on) };
+    const { spectrumRef } = optionsRef.current;
+    if (spectrumRef) spectrumRef.current = () => audio?.voiceSpectrum() ?? null;
 
     const listen = (target: CallAudio) => {
       const now = performance.now();
-      if (target.voiceLevel() > AUDIBLE_RMS) heardAt = now;
+      const level = target.voiceLevel();
+      if (optionsRef.current.levelRef) optionsRef.current.levelRef.current = level;
+      if (level > AUDIBLE_RMS) heardAt = now;
       const speaking = now - heardAt < SPEAKING_HOLD_MS;
       if (speaking !== current.speaking) step({ type: 'speaking', on: speaking });
       frame = requestAnimationFrame(() => listen(target));
@@ -108,6 +148,8 @@ export function useVoiceCall(sessionId: string, sandboxId: string) {
           ...playback.current(),
           muted: () => mutedRef.current,
           onFrame: (pcm) => {
+            const { micLevelRef } = optionsRef.current;
+            if (micLevelRef) micLevelRef.current = mutedRef.current ? 0 : pcmLevel(pcm);
             if (socket?.readyState === WebSocket.OPEN) socket.send(pcm);
           },
         })
@@ -128,6 +170,11 @@ export function useVoiceCall(sessionId: string, sandboxId: string) {
       } catch {
         return;
       }
+      handle(message);
+      optionsRef.current.onMessage?.(message);
+    };
+
+    const handle = (message: RelayMessage) => {
       if (playback.handle(message)) return;
       switch (message.type) {
         case 'ready':
@@ -180,6 +227,7 @@ export function useVoiceCall(sessionId: string, sandboxId: string) {
       shareRef.current?.stop(false);
       socket?.close();
       liveRef.current = null;
+      if (spectrumRef) spectrumRef.current = null;
     };
     // Closing the tab (or leaving it for the back-forward cache) ends the call and its bar.
     const onPageHide = () => {
@@ -199,6 +247,7 @@ export function useVoiceCall(sessionId: string, sandboxId: string) {
     mutedRef.current = next;
     setMuted(next);
     liveRef.current?.mute(next);
+    if (next && optionsRef.current.micLevelRef) optionsRef.current.micLevelRef.current = 0;
   }, []);
 
   const toggleShare = useCallback(async () => {

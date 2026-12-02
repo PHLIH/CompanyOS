@@ -54,6 +54,12 @@ export interface CallAudioStart {
   onFrame: (pcm: ArrayBuffer) => void;
 }
 
+/** The voice's spectrum at one moment: dB per bin (−Infinity for none), `binHz` apart. Reused between reads. */
+export interface VoiceSpectrum {
+  db: Float32Array;
+  binHz: number;
+}
+
 /** One call's speaker and microphone. `stop` releases both, at any point of `start`. */
 export class CallAudio {
   private output?: AudioContext;
@@ -62,6 +68,8 @@ export class CallAudio {
   private speaker?: AudioWorkletNode;
   private gain?: GainNode;
   private analyser?: AnalyserNode;
+  private spectrumNode?: AnalyserNode;
+  private spectrum?: VoiceSpectrum;
   private pending: ArrayBuffer[] = [];
   private stopped = false;
   private readonly samples = new Float32Array(512);
@@ -77,6 +85,12 @@ export class CallAudio {
     analyser.fftSize = 512;
     speaker.connect(gain).connect(output.destination);
     gain.connect(analyser);
+    // A second tap for the spectrum (lip sync): about 23 Hz bins, unsmoothed, so a frame is that frame's sound.
+    const spectrumNode = output.createAnalyser();
+    spectrumNode.fftSize = output.sampleRate > 32_000 ? 2048 : 1024;
+    spectrumNode.smoothingTimeConstant = 0;
+    gain.connect(spectrumNode);
+    this.spectrumNode = spectrumNode;
     if (opts.held) {
       gain.gain.value = 0;
       speaker.port.postMessage('pause');
@@ -143,12 +157,23 @@ export class CallAudio {
     return Math.sqrt(sum / this.samples.length);
   }
 
+  /** The voice's spectrum now (after the call's gain: silent while held), or null before the speaker starts. */
+  voiceSpectrum(): VoiceSpectrum | null {
+    const node = this.spectrumNode;
+    if (!node) return null;
+    if (this.spectrum?.db.length !== node.frequencyBinCount) {
+      this.spectrum = { db: new Float32Array(node.frequencyBinCount), binHz: node.context.sampleRate / node.fftSize };
+    }
+    node.getFloatFrequencyData(this.spectrum.db);
+    return this.spectrum;
+  }
+
   stop(): void {
     this.stopped = true;
     this.stream?.getTracks().forEach((track) => track.stop());
     if (this.input && this.input.state !== 'closed') void this.input.close().catch(() => {});
     if (this.output && this.output.state !== 'closed') void this.output.close().catch(() => {});
-    this.speaker = this.gain = this.analyser = undefined;
+    this.speaker = this.gain = this.analyser = this.spectrumNode = undefined;
     this.pending = [];
   }
 }

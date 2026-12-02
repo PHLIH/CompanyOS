@@ -1,6 +1,5 @@
 'use client';
 
-import { startProjectSession } from '@kortix/sdk';
 import {
   ChatCircleIcon,
   MicrophoneIcon,
@@ -23,6 +22,7 @@ import Hint from '../../primitives/hint';
 import { useUiRouter } from '../../providers/ui-provider';
 import { callTime, ringback } from './call-ring';
 import { useCallCardPosition } from './use-call-card-position';
+import { useCallBox } from './use-call-box';
 import { useVoiceCall } from './use-voice-call';
 import { INITIAL_CALL, type CallEnd, type CallLine, type CallState } from './voice-call-state';
 import { useVoiceCallStore, type ActiveCall } from './voice-call-store';
@@ -47,32 +47,8 @@ export function VoiceCallCard() {
   return <PlacedCall key={call.sessionId} call={call} />;
 }
 
-/** The box a placed call rings: its session's sandbox, once /start says it is ready (its external id). */
-function useCallBox(call: ActiveCall): { sandboxId?: string; failed?: boolean } {
-  const [box, setBox] = useState<{ sandboxId?: string; failed?: boolean }>({});
-  useEffect(() => {
-    let stopped = false;
-    void (async () => {
-      // Each /start long-polls up to 25 s; a fresh session's first ones may find no row yet (null): asked again.
-      for (let i = 0; i < 24 && !stopped; i++) {
-        const started = await startProjectSession(call.projectId, call.sessionId, 25_000).catch(() => undefined);
-        if (stopped) return;
-        const sandboxId = started?.stage === 'ready' ? started.sandbox?.external_id : undefined;
-        if (sandboxId) return void setBox({ sandboxId });
-        if (started && started.stage === 'failed' && !started.retriable) return void setBox({ failed: true });
-        await new Promise((r) => setTimeout(r, 1000));
-      }
-      if (!stopped) setBox({ failed: true });
-    })();
-    return () => {
-      stopped = true;
-    };
-  }, [call.projectId, call.sessionId]);
-  return box;
-}
-
 function PlacedCall({ call }: { call: ActiveCall }) {
-  const box = useCallBox(call);
+  const box = useCallBox(call.projectId, call.sessionId);
   // The ringback from the click until the call is answered (live) or over.
   const [answered, setAnswered] = useState(false);
   const [over, setOver] = useState(false);

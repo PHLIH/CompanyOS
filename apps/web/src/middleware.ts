@@ -126,6 +126,7 @@ const SELF_HOST_MARKETING_ONLY = [
 // route means adding its segment here; it only affects signed-out visitors.
 const PROTECTED_APP_PREFIXES = [
   '/a1o',
+  '/humanoid',
   '/admin',
   '/approve',
   '/capture',
@@ -219,6 +220,7 @@ const PUBLIC_ROUTES = [
   '/debug', // Dev-only visual harnesses (tools, connecting, error) — unlinked
   '/game-of-life', // Conway's Game of Life seeded from the Kortix logo — public, unauthenticated
   '/a1o', // "All in one" — WebGL stack-layer cube landing page, public, unauthenticated
+  '/humanoid', // The Kortix humanoid: one robot with a screen for a face — public, unauthenticated
   ...locales.flatMap((locale) =>
     MARKETING_ROUTES.map((route) => `/${locale}${route === '/' ? '' : route}`),
   ),

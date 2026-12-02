@@ -1,0 +1,9 @@
+public/humanoid/figure.glb is based on "Ball Joint Doll Basemesh"
+(https://sketchfab.com/3d-models/ball-joint-doll-basemesh-df21b9e5b2f34283aafb8bacee141496)
+by ChamberSu1996 (https://sketchfab.com/chambersu1996),
+licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+Modified by Kortix: kept the standing figure from mid-thigh up, removed the outline meshes and UVs,
+grouped the parts by motion, turned it to face the viewer and compressed it
+(apps/web/scripts/humanoid/build-figure.py). The palms of the original are based on
+"jointed hands BJD" by zacko (https://skfb.ly/6rWtW), CC-BY-4.0.
