@@ -14862,7 +14862,7 @@
       "text7b10a4e55d64": "- Correggi automaticamente ciò che è meccanico, commenta il resto",
       "text7b1eb4d58456": "AES-256-GCM, una chiave per workspace",
       "text7b2aba63cf85": "Un’unica eccezione, dichiarata",
-      "text7b355872be1c": "Cerca comandi, sessioni...",
+      "text7b355872be1c": "Cerca comandi e pagine...",
       "text7b390afe6940": "Workspace · Guida alle autorizzazioni",
       "text7b3a98463022": "Rieseguibile",
       "text7b3c138b383d": "Documentazione dell'API di Kortix",
@@ -22053,7 +22053,12 @@
     "copyFailed": "Impossibile copiare negli appunti",
     "threads": "Thread",
     "recentThreads": "Thread recenti",
-    "searchChannels": "Cerca canali, thread, comandi..."
+    "searchChannels": "Cerca canali, thread, comandi...",
+    "searchAppearance": "Cerca temi...",
+    "themesHeading": "Temi",
+    "wallpapersHeading": "Sfondi",
+    "appearanceSettings": "Impostazioni aspetto",
+    "searchWallpapers": "Cerca sfondi..."
   },
   "personalWelcome": {
     "dismiss": "Chiudi",

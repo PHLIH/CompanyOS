@@ -6912,7 +6912,12 @@ const catalog = {
     "copyFailed": "Could not copy to the clipboard",
     "threads": "Threads",
     "recentThreads": "Recent threads",
-    "searchChannels": "Search channels, threads, commands..."
+    "searchChannels": "Search channels, threads, commands...",
+    "searchAppearance": "Search themes...",
+    "themesHeading": "Themes",
+    "wallpapersHeading": "Wallpapers",
+    "appearanceSettings": "Appearance settings",
+    "searchWallpapers": "Search wallpapers..."
   },
   "customProvider": {
     "intro": "Endpoints the catalogue does not carry.",

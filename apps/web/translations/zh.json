@@ -14862,7 +14862,7 @@
       "text7b10a4e55d64": "- 自动修复机械性问题，其余添加评论",
       "text7b1eb4d58456": "AES-256-GCM，每个工作区一个密钥",
       "text7b2aba63cf85": "唯一诚实的例外",
-      "text7b355872be1c": "搜索命令、会话...",
+      "text7b355872be1c": "搜索命令和页面...",
       "text7b390afe6940": "工作区 · 权限帮助",
       "text7b3a98463022": "可重新运行",
       "text7b3c138b383d": "Kortix API 文档",
@@ -22053,7 +22053,12 @@
     "copyFailed": "无法复制到剪贴板",
     "threads": "话题",
     "recentThreads": "最近的话题",
-    "searchChannels": "搜索频道、话题、命令..."
+    "searchChannels": "搜索频道、话题、命令...",
+    "searchAppearance": "搜索主题...",
+    "themesHeading": "主题",
+    "wallpapersHeading": "壁纸",
+    "appearanceSettings": "外观设置",
+    "searchWallpapers": "搜索壁纸..."
   },
   "personalWelcome": {
     "dismiss": "关闭",

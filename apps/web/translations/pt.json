@@ -14862,7 +14862,7 @@
       "text7b10a4e55d64": "- Corrija automaticamente o mecânico e comente o restante",
       "text7b1eb4d58456": "AES-256-GCM, uma chave por espaço de trabalho",
       "text7b2aba63cf85": "Uma exceção honesta",
-      "text7b355872be1c": "Pesquisar comandos, sessões...",
+      "text7b355872be1c": "Pesquisar comandos e páginas...",
       "text7b390afe6940": "Espaço de trabalho · Ajuda sobre permissões",
       "text7b3a98463022": "Executável novamente",
       "text7b3c138b383d": "Documentação da API do Kortix",
@@ -22053,7 +22053,12 @@
     "copyFailed": "Não foi possível copiar para a área de transferência",
     "threads": "Threads",
     "recentThreads": "Threads recentes",
-    "searchChannels": "Pesquisar canais, threads, comandos..."
+    "searchChannels": "Pesquisar canais, threads, comandos...",
+    "searchAppearance": "Pesquisar temas...",
+    "themesHeading": "Temas",
+    "wallpapersHeading": "Papéis de parede",
+    "appearanceSettings": "Configurações de aparência",
+    "searchWallpapers": "Pesquisar papéis de parede..."
   },
   "personalWelcome": {
     "dismiss": "Fechar",

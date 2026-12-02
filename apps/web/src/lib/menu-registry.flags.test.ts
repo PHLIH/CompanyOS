@@ -75,6 +75,7 @@ describe('menu registry feature-flag gating', () => {
     );
     expect(flagged.map((item) => [item.id, item.requiresFlag])).toEqual([
       ['proj-artifacts', 'artifacts'],
+      ['proj-spaces', 'session_groups'],
       ['proj-goals', 'goals'],
       ['proj-calendar', 'calendar'],
       ['proj-evals', 'evals'],

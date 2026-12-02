@@ -14862,7 +14862,7 @@
       "text7b10a4e55d64": "- Mechanisches automatisch beheben, den Rest kommentieren",
       "text7b1eb4d58456": "AES-256-GCM, ein Schlüssel pro Workspace",
       "text7b2aba63cf85": "Eine ehrliche Ausnahme",
-      "text7b355872be1c": "Befehle, Sitzungen suchen...",
+      "text7b355872be1c": "Befehle und Seiten suchen...",
       "text7b390afe6940": "Workspace · Hilfe zu Berechtigungen",
       "text7b3a98463022": "Erneut ausführbar",
       "text7b3c138b383d": "Kortix API-Dokumentation",
@@ -22053,7 +22053,12 @@
     "copyFailed": "Kopieren in die Zwischenablage fehlgeschlagen",
     "threads": "Threads",
     "recentThreads": "Letzte Threads",
-    "searchChannels": "Kanäle, Threads, Befehle suchen..."
+    "searchChannels": "Kanäle, Threads, Befehle suchen...",
+    "searchAppearance": "Designs suchen...",
+    "themesHeading": "Designs",
+    "wallpapersHeading": "Hintergründe",
+    "appearanceSettings": "Darstellungseinstellungen",
+    "searchWallpapers": "Hintergründe suchen..."
   },
   "personalWelcome": {
     "dismiss": "Schließen",

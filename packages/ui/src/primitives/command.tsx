@@ -11,6 +11,7 @@ import {
   CommandListCore,
   CommandRoot,
   CommandSeparatorCore,
+  useCommandSelect,
   useCommandState,
 } from './command-core';
 
@@ -87,12 +88,15 @@ function CommandDialog({
   children,
   className,
   showCloseButton = true,
+  shouldFilter,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   title?: string;
   description?: string;
   className?: string;
   showCloseButton?: boolean;
+  /** `false`: the host filters and orders its rows; the core neither hides nor re-sorts them. */
+  shouldFilter?: boolean;
 }) {
   const strings = useUiStrings();
 
@@ -129,6 +133,7 @@ function CommandDialog({
             the first — the list is a ring, so the far end is one key away. */}
         <Command
           loop
+          shouldFilter={shouldFilter}
           className="[&_[cmdk-group-heading]]:text-muted-foreground bg-popover **:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-1.5 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group]]:px-1 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12"
         >
           {children}
@@ -376,5 +381,6 @@ export {
   CommandPopoverTrigger,
   CommandSeparator,
   CommandShortcut,
+  useCommandSelect,
   useCommandState,
 };

@@ -14907,7 +14907,7 @@
       "text7b10a4e55d64": "- Auto-fix the mechanical, comment the rest",
       "text7b1eb4d58456": "AES-256-GCM, key per workspace",
       "text7b2aba63cf85": "One honest exception",
-      "text7b355872be1c": "Search commands, sessions...",
+      "text7b355872be1c": "Search commands and pages...",
       "text7b390afe6940": "Workspace · Permissions help",
       "text7b3a98463022": "Re-runnable",
       "text7b3c138b383d": "Kortix API documentation",
@@ -22098,7 +22098,12 @@
     "copyFailed": "Could not copy to the clipboard",
     "threads": "Threads",
     "recentThreads": "Recent threads",
-    "searchChannels": "Search channels, threads, commands..."
+    "searchChannels": "Search channels, threads, commands...",
+    "searchAppearance": "Search themes...",
+    "themesHeading": "Themes",
+    "wallpapersHeading": "Wallpapers",
+    "appearanceSettings": "Appearance settings",
+    "searchWallpapers": "Search wallpapers..."
   },
   "personalWelcome": {
     "dismiss": "Dismiss",

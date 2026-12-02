@@ -14862,7 +14862,7 @@
       "text7b10a4e55d64": "- Corriger automatiquement les éléments mécaniques, commenter le reste",
       "text7b1eb4d58456": "AES-256-GCM, une clé par espace de travail",
       "text7b2aba63cf85": "Une exception, en toute transparence",
-      "text7b355872be1c": "Rechercher des commandes, sessions...",
+      "text7b355872be1c": "Rechercher des commandes et des pages...",
       "text7b390afe6940": "Espace de travail · Aide sur les permissions",
       "text7b3a98463022": "Relançable",
       "text7b3c138b383d": "Documentation de l’API Kortix",
@@ -22053,7 +22053,12 @@
     "copyFailed": "Impossible de copier dans le presse-papiers",
     "threads": "Fils",
     "recentThreads": "Fils récents",
-    "searchChannels": "Rechercher des canaux, fils, commandes..."
+    "searchChannels": "Rechercher des canaux, fils, commandes...",
+    "searchAppearance": "Rechercher des thèmes...",
+    "themesHeading": "Thèmes",
+    "wallpapersHeading": "Fonds d'écran",
+    "appearanceSettings": "Paramètres d'apparence",
+    "searchWallpapers": "Rechercher des fonds d'écran..."
   },
   "personalWelcome": {
     "dismiss": "Fermer",
