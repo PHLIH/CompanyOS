@@ -50,6 +50,23 @@ function badTitle(title: string): boolean {
 }
 
 describe('route lookup', () => {
+  test('channel health reads share a specific label across workspace routes and historical rows', () => {
+    const label = { action: 'channel.health.read', title: 'Viewed channel delivery health' };
+    for (const root of ['projects', 'workspaces']) {
+      for (const param of [':workspaceId', ':projectId']) {
+        const route = `/v1/${root}/${param}/channels/health`;
+        expect(auditLabelForRoute('GET', route)).toEqual(label);
+        expect(auditLabelForRoute('HEAD', route)).toEqual(label);
+        expect(auditLabelForHttpAction(`GET ${route}`)).toEqual(label);
+        expect(auditLabelForRoute('POST', route)).toBeNull();
+      }
+    }
+    expect(auditLabelForAction(label.action)).toEqual(label);
+    expect(auditRouteForAction(label.action)).toEqual({
+      method: 'GET', route: '/v1/projects/:workspaceId/channels/health',
+    });
+  });
+
   test('Space sharing and tab updates have distinct audit actions on both workspace paths', () => {
     for (const prefix of ['projects', 'workspaces']) {
       for (const [suffix, action, title] of [

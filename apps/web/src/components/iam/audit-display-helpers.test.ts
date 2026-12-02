@@ -34,6 +34,17 @@ function materializeRoute(path: string): string {
 }
 
 describe('audit HTTP route registry', () => {
+  test('channel health reads have a specific title for canonical and legacy HTTP rows', () => {
+    for (const root of ['projects', 'workspaces']) {
+      const display = describeAuditAction(`GET /v1/${root}/${UID}/channels/health`, testUiTranslator);
+      expect(display.mapped).toBe(true);
+      expect(display.title).toBe('Viewed channel delivery health');
+      expect(display.route).toBe(`/v1/${root}/:workspaceId/channels/health`);
+    }
+    expect(describeAuditAction('channel.health.read', testUiTranslator).title)
+      .toBe('Viewed channel delivery health');
+  });
+
 
   test('maps every API route to a readable label', () => {
     for (const route of routeManifest.routes) {
