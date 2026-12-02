@@ -612,4 +612,24 @@ describe('checkBudget: agent and group budgets (KRTX-1843)', () => {
     releaseBudgetReservation('project-1', 'user-1');
     expect(await check()).toBe(false);
   });
+
+  test('overlapping admissions of one requester whose groups changed in between each release their own group', async () => {
+    budgetRows = [
+      { ...groupBudget('1'), budgetId: 'b-g1' },
+      { ...groupBudget('1'), budgetId: 'b-g2', subjectGroupId: 'group-2' },
+    ];
+    const check = async () => {
+      spendQueue = [0.6];
+      return (await checkBudget(principal())).exceeded;
+    };
+    userGroups = [{ groupId: 'group-1', name: 'Design' }];
+    expect(await check()).toBe(false); // reserves on group-1
+    userGroups = [{ groupId: 'group-2', name: 'Sales' }];
+    expect(await check()).toBe(false); // reserves on group-2, the first still in flight
+    releaseBudgetReservation('project-1', 'user-1');
+    releaseBudgetReservation('project-1', 'user-1');
+    // Both settled: nothing stays reserved on either group.
+    userGroups = [{ groupId: 'group-1', name: 'Design' }];
+    expect(await check()).toBe(false);
+  });
 });

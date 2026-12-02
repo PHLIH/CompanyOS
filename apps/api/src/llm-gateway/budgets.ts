@@ -398,12 +398,15 @@ function budgetReservationKey(projectId: string, budget: BudgetSubject): string 
   return reservationKey(projectId, budget.scope === 'member' ? budget.subjectUserId : null);
 }
 
-// replica-local: the agent and group reservation keys of each requester's
-// last admission (project, user, session), so the settlement of its request
-// releases them: a settled usage event names its project, user and session,
-// not the agent or the groups the gate resolved. An entry is dropped once none
-// of its keys holds a reservation.
-const subjectKeysByRequester = new Map<string, string[]>();
+// replica-local: the agent and group reservation keys of each admission still
+// in flight, per requester (project, user, session), oldest first. A settled
+// usage event names its project, user and session, not the agent or the
+// groups the gate resolved, so each settlement releases the oldest
+// admission's keys. Each admission keeps its own keys: a user's groups can
+// change between two overlapping requests. An admission whose keys hold no
+// reservation any more (expired, or settled on another replica) is dropped
+// when the requester is admitted again.
+const subjectKeysByRequester = new Map<string, string[][]>();
 
 function requesterKey(projectId: string, userId: string | null | undefined, sessionId: string | null | undefined): string {
   return `${projectId}\u0000${userId ?? ''}\u0000${sessionId ?? ''}`;
@@ -450,7 +453,9 @@ export function releaseBudgetReservation(
 ): void {
   if (!projectId) return;
   const requester = requesterKey(projectId, userId, sessionId);
-  const subjectKeys = subjectKeysByRequester.get(requester) ?? [];
+  const admissions = subjectKeysByRequester.get(requester) ?? [];
+  const subjectKeys = admissions.shift() ?? [];
+  if (admissions.length === 0) subjectKeysByRequester.delete(requester);
   const keys = [reservationKey(projectId, null), ...subjectKeys];
   if (userId) keys.push(reservationKey(projectId, userId));
   const now = Date.now();
@@ -462,9 +467,6 @@ export function releaseBudgetReservation(
     const active = list.filter((r) => r.expiresAt > now);
     if (active.length === 0) reservationsByKey.delete(key);
     else reservationsByKey.set(key, active);
-  }
-  if (subjectKeys.length > 0 && subjectKeys.every((key) => !reservationsByKey.has(key))) {
-    subjectKeysByRequester.delete(requester);
   }
 }
 
@@ -616,7 +618,11 @@ export async function checkBudget(
     .filter((b) => b.action === 'block' && (b.scope === 'agent' || b.scope === 'group'))
     .map((b) => budgetReservationKey(projectId, b));
   if (subjectKeys.length > 0) {
-    subjectKeysByRequester.set(requesterKey(projectId, principal.userId, principal.sessionId), subjectKeys);
+    const requester = requesterKey(projectId, principal.userId, principal.sessionId);
+    const inFlight = (subjectKeysByRequester.get(requester) ?? []).filter((keys) =>
+      keys.some((key) => reservationsByKey.has(key)),
+    );
+    subjectKeysByRequester.set(requester, [...inFlight, subjectKeys]);
   }
   return { exceeded: false, ...signals() };
 }
