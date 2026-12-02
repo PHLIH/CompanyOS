@@ -231,6 +231,31 @@ describe('checkBudget: agent and group spend on real Postgres', () => {
   });
 });
 
+describe('checkBudget: a block group budget on real Postgres', () => {
+  test("refuses every member of the group and names it; a user outside the group is admitted", async () => {
+    await db.insert(gatewayBudgets).values({
+      projectId: project.project_id,
+      scope: 'group',
+      subjectGroupId: design,
+      limitUsd: '6.5',
+      period: 'day',
+      action: 'block',
+    });
+    try {
+      // design spent $7 today ($1 + $2 + $4 of MEMBER and OTHER).
+      const refused = await checkBudget(principal(OTHER));
+      expect(refused.exceeded).toBe(true);
+      expect(refused.message).toBe(
+        `The design-${SUFFIX} group's gateway budget (650 credits/day) is exhausted — 700 credits used this day.`,
+      );
+      expect((await checkBudget(principal(MEMBER, writerByMember))).exceeded).toBe(true);
+      expect((await checkBudget(principal(OUTSIDER))).exceeded).toBe(false);
+    } finally {
+      await db.delete(gatewayBudgets).where(sql`${gatewayBudgets.projectId} = ${project.project_id} and ${gatewayBudgets.action} = 'block'`);
+    }
+  });
+});
+
 describe('GET and PUT /gateway/budgets: agent and group budgets', () => {
   test('a manager reads every agent and group budget with its subject and spend, and the groups it can cap', async () => {
     const { budgets, groups } = await readBudgets(ownerSecret);

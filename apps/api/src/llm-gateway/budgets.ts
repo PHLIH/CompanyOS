@@ -8,7 +8,7 @@ import {
   projectSessions,
 } from '@kortix/db';
 import type { AuthedPrincipal } from '@kortix/llm-gateway';
-import { groupsForMemberRows } from '../iam/group-read';
+import { groupMemberRows, groupsForMemberRows } from '../iam/group-read';
 import { db } from '../shared/db';
 import { rowTotalSpendSql, totalSpendSql, totalSpendWhereSql } from '../shared/llm-spend';
 import { formatUsdAsCredits } from '@kortix/shared';
@@ -391,25 +391,37 @@ function reservationKey(projectId: string, subjectUserId: string | null): string
   return `${projectId}\u0000${subjectUserId ?? ''}`;
 }
 
-/** The reservation key of a budget: the project, one member, one agent or one group. */
+/** The reservation key of a project, member or agent budget. */
 function budgetReservationKey(projectId: string, budget: BudgetSubject): string {
   if (budget.scope === 'agent') return reservationKey(projectId, `agent:${budget.subjectAgentName ?? ''}`);
-  if (budget.scope === 'group') return reservationKey(projectId, `group:${budget.subjectGroupId ?? ''}`);
   return reservationKey(projectId, budget.scope === 'member' ? budget.subjectUserId : null);
 }
 
-// replica-local: the agent and group reservation keys of each admission still
-// in flight, per requester (project, user, session), oldest first. A settled
-// usage event names its project, user and session, not the agent or the
-// groups the gate resolved, so each settlement releases the oldest
-// admission's keys. Each admission keeps its own keys: a user's groups can
-// change between two overlapping requests. An admission whose keys hold no
-// reservation any more (expired, or settled on another replica) is dropped
-// when the requester is admitted again.
-const subjectKeysByRequester = new Map<string, string[][]>();
+/**
+ * A group budget reserves on its requester's own key, and a group's in-flight
+ * amount is the sum over its members now (`groupReservedUsd`). Settled spend
+ * counts toward the groups its user is in now (`actorFilter` reads the current
+ * membership), so in-flight spend counts the same way, and every request of
+ * one user holds the same key: releasing the oldest one is exact.
+ */
+function actorReservationKey(projectId: string, userId: string): string {
+  return reservationKey(projectId, `actor:${userId}`);
+}
+
+// replica-local: the agent reservation key of each requester (project, user,
+// session), so the settlement of its request releases it: a settled usage
+// event names its session, not the agent the gate resolved. A session runs one
+// agent, so every admission of a requester holds the same key. An entry is
+// dropped once its key holds no reservation.
+const agentKeyByRequester = new Map<string, string>();
 
 function requesterKey(projectId: string, userId: string | null | undefined, sessionId: string | null | undefined): string {
   return `${projectId}\u0000${userId ?? ''}\u0000${sessionId ?? ''}`;
+}
+
+/** The in-flight reservations of a group: those of its current members. */
+function groupReservedUsd(projectId: string, memberIds: readonly string[]): number {
+  return memberIds.reduce((sum, userId) => sum + activeReservedUsd(actorReservationKey(projectId, userId)), 0);
 }
 
 /** Sum of still-active (non-expired) reservations for a project/member key, purging expired ones as a side effect. */
@@ -442,9 +454,9 @@ function dropReservation(key: string, reservation: Reservation): void {
 
 /**
  * Release the oldest active reservation on each block-budget key this request
- * could have reserved: the project key, the member key, and the agent and
- * group keys of the requester's admission. Called once per settled request. A
- * key with no reservation on this process is left alone.
+ * could have reserved: the project key, the member key, the user's group key
+ * and the agent key of its session. Called once per settled request. A key
+ * with no reservation on this process is left alone.
  */
 export function releaseBudgetReservation(
   projectId: string | null | undefined,
@@ -453,11 +465,10 @@ export function releaseBudgetReservation(
 ): void {
   if (!projectId) return;
   const requester = requesterKey(projectId, userId, sessionId);
-  const admissions = subjectKeysByRequester.get(requester) ?? [];
-  const subjectKeys = admissions.shift() ?? [];
-  if (admissions.length === 0) subjectKeysByRequester.delete(requester);
-  const keys = [reservationKey(projectId, null), ...subjectKeys];
-  if (userId) keys.push(reservationKey(projectId, userId));
+  const agentKey = agentKeyByRequester.get(requester);
+  const keys = [reservationKey(projectId, null)];
+  if (userId) keys.push(reservationKey(projectId, userId), actorReservationKey(projectId, userId));
+  if (agentKey) keys.push(agentKey);
   const now = Date.now();
   for (const key of keys) {
     const list = reservationsByKey.get(key);
@@ -468,12 +479,13 @@ export function releaseBudgetReservation(
     if (active.length === 0) reservationsByKey.delete(key);
     else reservationsByKey.set(key, active);
   }
+  if (agentKey && !reservationsByKey.has(agentKey)) agentKeyByRequester.delete(requester);
 }
 
 /** Test-only seam: clears every in-flight reservation. */
 export function __resetBudgetReservationsForTests(): void {
   reservationsByKey.clear();
-  subjectKeysByRequester.clear();
+  agentKeyByRequester.clear();
 }
 
 /** The budget refusal or warning a caller reads, in credits (1 credit = $0.01). */
@@ -565,6 +577,14 @@ export async function checkBudget(
   if (applicable.length === 0) return { exceeded: false };
   // Every budget of this action in one statement (two with an agent budget).
   const spends = await budgetSpends(projectId, applicable, now);
+  // The current members of each block group budget, whose in-flight requests it counts.
+  const blockGroupIds = applicable.flatMap((b) => (b.action === 'block' && b.scope === 'group' && b.subjectGroupId ? [b.subjectGroupId] : []));
+  const groupMembers = new Map<string, string[]>();
+  if (blockGroupIds.length > 0) {
+    for (const row of await groupMemberRows(blockGroupIds)) {
+      groupMembers.set(row.groupId, [...(groupMembers.get(row.groupId) ?? []), row.userId]);
+    }
+  }
   // What this check reserved: a refusal returns all of it, so a refused
   // request never holds headroom another member's request needs.
   const taken: Array<[string, Reservation]> = [];
@@ -591,11 +611,13 @@ export async function checkBudget(
     }
 
     if (b.action === 'block') {
-      // Fold in other admissions still in flight for this exact budget key —
-      // see the reservation comment above.
-      const key = budgetReservationKey(projectId, b);
-      const effectiveSpent = spent + activeReservedUsd(key);
-      if (effectiveSpent >= limit) {
+      // Fold in other admissions still in flight for this budget — see the
+      // reservation comment above. A group counts its members' requests.
+      const key = b.scope === 'group' ? null : budgetReservationKey(projectId, b);
+      const inFlight = key
+        ? activeReservedUsd(key)
+        : groupReservedUsd(projectId, groupMembers.get(b.subjectGroupId ?? '') ?? []);
+      if (spent + inFlight >= limit) {
         for (const [takenKey, reservation] of taken) dropReservation(takenKey, reservation);
         return {
           exceeded: true,
@@ -605,24 +627,21 @@ export async function checkBudget(
       }
       // Reserve for THIS admission before returning — the next concurrent
       // check (even one that started a moment ago and hasn't settled) will
-      // see it.
-      taken.push([key, addReservation(key)]);
+      // see it. Group budgets reserve once, after the loop.
+      if (key) taken.push([key, addReservation(key)]);
       continue;
     }
 
     // action === 'warn': never blocks and never needs a reservation.
     if (spent >= limit) warnings.push(budgetExhaustedMessage(who, limit, spent, b.period));
   }
-  // The agent and group keys this admission reserved, for its settlement.
-  const subjectKeys = applicable
-    .filter((b) => b.action === 'block' && (b.scope === 'agent' || b.scope === 'group'))
-    .map((b) => budgetReservationKey(projectId, b));
-  if (subjectKeys.length > 0) {
-    const requester = requesterKey(projectId, principal.userId, principal.sessionId);
-    const inFlight = (subjectKeysByRequester.get(requester) ?? []).filter((keys) =>
-      keys.some((key) => reservationsByKey.has(key)),
-    );
-    subjectKeysByRequester.set(requester, [...inFlight, subjectKeys]);
+  // One reservation on the user's own key counts this admission in every
+  // group it is in.
+  if (blockGroupIds.length > 0) addReservation(actorReservationKey(projectId, principal.userId));
+  // The agent key this admission reserved, for its settlement.
+  const agentBudget = applicable.find((b) => b.action === 'block' && b.scope === 'agent');
+  if (agentBudget) {
+    agentKeyByRequester.set(requesterKey(projectId, principal.userId, principal.sessionId), budgetReservationKey(projectId, agentBudget));
   }
   return { exceeded: false, ...signals() };
 }

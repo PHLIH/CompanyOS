@@ -44,6 +44,8 @@ let budgetRows: Array<{
 // The agent the principal's session runs, and the account groups of its user.
 let sessionAgent: string | null = null;
 let userGroups: Array<{ groupId: string; name: string }> = [];
+// The current members of each group.
+let groupMembers: Record<string, string[]> = {};
 let subjectReads: string[] = [];
 
 mock.module('../iam/group-read', () => ({
@@ -51,6 +53,8 @@ mock.module('../iam/group-read', () => ({
     subjectReads.push('groups');
     return userGroups;
   },
+  groupMemberRows: async (groupIds: string[]) =>
+    groupIds.flatMap((groupId) => (groupMembers[groupId] ?? []).map((userId) => ({ groupId, userId }))),
 }));
 
 mock.module('../shared/db', () => ({
@@ -493,6 +497,7 @@ describe('checkBudget: agent and group budgets (KRTX-1843)', () => {
     budgetRows = [];
     sessionAgent = 'researcher';
     userGroups = [];
+    groupMembers = { 'group-1': ['user-1'], 'group-2': [] };
     __resetBudgetReservationsForTests();
   });
 
@@ -613,23 +618,38 @@ describe('checkBudget: agent and group budgets (KRTX-1843)', () => {
     expect(await check()).toBe(false);
   });
 
-  test('overlapping admissions of one requester whose groups changed in between each release their own group', async () => {
+  test("a group counts the in-flight requests of its members now, the same members its settled spend counts", async () => {
     budgetRows = [
       { ...groupBudget('1'), budgetId: 'b-g1' },
       { ...groupBudget('1'), budgetId: 'b-g2', subjectGroupId: 'group-2' },
     ];
-    const check = async () => {
+    const check = async (userId: string, groupId: 'group-1' | 'group-2') => {
+      userGroups = [{ groupId, name: groupId }];
       spendQueue = [0.6];
-      return (await checkBudget(principal())).exceeded;
+      return (await checkBudget(principal({ userId }))).exceeded;
     };
+    groupMembers = { 'group-1': ['user-1', 'user-2'], 'group-2': ['user-3'] };
+    expect(await check('user-1', 'group-1')).toBe(false); // in flight: 0.6 + 0.5 on group-1
+    expect(await check('user-2', 'group-1')).toBe(true);
+    // user-1 moves to group-2 while the request runs: its spend will count there.
+    groupMembers = { 'group-1': ['user-2'], 'group-2': ['user-1', 'user-3'] };
+    expect(await check('user-2', 'group-1')).toBe(false);
+    expect(await check('user-3', 'group-2')).toBe(true);
+  });
+
+  test('overlapping requests of one user release one reservation each, whichever settles first', async () => {
+    budgetRows = [{ ...groupBudget('1.4'), budgetId: 'b-g1' }];
+    groupMembers = { 'group-1': ['user-1', 'user-2'] };
     userGroups = [{ groupId: 'group-1', name: 'Design' }];
-    expect(await check()).toBe(false); // reserves on group-1
-    userGroups = [{ groupId: 'group-2', name: 'Sales' }];
-    expect(await check()).toBe(false); // reserves on group-2, the first still in flight
+    const check = async (userId: string) => {
+      spendQueue = [0.4];
+      return (await checkBudget(principal({ userId }))).exceeded;
+    };
+    expect(await check('user-1')).toBe(false); // 0.4 spent + 0.0 in flight
+    expect(await check('user-1')).toBe(false); // 0.4 + 0.5
+    expect(await check('user-2')).toBe(true); // 0.4 + 1.0 ≥ 1.4
+    // Either of user-1's requests settles: one of its two reservations goes.
     releaseBudgetReservation('project-1', 'user-1');
-    releaseBudgetReservation('project-1', 'user-1');
-    // Both settled: nothing stays reserved on either group.
-    userGroups = [{ groupId: 'group-1', name: 'Design' }];
-    expect(await check()).toBe(false);
+    expect(await check('user-2')).toBe(false); // 0.4 + 0.5
   });
 });
