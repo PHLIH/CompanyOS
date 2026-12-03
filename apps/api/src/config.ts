@@ -1147,6 +1147,9 @@ const envSchema = z.object({
   // and HUMAN_ONLY actions are refused (never asked), and a kortix_permissions
   // list allows only its actions. No rule, rule set, untrusted session or hold
   // applies. Rules already saved stay stored and return when it is on again.
+  // A SAFETY SWITCH for the rollout only, not a second mode: the intent is to
+  // run on the rules alone and delete this switch and decideListOnly
+  // (.agents/skills/learnings/work/kortix-surface/README.md, "Retire the old system").
   KORTIX_AGENT_RULES: z
     .string()
     .optional()

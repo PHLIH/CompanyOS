@@ -371,7 +371,42 @@ handlers did. Four rules came out of the CI lanes:
   applies, on a direct call and on the `kortix` connector. Saved rules stay
   stored. To use it on dev or prod: set the key in the environment's AWS
   Secrets Manager blob (`kortix-<env>-env`) and redeploy the API. Proof:
-  `integration-agent-rules-kill-switch.test.ts`.
+  `integration-agent-rules-kill-switch.test.ts`. It is a **safety switch for
+  the rollout, not a second mode**: see "Retire the old system" below.
+
+### Retire the old system (intent, Marko 2026-12-03)
+
+The goal is one access model: role as the ceiling, rules (Allow / Ask /
+Block) for everything an agent does. The old system stays only as a safety
+net while the new one proves itself, and then it goes.
+
+**The old system** is everything that decides an agent's request outside the
+rules:
+
+1. the kill switch `KORTIX_AGENT_RULES` and `decideListOnly`
+   (`iam/kortix-rules.ts`), the "before the rules" decision;
+2. `kortix_permissions` lists in kortix.yaml (`agentListAllows`), still
+   enforced today, including git ref push scopes;
+3. the handler checks that remain beside the gate: the floors that let a
+   handler pick the finer action (`sessions.list`, `connect_requests.create`,
+   the artifact writes) and the people-only answers kept in
+   `PEOPLE_ONLY_REFUSALS`.
+
+**Retire it when all of these hold:**
+
+- the rules have run on prod for 30 days (or two releases) with the switch
+  never turned off;
+- no report of an agent refused or held where it should have run, or the
+  reverse, is open;
+- rules cover git ref push scopes, so a `kortix_permissions` list has nothing
+  left that only it can say.
+
+**Then, in one branch:** delete the switch and `decideListOnly`; convert each
+`kortix_permissions` list into the agent's rule set (one rule per action),
+show the result to the workspace owner, and stop reading the lists; move each
+handler floor into the catalog as a body-aware decision; let the gate own the
+people-only answers outright. Until then, build nothing new on the old
+system: no new reader of `kortix_permissions`, no feature behind the switch.
 - MCP keeps `search_api`, `describe_api`, `call_api` and the `kortix` CLI
   tool beside the operation verbs: clients only learn tools from
   `tools/list`, so a removal breaks them silently.

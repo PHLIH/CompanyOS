@@ -114,6 +114,10 @@ export function decideKortixOperation(input: KortixRuleInput): KortixRuleDecisio
  * handlers checked before the gate. People-only operations and actions only a
  * person may take are blocked (never asked); a `kortix_permissions` list
  * allows its actions only. No rule, rule set, trust or hold is read. Pure.
+ *
+ * A safety switch for the rollout, to be deleted with `KORTIX_AGENT_RULES`
+ * once the rules have run clean (work/kortix-surface/README.md, "Retire the
+ * old system"). Never build a feature on it.
  */
 export function decideListOnly(operation: Operation, grant: AgentGrant | null): KortixRuleDecision {
   if (operation.exposure === 'human' || isHumanOnlyAction(operation.action)) return { action: 'block', source: 'exposure' };
