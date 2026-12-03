@@ -22,17 +22,20 @@
  * author and no message yet. A version list reads Platinum's versions and
  * takes each one's author and message from the index. A diff reads the files
  * the index says changed, else every file (see {@link diffVersions}); git's
- * patch format comes from `fileChangePatch` (`git/commits.ts`).
+ * patch format comes from `fileChangePatch` (`git/commits.ts`). An archive
+ * is a zip of a folder's files built in memory (P3.7, {@link archiveVolumeFolder}).
  */
 import { DriveStorageError, getVolumeCommit, listVolumeCommits, type VolumeCommit } from '../../drives/volumes';
 import { logger } from '../../lib/logger';
 import { mapWithConcurrency } from '../../shared/map-with-concurrency';
+import { zipArchive } from '../../shared/zip';
 import { ConfigVersionInvalidError, configSourceFor, configVolumeFlag, type ConfigSource } from '../config-source';
 import { VOLUME_VERSION_ID } from '../config-source/volume';
 import { findConfigVolume, listConfigVersions, readConfigFileBytes, readConfigTree, type ConfigVolume } from '../config-volume';
 import { listVersionsTouching, versionPaths, versionRecords, type ConfigPathChange } from '../config-volume/paths';
 import type { ConfigTreeEntry } from '../config-source/types';
 import { DIFF_BLOB_FETCH_MAX_BYTES, fileChangePatch, gitFileMode, looksBinary } from '../git/commits';
+import { RepoContentTooLargeError, RepoFileNotFoundError } from '../git/files';
 import { normalizeTreePath } from '../git/mirror';
 import type { GitCommitDetail, GitCommitFile, GitLogEntry, ProjectFileEntry, RepoGrepMatch } from '../git/types';
 import type { ProjectRow } from './serializers';
@@ -134,6 +137,40 @@ export async function listVolumeFiles(files: VolumeFiles, path: string | null | 
   const prefix = normalizeTreePath(path ?? null);
   const tree = await files.source.readTree({ at: files.at, ...(prefix ? { prefix } : {}) });
   return tree.map((entry) => ({ path: entry.path, type: entry.type, size: entry.size }));
+}
+
+// ─── archive ─────────────────────────────────────────────────────────────────
+
+/** Files one archive reads at once: the import's read concurrency. */
+const ARCHIVE_READ_CONCURRENCY = 8;
+/** The most bytes of files one archive reads: the archive is built in memory. A config folder is far smaller. */
+export const VOLUME_ARCHIVE_MAX_BYTES = 64 * 1024 * 1024;
+
+/**
+ * The files under the folder `path` (every file when empty) at the request's
+ * version, as a zip with names relative to the folder, as `git archive
+ * <ref>:<path>` answers. Each entry carries the version's time from the path
+ * index, else the time of the download. Throws `RepoFileNotFoundError` when
+ * no file is under `path`, and `RepoContentTooLargeError` past
+ * {@link VOLUME_ARCHIVE_MAX_BYTES}.
+ */
+export async function archiveVolumeFolder(files: VolumeFiles, projectId: string, path: string | null | undefined): Promise<Buffer<ArrayBuffer>> {
+  const folder = normalizeTreePath(path ?? null);
+  const base = folder ? `${folder}/` : '';
+  const listed = (await files.source.readTree({ at: files.at, ...(folder ? { prefix: folder } : {}) })).filter((entry) => entry.path.startsWith(base));
+  if (listed.length === 0) throw new RepoFileNotFoundError(folder ?? '', files.at);
+  if (listed.reduce((sum, entry) => sum + (entry.size ?? 0), 0) > VOLUME_ARCHIVE_MAX_BYTES) throw new RepoContentTooLargeError(VOLUME_ARCHIVE_MAX_BYTES);
+  const indexed = (await versionRecords(projectId, [files.at])).get(files.at)?.createdAt;
+  const modified = indexed ? new Date(indexed) : new Date();
+  let read = 0;
+  const entries = await mapWithConcurrency(listed, ARCHIVE_READ_CONCURRENCY, async (entry) => {
+    const bytes = await files.source.readFileBytes(entry.path, { at: files.at });
+    // A listing without sizes still stops at the cap.
+    read += bytes.byteLength;
+    if (read > VOLUME_ARCHIVE_MAX_BYTES) throw new RepoContentTooLargeError(VOLUME_ARCHIVE_MAX_BYTES);
+    return { path: entry.path.slice(base.length), bytes, mode: gitFileMode(entry.mode) === '100755' ? 0o100755 : 0o100644, modified };
+  });
+  return zipArchive(entries);
 }
 
 // ─── search ──────────────────────────────────────────────────────────────────

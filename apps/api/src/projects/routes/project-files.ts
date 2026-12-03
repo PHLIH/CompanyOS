@@ -58,6 +58,7 @@ import { CONFIG_VOLUME_SERVED_CODE } from '../manifest-io';
 import {
   VersionWalkTooDeepError,
   VolumeDiffTooLargeError,
+  archiveVolumeFolder,
   fileStoreFor,
   grepVolumeFiles,
   listVolumeDirectory,
@@ -420,6 +421,7 @@ export function registerProjectFilesRoutes(): void {
       const after = query.cursor === undefined ? undefined : decodeDirectoryCursor(query.cursor, query.path);
       if (after === null) return c.json({ error: 'Invalid cursor' }, 400);
       try {
+        // git-only: the store is git (the flag is off, or `ref` names a git commit); a served workspace lists its volume above.
         const listing = await listRepoDirectory(gitProject, ref, query.path, {
           freshOnMiss: true,
           limit: paged ? limit : undefined,
@@ -440,6 +442,7 @@ export function registerProjectFilesRoutes(): void {
 
     let files: Awaited<ReturnType<typeof listRepoFiles>> = [];
     try {
+      // git-only: the store is git (the flag is off, or `ref` names a git commit); a served workspace lists its volume above.
       files = await listRepoFiles(gitProject, ref, query.path, { freshOnMiss: true });
     } catch (error) {
       unavailable(error);
@@ -452,7 +455,9 @@ export function registerProjectFilesRoutes(): void {
   );
 
   // GET /v1/projects/:projectId/files/archive?path=...&ref=...
-  // Streams a zip archive of the repo (or a subtree) at the given ref.
+  // Streams a zip archive of the repo (or a subtree) at the given ref. A
+  // workspace served from its config volume gets a zip of the volume's files
+  // at its version (`archiveVolumeFolder`), never git.
 
   projectsApp.openapi(
     createRoute({
@@ -497,18 +502,31 @@ export function registerProjectFilesRoutes(): void {
       );
     }
 
+    const fileName = (canonicalTreePath(path ?? '').split('/').pop() || 'workspace') + '.zip';
+    const zipHeaders = {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="${fileName.replace(/"/g, '')}"`,
+      'Cache-Control': 'no-store',
+    };
+    const store = await fileStoreFor(loaded.row, c.req.query('ref') || undefined);
+    if (store.kind !== 'git') {
+      try {
+        const zip = await archiveVolumeFolder(volumeFilesOf(store, ref), projectId, path);
+        return new Response(zip, { status: 200, headers: zipHeaders });
+      } catch (error) {
+        rethrowDatabaseError(error);
+        const unavailable = volumeUnavailable(c, projectId, error);
+        if (unavailable) return unavailable as never;
+        if (isRepoContentTooLargeError(error)) return c.json({ error: error.message }, 413);
+        const failed = volumeReadFailure(error);
+        return c.json({ error: failed.error }, failed.status);
+      }
+    }
     try {
       const gitProject = await withProjectGitAuth(loaded.row);
+      // git-only: the store is git (the flag is off, or `ref` names a git commit); a served workspace zips its volume above.
       const stream = await archiveRepoSubtree(gitProject, await sessionReadRef(gitProject, ref), path);
-      const fileName = (canonicalTreePath(path ?? '').split('/').pop() || 'workspace') + '.zip';
-      return new Response(stream, {
-        status: 200,
-        headers: {
-          'Content-Type': 'application/zip',
-          'Content-Disposition': `attachment; filename="${fileName.replace(/"/g, '')}"`,
-          'Cache-Control': 'no-store',
-        },
-      });
+      return new Response(stream, { status: 200, headers: zipHeaders });
     } catch (error) {
       rethrowDatabaseError(error);
       if (isRepoContentTooLargeError(error)) return c.json({ error: error.message }, 413);
@@ -586,10 +604,12 @@ export function registerProjectFilesRoutes(): void {
         row: loaded.row,
       });
       if (contentSearch) {
+        // git-only: the store is git (the flag is off, or `ref` names a git commit); a served workspace searches its volume above.
         const matches = await grepRepoFiles(gitProject, query, readRef, limit);
         const results = denier ? matches.filter((m) => !denier.isDenied(m.path)) : matches;
         return c.json({ query, ref, content_search: true, results }, 200);
       }
+      // git-only: the store is git (the flag is off, or `ref` names a git commit); a served workspace searches its volume above.
       const files = await searchRepoFileNames(gitProject, query, readRef, limit);
       const visible = denier ? files.filter((f) => !denier.isDenied(f.path)) : files;
       return c.json({
@@ -671,6 +691,7 @@ export function registerProjectFilesRoutes(): void {
     }
     try {
       const gitProject = await withProjectGitAuth(loaded.row);
+      // git-only: the store is git (the flag is off, or `ref` names a git commit); a served workspace reads its volume above.
       const bytes = await readRepoFileBytes(gitProject, treePath, await sessionReadRef(gitProject, ref), { freshOnMiss: true });
       const revision = createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
       return c.json({ path, ref, content: bytes.toString('utf8'), revision }, 200);
@@ -753,6 +774,7 @@ export function registerProjectFilesRoutes(): void {
     }
     try {
       const gitProject = await withProjectGitAuth(loaded.row);
+      // git-only: the store is git (the flag is off, or `ref` names a git commit); a served workspace reads its volume above.
       const bytes = await readRepoFileBytes(gitProject, treePath, await sessionReadRef(gitProject, ref), { freshOnMiss: true });
       return new Response(new Uint8Array(bytes), {
         status: 200,
@@ -832,6 +854,7 @@ export function registerProjectFilesRoutes(): void {
     }
     try {
       const gitProject = await withProjectGitAuth(loaded.row);
+      // git-only: the store is git (the flag is off, or `ref` names a git commit); a served workspace reads the path index above.
       const result = await getFileHistory(gitProject, treePath, { ref: await sessionReadRef(gitProject, ref), limit, skip });
       return c.json({ path, ref, ...result }, 200);
     } catch (error) {
