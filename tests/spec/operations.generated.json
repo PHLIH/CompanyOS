@@ -6188,7 +6188,7 @@
     "path": "/v1/workspaces/:workspaceId/sessions",
     "typed": true,
     "operation_id": "sessions.list",
-    "action": "project.session.list",
+    "action": "project.read",
     "exposure": "agent",
     "summary": "List sessions of a workspace",
     "tags": [

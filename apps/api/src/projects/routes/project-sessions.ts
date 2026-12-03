@@ -470,7 +470,9 @@ export function registerProjectSessionsRoutes(): void {
       method: 'get',
       path: '/{workspaceId}/sessions',
       operationId: 'sessions.list',
-      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_LIST,
+      // The floor: the handler takes project.session.list (the inventory) or
+      // project.session.read, each checked against the agent's list too.
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_READ,
       'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'List sessions of a project',

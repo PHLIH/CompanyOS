@@ -1218,10 +1218,10 @@ flow(
         if (!r.all.includes('secrets.list')) throw new Error(`the CLI error does not name secrets.list: ${r.all.slice(0, 600)}`);
       });
 
-      await ctx.step('steward ("*") sets a secret → 200; an operation for people only (spaces.create) → 403 operation_not_for_agents', async () => {
+      await ctx.step('steward ("*") sets a secret → 200; an operation for people only (spaces.create) → 403 session_bound_caller, the channel route\'s own answer', async () => {
         (await steward.client.post(`/v1/workspaces/${w}/secrets`, { name: 'WSA17_KEY', value: 'v1' })).status(200);
         (await steward.client.post(`/v1/workspaces/${w}/spaces`, { name: 'wsa17' }))
-          .status(403).body().has('$.code', 'operation_not_for_agents').has('$.operation', 'spaces.create');
+          .status(403).body().has('$.code', 'session_bound_caller').has('$.operation', 'spaces.create');
       });
 
       await ctx.step('a project rule `kortix.secrets.set` block (with a condition) stops steward for PROD_* names only; `*` block leaves the Kortix API alone', async () => {
@@ -1379,7 +1379,7 @@ flow(
       });
 
       await ctx.step('flag `untrusted_sessions` off (the default): the marked session is held to nothing; renaming its own session → 200', async () => {
-        (await tainted.client.patch(`/v1/workspaces/${w}/sessions/${tainted.sessionId}`, { title: 'renamed with the flag off' })).status(200);
+        (await tainted.client.patch(`/v1/workspaces/${w}/sessions/${tainted.sessionId}`, { name: 'renamed with the flag off' })).status(200);
       });
 
       await ctx.step('the owner turns `untrusted_sessions` on for the workspace → 200', async () => {
@@ -1397,7 +1397,7 @@ flow(
       });
 
       await ctx.step('any other write asks a person: renaming its own session → 202 pending_approval', async () => {
-        const r = (await tainted.client.patch(`/v1/workspaces/${w}/sessions/${tainted.sessionId}`, { title: 'renamed by an email' })).status(202);
+        const r = (await tainted.client.patch(`/v1/workspaces/${w}/sessions/${tainted.sessionId}`, { name: 'renamed by an email' })).status(202);
         r.body().has('$.status', 'pending_approval').has('$.operation', 'sessions.update');
       });
 
