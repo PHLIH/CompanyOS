@@ -28,7 +28,9 @@ import { Badge } from '../../primitives/badge';
 import { Skeleton } from '../../primitives/skeleton';
 import { Switch } from '../../primitives/switch';
 import { errorToast, successToast } from '../../primitives/toast';
+import { agentDisplayName } from '../../internal/components/agent-mark';
 import { useAgentConnectorAccess } from '../access/use-connector-access';
+import { toArray } from '../shared/utils';
 import { ConnectorTools, type RulesDraftHost } from '../connectors/detail/connector-tools';
 import { EditorSection, SettingBlock, SettingRow } from '../sections/view/agent-editor-primitives';
 
@@ -111,6 +113,14 @@ export function AgentKortixView({
   const access = useAgentConnectorAccess(projectId, agentName);
   const kortixCell = access.data?.connectors.find((c) => c.slug === KORTIX_CONNECTOR_SLUG);
   const roleReady = mine?.value.kind === 'none' || rolePermissions.isSuccess || rolePermissions.isError;
+  // The agents kortix.yaml declares, for "Configure other agents".
+  const otherAgents = useMemo(
+    () =>
+      toArray(detail.data?.config?.agents)
+        .filter((agent) => agent.name !== agentName)
+        .map((agent) => ({ name: agent.name, label: agentDisplayName(agent.name, agent.title) })),
+    [detail.data?.config?.agents, agentName],
+  );
 
   return (
     <div className="space-y-8" data-testid="agent-kortix">
@@ -196,7 +206,7 @@ export function AgentKortixView({
               ruleSets: kortixCell.policy_sets,
               outsideRole,
               roleLabel,
-              otherAgents: roles.filter((r) => r.agentName !== agentName).map((r) => ({ name: r.agentName, label: r.agentName })),
+              otherAgents,
             }}
             onDraft={onDraft}
           />

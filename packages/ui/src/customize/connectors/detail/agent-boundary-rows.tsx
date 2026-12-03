@@ -18,10 +18,17 @@ export function boundaryChoice(rules: readonly ConnectorPolicyRule[], key: strin
   return rules.find((rule) => rule.match.toLowerCase() === key)?.action ?? 'default';
 }
 
-/** The agents a set names one by one (`@agents.<name>`), in the order of `agents`. */
+/**
+ * The agents a set names one by one (`@agents.<name>`, lower case), in the
+ * order of `agents`; a name kortix.yaml no longer declares comes last, so its
+ * rule stays visible and can be reset.
+ */
 export function namedAgents(rules: readonly ConnectorPolicyRule[], agents: readonly { name: string }[]): string[] {
-  const named = new Set(rules.map((rule) => rule.match.toLowerCase()).filter((match) => match.startsWith(`${OTHERS_KEY}.`)));
-  return agents.filter((agent) => named.has(agentKey(agent.name))).map((agent) => agent.name);
+  const named = new Set(
+    rules.map((rule) => rule.match.toLowerCase()).filter((match) => match.startsWith(`${OTHERS_KEY}.`)).map((match) => match.slice(OTHERS_KEY.length + 1)),
+  );
+  const order = new Map(agents.map((agent, index) => [agent.name.toLowerCase(), index]));
+  return [...named].sort((a, b) => (order.get(a) ?? agents.length) - (order.get(b) ?? agents.length) || a.localeCompare(b));
 }
 
 /**
@@ -52,7 +59,8 @@ export function AgentBoundaryRows({
   const othersChoice = boundaryChoice(rules, OTHERS_KEY);
   const othersDecide: ConnectorPolicyAction = othersChoice === 'default' ? 'require_approval' : othersChoice;
   const named = namedAgents(rules, others);
-  const addable = others.filter((agent) => !named.includes(agent.name));
+  const addable = others.filter((agent) => !named.includes(agent.name.toLowerCase()));
+  const labelOf = (name: string) => others.find((agent) => agent.name.toLowerCase() === name)?.label ?? name;
   const control = (key: string, label: string, defaultAction: ConnectorPolicyAction) => (
     <ToolPolicyControl
       label={label}
@@ -92,7 +100,7 @@ export function AgentBoundaryRows({
       <ul className="border-border divide-border divide-y rounded-md border px-4">
         {row(SELF_KEY, t('configureSelf'), t('configureSelfHelp'), 'always_run')}
         {row(OTHERS_KEY, t('configureOthers'), t('configureOthersHelp'), 'require_approval')}
-        {named.map((name) => row(agentKey(name), t('configureAgent', { agent: others.find((a) => a.name === name)?.label ?? name }), null, othersDecide))}
+        {named.map((name) => row(agentKey(name), t('configureAgent', { agent: labelOf(name) }), null, othersDecide))}
         {addable.length > 0 ? (
           <li className="flex items-center justify-end py-2.5">
             <Select value="" onValueChange={(name) => onChange(agentKey(name), othersDecide === 'always_run' ? 'block' : 'always_run')} disabled={disabled}>
