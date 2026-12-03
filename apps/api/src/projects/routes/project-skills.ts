@@ -124,8 +124,11 @@ export function registerProjectSkillsRoutes(): void {
     if (!body.success) return c.json({ error: 'Explicit confirmation of whole-folder removal is required' }, 400);
     // A workspace served from its config volume refuses this config write
     // (409 `served_from_config_volume`) before any read: every read below is
-    // of the git tip the write lands on.
-    await assertConfigWriteAllowed(loaded.row, loaded.row.defaultBranch, [loaded.row.manifestPath || 'kortix.yaml']);
+    // of the git tip the write lands on. Every removal deletes the folder's
+    // SKILL.md (`planSkillRemoval` requires it), so that path decides as the
+    // commit writer would; a path it does not refuse goes on to the writer,
+    // which checks every path of the commit.
+    await assertConfigWriteAllowed(loaded.row, loaded.row.defaultBranch, [`${body.data.folder}/SKILL.md`]);
     const project = await withProjectGitAuth(loaded.row);
     try {
       await refreshMirror(project, true);
@@ -229,8 +232,10 @@ export function registerProjectSkillsRoutes(): void {
 
     // A workspace served from its config volume refuses this config write
     // (409 `served_from_config_volume`) before any read: every read below is
-    // of the git tip the write lands on.
-    await assertConfigWriteAllowed(loaded.row, loaded.row.defaultBranch, [path, loaded.row.manifestPath || 'kortix.yaml']);
+    // of the git tip the write lands on. The SKILL.md is the one path every
+    // create writes; its registration can land in an imported file instead
+    // of the manifest.
+    await assertConfigWriteAllowed(loaded.row, loaded.row.defaultBranch, [path]);
     const gitProject = await withProjectGitAuth(loaded.row);
     try {
       // git-only: the slug check of the git branch this create commits to; a workspace served from its config volume is refused above.
