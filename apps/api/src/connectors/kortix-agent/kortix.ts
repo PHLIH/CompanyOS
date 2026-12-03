@@ -91,9 +91,18 @@ let tools: readonly AgentTool<never>[] | null = null;
 
 /** Every `agent` operation as a tool, in id order. */
 export function kortixOperationTools(): readonly AgentTool<never>[] {
-  tools ??= allOperations()
-    .filter((op) => op.operation.exposure === 'agent')
-    .sort((a, b) => a.operation.id.localeCompare(b.operation.id))
-    .map(operationTool);
+  // Never cache the empty list of a registry app.ts has not installed yet:
+  // it would hide every operation for the life of the process.
+  if (!tools?.length) {
+    tools = allOperations()
+      .filter((op) => op.operation.exposure === 'agent')
+      .sort((a, b) => a.operation.id.localeCompare(b.operation.id))
+      .map(operationTool);
+  }
   return tools;
+}
+
+/** The operation registry is installed (app.ts), so the `kortix` tool list is whole. */
+export function kortixToolsReady(): boolean {
+  return allOperations().length > 0;
 }

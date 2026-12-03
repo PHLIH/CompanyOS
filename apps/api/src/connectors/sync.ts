@@ -2,6 +2,7 @@ import { customMcpIconForSync } from './connector-icons-live';
 import { createHash } from 'node:crypto';
 import { kortixAgentMcpUrl, kortixAgentServiceForUrl, TOOLBOX_CONNECTOR_SLUG } from './kortix-agent/host';
 import { kortixAgentTools, toolListing } from './kortix-agent/catalog';
+import { kortixToolsReady } from './kortix-agent/kortix';
 import { KORTIX_CONNECTOR_SLUG } from '../iam/kortix-rules';
 import { connectorConnections, connectorActions, connectorPolicies, connectorPolicySets, connectors, connectorProjectPolicies, connectorProjectSettings, connectorSyncFences, projectSessionConnectorBindings, tunnelConnections } from '@kortix/db';
 /**
@@ -720,6 +721,11 @@ async function syncProjectConnectorsFenced(
         }
       }
       const ex = existingBySlug.get(spec.slug);
+      // The `kortix` tool list is the route registry, which app.ts installs
+      // after mounting every route. Before that it is empty: never store an
+      // empty Kortix catalog over a whole one. The next pass syncs it.
+      const kortixNotReady = spec.provider === 'mcp' && !!spec.url && kortixAgentServiceForUrl(spec.url) === 'kortix' && !kortixToolsReady();
+      if (kortixNotReady && !ex) return;
       // Cheap reconcile: when the connector's catalog-affecting fields are
       // unchanged (hash match) and it last materialized cleanly, skip the
       // network catalog fetch. The DB row's cheap fields (name/enabled/
@@ -728,7 +734,7 @@ async function syncProjectConnectorsFenced(
       // catalog is built from our own code, and its stored hash covers that
       // catalog (`storedManifestHash`): a release that adds a Slack, Teams,
       // email or computer action re-materializes every such connector once.
-      const catalogUnchanged = shouldReuseConnectorCatalog({
+      const catalogUnchanged = kortixNotReady || shouldReuseConnectorCatalog({
         force: opts.force === true,
         hasExisting: !!ex,
         existingStatus: ex?.status ?? null,
