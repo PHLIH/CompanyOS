@@ -1,4 +1,5 @@
 import type { EnvironmentNetwork } from '@kortix/shared/sandbox';
+import { produceIfWanted, sessionAudience, sessionCreatedEvent } from '../events/producers';
 import { copySessionLog, withForkAttachmentCleanup } from '../session-log-fork';
 import { platformDefaultModelId } from '../../llm-gateway/models/served-managed-models';
 import { servableProjectCatalog } from '../../llm-gateway/models/servable-catalog';
@@ -1586,7 +1587,7 @@ async function insertSessionAndBindings(
     colleagueAccessAllowId,
   } = params;
   const { userId, body } = input;
-  return db.transaction(async (tx) => {
+  const created = await db.transaction(async (tx) => {
     const [row] = await tx
     .insert(projectSessions)
     .values({
@@ -1720,6 +1721,21 @@ async function insertSessionAndBindings(
     }
     return row;
   });
+  // In the workspace event log when a trigger listens to it, caused by the event that started it.
+  const createdMetadata = (created.metadata ?? {}) as Record<string, unknown>;
+  await produceIfWanted(
+    projectId,
+    sessionCreatedEvent({
+      sessionId,
+      agent: created.agentName,
+      source: created.origin,
+      createdBy: created.createdBy,
+      audience: sessionAudience(created),
+      causedBy: typeof createdMetadata.caused_by_event_id === 'string' ? createdMetadata.caused_by_event_id : null,
+      trigger: typeof createdMetadata.trigger_slug === 'string' ? createdMetadata.trigger_slug : null,
+    }),
+  );
+  return created;
 }
 
 /** Merge telemetry into the new session's metadata. */

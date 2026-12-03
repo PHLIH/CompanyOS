@@ -210,7 +210,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     id: 'connectors-channels',
     section: 'connectors',
     label: 'Channels',
-    keywords: 'slack teams discord telegram email channel',
+    keywords: 'slack teams discord telegram email phone sms text call channel',
     query: { scope: 'channels' },
     find: null,
   },

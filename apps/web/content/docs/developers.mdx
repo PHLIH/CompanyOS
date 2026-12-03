@@ -906,7 +906,7 @@ kortix validate --scopes                         # every grantable kortix_permis
 - an agent or command `prompt_file` that does not exist;
 - a `skills` folder with no `SKILL.md`, or a `SKILL.md` whose frontmatter `name:` is not the skill name;
 - a `tools` module or an `extensions.<name>.pi` repository path that does not exist;
-- an agent `connectors` or `connectors_required` slug that `connectors` does not declare (`kortix_slack`, `kortix_teams`, `kortix_email`, `kortix_telegram` and `computer` always count as declared);
+- an agent `connectors` or `connectors_required` slug that `connectors` does not declare (`kortix_slack`, `kortix_teams`, `kortix_email`, `kortix_telegram`, `kortix_phone` and `computer` always count as declared);
 - an agent `secrets` name or a trigger `secret_env` that `env` does not declare.
 
 They warn when the files in Git exceed 512 MiB, or when one file reaches 10 MiB.
@@ -1303,7 +1303,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `max_lateness` | string | — | Schedules only, `60s` or more. A missed fire later than this does not run. |
 | `expect_event_within` | string | — | App events only, `5m` or more. No event for this long tells the trigger's watchers once; the next event clears it. |
 | `overlap` | `skip`, `allow` | `skip` for a schedule, `allow` for others | `skip` holds a fire while the previous run is active. With `run.session: reuse`, `pinned` or `keyed`: while the previous prompt still waits in that session. |
-| `on` | map | required | What fires the trigger: a schedule (`cron`, `every` or `at`), a webhook, or an App event. |
+| `on` | map | required | What fires the trigger: a schedule (`cron`, `every` or `at`), a webhook, a connector event, an App event, or any event of the workspace event log (`event` alone). |
 | `on.cron` | string | — | A 6-field cron expression, seconds first: `"0 0 9 * * 1"` is 09:00 every Monday. A trigger fires at most once every 60 seconds. |
 | `on.timezone` | string | `UTC` | An IANA time zone for `cron` and `at`. |
 | `on.every` | string | — | A fixed period: an integer and `s`, `m`, `h` or `d`, at least `60s`. |
@@ -1312,6 +1312,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `on.webhook.secret` | string | required | The name of the secret that signs requests to the trigger's webhook. |
 | `on.event` | string | — | With `on.app`: the App event name, or `"*"` for every event. |
 | `on.app` | string | — | The App's slug. The trigger fires on that App's events. |
+| `on.subject` | string | — | Only events about this subject (a thread, a session, a goal), or a glob. |
 | `run` | map | required | What a fire runs: an agent turn, or a call to an App. `prompt` is required unless `app` is set or the agent is a program agent (`agents.<name>.run`), whose input defaults to the payload. |
 | `run.agent` | string | `default_agent`. A program agent (`agents.<name>.run`) runs its command with the prompt as input | A declared agent. |
 | `run.prompt` | string | — | The first message of the run, as a template over the fire payload. `{{ body.order.id }}` is one value (an object renders as JSON); `{{ payload }}` is the whole payload as JSON. Roots: `trigger` and `fired_at` always; `body` and `headers` for a webhook; `event` for an event or App trigger; `change_request` for a change request; `source`, `actor` and `message` for a manual fire. A program agent reads the rendered prompt on stdin; omitted, it reads the whole payload as JSON. Required unless `run.app` is set or the agent is a program agent. |
@@ -1324,7 +1325,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `run.path` | string | — | With `run.app`: the request path. Starts with `/`. |
 | `run.method` | `POST`, `GET` | — | With `run.app`: the request method. |
 | `run.payload` | map | — | With `run.app`: the request body. With an agent: static input merged under each fire's payload (the fire's own keys win), so `{{ payload }}` and a program agent's stdin carry it. At most 64 KiB. |
-| `type` | `cron`, `webhook`, `app`, `change_request` | — | Required in the flat form: the trigger without `on` and `run`. `type` next to `on` is an error. |
+| `type` | `cron`, `webhook`, `app`, `change_request`, `log` | — | Required in the flat form: the trigger without `on` and `run`. `type` next to `on` is an error. |
 | `agent` | string | — | Flat form of `run.agent`. |
 | `session_mode` | `fresh`, `reuse`, `pinned`, `keyed` | — | Flat form of `run.session`. |
 | `capacity_fallback_models` | list | — | Flat form of `run.capacity_fallback_models`: the same explicit Claude exhaustion-only fallback policy. |
@@ -1336,6 +1337,9 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `run_at` | string | — | Flat form of `on.at`, with `type: cron`. |
 | `timezone` | string | — | Flat form of `on.timezone`. |
 | `secret_env` | string | — | Flat form of `on.webhook.secret`, with `type: webhook`. |
+| `events` | list | — | Flat form of `on.event` without a connector or App, with `type: log`. |
+| `event_source` | string | — | Flat form of `on.source`, with `type: log`. |
+| `event_subject` | string | — | Flat form of `on.subject`, with `type: log`. |
 | `app` | string | — | Flat form of `on.app`, with `type: app`. |
 | `target` | map | — | Flat form of `run.app`, `run.path`, `run.method` and `run.payload`: `{ app, path, method, payload }`. |
 | `every` | string | — | Flat form of `on.every`, with `type: cron`. |
@@ -1344,7 +1348,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `slug` | string | required | Unique. Lowercase letters, digits, `-` and `_`, at most 128 characters. `kortix_slack`, `kortix_teams`, `kortix_email`, `kortix_telegram`, `kortix_discord` and `computer` are reserved for the built-in connectors. |
+| `slug` | string | required | Unique. Lowercase letters, digits, `-` and `_`, at most 128 characters. `kortix_slack`, `kortix_teams`, `kortix_email`, `kortix_telegram`, `kortix_discord`, `kortix_phone` and `computer` are reserved for the built-in connectors. |
 | `name` | string | the slug | The label. |
 | `enabled` | boolean | `true` | `false`: the connector is off. |
 | `provider` | `pipedream`, `composio`, `mcp`, `openapi`, `postman`, `graphql`, `http`, `channel` | required | How Kortix reaches the app or API. Kortix writes the `channel` entry when you connect a channel. |
@@ -2357,6 +2361,7 @@ Every command prints its subcommands and flags with `kortix <command> --help`, o
 | `cr <subcommand>` | Change requests: list, show, diff, open, merge, request changes, close and reopen. | [Git](/docs/developers#git) |
 | `review <subcommand>` | The review inbox: change requests, held connector calls and submitted outputs. | [Git](/docs/developers#git) |
 | `triggers <subcommand>` | Every trigger, `kortix.yaml` and runtime: `ls` lists both, `add` writes `kortix.yaml` (with `--on`, `--session` or `--runtime` it creates a runtime trigger), `fire`, `enable`, `disable`, `run`, `pause`, `resume` and `rm` take a slug or a runtime id. | [Triggers](/docs/guide#triggers) |
+| `events <subcommand>` | The workspace event log, every occurrence in order: `ls`, `show`, `types`, `emit` a custom event, `tail` new events, `claim` and `release` work, and `watch` (emit an event when a command ends or a check passes). | [Triggers](/docs/guide#triggers) |
 | `loops <subcommand>` | A schedule into one session (a loop: a trigger that wakes the session that created it). `kortix loop "…" --in 24h` adds one. Alias: `reminders`. | [Triggers](/docs/guide#triggers) |
 | `chrome <subcommand>` | Inside a session: drive the person's own Chrome through the Kortix extension (`use`, `release`, `ls`, `status`). | [Kortix in Chrome](/docs/connect/chrome) |
 | `artifacts <subcommand>` | Publish, save, share and list docs and pages from Drive, and read their versions. | [Artifact commands](#artifact-commands) |
@@ -4543,6 +4548,7 @@ Set these with `kortix self-host env set`. Each row says what the variable turns
 | `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`; optional `DISCORD_REDIRECT_URI` | **Add to Discord** with your own Discord application. In the Discord Developer Portal, create the app, turn on **Requires OAuth2 Code Grant**, and add `<api>/v1/webhooks/discord/oauth/callback` as an OAuth2 redirect. Store the bot token and the client secret, then run `apps/api/scripts/discord-app-setup.ts` (steps in its header): it checks the portal settings, writes the application ID and public key, and, once the API runs with them, sets the Interactions Endpoint URL to `<api>/v1/webhooks/discord`. Without all four values, Discord shows as not set up. `DISCORD_MESSAGE_CONTENT=true` (with the **Message Content** intent turned on for the application) lets every message in a Kortix thread reach the agent; without it, a thread message must mention the app. When Discord refuses the intent, Kortix logs an error and runs without it: mentions and direct messages keep working. Discord requires verification for an application in 100 servers or more; Kortix logs a warning from 75. See [Channels](/docs/guide#channels). |
 | `KORTIX_CAPTURE_STORE=external`, `KORTIX_CAPTURE_S3_BUCKET`, `KORTIX_CAPTURE_S3_REGION`, `KORTIX_CAPTURE_STS_ROLE_ARN` | Keeps [Kortix Capture](/docs/capture) recordings in your own S3 bucket instead of the bundled `capture-store`. Devices upload straight to the bucket. The API assumes the role and gives each device credentials for its own folder. You create the bucket. For a non-AWS store, also set `KORTIX_CAPTURE_S3_ENDPOINT`, `KORTIX_CAPTURE_STS_ENDPOINT`, `KORTIX_CAPTURE_S3_PUBLIC_ENDPOINT`, `KORTIX_CAPTURE_S3_FORCE_PATH_STYLE=true` and the key pair `KORTIX_CAPTURE_S3_ACCESS_KEY_ID` and `KORTIX_CAPTURE_S3_SECRET_ACCESS_KEY`. Without the bucket or the role, a device gets `503` `capture_credentials_unavailable`. Run `kortix self-host start` after you set them. |
 | `RESEND_API_KEY` | Transactional email through Resend. |
+| `TELNYX_API_KEY` | [Phone numbers](/docs/guide#phone) on your own Telnyx account. With the key alone, the server finds or creates its messaging profile and Call Control app (`kortix-<host>`) at start and points them at `<KORTIX_URL>/v1/webhooks/phone/telnyx`. A self-hosted server charges no credits: Telnyx bills you. Workspaces can also bring their own Telnyx key per number. |
 | `TUNNEL_ENABLED` | Default `true`. `false` turns off [computers](/docs/guide#computers): `/v1/tunnel/*` answers `503` `tunnel_disabled`. |
 | `PLATINUM_API_KEY` | Required. Sessions, App machines and volumes, and Drive (`/drives`). |
 
@@ -8704,7 +8710,7 @@ Arguments, `HeadlessAuthError` codes and limits are in [Sign users in headlessly
 | `invites(accountId)` · `cancelInvite(accountId, inviteId)` · `resendInvite(accountId, inviteId)` | Pending invites. |
 | `tokens.list(accountId?, { mine? })` · `tokens.create({ accountId?, name, expiresAt?, projectId? })` · `tokens.revoke(tokenId, accountId?)` | Personal access keys (`kortix_pat_…`). `mine: true` lists only the caller's keys. `projectId` binds the key to one workspace. |
 | `connectedApps.list()` · `connectedApps.revoke(…)` | OAuth and MCP clients the person approved, across all accounts. Route `/oauth/grants`. |
-| `secretResources.list` · `.create` · `.rotate` · `.retry` · `.verify` · `.remove` · `.grant` · `.revoke` · `.setAccess` | Workspace-level provider secrets and the workspaces that may use them. `create` and `rotate` check a provider API key against its provider with one cheap call; `verify` checks it again. Each row carries `verification` (`verified`, `invalid` or `unknown`, with the provider's message). |
+| `secretResources.list` · `.create` · `.rotate` · `.retry` · `.update` · `.verify` · `.remove` · `.grant` · `.revoke` · `.setAccess` | Workspace-level provider secrets and the workspaces that may use them. `create` and `rotate` check a provider API key against its provider with one cheap call; `verify` checks it again. Each row carries `verification` (`verified`, `invalid` or `unknown`, with the provider's message). `update({ paused })` pauses or resumes one account: the gateway skips a paused one. `update({ usage_limit_percent })` (1–99, `null` clears) stops a ChatGPT or Claude login while a plan window is at that share, until the window resets. Each row carries `paused_at`, `paused_by` and `usage_limit_percent`. |
 | `subscriptions.list(accountId, projectId)` · `.usage(accountId, secretId, projectId, storage)` | Read subscription usage for named accounts and existing ChatGPT logins. `storage` identifies `account_resource` or `project`; credentials stay in their original store. |
 | `dataBoundary.get(accountId)` · `.set(accountId, 'eu' \| null)` | The EU data boundary: `boundary`, each part of the account's data with `state` (`in_eu`, `blocked`, `open`, or `depends` for AI models, which stay usable and whose data goes where the provider and its setup put it), and the `blockers` to remove before it can turn on. `get(id, { showErrors: false })` reads it without the host's error toast. `set` needs `account.write` and rejects with `409 data_boundary_blocked` while blockers remain. A feature the boundary refuses answers `403 {code: 'data_boundary', feature}`; `isDataBoundaryRefusal(body)` recognises it. |
 | `branding.get(accountId)` · `.update(accountId, { app_name })` · `.uploadAsset(accountId, kind, file)` · `.removeAsset(accountId, kind)` · `.reset(accountId)` | Organization branding. `kind`: `logo`, `icon`, `favicon`, `logo_dark`, `icon_dark`, `favicon_dark`. |

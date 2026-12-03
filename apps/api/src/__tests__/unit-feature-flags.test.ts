@@ -633,3 +633,9 @@ describe('artifacts graduated and artifact_comments removed (2026-11-06)', () =>
     }
   });
 });
+
+test('agent_vault keeps the choice a workspace made under its earlier key, agent_authenticator', () => {
+  expect(resolveFeatureFlag({ experimental: { agent_authenticator: true } }, 'agent_vault')).toBe(true);
+  expect(resolveFeatureFlag({ experimental: { agent_authenticator: true, agent_vault: false } }, 'agent_vault')).toBe(false);
+  expect(resolveFeatureFlag({}, 'agent_vault')).toBe(false);
+});

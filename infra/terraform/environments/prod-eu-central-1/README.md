@@ -24,10 +24,14 @@ and dev), the Capture store (bucket, SQS queue and DLQ, device role), KMS keys,
 log groups and the worker alarms. Sizes match the London prod root, the London
 staging root and the Ohio dev root.
 
-An apply changes nothing users reach:
+Before the switch (commit "build idle Frankfurt stacks"), an apply changes
+nothing users reach:
 
 - `api_task_count` and `gateway_task_count` default to `0`.
 - `manage_dns` defaults to `false`. No root writes a Cloudflare record.
+
+The cutover commit sets the live floors (prod 3 / 3, staging 2 / 1, dev 2 / 2)
+and `manage_dns = true` (the `*-euc1` origin records only). In both states:
 - The certificate is `*.kortix.com` with `manage_validation_records = false`.
   It validates against the CNAME that is already in the zone.
 - Images come from Docker Hub (`kortix/kortix-api`, `kortix/kortix-gateway`).

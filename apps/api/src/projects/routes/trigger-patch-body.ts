@@ -48,6 +48,9 @@ const TRIGGER_BODY_KEYS = {
   event_source: ['manifest', 'typeSpecific', 'event'],
   event: ['manifest', 'typeSpecific', 'event'],
   event_config: ['manifest', 'typeSpecific', 'event'],
+  // An event-log trigger's types and subject (`event_source` is its source glob).
+  events: ['manifest', 'typeSpecific'],
+  event_subject: ['manifest', 'typeSpecific'],
   run: ['typeSpecific', 'undocumented'],
   mode: ['typeSpecific', 'undocumented'],
   interval: ['typeSpecific', 'undocumented'],
@@ -80,7 +83,7 @@ export const TRIGGER_MANIFEST_KEYS = keysInGroup('manifest');
 
 export const TRIGGER_PATCH_SHAPE = {
     name: z.string().optional().openapi({ description: 'New name.' }),
-    type: z.enum(['cron', 'webhook', 'monitor', 'event', 'app']).optional().openapi({ description: 'New trigger type. Changing it drops the fields that belong to the old type.' }),
+    type: z.enum(['cron', 'webhook', 'monitor', 'event', 'app', 'log']).optional().openapi({ description: 'New trigger type. Changing it drops the fields that belong to the old type.' }),
     prompt_template: z.string().optional().openapi({ description: 'New prompt.' }),
     agent: z.string().optional().openapi({ description: 'Agent to run.' }),
     capacity_fallback_models: z.array(z.string()).min(1).max(2).nullish().openapi({ description: 'Exhaustion-only Claude fallback chain; null removes the policy.' }),
@@ -97,6 +100,8 @@ export const TRIGGER_PATCH_SHAPE = {
     event_source: z.string().nullish().openapi({ description: 'Event source adapter id of an event trigger; null clears it to the connector provider.' }),
     event: z.string().optional().openapi({ description: 'The adapter event type id of an event trigger.' }),
     event_config: z.record(z.string(), z.any()).optional().openapi({ description: 'Provider event config of an event trigger.' }),
+    events: z.array(z.string()).optional().openapi({ description: 'Event-log trigger: the workspace event types (globs) it hears.' }),
+    event_subject: z.string().nullish().openapi({ description: 'Event-log trigger: the subject (glob) it hears; null hears every subject.' }),
     app: z.string().optional().openapi({ description: 'App slug of an app trigger.' }),
     target: z.object({ app: z.string(), path: z.string().optional(), method: z.enum(['POST', 'GET']).optional(), payload: z.record(z.string(), z.any()).optional() }).nullish().openapi({ description: 'Call an App instead of running an agent: each fire wakes the App and sends the payload to method path (default POST /). null clears it.' }),
     session_mode: z.enum(['fresh', 'reuse', 'pinned', 'keyed']).optional().openapi({ description: 'Session reuse mode.' }),

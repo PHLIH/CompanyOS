@@ -67,6 +67,7 @@ export const FeatureFlagMapSchema = z.object({
   shared_drives: z.boolean(),
   goals: z.boolean(),
   email_channel: z.boolean(),
+  phone_channel: z.boolean(),
   session_groups: z.boolean(),
   agent_teams: z.boolean(),
   voice_call: z.boolean(),
@@ -83,8 +84,8 @@ export const FeatureFlagMapSchema = z.object({
   agent_rail: z.boolean(),
   config_volume: z.boolean(),
   change_request_automerge: z.boolean(),
-  /** Agent Authenticator: agents keep two-factor keys and recovery codes in Kortix and read one-time codes. Off by default. */
-  agent_authenticator: z.boolean(),
+  /** Kortix Vault: a per-agent password manager (logins, passwords, 2FA keys, recovery codes, notes). Off by default. */
+  agent_vault: z.boolean(),
 });
 export type FeatureFlagMap = z.infer<typeof FeatureFlagMapSchema>;
 
@@ -2252,7 +2253,7 @@ export const TriggerSchema = z.object({
   slug: z.string(),
   path: z.string(),
   name: z.string(),
-  type: z.enum(['cron', 'webhook', 'monitor', 'event', 'app', 'change_request']),
+  type: z.enum(['cron', 'webhook', 'monitor', 'event', 'app', 'change_request', 'log']),
   agent: z.string(),
   /** Wire-form model (`provider/model`) or null for "Default". */
   model: z.string().nullable(),
@@ -2277,6 +2278,8 @@ export const TriggerSchema = z.object({
   crashed_since: z.string().nullable().optional(),
   /** For type=app only — the slug of the App whose emitted events fire the trigger. */
   app: z.string().nullable().optional(),
+  /** For type=log only: the events of the workspace event log that fire it (globs, `*` matches any characters). */
+  log: z.object({ types: z.array(z.string()), source: z.string().nullable(), subject: z.string().nullable() }).nullable().optional(),
   /** A fire calls this App (method path) instead of running an agent. Null: an agent run. */
   target: z.object({ app: z.string(), path: z.string(), method: z.enum(['POST', 'GET']), payload: z.record(z.string(), z.unknown()).optional() }).nullable().optional(),
   /** For type=cron with `every` — the fixed period in whole seconds; null otherwise. */
@@ -2430,7 +2433,7 @@ export type WorkspaceSchedulingState = z.infer<typeof WorkspaceSchedulingStateSc
 export const TriggerRunSchema = z.object({
   run_id: z.string(),
   slug: z.string(),
-  source: z.enum(['cron', 'webhook', 'manual', 'monitor', 'reminder', 'event', 'app', 'change_request']),
+  source: z.enum(['cron', 'webhook', 'manual', 'monitor', 'reminder', 'event', 'app', 'change_request', 'log']),
   /** The fire's outcome. `fired` = a session was started or prompted. */
   status: z.enum(['queued', 'running', 'fired', 'failed', 'skipped', 'rejected']),
   /** The agent turn's outcome; null when the run started no turn. */
@@ -2443,6 +2446,8 @@ export const TriggerRunSchema = z.object({
   command_id: z.string().nullable(),
   /** The run this one replayed, or null. */
   replay_of: z.string().nullable(),
+  /** The workspace event this run reacted to (null for a run from before the event log). */
+  event_id: z.string().nullable().optional(),
   /** False for a webhook delivery refused before its signature verified. */
   payload_verified: z.boolean(),
   payload: z.record(z.string(), z.unknown()),

@@ -29,7 +29,12 @@ let transientFailurePaths = new Set<string>();
 // So the stubs below are deliberately broader than this file needs: they keep
 // the barrel's shape intact for whoever loads next. Add to them rather than
 // letting a sibling suite break.
+// Spread the real barrel: the compile also loads `config-source`, whose git
+// store imports `listRepoFiles`, `prefetchRepoFiles` and `readRepoFileBytes`
+// from it. The overrides below replace only what this file drives.
+const realGit = await import('../git');
 mock.module('../git', () => ({
+  ...realGit,
   readManifestFromRepo: async (_project: unknown, _candidates: unknown, ref: string) => {
     refsRead.push(ref);
     return manifestFile;

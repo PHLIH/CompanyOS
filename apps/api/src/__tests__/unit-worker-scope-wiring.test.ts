@@ -47,6 +47,7 @@ const WORKERS: Record<string, string> = {
   'audit-webhooks': 'worker/jobs/audit-webhook.ts',
   'audit-reconciliation': 'worker/jobs/audit-reconciliation.ts',
   'audit-partitions': 'worker/jobs/audit-partition.ts',
+  'event-log-maintenance': 'worker/jobs/event-log-maintenance.ts',
   'audit-activity': 'worker/jobs/audit-activity.ts',
   'audit-archive': 'worker/jobs/audit-archive.ts',
   'project-snapshots': 'worker/jobs/project-snapshot.ts',
@@ -92,6 +93,7 @@ const WORKERS: Record<string, string> = {
   'gateway-spend-backfill': 'worker/jobs/gateway-spend-backfill.ts',
   'residential-proxy-billing': 'worker/jobs/residential-proxy-billing.ts',
   'storage-billing': 'worker/jobs/storage-billing.ts',
+  'phone-usage': 'worker/jobs/phone-usage.ts',
 };
 
 /**

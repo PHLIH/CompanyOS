@@ -4,9 +4,9 @@
  *
  * - `follow_up`: a loop that brings THIS session back on a schedule
  *   (`kortix loop "<text>" --in|--at|--every|--cron`).
- * - `wake_on`: a trigger that wakes THIS session when something happens: a
- *   change request merges, a webhook is called, a connector event, an App
- *   event (`kortix triggers add "<text>" --on …`).
+ * - `wake_on`: a trigger that wakes THIS session when something happens: any
+ *   workspace event (`event`), a change request merges, a webhook is called, a
+ *   connector event, an App event (`kortix triggers add "<text>" --on …`).
  * - `events`: the event types a connector can wake a session with.
  * - `create` with `agent`: a schedule that starts a new session of an agent.
  * - `list`, `pause`, `resume`, `run_now`, `remove` (alias `delete`).
@@ -34,9 +34,13 @@ const TRIGGER_SLUG = /^[a-z0-9][a-z0-9_-]{0,127}$/
 /** An App event name, as the App events API accepts it. */
 const APP_EVENT_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/
 const ACTIONS = ['follow_up', 'wake_on', 'events', 'list', 'create', 'automate', 'test', 'runs', 'pause', 'resume', 'remove', 'delete', 'run_now'] as const
-const WAKE_ON = ['cr_merged', 'webhook', 'connector_event', 'app_event'] as const
+const WAKE_ON = ['event', 'cr_merged', 'webhook', 'connector_event', 'app_event'] as const
 /** An automation's source (`automate` `on`) and the kortix.yaml trigger `--type` it becomes. */
-const AUTOMATE_ON = { schedule: 'cron', webhook: 'webhook', connector_event: 'event', app_event: 'app' } as const
+const AUTOMATE_ON = { schedule: 'cron', webhook: 'webhook', connector_event: 'event', app_event: 'app', event: 'log' } as const
+/** Workspace event types or globs, comma-separated: `sales.*`, `*.message.received`, `lead.created,lead.updated`. */
+const EVENT_GLOBS = /^[a-z0-9*][a-z0-9_*-]*(?:\.[a-z0-9*][a-z0-9_*-]*)*(?:,[a-z0-9*][a-z0-9_*-]*(?:\.[a-z0-9*][a-z0-9_*-]*)*){0,19}$/
+/** A subject or source glob: `issue/123`, `order-*`, `slack:*`. */
+const EVENT_GLOB = /^[A-Za-z0-9_*][A-Za-z0-9_*.:@/+-]{0,199}$/
 /** The trigger filter operators (`@kortix/manifest-schema` `trigger-filter.ts`); a plain value means equals. */
 const FILTER_OPS = ['not', 'in', 'prefix', 'not_prefix', 'exists'] as const
 /** The App path a run calls (`target_path`), e.g. `/tick`. */
@@ -257,6 +261,23 @@ function word(args: Record<string, any>, field: string, hint: string): string | 
   return problem ? { error: problem } : value
 }
 
+
+/** The event-log fields of an `event` source: type globs (required), subject and source globs. */
+function eventLogFlags(args: Record<string, any>): { flags: string[]; condition: string } | { error: string } {
+  const event = typeof args.event === 'string' ? args.event.trim().replace(/\s*,\s*/g, ',') : ''
+  if (!event) return { error: 'Missing `event`: the workspace event type or glob, e.g. "lead.created", "sales.*" or "*.message.received" (`kortix events types` lists what flows in).' }
+  if (!EVENT_GLOBS.test(event)) return { error: '`event` is a lower-case event type or glob, `<domain>.<object>.<verb>` with `*`, comma-separated, e.g. "sales.*".' }
+  const flags = [`--event=${event}`]
+  let about = ''
+  for (const field of ['subject', 'source'] as const) {
+    const raw = typeof args[field] === 'string' ? args[field].trim() : ''
+    if (!raw) continue
+    if (!EVENT_GLOB.test(raw)) return { error: `\`${field}\` is an id or a glob (letters, digits and . _ : @ / + - *), e.g. "issue/123" or "order-*".` }
+    flags.push(`--${field}=${raw}`)
+    if (field === 'subject') about = ` about ${raw}`
+  }
+  return { flags, condition: `${event.includes(',') ? event : `an ${event}`} event${about} is recorded` }
+}
 const isError = (value: unknown): value is { error: string } => typeof value === 'object' && value !== null && 'error' in value
 
 /**
@@ -345,6 +366,10 @@ async function followUp(args: Record<string, any>, context: PlatformToolContext)
 /** The `--on …` flags of a wake-on, with the plain condition, or why there are none. */
 function wakeFlags(args: Record<string, any>): { flags: string[]; condition: string; extra?: string } | { error: string } {
   const on = String(args.on ?? '')
+  if (on === 'event') {
+    const log = eventLogFlags(args)
+    return isError(log) ? log : { flags: ['--on=log', ...log.flags], condition: log.condition }
+  }
   const within = expectEventWithinFlags(args, on)
   if (isError(within)) return within
   if (on === 'cr_merged') {
@@ -677,7 +702,7 @@ async function automate(args: Record<string, any>, context: PlatformToolContext)
   if (!TRIGGER_SLUG.test(name)) return invalid('Name the automation', '`name` is a short id: lower-case letters, digits, "-" and "_", e.g. "issue-triage".')
   // A call without `on` names its source by the fields it gives (a model that forgets `on` still sets it up).
   const has = (field: string) => typeof args[field] === 'string' && args[field].trim() !== ''
-  const inferred = has('secret_env') ? 'webhook' : has('connector') && has('event') ? 'connector_event' : has('app') ? 'app_event' : has('cron') || has('every') ? 'schedule' : ''
+  const inferred = has('secret_env') ? 'webhook' : has('connector') && has('event') ? 'connector_event' : has('app') ? 'app_event' : has('cron') || has('every') ? 'schedule' : has('event') ? 'event' : ''
   const on = typeof args.on === 'string' && args.on.trim() ? args.on.trim() : inferred
   const type = AUTOMATE_ON[on as keyof typeof AUTOMATE_ON]
   if (!type) {
@@ -722,6 +747,11 @@ async function automate(args: Record<string, any>, context: PlatformToolContext)
     wordFlag('model', 'model', 'a model id, as kortix_agents models lists it', false),
   ].find(Boolean)
   if (problems) return invalid('Check the automation', problems.error)
+  if (on === 'event') {
+    const log = eventLogFlags(args)
+    if (isError(log)) return invalid('Which events?', log.error)
+    flags.push(...log.flags)
+  }
   const within = expectEventWithinFlags(args, on)
   if (isError(within)) return invalid('Check the silence alert', within.error)
   flags.push(...within)
@@ -774,7 +804,7 @@ async function automate(args: Record<string, any>, context: PlatformToolContext)
   // Saved again: an earlier test was of the old automation.
   TESTED.delete(testedKey(context, name))
   const url = made.text.match(/webhook\s+(https?:\/\/\S+)/)?.[1]
-  const reacts = on === 'connector_event' ? `${args.event} on ${args.connector}` : on === 'app_event' ? `${args.app} events` : on === 'webhook' ? 'each webhook call' : flags.find((f) => f.startsWith('--every=') || f.startsWith('--cron='))?.replace(/^--/, '').replace('=', ' ')
+  const reacts = on === 'connector_event' ? `${args.event} on ${args.connector}` : on === 'app_event' ? `${args.app} events` : on === 'event' ? `${String(args.event).trim().replace(/\s*,\s*/g, ',')} events` : on === 'webhook' ? 'each webhook call' : flags.find((f) => f.startsWith('--every=') || f.startsWith('--cron='))?.replace(/^--/, '').replace('=', ' ')
   return ok(
     TOOL,
     'automate',
@@ -1164,7 +1194,7 @@ export default {
     properties: {
       action: { type: 'string', enum: [...ACTIONS], description: 'What to do.' },
       text: { type: 'string', description: 'For follow_up and wake_on: what the woken turn reads. What was done, what to check, what to do on each outcome, when to stop (an end date). `prompt`, `message` or `note` also work.' },
-      on: { type: 'string', enum: [...new Set([...WAKE_ON, ...Object.keys(AUTOMATE_ON)])], description: 'For wake_on: what wakes this session (cr_merged, webhook, connector_event, app_event). For automate: what starts each run (schedule, webhook, connector_event, app_event).' },
+      on: { type: 'string', enum: [...new Set([...WAKE_ON, ...Object.keys(AUTOMATE_ON)])], description: 'For wake_on: what wakes this session (event, cr_merged, webhook, connector_event, app_event). For automate: what starts each run (event, schedule, webhook, connector_event, app_event). `event` is any workspace event: a message, a custom event another session or App emits, a goal, a merge; name it in `event`.' },
       name: { type: 'string', description: 'For automate, test and runs: the automation\'s short id, e.g. "issue-triage" (lower-case letters, digits, "-", "_"). remove takes it as `id`.' },
       filter: { type: 'object', description: 'For automate: run only when the event matches. Payload path → a value (equals), a list (one of), or { not | in | prefix | not_prefix | exists: … }. Paths: body.* for webhooks, event.data.* for connector and App events.' },
       session_key: { type: 'string', description: 'For automate: one session per thing, a template over the event, e.g. "{{ event.data.thread_id }}". Later events with the same key go to that session. Omit for a new session each run.' },
@@ -1172,14 +1202,15 @@ export default {
       max_runs_per_hour: { type: 'number', description: 'For automate: the most runs it may start in an hour (default 60).' },
       model: { type: 'string', description: 'For automate: the model each run uses, as kortix_agents models lists it. Omit for the agent\'s own.' },
       payload: { type: 'object', description: 'For test: a sample event, merged over the default one, e.g. { "body": { "action": "opened" } }; for an App event automation { "event": { "name": …, "data": { … } } }.' },
-      target_app: { type: 'string', description: 'For automate: each run calls this App instead of an agent (the check of a watcher App: no session, no model). No prompt needed.' },
+      target_app: { type: 'string', description: 'For automate: the App each run CALLS with the event, instead of an agent: code, no session, no model, no prompt. Works with any `on`, e.g. {"on":"event","event":"ticket.opened","target_app":"tickets","target_path":"/opened"}, or a watcher App\'s check on a schedule.' },
       target_path: { type: 'string', description: 'With target_app: the App path each run calls, e.g. "/tick" (default "/").' },
       cr: { type: 'string', description: 'For wake_on cr_merged: the change request id or number.' },
       secret_env: { type: 'string', description: 'For wake_on webhook: the name of the project secret that signs the calls.' },
       connector: { type: 'string', description: 'For wake_on connector_event and events: the connector slug.' },
-      event: { type: 'string', description: 'For wake_on connector_event: the event type, as `events` lists it. For app_event: the App event that matters (optional).' },
+      event: { type: 'string', description: 'For on=event: the workspace event type or glob, comma-separated ("lead.created", "sales.*", "*.message.received"). For connector_event: the event type, as `events` lists it. For app_event: the App event that matters (optional).' },
+      subject: { type: 'string', description: 'For on=event: only events about this subject, an id or a glob ("issue/123", "order-*").' },
       config: { type: 'object', description: 'For wake_on connector_event: the event\'s config fields, as `events` lists them (only when it has required ones).' },
-      app: { type: 'string', description: 'For wake_on app_event: the App slug.' },
+      app: { type: 'string', description: 'For on=app_event only: the App whose OWN events start each run or wake this session. Not the App a run calls: that is target_app.' },
       expect_event_within: { type: 'string', description: 'For wake_on and automate with on=app_event: the silence alert, e.g. "1h" (5m to 30d, a few check intervals). No App event for that long tells the person once; the next event clears it.' },
       prompt: { type: 'string', description: 'For create and automate: the message each run starts with. In automate, read the event with {{ event.data.<field> }} or {{ body.<field> }}.' },
       agent: { type: 'string', description: 'For create and automate: the agent each run starts a session of. Without it, create is a reminder to this session (prefer follow_up). automate needs it unless target_app is set: a schedule cannot start My Kortix ("worker" for general work).' },

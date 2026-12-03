@@ -4,7 +4,8 @@
  * New trigger: one "When → Then" composer.
  *
  * A trigger is one sentence. The modal shows all of it at once: when it
- * starts (a schedule, an event from one of the project's Apps, a connector
+ * starts (any event of the workspace event log, the general case; or a
+ * preset: a schedule, an event from one of the project's Apps, a connector
  * event, a webhook, or a merged change request), what the agent does, a name,
  * and the options with sane defaults folded away. There is no Next or Back, so
  * the whole trigger is visible at every moment and the header sums it up in a
@@ -47,7 +48,7 @@ import {
   useVisibleAgents,
   useFeatureFlags,
 } from '@kortix/sdk/react';
-import { AppWindowIcon, GitMergeIcon, LightningIcon, TimerIcon, WebhooksLogoIcon } from '@phosphor-icons/react';
+import { AppWindowIcon, BroadcastIcon, GitMergeIcon, LightningIcon, TimerIcon, WebhooksLogoIcon } from '@phosphor-icons/react';
 import { useMutation } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -71,6 +72,7 @@ import {
   eventSendingApps,
   findDraftApp,
   initialDraft,
+  logTriggerFields,
   normalizeSecretName,
   runCreate,
   slugify,
@@ -89,6 +91,7 @@ import { useEventAppConnect } from './use-event-app-connect';
 import { WhenApp } from './when-app';
 import { WhenChangeRequest } from './when-change-request';
 import { WhenEvent } from './when-event';
+import { WhenLog, useLogPreview } from './when-log';
 import { WhenSchedule } from './when-schedule';
 import { WhenWebhook } from './when-webhook';
 
@@ -123,8 +126,9 @@ export function TriggerComposer(props: TriggerComposerProps) {
     >
       {/* The form mounts with the content, so each opening starts from a clean draft. */}
       <ModalContent
-        className="flex flex-col gap-0 space-y-0 overflow-hidden p-0 outline-none sm:max-w-2xl"
-        modalClassName="lg:max-w-2xl"
+        // `3xl`: the six sources (Event first) fit one tab row at `lg`; `2xl` clipped both ends.
+        className="flex flex-col gap-0 space-y-0 overflow-hidden p-0 outline-none sm:max-w-3xl"
+        modalClassName="lg:max-w-3xl"
         // No tab wears a focus ring on open; focus rests on the dialog itself.
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -143,6 +147,7 @@ function SectionTitle({ children }: { children: ReactNode }) {
 }
 
 const BLOCK_LABELS = {
+  log: BroadcastIcon,
   cron: TimerIcon,
   event: LightningIcon,
   webhook: WebhooksLogoIcon,
@@ -152,6 +157,7 @@ const BLOCK_LABELS = {
 
 /** The source picker's labels (the words each kind shows elsewhere). */
 const KIND_LABEL_KEY = {
+  log: 'text4e1f49a9c8ae',
   cron: 'textf4830a1dae29',
   app: 'text5441e7146193',
   event: 'textca395c4d19b2',
@@ -235,6 +241,8 @@ function ComposerForm({
     [draft.eventType],
   );
   const name = triggerName(draft, tI18nComplete);
+  // Any workspace event: the last matches preview the glob and give the instruction its fields.
+  const logPreview = useLogPreview(projectId, draft);
 
   const problems = validate(draft, { name, configFields, app, programAgent: resolveProgramAgent(agents, draft.agent) }, tI18nComplete);
   const shown = showProblems ? problems : [];
@@ -280,6 +288,7 @@ function ComposerForm({
       const isCron = draft.kind === 'cron';
       const isEvent = draft.kind === 'event';
       const isApp = draft.kind === 'app';
+      const isLog = draft.kind === 'log';
 
       let secretEnv: string | undefined;
       if (draft.kind === 'webhook') {
@@ -329,7 +338,9 @@ function ComposerForm({
               : {}),
             ...(draft.mode === 'keyed' ? { session_key: draft.sessionKey.trim() } : {}),
             ...(!isCron && filter ? { filter } : {}),
-            ...(isCron
+            ...(isLog
+              ? logTriggerFields(draft)
+              : isCron
               ? draft.every !== null
                 ? { every: draft.every.trim() }
                 : draft.runAt
@@ -353,6 +364,7 @@ function ComposerForm({
       const isEvent = draft.kind === 'event';
       const isCron = draft.kind === 'cron';
       const isApp = draft.kind === 'app';
+      const isLog = draft.kind === 'log';
       const created = listing.triggers
         .filter((t) => t.type === draft.kind && t.name === name.trim())
         .slice(-1)[0];
@@ -363,7 +375,9 @@ function ComposerForm({
         : undefined;
       const isChangeRequest = draft.kind === 'change_request';
       successToast(
-        isEvent
+        isLog
+          ? tI18nComplete.raw('textf3c58711718e')
+          : isEvent
           ? tI18nComplete.raw('textd6fa1626e3af')
           : isApp
           ? tI18nComplete.raw('text840993da3129')
@@ -381,7 +395,7 @@ function ComposerForm({
                 : (describeEventStatus(created.event, tI18nComplete).detail ??
                   tI18nComplete.raw('text80273a6c8918'))
               : undefined
-            : isCron || isApp || isChangeRequest
+            : isCron || isApp || isChangeRequest || isLog
               ? undefined
               : tI18nComplete.raw('text4aded5c6750d'),
         },
@@ -446,7 +460,7 @@ function ComposerForm({
           <section data-block="when" className="space-y-3">
             <SectionTitle>{tI18nComplete.raw('textcf9c7aa24a26')}</SectionTitle>
             <Tabs value={draft.kind} onValueChange={pickKind}>
-              {/* Five sources do not fit one row below `lg` (the 720 px window,
+              {/* Six sources do not fit one row below `lg` (the 720 px window,
                   a phone): there the picker is a select with the same choices. */}
               <Select value={draft.kind} onValueChange={pickKind}>
                 <SelectTrigger
@@ -474,6 +488,15 @@ function ComposerForm({
                   </TabsTrigger>
                 ))}
               </TabsList>
+              <TabsContent value="log" className="pt-3">
+                <WhenLog
+                  projectId={projectId}
+                  draft={draft}
+                  patch={patch}
+                  preview={logPreview}
+                  error={blockError('when')}
+                />
+              </TabsContent>
               <TabsContent value="cron" className="pt-3">
                 <WhenSchedule draft={draft} patch={patch} error={blockError('when')} />
               </TabsContent>
@@ -542,6 +565,7 @@ function ComposerForm({
               draft={draft}
               patch={patch}
               payloadSchema={draft.eventType?.payload_schema}
+              logSample={logPreview.events[0] ?? null}
               error={blockError('then')}
             />
           </section>

@@ -168,6 +168,13 @@ export {
   workspaceTriggerRunsKey, projectTriggerRunsKey,
   type TriggerRunsQueryOptions,
 } from './use-project-triggers';
+// The workspace event log: the live list, one event with its runs, the types seen, emit.
+export {
+  useWorkspaceEvents, useWorkspaceEvent, useWorkspaceEventDetails, useWorkspaceEventTypes, useEmitWorkspaceEvents,
+  workspaceEventsKey, workspaceEventListKey, workspaceEventKey, workspaceEventTypesKey,
+  prependWorkspaceEvents, buildWorkspaceEventDetailQueries,
+  type WorkspaceEventsFilter, type WorkspaceEventsOptions,
+} from './use-workspace-events';
 export { useWorkspaceReminders, useProjectReminders, useSessionReminders } from './use-reminders';
 export { useUnifiedTriggers } from './use-unified-triggers';
 export { useSchedulingState, useResumeScheduling, useTriggerPauseExempt, useSchedulingPauseNotice } from './use-scheduling-state';

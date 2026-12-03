@@ -1,6 +1,8 @@
 import { BoundedMap } from '../shared/bounded-map';
 import {
   EVENT_FORBIDDEN_KEYS,
+  LOG_TRIGGER_GLOB_RE,
+  LOG_TRIGGER_MAX_PATTERNS,
   TRIGGER_MIN_MAX_LATENESS_SECONDS,
   TRIGGER_MIN_EXPECT_EVENT_WITHIN_SECONDS,
   TRIGGER_MAX_EXPECT_EVENT_WITHIN_SECONDS,
@@ -19,6 +21,7 @@ import { validateTriggerCron, validateTriggerTimezone } from './trigger-schedule
 import {
   GIT_TRIGGER_SESSION_MODES,
   type GitTriggerEventFields,
+  type GitTriggerLogFields,
   type GitTriggerParseError,
   type GitTriggerSessionMode,
   type GitTriggerSpec,
@@ -431,6 +434,10 @@ export function triggerSpecToFlatEntry(spec: GitTriggerSpec): Record<string, unk
     if (Object.keys(spec.event.config).length > 0) entry.config = spec.event.config;
   } else if (spec.type === 'app' && spec.app) {
     entry.app = spec.app;
+  } else if (spec.type === 'log' && spec.log) {
+    entry.events = spec.log.types;
+    if (spec.log.source) entry.event_source = spec.log.source;
+    if (spec.log.subject) entry.event_subject = spec.log.subject;
   } else if (spec.secretEnv) {
     entry.secret_env = spec.secretEnv;
   }
@@ -462,6 +469,13 @@ export function triggerSpecToOnRunEntry(spec: GitTriggerSpec): Record<string, un
       ...(spec.event.account ? { account: spec.event.account } : {}),
       ...(spec.event.source ? { source: spec.event.source } : {}),
       ...(Object.keys(spec.event.config).length > 0 ? { config: spec.event.config } : {}),
+    };
+  } else if (spec.type === 'log' && spec.log) {
+    // Any workspace event: one type or glob, or a list; source and subject narrow it.
+    on = {
+      event: spec.log.types.length === 1 ? spec.log.types[0] : spec.log.types,
+      ...(spec.log.source ? { source: spec.log.source } : {}),
+      ...(spec.log.subject ? { subject: spec.log.subject } : {}),
     };
   } else {
     const name = typeof filter['event.name'] === 'string' ? (filter['event.name'] as string) : '*';
@@ -513,6 +527,26 @@ interface ParseErr {
   error: GitTriggerParseError;
 }
 
+/** `type: log`: the type globs and the optional source and subject globs (`on: { event, source, subject }`). */
+export function parseLogFields(row: Record<string, unknown>): GitTriggerLogFields | { error: string } {
+  const raw = Array.isArray(row.events) ? row.events : typeof row.events === 'string' ? [row.events] : [];
+  const types = raw.map((value) => (typeof value === 'string' ? value.trim() : '')).filter(Boolean);
+  if (types.length === 0) return { error: 'an event-log trigger must name an event type in `on.event`, e.g. "email.message.received"' };
+  if (types.length > LOG_TRIGGER_MAX_PATTERNS) return { error: `an event-log trigger lists at most ${LOG_TRIGGER_MAX_PATTERNS} event types` };
+  const bad = types.find((type) => !LOG_TRIGGER_GLOB_RE.test(type));
+  if (bad) return { error: `"${bad}" is not an event type or glob (letters, digits, \`.\`, \`_\`, \`-\`, \`*\`)` };
+  const glob = (value: unknown, label: string): string | null | { error: string } => {
+    if (value === undefined || value === null || value === '') return null;
+    if (typeof value !== 'string' || !LOG_TRIGGER_GLOB_RE.test(value.trim())) return { error: `on.${label} must be a ${label} or a glob` };
+    return value.trim();
+  };
+  const source = glob(row.event_source, 'source');
+  if (source && typeof source === 'object') return source;
+  const subject = glob(row.event_subject, 'subject');
+  if (subject && typeof subject === 'object') return subject;
+  return { types, source: source as string | null, subject: subject as string | null };
+}
+
 function parseTriggerEntry(
   entry: unknown,
   index: number,
@@ -543,11 +577,12 @@ function parseTriggerEntry(
     typeRaw !== 'webhook' &&
     typeRaw !== 'event' &&
     typeRaw !== 'app' &&
-    typeRaw !== 'change_request'
+    typeRaw !== 'change_request' &&
+    typeRaw !== 'log'
   ) {
     return err(
       slug,
-      `type must be "cron", "webhook", "event", "app", or "change_request" (got "${typeRaw || 'unset'}")`,
+      `type must be "cron", "webhook", "event", "app", "change_request", or "log" (got "${typeRaw || 'unset'}")`,
     );
   }
   const type = typeRaw as GitTriggerType;
@@ -724,6 +759,23 @@ function parseTriggerEntry(
         secretEnv: null,
         app: parsed.app,
         ...silence,
+      },
+    };
+  }
+
+  if (type === 'log') {
+    const log = parseLogFields(row);
+    if ('error' in log) return err(slug, log.error);
+    return {
+      ok: true,
+      spec: {
+        ...base,
+        type: 'log',
+        cron: null,
+        runAt: null,
+        timezone: 'UTC',
+        secretEnv: null,
+        log,
       },
     };
   }

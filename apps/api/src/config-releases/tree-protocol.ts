@@ -67,6 +67,14 @@ export const treeOps = {
     if (!('source' in resolved)) throw new Error(resolved.reason);
     return readComposedRelease(args.mirror, resolved.source, { archive: args.archive, limit: args.limit });
   },
+  /** The paths of one agent's release at the commit (`agentReleaseFiles`), without the paths the whole-tree release leaves out. No archive. */
+  agentFiles: async (args: CommitArgs & { input: AgentFileListInput }): Promise<{ files: string[] } | { reason: string }> => {
+    const resolved = await sourceOf(args);
+    if (!('source' in resolved)) return { reason: resolved.reason };
+    const ignored = new Set(resolved.source.exportIgnored);
+    const files = await agentReleaseFiles(args.mirror, resolved.source.rootTree, args.input);
+    return { files: files.map(([path]) => path).filter((path) => !ignored.has(path)) };
+  },
   /**
    * One agent's release tree at the commit: its files (`agentReleaseFiles`,
    * without the paths the whole-tree release leaves out), the tree they make

@@ -21,7 +21,7 @@ import {
   defaultEventPrompt,
   selectedAccountLabel,
 } from './event-trigger-copy';
-import { parseDurationSeconds } from '@kortix/manifest-schema';
+import { LOG_TRIGGER_GLOB_RE, LOG_TRIGGER_MAX_PATTERNS, parseDurationSeconds } from '@kortix/manifest-schema';
 import {
   type SessionMode,
   type TriggerKind,
@@ -69,6 +69,13 @@ export interface ComposerDraft {
   // When: change request merged
   /** The branch a merge must land on (kortix.yaml `filter.base`). Empty = any branch. */
   crBase: string;
+  // When: any event of the workspace log (`type: log`)
+  /** The event types as typed: globs, comma-separated (`lead.*, order.placed`). */
+  logTypes: string;
+  /** A subject glob the event must match (`on.subject`). Empty = any subject. */
+  logSubject: string;
+  /** A source glob the event must match (`on.source`). Empty = any source. */
+  logSource: string;
   // Then
   /** `agent` runs an agent with the instruction. `app` calls one of the project's Apps (`run: { app, path }`). */
   thenKind: 'agent' | 'app';
@@ -148,7 +155,8 @@ export function initialDraft(init: {
   spaceId?: string | null;
 }): ComposerDraft {
   return {
-    kind: init.kind ?? 'cron',
+    // Any event of the workspace log is the general case: the composer opens on it.
+    kind: init.kind ?? 'log',
     cron: '0 0 9 * * *',
     runAt: null,
     every: null,
@@ -163,6 +171,9 @@ export function initialDraft(init: {
     kortixApp: null,
     appEvent: '',
     crBase: '',
+    logTypes: '',
+    logSubject: '',
+    logSource: '',
     thenKind: 'agent',
     targetApp: null,
     targetPath: '/',
@@ -234,6 +245,10 @@ export function slugify(input: string): string {
 
 /** The name the field proposes: it follows the When block until the person types one. */
 export function autoName(draft: ComposerDraft, tI18nComplete: UiTranslator): string {
+  if (draft.kind === 'log') {
+    const types = logTypeGlobs(draft);
+    return types.length > 0 ? tI18nComplete('text8c9a5554b30d', { event: types.join(', ') }) : '';
+  }
   if (draft.kind === 'event') return draft.eventType ? defaultEventName(draft.eventType) : '';
   if (draft.kind === 'webhook') return tI18nComplete.raw('text4814f62c108d');
   if (draft.kind === 'change_request') {
@@ -313,6 +328,13 @@ export function summarize(
   agent: string,
   tI18nComplete: UiTranslator,
 ): string {
+  if (draft.kind === 'log') {
+    const types = logTypeGlobs(draft);
+    if (types.length === 0) return tI18nComplete.raw('textf60eb7723e40');
+    return draft.logSubject.trim()
+      ? tI18nComplete('textc6a4816e72a9', { event: types.join(', '), subject: draft.logSubject.trim(), agent })
+      : tI18nComplete('texte2c7b0f84e5b', { event: types.join(', '), agent });
+  }
   if (draft.kind === 'webhook') return tI18nComplete('text18ae226f8a22', { agent });
   if (draft.kind === 'change_request') {
     const branch = draft.crBase.trim();
@@ -368,7 +390,10 @@ export function validate(
   const add = (block: ComposerBlock, message: string, field?: string) =>
     problems.push({ block, message, ...(field ? { field } : {}) });
 
-  if (draft.kind === 'event') {
+  if (draft.kind === 'log') {
+    const message = logProblem(draft, tI18nComplete);
+    if (message) add('when', message);
+  } else if (draft.kind === 'event') {
     if (!ctx.app) {
       if (!ctx.edit) add('when', tI18nComplete.raw('text98bc0d3ce693'));
     } else if (!draft.eventType) add('when', tI18nComplete.raw('textbb96443de263'));
@@ -550,4 +575,82 @@ export function triggerConnection(
   const profile = (app ? appConnectors(app) : []).find((c) => c.slug === connector) ?? null;
   const account = accountToWrite(profile, draft.account);
   return { connector, ...(account ? { event_account: account } : {}) };
+}
+
+/* ─── Any workspace event (`type: log`) ─────────────────────────────────── */
+
+/** The type globs as typed, split on commas and trimmed. */
+export function logTypeGlobs(draft: Pick<ComposerDraft, 'logTypes'>): string[] {
+  return draft.logTypes
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+/** Why the When block of an event trigger blocks Create, or null. The API's own rules (`LOG_TRIGGER_GLOB_RE`). */
+export function logProblem(
+  draft: Pick<ComposerDraft, 'logTypes' | 'logSubject' | 'logSource'>,
+  tI18nComplete: UiTranslator,
+): string | null {
+  const types = logTypeGlobs(draft);
+  if (types.length === 0) return tI18nComplete.raw('text341ea6f7fc97');
+  if (types.length > LOG_TRIGGER_MAX_PATTERNS) return tI18nComplete('textbeeadac2aa49', { max: LOG_TRIGGER_MAX_PATTERNS });
+  const bad = [...types, draft.logSubject.trim(), draft.logSource.trim()].find(
+    (value) => value && !LOG_TRIGGER_GLOB_RE.test(value),
+  );
+  return bad ? tI18nComplete('text7ec6853aec2e', { value: bad }) : null;
+}
+
+/** What Create sends for an event trigger: the type globs, and the subject and source when set. */
+export function logTriggerFields(
+  draft: Pick<ComposerDraft, 'logTypes' | 'logSubject' | 'logSource'>,
+): { events: string[]; event_subject?: string; event_source?: string } {
+  const subject = draft.logSubject.trim();
+  const source = draft.logSource.trim();
+  return {
+    events: logTypeGlobs(draft),
+    ...(subject ? { event_subject: subject } : {}),
+    ...(source ? { event_source: source } : {}),
+  };
+}
+
+/**
+ * `*` matches any characters, as the API matches a glob; everything else is
+ * literal. The composer's preview narrows the log with the same rule.
+ */
+export function globMatches(glob: string, value: string): boolean {
+  const pattern = glob.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+  return new RegExp(`^${pattern}$`).test(value);
+}
+
+/** One token the instruction can insert, and what it reads. */
+export interface LogVariable {
+  /** The chip label: `type`, `subject`, `data.name`. */
+  field: string;
+  /** `{{ event.data.name }}`. */
+  token: string;
+  /** The value in the sample event, as text, for the chip's hint. Null without one. */
+  example: string | null;
+}
+
+/**
+ * The tokens an event trigger's instruction can use: the type, the subject,
+ * and each top-level field of `data` in a recent matching event (none when
+ * the log holds no match yet).
+ */
+export function logVariables(
+  sample: { type: string; subject: string | null; data: Record<string, unknown> } | null,
+): LogVariable[] {
+  const text = (value: unknown) =>
+    value === null || value === undefined ? null : typeof value === 'string' ? value : JSON.stringify(value);
+  const fields: LogVariable[] = [
+    { field: 'type', token: '{{ event.type }}', example: sample?.type ?? null },
+    { field: 'subject', token: '{{ event.subject }}', example: sample?.subject ?? null },
+  ];
+  for (const [key, value] of Object.entries(sample?.data ?? {})) {
+    // A key the template cannot address with a dot (`a-b`, `a b`) stays out: it reads through {{ event.data }}.
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+    fields.push({ field: `data.${key}`, token: `{{ event.data.${key} }}`, example: text(value) });
+  }
+  return fields;
 }
