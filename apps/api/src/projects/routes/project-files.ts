@@ -57,6 +57,7 @@ import { RepoFileNotFoundError, rankFileNameMatches } from '../git/files';
 import { CONFIG_VOLUME_SERVED_CODE } from '../manifest-io';
 import {
   VersionWalkTooDeepError,
+  VolumeArchiveBusyError,
   VolumeDiffTooLargeError,
   archiveVolumeFolder,
   fileStoreFor,
@@ -123,6 +124,13 @@ const DirectoryListingSchema = z
  * that is down (`git_mirror_unavailable`).
  */
 export const CONFIG_VOLUME_UNAVAILABLE_CODE = 'config_volume_unavailable';
+
+/**
+ * The code of a config volume archive asked for while this API process builds
+ * one of the same workspace, or its bound in all (`VolumeArchiveBusyError`):
+ * `429` with `Retry-After`. Retryable.
+ */
+export const CONFIG_ARCHIVE_BUSY_CODE = 'config_archive_busy';
 
 /**
  * A config volume read failed for a reason a retry can outlast: Platinum down
@@ -457,7 +465,8 @@ export function registerProjectFilesRoutes(): void {
   // GET /v1/projects/:projectId/files/archive?path=...&ref=...
   // Streams a zip archive of the repo (or a subtree) at the given ref. A
   // workspace served from its config volume gets a zip of the volume's files
-  // at its version (`archiveVolumeFolder`), never git.
+  // at its version (`archiveVolumeFolder`), never git. That zip is built in
+  // memory, a bounded number at once: past the bound, `429` with `Retry-After`.
 
   projectsApp.openapi(
     createRoute({
@@ -472,7 +481,7 @@ export function registerProjectFilesRoutes(): void {
         },
       responses: {
           200: { description: 'Binary archive', content: { 'application/octet-stream': { schema: z.any() } } },
-          ...errors(400, 404),
+          ...errors(400, 403, 404, 413, 429, 503),
       },
     }),
     async (c) => {
@@ -515,6 +524,8 @@ export function registerProjectFilesRoutes(): void {
         return new Response(zip, { status: 200, headers: zipHeaders });
       } catch (error) {
         rethrowDatabaseError(error);
+        // Header inline: a `c.header()` before an error answer can be lost.
+        if (error instanceof VolumeArchiveBusyError) return c.json({ error: error.message, code: CONFIG_ARCHIVE_BUSY_CODE }, 429, { 'Retry-After': '5' });
         const unavailable = volumeUnavailable(c, projectId, error);
         if (unavailable) return unavailable as never;
         if (isRepoContentTooLargeError(error)) return c.json({ error: error.message }, 413);

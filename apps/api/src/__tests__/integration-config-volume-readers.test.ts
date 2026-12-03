@@ -14,9 +14,21 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 const { READER_ROUTES, V1, answer, files, readerFixtures, sideOf } = await import('./helpers/config-volume-readers');
 const { fakePlatinum } = await import('./helpers/fake-config-volume');
 const { buildConfigSummary, readConfigSummary } = await import('../projects/config-summary/service');
+const { VOLUME_ARCHIVE_MAX_BUILDS } = await import('../projects/lib/config-volume-files');
 
 const fake = fakePlatinum();
 const fx = readerFixtures(fake, 'kortix-cv-readers-');
+
+/** Yields an immediate at a time (no clock) until the gate holds `n` Platinum calls, or a request answered without waiting. */
+async function untilHeld(gate: { pending: () => number }, n: number, requests: Array<Promise<unknown>>): Promise<void> {
+  let answered = false;
+  const done = () => {
+    answered = true;
+  };
+  for (const request of requests) void request.then(done, done);
+  while (gate.pending() < n && !answered) await new Promise((resolve) => setImmediate(resolve));
+  expect(gate.pending()).toBe(n);
+}
 
 beforeAll(() => {
   if (!process.env.TEST_DATABASE_URL) throw new Error('Run through pnpm test -- --db-only integration-config-volume-readers');
@@ -44,6 +56,49 @@ describe('flag on and a volume head: the volume, and no git process', () => {
     expect(fx.gitCalls()).toBe(0);
     const missing = await fx.request(w, 'GET', `/v1/projects/${w.projectId}/files/archive?path=gitside-only`);
     expect(missing.status).toBe(404);
+  });
+
+  test('GET /files/archive: one build per workspace at a time; the next answers 429 with Retry-After and reads nothing, a retry after it 200', async () => {
+    const w = await fx.workspace('on');
+    const path = `/v1/projects/${w.projectId}/files/archive?path=skills`;
+    const gate = fake.gate();
+    try {
+      const first = fx.request(w, 'GET', path);
+      await untilHeld(gate, 1, [first]);
+      const second = await fx.request(w, 'GET', path);
+      expect(second.status).toBe(429);
+      expect(second.headers.get('Retry-After')).toBe('5');
+      expect(JSON.parse(second.text).code).toBe('config_archive_busy');
+      expect(second.platinum).toBe(0);
+      gate.release();
+      expect((await first).status).toBe(200);
+      expect((await fx.request(w, 'GET', path)).status).toBe(200);
+    } finally {
+      gate.release();
+    }
+    expect(fx.gitCalls()).toBe(0);
+  });
+
+  test(`GET /files/archive: at most ${VOLUME_ARCHIVE_MAX_BUILDS} builds at once in one process; past it 429, and after them 200`, async () => {
+    const ws: Array<Awaited<ReturnType<typeof fx.workspace>>> = [];
+    for (let i = 0; i <= VOLUME_ARCHIVE_MAX_BUILDS; i++) ws.push(await fx.workspace('on'));
+    const path = (w: (typeof ws)[number]) => `/v1/projects/${w.projectId}/files/archive?path=skills`;
+    const last = ws.pop()!;
+    const gate = fake.gate();
+    try {
+      const running = ws.map((w) => fx.request(w, 'GET', path(w)));
+      await untilHeld(gate, VOLUME_ARCHIVE_MAX_BUILDS, running);
+      const refused = await fx.request(last, 'GET', path(last));
+      expect(refused.status).toBe(429);
+      expect(refused.headers.get('Retry-After')).toBe('5');
+      expect(refused.platinum).toBe(0);
+      gate.release();
+      expect((await Promise.all(running)).map((got) => got.status)).toEqual(ws.map(() => 200));
+      expect((await fx.request(last, 'GET', path(last))).status).toBe(200);
+    } finally {
+      gate.release();
+    }
+    expect(fx.gitCalls()).toBe(0);
   });
 
   test('the saved summary is built at the volume head, and GET /detail serves it', async () => {

@@ -3,8 +3,14 @@
  * not make it smaller), UTF-8 names, unix modes, no ZIP64. For a small set of
  * files under a byte cap, such as the config volume download of the file
  * routes. A git repository archive streams from `git archive` instead.
+ *
+ * Deflate runs on zlib's thread pool, one entry at a time: a large archive
+ * does not hold the API's event loop.
  */
-import { crc32, deflateRawSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { crc32, deflateRaw } from 'node:zlib';
+
+const deflateRawAsync = promisify(deflateRaw) as (bytes: Uint8Array) => Promise<Buffer>;
 
 export interface ZipEntry {
   /** The name in the archive: a relative path with `/` separators. */
@@ -33,15 +39,15 @@ function dosDateTime(at: Date): { time: number; date: number } {
   };
 }
 
-/** The zip of `entries`, in order. Throws a RangeError past the limits of a zip without ZIP64. */
-export function zipArchive(entries: readonly ZipEntry[]): Buffer<ArrayBuffer> {
+/** The zip of `entries`, in order. Rejects with a RangeError past the limits of a zip without ZIP64. */
+export async function zipArchive(entries: readonly ZipEntry[]): Promise<Buffer<ArrayBuffer>> {
   if (entries.length > ZIP_MAX_ENTRIES) throw new RangeError(`A zip holds at most ${ZIP_MAX_ENTRIES} entries`);
   const parts: Uint8Array[] = [];
   const directory: Uint8Array[] = [];
   let offset = 0;
   for (const entry of entries) {
     const name = Buffer.from(entry.path, 'utf8');
-    const deflated = deflateRawSync(entry.bytes);
+    const deflated = await deflateRawAsync(entry.bytes);
     const stored = deflated.byteLength >= entry.bytes.byteLength;
     const data = stored ? entry.bytes : deflated;
     const method = stored ? 0 : 8;

@@ -23,7 +23,8 @@
  * takes each one's author and message from the index. A diff reads the files
  * the index says changed, else every file (see {@link diffVersions}); git's
  * patch format comes from `fileChangePatch` (`git/commits.ts`). An archive
- * is a zip of a folder's files built in memory (P3.7, {@link archiveVolumeFolder}).
+ * is a zip of a folder's files built in memory, a bounded number at once
+ * (P3.7, {@link archiveVolumeFolder}).
  */
 import { DriveStorageError, getVolumeCommit, listVolumeCommits, type VolumeCommit } from '../../drives/volumes';
 import { logger } from '../../lib/logger';
@@ -145,32 +146,59 @@ export async function listVolumeFiles(files: VolumeFiles, path: string | null | 
 const ARCHIVE_READ_CONCURRENCY = 8;
 /** The most bytes of files one archive reads: the archive is built in memory. A config folder is far smaller. */
 export const VOLUME_ARCHIVE_MAX_BYTES = 64 * 1024 * 1024;
+/**
+ * The most archives one API process builds at once, one per workspace. Each
+ * holds up to {@link VOLUME_ARCHIVE_MAX_BYTES} of files and its zip in memory.
+ */
+export const VOLUME_ARCHIVE_MAX_BUILDS = 2;
+// replica-local: the workspaces with a volume archive being built in THIS process; the bound is per process.
+const archiveBuilds = new Set<string>();
+
+/**
+ * An archive was asked for while this process builds one of the same
+ * workspace, or {@link VOLUME_ARCHIVE_MAX_BUILDS} in all. Nothing was read:
+ * a retry can outlast it.
+ */
+export class VolumeArchiveBusyError extends Error {
+  constructor() {
+    super('Another archive is being built. Try again in a few seconds.');
+    this.name = 'VolumeArchiveBusyError';
+  }
+}
 
 /**
  * The files under the folder `path` (every file when empty) at the request's
  * version, as a zip with names relative to the folder, as `git archive
  * <ref>:<path>` answers. Each entry carries the version's time from the path
- * index, else the time of the download. Throws `RepoFileNotFoundError` when
- * no file is under `path`, and `RepoContentTooLargeError` past
- * {@link VOLUME_ARCHIVE_MAX_BYTES}.
+ * index, else the time of the download. Throws `VolumeArchiveBusyError` before
+ * any read past the build bound ({@link VOLUME_ARCHIVE_MAX_BUILDS}),
+ * `RepoFileNotFoundError` when no file is under `path`, and
+ * `RepoContentTooLargeError` past {@link VOLUME_ARCHIVE_MAX_BYTES}: from the
+ * listing's sizes before any file is read, else at the read that passes it.
  */
 export async function archiveVolumeFolder(files: VolumeFiles, projectId: string, path: string | null | undefined): Promise<Buffer<ArrayBuffer>> {
-  const folder = normalizeTreePath(path ?? null);
-  const base = folder ? `${folder}/` : '';
-  const listed = (await files.source.readTree({ at: files.at, ...(folder ? { prefix: folder } : {}) })).filter((entry) => entry.path.startsWith(base));
-  if (listed.length === 0) throw new RepoFileNotFoundError(folder ?? '', files.at);
-  if (listed.reduce((sum, entry) => sum + (entry.size ?? 0), 0) > VOLUME_ARCHIVE_MAX_BYTES) throw new RepoContentTooLargeError(VOLUME_ARCHIVE_MAX_BYTES);
-  const indexed = (await versionRecords(projectId, [files.at])).get(files.at)?.createdAt;
-  const modified = indexed ? new Date(indexed) : new Date();
-  let read = 0;
-  const entries = await mapWithConcurrency(listed, ARCHIVE_READ_CONCURRENCY, async (entry) => {
-    const bytes = await files.source.readFileBytes(entry.path, { at: files.at });
-    // A listing without sizes still stops at the cap.
-    read += bytes.byteLength;
-    if (read > VOLUME_ARCHIVE_MAX_BYTES) throw new RepoContentTooLargeError(VOLUME_ARCHIVE_MAX_BYTES);
-    return { path: entry.path.slice(base.length), bytes, mode: gitFileMode(entry.mode) === '100755' ? 0o100755 : 0o100644, modified };
-  });
-  return zipArchive(entries);
+  if (archiveBuilds.has(projectId) || archiveBuilds.size >= VOLUME_ARCHIVE_MAX_BUILDS) throw new VolumeArchiveBusyError();
+  archiveBuilds.add(projectId);
+  try {
+    const folder = normalizeTreePath(path ?? null);
+    const base = folder ? `${folder}/` : '';
+    const listed = (await files.source.readTree({ at: files.at, ...(folder ? { prefix: folder } : {}) })).filter((entry) => entry.path.startsWith(base));
+    if (listed.length === 0) throw new RepoFileNotFoundError(folder ?? '', files.at);
+    if (listed.reduce((sum, entry) => sum + (entry.size ?? 0), 0) > VOLUME_ARCHIVE_MAX_BYTES) throw new RepoContentTooLargeError(VOLUME_ARCHIVE_MAX_BYTES);
+    const indexed = (await versionRecords(projectId, [files.at])).get(files.at)?.createdAt;
+    const modified = indexed ? new Date(indexed) : new Date();
+    let read = 0;
+    const entries = await mapWithConcurrency(listed, ARCHIVE_READ_CONCURRENCY, async (entry) => {
+      const bytes = await files.source.readFileBytes(entry.path, { at: files.at });
+      // A listing without sizes still stops at the cap.
+      read += bytes.byteLength;
+      if (read > VOLUME_ARCHIVE_MAX_BYTES) throw new RepoContentTooLargeError(VOLUME_ARCHIVE_MAX_BYTES);
+      return { path: entry.path.slice(base.length), bytes, mode: gitFileMode(entry.mode) === '100755' ? 0o100755 : 0o100644, modified };
+    });
+    return await zipArchive(entries);
+  } finally {
+    archiveBuilds.delete(projectId);
+  }
 }
 
 // ─── search ──────────────────────────────────────────────────────────────────
