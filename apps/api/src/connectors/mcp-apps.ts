@@ -80,7 +80,7 @@ export interface McpApp {
   url: string;
   /**
    * `true`: `apps/web/public/connector-icons/<slug>.svg` exists. A string names
-   * another file there: a Kortix-built server's mark (`authenticator`).
+   * another file there: a Kortix-built server's mark (`vault`).
    */
   icon: boolean | string;
   auth: { kind: 'dcr' } | { kind: 'none' } | KortixClientAuth;
@@ -151,8 +151,8 @@ export const MCP_APPS: readonly McpApp[] = [
   // Kortix's agent-identity servers (./kortix-agent): served in-process, no sign-in;
   // Kortix mints each account's credential. The URLs never reach the network.
   {
-    slug: 'kortix_agent_authenticator', name: 'Kortix Agent Authenticator', description: 'An authenticator app for agents, like Google Authenticator: two-factor (2FA, MFA, TOTP) keys, one-time verification codes and recovery codes.', domain: 'authenticator.kortix', categories: ['security'], url: kortixAgentMcpUrl('authenticator'), icon: 'authenticator', auth: NONE,
-    access: 'Store two-factor (TOTP) keys and recovery codes for the sites an agent signs in to, and read their current codes. The keys stay encrypted in Kortix and are never shown.',
+    slug: 'kortix_vault', name: 'Kortix Vault', description: 'A password manager and authenticator for agents, like 1Password: logins, passwords, two-factor (2FA, MFA, TOTP) keys, recovery codes and secure notes, one private vault per agent.', domain: 'vault.kortix', categories: ['security'], url: kortixAgentMcpUrl('vault'), icon: 'vault', auth: NONE,
+    access: 'Store logins, passwords, two-factor (TOTP) keys, recovery codes and secure notes for the sites an agent signs in to, one private vault per agent, encrypted in Kortix. The agent reads a password or a code only when it signs in.',
   },
   {
     slug: 'kortix_toolbox', name: 'Kortix Toolbox', description: 'Paid tools with no sign-in: web search, page reading, images, and thousands of data tools (people, companies, SEO, social, jobs, markets), billed to credits.', domain: 'toolbox.kortix', categories: ['search'], url: kortixAgentMcpUrl('toolbox'), icon: false, auth: NONE,

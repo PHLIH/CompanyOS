@@ -4,14 +4,14 @@
  * of the connector's stored manifest hash, so a release that changes a tool
  * re-materializes every installed copy once (../sync.ts `builtCatalog`).
  */
-import { AUTHENTICATOR_TOOLS } from './authenticator';
+import { VAULT_TOOLS } from './vault';
 import type { KortixAgentService } from './host';
 import { kortixOperationTools } from './kortix';
 import type { AgentTool } from './tool';
 import { TOOLBOX_TOOLS } from './toolbox';
 
 const TOOLS: Record<KortixAgentService, () => readonly AgentTool<never>[]> = {
-  authenticator: () => AUTHENTICATOR_TOOLS as readonly AgentTool<never>[],
+  vault: () => VAULT_TOOLS as readonly AgentTool<never>[],
   // Read from the route registry, which app.ts fills at boot.
   kortix: kortixOperationTools,
   toolbox: () => TOOLBOX_TOOLS as readonly AgentTool<never>[],

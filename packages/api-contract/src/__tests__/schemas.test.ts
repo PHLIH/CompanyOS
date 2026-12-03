@@ -178,7 +178,7 @@ function projectFixture(overrides: Record<string, unknown> = {}) {
       agent_rail: false,
       config_volume: false,
       change_request_automerge: false,
-      agent_authenticator: false,
+      agent_vault: false,
       untrusted_sessions: false,
     },
     experimental_features: [],
@@ -977,7 +977,7 @@ describe('envelopes', () => {
       'agent_rail',
       'config_volume',
       'change_request_automerge',
-      'agent_authenticator',
+      'agent_vault',
       'untrusted_sessions',
     ]);
   });

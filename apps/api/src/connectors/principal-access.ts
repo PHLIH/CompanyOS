@@ -11,7 +11,9 @@
  *      connectors are gone. It is therefore reachable regardless of the grant.
  *      INC-2026-09-08-CONNECTOR-GATEWAY: a grant that collapsed to `[]` took
  *      the Slack connector down with everything else and left the agent mute.
- *   3. The SPAWN LINE. A session spawned by another session (a subagent: a
+ *   3. Kortix Vault, for every agent: each caller reaches only its own vault
+ *      (`isPerCallerConnectorSlug`).
+ *   4. The SPAWN LINE. A session spawned by another session (a subagent: a
  *      built-in, a fork, an inline colleague, a named agent) exists to do its
  *      parent's work with the tools the parent handed it, so it inherits what
  *      the line above it could reach (KRTX-4643): the ancestors' stored agent
@@ -30,6 +32,7 @@ import { accessPolicySet } from '../iam/agent-connector-access';
 import { agentMayUseConnector, agentPolicySet } from '../iam/agent-scope';
 import { canonicalConnectorAlias } from '../shared/connector-alias';
 import type { CallPolicySet } from './gateway';
+import { isPerCallerConnectorSlug } from './kortix-agent/host';
 
 export interface ConnectorAccessPrincipal {
   agentGrant?: AgentGrant | null;
@@ -47,6 +50,8 @@ export function principalMayUseConnector(
 ): boolean {
   if (agentMayUseConnector(principal.agentGrant ?? null, slug)) return true;
   if (principal.channelConnectorSlugs?.includes(slug)) return true;
+  // Kortix Vault: each caller reaches only its own vault, so no grant is needed.
+  if (isPerCallerConnectorSlug(slug)) return true;
   // An ancestor entry that could not be read (its token was revoked or its
   // session deleted) is no grant, not "no restriction": it hands nothing
   // down. Only the caller's OWN null grant means an ungoverned project.

@@ -6,8 +6,8 @@ const ADMIN = { 'x-test-admin': 'user-1' };
 
 function deps(overrides: Partial<ConnectorRouterDeps>): ConnectorRouterDeps {
   return {
-    // Email and the Agent Authenticator on: no Kortix app hidden. Discover itself has no flag.
-    featureFlagEnabled: async (_projectId, key) => key === 'email_channel' || key === 'agent_authenticator',
+    // Email and Kortix Vault on: no Kortix app hidden. Discover itself has no flag.
+    featureFlagEnabled: async (_projectId, key) => key === 'email_channel' || key === 'agent_vault',
     resolvePrincipal: async () => null,
     resolveProjectPrincipal: async () => null,
     makeGatewayDeps: (() => ({}) as unknown) as ConnectorRouterDeps['makeGatewayDeps'],
@@ -64,8 +64,8 @@ describe('Discover catalogue routes', () => {
     expect((await request(app, `/projects/${PROJECT}/discover/connectors?oneClick=nope`, { headers: ADMIN })).status).toBe(400);
     expect((await request(app, `/projects/${PROJECT}/discover/connectors/detail?id=kortix:gmail`, { headers: ADMIN })).status).toBe(200);
     expect(seen).toEqual([
-      { q: 'mail', exclude: new Set(['native:email', 'kortix:kortix_agent_authenticator']) },
-      { oneClick: true, exclude: new Set(['native:email', 'kortix:kortix_agent_authenticator']) },
+      { q: 'mail', exclude: new Set(['native:email', 'kortix:kortix_vault']) },
+      { oneClick: true, exclude: new Set(['native:email', 'kortix:kortix_vault']) },
       { id: 'kortix:gmail' },
     ]);
     // Admin still required.
@@ -110,11 +110,11 @@ describe('Discover catalogue routes', () => {
     expect((await request(app, `/projects/${PROJECT}/discover/connectors/detail?id=native:email`, { headers: ADMIN })).status).toBe(200);
   });
 
-  test('the Agent Authenticator is hidden from the catalogue and cannot be installed until agent_authenticator is on', async () => {
+  test('Kortix Vault is hidden from the catalogue and cannot be installed until agent_vault is on', async () => {
     let flags = new Set<string>(['email_channel']);
     const items = [
       { id: 'kortix:linear', name: 'Linear' },
-      { id: 'kortix:kortix_agent_authenticator', name: 'Kortix Agent Authenticator' },
+      { id: 'kortix:kortix_vault', name: 'Kortix Kortix Vault' },
     ];
     const app = createConnectorRouter(
       deps({
@@ -132,16 +132,16 @@ describe('Discover catalogue routes', () => {
     const listed = (item: (typeof items)[number]) => ({ ...item, installed: [] });
     const off = await request(app, `/projects/${PROJECT}/discover/connectors?q=authenticator`, { headers: ADMIN });
     expect(await off.json()).toEqual({ items: [listed(items[0]!)], total: 1, hasMore: false });
-    const detail = await request(app, `/projects/${PROJECT}/discover/connectors/detail?id=kortix:kortix_agent_authenticator`, { headers: ADMIN });
+    const detail = await request(app, `/projects/${PROJECT}/discover/connectors/detail?id=kortix:kortix_vault`, { headers: ADMIN });
     expect(detail.status).toBe(404);
     const install = await request(app, `/projects/${PROJECT}/discover/install`, {
       method: 'POST',
       headers: { ...ADMIN, 'content-type': 'application/json' },
-      body: JSON.stringify({ id: 'kortix:kortix_agent_authenticator' }),
+      body: JSON.stringify({ id: 'kortix:kortix_vault' }),
     });
     expect(install.status).toBe(404);
 
-    flags = new Set(['email_channel', 'agent_authenticator']);
+    flags = new Set(['email_channel', 'agent_vault']);
     const on = await request(app, `/projects/${PROJECT}/discover/connectors?q=authenticator`, { headers: ADMIN });
     expect(await on.json()).toEqual({ items: items.map(listed), total: 2, hasMore: false });
   });
@@ -219,7 +219,7 @@ describe('the catalogue: type filter, tools and install', () => {
   ) {
     return createConnectorRouter(
       deps({
-        featureFlagEnabled: async (_projectId, key) => key === 'email_channel' || key === 'agent_authenticator',
+        featureFlagEnabled: async (_projectId, key) => key === 'email_channel' || key === 'agent_vault',
         listDiscoverConnectors: async (input) => {
           seen.push(input);
           return { items: [], total: 0, hasMore: false };

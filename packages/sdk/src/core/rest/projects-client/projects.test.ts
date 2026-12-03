@@ -1052,7 +1052,7 @@ test('FEATURE_FLAG_KEYS lists every flag key exactly once', () => {
     'agent_rail',
     'config_volume',
     'change_request_automerge',
-    'agent_authenticator',
+    'agent_vault',
     'untrusted_sessions',
   ];
   expect([...FEATURE_FLAG_KEYS].sort()).toEqual(expected.sort());

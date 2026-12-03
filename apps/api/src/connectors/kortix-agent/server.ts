@@ -6,8 +6,7 @@
  * HTTP 401 when the credential is missing or not this service's, so the
  * gateway marks it rejected; a tool error (`isError`) for a refused call,
  * and for every call while the workspace's flag for a flagged service is off
- * (the authenticator: `agent_authenticator`): however the connector was
- * added, no code is read.
+ * (the Vault: `agent_vault`): however the connector was added, no code is read.
  *
  * {@link dispatchKortixAgentMcp} is the in-process entry `../egress.ts` uses
  * for every request to `https://agent.mcp.kortix.com` (./host.ts).
@@ -20,26 +19,26 @@ import { KORTIX_CALLER_HEADER, verifyCaller } from '../../shared/in-process-call
 import { logger } from '../../lib/logger';
 import { kortixAgentTools, toolListing } from './catalog';
 import { callerRing, UnknownCaller, type CallerRing } from './caller';
-import { KORTIX_CALLER_SESSION_HEADER, KORTIX_CALLER_USER_HEADER, kortixAgentServiceForUrl, type KortixAgentService } from './host';
+import { KORTIX_CALLER_AGENT_HEADER, KORTIX_CALLER_SESSION_HEADER, KORTIX_CALLER_USER_HEADER, kortixAgentServiceForUrl, type KortixAgentService } from './host';
 import { type AccountState, decodeAccountState, InvalidAccountToken, updateAccountState } from './state';
 import { type AgentTool, ToolInputError } from './tool';
 
 const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
 const SERVICE_TITLES: Record<KortixAgentService, string> = {
-  authenticator: 'Kortix Agent Authenticator',
+  vault: 'Kortix Vault',
   kortix: 'Kortix',
   toolbox: 'Kortix Toolbox',
 };
 
 /** Services that keep state per caller (a key ring per agent). */
-const SERVICE_KEEPS_RINGS: Record<KortixAgentService, boolean> = { authenticator: true, kortix: false, toolbox: false };
+const SERVICE_KEEPS_RINGS: Record<KortixAgentService, boolean> = { vault: true, kortix: false, toolbox: false };
 /** The ring of a service that keeps nothing per caller: never read. */
-const NO_RING: CallerRing = { key: '', owner: '' };
+const NO_RING: CallerRing = { key: '', owner: '', personId: null };
 
 /** The workspace flag a service ships behind; null: it is in every workspace. */
 const SERVICE_FLAGS: Record<KortixAgentService, FeatureFlagKey | null> = {
-  authenticator: 'agent_authenticator',
+  vault: 'agent_vault',
   kortix: null,
   toolbox: null,
 };
@@ -79,7 +78,7 @@ export function setKortixAgentClockForTests(fn: (() => number) | null, wait?: (m
   sleep = wait ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 }
 
-async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountState, caller: { sessionId: string | null; userId: string | null }, request: Request): Promise<Answer> {
+async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountState, caller: { sessionId: string | null; userId: string | null; agent: string | null }, request: Request): Promise<Answer> {
   const name = rpc.params.name;
   if (typeof name !== 'string') return rpcError(rpc.id, -32602, 'Invalid params: name must be a tool name');
   const tool = kortixAgentTools(service).find((t) => t.name === name) as AgentTool<Record<string, unknown>> | undefined;
@@ -164,7 +163,7 @@ async function answer(service: KortixAgentService, request: Request): Promise<An
           id: rpc.id,
           result: {
             protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(requested) ? requested : SUPPORTED_PROTOCOL_VERSIONS[0],
-            serverInfo: { name: `kortix-agent-${service}`, title: SERVICE_TITLES[service], version: '1' },
+            serverInfo: { name: `kortix-${service}`, title: SERVICE_TITLES[service], version: '1' },
             capabilities: { tools: {} },
           },
         },
@@ -182,6 +181,7 @@ async function answer(service: KortixAgentService, request: Request): Promise<An
         {
           sessionId: request.headers.get(KORTIX_CALLER_SESSION_HEADER) || null,
           userId: request.headers.get(KORTIX_CALLER_USER_HEADER) || null,
+          agent: request.headers.get(KORTIX_CALLER_AGENT_HEADER) || null,
         },
         request,
       );

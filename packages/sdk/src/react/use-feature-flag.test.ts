@@ -340,7 +340,7 @@ describe('useFeatureFlags', () => {
     'agent_rail',
     'config_volume',
     'change_request_automerge',
-    'agent_authenticator',
+    'agent_vault',
     'volumes',
     'drives',
     'artifacts',

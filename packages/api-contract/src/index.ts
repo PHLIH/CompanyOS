@@ -83,8 +83,8 @@ export const FeatureFlagMapSchema = z.object({
   agent_rail: z.boolean(),
   config_volume: z.boolean(),
   change_request_automerge: z.boolean(),
-  /** Agent Authenticator: agents keep two-factor keys and recovery codes in Kortix and read one-time codes. Off by default. */
-  agent_authenticator: z.boolean(),
+  /** Kortix Vault: a per-agent password manager (logins, passwords, 2FA keys, recovery codes, notes). Off by default. */
+  agent_vault: z.boolean(),
   /** Untrusted sessions: a session that read a message from outside the workspace asks a person before every write. Off by default. */
   untrusted_sessions: z.boolean(),
 });

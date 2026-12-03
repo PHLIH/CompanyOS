@@ -1,7 +1,8 @@
 /**
- * Kortix's own MCP servers: the authenticator an agent uses as its own
- * (behind the `agent_authenticator` flag), Kortix Toolbox (paid tools, no sign-in), and `kortix`
- * (the Kortix API itself, acting as the caller). Served by this API in-process, like the
+ * Kortix's own MCP servers: Kortix Vault, the password manager and
+ * authenticator an agent uses as its own; Kortix Toolbox (paid tools, no
+ * sign-in); and `kortix` (the Kortix API itself, acting as the caller). Served
+ * by this API in-process, like the
  * Google servers (../google/host.ts): `../egress.ts` hands every request for
  * {@link KORTIX_AGENT_MCP_ORIGIN} to `dispatchKortixAgentMcp`, and the name
  * does not resolve in DNS, so a request that bypassed the egress fails closed.
@@ -22,8 +23,10 @@ export const KORTIX_AGENT_MCP_ORIGIN = 'https://agent.mcp.kortix.com';
  */
 export const KORTIX_CALLER_SESSION_HEADER = 'x-kortix-caller-session';
 export const KORTIX_CALLER_USER_HEADER = 'x-kortix-caller-user';
+/** The agent an agent's token (an agent key, no session) acts as; empty otherwise. */
+export const KORTIX_CALLER_AGENT_HEADER = 'x-kortix-caller-agent';
 
-export const KORTIX_AGENT_SERVICES = ['authenticator', 'kortix', 'toolbox'] as const;
+export const KORTIX_AGENT_SERVICES = ['vault', 'kortix', 'toolbox'] as const;
 export type KortixAgentService = (typeof KORTIX_AGENT_SERVICES)[number];
 
 const SERVICE_SET: ReadonlySet<string> = new Set(KORTIX_AGENT_SERVICES);
@@ -31,9 +34,12 @@ const SERVICE_SET: ReadonlySet<string> = new Set(KORTIX_AGENT_SERVICES);
 /** Kortix Toolbox's connector slug: a platform connector in every project (sync.ts). */
 export const TOOLBOX_CONNECTOR_SLUG = 'kortix_toolbox';
 
+/** Earlier names of a service: the Vault was Kortix Vault until 2026-12-02. */
+const SERVICE_ALIASES: Readonly<Record<string, KortixAgentService>> = { authenticator: 'vault' };
+
 /** The connector slug each service installs as. */
 export const KORTIX_AGENT_SLUGS: Record<KortixAgentService, string> = {
-  authenticator: 'kortix_agent_authenticator',
+  vault: 'kortix_vault',
   kortix: 'kortix',
   toolbox: TOOLBOX_CONNECTOR_SLUG,
 };
@@ -52,7 +58,8 @@ export function kortixAgentServiceForUrl(url: string | URL): KortixAgentService 
   }
   if (parsed.origin !== KORTIX_AGENT_MCP_ORIGIN || parsed.search || parsed.hash) return null;
   const service = parsed.pathname.replace(/^\/+|\/+$/g, '');
-  return SERVICE_SET.has(service) ? (service as KortixAgentService) : null;
+  if (SERVICE_SET.has(service)) return service as KortixAgentService;
+  return SERVICE_ALIASES[service] ?? null;
 }
 
 /** The platform connectors in every project (sync.ts `withPlatformConnectors`), by slug. */
@@ -67,3 +74,25 @@ export function platformConnectorEntry(slug: string): Record<string, unknown> | 
   const service = PLATFORM_CONNECTOR_SERVICES[slug];
   return service ? { slug, provider: 'mcp', url: kortixAgentMcpUrl(service) } : null;
 }
+
+/**
+ * Slugs only a Kortix agent server may take: kortix.yaml parsing and connector
+ * writes refuse them for any other URL ({@link reservedKortixAgentSlugRefusal}),
+ * so a gate may trust the slug alone. The second pair is the Vault's slug from
+ * before 2026-12-02 (Agent Authenticator).
+ */
+const RESERVED_SLUGS: ReadonlySet<string> = new Set(['kortix-vault', 'kortix_vault', 'kortix-agent-authenticator', 'kortix_agent_authenticator']);
+
+/** Why `slug` may not name this connector, or null when it may. */
+export function reservedKortixAgentSlugRefusal(slug: string, provider: string, url: string | null | undefined): string | null {
+  if (!RESERVED_SLUGS.has(slug)) return null;
+  if (provider === 'mcp' && url && kortixAgentServiceForUrl(url)) return null;
+  return `"${slug}" is reserved for Kortix Vault; install it with \`kortix connectors catalog install kortix:kortix_vault\``;
+}
+
+/**
+ * Every agent may call these connectors without a `connectors:` grant: each
+ * caller reaches only its own vault (./caller.ts), so a grant would protect
+ * nothing. Tool rules (Allow / Ask / Block per agent) still apply.
+ */
+export const isPerCallerConnectorSlug = (slug: string): boolean => RESERVED_SLUGS.has(slug);

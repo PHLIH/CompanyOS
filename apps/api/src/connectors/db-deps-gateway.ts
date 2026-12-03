@@ -57,7 +57,7 @@ import {
 } from './credentials';
 import { recordFinishedComposioAuthorization } from './db-deps-connect';
 import { connectorEgressFetch } from './egress';
-import { KORTIX_CALLER_SESSION_HEADER, KORTIX_CALLER_USER_HEADER, kortixAgentServiceForUrl } from './kortix-agent/host';
+import { KORTIX_CALLER_AGENT_HEADER, KORTIX_CALLER_SESSION_HEADER, KORTIX_CALLER_USER_HEADER, kortixAgentServiceForUrl } from './kortix-agent/host';
 import { KORTIX_CALLER_HEADER, signCaller } from '../shared/in-process-caller';
 import { enforcedSessionTrust } from '../iam/enforced-session-trust';
 import { CredentialNotSharedError } from './gateway';
@@ -843,6 +843,7 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
                 ...init.headers,
                 [KORTIX_CALLER_SESSION_HEADER]: principal.sessionId ?? '',
                 [KORTIX_CALLER_USER_HEADER]: principal.userId ?? '',
+                [KORTIX_CALLER_AGENT_HEADER]: principal.sessionId ? '' : (principal.agentGrant?.agent ?? ''),
                 // The caller the `kortix` connector acts as, signed: no configured header can forge it.
                 [KORTIX_CALLER_HEADER]: principal.tokenId
                   ? signCaller({ tokenId: principal.tokenId, sessionId: principal.sessionId, approvedExecutionId: principal.approvedExecutionId ?? null })
