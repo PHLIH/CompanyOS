@@ -150,6 +150,7 @@ export {
   convertLegacyManifestAsync,
   legacyFormatMessage,
   legacyFormatOf,
+  legacyOpencodeConfigDir,
   parseJsonc,
   parseLegacyToml,
   renderManifest,

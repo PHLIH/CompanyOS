@@ -8087,6 +8087,18 @@
   },
   {
     "method": "POST",
+    "path": "/v1/admin/api/projects/:id/config-volume/import",
+    "typed": true,
+    "operation_id": "admin.projects.config_volume.import",
+    "action": "none",
+    "exposure": "internal",
+    "summary": "Import a workspace's config from git into its config volume (operator)",
+    "tags": [
+      "admin"
+    ]
+  },
+  {
+    "method": "POST",
     "path": "/v1/admin/api/sandboxes/:sessionId/migrate",
     "typed": true,
     "operation_id": "admin.sandboxes.migrate",

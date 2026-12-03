@@ -39,7 +39,7 @@ import {
  */
 export type ConfigStoreProject = ProjectRow | GitBackedProject;
 
-type AuthResolver = (row: ProjectRow) => Promise<GitBackedProject>;
+export type AuthResolver = (row: ProjectRow) => Promise<GitBackedProject>;
 
 /** A row is a `ProjectRow` (not a bare `GitBackedProject`) when it carries `accountId`. */
 function isProjectRow(project: ConfigStoreProject): project is ProjectRow {
@@ -55,7 +55,7 @@ function hasResolvedGitAuth(project: ProjectRow): boolean {
  * The authed git project, resolved on first use and then shared by every
  * method. A failed resolution is not kept: the next call resolves again.
  */
-function lazyGitProject(project: ConfigStoreProject, resolveAuth: AuthResolver): () => Promise<GitBackedProject> {
+export function lazyGitProject(project: ConfigStoreProject, resolveAuth: AuthResolver): () => Promise<GitBackedProject> {
   if (!isProjectRow(project) || hasResolvedGitAuth(project)) {
     const ready = Promise.resolve<GitBackedProject>(project);
     return () => ready;
