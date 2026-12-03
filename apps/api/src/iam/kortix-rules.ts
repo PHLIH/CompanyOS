@@ -162,9 +162,12 @@ function workspaceRules(input: KortixRuleInput): KortixRuleDecision {
 }
 
 /**
- * Writes that change the rules or grants governing agents: an agent may
- * propose one, and a person always approves it. No list or rule turns it into
- * Allow (a rule may still Block), so an agent never widens its own authority.
+ * Writes that change the rules governing agents, or share a credential with a
+ * person: an agent may propose one, and a person always approves it. No list
+ * or rule turns it into Allow (a rule may still Block), so an agent never
+ * loosens the rules it runs under. Grants an agent passes on within its own
+ * authority (`agents.scope.set`, `secrets.grant`) are capped by their
+ * handlers' non-escalation check (`assertNoGrantEscalation`) instead.
  */
 const GOVERNANCE_OPERATIONS: ReadonlySet<string> = new Set([
   'connectors.policies.set',
@@ -173,8 +176,6 @@ const GOVERNANCE_OPERATIONS: ReadonlySet<string> = new Set([
   'connectors.policy_sets.rename',
   'connectors.policy_sets.delete',
   'connectors.sensitive.set',
-  'agents.scope.set',
-  'secrets.grant',
   'secret_resources.grants.set',
 ]);
 

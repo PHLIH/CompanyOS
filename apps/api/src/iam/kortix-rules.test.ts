@@ -211,15 +211,19 @@ describe('the default when no rule decides (reads allow, administration writes a
   });
 });
 
-describe('governance writes: an agent never changes the rules or grants that govern it unasked', () => {
+describe('governance writes: an agent never loosens the rules that govern it unasked', () => {
   const setRules = op('connectors.policies.set', 'project.connector.write', 'agent', 'PUT');
   test('they always ask, even for an agent whose list names the action or a rule that allows them', () => {
     expect(decideKortixOperation({ operation: setRules, grant: grant('all'), projectPolicies: [] })).toEqual({ action: 'require_approval', source: 'always_ask' });
     expect(decideKortixOperation({ operation: setRules, grant: grant(['project.connector.write']), projectPolicies: [] }).action).toBe('require_approval');
     expect(decideKortixOperation({ operation: setRules, grant: grant('all'), projectPolicies: [{ match: 'kortix.connectors.policies.set', action: 'always_run' }] }).action).toBe('require_approval');
-    for (const [id, action] of [['agents.scope.set', 'project.agent.write'], ['secrets.grant', 'project.agent.write'], ['connectors.policy_sets.set', 'project.connector.write'], ['connectors.sensitive.set', 'project.connector.write']] as const) {
+    for (const [id, action] of [['connectors.policy_sets.set', 'project.connector.write'], ['connectors.sensitive.set', 'project.connector.write'], ['secret_resources.grants.set', 'project.secret.write']] as const) {
       expect(decideKortixOperation({ operation: op(id, action, 'agent', 'PUT'), grant: grant('all'), projectPolicies: [] }).source).toBe('always_ask');
     }
+  });
+  test('passing on a grant within its own authority is not a governance write (its handler caps it)', () => {
+    expect(decideKortixOperation({ operation: op('secrets.grant', 'project.agent.write'), grant: grant('all'), projectPolicies: [] }).source).not.toBe('always_ask');
+    expect(decideKortixOperation({ operation: op('agents.scope.set', 'project.agent.write', 'agent', 'PUT'), grant: grant('all'), projectPolicies: [] }).source).not.toBe('always_ask');
   });
   test('a rule may still block them; reading them is untouched', () => {
     expect(decideKortixOperation({ operation: setRules, grant: grant('all'), projectPolicies: [{ match: 'kortix.connectors.*', action: 'block' }] }).action).toBe('block');
