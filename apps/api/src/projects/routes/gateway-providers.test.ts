@@ -44,7 +44,7 @@ mock.module('./product-events', () => ({ capturePersonEvent: () => {} }));
 const { projectsApp } = await import('../lib/app');
 (await import('./gateway-providers')).registerGatewayProvidersRoutes();
 
-const verify = () => projectsApp.request(`/${PROJECT_ID}/gateway/providers/anthropic/verify`, { method: 'POST' });
+const verify = async () => projectsApp.request(`/${PROJECT_ID}/gateway/providers/anthropic/verify`, { method: 'POST' });
 
 beforeEach(() => {
   verifyThrows = null;
