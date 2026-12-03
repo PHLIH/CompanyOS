@@ -1,8 +1,8 @@
 ---
 title: EU data boundary
-status: in progress (started 2026-12-02): the account switch and its refusals are built on branch eu-data-boundary; two parts wait for other work
+status: in progress (started 2026-12-02): the switch is on dev (#13515, #13521); models are allowed with a warning since 2026-12-03; hosting, workspace config and EU dictation wait for other work
 owner: Dimitrije (decisions), agent sessions (build)
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # EU data boundary
@@ -12,7 +12,7 @@ updated: 2026-12-02
 EU customers ask for a guarantee that their data stays in the EU, enforced by
 the product, not a promise in a policy.
 
-## What exists (this branch)
+## What exists
 
 One switch per account: `kortix.accounts.data_boundary = 'eu'`.
 
@@ -24,12 +24,17 @@ One switch per account: `kortix.accounts.data_boundary = 'eu'`.
 - Contract: `tests/spec/end-to-end.md` EUDB-1..3, `tests/src/flows/data-boundary.flow.ts`.
 
 While on, each refused feature answers `403 {code: "data_boundary", feature}`:
-Kortix models, Claude/ChatGPT logins, custom providers, own keys outside the
-EU (only Bedrock `eu-*` with `eu.` profiles stays), sandboxes outside the
-Platinum home region or on another provider, Composio/Pipedream, chat
-channels, web search and page fetch, and dictation (Kortix-managed speech
-model). Push notifications are not sent. A session whose /workspace volume
-was recorded in another region before the switch fails before the box create.
+sandboxes outside the Platinum home region or on another provider
+(`sandbox_region`, `sandbox_provider`), Composio/Pipedream (`connectors`),
+chat channels (`channels`), web search and page fetch (`web_search`), and
+dictation (`dictation`: a Kortix speech service in the US). Push
+notifications are not sent. A session whose /workspace volume was recorded in
+another region before the switch fails before the box create.
+
+AI models are never refused (decision 2026-12-03). The status `models` part
+reads `state: "depends"` with `DATA_BOUNDARY_MODELS_NOTICE`; the web provider
+setup (`DataBoundaryModelsNotice`) and `kortix providers set|login|claude|custom`
+show it as a warning.
 
 Turning it on answers `409 data_boundary_blocked` while the account has Files
 in a non-EU region, a connected chat channel, or a Composio/Pipedream
@@ -76,32 +81,40 @@ had no check).
   `account.write`), sandbox tokens, connected apps (`authType: oauth`).
 - `blockers` go only to a caller who may change the switch: they name every
   drive, connector and session of the account.
-- A stored Claude or ChatGPT login is never read for usage or capacity while
-  the switch is on (`subscription_login`): the read sends its token to the
-  provider.
 
-## Model rule (llm-gateway/data-boundary.ts)
+## Models (llm-gateway/data-boundary.ts, dispatch.ts)
 
-- Only the native Bedrock runtime on an `eu-*` endpoint serves a model.
-- The model id must be bare or an `eu.` profile after the endpoint rewrite
-  (`us.`/`jp.` Anthropic profiles run as `eu.` on an EU endpoint).
-- Every two-letter prefix, `global.`, `apac.` and `us-gov.` count as profiles
-  outside the EU. The rule fails closed on a geography AWS adds later
-  (2026-12-02: `in.openai.*` passed a fixed prefix list).
-- A new session's default is the newest `eu.` (or bare) Bedrock model
-  (`providerFlagshipWhere`). The plain flagship is often a `global.` profile.
-- No EU Bedrock key: session create answers `409 no_model_available` with
-  `plan_upgrade: false` and a sentence that names the boundary.
+Every model and provider stays usable. Two rules keep an EU Bedrock setup in
+the EU without refusing anything:
 
-## Decisions (2026-12-02, user)
+- Dispatch: under the switch, a bare id on an `eu-*` Bedrock key derives only
+  the `eu.` profile, never `global.` (`bedrockProfilePrefixes`). An explicit
+  `global.` id or a non-EU region is the customer's choice and is sent as set.
+- Default: with an `eu-*` Bedrock key connected, a new session defaults to the
+  newest model that stays in the EU (`euBoundaryDefault`,
+  `providerFlagshipWhere`), ahead of the Kortix default. A configured default
+  still wins.
+- `dataBoundaryAllowsModel` keeps the fail-closed id rule (every two-letter
+  prefix, `global.`, `apac.`, `us-gov.`, ARNs and paths count as outside the
+  EU); it now picks the default only.
+
+## Decisions (user)
 
 1. Scope: per account. Workspaces are 1:1 with accounts, so a new workspace
    starts with the switch off.
 2. Parts with no EU option are hard-blocked, never allowed by an admin.
-3. No Kortix-managed models under the boundary. Only the account's own EU keys.
+3. ~~No Kortix-managed models under the boundary.~~ Replaced 2026-12-03: every
+   model and provider is allowed, with a warning at setup ("it depends on how
+   they configure"). Kortix models are allowed with the warning too.
 4. Workspace config stays on GitHub until Config Volume ships; the status shows
    it as `open`.
 5. Built in parallel with the Frankfurt region move.
+6. Dictation (2026-12-03): refused while on, until an EU speech route exists.
+   The chosen route is Mistral Voxtral on Mistral's EU endpoint, through
+   Platinum Inference, for boundary workspaces only.
+7. Subprocessors (2026-12-03): Inworld and Google (dictation and voice since
+   2026-11-11) and Mistral added, effective 2027-01-09. Groq stays: OpenRouter
+   may still route Kortix models to it.
 
 ## Open parts and follow-ups
 
@@ -112,6 +125,11 @@ had no check).
   GitHub. Config Volume (`work/config-volume/`) removes it.
 - Transactional email (SES region) and the Capture bucket follow the region
   move: they are deployment-level, not per account.
+- EU dictation: Platinum route to Mistral Voxtral (`api.eu.mistral.ai`) with
+  no non-EU fallback, live no earlier than 2027-01-09 (the Mistral row's
+  effective date). Needs a Mistral account with billing, its DPA, zero data
+  retention, and proof that the transcription model runs on the EU endpoint.
+  Then dictation stops refusing boundary workspaces.
 - Push notifications: hard-blocked. A content-free push would still send a
   device token to Expo/Apple/Google (outside the EU).
 - The `us_region` flag is still listed for a boundary account (the registry's

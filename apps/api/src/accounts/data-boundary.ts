@@ -7,15 +7,22 @@
  * learns which feature was refused and why.
  *
  * Refused while on:
- * - Kortix-managed models, Claude and ChatGPT subscription logins, custom
- *   providers, and the account's own keys for any provider outside the EU.
- *   Only the account's own keys for an EU endpoint stay (Amazon Bedrock in an
- *   `eu-*` region, `eu.` inference profiles only). The gateway enforces it
- *   (llm-gateway/resolution/resolve-candidates.ts).
+ * - Dictation: it runs on a Kortix-managed speech service in the United
+ *   States (projects/dictation/transcribe.ts), and the customer cannot
+ *   choose where it runs.
  * - Sandboxes outside the Platinum home region (EU), and any sandbox provider
  *   other than Platinum (platform/services/session-sandbox.ts).
  * - Composio and Pipedream connectors, chat channels (Slack, Teams, Telegram,
  *   Discord, the email inbox), web search and page fetch, push notifications.
+ *
+ * AI models are not refused (decision 2026-12-03): every model and provider
+ * works, and where its data goes depends on the provider and its setup. The
+ * status reads `depends` for them with {@link DATA_BOUNDARY_MODELS_NOTICE},
+ * which the web provider dialog and the CLI show at setup. The gateway keeps
+ * one rule: a Bedrock key in an `eu-*` region never falls back to a
+ * `global.` profile (packages/llm-gateway dispatch.ts bedrockProfilePrefixes),
+ * and a new session prefers an EU Bedrock model when the workspace has one
+ * (llm-gateway/resolution/default-model.ts).
  *
  * Two parts cannot be enforced per account; the status names them as open
  * until they move (`dataBoundaryStatus`):
@@ -46,12 +53,26 @@ export * from './data-boundary-core';
 
 // ─── status ────────────────────────────────────────────────────────────────
 
-export type DataBoundaryPartState = 'in_eu' | 'blocked' | 'open';
+/**
+ * What the boundary means for AI models while it is on. Every model and
+ * provider stays usable; the web provider dialog and `kortix providers` show
+ * this sentence (the `models` part's detail) when a provider is set up.
+ */
+export const DATA_BOUNDARY_MODELS_NOTICE =
+  'Every model and provider still works. Where their data goes depends on the provider and how you set it up. ' +
+  'Kortix models and Claude and ChatGPT logins run in the United States. ' +
+  'Amazon Bedrock keeps data in the EU with an eu-* region and a bare or eu. model id.';
+
+export type DataBoundaryPartState = 'in_eu' | 'blocked' | 'open' | 'depends';
 
 export interface DataBoundaryPart {
-  id: 'hosting' | 'workspace_config' | 'sandboxes' | 'models' | 'connectors' | 'channels' | 'web_search' | 'push_notifications';
+  id: 'hosting' | 'workspace_config' | 'sandboxes' | 'models' | 'dictation' | 'connectors' | 'channels' | 'web_search' | 'push_notifications';
   name: string;
-  /** in_eu: runs in the EU. blocked: refused while on. open: still outside the EU, not yet enforceable. */
+  /**
+   * in_eu: runs in the EU. blocked: refused while on. open: still outside the
+   * EU, not yet enforceable. depends: allowed while on; where the data goes
+   * depends on how the customer sets it up (AI models).
+   */
   state: DataBoundaryPartState;
   detail: string;
 }
@@ -63,7 +84,7 @@ export interface DataBoundaryBlocker {
 
 export interface DataBoundaryStatus {
   boundary: DataBoundary | null;
-  /** True when every part is in the EU or blocked: nothing is still open. */
+  /** True when the boundary is on and no part is still open. A `depends` part is the customer's setup, not open. */
   complete: boolean;
   parts: DataBoundaryPart[];
   /** What must go before the switch can turn on. Empty = it can. */
@@ -249,10 +270,14 @@ export async function dataBoundaryStatus(accountId: string): Promise<DataBoundar
     {
       id: 'models',
       name: 'AI models',
+      state: off ? 'open' : 'depends',
+      detail: off ? 'Kortix models and subscription logins use providers in the United States.' : DATA_BOUNDARY_MODELS_NOTICE,
+    },
+    {
+      id: 'dictation',
+      name: 'Dictation',
       state: blockedState,
-      detail: off
-        ? 'Kortix models and subscription logins use providers in the United States.'
-        : 'Only your own keys for an EU endpoint work (Amazon Bedrock in an eu-* region). Kortix models, Claude and ChatGPT logins and custom providers are refused.',
+      detail: off ? 'Runs on a speech service in the United States.' : 'Off: its speech service runs in the United States.',
     },
     {
       id: 'connectors',

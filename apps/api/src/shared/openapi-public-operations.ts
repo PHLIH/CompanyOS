@@ -57,7 +57,6 @@ export const PUBLIC_OPERATIONS: ReadonlySet<string> = new Set([
   'post /v1/webhooks/projects/{projectId}/{slug}',
   'post /v1/webhooks/events/{provider}',
   'get /v1/webhooks/slack/oauth/callback',
-  'post /v1/webhooks/documenso', // Verifies x-documenso-secret before reading signing state.
   'post /v1/webhooks/slack',
   'post /v1/webhooks/slack/interactivity',
   'get /v1/webhooks/teams/oauth/callback',

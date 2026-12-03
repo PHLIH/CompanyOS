@@ -1147,7 +1147,7 @@ export const menuRegistry: MenuItemDef[] = [
     group: 'account',
     showIn: ['commandPalette'],
     kind: 'account',
-    // The optional data processing addendum, signed in Documenso. The pane
+    // The optional data processing addendum, signed on Documenso. The pane
     // exists for owners and admins on the Kortix cloud.
     accountTab: 'legal',
     keywords: 'dpa data processing addendum agreement gdpr legal contract sign signature privacy',

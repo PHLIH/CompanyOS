@@ -3,7 +3,6 @@ import { toWireModel } from '../resolution/effective';
 import { resolveCatalogUpstream } from './provider-registry';
 import { runtimeModelCatalog } from './runtime-catalog';
 import { getRuntimeManagedModel } from './managed-models';
-import { BEDROCK_PROVIDER_ID } from '../../secrets/llm-credential-names';
 
 // PURE catalog logic for the model picker — no DB, no config, so it's unit-
 // testable in isolation. The DB-touching assembly (connected BYOK providers +
@@ -71,10 +70,8 @@ export function isProviderConnected(providerId: string, connectedEnvVars: Set<st
 /** A configured model the caller cannot run until a login or provider key is connected. */
 export interface UnavailableModelMark {
   available: false;
-  /** What to connect: a ChatGPT login (`codex/…`) or the model's provider key.
-   *  `data_boundary`: nothing to connect: the account's EU data boundary
-   *  refuses the model (llm-gateway/data-boundary.ts). */
-  availability: 'login' | 'provider' | 'data_boundary';
+  /** What to connect: a ChatGPT login (`codex/…`) or the model's provider key. */
+  availability: 'login' | 'provider';
 }
 
 /**
@@ -149,11 +146,11 @@ export function labelForModelRef(ref: string): string {
   return ref;
 }
 
-/** Flagship picker entries for the CONNECTED BYOK providers in `connectedEnvVars`. */
 /**
  * {@link providerFlagship} among the provider's models that `allows` accepts
- * (a bare model id, without the provider prefix). The EU data boundary uses
- * it: the newest Bedrock model it may run, not the newest one overall.
+ * (a bare model id, without the provider prefix). A workspace with the EU
+ * data boundary on defaults to the newest Bedrock model that stays in the EU,
+ * not the newest one overall (resolution/default-model.ts).
  */
 export function providerFlagshipWhere(providerId: string, allows: (modelId: string) => boolean): string | null {
   const provider = catalogState().catalog.providers.find((p) => p.id === providerId);
@@ -161,6 +158,7 @@ export function providerFlagshipWhere(providerId: string, allows: (modelId: stri
   return allowed.length ? (autoSeedDefaultModel(allowed)?.id ?? null) : null;
 }
 
+/** Flagship picker entries for the CONNECTED BYOK providers in `connectedEnvVars`. */
 export function connectedByokPickerModels(connectedEnvVars: Set<string>): PickerModel[] {
   const models: PickerModel[] = [];
   for (const provider of catalogState().catalog.providers) {
@@ -177,16 +175,13 @@ export function connectedByokPickerModels(connectedEnvVars: Set<string>): Picker
 export function unavailableCatalog(
   full: Record<string, { provider?: string }>,
   served: Record<string, unknown>,
-  /** The account's EU data boundary is on: every locked model but an Amazon Bedrock one is locked by it. */
-  dataBoundary = false,
-): Record<string, { provider?: string; availability: 'plan' | 'login' | 'provider' | 'data_boundary' }> {
+): Record<string, { provider?: string; availability: 'plan' | 'login' | 'provider' }> {
   return Object.fromEntries(
     Object.entries(full)
       .filter(([id]) => id !== 'auto' && !(id in served))
       .map(([id, model]) => [id, {
         provider: model.provider,
-        availability: dataBoundary && !id.startsWith(`${BEDROCK_PROVIDER_ID}/`) ? 'data_boundary'
-          : !id.includes('/') ? 'plan' : id.startsWith('codex/') ? 'login' : 'provider',
+        availability: !id.includes('/') ? 'plan' : id.startsWith('codex/') ? 'login' : 'provider',
       }]),
   );
 }

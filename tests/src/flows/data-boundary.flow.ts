@@ -1,7 +1,9 @@
 /**
  * EU data boundary (spec §4 "EU data boundary", EUDB-*): one switch per
- * account keeps its data in the EU. While it is on, every feature that would
- * send the account's data outside the EU answers 403 `data_boundary`.
+ * account keeps its data in the EU. While it is on, every Kortix feature that
+ * would send the account's data outside the EU answers 403 `data_boundary`.
+ * Models and providers stay usable: where their data goes is the customer's
+ * setup, and the status says so (the `models` part, state `depends`).
  *
  * Source of truth: apps/api/src/accounts/data-boundary.ts (the rule) and
  * apps/api/src/accounts/core/data-boundary.ts (the routes).
@@ -49,11 +51,11 @@ flow(
     const params = { accountId: team.id };
     const owner = ctx.client.as(ctx.P.OWNER);
 
-    await ctx.step('a new account has no boundary: 8 parts, no blockers, the owner may change it', async () => {
+    await ctx.step('a new account has no boundary: 9 parts, no blockers, the owner may change it', async () => {
       const res = await owner.get(ROUTE, { params });
       res.status(200).body().has('$.boundary', null).has('$.blockers', []).has('$.can_change', true);
       const ids = res.json<Status>().parts.map((p) => p.id).sort();
-      same('the 8 part ids', ids, ['channels', 'connectors', 'hosting', 'models', 'push_notifications', 'sandboxes', 'web_search', 'workspace_config']);
+      same('the 9 part ids', ids, ['channels', 'connectors', 'dictation', 'hosting', 'models', 'push_notifications', 'sandboxes', 'web_search', 'workspace_config']);
     });
 
     await ctx.step('a member reads it with can_change false and may not change it; a nonmember may not read it', async () => {
@@ -88,11 +90,12 @@ flow(
       (await owner.get(ROUTE, { params })).status(200).body().has('$.boundary', null);
     });
 
-    await ctx.step('the owner turns it on: boundary eu, the refused parts read blocked', async () => {
+    await ctx.step('the owner turns it on: boundary eu, the refused parts read blocked, models read depends', async () => {
       const on = await owner.patch(ROUTE, { boundary: 'eu' }, { params });
       on.status(200).body().has('$.boundary', 'eu');
       const state = Object.fromEntries(on.json<Status>().parts.map((p) => [p.id, p.state]));
-      for (const id of ['models', 'connectors', 'channels', 'web_search', 'push_notifications']) same(`${id} is blocked`, state[id], 'blocked');
+      for (const id of ['dictation', 'connectors', 'channels', 'web_search', 'push_notifications']) same(`${id} is blocked`, state[id], 'blocked');
+      same('models depends on the setup', state.models, 'depends');
       same('sandboxes are in the EU', state.sandboxes, 'in_eu');
       (await owner.get(ROUTE, { params })).status(200).body().has('$.boundary', 'eu');
     });
@@ -124,9 +127,12 @@ flow(
   {
     domain: 'accounts',
     routes: [
+      'GET /v1/accounts/:accountId/data-boundary',
       'PATCH /v1/accounts/:accountId/data-boundary',
       'PUT /v1/workspaces/:projectId/claude-subscription/token',
       'PUT /v1/workspaces/:projectId/custom-providers/:providerId',
+      'GET /v1/workspaces/:projectId/dictation',
+      'POST /v1/workspaces/:projectId/dictation',
     ],
   },
   async (ctx) => {
@@ -136,34 +142,54 @@ flow(
     const params = { projectId: project.id };
     const claudeToken = '/v1/workspaces/:projectId/claude-subscription/token';
     const provider = '/v1/workspaces/:projectId/custom-providers/:providerId';
+    const providerId = `stub-${randomUUID().slice(0, 8)}`;
     const providerBody = { name: 'Stub LLM', base_url: 'http://127.0.0.1:9/v1/', models: [{ id: 'm1', name: 'Model One' }] };
+    const dictation = '/v1/workspaces/:projectId/dictation';
+    // A WebM header: enough to pass the clip checks, never sent upstream.
+    const clip = () => {
+      const body = new FormData();
+      body.append('audio', new File([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81])], 'clip.webm', { type: 'audio/webm' }));
+      return body;
+    };
 
     await ctx.step('the owner turns the boundary on', async () => {
       (await owner.patch(ROUTE, { boundary: 'eu' }, { params: { accountId: team.id } })).status(200).body().has('$.boundary', 'eu');
     });
 
-    await ctx.step('a Claude subscription token is refused: 403 data_boundary, feature subscription_login', async () => {
-      (await owner.put(claudeToken, { token: CLAUDE_TOKEN }, { params }))
+    await ctx.step('the status warns about models (state depends) and lists dictation as turned off', async () => {
+      const status = (await owner.get(ROUTE, { params: { accountId: team.id } })).status(200).json<Status & { parts: Array<{ id: string; state: string; detail: string }> }>();
+      const part = (id: string) => status.parts.find((p) => p.id === id);
+      same('models part state', part('models')?.state, 'depends');
+      same('models part names the setup', /depends on the provider and how you set it up/.test(part('models')?.detail ?? ''), true);
+      same('dictation part state', part('dictation')?.state, 'blocked');
+    });
+
+    await ctx.step('a Claude subscription token is stored: models and providers stay usable', async () => {
+      (await owner.put(claudeToken, { token: CLAUDE_TOKEN }, { params })).status(200).body().has('$.connected', true);
+      (await owner.del('/v1/workspaces/:projectId/claude-subscription', { params })).status([200, 204]);
+    });
+
+    await ctx.step('a custom model provider is saved', async () => {
+      (await owner.put(provider, providerBody, { params: { ...params, providerId } })).status([200, 201]);
+      (await owner.del(provider, { params: { ...params, providerId } })).status([200, 204]);
+    });
+
+    await ctx.step('dictation is refused: GET available false, POST 403 data_boundary, feature dictation', async () => {
+      (await owner.get(dictation, { params })).status(200).body().has('$.available', false);
+      (await owner.post(dictation, clip(), { params }))
         .status(403)
         .body()
         .has('$.code', 'data_boundary')
         .has('$.boundary', 'eu')
-        .has('$.feature', 'subscription_login');
-      (await owner.get('/v1/workspaces/:projectId/claude-subscription', { params })).status(200).body().has('$.connected', false);
+        .has('$.feature', 'dictation');
     });
 
-    await ctx.step('a custom model provider is refused: 403 data_boundary, feature custom_provider', async () => {
-      (await owner.put(provider, providerBody, { params: { ...params, providerId: `stub-${randomUUID().slice(0, 8)}` } }))
-        .status(403)
-        .body()
-        .has('$.code', 'data_boundary')
-        .has('$.feature', 'custom_provider');
-    });
-
-    await ctx.step('off again, the same Claude token is stored', async () => {
+    await ctx.step('off again, the models part reads open and dictation no longer answers data_boundary', async () => {
       (await owner.patch(ROUTE, { boundary: null }, { params: { accountId: team.id } })).status(200);
-      (await owner.put(claudeToken, { token: CLAUDE_TOKEN }, { params })).status(200).body().has('$.connected', true);
-      (await owner.del('/v1/workspaces/:projectId/claude-subscription', { params })).status([200, 204]);
+      const status = (await owner.get(ROUTE, { params: { accountId: team.id } })).status(200).json<Status>();
+      same('models part state', status.parts.find((p) => p.id === 'models')?.state, 'open');
+      const post = await owner.post(dictation, clip(), { params });
+      same('dictation refusal code', post.json<{ code?: string }>().code === 'data_boundary', false);
     });
   },
 );

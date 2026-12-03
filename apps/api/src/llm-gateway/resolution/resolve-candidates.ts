@@ -6,6 +6,7 @@ import {
   resolveProjectSharedProviderSecrets,
   resolveSessionProviderSecrets,
 } from '../../secrets/account-resource';
+import { accountsHeldError } from '../../secrets/accounts-held-error';
 import { modelAccessAllows, modelAccessProvider } from '../model-access';
 import { isRestrictedManagedModelId } from '../restricted-models';
 import { toWireModel } from './effective';
@@ -42,7 +43,6 @@ import {
   stripBedrockInferenceProfilePrefix,
 } from './descriptors';
 import { isAwsRegion } from './aws-region';
-import { bedrockModelStaysInEu, dataBoundaryResolutionError } from '../data-boundary';
 import { accountDataBoundary } from '../../accounts/data-boundary-core';
 
 // Bedrock is the one native-transport BYOK provider whose credential is
@@ -181,6 +181,8 @@ async function codexSharedCandidates(context: Context): Promise<UpstreamDescript
         ? 'The member who connected it must reconnect it, then retry.'
         : 'The members who connected them must reconnect them, then retry.');
   }
+  const held = accountsHeldError('All ChatGPT connections shared with this project', shared);
+  if (held) return held;
   if (shared.coolingDown) return chatGptAccountsResting('All ChatGPT connections shared with this project',
     shared.retryAfterSeconds, 'Retry after the cooldown, or connect another ChatGPT account.');
   // A gateway API key is a workspace key: anyone who manages the workspace
@@ -221,12 +223,12 @@ async function resolveCodexCandidates(context: Context): Promise<UpstreamDescrip
     'Connect Codex to use this model.', 'Connect your ChatGPT/Codex account in project settings, then retry.');
   const pool = await selectedPool(context, 'codex', 'CODEX_AUTH_JSON');
   if (pool?.configured) {
-    if (!pool.secrets.length) throw pool.coolingDown
+    if (!pool.secrets.length) throw accountsHeldError('All selected ChatGPT connections', pool) ?? (pool.coolingDown
       ? chatGptAccountsResting('All selected ChatGPT connections', pool.retryAfterSeconds,
         'Select a granted ChatGPT connection in session settings.')
       : new GatewayResolutionError('provider_not_connected',
         'No usable ChatGPT connection is selected for this session.',
-        'Select a granted ChatGPT connection in session settings.');
+        'Select a granted ChatGPT connection in session settings.'));
     const { candidates, failed } = await codexAccountCandidates(context, pool.secrets);
     if (candidates.length) return candidates;
     if (!failed.length) {
@@ -244,9 +246,12 @@ async function resolveCodexCandidates(context: Context): Promise<UpstreamDescrip
         // Resting after a rate or usage limit: a shared account may serve,
       // else the routed model is unavailable and the project's chain takes
       // over, instead of every request being refused by ChatGPT again.
-      if (personal.restingSeconds) {
+      // Paused, or at the usage limit set on it: the same, with the person's own words.
+      if (personal.restingSeconds || personal.heldBy) {
         const shared = await codexSharedCandidates(context);
         if (Array.isArray(shared)) return shared;
+        const held = accountsHeldError('Your ChatGPT connections', { heldBy: personal.heldBy, retryAfterSeconds: personal.restingSeconds });
+        if (held) throw held;
         throw chatGptAccountsResting('Your ChatGPT connections', personal.restingSeconds,
           'Retry after the cooldown, or connect another ChatGPT account.');
       }
@@ -323,11 +328,6 @@ async function byokDescriptors(context: Context, provider: string,
   if (bedrockRegion && !isAwsRegion(bedrockRegion)) throw new GatewayResolutionError(
     'provider_not_connected', `The project's AWS_REGION secret is not an AWS region name.`,
     'Set AWS_REGION to a region such as us-east-1, or remove it to use us-east-1.');
-  // EU data boundary: only the native Bedrock runtime on an `eu-*` endpoint,
-  // with a bare or `eu.` model id. No Bedrock region means us-east-1.
-  if (principal.dataBoundary === 'eu' && (byok.kind !== 'bedrock' || !bedrockModelStaysInEu(resolvedModelId, bedrockRegion))) {
-    throw dataBoundaryResolutionError('non_eu_model');
-  }
   const baseUrl = byok.kind === 'bedrock' ? bedrockByokBaseUrl(bedrockRegion) : byok.baseUrl;
   const invokeModelId = byok.kind === 'bedrock'
     ? normalizeBedrockInferenceProfileRegion(resolvedModelId, bedrockRegion) : resolvedModelId;
@@ -403,7 +403,7 @@ async function resolveByokCandidates(context: Context, provider: string,
   const pool = await selectedPool(context, provider, byok.envVar);
   if (pool?.configured) {
     const keys = readableAccountKeys(pool.secrets);
-    if (!keys.length) throw new GatewayResolutionError(
+    if (!keys.length) throw accountsHeldError(`All selected ${provider} keys`, pool) ?? new GatewayResolutionError(
       pool.coolingDown ? 'provider_pool_rate_limited' : 'provider_not_connected',
       pool.coolingDown ? `All selected ${provider} keys are cooling down after rate limits.` :
         `No usable ${provider} key is selected for this session.`,
@@ -418,6 +418,8 @@ async function resolveByokCandidates(context: Context, provider: string,
   // Never append a Kortix-managed fallback to BYOK keys: a failed BYOK key must
   // fail as BYOK, not silently become a Kortix credit charge.
   if (shared.keys.length) return byokDescriptors(context, provider, byok, shared.keys, shared.store === 'named');
+  const held = accountsHeldError(`All ${provider} keys this request may use`, shared);
+  if (held) throw held;
   if (shared.coolingDown) throw new GatewayResolutionError('provider_pool_rate_limited',
     `All ${provider} keys this request may use are cooling down after rate limits.`,
     'Retry after the provider cooldown, or add another key in Models.', shared.retryAfterSeconds);
@@ -471,8 +473,6 @@ async function resolveManagedCandidates(principal: AuthedPrincipal, effectiveMod
   const managed = getRuntimeManagedModel(effectiveModel)
     ?? (isManagedAudioModelId(effectiveModel) ? { id: effectiveModel } : undefined);
   if (!managed || !config.KORTIX_MANAGED_PROVIDER_ENABLED) return [];
-  // Kortix-managed models run outside the EU: never for an EU-boundary account.
-  if (principal.dataBoundary === 'eu') throw dataBoundaryResolutionError('kortix_models');
   // Restricted (restricted-models.ts): a project an operator did not turn it on
   // for is answered as for a model that does not exist, before any plan gate.
   if (isRestrictedManagedModelId(effectiveModel) && !restrictedModels.includes(effectiveModel)) {
@@ -514,26 +514,13 @@ function noManagedModelsError(model: string, tierIsPaid: boolean): GatewayResolu
  * The principal with its account's data boundary. Authentication attaches it
  * (hooks.ts withResolvedTier); a principal built anywhere else (the
  * playground, the routing preview, a key check) has none, and an unread
- * boundary must never read as "none".
+ * boundary must never read as "none". The boundary refuses no model: it goes
+ * on a Bedrock descriptor, so an `eu-*` key never falls back to a `global.`
+ * profile (dispatch.ts bedrockProfilePrefixes).
  */
 async function withDataBoundary(principal: AuthedPrincipal): Promise<AuthedPrincipal> {
   if (principal.dataBoundary !== undefined) return principal;
-  const dataBoundary = await accountDataBoundary(principal.accountId);
-  return dataBoundary ? { ...principal, dataBoundary, freeModelsOnly: true } : { ...principal, dataBoundary };
-}
-
-/**
- * EU data boundary (llm-gateway/data-boundary.ts): every source but the
- * account's own Amazon Bedrock key is refused before any key is read. The
- * Bedrock region and model id are checked with the key (`byokDescriptors`).
- */
-function refuseOutsideDataBoundary(effectiveModel: string, provider: string,
-  customProviders: readonly CustomLlmProviderDefinition[]): void {
-  if (provider === 'codex' || isClaudeAgentModelRef(effectiveModel)) throw dataBoundaryResolutionError('subscription_login');
-  if (customProviders.some((candidate) => candidate.id === provider)) throw dataBoundaryResolutionError('custom_provider');
-  if (provider === BEDROCK_PROVIDER_ID) return;
-  const managed = !provider || isKnownManagedModelId(effectiveModel) || getRuntimeManagedModel(effectiveModel) !== undefined;
-  throw dataBoundaryResolutionError(managed ? 'kortix_models' : 'non_eu_model');
+  return { ...principal, dataBoundary: await accountDataBoundary(principal.accountId) };
 }
 
 /**
@@ -568,7 +555,6 @@ export async function resolveCandidates(
     );
   }
   const provider = effectiveModel.includes('/') ? effectiveModel.split('/')[0] : '';
-  if (principal.dataBoundary === 'eu') refuseOutsideDataBoundary(effectiveModel, provider, resolution?.customProviders ?? []);
   const context = { principal, effectiveModel, personalUserId, options };
   if (provider === 'codex') {
     if (isRefusedCodexModelId(effectiveModel.slice('codex/'.length))) {

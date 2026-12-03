@@ -26,13 +26,6 @@ import type { AuditRouteLabel } from './audit-labels';
 
 // biome-ignore format: one route per line, so a diff names exactly the route that changed
 export const AUDIT_ROUTE_LABELS: Readonly<Record<string, AuditRouteLabel | string>> = {
-  'GET /v1/accounts/:workspaceId/dpa': { action: 'legal.dpa.read', title: 'Viewed DPA signing status' },
-  'GET /v1/accounts/:workspaceId/dpa/:agreementId/document': { action: 'legal.dpa.document.read', title: 'Downloaded the signed DPA' },
-  'POST /v1/accounts/:workspaceId/dpa/sign': { action: 'legal.dpa.sign', title: 'Started signing the DPA', events: ['legal.dpa.started'] },
-  'GET /v1/workspaces/:workspaceId/dpa': 'GET /v1/accounts/:workspaceId/dpa',
-  'GET /v1/workspaces/:workspaceId/dpa/:agreementId/document': 'GET /v1/accounts/:workspaceId/dpa/:agreementId/document',
-  'POST /v1/workspaces/:workspaceId/dpa/sign': 'POST /v1/accounts/:workspaceId/dpa/sign',
-  'POST /v1/webhooks/documenso': { action: 'legal.dpa.webhook', title: 'Received DPA signing update' },
   'POST /v1/qualiloop/chat': { action: 'qualiloop.chat.create', title: 'Started a QualiLoop turn' },
   'GET /.well-known/oauth-authorization-server': { action: 'oauth.server_metadata.read', title: 'Read OAuth server metadata' },
   'GET /.well-known/oauth-protected-resource': { action: 'mcp.resource_metadata.read', title: 'Read MCP resource metadata' },
@@ -195,6 +188,7 @@ export const AUDIT_ROUTE_LABELS: Readonly<Record<string, AuditRouteLabel | strin
   'POST /v1/accounts/:workspaceId/subscription-connections/:secretId/usage': { action: 'secret.subscription.usage.refresh', title: 'Refreshed connected subscription usage' },
   'POST /v1/accounts/:workspaceId/secret-resources': { action: 'secret.account_resource.create', title: 'Added pooled provider key' },
   'DELETE /v1/accounts/:workspaceId/secret-resources/:secretId': { action: 'secret.account_resource.delete', title: 'Deleted pooled provider key' },
+  'PATCH /v1/accounts/:workspaceId/secret-resources/:secretId': { action: 'secret.account_resource.controls.set', title: 'Changed pooled provider key controls' },
   'PUT /v1/accounts/:workspaceId/secret-resources/:secretId/access': { action: 'secret.account_resource.access.set', title: 'Set pooled provider key access' },
   'POST /v1/accounts/:workspaceId/secret-resources/:secretId/retry': { action: 'secret.account_resource.retry', title: 'Retried pooled provider key after rate limit' },
   'POST /v1/accounts/:workspaceId/secret-resources/:secretId/verify': { action: 'secret.account_resource.verify', title: 'Checked pooled provider key' },

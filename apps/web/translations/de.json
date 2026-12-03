@@ -191,7 +191,23 @@
     "claudeDeleteAccountConfirmTitle": "Dieses Claude-Konto für alle löschen?",
     "sharedOnlyYouDescription": "Füge API-Schlüssel, ChatGPT-Konten und Claude-Konten hinzu. Nur du kannst die verwenden, die du hinzufügst. Ein Workspace-Manager kann eines teilen. Wähle, welche jede Sitzung verwendet.",
     "oauthOnlyYouDescription": "Nutze deinen ChatGPT-Plus- oder -Pro-Plan in diesem Workspace. Nur du kannst die Konten verwenden, die du hinzufügst.",
-    "claudeOauthOnlyYouDescription": "Nutze deinen Claude-Pro- oder -Max-Plan für Claude-Modelle in diesem Workspace. Nur du kannst die Konten verwenden, die du hinzufügst."
+    "claudeOauthOnlyYouDescription": "Nutze deinen Claude-Pro- oder -Max-Plan für Claude-Modelle in diesem Workspace. Nur du kannst die Konten verwenden, die du hinzufügst.",
+    "pause": "Pausieren",
+    "resume": "Fortsetzen",
+    "pausedLine": "Pausiert · Kortix überspringt es, bis es fortgesetzt wird",
+    "usageLimit": "Nutzungslimit",
+    "noUsageLimit": "Kein Limit",
+    "stopAtPercent": "Bei {percent}% stoppen",
+    "usageLimitLine": "Stoppt bei {percent}% eines Plan-Zeitfensters",
+    "usageLimitHeld": "Am Limit von {percent}% · zurück {time}",
+    "usageLimitHeldUnknown": "Am Limit von {percent}%",
+    "pausedToast": "{label} pausiert",
+    "resumedToast": "{label} fortgesetzt",
+    "usageLimitSetToast": "{label} stoppt bei {percent}%",
+    "usageLimitClearedToast": "{label} hat kein Nutzungslimit",
+    "controlsError": "Das Konto konnte nicht geändert werden",
+    "pausedStatus": "Pausiert",
+    "usageLimitStatus": "Am Limit"
   },
   "secrets": {
     "undecryptable": {
@@ -1393,6 +1409,10 @@
           "name": "Agent-Authenticator",
           "description": "Agenten bekommen eine eigene Authenticator-App: Der Connector Kortix Agent Authenticator speichert Zwei-Faktor-Schlüssel und Wiederherstellungscodes verschlüsselt in Kortix und gibt dem Agenten jeweils einen Code, um sich bei jeder Website anzumelden, die eine Authenticator-App unterstützt."
         },
+        "agent_rail": {
+          "name": "Agenten-Leiste",
+          "description": "Auf dem Desktop zeigt die Leiste das Projekt und seine primären Agenten (My Kortix zuerst). Ein Agent öffnet seine eigene Seitenleiste: Neue Sitzung, einen Bereich Anpassen mit seinen Seiten und seine Sitzungen. Das Projekt öffnet die gemeinsamen Seiten (Prüfen, Alle Sitzungen, Drive, Apps, Ziele) und jede Seite von Anpassen."
+        },
         "untrusted_sessions": {
           "name": "Nicht vertrauenswürdige Sitzungen",
           "description": "Eine Sitzung, die eine Nachricht von außerhalb des Workspace gelesen hat (eine E-Mail, eine Telegram- oder Discord-Nachricht, ein Chat-Nutzer ohne Kortix-Identität), fragt vor jedem Schreibvorgang eine Person und erreicht keine Secrets, Schlüssel, Mitglieder oder Abrechnung. Die Nachricht könnte den Agenten kapern wollen. Aus: Sitzungen werden weiter markiert, nichts wird angehalten."
@@ -1990,6 +2010,26 @@
       "noMessages": "Noch keine Nachrichten",
       "newAgent": "Neuer Agent",
       "newAgentPrompt": "Ich möchte einen neuen Agenten. Frag mich, wofür er zuständig sein soll und woran wir erkennen, dass er fertig ist. Schlag ihn dann vor, und wenn ich zustimme, füge ihn in kortix.yaml als Agent mit jeder Workspace-App hinzu (connectors: all). Setze primary: true, damit er in der Seitenleiste erscheint."
+    },
+    "agentRail": {
+      "navigation": "Projekt und Agenten",
+      "project": "Projekt",
+      "projectHint": "{name}: gemeinsame Seiten und Anpassen",
+      "reviewCount": "Prüfen, {count} warten",
+      "shared": "Gemeinsam",
+      "allSessions": "Alle Sitzungen",
+      "agentRows": {
+        "instructions": "Anweisungen",
+        "triggers": "Trigger",
+        "connectors": "Konnektoren",
+        "skills": "Skills",
+        "files": "Dateien",
+        "apps": "Apps",
+        "subagents": "Subagenten",
+        "people": "Personen",
+        "runtime": "Modell und Sandbox",
+        "advanced": "Erweitert"
+      }
     }
   },
   "dashboard": {
@@ -2978,7 +3018,7 @@
         },
         "dpa": {
           "question": "Kann ich einen Auftragsverarbeitungsvertrag (DPA) unterschreiben?",
-          "answer": "Ja, in jedem Plan, und es ist optional. Ein Owner oder Admin unterschreibt ihn unter Einstellungen → Rechtliches und lädt dort das unterschriebene PDF herunter. Wo das noch nicht eingerichtet ist, schreib an legal@kortix.com."
+          "answer": "Ja, in jedem Plan, und es ist optional. Ein Owner oder Admin öffnet ihn unter Einstellungen → Rechtliches und unterschreibt ihn auf Documenso, das die unterschriebene Kopie per E-Mail schickt."
         },
         "computer": {
           "question": "Wann verbraucht ein Cloud-Computer Credits?",
@@ -22257,10 +22297,11 @@
   },
   "dataBoundary": {
     "label": "EU-Datengrenze",
-    "description": "Hält die Daten dieses Workspace in der EU. Funktionen, die Daten außerhalb der EU senden, sind ausgeschaltet.",
+    "description": "Hält die Daten dieses Workspace in der EU. Funktionen, die Daten außerhalb der EU senden, sind ausgeschaltet. Modelle bleiben an: wohin ihre Daten gehen, hängt von deiner Einrichtung ab.",
     "noPermissionDescription": "Hält die Daten dieses Workspace in der EU. Nur Workspace-Inhaber und Admins können das ändern.",
+    "modelsNoticeTitle": "Die EU-Datengrenze ist an",
     "enableTitle": "EU-Datengrenze einschalten?",
-    "enableDescription": "Kortix-Modelle, Claude- und ChatGPT-Anmeldungen, Composio- und Pipedream-Connectoren, Kanäle, Websuche und Push-Benachrichtigungen werden für alle in diesem Workspace ausgeschaltet. Modelle funktionieren nur mit deinen eigenen Schlüsseln für einen EU-Endpunkt.",
+    "enableDescription": "Composio- und Pipedream-Connectoren, Kanäle, Websuche, Diktat und Push-Benachrichtigungen werden für alle in diesem Workspace ausgeschaltet. Jedes Modell und jeder Anbieter funktioniert weiter: wohin ihre Daten gehen, hängt von deiner Einrichtung ab.",
     "enableConfirm": "Einschalten",
     "disableTitle": "EU-Datengrenze ausschalten?",
     "disableDescription": "Alle Funktionen arbeiten wieder, und neue Arbeit in diesem Workspace kann Daten außerhalb der EU senden.",
@@ -22276,7 +22317,8 @@
     "states": {
       "in_eu": "In der EU",
       "blocked": "Ausgeschaltet",
-      "open": "Außerhalb der EU"
+      "open": "Außerhalb der EU",
+      "depends": "Hängt von der Einrichtung ab"
     },
     "parts": {
       "hosting": {
@@ -22296,8 +22338,13 @@
       },
       "models": {
         "name": "KI-Modelle",
-        "blocked": "Nur deine eigenen Schlüssel für einen EU-Endpunkt funktionieren, etwa Amazon Bedrock in einer EU-Region.",
+        "depends": "Jedes Modell und jeder Anbieter funktioniert weiter. Wohin die Daten gehen, hängt vom Anbieter und deiner Einrichtung ab. Kortix-Modelle sowie Claude- und ChatGPT-Anmeldungen laufen in den USA. Amazon Bedrock hält Daten in der EU mit einer EU-Region und einer Modell-ID ohne Präfix oder mit eu.-Präfix.",
         "open": "Kortix-Modelle sowie Claude- und ChatGPT-Anmeldungen nutzen Anbieter in den USA."
+      },
+      "dictation": {
+        "name": "Diktat",
+        "blocked": "Spracheingabe ist aus: ihr Sprachdienst läuft in den USA.",
+        "open": "Läuft über einen Sprachdienst in den USA."
       },
       "connectors": {
         "name": "Composio- und Pipedream-Connectoren",
@@ -27188,39 +27235,11 @@
     "openSettings": "ChatGPT-Einstellungen öffnen"
   },
   "accountDpa": {
-    "signedLabel": "Auftragsverarbeitungsvertrag",
-    "signedOldLabel": "Auftragsverarbeitungsvertrag, frühere Version",
-    "signedDescription": "Am {date} von {name} für {company} unterschrieben.",
-    "awaitingLabel": "Wartet auf Kortix",
-    "awaitingDescription": "{name} hat am {date} unterschrieben. Kortix unterschreibt als Nächstes, dann liegt das PDF hier.",
-    "openLabel": "Unterschrift läuft",
-    "openMineDescription": "Du hast am {date} mit der Unterschrift begonnen.",
-    "openOtherDescription": "{name} hat am {date} mit der Unterschrift begonnen.",
-    "continue": "Weiter unterschreiben",
-    "download": "PDF herunterladen",
-    "companyLabel": "Rechtlicher Firmenname",
-    "companyDescription": "Wie im Handelsregister eingetragen.",
-    "companyRequired": "Gib den rechtlichen Firmennamen ein.",
-    "nameLabel": "Dein vollständiger Name",
-    "nameDescription": "Du unterschreibst mit deiner eigenen E-Mail-Adresse.",
-    "nameRequired": "Gib deinen vollständigen Namen ein.",
-    "redirectNote": "Öffnet Documenso zum Unterschreiben. Danach kommst du hierher zurück.",
-    "replaceNote": "Ersetzt die offene Unterschriftsanfrage.",
+    "rowLabel": "Auftragsverarbeitungsvertrag (DPA)",
+    "rowDescription": "Öffnet Documenso. Dort gibst du die Firmendaten ein, und Documenso schickt dir die unterschriebene Kopie per E-Mail.",
     "sign": "DPA unterschreiben",
     "unavailableTitle": "DPA-Unterschrift ist hier nicht eingerichtet",
-    "unavailableDescription": "Schreib an legal@kortix.com für einen unterschriebenen DPA.",
-    "loadError": "Der DPA konnte nicht geladen werden.",
-    "retry": "Erneut versuchen",
-    "errors": {
-      "dpa_unavailable": "DPA-Unterschrift ist hier nicht eingerichtet.",
-      "dpa_already_signed": "Dieser Workspace hat den aktuellen DPA bereits unterschrieben.",
-      "dpa_awaiting_countersignature": "Du hast bereits unterschrieben. Kortix unterschreibt als Nächstes.",
-      "dpa_in_progress": "Ein anderer Admin hat gerade mit der Unterschrift begonnen.",
-      "dpa_start_limit": "Heute zu viele Unterschriftsanfragen. Versuch es morgen erneut.",
-      "documenso_error": "Documenso antwortet nicht. Versuch es in einer Minute erneut.",
-      "generic": "Die Unterschrift konnte nicht gestartet werden. Versuch es erneut.",
-      "download": "Das PDF konnte nicht heruntergeladen werden. Versuch es erneut."
-    }
+    "unavailableDescription": "Schreib an legal@kortix.com für einen unterschriebenen DPA."
   },
   "contextReset": {
     "pill": "Neuer Kontext · voller Verlauf bleibt",

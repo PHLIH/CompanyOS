@@ -162,9 +162,9 @@ async function withResolvedTier(
 ): Promise<AuthedPrincipal> {
   const t0 = performance.now();
   // The EU data boundary is read fresh on every authentication, beside the
-  // tier reads, so turning it on applies to the next request. A refusal the
-  // standalone gateway memoizes (clients/api-client.ts REFUSAL_MEMO_MS) can
-  // outlive turning it OFF by up to 5 minutes for that one model.
+  // tier reads. It refuses no model: it keeps an `eu-*` Bedrock key from
+  // falling back to a `global.` profile (dispatch.ts bedrockProfilePrefixes)
+  // and makes the EU Bedrock model the default (default-model.ts).
   // A failed read fails authentication (fail closed); observed here so a
   // tier-read error thrown first leaves no unhandled rejection behind.
   const boundaryRead = accountDataBoundary(principal.accountId);
@@ -182,11 +182,7 @@ async function withResolvedTier(
         return { ...principal, tier, freeModelsOnly: !managedModels };
       })()
     : { ...principal, freeModelsOnly: false };
-  // No Kortix-managed model serves an EU-boundary account: `freeModelsOnly`
-  // carries that to every reader of it (defaults, catalogs, routing).
-  const boundary = await boundaryRead;
-  tiered.dataBoundary = boundary;
-  if (boundary) tiered.freeModelsOnly = true;
+  tiered.dataBoundary = await boundaryRead;
   if (timing) timing.tier_billing = Math.round(performance.now() - t0);
   // Admission resolves the default only when the route needs it (resolve-route.ts).
   if (options.skipDefault) return tiered;

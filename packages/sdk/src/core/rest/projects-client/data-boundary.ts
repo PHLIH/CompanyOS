@@ -4,16 +4,17 @@ import { unwrap } from './shared';
 /**
  * EU data boundary: one switch per account. While `boundary` is `'eu'`, every
  * feature that would send the account's data outside the EU answers 403 with a
- * {@link DataBoundaryRefusal} body.
+ * {@link DataBoundaryRefusal} body. AI models stay usable: where their data
+ * goes depends on the provider's setup (the `models` part's `detail`).
  */
 export type DataBoundary = 'eu';
 
-/** A feature a data boundary refuses. Clients may branch on it. */
+/**
+ * A feature a data boundary refuses. Clients may branch on it. AI models are
+ * never refused: the `models` part is `depends` while the boundary is on.
+ */
 export type DataBoundaryFeature =
-  | 'kortix_models'
-  | 'subscription_login'
-  | 'custom_provider'
-  | 'non_eu_model'
+  | 'dictation'
   | 'sandbox_region'
   | 'sandbox_provider'
   | 'connectors'
@@ -22,10 +23,14 @@ export type DataBoundaryFeature =
   | 'push_notifications';
 
 export interface DataBoundaryPart {
-  id: 'hosting' | 'workspace_config' | 'sandboxes' | 'models' | 'connectors' | 'channels' | 'web_search' | 'push_notifications';
+  id: 'hosting' | 'workspace_config' | 'sandboxes' | 'models' | 'dictation' | 'connectors' | 'channels' | 'web_search' | 'push_notifications';
   name: string;
-  /** `in_eu`: runs in the EU. `blocked`: refused while the boundary is on. `open`: still outside the EU. */
-  state: 'in_eu' | 'blocked' | 'open';
+  /**
+   * `in_eu`: runs in the EU. `blocked`: refused while the boundary is on.
+   * `open`: still outside the EU. `depends`: allowed while the boundary is on;
+   * where the data goes depends on how it is set up (AI models). `detail` says how.
+   */
+  state: 'in_eu' | 'blocked' | 'open' | 'depends';
   detail: string;
 }
 
@@ -37,7 +42,7 @@ export interface DataBoundaryBlocker {
 export interface DataBoundaryStatus {
   /** `'eu'` while the account keeps its data in the EU; null = no boundary. */
   boundary: DataBoundary | null;
-  /** True when the boundary is on and no part is still outside the EU. */
+  /** True when the boundary is on and no part is `open`. A `depends` part is the customer's setup. */
   complete: boolean;
   parts: DataBoundaryPart[];
   /** What must go before the boundary can turn on. Empty while it is on. */
@@ -54,9 +59,17 @@ export interface DataBoundaryRefusal {
   feature: DataBoundaryFeature;
 }
 
-/** The account's data boundary, where each part of its data is, and what blocks turning it on. */
-export async function getAccountDataBoundary(accountId: string) {
-  return unwrap(await backendApi.get<DataBoundaryStatus>(`/accounts/${accountId}/data-boundary`));
+/**
+ * The account's data boundary, where each part of its data is, and what
+ * blocks turning it on. `accountId` may also be a workspace id: the API maps
+ * it to the workspace's account. `showErrors: false` reads it quietly (a
+ * notice that only shows when the boundary is on), without the host's error toast.
+ */
+export async function getAccountDataBoundary(accountId: string, options: { showErrors?: boolean } = {}) {
+  return unwrap(await backendApi.get<DataBoundaryStatus>(
+    `/accounts/${accountId}/data-boundary`,
+    options.showErrors === false ? { showErrors: false } : undefined,
+  ));
 }
 
 /**

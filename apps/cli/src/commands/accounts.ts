@@ -296,6 +296,7 @@ const PART_STATE: Record<DataBoundaryPart['state'], string> = {
   in_eu: `${C.green}in EU${C.reset}`,
   blocked: `${C.dim}blocked${C.reset}`,
   open: `${C.yellow}outside EU${C.reset}`,
+  depends: `${C.cyan}depends${C.reset}`,
 };
 
 async function accountsDataBoundary(

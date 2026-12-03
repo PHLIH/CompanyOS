@@ -4937,30 +4937,6 @@
   },
   {
     "method": "GET",
-    "path": "/v1/workspaces/:workspaceId/dpa",
-    "typed": true,
-    "operation_id": "legal.dpa.get",
-    "action": "account.read",
-    "exposure": "agent",
-    "summary": "Read the Data Processing Addendum state",
-    "tags": [
-      "workspaces"
-    ]
-  },
-  {
-    "method": "GET",
-    "path": "/v1/workspaces/:workspaceId/dpa/:agreementId/document",
-    "typed": true,
-    "operation_id": "legal.dpa.document.get",
-    "action": "account.write",
-    "exposure": "human",
-    "summary": "Download a signed Data Processing Addendum",
-    "tags": [
-      "workspaces"
-    ]
-  },
-  {
-    "method": "GET",
     "path": "/v1/workspaces/:workspaceId/environments",
     "typed": true,
     "operation_id": "environments.list",
@@ -7507,6 +7483,18 @@
   },
   {
     "method": "PATCH",
+    "path": "/v1/workspaces/:workspaceId/secret-resources/:secretId",
+    "typed": true,
+    "operation_id": "secret_resources.controls.set",
+    "action": "account.write",
+    "exposure": "agent",
+    "summary": "Pause or resume one workspace, or set its usage limit",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "PATCH",
     "path": "/v1/workspaces/:workspaceId/session-groups/:groupId",
     "typed": true,
     "operation_id": "session_groups.update",
@@ -9645,18 +9633,6 @@
   },
   {
     "method": "POST",
-    "path": "/v1/webhooks/documenso",
-    "typed": true,
-    "operation_id": "webhooks.documenso.receive",
-    "action": "none",
-    "exposure": "internal",
-    "summary": "Documenso webhook (shared-secret verified, public)",
-    "tags": [
-      "legal"
-    ]
-  },
-  {
-    "method": "POST",
     "path": "/v1/webhooks/email/resend",
     "typed": true,
     "operation_id": "webhooks.email.resend.receive",
@@ -10899,18 +10875,6 @@
     "action": "project.session.start",
     "exposure": "agent",
     "summary": "Transcribe a dictated clip into text",
-    "tags": [
-      "workspaces"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/v1/workspaces/:workspaceId/dpa/sign",
-    "typed": true,
-    "operation_id": "legal.dpa.sign",
-    "action": "account.write",
-    "exposure": "human",
-    "summary": "Start signing the Data Processing Addendum",
     "tags": [
       "workspaces"
     ]

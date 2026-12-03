@@ -1342,36 +1342,26 @@ describe('Claude subscription models require session execution', () => {
 });
 
 describe('resolveCandidates — EU data boundary', () => {
+  // Decision 2026-12-03: the boundary refuses no model or provider. Where the
+  // data goes depends on the provider and its setup; the status `models` part
+  // says so. The gateway carries the boundary to dispatch, where a bare id on
+  // an eu-* Bedrock key derives only eu. profiles (dispatch.test.ts).
   const eu = (overrides: Record<string, unknown> = {}) => principal({ dataBoundary: 'eu', ...overrides });
-  const refusal = (p: ReturnType<typeof principal>, model: string) => resolveCandidates(p, model).catch((e: unknown) => e);
   const bedrock = (region: string | null) => {
     catalogUpstream = { envVar: 'AWS_BEARER_TOKEN_BEDROCK', kind: 'bedrock' };
     secretsByName = { AWS_BEARER_TOKEN_BEDROCK: 'bedrock-bearer-key', AWS_REGION: region };
   };
 
-  test('a Kortix-managed model is refused with data_boundary, before any plan gate', async () => {
+  test('a Kortix-managed model, a custom provider and an own key outside the EU all resolve', async () => {
     runtimeManagedModel = { id: 'glm-5.3-flash' };
-    const error = await refusal(eu(), 'glm-5.3-flash');
-    expect(error).toBeInstanceOf(GatewayResolutionError);
-    expect(error).toMatchObject({ code: 'data_boundary', message: expect.stringContaining('Kortix models would send data outside the EU') });
-  });
+    expect((await resolveCandidates(eu(), 'glm-5.3-flash')).length).toBeGreaterThan(0);
 
-  test('ChatGPT and Claude subscription models are refused', async () => {
-    expect(await refusal(eu({ sessionId: 's' }), 'codex/gpt-6.1-sol')).toMatchObject({ code: 'data_boundary', message: expect.stringContaining('Claude and ChatGPT subscription logins would send data outside the EU') });
-    expect(await refusal(eu({ sessionId: 's' }), 'claude-agent/claude-sonnet-5-5')).toMatchObject({ code: 'data_boundary', message: expect.stringContaining('Claude and ChatGPT subscription logins would send data outside the EU') });
-    expect(resolveCodexCredential).not.toHaveBeenCalled();
-  });
-
-  test('a custom provider is refused', async () => {
     customProviders = [{ id: 'acme', name: 'Acme', baseUrl: 'https://llm.acme.test/v1', models: [{ id: 'm1' }] }];
-    expect(await refusal(eu(), 'acme/m1')).toMatchObject({ code: 'data_boundary', message: expect.stringContaining('Custom model providers would send data outside the EU') });
-  });
+    expect((await resolveCandidates(eu(), 'acme/m1'))[0]).toMatchObject({ provider: 'acme', resolvedModel: 'm1' });
 
-  test("an own key for a provider outside the EU is refused, and the key is never read", async () => {
     catalogUpstream = { baseUrl: 'https://api.openai.com/v1', envVar: 'OPENAI_API_KEY', kind: 'openai-compat' };
     resolvedSecret = 'sk-own';
-    expect(await refusal(eu(), 'openai/gpt-6.1')).toMatchObject({ code: 'data_boundary', message: expect.stringContaining('This model provider would send data outside the EU') });
-    expect(getProjectSecretValueForConsumer).not.toHaveBeenCalled();
+    expect((await resolveCandidates(eu(), 'openai/gpt-6.1'))[0]).toMatchObject({ apiKey: 'sk-own', dataBoundary: 'eu' });
   });
 
   test('own Bedrock key on an eu-* endpoint, bare id: served, carrying the boundary for dispatch', async () => {
@@ -1389,37 +1379,18 @@ describe('resolveCandidates — EU data boundary', () => {
     expect(candidate).toMatchObject({ resolvedModel: 'eu.anthropic.claude-opus-4-8', dataBoundary: 'eu' });
   });
 
-  test('own Bedrock key: a global. profile, a us. non-Anthropic profile, or a non-EU region is refused', async () => {
+  test('own Bedrock key: a global. profile or a US region is the customer\'s choice and is served as set up', async () => {
     bedrock('eu-central-1');
-    expect(await refusal(eu(), 'amazon-bedrock/global.anthropic.claude-opus-4-8')).toMatchObject({ code: 'data_boundary', message: expect.stringContaining('This model provider would send data outside the EU') });
-    expect(await refusal(eu(), 'amazon-bedrock/us.meta.llama4-maverick-17b-instruct-v1:0')).toMatchObject({ code: 'data_boundary' });
-    // Fail closed: any two-letter geography is a profile outside the EU, including ones AWS adds later.
-    expect(await refusal(eu(), 'amazon-bedrock/in.openai.gpt-5.6-luna')).toMatchObject({ code: 'data_boundary' });
-    expect(await refusal(eu(), 'amazon-bedrock/kr.moonshotai.kimi-k3')).toMatchObject({ code: 'data_boundary' });
-    // An id that names its own regions is never read as a bare id: an
-    // inference-profile ARN (even in an eu-* account), or any path.
-    expect(
-      await refusal(eu(), 'amazon-bedrock/arn:aws:bedrock:eu-central-1:000000000000:inference-profile/global.anthropic.claude-opus-4-8'),
-    ).toMatchObject({ code: 'data_boundary' });
-    expect(
-      await refusal(eu(), 'amazon-bedrock/arn:aws:bedrock:eu-central-1:000000000000:application-inference-profile/abc123'),
-    ).toMatchObject({ code: 'data_boundary' });
-    expect(await refusal(eu(), 'amazon-bedrock/anthropic.claude-opus-4-8/global')).toMatchObject({ code: 'data_boundary' });
-    // A bare id with a version, and an eu. profile, still pass.
-    expect((await resolveCandidates(eu(), 'amazon-bedrock/meta.llama3-1-70b-instruct-v1:0'))[0]).toMatchObject({ resolvedModel: 'meta.llama3-1-70b-instruct-v1:0' });
-    expect((await resolveCandidates(eu(), 'amazon-bedrock/eu.anthropic.claude-opus-4-8'))[0]).toMatchObject({ resolvedModel: 'eu.anthropic.claude-opus-4-8' });
+    expect((await resolveCandidates(eu(), 'amazon-bedrock/global.anthropic.claude-opus-4-8'))[0]).toMatchObject({ resolvedModel: 'global.anthropic.claude-opus-4-8' });
     bedrock('us-east-1');
-    expect(await refusal(eu(), 'amazon-bedrock/anthropic.claude-opus-4-8')).toMatchObject({ code: 'data_boundary' });
-    // No region means us-east-1.
-    bedrock(null);
-    expect(await refusal(eu(), 'amazon-bedrock/anthropic.claude-opus-4-8')).toMatchObject({ code: 'data_boundary' });
+    expect((await resolveCandidates(eu(), 'amazon-bedrock/anthropic.claude-opus-4-8'))[0]).toMatchObject({ region: 'us-east-1', dataBoundary: 'eu' });
   });
 
   test('a principal that does not carry the boundary has it read from the account', async () => {
-    runtimeManagedModel = { id: 'glm-5.3-flash' };
+    bedrock('eu-central-1');
     const p = principal();
     boundaryByAccount[p.accountId] = 'eu';
-    expect(await refusal(p, 'glm-5.3-flash')).toMatchObject({ code: 'data_boundary' });
+    expect((await resolveCandidates(p, 'amazon-bedrock/anthropic.claude-opus-4-8'))[0]).toMatchObject({ dataBoundary: 'eu' });
     expect(accountDataBoundary).toHaveBeenCalledWith(p.accountId);
   });
 

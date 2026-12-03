@@ -126,21 +126,46 @@ async function connectedByokFallback(
       userId: member?.userId, grantUserId: member?.grantUserId ?? null,
       legacyPersonalUserId: principalUserId ?? null,
     };
-    const models = connectedByokPickerModels(await defaultableGatewayKeyNames(keyScope));
-    // EU data boundary: only the account's own Bedrock key serves a model, and
-    // the newest flagship is often a `global.` profile the gateway refuses.
-    // The default is the newest `eu.` (or bare) Bedrock model the gateway
-    // serves on the key's region (llm-gateway/data-boundary.ts).
-    if (member?.accountId && (await accountDataBoundary(member.accountId))) {
-      if (!models.some((model) => model.provider === BEDROCK_PROVIDER_ID)) return null;
-      const region = await firstGatewayKeyValue({ ...keyScope, providerId: BEDROCK_PROVIDER_ID, name: BEDROCK_REGION_NAME }).catch(() => null);
-      const flagship = providerFlagshipWhere(
-        BEDROCK_PROVIDER_ID,
-        (modelId) => isEuNativeBedrockId(modelId) && dataBoundaryAllowsModel(`${BEDROCK_PROVIDER_ID}/${modelId}`, region),
-      );
-      return flagship ? `${BEDROCK_PROVIDER_ID}/${flagship}` : null;
-    }
-    return models[0]?.id ?? null;
+    return connectedByokPickerModels(await defaultableGatewayKeyNames(keyScope))[0]?.id ?? null;
+  } catch {
+    return null; // never let a secrets-read hiccup break default resolution
+  }
+}
+
+/**
+ * The default for a workspace with the EU data boundary on, in place of the
+ * platform default: the newest Bedrock model that stays in the EU on the
+ * workspace's own Bedrock key (an `eu-*` region, a bare or `eu.` model id).
+ * Null when the boundary is off or no such key is connected: the platform
+ * default applies. Every model stays allowed under the boundary
+ * (accounts/data-boundary.ts); this only makes the EU model the default when
+ * the workspace configured none, and a configured default always wins.
+ */
+async function euBoundaryDefault(
+  projectId: string | undefined,
+  member: KeyMember,
+  principalUserId?: string,
+  /** The boundary when the caller already read it (an authenticated principal); undefined: read it here. */
+  knownBoundary?: 'eu' | null,
+): Promise<string | null> {
+  if (!projectId || !member.accountId || knownBoundary === null) return null;
+  try {
+    if (knownBoundary === undefined && !(await accountDataBoundary(member.accountId))) return null;
+    const keyScope = {
+      accountId: member.accountId, projectId,
+      userId: member.userId, grantUserId: member.grantUserId ?? null,
+      legacyPersonalUserId: principalUserId ?? null,
+    };
+    const connected = connectedByokPickerModels(await defaultableGatewayKeyNames(keyScope));
+    if (!connected.some((model) => model.provider === BEDROCK_PROVIDER_ID)) return null;
+    const region = await firstGatewayKeyValue({ ...keyScope, providerId: BEDROCK_PROVIDER_ID, name: BEDROCK_REGION_NAME }).catch(() => null);
+    // The stored id itself names the EU (bare or `eu.`), and the gateway
+    // serves it inside the EU on this region (llm-gateway/data-boundary.ts).
+    const flagship = providerFlagshipWhere(
+      BEDROCK_PROVIDER_ID,
+      (modelId) => isEuNativeBedrockId(modelId) && dataBoundaryAllowsModel(`${BEDROCK_PROVIDER_ID}/${modelId}`, region),
+    );
+    return flagship ? `${BEDROCK_PROVIDER_ID}/${flagship}` : null;
   } catch {
     return null; // never let a secrets-read hiccup break default resolution
   }
@@ -216,7 +241,8 @@ export async function resolveDefaultModelForPrincipal(
   // A gateway API key acts for no member: keys shared with the whole project only.
   const member = { accountId: principal.accountId, userId: principal.userId, grantUserId: principal.keyId ? null : (personalUserId ?? null) };
   const platform = async () =>
-    principal.freeModelsOnly ? ((await ownModelDefault(probe, principal.projectId, personalUserId, undefined, member)) ?? undefined) : undefined;
+    (await euBoundaryDefault(principal.projectId, member, personalUserId, principal.dataBoundary))
+    ?? (principal.freeModelsOnly ? ((await ownModelDefault(probe, principal.projectId, personalUserId, undefined, member)) ?? undefined) : undefined);
   // Fast path: nothing configured for this account/project → the platform default
   // applies (no session read needed).
   if (!defaults.account && !hasAgentDefaults && !projectDefault) return platform();
@@ -282,16 +308,13 @@ export async function isModelServableForAccount(params: {
   restingIsServable?: boolean;
 }): Promise<boolean> {
   if (params.model === 'auto' || params.model === 'kortix/auto') return false;
-  // The EU data boundary is the account's, read here rather than trusted from
-  // the caller: the probe answers for the principal the gateway will build.
-  const boundary = await accountDataBoundary(params.accountId);
   // A Claude subscription model runs through Claude Code on a Claude account:
   // a known id is usable for every account and tier unless the project's model
   // access turned it off; an unknown one never. Whether a Claude account is
   // usable is checked when a turn starts (and again by the gateway).
   const claudeAgent = checkClaudeAgentRef(params.model);
   if (claudeAgent.kind !== 'none') {
-    if (claudeAgent.kind !== 'valid' || boundary) return false;
+    if (claudeAgent.kind !== 'valid') return false;
     const resolution = await getProjectGatewayResolution(params.projectId).catch(() => null);
     if (!modelAccessAllows(resolution?.access ?? { disabledProviders: [], disabledModels: [] }, claudeAgent.ref)) return false;
     // A fallback moves back only once a Claude account has room again.
@@ -310,8 +333,7 @@ export async function isModelServableForAccount(params: {
         userId: params.userId,
         accountId: params.accountId,
         projectId: params.projectId,
-        freeModelsOnly: params.freeModelsOnly || boundary !== null,
-        dataBoundary: boundary,
+        freeModelsOnly: params.freeModelsOnly,
         ...(params.sessionId ? { sessionId: params.sessionId } : {}),
         ...(params.personalUserId !== undefined ? { personalUserId: params.personalUserId } : {}),
       },
@@ -407,6 +429,8 @@ export async function resolveEffectiveModel(params: {
       ),
   );
   if (!kept) {
+    const eu = await euBoundaryDefault(params.projectId, member, personalUserId ?? undefined);
+    if (eu) return { model: eu, source: 'platform' };
     const own = params.freeModelsOnly
       ? await ownModelDefault(probe, params.projectId, personalUserId ?? undefined, () =>
           hasClaudeCredential({

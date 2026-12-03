@@ -6,7 +6,6 @@ import { projectInAccount } from '../secrets/project-account';
 import { CODEX_USER_AGENT } from './credentials/codex';
 import { parseCodexAuth } from './credentials/codex-core';
 import { codexAccountFromLogin, codexUsageFromBody, type SubscriptionAccount } from './subscription-usage';
-import { assertNoAccountDataBoundary } from '../accounts/data-boundary-core';
 
 interface Principal { accountId: string; projectId: string; userId: string }
 export type LegacySubscriptionStorage = 'project';
@@ -33,6 +32,10 @@ export interface LegacySubscriptionConnection {
   status: 'ok' | 'undecryptable';
   /** A login is never checked like a provider API key. */
   verification: null;
+  /** A legacy login has no pause or usage limit: it is moved to a named account first. */
+  paused_at: null;
+  paused_by: null;
+  usage_limit_percent: null;
   storage: LegacySubscriptionStorage;
 }
 type FetchImpl = (input: string, init: RequestInit) => Promise<Response>;
@@ -52,7 +55,8 @@ function metadata(input: Principal, storage: LegacySubscriptionStorage, secretId
     provider_id: 'codex', name: 'CODEX_AUTH_JSON',
     consumer: 'llm_gateway', strategy: 'broker', active: true, cooldown_until: null, needs_reauth_at: null,
     usage: null, provider_account: null, created_by: '', created_at: updatedAt.toISOString(), updated_at: updatedAt.toISOString(),
-    granted_user_ids: [], can_use: true, status, verification: null, storage };
+    granted_user_ids: [], can_use: true, status, verification: null,
+    paused_at: null, paused_by: null, usage_limit_percent: null, storage };
 }
 
 export async function listLegacySubscriptionConnections(input: Principal): Promise<LegacySubscriptionConnection[]> {
@@ -87,8 +91,6 @@ async function readProvider(fetchImpl: FetchImpl, url: string, headers: Record<s
 /** Re-authorize the original store on every read; client ids never select another person's login. */
 export async function refreshLegacySubscriptionUsage(input: Principal & { secretId: string; storage: LegacySubscriptionStorage }, fetchImpl: FetchImpl = (url, init) => fetch(url, init)):
 Promise<{ usage: SubscriptionUsage | null; provider_account: SubscriptionAccount | null } | null> {
-  // A usage read sends the login's token to a US provider: refused inside the EU data boundary.
-  await assertNoAccountDataBoundary(input.accountId, 'subscription_login');
   if (input.storage === 'project') {
     let login;
     try { login = await codexLogin(input); } catch (error) {

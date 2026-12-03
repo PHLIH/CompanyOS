@@ -1944,6 +1944,13 @@
     {
       "idx": 277,
       "version": "7",
+      "when": 1796261612552,
+      "tag": "20261203013332_account_secret_pause_and_usage_limit",
+      "breakpoints": true
+    },
+    {
+      "idx": 278,
+      "version": "7",
       "when": 1796218584314,
       "tag": "20261203013333_agent_connector_access",
       "breakpoints": true

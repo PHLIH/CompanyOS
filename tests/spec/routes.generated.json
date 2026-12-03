@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1890,
-  "aliases": 740,
+  "count": 1885,
+  "aliases": 738,
   "routes": [
     {
       "method": "GET",
@@ -556,21 +556,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/accounts/:workspaceId/dpa",
-      "aliasOf": "/v1/workspaces/:workspaceId/dpa"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/accounts/:workspaceId/dpa/:agreementId/document",
-      "aliasOf": "/v1/workspaces/:workspaceId/dpa/:agreementId/document"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/accounts/:workspaceId/dpa/sign",
-      "aliasOf": "/v1/workspaces/:workspaceId/dpa/sign"
-    },
-    {
-      "method": "GET",
       "path": "/v1/accounts/:workspaceId/iam/actions",
       "aliasOf": "/v1/workspaces/:workspaceId/iam/actions"
     },
@@ -976,6 +961,11 @@
     },
     {
       "method": "DELETE",
+      "path": "/v1/accounts/:workspaceId/secret-resources/:secretId",
+      "aliasOf": "/v1/workspaces/:workspaceId/secret-resources/:secretId"
+    },
+    {
+      "method": "PATCH",
       "path": "/v1/accounts/:workspaceId/secret-resources/:secretId",
       "aliasOf": "/v1/workspaces/:workspaceId/secret-resources/:secretId"
     },
@@ -5548,10 +5538,6 @@
     },
     {
       "method": "POST",
-      "path": "/v1/webhooks/documenso"
-    },
-    {
-      "method": "POST",
       "path": "/v1/webhooks/email/resend"
     },
     {
@@ -6657,18 +6643,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/workspaces/:workspaceId/dpa"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/workspaces/:workspaceId/dpa/:agreementId/document"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/workspaces/:workspaceId/dpa/sign"
-    },
-    {
-      "method": "GET",
       "path": "/v1/workspaces/:workspaceId/environments"
     },
     {
@@ -7529,6 +7503,10 @@
     },
     {
       "method": "DELETE",
+      "path": "/v1/workspaces/:workspaceId/secret-resources/:secretId"
+    },
+    {
+      "method": "PATCH",
       "path": "/v1/workspaces/:workspaceId/secret-resources/:secretId"
     },
     {

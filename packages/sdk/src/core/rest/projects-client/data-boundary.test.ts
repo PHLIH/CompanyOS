@@ -36,6 +36,17 @@ test('getAccountDataBoundary reads the switch, its parts and its blockers', asyn
   expect([status.boundary, status.parts[0]!.state, status.blockers[0]!.id]).toEqual([null, 'open', 'channel']);
 });
 
+test('getAccountDataBoundary with showErrors false rejects without calling the error sink', async () => {
+  const shown: unknown[] = [];
+  configureKortix({ backendUrl: 'http://test.local', getToken: async () => 'tok', onError: (error) => shown.push(error) });
+  nextResponse = { status: 500, body: { error: 'down' } };
+  const quiet = await getAccountDataBoundary('A1', { showErrors: false }).catch((e: unknown) => e);
+  expect(quiet).toBeInstanceOf(Error);
+  expect(shown).toHaveLength(0);
+  await getAccountDataBoundary('A1').catch(() => undefined);
+  expect(shown).toHaveLength(1);
+});
+
 test('setAccountDataBoundary sends the boundary, and null turns it off', async () => {
   nextResponse = { status: 200, body: { ...OFF, boundary: 'eu', blockers: [] } };
   const on = await setAccountDataBoundary('A1', 'eu');

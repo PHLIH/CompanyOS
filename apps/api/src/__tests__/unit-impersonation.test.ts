@@ -154,8 +154,6 @@ const DURABLE_ACCESS_PATHS = [
   // Workspace-keyed PAT mint and revoke.
   `${ACC_PREFIX}/tokens`,
   `${ACC_PREFIX}/tokens/t1`,
-  // A signed DPA binds the customer and cannot be undone.
-  `${ACC_PREFIX}/dpa/sign`,
 ];
 
 describe('decideImpersonation', () => {

@@ -395,20 +395,20 @@ describe("a route label's events stand in for the request row", () => {
     return app;
   }
 
-  test('DPA signing keeps only the emitted event on success, but keeps refused request rows', async () => {
+  test('a role grant keeps only the emitted event on success, but keeps refused request rows', async () => {
     for (const prefix of ['accounts', 'workspaces']) {
       for (const succeeds of [true, false]) {
         const status = succeeds ? 200 : 409;
         auditRows = [];
         const app = new Hono();
         app.use('*', auditApiRequest);
-        app.post(`/v1/${prefix}/:workspaceId/dpa/sign`, async (c) => {
-          await recordAuditEvent({ action: 'legal.dpa.started', resourceType: 'dpa_agreement', resourceId: 'dpa-test' });
+        app.post(`/v1/${prefix}/:workspaceId/iam/assignments`, async (c) => {
+          await recordAuditEvent({ action: 'iam.assignment.granted', resourceType: 'iam_assignment', resourceId: 'assignment-test' });
           return c.json({ ok: status === 200 }, status);
         });
-        await app.request(`/v1/${prefix}/test-workspace/dpa/sign`, { method: 'POST' });
+        await app.request(`/v1/${prefix}/test-workspace/iam/assignments`, { method: 'POST' });
         expect(auditRows.map((row) => row.action)).toEqual(
-          status === 200 ? ['legal.dpa.started'] : ['legal.dpa.started', 'legal.dpa.sign'],
+          status === 200 ? ['iam.assignment.granted'] : ['iam.assignment.granted', 'iam.assignment.grant'],
         );
       }
     }

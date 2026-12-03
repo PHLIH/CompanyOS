@@ -50,18 +50,18 @@ function badTitle(title: string): boolean {
 }
 
 describe('route lookup', () => {
-  test('DPA signing routes link their emitted event across canonical and legacy templates', () => {
+  test('a workspace route links its emitted event across canonical and legacy templates', () => {
     for (const route of [
-      '/v1/accounts/:workspaceId/dpa/sign',
-      '/v1/workspaces/:workspaceId/dpa/sign',
-      '/v1/accounts/:accountId/dpa/sign',
+      '/v1/accounts/:workspaceId/iam/assignments',
+      '/v1/workspaces/:workspaceId/iam/assignments',
+      '/v1/accounts/:accountId/iam/assignments',
     ]) {
       const label = auditLabelForRoute('POST', route);
-      expect(label?.action).toBe('legal.dpa.sign');
-      expect(label?.events).toEqual(['legal.dpa.started']);
+      expect(label?.action).toBe('iam.assignment.grant');
+      expect(label?.events).toEqual(['iam.assignment.granted']);
       expect(auditLabelForHttpAction(`POST ${route}`)).toEqual(label);
-      expect(auditLabelForAction('legal.dpa.started')?.title).toBe(label?.title);
-      expect(auditLabelForRoute('GET', route)).toBeNull();
+      expect(auditLabelForAction('iam.assignment.granted')?.title).toBe(label?.title);
+      expect(auditLabelForRoute('PUT', route)).toBeNull();
     }
   });
   test('Space sharing and tab updates have distinct audit actions on both workspace paths', () => {

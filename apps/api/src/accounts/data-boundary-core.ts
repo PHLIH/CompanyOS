@@ -16,12 +16,13 @@ export type DataBoundary = 'eu';
 
 export const DATA_BOUNDARY_CODE = 'data_boundary';
 
-/** The features a data boundary refuses. Stable ids: clients branch on them. */
+/**
+ * The features a data boundary refuses. Stable ids: clients branch on them.
+ * Models are not refused: every model works, and where its data goes depends
+ * on its provider (the `models` part of the status says so).
+ */
 export type DataBoundaryFeature =
-  | 'kortix_models'
-  | 'subscription_login'
-  | 'custom_provider'
-  | 'non_eu_model'
+  | 'dictation'
   | 'sandbox_region'
   | 'sandbox_provider'
   | 'connectors'
@@ -30,10 +31,7 @@ export type DataBoundaryFeature =
   | 'push_notifications';
 
 const FEATURE_NAMES: Record<DataBoundaryFeature, string> = {
-  kortix_models: 'Kortix models',
-  subscription_login: 'Claude and ChatGPT subscription logins',
-  custom_provider: 'Custom model providers',
-  non_eu_model: 'This model provider',
+  dictation: 'Dictation',
   sandbox_region: 'Sandboxes outside the EU',
   sandbox_provider: 'This sandbox provider',
   connectors: 'Composio and Pipedream connectors',

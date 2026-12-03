@@ -27,8 +27,6 @@ describe('oauthScopeAllowsPath', () => {
     ['POST', '/v1/workspaces/ws/iam/sso/mappings'],
     ['PUT', '/v1/admin/api/instance-admins/u1'],
     ['DELETE', '/v1/admin/api/instance-admins/u1'],
-    ['POST', '/v1/accounts/acc/dpa/sign'],
-    ['POST', '/v1/workspaces/ws/dpa/sign'],
   ])('a kortix token may not %s %s', (method, path) => {
     expect(oauthScopeAllowsPath(KORTIX, path, method)).toBe(false);
   });
@@ -37,7 +35,6 @@ describe('oauthScopeAllowsPath', () => {
     expect(oauthScopeAllowsPath(KORTIX, '/v1/accounts/tokens', 'GET')).toBe(true);
     expect(oauthScopeAllowsPath(KORTIX, '/v1/workspaces/ws/iam/mfa-required', 'GET')).toBe(true);
     expect(oauthScopeAllowsPath(KORTIX, '/v1/workspaces/ws/iam/sso/provider', 'GET')).toBe(true);
-    expect(oauthScopeAllowsPath(KORTIX, '/v1/workspaces/ws/dpa', 'GET')).toBe(true);
     expect(oauthScopeAllowsPath(KORTIX, '/v1/projects/p1/sessions', 'POST')).toBe(true);
     expect(oauthScopeAllowsPath(KORTIX, '/v1/projects/p1/git-token', 'POST')).toBe(true);
   });

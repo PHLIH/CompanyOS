@@ -113,8 +113,9 @@ export const NAV_GROUPS: readonly AccountNavGroup[] = [
       { id: 'billing', label: 'Plan', icon: CreditCardIcon },
       { id: 'transactions', label: 'Usage', icon: CoinsIcon },
       // The data processing addendum: optional, signed by an owner or admin
-      // in Documenso (apps/api/src/legal). It sits with the plan because both
-      // are the commercial relationship with Kortix.
+      // on Documenso (apps/web/src/features/accounts/settings/legal-tab.tsx).
+      // It sits with the plan because both are the commercial relationship
+      // with Kortix.
       { id: 'legal', label: 'Legal', icon: ScalesIcon },
     ],
   },

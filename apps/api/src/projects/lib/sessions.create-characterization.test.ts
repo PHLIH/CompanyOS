@@ -11,10 +11,9 @@ let agentAllowsRepository = false;
 let launcherMayRead = false;
 let launcherAsked: unknown[] | undefined;
 
-// The account's EU data boundary (accounts/data-boundary-core.ts): none unless a test sets it; the real read would hit the mocked db.
+// The account's EU data boundary (accounts/data-boundary-core.ts): none; the real read would hit the mocked db.
 const boundaryCore = await import('../../accounts/data-boundary-core');
-let accountBoundary: 'eu' | null = null;
-mock.module('../../accounts/data-boundary-core', () => ({ ...boundaryCore, accountDataBoundary: async () => accountBoundary, projectDataBoundary: async () => accountBoundary }));
+mock.module('../../accounts/data-boundary-core', () => ({ ...boundaryCore, accountDataBoundary: async () => null, projectDataBoundary: async () => null }));
 mock.module('../../billing/services/billing-gate', () => ({ checkBillingAdmission: async () => billing }));
 mock.module('../../billing/services/entitlements', () => ({ accountMayUseManagedModels: async () => mayUseManagedModels }));
 mock.module('../../shared/audit', () => ({ recordAuditEvent: async () => {} }));
@@ -185,24 +184,6 @@ test('a free-tier account with no model and an empty catalog is refused before a
     expect(inserted).toBeUndefined();
   } finally {
     catalogModels = { 'openai/gpt-x': {} };
-  }
-});
-
-// Under the EU data boundary no Kortix model can run, whatever the plan: the
-// refusal names the boundary and offers no plan upgrade, which would not help.
-test('an EU-boundary account with no model is refused naming the boundary, with no plan upgrade', async () => {
-  mayUseManagedModels = false;
-  catalogModels = {};
-  accountBoundary = 'eu';
-  try {
-    const result = await createProjectSession({ project, userId: 'synthetic-user', requestingPrincipalType: 'human', body: {} });
-    expect(result.error?.status).toBe(409);
-    expect(result.error?.body).toMatchObject({ code: 'no_model_available', plan_upgrade: false });
-    expect((result.error?.body as { error: string }).error).toContain('EU data boundary');
-    expect(inserted).toBeUndefined();
-  } finally {
-    catalogModels = { 'openai/gpt-x': {} };
-    accountBoundary = null;
   }
 });
 
