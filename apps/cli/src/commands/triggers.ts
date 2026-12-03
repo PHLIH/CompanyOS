@@ -63,7 +63,7 @@ read live state from the cloud. pause/resume are a SERVER-SIDE activation
 switch (cloud state, not the manifest).
 
 Subcommands:
-  ls [--type <cron|webhook|event|app|change_request>] [--connector <slug>] [--json]
+  ls [--type <cron|webhook|event|app|change_request|log>] [--connector <slug>] [--json]
                            List triggers + runtime state. Without a filter it
                            also lists the runtime triggers (--json: \`runtime\`). --type keeps one
                            kind; --type event groups the rows by app.
@@ -134,8 +134,10 @@ Subcommands:
                            {{ event.data.* }} prompt variables.
 
 Add options:
-  --type <cron|webhook|event|app>
-                           Trigger type (default cron).
+  --type <cron|webhook|event|app|log>
+                           Trigger type (default cron). log: any event of the
+                           workspace event log (--event <type glob>[,…],
+                           --source <glob>, --subject <glob>).
   --prompt <text>          Initial prompt for the spawned session (required).
   --agent <name>           Agent to run (default: My Kortix; default_agent when My Kortix is off).
   --cron <expr>            6-field cron (cron type), seconds first, at most
@@ -316,6 +318,7 @@ export async function runTriggers(argv: string[]): Promise<number> {
     tf.app = eventsApp;
     tf.account = takeFlagValue(rest, ['--account']);
     tf.source = takeFlagValue(rest, ['--source']);
+    tf.subject = takeFlagValue(rest, ['--subject']);
     if (takeFlagBool(rest, ['--default-account'])) tf.defaultAccount = '1';
     tf.event = takeFlagValue(rest, ['--event']);
     tf.type = takeFlagValue(rest, ['--type']);
@@ -405,7 +408,7 @@ const RUNTIME_VERBS = new Set(['info', 'show', 'pause', 'resume', 'enable', 'dis
 /** pause/resume/run on a kortix.yaml slug, as this command names them. */
 const SLUG_VERBS: Record<string, string> = { pause: 'disable', resume: 'enable', run: 'fire' };
 
-const LS_TYPES = ['cron', 'webhook', 'event', 'app', 'change_request'] as const;
+const LS_TYPES = ['cron', 'webhook', 'event', 'app', 'change_request', 'log'] as const;
 
 export interface TriggerLsFilter {
   type?: string;

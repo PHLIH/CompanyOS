@@ -538,7 +538,7 @@ function PrivacyPolicy() {
 
       <Section id="international-transfers" title={PRIVACY_TITLES['international-transfers']}>
         <P>
-          We host the Services mainly in the United Kingdom and the European Union. We and our
+          We host the Services mainly in the European Union (Germany). We and our
           service providers also process personal information in the United States and other
           countries. When we transfer personal information from the European Economic Area, the
           United Kingdom, or Switzerland to a country without an adequacy decision, we use the

@@ -22,7 +22,7 @@ import type { ProjectTrigger } from '@kortix/sdk';
 
 import { describeEventTitle } from './event-trigger-copy';
 
-export type TriggerKind = 'cron' | 'webhook' | 'event' | 'app' | 'change_request';
+export type TriggerKind = 'log' | 'cron' | 'webhook' | 'event' | 'app' | 'change_request';
 
 /**
  * The trigger kinds this screen lists. `ScheduleView` filters every list
@@ -30,18 +30,21 @@ export type TriggerKind = 'cron' | 'webhook' | 'event' | 'app' | 'change_request
  * sheet, so `trigger.type` is safe to treat as {@link TriggerKind} anywhere
  * downstream of that filter. `app` (an event that one of the project's Apps
  * sends) and `change_request` (a merged change request) are listed, created
- * and edited here, like the other kinds.
+ * and edited here, like the other kinds. `log` (any event of the workspace
+ * event log) is the general kind; the others are presets of it.
  */
 export function isTriggerKind(type: ProjectTrigger['type']): type is TriggerKind {
-  return type === 'cron' || type === 'webhook' || type === 'event' || type === 'app' || type === 'change_request';
+  return type === 'log' || type === 'cron' || type === 'webhook' || type === 'event' || type === 'app' || type === 'change_request';
 }
 
 /**
- * The kinds the composer offers, in its order. Every kind always shows: one
- * the project cannot use yet (`event` with the flag `event_triggers` off,
- * `app` with no App that sends events) says why in its panel.
+ * The kinds the composer offers, in its order. `log` (any workspace event)
+ * comes first: it is the general choice, the others are presets. Every kind
+ * always shows: one the project cannot use yet (`event` with the flag
+ * `event_triggers` off, `app` with no App that sends events) says why in its
+ * panel.
  */
-export const COMPOSER_KINDS: readonly TriggerKind[] = ['cron', 'app', 'event', 'webhook', 'change_request'];
+export const COMPOSER_KINDS: readonly TriggerKind[] = ['log', 'cron', 'app', 'event', 'webhook', 'change_request'];
 
 /** `every_seconds` as a sentence: "Every 5 minutes", "Every 2 hours". */
 export function describeEvery(seconds: number): string {
@@ -196,6 +199,7 @@ export function describeWhen(
   eventNames?: ReadonlyMap<string, string>,
 ): string {
   if (trigger.type === 'webhook') return 'When a request arrives';
+  if (trigger.type === 'log') return `${describeLogWhen(trigger.log)} → ${describeThen(trigger)}`;
   if (trigger.type === 'change_request') {
     const base = trigger.filter?.base;
     return typeof base === 'string' ? `When a change request merges into ${base}` : 'When a change request merges';
@@ -209,6 +213,19 @@ export function describeWhen(
   if (trigger.every_seconds) return describeEvery(trigger.every_seconds);
   if (trigger.cron) return describeCadence(trigger.cron);
   return CUSTOM_TIMING_LABEL;
+}
+
+/** What a fire does, in a word: the agent it starts, or the App path it calls (`orders/placed`). */
+export function describeThen(trigger: Pick<ProjectTrigger, 'agent' | 'target'>): string {
+  const target = trigger.target;
+  if (target?.app) return `${target.app}${target.path && target.path !== '/' ? target.path : ''}`;
+  return trigger.agent;
+}
+
+/** "When lead.*", "When lead.* for lead-42": the type globs, then the subject when the trigger names one. */
+export function describeLogWhen(log: ProjectTrigger['log']): string {
+  const types = log?.types.join(', ') || '*';
+  return log?.subject ? `When ${types} for ${log.subject}` : `When ${types}`;
 }
 
 /** Exact cron occurrence and actual scheduled execution, explicitly in UTC. */
@@ -408,6 +425,16 @@ export interface KindCopy {
 }
 
 export const KIND_COPY: Record<TriggerKind, KindCopy> = {
+  log: {
+    title: 'Event triggers',
+    description: 'Have an agent run when an event is recorded in this workspace.',
+    noun: 'event trigger',
+    createLabel: 'New event trigger',
+    searchPlaceholder: 'Search event triggers',
+    emptyTitle: 'No event triggers yet',
+    emptyBody: 'Create one to have an agent run when an event is recorded in this workspace.',
+    column: 'Status',
+  },
   cron: {
     title: 'Schedules',
     description: 'Have an agent do something on a repeating schedule, or once at a set time.',

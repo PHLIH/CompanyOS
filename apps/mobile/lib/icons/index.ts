@@ -141,6 +141,7 @@ import { PaperclipIcon as PaperclipGlyph } from 'phosphor-react-native/src/icons
 import { PauseIcon as PauseGlyph } from 'phosphor-react-native/src/icons/Pause';
 import { PencilIcon as PencilGlyph } from 'phosphor-react-native/src/icons/Pencil';
 import { PencilSimpleIcon as PencilSimpleGlyph } from 'phosphor-react-native/src/icons/PencilSimple';
+import { PhoneIcon as PhoneGlyph } from 'phosphor-react-native/src/icons/Phone';
 import { PlayIcon as PlayGlyph } from 'phosphor-react-native/src/icons/Play';
 import { PlugIcon as PlugGlyph } from 'phosphor-react-native/src/icons/Plug';
 import { PlusIcon as PlusGlyph } from 'phosphor-react-native/src/icons/Plus';
@@ -334,6 +335,7 @@ export const PaperclipIcon = withAppWeight(PaperclipGlyph, 'PaperclipIcon');
 export const PauseIcon = withAppWeight(PauseGlyph, 'PauseIcon');
 export const PencilIcon = withAppWeight(PencilGlyph, 'PencilIcon');
 export const PencilSimpleIcon = withAppWeight(PencilSimpleGlyph, 'PencilSimpleIcon');
+export const PhoneIcon = withAppWeight(PhoneGlyph, 'PhoneIcon');
 // Web's message edit button draws PencilSimple at regular weight (user-message.tsx).
 export const PencilSimpleRegularIcon = withFixedWeight(PencilSimpleGlyph, 'regular', 'PencilSimpleRegularIcon');
 export const PlayIcon = withAppWeight(PlayGlyph, 'PlayIcon');

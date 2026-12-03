@@ -62,6 +62,7 @@ import {
 import { SessionPromptDeliverySchema } from '@kortix/api-contract';
 import { WIRE_MESSAGE_ID, isWireIdAheadOf, mintWireMessageId } from '../wire-message-id';
 import { capturePersonEvent } from './product-events';
+import { produce, sessionAudience, sessionMessageEvent } from '../events/producers';
 import { workspaceIdParam } from '../../shared/route-params';
 
 // ─── Prompt inbox ───────────────────────────────────────────────────────────
@@ -405,6 +406,19 @@ export function registerSessionPromptsRoutes(): void {
         overrides,
         authorSessionId,
       };
+      // Write first: the message is an event (`session.message.received`), and
+      // delivering it to this session is its handler, right below. Any
+      // `on: { event: session.message.received }` trigger hears it too.
+      await produce(
+        projectId,
+        sessionMessageEvent({
+          sessionId,
+          text,
+          key: idempotencyKey,
+          author: authorSessionId ? { type: 'session', id: authorSessionId } : { type: 'person', id: loaded.userId },
+          audience: sessionAudience(visible.row),
+        }),
+      );
       const enqueued = await enqueueReleasingHold(
         sessionId,
         (hold) => enqueueContinueSessionCommand({ ...send, ...hold }),

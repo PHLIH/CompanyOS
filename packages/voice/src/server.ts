@@ -113,6 +113,8 @@ async function open(ws: WS) {
       lang,
       manual: (q.get('turns') ?? process.env.TURNS) === 'client',
       session: call.sid,
+      // A phone call the agent placed (?placed=1, Kortix's phone bridge): its task goes on after the hang-up.
+      placed: q.get('placed') === '1',
       agentTools: brain.tools(call.sid),
       // A meeting's trusted speakers (?trusted=Ana,Ben; empty: nobody): only their words reach the agent.
       trusted: q.has('trusted') ? (q.get('trusted') ?? '').split(',').map((n) => n.trim()).filter(Boolean).slice(0, 20) : undefined,

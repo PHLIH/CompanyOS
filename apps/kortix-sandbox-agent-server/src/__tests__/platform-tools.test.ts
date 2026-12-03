@@ -650,6 +650,33 @@ describe('kortix_schedules follow-through', () => {
     expect(argvs()).toHaveLength(4)
   })
 
+  test('wake_on event: any workspace event type or glob wakes this session (`--on=log`), narrowed by subject; a bad glob runs nothing', async () => {
+    const trigger = `{"id":"trigger.eeeeeeeeeeee","origin":"runtime","name":null,"prompt":"x","agent":"meta","state":"active","source":{"type":"log","events":["invoice.*"],"source":null,"subject":"inv-7"},"target":{"kind":"session","session_id":"ses_1","session_name":null},"next_fire_at":null,"last_fired_at":null,"last_status":null,"last_error":null}`
+    fakeKortix(`'triggers add ${TEXT} --on=log --event=invoice.* --subject=inv-7 --json') echo '${trigger}' ;;`)
+    const paid = await run('kortix_schedules', { action: 'wake_on', text: TEXT, on: 'event', event: 'invoice.*', subject: 'inv-7' })
+    expect(paid.ok).toBe(true)
+    expect(paid.card.title).toBe('Will wake when an invoice.* event about inv-7 is recorded')
+    expect(paid.data).toMatchObject({ id: 'trigger.eeeeeeeeeeee', on: 'event', condition: 'an invoice.* event about inv-7 is recorded' })
+    for (const event of ['--all', 'Invoice Paid', 'a;b']) {
+      expect((await run('kortix_schedules', { action: 'wake_on', text: TEXT, on: 'event', event })).ok).toBe(false)
+    }
+    expect(argvs()).toHaveLength(1)
+  })
+
+  test('automate event: an agent or App code on any workspace event, one paused kortix.yaml trigger of type log', async () => {
+    fakeKortix(`'triggers add '*' --apply') printf 'Added (live)\\n' ;;`)
+    const agent = await run('kortix_schedules', { action: 'automate', name: 'qualify-leads', on: 'event', event: 'lead.created,lead.updated', agent: 'sales', prompt: 'Qualify {{ event.data.name }}.', session_key: '{{ event.subject }}' })
+    expect(agent.ok).toBe(true)
+    expect(agent.card.subtitle).toBe('sales runs on lead.created,lead.updated events, one session per key')
+    const code = await run('kortix_schedules', { action: 'automate', name: 'orders-to-erp', on: 'event', event: 'order.*', subject: 'order-*', target_app: 'erp-sync', target_path: '/orders' })
+    expect(code.ok).toBe(true)
+    expect(code.card.subtitle).toBe('Calls the App erp-sync (/orders) on order.* events')
+    expect(argvs()).toEqual([
+      'triggers add qualify-leads --type=log --prompt=Qualify {{ event.data.name }}. --agent=sales --event=lead.created,lead.updated --session-key={{ event.subject }} --disabled --apply',
+      'triggers add orders-to-erp --type=log --event=order.* --subject=order-* --target-app=erp-sync --target-path=/orders --disabled --apply',
+    ])
+  })
+
   test('events: the event types a connector can wake a session with, one row each, with their config fields in data', async () => {
     fakeKortix(`'triggers events --connector=gmail --json') echo '{"source":"composio","provider":"composio","app":"gmail","event_types":[{"type":"GMAIL_NEW_GMAIL_MESSAGE","name":"New email","description":"Fires when a new email arrives in the inbox.","app":"gmail","delivery":"poll","config_schema":{"properties":{"labelIds":{"type":"string","description":"Label to watch"}},"required":["labelIds"]},"payload_schema":null}]}' ;;`)
     const result = await run('kortix_schedules', { action: 'events', connector: 'gmail' })

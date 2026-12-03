@@ -24,6 +24,7 @@ import { startApprovalExpirySweeper, stopApprovalExpirySweeper } from './approva
 import { startAuditActivityWorker, stopAuditActivityWorker } from './audit-activity';
 import { startAuditArchiveWorker, stopAuditArchiveWorker } from './audit-archive';
 import { startAuditPartitionWorker, stopAuditPartitionWorker } from './audit-partition';
+import { startEventLogMaintenance, stopEventLogMaintenance } from './event-log-maintenance';
 import { startAuditReconciliationWorker, stopAuditReconciliationWorker } from './audit-reconciliation';
 import { startAuditWebhookWorker, stopAuditWebhookWorker } from './audit-webhook';
 import { startBillingRotation, stopBillingRotation } from './billing-rotation';
@@ -39,6 +40,7 @@ import { startReplaySweeper, stopReplaySweeper } from './replay-sweep';
 import { startProjectMaintenance, stopProjectMaintenance } from './project-maintenance';
 import { startProjectSnapshotWorker, stopProjectSnapshotWorker } from './project-snapshot';
 import { startProviderTransitionWorker, stopProviderTransitionWorker } from './provider-transition';
+import { startPhoneUsageWorker, stopPhoneUsageWorker } from './phone-usage';
 import { startResidentialProxyBillingWorker, stopResidentialProxyBillingWorker } from './residential-proxy-billing';
 import { startRetentionErasureWorker, stopRetentionErasureWorker } from './retention-erasure';
 import { startSessionLogPurgeWorker, stopSessionLogPurgeWorker } from './session-log-purge';
@@ -90,6 +92,8 @@ export const JOBS: readonly Job[] = [
   { ticks: { 'audit-reconciliation': 15 * MIN }, start: startAuditReconciliationWorker, stop: stopAuditReconciliationWorker },
   // Weekly partitions of kortix.audit_events, 8 weeks ahead.
   { ticks: { 'audit-partitions': 18 * HOUR }, start: startAuditPartitionWorker, stop: stopAuditPartitionWorker },
+  // Weekly partitions of kortix.workspace_events, 8 weeks ahead, and the 30-day source-key prune.
+  { ticks: { 'event-log-maintenance': 18 * HOUR }, start: startEventLogMaintenance, stop: stopEventLogMaintenance },
   // The per-day account activity rollup behind GET /accounts/:id/audit/activity.
   { ticks: { 'audit-activity': 20 * MIN }, start: startAuditActivityWorker, stop: stopAuditActivityWorker },
   // Weeks older than 90 days to S3 (Object Lock). Off by default.
@@ -154,6 +158,8 @@ export const JOBS: readonly Job[] = [
     start: startResidentialProxyBillingWorker,
     stop: stopResidentialProxyBillingWorker,
   },
+  // Phone usage the webhooks could not charge, and each number's monthly rent, 1:1.
+  { ticks: { 'phone-usage': 45 * MIN }, start: startPhoneUsageWorker, stop: stopPhoneUsageWorker },
   // Volume storage Platinum metered, charged once per (volume, UTC day, charge).
   { ticks: { 'storage-billing': 3 * HOUR }, start: startStorageBillingWorker, stop: stopStorageBillingWorker },
   // Database-wide tunnel sweeps; every API process ran them before the worker split.

@@ -43,6 +43,12 @@ export interface AuthedPrincipal {
   // post-hoc deduct — closing the check-then-act race where concurrent
   // requests could all be admitted against the same unspent balance.
   billingHold?: { amountUsd: number };
+  /**
+   * The in-flight budget entry the API recorded when it admitted this request
+   * against a 'block' gateway budget. The settlement's usage event carries it
+   * back, so the API releases exactly this request's entry (KRTX-1843).
+   */
+  budgetReservationId?: string;
 }
 
 // `platform-fee` remains readable for historical gateway rows. New BYOK

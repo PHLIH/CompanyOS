@@ -4,10 +4,12 @@
  * first time the account is set up or used. Idempotent.
  */
 import { and, eq, ne } from 'drizzle-orm';
-import { connectorConnections } from '@kortix/db';
+import { connectorConnections, connectors } from '@kortix/db';
 import { db } from '../../shared/db';
+import { logger } from '../../lib/logger';
 import { resolveConnectionCredentialValue, upsertConnectionCredential } from '../credentials';
-import { kortixAgentServiceForUrl, type KortixAgentService } from './host';
+import { upsertConnectorInManifest } from '../manifest-crud';
+import { KORTIX_AGENT_SLUGS, kortixAgentMcpUrl, kortixAgentServiceForUrl, type KortixAgentService } from './host';
 import { encodeAccountState } from './state';
 
 export async function ensureKortixAgentAccount(input: {
@@ -73,6 +75,33 @@ export async function kortixAgentAccountRefusal(input: {
     )
     .limit(1);
   return other
-    ? 'This connector keeps one account: inside it every agent, and every person calling on their own, has a private key ring. Use that account.'
+    ? 'Kortix Vault keeps one account: inside it every agent, and every person calling on their own, has a private vault. Use that account.'
     : null;
+}
+
+/**
+ * Kortix Vault in the workspace, installed when its flag turns on: written to
+ * kortix.yaml like a catalog install, after which sync mints the account and
+ * every agent may call it (./host.ts `isPerCallerConnectorSlug`). Does nothing
+ * when the workspace already has it under any slug. Never throws: the flag
+ * stays on, and a person can still install it from the catalog.
+ */
+export async function installKortixVault(projectId: string, accountId: string): Promise<void> {
+  try {
+    const rows = await db
+      .select({ providerType: connectors.providerType, config: connectors.config })
+      .from(connectors)
+      .where(eq(connectors.projectId, projectId));
+    if (rows.some((r) => r.providerType === 'mcp' && kortixAgentServiceForUrl(String((r.config as { url?: unknown } | null)?.url ?? '')) === 'vault')) return;
+    const result = await upsertConnectorInManifest(projectId, accountId, {
+      slug: KORTIX_AGENT_SLUGS.vault.replace(/_/g, '-'),
+      name: 'Kortix Vault',
+      provider: 'mcp',
+      url: kortixAgentMcpUrl('vault'),
+      create_only: true,
+    });
+    if (!result.ok) logger.warn('[kortix-vault] install on flag failed', { projectId, error: result.error });
+  } catch (error) {
+    logger.warn('[kortix-vault] install on flag failed', { projectId, error: error instanceof Error ? error.message : String(error) });
+  }
 }

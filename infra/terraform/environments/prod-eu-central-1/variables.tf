@@ -102,7 +102,7 @@ variable "manage_dns" {
     Worker (ACTIVE_BACKEND), never through this root.
   EOT
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "api_task_count" {
@@ -113,7 +113,7 @@ variable "api_task_count" {
     connections; size the Frankfurt database's pool for 10 tasks + worker.
   EOT
   type        = number
-  default     = 0
+  default     = 3
 }
 
 variable "env_secret_arn" {
@@ -136,13 +136,12 @@ variable "alarm_topic_arn" {
 
 variable "ses_send_region" {
   description = <<-EOT
-    Region the task role may send SES email from. Stays us-east-2 until the
-    kortix.com and kortix.ai identities are verified in eu-central-1 and that
-    region's SES account is out of the sandbox; then set eu-central-1 here and
-    AWS_SES_REGION in the env blob together.
+    Region the task role may send SES email from. Must equal AWS_SES_REGION in
+    the env blob. eu-central-1 since the EU move: the kortix.com and kortix.ai
+    identities are verified there and the account has production access.
   EOT
   type        = string
-  default     = "us-east-2"
+  default     = "eu-central-1"
 }
 
 variable "gateway_task_count" {
@@ -151,5 +150,5 @@ variable "gateway_task_count" {
     is built and verified; set the environment's live value at the switch.
   EOT
   type        = number
-  default     = 0
+  default     = 3
 }

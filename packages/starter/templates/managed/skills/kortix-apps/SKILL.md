@@ -128,6 +128,11 @@ scheduled agent run fits only when a model must judge each check. Start it with
    digit. One event is at most 8 KiB. `id` makes a retry fire a trigger once.
    The answer is `202 {accepted, deduped, suppressed, triggers}`; a bad token
    gets `401 app_token_invalid`, a bad name `400`.
+   Each event is a workspace event `app.<app slug>.<name>`: an `on: { event,
+   app }` trigger and any `on: { event }` handler react to it, and
+   `kortix events show <id>` says which runs it caused (`kortix-events`). An
+   App is also a handler: `kortix triggers add --on log --event <type>
+   --run-app <slug> --path /x` POSTs each event of a type to it, no agent.
 2. Declare the trigger (no feature flag; `event: "*"` matches every name):
    ```yaml
    triggers:
