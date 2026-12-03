@@ -18,7 +18,7 @@ import { HTTPException } from 'hono/http-exception';
 import { connectionRowIsReachable } from '../projects/lib/connection-access';
 import { decryptNamedProjectSecret, decryptProjectSecret, encryptProjectSecret } from '../projects/secrets';
 import { SecretUndecryptableError } from '../secrets/undecryptable';
-import { db } from '../shared/db';
+import { db, withDbTransaction } from '../shared/db';
 import { isUniqueViolation } from '../shared/postgres-errors';
 import { isUuid } from '../shared/validate';
 import { config } from '../config';
@@ -902,6 +902,10 @@ async function anotherConnectionHoldsGrant(connectionId: string, application: OA
  * (`anotherConnectionHoldsGrant`); the account's last connection revokes it.
  */
 export async function revokeConnectionOAuth2(connectionId: string, runtime: OAuth2LifecycleRuntime = {}): Promise<void> {
+  return withDbTransaction(() => revokeConnectionOAuth2Locked(connectionId, runtime));
+}
+
+async function revokeConnectionOAuth2Locked(connectionId: string, runtime: OAuth2LifecycleRuntime): Promise<void> {
   await assertGitHostingConnectionsUnreferenced(eq(connectorConnections.connectionId, connectionId));
   // An application or a token this server cannot decrypt cannot be revoked
   // upstream. The local credential is still deleted: a revoke must not fail on
