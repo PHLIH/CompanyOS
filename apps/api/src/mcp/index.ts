@@ -36,6 +36,8 @@ import {
   type JobState,
 } from './jobs';
 import { allOperations, operationById, toOpenApiPath } from '../shared/operation-registry';
+import { canonicalWorkspaceRoute, renameWorkspaceRouteParams } from '@kortix/shared/workspace-routes';
+import { KORTIX_TOOL, parseArgs, runCli } from './cli';
 import { CONNECTOR_TOOLS, isConnectorTool, runConnectorTool, type Host } from './connectors';
 import { blockedPath, canonicalPath, logConversationRows, requestBodyShape, searchOperations, shapeTranscript, type Operation } from './shape';
 import { bearerToken } from '../shared/bearer-token';
@@ -650,6 +652,56 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: true },
   },
+  {
+    name: 'search_api',
+    title: 'Search the Kortix API',
+    description:
+      'Older name of find_operations, kept so existing clients and prompts keep working; prefer find_operations. Search the Kortix API — the routes the web app and the kortix CLI use: accounts, projects, sessions, files, secrets, connectors, triggers, agents, models, change requests, Apps, access, billing, audit. Returns METHOD /path — summary lines. Follow with describe_api, then call_api.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Keywords, e.g. "secrets", "trigger fire", "change request merge".' },
+        limit: { type: 'number', description: 'Max results (default 20).' },
+      },
+      required: ['query'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'describe_api',
+    title: 'Describe an API route',
+    description: "Older name of describe_operation, kept so existing clients and prompts keep working; prefer describe_operation. Show one API route's parameters, request body schema and success response schema.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        method: { type: 'string', description: 'GET, POST, PUT, PATCH or DELETE.' },
+        path: { type: 'string', description: 'The route as search_api printed it, e.g. /v1/workspaces/{workspaceId}/secrets.' },
+      },
+      required: ['method', 'path'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'call_api',
+    title: 'Call the Kortix API',
+    description:
+      'Older name of call_operation, kept so existing clients and prompts keep working; prefer call_operation. Call any Kortix API route as the signed-in user, with their permissions. {workspaceId} (or the older {projectId}) in the path is replaced with project_id; replace every other {placeholder} yourself, e.g. /v1/workspaces/{workspaceId}/secrets/MY_KEY. Returns `METHOD path → HTTP status` and the response body.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+        project_id: { type: 'string', description: 'Fills {workspaceId} (or {projectId}) in the path.' },
+        path: { type: 'string', description: 'Starts with /v1/, e.g. /v1/workspaces/{workspaceId}/sessions.' },
+        query: { type: 'object', description: 'Query-string parameters; an array value repeats the parameter.' },
+        body: { type: 'object', additionalProperties: true, description: 'JSON request body (an object; a JSON string is parsed).' },
+      },
+      required: ['method', 'path'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true },
+  },
 ] as const;
 
 function arg(input: Record<string, unknown>, key: string): string {
@@ -852,6 +904,20 @@ export async function runTool(ctx: ToolContext, name: string, input: Record<stri
       return describeOperationTool(ctx, input);
     case 'call_operation':
       return callOperationTool(ctx, input);
+    // The older names (dev before the operation catalog): unchanged, so a client
+    // or a prompt that still names them keeps working.
+    case 'search_api': {
+      const { ops } = await loadCatalog(ctx);
+      const hits = searchOperations(ops, arg(input, 'query'), limitArg(input, 'limit', 20, 100));
+      if (hits.length === 0) return text('No matching routes. Try broader keywords.');
+      return text(hits.map((op) => `${op.method} ${op.path}${op.summary && !op.summary.startsWith(op.method) ? ` — ${op.summary}` : ''}`).join('\n'));
+    }
+    case 'describe_api':
+      return describeApiTool(ctx, input);
+    case 'call_api':
+      return callApiTool(ctx, input);
+    case 'kortix':
+      return kortixCliTool(ctx, input);
     default:
       if (isConnectorTool(name)) return runConnectorTool(name, input, connectorHost(ctx));
       throw Object.assign(new Error(`Unknown tool: ${name}`), { rpcCode: -32602 });
@@ -1194,6 +1260,84 @@ async function callOperationTool(ctx: ToolContext, input: Record<string, unknown
   return apiResult(await callApi(ctx, op.method, path, { query, body, summarizeBinary: true }), `${op.operation.id}: ${op.method} ${path}`);
 }
 
+async function kortixCliTool(ctx: ToolContext, input: Record<string, unknown>): Promise<ToolResult> {
+  const args = parseArgs(input.args);
+  if (typeof args === 'string') throw new ToolInputError(args);
+  const projectId = optionalArg(input, 'project_id');
+  const sessionId = optionalArg(input, 'session_id');
+  if ((projectId && !isUuid(projectId)) || (sessionId && !isUuid(sessionId))) throw new ToolInputError('project_id and session_id must be UUIDs (list_projects, list_sessions)');
+  const timeoutMs = Math.min(45_000, ctx.deadline - Date.now() - 4_000);
+  if (timeoutMs < 2_000) throw new ToolInputError('Not enough time left in this MCP request for a command. Call again.');
+  const run = await runCli({
+    args,
+    // The caller's own credential, as sent: the CLI then acts as exactly this user through this API.
+    token: ctx.authorization.replace(/^Bearer\s+/i, ''),
+    apiUrl: `http://127.0.0.1:${Number(process.env.PORT) || 8008}/v1`,
+    projectId,
+    sessionId,
+    timeoutMs,
+  });
+  return run.ok ? text(run.json, run.exitCode !== 0) : text(run.error, true);
+}
+
+async function describeApiTool(ctx: ToolContext, input: Record<string, unknown>): Promise<ToolResult> {
+  const { ops, doc } = await loadCatalog(ctx);
+  const method = arg(input, 'method').toUpperCase();
+  const asked = arg(input, 'path');
+  // A legacy name (`/v1/projects/:projectId/secrets`) finds its canonical route
+  // (`/v1/workspaces/{workspaceId}/secrets`): search lists only canonical names.
+  const renamed = renameWorkspaceRouteParams(asked);
+  const candidates = [asked, renamed, canonicalWorkspaceRoute(renamed)]
+    .filter((p): p is string => typeof p === 'string')
+    .map((p) => p.replace(/:([A-Za-z_]+)/g, '{$1}'));
+  const op = ops.find((o) => o.method === method && candidates.includes(o.path));
+  const path = op?.path ?? candidates[0]!;
+  if (!op) return text(`No route ${method} ${path}. Use search_api to find it.`, true);
+  const responses = op.spec.responses ?? {};
+  const success = responses['200'] ?? responses['201'] ?? responses['202'];
+  return text(
+    JSON.stringify(
+      resolveRefs(
+        {
+          method,
+          path,
+          summary: op.summary,
+          description: op.description || undefined,
+          parameters: op.spec.parameters,
+          requestBody: requestBodyShape(resolveRefs(op.spec.requestBody, doc)),
+          response: success?.content?.['application/json']?.schema,
+        },
+        doc,
+      ),
+      null,
+      2,
+    ),
+  );
+}
+
+async function callApiTool(ctx: ToolContext, input: Record<string, unknown>): Promise<ToolResult> {
+  const method = arg(input, 'method').toUpperCase();
+  let path = arg(input, 'path');
+  // `{workspaceId}` is the route param since 2026-11-05; `{projectId}` is what
+  // older prompts and clients still send. Both name the workspace.
+  if (/\{(projectId|workspaceId)\}|:(projectId|workspaceId)\b/.test(path)) {
+    const projectId = projectArg(input);
+    path = path
+      .replaceAll('{projectId}', projectId)
+      .replaceAll('{workspaceId}', projectId)
+      .replace(/:(projectId|workspaceId)\b/g, projectId);
+  }
+  if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new ToolInputError(`method ${method} is not allowed`);
+  if (!path.startsWith('/v1/')) throw new ToolInputError('path must start with /v1/ and not target /v1/oauth or an MCP endpoint');
+  const open = /\{[^}/]+\}/.exec(path.split('?')[0]!)?.[0];
+  if (open) throw new ToolInputError(`path still has ${open}: replace it with the real value, e.g. /v1/workspaces/{workspaceId}/secrets/MY_KEY`);
+  const query = input.query && typeof input.query === 'object' ? (input.query as Record<string, unknown>) : undefined;
+  let body = input.body;
+  // A client that types `body` as a string sends JSON text: parse it, never double-encode it.
+  if (typeof body === 'string') body = (() => { try { return JSON.parse(body as string); } catch { return body; } })();
+  return apiResult(await callApi(ctx, method, path, { query, body, summarizeBinary: true }), `${method} ${path}`);
+}
+
 /** What ./connectors.ts needs from this file: the in-process transport and the sandbox file read. */
 const connectorHost = (ctx: ToolContext): Host => ({
   call: (method, path, opts) => callApi(ctx, method, path, opts),
@@ -1225,7 +1369,8 @@ function instructions(): string {
     "Sandboxes: run_command runs bash in a session's sandbox, and read_file / write_file / list_files reach its live /workspace. With a project_id instead of a session_id, read_file and list_files read the project's git repository.",
     'Platform knowledge: read_skill lists the Kortix guides; read_skill name=kortix-system is the complete reference.',
     'Connectors (Gmail, Slack, GitHub, MCP servers, APIs a project connected): list_connectors shows what is connected and its accounts → search_connector_actions finds an action by intent → describe_connector_action reads its arguments → call_connector runs it as you (pass `reason` for a write whose args are only ids; a `pending_approval` result carries a link the human opens, then call again). A connector that is not connected: connect_connector returns the url the human opens. upload_connector_attachment stages a file for a call; search_connector_apps finds an app (every MCP server, API and Composio app), get_connector_app lists its ways to connect and their tools, and add_connector installs one.',
-    'Everything else the web app and the kortix CLI can do is a Kortix operation with a stable id: find_operations finds it by intent, describe_operation reads its arguments, call_operation runs it as you (project_id fills workspaceId). A held call answers pending_approval with a link for a person; Kortix runs it once after approval. read_skill with project_id also lists the project\'s own skills.',
+    'The kortix CLI itself: the `kortix` tool runs any CLI command as you, e.g. args ["secrets","ls","--json"] (discover with ["--help"] and ["<group>","--help"]; project_id and session_id set the context). Login, hosts, ship, tui and other machine-local commands are refused with the alternative. read_skill with project_id also lists the project\'s own skills.',
+    'Everything else the web app and the kortix CLI can do is a Kortix operation with a stable id: find_operations finds it by intent, describe_operation reads its arguments, call_operation runs it as you (project_id fills workspaceId). A held call answers pending_approval with a link for a person; Kortix runs it once after approval. search_api, describe_api and call_api are the older names of these three and still work.',
   ].join('\n');
 }
 
@@ -1245,7 +1390,7 @@ async function handleRpc(ctx: ToolContext, method: string, params: Record<string
     case 'ping':
       return {};
     case 'tools/list':
-      return { tools: [...TOOLS, ...CONNECTOR_TOOLS] };
+      return { tools: [...TOOLS, ...CONNECTOR_TOOLS, KORTIX_TOOL] };
     case 'tools/call': {
       if (typeof params.name !== 'string') throw Object.assign(new Error('Invalid params: name must be a tool name'), { rpcCode: -32602 });
       try {
