@@ -28,6 +28,8 @@ export { ToolRegistry } from './tool/shared/registry';
 export type { BasicToolProps, ToolComponent, ToolProps } from './tool/shared/types';
 export { BasicTool } from './tool/shared/infrastructure-rows';
 export { GenericTool } from './tool/generic-tool';
+export { SessionSchedulingPauseCard } from './tool/scheduling-pause-card';
+export { schedulingPauseNotice, type SchedulingPauseNotice } from './tool/scheduling-pause-notice';
 export { SessionChatInput, type SessionChatInputProps } from './composer/session-chat-input';
 export { AgentSelector } from './composer/agent-selector';
 export { ModelSelector, type ModelSelectorProps, type ModelReasoningControls } from './models/model-selector';

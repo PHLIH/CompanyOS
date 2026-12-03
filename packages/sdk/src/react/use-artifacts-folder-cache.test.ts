@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'bun:test';
+import { qk } from './query-keys';
 
 const realQuery = await import('@tanstack/react-query');
 mock.module('@tanstack/react-query', () => ({ ...realQuery, useQuery: (config: unknown) => config }));
@@ -10,7 +11,7 @@ test('root filters preserve previews while folder navigation never exposes previ
     const query = useArtifacts('p1', { folder_id: next }) as unknown as {
       placeholderData: (data: unknown, query: unknown) => unknown;
     };
-    return query.placeholderData(cards, { queryKey: ['artifacts', JSON.stringify({ folder_id: previous })] });
+    return query.placeholderData(cards, { queryKey: qk.project.artifactList('p1', JSON.stringify({ folder_id: previous })) });
   };
   expect(placeholder(undefined, 'root')).toBe(cards);
   expect(placeholder('root', undefined)).toBe(cards);

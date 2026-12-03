@@ -27,7 +27,7 @@ import {
   type SessionWithheldSecrets,
 } from '../projects/lib/session-secret-reach';
 import { isValidSecretName, projectSecretsDeletedSince, writeSharedProjectSecret } from '../projects/secrets';
-import { browserLoginSavedPrompt, saveBrowserLoginsFromLink } from '../projects/surface';
+import { browserLoginSavedPrompt, saveBrowserLoginsFromLink, secretValueWriteRefusalFor } from '../projects/surface';
 import { writeWorkspaceProviderKey } from '../secrets/llm-credential-move';
 import { clearSecretAudience, setSecretAudience } from '../projects/lib/secret-audience';
 import { resolveUserIdentities } from '../projects/lib/user-identity';
@@ -353,6 +353,21 @@ setupLinksPublicApp.openapi(createRoute({
         return c.json({ error: 'Enter a username and a password' }, 400);
       }
       return { saved: outcome.saved, providerKeys: [] as Array<{ name: string; value: string }>, logins: true };
+    }
+    // Every value first, before any write: a link that names two keys must
+    // not save one and refuse the other. A value the sandbox environment
+    // cannot carry would make every spawn in the workspace's sandboxes fail.
+    for (const [rawName, rawValue] of Object.entries(values)) {
+      const name = rawName.toUpperCase();
+      if (!allowed.has(name) || typeof rawValue !== 'string' || !rawValue) continue;
+      const refusal = await secretValueWriteRefusalFor({
+        projectId: resolved.projectId,
+        label: name,
+        name,
+        value: rawValue,
+        envDelivered: payload.scope === 'runtime',
+      });
+      if (refusal) return c.json(refusal, 400);
     }
     let spent = 0;
     const saved: string[] = [];

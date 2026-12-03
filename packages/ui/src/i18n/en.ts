@@ -880,6 +880,22 @@ const catalog = {
         "sidebar_rail": {
           "name": "Sidebar rail",
           "description": "On desktop, a fixed icon rail sits beside the sidebar: Home, Search and More at the top, Help, Customize and the panel toggle at the bottom. More lists every other page, and a pin on a row puts that page on the rail. With the panel collapsed, hovering Home, Spaces or Customize shows the panel on that list."
+        },
+        "config_volume": {
+          "name": "Config volume",
+          "description": "This workspace's config (kortix.yaml, agents/, skills/) lives on one versioned Platinum volume instead of in git. Kortix turns it on, one workspace at a time."
+        },
+        "change_request_automerge": {
+          "name": "Change request auto-merge",
+          "description": "A change request from an agent that holds the permission `project.config.automerge` merges by itself instead of waiting for a review. Kortix turns it on, one workspace at a time."
+        },
+        "agent_authenticator": {
+          "name": "Agent Authenticator",
+          "description": "Agents get their own authenticator app: the Kortix Agent Authenticator connector stores two-factor keys and recovery codes, encrypted in Kortix, and gives the agent one code at a time to sign in to any site that offers an authenticator app."
+        },
+        "agent_rail": {
+          "name": "Agent rail",
+          "description": "On desktop, the rail lists the workspace and its primary agents (My Kortix first). An agent opens its own sidebar: New session, a Customize fold with its pages, and its sessions. The workspace opens the shared pages (Review, All sessions, Drive, Apps, Goals) and every Customize page."
         }
       },
       "channelsSwitch": {
@@ -1068,7 +1084,6 @@ const catalog = {
   "sidebar": {
     "goals": "Goals",
     "evals": "Evals",
-    "artifacts": "Artifacts",
     "referAndEarn": "Refer & Earn",
     "referralShareTitle": "Refer Friends",
     "referralShareSubtitle": "Get 400 credits",
@@ -1157,7 +1172,6 @@ const catalog = {
       "pinTab": "Show tab",
       "unpinTab": "Hide tab",
       "appsEmpty": "No apps yet",
-      "artifactsEmpty": "No artifacts yet",
       "goalsEmpty": "No goals yet",
       "searchGoals": "Search goals",
       "noMatches": "No matches"
@@ -1413,7 +1427,6 @@ const catalog = {
     "drive": "Drive",
     "repo": "Repo",
     "searchApps": "Search apps",
-    "searchArtifacts": "Search artifacts",
     "appsNoMatches": "No matches",
     "spaces": {
       "channels": "Channels",
@@ -1444,7 +1457,27 @@ const catalog = {
       "off": "Off",
       "noMessages": "No messages yet",
       "newAgent": "New agent",
-      "newAgentPrompt": "I want a new agent. Ask me what it should own and how we'll know it's done. Then propose it, and when I say yes, add it to kortix.yaml as an agent with every workspace app (connectors: all)."
+      "newAgentPrompt": "I want a new agent. Ask me what it should own and how we'll know it's done. Then propose it, and when I say yes, add it to kortix.yaml as an agent with every workspace app (connectors: all). Set primary: true, so it shows in the sidebar."
+    },
+    "agentRail": {
+      "navigation": "Workspace and agents",
+      "project": "Workspace",
+      "projectHint": "{name}: shared pages and Customize",
+      "reviewCount": "Review, {count} waiting",
+      "shared": "Shared",
+      "allSessions": "All sessions",
+      "agentRows": {
+        "instructions": "Instructions",
+        "triggers": "Triggers",
+        "connectors": "Connectors",
+        "skills": "Skills",
+        "files": "Files",
+        "apps": "Apps",
+        "subagents": "Subagents",
+        "people": "People",
+        "runtime": "Model and sandbox",
+        "advanced": "Advanced"
+      }
     }
   },
   "thread": {
@@ -1757,7 +1790,7 @@ const catalog = {
         "title": "Agents",
         "description": "Other agents this one can hand work to, with the agent tool.",
         "all": "Every subagent in this workspace, including ones added later.",
-        "empty": "No other agent can be called yet. Set an agent's “Who can start it” to Subagent or All to list it here."
+        "empty": "No other agent in this workspace yet."
       },
       "commands": {
         "title": "Commands",
@@ -3226,7 +3259,6 @@ const catalog = {
       "text129e6ae61447": "Ordered timeline",
       "text12b9961bc6a4": "Optional x5t#S256 JWT header value.",
       "text12dc6dbd8fc8": "Falls back to the workspace's configured default agent.",
-      "text12f67f8539c4": "Availability",
       "text133e716aadbe": "No workspace yet",
       "text13447731697e": "Workspace icon: {value0}. Change it",
       "text134c461eb9c4": "Add a workspace secret",
@@ -3828,6 +3860,7 @@ const catalog = {
       "text472590ae974d": "Provider",
       "text476b90bdc143": "@Kortix",
       "text477d50f7ddbf": "One-click OAuth 2.1 available",
+      "text4787eaf7c938": "Legal",
       "text47bd29075f8b": "Content",
       "text47c3d9d2f5c7": "Loading connectors…",
       "text47d2a515ef2f": "Loading...",
@@ -4421,7 +4454,6 @@ const catalog = {
       "text7761b572aba8": "Browser notifications",
       "text778ed69bedf7": "Preparing changes…",
       "text77a860cbc585": "Send to agent",
-      "text77e2bc11f6ab": "Required. This is how other agents decide to call it.",
       "text77f3d2bcb376": "enterpriseCtaPrimary",
       "text77ff6343ff46": "Anyone whose access role includes the project.trigger.update permission — Manager by default — plus workspace owners and admins. The trigger's own agent always can.",
       "text7804f7a79a9e": "Finished",
@@ -5372,7 +5404,6 @@ const catalog = {
       "textc78ffe195710": "Platform",
       "textc795f93da2e5": "· grant no longer matches an agent",
       "textc7a9aa43558f": "No models yet",
-      "textc7bcb471c03d": "Show in pickers",
       "textc7f937836f5d": "Choose",
       "textc8134fda3694": "Saving commits to your workspace repo.",
       "textc8392f8bbd61": "Retry a failed init on another provider",
@@ -5673,7 +5704,6 @@ const catalog = {
       "textdd28b5cb26fd": "Read-only tools",
       "textdd2c0eb6ea5c": "Dockerfile",
       "textdd465809683b": "Restarting \"{value0}\"…",
-      "textdd4971af3f91": "Off keeps it out of the session picker. Other agents can still call it.",
       "textdd61d5ff27c4": "activated",
       "textdd84425b72da": "LinkedIn",
       "textdd9e881230eb": "archived",
@@ -6418,7 +6448,6 @@ const catalog = {
       "textdae75dce541f": "Pauses every schedule and webhook in this workspace.",
       "textced57bebd466": "Turns this workspace’s schedules and webhooks back on.",
       "agentsListSubagentsTitle": "Subagents",
-      "agentsListSubagentsHint": "Other agents call these during a session. Nobody starts a chat with them.",
       "servedModelTurnRow": "{requested} failed ({reason}) — switched to {served}.",
       "servedModelTurnRowRepeated": "{requested} failed ({reason}) on {count, number} requests — switched to {served}.",
       "servedModelReason": "{reason, select, provider_pool_rate_limited {limit reached} rate_limit_exceeded {rate limited} model_busy {busy} provider_reauth_required {needs reconnection} authentication_error {sign-in rejected} provider_not_connected {not connected} model_unavailable {unavailable} context_length_exceeded {context too long} upstream_timeout {timed out} upstream_inactivity_timeout {timed out} upstream_incomplete_stream {stream cut off} upstream_stream_error {stream cut off} other {error}}",
@@ -6512,7 +6541,8 @@ const catalog = {
       "textccf59f978ef6": "No connector events here yet",
       "text82cbc4a4def0": "Connector events are not set up on this deployment, so no connector can send them yet.",
       "text458ceb31019b": "Connector event triggers",
-      "text27ca9df9dbaa": "Connector event triggers are off"
+      "text27ca9df9dbaa": "Connector event triggers are off",
+      "textb63ea0e1cfef": "The DPA sets the terms under which Kortix processes personal data for this workspace. Signing it is optional."
     },
     "publicShareConfirm": {
       "title": "Create a public link?",
@@ -6757,7 +6787,12 @@ const catalog = {
     "copyFailed": "Could not copy to the clipboard",
     "threads": "Threads",
     "recentThreads": "Recent threads",
-    "searchChannels": "Search channels, threads, commands..."
+    "searchChannels": "Search channels, threads, commands...",
+    "searchAppearance": "Search themes...",
+    "themesHeading": "Themes",
+    "wallpapersHeading": "Wallpapers",
+    "appearanceSettings": "Appearance settings",
+    "searchWallpapers": "Search wallpapers..."
   },
   "customProvider": {
     "intro": "Endpoints the catalogue does not carry.",
@@ -7091,6 +7126,79 @@ const catalog = {
     "failedToast": "Could not update this setting",
     "shareDisclosure": "Workspace owners and admins can open every session in this workspace, whatever you choose here."
   },
+  "dataBoundary": {
+    "label": "EU data boundary",
+    "description": "Keeps this workspace's data in the EU. Features that send data outside the EU are turned off. Models stay on: where their data goes depends on how you set them up.",
+    "noPermissionDescription": "Keeps this workspace's data in the EU. Only workspace owners and admins can change this.",
+    "modelsNoticeTitle": "The EU data boundary is on",
+    "enableTitle": "Turn on the EU data boundary?",
+    "enableDescription": "Composio and Pipedream connectors, channels, web search, dictation, and push notifications turn off for everyone in this workspace. Every model and provider still works: where their data goes depends on how you set them up.",
+    "enableConfirm": "Turn on",
+    "disableTitle": "Turn off the EU data boundary?",
+    "disableDescription": "Every feature works again, and new work in this workspace can send data outside the EU.",
+    "disableConfirm": "Turn off",
+    "enabledToast": "EU data boundary on",
+    "disabledToast": "EU data boundary off",
+    "failedToast": "Could not change the EU data boundary",
+    "loadErrorTitle": "Could not load the EU data boundary",
+    "retry": "Try again",
+    "partsTitle": "Data locations",
+    "incomplete": "{count, plural, one {# part is} other {# parts are}} still outside the EU.",
+    "blockersTitle": "Remove these first",
+    "states": {
+      "in_eu": "In the EU",
+      "blocked": "Turned off",
+      "open": "Outside the EU",
+      "depends": "Depends on your setup"
+    },
+    "parts": {
+      "hosting": {
+        "name": "Kortix servers and storage",
+        "in_eu": "Run in the EU.",
+        "open": "Run outside the EU on this deployment."
+      },
+      "workspace_config": {
+        "name": "Workspace config",
+        "in_eu": "Stored in the EU.",
+        "open": "Stored in a GitHub repository in the United States."
+      },
+      "sandboxes": {
+        "name": "Sandboxes and files",
+        "in_eu": "Every sandbox runs in the EU.",
+        "open": "Sandboxes can run in the United States."
+      },
+      "models": {
+        "name": "AI models",
+        "depends": "Every model and provider still works. Where their data goes depends on the provider and how you set it up. Kortix models and Claude and ChatGPT logins run in the United States. Amazon Bedrock keeps data in the EU with an EU region and a bare or eu. model id.",
+        "open": "Kortix models and Claude and ChatGPT logins use providers in the United States."
+      },
+      "dictation": {
+        "name": "Dictation",
+        "blocked": "Voice input is off: its speech service runs in the United States.",
+        "open": "Runs on a speech service in the United States."
+      },
+      "connectors": {
+        "name": "Composio and Pipedream connectors",
+        "blocked": "Google connectors still work.",
+        "open": "Run in the United States."
+      },
+      "channels": {
+        "name": "Channels",
+        "blocked": "Slack, Microsoft Teams, Telegram, Discord, and email.",
+        "open": "Slack, Microsoft Teams, Telegram, Discord, and email run in the United States."
+      },
+      "web_search": {
+        "name": "Web search",
+        "blocked": "Agents cannot use the built-in web search or page reader.",
+        "open": "Runs through services in the United States."
+      },
+      "push_notifications": {
+        "name": "Push notifications",
+        "blocked": "Email and in-app notifications still arrive.",
+        "open": "Sent through services in the United States."
+      }
+    }
+  },
   "agentPrincipals": {
     "title": "What this agent can do",
     "description": "Three layers decide it. The agent gets only what all three allow, and people who run it act with the result.",
@@ -7217,6 +7325,7 @@ const catalog = {
     "statusNoTools": "No tools",
     "connectAccount": "Connect",
     "notSignedIn": "Not signed in",
+    "perAgentKeyRings": "Each agent keeps its own key ring",
     "credentialRejected": "Credential rejected: replace it",
     "deliveryEmailFailed": "{count, plural, one {An email failed {time}} other {# emails failed, the last {time}}}",
     "deliveryMessageFailed": "{count, plural, one {A message failed {time}} other {# messages failed, the last {time}}}",
@@ -8229,6 +8338,25 @@ const catalog = {
     "bannerTitle": "All triggers in this workspace are paused",
     "bannerDescription": "Nothing here runs on its own until an owner or admin resumes them in workspace settings. Running a trigger by hand still works."
   },
+  "schedulingPause": {
+    "title": "Triggers are paused",
+    "bodyReminder": "This reminder is saved, but it won't run until triggers in this workspace resume.",
+    "bodyTrigger": "This trigger is saved, but it won't run until triggers in this workspace resume.",
+    "bodyMany": "These schedules are saved, but they won't run until triggers in this workspace resume.",
+    "askManager": "Anyone who manages this workspace can resume them.",
+    "askOwner": "An owner or admin can resume them.",
+    "resume": "Resume all triggers",
+    "runThisOne": "Run just this one",
+    "runThese": "Run just these",
+    "viewTriggers": "View triggers",
+    "exempt": "Runs while triggers are paused",
+    "confirmTitle": "Resume all triggers?",
+    "confirmDescription": "Triggers paused for this workspace start running again. Triggers you paused one by one stay paused. A schedule missed while paused runs once.",
+    "confirmAction": "Resume all",
+    "resumedToast": "Triggers resumed",
+    "resumeFailed": "Could not resume triggers. Try again.",
+    "exemptFailed": "Could not let this one run. Try again."
+  },
   "triggerConditions": {
     "operatorLabel": "Condition {value0} — operator",
     "equals": "is",
@@ -8422,13 +8550,10 @@ const catalog = {
       "description": "Description",
       "descriptionPlaceholder": "What this agent does, in one line",
       "descriptionHelp": "One line on what this agent does. Other agents read it when they pick a subagent.",
-      "descriptionHelpSubagent": "Required. Other agents read it to decide when to call this one.",
       "builtIn": "Built-in",
       "default": "Default",
       "disabled": "Disabled",
       "kindPrimary": "Agent",
-      "kindSubagent": "Subagent",
-      "kindBoth": "Agent and subagent",
       "instructions": "Instructions",
       "instructionsEdit": "Edit instructions",
       "instructionsWrite": "Write instructions",
@@ -8467,10 +8592,8 @@ const catalog = {
       "projectWide": "Workspace-wide",
       "spaceValue": "Channel: {space}",
       "startPrimary": "People start it",
-      "startSubagent": "Agents call it",
       "startBoth": "People and agents can start it",
       "startDisabled": "This agent is off.",
-      "startSubagentBlocked": "Subagents are called by other agents, not started directly.",
       "defaultAgent": "Default agent",
       "actsAsYou": "Acts as the person who starts the session",
       "askToEditAgent": "Ask My Kortix to edit",
@@ -8536,9 +8659,6 @@ const catalog = {
       "needsSignInShort": "Needs sign-in",
       "availability": "Availability",
       "enabledHelp": "Off stops new sessions of {name}.",
-      "showInPickers": "Show in pickers",
-      "showInPickersHelp": "People pick it when they start a session.",
-      "whoStarts": "Who can start it",
       "modeDefault": "Workspace default",
       "space": "Channel",
       "model": "Model",
@@ -8610,8 +8730,6 @@ const catalog = {
       "statusEnabled": "Enabled",
       "statusDisabled": "Disabled",
       "inPickers": "In pickers",
-      "pickerShown": "Shown",
-      "pickerHidden": "Hidden",
       "startedBy": "Started by",
       "inThePicker": "In the picker",
       "source": "Source",
@@ -9894,7 +10012,8 @@ const catalog = {
   },
   "appsModal": {
     "title": "Apps and extensions",
-    "subtitle": "Use Kortix in your browser, on your computer and from your tools.",
+    "subtitle": "Use Kortix in your browser, on your computer, on your phone and from your tools.",
+    "allDownloads": "All downloads",
     "mock": {
       "group": "Kortix · Return my order",
       "button": "Start return",
@@ -9914,7 +10033,7 @@ const catalog = {
       "summary": "{count, plural, one {# browser} other {# browsers}} · {online} online"
     },
     "computer": {
-      "title": "Your computer",
+      "title": "Your devices",
       "thisComputer": "This computer",
       "thisComputerDescription": "Let sessions use your files and terminal.",
       "connected": "Connected",
@@ -9924,6 +10043,9 @@ const catalog = {
       "desktopDescription": "Kortix as an app on your computer.",
       "desktopRunning": "You are using it.",
       "download": "Download",
+      "phone": "Phone app",
+      "phoneDescription": "Kortix on iPhone, iPad and Android.",
+      "getPhoneApp": "Get the app",
       "manageLabel": "Manage this computer",
       "connectLabel": "Connect this computer"
     },
@@ -10355,7 +10477,13 @@ const catalog = {
     "title": "Use your Claude subscription",
     "description": "Claude models run through Claude Code on your own Claude Pro or Max plan. Only your sessions use your plan.",
     "starting": "Opening Claude…",
-    "approveDescription": "Sign in with the Claude account that has your plan, approve the request, and copy the code Claude shows you.",
+    "stepApproveTitle": "Approve on claude.com",
+    "stepApproveDescription": "Sign in with the Claude account that has your Pro or Max plan, then select Authorize.",
+    "stepCopyTitle": "Copy the code claude.com shows",
+    "stepCopyDescription": "claude.com shows the code after you select Authorize.",
+    "stepPasteTitle": "Paste the code here",
+    "stepPasteDescription": "Claude connects only after you paste the code. The code works for 10 minutes.",
+    "codePlaceholder": "Paste the code",
     "codeLabel": "Code from claude.com",
     "connect": "Connect Claude",
     "connecting": "Connecting…",
@@ -10367,6 +10495,11 @@ const catalog = {
     "codeError": "Could not connect Claude with that code. Sign in again and paste the new code.",
     "connectClaude": "Connect Claude",
     "reconnectClaude": "Reconnect Claude"
+  },
+  "chatgptDeviceCode": {
+    "title": "First, allow device codes in ChatGPT",
+    "description": "ChatGPT refuses this code until device code sign-in is on. In ChatGPT, open Settings → Security and login and turn on “Enable device code sign-in for Codex”. You do this once.",
+    "openSettings": "Open ChatGPT settings"
   },
   "contextReset": {
     "pill": "Fresh context · full history kept",
@@ -10539,6 +10672,7 @@ const catalog = {
         "help": "Help",
         "plan": "Plan",
         "usage": "Usage",
+        "legal": "Legal",
         "agents": "Agents",
         "connectors": "Connectors",
         "skills": "Skills",
@@ -11276,6 +11410,17 @@ const catalog = {
   "configureComposer": {
     "title": "New chat",
     "description": "Edit the request, then send it. Nothing is sent or changed until you press Send."
+  },
+  "agentPrimary": {
+    "primaryTitle": "In the sidebar",
+    "primaryHint": "Shown in everyone’s sidebar and composer. People talk to these.",
+    "primaryTooMany": "{count} agents in the sidebar. It works best with 7 or fewer.",
+    "otherTitle": "Other agents",
+    "otherHint": "Not in the sidebar. They work the same way: people, triggers, channels and other agents start them. Search the composer to start one.",
+    "showInSidebar": "Show in sidebar",
+    "showInSidebarHelp": "Puts it in everyone’s sidebar and composer. People, triggers, channels and other agents can start it either way.",
+    "shown": "Shown",
+    "notShown": "Not shown"
   }
 };
 

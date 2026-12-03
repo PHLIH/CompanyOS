@@ -11,6 +11,9 @@ let agentAllowsRepository = false;
 let launcherMayRead = false;
 let launcherAsked: unknown[] | undefined;
 
+// The account's EU data boundary (accounts/data-boundary-core.ts): none; the real read would hit the mocked db.
+const boundaryCore = await import('../../accounts/data-boundary-core');
+mock.module('../../accounts/data-boundary-core', () => ({ ...boundaryCore, accountDataBoundary: async () => null, projectDataBoundary: async () => null }));
 mock.module('../../billing/services/billing-gate', () => ({ checkBillingAdmission: async () => billing }));
 mock.module('../../billing/services/entitlements', () => ({ accountMayUseManagedModels: async () => mayUseManagedModels }));
 mock.module('../../shared/audit', () => ({ recordAuditEvent: async () => {} }));

@@ -38,6 +38,7 @@ import { WORKSPACE_CLOSE_REASON, WORKSPACE_CLOSE_REASON_SUBSCRIPTION } from './d
 import { db, withDbTransaction } from '../shared/db';
 import { isUniqueViolation } from '../shared/postgres-errors';
 import { cancelDeletionRequest } from '../billing/repositories/account-deletion';
+import { clearTriggerPauseExemptions } from '../accounts/automation-pause';
 import { asWorkspaceId, type WorkspaceAccountKey, type WorkspaceId } from './ids';
 import { accountIsPaying, getWorkspace, type WorkspaceRecord } from './store';
 
@@ -193,6 +194,8 @@ export async function closeWorkspace(input: { workspaceId: WorkspaceId; actorUse
         .update(accounts)
         .set({ automationsPausedAt: now, automationsPausedBy: input.actorUserId })
         .where(and(eq(accounts.accountId, record.accountId), isNull(accounts.automationsPausedAt)));
+      // A closed workspace runs nothing: no "Run just this one" survives the close.
+      await clearTriggerPauseExemptions({ accountId: record.accountId });
       return request!.id;
     });
   } catch (error) {

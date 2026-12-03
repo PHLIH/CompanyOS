@@ -26,7 +26,7 @@ const modSymbol = isMac ? '⌘' : 'Ctrl';
 /** Every rail control: Button size `icon-base` (`size-8`), `rounded-md`, with a ~17px glyph (`size-4.5`). */
 // `!`: Button's own `[&_svg:not([class*='size-'])]:size-4` is more specific and kept every
 // Phosphor glyph at its own size while Home (which carries a size class) took ours.
-const RAIL_CONTROL = 'shrink-0 rounded-md [&_svg]:size-4.5!';
+export const RAIL_CONTROL = 'shrink-0 rounded-md [&_svg]:size-4.5!';
 
 /**
  * The project's icon rail (desktop, flag `sidebar_rail`): fixed at the
@@ -244,7 +244,7 @@ export function ProjectRail({
  * One rail control: an `icon-base` button, or a link when `href` is set, with its
  * name in a hint on the right. Hover changes color only.
  */
-function RailButton({
+export function RailButton({
   label,
   ariaLabel,
   href,

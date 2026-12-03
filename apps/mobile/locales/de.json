@@ -953,7 +953,23 @@
     "every15Min": "Alle 15 Min",
     "everyHour": "Jede Stunde",
     "dailyAt9Am": "Täglich um 9 Uhr",
-    "weekdays9Am": "Wochentags 9 Uhr"
+    "weekdays9Am": "Wochentags 9 Uhr",
+    "pausedNotice": {
+      "title": "Trigger sind pausiert",
+      "bodyReminder": "Diese Erinnerung ist gespeichert, läuft aber erst, wenn die Trigger in diesem Workspace fortgesetzt werden.",
+      "bodyTrigger": "Dieser Trigger ist gespeichert, läuft aber erst, wenn die Trigger in diesem Workspace fortgesetzt werden.",
+      "bodyMany": "Diese Zeitpläne sind gespeichert, laufen aber erst, wenn die Trigger in diesem Workspace fortgesetzt werden.",
+      "resume": "Alle Trigger fortsetzen",
+      "runThisOne": "Nur diesen ausführen",
+      "runThese": "Nur diese ausführen",
+      "askOwner": "Ein Inhaber oder Admin kann sie fortsetzen.",
+      "askManager": "Alle, die diesen Workspace verwalten, können sie fortsetzen.",
+      "runningWhilePaused": "Läuft, während Trigger pausiert sind",
+      "confirmTitle": "Alle Trigger fortsetzen?",
+      "confirmDescription": "Für diesen Workspace pausierte Trigger laufen wieder. Einzeln pausierte Trigger bleiben pausiert. Ein während der Pause verpasster Zeitplan läuft einmal.",
+      "resumeFailed": "Trigger konnten nicht fortgesetzt werden. Versuche es erneut.",
+      "exemptFailed": "Konnte diesen nicht freigeben. Versuche es erneut."
+    }
   },
   "files": {
     "title": "Dateien",

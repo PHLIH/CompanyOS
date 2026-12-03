@@ -16,7 +16,7 @@
 
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { getChildSessionId, getToolInfo, kortixPlatformTool, parseKortixToolResult, parseWorkflowRun, partOutcome, sessionLogOpenCall, stripAnsi, toolKind, type ToolCallBlock } from '@kortix/sdk';
+import { getChildSessionId, getToolInfo, kortixPlatformTool, parseKortixToolResult, parseWorkflowRun, partOutcome, sessionLogOpenCall, pausedScheduledTriggers, stripAnsi, toolCallScheduledTriggers, toolKind, type ToolCallBlock } from '@kortix/sdk';
 import { Text } from '@/components/ui/text';
 import { hasPlatformCardBody, PlatformCardBody } from './tools/platform-card-body';
 import type { PermissionRequest } from '@/lib/session/types';
@@ -46,6 +46,8 @@ import { getToolIconByName } from './shared/tool-icons';
 import { partError, partInput, partMetadata, partRawOutput, partStatus } from '@/lib/session/tool-part-accessors';
 import { ToolError } from './tool-error';
 import { ToolRegistry } from './shared/registry';
+import { ConnectorHandoffContext } from './shared/connector-handoff-context';
+import { SchedulingPauseRow } from './tools/scheduling-pause-row';
 export type PermissionReply = 'once' | 'always' | 'reject';
 
 // ─── Permission prompt ───────────────────────────────────────────────────────
@@ -283,9 +285,34 @@ function ToolPartRendererImpl({
   );
 }
 
+/**
+ * The paused-scheduling notice under a call that armed a schedule while the
+ * workspace pauses its triggers (`SchedulingPauseRow`). It sits under every
+ * row shape: the platform card (`kortix_schedules`), a registered renderer and
+ * the bash row (`kortix loop`, `kortix triggers add`). Detection reads the
+ * call's result, never the prompt.
+ */
+function SchedulingPauseNotices({ call }: { call: ToolCallBlock }) {
+  const projectId = React.useContext(ConnectorHandoffContext)?.projectId ?? null;
+  const triggers = useMemo(() => toolCallScheduledTriggers(call), [call]);
+  // Only a call that reported a row held by a pause mounts the row (and reads anything).
+  if (!projectId || pausedScheduledTriggers(triggers).length === 0) return null;
+  return (
+    <View style={{ marginTop: webSpace(2) }}>
+      <SchedulingPauseRow projectId={projectId} triggers={triggers} />
+    </View>
+  );
+}
+
 /** A block that is not a tool call (a harness block a host mistyped) renders nothing: the row must never throw. */
 function ToolPartRendererGuard(props: ToolPartRendererProps) {
-  return props.call?.type === 'tool_call' ? <ToolPartRendererImpl {...props} /> : null;
+  if (props.call?.type !== 'tool_call') return null;
+  return (
+    <>
+      <ToolPartRendererImpl {...props} />
+      <SchedulingPauseNotices call={props.call} />
+    </>
+  );
 }
 
 /** Default shallow compare: calls are replaced, not mutated, when they change. */

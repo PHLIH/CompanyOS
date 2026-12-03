@@ -9,7 +9,10 @@ import { db } from '../shared/db';
 import { accountMemberRow } from '../iam/membership-read';
 import { clearAccountSecretCooldown, encryptAccountSecret, memberMayReadProject, probeAccountSecret, secretUsableInProject } from '../secrets/account-resource';
 import { ACCOUNT_ACTIONS, actorOf, authorize, PROJECT_ACTIONS } from '../iam';
-import { resolveCatalogUpstream } from '../llm-gateway/models/provider-registry';
+import { personRequestUserId } from '../middleware/actor';
+import { analyticsSource } from '../middleware/analytics-source';
+import { captureProductEvent } from '../shared/product-analytics';
+import { analyticsProviderId, resolveCatalogUpstream } from '../llm-gateway/models/provider-registry';
 import { type KeyVerification, verifyAndRecordAccountKey } from '../llm-gateway/provider-verify';
 import { customProviderSecretName, readCustomProviders } from '../llm-gateway/custom-providers';
 import { isAwsRegion } from '../llm-gateway/resolution/aws-region';
@@ -286,6 +289,25 @@ export function registerSecretResourceRoutes() {
       void seedProjectDefaultModelOnConnect({
         projectId: resource.projectId, accountId, userId, secretName: resource.name,
         ...(verification ? { keyCheck: verification.status } : {}),
+      });
+    }
+    // The Models dialog saves every provider key here, so this is the
+    // activation funnel's "provider connected" step for keys. Bedrock's region
+    // row is not a key. The key's id makes the event uuid, so a backfill of
+    // older keys never counts one twice.
+    const person = resource.name === BEDROCK_REGION_NAME ? null : personRequestUserId(c, await actorOf(c, accountId));
+    if (person) {
+      captureProductEvent({
+        userId: person,
+        accountId,
+        event: 'provider_configured',
+        dedupeKey: resource.secretId,
+        properties: {
+          ...(resource.projectId ? { project_id: resource.projectId } : {}),
+          provider: analyticsProviderId(body.provider_id),
+          method: 'api_key',
+          source: analyticsSource(c),
+        },
       });
     }
     return c.json(await view(withVerification(resource, verification), userId), 201);

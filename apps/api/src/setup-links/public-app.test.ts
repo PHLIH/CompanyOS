@@ -39,7 +39,8 @@ mock.module('../shared/db', () => ({
   db: {
     select: () => ({
       from: (table: unknown) => ({
-        where: () => ({
+        // Awaited directly: the env budget read (secret-env-budget.ts); no other secret is stored.
+        where: () => Object.assign(Promise.resolve([]), {
           limit: () => {
             const rows =
             table === projectSessions

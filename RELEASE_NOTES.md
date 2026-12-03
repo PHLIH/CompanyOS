@@ -1,43 +1,29 @@
-Mentions in chat, channel failure alerts and a node-tar security update
+Amazon Ergo replaces Kimi, EU data boundary, and primary agents
 
 ### New
 
-- **Mention anything in chat.** Type `@` or `+` in the composer to mention files, agents, connectors and more. The composer controls are cleaner, and badges have no border.
-- **Voice dictation gets the whole composer row.** A live glow shows that Kortix hears you. On mobile, a failed dictation keeps its recording, so Retry works.
-- **Simpler agent questions.** An agent's question is a short card, and you can answer or ask back in the chat, on web and on mobile.
-- **Channel failures reach the people who can fix them.** When a Slack, email or bot message fails to deliver, the workspace's managers get a notification, and another when the channel recovers.
-- **Slack replies read like Slack.** Agent replies render as Block Kit instead of a wall of text. Agents can page through Slack history and limit it to a time range.
-- **The session that opened a change request hears when it merges.**
-- **Apps in the Artifacts gallery.** Apps are listed as an App-type artifact.
-- **Service-account credentials in project secrets.** Create them directly where the secrets live.
-- **Allowlist agents on a shared connector account** from the CLI. The connector's agent list shows only the agents that account allows.
-- **New workspaces from the setup guide live in a Kortix-hosted repository.**
-- **Instance admins from the admin page.** An admin can make any user an instance admin, including users who sign in with SSO.
-- **Customize "ask in chat" actions** open in a prompt you can edit before you send.
+- **Amazon Ergo replaces Kimi K3.1 Pro.** When Kimi K3.1 Pro leaves the Kortix-managed lineup, a workspace default, an agent model or a session that picked it moves to Amazon Ergo by itself. The abliterated Kimi moves to the abliterated DeepSeek for workspaces that have it.
+- **EU data boundary.** An owner can turn on an EU data boundary for a workspace. It refuses every feature that would process data outside the EU and warns at model setup, since where a model's data goes depends on the provider. `kortix accounts data-boundary` takes `--workspace` like other commands.
+- **DPA signing on a Documenso link.** The Data Processing Addendum is signed through a Documenso link from Settings › Legal.
+- **Per-agent 2FA authenticator (behind a flag).** Each agent gets its own 2FA key ring, never a shared one.
+- **Primary agents.** `primary: true` is the only difference between agents. Primary agents sit up front; the rest run in the background. A new agent rail (flag `agent_rail`) gives the project and each primary agent its own sidebar.
+- **Apps and extensions in one place.** One Apps and extensions surface for every download, and one Apps library row in the sidebar for Apps and artifacts.
+- **Command palette.** The palette is organized around commands, with nested sub-palettes.
+- **Triggers.** A reminder set while triggers are paused shows how to run it. Trigger sessions can start the agents named in their subagents list. Roles and agents can hold `project.config.automerge`.
 
 ### Improved
 
-- **Security: archive handling.** Kortix now uses node-tar 8, which closes 18 advisories published on 1–2 December (symlink escapes and forged archive headers). It covers App deploys, the CLI and the sandbox daemon. `ws`, `minimatch`, `terser` and `fast-xml-parser` also move to patched versions.
-- **An open App has the same title bar as the file viewer.**
-- **Tooltips** open after 80 ms, and the tooltip next to an open one opens at once.
-- **The working run of steps stays open while it works,** so you see the agent work.
-- **Running-computer charges** explain what they are for.
-- **My Kortix** forks artifacts that a chat made, and stops loops of page QA.
-- **Kimi is never the default model.** It runs only when someone picks it, and a failed request never falls back to it.
+- An agent run folds under one "Worked for" line, on web and mobile.
+- Artifact pages keep their loaded pages across navigation.
+- The ChatGPT sign-in step says to turn on device code sign-in for Codex first. Claude asks for its code at sign-in.
+- Eval task metadata loads in one batch.
+- The white-label page states only terms the agreement backs.
 
 ### Fixed
 
-- **Sandboxes recover by themselves.** A box that agent tool commands starve recovers in place. A restart, or a stop of a dead daemon, cold-boots instead of resuming the stall. The reaper repairs a silent daemon at once, not after a 6-hour cached check.
-- **A program agent runs in a workspace with no model.**
-- **Triggers check shared capacity before they fire.**
-- **A change request merges** even when `main` moved during the merge.
-- **Config commits follow the workspace policy.**
-- **Abandoned OAuth connector accounts are revoked.** A refused MCP sign-in names the API-token way in.
-- **The connector catalog honors connector authorization,** and onboarding shares the connector selection before setup.
-- **`kortix ship`** reports a host mismatch, not a deleted workspace.
-- **The gateway** no longer cuts long upstream requests on an implicit idle timeout.
-- **Shared session history** stays complete after a gap in the stream.
-- **My Kortix inbox mail** follows its binding, and a moved schedule replaces the old one. Send rules hold every send, and a yes covers its change request.
-- **Navigation lives in one sidebar.** The icon rail beside it is removed.
-- **Android:** a rejected Google sign-in reports Google, not "other".
-- **The annotation toolbar** stays out of production builds.
+- A secret value that no environment variable can carry (a NUL byte, or more than 128 KiB) is refused at write and never takes a sandbox down.
+- A large `kortix.yaml` no longer stalls the API.
+- Dictation reaches the server again on the latest mobile app.
+- Self-hosted config archives use the project snapshot store instead of Supabase Storage.
+- Repair credentials are released when a rotation fails.
+- Security: patched scanner and daemon lockfiles, and Slack HTML is stripped from channel text.

@@ -1,7 +1,9 @@
 import { connectors, projectSecrets, projectSecretTombstones } from '@kortix/db';
 import type { Database } from '@kortix/db';
 import { and, desc, eq, gt, inArray, isNull, lt, ne, or } from 'drizzle-orm';
+import { withholdUndeliverableEnv } from '@kortix/api-contract/secret-env-value';
 import { isGatewayManagedEnv } from '../llm-gateway/sandbox-credentials';
+import { logger } from '../lib/logger';
 import {
   type SecretConsumer,
   type SecretEgressPolicy,
@@ -587,13 +589,27 @@ export async function listProjectSecretsSnapshotForUser(
     },
   });
 
+  // A value the sandbox environment cannot carry (a NUL byte, over the
+  // per-variable limit, past the total budget) makes every spawn in the box
+  // fail, not only the process that reads it. Withhold it and deliver the
+  // rest. The log names the variable, never the value.
+  const withheld = withholdUndeliverableEnv(env);
+  if (withheld.length > 0) {
+    logger.warn('[secrets] withheld values the sandbox environment cannot carry', {
+      projectId,
+      sessionId: sessionId ?? null,
+      withheld: withheld.map(({ name, issue, bytes }) => ({ name, issue, bytes })),
+    });
+  }
+  const deliverable = withheld.length > 0 ? delivered.filter((row) => row.key in env) : delivered;
+
   const names = Object.keys(env).sort();
   // From `delivered`, never `selected`: a row whose value materialization
   // dropped must not be advertised. `secretNamesForSandbox` states the
   // invariant — a name appears IFF a value is emitted for it — and building
   // capabilities from the pre-delivery set is exactly how the box came to be
   // told it held a `GITHUB_TOKEN` that was never in its env.
-  const capabilities = buildSecretCapabilities(delivered, {
+  const capabilities = buildSecretCapabilities(deliverable, {
     grantEnv,
     sessionId: sessionId ?? null,
     unscopedGrantDeliversHandles: opts.unscopedGrantDeliversHandles,

@@ -259,6 +259,8 @@ export function AccountSecretResourcesPanel({ accountId, projectId, providerId, 
   const manageable = (secret: AccountSecretResource) =>
     secret.created_by === user?.id || actorRole === 'owner' || actorRole === 'admin';
   const authMessages = { expired: t('oauthExpired'), failed: tAccount('connectFailed', 'claudeConnectFailed') };
+  /** claude.com is open and the sign-in waits for the code the person pastes into the code step. */
+  const claudeAwaitingCode = claude && authorization.waiting && !authorization.finishing;
   const defaultLabel = () => {
     const name = labelOwnerName(user && { email: user.email, user_metadata: user.metadata });
     return oauth && name ? tAccount('defaultAccountLabel', 'claudeDefaultAccountLabel', { name }) : '';
@@ -481,10 +483,11 @@ export function AccountSecretResourcesPanel({ accountId, projectId, providerId, 
             </div>}
           </ModalBody>
           <ModalFooter><Button variant="secondary" disabled={save.isPending || authorization.finishing} onClick={closeCreate}>{t('cancel')}</Button>
-            <Button disabled={oauth ? authorization.waiting || !label.trim() : save.isPending || !value.trim() || (!rotating && !label.trim())}
+            {/* A Claude sign-in waits for the pasted code: the code step's own button finishes it, so no second "Waiting…" button. */}
+            {!claudeAwaitingCode && <Button disabled={oauth ? authorization.waiting || !label.trim() : save.isPending || !value.trim() || (!rotating && !label.trim())}
               onClick={() => oauth ? void connectOAuth() : save.mutate()}>
               {oauth ? authorization.finishing ? t('saving') : authorization.waiting ? t('oauthWaiting') : authorization.error ? common('retry') : t('connectAccount') : save.isPending ? t('saving') : t('saveKey')}
-            </Button></ModalFooter>
+            </Button>}</ModalFooter>
         </ModalContent>
       </Modal>
 
@@ -501,9 +504,9 @@ export function AccountSecretResourcesPanel({ accountId, projectId, providerId, 
                 : authorization.waiting && <div role="status" aria-label={t('oauthWaiting')}><Loading /></div>}
           </ModalBody>
           <ModalFooter><Button variant="secondary" disabled={authorization.finishing} onClick={closeReconnect}>{t('cancel')}</Button>
-            <Button disabled={authorization.waiting || !reconnecting} onClick={() => { if (reconnecting) void reconnectOAuth(reconnecting); }}>
+            {!claudeAwaitingCode && <Button disabled={authorization.waiting || !reconnecting} onClick={() => { if (reconnecting) void reconnectOAuth(reconnecting); }}>
               {authorization.finishing ? t('saving') : authorization.waiting ? t('oauthWaiting') : authorization.error ? common('retry') : t('reconnectAccount')}
-            </Button></ModalFooter>
+            </Button>}</ModalFooter>
         </ModalContent>
       </Modal>}
 
