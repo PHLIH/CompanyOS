@@ -411,6 +411,53 @@ system: no new reader of `kortix_permissions`, no feature behind the switch.
   tool beside the operation verbs: clients only learn tools from
   `tools/list`, so a removal breaks them silently.
 
+## Phase 12: the agent boundary (2026-12-03)
+
+Marko: "the Role … dictates whether agent can update himself or not but it
+also allows it to EDIT EVERYTHING … make all the edits towards agent configs
+API ENFORCED … define whether agent can UPDATE himself (& other agents if
+selected) … rn its pretty much like YOLO CLONE THE REPO & then edit."
+
+The model: an agent is a teammate. Its own config is its desk: it changes it
+freely. Another agent's config is a colleague's desk: a person approves each
+change, unless a person made it that agent's lead. Rules, grants and members
+stay a person's (governance always asks).
+
+- **One decision, three keys.** `decideAgentBoundary`
+  (`apps/api/src/iam/kortix-rules.ts`): its own config reads `@self`
+  (default Allow); another agent's reads `@agents.<name>`, then `@agents`
+  (default Ask). A workspace rule names the connector (`kortix.@agents`); a
+  rule in the agent's set or the connector's base rules does not. Read like a
+  tool rule: workspace rules, then the set, then the base rules. The
+  strictest over every target decides, and the strictest of the boundary and
+  the operation's own rules. Block answers `403 agent_boundary`.
+- **Which writes configure an agent**: `agents.config.set`,
+  `agents.scope.set`, `agent_directory.pause.set`, `secrets.grant`, and
+  creating, changing, moving or removing a trigger, kortix.yaml or runtime
+  (`projects/lib/agent-boundary-targets.ts`). Using an agent (fire, start a
+  session) is not configuring it. The gate and the `kortix` connector read
+  the same targets.
+- **Git cannot route around it.** A change-request merge by an agent reads
+  `agentsChangedByConfig` (`projects/change-request-policy.ts`): each
+  `agents.<name>` entry that changes, each agent whose `prompt_file` changed,
+  each agent a changed trigger runs. Not its own → `403 agent_boundary`; a
+  person merges the CR. A merge it cannot read counts as every agent. An
+  agent's push to the default branch lands unchecked, so it needs
+  `@agents` Allow (`git-proxy/index.ts`).
+- **UI**: the agent's Kortix page, above the tool rules: "Configure itself",
+  "Configure other agents", one row per agent named, "Add an agent"
+  (`packages/ui/src/customize/connectors/detail/agent-boundary-rows.tsx`).
+  Saved with the agent's rule set.
+- **The `KORTIX_AGENT_RULES=0` switch turns it off** with the other rules.
+- **Proof**: flows WS-AUTH-22 (API: own 200, other 202 → approve → lands,
+  `@agents.sales` Allow 200, `@agents` Block 403, a person 200) and AGP-10
+  (secret grant to another agent 202 → approve; CR changing another agent
+  403, the owner merges). DB suite `integration-agent-boundary-http`.
+- **Not yet**: shared skills and folders are not per agent (a skill edit
+  is `project.skill.write`, not a boundary); per-resource grants for people;
+  the Role row on the agent page still sets the ceiling. All three belong to
+  the volume-first, file-level access work (`work/volume-first/`).
+
 ## Phase 2: agent rules on the Kortix API
 
 One rule engine and one hold system for every connector, `kortix`
