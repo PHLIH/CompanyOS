@@ -1,3 +1,4 @@
+import { assertGitHostingSourceDeletable } from '../../shared/git-hosting-dependency';
 import { eq, and, gt, lte, or, sql, asc } from 'drizzle-orm';
 import { accountDeletionRequests } from '@kortix/db';
 import { db } from '../../shared/db';
@@ -24,6 +25,7 @@ export async function createDeletionRequest(
   scheduledFor: string,
   reason?: string,
 ) {
+  await assertGitHostingSourceDeletable({ accountId });
   const [row] = await db
     .insert(accountDeletionRequests)
     .values({
