@@ -3,7 +3,7 @@
 import { isMyKortixAgentName, MY_KORTIX_DISPLAY_NAME } from '@kortix/shared';
 import { getProject, primaryAgents, type ProjectConfigSummary } from '@kortix/sdk';
 import { contract, qk, useProjectConfig } from '@kortix/sdk/react';
-import { GitPullRequestIcon, MagnifyingGlassIcon, PlusIcon } from '@phosphor-icons/react';
+import { ChatsCircleIcon, MagnifyingGlassIcon, PlusIcon } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, type ReactNode } from 'react';
 
@@ -12,18 +12,20 @@ import { SidebarGlyph as PanelLeft } from '../../../icons/sidebar-toggle';
 import { AgentMark, agentDisplayName } from '../../../internal/components/agent-mark';
 import { useReviewNeedsYouCount } from '../../../internal/hooks/use-review-session-summary';
 import { useOpenNewAgent } from '../../../internal/layout/project-capability-nav';
-import { useCapabilityAccess } from '../../../internal/layout/project-settings-nav';
-import { reviewHref } from '../../../internal/lib/capability-tab-routes';
+import { CustomizeGlyph, useCapabilityAccess } from '../../../internal/layout/project-settings-nav';
 import { PROJECT_ACTIONS } from '../../../internal/lib/project-actions';
 import { useProjectCan } from '../../../internal/lib/use-project-can';
+import { adminPath, uiRoutes } from '../../../lib/routes';
 import { cn } from '../../../lib/utils';
 import { Button } from '../../../primitives/button';
 import Hint from '../../../primitives/hint';
 import { Kbd, KbdGroup } from '../../../primitives/kbd';
+import { TooltipProvider } from '../../../primitives/tooltip';
 import { KortixLogo } from '../../../primitives/kortix-logo';
 import { useSidebar } from '../../../primitives/sidebar';
 import { useUiPathname } from '../../../providers/ui-provider';
 import { RailButton } from '../project-rail';
+import { PinnedRailItem, type PinnablePage } from '../rail-pins';
 import { PROJECT_PLACE, samePlace, type RailPlace } from './place';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
@@ -44,11 +46,14 @@ export function railAgents(config: Pick<ProjectConfigSummary, 'agents' | 'defaul
 }
 
 /**
- * The agent rail (`agent_rail`, desktop): the places of a project. Top: the
- * project (shared pages and Customize), then My Kortix and the primary agents,
- * then New agent. Bottom: Search, Review with its count, Help and the panel
- * toggle. A click picks the place the panel shows; an agent also opens its
- * new-session composer. Collapsed, a hover peeks the panel on that place.
+ * The agent rail (`agent_rail`, desktop), always on screen. Top: the
+ * workspace (its switcher menu), then My Kortix and
+ * the primary agents, then New agent. A click on an agent opens its new-session
+ * composer and shows its sidebar (its settings and its sessions). Middle: the
+ * shared pages, each a button of its own (Review with a dot when something
+ * waits, All sessions, Drive, Apps, Goals, Calendar), each behind its own flag
+ * and permission. Bottom: Search, Help, Customize (workspace settings) and the
+ * panel toggle. Collapsed, a hover on an agent or on Customize peeks the panel.
  */
 export function AgentRail({
   projectId,
@@ -56,16 +61,19 @@ export function AgentRail({
   onPick,
   onOpenSearch,
   help,
+  workspace,
   onPeek,
 }: {
   projectId: string;
   place: RailPlace;
-  /** A click: the panel shows `next`; an agent also opens its composer. */
+  /** A click on an agent: the panel shows it and its composer opens. */
   onPick: (next: RailPlace) => void;
   /** Collapsed panel: a hover shows the panel on this place. */
   onPeek: (next: RailPlace) => void;
   onOpenSearch?: () => void;
   help?: ReactNode;
+  /** The workspace switcher (apps/web passes `WorkspaceSwitcher`), drawn as its tile only. */
+  workspace?: ReactNode;
 }) {
   const t = useTranslations('sidebar');
   const tRail = useTranslations('sidebar.agentRail');
@@ -83,10 +91,16 @@ export function AgentRail({
   const projectName = project?.name ?? '';
 
   const access = useCapabilityAccess(projectId);
-  const reviewPage = access.settled && access.tabs.includes('review') ? reviewHref(projectId) : null;
   const reviewCount = useReviewNeedsYouCount(projectId);
   const openNewAgent = useOpenNewAgent();
   const canCreate = useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_AGENT_WRITE).allowed === true;
+  const customizeHref =
+    access.settled && access.tabs.length > 0
+      ? access.tabs.includes('agent')
+        ? adminPath(projectId, 'agents')
+        : adminPath(projectId)
+      : null;
+  const sessionsHref = uiRoutes().sessions(projectId);
 
   const hover = (next: RailPlace) =>
     collapsed
@@ -99,21 +113,46 @@ export function AgentRail({
         }
       : {};
 
+  const shared = (id: PinnablePage) => (
+    <PinnedRailItem
+      key={id}
+      projectId={projectId}
+      id={id}
+      render={(page, current) =>
+        id === 'review' && reviewCount > 0 ? (
+          <span className="relative flex">
+            <RailButton label={tRail('reviewCount', { count: reviewCount })} href={page.href} current={current}>
+              {page.icon}
+            </RailButton>
+            {/* Something waits on the person: a dot on the corner; the count is in the hint and the name. */}
+            <span aria-hidden className="bg-kortix-yellow ring-sidebar pointer-events-none absolute top-1 right-1 size-2 rounded-full ring-2" />
+          </span>
+        ) : (
+          <RailButton label={page.label} href={page.href} current={current}>
+            {page.icon}
+          </RailButton>
+        )
+      }
+    />
+  );
+
   return (
+    // Every rail name opens at once on hover: the rail is icons only, so the name is how a person reads it.
+    <TooltipProvider delayDuration={0} skipDelayDuration={0}>
     <nav aria-label={tRail('navigation')} className="flex h-full w-full flex-col items-center gap-1 py-2">
       {/* The desktop app's window controls sit in the top-left band (0 on the web): the rail starts below it. */}
       <div aria-hidden className="h-(--kx-titlebar-inset) shrink-0" />
-      <PlaceButton
-        label={projectName ? tRail('projectHint', { name: projectName }) : tRail('project')}
-        current={samePlace(place, PROJECT_PLACE)}
-        onClick={() => onPick(PROJECT_PLACE)}
-        {...hover(PROJECT_PLACE)}
-      >
-        <span className="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-md text-xs font-medium">
-          {(projectName.trim()[0] ?? '·').toUpperCase()}
-        </span>
-      </PlaceButton>
-      <div aria-hidden className="bg-sidebar-border my-1 h-px w-6 shrink-0" />
+      {/* First, the workspace: the switcher's own menu, its tile only (`data-collapsible=icon` hides the name). */}
+      {workspace ? (
+        <>
+          <Hint side="right" alignOffset={0} label={projectName}>
+            <div data-collapsible="icon" className="group flex w-9 shrink-0 justify-center [&_[data-sidebar=menu-button]]:size-9 [&_[data-sidebar=menu-button]]:justify-center">
+              {workspace}
+            </div>
+          </Hint>
+          <div aria-hidden className="bg-sidebar-border my-1 h-px w-6 shrink-0" />
+        </>
+      ) : null}
       {agents.map((agent) => {
         const next: RailPlace = { kind: 'agent', name: agent.name };
         const mine = isMyKortixAgentName(agent.name);
@@ -142,6 +181,15 @@ export function AgentRail({
         </RailButton>
       ) : null}
 
+      <div aria-hidden className="bg-sidebar-border my-1 h-px w-6 shrink-0" />
+      {shared('review')}
+      {sessionsHref ? (
+        <RailButton label={tRail('allSessions')} href={sessionsHref} current={pathname === sessionsHref}>
+          <ChatsCircleIcon />
+        </RailButton>
+      ) : null}
+      {SHARED_PAGES.map(shared)}
+
       <div className="mt-auto flex flex-col items-center gap-1">
         {onOpenSearch ? (
           <RailButton
@@ -160,23 +208,18 @@ export function AgentRail({
             <MagnifyingGlassIcon />
           </RailButton>
         ) : null}
-        {reviewPage ? (
-          <span className="relative flex">
-            <RailButton
-              label={reviewCount > 0 ? tRail('reviewCount', { count: reviewCount }) : t('spaces.review')}
-              href={reviewPage}
-              current={!!pathname?.startsWith(reviewPage.split('?')[0]!)}
-            >
-              <GitPullRequestIcon />
-            </RailButton>
-            {/* Something waits on the person: a dot on the corner; the count is in the hint and the name. */}
-            {reviewCount > 0 ? (
-              <span aria-hidden className="bg-kortix-yellow ring-sidebar pointer-events-none absolute top-1 right-1 size-2 rounded-full ring-2" />
-            ) : null}
-          </span>
-        ) : null}
         {/* The help menu brings its own trigger: sized here to match the rail. */}
         {help ? <div className="[&_button]:size-8 [&_button]:rounded-md [&_svg]:size-4.5!">{help}</div> : null}
+        {customizeHref ? (
+          <RailButton
+            label={t('customize')}
+            href={customizeHref}
+            current={place.kind === 'project'}
+            {...hover(PROJECT_PLACE)}
+          >
+            <CustomizeGlyph />
+          </RailButton>
+        ) : null}
         <RailButton
           label={
             <span className="flex items-center gap-1.5">
@@ -194,8 +237,12 @@ export function AgentRail({
         </RailButton>
       </div>
     </nav>
+    </TooltipProvider>
   );
 }
+
+/** The shared pages after Review and All sessions, in rail order. */
+const SHARED_PAGES: readonly PinnablePage[] = ['files', 'apps', 'goals', 'calendar'];
 
 /**
  * One place on the rail: its tile on a `size-9` button, its name in a hint on

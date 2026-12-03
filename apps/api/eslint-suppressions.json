@@ -1103,11 +1103,6 @@
       "count": 3
     }
   },
-  "src/llm-gateway/budgets.ts": {
-    "kortix-api/replica-local": {
-      "count": 1
-    }
-  },
   "src/llm-gateway/credentials/codex.ts": {
     "kortix-api/projects-surface": {
       "count": 1
@@ -1540,7 +1535,7 @@
   },
   "src/projects/lib/compile-agent-config.ts": {
     "kortix-api/git-config-read": {
-      "count": 4
+      "count": 3
     }
   },
   "src/projects/lib/connector-approval-decision.ts": {
@@ -1696,7 +1691,7 @@
   },
   "src/projects/lib/trigger-scheduler.ts": {
     "no-console": {
-      "count": 8
+      "count": 6
     }
   },
   "src/projects/lib/turn-start-convergence.ts": {

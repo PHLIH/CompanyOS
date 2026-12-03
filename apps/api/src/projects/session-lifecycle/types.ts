@@ -15,6 +15,7 @@ export type SessionInvocationSource =
   | 'telegram'
   | 'teams'
   | 'discord'
+  | 'phone'
   | 'trigger:webhook'
   | 'trigger:cron'
   | 'trigger:manual'
@@ -23,6 +24,8 @@ export type SessionInvocationSource =
   | 'trigger:app'
   | 'trigger:reminder'
   | 'trigger:change_request'
+  /** A trigger fired by an event of the workspace event log (`on: { event }`, projects/events/dispatch.ts). */
+  | 'trigger:log'
   | 'system:sandbox-build-fix'
   | 'system:approval-resume'
   | 'system:secret-submitted'

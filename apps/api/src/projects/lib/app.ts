@@ -80,6 +80,8 @@ export const TriggerFireResultSchema = z
     deduped: z.boolean(),
     /** The run this fire wrote to the trigger's history (KRTX-1743). */
     run_id: z.string().nullable().optional(),
+    /** The workspace event the fire is (`webhook.received`, `trigger.fired_manually`). */
+    event_id: z.string().nullable().optional(),
   })
   .openapi('TriggerFireResult');
 

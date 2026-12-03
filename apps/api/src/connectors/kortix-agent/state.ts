@@ -31,7 +31,7 @@ export interface AccountState<D = Record<string, unknown>> {
 export class InvalidAccountToken extends Error {}
 
 /** An account's state never grows past this many bytes of JSON. */
-export const ACCOUNT_STATE_MAX_BYTES = 1024 * 1024;
+export const ACCOUNT_STATE_MAX_BYTES = 4 * 1024 * 1024;
 
 export function encodeAccountState(state: AccountState): string {
   const { projectId, ...rest } = state;
@@ -49,7 +49,10 @@ export function decodeAccountState(token: string, service: KortixAgentService): 
   } catch {
     throw new InvalidAccountToken('the account credential could not be read');
   }
-  if (parsed.service !== service) throw new InvalidAccountToken(`this credential belongs to the ${parsed.service} connector`);
+  // A state minted before a rename names the service's earlier name (the Vault was `authenticator`).
+  const stored = (parsed.service as string) === 'authenticator' ? 'vault' : parsed.service;
+  if (stored !== service) throw new InvalidAccountToken(`this credential belongs to the ${parsed.service} connector`);
+  parsed.service = stored;
   if (!isUuid(parsed.connectorId ?? '') || !isUuid(parsed.connectionId ?? '')) throw new InvalidAccountToken('the account credential names no account');
   return { projectId, ...parsed, data: parsed.data ?? {} };
 }

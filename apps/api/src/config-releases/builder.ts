@@ -587,6 +587,27 @@ async function agentRelease(
   };
 }
 
+/**
+ * Every file the release builder lists for an agent of `project` at `commit`:
+ * the `repo-agent` file list (`folders` scope) of the compiled set of every
+ * agent, without the paths the whole-tree release leaves out. The config
+ * import keeps these files on the config volume (Config Volume Plan P3.2,
+ * class `closure`), so a release built from the volume (P3.6) finds them.
+ * `mirror` holds `commit`. Throws `ConfigArchiveTooLargeError` past the
+ * builder's bounds, and the compile's error when the set does not compile.
+ */
+export async function agentReleaseClosure(project: GitBackedProject, mirror: string, commit: string): Promise<string[]> {
+  const governance = await compileGovernance(project, commit, 'project');
+  const listed = await treeJobs.run(project.projectId, 'agentFiles', {
+    mirror,
+    manifestPath: project.manifestPath,
+    commit,
+    input: agentFileInput(governance, 'repo-agent:*', project.manifestPath),
+  });
+  if (!('files' in listed)) throw new Error(`The release files of commit ${commit} could not be listed: ${listed.reason}`);
+  return listed.files;
+}
+
 /** What `agentReleaseFiles` starts from for a one-agent variant: what its compiled set names. */
 function agentFileInput(compiledGovernance: string | null, variant: ConfigReleaseVariant, manifestPath: string): AgentFileListInput {
   const compiled = JSON.parse(compiledGovernance ?? '{}') as Partial<CompiledAgentSet>;

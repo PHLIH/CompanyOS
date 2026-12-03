@@ -200,3 +200,7 @@ dc8478ad61138aa32e53265ee8b9873e1b99f4bf:infra/terraform/environments/prod-eu-ce
 0fe7004f35eb6439f05219c5a7254abc8536a6c5:apps/api/src/connectors/kortix-agent/server.test.ts:generic-api-key:202
 0fe7004f35eb6439f05219c5a7254abc8536a6c5:apps/api/src/connectors/kortix-agent/server.test.ts:generic-api-key:210
 0fe7004f35eb6439f05219c5a7254abc8536a6c5:apps/api/src/connectors/kortix-agent/server.test.ts:generic-api-key:262
+# Kortix Vault connector tests (#13514): synthetic authenticator seeds in test calls, not credentials.
+cd0615ef8c8e28bdb40f25c7baa7a5afff8186a0:apps/api/src/connectors/kortix-agent/server.test.ts:generic-api-key:289
+cd0615ef8c8e28bdb40f25c7baa7a5afff8186a0:apps/api/src/connectors/kortix-agent/server.test.ts:generic-api-key:464
+cd0615ef8c8e28bdb40f25c7baa7a5afff8186a0:apps/api/src/connectors/kortix-agent/server.test.ts:generic-api-key:522

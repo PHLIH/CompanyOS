@@ -13,6 +13,7 @@ export function bindAccounts() {
       create: P.createAccountSecretResource,
       rotate: P.rotateAccountSecretResource,
       retry: P.retryAccountSecretResource,
+      update: P.updateAccountSecretResource,
       verify: P.verifyAccountSecretResource,
       usage: P.refreshAccountSecretUsage,
       remove: P.deleteAccountSecretResource,

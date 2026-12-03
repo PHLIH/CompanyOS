@@ -160,6 +160,7 @@ A loop lives in the database; a manifest trigger follows the CR procedure.
 A scheduled run reaches only Drive folders added to its agent: load
 `kortix-drives` → scheduled runs. My Kortix uses its `kortix_schedules` tool,
 which creates automations paused until tested; never bypass it with shell writes.
+To wake on an event another session, App or tool emits: `kortix triggers add "…" --on log --event <type>` (`kortix-events`).
 </scheduling>
 
 <evals>

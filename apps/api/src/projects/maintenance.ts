@@ -14,7 +14,6 @@ import { sweepAppRetention } from '../apps/retention';
 import { sweepAppVolumes } from '../apps/volumes';
 import { reclaimAppSiteBlobs } from '../apps/static-site';
 import { type GitBackedProject, deleteRemoteSessionBranch } from './git';
-import { purgeExpiredMonitorEvents } from './lib/monitor-ingest';
 import { retireMonitorBoxes } from './lib/monitor-retire';
 import { purgeFiredAppRuns } from './lib/app-runs';
 import { SESSION_DELETE_ROWS_DAYS } from './session-log-purge';
@@ -539,11 +538,11 @@ function runMaintenanceSweeps() {
       console.warn('[project-maintenance] monitor-box retirement failed:', err instanceof Error ? err.message : err);
       return { retired: 0, errors: 1 };
     }),
-    // 30-day retention on the append-only App event log, and on fired
-    // one-off App runs (lib/app-runs.ts). The step reports the event count.
-    () => purgeFiredAppRuns().catch(() => 0).then(() => purgeExpiredMonitorEvents()).catch((err) => {
+    // 30-day retention on fired one-off App runs (lib/app-runs.ts). App
+    // events are workspace events now: the event log keeps them.
+    () => purgeFiredAppRuns().catch((err) => {
       console.warn(
-        '[project-maintenance] monitor-event retention failed:',
+        '[project-maintenance] App run retention failed:',
         err instanceof Error ? err.message : err,
       );
       return 0;

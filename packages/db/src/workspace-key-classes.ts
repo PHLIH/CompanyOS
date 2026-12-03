@@ -75,8 +75,6 @@ export const WORKSPACE_KEY_CLASSES = {
     'feedback',
     'chrome_connections',
     'free_credit_claims',
-    // Legal signing records retain the legacy account key until their migration.
-    'dpa_agreements',
     // Records that outlive the workspace.
     'workspace_name_backups',
     'retention_erasures',
@@ -181,6 +179,10 @@ export const WORKSPACE_KEY_CLASSES = {
     'eval_trials',
     // A goal's event log carries project_id only (dev, 2026-11-06).
     'project_goal_events',
+    // The workspace event log (2026-11-30) carries project_id only.
+    'workspace_event_usage',
+    'workspace_event_keys',
+    'workspace_events',
     // The legacy credential move's run record (2026-11-12).
     'legacy_credential_backfill',
     'artifact_comment_screenshot_objects',
@@ -195,9 +197,13 @@ export const WORKSPACE_KEY_CLASSES = {
     'chat_turn_streams',
     'chrome_attachments',
     'chrome_grants',
+    // A config volume's compiled config per version (Config Volume Plan P3.3, 2026-12-02).
+    'config_compiled',
     'config_release_failures',
     'config_release_heads',
     'config_releases',
+    // The paths each config volume version changed, with author and message (P3.3, 2026-12-02).
+    'config_version_paths',
     // A workspace's config volume (Config Volume Plan P3.1, 2026-12-02).
     'config_volumes',
     'connector_project_policies',

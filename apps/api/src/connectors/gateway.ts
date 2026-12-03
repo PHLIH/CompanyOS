@@ -21,6 +21,7 @@ import { COMPOSIO_UPSTREAM_UNAVAILABLE, executeComposio } from './composio';
 import { createdDraftId, toResendEmailArgs } from './email-resend-args';
 import {
   EMAIL_CHANNEL_CONNECTOR_SLUG,
+  PHONE_CHANNEL_CONNECTOR_SLUG,
   SLACK_CHANNEL_CONNECTOR_SLUG,
   channelCatalog,
   undeclaredChannelArg,
@@ -291,6 +292,12 @@ export interface GatewayDeps {
   ): Promise<EmailConnectorContext | null>;
   /** Resolve the email (Resend) credential for the install that owns this inbox. */
   resolveEmailCredentialForInbox?(projectId: string, inboxId: string): Promise<string | null>;
+  /**
+   * The bearer token a `kortix_phone` call carries: the project, the number's
+   * account (the selected one, else the project's default number) and the
+   * calling session, signed (channels/phone/actions.ts). Null: no number.
+   */
+  phoneActionToken?(projectId: string, connectionId: string | null, sessionId: string | null): Promise<string | null>;
   /** Private attachment staging/claim lifecycle for native email actions. */
   attachmentStore?: ConnectorAttachmentStore;
   /** Connector-scoped policies (relative patterns over the connector's tool paths). */
@@ -725,6 +732,7 @@ const CONTEXT_HINT =
 
 const SLACK_CHANNEL_ACTIONS = new Set(channelCatalog('slack').map((a) => a.path));
 const EMAIL_CHANNEL_ACTIONS = new Set(channelCatalog('email').map((a) => a.path));
+const PHONE_CHANNEL_ACTIONS = new Set(channelCatalog('phone').map((a) => a.path));
 
 async function resolveConnectorForCall(
   deps: GatewayDeps,
@@ -758,6 +766,14 @@ async function resolveConnectorForCall(
         slug: EMAIL_CHANNEL_CONNECTOR_SLUG,
         connector: channelConnector,
       };
+    }
+  }
+
+  // `phone` is the public alias of the reserved `kortix_phone`.
+  if (input.connectorSlug === 'phone' && PHONE_CHANNEL_ACTIONS.has(input.actionPath)) {
+    const channelConnector = await deps.loadConnectorBySlug(input.projectId, PHONE_CHANNEL_CONNECTOR_SLUG);
+    if (channelConnector?.enabled && channelConnector.provider === 'channel') {
+      return { slug: PHONE_CHANNEL_CONNECTOR_SLUG, connector: channelConnector };
     }
   }
 
@@ -913,6 +929,22 @@ async function resolveEmailExecutionContext(
       ? await deps.resolveEmailCredentialForInbox(input.projectId, context.inboxId)
       : null;
   return { args, secretOverride };
+}
+
+/**
+ * A `kortix_phone` call acts on one number: the session's (or the selected)
+ * account, else the project's default number. The action server reads the
+ * number and the session only from the signed token, never from the args.
+ */
+async function resolvePhoneExecutionContext(
+  deps: GatewayDeps,
+  input: CallInput,
+  connector: GatewayConnector,
+): Promise<{ args: Record<string, unknown>; secretOverride: string | null }> {
+  const args = { ...(input.args ?? {}) };
+  if (!deps.phoneActionToken) return { args, secretOverride: null };
+  const connectionId = typeof connector.connectionMetadata?.phone_number === 'string' ? (connector.connectionId ?? null) : null;
+  return { args, secretOverride: await deps.phoneActionToken(input.projectId, connectionId, input.sessionId ?? null) };
 }
 
 /** Run one connector call through the full gateway path. */
@@ -1074,7 +1106,10 @@ export async function handleCall(deps: GatewayDeps, input: CallInput): Promise<C
     return { status: 'denied', reason: 'data_boundary', message: boundaryRefusal };
   }
 
-  const emailExecution = await resolveEmailExecutionContext(deps, input, connector, resolved.slug);
+  const emailExecution =
+    connector.provider === 'channel' && connector.platform === 'phone'
+      ? await resolvePhoneExecutionContext(deps, input, connector)
+      : await resolveEmailExecutionContext(deps, input, connector, resolved.slug);
   let usable: Awaited<ReturnType<typeof connectorUsable>>;
   try {
     usable = await connectorUsable(deps, connector, input, emailExecution.secretOverride);

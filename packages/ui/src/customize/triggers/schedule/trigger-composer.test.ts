@@ -7,11 +7,15 @@ import type { App, ProjectTriggerEventApp, ProjectTriggerEventType } from '@kort
 
 import { defaultConfigDraft, oneLineDescription, schemaFields } from './event-trigger-copy';
 import { COMPOSER_KINDS } from './schedule-copy';
-import { draftFromTrigger } from './trigger-edit-logic';
+import { draftFromTrigger, triggerPatch } from './trigger-edit-logic';
 import type { ConditionRow } from './schedule-fields';
 import {
   type ComposerDraft,
   autoName,
+  globMatches,
+  logProblem,
+  logTriggerFields,
+  logVariables,
   connectionView,
   eventSendingApps,
   findDraftApp,
@@ -87,8 +91,9 @@ const gmailApp: ProjectTriggerEventApp = {
   new_connector_slug: 'gmail-events',
 };
 
+/** A schedule draft: the fixtures below were written against the schedule kind. */
 function draftOf(patch: Partial<ComposerDraft> = {}): ComposerDraft {
-  return { ...initialDraft({}), ...patch };
+  return { ...initialDraft({ kind: 'cron' }), ...patch };
 }
 
 describe('trigger composer: the summary sentence', () => {
@@ -630,8 +635,8 @@ describe('App event draft', () => {
 });
 
 describe('every source shows, always', () => {
-  test('the picker offers all five sources in one order', () => {
-    expect(COMPOSER_KINDS).toEqual(['cron', 'app', 'event', 'webhook', 'change_request']);
+  test('the picker offers all six sources in one order, any workspace event first', () => {
+    expect(COMPOSER_KINDS).toEqual(['log', 'cron', 'app', 'event', 'webhook', 'change_request']);
     // No source is hidden behind a flag or an App: an unusable one explains itself in its panel.
     expect(composer).not.toContain("kortixApps.length > 0 || draft.kind === 'app' ? (");
     expect(composer).toContain("tComposer('eventsOff')");
@@ -678,5 +683,90 @@ describe('Change request merged draft', () => {
     expect(draft.crBase).toBe('main');
     expect(draft.conditions.map((row) => row.path)).toEqual(['change_request.title']);
     expect(triggerFilter(draft)).toEqual({ 'change_request.title': { prefix: ['fix'] }, base: 'main' });
+  });
+});
+
+describe('trigger composer: any workspace event (type log)', () => {
+  const logDraft = (patch: Partial<ComposerDraft> = {}) => ({ ...initialDraft({}), ...patch });
+
+  test('a new trigger opens on the event kind, with nothing typed', () => {
+    const draft = initialDraft({});
+    expect(draft.kind).toBe('log');
+    expect([draft.logTypes, draft.logSubject, draft.logSource]).toEqual(['', '', '']);
+  });
+
+  test('the name and the summary follow the typed globs and the subject', () => {
+    expect(autoName(logDraft(), t)).toBe('');
+    expect(autoName(logDraft({ logTypes: 'lead.*, order.placed' }), t)).toBe('On lead.*, order.placed');
+    expect(summarize(logDraft(), null, 'sales', t)).toBe('Choose how this trigger starts.');
+    expect(summarize(logDraft({ logTypes: 'lead.*' }), null, 'sales', t)).toBe(
+      'When “lead.*” happens in this workspace, sales runs your instruction.',
+    );
+    expect(summarize(logDraft({ logTypes: 'lead.*', logSubject: 'lead-42' }), null, 'sales', t)).toBe(
+      'When “lead.*” happens for lead-42, sales runs your instruction.',
+    );
+  });
+
+  test('Create waits for a type, refuses what the API refuses, and accepts globs, source and subject', () => {
+    const when = (patch: Partial<ComposerDraft>) =>
+      validate(logDraft({ instruction: 'Go', ...patch }), { name: 'x', configFields: [], app: null }, t).filter((p) => p.block === 'when');
+    expect(when({}).map((p) => p.message)).toEqual(['Name at least one event type, such as lead.created or lead.*.']);
+    expect(when({ logTypes: 'lead created' }).map((p) => p.message)).toEqual([
+      '“lead created” is not an event type or a glob. Use letters, digits, *, and . _ : / @ -',
+    ]);
+    expect(when({ logTypes: 'lead.*', logSubject: 'a b' })).toHaveLength(1);
+    expect(when({ logTypes: Array.from({ length: 21 }, (_, i) => `t${i}.x`).join(',') })[0]!.message).toBe(
+      'List at most 20 event types.',
+    );
+    expect(when({ logTypes: 'lead.*, *.message.received', logSubject: 'lead-*', logSource: 'person:*' })).toEqual([]);
+    expect(logProblem({ logTypes: ' , ', logSubject: '', logSource: '' }, t)).not.toBeNull();
+  });
+
+  test('Create sends the globs as a list, and the subject and source only when set', () => {
+    expect(logTriggerFields(logDraft({ logTypes: ' lead.* ,order.placed, ' }))).toEqual({ events: ['lead.*', 'order.placed'] });
+    expect(logTriggerFields(logDraft({ logTypes: 'lead.*', logSubject: ' lead-1 ', logSource: 'app:crm' }))).toEqual({
+      events: ['lead.*'],
+      event_subject: 'lead-1',
+      event_source: 'app:crm',
+    });
+  });
+
+  test('a glob matches as the API matches: * is any characters, the rest is literal', () => {
+    expect(globMatches('lead.*', 'lead.created')).toBe(true);
+    expect(globMatches('lead.*', 'leadxcreated')).toBe(false);
+    expect(globMatches('*.message.received', 'slack.message.received')).toBe(true);
+    expect(globMatches('lead.created', 'lead.created.v2')).toBe(false);
+  });
+
+  test('the instruction offers the type, the subject and each data field of a recent event', () => {
+    expect(logVariables(null).map((v) => v.token)).toEqual(['{{ event.type }}', '{{ event.subject }}']);
+    const vars = logVariables({ type: 'lead.created', subject: 'lead-1', data: { name: 'Ada', score: 7, 'bad key': 1 } });
+    expect(vars.map((v) => [v.field, v.token, v.example])).toEqual([
+      ['type', '{{ event.type }}', 'lead.created'],
+      ['subject', '{{ event.subject }}', 'lead-1'],
+      ['data.name', '{{ event.data.name }}', 'Ada'],
+      ['data.score', '{{ event.data.score }}', '7'],
+    ]);
+  });
+
+  test('a saved event trigger round-trips through the edit draft, and Save sends only what changed', () => {
+    const saved = draftFromTrigger(
+      {
+        slug: 'on-lead', path: 'kortix.yaml#triggers.on-lead', name: 'On lead', type: 'log', agent: 'sales', model: null,
+        enabled: true, cron: null, run_at: null, timezone: 'UTC', secret_env: null, run: null, mode: null,
+        interval_seconds: null, expect_event_within_seconds: null, event: null,
+        log: { types: ['lead.*', 'order.placed'], source: null, subject: 'lead-*' },
+        prompt_template: 'Qualify {{ event.subject }}', session_mode: 'fresh', session_id: null, session_key: null,
+        filter: null, session_access: { mode: 'private', memberIds: [], groupIds: [] }, last_fired_at: null, webhook_url: null,
+      } as never,
+      { eventType: null, model: null },
+    );
+    expect([saved.kind, saved.logTypes, saved.logSubject, saved.logSource]).toEqual(['log', 'lead.*, order.placed', 'lead-*', '']);
+    expect(triggerPatch(saved, saved)).toEqual({});
+    expect(triggerPatch(saved, { ...saved, logTypes: 'lead.created', logSubject: '', logSource: 'app:crm' })).toEqual({
+      events: ['lead.created'],
+      event_subject: null,
+      event_source: 'app:crm',
+    });
   });
 });

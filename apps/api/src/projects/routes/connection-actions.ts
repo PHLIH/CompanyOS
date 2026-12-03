@@ -354,6 +354,19 @@ export function registerConnectionActionsRoutes(): void {
         if (
           operation !== 'default' &&
           connection.providerType === 'channel' &&
+          (connection.connectorConfig as Record<string, unknown> | null)?.platform === 'phone'
+        ) {
+          return c.json(
+            {
+              error: 'This account is a phone number. Manage it with /channels/phone/numbers.',
+              code: 'phone_number_account',
+            },
+            409,
+          );
+        }
+        if (
+          operation !== 'default' &&
+          connection.providerType === 'channel' &&
           (connection.connectorConfig as Record<string, unknown> | null)?.platform === 'email'
         ) {
           return c.json(

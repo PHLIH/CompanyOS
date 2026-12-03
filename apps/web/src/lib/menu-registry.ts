@@ -650,7 +650,7 @@ export const menuRegistry: MenuItemDef[] = [
     // 'connections' stays off this bag — it names `proj-connectors`.
     href: '/workspaces/{projectId}/admin/connectors?scope=channels',
     requiresProject: true,
-    keywords: 'channels channel slack teams discord email telegram inbox inbound messaging',
+    keywords: 'channels channel slack teams discord email telegram phone sms text call number inbox inbound messaging',
   },
   {
     id: 'proj-connectors-policies',

@@ -84,8 +84,10 @@ const SECRET_SEGMENTS = new Set([
   'seed',
   'mnemonic',
   // Joined forms: `recovery_codes`, `backupCodes` (two-factor recovery codes),
-  // `qr_image` (a two-factor setup QR code holds the key).
+  // `qr_image` (a two-factor setup QR code holds the key), `secure_note`
+  // (a password manager's note).
   'recoverycodes',
+  'securenote',
   'backupcodes',
   'qrimage',
   'refresh',

@@ -23,6 +23,7 @@ import type { ComposerDraft } from './trigger-composer-logic';
 import {
   APP_EVENT_NAME_PATH,
   initialDraft,
+  logTypeGlobs,
   runCapFromInput,
   targetInput,
   triggerFilter,
@@ -71,6 +72,9 @@ export function draftFromTrigger(
     kortixApp: trigger.type === 'app' ? (trigger.app ?? null) : null,
     appEvent: named ? (appEvent as string) : '',
     crBase: branch ?? '',
+    logTypes: trigger.type === 'log' ? (trigger.log?.types ?? []).join(', ') : '',
+    logSubject: trigger.type === 'log' ? (trigger.log?.subject ?? '') : '',
+    logSource: trigger.type === 'log' ? (trigger.log?.source ?? '') : '',
     thenKind: trigger.target?.app ? 'app' : 'agent',
     targetApp: trigger.target?.app ?? null,
     targetPath: trigger.target?.path ?? '/',
@@ -162,6 +166,14 @@ export function triggerPatch(
 
   if (draft.kind === 'app' && draft.kortixApp && draft.kortixApp !== saved.kortixApp) {
     out.app = draft.kortixApp;
+  }
+
+  if (draft.kind === 'log') {
+    const types = logTypeGlobs(draft);
+    if (!same(types, logTypeGlobs(saved))) out.events = types;
+    // An emptied subject or source sends null: any subject, any source.
+    if (draft.logSubject.trim() !== saved.logSubject.trim()) out.event_subject = draft.logSubject.trim() || null;
+    if (draft.logSource.trim() !== saved.logSource.trim()) out.event_source = draft.logSource.trim() || null;
   }
 
   if (draft.kind === 'webhook') {
