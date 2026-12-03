@@ -12185,7 +12185,7 @@ const catalog = {
   },
   "agentRole": {
     "title": "Kortix",
-    "description": "What {agent} may do in Kortix. Its role is the most it can reach; its rules decide what runs, what asks you first, and what is blocked.",
+    "description": "What {agent} may do in Kortix: what it may change, and the rules for each action.",
     "role": "Role",
     "roleHelp": "The most it can reach, as for a person. Default for agents: every action an agent may hold. Actions outside its role are locked in the rules below.",
     "roleHidden": "Visible to admins",

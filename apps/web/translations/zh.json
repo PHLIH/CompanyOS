@@ -29109,7 +29109,7 @@
   },
   "agentRole": {
     "title": "Kortix",
-    "description": "{agent} 在 Kortix 中可以做什么。角色是它能达到的上限；规则决定哪些直接运行、哪些先问你、哪些被阻止。",
+    "description": "{agent} 在 Kortix 中可以做什么：可以更改的内容，以及每个操作的规则。",
     "role": "角色",
     "roleHelp": "与人一样的上限。智能体默认：智能体可拥有的所有操作。角色之外的操作在下方规则中被锁定。",
     "roleHidden": "管理员可见",

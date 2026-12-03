@@ -4,14 +4,16 @@
  * The agent page's Kortix view: everything that decides what this agent may do
  * in Kortix, on one page.
  *
- *   Kortix API    on or off (`kortix_permissions`: `"*"` / none)
- *   Role          the most it can reach, like a person's role (the IAM ceiling)
- *   Rules         per topic and per action: Allow, Ask or Block, the agent's
- *                 own rule set on the `kortix` connector
+ *   Kortix API   on or off (`kortix_permissions`: `"*"` / none)
+ *   Can access   what it may change beyond its tools: itself, other agents,
+ *                pushing the main branch (the access model's relations,
+ *                apps/api/src/access/); anything else it asks a person for
+ *   Rules        per topic and per action: Allow, Ask or Block, the agent's
+ *                own rule set on the `kortix` connector
  *
- * An action outside the role is locked in the rules: no rule can let it
- * through. People-only actions always ask. The rules save with the agent
- * page's Save bar, together with the switch.
+ * Agents get no role. A role bound before shows as "Role (old)" until removed:
+ * it still caps the agent, so it stays visible. People-only actions always
+ * ask. The rules save with the agent page's Save bar, together with the switch.
  */
 
 import { getProjectDetail, getRolePermissions, listConnectors, listOperations, listRoles, type AgentGrantSetV2 } from '@kortix/sdk';

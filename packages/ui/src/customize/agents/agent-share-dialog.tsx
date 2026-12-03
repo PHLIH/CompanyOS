@@ -289,7 +289,7 @@ export function AgentShareDialog({
           <AgentEditors
             projectId={projectId}
             agentName={agentName}
-            agentLabel={agentName}
+            agentLabel={agentDisplayName(agentName, toArray(detailQuery.data?.config?.agents).find((a) => a.name === agentName)?.title)}
             members={(accessQuery.data?.members ?? []).map((m) => ({ id: m.user_id, label: m.name || m.email || m.user_id, email: m.email }))}
             agents={toArray(detailQuery.data?.config?.agents).map((a) => ({ name: a.name, label: agentDisplayName(a.name, a.title) }))}
           />

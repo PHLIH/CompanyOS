@@ -29109,7 +29109,7 @@
   },
   "agentRole": {
     "title": "Kortix",
-    "description": "Cosa può fare {agent} in Kortix. Il suo ruolo è il massimo che raggiunge; le sue regole decidono cosa gira, cosa ti chiede prima e cosa è bloccato.",
+    "description": "Cosa può fare {agent} in Kortix: cosa può cambiare e le regole di ogni azione.",
     "role": "Ruolo",
     "roleHelp": "Il massimo che raggiunge, come per una persona. Predefinito per agenti: ogni azione che un agente può avere. Le azioni fuori dal ruolo sono bloccate sotto.",
     "roleHidden": "Visibile agli amministratori",

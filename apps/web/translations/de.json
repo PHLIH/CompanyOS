@@ -29109,7 +29109,7 @@
   },
   "agentRole": {
     "title": "Kortix",
-    "description": "Was {agent} in Kortix darf. Seine Rolle ist das Maximum; seine Regeln entscheiden, was läuft, was dich zuerst fragt und was blockiert ist.",
+    "description": "Was {agent} in Kortix tun darf: was er ändern darf, und die Regeln für jede Aktion.",
     "role": "Rolle",
     "roleHelp": "Das Maximum, wie bei einer Person. Standard für Agenten: jede Aktion, die ein Agent haben kann. Aktionen außerhalb der Rolle sind in den Regeln unten gesperrt.",
     "roleHidden": "Für Admins sichtbar",

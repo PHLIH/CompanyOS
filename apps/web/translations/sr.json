@@ -29109,7 +29109,7 @@
   },
   "agentRole": {
     "title": "Kortix",
-    "description": "Шта {agent} сме у Kortix-у. Његова улога је максимум; његова правила одлучују шта ради, шта те прво пита, а шта је блокирано.",
+    "description": "Šta {agent} sme da radi u Kortixu: šta sme da menja i pravila za svaku radnju.",
     "role": "Улога",
     "roleHelp": "Максимум, као за особу. Подразумевано за агенте: свака радња коју агент може да има. Радње ван улоге су закључане у правилима испод.",
     "roleHidden": "Видљиво администраторима",
