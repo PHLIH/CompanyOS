@@ -2333,24 +2333,26 @@ flow(
   },
 );
 
-// CHN-PH2 — Telnyx's webhook trusts only events its account key signed.
+// CHN-PH2 — Telnyx's webhook ignores an event about a number or call this environment does not hold.
 flow(
   "CHN-PH2",
   { domain: "channels", routes: ["POST /v1/webhooks/phone/telnyx"] },
   async (ctx) => {
     const event = { data: { event_type: "message.received", payload: { id: "m1", from: { phone_number: "+14155550199" }, to: [{ phone_number: "+14155550100" }], text: "hi" } } };
-    await ctx.step("an unsigned event → 401, nothing stored", async () => {
+    // No number of this environment is +14155550100, so no account key applies: the event is ignored.
+    // The 401 refusals for held numbers are in apps/api/src/channels/phone/ownership.integration.test.ts.
+    await ctx.step("an unsigned event about a number this environment does not hold → 200 ignored", async () => {
       const r = await ctx.client.as(ctx.P.ANON).post("/v1/webhooks/phone/telnyx", event);
-      r.status(401);
+      r.status(200).body().has("$.ignored", true);
     });
-    await ctx.step("a forged signature → 401", async () => {
+    await ctx.step("the same event with a forged signature → 200 ignored", async () => {
       const r = await ctx.client.as(ctx.P.ANON).post("/v1/webhooks/phone/telnyx", event, {
         headers: {
           "telnyx-timestamp": String(Math.floor(Date.now() / 1000)),
           "telnyx-signature-ed25519": Buffer.alloc(64, 7).toString("base64"),
         },
       });
-      r.status(401);
+      r.status(200).body().has("$.ignored", true);
     });
   },
 );

@@ -64,6 +64,7 @@ import type { AppEnv } from '../../types';
 import { loadProjectAgents } from '../agents';
 import { assertProjectCapability, loadProjectForUser } from '../lib/access';
 import { AnyObject, projectsApp } from '../lib/app';
+import { rethrowDatabaseError } from '../../shared/database-errors';
 
 type LoadedProject = NonNullable<Awaited<ReturnType<typeof loadProjectForUser>>>;
 
@@ -109,6 +110,7 @@ export function registerChannelPhoneRoutes(): void {
           numbers: numbers.map((n) => ({ phone_number: n.phone_number, region: n.region, features: n.features })),
         });
       } catch (err) {
+        rethrowDatabaseError(err);
         return c.json(carrierError(err), 502);
       }
     },
@@ -226,6 +228,7 @@ export function registerChannelPhoneRoutes(): void {
         if (target.account.createdByKortix) await releaseTelnyxNumber(telnyx, target.account.numberId);
         else await detachTelnyxNumber(telnyx, target.account.numberId);
       } catch (err) {
+        rethrowDatabaseError(err);
         return c.json({ ...carrierError(err), error: `The carrier could not release ${target.account.phoneNumber}. Try again; the number stays until it is released.` }, 502);
       }
       await revokePhoneNumberAccount(target.account);
@@ -296,6 +299,7 @@ async function addPhoneNumber(c: Context<AppEnv>): Promise<{ response: Response 
       const webhookUrl = phoneWebhookUrl() ?? `${new URL(c.req.url).origin}/v1/webhooks/phone/telnyx`;
       telnyx = await provisionTelnyxAccount(ownKey, `kortix-${projectId.slice(0, 8)}`, webhookUrl);
     } catch (err) {
+      rethrowDatabaseError(err);
       return { response: c.json(carrierError(err), 502) };
     }
   } else {
@@ -338,6 +342,7 @@ async function addPhoneNumber(c: Context<AppEnv>): Promise<{ response: Response 
       numberId = (await orderTelnyxNumber(telnyx, { phoneNumber, reference: `kortix:${projectId}` })).id;
     }
   } catch (err) {
+    rethrowDatabaseError(err);
     return { response: c.json(carrierError(err), 502) };
   }
   const undo = async () => {
