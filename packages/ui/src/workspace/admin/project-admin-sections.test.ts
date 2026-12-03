@@ -85,7 +85,7 @@ describe('Workspace settings rail — the shared registry', () => {
       ['library', ['agents', 'models', 'connectors', 'secrets', 'skills', 'drives', 'apps', 'triggers', 'sandbox', 'git', 'repo']],
       ['evals', ['evals', 'eval-datasets', 'eval-tasks', 'eval-jobs']],
       ['people', ['members', 'groups', 'roles', 'identity', 'audit']],
-      ['billing', ['plan', 'usage']],
+      ['billing', ['plan', 'usage', 'legal']],
       ['advanced', ['feature-flags']],
       ['danger', ['danger-zone']],
       ['support', ['help']],

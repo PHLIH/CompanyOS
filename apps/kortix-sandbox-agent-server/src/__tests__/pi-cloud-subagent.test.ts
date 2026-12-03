@@ -894,7 +894,7 @@ describe('the router (front.ts) — routing', () => {
     expect(frontTaskName('!!!')).toBe('task')
   })
 
-  test('the roster: enabled, offered agents only; My Kortix and platform agents are left to the default line', () => {
+  test('the roster: enabled agents only (`hidden` restricts nothing); My Kortix and platform agents are left to the default line', () => {
     const detail = {
       config: {
         agents: [
@@ -907,7 +907,7 @@ describe('the router (front.ts) — routing', () => {
         ],
       },
     }
-    expect(frontAgentsFromDetail(detail)).toEqual([{ name: 'researcher', description: 'Finds facts' }, { name: 'bare' }])
+    expect(frontAgentsFromDetail(detail)).toEqual([{ name: 'researcher', description: 'Finds facts' }, { name: 'internal' }, { name: 'bare' }])
     expect(frontAgentsFromDetail({})).toBeNull()
     expect(frontAgentsFromDetail(null)).toBeNull()
   })

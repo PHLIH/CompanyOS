@@ -8,6 +8,7 @@
     "./access/access/principal-picker",
     "./access/access/workspace-role-dialog",
     "./access/iam/add-github-account-dialog",
+    "./access/iam/data-boundary-card",
     "./access/iam/managed-git-notice",
     "./access/iam/session-oversight-card",
     "./access/sharing-picker",

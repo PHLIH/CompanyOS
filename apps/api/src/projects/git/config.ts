@@ -13,6 +13,7 @@ import {
   isManifestSyntaxError,
   manifestCandidatePaths,
   parseManifestText,
+  parseYamlText,
   SKILLS_DIR,
   SPACE_HEADER_ITEMS,
   SPACE_TAB_TYPES,
@@ -23,7 +24,6 @@ import {
   validateManifest,
 } from '@kortix/manifest-schema';
 import { type LoadedAgents, extractAgents } from '../agents';
-import { parse as parseYaml } from 'yaml';
 import { listManagedSkills } from '../../skills/catalog';
 import { readManifest, runtimeManifest } from '../manifest-io';
 import { type FileManifestIssue, type ManifestHealth, manifestHealthOf, manifestHealthWithout } from '../lib/manifest-health';
@@ -75,7 +75,7 @@ function parseFrontmatter(raw: string | null): Record<string, string> {
   const end = raw.indexOf('\n---', 3);
   if (end === -1) return {};
   try {
-    const parsed: unknown = parseYaml(raw.slice(3, end));
+    const parsed: unknown = parseYamlText(raw.slice(3, end));
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       const meta: Record<string, string> = {};
       for (const [key, value] of Object.entries(parsed)) {
@@ -114,7 +114,7 @@ function frontmatterScalar(value: string): string {
   return trimmed;
 }
 
-type NativeAgentSummary = Omit<ProjectConfigSummary['agents'][number], 'source' | 'enabled'>;
+type NativeAgentSummary = Omit<ProjectConfigSummary['agents'][number], 'source' | 'enabled' | 'primary'>;
 
 export function resolveConfigAgents(
   nativeAgents: NativeAgentSummary[],
@@ -139,8 +139,8 @@ export function resolveConfigAgents(
           path: file ?? native?.path ?? spec.path,
           title: native?.title ?? null,
           description: native?.description ?? null,
-          mode: native?.mode ?? null,
-          ...(native?.hidden === true ? { hidden: true } : {}),
+          primary: spec.primary === true,
+          mode: spec.primary ? 'primary' : (native?.mode ?? null),
           model: native?.model ?? null,
           ...(native?.run ? { run: native.run } : {}),
           space: native?.space ?? null,
@@ -444,7 +444,6 @@ export async function loadRepoConfigSummary(
       title: text(block.title)?.trim() ?? null,
       description: text(block.description),
       mode: text(block.mode),
-      ...(block.hidden === true ? { hidden: true } : {}),
       model: text(block.model),
       run: text(block.run),
       space: text(block.space),

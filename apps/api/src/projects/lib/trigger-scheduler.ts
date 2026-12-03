@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { logger } from '../../lib/logger';
 import { db } from '../../shared/db';
 import { isLeader } from '../../shared/leader-election';
-import { claimDueScheduleSlots, claimTriggerExecutions, markTriggerExecutionDispatched, markTriggerExecutionFailed, markTriggerExecutionSkipped, markTriggerExecutionSucceeded, type TriggerExecutionRow } from '../trigger-execution-store';
+import { claimDueScheduleSlots, claimTriggerExecutions, triggerPauseExempt, markTriggerExecutionDispatched, markTriggerExecutionFailed, markTriggerExecutionSkipped, markTriggerExecutionSucceeded, type TriggerExecutionRow } from '../trigger-execution-store';
 import type { GitTriggerSpec } from '../triggers';
 import { drainMonitorEvents } from './monitor-observer';
 import { checkAppTriggerSilence } from './app-trigger-silence';
@@ -132,7 +132,10 @@ async function executeTriggerExecution(
     .where(eq(projectsView.projectId, row.projectId))
     .limit(1);
   // The project's own pause, then the account's Pause all triggers (KRTX-1721).
-  const paused = project && project.status === 'active' ? await automaticFirePauseReason(project) : null;
+  const paused =
+    project && project.status === 'active'
+      ? await automaticFirePauseReason(project, { exempt: () => triggerPauseExempt(row.projectId, row.slug) })
+      : null;
   if (!project || project.status !== 'active' || paused) {
     const reason = !project
       ? 'project not found'

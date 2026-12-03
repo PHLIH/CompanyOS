@@ -22,7 +22,8 @@ export const WORKSPACE_SETTINGS_GROUPS = [
   // shape: datasets hold tasks, a job runs an agent on a dataset's tasks.
   { id: 'evals', sections: ['evals', 'eval-datasets', 'eval-tasks', 'eval-jobs'] },
   { id: 'people', sections: ['members', 'groups', 'roles', 'identity', 'audit'] },
-  { id: 'billing', sections: ['plan', 'usage'] },
+  // Legal: the optional data processing addendum, signed on Documenso.
+  { id: 'billing', sections: ['plan', 'usage', 'legal'] },
   { id: 'advanced', sections: ['feature-flags'] },
   { id: 'danger', sections: ['danger-zone'] },
   // The rail draws Help in its footer, under the groups.
@@ -91,6 +92,7 @@ export const WORKSPACE_SETTINGS_LABELS: Readonly<Record<WorkspaceSettingsSection
   audit: 'Audit log',
   plan: 'Plan',
   usage: 'Usage',
+  legal: 'Legal',
   help: 'Help',
 };
 

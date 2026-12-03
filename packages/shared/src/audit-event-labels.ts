@@ -67,6 +67,8 @@ export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
   'member.offboarded': 'Offboarded a member',
   'iam.mfa_required.enable': 'Required MFA for the account',
   'iam.mfa_required.disable': 'Disabled MFA requirement',
+  'account.data_boundary.enable': 'Turned the EU data boundary on',
+  'account.data_boundary.disable': 'Turned the EU data boundary off',
   'iam.session_oversight.enable': 'Let admins open every session',
   'iam.session_oversight.disable': 'Stopped admins opening every session',
   'project.settings.write': 'Changed workspace settings',

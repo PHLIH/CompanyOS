@@ -4,7 +4,7 @@ import {
   DatabaseIcon,
   ListChecksIcon,
   PlayCircleIcon,
-  BookOpenTextIcon,
+  LightningIcon,
   CpuIcon,
   FoldersIcon,
   HardDrivesIcon,
@@ -42,7 +42,7 @@ import { type ProjectSettingsSectionKey } from './project-settings-sections';
  *     **Evals** (flag `evals`) — Overview, Datasets, Tasks, Jobs.
  *  3. **People** — Members (one roster, one role per person), Groups, Roles,
  *     Identity, Audit log.
- *  4. **Billing** — Plan, Usage.
+ *  4. **Billing** — Plan, Usage, Legal (the DPA).
  *  5. **Support** — Help.
  *
  * A key IS its URL segment (`/admin/<key>`), so renaming one breaks live links:
@@ -72,7 +72,7 @@ export type ProjectAdminSettingsKey = Exclude<ProjectSettingsSectionKey, 'review
 /** The sections whose pane is a host pane of the workspace's account (`apps/web`). */
 export type WorkspaceAccountSectionKey = Extract<
   WorkspaceSettingsSection,
-  'security' | 'branding' | 'api-keys' | 'members' | 'groups' | 'roles' | 'identity' | 'audit' | 'help' | 'plan' | 'usage'
+  'security' | 'branding' | 'api-keys' | 'members' | 'groups' | 'roles' | 'identity' | 'audit' | 'help' | 'plan' | 'usage' | 'legal'
 >;
 
 export type WorkspaceSettingsGroupId = WorkspaceSettingsGroup;
@@ -100,6 +100,7 @@ export const ACCOUNT_TAB_FOR_SECTION: Partial<Record<ProjectAdminSectionKey, Acc
   help: 'help',
   plan: 'billing',
   usage: 'transactions',
+  legal: 'legal',
 };
 
 /**
@@ -120,6 +121,7 @@ export const SECTION_FOR_ACCOUNT_TAB: Record<AccountSection, ProjectAdminSection
   help: 'help',
   billing: 'plan',
   transactions: 'usage',
+  legal: 'legal',
 };
 
 const ACCOUNT_SECTION_KEYS: readonly WorkspaceAccountSectionKey[] = [
@@ -134,6 +136,7 @@ const ACCOUNT_SECTION_KEYS: readonly WorkspaceAccountSectionKey[] = [
   'help',
   'plan',
   'usage',
+  'legal',
 ];
 
 export function isWorkspaceAccountSection(key: ProjectAdminSectionKey): key is WorkspaceAccountSectionKey {
@@ -180,7 +183,7 @@ export const PROJECT_ADMIN_RESOURCES: readonly ProjectAdminResource[] = [
   { key: 'agents', icon: RobotIcon, capability: 'agent', host: false, memberOpen: true },
   { key: 'connectors', icon: PlugsConnectedIcon, capability: 'connectors', host: false },
   { key: 'secrets', icon: KeyIcon, capability: 'secrets', host: false },
-  { key: 'skills', icon: BookOpenTextIcon, capability: 'skills', host: false },
+  { key: 'skills', icon: LightningIcon, capability: 'skills', host: false },
   { key: 'drives', icon: HardDrivesIcon, capability: null, host: false, flag: 'drives' },
   { key: 'apps', icon: AppWindowIcon, capability: null, host: true },
   // Triggers: kortix.yaml triggers and runtime triggers (loops) on one page.

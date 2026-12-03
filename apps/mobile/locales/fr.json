@@ -959,7 +959,23 @@
     "every15Min": "Toutes les 15 minutes",
     "everyHour": "Toutes les heures",
     "dailyAt9Am": "Tous les jours à 9h",
-    "weekdays9Am": "En semaine à 9h"
+    "weekdays9Am": "En semaine à 9h",
+    "pausedNotice": {
+      "title": "Les déclencheurs sont en pause",
+      "bodyReminder": "Ce rappel est enregistré, mais il ne s'exécutera pas tant que les déclencheurs de cet espace de travail ne reprennent pas.",
+      "bodyTrigger": "Ce déclencheur est enregistré, mais il ne s'exécutera pas tant que les déclencheurs de cet espace de travail ne reprennent pas.",
+      "bodyMany": "Ces planifications sont enregistrées, mais elles ne s'exécuteront pas tant que les déclencheurs de cet espace de travail ne reprennent pas.",
+      "resume": "Reprendre tous les déclencheurs",
+      "runThisOne": "Exécuter seulement celui-ci",
+      "runThese": "Exécuter seulement ceux-ci",
+      "askOwner": "Un propriétaire ou un administrateur peut les reprendre.",
+      "askManager": "Toute personne qui gère cet espace de travail peut les reprendre.",
+      "runningWhilePaused": "S'exécute pendant que les déclencheurs sont en pause",
+      "confirmTitle": "Reprendre tous les déclencheurs ?",
+      "confirmDescription": "Les déclencheurs en pause pour cet espace de travail recommencent à s'exécuter. Ceux que vous avez mis en pause un par un restent en pause. Une planification manquée pendant la pause s'exécute une fois.",
+      "resumeFailed": "Impossible de reprendre les déclencheurs. Réessayez.",
+      "exemptFailed": "Impossible de laisser celui-ci s'exécuter. Réessayez."
+    }
   },
   "files": {
     "title": "Fichiers",

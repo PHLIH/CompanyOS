@@ -1,4 +1,5 @@
 /** Actions on one connector connection: rename, credential, revoke, activate, default, connect. */
+import { kortixAgentServiceForUrl } from '../../connectors/kortix-agent/host';
 import { reconcileEventSubscriptionsFromCatalog } from '../trigger-events/subscriptions';
 import { createRoute, z } from '@hono/zod-openapi';
 import {
@@ -25,6 +26,7 @@ import { connectConnection, revokeConnections } from '../../connectors/connectio
 import { isUniqueViolation } from '../../shared/postgres-errors';
 import { projectsApp } from '../lib/app';
 import { loadMutableConnection } from '../lib/connection-mutation';
+import { assertNoAccountDataBoundary } from '../../accounts/data-boundary-core';
 import { readJsonObject } from '../../shared/http-body';
 import { ConnectionViewSchema, serializeConnection } from '../lib/connection-view';
 import { actorOf } from '../../iam/actor';
@@ -362,6 +364,18 @@ export function registerConnectionActionsRoutes(): void {
             409,
           );
         }
+        // A Kortix agent-identity account's credential IS its encrypted key
+        // ring, minted by Kortix: a pasted value would replace it.
+        if (
+          operation === 'credential' &&
+          connection.providerType === 'mcp' &&
+          kortixAgentServiceForUrl(String((connection.connectorConfig as { url?: unknown } | null)?.url ?? ''))
+        ) {
+          return c.json(
+            { error: "Kortix creates this account's credential: it takes none.", code: 'kortix_minted_credential' },
+            409,
+          );
+        }
         if (operation === 'credential') {
           const body = await readJsonObject(c);
           const parsed = UpdateConnectionCredentialInputSchema.safeParse(body);
@@ -482,6 +496,12 @@ export function registerConnectionActionsRoutes(): void {
             });
             if (revoked.length === 0) return c.json({ ok: true });
           } else {
+            // A Composio or Pipedream account delivers its events on its own:
+            // under the EU data boundary it stays off (the database write
+            // guard refuses the row too).
+            if (connection.providerType === 'composio' || connection.providerType === 'pipedream') {
+              await assertNoAccountDataBoundary(loaded.row.accountId, 'connectors');
+            }
             // A deliberate turn-on: offboarding's revokedReason
             // (connectors/computers.ts) no longer holds. `loadMutableConnection`
             // above decided who may do it.

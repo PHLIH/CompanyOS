@@ -18,6 +18,7 @@ const config: Record<string, unknown> = { KORTIX_BILLING_INTERNAL_ENABLED: true,
 mock.module('../../../config', () => ({ config }));
 
 mock.module('./helpers', () => ({
+  webSearchDataBoundaryRefusal: async () => null,
   tryAuthenticate: async () =>
     authMode === 'kortix-key'
       ? { isKortixUser: true, accountId: 'acct-synthetic' }

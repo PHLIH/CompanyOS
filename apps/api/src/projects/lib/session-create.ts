@@ -64,7 +64,8 @@ import { listResolvedProjectSecrets, parseSessionSecretsAllowlist, secretKeyColl
 
 import { withProjectGitAuth } from './git';
 import { repositoryGeneration } from './repository-generation';
-import { resolveSessionProvider, sessionProviderIsLocked } from './provider-precedence';
+import { euBoundarySessionProvider, resolveSessionProvider, sessionProviderIsLocked } from './provider-precedence';
+import { accountDataBoundary, DataBoundaryError, dataBoundaryRefusal } from '../../accounts/data-boundary';
 import {
   DEPRECATED_PROVIDER_CODE,
   DEPRECATED_PROVIDER_ERROR,
@@ -734,7 +735,7 @@ async function resolveSessionAgent(params: {
   // caller (the CLI's `--agent`, an SDK host) can retry without guessing.
   const startableAgents = () =>
     loadedAgents.specs
-      .filter((spec) => spec.enabled && !spec.subagent && !isMyKortixAgentName(spec.name))
+      .filter((spec) => spec.enabled && !isMyKortixAgentName(spec.name))
       .map((spec) => spec.name);
   if (callerIsMeta && !requestedAgent && !callerIsFront && !isWorkflowRunnerContext(body.runtime_context)) {
     const agents = startableAgents();
@@ -1232,12 +1233,18 @@ async function resolveSessionSandboxPlacement(params: {
       },
     };
   }
+  // The agent's environment network. My Kortix runs on its own sandbox with open internet.
+  const network = platformMetaAgent ? null : networkFromLoadedAgents(agentName, loadedAgents);
+  // EU data boundary: Platinum (EU) only, locked so no failover leaves the EU.
+  if (await accountDataBoundary(project.accountId)) {
+    const eu = euBoundarySessionProvider(picked, (p) => config.isProviderEnabled(p as SandboxProviderName));
+    if ('refused' in eu) return { error: { status: 403, body: { ...dataBoundaryRefusal('sandbox_provider') } } };
+    return { sandboxSlug, providerLocked: true, providerName: eu.provider, network };
+  }
   const providerLocked = sessionProviderIsLocked(picked);
   const providerName: SandboxProviderName = providerLocked
     ? (picked as { provider: string }).provider as SandboxProviderName
     : await selectProvider();
-  // The agent's environment network. My Kortix runs on its own sandbox with open internet.
-  const network = platformMetaAgent ? null : networkFromLoadedAgents(agentName, loadedAgents);
   return { sandboxSlug, providerLocked, providerName, network };
 }
 
@@ -1947,7 +1954,14 @@ export async function createProjectSession(input: {
   // Where the session's boxes run: the project's Files' region, else its
   // `us_region` flag. The /workspace volume opens there, so no box ever has to
   // mount volumes of two regions.
-  const sandboxRegion = await resolveSessionPlacement(projectId, project.metadata);
+  // EU data boundary: Files outside the EU refuse here, before the session row.
+  let sandboxRegion: Awaited<ReturnType<typeof resolveSessionPlacement>>;
+  try {
+    sandboxRegion = await resolveSessionPlacement(projectId, project.metadata);
+  } catch (err) {
+    if (err instanceof DataBoundaryError) return { error: { status: err.status, body: { ...err.body } } };
+    throw err;
+  }
   const workspaceVolume = startWorkspaceVolume({
     sessionId: identity.sessionId,
     location: sandboxRegion.location,

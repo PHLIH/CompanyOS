@@ -42,6 +42,7 @@ import {
   stripBedrockInferenceProfilePrefix,
 } from './descriptors';
 import { isAwsRegion } from './aws-region';
+import { accountDataBoundary } from '../../accounts/data-boundary-core';
 
 // Bedrock is the one native-transport BYOK provider whose credential is
 // multi-field (see packages/ui/src/internal/lib/llm-providers.ts's env-vars-per-provider
@@ -335,6 +336,7 @@ async function byokDescriptors(context: Context, provider: string,
       provider, kind: byok.kind, npm: byok.npm, baseUrl,
       ...(headers ? { headers } : {}),
       ...(bedrockRegion ? { region: bedrockRegion } : {}),
+      ...(principal.dataBoundary ? { dataBoundary: principal.dataBoundary } : {}),
       apiKey: value, credentialRef: identifier,
       ...(pooled ? { poolSecretId: identifier } : {}),
       billingMode: 'none', markup: 0, resolvedModel: invokeModelId,
@@ -501,6 +503,19 @@ function noManagedModelsError(model: string, tierIsPaid: boolean): GatewayResolu
 }
 
 /**
+ * The principal with its account's data boundary. Authentication attaches it
+ * (hooks.ts withResolvedTier); a principal built anywhere else (the
+ * playground, the routing preview, a key check) has none, and an unread
+ * boundary must never read as "none". The boundary refuses no model: it goes
+ * on a Bedrock descriptor, so an `eu-*` key never falls back to a `global.`
+ * profile (dispatch.ts bedrockProfilePrefixes).
+ */
+async function withDataBoundary(principal: AuthedPrincipal): Promise<AuthedPrincipal> {
+  if (principal.dataBoundary !== undefined) return principal;
+  return { ...principal, dataBoundary: await accountDataBoundary(principal.accountId) };
+}
+
+/**
  * `resolveCandidates` throws a `GatewayResolutionError` (never returns an
  * empty array) whenever it can pin down WHY there's no upstream — the
  * generic-return-[] shape can't carry a reason, and handler.ts's dispatch
@@ -511,10 +526,11 @@ function noManagedModelsError(model: string, tierIsPaid: boolean): GatewayResolu
  * fits-all "No upstream configured for model X".
  */
 export async function resolveCandidates(
-  principal: AuthedPrincipal,
+  caller: AuthedPrincipal,
   model: string,
   options?: { providerSecretPools?: Record<string, string[]>; probe?: boolean },
 ): Promise<UpstreamDescriptor[]> {
+  const principal = await withDataBoundary(caller);
   const effectiveModel = toWireModel(model);
   // Whose PERSONAL keys apply (spec 2026-09-22 §2.3): absent = the token user
   // (legacy); null = none (agent-principal session with no on-behalf-of human).

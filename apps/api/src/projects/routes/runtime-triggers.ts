@@ -4,7 +4,9 @@
  *
  *   GET    /v1/projects/:projectId/triggers/all                 kortix.yaml + runtime, each marked `origin`
  *   POST   /v1/projects/:projectId/triggers/runtime             create a runtime trigger (source + target)
- *   PATCH  /v1/projects/:projectId/triggers/runtime/:id         pause/resume a runtime trigger
+ *   GET    /v1/projects/:projectId/triggers/scheduling-state    both pause switches and the caller's rights
+ *   GET    /v1/projects/:projectId/triggers/runtime/:id         one runtime trigger, with `scheduling`
+ *   PATCH  /v1/projects/:projectId/triggers/runtime/:id         pause/resume it, or `pause_exempt`
  *   DELETE /v1/projects/:projectId/triggers/runtime/:id         delete a runtime trigger
  *   POST   /v1/projects/:projectId/triggers/runtime/:id/run     fire a runtime trigger once now
  *
@@ -19,6 +21,7 @@
  * agent-target one takes the trigger gates (`project.trigger.*`).
  */
 import { createRoute, z } from '@hono/zod-openapi';
+import { WorkspaceSchedulingStateSchema } from '@kortix/api-contract';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { requireFeatureFlag } from '../../feature-flags/gate';
@@ -62,9 +65,14 @@ import {
   createSessionTrigger,
   deleteReminderResponse,
   listVisibleProjectReminders,
+  pauseExemptResponse,
+  reminderWithScheduling,
   runReminderResponse,
+  runtimePatchBody,
   setReminderEnabledResponse,
+  setReminderPauseExemptResponse,
 } from './session-reminders';
+import { triggerSchedulingState, workspaceSchedulingState } from '../lib/http-trigger-scheduling';
 import { workspaceIdParam } from '../../shared/route-params';
 
 const TriggerRowSchema = z.record(z.string(), z.any());
@@ -206,7 +214,7 @@ export function registerRuntimeTriggersRoutes(): void {
         }) } } },
       },
       responses: {
-        201: json(TriggerRowSchema, 'The created runtime trigger'),
+        201: json(TriggerRowSchema, 'The created runtime trigger, with `scheduling`: whether it fires on its own while the workspace pauses triggers'),
         ...errors(400, 403, 404, 409),
       },
     }),
@@ -236,7 +244,7 @@ export function registerRuntimeTriggersRoutes(): void {
         const created = await createSessionTrigger(c, access, spec, firstFireAt, now);
         if (!('row' in created)) return created;
         if (spec.type === 'event') await reconcileEventSubscriptionsFromCatalog(projectId, loaded.row.accountId);
-        return c.json(serializeRuntimeTrigger(created.row), 201);
+        return c.json({ ...serializeRuntimeTrigger(created.row), scheduling: await triggerSchedulingState(c, loaded, created.row, 'session') }, 201);
       }
 
       const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -260,7 +268,60 @@ export function registerRuntimeTriggersRoutes(): void {
       });
       await followRuntimeTrigger(c, loaded.row, projectId, spec.slug);
       if (spec.type === 'event') await reconcileEventSubscriptionsFromCatalog(projectId, loaded.row.accountId);
-      return c.json(serializeRuntimeTrigger(row), 201);
+      return c.json({ ...serializeRuntimeTrigger(row), scheduling: await triggerSchedulingState(c, loaded, row, 'agent') }, 201);
+    },
+  );
+
+  projectsApp.openapi(
+    createRoute({
+      method: 'get',
+      path: '/{workspaceId}/triggers/scheduling-state',
+      tags: ['triggers'],
+      summary: 'Whether triggers are paused, and what the caller may do',
+      description:
+        "Both switches that stop every automatic fire: the account's Pause all triggers (`account_paused`) and the project's own pause " +
+        '(`project_paused`), with the rights of the caller to resume each (`can_resume_account`: account.write, `can_resume_project`: ' +
+        'project.trigger.update) and to let one schedule run while paused (`can_exempt`). An agent\'s session credential reads every `can_*` as false.',
+      ...auth,
+      request: { params: z.object({ workspaceId: z.string() }) },
+      responses: {
+        200: json(WorkspaceSchedulingStateSchema, 'The scheduling state for the caller'),
+        ...errors(404),
+      },
+    }),
+    async (c) => {
+      const loaded = await loadProjectForUser(c, workspaceIdParam(c), 'read');
+      if (!loaded) return c.json({ error: 'Not found' }, 404);
+      return c.json(await workspaceSchedulingState(c, loaded), 200);
+    },
+  );
+
+  projectsApp.openapi(
+    createRoute({
+      method: 'get',
+      path: '/{workspaceId}/triggers/runtime/{id}',
+      tags: ['triggers'],
+      summary: 'Read one runtime trigger',
+      description: 'The runtime trigger, with `scheduling`. A session-target one takes the loop gates; an agent-target one project.trigger.read.',
+      ...auth,
+      request: { params: idParams },
+      responses: {
+        200: json(TriggerRowSchema, 'The runtime trigger, with `scheduling`'),
+        ...errors(400, 403, 404, 409),
+      },
+    }),
+    async (c) => {
+      const target = await loadTarget(c);
+      if (target.response) return target.response;
+      const { projectId, loaded, row, spec } = target;
+      if (triggerTargetOf(spec).kind === 'session') {
+        const access = await authorizeReminderSession(c, row.sessionId ?? '');
+        if (access.response) return access.response;
+        const { scheduling } = await reminderWithScheduling(c, access, row);
+        return c.json({ ...serializeRuntimeTrigger(row), scheduling }, 200);
+      }
+      await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_TRIGGER_READ);
+      return c.json({ ...serializeRuntimeTrigger(row), scheduling: await triggerSchedulingState(c, loaded, row, 'agent') }, 200);
     },
   );
 
@@ -269,34 +330,43 @@ export function registerRuntimeTriggersRoutes(): void {
       method: 'patch',
       path: '/{workspaceId}/triggers/runtime/{id}',
       tags: ['triggers'],
-      summary: 'Pause or resume a runtime trigger',
+      summary: 'Pause or resume a runtime trigger, or let it run while triggers are paused',
+      description:
+        'Send exactly one of `enabled` and `pause_exempt`. `pause_exempt: true` lets this schedule fire while the workspace pauses every trigger ' +
+        '("Run just this one"), until it is removed or a pause is turned on again. Setting it takes the row\'s own update right plus the right that lifts each pause in effect: ' +
+        "account.write for the account's Pause all triggers, project.trigger.update for the project's. An agent's session credential gets 403; " +
+        'a source other than a schedule gets 409 `pause_exempt_schedule_only`. Setting it also gets 409 `pause_exempt_not_paused` when no pause is on, ' +
+        '`pause_exempt_row_inactive` when the trigger is paused by itself or auto-paused, and `pause_exempt_workspace_closed` when the workspace is closed.',
       ...auth,
       request: {
         params: idParams,
         body: { content: { 'application/json': { schema: lenientBody({
-          enabled: z.boolean().openapi({ description: 'true resumes it; false pauses it.' }),
+          enabled: z.boolean().optional().openapi({ description: 'true resumes it; false pauses it.' }),
+          pause_exempt: z.boolean().optional().openapi({ description: 'true lets it fire while triggers are paused; false takes that back.' }),
         }) } } },
       },
       responses: {
-        200: json(TriggerRowSchema, 'The updated runtime trigger'),
+        200: json(TriggerRowSchema, 'The updated runtime trigger, with `scheduling`'),
         ...errors(400, 403, 404, 409),
       },
     }),
     async (c) => {
-      const body = await readJsonObject(c);
-      if (typeof body.enabled !== 'boolean') return c.json({ error: 'enabled (boolean) is required' }, 400);
+      const body = runtimePatchBody(await readJsonObject(c));
+      if ('error' in body) return c.json({ error: body.error }, 400);
       const target = await loadTarget(c);
       if (target.response) return target.response;
       const { projectId, loaded, row, spec } = target;
       if (triggerTargetOf(spec).kind === 'session') {
         const access = await authorizeReminderSession(c, row.sessionId ?? '');
         if (access.response) return access.response;
+        if ('pause_exempt' in body) return setReminderPauseExemptResponse(c, access, row.slug, body.pause_exempt);
         return setReminderEnabledResponse(c, access, row.slug, body.enabled);
       }
+      if ('pause_exempt' in body) return pauseExemptResponse(c, loaded, row, body.pause_exempt, 'agent', (updated) => serializeRuntimeTrigger(updated));
       await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_TRIGGER_UPDATE);
       const updated = await setSessionReminderEnabled(row, body.enabled, new Date());
       if (spec.type === 'event') await reconcileEventSubscriptionsFromCatalog(projectId, loaded.row.accountId);
-      return c.json(serializeRuntimeTrigger(updated), 200);
+      return c.json({ ...serializeRuntimeTrigger(updated), scheduling: await triggerSchedulingState(c, loaded, updated, 'agent') }, 200);
     },
   );
 

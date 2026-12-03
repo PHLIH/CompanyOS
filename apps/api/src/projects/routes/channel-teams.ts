@@ -23,6 +23,7 @@ import { AnyObject, projectsApp } from '../lib/app';
 import { readJsonObject } from '../../shared/http-body';
 import { isUuid } from '../../shared/validate';
 import { workspaceIdParam } from '../../shared/route-params';
+import { accountDataBoundary, dataBoundaryRefusal } from '../../accounts/data-boundary';
 
 function teamsPublicBaseUrl(): string | undefined {
   return config.KORTIX_URL?.startsWith('https://') ? config.KORTIX_URL : undefined;
@@ -110,6 +111,7 @@ export function registerChannelTeamsRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
       );
+      if (await accountDataBoundary(loaded.row.accountId)) return c.json(dataBoundaryRefusal('channels'), 403);
       const body = InstallCompletionBody.safeParse(await c.req.json().catch(() => null));
       if (!body.success) {
         return c.json({ error: 'Missing code or state', code: INSTALL_STATE_INVALID }, 400);
@@ -185,6 +187,7 @@ export function registerChannelTeamsRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
       );
+      if (await accountDataBoundary(loaded.row.accountId)) return c.json(dataBoundaryRefusal('channels'), 403);
 
       let body: { tenant_id?: string; team_name?: string; app_id?: string; app_password?: string };
       try {

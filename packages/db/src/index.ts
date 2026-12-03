@@ -172,6 +172,7 @@ export {
   accountDeletionRequests,
   freeCreditClaims,
   retentionErasures,
+  dpaAgreements,
   creditPurchases,
   // Mobile push notification device tokens
   pushDeviceTokens,
@@ -182,6 +183,8 @@ export {
   storageCharges,
   providerOrphanBoxCosts,
   platinumVolumeDeletions,
+  // The config volume of a workspace (Config Volume Plan)
+  configVolumes,
   driveMountRevocations,
   driveConflicts,
   driveIndexEntries,

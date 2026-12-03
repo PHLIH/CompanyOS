@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1865,
-  "aliases": 728,
+  "count": 1875,
+  "aliases": 733,
   "routes": [
     {
       "method": "GET",
@@ -543,6 +543,16 @@
       "method": "GET",
       "path": "/v1/accounts/:workspaceId/capture/timeline/items",
       "aliasOf": "/v1/workspaces/:workspaceId/capture/timeline/items"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/accounts/:workspaceId/data-boundary",
+      "aliasOf": "/v1/workspaces/:workspaceId/data-boundary"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/accounts/:workspaceId/data-boundary",
+      "aliasOf": "/v1/workspaces/:workspaceId/data-boundary"
     },
     {
       "method": "GET",
@@ -4729,6 +4739,11 @@
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/reminders/:reminderId"
     },
     {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/reminders/:reminderId",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/reminders/:reminderId"
+    },
+    {
       "method": "PATCH",
       "path": "/v1/projects/:workspaceId/sessions/:sessionId/reminders/:reminderId",
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/reminders/:reminderId"
@@ -5047,6 +5062,11 @@
       "aliasOf": "/v1/workspaces/:workspaceId/triggers/runtime/:id"
     },
     {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/triggers/runtime/:id",
+      "aliasOf": "/v1/workspaces/:workspaceId/triggers/runtime/:id"
+    },
+    {
       "method": "PATCH",
       "path": "/v1/projects/:workspaceId/triggers/runtime/:id",
       "aliasOf": "/v1/workspaces/:workspaceId/triggers/runtime/:id"
@@ -5055,6 +5075,11 @@
       "method": "POST",
       "path": "/v1/projects/:workspaceId/triggers/runtime/:id/run",
       "aliasOf": "/v1/workspaces/:workspaceId/triggers/runtime/:id/run"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/triggers/scheduling-state",
+      "aliasOf": "/v1/workspaces/:workspaceId/triggers/scheduling-state"
     },
     {
       "method": "POST",
@@ -6548,6 +6573,14 @@
       "path": "/v1/workspaces/:workspaceId/custom-providers/:providerId"
     },
     {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/data-boundary"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/workspaces/:workspaceId/data-boundary"
+    },
+    {
       "method": "PUT",
       "path": "/v1/workspaces/:workspaceId/default-agent"
     },
@@ -7824,6 +7857,10 @@
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/reminders/:reminderId"
     },
     {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/reminders/:reminderId"
+    },
+    {
       "method": "PATCH",
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/reminders/:reminderId"
     },
@@ -8096,12 +8133,20 @@
       "path": "/v1/workspaces/:workspaceId/triggers/runtime/:id"
     },
     {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/triggers/runtime/:id"
+    },
+    {
       "method": "PATCH",
       "path": "/v1/workspaces/:workspaceId/triggers/runtime/:id"
     },
     {
       "method": "POST",
       "path": "/v1/workspaces/:workspaceId/triggers/runtime/:id/run"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/triggers/scheduling-state"
     },
     {
       "method": "POST",

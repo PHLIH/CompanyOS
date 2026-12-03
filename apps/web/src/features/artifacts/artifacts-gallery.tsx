@@ -13,6 +13,7 @@ import Loading from '@kortix/ui/loading';
 import { Skeleton } from '@kortix/ui/skeleton';
 import { SortMenu, useStoredSort } from '@kortix/ui/sort-menu';
 import { Tabs, TabsList, TabsTrigger } from '@kortix/ui/tabs';
+import { LIBRARY_TAB_ACTIVE } from '@/features/apps/apps-library';
 import { errorToast, successToast } from '@kortix/ui/toast';
 import {
   ALL_SPACES,
@@ -212,14 +213,26 @@ export function ArtifactsGallery({ projectId }: { projectId: string }) {
           <section className="flex flex-col gap-4">
             <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                <Tabs className="min-w-0 overflow-x-auto" value={scope} onValueChange={(v) => setScope(v as ArtifactListScope)}>
-                  <TabsList variant="segmented" className="w-max">
+                {/* Scrolls inside a padded wrapper, as on the Apps page: an
+                    `overflow-x-auto` on the list itself clips the active pill. */}
+                <Tabs className="min-w-0" value={scope} onValueChange={(v) => setScope(v as ArtifactListScope)}>
+                  <div className="-m-1 [scrollbar-width:none] overflow-x-auto p-1">
+                  {/* The Apps page's tab list: the same variant, size and active fill. */}
+                  <TabsList variant="secondary" size="xs" className="w-max">
                     {SCOPES.map((s) => (
-                      <TabsTrigger key={s} value={s} id={`artifact-scope-${s}`} aria-controls="artifact-gallery-panel" className="px-1.5 sm:px-3">
+                      <TabsTrigger
+                        key={s}
+                        value={s}
+                        id={`artifact-scope-${s}`}
+                        aria-controls="artifact-gallery-panel"
+                        size="xs"
+                        className={LIBRARY_TAB_ACTIVE}
+                      >
                         {t(`scope.${s}`)}
                       </TabsTrigger>
                     ))}
                   </TabsList>
+                  </div>
                 </Tabs>
                 {/* The search, focused on arrival on desktop; "/" jumps back to it. */}
                 <InputGroupSearch className="w-full min-w-0 sm:w-64">

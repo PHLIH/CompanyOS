@@ -73,11 +73,13 @@ async function candidateFiles(): Promise<string[]> {
 type LintMessage = { ruleId: string | null; line: number; message: string };
 type LintResult = { filePath: string; messages: LintMessage[] };
 
-/** ESLint over every candidate: 16-20 s alone, minutes on a loaded packages lane. */
+/** ESLint over every candidate with only the two nav rules (nav-contract.eslint.config.mjs). */
 async function lintNavRules(files: string[]): Promise<string[]> {
   if (files.length === 0) return [];
   const { stdout: raw, stderr, code } = await run([
     resolve(WEB_ROOT, 'node_modules/.bin/eslint'),
+    '--config',
+    resolve(import.meta.dir, 'nav-contract.eslint.config.mjs'),
     '--format',
     'json',
     ...files,

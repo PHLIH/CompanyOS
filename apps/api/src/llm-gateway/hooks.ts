@@ -8,6 +8,7 @@ import type {
 import { withFailureDetail } from '@kortix/llm-gateway';
 import { BillingGateError, assertBillingActive } from '../billing/services/billing-gate';
 import { accountMayUseManagedModels, getCachedAccountTier } from '../billing/services/entitlements';
+import { accountDataBoundary } from '../accounts/data-boundary-core';
 import { resolveAccountBilling } from '../billing/services/billing-cache';
 import { byokFeeUsd, byokMonthToDateUsd, noteByokUsage } from '../billing/services/byok-fee';
 import { llmPriceMarkup } from '../billing/services/tiers';
@@ -160,6 +161,14 @@ async function withResolvedTier(
   options: { skipDefault?: boolean } = {},
 ): Promise<AuthedPrincipal> {
   const t0 = performance.now();
+  // The EU data boundary is read fresh on every authentication, beside the
+  // tier reads. It refuses no model: it keeps an `eu-*` Bedrock key from
+  // falling back to a `global.` profile (dispatch.ts bedrockProfilePrefixes)
+  // and makes the EU Bedrock model the default (default-model.ts).
+  // A failed read fails authentication (fail closed); observed here so a
+  // tier-read error thrown first leaves no unhandled rejection behind.
+  const boundaryRead = accountDataBoundary(principal.accountId);
+  boundaryRead.catch(() => undefined);
   const tiered: AuthedPrincipal = config.KORTIX_BILLING_INTERNAL_ENABLED
     ? await (async () => {
         // Both reads share the entitlements tier-snapshot cache: one DB read,
@@ -173,6 +182,7 @@ async function withResolvedTier(
         return { ...principal, tier, freeModelsOnly: !managedModels };
       })()
     : { ...principal, freeModelsOnly: false };
+  tiered.dataBoundary = await boundaryRead;
   if (timing) timing.tier_billing = Math.round(performance.now() - t0);
   // Admission resolves the default only when the route needs it (resolve-route.ts).
   if (options.skipDefault) return tiered;

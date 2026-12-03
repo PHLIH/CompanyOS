@@ -121,8 +121,16 @@ export interface ProjectSecret {
   withheld_reason?: 'agent_grant_unscoped' | 'agent_grant_excludes' | 'denied' | null;
   /** Can the server decrypt the shared value? Absent when none is set, and on older servers. */
   status?: 'ok' | 'undecryptable';
+  /** Why no sandbox receives the shared value: a NUL byte, or over the 128 KiB
+   *  limit for one env var. Absent on older servers. */
+  value_issue?: 'contains_nul' | 'too_large' | null;
   /** The caller's own override; `status` says whether the server can decrypt it. */
-  mine?: { active: boolean; updated_at: string; status?: 'ok' | 'undecryptable' } | null;
+  mine?: {
+    active: boolean;
+    updated_at: string;
+    status?: 'ok' | 'undecryptable';
+    value_issue?: 'contains_nul' | 'too_large' | null;
+  } | null;
 }
 
 export interface ProjectSecretsResponse {

@@ -89,7 +89,9 @@ import {
 } from '../triggers';
 import { capturePersonEvent } from './product-events';
 import { workspaceIdParam } from '../../shared/route-params';
-import { metadataMerge, projectsView, updateProjectRowsReturning } from '../../workspaces/rows';
+import { AGENT_RESUME_REFUSAL } from '../../accounts/automation-pause';
+import { isProjectSessionPrincipal } from '../../iam/agent-scope';
+import { setProjectTriggersPaused } from '../lib/trigger-scheduler-state';
 
 /**
  * The person who created or edited a trigger follows its alerts (KRTX-1742).
@@ -497,6 +499,9 @@ export function registerTriggersRoutes(): void {
       path: '/{workspaceId}/triggers/activation',
       tags: ['triggers'],
       summary: "Pause or resume all of a project's triggers server-side",
+      description:
+        'paused: true stops every automatic fire of the project and takes back every "Run just this one" in it. ' +
+        "An agent's session credential may pause but gets 403 `resume_person_only` on a resume.",
       ...auth,
       request: {
         params: z.object({ workspaceId: z.string() }),
@@ -525,14 +530,10 @@ export function registerTriggersRoutes(): void {
       if (typeof paused !== 'boolean') {
         return c.json({ error: 'paused must be a boolean' }, 400);
       }
-      // FIX-J: SQL-side atomic merge of ONLY `triggers_paused` (set true / delete)
-      // so this kill-switch write can't revert a routing pin written concurrently.
-      const [row] = await updateProjectRowsReturning(eq(projectsView.projectId, projectId), {
-          metadata: paused
-            ? metadataMerge({ triggers_paused: true })
-            : metadataMerge({}, ['triggers_paused']),
-          updatedAt: new Date(),
-        });
+      // Only a person resumes: an agent's session credential may pause (that
+      // only stops fires) but never lifts the kill-switch.
+      if (!paused && isProjectSessionPrincipal(c)) return c.json(AGENT_RESUME_REFUSAL, 403);
+      const row = await setProjectTriggersPaused(projectId, paused);
       if (!row || row.status === 'archived') return c.json({ error: 'Not found' }, 404);
       return c.json(await loadTriggersForResponse(projectId, row, { userId: loaded.userId, bound: callerKortixSessionId(c) }));
     },

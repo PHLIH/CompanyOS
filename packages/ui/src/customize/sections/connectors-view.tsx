@@ -536,6 +536,7 @@ export function ConnectionsList({
   const [emailOpen, setEmailOpen] = useState(false);
   const [policyInbox, setPolicyInbox] = useState<EmailInbox | null>(null);
   const tInboxes = useTranslations('emailInboxes');
+  const tConnectorPages = useTranslations('connectorPages');
   const inboxesQuery = useEmailInboxes(isEmail ? projectId : null);
   const inboxByConnection = new Map((inboxesQuery.data ?? []).map((inbox) => [inbox.connection_id, inbox]));
   const removeInbox = useRemoveEmailInbox();
@@ -715,8 +716,10 @@ export function ConnectionsList({
           : null;
   // Re-open the credential entry for an existing direct-provider account —
   // wired from the row menu ("Set credential") and reused right after
-  // `useAddAccount` creates a brand new one.
-  const setCredential = isDirectProvider
+  // `useAddAccount` creates a brand new one. Never for a connector whose
+  // credential Kortix mints (`platform`, the Agent Authenticator): a pasted
+  // value would replace the account's encrypted key ring.
+  const setCredential = isDirectProvider && connector.credentialSource !== 'platform'
     ? (connection: Connection) =>
         openCredential({
           connectionId: connection.connection_id,
@@ -745,7 +748,10 @@ export function ConnectionsList({
                 <ChannelDeliveryFailure key="delivery" outcome={inbox.delivery} unit="email" />
               ) : null,
             ]
-          : undefined
+          : connector.credentialSource === 'platform'
+            ? // The audience says who may call; the keys are never shared (the Agent Authenticator).
+              <span>{tConnectorPages('perAgentKeyRings')}</span>
+            : undefined
       }
       menuItems={
         inbox ? (
@@ -800,7 +806,9 @@ export function ConnectionsList({
               <Plus className="size-4" />
               {tSharing('addAccount')}
             </Button>
-          ) : (
+          ) : connector.credentialSource === 'platform' ? null : (
+            // A Kortix-minted connector keeps one account: every agent has its
+            // own key ring inside it (the Agent Authenticator).
             <Button size="sm" variant={addVariant} onClick={openAdd} disabled={disabled}>
               <Plus className="size-4" />
               {tSharing('addAccount')}
@@ -882,7 +890,8 @@ export function ConnectionsList({
                 canManageConnections={canManageConnections}
                 accountId={accountId}
                 everyoneLabel={everyoneLabel}
-                hint={tI18nComplete.raw('text99953938d987')}
+                // Kortix mints a platform account's credential: there is no next step.
+                hint={connector.credentialSource === 'platform' ? undefined : tI18nComplete.raw('text99953938d987')}
                 disabled={adding || disabled}
                 autoFocus
               />

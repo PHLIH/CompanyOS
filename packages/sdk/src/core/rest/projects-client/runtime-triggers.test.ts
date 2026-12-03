@@ -5,6 +5,7 @@ import type { UnifiedTrigger } from './runtime-triggers';
 import {
   createRuntimeTrigger,
   deleteRuntimeTrigger,
+  getRuntimeTrigger,
   listUnifiedTriggers,
   runRuntimeTrigger,
   updateRuntimeTrigger,
@@ -12,13 +13,15 @@ import {
 
 let calls: { url: string; method: string; body: unknown }[] = [];
 let nextBody: unknown = {};
+let nextStatus = 200;
 
 beforeEach(() => {
   calls = [];
   nextBody = {};
+  nextStatus = 200;
   globalThis.fetch = mock(async (url: unknown, opts: { method?: string; body?: string } = {}) => {
     calls.push({ url: String(url), method: opts.method ?? 'GET', body: opts.body ? JSON.parse(opts.body) : undefined });
-    return new Response(JSON.stringify(nextBody), { status: 200, headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify(nextBody), { status: nextStatus, headers: { 'content-type': 'application/json' } });
   }) as unknown as typeof fetch;
 });
 
@@ -84,6 +87,18 @@ test('update, run and delete address one runtime trigger by id', async () => {
   expect(last()).toMatchObject({ method: 'DELETE', url: 'http://test.local/workspaces/p1/triggers/runtime/trigger.0123456789ab' });
 });
 
+test('getRuntimeTrigger GETs one runtime row, a loop included; a removed one reads null', async () => {
+  nextBody = { ...WOKEN, enabled: true, pause_exempt: false };
+  expect(await getRuntimeTrigger('p1', 'reminder.0123456789ab')).toMatchObject({ id: WOKEN.id, enabled: true, pause_exempt: false });
+  expect(last()).toMatchObject({ method: 'GET', url: 'http://test.local/workspaces/p1/triggers/runtime/reminder.0123456789ab' });
+  nextStatus = 404;
+  nextBody = { error: 'Not a runtime trigger' };
+  expect(await getRuntimeTrigger('p1', 'trigger.0123456789ab')).toBeNull();
+  nextStatus = 403;
+  nextBody = { error: 'forbidden' };
+  await expect(getRuntimeTrigger('p1', 'trigger.0123456789ab')).rejects.toBeDefined();
+});
+
 test('the facade binds the project: kortix.project(id).triggers', async () => {
   const kortix = createKortix({ backendUrl: 'http://test.local', getToken: async () => 'tok' });
   nextBody = { triggers: [] };
@@ -91,6 +106,9 @@ test('the facade binds the project: kortix.project(id).triggers', async () => {
   expect(last().url).toBe('http://test.local/workspaces/p1/triggers/all');
   await kortix.project('p1').triggers.createRuntime({ prompt: 'x', source: { type: 'schedule', every: '1h' }, target: { agent: 'default' } });
   expect(last()).toMatchObject({ method: 'POST', url: 'http://test.local/workspaces/p1/triggers/runtime' });
+  nextBody = WOKEN;
+  await kortix.project('p1').triggers.getRuntime('trigger.0123456789ab');
+  expect(last()).toMatchObject({ method: 'GET', url: 'http://test.local/workspaces/p1/triggers/runtime/trigger.0123456789ab' });
   await kortix.project('p1').triggers.runRuntime('trigger.0123456789ab');
   expect(last()).toMatchObject({ method: 'POST', url: 'http://test.local/workspaces/p1/triggers/runtime/trigger.0123456789ab/run' });
 });
