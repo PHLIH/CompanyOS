@@ -13,13 +13,17 @@
  *   that file.
  * - A push between `tip()` and `read()` does not reach the version.
  * - A read-back that differs from git fails the import.
- * The refusals of the volume half are `integration-config-import-refusals.test.ts`.
+ * - Each version the import saves is recorded in the path index with the
+ *   paths it changed, author `Import` and its message.
+ * The refusals of the volume half are `integration-config-import-refusals.test.ts`;
+ * an unindexed head and a workspace with no manifest are
+ * `integration-config-import-index.test.ts`.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 
 const { and, eq } = await import('drizzle-orm');
-const { auditEvents } = await import('@kortix/db');
+const { auditEvents, configVersionPaths } = await import('@kortix/db');
 const { config } = await import('../config');
 const { db } = await import('../shared/db');
 const { configVolumeName, findConfigVolume, readConfigTree, readConfigFileBytes } = await import('../projects/config-volume');
@@ -28,6 +32,7 @@ const { loadProjectRow } = await import('../projects/lib/project-access');
 const { resolveCommitSha } = await import('../projects/git');
 const { withProjectGitAuth } = await import('../projects/lib/git');
 const { importWorkspaceConfigFromGit, configTreeHash, ConfigImportVerifyError, CONFIG_IMPORT_SCRIPT, CONFIG_IMPORT_AUDIT_ACTION } = await import('../projects/config-volume/import');
+const { listVersionsOfPath } = await import('../projects/config-volume/paths');
 const { cleanupFixtures, headOf, installFakePlatinum, platinum, pushRaw, refusalOf, removeFakePlatinum, tipSha, workspace } = await import('./helpers/config-import');
 
 beforeAll(() => {
@@ -77,6 +82,9 @@ const EXPECTED: Record<string, Buffer> = {
 const expectedTree = () =>
   Object.entries(EXPECTED).map(([path, bytes]) => ({ path, size: bytes.byteLength, mode: path === 'tools/run.sh' ? 0o755 : 0o644, sha256: sha256(bytes) }));
 
+const indexOf = (projectId: string) =>
+  db.select().from(configVersionPaths).where(eq(configVersionPaths.projectId, projectId)).orderBy(configVersionPaths.versionId, configVersionPaths.path);
+
 async function volumeFiles(projectId: string): Promise<Record<string, Buffer>> {
   const cv = (await findConfigVolume(projectId))!;
   const out: Record<string, Buffer> = {};
@@ -122,6 +130,12 @@ describe('config import into the volume', () => {
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ accountId, resourceId: projectId, after: { git_sha: tip, version_id: first.version_id, files, changed_files: files, links: 1, executables: 1 } });
     expect(JSON.stringify(events[0]!.after)).not.toContain('agents/');
+    // The path index: every file, by Import, with the version's message.
+    const indexed = await indexOf(projectId);
+    expect(indexed.map((r) => r.path).sort()).toEqual(Object.keys(EXPECTED).sort());
+    expect(new Set(indexed.map((r) => `${r.versionId} ${r.authorKind} ${r.authorId} ${r.authorLabel} ${r.message}`))).toEqual(
+      new Set([`${first.version_id} system import Import Import from git ${tip}`]),
+    );
 
     platinum.reset();
     const second = await importWorkspaceConfigFromGit(projectId);
@@ -135,6 +149,9 @@ describe('config import into the volume', () => {
     expect(third).toMatchObject({ status: 'imported', files, changed_files: 1, changed_bytes: 'Agent X.\n'.length });
     expect(platinum.plans.map((p) => p.files.map((f) => f.path))).toEqual([['/agents/agent-3.md']]);
     expect((await volumeFiles(projectId))['agents/agent-3.md']!.toString()).toBe('Agent X.\n');
+    // Only the file the version changed.
+    expect((await indexOf(projectId)).filter((r) => r.versionId === third.version_id).map((r) => r.path)).toEqual(['agents/agent-3.md']);
+    expect((await listVersionsOfPath(projectId, 'agents/agent-3.md')).map((c) => c.versionId)).toEqual([third.version_id!, first.version_id!]);
 
     // The executable bit alone.
     pushRaw(repo, [['chmod', '-x', 'tools/run.sh']]);
@@ -175,5 +192,4 @@ describe('config import into the volume', () => {
     expect(err).toBeInstanceOf(ConfigImportVerifyError);
     expect(err!.paths).toEqual(['agents/agent-2.md']);
   });
-
 });

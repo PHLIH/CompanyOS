@@ -124,7 +124,7 @@ describe('POST /v1/admin/api/projects/:id/config-volume/import', () => {
   });
 
   test('a tree over 500 files answers 413 config_import_use_script before any Platinum call', async () => {
-    const many = Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`agents/a-${i}.md`, `A ${i}.\n`]));
+    const many = { 'kortix.yaml': 'kortix_version: 3\n', ...Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`agents/a-${i}.md`, `A ${i}.\n`])) };
     const { projectId, operator } = await workspaceWithTokens('config-import-http-large', many);
     platinum.reset();
     const res = await post(projectId, operator);
