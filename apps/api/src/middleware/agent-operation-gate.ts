@@ -256,7 +256,14 @@ async function boundaryOf(operationId: string, caller: string, c: Context, path:
   const { AGENT_BOUNDARY_OPERATIONS, agentBoundaryTargets } = await import('../projects/surface');
   if (!AGENT_BOUNDARY_OPERATIONS.has(operationId)) return undefined;
   const targets = await agentBoundaryTargets(operationId, await requestArgs(c, path), projectId);
-  return targets ? { caller, targets } : undefined;
+  if (!targets) return undefined;
+  const accountId = c.get('accountId') as string | undefined;
+  if (!projectId || !accountId) return { caller, targets };
+  // Which targets the agent edits by relation, and which the person it acts for may not (access/agent-boundary.ts).
+  const [{ agentBoundaryRelations, personBehindActor }, { actorOf }] = await Promise.all([import('../access/agent-boundary'), import('./actor')]);
+  const actor = await actorOf(c, accountId);
+  const relations = await agentBoundaryRelations({ workspaceId: projectId, accountId, caller, targets, onBehalfOfUserId: await personBehindActor(actor) });
+  return { caller, targets, ...relations };
 }
 
 /** Decide the request: nothing for allow, a Response for ask, a thrown 403 for block. */

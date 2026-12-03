@@ -9,9 +9,47 @@
  * asks unless a rule blocks.
  */
 import type { SubjectRef } from '@kortix/access';
+import { accountTokens } from '@kortix/db';
+import { eq } from 'drizzle-orm';
 import { PROJECT_ACTIONS, authorize, type Actor } from '../iam';
 import { actorForUser } from '../iam/actor';
+import { db } from '../shared/db';
 import { agentObjectId, checkRelation, loadRelationRows } from './relations';
+
+/**
+ * The person an agent credential acts for: the person who started the
+ * session (`on_behalf_of_user_id`), or for a key that acts as the agent, the
+ * person who created it. Null for anything else (a scheduled run that names
+ * no person): delegation then adds nothing. A token's `user_id` is never it:
+ * for a key it is the agent's service account.
+ */
+export async function personBehindToken(tokenId: string | null | undefined): Promise<string | null> {
+  if (!tokenId) return null;
+  const [row] = await db
+    .select({
+      onBehalfOf: accountTokens.onBehalfOfUserId,
+      createdBy: accountTokens.createdBy,
+      sessionId: accountTokens.sessionId,
+      userId: accountTokens.userId,
+      serviceAccountId: accountTokens.serviceAccountId,
+    })
+    .from(accountTokens)
+    .where(eq(accountTokens.tokenId, tokenId))
+    .limit(1);
+  if (!row) return null;
+  if (row.onBehalfOf) return row.onBehalfOf;
+  // A session token is minted for the person who started it; a key, by the person who created it.
+  if (row.sessionId) return row.userId && row.userId !== row.serviceAccountId ? row.userId : null;
+  return row.createdBy ?? null;
+}
+
+/** `personBehindToken` for a request's actor: a person acts for themselves. */
+export async function personBehindActor(actor: Actor): Promise<string | null> {
+  if (actor.credential.kind === 'agent_session') {
+    return actor.credential.onBehalfOfUserId ?? (await personBehindToken(actor.credential.tokenId));
+  }
+  return actor.userId ?? null;
+}
 
 export interface AgentBoundaryRelations {
   /** Targets the calling agent may edit by relation. */

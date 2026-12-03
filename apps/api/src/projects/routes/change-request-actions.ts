@@ -185,7 +185,9 @@ export function registerChangeRequestActionsRoutes(): void {
         // allow (`kortix.@agents`); a merge it could not read may change any.
         if (agentGrant?.agent) {
           const targets = change.agentsChanged ?? ['*'];
-          const boundary = await decideAgentBoundaryFor(projectId, agentGrant, targets);
+          const { personBehindActor } = await import('../../access/agent-boundary');
+          const onBehalfOfUserId = await personBehindActor(await actorOf(c, loaded.row.accountId));
+          const boundary = await decideAgentBoundaryFor(projectId, agentGrant, targets, { accountId: loaded.row.accountId, onBehalfOfUserId });
           if (boundary.action !== 'always_run') {
             const others = targets.filter((name) => name !== agentGrant.agent);
             return c.json(

@@ -45,10 +45,14 @@ beforeAll(async () => {
     { userId: member, accountId, accountRole: 'member' },
   ]);
   const { createAccountToken } = await import('../repositories/account-tokens');
+  const { ensureAgentServiceAccount } = await import('../repositories/service-accounts');
   tokens.owner = (await createAccountToken({ accountId, userId: owner, name: 'synthetic owner key' })).secretKey;
   tokens.member = (await createAccountToken({ accountId, userId: member, name: 'synthetic member key' })).secretKey;
   tokens.workerByOwner = await agentSession('worker', owner);
   tokens.workerByMember = await agentSession('worker', member);
+  // A key that acts as the agent, with no session: its token's user is the agent's service account; its creator is the person.
+  const serviceAccountId = await ensureAgentServiceAccount({ accountId, projectId, agentName: 'worker' });
+  tokens.workerKey = (await createAccountToken({ accountId, userId: serviceAccountId, projectId, serviceAccountId, createdBy: owner, name: 'synthetic worker key', agentGrant: { agent: 'worker', permissions: 'all', connectors: [] } })).secretKey;
 });
 afterAll(async () => {
   await db.delete(accounts).where(eq(accounts.accountId, accountId));
@@ -93,6 +97,12 @@ test('the owner grants worker editor on sales → 200, and the list reads it bac
 
 test('with the relation, worker run by the owner edits sales: the gate lets it through', async () => {
   const res = await editSales(tokens.workerByOwner!);
+  expect(res.status).not.toBe(202);
+  expect(res.body?.code).not.toBe('agent_boundary');
+});
+
+test('a key that acts as worker, created by the owner, edits sales: delegation reads the key\'s creator', async () => {
+  const res = await editSales(tokens.workerKey!);
   expect(res.status).not.toBe(202);
   expect(res.body?.code).not.toBe('agent_boundary');
 });

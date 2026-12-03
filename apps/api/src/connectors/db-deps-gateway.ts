@@ -800,16 +800,17 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
     sessionTrust: (sessionId) => enforcedSessionTrust(principal.projectId, sessionId),
     callerAgent: principal.agentGrant?.agent ?? null,
     boundaryTargets: async (operationId, args) => (await import('../projects/surface')).agentBoundaryTargets(operationId, args, principal.projectId),
-    boundaryRelations: async (targets) =>
-      principal.agentGrant?.agent && principal.projectId
-        ? (await import('../access/agent-boundary')).agentBoundaryRelations({
-            workspaceId: principal.projectId,
-            accountId: principal.accountId,
-            caller: principal.agentGrant.agent,
-            targets,
-            onBehalfOfUserId: principal.userId ?? null,
-          })
-        : { related: new Set<string>(), personLacks: new Set<string>() },
+    boundaryRelations: async (targets) => {
+      if (!principal.agentGrant?.agent || !principal.projectId) return { related: new Set<string>(), personLacks: new Set<string>() };
+      const { agentBoundaryRelations, personBehindToken } = await import('../access/agent-boundary');
+      return agentBoundaryRelations({
+        workspaceId: principal.projectId,
+        accountId: principal.accountId,
+        caller: principal.agentGrant.agent,
+        targets,
+        onBehalfOfUserId: await personBehindToken(principal.tokenId),
+      });
+    },
     // The link expires with the approval it points at (`expires_at`). A failed
     // read still mints the link, with the default 24 h token.
     mintApprovalLink: async ({ projectId, executionId, sessionId }) => {
