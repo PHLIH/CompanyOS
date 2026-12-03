@@ -10,6 +10,10 @@ let projectMetadata: unknown = {};
 let hasTeamsInstall = true;
 
 mock.module('../shared/db', () => ({
+  // The import graph names these; this test never runs a transaction.
+  withDbTransaction: async <T>(action: () => Promise<T>) => action(),
+  afterDbCommit: (action: () => void) => action(),
+  hasDatabase: () => true,
   db: {
     select: () => ({
       from: () => ({

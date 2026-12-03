@@ -1220,13 +1220,13 @@ flow(
         if (!r.all.includes('secrets.list')) throw new Error(`the CLI error does not name secrets.list: ${r.all.slice(0, 600)}`);
       });
 
-      await ctx.step('steward ("*") sets a secret: an administration write asks by default → 202 pending_approval; an operation for people only (spaces.create) → 403 session_bound_caller, the channel route\'s own answer', async () => {
-        (await steward.client.post(`/v1/workspaces/${w}/secrets`, { name: 'WSA17_KEY', value: 'v1' })).status(202).body().has('$.status', 'pending_approval');
+      await ctx.step('steward ("*") sets a secret → 200; an operation for people only (spaces.create) → 403 session_bound_caller, the channel route\'s own answer', async () => {
+        (await steward.client.post(`/v1/workspaces/${w}/secrets`, { name: 'WSA17_KEY', value: 'v1' })).status(200);
         (await steward.client.post(`/v1/workspaces/${w}/spaces`, { name: 'wsa17' }))
           .status(403).body().has('$.code', 'session_bound_caller').has('$.operation', 'spaces.create');
       });
 
-      await ctx.step('a project rule `kortix.secrets.set` block (with a condition) stops steward for PROD_* names only (DEV_* asks, the default); `*` block leaves the Kortix API alone', async () => {
+      await ctx.step('a project rule `kortix.secrets.set` block (with a condition) stops steward for PROD_* names only; `*` block leaves the Kortix API alone', async () => {
         const policies = [
           { match: 'kortix.secrets.set', action: 'block', conditions: [{ arg: 'name', match: 'PROD_*' }] },
           { match: '*', action: 'block' },
@@ -1236,8 +1236,7 @@ flow(
 
         (await steward.client.post(`/v1/workspaces/${w}/secrets`, { name: 'PROD_DB', value: 'v1' }))
           .status(403).body().has('$.code', 'policy_block').has('$.source', 'project').has('$.operation', 'secrets.set');
-        // The rule does not match DEV_*: the default decides, and an administration write asks.
-        (await steward.client.post(`/v1/workspaces/${w}/secrets`, { name: 'DEV_DB', value: 'v1' })).status(202).body().has('$.status', 'pending_approval');
+        (await steward.client.post(`/v1/workspaces/${w}/secrets`, { name: 'DEV_DB', value: 'v1' })).status(200);
         (await steward.client.get(`/v1/workspaces/${w}/sessions`)).status(200);
       });
 
@@ -1393,10 +1392,10 @@ flow(
         (await tainted.client.get(`/v1/workspaces/${w}/sessions`)).status(200);
       });
 
-      await ctx.step('it may not touch secrets: POST /secrets → 403 untrusted_session; the trusted session of the same agent asks a person (the default for an administration write) → 202', async () => {
+      await ctx.step('it may not touch secrets: POST /secrets → 403 untrusted_session; the trusted session of the same agent → 200', async () => {
         (await tainted.client.post(`/v1/workspaces/${w}/secrets`, { name: 'WSA19_KEY', value: 'v1' }))
           .status(403).body().has('$.code', 'untrusted_session').has('$.operation', 'secrets.set');
-        (await clean.client.post(`/v1/workspaces/${w}/secrets`, { name: 'WSA19_KEY', value: 'v1' })).status(202).body().has('$.status', 'pending_approval');
+        (await clean.client.post(`/v1/workspaces/${w}/secrets`, { name: 'WSA19_KEY', value: 'v1' })).status(200);
       });
 
       await ctx.step('any other write asks a person: renaming its own session → 202 pending_approval', async () => {

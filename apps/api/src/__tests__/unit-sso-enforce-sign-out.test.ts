@@ -10,24 +10,36 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import { Hono } from 'hono';
 import * as realSsoRepository from '../repositories/sso';
+// Spread each real module: `mock.module` replaces it wholesale, and the
+// router's import graph reads exports these tests do not stub.
+import * as realIam from '../iam';
+import * as realAudit from '../shared/audit';
+import * as realEntitlements from '../billing/services/entitlements';
+import * as realSsoProvisioning from '../accounts/iam/sso-provisioning';
+import * as realAuth from '../middleware/auth';
+import * as realRequireAdmin from '../middleware/require-admin';
 
 mock.module('../iam', () => ({
+  ...realIam,
   ACCOUNT_ACTIONS: { ACCOUNT_READ: 'account.read', ACCOUNT_WRITE: 'account.write' },
   assertAuthorized: async () => {},
 }));
 
 const audits: Array<{ action: string; after: Record<string, unknown> | null }> = [];
 mock.module('../shared/audit', () => ({
+  ...realAudit,
   recordAuditEvent: async (event: { action: string; after: Record<string, unknown> | null }) => {
     audits.push(event);
   },
 }));
 
 mock.module('../billing/services/entitlements', () => ({
+  ...realEntitlements,
   accountHasEntitlement: async () => true,
 }));
 
 mock.module('../accounts/iam/sso-provisioning', () => ({
+  ...realSsoProvisioning,
   syncSupabaseSamlAttributeMapping: async () => ({ ok: true }),
   registerSupabaseSamlProvider: async () => ({ ok: false, status: 400, error: 'unused' }),
   deleteSupabaseSamlProvider: async () => ({ ok: true }),
@@ -35,19 +47,24 @@ mock.module('../accounts/iam/sso-provisioning', () => ({
 
 // The admin router's gate: a platform admin, signed in.
 mock.module('../middleware/auth', () => ({
+  ...realAuth,
   supabaseAuth: async (c: any, next: any) => {
     c.set('userId', 'operator-1');
     await next();
   },
 }));
 mock.module('../middleware/require-admin', () => ({
+  ...realRequireAdmin,
   requireAdmin: async (_c: any, next: any) => {
     await next();
   },
 }));
 
 let txtRecords: string[][] = [];
+// Spread the real module: the import graph also reads `lookup`.
+import * as realDns from 'node:dns/promises';
 mock.module('node:dns/promises', () => ({
+  ...realDns,
   Resolver: class {
     async resolveTxt() {
       return txtRecords;
