@@ -253,6 +253,9 @@ export function suiteEnvironment(input: {
     TEST_DATABASE_SUPERUSER_URL: withUser(input.databaseUrl, LOCAL_SUPERUSER),
     TEST_DATABASE_ADMIN_URL: input.adminUrl,
     KORTIX_TEST_DB_CONFIRM: 'I_UNDERSTAND_THIS_DELETES_TEST_DATA',
+    // The access model decides roles and object grants (apps/api/src/access/);
+    // deployed environments run `shadow` until its differences are clean.
+    KORTIX_ACCESS_ENGINE: 'model',
     ...storage,
   };
 }

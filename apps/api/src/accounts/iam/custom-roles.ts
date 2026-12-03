@@ -14,6 +14,7 @@ import { db } from '../../shared/db';
 import { accountCustomRoles, roleActionRows, systemRoleDescriptionRows } from '../../iam/role-read';
 import { ACCOUNT_ACTIONS, VALID_ACTIONS, assertAuthorized } from '../../iam';
 import { FOLDER_ROLE_KEYS } from '../../iam/assignments';
+import { RELATION_ROLE_KEYS } from '../../iam/workspace-scope';
 import { countRoleBindings } from '../../iam/read-models';
 import { actorOf } from '../../iam/actor';
 import { invalidateIamCacheForRole } from '../../iam/cache-invalidation';
@@ -306,7 +307,8 @@ export function registerIamCustomRolesRoutes(): void {
       ]);
       // The folder roles exist only as the level of a Files folder grant (the
       // Files access dialog sets them); they are not roles a person picks here.
-      const listed = system.filter((r) => !(r.scopeType === 'project' && FOLDER_ROLE_KEYS.has(r.key)));
+      // Folder roles and the access model's relation roles are object grants, not roles anyone picks.
+      const listed = system.filter((r) => !(r.scopeType === 'project' && (FOLDER_ROLE_KEYS.has(r.key) || (RELATION_ROLE_KEYS as readonly string[]).includes(r.key))));
       // The canonical spelling shows ONE role ladder (design.md C3, finding
       // 13): owner > admin > manager > member, then the custom roles. No
       // second `member` row and no `agent-user` marker. The legacy spelling

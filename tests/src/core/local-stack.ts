@@ -629,6 +629,9 @@ export function localApiEnvironment(options: {
     INTERNAL_KORTIX_ENV: "dev",
     KORTIX_LOCAL_DEV: "1",
     KORTIX_LOCAL_TEST_PROFILE: "1",
+    // The access model decides roles and object grants (apps/api/src/access/);
+    // deployed environments run `shadow` until its differences are clean.
+    KORTIX_ACCESS_ENGINE: "model",
     // Connector flows stand up a loopback upstream (CONN-ATT-1, CONN-EGRESS-1).
     // Only this exact host is exempt from the connector egress check;
     // every other private address stays refused.

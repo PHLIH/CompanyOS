@@ -1,6 +1,6 @@
 ---
 title: One access model for people and agents (relationship-based, one decision function)
-status: spec + plan (2026-12-03), not started; Marko decided in-house, schema shaped like OpenFGA
+status: building on branch access-control (stacked on kortix-surface); A1 core, A2 shadow, A3 agents, A4 push built; A5 people per type and A6 deletes open
 owner: unassigned; the agent half follows PR #13290 (branch kortix-surface), volumes with the volume-first work
 updated: 2026-12-03
 ---
@@ -178,9 +178,24 @@ Detail, acceptance and rollback per phase:
 | A6 | delete roles' action lists, list compatibility, connector rule scopes, the switch, unused IAM modules | nothing reads them |
 | A7 | volume-first: folder tuples are the path access list (volume-first owner) | mounts and file writes call `authorize` |
 
+## 6a. Built (branch `access-control`, 2026-12-03)
+
+| Piece | Where | Proof |
+|---|---|---|
+| Model, check, authorize, explain | `packages/access` | 29 unit tests |
+| Roles and object grants decided by the model | `apps/api/src/access/role-model.ts`, `role-decision.ts`; `iam/authorize.ts` steps 7–9; `KORTIX_ACCESS_ENGINE` = `legacy` / `shadow` (deployed default) / `model` (tests) | 22 IAM suite groups with the model alone; shadow 0 differences; a planted bug logged 29 |
+| Relations as rows | `role_assignments` + roles `resource-editor`, `resource-owner`, `workspace-git-admin` (migration `20261203233000000_access_relations.sql`); audience readers skip them (`objectGrantScoped`) | the IAM suites above |
+| API | `GET/POST /workspaces/:id/relations`, `POST …/relations/revoke`, `POST …/relations/explain` (`projects/routes/access.ts`, `access/service.ts`) | `integration-access-relations-http` (11) |
+| Agent boundary on relations, delegation | `access/agent-boundary.ts`; `iam/kortix-rules.ts` `decideAgentBoundary` (`related`, `personLacks`); the gate, the `kortix` connector, CR merge | unit 33; flows agent-principals 14/14, workspaces 33/33 |
+| Push to the default branch | `git_admin` on the workspace (`git-proxy/index.ts`) | explain test; unit git proxy 30 |
+| SDK | `listWorkspaceRelations`, `grantWorkspaceRelation`, `revokeWorkspaceRelation`, `explainWorkspaceAccess` | 4 tests, export guards |
+| UI | agent › Kortix "Can access"; Share dialog "Can edit"; Role only while bound | local stack, video and screenshots |
+
+Open: A5 (people per resource type: share panels on skills, secrets, connections, triggers; roles as presets in the Roles page; handler checks deleted per type), A6 (delete role action lists, list compatibility, the boundary rules `@self`/`@agents`, `KORTIX_AGENT_RULES`), `agents.<name>.access` in `kortix.yaml`, domain deciders (sessions, channels, Bots, Apps, artifacts) folded into tuples.
+
 ## 7. Decisions
 
-Taken: [`decisions.md`](decisions.md). Open, with the recommendation:
+Taken: [`decisions.md`](decisions.md) (D1–D6 accepted as recommended, 2026-12-03). As decided:
 
 - **D1 Delegation.** Agent ∩ person for interactive sessions, agent ∩
   trigger owner for scheduled runs; where only the person lacks the right,

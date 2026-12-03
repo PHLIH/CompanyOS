@@ -747,7 +747,9 @@ function assertProjectPrincipalShape(
   scopeId: string | null,
 ): void {
   if (input.principal.type !== 'project') return;
-  const objectRole = role.key === 'agent-user' || (input.object?.type === 'folder' && FOLDER_ROLE_KEYS.has(role.key));
+  // A relation of the access model on one object: "every member may edit this agent".
+  const relationRole = input.object?.type !== 'workspace' && role.key === 'resource-editor';
+  const objectRole = role.key === 'agent-user' || relationRole || (input.object?.type === 'folder' && FOLDER_ROLE_KEYS.has(role.key));
   if (!input.object || !scopeId || input.principal.id !== scopeId || !objectRole) {
     throw new HTTPException(400, {
       message:

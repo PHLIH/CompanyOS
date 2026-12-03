@@ -12,4 +12,11 @@
   permission (`git_admin`); any subject holding it may push, an agent
   included, and granting it to an agent always asks (Marko: "unless they have
   the WORKSPACE level git grants").
-- Open: D1–D6 in [`README.md`](README.md), section 7.
+- **D1–D6 accepted as recommended** (Marko: "EXECUTE ENTIRELY e2e hardcore go
+  ahead"). #13290 is not merged by this (merge only on the word "merge"):
+  the work is on branch `access-control`, stacked on `kortix-surface`.
+- **Revoke is `POST /relations/revoke`**: a DELETE with a body is not portable
+  (the SDK's client sends none).
+- **Deployed environments run `KORTIX_ACCESS_ENGINE=shadow`**: the role tables
+  decide and the model's differences are logged; tests run `model`. Flip a
+  deployed environment to `model` after its logs show no difference.

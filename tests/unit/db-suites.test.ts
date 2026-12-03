@@ -134,6 +134,7 @@ describe('db-suites databases', () => {
         'postgresql://supabase_admin:postgres@127.0.0.1:54322/kortix_dbsuite_1_0',
       TEST_DATABASE_ADMIN_URL: adminUrl,
       KORTIX_TEST_DB_CONFIRM: 'I_UNDERSTAND_THIS_DELETES_TEST_DATA',
+      KORTIX_ACCESS_ENGINE: 'model',
     });
   });
 
