@@ -22,8 +22,9 @@ const PROFILE_PREFIX = /^(global|apac|us-gov|[a-z]{2})\./;
 // (`vendor.model`, or `<profile>.vendor.model`) with an optional `:version`
 // suffix (`:0`, `:0:200k`). An ARN (`arn:aws:bedrock:…:inference-profile/…`
 // names its own regions), a path, or any other shape is refused, never read
-// as a bare id: an allow-list, so a shape AWS adds later fails closed.
-const MODEL_ID_SHAPE = /^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9_.-]*)+(:[a-z0-9]+){0,2}$/;
+// as a bare id: an allow-list, so a shape AWS adds later fails closed. A
+// segment holds no dot, so the repeat cannot backtrack exponentially (ReDoS).
+const MODEL_ID_SHAPE = /^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9_-]*)+(:[a-z0-9]+){0,2}$/;
 
 export function isEuAwsRegion(region: string | null | undefined): boolean {
   return /^eu-[a-z]+-\d+$/.test((region ?? '').trim().toLowerCase());
