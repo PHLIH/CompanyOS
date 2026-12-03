@@ -2,7 +2,7 @@ import { afterEach, expect, mock, test } from 'bun:test';
 import { SQL } from 'drizzle-orm';
 let referenced = false;
 let lastCondition: SQL | undefined;
-mock.module('./db', () => ({ db: { select: () => ({ from: () => ({ where: (where: SQL) => { lastCondition = where; return { limit: async () => referenced ? [{ id: 'synthetic-reference' }] : [] }; } }) }) } }));
+mock.module('./db', () => ({ db: { select: () => ({ from: () => ({ where: (where: SQL) => { lastCondition = where; return { for: async () => [], limit: async () => referenced ? [{ id: 'synthetic-reference' }] : [] }; } }) }) } }));
 const { assertGitHostingConnectionsUnreferenced, assertGitHostingSourceDeletable, GIT_HOSTING_DEPENDENCY_MESSAGE } = await import('./git-hosting-dependency');
 afterEach(() => { referenced = false; });
 test('blocks revoking a referenced source without disclosing destination identity', async () => {

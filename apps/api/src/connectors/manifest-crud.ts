@@ -20,7 +20,7 @@ import {
   extractConnectors,
 } from '../projects/connectors';
 import { withProjectGitAuth } from '../projects/lib/git';
-import { db } from '../shared/db';
+import { db, withDbTransaction } from '../shared/db';
 import { featureDisabledBody } from '../feature-flags/gate';
 import { resolveFeatureFlag } from '../feature-flags/registry';
 import { defaultConnectionIdForConnector, upsertCredential, upsertOAuth2Credential } from './credentials';
@@ -270,6 +270,10 @@ export async function deleteConnectorFromManifest(
   projectId: string,
   slug: string,
 ): Promise<CrudResult> {
+  return withDbTransaction(() => deleteConnectorFromManifestLocked(projectId, slug));
+}
+
+async function deleteConnectorFromManifestLocked(projectId: string, slug: string): Promise<CrudResult> {
   const ids = db.select({ id: connectors.connectorId }).from(connectors).where(and(eq(connectors.projectId, projectId), eq(connectors.slug, slug)));
   await assertGitHostingConnectionsUnreferenced(sql`${connectorConnections.connectorId} IN (${ids})`);
   const row = await loadRow(projectId);

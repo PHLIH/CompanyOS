@@ -174,6 +174,7 @@ export async function closeWorkspace(input: { workspaceId: WorkspaceId; actorUse
   try {
     requestId = await withDbTransaction(async () => {
       if (record.projectId) await lockProjectRow(record.projectId);
+      await assertGitHostingSourceDeletable({ projectId: record.projectId ?? undefined, accountId: record.accountId });
       const [request] = await db
         .insert(accountDeletionRequests)
         .values({
@@ -221,8 +222,8 @@ export async function closeWorkspace(input: { workspaceId: WorkspaceId; actorUse
  * no active row of `accountId` matched.
  */
 export async function archiveProjectRow(projectId: string, accountId: string): Promise<typeof projects.$inferSelect | undefined> {
-  await assertGitHostingSourceDeletable({ projectId });
   return withDbTransaction(async () => {
+    await assertGitHostingSourceDeletable({ projectId });
     const now = new Date();
     const [archived] = await db
       .update(projects)
