@@ -208,6 +208,52 @@ export function requiredManifestActions(baseText: string | null, headText: strin
   return MANIFEST_WRITE_ACTIONS.filter((action) => required.has(action));
 }
 
+/**
+ * Which agents a change to the config configures, for the agent boundary
+ * (`decideAgentBoundaryFor`): an agent whose `agents.<name>` entry changes,
+ * whose `prompt_file` (before or after) is among `changedPaths`, or that a
+ * changed trigger runs (before or after; no `agent` = the default agent).
+ * `null` when a side does not parse: the caller fails closed.
+ */
+export function agentsChangedByConfig(baseText: string | null, headText: string | null, changedPaths: readonly string[]): string[] | null {
+  const read = (text: string | null): Record<string, unknown> | null => {
+    if (text === null || !text.trim()) return {};
+    try {
+      return parseManifestText(text);
+    } catch {
+      return null;
+    }
+  };
+  const before = read(baseText);
+  const after = read(headText);
+  if (before === null || after === null) return null;
+  const changed = new Set<string>();
+  const agentsOf = (raw: Record<string, unknown>): Record<string, unknown> =>
+    raw.agents && typeof raw.agents === 'object' && !Array.isArray(raw.agents) ? (raw.agents as Record<string, unknown>) : {};
+  const [was, now] = [agentsOf(before), agentsOf(after)];
+  const paths = new Set(changedPaths.map((path) => path.replace(/^\.?\//, '')));
+  const promptFile = (spec: unknown): string | null => {
+    const file = spec && typeof spec === 'object' ? (spec as Record<string, unknown>).prompt_file : undefined;
+    return typeof file === 'string' ? file.replace(/^\.?\//, '') : null;
+  };
+  for (const name of new Set([...Object.keys(was), ...Object.keys(now)])) {
+    if (canonicalJson(was[name]) !== canonicalJson(now[name])) changed.add(name);
+    for (const file of [promptFile(was[name]), promptFile(now[name])]) if (file && paths.has(file)) changed.add(name);
+  }
+  const defaultAgent = (raw: Record<string, unknown>) => (typeof raw.default_agent === 'string' && raw.default_agent.trim() ? raw.default_agent.trim() : 'default');
+  const agentOf = (json: string | undefined, raw: Record<string, unknown>): string | null => {
+    if (json === undefined) return null;
+    const agent = (JSON.parse(json) as Record<string, unknown> | null)?.agent;
+    return typeof agent === 'string' && agent.trim() && agent.trim() !== 'default' ? agent.trim() : defaultAgent(raw);
+  };
+  const [triggersWere, triggersNow] = [triggersByKey(before.triggers), triggersByKey(after.triggers)];
+  for (const key of new Set([...triggersWere.keys(), ...triggersNow.keys()])) {
+    if (triggersWere.get(key) === triggersNow.get(key)) continue;
+    for (const agent of [agentOf(triggersWere.get(key), before), agentOf(triggersNow.get(key), after)]) if (agent) changed.add(agent);
+  }
+  return [...changed].sort();
+}
+
 /** Does `after` lack a key `before` has? A `skills` registry is a map (or a list of names). */
 function keysRemoved(before: unknown, after: unknown): boolean {
   const keysOf = (value: unknown): Set<string> => {

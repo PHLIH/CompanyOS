@@ -4,6 +4,7 @@ import {
   MANIFEST_SECTION_ACTIONS,
   MANIFEST_WRITE_ACTIONS,
   UNLISTED_SECTION_ACTION,
+  agentsChangedByConfig,
   refusesSelfMerge,
   requiredManifestActions,
   resolveChangeRequestBase,
@@ -302,5 +303,38 @@ describe('secretMergeRefusal — a person may override, an agent may not', () =>
     expect(refusal?.status).toBe(403);
     expect(refusal?.body.code).toBe('CR_SECRET_OVERRIDE_REFUSED');
     expect(refusal?.body.findings).toEqual(scan.findings);
+  });
+});
+
+describe('agentsChangedByConfig: which agents a config change configures', () => {
+  const yaml = (body: string) => body.trim() + '\n';
+  const base = yaml(`
+default_agent: worker
+agents:
+  worker: { description: w, prompt_file: agents/worker.md }
+  sales: { description: s, prompt_file: ./agents/sales.md }
+triggers:
+  - { slug: nightly, type: cron, cron: '0 9 * * *', prompt: p, agent: sales }
+  - { slug: hourly, type: cron, cron: '0 * * * *', prompt: p }
+`);
+
+  test('an agent entry that changes, by name', () => {
+    expect(agentsChangedByConfig(base, base.replace('description: s', 'description: s2'), [])).toEqual(['sales']);
+    expect(agentsChangedByConfig(base, base, [])).toEqual([]);
+  });
+
+  test('a prompt file that changes belongs to its agent', () => {
+    expect(agentsChangedByConfig(base, base, ['agents/sales.md'])).toEqual(['sales']);
+    expect(agentsChangedByConfig(base, base, ['agents/worker.md', 'README.md'])).toEqual(['worker']);
+  });
+
+  test('a changed trigger configures the agent it runs, before and after; no agent = the default agent', () => {
+    expect(agentsChangedByConfig(base, base.replace("prompt: p, agent: sales", "prompt: p2, agent: sales"), [])).toEqual(['sales']);
+    expect(agentsChangedByConfig(base, base.replace("agent: sales }", "agent: worker }"), [])).toEqual(['sales', 'worker']);
+    expect(agentsChangedByConfig(base, base.replace("cron: '0 * * * *', prompt: p }", "cron: '5 * * * *', prompt: p }"), [])).toEqual(['worker']);
+  });
+
+  test('an unreadable side fails closed with null', () => {
+    expect(agentsChangedByConfig(base, 'agents: [unclosed', [])).toBeNull();
   });
 });

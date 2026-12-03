@@ -28686,7 +28686,16 @@
     "kortixApi": "Kortix API",
     "kortixApiHelp": "オフ: {agent} は CLI、MCP、API のいずれでも Kortix を使えません。",
     "rulesTitle": "ルール",
-    "rulesDescription": "トピックごとまたはアクションごとに、許可・確認・ブロック。既定と表示されたツールはワークスペースの Kortix ルールに従います。読み取りは実行され、ワークスペースを管理する書き込みは確認を求めます。キーの作成など人だけが行えるアクションは常に確認を求めます。"
+    "rulesDescription": "トピックごとまたはアクションごとに、許可・確認・ブロック。既定と表示されたツールはワークスペースの Kortix ルールに従います。読み取りは実行され、ワークスペースを管理する書き込みは確認を求めます。キーの作成など人だけが行えるアクションは常に確認を求めます。",
+    "boundaryTitle": "エージェントの設定",
+    "boundaryDescription": "{agent} がエージェントについて変更できる内容：プロンプト、スキル、コネクタ、シークレット、トリガー。API、CLI、変更リクエストはこのルールに従います。",
+    "configureSelf": "自身を設定",
+    "configureSelfHelp": "自身のプロンプト、スキル、コネクタ、シークレット、トリガー。",
+    "configureOthers": "他のエージェントを設定",
+    "configureOthersHelp": "ワークスペース内の他のすべてのエージェント。確認：変更ごとに人が承認します。",
+    "configureAgent": "{agent} を設定",
+    "addAgent": "エージェントを追加",
+    "boundaryUnsaved": "未保存"
   },
   "agentAccess": {
     "agentTitle": "コネクタ",

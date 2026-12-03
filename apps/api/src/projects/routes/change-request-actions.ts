@@ -8,6 +8,7 @@ import { refusesSelfMerge, secretMergeRefusal } from '../change-request-policy';
 // barrel wholesale with `mock.module`.
 import { classifyMerge, type MergeClassification } from '../change-request-governance';
 import { assertNoGrantEscalation } from '../../iam/agent-grant-ceiling';
+import { decideAgentBoundaryFor } from '../../connectors/project-policies';
 import { actorOf } from '../../iam/actor';
 import { actsAsFullIdentity } from '../../iam/person-credential';
 import { auth, boundedIssues, errors, json, lenientBody } from '../../openapi';
@@ -180,6 +181,26 @@ export function registerChangeRequestActionsRoutes(): void {
         }
         // And a merging agent grants only what it holds (iam/agent-grant-ceiling.ts).
         await assertNoGrantEscalation(c, projectId, change.grantsBefore, change.grantsAfter);
+        // And a merging agent configures another agent only as its settings
+        // allow (`kortix.@agents`); a merge it could not read may change any.
+        if (agentGrant?.agent) {
+          const targets = change.agentsChanged ?? ['*'];
+          const boundary = await decideAgentBoundaryFor(projectId, agentGrant, targets);
+          if (boundary.action !== 'always_run') {
+            const others = targets.filter((name) => name !== agentGrant.agent);
+            return c.json(
+              {
+                error:
+                  `Change request #${cr.number} changes ${others.includes('*') ? 'config this agent could not check' : `the config of ${others.join(', ')}`}. ` +
+                  'A person merges it, or allows this agent under "Configure other agents" on its Kortix page.',
+                code: 'agent_boundary',
+                decision: boundary.action,
+                agents: others,
+              },
+              403,
+            );
+          }
+        }
 
         // Secret check: a key the change's commits add would reach the base
         // branch and its history, and a change the scan could not read in full

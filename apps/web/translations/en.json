@@ -28686,7 +28686,16 @@
     "kortixApi": "Kortix API",
     "kortixApiHelp": "Off: {agent} cannot use Kortix at all, through the CLI, MCP or the API.",
     "rulesTitle": "Rules",
-    "rulesDescription": "Per topic or per action: Allow, Ask, or Block. A tool marked Default follows the workspace's Kortix rules: reads run, and writes that administer the workspace ask. People-only actions, such as creating keys, always ask."
+    "rulesDescription": "Per topic or per action: Allow, Ask, or Block. A tool marked Default follows the workspace's Kortix rules: reads run, and writes that administer the workspace ask. People-only actions, such as creating keys, always ask.",
+    "boundaryTitle": "Configuring agents",
+    "boundaryDescription": "What {agent} may change about agents: the prompt, skills, connectors, secrets and triggers. The API, the CLI and change requests follow these rules.",
+    "configureSelf": "Configure itself",
+    "configureSelfHelp": "Its own prompt, skills, connectors, secrets and triggers.",
+    "configureOthers": "Configure other agents",
+    "configureOthersHelp": "Any other agent in the workspace. Ask: a person approves each change.",
+    "configureAgent": "Configure {agent}",
+    "addAgent": "Add an agent",
+    "boundaryUnsaved": "Unsaved"
   },
   "agentAccess": {
     "agentTitle": "Connectors",

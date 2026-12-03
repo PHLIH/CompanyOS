@@ -28686,7 +28686,16 @@
     "kortixApi": "API Kortix",
     "kortixApiHelp": "Désactivé : {agent} ne peut pas utiliser Kortix du tout, ni par la CLI, MCP ou l'API.",
     "rulesTitle": "Règles",
-    "rulesDescription": "Par sujet ou par action : Autoriser, Demander ou Bloquer. Un outil marqué Par défaut suit les règles Kortix de l'espace de travail : les lectures s'exécutent, les écritures qui administrent l'espace de travail demandent. Les actions réservées aux personnes, comme créer des clés, demandent toujours."
+    "rulesDescription": "Par sujet ou par action : Autoriser, Demander ou Bloquer. Un outil marqué Par défaut suit les règles Kortix de l'espace de travail : les lectures s'exécutent, les écritures qui administrent l'espace de travail demandent. Les actions réservées aux personnes, comme créer des clés, demandent toujours.",
+    "boundaryTitle": "Configurer les agents",
+    "boundaryDescription": "Ce que {agent} peut modifier chez les agents : le prompt, les skills, les connecteurs, les secrets et les déclencheurs. L'API, la CLI et les demandes de modification suivent ces règles.",
+    "configureSelf": "Se configurer lui-même",
+    "configureSelfHelp": "Son propre prompt, ses skills, connecteurs, secrets et déclencheurs.",
+    "configureOthers": "Configurer les autres agents",
+    "configureOthersHelp": "Tout autre agent de l'espace de travail. Demander : une personne approuve chaque modification.",
+    "configureAgent": "Configurer {agent}",
+    "addAgent": "Ajouter un agent",
+    "boundaryUnsaved": "Non enregistré"
   },
   "agentAccess": {
     "agentTitle": "Connecteurs",

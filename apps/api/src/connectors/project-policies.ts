@@ -9,6 +9,10 @@ import { agentConnectorAccess, connectorPolicies, connectorPolicySets, connector
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../shared/db';
 import { type Policy, type PolicyAction, parseStoredConditions } from './policy';
+import { config } from '../config';
+import type { AgentGrant } from '@kortix/db';
+import { agentPolicySet } from '../iam/agent-scope';
+import { KORTIX_CONNECTOR_SLUG, decideAgentBoundary, isKortixPolicy, type KortixRuleDecision } from '../iam/kortix-rules';
 
 export function toPolicy(r: { match: string; action: PolicyAction; position: number; conditions: unknown }): Policy {
   return {
@@ -98,4 +102,27 @@ export async function loadPlatformConnectorRules(
     connectorPolicies: rules.map((r) => toPolicy({ ...r, action: r.action as PolicyAction })),
     setPolicies: set === null ? undefined : set[0] ? policiesOfStoredSet(set[0].policies) : null,
   };
+}
+
+/**
+ * May the agent `grant` names configure `targets` (agent names)? The agent
+ * boundary outside the gate: a change-request merge and a push to the default
+ * branch, which change agents through git. Reads the rules the gate reads.
+ * Runs (`always_run`) for a person, an empty list, and with the rules off.
+ */
+export async function decideAgentBoundaryFor(projectId: string, grant: AgentGrant | null, targets: string[]): Promise<KortixRuleDecision> {
+  const run: KortixRuleDecision = { action: 'always_run', source: 'default' };
+  if (!grant?.agent || targets.length === 0 || config.KORTIX_AGENT_RULES === false) return run;
+  const [stored, own] = await Promise.all([
+    loadProjectPoliciesFor(projectId),
+    loadPlatformConnectorRules(projectId, KORTIX_CONNECTOR_SLUG, agentPolicySet(grant, KORTIX_CONNECTOR_SLUG), grant.agent),
+  ]);
+  return (
+    decideAgentBoundary({
+      projectPolicies: stored.filter(isKortixPolicy),
+      setPolicies: own.setPolicies,
+      connectorPolicies: own.connectorPolicies,
+      boundary: { caller: grant.agent, targets },
+    }) ?? run
+  );
 }

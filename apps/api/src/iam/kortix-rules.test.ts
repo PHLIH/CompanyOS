@@ -246,14 +246,19 @@ describe('the agent boundary: a write that names an agent is decided by whose it
   });
 
   test('the agent\'s own settings: Configure itself, Configure other agents, one agent by name', () => {
-    expect(decide(['worker'], [{ match: 'kortix.@self', action: 'block' }])).toEqual({ action: 'block', source: 'boundary' });
-    expect(decide(['sales'], [{ match: 'kortix.@agents', action: 'always_run' }]).action).toBe('always_run');
-    expect(decide(['sales'], [{ match: 'kortix.@agents', action: 'block' }, { match: 'kortix.@agents.sales', action: 'always_run' }]).action).toBe('always_run');
-    expect(decide(['support'], [{ match: 'kortix.@agents', action: 'block' }, { match: 'kortix.@agents.sales', action: 'always_run' }]).action).toBe('block');
+    expect(decide(['worker'], [{ match: '@self', action: 'block' }])).toEqual({ action: 'block', source: 'boundary' });
+    expect(decide(['sales'], [{ match: '@agents', action: 'always_run' }]).action).toBe('always_run');
+    expect(decide(['sales'], [{ match: '@agents', action: 'block' }, { match: '@agents.sales', action: 'always_run' }]).action).toBe('always_run');
+    expect(decide(['support'], [{ match: '@agents', action: 'block' }, { match: '@agents.sales', action: 'always_run' }]).action).toBe('block');
   });
 
-  test('a workspace rule on the boundary applies to every agent; the strictest decision wins', () => {
-    expect(decide(['sales'], [{ match: 'kortix.@agents', action: 'always_run' }], [{ match: 'kortix.@agents', action: 'block' }]).action).toBe('block');
+  test('a workspace rule decides before the agent\'s set, and the set before the base rules', () => {
+    expect(decide(['sales'], [{ match: '@agents', action: 'always_run' }], [{ match: 'kortix.@agents', action: 'block' }]).action).toBe('block');
+    expect(decide(['sales'], [{ match: 'kortix.@agents', action: 'always_run' }]).action).toBe('require_approval');
+    const withBase = (set: Policy[] | undefined, base: Policy[]) =>
+      decideKortixOperation({ operation: setConfig, grant: grant('all'), projectPolicies: [], setPolicies: set, connectorPolicies: base, boundary: { caller: 'worker', targets: ['sales'] } }).action;
+    expect(withBase(undefined, [{ match: '@agents', action: 'block' }])).toBe('block');
+    expect(withBase([{ match: '@agents.sales', action: 'always_run' }], [{ match: '@agents', action: 'block' }])).toBe('always_run');
     expect(decide(['worker'], undefined, [{ match: 'kortix.agents.config.set', action: 'require_approval' }]).action).toBe('require_approval');
   });
 

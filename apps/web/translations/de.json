@@ -28686,7 +28686,16 @@
     "kortixApi": "Kortix-API",
     "kortixApiHelp": "Aus: {agent} kann Kortix gar nicht nutzen, weder über CLI, MCP noch API.",
     "rulesTitle": "Regeln",
-    "rulesDescription": "Pro Thema oder pro Aktion: Erlauben, Fragen oder Blockieren. Ein Tool mit Standard folgt den Kortix-Regeln des Workspaces: Lesen läuft, Schreibvorgänge, die den Workspace verwalten, fragen nach. Aktionen nur für Personen, etwa das Erstellen von Schlüsseln, fragen immer nach."
+    "rulesDescription": "Pro Thema oder pro Aktion: Erlauben, Fragen oder Blockieren. Ein Tool mit Standard folgt den Kortix-Regeln des Workspaces: Lesen läuft, Schreibvorgänge, die den Workspace verwalten, fragen nach. Aktionen nur für Personen, etwa das Erstellen von Schlüsseln, fragen immer nach.",
+    "boundaryTitle": "Agenten konfigurieren",
+    "boundaryDescription": "Was {agent} an Agenten ändern darf: Prompt, Skills, Konnektoren, Secrets und Trigger. API, CLI und Änderungsanfragen folgen diesen Regeln.",
+    "configureSelf": "Sich selbst konfigurieren",
+    "configureSelfHelp": "Den eigenen Prompt, Skills, Konnektoren, Secrets und Trigger.",
+    "configureOthers": "Andere Agenten konfigurieren",
+    "configureOthersHelp": "Jeden anderen Agenten im Workspace. Fragen: Eine Person genehmigt jede Änderung.",
+    "configureAgent": "{agent} konfigurieren",
+    "addAgent": "Agenten hinzufügen",
+    "boundaryUnsaved": "Nicht gespeichert"
   },
   "agentAccess": {
     "agentTitle": "Connectors",

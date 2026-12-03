@@ -9,7 +9,7 @@
 
 import type { AgentGrant } from '@kortix/db';
 import { grantsOfManifestText } from './agents/grants';
-import { requiredManifestActions } from './change-request-policy';
+import { agentsChangedByConfig, requiredManifestActions } from './change-request-policy';
 import { validateRef } from './git-ref';
 import { blobIdsOfChanges, DIFF_BLOB_FETCH_MAX_BYTES, parseRawDiff, type RawChange } from './git/commits';
 import { readManifestFromRepo } from './git/files';
@@ -59,6 +59,8 @@ export interface MergeClassification {
   grantsAfter: Map<string, AgentGrant>;
   /** What the change's commits add that looks like a secret; `unscanned` when it could not read them all. */
   secrets: SecretScan;
+  /** The agents the merge configures (`agentsChangedByConfig`); null when it could not tell. */
+  agentsChanged: string[] | null;
 }
 
 /**
@@ -100,10 +102,13 @@ export async function classifyMerge(
         .then((r) => r.stdout.trim() || null)
         .catch(() => null);
   const manifestRef = landed ?? headSha;
-  const [before, after, secrets] = await Promise.all([
+  const [before, after, secrets, changedPaths] = await Promise.all([
     readManifestFromRepo(project, candidates, mergeBase ?? baseSha, { strictRef: true }),
     readManifestFromRepo(project, candidates, manifestRef, { strictRef: true }),
     scanSecrets(repoPath, { baseRef: cr.baseRef, baseSha, headSha, landed }),
+    runGit(['diff', '--name-only', '--no-renames', mergeBase ?? baseSha, manifestRef], repoPath, false)
+      .then((r) => r.stdout.split('\n').filter(Boolean))
+      .catch(() => null),
   ]);
   const baseText = before?.content ?? null;
   const headText = after?.content ?? null;
@@ -115,6 +120,7 @@ export async function classifyMerge(
     grantsBefore: grantsOfManifestText(baseText),
     grantsAfter: grantsOfManifestText(headText),
     secrets,
+    agentsChanged: changedPaths ? agentsChangedByConfig(baseText, headText, changedPaths) : null,
   };
 }
 

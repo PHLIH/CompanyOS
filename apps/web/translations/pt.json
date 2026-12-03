@@ -28686,7 +28686,16 @@
     "kortixApi": "API do Kortix",
     "kortixApiHelp": "Desligado: {agent} não pode usar o Kortix de forma alguma, nem por CLI, MCP ou API.",
     "rulesTitle": "Regras",
-    "rulesDescription": "Por tema ou por ação: Permitir, Perguntar ou Bloquear. Uma ferramenta marcada como Predefinido segue as regras Kortix do workspace: as leituras são executadas e as escritas que administram o workspace perguntam. Ações só para pessoas, como criar chaves, perguntam sempre."
+    "rulesDescription": "Por tema ou por ação: Permitir, Perguntar ou Bloquear. Uma ferramenta marcada como Predefinido segue as regras Kortix do workspace: as leituras são executadas e as escritas que administram o workspace perguntam. Ações só para pessoas, como criar chaves, perguntam sempre.",
+    "boundaryTitle": "Configurar agentes",
+    "boundaryDescription": "O que {agent} pode alterar nos agentes: o prompt, as skills, os conectores, os segredos e os gatilhos. A API, a CLI e as solicitações de alteração seguem estas regras.",
+    "configureSelf": "Configurar a si mesmo",
+    "configureSelfHelp": "O próprio prompt, skills, conectores, segredos e gatilhos.",
+    "configureOthers": "Configurar outros agentes",
+    "configureOthersHelp": "Qualquer outro agente do workspace. Perguntar: uma pessoa aprova cada alteração.",
+    "configureAgent": "Configurar {agent}",
+    "addAgent": "Adicionar um agente",
+    "boundaryUnsaved": "Não salvo"
   },
   "agentAccess": {
     "agentTitle": "Conectores",

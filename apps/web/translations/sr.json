@@ -28686,7 +28686,16 @@
     "kortixApi": "Kortix API",
     "kortixApiHelp": "Искључено: {agent} не може да користи Kortix ни преко CLI-ја, MCP-а ни API-ја.",
     "rulesTitle": "Правила",
-    "rulesDescription": "По теми или по радњи: Дозволи, Питај или Блокирај. Алат означен као Подразумевано прати Kortix правила радног простора: читања се извршавају, а уписи који управљају радним простором питају. Радње само за људе, као што је прављење кључева, увек питају."
+    "rulesDescription": "По теми или по радњи: Дозволи, Питај или Блокирај. Алат означен као Подразумевано прати Kortix правила радног простора: читања се извршавају, а уписи који управљају радним простором питају. Радње само за људе, као што је прављење кључева, увек питају.",
+    "boundaryTitle": "Podešavanje agenata",
+    "boundaryDescription": "Šta {agent} sme da menja kod agenata: prompt, veštine, konektore, tajne i okidače. API, CLI i zahtevi za izmenu prate ova pravila.",
+    "configureSelf": "Podešava sebe",
+    "configureSelfHelp": "Sopstveni prompt, veštine, konektore, tajne i okidače.",
+    "configureOthers": "Podešava druge agente",
+    "configureOthersHelp": "Bilo koji drugi agent u radnom prostoru. Pitaj: osoba odobrava svaku izmenu.",
+    "configureAgent": "Podešava agenta {agent}",
+    "addAgent": "Dodaj agenta",
+    "boundaryUnsaved": "Nije sačuvano"
   },
   "agentAccess": {
     "agentTitle": "Конектори",

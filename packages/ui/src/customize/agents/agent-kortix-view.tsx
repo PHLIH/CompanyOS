@@ -196,6 +196,7 @@ export function AgentKortixView({
               ruleSets: kortixCell.policy_sets,
               outsideRole,
               roleLabel,
+              otherAgents: roles.filter((r) => r.agentName !== agentName).map((r) => ({ name: r.agentName, label: r.agentName })),
             }}
             onDraft={onDraft}
           />

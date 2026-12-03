@@ -28686,7 +28686,16 @@
     "kortixApi": "Kortix API",
     "kortixApiHelp": "关闭：{agent} 完全无法通过 CLI、MCP 或 API 使用 Kortix。",
     "rulesTitle": "规则",
-    "rulesDescription": "按主题或按操作：允许、询问或阻止。标为默认的工具遵循工作区的 Kortix 规则：读取直接运行，管理工作区的写入会先询问。仅限人员的操作（例如创建密钥）始终询问。"
+    "rulesDescription": "按主题或按操作：允许、询问或阻止。标为默认的工具遵循工作区的 Kortix 规则：读取直接运行，管理工作区的写入会先询问。仅限人员的操作（例如创建密钥）始终询问。",
+    "boundaryTitle": "配置智能体",
+    "boundaryDescription": "{agent} 可以更改智能体的哪些内容：提示词、技能、连接器、密钥和触发器。API、CLI 和变更请求都遵循这些规则。",
+    "configureSelf": "配置自身",
+    "configureSelfHelp": "自身的提示词、技能、连接器、密钥和触发器。",
+    "configureOthers": "配置其他智能体",
+    "configureOthersHelp": "工作区中的任何其他智能体。询问：每次更改都由人批准。",
+    "configureAgent": "配置 {agent}",
+    "addAgent": "添加智能体",
+    "boundaryUnsaved": "未保存"
   },
   "agentAccess": {
     "agentTitle": "连接器",
