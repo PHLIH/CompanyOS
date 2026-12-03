@@ -20,6 +20,7 @@ import {
   loadSecretViewsForUser,
 } from '../lib/serializers';
 import { propagateProjectSecretsToActiveSandboxes } from '../lib/sandbox-env-sync';
+import { secretValueWriteRefusalFor } from '../lib/secret-env-budget';
 import { isGatewayManagedEnv } from '../../llm-gateway/sandbox-credentials';
 import { encryptProjectSecret, isValidSecretName } from '../secrets';
 import { workspaceIdParam } from '../../shared/route-params';
@@ -97,6 +98,12 @@ export function registerSecretPersonalRoutes(): void {
     const active = typeof body.active === 'boolean' ? body.active : undefined;
     if (value === null && active === undefined) {
       return c.json({ error: 'value or active is required' }, 400);
+    }
+
+    // A private override reaches the caller's sandboxes as an env var.
+    if (value !== null) {
+      const refusal = await secretValueWriteRefusalFor({ projectId, label: name, name, value, envDelivered: true });
+      if (refusal) return c.json(refusal, 400);
     }
 
     const [existingMine] = await db

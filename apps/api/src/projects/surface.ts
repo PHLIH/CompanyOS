@@ -13,6 +13,26 @@
 // of only behind the routes that also import the module.
 import './subagent-notice';
 
+// The config store seam (Config Volume Plan): the one way to read and write a
+// workspace's config (kortix.yaml and what it imports). Outside projects/, read it
+// through these names, never through the git readers (lint: kortix-api/git-config-read).
+export {
+  ConfigPathInvalidError,
+  ConfigVersionInvalidError,
+  configSourceFor,
+  configWriterFor,
+  type ConfigGitRefresh,
+  type ConfigManifestAtOptions,
+  type ConfigManifestFile,
+  type ConfigManifestLegacy,
+  type ConfigManifestReadOptions,
+  type ConfigSource,
+  type ConfigStoreProject,
+  type ConfigWrite,
+  type ConfigWriteResult,
+  type ConfigWriter,
+} from './config-source';
+
 // Git-proxy public API (consumed by ../git-proxy).
 export {
   withProjectGitAuth,
@@ -301,3 +321,6 @@ export { runQualiloopTurn, QualiloopTurnError } from './qualiloop/turn';
 
 // A session's box onto its agent environment's current `network` (consumed by config-releases/repoint).
 export { applySessionNetworkPolicy } from './lib/session-network-apply';
+
+// The write-time check for a value the sandbox environment cannot carry (consumed by setup-links/public-app).
+export { secretValueWriteRefusalFor } from './lib/secret-env-budget';

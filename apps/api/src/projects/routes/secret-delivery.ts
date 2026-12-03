@@ -4,7 +4,8 @@ import { isBorrowedSessionPrincipal } from '../../iam/agent-scope';
 import { auth, errors, json } from '../../openapi';
 import { inferAuditSource, runAuditedTransaction } from '../../shared/audit';
 import { db } from '../../shared/db';
-import { isValidIdentifier } from '../secrets';
+import { decryptProjectSecret, isValidIdentifier } from '../secrets';
+import { secretIsEnvDelivered, secretValueWriteRefusalFor } from '../lib/secret-env-budget';
 import { propagateProjectSecretsToActiveSandboxes } from '../lib/sandbox-env-sync';
 import { isGatewayManagedEnv } from '../../llm-gateway/sandbox-credentials';
 import { createRoute, z } from '@hono/zod-openapi';
@@ -170,6 +171,7 @@ export function registerSecretDeliveryRoutes(): void {
           strategyLocked: projectSecrets.strategyLocked,
           egressPolicy: projectSecrets.egressPolicy,
           handlePrefix: projectSecrets.handlePrefix,
+          valueEnc: projectSecrets.valueEnc,
         })
         .from(projectSecrets)
         .where(
@@ -234,6 +236,26 @@ export function registerSecretDeliveryRoutes(): void {
             409,
           );
         }
+      }
+
+      // A value stored for a server consumer may be larger than an env var
+      // carries. Moving it into the environment would make every spawn in the
+      // workspace's sandboxes fail; refuse with its size instead.
+      if (
+        secretIsEnvDelivered(parsed.data.strategy, nextConsumer) &&
+        !secretIsEnvDelivered(existing.strategy, existing.consumer)
+      ) {
+        let value: string | null = null;
+        try {
+          value = decryptProjectSecret(projectId, existing.valueEnc);
+        } catch {
+          // Undecryptable: nothing reaches a sandbox, so nothing to refuse.
+        }
+        const refusal =
+          value === null
+            ? null
+            : await secretValueWriteRefusalFor({ projectId, label: identifier, name: existing.name, value, envDelivered: true });
+        if (refusal) return c.json(refusal, 400);
       }
 
       // Last gate before the write: the destination has to be free. Checked here,

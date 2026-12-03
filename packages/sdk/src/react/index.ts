@@ -170,6 +170,7 @@ export {
 } from './use-project-triggers';
 export { useWorkspaceReminders, useProjectReminders, useSessionReminders } from './use-reminders';
 export { useUnifiedTriggers } from './use-unified-triggers';
+export { useSchedulingState, useResumeScheduling, useTriggerPauseExempt, useSchedulingPauseNotice } from './use-scheduling-state';
 export {
   runWorkspaceGoalControl, runProjectGoalControl,
   useWorkspaceGoal, useProjectGoal,

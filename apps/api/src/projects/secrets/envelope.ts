@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import type { SecretValueStatus } from '@kortix/api-contract';
+import { secretEnvValueIssue } from '@kortix/api-contract/secret-env-value';
 import { config } from '../../config';
 import { SecretUndecryptableError } from '../../secrets/undecryptable';
 
@@ -69,6 +70,25 @@ export function probeProjectSecret(projectId: string, valueEnc: string): SecretV
   } catch {
     return 'undecryptable';
   }
+}
+
+/**
+ * `probeProjectSecret`, plus why the sandbox environment cannot carry the
+ * value as `name` (`secretEnvValueIssue`). One decrypt; the plaintext is
+ * discarded.
+ */
+export function inspectProjectSecret(
+  projectId: string,
+  valueEnc: string,
+  name: string,
+): { status: SecretValueStatus; envIssue: 'contains_nul' | 'too_large' | null } {
+  let value: string;
+  try {
+    value = decryptProjectSecret(projectId, valueEnc);
+  } catch {
+    return { status: 'undecryptable', envIssue: null };
+  }
+  return { status: 'ok', envIssue: secretEnvValueIssue(name, value) };
 }
 
 /** `decryptProjectSecret`, but a failure throws `SecretUndecryptableError` naming `label`. */

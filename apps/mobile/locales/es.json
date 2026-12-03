@@ -959,7 +959,23 @@
     "every15Min": "Cada 15 minutos",
     "everyHour": "cada hora",
     "dailyAt9Am": "Todos los días a las 9 a.m.",
-    "weekdays9Am": "Días laborables 9 a.m."
+    "weekdays9Am": "Días laborables 9 a.m.",
+    "pausedNotice": {
+      "title": "Los activadores están en pausa",
+      "bodyReminder": "Este recordatorio está guardado, pero no se ejecutará hasta que se reanuden los activadores de este espacio de trabajo.",
+      "bodyTrigger": "Este activador está guardado, pero no se ejecutará hasta que se reanuden los activadores de este espacio de trabajo.",
+      "bodyMany": "Estas programaciones están guardadas, pero no se ejecutarán hasta que se reanuden los activadores de este espacio de trabajo.",
+      "resume": "Reanudar todos los activadores",
+      "runThisOne": "Ejecutar solo este",
+      "runThese": "Ejecutar solo estos",
+      "askOwner": "Un propietario o administrador puede reanudarlos.",
+      "askManager": "Cualquier persona que gestione este espacio de trabajo puede reanudarlos.",
+      "runningWhilePaused": "Se ejecuta mientras los activadores están en pausa",
+      "confirmTitle": "¿Reanudar todos los activadores?",
+      "confirmDescription": "Los activadores en pausa para este espacio de trabajo vuelven a ejecutarse. Los que pausaste uno a uno siguen en pausa. Una programación perdida durante la pausa se ejecuta una vez.",
+      "resumeFailed": "No se pudieron reanudar los activadores. Inténtalo de nuevo.",
+      "exemptFailed": "No se pudo permitir que este se ejecute. Inténtalo de nuevo."
+    }
   },
   "files": {
     "title": "Archivos",

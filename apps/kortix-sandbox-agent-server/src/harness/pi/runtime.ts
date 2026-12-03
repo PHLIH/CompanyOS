@@ -2264,7 +2264,9 @@ export class PiRuntime {
       workflowRuns: () => this.workflows,
       compiledAgents: () => this.compiled?.agent ?? {},
       builtInSubagents: () => !this.v3(),
-      subagentAllowed: (name) => this.permissions.rule('task', { subagent_type: name }) !== 'deny',
+      // Never the calling agent itself (kortix.yaml `subagents` refuses its own name): with `mode`
+      // gone, a primary session agent is a named type too.
+      subagentAllowed: (name) => name !== this.agentName && this.permissions.rule('task', { subagent_type: name }) !== 'deny',
       codemodeOnly: () => this.codemodeMode === 'only',
       // My Kortix's box (the coordinator): its config declares only itself, and every hand-off names a project agent.
       anyProjectAgent: () => this.env.KORTIX_META_AGENT === '1',
@@ -2806,7 +2808,7 @@ export class PiRuntime {
 
   /**
    * The agent a prompt runs on: the one it picks when the compiled config has
-   * it as a primary agent, else the session's agent (also for a prompt with
+   * it as an enabled agent (any mode), else the session's agent (also for a prompt with
    * no agent). A pick pi cannot run is logged and not applied.
    */
   private resolveTurnAgent(requested: string | undefined): string {
@@ -2816,10 +2818,10 @@ export class PiRuntime {
     // prototype chain to an agent with no permission rules, which allows every tool.
     const agents = this.compiled?.agent ?? {}
     const agent = Object.hasOwn(agents, name) ? agents[name] : undefined
-    if (agent && !agent.disable && agent.mode !== 'subagent') return name
+    if (agent && !agent.disable) return name
     logger.warn('[pi] the prompt picks an agent the session cannot run; it runs on the session agent', {
       requested: name,
-      reason: !agent ? 'unknown' : agent.disable ? 'disabled' : 'subagent',
+      reason: !agent ? 'unknown' : 'disabled',
       agent: this.sessionAgentName,
     })
     return this.sessionAgentName

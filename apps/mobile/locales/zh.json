@@ -953,7 +953,23 @@
     "every15Min": "每15分钟一班",
     "everyHour": "每小时",
     "dailyAt9Am": "每天上午 9 点",
-    "weekdays9Am": "工作日上午 9 点"
+    "weekdays9Am": "工作日上午 9 点",
+    "pausedNotice": {
+      "title": "触发器已暂停",
+      "bodyReminder": "此提醒已保存，但在此工作区的触发器恢复前不会运行。",
+      "bodyTrigger": "此触发器已保存，但在此工作区的触发器恢复前不会运行。",
+      "bodyMany": "这些计划已保存，但在此工作区的触发器恢复前不会运行。",
+      "resume": "恢复所有触发器",
+      "runThisOne": "仅运行这一个",
+      "runThese": "仅运行这些",
+      "askOwner": "所有者或管理员可以恢复它们。",
+      "askManager": "管理此工作区的任何人都可以恢复它们。",
+      "runningWhilePaused": "在触发器暂停期间仍会运行",
+      "confirmTitle": "恢复所有触发器？",
+      "confirmDescription": "此工作区暂停的触发器会重新运行。你单独暂停的触发器仍保持暂停。暂停期间错过的计划会运行一次。",
+      "resumeFailed": "无法恢复触发器。请重试。",
+      "exemptFailed": "无法仅运行这一个。请重试。"
+    }
   },
   "files": {
     "title": "文件",

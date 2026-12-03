@@ -19,6 +19,9 @@ type SecretRow = {
   /** Can the server decrypt the value this caller's sessions read? Null when
    *  no value reaches them, or the server did not say. */
   status: 'ok' | 'undecryptable' | null;
+  /** Why the sandbox environment cannot carry the value this caller's
+   *  sessions read, so none receives it. Null when it can. */
+  valueIssue: 'contains_nul' | 'too_large' | null;
   strategy: 'runtime' | 'egress' | 'broker' | 'denied';
   consumer: ProjectSecret['consumer'];
   deliveryStatus: 'available' | 'unavailable' | 'disabled';
@@ -134,11 +137,20 @@ export async function secretsLs(opts: CtxOpts, json = false): Promise<number> {
     const status =
       (effectiveSource === 'mine' ? secret.mine?.status : effectiveSource === 'shared' ? secret.status : null) ??
       null;
+    // A value with a NUL byte or over the env var limit is stored, but the
+    // server withholds it from every sandbox.
+    const valueIssue =
+      (effectiveSource === 'mine'
+        ? secret.mine?.value_issue
+        : effectiveSource === 'shared'
+          ? secret.value_issue
+          : null) ?? null;
     return {
       configured,
       effectiveSource,
       status,
-      available: effectiveSource !== 'none' && status !== 'undecryptable',
+      valueIssue,
+      available: effectiveSource !== 'none' && status !== 'undecryptable' && !valueIssue,
       strategy: secret.strategy ?? 'runtime',
       consumer: secret.consumer ?? (secret.strategy === 'denied' ? null : 'sandbox'),
       deliveryStatus:
@@ -193,6 +205,7 @@ export async function secretsLs(opts: CtxOpts, json = false): Promise<number> {
         available: false,
         effectiveSource: 'none',
         status: null,
+        valueIssue: null,
         strategy: 'runtime',
         consumer: 'sandbox',
         deliveryStatus: 'available',
@@ -232,6 +245,7 @@ export async function secretsLs(opts: CtxOpts, json = false): Promise<number> {
         available: r.available,
         effective_source: r.effectiveSource,
         status: r.status,
+        value_issue: r.valueIssue,
         strategy: r.strategy,
         consumer: r.consumer,
         delivery_status: r.deliveryStatus,
@@ -288,7 +302,11 @@ export async function secretsLs(opts: CtxOpts, json = false): Promise<number> {
       ? 'not granted'
       : r.status === 'undecryptable'
         ? 'undecryptable'
-        : r.available
+        : r.valueIssue === 'contains_nul'
+          ? 'NUL byte'
+          : r.valueIssue === 'too_large'
+            ? 'too large'
+            : r.available
         ? r.effectiveSource === 'mine'
           ? 'personal'
           : 'set'
@@ -309,7 +327,7 @@ export async function secretsLs(opts: CtxOpts, json = false): Promise<number> {
     // A stored value is not a delivered one. Green-for-configured alone let a
     // secret whose delivery path this deployment cannot run print as healthy,
     // so the dot answers "will this arrive?", not just "is a value set?".
-    const undecryptable = r.status === 'undecryptable';
+    const undecryptable = r.status === 'undecryptable' || r.valueIssue !== null;
     const marker = undecryptable
       ? `${C.red}● ${C.reset}`
       : !r.available
@@ -361,6 +379,20 @@ export async function secretsLs(opts: CtxOpts, json = false): Promise<number> {
       )}\n` +
         `  ${C.dim}Fix: enter the value again with \`kortix secrets set KEY=VALUE\`, or Re-enter value on the ` +
         `Secrets page. Your own value: Delete my value on the Secrets page.${C.reset}\n`,
+    );
+  }
+  const unfitRows = allRows.filter((row) => row.valueIssue !== null);
+  if (unfitRows.length > 0) {
+    const names = unfitRows
+      .map((row) => `${row.identifier} (${row.valueIssue === 'contains_nul' ? 'NUL byte' : 'over 128 KiB'})`)
+      .join(', ');
+    process.stdout.write(
+      `  ${status.warn(
+        `${unfitRows.length} secret${unfitRows.length === 1 ? '' : 's'} cannot be an environment variable ` +
+          `(${names}) — no sandbox receives ${unfitRows.length === 1 ? 'it' : 'them'}; the other secrets still arrive.`,
+      )}\n` +
+        `  ${C.dim}Fix: set a value without NUL bytes and at most 64 KiB with \`kortix secrets set KEY=VALUE\`, ` +
+        `or remove it with \`kortix secrets unset KEY\`.${C.reset}\n`,
     );
   }
   // An egress or broker secret reaches only an agent whose grant names it:

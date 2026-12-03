@@ -721,10 +721,21 @@ const envSchema = z.object({
   // session gets one (the default since 2026-11-23). A session that already
   // has a volume keeps it (platform/services/workspace-volume.ts).
   KORTIX_WORKSPACE_VOLUMES: optStr,
+  // The `config_volume` flag (workspace config on one versioned Platinum
+  // volume instead of git). `on` (or 1/true/yes): on for every project without
+  // its own choice. `off` (or 0/false/no): kill switch, off for every project
+  // whatever it stored. Unset or anything else: each project's own choice,
+  // default off (feature-flags/registry.ts configVolumesSwitch).
+  KORTIX_CONFIG_VOLUMES: optStr,
   // The `us_region` default for a project that has made no choice: true puts
   // its new Files and sessions in KORTIX_PLATINUM_US_REGION. Off by default;
   // dev sets it (deploy-dev.yml). Inert while KORTIX_PLATINUM_US_REGION is unset.
   KORTIX_PLATINUM_US_REGION_DEFAULT: optBoolFalse,
+  // True once this deployment's API servers, database and file storage all run
+  // inside the EU. Read only by the EU data boundary status
+  // (accounts/data-boundary.ts): false shows "Kortix hosting" as an open part.
+  // Kortix cloud sets it after the Frankfurt move; an EU self-host may set it.
+  KORTIX_HOSTING_IN_EU: optBoolFalse,
   // The fresh-session Git fast path: KORTIX_SESSION_FRESH and the base-tip +
   // scaffold-delta hint (inline or remote bundle). Default ON;
   // `false` restores the pre-2026-08-27 create-time contract. The daemon side
@@ -811,9 +822,13 @@ const envSchema = z.object({
   //   dev/staging/prod: the environment's S3 bucket, credentials from the AWS
   //     SDK default chain (the ECS task role). Point the prefix somewhere
   //     distinct when the bucket is shared with project snapshots.
-  //   local/preview/self-host: Supabase Storage's S3 PROTOCOL endpoint
+  //   self-host: the project snapshot store (the bundled MinIO, or the
+  //     operator's snapshot bucket in external mode), the same way.
+  //   local: Supabase Storage's S3 PROTOCOL endpoint
   //     (`<supabase>/storage/v1/s3`) with the S3 protocol key pair, bucket
-  //     `kortix-config-releases` (created by database migration).
+  //     `kortix-config-releases` (created by database migration). A Storage
+  //     with STORAGE_PUBLIC_URL set verifies every signature against that
+  //     host, so an endpoint on another hostname answers 403.
   // Unset ⇒ validateEnv() warns and every archive request rebuilds from the
   // Git mirror.
   KORTIX_CONFIG_ARCHIVE_S3_BUCKET: optStr,
@@ -1693,7 +1708,9 @@ export const config = {
   KORTIX_DRIVES_SYNC: env.KORTIX_DRIVES_SYNC,
   KORTIX_SHARED_DRIVES: env.KORTIX_SHARED_DRIVES,
   KORTIX_WORKSPACE_VOLUMES: env.KORTIX_WORKSPACE_VOLUMES,
+  KORTIX_CONFIG_VOLUMES: env.KORTIX_CONFIG_VOLUMES,
   KORTIX_PLATINUM_US_REGION_DEFAULT: env.KORTIX_PLATINUM_US_REGION_DEFAULT,
+  KORTIX_HOSTING_IN_EU: env.KORTIX_HOSTING_IN_EU,
   KORTIX_PROJECT_SNAPSHOT_MODE: env.KORTIX_PROJECT_SNAPSHOT_MODE,
   KORTIX_GIT_OBJECT_STORE: env.KORTIX_GIT_OBJECT_STORE,
   KORTIX_PROJECT_SNAPSHOT_S3_BUCKET: env.KORTIX_PROJECT_SNAPSHOT_S3_BUCKET,

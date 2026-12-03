@@ -6,7 +6,7 @@
  * (`trigger.<hex>`, `reminder.<hex>`, or a pre-rename `automation.<hex>`).
  * `kortix automations` is a hidden alias of `kortix triggers`.
  */
-import type { CreateRuntimeTriggerInput, TriggerSource, TriggerTarget, UnifiedTrigger, UnifiedTriggerList } from '@kortix/sdk';
+import type { CreateRuntimeTriggerInput, SchedulingState, TriggerSource, TriggerTarget, UnifiedTrigger, UnifiedTriggerList } from '@kortix/sdk';
 import type { ApiClient } from '../api/client.ts';
 import {
   emitJson,
@@ -56,6 +56,18 @@ Examples:
   kortix triggers rm trigger.3f9a1c2e7b04`;
 
 export const RUNTIME_ID = /^(?:reminder|trigger|automation)\.[0-9a-f]{12}$/;
+
+/**
+ * One warning line when a trigger just set will not fire on its own: the
+ * workspace pauses its triggers and this one is not exempt. With `--json` it
+ * goes to stderr, so stdout stays one JSON document (`scheduling` is in it).
+ */
+export function warnIfSchedulingPaused(scheduling: SchedulingState | undefined, json: boolean): void {
+  if (!scheduling?.paused || scheduling.exempt) return;
+  const line = 'Saved, but triggers are paused for this workspace: it will not run until someone resumes them.';
+  if (json) process.stderr.write(`${line}\n`);
+  else process.stdout.write(`${status.warn(line)}\n\n`);
+}
 
 /** `add` creates a runtime trigger when one of these flags is present; else it edits kortix.yaml. */
 const RUNTIME_ADD_FLAGS = ['--runtime', '--on', '--source-type', '--session', '--in', '--at'];
@@ -240,6 +252,7 @@ export async function runRuntimeTriggers(argv: string[]): Promise<number> {
       const created = await client.post<UnifiedTrigger>(base, body);
       if (json) {
         emitJson(created);
+        warnIfSchedulingPaused(created.scheduling, true);
         return 0;
       }
       process.stdout.write(`\n${status.ok(`Trigger set ${C.bold}${created.id}${C.reset}`)}\n`);
@@ -247,6 +260,7 @@ export async function runRuntimeTriggers(argv: string[]): Promise<number> {
       process.stdout.write(`  ${C.dim}target  ${C.reset}${describeTarget(created.target)}\n`);
       if (created.source.webhook_url) process.stdout.write(`  ${C.dim}url     ${C.reset}${created.source.webhook_url}\n`);
       process.stdout.write(`  ${C.dim}remove  ${C.reset}kortix triggers rm ${created.id}\n\n`);
+      warnIfSchedulingPaused(created.scheduling, false);
       return 0;
     }
     const id = rest[0]!;

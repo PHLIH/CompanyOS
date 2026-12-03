@@ -249,6 +249,8 @@ export function useTriggersActivation(projectId: string) {
     mutationFn: (next: boolean) => setProjectTriggersActivation(projectId, next),
     onSuccess: (data, next) => {
       queryClient.setQueryData(qk.project.triggers(projectId), data);
+      // The paused notice under a tool call reads the switch through `useSchedulingState`.
+      void queryClient.invalidateQueries({ queryKey: qk.project.schedulingState(projectId) });
       successToast(
         next ? tI18nComplete.raw('text5f6f23bff165') : tI18nComplete.raw('text5e4efd91b927'),
       );

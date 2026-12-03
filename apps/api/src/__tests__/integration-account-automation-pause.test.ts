@@ -6,7 +6,9 @@
  * due schedule slot (and a reminder, which is a schedule row) of a paused
  * account is not claimed while another account's is, and resuming claims the
  * missed slot once; a slot already queued when the account pauses is skipped
- * by the drain and starts nothing; an App event is skipped with the reason.
+ * by the drain and starts nothing; an App event is skipped with the reason;
+ * an exemption ("Run just this one") does not outlive its pause: turning
+ * either switch on again takes it back, and the slot is not claimed.
  * Session creation is stubbed; every query is real.
  */
 import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
@@ -29,6 +31,8 @@ const { readAccountAutomationPause, setAccountAutomationsPaused, ACCOUNT_AUTOMAT
 const { claimDueScheduleSlots } = await import('../projects/trigger-execution-store');
 const { drainTriggerExecutionQueue } = await import('../projects/lib/trigger-scheduler');
 const { processMonitorEvent } = await import('../projects/lib/monitor-observer');
+const { setProjectTriggersPaused } = await import('../projects/lib/trigger-scheduler-state');
+const { setTriggerPauseExempt } = await import('../projects/lib/session-reminders');
 
 const PERSON = crypto.randomUUID();
 let paused: SeededProject;
@@ -169,5 +173,176 @@ describe('a paused account', () => {
       .where(eq(projectMonitorEvents.eventId, event!.eventId));
     expect(after).toEqual({ status: 'skipped', lastError: ACCOUNT_AUTOMATIONS_PAUSED_REASON });
     await setAccountAutomationsPaused({ accountId: paused.account_id, paused: false, userId: PERSON });
+  });
+});
+
+describe('a schedule a person let run while paused ("Run just this one")', () => {
+  const exemptNightly = () =>
+    db
+      .update(projectTriggerRuntime)
+      .set({ pauseExemptAt: new Date(), pauseExemptBy: PERSON })
+      .where(and(eq(projectTriggerRuntime.projectId, paused.project_id), eq(projectTriggerRuntime.slug, 'exempt-nightly')));
+
+  test('its due slot is claimed under both switches, and a paused sibling’s is not', async () => {
+    await db.delete(projectTriggerExecutions).where(eq(projectTriggerExecutions.projectId, paused.project_id));
+    await seedDueCron(paused, 'exempt-nightly');
+    await seedDueCron(paused, 'held-nightly');
+    await setAccountAutomationsPaused({ accountId: paused.account_id, paused: true, userId: PERSON });
+    await db.update(projects).set({ metadata: { triggers_paused: true } }).where(eq(projects.projectId, paused.project_id));
+    // Exempted under the pause: turning a pause on takes earlier exemptions back.
+    await exemptNightly();
+
+    const claimed = (await claimDueScheduleSlots({ now: new Date(), limit: 50 }))
+      .filter(({ execution }) => execution.projectId === paused.project_id)
+      .map(({ execution }) => execution.slug);
+    expect(claimed).toEqual(['exempt-nightly']);
+
+    await db.update(projects).set({ metadata: {} }).where(eq(projects.projectId, paused.project_id));
+    await setAccountAutomationsPaused({ accountId: paused.account_id, paused: false, userId: PERSON });
+  });
+
+  test('its queued slot is not skipped by the drain under both switches; a sibling’s is', async () => {
+    await db.delete(projectTriggerExecutions).where(eq(projectTriggerExecutions.projectId, paused.project_id));
+    const queue = (slug: string) => ({
+      projectId: paused.project_id,
+      slug,
+      scheduleRevision: 'p'.repeat(64),
+      scheduledFor: new Date(Date.now() - 60_000),
+      status: 'queued' as const,
+      spec: cronSpec(slug),
+      payload: { trigger: { slug, type: 'cron', kind: 'git' } },
+      availableAt: new Date(Date.now() - 1_000),
+    });
+    await db.insert(projectTriggerExecutions).values([queue('exempt-nightly'), queue('held-nightly')]);
+    await setAccountAutomationsPaused({ accountId: paused.account_id, paused: true, userId: PERSON });
+    await db.update(projects).set({ metadata: { triggers_paused: true } }).where(eq(projects.projectId, paused.project_id));
+    await exemptNightly();
+    creates.length = 0;
+
+    await drainTriggerExecutionQueue(new Date());
+
+    const rows = await db
+      .select({ slug: projectTriggerExecutions.slug, status: projectTriggerExecutions.status, lastError: projectTriggerExecutions.lastError })
+      .from(projectTriggerExecutions)
+      .where(eq(projectTriggerExecutions.projectId, paused.project_id));
+    const bySlug = Object.fromEntries(rows.map((row) => [row.slug, row]));
+    expect(bySlug['held-nightly']).toMatchObject({ status: 'skipped', lastError: 'project triggers are paused' });
+    // The exempt slot went on to fire (the stubbed session create fails it); no pause held it.
+    expect(bySlug['exempt-nightly']?.status).not.toBe('skipped');
+    expect([ACCOUNT_AUTOMATIONS_PAUSED_REASON, 'project triggers are paused']).not.toContain(bySlug['exempt-nightly']?.lastError ?? '');
+
+    await db.update(projects).set({ metadata: {} }).where(eq(projects.projectId, paused.project_id));
+    await setAccountAutomationsPaused({ accountId: paused.account_id, paused: false, userId: PERSON });
+  });
+});
+
+describe('an exemption does not outlive its pause', () => {
+  const exemptAt = async (slug: string) => {
+    const [row] = await db
+      .select({ at: projectTriggerRuntime.pauseExemptAt, by: projectTriggerRuntime.pauseExemptBy })
+      .from(projectTriggerRuntime)
+      .where(and(eq(projectTriggerRuntime.projectId, paused.project_id), eq(projectTriggerRuntime.slug, slug)));
+    return row;
+  };
+  const exempt = (slug: string) =>
+    db
+      .update(projectTriggerRuntime)
+      .set({ pauseExemptAt: new Date(), pauseExemptBy: PERSON })
+      .where(and(eq(projectTriggerRuntime.projectId, paused.project_id), eq(projectTriggerRuntime.slug, slug)));
+  const claimedHere = async () =>
+    (await claimDueScheduleSlots({ now: new Date(), limit: 50 }))
+      .filter(({ execution }) => execution.projectId === paused.project_id)
+      .map(({ execution }) => execution.slug);
+
+  test('account: pause → exempt → resume → pause again clears it, and the slot is not claimed', async () => {
+    await db.delete(projectTriggerExecutions).where(eq(projectTriggerExecutions.projectId, paused.project_id));
+    await db.delete(projectTriggerRuntime).where(eq(projectTriggerRuntime.projectId, paused.project_id));
+    await seedDueCron(paused, 'exempt-once');
+    await setAccountAutomationsPaused({ accountId: paused.account_id, paused: true, userId: PERSON });
+    await exempt('exempt-once');
+    // Pausing an account that is already paused keeps the exemption.
+    await setAccountAutomationsPaused({ accountId: paused.account_id, paused: true, userId: PERSON });
+    expect((await exemptAt('exempt-once'))?.at).toBeInstanceOf(Date);
+
+    await setAccountAutomationsPaused({ accountId: paused.account_id, paused: false, userId: PERSON });
+    expect((await exemptAt('exempt-once'))?.at).toBeInstanceOf(Date);
+    await setAccountAutomationsPaused({ accountId: paused.account_id, paused: true, userId: PERSON });
+    expect(await exemptAt('exempt-once')).toEqual({ at: null, by: null });
+    expect(await claimedHere()).toEqual([]);
+
+    await setAccountAutomationsPaused({ accountId: paused.account_id, paused: false, userId: PERSON });
+  });
+
+  test('project: pause → exempt → resume → pause again clears it, and the slot is not claimed', async () => {
+    await db.delete(projectTriggerExecutions).where(eq(projectTriggerExecutions.projectId, paused.project_id));
+    await db.delete(projectTriggerRuntime).where(eq(projectTriggerRuntime.projectId, paused.project_id));
+    await seedDueCron(paused, 'exempt-project');
+    await setProjectTriggersPaused(paused.project_id, true);
+    await exempt('exempt-project');
+    await setProjectTriggersPaused(paused.project_id, true);
+    expect((await exemptAt('exempt-project'))?.at).toBeInstanceOf(Date);
+
+    await setProjectTriggersPaused(paused.project_id, false);
+    expect((await exemptAt('exempt-project'))?.at).toBeInstanceOf(Date);
+    const row = await setProjectTriggersPaused(paused.project_id, true);
+    expect((row?.metadata as Record<string, unknown>).triggers_paused).toBe(true);
+    expect(await exemptAt('exempt-project')).toEqual({ at: null, by: null });
+    expect(await claimedHere()).toEqual([]);
+
+    await setProjectTriggersPaused(paused.project_id, false);
+    // Resumed: the missed slot is claimed once.
+    expect(await claimedHere()).toEqual(['exempt-project']);
+  });
+});
+
+describe('setting an exemption ("Run just this one")', () => {
+  const rowOf = async (slug: string) => {
+    const [row] = await db
+      .select()
+      .from(projectTriggerRuntime)
+      .where(and(eq(projectTriggerRuntime.projectId, paused.project_id), eq(projectTriggerRuntime.slug, slug)));
+    return row!;
+  };
+  const exemptOnce = async (slug: string, refusal?: Parameters<typeof setTriggerPauseExempt>[4]) =>
+    setTriggerPauseExempt(await rowOf(slug), true, PERSON, new Date(), refusal);
+
+  test('no pause on: refused pause_exempt_not_paused, and the row stays unexempt', async () => {
+    await db.delete(projectTriggerRuntime).where(eq(projectTriggerRuntime.projectId, paused.project_id));
+    await seedDueCron(paused, 'set-exempt');
+    expect(await exemptOnce('set-exempt')).toEqual({ ok: false, code: 'pause_exempt_not_paused' });
+    expect((await rowOf('set-exempt')).pauseExemptAt).toBeNull();
+  });
+
+  test('a pause on: set, with the switches read under lock; a caller the refusal names is refused', async () => {
+    await setProjectTriggersPaused(paused.project_id, true);
+    const refused = await exemptOnce('set-exempt', (switches) => (switches.projectPaused ? 'no right' : null));
+    expect(refused).toEqual({ ok: false, code: 'pause_exempt_forbidden', message: 'no right' });
+    const written = await exemptOnce('set-exempt');
+    expect(written.ok && written.switches).toEqual({ accountPaused: false, projectPaused: true });
+    expect((await rowOf('set-exempt')).pauseExemptBy).toBe(PERSON);
+    await setProjectTriggersPaused(paused.project_id, false);
+  });
+
+  test('a disabled or auto-paused row: refused pause_exempt_row_inactive', async () => {
+    await setProjectTriggersPaused(paused.project_id, true);
+    await seedDueCron(paused, 'off-exempt');
+    const where = and(eq(projectTriggerRuntime.projectId, paused.project_id), eq(projectTriggerRuntime.slug, 'off-exempt'));
+    await db.update(projectTriggerRuntime).set({ enabled: false }).where(where);
+    expect(await exemptOnce('off-exempt')).toEqual({ ok: false, code: 'pause_exempt_row_inactive' });
+    await db.update(projectTriggerRuntime).set({ enabled: true, autoPausedAt: new Date() }).where(where);
+    expect(await exemptOnce('off-exempt')).toEqual({ ok: false, code: 'pause_exempt_row_inactive' });
+    expect((await rowOf('off-exempt')).pauseExemptAt).toBeNull();
+    await setProjectTriggersPaused(paused.project_id, false);
+  });
+
+  test('a closed workspace: refused pause_exempt_workspace_closed', async () => {
+    await setAccountAutomationsPaused({ accountId: paused.account_id, paused: true, userId: PERSON });
+    await db.update(projects).set({ status: 'archived' }).where(eq(projects.projectId, paused.project_id));
+    try {
+      expect(await exemptOnce('off-exempt')).toEqual({ ok: false, code: 'pause_exempt_workspace_closed' });
+    } finally {
+      await db.update(projects).set({ status: 'active' }).where(eq(projects.projectId, paused.project_id));
+      await setAccountAutomationsPaused({ accountId: paused.account_id, paused: false, userId: PERSON });
+    }
   });
 });

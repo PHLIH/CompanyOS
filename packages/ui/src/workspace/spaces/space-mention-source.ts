@@ -51,7 +51,7 @@ export function useSpaceMentionSource(projectId: string, space: ProjectSpace | u
           avatarUrl: member.avatar_url,
         };
       });
-    const configAgents = (config?.agents ?? []).filter((agent) => !agent.hidden && agent.enabled !== false && agent.mode !== 'subagent');
+    const configAgents = (config?.agents ?? []).filter((agent) => agent.enabled !== false);
     const describe = (name: string) => configAgents.find((agent) => agent.name === name)?.description ?? null;
     const own = space.kind === 'dm' ? (space.dm_agent_name ? [space.dm_agent_name] : []) : (space.agents ?? []);
     // No agent list: the project's default answers here, so it reads as in the space.

@@ -645,6 +645,13 @@ export const qk = {
     reminders: (id: string) => [...qk.project.scope(id), 'reminders'] as const,
     /** `listUnifiedTriggers` — `GET /projects/:id/triggers/all`: kortix.yaml and runtime triggers in one list. */
     unifiedTriggers: (id: string) => [...qk.project.scope(id), 'unified-triggers'] as const,
+    /**
+     * `getRuntimeTrigger` — `GET /projects/:id/triggers/runtime/:triggerId`: one runtime row. Under
+     * `unifiedTriggers`, so every trigger mutation that refreshes the list refreshes it too.
+     */
+    scheduledTrigger: (id: string, triggerId: string) => [...qk.project.unifiedTriggers(id), triggerId] as const,
+    /** `getSchedulingState` — `GET /projects/:id/triggers/scheduling-state`: both pause switches and the caller's rights. */
+    schedulingState: (id: string) => [...qk.project.scope(id), 'scheduling-state'] as const,
     /** `listProjectSpaces` — the project's channels and the caller's DMs. */
     spaces: (id: string) => [...qk.project.scope(id), 'spaces'] as const,
     /** `listWorkspaceAgentDirectory` — the agents the caller can message. Under `spaces`, so opening a DM refreshes each agent's `chat_space_id`. */

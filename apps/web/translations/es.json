@@ -1380,6 +1380,22 @@
         "sidebar_rail": {
           "name": "Barra de iconos lateral",
           "description": "En el escritorio, una barra fija de iconos se sitúa junto a la barra lateral: Inicio, Buscar y Más arriba; Ayuda, Personalizar y el botón del panel abajo. Más muestra todas las demás páginas, y el pin de una fila pone esa página en la barra. Con el panel contraído, pasar el cursor por Inicio, Espacios o Personalizar muestra el panel con esa lista."
+        },
+        "config_volume": {
+          "name": "Volumen de configuración",
+          "description": "La configuración de este espacio de trabajo (kortix.yaml, agents/, skills/) vive en un volumen de Platinum con versiones en lugar de en git. Kortix lo activa, un espacio de trabajo a la vez."
+        },
+        "change_request_automerge": {
+          "name": "Fusión automática de solicitudes de cambio",
+          "description": "Una solicitud de cambio de un agente con el permiso `project.config.automerge` se fusiona sola en lugar de esperar una revisión. Kortix lo activa, un espacio de trabajo a la vez."
+        },
+        "agent_authenticator": {
+          "name": "Autenticador de agentes",
+          "description": "Los agentes tienen su propia app de autenticación: el conector Kortix Agent Authenticator guarda claves de doble factor y códigos de recuperación, cifrados en Kortix, y da al agente un código cada vez para iniciar sesión en cualquier sitio que admita una app de autenticación."
+        },
+        "agent_rail": {
+          "name": "Barra de agentes",
+          "description": "En el escritorio, la barra muestra el proyecto y sus agentes principales (My Kortix primero). Un agente abre su propia barra lateral: Nueva sesión, una sección Personalizar con sus páginas y sus sesiones. El proyecto abre las páginas compartidas (Revisar, Todas las sesiones, Drive, Apps, Objetivos) y cada página de Personalizar."
         }
       },
       "channelsSwitch": {
@@ -1600,7 +1616,6 @@
   "sidebar": {
     "goals": "Objetivos",
     "evals": "Evals",
-    "artifacts": "Artefactos",
     "referAndEarn": "Referir y Ganar",
     "referralShareTitle": "Referir Amigos",
     "referralShareSubtitle": "Obtén 400 créditos",
@@ -1689,7 +1704,6 @@
       "pinTab": "Mostrar pestaña",
       "unpinTab": "Ocultar pestaña",
       "appsEmpty": "Aún no hay apps",
-      "artifactsEmpty": "Aún no hay artefactos",
       "goalsEmpty": "Aún no hay objetivos",
       "searchGoals": "Buscar objetivos",
       "noMatches": "Sin coincidencias"
@@ -1945,7 +1959,6 @@
     "drive": "Drive",
     "repo": "Repo",
     "searchApps": "Buscar apps",
-    "searchArtifacts": "Buscar artefactos",
     "appsNoMatches": "Sin resultados",
     "spaces": {
       "channels": "Canales",
@@ -1976,7 +1989,27 @@
       "off": "Desactivado",
       "noMessages": "Aún no hay mensajes",
       "newAgent": "Nuevo agente",
-      "newAgentPrompt": "Quiero un nuevo agente. Pregúntame de qué debe encargarse y cómo sabremos que ha terminado. Luego propónmelo y, cuando diga que sí, añádelo a kortix.yaml como agente con todas las apps del espacio de trabajo (connectors: all)."
+      "newAgentPrompt": "Quiero un nuevo agente. Pregúntame de qué debe encargarse y cómo sabremos que ha terminado. Luego propónmelo y, cuando diga que sí, añádelo a kortix.yaml como agente con todas las apps del espacio de trabajo (connectors: all). Ponle primary: true para que aparezca en la barra lateral."
+    },
+    "agentRail": {
+      "navigation": "Proyecto y agentes",
+      "project": "Proyecto",
+      "projectHint": "{name}: páginas compartidas y Personalizar",
+      "reviewCount": "Revisar, {count} en espera",
+      "shared": "Compartido",
+      "allSessions": "Todas las sesiones",
+      "agentRows": {
+        "instructions": "Instrucciones",
+        "triggers": "Disparadores",
+        "connectors": "Conectores",
+        "skills": "Habilidades",
+        "files": "Archivos",
+        "apps": "Apps",
+        "subagents": "Subagentes",
+        "people": "Personas",
+        "runtime": "Modelo y sandbox",
+        "advanced": "Avanzado"
+      }
     }
   },
   "dashboard": {
@@ -2355,7 +2388,7 @@
         "title": "Agentes",
         "description": "Otros agentes a los que este puede pasar trabajo con la herramienta agent.",
         "all": "Todos los subagentes de este espacio de trabajo, incluidos los que se añadan después.",
-        "empty": "Aún no se puede llamar a ningún otro agente. Pon «Quién puede iniciarlo» de un agente en Subagente o Todos para que aparezca aquí."
+        "empty": "Todavía no hay otro agente en este espacio de trabajo."
       },
       "commands": {
         "title": "Comandos",
@@ -2919,7 +2952,7 @@
           "f3": "RBAC avanzado + registros de auditoría",
           "f4": "Nube, VPC o local",
           "f5": "BYOK, suscripción de ChatGPT y controles de modelos gestionados",
-          "f6": "SLA, DPA y soporte dedicado"
+          "f6": "SLA y soporte dedicado"
         }
       },
       "faq": {
@@ -2961,7 +2994,11 @@
         },
         "enterprise": {
           "question": "¿Y Enterprise?",
-          "answer": "Todo lo de Créditos más SAML SSO, sincronización de directorio SCIM (Okta, Microsoft Entra, JumpCloud), RBAC avanzado, registros de auditoría, SLA y DPA, y despliegue en nube / VPC / local. Habla con nosotros para precios por volumen."
+          "answer": "Todo lo de Créditos más SAML SSO, sincronización de directorio SCIM (Okta, Microsoft Entra, JumpCloud), RBAC avanzado, registros de auditoría, SLA, y despliegue en nube / VPC / local. Habla con nosotros para precios por volumen."
+        },
+        "dpa": {
+          "question": "¿Puedo firmar un acuerdo de tratamiento de datos (DPA)?",
+          "answer": "Sí, en todos los planes, y es opcional. Un propietario o administrador lo abre en Configuración → Legal y lo firma en Documenso, que envía la copia firmada por correo."
         },
         "computer": {
           "question": "¿Cuándo consume créditos un ordenador en la nube?",
@@ -11317,7 +11354,6 @@
       "text12cef29dfa4d": "Dos formas de empezar",
       "text12dc6dbd8fc8": "Usa como alternativa el agente predeterminado configurado del espacio de trabajo.",
       "text12e59d221a29": "href muestra un enlace extendido por toda la tarjeta; onClick, un botón extendido. En ambos casos, las acciones del pie permanecen disponibles de forma independiente por encima. external abre una pestaña nueva.",
-      "text12f67f8539c4": "Disponibilidad",
       "text12f89c97fe94": "La pantalla Schedules es un selector: cada pocos minutos, días laborables, cada mes o una vez en el momento que elijas. El cron sin procesar es la opción avanzada, no el precio de entrada.",
       "text130011756125": "Activado",
       "text131829d7a832": "Lista Attributes & Claims con los claims configurados",
@@ -14740,7 +14776,6 @@
       "text77b330358055": "Nada se publica ni se afirma sin una persona.",
       "text77d1cb4e55a5": "Configuración de una aplicación SAML SaaS de Cloudflare con campos Entity ID y ACS URL",
       "text77d50891d3e8": "Settings JSON de Auth0 SAML2 Web App con los valores audience y NameID",
-      "text77e2bc11f6ab": "Obligatorio. Así es como otros agentes deciden llamarlo.",
       "text77f3d2bcb376": "enterpriseCtaPrimary",
       "text77fe4eba38d8": "Todos los repositorios",
       "text77ff6343ff46": "Cualquier persona cuyo rol de acceso incluya el permiso project.trigger.update (gestor de forma predeterminada), además de propietarios y administradores del espacio de trabajo. El propio agente del desencadenante siempre puede hacerlo.",
@@ -14845,7 +14880,7 @@
       "text7b10a4e55d64": "- Corrige automáticamente lo mecánico y comenta el resto",
       "text7b1eb4d58456": "AES-256-GCM, una clave por espacio de trabajo",
       "text7b2aba63cf85": "Una excepción honesta",
-      "text7b355872be1c": "Buscar comandos, sesiones...",
+      "text7b355872be1c": "Buscar comandos y páginas...",
       "text7b390afe6940": "Espacio de trabajo · Ayuda sobre permisos",
       "text7b3a98463022": "Volver a ejecutar",
       "text7b3c138b383d": "Documentación de la API de Kortix",
@@ -17509,7 +17544,6 @@
       "textc7a1b38bba89": "No se pudo añadir la asignación",
       "textc7a9aa43558f": "Aún no hay modelos",
       "textc7affccb91f2": "para que una credencial no termine en el registro.",
-      "textc7bcb471c03d": "Mostrar en selectores",
       "textc7ce396fcd33": "Indicaciones en cola",
       "textc7d4ebcd952a": "# ¿quién puede tocar la clave de Stripe?",
       "textc7d9554dd4da": "skills de la plataforma inyectados en cada sesión al iniciar",
@@ -18302,7 +18336,6 @@
       "textdd422a57c3ed": "Ninguna capacidad coincide con tu búsqueda.",
       "textdd430cfb3b0a": "No se pudo validar el código de referido",
       "textdd465809683b": "Reiniciando \"{value0}\"…",
-      "textdd4971af3f91": "Desactivado lo excluye del selector de sesiones. Otros agentes aún pueden llamarlo.",
       "textdd61d5ff27c4": "activado",
       "textdd69a8f7d8d9": "Configuración de políticas de Cloudflare Access con reglas",
       "textdd6abe6fa86c": "Desechable por diseño",
@@ -20811,8 +20844,6 @@
       "textdae75dce541f": "Pausa todas las programaciones y webhooks de este espacio de trabajo.",
       "textced57bebd466": "Vuelve a activar las programaciones y webhooks de este espacio de trabajo.",
       "agentsListSubagentsTitle": "Subagentes",
-      "agentsListSubagentsHint": "Otros agentes los llaman durante una sesión. Nadie inicia un chat con ellos.",
-      "agentsListAlsoSubagent": "También subagente",
       "servedModelTurnRow": "{requested} falló ({reason}) — se cambió a {served}.",
       "servedModelTurnRowRepeated": "{requested} falló ({reason}) en {count, number} solicitudes — se cambió a {served}.",
       "servedModelReason": "{reason, select, provider_pool_rate_limited {límite alcanzado} rate_limit_exceeded {límite de solicitudes} model_busy {ocupado} provider_reauth_required {requiere reconexión} authentication_error {inicio de sesión rechazado} provider_not_connected {no conectado} model_unavailable {no disponible} context_length_exceeded {contexto demasiado largo} upstream_timeout {tiempo agotado} upstream_inactivity_timeout {tiempo agotado} upstream_incomplete_stream {transmisión interrumpida} upstream_stream_error {transmisión interrumpida} other {error}}",
@@ -20828,7 +20859,7 @@
       "text2f95b1c9ee2b": "Usuarios permitidos guardados",
       "textc711077aba84": "Marca blanca",
       "textd8e2b67ec496": "Construye tu propio producto de IA sobre Kortix.",
-      "text03d3a96b6cf0": "Haz un fork de Kortix, ponle tu marca y véndelo como propio: un producto de IA vertical, un wrapper o un negocio cloud completo. La licencia es gratuita. El único requisito es que tu cómputo se ejecute en Platinum.dev.",
+      "text0a1035fc3cd8": "Haz un fork de Kortix, ponle tu marca y véndelo como propio: un producto de IA vertical, un wrapper o un negocio cloud completo. La licencia es gratuita. Requiere que tu cómputo se ejecute en Platinum.dev.",
       "text1b84235a2025": "Firmar el acuerdo",
       "text9c870aa6e5e9": "Cómo funciona",
       "text81ce7be09e9d": "Lo que puedes construir",
@@ -20850,22 +20881,20 @@
       "text59945291f65e": "Una plataforma de IA para una gran empresa, con la marca de la propia empresa.",
       "text0cc627256465": "El trato",
       "text26878b22f02b": "Todo es tuyo para cambiar. El cómputo es nuestro.",
-      "text98bf8b3add9b": "Un requisito, explicado por completo. Nada más en el acuerdo limita lo que construyes.",
+      "text4c9a199bcb9a": "Los términos principales, en resumen. El texto completo del acuerdo es el vinculante.",
       "text8bbbac648ee6": "Tu nombre, logo, dominio y colores en lugar de Kortix.",
       "text33fc8b9e7f3c": "Tu estructura: cambia el código fuente, la navegación, las funciones y los valores predeterminados.",
       "text6cd480833e4b": "El derecho a ofrecer Kortix a tus clientes como servicio alojado con tu marca.",
       "textca045660b259": "El producto completo, de código abierto: léelo, haz un fork, audítalo.",
       "text87d30f096dd2": "A qué te comprometes",
       "text627ed481fbae": "Cada entorno aislado que inicia tu producto se ejecuta en Platinum.dev desde el día en que firmas.",
-      "text7a6b878dd5f1": "Los volúmenes, runners, cómputo de IA e inferencia pasan a Platinum.dev cuando los ofrezca y Kortix los use. Tienes 90 días para migrar.",
+      "textf4997b832f01": "Los volúmenes, runners, cómputo de IA e inferencia pasan a Platinum.dev cuando los ofrezca, Kortix los use y Kortix te lo notifique por escrito. Tienes 90 días desde la notificación para migrar.",
       "textb1a7b0d78bd8": "Mantienes los avisos de copyright y licencia en el código fuente. Tus clientes nunca necesitan ver Kortix.",
       "textc897764874f9": "Lo único que necesitas de nosotros es cómputo.",
-      "text07c5fdb5b6da": "Platinum.dev es la base de cómputo bajo Kortix. Mientras tu producto se ejecute en ella, construye el wrapper o negocio cloud que quieras.",
+      "text78cb1c202d3d": "Platinum.dev es la base de cómputo bajo Kortix y el cómputo sobre el que se ejecuta tu producto white-label.",
       "texteaf736a322fd": "Cada entorno aislado de Platinum.dev es una microVM aislada por hardware. Cada sesión que inicia tu producto tiene la suya.",
       "textc24e12a407bb": "Cada nuevo servicio",
-      "textaa51b8a57281": "Los volúmenes, runners, cómputo de IA e inferencia se suman al acuerdo cuando Platinum.dev los ofrece y Kortix los usa.",
-      "text2a64b1f9ed34": "Tarifas competitivas",
-      "text2d530fb254cc": "Platinum.dev se compromete a tarifas competitivas frente a proveedores comparables. Muéstranos una tarifa más baja para un servicio comparable y Kortix la iguala o te libera para ese servicio.",
+      "text45a4c954ef2f": "Los volúmenes, runners, cómputo de IA e inferencia se suman al acuerdo cuando Platinum.dev los ofrece, Kortix los usa y Kortix te lo notifica por escrito.",
       "text44e2b28a8efa": "Un solo proveedor",
       "text8fa936af714e": "Pagas a Platinum.dev por el cómputo que usas, a través de tu propia cuenta de Platinum.dev. No operas ninguna flota de entornos aislados propia.",
       "text790824fde0d6": "Firma, conecta, cambia la marca.",
@@ -20880,12 +20909,12 @@
       "textf01f31b2f2aa": "El acuerdo",
       "textd0b5d8d1bbd8": "Un acuerdo predeterminado gratuito, y condiciones personalizadas cuando las necesites.",
       "texta7c470c3529d": "Cualquiera puede firmar el acuerdo predeterminado en línea. Un acuerdo personalizado firmado por ambas partes prevalece sobre él.",
-      "textfb5760f93135": "La licencia es gratuita. Solo pagas a Platinum.dev por el cómputo que usas.",
+      "text2a7e107e1f58": "La licencia es gratuita. Pagas las tarifas de Platinum.dev por el cómputo que usas, según las condiciones de Platinum.dev.",
       "texta8e9bf810c3f": "El acuerdo predeterminado sigue vigente hasta que una de las partes lo termine. Puedes salir en cualquier momento.",
       "textc06bb7d99b34": "Si Kortix lo termina",
-      "textbb34416ac186": "Kortix puede terminar el acuerdo predeterminado con aviso. Tendrás hasta 90 días para migrar a los clientes existentes. Después, se aplican las condiciones de código abierto como para todos.",
+      "text0bc3f2d22368": "Kortix puede terminar el acuerdo predeterminado en cualquier momento con aviso. Salvo que lo termine por un incumplimiento no subsanado, tendrás hasta 90 días para migrar a los clientes existentes. Después, se aplican las condiciones de código abierto como para todos.",
       "textf4967f9f60fc": "Acuerdos personalizados",
-      "text2a4e4f838b60": "Un plazo fijo, volúmenes comprometidos, capacidad dedicada u otras condiciones. Escribe a marko@kortix.ai.",
+      "textbb874f0bcb2d": "Un plazo fijo, volúmenes comprometidos u otras condiciones. Escribe a marko@kortix.ai.",
       "text750572bf5eb7": "Leer el acuerdo completo",
       "textfab19d39124b": "Obtener una licencia",
       "text51e98db5e5f9": "Firma el acuerdo y empieza a construir.",
@@ -20893,7 +20922,7 @@
       "text41b257b886b2": "Leer el acuerdo",
       "text08f3c151d323": "Solicitar condiciones personalizadas",
       "texta0990a4a86dc": "Marca blanca: tu producto de IA sobre el cómputo de Platinum.dev",
-      "text6189ab6313de": "Haz un fork de Kortix, ponle tu marca y véndelo como tu producto. La licencia es gratuita. El único requisito: tu cómputo se ejecuta en Platinum.dev.",
+      "text189a80625f24": "Haz un fork de Kortix, ponle tu marca y véndelo como tu producto. La licencia es gratuita. Requiere que tu cómputo se ejecute en Platinum.dev.",
       "text7971dd752669": "Bucles",
       "textf952fee736ed": "Historial de versiones",
       "text68b8fd794db4": "Lo que lanzamos",
@@ -21622,7 +21651,11 @@
       "text1bf7b3dade91": "¿Hacer administrador a {value0}?",
       "textb448661eefae": "Podrá abrir esta consola y gestionar este servidor.",
       "text87e058c3675b": "Este correo no está verificado. Lo indicó el proveedor SSO de la cuenta {value0} (id {value1}), así que este inicio de sesión puede pertenecer a otra persona. Hazlo administrador solo si sabes quién inicia sesión con ese proveedor.",
-      "text7085530253b0": "Este correo no está verificado: este servidor confirma los registros sin enviar correo, así que la dirección es de quien se registró primero. Hazlo administrador solo si sabes quién se registró."
+      "text7085530253b0": "Este correo no está verificado: este servidor confirma los registros sin enviar correo, así que la dirección es de quien se registró primero. Hazlo administrador solo si sabes quién se registró.",
+      "text56b85b1967c1": "Espacio de trabajo · Legal",
+      "text0d26fd7a76f6": "dpa acuerdo de tratamiento de datos encargado del tratamiento data processing addendum rgpd gdpr legal contrato firmar firma privacidad",
+      "textb63ea0e1cfef": "El DPA fija las condiciones en las que Kortix trata datos personales para este espacio de trabajo. Firmarlo es opcional.",
+      "text077a293d1263": "Espacios"
     },
     "publicShareConfirm": {
       "title": "¿Crear un enlace público?",
@@ -21898,7 +21931,12 @@
     "copyFailed": "No se pudo copiar al portapapeles",
     "threads": "Hilos",
     "recentThreads": "Hilos recientes",
-    "searchChannels": "Buscar canales, hilos, comandos..."
+    "searchChannels": "Buscar canales, hilos, comandos...",
+    "searchAppearance": "Buscar temas...",
+    "themesHeading": "Temas",
+    "wallpapersHeading": "Fondos",
+    "appearanceSettings": "Ajustes de apariencia",
+    "searchWallpapers": "Buscar fondos..."
   },
   "personalWelcome": {
     "dismiss": "Cerrar",
@@ -22236,6 +22274,79 @@
     "failedToast": "No se pudo actualizar este ajuste",
     "shareDisclosure": "Los propietarios y administradores del espacio de trabajo pueden abrir cualquier sesión de este espacio de trabajo, elijas lo que elijas aquí."
   },
+  "dataBoundary": {
+    "label": "Límite de datos de la UE",
+    "description": "Mantiene los datos de este workspace en la UE. Las funciones que envían datos fuera de la UE se desactivan. Los modelos siguen activos: adónde van sus datos depende de cómo los configures.",
+    "noPermissionDescription": "Mantiene los datos de este workspace en la UE. Solo los propietarios y administradores del workspace pueden cambiarlo.",
+    "modelsNoticeTitle": "La frontera de datos de la UE está activada",
+    "enableTitle": "¿Activar el límite de datos de la UE?",
+    "enableDescription": "Los conectores de Composio y Pipedream, los canales, la búsqueda web, el dictado y las notificaciones push se desactivan para todos en este workspace. Todos los modelos y proveedores siguen funcionando: adónde van sus datos depende de cómo los configures.",
+    "enableConfirm": "Activar",
+    "disableTitle": "¿Desactivar el límite de datos de la UE?",
+    "disableDescription": "Todas las funciones vuelven a funcionar, y el trabajo nuevo en este workspace puede enviar datos fuera de la UE.",
+    "disableConfirm": "Desactivar",
+    "enabledToast": "Límite de datos de la UE activado",
+    "disabledToast": "Límite de datos de la UE desactivado",
+    "failedToast": "No se pudo cambiar el límite de datos de la UE",
+    "loadErrorTitle": "No se pudo cargar el límite de datos de la UE",
+    "retry": "Intentar de nuevo",
+    "partsTitle": "Ubicación de los datos",
+    "incomplete": "{count, plural, one {# parte sigue} other {# partes siguen}} fuera de la UE.",
+    "blockersTitle": "Quita esto primero",
+    "states": {
+      "in_eu": "En la UE",
+      "blocked": "Desactivado",
+      "open": "Fuera de la UE",
+      "depends": "Depende de tu configuración"
+    },
+    "parts": {
+      "hosting": {
+        "name": "Servidores y almacenamiento de Kortix",
+        "in_eu": "Funcionan en la UE.",
+        "open": "Funcionan fuera de la UE en esta instalación."
+      },
+      "workspace_config": {
+        "name": "Configuración del workspace",
+        "in_eu": "Guardada en la UE.",
+        "open": "Guardada en un repositorio de GitHub en Estados Unidos."
+      },
+      "sandboxes": {
+        "name": "Sandboxes y archivos",
+        "in_eu": "Cada sandbox funciona en la UE.",
+        "open": "Los sandboxes pueden funcionar en Estados Unidos."
+      },
+      "models": {
+        "name": "Modelos de IA",
+        "depends": "Todos los modelos y proveedores siguen funcionando. Adónde van los datos depende del proveedor y de cómo lo configures. Los modelos de Kortix y los inicios de sesión de Claude y ChatGPT se ejecutan en Estados Unidos. Amazon Bedrock mantiene los datos en la UE con una región de la UE y un ID de modelo sin prefijo o con el prefijo eu.",
+        "open": "Los modelos de Kortix y los inicios de sesión de Claude y ChatGPT usan proveedores en Estados Unidos."
+      },
+      "dictation": {
+        "name": "Dictado",
+        "blocked": "La entrada de voz está desactivada: su servicio de voz se ejecuta en Estados Unidos.",
+        "open": "Se ejecuta en un servicio de voz en Estados Unidos."
+      },
+      "connectors": {
+        "name": "Conectores de Composio y Pipedream",
+        "blocked": "Los conectores de Google siguen funcionando.",
+        "open": "Funcionan en Estados Unidos."
+      },
+      "channels": {
+        "name": "Canales",
+        "blocked": "Slack, Microsoft Teams, Telegram, Discord y correo electrónico.",
+        "open": "Slack, Microsoft Teams, Telegram, Discord y el correo electrónico funcionan en Estados Unidos."
+      },
+      "web_search": {
+        "name": "Búsqueda web",
+        "blocked": "Los agentes no pueden usar la búsqueda web ni el lector de páginas integrados.",
+        "open": "Funciona a través de servicios en Estados Unidos."
+      },
+      "push_notifications": {
+        "name": "Notificaciones push",
+        "blocked": "Las notificaciones por correo y en la app siguen llegando.",
+        "open": "Se envían a través de servicios en Estados Unidos."
+      }
+    }
+  },
   "agentPrincipals": {
     "title": "Qué puede hacer este agente",
     "description": "Las personas que pueden ejecutar este agente actúan con estos permisos.",
@@ -22434,6 +22545,7 @@
     "statusNoTools": "Sin herramientas",
     "connectAccount": "Conectar",
     "notSignedIn": "Sin iniciar sesión",
+    "perAgentKeyRings": "Cada agente tiene su propio llavero de claves",
     "credentialRejected": "Credencial rechazada: reemplázala",
     "deliveryEmailFailed": "{count, plural, one {Un correo falló {time}} other {# correos fallaron, el último {time}}}",
     "deliveryMessageFailed": "{count, plural, one {Un mensaje falló {time}} other {# mensajes fallaron, el último {time}}}",
@@ -24070,6 +24182,25 @@
     "bannerTitle": "Todos los activadores de este espacio de trabajo están en pausa",
     "bannerDescription": "Aquí nada se ejecuta por sí solo hasta que un propietario o administrador los reanude en la configuración del espacio de trabajo. Ejecutar un disparador a mano sigue funcionando."
   },
+  "schedulingPause": {
+    "title": "Los activadores están en pausa",
+    "bodyReminder": "Este recordatorio está guardado, pero no se ejecutará hasta que se reanuden los activadores de este espacio de trabajo.",
+    "bodyTrigger": "Este activador está guardado, pero no se ejecutará hasta que se reanuden los activadores de este espacio de trabajo.",
+    "bodyMany": "Estas programaciones están guardadas, pero no se ejecutarán hasta que se reanuden los activadores de este espacio de trabajo.",
+    "askManager": "Cualquier persona que gestione este espacio de trabajo puede reanudarlos.",
+    "askOwner": "Un propietario o administrador puede reanudarlos.",
+    "resume": "Reanudar todos los activadores",
+    "runThisOne": "Ejecutar solo este",
+    "runThese": "Ejecutar solo estos",
+    "viewTriggers": "Ver activadores",
+    "exempt": "Se ejecuta mientras los activadores están en pausa",
+    "confirmTitle": "¿Reanudar todos los activadores?",
+    "confirmDescription": "Los activadores en pausa para este espacio de trabajo vuelven a ejecutarse. Los que pausaste uno a uno siguen en pausa. Una programación perdida durante la pausa se ejecuta una vez.",
+    "confirmAction": "Reanudar todo",
+    "resumedToast": "Activadores reanudados",
+    "resumeFailed": "No se pudieron reanudar los activadores. Inténtalo de nuevo.",
+    "exemptFailed": "No se pudo permitir que este se ejecute. Inténtalo de nuevo."
+  },
   "triggerConditions": {
     "operatorLabel": "Condición {value0}: operador",
     "equals": "es",
@@ -25081,13 +25212,10 @@
       "description": "Description",
       "descriptionPlaceholder": "Qué hace este agente, en una línea",
       "descriptionHelp": "Una línea sobre lo que hace este agente. Otros agentes la leen al elegir un subagente.",
-      "descriptionHelpSubagent": "Obligatorio. Otros agentes lo leen para decidir cuándo llamar a este agente.",
       "builtIn": "Built-in",
       "default": "Default",
       "disabled": "Disabled",
       "kindPrimary": "Agent",
-      "kindSubagent": "Subagent",
-      "kindBoth": "Agent and subagent",
       "instructions": "Instructions",
       "instructionsEdit": "Edit instructions",
       "instructionsWrite": "Write instructions",
@@ -25126,10 +25254,8 @@
       "projectWide": "En todo el espacio de trabajo",
       "spaceValue": "Canal: {space}",
       "startPrimary": "People start it",
-      "startSubagent": "Agents call it",
       "startBoth": "Las personas y los agentes pueden iniciarlo",
       "startDisabled": "Este agente está desactivado.",
-      "startSubagentBlocked": "Los subagentes son llamados por otros agentes, no se inician directamente.",
       "defaultAgent": "Default agent",
       "actsAsYou": "Actúa como la persona que inicia la sesión",
       "askToEditAgent": "Pedir a My Kortix que edite",
@@ -25194,9 +25320,6 @@
       "needsSignInShort": "Needs sign-in",
       "availability": "Availability",
       "enabledHelp": "Off stops new sessions of {name}.",
-      "showInPickers": "Show in pickers",
-      "showInPickersHelp": "Las personas lo eligen al iniciar una sesión.",
-      "whoStarts": "Quién puede iniciarlo",
       "modeDefault": "Predeterminado del espacio de trabajo",
       "space": "Canal",
       "model": "Model",
@@ -25268,8 +25391,6 @@
       "statusEnabled": "Activado",
       "statusDisabled": "Desactivado",
       "inPickers": "En los selectores",
-      "pickerShown": "Visible",
-      "pickerHidden": "Oculto",
       "startedBy": "Lo inicia",
       "inThePicker": "En el selector",
       "source": "Origen",
@@ -26628,7 +26749,8 @@
   },
   "appsModal": {
     "title": "Apps y extensiones",
-    "subtitle": "Usa Kortix en tu navegador, en tu equipo y desde tus herramientas.",
+    "subtitle": "Usa Kortix en tu navegador, en tu equipo, en tu móvil y desde tus herramientas.",
+    "allDownloads": "Todas las descargas",
     "mock": {
       "group": "Kortix · Devolver mi pedido",
       "button": "Iniciar devolución",
@@ -26648,7 +26770,7 @@
       "summary": "{count, plural, one {# navegador} other {# navegadores}} · {online} en línea"
     },
     "computer": {
-      "title": "Tu ordenador",
+      "title": "Tus dispositivos",
       "thisComputer": "Este ordenador",
       "thisComputerDescription": "Las sesiones usan tus archivos y tu terminal.",
       "connected": "Conectado",
@@ -26658,6 +26780,9 @@
       "desktopDescription": "Kortix como app en tu equipo.",
       "desktopRunning": "La estás usando.",
       "download": "Descargar",
+      "phone": "App para móvil",
+      "phoneDescription": "Kortix en iPhone, iPad y Android.",
+      "getPhoneApp": "Obtener la app",
       "manageLabel": "Gestionar este equipo",
       "connectLabel": "Conectar este equipo"
     },
@@ -27049,7 +27174,13 @@
     "title": "Usa tu suscripción de Claude",
     "description": "Los modelos de Claude se ejecutan con Claude Code en tu propio plan Claude Pro o Max. Solo tus sesiones usan tu plan.",
     "starting": "Abriendo Claude…",
-    "approveDescription": "Inicia sesión con la cuenta de Claude que tiene tu plan, aprueba la solicitud y copia el código que Claude te muestre.",
+    "stepApproveTitle": "Aprueba en claude.com",
+    "stepApproveDescription": "Inicia sesión con la cuenta de Claude que tiene tu plan Pro o Max y selecciona Authorize.",
+    "stepCopyTitle": "Copia el código que muestra claude.com",
+    "stepCopyDescription": "claude.com muestra el código después de que selecciones Authorize.",
+    "stepPasteTitle": "Pega el código aquí",
+    "stepPasteDescription": "Claude se conecta solo cuando pegas el código. El código vale 10 minutos.",
+    "codePlaceholder": "Pega el código",
     "codeLabel": "Código de claude.com",
     "connect": "Conectar Claude",
     "connecting": "Conectando…",
@@ -27061,6 +27192,18 @@
     "codeError": "No se pudo conectar Claude con ese código. Vuelve a iniciar sesión y pega el código nuevo.",
     "connectClaude": "Conectar Claude",
     "reconnectClaude": "Volver a conectar Claude"
+  },
+  "chatgptDeviceCode": {
+    "title": "Primero, permite los códigos de dispositivo en ChatGPT",
+    "description": "ChatGPT rechaza este código hasta que actives el inicio de sesión con código de dispositivo. En ChatGPT, abre Settings → Security and login y activa «Enable device code sign-in for Codex». Solo hay que hacerlo una vez.",
+    "openSettings": "Abrir los ajustes de ChatGPT"
+  },
+  "accountDpa": {
+    "rowLabel": "Acuerdo de tratamiento de datos (DPA)",
+    "rowDescription": "Abre Documenso. Allí introduces los datos de la empresa y Documenso te envía la copia firmada por correo.",
+    "sign": "Firmar el DPA",
+    "unavailableTitle": "La firma del DPA no está configurada aquí",
+    "unavailableDescription": "Escribe a legal@kortix.com para obtener un DPA firmado."
   },
   "contextReset": {
     "pill": "Contexto nuevo · historial completo guardado",
@@ -27240,6 +27383,7 @@
         "help": "Ayuda",
         "plan": "Plan",
         "usage": "Uso",
+        "legal": "Legal",
         "agents": "Agentes",
         "connectors": "Conectores",
         "skills": "Habilidades",
@@ -28048,7 +28192,6 @@
     "trigger": "Ayuda",
     "shortcuts": "Atajos de teclado",
     "status": "Estado",
-    "downloadApps": "Descargar apps",
     "community": "Comunidad de Discord",
     "whatsNew": "Novedades",
     "fullChangelog": "Registro de cambios completo"
@@ -28171,5 +28314,16 @@
   "configureComposer": {
     "title": "Nuevo chat",
     "description": "Edita la solicitud y luego envíala. No se envía ni cambia nada hasta que pulses Enviar."
+  },
+  "agentPrimary": {
+    "primaryTitle": "En la barra lateral",
+    "primaryHint": "En la barra lateral y el compositor de todos. Las personas hablan con ellos.",
+    "primaryTooMany": "{count} agentes en la barra lateral. Funciona mejor con 7 o menos.",
+    "otherTitle": "Otros agentes",
+    "otherHint": "No están en la barra lateral. Funcionan igual: las personas, los disparadores, los canales y otros agentes los inician. Busca en el compositor para iniciar uno.",
+    "showInSidebar": "Mostrar en la barra lateral",
+    "showInSidebarHelp": "Lo pone en la barra lateral y el compositor de todos. Las personas, los disparadores, los canales y otros agentes pueden iniciarlo igualmente.",
+    "shown": "Visible",
+    "notShown": "No visible"
   }
 }

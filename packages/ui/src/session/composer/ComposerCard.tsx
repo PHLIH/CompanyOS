@@ -17,7 +17,7 @@ import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, us
 
 import { SpaceMentionContext } from './menus/space-mentions';
 import type { DriveMentionSource } from './menus/mention-menu';
-import { useFeatureFlag } from '@kortix/sdk/react';
+import { useFeatureFlag, useProjectConfig } from '@kortix/sdk/react';
 
 import { ModelConnectionLayoutContext } from '../models/model-connection-layout';
 import { ImagesUnsupportedBar, ModelConnectionBar } from '../models/model-connection-gate';
@@ -338,6 +338,7 @@ export function ComposerCard({
   const chatInputOpen = agentMenuOpen || modelMenuOpen || reasoningMenuOpen;
   // A program agent (`run` in kortix.yaml) has no model: its listing names provider `program`.
   const programAgent = resolveProgramAgent(primaryAgents, selectedAgent);
+  const defaultAgent = useProjectConfig(projectId ?? null)?.default_agent ?? null;
   const chatInput = useMemo<ComposerUnderbarProps['chatInput']>(() => {
     if (!chatInputEnabled) return undefined;
     return {
@@ -611,6 +612,7 @@ export function ComposerCard({
                   onMentionCategory={handleMentionCategory}
                   agents={primaryAgents}
                   selectedAgent={selectedAgent}
+                  defaultAgent={defaultAgent}
                   onAgentChange={onAgentChange}
                   agentMenuOpen={agentMenuOpen}
                   onAgentMenuOpenChange={setAgentMenuOpen}
@@ -708,6 +710,7 @@ export function ComposerCard({
         onMentionCategory={handleMentionCategory}
         agents={primaryAgents}
         selectedAgent={selectedAgent}
+        defaultAgent={defaultAgent}
         onAgentChange={onAgentChange}
         agentMenuOpen={agentMenuOpen}
         onAgentMenuOpenChange={setAgentMenuOpen}

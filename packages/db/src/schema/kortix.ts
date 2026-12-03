@@ -245,10 +245,17 @@ export const accounts = kortixSchema.table(
    *  API owns every URL here (uploads go through
    *  `POST /accounts/:id/branding/assets/:kind`); clients never write one. */
   branding: jsonb('branding').default({}).notNull().$type<AccountBrandingRecord>(),
+  /** Data boundary: `'eu'` keeps the account's work inside the EU. Every
+   *  feature that would send its data to a service outside the EU is refused
+   *  (`apps/api/src/accounts/data-boundary.ts`). NULL = no boundary.
+   *  `PATCH /accounts/:id/data-boundary`. Not mirrored in `kortix.workspaces`
+   *  until Release 2. */
+  dataBoundary: text('data_boundary').$type<'eu'>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
+    check('accounts_data_boundary_check', sql`${table.dataBoundary} IS NULL OR ${table.dataBoundary} = 'eu'`),
     // Serves GET /v1/admin/api/accounts (the admin console's default,
     // unfiltered accounts list): `ORDER BY created_at DESC LIMIT $page_size`.
     // Without this index `accounts` had only its primary key, so Postgres
@@ -2673,6 +2680,11 @@ export const projectTriggerRuntime = kortixSchema.table(
     autoPausedAt: timestamp('auto_paused_at', { withTimezone: true }),
     autoPausedReason: text('auto_paused_reason'),
     autoPauseResumedAt: timestamp('auto_pause_resumed_at', { withTimezone: true }),
+    // "Run just this one": set while this schedule fires although its project
+    // or account pauses every trigger. A person sets it (never an agent), with
+    // the right that lifts each pause in effect. Kept until the row is removed.
+    pauseExemptAt: timestamp('pause_exempt_at', { withTimezone: true }),
+    pauseExemptBy: uuid('pause_exempt_by'),
     // The channel or DM (`project_spaces`) this trigger's runs post to as
     // threads (`chat` flag). Account-local like the access policy,
     // so not in the manifest. null = no space: the run lands in `#general`.
@@ -4401,6 +4413,12 @@ export interface AgentGrant {
    *  not define blocks that connector (`policy_set_missing`). Read through
    *  `agentPolicySet` (apps/api iam/agent-scope.ts). JSON only, no column. */
   policySets?: Record<string, string>;
+  /** The agents `agents.<a>.subagents` names as an explicit list. A session
+   *  with no person behind it (a trigger run) may start a separate session of
+   *  each (apps/api iam/agent-principal.ts `agentDelegationAllowed`). ABSENT =
+   *  none: `all`, `{ exclude }`, and grants minted before this field existed
+   *  name no agent, so they start only their own agent. */
+  subagents?: string[];
   /**
    * PROVENANCE — which manifest this grant was derived from. Stamped by the
    * resolver (`projects/lib/secret-grant.ts`) and read by the re-mint policy
@@ -6750,6 +6768,49 @@ export const retentionErasures = kortixSchema.table(
     check(
       'retention_erasures_outcome_check',
       sql`${table.outcome} IN ('would_erase', 'erased', 'failed', 'skipped_live')`,
+    ),
+  ],
+);
+
+/**
+ * Unused since 2026-12-03: the DPA is signed through a Documenso link and the
+ * in-app signing that wrote these rows is gone. A later migration drops the
+ * table, once no deployed API version reads it. The rows held personal data
+ * (signer name and email), so they went with the account (FK cascade).
+ */
+export const dpaAgreements = kortixSchema.table(
+  'dpa_agreements',
+  {
+    agreementId: uuid('agreement_id').defaultRandom().primaryKey().notNull(),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => accounts.accountId, { onDelete: 'cascade' }),
+    /** The Documenso document (`envelope_…`) made from the template. */
+    envelopeId: text('envelope_id').notNull(),
+    /** The Documenso template (`envelope_…`) it was made from: the DPA version. */
+    templateId: text('template_id').notNull(),
+    status: text('status').default('pending').notNull(),
+    companyName: text('company_name').notNull(),
+    /** The member who started it. Null once that person is deleted. */
+    signerUserId: uuid('signer_user_id'),
+    signerName: text('signer_name').notNull(),
+    signerEmail: text('signer_email').notNull(),
+    /** The customer signed; the document completes when every signer has. */
+    customerSignedAt: timestamp('customer_signed_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('dpa_agreements_envelope_id_key').on(table.envelopeId),
+    // One open document per account: a second start replaces the first.
+    uniqueIndex('dpa_agreements_one_pending_key')
+      .on(table.accountId)
+      .where(sql`${table.status} = 'pending'`),
+    index('dpa_agreements_account_created_idx').on(table.accountId, table.createdAt),
+    check(
+      'dpa_agreements_status_check',
+      sql`${table.status} IN ('pending', 'signed', 'declined', 'cancelled')`,
     ),
   ],
 );
@@ -9731,6 +9792,28 @@ export const platinumVolumeDeletions = kortixSchema.table('platinum_volume_delet
 }, (table) => [
   index('idx_platinum_volume_deletions_due').on(table.notBefore),
 ]);
+
+/**
+ * The config volume of a workspace: one Platinum block volume that holds the
+ * workspace's config, each save a version (apps/api/src/projects/config-volume).
+ * - `volume_id`: Platinum's volume id (`vol_…`); every call addresses it by id.
+ *   Unique: one volume belongs to one workspace.
+ * - `head_version_id`: the version the API serves; null until the first save.
+ *   Platinum's head is the truth it follows.
+ * - `region`: the Platinum region of the volume; null = the home region.
+ * A delete of the row on any path (the workspace, its account, a cascade)
+ * queues the volume in `platinum_volume_deletions` through the SQL trigger
+ * `config_volumes_queue_volume_deletion`. The R2a workspace twin is
+ * SQL-managed: config_volumes_project_id_workspaces_fk is NO ACTION,
+ * DEFERRABLE INITIALLY DEFERRED (not expressible in Drizzle).
+ */
+export const configVolumes = kortixSchema.table('config_volumes', {
+  projectId: uuid('project_id').primaryKey().references(() => projects.projectId, { onDelete: 'cascade' }),
+  volumeId: text('volume_id').notNull().unique('config_volumes_volume_id_key'),
+  headVersionId: text('head_version_id'),
+  region: text('region'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}).enableRLS();
 
 // Session sandboxes whose folder access narrowed but whose mounts could not be
 // brought in line yet (a hot detach the provider refused or never answered).

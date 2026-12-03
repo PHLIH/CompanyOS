@@ -15,6 +15,7 @@
     "./egress-shim-rules": "./src/egress-shim-rules.ts",
     "./sandbox-layout": "./src/sandbox-layout.ts",
     "./compiled-agent-config-env": "./src/compiled-agent-config-env.ts",
+    "./secret-env-value": "./src/secret-env-value.ts",
     "./permission-rules": "./src/permission-rules.ts",
     "./kortix-tool-card": "./src/kortix-tool-card.ts",
     "./multi-agent": "./src/multi-agent.ts",
