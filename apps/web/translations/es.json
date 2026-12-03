@@ -1407,7 +1407,7 @@
         },
         "agent_rail": {
           "name": "Barra de agentes",
-          "description": "En el escritorio, la barra muestra el proyecto y sus agentes principales (My Kortix primero). Un agente abre su propia barra lateral: Nueva sesión, una sección Personalizar con sus páginas y sus sesiones. El proyecto abre las páginas compartidas (Revisar, Todas las sesiones, Drive, Apps, Objetivos) y cada página de Personalizar."
+          "description": "En el escritorio, la barra muestra el espacio de trabajo y sus agentes principales (My Kortix primero). Un agente abre su propia barra lateral: Nueva sesión, una sección Personalizar con sus páginas y sus sesiones. El espacio de trabajo abre las páginas compartidas (Revisar, Todas las sesiones, Drive, Apps, Objetivos) y cada página de Personalizar."
         },
         "agent_vault": {
           "name": "Kortix Vault",
@@ -2008,8 +2008,8 @@
       "newAgentPrompt": "Quiero un nuevo agente. Pregúntame de qué debe encargarse y cómo sabremos que ha terminado. Luego propónmelo y, cuando diga que sí, añádelo a kortix.yaml como agente con todas las apps del espacio de trabajo (connectors: all). Ponle primary: true para que aparezca en la barra lateral."
     },
     "agentRail": {
-      "navigation": "Proyecto y agentes",
-      "project": "Proyecto",
+      "navigation": "Espacio de trabajo y agentes",
+      "project": "Espacio de trabajo",
       "projectHint": "{name}: páginas compartidas y Personalizar",
       "reviewCount": "Revisar, {count} en espera",
       "shared": "Compartido",

@@ -1407,7 +1407,7 @@
         },
         "agent_rail": {
           "name": "智能体栏",
-          "description": "在桌面端，侧栏列出项目及其主要智能体（My Kortix 在最前）。点击智能体会打开它自己的侧边栏：新建会话、包含其页面的自定义折叠区，以及它的会话。点击项目会打开共享页面（审阅、所有会话、Drive、应用、目标）和所有自定义页面。"
+          "description": "在桌面端，侧栏列出工作区及其主要智能体（My Kortix 在最前）。点击智能体会打开它自己的侧边栏：新建会话、包含其页面的自定义折叠区，以及它的会话。点击工作区会打开共享页面（审阅、所有会话、Drive、应用、目标）和所有自定义页面。"
         },
         "agent_vault": {
           "name": "Kortix Vault",
@@ -2008,8 +2008,8 @@
       "newAgentPrompt": "我想要一个新的智能体。先问我它应该负责什么，以及我们如何判断它已完成。然后提出方案，在我同意后，把它作为拥有工作区所有应用（connectors: all）的智能体添加到 kortix.yaml。请设为 primary: true，使它出现在侧边栏中。"
     },
     "agentRail": {
-      "navigation": "项目和智能体",
-      "project": "项目",
+      "navigation": "工作区和智能体",
+      "project": "工作区",
       "projectHint": "{name}：共享页面和自定义",
       "reviewCount": "审阅，{count} 项待处理",
       "shared": "共享",
