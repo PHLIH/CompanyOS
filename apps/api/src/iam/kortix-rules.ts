@@ -166,7 +166,8 @@ function workspaceRules(input: KortixRuleInput): KortixRuleDecision {
  * configured. A write here asks a person unless a rule or the agent's list
  * says otherwise; every read, and every write of ordinary work (sessions,
  * files, triggers, automations, apps, artifacts, reviews, git, skills,
- * secrets, connector setup), runs. Saving a secret and binding a channel
+ * secrets, connector setup and account sharing, which an agent does exactly
+ * as its person does), runs. Saving a secret and binding a channel
  * thread are what agents do all day; a secret request already goes to a person.
  * (Marko, 2026-12-03: reads allow by default, sensitive writes ask.)
  */
@@ -184,7 +185,6 @@ const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
   'project.credentials.issue',
   'project.sandbox.write',
   'project.model.write',
-  'project.connector.connections.manage',
   'project.app.admin',
   'project.config.automerge',
 ]);

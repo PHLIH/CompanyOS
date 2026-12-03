@@ -197,7 +197,7 @@ describe('the default when no rule decides (reads allow, administration writes a
       ['access.members.invite', 'member.invite'],
       ['workspaces.update', 'project.settings.write'],
       ['iam.sso.update', 'account.write'],
-      ['connections.share.set', 'project.connector.connections.manage'],
+      ['gateway.budgets.set', 'project.gateway.budget.set'],
     ] as const) {
       expect(noRules(op(id, action))).toEqual({ action: 'require_approval', source: 'default' });
     }
