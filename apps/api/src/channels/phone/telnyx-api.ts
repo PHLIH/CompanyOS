@@ -373,9 +373,9 @@ export interface TelnyxCallLeg {
 export function telnyxStreamParams(url: string) {
   return {
     stream_url: url,
-    // Only the caller's audio: with both_tracks the audio played to the caller came back in the stream unmarked,
-    // and a stream server heard its own voice as the caller's (2026-12-03).
-    stream_track: 'inbound_track',
+    // Both tracks, each media event marked `inbound` (the caller) or `outbound`; media.ts keeps the caller's.
+    // Verified live on 2026-12-02 and 2026-12-03 (an agent call that heard and answered the caller).
+    stream_track: 'both_tracks',
     stream_bidirectional_mode: 'rtp',
     stream_bidirectional_codec: 'L16',
     stream_bidirectional_sampling_rate: 16000,

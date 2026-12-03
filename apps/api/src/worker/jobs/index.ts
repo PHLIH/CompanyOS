@@ -41,6 +41,7 @@ import { startProjectMaintenance, stopProjectMaintenance } from './project-maint
 import { startProjectSnapshotWorker, stopProjectSnapshotWorker } from './project-snapshot';
 import { startProviderTransitionWorker, stopProviderTransitionWorker } from './provider-transition';
 import { startPhoneUsageWorker, stopPhoneUsageWorker } from './phone-usage';
+import { startProductUsageWorker, stopProductUsageWorker } from './product-usage';
 import { startResidentialProxyBillingWorker, stopResidentialProxyBillingWorker } from './residential-proxy-billing';
 import { startRetentionErasureWorker, stopRetentionErasureWorker } from './retention-erasure';
 import { startSessionLogPurgeWorker, stopSessionLogPurgeWorker } from './session-log-purge';
@@ -160,6 +161,8 @@ export const JOBS: readonly Job[] = [
   },
   // Phone usage the webhooks could not charge, and each number's monthly rent, 1:1.
   { ticks: { 'phone-usage': 45 * MIN }, start: startPhoneUsageWorker, stop: stopPhoneUsageWorker },
+  // Per-workspace daily usage of triggers, connectors, apps and artifacts to PostHog. Hourly; only where POSTHOG_PROJECT_KEY is set.
+  { ticks: { 'product-usage-daily': 90 * MIN }, start: startProductUsageWorker, stop: stopProductUsageWorker },
   // Volume storage Platinum metered, charged once per (volume, UTC day, charge).
   { ticks: { 'storage-billing': 3 * HOUR }, start: startStorageBillingWorker, stop: stopStorageBillingWorker },
   // Database-wide tunnel sweeps; every API process ran them before the worker split.

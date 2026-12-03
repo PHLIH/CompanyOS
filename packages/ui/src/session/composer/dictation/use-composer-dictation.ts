@@ -109,7 +109,7 @@ export function useComposerDictation({
         const retry = [{ label: t('retry'), onClick: () => void uploadFnRef.current(clip) }];
         if (status === 402 && code !== 'budget_exceeded') {
           const accountId = (error as ApiError).data?.account_id;
-          openUpgradeDialog({ reason: 'insufficient_credits', ...(accountId ? { accountId } : {}) });
+          openUpgradeDialog({ reason: 'insufficient_credits', ...(accountId ? { accountId } : {}), trigger: 'dictation' });
         } else if (code === 'budget_exceeded') {
           errorToast(error instanceof Error ? error.message : t('failed'));
         } else if (code === 'dictation_unavailable') {

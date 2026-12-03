@@ -208,6 +208,9 @@ async function connectUpstream(ws: PhoneMediaSocket): Promise<void> {
   const path = agent ? '/stream' : (ws.data.state.sh ?? '/');
   // The box may still be starting (an inbound call's new session), and a stream's server may not run yet (the
   // session hears of the call and starts it): resolve and open again every 2 s until a socket opens.
+  // Read before the socket opens: from open to the handlers below nothing may wait, or the relay's first
+  // message (`ready`, sent on open) arrives with no handler and the caller's audio is never forwarded.
+  const call = await loadPhoneCallByControlId(cc);
   const deadline = Date.now() + SESSION_WAIT_MS;
   let socket: WebSocket | null = null;
   let failure = 'the call ended';
@@ -236,7 +239,6 @@ async function connectUpstream(ws: PhoneMediaSocket): Promise<void> {
   if (ws.data.closed) return void socket.close(1000, 'call ended');
   logger.info('[phone-media] upstream open', { cc, sessionId, port });
   ws.data.upstream = socket;
-  const call = await loadPhoneCallByControlId(cc);
   // The relay speaks first (`ready`); a stream's server hears `start`.
   if (!agent) {
     ws.data.upstreamReady = true;

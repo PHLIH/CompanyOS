@@ -44,6 +44,7 @@ import { SecretUndecryptableError } from '../secrets/undecryptable';
 import { type GitTriggerSpec, extractTriggers, readManifest, runtimeManifest } from '../projects/triggers';
 import { syncDeclaredApps } from '../apps/app-manifest';
 import { reconcileProjectTriggerRuntime } from '../projects/trigger-runtime-catalog';
+import { captureAccountProductEvent } from '../iam/account-analytics';
 import { gateTriggerSetup, reconcileEventSubscriptions } from '../projects/surface';
 import { recordAuditEvent } from '../shared/audit';
 import { db } from '../shared/db';
@@ -585,7 +586,18 @@ async function syncProjectConnectorsFenced(
     // kept, off (`runtimeManifest`), so its runtime row and grants survive.
     const triggers = extractTriggers(runtimeManifest(manifest));
     triggerSpecs = triggers.specs;
-    await reconcileProjectTriggerRuntime(projectId, triggers.specs);
+    const reconciled = await reconcileProjectTriggerRuntime(projectId, triggers.specs);
+    // A trigger written straight into kortix.yaml (mostly by an agent) never
+    // passes the trigger route: report it here. The author is unknown, so it
+    // counts for the account owner, `via: manifest`.
+    for (const spec of reconciled.created) {
+      captureAccountProductEvent({
+        accountId,
+        event: 'trigger_created',
+        properties: { project_id: projectId, type: spec.type, via: 'manifest' },
+        dedupeKey: `${projectId}:${spec.slug}`,
+      });
+    }
     // A kortix.yaml edit that turns on a trigger the account has no model for
     // pauses it with the reason; one that brings a model resumes it.
     await gateTriggerSetup({ projectId, accountId, specs: triggers.specs });
