@@ -4901,6 +4901,18 @@
   },
   {
     "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/data-boundary",
+    "typed": true,
+    "operation_id": "workspaces.data_boundary.get",
+    "action": "account.read",
+    "exposure": "agent",
+    "summary": "The workspace's EU data boundary and where each part of its data is",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
     "path": "/v1/workspaces/:workspaceId/detail",
     "typed": true,
     "operation_id": "workspaces.detail.get",
@@ -4919,6 +4931,30 @@
     "action": "project.read",
     "exposure": "agent",
     "summary": "Read whether dictation is available and what it costs",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/dpa",
+    "typed": true,
+    "operation_id": "legal.dpa.get",
+    "action": "account.read",
+    "exposure": "agent",
+    "summary": "Read the Data Processing Addendum state",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/dpa/:agreementId/document",
+    "typed": true,
+    "operation_id": "legal.dpa.document.get",
+    "action": "account.write",
+    "exposure": "human",
+    "summary": "Download a signed Data Processing Addendum",
     "tags": [
       "workspaces"
     ]
@@ -7207,6 +7243,18 @@
     "action": "project.connector.connections.manage",
     "exposure": "agent",
     "summary": "Rename connection",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/v1/workspaces/:workspaceId/data-boundary",
+    "typed": true,
+    "operation_id": "workspaces.data_boundary.set",
+    "action": "account.write",
+    "exposure": "human",
+    "summary": "Turn the EU data boundary on or off",
     "tags": [
       "workspaces"
     ]
@@ -9567,6 +9615,18 @@
   },
   {
     "method": "POST",
+    "path": "/v1/webhooks/documenso",
+    "typed": true,
+    "operation_id": "webhooks.documenso.receive",
+    "action": "none",
+    "exposure": "internal",
+    "summary": "Documenso webhook (shared-secret verified, public)",
+    "tags": [
+      "legal"
+    ]
+  },
+  {
+    "method": "POST",
     "path": "/v1/webhooks/email/resend",
     "typed": true,
     "operation_id": "webhooks.email.resend.receive",
@@ -10809,6 +10869,18 @@
     "action": "project.session.start",
     "exposure": "agent",
     "summary": "Transcribe a dictated clip into text",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/workspaces/:workspaceId/dpa/sign",
+    "typed": true,
+    "operation_id": "legal.dpa.sign",
+    "action": "account.write",
+    "exposure": "human",
+    "summary": "Start signing the Data Processing Addendum",
     "tags": [
       "workspaces"
     ]

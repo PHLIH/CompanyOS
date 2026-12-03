@@ -1,0 +1,322 @@
+/**
+ * EU data boundary: one switch per account (`accounts.data_boundary = 'eu'`).
+ *
+ * While it is on, every feature that would send the account's data to a
+ * service outside the EU is refused with 403 `data_boundary` (the body of
+ * {@link dataBoundaryRefusal}). Nothing is downgraded silently: the caller
+ * learns which feature was refused and why.
+ *
+ * Refused while on:
+ * - Kortix-managed models, Claude and ChatGPT subscription logins, custom
+ *   providers, and the account's own keys for any provider outside the EU.
+ *   Only the account's own keys for an EU endpoint stay (Amazon Bedrock in an
+ *   `eu-*` region, `eu.` inference profiles only). The gateway enforces it
+ *   (llm-gateway/resolution/resolve-candidates.ts).
+ * - Sandboxes outside the Platinum home region (EU), and any sandbox provider
+ *   other than Platinum (platform/services/session-sandbox.ts).
+ * - Composio and Pipedream connectors, chat channels (Slack, Teams, Telegram,
+ *   Discord, the email inbox), web search and page fetch, push notifications.
+ *
+ * Two parts cannot be enforced per account; the status names them as open
+ * until they move (`dataBoundaryStatus`):
+ * - Kortix hosting (API servers, database, file storage): EU once the
+ *   operator sets KORTIX_HOSTING_IN_EU.
+ * - Workspace config (agents, skills, kortix.yaml): on GitHub until Config
+ *   Volume replaces the repository.
+ *
+ * Turning the switch on is refused while the account still uses a non-EU
+ * part that a refusal at use time would not stop: Files in a non-EU region,
+ * session sandboxes outside the EU (their disks hold workspace data, and a
+ * restart, resume or wake starts the same box), connected chat channels
+ * (their inbound messages arrive by webhook), and Composio or Pipedream
+ * connections (their events arrive on their own).
+ */
+import { chatInstalls, connectorConnections, connectors, drives, sessionSandboxes } from '@kortix/db';
+import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+
+import { config } from '../config';
+import { db } from '../shared/db';
+import { accountsView, projectsView, updateAccountRows } from '../workspaces/rows';
+import { accountDataBoundary, type DataBoundary } from './data-boundary-core';
+
+// The rule itself (types, refusal body, error, reads, asserts) lives in
+// data-boundary-core.ts, which imports nothing heavy: the LLM gateway and every
+// gate import it. This file adds the status and the switch.
+export * from './data-boundary-core';
+
+// ─── status ────────────────────────────────────────────────────────────────
+
+export type DataBoundaryPartState = 'in_eu' | 'blocked' | 'open';
+
+export interface DataBoundaryPart {
+  id: 'hosting' | 'workspace_config' | 'sandboxes' | 'models' | 'connectors' | 'channels' | 'web_search' | 'push_notifications';
+  name: string;
+  /** in_eu: runs in the EU. blocked: refused while on. open: still outside the EU, not yet enforceable. */
+  state: DataBoundaryPartState;
+  detail: string;
+}
+
+export interface DataBoundaryBlocker {
+  id: 'files_region' | 'channel' | 'connector' | 'sandbox';
+  message: string;
+}
+
+export interface DataBoundaryStatus {
+  boundary: DataBoundary | null;
+  /** True when every part is in the EU or blocked: nothing is still open. */
+  complete: boolean;
+  parts: DataBoundaryPart[];
+  /** What must go before the switch can turn on. Empty = it can. */
+  blockers: DataBoundaryBlocker[];
+}
+
+function isGithubRepo(repoUrl: string | null): boolean {
+  if (!repoUrl) return false;
+  try {
+    const host = new URL(repoUrl).hostname.toLowerCase();
+    return host === 'github.com' || host.endsWith('.github.com');
+  } catch {
+    return /(^|[@/.])github\.com[:/]/i.test(repoUrl);
+  }
+}
+
+async function accountProjects(accountId: string): Promise<Array<{ projectId: string; name: string; repoUrl: string | null }>> {
+  return db
+    .select({ projectId: projectsView.projectId, name: projectsView.name, repoUrl: projectsView.repoUrl })
+    .from(projectsView)
+    .where(eq(projectsView.accountId, accountId));
+}
+
+const CHANNEL_NAMES: Record<string, string> = {
+  slack: 'Slack',
+  teams: 'Microsoft Teams',
+  telegram: 'Telegram',
+  discord: 'Discord',
+  email: 'Email inbox',
+};
+
+/**
+ * What must go before the switch can turn on: parts that stay outside the EU
+ * without passing a refusal at use time.
+ */
+export async function dataBoundaryBlockers(accountId: string): Promise<DataBoundaryBlocker[]> {
+  const blockers: DataBoundaryBlocker[] = [];
+  // Every drive of the account: project Files and personal drives alike.
+  const foreignDrives = await db
+    .select({ name: drives.name, region: drives.platinumVolumeRegion })
+    .from(drives)
+    .where(and(eq(drives.accountId, accountId), isNotNull(drives.platinumVolumeRegion)));
+  for (const drive of foreignDrives) {
+    blockers.push({
+      id: 'files_region',
+      message: `The Files "${drive.name}" are stored in region ${drive.region}, outside the EU. Move or delete them first.`,
+    });
+  }
+
+  // A session's sandbox keeps the workspace on its disk until the session is
+  // deleted, and every restart, resume or wake starts that same box. The
+  // predicate is the database guard's (migration 20261202205151102).
+  const foreignSandboxes = await db
+    .select({ sessionId: sessionSandboxes.sessionId, provider: sessionSandboxes.provider, region: sql<string | null>`${sessionSandboxes.metadata}->>'platinumRegion'` })
+    .from(sessionSandboxes)
+    .where(
+      and(
+        eq(sessionSandboxes.accountId, accountId),
+        ne(sessionSandboxes.status, 'archived'),
+        sql`(${sessionSandboxes.provider} <> 'platinum' or coalesce(${sessionSandboxes.metadata}->>'platinumRegion', 'eu') not like 'eu%')`,
+      ),
+    )
+    .orderBy(sessionSandboxes.sessionId);
+  if (foreignSandboxes.length) {
+    const places = new Map<string, number>();
+    for (const box of foreignSandboxes) {
+      const place = box.provider === 'platinum' ? `Platinum ${box.region}` : box.provider === 'daytona' ? 'Daytona' : box.provider;
+      places.set(place, (places.get(place) ?? 0) + 1);
+    }
+    const where = [...places].map(([place, count]) => `${place}: ${count}`).join(', ');
+    const ids = foreignSandboxes.slice(0, 5).map((box) => box.sessionId);
+    const more = foreignSandboxes.length > ids.length ? ` and ${foreignSandboxes.length - ids.length} more` : '';
+    blockers.push({
+      id: 'sandbox',
+      message:
+        `${foreignSandboxes.length === 1 ? '1 session keeps its sandbox' : `${foreignSandboxes.length} sessions keep their sandbox`} outside the EU (${where}). ` +
+        `Delete ${foreignSandboxes.length === 1 ? 'it' : 'them'} first: ${ids.join(', ')}${more}.`,
+    });
+  }
+
+  // Composio and Pipedream deliver connector events (triggers) on their own,
+  // so a refusal at call time does not stop them: the connection must go.
+  const thirdPartyConnections = await db
+    .select({ name: connectors.name, provider: connectors.providerType })
+    .from(connectorConnections)
+    .innerJoin(connectors, eq(connectors.connectorId, connectorConnections.connectorId))
+    .where(
+      and(
+        eq(connectors.accountId, accountId),
+        inArray(connectors.providerType, ['composio', 'pipedream']),
+        ne(connectorConnections.status, 'revoked'),
+      ),
+    );
+  for (const connection of new Map(thirdPartyConnections.map((c) => [c.name, c])).values()) {
+    blockers.push({
+      id: 'connector',
+      message: `The connector "${connection.name}" is connected through ${connection.provider === 'composio' ? 'Composio' : 'Pipedream'}, which runs outside the EU. Disconnect it first.`,
+    });
+  }
+
+  const projects = await accountProjects(accountId);
+  if (!projects.length) return blockers;
+  // Loaded here, not at the top: the channel modules pull a large import graph
+  // into every importer of this file (and into partial mocks in unit tests).
+  const [{ loadSlackInstall }, { loadTeamsInstall }, { loadTelegramInstall }, { loadDiscordInstall }, { listEmailInboxAccounts }] =
+    await Promise.all([
+      import('../channels/slack/installs'),
+      import('../channels/teams/installs'),
+      import('../channels/telegram/installs'),
+      import('../channels/discord/installs'),
+      import('../channels/email/installs'),
+    ]);
+  // Every platform writes its chat_installs row before anything else, and the
+  // database write guard refuses that row while the switch is on. Reading
+  // the rows too is what makes the turn-on exact: an install still writing
+  // its secrets already has its row (enableAccountDataBoundary).
+  const installRows = await db
+    .select({ projectId: chatInstalls.projectId, platform: chatInstalls.platform })
+    .from(chatInstalls)
+    .where(inArray(chatInstalls.projectId, projects.map((project) => project.projectId)));
+  for (const project of projects) {
+    const [slack, teams, telegram, discord, inboxes] = await Promise.all([
+      loadSlackInstall(project.projectId),
+      loadTeamsInstall(project.projectId),
+      loadTelegramInstall(project.projectId),
+      loadDiscordInstall(project.projectId),
+      listEmailInboxAccounts(project.projectId),
+    ]);
+    const connected = [
+      slack ? 'Slack' : null,
+      teams ? 'Microsoft Teams' : null,
+      telegram ? 'Telegram' : null,
+      discord ? 'Discord' : null,
+      inboxes.length ? 'Email inbox' : null,
+    ].filter((name): name is string => name !== null);
+    for (const row of installRows) {
+      if (row.projectId !== project.projectId) continue;
+      const name = CHANNEL_NAMES[row.platform] ?? row.platform;
+      if (!connected.includes(name)) connected.push(name);
+    }
+    for (const channel of connected) {
+      blockers.push({
+        id: 'channel',
+        message: `"${project.name}" has the ${channel} channel connected, which sends messages outside the EU. Disconnect it first.`,
+      });
+    }
+  }
+  return blockers;
+}
+
+export async function dataBoundaryStatus(accountId: string): Promise<DataBoundaryStatus> {
+  const boundary = await accountDataBoundary(accountId);
+  const projects = await accountProjects(accountId);
+  const configOnGithub = projects.some((p) => isGithubRepo(p.repoUrl));
+  const off = boundary === null;
+  // Off: a blockable part is described as what the switch would do.
+  const blockedState: DataBoundaryPartState = off ? 'open' : 'blocked';
+  const parts: DataBoundaryPart[] = [
+    {
+      id: 'hosting',
+      name: 'Kortix servers, database and file storage',
+      state: config.KORTIX_HOSTING_IN_EU ? 'in_eu' : 'open',
+      detail: config.KORTIX_HOSTING_IN_EU
+        ? 'Hosted in the EU.'
+        : 'Hosted outside the EU on this deployment. They move to the EU with the region move.',
+    },
+    {
+      id: 'workspace_config',
+      name: 'Workspace config (agents, skills, kortix.yaml)',
+      state: configOnGithub ? 'open' : 'in_eu',
+      detail: configOnGithub
+        ? 'Stored in a GitHub repository (United States). It moves to EU storage with Config Volume.'
+        : 'Stored in the EU.',
+    },
+    {
+      id: 'sandboxes',
+      name: 'Sandboxes and Files',
+      state: off ? 'open' : 'in_eu',
+      detail: off
+        ? 'Sandboxes may run in the US region or on a US provider.'
+        : 'Every sandbox runs on Platinum in the EU. Other regions and providers are refused.',
+    },
+    {
+      id: 'models',
+      name: 'AI models',
+      state: blockedState,
+      detail: off
+        ? 'Kortix models and subscription logins use providers in the United States.'
+        : 'Only your own keys for an EU endpoint work (Amazon Bedrock in an eu-* region). Kortix models, Claude and ChatGPT logins and custom providers are refused.',
+    },
+    {
+      id: 'connectors',
+      name: 'Composio and Pipedream connectors',
+      state: blockedState,
+      detail: off ? 'Run in the United States.' : 'Refused. Native Google connectors still work: they call Google directly.',
+    },
+    {
+      id: 'channels',
+      name: 'Chat channels (Slack, Teams, Telegram, Discord, email)',
+      state: blockedState,
+      detail: off ? 'Run in the United States.' : 'Refused.',
+    },
+    {
+      id: 'web_search',
+      name: 'Web search and page fetch',
+      state: blockedState,
+      detail: off ? 'Run in the United States.' : 'Refused.',
+    },
+    {
+      id: 'push_notifications',
+      name: 'Push notifications',
+      state: blockedState,
+      detail: off ? 'Sent through services in the United States.' : 'Not sent. Email and in-app notifications still arrive.',
+    },
+  ];
+  return {
+    boundary,
+    complete: !off && parts.every((p) => p.state !== 'open'),
+    parts,
+    blockers: off ? await dataBoundaryBlockers(accountId) : [],
+  };
+}
+
+/**
+ * Turns the switch on unless a blocker exists, as one decision. The account
+ * row stays locked FOR UPDATE from the blocker read to the write. Every write
+ * that creates a blocker takes FOR KEY SHARE on the same row first (the
+ * database write guard, migration 20261202205151102), so it commits before
+ * this read and blocks the switch, or it waits and is refused.
+ */
+export async function enableAccountDataBoundary(
+  accountId: string,
+): Promise<{ before: DataBoundary | null; blockers: DataBoundaryBlocker[] }> {
+  return db.transaction(async (tx) => {
+    const locked = await tx.execute<{ data_boundary: string | null }>(
+      sql`select data_boundary from kortix.accounts where account_id = ${accountId} for update`,
+    );
+    const before: DataBoundary | null = locked[0]?.data_boundary === 'eu' ? 'eu' : null;
+    if (before) return { before, blockers: [] };
+    // Read on other connections while this transaction holds the lock: they
+    // see every committed row, and a guarded write in flight waits for the lock.
+    const blockers = await dataBoundaryBlockers(accountId);
+    if (blockers.length) return { before, blockers };
+    await updateAccountRows(eq(accountsView.accountId, accountId), { dataBoundary: 'eu', updatedAt: new Date() }, tx);
+    return { before, blockers: [] };
+  });
+}
+
+/** Sets the switch. Returns the boundary before the change. Turning it on goes through {@link enableAccountDataBoundary}. */
+export async function setAccountDataBoundary(accountId: string, boundary: DataBoundary | null): Promise<DataBoundary | null> {
+  const before = await accountDataBoundary(accountId);
+  if (before !== boundary) {
+    await updateAccountRows(eq(accountsView.accountId, accountId), { dataBoundary: boundary, updatedAt: new Date() });
+  }
+  return before;
+}

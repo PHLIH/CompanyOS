@@ -1,7 +1,7 @@
 import { HTTPException } from 'hono/http-exception';
 import { type ProxyServiceConfig } from '../../config/proxy-services';
 import { config } from '../../../config';
-import { tryAuthenticate, buildForwardHeaders, getRequestBody, reserveToolProxyCredits } from './helpers';
+import { tryAuthenticate, buildForwardHeaders, getRequestBody, reserveToolProxyCredits, webSearchDataBoundaryRefusal } from './helpers';
 import { assertSafeFirecrawlBody, callKortixProxy, forwardUpstream } from '../../services/billed-proxy';
 
 // === Core Proxy Handler ===
@@ -34,6 +34,11 @@ export async function handleProxy(c: any, service: ProxyServiceConfig, prefix: s
   await assertSafeFirecrawlTarget(c, service, method);
 
   const auth = await tryAuthenticate(c);
+
+  // Every proxied search and fetch service runs in the United States: refused
+  // while the account keeps its data in the EU (accounts/data-boundary.ts).
+  const boundaryRefusal = auth.accountId ? await webSearchDataBoundaryRefusal(auth.accountId) : null;
+  if (boundaryRefusal) return Response.json(boundaryRefusal, { status: 403 });
 
   if (auth.isKortixUser && auth.accountId && !auth.isPassthrough) {
     // Mode 1: Kortix-owned key — inject our key, bill the tool price

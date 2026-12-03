@@ -63,7 +63,7 @@ import {
   type VolumeWriteCommit,
 } from '../../drives/volumes';
 import { logger } from '../../lib/logger';
-import { resolveSessionSandboxRegion } from '../../platform/services/sandbox-region';
+import { resolveProjectSandboxRegion } from '../../platform/services/sandbox-region';
 import { db } from '../../shared/db';
 import { errorSqlstate } from '../../shared/error-cause';
 import { projectsView } from '../../workspaces/rows';
@@ -196,7 +196,8 @@ export async function ensureConfigVolume(projectId: string): Promise<ConfigVolum
   if (existing) return existing;
   const [project] = await db.select({ metadata: projectsView.metadata }).from(projectsView).where(eq(projectsView.projectId, projectId)).limit(1);
   if (!project) throw new Error(`project ${projectId} not found`);
-  const region = resolveSessionSandboxRegion(project.metadata ?? null) ?? null;
+  // A data-boundary project's config stays in the home (EU) region whatever us_region says.
+  const region = (await resolveProjectSandboxRegion(projectId, project.metadata ?? null)) ?? null;
   const { volume, head } = await openBlockVolume(configVolumeName(projectId), region);
   let created: ConfigVolumeRow | null;
   try {

@@ -27,6 +27,7 @@ import { sandboxTokenMayActOnSession } from '../lib/sandbox-token-session';
 import { readJsonObject } from '../../shared/http-body';
 import { rethrowDatabaseError } from '../../shared/database-errors';
 import { workspaceIdParam } from '../../shared/route-params';
+import { accountDataBoundary, dataBoundaryRefusal } from '../../accounts/data-boundary';
 
 interface SlackAuthTest {
   ok: boolean;
@@ -203,6 +204,7 @@ export function registerChannelSlackRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
       );
+      if (await accountDataBoundary(loaded.row.accountId)) return c.json(dataBoundaryRefusal('channels'), 403);
       const body = InstallCompletionBody.safeParse(await c.req.json().catch(() => null));
       if (!body.success) {
         return c.json({ error: 'Missing code or state', code: INSTALL_STATE_INVALID }, 400);
@@ -238,7 +240,7 @@ export function registerChannelSlackRoutes(): void {
       },
       responses: {
         200: json(z.any(), 'OK'),
-        ...errors(400, 404, 502),
+        ...errors(400, 403, 404, 502),
       },
     }),
     async (c) => {
@@ -254,6 +256,7 @@ export function registerChannelSlackRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
       );
+      if (await accountDataBoundary(loaded.row.accountId)) return c.json(dataBoundaryRefusal('channels'), 403);
 
       let body: { bot_token?: string; signing_secret?: string };
       try {

@@ -23,6 +23,9 @@ mock.module('../secrets/account-resource', () => ({ readAccountSecret: () => nul
 } }));
 mock.module('../shared/db', () => ({ db: {} }));
 mock.module('../secrets/project-account', () => ({ projectInAccount: async () => bound }));
+let boundary: 'eu' | null = null;
+const boundaryCore = await import('../accounts/data-boundary-core');
+mock.module('../accounts/data-boundary-core', () => ({ ...boundaryCore, accountDataBoundary: async () => boundary }));
 const { listLegacySubscriptionConnections, refreshLegacySubscriptionUsage } = await import('./legacy-subscription-usage');
 afterEach(() => setSystemTime());
 
@@ -132,4 +135,17 @@ test('equivalent account and project UUID casing cannot bypass the provider read
   await refreshLegacySubscriptionUsage({ ...canonical, secretId, storage: 'project' }, fetcher);
   await refreshLegacySubscriptionUsage({ ...canonical, accountId: canonical.accountId.toUpperCase(), projectId: canonical.projectId.toUpperCase(), secretId, storage: 'project' }, fetcher);
   expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test('inside the EU data boundary a project-stored login is never sent to the provider', async () => {
+  boundary = 'eu';
+  let calls = 0;
+  try {
+    await expect(
+      refreshLegacySubscriptionUsage({ ...input, secretId: 'synthetic', storage: 'project' }, async () => { calls++; return Response.json({}); }),
+    ).rejects.toMatchObject({ body: { code: 'data_boundary', feature: 'subscription_login' } });
+    expect(calls).toBe(0);
+  } finally {
+    boundary = null;
+  }
 });

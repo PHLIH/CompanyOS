@@ -1901,6 +1901,74 @@ flow(
   },
 );
 
+// DPA-1 — self-serve Data Processing Addendum signing (apps/api/src/legal).
+// The local profile has no Documenso key, so the routes show the deployment
+// that does not offer it: the state says unavailable, a start answers 503.
+// Who may read, sign and download, and the webhook's 404 without a secret,
+// are the same with Documenso on. The Documenso half (a document from the
+// template, read back on the webhook) is `integration-dpa.test.ts`.
+flow(
+  'DPA-1',
+  {
+    domain: 'accounts',
+    routes: [
+      'GET /v1/accounts/:accountId/dpa',
+      'POST /v1/accounts/:accountId/dpa/sign',
+      'GET /v1/accounts/:accountId/dpa/:agreementId/document',
+      'POST /v1/webhooks/documenso',
+    ],
+  },
+  async (ctx) => {
+    const team = await ctx.fixtures.team();
+    const member = await team.addMember('member');
+    const params = { accountId: team.id };
+    const body = { company_name: 'Acme Synthetic Ltd', signer_name: 'Synthetic Owner' };
+    const sign = (who: Principal, payload: unknown = body) =>
+      ctx.client.as(who).post('/v1/accounts/:accountId/dpa/sign', payload, { params });
+
+    await ctx.step('ANON → 401 and NONMEMBER → 403 on the state', async () => {
+      (await ctx.client.as(ctx.P.ANON).get('/v1/accounts/:accountId/dpa', { params })).status(401);
+      (await ctx.client.as(ctx.P.NONMEMBER).get('/v1/accounts/:accountId/dpa', { params })).status(403);
+    });
+
+    await ctx.step('a MEMBER reads the state → 200, unavailable here, nothing signed or open', async () => {
+      const r = await ctx.client.as(member).get('/v1/accounts/:accountId/dpa', { params });
+      r.status(200).body().has('$.available', false).has('$.signed', null).has('$.pending', null);
+    });
+
+    await ctx.step('a MEMBER cannot sign for the workspace → 403', async () => {
+      (await sign(member)).status(403);
+    });
+
+    await ctx.step('the OWNER with an empty company name → 400', async () => {
+      (await sign(ctx.P.OWNER, { company_name: '  ', signer_name: 'Synthetic Owner' })).status(400);
+    });
+
+    await ctx.step('the OWNER signs on a deployment without Documenso → 503 dpa_unavailable', async () => {
+      (await sign(ctx.P.OWNER)).status(503).body().has('$.code', 'dpa_unavailable');
+    });
+
+    await ctx.step('the signed PDF: MEMBER → 403, OWNER with an unknown id → 404', async () => {
+      const docParams = { accountId: team.id, agreementId: crypto.randomUUID() };
+      (await ctx.client.as(member).get('/v1/accounts/:accountId/dpa/:agreementId/document', { params: docParams })).status(403);
+      (await ctx.client.as(ctx.P.OWNER).get('/v1/accounts/:accountId/dpa/:agreementId/document', { params: docParams }))
+        .status(404)
+        .body()
+        .has('$.code', 'not_found');
+    });
+
+    await ctx.step('the Documenso webhook without a configured secret → 404, forged or not', async () => {
+      const event = { event: 'DOCUMENT_COMPLETED', payload: { envelopeId: 'envelope_forged00000000', externalId: 'kortix-dpa:x' } };
+      (await ctx.client.as(ctx.P.ANON).post('/v1/webhooks/documenso', event)).status(404);
+      (
+        await ctx.client
+          .as(ctx.P.ANON)
+          .request('POST', '/v1/webhooks/documenso', { body: event, headers: { 'X-Documenso-Secret': 'guess' } })
+      ).status(404);
+    });
+  },
+);
+
 // TOK-7 — mint expiry bounds. A token never mints already dead, and a
 // project-scoped PAT never mints a token that outlives itself.
 flow(

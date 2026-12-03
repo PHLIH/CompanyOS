@@ -25,7 +25,7 @@ import { privateChannelAccess } from '../shared/space-access';
 import { and, asc, count, desc, eq, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { projectFeatureFlagEnabled } from '../feature-flags/for-project';
 import { hasAccountSessionOversight } from '../iam/session-oversight';
-import { resolveSessionSandboxRegion } from '../platform/services/sandbox-region';
+import { resolveProjectSandboxRegion } from '../platform/services/sandbox-region';
 import { SYSTEM_ACTOR, assignRole, revokeAssignment } from '../iam/assignments';
 import { resolvePrincipal } from '../iam/authorize';
 import { config } from '../config';
@@ -221,7 +221,8 @@ export async function ensureProjectDrive(accountId: string, projectId: string): 
       kind: 'project',
       name: PROJECT_DRIVE_NAME,
       platinumVolumeName: driveVolumeName(driveId),
-      platinumVolumeRegion: resolveSessionSandboxRegion(project?.metadata ?? null) ?? null,
+      // An account with the EU data boundary keeps its Files in the home region (EU).
+      platinumVolumeRegion: (await resolveProjectSandboxRegion(projectId, project?.metadata ?? null)) ?? null,
     })
     .onConflictDoNothing()
     .returning();

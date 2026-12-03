@@ -24,6 +24,7 @@ import {
   NetworkIcon,
   PaintBrushIcon,
   QuestionIcon,
+  ScalesIcon,
   ScrollIcon,
   ShieldIcon,
   UsersIcon,
@@ -37,6 +38,7 @@ export const VALID_TABS = [
   'branding',
   'billing',
   'transactions',
+  'legal',
   'groups',
   'access-projects',
   'roles',
@@ -110,6 +112,10 @@ export const NAV_GROUPS: readonly AccountNavGroup[] = [
     items: [
       { id: 'billing', label: 'Plan', icon: CreditCardIcon },
       { id: 'transactions', label: 'Usage', icon: CoinsIcon },
+      // The data processing addendum: optional, signed by an owner or admin
+      // in Documenso (apps/api/src/legal). It sits with the plan because both
+      // are the commercial relationship with Kortix.
+      { id: 'legal', label: 'Legal', icon: ScalesIcon },
     ],
   },
 ];
@@ -146,6 +152,11 @@ export const PANE_META: Partial<Record<AccountSection, { title: string; descript
     description: 'How access works in this workspace.',
   },
   settings: { title: 'Settings', description: 'Name and security for this workspace.' },
+  legal: {
+    title: 'Legal',
+    description:
+      'The DPA sets the terms under which Kortix processes personal data for this workspace. Signing it is optional.',
+  },
   branding: {
     title: 'Branding',
     description: 'Your logo, icon, favicon, and product name for everyone in this workspace.',

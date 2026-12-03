@@ -23,6 +23,7 @@ import {
   recordGatewayUsage,
 } from '../../llm-gateway/hooks';
 import { releaseBudgetReservation } from '../../llm-gateway/budgets';
+import { assertNoAccountDataBoundary } from '../../accounts/data-boundary-core';
 
 /** The managed Whisper (Platinum Inference `/audio/transcriptions`). */
 export const DICTATION_MODEL = 'whisper-large-v3-turbo';
@@ -177,6 +178,9 @@ export async function transcribeDictation(
   }
 
   const { accountId, projectId, userId } = scope;
+  // Dictation runs on a Kortix-managed speech model outside the EU: refused
+  // for an account inside the EU data boundary, before any budget or upstream call.
+  await assertNoAccountDataBoundary(accountId, 'kortix_models');
   // A blocking project budget reserves here; recordGatewayUsage (or the
   // release below) returns the reservation.
   try {

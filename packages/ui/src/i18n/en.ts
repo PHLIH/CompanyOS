@@ -1766,7 +1766,7 @@ const catalog = {
         "title": "Agents",
         "description": "Other agents this one can hand work to, with the agent tool.",
         "all": "Every subagent in this workspace, including ones added later.",
-        "empty": "No other agent in this project yet."
+        "empty": "No other agent in this workspace yet."
       },
       "commands": {
         "title": "Commands",
@@ -3837,6 +3837,7 @@ const catalog = {
       "text472590ae974d": "Provider",
       "text476b90bdc143": "@Kortix",
       "text477d50f7ddbf": "One-click OAuth 2.1 available",
+      "text4787eaf7c938": "Legal",
       "text47bd29075f8b": "Content",
       "text47c3d9d2f5c7": "Loading connectors…",
       "text47d2a515ef2f": "Loading...",
@@ -6518,6 +6519,7 @@ const catalog = {
       "text82cbc4a4def0": "Connector events are not set up on this deployment, so no connector can send them yet.",
       "text458ceb31019b": "Connector event triggers",
       "text27ca9df9dbaa": "Connector event triggers are off",
+      "textb63ea0e1cfef": "The DPA sets the terms under which Kortix processes personal data for this workspace. Signing it is optional.",
       "text1fcd222d44e6": "People and agents with access to this workspace."
     },
     "publicShareConfirm": {
@@ -7101,6 +7103,72 @@ const catalog = {
     "disabledToast": "Private sessions are owner-only again",
     "failedToast": "Could not update this setting",
     "shareDisclosure": "Workspace owners and admins can open every session in this workspace, whatever you choose here."
+  },
+  "dataBoundary": {
+    "label": "EU data boundary",
+    "description": "Keeps this workspace's data in the EU. Features that send data outside the EU are turned off.",
+    "noPermissionDescription": "Keeps this workspace's data in the EU. Only workspace owners and admins can change this.",
+    "enableTitle": "Turn on the EU data boundary?",
+    "enableDescription": "Kortix models, Claude and ChatGPT logins, Composio and Pipedream connectors, channels, web search, and push notifications turn off for everyone in this workspace. Models work only with your own keys for an EU endpoint.",
+    "enableConfirm": "Turn on",
+    "disableTitle": "Turn off the EU data boundary?",
+    "disableDescription": "Every feature works again, and new work in this workspace can send data outside the EU.",
+    "disableConfirm": "Turn off",
+    "enabledToast": "EU data boundary on",
+    "disabledToast": "EU data boundary off",
+    "failedToast": "Could not change the EU data boundary",
+    "loadErrorTitle": "Could not load the EU data boundary",
+    "retry": "Try again",
+    "partsTitle": "Data locations",
+    "incomplete": "{count, plural, one {# part is} other {# parts are}} still outside the EU.",
+    "blockersTitle": "Remove these first",
+    "states": {
+      "in_eu": "In the EU",
+      "blocked": "Turned off",
+      "open": "Outside the EU"
+    },
+    "parts": {
+      "hosting": {
+        "name": "Kortix servers and storage",
+        "in_eu": "Run in the EU.",
+        "open": "Run outside the EU on this deployment."
+      },
+      "workspace_config": {
+        "name": "Workspace config",
+        "in_eu": "Stored in the EU.",
+        "open": "Stored in a GitHub repository in the United States."
+      },
+      "sandboxes": {
+        "name": "Sandboxes and files",
+        "in_eu": "Every sandbox runs in the EU.",
+        "open": "Sandboxes can run in the United States."
+      },
+      "models": {
+        "name": "AI models",
+        "blocked": "Only your own keys for an EU endpoint work, such as Amazon Bedrock in an EU region.",
+        "open": "Kortix models and Claude and ChatGPT logins use providers in the United States."
+      },
+      "connectors": {
+        "name": "Composio and Pipedream connectors",
+        "blocked": "Google connectors still work.",
+        "open": "Run in the United States."
+      },
+      "channels": {
+        "name": "Channels",
+        "blocked": "Slack, Microsoft Teams, Telegram, Discord, and email.",
+        "open": "Slack, Microsoft Teams, Telegram, Discord, and email run in the United States."
+      },
+      "web_search": {
+        "name": "Web search",
+        "blocked": "Agents cannot use the built-in web search or page reader.",
+        "open": "Runs through services in the United States."
+      },
+      "push_notifications": {
+        "name": "Push notifications",
+        "blocked": "Email and in-app notifications still arrive.",
+        "open": "Sent through services in the United States."
+      }
+    }
   },
   "agentPrincipals": {
     "title": "What this agent can do",
@@ -10589,6 +10657,7 @@ const catalog = {
         "help": "Help",
         "plan": "Plan",
         "usage": "Usage",
+        "legal": "Legal",
         "agents": "Agents",
         "connectors": "Connectors",
         "skills": "Skills",

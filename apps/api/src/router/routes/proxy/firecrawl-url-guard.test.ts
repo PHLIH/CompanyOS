@@ -13,6 +13,7 @@ let fetchCalls: string[] = [];
 let currentBody = '';
 
 const helpersMock = () => ({
+  webSearchDataBoundaryRefusal: async () => null,
   tryAuthenticate: async () => ({ isKortixUser: true, accountId: 'acct-synthetic' }),
   buildForwardHeaders: () => new Headers(),
   getRequestBody: async () => currentBody,

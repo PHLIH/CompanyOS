@@ -395,6 +395,25 @@ describe("a route label's events stand in for the request row", () => {
     return app;
   }
 
+  test('DPA signing keeps only the emitted event on success, but keeps refused request rows', async () => {
+    for (const prefix of ['accounts', 'workspaces']) {
+      for (const succeeds of [true, false]) {
+        const status = succeeds ? 200 : 409;
+        auditRows = [];
+        const app = new Hono();
+        app.use('*', auditApiRequest);
+        app.post(`/v1/${prefix}/:workspaceId/dpa/sign`, async (c) => {
+          await recordAuditEvent({ action: 'legal.dpa.started', resourceType: 'dpa_agreement', resourceId: 'dpa-test' });
+          return c.json({ ok: status === 200 }, status);
+        });
+        await app.request(`/v1/${prefix}/test-workspace/dpa/sign`, { method: 'POST' });
+        expect(auditRows.map((row) => row.action)).toEqual(
+          status === 200 ? ['legal.dpa.started'] : ['legal.dpa.started', 'legal.dpa.sign'],
+        );
+      }
+    }
+  });
+
   test('the label names the request and lists the event its handler records', () => {
     const strategy = label('PUT', strategyRoute);
     expect(strategy.action).not.toBe('secret.strategy.changed');

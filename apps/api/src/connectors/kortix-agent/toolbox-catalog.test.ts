@@ -155,10 +155,10 @@ test('the meta tag keeps only characters treg accepts', () => {
   expect(tregMeta({ workspaceId: 'ws 1/<x>', sessionId: null })).toBe('workspace=ws1x, product=kortix-toolbox');
 });
 
-test('treg runs on prod only from its subprocessor effective date (2026-11-29 + 37 days); other environments at once', async () => {
+test('treg runs on prod only from its subprocessor effective date (2026-12-03 + 37 days); other environments at once', async () => {
   const { tregNoticeServed } = await import('./treg');
-  expect(tregNoticeServed('prod', '2027-01-04')).toBe(false);
-  expect(tregNoticeServed('prod', '2027-01-05')).toBe(true);
-  expect(tregNoticeServed('dev', '2026-11-29')).toBe(true);
-  expect(tregNoticeServed('staging', '2026-11-29')).toBe(true);
+  expect(tregNoticeServed('prod', '2027-01-08')).toBe(false);
+  expect(tregNoticeServed('prod', '2027-01-09')).toBe(true);
+  expect(tregNoticeServed('dev', '2026-12-03')).toBe(true);
+  expect(tregNoticeServed('staging', '2026-12-03')).toBe(true);
 });

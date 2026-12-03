@@ -75,6 +75,9 @@ const DELEGATED_WRITE_DENIED: readonly RegExp[] = [
   // so a connected app could keep the admin console after it is disconnected
   // (Strix, 2026-12-02).
   /^\/v1\/admin\/api\/instance-admins(\/|$)/,
+  // Signing the DPA binds the customer to a contract that cannot be undone;
+  // the person signs it themselves (Strix, 2026-12-02).
+  /^\/v1\/accounts\/[^/]+\/dpa(\/|$)/,
 ];
 
 export function oauthScopeAllowsPath(scopes: readonly string[], path: string, method = 'GET'): boolean {

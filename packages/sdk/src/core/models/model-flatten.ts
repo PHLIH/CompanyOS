@@ -36,7 +36,7 @@ type LooseModel =
       enabled?: boolean;
       free?: boolean;
       available?: boolean;
-      availability?: 'login' | 'provider';
+      availability?: 'login' | 'provider' | 'data_boundary';
     };
 
 function hasCapabilities(model: LooseModel): model is Model {
@@ -109,8 +109,12 @@ export interface FlatModel {
    * instead. Undefined = runnable, or a catalog that does not say.
    */
   available?: boolean;
-  /** What `available: false` needs: a ChatGPT login or the provider's key. */
-  availability?: 'login' | 'provider';
+  /**
+   * What `available: false` needs: a ChatGPT login or the provider's key.
+   * `data_boundary`: the account's EU data boundary refuses the model; only
+   * the account's own key for an EU endpoint serves it.
+   */
+  availability?: 'login' | 'provider' | 'data_boundary';
 }
 
 /**
@@ -151,7 +155,7 @@ type WithGatewayFields = {
   enabled?: boolean;
   free?: boolean;
   available?: boolean;
-  availability?: 'login' | 'provider';
+  availability?: 'login' | 'provider' | 'data_boundary';
   attachment?: boolean;
 };
 

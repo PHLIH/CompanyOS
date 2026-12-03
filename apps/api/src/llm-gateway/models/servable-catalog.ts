@@ -14,8 +14,31 @@ import { PLATINUM_PROVIDER } from '@kortix/llm-catalog';
 import { platinumByokCatalog } from './platinum-byok-models';
 import { getRuntimeManagedModel } from './managed-models';
 import { managedTransportAvailable } from '../resolution/descriptors';
+import { accountDataBoundary } from '../../accounts/data-boundary-core';
+import { BEDROCK_PROVIDER_ID, BEDROCK_REGION_NAME } from '../../secrets/llm-credential-names';
+import { dataBoundaryAllowsModel } from '../data-boundary';
 
 type GatewayModel = ReturnType<typeof gatewayModelCatalog>[string];
+
+/**
+ * The catalog an EU-boundary account sees: only what the gateway serves inside
+ * the EU. A model its defaults or routing name stays, marked
+ * `availability: 'data_boundary'`, so the setting stays editable; every other
+ * refused model is left out.
+ */
+function withinDataBoundary<T extends object>(
+  models: Record<string, T>,
+  requiredModels: readonly string[],
+  bedrockRegion: string | null,
+): Record<string, T | (T & UnavailableModelMark)> {
+  const required = new Set(requiredModels.map(toWireModel));
+  const kept: Record<string, T | (T & UnavailableModelMark)> = {};
+  for (const [id, model] of Object.entries(models)) {
+    if (dataBoundaryAllowsModel(id, bedrockRegion)) kept[id] = model;
+    else if (required.has(id)) kept[id] = { ...model, available: false, availability: 'data_boundary' };
+  }
+  return kept;
+}
 
 export interface ServableProjectCatalog {
   /** Wire model id → catalog record, stamped with the project's enablement,
@@ -69,7 +92,10 @@ export async function servableProjectCatalog(input: {
 }): Promise<ServableProjectCatalog> {
   const { projectId, accountId, principalUserId } = input;
   const personalUserId = input.personalUserId === undefined ? (principalUserId ?? null) : input.personalUserId;
-  const freeManagedOnly = !(await accountMayUseManagedModels(accountId));
+  // EU data boundary: no Kortix-managed model, and only the models the
+  // gateway serves inside the EU (llm-gateway/data-boundary.ts).
+  const [boundary, managedAllowed] = await Promise.all([accountDataBoundary(accountId), accountMayUseManagedModels(accountId)]);
+  const freeManagedOnly = boundary !== null || !managedAllowed;
   const keyScope = { accountId, projectId, userId: principalUserId, grantUserId: personalUserId };
   const [secretNames, defaults, routing, resolution] = await Promise.all([
     input.withoutRefusedKeys ? defaultableGatewayKeyNames(keyScope) : connectedGatewayKeyNames(keyScope),
@@ -109,7 +135,7 @@ export async function servableProjectCatalog(input: {
       if (model && managedTransportAvailable(model)) restricted[id] = platinumGatewayModel(model, 'kortix');
     }
   }
-  const models = {
+  const composed = {
     ...projectPickerCatalog(
       gatewayModelCatalog(projectId, { freeManagedOnly }),
       secretNames,
@@ -119,6 +145,10 @@ export async function servableProjectCatalog(input: {
     ...platinum,
     ...custom,
   };
+  const models = boundary
+    ? withinDataBoundary(composed, requiredModels,
+        await firstGatewayKeyValue({ ...keyScope, providerId: BEDROCK_PROVIDER_ID, name: BEDROCK_REGION_NAME }).catch(() => null))
+    : composed;
   const enabled = resolveEnablement(models, routing?.modelOverrides ?? {},
     [...requiredModels, ...Object.keys(restricted), ...Object.keys(platinum), ...Object.keys(custom)]);
   return {

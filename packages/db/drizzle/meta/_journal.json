@@ -1930,8 +1930,22 @@
     {
       "idx": 275,
       "version": "7",
+      "when": 1796242050501,
+      "tag": "20261202200730_dpa_agreements",
+      "breakpoints": true
+    },
+    {
+      "idx": 276,
+      "version": "7",
+      "when": 1796243511101,
+      "tag": "20261202205151_account_data_boundary",
+      "breakpoints": true
+    },
+    {
+      "idx": 277,
+      "version": "7",
       "when": 1796218584314,
-      "tag": "20261202172450_agent_connector_access",
+      "tag": "20261203013333_agent_connector_access",
       "breakpoints": true
     }
   ]

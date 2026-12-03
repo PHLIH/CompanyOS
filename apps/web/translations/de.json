@@ -2364,7 +2364,7 @@
         "title": "Agenten",
         "description": "Andere Agenten, an die dieser Agent mit dem Agent-Tool Arbeit abgeben kann.",
         "all": "Jeder Subagent in diesem Workspace, auch später hinzugefügte.",
-        "empty": "In diesem Projekt gibt es noch keinen anderen Agenten."
+        "empty": "In diesem Arbeitsbereich gibt es noch keinen anderen Agenten."
       },
       "commands": {
         "title": "Befehle",
@@ -2928,7 +2928,7 @@
           "f3": "Erweitertes RBAC + Audit-Logs",
           "f4": "Cloud, VPC oder On-Prem",
           "f5": "BYOK, ChatGPT-Abo und Steuerung verwalteter Modelle",
-          "f6": "SLA, DPA und dedizierter Support"
+          "f6": "SLA und dedizierter Support"
         }
       },
       "faq": {
@@ -2970,7 +2970,11 @@
         },
         "enterprise": {
           "question": "Was ist mit Enterprise?",
-          "answer": "Alles aus Credits plus SAML-SSO, SCIM-Verzeichnissynchronisierung (Okta, Microsoft Entra, JumpCloud), erweitertes RBAC, Audit-Logs, SLA und DPA sowie Cloud-/VPC-/On-Prem-Deployment. Sprich uns für Mengenpreise an."
+          "answer": "Alles aus Credits plus SAML-SSO, SCIM-Verzeichnissynchronisierung (Okta, Microsoft Entra, JumpCloud), erweitertes RBAC, Audit-Logs, SLA sowie Cloud-/VPC-/On-Prem-Deployment. Sprich uns für Mengenpreise an."
+        },
+        "dpa": {
+          "question": "Kann ich einen Auftragsverarbeitungsvertrag (DPA) unterschreiben?",
+          "answer": "Ja, in jedem Plan, und es ist optional. Ein Owner oder Admin unterschreibt ihn unter Einstellungen → Rechtliches und lädt dort das unterschriebene PDF herunter. Wo das noch nicht eingerichtet ist, schreib an legal@kortix.com."
         },
         "computer": {
           "question": "Wann verbraucht ein Cloud-Computer Credits?",
@@ -21624,6 +21628,10 @@
       "textb448661eefae": "Die Person kann diese Konsole öffnen und diesen Server verwalten.",
       "text87e058c3675b": "Diese E-Mail ist nicht verifiziert. Der SSO-Anbieter des Kontos {value0} (ID {value1}) hat sie angegeben, daher kann diese Anmeldung jemand anderem gehören. Mach sie nur zum Admin, wenn du weißt, wer sich über diesen Anbieter anmeldet.",
       "text7085530253b0": "Diese E-Mail ist nicht verifiziert: Dieser Server bestätigt Registrierungen ohne E-Mail, daher gehört die Adresse dem, der sich zuerst registriert hat. Mach sie nur zum Admin, wenn du weißt, wer sich registriert hat.",
+      "text56b85b1967c1": "Workspace · Rechtliches",
+      "text0d26fd7a76f6": "dpa avv auftragsverarbeitung auftragsverarbeitungsvertrag data processing addendum dsgvo gdpr rechtliches vertrag unterschreiben signatur datenschutz",
+      "textb63ea0e1cfef": "Der DPA regelt, wie Kortix personenbezogene Daten für diesen Workspace verarbeitet. Die Unterschrift ist optional.",
+      "text077a293d1263": "Spaces",
       "text1fcd222d44e6": "Personen und Agenten mit Zugriff auf diesen Workspace."
     },
     "publicShareConfirm": {
@@ -22242,6 +22250,72 @@
     "disabledToast": "Private Sitzungen sind wieder nur für Inhaber",
     "failedToast": "Diese Einstellung konnte nicht geändert werden",
     "shareDisclosure": "Workspace-Inhaber und Admins können jede Sitzung in diesem Workspace öffnen, unabhängig von deiner Auswahl hier."
+  },
+  "dataBoundary": {
+    "label": "EU-Datengrenze",
+    "description": "Hält die Daten dieses Workspace in der EU. Funktionen, die Daten außerhalb der EU senden, sind ausgeschaltet.",
+    "noPermissionDescription": "Hält die Daten dieses Workspace in der EU. Nur Workspace-Inhaber und Admins können das ändern.",
+    "enableTitle": "EU-Datengrenze einschalten?",
+    "enableDescription": "Kortix-Modelle, Claude- und ChatGPT-Anmeldungen, Composio- und Pipedream-Connectoren, Kanäle, Websuche und Push-Benachrichtigungen werden für alle in diesem Workspace ausgeschaltet. Modelle funktionieren nur mit deinen eigenen Schlüsseln für einen EU-Endpunkt.",
+    "enableConfirm": "Einschalten",
+    "disableTitle": "EU-Datengrenze ausschalten?",
+    "disableDescription": "Alle Funktionen arbeiten wieder, und neue Arbeit in diesem Workspace kann Daten außerhalb der EU senden.",
+    "disableConfirm": "Ausschalten",
+    "enabledToast": "EU-Datengrenze an",
+    "disabledToast": "EU-Datengrenze aus",
+    "failedToast": "Die EU-Datengrenze konnte nicht geändert werden",
+    "loadErrorTitle": "Die EU-Datengrenze konnte nicht geladen werden",
+    "retry": "Erneut versuchen",
+    "partsTitle": "Datenstandorte",
+    "incomplete": "{count, plural, one {# Teil ist} other {# Teile sind}} noch außerhalb der EU.",
+    "blockersTitle": "Zuerst entfernen",
+    "states": {
+      "in_eu": "In der EU",
+      "blocked": "Ausgeschaltet",
+      "open": "Außerhalb der EU"
+    },
+    "parts": {
+      "hosting": {
+        "name": "Kortix-Server und -Speicher",
+        "in_eu": "Laufen in der EU.",
+        "open": "Laufen auf dieser Installation außerhalb der EU."
+      },
+      "workspace_config": {
+        "name": "Workspace-Konfiguration",
+        "in_eu": "In der EU gespeichert.",
+        "open": "In einem GitHub-Repository in den USA gespeichert."
+      },
+      "sandboxes": {
+        "name": "Sandboxes und Dateien",
+        "in_eu": "Jede Sandbox läuft in der EU.",
+        "open": "Sandboxes können in den USA laufen."
+      },
+      "models": {
+        "name": "KI-Modelle",
+        "blocked": "Nur deine eigenen Schlüssel für einen EU-Endpunkt funktionieren, etwa Amazon Bedrock in einer EU-Region.",
+        "open": "Kortix-Modelle sowie Claude- und ChatGPT-Anmeldungen nutzen Anbieter in den USA."
+      },
+      "connectors": {
+        "name": "Composio- und Pipedream-Connectoren",
+        "blocked": "Google-Connectoren funktionieren weiter.",
+        "open": "Laufen in den USA."
+      },
+      "channels": {
+        "name": "Kanäle",
+        "blocked": "Slack, Microsoft Teams, Telegram, Discord und E-Mail.",
+        "open": "Slack, Microsoft Teams, Telegram, Discord und E-Mail laufen in den USA."
+      },
+      "web_search": {
+        "name": "Websuche",
+        "blocked": "Agenten können die eingebaute Websuche und den Seitenleser nicht nutzen.",
+        "open": "Läuft über Dienste in den USA."
+      },
+      "push_notifications": {
+        "name": "Push-Benachrichtigungen",
+        "blocked": "E-Mail- und In-App-Benachrichtigungen kommen weiter an.",
+        "open": "Werden über Dienste in den USA gesendet."
+      }
+    }
   },
   "agentPrincipals": {
     "title": "Was dieser Agent tun kann",
@@ -27109,6 +27183,41 @@
     "description": "ChatGPT lehnt diesen Code ab, bis die Anmeldung per Gerätecode aktiviert ist. Öffne in ChatGPT Settings → Security and login und aktiviere „Enable device code sign-in for Codex“. Das ist nur einmal nötig.",
     "openSettings": "ChatGPT-Einstellungen öffnen"
   },
+  "accountDpa": {
+    "signedLabel": "Auftragsverarbeitungsvertrag",
+    "signedOldLabel": "Auftragsverarbeitungsvertrag, frühere Version",
+    "signedDescription": "Am {date} von {name} für {company} unterschrieben.",
+    "awaitingLabel": "Wartet auf Kortix",
+    "awaitingDescription": "{name} hat am {date} unterschrieben. Kortix unterschreibt als Nächstes, dann liegt das PDF hier.",
+    "openLabel": "Unterschrift läuft",
+    "openMineDescription": "Du hast am {date} mit der Unterschrift begonnen.",
+    "openOtherDescription": "{name} hat am {date} mit der Unterschrift begonnen.",
+    "continue": "Weiter unterschreiben",
+    "download": "PDF herunterladen",
+    "companyLabel": "Rechtlicher Firmenname",
+    "companyDescription": "Wie im Handelsregister eingetragen.",
+    "companyRequired": "Gib den rechtlichen Firmennamen ein.",
+    "nameLabel": "Dein vollständiger Name",
+    "nameDescription": "Du unterschreibst mit deiner eigenen E-Mail-Adresse.",
+    "nameRequired": "Gib deinen vollständigen Namen ein.",
+    "redirectNote": "Öffnet Documenso zum Unterschreiben. Danach kommst du hierher zurück.",
+    "replaceNote": "Ersetzt die offene Unterschriftsanfrage.",
+    "sign": "DPA unterschreiben",
+    "unavailableTitle": "DPA-Unterschrift ist hier nicht eingerichtet",
+    "unavailableDescription": "Schreib an legal@kortix.com für einen unterschriebenen DPA.",
+    "loadError": "Der DPA konnte nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "errors": {
+      "dpa_unavailable": "DPA-Unterschrift ist hier nicht eingerichtet.",
+      "dpa_already_signed": "Dieser Workspace hat den aktuellen DPA bereits unterschrieben.",
+      "dpa_awaiting_countersignature": "Du hast bereits unterschrieben. Kortix unterschreibt als Nächstes.",
+      "dpa_in_progress": "Ein anderer Admin hat gerade mit der Unterschrift begonnen.",
+      "dpa_start_limit": "Heute zu viele Unterschriftsanfragen. Versuch es morgen erneut.",
+      "documenso_error": "Documenso antwortet nicht. Versuch es in einer Minute erneut.",
+      "generic": "Die Unterschrift konnte nicht gestartet werden. Versuch es erneut.",
+      "download": "Das PDF konnte nicht heruntergeladen werden. Versuch es erneut."
+    }
+  },
   "contextReset": {
     "pill": "Neuer Kontext · voller Verlauf bleibt",
     "pillRunning": "Kontext wird frei…",
@@ -27287,6 +27396,7 @@
         "help": "Hilfe",
         "plan": "Plan",
         "usage": "Nutzung",
+        "legal": "Rechtliches",
         "agents": "Agenten",
         "connectors": "Konnektoren",
         "skills": "Fähigkeiten",

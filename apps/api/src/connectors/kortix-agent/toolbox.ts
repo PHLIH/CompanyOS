@@ -18,6 +18,7 @@ import { getProxyServices } from '../../router/config/proxy-services';
 import { callKortixProxy } from '../../router/services/billed-proxy';
 import { getToolMarkup } from '../../config';
 import { reserveToolAmount, settleToolAmount } from '../../router/services/proxy-billing';
+import { accountDataBoundary, dataBoundaryRefusal } from '../../accounts/data-boundary-core';
 import { accountKeyOfWorkspace } from '../../workspaces/rows';
 import { offerable, treg, tregConfigured, type TregEndpoint, tregMeta } from './treg';
 import { type AgentTool, i, optInt, optStr, READ, reqStr, s, schema, ToolInputError, WRITE } from './tool';
@@ -27,10 +28,20 @@ type Service = 'tavily' | 'firecrawl' | 'serper';
 /** One billed call; the provider's JSON, or a tool error a model can act on. */
 export type WebCall = (input: { projectId: string; service: Service; path: string; body: Record<string, unknown> }) => Promise<unknown>;
 
+/**
+ * Every Toolbox service (Tavily, Firecrawl, Serper, the treg catalog) runs in
+ * the United States: refused while the account keeps its data in the EU, as the
+ * web proxy refuses it (accounts/data-boundary.ts).
+ */
+async function refuseOutsideDataBoundary(accountId: string): Promise<void> {
+  if (await accountDataBoundary(accountId)) throw new ToolInputError(dataBoundaryRefusal('web_search').error);
+}
+
 const billedCall: WebCall = async ({ projectId, service, path, body }) => {
   // Read fresh: a workspace moved to another account bills the new one at once.
   const accountId = await accountKeyOfWorkspace(projectId);
   if (!accountId) throw new ToolInputError('this workspace has no billing account');
+  await refuseOutsideDataBoundary(accountId);
   let response: Response;
   try {
     response = await callKortixProxy({
@@ -215,8 +226,10 @@ interface CatalogBilling {
   accountOf(projectId: string): Promise<string | null>;
   reserve: typeof reserveToolAmount;
   settle: typeof settleToolAmount;
+  /** Throws when the account keeps its data in the EU. Absent in tests that do not cover it. */
+  checkBoundary?: (accountId: string) => Promise<void>;
 }
-const realBilling: CatalogBilling = { accountOf: accountKeyOfWorkspace, reserve: reserveToolAmount, settle: settleToolAmount };
+const realBilling: CatalogBilling = { accountOf: accountKeyOfWorkspace, reserve: reserveToolAmount, settle: settleToolAmount, checkBoundary: refuseOutsideDataBoundary };
 let billing: CatalogBilling = realBilling;
 /** Tests replace the billing; never called in production. */
 export function setCatalogBillingForTests(next: CatalogBilling | null): void {
@@ -340,6 +353,7 @@ const CATALOG_TOOLS: readonly AgentTool[] = [
       const e = await offerableEndpoint(reqStr(args, 'id'));
       const accountId = await billing.accountOf(ctx.state.projectId);
       if (!accountId) throw new ToolInputError('this workspace has no billing account');
+      await billing.checkBoundary?.(accountId);
       const query = args.query && typeof args.query === 'object' ? Object.fromEntries(Object.entries(args.query as Record<string, unknown>).map(([k, v]) => [k, String(v)])) : undefined;
       const body = args.body && typeof args.body === 'object' ? args.body : undefined;
       const rate = markup();

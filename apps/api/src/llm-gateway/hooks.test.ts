@@ -33,6 +33,9 @@ mock.module('../config', () => ({
   ),
 }));
 
+// The account's EU data boundary: none, without a database read.
+const boundaryCore = await import('../accounts/data-boundary-core');
+mock.module('../accounts/data-boundary-core', () => ({ ...boundaryCore, accountDataBoundary: async () => null }));
 mock.module('../billing/services/entitlements', () => ({
   accountHasEntitlement: async () => false,
   getCachedAccountTier: async () => accountTier,

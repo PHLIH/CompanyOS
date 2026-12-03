@@ -2364,7 +2364,7 @@
         "title": "Agentes",
         "description": "Otros agentes a los que este puede pasar trabajo con la herramienta agent.",
         "all": "Todos los subagentes de este espacio de trabajo, incluidos los que se añadan después.",
-        "empty": "Aún no hay otro agente en este proyecto."
+        "empty": "Todavía no hay otro agente en este espacio de trabajo."
       },
       "commands": {
         "title": "Comandos",
@@ -2928,7 +2928,7 @@
           "f3": "RBAC avanzado + registros de auditoría",
           "f4": "Nube, VPC o local",
           "f5": "BYOK, suscripción de ChatGPT y controles de modelos gestionados",
-          "f6": "SLA, DPA y soporte dedicado"
+          "f6": "SLA y soporte dedicado"
         }
       },
       "faq": {
@@ -2970,7 +2970,11 @@
         },
         "enterprise": {
           "question": "¿Y Enterprise?",
-          "answer": "Todo lo de Créditos más SAML SSO, sincronización de directorio SCIM (Okta, Microsoft Entra, JumpCloud), RBAC avanzado, registros de auditoría, SLA y DPA, y despliegue en nube / VPC / local. Habla con nosotros para precios por volumen."
+          "answer": "Todo lo de Créditos más SAML SSO, sincronización de directorio SCIM (Okta, Microsoft Entra, JumpCloud), RBAC avanzado, registros de auditoría, SLA, y despliegue en nube / VPC / local. Habla con nosotros para precios por volumen."
+        },
+        "dpa": {
+          "question": "¿Puedo firmar un acuerdo de tratamiento de datos (DPA)?",
+          "answer": "Sí, en todos los planes, y es opcional. Un propietario o administrador lo firma en Configuración → Legal y descarga allí el PDF firmado. Si la firma aún no está disponible, escribe a legal@kortix.com."
         },
         "computer": {
           "question": "¿Cuándo consume créditos un ordenador en la nube?",
@@ -21624,6 +21628,10 @@
       "textb448661eefae": "Podrá abrir esta consola y gestionar este servidor.",
       "text87e058c3675b": "Este correo no está verificado. Lo indicó el proveedor SSO de la cuenta {value0} (id {value1}), así que este inicio de sesión puede pertenecer a otra persona. Hazlo administrador solo si sabes quién inicia sesión con ese proveedor.",
       "text7085530253b0": "Este correo no está verificado: este servidor confirma los registros sin enviar correo, así que la dirección es de quien se registró primero. Hazlo administrador solo si sabes quién se registró.",
+      "text56b85b1967c1": "Espacio de trabajo · Legal",
+      "text0d26fd7a76f6": "dpa acuerdo de tratamiento de datos encargado del tratamiento data processing addendum rgpd gdpr legal contrato firmar firma privacidad",
+      "textb63ea0e1cfef": "El DPA fija las condiciones en las que Kortix trata datos personales para este espacio de trabajo. Firmarlo es opcional.",
+      "text077a293d1263": "Espacios",
       "text1fcd222d44e6": "Personas y agentes con acceso a este espacio de trabajo."
     },
     "publicShareConfirm": {
@@ -22242,6 +22250,72 @@
     "disabledToast": "Las sesiones privadas vuelven a ser solo del propietario",
     "failedToast": "No se pudo actualizar este ajuste",
     "shareDisclosure": "Los propietarios y administradores del espacio de trabajo pueden abrir cualquier sesión de este espacio de trabajo, elijas lo que elijas aquí."
+  },
+  "dataBoundary": {
+    "label": "Límite de datos de la UE",
+    "description": "Mantiene los datos de este workspace en la UE. Las funciones que envían datos fuera de la UE se desactivan.",
+    "noPermissionDescription": "Mantiene los datos de este workspace en la UE. Solo los propietarios y administradores del workspace pueden cambiarlo.",
+    "enableTitle": "¿Activar el límite de datos de la UE?",
+    "enableDescription": "Los modelos de Kortix, los inicios de sesión de Claude y ChatGPT, los conectores de Composio y Pipedream, los canales, la búsqueda web y las notificaciones push se desactivan para todos en este workspace. Los modelos solo funcionan con tus propias claves para un endpoint de la UE.",
+    "enableConfirm": "Activar",
+    "disableTitle": "¿Desactivar el límite de datos de la UE?",
+    "disableDescription": "Todas las funciones vuelven a funcionar, y el trabajo nuevo en este workspace puede enviar datos fuera de la UE.",
+    "disableConfirm": "Desactivar",
+    "enabledToast": "Límite de datos de la UE activado",
+    "disabledToast": "Límite de datos de la UE desactivado",
+    "failedToast": "No se pudo cambiar el límite de datos de la UE",
+    "loadErrorTitle": "No se pudo cargar el límite de datos de la UE",
+    "retry": "Intentar de nuevo",
+    "partsTitle": "Ubicación de los datos",
+    "incomplete": "{count, plural, one {# parte sigue} other {# partes siguen}} fuera de la UE.",
+    "blockersTitle": "Quita esto primero",
+    "states": {
+      "in_eu": "En la UE",
+      "blocked": "Desactivado",
+      "open": "Fuera de la UE"
+    },
+    "parts": {
+      "hosting": {
+        "name": "Servidores y almacenamiento de Kortix",
+        "in_eu": "Funcionan en la UE.",
+        "open": "Funcionan fuera de la UE en esta instalación."
+      },
+      "workspace_config": {
+        "name": "Configuración del workspace",
+        "in_eu": "Guardada en la UE.",
+        "open": "Guardada en un repositorio de GitHub en Estados Unidos."
+      },
+      "sandboxes": {
+        "name": "Sandboxes y archivos",
+        "in_eu": "Cada sandbox funciona en la UE.",
+        "open": "Los sandboxes pueden funcionar en Estados Unidos."
+      },
+      "models": {
+        "name": "Modelos de IA",
+        "blocked": "Solo funcionan tus propias claves para un endpoint de la UE, como Amazon Bedrock en una región de la UE.",
+        "open": "Los modelos de Kortix y los inicios de sesión de Claude y ChatGPT usan proveedores en Estados Unidos."
+      },
+      "connectors": {
+        "name": "Conectores de Composio y Pipedream",
+        "blocked": "Los conectores de Google siguen funcionando.",
+        "open": "Funcionan en Estados Unidos."
+      },
+      "channels": {
+        "name": "Canales",
+        "blocked": "Slack, Microsoft Teams, Telegram, Discord y correo electrónico.",
+        "open": "Slack, Microsoft Teams, Telegram, Discord y el correo electrónico funcionan en Estados Unidos."
+      },
+      "web_search": {
+        "name": "Búsqueda web",
+        "blocked": "Los agentes no pueden usar la búsqueda web ni el lector de páginas integrados.",
+        "open": "Funciona a través de servicios en Estados Unidos."
+      },
+      "push_notifications": {
+        "name": "Notificaciones push",
+        "blocked": "Las notificaciones por correo y en la app siguen llegando.",
+        "open": "Se envían a través de servicios en Estados Unidos."
+      }
+    }
   },
   "agentPrincipals": {
     "title": "Qué puede hacer este agente",
@@ -27109,6 +27183,41 @@
     "description": "ChatGPT rechaza este código hasta que actives el inicio de sesión con código de dispositivo. En ChatGPT, abre Settings → Security and login y activa «Enable device code sign-in for Codex». Solo hay que hacerlo una vez.",
     "openSettings": "Abrir los ajustes de ChatGPT"
   },
+  "accountDpa": {
+    "signedLabel": "Acuerdo de tratamiento de datos",
+    "signedOldLabel": "Acuerdo de tratamiento de datos, versión anterior",
+    "signedDescription": "Firmado el {date} por {name} en nombre de {company}.",
+    "awaitingLabel": "Pendiente de Kortix",
+    "awaitingDescription": "{name} firmó el {date}. Después firma Kortix y el PDF aparece aquí.",
+    "openLabel": "Firma en curso",
+    "openMineDescription": "Empezaste a firmar el {date}.",
+    "openOtherDescription": "{name} empezó a firmar el {date}.",
+    "continue": "Continuar firma",
+    "download": "Descargar PDF",
+    "companyLabel": "Razón social",
+    "companyDescription": "Tal como figura en el registro mercantil.",
+    "companyRequired": "Introduce la razón social.",
+    "nameLabel": "Tu nombre completo",
+    "nameDescription": "Firmas con tu propio correo electrónico.",
+    "nameRequired": "Introduce tu nombre completo.",
+    "redirectNote": "Abre Documenso para firmar. Vuelves aquí al terminar.",
+    "replaceNote": "Sustituye la solicitud de firma abierta.",
+    "sign": "Firmar el DPA",
+    "unavailableTitle": "La firma del DPA no está configurada aquí",
+    "unavailableDescription": "Escribe a legal@kortix.com para obtener un DPA firmado.",
+    "loadError": "No se pudo cargar el DPA.",
+    "retry": "Reintentar",
+    "errors": {
+      "dpa_unavailable": "La firma del DPA no está configurada aquí.",
+      "dpa_already_signed": "Este espacio de trabajo ya firmó el DPA vigente.",
+      "dpa_awaiting_countersignature": "Ya firmaste. Después firma Kortix.",
+      "dpa_in_progress": "Otro administrador acaba de empezar a firmar.",
+      "dpa_start_limit": "Demasiadas solicitudes de firma hoy. Inténtalo mañana.",
+      "documenso_error": "Documenso no responde. Inténtalo de nuevo en un minuto.",
+      "generic": "No se pudo iniciar la firma. Inténtalo de nuevo.",
+      "download": "No se pudo descargar el PDF. Inténtalo de nuevo."
+    }
+  },
   "contextReset": {
     "pill": "Contexto nuevo · historial completo guardado",
     "pillRunning": "Liberando contexto…",
@@ -27287,6 +27396,7 @@
         "help": "Ayuda",
         "plan": "Plan",
         "usage": "Uso",
+        "legal": "Legal",
         "agents": "Agentes",
         "connectors": "Conectores",
         "skills": "Habilidades",
