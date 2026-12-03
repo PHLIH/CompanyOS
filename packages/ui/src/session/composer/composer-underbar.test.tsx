@@ -159,8 +159,8 @@ describe('ComposerUnderbar — the agent picker is unconditional', () => {
   // that shows it cannot be conditional.
 
   function agentTrigger(html: string): string | undefined {
-    // The picker's trigger: a size-xs button (`h-7`) that is not the attach one.
-    return /<button(?![^>]*aria-label="Attach files")[^>]*\bh-7\b[^>]*>/.exec(html)?.[0];
+    // The picker's trigger: a size-md button (`h-(--control-md-height)`) that is not the attach one.
+    return /<button(?![^>]*aria-label="Attach files")[^>]*h-\(--control-md-height\)[^>]*>/.exec(html)?.[0];
   }
 
   test('renders with a populated roster', () => {
@@ -190,7 +190,7 @@ describe('ComposerUnderbar — the agent picker is unconditional', () => {
  */
 describe('ComposerUnderbar — the denied roster looks like an ordinary picker', () => {
   function triggerClasses(html: string): string {
-    const button = /<button(?![^>]*aria-label="Attach files")[^>]*\bh-7\b[^>]*>/.exec(html)?.[0];
+    const button = /<button(?![^>]*aria-label="Attach files")[^>]*h-\(--control-md-height\)[^>]*>/.exec(html)?.[0];
     return /class="([^"]*)"/.exec(button ?? '')?.[1] ?? '';
   }
 

@@ -272,9 +272,10 @@ export function AgentSelector({
       <Button
         type="button"
         variant="ghost"
-        size="xs"
+        size="md"
         disabled
         aria-label={unavailableHint ?? undefined}
+        className="text-muted-foreground"
       >
         <span className={cn('max-w-[100px] truncate', triggerLabelClassName)}>{displayName}</span>
         <CaretDownIcon className="size-3" />
@@ -301,7 +302,7 @@ export function AgentSelector({
       <Button
         type="button"
         variant="ghost"
-        size="xs"
+        size="md"
         disabled
       >
         {triggerMark}
