@@ -18,7 +18,7 @@
  * Scope: `git-receive-pack` ⇒ write; `git-upload-pack` ⇒ read.
  */
 import { createRoute, z } from '@hono/zod-openapi';
-import type { MiddlewareHandler } from 'hono';
+import type { MiddlewareHandler, Context } from 'hono';
 import {
   authorizeGitProxy,
   resolveProjectUpstream,
@@ -52,6 +52,10 @@ import {
   scopeForService,
 } from './parse';
 import { fetchUpstreamBuffered } from './upstream';
+import { withProjectGitWrite, GitMigrationBusyError } from '../projects/surface';
+import { db } from '../shared/db';
+import { projectsView } from '../workspaces/rows';
+import { eq } from 'drizzle-orm';
 import { auth, makeOpenApiApp } from '../openapi';
 import { loadGitProject } from '../projects/lib/git';
 import {
@@ -106,12 +110,12 @@ const projectParam = z.object({
 });
 
 /** Ask git to (re)authenticate via the credential helper. */
-function unauthorized(c: any, message: string) {
+function unauthorized(c: Context<AppEnv>, message: string) {
   c.header('WWW-Authenticate', 'Basic realm="Kortix Git"');
   return c.text(message, 401);
 }
 
-function validProjectIdOrResponse(c: any, raw: string): string | Response {
+function validProjectIdOrResponse(c: Context<AppEnv>, raw: string): string | Response {
   const projectId = normalizeProjectId(raw);
   if (!isValidGitProxyProjectId(raw)) {
     return c.text('invalid project identifier', 400);
@@ -119,7 +123,7 @@ function validProjectIdOrResponse(c: any, raw: string): string | Response {
   return projectId;
 }
 
-async function authorize(c: any, projectId: string, scope: GitScope): Promise<GitProxyAuth> {
+async function authorize(c: Context<AppEnv>, projectId: string, scope: GitScope): Promise<GitProxyAuth> {
   const token = extractToken(c.req.header('authorization'));
   if (!token) return { ok: false, status: 401, message: 'authentication required' };
   // Pass the request context so IP-allowlist / require-MFA policy conditions
@@ -177,11 +181,11 @@ export function __resetGitProxyMemosForTests(): void {
   upstreamMemo.clear();
 }
 
-async function forward(c: any, projectId: string, scope: GitScope, suffix: string): Promise<Response> {
+async function forward(c: Context<AppEnv>, projectId: string, scope: GitScope, suffix: string): Promise<Response> {
   const auth = await authorize(c, projectId, scope);
   if (!auth.ok) {
     if (auth.status === 401) return unauthorized(c, auth.message);
-    return c.text(auth.message, auth.status);
+    return new Response(auth.message, { status: auth.status });
   }
   return forwardAuthorized(c, auth, scope, suffix, c.req.raw.body);
 }
@@ -195,13 +199,44 @@ async function forward(c: any, projectId: string, scope: GitScope, suffix: strin
  * all) or hands the reconstructed body back here untouched.
  */
 async function forwardAuthorized(
-  c: any,
+  c: Context<AppEnv>,
   auth: Extract<GitProxyAuth, { ok: true }>,
   scope: GitScope,
   suffix: string,
   body: ReadableStream<Uint8Array> | null,
   /** The ref updates of a receive-pack, read by `gateReceivePack`. */
   pushedRefs: readonly RefUpdate[] = [],
+): Promise<Response> {
+  const projectId = auth.project.projectId;
+  if (suffix === '/git-receive-pack') {
+    try {
+      return await withProjectGitWrite(projectId, async () => {
+        // Authorization may have completed before a migration committed.
+        const [current] = await db.select().from(projectsView).where(eq(projectsView.projectId, projectId));
+        if (!current || current.repoUrl !== auth.project.repoUrl ||
+            current.metadata?.repository_generation !== auth.project.metadata?.repository_generation) {
+          return c.text('Project repository changed; retry push', 409);
+        }
+        const response = await forwardToUpstream(c, auth, scope, suffix, body, pushedRefs);
+        // receive-pack responses are small. Finish the upstream operation before
+        // releasing the lock; a streaming Response alone is not completion.
+        return new Response(await response.arrayBuffer(), response);
+      });
+    } catch (error) {
+      if (error instanceof GitMigrationBusyError) return c.text(error.message, 409);
+      throw error;
+    }
+  }
+  return forwardToUpstream(c, auth, scope, suffix, body, pushedRefs);
+}
+
+async function forwardToUpstream(
+  c: Context<AppEnv>,
+  auth: Extract<GitProxyAuth, { ok: true }>,
+  scope: GitScope,
+  suffix: string,
+  body: ReadableStream<Uint8Array> | null,
+  pushedRefs: readonly RefUpdate[],
 ): Promise<Response> {
   const projectId = auth.project.projectId;
   let upstream: UpstreamGit | null;
@@ -423,7 +458,7 @@ function notifyPushedBranches(projectId: string, updates: readonly RefUpdate[]):
  * Nothing is uploaded to the upstream on a refusal.
  */
 async function gateReceivePack(
-  c: any,
+  c: Context<AppEnv>,
   auth: Extract<GitProxyAuth, { ok: true }>,
 ): Promise<Response | { body: ReadableStream<Uint8Array>; updates: RefUpdate[] }> {
   // git never content-encodes a receive-pack body (it gzips upload-pack

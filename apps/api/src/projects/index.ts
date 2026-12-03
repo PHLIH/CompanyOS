@@ -31,6 +31,7 @@ import { registerSecretsRoutes } from './routes/secrets';
 import { registerSecretDeliveryRoutes } from './routes/secret-delivery';
 import { registerProviderOauthRoutes } from './routes/provider-oauth';
 import { registerClaudeSubscriptionRoutes } from './routes/claude-subscription';
+import { registerGitMigrationRoutes } from './routes/git-migration';
 import { registerRepositoryReplacementRoutes } from './routes/repository-replacement';
 import { registerSecretBrokerRoutes } from './routes/secret-broker';
 import { registerSecretRelayRoutes } from './routes/secret-relay';
@@ -150,6 +151,7 @@ export function registerAllProjectRoutes(): void {
   registerProviderOauthRoutes();
   registerClaudeSubscriptionRoutes();
   registerRepositoryReplacementRoutes();
+  registerGitMigrationRoutes();
   registerSecretBrokerRoutes();
   registerSecretRelayRoutes();
   registerSetupLinksRoutes();

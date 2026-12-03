@@ -353,3 +353,5 @@ export { secretValueWriteRefusalFor } from './lib/secret-env-budget';
 export function loadConfigImport(): Promise<typeof import('./config-volume/import')> {
   return import('./config-volume/import');
 }
+
+export { withProjectGitWrite, GitMigrationBusyError } from './lib/git-migration-lock';
