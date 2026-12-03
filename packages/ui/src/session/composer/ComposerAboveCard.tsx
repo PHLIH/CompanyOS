@@ -14,9 +14,9 @@ import { SmoothHeight } from './smooth-height';
 
 /**
  * The notice bar while an ask is docked: a square middle row of the muted
- * tray, between the ask and the card.
+ * tray, between the ask and the card. It carries the tray's side borders only.
  */
-const DOCKED_MIDDLE_LAYER_CLASS = 'rounded-none border-0';
+const DOCKED_MIDDLE_LAYER_CLASS = 'rounded-none border-y-0';
 
 /**
  * The composer's stack ABOVE the card: the `'above'` `/` dock anchor, the
@@ -133,7 +133,8 @@ export function ComposerAboveCard({
               COMPOSER_INPUT_SLOT_CLASS,
               // Docked: this strip is the top of the tray around the card
               // (`COMPOSER_DOCK_TRAY_BOTTOM_CLASS` in `ComposerCard` is the rest).
-              questionActive && 'border-0 pt-0.5 pb-0',
+              // It keeps its top and side borders, so the tray reads as one box.
+              questionActive && 'pt-0.5 pb-0',
             )}
           >
             {inputSlot}
@@ -148,7 +149,7 @@ export function ComposerAboveCard({
             // wrapper's sibling rule). Under a docked question it also
             // carries the side ring.
             className={cn(
-              'bg-sidebar border-border flex w-full items-center gap-2 rounded-t-xl border border-b-0 px-3 py-1.5',
+              'bg-card border-border flex w-full items-center gap-2 rounded-t-xl border border-b-0 px-3 py-1.5',
               questionActive && DOCKED_MIDDLE_LAYER_CLASS,
             )}
           >

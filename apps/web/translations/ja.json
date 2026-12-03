@@ -3013,7 +3013,7 @@
         },
         "dpa": {
           "question": "データ処理契約（DPA）に署名できますか？",
-          "answer": "はい。すべてのプランで署名でき、署名は任意です。オーナーまたは管理者が「設定 → 法務」から開いて Documenso で署名すると、署名済みのコピーがメールで届きます。"
+          "answer": "はい。すべてのプランで署名でき、署名は任意です。オーナーまたは管理者が「設定 → セキュリティ」から開いて Documenso で署名すると、署名済みのコピーがメールで届きます。"
         },
         "computer": {
           "question": "クラウドコンピューターはいつクレジットを消費しますか？",
@@ -21685,7 +21685,6 @@
       "text7085530253b0": "このメールアドレスは確認されていません。このサーバーはメールなしで登録を確認するため、最初に登録した人がこのアドレスを持っています。誰が登録したか分かっている場合にだけ管理者にしてください。",
       "text56b85b1967c1": "ワークスペース · 法務",
       "text0d26fd7a76f6": "dpa データ処理契約 データ処理補遺 data processing addendum gdpr 法務 契約 署名 サイン プライバシー",
-      "textb63ea0e1cfef": "DPA は、Kortix がこのワークスペースのために個人データを処理する条件を定めます。署名は任意です。",
       "text077a293d1263": "スペース",
       "text8c9a5554b30d": "{event} のとき",
       "textc6a4816e72a9": "{subject} で「{event}」が起きると、{agent} が指示を実行します。",
@@ -27386,10 +27385,10 @@
   },
   "accountDpa": {
     "rowLabel": "データ処理契約（DPA）",
-    "rowDescription": "Documenso が開きます。会社の情報をそこで入力すると、署名済みのコピーが Documenso からメールで届きます。",
+    "rowDescription": "任意です。Documenso が開きます。会社の情報をそこで入力すると、署名済みのコピーが Documenso からメールで届きます。",
     "sign": "DPA に署名",
-    "unavailableTitle": "ここでは DPA の署名を利用できません",
-    "unavailableDescription": "署名済みの DPA は legal@kortix.com にご依頼ください。"
+    "emailDescription": "任意です。署名済みの DPA は legal@kortix.com にご依頼ください。",
+    "email": "legal にメール"
   },
   "contextReset": {
     "pill": "新しいコンテキスト · 履歴はすべて保持",
@@ -27569,7 +27568,6 @@
         "help": "ヘルプ",
         "plan": "プラン",
         "usage": "使用量",
-        "legal": "法務",
         "agents": "エージェント",
         "connectors": "コネクター",
         "skills": "スキル",

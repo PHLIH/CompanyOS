@@ -3013,7 +3013,7 @@
         },
         "dpa": {
           "question": "Posso assinar um acordo de tratamento de dados (DPA)?",
-          "answer": "Sim, em todos os planos, e é opcional. Um proprietário ou administrador abre em Configurações → Jurídico e assina no Documenso, que envia a cópia assinada por e-mail."
+          "answer": "Sim, em todos os planos, e é opcional. Um proprietário ou administrador abre em Configurações → Segurança e assina no Documenso, que envia a cópia assinada por e-mail."
         },
         "computer": {
           "question": "Quando um computador na nuvem consome créditos?",
@@ -21685,7 +21685,6 @@
       "text7085530253b0": "Este e-mail não está verificado: este servidor confirma cadastros sem e-mail, então o endereço é de quem se cadastrou primeiro. Torne-o administrador só se souber quem se cadastrou.",
       "text56b85b1967c1": "Espaço de trabalho · Legal",
       "text0d26fd7a76f6": "dpa acordo de tratamento de dados operador data processing addendum lgpd gdpr rgpd jurídico contrato assinar assinatura privacidade",
-      "textb63ea0e1cfef": "O DPA define as condições em que a Kortix trata dados pessoais para este espaço de trabalho. Assinar é opcional.",
       "text077a293d1263": "Espaços",
       "text8c9a5554b30d": "Em {event}",
       "textc6a4816e72a9": "Quando “{event}” acontece para {subject}, {agent} executa sua instrução.",
@@ -27386,10 +27385,10 @@
   },
   "accountDpa": {
     "rowLabel": "Acordo de tratamento de dados (DPA)",
-    "rowDescription": "Abre o Documenso. Lá você informa os dados da empresa, e o Documenso envia a cópia assinada por e-mail.",
+    "rowDescription": "Opcional. Abre o Documenso. Lá você informa os dados da empresa, e o Documenso envia a cópia assinada por e-mail.",
     "sign": "Assinar o DPA",
-    "unavailableTitle": "A assinatura do DPA não está configurada aqui",
-    "unavailableDescription": "Escreva para legal@kortix.com para receber um DPA assinado."
+    "emailDescription": "Opcional. Escreva para legal@kortix.com para receber um DPA assinado.",
+    "email": "Escrever para legal"
   },
   "contextReset": {
     "pill": "Contexto novo · histórico completo mantido",
@@ -27569,7 +27568,6 @@
         "help": "Ajuda",
         "plan": "Plano",
         "usage": "Uso",
-        "legal": "Jurídico",
         "agents": "Agentes",
         "connectors": "Conectores",
         "skills": "Habilidades",

@@ -1141,15 +1141,16 @@ export const menuRegistry: MenuItemDef[] = [
       'branding logo icon favicon product name app name white label whitelabel theme identity',
   },
   {
-    id: 'account-legal',
-    label: 'Workspace · Legal',
+    id: 'account-dpa',
+    label: 'Workspace · DPA',
     icon: Scales,
     group: 'account',
     showIn: ['commandPalette'],
     kind: 'account',
-    // The optional data processing addendum, signed on Documenso. The pane
-    // exists for owners and admins on the Kortix cloud.
-    accountTab: 'legal',
+    // The optional data processing addendum, signed on Documenso: the last
+    // row of Security, for owners and admins on the Kortix cloud.
+    accountTab: 'settings',
+    requiresBilling: true,
     keywords: 'dpa data processing addendum agreement gdpr legal contract sign signature privacy',
   },
   {

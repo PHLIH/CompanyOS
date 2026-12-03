@@ -3013,7 +3013,7 @@
         },
         "dpa": {
           "question": "Posso firmare un accordo sul trattamento dei dati (DPA)?",
-          "answer": "Sì, con ogni piano, ed è facoltativo. Un owner o un amministratore lo apre da Impostazioni → Legale e lo firma su Documenso, che invia la copia firmata via email."
+          "answer": "Sì, con ogni piano, ed è facoltativo. Un owner o un amministratore lo apre da Impostazioni → Sicurezza e lo firma su Documenso, che invia la copia firmata via email."
         },
         "computer": {
           "question": "Quando un computer cloud consuma crediti?",
@@ -21685,7 +21685,6 @@
       "text7085530253b0": "Questa email non è verificata: questo server conferma le registrazioni senza email, quindi l’indirizzo appartiene a chi si è registrato per primo. Rendilo amministratore solo se sai chi si è registrato.",
       "text56b85b1967c1": "Workspace · Note legali",
       "text0d26fd7a76f6": "dpa accordo sul trattamento dei dati responsabile del trattamento data processing addendum gdpr legale contratto firmare firma privacy",
-      "textb63ea0e1cfef": "Il DPA stabilisce come Kortix tratta i dati personali per questo workspace. La firma è facoltativa.",
       "text077a293d1263": "Spazi",
       "text8c9a5554b30d": "Su {event}",
       "textc6a4816e72a9": "Quando “{event}” accade per {subject}, {agent} esegue la tua istruzione.",
@@ -27386,10 +27385,10 @@
   },
   "accountDpa": {
     "rowLabel": "Accordo sul trattamento dei dati (DPA)",
-    "rowDescription": "Apre Documenso. Lì inserisci i dati dell’azienda e Documenso ti invia via email la copia firmata.",
+    "rowDescription": "Facoltativo. Apre Documenso. Lì inserisci i dati dell’azienda e Documenso ti invia via email la copia firmata.",
     "sign": "Firma il DPA",
-    "unavailableTitle": "La firma del DPA non è configurata qui",
-    "unavailableDescription": "Scrivi a legal@kortix.com per un DPA firmato."
+    "emailDescription": "Facoltativo. Scrivi a legal@kortix.com per un DPA firmato.",
+    "email": "Scrivi a legal"
   },
   "contextReset": {
     "pill": "Nuovo contesto · cronologia completa conservata",
@@ -27569,7 +27568,6 @@
         "help": "Aiuto",
         "plan": "Piano",
         "usage": "Utilizzo",
-        "legal": "Legale",
         "agents": "Agenti",
         "connectors": "Connettori",
         "skills": "Competenze",

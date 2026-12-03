@@ -3013,7 +3013,7 @@
         },
         "dpa": {
           "question": "Kann ich einen Auftragsverarbeitungsvertrag (DPA) unterschreiben?",
-          "answer": "Ja, in jedem Plan, und es ist optional. Ein Owner oder Admin öffnet ihn unter Einstellungen → Rechtliches und unterschreibt ihn auf Documenso, das die unterschriebene Kopie per E-Mail schickt."
+          "answer": "Ja, in jedem Plan, und es ist optional. Ein Owner oder Admin öffnet ihn unter Einstellungen → Sicherheit und unterschreibt ihn auf Documenso, das die unterschriebene Kopie per E-Mail schickt."
         },
         "computer": {
           "question": "Wann verbraucht ein Cloud-Computer Credits?",
@@ -21685,7 +21685,6 @@
       "text7085530253b0": "Diese E-Mail ist nicht verifiziert: Dieser Server bestätigt Registrierungen ohne E-Mail, daher gehört die Adresse dem, der sich zuerst registriert hat. Mach sie nur zum Admin, wenn du weißt, wer sich registriert hat.",
       "text56b85b1967c1": "Workspace · Rechtliches",
       "text0d26fd7a76f6": "dpa avv auftragsverarbeitung auftragsverarbeitungsvertrag data processing addendum dsgvo gdpr rechtliches vertrag unterschreiben signatur datenschutz",
-      "textb63ea0e1cfef": "Der DPA regelt, wie Kortix personenbezogene Daten für diesen Workspace verarbeitet. Die Unterschrift ist optional.",
       "text077a293d1263": "Spaces",
       "text8c9a5554b30d": "Bei {event}",
       "textc6a4816e72a9": "Wenn „{event}“ für {subject} eintritt, führt {agent} deine Anweisung aus.",
@@ -27386,10 +27385,10 @@
   },
   "accountDpa": {
     "rowLabel": "Auftragsverarbeitungsvertrag (DPA)",
-    "rowDescription": "Öffnet Documenso. Dort gibst du die Firmendaten ein, und Documenso schickt dir die unterschriebene Kopie per E-Mail.",
+    "rowDescription": "Optional. Öffnet Documenso. Dort gibst du die Firmendaten ein, und Documenso schickt dir die unterschriebene Kopie per E-Mail.",
     "sign": "DPA unterschreiben",
-    "unavailableTitle": "DPA-Unterschrift ist hier nicht eingerichtet",
-    "unavailableDescription": "Schreib an legal@kortix.com für einen unterschriebenen DPA."
+    "emailDescription": "Optional. Schreib an legal@kortix.com für einen unterschriebenen DPA.",
+    "email": "E-Mail schreiben"
   },
   "contextReset": {
     "pill": "Neuer Kontext · voller Verlauf bleibt",
@@ -27569,7 +27568,6 @@
         "help": "Hilfe",
         "plan": "Plan",
         "usage": "Nutzung",
-        "legal": "Rechtliches",
         "agents": "Agenten",
         "connectors": "Konnektoren",
         "skills": "Fähigkeiten",

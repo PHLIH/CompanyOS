@@ -3013,7 +3013,7 @@
         },
         "dpa": {
           "question": "Puis-je signer un accord de traitement des données (DPA) ?",
-          "answer": "Oui, sur tous les plans, et c’est facultatif. Un propriétaire ou un administrateur l’ouvre depuis Paramètres → Juridique et le signe sur Documenso, qui envoie la copie signée par e-mail."
+          "answer": "Oui, sur tous les plans, et c’est facultatif. Un propriétaire ou un administrateur l’ouvre depuis Paramètres → Sécurité et le signe sur Documenso, qui envoie la copie signée par e-mail."
         },
         "computer": {
           "question": "Quand un ordinateur cloud consomme-t-il des crédits ?",
@@ -21685,7 +21685,6 @@
       "text7085530253b0": "Cet e-mail n’est pas vérifié : ce serveur confirme les inscriptions sans e-mail, donc l’adresse appartient à la première personne inscrite. Ne la nommez administrateur que si vous savez qui s’est inscrit.",
       "text56b85b1967c1": "Espace de travail · Mentions légales",
       "text0d26fd7a76f6": "dpa accord de traitement des données sous-traitant data processing addendum rgpd gdpr juridique contrat signer signature confidentialité",
-      "textb63ea0e1cfef": "Le DPA fixe les conditions dans lesquelles Kortix traite des données personnelles pour cet espace de travail. Le signer est facultatif.",
       "text077a293d1263": "Espaces",
       "text8c9a5554b30d": "Sur {event}",
       "textc6a4816e72a9": "Quand « {event} » se produit pour {subject}, {agent} exécute votre instruction.",
@@ -27386,10 +27385,10 @@
   },
   "accountDpa": {
     "rowLabel": "Accord de traitement des données (DPA)",
-    "rowDescription": "Ouvre Documenso. Vous y saisissez les informations de l’entreprise, et Documenso vous envoie la copie signée par e-mail.",
+    "rowDescription": "Facultatif. Ouvre Documenso. Vous y saisissez les informations de l’entreprise, et Documenso vous envoie la copie signée par e-mail.",
     "sign": "Signer le DPA",
-    "unavailableTitle": "La signature du DPA n'est pas configurée ici",
-    "unavailableDescription": "Écrivez à legal@kortix.com pour obtenir un DPA signé."
+    "emailDescription": "Facultatif. Écrivez à legal@kortix.com pour obtenir un DPA signé.",
+    "email": "Écrire à legal"
   },
   "contextReset": {
     "pill": "Nouveau contexte · historique complet conservé",
@@ -27569,7 +27568,6 @@
         "help": "Aide",
         "plan": "Forfait",
         "usage": "Utilisation",
-        "legal": "Juridique",
         "agents": "Agents",
         "connectors": "Connecteurs",
         "skills": "Compétences",

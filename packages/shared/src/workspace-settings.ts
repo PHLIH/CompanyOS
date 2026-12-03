@@ -22,8 +22,7 @@ export const WORKSPACE_SETTINGS_GROUPS = [
   // shape: datasets hold tasks, a job runs an agent on a dataset's tasks.
   { id: 'evals', sections: ['evals', 'eval-datasets', 'eval-tasks', 'eval-jobs'] },
   { id: 'people', sections: ['members', 'groups', 'roles', 'identity', 'audit'] },
-  // Legal: the optional data processing addendum, signed on Documenso.
-  { id: 'billing', sections: ['plan', 'usage', 'legal'] },
+  { id: 'billing', sections: ['plan', 'usage'] },
   { id: 'advanced', sections: ['feature-flags'] },
   { id: 'danger', sections: ['danger-zone'] },
   // The rail draws Help in its footer, under the groups.
@@ -59,6 +58,8 @@ export const WORKSPACE_SETTINGS_SECTION_ALIASES: Readonly<Record<string, Workspa
   repository: 'repo',
   agent: 'agents',
   danger: 'danger-zone',
+  // The DPA row moved into Security on 2026-12-03.
+  legal: 'security',
 };
 
 /** English labels (the en catalog uses the same words; a web test holds them equal). */
@@ -92,7 +93,6 @@ export const WORKSPACE_SETTINGS_LABELS: Readonly<Record<WorkspaceSettingsSection
   audit: 'Audit log',
   plan: 'Plan',
   usage: 'Usage',
-  legal: 'Legal',
   help: 'Help',
 };
 

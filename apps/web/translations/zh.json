@@ -3013,7 +3013,7 @@
         },
         "dpa": {
           "question": "我可以签署数据处理协议（DPA）吗？",
-          "answer": "可以，所有套餐都支持，且签署是可选的。所有者或管理员在“设置 → 法律”中打开并在 Documenso 上签署，Documenso 会通过邮件发送已签署的副本。"
+          "answer": "可以，所有套餐都支持，且签署是可选的。所有者或管理员在“设置 → 安全”中打开并在 Documenso 上签署，Documenso 会通过邮件发送已签署的副本。"
         },
         "computer": {
           "question": "云计算机何时消耗积分？",
@@ -21685,7 +21685,6 @@
       "text7085530253b0": "此邮箱未经验证：此服务器不通过邮件确认注册，因此该地址属于最先注册的人。只有在你知道是谁注册的情况下，才将其设为管理员。",
       "text56b85b1967c1": "工作区 · 法律",
       "text0d26fd7a76f6": "dpa 数据处理协议 数据处理附录 data processing addendum gdpr 法律 合同 签署 签名 隐私",
-      "textb63ea0e1cfef": "DPA 规定了 Kortix 为此工作区处理个人数据的条件。签署是可选的。",
       "text077a293d1263": "空间",
       "text8c9a5554b30d": "发生 {event} 时",
       "textc6a4816e72a9": "当 {subject} 发生“{event}”时，{agent} 会执行你的指令。",
@@ -27386,10 +27385,10 @@
   },
   "accountDpa": {
     "rowLabel": "数据处理协议（DPA）",
-    "rowDescription": "将打开 Documenso。你在那里填写公司信息，Documenso 会通过邮件发送已签署的副本。",
+    "rowDescription": "可选。将打开 Documenso。你在那里填写公司信息，Documenso 会通过邮件发送已签署的副本。",
     "sign": "签署 DPA",
-    "unavailableTitle": "此处未设置 DPA 签署",
-    "unavailableDescription": "如需已签署的 DPA，请发送邮件至 legal@kortix.com。"
+    "emailDescription": "可选。如需已签署的 DPA，请发送邮件至 legal@kortix.com。",
+    "email": "发邮件给 legal"
   },
   "contextReset": {
     "pill": "新上下文 · 完整历史已保留",
@@ -27569,7 +27568,6 @@
         "help": "帮助",
         "plan": "套餐",
         "usage": "用量",
-        "legal": "法律",
         "agents": "智能体",
         "connectors": "连接器",
         "skills": "技能",

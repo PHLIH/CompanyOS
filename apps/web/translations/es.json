@@ -3013,7 +3013,7 @@
         },
         "dpa": {
           "question": "¿Puedo firmar un acuerdo de tratamiento de datos (DPA)?",
-          "answer": "Sí, en todos los planes, y es opcional. Un propietario o administrador lo abre en Configuración → Legal y lo firma en Documenso, que envía la copia firmada por correo."
+          "answer": "Sí, en todos los planes, y es opcional. Un propietario o administrador lo abre en Configuración → Seguridad y lo firma en Documenso, que envía la copia firmada por correo."
         },
         "computer": {
           "question": "¿Cuándo consume créditos un ordenador en la nube?",
@@ -21685,7 +21685,6 @@
       "text7085530253b0": "Este correo no está verificado: este servidor confirma los registros sin enviar correo, así que la dirección es de quien se registró primero. Hazlo administrador solo si sabes quién se registró.",
       "text56b85b1967c1": "Espacio de trabajo · Legal",
       "text0d26fd7a76f6": "dpa acuerdo de tratamiento de datos encargado del tratamiento data processing addendum rgpd gdpr legal contrato firmar firma privacidad",
-      "textb63ea0e1cfef": "El DPA fija las condiciones en las que Kortix trata datos personales para este espacio de trabajo. Firmarlo es opcional.",
       "text077a293d1263": "Espacios",
       "text8c9a5554b30d": "Con {event}",
       "textc6a4816e72a9": "Cuando ocurre «{event}» para {subject}, {agent} ejecuta tu instrucción.",
@@ -27386,10 +27385,10 @@
   },
   "accountDpa": {
     "rowLabel": "Acuerdo de tratamiento de datos (DPA)",
-    "rowDescription": "Abre Documenso. Allí introduces los datos de la empresa y Documenso te envía la copia firmada por correo.",
+    "rowDescription": "Opcional. Abre Documenso. Allí introduces los datos de la empresa y Documenso te envía la copia firmada por correo.",
     "sign": "Firmar el DPA",
-    "unavailableTitle": "La firma del DPA no está configurada aquí",
-    "unavailableDescription": "Escribe a legal@kortix.com para obtener un DPA firmado."
+    "emailDescription": "Opcional. Escribe a legal@kortix.com para obtener un DPA firmado.",
+    "email": "Escribir a legal"
   },
   "contextReset": {
     "pill": "Contexto nuevo · historial completo guardado",
@@ -27569,7 +27568,6 @@
         "help": "Ayuda",
         "plan": "Plan",
         "usage": "Uso",
-        "legal": "Legal",
         "agents": "Agentes",
         "connectors": "Conectores",
         "skills": "Habilidades",
