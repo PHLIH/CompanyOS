@@ -34,6 +34,10 @@ export async function migrateProjectGit(input: {
   }
   if (!token && !input.connectionId) throw new GitMigrationCopyError('A Git provider connection is required');
   const result = await withDbTransaction(async () => {
+    // One migration pins one DB connection while Git transfers. Bound both the
+    // quiet transaction and each DB statement; Git commands each cap at 120s.
+    await db.execute(sql`set local idle_in_transaction_session_timeout = '150s'`);
+    await db.execute(sql`set local statement_timeout = '25s'`);
     const locked = await db.execute(sql`select pg_try_advisory_xact_lock(hashtextextended(${input.projectId}, 5409)) as locked`);
     if (!locked[0]?.locked) throw new RepositoryChangedError('Repository has concurrent writers; retry later');
     const [project] = await db.select().from(projectsView).where(eq(projectsView.projectId, input.projectId)).for('update');
