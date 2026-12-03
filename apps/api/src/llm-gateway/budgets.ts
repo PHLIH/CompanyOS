@@ -65,8 +65,9 @@ export interface BudgetCheckResult {
   /** Budgets at or past 80% this period, for the budget alerts. */
   crossings?: BudgetCrossing[];
   /**
-   * The in-flight entry an admitted 'block' check recorded. Its settlement
-   * passes it to `releaseBudgetReservation` to release exactly this entry.
+   * The id of an admitted 'block' check: its in-flight entry, or no entry
+   * when the project has no block budget. Its settlement passes it to
+   * `releaseBudgetReservation`, which releases exactly that entry, if any.
    */
   reservationId?: string;
 }
@@ -384,8 +385,11 @@ export async function settleGatewaySpendDay(): Promise<boolean> {
 // request runs; the entry then counts for the new group or agent with nothing
 // to move. A settlement releases its own entry by the id its admission
 // returned; an entry that already expired is gone, so a late settlement
-// releases nothing. A usage event without the id (a gateway older than
-// KRTX-1843) releases the oldest live entry of its (user, session).
+// releases nothing. Every admission returns an id, also one that holds no
+// entry, so a request that settles more than once (the playground settles
+// once per model) never releases another request's entry. A usage event
+// without the id (a gateway older than KRTX-1843) releases the oldest live
+// entry of its (user, session).
 const RESERVATION_USD = 0.5;
 const RESERVATION_TTL_MS = 5 * 60_000;
 
@@ -571,7 +575,8 @@ export async function checkBudget(
     .from(gatewayBudgets)
     .where(eq(gatewayBudgets.projectId, projectId));
   const ofAction = budgets.filter((b) => b.action === action);
-  if (ofAction.length === 0) return { exceeded: false };
+  // An admission with no entry to hold still gets an id (see the reservation comment).
+  if (ofAction.length === 0) return action === 'block' ? { exceeded: false, reservationId: crypto.randomUUID() } : { exceeded: false };
 
   const now = new Date();
   const warnings: string[] = [];

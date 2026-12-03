@@ -258,7 +258,7 @@ describe('checkBudget', () => {
         { scope: 'project', subjectUserId: null, limitUsd: '10', period: 'day', action: 'warn' },
       ];
       spendQueue = [15];
-      expect(await checkBudget(principal())).toEqual({ exceeded: false });
+      expect(await checkBudget(principal())).toEqual({ exceeded: false, reservationId: expect.any(String) });
       expect(spendExpressions).toHaveLength(0);
     });
 
@@ -700,6 +700,22 @@ describe('checkBudget: agent and group budgets (KRTX-1843)', () => {
     releaseBudgetReservation('project-1', 'user-1', null, second.reservationId);
     expect(__inFlightSizeForTests()).toEqual({ projects: 1, entries: 1 });
     releaseBudgetReservation('project-1', 'user-1', null, first.reservationId);
+    expect(__inFlightSizeForTests()).toEqual({ projects: 0, entries: 0 });
+  });
+
+  test('an admission that holds no entry still returns an id, and its settlements release nothing', async () => {
+    budgetRows = [];
+    const unbudgeted = await checkBudget(principal());
+    expect(unbudgeted.reservationId).toBeString();
+    expect(__inFlightSizeForTests()).toEqual({ projects: 0, entries: 0 });
+    // A block budget appears while that request runs; the same user's next request holds an entry.
+    budgetRows = [{ ...groupBudget('10'), budgetId: 'b-g1' }];
+    userGroups = [{ groupId: 'group-1', name: 'Design' }];
+    const held = await checkBudget(principal());
+    // The first request settles once per model (the playground): none of it frees the other entry.
+    for (let i = 0; i < 6; i++) releaseBudgetReservation('project-1', 'user-1', null, unbudgeted.reservationId);
+    expect(__inFlightSizeForTests()).toEqual({ projects: 1, entries: 1 });
+    releaseBudgetReservation('project-1', 'user-1', null, held.reservationId);
     expect(__inFlightSizeForTests()).toEqual({ projects: 0, entries: 0 });
   });
 
