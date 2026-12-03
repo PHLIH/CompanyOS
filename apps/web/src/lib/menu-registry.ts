@@ -45,8 +45,8 @@ import {
   FolderOpenIcon as FolderOpen,
   GitDiffIcon as GitCompareArrows,
   GlobeIcon as Globe,
+  BooksIcon as Books,
   HardDrivesIcon as HardDrives,
-  CardsThreeIcon as GalleryVerticalEnd,
   KeyIcon as KeyRound,
   StackIcon as Layers,
   LifebuoyIcon as Lifebuoy,
@@ -746,20 +746,6 @@ export const menuRegistry: MenuItemDef[] = [
     keywords: 'files folders drive shared company my folder access share',
   },
   {
-    // The project's artifacts (flag `artifacts`): docs, slides, boards and
-    // dashboards published as pages. Only where the sidebar row shows.
-    id: 'proj-artifacts',
-    label: 'Artifacts',
-    icon: GalleryVerticalEnd,
-    group: 'navigation',
-    showIn: ['commandPalette'],
-    kind: 'navigate',
-    href: '/workspaces/{projectId}/artifacts',
-    requiresProject: true,
-    requiresFlag: 'artifacts',
-    keywords: 'artifacts artefacts artefact docs doc slides deck presentation board design dashboard page published share',
-  },
-  {
     // The workspace's Spaces: named folders of its sessions (flag
     // `session_groups`). One space is /workspaces/<id>/space/<groupId>.
     id: 'proj-spaces',
@@ -843,15 +829,19 @@ export const menuRegistry: MenuItemDef[] = [
     keywords: 'repo repository git files browser explorer code',
   },
   {
+    // The library: the Apps agents deploy and the docs, slides, sheets and
+    // pages they publish, named Library, at `/apps`. One row, as the
+    // sidebar has one; it shows where the sidebar row shows (`appsRow`).
     id: 'proj-apps',
-    label: 'Apps',
-    icon: Globe,
+    label: 'Library',
+    icon: Books,
     group: 'navigation',
     showIn: ['commandPalette'],
     kind: 'navigate',
     href: '/workspaces/{projectId}/apps',
     requiresProject: true,
-    keywords: 'apps deploy deployments serverless docker static hosting urls',
+    keywords:
+      'apps deploy deployments serverless docker static hosting urls artifacts artefacts artefact docs doc slides deck presentation sheet board design dashboard page pdf published share folders library',
   },
   // `proj-config-general`, `proj-config-sandbox`, `proj-config-feature-flags`
   // are gone with `/workspaces/<id>/config` (retired 2026-09-02). General,

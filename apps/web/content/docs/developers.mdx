@@ -3281,6 +3281,14 @@ with `display` replaces it whole, and `{}` restores the defaults. An unknown
 key (the keys are `listed`, `preview`, `parent`, `space` and `agent`), a `preview` other than `live` or `none`, or a malformed `parent` answers
 `400`.
 
+The same `PATCH` with `folder_id` files the App in a folder of the Artifacts
+library, the folders that artifacts use (`GET /v1/workspaces/<workspace_id>/artifacts/folders`).
+`null` moves it back to the root. A folder of another workspace answers
+`404 folder_not_found`. A folder is grouping only: it never changes who may
+open the App, `kortix.yaml` does not hold it, and a deploy never moves the App.
+Filing needs `project.app.write`, like any App update. Deleting a folder moves
+its Apps and artifacts up one level.
+
 <Callout type="warning">
 Never put access settings, passwords or member ids in `kortix.yaml`. Set them
 with `kortix apps access`. See [App access](/docs/developers#app-access).

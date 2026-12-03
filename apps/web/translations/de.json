@@ -1727,7 +1727,7 @@
       "more": "Mehr",
       "pinTab": "Tab anzeigen",
       "unpinTab": "Tab ausblenden",
-      "appsEmpty": "Noch keine Apps",
+      "appsEmpty": "Noch keine Artefakte",
       "goalsEmpty": "Noch keine Ziele",
       "searchGoals": "Ziele suchen",
       "noMatches": "Keine Treffer",
@@ -1984,7 +1984,7 @@
     },
     "drive": "Drive",
     "repo": "Repo",
-    "searchApps": "Apps durchsuchen",
+    "searchApps": "Artefakte durchsuchen",
     "appsNoMatches": "Keine Treffer",
     "spaces": {
       "channels": "Kanäle",
@@ -25763,7 +25763,7 @@
     "folderActions": "Aktionen für {name}",
     "deleteFolder": "Ordner löschen",
     "deleteFolderTitle": "„{name}“ löschen?",
-    "deleteFolderHint": "Unterordner und Artefakte rücken eine Ebene nach oben. Dateien und Links bleiben verfügbar.",
+    "deleteFolderHint": "Unterordner, Artefakte und Apps rücken eine Ebene nach oben. Dateien und Links bleiben verfügbar.",
     "folderDeleted": "Ordner gelöscht",
     "folderDeleteFailed": "Ordner konnte nicht gelöscht werden. Erneut versuchen.",
     "folderNavigation": "Artefaktordner",
@@ -25805,6 +25805,7 @@
       "public": "Alle mit dem Link, ohne Anmeldung."
     },
     "actions": "Aktionen",
+    "actionsFor": "Aktionen für {name}",
     "openNewTab": "In neuem Tab öffnen",
     "pin": "Anheften",
     "unpin": "Lösen",
@@ -28421,6 +28422,7 @@
     "search": "Apps suchen",
     "noMatch": "Keine App gefunden",
     "create": "App erstellen",
+    "createMenu": "Erstellen",
     "viewLabel": "Ansicht",
     "viewGrid": "Raster",
     "viewList": "Liste",
@@ -28443,9 +28445,37 @@
       "sheet": "Tabelle",
       "doc": "Dokument",
       "pdf": "PDF",
-      "page": "Seite"
+      "page": "Seite",
+      "folder": "Ordner"
     },
-    "columnKind": "Art"
+    "empty": {
+      "doc": {
+        "title": "Noch keine Dokumente",
+        "description": "Deine Dokumente und PDFs erscheinen hier."
+      },
+      "slides": {
+        "title": "Noch keine Folien",
+        "description": "Deine Präsentationen erscheinen hier."
+      },
+      "sheet": {
+        "title": "Noch keine Tabellen",
+        "description": "Deine Tabellen erscheinen hier."
+      },
+      "page": {
+        "title": "Noch keine Seiten",
+        "description": "Webseiten, die Agenten veröffentlichen, erscheinen hier."
+      },
+      "app": {
+        "title": "Noch keine Apps",
+        "description": "Apps, die Agenten bereitstellen, erscheinen hier."
+      }
+    },
+    "columnKind": "Art",
+    "filterBy": "Filter: {scope}",
+    "library": "Bibliothek",
+    "createMore": "Weitere Optionen zum Erstellen",
+    "sortSection": "Sortieren nach",
+    "showSection": "Anzeigen"
   },
   "helpMenu": {
     "trigger": "Hilfe",

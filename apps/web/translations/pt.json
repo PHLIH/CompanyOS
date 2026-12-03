@@ -1727,7 +1727,7 @@
       "more": "Mais",
       "pinTab": "Mostrar aba",
       "unpinTab": "Ocultar aba",
-      "appsEmpty": "Ainda não há apps",
+      "appsEmpty": "Ainda não há artefatos",
       "goalsEmpty": "Ainda não há metas",
       "searchGoals": "Buscar metas",
       "noMatches": "Nenhum resultado",
@@ -1984,7 +1984,7 @@
     },
     "drive": "Drive",
     "repo": "Repo",
-    "searchApps": "Pesquisar apps",
+    "searchApps": "Pesquisar artefatos",
     "appsNoMatches": "Nenhum resultado",
     "spaces": {
       "channels": "Canais",
@@ -25763,7 +25763,7 @@
     "folderActions": "Ações para {name}",
     "deleteFolder": "Excluir pasta",
     "deleteFolderTitle": "Excluir “{name}”?",
-    "deleteFolderHint": "As subpastas e os artefatos sobem um nível. Os arquivos e links continuam disponíveis.",
+    "deleteFolderHint": "As subpastas, os artefatos e os aplicativos sobem um nível. Os arquivos e links continuam disponíveis.",
     "folderDeleted": "Pasta excluída",
     "folderDeleteFailed": "Não foi possível excluir a pasta. Tente novamente.",
     "folderNavigation": "Pastas de artefatos",
@@ -25805,6 +25805,7 @@
       "public": "Qualquer pessoa com o link, sem fazer login."
     },
     "actions": "Ações",
+    "actionsFor": "Ações para {name}",
     "openNewTab": "Abrir em nova guia",
     "pin": "Fixar",
     "unpin": "Desafixar",
@@ -28421,6 +28422,7 @@
     "search": "Buscar apps",
     "noMatch": "Nenhum app corresponde",
     "create": "Criar aplicativo",
+    "createMenu": "Criar",
     "viewLabel": "Exibição",
     "viewGrid": "Grade",
     "viewList": "Lista",
@@ -28443,9 +28445,37 @@
       "sheet": "Planilha",
       "doc": "Documento",
       "pdf": "PDF",
-      "page": "Página"
+      "page": "Página",
+      "folder": "Pasta"
     },
-    "columnKind": "Tipo"
+    "empty": {
+      "doc": {
+        "title": "Ainda não há documentos",
+        "description": "Seus documentos e PDFs aparecem aqui."
+      },
+      "slides": {
+        "title": "Ainda não há apresentações",
+        "description": "Suas apresentações aparecem aqui."
+      },
+      "sheet": {
+        "title": "Ainda não há planilhas",
+        "description": "Suas planilhas aparecem aqui."
+      },
+      "page": {
+        "title": "Ainda não há páginas",
+        "description": "As páginas web que os agentes publicam aparecem aqui."
+      },
+      "app": {
+        "title": "Ainda não há aplicativos",
+        "description": "Os aplicativos que os agentes implantam aparecem aqui."
+      }
+    },
+    "columnKind": "Tipo",
+    "filterBy": "Filtro: {scope}",
+    "library": "Biblioteca",
+    "createMore": "Mais opções de criação",
+    "sortSection": "Ordenar por",
+    "showSection": "Mostrar"
   },
   "helpMenu": {
     "trigger": "Ajuda",

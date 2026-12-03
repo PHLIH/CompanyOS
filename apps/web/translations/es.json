@@ -1727,7 +1727,7 @@
       "more": "Más",
       "pinTab": "Mostrar pestaña",
       "unpinTab": "Ocultar pestaña",
-      "appsEmpty": "Aún no hay apps",
+      "appsEmpty": "Aún no hay artefactos",
       "goalsEmpty": "Aún no hay objetivos",
       "searchGoals": "Buscar objetivos",
       "noMatches": "Sin coincidencias",
@@ -1984,7 +1984,7 @@
     },
     "drive": "Drive",
     "repo": "Repo",
-    "searchApps": "Buscar apps",
+    "searchApps": "Buscar artefactos",
     "appsNoMatches": "Sin resultados",
     "spaces": {
       "channels": "Canales",
@@ -25763,7 +25763,7 @@
     "folderActions": "Acciones para {name}",
     "deleteFolder": "Eliminar carpeta",
     "deleteFolderTitle": "¿Eliminar «{name}»?",
-    "deleteFolderHint": "Sus subcarpetas y artefactos suben un nivel. Los archivos y enlaces siguen disponibles.",
+    "deleteFolderHint": "Sus subcarpetas, artefactos y aplicaciones suben un nivel. Los archivos y enlaces siguen disponibles.",
     "folderDeleted": "Carpeta eliminada",
     "folderDeleteFailed": "No se pudo eliminar la carpeta. Inténtalo de nuevo.",
     "folderNavigation": "Carpetas de artefactos",
@@ -25805,6 +25805,7 @@
       "public": "Cualquiera con el enlace, sin iniciar sesión."
     },
     "actions": "Acciones",
+    "actionsFor": "Acciones para {name}",
     "openNewTab": "Abrir en una pestaña nueva",
     "pin": "Fijar",
     "unpin": "Dejar de fijar",
@@ -28421,6 +28422,7 @@
     "search": "Buscar apps",
     "noMatch": "Ninguna app coincide",
     "create": "Crear aplicación",
+    "createMenu": "Crear",
     "viewLabel": "Vista",
     "viewGrid": "Cuadrícula",
     "viewList": "Lista",
@@ -28443,9 +28445,37 @@
       "sheet": "Hoja",
       "doc": "Documento",
       "pdf": "PDF",
-      "page": "Página"
+      "page": "Página",
+      "folder": "Carpeta"
     },
-    "columnKind": "Tipo"
+    "empty": {
+      "doc": {
+        "title": "Aún no hay documentos",
+        "description": "Tus documentos y PDF aparecen aquí."
+      },
+      "slides": {
+        "title": "Aún no hay presentaciones",
+        "description": "Tus presentaciones aparecen aquí."
+      },
+      "sheet": {
+        "title": "Aún no hay hojas",
+        "description": "Tus hojas aparecen aquí."
+      },
+      "page": {
+        "title": "Aún no hay páginas",
+        "description": "Las páginas web que publican los agentes aparecen aquí."
+      },
+      "app": {
+        "title": "Aún no hay aplicaciones",
+        "description": "Las aplicaciones que despliegan los agentes aparecen aquí."
+      }
+    },
+    "columnKind": "Tipo",
+    "filterBy": "Filtro: {scope}",
+    "library": "Biblioteca",
+    "createMore": "Más opciones de creación",
+    "sortSection": "Ordenar por",
+    "showSection": "Mostrar"
   },
   "helpMenu": {
     "trigger": "Ayuda",
