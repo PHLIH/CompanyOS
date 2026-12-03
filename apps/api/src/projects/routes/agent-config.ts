@@ -35,7 +35,8 @@ import { resolveTemplateBySlug } from '../../snapshots/templates';
 import { extractAgents, agentNotDeclaredError, grantsByAgent } from '../agents';
 import { builtinAgentConfigView, builtinAgentWriteRefusal, enabledBuiltinAgentKey, projectBuiltinAgents } from '../lib/my-kortix-agent';
 import { assertNoGrantEscalation, changedPolicySet } from '../../iam/agent-grant-ceiling';
-import { isRepoFileNotFoundError, readRepoFile } from '../git';
+import { isRepoFileNotFoundError } from '../git';
+import { configReaderAt } from '../config-source';
 import { GitFileRevisionConflictError, commitMultipleFilesToBranch } from '../git/branches';
 import { isRemotePushPolicyRejection } from '../git/mirror';
 import {
@@ -175,7 +176,11 @@ function pushPolicyRejectedBody(branch: string) {
   };
 }
 
-/** A v3 agent's prompt file text on `branch`, or null when it names none or the file is absent. */
+/**
+ * A v3 agent's prompt file text on `branch`, or null when it names none or the
+ * file is absent. A workspace served from its config volume reads the volume
+ * head (`configReaderAt`).
+ */
 async function readPromptFileV3(
   project: Parameters<typeof withProjectGitAuth>[0] | Awaited<ReturnType<typeof withProjectGitAuth>>,
   branch: string,
@@ -183,9 +188,9 @@ async function readPromptFileV3(
 ): Promise<string | null> {
   const path = block?.prompt_file;
   if (typeof path !== 'string') return null;
-  const gitProject = 'gitAuthToken' in project ? project : await withProjectGitAuth(project);
+  const reader = await configReaderAt(project, branch, { gitAuth: 'eager' });
   try {
-    return await readRepoFile(gitProject, path, branch);
+    return await reader.readFile(path);
   } catch (err) {
     if (isRepoFileNotFoundError(err)) return null;
     throw err;

@@ -78,6 +78,7 @@ export function setValidatorBoxForTests(resolve: typeof projectBox | null): void
 /** Read the policy from the parent, not from a candidate that can remove its own gate. */
 export async function validateWorkspaceCommit(project: GitBackedProject, repoPath: string, parent: string | null, candidate: string): Promise<boolean> {
   if (!parent) return false;
+  // git-only: validates a git commit against its git parent; a served workspace's config write is refused before (`assertConfigWriteAllowed`).
   const manifest = await readManifestFromRepo(project, manifestCandidatePaths(project.manifestPath), parent, { strictRef: true });
   if (!manifest) return false;
   const raw = parseManifestText(manifest.content);

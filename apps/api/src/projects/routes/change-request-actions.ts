@@ -209,6 +209,7 @@ export function registerChangeRequestActionsRoutes(): void {
           // `imports:`, so the gate validates what the platform will actually run.
           // A broken import (missing file, duplicate name, cycle) blocks the merge
           // with the same 422 a schema violation gets.
+          // git-only: the manifest this git merge lands (a commit sha); a served workspace refuses a merge that changes config.
           const found = await readManifestFromRepo(
             projectForGit,
             manifestCandidatePaths(projectForGit.manifestPath),

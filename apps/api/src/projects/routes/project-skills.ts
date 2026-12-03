@@ -40,6 +40,7 @@ import { addedManifestErrors, readManifest, manifestWrites, synthesizeBlankManif
 import { resolveBranchTip } from '../git/commits';
 import { refreshMirror } from '../git/mirror';
 import { invalidateProjectResourceConfig } from '../lib/project-resources';
+import { assertConfigWriteAllowed } from '../lib/config-volume-head';
 import { planSkillRemoval } from '../lib/skill-removal';
 import { logger } from '../../lib/logger';
 import { isRepositoryDisconnectedError } from '../../shared/repository-health';
@@ -121,16 +122,22 @@ export function registerProjectSkillsRoutes(): void {
     }
     const body = RemoveSkillSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'Explicit confirmation of whole-folder removal is required' }, 400);
+    // A workspace served from its config volume refuses this config write
+    // (409 `served_from_config_volume`) before any read: every read below is
+    // of the git tip the write lands on.
+    await assertConfigWriteAllowed(loaded.row, loaded.row.defaultBranch, [loaded.row.manifestPath || 'kortix.yaml']);
     const project = await withProjectGitAuth(loaded.row);
     try {
       await refreshMirror(project, true);
       const commit = await resolveBranchTip(project, project.defaultBranch);
+      // git-only: the git tip this removal commits on; a workspace served from its config volume is refused above.
       const manifest = await readManifest(project, { rethrowReadErrors: true });
       if (!manifest || manifest.commit !== commit || manifest.revision === undefined) {
         return c.json({ error: 'A readable committed manifest is required; refresh and retry' }, 409);
       }
       let plan;
       try {
+        // git-only: the files of the git commit this removal deletes from.
         plan = planSkillRemoval(manifest.raw, (await listRepoFiles(project, commit)).map((file) => file.path), body.data.folder);
       } catch (error) {
         rethrowDatabaseError(error);
@@ -220,8 +227,13 @@ export function registerProjectSkillsRoutes(): void {
     const slug = slugifySlug(skill.name, 'skill');
     const path = `skills/${slug}/SKILL.md`;
 
+    // A workspace served from its config volume refuses this config write
+    // (409 `served_from_config_volume`) before any read: every read below is
+    // of the git tip the write lands on.
+    await assertConfigWriteAllowed(loaded.row, loaded.row.defaultBranch, [path, loaded.row.manifestPath || 'kortix.yaml']);
     const gitProject = await withProjectGitAuth(loaded.row);
     try {
+      // git-only: the slug check of the git branch this create commits to; a workspace served from its config volume is refused above.
       await readRepoFile(gitProject, path);
       // The file reads back: this slug is taken.
       return c.json(
@@ -253,6 +265,7 @@ export function registerProjectSkillsRoutes(): void {
       // (`skills.<name>: <folder>`), so the SKILL.md and its registration land
       // in one commit (KRTX-2543). A project with no kortix.yaml gets the one
       // it already runs as (`synthesizeBlankManifest`). Same guards as removal.
+      // git-only: the git tip this create commits on; a workspace served from its config volume is refused above.
       const read = await readManifest(gitProject, { rethrowReadErrors: true });
       if (read && (read.commit !== commit || read.revision === undefined)) {
         return c.json({ error: 'A readable committed manifest is required; refresh and retry' }, 409);

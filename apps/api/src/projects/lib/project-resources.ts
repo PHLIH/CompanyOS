@@ -14,7 +14,9 @@
 import type { ProjectConfigSummary } from '../git/types';
 import { filterAccessibleObjects, hasAnyResourceGrants } from '../../iam';
 import { actorForToken } from '../../iam/actor';
-import { loadProjectConfig, listRepoFiles } from '../git';
+import { loadProjectConfig } from '../git';
+import { configReaderAt } from '../config-source';
+import type { ProjectFileEntry } from '../git/types';
 import { canonicalTreePath, refreshMirror } from '../git/mirror';
 import { withProjectGitAuth } from './git';
 import { savedProjectConfig } from '../config-summary/service';
@@ -24,7 +26,9 @@ import { errorMessage } from '../../shared/error-message';
 /**
  * Load a project's config WITH its repo file list: a registered skill's
  * description is read only when its SKILL.md is in that list. Every resource
- * path (the grant picker, the visibility denier) must go through this.
+ * path (the grant picker, the visibility denier) must go through this. A
+ * workspace served from its config volume reads the volume head
+ * (`configReaderAt`), and no git.
  */
 export async function loadConfigWithFiles(
   row: Parameters<typeof withProjectGitAuth>[0] & { defaultBranch: string },
@@ -36,19 +40,21 @@ export async function loadConfigWithFiles(
     const saved = await savedProjectConfig(row);
     if (saved) return saved.config;
   }
-  const gitProject = await withProjectGitAuth(row);
+  const served = await configReaderAt(row, row.defaultBranch);
+  const gitProject = served.store === 'git' ? await withProjectGitAuth(row) : null;
   // The mirror refreshes on a timer, so a resource committed seconds ago can
   // be missing from it. A caller about to answer "not found" asks for a fresh
   // read first (see the learnings entry "An action endpoint must refresh a
-  // replicated mirror before returning 404").
-  if (opts.forceRefresh) await refreshMirror(gitProject, true);
-  let files: Awaited<ReturnType<typeof listRepoFiles>> = [];
+  // replicated mirror before returning 404"). The volume head is never stale.
+  if (gitProject && opts.forceRefresh) await refreshMirror(gitProject, true);
+  const reader = gitProject ? await configReaderAt(gitProject, row.defaultBranch) : served;
+  let files: ProjectFileEntry[] = [];
   try {
-    files = await listRepoFiles(gitProject, row.defaultBranch);
+    files = await reader.listFiles();
   } catch {
     // Repo momentarily unreachable — fall back to manifest-only discovery.
   }
-  return loadProjectConfig(gitProject, files);
+  return loadProjectConfig(gitProject ?? row, files, reader);
 }
 
 /**

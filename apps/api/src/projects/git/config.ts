@@ -25,15 +25,16 @@ import {
 } from '@kortix/manifest-schema';
 import { type LoadedAgents, extractAgents } from '../agents';
 import { listManagedSkills } from '../../skills/catalog';
-import { readManifest, runtimeManifest } from '../manifest-io';
+import { runtimeManifest } from '../manifest-io';
 import { type FileManifestIssue, type ManifestHealth, manifestHealthOf, manifestHealthWithout } from '../lib/manifest-health';
-import { isRepoFileNotFoundError, listRepoFiles, prefetchRepoFiles, readManifestFromRepo, readRepoFile } from './files';
+import { configReaderAt, type ConfigManifestFile, type ConfigRefReader, type ConfigStoreProject } from '../config-source';
+import { isRepoFileNotFoundError } from './files';
 import type { GitBackedProject, ProjectConfigSummary, ProjectFileEntry } from './types';
 
-/** A strict read (a saved summary build) rethrows every error except "not in this commit". */
-async function optionalFile(project: GitBackedProject, filePath: string, ref = project.defaultBranch, strict = false) {
+/** A strict read (a saved summary build) rethrows every error except "not in this version". */
+async function optionalFile(reader: ConfigRefReader, filePath: string, strict = false) {
   try {
-    return await readRepoFile(project, filePath, ref);
+    return await reader.readFile(filePath);
   } catch (err) {
     if (strict && !isRepoFileNotFoundError(err)) throw err;
     return null;
@@ -185,26 +186,24 @@ export function disconnectedProjectConfig(): ProjectConfigSummary {
   };
 }
 
-type ManifestRead = Awaited<ReturnType<typeof readManifestFromRepo>>;
+type ManifestRead = ConfigManifestFile | null;
 
 /**
- * The manifest at the default branch, imports resolved the way the runtime
+ * The manifest at the reader's version, imports resolved the way the runtime
  * resolves them. A broken `imports:` degrades to the root file alone and
  * becomes an `imports` error: the summary must not report "no manifest" (the
- * UI would offer to create one). `failed`: the repository read itself failed.
+ * UI would offer to create one). `failed`: the store read itself failed.
  */
 async function readProjectManifest(
-  project: GitBackedProject,
-  ref = project.defaultBranch,
+  reader: ConfigRefReader,
   strict = false,
 ): Promise<{ found: ManifestRead; importError: ManifestIssue | null; failed: boolean }> {
-  const candidates = manifestCandidatePaths(project.manifestPath);
   let importError: ManifestIssue | null = null;
   try {
-    const found = await readManifestFromRepo(project, candidates, ref).catch((err) => {
+    const found = await reader.readManifestFile().catch((err) => {
       if (!(err instanceof ManifestImportError)) throw err;
       importError = { path: 'imports', message: err.message, severity: 'error' };
-      return readManifestFromRepo(project, candidates, ref, { resolveImports: false });
+      return reader.readManifestFile({ resolveImports: false });
     });
     return { found, importError, failed: false };
   } catch (err) {
@@ -353,28 +352,36 @@ function withSyntaxErrorConsequence(health: ManifestHealth, lastGoodCommit: stri
  * same cold-store 503 `loadProjectConfig` fixed on 2026-11-03).
  */
 export async function readProjectSkillDescriptions(
-  project: GitBackedProject,
+  project: ConfigStoreProject,
   skills: unknown,
   ref = project.defaultBranch,
+  reader?: ConfigRefReader,
 ): Promise<Record<string, string | null>> {
   const folders = skills && typeof skills === 'object' && !Array.isArray(skills) ? Object.entries(skills) : [];
-  await prefetchRepoFiles(project, folders.map(([, folder]) => `${String(folder)}/SKILL.md`), ref);
+  const at = reader ?? (await configReaderAt(project, ref));
+  await at.prefetchFiles(folders.map(([, folder]) => `${String(folder)}/SKILL.md`));
   return Object.fromEntries(
     await Promise.all(
       folders.map(async ([name, folder]) => {
-        const text = await readRepoFile(project, `${String(folder)}/SKILL.md`, ref).catch(() => null);
+        const text = await at.readFile(`${String(folder)}/SKILL.md`).catch(() => null);
         return [name, text ? (parseFrontmatter(text).description ?? null) : null] as const;
       }),
     ),
   );
 }
 
-/** The project config summary at the default branch, with the Kortix skills. */
+/**
+ * The project config summary at the default branch, with the Kortix skills.
+ * A workspace served from its config volume reads the volume head
+ * (`configReaderAt`). A caller that listed `files` with a reader passes it,
+ * so both are read at one version.
+ */
 export async function loadProjectConfig(
-  project: GitBackedProject,
+  project: ConfigStoreProject,
   files?: ProjectFileEntry[],
+  reader?: ConfigRefReader,
 ): Promise<ProjectConfigSummary> {
-  return withKortixSkills(await loadRepoConfigSummary(project, files));
+  return withKortixSkills(await loadRepoConfigSummary(project, files, project.defaultBranch, reader ? { reader } : {}));
 }
 
 /**
@@ -382,22 +389,20 @@ export async function loadProjectConfig(
  * read to it): `loadProjectConfig` without the Kortix skills, which change
  * with the API, not with the repository. The saved summaries
  * (`projects/config-summary/`) store this. `files` must be the listing at the
- * same `ref`.
+ * same version. The store is `configReaderAt(project, ref)`, or `opts.reader`.
  */
 export async function loadRepoConfigSummary(
-  project: GitBackedProject,
+  project: ConfigStoreProject,
   files?: ProjectFileEntry[],
   ref = project.defaultBranch,
-  opts: { strict?: boolean } = {},
+  opts: { strict?: boolean; reader?: ConfigRefReader } = {},
 ): Promise<ProjectConfigSummary> {
   // `strict`: a saved summary is kept until the next commit, so a read that
   // failed (a fetch timeout, a byte limit) throws instead of reading as
   // "no manifest" or "no description". The build fails and keeps the last row.
   const strict = opts.strict === true;
-  const [repoFiles, read] = await Promise.all([
-    files ?? listRepoFiles(project, ref),
-    readProjectManifest(project, ref, strict),
-  ]);
+  const reader = opts.reader ?? (await configReaderAt(project, ref));
+  const [repoFiles, read] = await Promise.all([files ?? reader.listFiles(), readProjectManifest(reader, strict)]);
   const repoPaths = new Set(repoFiles.map((file) => file.path));
   let health = projectManifestHealth(read, repoPaths, project.manifestPath);
   const { found } = read;
@@ -411,7 +416,9 @@ export async function loadRepoConfigSummary(
     // (`readManifest`), and with none only My Kortix. `manifest_health` names
     // the error and says which of the two applies.
     if (!isManifestSyntaxError(err)) throw err;
-    const lastGood = strict ? await readManifest(project, { rethrowReadErrors: true }) : await readManifest(project).catch(() => null);
+    const lastGood = strict
+      ? await reader.readServedManifest({ rethrowReadErrors: true })
+      : await reader.readServedManifest().catch(() => null);
     if (lastGood?.fallback) {
       manifest = lastGood.raw;
       source = lastGood.imports ? null : (lastGood.source ?? null);
@@ -453,10 +460,10 @@ export async function loadRepoConfigSummary(
 
   const skillEntries = Object.entries(map(manifest.skills)).map(([name, folder]) => ({ name, path: `${String(folder)}/SKILL.md` }));
   // One fetch for every SKILL.md, not one per skill (`prefetchRepoFiles`).
-  await prefetchRepoFiles(project, skillEntries.map(({ path }) => path).filter((path) => repoPaths.has(path)), ref);
+  await reader.prefetchFiles(skillEntries.map(({ path }) => path).filter((path) => repoPaths.has(path)));
   const projectSkills = await Promise.all(
     skillEntries.map(async ({ name, path }) => {
-      const meta = repoPaths.has(path) ? parseFrontmatter(await optionalFile(project, path, ref, strict)) : {};
+      const meta = repoPaths.has(path) ? parseFrontmatter(await optionalFile(reader, path, strict)) : {};
       return { name, path, description: meta.description || null };
     }),
   );
