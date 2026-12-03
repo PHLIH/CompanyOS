@@ -25,7 +25,7 @@ import { configReleaseHeads } from '@kortix/db';
 import { and, eq, lt, sql } from 'drizzle-orm';
 import { config } from '../config';
 import { logger } from '../lib/logger';
-import type { GitBackedProject } from '../projects/surface';
+import { VOLUME_VERSION_ID, type GitBackedProject } from '../projects/surface';
 import { db } from '../shared/db';
 import { bumpBounded } from '../shared/ttl-memo';
 import { loadAgentRosterAtCommit } from './agent-roster';
@@ -41,6 +41,7 @@ import {
   type ConfigArchiveStore,
 } from './store';
 import { projectsView } from '../workspaces/rows';
+import { servedVolumeHead, volumeReleaseId, volumeSourceCommit } from './volume-release';
 
 /**
  * A row older than this is published again, and session create gives no env
@@ -68,7 +69,9 @@ const defaultDeps: PublishDeps = {
   roster: loadAgentRosterAtCommit,
   // Loaded on first use: projects/surface reaches session code that imports the sandbox
   // proxy root, which reaches back here through session-open (an import cycle).
-  resolveTip: async (project, ref) => (await import('../projects/surface')).resolveCommitSha(project, ref),
+  // A workspace served from its config volume publishes the volume head, never a git tip (Config Volume Plan P3.6).
+  resolveTip: async (project, ref) =>
+    (await servedVolumeHead(project)) ?? (await import('../projects/surface')).resolveCommitSha(project, ref),
   store: getConfigArchiveStore,
   ledger: dbConfigReleaseLedger,
   now: () => new Date(),
@@ -116,7 +119,8 @@ export async function publishConfigRelease(
     return 'unpublishable';
   }
   const roster = await deps.roster(project, tip);
-  const descriptorKey = configReleaseDescriptorKey(project.projectId, tip, resolvedAt);
+  // A config volume version names its descriptor by the stand-in (the key takes a hex id).
+  const descriptorKey = configReleaseDescriptorKey(project.projectId, VOLUME_VERSION_ID.test(tip) ? volumeSourceCommit(tip) : tip, resolvedAt);
   await deps.store().putIfAbsent(descriptorKey, Buffer.from(JSON.stringify(descriptor)), 'application/json');
   // The ledger row a box's proof updates (`recordProof`); the route writes it when it assigns.
   await deps.ledger.recordAssigned({
@@ -165,9 +169,12 @@ const running = new Map<string, { again: string | null | undefined; stale?: stri
 export function schedulePublish(projectId: string, ref: string, commit: string | null = null, staleReleaseId?: string): void {
   // Every trigger of a release moves the saved config summary too (/detail
   // reads it). Imported lazily: this module loads without the projects surface.
-  void import('../projects/surface')
-    .then(({ scheduleConfigSummary }) => scheduleConfigSummary(projectId, ref, commit))
-    .catch(() => {});
+  // A config volume version is no git commit: the summary (git) is not built from it.
+  if (!commit || !VOLUME_VERSION_ID.test(commit)) {
+    void import('../projects/surface')
+      .then(({ scheduleConfigSummary }) => scheduleConfigSummary(projectId, ref, commit))
+      .catch(() => {});
+  }
   const key = `${projectId}\0${ref}`;
   const busy = running.get(key);
   if (busy) {
@@ -197,13 +204,15 @@ export function schedulePublish(projectId: string, ref: string, commit: string |
   })();
 }
 
-async function loadPublishProject(projectId: string): Promise<GitBackedProject | null> {
+async function loadPublishProject(projectId: string): Promise<(GitBackedProject & { metadata: unknown }) | null> {
   const [row] = await db
     .select({
       projectId: projectsView.projectId,
       repoUrl: projectsView.repoUrl,
       defaultBranch: projectsView.defaultBranch,
       manifestPath: projectsView.manifestPath,
+      // The `config_volume` flag resolves from it with no query (`servedVolumeHead`).
+      metadata: projectsView.metadata,
       status: projectsView.status,
     })
     .from(projectsView)
@@ -216,6 +225,7 @@ async function loadPublishProject(projectId: string): Promise<GitBackedProject |
     defaultBranch: row.defaultBranch,
     manifestPath: row.manifestPath ?? 'kortix.yaml',
     gitAuthToken: null,
+    metadata: row.metadata,
   };
 }
 
@@ -265,9 +275,13 @@ export async function configReleaseEnvForSession(
   deps: Pick<PublishDeps, 'store' | 'ledger' | 'now' | 'schedule'> = defaultDeps,
 ): Promise<string | null> {
   const head = await readReleaseHead(input.projectId, input.ref);
-  const tip = input.tip && HEX40.test(input.tip) ? input.tip : null;
+  // A git commit, or a config volume version (a workspace served from its volume).
+  const tip = input.tip && (HEX40.test(input.tip) || VOLUME_VERSION_ID.test(input.tip)) ? input.tip : null;
   if (!head || (tip && head.sourceCommit !== tip)) deps.schedule(input.projectId, input.ref, tip);
   if (!head) return null;
+  // The flag flipped since the head was published: a git release for a workspace now served from its
+  // volume, or the reverse. The box asks the descriptor route at boot; the publish above replaces the row.
+  if (tip && VOLUME_VERSION_ID.test(tip) !== VOLUME_VERSION_ID.test(head.sourceCommit)) return null;
   const now = deps.now();
   if (!fresh(head, now)) {
     deps.schedule(input.projectId, input.ref, tip);
@@ -282,7 +296,10 @@ export async function configReleaseEnvForSession(
   // (the head was built by the old API) or when the tip moved: republish, and
   // let the box run the provisioned config.
   const expectedEtag = input.expectedGovernanceEtag ? await input.expectedGovernanceEtag.catch(() => null) : null;
-  if (expectedEtag && configReleaseId(head.configTreeId, expectedEtag) !== head.releaseId) {
+  const fromVolume = VOLUME_VERSION_ID.test(head.sourceCommit);
+  const compiledId = (etag: string) =>
+    fromVolume ? volumeReleaseId(head.configTreeId, etag, head.sourceCommit) : configReleaseId(head.configTreeId, etag);
+  if (expectedEtag && compiledId(expectedEtag) !== head.releaseId) {
     deps.schedule(input.projectId, input.ref, tip, head.releaseId);
     logger.info('[config-releases] the published release differs from this compile; the box runs the provisioned config', {
       projectId: input.projectId,
@@ -302,7 +319,8 @@ export async function configReleaseEnvForSession(
   if (!descriptorUrl || !archiveUrl) return null;
   const env: PublishedReleaseEnv = {
     release_id: head.releaseId,
-    source_commit: head.sourceCommit,
+    // A volume release: the stand-in, as in its descriptor (`toDescriptor`). Not a git object; P3.9 removes it.
+    source_commit: fromVolume ? volumeSourceCommit(head.sourceCommit) : head.sourceCommit,
     descriptor_url: descriptorUrl,
     archive_url: archiveUrl,
     expires_at: new Date(now.getTime() + CONFIG_ARCHIVE_URL_TTL_SECONDS * 1000).toISOString(),

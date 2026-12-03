@@ -33,6 +33,10 @@ export {
   type ConfigWriter,
 } from './config-source';
 
+// A config volume at one version (consumed by config-releases: the release of a volume version).
+export { VOLUME_VERSION_ID } from './config-source/volume';
+export { findConfigVolume, readConfigFileBytes, readConfigHead, readConfigTree } from './config-volume';
+
 // Git-proxy public API (consumed by ../git-proxy).
 export {
   withProjectGitAuth,
