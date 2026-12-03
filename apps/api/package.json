@@ -37,6 +37,7 @@
     "@kortix/llm-gateway": "workspace:*",
     "@kortix/manifest-schema": "workspace:*",
     "@kortix/sdk": "workspace:*",
+    "@kortix/access": "workspace:*",
     "@kortix/shared": "workspace:*",
     "@kortix/starter": "workspace:*",
     "@logtail/node": "^0.5.8",

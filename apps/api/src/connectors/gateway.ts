@@ -322,6 +322,8 @@ export interface GatewayDeps {
   callerAgent?: string | null;
   /** The agents a `kortix` operation configures with these arguments (projects/lib/agent-boundary-targets.ts). */
   boundaryTargets?(operationId: string, args: Record<string, unknown>): Promise<string[] | null>;
+  /** What the access model says about those targets: the caller's relations and the person's (access/agent-boundary.ts). */
+  boundaryRelations?(targets: string[]): Promise<{ related: ReadonlySet<string>; personLacks: ReadonlySet<string> }>;
   /** Records the audit row; returns the new execution id used in the approval URL. */
   recordExecution(rec: ExecutionRecord): Promise<string | null>;
   /** Set (`true`) or clear (`false`) `metadata.credential_rejected_at` on a
@@ -1334,7 +1336,10 @@ async function enforceCallPolicies(
     const boundaryTargets = op && deps.callerAgent && deps.boundaryTargets
       ? await deps.boundaryTargets(op.operation.id, kortixRuleArgs(executionArgs))
       : null;
-    const boundary = boundaryTargets && deps.callerAgent ? { caller: deps.callerAgent, targets: boundaryTargets } : null;
+    const boundary =
+      boundaryTargets && deps.callerAgent
+        ? { caller: deps.callerAgent, targets: boundaryTargets, ...(deps.boundaryRelations ? await deps.boundaryRelations(boundaryTargets) : {}) }
+        : null;
     decision = !op
       ? { action: 'block', source: 'exposure' }
       : config.KORTIX_AGENT_RULES === false

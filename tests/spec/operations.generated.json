@@ -1241,6 +1241,18 @@
   },
   {
     "method": "DELETE",
+    "path": "/v1/workspaces/:workspaceId/relations",
+    "typed": true,
+    "operation_id": "relations.revoke",
+    "action": "project.read",
+    "exposure": "agent",
+    "summary": "Revoke a relation",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "DELETE",
     "path": "/v1/workspaces/:workspaceId/resource-grants/:grantId",
     "typed": true,
     "operation_id": "resource_grants.delete",
@@ -6143,6 +6155,18 @@
     "action": "project.session.read",
     "exposure": "agent",
     "summary": "List reactions on threads",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/relations",
+    "typed": true,
+    "operation_id": "relations.list",
+    "action": "project.read",
+    "exposure": "agent",
+    "summary": "List who has access to what",
     "tags": [
       "workspaces"
     ]
@@ -11833,6 +11857,30 @@
     "action": "project.session.start",
     "exposure": "human",
     "summary": "Record a Channels onboarding mark for the caller",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/workspaces/:workspaceId/relations",
+    "typed": true,
+    "operation_id": "relations.grant",
+    "action": "project.read",
+    "exposure": "agent",
+    "summary": "Grant a relation",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/workspaces/:workspaceId/relations/explain",
+    "typed": true,
+    "operation_id": "relations.explain",
+    "action": "project.read",
+    "exposure": "agent",
+    "summary": "Explain an access decision",
     "tags": [
       "workspaces"
     ]

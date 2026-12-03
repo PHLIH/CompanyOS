@@ -110,19 +110,30 @@ export async function loadPlatformConnectorRules(
  * branch, which change agents through git. Reads the rules the gate reads.
  * Runs (`always_run`) for a person, an empty list, and with the rules off.
  */
-export async function decideAgentBoundaryFor(projectId: string, grant: AgentGrant | null, targets: string[]): Promise<KortixRuleDecision> {
+export async function decideAgentBoundaryFor(
+  projectId: string,
+  grant: AgentGrant | null,
+  targets: string[],
+  /** The account, and the person the agent acts for: the access model's relations and delegation. */
+  context?: { accountId: string; onBehalfOfUserId: string | null },
+): Promise<KortixRuleDecision> {
   const run: KortixRuleDecision = { action: 'always_run', source: 'default' };
   if (!grant?.agent || targets.length === 0 || config.KORTIX_AGENT_RULES === false) return run;
-  const [stored, own] = await Promise.all([
+  const [stored, own, relations] = await Promise.all([
     loadProjectPoliciesFor(projectId),
     loadPlatformConnectorRules(projectId, KORTIX_CONNECTOR_SLUG, agentPolicySet(grant, KORTIX_CONNECTOR_SLUG), grant.agent),
+    context
+      ? import('../access/agent-boundary').then(({ agentBoundaryRelations }) =>
+          agentBoundaryRelations({ workspaceId: projectId, accountId: context.accountId, caller: grant.agent, targets, onBehalfOfUserId: context.onBehalfOfUserId }),
+        )
+      : Promise.resolve(null),
   ]);
   return (
     decideAgentBoundary({
       projectPolicies: stored.filter(isKortixPolicy),
       setPolicies: own.setPolicies,
       connectorPolicies: own.connectorPolicies,
-      boundary: { caller: grant.agent, targets },
+      boundary: { caller: grant.agent, targets, ...(relations ?? {}) },
     }) ?? run
   );
 }

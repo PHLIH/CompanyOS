@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1943,
-  "aliases": 766,
+  "count": 1951,
+  "aliases": 770,
   "routes": [
     {
       "method": "GET",
@@ -4349,6 +4349,26 @@
       "aliasOf": "/v1/workspaces/:workspaceId/reactions"
     },
     {
+      "method": "DELETE",
+      "path": "/v1/projects/:workspaceId/relations",
+      "aliasOf": "/v1/workspaces/:workspaceId/relations"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/relations",
+      "aliasOf": "/v1/workspaces/:workspaceId/relations"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/relations",
+      "aliasOf": "/v1/workspaces/:workspaceId/relations"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/relations/explain",
+      "aliasOf": "/v1/workspaces/:workspaceId/relations/explain"
+    },
+    {
       "method": "GET",
       "path": "/v1/projects/:workspaceId/reminders",
       "aliasOf": "/v1/workspaces/:workspaceId/reminders"
@@ -7656,6 +7676,22 @@
     {
       "method": "GET",
       "path": "/v1/workspaces/:workspaceId/reactions"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/workspaces/:workspaceId/relations"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/relations"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/relations"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/relations/explain"
     },
     {
       "method": "GET",

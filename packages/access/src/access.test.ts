@@ -139,3 +139,14 @@ describe('authorize', () => {
     expect(explain(r)[1]).toContain('relation user:gus: allow (agent:w/sales#user@workspace:w#member');
   });
 });
+
+describe('unionStore', () => {
+  test('a check sees the tuples of every source', async () => {
+    const { unionStore } = await import('./index');
+    const a = memoryStore([parseTuple('agent:w/sales#editor@agent:w/worker')]);
+    const b = memoryStore([parseTuple('agent:w/sales#owner@user:mia')]);
+    const both = unionStore(a, b);
+    expect((await check(MODEL, both, { object: { type: 'agent', id: 'w/sales' }, relation: 'can_edit', subject: agent('worker') })).allowed).toBe(true);
+    expect((await check(MODEL, both, { object: { type: 'agent', id: 'w/sales' }, relation: 'can_manage', subject: user('mia') })).allowed).toBe(true);
+  });
+});

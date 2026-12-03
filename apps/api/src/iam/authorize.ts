@@ -66,6 +66,9 @@ import {
   type PrincipalRef,
 } from './actor';
 import { accountsView, accountKeyOfWorkspace } from '../workspaces/rows';
+import { config } from '../config';
+import { decideRoleStep, roleModel } from '../access/role-decision';
+import { reportAccessShadowMismatch } from '../access/shadow';
 
 // ─── Public surface ─────────────────────────────────────────────────────────
 
@@ -353,14 +356,46 @@ async function authorizeDecision(actor: Actor, action: string, obj: EvalObj): Pr
     return deny('account_mfa_required');
   }
 
-  // 7/8. Account scope.
-  if (scope === 'account') {
-    if (rec.kind === 'member' && rec.accountRoleActions.has(action)) return allow('role');
-    if (customRoleAllows(rec, scope, action, obj)) return allow('role');
-    return deny('account_role_insufficient');
+  // 7–9. Roles and object grants: the role tables, the access model, or both
+  // compared (config.KORTIX_ACCESS_ENGINE; apps/api/src/access/).
+  const legacy = await legacyRoleVerdict(rec, principal.id, action, scope, obj, facts.soleProjectId);
+  let roleVerdict = legacy.verdict;
+  if (config.KORTIX_ACCESS_ENGINE !== 'legacy') {
+    const modelled = await modelRoleVerdict(rec, principal.id, actor.accountId, action, scope, obj, facts.soleProjectId, legacy.systemRole);
+    if (modelled.allowed !== legacy.verdict.allowed) {
+      reportAccessShadowMismatch({ accountId: actor.accountId, principal, action, scope, obj, legacy: legacy.verdict, model: modelled });
+    }
+    if (config.KORTIX_ACCESS_ENGINE === 'model') roleVerdict = modelled;
+  }
+  if (!roleVerdict.allowed) return roleVerdict;
+
+  // 10. role ∩ the agent's list, for a token that carries a grant but did not
+  // take step 5a (a session token with no service account). Kept as the
+  // backstop so a list is never ignored; a no-op for a null grant and `all`.
+  if (tokenId && !agentListAllows(binding?.agentGrant ?? null, action)) {
+    return deny('agent_scope_insufficient');
   }
 
-  if (obj.type !== 'project') return deny('project_target_required');
+  return allow('role');
+}
+
+/** Steps 7–9 as the role tables decide them, and the system project role they read. */
+async function legacyRoleVerdict(
+  rec: PrincipalRecord,
+  principalId: string,
+  action: string,
+  scope: ScopeType,
+  obj: EvalObj,
+  soleProjectId: string | null,
+): Promise<{ verdict: Verdict; systemRole: { key: string; actions: ReadonlySet<string> } | null }> {
+  // 7/8. Account scope.
+  if (scope === 'account') {
+    if (rec.kind === 'member' && rec.accountRoleActions.has(action)) return { verdict: allow('role'), systemRole: null };
+    if (customRoleAllows(rec, scope, action, obj)) return { verdict: allow('role'), systemRole: null };
+    return { verdict: deny('account_role_insufficient'), systemRole: null };
+  }
+
+  if (obj.type !== 'project') return { verdict: deny('project_target_required'), systemRole: null };
 
   // A custom role can grant project access with NO system project role at all
   // (the department case), so the system role is one source in the union, not a
@@ -370,15 +405,11 @@ async function authorizeDecision(actor: Actor, action: string, obj: EvalObj): Pr
   // roles here: binding `member` to an agent's service account activated it and
   // granted nothing, bricking the agent (spec §1.5).
   const roles = await loadSystemRoles();
-  const systemRole = effectiveProjectRole(roles, rec, obj.id, facts.soleProjectId);
+  const systemRole = effectiveProjectRole(roles, rec, obj.id, soleProjectId);
   const granted =
     (systemRole !== null && systemRole.actions.has(action)) || customRoleAllows(rec, scope, action, obj);
 
-  if (!granted) {
-    if (rec.kind === 'service_account') return deny('service_account_scope_insufficient');
-    if (systemRole === null) return deny('no_project_membership');
-    return deny('project_role_insufficient');
-  }
+  if (!granted) return { verdict: deny(roleDenialReason(rec, systemRole)), systemRole };
 
   // 9. OBJECT GRANTS. Only for a human member below the implicit-manager tier:
   // account owners/admins and service accounts bypass, exactly as today.
@@ -394,22 +425,57 @@ async function authorizeDecision(actor: Actor, action: string, obj: EvalObj): Pr
     const usable = await objectUsable(
       obj.resource.type,
       grants.get(obj.resource.id),
-      principal.id,
+      principalId,
       rec.groupIds,
       managerTier,
       obj.resource.id,
     );
-    if (!usable) return deny('resource_scope_insufficient');
+    if (!usable) return { verdict: deny('resource_scope_insufficient'), systemRole };
   }
+  return { verdict: allow('role'), systemRole };
+}
 
-  // 10. role ∩ the agent's list, for a token that carries a grant but did not
-  // take step 5a (a session token with no service account). Kept as the
-  // backstop so a list is never ignored; a no-op for a null grant and `all`.
-  if (tokenId && !agentListAllows(binding?.agentGrant ?? null, action)) {
-    return deny('agent_scope_insufficient');
-  }
+function roleDenialReason(rec: PrincipalRecord, systemRole: { key: string } | null): Reason {
+  if (rec.kind === 'service_account') return 'service_account_scope_insufficient';
+  if (systemRole === null) return 'no_project_membership';
+  return 'project_role_insufficient';
+}
 
-  return allow('role');
+/** Steps 7–9 as the access model decides them (apps/api/src/access/role-decision.ts). */
+async function modelRoleVerdict(
+  rec: PrincipalRecord,
+  principalId: string,
+  accountId: string,
+  action: string,
+  scope: ScopeType,
+  obj: EvalObj,
+  soleProjectId: string | null,
+  systemRole: { key: string } | null,
+): Promise<Verdict> {
+  const [roles, catalog] = await Promise.all([loadSystemRoles(), loadPermissionCatalog()]);
+  const result = await decideRoleStep({
+    model: roleModel(roles, catalog),
+    rec,
+    principalId,
+    accountId,
+    action,
+    scope,
+    obj: obj.type === 'project' ? { type: 'project', id: obj.id, ...(obj.resource ? { resource: obj.resource } : {}) } : { type: obj.type },
+    soleProjectId,
+    roleKeyById: (roleId) => {
+      const role = roles.byId.get(roleId);
+      return role ? `${role.scopeType}:${role.key}` : null;
+    },
+    implicitManager: isImplicitManager(rec.accountRoleKey),
+    objectGrants: (projectId, type) => loadObjectGrants(projectId, type),
+    unscopedDefault: (type) => unscopedDefaultFor(type),
+    openToEveryMember,
+  });
+  if (result.allowed) return allow('role');
+  if (result.failed === 'account') return deny('account_role_insufficient');
+  if (result.failed === 'target') return deny('project_target_required');
+  if (result.failed === 'object') return deny('resource_scope_insufficient');
+  return deny(roleDenialReason(rec, systemRole));
 }
 
 /**

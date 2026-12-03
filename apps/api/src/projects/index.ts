@@ -76,6 +76,7 @@ import { registerSessionStreamRoutes } from './routes/session-stream';
 import { registerProjectAuditRoutes } from './routes/project-audit';
 import { registerApprovalsRoutes } from './routes/approvals';
 import { registerResourceGrantsRoutes } from './routes/resource-grants';
+import { registerAccessRoutes } from './routes/access';
 import { registerSessionScopeRoutes } from './routes/session-scope';
 import { registerSessionConfigRoutes } from './routes/session-config';
 import { registerConfigReleaseRoutes } from '../config-releases/routes';
@@ -194,6 +195,7 @@ export function registerAllProjectRoutes(): void {
   registerProjectAuditRoutes();
   registerApprovalsRoutes();
   registerResourceGrantsRoutes();
+  registerAccessRoutes();
   registerSessionScopeRoutes();
   registerSessionConfigRoutes();
   registerConfigReleaseRoutes();

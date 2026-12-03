@@ -91,12 +91,22 @@ export interface KortixRuleInput {
    * Another's: `kortix.@agents.<name>`, then `kortix.@agents` (default Ask).
    * In the agent's rule set the same keys drop `kortix.` (`@self`, `@agents`).
    */
-  boundary?: { caller: string; targets: string[] };
+  boundary?: AgentBoundaryInput;
 }
 
 /** A project rule about the `kortix` connector: its pattern starts with `kortix.`. */
 export function isKortixPolicy(policy: Policy): boolean {
   return policy.match.toLowerCase().startsWith(`${KORTIX_CONNECTOR_SLUG}.`);
+}
+
+/** The agents a write configures, and what the access model says about them (apps/api/src/access/agent-boundary.ts). */
+export interface AgentBoundaryInput {
+  caller: string;
+  targets: string[];
+  /** Targets the caller may edit by relation. */
+  related?: ReadonlySet<string>;
+  /** Targets the person the caller acts for may not edit. */
+  personLacks?: ReadonlySet<string>;
 }
 
 /** The one decision. Pure. The strictest of the operation's decision and the agent boundary. */
@@ -125,7 +135,7 @@ export function decideAgentBoundary(input: {
   projectPolicies: readonly Policy[];
   setPolicies?: readonly Policy[] | null;
   connectorPolicies?: readonly Policy[];
-  boundary: { caller: string; targets: string[] };
+  boundary: AgentBoundaryInput;
 }): KortixRuleDecision | null {
   const boundary = input.boundary;
   if (boundary.targets.length === 0) return null;
@@ -139,13 +149,19 @@ export function decideAgentBoundary(input: {
   let worst: PolicyAction = 'always_run';
   for (const target of new Set(boundary.targets)) {
     const own = target === boundary.caller;
-    const keys = own ? ['@self'] : [`@agents.${target.toLowerCase()}`, '@agents'];
+    // A relation (editor, owner, or editor on every agent; apps/api/src/access/)
+    // allows the write; only a rule naming this agent can tighten it. Without
+    // one, a write to another agent asks unless a rule decides.
+    const related = own || boundary.related?.has(target) === true;
+    const keys = own ? ['@self'] : related ? [`@agents.${target.toLowerCase()}`] : [`@agents.${target.toLowerCase()}`, '@agents'];
     let decided: PolicyAction | undefined;
     for (const [list, prefix] of lists) {
       for (const key of keys) decided ??= boundaryRule(list, `${prefix}${key}`);
       if (decided) break;
     }
-    decided ??= own ? 'always_run' : 'require_approval';
+    decided ??= related ? 'always_run' : 'require_approval';
+    // Delegation: the person the agent acts for may not make this change.
+    if (boundary.personLacks?.has(target) && STRICTNESS[decided] < STRICTNESS.require_approval) decided = 'require_approval';
     if (STRICTNESS[decided] > STRICTNESS[worst]) worst = decided;
   }
   return { action: worst, source: 'boundary' };
@@ -235,6 +251,9 @@ const GOVERNANCE_OPERATIONS: ReadonlySet<string> = new Set([
   'connectors.policy_sets.delete',
   'connectors.sensitive.set',
   'secret_resources.grants.set',
+  // Who has access to what: an agent proposes, a person decides.
+  'relations.grant',
+  'relations.revoke',
 ]);
 
 /** HUMAN_ONLY actions and governance writes: Ask, or Block by a rule, never Allow. */

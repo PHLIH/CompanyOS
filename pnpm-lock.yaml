@@ -270,6 +270,9 @@ importers:
       '@hono/zod-openapi':
         specifier: 1.6.2
         version: 1.6.2(hono@4.13.18)(zod@4.6.7)
+      '@kortix/access':
+        specifier: workspace:*
+        version: link:../../packages/access
       '@kortix/api-contract':
         specifier: workspace:*
         version: link:../../packages/api-contract

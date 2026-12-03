@@ -120,6 +120,13 @@ export function memoryStore(tuples: readonly Tuple[]): TupleStore {
   return { read: async (object, relation) => index.get(`${formatObject(object)}#${relation}`) ?? [] };
 }
 
+/** Every source in one store: the subjects of each are concatenated. */
+export function unionStore(...stores: readonly TupleStore[]): TupleStore {
+  return {
+    read: async (object, relation) => (await Promise.all(stores.map((s) => s.read(object, relation)))).flat(),
+  };
+}
+
 /** Parse `type:id#relation@type:id[#relation]`, the notation of tests and `explain`. */
 export function parseTuple(text: string): Tuple {
   const match = /^([a-z_]+):([^#@]+)#([a-z_]+)@([a-z_]+):([^#@]+)(?:#([a-z_]+))?$/.exec(text.trim());

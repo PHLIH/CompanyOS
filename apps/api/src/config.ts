@@ -1178,6 +1178,13 @@ const envSchema = z.object({
     .optional()
     .default('true')
     .transform((v) => !['0', 'false', 'off'].includes(v.trim().toLowerCase())),
+  // Who decides roles and object grants (iam/authorize.ts steps 7–9):
+  // `legacy` the role tables; `shadow` the role tables, and the access model
+  // (apps/api/src/access/) next to them, logging every difference; `model` the
+  // access model. The rollout of .agents/skills/learnings/work/access-control/.
+  KORTIX_ACCESS_ENGINE: z.enum(['legacy', 'shadow', 'model']).optional().default('shadow'),
+  // A file that collects every shadow difference as one JSON line (tests, local runs).
+  KORTIX_ACCESS_SHADOW_LOG: z.string().optional(),
   // Local-only HTTP capture. The deterministic test profile points this at
   // Supabase Mailpit. Deployed environments leave it unset.
   MAILPIT_API_URL: optStr,
@@ -1952,6 +1959,8 @@ export const config = {
   PUSH_NOTIFICATIONS_ENABLED: env.PUSH_NOTIFICATIONS_ENABLED,
   KORTIX_APPROVAL_RUNS_HELD_CALL: env.KORTIX_APPROVAL_RUNS_HELD_CALL,
   KORTIX_AGENT_RULES: env.KORTIX_AGENT_RULES,
+  KORTIX_ACCESS_ENGINE: env.KORTIX_ACCESS_ENGINE,
+  KORTIX_ACCESS_SHADOW_LOG: env.KORTIX_ACCESS_SHADOW_LOG,
   MAILPIT_API_URL: env.MAILPIT_API_URL,
   MAILTRAP_API_TOKEN: env.MAILTRAP_API_TOKEN,
   MAILTRAP_FROM_EMAIL: env.MAILTRAP_FROM_EMAIL,

@@ -6,6 +6,7 @@ export {
   formatSubject,
   formatTuple,
   memoryStore,
+  unionStore,
   parseTuple,
   type CheckResult,
   type ObjectRef,

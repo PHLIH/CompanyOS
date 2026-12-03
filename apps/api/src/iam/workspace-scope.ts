@@ -95,10 +95,20 @@ export const accountScopedNoJoin = (): SQL => accountScopeSql(unjoined());
 /** Project grants, in a Drizzle query (or DELETE) on `role_assignments` alone. */
 export const projectScopedNoJoin = (): SQL => projectScopeSql(unjoined());
 /**
- * Object grants (`object_type IS NOT NULL`) are always project grants, so a
- * query that filters on an object needs no role join.
+ * The system roles of the access model's relations (`resource-editor`,
+ * `resource-owner`, `workspace-git-admin`): object rows that say who may
+ * change or manage an object, not who may use it. Read by
+ * apps/api/src/access/relations.ts; never an audience grant.
  */
-export const objectGrantScoped = (): SQL => sql`${roleAssignments.scopeType} IN ('project', 'workspace')`;
+export const RELATION_ROLE_KEYS = ['resource-editor', 'resource-owner', 'workspace-git-admin'] as const;
+
+/**
+ * Object grants (`object_type IS NOT NULL`) are always project grants, so a
+ * query that filters on an object needs no role join. An object grant is an
+ * audience: who may use the object. The relation rows above are not.
+ */
+export const objectGrantScoped = (): SQL =>
+  sql`${roleAssignments.scopeType} IN ('project', 'workspace') AND ${roleAssignments.roleId} NOT IN (SELECT r.role_id FROM kortix.roles r WHERE r.account_id IS NULL AND r.key IN ('resource-editor', 'resource-owner', 'workspace-git-admin'))`;
 
 /** A stored action string (`role_permissions.action`, `permissions.action`, `implies`), as the engine compares it. */
 export const storedAction = (action: string): string => toLegacyAction(action);
