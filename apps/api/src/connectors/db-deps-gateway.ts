@@ -56,7 +56,7 @@ import {
 } from './credentials';
 import { recordFinishedComposioAuthorization } from './db-deps-connect';
 import { connectorEgressFetch } from './egress';
-import { kortixAgentServiceForUrl } from './kortix-agent/host';
+import { KORTIX_CALLER_SESSION_HEADER, KORTIX_CALLER_USER_HEADER, kortixAgentServiceForUrl } from './kortix-agent/host';
 import { CredentialNotSharedError } from './gateway';
 import type { ExecutionRecord, GatewayAction, GatewayConnector, GatewayDeps, HeldApprovalVerdict } from './gateway';
 import { HELD_RUN_CEILING_MS, sealHeldInput } from './held-call-store';
@@ -83,6 +83,7 @@ import {
   loadProjectPoliciesFor,
   resolveActiveConnectorConnection,
 } from './db-deps-rows';
+import { accountDataBoundary, dataBoundaryRefusal } from '../accounts/data-boundary';
 
 /**
  * The call path reads connector/project policies and the project's default
@@ -445,6 +446,8 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
     attachmentStore: connectorAttachmentStore,
     // Spec 2026-09-22 §2.5: an agent session calling a same-project Kortix App.
     appAuthorizationFor: (input) => appAuthorizationForConnectorCall(input),
+    connectorDataBoundaryRefusal: async (accountId) =>
+      (await accountDataBoundary(accountId)) ? dataBoundaryRefusal('connectors').error : null,
     loadConnectorBySlug: async (projectId, slug) => {
       if (canonicalConnectorAlias(slug) === COMPUTER_SLUG) {
         await ensureProjectComputer(projectId, principal.userId);
@@ -821,8 +824,23 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
     // shared tunnel RPC core (wire permission → relay → audit).
     executeComputerCall,
     // Every connector request resolves and checks its target, on each
-    // redirect hop too. See egress.ts.
-    fetchImpl: connectorEgressFetch,
+    // redirect hop too. See egress.ts. Kortix's own in-process servers also
+    // learn who calls (kortix-agent/host.ts), set last so no declared header
+    // can name another session or person.
+    fetchImpl: (url, init) =>
+      connectorEgressFetch(
+        url,
+        kortixAgentServiceForUrl(url)
+          ? {
+              ...init,
+              headers: {
+                ...init.headers,
+                [KORTIX_CALLER_SESSION_HEADER]: principal.sessionId ?? '',
+                [KORTIX_CALLER_USER_HEADER]: principal.userId ?? '',
+              },
+            }
+          : init,
+      ),
     markCredentialRejected: async (connectionId, rejected) => {
       await db
         .update(connectorConnections)

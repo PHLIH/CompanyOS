@@ -281,8 +281,11 @@ export const handleApiError = (
     if (!context?.silent) {
       const projectId =
         typeof window === 'undefined' ? null : projectIdFromPathname(window.location.pathname);
+      // `plan_upgrade: false` (a paid plan, or the EU data boundary, which no
+      // plan lifts): a plan would not add a model. Absent: an older API.
+      const planUpgrade = v2Detail?.plan_upgrade !== false;
       const actions = [
-        ...(platformConfig().billingEnabled
+        ...(platformConfig().billingEnabled && planUpgrade
           ? [{
               label: tI18nComplete('noModelUpgradePlan'),
               onClick: () =>

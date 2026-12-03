@@ -21,6 +21,7 @@ mock.module('../../../config', () => ({
 }));
 
 mock.module('./helpers', () => ({
+  webSearchDataBoundaryRefusal: async () => null,
   tryAuthenticate: async () => ({ isKortixUser: true, accountId: 'acct-synthetic' }),
   buildForwardHeaders: () => new Headers(),
   getRequestBody: async () => JSON.stringify({ url: 'https://93.184.216.34/page' }),

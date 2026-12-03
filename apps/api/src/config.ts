@@ -680,6 +680,17 @@ const envSchema = z.object({
   // ── Billing — RevenueCat (optional) ──────────────────────────────────────
   REVENUECAT_WEBHOOK_SECRET: optStr,
 
+  // ── Legal — Documenso (optional): self-serve DPA signing ─────────────────
+  // Workspace settings › Legal offers "Sign the DPA" only when both the API key
+  // and the template are set (apps/api/src/legal/dpa.ts). The key is a
+  // Documenso team API token; the template is the DPA template's envelope id
+  // (`envelope_…`). The webhook secret is the value of the Documenso webhook
+  // that points at /v1/webhooks/documenso; unset, that route answers 404.
+  DOCUMENSO_URL: optUrl('https://app.documenso.com'),
+  DOCUMENSO_API_KEY: optStr,
+  DOCUMENSO_DPA_TEMPLATE_ID: optStr,
+  DOCUMENSO_WEBHOOK_SECRET: optStr,
+
   // ── Daytona — LEGACY fallback provider (removal scheduled; use Platinum) ──
   // Required only if ALLOWED_SANDBOX_PROVIDERS includes daytona.
   // Note: there is intentionally no DAYTONA_SNAPSHOT here. Every sandbox
@@ -731,6 +742,11 @@ const envSchema = z.object({
   // its new Files and sessions in KORTIX_PLATINUM_US_REGION. Off by default;
   // dev sets it (deploy-dev.yml). Inert while KORTIX_PLATINUM_US_REGION is unset.
   KORTIX_PLATINUM_US_REGION_DEFAULT: optBoolFalse,
+  // True once this deployment's API servers, database and file storage all run
+  // inside the EU. Read only by the EU data boundary status
+  // (accounts/data-boundary.ts): false shows "Kortix hosting" as an open part.
+  // Kortix cloud sets it after the Frankfurt move; an EU self-host may set it.
+  KORTIX_HOSTING_IN_EU: optBoolFalse,
   // The fresh-session Git fast path: KORTIX_SESSION_FRESH and the base-tip +
   // scaffold-delta hint (inline or remote bundle). Default ON;
   // `false` restores the pre-2026-08-27 create-time contract. The daemon side
@@ -1690,6 +1706,12 @@ export const config = {
   // ─── RevenueCat (Billing) ─────────────────────────────────────────────────
   REVENUECAT_WEBHOOK_SECRET: env.REVENUECAT_WEBHOOK_SECRET,
 
+  // ─── Legal — Documenso (self-serve DPA signing) ──────────────────────────
+  DOCUMENSO_URL: env.DOCUMENSO_URL,
+  DOCUMENSO_API_KEY: env.DOCUMENSO_API_KEY,
+  DOCUMENSO_DPA_TEMPLATE_ID: env.DOCUMENSO_DPA_TEMPLATE_ID,
+  DOCUMENSO_WEBHOOK_SECRET: env.DOCUMENSO_WEBHOOK_SECRET,
+
   // ─── Daytona (Sandbox provisioning + preview proxy) ───────────────────────
   // No DAYTONA_SNAPSHOT here — see comment in the env schema above. Every
   // sandbox boots from its project-specific snapshot resolved at session
@@ -1705,6 +1727,7 @@ export const config = {
   KORTIX_WORKSPACE_VOLUMES: env.KORTIX_WORKSPACE_VOLUMES,
   KORTIX_CONFIG_VOLUMES: env.KORTIX_CONFIG_VOLUMES,
   KORTIX_PLATINUM_US_REGION_DEFAULT: env.KORTIX_PLATINUM_US_REGION_DEFAULT,
+  KORTIX_HOSTING_IN_EU: env.KORTIX_HOSTING_IN_EU,
   KORTIX_PROJECT_SNAPSHOT_MODE: env.KORTIX_PROJECT_SNAPSHOT_MODE,
   KORTIX_GIT_OBJECT_STORE: env.KORTIX_GIT_OBJECT_STORE,
   KORTIX_PROJECT_SNAPSHOT_S3_BUCKET: env.KORTIX_PROJECT_SNAPSHOT_S3_BUCKET,

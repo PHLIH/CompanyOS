@@ -1985,7 +1985,7 @@
       "off": "已关闭",
       "noMessages": "暂无消息",
       "newAgent": "新建智能体",
-      "newAgentPrompt": "我想要一个新的智能体。先问我它应该负责什么，以及我们如何判断它已完成。然后提出方案，在我同意后，把它作为拥有工作区所有应用（connectors: all）的智能体添加到 kortix.yaml。"
+      "newAgentPrompt": "我想要一个新的智能体。先问我它应该负责什么，以及我们如何判断它已完成。然后提出方案，在我同意后，把它作为拥有工作区所有应用（connectors: all）的智能体添加到 kortix.yaml。请设为 primary: true，使它出现在侧边栏中。"
     }
   },
   "dashboard": {
@@ -2364,7 +2364,7 @@
         "title": "智能体",
         "description": "此智能体可通过 agent 工具交付工作的其他智能体。",
         "all": "此工作区中的所有子代理，包括之后添加的。",
-        "empty": "暂时没有可调用的其他智能体。将某个智能体的“谁可以启动”设为子智能体或全部，它就会出现在这里。"
+        "empty": "此工作区中还没有其他智能体。"
       },
       "commands": {
         "title": "命令",
@@ -2928,7 +2928,7 @@
           "f3": "高级 RBAC + 审计日志",
           "f4": "云端、VPC 或本地部署",
           "f5": "BYOK、ChatGPT 订阅及托管模型管控",
-          "f6": "SLA、DPA 与专属支持"
+          "f6": "SLA 与专属支持"
         }
       },
       "faq": {
@@ -2970,7 +2970,11 @@
         },
         "enterprise": {
           "question": "企业版呢？",
-          "answer": "包含积分版的全部功能，另有 SAML SSO、SCIM 目录同步（Okta、Microsoft Entra、JumpCloud）、高级 RBAC、审计日志、SLA 与 DPA，以及云端 / VPC / 本地部署。批量定价请联系我们。"
+          "answer": "包含积分版的全部功能，另有 SAML SSO、SCIM 目录同步（Okta、Microsoft Entra、JumpCloud）、高级 RBAC、审计日志、SLA，以及云端 / VPC / 本地部署。批量定价请联系我们。"
+        },
+        "dpa": {
+          "question": "我可以签署数据处理协议（DPA）吗？",
+          "answer": "可以，所有套餐都支持，且签署是可选的。所有者或管理员在“设置 → 法律”中签署，并在那里下载已签署的 PDF。如果签署功能尚未开放，请发邮件至 legal@kortix.com。"
         },
         "computer": {
           "question": "云计算机何时消耗积分？",
@@ -11326,7 +11330,6 @@
       "text12cef29dfa4d": "两种接入方式",
       "text12dc6dbd8fc8": "回退到工作区配置的默认代理。",
       "text12e59d221a29": "href 会在整张卡片上渲染拉伸链接，onClick 则渲染拉伸按钮；无论哪种方式，页脚操作都会位于其上方并保持独立可点击。external 会在新标签页中打开。",
-      "text12f67f8539c4": "可用性",
       "text12f89c97fe94": "“计划”页面是一个选择器——每隔几分钟、工作日、每月一次，或在你选择的某个时刻运行。原始 cron 是其背后的高级选项，而不是入门门槛。",
       "text130011756125": "开启",
       "text131829d7a832": "Attributes & Claims 列表及已配置的 claims",
@@ -14749,7 +14752,6 @@
       "text77b330358055": "没有人工确认，就不发布，也不作出声明。",
       "text77d1cb4e55a5": "Cloudflare SaaS SAML 应用配置，包含 Entity ID 和 ACS URL 字段",
       "text77d50891d3e8": "Auth0 SAML2 Web App Settings JSON，其中包含 audience 和 NameID 值",
-      "text77e2bc11f6ab": "必填。这决定其他代理调用它时使用的名称。",
       "text77f3d2bcb376": "enterpriseCtaPrimary",
       "text77fe4eba38d8": "所有仓库",
       "text77ff6343ff46": "访问角色包括 project.trigger.update 权限（默认为经理）的任何人，以及工作区所有者和管理员。触发器自己的代理始终可以。",
@@ -17518,7 +17520,6 @@
       "textc7a1b38bba89": "添加映射失败",
       "textc7a9aa43558f": "尚无模型",
       "textc7affccb91f2": "因此凭据不会出现在记录中。",
-      "textc7bcb471c03d": "在选择器中显示",
       "textc7ce396fcd33": "已排队的提示",
       "textc7d4ebcd952a": "# 谁可以接触 Stripe 密钥？",
       "textc7d9554dd4da": "每次会话启动时注入的平台技能",
@@ -18311,7 +18312,6 @@
       "textdd422a57c3ed": "没有匹配搜索条件的权限。",
       "textdd430cfb3b0a": "推荐码验证失败",
       "textdd465809683b": "正在重启“{value0}”…",
-      "textdd4971af3f91": "关闭后，它不会出现在会话选择器中。其他代理仍可调用它。",
       "textdd61d5ff27c4": "活性",
       "textdd69a8f7d8d9": "包含规则的 Cloudflare Access policy 配置",
       "textdd6abe6fa86c": "为一次性使用而设计",
@@ -20820,8 +20820,6 @@
       "textdae75dce541f": "暂停此工作区中的所有定时任务和 Webhook。",
       "textced57bebd466": "重新开启此工作区的定时任务和 Webhook。",
       "agentsListSubagentsTitle": "子代理",
-      "agentsListSubagentsHint": "其他代理会在会话中调用它们。不会直接与它们开始对话。",
-      "agentsListAlsoSubagent": "也可作为子代理",
       "servedModelTurnRow": "{requested} 失败（{reason}）— 已切换到 {served}。",
       "servedModelTurnRowRepeated": "{requested} 在 {count, number} 个请求中失败（{reason}）— 已切换到 {served}。",
       "servedModelReason": "{reason, select, provider_pool_rate_limited {已达上限} rate_limit_exceeded {请求频率受限} model_busy {繁忙} provider_reauth_required {需要重新连接} authentication_error {登录被拒绝} provider_not_connected {未连接} model_unavailable {不可用} context_length_exceeded {上下文过长} upstream_timeout {超时} upstream_inactivity_timeout {超时} upstream_incomplete_stream {流中断} upstream_stream_error {流中断} other {错误}}",
@@ -21629,7 +21627,11 @@
       "text1bf7b3dade91": "要将 {value0} 设为管理员吗？",
       "textb448661eefae": "此人将可以打开此控制台并管理此服务器。",
       "text87e058c3675b": "此邮箱未经验证。它由账户 {value0}（id {value1}）的 SSO 提供方声明，因此此登录可能属于其他人。只有在你知道谁通过该提供方登录时，才将其设为管理员。",
-      "text7085530253b0": "此邮箱未经验证：此服务器不通过邮件确认注册，因此该地址属于最先注册的人。只有在你知道是谁注册的情况下，才将其设为管理员。"
+      "text7085530253b0": "此邮箱未经验证：此服务器不通过邮件确认注册，因此该地址属于最先注册的人。只有在你知道是谁注册的情况下，才将其设为管理员。",
+      "text56b85b1967c1": "工作区 · 法律",
+      "text0d26fd7a76f6": "dpa 数据处理协议 数据处理附录 data processing addendum gdpr 法律 合同 签署 签名 隐私",
+      "textb63ea0e1cfef": "DPA 规定了 Kortix 为此工作区处理个人数据的条件。签署是可选的。",
+      "text077a293d1263": "空间"
     },
     "publicShareConfirm": {
       "title": "创建公开链接？",
@@ -22248,6 +22250,72 @@
     "failedToast": "无法更新此设置",
     "shareDisclosure": "无论你在这里如何选择，工作区所有者和管理员都可以打开此工作区中的所有会话。"
   },
+  "dataBoundary": {
+    "label": "欧盟数据边界",
+    "description": "将此工作区的数据保留在欧盟内。会把数据发送到欧盟以外的功能将被关闭。",
+    "noPermissionDescription": "将此工作区的数据保留在欧盟内。只有工作区所有者和管理员可以更改此设置。",
+    "enableTitle": "开启欧盟数据边界？",
+    "enableDescription": "此工作区中所有人的 Kortix 模型、Claude 和 ChatGPT 登录、Composio 和 Pipedream 连接器、频道、网页搜索和推送通知都将关闭。模型只能使用你自己的欧盟端点密钥。",
+    "enableConfirm": "开启",
+    "disableTitle": "关闭欧盟数据边界？",
+    "disableDescription": "所有功能恢复可用，此工作区中的新工作可能会把数据发送到欧盟以外。",
+    "disableConfirm": "关闭",
+    "enabledToast": "欧盟数据边界已开启",
+    "disabledToast": "欧盟数据边界已关闭",
+    "failedToast": "无法更改欧盟数据边界",
+    "loadErrorTitle": "无法加载欧盟数据边界",
+    "retry": "重试",
+    "partsTitle": "数据位置",
+    "incomplete": "{count, plural, other {仍有 # 项在欧盟以外。}}",
+    "blockersTitle": "请先移除这些",
+    "states": {
+      "in_eu": "在欧盟内",
+      "blocked": "已关闭",
+      "open": "在欧盟以外"
+    },
+    "parts": {
+      "hosting": {
+        "name": "Kortix 服务器和存储",
+        "in_eu": "在欧盟内运行。",
+        "open": "在此部署中于欧盟以外运行。"
+      },
+      "workspace_config": {
+        "name": "工作区配置",
+        "in_eu": "存储在欧盟内。",
+        "open": "存储在美国的 GitHub 仓库中。"
+      },
+      "sandboxes": {
+        "name": "沙箱和文件",
+        "in_eu": "每个沙箱都在欧盟内运行。",
+        "open": "沙箱可能在美国运行。"
+      },
+      "models": {
+        "name": "AI 模型",
+        "blocked": "只能使用你自己的欧盟端点密钥，例如欧盟区域的 Amazon Bedrock。",
+        "open": "Kortix 模型以及 Claude 和 ChatGPT 登录使用美国的提供商。"
+      },
+      "connectors": {
+        "name": "Composio 和 Pipedream 连接器",
+        "blocked": "Google 连接器仍可使用。",
+        "open": "在美国运行。"
+      },
+      "channels": {
+        "name": "频道",
+        "blocked": "Slack、Microsoft Teams、Telegram、Discord 和电子邮件。",
+        "open": "Slack、Microsoft Teams、Telegram、Discord 和电子邮件在美国运行。"
+      },
+      "web_search": {
+        "name": "网页搜索",
+        "blocked": "智能体无法使用内置的网页搜索和网页读取。",
+        "open": "通过美国的服务运行。"
+      },
+      "push_notifications": {
+        "name": "推送通知",
+        "blocked": "电子邮件和应用内通知仍会送达。",
+        "open": "通过美国的服务发送。"
+      }
+    }
+  },
   "agentPrincipals": {
     "title": "此智能体可以做什么",
     "description": "可以运行此智能体的人，都以这些权限行事。",
@@ -22446,6 +22514,7 @@
     "statusNoTools": "无工具",
     "connectAccount": "连接",
     "notSignedIn": "未登录",
+    "perAgentKeyRings": "每个智能体都有自己的密钥环",
     "credentialRejected": "凭据被拒绝：请替换",
     "deliveryEmailFailed": "{count, plural, other {# 封邮件失败，最近一次在{time}}}",
     "deliveryMessageFailed": "{count, plural, other {# 条消息失败，最近一次在{time}}}",
@@ -25112,13 +25181,10 @@
       "description": "Description",
       "descriptionPlaceholder": "用一句话说明此智能体的工作",
       "descriptionHelp": "用一句话说明此智能体的工作。其他智能体选择子智能体时会读取它。",
-      "descriptionHelpSubagent": "必填。其他智能体会读取它，以决定何时调用此智能体。",
       "builtIn": "Built-in",
       "default": "Default",
       "disabled": "Disabled",
       "kindPrimary": "Agent",
-      "kindSubagent": "Subagent",
-      "kindBoth": "Agent and subagent",
       "instructions": "Instructions",
       "instructionsEdit": "Edit instructions",
       "instructionsWrite": "Write instructions",
@@ -25157,10 +25223,8 @@
       "projectWide": "工作区范围",
       "spaceValue": "频道：{space}",
       "startPrimary": "People start it",
-      "startSubagent": "Agents call it",
       "startBoth": "成员和智能体均可启动",
       "startDisabled": "此智能体已关闭。",
-      "startSubagentBlocked": "子智能体由其他智能体调用，不能直接启动。",
       "defaultAgent": "Default agent",
       "actsAsYou": "以启动会话的成员身份操作",
       "askToEditAgent": "让 My Kortix 编辑",
@@ -25225,9 +25289,6 @@
       "needsSignInShort": "Needs sign-in",
       "availability": "Availability",
       "enabledHelp": "Off stops new sessions of {name}.",
-      "showInPickers": "Show in pickers",
-      "showInPickersHelp": "成员启动会话时可以选择它。",
-      "whoStarts": "谁可以启动",
       "modeDefault": "工作区默认",
       "space": "频道",
       "model": "Model",
@@ -25299,8 +25360,6 @@
       "statusEnabled": "已启用",
       "statusDisabled": "已停用",
       "inPickers": "在选择器中",
-      "pickerShown": "显示",
-      "pickerHidden": "隐藏",
       "startedBy": "启动者",
       "inThePicker": "在选择器中的样子",
       "source": "来源",
@@ -27084,7 +27143,13 @@
     "title": "使用你的 Claude 订阅",
     "description": "Claude 模型通过 Claude Code 在你自己的 Claude Pro 或 Max 方案上运行。只有你的会话使用你的方案。",
     "starting": "正在打开 Claude…",
-    "approveDescription": "使用拥有你方案的 Claude 账户登录，批准请求，并复制 Claude 显示的代码。",
+    "stepApproveTitle": "在 claude.com 上授权",
+    "stepApproveDescription": "使用有 Pro 或 Max 套餐的 Claude 账户登录，然后选择 Authorize。",
+    "stepCopyTitle": "复制 claude.com 显示的代码",
+    "stepCopyDescription": "选择 Authorize 后，claude.com 会显示代码。",
+    "stepPasteTitle": "在此粘贴代码",
+    "stepPasteDescription": "只有粘贴代码后 Claude 才会连接。代码 10 分钟内有效。",
+    "codePlaceholder": "粘贴代码",
     "codeLabel": "来自 claude.com 的代码",
     "connect": "连接 Claude",
     "connecting": "正在连接…",
@@ -27096,6 +27161,46 @@
     "codeError": "无法用该代码连接 Claude。请重新登录并粘贴新代码。",
     "connectClaude": "连接 Claude",
     "reconnectClaude": "重新连接 Claude"
+  },
+  "chatgptDeviceCode": {
+    "title": "请先在 ChatGPT 中允许设备代码",
+    "description": "在开启设备代码登录之前，ChatGPT 会拒绝此代码。请在 ChatGPT 中打开 Settings → Security and login，并开启“Enable device code sign-in for Codex”。只需设置一次。",
+    "openSettings": "打开 ChatGPT 设置"
+  },
+  "accountDpa": {
+    "signedLabel": "数据处理协议",
+    "signedOldLabel": "数据处理协议（旧版本）",
+    "signedDescription": "{name} 于 {date} 代表 {company} 签署。",
+    "awaitingLabel": "等待 Kortix 签署",
+    "awaitingDescription": "{name} 已于 {date} 签署。接下来由 Kortix 签署，之后 PDF 会显示在这里。",
+    "openLabel": "正在签署",
+    "openMineDescription": "你于 {date} 开始签署。",
+    "openOtherDescription": "{name} 于 {date} 开始签署。",
+    "continue": "继续签署",
+    "download": "下载 PDF",
+    "companyLabel": "公司法定名称",
+    "companyDescription": "与公司注册登记的名称一致。",
+    "companyRequired": "请输入公司法定名称。",
+    "nameLabel": "你的全名",
+    "nameDescription": "你使用自己的电子邮箱签署。",
+    "nameRequired": "请输入你的全名。",
+    "redirectNote": "将打开 Documenso 进行签署。完成后会回到这里。",
+    "replaceNote": "这会替换当前未完成的签署请求。",
+    "sign": "签署 DPA",
+    "unavailableTitle": "此处未设置 DPA 签署",
+    "unavailableDescription": "如需已签署的 DPA，请发送邮件至 legal@kortix.com。",
+    "loadError": "无法加载 DPA。",
+    "retry": "重试",
+    "errors": {
+      "dpa_unavailable": "此处未设置 DPA 签署。",
+      "dpa_already_signed": "此工作区已签署当前版本的 DPA。",
+      "dpa_awaiting_countersignature": "你已签署。接下来由 Kortix 签署。",
+      "dpa_in_progress": "另一位管理员刚刚开始签署。",
+      "dpa_start_limit": "今天的签署请求过多。请明天再试。",
+      "documenso_error": "Documenso 没有响应。请一分钟后再试。",
+      "generic": "无法开始签署。请重试。",
+      "download": "无法下载 PDF。请重试。"
+    }
   },
   "contextReset": {
     "pill": "新上下文 · 完整历史已保留",
@@ -27275,6 +27380,7 @@
         "help": "帮助",
         "plan": "套餐",
         "usage": "用量",
+        "legal": "法律",
         "agents": "智能体",
         "connectors": "连接器",
         "skills": "技能",
@@ -28205,5 +28311,16 @@
   "configureComposer": {
     "title": "新对话",
     "description": "先编辑请求，再发送。在你点击发送之前，不会发送或更改任何内容。"
+  },
+  "agentPrimary": {
+    "primaryTitle": "在侧边栏中",
+    "primaryHint": "出现在每个人的侧边栏和输入框中。人们与它们对话。",
+    "primaryTooMany": "侧边栏中有 {count} 个智能体。最多 7 个时效果最好。",
+    "otherTitle": "其他智能体",
+    "otherHint": "不在侧边栏中。它们的工作方式相同：人、触发器、频道和其他智能体都可以启动它们。在输入框中搜索即可启动。",
+    "showInSidebar": "在侧边栏中显示",
+    "showInSidebarHelp": "让它出现在每个人的侧边栏和输入框中。无论是否显示，人、触发器、频道和其他智能体都可以启动它。",
+    "shown": "已显示",
+    "notShown": "未显示"
   }
 }

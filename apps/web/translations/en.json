@@ -1985,7 +1985,7 @@
       "off": "Off",
       "noMessages": "No messages yet",
       "newAgent": "New agent",
-      "newAgentPrompt": "I want a new agent. Ask me what it should own and how we'll know it's done. Then propose it, and when I say yes, add it to kortix.yaml as an agent with every workspace app (connectors: all)."
+      "newAgentPrompt": "I want a new agent. Ask me what it should own and how we'll know it's done. Then propose it, and when I say yes, add it to kortix.yaml as an agent with every workspace app (connectors: all). Set primary: true, so it shows in the sidebar."
     }
   },
   "dashboard": {
@@ -2364,7 +2364,7 @@
         "title": "Agents",
         "description": "Other agents this one can hand work to, with the agent tool.",
         "all": "Every subagent in this workspace, including ones added later.",
-        "empty": "No other agent can be called yet. Set an agent's “Who can start it” to Subagent or All to list it here."
+        "empty": "No other agent in this workspace yet."
       },
       "commands": {
         "title": "Commands",
@@ -2928,7 +2928,7 @@
           "f3": "Advanced RBAC + audit logs",
           "f4": "Cloud, VPC, or on-prem",
           "f5": "BYOK, ChatGPT subscription, and managed model controls",
-          "f6": "SLA, DPA & dedicated support"
+          "f6": "SLA & dedicated support"
         }
       },
       "faq": {
@@ -2970,7 +2970,11 @@
         },
         "enterprise": {
           "question": "What about Enterprise?",
-          "answer": "Everything in Credits plus SAML SSO, SCIM directory sync (Okta, Microsoft Entra, JumpCloud), advanced RBAC, audit logs, an SLA and DPA, and Cloud / VPC / on-prem deployment. Talk to us for volume pricing."
+          "answer": "Everything in Credits plus SAML SSO, SCIM directory sync (Okta, Microsoft Entra, JumpCloud), advanced RBAC, audit logs, an SLA, and Cloud / VPC / on-prem deployment. Talk to us for volume pricing."
+        },
+        "dpa": {
+          "question": "Can I sign a data processing addendum (DPA)?",
+          "answer": "Yes, on every plan, and it is optional. An owner or admin signs it in Settings → Legal and downloads the signed PDF there. Where signing is not set up yet, email legal@kortix.com."
         },
         "computer": {
           "question": "When does a cloud computer use credits?",
@@ -11371,7 +11375,6 @@
       "text12cef29dfa4d": "Two ways in",
       "text12dc6dbd8fc8": "Falls back to the workspace's configured default agent.",
       "text12e59d221a29": "href renders a stretched link across the whole card, onClick a stretched button; either way the footer actions stay independently clickable above it. external opens a new tab.",
-      "text12f67f8539c4": "Availability",
       "text12f89c97fe94": "The Schedules screen is a picker — every few minutes, weekdays, every month, or once at a moment you choose. Raw cron is the escape hatch behind it, not the price of entry.",
       "text130011756125": "On",
       "text131829d7a832": "Attributes & Claims list with the configured claims",
@@ -14794,7 +14797,6 @@
       "text77b330358055": "Nothing published, nothing claimed, without a person.",
       "text77d1cb4e55a5": "Cloudflare SaaS SAML app configuration with Entity ID and ACS URL fields",
       "text77d50891d3e8": "Auth0 SAML2 Web App Settings JSON with the audience and NameID values",
-      "text77e2bc11f6ab": "Required. This is how other agents decide to call it.",
       "text77f3d2bcb376": "enterpriseCtaPrimary",
       "text77fe4eba38d8": "All repositories",
       "text77ff6343ff46": "Anyone whose access role includes the project.trigger.update permission — Manager by default — plus workspace owners and admins. The trigger's own agent always can.",
@@ -17563,7 +17565,6 @@
       "textc7a1b38bba89": "Failed to add mapping",
       "textc7a9aa43558f": "No models yet",
       "textc7affccb91f2": "so a credential cannot end up in the record.",
-      "textc7bcb471c03d": "Show in pickers",
       "textc7ce396fcd33": "Queued prompts",
       "textc7d4ebcd952a": "# who is allowed to touch the Stripe key?",
       "textc7d9554dd4da": "platform skills injected into every session at boot",
@@ -18356,7 +18357,6 @@
       "textdd422a57c3ed": "No capabilities match your search.",
       "textdd430cfb3b0a": "Failed to validate referral code",
       "textdd465809683b": "Restarting \"{value0}\"…",
-      "textdd4971af3f91": "Off keeps it out of the session picker. Other agents can still call it.",
       "textdd61d5ff27c4": "activated",
       "textdd69a8f7d8d9": "Cloudflare Access policy configuration with rules",
       "textdd6abe6fa86c": "Disposable by design",
@@ -20865,8 +20865,6 @@
       "textdae75dce541f": "Pauses every schedule and webhook in this workspace.",
       "textced57bebd466": "Turns this workspace’s schedules and webhooks back on.",
       "agentsListSubagentsTitle": "Subagents",
-      "agentsListSubagentsHint": "Other agents call these during a session. Nobody starts a chat with them.",
-      "agentsListAlsoSubagent": "Also a subagent",
       "servedModelTurnRow": "{requested} failed ({reason}) — switched to {served}.",
       "servedModelTurnRowRepeated": "{requested} failed ({reason}) on {count, number} requests — switched to {served}.",
       "servedModelReason": "{reason, select, provider_pool_rate_limited {limit reached} rate_limit_exceeded {rate limited} model_busy {busy} provider_reauth_required {needs reconnection} authentication_error {sign-in rejected} provider_not_connected {not connected} model_unavailable {unavailable} context_length_exceeded {context too long} upstream_timeout {timed out} upstream_inactivity_timeout {timed out} upstream_incomplete_stream {stream cut off} upstream_stream_error {stream cut off} other {error}}",
@@ -21674,7 +21672,11 @@
       "text1bf7b3dade91": "Make {value0} an admin?",
       "textb448661eefae": "They open this console and manage this server.",
       "text87e058c3675b": "This email is not verified. The SSO provider of the account {value0} (id {value1}) asserted it, so this login may belong to someone else. Make it an admin only if you know who signs in through that provider.",
-      "text7085530253b0": "This email is not verified: this server confirms sign-ups without mail, so whoever signed up first holds the address. Make it an admin only if you know who signed up."
+      "text7085530253b0": "This email is not verified: this server confirms sign-ups without mail, so whoever signed up first holds the address. Make it an admin only if you know who signed up.",
+      "text56b85b1967c1": "Workspace · Legal",
+      "text0d26fd7a76f6": "dpa data processing addendum agreement gdpr legal contract sign signature privacy",
+      "textb63ea0e1cfef": "The DPA sets the terms under which Kortix processes personal data for this workspace. Signing it is optional.",
+      "text077a293d1263": "Spaces"
     },
     "publicShareConfirm": {
       "title": "Create a public link?",
@@ -22293,6 +22295,72 @@
     "failedToast": "Could not update this setting",
     "shareDisclosure": "Workspace owners and admins can open every session in this workspace, whatever you choose here."
   },
+  "dataBoundary": {
+    "label": "EU data boundary",
+    "description": "Keeps this workspace's data in the EU. Features that send data outside the EU are turned off.",
+    "noPermissionDescription": "Keeps this workspace's data in the EU. Only workspace owners and admins can change this.",
+    "enableTitle": "Turn on the EU data boundary?",
+    "enableDescription": "Kortix models, Claude and ChatGPT logins, Composio and Pipedream connectors, channels, web search, and push notifications turn off for everyone in this workspace. Models work only with your own keys for an EU endpoint.",
+    "enableConfirm": "Turn on",
+    "disableTitle": "Turn off the EU data boundary?",
+    "disableDescription": "Every feature works again, and new work in this workspace can send data outside the EU.",
+    "disableConfirm": "Turn off",
+    "enabledToast": "EU data boundary on",
+    "disabledToast": "EU data boundary off",
+    "failedToast": "Could not change the EU data boundary",
+    "loadErrorTitle": "Could not load the EU data boundary",
+    "retry": "Try again",
+    "partsTitle": "Data locations",
+    "incomplete": "{count, plural, one {# part is} other {# parts are}} still outside the EU.",
+    "blockersTitle": "Remove these first",
+    "states": {
+      "in_eu": "In the EU",
+      "blocked": "Turned off",
+      "open": "Outside the EU"
+    },
+    "parts": {
+      "hosting": {
+        "name": "Kortix servers and storage",
+        "in_eu": "Run in the EU.",
+        "open": "Run outside the EU on this deployment."
+      },
+      "workspace_config": {
+        "name": "Workspace config",
+        "in_eu": "Stored in the EU.",
+        "open": "Stored in a GitHub repository in the United States."
+      },
+      "sandboxes": {
+        "name": "Sandboxes and files",
+        "in_eu": "Every sandbox runs in the EU.",
+        "open": "Sandboxes can run in the United States."
+      },
+      "models": {
+        "name": "AI models",
+        "blocked": "Only your own keys for an EU endpoint work, such as Amazon Bedrock in an EU region.",
+        "open": "Kortix models and Claude and ChatGPT logins use providers in the United States."
+      },
+      "connectors": {
+        "name": "Composio and Pipedream connectors",
+        "blocked": "Google connectors still work.",
+        "open": "Run in the United States."
+      },
+      "channels": {
+        "name": "Channels",
+        "blocked": "Slack, Microsoft Teams, Telegram, Discord, and email.",
+        "open": "Slack, Microsoft Teams, Telegram, Discord, and email run in the United States."
+      },
+      "web_search": {
+        "name": "Web search",
+        "blocked": "Agents cannot use the built-in web search or page reader.",
+        "open": "Runs through services in the United States."
+      },
+      "push_notifications": {
+        "name": "Push notifications",
+        "blocked": "Email and in-app notifications still arrive.",
+        "open": "Sent through services in the United States."
+      }
+    }
+  },
   "agentPrincipals": {
     "title": "What this agent can do",
     "description": "Three layers decide it. The agent gets only what all three allow, and people who run it act with the result.",
@@ -22446,6 +22514,7 @@
     "statusNoTools": "No tools",
     "connectAccount": "Connect",
     "notSignedIn": "Not signed in",
+    "perAgentKeyRings": "Each agent keeps its own key ring",
     "credentialRejected": "Credential rejected: replace it",
     "deliveryEmailFailed": "{count, plural, one {An email failed {time}} other {# emails failed, the last {time}}}",
     "deliveryMessageFailed": "{count, plural, one {A message failed {time}} other {# messages failed, the last {time}}}",
@@ -25112,13 +25181,10 @@
       "description": "Description",
       "descriptionPlaceholder": "What this agent does, in one line",
       "descriptionHelp": "One line on what this agent does. Other agents read it when they pick a subagent.",
-      "descriptionHelpSubagent": "Required. Other agents read it to decide when to call this one.",
       "builtIn": "Built-in",
       "default": "Default",
       "disabled": "Disabled",
       "kindPrimary": "Agent",
-      "kindSubagent": "Subagent",
-      "kindBoth": "Agent and subagent",
       "instructions": "Instructions",
       "instructionsEdit": "Edit instructions",
       "instructionsWrite": "Write instructions",
@@ -25157,10 +25223,8 @@
       "projectWide": "Workspace-wide",
       "spaceValue": "Channel: {space}",
       "startPrimary": "People start it",
-      "startSubagent": "Agents call it",
       "startBoth": "People and agents can start it",
       "startDisabled": "This agent is off.",
-      "startSubagentBlocked": "Subagents are called by other agents, not started directly.",
       "defaultAgent": "Default agent",
       "actsAsYou": "Acts as the person who starts the session",
       "askToEditAgent": "Ask My Kortix to edit",
@@ -25226,9 +25290,6 @@
       "needsSignInShort": "Needs sign-in",
       "availability": "Availability",
       "enabledHelp": "Off stops new sessions of {name}.",
-      "showInPickers": "Show in pickers",
-      "showInPickersHelp": "People pick it when they start a session.",
-      "whoStarts": "Who can start it",
       "modeDefault": "Workspace default",
       "space": "Channel",
       "model": "Model",
@@ -25300,8 +25361,6 @@
       "statusEnabled": "Enabled",
       "statusDisabled": "Disabled",
       "inPickers": "In pickers",
-      "pickerShown": "Shown",
-      "pickerHidden": "Hidden",
       "startedBy": "Started by",
       "inThePicker": "In the picker",
       "source": "Source",
@@ -27084,7 +27143,13 @@
     "title": "Use your Claude subscription",
     "description": "Claude models run through Claude Code on your own Claude Pro or Max plan. Only your sessions use your plan.",
     "starting": "Opening Claude…",
-    "approveDescription": "Sign in with the Claude account that has your plan, approve the request, and copy the code Claude shows you.",
+    "stepApproveTitle": "Approve on claude.com",
+    "stepApproveDescription": "Sign in with the Claude account that has your Pro or Max plan, then select Authorize.",
+    "stepCopyTitle": "Copy the code claude.com shows",
+    "stepCopyDescription": "claude.com shows the code after you select Authorize.",
+    "stepPasteTitle": "Paste the code here",
+    "stepPasteDescription": "Claude connects only after you paste the code. The code works for 10 minutes.",
+    "codePlaceholder": "Paste the code",
     "codeLabel": "Code from claude.com",
     "connect": "Connect Claude",
     "connecting": "Connecting…",
@@ -27096,6 +27161,46 @@
     "codeError": "Could not connect Claude with that code. Sign in again and paste the new code.",
     "connectClaude": "Connect Claude",
     "reconnectClaude": "Reconnect Claude"
+  },
+  "chatgptDeviceCode": {
+    "title": "First, allow device codes in ChatGPT",
+    "description": "ChatGPT refuses this code until device code sign-in is on. In ChatGPT, open Settings → Security and login and turn on “Enable device code sign-in for Codex”. You do this once.",
+    "openSettings": "Open ChatGPT settings"
+  },
+  "accountDpa": {
+    "signedLabel": "Data processing addendum",
+    "signedOldLabel": "Data processing addendum, earlier version",
+    "signedDescription": "Signed on {date} by {name} for {company}.",
+    "awaitingLabel": "Waiting for Kortix",
+    "awaitingDescription": "{name} signed on {date}. Kortix signs next, then the PDF is here.",
+    "openLabel": "Signing in progress",
+    "openMineDescription": "You started signing on {date}.",
+    "openOtherDescription": "{name} started signing on {date}.",
+    "continue": "Continue signing",
+    "download": "Download PDF",
+    "companyLabel": "Company legal name",
+    "companyDescription": "As it appears in your company register.",
+    "companyRequired": "Enter the company’s legal name.",
+    "nameLabel": "Your full name",
+    "nameDescription": "You sign with your own email address.",
+    "nameRequired": "Enter your full name.",
+    "redirectNote": "Opens Documenso to sign. You come back here when you are done.",
+    "replaceNote": "This replaces the open signing request.",
+    "sign": "Sign the DPA",
+    "unavailableTitle": "DPA signing is not set up here",
+    "unavailableDescription": "Email legal@kortix.com for a signed DPA.",
+    "loadError": "Could not load the DPA.",
+    "retry": "Try again",
+    "errors": {
+      "dpa_unavailable": "DPA signing is not set up here.",
+      "dpa_already_signed": "This workspace already signed the current DPA.",
+      "dpa_awaiting_countersignature": "You already signed. Kortix signs next.",
+      "dpa_in_progress": "Another admin started signing just now.",
+      "dpa_start_limit": "Too many signing requests today. Try again tomorrow.",
+      "documenso_error": "Documenso did not answer. Try again in a minute.",
+      "generic": "Could not start signing. Try again.",
+      "download": "Could not download the PDF. Try again."
+    }
   },
   "contextReset": {
     "pill": "Fresh context · full history kept",
@@ -27275,6 +27380,7 @@
         "help": "Help",
         "plan": "Plan",
         "usage": "Usage",
+        "legal": "Legal",
         "agents": "Agents",
         "connectors": "Connectors",
         "skills": "Skills",
@@ -28205,5 +28311,16 @@
   "configureComposer": {
     "title": "New chat",
     "description": "Edit the request, then send it. Nothing is sent or changed until you press Send."
+  },
+  "agentPrimary": {
+    "primaryTitle": "In the sidebar",
+    "primaryHint": "Shown in everyone’s sidebar and composer. People talk to these.",
+    "primaryTooMany": "{count} agents in the sidebar. It works best with 7 or fewer.",
+    "otherTitle": "Other agents",
+    "otherHint": "Not in the sidebar. They work the same way: people, triggers, channels and other agents start them. Search the composer to start one.",
+    "showInSidebar": "Show in sidebar",
+    "showInSidebarHelp": "Puts it in everyone’s sidebar and composer. People, triggers, channels and other agents can start it either way.",
+    "shown": "Shown",
+    "notShown": "Not shown"
   }
 }

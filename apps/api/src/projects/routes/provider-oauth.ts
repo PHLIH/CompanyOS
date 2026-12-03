@@ -45,6 +45,7 @@ import { readJsonObject } from '../../shared/http-body';
 import { rethrowDatabaseError } from '../../shared/database-errors';
 import { capturePersonEvent } from './product-events';
 import { workspaceIdParam } from '../../shared/route-params';
+import { accountDataBoundary, dataBoundaryRefusal } from '../../accounts/data-boundary';
 
 // ─── Provider OAuth device flow (poll-based) ───────────────────────────────
 //
@@ -145,6 +146,14 @@ function authExpiresInMs(authJson: string): number | null {
   return null;
 }
 
+/**
+ * ChatGPT and OpenCode serve from the United States: the 403 body when the
+ * account keeps its data in the EU (accounts/data-boundary.ts), else null.
+ */
+async function loginDataBoundaryRefusal(accountId: string) {
+  return (await accountDataBoundary(accountId)) ? dataBoundaryRefusal('subscription_login') : null;
+}
+
 export function registerProviderOauthRoutes(): void {
   // ─── POST /v1/projects/:projectId/oauth/:provider/start ────────────────────
   // Kick the device flow in a detached background task; return the challenge.
@@ -179,6 +188,8 @@ export function registerProviderOauthRoutes(): void {
     if (!cfg) {
       return c.json({ error: `OAuth device flow is not available for "${provider}"` }, 400);
     }
+    const boundaryRefusal = await loginDataBoundaryRefusal(loaded.row.accountId);
+    if (boundaryRefusal) return c.json(boundaryRefusal, 403);
 
     const parsed = await parseOAuthStartRequest(c, body, cfg, loaded, projectId);
     if ('response' in parsed) return parsed.response;
@@ -261,7 +272,7 @@ export function registerProviderOauthRoutes(): void {
         },
       responses: {
           200: json(z.any(), 'Poll result'),
-          ...errors(400, 401, 404),
+          ...errors(400, 401, 403, 404),
       },
     }),
     async (c) => {
@@ -275,6 +286,8 @@ export function registerProviderOauthRoutes(): void {
     if (!flowId) return c.json({ error: 'flow_id is required' }, 400);
     const cfg = oauthProvider(provider);
     if (!cfg) return c.json({ error: `OAuth device flow is not available for "${provider}"` }, 400);
+    const boundaryRefusal = await loginDataBoundaryRefusal(loaded.row.accountId);
+    if (boundaryRefusal) return c.json(boundaryRefusal, 403);
 
     // Decrypt the opaque flow handle. The key is project-scoped, so a handle from
     // another project — or a tampered one — simply won't decrypt → expired.

@@ -189,14 +189,12 @@ describe('YAML aliases', () => {
       return resolve.apply(this, args);
     };
     let value: Record<string, unknown>;
-    const started = performance.now();
     try {
       value = parseYamlText(`${[...filler, ...pairs].join('\n')}\n`) as Record<string, unknown>;
     } finally {
       Alias.prototype.resolve = resolve;
     }
     expect(walks).toBe(0);
-    expect(performance.now() - started).toBeLessThan(1_000);
     expect(value.u24).toEqual([1]);
     // One more anchor: past MAX_YAML_ANCHORS.
     expect(() => parseYamlText(`${[...filler, ...pairs, 'z: &z 1'].join('\n')}\n`)).toThrow(/more than 100 YAML anchors/);

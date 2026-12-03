@@ -213,7 +213,7 @@ environments: { ops: { image: python:3.12-slim, network: { allow: [pypi.org] }, 
 agents:
   kortix:
     description: Front-door agent.
-    mode: primary                         # primary | subagent | all
+    primary: true                         # shown up front (sidebar); leave it out otherwise
     prompt_file: agents/kortix.md         # or prompt: "…"
     permission: { bash: { "git push --force *": ask, "*": allow } }
     tools: "*"                            # "*" is every name; `all` is the same
@@ -225,7 +225,6 @@ agents:
     secrets: [ORDERS_API_KEY]
     kortix_permissions: [workspace.read, workspace.gitops.read, workspace.gitops.push]
   researcher:
-    mode: subagent
     prompt: Research the question. Cite every source.
     tools: [read, grep, web_search, scrape_webpage]
     skills: [kortix-system, triage]
@@ -241,7 +240,16 @@ triggers:
   skill, `kortix-system` included. `skills` and `extensions` also take
   `{ exclude: [names] }`: every one but those.
 - A grant is `all`, `none` or a list of registered names. `subagents` names
-  declared agents with `mode: subagent` or `all`.
+  other declared, enabled agents.
+- An agent shows up front (the sidebar and the composer's agent list) only
+  with `primary: true`. Add it only when people will talk to that agent
+  directly; leave it out otherwise. Every agent can be started by people,
+  triggers, channels, Apps and other agents. Keep 7 or fewer primary
+  (`kortix validate` warns past that). `mode` and `hidden` are deprecated:
+  `kortix validate --fix` rewrites them.
+- Before you add an agent: a better way to do a job is a skill; the same job
+  on a schedule is a trigger on an existing agent. Only work that needs its
+  own connectors, secrets, model or permissions is a new agent.
 - `tools`: set it on every agent: `all`, `none`, a list, or `{ exclude:
   [names] }`. Omitted, the agent gets every tool and `kortix validate` warns.
   A `tools:` registry entry with a Kortix tool's name replaces that tool.

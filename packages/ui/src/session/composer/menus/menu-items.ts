@@ -209,15 +209,9 @@ export function buildMentionSections({
   const cap = (limit: number) => (scope ? SCOPED_LIMIT : limit);
   const scopedHeading = (id: MentionCategoryId, fallback: string) => (scope ? label(id) : fallback);
 
-  // Deliberately no `hidden` / `mode` filter here — this mirrors
-  // session-chat-input.tsx:665 (`agents.filter((a) => (a.name || '')
-  // .toLowerCase().includes(q))`, nothing else). `primaryAgents`
-  // (session-chat-input.tsx:312-314, `!a.hidden && a.mode !== 'subagent'`)
-  // exists in the same component but feeds Tab-cycling and the toolbar's
-  // `AgentSelector` only — never the `@` menu. So hidden agents and
-  // subagents ARE listed here today, which is plausibly how you delegate to
-  // a subagent by name. Changing that is a product decision for Jay, not
-  // something to fold into this refactor — see the pinning test below.
+  // No `primary` filter here: the `@` menu lists every agent by name, the way
+  // you hand work to any agent. Only the toolbar's `AgentSelector` leads with
+  // the primary agents.
   const agentRows: MenuRow[] = [];
   for (const a of wants('agents') ? agents : []) {
     const name = a.name || '';

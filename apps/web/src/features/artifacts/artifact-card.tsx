@@ -40,7 +40,7 @@ import {
 import Link from 'next/link';
 import { memo, useEffect, useRef, useState } from 'react';
 
-import { AppPreview, appCan } from '@kortix/ui/apps';
+import { AppPreview, appCan, pruneFrames } from '@kortix/ui/apps';
 import { ArtifactFrame, artifactFrameKey } from '@kortix/ui/artifacts';
 
 import { useLocale, useTranslations } from '@/i18n/use-translations';
@@ -310,6 +310,7 @@ export const ArtifactCard = memo(function ArtifactCard({
         isPending={mutations.remove.isPending}
         onConfirm={async () => {
           await mutations.remove.mutateAsync(artifact.artifact_id);
+          pruneFrames(new Set(), (key) => key.startsWith(`artifact:${artifact.artifact_id}:`), true);
           setRemoving(false);
           successToast(t('removed'));
         }}

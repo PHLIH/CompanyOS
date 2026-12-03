@@ -115,6 +115,10 @@ export function useComposerDictation({
         } else if (code === 'dictation_unavailable') {
           errorToast(t('unavailable'));
           void info.refetch();
+        } else if (code === 'data_boundary') {
+          // The EU data boundary turned on after the mic showed: the server's sentence says why.
+          errorToast(error instanceof Error ? error.message : t('unavailable'));
+          void info.refetch();
         } else if (status === 429 || code === 'dictation_busy') {
           errorToast(t('busy'), { actions: retry });
         } else {

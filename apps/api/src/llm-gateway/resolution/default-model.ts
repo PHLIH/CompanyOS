@@ -1,5 +1,5 @@
 import { type AuthedPrincipal, GatewayResolutionError } from '@kortix/llm-gateway';
-import { connectedByokPickerModels } from '../models/picker-catalog';
+import { connectedByokPickerModels, providerFlagshipWhere } from '../models/picker-catalog';
 import { DEFAULT_AGENT_SENTINEL } from '../../projects/agents';
 import {
   type AccountModelDefaults,
@@ -18,9 +18,12 @@ import { resolveCandidates } from './resolve-candidates';
 import { checkClaudeAgentRef, isClaudeAgentModelRef } from './claude-agent';
 import { CLAUDE_AGENT_DEFAULT_MODEL, CLAUDE_AGENT_PROVIDER_ID } from '@kortix/api-contract/claude-agent';
 import { hasClaudeCredential } from '../../claude-subscription/accounts';
-import { defaultableGatewayKeyNames } from '../credentials/gateway-keys';
+import { defaultableGatewayKeyNames, firstGatewayKeyValue } from '../credentials/gateway-keys';
+import { dataBoundaryAllowsModel, isEuNativeBedrockId } from '../data-boundary';
+import { BEDROCK_PROVIDER_ID, BEDROCK_REGION_NAME } from '../../secrets/llm-credential-names';
 import { getProjectGatewayResolution } from '../../repositories/project-model-access';
 import { modelAccessAllows } from '../model-access';
+import { accountDataBoundary } from '../../accounts/data-boundary-core';
 import { runtimeModelCatalog } from '../models/runtime-catalog';
 
 // Resolves the account/agent/project-configured default model for a gateway
@@ -117,13 +120,27 @@ async function connectedByokFallback(
   try {
     // A provider whose every key the provider refused is no default: a
     // session on it could only fail on the provider's 401.
-    const connected = await defaultableGatewayKeyNames({
+    const keyScope = {
       accountId: member?.accountId ?? '', projectId,
       // No member: no named key is reachable, as before.
       userId: member?.userId, grantUserId: member?.grantUserId ?? null,
       legacyPersonalUserId: principalUserId ?? null,
-    });
-    return connectedByokPickerModels(connected)[0]?.id ?? null;
+    };
+    const models = connectedByokPickerModels(await defaultableGatewayKeyNames(keyScope));
+    // EU data boundary: only the account's own Bedrock key serves a model, and
+    // the newest flagship is often a `global.` profile the gateway refuses.
+    // The default is the newest `eu.` (or bare) Bedrock model the gateway
+    // serves on the key's region (llm-gateway/data-boundary.ts).
+    if (member?.accountId && (await accountDataBoundary(member.accountId))) {
+      if (!models.some((model) => model.provider === BEDROCK_PROVIDER_ID)) return null;
+      const region = await firstGatewayKeyValue({ ...keyScope, providerId: BEDROCK_PROVIDER_ID, name: BEDROCK_REGION_NAME }).catch(() => null);
+      const flagship = providerFlagshipWhere(
+        BEDROCK_PROVIDER_ID,
+        (modelId) => isEuNativeBedrockId(modelId) && dataBoundaryAllowsModel(`${BEDROCK_PROVIDER_ID}/${modelId}`, region),
+      );
+      return flagship ? `${BEDROCK_PROVIDER_ID}/${flagship}` : null;
+    }
+    return models[0]?.id ?? null;
   } catch {
     return null; // never let a secrets-read hiccup break default resolution
   }
@@ -265,13 +282,16 @@ export async function isModelServableForAccount(params: {
   restingIsServable?: boolean;
 }): Promise<boolean> {
   if (params.model === 'auto' || params.model === 'kortix/auto') return false;
+  // The EU data boundary is the account's, read here rather than trusted from
+  // the caller: the probe answers for the principal the gateway will build.
+  const boundary = await accountDataBoundary(params.accountId);
   // A Claude subscription model runs through Claude Code on a Claude account:
   // a known id is usable for every account and tier unless the project's model
   // access turned it off; an unknown one never. Whether a Claude account is
   // usable is checked when a turn starts (and again by the gateway).
   const claudeAgent = checkClaudeAgentRef(params.model);
   if (claudeAgent.kind !== 'none') {
-    if (claudeAgent.kind !== 'valid') return false;
+    if (claudeAgent.kind !== 'valid' || boundary) return false;
     const resolution = await getProjectGatewayResolution(params.projectId).catch(() => null);
     if (!modelAccessAllows(resolution?.access ?? { disabledProviders: [], disabledModels: [] }, claudeAgent.ref)) return false;
     // A fallback moves back only once a Claude account has room again.
@@ -290,7 +310,8 @@ export async function isModelServableForAccount(params: {
         userId: params.userId,
         accountId: params.accountId,
         projectId: params.projectId,
-        freeModelsOnly: params.freeModelsOnly,
+        freeModelsOnly: params.freeModelsOnly || boundary !== null,
+        dataBoundary: boundary,
         ...(params.sessionId ? { sessionId: params.sessionId } : {}),
         ...(params.personalUserId !== undefined ? { personalUserId: params.personalUserId } : {}),
       },

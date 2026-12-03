@@ -12,7 +12,7 @@ defaults keep today's behavior, so a valid file stays valid.
 
 | Key | Holds |
 | --- | --- |
-| `default_agent` | The agent that runs when nothing names one, and the agent My Kortix starts when it names none. A declared, enabled agent that is not `mode: subagent`, or `mykortix` when My Kortix is on. Omitted: My Kortix when it is on. |
+| `default_agent` | The agent that runs when nothing names one, and the agent My Kortix starts when it names none. A declared, enabled agent, or `mykortix` when My Kortix is on. Omitted: My Kortix when it is on. |
 | `project` | `name`, `description`: shown in the dashboard. |
 | `imports` | Repository paths of more YAML files or folders (below). |
 | `env` | `required` and `optional` secret names. Values live in Kortix, never here. |
@@ -35,11 +35,11 @@ defaults keep today's behavior, so a valid file stays valid.
 | Key | Value |
 | --- | --- |
 | `description` | What the agent does. The caller of `agent` reads it. |
-| `mode` | `primary`, `subagent` or `all`. A subagent target needs `subagent` or `all`. |
+| `primary` | `true`: the agent shows up front (the sidebar and the composer's agent list). Add it only for agents people talk to directly. It restricts nothing: every agent can be started by people, triggers, channels, Apps and other agents. |
 | `prompt` / `prompt_file` | The system prompt inline, or a repository `.md` path. Not both. |
 | `model`, `variant` | Model id and reasoning tier. Omitted: the workspace default. |
 | `temperature`, `top_p`, `steps` | Sampling, and the most model steps in one turn. |
-| `hidden` | `true` hides the agent from pickers. (`color` and `options` validate; pi ignores them.) |
+| `mode`, `hidden` | Deprecated. `mode: primary` reads as `primary: true`; `mode: all`, `mode: subagent` and `hidden` change nothing. `kortix validate --fix` rewrites them. (`color` and `options` validate; pi ignores them.) |
 | `permission` | Tool rules (`../pi.md` → Permissions): `allow`, `ask` or `deny`; `"*"` and `all` also mean `allow`. Omitted: `allow`. No `skill` or `task` key. |
 | `enabled` | `false`: no session can start with this agent. Default `true`. |
 | `codemode` | `on` (default), `only`, `off`. |

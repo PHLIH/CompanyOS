@@ -14,11 +14,11 @@ import { and, eq, sql } from 'drizzle-orm';
 import { connectionCredentials, connectorConnections } from '@kortix/db';
 import { decryptProjectSecret, encryptProjectSecret } from '../../projects/surface';
 import { db } from '../../shared/db';
+import { isUuid } from '../../shared/validate';
 import { ConnectionRevokedError } from '../credentials';
 import type { KortixAgentService } from './host';
 
 const PREFIX = 'ka1';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface AccountState<D = Record<string, unknown>> {
   projectId: string;
@@ -42,7 +42,7 @@ export function encodeAccountState(state: AccountState): string {
 export function decodeAccountState(token: string, service: KortixAgentService): AccountState {
   const [prefix, projectId, ...rest] = token.split('.');
   const sealed = rest.join('.');
-  if (prefix !== PREFIX || !projectId || !UUID.test(projectId) || !sealed) throw new InvalidAccountToken('not a Kortix agent account credential');
+  if (prefix !== PREFIX || !projectId || !isUuid(projectId) || !sealed) throw new InvalidAccountToken('not a Kortix agent account credential');
   let parsed: Omit<AccountState, 'projectId'>;
   try {
     parsed = JSON.parse(decryptProjectSecret(projectId, sealed));
@@ -50,7 +50,7 @@ export function decodeAccountState(token: string, service: KortixAgentService): 
     throw new InvalidAccountToken('the account credential could not be read');
   }
   if (parsed.service !== service) throw new InvalidAccountToken(`this credential belongs to the ${parsed.service} connector`);
-  if (!UUID.test(parsed.connectorId ?? '') || !UUID.test(parsed.connectionId ?? '')) throw new InvalidAccountToken('the account credential names no account');
+  if (!isUuid(parsed.connectorId ?? '') || !isUuid(parsed.connectionId ?? '')) throw new InvalidAccountToken('the account credential names no account');
   return { projectId, ...parsed, data: parsed.data ?? {} };
 }
 

@@ -1,6 +1,6 @@
 ---
 name: compliance
-description: "Customer-facing compliance duties that code runs: the subprocessor list and its automatic 30-day DPA notice, Terms of Service changes, customer logo use (publicity), and the audit evidence it leaves. Load WHENEVER you add, remove or change a subprocessor (a new model provider, host, email or analytics vendor), route customer data to a new third party, touch apps/web/.../legal/subprocessors, packages/shared/src/subprocessors.ts or apps/api/src/billing/services/subprocessor-notices.ts, the Terms of Service text or packages/shared/src/terms.ts, or need proof for an auditor that customers were notified. Load too for staff access to a customer account: act-as impersonation, 'Open as admin', and its audit trail; and for a penetration test report: the status of each finding and the risks Kortix accepts. Load too for the 90-day deletion of a terminated account's data (the retention backstop, kortix.retention_erasures, RETENTION_ERASURE_MODE) and its monthly evidence. Load too for the Google OAuth verification of the Kortix Google connectors: a Google scope change, the privacy policy's Google user data section, the demo video, the yearly CASA security assessment."
+description: "Customer-facing compliance duties that code runs: the subprocessor list and its automatic 30-day DPA notice, Terms of Service changes, customer logo use (publicity), and the audit evidence it leaves. Load WHENEVER you add, remove or change a subprocessor (a new model provider, host, email or analytics vendor), route customer data to a new third party, touch apps/web/.../legal/subprocessors, packages/shared/src/subprocessors.ts or apps/api/src/billing/services/subprocessor-notices.ts, the Terms of Service text or packages/shared/src/terms.ts, or need proof for an auditor that customers were notified. Load too for staff access to a customer account: act-as impersonation, 'Open as admin', and its audit trail; and for a penetration test report: the status of each finding and the risks Kortix accepts. Load too for the 90-day deletion of a terminated account's data (the retention backstop, kortix.retention_erasures, RETENTION_ERASURE_MODE) and its monthly evidence. Load too for the Google OAuth verification of the Kortix Google connectors: a Google scope change, the privacy policy's Google user data section, the demo video, the yearly CASA security assessment. Load too for self-serve DPA signing through Documenso: Workspace settings › Legal, apps/api/src/legal/, kortix.dpa_agreements, the DOCUMENSO_* keys, the Documenso template, tokens and webhooks."
 ---
 
 # Compliance
@@ -96,6 +96,90 @@ give every account.
 
 `apps/api/src/__tests__/integration-subprocessor-notices.test.ts`:
 `pnpm test -- --db-only integration-subprocessor-notices`.
+
+## Self-serve DPA signing (Documenso)
+
+Every plan may sign the DPA. Terms section 8 already binds every customer to
+the current DPA; signing gives the customer a signed copy for its records. It
+is optional.
+
+An owner or admin opens Workspace settings › Legal
+(`/workspaces/<id>/admin/legal`, old links `?accountTab=legal`), types the
+company's legal name and their own name, and signs on Documenso. Documenso
+returns the signer to the pane, which then offers the signed PDF. Self-host
+does not show the pane.
+
+- Code: `apps/api/src/legal/` (`documenso.ts` client, `dpa.ts` rules,
+  `routes.ts`), the pane `apps/web/src/features/accounts/settings/legal-tab.tsx`,
+  the SDK `getAccountDpa`, `startAccountDpaSigning`, `downloadAccountDpa`.
+- Routes: `GET /v1/workspaces/:id/dpa` (`account.read`),
+  `POST /v1/workspaces/:id/dpa/sign` and
+  `GET /v1/workspaces/:id/dpa/:agreementId/document` (`account.write`),
+  `POST /v1/webhooks/documenso` (`X-Documenso-Secret`).
+- Only the person signs. Staff act-as (`IMPERSONATION_FORBIDDEN_ROUTES`) and a
+  connected app's delegated token (`DELEGATED_WRITE_DENIED`, plus a handler
+  refusal) cannot start signing; a connected app cannot download the PDF
+  either. Both can read the state. Flow `WS-AUTH-17`.
+- A start makes one Documenso document from the template (`envelope/use`):
+  the member is the customer signer, the company field is prefilled,
+  distribution is `NONE` (Documenso sends no email), and the redirect is the
+  pane. One open document per account; a new start with other names replaces
+  it. 10 starts per account per 24 hours.
+- The state is read back from Documenso on every pane load and on each
+  webhook. The webhook body is never trusted, and an envelope without the
+  `kortix-dpa:` external id is ignored. A lost webhook only delays the update.
+- A new template id is a new DPA version: the pane offers signing again and
+  keeps the PDF of the old one.
+
+Documenso is a subprocessor (`SUBPROCESSORS_OPTIONAL`, `addedOn`
+2026-12-02, effective 2027-01-08). Until that date prod answers
+`available: false` whatever keys are set (`documensoOnHold` in `dpa.ts`).
+Before the date: sign Documenso's DPA for the `kortix` team (step 1 of "Add a
+subprocessor").
+
+### Turn signing on in an environment
+
+1. Documenso team `kortix` › Templates: upload the current DPA PDF with
+   Kortix's signature already on it. Add one recipient, role Signer, named
+   `Customer`. Give it a Text field labelled `Company legal name` and a
+   Signature field. The API fills only that recipient's company field. A
+   second signer recipient for Kortix makes each document wait for Kortix's
+   signature; the pane then shows "Waiting for Kortix".
+2. Team settings › API tokens: one token per environment (dev, staging, prod).
+3. Team settings › Webhooks: URL `https://<api-host>/v1/webhooks/documenso`
+   (`dev-api.kortix.com`, `staging-api.kortix.com`, `api.kortix.com`), events
+   `DOCUMENT_SIGNED`, `DOCUMENT_COMPLETED`, `DOCUMENT_REJECTED`,
+   `DOCUMENT_CANCELLED`, and a random secret of at least 32 characters
+   (`openssl rand -hex 24`). One webhook per environment.
+4. Put `DOCUMENSO_API_KEY`, `DOCUMENSO_DPA_TEMPLATE_ID` (the template's
+   `envelope_…` id) and `DOCUMENSO_WEBHOOK_SECRET` into the environment's
+   Secrets Manager blob `kortix-<env>-env`, and the same values into
+   `apps/api/.env.<env>` with `dotenvx set` (the **dotenvx-secrets** skill:
+   region per blob, parity check). `DOCUMENSO_URL` defaults to
+   `https://app.documenso.com`; set it only for a self-hosted Documenso.
+5. Deploy the API: ECS reads the blob when a task starts.
+6. Check: `GET /v1/workspaces/<id>/dpa` answers `available: true`. Sign once
+   in a test workspace and download the PDF.
+
+Without the keys the pane says signing is not set up and names
+legal@kortix.com; the webhook answers `404`.
+
+### Evidence
+
+```sql
+select account_id, status, company_name, customer_signed_at, completed_at, template_id
+from kortix.dpa_agreements
+where status = 'signed'
+order by completed_at desc;
+```
+
+Each change leaves an audit event in the customer's log: `legal.dpa.started`
+(the member), `legal.dpa.signed`, `legal.dpa.declined`, `legal.dpa.cancelled`
+(the system, from Documenso's state).
+
+Tests: `pnpm test -- --db-only integration-dpa`, `pnpm test -- --id DPA-1`,
+`pnpm test -- --id WS-AUTH-17`,
+`pnpm --filter kortix-api test src/__tests__/unit-dpa-subprocessor-hold.test.ts`.
 
 ## Change the Terms of Service
 

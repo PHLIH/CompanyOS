@@ -1985,7 +1985,7 @@
       "off": "Искључено",
       "noMessages": "Још нема порука",
       "newAgent": "Нови агент",
-      "newAgentPrompt": "Желим новог агента. Питај ме за шта треба да буде задужен и како ћемо знати да је готов. Затим га предложи, а кад кажем да, додај га у kortix.yaml као агента са свим апликацијама радног простора (connectors: all)."
+      "newAgentPrompt": "Желим новог агента. Питај ме за шта треба да буде задужен и како ћемо знати да је готов. Затим га предложи, а кад кажем да, додај га у kortix.yaml као агента са свим апликацијама радног простора (connectors: all). Подеси primary: true, да се појави у бочној траци."
     }
   },
   "dashboard": {
@@ -2364,7 +2364,7 @@
         "title": "Агенти",
         "description": "Други агенти којима овај може да преда посао алатом agent.",
         "all": "Сваки подагент у овом радном простору, укључујући оне додате касније.",
-        "empty": "Још ниједан други агент не може да се позове. Поставите „Ко може да га покрене“ неког агента на Подагент или Сви да би се појавио овде."
+        "empty": "У овом радном простору још нема другог агента."
       },
       "commands": {
         "title": "Команде",
@@ -2928,7 +2928,7 @@
           "f3": "Напредни RBAC + евиденције ревизије",
           "f4": "Cloud, VPC или on-prem",
           "f5": "BYOK, ChatGPT претплата и контроле управљаних модела",
-          "f6": "SLA, DPA и посвећена подршка"
+          "f6": "SLA и посвећена подршка"
         }
       },
       "faq": {
@@ -2970,7 +2970,11 @@
         },
         "enterprise": {
           "question": "Шта је са Enterprise-ом?",
-          "answer": "Све из плана Кредити плус SAML SSO, SCIM синхронизација директоријума (Okta, Microsoft Entra, JumpCloud), напредни RBAC, евиденције ревизије, SLA и DPA, и Cloud / VPC / on-prem окружење. Обратите нам се за цене по количини."
+          "answer": "Све из плана Кредити плус SAML SSO, SCIM синхронизација директоријума (Okta, Microsoft Entra, JumpCloud), напредни RBAC, евиденције ревизије, SLA, и Cloud / VPC / on-prem окружење. Обратите нам се за цене по количини."
+        },
+        "dpa": {
+          "question": "Могу ли да потпишем уговор о обради података (DPA)?",
+          "answer": "Да, у сваком плану, и није обавезно. Власник или администратор га потписује у Подешавања → Правно и тамо преузима потписан PDF. Ако потписивање још није доступно, пишите на legal@kortix.com."
         },
         "computer": {
           "question": "Када рачунар у облаку троши кредите?",
@@ -11326,7 +11330,6 @@
       "text12cef29dfa4d": "Два начина приступа",
       "text12dc6dbd8fc8": "Користи подразумеваног агента конфигурисаног за радни простор.",
       "text12e59d221a29": "href приказује развучени линк преко целе картице, а onClick развучено дугме; у оба случаја радње у подножју остају независно кликабилне изнад њега. external отвара нову картицу.",
-      "text12f67f8539c4": "Доступност",
       "text12f89c97fe94": "Екран Распореди је бирач — сваких неколико минута, радним данима, сваког месеца или једном у тренутку који изаберете. Сирови cron је скривена напредна опција, а не услов за почетак.",
       "text130011756125": "Укључено",
       "text131829d7a832": "Листа Attributes & Claims са подешеним claim-овима",
@@ -14749,7 +14752,6 @@
       "text77b330358055": "Ништа није објављено нити потврђено без особе.",
       "text77d1cb4e55a5": "Cloudflare SaaS SAML конфигурација апликације са пољима Entity ID и ACS URL",
       "text77d50891d3e8": "Settings JSON Auth0 SAML2 Web App-а са audience и NameID вредностима",
-      "text77e2bc11f6ab": "Обавезно. Тако други агенти одлучују како да га позову.",
       "text77f3d2bcb376": "enterpriseCtaPrimary",
       "text77fe4eba38d8": "Сви репозиторијуми",
       "text77ff6343ff46": "Свако чија улога приступа укључује дозволу project.trigger.update — подразумевано Manager — плус власници и администратори радног простора. Сопствени агент окидача увек може.",
@@ -17518,7 +17520,6 @@
       "textc7a1b38bba89": "Неуспешно додавање мапирања",
       "textc7a9aa43558f": "Још нема модела",
       "textc7affccb91f2": "како акредитив не би завршио у запису.",
-      "textc7bcb471c03d": "Прикажи у изборницима",
       "textc7ce396fcd33": "Поруке у реду чекања",
       "textc7d4ebcd952a": "# ко сме да приступи Stripe кључу?",
       "textc7d9554dd4da": "платформских вештина убризганих у сваку сесију при покретању",
@@ -18311,7 +18312,6 @@
       "textdd422a57c3ed": "Ниједна могућност не одговара претрази.",
       "textdd430cfb3b0a": "Провера кода препоруке није успела",
       "textdd465809683b": "Поновно покретање „{value0}“…",
-      "textdd4971af3f91": "Искључено га уклања из изборника сесија. Други агенти и даље могу да га позову.",
       "textdd61d5ff27c4": "активиран",
       "textdd69a8f7d8d9": "Конфигурација Cloudflare Access политике са правилима",
       "textdd6abe6fa86c": "Намерно потрошна",
@@ -20820,8 +20820,6 @@
       "textdae75dce541f": "Паузира све распореде и webhook-ове у овом радном простору.",
       "textced57bebd466": "Поново укључује распореде и webhook-ове овог радног простора.",
       "agentsListSubagentsTitle": "Подагенти",
-      "agentsListSubagentsHint": "Други агенти их позивају током сесије. Нико не започиње ћаскање са њима.",
-      "agentsListAlsoSubagent": "Такође подагент",
       "servedModelTurnRow": "{requested} није успео ({reason}) — пребачено на {served}.",
       "servedModelTurnRowRepeated": "{requested} није успео ({reason}) у {count, number} захтева — пребачено на {served}.",
       "servedModelReason": "{reason, select, provider_pool_rate_limited {достигнуто ограничење} rate_limit_exceeded {ограничење брзине} model_busy {заузет} provider_reauth_required {потребно поновно повезивање} authentication_error {пријава одбијена} provider_not_connected {није повезан} model_unavailable {недоступан} context_length_exceeded {контекст је предугачак} upstream_timeout {истекло време} upstream_inactivity_timeout {истекло време} upstream_incomplete_stream {стрим прекинут} upstream_stream_error {стрим прекинут} other {грешка}}",
@@ -21629,7 +21627,11 @@
       "text1bf7b3dade91": "Учинити {value0} администратором?",
       "textb448661eefae": "Моћи ће да отвара ову конзолу и управља овим сервером.",
       "text87e058c3675b": "Овај имејл није потврђен. Навео га је SSO провајдер налога {value0} (id {value1}), па ова пријава може припадати неком другом. Учините је администратором само ако знате ко се пријављује преко тог провајдера.",
-      "text7085530253b0": "Овај имејл није потврђен: овај сервер потврђује регистрације без имејла, па адреса припада ономе ко се први регистровао. Учините га администратором само ако знате ко се регистровао."
+      "text7085530253b0": "Овај имејл није потврђен: овај сервер потврђује регистрације без имејла, па адреса припада ономе ко се први регистровао. Учините га администратором само ако знате ко се регистровао.",
+      "text56b85b1967c1": "Радни простор · Правне информације",
+      "text0d26fd7a76f6": "dpa уговор о обради података обрађивач data processing addendum gdpr правно уговор потпис потписати приватност",
+      "textb63ea0e1cfef": "DPA утврђује услове под којима Kortix обрађује податке о личности за овај радни простор. Потписивање није обавезно.",
+      "text077a293d1263": "Простори"
     },
     "publicShareConfirm": {
       "title": "Направити јавни линк?",
@@ -22248,6 +22250,72 @@
     "failedToast": "Подешавање није могло да се ажурира",
     "shareDisclosure": "Власници и администратори радног простора могу да отворе сваку сесију у овом радном простору, без обзира на избор овде."
   },
+  "dataBoundary": {
+    "label": "Граница података ЕУ",
+    "description": "Држи податке овог workspace-а у ЕУ. Функције које шаљу податке ван ЕУ су искључене.",
+    "noPermissionDescription": "Држи податке овог workspace-а у ЕУ. Само власници и админи workspace-а могу то да промене.",
+    "enableTitle": "Укључити границу података ЕУ?",
+    "enableDescription": "Kortix модели, Claude и ChatGPT пријаве, Composio и Pipedream конектори, канали, претрага веба и push обавештења се искључују за све у овом workspace-у. Модели раде само са вашим кључевима за ЕУ endpoint.",
+    "enableConfirm": "Укључи",
+    "disableTitle": "Искључити границу података ЕУ?",
+    "disableDescription": "Све функције поново раде, а нови рад у овом workspace-у може да шаље податке ван ЕУ.",
+    "disableConfirm": "Искључи",
+    "enabledToast": "Граница података ЕУ је укључена",
+    "disabledToast": "Граница података ЕУ је искључена",
+    "failedToast": "Граница података ЕУ није могла да се промени",
+    "loadErrorTitle": "Граница података ЕУ није могла да се учита",
+    "retry": "Покушај поново",
+    "partsTitle": "Локације података",
+    "incomplete": "{count, plural, one {# део је још} few {# дела су још} other {# делова је још}} ван ЕУ.",
+    "blockersTitle": "Прво уклоните ово",
+    "states": {
+      "in_eu": "У ЕУ",
+      "blocked": "Искључено",
+      "open": "Ван ЕУ"
+    },
+    "parts": {
+      "hosting": {
+        "name": "Kortix сервери и складиште",
+        "in_eu": "Раде у ЕУ.",
+        "open": "На овој инсталацији раде ван ЕУ."
+      },
+      "workspace_config": {
+        "name": "Конфигурација workspace-а",
+        "in_eu": "Чува се у ЕУ.",
+        "open": "Чува се у GitHub репозиторијуму у САД."
+      },
+      "sandboxes": {
+        "name": "Sandbox-ови и фајлови",
+        "in_eu": "Сваки sandbox ради у ЕУ.",
+        "open": "Sandbox-ови могу да раде у САД."
+      },
+      "models": {
+        "name": "AI модели",
+        "blocked": "Раде само ваши кључеви за ЕУ endpoint, нпр. Amazon Bedrock у ЕУ региону.",
+        "open": "Kortix модели и Claude и ChatGPT пријаве користе провајдере у САД."
+      },
+      "connectors": {
+        "name": "Composio и Pipedream конектори",
+        "blocked": "Google конектори и даље раде.",
+        "open": "Раде у САД."
+      },
+      "channels": {
+        "name": "Канали",
+        "blocked": "Slack, Microsoft Teams, Telegram, Discord и имејл.",
+        "open": "Slack, Microsoft Teams, Telegram, Discord и имејл раде у САД."
+      },
+      "web_search": {
+        "name": "Претрага веба",
+        "blocked": "Агенти не могу да користе уграђену претрагу веба и читач страница.",
+        "open": "Ради преко сервиса у САД."
+      },
+      "push_notifications": {
+        "name": "Push обавештења",
+        "blocked": "Имејл и обавештења у апликацији и даље стижу.",
+        "open": "Шаљу се преко сервиса у САД."
+      }
+    }
+  },
   "agentPrincipals": {
     "title": "Шта овај агент може да ради",
     "description": "Људи који смеју да покрећу овог агента делују са овим дозволама.",
@@ -22446,6 +22514,7 @@
     "statusNoTools": "Nema alata",
     "connectAccount": "Poveži",
     "notSignedIn": "Nije prijavljeno",
+    "perAgentKeyRings": "Svaki agent ima sopstveni privezak ključeva",
     "credentialRejected": "Akreditiv je odbijen: zamenite ga",
     "deliveryEmailFailed": "{count, plural, one {# имејл није успео, последњи {time}} few {# имејла нису успела, последњи {time}} other {# имејлова није успело, последњи {time}}}",
     "deliveryMessageFailed": "{count, plural, one {# порука није успела, последња {time}} few {# поруке нису успеле, последња {time}} other {# порука није успело, последња {time}}}",
@@ -25112,13 +25181,10 @@
       "description": "Description",
       "descriptionPlaceholder": "Шта овај агент ради, у једном реду",
       "descriptionHelp": "Један ред о томе шта агент ради. Други агенти га читају при избору подагента.",
-      "descriptionHelpSubagent": "Обавезно. Други агенти читају ово да одлуче када да позову овог агента.",
       "builtIn": "Built-in",
       "default": "Default",
       "disabled": "Disabled",
       "kindPrimary": "Agent",
-      "kindSubagent": "Subagent",
-      "kindBoth": "Agent and subagent",
       "instructions": "Instructions",
       "instructionsEdit": "Edit instructions",
       "instructionsWrite": "Write instructions",
@@ -25157,10 +25223,8 @@
       "projectWide": "У целом радном простору",
       "spaceValue": "Канал: {space}",
       "startPrimary": "People start it",
-      "startSubagent": "Agents call it",
       "startBoth": "Људи и агенти могу да га покрену",
       "startDisabled": "Овај агент је искључен.",
-      "startSubagentBlocked": "Подагенте позивају други агенти, не покрећу се директно.",
       "defaultAgent": "Default agent",
       "actsAsYou": "Делује као особа која покреће сесију",
       "askToEditAgent": "Замоли My Kortix да измени",
@@ -25225,9 +25289,6 @@
       "needsSignInShort": "Needs sign-in",
       "availability": "Availability",
       "enabledHelp": "Off stops new sessions of {name}.",
-      "showInPickers": "Show in pickers",
-      "showInPickersHelp": "Људи га бирају при покретању сесије.",
-      "whoStarts": "Ко може да га покрене",
       "modeDefault": "Подразумевано за радни простор",
       "space": "Канал",
       "model": "Model",
@@ -25299,8 +25360,6 @@
       "statusEnabled": "Укључен",
       "statusDisabled": "Искључен",
       "inPickers": "У изборницима",
-      "pickerShown": "Приказан",
-      "pickerHidden": "Скривен",
       "startedBy": "Покреће",
       "inThePicker": "У изборнику",
       "source": "Извор",
@@ -27084,7 +27143,13 @@
     "title": "Koristi svoju Claude pretplatu",
     "description": "Claude modeli rade kroz Claude Code na tvom Claude Pro ili Max planu. Samo tvoje sesije koriste tvoj plan.",
     "starting": "Otvaramo Claude…",
-    "approveDescription": "Prijavi se Claude nalogom koji ima tvoj plan, odobri zahtev i kopiraj kod koji ti Claude prikaže.",
+    "stepApproveTitle": "Odobri na claude.com",
+    "stepApproveDescription": "Prijavi se Claude nalogom koji ima tvoj Pro ili Max plan, pa izaberi Authorize.",
+    "stepCopyTitle": "Kopiraj kod koji prikazuje claude.com",
+    "stepCopyDescription": "claude.com prikazuje kod kada izabereš Authorize.",
+    "stepPasteTitle": "Nalepi kod ovde",
+    "stepPasteDescription": "Claude se povezuje tek kada nalepiš kod. Kod važi 10 minuta.",
+    "codePlaceholder": "Nalepi kod",
     "codeLabel": "Kod sa claude.com",
     "connect": "Poveži Claude",
     "connecting": "Povezivanje…",
@@ -27096,6 +27161,46 @@
     "codeError": "Nije moguće povezati Claude tim kodom. Prijavi se ponovo i nalepi novi kod.",
     "connectClaude": "Poveži Claude",
     "reconnectClaude": "Ponovo poveži Claude"
+  },
+  "chatgptDeviceCode": {
+    "title": "Прво дозволите кодове уређаја у ChatGPT-у",
+    "description": "ChatGPT одбија овај кôд док пријава кодом уређаја није укључена. У ChatGPT-у отворите Settings → Security and login и укључите „Enable device code sign-in for Codex“. То се ради само једном.",
+    "openSettings": "Отвори ChatGPT подешавања"
+  },
+  "accountDpa": {
+    "signedLabel": "Уговор о обради података",
+    "signedOldLabel": "Уговор о обради података, ранија верзија",
+    "signedDescription": "Потписао/ла {name} {date} у име {company}.",
+    "awaitingLabel": "Чека се Kortix",
+    "awaitingDescription": "{name} је потписао/ла {date}. Kortix потписује следећи, а затим је PDF овде.",
+    "openLabel": "Потписивање је у току",
+    "openMineDescription": "Започели сте потписивање {date}.",
+    "openOtherDescription": "{name} је започео/ла потписивање {date}.",
+    "continue": "Наставите потписивање",
+    "download": "Преузмите PDF",
+    "companyLabel": "Пословно име компаније",
+    "companyDescription": "Како је уписано у регистар привредних субјеката.",
+    "companyRequired": "Унесите пословно име компаније.",
+    "nameLabel": "Ваше пуно име",
+    "nameDescription": "Потписујете својом имејл адресом.",
+    "nameRequired": "Унесите своје пуно име.",
+    "redirectNote": "Отвара Documenso за потписивање. Када завршите, враћате се овде.",
+    "replaceNote": "Ово замењује отворени захтев за потпис.",
+    "sign": "Потпишите DPA",
+    "unavailableTitle": "Потписивање DPA овде није подешено",
+    "unavailableDescription": "Пишите на legal@kortix.com за потписан DPA.",
+    "loadError": "DPA није могуће учитати.",
+    "retry": "Покушајте поново",
+    "errors": {
+      "dpa_unavailable": "Потписивање DPA овде није подешено.",
+      "dpa_already_signed": "Овај радни простор је већ потписао важећи DPA.",
+      "dpa_awaiting_countersignature": "Већ сте потписали. Kortix потписује следећи.",
+      "dpa_in_progress": "Други администратор је управо започео потписивање.",
+      "dpa_start_limit": "Превише захтева за потпис данас. Покушајте сутра.",
+      "documenso_error": "Documenso не одговара. Покушајте поново за минут.",
+      "generic": "Потписивање није могуће започети. Покушајте поново.",
+      "download": "PDF није могуће преузети. Покушајте поново."
+    }
   },
   "contextReset": {
     "pill": "Нови контекст · цела историја сачувана",
@@ -27275,6 +27380,7 @@
         "help": "Помоћ",
         "plan": "План",
         "usage": "Потрошња",
+        "legal": "Правно",
         "agents": "Агенти",
         "connectors": "Конектори",
         "skills": "Вештине",
@@ -28205,5 +28311,16 @@
   "configureComposer": {
     "title": "Ново ћаскање",
     "description": "Измените захтев, па га пошаљите. Ништа се не шаље нити мења док не притиснете Пошаљи."
+  },
+  "agentPrimary": {
+    "primaryTitle": "У бочној траци",
+    "primaryHint": "У бочној траци и пољу за унос код свих. Људи разговарају са њима.",
+    "primaryTooMany": "{count} агената у бочној траци. Најбоље ради са 7 или мање.",
+    "otherTitle": "Остали агенти",
+    "otherHint": "Нису у бочној траци. Раде на исти начин: људи, окидачи, канали и други агенти их покрећу. Претражи поље за унос да покренеш једног.",
+    "showInSidebar": "Прикажи у бочној траци",
+    "showInSidebarHelp": "Ставља га у бочну траку и поље за унос код свих. Људи, окидачи, канали и други агенти могу да га покрену у сваком случају.",
+    "shown": "Приказан",
+    "notShown": "Није приказан"
   }
 }

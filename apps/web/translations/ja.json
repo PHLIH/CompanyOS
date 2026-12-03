@@ -1985,7 +1985,7 @@
       "off": "オフ",
       "noMessages": "まだメッセージはありません",
       "newAgent": "新しいエージェント",
-      "newAgentPrompt": "新しいエージェントがほしいです。何を担当させるか、どうなれば完了と判断するかを私に聞いてください。それから提案し、私が承認したら、ワークスペースのすべてのアプリ（connectors: all）を持つエージェントとして kortix.yaml に追加してください。"
+      "newAgentPrompt": "新しいエージェントがほしいです。何を担当させるか、どうなれば完了と判断するかを私に聞いてください。それから提案し、私が承認したら、ワークスペースのすべてのアプリ（connectors: all）を持つエージェントとして kortix.yaml に追加してください。サイドバーに表示されるよう、primary: true にしてください。"
     }
   },
   "dashboard": {
@@ -2364,7 +2364,7 @@
         "title": "エージェント",
         "description": "このエージェントが agent ツールで作業を任せられる他のエージェント。",
         "all": "このワークスペースのすべてのサブエージェント（後から追加されるものを含む）。",
-        "empty": "まだ呼び出せるエージェントはありません。エージェントの「起動できる人」をサブエージェントまたはすべてにすると、ここに表示されます。"
+        "empty": "このワークスペースには、まだ他のエージェントがありません。"
       },
       "commands": {
         "title": "コマンド",
@@ -2928,7 +2928,7 @@
           "f3": "高度な RBAC + 監査ログ",
           "f4": "クラウド、VPC、またはオンプレミス",
           "f5": "BYOK、ChatGPT サブスクリプション、マネージドモデルの制御",
-          "f6": "SLA、DPA、専任サポート"
+          "f6": "SLA、専任サポート"
         }
       },
       "faq": {
@@ -2970,7 +2970,11 @@
         },
         "enterprise": {
           "question": "エンタープライズについては？",
-          "answer": "クレジットのすべてに加えて、SAML SSO、SCIM ディレクトリ同期（Okta、Microsoft Entra、JumpCloud）、高度な RBAC、監査ログ、SLA と DPA、クラウド / VPC / オンプレミスのデプロイが含まれます。ボリューム料金はお問い合わせください。"
+          "answer": "クレジットのすべてに加えて、SAML SSO、SCIM ディレクトリ同期（Okta、Microsoft Entra、JumpCloud）、高度な RBAC、監査ログ、SLA、クラウド / VPC / オンプレミスのデプロイが含まれます。ボリューム料金はお問い合わせください。"
+        },
+        "dpa": {
+          "question": "データ処理契約（DPA）に署名できますか？",
+          "answer": "はい。すべてのプランで署名でき、署名は任意です。オーナーまたは管理者が「設定 → 法務」で署名し、署名済みの PDF もそこでダウンロードできます。署名がまだ利用できない場合は legal@kortix.com までご連絡ください。"
         },
         "computer": {
           "question": "クラウドコンピューターはいつクレジットを消費しますか？",
@@ -11326,7 +11330,6 @@
       "text12cef29dfa4d": "2つの入口",
       "text12dc6dbd8fc8": "ワークスペースに設定されたデフォルトエージェントにフォールバックします。",
       "text12e59d221a29": "href はカード全体に引き伸ばされたリンクを、onClick は引き伸ばされたボタンを表示します。どちらの場合も、フッターのアクションはその上で独立してクリックできます。external は新しいタブで開きます。",
-      "text12f67f8539c4": "利用可能性",
       "text12f89c97fe94": "Schedules画面は選択式です。数分ごと、平日、毎月、または指定した時刻に1回実行できます。raw cronはその裏にある拡張手段であり、利用の条件ではありません。",
       "text130011756125": "オン",
       "text131829d7a832": "設定済みクレームが表示されたAttributes & Claimsリスト",
@@ -14749,7 +14752,6 @@
       "text77b330358055": "人の承認なしに、公開もしない、主張もしない。",
       "text77d1cb4e55a5": "Entity ID と ACS URL フィールドを含む Cloudflare SaaS SAML アプリ設定",
       "text77d50891d3e8": "audienceとNameIDの値があるAuth0 SAML2 Web App Settings JSON",
-      "text77e2bc11f6ab": "必須。これは他のエージェントが呼び出す際に使用する名前です。",
       "text77f3d2bcb376": "enterpriseCtaPrimary",
       "text77fe4eba38d8": "すべてのリポジトリ",
       "text77ff6343ff46": "アクセスロールに project.trigger.update 権限が含まれるすべてのユーザー (デフォルトではマネージャー)、およびワークスペース所有者と管理者。トリガー自身のエージェントはいつでも可能です。",
@@ -17518,7 +17520,6 @@
       "textc7a1b38bba89": "マッピングの追加に失敗しました",
       "textc7a9aa43558f": "モデルはまだありません",
       "textc7affccb91f2": "そのため、認証情報が記録に残ることはありません。",
-      "textc7bcb471c03d": "選択画面に表示",
       "textc7ce396fcd33": "キュー内のプロンプト",
       "textc7d4ebcd952a": "# Stripe キーを扱えるのは誰？",
       "textc7d9554dd4da": "起動時にすべてのセッションへ注入されるplatform skill",
@@ -18311,7 +18312,6 @@
       "textdd422a57c3ed": "検索に一致する権限はありません。",
       "textdd430cfb3b0a": "紹介コードを検証できませんでした",
       "textdd465809683b": "「{value0}」を再起動中…",
-      "textdd4971af3f91": "オフにするとセッション選択画面から除外されます。他のエージェントからは引き続き呼び出せます。",
       "textdd61d5ff27c4": "アクティブ化された",
       "textdd69a8f7d8d9": "ルール付きの Cloudflare Access ポリシー設定",
       "textdd6abe6fa86c": "使い捨てを前提に設計",
@@ -20820,8 +20820,6 @@
       "textdae75dce541f": "このワークスペースのすべてのスケジュールと Webhook を一時停止します。",
       "textced57bebd466": "このワークスペースのスケジュールと Webhook を再開します。",
       "agentsListSubagentsTitle": "サブエージェント",
-      "agentsListSubagentsHint": "セッション中に他のエージェントが呼び出します。直接チャットを開始することはありません。",
-      "agentsListAlsoSubagent": "サブエージェントとしても使用",
       "servedModelTurnRow": "{requested} が失敗しました（{reason}）— {served} に切り替えました。",
       "servedModelTurnRowRepeated": "{requested} が {count, number} 件のリクエストで失敗しました（{reason}）— {served} に切り替えました。",
       "servedModelReason": "{reason, select, provider_pool_rate_limited {上限に到達} rate_limit_exceeded {レート制限} model_busy {混雑中} provider_reauth_required {再接続が必要} authentication_error {サインインが拒否されました} provider_not_connected {未接続} model_unavailable {利用不可} context_length_exceeded {コンテキストが長すぎます} upstream_timeout {タイムアウト} upstream_inactivity_timeout {タイムアウト} upstream_incomplete_stream {ストリームが途切れました} upstream_stream_error {ストリームが途切れました} other {エラー}}",
@@ -21629,7 +21627,11 @@
       "text1bf7b3dade91": "{value0} を管理者にしますか？",
       "textb448661eefae": "このコンソールを開き、このサーバーを管理できるようになります。",
       "text87e058c3675b": "このメールアドレスは確認されていません。アカウント {value0}（ID {value1}）の SSO プロバイダーが申告したものなので、このログインは別の人のものかもしれません。そのプロバイダーで誰がサインインするか分かっている場合にだけ管理者にしてください。",
-      "text7085530253b0": "このメールアドレスは確認されていません。このサーバーはメールなしで登録を確認するため、最初に登録した人がこのアドレスを持っています。誰が登録したか分かっている場合にだけ管理者にしてください。"
+      "text7085530253b0": "このメールアドレスは確認されていません。このサーバーはメールなしで登録を確認するため、最初に登録した人がこのアドレスを持っています。誰が登録したか分かっている場合にだけ管理者にしてください。",
+      "text56b85b1967c1": "ワークスペース · 法務",
+      "text0d26fd7a76f6": "dpa データ処理契約 データ処理補遺 data processing addendum gdpr 法務 契約 署名 サイン プライバシー",
+      "textb63ea0e1cfef": "DPA は、Kortix がこのワークスペースのために個人データを処理する条件を定めます。署名は任意です。",
+      "text077a293d1263": "スペース"
     },
     "publicShareConfirm": {
       "title": "公開リンクを作成しますか？",
@@ -22248,6 +22250,72 @@
     "failedToast": "この設定を更新できませんでした",
     "shareDisclosure": "ここでの選択にかかわらず、ワークスペースのオーナーと管理者はこのワークスペースのすべてのセッションを開けます。"
   },
+  "dataBoundary": {
+    "label": "EUデータ境界",
+    "description": "このワークスペースのデータをEU内に保ちます。EU外にデータを送る機能はオフになります。",
+    "noPermissionDescription": "このワークスペースのデータをEU内に保ちます。変更できるのはワークスペースのオーナーと管理者だけです。",
+    "enableTitle": "EUデータ境界をオンにしますか？",
+    "enableDescription": "Kortixモデル、ClaudeとChatGPTのログイン、ComposioとPipedreamのコネクタ、チャンネル、ウェブ検索、プッシュ通知が、このワークスペースの全員に対してオフになります。モデルはEUのエンドポイント用の自分のキーでのみ使えます。",
+    "enableConfirm": "オンにする",
+    "disableTitle": "EUデータ境界をオフにしますか？",
+    "disableDescription": "すべての機能が再び使えるようになり、このワークスペースの新しい作業がEU外にデータを送る可能性があります。",
+    "disableConfirm": "オフにする",
+    "enabledToast": "EUデータ境界をオンにしました",
+    "disabledToast": "EUデータ境界をオフにしました",
+    "failedToast": "EUデータ境界を変更できませんでした",
+    "loadErrorTitle": "EUデータ境界を読み込めませんでした",
+    "retry": "再試行",
+    "partsTitle": "データの保存場所",
+    "incomplete": "{count, plural, other {# 件の項目がまだEU外にあります。}}",
+    "blockersTitle": "先に削除するもの",
+    "states": {
+      "in_eu": "EU内",
+      "blocked": "オフ",
+      "open": "EU外"
+    },
+    "parts": {
+      "hosting": {
+        "name": "Kortixのサーバーとストレージ",
+        "in_eu": "EU内で稼働しています。",
+        "open": "このデプロイではEU外で稼働しています。"
+      },
+      "workspace_config": {
+        "name": "ワークスペースの設定",
+        "in_eu": "EU内に保存されています。",
+        "open": "米国のGitHubリポジトリに保存されています。"
+      },
+      "sandboxes": {
+        "name": "サンドボックスとファイル",
+        "in_eu": "すべてのサンドボックスがEU内で稼働します。",
+        "open": "サンドボックスは米国で稼働することがあります。"
+      },
+      "models": {
+        "name": "AIモデル",
+        "blocked": "EUのエンドポイント用の自分のキーだけが使えます（EUリージョンのAmazon Bedrockなど）。",
+        "open": "KortixモデルとClaude・ChatGPTのログインは米国のプロバイダーを使います。"
+      },
+      "connectors": {
+        "name": "ComposioとPipedreamのコネクタ",
+        "blocked": "Googleコネクタは引き続き使えます。",
+        "open": "米国で稼働します。"
+      },
+      "channels": {
+        "name": "チャンネル",
+        "blocked": "Slack、Microsoft Teams、Telegram、Discord、メール。",
+        "open": "Slack、Microsoft Teams、Telegram、Discord、メールは米国で稼働します。"
+      },
+      "web_search": {
+        "name": "ウェブ検索",
+        "blocked": "エージェントは組み込みのウェブ検索とページ読み取りを使えません。",
+        "open": "米国のサービスを経由します。"
+      },
+      "push_notifications": {
+        "name": "プッシュ通知",
+        "blocked": "メールとアプリ内の通知は引き続き届きます。",
+        "open": "米国のサービスを経由して送信されます。"
+      }
+    }
+  },
   "agentPrincipals": {
     "title": "このエージェントができること",
     "description": "このエージェントを実行できる人は、これらの権限で行動します。",
@@ -22446,6 +22514,7 @@
     "statusNoTools": "ツールなし",
     "connectAccount": "接続",
     "notSignedIn": "未サインイン",
+    "perAgentKeyRings": "エージェントごとに専用のキーリング",
     "credentialRejected": "認証情報が拒否されました: 置き換えてください",
     "deliveryEmailFailed": "{count, plural, other {# 件のメールが失敗しました（最後は{time}）}}",
     "deliveryMessageFailed": "{count, plural, other {# 件のメッセージが失敗しました（最後は{time}）}}",
@@ -25112,13 +25181,10 @@
       "description": "Description",
       "descriptionPlaceholder": "このエージェントの役割を 1 行で記述",
       "descriptionHelp": "役割を 1 行で記述します。他のエージェントがサブエージェントを選ぶ際に読みます。",
-      "descriptionHelpSubagent": "必須です。他のエージェントが呼び出すタイミングを判断するために読みます。",
       "builtIn": "Built-in",
       "default": "Default",
       "disabled": "Disabled",
       "kindPrimary": "Agent",
-      "kindSubagent": "Subagent",
-      "kindBoth": "Agent and subagent",
       "instructions": "Instructions",
       "instructionsEdit": "Edit instructions",
       "instructionsWrite": "Write instructions",
@@ -25157,10 +25223,8 @@
       "projectWide": "ワークスペース全体",
       "spaceValue": "チャンネル：{space}",
       "startPrimary": "People start it",
-      "startSubagent": "Agents call it",
       "startBoth": "メンバーとエージェントが開始可能",
       "startDisabled": "このエージェントは無効です。",
-      "startSubagentBlocked": "サブエージェントは他のエージェントから呼び出され、直接開始できません。",
       "defaultAgent": "Default agent",
       "actsAsYou": "セッションを開始したメンバーとして動作",
       "askToEditAgent": "My Kortix に編集を依頼",
@@ -25225,9 +25289,6 @@
       "needsSignInShort": "Needs sign-in",
       "availability": "Availability",
       "enabledHelp": "Off stops new sessions of {name}.",
-      "showInPickers": "Show in pickers",
-      "showInPickersHelp": "メンバーがセッション開始時に選択します。",
-      "whoStarts": "開始できる人",
       "modeDefault": "ワークスペースのデフォルト",
       "space": "チャンネル",
       "model": "Model",
@@ -25299,8 +25360,6 @@
       "statusEnabled": "有効",
       "statusDisabled": "無効",
       "inPickers": "ピッカー",
-      "pickerShown": "表示",
-      "pickerHidden": "非表示",
       "startedBy": "開始できる人",
       "inThePicker": "ピッカーでの表示",
       "source": "ソース",
@@ -27084,7 +27143,13 @@
     "title": "Claude サブスクリプションを使う",
     "description": "Claude モデルは Claude Code を通じて、あなたの Claude Pro または Max プランで動きます。プランを使うのはあなたのセッションだけです。",
     "starting": "Claude を開いています…",
-    "approveDescription": "プランのある Claude アカウントでサインインし、リクエストを承認して、Claude に表示されたコードをコピーしてください。",
+    "stepApproveTitle": "claude.com で承認する",
+    "stepApproveDescription": "Pro または Max プランのある Claude アカウントでサインインし、Authorize を選択します。",
+    "stepCopyTitle": "claude.com に表示されたコードをコピーする",
+    "stepCopyDescription": "Authorize を選択すると、claude.com にコードが表示されます。",
+    "stepPasteTitle": "ここにコードを貼り付ける",
+    "stepPasteDescription": "コードを貼り付けるまで Claude は接続されません。コードの有効期限は 10 分です。",
+    "codePlaceholder": "コードを貼り付け",
     "codeLabel": "claude.com のコード",
     "connect": "Claude を接続",
     "connecting": "接続しています…",
@@ -27096,6 +27161,46 @@
     "codeError": "そのコードで Claude を接続できませんでした。もう一度サインインし、新しいコードを貼り付けてください。",
     "connectClaude": "Claude を接続",
     "reconnectClaude": "Claude を再接続"
+  },
+  "chatgptDeviceCode": {
+    "title": "先に ChatGPT でデバイスコードを許可してください",
+    "description": "デバイスコードでのサインインを有効にするまで、ChatGPT はこのコードを受け付けません。ChatGPT で Settings → Security and login を開き、「Enable device code sign-in for Codex」をオンにしてください。設定は一度だけで済みます。",
+    "openSettings": "ChatGPT の設定を開く"
+  },
+  "accountDpa": {
+    "signedLabel": "データ処理契約",
+    "signedOldLabel": "データ処理契約（旧バージョン）",
+    "signedDescription": "{date} に {name} が {company} の代表として署名しました。",
+    "awaitingLabel": "Kortix の署名待ち",
+    "awaitingDescription": "{name} が {date} に署名しました。次に Kortix が署名し、PDF がここに表示されます。",
+    "openLabel": "署名の手続き中",
+    "openMineDescription": "{date} に署名を始めました。",
+    "openOtherDescription": "{name} が {date} に署名を始めました。",
+    "continue": "署名を続ける",
+    "download": "PDF をダウンロード",
+    "companyLabel": "会社の正式名称",
+    "companyDescription": "登記簿の表記どおりに入力します。",
+    "companyRequired": "会社の正式名称を入力してください。",
+    "nameLabel": "あなたの氏名",
+    "nameDescription": "ご自身のメールアドレスで署名します。",
+    "nameRequired": "氏名を入力してください。",
+    "redirectNote": "署名のため Documenso を開きます。完了後、この画面に戻ります。",
+    "replaceNote": "進行中の署名依頼を置き換えます。",
+    "sign": "DPA に署名",
+    "unavailableTitle": "ここでは DPA の署名を利用できません",
+    "unavailableDescription": "署名済みの DPA は legal@kortix.com にご依頼ください。",
+    "loadError": "DPA を読み込めませんでした。",
+    "retry": "再試行",
+    "errors": {
+      "dpa_unavailable": "ここでは DPA の署名を利用できません。",
+      "dpa_already_signed": "このワークスペースは最新の DPA に署名済みです。",
+      "dpa_awaiting_countersignature": "署名済みです。次に Kortix が署名します。",
+      "dpa_in_progress": "別の管理者が署名を始めたところです。",
+      "dpa_start_limit": "本日の署名依頼が多すぎます。明日もう一度お試しください。",
+      "documenso_error": "Documenso が応答しません。1 分後にもう一度お試しください。",
+      "generic": "署名を開始できませんでした。もう一度お試しください。",
+      "download": "PDF をダウンロードできませんでした。もう一度お試しください。"
+    }
   },
   "contextReset": {
     "pill": "新しいコンテキスト · 履歴はすべて保持",
@@ -27275,6 +27380,7 @@
         "help": "ヘルプ",
         "plan": "プラン",
         "usage": "使用量",
+        "legal": "法務",
         "agents": "エージェント",
         "connectors": "コネクター",
         "skills": "スキル",
@@ -28205,5 +28311,16 @@
   "configureComposer": {
     "title": "新しいチャット",
     "description": "依頼を編集してから送信してください。送信を押すまで、何も送信も変更もされません。"
+  },
+  "agentPrimary": {
+    "primaryTitle": "サイドバー",
+    "primaryHint": "全員のサイドバーとコンポーザーに表示されます。人が話しかけるエージェントです。",
+    "primaryTooMany": "サイドバーにエージェントが{count}個あります。7個以下が最適です。",
+    "otherTitle": "その他のエージェント",
+    "otherHint": "サイドバーには表示されません。動作は同じです。人、トリガー、チャンネル、他のエージェントが起動します。起動するにはコンポーザーで検索してください。",
+    "showInSidebar": "サイドバーに表示",
+    "showInSidebarHelp": "全員のサイドバーとコンポーザーに表示します。表示の有無にかかわらず、人、トリガー、チャンネル、他のエージェントが起動できます。",
+    "shown": "表示",
+    "notShown": "非表示"
   }
 }

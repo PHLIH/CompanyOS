@@ -1985,7 +1985,7 @@
       "off": "Desativado",
       "noMessages": "Nenhuma mensagem ainda",
       "newAgent": "Novo agente",
-      "newAgentPrompt": "Quero um novo agente. Pergunte-me pelo que ele deve ser responsável e como saberemos que terminou. Depois proponha-o e, quando eu disser sim, adicione-o ao kortix.yaml como agente com todos os apps do workspace (connectors: all)."
+      "newAgentPrompt": "Quero um novo agente. Pergunte-me pelo que ele deve ser responsável e como saberemos que terminou. Depois proponha-o e, quando eu disser sim, adicione-o ao kortix.yaml como agente com todos os apps do workspace (connectors: all). Defina primary: true para que apareça na barra lateral."
     }
   },
   "dashboard": {
@@ -2364,7 +2364,7 @@
         "title": "Agentes",
         "description": "Outros agentes a quem este pode passar trabalho com a ferramenta agent.",
         "all": "Todos os subagentes deste espaço de trabalho, incluindo os adicionados depois.",
-        "empty": "Ainda nenhum outro agente pode ser chamado. Defina “Quem pode iniciá-lo” de um agente como Subagente ou Todos para listá-lo aqui."
+        "empty": "Ainda não há outro agente neste espaço de trabalho."
       },
       "commands": {
         "title": "Comandos",
@@ -2928,7 +2928,7 @@
           "f3": "RBAC avançado + logs de auditoria",
           "f4": "Nuvem, VPC ou local",
           "f5": "BYOK, assinatura do ChatGPT e controles de modelos gerenciados",
-          "f6": "SLA, DPA e suporte dedicado"
+          "f6": "SLA e suporte dedicado"
         }
       },
       "faq": {
@@ -2970,7 +2970,11 @@
         },
         "enterprise": {
           "question": "E o Enterprise?",
-          "answer": "Tudo do Créditos mais SAML SSO, sincronização de diretório SCIM (Okta, Microsoft Entra, JumpCloud), RBAC avançado, logs de auditoria, SLA e DPA, e implantação em nuvem / VPC / local. Fale conosco sobre preços por volume."
+          "answer": "Tudo do Créditos mais SAML SSO, sincronização de diretório SCIM (Okta, Microsoft Entra, JumpCloud), RBAC avançado, logs de auditoria, SLA, e implantação em nuvem / VPC / local. Fale conosco sobre preços por volume."
+        },
+        "dpa": {
+          "question": "Posso assinar um acordo de tratamento de dados (DPA)?",
+          "answer": "Sim, em todos os planos, e é opcional. Um proprietário ou administrador assina em Configurações → Jurídico e baixa o PDF assinado ali. Se a assinatura ainda não estiver disponível, escreva para legal@kortix.com."
         },
         "computer": {
           "question": "Quando um computador na nuvem consome créditos?",
@@ -11326,7 +11330,6 @@
       "text12cef29dfa4d": "Duas formas de entrar",
       "text12dc6dbd8fc8": "Usa como fallback o agente padrão configurado para o espaço de trabalho.",
       "text12e59d221a29": "href renderiza um link esticado por todo o card; onClick, um botão esticado. Em ambos os casos, as ações do rodapé permanecem clicáveis de forma independente acima dele. external abre uma nova aba.",
-      "text12f67f8539c4": "Disponibilidade",
       "text12f89c97fe94": "A tela de Agendamentos é um seletor — a cada poucos minutos, dias úteis, todo mês ou uma vez no momento que você escolher. O cron bruto é a alternativa avançada por trás dela, não uma barreira de entrada.",
       "text130011756125": "Ativado",
       "text131829d7a832": "Lista Attributes & Claims com as claims configuradas",
@@ -14749,7 +14752,6 @@
       "text77b330358055": "Nada publicado, nada afirmado, sem uma pessoa.",
       "text77d1cb4e55a5": "Configuração de aplicativo SAML SaaS do Cloudflare com os campos Entity ID e ACS URL",
       "text77d50891d3e8": "JSON de Settings do Auth0 SAML2 Web App com os valores audience e NameID",
-      "text77e2bc11f6ab": "Obrigatório. É assim que outros agentes decidem chamá-lo.",
       "text77f3d2bcb376": "enterpriseCtaPrimary",
       "text77fe4eba38d8": "Todos os repositórios",
       "text77ff6343ff46": "Qualquer pessoa cuja função de acesso inclua a permissão project.trigger.update (gerente por padrão), além de proprietários e administradores do espaço de trabalho. O próprio agente do gatilho sempre pode.",
@@ -17518,7 +17520,6 @@
       "textc7a1b38bba89": "Falha ao adicionar o mapeamento",
       "textc7a9aa43558f": "Ainda não há modelos",
       "textc7affccb91f2": "para que uma credencial não possa acabar no registro.",
-      "textc7bcb471c03d": "Mostrar nos seletores",
       "textc7ce396fcd33": "Prompts na fila",
       "textc7d4ebcd952a": "# quem pode acessar a chave do Stripe?",
       "textc7d9554dd4da": "skills da plataforma injetadas em toda sessão na inicialização",
@@ -18311,7 +18312,6 @@
       "textdd422a57c3ed": "Nenhum recurso corresponde à sua pesquisa.",
       "textdd430cfb3b0a": "Falha ao validar o código de indicação",
       "textdd465809683b": "Reiniciando \"{value0}\"…",
-      "textdd4971af3f91": "Desativado remove o agente do seletor de sessões. Outros agentes ainda podem chamá-lo.",
       "textdd61d5ff27c4": "ativado",
       "textdd69a8f7d8d9": "Configuração da política do Cloudflare Access com regras",
       "textdd6abe6fa86c": "Descartável por design",
@@ -20820,8 +20820,6 @@
       "textdae75dce541f": "Pausa todos os agendamentos e webhooks deste espaço de trabalho.",
       "textced57bebd466": "Reativa os agendamentos e webhooks deste espaço de trabalho.",
       "agentsListSubagentsTitle": "Subagentes",
-      "agentsListSubagentsHint": "Outros agentes os chamam durante uma sessão. Ninguém inicia um chat com eles.",
-      "agentsListAlsoSubagent": "Também subagente",
       "servedModelTurnRow": "{requested} falhou ({reason}) — alterado para {served}.",
       "servedModelTurnRowRepeated": "{requested} falhou ({reason}) em {count, number} solicitações — alterado para {served}.",
       "servedModelReason": "{reason, select, provider_pool_rate_limited {limite atingido} rate_limit_exceeded {limite de requisições} model_busy {ocupado} provider_reauth_required {requer reconexão} authentication_error {login recusado} provider_not_connected {não conectado} model_unavailable {indisponível} context_length_exceeded {contexto longo demais} upstream_timeout {tempo esgotado} upstream_inactivity_timeout {tempo esgotado} upstream_incomplete_stream {stream interrompido} upstream_stream_error {stream interrompido} other {erro}}",
@@ -21629,7 +21627,11 @@
       "text1bf7b3dade91": "Tornar {value0} administrador?",
       "textb448661eefae": "A pessoa poderá abrir este console e gerenciar este servidor.",
       "text87e058c3675b": "Este e-mail não está verificado. O provedor SSO da conta {value0} (id {value1}) o informou, então este login pode pertencer a outra pessoa. Torne-o administrador só se souber quem entra por esse provedor.",
-      "text7085530253b0": "Este e-mail não está verificado: este servidor confirma cadastros sem e-mail, então o endereço é de quem se cadastrou primeiro. Torne-o administrador só se souber quem se cadastrou."
+      "text7085530253b0": "Este e-mail não está verificado: este servidor confirma cadastros sem e-mail, então o endereço é de quem se cadastrou primeiro. Torne-o administrador só se souber quem se cadastrou.",
+      "text56b85b1967c1": "Espaço de trabalho · Legal",
+      "text0d26fd7a76f6": "dpa acordo de tratamento de dados operador data processing addendum lgpd gdpr rgpd jurídico contrato assinar assinatura privacidade",
+      "textb63ea0e1cfef": "O DPA define as condições em que a Kortix trata dados pessoais para este espaço de trabalho. Assinar é opcional.",
+      "text077a293d1263": "Espaços"
     },
     "publicShareConfirm": {
       "title": "Criar um link público?",
@@ -22248,6 +22250,72 @@
     "failedToast": "Não foi possível atualizar esta configuração",
     "shareDisclosure": "Proprietários e admins do espaço de trabalho podem abrir todas as sessões deste espaço de trabalho, seja qual for a sua escolha aqui."
   },
+  "dataBoundary": {
+    "label": "Fronteira de dados da UE",
+    "description": "Mantém os dados deste workspace na UE. Os recursos que enviam dados para fora da UE ficam desativados.",
+    "noPermissionDescription": "Mantém os dados deste workspace na UE. Só os proprietários e admins do workspace podem mudar isso.",
+    "enableTitle": "Ativar a fronteira de dados da UE?",
+    "enableDescription": "Os modelos Kortix, os logins do Claude e do ChatGPT, os conectores do Composio e do Pipedream, os canais, a busca na web e as notificações push são desativados para todos neste workspace. Os modelos só funcionam com suas próprias chaves para um endpoint na UE.",
+    "enableConfirm": "Ativar",
+    "disableTitle": "Desativar a fronteira de dados da UE?",
+    "disableDescription": "Todos os recursos voltam a funcionar, e o novo trabalho neste workspace pode enviar dados para fora da UE.",
+    "disableConfirm": "Desativar",
+    "enabledToast": "Fronteira de dados da UE ativada",
+    "disabledToast": "Fronteira de dados da UE desativada",
+    "failedToast": "Não foi possível alterar a fronteira de dados da UE",
+    "loadErrorTitle": "Não foi possível carregar a fronteira de dados da UE",
+    "retry": "Tentar novamente",
+    "partsTitle": "Local dos dados",
+    "incomplete": "{count, plural, one {# parte ainda está} other {# partes ainda estão}} fora da UE.",
+    "blockersTitle": "Remova isto primeiro",
+    "states": {
+      "in_eu": "Na UE",
+      "blocked": "Desativado",
+      "open": "Fora da UE"
+    },
+    "parts": {
+      "hosting": {
+        "name": "Servidores e armazenamento da Kortix",
+        "in_eu": "Funcionam na UE.",
+        "open": "Funcionam fora da UE nesta instalação."
+      },
+      "workspace_config": {
+        "name": "Configuração do workspace",
+        "in_eu": "Armazenada na UE.",
+        "open": "Armazenada em um repositório do GitHub nos Estados Unidos."
+      },
+      "sandboxes": {
+        "name": "Sandboxes e arquivos",
+        "in_eu": "Cada sandbox funciona na UE.",
+        "open": "Os sandboxes podem funcionar nos Estados Unidos."
+      },
+      "models": {
+        "name": "Modelos de IA",
+        "blocked": "Só funcionam suas próprias chaves para um endpoint na UE, como o Amazon Bedrock em uma região da UE.",
+        "open": "Os modelos Kortix e os logins do Claude e do ChatGPT usam provedores nos Estados Unidos."
+      },
+      "connectors": {
+        "name": "Conectores do Composio e do Pipedream",
+        "blocked": "Os conectores do Google continuam funcionando.",
+        "open": "Funcionam nos Estados Unidos."
+      },
+      "channels": {
+        "name": "Canais",
+        "blocked": "Slack, Microsoft Teams, Telegram, Discord e e-mail.",
+        "open": "Slack, Microsoft Teams, Telegram, Discord e o e-mail funcionam nos Estados Unidos."
+      },
+      "web_search": {
+        "name": "Busca na web",
+        "blocked": "Os agentes não podem usar a busca na web nem o leitor de páginas integrados.",
+        "open": "Funciona por meio de serviços nos Estados Unidos."
+      },
+      "push_notifications": {
+        "name": "Notificações push",
+        "blocked": "As notificações por e-mail e no app continuam chegando.",
+        "open": "Enviadas por meio de serviços nos Estados Unidos."
+      }
+    }
+  },
   "agentPrincipals": {
     "title": "O que este agente pode fazer",
     "description": "As pessoas que podem executar este agente agem com estas permissões.",
@@ -22446,6 +22514,7 @@
     "statusNoTools": "Sem ferramentas",
     "connectAccount": "Conectar",
     "notSignedIn": "Sem login",
+    "perAgentKeyRings": "Cada agente tem o próprio chaveiro",
     "credentialRejected": "Credencial rejeitada: substitua-a",
     "deliveryEmailFailed": "{count, plural, one {Um e-mail falhou {time}} other {# e-mails falharam, o último {time}}}",
     "deliveryMessageFailed": "{count, plural, one {Uma mensagem falhou {time}} other {# mensagens falharam, a última {time}}}",
@@ -25112,13 +25181,10 @@
       "description": "Description",
       "descriptionPlaceholder": "O que este agente faz, em uma linha",
       "descriptionHelp": "Uma linha sobre o que este agente faz. Outros agentes a leem ao escolher um subagente.",
-      "descriptionHelpSubagent": "Obrigatório. Outros agentes leem para decidir quando chamar este agente.",
       "builtIn": "Built-in",
       "default": "Default",
       "disabled": "Disabled",
       "kindPrimary": "Agent",
-      "kindSubagent": "Subagent",
-      "kindBoth": "Agent and subagent",
       "instructions": "Instructions",
       "instructionsEdit": "Edit instructions",
       "instructionsWrite": "Write instructions",
@@ -25157,10 +25223,8 @@
       "projectWide": "Em todo o espaço de trabalho",
       "spaceValue": "Canal: {space}",
       "startPrimary": "People start it",
-      "startSubagent": "Agents call it",
       "startBoth": "Pessoas e agentes podem iniciar",
       "startDisabled": "Este agente está desativado.",
-      "startSubagentBlocked": "Subagentes são chamados por outros agentes, não iniciados diretamente.",
       "defaultAgent": "Default agent",
       "actsAsYou": "Age como a pessoa que inicia a sessão",
       "askToEditAgent": "Pedir ao My Kortix para editar",
@@ -25225,9 +25289,6 @@
       "needsSignInShort": "Needs sign-in",
       "availability": "Availability",
       "enabledHelp": "Off stops new sessions of {name}.",
-      "showInPickers": "Show in pickers",
-      "showInPickersHelp": "As pessoas o escolhem ao iniciar uma sessão.",
-      "whoStarts": "Quem pode iniciar",
       "modeDefault": "Padrão do espaço de trabalho",
       "space": "Canal",
       "model": "Model",
@@ -25299,8 +25360,6 @@
       "statusEnabled": "Ativado",
       "statusDisabled": "Desativado",
       "inPickers": "Nos seletores",
-      "pickerShown": "Visível",
-      "pickerHidden": "Oculto",
       "startedBy": "Iniciado por",
       "inThePicker": "No seletor",
       "source": "Origem",
@@ -27084,7 +27143,13 @@
     "title": "Usar sua assinatura do Claude",
     "description": "Os modelos do Claude rodam pelo Claude Code no seu próprio plano Claude Pro ou Max. Só as suas sessões usam o seu plano.",
     "starting": "Abrindo o Claude…",
-    "approveDescription": "Entre com a conta do Claude que tem o seu plano, aprove o pedido e copie o código que o Claude mostrar.",
+    "stepApproveTitle": "Aprove no claude.com",
+    "stepApproveDescription": "Entre com a conta Claude que tem seu plano Pro ou Max e selecione Authorize.",
+    "stepCopyTitle": "Copie o código que o claude.com mostra",
+    "stepCopyDescription": "O claude.com mostra o código depois que você seleciona Authorize.",
+    "stepPasteTitle": "Cole o código aqui",
+    "stepPasteDescription": "O Claude só conecta depois que você cola o código. O código vale por 10 minutos.",
+    "codePlaceholder": "Cole o código",
     "codeLabel": "Código do claude.com",
     "connect": "Conectar Claude",
     "connecting": "Conectando…",
@@ -27096,6 +27161,46 @@
     "codeError": "Não foi possível conectar o Claude com esse código. Entre de novo e cole o novo código.",
     "connectClaude": "Conectar Claude",
     "reconnectClaude": "Reconectar Claude"
+  },
+  "chatgptDeviceCode": {
+    "title": "Primeiro, permita códigos de dispositivo no ChatGPT",
+    "description": "O ChatGPT recusa este código até que o login por código de dispositivo esteja ativado. No ChatGPT, abra Settings → Security and login e ative “Enable device code sign-in for Codex”. Basta fazer isso uma vez.",
+    "openSettings": "Abrir configurações do ChatGPT"
+  },
+  "accountDpa": {
+    "signedLabel": "Acordo de tratamento de dados",
+    "signedOldLabel": "Acordo de tratamento de dados, versão anterior",
+    "signedDescription": "Assinado em {date} por {name} em nome de {company}.",
+    "awaitingLabel": "Aguardando a Kortix",
+    "awaitingDescription": "{name} assinou em {date}. A Kortix assina em seguida e o PDF aparece aqui.",
+    "openLabel": "Assinatura em andamento",
+    "openMineDescription": "Você começou a assinar em {date}.",
+    "openOtherDescription": "{name} começou a assinar em {date}.",
+    "continue": "Continuar assinatura",
+    "download": "Baixar PDF",
+    "companyLabel": "Razão social",
+    "companyDescription": "Como consta no registro da empresa.",
+    "companyRequired": "Informe a razão social.",
+    "nameLabel": "Seu nome completo",
+    "nameDescription": "Você assina com o seu próprio e-mail.",
+    "nameRequired": "Informe seu nome completo.",
+    "redirectNote": "Abre o Documenso para assinar. Você volta para cá ao terminar.",
+    "replaceNote": "Substitui a solicitação de assinatura aberta.",
+    "sign": "Assinar o DPA",
+    "unavailableTitle": "A assinatura do DPA não está configurada aqui",
+    "unavailableDescription": "Escreva para legal@kortix.com para receber um DPA assinado.",
+    "loadError": "Não foi possível carregar o DPA.",
+    "retry": "Tentar novamente",
+    "errors": {
+      "dpa_unavailable": "A assinatura do DPA não está configurada aqui.",
+      "dpa_already_signed": "Este espaço de trabalho já assinou o DPA vigente.",
+      "dpa_awaiting_countersignature": "Você já assinou. A Kortix assina em seguida.",
+      "dpa_in_progress": "Outro administrador acabou de começar a assinar.",
+      "dpa_start_limit": "Muitas solicitações de assinatura hoje. Tente amanhã.",
+      "documenso_error": "O Documenso não respondeu. Tente de novo em um minuto.",
+      "generic": "Não foi possível iniciar a assinatura. Tente novamente.",
+      "download": "Não foi possível baixar o PDF. Tente novamente."
+    }
   },
   "contextReset": {
     "pill": "Contexto novo · histórico completo mantido",
@@ -27275,6 +27380,7 @@
         "help": "Ajuda",
         "plan": "Plano",
         "usage": "Uso",
+        "legal": "Jurídico",
         "agents": "Agentes",
         "connectors": "Conectores",
         "skills": "Habilidades",
@@ -28205,5 +28311,16 @@
   "configureComposer": {
     "title": "Novo chat",
     "description": "Edite o pedido e depois envie-o. Nada é enviado nem alterado até você clicar em Enviar."
+  },
+  "agentPrimary": {
+    "primaryTitle": "Na barra lateral",
+    "primaryHint": "Na barra lateral e no compositor de todos. As pessoas falam com eles.",
+    "primaryTooMany": "{count} agentes na barra lateral. Ela funciona melhor com 7 ou menos.",
+    "otherTitle": "Outros agentes",
+    "otherHint": "Não estão na barra lateral. Funcionam do mesmo jeito: pessoas, gatilhos, canais e outros agentes os iniciam. Pesquise no compositor para iniciar um.",
+    "showInSidebar": "Mostrar na barra lateral",
+    "showInSidebarHelp": "Coloca-o na barra lateral e no compositor de todos. Pessoas, gatilhos, canais e outros agentes podem iniciá-lo de qualquer forma.",
+    "shown": "Visível",
+    "notShown": "Não visível"
   }
 }

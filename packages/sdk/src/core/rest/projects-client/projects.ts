@@ -385,8 +385,14 @@ export interface ProjectConfigSummary {
      *  null when the manifest sets none. Pass it to `agentDisplayName`. */
     title?: string | null;
     description: string | null;
+    /** `kortix.yaml` `agents.<name>.primary`: the agent is shown up front, in
+     *  the sidebar and the composer's agent list. Absent from an older API:
+     *  read `isPrimaryAgent`, which also reads the old `mode: primary`. */
+    primary?: boolean | null;
+    /** @deprecated Replaced by `primary`. The server sends `'primary'` for a
+     *  primary agent so older clients keep working. */
     mode: string | null;
-    /** Internal automation remains registered but is not offered by agent pickers. */
+    /** @deprecated Ignored: `hidden` no longer keeps an agent from any picker. */
     hidden?: boolean;
     /** The agent's `model:` frontmatter (`provider/model`); absent on older
      *  servers, null when it follows the project default. */

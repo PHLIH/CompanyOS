@@ -5,6 +5,9 @@
  * sites the agent signs in to, and gives the current code. The secrets never
  * leave the account's encrypted state: tools return codes and labels only.
  *
+ * Per agent, never per workspace: the account holds one key ring per caller
+ * (./caller.ts), and every tool works in its caller's ring only.
+ *
  * Every code goes back under `caller_only` (`CALLER_ONLY_KEY`): the gateway
  * keeps it out of a held call's stored outcome and gives it to the caller only.
  * Each tool reads its declared arguments only, so no other field name can carry
@@ -16,7 +19,7 @@ import { decodeQrImage, QrImageError } from './qr';
 import { base32Decode, hotp, parseTotpKey, totp, TotpInputError, type TotpKey } from './totp';
 import { type AgentTool, DESTRUCTIVE, i, optInt, optStr, READ, s, schema, strs, ToolInputError, WRITE } from './tool';
 
-/** At most this many keys (sites) per authenticator account. */
+/** At most this many keys (sites) per key ring. */
 export const AUTHENTICATOR_MAX_KEYS = 200;
 /** At most this many recovery codes per entry. */
 export const RECOVERY_CODES_MAX = 50;
@@ -46,9 +49,22 @@ export interface AuthenticatorEntry {
   addedAt: string;
 }
 
+/**
+ * One key ring per caller (./caller.ts): an agent's, My Kortix's for one
+ * person, or a person's own. A tool reads and writes only its caller's ring.
+ */
 export interface AuthenticatorData {
-  entries?: AuthenticatorEntry[];
+  rings?: Record<string, { entries?: AuthenticatorEntry[] }>;
 }
+
+/** The entries of one ring. Pure. */
+export const ringOf = (data: AuthenticatorData, ring: string): AuthenticatorEntry[] => data.rings?.[ring]?.entries ?? [];
+
+/** `data` with one ring's entries replaced; every other ring untouched. Pure. */
+export const withRing = (data: AuthenticatorData, ring: string, entries: AuthenticatorEntry[]): AuthenticatorData => ({
+  ...data,
+  rings: { ...data.rings, [ring]: { entries } },
+});
 
 const issuerOf = (e: AuthenticatorEntry) => e.issuer ?? e.key?.issuer ?? null;
 const loginOf = (e: AuthenticatorEntry) => e.login ?? e.key?.account ?? null;
@@ -183,13 +199,12 @@ type IssuedCode = ReturnType<typeof callerOnlyCode> & ({ expires_in_seconds: num
  */
 async function issueCode(
   entryId: string,
-  ctx: { now(): number; sleep(ms: number): Promise<void>; update(mutate: (data: AuthenticatorData) => AuthenticatorData): Promise<AuthenticatorData> },
+  ctx: { now(): number; sleep(ms: number): Promise<void>; ring: { key: string }; update(mutate: (data: AuthenticatorData) => AuthenticatorData): Promise<AuthenticatorData> },
 ): Promise<IssuedCode> {
   let reserved: { key: TotpKey; step: number } | undefined;
   let issued: IssuedCode | undefined;
-  await ctx.update((data) => ({
-    ...data,
-    entries: (data.entries ?? []).map((e) => {
+  await ctx.update((data) =>
+    withRing(data, ctx.ring.key, ringOf(data, ctx.ring.key).map((e) => {
       if (e.id !== entryId || !e.key) return e;
       if (e.key.type === 'hotp') {
         const counter = e.key.counter ?? 0;
@@ -202,8 +217,8 @@ async function issueCode(
       step = Math.max(step, (e.key.lastStep ?? -1) + 1);
       reserved = { key: e.key, step };
       return { ...e, key: { ...e.key, lastStep: step } };
-    }),
-  }));
+    })),
+  );
   if (issued) return issued;
   if (!reserved) throw new ToolInputError('this key was removed while its code was read');
   // Past the step's start by a little: the clock read is in whole seconds.
@@ -214,14 +229,14 @@ async function issueCode(
 }
 
 const isFull = (entries: readonly AuthenticatorEntry[]) => entries.length >= AUTHENTICATOR_MAX_KEYS;
-const FULL = `this authenticator holds ${AUTHENTICATOR_MAX_KEYS} keys; remove one first`;
+const FULL = `your key ring holds ${AUTHENTICATOR_MAX_KEYS} keys; remove one first`;
 
 export const AUTHENTICATOR_TOOLS: readonly AgentTool<AuthenticatorData>[] = [
   {
     name: 'add_key',
     title: 'Add a 2FA key',
     description:
-      'Store the two-factor key a site shows when you turn on two-factor authentication with an authenticator app (Google Authenticator, Authy, 1Password and the like: any of them works with this one). Give ONE of: uri (the otpauth:// link behind the QR code), qr_image (a screenshot of the QR code), or secret (the "can\'t scan? enter this key" text). Returns the current code in caller_only.code: type it into the site to finish the setup. The same issuer and login again replaces the old key (sites cancel it when you set 2FA up again). The key itself is never shown again. If the site also shows recovery codes, store them with save_recovery_codes.',
+      'Store the two-factor key a site shows when you turn on two-factor authentication with an authenticator app (Google Authenticator, Authy, 1Password and the like: any of them works with this one). Give ONE of: uri (the otpauth:// link behind the QR code), qr_image (a screenshot of the QR code), or secret (the "can\'t scan? enter this key" text). Returns the current code in caller_only.code: type it into the site to finish the setup. The same issuer and login again replaces the old key (sites cancel it when you set 2FA up again). The key itself is never shown again. It goes into your own key ring: no other agent can read it or its codes. If the site also shows recovery codes, store them with save_recovery_codes.',
     inputSchema: schema({
       uri: s('The otpauth://totp/... URI from the QR code.', { maxLength: URI_MAX_CHARS }),
       qr_image: s('A screenshot or image of the QR code: base64, a data: URL, or the ref `kortix connectors upload <file> --connector <slug>` prints.'),
@@ -237,7 +252,7 @@ export const AUTHENTICATOR_TOOLS: readonly AgentTool<AuthenticatorData>[] = [
     }),
     annotations: WRITE,
     async run(args, ctx) {
-      if (isFull(ctx.state.data.entries ?? [])) throw new ToolInputError(FULL);
+      if (isFull(ringOf(ctx.state.data, ctx.ring.key))) throw new ToolInputError(FULL);
       const key = await keyFrom(args);
       const explicitLabel = capped(optStr(args, 'label'), 'label') ?? undefined;
       const fresh: AuthenticatorEntry = {
@@ -251,7 +266,7 @@ export const AUTHENTICATOR_TOOLS: readonly AgentTool<AuthenticatorData>[] = [
       let entry = fresh;
       let outcome: 'added' | 'unchanged' | 'replaced' = 'added';
       await ctx.update((data) => {
-        const entries = data.entries ?? [];
+        const entries = ringOf(data, ctx.ring.key);
         // The same key again (a retried call) is the entry already stored.
         const same = entries.find((e) => e.key?.secret === key.secret && e.key.type === key.type);
         if (same) {
@@ -264,12 +279,12 @@ export const AUTHENTICATOR_TOOLS: readonly AgentTool<AuthenticatorData>[] = [
         if (relogin) {
           entry = { ...relogin, key, label: explicitLabel ?? relogin.label };
           outcome = 'replaced';
-          return { ...data, entries: entries.map((e) => (e.id === relogin.id ? entry : e)) };
+          return withRing(data, ctx.ring.key, entries.map((e) => (e.id === relogin.id ? entry : e)));
         }
         if (isFull(entries)) throw new ToolInputError(FULL);
         entry = fresh;
         outcome = 'added';
-        return { ...data, entries: [...entries, fresh] };
+        return withRing(data, ctx.ring.key, [...entries, fresh]);
       });
       // The stored key: a retried call keeps the stored HOTP counter.
       const issued = await issueCode(entry.id, ctx);
@@ -283,7 +298,7 @@ export const AUTHENTICATOR_TOOLS: readonly AgentTool<AuthenticatorData>[] = [
     inputSchema: schema(KEY_NAME),
     annotations: READ,
     async run(args, ctx) {
-      const entry = findEntry(ctx.state.data.entries ?? [], args);
+      const entry = findEntry(ringOf(ctx.state.data, ctx.ring.key), args);
       if (!entry.key) {
         throw new ToolInputError(`${entry.label} has recovery codes only, no authenticator key; use use_recovery_code, or add the key with add_key`);
       }
@@ -293,11 +308,11 @@ export const AUTHENTICATOR_TOOLS: readonly AgentTool<AuthenticatorData>[] = [
   {
     name: 'list_keys',
     title: 'List 2FA keys',
-    description: 'The sites this authenticator account holds: id, label, issuer, login, its key type (totp or hotp, or null for recovery codes only), and how many recovery codes are unused. Never the secrets or the codes.',
+    description: 'The sites in your own key ring (owner names whose it is): id, label, issuer, login, its key type (totp or hotp, or null for recovery codes only), and how many recovery codes are unused. Never the secrets or the codes.',
     inputSchema: schema({}),
     annotations: READ,
     async run(_args, ctx) {
-      return { keys: (ctx.state.data.entries ?? []).map(view) };
+      return { owner: ctx.ring.owner, keys: ringOf(ctx.state.data, ctx.ring.key).map(view) };
     },
   },
   {
@@ -321,14 +336,14 @@ export const AUTHENTICATOR_TOOLS: readonly AgentTool<AuthenticatorData>[] = [
       };
       let saved: AuthenticatorEntry | undefined;
       await ctx.update((data) => {
-        const entries = data.entries ?? [];
+        const entries = ringOf(data, ctx.ring.key);
         const hits = matchEntries(entries, args);
         if (hits && hits.length > 1) findEntry(entries, args);
         const target = hits?.[0] ?? (isFull(entries) ? null : fresh());
         if (!target) throw new ToolInputError(FULL);
         saved = { ...target, recoveryCodes: codes.map((code) => ({ code, usedAt: null })) };
         const exists = entries.some((e) => e.id === target.id);
-        return { ...data, entries: exists ? entries.map((e) => (e.id === target.id ? saved! : e)) : [...entries, saved] };
+        return withRing(data, ctx.ring.key, exists ? entries.map((e) => (e.id === target.id ? saved! : e)) : [...entries, saved]);
       });
       return { ...view(saved!), saved: codes.length };
     },
@@ -343,14 +358,14 @@ export const AUTHENTICATOR_TOOLS: readonly AgentTool<AuthenticatorData>[] = [
     async run(args, ctx) {
       let picked: { entry: AuthenticatorEntry; code: string } | undefined;
       await ctx.update((data) => {
-        const entries = data.entries ?? [];
+        const entries = ringOf(data, ctx.ring.key);
         const entry = findEntry(entries, args);
         const next = (entry.recoveryCodes ?? []).find((c) => c.usedAt === null);
         if (!next) throw new ToolInputError(`${entry.label} has no unused recovery codes; generate new ones on the site and store them with save_recovery_codes`);
         const usedAt = new Date(ctx.now()).toISOString();
         const updated = { ...entry, recoveryCodes: entry.recoveryCodes!.map((c) => (c === next ? { ...c, usedAt } : c)) };
         picked = { entry: updated, code: next.code };
-        return { ...data, entries: entries.map((e) => (e.id === entry.id ? updated : e)) };
+        return withRing(data, ctx.ring.key, entries.map((e) => (e.id === entry.id ? updated : e)));
       });
       const left = codesLeft(picked!.entry);
       return {
@@ -369,8 +384,8 @@ export const AUTHENTICATOR_TOOLS: readonly AgentTool<AuthenticatorData>[] = [
     inputSchema: schema({ id: s('The key id from list_keys.') }, ['id']),
     annotations: DESTRUCTIVE,
     async run(args, ctx) {
-      const entry = findEntry(ctx.state.data.entries ?? [], { id: optStr(args, 'id') });
-      await ctx.update((data) => ({ ...data, entries: (data.entries ?? []).filter((e) => e.id !== entry.id) }));
+      const entry = findEntry(ringOf(ctx.state.data, ctx.ring.key), { id: optStr(args, 'id') });
+      await ctx.update((data) => withRing(data, ctx.ring.key, ringOf(data, ctx.ring.key).filter((e) => e.id !== entry.id)));
       return { removed: view(entry) };
     },
   },

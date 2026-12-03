@@ -231,6 +231,9 @@ const IMPERSONATION_FORBIDDEN_ROUTES: ForbiddenRoute[] = [
   // teardown of their own accounts. Deletion is the customer's decision;
   // the status read stays open for support.
   { re: /^\/v1\/(billing\/)?account(\/|$)/ },
+  // The DPA. Signing binds the customer to a contract, and a signed DPA is
+  // final. The state read and the signed PDF stay open for support.
+  { re: /^\/v1\/accounts\/[^/]+\/dpa(\/|$)/ },
 ];
 
 /** HTTP methods that cannot change state, so cannot create durable access. */

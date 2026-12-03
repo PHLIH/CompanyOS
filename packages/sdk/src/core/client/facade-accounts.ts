@@ -29,6 +29,11 @@ export function bindAccounts() {
       removeAsset: P.removeAccountBrandingAsset,
       reset: P.resetAccountBranding,
     },
+    /** EU data boundary: keep the account's data in the EU; features that would send it elsewhere answer 403 `data_boundary`. */
+    dataBoundary: {
+      get: P.getAccountDataBoundary,
+      set: P.setAccountDataBoundary,
+    },
     leave: P.leaveAccount,
     members: P.listAccountMembers,
     invite: P.inviteAccountMember,

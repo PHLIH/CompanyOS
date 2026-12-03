@@ -536,6 +536,7 @@ export function ConnectionsList({
   const [emailOpen, setEmailOpen] = useState(false);
   const [policyInbox, setPolicyInbox] = useState<EmailInbox | null>(null);
   const tInboxes = useTranslations('emailInboxes');
+  const tConnectorPages = useTranslations('connectorPages');
   const inboxesQuery = useEmailInboxes(isEmail ? projectId : null);
   const inboxByConnection = new Map((inboxesQuery.data ?? []).map((inbox) => [inbox.connection_id, inbox]));
   const removeInbox = useRemoveEmailInbox();
@@ -747,7 +748,10 @@ export function ConnectionsList({
                 <ChannelDeliveryFailure key="delivery" outcome={inbox.delivery} unit="email" />
               ) : null,
             ]
-          : undefined
+          : connector.credentialSource === 'platform'
+            ? // The audience says who may call; the keys are never shared (the Agent Authenticator).
+              <span>{tConnectorPages('perAgentKeyRings')}</span>
+            : undefined
       }
       menuItems={
         inbox ? (
@@ -802,7 +806,9 @@ export function ConnectionsList({
               <Plus className="size-4" />
               {tSharing('addAccount')}
             </Button>
-          ) : (
+          ) : connector.credentialSource === 'platform' ? null : (
+            // A Kortix-minted connector keeps one account: every agent has its
+            // own key ring inside it (the Agent Authenticator).
             <Button size="sm" variant={addVariant} onClick={openAdd} disabled={disabled}>
               <Plus className="size-4" />
               {tSharing('addAccount')}

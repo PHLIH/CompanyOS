@@ -27,7 +27,7 @@ export const SUBPROCESSOR_NOTICE_DAYS = 30;
 /** The time a merged row has to reach prod before its notice gives fewer than 30 days. */
 export const SUBPROCESSOR_RELEASE_DAYS = 7;
 
-export const SUBPROCESSORS_UPDATED = "2026-11-19";
+export const SUBPROCESSORS_UPDATED = "2026-12-02";
 
 /** The first day `row` may process customer personal data (`YYYY-MM-DD`), or null for an established row. */
 export function subprocessorEffectiveDate(row: Subprocessor): string | null {
@@ -207,6 +207,13 @@ export const SUBPROCESSORS_CORE: readonly Subprocessor[] = [
 ];
 
 export const SUBPROCESSORS_OPTIONAL: readonly Subprocessor[] = [
+  {
+    name: "Documenso, Inc.",
+    purpose:
+      "Electronic signature of the DPA, when you sign it in Settings (company name, signer name and email)",
+    location: "United States",
+    addedOn: "2026-12-02",
+  },
   {
     name: "Composio",
     purpose: "Managed connectors to third-party apps, when you connect one",

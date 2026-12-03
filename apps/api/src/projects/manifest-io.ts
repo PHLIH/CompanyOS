@@ -211,7 +211,7 @@ export function synthesizeBlankManifest(project: {
       env: { required: [], optional: [] },
       agents: {
         [SYNTHESIZED_DEFAULT_AGENT_NAME]: {
-          mode: 'primary',
+          primary: true,
           // `"*"`: every name, kortix.yaml's canonical spelling (a first write commits this block).
           skills: EVERY_GRANT,
           subagents: EVERY_GRANT,

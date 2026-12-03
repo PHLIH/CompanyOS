@@ -31,6 +31,7 @@ export * from './session-groups';
 export * from './memory';
 export * from './session-prompt-actions';
 export * from './triggers';
+export * from './data-boundary';
 export * from './session-sandbox';
 export * from './model-defaults';
 export * from './model-enablement';

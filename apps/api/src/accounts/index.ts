@@ -16,10 +16,12 @@ import { registerAccountRoutes } from './core/accounts';
 import { registerMemberRoutes } from './core/members';
 import { registerTopUpRequestRoutes } from './core/top-up-requests';
 import { registerAutomationRoutes } from './core/automations';
+import { registerDataBoundaryRoutes } from './core/data-boundary';
 import { registerBrandingRoutes } from './branding';
 import { registerSecretResourceRoutes } from './secret-resources';
 import { registerCaptureRoutes } from '../capture/account-routes';
 import { registerCaptureEnrollmentRoutes } from '../capture/enrollment-routes';
+import { registerDpaRoutes } from '../legal/routes';
 
 accountsRouter.use('/*', supabaseAuth);
 // Resolve the workspace in the path, then enforce its session policy (max
@@ -50,6 +52,8 @@ registerMemberRoutes();
 // A member out of credits asks the owners: /:accountId/top-up-requests.
 registerTopUpRequestRoutes();
 registerAutomationRoutes();
+// EU data boundary: /:accountId/data-boundary (accounts/data-boundary.ts).
+registerDataBoundaryRoutes();
 // Organization branding (Enterprise): /:accountId/branding + /assets/:kind.
 registerBrandingRoutes();
 registerSecretResourceRoutes();
@@ -57,5 +61,7 @@ registerSecretResourceRoutes();
 registerCaptureRoutes();
 // Kortix Capture IT rollout: enrollment tokens and the computers waiting on them.
 registerCaptureEnrollmentRoutes();
+// Self-serve Data Processing Addendum signing (Documenso): /:accountId/dpa.
+registerDpaRoutes();
 
 export { accountsRouter };

@@ -29,7 +29,7 @@ import { requestAgentPrincipalReach } from '../lib/personal-resources';
 import { readJsonObject } from '../../shared/http-body';
 import { canonicalConnectorAlias } from '../lib/session-connector-bindings';
 import { connectionIdsWithCredentials } from '../../connectors/credentials';
-import { provisionKortixAgentAccountIfOwn } from '../../connectors/kortix-agent/provision';
+import { kortixAgentAccountRefusal, provisionKortixAgentAccountIfOwn } from '../../connectors/kortix-agent/provision';
 import {
   ConnectionViewSchema,
   computerConnectionFields,
@@ -38,6 +38,7 @@ import {
   serializeConnection,
 } from '../lib/connection-view';
 import { workspaceIdParam } from '../../shared/route-params';
+import { assertNoAccountDataBoundary } from '../../accounts/data-boundary-core';
 
 /**
  * The owner/admin roster shape is narrower than Connection.
@@ -420,11 +421,17 @@ export function registerConnectionsRoutes(): void {
           409,
         );
       }
+      // Composio and Pipedream run in the United States (accounts/data-boundary.ts).
+      if (connector.providerType === 'composio' || connector.providerType === 'pipedream') {
+        await assertNoAccountDataBoundary(loaded.row.accountId, 'connectors');
+      }
       // No connector-level gate: every connector can hold both a shared project
       // account and each member's own private one. Refusing here is what left a
       // former `user`-strategy connector with no connect flow at all.
       const ownerType = 'member' as const;
       const ownerId = loaded.userId;
+      const refusal = await kortixAgentAccountRefusal({ connectorId: connector.connectorId, providerType: connector.providerType, config: connector.config, label });
+      if (refusal) return c.json({ error: refusal, code: 'kortix_agent_single_account' }, 409);
       const { connection, created } = await reconcileConnectionRow({
         accountId: loaded.row.accountId,
         projectId,
@@ -538,6 +545,10 @@ export function registerConnectionsRoutes(): void {
           409,
         );
       }
+      // Composio and Pipedream run in the United States (accounts/data-boundary.ts).
+      if (connector.providerType === 'composio' || connector.providerType === 'pipedream') {
+        await assertNoAccountDataBoundary(loaded.row.accountId, 'connectors');
+      }
       const normalizedOwnerId = ownerType === 'project' ? null : ownerId;
       if (
         !connectionIsReachable({
@@ -559,6 +570,8 @@ export function registerConnectionsRoutes(): void {
           409,
         );
       }
+      const refusal = await kortixAgentAccountRefusal({ connectorId: connector.connectorId, providerType: connector.providerType, config: connector.config, label });
+      if (refusal) return c.json({ error: refusal, code: 'kortix_agent_single_account' }, 409);
       const { connection, created } = await reconcileConnectionRow({
         accountId: loaded.row.accountId,
         projectId,

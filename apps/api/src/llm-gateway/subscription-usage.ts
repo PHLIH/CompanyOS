@@ -19,6 +19,7 @@ import { z } from '@hono/zod-openapi';
 import { db } from '../shared/db';
 import { logger } from '../lib/logger';
 import { readAccountSecret } from '../secrets/account-resource';
+import { assertNoAccountDataBoundary } from '../accounts/data-boundary-core';
 import { CODEX_USER_AGENT, resolveCodexAccountCredential } from './credentials/codex';
 import { parseCodexAuth } from './credentials/codex-core';
 
@@ -287,6 +288,9 @@ const claudeCapacityBody = z.object(Object.fromEntries(
 }).strict();
 
 async function providerUsage(row: UsageRow, fetchImpl: FetchImpl, capacity = false): Promise<SubscriptionUsage | null> {
+  // Every read sends the stored login's token to a US provider (Anthropic,
+  // OpenAI): refused inside the EU data boundary.
+  await assertNoAccountDataBoundary(row.accountId, 'subscription_login');
   if (row.providerId === 'claude-agent') {
     const token = readAccountSecret(row.accountId, row.secretId, row.valueEnc);
     if (!token) return null;
@@ -339,6 +343,9 @@ export async function refreshSubscriptionUsage(
 ): Promise<SubscriptionUsage | null> {
   const stored = storedSubscriptionUsage(row.usage);
   if (!row.providerId || !SUBSCRIPTION_PROVIDERS.has(row.providerId)) return null;
+  // Before the claim: the read below swallows provider errors, and this
+  // refusal must reach the caller as 403 data_boundary.
+  await assertNoAccountDataBoundary(row.accountId, 'subscription_login');
   const due = new Date(Date.now() - REFRESH_EVERY_MS);
   if (row.usageCheckedAt && row.usageCheckedAt > due) return stored;
   const running = inflight.get(row.secretId);

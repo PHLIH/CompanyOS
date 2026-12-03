@@ -1,7 +1,8 @@
 import { afterAll, beforeEach, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { kortixAgentMcpUrl } from './host';
+import { setCallerSessionLookupForTests } from './caller';
+import { KORTIX_CALLER_SESSION_HEADER, KORTIX_CALLER_USER_HEADER, kortixAgentMcpUrl } from './host';
 import { dispatchKortixAgentMcp, setKortixAgentClockForTests, setKortixAgentFlagForTests } from './server';
 import { type AccountState, decodeAccountState, encodeAccountState, setAccountStateStoreForTests } from './state';
 import { hotp, totp } from './totp';
@@ -15,6 +16,22 @@ setAccountStateStoreForTests(async <D,>(state: AccountState<D>, mutate: (d: D) =
   return next;
 });
 // 1_795_800_000 s is 0 s into a 30 s TOTP window.
+// Synthetic sessions: two agents, and My Kortix for two people.
+const SESSIONS: Record<string, { agentName: string; createdBy: string | null }> = {
+  'sess-sales': { agentName: 'sales', createdBy: 'user-a' },
+  'sess-sales-2': { agentName: 'sales', createdBy: 'user-b' },
+  'sess-support': { agentName: 'support', createdBy: 'user-a' },
+  'sess-mk-a': { agentName: 'mykortix', createdBy: 'user-a' },
+  'sess-mk-b': { agentName: 'meta', createdBy: 'user-b' },
+  // An agent name shaped to land in user-a's My Kortix ring.
+  'sess-forged': { agentName: 'mykortix:user-a', createdBy: 'user-b' },
+  'sess-forged-json': { agentName: 'mykortix","user-a', createdBy: 'user-b' },
+};
+setCallerSessionLookupForTests(async (projectId, sessionId) => (projectId === PROJECT ? SESSIONS[sessionId] ?? null : null));
+/** Who the gateway says calls: a session (its agent), else a person. */
+let caller: { session: string | null; user: string | null } = { session: 'sess-sales', user: 'user-a' };
+/** The entries of one ring in the stored state. */
+const ring = (...parts: string[]) => ((stored!.data as { rings?: Record<string, { entries?: unknown[] }> }).rings?.[JSON.stringify(parts)]?.entries ?? []) as any[];
 let flagOn = true;
 setKortixAgentFlagForTests(async (projectId, key) => {
   expect([projectId, key]).toEqual([PROJECT, 'agent_authenticator']);
@@ -28,6 +45,7 @@ setKortixAgentClockForTests(() => now, async (ms) => {
   now += ms;
 });
 beforeEach(() => {
+  caller = { session: 'sess-sales', user: 'user-a' };
   flagOn = true;
   stored = null;
   now = START;
@@ -37,6 +55,7 @@ afterAll(() => {
   setAccountStateStoreForTests(null);
   setKortixAgentClockForTests(null);
   setKortixAgentFlagForTests(null);
+  setCallerSessionLookupForTests(null);
 });
 
 function account(data: Record<string, unknown> = {}, service = 'authenticator'): string {
@@ -55,7 +74,12 @@ let nextId = 1;
 async function rpc(token: string | null, method: string, params: Record<string, unknown> = {}) {
   const res = await dispatchKortixAgentMcp(new Request(kortixAgentMcpUrl('authenticator'), {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(caller.session ? { [KORTIX_CALLER_SESSION_HEADER]: caller.session } : {}),
+      ...(caller.user ? { [KORTIX_CALLER_USER_HEADER]: caller.user } : {}),
+    },
     body: JSON.stringify({ jsonrpc: '2.0', id: nextId++, method, params }),
   }));
   return { status: res.status, body: (await res.json()) as any };
@@ -84,7 +108,7 @@ test('add a key, get its code, list without secrets, remove it', async () => {
   expect(added.isError).toBeUndefined();
   expect(added.structuredContent).toMatchObject({ label: 'Example (otto@example.test)', issuer: 'Example', result: 'added', caller_only: { code: totp(EXAMPLE_KEY, now).code } });
   expect(JSON.stringify(added)).not.toContain('JBSWY3DPEHPK3PXP');
-  expect(decodeAccountState(current(), 'authenticator').data).toMatchObject({ entries: [{ label: 'Example (otto@example.test)' }] });
+  expect(decodeAccountState(current(), 'authenticator').data).toMatchObject({ rings: { '["agent","sales"]': { entries: [{ label: 'Example (otto@example.test)' }] } } });
 
   const code = await call(current(), 'get_code', { issuer: 'example' });
   expect(code.structuredContent).toEqual({ id: added.structuredContent.id, label: 'Example (otto@example.test)', caller_only: { code: totp(EXAMPLE_KEY, now).code }, expires_in_seconds: 30 });
@@ -97,7 +121,7 @@ test('add a key, get its code, list without secrets, remove it', async () => {
 
   const removed = await call(current(), 'remove_key', { id: added.structuredContent.id });
   expect(removed.structuredContent.removed.id).toBe(added.structuredContent.id);
-  expect((stored!.data as { entries: unknown[] }).entries).toEqual([]);
+  expect(ring('agent', 'sales')).toEqual([]);
 });
 
 test('a screenshot of the QR code adds the key it holds', async () => {
@@ -117,7 +141,7 @@ test('the same secret again is unchanged; a new secret for the same login replac
   expect(again.structuredContent).toMatchObject({ id: first.structuredContent.id, result: 'unchanged' });
   const rekeyed = await call(current(), 'add_key', { secret: 'GEZDGNBVGY3TQOJQ', issuer: 'example', login: 'OTTO@example.test' });
   expect(rekeyed.structuredContent).toMatchObject({ id: first.structuredContent.id, result: 'replaced' });
-  expect((stored!.data as { entries: unknown[] }).entries).toHaveLength(1);
+  expect(ring('agent', 'sales')).toHaveLength(1);
   const code = await call(current(), 'get_code', { id: first.structuredContent.id });
   expect(code.structuredContent.caller_only.code).toBe(totp({ ...EXAMPLE_KEY, secret: 'GEZDGNBVGY3TQOJQ' }, now).code);
 });
@@ -264,9 +288,57 @@ test('with the agent_authenticator flag off, every tool call is refused and the 
     expect(refused.isError).toBe(true);
     expect(refused.content[0]!.text).toContain('Agent Authenticator is not enabled for this workspace');
   }
-  expect((stored!.data as { entries: unknown[] }).entries).toHaveLength(1);
+  expect(ring('agent', 'sales')).toHaveLength(1);
   flagOn = true;
   expect((await call(current(), 'get_code', { issuer: 'Example' })).structuredContent.caller_only.code).toBe(totp(EXAMPLE_KEY, now).code);
+});
+
+test('every agent has its own key ring: another agent never lists, reads or replaces its keys', async () => {
+  const sales = await call(account(), 'add_key', { uri: EXAMPLE_URI });
+  expect(sales.structuredContent.result).toBe('added');
+  // The same agent in another person's session is the same agent: same ring.
+  caller = { session: 'sess-sales-2', user: 'user-b' };
+  expect((await call(current(), 'list_keys')).structuredContent).toMatchObject({ owner: 'agent sales', keys: [{ issuer: 'Example' }] });
+  // Another agent sees nothing, cannot read a code, and adding the same key makes its own entry.
+  caller = { session: 'sess-support', user: 'user-a' };
+  expect((await call(current(), 'list_keys')).structuredContent).toEqual({ owner: 'agent support', keys: [] });
+  const stolen = await call(current(), 'get_code', { id: sales.structuredContent.id });
+  expect(stolen.isError).toBe(true);
+  expect(stolen.content[0]!.text).toContain('no key matches');
+  expect((await call(current(), 'remove_key', { id: sales.structuredContent.id })).isError).toBe(true);
+  expect((await call(current(), 'add_key', { uri: EXAMPLE_URI })).structuredContent.result).toBe('added');
+  expect(ring('agent', 'sales')).toHaveLength(1);
+  expect(ring('agent', 'support')).toHaveLength(1);
+});
+
+test('My Kortix keeps one ring per person; a call outside any session is the person\'s own ring', async () => {
+  caller = { session: 'sess-mk-a', user: 'user-a' };
+  await call(account(), 'add_key', { secret: 'JBSWY3DPEHPK3PXP', issuer: 'Bank' });
+  caller = { session: 'sess-mk-b', user: 'user-b' }; // the legacy `meta` name is My Kortix too
+  expect((await call(current(), 'list_keys')).structuredContent.keys).toEqual([]);
+  caller = { session: null, user: 'user-a' };
+  expect((await call(current(), 'list_keys')).structuredContent).toEqual({ owner: 'you (a call outside an agent session)', keys: [] });
+  expect(Object.keys((stored!.data as { rings: object }).rings).sort()).toEqual(['["agent","mykortix","user-a"]']);
+});
+
+test('an agent name shaped like another ring never reaches it: it is refused', async () => {
+  caller = { session: 'sess-mk-a', user: 'user-a' };
+  await call(account(), 'add_key', { secret: 'JBSWY3DPEHPK3PXP', issuer: 'Bank' });
+  for (const session of ['sess-forged', 'sess-forged-json']) {
+    caller = { session, user: 'user-b' };
+    const refused = await call(current(), 'list_keys');
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]!.text).toContain('does not accept');
+  }
+  expect(ring('agent', 'mykortix', 'user-a')).toHaveLength(1);
+});
+
+test('a call with no known session and no person is refused, and nothing is written', async () => {
+  caller = { session: 'sess-elsewhere', user: 'user-a' };
+  expect((await call(account(), 'add_key', { uri: EXAMPLE_URI })).content[0]!.text).toContain('not a session of this workspace');
+  caller = { session: null, user: null };
+  expect((await call(account(), 'list_keys')).content[0]!.text).toContain('needs a session or a person');
+  expect(stored).toBeNull();
 });
 
 test('a bad secret and an unknown key are tool errors', async () => {
