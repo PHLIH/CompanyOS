@@ -64,6 +64,10 @@ export interface ComposioRuntime {
   };
   /** Uploads a file input to Composio's storage for this project. */
   files?: ComposioFilesLike;
+  /** A toolkit's tool list, for a session that must name its tools (`cappedToolSlugs`). */
+  tools?: {
+    getRawComposioTools(query: { toolkits: string[]; important?: boolean; limit?: number }): Promise<Array<{ slug: string; tags?: string[] | null }>>;
+  };
   /** Read one connected account. Only the non-secret `displayName` is used. */
   connectedAccounts?: {
     get(id: string): Promise<{ state?: { val?: Record<string, unknown> } | null } | null | undefined>;
@@ -243,8 +247,36 @@ async function createToolkitSession(
   } catch (error) {
     const slugs = invalidToolkitSlugsFromError(error);
     if (slugs) throw toolkitUnsupportedError(toolkit, slugs);
+    if (isPreloadCap(error) && !config.tools && runtime.tools) {
+      // GitHub passed 1000 tools on 2026-12-03: name the tools instead of "all".
+      const tools = await cappedToolSlugs(runtime, toolkit);
+      logger.info(`[composio] ${toolkit} is over the ${PRELOAD_CAP}-tool preload cap; its session names ${tools.length} tools`);
+      return runtime.sessions.create(userId, { ...config, tools: { [toolkit]: { enable: tools } } });
+    }
     throw error;
   }
+}
+
+/** Composio's cap on the tools one direct-tools session preloads (`preload.tools: "all"`). */
+const PRELOAD_CAP = 1000;
+
+/** Composio's 4300 refusal for a toolkit with more tools than one session preloads. */
+function isPreloadCap(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /supports up to \d+ tools/i.test(message);
+}
+
+/**
+ * {@link PRELOAD_CAP} of the toolkit's tools: every one Composio marks
+ * important, then its listing order. A listing page stops at 1000 tools, so the
+ * important ones are asked for apart (8 of GitHub's 68 were past the first page).
+ */
+async function cappedToolSlugs(runtime: ComposioRuntime, toolkit: string): Promise<string[]> {
+  const [important, listed] = await Promise.all([
+    runtime.tools!.getRawComposioTools({ toolkits: [toolkit], important: true, limit: PRELOAD_CAP }),
+    runtime.tools!.getRawComposioTools({ toolkits: [toolkit], limit: PRELOAD_CAP }),
+  ]);
+  return [...new Set([...important, ...listed].map((tool) => tool.slug))].slice(0, PRELOAD_CAP);
 }
 
 function directSessionConfig(toolkit: string, connectedAccountId?: string | null): ToolRouterCreateSessionConfig {
