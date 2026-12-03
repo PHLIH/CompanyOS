@@ -1961,6 +1961,13 @@
       "when": 1796265711348,
       "tag": "20261203024151_events_core_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 280,
+      "version": "7",
+      "when": 1796266573020,
+      "tag": "20261203025613_dpa_agreements_drop",
+      "breakpoints": true
     }
   ]
 }

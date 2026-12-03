@@ -1405,13 +1405,13 @@
           "name": "変更リクエストの自動マージ",
           "description": "権限 `project.config.automerge` を持つエージェントの変更リクエストは、レビューを待たずに自動でマージされます。Kortix がワークスペースごとにオンにします。"
         },
-        "agent_authenticator": {
-          "name": "エージェント認証アプリ",
-          "description": "エージェント専用の認証アプリ。Kortix Agent Authenticator コネクタが二要素認証の鍵とリカバリーコードを Kortix 内で暗号化して保存し、認証アプリに対応したサイトにサインインするためのコードを 1 回に 1 つずつエージェントに渡します。"
-        },
         "agent_rail": {
           "name": "エージェントレール",
-          "description": "デスクトップでは、レールにプロジェクトと主要エージェント（My Kortix が先頭）が並びます。エージェントを選ぶと専用のサイドバーが開きます：新しいセッション、そのページをまとめたカスタマイズ、そのセッション。プロジェクトを選ぶと共有ページ（レビュー、すべてのセッション、Drive、アプリ、ゴール）とすべてのカスタマイズページが開きます。"
+          "description": "デスクトップでは、レールにワークスペースと主要エージェント（My Kortix が先頭）が並びます。エージェントを選ぶと専用のサイドバーが開きます：新しいセッション、そのページをまとめたカスタマイズ、そのセッション。ワークスペースを選ぶと共有ページ（レビュー、すべてのセッション、Drive、アプリ、ゴール）とすべてのカスタマイズページが開きます。"
+        },
+        "agent_vault": {
+          "name": "Kortix Vault",
+          "description": "1Password のようなエージェント向けパスワードマネージャー。各エージェントがログイン、パスワード、二要素認証の鍵、リカバリーコード、セキュアノートを Kortix 内で暗号化した専用の保管庫に持ち、それを使ってサイトにサインインします。"
         }
       },
       "channelsSwitch": {
@@ -2008,8 +2008,8 @@
       "newAgentPrompt": "新しいエージェントがほしいです。何を担当させるか、どうなれば完了と判断するかを私に聞いてください。それから提案し、私が承認したら、ワークスペースのすべてのアプリ（connectors: all）を持つエージェントとして kortix.yaml に追加してください。サイドバーに表示されるよう、primary: true にしてください。"
     },
     "agentRail": {
-      "navigation": "プロジェクトとエージェント",
-      "project": "プロジェクト",
+      "navigation": "ワークスペースとエージェント",
+      "project": "ワークスペース",
       "projectHint": "{name}: 共有ページとカスタマイズ",
       "reviewCount": "レビュー、{count} 件待ち",
       "shared": "共有",
@@ -22586,7 +22586,7 @@
     "statusNoTools": "ツールなし",
     "connectAccount": "接続",
     "notSignedIn": "未サインイン",
-    "perAgentKeyRings": "エージェントごとに専用のキーリング",
+    "perAgentVaults": "エージェントごとに専用の保管庫",
     "credentialRejected": "認証情報が拒否されました: 置き換えてください",
     "deliveryEmailFailed": "{count, plural, other {# 件のメールが失敗しました（最後は{time}）}}",
     "deliveryMessageFailed": "{count, plural, other {# 件のメッセージが失敗しました（最後は{time}）}}",
@@ -22823,7 +22823,48 @@
     "otherWaysLead": "その他の方法：",
     "typeFilterKortix": "Kortix",
     "scopeAll": "すべて",
-    "scopeAdded": "追加済み"
+    "scopeAdded": "追加済み",
+    "vaultTitle": "エージェントの保管庫",
+    "vaultDescription": "各エージェントは自分のログイン情報でサインインします。ここでエージェントにログインを渡すと、このページでパスワードが再表示されることはなく、エージェントはサインイン時にのみ読み取ります。人が渡したものは人が変更できます。エージェント自身のログインは削除のみ可能です。",
+    "vaultAddLogin": "ログインを追加",
+    "vaultNoAgents": "kortix.yaml にまだエージェントが宣言されていません。",
+    "vaultAgent": "エージェント",
+    "vaultEmpty": "{agent} にはまだログインがありません",
+    "vaultHasPassword": "パスワード",
+    "vaultHas2fa": "2FA",
+    "vaultHasNote": "メモ",
+    "vaultRecoveryCodes": "{count, plural, other {リカバリーコード #件}}",
+    "vaultRemove": "削除",
+    "vaultAddTitle": "{agent} のログインを追加",
+    "vaultAddDescription": "エージェントがサインインに使うサイト、ログイン、パスワード。セキュアノートだけでも構いません。",
+    "vaultSite": "サイト",
+    "vaultLogin": "ログイン",
+    "vaultLoginPlaceholder": "メールアドレスまたはユーザー名",
+    "vaultPassword": "パスワード",
+    "vaultNote": "セキュアノート",
+    "vaultCancel": "キャンセル",
+    "vaultSave": "保管庫に保存",
+    "vaultSaved": "{agent} の保管庫に保存しました",
+    "vaultRemoveTitle": "{label} を削除しますか？",
+    "vaultRemoveDescription": "{agent} はこの項目とその中のすべての秘密情報（パスワード、メモ、二要素認証の鍵、リカバリーコード）を失います。",
+    "vaultPendingApproval": "承認されると保存されます",
+    "vaultPointer": "エージェントがウェブサイトへのサインインに使うログイン情報の保管先：",
+    "vaultPointerLink": "Kortix Vault",
+    "vaultUpdated": "{agent} の保管庫で更新しました",
+    "vaultRemoved": "{label} を削除しました",
+    "vaultRemovePendingApproval": "承認されると削除されます",
+    "vaultNeedsAdmin": "エージェントのログインを表示・受け渡しできるのは、コネクタを管理する人だけです。",
+    "vaultLoadFailed": "保管庫を読み込めませんでした",
+    "vaultRetry": "再試行",
+    "vaultAddedByPerson": "受け渡し済み",
+    "vaultEdit": "{label} を編集",
+    "vaultEditTitle": "{label} を編集",
+    "vaultEditDescription": "空欄のままにすると保存済みの値を保持します。",
+    "vaultRemoveItem": "{label} を削除",
+    "vaultName": "名前",
+    "vaultNamePlaceholder": "オフィスの Wi-Fi",
+    "vaultKeepPassword": "空欄のままにすると保存済みのパスワードを保持します",
+    "vaultKeepNote": "空欄のままにすると保存済みのメモを保持します"
   },
   "connectMcp": {
     "title": "MCP で Kortix に接続",

@@ -6892,49 +6892,6 @@ export const retentionErasures = kortixSchema.table(
   ],
 );
 
-/**
- * Unused since 2026-12-03: the DPA is signed through a Documenso link and the
- * in-app signing that wrote these rows is gone. A later migration drops the
- * table, once no deployed API version reads it. The rows held personal data
- * (signer name and email), so they went with the account (FK cascade).
- */
-export const dpaAgreements = kortixSchema.table(
-  'dpa_agreements',
-  {
-    agreementId: uuid('agreement_id').defaultRandom().primaryKey().notNull(),
-    accountId: uuid('account_id')
-      .notNull()
-      .references(() => accounts.accountId, { onDelete: 'cascade' }),
-    /** The Documenso document (`envelope_…`) made from the template. */
-    envelopeId: text('envelope_id').notNull(),
-    /** The Documenso template (`envelope_…`) it was made from: the DPA version. */
-    templateId: text('template_id').notNull(),
-    status: text('status').default('pending').notNull(),
-    companyName: text('company_name').notNull(),
-    /** The member who started it. Null once that person is deleted. */
-    signerUserId: uuid('signer_user_id'),
-    signerName: text('signer_name').notNull(),
-    signerEmail: text('signer_email').notNull(),
-    /** The customer signed; the document completes when every signer has. */
-    customerSignedAt: timestamp('customer_signed_at', { withTimezone: true }),
-    completedAt: timestamp('completed_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-  },
-  (table) => [
-    uniqueIndex('dpa_agreements_envelope_id_key').on(table.envelopeId),
-    // One open document per account: a second start replaces the first.
-    uniqueIndex('dpa_agreements_one_pending_key')
-      .on(table.accountId)
-      .where(sql`${table.status} = 'pending'`),
-    index('dpa_agreements_account_created_idx').on(table.accountId, table.createdAt),
-    check(
-      'dpa_agreements_status_check',
-      sql`${table.status} IN ('pending', 'signed', 'declined', 'cancelled')`,
-    ),
-  ],
-);
-
 export const creditPurchases =kortixSchema.table('credit_purchases', {
   id: uuid().defaultRandom().primaryKey().notNull(),
   accountId: uuid('account_id').notNull(),

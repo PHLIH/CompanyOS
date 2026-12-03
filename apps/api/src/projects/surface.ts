@@ -328,3 +328,10 @@ export { applySessionNetworkPolicy } from './lib/session-network-apply';
 
 // The write-time check for a value the sandbox environment cannot carry (consumed by setup-links/public-app).
 export { secretValueWriteRefusalFor } from './lib/secret-env-budget';
+
+// The config import of a workspace (Config Volume Plan P3.2; consumed by
+// admin/config-import-routes.ts and scripts/config-volume-import.ts). Loaded
+// on first use: it reaches the Platinum volume client and the git reader.
+export function loadConfigImport(): Promise<typeof import('./config-volume/import')> {
+  return import('./config-volume/import');
+}

@@ -65,6 +65,7 @@ import { capturePersonEvent } from './product-events';
 import { workspaceIdParam } from '../../shared/route-params';
 import { accountsView, metadataMerge, metadataMergeSubtree, projectsView, updateProjectRowsReturning } from '../../workspaces/rows';
 import { analyticsSource } from '../../middleware/analytics-source';
+import { installKortixVault } from '../../connectors/kortix-agent/provision';
 
 /** The body of a restore: the workspace's ids, name, lifecycle and deletion date. */
 function workspaceLifecycleBody(record: WorkspaceRecord) {
@@ -198,6 +199,8 @@ const patchFeatureFlagHandler = async (c: Context<AppEnv>) => {
   }
   const row = await writeProjectFeatureFlag(projectId, feature, enabled);
   if (!row) return c.json({ error: 'Not found' }, 404);
+  // Kortix Vault needs no install step: turning its flag on adds it for every agent.
+  if (feature === 'agent_vault' && enabled === true) await installKortixVault(projectId, loaded.row.accountId);
   capturePersonEvent(c, loaded, projectId, 'feature_flag_toggled', {
     key: String(feature),
     enabled: enabled === null ? 'default' : enabled,

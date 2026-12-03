@@ -1,6 +1,6 @@
 {
   "generatedAt": "static",
-  "count": 1877,
+  "count": 1878,
   "aliases": 734,
   "routes": [
     {
@@ -1211,6 +1211,10 @@
     {
       "method": "GET",
       "path": "/v1/admin/api/projects"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/admin/api/projects/:id/config-volume/import"
     },
     {
       "method": "PUT",

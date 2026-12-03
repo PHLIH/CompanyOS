@@ -241,11 +241,14 @@ export function setGlobalDefaultModel(model: ModelKey | undefined): void {
  * same per-workspace pick a choice in a new composer writes). The agent rail
  * sets it when a person picks an agent; `undefined` clears it.
  */
-export function setProjectAgentPick(projectId: string, name: string | undefined): void {
+export function setWorkspaceAgentPick(projectId: string, name: string | undefined): void {
   const s = getStore();
   if (s.projectAgentName?.[projectId] === name) return;
   setStore({ ...s, projectAgentName: mapEntry(s.projectAgentName, projectId, name ? name : undefined) });
 }
+
+/** @deprecated Use `setWorkspaceAgentPick`. Kept permanently. */
+export const setProjectAgentPick = setWorkspaceAgentPick;
 
 // The default-visibility rule is framework-free (`createModelVisibility`), so
 // every host resolves the picker's default view identically.

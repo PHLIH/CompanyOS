@@ -1405,13 +1405,13 @@
           "name": "Automatisches Zusammenführen von Änderungsanfragen",
           "description": "Eine Änderungsanfrage eines Agents mit der Berechtigung `project.config.automerge` wird von selbst zusammengeführt, statt auf eine Prüfung zu warten. Kortix schaltet es ein, Workspace für Workspace."
         },
-        "agent_authenticator": {
-          "name": "Agent-Authenticator",
-          "description": "Agenten bekommen eine eigene Authenticator-App: Der Connector Kortix Agent Authenticator speichert Zwei-Faktor-Schlüssel und Wiederherstellungscodes verschlüsselt in Kortix und gibt dem Agenten jeweils einen Code, um sich bei jeder Website anzumelden, die eine Authenticator-App unterstützt."
-        },
         "agent_rail": {
           "name": "Agenten-Leiste",
-          "description": "Auf dem Desktop zeigt die Leiste das Projekt und seine primären Agenten (My Kortix zuerst). Ein Agent öffnet seine eigene Seitenleiste: Neue Sitzung, einen Bereich Anpassen mit seinen Seiten und seine Sitzungen. Das Projekt öffnet die gemeinsamen Seiten (Prüfen, Alle Sitzungen, Drive, Apps, Ziele) und jede Seite von Anpassen."
+          "description": "Auf dem Desktop zeigt die Leiste den Workspace und seine primären Agenten (My Kortix zuerst). Ein Agent öffnet seine eigene Seitenleiste: Neue Sitzung, einen Bereich Anpassen mit seinen Seiten und seine Sitzungen. Der Workspace öffnet die gemeinsamen Seiten (Prüfen, Alle Sitzungen, Drive, Apps, Ziele) und jede Seite von Anpassen."
+        },
+        "agent_vault": {
+          "name": "Kortix Vault",
+          "description": "Ein Passwortmanager für Agenten wie 1Password: Jeder Agent hat einen eigenen Tresor mit Logins, Passwörtern, Zwei-Faktor-Schlüsseln, Wiederherstellungscodes und sicheren Notizen, verschlüsselt in Kortix, und meldet sich damit bei Websites an."
         }
       },
       "channelsSwitch": {
@@ -2008,8 +2008,8 @@
       "newAgentPrompt": "Ich möchte einen neuen Agenten. Frag mich, wofür er zuständig sein soll und woran wir erkennen, dass er fertig ist. Schlag ihn dann vor, und wenn ich zustimme, füge ihn in kortix.yaml als Agent mit jeder Workspace-App hinzu (connectors: all). Setze primary: true, damit er in der Seitenleiste erscheint."
     },
     "agentRail": {
-      "navigation": "Projekt und Agenten",
-      "project": "Projekt",
+      "navigation": "Workspace und Agenten",
+      "project": "Workspace",
       "projectHint": "{name}: gemeinsame Seiten und Anpassen",
       "reviewCount": "Prüfen, {count} warten",
       "shared": "Gemeinsam",
@@ -22586,7 +22586,7 @@
     "statusNoTools": "Keine Tools",
     "connectAccount": "Verbinden",
     "notSignedIn": "Nicht angemeldet",
-    "perAgentKeyRings": "Jeder Agent hat einen eigenen Schlüsselbund",
+    "perAgentVaults": "Jeder Agent hat einen eigenen Tresor",
     "credentialRejected": "Zugangsdaten abgelehnt: ersetzen",
     "deliveryEmailFailed": "{count, plural, one {Eine E-Mail ist {time} fehlgeschlagen} other {# E-Mails fehlgeschlagen, die letzte {time}}}",
     "deliveryMessageFailed": "{count, plural, one {Eine Nachricht ist {time} fehlgeschlagen} other {# Nachrichten fehlgeschlagen, die letzte {time}}}",
@@ -22823,7 +22823,48 @@
     "otherWaysLead": "Weitere Wege:",
     "typeFilterKortix": "Kortix",
     "scopeAll": "Alle",
-    "scopeAdded": "Hinzugefügt"
+    "scopeAdded": "Hinzugefügt",
+    "vaultTitle": "Agenten-Tresore",
+    "vaultDescription": "Jeder Agent meldet sich mit eigenen Logins an. Gib einem Agenten hier ein Login: Diese Seite zeigt ein Passwort nie wieder, und der Agent liest es nur beim Anmelden. Was Personen übergeben haben, können Personen ändern; eigene Logins eines Agenten lassen sich nur entfernen.",
+    "vaultAddLogin": "Login hinzufügen",
+    "vaultNoAgents": "In kortix.yaml ist noch kein Agent deklariert.",
+    "vaultAgent": "Agent",
+    "vaultEmpty": "{agent} hat noch keine Logins",
+    "vaultHasPassword": "Passwort",
+    "vaultHas2fa": "2FA",
+    "vaultHasNote": "Notiz",
+    "vaultRecoveryCodes": "{count, plural, one {# Wiederherstellungscode} other {# Wiederherstellungscodes}}",
+    "vaultRemove": "Entfernen",
+    "vaultAddTitle": "Login für {agent} hinzufügen",
+    "vaultAddDescription": "Die Website, das Login und das Passwort, mit denen sich der Agent anmeldet. Eine sichere Notiz allein geht auch.",
+    "vaultSite": "Website",
+    "vaultLogin": "Login",
+    "vaultLoginPlaceholder": "E-Mail oder Benutzername",
+    "vaultPassword": "Passwort",
+    "vaultNote": "Sichere Notiz",
+    "vaultCancel": "Abbrechen",
+    "vaultSave": "Im Tresor speichern",
+    "vaultSaved": "Im Tresor von {agent} gespeichert",
+    "vaultRemoveTitle": "{label} entfernen?",
+    "vaultRemoveDescription": "{agent} verliert diesen Eintrag mit allen Geheimnissen darin: Passwort, Notiz, Zwei-Faktor-Schlüssel und Wiederherstellungscodes.",
+    "vaultPendingApproval": "Wird gespeichert, sobald eine Person zustimmt",
+    "vaultPointer": "Logins, mit denen sich deine Agenten bei Websites anmelden, liegen in",
+    "vaultPointerLink": "Kortix Vault",
+    "vaultUpdated": "Im Tresor von {agent} aktualisiert",
+    "vaultRemoved": "{label} entfernt",
+    "vaultRemovePendingApproval": "Wird entfernt, sobald eine Person zustimmt",
+    "vaultNeedsAdmin": "Nur Personen, die Connectors verwalten, sehen die Logins der Agenten und können welche übergeben.",
+    "vaultLoadFailed": "Die Tresore konnten nicht geladen werden",
+    "vaultRetry": "Erneut versuchen",
+    "vaultAddedByPerson": "Übergeben",
+    "vaultEdit": "{label} bearbeiten",
+    "vaultEditTitle": "{label} bearbeiten",
+    "vaultEditDescription": "Lass ein Feld leer, um den gespeicherten Wert zu behalten.",
+    "vaultRemoveItem": "{label} entfernen",
+    "vaultName": "Name",
+    "vaultNamePlaceholder": "Büro-WLAN",
+    "vaultKeepPassword": "Leer lassen, um das gespeicherte Passwort zu behalten",
+    "vaultKeepNote": "Leer lassen, um die gespeicherte Notiz zu behalten"
   },
   "connectMcp": {
     "title": "Kortix über MCP verbinden",

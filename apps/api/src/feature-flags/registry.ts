@@ -736,19 +736,19 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'requests is plan task P1.3; the same flag gates auto-merge on the config volume (plan task P4.4) until it graduates.',
   },
   {
-    key: 'agent_authenticator',
-    name: 'Agent Authenticator',
+    key: 'agent_vault',
+    name: 'Kortix Vault',
     description:
-      'Agents get their own authenticator app: the Kortix Agent Authenticator connector stores two-factor keys and recovery codes, encrypted in Kortix, and gives the agent one code at a time to sign in to any site that offers an authenticator app.',
+      'A password manager for agents, like 1Password: each agent keeps its own vault of logins, passwords, two-factor keys, recovery codes and secure notes, encrypted in Kortix, and signs in to sites with them.',
     stability: 'experimental',
     available: () => true,
     platformDefault: () => false,
     enforcement: 'routes',
     enforcementNote:
-      'ROUTES: the connector catalog hides kortix:kortix_agent_authenticator from listings, search and detail, and its install answers 404 ' +
-      '(connectors/routes/catalogues.ts hiddenKortixApps). SERVER: every tools/call to agent.mcp.kortix.com/authenticator answers a tool error ' +
-      'naming the flag while it is off, so an account added by URL or kortix.yaml cannot read a code (connectors/kortix-agent/server.ts); stored ' +
-      'keys stay encrypted and come back when it is on. BOX: kortixd withholds the kortix-authenticator skill.',
+      'ROUTES: the connector catalog hides kortix:kortix_vault from listings, search and detail, and its install answers 404 ' +
+      '(connectors/routes/catalogues.ts hiddenKortixApps). SERVER: every tools/call to agent.mcp.kortix.com/vault answers a tool error ' +
+      'naming the flag while it is off, so an account added by URL or kortix.yaml cannot read an item (connectors/kortix-agent/server.ts); stored ' +
+      'items stay encrypted and come back when it is on. BOX: kortixd withholds the kortix-vault skill.',
   },
 ];
 
@@ -775,10 +775,19 @@ function overridesOf(metadata: unknown): Record<string, unknown> {
   return exp && typeof exp === 'object' ? (exp as Record<string, unknown>) : {};
 }
 
-/** Read a single project's explicit override for a flag. Non-boolean garbage
- *  in the stored map is treated as "no override". */
-function explicitOverride(metadata: unknown, key: FeatureFlagKey): boolean | undefined {
-  const value = overridesOf(metadata)[key];
+/** A flag's earlier key: a workspace that set it keeps its choice. `agent_vault` was `agent_authenticator` until 2026-12-02. */
+const RENAMED_FROM: Partial<Record<FeatureFlagKey, string>> = { agent_vault: 'agent_authenticator' };
+
+/**
+ * The project's own stored choice for `key`, or undefined when it stored
+ * none; a value that is not a boolean counts as none, and a choice stored
+ * under the flag's earlier key ({@link RENAMED_FROM}) counts. Unlike
+ * {@link resolveFeatureFlag} it ignores availability and the kill switch: a
+ * guard that must hold while the flag is switched off reads this.
+ */
+export function explicitOverride(metadata: unknown, key: FeatureFlagKey): boolean | undefined {
+  const overrides = overridesOf(metadata);
+  const value = overrides[key] ?? (RENAMED_FROM[key] ? overrides[RENAMED_FROM[key]!] : undefined);
   return typeof value === 'boolean' ? value : undefined;
 }
 

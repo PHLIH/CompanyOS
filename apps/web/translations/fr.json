@@ -1405,13 +1405,13 @@
           "name": "Fusion automatique des demandes de modification",
           "description": "Une demande de modification d'un agent qui détient la permission `project.config.automerge` fusionne d'elle-même au lieu d'attendre une revue. Kortix l'active, un espace de travail à la fois."
         },
-        "agent_authenticator": {
-          "name": "Authentificateur d'agent",
-          "description": "Les agents ont leur propre application d'authentification : le connecteur Kortix Agent Authenticator conserve les clés à deux facteurs et les codes de récupération, chiffrés dans Kortix, et donne à l'agent un code à la fois pour se connecter à tout site qui accepte une application d'authentification."
-        },
         "agent_rail": {
           "name": "Barre des agents",
-          "description": "Sur ordinateur, la barre liste le projet et ses agents principaux (My Kortix en premier). Un agent ouvre sa propre barre latérale : Nouvelle session, une section Personnaliser avec ses pages, et ses sessions. Le projet ouvre les pages partagées (Révision, Toutes les sessions, Drive, Apps, Objectifs) et chaque page de Personnaliser."
+          "description": "Sur ordinateur, la barre liste l’espace de travail et ses agents principaux (My Kortix en premier). Un agent ouvre sa propre barre latérale : Nouvelle session, une section Personnaliser avec ses pages, et ses sessions. L’espace de travail ouvre les pages partagées (Révision, Toutes les sessions, Drive, Apps, Objectifs) et chaque page de Personnaliser."
+        },
+        "agent_vault": {
+          "name": "Kortix Vault",
+          "description": "Un gestionnaire de mots de passe pour les agents, comme 1Password : chaque agent a son propre coffre d'identifiants, de mots de passe, de clés à deux facteurs, de codes de récupération et de notes sécurisées, chiffré dans Kortix, et s'en sert pour se connecter aux sites."
         }
       },
       "channelsSwitch": {
@@ -2008,8 +2008,8 @@
       "newAgentPrompt": "Je veux un nouvel agent. Demande-moi ce dont il doit s’occuper et comment nous saurons qu’il a terminé. Propose-le ensuite et, quand je dis oui, ajoute-le à kortix.yaml comme agent avec toutes les apps de l’espace de travail (connectors: all). Mets primary: true pour qu’il apparaisse dans la barre latérale."
     },
     "agentRail": {
-      "navigation": "Projet et agents",
-      "project": "Projet",
+      "navigation": "Espace de travail et agents",
+      "project": "Espace de travail",
       "projectHint": "{name} : pages partagées et Personnaliser",
       "reviewCount": "Révision, {count} en attente",
       "shared": "Partagé",
@@ -22586,7 +22586,7 @@
     "statusNoTools": "Aucun outil",
     "connectAccount": "Connecter",
     "notSignedIn": "Non connecté",
-    "perAgentKeyRings": "Chaque agent a son propre trousseau de clés",
+    "perAgentVaults": "Chaque agent a son propre coffre",
     "credentialRejected": "Identifiant refusé : remplacez-le",
     "deliveryEmailFailed": "{count, plural, one {Un e-mail a échoué {time}} other {# e-mails ont échoué, le dernier {time}}}",
     "deliveryMessageFailed": "{count, plural, one {Un message a échoué {time}} other {# messages ont échoué, le dernier {time}}}",
@@ -22823,7 +22823,48 @@
     "otherWaysLead": "Autres moyens :",
     "typeFilterKortix": "Kortix",
     "scopeAll": "Tous",
-    "scopeAdded": "Ajoutés"
+    "scopeAdded": "Ajoutés",
+    "vaultTitle": "Coffres des agents",
+    "vaultDescription": "Chaque agent se connecte avec ses propres identifiants. Confiez ici un identifiant à un agent : cette page n'affiche plus jamais le mot de passe, et l'agent ne le lit qu'au moment de se connecter. Ce qu'une personne a confié, les personnes peuvent le modifier ; les identifiants propres d'un agent ne peuvent qu'être supprimés.",
+    "vaultAddLogin": "Ajouter un identifiant",
+    "vaultNoAgents": "Aucun agent n'est encore déclaré dans kortix.yaml.",
+    "vaultAgent": "Agent",
+    "vaultEmpty": "{agent} n'a pas encore d'identifiants",
+    "vaultHasPassword": "Mot de passe",
+    "vaultHas2fa": "2FA",
+    "vaultHasNote": "Note",
+    "vaultRecoveryCodes": "{count, plural, one {# code de récupération} other {# codes de récupération}}",
+    "vaultRemove": "Supprimer",
+    "vaultAddTitle": "Ajouter un identifiant pour {agent}",
+    "vaultAddDescription": "Le site, l'identifiant et le mot de passe avec lesquels l'agent se connecte. Une note sécurisée seule convient aussi.",
+    "vaultSite": "Site",
+    "vaultLogin": "Identifiant",
+    "vaultLoginPlaceholder": "E-mail ou nom d'utilisateur",
+    "vaultPassword": "Mot de passe",
+    "vaultNote": "Note sécurisée",
+    "vaultCancel": "Annuler",
+    "vaultSave": "Enregistrer dans le coffre",
+    "vaultSaved": "Enregistré dans le coffre de {agent}",
+    "vaultRemoveTitle": "Supprimer {label} ?",
+    "vaultRemoveDescription": "{agent} perd cet élément et tous ses secrets : mot de passe, note, clé à deux facteurs et codes de récupération.",
+    "vaultPendingApproval": "Enregistré dès qu'une personne l'approuve",
+    "vaultPointer": "Les identifiants avec lesquels vos agents se connectent aux sites sont dans",
+    "vaultPointerLink": "Kortix Vault",
+    "vaultUpdated": "Mis à jour dans le coffre de {agent}",
+    "vaultRemoved": "{label} supprimé",
+    "vaultRemovePendingApproval": "Supprimé dès qu'une personne l'approuve",
+    "vaultNeedsAdmin": "Seules les personnes qui administrent les connecteurs peuvent voir et confier les identifiants des agents.",
+    "vaultLoadFailed": "Impossible de charger les coffres",
+    "vaultRetry": "Réessayer",
+    "vaultAddedByPerson": "Confié",
+    "vaultEdit": "Modifier {label}",
+    "vaultEditTitle": "Modifier {label}",
+    "vaultEditDescription": "Laissez un champ vide pour garder la valeur enregistrée.",
+    "vaultRemoveItem": "Supprimer {label}",
+    "vaultName": "Nom",
+    "vaultNamePlaceholder": "Wi-Fi du bureau",
+    "vaultKeepPassword": "Laisser vide pour garder le mot de passe enregistré",
+    "vaultKeepNote": "Laisser vide pour garder la note enregistrée"
   },
   "connectMcp": {
     "title": "Connecter Kortix via MCP",

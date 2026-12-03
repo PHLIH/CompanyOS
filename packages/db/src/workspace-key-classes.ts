@@ -75,8 +75,6 @@ export const WORKSPACE_KEY_CLASSES = {
     'feedback',
     'chrome_connections',
     'free_credit_claims',
-    // Legal signing records retain the legacy account key until their migration.
-    'dpa_agreements',
     // Records that outlive the workspace.
     'workspace_name_backups',
     'retention_erasures',

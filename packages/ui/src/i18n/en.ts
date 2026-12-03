@@ -905,13 +905,13 @@ const catalog = {
           "name": "Change request auto-merge",
           "description": "A change request from an agent that holds the permission `project.config.automerge` merges by itself instead of waiting for a review. Kortix turns it on, one workspace at a time."
         },
-        "agent_authenticator": {
-          "name": "Agent Authenticator",
-          "description": "Agents get their own authenticator app: the Kortix Agent Authenticator connector stores two-factor keys and recovery codes, encrypted in Kortix, and gives the agent one code at a time to sign in to any site that offers an authenticator app."
-        },
         "agent_rail": {
           "name": "Agent rail",
-          "description": "On desktop, the rail lists the project and its primary agents (My Kortix first). An agent opens its own sidebar: New session, a Customize fold with its pages, and its sessions. The project opens the shared pages (Review, All sessions, Drive, Apps, Goals) and every Customize page."
+          "description": "On desktop, the rail lists the workspace and its primary agents (My Kortix first). An agent opens its own sidebar: New session, a Customize fold with its pages, and its sessions. The workspace opens the shared pages (Review, All sessions, Drive, Apps, Goals) and every Customize page."
+        },
+        "agent_vault": {
+          "name": "Kortix Vault",
+          "description": "A password manager for agents, like 1Password: each agent keeps its own vault of logins, passwords, two-factor keys, recovery codes and secure notes, encrypted in Kortix, and signs in to sites with them."
         }
       },
       "channelsSwitch": {
@@ -1476,8 +1476,8 @@ const catalog = {
       "newAgentPrompt": "I want a new agent. Ask me what it should own and how we'll know it's done. Then propose it, and when I say yes, add it to kortix.yaml as an agent with every workspace app (connectors: all). Set primary: true, so it shows in the sidebar."
     },
     "agentRail": {
-      "navigation": "Project and agents",
-      "project": "Project",
+      "navigation": "Workspace and agents",
+      "project": "Workspace",
       "projectHint": "{name}: shared pages and Customize",
       "reviewCount": "Review, {count} waiting",
       "shared": "Shared",
@@ -7366,7 +7366,7 @@ const catalog = {
     "statusNoTools": "No tools",
     "connectAccount": "Connect",
     "notSignedIn": "Not signed in",
-    "perAgentKeyRings": "Each agent keeps its own key ring",
+    "perAgentVaults": "Each agent keeps its own vault",
     "credentialRejected": "Credential rejected: replace it",
     "deliveryEmailFailed": "{count, plural, one {An email failed {time}} other {# emails failed, the last {time}}}",
     "deliveryMessageFailed": "{count, plural, one {A message failed {time}} other {# messages failed, the last {time}}}",
@@ -7603,7 +7603,48 @@ const catalog = {
     "otherWaysLead": "Other ways:",
     "typeFilterKortix": "Kortix",
     "scopeAll": "All",
-    "scopeAdded": "Added"
+    "scopeAdded": "Added",
+    "vaultTitle": "Agent vaults",
+    "vaultDescription": "Each agent signs in with its own logins. Hand an agent a login here: this page never shows a password again, and the agent reads it only when it signs in. People can change what people handed over; an agent's own logins can only be removed.",
+    "vaultAddLogin": "Add login",
+    "vaultNoAgents": "No agent is declared in kortix.yaml yet.",
+    "vaultAgent": "Agent",
+    "vaultEmpty": "{agent} has no logins yet",
+    "vaultHasPassword": "Password",
+    "vaultHas2fa": "2FA",
+    "vaultHasNote": "Note",
+    "vaultRecoveryCodes": "{count, plural, one {# recovery code} other {# recovery codes}}",
+    "vaultRemove": "Remove",
+    "vaultAddTitle": "Add a login for {agent}",
+    "vaultAddDescription": "The site, the login and the password the agent signs in with. A secure note alone is fine too.",
+    "vaultSite": "Site",
+    "vaultLogin": "Login",
+    "vaultLoginPlaceholder": "Email or user name",
+    "vaultPassword": "Password",
+    "vaultNote": "Secure note",
+    "vaultCancel": "Cancel",
+    "vaultSave": "Save to vault",
+    "vaultSaved": "Saved to the vault of {agent}",
+    "vaultRemoveTitle": "Remove {label}?",
+    "vaultRemoveDescription": "{agent} loses this item and every secret in it: password, note, two-factor key and recovery codes.",
+    "vaultPendingApproval": "Saved once a person approves it",
+    "vaultPointer": "Logins your agents sign in to websites with live in",
+    "vaultPointerLink": "Kortix Vault",
+    "vaultUpdated": "Updated in the vault of {agent}",
+    "vaultRemoved": "Removed {label}",
+    "vaultRemovePendingApproval": "Removed once a person approves it",
+    "vaultNeedsAdmin": "Only people who administer connectors can see and hand over agents' logins.",
+    "vaultLoadFailed": "Could not load the vaults",
+    "vaultRetry": "Try again",
+    "vaultAddedByPerson": "Handed over",
+    "vaultEdit": "Edit {label}",
+    "vaultEditTitle": "Edit {label}",
+    "vaultEditDescription": "Leave a field empty to keep what is stored.",
+    "vaultRemoveItem": "Remove {label}",
+    "vaultName": "Name",
+    "vaultNamePlaceholder": "Office wifi",
+    "vaultKeepPassword": "Leave empty to keep the stored password",
+    "vaultKeepNote": "Leave empty to keep the stored note"
   },
   "connectMcp": {
     "title": "Connect Kortix over MCP",

@@ -1405,13 +1405,13 @@
           "name": "Automatsko spajanje zahteva za izmenu",
           "description": "Zahtev za izmenu agenta koji ima dozvolu `project.config.automerge` spaja se sam umesto da čeka pregled. Kortix ga uključuje, jedan radni prostor po jedan."
         },
-        "agent_authenticator": {
-          "name": "Autentifikator za agente",
-          "description": "Agenti dobijaju sopstvenu aplikaciju za autentifikaciju: konektor Kortix Agent Authenticator čuva ključeve za dvofaktorsku prijavu i kodove za oporavak, šifrovane u Kortixu, i daje agentu po jedan kod za prijavu na svaki sajt koji podržava aplikaciju za autentifikaciju."
-        },
         "agent_rail": {
           "name": "Трака агената",
-          "description": "На десктопу трака приказује пројекат и његове примарне агенте (прво My Kortix). Агент отвара своју бочну траку: Нова сесија, одељак Прилагоди са његовим страницама и његове сесије. Пројекат отвара заједничке странице (Преглед, Све сесије, Drive, Апликације, Циљеви) и сваку страницу у Прилагоди."
+          "description": "На десктопу трака приказује радни простор и његове примарне агенте (прво My Kortix). Агент отвара своју бочну траку: Нова сесија, одељак Прилагоди са његовим страницама и његове сесије. Радни простор отвара заједничке странице (Преглед, Све сесије, Drive, Апликације, Циљеви) и сваку страницу у Прилагоди."
+        },
+        "agent_vault": {
+          "name": "Kortix Vault",
+          "description": "Menadžer lozinki za agente, poput 1Password-a: svaki agent ima sopstveni sef sa prijavama, lozinkama, ključevima za dvofaktorsku prijavu, kodovima za oporavak i sigurnim beleškama, šifrovan u Kortixu, i njime se prijavljuje na sajtove."
         }
       },
       "channelsSwitch": {
@@ -2008,8 +2008,8 @@
       "newAgentPrompt": "Желим новог агента. Питај ме за шта треба да буде задужен и како ћемо знати да је готов. Затим га предложи, а кад кажем да, додај га у kortix.yaml као агента са свим апликацијама радног простора (connectors: all). Подеси primary: true, да се појави у бочној траци."
     },
     "agentRail": {
-      "navigation": "Пројекат и агенти",
-      "project": "Пројекат",
+      "navigation": "Радни простор и агенти",
+      "project": "Радни простор",
       "projectHint": "{name}: заједничке странице и Прилагоди",
       "reviewCount": "Преглед, {count} чека",
       "shared": "Заједничко",
@@ -22586,7 +22586,7 @@
     "statusNoTools": "Nema alata",
     "connectAccount": "Poveži",
     "notSignedIn": "Nije prijavljeno",
-    "perAgentKeyRings": "Svaki agent ima sopstveni privezak ključeva",
+    "perAgentVaults": "Svaki agent ima sopstveni sef",
     "credentialRejected": "Akreditiv je odbijen: zamenite ga",
     "deliveryEmailFailed": "{count, plural, one {# имејл није успео, последњи {time}} few {# имејла нису успела, последњи {time}} other {# имејлова није успело, последњи {time}}}",
     "deliveryMessageFailed": "{count, plural, one {# порука није успела, последња {time}} few {# поруке нису успеле, последња {time}} other {# порука није успело, последња {time}}}",
@@ -22823,7 +22823,48 @@
     "otherWaysLead": "Други начини:",
     "typeFilterKortix": "Kortix",
     "scopeAll": "Сви",
-    "scopeAdded": "Додати"
+    "scopeAdded": "Додати",
+    "vaultTitle": "Sefovi agenata",
+    "vaultDescription": "Svaki agent se prijavljuje sopstvenim nalozima. Ovde predaj agentu nalog: ova stranica više nikad ne prikazuje lozinku, a agent je čita samo kad se prijavljuje. Ono što je predala osoba, osobe mogu da menjaju; sopstveni nalozi agenta mogu samo da se uklone.",
+    "vaultAddLogin": "Dodaj nalog",
+    "vaultNoAgents": "U kortix.yaml još nije deklarisan nijedan agent.",
+    "vaultAgent": "Agent",
+    "vaultEmpty": "{agent} još nema naloge",
+    "vaultHasPassword": "Lozinka",
+    "vaultHas2fa": "2FA",
+    "vaultHasNote": "Beleška",
+    "vaultRecoveryCodes": "{count, plural, one {# kod za oporavak} few {# koda za oporavak} other {# kodova za oporavak}}",
+    "vaultRemove": "Ukloni",
+    "vaultAddTitle": "Dodaj nalog za {agent}",
+    "vaultAddDescription": "Sajt, korisničko ime i lozinka kojima se agent prijavljuje. Može i samo sigurna beleška.",
+    "vaultSite": "Sajt",
+    "vaultLogin": "Nalog",
+    "vaultLoginPlaceholder": "Imejl ili korisničko ime",
+    "vaultPassword": "Lozinka",
+    "vaultNote": "Sigurna beleška",
+    "vaultCancel": "Otkaži",
+    "vaultSave": "Sačuvaj u sef",
+    "vaultSaved": "Sačuvano u sefu agenta {agent}",
+    "vaultRemoveTitle": "Ukloniti {label}?",
+    "vaultRemoveDescription": "{agent} gubi ovu stavku i sve tajne u njoj: lozinku, belešku, dvofaktorski ključ i kodove za oporavak.",
+    "vaultPendingApproval": "Biće sačuvano kad osoba odobri",
+    "vaultPointer": "Nalozi kojima se tvoji agenti prijavljuju na sajtove nalaze se u",
+    "vaultPointerLink": "Kortix Vault",
+    "vaultUpdated": "Ažurirano u sefu agenta {agent}",
+    "vaultRemoved": "{label} je uklonjeno",
+    "vaultRemovePendingApproval": "Biće uklonjeno kad osoba odobri",
+    "vaultNeedsAdmin": "Samo osobe koje upravljaju konektorima mogu da vide i predaju naloge agenata.",
+    "vaultLoadFailed": "Sefovi nisu mogli da se učitaju",
+    "vaultRetry": "Pokušaj ponovo",
+    "vaultAddedByPerson": "Predato",
+    "vaultEdit": "Izmeni {label}",
+    "vaultEditTitle": "Izmeni {label}",
+    "vaultEditDescription": "Ostavi polje prazno da zadržiš sačuvanu vrednost.",
+    "vaultRemoveItem": "Ukloni {label}",
+    "vaultName": "Naziv",
+    "vaultNamePlaceholder": "Kancelarijski Wi-Fi",
+    "vaultKeepPassword": "Ostavi prazno da zadržiš sačuvanu lozinku",
+    "vaultKeepNote": "Ostavi prazno da zadržiš sačuvanu belešku"
   },
   "connectMcp": {
     "title": "Povežite Kortix preko MCP-a",

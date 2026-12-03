@@ -1405,13 +1405,13 @@
           "name": "Fusión automática de solicitudes de cambio",
           "description": "Una solicitud de cambio de un agente con el permiso `project.config.automerge` se fusiona sola en lugar de esperar una revisión. Kortix lo activa, un espacio de trabajo a la vez."
         },
-        "agent_authenticator": {
-          "name": "Autenticador de agentes",
-          "description": "Los agentes tienen su propia app de autenticación: el conector Kortix Agent Authenticator guarda claves de doble factor y códigos de recuperación, cifrados en Kortix, y da al agente un código cada vez para iniciar sesión en cualquier sitio que admita una app de autenticación."
-        },
         "agent_rail": {
           "name": "Barra de agentes",
-          "description": "En el escritorio, la barra muestra el proyecto y sus agentes principales (My Kortix primero). Un agente abre su propia barra lateral: Nueva sesión, una sección Personalizar con sus páginas y sus sesiones. El proyecto abre las páginas compartidas (Revisar, Todas las sesiones, Drive, Apps, Objetivos) y cada página de Personalizar."
+          "description": "En el escritorio, la barra muestra el espacio de trabajo y sus agentes principales (My Kortix primero). Un agente abre su propia barra lateral: Nueva sesión, una sección Personalizar con sus páginas y sus sesiones. El espacio de trabajo abre las páginas compartidas (Revisar, Todas las sesiones, Drive, Apps, Objetivos) y cada página de Personalizar."
+        },
+        "agent_vault": {
+          "name": "Kortix Vault",
+          "description": "Un gestor de contraseñas para agentes, como 1Password: cada agente tiene su propia bóveda de accesos, contraseñas, claves de doble factor, códigos de recuperación y notas seguras, cifrada en Kortix, y la usa para iniciar sesión en sitios."
         }
       },
       "channelsSwitch": {
@@ -2008,8 +2008,8 @@
       "newAgentPrompt": "Quiero un nuevo agente. Pregúntame de qué debe encargarse y cómo sabremos que ha terminado. Luego propónmelo y, cuando diga que sí, añádelo a kortix.yaml como agente con todas las apps del espacio de trabajo (connectors: all). Ponle primary: true para que aparezca en la barra lateral."
     },
     "agentRail": {
-      "navigation": "Proyecto y agentes",
-      "project": "Proyecto",
+      "navigation": "Espacio de trabajo y agentes",
+      "project": "Espacio de trabajo",
       "projectHint": "{name}: páginas compartidas y Personalizar",
       "reviewCount": "Revisar, {count} en espera",
       "shared": "Compartido",
@@ -22586,7 +22586,7 @@
     "statusNoTools": "Sin herramientas",
     "connectAccount": "Conectar",
     "notSignedIn": "Sin iniciar sesión",
-    "perAgentKeyRings": "Cada agente tiene su propio llavero de claves",
+    "perAgentVaults": "Cada agente tiene su propia bóveda",
     "credentialRejected": "Credencial rechazada: reemplázala",
     "deliveryEmailFailed": "{count, plural, one {Un correo falló {time}} other {# correos fallaron, el último {time}}}",
     "deliveryMessageFailed": "{count, plural, one {Un mensaje falló {time}} other {# mensajes fallaron, el último {time}}}",
@@ -22823,7 +22823,48 @@
     "otherWaysLead": "Otras formas:",
     "typeFilterKortix": "Kortix",
     "scopeAll": "Todos",
-    "scopeAdded": "Añadidos"
+    "scopeAdded": "Añadidos",
+    "vaultTitle": "Bóvedas de agentes",
+    "vaultDescription": "Cada agente inicia sesión con sus propios accesos. Da aquí un acceso a un agente: esta página no vuelve a mostrar la contraseña, y el agente solo la lee al iniciar sesión. Lo que entregó una persona lo pueden cambiar las personas; los accesos propios de un agente solo se pueden eliminar.",
+    "vaultAddLogin": "Añadir acceso",
+    "vaultNoAgents": "Aún no hay ningún agente declarado en kortix.yaml.",
+    "vaultAgent": "Agente",
+    "vaultEmpty": "{agent} aún no tiene accesos",
+    "vaultHasPassword": "Contraseña",
+    "vaultHas2fa": "2FA",
+    "vaultHasNote": "Nota",
+    "vaultRecoveryCodes": "{count, plural, one {# código de recuperación} other {# códigos de recuperación}}",
+    "vaultRemove": "Eliminar",
+    "vaultAddTitle": "Añadir un acceso para {agent}",
+    "vaultAddDescription": "El sitio, el usuario y la contraseña con los que inicia sesión el agente. También vale solo una nota segura.",
+    "vaultSite": "Sitio",
+    "vaultLogin": "Usuario",
+    "vaultLoginPlaceholder": "Correo o nombre de usuario",
+    "vaultPassword": "Contraseña",
+    "vaultNote": "Nota segura",
+    "vaultCancel": "Cancelar",
+    "vaultSave": "Guardar en la bóveda",
+    "vaultSaved": "Guardado en la bóveda de {agent}",
+    "vaultRemoveTitle": "¿Eliminar {label}?",
+    "vaultRemoveDescription": "{agent} pierde este elemento y todos sus secretos: contraseña, nota, clave de doble factor y códigos de recuperación.",
+    "vaultPendingApproval": "Se guardará cuando una persona lo apruebe",
+    "vaultPointer": "Los accesos con los que tus agentes inician sesión en sitios web están en",
+    "vaultPointerLink": "Kortix Vault",
+    "vaultUpdated": "Actualizado en la bóveda de {agent}",
+    "vaultRemoved": "{label} eliminado",
+    "vaultRemovePendingApproval": "Se eliminará cuando una persona lo apruebe",
+    "vaultNeedsAdmin": "Solo quienes administran los conectores pueden ver y entregar los accesos de los agentes.",
+    "vaultLoadFailed": "No se pudieron cargar las bóvedas",
+    "vaultRetry": "Reintentar",
+    "vaultAddedByPerson": "Entregado",
+    "vaultEdit": "Editar {label}",
+    "vaultEditTitle": "Editar {label}",
+    "vaultEditDescription": "Deja un campo vacío para conservar lo guardado.",
+    "vaultRemoveItem": "Eliminar {label}",
+    "vaultName": "Nombre",
+    "vaultNamePlaceholder": "Wifi de la oficina",
+    "vaultKeepPassword": "Déjalo vacío para conservar la contraseña guardada",
+    "vaultKeepNote": "Déjalo vacío para conservar la nota guardada"
   },
   "connectMcp": {
     "title": "Conecta Kortix por MCP",

@@ -1405,13 +1405,13 @@
           "name": "变更请求自动合并",
           "description": "拥有 `project.config.automerge` 权限的智能体提交的变更请求会自动合并，无需等待审核。由 Kortix 按工作区逐个开启。"
         },
-        "agent_authenticator": {
-          "name": "智能体身份验证器",
-          "description": "智能体拥有自己的身份验证器应用：Kortix Agent Authenticator 连接器将双重验证密钥和恢复码加密保存在 Kortix 中，每次只向智能体提供一个验证码，用于登录任何支持身份验证器应用的网站。"
-        },
         "agent_rail": {
           "name": "智能体栏",
-          "description": "在桌面端，侧栏列出项目及其主要智能体（My Kortix 在最前）。点击智能体会打开它自己的侧边栏：新建会话、包含其页面的自定义折叠区，以及它的会话。点击项目会打开共享页面（审阅、所有会话、Drive、应用、目标）和所有自定义页面。"
+          "description": "在桌面端，侧栏列出工作区及其主要智能体（My Kortix 在最前）。点击智能体会打开它自己的侧边栏：新建会话、包含其页面的自定义折叠区，以及它的会话。点击工作区会打开共享页面（审阅、所有会话、Drive、应用、目标）和所有自定义页面。"
+        },
+        "agent_vault": {
+          "name": "Kortix Vault",
+          "description": "面向智能体的密码管理器，类似 1Password：每个智能体都有自己的保险库，存放登录信息、密码、双重验证密钥、恢复码和安全笔记，在 Kortix 中加密保存，并用它们登录网站。"
         }
       },
       "channelsSwitch": {
@@ -2008,8 +2008,8 @@
       "newAgentPrompt": "我想要一个新的智能体。先问我它应该负责什么，以及我们如何判断它已完成。然后提出方案，在我同意后，把它作为拥有工作区所有应用（connectors: all）的智能体添加到 kortix.yaml。请设为 primary: true，使它出现在侧边栏中。"
     },
     "agentRail": {
-      "navigation": "项目和智能体",
-      "project": "项目",
+      "navigation": "工作区和智能体",
+      "project": "工作区",
       "projectHint": "{name}：共享页面和自定义",
       "reviewCount": "审阅，{count} 项待处理",
       "shared": "共享",
@@ -22586,7 +22586,7 @@
     "statusNoTools": "无工具",
     "connectAccount": "连接",
     "notSignedIn": "未登录",
-    "perAgentKeyRings": "每个智能体都有自己的密钥环",
+    "perAgentVaults": "每个智能体都有自己的保险库",
     "credentialRejected": "凭据被拒绝：请替换",
     "deliveryEmailFailed": "{count, plural, other {# 封邮件失败，最近一次在{time}}}",
     "deliveryMessageFailed": "{count, plural, other {# 条消息失败，最近一次在{time}}}",
@@ -22823,7 +22823,48 @@
     "otherWaysLead": "其他方式：",
     "typeFilterKortix": "Kortix",
     "scopeAll": "全部",
-    "scopeAdded": "已添加"
+    "scopeAdded": "已添加",
+    "vaultTitle": "智能体保险库",
+    "vaultDescription": "每个智能体都用自己的登录信息登录。在这里把登录信息交给智能体：此页面不会再显示密码，智能体只在登录时读取。人交付的条目可以由人修改；智能体自己的登录信息只能移除。",
+    "vaultAddLogin": "添加登录信息",
+    "vaultNoAgents": "kortix.yaml 中还没有声明任何智能体。",
+    "vaultAgent": "智能体",
+    "vaultEmpty": "{agent} 还没有登录信息",
+    "vaultHasPassword": "密码",
+    "vaultHas2fa": "2FA",
+    "vaultHasNote": "笔记",
+    "vaultRecoveryCodes": "{count, plural, other {# 个恢复码}}",
+    "vaultRemove": "移除",
+    "vaultAddTitle": "为 {agent} 添加登录信息",
+    "vaultAddDescription": "智能体用于登录的网站、账号和密码。只填一条安全笔记也可以。",
+    "vaultSite": "网站",
+    "vaultLogin": "账号",
+    "vaultLoginPlaceholder": "邮箱或用户名",
+    "vaultPassword": "密码",
+    "vaultNote": "安全笔记",
+    "vaultCancel": "取消",
+    "vaultSave": "保存到保险库",
+    "vaultSaved": "已保存到 {agent} 的保险库",
+    "vaultRemoveTitle": "移除 {label}？",
+    "vaultRemoveDescription": "{agent} 将失去此条目及其中所有秘密：密码、笔记、双重验证密钥和恢复码。",
+    "vaultPendingApproval": "有人批准后即会保存",
+    "vaultPointer": "智能体登录网站所用的登录信息保存在",
+    "vaultPointerLink": "Kortix Vault",
+    "vaultUpdated": "已在 {agent} 的保险库中更新",
+    "vaultRemoved": "已移除 {label}",
+    "vaultRemovePendingApproval": "有人批准后即会移除",
+    "vaultNeedsAdmin": "只有管理连接器的人可以查看和交付智能体的登录信息。",
+    "vaultLoadFailed": "无法加载保险库",
+    "vaultRetry": "重试",
+    "vaultAddedByPerson": "已交付",
+    "vaultEdit": "编辑 {label}",
+    "vaultEditTitle": "编辑 {label}",
+    "vaultEditDescription": "留空即保留已保存的内容。",
+    "vaultRemoveItem": "移除 {label}",
+    "vaultName": "名称",
+    "vaultNamePlaceholder": "办公室 Wi-Fi",
+    "vaultKeepPassword": "留空即保留已保存的密码",
+    "vaultKeepNote": "留空即保留已保存的笔记"
   },
   "connectMcp": {
     "title": "通过 MCP 连接 Kortix",
