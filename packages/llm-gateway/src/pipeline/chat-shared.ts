@@ -161,8 +161,8 @@ export async function authorize(hooks: GatewayHooks, token: string): Promise<Aut
     return { ok: false, status: 401, errorCode: 'invalid_token', message: 'Invalid token' };
   }
   try {
-    await hooks.assertBudget?.(principal);
-    return { ok: true, principal };
+    const budgetReservationId = await hooks.assertBudget?.(principal);
+    return { ok: true, principal: budgetReservationId ? { ...principal, budgetReservationId } : principal };
   } catch (error) {
     const reason = (error as { reason?: unknown })?.reason;
     return {
@@ -186,7 +186,7 @@ export function identity(principal: AuthedPrincipal) {
 }
 
 export function refundHold(
-  hooks: GatewayHooks,
+  hooks: Pick<GatewayHooks, 'recordUsage'>,
   principal: AuthedPrincipal,
   logger: GatewayLogger,
 ): void {

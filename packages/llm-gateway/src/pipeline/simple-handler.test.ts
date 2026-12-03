@@ -2078,6 +2078,25 @@ describe('one-call admission (hooks.admit)', () => {
     expect(usage).toEqual([expect.objectContaining({ budgetReservationId: 'entry-1', billingHoldUsd: 0, finalCost: 0, promptTokens: 0, completionTokens: 0 })]);
   });
 
+  test('a completion that reports zero tokens, with no wallet hold, still releases its budget entry', async () => {
+    const usage: UsageEvent[] = [];
+    const response = await handleChatCompletions({
+      hooks: {
+        ...hooks(usage, []),
+        admit: async () => ({
+          admission: { ok: true, principal: { ...principal, budgetReservationId: 'entry-1' } },
+          route: { policyId: 'route', primaryModel: 'primary-model', fallbackModels: [] },
+          upstream: [primary],
+        }),
+      },
+      logger,
+      fetchImpl: async () => new Response(JSON.stringify({ choices: [], usage: { prompt_tokens: 0, completion_tokens: 0 } }), { status: 200, headers: { 'content-type': 'application/json' } }),
+    }, { authorization: 'Bearer token', rawBody: JSON.stringify({ model: 'requested-model', messages: [{ role: 'user', content: 'hi' }] }) });
+    expect(response.status).toBe(200);
+    // Nothing to charge: a zero hold that only releases the entry.
+    expect(usage).toEqual([expect.objectContaining({ budgetReservationId: 'entry-1', billingHoldUsd: 0, finalCost: 0, promptTokens: 0, completionTokens: 0 })]);
+  });
+
   test("the host's admission steps land in the trace with the gateway<->API network share", async () => {
     const traces: GatewayTrace[] = [];
     const response = await handleChatCompletions({
