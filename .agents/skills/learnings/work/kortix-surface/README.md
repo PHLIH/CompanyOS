@@ -339,9 +339,33 @@ thing"; reference: a "give this agent access to your connections" dialog.
 - **Removed from this branch**: Kortix Browser and Kortix Phone (Humanoid
   identity work, kept there) with their config and catalogue entries; the old
   access table (`connector-access.tsx`, `use-access-editor.ts`,
-  `connector-access-draft.ts`). dev's Agent Authenticator (#13464, behind
-  `agent_authenticator`) replaces this branch's copy.
+  `connector-access-draft.ts`). dev's Kortix Vault (#13464, #13514, behind
+  `agent_vault`) replaces this branch's authenticator copy.
 - Open: the connector's Accounts tab still lists accounts as cards.
+
+### Merge-readiness rules (2026-12-03)
+
+The gate replaced every handler-level agent check, so it must answer as those
+handlers did. Four rules came out of the CI lanes:
+
+- **A route whose action depends on the body or the caller is catalogued at
+  its floor**, and the handler keeps the finer check: `sessions.list` and
+  `connect_requests.create` at `project.read`, the artifact writes at
+  `project.artifact.write` (a public link adds `project.artifact.public`).
+- **An internal operation is not gated.** It is the platform's own RPC (the
+  sandbox daemon's config release, the turn stream, secret brokers); its
+  handler checks the credential.
+- **A people-only route keeps its handler's answer.** `PEOPLE_ONLY_REFUSALS`
+  in `middleware/agent-operation-gate.ts` holds each body
+  (`session_bound_caller`, `use_files`, `person_only`, `ASK_REQUIRES_HUMAN`,
+  `APPROVAL_REQUIRES_HUMAN`, the turn-share text).
+- **Untrusted sessions ship behind the flag `untrusted_sessions`** (beta,
+  off): `iam/enforced-session-trust.ts`. The flag and the project rules are
+  read once per request (`requestMemo`); one connector call reads 22
+  statements (was 19).
+- MCP keeps `search_api`, `describe_api`, `call_api` and the `kortix` CLI
+  tool beside the operation verbs: clients only learn tools from
+  `tools/list`, so a removal breaks them silently.
 
 ## Phase 2: agent rules on the Kortix API
 
