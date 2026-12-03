@@ -26,7 +26,8 @@ Each agent has its own vault inside the one Kortix Vault account of the
 workspace. Your calls always read and write your own vault: another agent's
 items are out of reach, and yours are out of reach for it. My Kortix keeps
 one vault per person. A person who administers connectors can hand you a
-login: it appears in your `list_items` with `added_by_person: true`, and that
+login, with its two-factor key, recovery codes, note and secret fields: it
+appears in your `list_items` with `added_by_person: true`, and that
 person may still change it until you write it yourself. Nobody else can
 change your own logins; a person can only remove them.
 </vaults>

@@ -15,10 +15,12 @@
  * lock on either side no waiter appears, and the test fails.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { chatInstalls, connectorConnections, connectors, drives, sessionSandboxes } from '@kortix/db';
+import { accountMembers, chatInstalls, connectorConnections, connectors, drives, projectSessions, sessionSandboxes } from '@kortix/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../shared/db';
-import { removeSeeded, seedProject, type SeededProject } from '../__tests__/helpers/integration-fixtures';
+import { insertIntoView } from '../__tests__/helpers/compat-views';
+import { removeSeeded, seedProject, seedSession, type SeededProject } from '../__tests__/helpers/integration-fixtures';
+import { actorForUser } from '../iam/actor';
 import {
   finalizeComposioConnect,
   finalizePipedreamConnect,
@@ -32,6 +34,7 @@ import {
   enableAccountDataBoundary,
   setAccountDataBoundary,
 } from './data-boundary';
+import { deleteDataBoundarySessions } from './data-boundary-sessions';
 
 let team: SeededProject;
 let composioConnector: string;
@@ -210,6 +213,9 @@ describe('the turn-on', () => {
     expect(blocked.blockers).toHaveLength(1);
     expect(blocked.blockers[0]).toMatchObject({ id: 'sandbox' });
     expect(blocked.blockers[0]!.message).toContain('Daytona: 1');
+    // Named by count and place: no session id, no title.
+    expect(blocked.blockers[0]!.count).toBe(1);
+    expect(blocked.blockers[0]!.message).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
     expect(await accountDataBoundary(team.account_id)).toBeNull();
     // Deleting the session archives its sandbox row.
     await db.update(sessionSandboxes).set({ status: 'archived' }).where(eq(sessionSandboxes.sandboxId, box!.sandboxId));
@@ -292,5 +298,91 @@ describe('the hosted-connect services', () => {
       .from(connectorConnections)
       .where(and(eq(connectorConnections.accountId, team.account_id), eq(connectorConnections.connectorId, composioConnector)));
     expect(written).toHaveLength(0);
+  });
+});
+
+describe('Delete sessions: the sessions that keep a sandbox outside the EU', () => {
+  const admin = crypto.randomUUID();
+  const member = crypto.randomUUID();
+  /** A session of `createdBy` with a stopped Daytona sandbox: one `sandbox` blocker item. */
+  const foreignSession = async (createdBy: string) => {
+    const sessionId = await seedSession(team, createdBy);
+    await db.insert(sessionSandboxes).values({
+      sandboxId: crypto.randomUUID(),
+      sessionId,
+      accountId: team.account_id,
+      projectId: team.project_id,
+      provider: 'daytona',
+      status: 'stopped',
+      metadata: {},
+    });
+    return sessionId;
+  };
+  const tombstoned = async (sessionId: string) => {
+    const [row] = await db.select({ metadata: projectSessions.metadata }).from(projectSessions).where(eq(projectSessions.sessionId, sessionId));
+    return typeof (row?.metadata as { deletedAt?: unknown } | null)?.deletedAt === 'string';
+  };
+  const sandboxBlocker = async () =>
+    (await enableAccountDataBoundary(team.account_id)).blockers.find((blocker) => blocker.id === 'sandbox');
+
+  beforeAll(async () => {
+    await insertIntoView(db, accountMembers, { userId: admin, accountId: team.account_id, accountRole: 'admin' });
+    await insertIntoView(db, accountMembers, { userId: member, accountId: team.account_id, accountRole: 'member' });
+  });
+
+  test('a member deletes only their own sessions; an admin deletes the rest; then the switch turns on', async () => {
+    const adminSession = await foreignSession(admin);
+    const memberSession = await foreignSession(member);
+
+    const byMember = await deleteDataBoundarySessions(actorForUser(member, team.account_id), team.account_id);
+    expect(byMember).toEqual({ deleted: [memberSession], notAllowed: 1, failed: 0 });
+    expect([await tombstoned(memberSession), await tombstoned(adminSession)]).toEqual([true, false]);
+    expect((await sandboxBlocker())?.count).toBe(1);
+
+    const secondMemberSession = await foreignSession(member);
+    const byAdmin = await deleteDataBoundarySessions(actorForUser(admin, team.account_id), team.account_id);
+    expect(byAdmin.deleted.sort()).toEqual([adminSession, secondMemberSession].sort());
+    expect([byAdmin.notAllowed, byAdmin.failed]).toEqual([0, 0]);
+    expect(await tombstoned(secondMemberSession)).toBe(true);
+
+    expect((await enableAccountDataBoundary(team.account_id)).blockers).toEqual([]);
+    expect(await accountDataBoundary(team.account_id)).toBe('eu');
+  });
+
+  test('a session creator with no access to the workspace may not delete it: ownership alone is not enough', async () => {
+    await setAccountDataBoundary(team.account_id, null);
+    const outsider = crypto.randomUUID();
+    const session = await foreignSession(outsider);
+
+    const byCreator = await deleteDataBoundarySessions(actorForUser(outsider, team.account_id), team.account_id);
+    expect(byCreator).toEqual({ deleted: [], notAllowed: 1, failed: 0 });
+    expect(await tombstoned(session)).toBe(false);
+
+    const byAdmin = await deleteDataBoundarySessions(actorForUser(admin, team.account_id), team.account_id);
+    expect(byAdmin).toEqual({ deleted: [session], notAllowed: 0, failed: 0 });
+  });
+
+  test('nothing to delete: an EU sandbox and an archived one stay as they are', async () => {
+    await sandbox('platinum', 'active', { platinumRegion: 'eu-west' });
+    await sandbox('daytona', 'archived');
+    expect(await deleteDataBoundarySessions(actorForUser(admin, team.account_id), team.account_id)).toEqual({
+      deleted: [],
+      notAllowed: 0,
+      failed: 0,
+    });
+  });
+});
+
+describe('the blocker names a connector as people know it', () => {
+  test('a Pipedream connection stored as "google_drive" reads "Google Drive"', async () => {
+    const [drive] = await db
+      .insert(connectors)
+      .values({ accountId: team.account_id, projectId: team.project_id, slug: 'eudb-gdrive', name: 'google_drive', providerType: 'pipedream' })
+      .returning({ connectorId: connectors.connectorId });
+    await db.insert(connectorConnections).values(connection(drive!.connectorId, 'gdrive', 'active'));
+    const { blockers } = await enableAccountDataBoundary(team.account_id);
+    expect(blockers.map((blocker) => blocker.message)).toContain(
+      'The connector "Google Drive" is connected through Pipedream, which runs outside the EU. Disconnect it first.',
+    );
   });
 });

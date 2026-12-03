@@ -80,6 +80,57 @@ export interface DataBoundaryPart {
 export interface DataBoundaryBlocker {
   id: 'files_region' | 'channel' | 'connector' | 'sandbox';
   message: string;
+  /** How many items the blocker covers: the sessions of the `sandbox` blocker. */
+  count?: number;
+}
+
+/** A session whose sandbox keeps the workspace's data outside the EU. */
+export interface ForeignSessionSandbox {
+  sessionId: string;
+  projectId: string;
+  provider: string;
+  region: string | null;
+}
+
+/**
+ * Every session of the account whose sandbox sits outside the EU. A session's
+ * sandbox keeps the workspace on its disk until the session is deleted, and
+ * every restart, resume or wake starts that same box. The predicate is the
+ * database guard's (migration 20261202205151102).
+ */
+export async function foreignSessionSandboxes(accountId: string): Promise<ForeignSessionSandbox[]> {
+  return db
+    .select({
+      sessionId: sessionSandboxes.sessionId,
+      projectId: sessionSandboxes.projectId,
+      provider: sessionSandboxes.provider,
+      region: sql<string | null>`${sessionSandboxes.metadata}->>'platinumRegion'`,
+    })
+    .from(sessionSandboxes)
+    .where(
+      and(
+        eq(sessionSandboxes.accountId, accountId),
+        ne(sessionSandboxes.status, 'archived'),
+        sql`(${sessionSandboxes.provider} <> 'platinum' or coalesce(${sessionSandboxes.metadata}->>'platinumRegion', 'eu') not like 'eu%')`,
+      ),
+    )
+    .orderBy(sessionSandboxes.sessionId);
+}
+
+/**
+ * A connector's name as people know it: the catalog name of a Kortix app
+ * ("Google Drive"), else a slug written as words ("google_drive" → "Google
+ * Drive"), else the name as stored.
+ */
+async function connectorDisplayName(name: string): Promise<string> {
+  const { MCP_APPS } = await import('../connectors/mcp-apps');
+  const app = MCP_APPS.find((candidate) => candidate.slug === name);
+  if (app) return app.name;
+  if (!/^[a-z0-9]+([_-][a-z0-9]+)*$/.test(name)) return name;
+  return name
+    .split(/[_-]/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
 }
 
 export interface DataBoundaryStatus {
@@ -130,24 +181,13 @@ export async function dataBoundaryBlockers(accountId: string): Promise<DataBound
   for (const drive of foreignDrives) {
     blockers.push({
       id: 'files_region',
-      message: `The Files "${drive.name}" are stored in region ${drive.region}, outside the EU. Move or delete them first.`,
+      message: `The drive "${drive.name}" is stored in ${drive.region}, outside the EU. Move or delete it first.`,
     });
   }
 
-  // A session's sandbox keeps the workspace on its disk until the session is
-  // deleted, and every restart, resume or wake starts that same box. The
-  // predicate is the database guard's (migration 20261202205151102).
-  const foreignSandboxes = await db
-    .select({ sessionId: sessionSandboxes.sessionId, provider: sessionSandboxes.provider, region: sql<string | null>`${sessionSandboxes.metadata}->>'platinumRegion'` })
-    .from(sessionSandboxes)
-    .where(
-      and(
-        eq(sessionSandboxes.accountId, accountId),
-        ne(sessionSandboxes.status, 'archived'),
-        sql`(${sessionSandboxes.provider} <> 'platinum' or coalesce(${sessionSandboxes.metadata}->>'platinumRegion', 'eu') not like 'eu%')`,
-      ),
-    )
-    .orderBy(sessionSandboxes.sessionId);
+  // Named by count and place only: a session's id helps no one, and its
+  // title can summarize a private conversation the caller may not read.
+  const foreignSandboxes = await foreignSessionSandboxes(accountId);
   if (foreignSandboxes.length) {
     const places = new Map<string, number>();
     for (const box of foreignSandboxes) {
@@ -155,13 +195,13 @@ export async function dataBoundaryBlockers(accountId: string): Promise<DataBound
       places.set(place, (places.get(place) ?? 0) + 1);
     }
     const where = [...places].map(([place, count]) => `${place}: ${count}`).join(', ');
-    const ids = foreignSandboxes.slice(0, 5).map((box) => box.sessionId);
-    const more = foreignSandboxes.length > ids.length ? ` and ${foreignSandboxes.length - ids.length} more` : '';
+    const one = foreignSandboxes.length === 1;
     blockers.push({
       id: 'sandbox',
       message:
-        `${foreignSandboxes.length === 1 ? '1 session keeps its sandbox' : `${foreignSandboxes.length} sessions keep their sandbox`} outside the EU (${where}). ` +
-        `Delete ${foreignSandboxes.length === 1 ? 'it' : 'them'} first: ${ids.join(', ')}${more}.`,
+        `${one ? '1 session keeps its sandbox' : `${foreignSandboxes.length} sessions keep their sandbox`} outside the EU (${where}). ` +
+        `Delete ${one ? 'it' : 'them'} first: you can restore ${one ? 'it' : 'each one'} from Recently deleted for 30 days.`,
+      count: foreignSandboxes.length,
     });
   }
 
@@ -181,7 +221,7 @@ export async function dataBoundaryBlockers(accountId: string): Promise<DataBound
   for (const connection of new Map(thirdPartyConnections.map((c) => [c.name, c])).values()) {
     blockers.push({
       id: 'connector',
-      message: `The connector "${connection.name}" is connected through ${connection.provider === 'composio' ? 'Composio' : 'Pipedream'}, which runs outside the EU. Disconnect it first.`,
+      message: `The connector "${await connectorDisplayName(connection.name)}" is connected through ${connection.provider === 'composio' ? 'Composio' : 'Pipedream'}, which runs outside the EU. Disconnect it first.`,
     });
   }
 

@@ -13,10 +13,12 @@ import {
   parseDurationSeconds,
   parseTriggerFilter,
 } from '@kortix/manifest-schema';
+import { listenedApp } from './lib/app-event-types';
 import { isPlainObject } from '../shared/json';
 import { agentRunCommand } from './agents/program';
-import type { GitBackedProject } from './git';
-import { MANIFEST_FILENAME, readManifest, runtimeManifest } from './manifest-io';
+import { MANIFEST_FILENAME, runtimeManifest } from './manifest-io';
+import type { ConfigStoreProject } from './config-source';
+import { readAccessManifest } from './lib/config-volume-head';
 import { validateTriggerCron, validateTriggerTimezone } from './trigger-schedule';
 import {
   GIT_TRIGGER_SESSION_MODES,
@@ -159,9 +161,10 @@ export function parseMaxLateness(
 }
 
 /**
- * An app trigger's `expect_event_within`: the silence alert. Absent → `{}`, so
- * a spec without it keeps its shape and schedule revision. Mirrors
- * `@kortix/manifest-schema`: app only, 5m to 30d.
+ * The silence alert (`expect_event_within`) of a trigger that hears one App:
+ * an app trigger, or an Event trigger whose event types all name that App
+ * (`app.<slug>.…`). Absent → `{}`, so a spec without it keeps its shape and
+ * schedule revision. Mirrors `@kortix/manifest-schema`: 5m to 30d.
  */
 export function parseExpectEventWithin(
   row: Record<string, unknown>,
@@ -169,7 +172,9 @@ export function parseExpectEventWithin(
 ): { expectEventWithinSeconds?: number } | { error: string } {
   const raw = row.expect_event_within;
   if (raw === undefined || raw === null) return {};
-  if (type !== 'app') return { error: 'expect_event_within is only valid on an app trigger' };
+  const events = Array.isArray(row.events) ? row.events.map(String) : typeof row.events === 'string' ? [row.events] : [];
+  const hearsOneApp = type === 'app' || (type === 'log' && listenedApp({ app: null, log: { types: events, source: null, subject: null } }) !== null);
+  if (!hearsOneApp) return { error: 'expect_event_within is only valid on a trigger that hears one App (events "app.<slug>.…")' };
   const parsed = parseMonitorDuration(raw, 'expect_event_within', TRIGGER_MIN_EXPECT_EVENT_WITHIN_SECONDS);
   if ('error' in parsed) return parsed;
   if (parsed.seconds > TRIGGER_MAX_EXPECT_EVENT_WITHIN_SECONDS) return { error: 'expect_event_within must be at most 30d' };
@@ -311,14 +316,19 @@ export function extractTriggers(manifest: ParsedManifest): LoadedTriggers {
  * applies (`runtimeManifest`: a trigger with a validation error is off).
  * Returns empty arrays + a single top-level error when the manifest fails to
  * parse — never throws.
+ *
+ * The manifest comes from the project's config store (`configSourceFor`): the
+ * config volume for a workspace served from it, git otherwise. A `ProjectRow`
+ * without git auth resolves the auth only when git serves the read.
  */
 export async function loadProjectTriggers(
-  project: GitBackedProject,
+  project: ConfigStoreProject,
   opts?: { forceRefresh?: boolean },
 ): Promise<LoadedTriggers> {
   let manifest: ParsedManifest | null;
   try {
-    manifest = await readManifest(project, { forceRefresh: opts?.forceRefresh });
+    // A config volume version without a manifest throws: no trigger is declared, never the blank manifest's.
+    manifest = await readAccessManifest(project, { forceRefresh: opts?.forceRefresh });
   } catch (err) {
     // The manifest failed to parse before we learned which candidate file it
     // actually was (.yaml/.yml) — fall back to the project's configured
@@ -351,7 +361,7 @@ const lastForcedTriggerRefreshAt = new BoundedMap<string, number>(5_000);
  * replica commits it. Refresh once before returning a definitive miss.
  */
 export async function findProjectTriggerBySlug(
-  project: GitBackedProject,
+  project: ConfigStoreProject,
   slug: string,
 ): Promise<GitTriggerSpec | null> {
   const cached = await loadProjectTriggers(project);
@@ -776,6 +786,8 @@ function parseTriggerEntry(
         timezone: 'UTC',
         secretEnv: null,
         log,
+        // An Event trigger on one App's events keeps the App's silence alert.
+        ...silence,
       },
     };
   }

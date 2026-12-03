@@ -1094,7 +1094,11 @@ API's) is ignored: the release manifest records `config_dir: null`.
   clone`. `lifecycle.start()` waits for the config only: the desired release
   (downloaded from the S3 project snapshot, else the API archive), then the
   last release this box proved (`current.json`), then the image default
-  (managed skills and the provisioned governance). Readiness has no
+  (managed skills and the provisioned governance). A release built from a
+  config volume version (descriptor `source_version`, `vc_…`) comes from disk
+  or its archive only, never from the snapshot or git: its `source_commit` is
+  a stand-in, not a commit. The box boots it with the Git proxy unreachable,
+  and the session notice names the version. Readiness has no
   repository gate. `/workspace` is read as config only when the box has no
   Kortix API, or an API from before config releases graduated answers
   `403 feature_disabled`. `sandbox.on_boot` reads `kortix.yaml` from the
@@ -1116,7 +1120,8 @@ API's) is ignored: the release manifest records `config_dir: null`.
   owns the governance, a `/kortix/env` push of `KORTIX_COMPILED_AGENT_CONFIG`
   is dropped. The session notice (`/tmp/kortix/config-release.md`) is part of
   pi's system prompt while a release runs. It is rewritten only when its text
-  changes: the commit, the agent re-point, or the kortix.yaml issues.
+  changes: the commit or the config version, the agent re-point, or the
+  kortix.yaml issues.
 - **Discovery.** pi discovers nothing (`.pi/{extensions,skills,prompts}`,
   `.agents/skills`), in the release or in `/workspace`. On the image default a
   `./` pi package does not load.
@@ -1128,8 +1133,8 @@ Boot marks: `git-identity`, `proxy-up`, `llm-proxy-started`, `initial-turn-claim
 `config-release-published` (the release the API published and signed at
 session create, `KORTIX_CONFIG_RELEASE`: read from the store, no API call) or
 `config-release-fetched` (the descriptor route answered),
-`config-release-<disk|snapshot|archive|git>`,
-`config-release-proven`, `pi-ready`, `initial-prompt-delivered`,
+`config-release-<disk|snapshot|archive|git>` (a config volume release:
+`disk` or `archive` only), `config-release-proven`, `pi-ready`, `initial-prompt-delivered`,
 `initial-turn-accepted`, `runtime-ready`. The box clones no repository, so
 no boot mark names one. `/kortix/health` has no `repo_required`,
 `repo_ready` or `workspace_provider` field.
@@ -1763,7 +1768,8 @@ outside `src/harness/`. It depends only on `src/lib/` and knows nothing about
 any harness. It reads the S3 project snapshot through
 `src/lib/project-snapshot/` into its own directory. It never reads
 `/workspace` (`obtainRelease`: disk, snapshot, archive, git; the archive
-first from the published release's signed store URL). The harness composes
+first from the published release's signed store URL; a config volume release:
+disk, archive). The harness composes
 it. No workspace provider exists: the daemon never clones the project
 repository.
 

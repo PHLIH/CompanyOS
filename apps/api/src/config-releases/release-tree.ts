@@ -33,7 +33,7 @@ import { runGit, runProcess, scratchDir, treeObjects } from './release-tree-git'
  */
 export const MAX_CONFIG_ARCHIVE_BYTES = 32 * 1024 * 1024;
 /** Bound on the uncompressed tar, so a huge repository cannot exhaust memory before the cap trips. The daemon's `MAX_EXTRACTED_BYTES` must match. */
-const MAX_CONFIG_TAR_BYTES = 128 * 1024 * 1024;
+export const MAX_CONFIG_TAR_BYTES = 128 * 1024 * 1024;
 
 export const HEX40 = /^[0-9a-f]{40}$/;
 
@@ -314,7 +314,7 @@ export interface ReleaseTreeSource {
 }
 
 /** OpenCode config files of a retired project layout. A release never ships one. */
-const LEFTOVER_OPENCODE_CONFIGS = ['harnesses/opencode', '.kortix/opencode'].flatMap((dir) =>
+export const LEFTOVER_OPENCODE_CONFIGS = ['harnesses/opencode', '.kortix/opencode'].flatMap((dir) =>
   ['opencode.jsonc', 'opencode.json'].map((name) => `${dir}/${name}`),
 );
 
@@ -695,6 +695,29 @@ async function treeFiles(mirror: string, rootTree: string): Promise<Map<string, 
 }
 
 /**
+ * What a one-agent file list reads (`agentReleaseFilesFrom`): the files of one
+ * tree by path, in path order, and the bytes of some of its blobs. Git reads
+ * the mirror (`gitTreeView`); a release built from a config volume version
+ * reads the bytes it already holds (`volume-release.ts`).
+ */
+export interface ReleaseTreeView {
+  files(): Promise<Map<string, ConfigReleaseFile>>;
+  /** The bytes of each blob of `blobs` that is at most `maxBlobBytes`; a missing or larger blob is absent. Charged to `budget`. */
+  read(blobs: readonly string[], maxBlobBytes: number, budget: ListBudget): Promise<Map<string, Buffer>>;
+}
+
+/** The tree `rootTree` of the mirror: its listing, and blobs downloaded and read in batches (`readBlobs`). */
+function gitTreeView(mirror: string, rootTree: string): ReleaseTreeView {
+  return {
+    files: () => treeFiles(mirror, rootTree),
+    read: async (blobs, maxBlobBytes, budget) => {
+      await budget.download(mirror, blobs);
+      return readBlobs(mirror, blobs, maxBlobBytes, budget);
+    },
+  };
+}
+
+/**
  * The files the modules `modules` load: each module and every file it imports
  * by a relative specifier, transitively, from `tree`. A package import is not
  * followed. A module that is not in the tree is left out, and the box reports
@@ -703,7 +726,7 @@ async function treeFiles(mirror: string, rootTree: string): Promise<Map<string, 
  * `MAX_PARSED_BLOB_BYTES` ships but is not parsed.
  */
 async function importClosure(
-  mirror: string,
+  view: ReleaseTreeView,
   tree: ReadonlyMap<string, ConfigReleaseFile>,
   modules: readonly string[],
   found: Map<string, ConfigReleaseFile>,
@@ -735,8 +758,7 @@ async function importClosure(
       if (hit) known.set(key, hit);
       else unparsed.add(blob);
     }
-    await budget.download(mirror, [...unparsed]);
-    const sources = await readBlobs(mirror, [...unparsed], MAX_PARSED_BLOB_BYTES, budget);
+    const sources = await view.read([...unparsed], MAX_PARSED_BLOB_BYTES, budget);
     for (const [path, , blob] of round) {
       const key = importKey(blob, path);
       let imports = known.get(key);
@@ -945,7 +967,12 @@ const MAX_FOLDER_ROUNDS = 64;
  * `ConfigArchiveTooLargeError`.
  */
 export async function agentReleaseFiles(mirror: string, rootTree: string, input: AgentFileListInput, budget = new ListBudget()): Promise<ConfigReleaseFile[]> {
-  const tree = await treeFiles(mirror, rootTree);
+  return agentReleaseFilesFrom(gitTreeView(mirror, rootTree), input, budget);
+}
+
+/** {@link agentReleaseFiles} over any {@link ReleaseTreeView}. */
+export async function agentReleaseFilesFrom(view: ReleaseTreeView, input: AgentFileListInput, budget = new ListBudget()): Promise<ConfigReleaseFile[]> {
+  const tree = await view.files();
   // `listConfigFiles` sorts by path: every file under a folder is one range of `paths`.
   const paths = [...tree.keys()];
   /** Every file under `folder`, in path order. Each visit compares `folder.length` characters and pays for them. */
@@ -1025,8 +1052,7 @@ export async function agentReleaseFiles(mirror: string, rootTree: string, input:
   }
   const unread = [...new Set(texts.map(([, , blob]) => blob).filter((blob) => !links.has(blob)))];
   if (unread.length > 0) {
-    await budget.download(mirror, unread);
-    const read = await readBlobs(mirror, unread, MAX_SCANNED_TEXT_BYTES, budget);
+    const read = await view.read(unread, MAX_SCANNED_TEXT_BYTES, budget);
     // A blob over the bound links nothing; one that did not arrive is asked again next time.
     for (const blob of unread) {
       const bytes = read.get(blob);
@@ -1052,7 +1078,7 @@ export async function agentReleaseFiles(mirror: string, rootTree: string, input:
   }
 
   const tools = new Map<string, ConfigReleaseFile>();
-  let added = await importClosure(mirror, tree, input.toolModules, tools, budget);
+  let added = await importClosure(view, tree, input.toolModules, tools, budget);
   if (input.scope === 'folders') {
     // A worklist: each folder is taken once, and only the code files it adds are parsed.
     const folders = new Set<string>();
@@ -1069,7 +1095,7 @@ export async function agentReleaseFiles(mirror: string, rootTree: string, input:
           if (CODE_FILE.test(candidate) && !tools.has(candidate)) code.push(candidate);
         });
       }
-      added = await importClosure(mirror, tree, code, tools, budget);
+      added = await importClosure(view, tree, code, tools, budget);
     }
     for (const folder of folders) await underFolder(folder);
     // Every folder from a tool file up to the root, built prefix by prefix and paid by its length.

@@ -15,6 +15,8 @@ description: "Load to discover, install, connect, select accounts, govern, or ca
 First matching layer wins: workspace `policies:` (unoverrideable) → agent's profile rule set →
 profile base `policies:` → `sensitive: true` approval → `policy.default_mode`.
 Gateway holds credentials, enforces, executes and audits; sandbox holds only `KORTIX_TOKEN`.
+
+A connected app's events (a new email, an issue) are workspace events, `connector.<app>.<type>`, once a connector event trigger subscribes to them (`kortix triggers events --connector <slug>`, flag `event_triggers`). Hook them: `kortix-events`.
 </model>
 
 <fast-path>

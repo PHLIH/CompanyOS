@@ -1,6 +1,6 @@
 ---
 title: EU data boundary
-status: in progress (started 2026-12-02): the switch is on dev (#13515, #13521); models are allowed with a warning since 2026-12-03; hosting, workspace config and EU dictation wait for other work
+status: in progress (started 2026-12-02): the switch is on dev (#13515, #13521); models are allowed with a warning since 2026-12-03; blockers are a hard block with one-action session delete since 2026-12-03; hosting, workspace config and EU dictation wait for other work
 owner: Dimitrije (decisions), agent sessions (build)
 updated: 2026-12-03
 ---
@@ -79,8 +79,23 @@ had no check).
   PAT. Refused with 403 `person_only`: agent sessions, agent and bot
   workspace keys, `kortix_sa_` bearers (a custom account role can give one
   `account.write`), sandbox tokens, connected apps (`authType: oauth`).
-- `blockers` go only to a caller who may change the switch: they name every
-  drive, connector and session of the account.
+- `blockers` go only to a caller who may change the switch. They name each
+  drive and connector (a connector by its display name). The `sandbox` blocker
+  gives a `count` and the places, never a session id or title: a title can
+  summarize a private conversation.
+- The turn-on is a hard block: the API answers 409 `data_boundary_blocked`,
+  the DB guard refuses new blocker rows while it is on, and the web switch is
+  disabled while anything is listed.
+- `POST /accounts/:id/data-boundary/delete-sessions`
+  (`data-boundary-sessions.ts`) clears the `sandbox` blocker. It runs each
+  session through `deleteSession` (restorable 30 days from Recently deleted),
+  at most 200 per call, 4 at a time. Same gate as the switch; per session:
+  workspace access for sessions (`authorizeProjectAccess`), then manager
+  standing (`project.members.manage`) or a session the caller sees and owns.
+  Ownership alone never deletes (Strix, #13576). A manager deletes a private
+  session unseen: the owner can restore it for 30 days. Web:
+  **Delete sessions** on the blocker row. CLI: `kortix accounts data-boundary
+  delete-sessions --yes`.
 
 ## Models (llm-gateway/data-boundary.ts, dispatch.ts)
 
@@ -115,6 +130,10 @@ the EU without refusing anything:
 7. Subprocessors (2026-12-03): Inworld and Google (dictation and voice since
    2026-11-11) and Mistral added, effective 2027-01-09. Groq stays: OpenRouter
    may still route Kortix models to it.
+8. Blockers (2026-12-03, a teammate asked for a hard "remove first" block):
+   models keep the warning (decision 3). Old sessions with a non-EU sandbox
+   are deleted in one action, through the normal session delete, so each stays
+   restorable for 30 days.
 
 ## Open parts and follow-ups
 

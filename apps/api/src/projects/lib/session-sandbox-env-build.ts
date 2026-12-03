@@ -127,6 +127,17 @@ type SessionSandboxEnvInput = {
    *  grant defaults to 'all' (back-compat, no narrowing). */
   defaultBranch?: string;
   manifestPath?: string;
+  /** The project row's `metadata`: the config store decides the
+   *  `config_volume` flag from it with no query. Omitted: one query per
+   *  manifest read while the flag is available. */
+  projectMetadata?: unknown;
+  /**
+   * The session's config pin (`project_sessions.metadata.config_version`): the
+   * config volume version session create read the head at. Set only by
+   * session create, for a workspace served from its config volume. The
+   * compile reads at it instead of `baseRef`.
+   */
+  configPin?: string | null;
   /** The reserved platform coordinator receives no project secrets. */
   platformMetaAgent?: boolean;
   /** May this box receive repository bytes (`repository_access` on the session row, decided by
@@ -169,7 +180,12 @@ async function resolveSessionAgentConfig(input: SessionSandboxEnvInput): Promise
       defaultBranch: input.defaultBranch,
       manifestPath: input.manifestPath ?? 'kortix.yaml',
       gitAuthToken: null,
+      ...(input.projectMetadata === undefined ? {} : { metadata: input.projectMetadata }),
     };
+    // A session created on a workspace served from its config volume
+    // compiles at the volume version it was created at; any other session at
+    // its base ref, as before.
+    const pin = input.configPin ?? input.baseRef;
     const onManifest = (raw: Record<string, unknown>) => {
       manifestPackages = manifestPiPackages(raw, input.agentName);
       manifestCodemode = manifestPiCodemode(raw, input.agentName);
@@ -186,8 +202,8 @@ async function resolveSessionAgentConfig(input: SessionSandboxEnvInput): Promise
     const read = { onManifest, forceRefresh: 'tip-proof' as const };
     const compiled =
       !(input.repositoryAccess ?? true)
-        ? resolveSelectedAgentConfigForSession(gitProject, input.agentName, input.baseRef, read)
-        : resolveCompiledAgentConfigForSession(gitProject, input.baseRef, read);
+        ? resolveSelectedAgentConfigForSession(gitProject, input.agentName, pin, read)
+        : resolveCompiledAgentConfigForSession(gitProject, pin, read);
 
     // Per-agent secret scoping: an agent declared in `agents:` with a `secrets`
     // allowlist receives ONLY those IDENTIFIERS — so a narrowly-scoped agent
@@ -216,6 +232,7 @@ async function resolveSessionAgentConfig(input: SessionSandboxEnvInput): Promise
         repoUrl: input.repoUrl,
         defaultBranch: input.defaultBranch,
         manifestPath: input.manifestPath,
+        ...(input.projectMetadata === undefined ? {} : { metadata: input.projectMetadata }),
         sessionAgent: input.agentName,
         forceRefresh: 'tip-proof',
       }),
@@ -412,6 +429,7 @@ export async function buildSessionSandboxEnvVars(input: SessionSandboxEnvInput):
               repoUrl: input.repoUrl,
               defaultBranch: input.defaultBranch,
               manifestPath: input.manifestPath,
+              ...(input.projectMetadata === undefined ? {} : { metadata: input.projectMetadata }),
             })).env
           : agentGrantEnv,
         sessionPolicyRow?.secretsAllowlist ?? null,

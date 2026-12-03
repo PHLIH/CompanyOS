@@ -54,7 +54,14 @@ import {
 import { fetchUpstreamBuffered } from './upstream';
 import { auth, makeOpenApiApp } from '../openapi';
 import { loadGitProject } from '../projects/lib/git';
-import { MAX_CHECKED_PUSH_BYTES, pushedManifestRefusal, pushedManifestSyntaxError } from '../projects/surface';
+import {
+  MAX_CHECKED_PUSH_BYTES,
+  pushedChangedPaths,
+  pushedManifestRefusal,
+  pushedManifestSyntaxError,
+  refusedServedConfigPaths,
+  volumeServedWriteRule,
+} from '../projects/surface';
 import { refreshMirror, runGit } from '../projects/git/mirror';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, rename, rm, stat, utimes } from 'node:fs/promises';
@@ -479,22 +486,42 @@ async function gateReceivePack(
       });
     }
   }
-  // A push that lands a kortix.yaml that is not YAML on the default branch is
-  // refused: the project would run its last good version until a fix. The
-  // check reads the pack, so only these pushes are buffered (up to
-  // MAX_CHECKED_PUSH_BYTES); every case it cannot decide is forwarded.
-  if (denials.length === 0 && toDefault.length === 1) {
-    let complete = false;
+  // The checks below read the pack, so only a push to the default branch is
+  // buffered (up to MAX_CHECKED_PUSH_BYTES). Undefined: larger, not read whole.
+  const readPack = async (): Promise<Uint8Array | null | undefined> => {
     while (buffered <= MAX_CHECKED_PUSH_BYTES) {
       const { done, value } = await reader.read();
-      if (done) {
-        complete = true;
-        break;
-      }
+      if (done) return packOf(joinChunks(chunks, buffered), parsed);
       chunks.push(value);
       buffered += value.length;
     }
-    const pack = complete ? packOf(joinChunks(chunks, buffered), parsed) : null;
+    return undefined;
+  };
+  // A workspace served from its config volume refuses a push to its default
+  // branch that changes a config path: it would land in git while every reader
+  // serves the volume. A push it cannot check is refused too. Session branches
+  // are unchanged.
+  if (denials.length === 0 && toDefault.length === 1) {
+    const rule = await volumeServedWriteRule(auth.project, auth.project.defaultBranch);
+    if (rule) {
+      const pack = await readPack();
+      const project = pack === undefined ? null : await loadGitProject({ row: auth.project }).catch(() => null);
+      const paths = project ? await pushedChangedPaths(project, toDefault[0]!, pack ?? null) : null;
+      const refused = paths ? refusedServedConfigPaths(rule, paths) : null;
+      if (!refused || refused.length > 0) {
+        const reason =
+          `${CONFIG_VOLUME_SERVED_REASON}${refused ? ` (${refused.slice(0, 5).join(', ')}${refused.length > 5 ? ', …' : ''})` : ' (the push could not be checked)'}`;
+        for (const u of parsed.updates) {
+          denials.push({ ref: u.ref, reason: u.ref === defaultRef ? reason : `not pushed: ${auth.project.defaultBranch} was refused` });
+        }
+      }
+    }
+  }
+  // A push that lands a kortix.yaml that is not YAML on the default branch is
+  // refused: the project would run its last good version until a fix. Every
+  // case the check cannot decide is forwarded.
+  if (denials.length === 0 && toDefault.length === 1) {
+    const pack = await readPack();
     if (pack) {
       const project = await loadGitProject({ row: auth.project }).catch(() => null);
       const error = project ? await pushedManifestSyntaxError(project, toDefault[0]!, pack) : null;
@@ -555,6 +582,10 @@ async function gateReceivePack(
     }),
   };
 }
+
+/** The reason git prints for a push refused on a workspace served from its config volume. */
+const CONFIG_VOLUME_SERVED_REASON =
+  'served_from_config_volume: this workspace is served from its config volume, so config changes to the default branch are not available yet';
 
 /** The pack of a receive-pack body: after the commands and any push options. Null when there is none. */
 function packOf(body: Uint8Array, parsed: { commandBytes: number; capabilities: string[] }): Uint8Array | null {

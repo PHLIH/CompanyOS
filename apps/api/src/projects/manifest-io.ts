@@ -599,15 +599,42 @@ function manifestAsRead(manifest: ParsedManifest): Record<string, unknown> {
 }
 
 /**
- * A write Kortix refuses (409 `manifest_invalid`): the default branch's
- * manifest is not YAML, or the write adds the validation errors in `issues`.
- * Nothing is committed.
+ * A config write Kortix refuses (409 with `code`; nothing is committed). This
+ * class: `manifest_invalid`, the default branch's manifest is not YAML, or the
+ * write adds the validation errors in `issues`. Every caller rethrows it, and
+ * the HTTP error handler answers it.
  */
 export class ManifestWriteRefusedError extends Error {
-  readonly code = 'manifest_invalid';
+  readonly code: string = 'manifest_invalid';
   constructor(message: string, readonly issues: ManifestIssue[] = []) {
     super(message);
     this.name = 'ManifestWriteRefusedError';
+  }
+}
+
+/**
+ * The code of a config write refused because the workspace is served from its
+ * config volume. The file routes answer the same code (`PUT files/content`).
+ */
+export const CONFIG_VOLUME_SERVED_CODE = 'served_from_config_volume';
+
+/**
+ * A config write to the default branch of a workspace served from its config
+ * volume (flag `config_volume` on and a volume head): 409
+ * `served_from_config_volume`. The write would land in git while every reader
+ * serves the volume, so it would change nothing the workspace runs (a deleted
+ * trigger would keep firing). Writes on the volume arrive with plan task P4.
+ */
+export class ConfigServedFromVolumeError extends ManifestWriteRefusedError {
+  override readonly code: string = CONFIG_VOLUME_SERVED_CODE;
+  constructor(
+    readonly projectId: string,
+    readonly paths: readonly string[],
+  ) {
+    super(
+      `This workspace is served from its config volume, so a config change to the default branch is not available yet (${paths.slice(0, 5).join(', ')}${paths.length > 5 ? ', …' : ''}).`,
+    );
+    this.name = 'ConfigServedFromVolumeError';
   }
 }
 

@@ -213,6 +213,7 @@ async function connectUpstream(ws: PhoneMediaSocket): Promise<void> {
   const call = await loadPhoneCallByControlId(cc);
   const deadline = Date.now() + SESSION_WAIT_MS;
   let socket: WebSocket | null = null;
+  let early: MessageEvent[] = [];
   let failure = 'the call ended';
   while (!socket && Date.now() < deadline && !ws.data.closed) {
     const upstream = await resolvePreviewWsUpstream({
@@ -227,7 +228,8 @@ async function connectUpstream(ws: PhoneMediaSocket): Promise<void> {
       wakeRequested: true,
     });
     if (upstream.ok) {
-      socket = await openSocket(upstream.url, upstream.headers).catch((err: Error) => ((failure = err.message), null));
+      const opened = await openSocket(upstream.url, upstream.headers).catch((err: Error) => ((failure = err.message), null));
+      if (opened) ({ socket, early } = opened);
     } else {
       failure = `${upstream.status} ${upstream.message}`;
       // 404/502/503: the box is not up yet. The call's own message is what wakes it (an inbound call's session).
@@ -299,15 +301,24 @@ async function connectUpstream(ws: PhoneMediaSocket): Promise<void> {
     logger.info('[phone-media] upstream closed', { cc, code: e.code, reason: e.reason });
     if (!ws.data.closed) void command(ws, 'hangup').catch(() => undefined);
   };
+  // What the server sent before these handlers existed (`ready`), in order.
+  for (const msg of early) socket.onmessage(msg);
 }
 
-/** A WebSocket to `url` once it is open; refused, or no answer in 10 s, rejects. */
-function openSocket(url: string, headers: Record<string, string>): Promise<WebSocket> {
+/**
+ * A WebSocket to `url` once it is open, with the messages that arrived before
+ * the caller's handler: a warm voice relay sends `ready` in the same tick as
+ * the open, and a message with no handler is gone (dev, 2026-12-03: the agent
+ * talked and never heard the caller). Refused, or no answer in 10 s, rejects.
+ */
+function openSocket(url: string, headers: Record<string, string>): Promise<{ socket: WebSocket; early: MessageEvent[] }> {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url, { headers } as unknown as string[]);
     socket.binaryType = 'arraybuffer';
+    const early: MessageEvent[] = [];
+    socket.onmessage = (msg) => void early.push(msg);
     const timer = setTimeout(() => (socket.close(), reject(new Error('the server did not answer in 10 s'))), 10_000);
-    socket.onopen = () => (clearTimeout(timer), resolve(socket));
+    socket.onopen = () => (clearTimeout(timer), resolve({ socket, early }));
     socket.onerror = () => (clearTimeout(timer), reject(new Error('the server refused the connection')));
   });
 }

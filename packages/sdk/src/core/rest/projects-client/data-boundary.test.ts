@@ -1,7 +1,7 @@
 import { beforeEach, expect, mock, test } from 'bun:test';
 import { configureKortix } from '../../http/config';
 import type { DataBoundaryStatus } from './data-boundary';
-import { getAccountDataBoundary, isDataBoundaryRefusal, setAccountDataBoundary } from './data-boundary';
+import { getAccountDataBoundary, isDataBoundaryRefusal, setAccountDataBoundary, deleteDataBoundarySessions } from './data-boundary';
 
 let calls: { url: string; method: string; body: unknown }[] = [];
 let nextResponse: { status: number; body: unknown } = { status: 200, body: {} };
@@ -56,6 +56,20 @@ test('setAccountDataBoundary sends the boundary, and null turns it off', async (
   nextResponse = { status: 200, body: OFF };
   await setAccountDataBoundary('A1', null);
   expect(last().body).toEqual({ boundary: null });
+});
+
+test('deleteDataBoundarySessions posts once and returns the counts and the status after', async () => {
+  const after: DataBoundaryStatus = { ...OFF, blockers: [] };
+  nextResponse = { status: 200, body: { deleted: 2, not_allowed: 1, failed: 0, status: after } };
+  const result = await deleteDataBoundarySessions('A1');
+  expect([last().url, last().method]).toEqual(['http://test.local/accounts/A1/data-boundary/delete-sessions', 'POST']);
+  expect([result.deleted, result.not_allowed, result.failed, result.status.blockers]).toEqual([2, 1, 0, []]);
+});
+
+test('a sandbox blocker carries how many sessions it covers', async () => {
+  nextResponse = { status: 200, body: { ...OFF, blockers: [{ id: 'sandbox', message: '3 sessions…', count: 3 }] } };
+  const status = await getAccountDataBoundary('A1');
+  expect(status.blockers[0]!.count).toBe(3);
 });
 
 test('setAccountDataBoundary rejects with the blockers when the account cannot turn it on', async () => {

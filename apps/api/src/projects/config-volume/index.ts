@@ -58,6 +58,7 @@ import {
   restoreVolume,
   type DriveVolume,
   type VolumeAttribution,
+  type VolumeEntry,
   type VolumeCommit,
   type VolumeType,
   type VolumeWriteCommit,
@@ -67,10 +68,9 @@ import { resolveProjectSandboxRegion } from '../../platform/services/sandbox-reg
 import { db } from '../../shared/db';
 import { errorSqlstate } from '../../shared/error-cause';
 import { projectsView } from '../../workspaces/rows';
-import { ConfigPathInvalidError, ConfigVersionInvalidError, type ConfigWrite, type ConfigWriteResult } from '../config-source/types';
+import { ConfigPathInvalidError, ConfigVersionInvalidError, type ConfigTreeEntry, type ConfigWrite, type ConfigWriteResult } from '../config-source/types';
 import { RepoFileNotFoundError } from '../git/files';
 import { normalizeTreePath } from '../git/mirror';
-import type { ProjectFileEntry } from '../git/types';
 import { configAttribution, plainAttribution } from './attribution';
 import { findConfigVolumeRow, insertConfigVolumeRow, moveConfigVolumeHead, type ConfigVolumeRow } from './rows';
 
@@ -342,18 +342,22 @@ export async function readConfigFile(cv: ConfigVolume, path: string, opts: { at?
  * Empty when the folder is not there (Platinum's `path_not_found`; any other
  * 404 throws). Throws `ConfigVersionInvalidError` for an unknown version.
  */
-export async function readConfigTree(cv: ConfigVolume, opts: { at?: string; prefix?: string; recursive?: boolean } = {}): Promise<ProjectFileEntry[]> {
+export async function readConfigTree(cv: ConfigVolume, opts: { at?: string; prefix?: string; recursive?: boolean } = {}): Promise<ConfigTreeEntry[]> {
   const at = opts.at ?? cv.head ?? undefined;
   const prefix = opts.prefix?.replace(/\/+$/, '');
   const root = prefix ? volumeReadPath(prefix) : '/';
-  const files: ProjectFileEntry[] = [];
+  const files: ConfigTreeEntry[] = [];
   let cursor: string | undefined;
   try {
     do {
       const page = await whileIndexPending(() =>
         listVolumeFilesPage(cv.volume, root, { recursive: opts.recursive ?? true, cursor, at, signal: AbortSignal.timeout(60_000) }),
       );
-      for (const e of page.entries) if (e.type === 'file') files.push({ path: e.path.replace(/^\/+/, ''), type: 'file', size: Number(e.size) });
+      for (const e of page.entries as Array<VolumeEntry & { mode?: unknown }>) {
+        if (e.type !== 'file') continue;
+        // The permission bits, when the listing names them (P3.6: a release keeps the executable bit).
+        files.push({ path: e.path.replace(/^\/+/, ''), type: 'file', size: Number(e.size), ...(Number.isInteger(e.mode) ? { mode: (e.mode as number) & 0o777 } : {}) });
+      }
       cursor = page.next_cursor ?? undefined;
     } while (cursor);
   } catch (err) {

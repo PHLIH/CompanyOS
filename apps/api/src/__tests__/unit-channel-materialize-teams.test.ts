@@ -9,11 +9,10 @@ import { beforeEach, describe, expect, mock, test } from 'bun:test';
 let projectMetadata: unknown = {};
 let hasTeamsInstall = true;
 
+// Spread the real module: modules this test loads read its other exports (withDbTransaction).
+const realDb = await import('../shared/db');
 mock.module('../shared/db', () => ({
-  // The import graph names these; this test never runs a transaction.
-  withDbTransaction: async <T>(action: () => Promise<T>) => action(),
-  afterDbCommit: (action: () => void) => action(),
-  hasDatabase: () => true,
+  ...realDb,
   db: {
     select: () => ({
       from: () => ({
@@ -25,7 +24,10 @@ mock.module('../shared/db', () => ({
   },
 }));
 
+// Spread the real module: the connector rows this test loads read its email inbox export.
+const realInstallStore = await import('../channels/install-store');
 mock.module('../channels/install-store', () => ({
+  ...realInstallStore,
   loadSlackBotIdForProject: async () => null,
   ensureSlackBotId: async () => null,
   loadSlackInstall: async () => null,

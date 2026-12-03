@@ -117,6 +117,8 @@ export async function resolveProjectPrincipal(
     repoUrl: string;
     defaultBranch: string;
     manifestPath: string;
+    /** Decides the `config_volume` flag in the reconcile's config read with no second query. */
+    metadata: typeof projectsView.$inferSelect.metadata;
   } | undefined;
 
   if (tokenProjectId) {
@@ -136,6 +138,7 @@ export async function resolveProjectPrincipal(
         repoUrl: projectsView.repoUrl,
         defaultBranch: projectsView.defaultBranch,
         manifestPath: projectsView.manifestPath,
+        metadata: projectsView.metadata,
       })
       .from(projectsView)
       .where(eq(projectsView.projectId, projectId))
@@ -146,6 +149,7 @@ export async function resolveProjectPrincipal(
       repoUrl: project.repoUrl,
       defaultBranch: project.defaultBranch,
       manifestPath: project.manifestPath,
+      metadata: project.metadata,
     };
   } else {
     // User token (PAT/JWT, no pinned project): verify project access. Throws 403
@@ -160,6 +164,7 @@ export async function resolveProjectPrincipal(
         repoUrl: access.row.repoUrl,
         defaultBranch: access.row.defaultBranch,
         manifestPath: access.row.manifestPath,
+        metadata: access.row.metadata,
       };
     } catch (err) {
       if (err instanceof HTTPException && err.status === 403) return null;

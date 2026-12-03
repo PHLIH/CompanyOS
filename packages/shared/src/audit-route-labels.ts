@@ -200,6 +200,7 @@ export const AUDIT_ROUTE_LABELS: Readonly<Record<string, AuditRouteLabel | strin
   'PATCH /v1/accounts/:workspaceId/automations': { action: 'account.automations.set', title: 'Paused or resumed all automations' },
   'GET /v1/accounts/:workspaceId/data-boundary': { action: 'account.data_boundary.read', title: 'Viewed the EU data boundary' },
   'PATCH /v1/accounts/:workspaceId/data-boundary': { action: 'account.data_boundary.set', title: 'Changed the EU data boundary', events: ['account.data_boundary.enable', 'account.data_boundary.disable'] },
+  'POST /v1/accounts/:workspaceId/data-boundary/delete-sessions': { action: 'account.data_boundary.delete_sessions', title: 'Deleted sessions with non-EU sandboxes', events: ['account.data_boundary.sessions_deleted'] },
   'POST /v1/accounts/:workspaceId/top-up-requests': { action: 'billing.top_up_request.create', title: 'Asked the owners to add credits' },
   'GET /v1/accounts/me': { action: 'auth.identity.read', title: 'Viewed own identity' },
   'GET /v1/accounts/me/devices': { action: 'auth.device.list', title: 'Viewed signed-in devices' },

@@ -11001,6 +11001,18 @@
   },
   {
     "method": "POST",
+    "path": "/v1/workspaces/:workspaceId/data-boundary/delete-sessions",
+    "typed": true,
+    "operation_id": "workspaces.data_boundary.sessions.delete",
+    "action": "account.write",
+    "exposure": "human",
+    "summary": "Delete the sessions that keep a sandbox outside the EU",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "POST",
     "path": "/v1/workspaces/:workspaceId/dictation",
     "typed": true,
     "operation_id": "dictation.transcribe",
@@ -12432,7 +12444,7 @@
     "operation_id": "triggers.create",
     "action": "project.trigger.create",
     "exposure": "agent",
-    "summary": "Create a workspace trigger (cron, webhook, event or app)",
+    "summary": "Create a workspace trigger (a schedule, a webhook, a connector event or any workspace event)",
     "tags": [
       "workspaces"
     ]

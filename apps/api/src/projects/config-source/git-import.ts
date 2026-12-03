@@ -88,6 +88,8 @@ export type ConfigImportRefusal =
   | 'config_import_use_script'
   | 'config_import_head_moved'
   | 'config_import_removes_unsupported'
+  /** Refused by `importWorkspaceConfigFromGit` after `tip()`: the tip has no manifest (`tip().manifestPath` null). */
+  | 'config_import_no_manifest'
   | 'config_import_manifest_invalid'
   | 'config_import_manifest_imports_unresolved'
   | 'config_import_agents_invalid'

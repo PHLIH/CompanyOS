@@ -417,6 +417,11 @@ export async function commitMultipleFilesToBranch(
     .filter((p): p is string => Boolean(p));
   if (files.length === 0 && deletes.length === 0) throw new Error('Nothing to commit');
   const branch = validateRef(opts.branch || project.defaultBranch);
+  // A workspace served from its config volume refuses a config write to its
+  // default branch (409 `served_from_config_volume`): before any git call.
+  // Dynamic import: `projects/lib` imports this module.
+  const { assertConfigWriteAllowed } = await import('../lib/config-volume-head');
+  await assertConfigWriteAllowed(project, branch, [...files.map((f) => f.path), ...deletes]);
   const authHost = hostFromRepoUrl(project.repoUrl);
   const repoPath = await refreshMirror(project, true);
 
