@@ -597,9 +597,9 @@ describe('deploy workflows roll the worker before the API', () => {
   it('dev: after the release gate, before the API roll, same image and version', () => {
     const job = between(read('deploy-dev.yml'), '  deploy-api-ecs:', '  deploy-apps-router:');
     const workerRoll =
-      'bash infra/scripts/ecs-deploy.sh dev-use2 "${{ needs.build-api.outputs.image }}" --service worker --version "${{ needs.detect-changes.outputs.version }}"';
+      'bash infra/scripts/ecs-deploy.sh dev-euc1 "${{ needs.build-api.outputs.image }}" --service worker --version "${{ needs.detect-changes.outputs.version }}"';
     const apiRoll =
-      'bash infra/scripts/ecs-deploy.sh dev-use2 "${{ needs.build-api.outputs.image }}" --version "${{ needs.detect-changes.outputs.version }}" --wait-for serving';
+      'bash infra/scripts/ecs-deploy.sh dev-euc1 "${{ needs.build-api.outputs.image }}" --version "${{ needs.detect-changes.outputs.version }}" --wait-for serving';
     expect(job.indexOf('--dry-run')).toBeLessThan(job.indexOf(workerRoll));
     expectWorkerStep(job, workerRoll, apiRoll);
   });
@@ -608,8 +608,8 @@ describe('deploy workflows roll the worker before the API', () => {
     const job = between(read('deploy-staging.yml'), '  deploy-ecs:', '  wire-cloudflare:');
     expectWorkerStep(
       job,
-      'bash infra/scripts/ecs-deploy.sh staging-euw2 "kortix/kortix-api:staging-${SHA8}" --service worker --version "${VERSION}"',
-      'bash infra/scripts/ecs-deploy.sh staging-euw2 "kortix/kortix-api:staging-${SHA8}" --version "${VERSION}"',
+      'bash infra/scripts/ecs-deploy.sh staging-euc1 "kortix/kortix-api:staging-${SHA8}" --service worker --version "${VERSION}"',
+      'bash infra/scripts/ecs-deploy.sh staging-euc1 "kortix/kortix-api:staging-${SHA8}" --version "${VERSION}"',
     );
   });
 

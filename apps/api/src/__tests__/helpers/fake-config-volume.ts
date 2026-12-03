@@ -1,19 +1,29 @@
 /**
  * A fake Platinum for the config volume's read routes, served at `fetch`:
- * files per version (`GET …/files/content?path&at`) and listings
- * (`GET …/files?path&recursive&at`). For database integration tests of the
+ * files per version (`GET …/files/content?path&at`), listings
+ * (`GET …/files?path&recursive&at`) and the version list (`GET …/commits`,
+ * `GET …/commits/:id`). For database integration tests of the
  * compiled config cache: no network, no key, no real sleep.
  *
  * Answers as Platinum does: `404 volume_not_found`, `404 commit_not_found`,
- * `404 path_not_found` (a missing file, or a listing of a missing folder),
- * `409 not_a_directory` (a listing of a file), `400 bad_request` (its path
- * rule: a NUL byte, a path over 4,096 bytes, a name over 255 bytes).
+ * `404 path_not_found` (a missing file, a path under a file such as
+ * `kortix.yaml/x`, or a listing of a missing folder), `409 not_a_file` (a read
+ * of a folder), `409 not_a_directory` (a listing of a file), `400 bad_request`
+ * (its path rule: a NUL byte, a path over 4,096 bytes, a name over 255 bytes).
  * `inject` answers a matching call instead (a fault); `gate` holds every call
  * until the test releases it.
+ *
+ * A listing names every file, in every version, with one modification time
+ * ({@link LISTED_MTIME}): as two saves inside one time tick, or a writer that
+ * sets the time itself, so a listed time never tells a change. A path in
+ * `unsized` is listed with no size.
  */
 import { config } from '../../config';
 
 const PT = 'https://api.platinum.test';
+
+/** The modification time a listing names for every file. */
+export const LISTED_MTIME = Date.UTC(2026, 0, 1);
 
 export interface FakePlatinum {
   /** Volume id → version id → path (no leading `/`) → content. */
@@ -24,6 +34,10 @@ export interface FakePlatinum {
   reads: Array<{ route: string; path: string; at: string | null }>;
   /** Path (no leading `/`) → permission bits the listing names; a path not here is listed with no mode. */
   modes: Map<string, number>;
+  /** Version id → path → permission bits a listing at that version names (on any volume), before `modes`. */
+  modesAt: Map<string, Map<string, number>>;
+  /** Paths (no leading `/`) a listing names with no size. */
+  unsized: Set<string>;
   /** When true, every call takes one macrotask, so calls made at once overlap. */
   slow: boolean;
   /** The most calls in flight at once since `resetInFlight()`. */
@@ -39,11 +53,40 @@ export interface FakePlatinum {
   uninstall(): void;
 }
 
+/**
+ * Platinum's version routes over `ids` (oldest first): `GET …/commits?limit&before`
+ * lists newest first, older than `before`; `GET …/commits/:id` answers one.
+ * Version `i` was made at minute `i` of 2026-01-01; it names no author and no
+ * message, as production Platinum.
+ */
+function commitsAnswer(ids: string[], id: string | undefined, query: URLSearchParams): Response {
+  const commit = (i: number) => ({
+    id: ids[i]!,
+    kind: 'commit',
+    author: { kind: 'system', id: null },
+    on_behalf_of: null,
+    message: null,
+    created_at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+    parent_id: i > 0 ? ids[i - 1]! : null,
+  });
+  if (id !== undefined) {
+    const i = ids.indexOf(id);
+    return i < 0 ? Response.json({ error: 'commit_not_found', code: 'commit_not_found' }, { status: 404 }) : Response.json(commit(i));
+  }
+  const before = query.get('before');
+  const end = before ? ids.indexOf(before) : ids.length;
+  const limit = Number(query.get('limit') ?? 100);
+  const listed = ids.slice(0, Math.max(end, 0)).map((_, i) => commit(i)).reverse().slice(0, limit);
+  return Response.json({ commits: listed });
+}
+
 export function fakePlatinum(): FakePlatinum {
   const volumes = new Map<string, Map<string, Map<string, string | Uint8Array>>>();
   const calls: string[] = [];
   const reads: Array<{ route: string; path: string; at: string | null }> = [];
   const modes = new Map<string, number>();
+  const modesAt = new Map<string, Map<string, number>>();
+  const unsized = new Set<string>();
   let inFlight = 0;
   let maxInFlight = 0;
   const state = { slow: false };
@@ -80,13 +123,18 @@ export function fakePlatinum(): FakePlatinum {
     }
     const versions = volumes.get(volumeId ?? '');
     if (!versions) return refuse(404, 'volume_not_found');
-    const files = versions.get(url.searchParams.get('at') ?? '');
+    if (rest[0] === 'commits' && method === 'GET') return commitsAnswer([...versions.keys()], rest[1], url.searchParams);
+    const at = url.searchParams.get('at') ?? '';
+    const files = versions.get(at);
     if (!files) return refuse(404, 'commit_not_found');
     if (method !== 'GET') return refuse(400, 'unhandled');
     if (path.includes('\0') || Buffer.byteLength(path) > 4096 || path.split('/').some((name) => Buffer.byteLength(name) > 255)) return refuse(400, 'bad_request');
     if (route === 'content') {
-      const body = files.get(path.replace(/^\//, ''));
-      return body === undefined ? refuse(404, 'path_not_found') : new Response(body as BodyInit);
+      const name = path.replace(/^\//, '');
+      const body = files.get(name);
+      if (body !== undefined) return new Response(body as BodyInit);
+      // Platinum looks the whole path up in the version's file index: a folder is an entry that is not a file; any other path is no entry.
+      return [...files.keys()].some((p) => p.startsWith(`${name}/`)) ? refuse(409, 'not_a_file') : refuse(404, 'path_not_found');
     }
     if (route === 'list') {
       const folder = path.replace(/^\/+|\/+$/g, '');
@@ -97,7 +145,10 @@ export function fakePlatinum(): FakePlatinum {
       if (folder && inside.length === 0) return refuse(404, 'path_not_found');
       const entries = inside
         .filter(([p]) => recursive || !p.slice(under.length).includes('/'))
-        .map(([p, body]) => ({ path: `/${p}`, type: 'file', size: size(body), mtime: 0, ...(modes.has(p) ? { mode: modes.get(p) } : {}) }));
+        .map(([p, body]) => {
+          const mode = modesAt.get(at)?.get(p) ?? modes.get(p);
+          return { path: `/${p}`, type: 'file', ...(unsized.has(p) ? {} : { size: size(body) }), mtime: LISTED_MTIME, ...(mode !== undefined ? { mode } : {}) };
+        });
       return Response.json({ entries, next_cursor: null });
     }
     return refuse(400, 'unhandled');
@@ -108,6 +159,8 @@ export function fakePlatinum(): FakePlatinum {
     calls,
     reads,
     modes,
+    modesAt,
+    unsized,
     get slow() {
       return state.slow;
     },

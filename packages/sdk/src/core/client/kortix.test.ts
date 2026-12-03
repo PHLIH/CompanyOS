@@ -452,6 +452,25 @@ test('project(id).channels covers slack and email', async () => {
   expect(last()).toMatchObject({ method: 'GET', url: 'http://test.local/workspaces/PID123/channels/health' });
 });
 
+test('project(id).channels.phone binds the project id on every number call', async () => {
+  const phone = kortix.project('PID123').channels.phone;
+  const base = 'http://test.local/workspaces/PID123/channels/phone';
+  await phone.available({ area_code: '415' });
+  expect(last()).toMatchObject({ method: 'GET', url: `${base}/available?area_code=415` });
+  await phone.numbers.list();
+  expect(last()).toMatchObject({ method: 'GET', url: `${base}/numbers` });
+  await phone.numbers.add({ phone_number: '+15550100001', share: 'project' });
+  expect(last()).toMatchObject({
+    method: 'POST',
+    url: `${base}/numbers`,
+    body: { phone_number: '+15550100001', share: 'project' },
+  });
+  await phone.numbers.update('C1', { inbound_calls: 'voicemail' });
+  expect(last()).toMatchObject({ method: 'PATCH', url: `${base}/numbers/C1`, body: { inbound_calls: 'voicemail' } });
+  await phone.numbers.remove('C1');
+  expect(last()).toMatchObject({ method: 'DELETE', url: `${base}/numbers/C1` });
+});
+
 test('project(id).channels.telegram binds the project id on every call', async () => {
   const telegram = kortix.project('PID123').channels.telegram;
   const base = 'http://test.local/workspaces/PID123/channels/telegram';

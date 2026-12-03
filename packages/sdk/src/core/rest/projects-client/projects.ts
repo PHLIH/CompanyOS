@@ -124,6 +124,8 @@ export type FeatureFlagKey =
   | 'artifact_comments'
   /** The email channel: a Resend inbox that starts and continues sessions. Experimental, off by default. */
   | 'email_channel'
+  /** The phone channel: a phone number whose texts and calls start and continue sessions, and from which the agent texts and calls. Experimental, off by default. */
+  | 'phone_channel'
   /** Session groups: named folders of the project's sessions that every member shares. Experimental, off by default. */
   | 'session_groups'
   /** @deprecated Graduated 2026-11-24 — Kortix in Chrome: every project's sessions can drive their owner's own Chrome through the extension, wherever the platform offers it. The API sends whether it serves Kortix in Chrome (`KORTIX_CHROME_ENABLED`; off on a self-hosted server), so `useFeatureFlag(id, 'chrome')` reads that. */
@@ -215,6 +217,7 @@ export const FEATURE_FLAG_KEYS: readonly FeatureFlagKey[] = [
   'shared_drives',
   'goals',
   'email_channel',
+  'phone_channel',
   'session_groups',
   'agent_teams',
   'voice_call',

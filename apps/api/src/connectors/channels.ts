@@ -11,6 +11,7 @@
  */
 import { CHANNELS, type ChannelPlatformId, channelConnectorSlug, isChannelPlatform } from '@kortix/shared/channel-descriptors';
 import { config } from '../config';
+import { PHONE_ACTION_ORIGIN } from './phone-host';
 import type { ConnectorAuth } from './call';
 import type { ActionBinding, NormalizedAction, Risk } from './types';
 import { actionInputSchema } from './types';
@@ -30,6 +31,7 @@ export const TEAMS_CHANNEL_CONNECTOR_SLUG = channelConnectorSlug('teams');
 export const EMAIL_CHANNEL_CONNECTOR_SLUG = channelConnectorSlug('email');
 export const TELEGRAM_CHANNEL_CONNECTOR_SLUG = channelConnectorSlug('telegram');
 export const DISCORD_CHANNEL_CONNECTOR_SLUG = channelConnectorSlug('discord');
+export const PHONE_CHANNEL_CONNECTOR_SLUG = channelConnectorSlug('phone');
 
 export function channelDefaultSlug(platform: string): string {
   return isChannelPlatform(platform) ? channelConnectorSlug(platform) : platform;
@@ -57,6 +59,8 @@ const API_BASE: Record<ChannelPlatformId, () => string> = {
   email: () => config.RESEND_API_URL,
   telegram: () => config.TELEGRAM_API_URL,
   discord: () => config.DISCORD_API_URL,
+  // Served in-process (channels/phone/actions.ts); the name never resolves.
+  phone: () => PHONE_ACTION_ORIGIN,
 };
 
 /** Per-platform API base — the connector's baseUrl, where http bindings resolve. */
@@ -855,12 +859,242 @@ const DISCORD_ACTIONS: ChannelActionDef[] = [
   },
 ];
 
+
+const PHONE_NUMBER = { type: 'string', description: 'A phone number in E.164 form, like +14155550123.' } as const;
+const PHONE_CALL_ID = { type: 'string', description: 'The call id that place_call, list_calls or get_conversation returned.' } as const;
+
+/**
+ * The phone number's catalog: everything a person does with a phone. Kortix
+ * fills in the number these act on (the session's number account); actions
+ * run in the API (channels/phone/actions.ts) on Telnyx.
+ */
+const PHONE_ACTIONS: ChannelActionDef[] = [
+  {
+    path: 'get_number',
+    method: 'number',
+    verb: 'GET',
+    name: 'Get number',
+    description: 'This phone number and how it behaves: who it answers, what an incoming call does, whether it may text or call first.',
+    risk: 'read',
+    properties: {},
+    required: [],
+  },
+  {
+    path: 'send_message',
+    method: 'messages',
+    verb: 'POST',
+    name: 'Send text message',
+    description:
+      'Text a person from this number: SMS, or MMS with media_urls. Up to 1,600 characters. A number on "replies only" texts only people who texted or called it first.',
+    risk: 'write',
+    properties: {
+      to: PHONE_NUMBER,
+      text: { type: 'string', description: 'The message. Plain text, no Markdown.' },
+      media_urls: { type: 'array', description: 'Optional https URLs of images or files to send as MMS (up to 10).', items: { type: 'string' } },
+    },
+    required: ['to'],
+  },
+  {
+    path: 'get_message',
+    method: 'messages/{message_id}',
+    verb: 'GET',
+    name: 'Get text message',
+    description: 'One text message of this number, with its delivery status.',
+    risk: 'read',
+    properties: { message_id: { type: 'string', description: 'The message id (Kortix or Telnyx).' } },
+    required: ['message_id'],
+  },
+  {
+    path: 'wait_for_message',
+    method: 'messages/wait',
+    verb: 'GET',
+    name: 'Wait for text message',
+    description:
+      'Wait up to timeout_secs (at most 60) for a text to arrive: a verification code, a reply. Returns the message and the one-time codes in it, or null.',
+    risk: 'read',
+    properties: {
+      from: { type: 'string', description: 'Only a text from this number (E.164).' },
+      contains: { type: 'string', description: 'Only a text that contains these words (case-insensitive).' },
+      since: { type: 'string', description: 'Only a text after this ISO time. Default: 5 seconds ago.' },
+      timeout_secs: { type: 'number', description: 'How long to wait, 1 to 60. Default 30.' },
+    },
+    required: [],
+  },
+  {
+    path: 'list_conversations',
+    method: 'conversations',
+    verb: 'GET',
+    name: 'List conversations',
+    description: 'Everyone this number texted with, the most recent first, with the last message of each.',
+    risk: 'read',
+    properties: { limit: { type: 'number', description: 'At most this many, up to 100. Default 20.' } },
+    required: [],
+  },
+  {
+    path: 'get_conversation',
+    method: 'conversations/{counterpart}',
+    verb: 'GET',
+    name: 'Get conversation',
+    description: 'The texts between this number and one person, oldest first, and the recent calls between them.',
+    risk: 'read',
+    properties: {
+      counterpart: PHONE_NUMBER,
+      limit: { type: 'number', description: 'At most this many messages, up to 200. Default 30.' },
+      before: { type: 'string', description: 'Only messages before this ISO time: page back.' },
+    },
+    required: ['counterpart'],
+  },
+  {
+    path: 'place_call',
+    method: 'calls',
+    verb: 'POST',
+    name: 'Place call',
+    description:
+      'Call a person from this number. mode "agent" (default): your call voice talks with them live and the call shows in this session. ' +
+      '"stream": Kortix connects the call audio (PCM16LE, 16 kHz) to a WebSocket server you run in this sandbox on stream_port. ' +
+      '"plain": you drive the call with say, play_audio, send_dtmf, transfer and hangup.',
+    risk: 'write',
+    properties: {
+      to: PHONE_NUMBER,
+      mode: { type: 'string', enum: ['agent', 'stream', 'plain'], description: 'Who talks on the call. Default agent.' },
+      stream_port: { type: 'number', description: 'stream mode: the sandbox port of your WebSocket server. Default 8090.' },
+      stream_path: { type: 'string', description: 'stream mode: the path of your WebSocket server. Default /.' },
+      detect_machine: { type: 'boolean', description: 'Tell a person from voicemail; get_call shows answered_by.' },
+      timeout_secs: { type: 'number', description: 'How long it rings, up to 120. Default 30.' },
+    },
+    required: ['to'],
+  },
+  {
+    path: 'list_calls',
+    method: 'calls',
+    verb: 'GET',
+    name: 'List calls',
+    description: 'Calls of this number, the newest first.',
+    risk: 'read',
+    properties: {
+      counterpart: { type: 'string', description: 'Only calls with this number (E.164).' },
+      limit: { type: 'number', description: 'At most this many, up to 100. Default 20.' },
+    },
+    required: [],
+  },
+  {
+    path: 'get_call',
+    method: 'calls/{call_id}',
+    verb: 'GET',
+    name: 'Get call',
+    description: 'One call: its status, who answered, its transcript lines and recordings.',
+    risk: 'read',
+    properties: { call_id: PHONE_CALL_ID },
+    required: ['call_id'],
+  },
+  {
+    path: 'hangup',
+    method: 'calls/{call_id}/hangup',
+    verb: 'POST',
+    name: 'Hang up',
+    description: 'End a live call.',
+    risk: 'write',
+    properties: { call_id: PHONE_CALL_ID },
+    required: ['call_id'],
+  },
+  {
+    path: 'send_dtmf',
+    method: 'calls/{call_id}/dtmf',
+    verb: 'POST',
+    name: 'Press keys',
+    description: 'Press phone keys on a live call, to move through a menu or enter a code: 0-9, *, #, and w for a half-second pause.',
+    risk: 'write',
+    properties: { call_id: PHONE_CALL_ID, digits: { type: 'string', description: 'The keys, like "1w2#".' } },
+    required: ['call_id', 'digits'],
+  },
+  {
+    path: 'say',
+    method: 'calls/{call_id}/say',
+    verb: 'POST',
+    name: 'Say',
+    description: 'Speak text on a live call in a synthetic voice.',
+    risk: 'write',
+    properties: {
+      call_id: PHONE_CALL_ID,
+      text: { type: 'string', description: 'What to say, up to 3,000 characters.' },
+      voice: { type: 'string', description: 'female or male. Default female.' },
+      language: { type: 'string', description: 'A language tag, like en-US or de-DE. Default en-US.' },
+    },
+    required: ['call_id', 'text'],
+  },
+  {
+    path: 'play_audio',
+    method: 'calls/{call_id}/play',
+    verb: 'POST',
+    name: 'Play audio',
+    description: 'Play an mp3 or wav file on a live call.',
+    risk: 'write',
+    properties: {
+      call_id: PHONE_CALL_ID,
+      audio_url: { type: 'string', description: 'An https URL of the audio file.' },
+      loop: { type: 'number', description: 'How many times, up to 10. Default 1.' },
+    },
+    required: ['call_id', 'audio_url'],
+  },
+  {
+    path: 'transfer',
+    method: 'calls/{call_id}/transfer',
+    verb: 'POST',
+    name: 'Transfer call',
+    description: 'Hand a live call to another number: the person is connected there and this number leaves the call.',
+    risk: 'write',
+    properties: { call_id: PHONE_CALL_ID, to: PHONE_NUMBER },
+    required: ['call_id', 'to'],
+  },
+  {
+    path: 'bridge_calls',
+    method: 'calls/{call_id}/bridge',
+    verb: 'POST',
+    name: 'Connect two calls',
+    description: 'Connect two live calls of this number so the two people talk to each other.',
+    risk: 'write',
+    properties: { call_id: PHONE_CALL_ID, other_call_id: PHONE_CALL_ID },
+    required: ['call_id', 'other_call_id'],
+  },
+  {
+    path: 'record',
+    method: 'calls/{call_id}/record',
+    verb: 'POST',
+    name: 'Record call',
+    description: 'Start or stop recording a live call, with a transcript. Tell the other person: recording a call can need their consent.',
+    risk: 'write',
+    properties: { call_id: PHONE_CALL_ID, action: { type: 'string', enum: ['start', 'stop'], description: 'Default start.' } },
+    required: ['call_id'],
+  },
+  {
+    path: 'list_voicemails',
+    method: 'voicemails',
+    verb: 'GET',
+    name: 'List voicemails',
+    description: 'Voicemails left on this number, with their transcripts and recordings.',
+    risk: 'read',
+    properties: { limit: { type: 'number', description: 'At most this many, up to 100. Default 20.' } },
+    required: [],
+  },
+  {
+    path: 'get_recording',
+    method: 'recordings/{recording_id}',
+    verb: 'GET',
+    name: 'Get recording',
+    description: 'A short-lived download URL of a call or voicemail recording of this number.',
+    risk: 'read',
+    properties: { recording_id: { type: 'string', description: 'The recording id from get_call or list_voicemails.' } },
+    required: ['recording_id'],
+  },
+];
+
 const CHANNEL_ACTIONS: Record<ChannelPlatformId, ChannelActionDef[]> = {
   slack: SLACK_ACTIONS,
   teams: TEAMS_ACTIONS,
   email: EMAIL_ACTIONS,
   telegram: TELEGRAM_ACTIONS,
   discord: DISCORD_ACTIONS,
+  phone: PHONE_ACTIONS,
 };
 
 /**

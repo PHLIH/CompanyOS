@@ -1407,7 +1407,7 @@
         },
         "agent_rail": {
           "name": "Трака агената",
-          "description": "На десктопу трака приказује радни простор и његове примарне агенте (прво My Kortix). Агент отвара своју бочну траку: Нова сесија, одељак Прилагоди са његовим страницама и његове сесије. Радни простор отвара заједничке странице (Преглед, Све сесије, Drive, Апликације, Циљеви) и сваку страницу у Прилагоди."
+          "description": "На десктопу трака приказује радни простор, My Kortix и примарне агенте, заједничке странице (Преглед, Све сесије, Drive, Апликације, Циљеви) и Прилагоди. Агент отвара своју бочну траку: Нова сесија, одмах испод његова подешавања (Упутства, Окидачи, Конектори, Вештине, Више) и његове сесије."
         },
         "agent_vault": {
           "name": "Kortix Vault",
@@ -1844,6 +1844,7 @@
         "discord": "Discord",
         "teams": "Teams",
         "email": "Е-пошта",
+        "phone": "Telefon",
         "scheduled": "Заказано",
         "webhook": "Webhook",
         "event": "Događaj konektora",
@@ -2008,23 +2009,17 @@
       "newAgentPrompt": "Желим новог агента. Питај ме за шта треба да буде задужен и како ћемо знати да је готов. Затим га предложи, а кад кажем да, додај га у kortix.yaml као агента са свим апликацијама радног простора (connectors: all). Подеси primary: true, да се појави у бочној траци."
     },
     "agentRail": {
-      "navigation": "Радни простор и агенти",
-      "project": "Радни простор",
-      "projectHint": "{name}: заједничке странице и Прилагоди",
+      "navigation": "Агенти и заједничке странице",
       "reviewCount": "Преглед, {count} чека",
-      "shared": "Заједничко",
       "allSessions": "Све сесије",
       "agentRows": {
         "instructions": "Упутства",
         "triggers": "Окидачи",
         "connectors": "Конектори",
         "skills": "Вештине",
-        "files": "Фајлови",
         "apps": "Апликације",
         "subagents": "Подагенти",
-        "people": "Људи",
-        "runtime": "Модел и сандбокс",
-        "advanced": "Напредно"
+        "people": "Људи"
       }
     }
   },
@@ -3014,7 +3009,7 @@
         },
         "dpa": {
           "question": "Могу ли да потпишем уговор о обради података (DPA)?",
-          "answer": "Да, у сваком плану, и није обавезно. Власник или администратор га отвара у Подешавања → Правно и потписује на Documenso-у, који шаље потписану копију е-поштом."
+          "answer": "Да, у сваком плану, и није обавезно. Власник или администратор га отвара у Подешавања → Безбедност и потписује на Documenso-у, који шаље потписану копију е-поштом."
         },
         "computer": {
           "question": "Када рачунар у облаку троши кредите?",
@@ -3348,6 +3343,22 @@
       "repo": "Твоји агенти, вештине и меморија у једном репозиторијуму који је твој.",
       "approve": "Агенти раде посао. Ти одобраваш шта излази.",
       "worksWith": "Ради са алатима које твој тим већ користи"
+    },
+    "emailLink": {
+      "title": {
+        "signIn": "Prijavite se na Kortix",
+        "signup": "Potvrdite svoj imejl",
+        "recovery": "Resetujte lozinku",
+        "invite": "Prihvatite pozivnicu",
+        "emailChange": "Potvrdite novi imejl"
+      },
+      "description": "Nastavite da biste završili. Ovaj korak sprečava bezbednosne skenere imejla da iskoriste vaš link pre vas.",
+      "continue": "Nastavi",
+      "continuing": "Nastavlja se…",
+      "invalid": {
+        "title": "Ovaj link je nepotpun",
+        "description": "Zatražite novi imejl sa stranice za prijavu."
+      }
     }
   },
   "onboarding": {
@@ -21670,7 +21681,6 @@
       "text7085530253b0": "Овај имејл није потврђен: овај сервер потврђује регистрације без имејла, па адреса припада ономе ко се први регистровао. Учините га администратором само ако знате ко се регистровао.",
       "text56b85b1967c1": "Радни простор · Правне информације",
       "text0d26fd7a76f6": "dpa уговор о обради података обрађивач data processing addendum gdpr правно уговор потпис потписати приватност",
-      "textb63ea0e1cfef": "DPA утврђује услове под којима Kortix обрађује податке о личности за овај радни простор. Потписивање није обавезно.",
       "text077a293d1263": "Простори",
       "text8c9a5554b30d": "На {event}",
       "textc6a4816e72a9": "Када се „{event}“ догоди за {subject}, {agent} извршава ваше упутство.",
@@ -21685,7 +21695,8 @@
       "text00142d9144be": "Нови окидач догађаја",
       "text090d928adff1": "Претражи окидаче догађаја",
       "text35576b2f227e": "Још нема окидача догађаја",
-      "text3eca5ea78f9c": "Направите један да се агент покрене када се у овом радном простору забележи догађај."
+      "text3eca5ea78f9c": "Направите један да се агент покрене када се у овом радном простору забележи догађај.",
+      "textPhoneChannel": "Telefon"
     },
     "publicShareConfirm": {
       "title": "Направити јавни линк?",
@@ -22843,6 +22854,7 @@
     "vaultAddTitle": "Dodaj nalog za {agent}",
     "vaultAddDescription": "Sajt, korisničko ime i lozinka kojima se agent prijavljuje. Može i samo sigurna beleška.",
     "vaultSite": "Sajt",
+    "vaultSitePlaceholder": "github.com",
     "vaultLogin": "Nalog",
     "vaultLoginPlaceholder": "Imejl ili korisničko ime",
     "vaultPassword": "Lozinka",
@@ -22869,7 +22881,14 @@
     "vaultName": "Naziv",
     "vaultNamePlaceholder": "Kancelarijski Wi-Fi",
     "vaultKeepPassword": "Ostavi prazno da zadržiš sačuvanu lozinku",
-    "vaultKeepNote": "Ostavi prazno da zadržiš sačuvanu belešku"
+    "vaultKeepNote": "Ostavi prazno da zadržiš sačuvanu belešku",
+    "phoneHeroTitle": "Daj agentu broj telefona",
+    "phoneHeroLede": "Ljudi pišu i zovu broj. Agent se javlja, odgovara, zove, pritiska tastere i prebacuje pozive.",
+    "phoneGateName": "Telefon",
+    "phoneGateDescription": "Daj agentu broj telefona: poruke i pozivi stižu do njega, a on odgovara porukom i pozivom.",
+    "mockPhoneContact": "Maya",
+    "mockPhoneAsk": "Možeš li da pomeriš moj termin od 15h na petak?",
+    "mockPhoneReply": "Urađeno. Petak u 15h je zakazan, a nova pozivnica je u tvom sandučetu."
   },
   "connectMcp": {
     "title": "Povežite Kortix preko MCP-a",
@@ -25916,6 +25935,65 @@
     "removeKeeps": "Uklanja nalog iz Kortixa. {address} ostaje u tvom Resend nalogu.",
     "removed": "Sanduče uklonjeno"
   },
+  "phoneNumbers": {
+    "defaultLabel": "Telefon",
+    "addTitle": "Dodaj broj telefona",
+    "addDescription": "Imenuj nalog i izaberi ko sme da ga koristi, pa izaberi broj.",
+    "labelHint": "Ime koje ljudi i agenti vide za ovaj broj.",
+    "nameFirst": "Prvo imenuj nalog.",
+    "sourceManaged": "Kupi broj preko Kortixa",
+    "sourceManagedHint": "Kortix ga kupuje na svom nalogu operatera. Krediti radnog prostora plaćaju aktivaciju, zakup na svakih 30 dana, poruke i pozive.",
+    "sourceOwn": "Koristi svoj Telnyx nalog",
+    "sourceOwnHint": "Kortix ovde preusmerava broj sa tvog Telnyx naloga ili tamo kupuje novi. Telnyx ti naplaćuje direktno.",
+    "apiKeyLabel": "Telnyx API ključ",
+    "apiKeyPlaceholder": "KEY…",
+    "ownNumberLabel": "Broj sa tvog Telnyx naloga",
+    "ownNumberHint": "Ostavi prazno da kupiš novi broj na svom Telnyx nalogu.",
+    "country": "Zemlja",
+    "typeLabel": "Vrsta",
+    "typeLocal": "Lokalni",
+    "typeTollFree": "Besplatni",
+    "areaCode": "Pozivni broj",
+    "search": "Pretraži",
+    "noMatches": "Nema odgovarajućih brojeva. Probaj drugi pozivni broj.",
+    "pickNumber": "Izaberi broj",
+    "addNumber": "Dodaj broj",
+    "added": "{number} je spreman.",
+    "homeManaged": "Kortix",
+    "homeOwn": "Tvoj Telnyx nalog",
+    "settingsMenu": "Podešavanja broja",
+    "settingsTitle": "Podešavanja za {number}",
+    "settingsDescription": "Šta poziv na broj radi, ko stiže do agenta i koga agent sme prvi da kontaktira.",
+    "callsLabel": "Pozivi na ovaj broj",
+    "callsAgent": "Agent se javlja",
+    "callsStream": "Strimuj na agentov server",
+    "callsForward": "Preusmeri na drugi broj",
+    "callsVoicemail": "Govorna pošta",
+    "callsReject": "Odbij poziv",
+    "forwardTo": "Preusmeri na",
+    "streamPort": "Port servera",
+    "streamPortHelp": "Zvuk poziva ide na WebSocket server koji tvoj agent pokreće u svojoj sesiji na ovom portu (PCM16, 16 kHz).",
+    "greeting": "Pozdrav govorne pošte",
+    "greetingPlaceholder": "Zdravo, dobili ste nas. Ostavite poruku posle signala.",
+    "outboundLabel": "Prvi kontakt",
+    "outboundReplies": "Samo odgovori: agent piše i zove samo one koji su prvi kontaktirali ovaj broj",
+    "outboundAny": "Bilo koji broj: agent sme prvi da piše i zove bilo koga",
+    "restrictedLabel": "Samo ovi brojevi stižu do agenta",
+    "restrictedHint": "Jedan broj po redu, npr. +14155550123.",
+    "saved": "Sačuvano.",
+    "invalidNumber": "{value} nije broj telefona. Koristi oblik +14155550123.",
+    "invalidPort": "{value} nije port od 1024 do 65535.",
+    "removeReleases": "{number} se vraća operateru i ne može se povratiti.",
+    "removeKeeps": "{number} ostaje na tvom Telnyx nalogu. Kortix prestaje da ga preusmerava.",
+    "removed": "Broj je uklonjen.",
+    "heroCount": "{count, plural, one {# broj telefona} few {# broja telefona} other {# brojeva telefona}}",
+    "heroManage": "Upravljaj brojevima",
+    "heroAdd": "Dodaj broj telefona",
+    "heroAddAnother": "Dodaj još jedan broj",
+    "heroStatus": "Aktivan",
+    "cancel": "Otkaži",
+    "save": "Sačuvaj"
+  },
   "connectorPolicySets": {
     "rulesFor": "Правила за",
     "baseRules": "Основна правила",
@@ -27287,10 +27365,10 @@
   },
   "accountDpa": {
     "rowLabel": "Уговор о обради података (DPA)",
-    "rowDescription": "Отвара Documenso. Тамо уносите податке о компанији, а Documenso вам шаље потписану копију е-поштом.",
+    "rowDescription": "Није обавезно. Отвара Documenso. Тамо уносите податке о компанији, а Documenso вам шаље потписану копију е-поштом.",
     "sign": "Потпишите DPA",
-    "unavailableTitle": "Потписивање DPA овде није подешено",
-    "unavailableDescription": "Пишите на legal@kortix.com за потписан DPA."
+    "emailDescription": "Није обавезно. Пишите на legal@kortix.com за потписан DPA.",
+    "email": "Пишите на legal"
   },
   "contextReset": {
     "pill": "Нови контекст · цела историја сачувана",
@@ -27470,7 +27548,6 @@
         "help": "Помоћ",
         "plan": "План",
         "usage": "Потрошња",
-        "legal": "Правно",
         "agents": "Агенти",
         "connectors": "Конектори",
         "skills": "Вештине",

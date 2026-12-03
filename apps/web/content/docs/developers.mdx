@@ -906,7 +906,7 @@ kortix validate --scopes                         # every grantable kortix_permis
 - an agent or command `prompt_file` that does not exist;
 - a `skills` folder with no `SKILL.md`, or a `SKILL.md` whose frontmatter `name:` is not the skill name;
 - a `tools` module or an `extensions.<name>.pi` repository path that does not exist;
-- an agent `connectors` or `connectors_required` slug that `connectors` does not declare (`kortix_slack`, `kortix_teams`, `kortix_email`, `kortix_telegram` and `computer` always count as declared);
+- an agent `connectors` or `connectors_required` slug that `connectors` does not declare (`kortix_slack`, `kortix_teams`, `kortix_email`, `kortix_telegram`, `kortix_phone` and `computer` always count as declared);
 - an agent `secrets` name or a trigger `secret_env` that `env` does not declare.
 
 They warn when the files in Git exceed 512 MiB, or when one file reaches 10 MiB.
@@ -1348,7 +1348,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `slug` | string | required | Unique. Lowercase letters, digits, `-` and `_`, at most 128 characters. `kortix_slack`, `kortix_teams`, `kortix_email`, `kortix_telegram`, `kortix_discord` and `computer` are reserved for the built-in connectors. |
+| `slug` | string | required | Unique. Lowercase letters, digits, `-` and `_`, at most 128 characters. `kortix_slack`, `kortix_teams`, `kortix_email`, `kortix_telegram`, `kortix_discord`, `kortix_phone` and `computer` are reserved for the built-in connectors. |
 | `name` | string | the slug | The label. |
 | `enabled` | boolean | `true` | `false`: the connector is off. |
 | `provider` | `pipedream`, `composio`, `mcp`, `openapi`, `postman`, `graphql`, `http`, `channel` | required | How Kortix reaches the app or API. Kortix writes the `channel` entry when you connect a channel. |
@@ -2361,6 +2361,7 @@ Every command prints its subcommands and flags with `kortix <command> --help`, o
 | `cr <subcommand>` | Change requests: list, show, diff, open, merge, request changes, close and reopen. | [Git](/docs/developers#git) |
 | `review <subcommand>` | The review inbox: change requests, held connector calls and submitted outputs. | [Git](/docs/developers#git) |
 | `triggers <subcommand>` | Every trigger, `kortix.yaml` and runtime: `ls` lists both, `add` writes `kortix.yaml` (with `--on`, `--session` or `--runtime` it creates a runtime trigger), `fire`, `enable`, `disable`, `run`, `pause`, `resume` and `rm` take a slug or a runtime id. | [Triggers](/docs/guide#triggers) |
+| `events <subcommand>` | The workspace event log, every occurrence in order: `ls`, `show`, `types`, `emit` a custom event, `tail` new events, `claim` and `release` work, and `watch` (emit an event when a command ends or a check passes). | [Triggers](/docs/guide#triggers) |
 | `loops <subcommand>` | A schedule into one session (a loop: a trigger that wakes the session that created it). `kortix loop "…" --in 24h` adds one. Alias: `reminders`. | [Triggers](/docs/guide#triggers) |
 | `chrome <subcommand>` | Inside a session: drive the person's own Chrome through the Kortix extension (`use`, `release`, `ls`, `status`). | [Kortix in Chrome](/docs/connect/chrome) |
 | `artifacts <subcommand>` | Publish, save, share and list docs and pages from Drive, and read their versions. | [Artifact commands](#artifact-commands) |
@@ -4547,6 +4548,7 @@ Set these with `kortix self-host env set`. Each row says what the variable turns
 | `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`; optional `DISCORD_REDIRECT_URI` | **Add to Discord** with your own Discord application. In the Discord Developer Portal, create the app, turn on **Requires OAuth2 Code Grant**, and add `<api>/v1/webhooks/discord/oauth/callback` as an OAuth2 redirect. Store the bot token and the client secret, then run `apps/api/scripts/discord-app-setup.ts` (steps in its header): it checks the portal settings, writes the application ID and public key, and, once the API runs with them, sets the Interactions Endpoint URL to `<api>/v1/webhooks/discord`. Without all four values, Discord shows as not set up. `DISCORD_MESSAGE_CONTENT=true` (with the **Message Content** intent turned on for the application) lets every message in a Kortix thread reach the agent; without it, a thread message must mention the app. When Discord refuses the intent, Kortix logs an error and runs without it: mentions and direct messages keep working. Discord requires verification for an application in 100 servers or more; Kortix logs a warning from 75. See [Channels](/docs/guide#channels). |
 | `KORTIX_CAPTURE_STORE=external`, `KORTIX_CAPTURE_S3_BUCKET`, `KORTIX_CAPTURE_S3_REGION`, `KORTIX_CAPTURE_STS_ROLE_ARN` | Keeps [Kortix Capture](/docs/capture) recordings in your own S3 bucket instead of the bundled `capture-store`. Devices upload straight to the bucket. The API assumes the role and gives each device credentials for its own folder. You create the bucket. For a non-AWS store, also set `KORTIX_CAPTURE_S3_ENDPOINT`, `KORTIX_CAPTURE_STS_ENDPOINT`, `KORTIX_CAPTURE_S3_PUBLIC_ENDPOINT`, `KORTIX_CAPTURE_S3_FORCE_PATH_STYLE=true` and the key pair `KORTIX_CAPTURE_S3_ACCESS_KEY_ID` and `KORTIX_CAPTURE_S3_SECRET_ACCESS_KEY`. Without the bucket or the role, a device gets `503` `capture_credentials_unavailable`. Run `kortix self-host start` after you set them. |
 | `RESEND_API_KEY` | Transactional email through Resend. |
+| `TELNYX_API_KEY` | [Phone numbers](/docs/guide#phone) on your own Telnyx account. With the key alone, the server finds or creates its messaging profile and Call Control app (`kortix-<host>`) at start and points them at `<KORTIX_URL>/v1/webhooks/phone/telnyx`. A self-hosted server charges no credits: Telnyx bills you. Workspaces can also bring their own Telnyx key per number. |
 | `TUNNEL_ENABLED` | Default `true`. `false` turns off [computers](/docs/guide#computers): `/v1/tunnel/*` answers `503` `tunnel_disabled`. |
 | `PLATINUM_API_KEY` | Required. Sessions, App machines and volumes, and Drive (`/drives`). |
 

@@ -277,7 +277,7 @@ export function VaultItemsSection({ projectId, slug, disabled }: { projectId: st
               <FieldGroup>
                 <Field>
                   <FieldLabel htmlFor="vault-site">{t('vaultSite')}</FieldLabel>
-                  <Input id="vault-site" value={draft.site} placeholder="github.com" onChange={(e) => setDraft({ ...draft, site: e.target.value })} autoFocus />
+                  <Input id="vault-site" value={draft.site} placeholder={t('vaultSitePlaceholder')} onChange={(e) => setDraft({ ...draft, site: e.target.value })} autoFocus />
                 </Field>
                 {draft.site.trim() ? null : (
                   <Field>

@@ -102,7 +102,7 @@ variable "manage_dns" {
     Worker (ACTIVE_BACKEND), never through this root.
   EOT
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "api_task_count" {
@@ -113,7 +113,7 @@ variable "api_task_count" {
     holds up to 9.
   EOT
   type        = number
-  default     = 0
+  default     = 2
 }
 
 variable "env_secret_arn" {
@@ -150,5 +150,5 @@ variable "gateway_task_count" {
     is built and verified; set the environment's live value at the switch.
   EOT
   type        = number
-  default     = 0
+  default     = 1
 }

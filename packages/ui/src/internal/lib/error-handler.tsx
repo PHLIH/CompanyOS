@@ -292,6 +292,7 @@ export const handleApiError = (
                 useUpgradeDialogStore.getState().openUpgradeDialog({
                   reason: 'subscription_required',
                   accountId: v2AccountId,
+                  trigger: 'no_model_toast',
                 }),
             }]
           : []),
@@ -325,6 +326,7 @@ export const handleApiError = (
       reason: v2Code,
       message: v2Message ?? '',
       accountId: v2AccountId,
+      trigger: 'api_402',
       hasSubscription:
         typeof v2Detail?.has_subscription === 'boolean' ? v2Detail.has_subscription : undefined,
       // The unambiguous state (billing-state.ts). Preferred over `code`, which
@@ -369,6 +371,7 @@ export const handleApiError = (
       useUpgradeDialogStore.getState().openUpgradeDialog({
         reason: 'subscription_required',
         message: errorUI.alertTitle,
+        trigger: 'api_error',
       });
     }
     return;

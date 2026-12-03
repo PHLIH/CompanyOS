@@ -24,7 +24,7 @@ import {
 /**
  * Where a session came from, derived from the creation metadata stamped by
  * the API: channel sessions carry `metadata.source` ('slack' | 'telegram' |
- * 'teams' | 'email' | 'discord'),
+ * 'teams' | 'email' | 'discord' | 'phone'),
  * trigger fires carry `metadata.trigger_source` ('cron' | 'webhook' | 'event' |
  * 'manual') + `trigger_type`/`trigger_slug`. Everything else is a regular
  * chat the user started.
@@ -36,6 +36,7 @@ export type SessionSourceKind =
   | 'discord'
   | 'teams'
   | 'email'
+  | 'phone'
   | 'schedule'
   | 'webhook'
   | 'event'
@@ -80,6 +81,8 @@ export function sessionSource(session: ProjectSession, tI18nComplete: UiTranslat
     return { kind: 'teams', label: tI18nComplete.raw('texta7b52b269a23'), triggerSlug: null };
   if (source === 'email')
     return { kind: 'email', label: tI18nComplete.raw('text969ccbd3cf63'), triggerSlug: null };
+  if (source === 'phone')
+    return { kind: 'phone', label: tI18nComplete.raw('textPhoneChannel'), triggerSlug: null };
   if (typeof meta.trigger_source === 'string') {
     const triggerSlug = typeof meta.trigger_slug === 'string' ? meta.trigger_slug : null;
     // The event that started this run: present on every fire of a workspace event (`caused_by_event_id`).
@@ -196,6 +199,7 @@ export type SessionSourceFilter =
   | 'discord'
   | 'teams'
   | 'email'
+  | 'phone'
   | 'schedule'
   | 'webhook'
   | 'event'
@@ -209,6 +213,7 @@ export const SESSION_SOURCE_FILTERS: Array<{ value: SessionSourceFilter; label: 
   { value: 'discord', label: 'Discord' },
   { value: 'teams', label: 'Teams' },
   { value: 'email', label: 'Email' },
+  { value: 'phone', label: 'Phone' },
   { value: 'schedule', label: 'Scheduled' },
   { value: 'webhook', label: 'Webhook' },
   { value: 'event', label: 'Connector event' },

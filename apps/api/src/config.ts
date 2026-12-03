@@ -568,6 +568,21 @@ const envSchema = z.object({
   // every connect needs the project's own Resend key.
   RESEND_MANAGED_EMAIL_ENABLED: optBoolFalse,
 
+  // ── Channels — phone (Telnyx) ─────────────────────────────────────────────
+  // Kortix's Telnyx account: numbers, text messages and calls for agents.
+  // Unset key: no number can be added. Each environment has its own messaging
+  // profile and Call Control app, so a number's webhooks reach the
+  // environment that bought it.
+  TELNYX_API_URL: optUrl('https://api.telnyx.com/v2'),
+  TELNYX_API_KEY: optStr,
+  // The account's Ed25519 webhook verification key (base64), from GET /v2/public_key.
+  TELNYX_PUBLIC_KEY: optStr,
+  TELNYX_MESSAGING_PROFILE_ID: optStr,
+  TELNYX_CALL_CONTROL_APP_ID: optStr,
+  TELNYX_OUTBOUND_VOICE_PROFILE_ID: optStr,
+  // The 10DLC campaign every new US local number joins, so carriers deliver its texts.
+  TELNYX_MESSAGING_CAMPAIGN_ID: optStr,
+
   // ── Channels — Telegram Bot API. Overridable for tests. ──
   TELEGRAM_API_URL: optUrl('https://api.telegram.org'),
 
@@ -1658,6 +1673,15 @@ export const config = {
   RESEND_API_URL: env.RESEND_API_URL,
   RESEND_MANAGED_DOMAIN: env.RESEND_MANAGED_DOMAIN,
   RESEND_MANAGED_EMAIL_ENABLED: env.RESEND_MANAGED_EMAIL_ENABLED,
+
+  // ─── Channels (phone, Telnyx) ────────────────────────────────────────────
+  TELNYX_API_URL: env.TELNYX_API_URL,
+  TELNYX_API_KEY: env.TELNYX_API_KEY,
+  TELNYX_PUBLIC_KEY: env.TELNYX_PUBLIC_KEY,
+  TELNYX_MESSAGING_PROFILE_ID: env.TELNYX_MESSAGING_PROFILE_ID,
+  TELNYX_CALL_CONTROL_APP_ID: env.TELNYX_CALL_CONTROL_APP_ID,
+  TELNYX_OUTBOUND_VOICE_PROFILE_ID: env.TELNYX_OUTBOUND_VOICE_PROFILE_ID,
+  TELNYX_MESSAGING_CAMPAIGN_ID: env.TELNYX_MESSAGING_CAMPAIGN_ID,
   TELEGRAM_API_URL: env.TELEGRAM_API_URL,
   DISCORD_APPLICATION_ID: env.DISCORD_APPLICATION_ID,
   DISCORD_PUBLIC_KEY: env.DISCORD_PUBLIC_KEY,

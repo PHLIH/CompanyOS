@@ -188,6 +188,13 @@ export const SUBPROCESSORS_CORE: readonly Subprocessor[] = [
     location: "United States",
   },
   {
+    name: "Telnyx LLC",
+    purpose:
+      "Agent phone numbers: text messages, calls and call recordings, when you add a number",
+    location: "United States",
+    addedOn: "2026-12-03",
+  },
+  {
     name: "Better Stack, Inc.",
     purpose: "Application logs and error reporting",
     location: "European Union",

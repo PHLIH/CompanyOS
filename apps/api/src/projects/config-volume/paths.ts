@@ -6,12 +6,13 @@
  * versions.
  *
  * Rows are kept for the lifetime of the workspace and go with the project.
- * Nothing calls this in production yet: the write path (P4.1) records each
- * save. It checks no flag.
+ * The import records the version it saves (P3.8), and the write path (P4.1)
+ * records each save. The file routes read it for the history of a path and
+ * the author and message of a version (P3.8). It checks no flag.
  */
 import type { ConfigAuthor } from '@kortix/api-contract';
 import { configVersionPaths } from '@kortix/db';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from '../../shared/db';
 import { errorSqlstate } from '../../shared/error-cause';
 import { ConfigPathInvalidError } from '../config-source/types';
@@ -131,11 +132,73 @@ export async function listVersionsOfPath(
     .where(and(eq(t.projectId, projectId), eq(t.path, normalized), older))
     .orderBy(desc(t.createdAt), desc(t.versionId))
     .limit(limit);
-  return rows.map((row) => ({
-    versionId: row.versionId,
-    path: row.path,
-    author: { kind: row.authorKind as ConfigAuthor['kind'], id: row.authorId, label: row.authorLabel },
-    message: row.message,
-    createdAt: row.createdAt.toISOString(),
-  }));
+  return rows.map(changeOf);
+}
+
+type PathRow = typeof configVersionPaths.$inferSelect;
+
+const changeOf = (row: PathRow): ConfigPathChange => ({
+  versionId: row.versionId,
+  path: row.path,
+  author: { kind: row.authorKind as ConfigAuthor['kind'], id: row.authorId, label: row.authorLabel },
+  message: row.message,
+  createdAt: row.createdAt.toISOString(),
+});
+
+/**
+ * The versions that changed `path` or, when it names a folder, a file under
+ * it, newest first and each version once (the file history of the file
+ * routes, `git log -- <path>`): `limit` of them (default 50, at most 200)
+ * after the newest `skip`, and only those at or before `through` when given.
+ * One query on the project's rows of the index.
+ */
+export async function listVersionsTouching(
+  projectId: string,
+  path: string,
+  opts: { limit?: number; skip?: number; through?: ConfigPathCursor } = {},
+): Promise<ConfigPathChange[]> {
+  const normalized = indexPath(path);
+  const limit = Math.min(Math.max(1, Math.trunc(Number.isFinite(opts.limit) ? opts.limit! : LIST_DEFAULT)), LIST_MAX);
+  const skip = Math.max(0, Math.trunc(Number.isFinite(opts.skip) ? opts.skip! : 0));
+  const t = configVersionPaths;
+  const through = opts.through
+    ? sql`(${t.createdAt}, ${t.versionId}) <= (${new Date(opts.through.createdAt).toISOString()}::timestamptz, ${opts.through.versionId}::text)`
+    : undefined;
+  const rows = await db
+    .selectDistinctOn([t.createdAt, t.versionId])
+    .from(t)
+    .where(and(eq(t.projectId, projectId), or(eq(t.path, normalized), sql`starts_with(${t.path}, ${`${normalized}/`})`), through))
+    .orderBy(desc(t.createdAt), desc(t.versionId))
+    .limit(limit)
+    .offset(skip);
+  return rows.map(changeOf);
+}
+
+/** Who made each of `versionIds` and why, as the index recorded it; a version with no row is absent. One query. */
+export async function versionRecords(projectId: string, versionIds: readonly string[]): Promise<Map<string, ConfigPathChange>> {
+  if (versionIds.length === 0) return new Map();
+  const t = configVersionPaths;
+  const rows = await db
+    .selectDistinctOn([t.versionId])
+    .from(t)
+    .where(and(eq(t.projectId, projectId), inArray(t.versionId, [...new Set(versionIds)])))
+    .orderBy(t.versionId, t.path);
+  return new Map(rows.map((row) => [row.versionId, changeOf(row)]));
+}
+
+/**
+ * The paths the index recorded for `versionIds` (what each changed against
+ * the version before it), as one list in byte order; null when one of them
+ * has no row. One query. A diff reads only these files.
+ */
+export async function versionPaths(projectId: string, versionIds: readonly string[]): Promise<string[] | null> {
+  const ids = [...new Set(versionIds)];
+  if (ids.length === 0) return null;
+  const t = configVersionPaths;
+  const rows = await db
+    .select({ versionId: t.versionId, path: t.path })
+    .from(t)
+    .where(and(eq(t.projectId, projectId), inArray(t.versionId, ids)));
+  if (new Set(rows.map((row) => row.versionId)).size < ids.length) return null;
+  return [...new Set(rows.map((row) => row.path))].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
 }

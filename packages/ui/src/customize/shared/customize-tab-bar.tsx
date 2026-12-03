@@ -25,6 +25,7 @@ import { useFeatureFlag } from '@kortix/sdk/react';
 import { createContext, type ReactNode, useContext } from 'react';
 
 import { useTranslations } from '../../i18n';
+import { useIsMobile } from '../../internal/hooks';
 import { useCapabilityAccess } from '../../internal/layout/project-settings-nav';
 import { SidebarToggle } from '../../internal/layout/sidebar-toggle';
 import { capabilityTabHref } from '../../internal/lib/capability-tab-routes';
@@ -63,10 +64,18 @@ export function CustomizeFrame({ projectId, children }: { projectId: string; chi
   );
 }
 
-/** Workspace settings' frame: the title-bar row with the sidebar opener and the panel's name, then the panel. */
-export function SettingsFrame({ children }: { children: ReactNode }) {
+/**
+ * Workspace settings' frame: the title-bar row with the sidebar opener and the
+ * panel's name, then the panel. An agent's page under the agent rail
+ * (`agent_rail`, desktop) has no frame: the agent's sidebar is its navigation,
+ * so the page's own header is the title-bar row.
+ */
+export function SettingsFrame({ children, projectId, agentPage = false }: { children: ReactNode; projectId: string; agentPage?: boolean }) {
   const tSettings = useTranslations('workspaces.settings');
   const sidebar = useOptionalSidebar();
+  const agentRail = useFeatureFlag(projectId, 'agent_rail').enabled;
+  const isMobile = useIsMobile();
+  if (agentPage && agentRail && !isMobile) return <>{children}</>;
   return (
     <InCustomizeFrame.Provider value>
       <div

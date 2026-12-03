@@ -1099,7 +1099,7 @@ Open **Goals** in the workspace sidebar. It lists every goal you can see: your o
 
 ## Channels
 
-Channels connect a workspace to Slack, Microsoft Teams, Telegram and Discord. People mention the Kortix bot with a task, and the agent replies in the same place, with live progress. Each channel decides who may talk to the bot: in Slack and Teams, each person links their Kortix account; in Telegram and Discord, the workspace keeps a list of allowed people.
+Channels connect a workspace to Slack, Microsoft Teams, Telegram, Discord and phone numbers. People mention the Kortix bot with a task, or text and call the number, and the agent replies in the same place, with live progress. Each channel decides who may talk to the bot: in Slack and Teams, each person links their Kortix account; in Telegram and Discord, the workspace keeps a list of allowed people; a phone number can list the numbers that reach it.
 
 ### Slack and Microsoft Teams
 
@@ -1264,6 +1264,41 @@ A mention or a direct message from an allowed person starts a session. Anyone el
 - **Archiving.** Kortix threads archive after a day without messages, and a new message opens the thread again. When a server reaches Discord's limit of active threads, Kortix says so instead of starting one.
 - **Disconnecting** removes the server from the workspace. When no other workspace uses the server, the app leaves it. Removing the app from the server disconnects it from every workspace.
 - **Access requests** keep only who asked: the user ID, the username, the display name and when they last wrote, never the message.
+
+</Expandable>
+
+### Phone
+
+A phone number gives the agent the phone a person has: people text and call the number, and the agent texts back, places calls, presses keys in phone menus, transfers calls, records them and talks live. Phone is an experimental feature: a workspace admin turns on **Phone channel** in **Workspace settings** → **Feature flags** (`kortix workspaces features enable phone_channel`). Turned off, the workspace keeps its numbers, their texts and calls are ignored, and each number can still be removed.
+
+<Steps>
+<Step title="Add a number">
+Open **Customize** → **Connectors**, select the **Channels** scope, and select **Add a phone number** on Phone. Name the number, choose who can use it, then pick how to get it:
+- **Buy a number through Kortix.** Search by country, type (local or toll-free) and area code, and pick a number. Workspace credits pay its setup, its rent every 30 days, and each text and call, at exactly what the carrier charges. Buying needs permission to manage the workspace's connectors.
+- **Use your own Telnyx account.** Paste a Telnyx API key. Kortix routes a number your account holds to the workspace, or buys one there. Telnyx bills you directly, and Kortix charges no credits for it.
+</Step>
+<Step title="Text or call the number">
+A text starts a session, and every later text from the same person continues it. A call goes where the number's settings say: the agent answers and talks live, its audio streams to a WebSocket server the agent runs in its session (**Stream to the agent's own server**, port 8090 by default), it rings another number, or it takes a voicemail whose transcript starts a session.
+</Step>
+<Step title="Choose who it talks to">
+Open the number's **⋯** → **Number settings**. **First contact** is **Replies only** by default: the agent texts and calls only people who reached the number first. **Only these numbers reach the agent** limits who can text and call it. Which agents may use the number is the account's **Share** list, like any connector account.
+</Step>
+</Steps>
+
+**One person, one session.** All texts between the number and one person land in one session, the way an email thread does. A call from that person joins the same session: what each side says appears in it as the call goes.
+
+**The agent's phone actions** are the `kortix_phone` connector. Each one acts on the session's own number only: its texts, its calls, its recordings. `bridge_calls` connects two calls of that number, and `transfer` follows **First contact** like a text does. The actions: `send_message` (SMS, or MMS with `media_urls`), `get_conversation`, `list_conversations`, `wait_for_message` (it returns the one-time codes in a text), `place_call`, `say`, `play_audio`, `send_dtmf`, `transfer`, `bridge_calls`, `record`, `hangup`, `list_calls`, `get_call`, `list_voicemails` and `get_recording`. `place_call` takes a mode: `agent` (the agent's voice talks), `stream` (Kortix connects the call audio, PCM16 at 16 kHz, to a WebSocket server the agent runs in its sandbox), or `plain` (the agent drives the call with commands). Connector rules apply to every action, for example `kortix connectors policy kortix_phone set send_message ask`.
+
+<Expandable title="Phone limits and edge cases">
+
+- **US texting.** US carriers deliver texts from a local number only once the number is on a registered 10DLC campaign. Until then, the number receives texts and makes calls, and an outbound text is refused with the carrier's reason.
+- **STOP and HELP.** The carrier answers STOP, HELP and START itself and blocks texts to a person who sent STOP. Those words never reach the agent.
+- **Loops.** When one person sends more than 30 texts in an hour (10 when the other side is a Kortix number), the agent reads the rest after the hour. The texts are kept, and the number's card says so.
+- **Calls.** A call lasts at most 2 hours. International calls and texts are off: numbers reach US and Canadian numbers. A number never texts, calls, transfers or forwards to a pay-per-call number (+1 900, +1 976).
+- **Send limits.** A number sends at most 60 texts and places at most 20 calls an hour. Past that, the agent is told to try again later, and the number's card says so.
+- **When a call ends.** An agent that placed a call goes on with its task after the hang-up: "call them, then report back" finishes.
+- **Recording consent.** Some places require every person on a call to agree to a recording. The `record` action tells the agent to say so first; it is an instruction, not a guarantee, so add a rule (`kortix connectors policy kortix_phone set record ask`) when a recording needs a person's approval.
+- **Removing a number.** A number Kortix bought goes back to the carrier and cannot be recovered. A number of your own Telnyx account stays in your account; Kortix stops routing it.
 
 </Expandable>
 
@@ -1507,11 +1542,11 @@ Reading, exporting and streaming the log are Enterprise features.
 
 The DPA sets the terms under which Kortix processes personal data for your workspace. Signing it is optional, and it is available on every plan.
 
-1. An owner or admin opens **Workspace settings** → **Legal**.
+1. An owner or admin opens **Workspace settings** → **Security**. The DPA is the last row.
 2. Select **Sign the DPA**. Documenso opens the DPA in a new tab.
 3. Enter the company's details, your name and your email address, then sign.
 
-Kortix has already signed the DPA, so your signature completes it. Documenso emails you the signed copy. If **Legal** says signing is not set up, email legal@kortix.com for a signed DPA. Self-hosted deployments do not show **Legal**.
+Kortix has already signed the DPA, so your signature completes it. Documenso emails you the signed copy. If the row offers **Email legal** instead, email legal@kortix.com for a signed DPA. Self-hosted deployments do not show the row.
 
 ### Sign-in controls
 

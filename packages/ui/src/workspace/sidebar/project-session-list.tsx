@@ -1097,6 +1097,7 @@ function SessionListSection({
     discord: 'discord',
     teams: 'teams',
     email: 'email',
+    phone: 'phone',
     schedule: 'scheduled',
     webhook: 'webhook',
     event: 'event',

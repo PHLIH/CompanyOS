@@ -1407,7 +1407,7 @@
         },
         "agent_rail": {
           "name": "Barra de agentes",
-          "description": "En el escritorio, la barra muestra el espacio de trabajo y sus agentes principales (My Kortix primero). Un agente abre su propia barra lateral: Nueva sesión, una sección Personalizar con sus páginas y sus sesiones. El espacio de trabajo abre las páginas compartidas (Revisar, Todas las sesiones, Drive, Apps, Objetivos) y cada página de Personalizar."
+          "description": "En el escritorio, la barra muestra el espacio de trabajo, My Kortix y los agentes principales, las páginas compartidas (Revisar, Todas las sesiones, Drive, Apps, Objetivos) y Personalizar. Un agente abre su propia barra lateral: Nueva sesión, justo debajo su configuración (Instrucciones, Disparadores, Conectores, Habilidades, Más) y sus sesiones."
         },
         "agent_vault": {
           "name": "Kortix Vault",
@@ -1844,6 +1844,7 @@
         "discord": "Discord",
         "teams": "Teams",
         "email": "Correo electrónico",
+        "phone": "Teléfono",
         "scheduled": "Programado",
         "webhook": "Webhook",
         "event": "Evento de conector",
@@ -2008,23 +2009,17 @@
       "newAgentPrompt": "Quiero un nuevo agente. Pregúntame de qué debe encargarse y cómo sabremos que ha terminado. Luego propónmelo y, cuando diga que sí, añádelo a kortix.yaml como agente con todas las apps del espacio de trabajo (connectors: all). Ponle primary: true para que aparezca en la barra lateral."
     },
     "agentRail": {
-      "navigation": "Espacio de trabajo y agentes",
-      "project": "Espacio de trabajo",
-      "projectHint": "{name}: páginas compartidas y Personalizar",
+      "navigation": "Agentes y páginas compartidas",
       "reviewCount": "Revisar, {count} en espera",
-      "shared": "Compartido",
       "allSessions": "Todas las sesiones",
       "agentRows": {
         "instructions": "Instrucciones",
         "triggers": "Disparadores",
         "connectors": "Conectores",
         "skills": "Habilidades",
-        "files": "Archivos",
         "apps": "Apps",
         "subagents": "Subagentes",
-        "people": "Personas",
-        "runtime": "Modelo y sandbox",
-        "advanced": "Avanzado"
+        "people": "Personas"
       }
     }
   },
@@ -3014,7 +3009,7 @@
         },
         "dpa": {
           "question": "¿Puedo firmar un acuerdo de tratamiento de datos (DPA)?",
-          "answer": "Sí, en todos los planes, y es opcional. Un propietario o administrador lo abre en Configuración → Legal y lo firma en Documenso, que envía la copia firmada por correo."
+          "answer": "Sí, en todos los planes, y es opcional. Un propietario o administrador lo abre en Configuración → Seguridad y lo firma en Documenso, que envía la copia firmada por correo."
         },
         "computer": {
           "question": "¿Cuándo consume créditos un ordenador en la nube?",
@@ -3348,6 +3343,22 @@
       "repo": "Tus agentes, skills y memoria en un repositorio que es tuyo.",
       "approve": "Los agentes hacen el trabajo. Tú apruebas lo que se publica.",
       "worksWith": "Funciona con las herramientas que tu equipo ya usa"
+    },
+    "emailLink": {
+      "title": {
+        "signIn": "Inicia sesión en Kortix",
+        "signup": "Confirma tu correo",
+        "recovery": "Restablece tu contraseña",
+        "invite": "Acepta tu invitación",
+        "emailChange": "Confirma tu nuevo correo"
+      },
+      "description": "Continúa para terminar. Este paso evita que los escáneres de seguridad del correo usen tu enlace antes que tú.",
+      "continue": "Continuar",
+      "continuing": "Continuando…",
+      "invalid": {
+        "title": "Este enlace está incompleto",
+        "description": "Solicita un nuevo correo desde la página de inicio de sesión."
+      }
     }
   },
   "onboarding": {
@@ -21670,7 +21681,6 @@
       "text7085530253b0": "Este correo no está verificado: este servidor confirma los registros sin enviar correo, así que la dirección es de quien se registró primero. Hazlo administrador solo si sabes quién se registró.",
       "text56b85b1967c1": "Espacio de trabajo · Legal",
       "text0d26fd7a76f6": "dpa acuerdo de tratamiento de datos encargado del tratamiento data processing addendum rgpd gdpr legal contrato firmar firma privacidad",
-      "textb63ea0e1cfef": "El DPA fija las condiciones en las que Kortix trata datos personales para este espacio de trabajo. Firmarlo es opcional.",
       "text077a293d1263": "Espacios",
       "text8c9a5554b30d": "Con {event}",
       "textc6a4816e72a9": "Cuando ocurre «{event}» para {subject}, {agent} ejecuta tu instrucción.",
@@ -21685,7 +21695,8 @@
       "text00142d9144be": "Nuevo disparador de evento",
       "text090d928adff1": "Buscar disparadores de eventos",
       "text35576b2f227e": "Aún no hay disparadores de eventos",
-      "text3eca5ea78f9c": "Crea uno para que un agente se ejecute cuando se registre un evento en este espacio de trabajo."
+      "text3eca5ea78f9c": "Crea uno para que un agente se ejecute cuando se registre un evento en este espacio de trabajo.",
+      "textPhoneChannel": "Teléfono"
     },
     "publicShareConfirm": {
       "title": "¿Crear un enlace público?",
@@ -22843,6 +22854,7 @@
     "vaultAddTitle": "Añadir un acceso para {agent}",
     "vaultAddDescription": "El sitio, el usuario y la contraseña con los que inicia sesión el agente. También vale solo una nota segura.",
     "vaultSite": "Sitio",
+    "vaultSitePlaceholder": "github.com",
     "vaultLogin": "Usuario",
     "vaultLoginPlaceholder": "Correo o nombre de usuario",
     "vaultPassword": "Contraseña",
@@ -22869,7 +22881,14 @@
     "vaultName": "Nombre",
     "vaultNamePlaceholder": "Wifi de la oficina",
     "vaultKeepPassword": "Déjalo vacío para conservar la contraseña guardada",
-    "vaultKeepNote": "Déjalo vacío para conservar la nota guardada"
+    "vaultKeepNote": "Déjalo vacío para conservar la nota guardada",
+    "phoneHeroTitle": "Dale al agente un número de teléfono",
+    "phoneHeroLede": "Las personas escriben y llaman al número. El agente contesta, responde, llama, pulsa teclas y transfiere llamadas.",
+    "phoneGateName": "Teléfono",
+    "phoneGateDescription": "Dale al agente un número de teléfono: le llegan mensajes y llamadas, y responde con mensajes y llamadas.",
+    "mockPhoneContact": "Maya",
+    "mockPhoneAsk": "¿Puedes mover mi cita de las 15:00 al viernes?",
+    "mockPhoneReply": "Hecho. El viernes a las 15:00 está reservado y la nueva invitación está en tu bandeja."
   },
   "connectMcp": {
     "title": "Conecta Kortix por MCP",
@@ -25916,6 +25935,65 @@
     "removeKeeps": "Quita la cuenta de Kortix. {address} sigue en tu cuenta de Resend.",
     "removed": "Bandeja eliminada"
   },
+  "phoneNumbers": {
+    "defaultLabel": "Teléfono",
+    "addTitle": "Añadir un número de teléfono",
+    "addDescription": "Nombra la cuenta y elige quién puede usarla; después elige el número.",
+    "labelHint": "El nombre que ven las personas y los agentes para este número.",
+    "nameFirst": "Primero nombra la cuenta.",
+    "sourceManaged": "Comprar un número con Kortix",
+    "sourceManagedHint": "Kortix lo compra en su cuenta del operador. Los créditos del espacio de trabajo pagan el alta, el alquiler cada 30 días, y sus mensajes y llamadas.",
+    "sourceOwn": "Usar tu propia cuenta de Telnyx",
+    "sourceOwnHint": "Kortix dirige aquí un número de tu cuenta de Telnyx o compra uno allí. Telnyx te factura directamente.",
+    "apiKeyLabel": "Clave de API de Telnyx",
+    "apiKeyPlaceholder": "KEY…",
+    "ownNumberLabel": "Un número de tu cuenta de Telnyx",
+    "ownNumberHint": "Déjalo vacío para comprar un número nuevo en tu cuenta de Telnyx.",
+    "country": "País",
+    "typeLabel": "Tipo",
+    "typeLocal": "Local",
+    "typeTollFree": "Gratuito",
+    "areaCode": "Código de área",
+    "search": "Buscar",
+    "noMatches": "Ningún número coincide. Prueba otro código de área.",
+    "pickNumber": "Elige un número",
+    "addNumber": "Añadir número",
+    "added": "{number} está listo.",
+    "homeManaged": "Kortix",
+    "homeOwn": "Tu cuenta de Telnyx",
+    "settingsMenu": "Ajustes del número",
+    "settingsTitle": "Ajustes de {number}",
+    "settingsDescription": "Qué hace una llamada al número, quién llega al agente y a quién puede contactar primero el agente.",
+    "callsLabel": "Llamadas a este número",
+    "callsAgent": "Contesta el agente",
+    "callsStream": "Transmitir al servidor propio del agente",
+    "callsForward": "Desviar a otro número",
+    "callsVoicemail": "Buzón de voz",
+    "callsReject": "Rechazar la llamada",
+    "forwardTo": "Desviar a",
+    "streamPort": "Puerto del servidor",
+    "streamPortHelp": "El audio de la llamada va a un servidor WebSocket que tu agente ejecuta en su sesión en este puerto (PCM16, 16 kHz).",
+    "greeting": "Saludo del buzón de voz",
+    "greetingPlaceholder": "Hola, has llamado a nuestro número. Deja un mensaje después del tono.",
+    "outboundLabel": "Primer contacto",
+    "outboundReplies": "Solo respuestas: el agente escribe y llama solo a quien contactó primero este número",
+    "outboundAny": "Cualquier número: el agente puede escribir y llamar primero a cualquiera",
+    "restrictedLabel": "Solo estos números llegan al agente",
+    "restrictedHint": "Un número por línea, como +14155550123.",
+    "saved": "Guardado.",
+    "invalidNumber": "{value} no es un número de teléfono. Usa el formato +14155550123.",
+    "invalidPort": "{value} no es un puerto de 1024 a 65535.",
+    "removeReleases": "{number} vuelve al operador y no se puede recuperar.",
+    "removeKeeps": "{number} sigue en tu cuenta de Telnyx. Kortix deja de dirigirlo.",
+    "removed": "Número eliminado.",
+    "heroCount": "{count, plural, one {# número de teléfono} other {# números de teléfono}}",
+    "heroManage": "Gestionar números",
+    "heroAdd": "Añadir un número de teléfono",
+    "heroAddAnother": "Añadir otro número",
+    "heroStatus": "Activo",
+    "cancel": "Cancelar",
+    "save": "Guardar"
+  },
   "connectorPolicySets": {
     "rulesFor": "Reglas para",
     "baseRules": "Reglas base",
@@ -27287,10 +27365,10 @@
   },
   "accountDpa": {
     "rowLabel": "Acuerdo de tratamiento de datos (DPA)",
-    "rowDescription": "Abre Documenso. Allí introduces los datos de la empresa y Documenso te envía la copia firmada por correo.",
+    "rowDescription": "Opcional. Abre Documenso. Allí introduces los datos de la empresa y Documenso te envía la copia firmada por correo.",
     "sign": "Firmar el DPA",
-    "unavailableTitle": "La firma del DPA no está configurada aquí",
-    "unavailableDescription": "Escribe a legal@kortix.com para obtener un DPA firmado."
+    "emailDescription": "Opcional. Escribe a legal@kortix.com para obtener un DPA firmado.",
+    "email": "Escribir a legal"
   },
   "contextReset": {
     "pill": "Contexto nuevo · historial completo guardado",
@@ -27470,7 +27548,6 @@
         "help": "Ayuda",
         "plan": "Plan",
         "usage": "Uso",
-        "legal": "Legal",
         "agents": "Agentes",
         "connectors": "Conectores",
         "skills": "Habilidades",

@@ -26,31 +26,35 @@ afterEach(async () => {
   await cleanupFixtures();
 });
 
+/** The import refuses a workspace with no manifest (`config_import_no_manifest`). */
+const MANIFEST = 'kortix_version: 3\n';
+
 describe('config import: the comparison and the read-back', () => {
   test('a listing without modes: the executable is saved with 0o755 once, and the second run writes nothing', async () => {
-    const { projectId, repo } = await workspace('config-readback-nomode', { 'agents/a.md': 'A.\n', 'tools/run.sh': '#!/bin/sh\n' });
+    const { projectId, repo } = await workspace('config-readback-nomode', { 'kortix.yaml': MANIFEST, 'agents/a.md': 'A.\n', 'tools/run.sh': '#!/bin/sh\n' });
     pushRaw(repo, [['chmod', '+x', 'tools/run.sh']]);
     platinum.reset();
     platinum.listModes = false;
     const first = await importWorkspaceConfigFromGit(projectId);
-    expect(first).toMatchObject({ status: 'imported', files: 2, changed_files: 2, executables: 1, modes_unconfirmed: 2 });
+    expect(first).toMatchObject({ status: 'imported', files: 3, changed_files: 3, executables: 1, modes_unconfirmed: 3 });
     expect(platinum.plans).toHaveLength(1);
     expect(platinum.plans[0]!.files.map((f) => [f.path, f.mode])).toEqual([
       ['/agents/a.md', 0o644],
+      ['/kortix.yaml', 0o644],
       ['/tools/run.sh', 0o755],
     ]);
 
     platinum.reset();
     platinum.listModes = false;
     const second = await importWorkspaceConfigFromGit(projectId);
-    expect(second).toMatchObject({ status: 'already_imported', version_id: first.version_id, changed_files: 0, modes_unconfirmed: 2 });
+    expect(second).toMatchObject({ status: 'already_imported', version_id: first.version_id, changed_files: 0, modes_unconfirmed: 3 });
     expect(platinum.writes()).toEqual([]);
     // The volume holds its first (empty) version and the import's.
     expect(platinum.volumes.get(configVolumeName(projectId))!.commits).toHaveLength(2);
   });
 
   test('an index_pending answer after the save is waited out; the read-back lists the new version once', async () => {
-    const { projectId } = await workspace('config-readback-pending', { 'agents/a.md': 'A.\n', 'skills/s/SKILL.md': 'S.\n' });
+    const { projectId } = await workspace('config-readback-pending', { 'kortix.yaml': MANIFEST, 'agents/a.md': 'A.\n', 'skills/s/SKILL.md': 'S.\n' });
     const sleep = spyOn(Bun, 'sleep').mockImplementation(async () => {});
     try {
       platinum.reset();
@@ -64,14 +68,14 @@ describe('config import: the comparison and the read-back', () => {
       expect(sleep.mock.calls).toEqual([[250]]);
       // Before the save, one listing of the head.
       expect(platinum.listings).toHaveLength(3);
-      expect(result).toMatchObject({ status: 'imported', changed_files: 2, modes_unconfirmed: 0 });
+      expect(result).toMatchObject({ status: 'imported', changed_files: 3, modes_unconfirmed: 0 });
     } finally {
       sleep.mockRestore();
     }
   });
 
   test('a file the new version holds and git lacks fails the read-back, naming it', async () => {
-    const { projectId } = await workspace('config-readback-extra', { 'agents/a.md': 'A.\n' });
+    const { projectId } = await workspace('config-readback-extra', { 'kortix.yaml': MANIFEST, 'agents/a.md': 'A.\n' });
     platinum.reset();
     platinum.extraOnCommit = '/agents/stray.md';
     const err = await refusalOf(importWorkspaceConfigFromGit(projectId));
