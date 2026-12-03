@@ -190,7 +190,9 @@ export function refundHold(
   principal: AuthedPrincipal,
   logger: GatewayLogger,
 ): void {
-  if (!principal.billingHold) return;
+  // With no wallet hold, a zero hold: the host refunds nothing and writes no
+  // usage row, but still releases the request's budget entry.
+  if (!principal.billingHold && !principal.budgetReservationId) return;
   const event: UsageEvent = {
     ...EMPTY_USAGE,
     accountId: principal.accountId,
@@ -204,7 +206,7 @@ export function refundHold(
     billingMode: 'none',
     streaming: false,
     requestId: requestId(),
-    billingHoldUsd: principal.billingHold.amountUsd,
+    billingHoldUsd: principal.billingHold?.amountUsd ?? 0,
     budgetReservationId: principal.budgetReservationId,
   };
   // A failed refund leaves the caller's admission hold un-returned — small, but

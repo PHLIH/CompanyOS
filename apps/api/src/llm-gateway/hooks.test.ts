@@ -268,6 +268,14 @@ describe('authorizeRequest — budgets and the credit gate both bind (KRTX-1843)
     expect(lastRelease).toEqual(['proj-1', 'user-1', 'session-1', 'entry-1']);
   });
 
+  test('a zero-hold refusal event releases its budget entry and writes no usage row', async () => {
+    calls = [];
+    const event = { accountId: 'acct-1', actorUserId: 'user-1', projectId: 'proj-1', sessionId: 'session-1', provider: '', model: 'unknown', promptTokens: 0, completionTokens: 0, cachedTokens: 0, cacheWriteTokens: 0, upstreamCost: 0, finalCost: 0, billingMode: 'none' as const, streaming: false, requestId: 'req-refused', billingHoldUsd: 0, budgetReservationId: 'entry-2' };
+    await recordGatewayUsage(event);
+    expect(lastRelease).toEqual(['proj-1', 'user-1', 'session-1', 'entry-2']);
+    expect(calls.filter((call) => call.startsWith('usage row'))).toEqual([]);
+  });
+
   test('a new gateway refuses an exhausted budget before the deferred credit hold', async () => {
     budgetVerdict = { exceeded: true, message: "The researcher agent's gateway budget is exhausted." };
     const result = await authorizeRequest('good', { deferBilling: true });

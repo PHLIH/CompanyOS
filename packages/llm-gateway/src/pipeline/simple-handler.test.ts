@@ -2059,6 +2059,25 @@ describe('one-call admission (hooks.admit)', () => {
     expect(usage.at(-1)?.budgetReservationId).toBe('entry-1');
   });
 
+  test('a request refused after admission, with no wallet hold, still releases its budget entry', async () => {
+    const usage: UsageEvent[] = [];
+    const response = await handleChatCompletions({
+      hooks: {
+        ...hooks(usage, []),
+        admit: async () => ({
+          admission: { ok: true, principal: { ...principal, budgetReservationId: 'entry-1' } },
+          route: { policyId: 'route', primaryModel: 'primary-model', fallbackModels: [] },
+          upstream: [],
+        }),
+      },
+      logger,
+      fetchImpl: async () => { throw new Error('no upstream call expected'); },
+    }, { authorization: 'Bearer token', rawBody: JSON.stringify({ model: 'requested-model', messages: [{ role: 'user', content: 'hi' }] }) });
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    // A zero hold: the host refunds nothing and writes no usage row, and releases the entry.
+    expect(usage).toEqual([expect.objectContaining({ budgetReservationId: 'entry-1', billingHoldUsd: 0, finalCost: 0, promptTokens: 0, completionTokens: 0 })]);
+  });
+
   test("the host's admission steps land in the trace with the gateway<->API network share", async () => {
     const traces: GatewayTrace[] = [];
     const response = await handleChatCompletions({
