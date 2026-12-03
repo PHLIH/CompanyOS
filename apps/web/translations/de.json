@@ -1412,6 +1412,10 @@
         "agent_vault": {
           "name": "Kortix Vault",
           "description": "Ein Passwortmanager für Agenten wie 1Password: Jeder Agent hat einen eigenen Tresor mit Logins, Passwörtern, Zwei-Faktor-Schlüsseln, Wiederherstellungscodes und sicheren Notizen, verschlüsselt in Kortix, und meldet sich damit bei Websites an."
+        },
+        "phone_channel": {
+          "name": "Telefonkanal",
+          "description": "Agenten erhalten Telefonnummern bei Telnyx: Sie senden SMS, telefonieren und sprechen live, und Menschen erreichen sie per SMS oder Anruf. In Arbeit."
         }
       },
       "channelsSwitch": {

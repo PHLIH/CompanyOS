@@ -1412,6 +1412,10 @@
         "agent_vault": {
           "name": "Kortix Vault",
           "description": "Menadžer lozinki za agente, poput 1Password-a: svaki agent ima sopstveni sef sa prijavama, lozinkama, ključevima za dvofaktorsku prijavu, kodovima za oporavak i sigurnim beleškama, šifrovan u Kortixu, i njime se prijavljuje na sajtove."
+        },
+        "phone_channel": {
+          "name": "Telefonski kanal",
+          "description": "Agenti dobijaju telefonske brojeve na Telnyx-u: šalju SMS poruke, upućuju pozive i razgovaraju uživo, a ljudi do njih dolaze porukom ili pozivom. U izradi."
         }
       },
       "channelsSwitch": {
