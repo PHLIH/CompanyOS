@@ -1,0 +1,78 @@
+import { env as processEnv } from 'node:process';
+import { execFile } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import type { UpstreamGit } from '../git-backends/types';
+
+const exec = promisify(execFile);
+
+export class GitMigrationCopyError extends Error {}
+
+/** Strict public SaaS URLs only: no userinfo, redirects to private hosts or custom ports. */
+export function canonicalMigrationUrl(provider: string, value: string): string {
+  const hosts: Record<string, string> = { github: 'github.com', gitlab: 'gitlab.com', bitbucket: 'bitbucket.org' };
+  let url: URL;
+  try { url = new URL(value); } catch { throw new GitMigrationCopyError('Invalid destination repository URL'); }
+  const path = url.pathname.replace(/\.git\/?$/, '').replace(/\/$/, '');
+  if (url.protocol !== 'https:' || url.hostname !== hosts[provider] || url.port || url.username || url.password || url.search || url.hash ||
+      !/^\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+$/.test(path) || path.split('/').some(part => part === '.' || part === '..')) {
+    throw new GitMigrationCopyError('Use a public provider HTTPS repository URL without credentials');
+  }
+  return `https://${url.hostname}${path}.git`;
+}
+
+/** Copy every advertised ref, creating only absent refs. Never force or delete. */
+export async function copyMigrationRefs(source: UpstreamGit, destination: UpstreamGit): Promise<number> {
+  const dir = await mkdtemp(join(tmpdir(), 'kortix-migrate-'));
+  const run = async (args: string[], remote?: UpstreamGit) => {
+    const env = { ...processEnv, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'http.followRedirects', GIT_CONFIG_VALUE_0: 'false',
+      GIT_CONFIG_KEY_1: 'credential.helper', GIT_CONFIG_VALUE_1: '' };
+    if (remote) {
+      let i = 2;
+      for (const [key, value] of Object.entries(remote.headers)) {
+        Object.assign(env, { [`GIT_CONFIG_KEY_${i}`]: `http.${remote.url}.extraHeader`, [`GIT_CONFIG_VALUE_${i}`]: `${key}: ${value}` });
+        i++;
+      }
+      env.GIT_CONFIG_COUNT = String(i);
+    }
+    try {
+      return (await exec('git', args, { cwd: dir, env, timeout: 120_000, maxBuffer: 16 * 1024 * 1024 })).stdout;
+    } catch {
+      // Neither the subprocess message nor stderr is safe: both can echo credentials.
+      throw new GitMigrationCopyError('Git migration transfer failed; verify repository access and retry');
+    }
+  };
+  const refs = (text: string) => new Map(text.trim().split('\n').filter(Boolean).map(line => {
+    const [sha, ref] = line.split(/\s+/);
+    if (!sha || !ref || !/^[a-f0-9]{40,64}$/.test(sha) || !ref.startsWith('refs/')) throw new GitMigrationCopyError('Invalid remote ref advertisement');
+    return [ref, sha];
+  }));
+  try {
+    await run(['init', '--bare', '.']);
+    await run(['fetch', '--no-tags', source.url, '+refs/*:refs/*'], source);
+    const sourceRefs = refs(await run(['for-each-ref', '--format=%(objectname) %(refname)']));
+    if (!sourceRefs.size) throw new GitMigrationCopyError('Managed repository has no refs to migrate');
+    const before = refs(await run(['ls-remote', '--refs', destination.url], destination));
+    for (const [ref, sha] of before) {
+      if (sourceRefs.get(ref) !== sha) throw new GitMigrationCopyError('Destination contains unrelated refs; choose an empty repository');
+    }
+    const missing = [...sourceRefs.keys()].filter(ref => !before.has(ref));
+    if (missing.length) {
+      // Atomic create-only leases also reject a concurrent destination writer.
+      await run(['push', '--atomic', ...missing.map(ref => `--force-with-lease=${ref}:`), destination.url,
+        ...missing.map(ref => `${ref}:${ref}`)], destination);
+    }
+    const after = refs(await run(['ls-remote', '--refs', destination.url], destination));
+    const sourceAfter = refs(await run(['ls-remote', '--refs', source.url], source));
+    if (after.size !== sourceRefs.size || sourceAfter.size !== sourceRefs.size ||
+        [...sourceRefs].some(([ref, sha]) => after.get(ref) !== sha || sourceAfter.get(ref) !== sha)) {
+      throw new GitMigrationCopyError('Repository refs changed during migration; source retained, retry');
+    }
+    return sourceRefs.size;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
