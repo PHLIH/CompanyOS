@@ -18,28 +18,7 @@
  */
 
 import { isPrimaryAgent, type AgentCapabilityGrant, type AgentConfigBlock, type ProjectConfigSummary } from '@kortix/sdk';
-import {
-  CommandIcon,
-  CpuIcon,
-  CubeIcon,
-  EyedropperIcon,
-  FileTextIcon,
-  GlobeIcon,
-  HardDriveIcon,
-  type Icon,
-  KeyIcon,
-  PlugsConnectedIcon,
-  PencilSimpleIcon,
-  PuzzlePieceIcon,
-  SlidersHorizontalIcon,
-  SquaresFourIcon,
-  TerminalWindowIcon,
-  TimerIcon,
-  TreeStructureIcon,
-  UsersIcon,
-  WrenchIcon,
-  LightningIcon,
-} from '@phosphor-icons/react';
+import { EyedropperIcon, PencilSimpleIcon } from '@phosphor-icons/react';
 import { useAgentFeedback, useFeatureFlag } from '@kortix/sdk/react';
 import { useState } from 'react';
 
@@ -69,26 +48,7 @@ import { AgentInstructions } from './agent-instructions';
 
 type Agent = ProjectConfigSummary['agents'][number];
 
-/** One glyph per section: the Overview rows and the Access switcher draw the same one. */
-export const SECTION_ICON: Record<AgentConfigSectionKey, Icon> = {
-  overview: SquaresFourIcon,
-  instructions: FileTextIcon,
-  people: UsersIcon,
-  basics: SlidersHorizontalIcon,
-  triggers: TimerIcon,
-  skills: LightningIcon,
-  subagents: TreeStructureIcon,
-  commands: CommandIcon,
-  extensions: PuzzlePieceIcon,
-  connectors: PlugsConnectedIcon,
-  secrets: KeyIcon,
-  apps: GlobeIcon,
-  drives: HardDriveIcon,
-  actions: TerminalWindowIcon,
-  model: CpuIcon,
-  tools: WrenchIcon,
-  workspace: CubeIcon,
-};
+export { SECTION_ICON } from '../sections/view/agent-config-sections';
 
 /** The grant a block holds for one Access view. Drives has none in the block; `tools` omitted is every tool. */
 export function grantOf(block: AgentConfigBlock, view: AgentConfigSectionKey): AgentCapabilityGrant | undefined {

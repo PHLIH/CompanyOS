@@ -53,7 +53,7 @@ import { SettingsReturnTracker, SidebarDrill } from './sidebar-drill';
 import { WorkspaceSettingsRailPublisher, type WorkspaceSettingsRailHost } from '../admin/workspace-settings-rail';
 import { ProjectRail } from './project-rail';
 import { AgentRail } from './agent-rail/agent-rail';
-import { AgentPlacePanel, PlaceTitle, ProjectPlacePanel, useAgentComposer } from './agent-rail/place-panels';
+import { AgentPlacePanel, PlaceTitle, useAgentComposer } from './agent-rail/place-panels';
 import { useRailPlace } from './agent-rail/use-rail-place';
 import type { RailPlace } from './agent-rail/place';
 import { newSessionHref } from '../../lib/routes';
@@ -124,8 +124,9 @@ export function ProjectSidebar({
   // The icon rail (`sidebar_rail`), desktop only. Off, or on a phone, the
   // sidebar is the one without a rail: every `railed` branch below falls through.
   const railFlag = useFeatureFlag(projectId, 'sidebar_rail').enabled;
-  // The agent rail (`agent_rail`): the rail lists the project and its primary
-  // agents, and the panel shows the picked place. It takes over `sidebar_rail`.
+  // The agent rail (`agent_rail`): the rail lists the primary agents, the shared
+  // pages and Customize; the panel shows one agent or workspace settings. It
+  // takes over `sidebar_rail`.
   const agentRailFlag = useFeatureFlag(projectId, 'agent_rail').enabled;
   const agentRail = !isMobile && agentRailFlag;
   const railed = !isMobile && (railFlag || agentRail);
@@ -301,6 +302,7 @@ export function ProjectSidebar({
             onPeek={setPeekPlace}
             onOpenSearch={onOpenSearch ? handleOpenSearch : undefined}
             help={help}
+            workspace={menu}
           />
         ) : railed ? (
           <ProjectRail
@@ -537,7 +539,7 @@ export function ProjectSidebar({
           projectId={projectId}
           onNavigate={handleDrilledNavigate}
           hideBack={railed}
-          drilledOverride={agentRail ? false : peekOverride}
+          drilledOverride={agentRail ? shownPlace.kind === 'project' : peekOverride}
           instant={railed}
         >
           {agentRail ? (
@@ -548,9 +550,7 @@ export function ProjectSidebar({
                 filterSlot={sessionsFilterSlot}
                 onNavigate={handleDrilledNavigate}
               />
-            ) : (
-              <ProjectPlacePanel projectId={projectId} onNavigate={handleDrilledNavigate} />
-            )
+            ) : null
           ) : (
           <>
           <SidebarGroup className="py-0">
@@ -639,7 +639,8 @@ export function ProjectSidebar({
           the navigation. `pl-2.5` puts its glyph on the rows' icon lane above. */}
       {railed ? (
         // With the rail, Help is on the rail and the workspace switcher sits at the panel's foot.
-        menu ? <SidebarFooter className="pt-0">{menu}</SidebarFooter> : null
+        // With the agent rail, the switcher is the rail's first item instead.
+        menu && !agentRail ? <SidebarFooter className="pt-0">{menu}</SidebarFooter> : null
       ) : help ? (
         <SidebarFooter className="flex-row pt-0 pl-2.5">{help}</SidebarFooter>
       ) : null}

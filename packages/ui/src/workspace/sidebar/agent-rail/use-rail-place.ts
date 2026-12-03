@@ -7,11 +7,11 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { sessionIdFromPath } from '../../../lib/routes';
 import { useUiPathname } from '../../../providers/ui-provider';
-import { resolvePlace, routePlace, samePlace, type RailPlace } from './place';
+import { resolvePlace, routePlace, type RailPlace } from './place';
 
 interface RailPlaceState {
-  /** The last place per project, so the project home opens where the person was. */
-  last: Record<string, RailPlace>;
+  /** The last agent per project: the home and the shared pages keep the panel on it. */
+  lastAgent: Record<string, string>;
   /** A rail pick, held while the person stays on the page they picked it on. */
   chosen: { projectId: string; at: string; place: RailPlace } | null;
   setLast: (projectId: string, place: RailPlace) => void;
@@ -21,16 +21,21 @@ interface RailPlaceState {
 const useRailPlaceStore = create<RailPlaceState>()(
   persist(
     (set) => ({
-      last: {},
+      lastAgent: {},
       chosen: null,
       setLast: (projectId, place) =>
-        set((state) => (samePlace(state.last[projectId], place) ? state : { last: { ...state.last, [projectId]: place } })),
-      choose: (projectId, at, place) => set((state) => ({ chosen: { projectId, at, place }, last: { ...state.last, [projectId]: place } })),
+        set((state) =>
+          place.kind !== 'agent' || state.lastAgent[projectId] === place.name
+            ? state
+            : { lastAgent: { ...state.lastAgent, [projectId]: place.name } },
+        ),
+      choose: (projectId, at, place) => set({ chosen: { projectId, at, place } }),
     }),
     {
-      name: 'kortix.agent-rail-place',
+      // v2: v1 kept the last place, the project included.
+      name: 'kortix.agent-rail-place.v2',
       storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({ last: state.last }),
+      partialize: (state) => ({ lastAgent: state.lastAgent }),
     },
   ),
 );
@@ -38,7 +43,8 @@ const useRailPlaceStore = create<RailPlaceState>()(
 /**
  * The place the agent rail (`agent_rail`) shows, and `choose` for a rail
  * click: the picked place holds until the route moves on, then the route's
- * place (a session's is its agent) takes over and becomes the last place.
+ * place (a session's is its agent) takes over. The last agent shown is kept,
+ * so the home and the shared pages keep the panel on it.
  */
 export function useRailPlace(projectId: string): { place: RailPlace; choose: (place: RailPlace) => void } {
   const pathname = useUiPathname() ?? '';
@@ -46,10 +52,10 @@ export function useRailPlace(projectId: string): { place: RailPlace; choose: (pl
   const sessionId = routed === 'session' ? sessionIdFromPath(pathname, projectId) : null;
   // The session row is already cached by the session page and the sidebar list.
   const { data: session } = useWorkspaceSession(projectId, sessionId ?? undefined, { enabled: !!sessionId });
-  const last = useRailPlaceStore((s) => s.last[projectId]);
+  const lastAgent = useRailPlaceStore((s) => s.lastAgent[projectId]);
   const chosenEntry = useRailPlaceStore((s) => s.chosen);
   const chosen = chosenEntry && chosenEntry.projectId === projectId && chosenEntry.at === pathname ? chosenEntry.place : null;
-  const place = resolvePlace({ routed, sessionAgent: session?.agent_name ?? null, chosen, last });
+  const place = resolvePlace({ routed, sessionAgent: session?.agent_name ?? null, chosen, lastAgent });
 
   const setLast = useRailPlaceStore((s) => s.setLast);
   useEffect(() => {

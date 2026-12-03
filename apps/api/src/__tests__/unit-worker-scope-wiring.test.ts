@@ -93,6 +93,8 @@ const WORKERS: Record<string, string> = {
   'gateway-spend-backfill': 'worker/jobs/gateway-spend-backfill.ts',
   'residential-proxy-billing': 'worker/jobs/residential-proxy-billing.ts',
   'storage-billing': 'worker/jobs/storage-billing.ts',
+  'phone-usage': 'worker/jobs/phone-usage.ts',
+  'product-usage-daily': 'worker/jobs/product-usage.ts',
 };
 
 /**

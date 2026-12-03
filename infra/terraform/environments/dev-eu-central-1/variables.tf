@@ -110,7 +110,7 @@ variable "manage_dns" {
     root. false = leave DNS untouched.
   EOT
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "api_task_count" {
@@ -120,7 +120,7 @@ variable "api_task_count" {
     tasks up to 6.
   EOT
   type        = number
-  default     = 0
+  default     = 2
 }
 
 variable "env_secret_arn" {
@@ -157,5 +157,5 @@ variable "gateway_task_count" {
     is built and verified; set the environment's live value at the switch.
   EOT
   type        = number
-  default     = 0
+  default     = 2
 }

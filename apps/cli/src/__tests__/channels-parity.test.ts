@@ -114,6 +114,9 @@ function startServer(
           managed_available: managedEmail,
         });
       }
+      if (p === '/channels/phone/numbers' && req.method === 'GET') {
+        return Response.json({ numbers: [], enabled: false, available: true });
+      }
       if (p === '/channels/email/installation' && req.method === 'GET') {
         return Response.json(emailEnabled ? EMAIL_INSTALL : null);
       }
@@ -243,6 +246,7 @@ describe('kortix channels — email, bindings, teams disconnect', () => {
       expect(result.stdout).toMatch(/slack\s+not connected/i);
       expect(result.stdout).toMatch(/teams\s+not connected/i);
       expect(result.stdout).toMatch(/email\s+off/i);
+      expect(result.stdout).toContain('phone    off (kortix workspaces features enable phone_channel)');
     }
   });
 
@@ -296,7 +300,10 @@ describe('kortix channels — email, bindings, teams disconnect', () => {
     expect(r.stdout).toContain('email policy');
     expect(r.stdout).toContain('bindings [ls]');
     expect(r.stdout).toContain('bind <bindingId>');
-    expect(r.stdout).not.toContain('voice');
+    expect(r.stdout).toContain('phone add [<+number>]');
+    expect(r.stdout).toContain('kortix connectors show kortix_phone.<action>');
+    // The removed `voice` subcommand stays out; `voicemail` is a phone call mode.
+    expect(r.stdout).not.toMatch(/\bvoice\b/);
     expect(r.stdout).toContain('project.connector.write');
   });
 

@@ -117,7 +117,7 @@ describe('api-router worker', () => {
     expect(commands).toContain('urn:ietf:params:scim:api:messages:2.0:Error');
   });
 
-  test('routes staging to its eu-west-2 stack in config and deployment metadata', () => {
+  test('routes staging to its eu-central-1 stack in config and deployment metadata', () => {
     const wrangler = readFileSync(
       new URL('./wrangler.toml', import.meta.url),
       'utf8',
@@ -133,14 +133,14 @@ describe('api-router worker', () => {
     const stagingVars = wrangler.match(
       /\[env\.staging\.vars\]([\s\S]*?)(?=\n\[env\.|\s*$)/,
     )?.[1];
-    expect(stagingVars).toContain('ACTIVE_BACKEND = "eu-west-2"');
-    expect(stagingVars).toContain('GATEWAY_ACTIVE_BACKEND = "eu-west-2"');
-    expect(stagingVars).toContain('BACKEND_EU_WEST_2 = "https://staging-api-euw2.kortix.com"');
+    expect(stagingVars).toContain('ACTIVE_BACKEND = "eu-central-1"');
+    expect(stagingVars).toContain('GATEWAY_ACTIVE_BACKEND = "eu-central-1"');
+    expect(stagingVars).toContain('BACKEND_EU_CENTRAL_1 = "https://staging-api-euc1.kortix.com"');
     for (const binding of [
-      '{type:"plain_text", name:"ACTIVE_BACKEND", text:"eu-west-2"}',
-      '{type:"plain_text", name:"BACKEND_EU_WEST_2", text:"https://staging-api-euw2.kortix.com"}',
-      '{type:"plain_text", name:"GATEWAY_ACTIVE_BACKEND", text:"eu-west-2"}',
-      '{type:"plain_text", name:"GATEWAY_BACKEND_EU_WEST_2", text:"https://gateway-staging-euw2.kortix.com"}',
+      '{type:"plain_text", name:"ACTIVE_BACKEND", text:"eu-central-1"}',
+      '{type:"plain_text", name:"BACKEND_EU_CENTRAL_1", text:"https://staging-api-euc1.kortix.com"}',
+      '{type:"plain_text", name:"GATEWAY_ACTIVE_BACKEND", text:"eu-central-1"}',
+      '{type:"plain_text", name:"GATEWAY_BACKEND_EU_CENTRAL_1", text:"https://gateway-staging-euc1.kortix.com"}',
     ]) {
       expect(deployWorkflow).toContain(binding);
     }
@@ -150,7 +150,7 @@ describe('api-router worker', () => {
     expect(deployWorkflow).not.toContain('gateway-staging-ecs-fargate');
   });
 
-  test('routes dev only to its us-east-2 stack', () => {
+  test('routes dev to its eu-central-1 stack', () => {
     const wrangler = readFileSync(
       new URL('./wrangler.toml', import.meta.url),
       'utf8',
@@ -159,10 +159,10 @@ describe('api-router worker', () => {
       /\[env\.dev\.vars\]([\s\S]*?)(?=\n\[env\.|\s*$)/,
     )?.[1];
 
-    expect(devVars).toContain('ACTIVE_BACKEND = "us-east-2"');
-    expect(devVars).toContain('GATEWAY_ACTIVE_BACKEND = "us-east-2"');
-    expect(devVars).toContain('BACKEND_US_EAST_2 = "https://dev-api-use2.kortix.com"');
-    expect(devVars).toContain('GATEWAY_BACKEND_US_EAST_2 = "https://gateway-dev-use2.kortix.com"');
+    expect(devVars).toContain('ACTIVE_BACKEND = "eu-central-1"');
+    expect(devVars).toContain('GATEWAY_ACTIVE_BACKEND = "eu-central-1"');
+    expect(devVars).toContain('BACKEND_EU_CENTRAL_1 = "https://dev-api-euc1.kortix.com"');
+    expect(devVars).toContain('GATEWAY_BACKEND_EU_CENTRAL_1 = "https://gateway-dev-euc1.kortix.com"');
     // The us-west-2 origins were destroyed on 2026-10-12.
     expect(devVars).not.toContain('ECS_FARGATE');
   });

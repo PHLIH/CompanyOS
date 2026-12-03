@@ -94,6 +94,15 @@ pass its label in `--account` and report “Checked <work label>”.
 the account and chooses who can use it; you are told its name. Never install
 a second profile to get a second account.
 
+**Phone** numbers are accounts of `kortix_phone`. Kortix fills in the number you
+text and call from; name it with `--account` when the workspace has several:
+```sh
+kortix connectors accounts kortix_phone
+kortix connectors call kortix_phone send_message '{"to":"+14155550123","text":"On it."}' --account "<number or label>"
+kortix connectors call kortix_phone place_call '{"to":"+14155550123","mode":"agent"}'
+```
+A number on "replies only" texts and calls only people who reached it first.
+
 **Email** inboxes are accounts of `kortix_email`. Kortix fills in `inbox_id`:
 ```sh
 kortix connectors accounts kortix_email
@@ -136,9 +145,9 @@ kortix connectors catalog show kortix:gmail         # every way to connect it + 
 Ways to connect, best first (the first is marked `recommended`):
 
 0. built by Kortix (`kind: kortix`): the channels Slack, Microsoft Teams,
-   Email, Telegram and Discord, and Computer. They are never installed. The
+   Email, Telegram, Discord and Phone, and Computer. They are never installed. The
    human sets them up: `kortix channels connect` (Slack; `--platform teams`),
-   `kortix channels email inboxes add`, Telegram and Discord on their web
+   `kortix channels email inboxes add`, `kortix channels phone add`, Telegram and Discord on their web
    pages, Computer
    with `npx --yes @kortix/agent-tunnel@latest connect` on that machine or
    the desktop app;

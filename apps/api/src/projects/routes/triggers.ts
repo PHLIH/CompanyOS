@@ -85,7 +85,7 @@ import {
   extractTriggers,
   findProjectTriggerBySlug,
 } from '../triggers';
-import { capturePersonEvent } from './product-events';
+import { captureActorEvent } from '../../analytics/actor-event';
 import { workspaceIdParam } from '../../shared/route-params';
 import { AGENT_RESUME_REFUSAL } from '../../accounts/automation-pause';
 import { isProjectSessionPrincipal } from '../../iam/agent-scope';
@@ -462,7 +462,7 @@ export function registerTriggersRoutes(): void {
       }
       if (!committedManifest) throw new Error('trigger create completed without a manifest');
       const createdSpecs = extractTriggers(committedManifest).specs;
-      await reconcileProjectTriggerRuntime(projectId, createdSpecs);
+      const reconciled = await reconcileProjectTriggerRuntime(projectId, createdSpecs);
       await reconcileEventSubscriptions(projectId, loaded.row.accountId, createdSpecs);
       if (space) await setTriggerSpace(projectId, draft.slug, space.spaceId);
       await setTriggerSessionAccess({
@@ -476,7 +476,18 @@ export function registerTriggersRoutes(): void {
       // not at its first fire (trigger-setup-pause.ts). The save stands.
       await gateTriggerSetup({ projectId, accountId: loaded.row.accountId, specs: createdSpecs.filter((s) => s.slug === draft.slug) });
       await followTrigger(c, loaded.row, projectId, draft.slug);
-      capturePersonEvent(c, loaded, projectId, 'trigger_created', { type: draft.type });
+      // The kortix.yaml sync reports a trigger it creates first (connectors/sync.ts):
+      // only the reconcile that made the row reports it, so a trigger counts once.
+      if (reconciled.created.some((spec) => spec.slug === draft.slug)) {
+        captureActorEvent(c, {
+          workspaceId: projectId,
+          accountId: loaded.row.accountId,
+          userId: loaded.userId,
+          event: 'trigger_created',
+          properties: { type: draft.type, via: 'api' },
+          dedupeKey: `${projectId}:${draft.slug}`,
+        });
+      }
 
       return c.json(await loadTriggersForResponse(projectId, loaded.row, { userId: loaded.userId, bound: callerKortixSessionId(c) }), 201);
     },

@@ -907,7 +907,7 @@ const catalog = {
         },
         "agent_rail": {
           "name": "Agent rail",
-          "description": "On desktop, the rail lists the workspace and its primary agents (My Kortix first). An agent opens its own sidebar: New session, a Customize fold with its pages, and its sessions. The workspace opens the shared pages (Review, All sessions, Drive, Apps, Goals) and every Customize page."
+          "description": "On desktop, the rail lists the workspace, My Kortix and the primary agents, the shared pages (Review, All sessions, Drive, Apps, Goals) and Customize. An agent opens its own sidebar: New session, its settings right under it (Instructions, Triggers, Connectors, Skills, More) and its sessions."
         },
         "agent_vault": {
           "name": "Kortix Vault",
@@ -1312,6 +1312,7 @@ const catalog = {
         "discord": "Discord",
         "teams": "Teams",
         "email": "Email",
+        "phone": "Phone",
         "scheduled": "Scheduled",
         "webhook": "Webhook",
         "event": "Connector event",
@@ -1476,23 +1477,17 @@ const catalog = {
       "newAgentPrompt": "I want a new agent. Ask me what it should own and how we'll know it's done. Then propose it, and when I say yes, add it to kortix.yaml as an agent with every workspace app (connectors: all). Set primary: true, so it shows in the sidebar."
     },
     "agentRail": {
-      "navigation": "Workspace and agents",
-      "project": "Workspace",
-      "projectHint": "{name}: shared pages and Customize",
+      "navigation": "Agents and shared pages",
       "reviewCount": "Review, {count} waiting",
-      "shared": "Shared",
       "allSessions": "All sessions",
       "agentRows": {
         "instructions": "Instructions",
         "triggers": "Triggers",
         "connectors": "Connectors",
         "skills": "Skills",
-        "files": "Files",
         "apps": "Apps",
         "subagents": "Subagents",
-        "people": "People",
-        "runtime": "Model and sandbox",
-        "advanced": "Advanced"
+        "people": "People"
       }
     }
   },
@@ -2112,6 +2107,22 @@ const catalog = {
       "repo": "Your agents, skills, and memory in one repo you own.",
       "approve": "Agents do the work. You approve what ships.",
       "worksWith": "Works with the tools your team already uses"
+    },
+    "emailLink": {
+      "title": {
+        "signIn": "Sign in to Kortix",
+        "signup": "Confirm your email",
+        "recovery": "Reset your password",
+        "invite": "Accept your invitation",
+        "emailChange": "Confirm your new email"
+      },
+      "description": "Continue to finish. This step keeps email security scanners from using your link before you do.",
+      "continue": "Continue",
+      "continuing": "Continuing…",
+      "invalid": {
+        "title": "This link is incomplete",
+        "description": "Request a new email from the sign-in page."
+      }
     }
   },
   "tools": {
@@ -6558,7 +6569,6 @@ const catalog = {
       "text82cbc4a4def0": "Connector events are not set up on this deployment, so no connector can send them yet.",
       "text458ceb31019b": "Connector event triggers",
       "text27ca9df9dbaa": "Connector event triggers are off",
-      "textb63ea0e1cfef": "The DPA sets the terms under which Kortix processes personal data for this workspace. Signing it is optional.",
       "text8c9a5554b30d": "On {event}",
       "textc6a4816e72a9": "When “{event}” happens for {subject}, {agent} runs your instruction.",
       "texte2c7b0f84e5b": "When “{event}” happens in this workspace, {agent} runs your instruction.",
@@ -6572,7 +6582,8 @@ const catalog = {
       "text00142d9144be": "New event trigger",
       "text090d928adff1": "Search event triggers",
       "text35576b2f227e": "No event triggers yet",
-      "text3eca5ea78f9c": "Create one to have an agent run when an event is recorded in this workspace."
+      "text3eca5ea78f9c": "Create one to have an agent run when an event is recorded in this workspace.",
+      "textPhoneChannel": "Phone"
     },
     "publicShareConfirm": {
       "title": "Create a public link?",
@@ -7623,6 +7634,7 @@ const catalog = {
     "vaultAddTitle": "Add a login for {agent}",
     "vaultAddDescription": "The site, the login and the password the agent signs in with. A secure note alone is fine too.",
     "vaultSite": "Site",
+    "vaultSitePlaceholder": "github.com",
     "vaultLogin": "Login",
     "vaultLoginPlaceholder": "Email or user name",
     "vaultPassword": "Password",
@@ -7649,7 +7661,14 @@ const catalog = {
     "vaultName": "Name",
     "vaultNamePlaceholder": "Office wifi",
     "vaultKeepPassword": "Leave empty to keep the stored password",
-    "vaultKeepNote": "Leave empty to keep the stored note"
+    "vaultKeepNote": "Leave empty to keep the stored note",
+    "phoneHeroTitle": "Give the agent a phone number",
+    "phoneHeroLede": "People text and call the number. The agent answers, texts back, places calls, presses keys and transfers calls.",
+    "phoneGateName": "Phone",
+    "phoneGateDescription": "Give the agent a phone number: texts and calls reach it, and it texts and calls back.",
+    "mockPhoneContact": "Maya",
+    "mockPhoneAsk": "Can you move my 3 pm to Friday?",
+    "mockPhoneReply": "Done. Friday at 3 pm is booked, and the new invite is in your inbox."
   },
   "connectMcp": {
     "title": "Connect Kortix over MCP",
@@ -9224,6 +9243,65 @@ const catalog = {
     "removeKeeps": "Removes the account from Kortix. {address} stays in your Resend account.",
     "removed": "Inbox removed"
   },
+  "phoneNumbers": {
+    "defaultLabel": "Phone",
+    "addTitle": "Add a phone number",
+    "addDescription": "Name the account and choose who can use it, then pick the number.",
+    "labelHint": "The name people and agents see for this number.",
+    "nameFirst": "Name the account first.",
+    "sourceManaged": "Buy a number through Kortix",
+    "sourceManagedHint": "Kortix buys it on its carrier account. Workspace credits pay its setup, its rent every 30 days, and its texts and calls.",
+    "sourceOwn": "Use your own Telnyx account",
+    "sourceOwnHint": "Kortix routes a number of your Telnyx account here, or buys one there. Telnyx bills you directly.",
+    "apiKeyLabel": "Telnyx API key",
+    "apiKeyPlaceholder": "KEY…",
+    "ownNumberLabel": "A number your Telnyx account holds",
+    "ownNumberHint": "Leave it empty to buy a new number in your Telnyx account.",
+    "country": "Country",
+    "typeLabel": "Type",
+    "typeLocal": "Local",
+    "typeTollFree": "Toll-free",
+    "areaCode": "Area code",
+    "search": "Search",
+    "noMatches": "No numbers match. Try another area code.",
+    "pickNumber": "Pick a number",
+    "addNumber": "Add number",
+    "added": "{number} is ready.",
+    "homeManaged": "Kortix",
+    "homeOwn": "Your Telnyx account",
+    "settingsMenu": "Number settings",
+    "settingsTitle": "Settings of {number}",
+    "settingsDescription": "What a call to the number does, who reaches the agent, and who the agent may contact first.",
+    "callsLabel": "Calls to this number",
+    "callsAgent": "The agent answers",
+    "callsStream": "Stream to the agent's own server",
+    "callsForward": "Forward to another number",
+    "callsVoicemail": "Take a voicemail",
+    "callsReject": "Refuse the call",
+    "forwardTo": "Forward to",
+    "streamPort": "Server port",
+    "streamPortHelp": "The call's audio goes to a WebSocket server your agent runs in its session on this port (PCM16, 16 kHz).",
+    "greeting": "Voicemail greeting",
+    "greetingPlaceholder": "Hi, you reached us. Leave a message after the tone.",
+    "outboundLabel": "First contact",
+    "outboundReplies": "Replies only: the agent texts and calls only people who reached this number first",
+    "outboundAny": "Any number: the agent may text and call anyone first",
+    "restrictedLabel": "Only these numbers reach the agent",
+    "restrictedHint": "One number per line, like +14155550123.",
+    "saved": "Saved.",
+    "invalidNumber": "{value} is not a phone number. Use the form +14155550123.",
+    "invalidPort": "{value} is not a port from 1024 to 65535.",
+    "removeReleases": "{number} goes back to the carrier and cannot be recovered.",
+    "removeKeeps": "{number} stays in your Telnyx account. Kortix stops routing it.",
+    "removed": "The number is removed.",
+    "heroCount": "{count, plural, one {# phone number} other {# phone numbers}}",
+    "heroManage": "Manage numbers",
+    "heroAdd": "Add a phone number",
+    "heroAddAnother": "Add another number",
+    "heroStatus": "Live",
+    "cancel": "Cancel",
+    "save": "Save"
+  },
   "connectorPolicySets": {
     "rulesFor": "Rules for",
     "baseRules": "Base rules",
@@ -10759,7 +10837,6 @@ const catalog = {
         "help": "Help",
         "plan": "Plan",
         "usage": "Usage",
-        "legal": "Legal",
         "agents": "Agents",
         "connectors": "Connectors",
         "skills": "Skills",

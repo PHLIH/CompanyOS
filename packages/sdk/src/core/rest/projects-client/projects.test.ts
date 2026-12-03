@@ -1036,6 +1036,7 @@ test('FEATURE_FLAG_KEYS lists every flag key exactly once', () => {
     'shared_drives',
     'goals',
     'email_channel',
+    'phone_channel',
     'session_groups',
     'agent_teams',
     'voice_call',
