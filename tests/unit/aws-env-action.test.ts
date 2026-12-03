@@ -185,9 +185,9 @@ describe('aws-env composite action — fetch.sh', () => {
     expect(r.status, r.stderr + r.stdout).toBe(0);
     expect(r.awsCalls).toHaveLength(4);
     expect(r.awsCalls).toContainEqual(expect.stringContaining('--region us-east-2 --secret-id kortix-ci-env'));
-    expect(r.awsCalls).toContainEqual(expect.stringContaining('--region eu-west-2 --secret-id kortix-prod-env'));
-    expect(r.awsCalls).toContainEqual(expect.stringContaining('--region eu-west-2 --secret-id kortix-staging-env'));
-    expect(r.awsCalls).toContainEqual(expect.stringContaining('--region us-east-2 --secret-id kortix-dev-env'));
+    expect(r.awsCalls).toContainEqual(expect.stringContaining('--region eu-central-1 --secret-id kortix-prod-env'));
+    expect(r.awsCalls).toContainEqual(expect.stringContaining('--region eu-central-1 --secret-id kortix-staging-env'));
+    expect(r.awsCalls).toContainEqual(expect.stringContaining('--region eu-central-1 --secret-id kortix-dev-env'));
   });
 
   it('maps no blob to us-west-2: that region is being removed', () => {

@@ -167,7 +167,7 @@ describe('api-router worker', () => {
     expect(devVars).not.toContain('ECS_FARGATE');
   });
 
-  test('keeps production on its eu-west-2 ECS origins only', () => {
+  test('routes production to its eu-central-1 ECS origins', () => {
     const wrangler = readFileSync(
       new URL('./wrangler.toml', import.meta.url),
       'utf8',
@@ -176,8 +176,10 @@ describe('api-router worker', () => {
       /\[env\.prod\.vars\]([\s\S]*?)(?=\n\[env\.|\s*$)/,
     )?.[1];
 
-    expect(productionVars).toContain('ACTIVE_BACKEND = "ecs-fargate"');
-    expect(productionVars).toContain('GATEWAY_ACTIVE_BACKEND = "ecs-fargate"');
+    expect(productionVars).toContain('ACTIVE_BACKEND = "eu-central-1"');
+    expect(productionVars).toContain('GATEWAY_ACTIVE_BACKEND = "eu-central-1"');
+    expect(productionVars).toContain('BACKEND_EU_CENTRAL_1 = "https://api-euc1.kortix.com"');
+    expect(productionVars).toContain('GATEWAY_BACKEND_EU_CENTRAL_1 = "https://gateway-euc1.kortix.com"');
     expect(productionVars).not.toContain('US_EAST_2');
     expect(productionVars).not.toContain('us-west-2');
     expect(productionVars).not.toContain('usw2');
@@ -247,6 +249,25 @@ describe('api-router worker', () => {
     expect(prodTerraform).toMatch(/module "api"[\s\S]*?min_capacity\s*=\s*3/);
   });
 
+  test('the Frankfurt prod root serves with the same 4 GiB tasks and three-task floors', () => {
+    const root = (file) => readFileSync(
+      new URL(`../../../terraform/environments/prod-eu-central-1/${file}`, import.meta.url),
+      'utf8',
+    );
+    const main = root('main.tf');
+    const variables = root('variables.tf');
+    const defaultOf = (name) => Number(
+      variables.match(new RegExp(`variable "${name}"[\\s\\S]*?default\\s*=\\s*(\\d+)`))?.[1],
+    );
+    const api = main.match(/module "api"[\s\S]*?\n}\n/)?.[0];
+    const gateway = main.match(/module "gateway"[\s\S]*?\n}\n/)?.[0];
+    expect(api).toMatch(/task_memory\s*=\s*4096/);
+    expect(api).toMatch(/min_capacity\s*=\s*var\.api_task_count/);
+    expect(gateway).toMatch(/min_capacity\s*=\s*var\.gateway_task_count/);
+    expect(defaultOf('api_task_count')).toBe(3);
+    expect(defaultOf('gateway_task_count')).toBe(3);
+    expect(main).not.toMatch(/use_fargate_spot\s*=\s*true/);
+  });
   test('keeps staging sized for the release gate, on-demand like prod', () => {
     const stagingTerraform = readFileSync(
       new URL('../../../terraform/environments/staging-eu-west-2/main.tf', import.meta.url),

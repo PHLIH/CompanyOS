@@ -2,6 +2,7 @@ import { expect, mock, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import { act } from 'react';
 import type { Artifact, ArtifactDetail } from '@kortix/sdk';
+import { qk } from '@kortix/sdk/react';
 
 const browser = new Window();
 Object.defineProperty(globalThis, 'window', { value: browser, configurable: true });
@@ -41,11 +42,11 @@ test('graduated artifacts preload only first 12, two at a time, without repeat o
   try {
     await act(async () => render());
     const detail: ArtifactDetail = { ...rows[0]!, type: 'html', can_edit: false, entry_version: 'entry', version: { id: null, view_url: 'signed', files: [{path: 'style.css', size: 10, content_type: 'text/css', revision: 'one'}] } };
-    client.setQueryData(['kx', 'project', 'p', 'artifacts', 'one', 'a0', 'current'], detail);
-    client.setQueryData(['kx', 'project', 'p', 'artifacts', 'one', 'a0', 'current'], { ...detail, version: {...detail.version, files: [{...detail.version.files[0]!, revision: 'two'}]} });
+    client.setQueryData(qk.project.artifact('p', 'a0'), detail);
+    client.setQueryData(qk.project.artifact('p', 'a0'), { ...detail, version: {...detail.version, files: [{...detail.version.files[0]!, revision: 'two'}]} });
     expect(reloads).toEqual(['artifact:a0:2026-01-01']);
     frames.add('artifact:a0:2026-01-01');
-    client.removeQueries({queryKey: ['kx', 'project', 'p', 'artifacts', 'one', 'a0', 'current']});
+    client.removeQueries({queryKey: qk.project.artifact('p', 'a0')});
     expect(frames.has('artifact:a0:2026-01-01')).toBe(true);
     expect(onIdle).toBeDefined();
     await act(async () => onIdle?.());

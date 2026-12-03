@@ -54,12 +54,12 @@ export const SUBPROCESSORS_CORE: readonly Subprocessor[] = [
     name: "Amazon Web Services, Inc.",
     purpose:
       "Hosting of the API and gateway, storage, secrets, transactional email (SES), inference for Kortix-managed AI models (Amazon Bedrock)",
-    location: "United Kingdom",
+    location: "Germany; United States for Amazon Bedrock inference",
   },
   {
     name: "Supabase, Inc.",
     purpose: "Database and authentication",
-    location: "United Kingdom",
+    location: "Germany",
   },
   {
     name: "Cloudflare, Inc.",
@@ -69,7 +69,7 @@ export const SUBPROCESSORS_CORE: readonly Subprocessor[] = [
   {
     name: "Vercel Inc.",
     purpose: "Website and web app hosting, web analytics",
-    location: "Global edge network; functions in United Kingdom",
+    location: "Global edge network; functions in Germany",
   },
   {
     name: "Scaleway SAS",

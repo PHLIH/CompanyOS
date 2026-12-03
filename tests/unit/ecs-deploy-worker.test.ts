@@ -617,8 +617,8 @@ describe('deploy workflows roll the worker before the API', () => {
     const job = between(read('deploy-prod.yml'), '  deploy-ecs:', '  deploy-api-router:');
     expectWorkerStep(
       job,
-      'bash infra/scripts/ecs-deploy.sh prod "kortix/kortix-api:${VERSION}" --service worker --version "${VERSION}" --database-migrated',
-      'bash infra/scripts/ecs-deploy.sh prod "kortix/kortix-api:${VERSION}" --version "${VERSION}" --database-migrated',
+      'bash infra/scripts/ecs-deploy.sh prod-euc1 "kortix/kortix-api:${VERSION}" --service worker --version "${VERSION}" --database-migrated',
+      'bash infra/scripts/ecs-deploy.sh prod-euc1 "kortix/kortix-api:${VERSION}" --version "${VERSION}" --database-migrated',
     );
   });
 

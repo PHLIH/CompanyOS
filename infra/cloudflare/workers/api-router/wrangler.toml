@@ -42,12 +42,12 @@ routes = [
 [env.prod.vars]
 # ECS Fargate (eu-west-2) is the ONLY prod backend. EKS was decommissioned
 # 2026-08-02 (was costing ~$937/mo as an unused warm standby).
-ACTIVE_BACKEND = "ecs-fargate"
+# Frankfurt (environments/prod-eu-central-1) serves prod since the EU move.
+# London ("ecs-fargate") stays bound for a rollback until it is destroyed.
+ACTIVE_BACKEND = "eu-central-1"
 BACKEND_ECS_FARGATE = "https://api-ecs-fargate.kortix.com"
-GATEWAY_ACTIVE_BACKEND = "ecs-fargate"
+GATEWAY_ACTIVE_BACKEND = "eu-central-1"
 GATEWAY_BACKEND_ECS_FARGATE = "https://gateway-ecs-fargate.kortix.com"
-# Frankfurt origins (environments/prod-eu-central-1). Inert until
-# ACTIVE_BACKEND / GATEWAY_ACTIVE_BACKEND are "eu-central-1".
 BACKEND_EU_CENTRAL_1 = "https://api-euc1.kortix.com"
 GATEWAY_BACKEND_EU_CENTRAL_1 = "https://gateway-euc1.kortix.com"
 # The one API/gateway write freeze. An operator sets this to "blocking" and
