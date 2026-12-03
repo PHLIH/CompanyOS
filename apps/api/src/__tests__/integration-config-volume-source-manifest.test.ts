@@ -29,7 +29,7 @@ const { dropLastValid, findConfigVolumeRow, moveConfigVolumeHead } = await impor
 const { logger } = await import('../lib/logger');
 const { CONFIG_FILE_MAX_BYTES, compileConfigVersion, readCompiledConfig, resetCompiledMemo } = await import('../projects/config-volume/compiled');
 const { configSourceFor } = await import('../projects/config-source');
-const { setConfigReadDeadlineTimer } = await import('../projects/config-source/volume');
+const { ConfigReadDeadlineError, setConfigReadDeadlineTimer } = await import('../projects/config-source/volume');
 const { isManifestSyntaxError } = await import('@kortix/manifest-schema');
 const { parseManifestString } = await import('../projects/manifest-io');
 const { runWithContext } = await import('../lib/request-context');
@@ -200,6 +200,32 @@ describe('a read that failed', () => {
     expect(await rowIds(w.projectId)).toEqual([V(1)]);
     expect(fake.calls.filter((c) => c === 'content /kortix.yaml').length).toBeGreaterThanOrEqual(1);
   });
+});
+
+describe('the read deadline of a file and a tree read', () => {
+  for (const kind of ['readFileBytes', 'readTree'] as const) {
+    test(`${kind}: a read that never settles throws ConfigReadDeadlineError at the deadline`, async () => {
+      let fire!: () => void;
+      const asked: number[] = [];
+      setConfigReadDeadlineTimer((ms) => {
+        asked.push(ms);
+        return { expired: new Promise<void>((resolve) => (fire = resolve)), cancel: () => undefined };
+      });
+      const w = await volumeWorkspace(`cvm-deadline-${kind.toLowerCase()}`, { [V(1)]: { 'kortix.yaml': VALID } });
+      const gate = fake.gate();
+      try {
+        const read = (kind === 'readFileBytes' ? w.source().readFileBytes('kortix.yaml', { at: V(1) }) : w.source().readTree({ at: V(1) })).catch((e: unknown) => e);
+        while (gate.pending() === 0) await db.execute(sql`select 1`);
+        fire();
+        const err = await read;
+        expect(err).toBeInstanceOf(ConfigReadDeadlineError);
+        expect((err as Error).message).toContain('was not read within 30000 ms');
+        expect(asked).toEqual([30_000]);
+      } finally {
+        gate.release();
+      }
+    });
+  }
 });
 
 describe('the P3.3 review items', () => {

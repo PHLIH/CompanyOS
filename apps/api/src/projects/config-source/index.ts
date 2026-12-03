@@ -66,8 +66,12 @@ export {
   type ConfigWriter,
 } from './types';
 
-/** Whether the `config_volume` flag is on for `project`: see the header for the cost of each project form. */
-async function configVolumeFlag(project: ConfigStoreProject): Promise<boolean> {
+/**
+ * Whether the `config_volume` flag is on for `project`: see the header for the
+ * cost of each project form. The one rule: the selector and the agent config
+ * compile (`compile-agent-config.ts`) both call it.
+ */
+export async function configVolumeFlag(project: ConfigStoreProject): Promise<boolean> {
   if ('metadata' in project) return resolveFeatureFlag(project.metadata, 'config_volume');
   if (!featureFlagDef('config_volume').available()) return false;
   return projectFeatureFlagEnabled(project.projectId, 'config_volume');

@@ -16,6 +16,9 @@
  *   read (plus up to ~7.75 s of `index_pending` retries). No memo.
  * - `readTree`: one query and one Platinum listing call per page. No memo. A
  *   `prefix` that names a file adds one listing call of its folder.
+ * - `readFile`, `readFileBytes` and `readTree` stop at
+ *   {@link CONFIG_READ_DEADLINE_MS}, as a manifest read does
+ *   (`ConfigReadDeadlineError`).
  * - `readManifest`: on a memo hit one query (the pointers), no Platinum call;
  *   a replica that has not loaded the version adds one query. A miss compiles
  *   (see `compileConfigVersion`).
@@ -51,11 +54,27 @@ export const CONFIG_READ_DEADLINE_MS = 30_000;
 /** Compiles one manifest read may start: the head, then the last valid version, and one spare. */
 const MAX_COMPILES = 3;
 
-/** A manifest read waited {@link CONFIG_READ_DEADLINE_MS} for its compiles. The compile itself runs on. */
+/**
+ * A read waited {@link CONFIG_READ_DEADLINE_MS}: a manifest read for its
+ * compiles (`compiled`), or a file or tree read (`read`). The work itself runs on.
+ */
 export class ConfigReadDeadlineError extends Error {
-  constructor(readonly projectId: string, readonly versionId: string | null, ms: number) {
-    super(`The config of project ${projectId} was not compiled within ${ms} ms${versionId ? ` (version ${versionId})` : ''}`);
+  constructor(readonly projectId: string, readonly versionId: string | null, ms: number, what: 'compiled' | 'read' = 'compiled') {
+    super(`The config of project ${projectId} was not ${what} within ${ms} ms${versionId ? ` (version ${versionId})` : ''}`);
     this.name = 'ConfigReadDeadlineError';
+  }
+}
+
+/**
+ * A config volume version holds no `kortix.yaml`. A reader that decides
+ * access or governance fails closed on it: on git, no manifest is the blank
+ * manifest (every tool, every secret, no permission rule), and a volume
+ * version must never read as that.
+ */
+export class ConfigVolumeNoManifestError extends Error {
+  constructor(readonly projectId: string, readonly versionId: string) {
+    super(`The config volume of project ${projectId} has no kortix.yaml at version ${versionId}`);
+    this.name = 'ConfigVolumeNoManifestError';
   }
 }
 
@@ -78,7 +97,7 @@ export function setConfigReadDeadlineTimer(timer?: DeadlineTimer): void {
 }
 
 /** One deadline over several waits. After it expires, every wait rejects at once. */
-function startDeadline(projectId: string) {
+function startDeadline(projectId: string, what: 'compiled' | 'read' = 'compiled') {
   const { expired, cancel } = deadlineTimer(CONFIG_READ_DEADLINE_MS);
   return {
     cancel,
@@ -87,10 +106,24 @@ function startDeadline(projectId: string) {
       work.catch(() => undefined);
       return new Promise<T>((resolve, reject) => {
         work.then(resolve, reject);
-        void expired.then(() => reject(new ConfigReadDeadlineError(projectId, versionId, CONFIG_READ_DEADLINE_MS)));
+        void expired.then(() => reject(new ConfigReadDeadlineError(projectId, versionId, CONFIG_READ_DEADLINE_MS, what)));
       });
     },
   };
+}
+
+/**
+ * `work` within {@link CONFIG_READ_DEADLINE_MS}, as a manifest read: a
+ * provider file read alone waits up to 5 min (`FILE_TIMEOUT_MS`,
+ * `drives/volumes.ts`). Past it: `ConfigReadDeadlineError`.
+ */
+async function withinReadDeadline<T>(projectId: string, versionId: string | null, work: Promise<T>): Promise<T> {
+  const deadline = startDeadline(projectId, 'read');
+  try {
+    return await deadline.within(work, versionId);
+  } finally {
+    deadline.cancel();
+  }
 }
 
 /** `at` names a version of a config volume: refused before any read when it cannot. */
@@ -234,21 +267,24 @@ export function volumeConfigReader(project: { projectId: string; manifestPath: s
       const cv = await volumeAtHead();
       if (!cv) return NO_VOLUME_HEAD;
       if (opts?.at !== undefined) assertVolumeVersion(opts.at);
-      return readConfigFile(cv, path, { at: opts?.at ?? cv.head! });
+      const at = opts?.at ?? cv.head!;
+      return withinReadDeadline(projectId, at, readConfigFile(cv, path, { at }));
     },
 
     async readFileBytes(path, opts) {
       const cv = await volumeAtHead();
       if (!cv) return NO_VOLUME_HEAD;
       if (opts?.at !== undefined) assertVolumeVersion(opts.at);
-      return readConfigFileBytes(cv, path, { at: opts?.at ?? cv.head! });
+      const at = opts?.at ?? cv.head!;
+      return withinReadDeadline(projectId, at, readConfigFileBytes(cv, path, { at }));
     },
 
     async readTree(opts) {
       const cv = await volumeAtHead();
       if (!cv) return NO_VOLUME_HEAD;
       if (opts?.at !== undefined) assertVolumeVersion(opts.at);
-      return treeAsGit(cv, opts?.at ?? cv.head!, opts?.prefix);
+      const at = opts?.at ?? cv.head!;
+      return withinReadDeadline(projectId, at, treeAsGit(cv, at, opts?.prefix));
     },
 
     async readManifest(opts) {

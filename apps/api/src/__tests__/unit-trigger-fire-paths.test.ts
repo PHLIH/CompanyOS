@@ -13,7 +13,7 @@
  * retried attempt never does; their SQL edge runs in
  * integration-trigger-alerts.test.ts.
  */
-import { beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { mockIamEngineAllowAll, mockIamReadModels } from './helpers/iam-mocks';
 import { createHmac, randomUUID } from 'node:crypto';
 import { SQL, is } from 'drizzle-orm';
@@ -117,6 +117,21 @@ const projectRow: typeof projects.$inferSelect = {
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
 };
+
+/** Yield one macrotask: the session create a fire starts provisions in the background. */
+const macrotask = () => new Promise((r) => setTimeout(r, 0));
+/** At most this many macrotasks for a background provision to land. No real-time wait. */
+const PROVISION_WAIT_CAP = 200;
+
+/** Yield macrotasks until `sandboxProvisionCalls` reaches `expected`, at most `PROVISION_WAIT_CAP` of them. */
+async function provisionsReach(expected: number): Promise<void> {
+  for (let i = 0; i < PROVISION_WAIT_CAP && sandboxProvisionCalls < expected; i++) await macrotask();
+}
+
+/** Let any background provision of the test that just ended land in it, never in the next test. */
+async function drainBackgroundWork(): Promise<void> {
+  for (let i = 0; i < PROVISION_WAIT_CAP; i++) await macrotask();
+}
 
 function resetState() {
   resetRateLimiters();
@@ -1052,6 +1067,7 @@ function webhookEntry(opts: {
 
 describe('git-backed triggers — runtime fire paths', () => {
   beforeEach(() => resetState());
+  afterEach(drainBackgroundWork);
 
   test('cron sweep fires due git-backed triggers', async () => {
     seedManifest(cronEntry({
@@ -1070,7 +1086,7 @@ describe('git-backed triggers — runtime fire paths', () => {
       queued: 0,
       failed: 0,
     });
-    await new Promise((r) => setTimeout(r, 0));
+    await provisionsReach(1);
     expect(sandboxProvisionCalls).toBe(1);
     expect(lastProvisionEnv?.KORTIX_INITIAL_PROMPT).toBeUndefined();
     // A good fire ends a fire-failure alert streak.
@@ -1099,7 +1115,7 @@ describe('git-backed triggers — runtime fire paths', () => {
       queued: 1,
       failed: 0,
     });
-    await new Promise((r) => setTimeout(r, 0));
+    await drainBackgroundWork();
     expect(sandboxProvisionCalls).toBe(0);
     expect(runtimeRows).toHaveLength(1);
     expect(runtimeRows[0]!.lastFiredAt).toBeTruthy();
@@ -1118,7 +1134,7 @@ describe('git-backed triggers — runtime fire paths', () => {
       queued: 0,
       failed: 0,
     });
-    await new Promise((r) => setTimeout(r, 0));
+    await provisionsReach(1);
     expect(sandboxProvisionCalls).toBe(1);
     expect(runtimeRows).toHaveLength(1);
     expect(triggerExecutionRows[1]?.scheduledFor.toISOString()).toBe(
@@ -1192,6 +1208,7 @@ describe('git-backed triggers — runtime fire paths', () => {
     expect(runtimeRows).toHaveLength(1);
     expect(runtimeRows[0]!.lastStatus).toBe('fired');
     expect(runtimeRows[0]!.lastFiredAt).toBeTruthy();
+    await drainBackgroundWork();
     expect(sandboxProvisionCalls).toBe(0);
     // Shown as fired, but the prompt has not run: its delivery ends a streak (KRTX-1742).
     expect(alertCalls.filter((call) => call.kind === 'clear')).toEqual([]);

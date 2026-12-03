@@ -1535,7 +1535,7 @@
   },
   "src/projects/lib/compile-agent-config.ts": {
     "kortix-api/git-config-read": {
-      "count": 4
+      "count": 3
     }
   },
   "src/projects/lib/connector-approval-decision.ts": {
