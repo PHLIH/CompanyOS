@@ -46,7 +46,6 @@ provider "cloudflare" {
 
 locals {
   name           = "kortix-staging-euc1"
-  api_domain     = "staging-api-euc1.kortix.com"
   gateway_domain = "gateway-staging-euc1.kortix.com"
   cloudflare_ip_ranges = [
     "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",

@@ -50,7 +50,6 @@ provider "cloudflare" {
 
 locals {
   name           = "kortix-prod-euc1"
-  api_domain     = "api-euc1.kortix.com"
   gateway_domain = "gateway-euc1.kortix.com"
   cloudflare_ip_ranges = [
     "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
