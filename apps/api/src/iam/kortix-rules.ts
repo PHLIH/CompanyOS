@@ -109,6 +109,20 @@ export function decideKortixOperation(input: KortixRuleInput): KortixRuleDecisio
   return workspace;
 }
 
+/**
+ * The decision with the rules switched off (`KORTIX_AGENT_RULES=0`): what the
+ * handlers checked before the gate. People-only operations and actions only a
+ * person may take are blocked (never asked); a `kortix_permissions` list
+ * allows its actions only. No rule, rule set, trust or hold is read. Pure.
+ */
+export function decideListOnly(operation: Operation, grant: AgentGrant | null): KortixRuleDecision {
+  if (operation.exposure === 'human' || isHumanOnlyAction(operation.action)) return { action: 'block', source: 'exposure' };
+  if (grant && grant.permissions !== 'all') {
+    return { action: agentListAllows(grant, operation.action) ? 'always_run' : 'block', source: 'agent_permissions' };
+  }
+  return { action: 'always_run', source: 'default' };
+}
+
 /** The workspace's own rules: project rules, the agent's set or list, the base rules, else allow. */
 function workspaceRules(input: KortixRuleInput): KortixRuleDecision {
   const { operation } = input;

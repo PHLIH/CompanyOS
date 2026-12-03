@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { AgentGrant } from '@kortix/db';
 import type { Policy } from '../connectors/policy';
 import type { Operation } from '../shared/operation-registry';
-import { agentListAllows, decideKortixOperation } from './kortix-rules';
+import { agentListAllows, decideKortixOperation, decideListOnly } from './kortix-rules';
 
 const op = (id: string, action: string, exposure: Operation['exposure'] = 'agent', method = 'POST'): Operation => ({
   id,
@@ -157,5 +157,22 @@ describe('a HUMAN_ONLY action: always ask, never allow', () => {
     expect(decideKortixOperation({ operation: mint, grant: grant(['token.create']), projectPolicies: [] }).action).toBe('require_approval');
     expect(decideKortixOperation({ operation: mint, grant: grant(['project.read']), projectPolicies: [] }).action).toBe('block');
     expect(decideKortixOperation({ operation: mint, grant: null, projectPolicies: [{ match: 'kortix.keys.*', action: 'block' }] }).action).toBe('block');
+  });
+});
+
+describe('decideListOnly (KORTIX_AGENT_RULES off: the checks from before the rules)', () => {
+  test('rules, untrusted sessions and asks are not read: a listed or unlisted-all action runs', () => {
+    expect(decideListOnly(secretsSet, grant(['project.secret.write']))).toEqual({ action: 'always_run', source: 'agent_permissions' });
+    expect(decideListOnly(secretsSet, grant('all'))).toEqual({ action: 'always_run', source: 'default' });
+    expect(decideListOnly(secretsSet, null)).toEqual({ action: 'always_run', source: 'default' });
+  });
+
+  test('an action outside the list is blocked, as the handlers refused it', () => {
+    expect(decideListOnly(secretsSet, grant(['project.file.read']))).toEqual({ action: 'block', source: 'agent_permissions' });
+  });
+
+  test('an operation for people only, and an action only a person may take, are blocked, never asked', () => {
+    expect(decideListOnly(op('billing.checkout.create', 'billing.write', 'human'), grant('all'))).toEqual({ action: 'block', source: 'exposure' });
+    expect(decideListOnly(op('tokens.create', 'project.credentials.issue'), grant('all'))).toEqual({ action: 'block', source: 'exposure' });
   });
 });

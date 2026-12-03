@@ -19,7 +19,8 @@ import { loadPlatformConnectorRules, loadProjectPoliciesFor } from '../connector
 import type { Policy } from '../connectors/policy';
 import { agentKeyMintRefusal } from '../iam/agent-key-mint';
 import { agentPolicySet } from '../iam/agent-scope';
-import { KORTIX_CONNECTOR_SLUG, type KortixRuleDecision, decideKortixOperation, isKortixPolicy } from '../iam/kortix-rules';
+import { config } from '../config';
+import { KORTIX_CONNECTOR_SLUG, type KortixRuleDecision, decideKortixOperation, decideListOnly, isKortixPolicy } from '../iam/kortix-rules';
 import { type Operation, operationById, pathParams, requestOperation } from '../shared/operation-registry';
 import { enforcedSessionTrust } from '../iam/enforced-session-trust';
 import { getAgentGrant } from './agent-scope';
@@ -254,6 +255,13 @@ export async function gateAgentOperation(c: Context): Promise<Response | undefin
   if (operation.exposure === 'internal') return undefined;
   const projectId = (c.get('tokenProjectId') as string | undefined) ?? null;
   const grant = getAgentGrant(c);
+  if (config.KORTIX_AGENT_RULES === false) {
+    // The kill switch: the checks from before the rules, and nothing read from the database.
+    const listOnly = decideListOnly(operation, grant);
+    c.set('operation', operation);
+    if (listOnly.action === 'always_run') return undefined;
+    throw refusal(operation, listOnly);
+  }
   // The same rules the gateway reads for a call through the `kortix`
   // connector, so the rules page, the gateway and a direct call agree.
   const setName = agentPolicySet(grant, KORTIX_CONNECTOR_SLUG);

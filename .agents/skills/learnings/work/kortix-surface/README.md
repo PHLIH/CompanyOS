@@ -363,6 +363,15 @@ handlers did. Four rules came out of the CI lanes:
   off): `iam/enforced-session-trust.ts`. The flag and the project rules are
   read once per request (`requestMemo`); one connector call reads 22
   statements (was 19).
+- **Kill switch: `KORTIX_AGENT_RULES=0`** (`false`, `off`; default on). Every
+  agent request is then decided as the handlers decided it before the rules
+  (`decideListOnly` in `iam/kortix-rules.ts`): people-only operations and
+  HUMAN_ONLY actions are refused (never held), a `kortix_permissions` list
+  allows only its actions, and no rule, rule set, untrusted session or hold
+  applies, on a direct call and on the `kortix` connector. Saved rules stay
+  stored. To use it on dev or prod: set the key in the environment's AWS
+  Secrets Manager blob (`kortix-<env>-env`) and redeploy the API. Proof:
+  `integration-agent-rules-kill-switch.test.ts`.
 - MCP keeps `search_api`, `describe_api`, `call_api` and the `kortix` CLI
   tool beside the operation verbs: clients only learn tools from
   `tools/list`, so a removal breaks them silently.

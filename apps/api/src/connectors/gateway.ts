@@ -1,5 +1,6 @@
 import { logger } from '../lib/logger';
-import { KORTIX_CONNECTOR_SLUG, decideKortixOperation } from '../iam/kortix-rules';
+import { config } from '../config';
+import { KORTIX_CONNECTOR_SLUG, decideKortixOperation, decideListOnly } from '../iam/kortix-rules';
 import { operationById } from '../shared/operation-registry';
 import { APPROVAL_RERUN_RULE, heldCallRepeatInstructions, heldRunRule } from './approval-expiry';
 import {
@@ -1290,8 +1291,12 @@ async function enforceCallPolicies(
     // for a direct call (iam/kortix-rules.ts), so both paths always agree. The
     // agent's kortix_permissions list is enforced again inside the handler.
     const op = operationById(input.actionPath);
-    decision = op
-      ? decideKortixOperation({
+    decision = !op
+      ? { action: 'block', source: 'exposure' }
+      : config.KORTIX_AGENT_RULES === false
+        ? // The kill switch (config.ts): people-only stays refused; the in-process call checks the list.
+          decideListOnly(op.operation, null)
+        : decideKortixOperation({
           operation: op.operation,
           grant: null,
           projectPolicies,
@@ -1301,8 +1306,7 @@ async function enforceCallPolicies(
           // A rule names the request's fields: parameters, and the body's own keys.
           args: kortixRuleArgs(executionArgs),
           argsAvailable: true,
-        })
-      : { action: 'block', source: 'exposure' };
+        });
   } else {
     decision = resolveEffectiveRule({
       fullPath,
