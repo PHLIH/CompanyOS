@@ -11,6 +11,7 @@ import {
 } from '../../sections/connectors-view';
 import { isManagedConnectorProvider } from '../provider-label';
 import { AccountInfo } from './account-info';
+import { connectorHasAccessTab } from './connector-tabs';
 
 interface ConnectorAccountsProps {
   projectId: string;
@@ -111,6 +112,8 @@ export function ConnectorAccounts({
         addRequest={addRequest}
         onAddRequestHandled={onAddRequestHandled}
         addVariant="secondary"
+        // Who may use each account lives on the Access tab, beside the agents.
+        showAudience={!connectorHasAccessTab(connector)}
         titleAddon={
           showAccountInfo ? (
             <AccountInfo projectId={projectId} displayName={displayName} />

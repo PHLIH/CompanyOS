@@ -11,7 +11,7 @@
  * one in one dialog. Every change saves at once.
  */
 
-import { connectorAccountVisibility, listConnectors, type AdminConnector } from '@kortix/sdk';
+import { connectorAccountVisibility, getProjectDetail, listConnectors, type AdminConnector } from '@kortix/sdk';
 import { contract, qk, useProjectAccountId } from '@kortix/sdk/react';
 import { CaretRightIcon, DotsThreeIcon, LockSimpleIcon, MagnifyingGlassIcon, PlusIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { KORTIX_CONNECTOR_SLUG } from '@kortix/shared/built-in-connectors';
 
+import { AccessDialog } from '../../access/access/access-dialog';
 import { useProjectAgentIdentities } from '../../access/access/agent-principals';
 import { AgentMark, agentDisplayName } from '../../internal/components/agent-mark';
 import { agentHref } from '../../internal/lib/capability-tab-routes';
@@ -27,6 +28,7 @@ import { ConnectorLogo } from '../../internal/connector-logo/connector-logo';
 import { PROJECT_ACTIONS } from '../../internal/lib/project-actions';
 import { useProjectCan } from '../../internal/lib/use-project-can';
 import { UiLink as Link, useUiPathname, useUiRouter, useUiSearchParams, useUiViewer } from '../../providers/ui-provider';
+import { Badge } from '../../primitives/badge';
 import { Button } from '../../primitives/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../../primitives/dropdown-menu';
 import { EmptyState } from '../../primitives/empty-state';
@@ -49,7 +51,7 @@ import { ConnectAccountDialog } from './connect-account-dialog';
 import { CustomizeToolsDialog, type CustomizeTarget } from './customize-tools-dialog';
 import { agentRuleSetName } from '../connectors/detail/connector-tools';
 import { useConnectorLogos } from './use-connector-logos';
-import { useAgentConnections, useConnectorAgents, type ConnectionRow, type LevelPick } from './use-agent-connections';
+import { useAgentConnections, useConnectorAgents, type ConnectionRow, type ConnectorAccount, type LevelPick } from './use-agent-connections';
 
 type Preset = Exclude<AccessLevel, 'custom'> | 'base';
 
@@ -209,6 +211,7 @@ function GivenRow({
   leading,
   title,
   secondary,
+  showReach = true,
   kortixHref,
   canEdit,
   onPick,
@@ -221,7 +224,10 @@ function GivenRow({
   leading: React.ReactNode;
   /** The connector on an agent's page, the agent on a connector's. */
   title: string;
+  /** Empty: one line. */
   secondary: string;
+  /** Who may use the account, in its own column. Off under an account's group, whose people row says it. */
+  showReach?: boolean;
   /** The row's agent's Kortix view: its switch, role and rules. */
   kortixHref: string;
   canEdit: boolean;
@@ -243,11 +249,9 @@ function GivenRow({
           <span className="truncate text-sm font-medium">{title}</span>
           {row.siblings > 0 && row.isDefault ? <span className="text-muted-foreground shrink-0 text-xs">{t('default')}</span> : null}
         </span>
-        <span className="text-muted-foreground block truncate text-xs">{secondary}</span>
+        {secondary ? <span className="text-muted-foreground block truncate text-xs">{secondary}</span> : null}
       </span>
-      <span className="hidden w-48 shrink-0 sm:block">
-        <ReachLabel row={row} />
-      </span>
+      <span className="hidden w-48 shrink-0 sm:block">{showReach ? <ReachLabel row={row} /> : null}</span>
       <span className="flex w-40 shrink-0 justify-end">
         {toolbox ? (
           <span className="text-muted-foreground text-xs">{t('alwaysOn')}</span>
@@ -538,16 +542,29 @@ function useConnectFlow(projectId: string, agentName: string, agentLabel: string
 }
 
 /**
- * Connector › Agents: every agent × account of this connector, in the same
- * rows as an agent's Connectors view. "Give an agent access" lists each agent
- * with each account it may still be given.
+ * Connector › Access: who may use each account, in one list per account.
+ *
+ *   [logo] Work account  Default                            + Give access
+ *   ┌──────────────────────────────────────────────────────────────────┐
+ *   │ [ ] Who may use this account   Everyone in Acme    Change        │
+ *   │ [■] Inbox triage                                   Read access ▾ ⋯│
+ *   └──────────────────────────────────────────────────────────────────┘
+ *
+ * The people row is the account's audience (`shared_with`), changed in the
+ * same share dialog the Accounts tab used to open. Each agent row is the
+ * `GivenRow` an agent's own Connectors view shows. A built-in connector has no
+ * account: it lists its agent rows only.
  */
 export function ConnectorAgents({ projectId, slug, canEdit }: { projectId: string; slug: string; canEdit: boolean }) {
   const t = useTranslations('agentConnections');
-  const queryClient = useQueryClient();
+  const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
+  const tSharing = useTranslations('accessSharing');
   const data = useConnectorAgents(projectId, slug);
-  const [giving, setGiving] = useState(false);
+  const logoOf = useConnectorLogos(projectId);
+  const [giving, setGiving] = useState<ConnectorAccount | null>(null);
+  const [sharing, setSharing] = useState<ConnectorAccount | null>(null);
   const [customizing, setCustomizing] = useState<Customizing | null>(null);
+  const share = useShareTarget(projectId);
   const connectorName = data.connector?.name ?? slug;
   const builtIn = data.connector?.built_in ?? false;
   const fail = (e: unknown) => errorToast((e as Error)?.message || t('saveFailed'));
@@ -560,83 +577,111 @@ export function ConnectorAgents({ projectId, slug, canEdit }: { projectId: strin
     setCustomizing({ row, agentLabel: agentDisplayName(row.agent), assign: (set) => (give ? data.give : data.setLevel).mutateAsync({ row, pick: { set } }).then(() => successToast(t('levelSaved', { account: row.label })), fail) });
   const kortixHrefOf = (agent: string) => agentLocationHref(agentHref(projectId, agent), 'access', 'actions');
 
+  const agentRow = (row: ConnectionRow, grouped: boolean) => (
+    <GivenRow
+      key={row.key}
+      projectId={projectId}
+      row={row}
+      leading={grouped ? <LeadSlot><AgentMark slug={row.agent} /></LeadSlot> : <AgentMark slug={row.agent} />}
+      title={agentDisplayName(row.agent)}
+      // Grouped under its account: the account is the group's header, not repeated on the row.
+      secondary={grouped ? '' : secondaryOf(row, t('runsAs', { agent: agentDisplayName(row.agent) }), '')}
+      showReach={!grouped}
+      kortixHref={kortixHrefOf(row.agent)}
+      canEdit={canEdit}
+      onPick={(level) => void pick(row, level, false)}
+      onCustomize={() => openCustomize(row, false)}
+      onDefault={() => data.makeDefault.mutateAsync(row).catch(fail)}
+      onRemove={() => data.remove.mutateAsync(row).then(() => successToast(t('removed', { account: row.label })), fail)}
+    />
+  );
+
   return (
     <section className="space-y-4" data-testid="connector-agents">
-      {/* The same header as the Accounts tab: the title, then the action. */}
-      <header className="flex items-center justify-between gap-3">
-        <Label>{t('agentsTitle')}</Label>
-        {canEdit && !builtIn ? (
-          <Button variant="secondary" size="sm" onClick={() => setGiving(true)} data-testid="give-agent-access">
-            <PlusIcon className="size-4 shrink-0" />
-            {t('giveAgentAccess')}
-          </Button>
-        ) : null}
+      <header className="space-y-1">
+        <Label>{tI18nComplete.raw('textec5ba0abb717')}</Label>
+        <p className="text-muted-foreground text-sm text-pretty">
+          {builtIn ? t('connectorAgentsBuiltIn', { connector: connectorName }) : t('connectorAccessDescription', { connector: connectorName })}
+        </p>
       </header>
-      <p className="text-muted-foreground -mt-2 text-sm text-pretty">
-        {builtIn ? t('connectorAgentsBuiltIn', { connector: connectorName }) : t('connectorAgentsDescription', { connector: connectorName })}
-      </p>
       {data.isLoading ? (
         <div className="space-y-2">
+          <Skeleton className="h-5 w-48 rounded-md" />
           {[0, 1].map((i) => (
             <Skeleton key={i} className="h-14 rounded-lg" />
           ))}
         </div>
       ) : data.error ? (
         <ErrorState title={t('loadFailed')} />
-      ) : data.given.length === 0 ? (
-        <EmptyState title={t('noAgentsTitle', { connector: connectorName })} description={t('noAgentsDescription')} />
+      ) : builtIn ? (
+        data.given.length === 0 ? (
+          <EmptyState title={t('noAgentsTitle', { connector: connectorName })} description={t('noAgentsDescription')} />
+        ) : (
+          <ul className="divide-y rounded-lg border">{data.given.map((row) => agentRow(row, false))}</ul>
+        )
+      ) : data.accounts.length === 0 ? (
+        <EmptyState size="sm" title={tSharing('noAccountsTitle')} description={tSharing('noAccountsDescription', { connector: connectorName })} />
       ) : (
-        <ul className="divide-y rounded-lg border">
-          {data.given.map((row) => (
-            <GivenRow
-              key={row.key}
-              projectId={projectId}
-              row={row}
-              leading={<AgentMark slug={row.agent} />}
-              title={agentDisplayName(row.agent)}
-              secondary={secondaryOf(row, t('runsAs', { agent: agentDisplayName(row.agent) }), '')}
-              kortixHref={kortixHrefOf(row.agent)}
-              canEdit={canEdit}
-              onPick={(level) => void pick(row, level, false)}
-              onCustomize={() => openCustomize(row, false)}
-              onDefault={() => data.makeDefault.mutateAsync(row).catch(fail)}
-              onRemove={() => data.remove.mutateAsync(row).then(() => successToast(t('removed', { account: row.label })), fail)}
-            />
-          ))}
-        </ul>
+        <div className="space-y-6">
+          {data.accounts.map((account) => {
+            const rows = data.given.filter((row) => row.connectionId === account.connectionId);
+            return (
+              <div key={account.connectionId} className="space-y-2" data-testid={`access-account-${account.connectionId}`}>
+                <div className="flex min-h-8 items-center gap-3 pl-4">
+                  <LeadSlot>
+                    <ConnectorLogo source={logoOf(slug)} size="xs" />
+                  </LeadSlot>
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                    <span className="truncate text-sm font-medium">{account.label}</span>
+                    {account.isDefault ? (
+                      <Badge variant="secondary" size="xs">
+                        {tI18nComplete.raw('text21b111cbfe6e')}
+                      </Badge>
+                    ) : null}
+                    {account.connection?.connected_as && account.connection.connected_as !== account.label ? (
+                      <span className="text-muted-foreground truncate text-xs">{account.connection.connected_as}</span>
+                    ) : null}
+                  </span>
+                  {canEdit ? (
+                    <Button variant="secondary" size="sm" onClick={() => setGiving(account)} data-testid="give-agent-access">
+                      <PlusIcon className="size-4 shrink-0" />
+                      {t('giveAccess')}
+                    </Button>
+                  ) : null}
+                </div>
+                <ul className="divide-y rounded-lg border">
+                  <PeopleRow account={account} canChange={share.canChange(account)} onChange={() => setSharing(account)} />
+                  {rows.map((row) => agentRow(row, true))}
+                  {rows.length === 0 ? (
+                    <li className="text-muted-foreground flex min-h-14 items-center px-4 text-xs">{t('accountNoAgents')}</li>
+                  ) : null}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
       )}
 
       {giving ? (
-        <Modal open onOpenChange={setGiving}>
+        <Modal open onOpenChange={(open) => (open ? undefined : setGiving(null))}>
           <ModalContent className="lg:max-w-2xl">
             <ModalHeader>
-              <ModalTitle>{t('giveAgentTitle', { connector: connectorName })}</ModalTitle>
-              <ModalDescription>{t('giveAgentDescription')}</ModalDescription>
+              <ModalTitle>{t('giveAgentTitle', { connector: giving.label })}</ModalTitle>
+              <ModalDescription>{t('noAgentsDescription')}</ModalDescription>
             </ModalHeader>
             <ModalBody className="max-h-[65vh] overflow-y-auto">
-              {data.available.length === 0 ? (
-                <p className="text-muted-foreground text-sm">{t('giveAgentNone', { connector: connectorName })}</p>
-              ) : (
-                <ul className="divide-y rounded-lg border" data-testid="agents-to-give">
-                  {data.available.map((row) => (
-                    <li key={row.key} className="flex items-center gap-3 px-4 py-3">
-                      <AgentMark slug={row.agent} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{agentDisplayName(row.agent)}</span>
-                        <span className="text-muted-foreground block truncate text-xs">{secondaryOf(row, '', '')}</span>
-                      </span>
-                      <span className="hidden w-48 shrink-0 sm:block">
-                        <ReachLabel row={row} />
-                      </span>
-                      <GiveAccessButton label={`${agentDisplayName(row.agent)} · ${row.label}`} onPick={(level) => void pick(row, level, true)} onCustomize={() => openCustomize(row, true)} />
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <GiveList
+                rows={data.available.filter((row) => row.connectionId === giving.connectionId)}
+                empty={t('giveAgentNoneAccount', { account: giving.label })}
+                onGive={(row, level) => void pick(row, level, true)}
+                onCustomize={(row) => openCustomize(row, true)}
+              />
             </ModalBody>
           </ModalContent>
         </Modal>
       ) : null}
+
+      {sharing ? share.dialog(sharing, () => setSharing(null)) : null}
 
       <CustomizeToolsDialog
         projectId={projectId}
@@ -645,5 +690,117 @@ export function ConnectorAgents({ projectId, slug, canEdit }: { projectId: strin
         onOpenChange={(open) => (open ? undefined : setCustomizing(null))}
       />
     </section>
+  );
+}
+
+/** The leading slot of a grouped row: one width, so every name starts on one x. */
+function LeadSlot({ children }: { children: React.ReactNode }) {
+  return <span className="flex w-6 shrink-0 justify-center">{children}</span>;
+}
+
+/** Who among people may use the account: the same words as the Accounts list used, and its Change. */
+function PeopleRow({ account, canChange, onChange }: { account: ConnectorAccount; canChange: boolean; onChange: () => void }) {
+  const t = useTranslations('agentConnections');
+  const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
+  const viewerId = useUiViewer()?.id ?? null;
+  const named = account.connection ? withAgentDisplayNames(account.connection) : null;
+  return (
+    <li className="flex items-center gap-3 px-4 py-3" data-testid={`access-people-${account.connectionId}`}>
+      <LeadSlot>
+        <UsersThreeIcon className="text-muted-foreground size-4" aria-hidden />
+      </LeadSlot>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">{t('whoMayUse')}</span>
+      <span className="hidden w-48 shrink-0 sm:block">
+        {named ? (
+          <AccountAudience visibility={connectorAccountVisibility(named, viewerId)} labels={(named.shared_with ?? []).map((share) => share.label)} />
+        ) : null}
+      </span>
+      <span className="flex w-40 shrink-0 justify-end">
+        {canChange ? (
+          <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={onChange} data-testid="change-who-may-use">
+            {tI18nComplete.raw('textc0bf75bd78bf')}
+          </Button>
+        ) : null}
+      </span>
+      <span className="w-8 shrink-0" />
+    </li>
+  );
+}
+
+/**
+ * The share dialog for one account: who among people, groups and agents may
+ * use it. Changing it needs the right to manage the workspace's connections,
+ * as on the Accounts list; your own private account becomes a shared one.
+ */
+function useShareTarget(projectId: string) {
+  const queryClient = useQueryClient();
+  const accountId = useProjectAccountId(projectId);
+  const viewer = useUiViewer();
+  const tSharing = useTranslations('accessSharing');
+  const canManage = useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_CONNECTOR_CONNECTIONS_MANAGE, { accountId }).allowed === true;
+  const project = useQuery({
+    queryKey: qk.project.detail(projectId),
+    queryFn: () => getProjectDetail(projectId),
+    ...contract('config'),
+  });
+  const projectName = project.data?.project?.name ?? '';
+  const canChange = (account: ConnectorAccount) => Boolean(accountId && canManage && account.connection);
+  const dialog = (account: ConnectorAccount, close: () => void) => {
+    const connection = account.connection;
+    if (!accountId || !connection) return null;
+    return (
+      <AccessDialog
+        key={connection.connection_id}
+        open
+        onOpenChange={(open) => (open ? undefined : close())}
+        accountId={accountId}
+        scope={{ kind: 'project', projectId, projectName }}
+        mode={{
+          kind: 'share',
+          object: {
+            type: 'connection',
+            id: connection.connection_id,
+            label: connection.label,
+            ...(connection.owner_type === 'member' && viewer?.id
+              ? { privateOwner: { userId: viewer.id, label: viewer.email ?? tSharing('onlyYou') } }
+              : {}),
+          },
+          current: connection.shared_with ?? [],
+        }}
+        onDone={() => {
+          void queryClient.invalidateQueries({ queryKey: ['connections', projectId] });
+          void queryClient.invalidateQueries({ queryKey: ['connector-access', projectId] });
+        }}
+      />
+    );
+  };
+  return { canChange, dialog };
+}
+
+/** Agents an account may still be given, each with Give access. */
+function GiveList({
+  rows,
+  empty,
+  onGive,
+  onCustomize,
+}: {
+  rows: ConnectionRow[];
+  empty: string;
+  onGive: (row: ConnectionRow, level: Preset) => void;
+  onCustomize: (row: ConnectionRow) => void;
+}) {
+  if (rows.length === 0) return <p className="text-muted-foreground text-sm">{empty}</p>;
+  return (
+    <ul className="divide-y rounded-lg border" data-testid="agents-to-give">
+      {rows.map((row) => (
+        <li key={row.key} className="flex items-center gap-3 px-4 py-3">
+          <LeadSlot>
+            <AgentMark slug={row.agent} />
+          </LeadSlot>
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">{agentDisplayName(row.agent)}</span>
+          <GiveAccessButton label={`${agentDisplayName(row.agent)} · ${row.label}`} onPick={(level) => onGive(row, level)} onCustomize={() => onCustomize(row)} />
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -28761,12 +28761,8 @@
     "reachEveryone": "Сви у {workspace}",
     "reachEveryoneShort": "Сви у радном простору",
     "continueTo": "Настави на {connector}",
-    "connectorAgentsDescription": "Агенти који раде преко {connector}: сваки налог који користе и шта се извршава без питања.",
     "connectorAgentsBuiltIn": "Сваки агент има {connector}. Његова улога и правила су на његовој страници.",
-    "giveAgentAccess": "Дај агенту приступ",
     "giveAgentTitle": "Дај агенту приступ за {connector}",
-    "giveAgentDescription": "Сваки агент са сваким налогом који још може да добије.",
-    "giveAgentNone": "Сваки агент већ има сваки {connector} налог, или конектор још нема налог.",
     "noAgentsTitle": "Ниједан агент још не користи {connector}",
     "noAgentsDescription": "Дајте агенту налог да би радио преко овог конектора.",
     "customizeTitleOne": "Алати које {agent} сме да покреће на {connector}",
@@ -28779,6 +28775,9 @@
     "levelReadHelp": "Читања се извршавају. Све остало прво пита особу.",
     "levelFullHelp": "Сваки алат се извршава.",
     "levelCustomHelp": "Дозволи, Питај или Блокирај по алату, само за овог агента и овај налог.",
-    "agentsTitle": "Агенти"
+    "giveAccess": "Дај приступ",
+    "connectorAccessDescription": "Ко може да користи сваки {connector} налог и шта сваки агент сме да ради с њим.",
+    "accountNoAgents": "Ниједан агент још не користи овај налог",
+    "giveAgentNoneAccount": "Сваки агент већ користи {account}."
   }
 }

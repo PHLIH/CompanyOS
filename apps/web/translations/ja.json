@@ -28761,12 +28761,8 @@
     "reachEveryone": "{workspace} の全員",
     "reachEveryoneShort": "ワークスペースの全員",
     "continueTo": "{connector} に進む",
-    "connectorAgentsDescription": "{connector} を使うエージェント：使用する各アカウントと、確認なしで実行できる操作。",
     "connectorAgentsBuiltIn": "すべてのエージェントが {connector} を持っています。ロールとルールは各エージェントのページにあります。",
-    "giveAgentAccess": "エージェントにアクセスを付与",
     "giveAgentTitle": "エージェントに {connector} へのアクセスを付与",
-    "giveAgentDescription": "各エージェントと、まだ付与できる各アカウント。",
-    "giveAgentNone": "すべてのエージェントが {connector} のすべてのアカウントを既に持っているか、コネクタにまだアカウントがありません。",
     "noAgentsTitle": "{connector} を使うエージェントはまだいません",
     "noAgentsDescription": "エージェントにアカウントを付与すると、このコネクタで作業できます。",
     "customizeTitleOne": "{agent} が {connector} で実行できるツール",
@@ -28779,6 +28775,9 @@
     "levelReadHelp": "読み取りは実行されます。それ以外はまず人に確認します。",
     "levelFullHelp": "すべてのツールが実行されます。",
     "levelCustomHelp": "ツールごとに許可・確認・ブロック。このエージェントとこのアカウントのみ。",
-    "agentsTitle": "エージェント"
+    "giveAccess": "アクセスを付与",
+    "connectorAccessDescription": "{connector} の各アカウントを使える人と、各エージェントがそのアカウントでできること。",
+    "accountNoAgents": "このアカウントを使うエージェントはまだいません",
+    "giveAgentNoneAccount": "すべてのエージェントが既に {account} を使っています。"
   }
 }

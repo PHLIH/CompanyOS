@@ -28761,12 +28761,8 @@
     "reachEveryone": "Todos en {workspace}",
     "reachEveryoneShort": "Todos en el espacio de trabajo",
     "continueTo": "Continuar a {connector}",
-    "connectorAgentsDescription": "Los agentes que trabajan con {connector}: cada cuenta que usan y lo que se ejecuta sin preguntar.",
     "connectorAgentsBuiltIn": "Todos los agentes tienen {connector}. Su rol y sus reglas están en su propia página.",
-    "giveAgentAccess": "Dar acceso a un agente",
     "giveAgentTitle": "Dar a un agente acceso a {connector}",
-    "giveAgentDescription": "Cada agente con cada cuenta que aún se le puede dar.",
-    "giveAgentNone": "Todos los agentes ya tienen todas las cuentas de {connector}, o el conector aún no tiene cuentas.",
     "noAgentsTitle": "Ningún agente usa {connector} todavía",
     "noAgentsDescription": "Da una cuenta a un agente para que trabaje con este conector.",
     "customizeTitleOne": "Herramientas que {agent} puede ejecutar en {connector}",
@@ -28779,6 +28775,9 @@
     "levelReadHelp": "Las lecturas se ejecutan. Todo lo demás pregunta antes a una persona.",
     "levelFullHelp": "Todas las herramientas se ejecutan.",
     "levelCustomHelp": "Permitir, Preguntar o Bloquear por herramienta, solo para este agente y esta cuenta.",
-    "agentsTitle": "Agentes"
+    "giveAccess": "Dar acceso",
+    "connectorAccessDescription": "Quién puede usar cada cuenta de {connector} y qué puede hacer cada agente con ella.",
+    "accountNoAgents": "Ningún agente usa esta cuenta todavía",
+    "giveAgentNoneAccount": "Todos los agentes ya usan {account}."
   }
 }

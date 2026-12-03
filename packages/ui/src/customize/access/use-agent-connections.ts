@@ -2,8 +2,8 @@
 
 /**
  * Who may use which account, and what runs without asking: one row per agent
- * × account. An agent's Connectors view lists its rows; a connector's Agents
- * tab lists the connector's. Both read the same cells and save through the
+ * × account. An agent's Connectors view lists its rows; a connector's Access
+ * tab lists the connector's, grouped by account. Both read the same cells and save through the
  * same actions, at once, with `setAgentConnectorAccess`. A level is a rule set
  * on the connector (`access-level.ts`).
  */
@@ -195,13 +195,26 @@ export function useAgentConnections(projectId: string, agent: string, onSaved?: 
   return { isLoading: access.isLoading, error: access.error, given, available, ...actions };
 }
 
-/** One connector's rows across every agent; `agents` lists the agents with none yet. */
+/** One account of a connector, as its Access tab groups it. */
+export interface ConnectorAccount {
+  connectionId: string;
+  label: string;
+  isDefault: boolean;
+  /** The account as the workspace lists it, for who may use it; null when the viewer cannot see it. */
+  connection: Connection | null;
+}
+
+/**
+ * One connector's rows across every agent; `agents` lists the agents with none
+ * yet; `accounts` lists every account once, the ones an agent holds but the
+ * connector no longer offers last, so no given row is left without a group.
+ */
 export function useConnectorAgents(projectId: string, slug: string) {
   const access = useConnectorAccess(projectId, slug);
   const byId = useConnectionsById(projectId);
   const data = access.data;
-  const { given, available, agents } = useMemo(() => {
-    const out = { given: [] as ConnectionRow[], available: [] as ConnectionRow[], agents: [] as string[] };
+  const { given, available, agents, accounts } = useMemo(() => {
+    const out = { given: [] as ConnectionRow[], available: [] as ConnectionRow[], agents: [] as string[], accounts: [] as ConnectorAccount[] };
     if (!data) return out;
     for (const cell of data.agents) {
       const rows = rowsOf(cell.agent, data, cell, byId);
@@ -209,6 +222,16 @@ export function useConnectorAgents(projectId: string, slug: string) {
       out.available.push(...rows.available);
       if (rows.given.length === 0) out.agents.push(cell.agent);
     }
+    if (data.built_in) return out;
+    const seen = new Set<string>();
+    const add = (connectionId: string, label: string, isDefault: boolean) => {
+      if (seen.has(connectionId)) return;
+      seen.add(connectionId);
+      const connection = byId.get(connectionId) ?? null;
+      out.accounts.push({ connectionId, label: connection?.label ?? label, isDefault: connection?.is_default ?? isDefault, connection });
+    };
+    for (const account of data.available_accounts) add(account.connection_id, account.label, account.is_default);
+    for (const row of out.given) if (row.connectionId) add(row.connectionId, row.label, false);
     return out;
   }, [data, byId]);
   // Removing the last account takes the connector out of the agent's grant. A
@@ -221,5 +244,5 @@ export function useConnectorAgents(projectId: string, slug: string) {
   });
   const allSlugs = useMemo(() => (connectors.data?.connectors ?? []).map((c) => c.slug), [connectors.data]);
   const actions = useAccessActions(projectId, allSlugs);
-  return { isLoading: access.isLoading || !connectors.isSuccess, error: access.error, connector: data ?? null, given, available, agents, ...actions };
+  return { isLoading: access.isLoading || !connectors.isSuccess, error: access.error, connector: data ?? null, given, available, agents, accounts, ...actions };
 }

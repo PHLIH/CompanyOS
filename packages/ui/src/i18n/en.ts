@@ -11857,12 +11857,8 @@ const catalog = {
     "reachEveryone": "Everyone in {workspace}",
     "reachEveryoneShort": "Everyone in the workspace",
     "continueTo": "Continue to {connector}",
-    "connectorAgentsDescription": "The agents that work through {connector}: each account they use, and what runs without asking.",
     "connectorAgentsBuiltIn": "Every agent has {connector}. Its role and its rules are on its own page.",
-    "giveAgentAccess": "Give an agent access",
     "giveAgentTitle": "Give an agent access to {connector}",
-    "giveAgentDescription": "Each agent with each account it can still be given.",
-    "giveAgentNone": "Every agent already has every {connector} account, or the connector has no account yet.",
     "noAgentsTitle": "No agent uses {connector} yet",
     "noAgentsDescription": "Give an agent an account to let it work through this connector.",
     "customizeTitleOne": "Tools {agent} may run on {connector}",
@@ -11875,7 +11871,10 @@ const catalog = {
     "levelReadHelp": "Reads run. Anything else asks a person first.",
     "levelFullHelp": "Every tool runs.",
     "levelCustomHelp": "Allow, Ask or Block per tool, for this agent and account only.",
-    "agentsTitle": "Agents"
+    "giveAccess": "Give access",
+    "connectorAccessDescription": "Who may use each {connector} account, and what each agent may do with it.",
+    "accountNoAgents": "No agent uses this account yet",
+    "giveAgentNoneAccount": "Every agent already uses {account}."
   }
 };
 

@@ -28761,12 +28761,8 @@
     "reachEveryone": "{workspace} 中的所有人",
     "reachEveryoneShort": "工作区中的所有人",
     "continueTo": "继续前往 {connector}",
-    "connectorAgentsDescription": "通过 {connector} 工作的智能体：它们使用的每个账户，以及无需询问即可运行的操作。",
     "connectorAgentsBuiltIn": "每个智能体都有 {connector}。其角色和规则在各自的页面上。",
-    "giveAgentAccess": "给智能体授权",
     "giveAgentTitle": "给智能体授予 {connector} 访问权限",
-    "giveAgentDescription": "每个智能体及其仍可获得的每个账户。",
-    "giveAgentNone": "每个智能体都已拥有所有 {connector} 账户，或该连接器还没有账户。",
     "noAgentsTitle": "还没有智能体使用 {connector}",
     "noAgentsDescription": "给智能体一个账户，让它通过此连接器工作。",
     "customizeTitleOne": "{agent} 可在 {connector} 上运行的工具",
@@ -28779,6 +28775,9 @@
     "levelReadHelp": "读取操作直接运行，其他操作先询问人员。",
     "levelFullHelp": "所有工具直接运行。",
     "levelCustomHelp": "按工具允许、询问或阻止，仅适用于此智能体和此账户。",
-    "agentsTitle": "智能体"
+    "giveAccess": "授予访问权限",
+    "connectorAccessDescription": "谁可以使用每个 {connector} 账户，以及每个智能体可以用它做什么。",
+    "accountNoAgents": "还没有智能体使用此账户",
+    "giveAgentNoneAccount": "每个智能体都已在使用 {account}。"
   }
 }

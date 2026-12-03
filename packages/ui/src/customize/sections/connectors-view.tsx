@@ -252,8 +252,11 @@ function ConnectionRow({
   meta,
   menuItems,
   logo,
+  showAudience = true,
 }: {
   connection: Connection;
+  /** Who may use it, and its Share. Off where a connector's Access tab holds them. */
+  showAudience?: boolean;
   /** The connector's logo, leading the row. */
   logo?: ReactNode;
   /** A provider's own facts about the account, on its meta line (an inbox's address and home). */
@@ -353,9 +356,11 @@ function ConnectionRow({
         </InlineMeta>
       </div>
       {/* Who may use it: its own column, as on every account row. The hint lists every name. */}
-      <span className="hidden w-48 shrink-0 sm:block">
-        <AccountAudience visibility={visibility} labels={everyoneWithAccess} />
-      </span>
+      {showAudience ? (
+        <span className="hidden w-48 shrink-0 sm:block">
+          <AccountAudience visibility={visibility} labels={everyoneWithAccess} />
+        </span>
+      ) : null}
       {/* Share and the row menu: one control group, so the pair reads as one
           set of actions for this account. */}
       {/* An account that never finished signing in (an abandoned OAuth flow)
@@ -370,7 +375,7 @@ function ConnectionRow({
         </Button>
       ) : null}
       <ButtonGroup className="shrink-0">
-        {onShare && mayMutate ? (
+        {showAudience && onShare && mayMutate ? (
           // Your own private account is shared by turning it into a shared one,
           // which needs the same right as creating a shared account.
           isProjectAuthorization || canManage ? (
@@ -403,7 +408,7 @@ function ConnectionRow({
             </Hint>
           )
         ) : null}
-        <ButtonGroupSeparator className="bg-border" />
+        {showAudience && onShare && mayMutate ? <ButtonGroupSeparator className="bg-border" /> : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -488,11 +493,15 @@ export function ConnectionsList({
   addRequest = 0,
   onAddRequestHandled,
   disabled = false,
+  showAudience = true,
 }: {
   projectId: string;
   connector: AdminConnector;
   displayName: string;
   canManageConnections: boolean;
+  /** Each row says who may use it and offers Share. Off where the connector's
+   *  Access tab holds who may use each account; the list is then credentials only. */
+  showAudience?: boolean;
   /** Sits beside the "Accounts" title (the page's ⓘ). Omitted in the modal. */
   titleAddon?: ReactNode;
   /** Add account's button style. The connector page makes it its primary action. */
@@ -765,6 +774,7 @@ export function ConnectionsList({
       onSetCredential={setCredential ? () => setCredential(connection) : undefined}
       onConnect={onConnect ? () => onConnect(connection) : undefined}
       needsSignIn={!isEmail && !isPhone && accountNeedsSignIn(connection, connector)}
+      showAudience={showAudience}
       signsIn={signsIn || isManagedConnectorProvider(connector.provider)}
       onShare={
         accountId
