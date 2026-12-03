@@ -694,7 +694,7 @@
     "operation_id": "artifacts.folders.delete",
     "action": "project.artifact.write",
     "exposure": "agent",
-    "summary": "Delete a gallery folder; its subfolders and artifacts move up one level",
+    "summary": "Delete a gallery folder; its subfolders, artifacts and Apps move up one level",
     "tags": [
       "workspaces"
     ]
@@ -719,6 +719,30 @@
     "action": "account.write",
     "exposure": "agent",
     "summary": "Delete an audit webhook",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/v1/workspaces/:workspaceId/bots/:botId/channels/:spaceId",
+    "typed": true,
+    "operation_id": "bots.channels.remove",
+    "action": "project.write",
+    "exposure": "human",
+    "summary": "Remove a Bot from a channel",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/v1/workspaces/:workspaceId/bots/:botId/members/:principalType/:principalId",
+    "typed": true,
+    "operation_id": "bots.members.remove",
+    "action": "project.write",
+    "exposure": "human",
+    "summary": "Stop sharing a Bot with a person or a group",
     "tags": [
       "workspaces"
     ]
@@ -4241,6 +4265,78 @@
   },
   {
     "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/bots",
+    "typed": true,
+    "operation_id": "bots.list",
+    "action": "project.read",
+    "exposure": "agent",
+    "summary": "List the Bots the caller can use",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/bots/:botId",
+    "typed": true,
+    "operation_id": "bots.get",
+    "action": "project.read",
+    "exposure": "agent",
+    "summary": "Read one Bot",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/bots/:botId/channels",
+    "typed": true,
+    "operation_id": "bots.channels.list",
+    "action": "project.read",
+    "exposure": "agent",
+    "summary": "List a Bot's channels",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/bots/:botId/inbox",
+    "typed": true,
+    "operation_id": "bots.inbox.list",
+    "action": "project.read",
+    "exposure": "agent",
+    "summary": "List a Bot's inbox",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/bots/:botId/members",
+    "typed": true,
+    "operation_id": "bots.members.list",
+    "action": "project.read",
+    "exposure": "agent",
+    "summary": "List the people and groups a Bot is shared with",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/bots/:botId/runs",
+    "typed": true,
+    "operation_id": "bots.runs.list",
+    "action": "project.read",
+    "exposure": "agent",
+    "summary": "List a Bot's runs",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
     "path": "/v1/workspaces/:workspaceId/branches",
     "typed": true,
     "operation_id": "branches.list",
@@ -7255,6 +7351,18 @@
   },
   {
     "method": "PATCH",
+    "path": "/v1/workspaces/:workspaceId/bots/:botId",
+    "typed": true,
+    "operation_id": "bots.update",
+    "action": "project.write",
+    "exposure": "human",
+    "summary": "Change a Bot",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "PATCH",
     "path": "/v1/workspaces/:workspaceId/calendar/:itemId",
     "typed": true,
     "operation_id": "calendar.update",
@@ -7332,7 +7440,7 @@
     "operation_id": "channels.phone.numbers.update",
     "action": "project.read",
     "exposure": "agent",
-    "summary": "Update a phone number: its agent, who reaches it, what a call does, who it may contact first",
+    "summary": "Update a phone number: its agent, who reaches it, what a call does, how the agent sounds on a call, who it may contact first",
     "tags": [
       "workspaces"
     ]
@@ -10365,6 +10473,78 @@
   },
   {
     "method": "POST",
+    "path": "/v1/workspaces/:workspaceId/bots",
+    "typed": true,
+    "operation_id": "bots.create",
+    "action": "project.write",
+    "exposure": "human",
+    "summary": "Create a Bot",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/workspaces/:workspaceId/bots/:botId/archive",
+    "typed": true,
+    "operation_id": "bots.archive",
+    "action": "project.write",
+    "exposure": "human",
+    "summary": "Archive a Bot",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/workspaces/:workspaceId/bots/:botId/chat",
+    "typed": true,
+    "operation_id": "bots.chat.open",
+    "action": "project.read",
+    "exposure": "agent",
+    "summary": "Get or create the Bot's chat",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/workspaces/:workspaceId/bots/:botId/inbox",
+    "typed": true,
+    "operation_id": "bots.inbox.create",
+    "action": "project.read",
+    "exposure": "agent",
+    "summary": "Raise an inbox item",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/workspaces/:workspaceId/bots/:botId/inbox/:itemId/resolve",
+    "typed": true,
+    "operation_id": "bots.inbox.resolve",
+    "action": "project.write",
+    "exposure": "human",
+    "summary": "Answer an inbox item",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/workspaces/:workspaceId/bots/:botId/unarchive",
+    "typed": true,
+    "operation_id": "bots.unarchive",
+    "action": "project.write",
+    "exposure": "human",
+    "summary": "Unarchive a Bot",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "POST",
     "path": "/v1/workspaces/:workspaceId/branding/assets/:kind",
     "typed": true,
     "operation_id": "branding.assets.upload",
@@ -13021,6 +13201,30 @@
     "action": "project.session.start",
     "exposure": "agent",
     "summary": "Upload one ordered attachment chunk (chunked upload mode only)",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/workspaces/:workspaceId/bots/:botId/channels/:spaceId",
+    "typed": true,
+    "operation_id": "bots.channels.set",
+    "action": "project.write",
+    "exposure": "human",
+    "summary": "Add a Bot to a channel",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/workspaces/:workspaceId/bots/:botId/members/:principalType/:principalId",
+    "typed": true,
+    "operation_id": "bots.members.set",
+    "action": "project.write",
+    "exposure": "human",
+    "summary": "Share a Bot with a person or a group",
     "tags": [
       "workspaces"
     ]

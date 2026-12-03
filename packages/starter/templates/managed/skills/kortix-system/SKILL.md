@@ -21,8 +21,8 @@ A flag-gated skill exists only while its flag is on.
   hosts it, or the workspace connects one on GitHub.
 - A **session** is one unit of agent work: one sandbox and one Git branch,
   `$KORTIX_BRANCH_NAME`. Sessions run in parallel and share no sandbox.
-- An **agent** is one block under `agents:` in `kortix.yaml`: prompt, model,
-  permission rules, and the things it may use.
+- An **agent** is one block under `agents:`. You edit your own freely; another
+  agent's waits for a person (`202 pending_approval`, `403 agent_boundary`).
 - Every session starts from the default branch. A change reaches other
   sessions only when its change request merges.
 - `/workspace` starts empty: Kortix checks out the repository there only when
@@ -276,10 +276,9 @@ triggers:
   A `tools:` registry entry with a Kortix tool's name replaces that tool.
 - `permission`: per key `allow | ask | deny`, or a pattern map where the
   longest matching pattern wins. Omitted: `allow`.
-- `kortix_permissions: "*"` lets the agent use the Kortix API; its role and
-  the Kortix connector's rules then decide. `none` (the default) is off. A
-  list still limits it to the listed values (`kortix validate --scopes`).
-  You grant only what you hold.
+- `kortix_permissions: "*"` turns the Kortix API on; its role and the Kortix
+  connector's rules decide. `none` (default) is off; a list limits it
+  (`kortix validate --scopes`). You grant only what you hold.
 - `env.required`: a session starts without it; its prompt names a missing one (`<credentials>`).
 - A skill: `skills/<name>/SKILL.md`, the folder named like the skill, not
   `kortix-*`; frontmatter `name` and a quoted `description` that says when

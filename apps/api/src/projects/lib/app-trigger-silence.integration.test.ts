@@ -219,3 +219,12 @@ test("an Event trigger on one App's events takes the silence alert: kortix.yaml 
   expect(heard.lastEventAt).not.toBeNull();
   expect(heard.alertFailingSince).toBeNull();
 });
+
+test("an Event trigger made through the API or the CLI (not kortix.yaml) keeps its silence window", async () => {
+  const { draftToSpec, parseTriggerDraft } = await import('./trigger-draft');
+  const draft = parseTriggerDraft({ type: 'log', events: ['app.status-watch.*'], expect_event_within: '10m', name: 'api-watch', prompt_template: 'Status' }, { existingSlug: 'api-watch' });
+  if ('error' in draft) throw new Error(draft.error);
+  expect(draftToSpec(draft)).toMatchObject({ type: 'log', expectEventWithinSeconds: 600 });
+  const mixed = parseTriggerDraft({ type: 'log', events: ['app.status-watch.*', 'lead.*'], expect_event_within: '10m', name: 'mixed', prompt_template: 'x' }, { existingSlug: 'mixed' });
+  expect(mixed).toMatchObject({ error: expect.stringContaining('hears one App') });
+});
