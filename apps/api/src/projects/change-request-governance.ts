@@ -103,6 +103,7 @@ export async function classifyMerge(
   const [before, after, secrets] = await Promise.all([
     // git-only: the git merge at commit shas; a served workspace refuses a merge that changes config (`mergeBranches`).
     readManifestFromRepo(project, candidates, mergeBase ?? baseSha, { strictRef: true }),
+    // git-only: the landed git commit (or the head commit) of the same merge.
     readManifestFromRepo(project, candidates, manifestRef, { strictRef: true }),
     scanSecrets(repoPath, { baseRef: cr.baseRef, baseSha, headSha, landed }),
   ]);
