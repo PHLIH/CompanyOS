@@ -22,7 +22,7 @@ export const WORKSPACE_SETTINGS_GROUPS = [
   // shape: datasets hold tasks, a job runs an agent on a dataset's tasks.
   { id: 'evals', sections: ['evals', 'eval-datasets', 'eval-tasks', 'eval-jobs'] },
   { id: 'people', sections: ['members', 'groups', 'roles', 'identity', 'audit'] },
-  // Legal: the optional data processing addendum (apps/api/src/legal).
+  // Legal: the optional data processing addendum, signed on Documenso.
   { id: 'billing', sections: ['plan', 'usage', 'legal'] },
   { id: 'advanced', sections: ['feature-flags'] },
   { id: 'danger', sections: ['danger-zone'] },

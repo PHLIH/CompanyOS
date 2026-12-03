@@ -40,15 +40,12 @@ interface PickerModel {
   /** `false`: kept because a default names it, but its provider is not
    *  connected for you, so the gateway would refuse it (KRTX-3011). */
   available?: boolean;
-  availability?: 'login' | 'provider' | 'data_boundary';
+  availability?: 'login' | 'provider';
 }
 
 /** The connect command for a served model that is not runnable, else ''. */
 function connectHint(id: string, model: PickerModel): string {
   if (model.available !== false) return '';
-  if (model.availability === 'data_boundary') {
-    return `  ${C.yellow}refused by the EU data boundary: use your own key for an EU endpoint (kortix accounts data-boundary)${C.reset}`;
-  }
   const provider = model.provider ?? id.split('/')[0];
   const command = model.availability === 'login' ? 'kortix providers login openai' : `kortix providers set ${provider}`;
   return `  ${C.yellow}not connected: ${command}${C.reset}`;
@@ -207,10 +204,7 @@ async function modelsLs(client: Client, base: string, json: boolean): Promise<nu
     }
     process.stdout.write(
       '  plan = managed-model plan required; login = connect ChatGPT with kortix providers login openai;\n' +
-      '  provider = configure provider access with kortix providers set (some providers need dashboard setup).\n' +
-      (unavailable.some(([, model]) => model.availability === 'data_boundary')
-        ? '  data_boundary = refused by the EU data boundary; only your own key for an EU endpoint works (kortix accounts data-boundary).\n'
-        : ''),
+      '  provider = configure provider access with kortix providers set (some providers need dashboard setup).\n',
     );
   }
   const exceptions = Object.keys(overrides).length;

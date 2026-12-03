@@ -23,10 +23,10 @@ export interface AuthedPrincipal {
   freeModelsOnly?: boolean;
   // The account's data boundary (accounts.data_boundary,
   // apps/api/src/accounts/data-boundary.ts): 'eu' keeps its data inside the EU;
-  // null = read, none. Attached at authentication like `freeModelsOnly`, which
-  // 'eu' also sets: no Kortix-managed model serves such an account, only its
-  // own keys for an EU endpoint (Amazon Bedrock in an `eu-*` region). Absent =
-  // not read (a principal built outside authentication): resolution reads it.
+  // null = read, none. Attached at authentication like `freeModelsOnly`. It
+  // refuses no model: an `eu-*` Bedrock key never falls back to a `global.`
+  // profile, and the EU Bedrock model is the default. Absent = not read (a
+  // principal built outside authentication): resolution reads it.
   dataBoundary?: 'eu' | null;
   // The account/agent-configured default model this principal's session should use
   // when it asks for the synthetic `auto` model — a concrete gateway wire model

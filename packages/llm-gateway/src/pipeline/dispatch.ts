@@ -196,13 +196,15 @@ const LIMIT_STATUSES = new Set([402, 403, 404, 429]);
 // endpoint's region. `global.` serves every commercial region and may route a
 // request to any of them; `eu.` stays inside EU regions. An `eu-*` endpoint
 // tries `eu.` first, so a bare id never leaves the EU on its own; under an EU
-// data boundary (`descriptor.dataBoundary`) it tries nothing else. Every other
-// endpoint keeps `global.` then `us.`, the widest regional profile.
+// data boundary (`descriptor.dataBoundary`) it tries nothing else: the
+// customer chose an EU region, and the gateway never moves it out. Every other
+// endpoint keeps `global.` then `us.`, the widest regional profile: the
+// customer chose a region outside the EU, boundary or not.
 export function bedrockProfilePrefixes(descriptor: Pick<UpstreamDescriptor, 'region' | 'dataBoundary'>): readonly string[] {
   if ((descriptor.region ?? '').trim().toLowerCase().startsWith('eu-')) {
     return descriptor.dataBoundary === 'eu' ? ['eu.'] : ['eu.', 'global.'];
   }
-  return descriptor.dataBoundary === 'eu' ? [] : ['global.', 'us.'];
+  return ['global.', 'us.'];
 }
 
 interface Attempt {

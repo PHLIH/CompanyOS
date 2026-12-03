@@ -1392,6 +1392,10 @@
         "agent_authenticator": {
           "name": "エージェント認証アプリ",
           "description": "エージェント専用の認証アプリ。Kortix Agent Authenticator コネクタが二要素認証の鍵とリカバリーコードを Kortix 内で暗号化して保存し、認証アプリに対応したサイトにサインインするためのコードを 1 回に 1 つずつエージェントに渡します。"
+        },
+        "agent_rail": {
+          "name": "エージェントレール",
+          "description": "デスクトップでは、レールにプロジェクトと主要エージェント（My Kortix が先頭）が並びます。エージェントを選ぶと専用のサイドバーが開きます：新しいセッション、そのページをまとめたカスタマイズ、そのセッション。プロジェクトを選ぶと共有ページ（レビュー、すべてのセッション、Drive、アプリ、ゴール）とすべてのカスタマイズページが開きます。"
         }
       },
       "channelsSwitch": {
@@ -1986,6 +1990,26 @@
       "noMessages": "まだメッセージはありません",
       "newAgent": "新しいエージェント",
       "newAgentPrompt": "新しいエージェントがほしいです。何を担当させるか、どうなれば完了と判断するかを私に聞いてください。それから提案し、私が承認したら、ワークスペースのすべてのアプリ（connectors: all）を持つエージェントとして kortix.yaml に追加してください。サイドバーに表示されるよう、primary: true にしてください。"
+    },
+    "agentRail": {
+      "navigation": "プロジェクトとエージェント",
+      "project": "プロジェクト",
+      "projectHint": "{name}: 共有ページとカスタマイズ",
+      "reviewCount": "レビュー、{count} 件待ち",
+      "shared": "共有",
+      "allSessions": "すべてのセッション",
+      "agentRows": {
+        "instructions": "指示",
+        "triggers": "トリガー",
+        "connectors": "コネクター",
+        "skills": "スキル",
+        "files": "ファイル",
+        "apps": "アプリ",
+        "subagents": "サブエージェント",
+        "people": "メンバー",
+        "runtime": "モデルとサンドボックス",
+        "advanced": "詳細"
+      }
     }
   },
   "dashboard": {
@@ -2974,7 +2998,7 @@
         },
         "dpa": {
           "question": "データ処理契約（DPA）に署名できますか？",
-          "answer": "はい。すべてのプランで署名でき、署名は任意です。オーナーまたは管理者が「設定 → 法務」で署名し、署名済みの PDF もそこでダウンロードできます。署名がまだ利用できない場合は legal@kortix.com までご連絡ください。"
+          "answer": "はい。すべてのプランで署名でき、署名は任意です。オーナーまたは管理者が「設定 → 法務」から開いて Documenso で署名すると、署名済みのコピーがメールで届きます。"
         },
         "computer": {
           "question": "クラウドコンピューターはいつクレジットを消費しますか？",
@@ -22252,10 +22276,11 @@
   },
   "dataBoundary": {
     "label": "EUデータ境界",
-    "description": "このワークスペースのデータをEU内に保ちます。EU外にデータを送る機能はオフになります。",
+    "description": "このワークスペースのデータをEU内に保ちます。EU外にデータを送る機能はオフになります。 モデルは使えます。データの送信先はモデルの設定によって決まります。",
     "noPermissionDescription": "このワークスペースのデータをEU内に保ちます。変更できるのはワークスペースのオーナーと管理者だけです。",
+    "modelsNoticeTitle": "EUデータ境界はオンです",
     "enableTitle": "EUデータ境界をオンにしますか？",
-    "enableDescription": "Kortixモデル、ClaudeとChatGPTのログイン、ComposioとPipedreamのコネクタ、チャンネル、ウェブ検索、プッシュ通知が、このワークスペースの全員に対してオフになります。モデルはEUのエンドポイント用の自分のキーでのみ使えます。",
+    "enableDescription": "ComposioとPipedreamのコネクタ、チャンネル、ウェブ検索、音声入力、プッシュ通知が、このワークスペースの全員に対してオフになります。すべてのモデルとプロバイダーは引き続き使えます。データの送信先は設定によって決まります。",
     "enableConfirm": "オンにする",
     "disableTitle": "EUデータ境界をオフにしますか？",
     "disableDescription": "すべての機能が再び使えるようになり、このワークスペースの新しい作業がEU外にデータを送る可能性があります。",
@@ -22271,7 +22296,8 @@
     "states": {
       "in_eu": "EU内",
       "blocked": "オフ",
-      "open": "EU外"
+      "open": "EU外",
+      "depends": "設定によって異なる"
     },
     "parts": {
       "hosting": {
@@ -22291,8 +22317,13 @@
       },
       "models": {
         "name": "AIモデル",
-        "blocked": "EUのエンドポイント用の自分のキーだけが使えます（EUリージョンのAmazon Bedrockなど）。",
+        "depends": "すべてのモデルとプロバイダーは引き続き使えます。データの送信先はプロバイダーとその設定によって決まります。KortixモデルとClaude・ChatGPTのログインは米国で動作します。Amazon BedrockはEUリージョンと、プレフィックスなしまたはeu.付きのモデルIDを使うと、データをEU内に保ちます。",
         "open": "KortixモデルとClaude・ChatGPTのログインは米国のプロバイダーを使います。"
+      },
+      "dictation": {
+        "name": "音声入力",
+        "blocked": "音声入力はオフです。音声サービスが米国で動作するためです。",
+        "open": "米国の音声サービスで動作します。"
       },
       "connectors": {
         "name": "ComposioとPipedreamのコネクタ",
@@ -27168,39 +27199,11 @@
     "openSettings": "ChatGPT の設定を開く"
   },
   "accountDpa": {
-    "signedLabel": "データ処理契約",
-    "signedOldLabel": "データ処理契約（旧バージョン）",
-    "signedDescription": "{date} に {name} が {company} の代表として署名しました。",
-    "awaitingLabel": "Kortix の署名待ち",
-    "awaitingDescription": "{name} が {date} に署名しました。次に Kortix が署名し、PDF がここに表示されます。",
-    "openLabel": "署名の手続き中",
-    "openMineDescription": "{date} に署名を始めました。",
-    "openOtherDescription": "{name} が {date} に署名を始めました。",
-    "continue": "署名を続ける",
-    "download": "PDF をダウンロード",
-    "companyLabel": "会社の正式名称",
-    "companyDescription": "登記簿の表記どおりに入力します。",
-    "companyRequired": "会社の正式名称を入力してください。",
-    "nameLabel": "あなたの氏名",
-    "nameDescription": "ご自身のメールアドレスで署名します。",
-    "nameRequired": "氏名を入力してください。",
-    "redirectNote": "署名のため Documenso を開きます。完了後、この画面に戻ります。",
-    "replaceNote": "進行中の署名依頼を置き換えます。",
+    "rowLabel": "データ処理契約（DPA）",
+    "rowDescription": "Documenso が開きます。会社の情報をそこで入力すると、署名済みのコピーが Documenso からメールで届きます。",
     "sign": "DPA に署名",
     "unavailableTitle": "ここでは DPA の署名を利用できません",
-    "unavailableDescription": "署名済みの DPA は legal@kortix.com にご依頼ください。",
-    "loadError": "DPA を読み込めませんでした。",
-    "retry": "再試行",
-    "errors": {
-      "dpa_unavailable": "ここでは DPA の署名を利用できません。",
-      "dpa_already_signed": "このワークスペースは最新の DPA に署名済みです。",
-      "dpa_awaiting_countersignature": "署名済みです。次に Kortix が署名します。",
-      "dpa_in_progress": "別の管理者が署名を始めたところです。",
-      "dpa_start_limit": "本日の署名依頼が多すぎます。明日もう一度お試しください。",
-      "documenso_error": "Documenso が応答しません。1 分後にもう一度お試しください。",
-      "generic": "署名を開始できませんでした。もう一度お試しください。",
-      "download": "PDF をダウンロードできませんでした。もう一度お試しください。"
-    }
+    "unavailableDescription": "署名済みの DPA は legal@kortix.com にご依頼ください。"
   },
   "contextReset": {
     "pill": "新しいコンテキスト · 履歴はすべて保持",

@@ -38,7 +38,6 @@ import {
   teamsWebhookApp,
   telegramInbound,
 } from './channels';
-import { documensoWebhookApp, registerDocumensoWebhookRoutes } from './legal/routes';
 import { connectorApp } from './connectors';
 import { nativeOAuth2CallbackApp, registerNativeOAuth2CallbackRoutes } from './connectors/oauth2-callback';
 import { edgeApp } from './edge/tls-check';
@@ -326,8 +325,6 @@ app.route('/v1/webhooks/discord/oauth', discordOauthApp); // /v1/webhooks/discor
 app.route('/v1/webhooks/discord', channelAppWebhookRoutes(discordInbound)); // /v1/webhooks/discord — the application's interactions
 registerEmailWebhookRoutes();
 app.route('/v1/webhooks/email', emailWebhookApp); // /v1/webhooks/email/resend — Resend inbound inbox email (Svix-signed)
-registerDocumensoWebhookRoutes();
-app.route('/v1/webhooks/documenso', documensoWebhookApp); // Documenso document events: self-serve DPA signing (legal/dpa.ts)
 registerSendEmailHookRoutes();
 app.route('/v1/webhooks/auth', authEmailHookApp); // /v1/webhooks/auth/send-email — Supabase Auth send-email hook (Standard Webhooks-signed)
 

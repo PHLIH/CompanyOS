@@ -7,7 +7,6 @@ import { createRoute, z } from '@hono/zod-openapi';
 import { sessionSandboxes } from '@kortix/db';
 import { and, eq, inArray } from 'drizzle-orm';
 import { accountMayUseManagedModels } from '../../billing/services/entitlements';
-import { accountDataBoundary } from '../../accounts/data-boundary-core';
 import { llmPriceMarkup } from '../../billing/services/tiers';
 import { PROJECT_ACTIONS } from '../../iam';
 import { isSessionSandboxCredential } from '../../middleware/session-sandbox-credential';
@@ -107,12 +106,6 @@ function modelPreferenceTarget(
   };
 }
 
-/** Kortix-managed models: the plan's entitlement, and never under an EU data boundary. */
-async function managedModelsAllowed(accountId: string): Promise<boolean> {
-  const [boundary, entitled] = await Promise.all([accountDataBoundary(accountId), accountMayUseManagedModels(accountId)]);
-  return boundary === null && entitled;
-}
-
 // The default that model-access reports and protects from a disable: a configured
 // project/account preference, even while its provider is disconnected; otherwise the
 // plan-eligible effective model (never the paid platform default for a free account).
@@ -120,7 +113,7 @@ async function modelAccessDefault(userId: string, accountId: string, projectId: 
   const defaults = await getAccountModelDefaults(accountId, projectId);
   const configured = defaults.projects[projectId] ?? defaults.account;
   if (configured) return toWireModel(configured);
-  const freeModelsOnly = !(await managedModelsAllowed(accountId));
+  const freeModelsOnly = !(await accountMayUseManagedModels(accountId));
   const resolved = await resolveEffectiveModel({ userId, accountId, projectId, freeModelsOnly, personalUserId });
   return resolved.model ?? (freeModelsOnly ? undefined : platformDefaultModelId());
 }
@@ -186,7 +179,7 @@ export function registerModelsRoutes(): void {
       // their own BYOK/Codex-connected catalog entries. Paid managed models and
       // synthetic AUTO stay hidden from the picker.
       const freeManagedOnly = ownerAccountId
-        ? !(await managedModelsAllowed(ownerAccountId))
+        ? !(await accountMayUseManagedModels(ownerAccountId))
         : false;
       const models = gatewayModelCatalog(projectId, { freeManagedOnly });
       return c.json({ models });
@@ -216,7 +209,6 @@ export function registerModelsRoutes(): void {
       if (!loaded) return c.json({ error: 'Not found' }, 404);
 
       const accountId = loaded.row.accountId as string;
-      const boundary = await accountDataBoundary(accountId);
       // One composition, shared with the sandbox's boot fetch
       // (`/v1/llm/models?scope=picker`) — see servableProjectCatalog.
       const catalog = await servableProjectCatalog({
@@ -231,16 +223,15 @@ export function registerModelsRoutes(): void {
       return c.json({
         ...catalog,
         // Discovery only: never add locked entries to the runnable picker.
-        catalog: unavailableCatalog(gatewayModelCatalog(projectId), catalog.models, boundary !== null),
+        catalog: unavailableCatalog(gatewayModelCatalog(projectId), catalog.models),
         // Model prices are base prices: the platform fee is stated once, beside them.
         platformFeePercent: Math.round((llmPriceMarkup() - 1) * 1000) / 10,
         // Claude models on Claude accounts (Claude Code). A separate group,
         // never in `models`: they do not run through the gateway's model
         // pipeline, and the sandbox's boot list (`servableProjectCatalog`)
         // must not carry them. Each model's `enabled` follows the same model
-        // settings as `models`. Left out under an EU data boundary: Claude
-        // Code calls Anthropic in the United States (the gateway refuses it).
-        claudeSubscription: boundary ? undefined : await claudeSubscriptionPickerGroup({
+        // settings as `models`.
+        claudeSubscription: await claudeSubscriptionPickerGroup({
           accountId, projectId, userId: loaded.userId,
           access: await getProjectModelAccess(projectId),
           modelOverrides: catalog.modelOverrides,
@@ -436,7 +427,7 @@ export function registerModelsRoutes(): void {
           const ownerAccountId = loaded.row.accountId as string;
       const userId = c.get('userId') as string;
       const defaults = await getAccountModelDefaults(ownerAccountId, projectId);
-      const freeTier = !(await managedModelsAllowed(ownerAccountId));
+      const freeTier = !(await accountMayUseManagedModels(ownerAccountId));
       // Honest project-level resolution (project → account → platform) + where it
       // came from, so the UI can show "Sonnet 4.6 · project default". The
       // authoritative per-request resolution still happens in the gateway.
@@ -528,7 +519,7 @@ export function registerModelsRoutes(): void {
       if (isRetiredManagedModelId(model.startsWith('kortix/') ? model.slice('kortix/'.length) : model)) {
         return c.json({ error: `Model "${model}" was retired. Pick another model.`, code: 'model_retired' }, 409);
       }
-      const freeModelsOnly = !(await managedModelsAllowed(ownerAccountId));
+      const freeModelsOnly = !(await accountMayUseManagedModels(ownerAccountId));
       const servable = await isModelServableForAccount({
         userId,
         accountId: ownerAccountId,

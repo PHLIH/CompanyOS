@@ -249,7 +249,9 @@ describe('fixManifestText on a long file', () => {
     const text = `agents:\n  a:\n    prompt: x\n    tools: all\n${'\n'.repeat(1_000_000)}`;
     const started = performance.now();
     const { text: fixed } = fixManifestText(text, { canonical: true });
-    expect(performance.now() - started).toBeLessThan(2_000);
+    // A quadratic diff over a million lines takes minutes. A loaded CI lane took
+    // 4.4 s for the linear one (2026-12-02), so the bound leaves room for load.
+    expect(performance.now() - started).toBeLessThan(15_000);
     expect(fixed).toContain('tools: "*"');
   });
 

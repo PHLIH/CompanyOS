@@ -1495,12 +1495,10 @@ Reading, exporting and streaming the log are Enterprise features.
 The DPA sets the terms under which Kortix processes personal data for your workspace. Signing it is optional, and it is available on every plan.
 
 1. An owner or admin opens **Workspace settings** → **Legal**.
-2. Enter the company's legal name and your full name, then select **Sign the DPA**.
-3. Documenso opens the DPA. You sign with your own email address, and Documenso returns you to **Legal**.
+2. Select **Sign the DPA**. Documenso opens the DPA in a new tab.
+3. Enter the company's details, your name and your email address, then sign.
 
-**Legal** shows who signed and when. **Download PDF** gives the signed copy with every signature. When Kortix publishes a new version of the DPA, **Legal** shows the earlier one and lets you sign the new one. Each step is recorded in the [audit log](/docs/audit-actions) as `legal.dpa.started`, `legal.dpa.signed`, `legal.dpa.declined` or `legal.dpa.cancelled`.
-
-If **Legal** says signing is not set up, email legal@kortix.com for a signed DPA. Self-hosted deployments do not show **Legal**.
+Kortix has already signed the DPA, so your signature completes it. Documenso emails you the signed copy. If **Legal** says signing is not set up, email legal@kortix.com for a signed DPA. Self-hosted deployments do not show **Legal**.
 
 ### Sign-in controls
 
@@ -1516,12 +1514,13 @@ Each person can see and sign out their own devices under **Settings** → **Secu
 
 The EU data boundary keeps a workspace's data inside the European Union. Owners and admins turn it on under **Workspace settings** → **Settings** → **Security** → **EU data boundary**. The CLI is `kortix accounts data-boundary on`. Add `--workspace <id>` to act on a workspace other than the active one.
 
-While it is on, Kortix refuses every feature that would send the workspace's data outside the EU. A refused action says so and names the feature; nothing is changed or downgraded silently.
+While it is on, Kortix refuses every Kortix feature that would send the workspace's data outside the EU. A refused action says so and names the feature; nothing is changed or downgraded silently. AI models are the exception: every model and provider still works, because where their data goes depends on the provider you choose and how you set it up.
 
 | Part | With the EU data boundary on |
 | --- | --- |
 | Sandboxes and Files | Run on Platinum in the EU. The US region and other sandbox providers are refused. |
-| AI models | Only your own keys for an EU endpoint: Amazon Bedrock in an `eu-*` region, with `eu.` inference profiles. Kortix models, Claude and ChatGPT subscription logins, custom providers, and dictation (it runs on a Kortix speech model) are refused. |
+| AI models | Every model and provider still works, with a warning when you set one up. Kortix models and Claude and ChatGPT subscription logins run in the United States. Your own Amazon Bedrock key in an `eu-*` region keeps data in the EU with a bare or `eu.` model id. Any other provider keeps data where that provider and your setup put it. |
+| Dictation | Refused: it runs on a Kortix speech service in the United States. The microphone button is hidden. |
 | Connectors | Composio and Pipedream connectors are refused. Native Google connectors still work: they call Google directly. |
 | Chat channels | Slack, Microsoft Teams, Telegram, Discord and the email inbox are refused. |
 | Web search and page fetch | Refused. |
@@ -1532,8 +1531,9 @@ What to know:
 - The switch turns on only when nothing still keeps or sends data outside the EU on its own: Files stored in the US region, sessions whose sandbox runs outside the EU (on Daytona or in the US region), connected chat channels, and Composio or Pipedream connections. The settings page lists what to move, delete or disconnect first. A session's sandbox keeps its files until you delete the session.
 - Only a person changes the switch: an owner or admin, signed in or with their own CLI key. Agents, bot keys, service accounts and connected apps cannot. Other members see the switch and its parts, but not the list of what blocks it.
 - The settings page shows each part of the workspace and whether it is in the EU. Parts Kortix has not moved to the EU yet, such as the workspace configuration repository on GitHub, are shown as **outside the EU** until they move.
-- Add your Amazon Bedrock key with an EU region before you start a session: `kortix providers set bedrock <key> --region eu-central-1`, or **Models** → **Providers** in the web. A new session uses the newest `eu.` Bedrock model. Without an EU Bedrock key, a new session does not start, and the message says why.
-- Turning the switch on takes effect at once. After you turn it off, Kortix models can take up to 5 minutes to come back.
+- To keep model traffic in the EU, add your Amazon Bedrock key with an EU region: `kortix providers set bedrock <key> --region eu-central-1`, or **Models** → **Providers** in the web. A new session then uses the newest Bedrock model that stays in the EU, unless the workspace sets another default model. With an `eu-*` key, Kortix tries only `eu.` inference profiles, never `global.`.
+- Setting up a model provider while the switch is on shows a warning, in the web and in `kortix providers`. The provider still connects.
+- Turning the switch on takes effect at once.
 
 ### API keys
 

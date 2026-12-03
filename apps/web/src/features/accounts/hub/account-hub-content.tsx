@@ -683,10 +683,10 @@ export function AccountHubContent({
             )
           ) : null}
 
-          {/* Legal: the optional data processing addendum, signed in
+          {/* Legal: the optional data processing addendum, signed on
               Documenso. Owner or admin on the Kortix cloud (rail rule). */}
           {activeSection === 'legal' && sectionVisible.legal ? (
-            <LegalTab accountId={account.account_id} />
+            <LegalTab />
           ) : null}
 
           {/* Security: how hard it is to hold a session here, who may open

@@ -204,6 +204,12 @@ describe('dispatch: one attempt plan', () => {
     expect(outcome.descriptor).toMatchObject({ resolvedModel: 'eu.xai.grok-4.6' });
   });
 
+  test('under an EU data boundary a non-EU endpoint keeps global. then us.: the customer chose that region', async () => {
+    const { run, sent } = harness(() => profileRefusal());
+    await run({ model: 'm', candidates: [bedrock('xai.grok-4.6', { region: 'us-east-1', dataBoundary: 'eu' })] });
+    expect(sent.map((s) => s.model)).toEqual(['xai.grok-4.6', 'global.xai.grok-4.6', 'us.xai.grok-4.6']);
+  });
+
   test('a refused reasoning_effort is dropped once, and a second refusal is final', async () => {
     const { run, sent } = harness(() => json({ message: 'unknown_parameter: reasoning_effort is not supported' }, 400));
     const outcome = await run(

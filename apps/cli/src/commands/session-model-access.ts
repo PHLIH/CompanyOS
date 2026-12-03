@@ -8,7 +8,7 @@ import { ApiError, type ApiClient } from '../api/client.ts';
  * calls a model, so an empty catalog does not stop it: the API decides
  * (it refuses one only with `program_agents` off). */
 export async function requireConnectedModel(client: ApiClient, projectId: string, agent?: string | null): Promise<void> {
-  let catalog: { models: Record<string, unknown>; catalog?: Record<string, { availability?: string }> };
+  let catalog: { models: Record<string, unknown> };
   try {
     catalog = await client.get(`/workspaces/${projectId}/model-picker`);
   } catch (error) {
@@ -18,13 +18,6 @@ export async function requireConnectedModel(client: ApiClient, projectId: string
   }
   if (Object.keys(catalog.models).length > 0) return;
   if (await runsProgram(client, projectId, agent)) return;
-  // The EU data boundary refuses every Kortix model: name it, and the one way out.
-  if (Object.values(catalog.catalog ?? {}).some((model) => model.availability === 'data_boundary')) {
-    throw new Error(
-      'No model connected. The EU data boundary refuses Kortix models: add your own Amazon Bedrock key for an EU region ' +
-        '(kortix providers set bedrock <key> --region eu-central-1), or ask an account admin to turn the boundary off (kortix accounts data-boundary off).',
-    );
-  }
   throw new Error('No model connected — connect one to start chatting. Run `kortix models ls` to check model access.');
 }
 

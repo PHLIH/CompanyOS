@@ -85,7 +85,7 @@ export interface UpstreamDescriptor {
   // Ignored by every other provider/engine.
   region?: string;
   // Set when the request's account keeps its data inside this boundary (the
-  // EU). Dispatch never derives a variant that would leave it: a Bedrock
-  // inference-profile retry on an `eu-*` endpoint tries only `eu.`.
+  // EU). Dispatch never moves an EU endpoint out of it: a Bedrock
+  // inference-profile retry on an `eu-*` endpoint tries only `eu.`, never `global.`.
   dataBoundary?: 'eu';
 }

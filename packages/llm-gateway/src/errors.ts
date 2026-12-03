@@ -101,21 +101,11 @@ export type NoUpstreamReasonCode =
   // An `/images/*` request: no image model is reachable, or the named model
   // does not generate images (the host's image route, `requires.imageOutput`).
   | 'image_model_unavailable'
-  | 'not_an_image_model'
-  // The account keeps its data inside a data boundary (the EU), and this model
-  // would send it outside: a Kortix-managed model, a subscription login, a
-  // custom provider, or a key for a provider outside the boundary. A policy
-  // answer: the project's fallback chain does not take over.
-  | 'data_boundary';
+  | 'not_an_image_model';
 
-/**
- * The HTTP status a resolution refusal answers with: 429 for a resting pool,
- * 403 for a data-boundary refusal (the caller may not send this anywhere it
- * would go), 400 for every other refusal.
- */
-export function resolutionErrorStatus(code: NoUpstreamReasonCode | undefined): 400 | 403 | 429 {
+/** The HTTP status a resolution refusal answers with: 429 for a resting pool, 400 for every other refusal. */
+export function resolutionErrorStatus(code: NoUpstreamReasonCode | undefined): 400 | 429 {
   if (code === 'provider_pool_rate_limited') return 429;
-  if (code === 'data_boundary') return 403;
   return 400;
 }
 

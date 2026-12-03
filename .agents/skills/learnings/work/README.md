@@ -18,7 +18,7 @@ planned, in flight, or parked, so another person or agent can pick it up.
 
 | Topic | Status |
 |---|---|
-| [`eu-data-boundary/`](eu-data-boundary/README.md) | in progress (started 2026-12-02): one switch per account keeps its data in the EU; every non-EU feature answers 403 `data_boundary`; hosting waits for the Frankfurt move, workspace config for Config Volume |
+| [`eu-data-boundary/`](eu-data-boundary/README.md) | in progress (started 2026-12-02): one switch per account keeps its data in the EU; every non-EU Kortix feature answers 403 `data_boundary`; models stay usable with a warning; hosting waits for the Frankfurt move, workspace config for Config Volume, dictation for the Mistral EU route |
 | [`config-volume/`](config-volume/README.md) | in progress (started 2026-12-02): workspace config moves from git to one versioned Platinum volume per workspace; auto-merge of change requests under the permission `project.config.automerge`; flags `config_volume` and `change_request_automerge`; P0 and P1 in flight |
 | [`volume-first/`](volume-first/README.md) | planned (Marko, 2026-11-30): the workspace is one volume (`/config` + Drive), git is a background two-way sync, no change requests; `config` write is a scope; P0 Platinum retention, P1 reads, P2 no change requests, P3 sync, P4 cutover; stopgap #13386 |
 | [`event-core/`](event-core/README.md) | parked, intent only: the event log as the core primitive (every source in, a handler per event type, lineage as the graph); verdict: consolidate the 7+ per-source stores behind triggers, no rewrite; D1–D6 open (Marko, 2026-11-30) |

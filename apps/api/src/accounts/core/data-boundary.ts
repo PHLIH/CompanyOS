@@ -12,10 +12,11 @@ import { dataBoundaryStatus, enableAccountDataBoundary, setAccountDataBoundary, 
 import { AccountIdParam, accountsRouter } from './app';
 
 const Part = z.object({
-  id: z.enum(['hosting', 'workspace_config', 'sandboxes', 'models', 'connectors', 'channels', 'web_search', 'push_notifications']),
+  id: z.enum(['hosting', 'workspace_config', 'sandboxes', 'models', 'dictation', 'connectors', 'channels', 'web_search', 'push_notifications']),
   name: z.string(),
-  /** in_eu: runs in the EU. blocked: refused while the boundary is on. open: still outside the EU. */
-  state: z.enum(['in_eu', 'blocked', 'open']),
+  /** in_eu: runs in the EU. blocked: refused while the boundary is on. open: still outside the EU.
+   *  depends: allowed while on; where the data goes depends on the customer's setup (AI models). */
+  state: z.enum(['in_eu', 'blocked', 'open', 'depends']),
   detail: z.string(),
 });
 

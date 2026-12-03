@@ -52,6 +52,11 @@ import { reviewHref } from '../../internal/lib/capability-tab-routes';
 import { SettingsReturnTracker, SidebarDrill } from './sidebar-drill';
 import { WorkspaceSettingsRailPublisher, type WorkspaceSettingsRailHost } from '../admin/workspace-settings-rail';
 import { ProjectRail } from './project-rail';
+import { AgentRail } from './agent-rail/agent-rail';
+import { AgentPlacePanel, PlaceTitle, ProjectPlacePanel, useAgentComposer } from './agent-rail/place-panels';
+import { useRailPlace } from './agent-rail/use-rail-place';
+import type { RailPlace } from './agent-rail/place';
+import { newSessionHref } from '../../lib/routes';
 import { SpaceFormModal } from '../session-spaces/space-form-modal';
 import { isProjectAdminPath } from '../../internal/layout/project-capability-nav';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -119,7 +124,14 @@ export function ProjectSidebar({
   // The icon rail (`sidebar_rail`), desktop only. Off, or on a phone, the
   // sidebar is the one without a rail: every `railed` branch below falls through.
   const railFlag = useFeatureFlag(projectId, 'sidebar_rail').enabled;
-  const railed = !isMobile && railFlag;
+  // The agent rail (`agent_rail`): the rail lists the project and its primary
+  // agents, and the panel shows the picked place. It takes over `sidebar_rail`.
+  const agentRailFlag = useFeatureFlag(projectId, 'agent_rail').enabled;
+  const agentRail = !isMobile && agentRailFlag;
+  const railed = !isMobile && (railFlag || agentRail);
+  const railPlace = useRailPlace(projectId);
+  // Collapsed, a hover on a rail place peeks the panel on that place.
+  const [peekPlace, setPeekPlace] = useState<RailPlace | null>(null);
   // With the rail, the panel shows the sessions, or workspace settings by the route.
   const settingsOpen = isProjectAdminPath(pathname);
   // Hovered on the rail: the hovered item picks the list, not the route. Collapsed, the
@@ -158,6 +170,20 @@ export function ProjectSidebar({
   // The Sessions title row's right edge (rail only): the session list draws its view options button there.
   const [sessionsFilterSlot, setSessionsFilterSlot] = useState<HTMLDivElement | null>(null);
   const router = useUiRouter();
+  const openAgentComposer = useAgentComposer(projectId);
+  const shownPlace = agentRail && peek && !isExpanded && peekPlace ? peekPlace : railPlace.place;
+  const { choose: choosePlace } = railPlace;
+  // A rail click: the panel shows the place; an agent also opens its new-session composer.
+  const pickPlace = useCallback(
+    (next: RailPlace) => {
+      choosePlace(next);
+      setPeekPlace(null);
+      if (next.kind !== 'agent') return;
+      openAgentComposer(next.name);
+      router.push(newSessionHref(projectId));
+    },
+    [choosePlace, openAgentComposer, router, projectId],
+  );
   const tGroups = useTranslations('sidebar.sessionGroups');
   // Mounted outside <Sidebar>: the mobile sheet unmounts its content on close.
   const [computerConnectOpen, setComputerConnectOpen] = useState(false);
@@ -267,7 +293,16 @@ export function ProjectSidebar({
       collapsible="offcanvas"
       variant="inset"
       rail={
-        railed ? (
+        agentRail ? (
+          <AgentRail
+            projectId={projectId}
+            place={railPlace.place}
+            onPick={pickPlace}
+            onPeek={setPeekPlace}
+            onOpenSearch={onOpenSearch ? handleOpenSearch : undefined}
+            help={help}
+          />
+        ) : railed ? (
           <ProjectRail
             projectId={projectId}
             onOpenSearch={onOpenSearch ? handleOpenSearch : undefined}
@@ -316,7 +351,14 @@ export function ProjectSidebar({
               !peek && 'kx-titlebar-row kx-titlebar-band-height kx-project-sidebar-titlebar',
             )}
           >
-            {chat && !showingSettings && !showingSpaces && !showingPage ? (
+            {agentRail ? (
+              <>
+                <PlaceTitle projectId={projectId} place={shownPlace} />
+                {shownPlace.kind === 'agent' ? (
+                  <div ref={setSessionsFilterSlot} className="-mr-1.75 flex shrink-0 items-center" />
+                ) : null}
+              </>
+            ) : chat && !showingSettings && !showingSpaces && !showingPage ? (
               // Chat on: two views of the panel, the chats and the sessions.
               <Tabs value={chatTab} onValueChange={(value) => setChatTab(value as 'chat' | 'sessions')} className="min-w-0 flex-1">
                 {/* `-ml-2.5` cancels the first trigger's `px-2.5`: its label starts on the list's label edge. */}
@@ -334,7 +376,7 @@ export function ProjectSidebar({
                 {showingSettings ? t('customize') : showingSpaces ? tGroups('heading') : showingPage ? pageLabel : t('sessions')}
               </span>
             )}
-            {showingSettings ? null : showingPage ? (
+            {agentRail || showingSettings ? null : showingPage ? (
               // The page itself, then create one, at the row's right edge.
               <RailPageActions projectId={projectId} page={showingPage} label={pageLabel} />
             ) : showingSpaces ? (
@@ -495,9 +537,22 @@ export function ProjectSidebar({
           projectId={projectId}
           onNavigate={handleDrilledNavigate}
           hideBack={railed}
-          drilledOverride={peekOverride}
+          drilledOverride={agentRail ? false : peekOverride}
           instant={railed}
         >
+          {agentRail ? (
+            shownPlace.kind === 'agent' ? (
+              <AgentPlacePanel
+                projectId={projectId}
+                agentName={shownPlace.name}
+                filterSlot={sessionsFilterSlot}
+                onNavigate={handleDrilledNavigate}
+              />
+            ) : (
+              <ProjectPlacePanel projectId={projectId} onNavigate={handleDrilledNavigate} />
+            )
+          ) : (
+          <>
           <SidebarGroup className="py-0">
             <SidebarMenu>
               {chat || showingSpaces || showingPage ? null : (
@@ -562,6 +617,8 @@ export function ProjectSidebar({
               />
             )}
           </SidebarGroup>
+          </>
+          )}
 
           <SidebarGroup className="mt-auto">
             <SidebarMenu className="gap-1">

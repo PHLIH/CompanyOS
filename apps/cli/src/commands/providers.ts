@@ -666,6 +666,22 @@ const claudeSharingText = (sharing: ClaudeSharing) =>
  */
 interface ClaudeFlags { start: boolean; flow?: string; code?: string; share?: string; private: boolean }
 
+/**
+ * Before a model provider is set up: the EU data boundary's notice when the
+ * workspace has it on (stderr, so `--json` output stays clean). The boundary
+ * refuses no provider; where its data goes depends on the provider and its
+ * setup. The text is the API's (`GET /workspaces/:id/data-boundary`, the
+ * `models` part). A failed read prints nothing.
+ */
+async function warnDataBoundary(ctx: ProjectCtx): Promise<void> {
+  const boundary = await ctx.client
+    .get<{ boundary: 'eu' | null; parts?: Array<{ id: string; detail: string }> }>(`/workspaces/${ctx.projectId}/data-boundary`)
+    .catch(() => null);
+  if (boundary?.boundary !== 'eu') return;
+  const detail = boundary.parts?.find((part) => part.id === 'models')?.detail ?? '';
+  process.stderr.write(`${status.warn('The EU data boundary is on.')}\n  ${C.dim}${detail}${C.reset}\n\n`);
+}
+
 async function claudeLogin(opts: CtxOpts, tokenStdin: boolean, flags: ClaudeFlags, json: boolean): Promise<number> {
   if (flags.share !== undefined && flags.share !== 'private' && flags.share !== 'workspace') {
     return fail('--share is private or workspace');
@@ -674,6 +690,7 @@ async function claudeLogin(opts: CtxOpts, tokenStdin: boolean, flags: ClaudeFlag
   if (flags.start && (flags.flow || tokenStdin)) return fail('--start begins a sign-in: run --flow <id> --code <code> after it');
   const ctx = await resolveProjectContext(opts);
   if (!ctx) return 1;
+  await warnDataBoundary(ctx);
   // --private or --share private keeps it to the caller; --share workspace asks for everyone; else the caller's permission decides.
   const sharing: ClaudeSharing =
     flags.private || flags.share === 'private' ? { mode: 'private' } : flags.share === 'workspace' ? { mode: 'project' } : await claudeSharing(ctx);
@@ -765,6 +782,7 @@ async function providersLogin(provider: string | undefined, opts: CtxOpts): Prom
   }
   const ctx = await resolveProjectContext(opts);
   if (!ctx) return 1;
+  await warnDataBoundary(ctx);
 
   // Kick off the device-code flow.
   let flow: OauthFlowStartResponse;
@@ -894,6 +912,7 @@ async function providersSet(
 
   const ctx = await resolveProjectContext(opts);
   if (!ctx) return 1;
+  await warnDataBoundary(ctx);
 
   if (single) {
     let named: NamedAccounts;
@@ -1174,6 +1193,7 @@ async function providersCustom(
   }
   const ctx = await resolveProjectContext(opts);
   if (!ctx) return 1;
+  await warnDataBoundary(ctx);
   const base = `/workspaces/${ctx.projectId}/custom-providers`;
   let provider: CustomLlmProvider;
   try {

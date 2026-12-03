@@ -18,7 +18,6 @@ import { projectsApp } from '../lib/app';
 import { propagateProjectSecretsToActiveSandboxes } from '../lib/sandbox-env-sync';
 import { firstGatewayKeyValue } from '../../llm-gateway/credentials/gateway-keys';
 import { moveLegacyProviderKeysNamed } from '../../secrets/llm-credential-move';
-import { accountDataBoundary, dataBoundaryRefusal } from '../../accounts/data-boundary';
 
 const CustomLlmProviderSchema = z.object({
   id: z.string(),
@@ -89,9 +88,6 @@ export function registerCustomProvidersRoutes(): void {
     const loaded = await loadProjectForUser(c, projectId, 'read');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
     await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_MODEL_WRITE);
-    // Kortix cannot tell where a custom endpoint runs: refused while the
-    // account keeps its data in the EU (accounts/data-boundary.ts).
-    if (await accountDataBoundary(loaded.row.accountId)) return c.json(dataBoundaryRefusal('custom_provider'), 403);
     const idError = customProviderIdError(providerId);
     if (idError === 'reserved_provider_id') {
       return c.json({ error: `"${providerId}" is a built-in provider. Connect it under Providers instead.`, code: idError }, 400);

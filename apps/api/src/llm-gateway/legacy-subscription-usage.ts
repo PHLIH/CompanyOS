@@ -6,7 +6,6 @@ import { projectInAccount } from '../secrets/project-account';
 import { CODEX_USER_AGENT } from './credentials/codex';
 import { parseCodexAuth } from './credentials/codex-core';
 import { codexAccountFromLogin, codexUsageFromBody, type SubscriptionAccount } from './subscription-usage';
-import { assertNoAccountDataBoundary } from '../accounts/data-boundary-core';
 
 interface Principal { accountId: string; projectId: string; userId: string }
 export type LegacySubscriptionStorage = 'project';
@@ -87,8 +86,6 @@ async function readProvider(fetchImpl: FetchImpl, url: string, headers: Record<s
 /** Re-authorize the original store on every read; client ids never select another person's login. */
 export async function refreshLegacySubscriptionUsage(input: Principal & { secretId: string; storage: LegacySubscriptionStorage }, fetchImpl: FetchImpl = (url, init) => fetch(url, init)):
 Promise<{ usage: SubscriptionUsage | null; provider_account: SubscriptionAccount | null } | null> {
-  // A usage read sends the login's token to a US provider: refused inside the EU data boundary.
-  await assertNoAccountDataBoundary(input.accountId, 'subscription_login');
   if (input.storage === 'project') {
     let login;
     try { login = await codexLogin(input); } catch (error) {

@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1882,
-  "aliases": 736,
+  "count": 1875,
+  "aliases": 733,
   "routes": [
     {
       "method": "GET",
@@ -553,21 +553,6 @@
       "method": "PATCH",
       "path": "/v1/accounts/:workspaceId/data-boundary",
       "aliasOf": "/v1/workspaces/:workspaceId/data-boundary"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/accounts/:workspaceId/dpa",
-      "aliasOf": "/v1/workspaces/:workspaceId/dpa"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/accounts/:workspaceId/dpa/:agreementId/document",
-      "aliasOf": "/v1/workspaces/:workspaceId/dpa/:agreementId/document"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/accounts/:workspaceId/dpa/sign",
-      "aliasOf": "/v1/workspaces/:workspaceId/dpa/sign"
     },
     {
       "method": "GET",
@@ -5512,10 +5497,6 @@
     },
     {
       "method": "POST",
-      "path": "/v1/webhooks/documenso"
-    },
-    {
-      "method": "POST",
       "path": "/v1/webhooks/email/resend"
     },
     {
@@ -6618,18 +6599,6 @@
     {
       "method": "POST",
       "path": "/v1/workspaces/:workspaceId/dictation"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/workspaces/:workspaceId/dpa"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/workspaces/:workspaceId/dpa/:agreementId/document"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/workspaces/:workspaceId/dpa/sign"
     },
     {
       "method": "GET",

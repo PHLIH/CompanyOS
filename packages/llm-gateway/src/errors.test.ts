@@ -51,9 +51,8 @@ describe('isUnknownParameterRejection — an upstream refusing ONE parameter, no
 });
 
 describe('resolutionErrorStatus', () => {
-  test('a resting pool is 429, a data-boundary refusal 403, every other refusal 400', () => {
+  test('a resting pool is 429, every other refusal 400', () => {
     expect(resolutionErrorStatus('provider_pool_rate_limited')).toBe(429);
-    expect(resolutionErrorStatus('data_boundary')).toBe(403);
     expect(resolutionErrorStatus('provider_disabled')).toBe(400);
     expect(resolutionErrorStatus(undefined)).toBe(400);
   });

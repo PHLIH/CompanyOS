@@ -36,6 +36,9 @@ let legacy: string[] = [];
 let createStatus = 201;
 /** The check the API answers on create, as `secret-resources.ts` runs it. */
 let createVerification: Row['verification'] = null;
+/** The workspace's EU data boundary; `error` answers the read with a 500. */
+let boundary: 'eu' | null | 'error' = 'error';
+const MODELS_NOTICE = 'Every model and provider still works. Where their data goes depends on the provider and how you set it up.';
 
 function json(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), { status, headers: { 'content-type': 'application/json' } });
@@ -97,6 +100,10 @@ beforeAll(() => {
       if (path === `${BASE}/secrets` && req.method === 'POST') return json({ identifier: body.name, name: body.name });
       // The secrets route answers 200 whether or not the secret existed.
       if (path.startsWith(`${BASE}/secrets/`) && req.method === 'DELETE') return json({ ok: true });
+      if (path === `${BASE}/data-boundary` && req.method === 'GET') {
+        if (boundary === 'error') return json({ error: 'down' }, 500);
+        return json({ boundary, parts: [{ id: 'models', detail: boundary ? MODELS_NOTICE : 'United States.' }] });
+      }
       if (path === `${BASE}/oauth` && req.method === 'GET') return json({ items: [] });
       if (path.startsWith(`${BASE}/oauth/`) && req.method === 'DELETE') return json({ error: 'Not found' }, 404);
       return json({ error: `unexpected ${req.method} ${path}` }, 500);
@@ -111,6 +118,7 @@ beforeEach(() => {
   legacy = [];
   createStatus = 201;
   createVerification = null;
+  boundary = 'error';
 });
 
 async function runCli(args: string[]) {
@@ -143,6 +151,26 @@ async function runCli(args: string[]) {
 }
 
 describe('providers set — a provider key under Models → Providers', () => {
+  test('with the EU data boundary on, it warns on stderr and still saves the key', async () => {
+    boundary = 'eu';
+    const r = await runCli(['set', 'anthropic', 'sk-ant-synthetic']);
+    expect(r.code).toBe(0);
+    expect(r.stderr).toContain('The EU data boundary is on.');
+    expect(r.stderr).toContain(MODELS_NOTICE);
+    expect(r.writes.map(([method, path]) => [method, path])).toEqual([['POST', KEYS]]);
+    expect(r.stdout).toContain('Saved "Anthropic key"');
+  });
+
+  test('with the boundary off, or when its read fails, it prints no warning', async () => {
+    for (const state of [null, 'error'] as const) {
+      boundary = state;
+      const r = await runCli(['set', 'anthropic', 'sk-ant-synthetic']);
+      expect(r.code).toBe(0);
+      expect(r.stderr).not.toContain('EU data boundary');
+      rows = [];
+    }
+  });
+
   test('a new key is shared with everyone in the workspace by default', async () => {
     const r = await runCli(['set', 'anthropic', 'sk-ant-synthetic']);
     expect(r.code).toBe(0);

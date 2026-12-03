@@ -952,52 +952,6 @@ flow(
   },
 );
 
-// ── WS-AUTH-17 — a connected app never signs or downloads the DPA ────────────
-flow(
-  'WS-AUTH-17',
-  {
-    domain: 'workspaces',
-    routes: [
-      'POST /v1/accounts/:workspaceId/iam/oauth-clients',
-      'GET /v1/oauth/authorize',
-      'POST /v1/oauth/authorize/consent',
-      'POST /v1/oauth/token',
-      'GET /v1/accounts/:accountId/dpa',
-      'POST /v1/accounts/:accountId/dpa/sign',
-      'GET /v1/accounts/:accountId/dpa/:agreementId/document',
-    ],
-  },
-  async (ctx) => {
-    const team = await ctx.fixtures.team();
-    const { authorize, redeem } = await oauthConsentClient(ctx, team.id, 'wsa17-app');
-    const pair = await redeem({ request_id: await authorize(), approved: true });
-    const bearer = { Authorization: `Bearer ${pair.access_token}` };
-    const app = ctx.client.as(ctx.P.ANON);
-    const params = { accountId: team.id };
-    const unknown = { accountId: team.id, agreementId: crypto.randomUUID() };
-
-    await ctx.step("the owner's delegated kortix token reads the DPA state → 200", async () => {
-      (await app.get('/v1/accounts/:accountId/dpa', { params, headers: bearer })).status(200).body().has('$.signed', null);
-    });
-
-    await ctx.step('the same token starts signing → 403 insufficient_scope, on both route names', async () => {
-      const body = { company_name: 'Acme Synthetic Ltd', signer_name: 'Synthetic Owner' };
-      for (const path of [`/v1/accounts/${team.id}/dpa/sign`, `/v1/workspaces/${team.id}/dpa/sign`]) {
-        const r = await app.post(path, body, { headers: bearer });
-        r.status(403);
-        if (!r.text().includes('insufficient_scope')) throw new Error(`${path}: expected insufficient_scope, got ${r.text().slice(0, 200)}`);
-      }
-    });
-
-    await ctx.step('the same token downloads a signed DPA → 403, where the owner gets 404 for the same unknown id', async () => {
-      const r = await app.get('/v1/accounts/:accountId/dpa/:agreementId/document', { params: unknown, headers: bearer });
-      r.status(403);
-      if (!r.text().includes('Connected apps')) throw new Error(`expected the connected-app refusal, got ${r.text().slice(0, 200)}`);
-      (await ctx.client.as(ctx.P.OWNER).get('/v1/accounts/:accountId/dpa/:agreementId/document', { params: unknown })).status(404);
-    });
-  },
-);
-
 // ── WS-AUTH-14 — closing one workspace never ends the person's own keys ──────
 flow(
   'WS-AUTH-14',

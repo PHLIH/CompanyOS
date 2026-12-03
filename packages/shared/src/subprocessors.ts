@@ -27,7 +27,7 @@ export const SUBPROCESSOR_NOTICE_DAYS = 30;
 /** The time a merged row has to reach prod before its notice gives fewer than 30 days. */
 export const SUBPROCESSOR_RELEASE_DAYS = 7;
 
-export const SUBPROCESSORS_UPDATED = "2026-12-02";
+export const SUBPROCESSORS_UPDATED = "2026-12-03";
 
 /** The first day `row` may process customer personal data (`YYYY-MM-DD`), or null for an established row. */
 export function subprocessorEffectiveDate(row: Subprocessor): string | null {
@@ -163,6 +163,20 @@ export const SUBPROCESSORS_CORE: readonly Subprocessor[] = [
     addedOn: "2026-10-18",
   },
   {
+    name: "Theai, Inc. (Inworld AI)",
+    purpose:
+      "Speech-to-text for dictation and text-to-speech for voice, for Kortix-managed audio models",
+    location: "United States",
+    addedOn: "2026-12-03",
+  },
+  {
+    name: "Google LLC",
+    purpose:
+      "Inference for Kortix-managed AI models (Gemini), reached directly; second speech-to-text and text-to-speech service for dictation and voice",
+    location: "United States",
+    addedOn: "2026-12-03",
+  },
+  {
     name: "GitHub, Inc.",
     purpose: "Hosting of Kortix-managed project repositories",
     location: "United States",
@@ -208,11 +222,11 @@ export const SUBPROCESSORS_CORE: readonly Subprocessor[] = [
 
 export const SUBPROCESSORS_OPTIONAL: readonly Subprocessor[] = [
   {
-    name: "Documenso, Inc.",
+    name: "Mistral AI",
     purpose:
-      "Electronic signature of the DPA, when you sign it in Settings (company name, signer name and email)",
-    location: "United States",
-    addedOn: "2026-12-02",
+      "Speech-to-text for dictation, in workspaces with the EU data boundary on",
+    location: "European Union",
+    addedOn: "2026-12-03",
   },
   {
     name: "Composio",

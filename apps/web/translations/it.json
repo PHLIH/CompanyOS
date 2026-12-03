@@ -1392,6 +1392,10 @@
         "agent_authenticator": {
           "name": "Autenticatore per agenti",
           "description": "Gli agenti hanno la propria app di autenticazione: il connettore Kortix Agent Authenticator conserva chiavi a due fattori e codici di recupero, cifrati in Kortix, e fornisce all'agente un codice alla volta per accedere a qualsiasi sito che supporti un'app di autenticazione."
+        },
+        "agent_rail": {
+          "name": "Barra degli agenti",
+          "description": "Su desktop, la barra elenca il progetto e i suoi agenti principali (prima My Kortix). Un agente apre la propria barra laterale: Nuova sessione, una sezione Personalizza con le sue pagine e le sue sessioni. Il progetto apre le pagine condivise (Revisione, Tutte le sessioni, Drive, App, Obiettivi) e ogni pagina di Personalizza."
         }
       },
       "channelsSwitch": {
@@ -1986,6 +1990,26 @@
       "noMessages": "Ancora nessun messaggio",
       "newAgent": "Nuovo agente",
       "newAgentPrompt": "Voglio un nuovo agente. Chiedimi di cosa deve occuparsi e come sapremo che ha finito. Poi proponilo e, quando dico sì, aggiungilo a kortix.yaml come agente con tutte le app del workspace (connectors: all). Imposta primary: true, così compare nella barra laterale."
+    },
+    "agentRail": {
+      "navigation": "Progetto e agenti",
+      "project": "Progetto",
+      "projectHint": "{name}: pagine condivise e Personalizza",
+      "reviewCount": "Revisione, {count} in attesa",
+      "shared": "Condiviso",
+      "allSessions": "Tutte le sessioni",
+      "agentRows": {
+        "instructions": "Istruzioni",
+        "triggers": "Trigger",
+        "connectors": "Connettori",
+        "skills": "Skill",
+        "files": "File",
+        "apps": "App",
+        "subagents": "Subagenti",
+        "people": "Persone",
+        "runtime": "Modello e sandbox",
+        "advanced": "Avanzate"
+      }
     }
   },
   "dashboard": {
@@ -2974,7 +2998,7 @@
         },
         "dpa": {
           "question": "Posso firmare un accordo sul trattamento dei dati (DPA)?",
-          "answer": "Sì, con ogni piano, ed è facoltativo. Un owner o un amministratore lo firma in Impostazioni → Legale e scarica lì il PDF firmato. Se la firma non è ancora disponibile, scrivi a legal@kortix.com."
+          "answer": "Sì, con ogni piano, ed è facoltativo. Un owner o un amministratore lo apre da Impostazioni → Legale e lo firma su Documenso, che invia la copia firmata via email."
         },
         "computer": {
           "question": "Quando un computer cloud consuma crediti?",
@@ -22252,10 +22276,11 @@
   },
   "dataBoundary": {
     "label": "Confine dati UE",
-    "description": "Mantiene i dati di questo workspace nell'UE. Le funzioni che inviano dati fuori dall'UE sono disattivate.",
+    "description": "Mantiene i dati di questo workspace nell'UE. Le funzioni che inviano dati fuori dall'UE sono disattivate. I modelli restano attivi: dove vanno i loro dati dipende da come li configuri.",
     "noPermissionDescription": "Mantiene i dati di questo workspace nell'UE. Solo i proprietari e gli admin del workspace possono modificarlo.",
+    "modelsNoticeTitle": "Il confine dei dati UE è attivo",
     "enableTitle": "Attivare il confine dati UE?",
-    "enableDescription": "I modelli Kortix, gli accessi Claude e ChatGPT, i connettori Composio e Pipedream, i canali, la ricerca web e le notifiche push si disattivano per tutti in questo workspace. I modelli funzionano solo con le tue chiavi per un endpoint nell'UE.",
+    "enableDescription": "I connettori Composio e Pipedream, i canali, la ricerca web, la dettatura e le notifiche push si disattivano per tutti in questo workspace. Ogni modello e provider continua a funzionare: dove vanno i loro dati dipende da come li configuri.",
     "enableConfirm": "Attiva",
     "disableTitle": "Disattivare il confine dati UE?",
     "disableDescription": "Tutte le funzioni tornano a funzionare, e il nuovo lavoro in questo workspace può inviare dati fuori dall'UE.",
@@ -22271,7 +22296,8 @@
     "states": {
       "in_eu": "Nell'UE",
       "blocked": "Disattivato",
-      "open": "Fuori dall'UE"
+      "open": "Fuori dall'UE",
+      "depends": "Dipende dalla configurazione"
     },
     "parts": {
       "hosting": {
@@ -22291,8 +22317,13 @@
       },
       "models": {
         "name": "Modelli di IA",
-        "blocked": "Funzionano solo le tue chiavi per un endpoint nell'UE, come Amazon Bedrock in una regione UE.",
+        "depends": "Ogni modello e provider continua a funzionare. Dove vanno i dati dipende dal provider e da come lo configuri. I modelli Kortix e gli accessi Claude e ChatGPT girano negli Stati Uniti. Amazon Bedrock mantiene i dati nell'UE con una regione UE e un ID modello senza prefisso o con il prefisso eu.",
         "open": "I modelli Kortix e gli accessi Claude e ChatGPT usano fornitori negli Stati Uniti."
+      },
+      "dictation": {
+        "name": "Dettatura",
+        "blocked": "L'input vocale è disattivato: il suo servizio vocale gira negli Stati Uniti.",
+        "open": "Gira su un servizio vocale negli Stati Uniti."
       },
       "connectors": {
         "name": "Connettori Composio e Pipedream",
@@ -27168,39 +27199,11 @@
     "openSettings": "Apri le impostazioni di ChatGPT"
   },
   "accountDpa": {
-    "signedLabel": "Accordo sul trattamento dei dati",
-    "signedOldLabel": "Accordo sul trattamento dei dati, versione precedente",
-    "signedDescription": "Firmato il {date} da {name} per {company}.",
-    "awaitingLabel": "In attesa di Kortix",
-    "awaitingDescription": "{name} ha firmato il {date}. Poi firma Kortix e il PDF compare qui.",
-    "openLabel": "Firma in corso",
-    "openMineDescription": "Hai iniziato la firma il {date}.",
-    "openOtherDescription": "{name} ha iniziato la firma il {date}.",
-    "continue": "Continua la firma",
-    "download": "Scarica PDF",
-    "companyLabel": "Ragione sociale",
-    "companyDescription": "Come risulta dal registro delle imprese.",
-    "companyRequired": "Inserisci la ragione sociale.",
-    "nameLabel": "Il tuo nome completo",
-    "nameDescription": "Firmi con il tuo indirizzo email.",
-    "nameRequired": "Inserisci il tuo nome completo.",
-    "redirectNote": "Apre Documenso per la firma. Al termine torni qui.",
-    "replaceNote": "Sostituisce la richiesta di firma aperta.",
+    "rowLabel": "Accordo sul trattamento dei dati (DPA)",
+    "rowDescription": "Apre Documenso. Lì inserisci i dati dell’azienda e Documenso ti invia via email la copia firmata.",
     "sign": "Firma il DPA",
     "unavailableTitle": "La firma del DPA non è configurata qui",
-    "unavailableDescription": "Scrivi a legal@kortix.com per un DPA firmato.",
-    "loadError": "Impossibile caricare il DPA.",
-    "retry": "Riprova",
-    "errors": {
-      "dpa_unavailable": "La firma del DPA non è configurata qui.",
-      "dpa_already_signed": "Questo workspace ha già firmato il DPA attuale.",
-      "dpa_awaiting_countersignature": "Hai già firmato. Poi firma Kortix.",
-      "dpa_in_progress": "Un altro amministratore ha appena iniziato la firma.",
-      "dpa_start_limit": "Troppe richieste di firma oggi. Riprova domani.",
-      "documenso_error": "Documenso non risponde. Riprova tra un minuto.",
-      "generic": "Impossibile avviare la firma. Riprova.",
-      "download": "Impossibile scaricare il PDF. Riprova."
-    }
+    "unavailableDescription": "Scrivi a legal@kortix.com per un DPA firmato."
   },
   "contextReset": {
     "pill": "Nuovo contesto · cronologia completa conservata",

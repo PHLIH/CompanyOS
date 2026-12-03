@@ -21,7 +21,6 @@ import type { getCreditAccount } from '../repositories/credit-accounts';
 import { invalidateAccountBilling, resolveAccountBilling } from './billing-cache';
 import { resolvePlanRecord } from './plan-catalog';
 import type { ResolvedBilling } from './resolve-billing';
-import { accountDataBoundary } from '../../accounts/data-boundary-core';
 
 /** The five enterprise feature gates, projected out of a resolved plan. */
 function enterpriseGates(resolved: ResolvedBilling): TierEntitlements {
@@ -87,10 +86,6 @@ export async function accountMayUseManagedModels(
   accountId: string,
   now: number = Date.now(),
 ): Promise<boolean> {
-  // The EU data boundary refuses every Kortix-managed model, whatever the
-  // plan: callers that pick a model on the person's behalf (channels, vision,
-  // defaults) must not pick one the gateway would refuse.
-  if (await accountDataBoundary(accountId)) return false;
   // Billing off (local / self-hosted): the tier system is a no-op and every
   // account sees the full lineup — same convention as the limit resolvers.
   if (!config.KORTIX_BILLING_INTERNAL_ENABLED) return true;

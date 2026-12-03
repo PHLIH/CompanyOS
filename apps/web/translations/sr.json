@@ -1392,6 +1392,10 @@
         "agent_authenticator": {
           "name": "Autentifikator za agente",
           "description": "Agenti dobijaju sopstvenu aplikaciju za autentifikaciju: konektor Kortix Agent Authenticator čuva ključeve za dvofaktorsku prijavu i kodove za oporavak, šifrovane u Kortixu, i daje agentu po jedan kod za prijavu na svaki sajt koji podržava aplikaciju za autentifikaciju."
+        },
+        "agent_rail": {
+          "name": "Трака агената",
+          "description": "На десктопу трака приказује пројекат и његове примарне агенте (прво My Kortix). Агент отвара своју бочну траку: Нова сесија, одељак Прилагоди са његовим страницама и његове сесије. Пројекат отвара заједничке странице (Преглед, Све сесије, Drive, Апликације, Циљеви) и сваку страницу у Прилагоди."
         }
       },
       "channelsSwitch": {
@@ -1986,6 +1990,26 @@
       "noMessages": "Још нема порука",
       "newAgent": "Нови агент",
       "newAgentPrompt": "Желим новог агента. Питај ме за шта треба да буде задужен и како ћемо знати да је готов. Затим га предложи, а кад кажем да, додај га у kortix.yaml као агента са свим апликацијама радног простора (connectors: all). Подеси primary: true, да се појави у бочној траци."
+    },
+    "agentRail": {
+      "navigation": "Пројекат и агенти",
+      "project": "Пројекат",
+      "projectHint": "{name}: заједничке странице и Прилагоди",
+      "reviewCount": "Преглед, {count} чека",
+      "shared": "Заједничко",
+      "allSessions": "Све сесије",
+      "agentRows": {
+        "instructions": "Упутства",
+        "triggers": "Окидачи",
+        "connectors": "Конектори",
+        "skills": "Вештине",
+        "files": "Фајлови",
+        "apps": "Апликације",
+        "subagents": "Подагенти",
+        "people": "Људи",
+        "runtime": "Модел и сандбокс",
+        "advanced": "Напредно"
+      }
     }
   },
   "dashboard": {
@@ -2974,7 +2998,7 @@
         },
         "dpa": {
           "question": "Могу ли да потпишем уговор о обради података (DPA)?",
-          "answer": "Да, у сваком плану, и није обавезно. Власник или администратор га потписује у Подешавања → Правно и тамо преузима потписан PDF. Ако потписивање још није доступно, пишите на legal@kortix.com."
+          "answer": "Да, у сваком плану, и није обавезно. Власник или администратор га отвара у Подешавања → Правно и потписује на Documenso-у, који шаље потписану копију е-поштом."
         },
         "computer": {
           "question": "Када рачунар у облаку троши кредите?",
@@ -22252,10 +22276,11 @@
   },
   "dataBoundary": {
     "label": "Граница података ЕУ",
-    "description": "Држи податке овог workspace-а у ЕУ. Функције које шаљу податке ван ЕУ су искључене.",
+    "description": "Држи податке овог workspace-а у ЕУ. Функције које шаљу податке ван ЕУ су искључене. Модели остају укључени: где иду њихови подаци зависи од тога како их подесите.",
     "noPermissionDescription": "Држи податке овог workspace-а у ЕУ. Само власници и админи workspace-а могу то да промене.",
+    "modelsNoticeTitle": "Граница података ЕУ је укључена",
     "enableTitle": "Укључити границу података ЕУ?",
-    "enableDescription": "Kortix модели, Claude и ChatGPT пријаве, Composio и Pipedream конектори, канали, претрага веба и push обавештења се искључују за све у овом workspace-у. Модели раде само са вашим кључевима за ЕУ endpoint.",
+    "enableDescription": "Composio и Pipedream конектори, канали, претрага веба, диктирање и push обавештења се искључују за све у овом workspace-у. Сви модели и провајдери и даље раде: где иду њихови подаци зависи од тога како их подесите.",
     "enableConfirm": "Укључи",
     "disableTitle": "Искључити границу података ЕУ?",
     "disableDescription": "Све функције поново раде, а нови рад у овом workspace-у може да шаље податке ван ЕУ.",
@@ -22271,7 +22296,8 @@
     "states": {
       "in_eu": "У ЕУ",
       "blocked": "Искључено",
-      "open": "Ван ЕУ"
+      "open": "Ван ЕУ",
+      "depends": "Зависи од подешавања"
     },
     "parts": {
       "hosting": {
@@ -22291,8 +22317,13 @@
       },
       "models": {
         "name": "AI модели",
-        "blocked": "Раде само ваши кључеви за ЕУ endpoint, нпр. Amazon Bedrock у ЕУ региону.",
+        "depends": "Сви модели и провајдери и даље раде. Где иду подаци зависи од провајдера и од тога како га подесите. Kortix модели и Claude и ChatGPT пријаве раде у САД. Amazon Bedrock држи податке у ЕУ са ЕУ регионом и ID-јем модела без префикса или са префиксом eu.",
         "open": "Kortix модели и Claude и ChatGPT пријаве користе провајдере у САД."
+      },
+      "dictation": {
+        "name": "Диктирање",
+        "blocked": "Гласовни унос је искључен: његов говорни сервис ради у САД.",
+        "open": "Ради на говорном сервису у САД."
       },
       "connectors": {
         "name": "Composio и Pipedream конектори",
@@ -27168,39 +27199,11 @@
     "openSettings": "Отвори ChatGPT подешавања"
   },
   "accountDpa": {
-    "signedLabel": "Уговор о обради података",
-    "signedOldLabel": "Уговор о обради података, ранија верзија",
-    "signedDescription": "Потписао/ла {name} {date} у име {company}.",
-    "awaitingLabel": "Чека се Kortix",
-    "awaitingDescription": "{name} је потписао/ла {date}. Kortix потписује следећи, а затим је PDF овде.",
-    "openLabel": "Потписивање је у току",
-    "openMineDescription": "Започели сте потписивање {date}.",
-    "openOtherDescription": "{name} је започео/ла потписивање {date}.",
-    "continue": "Наставите потписивање",
-    "download": "Преузмите PDF",
-    "companyLabel": "Пословно име компаније",
-    "companyDescription": "Како је уписано у регистар привредних субјеката.",
-    "companyRequired": "Унесите пословно име компаније.",
-    "nameLabel": "Ваше пуно име",
-    "nameDescription": "Потписујете својом имејл адресом.",
-    "nameRequired": "Унесите своје пуно име.",
-    "redirectNote": "Отвара Documenso за потписивање. Када завршите, враћате се овде.",
-    "replaceNote": "Ово замењује отворени захтев за потпис.",
+    "rowLabel": "Уговор о обради података (DPA)",
+    "rowDescription": "Отвара Documenso. Тамо уносите податке о компанији, а Documenso вам шаље потписану копију е-поштом.",
     "sign": "Потпишите DPA",
     "unavailableTitle": "Потписивање DPA овде није подешено",
-    "unavailableDescription": "Пишите на legal@kortix.com за потписан DPA.",
-    "loadError": "DPA није могуће учитати.",
-    "retry": "Покушајте поново",
-    "errors": {
-      "dpa_unavailable": "Потписивање DPA овде није подешено.",
-      "dpa_already_signed": "Овај радни простор је већ потписао важећи DPA.",
-      "dpa_awaiting_countersignature": "Већ сте потписали. Kortix потписује следећи.",
-      "dpa_in_progress": "Други администратор је управо започео потписивање.",
-      "dpa_start_limit": "Превише захтева за потпис данас. Покушајте сутра.",
-      "documenso_error": "Documenso не одговара. Покушајте поново за минут.",
-      "generic": "Потписивање није могуће започети. Покушајте поново.",
-      "download": "PDF није могуће преузети. Покушајте поново."
-    }
+    "unavailableDescription": "Пишите на legal@kortix.com за потписан DPA."
   },
   "contextReset": {
     "pill": "Нови контекст · цела историја сачувана",

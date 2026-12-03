@@ -1,18 +1,13 @@
 /**
- * Which models an account inside the EU data boundary may use
- * (accounts/data-boundary.ts). No Kortix-managed model, no subscription login,
- * no custom provider: only the account's own Amazon Bedrock key on an `eu-*`
- * endpoint, with a bare model id (served in that region) or an `eu.`
- * inference profile (served inside EU regions). Every other provider's
- * endpoint is outside the EU or of unknown location.
+ * Which Bedrock models keep their data in the EU: the account's own Amazon
+ * Bedrock key on an `eu-*` endpoint, with a bare model id (served in that
+ * region) or an `eu.` inference profile (served inside EU regions).
  *
- * One decision for the gateway (resolve-candidates.ts) and the picker
- * (models/servable-catalog.ts), so a model the picker offers is one the
- * gateway serves.
+ * The EU data boundary (accounts/data-boundary.ts) refuses no model: every
+ * model and provider works, and where its data goes depends on its setup. A
+ * workspace with the boundary on defaults to the newest model this rule
+ * accepts (resolution/default-model.ts).
  */
-import { GatewayResolutionError } from '@kortix/llm-gateway';
-
-import { dataBoundaryRefusal, type DataBoundaryFeature } from '../accounts/data-boundary-core';
 import { BEDROCK_PROVIDER_ID } from '../secrets/llm-credential-names';
 import { resolveCatalogUpstream } from './models/provider-registry';
 import { normalizeBedrockInferenceProfileRegion } from './resolution/descriptors';
@@ -29,10 +24,6 @@ const PROFILE_PREFIX = /^(global|apac|us-gov|[a-z]{2})\./;
 // names its own regions), a path, or any other shape is refused, never read
 // as a bare id: an allow-list, so a shape AWS adds later fails closed.
 const MODEL_ID_SHAPE = /^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9_.-]*)+(:[a-z0-9]+){0,2}$/;
-
-const SUGGESTION =
-  'Use your own Amazon Bedrock key with AWS_REGION set to an EU region (for example eu-central-1), ' +
-  'and a bare or eu. model id. An account admin can change the EU data boundary in Workspace settings → Settings → Security.';
 
 export function isEuAwsRegion(region: string | null | undefined): boolean {
   return /^eu-[a-z]+-\d+$/.test((region ?? '').trim().toLowerCase());
@@ -56,18 +47,13 @@ export function isEuNativeBedrockId(modelId: string): boolean {
   return prefix === undefined || prefix === 'eu';
 }
 
-/** Whether a wire model id may serve an EU-boundary account whose Bedrock region is `bedrockRegion`. */
+/** Whether a wire model id keeps its data in the EU on a Bedrock key whose region is `bedrockRegion`. */
 export function dataBoundaryAllowsModel(wireModel: string, bedrockRegion: string | null | undefined): boolean {
   const slash = wireModel.indexOf('/');
   if (slash === -1 || wireModel.slice(0, slash) !== BEDROCK_PROVIDER_ID) return false;
   const modelId = wireModel.slice(slash + 1);
-  // Only the native Bedrock runtime transport: the gateway refuses the
-  // OpenAI-compatible Bedrock endpoints under the boundary (resolve-candidates.ts).
+  // Only the native Bedrock runtime transport: the OpenAI-compatible Bedrock
+  // endpoints are not region-pinned the same way.
   if (resolveCatalogUpstream(BEDROCK_PROVIDER_ID, modelId)?.kind !== 'bedrock') return false;
   return bedrockModelStaysInEu(modelId, bedrockRegion);
-}
-
-/** The gateway's typed refusal: 403 `data_boundary` (errors.ts resolutionErrorStatus). */
-export function dataBoundaryResolutionError(feature: DataBoundaryFeature): GatewayResolutionError {
-  return new GatewayResolutionError('data_boundary', dataBoundaryRefusal(feature).error, SUGGESTION);
 }

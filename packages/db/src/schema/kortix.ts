@@ -6773,12 +6773,10 @@ export const retentionErasures = kortixSchema.table(
 );
 
 /**
- * One Data Processing Addendum an account started to sign in Documenso
- * (`apps/api/src/legal/dpa.ts`). Optional: an account without a row never
- * signed one, and nothing in the product waits for it. The signed PDF stays
- * in Kortix's Documenso team; this row is the account's pointer to it. The
- * signer's name and email are personal data, so the row goes with the account
- * (FK cascade on the account delete).
+ * Unused since 2026-12-03: the DPA is signed through a Documenso link and the
+ * in-app signing that wrote these rows is gone. A later migration drops the
+ * table, once no deployed API version reads it. The rows held personal data
+ * (signer name and email), so they went with the account (FK cascade).
  */
 export const dpaAgreements = kortixSchema.table(
   'dpa_agreements',

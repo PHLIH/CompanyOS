@@ -1,9 +1,11 @@
 'use client';
 
 // The workspace's EU data boundary (`GET`/`PATCH /accounts/:id/data-boundary`).
-// While it is on, every feature that would send the workspace's data outside
-// the EU is refused by the API; the switch row says so in one sentence and the
-// list under it shows where each part of the data is.
+// While it is on, every Kortix feature that would send the workspace's data
+// outside the EU is refused by the API; AI models stay usable and their part
+// reads `depends` (where the data goes is the customer's setup). The switch
+// row says so in one sentence and the list under it shows where each part of
+// the data is.
 //
 // The API owns every decision: which parts exist, their state, and what must
 // go before the switch can turn on (`blockers`). The card only renders them.
@@ -14,7 +16,7 @@
 // `data_boundary_blocked`; the failure stays in the dialog and the refetch
 // shows the blockers in the list. The switch never moves optimistically.
 
-import { CheckCircleIcon, GlobeHemisphereWestIcon, ProhibitIcon, WarningCircleIcon } from '@phosphor-icons/react';
+import { CheckCircleIcon, GlobeHemisphereWestIcon, ProhibitIcon, SlidersHorizontalIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
@@ -31,11 +33,12 @@ import { Switch } from '../../primitives/switch';
 import { successToast } from '../../primitives/toast';
 import { useTranslations } from '../../i18n';
 import { cn } from '../../lib/utils';
+import { WORKSPACE_DATA_BOUNDARY_QUERY } from './data-boundary-query';
 
 export const dataBoundaryQueryKey = (accountId: string) => ['account-data-boundary', accountId] as const;
 
-/** The API lists eight parts; the skeleton keeps that shape. */
-const SKELETON_ROWS = 8;
+/** The API lists nine parts; the skeleton keeps that shape. */
+const SKELETON_ROWS = 9;
 
 const GROUP = 'divide-border border-border divide-y rounded-md border';
 const ROW = 'flex min-h-14 items-center gap-3 px-3 py-2';
@@ -45,6 +48,8 @@ const STATE_ICON = {
   in_eu: CheckCircleIcon,
   blocked: ProhibitIcon,
   open: GlobeHemisphereWestIcon,
+  // Allowed while on; where the data goes is the customer's setup (AI models).
+  depends: SlidersHorizontalIcon,
 } as const;
 
 export function DataBoundaryCard({ accountId }: { accountId: string }) {
@@ -63,6 +68,8 @@ export function DataBoundaryCard({ accountId }: { accountId: string }) {
     mutationFn: (on: boolean) => setAccountDataBoundary(accountId, on ? 'eu' : null),
     onSuccess: (res) => {
       queryClient.setQueryData(dataBoundaryQueryKey(accountId), res);
+      // The provider setup notice reads the same switch by workspace id.
+      void queryClient.invalidateQueries({ queryKey: [WORKSPACE_DATA_BOUNDARY_QUERY] });
       successToast(res.boundary ? t.raw('enabledToast') : t.raw('disabledToast'));
       setConfirmOpen(false);
     },

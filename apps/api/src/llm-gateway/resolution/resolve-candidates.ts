@@ -42,7 +42,6 @@ import {
   stripBedrockInferenceProfilePrefix,
 } from './descriptors';
 import { isAwsRegion } from './aws-region';
-import { bedrockModelStaysInEu, dataBoundaryResolutionError } from '../data-boundary';
 import { accountDataBoundary } from '../../accounts/data-boundary-core';
 
 // Bedrock is the one native-transport BYOK provider whose credential is
@@ -323,11 +322,6 @@ async function byokDescriptors(context: Context, provider: string,
   if (bedrockRegion && !isAwsRegion(bedrockRegion)) throw new GatewayResolutionError(
     'provider_not_connected', `The project's AWS_REGION secret is not an AWS region name.`,
     'Set AWS_REGION to a region such as us-east-1, or remove it to use us-east-1.');
-  // EU data boundary: only the native Bedrock runtime on an `eu-*` endpoint,
-  // with a bare or `eu.` model id. No Bedrock region means us-east-1.
-  if (principal.dataBoundary === 'eu' && (byok.kind !== 'bedrock' || !bedrockModelStaysInEu(resolvedModelId, bedrockRegion))) {
-    throw dataBoundaryResolutionError('non_eu_model');
-  }
   const baseUrl = byok.kind === 'bedrock' ? bedrockByokBaseUrl(bedrockRegion) : byok.baseUrl;
   const invokeModelId = byok.kind === 'bedrock'
     ? normalizeBedrockInferenceProfileRegion(resolvedModelId, bedrockRegion) : resolvedModelId;
@@ -471,8 +465,6 @@ async function resolveManagedCandidates(principal: AuthedPrincipal, effectiveMod
   const managed = getRuntimeManagedModel(effectiveModel)
     ?? (isManagedAudioModelId(effectiveModel) ? { id: effectiveModel } : undefined);
   if (!managed || !config.KORTIX_MANAGED_PROVIDER_ENABLED) return [];
-  // Kortix-managed models run outside the EU: never for an EU-boundary account.
-  if (principal.dataBoundary === 'eu') throw dataBoundaryResolutionError('kortix_models');
   // Restricted (restricted-models.ts): a project an operator did not turn it on
   // for is answered as for a model that does not exist, before any plan gate.
   if (isRestrictedManagedModelId(effectiveModel) && !restrictedModels.includes(effectiveModel)) {
@@ -514,26 +506,13 @@ function noManagedModelsError(model: string, tierIsPaid: boolean): GatewayResolu
  * The principal with its account's data boundary. Authentication attaches it
  * (hooks.ts withResolvedTier); a principal built anywhere else (the
  * playground, the routing preview, a key check) has none, and an unread
- * boundary must never read as "none".
+ * boundary must never read as "none". The boundary refuses no model: it goes
+ * on a Bedrock descriptor, so an `eu-*` key never falls back to a `global.`
+ * profile (dispatch.ts bedrockProfilePrefixes).
  */
 async function withDataBoundary(principal: AuthedPrincipal): Promise<AuthedPrincipal> {
   if (principal.dataBoundary !== undefined) return principal;
-  const dataBoundary = await accountDataBoundary(principal.accountId);
-  return dataBoundary ? { ...principal, dataBoundary, freeModelsOnly: true } : { ...principal, dataBoundary };
-}
-
-/**
- * EU data boundary (llm-gateway/data-boundary.ts): every source but the
- * account's own Amazon Bedrock key is refused before any key is read. The
- * Bedrock region and model id are checked with the key (`byokDescriptors`).
- */
-function refuseOutsideDataBoundary(effectiveModel: string, provider: string,
-  customProviders: readonly CustomLlmProviderDefinition[]): void {
-  if (provider === 'codex' || isClaudeAgentModelRef(effectiveModel)) throw dataBoundaryResolutionError('subscription_login');
-  if (customProviders.some((candidate) => candidate.id === provider)) throw dataBoundaryResolutionError('custom_provider');
-  if (provider === BEDROCK_PROVIDER_ID) return;
-  const managed = !provider || isKnownManagedModelId(effectiveModel) || getRuntimeManagedModel(effectiveModel) !== undefined;
-  throw dataBoundaryResolutionError(managed ? 'kortix_models' : 'non_eu_model');
+  return { ...principal, dataBoundary: await accountDataBoundary(principal.accountId) };
 }
 
 /**
@@ -568,7 +547,6 @@ export async function resolveCandidates(
     );
   }
   const provider = effectiveModel.includes('/') ? effectiveModel.split('/')[0] : '';
-  if (principal.dataBoundary === 'eu') refuseOutsideDataBoundary(effectiveModel, provider, resolution?.customProviders ?? []);
   const context = { principal, effectiveModel, personalUserId, options };
   if (provider === 'codex') {
     if (isRefusedCodexModelId(effectiveModel.slice('codex/'.length))) {

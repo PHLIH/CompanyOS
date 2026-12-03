@@ -65,7 +65,7 @@ import { listResolvedProjectSecrets, parseSessionSecretsAllowlist, secretKeyColl
 import { withProjectGitAuth } from './git';
 import { repositoryGeneration } from './repository-generation';
 import { euBoundarySessionProvider, resolveSessionProvider, sessionProviderIsLocked } from './provider-precedence';
-import { accountDataBoundary, DataBoundaryError, dataBoundaryRefusal, type DataBoundary } from '../../accounts/data-boundary';
+import { accountDataBoundary, DataBoundaryError, dataBoundaryRefusal } from '../../accounts/data-boundary';
 import {
   DEPRECATED_PROVIDER_CODE,
   DEPRECATED_PROVIDER_ERROR,
@@ -893,23 +893,8 @@ function parentTurnModel(runtimeContext: unknown): string | null {
  * Resolve and validate the session model, and the provider key selection a
  * pooled-key model needs. Runs before the billing hold.
  */
-/**
- * The session-create refusal when no model can run the session. Under the EU
- * data boundary no Kortix model runs on any plan, so the refusal names the
- * boundary and offers no plan upgrade.
- */
-export function noModelAvailableBody(
-  freeModelsOnly: boolean,
-  dataBoundary: DataBoundary | null = null,
-): { error: string; code: 'no_model_available'; plan_upgrade: boolean } {
-  if (dataBoundary) {
-    return {
-      error:
-        'No model: the EU data boundary refuses Kortix models. Add your own Amazon Bedrock key for an EU region (eu-*) in Models.',
-      code: 'no_model_available',
-      plan_upgrade: false,
-    };
-  }
+/** The session-create refusal when no model can run the session. */
+export function noModelAvailableBody(freeModelsOnly: boolean): { error: string; code: 'no_model_available'; plan_upgrade: boolean } {
   return {
     error: freeModelsOnly
       ? 'No model: upgrade to the Credits plan or add your own provider key.'
@@ -1087,7 +1072,7 @@ async function resolveSessionModel(params: {
           // boots ("pi harness has no model", harness/pi/model.ts). Refuse
           // before a sandbox, a billing hold or a row exists. A non-empty
           // catalog is fine: pi selects its first model.
-          return { error: { status: 409, body: noModelAvailableBody(freeModelsOnly, await accountDataBoundary(accountId)) } };
+          return { error: { status: 409, body: noModelAvailableBody(freeModelsOnly) } };
         }
       }
     } catch (error) {
