@@ -1241,18 +1241,6 @@
   },
   {
     "method": "DELETE",
-    "path": "/v1/workspaces/:workspaceId/relations",
-    "typed": true,
-    "operation_id": "relations.revoke",
-    "action": "project.read",
-    "exposure": "agent",
-    "summary": "Revoke a relation",
-    "tags": [
-      "workspaces"
-    ]
-  },
-  {
-    "method": "DELETE",
     "path": "/v1/workspaces/:workspaceId/resource-grants/:grantId",
     "typed": true,
     "operation_id": "resource_grants.delete",
@@ -11881,6 +11869,18 @@
     "action": "project.read",
     "exposure": "agent",
     "summary": "Explain an access decision",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/workspaces/:workspaceId/relations/revoke",
+    "typed": true,
+    "operation_id": "relations.revoke",
+    "action": "project.read",
+    "exposure": "agent",
+    "summary": "Revoke a relation",
     "tags": [
       "workspaces"
     ]

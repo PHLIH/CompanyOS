@@ -4349,11 +4349,6 @@
       "aliasOf": "/v1/workspaces/:workspaceId/reactions"
     },
     {
-      "method": "DELETE",
-      "path": "/v1/projects/:workspaceId/relations",
-      "aliasOf": "/v1/workspaces/:workspaceId/relations"
-    },
-    {
       "method": "GET",
       "path": "/v1/projects/:workspaceId/relations",
       "aliasOf": "/v1/workspaces/:workspaceId/relations"
@@ -4367,6 +4362,11 @@
       "method": "POST",
       "path": "/v1/projects/:workspaceId/relations/explain",
       "aliasOf": "/v1/workspaces/:workspaceId/relations/explain"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/relations/revoke",
+      "aliasOf": "/v1/workspaces/:workspaceId/relations/revoke"
     },
     {
       "method": "GET",
@@ -7678,10 +7678,6 @@
       "path": "/v1/workspaces/:workspaceId/reactions"
     },
     {
-      "method": "DELETE",
-      "path": "/v1/workspaces/:workspaceId/relations"
-    },
-    {
       "method": "GET",
       "path": "/v1/workspaces/:workspaceId/relations"
     },
@@ -7692,6 +7688,10 @@
     {
       "method": "POST",
       "path": "/v1/workspaces/:workspaceId/relations/explain"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/relations/revoke"
     },
     {
       "method": "GET",

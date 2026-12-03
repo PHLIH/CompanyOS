@@ -11,6 +11,7 @@ export * from './skills';
 export * from './github';
 export * from './git-backend';
 export * from './access';
+export * from './relations';
 export * from './asks';
 export * from './reactions';
 export * from './secrets';

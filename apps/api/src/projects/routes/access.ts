@@ -2,10 +2,10 @@
  * The access API: who has which relation on which resource of a workspace,
  * for people and agents alike (.agents/skills/learnings/work/access-control/).
  *
-ZZ, by resource or by subject
- *   POST   /{workspaceId}/access            grant one relation
- *   DELETE /{workspaceId}/access            revoke one relation
- *   POST   /{workspaceId}/access/explain    why a subject has or lacks a permission
+ *   GET    /{workspaceId}/relations            the relations, by resource or by subject
+ *   POST   /{workspaceId}/relations            grant one relation
+ *   POST   /{workspaceId}/relations/revoke     revoke one relation
+ *   POST   /{workspaceId}/relations/explain    why a subject has or lacks a permission
  */
 import { createRoute, z } from '@hono/zod-openapi';
 import { PROJECT_ACTIONS } from '../../iam';
@@ -126,8 +126,8 @@ export function registerAccessRoutes(): void {
 
   projectsApp.openapi(
     createRoute({
-      method: 'delete',
-      path: '/{workspaceId}/relations',
+      method: 'post',
+      path: '/{workspaceId}/relations/revoke',
       operationId: 'relations.revoke',
       'x-kortix-action': PROJECT_ACTIONS.PROJECT_READ,
       'x-kortix-exposure': 'agent',

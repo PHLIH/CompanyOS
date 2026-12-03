@@ -847,7 +847,7 @@ One table per domain. The route column shows the method and route template. `any
 | `project.relation.explain` | Explained an access decision | `POST /v1/workspaces/:workspaceId/relations/explain` (also `POST /v1/projects/:workspaceId/relations/explain`) |
 | `project.relation.grant` | Granted access to a resource | `POST /v1/workspaces/:workspaceId/relations` (also `POST /v1/projects/:workspaceId/relations`) |
 | `project.relation.list` | Viewed who has access | `GET /v1/workspaces/:workspaceId/relations` (also `GET /v1/projects/:workspaceId/relations`) |
-| `project.relation.revoke` | Revoked access to a resource | `DELETE /v1/workspaces/:workspaceId/relations` (also `DELETE /v1/projects/:workspaceId/relations`) |
+| `project.relation.revoke` | Revoked access to a resource | `POST /v1/workspaces/:workspaceId/relations/revoke` (also `POST /v1/projects/:workspaceId/relations/revoke`) |
 | `project.reminder.list` | Listed project loops | `GET /v1/workspaces/:workspaceId/reminders` (also `GET /v1/projects/:workspaceId/reminders`) |
 | `project.repository.create` | Created project with new GitHub repository | `POST /v1/workspaces/create-repo` (also `POST /v1/projects/create-repo`) |
 | `project.repository.link` | Linked repository as project | `POST /v1/workspaces/link-repository` (also `POST /v1/projects/link-repository`) |

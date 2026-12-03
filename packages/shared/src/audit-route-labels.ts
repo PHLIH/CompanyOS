@@ -786,7 +786,7 @@ export const AUDIT_ROUTE_LABELS: Readonly<Record<string, AuditRouteLabel | strin
   'DELETE /v1/projects/:workspaceId/resource-grants/:grantId': { action: 'project.resource_grant.revoke', title: 'Revoked resource access' },
   'GET /v1/projects/:workspaceId/relations': { action: 'project.relation.list', title: 'Viewed who has access' },
   'POST /v1/projects/:workspaceId/relations': { action: 'project.relation.grant', title: 'Granted access to a resource' },
-  'DELETE /v1/projects/:workspaceId/relations': { action: 'project.relation.revoke', title: 'Revoked access to a resource' },
+  'POST /v1/projects/:workspaceId/relations/revoke': { action: 'project.relation.revoke', title: 'Revoked access to a resource' },
   'POST /v1/projects/:workspaceId/relations/explain': { action: 'project.relation.explain', title: 'Explained an access decision' },
   'POST /v1/projects/:workspaceId/review/bulk': { action: 'review.item.bulk_resolve', title: 'Resolved review items in bulk' },
   'GET /v1/projects/:workspaceId/review/items': { action: 'review.item.list', title: 'Listed review items' },

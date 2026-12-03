@@ -125,8 +125,8 @@ test('an invalid relation → 400 access_invalid', async () => {
 });
 
 test('revoke → revoked; worker editing sales asks again; a second revoke finds nothing', async () => {
-  const res = await call(tokens.owner!, 'DELETE', '/relations', editorOfSales);
+  const res = await call(tokens.owner!, 'POST', '/relations/revoke', editorOfSales);
   expect(res.body).toEqual({ revoked: true });
   expect((await editSales(tokens.workerByOwner!)).status).toBe(202);
-  expect((await call(tokens.owner!, 'DELETE', '/relations', editorOfSales)).body).toEqual({ revoked: false });
+  expect((await call(tokens.owner!, 'POST', '/relations/revoke', editorOfSales)).body).toEqual({ revoked: false });
 });
