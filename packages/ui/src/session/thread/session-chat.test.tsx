@@ -1053,3 +1053,44 @@ test('a late model save preserves a newer composer send failure', async () => {
     persistedOutcome = {};
   }
 });
+
+test.each([
+  ['working', true, { placement: 'composer', delivery: 'steer' }],
+  ['idle', false, { placement: 'transcript' }],
+] as const)('a send from outside the composer while the session is %s posts what the composer posts', async (_label, working, expected) => {
+  const { Window } = await import('happy-dom');
+  const browser = new Window();
+  Object.defineProperty(globalThis, 'window', { value: browser, configurable: true });
+  Object.defineProperty(globalThis, 'document', { value: browser.document, configurable: true });
+  for (const name of ['Element', 'HTMLElement', 'Node', 'ShadowRoot']) {
+    Object.defineProperty(globalThis, name, { value: Reflect.get(browser, name), configurable: true });
+  }
+  const { act, create } = await import('react-test-renderer');
+  const { useChatSendStore } = await import('../../internal/stores/chat-send-store');
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const originalFetch = globalThis.fetch;
+  configureKortix({ backendUrl: 'http://synthetic.local/v1', getToken: async () => 'synthetic-token' });
+  globalThis.fetch = Object.assign(async () => Response.json({ turns: {}, models: [], providers: [], sessions: [], prompts: [], accountDefault: null, projectDefault: null, platformDefault: 'kortix/model-a', agentDefaults: {}, freeTier: false }), { preconnect: originalFetch.preconnect });
+  const posted: CreateSessionPromptInput[] = [];
+  enqueuePrompt = async (input) => {
+    posted.push(input);
+    return { prompt_id: 'synthetic-prompt', client_message_id: input.clientMessageId, state: 'queued' };
+  };
+  busy = working;
+  const client = new QueryClient();
+  const tree = <QueryClientProvider client={client}><IntlTestProvider locale="en" messages={enMessages} onError={() => {}}><TestUiHost params={ROUTE} viewerId="viewer-1"><KortixWorkspaceProvider projectId="project-fixture"><SidebarProvider><SessionChat sessionId="ses_runtime_fixture" projectId="project-fixture" projectSessionId="project-session-fixture" /></SidebarProvider></KortixWorkspaceProvider></TestUiHost></IntlTestProvider></QueryClientProvider>;
+  let mounted: ReturnType<typeof create> | undefined;
+  try {
+    await act(async () => { mounted = create(tree); });
+    await act(async () => {
+      await useChatSendStore.getState().sendToSession('ses_runtime_fixture', 'synthetic side-panel ask');
+    });
+    expect(posted.map((input) => ({ placement: input.placement, ...(input.delivery ? { delivery: input.delivery } : {}) }))).toEqual([expected]);
+  } finally {
+    await act(async () => mounted?.unmount());
+    enqueuePrompt = async () => undefined;
+    busy = false;
+    client.clear();
+    globalThis.fetch = originalFetch;
+  }
+});
