@@ -1,0 +1,159 @@
+/**
+ * The access model: who (a person, a group's members, an agent) has which
+ * relation on which resource, and which relations imply which permissions.
+ *
+ * Shaped like an OpenFGA authorization model, so that an OpenFGA server could
+ * replace the in-house store mechanically: every relation is a rewrite of
+ * direct tuples (`direct`), another relation on the same object (`computed`),
+ * a relation on a parent object (`fromParent`), or a union of those.
+ *
+ * The design and its reasons: .agents/skills/learnings/work/access-control/.
+ */
+
+/** A subject that may appear in a tuple: `user:<id>`, `agent:<id>`, or a userset such as `group:<id>#member`. */
+export type SubjectType = string;
+
+export type Rewrite =
+  | { kind: 'direct'; types: readonly SubjectType[] }
+  | { kind: 'computed'; relation: string }
+  | { kind: 'fromParent'; tupleset: string; relation: string }
+  | { kind: 'union'; children: readonly Rewrite[] };
+
+export type TypeDefinition = Readonly<Record<string, Rewrite>>;
+export type Model = Readonly<Record<string, TypeDefinition>>;
+
+/** Direct tuples whose subject is one of `types` (`'user'`, `'group#member'`, `'workspace#member'` …). */
+export const direct = (...types: SubjectType[]): Rewrite => ({ kind: 'direct', types });
+/** Every subject of `relation` on the same object. */
+export const computed = (relation: string): Rewrite => ({ kind: 'computed', relation });
+/** Every subject of `relation` on the objects this object's `tupleset` relation names (its parents). */
+export const fromParent = (tupleset: string, relation: string): Rewrite => ({ kind: 'fromParent', tupleset, relation });
+export const union = (...children: Rewrite[]): Rewrite => ({ kind: 'union', children });
+
+const PEOPLE = ['user', 'group#member'] as const;
+const SUBJECTS = [...PEOPLE, 'agent'] as const;
+const EVERYONE = [...SUBJECTS, 'workspace#member'] as const;
+
+/** A resource that belongs to one workspace, with an owner, editors and users. */
+function ownedResource(extra: Record<string, Rewrite> = {}): TypeDefinition {
+  return {
+    workspace: direct('workspace'),
+    owner: direct('user', 'agent'),
+    editor: union(direct(...SUBJECTS), computed('owner')),
+    user: union(direct(...EVERYONE), computed('editor')),
+    can_use: computed('user'),
+    can_edit: computed('editor'),
+    can_manage: union(computed('owner'), fromParent('workspace', 'admin')),
+    ...extra,
+  };
+}
+
+export const MODEL: Model = {
+  user: {},
+  group: {
+    member: direct('user', 'group#member'),
+  },
+  account: {
+    owner: direct('user'),
+    admin: union(direct(...PEOPLE), computed('owner')),
+    member: union(direct(...PEOPLE), computed('admin')),
+  },
+  workspace: {
+    account: direct('account'),
+    admin: union(direct(...SUBJECTS), fromParent('account', 'admin')),
+    member: union(direct(...PEOPLE), computed('admin')),
+    // The highest write: a push straight to the default branch rewrites every resource at once.
+    git_admin: union(direct(...SUBJECTS), computed('admin')),
+    // "All of a kind": a grant on every resource of a type in the workspace.
+    agent_editor: union(direct(...EVERYONE), computed('admin')),
+    agent_user: union(direct(...EVERYONE), computed('agent_editor')),
+    skill_editor: union(direct(...EVERYONE), computed('admin')),
+    skill_user: union(direct(...EVERYONE), computed('skill_editor')),
+    secret_user: union(direct(...SUBJECTS), computed('admin')),
+    connection_user: union(direct(...EVERYONE), computed('admin')),
+    creator: union(direct(...EVERYONE), computed('admin')),
+    can_view: computed('member'),
+    can_administer: computed('admin'),
+    can_create: computed('creator'),
+    can_push_default_branch: computed('git_admin'),
+  },
+  agent: {
+    workspace: direct('workspace'),
+    // Written for every agent: an agent edits itself.
+    self: direct('agent'),
+    owner: direct('user'),
+    editor: union(direct(...SUBJECTS), computed('owner'), computed('self'), fromParent('workspace', 'agent_editor')),
+    user: union(direct(...EVERYONE), computed('editor'), fromParent('workspace', 'agent_user')),
+    can_use: computed('user'),
+    can_edit: computed('editor'),
+    can_manage: union(computed('owner'), fromParent('workspace', 'admin')),
+  },
+  skill: ownedResource({
+    editor: union(direct(...SUBJECTS), computed('owner'), fromParent('workspace', 'skill_editor')),
+    user: union(direct(...EVERYONE), computed('editor'), fromParent('workspace', 'skill_user')),
+  }),
+  trigger: {
+    agent: direct('agent'),
+    owner: direct('user', 'agent'),
+    editor: union(direct(...SUBJECTS), computed('owner'), fromParent('agent', 'editor')),
+    reader: union(direct(...EVERYONE), computed('editor')),
+    can_fire: union(computed('editor'), fromParent('agent', 'user')),
+    can_edit: computed('editor'),
+    can_read_runs: computed('reader'),
+    can_manage: union(computed('owner'), fromParent('agent', 'can_manage')),
+  },
+  secret: {
+    workspace: direct('workspace'),
+    owner: direct('user'),
+    user: union(direct(...SUBJECTS), computed('owner'), fromParent('workspace', 'secret_user')),
+    can_use: computed('user'),
+    can_edit: union(computed('owner'), fromParent('workspace', 'admin')),
+    can_manage: union(computed('owner'), fromParent('workspace', 'admin')),
+  },
+  connection: {
+    workspace: direct('workspace'),
+    owner: direct('user'),
+    user: union(direct(...EVERYONE), computed('owner'), fromParent('workspace', 'connection_user')),
+    can_use: computed('user'),
+    can_manage: union(computed('owner'), fromParent('workspace', 'admin')),
+  },
+  folder: {
+    parent: direct('folder', 'workspace'),
+    owner: direct('user', 'agent'),
+    editor: union(direct(...SUBJECTS), computed('owner'), fromParent('parent', 'editor'), fromParent('parent', 'admin')),
+    viewer: union(direct(...EVERYONE), computed('editor'), fromParent('parent', 'viewer')),
+    can_view: computed('viewer'),
+    can_edit: computed('editor'),
+    can_manage: union(computed('owner'), fromParent('parent', 'admin')),
+  },
+  channel: {
+    workspace: direct('workspace'),
+    member: direct(...SUBJECTS),
+    manager: union(direct('user'), fromParent('workspace', 'admin')),
+    // A public channel carries a `viewer@workspace#member` tuple.
+    viewer: union(direct('workspace#member'), computed('member')),
+    can_view: computed('viewer'),
+    can_post: computed('member'),
+    can_manage: computed('manager'),
+  },
+  app: ownedResource(),
+  artifact: {
+    workspace: direct('workspace'),
+    owner: direct('user', 'agent'),
+    viewer: union(direct(...EVERYONE), computed('owner')),
+    can_view: computed('viewer'),
+    can_manage: union(computed('owner'), fromParent('workspace', 'admin')),
+  },
+  bot: {
+    workspace: direct('workspace'),
+    owner: direct('user'),
+    user: union(direct(...PEOPLE, 'workspace#member'), computed('owner')),
+    can_use: computed('user'),
+    can_edit: union(computed('owner'), fromParent('workspace', 'admin')),
+  },
+};
+
+/** The relation names of `type` that are permissions (`can_*`). */
+export function permissionsOf(model: Model, type: string): string[] {
+  return Object.keys(model[type] ?? {}).filter((relation) => relation.startsWith('can_'));
+}

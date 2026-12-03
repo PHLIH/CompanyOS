@@ -1,0 +1,133 @@
+import type { Model, Rewrite } from './model';
+
+/** A resource: `agent:<workspace>/<name>`, `workspace:<id>` … */
+export interface ObjectRef {
+  type: string;
+  id: string;
+}
+
+/** A subject: `user:<id>`, `agent:<id>`, or a userset such as `group:<id>#member`. */
+export interface SubjectRef {
+  type: string;
+  id: string;
+  relation?: string;
+}
+
+/** `object#relation@subject`. */
+export interface Tuple {
+  object: ObjectRef;
+  relation: string;
+  subject: SubjectRef;
+}
+
+/** Where tuples come from: the database in the API, an array in tests. */
+export interface TupleStore {
+  /** The subjects of the direct tuples `object#relation@…`. */
+  read(object: ObjectRef, relation: string): Promise<readonly SubjectRef[]>;
+}
+
+export interface CheckResult {
+  allowed: boolean;
+  /** The tuples that grant it, outermost first; empty when not allowed. */
+  path: Tuple[];
+}
+
+/** Relation hops a check follows before it gives up (a deny). */
+export const MAX_DEPTH = 12;
+
+const DENIED: CheckResult = { allowed: false, path: [] };
+
+export const formatObject = (o: ObjectRef) => `${o.type}:${o.id}`;
+export const formatSubject = (s: SubjectRef) => `${s.type}:${s.id}${s.relation ? `#${s.relation}` : ''}`;
+export const formatTuple = (t: Tuple) => `${formatObject(t.object)}#${t.relation}@${formatSubject(t.subject)}`;
+
+const sameSubject = (a: SubjectRef, b: SubjectRef) => a.type === b.type && a.id === b.id && (a.relation ?? '') === (b.relation ?? '');
+
+/**
+ * Does `subject` have `relation` on `object`? Zanzibar's check: follow the
+ * relation's rewrite through direct tuples, usersets, computed relations and
+ * parents. Each (object, relation) is evaluated once per call; a cycle or a
+ * chain deeper than `MAX_DEPTH` denies.
+ */
+export async function check(
+  model: Model,
+  store: TupleStore,
+  query: { object: ObjectRef; relation: string; subject: SubjectRef },
+): Promise<CheckResult> {
+  const memo = new Map<string, Promise<CheckResult>>();
+  const subject = query.subject;
+
+  const relationOf = (object: ObjectRef, relation: string, depth: number, visiting: ReadonlySet<string>): Promise<CheckResult> => {
+    const definition = model[object.type]?.[relation];
+    if (!definition || depth > MAX_DEPTH) return Promise.resolve(DENIED);
+    const key = `${formatObject(object)}#${relation}`;
+    if (visiting.has(key)) return Promise.resolve(DENIED);
+    const cached = memo.get(key);
+    if (cached) return cached;
+    const next = new Set(visiting).add(key);
+    const result = rewrite(object, relation, definition, depth, next);
+    memo.set(key, result);
+    return result;
+  };
+
+  const rewrite = async (object: ObjectRef, relation: string, r: Rewrite, depth: number, visiting: ReadonlySet<string>): Promise<CheckResult> => {
+    switch (r.kind) {
+      case 'direct': {
+        for (const s of await store.read(object, relation)) {
+          // A tuple whose subject type the model does not allow here grants nothing.
+          if (!r.types.includes(s.relation ? `${s.type}#${s.relation}` : s.type)) continue;
+          const tuple: Tuple = { object, relation, subject: s };
+          if (sameSubject(s, subject)) return { allowed: true, path: [tuple] };
+          if (s.relation) {
+            const via = await relationOf({ type: s.type, id: s.id }, s.relation, depth + 1, visiting);
+            if (via.allowed) return { allowed: true, path: [tuple, ...via.path] };
+          }
+        }
+        return DENIED;
+      }
+      case 'computed':
+        return relationOf(object, r.relation, depth + 1, visiting);
+      case 'fromParent': {
+        for (const parent of await store.read(object, r.tupleset)) {
+          if (parent.relation) continue;
+          const via = await relationOf({ type: parent.type, id: parent.id }, r.relation, depth + 1, visiting);
+          if (via.allowed) return { allowed: true, path: [{ object, relation: r.tupleset, subject: parent }, ...via.path] };
+        }
+        return DENIED;
+      }
+      case 'union': {
+        for (const child of r.children) {
+          const result = await rewrite(object, relation, child, depth, visiting);
+          if (result.allowed) return result;
+        }
+        return DENIED;
+      }
+    }
+  };
+
+  return relationOf(query.object, query.relation, 0, new Set());
+}
+
+/** A store over a fixed list of tuples (tests, and per-request synthesized tuples). */
+export function memoryStore(tuples: readonly Tuple[]): TupleStore {
+  const index = new Map<string, SubjectRef[]>();
+  for (const t of tuples) {
+    const key = `${formatObject(t.object)}#${t.relation}`;
+    const list = index.get(key) ?? [];
+    list.push(t.subject);
+    index.set(key, list);
+  }
+  return { read: async (object, relation) => index.get(`${formatObject(object)}#${relation}`) ?? [] };
+}
+
+/** Parse `type:id#relation@type:id[#relation]`, the notation of tests and `explain`. */
+export function parseTuple(text: string): Tuple {
+  const match = /^([a-z_]+):([^#@]+)#([a-z_]+)@([a-z_]+):([^#@]+)(?:#([a-z_]+))?$/.exec(text.trim());
+  if (!match) throw new Error(`Not a tuple: ${text}`);
+  const [, objectType, objectId, relation, subjectType, subjectId, subjectRelation] = match;
+  return {
+    object: { type: objectType!, id: objectId! },
+    relation: relation!,
+    subject: { type: subjectType!, id: subjectId!, ...(subjectRelation ? { relation: subjectRelation } : {}) },
+  };
+}
