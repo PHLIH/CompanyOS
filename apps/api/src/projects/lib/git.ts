@@ -897,12 +897,12 @@ export async function resolveProjectGitAuth(project: ProjectRow): Promise<Projec
   if (connection?.authMethod === 'oauth') {
     const metadata = normalizeJsonObject(connection.metadata);
     const { hosting_connection_id: connectionId, hosting_project_id: projectId, hosting_account_id: accountId } = metadata;
-    if (typeof connectionId !== 'string' || typeof projectId !== 'string' || accountId !== project.accountId ||
+    if (typeof connectionId !== 'string' || typeof projectId !== 'string' || typeof accountId !== 'string' ||
         !['github', 'gitlab', 'bitbucket'].includes(remote.provider)) return { authSource: 'none', reason: 'no_credential' };
     const { resolveGitHostingCredential, gitHostingProviders } = await import('../git-hosting');
     const provider = gitHostingProviders.find(value => value === remote.provider);
     if (!provider) return { authSource: 'none', reason: 'no_credential' };
-    const token = await resolveGitHostingCredential({ projectId, accountId: project.accountId, provider, connectionId });
+    const token = await resolveGitHostingCredential({ projectId, accountId, provider, connectionId });
     return { auth: { token, source: 'project_credential' }, authSource: 'project_credential' };
   }
 
