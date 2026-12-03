@@ -313,9 +313,9 @@ export function ConnectorTools({
   const groups = useMemo<Array<{ key: string; label: string; actions: ConnectorAction[] }>>(
     () =>
       isKortix
-        ? groupByKortixTopic(matches).map((group) => ({ ...group, label: tTopics(group.key) }))
+        ? groupByKortixTopic(matches).map((group) => ({ ...group, label: tTopics(group.key), actions: sortedByRiskThenTitle(group.actions, summaries) }))
         : groupToolsByRisk(matches, tI18nComplete, appNames),
-    [isKortix, matches, tTopics, tI18nComplete, appNames],
+    [isKortix, matches, tTopics, tI18nComplete, appNames, summaries],
   );
   // Topics start folded; a search or a filter opens what it found.
   const openByDefault = !isKortix || query.trim() !== '' || filter !== 'all';
@@ -790,5 +790,15 @@ export function ConnectorTools({
       </>
       )}
     </div>
+  );
+}
+
+const RISK_ORDER: Record<string, number> = { read: 0, write: 1, destructive: 2 };
+
+/** A topic reads top to bottom: reads, then writes, then deletes; each by its name. */
+function sortedByRiskThenTitle(actions: ConnectorAction[], summaries: ReadonlyMap<string, string | null> | null): ConnectorAction[] {
+  const title = (action: ConnectorAction) => summaries?.get(action.path) ?? action.name ?? action.path;
+  return [...actions].sort(
+    (a, b) => (RISK_ORDER[a.risk] ?? 1) - (RISK_ORDER[b.risk] ?? 1) || title(a).localeCompare(title(b)),
   );
 }
