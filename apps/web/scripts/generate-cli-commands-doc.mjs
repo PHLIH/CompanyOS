@@ -28,6 +28,7 @@ const COMMANDS = {
   logout: ['Sign out of the active host. Same as `kortix hosts logout`.', '[Hosts](#hosts)'],
   whoami: ['The host, the signed-in user and the active account.', '[Check who you are](#check-who-you-are)'],
   token: ['The token context: project, session, agent and grants.', '[Check who you are](#check-who-you-are)'],
+  ops: ['Find any Kortix API operation by words, read its parameters with `describe <id>`, and run it as `kortix <id>`.', '[REST API](#rest-api)'],
   'self-host': ['Set up, start, update and stop your own Kortix instance from Docker images.', '[Self-hosting](/docs/developers#self-hosting)'],
   members: ['Invite and remove people, and change their roles.', '[Teams](/docs/guide#teams)'],
   groups: ['Groups of people that share a role.', '[Teams](/docs/guide#teams)'],
