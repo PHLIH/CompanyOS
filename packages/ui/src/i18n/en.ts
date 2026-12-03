@@ -1766,7 +1766,7 @@ const catalog = {
         "title": "Agents",
         "description": "Other agents this one can hand work to, with the agent tool.",
         "all": "Every subagent in this workspace, including ones added later.",
-        "empty": "No other agent in this project yet."
+        "empty": "No other agent in this workspace yet."
       },
       "commands": {
         "title": "Commands",

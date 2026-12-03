@@ -195,9 +195,13 @@ export const WORKSPACE_KEY_CLASSES = {
     'chat_turn_streams',
     'chrome_attachments',
     'chrome_grants',
+    // A config volume's compiled config per version (Config Volume Plan P3.3, 2026-12-02).
+    'config_compiled',
     'config_release_failures',
     'config_release_heads',
     'config_releases',
+    // The paths each config volume version changed, with author and message (P3.3, 2026-12-02).
+    'config_version_paths',
     // A workspace's config volume (Config Volume Plan P3.1, 2026-12-02).
     'config_volumes',
     'connector_project_policies',

@@ -185,6 +185,8 @@ export {
   platinumVolumeDeletions,
   // The config volume of a workspace (Config Volume Plan)
   configVolumes,
+  configCompiled,
+  configVersionPaths,
   driveMountRevocations,
   driveConflicts,
   driveIndexEntries,
