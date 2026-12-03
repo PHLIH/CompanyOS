@@ -62,6 +62,7 @@ import {
   type ConfigWriter,
 } from './types';
 import { NO_VOLUME_HEAD, type NoVolumeHead, VOLUME_VERSION_ID, volumeConfigReader } from './volume';
+import { readConfigHead } from '../config-volume/index';
 
 export type { ConfigStoreProject } from './git';
 export {
@@ -186,12 +187,12 @@ export function configSourceFor(project: ConfigStoreProject): ConfigSource {
 /**
  * The config volume head that serves `project` (the rule of a read with no
  * `at` above), or null when git serves it. No git call: the flag, then, flag
- * on, the `config_volumes` row (one query).
+ * on, the `config_volumes` row (one query, `readConfigHead`).
  */
 async function servedVolumeHead(project: ConfigStoreProject): Promise<string | null> {
   if (!(await configVolumeFlag(project))) return null;
-  const head = await volumeConfigReader({ projectId: project.projectId, manifestPath: project.manifestPath ?? null }).head();
-  if (head !== NO_VOLUME_HEAD) return head;
+  const head = await readConfigHead(project.projectId);
+  if (head) return head;
   warnNoVolumeHead(project.projectId);
   return null;
 }
