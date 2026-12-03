@@ -17,6 +17,7 @@ import {
   splitManifestByOrigin,
   usableManifest,
   validateManifest,
+  type ResolvedManifest,
 } from '@kortix/manifest-schema';
 import { isDeepStrictEqual } from 'node:util';
 import { stringify as stringifyYaml } from 'yaml';
@@ -92,14 +93,9 @@ async function readLastGoodManifest(
   if (!read) return null;
   let manifest: ParsedManifest;
   try {
-    manifest = parseManifestString(read.content, read.path, read.sha, found.candidatePaths, read.commit);
+    manifest = parsedManifestFromFile(read, found.candidatePaths);
   } catch {
     return null;
-  }
-  if (read.imports) manifest.imports = read.imports;
-  if (read.legacy) {
-    manifest.legacy = read.legacy;
-    manifest.source = null;
   }
   const fallback: ManifestFallback = { error: error.message, brokenCommit, commit };
   if (error.line !== undefined) fallback.line = error.line;
@@ -154,9 +150,8 @@ export async function readManifest(
     return null;
   }
   if (!found) return null;
-  let manifest: ParsedManifest;
   try {
-    manifest = parseManifestString(found.content, found.path, found.sha, found.candidatePaths, found.commit);
+    return parsedManifestFromFile(found);
   } catch (err) {
     // Not YAML: the project runs the last commit's file that is, so nothing
     // stops. With no such commit the error propagates: repair mode
@@ -166,10 +161,32 @@ export async function readManifest(
     if (!lastGood) throw err;
     return lastGood;
   }
+}
+
+/** A manifest file as both config stores read it: `readManifestFromRepo` on git, the compiled config on a config volume. */
+export interface ManifestFileRead {
+  path: string;
+  content: string;
+  sha: string;
+  candidatePaths: string[];
+  commit: string | null;
+  imports?: ResolvedManifest;
+  legacy?: NonNullable<ParsedManifest['legacy']>;
+}
+
+/**
+ * The parsed manifest of one manifest file read: the one step both config
+ * stores share (`readManifest` here, the volume `ConfigSource`). Parses
+ * `content`, keeps the merged `imports:` document, and marks a legacy file
+ * (`source` null: never splice an edit into the legacy text).
+ * `candidatePaths` defaults to the read's own. Throws `ManifestSyntaxError`
+ * for a `content` that does not parse.
+ */
+export function parsedManifestFromFile(found: ManifestFileRead, candidatePaths: string[] = found.candidatePaths): ParsedManifest {
+  const manifest = parseManifestString(found.content, found.path, found.sha, candidatePaths, found.commit);
   if (found.imports) manifest.imports = found.imports;
   if (found.legacy) {
     manifest.legacy = found.legacy;
-    // `source` is the legacy text: never splice an edit into it.
     manifest.source = null;
   }
   return manifest;

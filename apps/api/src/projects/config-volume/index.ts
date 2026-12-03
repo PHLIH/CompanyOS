@@ -269,6 +269,19 @@ function volumePath(path: string): string {
   return `/${normalized}`;
 }
 
+/**
+ * The volume path of a config path a READ names. It refuses only what can
+ * leave the config root: a leading `/` and a `..` segment. A `..` inside a
+ * name (`team/v1..2.yaml`) is a name like any other, as git reads it, so a
+ * version that holds such a file compiles as it does on git. Throws
+ * {@link ConfigPathInvalidError}.
+ */
+function volumeReadPath(path: string): string {
+  const segments = path.split('/').filter((segment) => segment !== '' && segment !== '.');
+  if (path.startsWith('/') || segments.length === 0 || segments.includes('..')) throw new ConfigPathInvalidError(path);
+  return `/${segments.join('/')}`;
+}
+
 /** Run a read, again while Platinum answers `409 index_pending` (right after a commit). */
 export async function whileIndexPending<T>(read: () => Promise<T>): Promise<T> {
   for (const wait of INDEX_PENDING_WAITS_MS) {
@@ -299,7 +312,7 @@ function isMissingPath(err: unknown): boolean {
 /** One file's exact bytes at `at` (default: the head). Throws `RepoFileNotFoundError` only for Platinum's `path_not_found`, `ConfigVersionInvalidError` for an unknown version. */
 export async function readConfigFileBytes(cv: ConfigVolume, path: string, opts: { at?: string } = {}): Promise<Uint8Array> {
   const at = opts.at ?? cv.head ?? undefined;
-  const target = volumePath(path);
+  const target = volumeReadPath(path);
   try {
     return new Uint8Array(await whileIndexPending(async () => (await readVolumeFile(cv.volume, target, undefined, at)).arrayBuffer()));
   } catch (err) {
@@ -322,16 +335,17 @@ export async function readConfigFile(cv: ConfigVolume, path: string, opts: { at?
 }
 
 /**
- * Every file at `at` (default: the head), as config-relative paths. `prefix`
- * names a folder: `agents` and `agents/` list everything under it; a partial
- * name matches nothing. `recursive: false` lists only the folder's own files.
+ * Every file at `at` (default: the head), as config-relative paths in byte
+ * order. `prefix` names a folder: `agents` and `agents/` list everything
+ * under it; a partial name matches nothing; a file throws Platinum's
+ * `409 not_a_directory`. `recursive: false` lists only the folder's own files.
  * Empty when the folder is not there (Platinum's `path_not_found`; any other
  * 404 throws). Throws `ConfigVersionInvalidError` for an unknown version.
  */
 export async function readConfigTree(cv: ConfigVolume, opts: { at?: string; prefix?: string; recursive?: boolean } = {}): Promise<ProjectFileEntry[]> {
   const at = opts.at ?? cv.head ?? undefined;
   const prefix = opts.prefix?.replace(/\/+$/, '');
-  const root = prefix ? volumePath(prefix) : '/';
+  const root = prefix ? volumeReadPath(prefix) : '/';
   const files: ProjectFileEntry[] = [];
   let cursor: string | undefined;
   try {
@@ -347,7 +361,8 @@ export async function readConfigTree(cv: ConfigVolume, opts: { at?: string; pref
     if (isMissingPath(err)) return [];
     throw err;
   }
-  return files.sort((a, b) => a.path.localeCompare(b.path));
+  // Byte order of the UTF-8 paths, as git lists a tree (`localeCompare` would put `B.md` after `a.md`).
+  return files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
 }
 
 /** Versions, newest first: `limit` of them, older than `before` when given. */

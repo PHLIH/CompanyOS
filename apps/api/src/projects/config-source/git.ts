@@ -7,7 +7,7 @@
  * git call and no SQL.
  */
 import { manifestCandidatePaths } from '@kortix/manifest-schema';
-import { listRepoFiles, prefetchRepoFiles, readManifestFromRepo, readRepoFile, resolveCommitSha } from '../git';
+import { listRepoFiles, prefetchRepoFiles, readManifestFromRepo, readRepoFile, readRepoFileBytes, resolveCommitSha } from '../git';
 import { GitFileRevisionConflictError, commitMultipleFilesToBranch } from '../git/commit-writer';
 import { normalizeTreePath } from '../git/mirror';
 import type { GitBackedProject } from '../git/types';
@@ -119,6 +119,12 @@ export function gitConfigSource(project: ConfigStoreProject, resolveAuth: AuthRe
     readFile: async (path, opts) => {
       const at = versionAt(opts?.at);
       return readRepoFile(await git(), path, at);
+    },
+    readFileBytes: async (path, opts) => {
+      const at = versionAt(opts?.at);
+      const bytes = await readRepoFileBytes(await git(), path, at);
+      // A plain Uint8Array over the same memory, as the volume store returns.
+      return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     },
     readTree: async (opts) => {
       const at = versionAt(opts?.at);
