@@ -88,7 +88,8 @@ describe('config import: a path a reader opens by name is no symlink', () => {
       },
       { manifestPath: 'kortix.toml' },
     );
-    // Git reads the link's text as the file; a session's checkout reads the JSON it leads to.
+    // No session reads opencode.json through the link. The import refuses because git's legacy
+    // conversion reads the link's text, while the import would save the bytes of the file it leads to.
     pushRaw(repo, [['ln', '-s', '../../shared/opencode.json', '.kortix/opencode/opencode.json']]);
     await expectLinkRefusal(projectId, tipSha(repo), ['.kortix/opencode/opencode.json'], '.kortix/opencode/opencode.json (a symlink)');
   });

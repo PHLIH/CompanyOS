@@ -20,6 +20,15 @@ export interface FakePlatinum {
   volumes: Map<string, Map<string, Map<string, string | Uint8Array>>>;
   /** Every call, as `<route> <path>` (`content /kortix.yaml`, `list /`). */
   calls: string[];
+  /** Every call with the version it named (`at`), in call order. */
+  reads: Array<{ route: string; path: string; at: string | null }>;
+  /** Path (no leading `/`) → permission bits the listing names; a path not here is listed with no mode. */
+  modes: Map<string, number>;
+  /** When true, every call takes one macrotask, so calls made at once overlap. */
+  slow: boolean;
+  /** The most calls in flight at once since `resetInFlight()`. */
+  readonly maxInFlight: number;
+  resetInFlight(): void;
   /** Answer the first call that matches, `times` times, with `status` and `code`. */
   inject(match: RegExp, status: number, code: string, times?: number): void;
   /** Drop every injected fault. */
@@ -33,6 +42,11 @@ export interface FakePlatinum {
 export function fakePlatinum(): FakePlatinum {
   const volumes = new Map<string, Map<string, Map<string, string | Uint8Array>>>();
   const calls: string[] = [];
+  const reads: Array<{ route: string; path: string; at: string | null }> = [];
+  const modes = new Map<string, number>();
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const state = { slow: false };
   let faults: Array<{ match: RegExp; status: number; code: string; times: number }> = [];
   let held: Array<() => void> | null = null;
   const realFetch = globalThis.fetch;
@@ -41,11 +55,23 @@ export function fakePlatinum(): FakePlatinum {
   const size = (body: string | Uint8Array) => (typeof body === 'string' ? Buffer.byteLength(body) : body.byteLength);
 
   async function handle(url: URL, method: string): Promise<Response> {
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    try {
+      if (state.slow) await new Promise((resolve) => setTimeout(resolve, 0));
+      return await answer(url, method);
+    } finally {
+      inFlight--;
+    }
+  }
+
+  async function answer(url: URL, method: string): Promise<Response> {
     const [, , , volumeId, ...rest] = url.pathname.split('/').map(decodeURIComponent); // /v1/volumes/<id>/…
     const route = rest.join('/') === 'files/content' ? 'content' : rest.join('/') === 'files' ? 'list' : 'other';
     const path = url.searchParams.get('path') ?? '/';
     const call = `${route} ${path}`;
     calls.push(call);
+    reads.push({ route, path, at: url.searchParams.get('at') });
     if (held) await new Promise<void>((resolve) => held!.push(resolve));
     const fault = faults.find((f) => f.times > 0 && f.match.test(call));
     if (fault) {
@@ -71,7 +97,7 @@ export function fakePlatinum(): FakePlatinum {
       if (folder && inside.length === 0) return refuse(404, 'path_not_found');
       const entries = inside
         .filter(([p]) => recursive || !p.slice(under.length).includes('/'))
-        .map(([p, body]) => ({ path: `/${p}`, type: 'file', size: size(body), mtime: 0 }));
+        .map(([p, body]) => ({ path: `/${p}`, type: 'file', size: size(body), mtime: 0, ...(modes.has(p) ? { mode: modes.get(p) } : {}) }));
       return Response.json({ entries, next_cursor: null });
     }
     return refuse(400, 'unhandled');
@@ -80,6 +106,20 @@ export function fakePlatinum(): FakePlatinum {
   return {
     volumes,
     calls,
+    reads,
+    modes,
+    get slow() {
+      return state.slow;
+    },
+    set slow(value: boolean) {
+      state.slow = value;
+    },
+    get maxInFlight() {
+      return maxInFlight;
+    },
+    resetInFlight() {
+      maxInFlight = inFlight;
+    },
     inject(match, status, code, times = 1) {
       faults.push({ match, status, code, times });
     },

@@ -37,7 +37,7 @@ export interface ConfigCompileIssue {
   /**
    * `manifest_syntax`: the manifest, or its merged document, is not YAML.
    * `manifest_import`: an import does not resolve, or it names a file Kortix
-   * cannot read from a config volume (a path that holds `..`).
+   * cannot read from a config volume (a path with a `..` segment).
    * `file_too_large`: a file the compile needs is over
    * {@link CONFIG_FILE_MAX_BYTES}; it is not read.
    */
@@ -81,12 +81,12 @@ export const CONFIG_FILE_MAX_BYTES = 5 * 1024 * 1024;
  *   files) or `r:<folder>` (everything under it); `''` is the root. Each
  *   entry is `[path, size in bytes]`, sorted by path. A folder that is not
  *   there, a name that is a file, and a name the volume refuses (Platinum's
- *   path rule, or `..` in it) list as empty, as `git ls-tree` lists nothing
+ *   path rule, or a `..` segment in it) list as empty, as `git ls-tree` lists nothing
  *   for them.
  * - `files`: path → `[text, sha256 of the bytes]`. The text is the bytes
  *   decoded as UTF-8 as `readConfigFile` decodes them (a leading byte order
  *   mark kept, invalid bytes replaced). Null for a file a listing showed
- *   whose path holds `..`: the volume module never reads such a path, and the
+ *   whose path has a `..` segment: the volume module never reads such a path, and the
  *   derive reports it as an import issue.
  * Example: `{"format":1,"lists":{"d:":[["kortix.yaml",61]]},"files":{"kortix.yaml":["default_agent: worker\n…","9f2c…"]}}`.
  */
@@ -97,6 +97,29 @@ export interface CompileRecord {
 }
 
 export const emptyRecord = (): CompileRecord => ({ format: 1, lists: {}, files: {} });
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isListing = (value: unknown) =>
+  Array.isArray(value) && value.every((e) => Array.isArray(e) && e.length === 2 && typeof e[0] === 'string' && typeof e[1] === 'number');
+const isRecordedFile = (value: unknown) =>
+  value === null || (Array.isArray(value) && value.length === 2 && typeof value[0] === 'string' && typeof value[1] === 'string');
+
+/**
+ * True when `value` has the shape of a {@link CompileRecord}. A stored record
+ * of another shape (`format: 1` with a broken body: another writer, a hand
+ * edit) is treated as no record: the read answers `uncompiled` and the next
+ * compile replaces it, where deriving it would throw on every read.
+ */
+export function isCompileRecord(value: unknown): value is CompileRecord {
+  return (
+    isPlainObject(value) &&
+    value.format === 1 &&
+    isPlainObject(value.lists) &&
+    Object.values(value.lists).every(isListing) &&
+    isPlainObject(value.files) &&
+    Object.values(value.files).every(isRecordedFile)
+  );
+}
 export const listKey = (folder: string, recursive: boolean) => `${recursive ? 'r' : 'd'}:${folder}`;
 
 /** The listing `record` holds for `folder`, or undefined when the compile did not list it. */
@@ -110,9 +133,9 @@ export function recordedFile(record: CompileRecord, path: string): [string, stri
   return Object.hasOwn(record.files, path) ? record.files[path] : undefined;
 }
 
-/** The import issue of a listed file whose path holds `..`: the volume module refuses every such path (`normalizeTreePath`). */
+/** The import issue of a listed file whose path has a `..` segment: the volume module refuses every such path (`volumeReadPath`, index.ts). */
 export function unreadableFile(path: string): ManifestImportError {
-  return new ManifestImportError(`${path}: Kortix cannot read a config file whose path holds ".."`);
+  return new ManifestImportError(`${path}: Kortix cannot read a config file whose path has a ".." segment`);
 }
 
 /** A read the record does not hold: the version needs a compile. */
@@ -301,9 +324,9 @@ async function convertLegacy(
   };
 }
 
-/** Derive a version from its stored record; null on a record miss or a record of another format. */
-export async function deriveFromRecord(record: CompileRecord, versionId: string, manifestPath: string | null): Promise<CompiledVersion | null> {
-  if (record.format !== 1) return null;
+/** Derive a version from its stored record; null on a record miss or a record of another shape ({@link isCompileRecord}). */
+export async function deriveFromRecord(record: unknown, versionId: string, manifestPath: string | null): Promise<CompiledVersion | null> {
+  if (!isCompileRecord(record)) return null;
   try {
     return await compileFromReader(recordReader(record), versionId, manifestPath);
   } catch (err) {

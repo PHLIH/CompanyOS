@@ -29,7 +29,10 @@
  * A mode is compared only where the volume listing names one. An older
  * Platinum host lists no mode: such a file is compared by size and bytes
  * alone, the save still sends git's mode, and `modes_unconfirmed` counts the
- * files whose mode no listing confirmed.
+ * files whose mode no listing confirmed. A known limit on such a host: a
+ * change of mode alone (a `chmod +x` in git) is not detected. The workspace
+ * imports again as `already_imported` with 0 writes, and only the total
+ * `modes_unconfirmed` hints at it.
  *
  * After a save, the import lists the new version once (under the
  * `index_pending` wait of every read), reads every file back and compares

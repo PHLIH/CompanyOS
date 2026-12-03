@@ -12,9 +12,8 @@
 # (infra/cloudflare/workers/api-router). ../prod-eu-central-1/README.md has
 # the steps for all three Frankfurt roots.
 #
-# Built idle: the API and gateway start at 0 tasks (api_task_count,
-# gateway_task_count) and manage_dns is false, so an apply changes nothing
-# users reach.
+# Live since the EU move: api_task_count and gateway_task_count hold the live
+# floors, and manage_dns writes this stack's own origin records.
 #
 # Naming: local.name is "kortix-staging-euc1". IAM role and S3 bucket names
 # are account- or world-global, and the London stack owns the
@@ -46,7 +45,6 @@ provider "cloudflare" {
 
 locals {
   name           = "kortix-staging-euc1"
-  api_domain     = "staging-api-euc1.kortix.com"
   gateway_domain = "gateway-staging-euc1.kortix.com"
   cloudflare_ip_ranges = [
     "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",

@@ -1,6 +1,6 @@
 {
   "id": "1934e7a9-95b2-49b0-8217-cfc02971d557",
-  "prevId": "65eda923-0cf1-4fa5-ad9a-3f5aa371fac9",
+  "prevId": "a17f58a0-fd97-46e6-827c-a830c145c555",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -17352,6 +17352,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "subject_agent_name": {
+          "name": "subject_agent_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "subject_group_id": {
+          "name": "subject_group_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "limit_usd": {
           "name": "limit_usd",
           "type": "numeric(12, 4)",
@@ -17444,6 +17456,20 @@
           ],
           "columnsTo": [
             "project_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gateway_budgets_subject_group_id_account_groups_group_id_fk": {
+          "name": "gateway_budgets_subject_group_id_account_groups_group_id_fk",
+          "tableFrom": "gateway_budgets",
+          "tableTo": "account_groups",
+          "schemaTo": "kortix",
+          "columnsFrom": [
+            "subject_group_id"
+          ],
+          "columnsTo": [
+            "group_id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
@@ -39601,7 +39627,9 @@
       "schema": "kortix",
       "values": [
         "project",
-        "member"
+        "member",
+        "agent",
+        "group"
       ]
     },
     "kortix.platform_role": {

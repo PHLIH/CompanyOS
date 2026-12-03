@@ -236,6 +236,8 @@ export async function routeChat(runtime: HandlerRuntime, admission: Omit<Admissi
   if (descriptor.billingMode !== 'none') {
     const admitted = await admitCharge();
     if (!admitted.ok) {
+      // No wallet hold was taken; this releases the budget entry.
+      refundHold(hooks, principal, logger);
       const { error } = admitted;
       const refusal = billingRefusal(error);
       const detail = error instanceof Error ? error.message : String(error);

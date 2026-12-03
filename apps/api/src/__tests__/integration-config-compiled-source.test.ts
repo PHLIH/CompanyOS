@@ -170,10 +170,8 @@ describe('the compile record', () => {
       // A file used as a folder: Platinum answers 409 not_a_directory for the listing.
       ['cs-name-file-as-folder', { 'kortix.yaml': 'imports: [kortix.yaml/extra]\ndefault_agent: a\n' }, noMatch],
       ['cs-name-file-as-parent', { 'kortix.yaml': 'imports: [team/helpers.yaml]\ndefault_agent: a\n', team: 'not a folder\n' }, noMatch],
-      // `..` inside a name: the volume module refuses the path before any call.
+      // `..` inside a name is a name: one the version does not hold matches nothing, as on git.
       ['cs-name-dots-missing', { 'kortix.yaml': 'imports: [team/x..y.yaml]\ndefault_agent: a\n', 'team/a.yaml': agent }, noMatch],
-      ['cs-name-dots-listed', { 'kortix.yaml': 'imports: [team/v1..2.yaml]\ndefault_agent: a\n', 'team/v1..2.yaml': agent }, 'team/v1..2.yaml: Kortix cannot read'],
-      ['cs-name-dots-in-folder', { 'kortix.yaml': 'imports: [team]\ndefault_agent: a\n', 'team/a.yaml': agent, 'team/v1..2.yaml': agent }, 'team/v1..2.yaml: Kortix cannot read'],
       // Platinum's path rule (400 bad_request): a name over 255 bytes, a path over 4,096 bytes, a NUL byte.
       ['cs-name-long', { 'kortix.yaml': `imports: [team/${'x'.repeat(300)}.yaml]\ndefault_agent: a\n`, 'team/a.yaml': agent }, noMatch],
       ['cs-name-long-path', { 'kortix.yaml': `imports: [${Array.from({ length: 17 }, () => 'y'.repeat(250)).join('/')}.yaml]\ndefault_agent: a\n`, 'team/a.yaml': agent }, noMatch],
@@ -195,6 +193,12 @@ describe('the compile record', () => {
     const control = await workspaceWithVolume(fake, 'cs-name-control', { vc_1: { 'kortix.yaml': 'imports: ["my team/überblick #1 & co.yaml"]\ndefault_agent: a\n', 'my team/überblick #1 & co.yaml': agent } });
     const read = await compileConfigVersion(control.cv, 'vc_1', M);
     expect([read.valid, read.manifest?.imports?.files.map((f) => f.path)]).toEqual([true, ['kortix.yaml', 'my team/überblick #1 & co.yaml']]);
+    // A `..` inside a name (not a `..` segment) is read as git reads it: named, and in an imported folder.
+    for (const [label, imports] of [['cs-name-dots-listed', 'team/v1..2.yaml'], ['cs-name-dots-in-folder', 'team']] as const) {
+      const dots = await workspaceWithVolume(fake, label, { vc_1: { 'kortix.yaml': `imports: [${imports}]\ndefault_agent: a\n`, 'team/v1..2.yaml': agent } });
+      const got = await compileConfigVersion(dots.cv, 'vc_1', M);
+      expect([label, got.valid, got.manifest?.imports?.files.map((f) => f.path)]).toEqual([label, true, ['kortix.yaml', 'team/v1..2.yaml']]);
+    }
   });
 
   test('a file over 5 MB is not read: the version is not valid and names it', async () => {

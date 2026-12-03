@@ -100,3 +100,54 @@ export async function moveLastValid(projectId: string, versionId: string): Promi
     .returning({ projectId: configVolumes.projectId });
   return moved.length > 0;
 }
+
+/**
+ * {@link moveLastValid} for the read path (read repair): best effort. A row
+ * another transaction holds (a head move, a compile) is skipped, never waited
+ * for (`SKIP LOCKED`), and a failure is logged, not thrown: the pointer is a
+ * hint, and the next read or compile repairs it. True when it moved.
+ */
+export async function repairLastValid(projectId: string, versionId: string): Promise<boolean> {
+  try {
+    const moved = await db.execute(sql`
+      update ${configVolumes} set last_valid_version_id = ${versionId}
+       where project_id = (
+         select v.project_id from ${configVolumes} v
+          where v.project_id = ${projectId}
+            and v.head_version_id = ${versionId}
+            and v.last_valid_version_id is distinct from ${versionId}::text
+          for update skip locked)
+      returning project_id`);
+    return (moved as unknown as unknown[]).length > 0;
+  } catch (err) {
+    logger.warn(`[config-volume] the read repair of the last-valid pointer failed (SQLSTATE ${errorSqlstate(err) ?? 'none'})`);
+    return false;
+  }
+}
+
+/**
+ * Clear a last-valid pointer that names `versionId`, a version Platinum no
+ * longer knows (its compile throws `ConfigVersionInvalidError`): with its row
+ * pruned and its version gone, every head read would answer `uncompiled` for
+ * it forever. Never clears a pointer that names the head. The next head read
+ * then follows the rule for a workspace with no last valid version (`invalid`).
+ * Best effort as {@link repairLastValid}: a held row is skipped, and a failure
+ * is logged with its SQLSTATE and answers false. True when it cleared.
+ */
+export async function dropLastValid(projectId: string, versionId: string): Promise<boolean> {
+  try {
+    const dropped = await db.execute(sql`
+      update ${configVolumes} set last_valid_version_id = null
+       where project_id = (
+         select v.project_id from ${configVolumes} v
+          where v.project_id = ${projectId}
+            and v.last_valid_version_id = ${versionId}
+            and v.head_version_id is distinct from ${versionId}::text
+          for update skip locked)
+      returning project_id`);
+    return (dropped as unknown as unknown[]).length > 0;
+  } catch (err) {
+    logger.warn(`[config-volume] clearing the last-valid pointer failed (SQLSTATE ${errorSqlstate(err) ?? 'none'})`);
+    return false;
+  }
+}

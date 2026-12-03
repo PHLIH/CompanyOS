@@ -185,13 +185,14 @@ export async function transcribeDictation(
   }
   // A blocking project budget reserves here; recordGatewayUsage (or the
   // release below) returns the reservation.
+  let budgetReservationId: string | undefined;
   try {
-    await assertGatewayBudget({ accountId, projectId, userId });
+    budgetReservationId = await assertGatewayBudget({ accountId, projectId, userId });
   } catch (error) {
     if (error instanceof GatewayBudgetExceededError) return refusal(402, 'budget_exceeded', error.message);
     throw error;
   }
-  const release = () => releaseBudgetReservation(projectId, userId);
+  const release = () => releaseBudgetReservation(projectId, userId, null, budgetReservationId);
 
   let billing: Awaited<ReturnType<typeof checkBillingAdmission>>;
   try {
@@ -307,6 +308,7 @@ export async function transcribeDictation(
       streaming: false,
       requestId,
       operation: 'audio.dictation',
+      budgetReservationId,
     });
   } catch (error) {
     // The words are the person's work: they are returned even when the charge

@@ -25,10 +25,10 @@
  * The derive uses the functions the git read uses (`readManifestFromRepo` in
  * projects/git/files.ts): `manifestCandidatePaths`, `resolveManifestImports`,
  * `convertLegacyManifestAsync`, `parseManifestText`. Only the reader differs.
- * A name the volume cannot hold (a file used as a folder, `..` in a name, a
+ * A name the volume cannot hold (a file used as a folder, a `..` segment, a
  * name Platinum's path rule refuses) lists as empty, as `git ls-tree` lists
  * nothing for it, so the import reports it as git does, and the record
- * stores that once. A listed file whose path holds `..` is an import issue:
+ * stores that once. A listed file whose path has a `..` segment is an import issue:
  * the volume module reads no such path.
  *
  * The rule (the volume twin of `readLastGoodManifest` in
@@ -54,8 +54,9 @@
  *   that version has no usable record at the move, the mover looks again once
  *   after the move, so a compile that stored the record meanwhile still moves
  *   the pointer;
- * - a head read that finds the head valid (read repair, the same guarded
- *   UPDATE).
+ * - a head read that finds the head valid (read repair, the same guard,
+ *   best effort: a row another transaction holds is skipped, never waited
+ *   for; `repairLastValid`, rows.ts).
  * So "compile, then publish" and "publish, then compile" both move it. A
  * version compiled only after a newer version became the head never moves
  * it. A head that is not valid falls back to the pointer's version, except:
@@ -65,13 +66,23 @@
  * manifest, and a missing manifest becomes the blank manifest, which grants
  * every secret). Nothing searches further back.
  *
+ * A pointer whose version Platinum no longer knows (its row pruned, the
+ * version gone) is cleared by the reader that tries to compile it
+ * (`dropLastValid`, rows.ts), so the head read answers `invalid` from then on
+ * instead of `uncompiled` forever.
+ *
+ * A stored record of another shape (`isCompileRecord`, record.ts) counts as
+ * no record: the read answers `uncompiled`, and the compile replaces it.
+ *
  * A compile prunes, in the same transaction, the workspace's rows older than
  * 7 days that are neither the head nor the last valid version, skipping rows
  * another transaction holds. A reader of a pruned version gets `uncompiled`
- * and compiles again.
+ * and compiles again. A version read by an explicit `at` keeps no row alive:
+ * keeping it would put a write on every pinned read, and a pinned read of a
+ * pruned version costs one compile (its listings and files at that version).
  *
- * Nothing calls this in production yet: P3.4 reads through it (and compiles
- * on `uncompiled`), P4.1 compiles in the write path. It checks no flag.
+ * The volume `ConfigSource` (config-source/volume.ts) reads through this and
+ * compiles on `uncompiled`; P4.1 compiles in the write path. It checks no flag.
  */
 import { configCompiled, configVolumes } from '@kortix/db';
 import { createHash } from 'node:crypto';
@@ -87,6 +98,7 @@ import {
   compileFromReader,
   deriveFromRecord,
   emptyRecord,
+  isCompileRecord,
   listKey,
   recordedFile,
   recordedListing,
@@ -96,7 +108,7 @@ import {
   type ConfigCompileIssue,
   type VersionReader,
 } from './record';
-import { moveLastValid } from './rows';
+import { moveLastValid, repairLastValid } from './rows';
 
 export { CONFIG_FILE_MAX_BYTES, type CompileRecord, type CompiledVersion, type ConfigCompileIssue } from './record';
 
@@ -150,9 +162,9 @@ const isNotAFolder = (err: unknown) => err instanceof DriveStorageError && err.s
  * read is as good as a new one.
  * - A listing is empty for a folder that is not there (Platinum's
  *   `path_not_found`) and for a name the volume cannot hold: one Platinum's
- *   path rule refuses (no call), one that holds `..` (`ConfigPathInvalidError`,
+ *   path rule refuses (no call), one with a `..` segment (`ConfigPathInvalidError`,
  *   no call), one that is a file (`409 not_a_directory`).
- * - A listed file whose path holds `..` is recorded as null and is an import
+ * - A listed file whose path has a `..` segment is recorded as null and is an import
  *   issue. A listed file that reads as missing throws.
  * - Every other failure throws, and the compile stores nothing.
  */
@@ -257,14 +269,14 @@ export function resetCompiledMemo(bounds: Partial<typeof MEMO_DEFAULTS> = {}): v
 
 /* ─── Rows ──────────────────────────────────────────────────────────────── */
 
-/** The stored records of `versionIds`, in one query. */
-async function loadRecords(projectId: string, versionIds: string[]): Promise<Map<string, CompileRecord>> {
+/** The stored records of `versionIds`, in one query, unchecked: {@link deriveFromRecord} and {@link isCompileRecord} check the shape. */
+async function loadRecords(projectId: string, versionIds: string[]): Promise<Map<string, unknown>> {
   if (versionIds.length === 0) return new Map();
   const rows = await db
     .select({ versionId: configCompiled.versionId, source: configCompiled.source })
     .from(configCompiled)
     .where(and(eq(configCompiled.projectId, projectId), inArray(configCompiled.versionId, versionIds)));
-  return new Map(rows.map((r) => [r.versionId, r.source as unknown as CompileRecord]));
+  return new Map(rows.map((r) => [r.versionId, r.source as unknown]));
 }
 
 /** The derived versions of `versionIds`: memo hits, then one query for the rest. A version with no row or a record miss is absent. */
@@ -347,7 +359,14 @@ const inFlight = new Map<string, Promise<CompiledVersion>>();
  *   before it is the head moves it when the head moves to it.
  * - Each Platinum read is bounded by the volume module (a file read 5 min,
  *   a listing page 60 s, each plus up to ~7.75 s of `index_pending`
- *   retries); a deadline for the whole compile is the caller's (P3.4).
+ *   retries). The volume `ConfigSource` bounds its caller's wait to 30 s in
+ *   all; the compile itself runs on and stores its row.
+ * - Two compiles of one version with two manifest paths (two memo keys) can
+ *   race. Each stores the union of the stored record and its own reads, so
+ *   the later store drops the reads only the earlier one made. The next
+ *   compile under that path reads them again and stores the union: the
+ *   record converges, at the cost of one more compile. A workspace has one
+ *   `manifest_path`, so this needs a change of it while compiles run.
  *
  * Throws `ConfigVersionInvalidError` for a version the volume does not know,
  * and the read error when Platinum fails: nothing is stored then.
@@ -368,17 +387,25 @@ export function compileConfigVersion(
 }
 
 async function compileOnce(cv: ConfigVolume, projectId: string, versionId: string, manifestPath: string | null, now: Date): Promise<CompiledVersion> {
-  let row = (await loadVersions(projectId, [versionId], manifestPath)).get(versionId);
+  const key = memoKey(projectId, versionId, manifestPath);
+  let row = memoGet(key) ?? undefined;
+  // One query for the stored record: it answers the derive and, on a record miss, seeds the compile.
+  const stored = row ? undefined : (await loadRecords(projectId, [versionId])).get(versionId);
+  const usable = isCompileRecord(stored) ? stored : null;
+  if (!row && usable) {
+    const derived = await deriveFromRecord(usable, versionId, manifestPath);
+    if (derived) row = memoSet(key, derived);
+  }
   if (!row) {
-    const stored = (await loadRecords(projectId, [versionId])).get(versionId);
-    const record: CompileRecord = stored?.format === 1 ? stored : emptyRecord();
+    // A record of another shape is replaced: deriving it would throw on every read.
+    const record: CompileRecord = usable ?? emptyRecord();
     // The compile reads what the stored record lacks; the record grows to the union.
     await compileFromReader(volumeReader(cv, versionId, record), versionId, manifestPath);
     await storeRecord(projectId, versionId, record, now);
     // Derived from the record as stored (a json round trip), exactly as every other replica derives it.
     const derived = await deriveFromRecord(JSON.parse(JSON.stringify(record)) as CompileRecord, versionId, manifestPath);
     if (!derived) throw new Error(`The compile record of config version ${versionId} does not answer its own compile`);
-    row = memoSet(memoKey(projectId, versionId, manifestPath), derived);
+    row = memoSet(key, derived);
   }
   if (row.valid) await moveLastValid(projectId, versionId);
   return row;
@@ -427,7 +454,8 @@ export async function readCompiledConfig(projectId: string, opts: { manifestPath
   const headRow = rows.get(head);
   if (!headRow) return { status: 'uncompiled', versionId: head };
   if (headRow.valid) {
-    if (pointers.lastValid !== head) await moveLastValid(projectId, head);
+    // Best effort: a row another transaction holds is skipped, never waited for.
+    if (pointers.lastValid !== head) await repairLastValid(projectId, head);
     return { status: 'compiled', versionId: head, manifest: headRow.manifest, fallback: null };
   }
   const invalid: CompiledConfigRead = { status: 'invalid', versionId: head, issues: headRow.issues, manifest: headRow.manifest };
