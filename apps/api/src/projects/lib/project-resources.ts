@@ -40,21 +40,21 @@ export async function loadConfigWithFiles(
     const saved = await savedProjectConfig(row);
     if (saved) return saved.config;
   }
-  const served = await configReaderAt(row, row.defaultBranch);
-  const gitProject = served.store === 'git' ? await withProjectGitAuth(row) : null;
+  // One store decision for every read below. Git resolves its credential
+  // first, as before: a disconnected repository still throws here.
+  const reader = await configReaderAt(row, row.defaultBranch, { gitAuth: 'eager' });
   // The mirror refreshes on a timer, so a resource committed seconds ago can
   // be missing from it. A caller about to answer "not found" asks for a fresh
   // read first (see the learnings entry "An action endpoint must refresh a
   // replicated mirror before returning 404"). The volume head is never stale.
-  if (gitProject && opts.forceRefresh) await refreshMirror(gitProject, true);
-  const reader = gitProject ? await configReaderAt(gitProject, row.defaultBranch) : served;
+  if (reader.store === 'git' && opts.forceRefresh) await refreshMirror(await withProjectGitAuth(row), true);
   let files: ProjectFileEntry[] = [];
   try {
     files = await reader.listFiles();
   } catch {
     // Repo momentarily unreachable — fall back to manifest-only discovery.
   }
-  return loadProjectConfig(gitProject ?? row, files, reader);
+  return loadProjectConfig(row, files, reader);
 }
 
 /**
