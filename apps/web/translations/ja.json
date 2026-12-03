@@ -1412,6 +1412,10 @@
         "agent_vault": {
           "name": "Kortix Vault",
           "description": "1Password のようなエージェント向けパスワードマネージャー。各エージェントがログイン、パスワード、二要素認証の鍵、リカバリーコード、セキュアノートを Kortix 内で暗号化した専用の保管庫に持ち、それを使ってサイトにサインインします。"
+        },
+        "phone_channel": {
+          "name": "電話チャネル",
+          "description": "エージェントが Telnyx の電話番号を持ち、SMS の送信、通話、ライブでの会話ができます。人は SMS または電話でエージェントに連絡できます。開発中です。"
         }
       },
       "channelsSwitch": {
