@@ -44,6 +44,7 @@ import { type ImageTurn, imageTurnModel, NO_VISION_NOTE, promptModelOverride } f
 import type { RuntimeQuestion, TurnErrorCode } from '@kortix/api-contract/transcript';
 import type { ConnectorPrincipal } from '../../connectors/router-contract';
 import type { QuestionPort } from './questions';
+import { recordChannelMessage } from './channel-event';
 import {
   type ChatThreadKey,
   claimThreadCreate,
@@ -284,6 +285,8 @@ export async function routeChannelMessage(
     });
     return;
   }
+  // Write first: the message is in the workspace event log before it reaches a session.
+  const eventId = await recordChannelMessage(target, message.followUp, keys.followUp, { files: message.files?.length ?? 0 });
   // A message's files: read once per attempt, after the retry guard, and only on the way into a session.
   let reading: Promise<MessageFiles> | undefined;
   const files = () => (reading ??= readMessageFiles(target, message.files ?? [], run));
@@ -346,7 +349,12 @@ export async function routeChannelMessage(
       body: { base_ref: plan.project.defaultBranch, ...plan.body },
       visibility: plan.visibility,
       // An untrusted sender's first message makes the session untrusted from birth.
-      metadata: { source: target.platform, ...plan.metadata, ...(message.senderTrust === 'untrusted' ? { trust: 'untrusted', trust_reason: target.platform } : {}) },
+      metadata: {
+        source: target.platform,
+        ...plan.metadata,
+        ...(eventId ? { caused_by_event_id: eventId } : {}),
+        ...(message.senderTrust === 'untrusted' ? { trust: 'untrusted', trust_reason: target.platform } : {}),
+      },
       ...(plan.extraEnvVars ? { extraEnvVars: plan.extraEnvVars } : {}),
       ...(plan.mayManageSystemConnections ? { mayManageSystemConnections: true } : {}),
       idempotencyKey: keys.create,

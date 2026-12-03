@@ -132,8 +132,16 @@ export function reservedEnvNameReason(name: string): string | null {
   return null;
 }
 
-/** `change_request`: a merged change request of the project fires it (`filter.base` names the branch). */
-export const TRIGGER_TYPES = ['cron', 'webhook', 'event', 'app', 'change_request'] as const;
+/**
+ * `change_request`: a merged change request of the project fires it (`filter.base` names the branch).
+ * `log`: an event of the workspace event log fires it (`on: { event: <type glob> }`).
+ */
+export const TRIGGER_TYPES = ['cron', 'webhook', 'event', 'app', 'change_request', 'log'] as const;
+
+/** At most this many type globs on one `type: log` trigger. */
+export const LOG_TRIGGER_MAX_PATTERNS = 20;
+/** A type, source or subject glob: lower-case type characters, `:` and `/` for sources and subjects, and `*`. */
+export const LOG_TRIGGER_GLOB_RE = /^[A-Za-z0-9_.:\/@*-]{1,200}$/;
 
 /** What a `type: monitor` entry answers since the monitor box was removed. */
 export const MONITOR_REMOVED_MESSAGE =
@@ -539,6 +547,7 @@ export const KORTIX_SKILL_NAMES = [
   'kortix-design',
   'kortix-drives',
   'kortix-evals',
+  'kortix-events',
   'kortix-genui',
   'kortix-goals',
   'kortix-harness-refinement',

@@ -5093,6 +5093,54 @@
   },
   {
     "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/events",
+    "typed": true,
+    "operation_id": "events.list",
+    "action": "project.trigger.read",
+    "exposure": "agent",
+    "summary": "Read the workspace event log",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/events/:eventId",
+    "typed": true,
+    "operation_id": "events.get",
+    "action": "project.trigger.read",
+    "exposure": "agent",
+    "summary": "One event and its place in the graph",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/events/stream",
+    "typed": true,
+    "operation_id": "events.stream",
+    "action": "project.trigger.read",
+    "exposure": "agent",
+    "summary": "Tail the workspace event log",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/workspaces/:workspaceId/events/types",
+    "typed": true,
+    "operation_id": "events.types.list",
+    "action": "project.trigger.read",
+    "exposure": "agent",
+    "summary": "The event types of the workspace",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "GET",
     "path": "/v1/workspaces/:workspaceId/files",
     "typed": true,
     "operation_id": "files.list",
@@ -10935,6 +10983,18 @@
     "action": "project.session.start",
     "exposure": "agent",
     "summary": "Run one trial again inside its job",
+    "tags": [
+      "workspaces"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/workspaces/:workspaceId/events",
+    "typed": true,
+    "operation_id": "events.emit",
+    "action": "project.trigger.fire",
+    "exposure": "agent",
+    "summary": "Emit custom events",
     "tags": [
       "workspaces"
     ]

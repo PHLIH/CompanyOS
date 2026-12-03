@@ -40,6 +40,7 @@ import { registerConnectionsRoutes } from './routes/connections';
 import { registerConnectionActionsRoutes } from './routes/connection-actions';
 import { registerComputersRoutes } from './routes/computers';
 import { registerTriggersRoutes } from './routes/triggers';
+import { registerEventsRoutes } from './routes/events';
 import { registerChannelSlackRoutes } from './routes/channel-slack';
 import { registerChannelTelegramRoutes } from './routes/channel-telegram';
 import { registerChannelDiscordRoutes } from './routes/channel-discord';
@@ -155,6 +156,7 @@ export function registerAllProjectRoutes(): void {
   registerConnectionActionsRoutes();
   registerComputersRoutes();
   registerTriggersRoutes();
+  registerEventsRoutes();
   registerChannelSlackRoutes();
   registerChannelTelegramRoutes();
   registerChannelDiscordRoutes();

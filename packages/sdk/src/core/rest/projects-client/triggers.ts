@@ -19,9 +19,12 @@ import { unwrap } from './shared';
  * `'change_request'` fires when a change request of the project merges; its
  * `filter.base` names the branch (any branch when absent).
  *
+ * `'log'` fires on an event of the workspace event log (`on: { event }`); its
+ * `log` field names the type globs.
+ *
  * @deprecated Use `WorkspaceTriggerType`. Kept permanently.
  */
-export type ProjectTriggerType = 'cron' | 'webhook' | 'monitor' | 'event' | 'app' | 'change_request';
+export type ProjectTriggerType = 'cron' | 'webhook' | 'monitor' | 'event' | 'app' | 'change_request' | 'log';
 
 /** The workspace name of {@link ProjectTriggerType}: the same type. */
 export type WorkspaceTriggerType = ProjectTriggerType;
@@ -183,6 +186,8 @@ export interface ProjectTrigger {
   event: ProjectTriggerEvent | null;
   /** For type='app' only — the slug of the App whose emitted events fire this trigger. Null or absent otherwise. */
   app?: string | null;
+  /** For type=log only: the events of the workspace event log that fire it (globs, `*` matches any characters). */
+  log?: { types: string[]; source: string | null; subject: string | null } | null;
   /** A fire calls this App instead of running an agent. Null or absent: an agent run. */
   target?: ProjectTriggerTarget | null;
   /** For type='cron' with `every` — the fixed period in whole seconds. Null or absent otherwise. */
@@ -351,8 +356,16 @@ export interface CreateProjectTriggerInput {
   connector?: string;
   /** For type='event'. Label of one shared account of the connector; omit or null for the connector default. */
   event_account?: string | null;
-  /** For type='event'. Event source adapter id such as `composio`; omit for the connector's provider. */
+  /**
+   * For type='event': the event source adapter id such as `composio`; omit for
+   * the connector's provider. For type='log': a source glob the event must
+   * match (`app:shop`, `person:*`); omit for any source.
+   */
   event_source?: string | null;
+  /** Required for type='log'. The event types (globs, `*` matches any characters) of the workspace event log that fire it. */
+  events?: string[];
+  /** For type='log'. A subject glob the event must match; omit for any subject. */
+  event_subject?: string | null;
   /** Required for type='event'. The adapter's event type id from {@link listWorkspaceTriggerEventTypes}. */
   event?: string;
   /** For type='event'. Provider event config, shaped by the event type's `config_schema`. */
@@ -427,8 +440,16 @@ export interface UpdateProjectTriggerInput {
   connector?: string;
   /** For type='event'. Label of one shared account of the connector; null clears it to the connector default. */
   event_account?: string | null;
-  /** For type='event'. Event source adapter id; null clears it to the connector's provider. Changing `connector` clears it unless sent. */
+  /**
+   * For type='event': the event source adapter id; null clears it to the
+   * connector's provider. Changing `connector` clears it unless sent. For
+   * type='log': the source glob; null clears it to any source.
+   */
   event_source?: string | null;
+  /** For type='log'. Replaces the event type globs. */
+  events?: string[];
+  /** For type='log'. The subject glob; null clears it to any subject. */
+  event_subject?: string | null;
   /** For type='event'. The adapter's event type id. */
   event?: string;
   /** For type='event'. Replaces the provider event config. */
@@ -609,7 +630,7 @@ export type WorkspaceTriggerDryRunResult = ProjectTriggerDryRunResult;
  *
  * @deprecated Use `WorkspaceTriggerRunSource`. Kept permanently.
  */
-export type ProjectTriggerRunSource = 'cron' | 'webhook' | 'manual' | 'monitor' | 'reminder' | 'event' | 'app' | 'change_request';
+export type ProjectTriggerRunSource = 'cron' | 'webhook' | 'manual' | 'monitor' | 'reminder' | 'event' | 'app' | 'change_request' | 'log';
 
 /** The workspace name of {@link ProjectTriggerRunSource}: the same type. */
 export type WorkspaceTriggerRunSource = ProjectTriggerRunSource;
@@ -643,6 +664,8 @@ export interface ProjectTriggerRun {
   run_error: string | null;
   session_id: string | null;
   command_id: string | null;
+  /** The workspace event this run reacted to, or null (a test fire). Absent from an older server. */
+  event_id?: string | null;
   /** The run this one replayed, or null. */
   replay_of: string | null;
   /** False for a webhook delivery refused before its signature verified. Replay then needs `confirmUnverified`. */

@@ -10,7 +10,7 @@ import type { SchedulingState } from './scheduling';
 import { unwrap } from './shared';
 
 /** What fires a trigger. `schedule` covers cron, every, at and in. */
-export type TriggerSourceType = 'schedule' | 'webhook' | 'event' | 'app' | 'change_request';
+export type TriggerSourceType = 'schedule' | 'webhook' | 'event' | 'app' | 'change_request' | 'log';
 
 /** The source, with the fields its type uses (`cron`/`every`/`at`, `secret_env`, `connector`, `app`, `cr_id`/`base`). */
 export interface TriggerSource {
@@ -30,6 +30,12 @@ export interface TriggerSource {
   cr_id?: string | null;
   /** change_request: merges into this branch only, or null for any. */
   base?: string | null;
+  /** log: the event type globs of the workspace event log that fire it (`*` matches any characters). */
+  events?: string[] | null;
+  /** log: only events from this source glob, or null for any. */
+  source?: string | null;
+  /** log: only events about this subject glob, or null for any. */
+  subject?: string | null;
 }
 
 /** What one fire does: start a session of an agent, wake one session, or call an App. */
@@ -59,6 +65,8 @@ export interface UnifiedTrigger {
   path?: string;
   /** Runtime only: the creator's user id. */
   created_by?: string | null;
+  /** Runtime only: the session that built it, when an agent did. */
+  created_by_session?: string | null;
   /** Runtime only: fires while the workspace pauses its triggers ("Run just this one"). */
   pause_exempt?: boolean;
   /** The row itself is on. Declared rows always carry it; runtime rows from servers with the pause card. */
@@ -77,13 +85,16 @@ export interface UnifiedTriggerList {
 }
 
 /**
- * A runtime trigger. `target.session_id` wakes that session on each fire (a
- * loop); `target.agent` starts a new session of that agent. A schedule into a
- * session keeps the loop rules (every at least 5m). Prompts render
- * `{{ body.x }}` and `{{ change_request.number }}` against the fire's payload.
+ * A runtime trigger: a handler of the workspace's events. `target.session_id`
+ * wakes that session on each fire (a loop); `target.agent` starts a new
+ * session of that agent; `target.app` calls that App route with the payload
+ * (deterministic code: no agent, no prompt). A schedule into a session keeps
+ * the loop rules (every at least 5m). Prompts render `{{ body.x }}` and
+ * `{{ change_request.number }}` against the fire's payload.
  */
 export interface CreateRuntimeTriggerInput {
-  prompt: string;
+  /** What the agent is told. Required unless `target` is an App. */
+  prompt?: string;
   name?: string;
   source:
     | { type: 'schedule'; every?: string | number; cron?: string; at?: string; in?: string | number; timezone?: string }
@@ -94,8 +105,19 @@ export interface CreateRuntimeTriggerInput {
      * that long alerts the trigger's owner once; the next event clears it.
      */
     | { type: 'app'; app: string; expect_event_within?: string }
-    | { type: 'change_request'; cr_id?: string; base?: string };
-  target: { session_id: string } | { agent: string };
+    | { type: 'change_request'; cr_id?: string; base?: string }
+    /**
+     * An event of the workspace event log: `event` is one
+     * type glob or a list (`"sales.*"`, `"*.message.received"`); `source` and
+     * `subject` narrow it. A trigger that wakes its own session on an event is
+     * how an agent waits for something to happen.
+     */
+    | { type: 'log'; event: string | string[]; source?: string; subject?: string };
+  target:
+    | { session_id: string }
+    | { agent: string }
+    /** `path` defaults to `/`, `method` to `POST`; `payload` is merged under each fire's payload. */
+    | { app: string; path?: string; method?: 'POST' | 'GET'; payload?: Record<string, unknown> };
 }
 
 const runtimePath = (projectId: string, triggerId: string) =>

@@ -78,6 +78,8 @@ import {
   KORTIX_TOOL_PREFIX,
   TOOL_NAME_RE,
   TRIGGER_TYPES,
+  LOG_TRIGGER_GLOB_RE,
+  LOG_TRIGGER_MAX_PATTERNS,
   CODEMODE_VALUES,
   CONTEXT_VALUES,
   HARNESS_TOOL_NAMES,
@@ -665,7 +667,7 @@ function onRunTriggerSchema(): JsonSchemaFragment {
           '`skip` holds a fire while the previous run is active. With `run.session: reuse`, `pinned` or `keyed`: while the previous prompt still waits in that session. Default: `skip` for a schedule, `allow` for others.',
       },
       on: {
-        description: 'What fires the trigger: a schedule (`cron`, `every` or `at`), a webhook, or an App event.',
+        description: 'What fires the trigger: a schedule (`cron`, `every` or `at`), a webhook, a connector event, an App event, or any event of the workspace event log (`event` alone).',
         oneOf: [
           source(['cron'], {
             cron: {
@@ -693,6 +695,18 @@ function onRunTriggerSchema(): JsonSchemaFragment {
           source(['event', 'app'], {
             event: { ...NON_BLANK_STRING, description: 'With `on.app`: the App event name, or `"*"` for every event.' },
             app: { ...appSlug, description: "The App's slug. The trigger fires on that App's events." },
+          }),
+          source(['event'], {
+            event: {
+              description:
+                'Without `connector` or `app`: an event type of the workspace event log, or a glob (`*` matches any characters), or a list of them. Examples: `"email.message.received"`, `"slack.*"`, `"*.message.received"`, `"sales.lead.qualified"`.',
+              anyOf: [
+                { type: 'string', pattern: LOG_TRIGGER_GLOB_RE.source },
+                { type: 'array', minItems: 1, maxItems: LOG_TRIGGER_MAX_PATTERNS, items: { type: 'string', pattern: LOG_TRIGGER_GLOB_RE.source } },
+              ],
+            },
+            source: { ...{ type: 'string', pattern: LOG_TRIGGER_GLOB_RE.source }, description: 'Only events from this source, or a glob: `"slack:*"`, `"app:shop"`, `"session:*"`.' },
+            subject: { ...{ type: 'string', pattern: LOG_TRIGGER_GLOB_RE.source }, description: 'Only events about this subject (a thread, a session, a goal), or a glob.' },
           }),
         ],
       },
@@ -789,6 +803,10 @@ function triggerSchema(): JsonSchemaFragment {
       source: NON_BLANK_STRING,
       event: NON_BLANK_STRING,
       config: { type: 'object' },
+      // `type: log` only — the type globs, and the source and subject globs, of the workspace event log.
+      events: { type: 'array', minItems: 1, maxItems: LOG_TRIGGER_MAX_PATTERNS, items: { type: 'string', pattern: LOG_TRIGGER_GLOB_RE.source }, description: 'Flat form of `on.event` without a connector or App, with `type: log`.' },
+      event_source: { type: 'string', pattern: LOG_TRIGGER_GLOB_RE.source, description: 'Flat form of `on.source`, with `type: log`.' },
+      event_subject: { type: 'string', pattern: LOG_TRIGGER_GLOB_RE.source, description: 'Flat form of `on.subject`, with `type: log`.' },
       // `type: app` only — the slug of the App whose events fire the trigger.
       app: { type: 'string', pattern: '^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$', description: 'Flat form of `on.app`, with `type: app`.' },
       // A fire calls this App instead of running an agent.
@@ -869,22 +887,28 @@ function triggerSchema(): JsonSchemaFragment {
       },
       {
         // `app` exists only on an app trigger.
-        if: { properties: { type: { enum: ['cron', 'webhook', 'event'] } }, required: ['type'] },
+        if: { properties: { type: { enum: ['cron', 'webhook', 'event', 'log'] } }, required: ['type'] },
         then: { properties: { app: false } },
       },
       {
         // The event fields exist only on an event trigger.
-        if: { properties: { type: { enum: ['cron', 'webhook', 'app'] } }, required: ['type'] },
+        if: { properties: { type: { enum: ['cron', 'webhook', 'app', 'log'] } }, required: ['type'] },
         then: { properties: { connector: false, account: false, source: false, event: false, config: false } },
       },
       {
+        // The event-log fields exist only on a log trigger, which names its types.
+        if: { properties: { type: { const: 'log' } }, required: ['type'] },
+        then: { required: ['events'], properties: Object.fromEntries(EVENT_FORBIDDEN_KEYS.map((k) => [k, false])) },
+        else: { properties: { events: false, event_source: false, event_subject: false } },
+      },
+      {
         // The silence alert exists only on an app trigger.
-        if: { properties: { type: { enum: ['cron', 'webhook', 'event'] } }, required: ['type'] },
+        if: { properties: { type: { enum: ['cron', 'webhook', 'event', 'log'] } }, required: ['type'] },
         then: { properties: { expect_event_within: false } },
       },
       {
         // The misfire bound and `every` exist only on a cron trigger.
-        if: { properties: { type: { enum: ['webhook', 'event', 'app'] } }, required: ['type'] },
+        if: { properties: { type: { enum: ['webhook', 'event', 'app', 'log'] } }, required: ['type'] },
         then: { properties: { max_lateness: false, every: false } },
       },
     ],

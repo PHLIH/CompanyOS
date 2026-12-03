@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1885,
-  "aliases": 738,
+  "count": 1895,
+  "aliases": 743,
   "routes": [
     {
       "method": "GET",
@@ -3750,6 +3750,31 @@
       "aliasOf": "/v1/workspaces/:workspaceId/evals/tasks/:taskId/results"
     },
     {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/events",
+      "aliasOf": "/v1/workspaces/:workspaceId/events"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/events",
+      "aliasOf": "/v1/workspaces/:workspaceId/events"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/events/:eventId",
+      "aliasOf": "/v1/workspaces/:workspaceId/events/:eventId"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/events/stream",
+      "aliasOf": "/v1/workspaces/:workspaceId/events/stream"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/events/types",
+      "aliasOf": "/v1/workspaces/:workspaceId/events/types"
+    },
+    {
       "method": "PATCH",
       "path": "/v1/projects/:workspaceId/experimental",
       "aliasOf": "/v1/workspaces/:workspaceId/experimental"
@@ -6716,6 +6741,26 @@
     {
       "method": "GET",
       "path": "/v1/workspaces/:workspaceId/evals/tasks/:taskId/results"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/events"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/events"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/events/:eventId"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/events/stream"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/events/types"
     },
     {
       "method": "PATCH",

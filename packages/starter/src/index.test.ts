@@ -283,6 +283,7 @@ describe('KORTIX_MANAGED_SKILL_NAMES', () => {
       'kortix-design',
       'kortix-drives',
       'kortix-evals',
+      'kortix-events',
       'kortix-genui',
       'kortix-goals',
       'kortix-harness-refinement',

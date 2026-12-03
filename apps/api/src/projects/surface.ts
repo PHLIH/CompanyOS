@@ -120,7 +120,7 @@ export {
 export { extractAgents, grantsByAgent, loadProjectAgents } from './agents';
 export { mentionTokens } from './lib/mentions';
 export { resolveAndAuthorizeAgentAs } from './lib/agent-access';
-export { isSpawnAncestor, loadVisibleSession, sessionTokenMayMessage } from './lib/session-visibility';
+export { isSpawnAncestor, loadVisibleSession, loadVisibleSessionsForList, sessionTokenMayMessage } from './lib/session-visibility';
 export { sessionHoldsLiveTurn } from './session-lifecycle/inbox-admission';
 // Does a sandbox's runtime keep a prompt's message id (consumed by the sandbox proxy's wire-id placement).
 export { sandboxKeepsMessageIds } from './session-lifecycle/inbox-admission';
@@ -207,6 +207,10 @@ export const runDueEventPolls = async (onSlotFree?: () => void): Promise<number>
 export const loadEventPoller = async (): Promise<void> => {
   await import('./trigger-events/mcp-poll');
 };
+
+// Emit a workspace event, best effort, with the handler runs it matches (consumed by channels/core/channel-event.ts).
+export const produceWorkspaceEvent: typeof import('./events/producers').produce =
+  async (...args) => (await import('./events/producers')).produce(...args);
 
 // Drive sync's last push before a synced box loses a writable folder (consumed by drives/service.ts).
 export { flushDriveSyncBeforeStop } from './reaping/stop-box';

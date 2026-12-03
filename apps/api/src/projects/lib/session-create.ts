@@ -1,4 +1,5 @@
 import type { EnvironmentNetwork } from '@kortix/shared/sandbox';
+import { produceIfWanted, sessionAudience, sessionCreatedEvent } from '../events/producers';
 import { copySessionLog, withForkAttachmentCleanup } from '../session-log-fork';
 import { trustOfMetadata } from '../../shared/session-trust';
 import { platformDefaultModelId } from '../../llm-gateway/models/served-managed-models';
@@ -1587,7 +1588,7 @@ async function insertSessionAndBindings(
     colleagueAccessAllowId,
   } = params;
   const { userId, body } = input;
-  return db.transaction(async (tx) => {
+  const created = await db.transaction(async (tx) => {
     // Taint follows creation: a session started, forked or spawned by an
     // untrusted session read what that session read (projects/session-trust.ts).
     const lineage = [parentSession?.sessionId, body.parent_session_id, body.fork_from_session_id].filter(
@@ -1733,6 +1734,21 @@ async function insertSessionAndBindings(
     }
     return row;
   });
+  // In the workspace event log when a trigger listens to it, caused by the event that started it.
+  const createdMetadata = (created.metadata ?? {}) as Record<string, unknown>;
+  await produceIfWanted(
+    projectId,
+    sessionCreatedEvent({
+      sessionId,
+      agent: created.agentName,
+      source: created.origin,
+      createdBy: created.createdBy,
+      audience: sessionAudience(created),
+      causedBy: typeof createdMetadata.caused_by_event_id === 'string' ? createdMetadata.caused_by_event_id : null,
+      trigger: typeof createdMetadata.trigger_slug === 'string' ? createdMetadata.trigger_slug : null,
+    }),
+  );
+  return created;
 }
 
 /** Merge telemetry into the new session's metadata. */

@@ -105,6 +105,7 @@ import { WhenApp } from './when-app';
 import { WhenChangeRequest } from './when-change-request';
 import { WhenEvent } from './when-event';
 import { WhenEventSummary } from './when-event-summary';
+import { WhenLog, useLogPreview } from './when-log';
 import { WhenSchedule } from './when-schedule';
 import { WhenWebhookAddress } from './when-webhook-address';
 
@@ -614,6 +615,7 @@ function SheetForm({
   }, [serverKey, server, dirty]);
 
   const name = draft.nameOverride ?? '';
+  const logPreview = useLogPreview(projectId, draft);
   const problems = validate(draft, { name, configFields, app, edit: true, programAgent: resolveProgramAgent(agents, draft.agent) }, t);
   const shown = showProblems ? problems : [];
   const blockError = (block: ComposerBlock) =>
@@ -691,7 +693,9 @@ function SheetForm({
         <>
           <section ref={whenRef} data-sheet-block data-block="when" className="space-y-3">
             <Label>{t.raw('textcf9c7aa24a26')}</Label>
-            {draft.kind === 'cron' ? (
+            {draft.kind === 'log' ? (
+              <WhenLog projectId={projectId} draft={draft} patch={patch} preview={logPreview} error={blockError('when')} />
+            ) : draft.kind === 'cron' ? (
               <WhenSchedule draft={draft} patch={patch} error={blockError('when')} />
             ) : draft.kind === 'webhook' ? (
               <WhenWebhookAddress trigger={trigger} draft={draft} patch={patch} canWrite />
@@ -729,6 +733,7 @@ function SheetForm({
               draft={draft}
               patch={patch}
               payloadSchema={draft.eventType?.payload_schema}
+              logSample={logPreview.events[0] ?? null}
               error={blockError('then')}
             />
           </section>

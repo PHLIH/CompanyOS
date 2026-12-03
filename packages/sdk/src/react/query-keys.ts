@@ -596,6 +596,18 @@ export const qk = {
     projectTriggerRuns: (id: string, status?: string | null) =>
       [...qk.project.triggers(id), 'project-runs', status ?? 'all'] as const,
 
+    /** The workspace event log: the prefix of every read below, so an emit refreshes them all. */
+    workspaceEvents: (id: string) => [...qk.project.scope(id), 'workspace-events'] as const,
+    /** `listWorkspaceEvents` pages for one filter (`filter` is its stable string form). */
+    workspaceEventList: (id: string, filter: string) =>
+      [...qk.project.workspaceEvents(id), 'list', filter] as const,
+    /** `getWorkspaceEvent` — one event with its causes, effects, runs and sessions. */
+    workspaceEvent: (id: string, eventId: string) =>
+      [...qk.project.workspaceEvents(id), 'event', eventId] as const,
+    /** `listWorkspaceEventTypes` — the types seen, with counts, for one prefix. */
+    workspaceEventTypes: (id: string, prefix: string) =>
+      [...qk.project.workspaceEvents(id), 'types', prefix] as const,
+
     /** Every conversation read of a project (flag `agent_rooms`): the prefix of
      *  the keys below, so a post or a read refreshes the list, the unread
      *
