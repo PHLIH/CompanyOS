@@ -12,7 +12,7 @@ import { Fragment, Suspense, useState, type ReactNode } from 'react';
 
 import { TERMS_LAST_UPDATED, TERMS_OF_SERVICE } from './terms-of-service';
 
-const LEGAL_LAST_UPDATED = 'November 20, 2026';
+const LEGAL_LAST_UPDATED = 'December 3, 2026';
 
 type LegalTab = 'imprint' | 'terms' | 'privacy';
 
@@ -195,6 +195,7 @@ const PRIVACY_TITLES = {
   'information-sharing': 'Who we share it with',
   'google-user-data': 'Google user data',
   'chrome-extension': 'Kortix in Chrome',
+  'text-messages': 'Text messages',
   'international-transfers': 'International transfers',
   retention: 'How long we keep it',
   'information-protection': 'How we protect it',
@@ -310,7 +311,9 @@ function PrivacyPolicy() {
           button and menu names. It shows how you use a page, not what you or your workspace wrote.
           We use replays to find the places where the product is hard to use, and PostHog deletes
           them after 30 days. If you reject analytics in the cookie banner, we do not record your
-          visits. On our marketing website we also use Vercel Analytics and, through Google Tag
+          visits. Our mobile apps send PostHog which screens you open, when the app opens and when
+          you sign in, with the same random account identifier. The apps keep no analytics
+          identifier on your device and record no session replays. On our marketing website we also use Vercel Analytics and, through Google Tag
           Manager, advertising and measurement tags. A cookie banner asks for your consent before we
           set non-essential cookies where the law requires consent, and you can change your choice
           there at any time. We do not load advertising tags on signed-in pages of the Services.
@@ -401,6 +404,10 @@ function PrivacyPolicy() {
               We never use Google user data to develop, improve, or train generalized or
               non-personalized AI or machine-learning models.
             </li>
+            <li>
+              We do not create aggregated or anonymized data sets from Google user data, and we do
+              not use it for any purpose other than the features above.
+            </li>
           </Bullets>
         </Clause>
         <Clause lead="How we store and protect it">
@@ -408,6 +415,10 @@ function PrivacyPolicy() {
             <li>
               Your Google access and refresh tokens are encrypted at rest. Only Kortix servers use
               them, and only to call Google APIs. Agent sandboxes never receive them.
+            </li>
+            <li>
+              Google user data is encrypted in transit (TLS) between Google, Kortix, and the AI
+              model provider.
             </li>
             <li>
               Google data that an agent reads becomes part of that session&apos;s conversation and
@@ -421,13 +432,15 @@ function PrivacyPolicy() {
           <Bullets>
             <li>
               The AI model provider of the model that runs a session receives the Google data that
-              the agent reads in that session, to generate the agent&apos;s reply. Kortix-managed
-              models run at the providers on our{' '}
+              the agent reads in that session, only to generate the agent&apos;s reply.
+              Kortix-managed models run with zero data retention: the provider does not store the
+              data and does not use it to train AI models. They run at the providers on our{' '}
               <Link href="/legal/subprocessors" className={LINK}>
                 subprocessors page
               </Link>
               . A model that you connect with your own API key or account runs at that provider,
-              under your agreement with it.
+              because you chose it, under your agreement with it. Choose a provider plan or setting
+              that does not train on your data.
             </li>
             <li>Third-party services that you instruct an agent to send it to.</li>
             <li>
@@ -524,9 +537,39 @@ function PrivacyPolicy() {
         </P>
       </Section>
 
+      <Section id="text-messages" title={PRIVACY_TITLES['text-messages']}>
+        <P>
+          A workspace can give its agents a phone number. People who text or call that number, and
+          people the agent texts or calls, exchange messages and calls with the workspace&apos;s agent.
+          Our carrier delivers them.
+        </P>
+        <Clause lead="Consent">
+          <P>
+            A person opts in by texting or calling the number first. The agent then replies inside
+            that conversation. Message frequency varies with the conversation. Message and data rates
+            may apply. Reply STOP to stop receiving texts and HELP for help; the carrier confirms
+            either one.
+          </P>
+        </Clause>
+        <Clause lead="What we keep">
+          <P>
+            The phone numbers, the texts, call recordings and transcripts, and delivery status, in
+            the workspace, for as long as the workspace keeps them.
+          </P>
+        </Clause>
+        <Clause lead="What we never share">
+          <P>
+            No mobile information will be shared with third parties or affiliates for marketing or
+            promotional purposes. Text messaging originator opt-in data and consent will not be
+            shared with any third parties, excluding aggregators and providers of the text message
+            services.
+          </P>
+        </Clause>
+      </Section>
+
       <Section id="international-transfers" title={PRIVACY_TITLES['international-transfers']}>
         <P>
-          We host the Services mainly in the United Kingdom and the European Union. We and our
+          We host the Services mainly in the European Union (Germany). We and our
           service providers also process personal information in the United States and other
           countries. When we transfer personal information from the European Economic Area, the
           United Kingdom, or Switzerland to a country without an adequacy decision, we use the

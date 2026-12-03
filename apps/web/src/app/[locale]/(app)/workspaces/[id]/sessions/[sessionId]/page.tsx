@@ -589,9 +589,10 @@ function ProjectSessionView({ projectId, sessionId }: { projectId: string; sessi
     // loaded): hold the modal until an actual blocked turn asks for it.
     if (freeGrantUnspent !== false) return;
     billingGatedRef.current = true;
-    openUpgradeDialog(
-      billingDialogArgs(billingState, accountState, projectAccountId, tI18nComplete),
-    );
+    openUpgradeDialog({
+      ...billingDialogArgs(billingState, accountState, projectAccountId, tI18nComplete),
+      trigger: 'session_blocked',
+    });
   }, [
     billingBlocked,
     billingState,
@@ -1082,9 +1083,10 @@ function ProjectSessionView({ projectId, sessionId }: { projectId: string; sessi
             action={
               <Button
                 onClick={() =>
-                  openUpgradeDialog(
-                    billingDialogArgs(billingState, accountState, projectAccountId, tI18nComplete),
-                  )
+                  openUpgradeDialog({
+                    ...billingDialogArgs(billingState, accountState, projectAccountId, tI18nComplete),
+                    trigger: 'session_gate_card',
+                  })
                 }
               >
                 {isNoPlan
@@ -1544,7 +1546,7 @@ function InlineSessionError({
             detail || action ? (
               <div className="flex max-w-sm flex-col items-center gap-3">
                 {detail ? (
-                  <code className="border-border/60 bg-muted/40 text-muted-foreground max-w-full rounded-md border px-2 py-1 font-mono text-xs leading-relaxed break-all">
+                  <code className="border-border bg-muted/40 text-muted-foreground max-w-full rounded-md border px-2 py-1 font-mono text-xs leading-relaxed break-all">
                     {detail}
                   </code>
                 ) : null}

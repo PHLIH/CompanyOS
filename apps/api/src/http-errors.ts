@@ -14,6 +14,7 @@ import { isManifestSyntaxError } from '@kortix/manifest-schema';
 import { boundedIssues } from './openapi';
 import { ManifestWriteRefusedError } from './projects/surface';
 import { BillingError } from './errors';
+import { DataBoundaryError, dataBoundaryFeatureOfDatabaseError, dataBoundaryRefusal } from './accounts/data-boundary';
 import { logger as appLogger } from './lib/logger';
 import { captureException, isSentryIgnoredError } from './lib/sentry';
 import {
@@ -57,6 +58,7 @@ import {
 import {
   isPlatinumSandboxNotRunningError,
   PlatinumExecOutcomeUnknownError,
+  PlatinumExecOutputTooLargeError,
 } from './shared/platinum';
 
 // The typed branch handlers keep every ladder branch verbatim (comment,
@@ -748,6 +750,13 @@ function handleUnhandledError(err: Error, c: Context): Response {
   if (err instanceof ManifestWriteRefusedError) {
     return c.json({ error: err.message, code: err.code, ...(err.issues.length > 0 ? boundedIssues(err.issues) : {}) }, 409);
   }
+  // The EU data boundary refused a feature (accounts/data-boundary.ts): a
+  // policy answer the caller can act on, never a server fault.
+  if (err instanceof DataBoundaryError) return c.json(err.body, err.status);
+  // The database write guard refused the row (a write that raced the switch,
+  // or a route without its own check): the same answer.
+  const refusedFeature = dataBoundaryFeatureOfDatabaseError(err);
+  if (refusedFeature) return c.json(dataBoundaryRefusal(refusedFeature), 403);
   if (isManifestSyntaxError(err)) {
     // kortix.yaml is not YAML: a repository state the caller can fix, never a
     // server fault. Routes that read the manifest answer it themselves; this
@@ -758,6 +767,13 @@ function handleUnhandledError(err: Error, c: Context): Response {
       errorType: 'manifest_invalid',
     });
     return c.json({ error: `kortix.yaml is not valid YAML (${err.message}).`, code: 'manifest_invalid' }, 409);
+  }
+  if (err instanceof PlatinumExecOutputTooLargeError) {
+    appLogger.warn('Sandbox exec output exceeded provider response limit', { method, path, status: 413 });
+    return c.json(
+      { error: true, code: 'sandbox_exec_output_too_large', message: err.message, status: 413 },
+      413,
+    );
   }
   if (err instanceof PlatinumExecOutcomeUnknownError) {
     // Preserve ambiguity without a retry hint: the provider may have executed the write.

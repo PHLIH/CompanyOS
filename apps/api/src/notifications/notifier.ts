@@ -28,7 +28,8 @@ import { isNotificationEmailAvailable, sendImmediateNotificationEmail, type Imme
 import { sendExpoPushMessages, type ExpoPushMessage } from './expo-push';
 import { inboxStore, type InboxStore } from './inbox-store';
 import { loadEffectivePreferences } from './preferences';
-import { buildExpoMessages, buildPushContent } from './push-payload';
+import { accountDataBoundary } from '../accounts/data-boundary';
+import { buildExpoMessages, buildPushContent, type PushAnswerButtons } from './push-payload';
 import { sendWebPushToUser, type WebPushDeliveryInput } from './web-push-delivery';
 
 export interface DeliverInput {
@@ -57,6 +58,8 @@ export interface DeliverInput {
    * opted in (notification-kinds.ts, DEFAULT_NOTIFICATION_PREFERENCES).
    */
   emailDefault?: boolean;
+  /** A question one tap answers: the phone shows Yes/No buttons (push-payload.ts). */
+  answerButtons?: PushAnswerButtons | null;
 }
 
 export interface PresenceState {
@@ -80,6 +83,12 @@ export interface NotifierDeps {
   logger: Pick<Console, 'warn'>;
   /** An account nobody is notified about: a workspace made for one eval trial. */
   silentAccount?(accountId: string): Promise<boolean>;
+  /**
+   * True when the account keeps its data in the EU (accounts/data-boundary.ts):
+   * Expo and Web Push run through services in the United States, so no push
+   * is sent. The inbox row and email still go out. Absent = push allowed.
+   */
+  pushBlockedByDataBoundary?(accountId: string): Promise<boolean>;
 }
 
 export interface DeliveryRecord {
@@ -108,6 +117,11 @@ export async function deliver(input: DeliverInput, deps: NotifierDeps = liveNoti
     );
     const presence = input.sessionId ? await deps.presence(input.sessionId, recipients) : new Map<string, PresenceState>();
     const pushAllowed = input.pushAllowed !== false;
+    const boundaryBlocksPush =
+      pushAllowed && Boolean(input.accountId) && deps.pushBlockedByDataBoundary
+        ? await deps.pushBlockedByDataBoundary(input.accountId).catch(() => false)
+        : false;
+    if (boundaryBlocksPush) logger.info('[notify] push skipped: account has an EU data boundary', { kind: input.kind });
     const expoMessages: ExpoPushMessage[] = [];
     const sideEffects: Promise<unknown>[] = [];
 
@@ -155,10 +169,11 @@ export async function deliver(input: DeliverInput, deps: NotifierDeps = liveNoti
         triggerSlug: input.triggerSlug ?? null,
         accountId: input.accountId,
         calendarItemId: input.calendarItemId ?? null,
+        answerButtons: input.answerButtons ?? null,
       });
 
       // The kill switch stops pushes only; email has its own availability check.
-      if (deps.pushEnabled && userPrefs[input.kind].push && !here?.alerting) {
+      if (deps.pushEnabled && !boundaryBlocksPush && userPrefs[input.kind].push && !here?.alerting) {
         const messages = buildExpoMessages(content, await deps.listDevices(userId));
         record.expoMessages = messages.length;
         expoMessages.push(...messages);
@@ -250,6 +265,7 @@ export function liveNotifierDeps(overrides: Partial<NotifierDeps> = {}): Notifie
     now: () => new Date(),
     logger,
     silentAccount: isEvalTrialAccount,
+    pushBlockedByDataBoundary: async (accountId) => (await accountDataBoundary(accountId)) !== null,
     ...overrides,
   };
 }

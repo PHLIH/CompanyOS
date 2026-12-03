@@ -115,6 +115,9 @@
     }
   },
   "src/apps/agent-grants.ts": {
+    "kortix-api/git-config-read": {
+      "count": 1
+    },
     "kortix-api/projects-surface": {
       "count": 2
     }
@@ -325,6 +328,11 @@
       "count": 1
     }
   },
+  "src/channels/core/install-secrets.ts": {
+    "kortix-api/projects-surface": {
+      "count": 1
+    }
+  },
   "src/channels/core/signed-state.ts": {
     "kortix-api/replica-local": {
       "count": 1
@@ -349,11 +357,6 @@
     }
   },
   "src/channels/email/session.ts": {
-    "kortix-api/projects-surface": {
-      "count": 1
-    }
-  },
-  "src/channels/install-store.ts": {
     "kortix-api/projects-surface": {
       "count": 1
     }
@@ -481,6 +484,9 @@
     }
   },
   "src/channels/slack/selection.ts": {
+    "kortix-api/git-config-read": {
+      "count": 1
+    },
     "kortix-api/projects-surface": {
       "count": 2
     },
@@ -659,6 +665,9 @@
     }
   },
   "src/config-releases/agent-roster.ts": {
+    "kortix-api/git-config-read": {
+      "count": 1
+    },
     "kortix-api/projects-surface": {
       "count": 4
     }
@@ -692,7 +701,7 @@
   },
   "src/config-releases/release-tree.ts": {
     "kortix-api/projects-surface": {
-      "count": 2
+      "count": 1
     }
   },
   "src/config-releases/routes.ts": {
@@ -900,6 +909,9 @@
     }
   },
   "src/connectors/sync.ts": {
+    "kortix-api/git-config-read": {
+      "count": 3
+    },
     "kortix-api/projects-surface": {
       "count": 7
     },
@@ -1089,11 +1101,6 @@
     },
     "no-restricted-properties": {
       "count": 3
-    }
-  },
-  "src/llm-gateway/budgets.ts": {
-    "kortix-api/replica-local": {
-      "count": 1
     }
   },
   "src/llm-gateway/credentials/codex.ts": {
@@ -1408,8 +1415,28 @@
       "count": 1
     }
   },
+  "src/projects/change-request-governance.ts": {
+    "kortix-api/git-config-read": {
+      "count": 2
+    }
+  },
+  "src/projects/config-summary/service.ts": {
+    "kortix-api/git-config-read": {
+      "count": 1
+    }
+  },
   "src/projects/disk-quota-guard.ts": {
     "no-console": {
+      "count": 3
+    }
+  },
+  "src/projects/evals/config.ts": {
+    "kortix-api/git-config-read": {
+      "count": 1
+    }
+  },
+  "src/projects/evals/task-source.ts": {
+    "kortix-api/git-config-read": {
       "count": 3
     }
   },
@@ -1434,6 +1461,11 @@
   "src/projects/git/branch-list-cache.ts": {
     "kortix-api/replica-local": {
       "count": 1
+    }
+  },
+  "src/projects/git/config.ts": {
+    "kortix-api/git-config-read": {
+      "count": 9
     }
   },
   "src/projects/git/files.ts": {
@@ -1465,6 +1497,11 @@
       "count": 1
     }
   },
+  "src/projects/git/workspace-validator.ts": {
+    "kortix-api/git-config-read": {
+      "count": 2
+    }
+  },
   "src/projects/github-app.ts": {
     "kortix-api/replica-local": {
       "count": 3
@@ -1489,6 +1526,11 @@
   "src/projects/lib/access-requests.ts": {
     "no-console": {
       "count": 1
+    }
+  },
+  "src/projects/lib/compile-agent-config.ts": {
+    "kortix-api/git-config-read": {
+      "count": 3
     }
   },
   "src/projects/lib/connector-approval-decision.ts": {
@@ -1526,6 +1568,9 @@
     }
   },
   "src/projects/lib/project-detail-config.ts": {
+    "kortix-api/git-config-read": {
+      "count": 1
+    },
     "no-console": {
       "count": 1
     }
@@ -1536,6 +1581,9 @@
     }
   },
   "src/projects/lib/project-resources.ts": {
+    "kortix-api/git-config-read": {
+      "count": 1
+    },
     "no-console": {
       "count": 1
     }
@@ -1608,11 +1656,6 @@
       "count": 6
     }
   },
-  "src/projects/lib/session-transcript.ts": {
-    "no-console": {
-      "count": 1
-    }
-  },
   "src/projects/lib/session-visibility.ts": {
     "kortix-api/replica-local": {
       "count": 1
@@ -1623,7 +1666,15 @@
       "count": 3
     }
   },
+  "src/projects/lib/trigger-draft.ts": {
+    "kortix-api/git-config-read": {
+      "count": 1
+    }
+  },
   "src/projects/lib/trigger-manifest.ts": {
+    "kortix-api/git-config-read": {
+      "count": 1
+    },
     "no-restricted-properties": {
       "count": 1
     }
@@ -1635,7 +1686,7 @@
   },
   "src/projects/lib/trigger-scheduler.ts": {
     "no-console": {
-      "count": 8
+      "count": 6
     }
   },
   "src/projects/lib/turn-start-convergence.ts": {
@@ -1766,17 +1817,19 @@
   "src/projects/routes/access-requests.ts": {
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 4
+    }
+  },
+  "src/projects/routes/agent-capabilities.ts": {
+    "kortix-api/git-config-read": {
+      "count": 1
     }
   },
   "src/projects/routes/agent-config.ts": {
-    "no-restricted-imports": {
+    "kortix-api/git-config-read": {
       "count": 1
     },
-    "no-restricted-syntax": {
-      "count": 3
+    "no-restricted-imports": {
+      "count": 1
     }
   },
   "src/projects/routes/agent-scope.ts": {
@@ -1785,24 +1838,18 @@
     },
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 3
     }
   },
   "src/projects/routes/approvals.ts": {
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 3
     }
   },
   "src/projects/routes/change-request-actions.ts": {
-    "no-console": {
-      "count": 3
+    "kortix-api/git-config-read": {
+      "count": 1
     },
-    "no-restricted-syntax": {
+    "no-console": {
       "count": 3
     }
   },
@@ -1814,35 +1861,14 @@
       "count": 2
     }
   },
-  "src/projects/routes/channel-bindings.ts": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/projects/routes/channel-email.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/projects/routes/channel-slack.ts": {
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 8
-    }
-  },
-  "src/projects/routes/channel-teams.ts": {
-    "no-restricted-syntax": {
-      "count": 11
     }
   },
   "src/projects/routes/computers.ts": {
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 1
     }
   },
   "src/projects/routes/connection-actions.ts": {
@@ -1850,97 +1876,42 @@
       "count": 2
     },
     "no-restricted-syntax": {
-      "count": 4
+      "count": 1
     }
   },
   "src/projects/routes/connections.ts": {
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 4
     }
   },
-  "src/projects/routes/gateway-keys.ts": {
-    "no-restricted-syntax": {
-      "count": 3
+  "src/projects/routes/environments.ts": {
+    "kortix-api/git-config-read": {
+      "count": 1
     }
   },
   "src/projects/routes/gateway-logs.ts": {
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/projects/routes/gateway-playground.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/projects/routes/gateway-providers.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/projects/routes/gateway-routing-policy.ts": {
-    "no-restricted-syntax": {
-      "count": 4
     }
   },
   "src/projects/routes/gateway-spend.ts": {
     "no-restricted-imports": {
-      "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 6
-    }
-  },
-  "src/projects/routes/git-backend.ts": {
-    "no-restricted-syntax": {
       "count": 2
     }
   },
   "src/projects/routes/github-installations.ts": {
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 7
-    }
-  },
-  "src/projects/routes/github-repositories.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/projects/routes/group-grants.ts": {
-    "no-restricted-syntax": {
-      "count": 4
-    }
-  },
-  "src/projects/routes/manifest-validation.ts": {
-    "no-restricted-syntax": {
-      "count": 1
     }
   },
   "src/projects/routes/models.ts": {
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 10
     }
   },
   "src/projects/routes/oauth2-connectors.ts": {
     "no-restricted-imports": {
       "count": 2
-    }
-  },
-  "src/projects/routes/project-access.ts": {
-    "no-restricted-syntax": {
-      "count": 3
     }
   },
   "src/projects/routes/project-audit.ts": {
@@ -1954,12 +1925,7 @@
       "count": 1
     },
     "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/projects/routes/project-credentials.ts": {
-    "no-restricted-syntax": {
-      "count": 4
+      "count": 1
     }
   },
   "src/projects/routes/project-detail.ts": {
@@ -1971,24 +1937,16 @@
     }
   },
   "src/projects/routes/project-files.ts": {
+    "kortix-api/git-config-read": {
+      "count": 8
+    },
     "no-console": {
       "count": 3
-    },
-    "no-restricted-syntax": {
-      "count": 10
     }
   },
   "src/projects/routes/project-from-repository.ts": {
     "no-console": {
       "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/projects/routes/project-git.ts": {
-    "no-restricted-syntax": {
-      "count": 3
     }
   },
   "src/projects/routes/project-invites.ts": {
@@ -1997,9 +1955,6 @@
     },
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 4
     }
   },
   "src/projects/routes/project-sessions.ts": {
@@ -2010,9 +1965,11 @@
   "src/projects/routes/project-settings.ts": {
     "no-restricted-imports": {
       "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 5
+    }
+  },
+  "src/projects/routes/project-skills.ts": {
+    "kortix-api/git-config-read": {
+      "count": 4
     }
   },
   "src/projects/routes/projects.ts": {
@@ -2031,29 +1988,15 @@
   "src/projects/routes/provider-oauth.ts": {
     "no-restricted-imports": {
       "count": 3
-    },
-    "no-restricted-syntax": {
-      "count": 4
     }
   },
   "src/projects/routes/provider-secret-pools.ts": {
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/projects/routes/public-shares.ts": {
-    "no-restricted-syntax": {
-      "count": 4
     }
   },
   "src/projects/routes/repository-replacement.ts": {
     "no-console": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
       "count": 1
     }
   },
@@ -2063,27 +2006,11 @@
     },
     "no-console": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/projects/routes/review-items.ts": {
-    "no-restricted-syntax": {
-      "count": 5
-    }
-  },
-  "src/projects/routes/sandbox-templates.ts": {
-    "no-restricted-syntax": {
-      "count": 5
     }
   },
   "src/projects/routes/sandboxes.ts": {
     "no-console": {
       "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 5
     }
   },
   "src/projects/routes/secret-broker.ts": {
@@ -2094,32 +2021,20 @@
   "src/projects/routes/secret-delivery.ts": {
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 1
     }
   },
   "src/projects/routes/secret-personal.ts": {
     "no-restricted-imports": {
-      "count": 2
-    },
-    "no-restricted-syntax": {
       "count": 2
     }
   },
   "src/projects/routes/secret-relay.ts": {
     "no-console": {
       "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
     }
   },
   "src/projects/routes/secret-sync.ts": {
     "no-console": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
       "count": 1
     }
   },
@@ -2129,19 +2044,11 @@
     },
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 3
     }
   },
   "src/projects/routes/session-attachments.ts": {
     "no-console": {
       "count": 2
-    }
-  },
-  "src/projects/routes/session-config.ts": {
-    "no-restricted-syntax": {
-      "count": 3
     }
   },
   "src/projects/routes/session-open-bundle.ts": {
@@ -2160,19 +2067,6 @@
   "src/projects/routes/session-scope.ts": {
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/projects/routes/session-stream.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/projects/routes/setup-links.ts": {
-    "no-restricted-syntax": {
-      "count": 2
     }
   },
   "src/projects/routes/trigger-webhooks.ts": {
@@ -2188,9 +2082,6 @@
   "src/projects/routes/turn-permissions.ts": {
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 1
     }
   },
   "src/projects/routes/turn-questions.ts": {
@@ -2199,9 +2090,6 @@
     },
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 3
     }
   },
   "src/projects/routes/turn-stream-handlers.ts": {
@@ -2215,9 +2103,6 @@
   "src/projects/routes/turn-stream.ts": {
     "no-restricted-imports": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 1
     }
   },
   "src/projects/runtime-identity.ts": {
@@ -2961,6 +2846,9 @@
     }
   },
   "src/snapshots/templates.ts": {
+    "kortix-api/git-config-read": {
+      "count": 2
+    },
     "kortix-api/projects-surface": {
       "count": 2
     },

@@ -56,6 +56,7 @@ import {
 } from './credentials';
 import { recordFinishedComposioAuthorization } from './db-deps-connect';
 import { connectorEgressFetch } from './egress';
+import { KORTIX_CALLER_AGENT_HEADER, KORTIX_CALLER_SESSION_HEADER, KORTIX_CALLER_USER_HEADER, kortixAgentServiceForUrl } from './kortix-agent/host';
 import { CredentialNotSharedError } from './gateway';
 import type { ExecutionRecord, GatewayAction, GatewayConnector, GatewayDeps, HeldApprovalVerdict } from './gateway';
 import { HELD_RUN_CEILING_MS, sealHeldInput } from './held-call-store';
@@ -82,6 +83,7 @@ import {
   loadProjectPoliciesFor,
   resolveActiveConnectorConnection,
 } from './db-deps-rows';
+import { accountDataBoundary, dataBoundaryRefusal } from '../accounts/data-boundary';
 
 /**
  * The call path reads connector/project policies and the project's default
@@ -302,6 +304,8 @@ async function channelToken(
     const account = await loadDefaultEmailInboxAccount(projectId);
     return account ? resolveEmailApiKey(await emailOwnKeyForAccount(account)) : null;
   }
+  // A phone call carries its token from the gateway's phone context (gateway.ts), for the account it resolved.
+  if (platform === 'phone') return null;
   if (platform === 'telegram') return loadTelegramBotToken(projectId);
   // The Kortix Discord application's token, for a project with a server installed.
   if (platform === 'discord') return (await loadDiscordInstall(projectId)) && discordConfigured() ? config.DISCORD_BOT_TOKEN : null;
@@ -444,6 +448,8 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
     attachmentStore: connectorAttachmentStore,
     // Spec 2026-09-22 §2.5: an agent session calling a same-project Kortix App.
     appAuthorizationFor: (input) => appAuthorizationForConnectorCall(input),
+    connectorDataBoundaryRefusal: async (accountId) =>
+      (await accountDataBoundary(accountId)) ? dataBoundaryRefusal('connectors').error : null,
     loadConnectorBySlug: async (projectId, slug) => {
       if (canonicalConnectorAlias(slug) === COMPUTER_SLUG) {
         await ensureProjectComputer(projectId, principal.userId);
@@ -709,6 +715,19 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
           connectionId: connector.connectionId,
         });
         if (credential !== null) return credential;
+        // A Kortix agent-identity account mints its credential on first use (kortix-agent/provision.ts).
+        if (connector.provider === 'mcp') {
+          const [row] = await db
+            .select({ projectId: connectors.projectId, config: connectors.config })
+            .from(connectors)
+            .where(eq(connectors.connectorId, connector.connectorId))
+            .limit(1);
+          const service = row ? kortixAgentServiceForUrl(String((row.config as { url?: unknown } | null)?.url ?? '')) : null;
+          if (row && service) {
+            const { ensureKortixAgentAccount } = await import('./kortix-agent/provision');
+            return ensureKortixAgentAccount({ projectId: row.projectId, connectorId: connector.connectorId, connectionId: connector.connectionId, service });
+          }
+        }
         if (!connector.connectionIsDefault) return null;
       }
       const storedCredential =
@@ -760,6 +779,15 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
     },
     resolveEmailCredentialForInbox: async (projectId, inboxId) =>
       resolveEmailApiKey(await emailOwnKeyForInbox(projectId, inboxId)),
+    // Only the account the gateway resolved for this caller (its session binding, `--account`,
+    // the agent's allowlist, the default): never another number of the workspace.
+    phoneActionToken: async (projectId, connectionId, sessionId) => {
+      if (!connectionId) return null;
+      const { loadPhoneNumberAccount } = await import('../channels/phone/numbers');
+      const { mintPhoneActionToken } = await import('../channels/phone/actions');
+      const account = await loadPhoneNumberAccount(projectId, connectionId).catch(() => null);
+      return account ? mintPhoneActionToken({ p: projectId, c: account.connectionId, s: sessionId }) : null;
+    },
     loadPolicies: loadConnectorPoliciesFor,
     loadPolicySet: loadConnectorPolicySetFor,
     loadProjectPolicies: loadProjectPoliciesFor,
@@ -807,8 +835,24 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
     // shared tunnel RPC core (wire permission → relay → audit).
     executeComputerCall,
     // Every connector request resolves and checks its target, on each
-    // redirect hop too. See egress.ts.
-    fetchImpl: connectorEgressFetch,
+    // redirect hop too. See egress.ts. Kortix's own in-process servers also
+    // learn who calls (kortix-agent/host.ts), set last so no declared header
+    // can name another session or person.
+    fetchImpl: (url, init) =>
+      connectorEgressFetch(
+        url,
+        kortixAgentServiceForUrl(url)
+          ? {
+              ...init,
+              headers: {
+                ...init.headers,
+                [KORTIX_CALLER_SESSION_HEADER]: principal.sessionId ?? '',
+                [KORTIX_CALLER_USER_HEADER]: principal.userId ?? '',
+                [KORTIX_CALLER_AGENT_HEADER]: principal.sessionId ? '' : (principal.agentGrant?.agent ?? ''),
+              },
+            }
+          : init,
+      ),
     markCredentialRejected: async (connectionId, rejected) => {
       await db
         .update(connectorConnections)

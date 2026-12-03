@@ -154,8 +154,17 @@ resource "aws_iam_role_policy" "gha_ecs_deploy" {
           "arn:aws:iam::${local.account_id}:role/kortix-staging-euw2-exec",
           "arn:aws:iam::${local.account_id}:role/kortix-staging-euw2-gateway-task",
           "arn:aws:iam::${local.account_id}:role/kortix-staging-euw2-gateway-exec",
-          "arn:aws:iam::${local.account_id}:role/kortix-staging-euw2-web-task",
-          "arn:aws:iam::${local.account_id}:role/kortix-staging-euw2-web-exec",
+          # Frankfurt stacks (environments/*-eu-central-1).
+          "arn:aws:iam::${local.account_id}:role/kortix-dev-euc1-task",
+          "arn:aws:iam::${local.account_id}:role/kortix-dev-euc1-exec",
+          "arn:aws:iam::${local.account_id}:role/kortix-dev-euc1-gateway-task",
+          "arn:aws:iam::${local.account_id}:role/kortix-dev-euc1-gateway-exec",
+          "arn:aws:iam::${local.account_id}:role/kortix-dev-euc1-web-task",
+          "arn:aws:iam::${local.account_id}:role/kortix-dev-euc1-web-exec",
+          "arn:aws:iam::${local.account_id}:role/kortix-staging-euc1-task",
+          "arn:aws:iam::${local.account_id}:role/kortix-staging-euc1-exec",
+          "arn:aws:iam::${local.account_id}:role/kortix-staging-euc1-gateway-task",
+          "arn:aws:iam::${local.account_id}:role/kortix-staging-euc1-gateway-exec",
         ]
       },
     ]
@@ -196,6 +205,7 @@ resource "aws_iam_role_policy" "gha_ecs_deploy_secrets" {
         ]
         Resource = [
           "arn:aws:secretsmanager:eu-west-2:${local.account_id}:secret:kortix-staging-env-*",
+          "arn:aws:secretsmanager:eu-central-1:${local.account_id}:secret:kortix-staging-env-*",
         ]
       },
       {
@@ -260,7 +270,7 @@ resource "aws_iam_role_policy" "gha_ecs_deploy_prod" {
         Sid    = "ManageProdServices"
         Effect = "Allow"
         Action = ["ecs:UpdateService", "ecs:DescribeServices"]
-        # prod runs in eu-west-2.
+        # prod runs in eu-west-2 (kortix-prod) and, after the move, eu-central-1 (kortix-prod-euc1).
         Resource = ["arn:aws:ecs:*:${local.account_id}:service/kortix-prod*/kortix-prod*"]
       },
       {
@@ -298,8 +308,10 @@ resource "aws_iam_role_policy" "gha_ecs_deploy_prod" {
           "arn:aws:iam::${local.account_id}:role/kortix-prod-exec",
           "arn:aws:iam::${local.account_id}:role/kortix-prod-gateway-task",
           "arn:aws:iam::${local.account_id}:role/kortix-prod-gateway-exec",
-          "arn:aws:iam::${local.account_id}:role/kortix-prod-web-task",
-          "arn:aws:iam::${local.account_id}:role/kortix-prod-web-exec",
+          "arn:aws:iam::${local.account_id}:role/kortix-prod-euc1-task",
+          "arn:aws:iam::${local.account_id}:role/kortix-prod-euc1-exec",
+          "arn:aws:iam::${local.account_id}:role/kortix-prod-euc1-gateway-task",
+          "arn:aws:iam::${local.account_id}:role/kortix-prod-euc1-gateway-exec",
         ]
       },
     ]
@@ -322,12 +334,6 @@ resource "aws_iam_role_policy" "gha_ecs_deploy_prod_secrets" {
           "arn:aws:secretsmanager:*:${local.account_id}:secret:kortix-ci-env-*",
           "arn:aws:secretsmanager:*:${local.account_id}:secret:kortix-prod*-env-*",
         ]
-      },
-      {
-        Sid      = "WriteProdWebSecret"
-        Effect   = "Allow"
-        Action   = ["secretsmanager:CreateSecret", "secretsmanager:PutSecretValue"]
-        Resource = "arn:aws:secretsmanager:*:${local.account_id}:secret:kortix-prod*-web-env-*"
       },
     ]
   })

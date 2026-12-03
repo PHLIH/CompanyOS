@@ -53,12 +53,11 @@ export function registerTurnStreamRoutes(): void {
       responses: {
         200: {
           description: 'Relay result',
-          content: { 'application/json': { schema: z.any() } },
         },
         ...errors(400, 403, 404, 503),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       let body: TurnStreamBody;
       try {

@@ -1456,7 +1456,8 @@ describe('model fallback chains (route.fallbackModels)', () => {
     ['paused, retry on any error', 'provider_pool_rate_limited', 'any-error', 200],
     ['needing reconnection, retry on any error', 'provider_reauth_required', 'any-error', 200],
     ['needing reconnection, retry on service errors', 'provider_reauth_required', 'transient', 400],
-    ['not connected, retry on any error', 'provider_not_connected', 'any-error', 400],
+    ['not connected, retry on any error', 'provider_not_connected', 'any-error', 200],
+    ['not connected, retry on service errors', 'provider_not_connected', 'transient', 400],
   ] as const)('a ChatGPT model with every account %s', async (_name, code, fallbackOn, expected) => {
     const managedUpstream: UpstreamDescriptor = { ...fallbackUpstream, billingMode: 'credits' };
     const { response, calls, traces } = await run({
@@ -1487,6 +1488,34 @@ describe('model fallback chains (route.fallbackModels)', () => {
       // The route hold this failure took: the pool's reset (42 s here), else 60 s.
       holdSeconds: code === 'provider_pool_rate_limited' ? 42 : 60,
     })]);
+  });
+
+  // A removed provider key stopped every session of a workspace for two days:
+  // the routed model's provider had no key, and the project's chain on "Any
+  // error" never ran. A missing key is a provider error, so that chain runs.
+  test('an own-key model with no key connected moves to the project chain on any error', async () => {
+    const planUpstream: UpstreamDescriptor = { ...fallbackUpstream, provider: 'openai-codex', billingMode: 'none', markup: 0 };
+    const gated: string[] = [];
+    const { response, calls, traces } = await run({
+      policyId: 'project:default',
+      fallbackOn: 'any-error',
+      resolve: (model) => {
+        if (model !== 'primary-model') return [planUpstream];
+        throw new GatewayResolutionError('provider_not_connected',
+          'No anthropic API key is connected for this project.', 'Add an anthropic API key in Models.');
+      },
+      respond: () => ok('from fallback'),
+      billing: async (accountId) => { gated.push(accountId); },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-kortix-model')).toBe('fallback-model');
+    expect(calls.map((call) => new URL(call.url).host)).toEqual(['fallback.example']);
+    // An own-key fallback bills nothing, so no wallet gate runs.
+    expect(gated).toEqual([]);
+    expect(traces.at(-1)).toMatchObject({ ok: true, servedModel: 'fallback-model', fallbackFrom: 'primary-model' });
+    expect(traces.at(-1)?.attemptFailures).toEqual([
+      expect.objectContaining({ stage: 'resolve', routeModel: 'primary-model', code: 'provider_not_connected', status: 401 }),
+    ]);
   });
 
   // A routed model that cannot be resolved at all is the same "the provider
@@ -2009,6 +2038,82 @@ describe('one-call admission (hooks.admit)', () => {
     expect(dispatchedModel).toBe('primary-model');
     // The hold the admit call took is settled with the request.
     expect(usage.at(-1)?.billingHoldUsd).toBe(0.01);
+  });
+
+  // KRTX-1843: the API releases exactly the budget entry its admission recorded.
+  test("the settlement's usage event carries the admission's budget entry back to the host", async () => {
+    const usage: UsageEvent[] = [];
+    const response = await handleChatCompletions({
+      hooks: {
+        ...hooks(usage, []),
+        admit: async () => ({
+          admission: { ok: true, principal: { ...principal, budgetReservationId: 'entry-1' } },
+          route: { policyId: 'route', primaryModel: 'primary-model', fallbackModels: [] },
+          upstream: [primary],
+        }),
+      },
+      logger,
+      fetchImpl: async () => new Response(JSON.stringify({ choices: [], usage: { prompt_tokens: 3, completion_tokens: 2 } }), { status: 200, headers: { 'content-type': 'application/json' } }),
+    }, { authorization: 'Bearer token', rawBody: JSON.stringify({ model: 'requested-model', messages: [{ role: 'user', content: 'hi' }] }) });
+    expect(response.status).toBe(200);
+    expect(usage.at(-1)?.budgetReservationId).toBe('entry-1');
+  });
+
+  test('a request refused after admission, with no wallet hold, still releases its budget entry', async () => {
+    const usage: UsageEvent[] = [];
+    const response = await handleChatCompletions({
+      hooks: {
+        ...hooks(usage, []),
+        admit: async () => ({
+          admission: { ok: true, principal: { ...principal, budgetReservationId: 'entry-1' } },
+          route: { policyId: 'route', primaryModel: 'primary-model', fallbackModels: [] },
+          upstream: [],
+        }),
+      },
+      logger,
+      fetchImpl: async () => { throw new Error('no upstream call expected'); },
+    }, { authorization: 'Bearer token', rawBody: JSON.stringify({ model: 'requested-model', messages: [{ role: 'user', content: 'hi' }] }) });
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    // A zero hold: the host refunds nothing and writes no usage row, and releases the entry.
+    expect(usage).toEqual([expect.objectContaining({ budgetReservationId: 'entry-1', billingHoldUsd: 0, finalCost: 0, promptTokens: 0, completionTokens: 0 })]);
+  });
+
+  test('a request the credit check refuses after its budget admission still releases its budget entry', async () => {
+    const usage: UsageEvent[] = [];
+    const response = await handleChatCompletions({
+      hooks: {
+        ...hooks(usage, []),
+        assertBillingActive: async () => { throw Object.assign(new Error('Insufficient credits'), { reason: 'insufficient_credits' }); },
+        admit: async () => ({
+          admission: { ok: true, principal: { ...principal, budgetReservationId: 'entry-1' } },
+          route: { policyId: 'route', primaryModel: 'primary-model', fallbackModels: [] },
+          upstream: [primary],
+        }),
+      },
+      logger,
+      fetchImpl: async () => { throw new Error('no upstream call expected'); },
+    }, { authorization: 'Bearer token', rawBody: JSON.stringify({ model: 'requested-model', messages: [{ role: 'user', content: 'hi' }] }) });
+    expect(response.status).toBe(402);
+    expect(usage).toEqual([expect.objectContaining({ budgetReservationId: 'entry-1', billingHoldUsd: 0, finalCost: 0, promptTokens: 0, completionTokens: 0 })]);
+  });
+
+  test('a completion that reports zero tokens, with no wallet hold, still releases its budget entry', async () => {
+    const usage: UsageEvent[] = [];
+    const response = await handleChatCompletions({
+      hooks: {
+        ...hooks(usage, []),
+        admit: async () => ({
+          admission: { ok: true, principal: { ...principal, budgetReservationId: 'entry-1' } },
+          route: { policyId: 'route', primaryModel: 'primary-model', fallbackModels: [] },
+          upstream: [primary],
+        }),
+      },
+      logger,
+      fetchImpl: async () => new Response(JSON.stringify({ choices: [], usage: { prompt_tokens: 0, completion_tokens: 0 } }), { status: 200, headers: { 'content-type': 'application/json' } }),
+    }, { authorization: 'Bearer token', rawBody: JSON.stringify({ model: 'requested-model', messages: [{ role: 'user', content: 'hi' }] }) });
+    expect(response.status).toBe(200);
+    // Nothing to charge: a zero hold that only releases the entry.
+    expect(usage).toEqual([expect.objectContaining({ budgetReservationId: 'entry-1', billingHoldUsd: 0, finalCost: 0, promptTokens: 0, completionTokens: 0 })]);
   });
 
   test("the host's admission steps land in the trace with the gateway<->API network share", async () => {

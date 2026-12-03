@@ -23,8 +23,10 @@ export interface SessionRuntimeEnvInput {
   piContext?: 'record' | 'summary' | null;
   /** The pi packages of the extensions the session agent enables; sent as `KORTIX_PI_PACKAGES` to a pi session only. */
   piPackages?: unknown[];
-  /** The session agent's `workspace: { repos, setup }` (`manifestWorkspaceSetup`); null declares nothing. */
+  /** The `repos` and `setup` of the session agent's environment (`manifestWorkspaceSetup`); null declares nothing. */
   workspaceSetup?: SessionWorkspaceSetup | null;
+  /** kortix.yaml `env.required`; sent as `KORTIX_REQUIRED_SECRETS` so the box names the ones it lacks. */
+  requiredSecrets?: string[];
   /** The session row's `repository_access`: `repos` reach the box only with it. */
   repositoryAccess?: boolean;
   /** The prebuilt bundle of those packages (apps/api/src/pi-packages/bundle.ts); null when not built. */
@@ -113,6 +115,7 @@ export function buildSessionRuntimeEnv(input: SessionRuntimeEnvInput): Record<st
     // excludes those daemons.
     KORTIX_PROJECT_AUTO_CLONE: '0',
     ...workspaceSetupEnv(input),
+    ...(input.requiredSecrets?.length ? { KORTIX_REQUIRED_SECRETS: input.requiredSecrets.join(',') } : {}),
     // Which harness kortixd boots: always pi (OpenCode is deleted). Never leave it
     // out: an unset KORTIX_HARNESS marks a box OpenCode booted before the sunset,
     // and kortixd restores the session log into pi on it.

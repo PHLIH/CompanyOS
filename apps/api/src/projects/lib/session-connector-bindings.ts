@@ -12,6 +12,7 @@ import {
   serviceAccounts,
 } from '@kortix/db';
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { isChannelPlatform } from '@kortix/shared/channel-descriptors';
 import { mapWithConcurrency } from '../../shared/map-with-concurrency';
 import {
   canonicalConnectorAlias,
@@ -147,6 +148,15 @@ export async function connectorConnectionIsConnected(input: {
         ).catch(() => null);
         return account?.connectionId === connection.connectionId;
       }
+      if (platform === 'phone') {
+        // A phone account is connected while it is its number's active account.
+        if (typeof connection.metadata.phone_number !== 'string') return false;
+        return (
+          (await loadChannelAccountConnectionId(connector.projectId, 'phone', 'phone_number', connection.metadata.phone_number).catch(
+            () => null,
+          )) === connection.connectionId
+        );
+      }
       return false;
     })();
     input.preloaded?.channelInstalls.set(key, connected);
@@ -234,6 +244,16 @@ export async function loadEmailInstallConnectionId(
   projectId: string,
   inboxId: string,
 ): Promise<string | null> {
+  return loadChannelAccountConnectionId(projectId, 'email', 'inbox_id', inboxId);
+}
+
+/** The active account of a channel connector whose metadata `key` is `value` (an inbox, a number). */
+export async function loadChannelAccountConnectionId(
+  projectId: string,
+  alias: 'email' | 'phone',
+  key: 'inbox_id' | 'phone_number',
+  value: string,
+): Promise<string | null> {
   const rows = await db
     .select({
       connectionId: connectorConnections.connectionId,
@@ -248,15 +268,38 @@ export async function loadEmailInstallConnectionId(
     .where(
       and(
         eq(connectorConnections.projectId, projectId),
-        eq(connectors.slug, canonicalConnectorAlias('email')),
+        eq(connectors.slug, canonicalConnectorAlias(alias)),
       ),
     );
   return (
     rows.find(
       (row) =>
-        row.status === 'active' && (row.metadata as Record<string, unknown>)?.inbox_id === inboxId,
+        row.status === 'active' && (row.metadata as Record<string, unknown>)?.[key] === value,
     )?.connectionId ?? null
   );
+}
+
+/**
+ * Whether `alias` is the channel connector of the platform that creates the
+ * session (`metadata.source`, which only the server sets). A channel session
+ * exists to answer on its channel, so the agent's `connectors:` grant does not
+ * gate that connector: the call gate already allows it (connectors/principal-access.ts).
+ */
+export async function isSessionChannelConnector(projectId: string, alias: string, source: unknown): Promise<boolean> {
+  if (typeof source !== 'string' || !isChannelPlatform(source)) return false;
+  const [row] = await db
+    .select({ config: connectors.config })
+    .from(connectors)
+    .where(
+      and(
+        eq(connectors.projectId, projectId),
+        eq(connectors.slug, canonicalConnectorAlias(alias)),
+        eq(connectors.providerType, 'channel'),
+        eq(connectors.enabled, true),
+      ),
+    )
+    .limit(1);
+  return (row?.config as { platform?: unknown } | null)?.platform === source;
 }
 
 /**
@@ -270,7 +313,23 @@ export async function ensureEmailSessionBinding(input: {
   sessionId: string;
   inboxId: string;
 }): Promise<'bound' | 'stale' | 'refused'> {
-  const connectionId = await loadEmailInstallConnectionId(input.projectId, input.inboxId);
+  return ensureChannelAccountSessionBinding({ ...input, alias: 'email', key: 'inbox_id', value: input.inboxId });
+}
+
+/**
+ * Bind a session to a channel account (an inbox, a number), once. `bound`:
+ * the session uses the account. `stale`: it is bound to a revoked account of
+ * the same inbox or number (removed and added again), so it can never answer.
+ * `refused`: anything else (no account, another account, another session).
+ */
+export async function ensureChannelAccountSessionBinding(input: {
+  projectId: string;
+  sessionId: string;
+  alias: 'email' | 'phone';
+  key: 'inbox_id' | 'phone_number';
+  value: string;
+}): Promise<'bound' | 'stale' | 'refused'> {
+  const connectionId = await loadChannelAccountConnectionId(input.projectId, input.alias, input.key, input.value);
   if (!connectionId) return 'refused';
   const [connection] = await db
     .select({
@@ -296,7 +355,7 @@ export async function ensureEmailSessionBinding(input: {
       sessionId: input.sessionId,
       accountId: session.accountId,
       projectId: input.projectId,
-      connectorAlias: canonicalConnectorAlias('email'),
+      connectorAlias: canonicalConnectorAlias(input.alias),
       connectorId: connection.connectorId,
       connectionId,
       source: 'default',
@@ -311,18 +370,18 @@ export async function ensureEmailSessionBinding(input: {
     .where(
       and(
         eq(projectSessionConnectorBindings.sessionId, input.sessionId),
-        eq(projectSessionConnectorBindings.connectorAlias, canonicalConnectorAlias('email')),
+        eq(projectSessionConnectorBindings.connectorAlias, canonicalConnectorAlias(input.alias)),
       ),
     )
     .limit(1);
   if (!binding) return 'refused';
   if (binding.connectionId === connectionId) return 'bound';
   const [bound] = await db
-    .select({ status: connectorConnections.status, inboxId: sql<unknown>`${connectorConnections.metadata}->>'inbox_id'` })
+    .select({ status: connectorConnections.status, value: sql<unknown>`${connectorConnections.metadata}->>${input.key}` })
     .from(connectorConnections)
     .where(eq(connectorConnections.connectionId, binding.connectionId))
     .limit(1);
-  return bound?.status === 'revoked' && bound.inboxId === input.inboxId ? 'stale' : 'refused';
+  return bound?.status === 'revoked' && bound.value === input.value ? 'stale' : 'refused';
 }
 
 export function parseSessionConnectorBindings(

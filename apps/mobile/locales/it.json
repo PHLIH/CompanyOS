@@ -953,7 +953,23 @@
     "every15Min": "Ogni 15 minuti",
     "everyHour": "Ogni ora",
     "dailyAt9Am": "Tutti i giorni alle 9:00",
-    "weekdays9Am": "Giorni feriali 9:00"
+    "weekdays9Am": "Giorni feriali 9:00",
+    "pausedNotice": {
+      "title": "I trigger sono in pausa",
+      "bodyReminder": "Questo promemoria è salvato, ma non verrà eseguito finché i trigger di questo workspace non riprendono.",
+      "bodyTrigger": "Questo trigger è salvato, ma non verrà eseguito finché i trigger di questo workspace non riprendono.",
+      "bodyMany": "Queste pianificazioni sono salvate, ma non verranno eseguite finché i trigger di questo workspace non riprendono.",
+      "resume": "Riprendi tutti i trigger",
+      "runThisOne": "Esegui solo questo",
+      "runThese": "Esegui solo questi",
+      "askOwner": "Un proprietario o un amministratore può riprenderli.",
+      "askManager": "Chiunque gestisca questo workspace può riprenderli.",
+      "runningWhilePaused": "Viene eseguito mentre i trigger sono in pausa",
+      "confirmTitle": "Riprendere tutti i trigger?",
+      "confirmDescription": "I trigger in pausa per questo workspace riprendono a funzionare. Quelli messi in pausa uno per uno restano in pausa. Una pianificazione persa durante la pausa viene eseguita una volta.",
+      "resumeFailed": "Impossibile riprendere i trigger. Riprova.",
+      "exemptFailed": "Impossibile eseguire solo questo. Riprova."
+    }
   },
   "files": {
     "title": "File",
@@ -1200,7 +1216,9 @@
     "archivedView": "Archiviate",
     "archivedEmpty": "Le sessioni che archivi verranno mostrate qui.",
     "stoppedBy": "Interrotto da {{name}}",
-    "stopNotAllowed": "Solo il membro che ha avviato questa esecuzione, il proprietario della sessione o un gestore del workspace può interromperla."
+    "stopNotAllowed": "Solo il membro che ha avviato questa esecuzione, il proprietario della sessione o un gestore del workspace può interromperla.",
+    "turnSources_one": "{{count}} fonte",
+    "turnSources_other": "{{count}} fonti"
   },
   "genui": {
     "call": "Chiama",
@@ -1397,6 +1415,16 @@
     "saving": "Salvataggio…",
     "openError": "Impossibile aprire questo artefatto",
     "more": "Azioni dell’artefatto",
-    "unavailable": "Gli artefatti non sono disponibili in questo workspace"
+    "unavailable": "Gli artefatti non sono disponibili in questo workspace",
+    "moveToFolder": "Sposta nella cartella",
+    "folderRoot": "Nessuna cartella",
+    "movedToFolder": "Spostato in {{name}}",
+    "moveFailed": "Impossibile spostare l’artefatto",
+    "emptyFolder": "Nessun artefatto in questa cartella",
+    "emptyUnfiled": "Nessun artefatto senza cartella",
+    "askAgent": "Chiedi all’IA",
+    "askAgentRemove": "Rimuovi {{title}}",
+    "askAgentLoadError": "Impossibile allegare «{{title}}». Toccalo per riprovare o rimuovilo.",
+    "askAgentLoading": "«{{title}}» è ancora in allegato. Invia di nuovo tra un attimo."
   }
 }

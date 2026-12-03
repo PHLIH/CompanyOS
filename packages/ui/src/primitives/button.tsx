@@ -22,7 +22,7 @@ const CONTROL_SIZE = {
 } as const;
 
 const buttonVariants = cva(
-  "flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[color,background-color,border-color,box-shadow,opacity,scale,translate] disabled:pointer-events-none disabled:opacity-50  [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none  aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive text-center shadow-none data-[state=open]:ring-0 focus-visible:outline-none focus-visible:ring-kortix-base focus-visible:ring-[0.6px] relative active:not-disabled:scale-[0.96] motion-reduce:active:not-disabled:scale-100",
+  "flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm leading-5.5 font-medium transition-[color,background-color,border-color,box-shadow,opacity,scale,translate] disabled:pointer-events-none disabled:opacity-50  [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&>svg:only-child]:h-lh shrink-0 [&_svg]:shrink-0 outline-none  aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive text-center shadow-none data-[state=open]:ring-0 focus-visible:outline-none focus-visible:ring-kortix-base focus-visible:ring-[0.6px] relative active:not-disabled:scale-[0.96] motion-reduce:active:not-disabled:scale-100",
 
   {
     variants: {
@@ -70,6 +70,17 @@ const buttonVariants = cva(
         warning: 'bg-kortix-orange/80 text-background hover:bg-kortix-orange/85',
         popover: 'bg-popover text-foreground',
       },
+      // ONE height ladder, in spacing units (`--spacing`, 3.68px). A text size and the icon size
+      // on the same step are the same height to the pixel:
+      //
+      //   units   6         7          8           9          10        12
+      //   text              xs         sm          default    lg        xl
+      //   icon    icon-xs   icon-sm    icon-base   icon-md    icon-lg
+      //   py                0.75       1.25        1.75       2.25      3.25
+      //
+      // A text size takes its height from the label's line plus `py-*`, never a fixed `h-*`. The
+      // line is `leading-5.5` (5.5 units), so line + 2 × py is a whole number of units.
+      // Square icon sizes keep a fixed `size-*`: an icon has no line to pad.
       size: {
         // The control ladder (D43): exact pixels from --control-<size>-*.
         default: CONTROL_SIZE.md,
@@ -80,15 +91,16 @@ const buttonVariants = cva(
         sm: CONTROL_SIZE.sm,
         lg: CONTROL_SIZE.lg,
         xl: CONTROL_SIZE.xl,
-        icon: 'size-7 ',
         'icon-xs': 'size-6 rounded-sm',
         'icon-sm': 'size-7',
-        'icon-base': 'size-8 rounded-md',
+        /** @deprecated The same as `icon-sm`: write `icon-sm`. */
+        icon: 'size-7',
+        'icon-base': 'size-8',
         'icon-md': 'size-9',
-        'icon-lg': 'size-10 rounded-md',
-        'magic-sm': 'h-9 px-4 py-2 has-[>svg]:px-3  sm:h-8 sm:gap-1.5 sm:px-3 sm:has-[>svg]:px-2.5',
-
-        toolbar: "h-7 gap-1.5 px-2.5 text-xs [&_svg:not([class*='size-'])]:size-3.5",
+        'icon-lg': 'size-10',
+        'magic-sm': 'px-4 py-1.75 has-[>svg]:px-3 sm:gap-1.5 sm:px-3 sm:py-1.25 sm:has-[>svg]:px-2.5',
+        // `xs` height with a `text-xs` label.
+        toolbar: "py-0.75 gap-1.5 px-2.5 text-xs leading-5.5 [&_svg:not([class*='size-'])]:size-3.5",
       },
       shape: {
         rounded: '',

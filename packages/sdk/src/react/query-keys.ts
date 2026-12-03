@@ -282,6 +282,12 @@ export const qk = {
     needsInput: (id: string) => [...qk.project.scope(id), 'needs-input'] as const,
     /** `listSessionAsks` — every open ask (question, permission ask, connector approval) the viewer may decide. */
     asks: (id: string) => [...qk.project.scope(id), 'asks'] as const,
+    /** Invalidation prefix for every `useMessageReactions` list. Never pass this as a `queryKey`. */
+    reactionsScope: (id: string) => [...qk.project.scope(id), 'reactions'] as const,
+    /** `listMessageReactions` — the reactions on one set of threads, keyed by the sorted set. */
+    reactions: (id: string, sessionIds: readonly string[]) => [...qk.project.reactionsScope(id), [...sessionIds].sort().join(',')] as const,
+    /** `getAgentFeedback` — 👍/👎 on one agent's replies. */
+    agentFeedback: (id: string, agentName: string) => [...qk.project.scope(id), 'agent-feedback', agentName] as const,
 
     /** `getReviewSummary` — the needs-you counts the always-mounted badges poll. */
     reviewSummary: (id: string) => [...qk.project.scope(id), 'review-summary'] as const,
@@ -590,6 +596,18 @@ export const qk = {
     projectTriggerRuns: (id: string, status?: string | null) =>
       [...qk.project.triggers(id), 'project-runs', status ?? 'all'] as const,
 
+    /** The workspace event log: the prefix of every read below, so an emit refreshes them all. */
+    workspaceEvents: (id: string) => [...qk.project.scope(id), 'workspace-events'] as const,
+    /** `listWorkspaceEvents` pages for one filter (`filter` is its stable string form). */
+    workspaceEventList: (id: string, filter: string) =>
+      [...qk.project.workspaceEvents(id), 'list', filter] as const,
+    /** `getWorkspaceEvent` — one event with its causes, effects, runs and sessions. */
+    workspaceEvent: (id: string, eventId: string) =>
+      [...qk.project.workspaceEvents(id), 'event', eventId] as const,
+    /** `listWorkspaceEventTypes` — the types seen, with counts, for one prefix. */
+    workspaceEventTypes: (id: string, prefix: string) =>
+      [...qk.project.workspaceEvents(id), 'types', prefix] as const,
+
     /** Every conversation read of a project (flag `agent_rooms`): the prefix of
      *  the keys below, so a post or a read refreshes the list, the unread
      *
@@ -639,8 +657,17 @@ export const qk = {
     reminders: (id: string) => [...qk.project.scope(id), 'reminders'] as const,
     /** `listUnifiedTriggers` — `GET /projects/:id/triggers/all`: kortix.yaml and runtime triggers in one list. */
     unifiedTriggers: (id: string) => [...qk.project.scope(id), 'unified-triggers'] as const,
+    /**
+     * `getRuntimeTrigger` — `GET /projects/:id/triggers/runtime/:triggerId`: one runtime row. Under
+     * `unifiedTriggers`, so every trigger mutation that refreshes the list refreshes it too.
+     */
+    scheduledTrigger: (id: string, triggerId: string) => [...qk.project.unifiedTriggers(id), triggerId] as const,
+    /** `getSchedulingState` — `GET /projects/:id/triggers/scheduling-state`: both pause switches and the caller's rights. */
+    schedulingState: (id: string) => [...qk.project.scope(id), 'scheduling-state'] as const,
     /** `listProjectSpaces` — the project's channels and the caller's DMs. */
     spaces: (id: string) => [...qk.project.scope(id), 'spaces'] as const,
+    /** `listWorkspaceAgentDirectory` — the agents the caller can message. Under `spaces`, so opening a DM refreshes each agent's `chat_space_id`. */
+    agentDirectory: (id: string) => [...qk.project.spaces(id), 'agent-directory'] as const,
     /** `listProjectSessionGroups` — the project's session groups, in order. */
     sessionGroups: (id: string) => [...qk.project.scope(id), 'session-groups'] as const,
     /** `listProjectSpaceApps` — one channel's Apps. Under `apps`, so every App mutation's invalidation refetches it. */
@@ -649,6 +676,7 @@ export const qk = {
     spaceLinks: (id: string, spaceId: string) => [...qk.project.spaces(id), spaceId, 'links'] as const,
     /** `listProjectSpaceMembers` — a channel's people (the header roster, the Members tab). Under `spaces`, so a spaces refresh refreshes it. */
     spaceMembers: (id: string, spaceId: string) => [...qk.project.spaces(id), spaceId, 'members'] as const,
+    spaceActivity: (id: string, spaceId: string) => [...qk.project.spaces(id), spaceId, 'activity'] as const,
     /** `getProjectSpaceProactive` — a space's watcher settings (`spaces_proactive`). Under `spaces`, so a spaces refresh refreshes it. */
     spaceProactive: (id: string, spaceId: string) => [...qk.project.spaces(id), spaceId, 'proactive'] as const,
     /** `getProjectSpaceGeneralNotice` — `#general`'s turned-on-again line. Under `spaces`, so a spaces refresh refreshes it. */
@@ -703,6 +731,27 @@ export const qk = {
     goal: (id: string, goalId: string) => [...qk.project.goals(id), 'goal', goalId] as const,
     /** `listProjectGoalEvents` — one goal's audit trail. */
     goalEvents: (id: string, goalId: string) => [...qk.project.goals(id), 'events', goalId] as const,
+    /** Every Bot read of a project (flag `kortix_bot`). Each key below starts with it. */
+    bots: (id: string) => [...qk.project.scope(id), 'bots'] as const,
+    /** Both `listBots` lists (with and without archived). A Bot write invalidates it. */
+    botLists: (id: string) => [...qk.project.bots(id), 'list'] as const,
+    /** `listBots`, without (`false`) or with (`true`) the archived Bots. */
+    botList: (id: string, archived: boolean) => [...qk.project.botLists(id), archived ? 'archived' : 'active'] as const,
+    /** `getBot` — one Bot. A leaf: invalidating it leaves its chat, runs, inbox and channels alone. */
+    bot: (id: string, botId: string) => [...qk.project.bots(id), 'bot', botId] as const,
+    /** `openBotChat` — the one chat of a Bot, shared by everyone who uses it. */
+    botChat: (id: string, botId: string) => [...qk.project.bots(id), 'chat', botId] as const,
+    /** `listBotRuns` — one Bot's runs. */
+    botRuns: (id: string, botId: string) => [...qk.project.bots(id), 'runs', botId] as const,
+    /** `listBotInbox` — one Bot's inbox; with a status, that filter of it (under the unfiltered key). */
+    botInbox: (id: string, botId: string, status?: string) =>
+      status
+        ? ([...qk.project.bots(id), 'inbox', botId, status] as const)
+        : ([...qk.project.bots(id), 'inbox', botId] as const),
+    /** `listBotChannels` — the Channels one Bot is a member of. */
+    botChannels: (id: string, botId: string) => [...qk.project.bots(id), 'channels', botId] as const,
+    /** `listBotMembers` — the people and groups one Bot is shared with. */
+    botMembers: (id: string, botId: string) => [...qk.project.bots(id), 'members', botId] as const,
     /** `listWorkspaceEvalSuites` — the `evals:` suites of kortix.yaml. Every eval key starts with it. */
     evals: (id: string) => [...qk.project.scope(id), 'evals'] as const,
     /** `listWorkspaceEvalJobs`, filtered by suite (`''`: every suite). */
@@ -766,6 +815,8 @@ export const qk = {
 
     sandboxes: (id: string) => [...qk.project.scope(id), 'sandboxes'] as const,
     sandboxTemplates: (id: string) => [...qk.project.sandboxes(id), 'templates'] as const,
+    /** `listWorkspaceEnvironments`: the `environments` kortix.yaml declares. */
+    environments: (id: string) => [...qk.project.detail(id), 'environments'] as const,
     snapshots: (id: string) => [...qk.project.scope(id), 'snapshots'] as const,
 
     /** Prefix for the gateway family — keys, budgets, series, logs, overview. */

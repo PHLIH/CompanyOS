@@ -13,7 +13,7 @@
  *    from that commit and served like step 4. Anything else is 404.
  * 3. In the mirror: the store presigns a download URL. Public host: `302` to
  *    it. Loopback or private host: stream the stored bytes. A cloud sandbox
- *    reaches neither local Supabase at 127.0.0.1 nor a self-host `supabase-kong`.
+ *    reaches neither local Supabase at 127.0.0.1 nor a self-host `capture-store`.
  * 4. In the mirror, but store failure or missing object: build from the
  *    mirror, stream it, and `putIfAbsent` it.
  *
@@ -23,28 +23,35 @@
  */
 
 import { config } from '../config';
+import { logger } from '../lib/logger';
 import { ensureStoreObjects, runGitCapture } from '../projects/git/mirror';
 import type { GitBackedProject } from '../projects/git/types';
 import { rewriteStorageOrigin } from '../shared/storage-url';
 import { classifyIpHost, sanitizeUrlForLog } from '../snapshots/providers/upload-url-guard';
 import {
-  buildConfigArchive,
-  buildConfigRelease,
+  agentArchiveBuilder,
+  knownVolumeOutcome,
+  rebuildVolumeArchive,
   ConfigArchiveTooLargeError,
   isTreeObject,
   MAX_CONFIG_ARCHIVE_BYTES,
-  isComposedSource,
-  readComposedRelease,
-  resolveReleaseTreeSource,
   storeConfigArchive,
+  TreeJobBusyError,
+  treeJobs,
+  TreeJobTimeoutError,
 } from './builder';
-import { readFileTree } from './release-tree';
+import { variantAgent, type ConfigReleaseVariant } from './release-tree';
+import { VolumeReleaseTooLargeError } from './volume-release';
+import type { TreeOp, TreeOpArgs } from './tree-protocol';
 import {
   CONFIG_ARCHIVE_URL_TTL_SECONDS,
   configArchiveKey,
   getConfigArchiveStore,
   type ConfigArchiveStore,
 } from './store';
+
+/** An agent name an archive request may name, on both branches. */
+const AGENT_NAME = /^[a-zA-Z0-9_-]+$/;
 
 /** Single-label names (`supabase-kong`) and these suffixes never resolve from a cloud sandbox. */
 const INTERNAL_SUFFIXES = ['.localhost', '.local', '.localdomain', '.internal', '.svc', '.cluster.local', '.lan', '.home.arpa'];
@@ -93,7 +100,7 @@ export interface ServeConfigArchiveDeps {
   archiveLimit?: number;
 }
 
-function gzipResponse(bytes: Uint8Array, treeId: string, source: 'store' | 'mirror'): Response {
+function gzipResponse(bytes: Uint8Array, treeId: string, source: 'store' | 'mirror' | 'volume'): Response {
   return new Response(bytes as unknown as BodyInit, {
     status: 200,
     headers: {
@@ -178,7 +185,8 @@ export async function serveConfigArchive(
   deps: ServeConfigArchiveDeps = {},
   /** The commit a composed release tree was built from (the path's `?commit=`). */
   composedFrom?: string | null,
-  agent?: string | null,
+  /** The one-agent variant the path's `?agent=` / `&scope=` name (`archiveQueryVariant`). */
+  variant?: ConfigReleaseVariant | null,
 ): Promise<Response> {
   const store = deps.store ?? getConfigArchiveStore();
   const key = configArchiveKey(project.projectId, treeId);
@@ -197,9 +205,10 @@ export async function serveConfigArchive(
     inMirror = await isTreeObject(repo, treeId);
   }
 
-  // Builds the archive when the store cannot serve it. A composed tree exists
-  // only in a scratch repository, so it is rebuilt from its commit.
-  let build: () => Promise<Buffer> = () => buildConfigArchive(repo, treeId, deps.archiveLimit);
+  // Builds the archive when the store cannot serve it, in a tree thread
+  // (`tree-jobs.ts`). A composed tree exists only in a scratch repository, so
+  // it is rebuilt from its commit.
+  let build: () => Promise<Buffer> = () => treeJobs.run(project.projectId, 'archive', { mirror: repo, treeId, limit: deps.archiveLimit });
   if (!inMirror) {
     try {
       const served = await tryServeFromStore(store, key, treeId, publicOverride, fetchImpl);
@@ -207,7 +216,13 @@ export async function serveConfigArchive(
     } catch (error) {
       console.warn(`[config-releases] store read ${key} failed for a mirror-less tree: ${(error as Error).message}`);
     }
-    const composed = await composedArchiveBuilder(repo, project, treeId, composedFrom, agent);
+    let composed: Awaited<ReturnType<typeof composedArchiveBuilder>>;
+    try {
+      composed = await composedArchiveBuilder(repo, project, treeId, composedFrom, variant);
+    } catch (error) {
+      if (error instanceof TreeJobBusyError || error instanceof TreeJobTimeoutError) return json(503, { error: error.message });
+      throw error;
+    }
     if (!composed) return json(404, { error: 'Not found' });
     build = composed;
   } else {
@@ -226,6 +241,7 @@ export async function serveConfigArchive(
     if (error instanceof ConfigArchiveTooLargeError) {
       return json(413, { error: `config archive exceeds ${MAX_CONFIG_ARCHIVE_BYTES} bytes` });
     }
+    if (error instanceof TreeJobBusyError || error instanceof TreeJobTimeoutError) return json(503, { error: error.message });
     throw error;
   }
   // Fill the cache for the next request. The response does not wait for it.
@@ -237,29 +253,97 @@ export async function serveConfigArchive(
  * A builder for the composed release tree of `commit`, when composing it
  * yields exactly `treeId`; else null. The equality check is what ties the
  * archive to this project: only a commit in its mirror composes the tree.
+ * Throws `TreeJobBusyError` or `TreeJobTimeoutError` when the tree threads
+ * could not answer now.
  */
 async function composedArchiveBuilder(
   repo: string,
   project: GitBackedProject,
   treeId: string,
   commit: string | null | undefined,
-  agent?: string | null,
+  variant?: ConfigReleaseVariant | null,
 ): Promise<(() => Promise<Buffer>) | null> {
   if (!commit || !/^[0-9a-f]{40}$/.test(commit)) return null;
   const known = await runGitCapture(['cat-file', '-e', `${commit}^{commit}`], repo);
   if (known.exitCode !== 0) return null;
-  if (agent && !/^[a-zA-Z0-9_-]+$/.test(agent)) return null;
-  if (agent) {
-    // The agent variant's release holds only its project tool modules (`toolsRelease`).
-    const release = await buildConfigRelease(project, commit, `agent:${agent}`).catch(() => null);
-    const files = release?.tools_only && release.config_tree_id === treeId ? release.files : null;
-    if (files) return async () => (await readFileTree(repo, files, { archive: true })).archive!;
+  const agent = variant ? variantAgent(variant) : null;
+  if (agent && !AGENT_NAME.test(agent)) return null;
+  if (variant && agent) {
+    // A one-agent release holds the files `agentRelease` lists, in a tree no mirror holds.
+    const builder = await agentArchiveBuilder(project, repo, commit, variant, treeId);
+    if (builder) return builder;
   }
-  const resolved = await resolveReleaseTreeSource(repo, project, commit).catch(() => null);
-  if (!resolved) return null;
-  if (!('source' in resolved) || !isComposedSource(resolved.source)) return null;
-  const { source } = resolved;
-  const probe = await readComposedRelease(repo, source, { archive: false });
+  const tree = <K extends TreeOp>(op: K, args: TreeOpArgs<K>) => treeJobs.run(project.projectId, op, args);
+  const deferred = (error: unknown) => error instanceof TreeJobBusyError || error instanceof TreeJobTimeoutError;
+  const at = { mirror: repo, manifestPath: project.manifestPath, commit };
+  const resolved = await tree('resolveSource', at).catch((error: unknown) => {
+    if (deferred(error)) throw error;
+    return null;
+  });
+  if (!resolved || !('rootTree' in resolved) || !resolved.composed) return null;
+  const probe = await tree('readComposed', { ...at, archive: false });
   if (probe.treeId !== treeId) return null;
-  return async () => (await readComposedRelease(repo, source, { archive: true })).archive!;
+  return async () => (await tree('readComposed', { ...at, archive: true })).archive!;
+}
+
+// replica-local: the volume archive rebuilds running in THIS process, so concurrent requests for one archive share one.
+const volumeRebuilds = new Map<string, Promise<{ treeId: string; archive: Buffer } | null>>();
+
+/**
+ * Answer one archive request for a release built from config volume
+ * `version` (Config Volume Plan P3.6). The store serves the tree when it
+ * holds it, as for a git tree. On a miss the archive is rebuilt from
+ * `version` of THIS project's volume, and its tree id is recomputed from the
+ * bytes read: only when it equals `treeId` is the archive stored and served.
+ * A version the volume does not hold (also another workspace's) and a
+ * version whose tree differs answer 404 and store nothing. No git call.
+ *
+ * Bounds (a reader may loop this request against its own volume):
+ * - a version whose tree id or over-cap outcome an earlier build in this
+ *   process found answers 404 or 413 with no provider read;
+ * - concurrent requests for one `(project, version, variant)` share one rebuild;
+ * - a rebuild runs in a volume build slot (`withVolumeBuildSlot`): past its
+ *   bounds, `503` as the git branch answers when its tree threads are busy.
+ */
+export async function serveVolumeArchive(
+  project: GitBackedProject,
+  treeId: string,
+  version: string,
+  variant: ConfigReleaseVariant | null,
+  deps: ServeConfigArchiveDeps = {},
+): Promise<Response> {
+  const store = deps.store ?? getConfigArchiveStore();
+  const key = configArchiveKey(project.projectId, treeId);
+  const publicOverride =
+    deps.publicOverride === undefined ? config.KORTIX_CONFIG_ARCHIVE_PUBLIC_URL : deps.publicOverride;
+  const fetchImpl = deps.fetch ?? ((input: string) => fetch(input));
+  try {
+    const served = await tryServeFromStore(store, key, treeId, publicOverride, fetchImpl);
+    if (served) return served;
+  } catch (error) {
+    logger.warn('[config-releases] store read failed; rebuilding from the config volume', { key, error: (error as Error).message });
+  }
+  const releaseVariant = variant ?? 'project';
+  const agent = variantAgent(releaseVariant);
+  if (agent !== null && !AGENT_NAME.test(agent)) return json(404, { error: 'Not found' });
+  const known = knownVolumeOutcome(project.projectId, version, releaseVariant);
+  if (known?.tooLarge && known.tooLarge.limit === MAX_CONFIG_ARCHIVE_BYTES) return json(413, { error: known.tooLarge.error.message });
+  if (known && known.treeId !== undefined && known.treeId !== treeId) return json(404, { error: 'Not found' });
+  const flight = `${project.projectId}\0${version}\0${releaseVariant}`;
+  let rebuild = volumeRebuilds.get(flight);
+  if (!rebuild) {
+    rebuild = rebuildVolumeArchive(project, version, releaseVariant).finally(() => volumeRebuilds.delete(flight));
+    volumeRebuilds.set(flight, rebuild);
+  }
+  let rebuilt: { treeId: string; archive: Buffer } | null;
+  try {
+    rebuilt = await rebuild;
+  } catch (error) {
+    if (error instanceof VolumeReleaseTooLargeError || error instanceof ConfigArchiveTooLargeError) return json(413, { error: error.message });
+    if (error instanceof TreeJobBusyError) return json(503, { error: error.message });
+    throw error;
+  }
+  if (!rebuilt || rebuilt.treeId !== treeId) return json(404, { error: 'Not found' });
+  void storeConfigArchive(store, project.projectId, key, rebuilt.archive);
+  return gzipResponse(new Uint8Array(rebuilt.archive), treeId, 'volume');
 }

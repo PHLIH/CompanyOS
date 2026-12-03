@@ -126,12 +126,12 @@ export function EntityAvatar({
             }
       }
       className={cn(
-        // No border on any tile: the fill is the edge (owner decision, 2026-11-12).
-        'inline-flex shrink-0 items-center justify-center border-0 font-semibold',
+        'inline-flex shrink-0 items-center justify-center font-semibold',
         sizes.box,
         fullBleed && FULL_BLEED_BORDER,
         // After `sizes.box`, so tailwind-merge resolves `sizes.emoji` over the
-        // initial's text size.
+        // initial's text size. No tile carries a border: the initial tile is
+        // its chalk fill alone, and the tints below are fill-only too.
         //
         // `emojiTint()` is the picker's hovered-cell treatment (a pale
         // `--color-emoji-fill-*` under a 1px `--color-emoji-ring-*` inset ring)

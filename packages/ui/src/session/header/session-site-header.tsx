@@ -89,7 +89,7 @@ import {
   CodeSimpleIcon as Code2,
   FileArrowDownIcon as FileDown,
   FolderSimpleIcon,
-  GlobeSimpleIcon,
+  AppWindowIcon,
   MonitorIcon,
   StackIcon as Layers,
   PencilSimpleIcon,
@@ -116,7 +116,7 @@ const DEV_TOOLS: {
   Icon: React.ComponentType<{ className?: string }>;
 }[] = [
     { view: 'terminal', label: 'Terminal', Icon: TerminalIcon },
-    { view: 'browser', label: 'Browser', Icon: GlobeSimpleIcon },
+    { view: 'browser', label: 'Browser', Icon: AppWindowIcon },
     // The computer's live screen (`session-desktop.tsx`).
     { view: 'desktop', label: 'Desktop', Icon: MonitorIcon },
     { view: 'files', label: 'Files', Icon: FolderSimpleIcon },
@@ -668,7 +668,6 @@ export function SessionSiteHeader({
                 <Hint
                   side="bottom"
                   sideOffset={4}
-                  delayDuration={300}
                   label={tI18nHardcoded.raw(
                     'autoFeaturesCoWorkerProjectSidebarModalRenameSessionModalJsx265e123d',
                   )}
@@ -751,7 +750,6 @@ export function SessionSiteHeader({
             <Hint
               side="bottom"
               sideOffset={4}
-              delayDuration={300}
               label={
                 <span className="flex items-center gap-1.5">
                   {rightPaneLabel}
@@ -790,7 +788,7 @@ export function SessionSiteHeader({
 
             <div className="hidden items-center gap-1.5 lg:flex">
               {devTools.map(({ view, label, Icon }) => (
-                <Hint key={view} side="bottom" sideOffset={4} delayDuration={300} label={label}>
+                <Hint key={view} side="bottom" sideOffset={4} label={label}>
                   <Button
                     variant="ghost"
                     size="icon"
@@ -808,7 +806,6 @@ export function SessionSiteHeader({
               <Hint
                 side="bottom"
                 sideOffset={4}
-                delayDuration={300}
                 label={tI18nHardcoded.raw('i18nComplete.text96f0c06bbcb7')}
               >
                 <DropdownMenuTrigger asChild>
@@ -854,7 +851,6 @@ export function SessionSiteHeader({
               <Hint
                 side="bottom"
                 sideOffset={4}
-                delayDuration={300}
                 label={shareLabel}
                 open={isMobileViewport ? undefined : false}
               >

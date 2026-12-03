@@ -238,7 +238,7 @@ describe('EntityAvatar — the emoji tile’s surface', () => {
    * `backgroundColor` and keeps `color` and `borderColor` satisfies it — and
    * satisfied all 27 tests in this task when it was tried. What it ships is a
    * saturated chalk BORDER on the emoji tile, because an inline `border-color`
-   * beats the `border-border/60` class: measured `rgb(132, 210, 208)` where
+   * beats the `border-border` class: measured `rgb(132, 210, 208)` where
    * `oklab(0.262899 … / 0.6)` was intended. That is precisely the noise the
    * style-drop exists to prevent, so the substring check cannot be the only
    * guard.
@@ -337,11 +337,11 @@ describe('EntityAvatar — existing callers', () => {
    * caller.
    */
   const LEGACY_INITIAL_TILE =
-    '<span data-slot="entity-avatar" style="background-color:hsl(179 46% 79%);color:hsl(179 56% 27%)" class="inline-flex shrink-0 items-center justify-center border-0 font-semibold size-8 rounded-md text-xs">D</span>';
+    '<span data-slot="entity-avatar" style="background-color:hsl(179 46% 79%);color:hsl(179 56% 27%)" class="inline-flex shrink-0 items-center justify-center font-semibold size-8 rounded-md text-xs">D</span>';
 
   /** The same, for the one call shape the project card uses today. */
   const LEGACY_CARD_TILE =
-    '<span data-slot="entity-avatar" style="background-color:hsl(179 46% 79%);color:hsl(179 56% 27%)" class="inline-flex shrink-0 items-center justify-center border-0 font-semibold size-10 rounded-md text-sm bg-background">D</span>';
+    '<span data-slot="entity-avatar" style="background-color:hsl(179 46% 79%);color:hsl(179 56% 27%)" class="inline-flex shrink-0 items-center justify-center font-semibold size-10 rounded-md text-sm bg-background">D</span>';
 
   test('an emoji-less tile is byte-identical to the pre-emoji component', () => {
     expect(render({ label: 'Demo' })).toBe(LEGACY_INITIAL_TILE);
@@ -378,7 +378,7 @@ describe('EntityAvatar — existing callers', () => {
   const withoutPathData = (html: string) => html.replace(/<path\b[^>]*><\/path>/g, '<path/>');
 
   const LEGACY_ICON_TILE =
-    '<span data-slot="entity-avatar" style="background-color:hsl(179 46% 79%);color:hsl(179 56% 27%)" class="inline-flex shrink-0 items-center justify-center border-0 font-semibold size-8 rounded-md text-xs"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" fill="currentColor" viewBox="0 0 256 256" class="size-4"><path/></svg></span>';
+    '<span data-slot="entity-avatar" style="background-color:hsl(179 46% 79%);color:hsl(179 56% 27%)" class="inline-flex shrink-0 items-center justify-center font-semibold size-8 rounded-md text-xs"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" fill="currentColor" viewBox="0 0 256 256" class="size-4"><path/></svg></span>';
 
   /** The icon slot per tile size — the other half of SIZE_MAP's geometry. */
   const ICON_SIZE: Record<EntityAvatarSize, string> = {

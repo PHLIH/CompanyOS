@@ -539,7 +539,9 @@ export interface RuntimeStateIdentity {
  */
 export interface CompiledAgent {
   description?: string;
-  /** Role: `primary` runs a session, `subagent` runs under `task`, `all` both. */
+  /** Visibility only: `primary` is shown up front (kortix.yaml `primary: true`); apps/api sends `all` for every
+   *  other agent. Every enabled agent runs a session and runs under `agent`/`task`, whatever its mode.
+   *  `subagent` is what an API before 2026-12-02 sent; a daemon reads it like `all`. */
   mode?: 'primary' | 'subagent' | 'all';
   model?: string;
   /** Reasoning effort. */
@@ -552,7 +554,7 @@ export interface CompiledAgent {
   prompt?: string;
   /** Visibility: the agent cannot run. */
   disable?: boolean;
-  /** Visibility: the agent runs but pickers do not list it. */
+  /** @deprecated Changes nothing; apps/api no longer sends it. */
   hidden?: boolean;
   /** Provider options, passed through as they are. */
   options?: Record<string, unknown>;
@@ -575,6 +577,12 @@ export interface CompiledAgent {
   run?: string;
   /** kortix.yaml v3: a program agent's run limit in seconds (`timeout`, default 1800). A run still going is stopped and the turn fails. */
   timeout?: number;
+  /**
+   * kortix.yaml: the outbound network of the agent's environment, as written (Kortix's own hosts are
+   * not listed). Omitted: open internet. The provider enforces it outside the box; the daemon only
+   * tells the agent, so a blocked call reads as a policy, not an outage.
+   */
+  network?: { environment: string; allow?: string[]; deny?: string[] };
 }
 
 /** A kortix.yaml v3 slash command. */
@@ -667,6 +675,7 @@ export const AGENT_SETTING_HARNESSES = {
   codemode: ['pi'],
   run: ['pi'],
   timeout: ['pi'],
+  network: ['pi'],
 } as const satisfies Record<keyof CompiledAgent, readonly 'pi'[]>;
 export type AgentSetting = keyof typeof AGENT_SETTING_HARNESSES;
 

@@ -23,6 +23,7 @@
  * runtime.ts `followThroughExtension` for a top-level session with Loops on.
  */
 import type { InlineExtension } from '@earendil-works/pi-coding-agent'
+import { REPLY_NOTE_TYPE } from './reply-guard'
 
 export const FOLLOW_THROUGH_NOTE_TYPE = 'kortix-follow-through'
 /** The project flag behind session loops and wake-ups (`reminders`, named Loops). */
@@ -167,8 +168,8 @@ export function followThroughNote(wait: OpenWait): string {
   ].join('\n')
 }
 
-/** The hidden notes the runtime adds before a run may settle: this one and goal mode's (`goal-mode.ts`). */
-const HIDDEN_NOTE_TYPES = new Set([FOLLOW_THROUGH_NOTE_TYPE, 'kortix-goal'])
+/** The hidden notes the runtime adds before a run may settle: this one, goal mode's (`goal-mode.ts`) and the reply guard's (`reply-guard.ts`). */
+const HIDDEN_NOTE_TYPES = new Set([FOLLOW_THROUGH_NOTE_TYPE, 'kortix-goal', REPLY_NOTE_TYPE])
 
 /** A session entry that is a hidden settle note: the session log writes no message for it. */
 export function isHiddenNote(entry: { type?: string; customType?: string }): boolean {

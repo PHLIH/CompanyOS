@@ -87,6 +87,14 @@ function renderCheckbox(
   );
 }
 
+/**
+ * A labelled checkbox as one row of a list (secrets, provider keys): compact,
+ * the label spanning the row, and no fill on a ticked row, so a list of ticked
+ * items reads as a list and not as a stack of grey pills. Hover still tints.
+ */
+export const CHECKBOX_LIST_ROW =
+  'px-2 py-1 [&>span]:min-w-0 [&>span]:flex-1 has-data-[state=checked]:bg-transparent has-data-[state=checked]:hover:bg-foreground/3';
+
 function Checkbox({
   className,
   label,

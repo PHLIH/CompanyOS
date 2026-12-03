@@ -68,7 +68,7 @@ SheetOverlay.displayName = 'SheetOverlay';
  */
 const sheetVariants = cva(
   cn(
-    'bg-popover fixed flex min-h-0 flex-col overflow-hidden shadow-ring-lg outline-none transition-transform ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out',
+    'bg-popover fixed flex min-h-0 flex-col overflow-hidden border shadow-md outline-none transition-transform ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out',
     'md:m-(--dialog-inset) md:rounded-(--dialog-radius)',
     DIALOG_PADDING,
   ),

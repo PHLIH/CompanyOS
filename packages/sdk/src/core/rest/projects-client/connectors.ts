@@ -485,7 +485,7 @@ export interface AdminConnector {
     | 'http'
     | 'channel'
     | 'computer';
-  platform?: 'slack' | 'email' | null;
+  platform?: 'slack' | 'email' | 'phone' | null;
   /** Provider icon materialized during connector synchronization. */
   iconUrl?: string | null;
   status: 'active' | 'disabled' | 'needs_auth' | 'error';
@@ -799,6 +799,9 @@ export interface OAuth2ResourceDiscovery {
   /** Kortix signs in with its own OAuth client: a catalogue app whose server
    *  has no dynamic registration. Register without `registration_endpoint`. */
   kortix_client?: boolean;
+  /** The server publishes a registration endpoint but registers only clients
+   *  its vendor approved (Figma): why Kortix cannot sign in there. */
+  registration_refused?: string;
   token_endpoint_auth_methods_supported?: string[];
   code_challenge_methods_supported?: string[];
   scopes: string[];
@@ -1013,9 +1016,12 @@ export async function registerConnectionOAuth2Client(
   input: OAuth2ClientRegistrationInput,
 ) {
   return unwrap(
+    // Every caller shows the refusal itself (a sign-in start, then its
+    // fallback): a global toast would show the same reason twice.
     await backendApi.post<{ application: OAuth2ApplicationView }>(
       connectionOAuth2Path(projectId, connectionId, 'register'),
       input,
+      { showErrors: false },
     ),
   );
 }
@@ -1074,11 +1080,15 @@ export async function getConnectionOAuth2Status(
   );
 }
 
-export async function revokeConnection(projectId: string, connectionId: string) {
+export async function revokeConnection(
+  projectId: string,
+  connectionId: string,
+  options?: { pendingOnly?: boolean },
+) {
   return unwrap(
     await backendApi.put<{ ok: true }>(
       `/workspaces/${projectId}/connections/${connectionId}/revoke`,
-      {},
+      options?.pendingOnly ? { pending_only: true } : {},
     ),
   );
 }
@@ -1584,7 +1594,7 @@ export interface ConnectorConfig {
   slug: string;
   name: string;
   provider: AdminConnector['provider'];
-  platform: 'slack' | 'email' | null;
+  platform: 'slack' | 'email' | 'phone' | null;
   credentialMode: 'shared';
   authorizationStrategy: ConnectorAuthorizationStrategy;
   app: string | null;
@@ -1727,7 +1737,7 @@ export interface ConnectorDraftInput {
   provider: AdminConnector['provider'];
   /** Refuse to update an existing slug. The API returns HTTP 409 on conflict. */
   create_only?: boolean;
-  platform?: 'slack' | 'email';
+  platform?: 'slack' | 'email' | 'phone';
   app?: string;
   account?: string;
   url?: string;
@@ -2107,11 +2117,12 @@ export async function listConnectSections(
 export type DiscoverConnectorKind = 'openapi' | 'mcp' | 'graphql' | 'composio' | 'kortix' | 'cli';
 
 /** What a `kortix` entry is: an integration Kortix built itself — a channel
- *  people message the agent in (`slack`, `teams`, `email`, `telegram`) or the
+ *  people message the agent in (`slack`, `teams`, `email`, `telegram`,
+ *  `discord`, `phone`) or the
  *  computer it works on (`computer`). It is set up on its own page, never
  *  through `installDiscoverConnector`. */
 export interface DiscoverKortixApp {
-  app: 'slack' | 'teams' | 'email' | 'telegram' | 'discord' | 'computer';
+  app: 'slack' | 'teams' | 'email' | 'telegram' | 'discord' | 'phone' | 'computer';
 }
 
 export interface DiscoverConnector {

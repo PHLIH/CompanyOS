@@ -953,7 +953,23 @@
     "every15Min": "Alle 15 Min",
     "everyHour": "Jede Stunde",
     "dailyAt9Am": "Täglich um 9 Uhr",
-    "weekdays9Am": "Wochentags 9 Uhr"
+    "weekdays9Am": "Wochentags 9 Uhr",
+    "pausedNotice": {
+      "title": "Trigger sind pausiert",
+      "bodyReminder": "Diese Erinnerung ist gespeichert, läuft aber erst, wenn die Trigger in diesem Workspace fortgesetzt werden.",
+      "bodyTrigger": "Dieser Trigger ist gespeichert, läuft aber erst, wenn die Trigger in diesem Workspace fortgesetzt werden.",
+      "bodyMany": "Diese Zeitpläne sind gespeichert, laufen aber erst, wenn die Trigger in diesem Workspace fortgesetzt werden.",
+      "resume": "Alle Trigger fortsetzen",
+      "runThisOne": "Nur diesen ausführen",
+      "runThese": "Nur diese ausführen",
+      "askOwner": "Ein Inhaber oder Admin kann sie fortsetzen.",
+      "askManager": "Alle, die diesen Workspace verwalten, können sie fortsetzen.",
+      "runningWhilePaused": "Läuft, während Trigger pausiert sind",
+      "confirmTitle": "Alle Trigger fortsetzen?",
+      "confirmDescription": "Für diesen Workspace pausierte Trigger laufen wieder. Einzeln pausierte Trigger bleiben pausiert. Ein während der Pause verpasster Zeitplan läuft einmal.",
+      "resumeFailed": "Trigger konnten nicht fortgesetzt werden. Versuche es erneut.",
+      "exemptFailed": "Konnte diesen nicht freigeben. Versuche es erneut."
+    }
   },
   "files": {
     "title": "Dateien",
@@ -1200,7 +1216,9 @@
     "archivedView": "Archiviert",
     "archivedEmpty": "Sitzungen, die du archivierst, erscheinen hier.",
     "stoppedBy": "Gestoppt von {{name}}",
-    "stopNotAllowed": "Nur das Mitglied, das diesen Lauf gestartet hat, der Inhaber der Sitzung oder ein Manager des Workspace kann ihn stoppen."
+    "stopNotAllowed": "Nur das Mitglied, das diesen Lauf gestartet hat, der Inhaber der Sitzung oder ein Manager des Workspace kann ihn stoppen.",
+    "turnSources_one": "{{count}} Quelle",
+    "turnSources_other": "{{count}} Quellen"
   },
   "genui": {
     "call": "Anrufen",
@@ -1397,6 +1415,16 @@
     "saving": "Wird gespeichert…",
     "openError": "Dieses Artefakt kann nicht geöffnet werden",
     "more": "Artefakt-Aktionen",
-    "unavailable": "Artefakte sind in diesem Workspace nicht verfügbar"
+    "unavailable": "Artefakte sind in diesem Workspace nicht verfügbar",
+    "moveToFolder": "In Ordner verschieben",
+    "folderRoot": "Kein Ordner",
+    "movedToFolder": "Verschoben nach {{name}}",
+    "moveFailed": "Artefakt konnte nicht verschoben werden",
+    "emptyFolder": "Keine Artefakte in diesem Ordner",
+    "emptyUnfiled": "Keine Artefakte ohne Ordner",
+    "askAgent": "KI fragen",
+    "askAgentRemove": "{{title}} entfernen",
+    "askAgentLoadError": "„{{title}}“ konnte nicht angehängt werden. Tippe darauf, um es erneut zu versuchen, oder entferne es.",
+    "askAgentLoading": "„{{title}}“ wird noch angehängt. Sende gleich noch einmal."
   }
 }

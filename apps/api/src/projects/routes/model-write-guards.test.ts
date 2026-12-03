@@ -20,6 +20,9 @@ let upserts: Array<Record<string, unknown>>;
 let deletes: Array<Record<string, unknown>>;
 
 const realAccess = await import('../lib/access');
+// The account's EU data boundary: none, without a database read.
+const boundaryCore = await import('../../accounts/data-boundary-core');
+mock.module('../../accounts/data-boundary-core', () => ({ ...boundaryCore, accountDataBoundary: async () => null }));
 mock.module('../lib/access', () => ({
   ...realAccess,
   loadProjectForUser: async (_c: unknown, _projectId: string, action: string) => {
@@ -139,6 +142,15 @@ describe('the /model-defaults scope → preference key mapping', () => {
     expect(upserts).toEqual([
       { accountId: ACCOUNT_ID, scope: 'project', scopeKey: PROJECT_ID, projectId: undefined, model: 'm', updatedBy: USER_ID },
     ]);
+  });
+
+  test('PUT a retired managed model → 409 model_retired, nothing written', async () => {
+    for (const model of ['kimi-k3', 'kortix/kimi-k3']) {
+      const response = await send('PUT', '/model-defaults', { scope: 'project', model });
+      expect(response.status).toBe(409);
+      expect((await response.json()).code).toBe('model_retired');
+    }
+    expect(upserts).toEqual([]);
   });
 
   const cleared: Array<[string, string, Record<string, unknown>]> = [

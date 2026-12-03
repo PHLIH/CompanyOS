@@ -19,6 +19,7 @@ import {
   runGitCapture,
 } from './mirror';
 import type { GitBackedProject } from './types';
+import { validateWorkspaceCommit } from './workspace-validator';
 
 // Bounded concurrency for blob hashing below — enough to cut many-file
 // install wall-clock time without spawning an unbounded pile of `git
@@ -250,11 +251,10 @@ async function assertExpectedRevisions(
 }
 
 /**
- * Push the new commit. Returns `true` when the remote already carries the
- * commit (a rejected push that lost the race to the same sha) so the caller
- * skips the post-push invalidation, `false` when this push landed it.
- * Reclassifies a lost `--force-with-lease` race as
- * {@link GitFileRevisionConflictError}.
+ * Push the new commit. Resolves when the branch moved to the commit: the push
+ * succeeded, or it reported a failure but the remote carries the commit (it
+ * landed before a transient error). Reclassifies a lost `--force-with-lease`
+ * race as {@link GitFileRevisionConflictError}.
  */
 async function pushCommitWithRaceRecovery(
   project: GitBackedProject,
@@ -264,7 +264,7 @@ async function pushCommitWithRaceRecovery(
   commitSha: string,
   expectedFileRevision: NormalizedExpectedFileRevision | undefined,
   authHost: string,
-): Promise<boolean> {
+): Promise<void> {
   // `--no-thin`: a thin pack stores an edited file as a delta against its
   // previous version, so git reads that version first. On a partial store
   // (object-store.ts) it is not present, and the push would fetch it only
@@ -296,7 +296,7 @@ async function pushCommitWithRaceRecovery(
     if (expectedFileRevision) {
       const remoteTip = await readRemoteBranchTip(project, repoPath, branch, authHost);
       if (remoteTip === commitSha) {
-        return true;
+        return;
       }
       if (remoteTip !== undefined && remoteTip !== parentSha) {
         throw new GitFileRevisionConflictError(expectedFileRevision.path);
@@ -307,7 +307,6 @@ async function pushCommitWithRaceRecovery(
     }
     throw error;
   }
-  return false;
 }
 
 /**
@@ -373,7 +372,11 @@ async function buildCommit(
 /** Options for {@link commitMultipleFilesToBranch}: what to write, where, and
  *  the revisions the caller read it from. */
 interface CommitFilesOptions {
-  /** Pin a destructive operation to the exact tree it inspected. */
+  /**
+   * Pin the write to the exact commit the caller inspected: a branch tip that
+   * differs, before the write or by a push that wins the race to the remote,
+   * throws {@link GitFileRevisionConflictError}.
+   */
   expectedCommit?: string;
   files?: Array<{ path: string; content: string }>;
   /** Repo-relative paths to remove from the tree in the same commit. */
@@ -414,6 +417,11 @@ export async function commitMultipleFilesToBranch(
     .filter((p): p is string => Boolean(p));
   if (files.length === 0 && deletes.length === 0) throw new Error('Nothing to commit');
   const branch = validateRef(opts.branch || project.defaultBranch);
+  // A workspace served from its config volume refuses a config write to its
+  // default branch (409 `served_from_config_volume`): before any git call.
+  // Dynamic import: `projects/lib` imports this module.
+  const { assertConfigWriteAllowed } = await import('../lib/config-volume-head');
+  await assertConfigWriteAllowed(project, branch, [...files.map((f) => f.path), ...deletes]);
   const authHost = hostFromRepoUrl(project.repoUrl);
   const repoPath = await refreshMirror(project, true);
 
@@ -450,19 +458,22 @@ export async function commitMultipleFilesToBranch(
       opts.message,
       identEnv,
     );
-    const landedOnRemote = await pushCommitWithRaceRecovery(
+    const validated = branch === project.defaultBranch && await validateWorkspaceCommit(project, repoPath, parentSha, commitSha);
+    // A pinned commit or a validated tree holds only on the parent it was
+    // checked against: push with a lease on that parent, so a concurrent push
+    // is a revision conflict instead of a raw rejected push.
+    const leased = validated || opts.expectedCommit !== undefined;
+    // A push that landed despite a reported failure moved the branch too, so
+    // the invalidate and the notify below run for it as well.
+    await pushCommitWithRaceRecovery(
       project,
       repoPath,
       branch,
       parentSha,
       commitSha,
-      expectedFileRevision,
+      expectedFileRevision ?? (leased ? { path: branch, sha: null, candidatePaths: [] } : undefined),
       authHost,
     );
-    if (landedOnRemote) {
-      return { commitSha, branch, fileCount: files.length };
-    }
-
     invalidateProjectMirror(project.projectId);
     // The branch moved. Sessions whose base ref is this branch converge on the
     // new config (spec, "Convergence triggers"). Every API write to a branch

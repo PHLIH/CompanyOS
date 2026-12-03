@@ -323,7 +323,7 @@ export function MemberAccessPanel({
         member ? (
           <>
             {isSelf ? (
-              <Badge variant="secondary" size="sm" className="rounded-sm ring-0">
+              <Badge variant="secondary" size="sm" className="rounded-sm">
                 {tI18nComplete.raw('text08b041935798')}
               </Badge>
             ) : null}
@@ -332,7 +332,7 @@ export function MemberAccessPanel({
               <Badge
                 variant="royal"
                 size="sm"
-                className="rounded-sm ring-0"
+                className="rounded-sm"
                 title={tI18nComplete.raw('text3cafa764c6f9')}
               >
                 {tI18nComplete.raw('text8185c8ac4656')}
@@ -342,7 +342,7 @@ export function MemberAccessPanel({
               <Badge
                 variant="success"
                 size="sm"
-                className="rounded-sm normal-case ring-0"
+                className="rounded-sm normal-case"
                 title={tI18nComplete.raw('textc56fc40bb882')}
               >
                 2FA

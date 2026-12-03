@@ -40,7 +40,7 @@ export type MenuRowTone = 'default' | 'destructive';
  *   lg  min-h-10  ≈ 37px   touch-first lists
  */
 const MENU_ROW_SIZE: Record<MenuRowSize, string> = {
-  sm: 'min-h-8 py-[0.275rem]',
+  sm: 'min-h-8 py-1',
   md: 'min-h-9 py-1.5',
   lg: 'min-h-10 py-2',
 };
@@ -97,9 +97,9 @@ export function menuRow(size: MenuRowSize, tone: MenuRowTone, className?: string
  * They are the same object — a hairline-bordered card lifted off the canvas —
  * and they had four different descriptions of it:
  *
- *   dropdown  bg-background  radius calc(--radius+0.2rem)  shadow-lg  p-1
+ *   dropdown  bg-background  radius calc(--radius+0.2rem)  shadow-md  p-1
  *   context   bg-popover     radius --radius-md            shadow-md  p-1
- *   select    bg-background  radius calc(--radius+0.2rem)  shadow-lg  p-1  + hover:text-foreground
+ *   select    bg-background  radius calc(--radius+0.2rem)  shadow-md  p-1  + hover:text-foreground
  *   popover   bg-popover     radius --radius-lg            (none)     p-4
  *
  * `bg-popover` is the resolved answer. In light mode `--popover` and
@@ -110,7 +110,7 @@ export function menuRow(size: MenuRowSize, tone: MenuRowTone, className?: string
  * was the same colour as the page behind it.
  *
  * Popover also had no shadow at all, so it sat flat on the canvas while the
- * menus lifted. `shadow-lg` for all of them.
+ * menus lifted. One step for all of them: `shadow-xs` (the smooth stack).
  *
  * Four things are deliberately absent, because each is dictated by what the
  * panel holds rather than by what it is:
@@ -140,10 +140,14 @@ export function menuRow(size: MenuRowSize, tone: MenuRowTone, className?: string
  * toward its first row, so the 150ms `animate-in` is 150ms of the row sliding
  * away from the cursor.
  */
+// `outline-none`: a menu popup takes focus itself when it opens from the
+// keyboard or loses its highlighted row. The browser then drew its focus
+// outline around the whole panel, a second heavy edge outside the hairline.
+// Focus inside a panel shows on the row (`data-highlighted`), never the panel.
 export const FLOATING_PANEL_SURFACE =
-  // shadow-ring-md: the stacked shadow with the hairline as its last layer, so
-  // there is one edge, not a border plus a shadow (D44).
-  'bg-popover text-popover-foreground rounded-lg shadow-ring-md';
+  // The hairline border plus shadow-xs: in dark mode a drop shadow is
+  // invisible on black, so the border draws the edge.
+  'bg-popover text-popover-foreground border-border rounded-lg border shadow-xs outline-none';
 
 /**
  * Open and close (D44): from the trigger (`--transform-origin`), scale 0.95 →
@@ -173,6 +177,7 @@ export const MENU_PANEL_STATIC = cn(FLOATING_PANEL_SURFACE, FLOATING_PANEL_MOTIO
 /** Group label: `px-2` matches every row, so labels and rows share a left edge. */
 export const MENU_LABEL = 'text-muted-foreground px-2 py-1 text-xs font-medium tracking-normal';
 
-export const MENU_SEPARATOR = 'bg-border -mx-1.5 my-1 h-px';
+// The global border at its token width, not a 1px filled box.
+export const MENU_SEPARATOR = 'border-border -mx-1.5 my-1 border-t';
 
 export const MENU_SHORTCUT = 'ml-auto text-xs tracking-widest opacity-60';

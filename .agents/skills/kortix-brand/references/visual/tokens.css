@@ -26,7 +26,7 @@
   --accent-foreground: #1f1f1f;
   --destructive: #e7000b;
   --destructive-foreground: #fafafa;
-  --border: #e2e2e2;
+  --border: #dcdcdc;
   --input: #ededed;
   --ring: #0099ff;
   --hover: rgb(0 0 0 / 0.045);
@@ -98,12 +98,9 @@
   --text-7xl-line-height: 1;
   --text-8xl: 6rem;
   --text-8xl-line-height: 1;
-  --shadow-xs: 0 0 4px 0 rgba(0, 0, 0, 0.04);
-  --shadow-sm: 0 18px 47px 0 rgba(0, 0, 0, 0.03), 0 7.5px 19px 0 rgba(0, 0, 0, 0.02), 0 4px 10.5px 0 rgba(0, 0, 0, 0.02), 0 2.3px 5.8px 0 rgba(0, 0, 0, 0.01), 0 1.2px 3.1px 0 rgba(0, 0, 0, 0.01), 0 0.5px 1.3px 0 rgba(0, 0, 0, 0.01);
-  --shadow-md: 0 17.54px 23.39px 0 rgba(0, 0, 0, 0.04), 0 9.4px 12.5px 0 rgba(0, 0, 0, 0.03), 0 5.25px 7px 0 rgba(0, 0, 0, 0.02), 0 2.79px 3.72px -2px rgba(0, 0, 0, 0.01), 0 1.16px 1.5px 0 rgba(0, 0, 0, 0.01);
-  --shadow-lg: 0 25px 50px 0 rgba(0, 0, 0, 0.05), 0 12px 24px 0 rgba(0, 0, 0, 0.04), 0 6px 12px 0 rgba(0, 0, 0, 0.03), 0 3px 6px 0 rgba(0, 0, 0, 0.02), 0 1.5px 3px 0 rgba(0, 0, 0, 0.02);
-  --shadow-xl: 0 40px 80px 0 rgba(0, 0, 0, 0.06), 0 20px 40px 0 rgba(0, 0, 0, 0.05), 0 10px 20px 0 rgba(0, 0, 0, 0.04), 0 5px 10px 0 rgba(0, 0, 0, 0.03), 0 2px 4px 0 rgba(0, 0, 0, 0.02);
-  --shadow-2xl: 0 60px 120px 0 rgba(0, 0, 0, 0.07), 0 30px 60px 0 rgba(0, 0, 0, 0.06), 0 15px 30px 0 rgba(0, 0, 0, 0.05), 0 7.5px 15px 0 rgba(0, 0, 0, 0.04), 0 3px 6px 0 rgba(0, 0, 0, 0.03);
+  --shadow-xs: 0 0 4px 0 rgb(0 0 0 / 0.04);
+  --shadow-sm: 0 18px 47px 0 rgb(0 0 0 / 0.03), 0 7.5px 19px 0 rgb(0 0 0 / 0.02), 0 4px 10.5px 0 rgb(0 0 0 / 0.02), 0 2.3px 5.8px 0 rgb(0 0 0 / 0.01), 0 1.2px 3.1px 0 rgb(0 0 0 / 0.01), 0 0.5px 1.3px 0 rgb(0 0 0 / 0.01);
+  --shadow-md: 0 17.54px 23.39px 0 rgb(0 0 0 / 0.04), 0 9.4px 12.5px 0 rgb(0 0 0 / 0.03), 0 5.25px 7px 0 rgb(0 0 0 / 0.02), 0 2.79px 3.72px -2px rgb(0 0 0 / 0.01), 0 1.16px 1.5px 0 rgb(0 0 0 / 0.01);
   --email-container-width: 640px;
   --email-frame-padding: 16px 24px;
   --email-card-padding: 40px;
@@ -158,7 +155,7 @@
   --accent-foreground: #f2f2f2;
   --destructive: #ff6467;
   --destructive-foreground: #fafafa;
-  --border: #262626;
+  --border: #2c2c2c;
   --input: #1c1c1c;
   --ring: #0099ff;
   --hover: rgb(255 255 255 / 0.06);
@@ -215,7 +212,7 @@
     --accent-foreground: #f2f2f2;
     --destructive: #ff6467;
     --destructive-foreground: #fafafa;
-    --border: #262626;
+    --border: #2c2c2c;
     --input: #1c1c1c;
     --ring: #0099ff;
     --hover: rgb(255 255 255 / 0.06);

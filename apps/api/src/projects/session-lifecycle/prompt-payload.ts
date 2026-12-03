@@ -93,6 +93,8 @@ export interface QueuedContinueSessionPayload {
    *  dead-letter alert so "which automation lost its prompt" is answerable
    *  from the log line alone. */
   triggerSlug?: string | null;
+  /** Durable audit, independent of mutable delivery state in result. */
+  capacityRouting?: { intendedModel: string; model: string; reason: string };
   /**
    * Written by `deliverThroughQueue` for a producer that used to call
    * `continueSession` directly (a channel reply, a question answer). Two things
@@ -208,4 +210,10 @@ export interface QueuedContinueSessionPayload {
   /** Deliver as `noReply`: the message joins the transcript and no
    *  turn starts. The first message of a conversation with people. */
   noReply?: boolean;
+  /**
+   * In memory only, never enqueued: the drain stamped a Bot chat sender line
+   * on `text` and `parts` (`lib/bots/sender.ts`). Delivery then sends no
+   * `author`, so the model reads one sender format, not `[From: ..]` as well.
+   */
+  senderStamped?: boolean;
 }

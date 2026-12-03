@@ -1,4 +1,5 @@
 /** The connector lists: the gateway catalog a principal can use (listCatalog) and the admin dashboard list (listConnectors). */
+import { kortixAgentServiceForUrl } from './kortix-agent/host';
 import { unannotatedActionRisk } from './action-risk';
 import { likelyToolRisk } from './policy-templates';
 import type { Risk } from './types';
@@ -23,7 +24,7 @@ import {
 import { config } from '../config';
 import { db } from '../shared/db';
 import { hideSupersededSlack } from './channel-rules';
-import { resolveFallbackIcons } from './connector-icon';
+import { connectorIconsFor } from './connector-icons-live';
 import { connectorCatalogIcons } from './connector-catalog';
 import { buildAdminConnectorViews, signedInComposioSlugs } from './connector-list';
 import {
@@ -94,6 +95,11 @@ async function catalogAccountsFor(
     owner_type: connection.ownerType,
     is_default: connection.isDefault,
   }));
+}
+
+/** A Kortix agent-identity connector (kortix-agent/host.ts): Kortix mints each account's credential. */
+function isKortixAgentConnector(row: { providerType: string; config: unknown }): boolean {
+  return row.providerType === 'mcp' && kortixAgentServiceForUrl(String((row.config as { url?: unknown } | null)?.url ?? '')) !== null;
 }
 
 /** The catalog a principal can actually use (agent grant + credential present + not blocked). */
@@ -516,18 +522,8 @@ export async function listConnectors(
     }
   }
   for (const slug of authorizedComposioSlugs) connectedSlugs.add(slug);
-  const fallbackIcons = await resolveFallbackIcons(
-    conns.map((row) => ({
-      slug: row.slug,
-      name: row.name,
-      provider: row.providerType,
-      config: row.config,
-    })),
-    {
-      composioLogo: async (app) =>
-        config.COMPOSIO_API_KEY ? (await import('./composio')).composioToolkitLogo(app) : null,
-      catalogIcons: connectorCatalogIcons,
-    },
+  const fallbackIcons = await connectorIconsFor(
+    conns.map((row) => ({ slug: row.slug, name: row.name, provider: row.providerType, config: row.config })),
   );
   const candidates = conns.map((row) => {
     const { auth, hasAuth } = authOf(row);
@@ -541,10 +537,7 @@ export async function listConnectors(
       name: row.name,
       provider: row.providerType,
       platform: channelPlatform(row.config),
-      iconUrl:
-        typeof config?.icon_url === 'string' && config.icon_url
-          ? config.icon_url
-          : (fallbackIcons.get(row.slug) ?? null),
+      iconUrl: fallbackIcons.get(row.slug) ?? null,
       // A composio connector whose authorization never completed reports
       // `needs_auth` rather than the stored `active`. The gateway already
       // refuses every call on such a connector, so reporting `active` made the
@@ -598,7 +591,7 @@ export async function listConnectors(
       secretIdentifier: row.authSecret,
       credentialSource: !hasAuth
         ? ('none' as const)
-        : row.providerType === 'channel'
+        : row.providerType === 'channel' || isKortixAgentConnector(row)
           ? ('platform' as const)
           : storedCredentialSlugs.has(row.slug)
             ? ('stored' as const)

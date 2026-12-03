@@ -120,7 +120,7 @@ export function registerSessionConfigRoutes(): void {
       request: { params: z.object({ workspaceId: z.string(), sessionId: z.string() }) },
       responses: { 200: json(z.any(), 'Config freshness'), ...errors(400, 403, 404) },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const sessionId = c.req.param('sessionId');
       // The mirror-work budget is spent across this whole request: the later
@@ -154,6 +154,8 @@ export function registerSessionConfigRoutes(): void {
         defaultBranch: loaded.row.defaultBranch,
         manifestPath: loaded.row.manifestPath ?? 'kortix.yaml',
         gitAuthToken: null,
+        // The `config_volume` flag resolves from it with no query (`servedVolumeHead`, the config store).
+        metadata: loaded.row.metadata,
       };
       const [running, latest] = await Promise.all([
         timeConfigStage('sandbox_state', () =>
@@ -292,7 +294,7 @@ export function registerSessionConfigRoutes(): void {
       },
       responses: { 200: json(z.any(), 'Reload result'), ...errors(400, 403, 404, 409) },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const sessionId = c.req.param('sessionId');
       const binding = await resolveSessionBinding(c, projectId, sessionId, 'session');
@@ -327,6 +329,7 @@ export function registerSessionConfigRoutes(): void {
         defaultBranch: loaded.row.defaultBranch,
         manifestPath: loaded.row.manifestPath,
         baseRef: visible.row.baseRef ?? loaded.row.defaultBranch,
+        projectMetadata: loaded.row.metadata,
         refreshRepo: body.refresh_repo !== false,
         force: body.force === true,
       });
@@ -377,7 +380,7 @@ export function registerSessionConfigRoutes(): void {
         ...errors(400, 403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const sessionId = c.req.param('sessionId');
       const binding = await resolveSessionBinding(c, projectId, sessionId, 'session');
@@ -425,6 +428,7 @@ export function registerSessionConfigRoutes(): void {
                 defaultBranch: loaded.row.defaultBranch,
                 manifestPath: loaded.row.manifestPath,
                 baseRef: visible.row.baseRef ?? loaded.row.defaultBranch,
+                projectMetadata: loaded.row.metadata,
                 refreshRepo: body.refresh_repo !== false,
                 force: body.force === true,
                 onPhase: (phase) => write({ type: 'phase', phase }),

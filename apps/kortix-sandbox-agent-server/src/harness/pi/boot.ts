@@ -12,6 +12,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { agentEnvDirIsTmpfs, writeAgentEnvFile } from '../shared/agent-env-file'
 import { relayBootTimelineToApi } from '../shared/boot-timeline-relay'
+import { pinEgressFamilies } from '../shared/egress-pin-relay'
 import { createRuntimeAuditRelay, type AuditRelay } from '../shared/audit-relay'
 import { createSessionTreeWatch, scheduleRuntimeProjectionPush } from '../shared/projection-relay'
 import {
@@ -312,6 +313,9 @@ export async function runPi(context: HarnessBootContext & { cfg: PiConfig; bootS
   }
   bootMark('runtime-ready')
   logger.info('[boot] pi session ready', { rootId: runtime.rootId, timeline: bootState.timeline })
+  // Before the boot relay: the API binds the session credential to this box's
+  // address of each IP family (egress-pin-relay.ts).
+  pinEgressFamilies()
   relayBootTimelineToApi(bootState.timeline)
   scheduleRuntimeProjectionPush('boot')
   assetsGate.request()

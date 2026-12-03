@@ -87,6 +87,7 @@
     "reconnectTitle": "{label} neu verbinden",
     "reconnectDescription": "Melden Sie sich erneut bei ChatGPT an. Name, Zugriff und Sitzungsauswahl des Kontos bleiben erhalten.",
     "needsReconnection": "Neu verbinden erforderlich",
+    "refusedByAnthropic": "Von Anthropic abgelehnt",
     "accountLabelPlaceholder": "z. B. Mein ChatGPT-Konto",
     "chooseProvider": "Anbieter auswählen.",
     "saved": "Geheimnis gespeichert",
@@ -108,6 +109,7 @@
     "coolingDown": "Abklingzeit aktiv",
     "keyVerified": "Geprüft: {provider} hat diesen Schlüssel akzeptiert",
     "keyInvalid": "{provider} hat diesen Schlüssel abgelehnt: {message}",
+    "loginForbidden": "Anthropic hat dieses Konto abgelehnt: {message} Kortix überspringt es nach jeder Ablehnung 15 Minuten lang.",
     "keyUnchecked": "Nicht geprüft: {message}",
     "checkKey": "Erneut prüfen",
     "savedVerified": "Schlüssel gespeichert und geprüft",
@@ -189,7 +191,23 @@
     "claudeDeleteAccountConfirmTitle": "Dieses Claude-Konto für alle löschen?",
     "sharedOnlyYouDescription": "Füge API-Schlüssel, ChatGPT-Konten und Claude-Konten hinzu. Nur du kannst die verwenden, die du hinzufügst. Ein Workspace-Manager kann eines teilen. Wähle, welche jede Sitzung verwendet.",
     "oauthOnlyYouDescription": "Nutze deinen ChatGPT-Plus- oder -Pro-Plan in diesem Workspace. Nur du kannst die Konten verwenden, die du hinzufügst.",
-    "claudeOauthOnlyYouDescription": "Nutze deinen Claude-Pro- oder -Max-Plan für Claude-Modelle in diesem Workspace. Nur du kannst die Konten verwenden, die du hinzufügst."
+    "claudeOauthOnlyYouDescription": "Nutze deinen Claude-Pro- oder -Max-Plan für Claude-Modelle in diesem Workspace. Nur du kannst die Konten verwenden, die du hinzufügst.",
+    "pause": "Pausieren",
+    "resume": "Fortsetzen",
+    "pausedLine": "Pausiert · Kortix überspringt es, bis es fortgesetzt wird",
+    "usageLimit": "Nutzungslimit",
+    "noUsageLimit": "Kein Limit",
+    "stopAtPercent": "Bei {percent}% stoppen",
+    "usageLimitLine": "Stoppt bei {percent}% eines Plan-Zeitfensters",
+    "usageLimitHeld": "Am Limit von {percent}% · zurück {time}",
+    "usageLimitHeldUnknown": "Am Limit von {percent}%",
+    "pausedToast": "{label} pausiert",
+    "resumedToast": "{label} fortgesetzt",
+    "usageLimitSetToast": "{label} stoppt bei {percent}%",
+    "usageLimitClearedToast": "{label} hat kein Nutzungslimit",
+    "controlsError": "Das Konto konnte nicht geändert werden",
+    "pausedStatus": "Pausiert",
+    "usageLimitStatus": "Am Limit"
   },
   "secrets": {
     "undecryptable": {
@@ -796,6 +814,8 @@
       "conversationDensityDescription": "Legt fest, wie viele Details der Agent während seiner Arbeit im Gespräch zeigt.",
       "richAnswers": "Erweiterte Antworten",
       "richAnswersDescription": "Zeigt Vergleiche, Tabellen, Diagramme und Karten in Antworten als Grafiken. Wenn deaktiviert, zeigen Antworten denselben Inhalt als Text.",
+      "foldFinishedWork": "Erledigte Arbeit einklappen",
+      "foldFinishedWorkDescription": "Wenn eine Antwort fertig ist, werden ihre Schritte unter einer Zeile „Gearbeitet für“ eingeklappt. Die Antwort und alles, was sie erstellt hat, bleiben sichtbar.",
       "wallpaper": "Hintergrund",
       "wallpaperDescription": "Der Hintergrund Ihres Workspace.",
       "defaultWallpaper": "Standard",
@@ -1293,10 +1313,6 @@
       "permission": "Sie benötigen die Einstellungsberechtigung des Workspace, um ein Feature-Flag zu ändern.",
       "updateFailed": "{key} konnte nicht aktualisiert werden",
       "flags": {
-        "secrets_egress": {
-          "name": "Netzwerkerzwungene Geheimnisse",
-          "description": "Steuern Sie, welche Werkzeuge und Ziele Workspace-Geheimnisse empfangen dürfen."
-        },
         "reminders": {
           "name": "Schleifen",
           "description": "Agenten und Personen können Check-ins für eine Sitzung planen, einmalig oder wiederkehrend. Jede Auslösung spricht diese Sitzung erneut an. Fügt Schleifen zur Trigger-Liste, den Schleifen-Chip der Sitzung und `kortix loop` hinzu."
@@ -1313,25 +1329,21 @@
           "name": "Ziele",
           "description": "Gib einem Agenten ein Ziel, für das er verantwortlich bleibt, bis eine unabhängige Prüfung das Ergebnis bestätigt. Er plant, arbeitet, wartet, fragt bei Personen nach und speichert seinen Stand in einem Ordner „Goals“ unter Dateien. Erfordert aktivierte Volumes und Schleifen."
         },
-        "workspace_volume": {
-          "name": "Zustandslose Sandboxes",
-          "description": "Jede Session behält nur /workspace, auf einem eigenen Volume. Eine Sandbox, die eine Stunde gestoppt ist, wird gelöscht, und beim nächsten Öffnen startet eine neue mit denselben Dateien und derselben Unterhaltung. Programme aus der alten Sandbox laufen nicht mehr. Kortix aktiviert es pro Workspace."
-        },
         "email_channel": {
           "name": "E-Mail-Kanal",
           "description": "Gib dem Agenten ein E-Mail-Postfach bei Resend: eingehende Mails starten und setzen Sessions fort, und der Agent liest, antwortet und sendet aus dem Postfach. Bring deinen eigenen Resend-API-Schlüssel und deine Domain mit."
         },
+        "channels": {
+          "name": "Kanäle",
+          "description": "Kanäle im Slack-Stil und ein Chat mit jedem Agenten des Workspaces, in einer Seitenleiste: Agenten und Kanäle. Jede Nachricht in einem Kanal startet einen Thread. Ersetzt die Sitzungsliste; bestehende Sitzungen ziehen nach #general um."
+        },
         "chat": {
-          "name": "Channels",
-          "description": "Channels mit Kortix, wie in Slack: Jede Nachricht ist ein Thread, die neueste Antwort von Kortix steht darunter, Kortix kann Threads starten, und du teilst Channels mit anderen. Ersetzt die Sitzungsliste in der Seitenleiste."
+          "name": "Kanäle im Slack-Stil",
+          "description": "Nutze Channels und Direktnachrichten im Slack-Stil, in denen jede Nachricht einen Thread startet. Wechselt die Seitenleiste zum Chat-Layout. Unabhängig von Spaces zum Gruppieren von Sitzungen, Dateien und Tabs."
         },
         "session_groups": {
           "name": "Spaces",
           "description": "Fasse Sitzungen in Spaces zusammen, jeder mit eigenen Dateien und Tabs. Ein neuer Space gehört nur dir; teile ihn mit Personen oder dem ganzen Workspace. Starte eine Sitzung in einem Space auf seiner Seite oder über die Space-Auswahl unter dem Eingabefeld. Jede Sitzung in einem Space weiß, wofür er da ist, und bindet seinen Files-Ordner ein."
-        },
-        "chrome": {
-          "name": "Kortix in Chrome",
-          "description": "Lass eine Session deinen verbundenen Chrome-Browser nutzen. Du kannst jederzeit übernehmen oder sie stoppen."
         },
         "agent_teams": {
           "name": "Agenten-Teams",
@@ -1346,16 +1358,16 @@
           "description": "Drives für das ganze Team: Ein Admin legt ein Drive an und fügt ihm Agenten hinzu. Jede Session dieser Agenten bindet es ein, und alle, die einen davon nutzen dürfen, können es öffnen. Aus: Jede Person hat nur Meine Dateien."
         },
         "chat_input": {
-          "name": "Spaces-ChatInput",
+          "name": "Channels-ChatInput",
           "description": "Ein Steuerelement unter dem Eingabefeld dafür, wer antwortet und wie: Wähle den Agenten, und jede andere Einstellung bleibt auf Automatisch, geerbt von diesem Agenten. Öffne eine Zeile, um Modell, Denkaufwand, Secrets, Anbieterschlüssel oder Sandbox für diese Sitzung zu überschreiben, und setze sie mit einem Klick auf Automatisch zurück."
         },
         "chat_front": {
-          "name": "Spaces-Router",
-          "description": "Mit Spaces ist der Agent, mit dem du in einem Thread chattest, ein Router: Kurze Aufgaben erledigt er selbst (eine Antwort, ein kurzer Text, ein Blick in die Thread-Dateien), längere gibt er an die Agents des Space ab. Er antwortet wie ein Mensch, in kurzen Nachrichten. Ein Agent speichert sein vollständiges Ergebnis als Datei im Thread, und der Router verlinkt diese Datei, statt sie abzutippen. „Arbeit anzeigen“ unter einer Nachricht öffnet die Arbeit dahinter. Braucht My Kortix in kortix.yaml."
+          "name": "Channels-Router",
+          "description": "Mit Kanälen im Slack-Stil ist der Agent, mit dem du in einem Thread chattest, ein Router: Kurze Aufgaben erledigt er selbst (eine Antwort, ein kurzer Text, ein Blick in die Thread-Dateien), längere gibt er an die Agents des Kanals ab. Er antwortet wie ein Mensch, in kurzen Nachrichten. Ein Agent speichert sein vollständiges Ergebnis als Datei im Thread, und der Router verlinkt diese Datei, statt sie abzutippen. „Arbeit anzeigen“ unter einer Nachricht öffnet die Arbeit dahinter. Braucht My Kortix in kortix.yaml."
         },
         "spaces_proactive": {
-          "name": "Spaces-Proactive",
-          "description": "Mit Spaces kann ein Space sich selbst beobachten: Schalten Sie in seinen Details Proaktiv ein, und ein Agent liest, was dort passiert (fertige Threads, offene Fragen, neue Mitglieder), und schreibt nur dann in den Chat, wenn es wichtig ist: ein Ergebnis, das sich zu teilen lohnt, eine Entscheidung, die Sie treffen müssen, oder etwas Überfälliges. Er kann auch einen Thread starten, der die Arbeit erledigt. Optional ein tägliches Briefing um 9:00."
+          "name": "Channels-Proactive",
+          "description": "Mit Kanälen im Slack-Stil kann ein Kanal sich selbst beobachten: Schalten Sie in seinen Details Proaktiv ein, und ein Agent liest, was dort passiert (fertige Threads, offene Fragen, neue Mitglieder), und schreibt nur dann in den Chat, wenn es wichtig ist: ein Ergebnis, das sich zu teilen lohnt, eine Entscheidung, die Sie treffen müssen, oder etwas Überfälliges. Er kann auch einen Thread starten, der die Arbeit erledigt. Optional ein tägliches Briefing um 9:00."
         },
         "program_agents": {
           "name": "Programm-Agenten",
@@ -1372,16 +1384,52 @@
         "calendar": {
           "name": "Kalender",
           "description": "Ein gemeinsamer Kalender für Menschen und Agenten: Einträge mit Datum, Beteiligten und Kommentaren, neben den geplanten Triggern und Loops. Erwähne jemanden mit @, um ihn zu benachrichtigen. Agenten nutzen `kortix calendar`."
+        },
+        "review_swipe": {
+          "name": "Review-Karten",
+          "description": "„Braucht dich“ auf der Review-Seite öffnet sich als Kartenstapel: ein Eintrag pro Karte. Nach rechts wischen genehmigt oder mergt, nach links schickt es mit deinem Änderungswunsch an den Agenten zurück."
+        },
+        "platinum_cache": {
+          "name": "Workspace-Cache",
+          "description": "Neue Sessions starten mit /workspace aus dem gespeicherten Workspace-Cache dieses Workspaces auf Platinum: ein vorbereiteter Checkout mit node_modules und pnpm-Store, in etwa einer Sekunde statt minutenlangem Setup. Ein Workspace-Admin speichert eine vorbereitete Session als Cache. Aus: Jede Session startet mit leerem /workspace."
+        },
+        "sidebar_rail": {
+          "name": "Icon-Leiste der Seitenleiste",
+          "description": "Auf dem Desktop steht eine feste Icon-Leiste neben der Seitenleiste: oben Startseite, Suchen und Mehr, unten Hilfe, Anpassen und der Schalter für das Panel. Mehr listet alle anderen Seiten auf, und die Nadel an einer Zeile legt diese Seite auf die Leiste. Bei eingeklapptem Panel zeigt ein Hover über Startseite, Spaces oder Anpassen das Panel mit dieser Liste."
+        },
+        "config_volume": {
+          "name": "Konfigurations-Volume",
+          "description": "Die Konfiguration dieses Workspaces (kortix.yaml, agents/, skills/) liegt auf einem versionierten Platinum-Volume statt in Git. Kortix schaltet es ein, Workspace für Workspace."
+        },
+        "change_request_automerge": {
+          "name": "Automatisches Zusammenführen von Änderungsanfragen",
+          "description": "Eine Änderungsanfrage eines Agents mit der Berechtigung `project.config.automerge` wird von selbst zusammengeführt, statt auf eine Prüfung zu warten. Kortix schaltet es ein, Workspace für Workspace."
+        },
+        "agent_rail": {
+          "name": "Agenten-Leiste",
+          "description": "Auf dem Desktop zeigt die Leiste den Workspace, My Kortix und die primären Agenten, die gemeinsamen Seiten (Prüfen, Alle Sitzungen, Drive, Apps, Ziele) und Anpassen. Ein Agent öffnet seine eigene Seitenleiste: Neue Sitzung, direkt darunter seine Einstellungen (Anweisungen, Trigger, Konnektoren, Skills, Mehr) und seine Sitzungen."
+        },
+        "agent_vault": {
+          "name": "Kortix Vault",
+          "description": "Ein Passwortmanager für Agenten wie 1Password: Jeder Agent hat einen eigenen Tresor mit Logins, Passwörtern, Zwei-Faktor-Schlüsseln, Wiederherstellungscodes und sicheren Notizen, verschlüsselt in Kortix, und meldet sich damit bei Websites an."
+        },
+        "phone_channel": {
+          "name": "Telefonkanal",
+          "description": "Agenten erhalten Telefonnummern bei Telnyx: Sie senden SMS, telefonieren und sprechen live, und Menschen erreichen sie per SMS oder Anruf. In Arbeit."
+        },
+        "kortix_bot": {
+          "name": "Kortix Bot",
+          "description": "Eine Bot-Seite unter Home in der Seitenleiste. Jede Person chattet privat mit einem Bot. Der Bot arbeitet im Hintergrund, fragt, wenn er dich braucht, und bringt das Ergebnis zurück."
         }
       },
       "channelsSwitch": {
-        "onTitle": "Spaces für {project} einschalten?",
-        "onBody": "Alle in diesem Workspace bekommen Spaces statt der Sitzungsliste. Alle bestehenden Sitzungen ziehen nach #general um. Du kannst es jederzeit ausschalten; nichts wird gelöscht.",
-        "drive": "Auch Drive einschalten, damit Spaces Dateien bekommen.",
+        "onTitle": "Kanäle im Slack-Stil für {project} einschalten?",
+        "onBody": "Alle in diesem Workspace bekommen Kanäle im Slack-Stil statt der Sitzungsliste. Alle bestehenden Sitzungen ziehen nach #general um. Du kannst es jederzeit ausschalten; nichts wird gelöscht.",
+        "drive": "Auch Drive einschalten, damit Kanäle Dateien bekommen.",
         "turnOn": "Einschalten",
         "cancel": "Abbrechen",
-        "offTitle": "Spaces ausschalten?",
-        "offBody": "Spaces, Speicher, Dateien und Links bleiben gespeichert. Die Sitzungsliste kommt für alle zurück.",
+        "offTitle": "Kanäle im Slack-Stil ausschalten?",
+        "offBody": "Kanäle, Speicher, Dateien und Links bleiben gespeichert. Die Sitzungsliste kommt für alle zurück.",
         "turnOff": "Ausschalten"
       },
       "wip": "Work in progress",
@@ -1592,7 +1640,6 @@
   "sidebar": {
     "goals": "Ziele",
     "evals": "Evals",
-    "artifacts": "Artefakte",
     "referAndEarn": "Empfehlen",
     "referralShareTitle": "Freunde empfehlen",
     "referralShareSubtitle": "Erhalte 400 Credits",
@@ -1674,6 +1721,18 @@
     "pin": "Seitenleiste anheften",
     "resize": "Breite der Seitenleiste ändern",
     "resizeHelp": "Ziehen zum Ändern der Größe — doppelklicken zum Zurücksetzen",
+    "iconRail": {
+      "navigation": "Workspace-Navigation",
+      "home": "Startseite",
+      "more": "Mehr",
+      "pinTab": "Tab anzeigen",
+      "unpinTab": "Tab ausblenden",
+      "appsEmpty": "Noch keine Apps",
+      "goalsEmpty": "Noch keine Ziele",
+      "searchGoals": "Ziele suchen",
+      "noMatches": "Keine Treffer",
+      "bot": "Bots"
+    },
     "customize": "Anpassen",
     "sessions": "Sitzungen",
     "sessionViewOptions": "Optionen der Sitzungsansicht",
@@ -1794,6 +1853,7 @@
         "discord": "Discord",
         "teams": "Teams",
         "email": "E-Mail",
+        "phone": "Telefon",
         "scheduled": "Geplant",
         "webhook": "Webhook",
         "event": "Connector-Ereignis",
@@ -1925,19 +1985,20 @@
     "drive": "Drive",
     "repo": "Repo",
     "searchApps": "Apps durchsuchen",
-    "searchArtifacts": "Artefakte durchsuchen",
     "appsNoMatches": "Keine Treffer",
     "spaces": {
-      "channels": "Spaces",
-      "addChannel": "Neuer Space",
-      "loadError": "Spaces konnten nicht geladen werden.",
+      "channels": "Kanäle",
+      "chat": "Chat",
+      "addChannel": "Neuer Kanal",
+      "loadError": "Kanäle konnten nicht geladen werden.",
       "newAgent": "Neuer Agent",
       "review": "Prüfen",
       "personal": "Dein Space",
       "personalNamed": "Space von {name}",
       "private": "Privat",
       "noMessages": "Noch keine Nachrichten",
-      "more": "Mehr"
+      "more": "Mehr",
+      "title": "Kanäle"
     },
     "calendar": "Kalender",
     "running": "Läuft",
@@ -1947,7 +2008,29 @@
     "runningFailed": "Was gerade läuft, konnte nicht gelesen werden.",
     "runningRetry": "Erneut versuchen",
     "runningIn": "in {title}",
-    "runningFirst": "Die ersten {count} werden angezeigt."
+    "runningFirst": "Die ersten {count} werden angezeigt.",
+    "agents": {
+      "title": "Agenten",
+      "paused": "Pausiert",
+      "off": "Aus",
+      "noMessages": "Noch keine Nachrichten",
+      "newAgent": "Neuer Agent",
+      "newAgentPrompt": "Ich möchte einen neuen Agenten. Frag mich, wofür er zuständig sein soll und woran wir erkennen, dass er fertig ist. Schlag ihn dann vor, und wenn ich zustimme, füge ihn in kortix.yaml als Agent mit jeder Workspace-App hinzu (connectors: all). Setze primary: true, damit er in der Seitenleiste erscheint."
+    },
+    "agentRail": {
+      "navigation": "Agenten und gemeinsame Seiten",
+      "reviewCount": "Prüfen, {count} warten",
+      "allSessions": "Alle Sitzungen",
+      "agentRows": {
+        "instructions": "Anweisungen",
+        "triggers": "Trigger",
+        "connectors": "Konnektoren",
+        "skills": "Skills",
+        "apps": "Apps",
+        "subagents": "Subagenten",
+        "people": "Personen"
+      }
+    }
   },
   "dashboard": {
     "title": "Dashboard",
@@ -2016,6 +2099,8 @@
     "uploadingFilesOne": "Lade {count} Datei hoch...",
     "uploadingFilesMany": "Lade {count} Dateien hoch...",
     "scrollToBottom": "Nach unten scrollen",
+    "workedFor": "Gearbeitet für {duration}",
+    "worked": "Gearbeitet",
     "tools": "Werkzeuge",
     "instructions": "Anweisungen",
     "triggers": "Trigger",
@@ -2214,7 +2299,17 @@
       "use": "Verwenden",
       "noOneMatches": "Niemand passt",
       "drive": "Drive",
-      "driveSearchFailed": "Drive konnte nicht durchsucht werden."
+      "driveSearchFailed": "Drive konnte nicht durchsucht werden.",
+      "catFiles": "Dateien",
+      "catSkills": "Skills",
+      "catSessions": "Sitzungen",
+      "catAgents": "Agenten",
+      "catPeople": "Personen",
+      "catArtifacts": "Artefakte",
+      "catApps": "Apps",
+      "uploadFiles": "Dateien hochladen",
+      "attachOrMention": "Anhängen oder erwähnen",
+      "catReview": "Review"
     },
     "history": {
       "restoreTitle": "Einige frühere Inhalte konnten nicht wiederhergestellt werden",
@@ -2230,6 +2325,10 @@
       "missingOther": "{count, plural, one {# weiteres Element} other {# weitere Elemente}}",
       "restoreNote": "Sitzung aus gespeichertem Verlauf wiederhergestellt",
       "harnessSwitch": "Weiter mit {harness}",
+      "modelSwitch": "Zu {to} gewechselt",
+      "modelSwitchFrom": "Von {from} zu {to} gewechselt",
+      "modelSwitchAgent": "Der Agent hat zu {to} gewechselt",
+      "modelSwitchAgentFrom": "Der Agent hat von {from} zu {to} gewechselt",
       "showOutOfContext": "Nachrichten außerhalb des Kontexts anzeigen",
       "fullTextPreview": "{count, plural, one {Ein langer Text zeigt hier seine ersten 16 kB.} other {# lange Texte zeigen hier ihre ersten 16 kB.}}",
       "fullTextShow": "Vollständigen Text anzeigen ({size})",
@@ -2240,8 +2339,6 @@
     "turn": {
       "autoRetried": "Kortix hat das Modell vor diesem Fehler {count, plural, one {einmal} other {#-mal}} automatisch wiederholt.",
       "typing": "{name} schreibt…",
-      "showWork": "Arbeit anzeigen",
-      "hideWork": "Arbeit ausblenden",
       "starting": "Startet…",
       "workingFor": "Arbeitet · {time}",
       "agentWorking": "arbeitet",
@@ -2255,7 +2352,10 @@
       "retry": "Erneut versuchen",
       "resume": "Fortsetzen",
       "agentIsWorking": "{agent} arbeitet",
-      "needsYouOn": "Braucht dich: {header}"
+      "needsYouOn": "Braucht dich: {header}",
+      "seeAllSources": "Alle ansehen",
+      "sources": "{count, plural, one {# Quelle} other {# Quellen}}",
+      "sourcesTitle": "Quellen"
     },
     "panel": {
       "outputNew": "Neu",
@@ -2265,6 +2365,30 @@
       "finishedCount": "{count} erledigt",
       "running": "Läuft",
       "resizePane": "Bereichsgröße ändern"
+    },
+    "changeRequest": {
+      "merge": "Zusammenführen",
+      "merging": "Wird zusammengeführt…",
+      "moreActions": "Weitere Aktionen",
+      "close": "Änderungsanfrage schließen",
+      "openInReview": "In Review öffnen",
+      "resolveConflict": "Konflikt lösen",
+      "open": "Offen",
+      "merged": "Zusammengeführt",
+      "closed": "Geschlossen",
+      "conflicts": "{count, plural, one {# Konflikt} other {# Konflikte}}",
+      "mergedToast": "Änderungsanfrage #{number} zusammengeführt",
+      "closedToast": "Änderungsanfrage #{number} geschlossen",
+      "mergeFailed": "Die Änderungsanfrage konnte nicht zusammengeführt werden.",
+      "closeFailed": "Die Änderungsanfrage konnte nicht geschlossen werden.",
+      "files": "{count, plural, one {# Datei} other {# Dateien}}",
+      "into": "in {branch}",
+      "number": "Änderungsanfrage #{number}",
+      "openedAgo": "Geöffnet {time}",
+      "mergeInto": "In {branch} zusammenführen",
+      "readyToMerge": "bereit zum Zusammenführen",
+      "mergedInto": "In {branch} zusammengeführt",
+      "closedNote": "Ohne Zusammenführen geschlossen"
     }
   },
   "agents": {
@@ -2284,7 +2408,7 @@
         "title": "Agenten",
         "description": "Andere Agenten, an die dieser Agent mit dem Agent-Tool Arbeit abgeben kann.",
         "all": "Jeder Subagent in diesem Workspace, auch später hinzugefügte.",
-        "empty": "Noch kann kein anderer Agent aufgerufen werden. Setze bei einem Agenten „Wer kann ihn starten“ auf Subagent oder Alle, damit er hier erscheint."
+        "empty": "In diesem Arbeitsbereich gibt es noch keinen anderen Agenten."
       },
       "commands": {
         "title": "Befehle",
@@ -2384,6 +2508,7 @@
   },
   "threads": {
     "title": "Konversationen",
+    "scrollToBottom": "Nach unten scrollen",
     "newThread": "Neuer Thread",
     "sendMessage": "Nachricht senden",
     "placeholder": "Gib deine Nachricht ein...",
@@ -2433,8 +2558,8 @@
     "startingSession": "Sitzung wird gestartet…",
     "sessionStarted": "Sitzung gestartet",
     "failedToStartSession": "Sitzung konnte nicht gestartet werden",
-    "hintSkills": "Gib / für Skills, Befehle und Dateien ein",
-    "hintMentions": "Gib @ ein, um Dateien und Agenten zu erwähnen",
+    "hintSkills": "Gib @ ein, um Dateien, Skills, Artefakte und Apps hinzuzufügen",
+    "hintMentions": "Gib @ ein, um Personen, Agenten, Sitzungen und Änderungsanfragen zu erwähnen",
     "hintWorkspaceFile": "Frage nach einer beliebigen Datei in deinem Workspace",
     "hintCommandPalette": "Drücke {modifier}K, um die Befehlspalette zu öffnen",
     "hintSwitchAgents": "Drücke Tab, um den Agenten zu wechseln",
@@ -2515,7 +2640,7 @@
       "minimum": "Der Mindestbetrag beträgt {amount}.",
       "contactSales": "Kontaktiere für mehr als {amount} den Vertrieb.",
       "creditHint": "{credits} Credits · werden direkt nach der Zahlung hinzugefügt.",
-      "noExpiry": "Credits verfallen nie. 1 $ = 100 Credits, plus Bonus ab 50 $.",
+      "noExpiry": "Credits verfallen nie. 1 $ = 100 Credits.",
       "processing": "Verarbeitung",
       "addAmount": "{amount} hinzufügen",
       "addCredits": "Credits hinzufügen",
@@ -2524,7 +2649,6 @@
       "amountGroup": "Aufladebetrag",
       "customAmount": "Benutzerdefinierter Betrag in Dollar",
       "custom": "Benutzerdefiniert",
-      "creditHintBonus": "{credits} Credits + {bonus} Bonus · werden direkt nach der Zahlung hinzugefügt.",
       "autoTopupOff": "Automatische Aufladung: aus",
       "autoTopupOn": "Automatische Aufladung: fügt {amount} hinzu, wenn das Guthaben unter {threshold} Credits fällt",
       "ledgerBonus": "Aufladebonus"
@@ -2568,8 +2692,7 @@
       "paymentNeeded": "Füge eine Zahlungsmethode hinzu, damit die automatische Aufladung ausgeführt werden kann.",
       "turnedOffAfterFailure": "Die automatische Aufladung wurde am {date} ausgeschaltet: Die letzte Abbuchung ist fehlgeschlagen ({reason}). Aktualisiere die Zahlungsmethode und schalte die automatische Aufladung dann wieder ein.",
       "lastChargeFailed": "Die letzte automatische Aufladung ist am {date} fehlgeschlagen ({reason}). Kortix versucht es erneut; nach 3 fehlgeschlagenen Abbuchungen in Folge wird die automatische Aufladung ausgeschaltet.",
-      "bonusHint": "Jede Aufladung bringt {credits} Credits + {bonus} Bonus.",
-      "bonusFrom": "Aufladungen ab {min} bringen Bonus-Credits."
+      "creditsHint": "Jede Aufladung fügt {credits} Credits hinzu."
     },
     "title": "Abrechnung & Abonnement",
     "subscription": "Abonnement",
@@ -2644,6 +2767,7 @@
         "creditsPerMonth": "{credits} Credits / Monat",
         "credits": "{credits} Credits",
         "price": "{amount} / Mo.",
+        "bonus": "+{percent} % Bonus",
         "current": "Aktuell",
         "choose": "Wähle eine Stufe",
         "chooseHint": "Die Stufen beginnen bei {min} pro Monat.",
@@ -2652,8 +2776,7 @@
         "groups": {
           "small": "Kleine Teams",
           "growing": "Wachsende Teams",
-          "scale": "Scale",
-          "large": "Große Organisationen"
+          "scale": "Scale"
         },
         "once": "einmalig",
         "onceLabel": "Einmaliger Credit-Betrag"
@@ -2835,9 +2958,10 @@
           "f2": "Verwaltete Modelle: DeepSeek, GLM. Keine Datenspeicherung",
           "f3": "Unbegrenzt viele Mitglieder, ein gemeinsamer Credit-Pool",
           "f4": "Ungenutzte Credits werden einen Monat übertragen",
-          "f5": "Jederzeit aufladen. Aufladungen verfallen nie",
+          "f5": "Stufe jederzeit erhöhen. Die neuen Credits sind sofort da",
           "f6": "Höhere Modell-Ratenlimits",
-          "f7": "Support per E-Mail"
+          "f7": "Support per E-Mail",
+          "f8": "Bis zu 30 % Bonus-Credits bei größeren Stufen"
         },
         "enterprise": {
           "name": "Enterprise",
@@ -2848,7 +2972,7 @@
           "f3": "Erweitertes RBAC + Audit-Logs",
           "f4": "Cloud, VPC oder On-Prem",
           "f5": "BYOK, ChatGPT-Abo und Steuerung verwalteter Modelle",
-          "f6": "SLA, DPA und dedizierter Support"
+          "f6": "SLA und dedizierter Support"
         }
       },
       "faq": {
@@ -2858,11 +2982,11 @@
         },
         "credit": {
           "question": "Was bekomme ich für einen Credit?",
-          "answer": "1 Credit entspricht 0,01 $. Credits bezahlen den Agent-Computer, abgerechnet pro Sekunde und Ressource: {vcpuRate} pro vCPU-Stunde, {memoryRate} pro GB RAM und Stunde, {diskRate} pro GB Speicher und Monat. Die Standardmaschine mit {spec} verbraucht etwa {creditsPerHour} Credits pro Stunde, also entspricht 1 Credit etwa {minutes} Minuten. Ein gestoppter Computer verbraucht keine Rechenleistung. Seine gespeicherten Dateien werden als Speicher abgerechnet. Credits bezahlen außerdem Kortix-Modelle zum Basispreis des Anbieters plus {fee} % Plattformgebühr. Mit eigenem API-Schlüssel sind die ersten 1.000 $ Modellnutzung pro Monat kostenlos, danach werden 5 % des Anbieterpreises mit Credits bezahlt. Ein ChatGPT-Abonnement verbraucht keine Credits."
+          "answer": "1 Credit entspricht 0,01 $. Credits bezahlen den Agent-Computer, abgerechnet pro Sekunde und Ressource: {vcpuRate} pro vCPU-Stunde, {memoryRate} pro GB RAM und Stunde, {diskRate} pro GB Speicher und Monat. Die Standardmaschine mit {spec} verbraucht etwa {creditsPerHour} Credits pro Stunde, also entspricht 1 Credit etwa {minutes} Minuten. Ein gestoppter Computer verbraucht keine Rechenleistung. Seine gespeicherten Dateien werden als Speicher abgerechnet. Credits bezahlen außerdem Kortix-Modelle zum Basispreis des Anbieters plus {fee} % Plattformgebühr. Dein Anbieter stellt die API-Schlüsselnutzung direkt in Rechnung. Kortix erlässt seine BYOK-Gebühr für die ersten 1.000 $ monatliche Nutzung zum Listenpreis und berechnet danach 5 % pro Anfrage, sofern die Gebühr nicht erlassen wird. Ein ChatGPT-Abo verbraucht für Modellaufrufe keine Credits; Kosten für laufende Computer und Speicher fallen weiterhin an."
         },
         "amounts": {
           "question": "Wie viel zahle ich pro Monat?",
-          "answer": "Wähle eine Stufe von 50 $ pro Monat (5.000 Credits) bis 50.000 $ pro Monat (5.000.000 Credits). Jede Stufe liefert Credits zum selben Satz: 100 Credits pro Dollar. Für mehr als 50.000 $ pro Monat sprich mit dem Vertrieb."
+          "answer": "Wähle eine Stufe von {minUsd} pro Monat ({minCredits} Credits) bis {maxUsd} pro Monat ({maxCredits} Credits). Größere Stufen liefern mehr Credits pro Dollar: +{firstBonus} % ab {firstBonusUsd} pro Monat, bis +{topBonus} % ab {topBonusUsd}. Unter {firstBonusUsd} gilt: 100 Credits pro Dollar. Für mehr als {maxUsd} pro Monat sprich mit dem Vertrieb."
         },
         "members": {
           "question": "Zahle ich für Mitglieder?",
@@ -2874,11 +2998,11 @@
         },
         "models": {
           "question": "Verbrauchen Modelle Credits?",
-          "answer": "Kortix-Modelle, und eigene API-Schlüssel über 1.000 $ Modellnutzung pro Monat hinaus. Kortix-Modelle kosten den Basispreis des Anbieters plus {fee} % Plattformgebühr, bezahlt mit Credits, und die App zeigt die Basispreise. Mit eigenem API-Schlüssel geht die Modellnutzung an deinen Anbieter: Die ersten 1.000 $ pro Monat sind kostenlos, danach werden 5 % des Anbieterpreises mit Credits bezahlt. Ein verbundenes ChatGPT-Abonnement verbraucht keine Credits."
+          "answer": "Dein Anbieter stellt die Modellnutzung direkt in Rechnung. Kortix erlässt seine BYOK-Gebühr für die ersten 1.000 $ Nutzung zum Listenpreis pro UTC-Kalendermonat und berechnet danach 5 % pro Anfrage aus Credits. Bei lizenziertem Enterprise oder kontospezifischen Ausnahmen kann diese Gebühr entfallen. Kortix-verwaltete Modellaufrufe kosten den Basispreis des Anbieters plus {fee} % Plattformgebühr. Verbinde dein ChatGPT-Abo für Modellaufrufe ohne Kortix-Modellaufrufgebühr. Kosten für laufende Computer und Speicher fallen weiterhin an."
         },
         "topup": {
           "question": "Kann ich mitten im Monat Credits hinzufügen?",
-          "answer": "Ja. Lade jederzeit einen beliebigen Betrag auf oder aktiviere die automatische Aufladung, damit deine Agenten nie stoppen. Aufladungen ab {smallestBonusUsd} bringen Bonus-Credits: +{smallestBonus} % bei {smallestBonusUsd}, bis +{largestBonus} % ab {largestBonusUsd}. Credits aus Aufladungen verfallen nie."
+          "answer": "Ja: Erhöhe deine Monatsstufe. Die Erhöhung gilt sofort. Du zahlst die Differenz für den Rest des Monats, und die Credits der neuen Stufe für diese Zeit sind sofort da, zum Satz der größeren Stufe. Einmalige Aufladungen gibt es mit einem Enterprise-Vertrag."
         },
         "change": {
           "question": "Kann ich meine Stufe ändern?",
@@ -2890,7 +3014,15 @@
         },
         "enterprise": {
           "question": "Was ist mit Enterprise?",
-          "answer": "Alles aus Credits plus SAML-SSO, SCIM-Verzeichnissynchronisierung (Okta, Microsoft Entra, JumpCloud), erweitertes RBAC, Audit-Logs, SLA und DPA sowie Cloud-/VPC-/On-Prem-Deployment. Sprich uns für Mengenpreise an."
+          "answer": "Alles aus Credits plus SAML-SSO, SCIM-Verzeichnissynchronisierung (Okta, Microsoft Entra, JumpCloud), erweitertes RBAC, Audit-Logs, SLA sowie Cloud-/VPC-/On-Prem-Deployment. Sprich uns für Mengenpreise an."
+        },
+        "dpa": {
+          "question": "Kann ich einen Auftragsverarbeitungsvertrag (DPA) unterschreiben?",
+          "answer": "Ja, in jedem Plan, und es ist optional. Ein Owner oder Admin öffnet ihn unter Einstellungen → Sicherheit und unterschreibt ihn auf Documenso, das die unterschriebene Kopie per E-Mail schickt."
+        },
+        "computer": {
+          "question": "Wann verbraucht ein Cloud-Computer Credits?",
+          "answer": "Dein Agent läuft auf diesem Computer, auch bei Aufgaben, die nur Konnektoren nutzen. Rechenleistung wird während der gesamten Laufzeit berechnet, auch im Leerlauf, nicht nur bei Browser- oder Terminalnutzung. Standardcomputer ({spec}): ≈ {rate} pro Betriebsstunde (≈ {credits} Credits). Sekundengenaue Abrechnung der reservierten Ressourcen; andere Computergrößen kosten unterschiedlich viel. Die Laufzeiten addieren sich: 3 Computer × 1 Stunde = 3 Computerstunden, ≈ {concurrent} für Rechenleistung. Modellnutzung und gespeicherte Dateien kosten extra. Der Ruhezustand stoppt die Rechenkosten. Für gespeicherte Dateien können weiterhin Speicherkosten anfallen. Den Chat zu schließen versetzt den Computer nicht in den Ruhezustand."
         }
       },
       "hero": {
@@ -2904,22 +3036,21 @@
       "hours": {
         "eyebrow": "Agent-Stunden",
         "title": "1 Credit entspricht etwa {minutes} Minuten Agent-Computer",
-        "description": "Credits bezahlen den Agent-Computer: die Cloud-Maschine, auf der dein Agent Code ausführt, im Web surft und Dateien bearbeitet. Er wird sekundengenau abgerechnet, solange er läuft, und verbraucht keine Rechenleistung, solange er gestoppt ist. Seine gespeicherten Dateien werden als Speicher abgerechnet.",
         "rate": {
           "value": "1 Credit = 0,01 $",
           "note": "Jede Stufe bietet Credits zu diesem Preis."
         },
         "hour": {
           "value": "{creditsPerHour} Credits = 1 Stunde",
-          "note": "Agent-Computer ({spec}). Sekundengenau abgerechnet. Nichts, solange er gestoppt ist."
+          "note": "Standardgröße · {spec}"
         },
         "tier": {
           "value": "{tierUsd} im Monat ≈ {hours} Stunden",
-          "note": "Agent-Computer, wenn die Modellnutzung über deine eigenen Schlüssel läuft."
+          "note": "Nur Rechenleistung · Betriebsstunden zusammengerechnet"
         },
         "rates": {
           "title": "Compute-Preise",
-          "note": "Pro Sekunde für die reservierte Größe abgerechnet. Ein gestoppter Computer verbraucht keine Rechenleistung. Seine gespeicherten Dateien werden als Speicher abgerechnet.",
+          "note": "Reservierte Ressourcen, sekundengenau abgerechnet.",
           "vcpu": {
             "label": "vCPU",
             "price": "{price} / Stunde"
@@ -2939,21 +3070,33 @@
         "title": "Modelle werden getrennt vom Agent-Computer abgerechnet",
         "description": "Credits bezahlen den Agent-Computer. Was ein Modellaufruf kostet, hängt davon ab, woher das Modell kommt.",
         "keys": {
-          "tag": "Bis 1.000 $/Monat kostenlos",
+          "tag": "BYOK-Gebühr bis 1.000 $/Monat erlassen",
           "title": "Deine eigenen API-Schlüssel",
-          "body": "Füge einen Schlüssel von Anthropic, OpenAI oder einem anderen Anbieter hinzu. Die Modellnutzung geht direkt an deinen Anbieter. Die ersten 1.000 $ pro Monat sind kostenlos, danach berechnet Kortix 5 %, bezahlt mit Credits."
+          "body": "Dein Anbieter stellt die Modellnutzung direkt in Rechnung. Kortix erlässt seine BYOK-Gebühr für die ersten 1.000 $ Nutzung zum Listenpreis pro UTC-Kalendermonat und berechnet danach 5 % pro Anfrage aus Credits. Bei lizenziertem Enterprise oder kontospezifischen Ausnahmen kann diese Gebühr entfallen. Computer- und Speicherkosten fallen weiterhin an."
         },
         "chatgpt": {
-          "tag": "Keine Credits",
+          "tag": "Keine Credits für Modellaufrufe",
           "title": "Dein ChatGPT-Abonnement",
-          "body": "Verbinde dein ChatGPT-Abonnement. Deine Agenten nutzen es für Modellaufrufe und es werden keine Credits verbraucht."
+          "body": "Verbinde dein ChatGPT-Abo für Modellaufrufe ohne Kortix-Modellaufrufgebühr. Kosten für laufende Computer und Speicher fallen weiterhin an."
         },
         "kortix": {
           "tag": "Bezahlt mit Credits",
           "title": "Kortix-Modelle",
           "body": "Kein Schlüssel nötig. Jeder Aufruf kostet den Basispreis des Anbieters plus {fee} % Plattformgebühr, bezahlt mit Credits. Die App zeigt die Basispreise."
         },
-        "summary": "Mit deinen eigenen Schlüsseln bezahlen Credits den Agent-Computer und 5 % der Modellnutzung über 1.000 $ pro Monat."
+        "summary": "Modellkosten sind von den Betriebsstunden der Computer und vom Speicher getrennt. Abos und eigene Schlüssel beseitigen die Computerkosten nicht."
+      },
+      "computer": {
+        "running": "Dein Agent läuft auf diesem Computer, auch bei Aufgaben, die nur Konnektoren nutzen. Rechenleistung wird während der gesamten Laufzeit berechnet, auch im Leerlauf, nicht nur bei Browser- oder Terminalnutzung.",
+        "rate": "Standardcomputer ({spec}): ≈ {rate} pro Betriebsstunde (≈ {credits} Credits). Sekundengenaue Abrechnung der reservierten Ressourcen; andere Computergrößen kosten unterschiedlich viel.",
+        "concurrent": "Die Laufzeiten addieren sich: 3 Computer × 1 Stunde = 3 Computerstunden, ≈ {concurrent} für Rechenleistung. Modellnutzung und gespeicherte Dateien kosten extra.",
+        "sleep": "Der Ruhezustand stoppt die Rechenkosten. Für gespeicherte Dateien können weiterhin Speicherkosten anfallen. Den Chat zu schließen versetzt den Computer nicht in den Ruhezustand.",
+        "models": "Modellnutzung wird separat berechnet. Mit einem verbundenen ChatGPT-Abo fällt keine Kortix-Gebühr für Modellaufrufe an; Computerkosten bleiben bestehen. Mit deinem eigenen API-Schlüssel zahlst du deinen Anbieter sowie gegebenenfalls die Kortix-BYOK-Gebühr.",
+        "separate": "Standardgröße. Modelle und Speicher werden separat berechnet.",
+        "details": "So funktioniert die Abrechnung",
+        "label": "Cloud-Computer",
+        "session": "Jede Sitzung, auch mit Connector-Aufgaben, läuft auf einem Cloud-Computer.",
+        "hourly": "≈ {rate} / Betriebsstunde"
       }
     },
     "access": {
@@ -3094,8 +3237,9 @@
     },
     "unified": {
       "welcome": "Willkommen bei {name}",
+      "sessionEnded": "Du wurdest abgemeldet. Melde dich erneut an, um fortzufahren.",
       "email": "E-Mail",
-      "emailPlaceholder": "Deine E-Mail-Adresse",
+      "emailPlaceholder": "E-Mail-Adresse eingeben…",
       "password": "Passwort",
       "showPassword": "Passwort anzeigen",
       "hidePassword": "Passwort ausblenden",
@@ -3161,7 +3305,7 @@
         "title": "Passwort zurücksetzen",
         "description": "Wir senden dir einen Link zum Zurücksetzen.",
         "email": "E-Mail",
-        "emailPlaceholder": "Ihre E-Mail-Adresse",
+        "emailPlaceholder": "E-Mail-Adresse eingeben…",
         "sending": "Link wird gesendet …",
         "submit": "Link zum Zurücksetzen senden"
       },
@@ -3201,6 +3345,22 @@
       "errorTitle": "Anmeldung nicht möglich",
       "errorBody": "Melde dich in einem Browser-Tab bei Kortix an und öffne dieses Panel dann erneut.",
       "signIn": "Anmelden"
+    },
+    "emailLink": {
+      "title": {
+        "signIn": "Bei Kortix anmelden",
+        "signup": "E-Mail-Adresse bestätigen",
+        "recovery": "Passwort zurücksetzen",
+        "invite": "Einladung annehmen",
+        "emailChange": "Neue E-Mail-Adresse bestätigen"
+      },
+      "description": "Klicke auf Weiter, um fortzufahren. Dieser Schritt verhindert, dass E-Mail-Sicherheitsscanner deinen Link vor dir verwenden.",
+      "continue": "Weiter",
+      "continuing": "Wird fortgesetzt…",
+      "invalid": {
+        "title": "Dieser Link ist unvollständig",
+        "description": "Fordere auf der Anmeldeseite eine neue E-Mail an."
+      }
     }
   },
   "onboarding": {
@@ -3452,7 +3612,7 @@
       },
       "notStarted": "Nicht gestartet",
       "notStartedSentence": "Kortix konnte diesen Kollegen nicht starten. Es lief nichts.",
-      "policyBlocked": "Durch die Richtlinie dieses Projekts blockiert. Bitte einen Projekt-Admin, es zu erlauben."
+      "policyBlocked": "Durch die Richtlinie dieses Workspaces blockiert. Bitte einen Workspace-Admin, es zu erlauben."
     }
   },
   "agentRunLimit": {
@@ -3524,7 +3684,9 @@
       "automation_recovered": "Entwarnung",
       "capture_device_down": "Capture-Computer gestoppt",
       "capture_device_recovered": "Capture-Computer nimmt wieder auf",
-      "mention": "Erwähnungen"
+      "mention": "Erwähnungen",
+      "channel_failed": "Kanal gestört",
+      "channel_recovered": "Kanal funktioniert wieder"
     },
     "kindDescription": {
       "turn_done": "Ein Durchlauf endet.",
@@ -3536,7 +3698,9 @@
       "automation_recovered": "Ein fehlschlagender Trigger oder eine Schleife funktioniert wieder.",
       "capture_device_down": "Ein Kortix-Capture-Computer nimmt nicht auf. Geht an Personen, die Capture verwalten.",
       "capture_device_recovered": "Ein gestoppter Kortix-Capture-Computer nimmt wieder auf.",
-      "mention": "Jemand anderes erwähnt dich oder fügt dich einem Kalendereintrag hinzu."
+      "mention": "Jemand anderes erwähnt dich oder fügt dich einem Kalendereintrag hinzu.",
+      "channel_failed": "Ein E-Mail-Postfach oder eine Chat-App startet aus ihren Nachrichten keine Sitzung. Geht an Personen, die den Workspace verwalten.",
+      "channel_recovered": "Ein gestörter Kanal startet wieder Sitzungen."
     },
     "inbox": {
       "title": "Posteingang",
@@ -3566,6 +3730,7 @@
       "openSession": "Sitzung öffnen",
       "openReminders": "Schleifen öffnen",
       "openTriggers": "Trigger öffnen",
+      "openChannels": "Kanäle öffnen",
       "openConversation": "Unterhaltung öffnen"
     },
     "session": {
@@ -3870,6 +4035,138 @@
         "8": "Studiere Preisstrategien erfolgreicher D2C-Abonnementbox-Unternehmen",
         "9": "Recherchiere das Wettbewerbsumfeld KI-gestützter Cybersicherheitslösungen"
       }
+    }
+  },
+  "signup": {
+    "home": "Kortix-Startseite",
+    "signIn": "Anmelden",
+    "progress": "Schritt {current} von {total}",
+    "continue": "Weiter",
+    "back": "Zurück",
+    "skip": "Intro überspringen",
+    "team": {
+      "title": "Wo arbeitet Ihr Team?",
+      "description": "Kortix ist das Open-Source-CompanyOS. Wählen Sie eine Option, um zu sehen, wie es passt.",
+      "email": "E-Mail",
+      "solo": "Vorerst nur ich",
+      "teams": "Microsoft Teams"
+    },
+    "alone": {
+      "title": "Heute nutzt jeder KI allein",
+      "description": "Getrennte Chats, immer wieder eingefügter Kontext und Ergebnisse, die im Tab einer Person feststecken."
+    },
+    "together": {
+      "title": "Ein Workspace für Menschen und Agenten",
+      "description": "Arbeiten Sie im Kortix-Workspace zusammen. Ihr Team teilt Agenten, Skills und Firmengedächtnis im Web, in Slack oder über die CLI."
+    },
+    "memory": {
+      "title": "Ein Framework darunter. Ihr eigenes Repo.",
+      "description": "kortix.yaml definiert Agenten, Tools und Trigger. Erweitern Sie pi-Agenten mit Skills, bauen Sie auf @kortix/sdk und @kortix/ui auf und versionieren Sie Änderungen in Git."
+    },
+    "tools": {
+      "title": "Agenten arbeiten in den Apps, die Sie schon nutzen",
+      "description": "Über 3.000 Apps mit einem Klick, dazu MCP, OpenAPI, Postman, GraphQL und rohes HTTP.",
+      "channel": "Fügen Sie Kortix zu {channel} hinzu, laden Sie den Bot ein und erwähnen Sie ihn mit einer Aufgabe."
+    },
+    "work": {
+      "title": "Agenten liefern fertige Arbeit",
+      "description": "Jede Session läuft auf ihrem eigenen isolierten Cloud-Computer. Session-Arbeit erreicht main über einen Change Request, den eine Person freigibt."
+    },
+    "finish": {
+      "title": "Erstellen Sie Ihren Workspace",
+      "description": "Starten Sie mit dem Free-Plan. Zuerst Ihr Konto, dann ein eigener Workspace.",
+      "cta": "Konto erstellen",
+      "signIn": "Ich habe bereits ein Konto",
+      "pointOpen": "Open Source. Lesen, forken, prüfen.",
+      "pointModels": "Jeder Modellanbieter mit Ihren eigenen Schlüsseln. Oder Ihr ChatGPT- oder Claude-Pro/Max-Abo, im Rahmen der Limits des Anbieters.",
+      "pointHost": "Betreiben Sie Kortix in der Cloud oder auf eigener Infrastruktur. Beim Self-Hosting verwalten und bezahlen Sie Server, Rechenleistung und Modelle."
+    },
+    "art": {
+      "workspace": "Ihr Workspace",
+      "shared": "Gemeinsame Agenten, Skills und Gedächtnis",
+      "changeTitle": "Wöchentlicher Pipeline-Bericht",
+      "changeMeta": "Change Request, von einem Agenten eröffnet",
+      "review": "Bereit zur Prüfung"
+    }
+  },
+  "workspaceOnboarding": {
+    "setup": {
+      "title": "Ausgewählte Apps einrichten",
+      "description": "Verbinde die ausgewählten Apps. Gehe zurück, um deine Auswahl zu ändern, oder verbinde sie später."
+    },
+    "progress": "Schritt {current} von {total}",
+    "back": "Zurück",
+    "continue": "Weiter",
+    "skip": "Vorerst überspringen",
+    "tryAgain": "Erneut versuchen",
+    "connected": "Verbunden",
+    "profile": {
+      "title": "Erzählen Sie Kortix von Ihrem Team",
+      "description": "Ihre Antworten geben den Agenten Kontext ab der ersten Nachricht. Jedes Feld ist optional.",
+      "useCase": "Wofür werden Sie Kortix nutzen?",
+      "useCaseNote": "In wenigen Worten",
+      "size": "Teamgröße",
+      "sizeOption": "{size} Personen",
+      "domain": "Firmen-Website",
+      "saveFailed": "Ihre Antworten wurden nicht gespeichert. {reason}",
+      "domainPlaceholder": "acme.com"
+    },
+    "useCases": {
+      "founder": "Ein Unternehmen führen",
+      "engineering": "Engineering",
+      "product_design": "Produkt und Design",
+      "sales": "Vertrieb",
+      "marketing": "Marketing",
+      "support": "Kundensupport",
+      "finance_ops": "Finanzen und Betrieb",
+      "hr_recruiting": "Personal und Recruiting",
+      "other": "Etwas anderes"
+    },
+    "model": {
+      "title": "Ein Modell verbinden",
+      "description": "Agenten brauchen ein Modell, um zu laufen. Nutzen Sie Ihr ChatGPT- oder Claude-Abo oder einen beliebigen Anbieter mit eigenem Schlüssel.",
+      "ready": "{count, plural, one {# Modell bereit} other {# Modelle bereit}}",
+      "addKey": "Anbieterschlüssel hinzufügen",
+      "readFailed": "Die Modellliste konnte nicht gelesen werden."
+    },
+    "apps": {
+      "title": "Bringen Sie Ihre Tools mit",
+      "description": "Verbinden Sie die Apps, in denen Ihr Team arbeitet. Connector-Zugangsdaten werden serverseitig vermittelt und gelangen nie auf die Maschine.",
+      "slackMeta": "Kortix in einem Channel mit einer Aufgabe erwähnen",
+      "addSlack": "Zu Slack hinzufügen",
+      "connect": "Verbinden",
+      "connectName": "{name} verbinden",
+      "meta": {
+        "github": "Repositories, Issues und Pull Requests",
+        "gmail": "E-Mails lesen und entwerfen",
+        "googlecalendar": "Termine und Verfügbarkeit",
+        "notion": "Dokumente und Wikis",
+        "linear": "Issues und Projekte"
+      },
+      "more": "Über 3.000 Apps mit einem Klick.",
+      "browse": "Alle Apps ansehen",
+      "readFailed": "Die Apps des Workspace konnten nicht gelesen werden.",
+      "search": "App zum Verbinden suchen",
+      "noResults": "Keine passende App gefunden. Suchen Sie nach einem anderen Namen.",
+      "loading": "Apps werden geladen…",
+      "loadMore": "Weitere Apps anzeigen"
+    },
+    "finish": {
+      "title": "Prüfen und Workspace öffnen",
+      "description": "Damit starten die Agenten. Alles, was nicht verbunden ist, lässt sich später hinzufügen.",
+      "cta": "Workspace öffnen",
+      "failed": "Die Einrichtung konnte nicht abgeschlossen werden. {reason}",
+      "profileSaved": "Teamprofil gespeichert",
+      "profileSkipped": "Teamprofil übersprungen",
+      "modelMissing": "Kein Modell verbunden",
+      "appsConnected": "{count, plural, one {# App verbunden} other {# Apps verbunden}}",
+      "appsSkipped": "Keine Apps verbunden",
+      "modelWarning": "Sessions laufen erst, wenn ein Modell verbunden ist. Der erste Chat bietet an, eines zu verbinden."
+    },
+    "art": {
+      "workspace": "Ihr Workspace",
+      "shared": "Gemeinsame Agenten, Skills und Gedächtnis",
+      "changeRequest": "Änderungsanfrage"
     }
   },
   "firstChat": {
@@ -4700,7 +4997,7 @@
       "line267JsxTextStarsOnGitHub": "Sterne auf GitHub",
       "line269JsxTextALeadingOpenSourceAIWorkspace": "Eine source-available KI-Plattform für das ganze Unternehmen.",
       "line331JsxTextGiveYourCompanyAWorkforce": "Führe dein Unternehmen mit KI.",
-      "line334JsxTextFreeToSelfHostManagedCloudFrom20": "Kostenlos selbst hosten. Managed Cloud ab 20 $ pro Sitzplatz plus Nutzung. Starte heute deinen ersten Agenten — oder lass uns ihn in einer Live-Demo auf deine Workflows abstimmen.",
+      "line334JsxTextFreeToSelfHostManagedCloudFrom20": "Beginnen Sie mit einem Workflow, verbinden Sie die Tools, die er braucht, und lassen Sie Ihr Team ihn über Slack, das Web oder die CLI nutzen. Betreiben Sie ihn auf Ihrer eigenen Infrastruktur oder in der Managed Cloud ab 20 $ pro Platz + Nutzung.",
       "line337JsxTextGetStarted": "Loslegen",
       "line338JsxTextTalkToSales": "Mit dem Vertrieb sprechen",
       "line339JsxTextSeePricing": "Preise ansehen",
@@ -8177,6 +8474,7 @@
       "legendAssistant": "Antworten",
       "legendTool": "Tool-Ergebnisse",
       "legendOther": "Sonstiges",
+      "skillsUsedLabel": "Verwendete Skills",
       "subAgentsLabel": "Sub-Agenten",
       "subAgentsNote": "Helfer, die in dieser Sitzung liefen. Ihre Kosten sind Teil der Kosten dieser Sitzung.",
       "combinedMessages": "Nachrichten gesamt",
@@ -10471,6 +10769,7 @@
       "authEmailRateLimit": "Die E-Mail konnte nicht gesendet werden. Versuche es in etwa einer Stunde erneut.",
       "authRequestRateLimit": "Zu viele Anfragen. Versuche es in einigen Minuten erneut.",
       "text03217276a5f1": "Guthaben {value0} Credits",
+      "text041fb4e77d8e": "Website-Login",
       "text0b6a47661327": "Unbekannter Eigentümer",
       "text1a9030082a20": "Skill erstellen",
       "text25ab55af92b1": "Anhang-Upload gestartet",
@@ -10835,6 +11134,7 @@
       "text0b2e0f1bf47e": "Jeder Aufruf – und wer ihn freigegeben hat",
       "text0b2ecc210632": "Der eine Live-Kanal. Stellen Sie die Frage in dem Thread, in dem sie aufgekommen ist; Antwort, Diagramm und Abfrage kommen in denselben Thread zurück.",
       "text0b348466332c": "Noch nichts geändert",
+      "text93d50ea93ca0": "Wird vom Browser der Sitzung nur auf seinen Websites eingegeben. Gelangt nie in die Umgebung.",
       "textf83916135509": "belegt",
       "texta251c18205f1": "Zwischengespeichert",
       "text64cd989efc14": "Frei",
@@ -10990,7 +11290,7 @@
       "text0ffc4db692f7": "Starte über diese Änderung eine Agentensitzung. Der Agent führt den neuesten Basis-Branch zusammen, löst die Konflikte, führt Prüfungen aus und öffnet eine Ersatzänderung.",
       "text100a17657e7b": "Eine Sammlung von Berechtigungen. Eine Berechtigung ist eine Aktion, etwa ein Secret zu lesen oder Mitglieder zu verwalten. Integrierte Rollen decken die gängigen Sammlungen ab; eine benutzerdefinierte Rolle definiert ihre eigene.",
       "text101f2ff3de22": "Zeilen",
-      "text102fd4438086": "Gib deinem Unternehmen ein Team aus Agenten, die nach Zeitplan arbeiten, echte Ergebnisse liefern und sich mit jeder geprüften Änderung verbessern. Kostenlos selbst hostbar, Managed Cloud ab 20 $.",
+      "text102fd4438086": "Geben Sie Ihrem Unternehmen eine Belegschaft aus Agenten, die nach Zeitplan laufen, echte Ergebnisse liefern und sich mit jeder geprüften Änderung verbessern. Selbst gehostet auf Ihrer eigenen Infrastruktur, Managed Cloud ab 20 $.",
       "text103433433717": "wiederholen(auto-fill, minmax(150px, 1fr))",
       "text1044a4c056d0": "Mitglieder",
       "text1044b2d7aa48": "senden",
@@ -11033,7 +11333,7 @@
       "text115e22ef7526": "Kortix verknüpft einen Chat-Absender mit einem Kortix-Konto, bevor der Agent für ihn ausgeführt wird. Führe /kortix login aus und melde dich an. Ein nicht verknüpfter Absender erhält eine Aufforderung zur Verknüpfung, keine Sitzung – so kann ein Fremder in einem gemeinsamen Kanal nicht deine Rechenleistung verbrauchen.",
       "text1169a4e6f771": "Lesen lassen. Entscheiden behalten.",
       "text1171c854cfa8": "Keine Ledger-Einträge",
-      "text11776662ccda": "Kortix ist das Open-Source-CompanyOS, in dem das Wissen deines Unternehmens wächst. Kostenlos starten, kostenlos selbst hosten, kostenlos deine Lernschleife besitzen.",
+      "text11776662ccda": "Kortix ist das Open-Source-CompanyOS, in dem sich das Wissen Ihres Unternehmens vermehrt. Kostenlos starten, auf Ihrer eigenen Infrastruktur selbst hosten, Ihre Lernschleife frei besitzen.",
       "text1178e164da4c": "Abweichung, mit Begründung",
       "text11790d7a2dd3": "Kortix auf deinem eigenen Computer mit deinen Dateien und deinem Terminal ausführen.",
       "text1185f37d33b0": "gelöscht",
@@ -11083,14 +11383,12 @@
       "text12cef29dfa4d": "Zwei Einstiegsmöglichkeiten",
       "text12dc6dbd8fc8": "Verwendet standardmäßig den für den Workspace konfigurierten Standard-Agenten.",
       "text12e59d221a29": "href rendert einen gestreckten Link über die gesamte Karte, onClick einen gestreckten Button; in beiden Fällen bleiben die Aktionen in der Fußzeile darüber unabhängig anklickbar. external öffnet einen neuen Tab.",
-      "text12f67f8539c4": "Verfügbarkeit",
       "text12f89c97fe94": "Der Bildschirm „Zeitpläne“ ist ein Auswahlmenü — alle paar Minuten, wochentags, monatlich oder einmal zu einem von Ihnen gewählten Zeitpunkt. Raw Cron ist der Ausweg dahinter, nicht die Zugangsvoraussetzung.",
       "text130011756125": "An",
       "text131829d7a832": "Liste „Attributes & Claims“ mit den konfigurierten Claims",
       "text131a9516440b": "Füge in deinem SCIM-Client des Identity Providers die beiden oben angezeigten Werte ein: „Base / Tenant URL“ ist die Tenant URL (der IdP hängt /Users und /Groups an), und das Bearer token ist das Secret.",
       "text1327d65dc73c": "Eine Plattform, acht Teams mit völlig unterschiedlicher Arbeit. Was Sales, Marketing, Product, Engineering, Finance, People, IT und Data Science jeweils abgeben können — und was zurückkommt.",
       "text1329b0068f14": "Verwende die Komponenten <Button> und <IconButton>",
-      "text13324ae62b23": "Dadurch wird eine neue Sitzung gestartet, in der die Quelldatei von {value0} für Sie bearbeitet wird.",
       "text133e716aadbe": "Noch kein Workspace",
       "text1342ec89ae42": "Läuft nie ab",
       "text13447731697e": "Workspace-Symbol: {value0}. Ändere es",
@@ -11670,7 +11968,7 @@
       "text244210e48437": "Workspace",
       "text24433c70eba5": "Aktivieren",
       "text244b84350614": "Planer",
-      "text2461783e77d5": "Self-Hosting ist kostenlos und bleibt es auch. Kortix Cloud ist dasselbe Produkt, bei dem wir Ihnen Infrastruktur, Upgrades und die Sandbox-Stufe abnehmen.",
+      "text2461783e77d5": "Beim Self-Hosting verwalten Sie die Infrastruktur und ihre Kosten. Kortix Cloud ist dasselbe Produkt, nur dass wir Ihnen den Server, die Upgrades und die Sandbox-Stufe abnehmen.",
       "text2463759d5e71": "Fenster, UI-Bäume und Screenshots lesen",
       "text2467c93661b7": "Sitzungsüberschreibungen konfiguriert",
       "text246d55bd2682": "Sitzungen dieses Workspace damit starten",
@@ -11719,7 +12017,7 @@
       "text25c9ab3f2bf6": "Diese Links können nicht angezeigt werden",
       "text25cb42517890": "Webhook konnte nicht gelöscht werden",
       "text25cc3dcfa2a5": "Gewähre diesem Mitglied über die Zugriffsliste des Workspace Zugriff auf einen Workspace.",
-      "text25d01f9cf522": "Dieselbe Freiheit, für mehr als eine Person gebaut. Kostenlos starten, kostenlos selbst hosten.",
+      "text25d01f9cf522": "Dieselbe Freiheit, gebaut für mehr als eine Person. Kostenlos starten, auf Ihrer eigenen Infrastruktur selbst hosten.",
       "text25d302d271e6": "Bis zu einer Stunde lang wird alles, was du tust, diesem Workspace zugeordnet. Jede Änderung wird mit deiner Identität im eigenen Audit-Log des Kunden festgehalten.",
       "text25df917eafc7": "Wenn Ihre Website ein Repo ist, ist der Text Code – und eine Textänderung ist ein Change Request mit Vorschau, geprüft wie eine Codeänderung von der Person, der die Worte gehören.",
       "text25e8e1211a52": "Agenten öffnen Änderungsanträge. Das Zusammenführen ist für einen Agenten standardmäßig verweigert und wird in kortix.yaml ausdrücklich gewährt — so kann ein Agent seinen eigenen Zugriff nicht erweitern, ohne dass jemand anderes eine Änderung genehmigt.",
@@ -11823,7 +12121,7 @@
       "text29151178dbf3": "Benutzerdefinierte Anwendung",
       "text292117ca3ac2": "Benutzernachricht · 2 Anhänge → dieselbe quadratische Kachel, keine Begrenzung",
       "text29241ab2d244": "Datum auswählen",
-      "text2928e9dd01ed": "Übergebe einem Kortix-Agenten eine echte Aufgabe und erhalte ein fertiges Ergebnis zurück. Kostenlos starten, kostenlos selbst hosten.",
+      "text2928e9dd01ed": "Geben Sie einem Kortix-Agenten eine echte Aufgabe und erhalten Sie ein fertiges Ergebnis zurück. Kostenlos starten, auf Ihrer eigenen Infrastruktur selbst hosten.",
       "text292ad1466ce9": "Aktivieren Sie NICHT die erweiterten Einstellungen „SAML attribute transform (JSONata)“, um Gruppen zu erstellen – eine JSONata-Transformation ÜBERSCHREIBT alle Ihre SAML-Attributanweisungen und löscht die Zuordnungen von email/id/firstName/lastName aus dem vorherigen Schritt. Verwenden Sie ausschließlich einfache Attributanweisungen.",
       "text292fd30cb1b5": "Berechtigungen konnten nicht erteilt werden",
       "text29300070ca98": "19 Tage",
@@ -11998,7 +12296,7 @@
       "text2e3571a5c710": "von einer Person geprüft und anschließend gemergt",
       "text2e4186244bbd": "Tokenname",
       "text2e46006a5eeb": "Endzeit",
-      "text2e531f2487d9": "Verbinde dein erstes Tool und beobachte, wie etwas Nutzbares zurückkommt. Kostenlos starten, kostenlos selbst hosten.",
+      "text2e531f2487d9": "Verbinden Sie Ihr erstes Tool und sehen Sie zu, wie es mit etwas Brauchbarem zurückkommt. Kostenlos starten, auf Ihrer eigenen Infrastruktur selbst hosten.",
       "text2e53bdcd0740": "Tool",
       "text2e544a292f69": "Umschalt",
       "text2e5532bea639": "Produktname gelöscht",
@@ -12642,7 +12940,6 @@
       "text4118fb4fed0e": "Entfernt",
       "text41232780dc9c": "wenn du einen Connector verknüpfst,",
       "text412c9a761b4a": "Ihre App → SSO → Group Attributes",
-      "text412cc9a16edd": "'s zu bearbeiten.",
       "text41528be66c4c": "Es stoppt dort, wo Sie es angewiesen haben",
       "text415dcc179975": "Bezahlvorgang wurde nicht gestartet",
       "text416476d59f76": "Sitzungszugriff aktualisiert",
@@ -13323,7 +13620,7 @@
       "text5439ad4a88da": "Gateway-Modelle aufgelistet",
       "text544792b85010": "Arbeitsbereich wechseln Arbeitsbereiche Projekt Projekte ändern verschieben öffnen alle Liste",
       "text54483ce856e0": "Anmeldedaten ersetzen",
-      "text54529c95dca9": "Beginne mit einer Aufgabe, verbinde die benötigten Tools und greife über Slack, das Web oder die CLI darauf zu. Kostenlos starten, kostenlos selbst hosten.",
+      "text54529c95dca9": "Beginnen Sie mit einer Aufgabe, verbinden Sie die Tools, die sie braucht, und erreichen Sie sie über Slack, das Web oder die CLI. Kostenlos starten, auf Ihrer eigenen Infrastruktur selbst hosten.",
       "text545403adb9e5": "Keine Fallback-Modelle.",
       "text545c02357695": "Audience",
       "text546dc281747b": "Ich habe die Metadaten-URL des Identity Providers hinzugefügt",
@@ -13723,7 +14020,6 @@
       "text60acc53f13a5": "Dunkel",
       "text60b5535b6518": "Zeitpläne Zeitplan Cron geplante Aufgaben Webhooks Webhook HTTP-Endpunkt eingehende Anfrage Trigger zeitgesteuert wiederkehrend",
       "text60c3907ec269": "Für wen es gedacht ist",
-      "text60c72685917f": "Dadurch wird ein neuer Chat gestartet, um die Quelle von",
       "text60ca7b35a944": "Einladung erneut senden",
       "text60cbc40cdfac": "An einen Workspace anhängen – jedes Mitglied erbt die Rolle.",
       "text60d3eb13fad7": "Alle Berechtigungsanfragen für diese Sitzung werden automatisch erlaubt",
@@ -14132,7 +14428,7 @@
       "text6c848b936d1d": "Cron-Ausdruck ausblenden",
       "text6c8a12831e1d": "Marke & Inhalte",
       "text6c94c3a6a6fa": "Es ist überall dasselbe Compose-Projekt. Geändert wird nur, wohin Sie die Domain verweisen und wie viele Ressourcen Sie bereitstellen.",
-      "text6cad1856bada": "Kostenlos selbst hosten",
+      "text6cad1856bada": "Auf Ihrer Infrastruktur selbst hosten",
       "text6caf3e311a76": "und der Rest deines Repos",
       "text6cc00d310273": "Wo es läuft",
       "text6cd606384bc7": "Connector wird geladen…",
@@ -14509,7 +14805,6 @@
       "text77b330358055": "Nichts veröffentlicht, nichts behauptet – ohne eine Person.",
       "text77d1cb4e55a5": "Cloudflare-SaaS-SAML-App-Konfiguration mit Feldern für Entity ID und ACS URL",
       "text77d50891d3e8": "Settings-JSON der Auth0 SAML2 Web App mit Audience- und NameID-Werten",
-      "text77e2bc11f6ab": "Erforderlich. So entscheiden andere Agents, wie sie ihn aufrufen.",
       "text77f3d2bcb376": "enterpriseCtaPrimary",
       "text77fe4eba38d8": "Alle Repositories",
       "text77ff6343ff46": "Jeder, dessen Zugriffsrolle die Berechtigung project.trigger.update umfasst – standardmäßig Manager – sowie Workspace-Inhaber und Administratoren. Der eigene Agent des Auslösers kann dies immer tun.",
@@ -14614,7 +14909,7 @@
       "text7b10a4e55d64": "- Mechanisches automatisch beheben, den Rest kommentieren",
       "text7b1eb4d58456": "AES-256-GCM, ein Schlüssel pro Workspace",
       "text7b2aba63cf85": "Eine ehrliche Ausnahme",
-      "text7b355872be1c": "Befehle, Sitzungen suchen...",
+      "text7b355872be1c": "Befehle und Seiten suchen...",
       "text7b390afe6940": "Workspace · Hilfe zu Berechtigungen",
       "text7b3a98463022": "Erneut ausführbar",
       "text7b3c138b383d": "Kortix API-Dokumentation",
@@ -14690,7 +14985,7 @@
       "text7d870610b59d": "Connector hinzugefügt, aber die Autorisierung ist fehlgeschlagen: {value0}",
       "text7d92aa0e75c4": "Operatorschalter",
       "text7d9eb7acb13e": "Schließen",
-      "text7da07ad47ba0": "Verbinde deine Tools und übergib einem Kortix-Agenten eine echte Aufgabe. Kostenlos starten, kostenlos selbst hosten.",
+      "text7da07ad47ba0": "Verbinden Sie Ihre Tools und geben Sie einem Kortix-Agenten eine echte Aufgabe. Kostenlos starten, auf Ihrer eigenen Infrastruktur selbst hosten.",
       "text7db20897053b": "Personen",
       "text7db7002fa9e9": "Kortix über meinen Empfehlungslink beitreten",
       "text7dc864ffbdfe": "Läufe gruppieren nach",
@@ -14743,7 +15038,7 @@
       "text7ed6e98ab599": "Richtlinie konnte nicht aktualisiert werden",
       "text7ed7c4532413": "SAML / OIDC Single Sign-On für den Workspace.",
       "text7ed96629073e": "Name A–Z",
-      "text7ee0ad224441": "Kortix besteht den Souveränitätstest. Kostenlos starten, kostenlos selbst hosten, kostenlos deine KI-Zukunft besitzen.",
+      "text7ee0ad224441": "Kortix besteht den Souveränitätstest. Kostenlos starten, auf Ihrer eigenen Infrastruktur selbst hosten, Ihre KI-Zukunft frei besitzen.",
       "text7eeb9965afc9": "Beginne heute, deine Lernschleife aufzubauen.",
       "text7eeffb726e71": "Funktionen, die Sie aktivieren können, bevor sie allgemein verfügbar sind.",
       "text7ef60018d7f5": "Ich habe die Synchronisierungsaktionen aktiviert",
@@ -17278,7 +17573,6 @@
       "textc7a1b38bba89": "Zuordnung konnte nicht hinzugefügt werden",
       "textc7a9aa43558f": "Noch keine Modelle",
       "textc7affccb91f2": "damit ein Zugangsschlüssel nicht im Datensatz landen kann.",
-      "textc7bcb471c03d": "In Auswahllisten anzeigen",
       "textc7ce396fcd33": "Eingaben in der Warteschlange",
       "textc7d4ebcd952a": "# Wer darf den Stripe-Schlüssel verwenden?",
       "textc7d9554dd4da": "Plattform-Skills, die beim Start in jede Sitzung injiziert werden",
@@ -18014,7 +18308,6 @@
       "textdbf788502aee": "Illustration. Die Zahlen sind fiktiv, aber intern konsistent und stammen nicht aus einem echten Hauptbuch.",
       "textdbf8335a82da": "Eine Feier sollte dem gefeierten Anlass gelten. Dieser Konfettistoß verwendet das eigene Symbol des Arbeitsbereichs — sein Glyph in der eigenen Farbe, sein Emoji unverändert oder die Kachel mit dem Anfangsbuchstaben, die es trägt, wenn keines von beidem vorhanden ist. Die Priorität liegt bei EntityAvatar und ist in src/lib/confetti-identity.ts ausgelagert, damit die Partikel niemals ein Gesicht zeigen können, das die Kachel nicht darstellt.",
       "textdc0451eb46ce": "Word-Dokument hochladen",
-      "textdc0a04e35f6e": "Möchtest du wirklich senden?",
       "textdc0badfb53b1": "always_run, require_approval, block. Eine Regel gleicht einen Glob über vollständig qualifizierte Toolpfade ab, sodass eine Zeile einen einzelnen Aufruf oder einen ganzen Connector abdecken kann.",
       "textdc1a581b7bf7": "Sandbox-Kapazität vorgewärmt",
       "textdc1af0dafb8f": "Entziehen — im Q1 zu Support gewechselt",
@@ -18072,7 +18365,6 @@
       "textdd422a57c3ed": "Keine Berechtigungen entsprechen deiner Suche.",
       "textdd430cfb3b0a": "Empfehlungscode konnte nicht validiert werden",
       "textdd465809683b": "„{value0}“ wird neu gestartet …",
-      "textdd4971af3f91": "Deaktiviert wird der Agent aus der Sitzungsauswahl entfernt. Andere Agenten können ihn weiterhin aufrufen.",
       "textdd61d5ff27c4": "aktiviert",
       "textdd69a8f7d8d9": "Cloudflare-Access-Richtlinienkonfiguration mit Regeln",
       "textdd6abe6fa86c": "Von vornherein entbehrlich",
@@ -18348,7 +18640,6 @@
       "texte59a1d133be1": "Änderungen gelten für die nächste Anmeldung. Bereits ausgegebene Tokens funktionieren weiter, bis sie ablaufen.",
       "texte59eaa3acaf1": "die Grenze",
       "texte5a4af9b350f": "Ich habe die SCIM-Verbindung erstellt, aktiviert und getestet",
-      "texte5a718af362a": "Die ersten beiden",
       "texte5ab168f1943": "Das Gesprächsbriefing",
       "texte5b104783abd": "Ihr Agent kann die benötigten Tools verwenden, genau wie auf einem normalen Computer.",
       "texte5bd74e98514": "Sonstiges – nur Quelltext",
@@ -18360,7 +18651,7 @@
       "texte5ee1e7e84aa": "Sitzung abgelaufen",
       "texte5fb560ba65a": "Kopiere auf dem Tab SSO die „Issuer URL“ (ein live gehosteter Metadatenendpunkt) und füge sie unten ein – die Option „Dynamic configuration“ muss ausgewählt bleiben. Bevorzuge diese Methode gegenüber dem Einfügen von XML: Die gehostete URL wird bei einer Rotation des Signaturzertifikats durch OneLogin automatisch aktualisiert.",
       "texte5fd643538b9": "Workspace · Auditprotokoll",
-      "texte60053964d37": "Kortix ist das Open-Source-CompanyOS, in dem das Wissen deines Unternehmens wächst. Verbinde deine Tools, stelle einen Agenten bereit und beginne, dein eigenes Token-Kapital aufzubauen. Kostenlos starten, kostenlos selbst hosten.",
+      "texte60053964d37": "Kortix ist das Open-Source-CompanyOS, in dem sich das Wissen Ihres Unternehmens vermehrt. Verbinden Sie Ihre Tools, setzen Sie einen Agenten ein und bauen Sie Ihr eigenes Token-Kapital auf. Kostenlos starten, auf Ihrer eigenen Infrastruktur selbst hosten.",
       "texte600bb5b5953": "Mitgliedschaften in Repositories und Organisationen sind ebenfalls Zugriffsrechte – und solche Rechte überdauern den ursprünglichen Grund besonders häufig. Es liest den Organisationsstatus und meldet, was nicht zu Ihren dokumentierten Rollen passt.",
       "texte61180e0dd8a": "Link abgelaufen",
       "texte6158ee80566": "Claim) an bestimmte IAM-Gruppen weiter.",
@@ -20425,7 +20716,7 @@
       "text146aaf3c71fa": "Hält SSO, SCIM, RBAC und Audit für einen unterzeichneten Enterprise-Workspace freigeschaltet, der zusätzlich über einen kostenpflichtigen Plan abgerechnet wird, damit der Stripe-Abgleich sie nicht entziehen kann.",
       "text517105fd13ce": "Credits finanzieren Sandbox-Rechenzeit – auch eine BYOK-Testphase braucht Guthaben, um Sitzungen auszuführen. Das kostenlose Willkommensguthaben beträgt 2 $.",
       "text2f1d17f50af8": "Enterprise schaltet SAML-SSO, SCIM-Verzeichnissynchronisierung, RBAC und Audit-Zugriff für diesen Workspace frei. Der abgerechnete Plan bleibt unverändert.",
-      "text1554fd387f25": "Free kostet 0 $ – 500 Credits pro Monat in deinem ersten Workspace und alle Funktionen, mit deinem eigenen Schlüssel oder ChatGPT-Abo für Modelle. Von Kortix verwaltete Modelle brauchen einen bezahlten Plan. Bezahlte Pläne bestehen aus Credits: Du wählst einen Monatsbetrag, Mitglieder sind kostenlos und unbegrenzt, und ein Pool deckt den ganzen Workspace. Self-Hosting der Software kostet nichts; stattdessen zahlst du deine eigene Modell- und Rechenrechnung.",
+      "text1554fd387f25": "Free kostet 0 $: 500 Credits pro Monat für Ihren ersten Workspace und alle Funktionen, mit Ihrem eigenen Schlüssel oder ChatGPT-Abo für die Modelle. Von Kortix verwaltete Modelle erfordern einen bezahlten Plan. Bezahlte Pläne sind Credits: Wählen Sie einen monatlichen Betrag, Mitglieder sind kostenlos und unbegrenzt, und ein Pool deckt den ganzen Workspace ab. Beim Self-Hosting betreiben Sie die Infrastruktur und zahlen Ihre eigene Rechenleistung und Ihre Modelle.",
       "text5dffd4db88c5": "Dein Plan, deine Credits und die Abrechnung für diesen Workspace.",
       "text49fd64c206dd": "Dein Plan ist aktiv. Die Credits sind bereit.",
       "textad828837ddd8": "Mitglieder Mitglied Arbeitsbereichszugriff Mitarbeitende Personen Teammitglieder Verzeichnis wer kann sehen Berechtigungen gewähren teilen",
@@ -20582,8 +20873,6 @@
       "textdae75dce541f": "Pausiert alle Zeitpläne und Webhooks in diesem Workspace.",
       "textced57bebd466": "Schaltet die Zeitpläne und Webhooks dieses Workspace wieder ein.",
       "agentsListSubagentsTitle": "Subagenten",
-      "agentsListSubagentsHint": "Andere Agenten rufen diese während einer Sitzung auf. Niemand startet einen Chat mit ihnen.",
-      "agentsListAlsoSubagent": "Auch Subagent",
       "servedModelTurnRow": "{requested} ist fehlgeschlagen ({reason}) — zu {served} gewechselt.",
       "servedModelTurnRowRepeated": "{requested} ist bei {count, number} Anfragen fehlgeschlagen ({reason}) — zu {served} gewechselt.",
       "servedModelReason": "{reason, select, provider_pool_rate_limited {Limit erreicht} rate_limit_exceeded {Ratenlimit} model_busy {ausgelastet} provider_reauth_required {muss neu verbunden werden} authentication_error {Anmeldung abgelehnt} provider_not_connected {nicht verbunden} model_unavailable {nicht verfügbar} context_length_exceeded {Kontext zu lang} upstream_timeout {Zeitüberschreitung} upstream_inactivity_timeout {Zeitüberschreitung} upstream_incomplete_stream {Stream abgebrochen} upstream_stream_error {Stream abgebrochen} other {Fehler}}",
@@ -20599,7 +20888,7 @@
       "text2f95b1c9ee2b": "Erlaubte Nutzer gespeichert",
       "textc711077aba84": "White-Label",
       "textd8e2b67ec496": "Bauen Sie Ihr eigenes KI-Produkt auf Kortix.",
-      "text03d3a96b6cf0": "Forken Sie Kortix, versehen Sie es mit Ihrer Marke und verkaufen Sie es als Ihr eigenes Produkt: ein vertikales KI-Produkt, ein Wrapper oder ein ganzes Cloud-Geschäft. Die Lizenz ist kostenlos. Die einzige Bedingung: Ihre Rechenleistung läuft auf Platinum.dev.",
+      "text0a1035fc3cd8": "Forken Sie Kortix, versehen Sie es mit Ihrer Marke und verkaufen Sie es als Ihr eigenes Produkt: ein vertikales KI-Produkt, ein Wrapper oder ein ganzes Cloud-Geschäft. Die Lizenz ist kostenlos. Sie setzt voraus, dass Ihre Rechenleistung auf Platinum.dev läuft.",
       "text1b84235a2025": "Vereinbarung unterzeichnen",
       "text9c870aa6e5e9": "So funktioniert es",
       "text81ce7be09e9d": "Was Sie bauen können",
@@ -20621,22 +20910,20 @@
       "text59945291f65e": "Eine KI-Plattform für ein großes Unternehmen, gebrandet als dessen eigenes Werkzeug.",
       "text0cc627256465": "Der Deal",
       "text26878b22f02b": "Alles können Sie ändern. Die Rechenleistung kommt von uns.",
-      "text98bf8b3add9b": "Eine Bedingung, vollständig benannt. Sonst schränkt nichts in der Vereinbarung ein, was Sie bauen.",
+      "text4c9a199bcb9a": "Die wichtigsten Bedingungen in Kürze. Verbindlich ist der vollständige Vertragstext.",
       "text8bbbac648ee6": "Ihr Name, Logo, Domain und Ihre Farben anstelle von Kortix.",
       "text33fc8b9e7f3c": "Ihre Struktur: Ändern Sie den Quellcode, die Navigation, die Funktionen und die Standardwerte.",
       "text6cd480833e4b": "Das Recht, Kortix Ihren Kunden als gehosteten Dienst unter Ihrer Marke anzubieten.",
       "textca045660b259": "Das gesamte Produkt, Open Source: lesen, forken, prüfen.",
       "text87d30f096dd2": "Wozu Sie sich verpflichten",
       "text627ed481fbae": "Jede Sandbox, die Ihr Produkt startet, läuft ab dem Tag Ihrer Unterzeichnung auf Platinum.dev.",
-      "text7a6b878dd5f1": "Volumes, Runner, KI-Rechenleistung und Inferenz wechseln zu Platinum.dev, sobald es sie anbietet und Kortix sie nutzt. Sie haben 90 Tage für den Umzug.",
+      "textf4997b832f01": "Volumes, Runner, KI-Rechenleistung und Inferenz wechseln zu Platinum.dev, sobald es sie anbietet, Kortix sie nutzt und Kortix Ihnen dies schriftlich mitteilt. Sie haben ab der Mitteilung 90 Tage für den Umzug.",
       "textb1a7b0d78bd8": "Sie behalten die Copyright- und Lizenzhinweise im Quellcode. Ihre Kunden müssen Kortix nie sehen.",
       "textc897764874f9": "Das Einzige, was Sie von uns brauchen, ist Rechenleistung.",
-      "text07c5fdb5b6da": "Platinum.dev ist das Compute-Fundament unter Kortix. Solange Ihr Produkt darauf läuft, bauen Sie jeden Wrapper oder jedes Cloud-Geschäft, das Sie wollen.",
+      "text78cb1c202d3d": "Platinum.dev ist das Compute-Fundament unter Kortix und die Rechenleistung, auf der Ihr White-Label-Produkt läuft.",
       "texteaf736a322fd": "Jede Sandbox auf Platinum.dev ist eine hardware-isolierte microVM. Jede Sitzung, die Ihr Produkt startet, erhält ihre eigene.",
       "textc24e12a407bb": "Jeder neue Dienst",
-      "textaa51b8a57281": "Volumes, Runner, KI-Rechenleistung und Inferenz kommen zur Vereinbarung hinzu, sobald Platinum.dev sie anbietet und Kortix sie nutzt.",
-      "text2a64b1f9ed34": "Wettbewerbsfähige Preise",
-      "text2d530fb254cc": "Platinum.dev verpflichtet sich zu Preisen, die mit vergleichbaren Anbietern konkurrieren. Zeigen Sie uns einen niedrigeren Preis für einen vergleichbaren Dienst, und Kortix zieht gleich oder gibt Sie für diesen Dienst frei.",
+      "text45a4c954ef2f": "Volumes, Runner, KI-Rechenleistung und Inferenz kommen zur Vereinbarung hinzu, sobald Platinum.dev sie anbietet, Kortix sie nutzt und Kortix Ihnen dies schriftlich mitteilt.",
       "text44e2b28a8efa": "Ein Anbieter",
       "text8fa936af714e": "Sie zahlen Platinum.dev für die Rechenleistung, die Sie nutzen, über Ihr eigenes Platinum.dev-Konto. Sie betreiben keine eigene Sandbox-Flotte.",
       "text790824fde0d6": "Unterzeichnen, verbinden, umbranden.",
@@ -20651,12 +20938,12 @@
       "textf01f31b2f2aa": "Die Vereinbarung",
       "textd0b5d8d1bbd8": "Ein kostenloser Standard, und individuelle Bedingungen, wenn Sie sie brauchen.",
       "texta7c470c3529d": "Jeder kann die Standardvereinbarung online unterzeichnen. Eine individuelle Vereinbarung, die beide Seiten unterzeichnen, hat Vorrang.",
-      "textfb5760f93135": "Die Lizenz ist kostenlos. Sie zahlen Platinum.dev nur für die Rechenleistung, die Sie nutzen.",
+      "text2a7e107e1f58": "Die Lizenz ist kostenlos. Sie zahlen für die genutzte Rechenleistung die Preise von Platinum.dev, zu den Bedingungen von Platinum.dev.",
       "texta8e9bf810c3f": "Die Standardvereinbarung gilt, bis eine Seite sie beendet. Sie können jederzeit aussteigen.",
       "textc06bb7d99b34": "Wenn Kortix sie beendet",
-      "textbb34416ac186": "Kortix kann die Standardvereinbarung mit Mitteilung beenden. Sie haben dann bis zu 90 Tage, um bestehende Kunden umzuziehen. Danach gelten die Open-Source-Bedingungen wie für alle.",
+      "text0bc3f2d22368": "Kortix kann die Standardvereinbarung jederzeit mit Mitteilung beenden. Außer bei einer nicht behobenen Vertragsverletzung haben Sie dann bis zu 90 Tage, um bestehende Kunden umzuziehen. Danach gelten die Open-Source-Bedingungen wie für alle.",
       "textf4967f9f60fc": "Individuelle Vereinbarungen",
-      "text2a4e4f838b60": "Eine feste Laufzeit, zugesagte Volumina, dedizierte Kapazität oder andere Bedingungen. Schreiben Sie an marko@kortix.ai.",
+      "textbb874f0bcb2d": "Eine feste Laufzeit, zugesagte Volumina oder andere Bedingungen. Schreiben Sie an marko@kortix.ai.",
       "text750572bf5eb7": "Vollständige Vereinbarung lesen",
       "textfab19d39124b": "Lizenz erhalten",
       "text51e98db5e5f9": "Unterzeichnen Sie die Vereinbarung und legen Sie los.",
@@ -20664,7 +20951,7 @@
       "text41b257b886b2": "Vereinbarung lesen",
       "text08f3c151d323": "Individuelle Bedingungen anfragen",
       "texta0990a4a86dc": "White-Label: Ihr KI-Produkt auf Rechenleistung von Platinum.dev",
-      "text6189ab6313de": "Forken Sie Kortix, versehen Sie es mit Ihrer Marke und verkaufen Sie es als eigenes Produkt. Die Lizenz ist kostenlos. Einzige Bedingung: Ihre Rechenleistung läuft auf Platinum.dev.",
+      "text189a80625f24": "Forken Sie Kortix, versehen Sie es mit Ihrer Marke und verkaufen Sie es als eigenes Produkt. Die Lizenz ist kostenlos. Sie setzt voraus, dass Ihre Rechenleistung auf Platinum.dev läuft.",
       "text7971dd752669": "Schleifen",
       "textf952fee736ed": "Release-Verlauf",
       "text68b8fd794db4": "Was ausgeliefert wurde",
@@ -21262,6 +21549,8 @@
       "textba98740fde39": "Nutzung des ChatGPT-Abonnements",
       "text856bf8853b69": "Nutzung des Claude-Abonnements",
       "text116cd3982a9b": "Ziele",
+      "textf17c0acbd8e5": "Bots",
+      "textb9956d5895ce": "bots bot assistant teammate chat point of contact",
       "textb0571ad96905": "ziele ziel zielsetzungen ergebnisse",
       "text20d55e8c3373": "Wird gekündigt",
       "text3bd428ea044b": "Guthabencode erstellt",
@@ -21360,7 +21649,59 @@
       "textf543a9f99ce7": "Aktionsleiste",
       "textca4067071fcf": "Auswahl",
       "text4cea356a17a1": "Ungespeicherte Änderungen",
-      "text2358f7b37c07": "Die schwebende Leiste für einen vorübergehenden Modus: eine Auswahl, ungespeicherte Änderungen, ein ausstehendes Einfügen. Ein Titel, eine gedämpfte Beschreibung, Aktionen mit Tastenhinweisen und eine Schließen-Schaltfläche."
+      "text2358f7b37c07": "Die schwebende Leiste für einen vorübergehenden Modus: eine Auswahl, ungespeicherte Änderungen, ein ausstehendes Einfügen. Ein Titel, eine gedämpfte Beschreibung, Aktionen mit Tastenhinweisen und eine Schließen-Schaltfläche.",
+      "textf14554abf742": "Sitzungsfortsetzung",
+      "text9b166fdc8348": "Zeit vom Aufwecken einer gestoppten Sandbox bis zur ersten Antwort ihrer Laufzeit, mit dem Durchschnitt jeder Phase.",
+      "text2c501fc3ba5b": "Fortsetzungen",
+      "text421f441370b1": "Phasen (Ø)",
+      "text8273a67b55a7": "Admins",
+      "text7224bf4cf7a2": "Admins öffnen diese Konsole und verwalten diesen Server. Mach jede Person, die sich hier anmeldet, zum Admin, auch Personen mit SSO-Anmeldung.",
+      "text2c8a8b0247df": "Workspace-Erstellung",
+      "text9bd752daf658": "Nur Admins erstellen Workspaces auf diesem Server.",
+      "text7f929cfe7001": "Alle, die sich anmelden, erstellen Workspaces auf diesem Server.",
+      "texta3194cd8c5de": "Festgelegt durch KORTIX_RESTRICT_ACCOUNT_CREATION in der Serverkonfiguration.",
+      "textba29f0645213": "Admin hinzufügen",
+      "text872c68953b10": "Nutzer per E-Mail suchen",
+      "textd0647b423f55": "Kein Nutzer gefunden.",
+      "text34d9bc4dab71": "Zum Admin machen",
+      "textec8d6c06d1ca": "Nur ein Super-Admin fügt auf diesem Deployment Admins hinzu oder entfernt sie.",
+      "text2cb4a5918a1b": "SSO · {value0}",
+      "textfc9ae546a5a0": "E-Mail-Anmeldung",
+      "textcf901426d721": "Noch nicht registriert",
+      "textfce1370ce618": "Serverkonfiguration",
+      "text0b3ed3c66487": "Hinzugefügt von {value0}",
+      "texta4f100d2c0f7": "In der Konsole hinzugefügt",
+      "text2ed0efb6d1a5": "Super-Admin",
+      "textc455ab5917b8": "{value0} als Admin entfernen?",
+      "textab920e62b04e": "Die Person verliert den Zugriff auf diese Konsole. Wo die Workspace-Erstellung eingeschränkt ist, kann sie keine Workspaces mehr erstellen.",
+      "text93c97e7a1a67": "{value0} ist jetzt Admin.",
+      "textf6ff0805b7bf": "{value0} ist kein Admin mehr.",
+      "text4e34261c4390": "Admins konnten nicht geändert werden.",
+      "text1a71221d0f95": "Admins konnten nicht geladen werden: {value0}",
+      "textcadc8ba2da41": "E-Mail nicht verifiziert",
+      "text1bf7b3dade91": "{value0} zum Admin machen?",
+      "textb448661eefae": "Die Person kann diese Konsole öffnen und diesen Server verwalten.",
+      "text87e058c3675b": "Diese E-Mail ist nicht verifiziert. Der SSO-Anbieter des Kontos {value0} (ID {value1}) hat sie angegeben, daher kann diese Anmeldung jemand anderem gehören. Mach sie nur zum Admin, wenn du weißt, wer sich über diesen Anbieter anmeldet.",
+      "text7085530253b0": "Diese E-Mail ist nicht verifiziert: Dieser Server bestätigt Registrierungen ohne E-Mail, daher gehört die Adresse dem, der sich zuerst registriert hat. Mach sie nur zum Admin, wenn du weißt, wer sich registriert hat.",
+      "text56b85b1967c1": "Workspace · Rechtliches",
+      "text0d26fd7a76f6": "dpa avv auftragsverarbeitung auftragsverarbeitungsvertrag data processing addendum dsgvo gdpr rechtliches vertrag unterschreiben signatur datenschutz",
+      "text077a293d1263": "Spaces",
+      "text8c9a5554b30d": "Bei {event}",
+      "textc6a4816e72a9": "Wenn „{event}“ für {subject} eintritt, führt {agent} deine Anweisung aus.",
+      "texte2c7b0f84e5b": "Wenn „{event}“ in diesem Workspace eintritt, führt {agent} deine Anweisung aus.",
+      "text341ea6f7fc97": "Nenne mindestens einen Ereignistyp, zum Beispiel lead.created oder lead.*.",
+      "textbeeadac2aa49": "Gib höchstens {max} Ereignistypen an.",
+      "text7ec6853aec2e": "„{value}“ ist kein Ereignistyp und kein Muster. Verwende Buchstaben, Ziffern, * und . _ : / @ -",
+      "textf3c58711718e": "Ereignis-Trigger erstellt",
+      "text3bb133dd541f": "Ereignis-Trigger",
+      "text28a2fed9af03": "Lass einen Agenten laufen, wenn in diesem Workspace ein Ereignis aufgezeichnet wird.",
+      "textbb9de7e63b10": "Ereignis-Trigger",
+      "text00142d9144be": "Neuer Ereignis-Trigger",
+      "text090d928adff1": "Ereignis-Trigger durchsuchen",
+      "text35576b2f227e": "Noch keine Ereignis-Trigger",
+      "text3eca5ea78f9c": "Erstelle einen, damit ein Agent läuft, wenn in diesem Workspace ein Ereignis aufgezeichnet wird.",
+      "textPhoneChannel": "Telefon",
+      "triggerOnCall": "Bei Aufruf"
     },
     "publicShareConfirm": {
       "title": "Öffentlichen Link erstellen?",
@@ -21528,6 +21869,20 @@
       "grant": "{names} {count, plural, one {gehört} other {gehören}} nicht zu den Geheimnissen des Agenten {agent}. Öffne Anpassen → Agenten → {agent} → Geheimnisse und aktiviere {count, plural, one {es} other {sie}}.",
       "allowlist": "{names} {count, plural, one {liegt} other {liegen}} außerhalb der Geheimnisse dieser Sitzung. Starte eine neue Sitzung, um {count, plural, one {es} other {sie}} zu verwenden."
     },
+    "secretIntakeLogin": {
+      "delivery": "Ein Website-Login für {sites}. Der Browser dieser Sitzung gibt ihn nur auf diesen Websites ein. Der Agent sieht nur seinen Namen.",
+      "username": "Benutzername oder E-Mail",
+      "password": "Passwort",
+      "missing": "Gib einen Benutzernamen und ein Passwort ein.",
+      "savedTitle": "Login gespeichert",
+      "savedDescription": "Der Agent kann sich jetzt anmelden. Er sieht nur den Namen des Logins.",
+      "modalTitle": "Website-Login hinzufügen",
+      "modalDescription": "Prüfe die Website, bevor du das Passwort eingibst.",
+      "pageDescription": "Prüfe die Website, bevor du das Passwort eingibst. Der Login wird verschlüsselt gespeichert."
+    },
+    "secretIntakeProvider": {
+      "delivery": "Zustellung: Modellanbieter-Schlüssel – gespeichert unter Models → Providers für diesen Workspace. Nur das Kortix-Modell-Gateway nutzt ihn; er gelangt nie in eine Sandbox."
+    },
     "sessionEmbed": {
       "sectionTitle": "Einbetten",
       "sectionDescription": "Nur für Seiten derselben Website. Betrachter müssen bereits angemeldet sein und Zugriff auf diese Sitzung haben; die Anmeldung innerhalb eines websiteübergreifenden iframes wird nicht unterstützt.",
@@ -21574,6 +21929,37 @@
     "reviewPane": {
       "emptyTitle": "Wähle einen Eintrag",
       "emptyDescription": "Die Details öffnen sich hier. Mit J und K bewegst du dich durch die Liste."
+    },
+    "reviewDeck": {
+      "label": "Review-Karten",
+      "remaining": "{count, plural, one {# Karte übrig} other {# Karten übrig}}",
+      "merge": "Mergen",
+      "close": "Schließen",
+      "approve": "Genehmigen",
+      "deny": "Ablehnen",
+      "dismiss": "Verwerfen",
+      "yes": "Ja",
+      "no": "Nein",
+      "skip": "Überspringen",
+      "open": "Öffnen",
+      "undo": "Rückgängig",
+      "staged": "{verdict}: {title}",
+      "needsChoice": "Öffnen, um eine Antwort zu wählen",
+      "noVerdict": "Du kannst hier nicht entscheiden. Öffne es für Details.",
+      "emptyTitle": "Alles erledigt",
+      "emptyDescription": "Gerade wartet nichts auf dich.",
+      "highRisk": "Hohes Risiko",
+      "files": "{count, plural, one {# Datei} other {# Dateien}}",
+      "conflicts": "{count, plural, one {# Konflikt} other {# Konflikte}}",
+      "items": "{count, plural, one {# Eintrag} other {# Einträge}}",
+      "showCards": "Als Karten zeigen",
+      "showList": "Als Liste zeigen",
+      "sendBack": "Zurückschicken",
+      "whatShouldChange": "Was soll sich ändern?",
+      "sendToAgent": "An Agenten senden",
+      "cancel": "Abbrechen",
+      "reviews": "Reviews",
+      "questions": "Fragen"
     }
   },
   "commandPalette": {
@@ -21591,7 +21977,12 @@
     "copyFailed": "Kopieren in die Zwischenablage fehlgeschlagen",
     "threads": "Threads",
     "recentThreads": "Letzte Threads",
-    "searchChannels": "Spaces, Threads, Befehle suchen..."
+    "searchChannels": "Kanäle, Threads, Befehle suchen...",
+    "searchAppearance": "Designs suchen...",
+    "themesHeading": "Designs",
+    "wallpapersHeading": "Hintergründe",
+    "appearanceSettings": "Darstellungseinstellungen",
+    "searchWallpapers": "Hintergründe suchen..."
   },
   "personalWelcome": {
     "dismiss": "Schließen",
@@ -21785,7 +22176,12 @@
     "estimateInfoLabel": "Über diese Schätzung",
     "estimateDetail": "Erfolgreiche Modellaufrufe zu öffentlichen Listenpreisen bewertet. Fehlgeschlagene Anfragen und Modelle ohne bekannten Preis werden nicht bepreist.",
     "estimateRateVersion": "Preistabelle: {version}",
-    "llmEstimateLabel": "LLM-Schätzung:"
+    "llmEstimateLabel": "LLM-Schätzung:",
+    "agentCaps": "Limits pro Agent",
+    "agentCapsHint": "Jede Sitzung des Agenten, in Credits",
+    "groupCaps": "Limits pro Gruppe",
+    "groupCapsHint": "Alle Mitglieder der Gruppe zusammen, in Credits",
+    "capsCompose": "Jedes Limit, das für eine Anfrage gilt, greift. Das engste wird zuerst geprüft: Agent, Mitglied, Gruppe, dann der Workspace."
   },
   "triggerComposer": {
     "programInputPlaceholder": "Leer: Das Programm liest die Trigger-Daten als JSON",
@@ -21812,22 +22208,13 @@
     "perDay": "Pro Tag",
     "noLimit": "Kein Limit",
     "postTo": "Posten in",
-    "postToHint": "Jeder Lauf startet dort einen neuen Thread. Ohne Space landen Läufe in #{channel}.",
-    "postToNone": "Kein Space",
-    "postToUnavailable": "Nicht verfügbarer Space",
+    "postToHint": "Jeder Lauf startet dort einen neuen Thread. Ohne Kanal landen Läufe in #{channel}.",
+    "postToNone": "Kein Kanal",
+    "postToUnavailable": "Nicht verfügbarer Kanal",
     "postToPrivate": "Privat: Trigger können hier nicht posten",
     "appLabel": "App",
     "appPlaceholder": "App wählen",
-    "appEventLabel": "Ereignis",
-    "appEventPlaceholder": "Jedes Ereignis",
-    "appEventHelp": "Deine App sendet Ereignisse per POST an <code>KORTIX_APP_EVENTS_URL</code> mit dem Bearer-Token <code>KORTIX_APP_TOKEN</code>. Nenne ein Ereignis, etwa <code>reply.received</code>, oder lass das Feld leer, um bei jedem Ereignis zu laufen.",
-    "crTab": "Änderungsanfrage",
-    "crBranchLabel": "Branch",
-    "crBranchPlaceholder": "Jeder Branch",
-    "crBranchHelp": "Läuft, wenn eine Änderungsanfrage in diesen Branch zusammengeführt wird, oder in jeden Branch, wenn das Feld leer ist. Die Anweisung kann <code>change_request.number</code>, <code>change_request.title</code> und <code>change_request.base_ref</code> lesen.",
     "eventsOff": "Connector-Ereignisse sind in der Beta und für diesen Workspace aus. Schalte sie unter Feature-Flags in der Workspace-Verwaltung ein.",
-    "noApps": "Noch keine App in diesem Workspace sendet Ereignisse. Stelle eine App bereit, die per POST an <code>KORTIX_APP_EVENTS_URL</code> sendet, und wähle sie dann hier aus.",
-    "openApps": "Apps öffnen",
     "thenLabel": "Was ein Auslösen tut",
     "thenAgent": "Agent ausführen",
     "thenApp": "App aufrufen",
@@ -21836,7 +22223,49 @@
     "targetHelp": "Jedes Auslösen weckt die App und sendet die Nutzdaten an diesen Pfad. Es läuft kein Agent.",
     "intervalLabel": "Wiederholt sich alle",
     "intervalHelp": "Ein fester Zeitraum wie 15m, 1h oder 1d.",
-    "useCalendar": "Kalenderzeitplan verwenden"
+    "useCalendar": "Kalenderzeitplan verwenden",
+    "logSubjectLabel": "Betreff",
+    "logSubjectPlaceholder": "Beliebiger Betreff",
+    "logSourceLabel": "Quelle",
+    "logSourcePlaceholder": "Beliebige Quelle",
+    "logPreviewTitle": "Letzte passende Ereignisse",
+    "logPreviewEmpty": "Noch kein passendes Ereignis. Der Trigger läuft beim nächsten.",
+    "logPreviewError": "Passende Ereignisse konnten nicht geladen werden.",
+    "whenLabel": "Ereignis",
+    "whenPlaceholder": "Ereignisse suchen oder einen Zeitplan eingeben, z. B. every monday 9am",
+    "whenEmpty": "Kein Ereignis passt. Gib einen Ereignistyp oder ein Muster ein, z. B. lead.*",
+    "whenKeep": "Behalten",
+    "change": "Ändern",
+    "rowSchedule": "Nach Zeitplan",
+    "rowScheduleHint": "Gib einen Zeitpunkt ein, z. B. every monday 9am",
+    "rowWebhook": "Neue Webhook-URL",
+    "rowConnect": "{app} verbinden",
+    "rowConnectAny": "Eine App verbinden",
+    "rowConnectHint": "Danach eines ihrer Ereignisse wählen",
+    "rowConnectOff": "Für diesen Workspace aus",
+    "rowTyped": "Jedes passende Ereignis",
+    "rowNotSeen": "Noch nicht gesehen",
+    "rowWhenListened": "Wird erfasst, sobald ein Trigger zuhört",
+    "originApp": "App",
+    "originConnector": "Connector",
+    "originKortix": "Kortix",
+    "originClock": "Uhr",
+    "originWebhook": "Webhook",
+    "originCustom": "Eigenes",
+    "onlyTitle": "Nur",
+    "legacyBranch": "Nur Merges in {branch}",
+    "healthLabel": "Quelle",
+    "healthPaused": "Pausiert, kein nächster Lauf",
+    "healthNoNextRun": "Kein nächster Lauf",
+    "healthLastCall": "Letzter Aufruf {when}",
+    "healthNeverCalled": "Nie aufgerufen",
+    "healthSignedInAs": "Angemeldet als {account}",
+    "healthLastEvent": "Letztes Ereignis {when}",
+    "healthNoEvent": "Noch kein Ereignis",
+    "healthLastMatch": "Letztes passendes Ereignis {when}",
+    "healthNoMatch": "Noch kein passendes Ereignis",
+    "healthOpenEvent": "Ereignis öffnen",
+    "healthOpenEvents": "Ereignisse öffnen"
   },
   "gatewayAccess": {
     "heroTitle": "Die Modelle dieses Workspace überall nutzen",
@@ -21915,19 +22344,100 @@
     "loadErrorBody": "Prüfe deine Verbindung und versuche es erneut."
   },
   "sessionOversight": {
-    "label": "Admins können jede Sitzung und jeden Space öffnen",
-    "description": "Workspace-Inhaber und Admins können jede Sitzung und jeden Space in diesem Workspace öffnen, auch private. Jede so geöffnete Sitzung steht im Audit-Log.",
-    "ownerOnlyDescription": "Workspace-Inhaber und Admins können jede Sitzung und jeden Space in diesem Workspace öffnen, auch private. Nur ein Workspace-Inhaber kann das ändern.",
+    "label": "Admins können jede Sitzung und jeden Kanal öffnen",
+    "description": "Workspace-Inhaber und Admins können jede Sitzung und jeden Kanal in diesem Workspace öffnen, auch private. Jede so geöffnete Sitzung steht im Audit-Log.",
+    "ownerOnlyDescription": "Workspace-Inhaber und Admins können jede Sitzung und jeden Kanal in diesem Workspace öffnen, auch private. Nur ein Workspace-Inhaber kann das ändern.",
     "enableTitle": "Admins jede Sitzung öffnen lassen?",
-    "enableDescription": "Workspace-Inhaber und Admins können dann jede Sitzung und jeden Space in diesem Workspace öffnen, auch die, die Mitglieder privat gehalten haben. Mitglieder sehen einen Hinweis im Teilen-Dialog. Jede so geöffnete Sitzung wird im Audit-Log festgehalten.",
+    "enableDescription": "Workspace-Inhaber und Admins können dann jede Sitzung und jeden Kanal in diesem Workspace öffnen, auch die, die Mitglieder privat gehalten haben. Mitglieder sehen einen Hinweis im Teilen-Dialog. Jede so geöffnete Sitzung wird im Audit-Log festgehalten.",
     "enableConfirm": "Einschalten",
     "disableTitle": "Admins nicht mehr jede Sitzung öffnen lassen?",
-    "disableDescription": "Private Sitzungen und Spaces gehören wieder ihren Inhabern und den Personen, mit denen sie geteilt sind. Admins behalten nur Zugriff auf das, was mit ihnen geteilt ist.",
+    "disableDescription": "Private Sitzungen und Kanäle gehören wieder ihren Inhabern und den Personen, mit denen sie geteilt sind. Admins behalten nur Zugriff auf das, was mit ihnen geteilt ist.",
     "disableConfirm": "Ausschalten",
     "enabledToast": "Admins können jetzt jede Sitzung öffnen",
     "disabledToast": "Private Sitzungen sind wieder nur für Inhaber",
     "failedToast": "Diese Einstellung konnte nicht geändert werden",
     "shareDisclosure": "Workspace-Inhaber und Admins können jede Sitzung in diesem Workspace öffnen, unabhängig von deiner Auswahl hier."
+  },
+  "dataBoundary": {
+    "label": "EU-Datengrenze",
+    "description": "Hält die Daten dieses Workspace in der EU. Funktionen, die Daten außerhalb der EU senden, sind ausgeschaltet. Modelle bleiben an: wohin ihre Daten gehen, hängt von deiner Einrichtung ab.",
+    "noPermissionDescription": "Hält die Daten dieses Workspace in der EU. Nur Workspace-Inhaber und Admins können das ändern.",
+    "modelsNoticeTitle": "Die EU-Datengrenze ist an",
+    "enableTitle": "EU-Datengrenze einschalten?",
+    "enableDescription": "Composio- und Pipedream-Connectoren, Kanäle, Websuche, Diktat und Push-Benachrichtigungen werden für alle in diesem Workspace ausgeschaltet. Jedes Modell und jeder Anbieter funktioniert weiter: wohin ihre Daten gehen, hängt von deiner Einrichtung ab.",
+    "enableConfirm": "Einschalten",
+    "disableTitle": "EU-Datengrenze ausschalten?",
+    "disableDescription": "Alle Funktionen arbeiten wieder, und neue Arbeit in diesem Workspace kann Daten außerhalb der EU senden.",
+    "disableConfirm": "Ausschalten",
+    "enabledToast": "EU-Datengrenze an",
+    "disabledToast": "EU-Datengrenze aus",
+    "failedToast": "Die EU-Datengrenze konnte nicht geändert werden",
+    "loadErrorTitle": "Die EU-Datengrenze konnte nicht geladen werden",
+    "retry": "Erneut versuchen",
+    "partsTitle": "Datenstandorte",
+    "incomplete": "{count, plural, one {# Teil ist} other {# Teile sind}} noch außerhalb der EU.",
+    "blockersTitle": "Zuerst entfernen",
+    "blockedDescription": "Entferne zuerst {count, plural, one {den Eintrag} other {die # Einträge}} unten. Dann kannst du sie einschalten.",
+    "deleteAction": "Sitzungen löschen",
+    "deleteTitle": "{count, plural, one {# Sitzung} other {# Sitzungen}} löschen?",
+    "deleteDescription": "Ihre Sandboxes laufen außerhalb der EU. Laufende Arbeit darin wird beendet. Du kannst jede 30 Tage lang unter „Zuletzt gelöscht“ wiederherstellen.",
+    "deleteConfirm": "Sitzungen löschen",
+    "deletedToast": "{count, plural, one {# Sitzung} other {# Sitzungen}} gelöscht",
+    "notDeletedToast": "{count, plural, one {# Sitzung wurde} other {# Sitzungen wurden}} nicht gelöscht. Nur der Eigentümer einer Sitzung oder ein Workspace-Manager kann sie löschen.",
+    "deleteFailed": "Die Sitzungen konnten nicht gelöscht werden",
+    "states": {
+      "in_eu": "In der EU",
+      "blocked": "Ausgeschaltet",
+      "open": "Außerhalb der EU",
+      "depends": "Hängt von der Einrichtung ab"
+    },
+    "parts": {
+      "hosting": {
+        "name": "Kortix-Server und -Speicher",
+        "in_eu": "Laufen in der EU.",
+        "open": "Laufen auf dieser Installation außerhalb der EU."
+      },
+      "workspace_config": {
+        "name": "Workspace-Konfiguration",
+        "in_eu": "In der EU gespeichert.",
+        "open": "In einem GitHub-Repository in den USA gespeichert."
+      },
+      "sandboxes": {
+        "name": "Sandboxes und Dateien",
+        "in_eu": "Jede Sandbox läuft in der EU.",
+        "open": "Sandboxes können in den USA laufen."
+      },
+      "models": {
+        "name": "KI-Modelle",
+        "depends": "Jedes Modell und jeder Anbieter funktioniert weiter. Wohin die Daten gehen, hängt vom Anbieter und deiner Einrichtung ab. Kortix-Modelle sowie Claude- und ChatGPT-Anmeldungen laufen in den USA. Amazon Bedrock hält Daten in der EU mit einer EU-Region und einer Modell-ID ohne Präfix oder mit eu.-Präfix.",
+        "open": "Kortix-Modelle sowie Claude- und ChatGPT-Anmeldungen nutzen Anbieter in den USA."
+      },
+      "dictation": {
+        "name": "Diktat",
+        "blocked": "Spracheingabe ist aus: ihr Sprachdienst läuft in den USA.",
+        "open": "Läuft über einen Sprachdienst in den USA."
+      },
+      "connectors": {
+        "name": "Composio- und Pipedream-Connectoren",
+        "blocked": "Google-Connectoren funktionieren weiter.",
+        "open": "Laufen in den USA."
+      },
+      "channels": {
+        "name": "Kanäle",
+        "blocked": "Slack, Microsoft Teams, Telegram, Discord und E-Mail.",
+        "open": "Slack, Microsoft Teams, Telegram, Discord und E-Mail laufen in den USA."
+      },
+      "web_search": {
+        "name": "Websuche",
+        "blocked": "Agenten können die eingebaute Websuche und den Seitenleser nicht nutzen.",
+        "open": "Läuft über Dienste in den USA."
+      },
+      "push_notifications": {
+        "name": "Push-Benachrichtigungen",
+        "blocked": "E-Mail- und In-App-Benachrichtigungen kommen weiter an.",
+        "open": "Werden über Dienste in den USA gesendet."
+      }
+    }
   },
   "agentPrincipals": {
     "title": "Was dieser Agent tun kann",
@@ -22109,6 +22619,7 @@
     "addMcpFailed": "Der MCP-Server konnte nicht hinzugefügt werden",
     "install": "Installieren",
     "installNamed": "{name} installieren",
+    "selectNamed": "{name} auswählen",
     "added": "Hinzugefügt",
     "installedIn": "Installiert in {project}",
     "installedHere": "Installiert",
@@ -22126,7 +22637,10 @@
     "statusNoTools": "Keine Tools",
     "connectAccount": "Verbinden",
     "notSignedIn": "Nicht angemeldet",
+    "perAgentVaults": "Jeder Agent hat einen eigenen Tresor",
     "credentialRejected": "Zugangsdaten abgelehnt: ersetzen",
+    "deliveryEmailFailed": "{count, plural, one {Eine E-Mail ist {time} fehlgeschlagen} other {# E-Mails fehlgeschlagen, die letzte {time}}}",
+    "deliveryMessageFailed": "{count, plural, one {Eine Nachricht ist {time} fehlgeschlagen} other {# Nachrichten fehlgeschlagen, die letzte {time}}}",
     "infoRunsOver": "Läuft über",
     "waysToConnect": "Verbindungsarten",
     "recommended": "Empfohlen",
@@ -22360,7 +22874,95 @@
     "otherWaysLead": "Weitere Wege:",
     "typeFilterKortix": "Kortix",
     "scopeAll": "Alle",
-    "scopeAdded": "Hinzugefügt"
+    "scopeAdded": "Hinzugefügt",
+    "vaultTitle": "Agenten-Tresore",
+    "vaultDescription": "Jeder Agent meldet sich mit eigenen Logins an. Gib einem Agenten hier ein Login: Diese Seite zeigt ein Passwort nie wieder, und der Agent liest es nur beim Anmelden. Was Personen übergeben haben, können Personen ändern; eigene Logins eines Agenten lassen sich nur entfernen.",
+    "vaultAddLogin": "Login hinzufügen",
+    "vaultNoAgents": "In kortix.yaml ist noch kein Agent deklariert.",
+    "vaultAgent": "Agent",
+    "vaultEmpty": "{agent} hat noch keine Logins",
+    "vaultHasPassword": "Passwort",
+    "vaultHas2fa": "2FA",
+    "vaultHasNote": "Notiz",
+    "vaultRecoveryCodes": "{count, plural, one {# Wiederherstellungscode} other {# Wiederherstellungscodes}}",
+    "vaultRemove": "Entfernen",
+    "vaultAddTitle": "Login für {agent} hinzufügen",
+    "vaultAddDescription": "Das Login, mit dem sich der Agent anmeldet: Passwort, Zwei-Faktor-Schlüssel und Wiederherstellungscodes sowie Notizen und weitere Geheimnisse.",
+    "vaultSite": "Website",
+    "vaultSitePlaceholder": "github.com",
+    "vaultLogin": "Login",
+    "vaultLoginPlaceholder": "E-Mail oder Benutzername",
+    "vaultPassword": "Passwort",
+    "vaultNote": "Sichere Notiz",
+    "vaultCancel": "Abbrechen",
+    "vaultSave": "Im Tresor speichern",
+    "vaultSaved": "Im Tresor von {agent} gespeichert",
+    "vaultRemoveTitle": "{label} entfernen?",
+    "vaultRemoveDescription": "{agent} verliert diesen Eintrag mit allen Geheimnissen darin: Passwort, Notiz, Zwei-Faktor-Schlüssel und Wiederherstellungscodes.",
+    "vaultPendingApproval": "Wird gespeichert, sobald eine Person zustimmt",
+    "vaultPointer": "Logins, mit denen sich deine Agenten bei Websites anmelden, liegen in",
+    "vaultPointerLink": "Kortix Vault",
+    "vaultUpdated": "Im Tresor von {agent} aktualisiert",
+    "vaultRemoved": "{label} entfernt",
+    "vaultRemovePendingApproval": "Wird entfernt, sobald eine Person zustimmt",
+    "vaultNeedsAdmin": "Nur Personen, die Connectors verwalten, sehen die Logins der Agenten und können welche übergeben.",
+    "vaultLoadFailed": "Die Tresore konnten nicht geladen werden",
+    "vaultRetry": "Erneut versuchen",
+    "vaultAddedByPerson": "Übergeben",
+    "vaultEdit": "{label} bearbeiten",
+    "vaultEditTitle": "{label} bearbeiten",
+    "vaultEditDescription": "Lass ein Feld leer, um den gespeicherten Wert zu behalten.",
+    "vaultRemoveItem": "{label} entfernen",
+    "vaultName": "Name",
+    "vaultNamePlaceholder": "Büro-WLAN",
+    "vaultKeepPassword": "Leer lassen, um das gespeicherte Passwort zu behalten",
+    "vaultKeepNote": "Leer lassen, um die gespeicherte Notiz zu behalten",
+    "phoneHeroTitle": "Gib dem Agenten eine Telefonnummer",
+    "phoneHeroLede": "Menschen schreiben und rufen die Nummer an. Der Agent antwortet, schreibt zurück, ruft an, drückt Tasten und leitet Anrufe weiter.",
+    "phoneGateName": "Telefon",
+    "phoneGateDescription": "Gib dem Agenten eine Telefonnummer: SMS und Anrufe erreichen ihn, und er schreibt und ruft zurück.",
+    "mockPhoneContact": "Maya",
+    "mockPhoneAsk": "Kannst du meinen 15-Uhr-Termin auf Freitag legen?",
+    "mockPhoneReply": "Erledigt. Freitag 15 Uhr ist gebucht, die neue Einladung ist in deinem Postfach.",
+    "vaultSiteHint": "Eine Domain oder die Anmeldeseite. Der Agent findet das Login darüber.",
+    "vaultTabLogin": "Login",
+    "vaultTabTwoFactor": "Zwei-Faktor",
+    "vaultTabNoteFields": "Notiz & Felder",
+    "vaultQrTooLarge": "Das Bild ist größer als 5 MB.",
+    "vaultTwoFactorRemoving": "Zwei-Faktor wird beim Speichern entfernt.",
+    "vaultTwoFactorOnCounter": "Zwei-Faktor ist aktiv: zählerbasierte Codes, {digits} Ziffern.",
+    "vaultTwoFactorOnTime": "Zwei-Faktor ist aktiv: zeitbasierte Codes, {digits} Ziffern.",
+    "vaultUndo": "Rückgängig",
+    "vaultRemoveTwoFactor": "Zwei-Faktor entfernen",
+    "vaultReplaceKey": "Schlüssel ersetzen",
+    "vaultSetupKey": "Einrichtungsschlüssel oder otpauth-Link",
+    "vaultSetupKeyHint": "Der Schlüssel, den eine Website unter „Code kann nicht gescannt werden?“ zeigt, oder der otpauth://-Link. Oder lade einen Screenshot des QR-Codes hoch.",
+    "vaultSetupKeyPlaceholder": "Schlüssel oder Link einfügen",
+    "vaultClearQr": "QR-Bild entfernen",
+    "vaultUploadQr": "QR-Code hochladen",
+    "vaultRecoveryCodesLabel": "Wiederherstellungscodes",
+    "vaultRecoveryCodesPlaceholder": "Ein Code pro Zeile",
+    "vaultRecoveryCodesReplace": "{count, plural, one {# unbenutzter Code gespeichert.} other {# unbenutzte Codes gespeichert.}} Neue Codes ersetzen den ganzen Satz.",
+    "vaultRecoveryCodesHint": "Einer pro Zeile, genau wie die Website sie zeigt. Der Agent nutzt einen nur, wenn kein Code funktioniert.",
+    "vaultSecretFields": "Weitere Geheimnisse",
+    "vaultFieldName": "Feldname",
+    "vaultFieldNamePlaceholder": "api_key",
+    "vaultFieldValue": "Wert von {name}",
+    "vaultFieldRemoving": "Wird beim Speichern entfernt",
+    "vaultKeepValue": "Leer lassen, um den gespeicherten Wert zu behalten",
+    "vaultRemoveField": "{name} entfernen",
+    "vaultAddField": "Feld hinzufügen",
+    "vaultSecretFieldsHint": "API-Schlüssel, PINs, Sicherheitsantworten. Namen sind sichtbar; Werte werden nie wieder angezeigt.",
+    "vaultSetupCodeTitle": "Zwei-Faktor fertig einrichten",
+    "vaultSetupCodeDescription": "Gib diesen Code jetzt auf der Website ein. Er wird nur einmal angezeigt.",
+    "vaultCopyCode": "Code kopieren",
+    "vaultSetupCodeCounter": "Ein zählerbasierter Code: nur einmal verwenden.",
+    "vaultSetupCodeExpires": "Noch {seconds, plural, one {# Sekunde} other {# Sekunden}} gültig",
+    "vaultSetupCodeExpired": "Dieser Code ist abgelaufen. Speichere den Schlüssel erneut für einen neuen, oder frag den Agenten: Er kann einen frischen Code abrufen.",
+    "vaultDone": "Fertig",
+    "vaultHas2faCounter": "2FA (Zähler)",
+    "vaultSavedByAgent": "Gespeichert von {agent}",
+    "vaultMyKortix": "My Kortix (deins)"
   },
   "connectMcp": {
     "title": "Kortix über MCP verbinden",
@@ -22387,6 +22989,8 @@
     "redirectsTo": "Leitet dich zurück zu",
     "workspaceLabel": "Workspace",
     "workspaceHint": "{client} erreicht nur diesen Workspace.",
+    "workspaceAll": "Alle meine Workspaces",
+    "workspaceAllHint": "{client} handelt als du in jedem Workspace, den du öffnen kannst, jetzt und später, und kann neue Workspaces erstellen. Wähle das nur für eine App, die du selbst betreibst.",
     "scopes": {
       "profile": "Dein Profil ansehen",
       "email": "Deine E-Mail-Adresse ansehen",
@@ -23758,6 +24362,25 @@
     "bannerTitle": "Alle Trigger in diesem Workspace sind pausiert",
     "bannerDescription": "Hier läuft nichts von selbst, bis ein Inhaber oder Admin sie in den Workspace-Einstellungen fortsetzt. Ein manuell ausgeführter Auslöser funktioniert weiterhin."
   },
+  "schedulingPause": {
+    "title": "Trigger sind pausiert",
+    "bodyReminder": "Diese Erinnerung ist gespeichert, läuft aber erst, wenn die Trigger in diesem Workspace fortgesetzt werden.",
+    "bodyTrigger": "Dieser Trigger ist gespeichert, läuft aber erst, wenn die Trigger in diesem Workspace fortgesetzt werden.",
+    "bodyMany": "Diese Zeitpläne sind gespeichert, laufen aber erst, wenn die Trigger in diesem Workspace fortgesetzt werden.",
+    "askManager": "Alle, die diesen Workspace verwalten, können sie fortsetzen.",
+    "askOwner": "Ein Inhaber oder Admin kann sie fortsetzen.",
+    "resume": "Alle Trigger fortsetzen",
+    "runThisOne": "Nur diesen ausführen",
+    "runThese": "Nur diese ausführen",
+    "viewTriggers": "Trigger ansehen",
+    "exempt": "Läuft, während Trigger pausiert sind",
+    "confirmTitle": "Alle Trigger fortsetzen?",
+    "confirmDescription": "Für diesen Workspace pausierte Trigger laufen wieder. Einzeln pausierte Trigger bleiben pausiert. Ein während der Pause verpasster Zeitplan läuft einmal.",
+    "confirmAction": "Alle fortsetzen",
+    "resumedToast": "Trigger fortgesetzt",
+    "resumeFailed": "Trigger konnten nicht fortgesetzt werden. Versuche es erneut.",
+    "exemptFailed": "Konnte diesen nicht freigeben. Versuche es erneut."
+  },
   "triggerConditions": {
     "operatorLabel": "Bedingung {value0} — Operator",
     "equals": "ist",
@@ -24769,13 +25392,10 @@
       "description": "Description",
       "descriptionPlaceholder": "Was dieser Agent tut, in einer Zeile",
       "descriptionHelp": "Eine Zeile darüber, was dieser Agent tut. Andere Agenten lesen sie bei der Wahl eines Unteragenten.",
-      "descriptionHelpSubagent": "Erforderlich. Andere Agenten entscheiden anhand dieser Beschreibung, wann sie ihn aufrufen.",
       "builtIn": "Built-in",
       "default": "Default",
       "disabled": "Disabled",
       "kindPrimary": "Agent",
-      "kindSubagent": "Subagent",
-      "kindBoth": "Agent and subagent",
       "instructions": "Instructions",
       "instructionsEdit": "Edit instructions",
       "instructionsWrite": "Write instructions",
@@ -24812,18 +25432,14 @@
       "off": "Off",
       "on": "On",
       "projectWide": "Im gesamten Workspace",
-      "spaceValue": "Space: {space}",
+      "spaceValue": "Kanal: {space}",
       "startPrimary": "People start it",
-      "startSubagent": "Agents call it",
       "startBoth": "Personen und Agenten können ihn starten",
       "startDisabled": "Dieser Agent ist deaktiviert.",
-      "startSubagentBlocked": "Unteragenten werden von anderen Agenten aufgerufen, nicht direkt gestartet.",
       "defaultAgent": "Default agent",
       "actsAsYou": "Handelt als die Person, die die Sitzung startet",
       "askToEditAgent": "My Kortix um Bearbeitung bitten",
       "deleteAgent": "Delete {name}",
-      "deleteTitle": "Delete {name}?",
-      "deleteBody": "My Kortix öffnet einen Änderungsantrag, der diesen Agenten aus kortix.yaml entfernt. Bis du ihn zusammenführst, ändert sich nichts.",
       "deletePrompt": "Delete the \"{name}\" agent (its config lives at `{path}`): remove it from kortix.yaml and remove its triggers. Then open a change request so I can review and merge it.",
       "leaveTitle": "Mit ungespeicherten Änderungen verlassen?",
       "leaveBody": "Your changes to {tabs} are not saved.",
@@ -24842,8 +25458,8 @@
       "accessKindConnectors": "Connectors",
       "accessKindSecrets": "Secrets",
       "accessKindActions": "Permissions",
-      "newSpace": "New space…",
-      "newSpacePlaceholder": "space-name",
+      "newSpace": "Neuer Kanal…",
+      "newSpacePlaceholder": "kanal-name",
       "managersOnly": "Managers only",
       "projectModelsLink": "Workspace-Modelle, Provider und Routing findest du unter <link>Workspace-Verwaltung</link>.",
       "reviewLead": "Was deine Agenten von dir brauchen: Entscheidungen, Genehmigungen und fertige Arbeit.",
@@ -24884,11 +25500,8 @@
       "needsSignInShort": "Needs sign-in",
       "availability": "Availability",
       "enabledHelp": "Off stops new sessions of {name}.",
-      "showInPickers": "Show in pickers",
-      "showInPickersHelp": "Personen wählen ihn beim Start einer Sitzung.",
-      "whoStarts": "Wer ihn starten kann",
       "modeDefault": "Workspace-Standard",
-      "space": "Space",
+      "space": "Kanal",
       "model": "Model",
       "tools": "Tools",
       "workspace": "Workspace",
@@ -24958,8 +25571,6 @@
       "statusEnabled": "Aktiviert",
       "statusDisabled": "Deaktiviert",
       "inPickers": "In Auswahlen",
-      "pickerShown": "Sichtbar",
-      "pickerHidden": "Ausgeblendet",
       "startedBy": "Gestartet von",
       "inThePicker": "In der Auswahl",
       "source": "Quelle",
@@ -24991,21 +25602,26 @@
       "previewCopied": "Kopiert",
       "previewAccessScoped": "Nur was die Arbeit braucht",
       "previewAccessNone": "Keiner",
-      "editInstructionsConfirmTitle": "Bitte bestätigen",
-      "editInstructionsConfirmBody": "Möchtest du die Anweisungen wirklich bearbeiten? My Kortix startet dafür eine neue Sitzung.",
       "colorHelp": "Die Farbe des Agenten in Auswahllisten. In kortix.yaml gespeichert; die pi-Laufzeit nutzt sie noch nicht.",
       "providerOptions": "Provider-Optionen",
       "providerOptionsHelp": "Zusätzliche Einstellungen für den Modell-Provider als JSON. In kortix.yaml gespeichert; die pi-Laufzeit wendet sie noch nicht an.",
       "providerOptionsInvalid": "Kein gültiges JSON. Der gespeicherte Wert bleibt, bis es gültig ist.",
-      "networkEgress": "Netzwerkzugriff nach außen",
-      "networkEgressDeclared": "Alles verweigern, in kortix.yaml deklariert. Noch nicht durchgesetzt: Sitzungen erreichen das Netzwerk weiterhin.",
-      "networkEgressNone": "Nicht deklariert",
+      "network": "Netzwerk",
+      "networkOpen": "Offenes Internet.",
+      "networkOnly": "Nur {hosts}. Kortix bleibt erreichbar.",
+      "networkNone": "Kein Internet. Kortix bleibt erreichbar.",
+      "networkExcept": "Das Internet außer {ranges}.",
+      "networkHelp": "Festgelegt in kortix.yaml unter environments.{name}.network. Außerhalb der Sandbox durchgesetzt.",
+      "environmentStale": "Nicht in kortix.yaml deklariert: eine im Dashboard erstellte Vorlage oder eine entfernte Umgebung.",
+      "environmentKortixImage": "Kortix-Image",
+      "environmentKortixImageHelp": "Offenes Internet, keine Repos und kein Setup.",
+      "environmentOwnImage": "Eigenes Image",
       "requiredConnectors": "Erforderliche Konnektoren",
       "requiredConnectorsHelp": "In kortix.yaml aufgeführt (connectors_required). Nicht durchgesetzt: Sitzungen starten auch ohne sie.",
       "models": "Modelle",
       "tabCapabilities": "Fähigkeiten",
       "summaryExcept": "{all} except {list}",
-      "spaceHelp": "Der Bereich dieses Agenten: ein Bezeichner wie engineering oder sales. Leer: workspaceweit.",
+      "spaceHelp": "Der Kanal dieses Agenten: ein Bezeichner wie engineering oder sales. Leer: workspaceweit.",
       "spacePlaceholder": "z. B. engineering"
     },
     "myKortix": {
@@ -25031,8 +25647,8 @@
           "help": "Startet eine Koordinator-Sitzung für das Ziel, die es verfolgt, bis ein Prüfer es bestätigt, mit einem täglichen Check-in."
         },
         "spaces": {
-          "label": "Spaces bauen",
-          "help": "Fügt die Blöcke eines Space in kortix.yaml über eine Änderungsanfrage hinzu und ordnet sie an."
+          "label": "Kanäle bauen",
+          "help": "Fügt die Blöcke eines Kanals in kortix.yaml über eine Änderungsanfrage hinzu und ordnet sie an."
         }
       },
       "access": {
@@ -25133,6 +25749,32 @@
     "stopNote": "Der Link funktioniert dann nicht mehr."
   },
   "artifacts": {
+    "folderIcon": "Ordnersymbol auswählen",
+    "docCreateFailed": "Dokument konnte nicht erstellt werden. Erneut versuchen.",
+    "newFolder": "Neuer Ordner",
+    "editFolder": "Ordner bearbeiten",
+    "folderName": "Ordnername",
+    "folderCreateIn": "In",
+    "folderSaved": "Ordner gespeichert",
+    "folderCreated": "Ordner erstellt",
+    "folderSaveFailed": "Ordner konnte nicht gespeichert werden. Erneut versuchen.",
+    "saveFolder": "Ordner speichern",
+    "createFolder": "Ordner erstellen",
+    "folderActions": "Aktionen für {name}",
+    "deleteFolder": "Ordner löschen",
+    "deleteFolderTitle": "„{name}“ löschen?",
+    "deleteFolderHint": "Unterordner und Artefakte rücken eine Ebene nach oben. Dateien und Links bleiben verfügbar.",
+    "folderDeleted": "Ordner gelöscht",
+    "folderDeleteFailed": "Ordner konnte nicht gelöscht werden. Erneut versuchen.",
+    "folderNavigation": "Artefaktordner",
+    "folderPathMore": "Ordnerpfad anzeigen",
+    "folderUnavailable": "Ordner nicht verfügbar",
+    "folderLoadFailed": "Ordner konnten nicht geladen werden",
+    "moveToFolder": "In Ordner verschieben",
+    "movedToFolder": "Verschoben nach {name}",
+    "emptyUnfiled": "Keine Artefakte ohne Ordner",
+    "emptyFolder": "Keine Artefakte in diesem Ordner",
+    "folderRoot": "Kein Ordner",
     "title": "Artefakte",
     "type": {
       "doc": "Dokument",
@@ -25272,7 +25914,7 @@
     "embedConvert": "In Link umwandeln",
     "embedCopy": "Link kopieren",
     "embedDelete": "Löschen",
-    "moveTo": "In Bereich verschieben",
+    "moveTo": "In Kanal verschieben",
     "projectWide": "Workspace-Weit",
     "moved": "Artefakt verschoben",
     "moveFailed": "Artefakt konnte nicht verschoben werden",
@@ -25288,6 +25930,8 @@
     "exportWaiting": "Deine Änderungen werden gespeichert, dann exportiert…",
     "exportBlocked": "Export abgebrochen: Deine letzten Änderungen sind nicht gespeichert.",
     "clearFilters": "Filter zurücksetzen",
+    "typeApp": "App",
+    "appsLoadFailed": "Apps konnten nicht geladen werden",
     "linkCopyFailed": "Der Link konnte nicht kopiert werden. Markiere ihn im Feld und kopiere ihn.",
     "shareDropsPeople": "{count, plural, one {Beim Speichern wird die hinzugefügte Person entfernt. Nur Privat behält eine Liste von Personen.} other {Beim Speichern werden die # hinzugefügten Personen entfernt. Nur Privat behält eine Liste von Personen.}}",
     "askAgentHistoryError": "Frühere Chats konnten nicht geladen werden.",
@@ -25364,6 +26008,82 @@
     "removeDeletes": "Entfernt das Konto und löscht {address} in Resend. Mails an diese Adresse kommen danach zurück.",
     "removeKeeps": "Entfernt das Konto aus Kortix. {address} bleibt in deinem Resend-Konto.",
     "removed": "Postfach entfernt"
+  },
+  "phoneNumbers": {
+    "defaultLabel": "Telefon",
+    "addTitle": "Telefonnummer hinzufügen",
+    "addDescription": "Benenne das Konto und wähle, wer es nutzen darf, dann wähle die Nummer.",
+    "labelHint": "Der Name, den Menschen und Agenten für diese Nummer sehen.",
+    "nameFirst": "Benenne zuerst das Konto.",
+    "sourceManaged": "Nummer über Kortix kaufen",
+    "sourceManagedHint": "Kortix kauft sie über sein Carrier-Konto. Workspace-Credits zahlen die Einrichtung, die Miete alle 30 Tage sowie SMS und Anrufe.",
+    "sourceOwn": "Eigenes Telnyx-Konto nutzen",
+    "sourceOwnHint": "Kortix leitet eine Nummer deines Telnyx-Kontos hierher oder kauft dort eine. Telnyx rechnet direkt mit dir ab.",
+    "apiKeyLabel": "Telnyx-API-Schlüssel",
+    "apiKeyPlaceholder": "KEY…",
+    "ownNumberLabel": "Eine Nummer deines Telnyx-Kontos",
+    "ownNumberHint": "Leer lassen, um in deinem Telnyx-Konto eine neue Nummer zu kaufen.",
+    "country": "Land",
+    "typeLabel": "Typ",
+    "typeLocal": "Lokal",
+    "typeTollFree": "Gebührenfrei",
+    "areaCode": "Vorwahl",
+    "areaCodePlaceholder": "z. B. 415",
+    "search": "Suchen",
+    "noMatches": "Keine passenden Nummern. Versuche eine andere Vorwahl.",
+    "pickNumber": "Nummer wählen",
+    "addNumber": "Nummer hinzufügen",
+    "added": "{number} ist bereit.",
+    "homeManaged": "Kortix",
+    "homeOwn": "Dein Telnyx-Konto",
+    "settingsMenu": "Nummer-Einstellungen",
+    "settingsTitle": "Einstellungen von {number}",
+    "settingsDescription": "Was ein Anruf bei der Nummer bewirkt, wer den Agenten erreicht und wen der Agent zuerst kontaktieren darf.",
+    "callsLabel": "Anrufe an diese Nummer",
+    "callsAgent": "Der Agent nimmt ab",
+    "callsStream": "An den eigenen Server des Agenten streamen",
+    "callsSocket": "Dem Agenten eine WebSocket-URL zum Audio des Anrufs geben",
+    "callsForward": "An eine andere Nummer weiterleiten",
+    "callsVoicemail": "Mailbox",
+    "callsReject": "Anruf ablehnen",
+    "forwardTo": "Weiterleiten an",
+    "streamPort": "Server-Port",
+    "streamPortHelp": "Der Ton des Anrufs geht an einen WebSocket-Server, den dein Agent in seiner Sitzung auf diesem Port betreibt (PCM16, 16 kHz).",
+    "greeting": "Mailbox-Ansage",
+    "greetingPlaceholder": "Hallo, Sie haben uns erreicht. Hinterlassen Sie nach dem Ton eine Nachricht.",
+    "voiceSection": "Anrufstimme",
+    "voiceSectionHint": "Wie der Agent klingt, wenn er einen Anruf annimmt oder tätigt. Leere Felder behalten die Standardwerte.",
+    "voiceLanguage": "Sprache",
+    "voiceVoice": "Stimme",
+    "voiceDefault": "Standard",
+    "voiceName": "Name",
+    "voiceNamePlaceholder": "Ava",
+    "voiceGreeting": "Begrüßung",
+    "voiceGreetingPlaceholder": "Danke für Ihren Anruf. Wie kann ich helfen?",
+    "voiceGreetingHint": "Wird direkt gesagt, nachdem der Agent sagt, dass er ein KI-Sprachassistent ist.",
+    "voiceStyle": "Stil",
+    "voiceStylePlaceholder": "Freundlich und knapp. Fragen Sie zuerst nach dem Namen.",
+    "outboundLabel": "Erstkontakt",
+    "outboundReplies": "Nur Antworten: Der Agent schreibt und ruft nur Menschen an, die diese Nummer zuerst kontaktiert haben",
+    "outboundAny": "Jede Nummer: Der Agent darf jeden zuerst anschreiben und anrufen",
+    "restrictedLabel": "Nur diese Nummern erreichen den Agenten",
+    "restrictedHint": "Eine Nummer pro Zeile, z. B. +14155550123.",
+    "saved": "Gespeichert.",
+    "invalidNumber": "{value} ist keine Telefonnummer. Nutze das Format +14155550123.",
+    "invalidPort": "{value} ist kein Port von 1024 bis 65535.",
+    "removeReleases": "{number} geht an den Carrier zurück und kann nicht wiederhergestellt werden.",
+    "removeKeeps": "{number} bleibt in deinem Telnyx-Konto. Kortix leitet sie nicht mehr weiter.",
+    "removed": "Die Nummer ist entfernt.",
+    "heroCount": "{count, plural, one {# Telefonnummer} other {# Telefonnummern}}",
+    "heroManage": "Nummern verwalten",
+    "heroAdd": "Telefonnummer hinzufügen",
+    "heroAddAnother": "Weitere Nummer hinzufügen",
+    "heroStatus": "Aktiv",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "priceLine": "{monthly} pro Monat, {setup} Einrichtung",
+    "priceMonthly": "{monthly} pro Monat",
+    "autoPick": "Oder ohne Suche hinzufügen: Kortix kauft die günstigste verfügbare Nummer, in der Vorwahl, falls angegeben."
   },
   "connectorPolicySets": {
     "rulesFor": "Regeln für",
@@ -25610,41 +26330,41 @@
       }
     },
     "create": {
-      "title": "Space erstellen",
+      "title": "Kanal erstellen",
       "description": "Ein Space ordnet einen Arbeitsbereich, etwa Marketing, Recruiting oder Ops. Personen und Agenten arbeiten in seinen Threads.",
       "nameLabel": "Name",
       "namePlaceholder": "Marketing",
-      "slugPlaceholder": "space-name",
+      "slugPlaceholder": "kanal-name",
       "descriptionLabel": "Beschreibung (optional)",
-      "descriptionPlaceholder": "Wofür dieser Space da ist",
-      "submit": "Space erstellen",
-      "created": "Space erstellt",
+      "descriptionPlaceholder": "Wofür dieser Kanal da ist",
+      "submit": "Kanal erstellen",
+      "created": "Kanal erstellt",
       "nameRequired": "Gib einen Namen ein.",
       "invalidName": "Der Name braucht mindestens einen Buchstaben oder eine Ziffer.",
       "slugTaken": "<link>#{slug}</link> gibt es schon.",
-      "failed": "Der Space konnte nicht erstellt werden. Versuche es erneut.",
-      "renameTitle": "Space umbenennen",
-      "renameDescription": "Der Link zum Space ändert sich mit seinem Namen.",
+      "failed": "Der Kanal konnte nicht erstellt werden. Versuche es erneut.",
+      "renameTitle": "Kanal umbenennen",
+      "renameDescription": "Der Link zum Kanal ändert sich mit seinem Namen.",
       "save": "Speichern",
-      "renamed": "Space umbenannt",
-      "renameFailed": "Der Space konnte nicht umbenannt werden. Versuche es erneut.",
-      "descriptionPrivate": "Nur die Personen, die du hinzufügst, können den Space sehen und nutzen.",
+      "renamed": "Kanal umbenannt",
+      "renameFailed": "Der Kanal konnte nicht umbenannt werden. Versuche es erneut.",
+      "descriptionPrivate": "Nur die Personen, die du hinzufügst, können den Kanal sehen und nutzen.",
       "privateLabel": "Privat",
       "privateHint": "Nur eingeladene Mitglieder können ihn sehen.",
-      "privateUnavailable": "Private Spaces sind in diesem Workspace noch nicht verfügbar.",
-      "privateLimits": "Privat verbirgt den Space vor anderen. Codeänderungen (Git-Branches) und die eigenen Tools der Agents sind nicht privat.",
+      "privateUnavailable": "Private Kanäle sind in diesem Workspace noch nicht verfügbar.",
+      "privateLimits": "Privat verbirgt den Kanal vor anderen. Codeänderungen (Git-Branches) und die eigenen Tools der Agents sind nicht privat.",
       "name": "Name",
-      "taken": "Ein Bereich #{slug} existiert bereits.",
+      "taken": "Ein Kanal #{slug} existiert bereits.",
       "about": "Beschreibung",
-      "aboutPlaceholder": "Wofür dieser Bereich gedacht ist",
+      "aboutPlaceholder": "Wofür dieser Kanal gedacht ist",
       "template": "Anfangstabs",
-      "error": "Bereich konnte nicht erstellt werden"
+      "error": "Kanal konnte nicht erstellt werden"
     },
     "view": {
       "welcomeTitle": "Willkommen in #{name}",
       "welcomeEmpty": "Ein Space ordnet einen Arbeitsbereich. Personen und Agenten arbeiten hier in Threads: jede Nachricht startet einen.",
       "welcomeStart": "Hier beginnt #{name}.",
-      "dmIntro": "Nur du und {agent} sehen diesen Space.",
+      "dmIntro": "Nur du und {agent} sehen diesen Chat.",
       "today": "Heute",
       "yesterday": "Gestern",
       "openThread": "Thread öffnen",
@@ -25658,24 +26378,24 @@
       "messageAgent": "Nachricht an {agent}",
       "threadsEmptyTitle": "Noch keine Threads",
       "threadsEmpty": "Threads, die du startest, erscheinen hier.",
-      "loadError": "Der Space konnte nicht geladen werden.",
+      "loadError": "Der Kanal konnte nicht geladen werden.",
       "threadsLoadError": "Die Threads konnten nicht geladen werden.",
       "retry": "Erneut versuchen",
-      "notFound": "Diesen Space gibt es nicht.",
-      "notFoundHint": "Der Link ist vielleicht falsch, oder jemand hat den Space umbenannt.",
+      "notFound": "Diesen Kanal gibt es nicht.",
+      "notFoundHint": "Der Link ist vielleicht falsch, oder jemand hat den Kanal umbenannt.",
       "openDefault": "#{name} öffnen",
       "archivedTitle": "#{name} ist archiviert.",
       "archivedHint": "Hole ihn aus dem Archiv, um hier wieder Threads zu lesen und zu starten.",
       "archivedLocked": "Nur sein Ersteller oder ein Workspace-Manager kann ihn wiederherstellen.",
-      "unarchive": "Space wiederherstellen",
-      "unarchived": "Space wiederhergestellt",
-      "unarchiveFailed": "Der Space konnte nicht wiederhergestellt werden. Versuche es erneut.",
+      "unarchive": "Kanal wiederherstellen",
+      "unarchived": "Kanal wiederhergestellt",
+      "unarchiveFailed": "Der Kanal konnte nicht wiederhergestellt werden. Versuche es erneut.",
       "dmFailed": "Die Unterhaltung konnte nicht geöffnet werden.",
-      "archive": "Space archivieren",
+      "archive": "Kanal archivieren",
       "archiveTitle": "#{name} archivieren?",
       "archiveDescription": "Der Space verschwindet für alle Mitglieder aus der Seitenleiste. Seine Threads bleiben, und sein Ersteller oder ein Workspace-Manager kann ihn wiederherstellen.",
-      "archived": "Space archiviert",
-      "archiveFailed": "Der Space konnte nicht archiviert werden. Versuche es erneut.",
+      "archived": "Kanal archiviert",
+      "archiveFailed": "Der Kanal konnte nicht archiviert werden. Versuche es erneut.",
       "threadTitle": "Thread",
       "closeThread": "Thread schließen",
       "sendFailed": "Der Thread konnte nicht gestartet werden. Versuche es erneut.",
@@ -25740,8 +26460,8 @@
         "titlePlaceholder": "Worum es geht",
         "invalidUrl": "Gib einen gültigen Link ein, zum Beispiel example.com.",
         "addFailed": "Der Link konnte nicht hinzugefügt werden. Versuche es erneut.",
-        "limit": "Dieser Space hat bereits 200 angeheftete Links. Löse zuerst einen.",
-        "addLimit": "Dieser Space hat bereits 200 hinzugefügte Links. Entferne zuerst einen.",
+        "limit": "Dieser Kanal hat bereits 200 angeheftete Links. Löse zuerst einen.",
+        "addLimit": "Dieser Kanal hat bereits 200 hinzugefügte Links. Entferne zuerst einen.",
         "added": "Hinzugefügt",
         "remove": "Link entfernen",
         "removeTitle": "Diesen Link entfernen?",
@@ -25761,7 +26481,7 @@
         "all": "Alle",
         "sharedBy": "Geteilt von",
         "earlier": "Früher",
-        "pinHint": "Anheften. Jeder Agent im Space liest angeheftete Links.",
+        "pinHint": "Anheften. Jeder Agent im Kanal liest angeheftete Links.",
         "unpinHint": "Lösen. Agents lesen ihn dann nicht mehr.",
         "copyLink": "Link kopieren",
         "linkCopied": "Link kopiert",
@@ -25817,9 +26537,9 @@
         "rememberHint": "Notizen, die jeder Agent liest"
       },
       "allAgents": "Alle Agenten",
-      "join": "Space beitreten",
+      "join": "Kanal beitreten",
       "joined": "Du bist #{name} beigetreten.",
-      "joinFailed": "Beitritt zum Space fehlgeschlagen. Versuche es erneut.",
+      "joinFailed": "Beitritt zum Kanal fehlgeschlagen. Versuche es erneut.",
       "openFullSession": "Open full session",
       "tabEdit": {
         "kind": {
@@ -25830,10 +26550,10 @@
           "link": "Link"
         },
         "add": "Add tab",
-        "full": "A space holds at most {max} tabs. Remove one first.",
+        "full": "Ein Kanal enthält höchstens {max} Tabs. Entferne zuerst einen.",
         "noArtifacts": "No artifacts yet",
         "noApps": "Keine Apps in diesem Workspace",
-        "spaceFiles": "This space’s files",
+        "spaceFiles": "Die Dateien dieses Kanals",
         "otherFolder": "Another folder…",
         "fileItem": "Datei…",
         "linkItem": "Link…",
@@ -25869,17 +26589,51 @@
           "description": "Er wurde gelöscht oder umbenannt oder ist nicht mit dir geteilt."
         }
       },
-      "spaceDetails": "Details zu {name}"
+      "spaceDetails": "Details zu {name}",
+      "moreActions": "Weitere Aktionen",
+      "copyMessage": "Nachricht kopieren",
+      "copyMarkdown": "Als Markdown kopieren",
+      "deleteMessage": "Nachricht löschen",
+      "messageCopied": "Nachricht kopiert",
+      "memberJoined": "ist beigetreten",
+      "findInThread": "Im Thread suchen",
+      "findPlaceholder": "Suchen",
+      "findCount": "{index} von {count}",
+      "findNone": "Keine Treffer",
+      "findPrevious": "Vorheriger Treffer",
+      "findNext": "Nächster Treffer",
+      "closeFind": "Suche schließen",
+      "openInNewWindow": "In neuem Fenster öffnen",
+      "copyThreadText": "Thread als Text kopieren",
+      "copyJson": "Als JSON kopieren",
+      "threadCopied": "Kopiert",
+      "jump": {
+        "label": "{day}, zu einem Datum springen",
+        "title": "Springen zu",
+        "today": "Heute",
+        "yesterday": "Gestern",
+        "week": "Vor einer Woche",
+        "month": "Vor einem Monat",
+        "first": "Erste Nachricht",
+        "pick": "Datum wählen…"
+      },
+      "activity": {
+        "joined": "<b>{name}</b> ist beigetreten",
+        "added": "<b>{name}</b> wurde von <b>{actor}</b> hinzugefügt",
+        "addedUnknown": "<b>{name}</b> wurde hinzugefügt",
+        "removed": "<b>{name}</b> wurde von <b>{actor}</b> entfernt",
+        "removedUnknown": "<b>{name}</b> wurde entfernt"
+      }
     },
     "details": {
       "about": "Info",
       "members": "Mitglieder",
-      "name": "Space-Name",
+      "name": "Kanalname",
       "description": "Beschreibung",
       "noDescription": "Beschreibung hinzufügen",
       "created": "Erstellt",
       "editField": "{field} bearbeiten",
-      "archiveTitle": "Diesen Space archivieren",
+      "archiveTitle": "Diesen Kanal archivieren",
       "archiveHint": "Er verschwindet für alle Mitglieder aus der Seitenleiste. Seine Threads bleiben.",
       "archive": "Archivieren",
       "find": "Personen oder Agenten suchen",
@@ -25903,9 +26657,9 @@
       "peopleFailed": "Die Mitglieder konnten nicht geändert werden. Versuche es erneut.",
       "personMenu": "Optionen für {person}",
       "removePerson": "Aus #{name} entfernen",
-      "leave": "Space verlassen",
+      "leave": "Kanal verlassen",
       "left": "Du hast #{name} verlassen.",
-      "leaveTitle": "Diesen Space verlassen",
+      "leaveTitle": "Diesen Kanal verlassen",
       "leaveHint": "Du kannst ihn weiter lesen und jederzeit wieder beitreten.",
       "visibilityPrivate": "Nur seine Mitglieder",
       "privateNote": "Nur Mitglieder können #{name} sehen.",
@@ -25919,7 +26673,7 @@
       "leaveHintPrivate": "Du verlierst den Zugriff auf seine Threads, Dateien und Erinnerungen, auch auf deine eigenen Threads. Ein Mitglied muss dich wieder hinzufügen.",
       "leavePrivateTitle": "#{name} verlassen?",
       "addMembers": "Mitglieder hinzufügen",
-      "privateLimits": "Privat verbirgt den Space vor anderen. Codeänderungen (Git-Branches) und die eigenen Tools der Agents sind nicht privat.",
+      "privateLimits": "Privat verbirgt den Kanal vor anderen. Codeänderungen (Git-Branches) und die eigenen Tools der Agents sind nicht privat.",
       "agentAdded": "{agent} zu #{name} hinzugefügt."
     },
     "folder": {
@@ -25933,18 +26687,18 @@
       }
     },
     "onboarding": {
-      "reenabled": "Sitzungen, die gestartet wurden, während Spaces aus waren, sind hier.",
+      "reenabled": "Sitzungen, die gestartet wurden, während Kanäle aus waren, sind hier.",
       "intro": {
-        "title": "Willkommen bei Spaces",
-        "channels": "Spaces bündeln die Arbeit nach Team.",
+        "title": "Willkommen bei den Kanälen",
+        "channels": "Kanäle bündeln die Arbeit nach Team.",
         "threads": "Jede neue Nachricht startet einen Thread.",
-        "memory": "Agents merken sich, worauf sich jeder Space einigt.",
+        "memory": "Agents merken sich, worauf sich jeder Kanal einigt.",
         "gotIt": "Verstanden",
-        "tabs": "Jeder Space hat seine eigenen Tabs. Füge sie hinzu, benenne sie um und ordne sie neu, oder bitte Kortix darum."
+        "tabs": "Jeder Kanal hat seine eigenen Tabs. Füge sie hinzu, benenne sie um und ordne sie neu, oder bitte Kortix darum."
       },
       "getStarted": {
         "dismiss": "Ausblenden",
-        "channel": "Einen Space für ein Team erstellen",
+        "channel": "Einen Kanal für ein Team erstellen",
         "done": "Erledigt"
       }
     },
@@ -25973,9 +26727,9 @@
       "noMatches": "Nichts passt zu „{query}“."
     },
     "privateNotIn": {
-      "row": "Private Spaces, in denen du nicht Mitglied bist",
-      "title": "Private Spaces, in denen du nicht Mitglied bist",
-      "description": "Du kannst umbenennen, archivieren und Personen hinzufügen. Nur Mitglieder lesen, was in einem Space steht, daher kannst du dich nicht selbst hinzufügen.",
+      "row": "Private Kanäle, in denen du nicht Mitglied bist",
+      "title": "Private Kanäle, in denen du nicht Mitglied bist",
+      "description": "Du kannst umbenennen, archivieren und Personen hinzufügen. Nur Mitglieder lesen, was in einem Kanal steht, daher kannst du dich nicht selbst hinzufügen.",
       "meta": "{count, plural, =0 {Keine Mitglieder} one {# Mitglied} other {# Mitglieder}} · erstellt von {name}",
       "metaNoCreator": "{count, plural, =0 {Keine Mitglieder} one {# Mitglied} other {# Mitglieder}}",
       "archived": "Archiviert",
@@ -25998,13 +26752,13 @@
     "templates": {
       "board": {
         "brief": "Überblick",
-        "text": "Wofür dieser Bereich da ist und wie man helfen kann.",
+        "text": "Wofür dieser Kanal da ist und wie man helfen kann.",
         "label": "Board und Ziele",
         "description": "Ein Board für die Übersicht und die Links, dann Ziele."
       },
       "standard": {
         "label": "Ziele, Apps und Artefakte",
-        "description": "Die dem Bereich zugeordneten Inhalte."
+        "description": "Die dem Kanal zugeordneten Inhalte."
       }
     },
     "tabs": {
@@ -26019,7 +26773,7 @@
     },
     "addTab": "Tab hinzufügen",
     "gone": {
-      "title": "Dieser Bereich existiert nicht mehr",
+      "title": "Dieser Kanal existiert nicht mehr",
       "hint": "Er wurde aus kortix.yaml entfernt oder der Link ist falsch.",
       "back": "Zurück zum Workspace"
     },
@@ -26027,9 +26781,9 @@
     "loadError": "Dieser Tab konnte nicht geladen werden",
     "retry": "Nochmal versuchen",
     "empty": {
-      "goals": "Ziele dieses Bereichs erscheinen hier",
-      "apps": "Apps dieses Bereichs erscheinen hier",
-      "artifacts": "Artefakte dieses Bereichs erscheinen hier",
+      "goals": "Ziele dieses Kanals erscheinen hier",
+      "apps": "Apps dieses Kanals erscheinen hier",
+      "artifacts": "Artefakte dieses Kanals erscheinen hier",
       "folder": "Dieser Ordner ist leer",
       "board": "Blöcke dieses Boards erscheinen hier",
       "boardHint": "Bitte My Kortix, einen Block hinzuzufügen: eine Notiz, eine App, eine Datei oder eine eingebettete Seite."
@@ -26058,7 +26812,7 @@
     },
     "add": {
       "linkTitle": "Link hinzufügen",
-      "linkHint": "Eine Seite, die Personen in diesem Bereich oft öffnen.",
+      "linkHint": "Eine Seite, die Personen in diesem Kanal oft öffnen.",
       "folderTitle": "Ordner hinzufügen",
       "folderHint": "Ein Ordner der Workspace-Dateien, angegeben durch seinen Pfad.",
       "url": "URL",
@@ -26079,25 +26833,25 @@
       "remove": "{name} entfernen"
     },
     "nav": {
-      "title": "Bereiche",
-      "new": "Neuer Bereich",
+      "title": "Kanäle",
+      "new": "Neuer Kanal",
       "unread": "{count, plural, one {# ungelesene Nachricht} other {# ungelesene Nachrichten}}"
     },
     "leave": "{name} verlassen",
-    "agents": "Agenten in diesem Bereich",
+    "agents": "Agenten in diesem Kanal",
     "openAgent": "{name} öffnen",
     "needsYou": "brauchen dich",
     "newSession": "Neue Sitzung",
     "askMyKortix": "My Kortix fragen",
-    "askPrompt": "Ich möchte den Bereich {name} (`spaces.{slug}` in kortix.yaml) ändern: seine Tabs, seine Kopfzeile oder seine Agenten. Frage mich, was ich ändern möchte.",
+    "askPrompt": "Ich möchte den Kanal {name} (`spaces.{slug}` in kortix.yaml) ändern: seine Tabs, seine Kopfzeile oder seine Agenten. Frage mich, was ich ändern möchte.",
     "intro": {
       "title": "Hier beginnt #{name}",
-      "body": "Der Ort für alle, die in diesem Bereich arbeiten.",
+      "body": "Der Ort für alle, die in diesem Kanal arbeiten.",
       "agents": "{count, plural, one {{names} veröffentlicht hier Neuigkeiten.} other {{names} veröffentlichen hier Neuigkeiten.}}",
-      "noAgents": "Agenten, die du diesem Bereich hinzufügst, veröffentlichen hier ihre Neuigkeiten.",
+      "noAgents": "Agenten, die du diesem Kanal hinzufügst, veröffentlichen hier ihre Neuigkeiten.",
       "addTab": "Füge mit + einen Tab hinzu, um hier Ziele, Apps, Dateien oder ein Board anzuheften."
     },
-    "filter": "Nach Bereich filtern",
+    "filter": "Nach Kanal filtern",
     "all": "Alle",
     "projectWide": "Workspace-Weit",
     "panel": {
@@ -26107,7 +26861,7 @@
       "private": "Privat",
       "rename": "Umbenennen und beschreiben",
       "personalDescription": "Dein privater Space mit My Kortix. Nur du siehst ihn.",
-      "privateDescription": "Nur die Personen und Agenten darin sehen diesen Space.",
+      "privateDescription": "Nur die Personen und Agenten darin sehen diesen Kanal.",
       "noDescription": "Noch keine Beschreibung.",
       "agents": "Agenten",
       "addAgent": "Agent hinzufügen",
@@ -26116,20 +26870,18 @@
       "people": "Personen",
       "addPeople": "Personen hinzufügen",
       "you": "Du",
-      "tabs": "Tabs",
-      "addTab": "Tab hinzufügen",
       "routines": "Routinen",
       "addRoutine": "Routine hinzufügen",
-      "routinesPrivate": "Ein privater Space nimmt noch keine Routinen an.",
+      "routinesPrivate": "Ein privater Kanal nimmt noch keine Routinen an.",
       "proactive": "Proaktiv",
-      "proactiveWatch": "Diesen Space beobachten",
+      "proactiveWatch": "Diesen Kanal beobachten",
       "proactiveWatchHint": "Ein Agent liest, was hier passiert, und schreibt nur, wenn es wichtig ist.",
       "proactiveBrief": "Tägliches Briefing",
       "proactiveBriefHint": "Eine kurze Zusammenfassung um 9:00 an Tagen mit Neuigkeiten.",
       "proactiveFailed": "Die Einstellung wurde nicht gespeichert. Versuchen Sie es erneut.",
       "allSettings": "Alle Einstellungen",
-      "askHint": "Du kannst auch im Chat fragen: „füge hier einen Agenten hinzu“, „heft das Launch-Dokument als Tab an“.",
-      "noAgentsToAdd": "Jeder Agent des Workspace ist schon in diesem Space."
+      "noAgentsToAdd": "Jeder Agent des Workspace ist schon in diesem Kanal.",
+      "members": "Mitglieder"
     },
     "profile": {
       "viewProfile": "Profil von {name} anzeigen",
@@ -26138,7 +26890,7 @@
       "openProfile": "Profil öffnen",
       "you": "(du)",
       "message": "Nachricht",
-      "messageFailed": "Privater Space konnte nicht geöffnet werden. Versuch es noch einmal.",
+      "messageFailed": "Privater Kanal konnte nicht geöffnet werden. Versuch es noch einmal.",
       "dmSpaceName": "{a} und {b}",
       "heading": "Profil",
       "close": "Profil schließen",
@@ -26150,14 +26902,21 @@
       "projectDefault": "Workspace-Standard",
       "projectDefaultYes": "Beantwortet neue Threads ohne festgelegten Agenten",
       "email": "E-Mail",
-      "sharedSpaces": "Gemeinsame Spaces",
-      "yourSpaces": "Deine Spaces",
+      "sharedSpaces": "Gemeinsame Kanäle",
+      "yourSpaces": "Deine Kanäle",
       "addTo": "Zu {space} hinzufügen",
       "addedTo": "{agent} zu {space} hinzugefügt",
       "addFailed": "Agent konnte nicht hinzugefügt werden. Versuch es noch einmal.",
-      "spacesIn": "In diesen Spaces",
-      "spacesInNone": "Noch in keinem Space",
-      "default": "Standard"
+      "spacesIn": "In diesen Kanälen",
+      "spacesInNone": "Noch in keinem Kanal",
+      "default": "Standard",
+      "paused": "Pausiert",
+      "off": "Aus",
+      "copyLink": "Link kopieren",
+      "linkCopied": "Link kopiert",
+      "roleOwner": "Workspace-Inhaber",
+      "roleAdmin": "Workspace-Admin",
+      "roleMember": "Workspace-Mitglied"
     },
     "mentions": {
       "people": "Personen",
@@ -26168,8 +26927,65 @@
       "askAdd": "{agent} zu {space} hinzufügen?",
       "askAddConfirm": "Hinzufügen",
       "askNotNow": "Nicht jetzt",
-      "askAdmin": "{agent} ist nicht in {space}. Bitte einen Space-Admin, ihn hinzuzufügen.",
+      "askAdmin": "{agent} ist nicht in {space}. Bitte einen Kanal-Admin, ihn hinzuzufügen.",
       "dismiss": "Schließen"
+    },
+    "agentChat": {
+      "pausedBar": "{name} ist pausiert. Zeitpläne und Ereignisse starten den Agenten erst wieder, wenn du ihn fortsetzt.",
+      "resume": "Fortsetzen",
+      "resumeFailed": "{name} konnte nicht fortgesetzt werden.",
+      "settings": {
+        "settingsButton": "Agent-Einstellungen",
+        "status": "Status",
+        "active": "Aktiv",
+        "paused": "Pausiert",
+        "off": "Aus",
+        "pauseFailed": "Der Status des Agenten konnte nicht geändert werden.",
+        "description": "Beschreibung",
+        "save": "Speichern",
+        "saveFailed": "Die Beschreibung konnte nicht gespeichert werden.",
+        "model": "Modell",
+        "allSettings": "Alle Agent-Einstellungen",
+        "general": "Allgemein",
+        "appsTab": "Apps",
+        "routines": "Routinen",
+        "workspaceDefault": "Workspace-Standard",
+        "modelDefault": "Workspace-Standard",
+        "modelDefaultNamed": "Workspace-Standard ({model})",
+        "cancel": "Abbrechen",
+        "searchApps": "Apps suchen",
+        "noApps": "Dieser Workspace hat noch keine Connectors.",
+        "noAppsMatch": "Keine App passt zu „{query}“.",
+        "appsUnavailable": "Die Apps dieses Agenten stellst du auf seiner Agentenseite ein.",
+        "appsFailed": "Die Apps des Agenten konnten nicht geändert werden.",
+        "role": "Rolle"
+      }
+    },
+    "reactions": {
+      "add": "Reaktion hinzufügen",
+      "more": "Mehr",
+      "reactWith": "Mit {emoji} reagieren",
+      "toggle": "Reaktion {emoji}, {count}",
+      "reactedBy": "{names} hat mit {emoji} reagiert",
+      "you": "Du",
+      "member": "Ein Mitglied",
+      "reactFailed": "Die Reaktion wurde nicht gespeichert",
+      "answerGroup": "Antwort: {header}",
+      "answering": "Antwort {option} wird gesendet",
+      "voting": "Stimme für {option}",
+      "undo": "Rückgängig",
+      "votes": "{votes}/{quorum}",
+      "voted": "Stimme gezählt: {votes} von {quorum}",
+      "voteCounted": "Stimme gezählt",
+      "alreadyAnswered": "Jemand hat zuerst geantwortet",
+      "notAllowed": "Nur die Person, die diesen Thread gestartet hat, oder ein Workspace-Manager kann antworten",
+      "answerFailed": "Die Antwort wurde nicht gesendet. Antworte im Thread.",
+      "answeredBy": "{name} hat {option} geantwortet",
+      "feedbackLabel": "Reaktionen",
+      "feedbackValue": "{up} positiv · {down} negativ, letzte {days} Tage",
+      "answerWith": "Mit {answer} antworten",
+      "yes": "Ja",
+      "no": "Nein"
     }
   },
   "imageGen": {
@@ -26189,7 +27005,8 @@
   },
   "appsModal": {
     "title": "Apps und Erweiterungen",
-    "subtitle": "Nutze Kortix in deinem Browser, auf deinem Computer und in deinen Tools.",
+    "subtitle": "Nutze Kortix in deinem Browser, auf deinem Computer, auf deinem Handy und in deinen Tools.",
+    "allDownloads": "Alle Downloads",
     "mock": {
       "group": "Kortix · Meine Bestellung zurückgeben",
       "button": "Rückgabe starten",
@@ -26209,7 +27026,7 @@
       "summary": "{count, plural, one {# Browser} other {# Browser}} · {online} online"
     },
     "computer": {
-      "title": "Dein Computer",
+      "title": "Deine Geräte",
       "thisComputer": "Dieser Computer",
       "thisComputerDescription": "Sitzungen nutzen deine Dateien und dein Terminal.",
       "connected": "Verbunden",
@@ -26219,6 +27036,9 @@
       "desktopDescription": "Kortix als App auf deinem Computer.",
       "desktopRunning": "Du nutzt sie gerade.",
       "download": "Herunterladen",
+      "phone": "Handy-App",
+      "phoneDescription": "Kortix auf iPhone, iPad und Android.",
+      "getPhoneApp": "App holen",
       "manageLabel": "Diesen Computer verwalten",
       "connectLabel": "Diesen Computer verbinden"
     },
@@ -26274,6 +27094,25 @@
     "openChat": "Chat öffnen",
     "turnNote": "In einem Sprachanruf gesagt und von der Stimme beantwortet.",
     "close": "Schließen"
+  },
+  "dictation": {
+    "start": "Nachricht diktieren",
+    "price": "{credits, plural, one {# Credit} other {# Credits}} pro Minute",
+    "recording": "Diktat",
+    "discard": "Aufnahme verwerfen",
+    "finish": "Wörter einfügen",
+    "transcribing": "Wird transkribiert…",
+    "nothingHeard": "Keine Sprache erkannt. Sprich näher am Mikrofon und versuche es erneut.",
+    "retry": "Erneut versuchen",
+    "failed": "Die Aufnahme konnte nicht transkribiert werden. Versuche es erneut.",
+    "busy": "Die Aufnahme kann gerade nicht transkribiert werden. Versuche es gleich noch einmal.",
+    "unavailable": "Diktat ist auf diesem Server nicht verfügbar.",
+    "limitReached": "Aufnahme nach {minutes} Minuten beendet",
+    "micDenied": "Das Mikrofon kann nicht verwendet werden. Erlaube es für diese Seite in den Browser-Einstellungen.",
+    "micDeniedDesktop": "Das Mikrofon kann nicht verwendet werden. Erlaube Kortix in den Datenschutzeinstellungen deines Systems.",
+    "micMissing": "Kein Mikrofon gefunden. Schließe eines an und versuche es erneut.",
+    "micBusy": "Das Mikrofon kann nicht verwendet werden. Eine andere App nutzt es.",
+    "micUnsupported": "Das Mikrofon kann in diesem Browser nicht verwendet werden."
   },
   "agentMounts": {
     "lead": "Ordner aus Dateien, die Sitzungen dieses Agenten einbinden. Änderungen gelten sofort für jede neue Sitzung.",
@@ -26591,7 +27430,13 @@
     "title": "Claude-Abo verwenden",
     "description": "Claude-Modelle laufen über Claude Code mit deinem eigenen Claude-Pro- oder -Max-Plan. Nur deine Sitzungen nutzen deinen Plan.",
     "starting": "Claude wird geöffnet…",
-    "approveDescription": "Melde dich mit dem Claude-Konto an, das deinen Plan hat, bestätige die Anfrage und kopiere den Code, den Claude dir zeigt.",
+    "stepApproveTitle": "Auf claude.com bestätigen",
+    "stepApproveDescription": "Melde dich mit dem Claude-Konto an, das deinen Pro- oder Max-Plan hat, und wähle dann „Authorize“.",
+    "stepCopyTitle": "Den Code von claude.com kopieren",
+    "stepCopyDescription": "claude.com zeigt den Code, nachdem du „Authorize“ gewählt hast.",
+    "stepPasteTitle": "Den Code hier einfügen",
+    "stepPasteDescription": "Claude wird erst verbunden, wenn du den Code einfügst. Der Code gilt 10 Minuten.",
+    "codePlaceholder": "Code einfügen",
     "codeLabel": "Code von claude.com",
     "connect": "Claude verbinden",
     "connecting": "Wird verbunden…",
@@ -26603,6 +27448,18 @@
     "codeError": "Claude konnte mit diesem Code nicht verbunden werden. Melde dich erneut an und füge den neuen Code ein.",
     "connectClaude": "Claude verbinden",
     "reconnectClaude": "Claude erneut verbinden"
+  },
+  "chatgptDeviceCode": {
+    "title": "Erst Gerätecodes in ChatGPT erlauben",
+    "description": "ChatGPT lehnt diesen Code ab, bis die Anmeldung per Gerätecode aktiviert ist. Öffne in ChatGPT Settings → Security and login und aktiviere „Enable device code sign-in for Codex“. Das ist nur einmal nötig.",
+    "openSettings": "ChatGPT-Einstellungen öffnen"
+  },
+  "accountDpa": {
+    "rowLabel": "Auftragsverarbeitungsvertrag (DPA)",
+    "rowDescription": "Optional. Öffnet Documenso. Dort gibst du die Firmendaten ein, und Documenso schickt dir die unterschriebene Kopie per E-Mail.",
+    "sign": "DPA unterschreiben",
+    "emailDescription": "Optional. Schreib an legal@kortix.com für einen unterschriebenen DPA.",
+    "email": "E-Mail schreiben"
   },
   "contextReset": {
     "pill": "Neuer Kontext · voller Verlauf bleibt",
@@ -26698,8 +27555,7 @@
   },
   "sessionModelSwitch": {
     "agentSession": "Agent-Sitzung · {id}",
-    "human": "Mensch",
-    "listLabel": "Modellwechsel"
+    "human": "Mensch"
   },
   "workspaces": {
     "chooser": {
@@ -26981,7 +27837,11 @@
   },
   "gatewayBudgets": {
     "capWorkspace": "Begrenze die Gateway-Ausgaben für diesen Workspace.",
-    "capMember": "Begrenze die Gateway-Ausgaben für {who}."
+    "capMember": "Begrenze die Gateway-Ausgaben für {who}.",
+    "agentCap": "Agent-Limit",
+    "groupCap": "Gruppenlimit",
+    "capAgent": "Begrenze die Gateway-Ausgaben aller Sitzungen des Agenten {who}.",
+    "capGroup": "Begrenze die gemeinsamen Gateway-Ausgaben der Mitglieder der Gruppe {who}."
   },
   "connectSignIn": {
     "openSignIn": "{app}-Anmeldung öffnen",
@@ -27370,6 +28230,10 @@
     "completeDescription": "Wenn du die Einrichtung im Terminal gestartet hast, läuft sie dort von selbst weiter.",
     "slackName": "Slack",
     "sectionOpen": "Braucht dich",
+    "sectionOptional": "Optionale Verbindungen",
+    "skip": "Überspringen",
+    "skipNamed": "{name} überspringen",
+    "showSkipped": "Übersprungene Verbindungen anzeigen",
     "doneSummary": "{count} bereits eingerichtet",
     "done": "Erledigt",
     "connect": "{name} verbinden",
@@ -27491,7 +28355,50 @@
     "sortCreated": "Erstellungsdatum",
     "yourSpaces": "Deine Spaces",
     "sharedWithYou": "Mit dir geteilt",
-    "sharedShort": "Geteilt"
+    "sharedShort": "Geteilt",
+    "settings": {
+      "title": "Space-Einstellungen",
+      "open": "Space-Einstellungen",
+      "navGeneral": "Allgemein",
+      "navMembers": "Mitglieder",
+      "navFiles": "Dateien",
+      "navMemory": "Gedächtnis",
+      "membersDescription": "Personen, die diesen Space und jede Sitzung darin sehen.",
+      "memoryDescription": "Jede Sitzung in diesem Space liest diese Seiten. Agenten speichern hier, was die nächste Sitzung braucht.",
+      "nameLabel": "Name",
+      "nameRequired": "Ein Name ist erforderlich",
+      "descriptionLabel": "Beschreibung",
+      "descriptionHint": "Wofür der Space da ist. Es steht auf der Space-Seite, und jede Sitzung liest es.",
+      "instructionsLabel": "Anweisungen",
+      "instructionsHint": "Erkläre, wie Agenten in diesem Space arbeiten sollen. Jede Sitzung darin befolgt sie.",
+      "instructionsPlaceholder": "Antworte auf Deutsch. Speichere Entwürfe in /drives/space/drafts. Frag nach, bevor du einem Kunden schreibst.",
+      "characters": "{count} / {max}",
+      "clear": "Zurücksetzen",
+      "save": "Speichern",
+      "saved": "Einstellungen gespeichert",
+      "deleteLabel": "Space löschen",
+      "deleteAction": "Löschen…",
+      "discardTitle": "Ungespeicherte Änderungen verwerfen?",
+      "discardDescription": "Deine Änderungen an den Einstellungen dieses Space sind nicht gespeichert.",
+      "discard": "Verwerfen",
+      "instructionsReadOnly": "Nur die Person, die den Space erstellt hat, oder ein Workspace-Admin kann seine Anweisungen ändern.",
+      "instructionsEmpty": "Keine Anweisungen",
+      "memoryLabel": "Etwas, das jede Sitzung hier wissen soll",
+      "memoryPlaceholder": "Eine Entscheidung, eine Vorliebe oder ein Fakt, den jede Sitzung hier kennen soll…",
+      "memoryEmpty": "Noch keine Seiten. Agenten legen sie bei der Arbeit an.",
+      "unsaved": "Ungespeicherte Änderungen",
+      "deleteHint": "Seine Sitzungen bleiben erhalten und verlassen den Space.",
+      "descriptionPlaceholder": "Wofür dieser Space da ist",
+      "memoryAuto": "Automatisch aktualisieren",
+      "memoryUpdatedAgo": "Aktualisiert {time}",
+      "memoryNeverUpdated": "Noch nicht aktualisiert",
+      "memoryUpdateNow": "Jetzt aktualisieren",
+      "memoryUpdateHint": "Speichert, was neue Sitzungen in diesem Space entschieden und gelernt haben",
+      "memoryUpdated": "{count, plural, one {Gedächtnis aktualisiert: # Seite} other {Gedächtnis aktualisiert: # Seiten}}",
+      "memoryUpToDate": "Das Gedächtnis ist aktuell",
+      "memoryUpdateFailed": "Gedächtnis konnte nicht aktualisiert werden",
+      "memoryAutoFailed": "Automatische Aktualisierung konnte nicht geändert werden"
+    }
   },
   "sessionShare": {
     "addPlaceholder": "Personen oder Gruppen nach Name oder E-Mail hinzufügen…",
@@ -27512,6 +28419,612 @@
   },
   "appsList": {
     "search": "Apps suchen",
-    "noMatch": "Keine App gefunden"
+    "noMatch": "Keine App gefunden",
+    "create": "App erstellen",
+    "viewLabel": "Ansicht",
+    "viewGrid": "Raster",
+    "viewList": "Liste",
+    "columnName": "Name",
+    "columnStatus": "Status",
+    "columnUpdated": "Aktualisiert",
+    "tabsLabel": "Arten",
+    "tabs": {
+      "all": "Alle",
+      "app": "Apps",
+      "slides": "Folien",
+      "sheet": "Tabellen",
+      "doc": "Dokumente",
+      "pdf": "PDFs",
+      "page": "Seiten"
+    },
+    "kind": {
+      "app": "App",
+      "slides": "Folien",
+      "sheet": "Tabelle",
+      "doc": "Dokument",
+      "pdf": "PDF",
+      "page": "Seite"
+    },
+    "columnKind": "Art"
+  },
+  "helpMenu": {
+    "trigger": "Hilfe",
+    "shortcuts": "Tastenkürzel",
+    "status": "Status",
+    "community": "Discord-Community",
+    "whatsNew": "Neuigkeiten",
+    "fullChangelog": "Vollständiges Changelog"
+  },
+  "questionPrompt": {
+    "submitFailed": "Antworten konnten nicht gesendet werden. Sie bleiben hier gespeichert. Versuche es erneut.",
+    "submitted": "Antworten gesendet",
+    "submitting": "Antworten werden gesendet…",
+    "review": "Antworten prüfen",
+    "position": "{current} von {total}",
+    "minimize": "Frage minimieren",
+    "expand": "Frage anzeigen",
+    "removeCustom": "Eigene Antwort entfernen: {answer}",
+    "customAnswer": "Eigene Antwort",
+    "customPlaceholder": "Antwort eingeben",
+    "clarifyPlaceholder": "Eine Frage? Um Klärung bitten",
+    "submitAnswer": "Antwort senden",
+    "addAnswer": "Antwort hinzufügen",
+    "nextQuestion": "Nächste Frage",
+    "submitAnswers": "Antworten senden",
+    "askClarification": "Nachfragen",
+    "clarificationFailed": "Nachfrage konnte nicht gesendet werden. Versuche es erneut.",
+    "discussionLabel": "Die Frage besprechen, ohne sie zu beantworten",
+    "sendClarification": "Nachfrage senden"
+  },
+  "appCreate": {
+    "title": "App erstellen",
+    "description": "Beschreibe sie, und ein Agent baut sie und stellt sie unter deinen Apps bereit. Er kann auch Folien, Tabellen und Dokumente erstellen.",
+    "placeholder": "Eine Seite, auf der sich das Team jeden Morgen eincheckt",
+    "templatesHeading": "Mit einer Vorlage beginnen",
+    "kindsLabel": "Vorlagenarten",
+    "kinds": {
+      "app": "Apps",
+      "slides": "Folien",
+      "sheet": "Tabellen",
+      "doc": "Dokumente"
+    },
+    "artifactsNote": "Der Agent veröffentlicht es unter <link>Artefakte</link>.",
+    "templates": {
+      "attendance": {
+        "title": "Anwesenheit",
+        "description": "Tägliches Einchecken für ein Team oder eine Klasse, mit Wochenübersicht",
+        "prompt": "Baue eine Kortix App für die Anwesenheit und stelle sie bereit. Jede Person checkt einmal am Tag mit einem Tippen ein. Zeige die heutige Liste, wer da ist und wer fehlt, und eine Wochenübersicht pro Person. Alle im Workspace können sie öffnen."
+      },
+      "requestForm": {
+        "title": "Anfrageformular",
+        "description": "Ein Formular für Anfragen und eine Liste, um sie zu prüfen und abzuschließen",
+        "prompt": "Baue eine Kortix App mit einem Anfrageformular und stelle sie bereit. Personen senden einen Titel, Details und eine Priorität. Prüfende sehen alle Anfragen in einer Liste, filtern nach Status und setzen jede auf offen, in Arbeit oder erledigt."
+      },
+      "metricsDashboard": {
+        "title": "Kennzahlen-Dashboard",
+        "description": "Diagramme deiner Zahlen aus einem verbundenen Tool oder einer CSV",
+        "prompt": "Baue eine Kortix App, die unsere wichtigsten Kennzahlen als Diagramme zeigt, und stelle sie bereit. Hole die Zahlen aus einem verbundenen Tool oder einer CSV in Files. Zeige den Verlauf der letzten 90 Tage und die Veränderung zum Vorzeitraum."
+      },
+      "projectBoard": {
+        "title": "Projektboard",
+        "description": "Aufgaben in Spalten nach Status, mit Verantwortlichen und Fälligkeiten",
+        "prompt": "Baue eine Kortix App mit einem Projektboard und stelle sie bereit. Aufgaben stehen in Spalten nach Status: Offen, In Arbeit, Erledigt. Jede Aufgabe hat eine verantwortliche Person und ein Fälligkeitsdatum, und Aufgaben lassen sich in eine andere Spalte ziehen."
+      },
+      "customerLookup": {
+        "title": "Kundensuche",
+        "description": "Ein Konto suchen und Tarif, Nutzung und offene Tickets sehen",
+        "prompt": "Baue eine Kortix App, um Kunden nachzuschlagen, und stelle sie bereit. Suche nach Name oder E-Mail und zeige dann Tarif, aktuelle Nutzung und offene Support-Tickets des Kontos aus unseren verbundenen Tools."
+      },
+      "teamDirectory": {
+        "title": "Teamverzeichnis",
+        "description": "Alle im Team mit Rolle, Team und Kontakt",
+        "prompt": "Baue eine Kortix App mit einem Teamverzeichnis und stelle sie bereit. Zeige Name, Rolle, Team und Kontaktdaten jeder Person, mit Suche und einem Filter nach Team."
+      },
+      "pitchDeck": {
+        "title": "Pitch-Deck",
+        "description": "Problem, Produkt, Traktion und das Ziel der Runde in zehn Folien",
+        "prompt": "Erstelle ein Foliendeck, das unser Unternehmen in zehn Folien vorstellt: das Problem, unser Produkt, wie es funktioniert, Traktion, der Markt, das Team und was wir brauchen. Nutze echte Fakten aus Files, wo es sie gibt. Veröffentliche es als Artefakt."
+      },
+      "quarterlyReview": {
+        "title": "Quartalsbericht",
+        "description": "Ergebnisse gegenüber den Zielen, mit Diagrammen und dem Plan fürs nächste Quartal",
+        "prompt": "Erstelle ein Foliendeck für unseren Quartalsbericht: Ergebnisse je Ziel mit einem Diagramm, was gut lief, was nicht, und der Plan für das nächste Quartal. Nutze echte Zahlen aus Files oder unseren verbundenen Tools. Veröffentliche es als Artefakt."
+      },
+      "productLaunch": {
+        "title": "Produktlaunch",
+        "description": "Was erscheint, für wen es ist und wie wir es ankündigen",
+        "prompt": "Erstelle ein Foliendeck für einen Produktlaunch: was erscheint, für wen es ist, welches Problem es löst, ein Demo-Ablauf, Preise und der Ankündigungsplan. Veröffentliche es als Artefakt."
+      },
+      "budget": {
+        "title": "Budget",
+        "description": "Geplante und tatsächliche Ausgaben nach Kategorie, mit Summen",
+        "prompt": "Erstelle eine Tabelle für unser Budget: eine Zeile pro Kategorie mit geplanten und tatsächlichen Ausgaben und der Differenz, Monatsspalten und eine Summenzeile. Veröffentliche sie als Artefakt."
+      },
+      "salesPipeline": {
+        "title": "Vertriebspipeline",
+        "description": "Deals nach Phase mit Wert, Verantwortlichen und nächstem Schritt",
+        "prompt": "Erstelle eine Tabelle für unsere Vertriebspipeline: eine Zeile pro Deal mit Firma, Phase, Wert, verantwortlicher Person, nächstem Schritt und Abschlussdatum, sortiert nach Phase. Nutze Deals aus unserem verbundenen CRM, falls es eines gibt. Veröffentliche sie als Artefakt."
+      },
+      "contentCalendar": {
+        "title": "Redaktionsplan",
+        "description": "Beiträge nach Datum, Kanal und Verantwortlichen für den Monat",
+        "prompt": "Erstelle eine Tabelle für den Redaktionsplan des nächsten Monats: eine Zeile pro Beitrag mit Datum, Kanal, Thema, verantwortlicher Person und Status. Veröffentliche sie als Artefakt."
+      },
+      "projectBrief": {
+        "title": "Projektsteckbrief",
+        "description": "Ziel, Umfang, Verantwortliche und Meilensteine auf einer Seite",
+        "prompt": "Schreibe einen Projektsteckbrief als Dokument: das Ziel, warum es wichtig ist, was dazugehört und was nicht, die Verantwortlichen, Meilensteine mit Daten und offene Fragen. Veröffentliche ihn als Artefakt."
+      },
+      "weeklyUpdate": {
+        "title": "Wochenupdate",
+        "description": "Was erschienen ist, was als Nächstes kommt und was blockiert ist",
+        "prompt": "Schreibe unser Wochenupdate als Dokument: was diese Woche erschienen ist, was als Nächstes kommt, was blockiert ist und wer es lösen kann. Nutze die Aktivität dieser Woche aus unseren verbundenen Tools. Veröffentliche es als Artefakt."
+      },
+      "productSpec": {
+        "title": "Produktspezifikation",
+        "description": "Das Problem, die Lösung, Anforderungen und wie wir den Erfolg messen",
+        "prompt": "Schreibe eine Produktspezifikation als Dokument: das Problem, wer es hat, die vorgeschlagene Lösung, Anforderungen, was nicht dazugehört und wie wir den Erfolg messen. Veröffentliche sie als Artefakt."
+      }
+    },
+    "newApp": "Neue App",
+    "noStart": "Du kannst hier keine Apps erstellen",
+    "noStartHint": "Bitte eine Person, die den Workspace verwaltet, dir das Starten von Sitzungen zu erlauben."
+  },
+  "configureComposer": {
+    "title": "Neuer Chat",
+    "description": "Bearbeite die Anfrage und sende sie dann. Erst wenn du auf Senden drückst, wird etwas gesendet oder geändert."
+  },
+  "agentPrimary": {
+    "primaryTitle": "In der Seitenleiste",
+    "primaryHint": "In der Seitenleiste und im Eingabefeld aller. Menschen sprechen mit ihnen.",
+    "primaryTooMany": "{count} Agenten in der Seitenleiste. Sie funktioniert am besten mit höchstens 7.",
+    "otherTitle": "Weitere Agenten",
+    "otherHint": "Nicht in der Seitenleiste. Sie funktionieren gleich: Menschen, Trigger, Kanäle und andere Agenten starten sie. Suche im Eingabefeld, um einen zu starten.",
+    "showInSidebar": "In der Seitenleiste zeigen",
+    "showInSidebarHelp": "Zeigt ihn in der Seitenleiste und im Eingabefeld aller. Menschen, Trigger, Kanäle und andere Agenten können ihn in jedem Fall starten.",
+    "shown": "Angezeigt",
+    "notShown": "Nicht angezeigt"
+  },
+  "workspaceEvents": {
+    "tabTriggers": "Trigger",
+    "tabEvents": "Ereignisse",
+    "viewLabel": "Trigger oder Ereignisse",
+    "stateAll": "Alle",
+    "stateFailed": "Fehlgeschlagen",
+    "statePending": "Ausstehend",
+    "stateIgnored": "Ignoriert",
+    "stateHandled": "Verarbeitet",
+    "stateSkipped": "Übersprungen",
+    "stateFilterLabel": "Nach Status filtern",
+    "typeFilterPlaceholder": "Typ, z. B. lead.*",
+    "typeFilterLabel": "Nach Typ filtern",
+    "subjectFilterPlaceholder": "Betreff",
+    "subjectFilterLabel": "Nach Betreff filtern",
+    "emptyTitle": "Noch keine Ereignisse",
+    "emptyBody": "Jedes Ereignis, das dein Workspace aufzeichnet, erscheint hier.",
+    "noMatchTitle": "Keine passenden Ereignisse",
+    "noMatchBody": "Versuche einen anderen Status, Typ oder Betreff.",
+    "loadError": "Ereignisse konnten nicht geladen werden",
+    "tryAgain": "Erneut versuchen",
+    "loadOlder": "Ältere Ereignisse laden",
+    "runs": "{count, plural, one {# Lauf} other {# Läufe}}",
+    "you": "Du",
+    "member": "Ein Mitglied",
+    "openEvent": "Ereignis öffnen",
+    "detailTitle": "Ereignis",
+    "detailError": "Dieses Ereignis konnte nicht geladen werden",
+    "detailNotFound": "Dieses Ereignis existiert nicht mehr, oder du darfst es nicht lesen.",
+    "close": "Schließen",
+    "factSubject": "Betreff",
+    "factSource": "Quelle",
+    "factActor": "Akteur",
+    "factTime": "Zeit",
+    "factSession": "Sitzung",
+    "factId": "Ereignis-ID",
+    "none": "Keiner",
+    "copyId": "Ereignis-ID kopieren",
+    "copied": "Ereignis-ID kopiert",
+    "copyFailed": "Ereignis-ID konnte nicht kopiert werden",
+    "stateHandledLine": "Ein Trigger hat darauf reagiert.",
+    "statePendingLine": "Ein Trigger-Lauf wartet oder läuft.",
+    "stateFailedLine": "Ein Trigger-Lauf ist fehlgeschlagen, keiner war erfolgreich.",
+    "stateSkippedLine": "Jeder Trigger-Lauf wurde zurückgehalten: ein Filter, eine Pause, ein Laufgrenzwert oder der Schleifenschutz.",
+    "stateIgnoredLine": "Kein Trigger reagiert auf diesen Typ.",
+    "runsTitle": "Trigger-Läufe",
+    "noRuns": "Für dieses Ereignis lief kein Trigger.",
+    "runQueued": "In Warteschlange",
+    "runRunning": "Läuft",
+    "runFired": "Gestartet",
+    "runSkipped": "Übersprungen",
+    "runFailed": "Fehlgeschlagen",
+    "attempts": "{count, plural, one {# Versuch} other {# Versuche}}",
+    "retryRun": "Lauf wiederholen",
+    "retried": "Lauf wiederholt",
+    "retryFailed": "Lauf konnte nicht wiederholt werden",
+    "openSession": "Sitzung öffnen",
+    "sessionsTitle": "Gestartete Sitzungen",
+    "causesTitle": "Ausgelöst durch",
+    "effectsTitle": "Löste aus",
+    "dataTitle": "Daten",
+    "claimTitle": "Anspruch",
+    "claimedByYou": "Du hältst <code>{subject}</code>. Agenten-Trigger warten, bis du ihn freigibst.",
+    "claimedBy": "{who} hält <code>{subject}</code>. Agenten-Trigger warten, bis er freigegeben ist.",
+    "unclaimed": "Niemand hält <code>{subject}</code>. Beanspruche ihn, damit Agenten-Trigger ihn nicht anfassen, während du daran arbeitest.",
+    "claimSubject": "Betreff beanspruchen",
+    "releaseSubject": "Betreff freigeben",
+    "claimed": "Betreff beansprucht",
+    "released": "Betreff freigegeben",
+    "claimFailed": "Betreff konnte nicht beansprucht werden",
+    "releaseFailed": "Betreff konnte nicht freigegeben werden",
+    "startedBy": "Gestartet durch <code>{type}</code>",
+    "startedByEvent": "Durch ein Ereignis gestartet"
+  },
+  "botPage": {
+    "title": "Bots",
+    "description": "Ein Bot arbeitet im Hintergrund und bringt dir das Ergebnis.",
+    "newBot": "Neuer Bot",
+    "emptyTitle": "Noch keine Bots",
+    "emptyDescription": "Bots, die du erstellst, erscheinen hier.",
+    "pickTitle": "Wähle einen Bot",
+    "pickDescription": "Dein privater Chat mit ihm öffnet sich hier.",
+    "loadFailed": "Bots konnten nicht geladen werden",
+    "loadFailedDescription": "Bots arbeiten im Hintergrund weiter.",
+    "botLoadFailed": "Dieser Bot konnte nicht geladen werden",
+    "botLoadFailedDescription": "Der Bot arbeitet im Hintergrund weiter.",
+    "notFoundTitle": "Dieser Bot ist nicht mehr da",
+    "notFoundDescription": "Jemand hat ihn archiviert, oder du kannst ihn nicht nutzen.",
+    "backToBots": "Zurück zu den Bots",
+    "tryAgain": "Erneut versuchen",
+    "archivedGroup": "Archiviert",
+    "needsYouCount": "{count, plural, one {# Eintrag braucht dich} other {# Einträge brauchen dich}}",
+    "status": {
+      "working": "Arbeitet",
+      "waiting": "Wartet auf dich",
+      "archived": "Archiviert"
+    },
+    "create": {
+      "title": "Neuer Bot",
+      "description": "Ein Bot arbeitet im Hintergrund und bringt dir das Ergebnis.",
+      "nameLabel": "Name",
+      "namePlaceholder": "Release Notes",
+      "nameRequired": "Name ist erforderlich",
+      "instructionsLabel": "Anweisungen",
+      "instructionsPlaceholder": "Leer lassen, dann leitet der Bot seine Aufgabe aus seinem Namen ab",
+      "visibilityLabel": "Wer ihn nutzen kann",
+      "visibilityPrivate": "Nur ich",
+      "visibilityWorkspace": "Alle im Workspace",
+      "submit": "Bot erstellen",
+      "cancel": "Abbrechen",
+      "created": "Bot erstellt",
+      "failed": "Der Bot konnte nicht erstellt werden. Versuch es erneut.",
+      "descriptionLabel": "Beschreibung",
+      "descriptionPlaceholder": "Eine Zeile dazu, was er tut",
+      "pickTitle": "Was soll dein Bot tun?",
+      "pickDescription": "Starte mit einer Vorlage oder von Grund auf. Im nächsten Schritt kannst du alles bearbeiten.",
+      "searchPlaceholder": "Vorlagen suchen",
+      "clearSearch": "Suche leeren",
+      "templatesLabel": "Vorlagen",
+      "scratchName": "Von Grund auf starten",
+      "scratchTagline": "Ein Name reicht für den Start",
+      "scratchDescription": "Ein leerer Bot. Gib ihm einen Namen und füge Anweisungen jetzt oder später hinzu.",
+      "previewInstructions": "Anweisungen",
+      "previewScratch": "Keine. Der Bot leitet seine Aufgabe aus seinem Namen ab. Füge Anweisungen jetzt oder jederzeit in seinen Einstellungen hinzu.",
+      "noMatch": "Keine Vorlage passt zu deiner Suche",
+      "continue": "Weiter",
+      "back": "Zurück",
+      "groups": {
+        "engineering": "Engineering",
+        "product": "Produkt und Design",
+        "market": "Vertrieb und Marketing",
+        "operations": "Betrieb"
+      },
+      "showAll": "Alle Vorlagen anzeigen",
+      "customTitle": "Ein eigener Bot"
+    },
+    "chat": {
+      "privateHint": "Privater Chat. Nur du siehst ihn.",
+      "placeholder": "Nachricht an {name}",
+      "openFailed": "Der Chat konnte nicht geöffnet werden",
+      "openFailedDescription": "Der Bot behält seine Arbeit und sein Gedächtnis.",
+      "archivedTitle": "Dieser Bot ist archiviert",
+      "archivedDescription": "Stell ihn in den Einstellungen wieder her, um wieder zu chatten.",
+      "startFailed": "Der Bot konnte nicht starten",
+      "viewWork": "Arbeit ansehen",
+      "newMessages": "Neue Nachrichten",
+      "earlier": "Frühere Nachrichten anzeigen",
+      "today": "Heute {time}",
+      "yesterday": "Gestern {time}",
+      "emptyDescription": "Frag nach allem. Er arbeitet im Hintergrund und bringt dir das Ergebnis.",
+      "examplesLabel": "Beispielnachrichten",
+      "intro": {
+        "hello": "Hallo, ich bin {name}.",
+        "ask": "Woran soll ich zuerst arbeiten?",
+        "putToWork": "Diesen Bot einsetzen",
+        "ownTitle": "Eigene Aufgabe schreiben…",
+        "ownHint": "Schreib im Nachrichtenfeld, was du brauchst"
+      },
+      "examples": {
+        "first": "Was kannst du für mich tun?",
+        "second": "Was braucht heute meine Aufmerksamkeit?",
+        "third": "Fass zusammen, was du diese Woche gemacht hast"
+      },
+      "copy": "Kopieren",
+      "copied": "Kopiert",
+      "moreActions": "Weitere Aktionen",
+      "copyMarkdown": "Als Markdown kopieren",
+      "jumpToLatest": "Zur neuesten",
+      "unread": "Neu",
+      "replyFailed": "Antwort fehlgeschlagen.",
+      "notSent": "Nicht gesendet",
+      "retry": "Erneut senden",
+      "archivedLine": "Dieser Bot ist archiviert.",
+      "noAccessLine": "Du kannst mit diesem Bot nicht mehr chatten.",
+      "unarchive": "Wiederherstellen",
+      "unarchiveFailed": "Bot konnte nicht wiederhergestellt werden",
+      "rememberThis": "Merken",
+      "remembered": "Im Gedächtnis gespeichert",
+      "rememberFailed": "Konnte nicht gespeichert werden",
+      "sendFailed": "Die Nachricht konnte nicht gesendet werden",
+      "reply": "Antworten",
+      "replyingTo": "Antwort an {name}",
+      "replyingToYourself": "Antwort an dich selbst",
+      "cancelReply": "Antwort abbrechen",
+      "earlierFailed": "Frühere Nachrichten konnten nicht geladen werden."
+    },
+    "panel": {
+      "label": "Details zu {name}",
+      "title": "Details",
+      "close": "Schließen",
+      "unsaved": "Ungespeicherte Änderungen",
+      "discard": "Verwerfen",
+      "save": "Speichern",
+      "saveFailed": "Bot konnte nicht gespeichert werden",
+      "editDetails": "Details bearbeiten",
+      "browser": "Browser",
+      "files": "Dateien",
+      "terminal": "Terminal"
+    },
+    "tabs": {
+      "needsYou": "Braucht dich",
+      "work": "Arbeit",
+      "settings": "Einstellungen",
+      "media": "Medien",
+      "apps": "Apps"
+    },
+    "inbox": {
+      "emptyTitle": "Nichts braucht dich",
+      "emptyDescription": "{name} fragt hier, wenn es eine Entscheidung braucht.",
+      "loadFailed": "Anfragen wurden nicht geladen",
+      "kind": {
+        "decision": "Entscheidung",
+        "review": "Prüfung",
+        "permission": "Berechtigung",
+        "report": "Bericht"
+      },
+      "recommended": "Empfohlen: {option}",
+      "openLink": "Link öffnen",
+      "answerLabel": "Deine Antwort",
+      "markRead": "Als gelesen markieren",
+      "answerFailed": "Die Antwort konnte nicht gesendet werden",
+      "markReadFailed": "Konnte nicht als gelesen markiert werden",
+      "resolved": "Erledigt",
+      "resolvedEmpty": "Noch nichts erledigt",
+      "resolvedLoadFailed": "Erledigte Anfragen wurden nicht geladen",
+      "noteLabel": "Notiz",
+      "sendAnswer": "Antwort senden",
+      "addNote": "Notiz hinzufügen",
+      "showMore": "Mehr anzeigen",
+      "showLess": "Weniger anzeigen"
+    },
+    "settings": {
+      "instructionsPlaceholder": "Wie dieser Bot arbeiten soll. Er befolgt das in jedem Chat und Lauf.",
+      "agentDefault": "Workspace-Standard",
+      "memory": "Gedächtnis",
+      "memoryMine": "Nur du",
+      "channels": "Channels",
+      "addChannel": "Zu Channel hinzufügen",
+      "noChannels": "Noch in keinem Channel.",
+      "noChannelsToAdd": "Keine weiteren Channels",
+      "channelsLoadFailed": "Die Channels konnten nicht geladen werden.",
+      "remove": "Entfernen",
+      "removeLabel": "Aus #{channel} entfernen",
+      "channelAdded": "Zu #{channel} hinzugefügt",
+      "channelRemoved": "Aus #{channel} entfernt",
+      "channelAddFailed": "Der Bot konnte nicht zu #{channel} hinzugefügt werden",
+      "channelRemoveFailed": "Der Bot konnte nicht aus #{channel} entfernt werden",
+      "archiveLabel": "Bot archivieren",
+      "archiveButton": "Archivieren…",
+      "archive": "Archivieren",
+      "archiveTitle": "{name} archivieren?",
+      "archiveDescription": "{name} hört auf zu arbeiten und verschwindet aus der Bot-Liste. Wer ihn konfigurieren kann, kann ihn wiederherstellen.",
+      "archived": "Bot archiviert",
+      "archiveFailed": "Der Bot konnte nicht archiviert werden",
+      "unarchiveLabel": "Bot wiederherstellen",
+      "unarchive": "Wiederherstellen",
+      "unarchived": "Bot wiederhergestellt",
+      "unarchiveFailed": "Der Bot konnte nicht wiederhergestellt werden",
+      "instructions": "Anweisungen",
+      "memoryShared": "Geteilt",
+      "memorySharedHint": "Alle, die {name} nutzen, lesen das. Wer ihn verwaltet, kann es ändern.",
+      "memoryMineHint": "Was {name} über dich behält. Nur du siehst es.",
+      "memoryLoadFailed": "Gedächtnis wurde nicht geladen",
+      "memoryEmpty": "Noch nichts gemerkt",
+      "memorySaved": "Im Gedächtnis gespeichert",
+      "memoryNoteLabel": "Merk dir das",
+      "memoryNotePlaceholder": "Etwas für {name} merken",
+      "memoryRemember": "Merken",
+      "memoryFailure": {
+        "secret": "Das sieht nach einem Geheimnis aus. Entferne es und speichere dann.",
+        "readOnly": "Dieser Bot ist archiviert. Sein Gedächtnis ist schreibgeschützt.",
+        "forbidden": "Nur wer diesen Bot verwaltet, kann sein geteiltes Gedächtnis ändern.",
+        "failed": "Nicht gespeichert. Versuche es erneut."
+      },
+      "agent": "Agent",
+      "agentFailed": "Agent konnte nicht geändert werden",
+      "accessLocked": "Nur der Eigentümer und Workspace-Verwalter können das ändern.",
+      "accessFailed": "Zugriff auf den Bot konnte nicht geändert werden",
+      "bot": "Bot",
+      "people": "Personen",
+      "invitePeople": "Personen einladen",
+      "inviteDescription": "Sie chatten mit {name} im selben Chat und sehen jede Nachricht darin.",
+      "peopleEveryone": "Alle im Workspace",
+      "peopleOwner": "Eigentümer",
+      "peopleMember": "Mitglied",
+      "peopleGroup": "Gruppe",
+      "peopleLoadFailed": "Die Personen konnten nicht geladen werden.",
+      "peopleRemoveFailed": "{name} konnte nicht entfernt werden",
+      "peopleSaveFailed": "Die Personen konnten nicht gespeichert werden",
+      "peopleSaved": "Personen gespeichert",
+      "peopleSave": "Speichern",
+      "peopleCancel": "Abbrechen"
+    },
+    "startFromTemplate": "Oder starte mit einer Vorlage",
+    "rail": {
+      "needsYou": "{count, plural, one {Bots, # braucht dich} other {Bots, # brauchen dich}}"
+    },
+    "sidebar": {
+      "search": "Bots suchen",
+      "noMatch": "Keine passenden Bots",
+      "empty": "Noch keine Bots",
+      "loadFailed": "Bots wurden nicht geladen",
+      "archived": "Archiviert",
+      "allBots": "Alle Bots",
+      "moreOptions": "Weitere Optionen",
+      "showArchived": "Archivierte anzeigen"
+    },
+    "home": {
+      "emptyTitle": "Dein erster Bot",
+      "emptyDescription": "Ein Bot arbeitet im Hintergrund und bringt dir das Ergebnis.",
+      "templates": "Mit einer Vorlage starten",
+      "loadFailed": "Bots wurden nicht geladen",
+      "loadFailedDescription": "Bots arbeiten im Hintergrund weiter.",
+      "groups": {
+        "needsYou": "Braucht dich",
+        "working": "Arbeitet",
+        "idle": "Bereit",
+        "archived": "Archiviert"
+      },
+      "search": "Bots durchsuchen"
+    },
+    "header": {
+      "settings": "Einstellungen",
+      "needsYou": "Braucht dich",
+      "archived": "Archiviert",
+      "editDetails": "Details bearbeiten"
+    },
+    "work": {
+      "emptyTitle": "Noch keine Arbeit",
+      "emptyDescription": "Läufe erscheinen hier, sobald {name} mit der Arbeit beginnt.",
+      "loadFailed": "Arbeit wurde nicht geladen",
+      "untitled": "Lauf ohne Titel",
+      "group": {
+        "running": "Läuft",
+        "needs": "Braucht dich",
+        "done": "Erledigt"
+      },
+      "status": {
+        "running": "Läuft",
+        "done": "Erledigt",
+        "failed": "Fehlgeschlagen"
+      },
+      "trigger": {
+        "chat": "Chat",
+        "channel": "Kanal",
+        "child": "Teilaufgabe",
+        "schedule": "Zeitplan"
+      }
+    },
+    "apps": {
+      "search": "Apps suchen",
+      "noMatch": "Keine Apps passen zu {query}",
+      "empty": "Keine Apps in diesem Workspace verbunden",
+      "connect": "Apps verbinden",
+      "loadFailed": "Apps wurden nicht geladen",
+      "failed": "Apps des Bots konnten nicht geändert werden",
+      "lockedNote": "Apps, die der Agent {agent} nicht nutzen darf, bleiben aus.",
+      "applyNote": "Änderungen gelten für die Chats dieses Bots und die Arbeit, die er als Nächstes startet.",
+      "editAgent": "Agent bearbeiten"
+    },
+    "details": {
+      "nameLabel": "Name",
+      "descriptionLabel": "Beschreibung",
+      "descriptionPlaceholder": "Was dieser Bot tut, in einer Zeile",
+      "nameRequired": "Name ist erforderlich",
+      "title": "Details bearbeiten",
+      "cancel": "Abbrechen",
+      "save": "Speichern",
+      "failed": "Bot konnte nicht gespeichert werden"
+    },
+    "media": {
+      "empty": "{name} hat noch nichts geteilt",
+      "openLink": "{name} in neuem Tab öffnen"
+    },
+    "modal": {
+      "title": "Bot-Einstellungen",
+      "close": "Schließen",
+      "navGeneral": "Allgemein",
+      "groupAccess": "Zugriff",
+      "navPeople": "Personen",
+      "navChannels": "Channels",
+      "groupBehavior": "Verhalten",
+      "navAgent": "Agent",
+      "navApps": "Apps",
+      "navMemory": "Gedächtnis",
+      "instructions": "Anweisungen",
+      "editName": "Umbenennen",
+      "editDescription": "Beschreibung bearbeiten",
+      "addDescription": "Beschreibung hinzufügen",
+      "peopleSubtitle": "Alle hier chatten mit {name} in einem gemeinsamen Chat und sehen jede Nachricht darin.",
+      "channelsSubtitle": "{name} arbeitet in diesen Channels. Jedes Mitglied eines Channels sieht diese Arbeit.",
+      "appsSubtitle": "Schalte eine App aus, damit {name} sie nicht nutzt.",
+      "channelsEmptyDescription": "Füge {name} einem Channel hinzu, um dort mit seinen Mitgliedern zu arbeiten.",
+      "everyoneHint": "Alle in diesem Workspace können {name} nutzen und in seinem Chat schreiben.",
+      "agentRowHint": "Seine Einstellungen legen fest, welche Apps dieser Bot nutzen kann.",
+      "memoryEmptyTitle": "Noch nichts im Gedächtnis",
+      "memoryEmptyShared": "{name} speichert hier, was er bei der Arbeit lernt.",
+      "memoryEmptyMine": "Was {name} über dich behält, erscheint hier.",
+      "memoryPages": "Gedächtnisseiten",
+      "memoryUpdated": "Aktualisiert {time}",
+      "discardTitle": "Änderungen verwerfen?",
+      "discardDescription": "Deine Änderungen an den Anweisungen sind nicht gespeichert."
+    },
+    "meter": {
+      "title": "Gesprächsumfang",
+      "percentFull": "{percent} % voll",
+      "tokensUsed": "{used} Tokens genutzt",
+      "usedOfLimit": "{used} von {limit} Tokens genutzt",
+      "triggerLabel": "Gesprächsumfang: {reading}",
+      "whenFull": "Wenn er voll ist, werden ältere Nachrichten zusammengefasst und der Chat geht weiter. Frühere Nachrichten bleiben hier lesbar."
+    },
+    "chatHeader": {
+      "openSettings": "Einstellungen öffnen",
+      "details": "Details",
+      "share": "Teilen",
+      "peopleLabel": "{count} Personen in diesem Chat",
+      "shareWithPeople": "Teilen. In diesem Chat: {names}"
+    },
+    "viewTemplates": "Vorlagen ansehen",
+    "templates": {
+      "title": "Bot-Vorlagen",
+      "fact": "{count, plural, one {# Vorlage} other {# Vorlagen}}. Jede füllt Name, Beschreibung und Anweisungen eines neuen Bots aus.",
+      "categories": "Kategorien",
+      "all": "Alle",
+      "featured": "Empfohlen",
+      "allTemplates": "Alle Vorlagen",
+      "create": "Erstellen",
+      "createFrom": "Bot aus {name} erstellen"
+    },
+    "tasks": {
+      "working": "Läuft · {time}",
+      "done": "Fertig · {time}",
+      "failed": "Fehlgeschlagen · {time}",
+      "viewWork": "Arbeit ansehen",
+      "bar": "{count, plural, one {Arbeitet an # Aufgabe} other {Arbeitet an # Aufgaben}}",
+      "more": "{count, plural, one {+# weitere} other {+# weitere}}",
+      "allFiles": "{count, plural, other {Alle # Dateien zeigen}}",
+      "fewerFiles": "Weniger zeigen",
+      "app": "Live-App",
+      "appPort": "Läuft auf Port {port}"
+    }
   }
 }

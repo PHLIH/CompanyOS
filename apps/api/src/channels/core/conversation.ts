@@ -27,6 +27,7 @@ import type { CHANNEL_PLATFORMS } from '@kortix/manifest-schema';
 import { type ChannelEnvelope, channelPromptText, isModelNativeAttachmentMime } from '@kortix/shared';
 import { eq } from 'drizzle-orm';
 import { accountMayUseManagedModels } from '../../billing/services/entitlements';
+import { recordChannelFailure } from './delivery-health';
 import { logger } from '../../lib/logger';
 import { platformDefaultModelId } from '../../llm-gateway/models/served-managed-models';
 import { resolveEffectiveModel } from '../../llm-gateway/resolution/default-model';
@@ -43,6 +44,7 @@ import { type ImageTurn, imageTurnModel, NO_VISION_NOTE, promptModelOverride } f
 import type { RuntimeQuestion, TurnErrorCode } from '@kortix/api-contract/transcript';
 import type { ConnectorPrincipal } from '../../connectors/router-contract';
 import type { QuestionPort } from './questions';
+import { recordChannelMessage } from './channel-event';
 import {
   type ChatThreadKey,
   claimThreadCreate,
@@ -277,6 +279,8 @@ export async function routeChannelMessage(
     });
     return;
   }
+  // Write first: the message is in the workspace event log before it reaches a session.
+  const eventId = await recordChannelMessage(target, message.followUp, keys.followUp, { files: message.files?.length ?? 0 });
   // A message's files: read once per attempt, after the retry guard, and only on the way into a session.
   let reading: Promise<MessageFiles> | undefined;
   const files = () => (reading ??= readMessageFiles(target, message.files ?? [], run));
@@ -293,6 +297,7 @@ export async function routeChannelMessage(
   const userId = plan.userId ?? (await lifecycle.resolveProjectAutomationActor(plan.project.accountId));
   if (!userId) {
     logger.warn('[channel] no automation actor for the project', { platform: target.platform, projectId: target.projectId });
+    await recordDrop(target, 'no_automation_actor', 'The workspace has no owner or admin to run its channel sessions as. Add one in Members.');
     return;
   }
   // Before the claim: a read that throws holds no claim, and a racing message's 8 s wait does not grow.
@@ -314,6 +319,7 @@ export async function routeChannelMessage(
     }
     if (!run.finalAttempt) throw new Error(`${target.platform} thread create in flight`);
     logger.warn('[channel] a racing create never bound the thread', { platform: target.platform, projectId: target.projectId });
+    await recordDrop(target, 'create_in_flight', "A message arrived while an earlier message's session was starting, and that session never started.");
     await port.notify(target, { kind: 'create_in_flight' });
     return;
   }
@@ -336,7 +342,7 @@ export async function routeChannelMessage(
       requestingPrincipalType: 'human',
       body: { base_ref: plan.project.defaultBranch, ...plan.body },
       visibility: plan.visibility,
-      metadata: { source: target.platform, ...plan.metadata },
+      metadata: { source: target.platform, ...plan.metadata, ...(eventId ? { caused_by_event_id: eventId } : {}) },
       ...(plan.extraEnvVars ? { extraEnvVars: plan.extraEnvVars } : {}),
       ...(plan.mayManageSystemConnections ? { mayManageSystemConnections: true } : {}),
       idempotencyKey: keys.create,
@@ -364,6 +370,10 @@ export async function routeChannelMessage(
     // refresh the claim from the create's lease heartbeat.
     const owner = await lifecycle.createCommandStatus(keys.create, target.projectId).catch(() => 'unknown' as const);
     if (owner !== 'unknown' && !createStarted(owner)) await releaseThreadCreate(keys.createClaim, claim);
+    // The last attempt gives the message up: the channel's owners see why.
+    if (run.finalAttempt) {
+      await recordDrop(target, 'session_create_error', `The session could not start: ${error instanceof Error ? error.message : String(error)}`);
+    }
     throw error;
   }
 
@@ -408,6 +418,16 @@ async function followUpJustBound(
     platform: message.target.platform,
     sessionId: thread.sessionId,
   });
+  await recordDrop(message.target, 'follow_up_dropped', "A message could not reach its thread's session, which another message had just started.");
+}
+
+/**
+ * A message this core gives up on before the lifecycle saw it: the channel's
+ * owners see it on the channel and hear about a new failure streak once
+ * (delivery-health.ts). A drop the lifecycle sees records there.
+ */
+async function recordDrop(target: ChannelTarget, code: string, message: string): Promise<void> {
+  await recordChannelFailure({ projectId: target.projectId, platform: target.platform, workspaceId: target.workspaceId, code, message });
 }
 
 /** A create the lifecycle owns: it binds the thread and delivers the first prompt. */

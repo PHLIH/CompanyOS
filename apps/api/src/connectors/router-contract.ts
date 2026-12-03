@@ -87,7 +87,7 @@ export interface CatalogAccount {
   owner_type: string;
   is_default: boolean;
 }
-import type { RulesMatrix } from './agent-rules-matrix';
+import type { ConnectorAgentReach, RulesMatrix } from './agent-rules-matrix';
 
 export interface CatalogConnector {
   slug: string;
@@ -328,6 +328,9 @@ export interface ConnectorRouterDeps extends ConnectorRouterAuth {
   ): Promise<CrudOutcome>;
   /** Every declared agent × every connector: granted and its rule set (`agent-rules-matrix.ts`). */
   getRulesMatrix?(projectId: string): Promise<RulesMatrix | null>;
+  /** One connector's shared accounts, their allowlists, and the accounts each
+   *  named agent may use in every session of the agent (`agent-rules-matrix.ts`). */
+  getConnectorAgentReach?(projectId: string, slug: string, agents: readonly string[]): Promise<ConnectorAgentReach | null>;
   /** Delete a policy set; 409 `policy_set_in_use` while an agent uses it. */
   deleteConnectorPolicySet?(
     projectId: string,
@@ -461,6 +464,10 @@ export interface ConnectorRouterDeps extends ConnectorRouterAuth {
     connectionId?: string;
     connected?: boolean;
     isNoAuth?: boolean;
+    /** The connector takes a key the person saves, not a sign-in (an `api_key` MCP server). */
+    needsCredential?: boolean;
+    /** With `needsCredential`: the connector's `auth.type`. */
+    authType?: string;
   } | null>;
   connectorFinalize?(
     projectId: string,

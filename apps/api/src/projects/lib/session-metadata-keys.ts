@@ -91,12 +91,13 @@ export const SERVER_MANAGED_SESSION_METADATA_KEYS = [
   // it. No client may forge it.
   'legacy_migration',
   // Channel origin. Reply targets and the channel runtime env
-  // (`session-channel-env.ts`, the Slack/Teams/email/Telegram/Discord relays).
+  // (`session-channel-env.ts`, the Slack/Teams/email/Telegram/Discord/phone relays).
   'slack',
   'teams',
   'email',
   'telegram',
   'discord',
+  'phone',
   // Activity-ordered session list (`session-list.ts` `orderByActivity`). The
   // server stamps conversation activity; a client value would let it fake a
   // sidebar position.
@@ -107,6 +108,14 @@ export const SERVER_MANAGED_SESSION_METADATA_KEYS = [
   // The session's /workspace volume (platform/services/workspace-volume.ts):
   // its boxes mount it and a delete deletes it.
   'workspace_volume',
+  // Automatic Space memory's sync mark (projects/lib/space-memory-update): a
+  // forged future mark would keep the session out of the Space memory for good.
+  'space_memory_synced_seq',
+  'space_memory_synced_at',
+  // The session's config pin (`SESSION_CONFIG_VERSION_KEY`, session-create.ts):
+  // the config volume version its box compiles at. A client value would pick
+  // the governance the box runs under.
+  'config_version',
 ] as const;
 
 /**

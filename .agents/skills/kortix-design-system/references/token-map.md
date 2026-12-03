@@ -99,9 +99,10 @@ with a comment stating the arithmetic.
 | In-flow panel, row, card | none: `border border-border` | |
 | Raised segmented chip, slider thumb, glass panel | `shadow-xs` | `--shadow-xs` |
 | Sticky bar | `shadow-sm` | `--shadow-sm` |
-| Dropdown, select, popover, hover card | `shadow-md` + `border` | `--shadow-md` |
-| Modal, sheet, toast | `shadow-lg` + `border` | `--shadow-lg` |
-| Command palette, floating window | `shadow-xl` | `--shadow-xl` |
+| Dropdown, select, popover, hover card | `shadow-xs` + `border` | `--shadow-xs` |
+| Modal, sheet, command palette | `shadow-md` + `border` | `--shadow-md` |
+
+`shadow-lg`, `shadow-xl` and `shadow-2xl` emit nothing (D55).
 
 Never `dark:shadow-*`, never `shadow-[…]` when a step fits.
 

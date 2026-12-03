@@ -1,4 +1,6 @@
 /** Project settings: onboarding, deletion, feature flags, and the sandbox provider override. */
+import { accountDataBoundary, dataBoundaryRefusal } from '../../accounts/data-boundary';
+import { EU_BOUNDARY_SANDBOX_PROVIDER } from '../lib/provider-precedence';
 import { releaseProjectEventSubscriptions } from '../trigger-events/subscriptions';
 import { releaseProjectChannels } from '../../channels/install-store';
 import { ACCOUNT_ACTIONS, PROJECT_ACTIONS, assertAuthorized, authorize } from '../../iam';
@@ -44,6 +46,7 @@ import { isPlatformAdmin } from '../../shared/platform-roles';
 import { deleteManagedProjectRepo, purgeProjectConnectors } from '../lib/project-deletion';
 import { accountRolesForUser } from '../../iam/read-models';
 import { newWorkspaceCallerDenial } from '../new-workspace';
+import { newWorkspaceCallerOf } from '../lib/new-workspace-caller';
 import {
   asWorkspaceId,
   closeWorkspace,
@@ -61,6 +64,8 @@ import {
 import { capturePersonEvent } from './product-events';
 import { workspaceIdParam } from '../../shared/route-params';
 import { accountsView, metadataMerge, metadataMergeSubtree, projectsView, updateProjectRowsReturning } from '../../workspaces/rows';
+import { analyticsSource } from '../../middleware/analytics-source';
+import { installKortixVault } from '../../connectors/kortix-agent/provision';
 
 /** The body of a restore: the workspace's ids, name, lifecycle and deletion date. */
 function workspaceLifecycleBody(record: WorkspaceRecord) {
@@ -133,7 +138,7 @@ function pickOnboardingProfile(input: unknown): Record<string, string> | null {
 // feature-flag override. Auth-first (matches the other project routes), then
 // validate the body — so the body schema stays permissive (AnyObject) and the
 // handler returns the precise 400/403/404.
-const patchFeatureFlagHandler = async (c: any) => {
+const patchFeatureFlagHandler = async (c: Context<AppEnv>) => {
   const projectId = workspaceIdParam(c);
   // Strict body: malformed JSON is a client error, not an empty object —
   // readJsonObject() would swallow the parse failure and mis-report "unknown flag".
@@ -146,9 +151,10 @@ const patchFeatureFlagHandler = async (c: any) => {
   if (!isPlainObject(body)) {
     return c.json({ error: 'Request body must be a JSON object' }, 400);
   }
-  // `project_channels` merged into `chat` (2026-11): released TUI, mobile and
-  // CLI builds still toggle Channels by the old key, so it writes `chat`.
-  const feature = body.feature === 'project_channels' ? 'chat' : body.feature;
+  // `project_channels` merged into `chat`, and `chat` is withdrawn into `channels`
+  // (2026-11): released TUI, mobile and CLI builds still toggle Channels by the
+  // old keys, so both write `channels`.
+  const feature = body.feature === 'project_channels' || body.feature === 'chat' ? 'channels' : body.feature;
   const enabled = body.enabled;
   // Floor 'read' (membership); project.settings.write is the gate below.
   const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -166,7 +172,8 @@ const patchFeatureFlagHandler = async (c: any) => {
   // Archived projects are read-only: reject BEFORE the write. The old order
   // (update, then 404 on archived) committed the metadata mutation anyway.
   if (loaded.row.status === 'archived') return c.json({ error: 'Not found' }, 404);
-  // An internal-only flag (`workspace_volume`) changes what
+  // An internal-only flag (`catalogHidden`: `config_volume` and
+  // `change_request_automerge` today) changes what
   // the platform records, so Kortix decides it: only a platform operator
   // writes it, never a project admin and never an agent session. An operator
   // acting in a customer project through impersonation passes (`userId`
@@ -184,13 +191,21 @@ const patchFeatureFlagHandler = async (c: any) => {
       );
     }
   }
+  // EU data boundary: the account keeps its data in the EU, so the US region
+  // cannot be chosen. (Placement ignores the flag for such an account anyway:
+  // platform/services/sandbox-region.ts.)
+  if (feature === 'us_region' && enabled === true && (await accountDataBoundary(loaded.row.accountId))) {
+    return c.json(dataBoundaryRefusal('sandbox_region'), 403);
+  }
   const row = await writeProjectFeatureFlag(projectId, feature, enabled);
   if (!row) return c.json({ error: 'Not found' }, 404);
+  // Kortix Vault needs no install step: turning its flag on adds it for every agent.
+  if (feature === 'agent_vault' && enabled === true) await installKortixVault(projectId, loaded.row.accountId);
   capturePersonEvent(c, loaded, projectId, 'feature_flag_toggled', {
     key: String(feature),
     enabled: enabled === null ? 'default' : enabled,
   });
-  return c.json(serializeProject(row, { projectRole: loaded.projectRole, effectiveRole: loaded.effectiveRole }));
+  return c.json(serializeProject(row, { projectRole: loaded.projectRole, effectiveRole: loaded.effectiveRole }), 200);
 };
 
 export function registerProjectSettingsRoutes(): void {
@@ -213,7 +228,7 @@ export function registerProjectSettingsRoutes(): void {
           ...errors(404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const body = await readJsonObject(c);
     const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -258,7 +273,7 @@ export function registerProjectSettingsRoutes(): void {
     return c.json(serializeProject(row, {
       projectRole: loaded.projectRole,
       effectiveRole: loaded.effectiveRole,
-    }));
+    }), 200);
   },
   );
 
@@ -289,9 +304,9 @@ export function registerProjectSettingsRoutes(): void {
       responses: {
           200: json(
             z.object({
-              ok: z.literal(true),
-              deleted: z.literal(true).openapi({ description: 'Always true.' }),
-              archived: z.literal(true).openapi({ description: 'Deprecated: the same as `deleted`. Kept for older clients.' }),
+              ok: z.boolean(),
+              deleted: z.boolean().openapi({ description: 'Always true.' }),
+              archived: z.boolean().openapi({ description: 'Deprecated: the same as `deleted`. Kept for older clients.' }),
               repo_deleted: z.boolean().openapi({ description: 'The Kortix-managed repository was deleted now. False for a workspace close: the sweep deletes it at `deletion_scheduled_for`.' }),
               deletion_scheduled_for: z.string().nullable().openapi({ description: 'When the workspace is erased; it can be restored until then. Null for a legacy project deleted at once.' }),
             }),
@@ -300,7 +315,7 @@ export function registerProjectSettingsRoutes(): void {
           ...errors(404, 500, 502),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const projectId = workspaceIdParam(c);
     const loaded = await loadProjectForUser(c, projectId, 'read');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -319,7 +334,7 @@ export function registerProjectSettingsRoutes(): void {
         archived: true,
         repo_deleted: false,
         deletion_scheduled_for: closed.mode === 'closed' ? closed.deletionScheduledFor.toISOString() : null,
-      });
+      }, 200);
     }
 
     // A legacy project of a split_pending account: the pre-K2 delete. Release
@@ -357,7 +372,7 @@ export function registerProjectSettingsRoutes(): void {
     await closeWorkspace({ workspaceId: asWorkspaceId(projectId), actorUserId: loaded.userId });
     await releaseProjectEventSubscriptions(projectId);
     // `archived` stays for clients that read it; `deleted` says what happened (KRTX-3384).
-    return c.json({ ok: true, deleted: true, archived: true, repo_deleted: repoDeleted, deletion_scheduled_for: null });
+    return c.json({ ok: true, deleted: true, archived: true, repo_deleted: repoDeleted, deletion_scheduled_for: null }, 200);
   },
   );
 
@@ -419,12 +434,7 @@ export function registerProjectSettingsRoutes(): void {
       const record = await getWorkspace(workspaceId);
       const role = record ? (await accountRolesForUser(userId)).get(record.accountId) : undefined;
       if (!record || !role) return c.json({ error: 'Workspace not found', code: 'workspace_not_found' }, 404);
-      const denial = newWorkspaceCallerDenial({
-        userId,
-        email: (c.get('userEmail') as string | undefined) || null,
-        authType: c.get('authType') as string | undefined,
-        scopedCredential: Boolean(c.get('tokenProjectId')) || isProjectSessionPrincipal(c),
-      });
+      const denial = newWorkspaceCallerDenial(newWorkspaceCallerOf(c));
       if (denial) return c.json(denial.body as never, denial.status as 403);
       if (role !== 'owner' && role !== 'admin') return c.json({ error: 'Owner or admin role required' }, 403);
       let target: Awaited<ReturnType<typeof prepareWorkspaceSetup>>;
@@ -444,6 +454,7 @@ export function registerProjectSettingsRoutes(): void {
           body: { name: record.name, ...rest },
           scope: { userId, accountId: target.accountId, accountRole: role },
           projectId: target.projectId,
+          source: analyticsSource(c),
         },
         () => {},
       );
@@ -544,7 +555,7 @@ export function registerProjectSettingsRoutes(): void {
           fromAccountId: loaded.row.accountId,
           toAccountId: targetAccountId,
         });
-        return c.json({ ok: true, project_id: result.projectId, account_id: result.accountId });
+        return c.json({ ok: true, project_id: result.projectId, account_id: result.accountId }, 200);
       } catch (error) {
         // A create in the target won the race past the check above.
         if (isWorkspaceOnePerAccountConflict(error)) {
@@ -619,7 +630,7 @@ export function registerProjectSettingsRoutes(): void {
         ...errors(400, 401, 403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const body = await readJsonObject(c);
       const raw = body.provider ?? body.sandbox_provider;
@@ -628,6 +639,11 @@ export function registerProjectSettingsRoutes(): void {
       if (!loaded) return c.json({ error: 'Not found' }, 404);
       // project.settings.write decides, for a person and an agent session alike.
       await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_SETTINGS_WRITE);
+      // EU data boundary: only Platinum runs in the EU. Clearing the pin stays allowed.
+      const target = typeof raw === 'string' ? raw.trim().toLowerCase() : null;
+      if (target && target !== EU_BOUNDARY_SANDBOX_PROVIDER && (await accountDataBoundary(loaded.row.accountId))) {
+        return c.json(dataBoundaryRefusal('sandbox_provider'), 403);
+      }
 
       // Route the change through the durable prepare→verify→activate workflow.
       // Switching to a safe target (null clear, the platform-default provider, or
@@ -650,11 +666,11 @@ export function registerProjectSettingsRoutes(): void {
               projectRole: loaded.projectRole,
               effectiveRole: loaded.effectiveRole,
             }),
-          });
+          }, 200);
         }
         // The prepare branch's view is `serializeTransition(...)`, which already
         // carries `kind:'preparation'`.
-        return c.json(result.view);
+        return c.json(result.view, 200);
       } catch (err) {
         if (err instanceof ProviderTransitionError) {
           return c.json({ error: err.message }, err.code === 'bad_provider' ? 400 : 404);
@@ -688,11 +704,11 @@ export function registerProjectSettingsRoutes(): void {
         ...errors(401, 403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
-      return c.json(await readPublicProjectTransitionState(projectId));
+      return c.json(await readPublicProjectTransitionState(projectId), 200);
     },
   );
 
@@ -761,7 +777,7 @@ export function registerProjectSettingsRoutes(): void {
       return c.json(serializeProject(row, {
         projectRole: loaded.projectRole,
         effectiveRole: loaded.effectiveRole,
-      }));
+      }), 200);
     },
   );
 }

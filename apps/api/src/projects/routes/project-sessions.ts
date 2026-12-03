@@ -26,7 +26,7 @@ import { HTTPException } from 'hono/http-exception';
 import { projectSessions } from '@kortix/db';
 import { SessionUpdateInputSchema } from '@kortix/api-contract';
 import { and, eq, sql } from 'drizzle-orm';
-import { callerHasManagerStanding, loadProjectForUser, loadVisibleSession, resolveSessionOwnerIdentities, assertProjectCapability, projectCapabilityAllowed, sessionIsTombstoned, sessionProjectId } from '../lib/access';
+import { agentSessionReadRefusal, callerHasManagerStanding, loadProjectForUser, loadVisibleSession, resolveSessionOwnerIdentities, assertProjectCapability, projectCapabilityAllowed, sessionIsTombstoned, sessionProjectId } from '../lib/access';
 import { OkSchema, SessionCreateAcceptedSchema, SessionCreateInputSchema, SessionDeleteResultSchema, SessionSchema, projectsApp, sessionsApp } from '../lib/app';
 import {
   hasOwn,
@@ -77,6 +77,7 @@ import { readSessionReplyCounts } from '../lib/session-reply-counts';
 import { readActiveChildAgents } from '../lib/session-active-child';
 import { turnPublishVerdict } from '../lib/http-session-access';
 import { workspaceIdParam } from '../../shared/route-params';
+import { analyticsSource } from '../../middleware/analytics-source';
 
 const NO_USER_STATE = { pinnedAt: null, archivedAt: null };
 
@@ -103,9 +104,14 @@ async function sessionReadResponse(c: Context<AppEnv>, projectId: string, sessio
   // A read: a subagent finds the session that spawned it (`kortix sessions log <parent>`).
   const visible = await loadVisibleSession(loaded, sessionId, c.get('sessionId') ?? null, callerKortixSessionId(c), {
     spawnAncestorRead: true,
+    peerRead: true,
     triggerReaderRead: true,
+    personRead: true,
   });
-  if (!visible) return c.json({ error: 'Not found' }, 404);
+  if (!visible) {
+    const refusal = await agentSessionReadRefusal(loaded, sessionId, callerKortixSessionId(c));
+    return refusal ? c.json(refusal, 403) : c.json({ error: 'Not found' }, 404);
+  }
   // A soft-deleted session is gone for a read-by-id, exactly as it is for the
   // default list. `deleteSession` only stamps `metadata.deletedAt`
   // (session-lifecycle/actions.ts), and this loader never looked at it, so a
@@ -289,17 +295,8 @@ export function registerProjectSessionsRoutes(): void {
         delete body.agentName;
       }
       if (space?.kind === 'channel') {
+        // A channel has no agents of its own: no agent named runs the project default.
         channelSpaceId = space.spaceId;
-        // No agent named: the channel's default (its first agent), for every
-        // client (CLI, SDK, integrations), not only the web composer.
-        // A fork keeps its source's agent.
-        if (
-          typeof body.space_id === 'string' &&
-          !normalizeString(body.agent_name ?? body.agentName) &&
-          space.agents.length > 0
-        ) {
-          body.agent_name = space.agents[0];
-        }
       }
     }
     const launchAgent = normalizeString(body.agent_name ?? body.agentName);
@@ -361,6 +358,7 @@ export function registerProjectSessionsRoutes(): void {
     const result = await createSession({
       // The surface it came through: ui, cli or mobile (KRTX-2914).
       source: sessionCreateSurface(c.req.header('x-kortix-client-version')),
+      analyticsSource: analyticsSource(c),
       project: loaded.row,
       userId: loaded.userId,
       requestingPrincipalType:
@@ -583,7 +581,12 @@ export function registerProjectSessionsRoutes(): void {
     }
     const loaded = await loadProjectForUser(c, projectId, 'read');
     if (!loaded) return c.json({ error: 'Not found' }, 404);
-    await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_SESSION_READ);
+    const canListSessions = isProjectSessionPrincipal(c) && await projectCapabilityAllowed(
+      c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_SESSION_LIST,
+    );
+    if (!canListSessions) {
+      await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_SESSION_READ);
+    }
     const personId = personUserId(c, loaded);
 
     const spaceId = resolveFeatureFlag(loaded.row.metadata, 'chat') ? (query.space_id ?? null) : null;
@@ -594,6 +597,7 @@ export function registerProjectSessionsRoutes(): void {
     }
     const inventory = await loadProjectSessionInventory({
       actor: loaded.actor,
+      canListSessions,
       projectId,
       accountId: loaded.row.accountId,
       userId: loaded.userId,
@@ -728,7 +732,7 @@ export function registerProjectSessionsRoutes(): void {
         },
       responses: {
           200: json(SessionSchema, 'The session'),
-          ...errors(400, 404),
+          ...errors(400, 403, 404),
       },
     }),
     async (c) => {
@@ -780,6 +784,15 @@ export function registerProjectSessionsRoutes(): void {
     const intent = parseSharingIntent(body, loaded.userId);
       if (!intent)
         return c.json({ error: 'invalid sharing — mode must be project|private|members' }, 400);
+
+    // First, before any other admission step (one may upsert provider-secret pools).
+    // A session of a private Space (its own or its parent's) stays private to its owner: the Space
+    // shares it with the Space's members, and sharing it further would hand the Space's folder and
+    // memory to people who do not see the Space. Narrowing to private is always allowed.
+    if (intent.mode !== 'private') {
+      const { privateSpaceOfSession, SPACE_SESSION_PRIVATE } = await import('../lib/session-group-viewer');
+      if (await privateSpaceOfSession(projectId, sessionId)) return c.json(SPACE_SESSION_PRIVATE, 409);
+    }
 
     // Reachable only for a machine-owned session a manager is editing: `private`
     // means "the OWNER only", so saving it here would lock the editor out of a
@@ -1128,6 +1141,8 @@ export function registerProjectSessionsRoutes(): void {
   // `session_not_deleted`: nothing to restore. 409
   // `session_sandbox_removal_pending`: the old sandbox is still being removed;
   // retry. 410 `session_purged`: past `restore_until`, the content is gone.
+  // 403 `data_boundary`: the EU data boundary is on and the session's
+  // /workspace volume is outside the EU.
 
   projectsApp.openapi(
     createRoute({
@@ -1163,7 +1178,10 @@ export function registerProjectSessionsRoutes(): void {
     if (gate.kind === 'error') return gate.response;
 
     const result = await restoreSession({ projectId, sessionId, accountId: loaded.row.accountId });
-    if ('error' in result) return c.json({ error: result.error, code: result.code }, result.status);
+    if ('error' in result) {
+      const { status, ...body } = result;
+      return c.json(body, status);
+    }
     return c.json(result);
   },
   );

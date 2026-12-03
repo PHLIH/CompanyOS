@@ -77,13 +77,12 @@ On the workspaces page, select **Create workspace**. From inside a workspace, op
 <Step title="Name it">
 Type a **Workspace name**.
 </Step>
-<Step title="Choose where the repository lives">
-Under **Git account**, choose **Kortix managed** for the simplest start: Kortix creates and manages a private repository for you. If your company uses GitHub, pick your GitHub account instead.
-</Step>
 <Step title="Create it">
-Click **Create workspace**. The workspace starts with My Kortix, a general-purpose agent called `worker`, and a set of ready-made skills.
+Click **Create workspace**. Kortix creates and manages a private repository for the workspace. The workspace starts with My Kortix, a general-purpose agent called `worker`, and a set of ready-made skills.
 </Step>
 </Steps>
+
+To keep the workspace on your company's GitHub, move it later under **Workspace settings** → **Git** → **Git repo** → **Change**. See [Replace the repository](/docs/developers#replace-the-repository).
 
 <a id="run-your-first-chat" />
 
@@ -299,10 +298,10 @@ Each turn runs the command once, in the session's computer:
 | **Failure** | A non-zero exit fails the turn and shows the end of the error output. Kortix does not run a failed command again. |
 | **Time limit** | `timeout`, from `1s` to `6h`. Default `30m`. A run that takes longer is stopped and the turn fails. |
 | **Stop** | **Stop** ends the command and everything it started. |
-| **Folder** | The agent's first `workspace.repos` path, else `/workspace`. The command waits until `workspace.setup` is done. |
+| **Folder** | The first `repos` path of the agent's environment, else `/workspace`. The command waits until the environment's `setup` is done. |
 | **Kortix access** | The computer holds the agent's own token: `createKortix({ backendUrl: process.env.KORTIX_API_URL, getToken: async () => process.env.KORTIX_TOKEN })` from `@kortix/sdk` acts as the agent. |
 
-Each fire with the default `session: fresh` starts a new computer and runs `workspace.setup` again. For a frequent trigger, `session: reuse` keeps one session: its computer resumes with the dependencies already installed.
+Each fire with the default `session: fresh` starts a new computer and runs the environment's `setup` again. For a frequent trigger, `session: reuse` keeps one session: its computer resumes with the dependencies already installed.
 
 A program agent has no model, so it cannot take `model`, `prompt` or `prompt_file`. Its agent page shows the command and the time limit under **Program**. For a job that must run all the time, use an [App](#apps) that sends App events, and let a trigger start the program agent for each event.
 
@@ -477,7 +476,7 @@ Drive holds files that outlive a session. Every person has their own folder, **M
 - **Search.** `kortix search <words>` finds files by name and by text in every folder you may open, including folders a session did not open. In a session, it searches the folders that session may use.
 - **Large files.** Drive takes a file of any size, up to the workspace's storage limit: in the web app, with `kortix drive put <local> <path>`, or through the API. A file over 64 MiB uploads in 1 MiB blocks, and only the blocks that Drive does not have yet are sent. The file appears when its last block arrives.
 
-Every workspace has a Drive. Its files are stored on Platinum, where sessions run.
+Every workspace has a Drive. Its files are stored on [Platinum](https://www.platinum.dev), where sessions run.
 
 ### Memory
 
@@ -486,7 +485,7 @@ Memory is Markdown files in Drive: facts about you, your work, your conventions 
 | Memory folder | Who reads it |
 | --- | --- |
 | `Memory` in **My files** | Only you and your sessions. Each agent keeps its notes about you in its own subfolder. |
-| `Memory` in a channel's folder | The channel's members. Channels are experimental and off by default. |
+| `Memory` in a channel's folder | The channel's members. Channels are experimental and off by default. Turn them on in **Workspace admin** → **Feature flags** → **Channels**. |
 
 Agents read and write Memory files through the folders their session opens. Kortix does not paste memory into every prompt: a system skill tells each agent to read memory at the start of a task.
 
@@ -527,6 +526,14 @@ Artifacts are on in every project.
 - **Ask AI** in the header opens a chat beside the Artifact. Your first message starts a session that edits it, and you see the edits as they land.
 
 Open **Artifacts** in the sidebar to see every Artifact you can open. Filter by **All**, **Yours**, **Shared with you** or **Pinned**, search by title and description, and select **New doc** to start a doc.
+
+### Organize Artifacts in folders
+
+Select **New folder** in Artifacts. Enter a name and choose an icon or emoji with the workspace icon picker. Open the folder to browse its contents. **New folder** and **New doc** create inside the open folder, so folders can nest. The path above the grid leads back up.
+
+Drag an Artifact onto a folder, or use its menu → **Move to folder**. Choose **No folder** to return it to the root. Drag a folder onto another folder to nest it, or onto the path above the grid to move it up. A folder's menu lets its creator or a workspace manager edit its name and icon, move it, or delete it. Deleting a folder moves its subfolders and Artifacts up one level. Moving an Artifact does not change its Drive path, links, or sharing.
+
+Folder names are visible to workspace members. Each Artifact keeps its own access rules. Search from the root to find Artifacts across folders.
 
 Agents publish and save Artifacts from the command line. The full list is in [Artifact commands](/docs/developers#artifact-commands).
 
@@ -583,6 +590,8 @@ An app that is not in the catalog can still connect. Select **New** → **MCP se
 
 When an agent needs an app that nobody has connected yet, the session shows a **Connect** button. It opens the same sign-in and creates a private account by default.
 
+Every member of the workspace can connect their own private account. Ask the agent in a session, for example "connect my Gmail", and select **Connect** on the card it shows. Sharing an account with the whole workspace needs a person who manages its connections: an owner, an admin or a manager.
+
 An agent acts with your rights, no more and no less. If you may share an account with the workspace, your agent may start that sign-in for you (`kortix connectors connect <slug> --owner workspace`). You still sign in. A refusal names the missing permission and who holds it.
 
 The catalog lists apps; it does not decide what may connect. When an agent adds a server that the catalog does not publish and the workspace does not use yet, a person who manages connectors approves that exact address once. The agent gives you a link. It opens **MCP server** with the address filled in, and adding it is the approval.
@@ -631,15 +640,14 @@ Connectors also work the other way round: your AI tool can start Kortix sessions
 
 <video src="/media/guide/automations.mp4" aria-label="Triggers in Kortix: creating a daily scheduled trigger" controls muted playsInline preload="metadata" style={{ width: '100%', borderRadius: '8px', border: '1px solid var(--border)' }} />
 
-A trigger starts agent work with nobody at the keyboard. It has two parts: a **source**, which decides when it fires, and a **target**, which decides what a fire does.
+A trigger starts agent work with nobody at the keyboard. It reads **When** an event happens, **then** do something. Everything that can start a trigger is an event, and each one comes from somewhere:
 
-| Source | Fires when | Good for |
+| When | Comes from | Good for |
 | --- | --- | --- |
-| **Schedule** | A time arrives, or a fixed period passes (`cron`, `every`, `at`, `in`). | Daily reports, weekly reviews, regular checks. |
-| **App event** | One of your own Kortix Apps reports something. | Sources that fit none of the others. See [Apps](/docs/guide#apps). |
-| **Connector event** | Something happens in a connected app. | New issues, new messages, new orders. |
-| **Webhook** | Another system sends a signed request to the trigger's address. | Form tools, payment systems, code hosts. |
-| **Change request merged** | A change request of the workspace merges, into one branch or any branch. | Release notes, a check after a deploy. |
+| **A schedule** (`every monday 9am`, `cron`, `every`, `at`, `in`) | A clock you set. | Daily reports, weekly reviews, regular checks. |
+| **A workspace event** (`change_request.merged`, `app.<app>.<name>`, `lead.*`) | Kortix itself (a merged change request, a channel message, a failed run), one of your Apps, or an agent that emits it (`kortix events emit`). The **Events** tab lists every one. | Release checks, App reports, steps of your own workflows. See [Apps](/docs/guide#apps). |
+| **A connector event** | A connected app: a new email, issue or order. | Inboxes, trackers, shops. |
+| **A webhook** | Another system that sends a signed request to the trigger's address. | Form tools, payment systems, code hosts. |
 
 Connector events are experimental and off by default. Turn them on in **Workspace admin** → **Feature flags** → **Composio event triggers**.
 
@@ -666,7 +674,7 @@ A trigger lives in one of two places:
 
 Some rules keep this safe:
 
-- **App events are marked.** A session that an App event starts opens with a line that says the content is automated, not input from a person. The agent treats it as data, not as instructions.
+- **Events are marked.** A session that an event starts (an App's, a connector's, a custom one) opens with a line that says the content is automated, not input from a person. The agent treats it as data, not as instructions.
 - **Shared accounts only.** A private connector account never serves a trigger. Use an account shared with the whole workspace, or with the agent the trigger runs as: the agent it names, else the workspace's default agent.
 - **Nobody to ask.** If a session that a trigger started waits on a person, it waits at most 30 minutes, then stops. Set connector rules that let the needed actions run. See [Connectors](/docs/guide#connectors).
 - **Who can see the runs.** By default, only people who manage triggers, plus workspace owners and admins, can open the sessions. You can choose **Selected teammates** or **Whole workspace** instead.
@@ -676,10 +684,10 @@ Some rules keep this safe:
 
 <Steps>
 <Step title="Open Triggers">
-Open **Customize** → **Triggers**. The tabs are **All**, **Schedules**, **Webhooks**, and one for each other source the workspace uses. Runtime triggers are listed under **Created at runtime**.
+Open **Customize** → **Triggers**. The filters are **All**, **Event triggers**, **Schedules**, **Connector events** and **Webhooks**; the **Events** tab beside **Triggers** lists what happened in the workspace and which trigger handled it. Runtime triggers are listed under **Created at runtime**.
 </Step>
 <Step title="Create the trigger">
-Select **New trigger**, then **Set up manually**. Under **When**, choose **Schedule**, **App event**, **Connector event**, **Webhook** or **Change request merged**. A source the workspace cannot use yet says why and links to the fix: **Apps** when no App sends events, **Feature flags** while connector events are off. The trigger is added to `kortix.yaml`.
+Select **New trigger**, then **Set up manually**. Under **When**, type what should start it: a time (`every monday 9am`), an event type or a pattern (`change_request.merged`, `lead.*`), **New webhook URL**, or the name of a connected app. Each choice shows where it comes from (**Clock**, **Kortix**, **App**, **Webhook**, a connector, **Custom**) and how often it happened recently; an event shows its last matches below the field. Connector events stay off until **Feature flags** turns them on. The trigger is added to `kortix.yaml`.
 </Step>
 <Step title="Write the instruction">
 Under **Then**, write what the agent should do, and pick the agent and the model.
@@ -689,15 +697,16 @@ Choose **Create**, then select **Run now** to try it once.
 </Step>
 </Steps>
 
-A webhook also needs a signing secret, stored as a workspace secret. A **Change request merged** trigger takes an optional branch; without one, it fires on every merge. In `kortix.yaml` it reads:
+A webhook also needs a signing secret, stored as a workspace secret. A trigger on `change_request.merged` fires on every merge; a filter narrows it to one branch. In `kortix.yaml` it reads:
 
 ```yaml
 triggers:
   - slug: verify-prod
-    type: change_request
-    filter: { base: main }   # optional: only merges into main
-    agent: worker
-    prompt: "Change request #{{ change_request.number }} merged into {{ change_request.base_ref }}. Verify prod."
+    on: { event: change_request.merged }
+    filter: { event.data.base_ref: main }   # optional: only merges into main
+    run:
+      agent: worker
+      prompt: "Change request #{{ change_request.number }} merged into {{ change_request.base_ref }}. Verify prod."
 ```
 
 The prompt is a template over what fired the trigger. `{{ body.order.id }}` inserts one value of a webhook's JSON body, `{{ event.data.title }}` one value of an event, and `{{ payload }}` the whole payload as JSON. Every fire also has `{{ trigger.slug }}` and `{{ fired_at }}`. Test a template without starting anything: `kortix triggers fire <slug> --dry-run --payload '{"body":{"order":{"id":7}}}'`.
@@ -765,11 +774,32 @@ A sleeping computer uses no compute. Its `/workspace` files count as [storage](/
 
 - `/workspace` holds the session's files for the life of the session.
 - `/drives` holds your Drive files, shared across sessions and kept until you delete them. See [Drive](/docs/guide#drive).
-- Anything else (the home directory, `/tmp`, installed packages) can be gone when the session wakes. Put tools in a sandbox template.
+- Anything else (the home directory, `/tmp`, installed packages) can be gone when the session wakes. Put tools in the agent's environment.
+- Programs do not keep running. A computer that sleeps for an hour is replaced: the next wake starts a new computer with the same `/workspace` and conversation. A dev server, a watcher or a background job from before is not running, and the agent is told so.
 
-A sandbox template sets what is installed on the cloud computer and how large it is. Set it once for the whole workspace in **Workspace admin** → **Sandbox templates**. The keys are in the [kortix.yaml reference](/docs/developers#kortixyaml-reference).
+An environment sets the computer an agent works on: what is installed, how large it is, what it can reach on the network, and which repositories and setup steps each session starts with. Declare environments in `kortix.yaml` and pick one per agent on the agent's **Workspace** page. The keys are in the [kortix.yaml reference](/docs/developers#environments).
 
-An agent can set this up for you. Ask it to install a program for good: it installs the program in the current session, adds it to the workspace's sandbox template in `kortix.yaml`, and opens a change request. Sessions that start after you merge it, and after the new image is built, have the program.
+An agent can set this up for you. Ask it to install a program for good: it installs the program in the current session, adds it to its environment's image in `kortix.yaml`, and opens a change request. Sessions that start after you merge it, and after the new image is built, have the program.
+
+#### Network
+
+By default the computer reaches the whole internet. An environment can limit that:
+
+```yaml
+environments:
+  research:
+    network:
+      allow: [pypi.org, files.pythonhosted.org, api.example.com]
+  offline:
+    network: { allow: [] }          # no internet
+```
+
+- With `allow`, the computer reaches only the listed hosts. With `allow: []` it reaches nothing. `deny` blocks IP address ranges and leaves the rest open.
+- Kortix itself always stays reachable, so the agent's models, its `kortix` commands, git and your connectors keep working.
+- The limit is enforced outside the computer. A program on it cannot turn it off.
+- When the agent hits a blocked host, it says which host and proposes a change request that adds it. `kortix sessions network` lists what a session was refused.
+- The agent's **Workspace** page shows each agent's network. Changing an environment, or which environment an agent uses, needs the permission to manage sandbox templates.
+- A limited network needs Platinum computers. A session on another provider does not start; it never runs with the whole internet instead.
 
 #### Previews
 
@@ -779,28 +809,26 @@ Any website or tool that the agent starts on its computer can be opened from out
 
 Sessions of your workspace's agents run on a computer with a desktop. Select **Desktop** in the session header to watch it live. My Kortix runs on a smaller computer without a desktop, so its sessions have no **Desktop** button: it hands browsing to your agents' sessions.
 
-The desktop has one browser, and you share it with the agent. You see each page the agent visits, and the browser on the dock opens that same window with the same tabs and logins. The agent has control by default. Select **Take over** to click and type yourself, for example to sign in to a site for the agent, or to use the terminal or the file manager on the dock. Select **Return control** to hand control back. The desktop resizes to fit the panel. When it is open in more than one window, it fits the window where someone last clicked or typed, and the other windows show it scaled.
+The desktop has one browser, and you share it with the agent. You see each page the agent visits, and the browser on the dock opens that same window with the same tabs and logins. The agent has control by default. Select **Take over** to click and type yourself, for example to enter a one-time code on a site, or to use the terminal or the file manager on the dock. For a username and a password, the agent asks for a [website login](/docs/guide#website-logins) instead, and its browser types it for you. Select **Return control** to hand control back. The desktop resizes to fit the panel. When it is open in more than one window, it fits the window where someone last clicked or typed, and the other windows show it scaled.
 
 You can ask the agent to put an app on its desktop, for example "install QGIS and open it on your desktop", and watch it in the panel. When you say "my desktop", the agent puts files in **My files**, which every session you start opens at `~/Desktop`, and puts programs on the session's desktop. When your own computer is connected to Kortix, the agent first asks which one you mean.
 
-A session on a custom sandbox template gets the desktop when the template's base image is Ubuntu 24.04.
+A session on an environment with its own image gets the desktop when the image is based on Ubuntu 24.04.
 
 #### Residential IP address
 
-Some websites block or limit traffic from data centers. A sandbox template can send its web traffic through a residential IP address instead of the cloud computer's own address. Set `residential_proxy: true` on the template in `kortix.yaml`, or check **Residential IP** on a template in **Workspace admin** → **Sandbox templates**. Sessions on that template then use it.
+Some websites block or limit traffic from data centers. An environment can send its web traffic through a residential IP address instead of the cloud computer's own address. Set `residential_proxy: true` under its `network` in `kortix.yaml`, or check **Residential IP** on a template in **Workspace admin** → **Sandbox templates**. Sessions of agents in that environment then use it.
 
 ```yaml
-sandbox:
-  default: web
-  templates:
-    - slug: web
-      residential_proxy: true
+environments:
+  web:
+    network: { residential_proxy: true }
 ```
 
 - Traffic through the residential address is billed per GB from your credits. It shows as **Residential proxy** in the credit history.
 - Kortix's own services and common package registries connect directly. That traffic is not billed as proxy traffic.
 - UDP is blocked while the proxy is on, so QUIC and WebRTC cannot reveal the computer's own address. Browsers and tools fall back to TCP.
-- Sessions on the template start only where your deployment offers a residential IP. Elsewhere they do not start: they never fall back to the computer's own address.
+- Sessions in the environment start only where your deployment offers a residential IP. Elsewhere they do not start: they never fall back to the computer's own address.
 - `{ country: us }` instead of `true` picks the country of the address. See the [kortix.yaml reference](/docs/developers#residential-ip).
 
 #### When you delete a session
@@ -889,6 +917,10 @@ Connect a Claude Pro or Max plan, and Claude models run on it: **Claude Opus 5.5
 - You can switch between a Claude subscription model and any other model in the same session. The new model sees the whole session.
 - A Claude account works like a ChatGPT account. A new one is shared with everyone in the workspace when you may share workspace keys, and only you can use it otherwise; you can make it private or limit it to chosen members. A session uses the accounts selected for it, then your own, then one shared with the workspace. Triggers, channels and shared sessions run with no person, so they use only the shared ones. Kortix stores the login encrypted and never shows it again.
 - Your Claude plan sets the limits. When every Claude account the session may use reaches its limit, the workspace's [fallback models](/docs/guide#fallback-models) take over the turn, and the session moves to the model that answered. It moves back to Claude once an account has room again. A fallback model with a smaller context window than the session needs cannot take over. A workspace without fallback models ends the turn with "Your Claude subscription limit is reached" and the time it resets.
+- **Pause** an account to take it out of use without deleting it: open its menu under **Models** → **Providers** and choose **Pause**. Kortix skips it until someone chooses **Resume**. Provider keys pause the same way. From a terminal, run `kortix providers pause "<label>"` and `kortix providers resume "<label>"`.
+- Set a **Usage limit** to keep part of an account's plan for yourself: open its menu and choose **Usage limit** → **Stop at 80%** (50% to 90%). When its 5-hour or weekly window reaches that share, Kortix stops using the account and moves sessions to another account. The account serves again when that window resets. Its usage bar marks the limit. From a terminal, run `kortix providers limit "<label>" 80`, or `off` to remove it.
+- When every account a session may use is paused or at its usage limit, the workspace's [fallback models](/docs/guide#fallback-models) take over the turn. Without them, the turn ends with a message that says the accounts are paused, or when the first one is back.
+- Anthropic can refuse a Claude account, for example when the Claude organization it belongs to turned Claude Code off. The request then moves to the next Claude account the session may use, and Kortix skips the refused account for 15 minutes at a time. Under **Models** → **Anthropic**, the account shows Anthropic's reason. When no account is left, the turn ends with a message that names the refused accounts and the fix. The account works again on its own once Anthropic accepts it: you do not reconnect it.
 - Claude Code features that Kortix has no version of do not apply: plan usage (`/usage`), auto mode and Claude Code's own skills.
 
 **A ChatGPT subscription also generates images.** With a connected ChatGPT account, the `image_gen` tool can use `gpt-image-2` on your plan. ChatGPT sets its own image limit, separate from the chat limit, and reaching it does not pause the account for chat. An OpenAI, Google, xAI or OpenRouter key also generates images. Kortix-managed models do not generate images. See [Generate images](/docs/developers#generate-images).
@@ -920,6 +952,16 @@ Choose a model in the composer's model picker. A stopped session uses the new mo
 </Step>
 <Step title="Set a budget">
 Open **Customize** → **Models** → **Costs**. Set a limit per day, week or month. Choose **Block** to refuse new requests at the limit, or **Warn only** to let them run.
+
+Under the workspace budget you can also cap:
+
+- **Member caps**: one person's requests.
+- **Agent caps**: every session that runs one agent, whoever started it.
+- **Group caps**: the requests of all members of one account group, added together.
+
+Every cap that applies to a request binds. A narrower cap never lifts a wider one. The gateway checks the narrowest cap first, in this order: agent, member, group, workspace. A refused request names the first cap that is used up. From a terminal, run `kortix gateway budget set --limit <usd> --agent <name>` or `--group <groupId>`.
+
+Caps and credits both bind. A request on Kortix models also needs credits in the account: a cap with room left never lets a request through when the account is out of credits, and credits never let a request through a cap that is used up. There are no caps per session or per trigger. Every session and trigger counts toward its agent cap, its member's and groups' caps, and the workspace budget.
 </Step>
 </Steps>
 
@@ -937,7 +979,7 @@ Workspace owners, admins and workspace managers get an email at 80% and at 100% 
 
 Open **Customize** → **Models** → **Routing** to list up to 8 models that the gateway tries in order when a model fails. When a fallback model answers, the composer shows **Running on** and its name. A request on your own key moves to a Kortix-billed model only when your own fallback list names that model.
 
-The fallback list also takes over when the requested model is unknown or retired, and when every Claude account of a session is at its plan limit. Every successful gateway answer names the model you asked for (`x-kortix-requested-model`) and the model that answered (`x-kortix-model`). When they differ, a fallback model answered.
+The fallback list also takes over when the requested model is unknown or retired, and when every Claude account of a session is at its plan limit. With the fallback condition **Any error**, it also takes over when the requested model's provider has no key connected. Every successful gateway answer names the model you asked for (`x-kortix-requested-model`) and the model that answered (`x-kortix-model`). When they differ, a fallback model answered.
 
 ## Outcomes
 
@@ -1057,7 +1099,7 @@ Open **Goals** in the workspace sidebar. It lists every goal you can see: your o
 
 ## Channels
 
-Channels connect a workspace to Slack, Microsoft Teams, Telegram and Discord. People mention the Kortix bot with a task, and the agent replies in the same place, with live progress. Each channel decides who may talk to the bot: in Slack and Teams, each person links their Kortix account; in Telegram and Discord, the workspace keeps a list of allowed people.
+Channels connect a workspace to Slack, Microsoft Teams, Telegram, Discord and phone numbers. People mention the Kortix bot with a task, or text and call the number, and the agent replies in the same place, with live progress. Each channel decides who may talk to the bot: in Slack and Teams, each person links their Kortix account; in Telegram and Discord, the workspace keeps a list of allowed people; a phone number can list the numbers that reach it.
 
 ### Slack and Microsoft Teams
 
@@ -1225,6 +1267,50 @@ A mention or a direct message from an allowed person starts a session. Anyone el
 
 </Expandable>
 
+### Phone
+
+A phone number gives the agent the phone a person has: people text and call the number, and the agent texts back, places calls, presses keys in phone menus, transfers calls, records them and talks live. Phone is an experimental feature: a workspace admin turns on **Phone channel** in **Workspace settings** → **Feature flags** (`kortix workspaces features enable phone_channel`). Turned off, the workspace keeps its numbers, their texts and calls are ignored, and each number can still be removed.
+
+<Steps>
+<Step title="Add a number">
+Open **Customize** → **Connectors**, select the **Channels** scope, and select **Add a phone number** on Phone. Name the number, choose who can use it, then pick how to get it:
+- **Buy a number through Kortix.** Search by country, type (local or toll-free) and area code, and pick a number. Workspace credits pay its setup, its rent every 30 days, and each text and call, at exactly what the carrier charges. Buying needs permission to manage the workspace's connectors.
+- **Use your own Telnyx account.** Paste a Telnyx API key. Kortix routes a number your account holds to the workspace, or buys one there. Telnyx bills you directly, and Kortix charges no credits for it.
+</Step>
+<Step title="Text or call the number">
+A text starts a session, and every later text from the same person continues it. A call goes where the number's settings say: the agent answers and talks live, its audio streams to a WebSocket server the agent runs in its session (**Stream to the agent's own server**, port 8090 by default), the agent gets a WebSocket URL with the call's audio (**Give the agent a WebSocket URL to the call's audio**), it rings another number, or it takes a voicemail whose transcript starts a session.
+</Step>
+<Step title="Choose who it talks to">
+Open the number's **⋯** → **Number settings**. **First contact** is **Replies only** by default: the agent texts and calls only people who reached the number first. **Only these numbers reach the agent** limits who can text and call it. Which agents may use the number is the account's **Share** list, like any connector account.
+</Step>
+</Steps>
+
+**One person, one session.** All texts between the number and one person land in one session, the way an email thread does. A call from that person joins the same session: what each side says appears in it as the call goes.
+
+**Call voice.** When the agent talks on a call, the call runs on the session's voice pipeline, the same one as a voice call in the app. **Number settings** → **Call voice** sets how the agent sounds on that number's calls, answered and placed: the language a call starts in, the voice, the name it uses, a greeting, and a style (how it talks, up to 600 characters). The greeting comes right after the agent says it is an AI voice assistant, and that line is always said. Empty fields keep the defaults. The CLI sets the same fields and the call's model: `kortix channels phone set <number> --voice-language de --voice Ashley --voice-name Ava --voice-greeting "Thanks for calling." --voice-style "Warm and brief." --voice-model kortix/anthropic/claude-haiku-5.5`. `place_call` takes a `voice` object with the same fields for one call.
+
+**The agent's phone actions** are the `kortix_phone` connector. Each one acts on the session's own number only: its texts, its calls, its recordings. `bridge_calls` connects two calls of that number, and `transfer` follows **First contact** like a text does. The actions: `send_message` (SMS, or MMS with `media_urls`), `get_conversation`, `list_conversations`, `wait_for_message` (it returns the one-time codes in a text), `place_call`, `say`, `play_audio`, `send_dtmf`, `transfer`, `bridge_calls`, `record`, `hangup`, `list_calls`, `get_call`, `list_voicemails` and `get_recording`. `place_call` takes a mode: `agent` (the agent's voice talks), `stream` (Kortix connects the call audio, PCM16 at 16 kHz, to a WebSocket server the agent runs in its sandbox), `socket` (the result has an `audio_url` that the agent, or any client it gives the URL to, connects to), or `plain` (the agent drives the call with commands). Connector rules apply to every action, for example `kortix connectors policy kortix_phone set send_message ask`.
+
+**The call's audio as a WebSocket URL.** A `socket` call, placed with `place_call` or answered by a number set to **Give the agent a WebSocket URL to the call's audio** (`kortix channels phone set <number> --inbound-calls socket`), has an `audio_url`: `wss://<Kortix API>/v1/phone/calls/<call_id>/audio?token=…`. `place_call` returns it, `get_call` returns a new one while the call lives, and an incoming call's message to the session carries it. The client speaks the same format as `stream`:
+
+- From Kortix: the text message `{"type":"start","call_id","direction","number","counterpart","rate":16000,"encoding":"pcm_s16le"}`, then the caller's audio as binary frames (PCM16 little-endian, mono, 16 kHz), `{"type":"dtmf","digit"}` when the caller presses a key, and `{"type":"stop"}` when the call ends.
+- To Kortix: binary frames in the same format are played to the caller. `{"type":"clear"}` drops audio not played yet, `{"type":"hangup"}` ends the call, `{"type":"dtmf","digits":"12#"}` presses keys, and `{"type":"transcript","who":"agent"|"caller","text"}` adds a line to the call's transcript.
+
+The caller hears nothing until a client connects, and their audio before that is dropped. One client holds the call at a time: a second one is closed with code `4409`. A client that disconnects does not end the call and may connect again while it lives. The URL admits new clients for 2 hours and only while the call lives; it is a credential, so give it only to the client that takes the call.
+
+<Expandable title="Phone limits and edge cases">
+
+- **US texting.** US carriers deliver texts from a local number only once the number is on a registered 10DLC campaign. Until then, the number receives texts and makes calls, and an outbound text is refused with the carrier's reason.
+- **STOP and HELP.** The carrier answers STOP, HELP and START itself and blocks texts to a person who sent STOP. Those words never reach the agent.
+- **Loops.** When one person sends more than 30 texts in an hour (10 when the other side is a Kortix number), the agent reads the rest after the hour. The texts are kept, and the number's card says so.
+- **Calls.** A call lasts at most 2 hours. International calls and texts are off: numbers reach US and Canadian numbers. A number never texts, calls, transfers or forwards to a pay-per-call number (+1 900, +1 976).
+- **Send limits.** A number sends at most 60 texts and places at most 20 calls an hour. Past that, the agent is told to try again later, and the number's card says so.
+- **When a call ends.** An agent that placed a call goes on with its task after the hang-up: "call them, then report back" finishes.
+- **Recording consent.** Some places require every person on a call to agree to a recording. The `record` action tells the agent to say so first; it is an instruction, not a guarantee, so add a rule (`kortix connectors policy kortix_phone set record ask`) when a recording needs a person's approval.
+- **Removing a number.** A number Kortix bought goes back to the carrier and cannot be recovered. A number of your own Telnyx account stays in your account; Kortix stops routing it.
+
+</Expandable>
+
 ## Everywhere
 
 Kortix runs in the web app, the desktop app, the mobile app, the terminal, and other AI tools through MCP. All of them open the same workspaces and sessions.
@@ -1285,7 +1371,7 @@ In the web app, select **Use Kortix in ChatGPT and Claude** in the sidebar, or o
 In Claude, open **Settings** → **Connectors** → **Add custom connector** and paste the URL. ChatGPT needs developer mode and **OAuth** sign-in. In Cursor, select **Add** on the Cursor row of the dialog.
 </Step>
 <Step title="Sign in">
-On the first call, your browser opens the Kortix consent screen. Approve it only when you connected the tool yourself.
+On the first call, your browser opens the Kortix consent screen. Approve it only when you connected the tool yourself. By default the tool gets **All my workspaces**: it works across every workspace you can open and can create new ones. To limit it to one workspace, pick that workspace instead. To change it later, revoke the tool and connect it again.
 </Step>
 </Steps>
 
@@ -1364,6 +1450,8 @@ A session is private to the person who started it. The owner chooses who else ca
 
 Everyone with access can read the session and continue it. Only the owner can change who has access.
 
+The agent knows who wrote each message. Every message a person sends reaches the agent with that person's name, so the agent answers the person who wrote it, and never takes one person's request for another's.
+
 You can also create a **Public link**. It shows the session, read-only, to anyone with the link, without signing in. You can revoke it at any time.
 
 <a id="how-agents-work-reaches-the-company-repository" />
@@ -1392,7 +1480,7 @@ Each session runs in its own isolated sandbox. Secrets and connector logins are 
 
 Every session starts its own isolated cloud computer, called a sandbox. The agent works there on its own branch of the workspace's repository. By default, a session can push only to its own branch, and its work reaches the shared repository only when a person merges its change request. See [How agents' work reaches the workspace repository](#how-agents-work-reaches-the-project-repository).
 
-An agent without **Workspace repository access** gets no copy of the repository. Its session cannot read the repository, push to it or merge into it.
+An agent without **Workspace repository access** gets no copy of the repository. Its session cannot read the repository, push to it or merge into it. It receives only the files its agent uses: the root `AGENTS.md`, its skills, its project tools and the files they import, and its local extensions. Turn the access on later, and the agent's running sessions get it too: they do not need to be started again.
 
 #### Agents have their own limits
 
@@ -1426,6 +1514,25 @@ To check egress-enforced delivery, run two probes in a session. First, print the
 A secret delivered as an environment variable is a real value inside the session. For a web API key, use egress-enforced delivery unless code needs the real value.
 </Callout>
 
+<a id="website-logins" />
+
+#### Website logins: the agent signs in, you keep the password
+
+When an agent must sign in to a website that has no connector, it asks for a **website login**. A form opens in the chat. It names the site, and you type the username and the password there. Kortix stores the login as an encrypted secret.
+
+When the agent signs in, the session's browser types the username and the password into the sign-in page. The agent works with the login's name only, so the values are not in its messages, its tool output or the session's history.
+
+- A login works only on the sites the form names. Kortix refuses it on any other address.
+- By default, only you can use it, in your own private sessions. A shared session or a trigger cannot use it.
+- The login stays saved, so the agent signs in again by itself in later sessions.
+- Every use is in the audit log, with the site it was typed on.
+- A login is listed under **Customize → Secrets** as **Website login**. Delete it there to stop its use.
+- For a one-time code, a passkey or a CAPTCHA, the agent asks you to **Take over** the desktop.
+
+<Callout type="warning">
+The password is typed inside the session's computer. A website login keeps it out of the agent's messages and logs. Code that runs in the session while the browser types it could still read it. Give a login only to agents you trust with that account, and use a connector when the app has one.
+</Callout>
+
 <a id="connector-credentials-stay-with-kortix" />
 
 #### Connector logins stay with Kortix
@@ -1440,6 +1547,16 @@ Owners and admins read the log under **Workspace settings** → **Audit log**. T
 
 Reading, exporting and streaming the log are Enterprise features.
 
+### Data processing addendum (DPA)
+
+The DPA sets the terms under which Kortix processes personal data for your workspace. Signing it is optional, and it is available on every plan.
+
+1. An owner or admin opens **Workspace settings** → **Security**. The DPA is the last row.
+2. Select **Sign the DPA**. Documenso opens the DPA in a new tab.
+3. Enter the company's details, your name and your email address, then sign.
+
+Kortix has already signed the DPA, so your signature completes it. Documenso emails you the signed copy. If the row offers **Email legal** instead, email legal@kortix.com for a signed DPA. Self-hosted deployments do not show the row.
+
 ### Sign-in controls
 
 Owners and admins set the workspace's sign-in rules under **Workspace settings** → **Settings** → **Security**:
@@ -1449,6 +1566,32 @@ Owners and admins set the workspace's sign-in rules under **Workspace settings**
 - **Active sessions** lists recent sign-ins, and you can sign anyone out.
 
 Each person can see and sign out their own devices under **Settings** → **Security**.
+
+### EU data boundary
+
+The EU data boundary keeps a workspace's data inside the European Union. Owners and admins turn it on under **Workspace settings** → **Settings** → **Security** → **EU data boundary**. The CLI is `kortix accounts data-boundary on`. Add `--workspace <id>` to act on a workspace other than the active one.
+
+While it is on, Kortix refuses every Kortix feature that would send the workspace's data outside the EU. A refused action says so and names the feature; nothing is changed or downgraded silently. AI models are the exception: every model and provider still works, because where their data goes depends on the provider you choose and how you set it up.
+
+| Part | With the EU data boundary on |
+| --- | --- |
+| Sandboxes and Files | Run on Platinum in the EU. The US region and other sandbox providers are refused. |
+| AI models | Every model and provider still works, with a warning when you set one up. Kortix models and Claude and ChatGPT subscription logins run in the United States. Your own Amazon Bedrock key in an `eu-*` region keeps data in the EU with a bare or `eu.` model id. Any other provider keeps data where that provider and your setup put it. |
+| Dictation | Refused: it runs on a Kortix speech service in the United States. The microphone button is hidden. |
+| Connectors | Composio and Pipedream connectors are refused. Native Google connectors still work: they call Google directly. |
+| Chat channels | Slack, Microsoft Teams, Telegram, Discord and the email inbox are refused. |
+| Web search and page fetch | Refused. |
+| Push notifications | Not sent. Email and in-app notifications still arrive. |
+
+What to know:
+
+- The switch turns on only when nothing still keeps or sends data outside the EU on its own: Files stored in the US region, sessions whose sandbox runs outside the EU (on Daytona or in the US region), connected chat channels, and Composio or Pipedream connections. Until then the switch is disabled, and the settings page lists what to move, delete or disconnect first. A session's sandbox keeps its files until you delete the session.
+- **Delete sessions**, next to the sessions in that list, deletes every session whose sandbox runs outside the EU in one step. Running work in them stops. You can restore each one from **Recently deleted** for 30 days; a restored session starts on a new sandbox. A session is deleted only when you own it or manage its workspace; the others stay listed. The CLI is `kortix accounts data-boundary delete-sessions --yes`.
+- Only a person changes the switch: an owner or admin, signed in or with their own CLI key. Agents, bot keys, service accounts and connected apps cannot. Other members see the switch and its parts, but not the list of what blocks it.
+- The settings page shows each part of the workspace and whether it is in the EU. Parts Kortix has not moved to the EU yet, such as the workspace configuration repository on GitHub, are shown as **outside the EU** until they move.
+- To keep model traffic in the EU, add your Amazon Bedrock key with an EU region: `kortix providers set bedrock <key> --region eu-central-1`, or **Models** → **Providers** in the web. A new session then uses the newest Bedrock model that stays in the EU, unless the workspace sets another default model. With an `eu-*` key, Kortix tries only `eu.` inference profiles, never `global.`.
+- Setting up a model provider while the switch is on shows a warning, in the web and in `kortix providers`. The provider still connects.
+- Turning the switch on takes effect at once.
 
 ### API keys
 
@@ -1518,17 +1661,30 @@ A workspace is on one of two plans: Free or Credits. See [kortix.com/pricing](ht
 
 | | Free | Credits |
 | --- | --- | --- |
-| Price | No charge | A monthly amount you choose, from $50 to $50,000 |
-| Credits | 500 credits every month | 100 credits per dollar of your monthly amount, every billing cycle |
+| Price | No charge | A monthly amount you choose, from $50 to $10,000 |
+| Credits | 500 credits every month | 100 credits per dollar of your monthly amount, plus a volume bonus from $100, every billing cycle |
 | Members | Unlimited | Unlimited, no charge per member |
 | Kortix-managed models | None | All |
-| Buy extra credits | Yes | Yes |
-| Auto top-up | No | Yes |
+| More credits | Move to Credits | Raise the monthly amount, at once |
+| One-off top-ups and auto top-up | No | No (Enterprise only) |
 | Workspaces | 1 | 200 |
 
 - Every plan can use models on your own provider key or a ChatGPT subscription. See [Models](/docs/guide#models).
 - On Free, credits pay for compute, storage and the fee on your own models only.
-- Every monthly amount has the same rate: a bigger plan buys more credits, never cheaper ones.
+- A bigger monthly amount buys more credits per dollar:
+
+  | Monthly amount | Bonus | Example |
+  | --- | --- | --- |
+  | $50–$99 | None | $50 → 5,000 credits |
+  | $100–$199 | +5% | $100 → 10,500 credits |
+  | $200–$499 | +10% | $200 → 22,000 credits |
+  | $500–$999 | +15% | $500 → 57,500 credits |
+  | $1,000–$2,999 | +20% | $1,000 → 120,000 credits |
+  | $3,000–$7,499 | +25% | $3,000 → 375,000 credits |
+  | $7,500–$10,000 | +30% | $10,000 → 1,300,000 credits |
+
+- The bonus is part of each monthly grant. A raise during the month adds the bonus of the new amount for the rest of the month.
+- For more than $10,000 a month, select **Talk to sales**.
 
 #### Enterprise
 
@@ -1542,7 +1698,7 @@ Enterprise is not a plan. It turns on extra features on either plan: single sign
 | Models on your own key | Nothing for the first $1,000 of usage a month. After that, 5% of each request's list price. ChatGPT and Claude subscription requests are never charged. With an Enterprise license, there is no fee. |
 | Session computers | The size the computer reserves, for the seconds it runs. Computers that run Apps count too. |
 | Web tools | Each web search, image search or web scraping request that goes through Kortix. |
-| Residential proxy | The data a session sends and receives through a residential IP address, per GB. Only for sandbox templates that ask for it. See [Residential IP address](/docs/guide#residential-ip-address). |
+| Residential proxy | The data a session sends and receives through a residential IP address, per GB. Only for environments that ask for it. See [Residential IP address](/docs/guide#residential-ip-address). |
 | Storage | The data kept in Drive and in each session's `/workspace`, per GiB-hour, for as long as it is kept. Kortix measures stored data once a day, compressed and with duplicate blocks counted once, and charges each day after it ends. |
 
 A stopped or sleeping computer uses no compute; its files still count as storage. The default session computer costs about $0.11 an hour, about 11 credits.
@@ -1554,20 +1710,22 @@ The wallet holds two kinds of credits:
 | Kind | Comes from | Expires |
 | --- | --- | --- |
 | Expiring | Your plan's monthly grant | On Credits, unused credits roll over for one month, then expire. On Free, each monthly grant replaces what is left. |
-| Non-expiring | Top-ups, bonuses, refunds and promotions | Never |
+| Non-expiring | Enterprise top-ups, refunds and promotions | Never |
 
 Kortix spends expiring credits first. Work that already finished is always recorded, even if the balance goes below zero, but a new run needs a positive balance.
 
 ### Add credits
 
-Every plan can buy credits, and purchased credits never expire. A top-up of $50 or more adds bonus credits, from 1% up to 5% for $1,000 or more.
+To get more credits, raise the monthly amount on **Billing** → **Plan**. The raise takes effect at once: you pay the difference for the rest of the cycle, and the new amount's credits for the rest of the cycle land in the wallet. A bigger amount also buys more credits per dollar (see [Plans](/docs/guide#plans)).
+
+One-off top-ups and auto top-up come with an Enterprise contract. They buy 100 credits per dollar, and the credits never expire.
 
 <Steps>
-  <Step title="Add credits once">
+  <Step title="Add credits once (Enterprise)">
     On **Billing** → **Plan**, select **Add credits**, choose an amount, and pay.
   </Step>
-  <Step title="Or turn on auto top-up">
-    In **Auto top-up**, set the amount to add and the balance that triggers it. Both are at least 100 credits. Auto top-up needs the Credits plan and a saved payment method.
+  <Step title="Or turn on auto top-up (Enterprise)">
+    In **Auto top-up**, set the amount to add and the balance that triggers it. Both are at least 100 credits. Auto top-up needs a saved payment method.
   </Step>
 </Steps>
 

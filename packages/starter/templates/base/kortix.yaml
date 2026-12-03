@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://kortix.com/schema/kortix.schema.json
 #
 # {{projectName}}: the Kortix workspace manifest. Agents, what each may use,
-# triggers and sandboxes live here, committed beside your files.
+# triggers and environments live here, committed beside your files.
 # Reference: https://kortix.com/docs/developers#kortixyaml-reference
 
 project:
@@ -25,7 +25,7 @@ skills: {}
 agents:
   worker:
     description: "General-purpose worker: coding, research, writing, ops and data work, done end to end in its own sandbox."
-    mode: primary
+    primary: true
     permission: allow
     prompt_file: agents/worker.md
     # "*" is every name (quoted: a bare * is a YAML alias). `all` means the same.
@@ -36,6 +36,6 @@ agents:
     kortix_permissions: "*"
 
 # More you can add here, each with an example in the reference:
-#   sandbox.templates   a custom image or Dockerfile for sessions
+#   environments        the machine each agent works on: image, size, network, repos, setup
 #   tools               your own, registered by name, then enabled per agent
 #   triggers            run an agent on a schedule or an event

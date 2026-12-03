@@ -128,10 +128,10 @@ const MODAL_CENTERED =
   'top-1/2 left-1/2 w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 max-h-[calc(100dvh-2rem)] sm:max-w-lg';
 
 const ModalVariants = cva(
-  // The Dialog's look (D45), part for part: bg-popover, no border, the
-  // shadow-ring-lg edge, 12px corners, the same fade + zoom. No gap and no
+  // The Dialog's look, part for part: bg-popover, the hairline border and
+  // shadow-md, 12px corners, the same fade + zoom. No gap and no
   // padding here: each part owns the space ABOVE it, so spacing never stacks.
-  'fixed flex flex-col gap-0 border-0 p-0 shadow-ring-lg outline-none overflow-y-auto rounded-(--dialog-radius)',
+  'fixed flex flex-col gap-0 border p-0 shadow-md outline-none overflow-y-auto rounded-(--dialog-radius)',
   {
     variants: {
       variant: {

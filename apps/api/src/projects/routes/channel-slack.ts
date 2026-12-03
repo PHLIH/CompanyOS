@@ -27,6 +27,7 @@ import { sandboxTokenMayActOnSession } from '../lib/sandbox-token-session';
 import { readJsonObject } from '../../shared/http-body';
 import { rethrowDatabaseError } from '../../shared/database-errors';
 import { workspaceIdParam } from '../../shared/route-params';
+import { accountDataBoundary, dataBoundaryRefusal } from '../../accounts/data-boundary';
 
 interface SlackAuthTest {
   ok: boolean;
@@ -54,7 +55,7 @@ export function registerChannelSlackRoutes(): void {
         ...errors(404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -83,7 +84,7 @@ export function registerChannelSlackRoutes(): void {
         ...errors(404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -178,7 +179,7 @@ export function registerChannelSlackRoutes(): void {
         ...errors(400, 403, 404, 503),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -191,6 +192,7 @@ export function registerChannelSlackRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
       );
+      if (await accountDataBoundary(loaded.row.accountId)) return c.json(dataBoundaryRefusal('channels'), 403);
       const body = InstallCompletionBody.safeParse(await c.req.json().catch(() => null));
       if (!body.success) {
         return c.json({ error: 'Missing code or state', code: INSTALL_STATE_INVALID }, 400);
@@ -223,10 +225,10 @@ export function registerChannelSlackRoutes(): void {
       },
       responses: {
         200: json(z.any(), 'OK'),
-        ...errors(400, 404, 502),
+        ...errors(400, 403, 404, 502),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -239,6 +241,7 @@ export function registerChannelSlackRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
       );
+      if (await accountDataBoundary(loaded.row.accountId)) return c.json(dataBoundaryRefusal('channels'), 403);
 
       let body: { bot_token?: string; signing_secret?: string };
       try {
@@ -311,7 +314,7 @@ export function registerChannelSlackRoutes(): void {
         ...errors(404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -358,14 +361,14 @@ export function registerChannelSlackRoutes(): void {
         ...errors(400, 403, 404, 413, 429, 502),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
       const result = await downloadSlackFile(projectId, c.req.query('url') ?? '', loaded.userId);
       if (!result.ok) return c.json({ error: result.error }, result.status);
       c.header('Content-Type', result.contentType);
-      return c.body(result.body);
+      return c.body(new Uint8Array(result.body));
     },
   );
 
@@ -388,7 +391,7 @@ export function registerChannelSlackRoutes(): void {
         ...errors(400, 403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -461,7 +464,7 @@ export function registerChannelSlackRoutes(): void {
         ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       // Same dual auth as turn-stream: the in-sandbox agent's sandbox token (scoped
       // back to this project) or a project/session-scoped user PAT.

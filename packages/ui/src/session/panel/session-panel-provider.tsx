@@ -73,7 +73,7 @@ import {
 } from './easy/easy-panel-logic';
 import { FilePreview, reportsIntrinsicSize } from './easy/file-preview';
 import { forgetFrameHistory, noteBrowserApps, resumableFrameHistory } from './easy/frame-history';
-import { type deriveContext, type OutputItem } from './shared/derive-panels';
+import { type deriveContext, type OutputItem, type TurnSource } from './shared/derive-panels';
 import { usePanelDerivations } from './shared/use-panel-derivations';
 import { usePanelHandoffs } from './shared/use-panel-handoffs';
 import { useDeliverableReadiness } from './shared/use-deliverable-readiness';
@@ -96,6 +96,8 @@ export interface SessionPanelValue {
   /** Card data — everything the floating overlay renders. */
   files: OutputItem[];
   context: ReturnType<typeof deriveContext>;
+  /** Every web page the session read (`deriveTurnSources`): the Sources card. */
+  sources: TurnSource[];
   apps: OutputItem[];
   /** The session works now: lists that poll (Background tasks) poll faster. */
   isSessionBusy: boolean;
@@ -110,7 +112,7 @@ export interface SessionPanelValue {
   closeDetail: () => void;
   openTerminal: () => void;
   closeTerminal: () => void;
-  openBrowser: (target?: { url?: string; title?: string }) => void;
+  openBrowser: (target?: { url?: string; title?: string; sandboxId?: string }) => void;
   openFiles: (changes?: boolean) => void;
   openAudit: () => void;
   openReminders: () => void;
@@ -170,7 +172,7 @@ export function SessionPanelProvider({
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const tDesktop = useTranslations('sessionDesktop');
   const tReminders = useTranslations('reminders');
-  const { steps, calls, outputs, context, apps, files, isRunning, outcome } = usePanelDerivations({
+  const { steps, calls, outputs, context, sources, apps, files, isRunning, outcome } = usePanelDerivations({
     sessionId, projectId, projectSessionId, isSessionBusy,
   });
 
@@ -473,7 +475,7 @@ export function SessionPanelProvider({
       if (output.kind === 'app') {
         track('deliverable_opened', { kind: output.kind, source });
         openDetail({
-          key: `app:${output.url || 'landing'}`,
+          key: `app:${output.sandboxId ? `${output.sandboxId}:` : ''}${output.url || 'landing'}`,
           title: displayName,
           hideHeader: true,
           padded: false,
@@ -489,7 +491,8 @@ export function SessionPanelProvider({
               <AppPreview
                 url={output.url ?? ''}
                 name={displayName}
-                historyKey={sessionId}
+                sandboxId={output.sandboxId}
+                historyKey={output.sandboxId ? `${sessionId}:${output.sandboxId}` : sessionId}
                 projectId={projectId}
                 shareContext={
                   projectId && projectSessionId
@@ -653,7 +656,7 @@ export function SessionPanelProvider({
    * mistaken for one if it ever leaked into a siblings list.
    */
   const openBrowser = useCallback(
-    (target?: { url?: string; title?: string }) => {
+    (target?: { url?: string; title?: string; sandboxId?: string }) => {
       // A targeted request (a `show` preview button, a localhost link in chat)
       // names the exact page it wants. Without honoring it the browser would
       // open on the first running app instead — right surface, wrong page.
@@ -791,6 +794,7 @@ export function SessionPanelProvider({
       booting,
       files,
       context,
+      sources,
       apps,
       isSessionBusy,
       detail,
@@ -814,6 +818,7 @@ export function SessionPanelProvider({
       booting,
       files,
       context,
+      sources,
       apps,
       isSessionBusy,
       detail,

@@ -45,8 +45,11 @@ export interface ProjectConfigSummary {
     /** `agents.<name>.title`: the name people read. null: derive it from `name`. */
     title?: string | null;
     description: string | null;
+    /** `primary: true` (or the deprecated `mode: primary`): shown up front, in the sidebar and the composer's agent list. */
+    primary?: boolean;
+    /** @deprecated Read `primary`. `primary` for a primary agent, else the declared `mode`, for clients that predate `primary`. */
     mode: string | null;
-    /** Internal automation remains registered but is not offered by agent pickers. */
+    /** @deprecated Changes nothing; never set. */
     hidden?: boolean;
     /** The agent's `model:` frontmatter (`provider/model`), null when it
      *  follows the project default. */
@@ -191,6 +194,13 @@ export interface MergeOptions {
   authorName?: string;
   authorEmail?: string;
   message?: string;
+  /**
+   * The head commit the caller checked. The merge lands it or nothing: a head
+   * that moved since the check throws `HeadMovedError`.
+   */
+  expectedHeadSha?: string;
+  /** The base commit the caller checked; a base that moved throws `HeadMovedError` too. */
+  expectedBaseSha?: string;
 }
 
 export interface MergeResult {

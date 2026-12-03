@@ -58,6 +58,8 @@ export const WORKSPACE_SETTINGS_SECTION_ALIASES: Readonly<Record<string, Workspa
   repository: 'repo',
   agent: 'agents',
   danger: 'danger-zone',
+  // The DPA row moved into Security on 2026-12-03.
+  legal: 'security',
 };
 
 /** English labels (the en catalog uses the same words; a web test holds them equal). */

@@ -1,3 +1,4 @@
+import { type EnvironmentNetwork, parseResidentialProxy } from '@kortix/shared/sandbox';
 /**
  * session-sandbox.ts
  *
@@ -23,7 +24,8 @@ import {
   transitionSession,
 } from '../../projects/session-lifecycle/status-transitions';
 import { signalSessionRuntimeActive } from '../../projects/session-lifecycle/runtime-active-signal';
-import { nextFailoverProvider } from '../../projects/lib/provider-precedence';
+import { euBoundarySandboxRefusal, nextFailoverProvider } from '../../projects/lib/provider-precedence';
+import { accountDataBoundary, DataBoundaryError } from '../../accounts/data-boundary';
 import { notifySessionProvisioningFailed } from '../../shared/session-failure-notifier';
 import { createAccountToken } from '../../repositories/account-tokens';
 import { ensureAgentServiceAccount } from '../../repositories/service-accounts';
@@ -83,6 +85,7 @@ import {
 } from '../../projects/session-turn-ledger';
 import { resolveSessionPlacement } from './sandbox-region';
 import { resolveSessionResidentialProxy } from './residential-proxy';
+import { recordSessionNetworkPolicy, resolveSessionNetwork } from './session-network';
 import type { WorkspaceVolume } from './workspace-volume';
 import { logger } from '../../lib/logger';
 
@@ -196,7 +199,7 @@ export async function mintSessionToken(opts: {
   projectId: string;
   sandboxId: string;
   agentName: string;
-  gitProject: GitBackedProject;
+  gitProject: GitBackedProject & { metadata?: unknown };
 }): Promise<string> {
   const platformMetaAgent = isMyKortixAgentName(opts.agentName);
   // The reserved coordinator uses a platform-owned full project grant. It acts
@@ -210,6 +213,8 @@ export async function mintSessionToken(opts: {
           repoUrl: opts.gitProject.repoUrl,
           defaultBranch: opts.gitProject.defaultBranch,
           manifestPath: opts.gitProject.manifestPath,
+          // The row's `metadata` when the caller put it on the git project: no flag query.
+          ...(opts.gitProject.metadata === undefined ? {} : { metadata: opts.gitProject.metadata }),
         }),
         null,
       ]
@@ -382,6 +387,8 @@ interface SessionProvisionState {
   fallbackAttempted: boolean;
   /** The template asks for a residential IP: Platinum only, no failover. */
   residentialProxyRequested: boolean;
+  /** The environment restricts the network: Platinum only, no failover. */
+  networkRestricted: boolean;
   imageInfo: {
     snapshotName: string;
     slug: string;
@@ -416,6 +423,8 @@ interface SessionProvisionContext {
   providerCreateInput: CreateSandboxOpts;
   tl: ProvisionTimeline;
   providerWasExplicitlySelected: boolean;
+  /** EU data boundary: the provider never changes, so no failover leaves the EU. */
+  euDataBoundary: boolean;
   resolveGitProject: () => Promise<GitBackedProject>;
   resolveImage: (gitProject: GitBackedProject, targetProvider: string) => Promise<EnsureSandboxImageResult>;
   /** Record the image step this session waits on (`imageStepReporter`). */
@@ -535,23 +544,30 @@ export async function provisionSessionSandbox(opts: {
    * Project + ref the session boots against. The boot path resolves the
    * commit SHA for `baseRef` and asks the snapshot builder for the matching
    * Daytona image — building inline if it doesn't exist yet. When `baseRef`
-   * is omitted, defaults to `gitProject.defaultBranch`.
+   * is omitted, defaults to `gitProject.defaultBranch`. `metadata` (the
+   * project row's) lets the agent grant's config read decide the
+   * `config_volume` flag with no query.
    */
-  gitProject: GitBackedProject;
+  gitProject: GitBackedProject & { metadata?: unknown };
   resolveGitProject?: () => Promise<GitBackedProject>;
   baseRef?: string;
   /**
-   * Slug of the sandbox template to boot from. Resolves against the project's
-   * `[[sandbox.templates]]` entries. Empty/undefined → platform default.
+   * Slug of the sandbox template to boot from: an image-building `environments`
+   * name of the project. Empty/undefined → platform default.
    */
   sandboxSlug?: string;
+  /** The agent environment's `network` (session-network.ts). Null/undefined: open internet. */
+  network?: EnvironmentNetwork | null;
 }): Promise<ProvisionSessionSandboxResult> {
   const { sandboxId, accountId, projectId, userId, serverType } = opts;
   // An explicit caller location wins; otherwise where the project's Files
   // live, else its `us_region` flag (sandbox-region.ts). Only Platinum reads it.
-  const placement = opts.location !== undefined
-    ? { location: opts.location, required: false }
-    : await resolveSessionPlacement(projectId, opts.projectMetadata);
+  const [placement, dataBoundary] = await Promise.all([
+    opts.location !== undefined
+      ? { location: opts.location, required: false }
+      : resolveSessionPlacement(projectId, opts.projectMetadata),
+    accountDataBoundary(accountId),
+  ]);
   const providerWasExplicitlySelected = opts.providerLocked ?? opts.provider !== undefined;
   // Resolution order:
   //   1. Explicit per-request `opts.provider` (set by callers that need a
@@ -565,6 +581,11 @@ export async function provisionSessionSandbox(opts: {
   const extraEnvRead = Promise.resolve(opts.extraEnvVars ?? {});
   extraEnvRead.catch(() => undefined);
   const providerName = opts.provider || (await selectProvider());
+  // Backstop for the create gate (session-create.ts): a box of an EU-boundary
+  // account runs only on Platinum in its home region. Thrown before the row
+  // exists, so the caller marks the session failed with this message.
+  const boundaryRefusal = dataBoundary ? euBoundarySandboxRefusal({ provider: providerName, location: placement.location }) : null;
+  if (boundaryRefusal) throw new DataBoundaryError(boundaryRefusal);
   const state: SessionProvisionState = {
     providerName,
     provider: getProvider(providerName),
@@ -573,6 +594,7 @@ export async function provisionSessionSandbox(opts: {
     healedStaleSnapshot: false,
     fallbackAttempted: false,
     residentialProxyRequested: false,
+    networkRestricted: false,
     imageInfo: null,
     activeRouting: null,
     idBootDisabled: false,
@@ -764,6 +786,7 @@ export async function provisionSessionSandbox(opts: {
       providerCreateInput,
       tl,
       providerWasExplicitlySelected,
+      euDataBoundary: dataBoundary !== null,
       resolveGitProject,
       resolveImage,
       reportImageStep,
@@ -916,6 +939,13 @@ async function prepareAttemptVolumes(ctx: SessionProvisionContext, state: Sessio
   const folders = Object.keys(state.driveMounts?.volumes ?? {});
   providerCreateInput.optionalVolumes = folders.length ? folders : undefined;
   if (state.workspaceVolume) applyWorkspaceVolume(providerCreateInput, state.workspaceVolume);
+  // EU data boundary: the Files plan and a /workspace volume recorded before
+  // the switch can move the box to another region after the gate in
+  // provisionSessionSandbox. Check the region the provider receives.
+  if (ctx.euDataBoundary) {
+    const refusal = euBoundarySandboxRefusal({ provider: state.providerName, location: providerCreateInput.location });
+    if (refusal) throw new DataBoundaryError(refusal);
+  }
 }
 
 /** What the box mounted (its drives), for its row. */
@@ -1363,11 +1393,25 @@ async function runProvisionAttempt(
   // image so a deployment that cannot serve it fails fast. Fails closed: it
   // throws instead of booting on the sandbox's own address, and once asked,
   // the session never fails over to another provider.
-  const residentialProxyRequest = await templateResidentialProxy(opts.projectId, ctx.slug);
+  // The environment's `network.residential_proxy` first; a dashboard-made template row may carry it too.
+  const residentialProxyRequest =
+    parseResidentialProxy(opts.network?.residential_proxy, ctx.slug) ?? (await templateResidentialProxy(opts.projectId, ctx.slug));
   if (residentialProxyRequest) state.residentialProxyRequested = true;
   const residentialProxy = await resolveSessionResidentialProxy(residentialProxyRequest, state.providerName);
   if (residentialProxy) ctx.providerCreateInput.residentialProxy = residentialProxy;
   else delete ctx.providerCreateInput.residentialProxy;
+  // The environment's `network` (session-network.ts). Fails closed like the residential IP:
+  // a restricted environment off Platinum throws, and the session never fails over.
+  const network = await resolveSessionNetwork(opts.network, state.providerName);
+  if (network) {
+    state.networkRestricted = true;
+    ctx.providerCreateInput.network = network;
+  } else delete ctx.providerCreateInput.network;
+  // What this box enforces, so a later kortix.yaml change knows whether to update it
+  // (session-network-apply.ts). Off the create path: a lost record costs one idempotent re-apply.
+  void recordSessionNetworkPolicy(sandbox.sandboxId, network ?? null, residentialProxy ?? null).catch((err: unknown) =>
+    logger.warn('[session-network] could not record the policy', { sandboxId: sandbox.sandboxId, error: err instanceof Error ? err.message : String(err) }),
+  );
   // Resolved for its VALIDATION only: it re-reads the agent grant and
   // throws on a policy no session could serve, which is what turns a broken
   // secret config into `invalid-secret-boundary-policy` instead of a
@@ -1461,7 +1505,7 @@ async function failOverToNextProvider(
   state: SessionProvisionState,
   bgMessage: string,
 ): Promise<boolean> {
-  const { opts, sandbox, providerCreateInput, tl, providerWasExplicitlySelected, drivesRequirePlatinum, drivesSyncAllowed } =
+  const { opts, sandbox, providerCreateInput, tl, providerWasExplicitlySelected, euDataBoundary, drivesRequirePlatinum, drivesSyncAllowed } =
     ctx;
   const { accountId } = opts;
   const { providerName, provider } = state;
@@ -1479,9 +1523,11 @@ async function failOverToNextProvider(
     // So does a session whose web traffic leaves through a residential IP.
     providerLocked:
       providerWasExplicitlySelected ||
+      euDataBoundary ||
       (drivesRequirePlatinum && !drivesSyncAllowed) ||
       !!state.workspaceVolume ||
-      state.residentialProxyRequested,
+      state.residentialProxyRequested ||
+      state.networkRestricted,
     fallbackAttempted: state.fallbackAttempted,
     fallbackEnabled: providerFallbackSetting().enabled,
     current: providerName,

@@ -32,6 +32,7 @@ import {
   SessionCreateAcceptedSchema,
   SessionCreateInputSchema,
   SessionUpdateInputSchema,
+  SESSION_GROUP_INSTRUCTIONS_MAX,
   SessionGroupAssignInputSchema,
   SessionGroupCreateInputSchema,
   SessionGroupListSchema,
@@ -39,6 +40,7 @@ import {
   SessionGroupSchema,
   SessionGroupSharingInputSchema,
   SessionGroupUpdateInputSchema,
+  SessionGroupMemoryUpdateResultSchema,
   SESSION_GROUP_DESCRIPTION_MAX,
   SESSION_GROUP_NAME_MAX,
   SessionScopeInputSchema,
@@ -143,7 +145,7 @@ function projectFixture(overrides: Record<string, unknown> = {}) {
       monitors: false,
       reminders: false,
       warm_sessions: false,
-      secrets_egress: false,
+      secrets_egress: true,
       pooled_provider_secrets: true,
       us_region: false,
       event_triggers: false,
@@ -151,6 +153,7 @@ function projectFixture(overrides: Record<string, unknown> = {}) {
       volumes: false,
       drives: false,
       session_log_restore: false,
+      channels: false,
       chat: false,
       shared_drives: false,
       goals: false,
@@ -168,7 +171,16 @@ function projectFixture(overrides: Record<string, unknown> = {}) {
       program_agents: false,
       evals: false,
       desktop_tabs: false,
+      review_swipe: false,
       calendar: false,
+      platinum_cache: false,
+      sidebar_rail: false,
+      kortix_bot: false,
+      agent_rail: false,
+      config_volume: false,
+      change_request_automerge: false,
+      agent_vault: false,
+      phone_channel: false,
     },
     experimental_features: [],
     default_sandbox_provider: null,
@@ -466,10 +478,13 @@ describe('session group contracts', () => {
     group_id: '22222222-3333-4444-8555-666666666666',
     name: 'Store A',
     description: null,
+    instructions: null,
+    memory_auto_update: true,
+    memory_updated_at: null,
     icon: { glyph: { name: 'Storefront', color: 'blue' } },
     visibility: 'private' as const,
     member_ids: [],
-    people: [{ user_id: '99999999-8888-4777-8666-555555555555', name: 'Ana', email: 'ana@example.test', avatar_url: null, is_creator: true, workspace_role: 'owner', added_at: null }],
+    people: [{ user_id: '99999999-8888-4777-8666-555555555555', name: 'Ana', email: 'ana@example.test', avatar_url: null, is_creator: true, workspace_role: 'owner' as const, added_at: null }],
     tabs: [],
     can_manage: true,
     position: 0,
@@ -504,6 +519,25 @@ describe('session group contracts', () => {
     expect(SessionGroupCreateInputSchema.safeParse({ name: 'A', description: 'x'.repeat(SESSION_GROUP_DESCRIPTION_MAX + 1) }).success).toBe(false);
     expect(SessionGroupUpdateInputSchema.parse({ description: null })).toEqual({ description: null });
     expect(SessionGroupUpdateInputSchema.safeParse({}).success).toBe(false);
+  });
+
+  test('memory_auto_update is a group field and alone is a valid update; the update result has its three fields', () => {
+    expect(SessionGroupUpdateInputSchema.parse({ memory_auto_update: false })).toEqual({ memory_auto_update: false });
+    expect(SessionGroupUpdateInputSchema.safeParse({ memory_auto_update: 'no' }).success).toBe(false);
+    expect(SessionGroupSchema.safeParse({ ...GROUP, memory_auto_update: undefined }).success).toBe(false);
+    expect(SessionGroupSchema.parse({ ...GROUP, memory_updated_at: '2026-11-28T12:00:00.000Z' }).memory_updated_at).toBe('2026-11-28T12:00:00.000Z');
+    expect(SessionGroupMemoryUpdateResultSchema.parse({ updated_pages: 2, sessions: 1, memory_updated_at: null })).toEqual({ updated_pages: 2, sessions: 1, memory_updated_at: null });
+    expect(SessionGroupMemoryUpdateResultSchema.safeParse({ updated_pages: -1, sessions: 1, memory_updated_at: null }).success).toBe(false);
+  });
+
+  test('instructions are trimmed, at most SESSION_GROUP_INSTRUCTIONS_MAX characters, null clears them, and alone are a valid update', () => {
+    expect(SESSION_GROUP_INSTRUCTIONS_MAX).toBe(8000);
+    expect(SessionGroupCreateInputSchema.parse({ name: 'A', instructions: '  Answer in German.  ' })).toEqual({ name: 'A', instructions: 'Answer in German.' });
+    expect(SessionGroupUpdateInputSchema.parse({ instructions: 'x'.repeat(SESSION_GROUP_INSTRUCTIONS_MAX) }).instructions).toHaveLength(8000);
+    expect(SessionGroupUpdateInputSchema.safeParse({ instructions: 'x'.repeat(SESSION_GROUP_INSTRUCTIONS_MAX + 1) }).success).toBe(false);
+    expect(SessionGroupUpdateInputSchema.parse({ instructions: null })).toEqual({ instructions: null });
+    expect(SessionGroupSchema.parse({ ...GROUP, instructions: 'Answer in German.' }).instructions).toBe('Answer in German.');
+    expect(SessionGroupSchema.safeParse({ ...GROUP, instructions: undefined }).success).toBe(false);
   });
 
   test('an icon is an emoji or a glyph, never both; null clears it on update', () => {
@@ -921,16 +955,15 @@ describe('envelopes', () => {
     // (TypeScript 7) sorts differently from tsc 5; the runtime order is the contract.
     expect(FEATURE_FLAG_KEYS as readonly string[]).toEqual([
       'reminders',
-      'secrets_egress',
       'us_region',
       'event_triggers',
+      'channels',
       'chat',
       'shared_drives',
       'goals',
-      'workspace_volume',
       'email_channel',
+      'phone_channel',
       'session_groups',
-      'chrome',
       'agent_teams',
       'voice_call',
       'chat_input',
@@ -940,6 +973,14 @@ describe('envelopes', () => {
       'evals',
       'desktop_tabs',
       'calendar',
+      'review_swipe',
+      'platinum_cache',
+      'sidebar_rail',
+      'kortix_bot',
+      'agent_rail',
+      'config_volume',
+      'change_request_automerge',
+      'agent_vault',
     ]);
   });
 

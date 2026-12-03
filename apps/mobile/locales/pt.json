@@ -953,7 +953,23 @@
     "every15Min": "A cada 15 minutos",
     "everyHour": "A cada hora",
     "dailyAt9Am": "Diariamente às 9h",
-    "weekdays9Am": "Dias úteis às 9h"
+    "weekdays9Am": "Dias úteis às 9h",
+    "pausedNotice": {
+      "title": "Os gatilhos estão pausados",
+      "bodyReminder": "Este lembrete está salvo, mas só será executado quando os gatilhos deste espaço de trabalho forem retomados.",
+      "bodyTrigger": "Este gatilho está salvo, mas só será executado quando os gatilhos deste espaço de trabalho forem retomados.",
+      "bodyMany": "Estes agendamentos estão salvos, mas só serão executados quando os gatilhos deste espaço de trabalho forem retomados.",
+      "resume": "Retomar todos os gatilhos",
+      "runThisOne": "Executar só este",
+      "runThese": "Executar só estes",
+      "askOwner": "Um proprietário ou administrador pode retomá-los.",
+      "askManager": "Qualquer pessoa que gerencie este espaço de trabalho pode retomá-los.",
+      "runningWhilePaused": "Executa enquanto os gatilhos estão pausados",
+      "confirmTitle": "Retomar todos os gatilhos?",
+      "confirmDescription": "Os gatilhos pausados neste espaço de trabalho voltam a ser executados. Os que você pausou um por um continuam pausados. Um agendamento perdido durante a pausa é executado uma vez.",
+      "resumeFailed": "Não foi possível retomar os gatilhos. Tente novamente.",
+      "exemptFailed": "Não foi possível executar só este. Tente novamente."
+    }
   },
   "files": {
     "title": "Arquivos",
@@ -1200,7 +1216,9 @@
     "archivedView": "Arquivadas",
     "archivedEmpty": "As sessões que você arquivar aparecerão aqui.",
     "stoppedBy": "Interrompido por {{name}}",
-    "stopNotAllowed": "Somente o membro que iniciou esta execução, o proprietário da sessão ou um gerente do espaço de trabalho pode interrompê-la."
+    "stopNotAllowed": "Somente o membro que iniciou esta execução, o proprietário da sessão ou um gerente do espaço de trabalho pode interrompê-la.",
+    "turnSources_one": "{{count}} fonte",
+    "turnSources_other": "{{count}} fontes"
   },
   "genui": {
     "call": "Ligar",
@@ -1397,6 +1415,16 @@
     "saving": "Salvando…",
     "openError": "Não é possível abrir este artefato",
     "more": "Ações do artefato",
-    "unavailable": "Os artefatos não estão disponíveis neste espaço de trabalho"
+    "unavailable": "Os artefatos não estão disponíveis neste espaço de trabalho",
+    "moveToFolder": "Mover para pasta",
+    "folderRoot": "Sem pasta",
+    "movedToFolder": "Movido para {{name}}",
+    "moveFailed": "Não foi possível mover o artefato",
+    "emptyFolder": "Nenhum artefato nesta pasta",
+    "emptyUnfiled": "Nenhum artefato sem pasta",
+    "askAgent": "Perguntar à IA",
+    "askAgentRemove": "Remover {{title}}",
+    "askAgentLoadError": "Não foi possível anexar “{{title}}”. Toque para tentar de novo ou remova.",
+    "askAgentLoading": "“{{title}}” ainda está sendo anexado. Envie de novo em instantes."
   }
 }

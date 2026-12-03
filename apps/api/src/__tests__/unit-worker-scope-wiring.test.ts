@@ -47,6 +47,7 @@ const WORKERS: Record<string, string> = {
   'audit-webhooks': 'worker/jobs/audit-webhook.ts',
   'audit-reconciliation': 'worker/jobs/audit-reconciliation.ts',
   'audit-partitions': 'worker/jobs/audit-partition.ts',
+  'event-log-maintenance': 'worker/jobs/event-log-maintenance.ts',
   'audit-activity': 'worker/jobs/audit-activity.ts',
   'audit-archive': 'worker/jobs/audit-archive.ts',
   'project-snapshots': 'worker/jobs/project-snapshot.ts',
@@ -56,8 +57,11 @@ const WORKERS: Record<string, string> = {
   'gateway-replay-sweep': 'worker/jobs/replay-sweep.ts',
   'session-model-fallback': 'worker/jobs/session-model-fallback.ts',
   'space-watcher': 'worker/jobs/space-watcher.ts',
+  'space-memory': 'worker/jobs/space-memory.ts',
+  'bot-runs': 'worker/jobs/bot-runs.ts',
   'goal-reconciler': 'worker/jobs/goal-reconciler.ts',
   'eval-runner': 'worker/jobs/eval-runner.ts',
+  'workspace-cache-builder': 'worker/jobs/workspace-cache-builder.ts',
   'session-lifecycle': 'projects/session-lifecycle/drain.ts',
   'tunnel-cleanup': 'worker/jobs/tunnel-cleanup.ts',
   'tunnel-forward-expiry': 'worker/jobs/tunnel-forward-expiry.ts',
@@ -90,6 +94,9 @@ const WORKERS: Record<string, string> = {
   'gateway-spend-backfill': 'worker/jobs/gateway-spend-backfill.ts',
   'residential-proxy-billing': 'worker/jobs/residential-proxy-billing.ts',
   'storage-billing': 'worker/jobs/storage-billing.ts',
+  'phone-usage': 'worker/jobs/phone-usage.ts',
+  'phone-texting-campaign': 'worker/jobs/phone-usage.ts',
+  'product-usage-daily': 'worker/jobs/product-usage.ts',
 };
 
 /**
@@ -106,6 +113,7 @@ const PER_PROCESS: Record<string, string> = {
 
 /** Files with a `setInterval` that is not a background job over tenant state. */
 const NOT_WORKERS: Record<string, string> = {
+  'qualiloop/index.ts': 'keepalive whitespace for one open QualiLoop response; cleared when that turn settles',
   'apps/public-proxy-handler.ts': 'stamps app activity while one proxied request streams; runs inside that request',
   'apps/ws-proxy.ts': 'stamps app activity for one open WebSocket; runs inside that connection',
   'channels/discord/gateway.ts': 'heartbeat of the one Discord Gateway WebSocket the leader holds; runs inside that connection',

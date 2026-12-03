@@ -18,6 +18,7 @@ import {
   printPermissionDenialIdentity,
   recordPermissionDenial,
   resetPermissionDenial,
+  withIssues,
 } from '../token-denial.ts';
 import type { MeResponse } from '../api/types.ts';
 
@@ -305,14 +306,15 @@ describe('permission-denial identity footer', () => {
     const out = await footerFor({ code: 'session_repository_access_denied' });
     expect(out).toContain('workspace repository access denied');
     expect(out).toContain('(not the cause)');
-    // Decided at session start from the agent grant and the starting person.
-    expect(out).toMatch(/project\.gitops\.read in kortix_permissions, then start a new session/);
+    // Decided again from the current kortix.yaml: a merged grant fixes the running session.
+    expect(out).toMatch(/merge project\.gitops\.read into the agent's kortix_permissions; this session uses it from its next call/);
+    expect(out).not.toMatch(/start a new session/);
   });
 
   test('an older server\'s bare workspace message gets the same remedy', async () => {
     const out = await footerFor(denialDetailFromBody({ error: true, message: 'session workspace does not allow repository access', status: 403 }));
     expect(out).toContain('workspace repository access denied');
-    expect(out).toMatch(/start a new session/);
+    expect(out).toMatch(/merge project\.gitops\.read/);
   });
 
   test('any other code names the code and never sends the agent to kortix.yaml', async () => {
@@ -513,5 +515,25 @@ describe('permission-denial identity footer', () => {
 
     expect(first.output()).toContain('osp-vision-route-agent');
     expect(second.output()).toBe('');
+  });
+});
+
+describe('validation issues for a program', () => {
+  // QualiLoop on dev: kortix.yaml issues carry `path` as a string ("agents.x.tools"), so
+  // `path.join` threw and My Kortix saw a TypeError instead of what to fix in its agent.
+  test('a string path, an array path and no path each name the field', () => {
+    const body = { issues: [
+      { path: 'agents.writer.tools', message: 'unknown tool "question"' },
+      { path: ['behavior', 'prompt'], message: 'Required' },
+      { message: 'invalid' },
+    ] };
+    expect(withIssues('Validation failed', body)).toBe(
+      'Validation failed (agents.writer.tools: unknown tool "question"; behavior.prompt: Required; (body): invalid)',
+    );
+  });
+
+  test('an issue the message already names is not repeated', () => {
+    const message = 'agents.x.skills: not registered under `skills`: all.';
+    expect(withIssues(message, { issues: [{ path: 'agents.x.skills', message: 'not registered under `skills`: all.' }] })).toBe(message);
   });
 });

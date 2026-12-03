@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { TooltipProvider } from '../../primitives/tooltip';
 import { IntlTestProvider } from '../../test-utils/intl';
 import '../tool/tools/register';
-import { messageWorkerIds, ShowWork } from './show-work';
+import { messageWorkerIds } from './show-work';
 import { messageOnlySegments, SessionTurn } from './transcript';
 import { TranscriptRowsContext, type TranscriptRows } from './transcript-rows';
 
@@ -78,7 +78,7 @@ describe('messages-only thread rows', () => {
     ], { reply_to: 'prompt' }),
   ]);
 
-  test('a settled turn shows the prompt, the deliverable and the final answer, and no work', () => {
+  test('a settled turn shows the prompt, the agent\'s words in order (its interim sentences too), the deliverable and the final answer, and no work', () => {
     const html = render(worked, { ...ROWS, messagesOnly: true });
     expect(html).toContain('Summarize the synthetic report');
     expect(html).toContain('Synthetic final answer');
@@ -86,15 +86,22 @@ describe('messages-only thread rows', () => {
     expect(html).not.toContain('group/work');
     expect(html).not.toContain('Worked');
     expect(html).not.toContain('cat synthetic-notes.txt');
-    expect(html).not.toContain('Synthetic interim narration');
+    // Its words stay after it finished, where it said them: before the deliverable and the final answer.
+    expect(html).toContain('Synthetic interim narration');
+    expect(html.indexOf('Synthetic interim narration')).toBeLessThan(html.indexOf('Synthetic final answer'));
     expect(html).not.toContain('Synthetic private reasoning');
     expect(rowCount(html)).toBe(2);
   });
 
-  test('without the mode the same turn folds its work behind the Worked row', () => {
+  test('without the mode the same turn reads in call order: its steps, its words, the final answer, nothing folded (KRTX-5238)', () => {
     const html = render(worked, ROWS);
-    expect(html.match(/group\/work/g)).toHaveLength(1);
-    expect(html).toContain('Synthetic final answer');
+    expect(html).not.toContain('Worked for');
+    const steps = html.indexOf('group/burst');
+    const interim = html.indexOf('Synthetic interim narration');
+    const final = html.indexOf('Synthetic final answer');
+    expect(steps).toBeGreaterThan(-1);
+    expect(interim).toBeGreaterThan(steps);
+    expect(final).toBeGreaterThan(interim);
   });
 
   test('a settled turn that said nothing draws no agent row', () => {
@@ -125,57 +132,19 @@ describe('messages-only thread rows', () => {
     expect(html).toContain('Kortix is typing…');
     expect(html).not.toContain('Thinking');
     expect(html).not.toContain('session-busy-indicator');
-    // A working turn has no "Show work" yet.
-    expect(html).not.toContain('data-slot="show-work"');
-    // The control: without the mode the running call is a row.
+      // The control: without the mode the running call is a row.
     expect(render(live, ROWS, true)).toContain('make synthetic');
     expect(render(live, ROWS, true)).not.toContain('typing-indicator');
   });
 
-  test('a settled message with work behind it carries a closed "Show work"', () => {
+  test('a settled message never offers "Show work": the work stays out of the chat', () => {
     const html = render(worked, { ...ROWS, messagesOnly: true });
-    expect(html.match(/data-slot="show-work"/g)).toHaveLength(1);
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('Show work');
-    // Closed, the work is not mounted.
-    expect(html).not.toContain('data-slot="show-work-content"');
-    expect(html).not.toContain('cat synthetic-notes.txt');
-    // The full session view has its own fold, no "Show work".
-    expect(render(worked, ROWS)).not.toContain('data-slot="show-work"');
-  });
-
-  test('a message with nothing behind it carries no "Show work"', () => {
-    const plain = turnOf([
-      message('prompt', 'user', [{ type: 'text', id: 'q', text: 'Say hi' }]),
-      message('reply', 'assistant', [{ type: 'text', id: 'answer', text: 'Synthetic hello' }], { reply_to: 'prompt' }),
-    ]);
-    const html = render(plain, { ...ROWS, messagesOnly: true });
-    expect(html).toContain('Synthetic hello');
     expect(html).not.toContain('data-slot="show-work"');
+    expect(html).not.toContain('Show work');
+    expect(html).not.toContain('cat synthetic-notes.txt');
   });
 
-  test('a talk-only thread\'s message opens the worker it started, not its own hand-off rows', () => {
-    const handoff = turnOf([
-      message('prompt', 'user', [{ type: 'text', id: 'q', text: 'Find a synthetic flight' }]),
-      message('reply', 'assistant', [
-        agentCall('ag-1', 'ses_synthworker1'),
-        { type: 'text', id: 'answer', text: 'On it.' },
-      ], { reply_to: 'prompt' }),
-    ]);
-    const front = render(handoff, { ...ROWS, messagesOnly: true, front: true });
-    expect(front).toContain('On it.');
-    expect(front.match(/data-slot="show-work"/g)).toHaveLength(1);
-    // The same turn in a plain thread opens its folded hand-off row instead: Show work still shows.
-    expect(render(handoff, { ...ROWS, messagesOnly: true })).toContain('data-slot="show-work"');
-    // A talk-only small-talk answer started no worker: nothing to open.
-    const smallTalk = turnOf([
-      message('prompt', 'user', [{ type: 'text', id: 'q', text: 'Hi' }]),
-      message('reply', 'assistant', [{ type: 'text', id: 'answer', text: 'Hi there.' }], { reply_to: 'prompt' }),
-    ]);
-    expect(render(smallTalk, { ...ROWS, messagesOnly: true, front: true })).not.toContain('data-slot="show-work"');
-  });
-
-  test("a talk-only answer to a worker's report opens that worker; the report itself is no row", () => {
+  test("a talk-only answer to a worker's report is one row; the report itself is no row", () => {
     const report = turnOf([
       message('prompt', 'user', [{
         type: 'text', id: 'q', synthetic: true,
@@ -187,9 +156,7 @@ describe('messages-only thread rows', () => {
     expect(html).toContain('Found one for you.');
     expect(html).not.toContain('Synthetic flight found');
     expect(rowCount(html)).toBe(1);
-    expect(html.match(/data-slot="show-work"/g)).toHaveLength(1);
-    // Outside a talk-only thread the same answer has no work of its own.
-    expect(render(report, { ...ROWS, messagesOnly: true })).not.toContain('data-slot="show-work"');
+    expect(html).not.toContain('data-slot="show-work"');
   });
 });
 
@@ -203,34 +170,7 @@ function agentCall(id: string, child: string): SessionLogMessage['blocks'][numbe
   } as unknown as ToolPart);
 }
 
-describe('Show work', () => {
-  test('opened, it draws the work and says "Hide work"', () => {
-    const html = renderToStaticMarkup(
-      <IntlTestProvider locale="en" onError={() => {}}>
-        <ShowWork defaultOpen>
-          <p>Synthetic work body</p>
-        </ShowWork>
-      </IntlTestProvider>,
-    );
-    expect(html).toContain('aria-expanded="true"');
-    expect(html).toContain('Hide work');
-    expect(html).toContain('data-slot="show-work-content"');
-    expect(html).toContain('Synthetic work body');
-  });
-
-  test('closed, it draws only the control, hidden until hover on a pointer screen', () => {
-    const html = renderToStaticMarkup(
-      <IntlTestProvider locale="en" onError={() => {}}>
-        <ShowWork>
-          <p>Synthetic work body</p>
-        </ShowWork>
-      </IntlTestProvider>,
-    );
-    expect(html).toContain('Show work');
-    expect(html).toContain('md:opacity-0');
-    expect(html).not.toContain('Synthetic work body');
-  });
-
+describe('worker ids and talk-only rows', () => {
   test('a talk-only message opens every worker its turn started or answers, each once', () => {
     const blocks = [
       agentCall('ag-1', 'ses_synthworker1'),
@@ -299,5 +239,48 @@ describe('messages only: a connector sign-in', () => {
       const kept = messageOnlySegments([standalone(connect), standalone(failed), text], { working, permissions: [] });
       expect(kept.map((segment) => (segment as { block: { id: string } }).block.id)).toEqual(['c1', 't1']);
     }
+  });
+});
+
+describe('messages only: a schedules list that names a held follow-up', () => {
+  // "Why didn't you remind me?": the list call carries the paused card, so it stays in view.
+  const listed = (id: string, scheduling: unknown) =>
+    call(id, 'kortix_schedules', { action: 'list' }, JSON.stringify({
+      ok: true, tool: 'kortix_schedules', action: 'list', card: { title: '1 follow-up', status: 'done' },
+      data: { ...(scheduling ? { scheduling } : {}), follow_ups: [{ id: 'reminder.0123456789ab', text: 'Remind me', state: 'active' }], wake_ons: [], schedules: [] },
+    }));
+  test('a list taken while paused, or an older list (no scheduling), stays only while the project pauses now', () => {
+    const standalone = (block: unknown) => ({ kind: 'standalone' as const, block }) as never;
+    const old = listed('c1', null);
+    const paused = listed('c2', { paused: true, account_paused: true, project_paused: false });
+    const running = listed('c3', { paused: false, account_paused: false, project_paused: false });
+    for (const working of [false, true]) {
+      const ids = (schedulingPaused: boolean) =>
+        messageOnlySegments([standalone(old), standalone(paused), standalone(running)], { working, permissions: [], schedulingPaused }).map(
+          (segment) => (segment as { block: { id: string } }).block.id,
+        );
+      expect(ids(true)).toEqual(['c1', 'c2']);
+      expect(ids(false)).toEqual([]);
+    }
+  });
+});
+
+describe('fold finished work: a call whose paused alert may show stays open', () => {
+  // Settled, "Worked for" folds the steps; the alert's Resume and "Run just this one" must stay reachable.
+  test('the standalone schedules call leaves the fold; the burst stays folded; nothing left folds to null', async () => {
+    const { keepPauseCardsOpen } = await import('../tool/scheduling-pause-notice');
+    const remind = call('c1', 'kortix_schedules', { action: 'follow_up' }, JSON.stringify({
+      ok: true, tool: 'kortix_schedules', action: 'follow_up', card: { title: 'Follow-up set: in 30s', status: 'done' },
+      data: { id: 'reminder.0123456789ab' },
+    }));
+    const read = call('c2', 'read', { path: 'a.txt' }, 'hi');
+    const standalone = { kind: 'standalone' as const, block: remind } as never;
+    const burst = { kind: 'burst' as const, blocks: [read] } as never;
+    const final = { kind: 'text' as const, block: { type: 'text', id: 't1', text: 'Reminder set.' } } as never;
+    const split = keepPauseCardsOpen({ work: [burst, standalone], hoisted: [], final: [final] });
+    expect(split?.work).toEqual([burst]);
+    expect(split?.hoisted).toEqual([standalone]);
+    expect(keepPauseCardsOpen({ work: [standalone], hoisted: [], final: [final] })).toBeNull();
+    expect(keepPauseCardsOpen({ work: [burst], hoisted: [], final: [final] })?.work).toEqual([burst]);
   });
 });

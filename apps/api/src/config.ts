@@ -135,6 +135,10 @@ const envSchema = z.object({
   // Debug only: append each SQL statement the API pool sends (whitespace-normalized
   // text, no params) as one line to this file. Empty = off.
   KORTIX_SQL_TRACE: optStr,
+  // Debug only: append one line per git process the API starts (time, git
+  // subcommand, working directory; never the arguments after the subcommand,
+  // which can carry a URL) to this file. Empty = off.
+  KORTIX_GIT_TRACE: optStr,
 
   // ── Supabase (REQUIRED) ──────────────────────────────────────────────────
   SUPABASE_URL: z
@@ -253,6 +257,10 @@ const envSchema = z.object({
   // (`src/worker.ts`), which runs the scheduled jobs. ecs-deploy.sh sets it
   // per service, never in the shared secret blob.
   KORTIX_PROCESS_ROLE: z.enum(['all', 'web']).optional().default('all'),
+  // Set by ECS Fargate in every task. The task's private address comes from
+  // `<uri>/task`; API tasks reach each other there (a socket-mode phone call's
+  // audio, channels/phone/media.ts). Unset: one process, no peer replicas.
+  ECS_CONTAINER_METADATA_URI_V4: optStr,
   // '0' keeps the bundled model pricing / gateway model catalog and never
   // fetches the live ones. The local test stack sets both.
   KORTIX_MODEL_PRICING_LIVE_ENABLED: optStr,
@@ -550,6 +558,8 @@ const envSchema = z.object({
   // are blocked. Set explicitly to "false" only for legacy fallback where
   // Slack messages should run as the bound project owner.
   SLACK_REQUIRE_USER_IDENTITY: optBoolTrue,
+  // The Slack Web API base the bot posts through. Overridable for tests.
+  SLACK_API_URL: optUrl('https://slack.com/api'),
 
   // ── Channels — email (Resend Inboxes) ─────────────────────────────────────
   // The managed team key is RESEND_API_KEY (also the transactional sender).
@@ -561,6 +571,21 @@ const envSchema = z.object({
   // costs Kortix a paid Resend inbox, so a project cannot turn this on: off,
   // every connect needs the project's own Resend key.
   RESEND_MANAGED_EMAIL_ENABLED: optBoolFalse,
+
+  // ── Channels — phone (Telnyx) ─────────────────────────────────────────────
+  // Kortix's Telnyx account: numbers, text messages and calls for agents.
+  // Unset key: no number can be added. Each environment has its own messaging
+  // profile and Call Control app, so a number's webhooks reach the
+  // environment that bought it.
+  TELNYX_API_URL: optUrl('https://api.telnyx.com/v2'),
+  TELNYX_API_KEY: optStr,
+  // The account's Ed25519 webhook verification key (base64), from GET /v2/public_key.
+  TELNYX_PUBLIC_KEY: optStr,
+  TELNYX_MESSAGING_PROFILE_ID: optStr,
+  TELNYX_CALL_CONTROL_APP_ID: optStr,
+  TELNYX_OUTBOUND_VOICE_PROFILE_ID: optStr,
+  // The 10DLC campaign every new US local number joins, so carriers deliver its texts.
+  TELNYX_MESSAGING_CAMPAIGN_ID: optStr,
 
   // ── Channels — Telegram Bot API. Overridable for tests. ──
   TELEGRAM_API_URL: optUrl('https://api.telegram.org'),
@@ -653,7 +678,7 @@ const envSchema = z.object({
   // Runtime routing is control-plane configuration, not a model-catalog
   // constant baked into the gateway binary. Operators can replace the default
   // and define any number of exact-match fallback policies without code changes.
-  // Empty = the first model Platinum Inference lists (platformDefaultModelId).
+  // Empty = DeepSeek V4.1 Flash, then GLM 5.3 Flash, never Kimi (platformDefaultModelId).
   LLM_GATEWAY_DEFAULT_MODEL: optStr,
   // Model used when the default receives an image. Empty = the first managed
   // model that reads images (platformVisionModelId).
@@ -708,16 +733,32 @@ const envSchema = z.object({
   // mounts, with the folders synced in by the box's daemon.
   KORTIX_DRIVES_SESSION_MOUNT: optStr,
   KORTIX_DRIVES_SYNC: optStr,
-  // `on` (or 1/true/yes): `workspace_volume` (stateless sandboxes) is on for
-  // every project without its own choice; dev and prod set it.
-  // `off` (or 0/false/no): no new session gets a /workspace volume, whatever its
-  // project's flag says. Unset: each project's own choice, default off. A
-  // session that already has a volume keeps it (platform/services/workspace-volume.ts).
+  // Shared (live) drive volumes for NEW drives. Off (the default): a new drive
+  // gets a block volume, whose commits give memory page history and Files →
+  // Versions. On: a new drive gets a shared volume when storage serves them;
+  // a shared volume has no commits, so it has no version history. A drive that
+  // is already shared stays shared either way.
+  KORTIX_SHARED_DRIVES: optBoolFalse,
+  // Stateless sandboxes kill switch. `off` (or 0/false/no): no new session gets
+  // a /workspace volume. Unset, `on` or anything else: every new Platinum
+  // session gets one (the default since 2026-11-23). A session that already
+  // has a volume keeps it (platform/services/workspace-volume.ts).
   KORTIX_WORKSPACE_VOLUMES: optStr,
+  // The `config_volume` flag (workspace config on one versioned Platinum
+  // volume instead of git). `on` (or 1/true/yes): on for every project without
+  // its own choice. `off` (or 0/false/no): kill switch, off for every project
+  // whatever it stored. Unset or anything else: each project's own choice,
+  // default off (feature-flags/registry.ts configVolumesSwitch).
+  KORTIX_CONFIG_VOLUMES: optStr,
   // The `us_region` default for a project that has made no choice: true puts
   // its new Files and sessions in KORTIX_PLATINUM_US_REGION. Off by default;
   // dev sets it (deploy-dev.yml). Inert while KORTIX_PLATINUM_US_REGION is unset.
   KORTIX_PLATINUM_US_REGION_DEFAULT: optBoolFalse,
+  // True once this deployment's API servers, database and file storage all run
+  // inside the EU. Read only by the EU data boundary status
+  // (accounts/data-boundary.ts): false shows "Kortix hosting" as an open part.
+  // Kortix cloud sets it after the Frankfurt move; an EU self-host may set it.
+  KORTIX_HOSTING_IN_EU: optBoolFalse,
   // The fresh-session Git fast path: KORTIX_SESSION_FRESH and the base-tip +
   // scaffold-delta hint (inline or remote bundle). Default ON;
   // `false` restores the pre-2026-08-27 create-time contract. The daemon side
@@ -804,9 +845,13 @@ const envSchema = z.object({
   //   dev/staging/prod: the environment's S3 bucket, credentials from the AWS
   //     SDK default chain (the ECS task role). Point the prefix somewhere
   //     distinct when the bucket is shared with project snapshots.
-  //   local/preview/self-host: Supabase Storage's S3 PROTOCOL endpoint
+  //   self-host: the project snapshot store (the bundled MinIO, or the
+  //     operator's snapshot bucket in external mode), the same way.
+  //   local: Supabase Storage's S3 PROTOCOL endpoint
   //     (`<supabase>/storage/v1/s3`) with the S3 protocol key pair, bucket
-  //     `kortix-config-releases` (created by database migration).
+  //     `kortix-config-releases` (created by database migration). A Storage
+  //     with STORAGE_PUBLIC_URL set verifies every signature against that
+  //     host, so an endpoint on another hostname answers 403.
   // Unset ⇒ validateEnv() warns and every archive request rebuilds from the
   // Git mirror.
   KORTIX_CONFIG_ARCHIVE_S3_BUCKET: optStr,
@@ -1007,6 +1052,8 @@ const envSchema = z.object({
   KORTIX_PUBLIC_RESPONSE_REQS_PER_MIN: optInt(3000),
   KORTIX_DEMO_REQUEST_REQS_PER_MIN: optInt(10),
   KORTIX_FEEDBACK_REQS_PER_MIN: optInt(10),
+  // Composer dictations per user per minute (POST /v1/projects/:id/dictation).
+  KORTIX_DICTATION_REQS_PER_MIN: optInt(20),
   KORTIX_LLM_ROUTER_REQS_PER_MIN_FREE: optInt(60),
   KORTIX_LLM_ROUTER_REQS_PER_MIN_PAID: optInt(600),
   // Per-credential bound on the LLM gateway mount (/v1/llm and its
@@ -1036,6 +1083,8 @@ const envSchema = z.object({
   KORTIX_TRIGGER_MAX_PROVISIONING_SESSIONS_PER_PROJECT: optInt(3),
   KORTIX_TRIGGER_SCHEDULER_ENABLED: optBoolTrue,
   KORTIX_TRIGGER_SCHEDULER_INTERVAL_MS: optInt(1_000),
+  // Days the workspace event log keeps; older weekly partitions are dropped (events/log.ts).
+  KORTIX_EVENT_LOG_RETENTION_DAYS: optInt(365),
   // Kill switch of Kortix-polled app events (source `mcp`). Off: no check runs; streams and
   // triggers stay, and checks resume when it is on again.
   KORTIX_EVENT_POLLS_ENABLED: optBoolTrue,
@@ -1141,6 +1190,14 @@ const envSchema = z.object({
   // `X-Kortix-Signature: sha256=<HMAC-SHA256 of the raw body>` with the secret.
   // Inert unless both are set (accounts/sales-outbox.ts).
   SALES_RECONCILIATION_TOKEN: optStr,
+  // ── QualiLoop test endpoint (qualiloop/) ────────────────────────────────
+  // POST /v1/qualiloop/chat answers 404 unless the secret and the Kortix
+  // project the test sessions run in are both set. The project key and traces
+  // URL send each test turn's trace to QualiLoop; without them no trace leaves.
+  QUALILOOP_AGENT_SECRET: optStr,
+  QUALILOOP_KORTIX_PROJECT_ID: optStr,
+  QUALILOOP_PROJECT_KEY: optStr,
+  QUALILOOP_OTLP_TRACES_URL: optStr,
   SIGNUP_WEBHOOK_URL: optStr,
   SIGNUP_WEBHOOK_SECRET: optStr,
 
@@ -1512,6 +1569,7 @@ export const config = {
   KORTIX_APPS_WORKER_ENABLED: env.KORTIX_APPS_WORKER_ENABLED,
   KORTIX_WORKERS_ENABLED: env.KORTIX_WORKERS_ENABLED,
   KORTIX_PROCESS_ROLE: env.KORTIX_PROCESS_ROLE,
+  ECS_CONTAINER_METADATA_URI_V4: env.ECS_CONTAINER_METADATA_URI_V4,
   KORTIX_MODEL_PRICING_LIVE_ENABLED: env.KORTIX_MODEL_PRICING_LIVE_ENABLED,
   KORTIX_MODEL_CATALOG_LIVE_ENABLED: env.KORTIX_MODEL_CATALOG_LIVE_ENABLED,
   HEALTH_MAX_EVENT_LOOP_LAG_MS: env.HEALTH_MAX_EVENT_LOOP_LAG_MS,
@@ -1556,6 +1614,7 @@ export const config = {
   // ─── Database ──────────────────────────────────────────────────────────────
   DATABASE_URL: env.DATABASE_URL,
   KORTIX_SQL_TRACE: env.KORTIX_SQL_TRACE,
+  KORTIX_GIT_TRACE: env.KORTIX_GIT_TRACE,
 
   // ─── Supabase ──────────────────────────────────────────────────────────────
   SUPABASE_URL: env.SUPABASE_URL,
@@ -1613,11 +1672,21 @@ export const config = {
   SLACK_OAUTH_SCOPES: env.SLACK_OAUTH_SCOPES,
   SLACK_HOME_HERO_URL: env.SLACK_HOME_HERO_URL,
   SLACK_REQUIRE_USER_IDENTITY: env.SLACK_REQUIRE_USER_IDENTITY,
+  SLACK_API_URL: env.SLACK_API_URL,
 
   // ─── Channels (email, Resend Inboxes) ────────────────────────────────────
   RESEND_API_URL: env.RESEND_API_URL,
   RESEND_MANAGED_DOMAIN: env.RESEND_MANAGED_DOMAIN,
   RESEND_MANAGED_EMAIL_ENABLED: env.RESEND_MANAGED_EMAIL_ENABLED,
+
+  // ─── Channels (phone, Telnyx) ────────────────────────────────────────────
+  TELNYX_API_URL: env.TELNYX_API_URL,
+  TELNYX_API_KEY: env.TELNYX_API_KEY,
+  TELNYX_PUBLIC_KEY: env.TELNYX_PUBLIC_KEY,
+  TELNYX_MESSAGING_PROFILE_ID: env.TELNYX_MESSAGING_PROFILE_ID,
+  TELNYX_CALL_CONTROL_APP_ID: env.TELNYX_CALL_CONTROL_APP_ID,
+  TELNYX_OUTBOUND_VOICE_PROFILE_ID: env.TELNYX_OUTBOUND_VOICE_PROFILE_ID,
+  TELNYX_MESSAGING_CAMPAIGN_ID: env.TELNYX_MESSAGING_CAMPAIGN_ID,
   TELEGRAM_API_URL: env.TELEGRAM_API_URL,
   DISCORD_APPLICATION_ID: env.DISCORD_APPLICATION_ID,
   DISCORD_PUBLIC_KEY: env.DISCORD_PUBLIC_KEY,
@@ -1673,8 +1742,11 @@ export const config = {
   KORTIX_SNAPSHOT_REAP_PREDECESSOR: env.KORTIX_SNAPSHOT_REAP_PREDECESSOR,
   KORTIX_DRIVES_SESSION_MOUNT: env.KORTIX_DRIVES_SESSION_MOUNT,
   KORTIX_DRIVES_SYNC: env.KORTIX_DRIVES_SYNC,
+  KORTIX_SHARED_DRIVES: env.KORTIX_SHARED_DRIVES,
   KORTIX_WORKSPACE_VOLUMES: env.KORTIX_WORKSPACE_VOLUMES,
+  KORTIX_CONFIG_VOLUMES: env.KORTIX_CONFIG_VOLUMES,
   KORTIX_PLATINUM_US_REGION_DEFAULT: env.KORTIX_PLATINUM_US_REGION_DEFAULT,
+  KORTIX_HOSTING_IN_EU: env.KORTIX_HOSTING_IN_EU,
   KORTIX_PROJECT_SNAPSHOT_MODE: env.KORTIX_PROJECT_SNAPSHOT_MODE,
   KORTIX_GIT_OBJECT_STORE: env.KORTIX_GIT_OBJECT_STORE,
   KORTIX_PROJECT_SNAPSHOT_S3_BUCKET: env.KORTIX_PROJECT_SNAPSHOT_S3_BUCKET,
@@ -1819,6 +1891,7 @@ export const config = {
   KORTIX_PUBLIC_RESPONSE_REQS_PER_MIN: env.KORTIX_PUBLIC_RESPONSE_REQS_PER_MIN,
   KORTIX_DEMO_REQUEST_REQS_PER_MIN: env.KORTIX_DEMO_REQUEST_REQS_PER_MIN,
   KORTIX_FEEDBACK_REQS_PER_MIN: env.KORTIX_FEEDBACK_REQS_PER_MIN,
+  KORTIX_DICTATION_REQS_PER_MIN: env.KORTIX_DICTATION_REQS_PER_MIN,
   KORTIX_LLM_ROUTER_REQS_PER_MIN_FREE: env.KORTIX_LLM_ROUTER_REQS_PER_MIN_FREE,
   KORTIX_LLM_ROUTER_REQS_PER_MIN_PAID: env.KORTIX_LLM_ROUTER_REQS_PER_MIN_PAID,
   KORTIX_LLM_GATEWAY_REQS_PER_MIN: env.KORTIX_LLM_GATEWAY_REQS_PER_MIN,
@@ -1831,6 +1904,7 @@ export const config = {
     env.KORTIX_TRIGGER_MAX_PROVISIONING_SESSIONS_PER_PROJECT,
   KORTIX_TRIGGER_SCHEDULER_ENABLED: env.KORTIX_TRIGGER_SCHEDULER_ENABLED,
   KORTIX_TRIGGER_SCHEDULER_INTERVAL_MS: env.KORTIX_TRIGGER_SCHEDULER_INTERVAL_MS,
+  KORTIX_EVENT_LOG_RETENTION_DAYS: env.KORTIX_EVENT_LOG_RETENTION_DAYS,
   KORTIX_EVENT_POLLS_ENABLED: env.KORTIX_EVENT_POLLS_ENABLED,
 
   // ─── Version / GitHub ──────────────────────────────────────────────────────
@@ -1872,6 +1946,10 @@ export const config = {
 
   // ─── Signup webhook (signup → sales factory) ──────────────────────────────
   SALES_RECONCILIATION_TOKEN: env.SALES_RECONCILIATION_TOKEN,
+  QUALILOOP_AGENT_SECRET: env.QUALILOOP_AGENT_SECRET,
+  QUALILOOP_KORTIX_PROJECT_ID: env.QUALILOOP_KORTIX_PROJECT_ID,
+  QUALILOOP_PROJECT_KEY: env.QUALILOOP_PROJECT_KEY,
+  QUALILOOP_OTLP_TRACES_URL: env.QUALILOOP_OTLP_TRACES_URL,
   SIGNUP_WEBHOOK_URL: env.SIGNUP_WEBHOOK_URL,
   SIGNUP_WEBHOOK_SECRET: env.SIGNUP_WEBHOOK_SECRET,
 

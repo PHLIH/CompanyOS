@@ -10,7 +10,8 @@
  *   - Mint: the launching human for a human-initiated session; NULL for every
  *     unattended run (trigger, cron, webhook, email/Telegram, a Slack/Teams
  *     message without a linked user, a backend service account). A child
- *     session inherits its parent session's value, never the token user.
+ *     session inherits its parent session's value, never the token user. A
+ *     PRIVATE session acts for its creator only: any other value mints NULL.
  *   - Turn: every turn a member starts binds the session token to that member
  *     (`bindSessionTurnIdentity`): `user_id` and `on_behalf_of` both become the
  *     prompter, so a person never acts through another person's authority or
@@ -51,12 +52,33 @@ export interface OnBehalfOfInput {
   /** For a child session: the parent's live token value. `undefined` = the
    *  parent token was not found (fail closed). Ignored for a root session. */
   parentOnBehalfOf?: string | null;
+  /** `project_sessions.visibility` and `created_by`. A PRIVATE session acts
+   *  on behalf of its creator only: see `privateSessionOnBehalfOf`. */
+  visibility?: string | null;
+  createdBy?: string | null;
   slackRequiresUserIdentity: boolean;
   teamsRequiresUserIdentity: boolean;
 }
 
 /** Pure mint rule. Returns the human id, or null for an unattended run. */
 export function decideSessionOnBehalfOf(input: OnBehalfOfInput): string | null {
+  return privateSessionOnBehalfOf(input, mintCandidate(input));
+}
+
+/**
+ * The turn rule (`bindSessionTurnIdentity`), applied at mint too: a PRIVATE
+ * session never acts for a person who did not create it. Without it a child
+ * inherited its parent's value even when the parent had been handed to a
+ * colleague: the wake of the owner's private child minted a token on behalf
+ * of the colleague, whose personal accounts then ran in a transcript the
+ * owner reads.
+ */
+function privateSessionOnBehalfOf(input: OnBehalfOfInput, candidate: string | null): string | null {
+  if (candidate === null || input.visibility !== 'private') return candidate;
+  return input.createdBy === candidate ? candidate : null;
+}
+
+function mintCandidate(input: OnBehalfOfInput): string | null {
   const meta = input.metadata ?? {};
   if (typeof meta[ON_BEHALF_OF_CLEARED_KEY] === 'string') return null;
   if (input.origin && UNATTENDED_ORIGINS.has(input.origin)) return null;
@@ -64,7 +86,7 @@ export function decideSessionOnBehalfOf(input: OnBehalfOfInput): string | null {
   const source = typeof meta.source === 'string' ? meta.source : '';
   // Email, Telegram and Discord sessions run as the account-owner stand-in: the
   // sender is not a Kortix identity.
-  if (source === 'email' || source === 'telegram' || source === 'discord') return null;
+  if (source === 'email' || source === 'telegram' || source === 'discord' || source === 'phone') return null;
   if (source === 'slack' && !input.slackRequiresUserIdentity) return null;
   if (source === 'teams' && !input.teamsRequiresUserIdentity) return null;
   if (typeof meta.spawned_by_session === 'string' && meta.spawned_by_session) {
@@ -98,7 +120,7 @@ export function channelPrompterForOnBehalfOf(input: {
   // `bindTurnIdentity` at fire time instead (trigger-fire.ts) and never gets here.
   if (input.source === 'trigger:reminder') return undefined;
   if (input.source.startsWith('trigger:')) return null;
-  if (input.source === 'email' || input.source === 'telegram' || input.source === 'discord') return null;
+  if (input.source === 'email' || input.source === 'telegram' || input.source === 'discord' || input.source === 'phone') return null;
   if (input.source === 'slack') return input.slackRequiresUserIdentity ? input.userId : null;
   if (input.source === 'teams') return input.teamsRequiresUserIdentity ? input.userId : null;
   return undefined;
@@ -117,7 +139,12 @@ export async function resolveSessionOnBehalfOf(input: {
 }): Promise<string | null> {
   try {
     const [session] = await db
-      .select({ origin: projectSessions.origin, metadata: projectSessions.metadata })
+      .select({
+        origin: projectSessions.origin,
+        metadata: projectSessions.metadata,
+        visibility: projectSessions.visibility,
+        createdBy: projectSessions.createdBy,
+      })
       .from(projectSessions)
       .where(and(eq(projectSessions.sessionId, input.sessionId), eq(projectSessions.accountId, input.accountId)))
       .limit(1);
@@ -145,6 +172,8 @@ export async function resolveSessionOnBehalfOf(input: {
       userId: input.userId,
       origin: session.origin,
       metadata,
+      visibility: session.visibility,
+      createdBy: session.createdBy,
       isAccountMember: membership.length > 0,
       parentOnBehalfOf: parentId ? (parent[0] ? (parent[0].onBehalfOfUserId ?? null) : undefined) : undefined,
       slackRequiresUserIdentity: config.SLACK_REQUIRE_USER_IDENTITY !== false,

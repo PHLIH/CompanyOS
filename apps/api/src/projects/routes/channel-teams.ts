@@ -23,6 +23,7 @@ import { AnyObject, projectsApp } from '../lib/app';
 import { readJsonObject } from '../../shared/http-body';
 import { isUuid } from '../../shared/validate';
 import { workspaceIdParam } from '../../shared/route-params';
+import { accountDataBoundary, dataBoundaryRefusal } from '../../accounts/data-boundary';
 
 function teamsPublicBaseUrl(): string | undefined {
   return config.KORTIX_URL?.startsWith('https://') ? config.KORTIX_URL : undefined;
@@ -41,7 +42,7 @@ export function registerChannelTeamsRoutes(): void {
       request: { params: z.object({ workspaceId: z.string() }) },
       responses: { 200: json(z.any(), 'OK'), ...errors(404) },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -60,7 +61,7 @@ export function registerChannelTeamsRoutes(): void {
       request: { params: z.object({ workspaceId: z.string() }) },
       responses: { 200: json(z.any(), 'OK'), ...errors(404) },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -97,7 +98,7 @@ export function registerChannelTeamsRoutes(): void {
         ...errors(400, 403, 404, 503),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -110,6 +111,7 @@ export function registerChannelTeamsRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
       );
+      if (await accountDataBoundary(loaded.row.accountId)) return c.json(dataBoundaryRefusal('channels'), 403);
       const body = InstallCompletionBody.safeParse(await c.req.json().catch(() => null));
       if (!body.success) {
         return c.json({ error: 'Missing code or state', code: INSTALL_STATE_INVALID }, 400);
@@ -137,7 +139,7 @@ export function registerChannelTeamsRoutes(): void {
       request: { params: z.object({ workspaceId: z.string() }) },
       responses: { 200: json(z.any(), 'OK'), ...errors(404, 409) },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -171,7 +173,7 @@ export function registerChannelTeamsRoutes(): void {
       },
       responses: { 200: json(z.any(), 'OK'), ...errors(400, 403, 404) },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -185,6 +187,7 @@ export function registerChannelTeamsRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
       );
+      if (await accountDataBoundary(loaded.row.accountId)) return c.json(dataBoundaryRefusal('channels'), 403);
 
       let body: { tenant_id?: string; team_name?: string; app_id?: string; app_password?: string };
       try {
@@ -259,7 +262,7 @@ export function registerChannelTeamsRoutes(): void {
       request: { params: z.object({ workspaceId: z.string() }) },
       responses: { 200: json(z.any(), 'OK'), ...errors(404) },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -297,14 +300,14 @@ export function registerChannelTeamsRoutes(): void {
         ...errors(400, 403, 404, 413),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
       const result = await downloadTeamsFile(projectId, c.req.query('url') ?? '');
       if (!result.ok) return c.json({ error: result.error }, result.status as 400 | 403 | 404 | 413);
       c.header('Content-Type', result.contentType);
-      return c.body(result.body);
+      return c.body(new Uint8Array(result.body));
     },
   );
 
@@ -324,7 +327,7 @@ export function registerChannelTeamsRoutes(): void {
         ...errors(403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -351,7 +354,7 @@ export function registerChannelTeamsRoutes(): void {
         ...errors(400, 403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -395,7 +398,7 @@ export function registerChannelTeamsRoutes(): void {
           ...errors(400, 403, 404, 502),
         },
       }),
-      async (c: any) => {
+      async (c) => {
         const projectId = workspaceIdParam(c);
         const loaded = await loadProjectForUser(c, projectId, 'read');
         if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -442,7 +445,7 @@ export function registerChannelTeamsRoutes(): void {
         ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);

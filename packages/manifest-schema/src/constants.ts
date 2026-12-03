@@ -132,8 +132,16 @@ export function reservedEnvNameReason(name: string): string | null {
   return null;
 }
 
-/** `change_request`: a merged change request of the project fires it (`filter.base` names the branch). */
-export const TRIGGER_TYPES = ['cron', 'webhook', 'event', 'app', 'change_request'] as const;
+/**
+ * `change_request`: a merged change request of the project fires it (`filter.base` names the branch).
+ * `log`: an event of the workspace event log fires it (`on: { event: <type glob> }`).
+ */
+export const TRIGGER_TYPES = ['cron', 'webhook', 'event', 'app', 'change_request', 'log'] as const;
+
+/** At most this many type globs on one `type: log` trigger. */
+export const LOG_TRIGGER_MAX_PATTERNS = 20;
+/** A type, source or subject glob: lower-case type characters, `:` and `/` for sources and subjects, and `*`. */
+export const LOG_TRIGGER_GLOB_RE = /^[A-Za-z0-9_.:\/@*-]{1,200}$/;
 
 /** What a `type: monitor` entry answers since the monitor box was removed. */
 export const MONITOR_REMOVED_MESSAGE =
@@ -290,6 +298,31 @@ export const GRANTABLE_KORTIX_WORKSPACE_PERMISSIONS: readonly string[] =
 /** True when `action` is grantable to an agent under either name. */
 export function isGrantableKortixPermission(action: string): boolean {
   return GRANTABLE_KORTIX_PERMISSIONS.includes(toLegacyAction(action));
+}
+
+/** Terminal groups in canonical workspace spelling, legacy spelling, and project shorthand.
+ * Only registered, agent-grantable leaves participate; a dot is a segment boundary.
+ */
+const PERMISSION_NAMES = GRANTABLE_KORTIX_PERMISSIONS.flatMap((action) => [
+  action, toWorkspaceAction(action), ...(action.startsWith('project.') ? [action.slice(8)] : []),
+]);
+export const KORTIX_PERMISSION_GROUPS: readonly string[] = [...new Set(PERMISSION_NAMES.flatMap((action) => {
+  const segments = action.split('.');
+  return segments.slice(1).map((_, index) => `${segments.slice(0, index + 1).join('.')}.*`);
+}))].sort();
+
+export function isKortixPermissionGroup(value: string): boolean {
+  return KORTIX_PERMISSION_GROUPS.includes(value);
+}
+
+/** Resolve a valid group against today's registry, never against arbitrary input actions. */
+export function expandKortixPermissionGroup(value: string): readonly string[] {
+  if (!isKortixPermissionGroup(value)) return [];
+  const prefix = value.slice(0, -1);
+  return GRANTABLE_KORTIX_PERMISSIONS.filter((action) =>
+    [action, toWorkspaceAction(action), ...(action.startsWith('project.') ? [action.slice(8)] : [])]
+      .some((name) => name.startsWith(prefix)),
+  );
 }
 
 /**
@@ -513,6 +546,7 @@ export const KORTIX_SKILL_NAMES = [
   'kortix-design',
   'kortix-drives',
   'kortix-evals',
+  'kortix-events',
   'kortix-genui',
   'kortix-goals',
   'kortix-harness-refinement',
@@ -524,6 +558,7 @@ export const KORTIX_SKILL_NAMES = [
   'kortix-teams',
   'kortix-ui',
   'kortix-user-memory',
+  'kortix-vault',
 ] as const;
 /** The prefix only Kortix skills use. */
 export const KORTIX_SKILL_PREFIX = 'kortix-';

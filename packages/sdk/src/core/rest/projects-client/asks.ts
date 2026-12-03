@@ -22,6 +22,8 @@ export interface SessionAsk {
   surface_session_id: string;
   /** The title of `surface_session_id`, when it has one. */
   session_title: string | null;
+  /** The agent of `surface_session_id`: the agent that asks. Null when unknown; absent from an older API. */
+  agent_name?: string | null;
   /** The runtime's request id; for an approval, the execution id `resolveApproval` takes. */
   request_id: string;
   /** One line: the question, the command, the connector action. */
@@ -36,6 +38,8 @@ export interface SessionAsk {
       options: Array<{ label: string; description?: string }>;
       multiple?: boolean;
       custom?: boolean;
+      /** People who must pick the same option before it resolves (2-20). Absent: the first answer. */
+      quorum?: number;
     }>;
   };
   permission?: { tool: string; permission: string; patterns: string[]; args: unknown };

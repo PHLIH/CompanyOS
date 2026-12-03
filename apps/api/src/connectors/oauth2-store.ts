@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { kortixAgentServiceForUrl } from './kortix-agent/host';
 import type {
   OAuth2ApplicationInput,
   OAuth2ClientRegistrationInput,
@@ -23,9 +24,11 @@ import { config } from '../config';
 import { logger } from '../lib/logger';
 import { ConnectionRevokedError, connectionIsEffectiveProjectDefault, upsertConnectionCredential } from './credentials';
 import { failConnection, revokeConnections } from './connection-status';
+import { dynamicClientApplication } from './oauth2-client-application';
 import {
   nativeOAuth2CallbackResponse,
   nativeOAuth2CallbackUrl,
+  nativeOAuth2ClientUrls,
   type SignInConnector,
 } from './oauth2-callback-url';
 import { takeRequestingSession } from './db-deps-connect';
@@ -47,7 +50,6 @@ import { oauthCompletionRematerializeInput } from './oauth2-rematerialize';
 import { kortixClientApplication, kortixClientHasOneGrantPerAccount, kortixClientIdentity, mcpAppForUrl } from './mcp-apps';
 import { CONNECTED_AS_KEY, connectedAsOf, relabelToIdentity } from './connection-identity';
 import { safeEgressFetch } from '../shared/ssrf-guard';
-import { registerOAuth2Client } from './oauth2-registration';
 import {
   type ProtectedResourceProvider,
   discoverProtectedResourceOAuth2,
@@ -284,6 +286,12 @@ export async function discoverConnectionOAuth2Resource(
   if (!target) {
     throw new Error('This connector has no server URL to discover authorization from');
   }
+  // Kortix's own agent-identity servers run in this process and have no sign-in:
+  // Kortix mints each account's credential (kortix-agent/provision.ts). Their
+  // name does not resolve in DNS, so a probe could only fail.
+  if (kortixAgentServiceForUrl(target.url)) {
+    throw new Error('This connector needs no sign-in: Kortix creates each account\'s credential');
+  }
   return discoverProtectedResourceOAuth2(
     { resourceUrl: target.url, provider: target.provider },
     runtime,
@@ -329,6 +337,7 @@ export async function registerConnectionOAuth2Client(
     identity: ConnectionIdentity;
     registration: OAuth2ClientRegistrationInput;
     callbackUrl: string;
+    clientMetadataUrl: string;
     createdBy: string;
   },
   runtime: OAuth2LifecycleRuntime = {},
@@ -346,40 +355,12 @@ export async function registerConnectionOAuth2Client(
     await saveOAuth2Application(input.identity, application, input.createdBy);
     return application;
   }
-  const issued = await registerOAuth2Client(
-    {
-      registrationEndpoint: registration.registration_endpoint,
-      redirectUri: input.callbackUrl,
-      scopes: registration.scopes,
-      tokenEndpointAuthMethodsSupported: registration.token_endpoint_auth_methods_supported,
-      clientName: registration.client_name,
-    },
+  const application = await dynamicClientApplication(
+    registration,
+    registration.registration_endpoint,
+    { callbackUrl: input.callbackUrl, clientMetadataUrl: input.clientMetadataUrl },
     runtime,
   );
-  const application: OAuth2ApplicationInput = {
-    ...(registration.issuer ? { issuer: registration.issuer } : {}),
-    ...(registration.discovery_url ? { discovery_url: registration.discovery_url } : {}),
-    ...(registration.authorization_url
-      ? { authorization_url: registration.authorization_url }
-      : {}),
-    ...(registration.token_url ? { token_url: registration.token_url } : {}),
-    ...(registration.device_authorization_url
-      ? { device_authorization_url: registration.device_authorization_url }
-      : {}),
-    ...(registration.revocation_url ? { revocation_url: registration.revocation_url } : {}),
-    client_id: issued.client_id,
-    token_endpoint_auth_method: issued.token_endpoint_auth_method,
-    ...(issued.client_secret ? { client_secret: issued.client_secret } : {}),
-    ...(registration.scopes?.length ? { scopes: registration.scopes } : {}),
-    ...(registration.resource ? { resource: registration.resource } : {}),
-    ...(registration.audience ? { audience: registration.audience } : {}),
-    ...(issued.registration_client_uri
-      ? { registration_client_uri: issued.registration_client_uri }
-      : {}),
-    ...(issued.registration_access_token
-      ? { registration_access_token: issued.registration_access_token }
-      : {}),
-  };
   await saveOAuth2Application(input.identity, application, input.createdBy);
   return application;
 }
@@ -421,7 +402,10 @@ export async function startConnectionSignIn(input: {
     },
   );
   if (!mcpSignInCheck(discovery).one_click) return null;
-  const callbackUrl = nativeOAuth2CallbackUrl('http://localhost:8008/', config.KORTIX_OAUTH_CALLBACK_ORIGIN || config.KORTIX_URL);
+  const { callbackUrl, clientMetadataUrl } = nativeOAuth2ClientUrls(
+    'http://localhost:8008/',
+    config.KORTIX_OAUTH_CALLBACK_ORIGIN || config.KORTIX_URL,
+  );
   const metadata = discovery.metadata ?? {};
   await registerConnectionOAuth2Client({
     identity: input.identity,
@@ -440,6 +424,7 @@ export async function startConnectionSignIn(input: {
       ...(discovery.resource ? { resource: discovery.resource } : {}),
     },
     callbackUrl,
+    clientMetadataUrl,
     createdBy: input.initiatedBy,
   });
   const started = await createAuthorizationCodeSession({

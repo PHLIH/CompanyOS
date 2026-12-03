@@ -12,8 +12,10 @@ import {
   reserveToolProxyCredits,
   refundToolReservation,
   injectApiKey,
+  webSearchDataBoundaryRefusal,
 } from './helpers';
 import { boundFirecrawlRequest } from './firecrawl-budget';
+import { serveWebFallback } from './web-fallback';
 
 // === Core Proxy Handler ===
 //
@@ -72,6 +74,11 @@ export async function handleProxy(c: any, service: ProxyServiceConfig, prefix: s
   await assertSafeFirecrawlTarget(c, service, method);
 
   const auth = await tryAuthenticate(c);
+
+  // Every proxied search and fetch service runs in the United States: refused
+  // while the account keeps its data in the EU (accounts/data-boundary.ts).
+  const boundaryRefusal = auth.accountId ? await webSearchDataBoundaryRefusal(auth.accountId) : null;
+  if (boundaryRefusal) return Response.json(boundaryRefusal, { status: 403 });
 
   if (auth.isKortixUser && auth.accountId && !auth.isPassthrough) {
     // Mode 1: Kortix-owned key — inject our key, bill the tool price
@@ -248,8 +255,11 @@ async function handleKortixProxy(
     });
   }
 
+  const requestBody = await getRequestBody(c, method);
   const kortixKey = service.getKortixApiKey();
   if (!kortixKey) {
+    const fallback = await serveWebFallback(service, subPath, requestBody, 'no key');
+    if (fallback) return fallback;
     throw new HTTPException(503, {
       message: `${service.name} not configured`,
     });
@@ -261,9 +271,7 @@ async function handleKortixProxy(
   headers.delete('x-kortix-token');
   headers.delete('x-api-key');
   headers.delete('authorization');
-  let body = await getRequestBody(c, method);
-
-  body = injectApiKey(service, headers, body);
+  let body = injectApiKey(service, headers, requestBody);
   body = boundFirecrawlRequest(service, method, subPath, body, headers);
   // Route-specific billing overrides service default.
   const billingToolName = matchedRoute.billingToolName || service.billingToolName;
@@ -278,7 +286,10 @@ async function handleKortixProxy(
   );
 
   const response = await forwardUpstream(service, method, subPath, targetUrl, headers, body, toolReservation);
-  return (await platformKeyRefusal(service, response)) ?? response;
+  const refusal = await platformKeyRefusal(service, response);
+  if (!refusal) return response;
+  // The provider refuses Kortix's account: serve the fallback (KRTX-5162).
+  return (await serveWebFallback(service, subPath, requestBody, `upstream ${response.status}`)) ?? refusal;
 }
 
 // === Kortix user with own key: passthrough, billed the tool price ===

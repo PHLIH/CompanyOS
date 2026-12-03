@@ -32,7 +32,7 @@ mock.module('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light'
 // `expo-router/react-navigation`, whose native graph (fonts, PNG assets) bun
 // cannot parse outside Metro. The question behavior under test does not
 // depend on the palette's values — only that both tones index THEME.
-const THEME_STUB = { light: { secondary: '#eee', popover: '#fff', mutedForeground: '#666' }, dark: { secondary: '#111', popover: '#000', mutedForeground: '#999' } };
+const THEME_STUB = { light: { secondary: '#eee', popover: '#fff', mutedForeground: '#666', background: '#fff' }, dark: { secondary: '#111', popover: '#000', mutedForeground: '#999', background: '#000' } };
 mock.module('@/lib/utils/theme', () => ({
   THEME: THEME_STUB,
   useTone: () => 'light' as const,
@@ -41,7 +41,13 @@ mock.module('@/lib/utils/theme', () => ({
 mock.module('@/components/ui/text', () => ({ Text: host('text') }));
 mock.module('@/components/ui/button', () => ({ Button: host('button') }));
 mock.module('@/components/ui/icon', () => ({ Icon: host('icon') }));
-mock.module('@/lib/icons', () => ({ ArrowUpIcon: () => null, CheckIcon: () => null }));
+mock.module('@/lib/icons', () => ({
+  ArrowUpIcon: () => null,
+  CaretDownIcon: () => null,
+  CaretUpIcon: () => null,
+  CheckIcon: () => null,
+  XIcon: () => null,
+}));
 mock.module('@/components/kortix/composer', () => ({ COMPOSER_CONTROL_HIT_SLOP: 8 }));
 mock.module('@/components/kortix/pressable-surface', () => ({
   // Pass the onPress through so tests can tap option rows and controls.
@@ -145,5 +151,32 @@ describe('QuestionPrompt', () => {
     expect(replies.length).toBe(1);
     // One QuestionAnswer (the picked labels) per question.
     expect(replies[0][1]).toEqual([['a', 'b']]);
+  });
+
+  test('the header skips the question and minimizes it', async () => {
+    let rejected = 0;
+    let r!: ReactTestRenderer;
+    await act(async () => {
+      r = create(
+        React.createElement(mod.QuestionPrompt, {
+          request: request(),
+          onReply: () => {},
+          onReject: () => { rejected++; },
+        }),
+      );
+    });
+    const button = (label: string) =>
+      r.root.find((n: { type: unknown; props: Record<string, unknown> }) => n.type === 'button' && n.props.accessibilityLabel === label) as { props: { onPress?: () => void } };
+    expect(pressables(r).length).toBe(2);
+    await act(async () => { button('Minimize question').props.onPress?.(); });
+    expect(pressables(r).length).toBe(0);
+    await act(async () => { button('Show question').props.onPress?.(); });
+    expect(pressables(r).length).toBe(2);
+    await act(async () => { button('Skip question').props.onPress?.(); });
+    expect(rejected).toBe(1);
+  });
+
+  test('option letters run A, B, … Z, AA', () => {
+    expect([0, 1, 25, 26].map(mod.optionLetter)).toEqual(['A', 'B', 'Z', 'AA']);
   });
 });

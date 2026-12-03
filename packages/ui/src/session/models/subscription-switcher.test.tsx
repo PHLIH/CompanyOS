@@ -165,6 +165,17 @@ describe('SubscriptionSwitcher', () => {
     expect(html).not.toContain('Weekly · 96%');
   });
 
+  test('a paused login reads as paused, and one at the usage limit set on it reads as at limit', () => {
+    const { client } = harness({ logins: [
+      login('login-a', { paused_at: '2026-11-11T00:00:00Z' }),
+      { ...withWeekly('login-b', 84), usage_limit_percent: 80 },
+    ] });
+    const html = mountStatic(client, 's');
+    expect(html).toContain('Paused');
+    expect(html).toContain('At limit');
+    expect(html).not.toContain('Weekly · 84%');
+  });
+
   test('REGRESSION: a login the provider refused with no window in force still reads as a limit', () => {
     const { client } = harness({
       logins: [login('login-a', { usage: { windows: [], limited: true, observed_at: '2026-11-11T00:00:00Z', source: 'usage_endpoint' } })],
@@ -234,6 +245,20 @@ describe('SubscriptionSwitcher', () => {
     expect(html).toContain('Not reported');
     // The default row carries no status: only the two logins do.
     expect(html.match(/Not reported|Needs reconnection/g)).toHaveLength(2);
+  });
+
+  test('a Claude login Anthropic forbade (403) reads Refused by Anthropic instead of its stale usage', () => {
+    const forbidden = { status: 'invalid', message: 'Your organization has disabled Claude subscription access for Claude Code.', checked_at: '2026-11-25T13:53:12Z' };
+    const { client } = harness({
+      logins: [
+        { ...withWeekly('login-a', 18), verification: forbidden },
+        withWeekly('login-b', 25),
+      ],
+    });
+    const html = mountStatic(client, 's');
+    expect(html).toContain('Refused by Anthropic');
+    expect(html).not.toContain('Weekly · 18%');
+    expect(html).toContain('Weekly · 25%');
   });
 
   test('a save in flight marks the row it applies, and only that row', async () => {

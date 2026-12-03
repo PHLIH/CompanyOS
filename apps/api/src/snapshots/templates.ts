@@ -12,7 +12,7 @@
  * through the shared provider registry.
  */
 
-import { and, eq, ne, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { sandboxTemplates } from '@kortix/db';
 type DbSandboxTemplate = typeof sandboxTemplates.$inferSelect;
 import { db } from '../shared/db';
@@ -246,6 +246,19 @@ export async function resolveDefaultTemplate(): Promise<ResolvedTemplate> {
     .where(and(eq(sandboxTemplates.slug, DEFAULT_SANDBOX_SLUG), eq(sandboxTemplates.isShared, true)))
     .limit(1);
   return shared ? rowToResolved(shared) : synthesizedDefault();
+}
+
+/**
+ * The repository Dockerfiles this project's own template rows build from
+ * (`dockerfile_path`), as stored; `resolveUserDockerfile` reads each at the
+ * default branch. The config import keeps them on the config volume.
+ */
+export async function templateDockerfilePaths(projectId: string): Promise<string[]> {
+  const rows = await db
+    .select({ path: sandboxTemplates.dockerfilePath })
+    .from(sandboxTemplates)
+    .where(and(eq(sandboxTemplates.projectId, projectId), isNotNull(sandboxTemplates.dockerfilePath)));
+  return rows.flatMap((row) => (row.path ? [row.path] : []));
 }
 
 export async function getTemplateById(templateId: string): Promise<DbSandboxTemplate | null> {
@@ -787,7 +800,8 @@ function rowToResolved(row: DbSandboxTemplate): ResolvedTemplate {
 }
 
 /**
- * Upsert `sandbox.templates` entries from the project's kortix.yaml into the DB.
+ * Upsert the image-building `environments` of the project's kortix.yaml into the DB
+ * (one template per environment, slug = its name).
  * Best-effort: a broken manifest never blocks the boot path.
  */
 async function syncManifestTemplatesForProject(project: GitBackedProject): Promise<void> {
@@ -808,6 +822,7 @@ async function syncManifestTemplatesForProject(project: GitBackedProject): Promi
           provider: config.getDefaultProvider(),
           image: tpl.image ?? null,
           dockerfilePath: tpl.dockerfile ?? null,
+          dockerfileInline: tpl.dockerfileInline ?? null,
           entrypoint: tpl.entrypoint ?? null,
           cpu: clamp(tpl.spec.cpu, SANDBOX_SPEC_LIMITS.cpu),
           memoryGb: clamp(tpl.spec.memory, SANDBOX_SPEC_LIMITS.memory),
@@ -822,6 +837,7 @@ async function syncManifestTemplatesForProject(project: GitBackedProject): Promi
             name: tpl.name ?? tpl.slug,
             image: tpl.image ?? null,
             dockerfilePath: tpl.dockerfile ?? null,
+            dockerfileInline: tpl.dockerfileInline ?? null,
             entrypoint: tpl.entrypoint ?? null,
             cpu: clamp(tpl.spec.cpu, SANDBOX_SPEC_LIMITS.cpu),
             memoryGb: clamp(tpl.spec.memory, SANDBOX_SPEC_LIMITS.memory),
@@ -833,7 +849,7 @@ async function syncManifestTemplatesForProject(project: GitBackedProject): Promi
         });
     }
 
-    // Persist `sandbox.default` → projects.metadata.default_sandbox_slug, so
+    // Persist `default_environment` (when it builds an image) → projects.metadata.default_sandbox_slug, so
     // session boot can cheaply pick the project's default template without a
     // git fetch. Only honor a default that names a template we just synced
     // (else it would point at nothing); clear it otherwise.

@@ -135,7 +135,7 @@ DialogOverlay.displayName = 'DialogOverlay';
 
 const DialogVariants = cva(
   cn(
-  'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] shadow-ring-lg outline-none duration-moderate sm:max-w-lg',
+  'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] border shadow-md outline-none duration-moderate sm:max-w-lg',
   DIALOG_PADDING,
   DIALOG_RADIUS,
   ),

@@ -959,7 +959,23 @@
     "every15Min": "Cada 15 minutos",
     "everyHour": "cada hora",
     "dailyAt9Am": "Todos los días a las 9 a.m.",
-    "weekdays9Am": "Días laborables 9 a.m."
+    "weekdays9Am": "Días laborables 9 a.m.",
+    "pausedNotice": {
+      "title": "Los activadores están en pausa",
+      "bodyReminder": "Este recordatorio está guardado, pero no se ejecutará hasta que se reanuden los activadores de este espacio de trabajo.",
+      "bodyTrigger": "Este activador está guardado, pero no se ejecutará hasta que se reanuden los activadores de este espacio de trabajo.",
+      "bodyMany": "Estas programaciones están guardadas, pero no se ejecutarán hasta que se reanuden los activadores de este espacio de trabajo.",
+      "resume": "Reanudar todos los activadores",
+      "runThisOne": "Ejecutar solo este",
+      "runThese": "Ejecutar solo estos",
+      "askOwner": "Un propietario o administrador puede reanudarlos.",
+      "askManager": "Cualquier persona que gestione este espacio de trabajo puede reanudarlos.",
+      "runningWhilePaused": "Se ejecuta mientras los activadores están en pausa",
+      "confirmTitle": "¿Reanudar todos los activadores?",
+      "confirmDescription": "Los activadores en pausa para este espacio de trabajo vuelven a ejecutarse. Los que pausaste uno a uno siguen en pausa. Una programación perdida durante la pausa se ejecuta una vez.",
+      "resumeFailed": "No se pudieron reanudar los activadores. Inténtalo de nuevo.",
+      "exemptFailed": "No se pudo permitir que este se ejecute. Inténtalo de nuevo."
+    }
   },
   "files": {
     "title": "Archivos",
@@ -1200,7 +1216,9 @@
     "archivedView": "Archivadas",
     "archivedEmpty": "Las sesiones que archives aparecerán aquí.",
     "stoppedBy": "Detenido por {{name}}",
-    "stopNotAllowed": "Solo el miembro que inició esta ejecución, el propietario de la sesión o un gestor del espacio de trabajo puede detenerla."
+    "stopNotAllowed": "Solo el miembro que inició esta ejecución, el propietario de la sesión o un gestor del espacio de trabajo puede detenerla.",
+    "turnSources_one": "{{count}} fuente",
+    "turnSources_other": "{{count}} fuentes"
   },
   "genui": {
     "call": "Llamar",
@@ -1397,6 +1415,16 @@
     "saving": "Guardando…",
     "openError": "No se puede abrir este artefacto",
     "more": "Acciones del artefacto",
-    "unavailable": "Los artefactos no están disponibles en este espacio de trabajo"
+    "unavailable": "Los artefactos no están disponibles en este espacio de trabajo",
+    "moveToFolder": "Mover a carpeta",
+    "folderRoot": "Sin carpeta",
+    "movedToFolder": "Movido a {{name}}",
+    "moveFailed": "No se pudo mover el artefacto",
+    "emptyFolder": "No hay artefactos en esta carpeta",
+    "emptyUnfiled": "No hay artefactos sin carpeta",
+    "askAgent": "Preguntar a la IA",
+    "askAgentRemove": "Quitar {{title}}",
+    "askAgentLoadError": "No se pudo adjuntar «{{title}}». Tócalo para reintentar o quítalo.",
+    "askAgentLoading": "«{{title}}» aún se está adjuntando. Vuelve a enviar en un momento."
   }
 }

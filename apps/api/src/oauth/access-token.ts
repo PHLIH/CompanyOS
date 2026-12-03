@@ -71,6 +71,10 @@ const DELEGATED_WRITE_DENIED: readonly RegExp[] = [
   // register a client, approve it, and hold a 30-day refresh token that App
   // deletion and access-policy changes never revoke (Strix, 2026-11-11).
   /^\/v1\/oauth\/authorize\/consent(\/|$)/,
+  // Granting or revoking an instance admin: the role row outlives the grant,
+  // so a connected app could keep the admin console after it is disconnected
+  // (Strix, 2026-12-02).
+  /^\/v1\/admin\/api\/instance-admins(\/|$)/,
 ];
 
 export function oauthScopeAllowsPath(scopes: readonly string[], path: string, method = 'GET'): boolean {
@@ -92,6 +96,9 @@ export interface OAuthAccessTokenValidation {
   /** The workspace the consent bound the token to (the fence judges it like a
    *  workspace key). Null = unbound: it acts as the person everywhere. */
   boundWorkspaceId?: string | null;
+  /** The App whose viewer token this is (`oauth_clients.app_id`), or null for
+   *  a token a person granted on the consent screen. */
+  appId?: string | null;
   /** The second factor the minting session passed ('aal2'), or null. Honored
    *  in `accountId` only (`middleware/actor.ts`). */
   mfaAal?: string | null;
@@ -128,6 +135,7 @@ export async function validateOAuthAccessToken(token: string): Promise<OAuthAcce
       expiresAt: oauthAccessTokens.expiresAt,
       clientActive: oauthClients.active,
       boundWorkspaceId: oauthAccessTokens.boundWorkspaceId,
+      appId: oauthClients.appId,
       mfaAal: oauthAccessTokens.mfaAal,
     })
     .from(oauthAccessTokens)
@@ -146,6 +154,7 @@ export async function validateOAuthAccessToken(token: string): Promise<OAuthAcce
     clientId: row.clientId,
     scopes: (row.scopes as string[] | null) ?? [],
     boundWorkspaceId: row.boundWorkspaceId ?? null,
+    appId: row.appId ?? null,
     mfaAal: row.mfaAal ?? null,
   };
 }

@@ -1,5 +1,7 @@
 'use server';
 
+import { createHash, randomBytes } from 'node:crypto';
+
 import { AUTH_TIMEOUT_MESSAGE, AUTH_UPSTREAM_TIMEOUT_MS } from '@/lib/auth/submit-auth';
 import { settleWithin } from '@/lib/deadline';
 import { buildMobileSessionHandoffUrl } from '@/lib/auth/mobile-handoff';
@@ -9,6 +11,11 @@ import {
   shouldDemoteReturnUrl,
 } from '@/lib/auth/return-url';
 import { clearAuthBounceCookie } from '@/lib/auth/sign-out-actions';
+import {
+  EMAIL_LINK_COOKIE,
+  EMAIL_LINK_COOKIE_MAX_AGE_SECONDS,
+  emailLinkRecipientHash,
+} from '@/lib/auth/email-link';
 import { resolveEmailLinkOrigin } from '@/lib/auth/email-link-origin';
 import {
   AUTH_EMAIL_COOLDOWN_SECONDS,
@@ -20,6 +27,7 @@ import {
 } from '@/lib/auth/unified-auth-flow';
 import { AUTH_BOUNCE_COOKIE, parseAuthBounceOwner } from '@kortix/ui/internal/lib/onboarding/landing-destination';
 import { getServerPublicEnv } from '@/lib/public-env-server';
+import * as Sentry from '@sentry/nextjs';
 import { AuthApiError } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { checkAccessEmail, submitAccessRequest } from '@kortix/sdk';
@@ -106,7 +114,7 @@ function mobileCallbackState(formData: FormData): string | null {
   return typeof state === 'string' && state.length > 0 ? state : null;
 }
 
-function emailRedirectUrl({
+async function emailRedirectUrl({
   origin,
   returnUrl,
   acceptedTerms = false,
@@ -116,7 +124,7 @@ function emailRedirectUrl({
   returnUrl: string;
   acceptedTerms?: boolean;
   mobileState?: string | null;
-}): string {
+}): Promise<string> {
   // This route intentionally is not an app universal-link path: the browser
   // owns the PKCE verifier and must exchange the code before bouncing the
   // resulting session to the installed app.
@@ -129,7 +137,18 @@ function emailRedirectUrl({
   if (mobileState) {
     url.searchParams.set('mobile_callback', '1');
     url.searchParams.set('state', mobileState);
+    const cookieStore = await cookies();
+    const binder = randomBytes(32).toString('hex');
+    cookieStore.set(`${KORTIX_SUPABASE_AUTH_COOKIE}-mobile-signup`, binder, {
+      httpOnly: true,
+      secure: url.protocol === 'https:',
+      sameSite: 'lax',
+      path: '/auth/mobile/callback',
+      maxAge: 86400,
+    });
+    url.searchParams.set('browser_binding', createHash('sha256').update(binder).digest('hex'));
   }
+
   return url.toString();
 }
 
@@ -188,9 +207,32 @@ async function sentAuthEmailCooldown(email: string): Promise<number | null> {
   return left > 0 ? left : null;
 }
 
+/**
+ * Mark this browser as the one that asked for `email`'s auth email: its link
+ * then continues without a click here, and shows a button everywhere else (a
+ * mail scanner, another device). lib/auth/email-link.ts has the rule. An
+ * unwritable cookie store only costs that click.
+ */
+async function rememberEmailLinkRecipient(email: string): Promise<void> {
+  try {
+    (await cookies()).set({
+      name: EMAIL_LINK_COOKIE,
+      value: emailLinkRecipientHash(email),
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: EMAIL_LINK_COOKIE_MAX_AGE_SECONDS,
+    });
+  } catch {
+    console.warn('[auth] could not write the email link cookie');
+  }
+}
+
 /** Remember a send this visitor just made. An unwritable cookie store only
  * loses the skip: the cooldown stays enforced on the API's email routes. */
 async function markAuthEmailSent(email: string): Promise<void> {
+  await rememberEmailLinkRecipient(email);
   try {
     (await cookies()).set({
       name: AUTH_EMAIL_SENT_COOKIE,
@@ -292,7 +334,7 @@ export async function sendEmailCode(prevState: any, formData: FormData) {
   }
 
   const supabase = await createClient();
-  const emailRedirectTo = emailRedirectUrl({
+  const emailRedirectTo = await emailRedirectUrl({
     origin,
     returnUrl,
     acceptedTerms,
@@ -320,6 +362,17 @@ export async function sendEmailCode(prevState: any, formData: FormData) {
   );
 
   if (error) {
+    // KRTX-3753: a 5xx (or our own upstream `timeout`) is the mail path failing
+    // (an SMTP quota refusal reads "Error sending confirmation email"), never a
+    // bad address. Report the class, never the address, so the outage reaches
+    // Better Stack on every path, the closed-signup neutral body included.
+    const mailPathFailed = (error.status ?? 0) >= 500;
+    if (mailPathFailed) {
+      Sentry.captureMessage('[auth] email send failed', {
+        level: 'error',
+        tags: { auth_error_code: error.code ?? 'unknown', auth_error_status: error.status },
+      });
+    }
     // A closed-signup send answers neutrally unless the refusal is a shared
     // rate limit — ANY 429, not just the code `authRateLimitCopy` recognizes
     // (GoTrue maps every 429 it returns to `over_request_rate_limit`):
@@ -329,7 +382,7 @@ export async function sendEmailCode(prevState: any, formData: FormData) {
     if (!closedSignups || error.status === 429 || limitCopy) {
       return {
         ...authFailure(error, 'Could not send the link', tI18nComplete),
-        status: limitCopy || error.status === 429 ? 429 : error.status === 503 ? 503 : 400,
+        status: limitCopy || error.status === 429 ? 429 : mailPathFailed ? 503 : 400,
       };
     }
   }
@@ -430,6 +483,7 @@ export async function forgotPassword(_prevState: unknown, formData: FormData) {
     };
   }
 
+  await rememberEmailLinkRecipient(email);
   return {
     success: true,
     message: tI18nComplete.raw('text150bfa8e7f53'),
@@ -600,7 +654,7 @@ export async function signUpWithPassword(prevState: any, formData: FormData) {
   }
 
   const supabase = await createClient();
-  const emailRedirectTo = emailRedirectUrl({
+  const emailRedirectTo = await emailRedirectUrl({
     origin,
     // The confirmation link outlives the "new user" heuristic downstream, so
     // the signup rule has to be applied before it is minted, not after.

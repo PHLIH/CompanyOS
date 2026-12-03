@@ -7,6 +7,8 @@
  * carry `auth`; `unit-openapi-public-operations` fails on an unlisted one.
  */
 export const PUBLIC_OPERATIONS: ReadonlySet<string> = new Set([
+  'get /v1/connectors/oauth2/client-metadata.json',
+  'post /v1/qualiloop/chat', // External evaluation protocol; verifies X-Agent-Secret, not a bearer token.
   'get /health',
   'get /v1/health',
   'get /v1/clients/mobile',
@@ -62,6 +64,7 @@ export const PUBLIC_OPERATIONS: ReadonlySet<string> = new Set([
   'get /v1/webhooks/discord/oauth/callback',
   'post /v1/webhooks/discord',
   'post /v1/webhooks/email/resend',
+  'post /v1/webhooks/phone/telnyx',
   'post /v1/webhooks/auth/send-email',
   'post /v1/webhooks/sandbox/daytona',
   'get /v1/access/signup-status',

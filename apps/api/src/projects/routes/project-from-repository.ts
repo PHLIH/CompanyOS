@@ -74,7 +74,7 @@ export function registerProjectFromRepositoryRoutes(): void {
           ...errors(400, 403, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const body = await readJsonObject(c);
     // `source: 'managed'` imports through the INSTANCE git backend instead of an
     // account connection. It is the one place the instance backend meets an
@@ -112,7 +112,7 @@ export function registerProjectFromRepositoryRoutes(): void {
     // The account the installation is read from (the source account on the
     // new-workspace path), and the one the project lands in once it exists.
     const sourceAccountId = target.kind === 'account' ? target.accountId : target.sourceAccountId;
-    const landIn = async (name: string): Promise<{ accountId: string } | { response: Response }> =>
+    const landIn = async (name: string): Promise<{ accountId: string } | { response: Response & import('hono').TypedResponse<import('hono/utils/types').JSONValue, 403 | 409, 'json'> }> =>
       target.kind === 'account' ? { accountId: target.accountId } : createByoWorkspaceAccount(c, name);
 
     const manifestPath = normalizeString(body.manifest_path ?? body.manifestPath) ?? 'kortix.yaml';
@@ -271,10 +271,10 @@ export function registerProjectFromRepositoryRoutes(): void {
         },
       responses: {
           201: json(z.any(), 'OK'),
-          ...errors(400, 409, 502, 503),
+          ...errors(400, 403, 409, 502, 503),
       },
     }),
-    async (c: any) => {
+    async (c) => {
     const body = await readJsonObject(c);
     // An occupied account turns a person's request into a new workspace, as
     // link-repository does (./byo-new-workspace.ts). The repository is created

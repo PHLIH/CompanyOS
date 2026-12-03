@@ -106,7 +106,7 @@ export interface KortixHost {
   compiledAgents(): Record<string, CompiledAgent>
   /** False for kortix.yaml v3: no built-in `general`/`explore`. */
   builtInSubagents(): boolean
-  /** The calling agent's `permission.task` rule for this subagent name is not `deny`. */
+  /** Not the calling agent itself, and its `permission.task` rule for this subagent name is not `deny`. */
   subagentAllowed(name: string): boolean
   /**
    * True with codemode `only`: `agent` is then declared to the model beside
@@ -275,7 +275,7 @@ interface SubagentType {
 
 export const SUBAGENT_PROMPT = [
   'You are a subagent working inside a Kortix sandbox. Another agent delegated one task to you.',
-  'Complete the task end to end with the tools you have. Your final message is returned to that agent, not shown to the user: make it a concise, complete report of what you did and found.',
+  'Complete the task end to end with the tools you have. Your final message is returned to that agent, not shown to the user: it is your report (its shape is under Session ids).',
 ].join('\n')
 
 /** A model ref: `provider/model`, the model id may hold more slashes (`kortix/codex/gpt-5`). */
@@ -319,7 +319,7 @@ const BUILT_IN: Record<string, SubagentType> = {
 export function subagentTypes(host: KortixHost): Map<string, SubagentType> {
   const types = new Map(host.builtInSubagents() ? Object.entries(BUILT_IN) : [])
   for (const [name, agent] of Object.entries(host.compiledAgents())) {
-    if (agent.disable === true || (agent.mode !== 'subagent' && agent.mode !== 'all')) continue
+    if (agent.disable === true) continue
     types.set(name, {
       description: agent.description ?? `The ${name} agent.`,
       prompt: agent.prompt?.trim() || SUBAGENT_PROMPT,
@@ -357,7 +357,7 @@ const inlineAgent = Type.Object(
 
 /** The call shape. `defaultGeneral`: the original wording (an omitted type runs `general`; My Kortix names it). False where `general` does not exist and this is not My Kortix. */
 const parametersFor = (defaultGeneral: boolean) => Type.Object({
-  description: Type.String({ description: 'A short (3-5 words) description of the task' }),
+  description: Type.Optional(Type.String({ description: 'A short (3-5 words) description of the task. Required for a new hand-off; a follow-up with task_id keeps its own.' })),
   name: Type.Optional(
     Type.String({
       description:
@@ -380,7 +380,7 @@ const parametersFor = (defaultGeneral: boolean) => Type.Object({
   model: Type.Optional(
     Type.String({
       description:
-        'A `provider/model` ref for this hand-off, such as kortix/glm-5.3: it overrides the model of the named subagent_type, the inline agent and a fork. The agent\'s own model (else this session\'s) when absent. A follow-up (task_id) keeps its model.',
+        'A `provider/model` ref for this hand-off, such as kortix/glm-5.3: it overrides the model of the named subagent_type, the inline agent and a fork. The agent\'s own model (else this session\'s) when absent. Set it only when the person named a model for this work. A follow-up (task_id) keeps its model.',
     }),
   ),
   subagent_type: Type.Optional(
@@ -534,7 +534,12 @@ function register(pi: ExtensionAPI, host: KortixHost): void {
       async execute(_toolCallId: string, input: SubagentParams, signal: AbortSignal | undefined, onUpdate?: (update: { content: never[]; details: unknown }) => void) {
         // A router's call always starts or continues one named worker, in the background, in its own session.
         const front = host.frontRouter?.() ?? null
-        const params: SubagentParams = front ? frontCall(input, front) : input
+        const called: SubagentParams = front ? frontCall(input, front) : input
+        // A follow-up (task_id) continues a child that already has its title. QualiLoop on dev: 3 of 10
+        // failed hand-offs were follow-ups refused for a missing description.
+        const description = called.description?.trim() || (called.task_id ? 'Follow-up' : '')
+        if (!description) throw new Error('description: name the task in 3-5 words. Nothing was started.')
+        const params: SubagentParams = { ...called, description }
         const spawn = resolveSpawn(params, host)
         const shape = spawnShape(params, host)
         const result = await host.spawnSession({
@@ -631,7 +636,7 @@ function stopTool(host: KortixHost) {
 /** The fork's instructions: it continues this conversation as a branch of its own. */
 export const FORK_PROMPT = [
   'You are a fork of the session whose conversation you see above: a copy that continues on its own, in its own session.',
-  'Do the task in the next message end to end. Your final message is returned to the session you were forked from, not shown to the person: make it a concise, complete report.',
+  'Do the task in the next message end to end. Your final message is returned to the session you were forked from, not shown to the person: it is your report (its shape is under Session ids).',
   'That session is your parent_session_id: read what it says after the fork with `kortix sessions log <parent_session_id>`.',
 ].join('\n')
 

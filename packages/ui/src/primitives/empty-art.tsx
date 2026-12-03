@@ -22,7 +22,7 @@ import { cn } from '../lib/utils';
 /**
  * The artwork above every empty, error and "done" view (D49). One family of
  * cards in a 100 × 56 box: toned cards behind (`bg-muted`, the far pair
- * `bg-accent`), one lifted `bg-popover` card in front on the ring shadow, all
+ * `bg-accent`), one lifted `bg-popover` card in front on a hairline border and shadow-xs, all
  * at 4px corners, mirrored around the front card's centre line. Pick the `kind`
  * that names the situation; pass `icon` alone for any other noun (it lands
  * on the fan).
@@ -78,9 +78,9 @@ const CARD = 'absolute rounded-(--control-xs-radius)';
 const BACK = cn(CARD, 'bg-muted border border-border');
 const BACK_FAR = cn(CARD, 'bg-accent border border-border');
 const BACK_DASHED = cn(CARD, 'bg-popover border border-dashed border-border');
-const FRONT = cn(CARD, 'bg-popover shadow-ring-sm flex items-center justify-center');
+const FRONT = cn(CARD, 'bg-popover border shadow-xs flex items-center justify-center');
 const LINE = 'bg-muted rounded-full';
-const CHIP = 'bg-popover shadow-ring-sm absolute flex items-center justify-center rounded-full';
+const CHIP = 'bg-popover border shadow-xs absolute flex items-center justify-center rounded-full';
 
 const at = (left: number, top: number, width: number, height: number, rotate = 0): CSSProperties => ({
   left,

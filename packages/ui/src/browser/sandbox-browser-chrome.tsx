@@ -26,6 +26,7 @@ import { ButtonGroup } from '../primitives/button-group';
 import Hint from '../primitives/hint';
 import { Input } from '../primitives/input';
 import { Home } from '../internal/icons/home';
+import { ADDRESS_PILL_CLASS } from '../internal/layout/panel-chrome';
 import { isKortixAppUrl } from '../apps/kortix-app-url';
 import Loading from '../primitives/loading';
 import { FLOATING_PANEL_MOTION, FLOATING_PANEL_SURFACE } from '../primitives/menu-recipe';
@@ -272,7 +273,7 @@ export function SandboxAddressBar({
           </Hint>
           <div
             className={cn(
-              'bg-muted relative flex h-(--control-md-height) min-w-0 flex-1 items-center gap-1 rounded-(--control-md-radius) border border-transparent px-2 text-xs tracking-tight transition-colors',
+              ADDRESS_PILL_CLASS,
               addressError && 'border-kortix-red/60 focus-within:border-kortix-red/60 animate-shake',
             )}
           >

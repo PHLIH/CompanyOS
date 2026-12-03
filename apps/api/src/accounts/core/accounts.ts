@@ -16,6 +16,7 @@ import { accountNameError } from "./account-name";
 import { renameSoleProjectOfAccount } from "../../projects/surface";
 import { createOwnedAccount } from "./create-account";
 import { reportSignupWithoutWorkspace } from "./signup-event";
+import { analyticsSource } from '../../middleware/analytics-source';
 import {
   AccountDetailSchema,
   AccountIdParam,
@@ -107,7 +108,7 @@ export function registerAccountRoutes(): void {
       // screen. The pre-claim read decides only whether this is a person
       // without a workspace, for the `user_signed_up` event.
       if ((await readMembershipRows()).length === 0 && c.get('authType') === 'supabase') {
-        reportSignupWithoutWorkspace(userId);
+        reportSignupWithoutWorkspace(userId, analyticsSource(c));
       }
 
       // `autoClaimPendingInvites` swallows its own errors (best-effort, must
@@ -189,7 +190,7 @@ export function registerAccountRoutes(): void {
       if (config.KORTIX_RESTRICT_ACCOUNT_CREATION && !(await isPlatformAdmin(userId))) {
         return c.json(
           {
-            error: 'Creating new accounts is restricted to the server admin on this deployment',
+            error: 'Only admins create workspaces on this server. Ask an admin to invite you, or to make you an admin.',
             code: 'account_creation_restricted',
           },
           403,

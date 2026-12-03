@@ -147,6 +147,7 @@ export const WORKSPACE_BINDINGS: readonly WorkspaceBindingRule[] = [
   // the sandbox ∧ session ∧ account binding (isSessionSandboxCredential).
   { pattern: '/v1/platform/runtime-projection', binding: OWN_SESSION, sessionBoundOnly: true },
   { pattern: '/v1/platform/boot-timeline', binding: OWN_SESSION, sessionBoundOnly: true },
+  { pattern: '/v1/platform/egress-pin', binding: OWN_SESSION, sessionBoundOnly: true },
   // Kortix in Chrome: the session asks for its owner's browser.
   { pattern: '/v1/chrome/attach', binding: OWN_SESSION, sessionBoundOnly: true },
   { pattern: '/v1/chrome/release', binding: OWN_SESSION, sessionBoundOnly: true },
@@ -242,7 +243,7 @@ export const WORKSPACE_BINDINGS: readonly WorkspaceBindingRule[] = [
   ...[
     '/v1/admin', '/v1/agent-marks', '/v1/connectors', '/v1/docs', '/v1/edge', '/v1/generation', '/v1/git',
     '/v1/health', '/v1/llm', '/v1/llm-gateway', '/v1/marketplace', '/v1/openapi.json', '/v1/ops',
-    '/v1/platform', '/v1/prewarm', '/v1/public', '/v1/router', '/v1/runtime-assets', '/v1/system',
+    '/v1/platform', '/v1/prewarm', '/v1/public', '/v1/qualiloop', '/v1/router', '/v1/runtime-assets', '/v1/system',
     '/v1/user-roles', '/v1/webhooks',
   ].flatMap((prefix) => both(prefix, PLATFORM)),
 

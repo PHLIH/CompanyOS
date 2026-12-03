@@ -1,5 +1,5 @@
-
 import { projectSessions, projectSpaces } from '@kortix/db';
+import { myKortixDeliversHandles } from '../../secrets/strategy';
 import { COMPILED_AGENT_CONFIG_ENV, fitsInEnvString } from '@kortix/api-contract/compiled-agent-config-env';
 import { eq } from 'drizzle-orm';
 
@@ -127,6 +127,17 @@ type SessionSandboxEnvInput = {
    *  grant defaults to 'all' (back-compat, no narrowing). */
   defaultBranch?: string;
   manifestPath?: string;
+  /** The project row's `metadata`: the config store decides the
+   *  `config_volume` flag from it with no query. Omitted: one query per
+   *  manifest read while the flag is available. */
+  projectMetadata?: unknown;
+  /**
+   * The session's config pin (`project_sessions.metadata.config_version`): the
+   * config volume version session create read the head at. Set only by
+   * session create, for a workspace served from its config volume. The
+   * compile reads at it instead of `baseRef`.
+   */
+  configPin?: string | null;
   /** The reserved platform coordinator receives no project secrets. */
   platformMetaAgent?: boolean;
   /** May this box receive repository bytes (`repository_access` on the session row, decided by
@@ -143,6 +154,7 @@ async function resolveSessionAgentConfig(input: SessionSandboxEnvInput): Promise
   manifestCodemode: 'off' | 'on' | 'only' | null;
   manifestContext: 'record' | 'summary' | null;
   workspaceSetup: SessionWorkspaceSetup | null;
+  requiredSecrets: string[];
 }> {
   let agentGrantEnv: string[] | 'all' | undefined;
 
@@ -160,6 +172,7 @@ async function resolveSessionAgentConfig(input: SessionSandboxEnvInput): Promise
   let manifestCodemode: 'off' | 'on' | 'only' | null = null;
   let manifestContext: 'record' | 'summary' | null = null;
   let workspaceSetup: SessionWorkspaceSetup | null = null;
+  let requiredSecrets: string[] = [];
   if (input.defaultBranch && !input.platformMetaAgent) {
     const gitProject = {
       projectId: input.projectId,
@@ -167,12 +180,19 @@ async function resolveSessionAgentConfig(input: SessionSandboxEnvInput): Promise
       defaultBranch: input.defaultBranch,
       manifestPath: input.manifestPath ?? 'kortix.yaml',
       gitAuthToken: null,
+      ...(input.projectMetadata === undefined ? {} : { metadata: input.projectMetadata }),
     };
+    // A session created on a workspace served from its config volume
+    // compiles at the volume version it was created at; any other session at
+    // its base ref, as before.
+    const pin = input.configPin ?? input.baseRef;
     const onManifest = (raw: Record<string, unknown>) => {
       manifestPackages = manifestPiPackages(raw, input.agentName);
       manifestCodemode = manifestPiCodemode(raw, input.agentName);
       manifestContext = manifestPiContext(raw, input.agentName);
       workspaceSetup = manifestWorkspaceSetup(raw, input.agentName);
+      const required = (raw.env as { required?: unknown } | undefined)?.required;
+      requiredSecrets = Array.isArray(required) ? required.filter((name): name is string => typeof name === 'string' && name.trim() !== '') : [];
     };
     // `'tip-proof'`: the base ref was at the remote's tip within the refresh
     // interval, proven by this process or adopted from another
@@ -182,8 +202,8 @@ async function resolveSessionAgentConfig(input: SessionSandboxEnvInput): Promise
     const read = { onManifest, forceRefresh: 'tip-proof' as const };
     const compiled =
       !(input.repositoryAccess ?? true)
-        ? resolveSelectedAgentConfigForSession(gitProject, input.agentName, input.baseRef, read)
-        : resolveCompiledAgentConfigForSession(gitProject, input.baseRef, read);
+        ? resolveSelectedAgentConfigForSession(gitProject, input.agentName, pin, read)
+        : resolveCompiledAgentConfigForSession(gitProject, pin, read);
 
     // Per-agent secret scoping: an agent declared in `agents:` with a `secrets`
     // allowlist receives ONLY those IDENTIFIERS — so a narrowly-scoped agent
@@ -212,12 +232,13 @@ async function resolveSessionAgentConfig(input: SessionSandboxEnvInput): Promise
         repoUrl: input.repoUrl,
         defaultBranch: input.defaultBranch,
         manifestPath: input.manifestPath,
+        ...(input.projectMetadata === undefined ? {} : { metadata: input.projectMetadata }),
         sessionAgent: input.agentName,
         forceRefresh: 'tip-proof',
       }),
     ]);
   }
-  return { agentGrantEnv, compiledAgentConfig, manifestPackages, manifestCodemode, manifestContext, workspaceSetup };
+  return { agentGrantEnv, compiledAgentConfig, manifestPackages, manifestCodemode, manifestContext, workspaceSetup, requiredSecrets };
 }
 
 /** Read the session's runtime secrets and drop the ones the sandbox must never hold. */
@@ -247,6 +268,11 @@ async function loadSessionRuntimeSecrets(
       // chokepoint needs the session this env is being built FOR. Without it it
       // withholds them rather than falling back to plaintext.
       input.sessionId,
+      // My Kortix acts as its person: its `'all'` grant receives egress and
+      // broker secrets as handles (secrets/strategy.ts).
+      // `input.agentName` is the session's own agent (set at create), which
+      // also runs at boot.
+      { unscopedGrantDeliversHandles: myKortixDeliversHandles(input.agentName, input.agentName) },
     );
   } catch (err) {
     if (err instanceof AmbiguousSecretGrantError) {
@@ -403,6 +429,7 @@ export async function buildSessionSandboxEnvVars(input: SessionSandboxEnvInput):
               repoUrl: input.repoUrl,
               defaultBranch: input.defaultBranch,
               manifestPath: input.manifestPath,
+              ...(input.projectMetadata === undefined ? {} : { metadata: input.projectMetadata }),
             })).env
           : agentGrantEnv,
         sessionPolicyRow?.secretsAllowlist ?? null,
@@ -452,7 +479,7 @@ export async function buildSessionSandboxEnvVars(input: SessionSandboxEnvInput):
     ),
   );
 
-  const { compiledAgentConfig, manifestPackages, manifestCodemode, manifestContext, workspaceSetup } = await agentConfigRead;
+  const { compiledAgentConfig, manifestPackages, manifestCodemode, manifestContext, workspaceSetup, requiredSecrets } = await agentConfigRead;
   const piPackagesBundle = await piPackagesRead;
   await policyRead;
   const sessionModel = await modelRead;
@@ -499,6 +526,7 @@ export async function buildSessionSandboxEnvVars(input: SessionSandboxEnvInput):
       piCodemode: manifestCodemode,
       piContext: manifestContext,
       workspaceSetup,
+      requiredSecrets,
       repositoryAccess: input.repositoryAccess ?? true,
       piPackagesBundle,
     }),

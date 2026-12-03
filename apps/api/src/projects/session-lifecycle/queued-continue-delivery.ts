@@ -1,4 +1,4 @@
-import { sessionLifecycleCommands } from '@kortix/db';
+import { projectSessions, sessionLifecycleCommands } from '@kortix/db';
 import { goalPromptRefusal } from '../goals/admission';
 
 import { and, desc, eq, sql } from 'drizzle-orm';
@@ -8,6 +8,7 @@ import { ProvisionTimeline } from '../../platform/services/provision-timeline';
 import { clearOpenQuestions } from '../lib/pending-questions';
 import { markTriggerRuntimeDelivered } from '../trigger-execution-store';
 import { continueSession } from './continue-session';
+import { deliveryCredentialBinding } from './delivery-credential';
 import { PromptDeliveryRefused } from './prompt-delivery-refusal';
 import { assertInboxDeliveryActive, InboxDeliveryPaused, returnClaimToQueue } from './inbox-delivery-hold';
 import { SteerNotTaken, postPrompt, readInboxTranscriptState, retractStrandedMessage } from './runtime-client';
@@ -19,6 +20,8 @@ import { MAX_LIVE_PLACEMENT_REPAIRS, hasLaterForwardedSibling, recordRepairedFor
 import { MAX_RUNTIME_UNREACHABLE_RETRIES, markCommandFailed, parkPromptForUnreachableRuntime, markCommandForwarded, requeueForAdmission, requeueUnlandedPrompt, markCommandSucceeded, type SessionLifecycleCommandRow, type QueuedContinueSessionPayload } from './store';
 import type { PromptOverridesWire, PromptPartWire } from './prompt-payload';
 import { DELIVERY_FAILURE_COPY, type SessionDeliveryOutcome, type SessionInvocationSource } from './types';
+import { inboxPromptPersonId, promptAuthorName } from '../lib/prompt-author';
+import { recordChannelCommandOutcome } from '../../channels/core/delivery-health';
 
 
 const NOT_LANDED_RETRY_DELAY_MS = 2_000;
@@ -53,6 +56,8 @@ async function markDelivered(row: SessionLifecycleCommandRow, payload: QueuedCon
   if (wireMessageId) await markCommandForwarded(row, row.sessionId!, wireMessageId, noReply ? { noReply } : undefined);
   else await markCommandSucceeded(row, { status: 'delivered' }, row.sessionId);
   tl.mark('marked');
+  // A channel's follow-up reached its session: the channel works.
+  await recordChannelCommandOutcome(row, { ok: true });
   // The session moved on: a question asked before this prompt was sent waits
   // on nobody (KRTX-1739). One asked after it belongs to the turn this starts.
   // A prompt that joined a live turn started none: the runtime queues it
@@ -159,6 +164,9 @@ export async function deliverQueuedContinue(row: SessionLifecycleCommandRow, pay
         materializationKey: row.commandId,
         ...(noReply ? { noReply } : {}),
         ...(payload.bindTurnIdentity ? { bindTurnIdentity: true } : {}),
+        // A Bot chat prompt names its sender in its own first line (`senderStamped`).
+        authorUserId: payload.senderStamped ? null : inboxPromptPersonId({ actorUserId: row.actorUserId, payload }),
+        ...(payload.authorSessionId ? { authorSessionId: payload.authorSessionId } : {}),
         ...(payload.clientMessageId ? {} : { queuedAt: row.createdAt }),
       }, attempt > 0 ? `${row.commandId}:r${attempt}` : row.commandId, tl,
       async () => {
@@ -198,6 +206,20 @@ export async function deliverQueuedContinue(row: SessionLifecycleCommandRow, pay
       retryable, attempts: row.attempts, sessionId: row.sessionId,
     });
     return retryable ? 'queued' : 'failed';
+  }
+}
+
+/** `deliveryCredentialBinding` for a steer's files. A failed read keeps null, as before. */
+async function steerFileBinding(row: SessionLifecycleCommandRow, authorSessionId: string): Promise<string | null> {
+  try {
+    const [target] = await db.select({ metadata: projectSessions.metadata }).from(projectSessions)
+      .where(eq(projectSessions.sessionId, row.sessionId!)).limit(1);
+    return await deliveryCredentialBinding({
+      authorSessionId, sessionId: row.sessionId!, projectId: row.projectId, accountId: row.accountId,
+      userId: row.actorUserId!, metadata: target?.metadata ?? null,
+    });
+  } catch {
+    return null;
   }
 }
 
@@ -254,12 +276,22 @@ export async function deliverSteer(row: SessionLifecycleCommandRow, payload: Que
     if (!target?.externalId || !target.runtimeSessionId) throw new SteerNotTaken('turn_ended');
     // A producer that minted no wire id (a trigger, a first prompt) gets one
     // above the live transcript, like a `remintOnDelivery` row.
-    const wireMessageId = payload.remintOnDelivery || !payload.wireMessageId
-      ? await steerWireMessageId(row, payload, target.externalId)
-      : payload.wireMessageId!;
+    const [wireMessageId, author] = await Promise.all([
+      payload.remintOnDelivery || !payload.wireMessageId
+        ? steerWireMessageId(row, payload, target.externalId)
+        : payload.wireMessageId!,
+      // The model reads who wrote a steered message too, as for every person's prompt.
+      promptAuthorName(payload.senderStamped ? null : inboxPromptPersonId({ actorUserId: row.actorUserId, payload })),
+    ]);
+    // The steer itself goes to the box directly; only its files pass the proxy's gate.
+    const boundCredentialSessionId = payload.authorSessionId && payload.parts?.some((part) => part.type === 'file')
+      ? await steerFileBinding(row, payload.authorSessionId)
+      : null;
     const delivery = await postPrompt(target.externalId, target.runtimeSessionId, promptText, row.actorUserId!, sessionId,
       `${attempt > 0 ? `${row.commandId}:r${attempt}` : row.commandId}:steer`, {
         ...(payload.parts?.length ? { parts: payload.parts } : {}),
+        ...(boundCredentialSessionId ? { boundCredentialSessionId } : {}),
+        ...(author ? { author } : {}),
         wireMessageId, materializationKey: row.commandId,
         accountId: row.accountId, projectId: row.projectId, sandboxRecord: target.record, steer: true,
       });

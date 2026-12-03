@@ -7,7 +7,7 @@
  */
 import { EVAL_LIMITS, EvalJobConfigSchema, isEvalBuiltinAgent, type EvalJobConfig, type EvalTaskSource } from '@kortix/api-contract';
 import { normalizeEvalConfig, readEvalSuites, type EvalConfigIssue, type EvalSuiteDeclaration } from '@kortix/manifest-schema';
-import { parse as parseYaml } from 'yaml';
+import { parseYamlText } from '@kortix/manifest-schema';
 import { isRepoFileNotFoundError, readRepoFile, type GitBackedProject } from '../git';
 import type { HarborTask } from './harbor-task';
 import { hubDatasetTasks, isHubName, parseHubPackage, resolveHubDataset, resolveHubTask, type HubPackage } from './hub';
@@ -41,15 +41,19 @@ interface ManifestEvals {
   declared: string[];
 }
 
+/** The files `readManifestEvals` reads the `evals` section from, in order: the first that exists wins. */
+export function manifestEvalCandidates(project: Pick<GitBackedProject, 'manifestPath'>): string[] {
+  return [project.manifestPath, 'kortix.yaml', 'kortix.yml'].filter((path, i, all) => path && all.indexOf(path) === i);
+}
+
 /** The `evals` section and the agent names of the manifest at a commit. */
 export async function readManifestEvals(project: GitBackedProject, commit: string): Promise<ManifestEvals> {
-  const candidates = [project.manifestPath, 'kortix.yaml', 'kortix.yml'].filter((path, i, all) => path && all.indexOf(path) === i);
-  for (const path of candidates) {
+  for (const path of manifestEvalCandidates(project)) {
     const raw = await readOptionalFile(project, path, commit);
     if (raw === null) continue;
     let parsed: unknown;
     try {
-      parsed = parseYaml(raw);
+      parsed = parseYamlText(raw);
     } catch {
       throw new EvalConfigError([`${path} is not valid YAML at ${commit.slice(0, 7)}.`]);
     }
@@ -85,7 +89,7 @@ export async function resolveSuite(project: GitBackedProject, commit: string, su
     else {
       let parsed: unknown = null;
       try {
-        parsed = suite.configPath.endsWith('.json') ? JSON.parse(raw) : parseYaml(raw);
+        parsed = suite.configPath.endsWith('.json') ? JSON.parse(raw) : parseYamlText(raw);
       } catch {
         errors.push(`config: ${suite.configPath} is not valid ${suite.configPath.endsWith('.json') ? 'JSON' : 'YAML'}.`);
       }

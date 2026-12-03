@@ -6,7 +6,20 @@ import type { TriggerReaders, ResolvedManifest, TriggerFilter } from '@kortix/ma
  * trigger (`filter.base` names the branch) and a runtime trigger
  * (`lib/runtime-triggers.ts`) can both have it.
  */
-export type GitTriggerType = 'cron' | 'webhook' | 'event' | 'app' | 'change_request';
+export type GitTriggerType = 'cron' | 'webhook' | 'event' | 'app' | 'change_request' | 'log';
+
+/**
+ * For type=log only (`on: { event }`): which events of the
+ * workspace event log fire it. Each field is a glob, `*` matching any characters.
+ */
+export interface GitTriggerLogFields {
+  /** Event type globs; any one matches. */
+  types: string[];
+  /** Source glob, or null for any source. */
+  source: string | null;
+  /** Subject glob, or null for any subject. */
+  subject: string | null;
+}
 
 
 /** For type=event only — which app event on which connector fires the trigger. */
@@ -47,6 +60,10 @@ export interface GitTriggerSpec {
    * run. Catalog-availability is validated at the route layer, not here.
    */
   model: string | null;
+  /** Explicit exhaustion-only fallback chain; never a generic retry policy. */
+  capacityFallbackModels?: string[];
+  /** The agent runs a program (`agents.<name>.run`), so with `program_agents` on its fire needs no model (agents/program.ts). */
+  runsProgram?: true;
   /** When false, the scheduler / webhook receiver skip this entry. */
   enabled: boolean;
   /**
@@ -108,6 +125,8 @@ export interface GitTriggerSpec {
   event?: GitTriggerEventFields | null;
   /** For type=app only: the slug of the App whose emitted events fire this trigger. Absent for every other type. */
   app?: string | null;
+  /** For type=log only: the events of the workspace event log that fire it. Absent for every other type. */
+  log?: GitTriggerLogFields | null;
   /**
    * For type=change_request only: which merges fire it. `crId` = one change
    * request, `base` = any request merged into that branch. Both null: every
@@ -181,6 +200,8 @@ export interface GitTriggerSpec {
    * its old name: stored rows carry it in `schedule_spec`.
    */
   reminder?: SessionReminderFields | null;
+  /** A runtime handler an agent built: the session that created it. */
+  createdBySession?: string | null;
 }
 
 export interface SessionReminderFields {

@@ -194,6 +194,22 @@ describe('cloudSpawnSession — create', () => {
     expect(body).not.toHaveProperty('initial_context')
   })
 
+  // KRTX-5325: My Kortix forks chat-made work to a named workspace agent. The child gets the
+  // conversation (fork_from_session_id), never My Kortix's agent, prompt or person-level access.
+  test('the coordinator forking to a workspace agent: the copy of the chat runs as that agent, on its own prompt', async () => {
+    const { impl, calls } = fakeApi({})
+    await cloudSpawnSession(
+      api(impl, { parentAgent: 'mykortix', coordinator: true }),
+      { title: 'Explainer', agent: 'worker', systemPrompt: 'unused', prompt: 'Make the explainer.', background: true, fork: true },
+      fast,
+    )
+    const body = calls.find((c) => c.method === 'POST')!.body
+    expect(body.agent_name).toBe('worker')
+    expect(body.fork_from_session_id).toBe(PARENT)
+    expect(body.runtime_context).not.toHaveProperty('kortix.agent.instructions')
+    expect(body).not.toHaveProperty('initial_context')
+  })
+
   test('an inline spec: instructions, model and its tools inside the parent narrowing', async () => {
     const { impl, calls } = fakeApi({ rows: [IDLE], log: report('done') })
     const result = await cloudSpawnSession(
@@ -754,6 +770,13 @@ describe('cloudSpawnSession — names, teammates, forks', () => {
     })
   })
 
+  test('subagentContextFrom marks a Kortix Bot session (all skills) only for the string all', () => {
+    expect(subagentContextFrom(JSON.stringify({ 'kortix.bot.skills': 'all' }))).toEqual({ depth: 0, allSkills: true })
+    expect(subagentContextFrom(JSON.stringify({ 'kortix.subagent.depth': 1, 'kortix.bot.skills': 'all' }))).toEqual({ depth: 1, allSkills: true })
+    expect(subagentContextFrom(JSON.stringify({ 'kortix.bot.skills': true }))).toEqual({ depth: 0 })
+    expect(subagentContextFrom(JSON.stringify({ 'kortix.bot.skills': 'deploy' }))).toEqual({ depth: 0 })
+  })
+
   test('subagentContextFrom reads the handle and the team lead', () => {
     expect(subagentContextFrom(JSON.stringify({ 'kortix.subagent.depth': 1, 'kortix.agent.handle': 'researcher', 'kortix.team.lead': PARENT }))).toEqual({ depth: 1, handle: 'researcher', teamLead: PARENT })
     expect(subagentContextFrom(JSON.stringify({ 'kortix.subagent.depth': 1, 'kortix.agent.handle': 'no spaces allowed' }))).toEqual({ depth: 1 })
@@ -764,6 +787,11 @@ describe('cloudSpawnSession — names, teammates, forks', () => {
     expect(subagentContextFrom(JSON.stringify({ 'kortix.front': 'true' }))).toEqual({ depth: 0 })
     expect(subagentContextFrom(JSON.stringify({ 'kortix.subagent.depth': 1, 'kortix.front.thread': true }))).toEqual({ depth: 1, frontThread: true })
     expect(subagentContextFrom(JSON.stringify({ 'kortix.subagent.depth': 1, 'kortix.front.thread': 1 }))).toEqual({ depth: 1 })
+  })
+
+  test('subagentContextFrom marks an agent chat thread only for the boolean true', () => {
+    expect(subagentContextFrom(JSON.stringify({ 'kortix.agent_chat': true }))).toEqual({ depth: 0, agentChat: true })
+    expect(subagentContextFrom(JSON.stringify({ 'kortix.agent_chat': 'true' }))).toEqual({ depth: 0 })
   })
 
   test('subagentContextFrom marks a space watcher only for the boolean true', () => {
@@ -873,7 +901,7 @@ describe('the router (front.ts) — routing', () => {
     expect(frontTaskName('!!!')).toBe('task')
   })
 
-  test('the roster: enabled, offered agents only; My Kortix and platform agents are left to the default line', () => {
+  test('the roster: enabled agents only (`hidden` restricts nothing); My Kortix and platform agents are left to the default line', () => {
     const detail = {
       config: {
         agents: [
@@ -886,7 +914,7 @@ describe('the router (front.ts) — routing', () => {
         ],
       },
     }
-    expect(frontAgentsFromDetail(detail)).toEqual([{ name: 'researcher', description: 'Finds facts' }, { name: 'bare' }])
+    expect(frontAgentsFromDetail(detail)).toEqual([{ name: 'researcher', description: 'Finds facts' }, { name: 'internal' }, { name: 'bare' }])
     expect(frontAgentsFromDetail({})).toBeNull()
     expect(frontAgentsFromDetail(null)).toBeNull()
   })

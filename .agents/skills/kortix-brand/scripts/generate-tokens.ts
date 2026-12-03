@@ -201,6 +201,7 @@ function webRootAndDark(): string {
   }
   lines.push(decl('radius', vs.radius.base));
   lines.push(decl('tracking-normal', vs.typography.tracking.normal));
+  for (const k of ['normal', 'medium', 'semibold', 'bold'] as const) lines.push(decl(`font-weight-${k}`, String(vs.typography.weight_values[k])));
   lines.push(decl('spacing', vs.spacing.web_base));
   for (const [k, v] of Object.entries<any>(vs.motion.duration)) lines.push(decl(`duration-${k}`, `${v.ms}ms`));
   for (const [k, v] of Object.entries<any>(vs.motion.easing))
@@ -213,8 +214,6 @@ function webRootAndDark(): string {
   // Dialog spacing (D45): whole pixels, read by dialog-recipe.ts.
   for (const [k, v] of Object.entries<any>(vs.dialog))
     if (typeof v === 'number') lines.push(decl(`dialog-${k.replace(/_/g, '-')}`, `${v}px`));
-  // The hairline baked into shadow-ring-* (D44); .dark flips it below.
-  lines.push(decl('shadow-ring-color', vs.elevation.ring.light));
   // The control size ladder (D43): whole pixels, read by Button, Tabs and Select.
   for (const [k, v] of Object.entries<any>(vs.controls.sizes)) {
     for (const prop of ['height', 'padding', 'gap', 'icon', 'radius', 'icon_only_radius', 'tab_padding', 'tab_gap', 'select_ps', 'select_pe'])
@@ -238,7 +237,6 @@ function webRootAndDark(): string {
     const dark = webValue(t, 'dark');
     if (dark !== light || isRef(t, 'dark')) lines.push(decl(t.name, dark, comment(t, 'dark')));
   }
-  lines.push(decl('shadow-ring-color', vs.elevation.ring.dark));
   lines.push(decl('liquid-glass-bg', g.bg[1]));
   lines.push(decl('liquid-glass-bg-hover', g['bg-hover'][1]));
   lines.push(decl('liquid-glass-shadow', g.shadow[1]));
@@ -264,12 +262,7 @@ function webTheme(): string {
   // The solid values live on :root in theme.css (glyph-tint.ts reads them at runtime); @theme only aliases them.
   L.push(`/* ${vs.color.glyph.solid_rule} */`);
   for (const k of Object.keys(vs.color.glyph.ring)) L.push(`--color-glyph-solid-${k}: var(--glyph-solid-${k});`);
-  L.push('/* Elevation (D44): stacked smooth shadows. shadow-ring-* adds the hairline as the last layer. */');
-  for (const [k, v] of Object.entries<any>(vs.elevation.steps)) {
-    // Read through a variable of the same name, so a host can flatten or deepen a step.
-    L.push(`--shadow-${k}: var(--shadow-${k}, ${v.value});`);
-    L.push(`--shadow-ring-${k}: var(--shadow-ring-${k}, ${v.value}, 0 0 0 1px var(--shadow-ring-color));`);
-  }
+  // Elevation is not generated here: theme.css owns shadow-xs, -sm and -md by hand.
   L.push('/* Motion. Tailwind 4 reads duration utilities from --transition-duration-*. */');
   for (const [k, v] of Object.entries<any>(vs.motion.duration))
     L.push(`--transition-duration-${k}: var(--duration-${k}, ${v.ms}ms);`);

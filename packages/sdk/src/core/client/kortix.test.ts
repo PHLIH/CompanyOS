@@ -72,6 +72,19 @@ test('project(id) handle binds the id and hits the right endpoint', async () => 
   expect(last().method).toBe('GET');
 });
 
+test('project(id).events binds the project id: list, emit, types', async () => {
+  const events = kortix.project('PID123').events;
+  await events.list({ after: '77.3', types: ['sales.*'] }).catch(() => undefined);
+  expect(last().url).toContain('/workspaces/PID123/events?after=77.3&type=sales.*');
+  await events.emit({ type: 'deal.stage.changed', data: { stage: 'won' } }).catch(() => undefined);
+  expect(last().method).toBe('POST');
+  expect(last().body).toEqual({ type: 'deal.stage.changed', data: { stage: 'won' } });
+  await events.types().catch(() => undefined);
+  expect(last().url).toContain('/workspaces/PID123/events/types');
+  expect(typeof events.get).toBe('function');
+  expect(typeof events.tail).toBe('function');
+});
+
 test('project(id).apps binds the project id on every capability call', async () => {
   const apps = kortix.project('PID123').apps;
   await apps.token('A1').catch(() => undefined);
@@ -434,6 +447,28 @@ test('project(id).channels covers slack and email', async () => {
 
   await kortix.project('PID123').channels.email.mode();
   expect(last().url).toContain('/workspaces/PID123/channels/email/mode');
+
+  await kortix.project('PID123').channels.health();
+  expect(last()).toMatchObject({ method: 'GET', url: 'http://test.local/workspaces/PID123/channels/health' });
+});
+
+test('project(id).channels.phone binds the project id on every number call', async () => {
+  const phone = kortix.project('PID123').channels.phone;
+  const base = 'http://test.local/workspaces/PID123/channels/phone';
+  await phone.available({ area_code: '415' });
+  expect(last()).toMatchObject({ method: 'GET', url: `${base}/available?area_code=415` });
+  await phone.numbers.list();
+  expect(last()).toMatchObject({ method: 'GET', url: `${base}/numbers` });
+  await phone.numbers.add({ phone_number: '+15550100001', share: 'project' });
+  expect(last()).toMatchObject({
+    method: 'POST',
+    url: `${base}/numbers`,
+    body: { phone_number: '+15550100001', share: 'project' },
+  });
+  await phone.numbers.update('C1', { inbound_calls: 'voicemail' });
+  expect(last()).toMatchObject({ method: 'PATCH', url: `${base}/numbers/C1`, body: { inbound_calls: 'voicemail' } });
+  await phone.numbers.remove('C1');
+  expect(last()).toMatchObject({ method: 'DELETE', url: `${base}/numbers/C1` });
 });
 
 test('project(id).channels.telegram binds the project id on every call', async () => {
@@ -859,12 +894,6 @@ test('session(...).log reads one page of the stored session log', async () => {
   // The stub answers no page shape, so the read rejects after the request.
   await expect(kortix.session('PID123', 'SID456').log({ thread: 'ses_c', limit: 5 })).rejects.toThrow('not a session log page');
   expect(last().url).toContain('/workspaces/PID123/sessions/SID456/log?thread=ses_c&limit=5');
-});
-
-test('session(...).transcript hits the compact transcript endpoint with limit/chars', async () => {
-  await kortix.session('PID123', 'SID456').transcript({ limit: 10, chars: 200 });
-  expect(last().url).toContain('/workspaces/PID123/sessions/SID456/transcript?limit=10&chars=200');
-  expect(last().method).toBe('GET');
 });
 
 // The TUI's Repository screen reads a non-default branch's history: the facade
@@ -2038,6 +2067,15 @@ test('session attachments upload before runtime initialization', async () => {
   expect(last().method).toBe('POST');
 });
 
+test('project dictation reads its price and sends a clip to the workspace route', async () => {
+  await kortix.project('PID123').dictation.info();
+  expect(last().url).toContain('/workspaces/PID123/dictation');
+  expect(last().method).toBe('GET');
+  await kortix.project('PID123').dictation.transcribe(new Blob(['x'], { type: 'audio/webm' }), { surface: 'web' });
+  expect(last().url).toContain('/workspaces/PID123/dictation');
+  expect(last().method).toBe('POST');
+});
+
 test('the facade carries the connect owner through to both connect surfaces', async () => {
   // The web host and the CLI both pick the owner in the UI and hand it to the
   // facade; if the facade dropped it, every account would be created under the
@@ -2054,9 +2092,9 @@ test('the facade carries the connect owner through to both connect surfaces', as
   expect(last().body).toEqual({ slug: 'slack-1', owner: 'me' });
 });
 
-test('project-bound session retains both ids for transcript', async () => {
-  await kortix.project('BOUND_PROJECT').session('BOUND_SESSION').transcript();
-  expect(last().url).toContain('/workspaces/BOUND_PROJECT/sessions/BOUND_SESSION/transcript');
+test('project-bound session retains both ids for its log', async () => {
+  await kortix.project('BOUND_PROJECT').session('BOUND_SESSION').log().catch(() => null);
+  expect(last().url).toContain('/workspaces/BOUND_PROJECT/sessions/BOUND_SESSION/log');
 });
 
 test('project agent identities retains its bound project id', async () => {

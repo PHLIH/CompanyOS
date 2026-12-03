@@ -1,0 +1,120 @@
+import { resolveFeatureFlag } from '../../feature-flags/registry';
+import type { ParsedManifest } from '../trigger-types';
+import { configSourceFor, configVolumeFlag, type ConfigStoreProject } from '../config-source';
+import type { ConfigManifestReadOptions } from '../config-source/types';
+import { ConfigVolumeNoManifestError, VOLUME_VERSION_ID } from '../config-source/volume';
+import { configReferences, isConfigPath, isContentPath, type ConfigPathRules } from '../config-source/config-paths';
+import { ConfigServedFromVolumeError } from '../manifest-io';
+
+/**
+ * The config volume head version id (`vc_…`) when the workspace is served
+ * from its config volume, else null (git serves it).
+ *
+ * The flag is read from the row's `metadata`: flag off costs no query and no
+ * git call. Flag on: `head()` of the project's config store, one query when
+ * the workspace has a volume head; with none, the store answers git's head
+ * and this answers null.
+ */
+export async function servedConfigVolumeHead(project: ConfigStoreProject & { metadata: unknown }): Promise<string | null> {
+  if (!resolveFeatureFlag(project.metadata, 'config_volume')) return null;
+  const head = await configSourceFor(project).head();
+  return VOLUME_VERSION_ID.test(head) ? head : null;
+}
+
+/**
+ * The current manifest for a reader that decides access or governance (the
+ * agent roster and grants, the triggers). On git, null is "no manifest", the
+ * blank manifest, as before. A config volume version without a manifest
+ * throws `ConfigVolumeNoManifestError`: the blank manifest grants every
+ * secret, and a volume version must never read as it.
+ *
+ * Costs nothing more while the manifest is there. With none, the flag (no
+ * query for a project that carries `metadata`) and, flag on, the store's
+ * `head()` tell the two apart; flag off adds no git call. A volume read that
+ * failed throws its own error, never this one.
+ */
+export async function readAccessManifest(
+  project: ConfigStoreProject,
+  opts?: ConfigManifestReadOptions,
+): Promise<ParsedManifest | null> {
+  const source = configSourceFor(project);
+  const manifest = await source.readManifest(opts);
+  if (manifest || !(await configVolumeFlag(project))) return manifest;
+  const head = await source.head();
+  if (!VOLUME_VERSION_ID.test(head)) return null;
+  // Without `rethrowReadErrors` a failed read also answers null. Read again
+  // strictly: a failure throws as itself, and only a version that holds no
+  // manifest is reported as one.
+  const strict = opts?.rethrowReadErrors ? null : await source.readManifest({ ...opts, rethrowReadErrors: true });
+  if (strict) return strict;
+  throw new ConfigVolumeNoManifestError(project.projectId, head);
+}
+
+/** Which paths of a write a workspace served from its config volume refuses. */
+export interface VolumeServedWriteRule {
+  projectId: string;
+  /** The rules of the served manifest; null when it could not be read: then every path that is not content is config. */
+  rules: ConfigPathRules | null;
+}
+
+/**
+ * The rule for a write to `branch`, or null when the write lands whatever it
+ * touches: `branch` is not the default branch, or git serves the workspace
+ * (flag `config_volume` off, or no volume head). Until plan task P4 writes to
+ * the volume, a config write to the default branch of a workspace served from
+ * its volume would land in git while every reader serves the volume.
+ *
+ * Flag off costs the flag decision only: no query for a project that carries
+ * `metadata`, one indexed read for one that does not, and no git call. Flag on
+ * reads the volume head and the served manifest (for the paths it references).
+ */
+export async function volumeServedWriteRule(
+  project: ConfigStoreProject,
+  branch: string,
+): Promise<VolumeServedWriteRule | null> {
+  if (branch !== project.defaultBranch) return null;
+  if (!(await configVolumeFlag(project))) return null;
+  const source = configSourceFor(project);
+  const head = await source.head();
+  if (!VOLUME_VERSION_ID.test(head)) return null;
+  const manifest = await source.readManifest({ rethrowReadErrors: true }).then(
+    (read) => read,
+    () => undefined,
+  );
+  if (manifest === undefined) return { projectId: project.projectId, rules: null };
+  const references = manifest ? configReferences(manifest.raw, manifest.imports?.files.map((f) => f.path) ?? []) : null;
+  return {
+    projectId: project.projectId,
+    rules: {
+      manifestPath: project.manifestPath,
+      ...(references ? { references: { files: references.files, folders: [...references.folders] } } : {}),
+    },
+  };
+}
+
+/** The paths of `paths` that `rule` refuses; none without a rule. */
+export function refusedServedConfigPaths(rule: VolumeServedWriteRule | null, paths: readonly string[]): string[] {
+  if (!rule) return [];
+  return paths.filter((path) => (rule.rules ? isConfigPath(path, rule.rules) : !isContentPath(path)));
+}
+
+/** Throw `ConfigServedFromVolumeError` when `rule` refuses any of `paths`. */
+export function assertNoServedConfigPaths(rule: VolumeServedWriteRule | null, paths: readonly string[]): void {
+  const refused = refusedServedConfigPaths(rule, paths);
+  if (rule && refused.length > 0) throw new ConfigServedFromVolumeError(rule.projectId, refused);
+}
+
+/**
+ * Refuse a config write to the default branch of a workspace served from its
+ * config volume (`ConfigServedFromVolumeError`, 409
+ * `served_from_config_volume`). Session branches and paths that are not config
+ * are unchanged.
+ */
+export async function assertConfigWriteAllowed(
+  project: ConfigStoreProject,
+  branch: string,
+  paths: readonly string[],
+): Promise<void> {
+  if (paths.length === 0) return;
+  assertNoServedConfigPaths(await volumeServedWriteRule(project, branch), paths);
+}

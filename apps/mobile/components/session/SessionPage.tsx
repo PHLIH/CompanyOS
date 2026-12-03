@@ -64,7 +64,7 @@ import { messageAvatarPerson, messageSessionAuthor, type AvatarPerson } from '@/
 import { stopRefusalMessage, turnStoppedBy, viewerMayStop } from '@/lib/session/turn-stop';
 import { ParticipantAvatar } from '@/components/session/ParticipantAvatar';
 import { latestAssistantAgent, threadAgents } from '@/lib/session/composer-config';
-import { isModelUnavailable } from '@/lib/session/composer-model';
+import { agentRunsProgram, isModelUnavailable } from '@/lib/session/composer-model';
 import { offeredModelCount } from '@/lib/session/model-picker';
 import type { SubAgentRelation } from '@/lib/session/sub-agents';
 import { anchorChangeRequests, sessionChangeRequests } from '@/lib/session/session-change-requests';
@@ -72,13 +72,14 @@ import { useReviewItems } from '@/lib/review/use-review';
 import type { ProjectSession } from '@/lib/projects/projects-client';
 import { haptics } from '@/lib/haptics';
 import { playSound } from '@/lib/sounds';
-import { ReviewDetailSheet } from '@/components/review/ReviewDetailSheet';
+import { ReviewDetailSheet, type ReviewDetailSheetRef } from '@/components/review/ReviewDetailSheet';
 import { requestPushPermissionOnce } from '@/lib/notifications/registration';
 import { Icon } from '@/components/ui/icon';
 import { MOTION, THEME, withAlpha } from '@/lib/utils/theme';
 import { ComposerBottomFade, composerSafeAreaPadding } from '@/components/session/composer-bottom-fade';
 import { GlassButtons, LIQUID_GLASS_AVAILABLE } from '@/components/kortix/liquid-glass';
 
+import { useThreadWithoutEchoedSeed } from '@/lib/session/first-prompt-seed';
 import {
   addOptimisticMessage,
   markOptimisticAccepted,
@@ -101,7 +102,10 @@ import {
   promptRuntimeMessage,
   rejectQuestion,
   usePermissionSelfHeal,
+  useAnswerSessionAsk,
   useQuestionSelfHeal,
+  useSessionAsks,
+  useSessionNeedsYou,
   useSessionPrompts,
   useSessionStreamConnected,
   useRuntimeCommands,
@@ -159,7 +163,16 @@ import {
 } from '@/lib/session/auto-scroll';
 import { mintWireMessageId } from '@/lib/session/wire-message-id';
 import { recordTimeMs } from '@/lib/session/turn-meta';
-import { failedSendMessages, sendIdsFor, useFailedSendStore, useFailedSends, type SendIds } from '@/lib/session/failed-sends';
+import {
+  sendIdsFor,
+  serverHeldSendIds,
+  threadWithFailedSends,
+  unsentFailedSends,
+  useFailedSendStore,
+  useFailedSends,
+  type SendIds,
+  type ServerHeldSendIds,
+} from '@/lib/session/failed-sends';
 import { optimisticUserParts } from '@/lib/session/optimistic-parts';
 import { draftKey } from '@/lib/session/composer-draft';
 import {
@@ -181,7 +194,7 @@ import { useToast } from '@/components/kortix/toast-provider';
 import { pinnedPermission } from '@/lib/session/permission-prompt';
 import { useTabStore } from '@/stores/tab-store';
 import { useMessageQueueStore } from '@/stores/message-queue-store';
-import { queueHeaderLabel, queueRowCaption, queueRowText } from '@/lib/session/queue-undo';
+import { queueHeaderLabel, queueRowCaption, queueRowSendLabel, queueRowText } from '@/lib/session/queue-undo';
 import { useSessionPromptRequestStore } from '@/stores/session-prompt-request-store';
 import { useSandboxContext } from '@/contexts/SandboxContext';
 import { useAuthContext } from '@/contexts/AuthContext';
@@ -270,6 +283,8 @@ const EMPTY_COMMANDS = frozenEmpty<Command>();
 const EMPTY_IDS = frozenEmpty<string>();
 const EMPTY_PROJECT_SESSIONS = frozenEmpty<ProjectSession>();
 const EMPTY_PROMPTS = frozenEmpty<SessionPrompt>();
+/** No failed send to check: nothing to look up. */
+const NOTHING_HELD: ServerHeldSendIds = { messageIds: new Set(), clientMessageIds: new Set() };
 /** No runtime session: `useSessionMessages` reads nothing and never re-renders. */
 const DETACHED_ROWS = { projectId: '', sessionId: '', runtimeSessionId: null };
 
@@ -519,23 +534,51 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
     () => ({ projectId: projectId ?? '', sessionId: projectSessionId ?? '', runtimeSessionId: sessionId }),
     [projectId, projectSessionId, sessionId],
   );
-  const storeThread = useSessionLogThread(threadSource, isSubThread ? sessionId : undefined, {
-    throttleMs: TRANSCRIPT_RENDER_INTERVAL_MS,
-  });
-  // A failed send is not in the transcript (the server never had it): it
-  // stays in the thread from its own store, with "Not sent · Try again".
-  const failedSends = useFailedSends(sessionId);
-  const thread = useMemo(() => {
-    const failed = failedSendMessages(storeThread?.thread_id ?? sessionId, failedSends);
-    if (failed.length === 0) return storeThread;
-    const base = storeThread ?? emptyThread(sessionId);
-    return { ...base, messages: [...base.messages, ...failed] };
-  }, [sessionId, storeThread, failedSends]);
-  // Handlers read the thread at call time (an edit's rewind).
-  const threadRef = useRef(thread);
-  threadRef.current = thread;
+  // Without the first prompt's seed once the log holds its echo.
+  const storeThread = useThreadWithoutEchoedSeed(
+    sessionId,
+    useSessionLogThread(threadSource, isSubThread ? sessionId : undefined, {
+      throttleMs: TRANSCRIPT_RENDER_INTERVAL_MS,
+    })
+  );
   const sessionStatus = useSessionStatus(sessionId);
-  const pendingQuestions = usePendingQuestions(sessionId);
+  const liveQuestions = usePendingQuestions(sessionId);
+  // Asks that parked (web's `parkedAsks`): a message sent while a question
+  // is open, such as a clarification, parks the question server-side and
+  // drops it from the live list. It still waits on the user, so it keeps its
+  // card, and it is answered through the asks API.
+  const asksEnabled = Boolean(projectId && projectSessionId);
+  const parkedAsks = useSessionNeedsYou(projectId ?? '', projectSessionId ?? '', { enabled: asksEnabled }).asks;
+  const refetchAsks = useSessionAsks(projectId ?? '', { enabled: asksEnabled }).refetch;
+  const answerParkedAsk = useAnswerSessionAsk(projectId ?? '');
+  // The question a clarification was just sent about: shown while it moves
+  // from the live list to the parked asks, so its card (and the picks in it)
+  // does not drop out in between.
+  const [heldQuestion, setHeldQuestion] = useState<QuestionRequest | null>(null);
+  const pendingQuestions = useMemo(() => {
+    const live = new Set(liveQuestions.map((q) => q.id));
+    const parked = parkedAsks
+      .filter((ask) => ask.kind === 'question' && ask.question && !live.has(ask.request_id))
+      .map((ask): QuestionRequest => ({
+        id: ask.request_id,
+        sessionID: sessionId,
+        questions: ask.question!.questions as QuestionRequest['questions'],
+      }));
+    const merged = parked.length ? [...liveQuestions, ...parked] : liveQuestions;
+    if (heldQuestion && !merged.some((q) => q.id === heldQuestion.id)) return [heldQuestion, ...merged];
+    return merged;
+  }, [liveQuestions, parkedAsks, sessionId, heldQuestion]);
+  // The hold ends once the parked asks list the question, or after 20 s.
+  // While the question is still live the hold adds nothing (the id is listed once).
+  useEffect(() => {
+    if (!heldQuestion) return;
+    if (parkedAsks.some((ask) => ask.request_id === heldQuestion.id)) {
+      setHeldQuestion(null);
+      return;
+    }
+    const timer = setTimeout(() => setHeldQuestion(null), 20_000);
+    return () => clearTimeout(timer);
+  }, [heldQuestion, parkedAsks]);
   const pendingPermissions = usePendingPermissions(sessionId);
 
   // Is the thread working? The session's own thread reads the SDK's projection
@@ -617,6 +660,35 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
   useEffect(() => {
     void refreshQueue();
   }, [refreshQueue]);
+
+  // A failed send is not in the transcript (the server never had it): it
+  // stays in the thread from its own store, with "Not sent · Try again",
+  // where the user sent it (`threadWithFailedSends`). A send the server holds
+  // is not failed: its request arrived and only the answer was lost (a
+  // timeout, a dropped connection). Its log message, inbox row or `sent` entry
+  // proves it, and the copy leaves the store.
+  const storedFailedSends = useFailedSends(sessionId);
+  const serverHeld = useMemo(
+    () =>
+      Object.keys(storedFailedSends).length === 0
+        ? NOTHING_HELD
+        : serverHeldSendIds({ messages: storeThread?.messages, prompts: queuedMessages, sent: sdkQueue.sent }),
+    [storedFailedSends, storeThread, queuedMessages, sdkQueue.sent],
+  );
+  const failedSends = useMemo(() => unsentFailedSends(storedFailedSends, serverHeld), [storedFailedSends, serverHeld]);
+  useEffect(() => {
+    if (failedSends === storedFailedSends) return;
+    for (const messageId of Object.keys(storedFailedSends)) {
+      if (!(messageId in failedSends)) useFailedSendStore.getState().take(sessionId, messageId);
+    }
+  }, [sessionId, storedFailedSends, failedSends]);
+  const thread = useMemo(() => {
+    if (Object.keys(failedSends).length === 0) return storeThread;
+    return threadWithFailedSends(storeThread ?? emptyThread(sessionId), failedSends);
+  }, [sessionId, storeThread, failedSends]);
+  // Handlers read the thread at call time (an edit's rewind).
+  const threadRef = useRef(thread);
+  threadRef.current = thread;
 
   // The composer calls this while a turn runs: the running turn reads the
   // message at its next step (`steer`, D9.1). A prompt request from another
@@ -933,6 +1005,8 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
   const modelUnavailable = isModelUnavailable({
     loading: modelsLoading,
     modelCount: offeredModelCount(models),
+    // The session's agent: the one it was created with, else the project default.
+    programAgent: agentRunsProgram(projectConfig, boundAgentName ?? projectConfig?.default_agent),
   });
   const connectSheetRef = useRef<SheetRef>(null);
   const handleConnectModel = useCallback(() => {
@@ -1150,7 +1224,7 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
       : [];
     return anchorChangeRequests(sessionChanges, starts);
   }, [sessionChanges, turnStartsKey]);
-  const changeSheetRef = useRef<SheetRef>(null);
+  const changeSheetRef = useRef<ReviewDetailSheetRef>(null);
   const [selectedChangeId, setSelectedChangeId] = useState<string | null>(null);
   // Read from the live list, so a merge made elsewhere updates the open sheet.
   const selectedChange = useMemo(
@@ -1362,7 +1436,9 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
   // The working turn (`live`) and the prompts the agent has not reached yet
   // (`queued`), while the session works. Only the working turn reads the
   // session status.
-  const workingTurnId = turns.find((turn) => turn.live)?.id ?? null;
+  // The row that draws the working turn: a report hosted on a person's prompt draws there (KRTX-5377).
+  const liveTurnId = turns.find((turn) => turn.live)?.id ?? null;
+  const workingTurnId = liveTurnId ? (agentRunLayout.anchorOf.get(liveTurnId) ?? liveTurnId) : null;
   // Stable by content, so rows do not re-render on every stream delta.
   const pendingTurnIdList = useShallowStableArray(
     useMemo(() => (isBusy ? turns.filter((turn) => turn.queued).map((turn) => turn.id) : EMPTY_IDS), [isBusy, turns]),
@@ -1949,12 +2025,32 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
   }, []);
 
   // Question reply/reject handlers
+  /** The asks API id of a parked question, refetching the asks once when it is not listed yet. */
+  const parkedAskIdFor = useCallback(
+    async (requestId: string): Promise<string | undefined> => {
+      const listed = parkedAsks.find((ask) => ask.request_id === requestId);
+      if (listed) return listed.id;
+      const { data } = await refetchAsks();
+      return data?.asks.find((ask) => ask.kind === 'question' && ask.request_id === requestId)?.id;
+    },
+    [parkedAsks, refetchAsks],
+  );
+
   const handleQuestionReply = useCallback(
     async (requestId: string, answers: string[][]) => {
+      // A live question is answered on the runtime; a parked one through the asks API.
+      if (!liveQuestions.some((q) => q.id === requestId)) {
+        const askId = await parkedAskIdFor(requestId);
+        if (askId) {
+          await answerParkedAsk.mutateAsync({ askId, answer: { answers } });
+          setHeldQuestion((held) => (held?.id === requestId ? null : held));
+          return;
+        }
+      }
       if (!runtimeReady) throw new Error('Runtime not ready');
       await answerQuestion(requestId, answers);
     },
-    [runtimeReady],
+    [runtimeReady, liveQuestions, parkedAskIdFor, answerParkedAsk],
   );
 
   // Permission reply — the Deny / Allow always / Allow once prompt under a
@@ -1979,12 +2075,56 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
 
   const handleQuestionReject = useCallback(
     async (requestId: string) => {
+      // Skipping a parked question closes it; nothing runs, so nothing is stopped.
+      if (!liveQuestions.some((q) => q.id === requestId)) {
+        const askId = await parkedAskIdFor(requestId);
+        if (askId) {
+          await answerParkedAsk.mutateAsync({ askId, answer: { dismiss: true } });
+          setHeldQuestion((held) => (held?.id === requestId ? null : held));
+          return;
+        }
+      }
       if (!runtimeReady) throw new Error('Runtime not ready');
       await rejectQuestion(requestId);
       // A member who may not stop the run only dismisses the question.
       if (canStop) handleStop();
     },
-    [runtimeReady, canStop, handleStop],
+    [runtimeReady, canStop, handleStop, liveQuestions, parkedAskIdFor, answerParkedAsk],
+  );
+
+  // The question step on screen, so a clarification names that question.
+  const questionStepRef = useRef(0);
+  const handleQuestionStepChange = useCallback((step: number) => {
+    questionStepRef.current = step;
+  }, []);
+  useEffect(() => {
+    questionStepRef.current = 0;
+  }, [activeQuestion?.id]);
+
+  // The chat input while a question is open: a clarification, sent as a
+  // steer (web's `onDiscuss`), never an answer. The question stays open.
+  const handleQuestionClarify = useCallback(
+    (text: string, options: PromptOptions) => {
+      const trimmed = text.trim();
+      if (!trimmed || !activeQuestion) return;
+      // The send parks the question: hold its card until the asks list has it.
+      setHeldQuestion(activeQuestion);
+      // Sent: the keyboard goes down (iOS and Android), so the question card
+      // and the agent's reply are in view.
+      KeyboardController.dismiss();
+      const asked =
+        activeQuestion.questions[questionStepRef.current]?.question ??
+        activeQuestion.questions.map((q) => q.question).join('\n');
+      void handleEnqueue(
+        `Please clarify this question (this is not my answer):\n${asked}\n\n${trimmed}`,
+        options,
+        undefined,
+        'steer',
+      )
+        .then(() => void refetchAsks())
+        .catch(() => setHeldQuestion(null));
+    },
+    [activeQuestion, handleEnqueue, refetchAsks],
   );
 
   // Command handler — executes a slash command via the server
@@ -2049,14 +2189,16 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
   const renderTurn = useCallback(
     ({ item, index }: { item: SessionLogTurn; index: number }) => {
       const id = item.id;
-      const isWorkingTurn = item.live;
+      const runProps = agentRunLayout.propsOf(id);
+      // A hosted run's report that still works draws inside this row (KRTX-5377).
+      const isWorkingTurn = item.live || (!!runProps.runHosted && !!runProps.runTurns?.some((turn) => turn.live));
       // Web: a failed compaction attempt with a later compaction turn is
       // history — it keeps its row (stable keys, layout) but renders nothing.
       const suppressed =
         lastCompactionTurnIndex > index &&
         isSuppressedFailedCompaction({
           compaction: item.compaction,
-          isTurnWorking: isWorkingTurn,
+          isTurnWorking: item.live,
           turnIndex: index,
           lastCompactionTurnIndex,
         });
@@ -2072,7 +2214,7 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
           {suppressed || absorbed ? null : (
           <SessionTurn
             turn={item}
-            {...agentRunLayout.propsOf(id)}
+            {...runProps}
             sessionStatus={isWorkingTurn ? sessionStatus : undefined}
             suppressBusyIndicator={isWorkingTurn && suppressWorkingBusy}
             sessionId={sessionId}
@@ -2096,7 +2238,7 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
             stoppedBy={stoppedByOf(id)}
             onScreen={isWorkingTurn ? workingTurnOnScreen : true}
             changeRequests={changesByTurn.get(id)}
-            changeRequestsOf={agentRunLayout.propsOf(id).runTurns ? changeRequestsOf : undefined}
+            changeRequestsOf={runProps.runTurns ? changeRequestsOf : undefined}
             onOpenChangeRequest={openChangeRequest}
           />
           )}
@@ -2404,24 +2546,30 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
 
       {/* Bottom area — question prompt OR chat input, above the safe area. */}
         <View onLayout={handleBottomAreaLayout}>
+        {/* A question docks above the chat input, which stays: answers are
+            given in the card, and the chat input asks the agent about the
+            question (a clarification, never an answer), as on web. */}
         {hasQuestion && activeQuestion ? (
           <QuestionPrompt
             key={activeQuestion.id}
             request={activeQuestion}
             onReply={handleQuestionReply}
             onReject={handleQuestionReject}
-            autoFocus={bottomSwap.keepKeyboard}
+            onStepChange={handleQuestionStepChange}
           />
-        ) : (
+        ) : null}
           <SessionChatInput
+            // A new field per question: the draft typed before it waits (and
+            // comes back after), and the keyboard stays as it was.
+            key={activeQuestion ? `clarify-${activeQuestion.id}` : 'composer'}
             autoFocus={bottomSwap.keepKeyboard}
             inputNativeID={composerInputNativeID}
-            onSend={handleSend}
-            onStop={canStop ? handleStop : undefined}
-            isBusy={isBusy}
-            initialText={savedInputText}
-            onTextChange={handleTextChange}
-            draftKey={draftKey({ kind: 'session', sessionId })}
+            onSend={hasQuestion ? handleQuestionClarify : handleSend}
+            onStop={hasQuestion ? undefined : canStop ? handleStop : undefined}
+            isBusy={hasQuestion ? false : isBusy}
+            initialText={hasQuestion ? '' : savedInputText}
+            onTextChange={hasQuestion ? undefined : handleTextChange}
+            draftKey={hasQuestion ? null : draftKey({ kind: 'session', sessionId })}
             agent={resolved.agent}
             agents={resolvedAgents}
             onAgentChange={handleAgentChange}
@@ -2443,15 +2591,20 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
             projectId={projectId}
             // Files go through the prompt inbox, which delivers to the
             // session's root: a sub-agent's thread sends text only.
-            canAttach={Boolean(projectId && projectSessionId) && !isSubThread}
+            canAttach={Boolean(projectId && projectSessionId) && !isSubThread && !hasQuestion}
             disabled={subThreadReadOnly}
-            placeholder={subThreadReadOnly ? 'This sub-agent takes no messages' : undefined}
-            onEnqueue={handleEnqueue}
-            commands={composerCommands}
-            onCommand={handleCommand}
+            placeholder={
+              subThreadReadOnly
+                ? 'This sub-agent takes no messages'
+                : hasQuestion
+                  ? 'Have a question? Ask for clarification'
+                  : undefined
+            }
+            onEnqueue={hasQuestion ? undefined : handleEnqueue}
+            commands={hasQuestion ? undefined : composerCommands}
+            onCommand={hasQuestion ? undefined : handleCommand}
             inputSlot={inputSlot}
           />
-        )}
         </View>
       </View>
       </Reanimated.View>
@@ -2627,8 +2780,9 @@ function FreshSessionHero({
 
 // ---------------------------------------------------------------------------
 // QueuePanel — the messages waiting to send, above the text input. Header
-// "Up next · N" toggles the list. Each row: the message, a "Send now" pill,
-// and a 44pt remove. Remove acts at once; the caller shows a toast with Undo.
+// "Up next · N" toggles the list. Each row: the message, a "Send now" pill
+// ("Not sent · <reason>" and "Try again" on a row the server failed), and a
+// 44pt remove. Remove acts at once; the caller shows a toast with Undo.
 // No Clear-all (Jay, 2026-09-25): the per-row X is enough.
 // ---------------------------------------------------------------------------
 
@@ -2735,10 +2889,10 @@ function QueuePanel({
                     size="sm"
                     className="rounded-full"
                     onPress={() => onSendNow(qm.prompt_id)}
-                    accessibilityLabel="Send now"
-                    accessibilityHint={busy ? 'Stops the current reply and sends this message' : undefined}
+                    accessibilityLabel={qm.state === 'failed' ? 'Message not sent. Try again' : 'Send now'}
+                    accessibilityHint={busy && qm.state !== 'failed' ? 'Stops the current reply and sends this message' : undefined}
                   >
-                    <Text>Send now</Text>
+                    <Text>{queueRowSendLabel(qm)}</Text>
                   </Button>
                 )}
                 {/* 40pt box + the Button's default 2pt hit slop = 44pt target. */}

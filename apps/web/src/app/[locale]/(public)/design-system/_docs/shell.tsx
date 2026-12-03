@@ -109,7 +109,7 @@ export function DesignSystemShell({ sections }: { sections: Record<string, Compo
           className={cn(
             'bg-frame fixed inset-y-0 start-0 z-40 flex w-64 shrink-0 flex-col transition-transform duration-moderate ease-out motion-reduce:transition-none',
             // Below lg it floats over the page: hairline + shadow (effects.md).
-            'border-border border-e shadow-lg lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 lg:border-e-0 lg:shadow-none',
+            'border-border border-e shadow-md lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 lg:border-e-0 lg:shadow-none',
             drawerOpen ? 'translate-x-0' : '-translate-x-full',
           )}
         >

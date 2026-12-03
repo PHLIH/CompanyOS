@@ -1,3 +1,4 @@
+import type { EnvironmentNetwork } from '@kortix/shared/sandbox';
 import type { AgentGrant } from '@kortix/db';
 import { isMyKortixAgentName } from '@kortix/shared';
 import { PROJECT_ACTIONS } from '../../iam/actions';
@@ -129,6 +130,7 @@ function grantFromSpec(agentName: string, spec: AgentSpec): AgentGrant | null {
       env: spec.env,
       ...appsGrantOf(spec),
       ...(spec.policySets ? { policySets: spec.policySets } : {}),
+      ...(spec.subagents ? { subagents: [...spec.subagents] } : {}),
     }),
   );
 }
@@ -242,6 +244,21 @@ export function grantFromLoadedAgents(agentName: string, loaded: LoadedAgents): 
  */
 export function agentGrantAllowsRepository(agentName: string, loaded: LoadedAgents): boolean {
   return agentMayPerform(canonicalizeGrantActions(grantFromLoadedAgents(agentName, loaded)), PROJECT_ACTIONS.PROJECT_GITOPS_READ);
+}
+
+/**
+ * The selected agent's environment network without repository I/O. Null: open
+ * internet. An agent that is off keeps its network: turning an agent off is an
+ * agent edit and must never open its running sandboxes to the internet.
+ */
+export function networkFromLoadedAgents(agentName: string, loaded: LoadedAgents): EnvironmentNetwork | null {
+  return agentSpecFromLoadedAgents(agentName, loaded)?.network ?? null;
+}
+
+/** The selected agent's spec, on or off; undefined when the manifest does not declare it. */
+export function agentSpecFromLoadedAgents(agentName: string, loaded: LoadedAgents): AgentSpec | undefined {
+  const concreteName = agentName === DEFAULT_AGENT_SENTINEL && loaded.defaultAgent ? loaded.defaultAgent : agentName;
+  return loaded.specs.find((spec) => spec.name === concreteName);
 }
 
 /** Resolve the selected agent's sandbox template without repository I/O. */

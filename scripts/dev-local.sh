@@ -191,6 +191,7 @@ ensure_dev_tunnel() {
 
   export KORTIX_URL="$url"
   printf '%s' "$url" > "$TUNNEL_URL_FILE"
+  TUNNEL_MINTED_AT=$SECONDS
   echo "[dev] ✅ Cloud sandbox callback ready: KORTIX_URL=$KORTIX_URL"
 }
 
@@ -201,27 +202,35 @@ ensure_dev_tunnel() {
 # dead: rotate cloudflared, write the fresh URL, and bounce the supervised API
 # (its KORTIX_URL is baked at spawn). Sessions created on the old URL can't be
 # saved (their baked env is gone with it) — but everything new just works.
+# A new quick-tunnel hostname can take ~80 s to resolve on a slow resolver
+# (2026-12-03: 1.1.1.1 ~40 s, router ~61 s, macOS resolver ~81 s). So the
+# watchdog never probes a tunnel younger than TUNNEL_GRACE_S, and a tunnel with
+# a live cloudflared is dead only after two failed probes TUNNEL_FAILURE_GAP_S
+# apart. Same constants as scripts/worktree/lib/services.ts.
+TUNNEL_GRACE_S=150
+TUNNEL_FAILURE_GAP_S=60
 start_tunnel_watchdog() {
   (
+    first_failure_at=""
     while :; do
       sleep 60
       # If the local API is down it's not the tunnel's fault — skip.
       curl -fsS -m 2 "http://localhost:${PORT:-8008}/health" >/dev/null 2>&1 || continue
       url="$(cat "$TUNNEL_URL_FILE" 2>/dev/null || true)"
       cf_alive() { pgrep -f 'cloudflared tunnel --no-autoupdate' >/dev/null 2>&1; }
-      # FAA: healthy = url present AND cloudflared alive AND the url answers.
-      # The old `cat … || continue` skipped a MISSING url-file forever, and it
-      # never checked whether cloudflared itself had died — so a silently-rotted
-      # tunnel left every new session stuck on a dead/empty KORTIX_URL with no
-      # recovery. Now any of {missing url, dead cloudflared, dead url} triggers
-      # a (re)establish, so the stack self-heals within ~1 min instead of needing
-      # a hand restart.
-      if [[ -n "$url" ]] && cf_alive && curl -fsS -m 8 "$url/health" >/dev/null 2>&1; then continue; fi
-      # Confirm (avoid a transient blip) before bouncing the stack.
-      if [[ -n "$url" ]] && cf_alive; then
-        sleep 5; curl -fsS -m 8 "$url/health" >/dev/null 2>&1 && continue
+      # Dead = url missing, or cloudflared gone, or two failed probes
+      # TUNNEL_FAILURE_GAP_S apart on a tunnel older than TUNNEL_GRACE_S.
+      reason=""
+      if [[ -z "$url" ]]; then reason="no url"
+      elif ! cf_alive; then reason="cloudflared exited"
+      elif (( SECONDS - ${TUNNEL_MINTED_AT:-0} < TUNNEL_GRACE_S )); then continue
+      elif curl -fsS -m 8 "$url/health" >/dev/null 2>&1; then first_failure_at=""; continue
+      elif [[ -z "$first_failure_at" ]]; then first_failure_at=$SECONDS; continue
+      elif (( SECONDS - first_failure_at >= TUNNEL_FAILURE_GAP_S )); then reason="no health"
+      else continue
       fi
-      echo "[dev] ⚠️  tunnel ${url:-<none>} DEAD/MISSING (cloudflared $(pgrep -fc 'cloudflared tunnel' 2>/dev/null || echo 0) procs) — (re)establishing + restarting API..."
+      lived=$(( SECONDS - ${TUNNEL_MINTED_AT:-0} ))
+      echo "[dev] ⚠️  tunnel ${url:-<none>} DEAD after ${lived}s ($reason; cloudflared $(pgrep -fc 'cloudflared tunnel' 2>/dev/null || echo 0) procs) — (re)establishing + restarting API..."
       # Kill ONLY this stack's cloudflared (our own TUNNEL_PID). The old
       # `pkill -f 'cloudflared tunnel --no-autoupdate'` matched every worktree's
       # tunnel, so one stack's rotation tore down other sessions' tunnels too
@@ -244,6 +253,8 @@ start_tunnel_watchdog() {
         continue
       fi
       printf '%s' "$newurl" > "$TUNNEL_URL_FILE"
+      TUNNEL_MINTED_AT=$SECONDS
+      first_failure_at=""
       touch "$TUNNEL_URL_FILE.rotated"
       echo "[dev] ✅ tunnel rotated: KORTIX_URL=$newurl (API restarting)"
       # Bounce ONLY this stack's API — the listener on THIS worktree's PORT —
@@ -555,7 +566,8 @@ run_sandbox_dev() {
     fi
   fi
 
-  # Local Supabase (Postgres + auth + REST + storage). Stop first for a clean
+  # Local Supabase (Postgres + auth + storage; no PostgREST, see
+  # supabase/config.toml). Stop first for a clean
   # slate — a partial/leftover start holds ports (e.g. 54324) and makes the
   # next `supabase start` fail with "address already in use".
   #
@@ -566,7 +578,7 @@ run_sandbox_dev() {
   if ! (cd "$SUPABASE_DIR" && supabase status >/dev/null 2>&1); then
     echo "[dev] supabase start…"
     (cd "$SUPABASE_DIR" && supabase stop --no-backup >/dev/null 2>&1 || true)
-    (cd "$SUPABASE_DIR" && supabase start -x studio,imgproxy)
+    (cd "$SUPABASE_DIR" && supabase start -x studio,imgproxy,postgrest)
   fi
   # Deterministic local dev credentials from the running stack.
   eval "$(cd "$SUPABASE_DIR" && supabase status -o env 2>/dev/null | sed 's/^/export SB_/')"
@@ -748,7 +760,7 @@ if [[ "$SUPABASE_IS_LOCAL" == "1" || "$DB_IS_LOCAL" == "1" ]]; then
     # stack is throwaway; this one is the developer's real database.
     echo "[dev] Local Supabase is down or half-up — clearing stale containers…"
     (cd "$SUPABASE_DIR" && supabase stop >/dev/null 2>&1 || true)
-    (cd "$SUPABASE_DIR" && supabase start)
+    (cd "$SUPABASE_DIR" && supabase start -x postgrest)
   fi
   # GitHub App manifest-state flows sign with the same JWT secret used by the
   # local Supabase instance. Export it only for the local data plane.

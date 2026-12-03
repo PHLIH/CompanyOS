@@ -1,3 +1,4 @@
+import { ManifestWriteRefusedError } from '../manifest-io';
 import { configCommitMessage } from '../lib/config-commit-message';
 // Agent-config CRUD — the dashboard "agent builder" surface.
 //
@@ -94,6 +95,10 @@ const AgentBlockSchema = z
   .object({
     enabled: z.boolean().optional(),
     tools: AgentToolsSchema.optional(),
+    // The `environments` entry the agent runs in, or `default` (the Kortix image, open internet).
+    environment: z.string().min(1).max(128).regex(SLUG_RE).optional(),
+    // Deprecated request alias of `environment` from older clients: a template slug is the
+    // environment of the same name. The handler moves it to `environment`.
     sandbox: z.string().min(1).max(128).regex(SLUG_RE).optional(),
     // The agent's space (`agents.<name>.space`). Grouping only.
     // Empty string clears it (the handler drops empties).
@@ -129,6 +134,7 @@ const AgentBlockSchema = z
     // Obsolete (a session never checks out the repository at boot): accepted from
     // older clients and dropped.
     repository_access: z.boolean().optional(),
+    // Obsolete: repos and setup live on the agent's environment (`environments.<name>`). Dropped.
     workspace: z.unknown().optional(),
     // Server-owned; accepted so a GET → PUT round trip keeps working. Only the
     // value already in effect (the block's `prompt_file`) is allowed.
@@ -200,7 +206,7 @@ export function registerAgentConfigRoutes(): void {
       request: { params: z.object({ workspaceId: z.string(), agentName: z.string() }) },
       responses: { 200: json(z.any(), 'The agent config block'), ...errors(400, 403, 404, 409) },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const agentName = c.req.param('agentName');
       const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -298,7 +304,7 @@ export function registerAgentConfigRoutes(): void {
         ...errors(400, 403, 404, 409, 502),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -357,6 +363,7 @@ export function registerAgentConfigRoutes(): void {
                 },
         });
       } catch (error) {
+        if (error instanceof ManifestWriteRefusedError) throw error;
         if (error instanceof GitFileRevisionConflictError) {
           return c.json({ error: error.message }, 409);
         }
@@ -400,7 +407,7 @@ export function registerAgentConfigRoutes(): void {
         ...errors(400, 403, 404, 409, 502),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const agentName = c.req.param('agentName');
       const loaded = await loadProjectForUser(c, projectId, 'read');
@@ -430,8 +437,11 @@ export function registerAgentConfigRoutes(): void {
         file: requestedFile,
         network_egress: _declaredEgress,
         harnesses: _declaredHarnesses,
-        ...governanceRaw
+        workspace: _obsoleteWorkspace,
+        sandbox: legacySandbox,
+        ...governanceFields
       } = parsed.data;
+      const governanceRaw = { ...governanceFields, ...(governanceFields.environment === undefined && legacySandbox !== undefined ? { environment: legacySandbox } : {}) };
       const normalizedGovernance = normalizeRequiredConnectorAliases(governanceRaw);
       if (!normalizedGovernance.ok) {
         return c.json({ error: normalizedGovernance.error, code: 'invalid_body' }, 400);
@@ -461,18 +471,22 @@ export function registerAgentConfigRoutes(): void {
       const builtinKey = enabledBuiltinAgentKey(agentName, projectBuiltinAgents(manifest.raw));
       if (builtinKey) return c.json(builtinAgentWriteRefusal(builtinKey), 409);
 
-      if (typeof governanceBlock.sandbox === 'string') {
-        try {
-          await resolveTemplateBySlug(await withProjectGitAuth(loaded.row), governanceBlock.sandbox);
-        } catch {
+      if (typeof governanceBlock.environment === 'string') {
+        const declared = manifest.raw.environments as Record<string, unknown> | undefined;
+        // Declared in kortix.yaml, `default`, or a sandbox template made in the dashboard.
+        const known =
+          governanceBlock.environment === 'default' ||
+          Boolean(declared && governanceBlock.environment in declared) ||
+          (await resolveTemplateBySlug(await withProjectGitAuth(loaded.row), governanceBlock.environment).then(() => true, () => false));
+        if (!known) {
           return c.json(
             {
-              error: `Unknown sandbox template "${governanceBlock.sandbox}"`,
+              error: `Unknown environment "${governanceBlock.environment}"`,
               code: 'invalid_config',
               ...boundedIssues([
                 {
-                  path: `agents.${agentName}.sandbox`,
-                  message: 'must name an available project template or "default".',
+                  path: `agents.${agentName}.environment`,
+                  message: `must name an environment declared under \`environments\`, a sandbox template of this workspace, or "default" (the Kortix image).`,
                   severity: 'error',
                 },
               ]),
@@ -514,6 +528,12 @@ export function registerAgentConfigRoutes(): void {
           PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE,
         );
       }
+      // Moving the agent onto another environment can change what its sandbox reaches: the
+      // permission an environment edit needs (`environments` in change-request-policy.ts).
+      const environmentBefore = (manifest.raw.agents as Record<string, Record<string, unknown>> | undefined)?.[agentName]?.environment ?? null;
+      if ((writtenBlock?.environment ?? null) !== environmentBefore) {
+        await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_SANDBOX_WRITE);
+      }
       // An agent grants only what it holds (iam/agent-grant-ceiling.ts).
       await assertNoGrantEscalation(c, projectId, grantsByAgent(extractAgents(manifest)), grantsByAgent(parsedCheck));
 
@@ -550,6 +570,7 @@ export function registerAgentConfigRoutes(): void {
                 },
         });
       } catch (err) {
+        if (err instanceof ManifestWriteRefusedError) throw err;
         if (err instanceof GitFileRevisionConflictError) {
           return c.json({ error: err.message }, 409);
         }

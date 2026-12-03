@@ -11,6 +11,7 @@ import {
   CommandListCore,
   CommandRoot,
   CommandSeparatorCore,
+  useCommandSelect,
   useCommandState,
 } from './command-core';
 
@@ -35,8 +36,11 @@ const CommandPrimitive = Object.assign(CommandRoot, {
   Item: CommandItemCore,
 });
 
+// Even inset: the group pads every side by the same step (`p-1`), and a row
+// pads every side by the same step (`px-1.5 py-1.5`), so a row's content sits
+// as far from the panel's side as from its top.
 const CMDK_SHARED_CLASSES = [
-  '[&_[cmdk-group]]:px-1.5',
+  '[&_[cmdk-group]]:px-1',
   '[&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0',
 ].join(' ');
 
@@ -92,6 +96,7 @@ function CommandDialog({
   className,
   showCloseButton = true,
   filter,
+  shouldFilter,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   title?: string;
@@ -100,6 +105,8 @@ function CommandDialog({
   showCloseButton?: boolean;
   /** cmdk's ranking (value, search, keywords) → 0..1. Default: cmdk's fuzzy score. */
   filter?: React.ComponentProps<typeof CommandPrimitive>['filter'];
+  /** `false`: the host filters and orders its rows; the core neither hides nor re-sorts them. */
+  shouldFilter?: boolean;
 }) {
   const strings = useUiStrings();
 
@@ -110,9 +117,10 @@ function CommandDialog({
         <DialogDescription>{description ?? strings.commandPaletteDescription}</DialogDescription>
       </DialogHeader>
       <DialogContent
-        // Opens and closes like every dialog (D44): 0.95 → 1 and a fade in 200ms.
+        // Opens and closes like every dialog: 0.95 → 1 and a fade in 200ms. The
+        // DialogContent edge (border, shadow-md) is the palette's edge too.
         className={cn(
-          'border-0 p-0 shadow-ring-xl',
+          'p-0',
           className,
         )}
         hideCloseButton={!showCloseButton}
@@ -123,7 +131,8 @@ function CommandDialog({
         <Command
           loop
           filter={filter}
-          className="[&_[cmdk-group-heading]]:text-muted-foreground bg-popover **:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12"
+          shouldFilter={shouldFilter}
+          className="[&_[cmdk-group-heading]]:text-muted-foreground bg-popover **:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-1.5 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group]]:px-1 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12"
         >
           {children}
         </Command>
@@ -196,7 +205,7 @@ function CommandGroup({
     <CommandPrimitive.Group
       data-slot="command-group"
       className={cn(
-        'text-foreground [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group-heading]]:text-foreground overflow-hidden p-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[length:var(--text-xs,0.8125rem)] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-normal',
+        'text-foreground [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group-heading]]:text-foreground overflow-hidden p-1 [&_[cmdk-group-heading]]:px-1.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[length:var(--text-xs,0.8125rem)] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-normal',
         className,
       )}
       {...props}
@@ -211,7 +220,7 @@ function CommandSeparator({
   return (
     <CommandPrimitive.Separator
       data-slot="command-separator"
-      className={cn('bg-border -mx-1 h-px', className)}
+      className={cn('border-border -mx-1 border-t', className)}
       {...props}
     />
   );
@@ -247,7 +256,7 @@ function CommandItem({ className, ...props }: React.ComponentProps<typeof Comman
         // read too dark next to the sidebar rows.
         'hover:bg-hover hover:text-foreground transition-none',
         '[&:not([data-nav=pointer]_*)]:data-[selected=true]:bg-hover [&:not([data-nav=pointer]_*)]:data-[selected=true]:text-foreground',
-        "[&_svg:not([class*='text-'])]:text-muted-foreground relative flex items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "[&_svg:not([class*='text-'])]:text-muted-foreground relative flex items-center gap-2 rounded-md px-1.5 py-1.5 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
@@ -439,7 +448,7 @@ function CommandPopoverContent({
         '[&_[data-slot=command-input]]:h-9 [&_[data-slot=command-input]]:text-sm',
         '[&_[data-slot=command-list]]:py-0',
         '[&_[data-slot=command-group]]:py-1',
-        '[&_[cmdk-group-heading]]:!px-2 [&_[cmdk-group-heading]]:!pt-2 [&_[cmdk-group-heading]]:!pb-1 [&_[cmdk-group-heading]]:!text-xs [&_[cmdk-group-heading]]:!tracking-[0.12em]',
+        '[&_[cmdk-group-heading]]:!px-1.5 [&_[cmdk-group-heading]]:!pt-2 [&_[cmdk-group-heading]]:!pb-1 [&_[cmdk-group-heading]]:!text-xs [&_[cmdk-group-heading]]:!tracking-[0.12em]',
         className,
       )}
     >
@@ -470,5 +479,6 @@ export {
   CommandPopoverTrigger,
   CommandSeparator,
   CommandShortcut,
+  useCommandSelect,
   useCommandState,
 };
