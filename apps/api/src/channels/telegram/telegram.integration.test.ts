@@ -2150,7 +2150,9 @@ describe('Telegram files — migrated PostgreSQL', () => {
   test('a text message is delivered exactly as before', async () => {
     await bindChat(6009);
     await handleTelegramEvent(update('plain words', ALLOWED, 6009));
-    expect(Object.keys(delivered[0]!).sort()).toEqual(['idempotencyKey', 'projectId', 'sessionId', 'source', 'text']);
+    // `senderTrust`: a Telegram sender is never a verified principal.
+    expect(Object.keys(delivered[0]!).sort()).toEqual(['idempotencyKey', 'projectId', 'senderTrust', 'sessionId', 'source', 'text']);
+    expect(delivered[0]!.senderTrust).toBe('untrusted');
     await handleTelegramEvent(update('a new chat', ALLOWED, 6010));
     expect(Object.keys(created[0]!.postCreate[1]).sort()).toEqual(['source', 'text', 'type', 'userId']);
     expect(imageTurns).toEqual([]);

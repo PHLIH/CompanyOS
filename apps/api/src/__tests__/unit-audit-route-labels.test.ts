@@ -135,7 +135,8 @@ for (const file of sourceFiles(SRC)) {
     const where = `${relative(SRC, file)}:${index + 1}`;
     const template = /\baction:\s*`([^`$]*)/.exec(line);
     if (template && !families.has(template[1] ?? '')) templatedActions.push(`${where}: ${line.trim()}`);
-    if (!writer || !/\baction\b|_ACTION\s*=/.test(line)) continue;
+    // `'x-kortix-action'` names a route's IAM action in the operation catalog, not an audit row.
+    if (!writer || line.includes('x-kortix-action') || !/\baction\b|_ACTION\s*=/.test(line)) continue;
     for (const match of line.matchAll(ACTION_LITERAL_RE)) {
       if (match[1] && !writerActions.has(match[1])) writerActions.set(match[1], where);
     }

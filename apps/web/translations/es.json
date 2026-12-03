@@ -1392,6 +1392,10 @@
         "agent_authenticator": {
           "name": "Autenticador de agentes",
           "description": "Los agentes tienen su propia app de autenticación: el conector Kortix Agent Authenticator guarda claves de doble factor y códigos de recuperación, cifrados en Kortix, y da al agente un código cada vez para iniciar sesión en cualquier sitio que admita una app de autenticación."
+        },
+        "untrusted_sessions": {
+          "name": "Sesiones no confiables",
+          "description": "Una sesión que leyó un mensaje de alguien ajeno al workspace (un correo, un mensaje de Telegram o Discord, un usuario de chat sin identidad Kortix) pregunta a una persona antes de cada escritura y no accede a secretos, claves, miembros ni facturación. El mensaje podría intentar secuestrar al agente. Desactivado: las sesiones se siguen marcando y nada se retiene."
         }
       },
       "channelsSwitch": {

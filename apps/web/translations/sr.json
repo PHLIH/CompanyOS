@@ -1392,6 +1392,10 @@
         "agent_authenticator": {
           "name": "Autentifikator za agente",
           "description": "Agenti dobijaju sopstvenu aplikaciju za autentifikaciju: konektor Kortix Agent Authenticator čuva ključeve za dvofaktorsku prijavu i kodove za oporavak, šifrovane u Kortixu, i daje agentu po jedan kod za prijavu na svaki sajt koji podržava aplikaciju za autentifikaciju."
+        },
+        "untrusted_sessions": {
+          "name": "Неповерљиве сесије",
+          "description": "Сесија која је прочитала поруку некога ван радног простора (имејл, Telegram или Discord поруку, корисника ћаскања без Kortix идентитета) пита особу пре сваког уписа и не досеже тајне, кључеве, чланове ни наплату. Порука може покушати да отме агента. Искључено: сесије се и даље означавају, ништа се не задржава."
         }
       },
       "channelsSwitch": {

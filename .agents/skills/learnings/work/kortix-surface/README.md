@@ -55,7 +55,7 @@ has is a connector behind one gateway.
    exclusions, enforced by `unit-operation-catalog.test.ts`.
 2. **2a, built and verified.** The API knows each request's operation and
    decides allow or block for every agent-session token (design below).
-   Flows `WS-AUTH-17` (new) and `WS-AUTH-5/8/15`, `SCOPE-5`, `CR-15`,
+   Flows `WS-AUTH-21` (new) and `WS-AUTH-5/8/15`, `SCOPE-5`, `CR-15`,
    `AGP-1…14` pass.
 3. **3, built.** The `kortix` connector from the catalog, in-process
    (`connectors/kortix-agent/kortix.ts`); find and describe are the gateway's

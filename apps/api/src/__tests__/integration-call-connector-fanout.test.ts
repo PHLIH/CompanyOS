@@ -69,8 +69,15 @@ import {
  * per call); KRTX-2050’s duplicate-read threading removes the duplicated
  * rows — re-introducing either duplicate read alone pushes a call to 20 and
  * trips this pin.
+ *
+ * Three reads came with one access model for agents (kortix-surface), each
+ * once per call: the agent rule gate's `kortix` connector rules (its id by
+ * slug), the agent's access rows (`agent_connector_access`: the accounts it
+ * may run as), and the workspace's `untrusted_sessions` flag. The rule gate's
+ * project rules and the flag are read once per request (`requestMemo`), not
+ * once by the gate and again by the gateway.
  */
-const CALL_STATEMENT_BUDGET = 19;
+const CALL_STATEMENT_BUDGET = 22;
 
 const AGENT = 'main';
 const CONNECTOR_SLUG = 'stub';

@@ -1392,6 +1392,10 @@
         "agent_authenticator": {
           "name": "智能体身份验证器",
           "description": "智能体拥有自己的身份验证器应用：Kortix Agent Authenticator 连接器将双重验证密钥和恢复码加密保存在 Kortix 中，每次只向智能体提供一个验证码，用于登录任何支持身份验证器应用的网站。"
+        },
+        "untrusted_sessions": {
+          "name": "不受信任的会话",
+          "description": "读取过工作区外部人员消息（电子邮件、Telegram 或 Discord 消息、没有 Kortix 身份的聊天用户）的会话，在每次写入前都会询问人员，且无法访问密钥、令牌、成员或账单。该消息可能企图劫持智能体。关闭：会话仍会被标记，但不会被拦截。"
         }
       },
       "channelsSwitch": {

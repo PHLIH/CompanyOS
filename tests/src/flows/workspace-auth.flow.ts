@@ -1218,9 +1218,9 @@ flow(
   },
 );
 
-// ── WS-AUTH-17 — agent rules on the Kortix API: one gate per operation ─────────
+// ── WS-AUTH-21 — agent rules on the Kortix API: one gate per operation ─────────
 flow(
-  'WS-AUTH-17',
+  'WS-AUTH-21',
   {
     domain: 'workspaces',
     requires: ['database'],
@@ -1401,6 +1401,7 @@ flow(
       'POST /v1/workspaces/:workspaceId/secrets',
       'PATCH /v1/workspaces/:workspaceId/sessions/:sessionId',
       'POST /v1/connectors/workspaces/:workspaceId/call',
+      'PATCH /v1/workspaces/:workspaceId/features',
     ],
   },
   async (ctx) => {
@@ -1421,6 +1422,14 @@ flow(
           `UPDATE kortix.project_sessions SET metadata = coalesce(metadata, '{}'::jsonb) || '{"trust":"untrusted","trust_reason":"email"}'::jsonb WHERE session_id = $1`,
           [tainted.sessionId],
         );
+      });
+
+      await ctx.step('flag `untrusted_sessions` off (the default): the marked session is held to nothing; renaming its own session → 200', async () => {
+        (await tainted.client.patch(`/v1/workspaces/${w}/sessions/${tainted.sessionId}`, { title: 'renamed with the flag off' })).status(200);
+      });
+
+      await ctx.step('the owner turns `untrusted_sessions` on for the workspace → 200', async () => {
+        (await ctx.client.as(ctx.P.OWNER).patch(`/v1/workspaces/${w}/features`, { feature: 'untrusted_sessions', enabled: true })).status(200);
       });
 
       await ctx.step('the untrusted session still reads: GET /sessions → 200', async () => {

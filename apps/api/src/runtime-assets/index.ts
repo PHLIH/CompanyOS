@@ -152,10 +152,10 @@ type BinaryContext = {
 };
 
 /**
- * Shared by GET and HEAD, and by both binary components. Hono answers a HEAD
- * request with the GET route (`c.req.method` stays `HEAD`), so the GET route
- * returns the headers without the body: the only way to read `Content-Length`
- * without transferring ~100 MB, which both a size check and the ke2e flow need.
+ * Shared by GET and HEAD, and by both binary components. HEAD is registered
+ * explicitly below because nothing in the stack synthesizes it, and it is the
+ * only way to read `Content-Length` without transferring ~100 MB — which is what
+ * both a size check and the ke2e flow need.
  *
  * One implementation for `/cli` and `/agent` on purpose: they are the same
  * contract (content-addressed ETag, conditional 304, streamed body, 404 when the
@@ -205,6 +205,7 @@ const serveAgent = (c: BinaryContext) =>
     runtimeAgentBinaryPath,
   );
 
+runtimeAssetsApp.on('HEAD', '/cli', (c) => serveCli(c as never));
 const serveEntrypoint = (c: BinaryContext) =>
   serveBinary(
     c,
@@ -213,6 +214,9 @@ const serveEntrypoint = (c: BinaryContext) =>
     'X-Kortix-Entrypoint',
     runtimeEntrypointPath,
   );
+
+runtimeAssetsApp.on('HEAD', '/agent', (c) => serveAgent(c as never));
+runtimeAssetsApp.on('HEAD', '/entrypoint', (c) => serveEntrypoint(c as never));
 
 runtimeAssetsApp.openapi(
   createRoute({

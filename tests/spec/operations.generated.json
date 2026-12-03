@@ -6164,7 +6164,7 @@
     "path": "/v1/workspaces/:workspaceId/sessions",
     "typed": true,
     "operation_id": "sessions.list",
-    "action": "project.session.read",
+    "action": "project.session.list",
     "exposure": "agent",
     "summary": "List sessions of a workspace",
     "tags": [
@@ -6950,6 +6950,36 @@
     "tags": [
       "workspaces"
     ]
+  },
+  {
+    "method": "HEAD",
+    "path": "/v1/runtime-assets/agent",
+    "typed": false,
+    "operation_id": null,
+    "action": null,
+    "exposure": null,
+    "summary": null,
+    "tags": []
+  },
+  {
+    "method": "HEAD",
+    "path": "/v1/runtime-assets/cli",
+    "typed": false,
+    "operation_id": null,
+    "action": null,
+    "exposure": null,
+    "summary": null,
+    "tags": []
+  },
+  {
+    "method": "HEAD",
+    "path": "/v1/runtime-assets/entrypoint",
+    "typed": false,
+    "operation_id": null,
+    "action": null,
+    "exposure": null,
+    "summary": null,
+    "tags": []
   },
   {
     "method": "PATCH",
@@ -10698,7 +10728,7 @@
     "path": "/v1/workspaces/:workspaceId/connect-requests",
     "typed": true,
     "operation_id": "connect_requests.create",
-    "action": "project.connector.connections.manage",
+    "action": "project.read",
     "exposure": "agent",
     "summary": "Create a link where a person connects an app",
     "tags": [

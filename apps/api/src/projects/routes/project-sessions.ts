@@ -470,7 +470,7 @@ export function registerProjectSessionsRoutes(): void {
       method: 'get',
       path: '/{workspaceId}/sessions',
       operationId: 'sessions.list',
-      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_READ,
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_LIST,
       'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'List sessions of a project',

@@ -16,6 +16,8 @@ flow(
     routes: [
       'GET /v1/connectors/projects/:projectId/agents/:agentName/access',
       'GET /v1/connectors/projects/:projectId/connectors/:slug/access',
+      'GET /v1/connectors/projects/:projectId/access',
+      'GET /v1/connectors/workspaces/:workspaceId/access',
       'PUT /v1/connectors/projects/:projectId/agents/:agentName/access/:slug',
       'POST /v1/connectors/projects/:projectId/call',
     ],
@@ -103,7 +105,7 @@ flow(
         ])).status(200).body().has('$.ok', true);
       });
 
-      await ctx.step('the agent page and the connector page read the same rows: two accounts, each with its rule set, runs as Sales team', async () => {
+      await ctx.step('the agent page, the connector page and the workspace view read the same rows: two accounts, each with its rule set, runs as Sales team', async () => {
         const cell = await agentCell();
         const rows = cell.accounts.map((a) => `${a.label}:${a.policy_set ?? 'base'}:${a.default}`).join(',');
         if (cell.source !== 'access' || rows !== 'Sales team:base:true,Support inbox:read_only:false' || cell.runs_as?.label !== 'Sales team' || cell.problem !== null) {
@@ -112,6 +114,12 @@ flow(
         const r = (await owner.get(`/v1/connectors/projects/${project.id}/connectors/${slug}/access`)).status(200);
         const mirrored = r.json<{ agents: Array<Cell & { agent: string }> }>().agents.find((a) => a.agent === 'steward');
         if (JSON.stringify(mirrored?.accounts) !== JSON.stringify(cell.accounts)) throw new Error(`connector view differs: ${r.text()}`);
+        // The workspace-wide view (Settings › Connectors), under both route names, reads the same cell.
+        for (const base of ['projects', 'workspaces']) {
+          const all = (await owner.get(`/v1/connectors/${base}/${project.id}/access`)).status(200);
+          const row = all.json<{ agents: Array<{ agent: string; cells: Record<string, Cell> }> }>().agents.find((a) => a.agent === 'steward');
+          if (JSON.stringify(row?.cells?.[slug]?.accounts) !== JSON.stringify(cell.accounts)) throw new Error(`workspace view (${base}) differs: ${all.text().slice(0, 400)}`);
+        }
       });
 
       await ctx.step('a call naming no account runs as Sales team under the base rules → 200, the echo names Sales team', async () => {

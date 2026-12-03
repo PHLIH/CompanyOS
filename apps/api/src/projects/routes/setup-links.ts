@@ -227,7 +227,10 @@ export function registerSetupLinksRoutes(): void {
       method: 'post',
       path: '/{workspaceId}/connect-requests',
       operationId: 'connect_requests.create',
-      'x-kortix-action': PROJECT_ACTIONS.PROJECT_CONNECTOR_CONNECTIONS_MANAGE,
+      // The floor every call needs: `owner: "me"` is any member's own account.
+      // `owner: "project"` is checked in the handler (connector.write and
+      // connections.manage, the agent's list included).
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_READ,
       'x-kortix-exposure': 'agent',
       tags: ['connectors'],
       summary: 'Create a link where a person connects an app',

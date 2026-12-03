@@ -4,6 +4,7 @@
  * purpose: the agent rule gate runs inside auth on every agent request and
  * loads only this.
  */
+import { requestMemo } from '../lib/request-context';
 import { agentConnectorAccess, connectorPolicies, connectorPolicySets, connectorProjectPolicies, connectors } from '@kortix/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../shared/db';
@@ -35,10 +36,18 @@ export function policiesOfStoredSet(raw: unknown): Policy[] | null {
   return out;
 }
 
-export async function loadProjectPoliciesFor(projectId: string): Promise<Policy[]> {
-  const rows = await db.select().from(connectorProjectPolicies).where(eq(connectorProjectPolicies.projectId, projectId));
-  return rows.map((r) => toPolicy({ ...r, action: r.action as PolicyAction }));
+/**
+ * The rule gate and the gateway read the same rows in one request: read once
+ * per request (`requestMemo`). The sync that rewrites them drops the memo.
+ */
+export function loadProjectPoliciesFor(projectId: string): Promise<Policy[]> {
+  return requestMemo(projectPoliciesMemoKey(projectId), async () => {
+    const rows = await db.select().from(connectorProjectPolicies).where(eq(connectorProjectPolicies.projectId, projectId));
+    return rows.map((r) => toPolicy({ ...r, action: r.action as PolicyAction }));
+  });
 }
+
+export const projectPoliciesMemoKey = (projectId: string) => `connector_project_policies:${projectId}`;
 
 /**
  * A platform connector's own rules and, when the agent is assigned one, its

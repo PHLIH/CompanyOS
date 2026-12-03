@@ -586,9 +586,11 @@ describe('approve runs the held call once', () => {
     const heldGate = await call({ amount: 1101 }, principal, withLink);
     expect(heldGate).toMatchObject({ status: 'pending_approval', runsOnApproval: true });
     if (heldGate.status !== 'pending_approval') return;
-    expect(heldGate.approvalInstructions).toStartWith(
-      `Share approval_url with a human, then stop this turn. ${heldRunRule({ projectId: seeded.project_id, executionId: heldGate.executionId!, sessionId })}`,
-    );
+    // In a session the approval card is where a person decides: the agent gets
+    // no link to repost, and the instructions say so.
+    expect(heldGate.approvalInstructions).toStartWith('A person approves or denies it on the approval card in this session.');
+    expect(heldGate.approvalInstructions).toContain(heldRunRule({ projectId: seeded.project_id, executionId: heldGate.executionId!, sessionId }));
+    expect(heldGate.approvalUrl).toBeUndefined();
     expect(heldGate.approvalInstructions).not.toContain(APPROVAL_RERUN_RULE);
 
     const jwtGate = await call({ amount: 1102 }, { ...principal, tokenId: null, sessionId: null }, withLink);
