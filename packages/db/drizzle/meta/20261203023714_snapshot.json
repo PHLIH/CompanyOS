@@ -1,6 +1,6 @@
 {
-  "id": "a215c332-5a5e-4af6-ad35-6c168d0bbbf4",
-  "prevId": "ef6d207a-b3f5-4fa9-a2fd-242e5dff26ff",
+  "id": "1061f616-362b-4f2d-ba63-9f27173c171b",
+  "prevId": "bd753278-a386-4468-9ab5-cd2738afd5de",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1726,6 +1726,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "paused_at": {
+          "name": "paused_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paused_by": {
+          "name": "paused_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "usage_limit_percent": {
+          "name": "usage_limit_percent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "uuid",
@@ -1827,7 +1845,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "account_secret_resources_usage_limit_percent_check": {
+          "name": "account_secret_resources_usage_limit_percent_check",
+          "value": "\"kortix\".\"account_secret_resources\".\"usage_limit_percent\" IS NULL OR \"kortix\".\"account_secret_resources\".\"usage_limit_percent\" BETWEEN 1 AND 99"
+        }
+      },
       "isRLSEnabled": false
     },
     "kortix.account_session_activity": {

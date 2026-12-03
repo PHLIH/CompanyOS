@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1875,
-  "aliases": 733,
+  "count": 1877,
+  "aliases": 734,
   "routes": [
     {
       "method": "GET",
@@ -961,6 +961,11 @@
     },
     {
       "method": "DELETE",
+      "path": "/v1/accounts/:workspaceId/secret-resources/:secretId",
+      "aliasOf": "/v1/workspaces/:workspaceId/secret-resources/:secretId"
+    },
+    {
+      "method": "PATCH",
       "path": "/v1/accounts/:workspaceId/secret-resources/:secretId",
       "aliasOf": "/v1/workspaces/:workspaceId/secret-resources/:secretId"
     },
@@ -7462,6 +7467,10 @@
     },
     {
       "method": "DELETE",
+      "path": "/v1/workspaces/:workspaceId/secret-resources/:secretId"
+    },
+    {
+      "method": "PATCH",
       "path": "/v1/workspaces/:workspaceId/secret-resources/:secretId"
     },
     {

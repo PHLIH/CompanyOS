@@ -184,7 +184,23 @@ const catalog = {
     "claudeDeleteAccountConfirmTitle": "Delete this Claude account for everyone?",
     "sharedOnlyYouDescription": "Add API keys, ChatGPT accounts and Claude accounts. Only you can use the ones you add. A workspace manager can share one. Choose which ones each session uses.",
     "oauthOnlyYouDescription": "Use your ChatGPT Plus or Pro plan in this workspace. Only you can use the accounts you add.",
-    "claudeOauthOnlyYouDescription": "Use your Claude Pro or Max plan for Claude models in this workspace. Only you can use the accounts you add."
+    "claudeOauthOnlyYouDescription": "Use your Claude Pro or Max plan for Claude models in this workspace. Only you can use the accounts you add.",
+    "pause": "Pause",
+    "resume": "Resume",
+    "pausedLine": "Paused · Kortix skips it until it is resumed",
+    "usageLimit": "Usage limit",
+    "noUsageLimit": "No limit",
+    "stopAtPercent": "Stop at {percent}%",
+    "usageLimitLine": "Stops at {percent}% of a plan window",
+    "usageLimitHeld": "At its {percent}% limit · back {time}",
+    "usageLimitHeldUnknown": "At its {percent}% limit",
+    "pausedToast": "{label} paused",
+    "resumedToast": "{label} resumed",
+    "usageLimitSetToast": "{label} stops at {percent}%",
+    "usageLimitClearedToast": "{label} has no usage limit",
+    "controlsError": "The account could not be changed",
+    "pausedStatus": "Paused",
+    "usageLimitStatus": "At limit"
   },
   "secrets": {
     "undecryptable": {

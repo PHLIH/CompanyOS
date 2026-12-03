@@ -188,6 +188,7 @@ export const AUDIT_ROUTE_LABELS: Readonly<Record<string, AuditRouteLabel | strin
   'POST /v1/accounts/:workspaceId/subscription-connections/:secretId/usage': { action: 'secret.subscription.usage.refresh', title: 'Refreshed connected subscription usage' },
   'POST /v1/accounts/:workspaceId/secret-resources': { action: 'secret.account_resource.create', title: 'Added pooled provider key' },
   'DELETE /v1/accounts/:workspaceId/secret-resources/:secretId': { action: 'secret.account_resource.delete', title: 'Deleted pooled provider key' },
+  'PATCH /v1/accounts/:workspaceId/secret-resources/:secretId': { action: 'secret.account_resource.controls.set', title: 'Changed pooled provider key controls' },
   'PUT /v1/accounts/:workspaceId/secret-resources/:secretId/access': { action: 'secret.account_resource.access.set', title: 'Set pooled provider key access' },
   'POST /v1/accounts/:workspaceId/secret-resources/:secretId/retry': { action: 'secret.account_resource.retry', title: 'Retried pooled provider key after rate limit' },
   'POST /v1/accounts/:workspaceId/secret-resources/:secretId/verify': { action: 'secret.account_resource.verify', title: 'Checked pooled provider key' },

@@ -191,7 +191,23 @@
     "claudeDeleteAccountConfirmTitle": "Eliminare questo account Claude per tutti?",
     "sharedOnlyYouDescription": "Aggiungi chiavi API, account ChatGPT e account Claude. Solo tu puoi usare quelli che aggiungi. Un responsabile del workspace può condividerne uno. Scegli quali usa ogni sessione.",
     "oauthOnlyYouDescription": "Usa il tuo piano ChatGPT Plus o Pro in questo workspace. Solo tu puoi usare gli account che aggiungi.",
-    "claudeOauthOnlyYouDescription": "Usa il tuo piano Claude Pro o Max per i modelli Claude in questo workspace. Solo tu puoi usare gli account che aggiungi."
+    "claudeOauthOnlyYouDescription": "Usa il tuo piano Claude Pro o Max per i modelli Claude in questo workspace. Solo tu puoi usare gli account che aggiungi.",
+    "pause": "Metti in pausa",
+    "resume": "Riprendi",
+    "pausedLine": "In pausa · Kortix lo salta finché non viene ripreso",
+    "usageLimit": "Limite di utilizzo",
+    "noUsageLimit": "Nessun limite",
+    "stopAtPercent": "Ferma al {percent}%",
+    "usageLimitLine": "Si ferma al {percent}% di una finestra del piano",
+    "usageLimitHeld": "Al suo limite del {percent}% · torna {time}",
+    "usageLimitHeldUnknown": "Al suo limite del {percent}%",
+    "pausedToast": "{label} in pausa",
+    "resumedToast": "{label} ripreso",
+    "usageLimitSetToast": "{label} si ferma al {percent}%",
+    "usageLimitClearedToast": "{label} non ha limiti di utilizzo",
+    "controlsError": "Impossibile modificare l’account",
+    "pausedStatus": "In pausa",
+    "usageLimitStatus": "Al limite"
   },
   "secrets": {
     "undecryptable": {

@@ -191,7 +191,23 @@
     "claudeDeleteAccountConfirmTitle": "Excluir esta conta do Claude para todos?",
     "sharedOnlyYouDescription": "Adicione chaves de API, contas do ChatGPT e contas do Claude. Só você pode usar as que adicionar. Um gestor do workspace pode compartilhar uma. Escolha quais cada sessão usa.",
     "oauthOnlyYouDescription": "Use seu plano ChatGPT Plus ou Pro neste workspace. Só você pode usar as contas que adicionar.",
-    "claudeOauthOnlyYouDescription": "Use seu plano Claude Pro ou Max para modelos Claude neste workspace. Só você pode usar as contas que adicionar."
+    "claudeOauthOnlyYouDescription": "Use seu plano Claude Pro ou Max para modelos Claude neste workspace. Só você pode usar as contas que adicionar.",
+    "pause": "Pausar",
+    "resume": "Retomar",
+    "pausedLine": "Pausada · o Kortix a ignora até ser retomada",
+    "usageLimit": "Limite de uso",
+    "noUsageLimit": "Sem limite",
+    "stopAtPercent": "Parar em {percent}%",
+    "usageLimitLine": "Para em {percent}% de uma janela do plano",
+    "usageLimitHeld": "No limite de {percent}% · volta {time}",
+    "usageLimitHeldUnknown": "No limite de {percent}%",
+    "pausedToast": "{label} pausada",
+    "resumedToast": "{label} retomada",
+    "usageLimitSetToast": "{label} para em {percent}%",
+    "usageLimitClearedToast": "{label} não tem limite de uso",
+    "controlsError": "Não foi possível alterar a conta",
+    "pausedStatus": "Pausada",
+    "usageLimitStatus": "No limite"
   },
   "secrets": {
     "undecryptable": {

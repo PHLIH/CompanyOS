@@ -191,7 +191,23 @@
     "claudeDeleteAccountConfirmTitle": "Obrisati ovaj Claude nalog za sve?",
     "sharedOnlyYouDescription": "Dodaj API ključeve, ChatGPT naloge i Claude naloge. Samo ti možeš da koristiš one koje dodaš. Menadžer radnog prostora može da podeli jedan. Izaberi koje koristi svaka sesija.",
     "oauthOnlyYouDescription": "Koristi svoj ChatGPT Plus ili Pro plan u ovom radnom prostoru. Samo ti možeš da koristiš naloge koje dodaš.",
-    "claudeOauthOnlyYouDescription": "Koristi svoj Claude Pro ili Max plan za Claude modele u ovom radnom prostoru. Samo ti možeš da koristiš naloge koje dodaš."
+    "claudeOauthOnlyYouDescription": "Koristi svoj Claude Pro ili Max plan za Claude modele u ovom radnom prostoru. Samo ti možeš da koristiš naloge koje dodaš.",
+    "pause": "Pauziraj",
+    "resume": "Nastavi",
+    "pausedLine": "Pauzirano · Kortix ga preskače dok se ne nastavi",
+    "usageLimit": "Ograničenje korišćenja",
+    "noUsageLimit": "Bez ograničenja",
+    "stopAtPercent": "Zaustavi na {percent}%",
+    "usageLimitLine": "Zaustavlja se na {percent}% perioda plana",
+    "usageLimitHeld": "Na ograničenju od {percent}% · vraća se {time}",
+    "usageLimitHeldUnknown": "Na ograničenju od {percent}%",
+    "pausedToast": "{label} je pauziran",
+    "resumedToast": "{label} je nastavljen",
+    "usageLimitSetToast": "{label} se zaustavlja na {percent}%",
+    "usageLimitClearedToast": "{label} nema ograničenje korišćenja",
+    "controlsError": "Nalog nije moguće promeniti",
+    "pausedStatus": "Pauzirano",
+    "usageLimitStatus": "Na ograničenju"
   },
   "secrets": {
     "undecryptable": {

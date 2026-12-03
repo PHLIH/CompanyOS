@@ -191,7 +191,23 @@
     "claudeDeleteAccountConfirmTitle": "要为所有人删除此 Claude 账号吗？",
     "sharedOnlyYouDescription": "添加 API 密钥、ChatGPT 账户和 Claude 账户。你添加的只有你能使用。工作区管理员可以共享其中一个。选择每个会话使用哪些。",
     "oauthOnlyYouDescription": "在此工作区使用你的 ChatGPT Plus 或 Pro 套餐。你添加的账户只有你能使用。",
-    "claudeOauthOnlyYouDescription": "在此工作区为 Claude 模型使用你的 Claude Pro 或 Max 套餐。你添加的账户只有你能使用。"
+    "claudeOauthOnlyYouDescription": "在此工作区为 Claude 模型使用你的 Claude Pro 或 Max 套餐。你添加的账户只有你能使用。",
+    "pause": "暂停",
+    "resume": "恢复",
+    "pausedLine": "已暂停 · 恢复前 Kortix 不会使用它",
+    "usageLimit": "用量上限",
+    "noUsageLimit": "无上限",
+    "stopAtPercent": "达到 {percent}% 时停止",
+    "usageLimitLine": "套餐时间窗口达到 {percent}% 时停止",
+    "usageLimitHeld": "已达 {percent}% 上限 · {time} 恢复",
+    "usageLimitHeldUnknown": "已达 {percent}% 上限",
+    "pausedToast": "已暂停 {label}",
+    "resumedToast": "已恢复 {label}",
+    "usageLimitSetToast": "{label} 将在 {percent}% 时停止",
+    "usageLimitClearedToast": "{label} 已无用量上限",
+    "controlsError": "无法更改该账户",
+    "pausedStatus": "已暂停",
+    "usageLimitStatus": "已达上限"
   },
   "secrets": {
     "undecryptable": {

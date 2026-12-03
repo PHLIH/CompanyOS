@@ -191,7 +191,23 @@
     "claudeDeleteAccountConfirmTitle": "この Claude アカウントを全員分削除しますか?",
     "sharedOnlyYouDescription": "API キー、ChatGPT アカウント、Claude アカウントを追加します。追加したものはあなただけが使えます。ワークスペースの管理者は共有できます。各セッションで使うものを選びます。",
     "oauthOnlyYouDescription": "このワークスペースで ChatGPT Plus または Pro プランを使います。追加したアカウントはあなただけが使えます。",
-    "claudeOauthOnlyYouDescription": "このワークスペースの Claude モデルで Claude Pro または Max プランを使います。追加したアカウントはあなただけが使えます。"
+    "claudeOauthOnlyYouDescription": "このワークスペースの Claude モデルで Claude Pro または Max プランを使います。追加したアカウントはあなただけが使えます。",
+    "pause": "一時停止",
+    "resume": "再開",
+    "pausedLine": "一時停止中 · 再開するまで Kortix は使用しません",
+    "usageLimit": "使用量の上限",
+    "noUsageLimit": "上限なし",
+    "stopAtPercent": "{percent}% で停止",
+    "usageLimitLine": "プランの期間枠が {percent}% に達すると停止",
+    "usageLimitHeld": "上限 {percent}% に到達 · {time} に復帰",
+    "usageLimitHeldUnknown": "上限 {percent}% に到達",
+    "pausedToast": "{label} を一時停止しました",
+    "resumedToast": "{label} を再開しました",
+    "usageLimitSetToast": "{label} は {percent}% で停止します",
+    "usageLimitClearedToast": "{label} の使用量の上限を解除しました",
+    "controlsError": "アカウントを変更できませんでした",
+    "pausedStatus": "一時停止中",
+    "usageLimitStatus": "上限到達"
   },
   "secrets": {
     "undecryptable": {
