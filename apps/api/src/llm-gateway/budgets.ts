@@ -575,8 +575,13 @@ export async function checkBudget(
     .from(gatewayBudgets)
     .where(eq(gatewayBudgets.projectId, projectId));
   const ofAction = budgets.filter((b) => b.action === action);
-  // An admission with no entry to hold still gets an id (see the reservation comment).
-  if (ofAction.length === 0) return action === 'block' ? { exceeded: false, reservationId: crypto.randomUUID() } : { exceeded: false };
+  if (ofAction.length === 0) {
+    if (action === 'warn') return { exceeded: false };
+    // An admission with no entry to hold still gets an id (see the reservation
+    // comment), and still sweeps: entries can outlive their project's budgets.
+    purgeExpired(Date.now());
+    return { exceeded: false, reservationId: crypto.randomUUID() };
+  }
 
   const now = new Date();
   const warnings: string[] = [];

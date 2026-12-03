@@ -821,6 +821,17 @@ describe('checkBudget: agent and group budgets (KRTX-1843)', () => {
       expect((await checkBudget(principal({ userId: 'user-2' }))).exceeded).toBe(false);
     });
 
+    test('an admission in a project with no block budget left still sweeps expired entries', async () => {
+      budgetRows = [agentBudget('1000')];
+      setSystemTime(new Date('2026-12-02T12:00:00Z'));
+      await checkBudget(principal({ sessionId: 'session-1' }));
+      expect(__inFlightSizeForTests()).toEqual({ projects: 1, entries: 1 });
+      budgetRows = [];
+      setSystemTime(new Date('2026-12-02T12:06:00Z'));
+      await checkBudget(principal({ sessionId: 'session-1' }));
+      expect(__inFlightSizeForTests()).toEqual({ projects: 0, entries: 0 });
+    });
+
     test('an expired reservation is dropped with everything it recorded, in every project', async () => {
       budgetRows = [agentBudget('1000')];
       setSystemTime(new Date('2026-12-02T12:00:00Z'));
