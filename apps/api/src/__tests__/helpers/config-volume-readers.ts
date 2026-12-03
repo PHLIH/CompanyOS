@@ -1,7 +1,8 @@
 /**
  * The fixtures of the config reader suites of Config Volume Plan P3.7: the
- * routes with the flag on (`integration-config-volume-readers.test.ts`) and
- * off (`integration-config-volume-readers-git.test.ts`), and the readers that
+ * routes with the flag on (`integration-config-volume-readers.test.ts`), off
+ * (`integration-config-volume-readers-git.test.ts`) and on with no volume head
+ * (`integration-config-volume-readers-nohead.test.ts`), and the readers that
  * no route answers from (`integration-config-volume-reader-jobs.test.ts`).
  *
  * A workspace's git holds `files('gitside')` and its config volume, when it
@@ -18,6 +19,8 @@
  * This module loads the app when it is imported. A suite imports it first,
  * so the app loads before the suite installs the Platinum fake.
  */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -30,7 +33,7 @@ const { projectsView } = await import('../../workspaces/rows');
 const { config } = await import('../../config');
 const { db } = await import('../../shared/db');
 const { app } = await import('../../index');
-const { workspaceWithVolume } = await import('./fake-config-volume');
+const { fakePlatinum, workspaceWithVolume } = await import('./fake-config-volume');
 const { seedProject } = await import('./integration-fixtures');
 const { insertIntoView } = await import('./compat-views');
 const { createAccountToken } = await import('../../repositories/account-tokens');
@@ -199,7 +202,7 @@ export function readerFixtures(fake: FakePlatinum, prefix: string) {
     return { value, git: gitCalls() - git0, platinum: fake.calls.length - platinum0 };
   }
 
-  /** `method path` as `w`'s owner: status, body text, headers, git processes and Platinum calls. */
+  /** `method path` as `w`'s owner: status, body bytes and text, headers, git processes and Platinum calls. */
   async function request(w: Workspace, method: string, path: string, body?: unknown) {
     const { value, git: gitDelta, platinum } = await measured(async () => {
       const res = await app.request(path, {
@@ -207,9 +210,19 @@ export function readerFixtures(fake: FakePlatinum, prefix: string) {
         headers: { Authorization: `Bearer ${w.token}`, 'Content-Type': 'application/json' },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
-      return { status: res.status, headers: res.headers, text: await res.text() };
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      return { status: res.status, headers: res.headers, bytes, text: new TextDecoder().decode(bytes) };
     });
     return { ...value, git: gitDelta, platinum };
+  }
+
+  let archives = 0;
+  /** The files of a zip (name → text), as `unzip` reads them: the archive opens in a real zip tool. Folder entries are left out. */
+  function unzipped(bytes: Uint8Array): Record<string, string> {
+    const file = join(root, `archive-${++archives}.zip`);
+    writeFileSync(file, bytes);
+    const names = execFileSync('unzip', ['-Z1', file]).toString().split('\n').filter((name) => name && !name.endsWith('/'));
+    return Object.fromEntries(names.map((name) => [name, execFileSync('unzip', ['-p', file, name]).toString()]));
   }
 
   return {
@@ -231,7 +244,41 @@ export function readerFixtures(fake: FakePlatinum, prefix: string) {
     gitCalls,
     measured,
     request,
+    unzipped,
     tipOf: (bare: string) => git(root, '--git-dir', bare, 'rev-parse', 'refs/heads/main'),
     fileAt: (bare: string, path: string) => git(root, '--git-dir', bare, 'show', `refs/heads/main:${path}`),
   };
+}
+
+/**
+ * The suite of a workspace git serves (`off` or `nohead`): each reader route
+ * and the folder archive answer git's config, and start git processes.
+ */
+export function gitRouteSuite(mode: 'off' | 'nohead', prefix: string): void {
+  const fake = fakePlatinum();
+  const fx = readerFixtures(fake, prefix);
+  beforeAll(() => {
+    if (!process.env.TEST_DATABASE_URL) throw new Error('Run through pnpm test -- --db-only <this file>');
+    fx.install();
+  });
+  afterAll(() => fx.remove());
+
+  describe(`${mode}: git, as before`, () => {
+    for (const [name, path] of READER_ROUTES) {
+      test(name, async () => {
+        const w = await fx.workspace(mode);
+        const got = await fx.request(w, 'GET', path(w));
+        expect(answer(got)).toEqual({ status: 200, side: 'gitside' });
+        expect(got.git).toBeGreaterThan(0);
+      });
+    }
+
+    test('GET /files/archive: git archive of the folder', async () => {
+      const w = await fx.workspace(mode);
+      const got = await fx.request(w, 'GET', `/v1/projects/${w.projectId}/files/archive?path=skills`);
+      expect({ status: got.status, type: got.headers.get('Content-Type') }).toEqual({ status: 200, type: 'application/zip' });
+      expect(fx.unzipped(got.bytes)).toEqual({ 'gitside-skill/SKILL.md': files('gitside')['skills/gitside-skill/SKILL.md']! });
+      expect(got.git).toBeGreaterThan(0);
+    });
+  });
 }

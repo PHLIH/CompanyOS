@@ -9,7 +9,8 @@
  * `notes` has a grant to the owner only, so a project manager who is an
  * account member is scoped out of it.
  * - Flag on: the volume head decides. The member gets 404 on the file, its
- *   history and its commits; the owner gets 200.
+ *   history and its commits, and 403 on the archive of its folder; the owner
+ *   gets 200.
  * - Flag off: git's manifest decides. No skill to deny: the member gets 200.
  * - A save that registers `notes`: the member is denied on the next read.
  *   The denier reads the config on every request (no memo), and the volume
@@ -55,6 +56,8 @@ const READS = [
   `files/history?path=${SKILL}`,
   `commits?path=${SKILL}`,
 ];
+/** The archive of the folder that holds it: refused (403) when it would include a denied file. */
+const ARCHIVE = 'files/archive?path=skills';
 
 const fake = fakePlatinum();
 const root = mkdtempSync(join(tmpdir(), 'kortix-cv-scope-'));
@@ -133,7 +136,7 @@ async function workspace(flag: 'on' | 'off', versions: Record<string, Record<str
 /** The status of each read of `SKILL`, as `who`. */
 async function statuses(projectId: string, who: { token: string }): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
-  for (const read of READS) {
+  for (const read of [...READS, ARCHIVE]) {
     const res = await app.request(`/v1/projects/${projectId}/${read}`, { headers: { Authorization: `Bearer ${who.token}` } });
     out[read] = res.status;
     await res.arrayBuffer();
@@ -141,28 +144,31 @@ async function statuses(projectId: string, who: { token: string }): Promise<Reco
   return out;
 }
 
-const all = (status: number) => Object.fromEntries(READS.map((read) => [read, status]));
+/** Every read answers 200. */
+const allowed = () => Object.fromEntries([...READS, ARCHIVE].map((read) => [read, 200]));
+/** Each read of the path answers 404, as a missing file; the archive answers 403. */
+const denied = () => ({ ...Object.fromEntries(READS.map((read) => [read, 404])), [ARCHIVE]: 403 });
 
 describe('the file routes scope agents and skills from the store that serves the workspace', () => {
-  test('flag on: the volume head registers notes, so the member gets 404 on its file, history and commits; the owner gets 200', async () => {
+  test('flag on: the volume head registers notes, so the member gets 404 on its file, history and commits and 403 on the archive; the owner gets 200', async () => {
     const w = await workspace('on', { [V1]: UNREGISTERED, [V2]: REGISTERED });
-    expect(await statuses(w.projectId, w.member)).toEqual(all(404));
-    expect(await statuses(w.projectId, w.owner)).toEqual(all(200));
+    expect(await statuses(w.projectId, w.member)).toEqual(denied());
+    expect(await statuses(w.projectId, w.owner)).toEqual(allowed());
   });
 
   test("flag off: git's manifest registers no skill, so nothing is denied and the member gets 200", async () => {
     const w = await workspace('off', { [V1]: UNREGISTERED, [V2]: REGISTERED });
-    expect(await statuses(w.projectId, w.member)).toEqual(all(200));
+    expect(await statuses(w.projectId, w.member)).toEqual(allowed());
   });
 
   test('flag on: a save that registers notes denies the member on the next read, without waiting for a cache', async () => {
     const w = await workspace('on', { [V1]: UNREGISTERED });
-    expect(await statuses(w.projectId, w.member)).toEqual(all(200));
+    expect(await statuses(w.projectId, w.member)).toEqual(allowed());
     // The save: a new version that registers `notes` becomes the head.
     const volumeId = `vol_${`cvs-on-${labels}`.replace(/[^a-z0-9]/g, '')}`;
     fake.volumes.get(volumeId)!.set(V2, new Map(Object.entries(REGISTERED)));
     expect(await moveConfigVolumeHead(w.projectId, V1, V2)).toBe(true);
-    expect(await statuses(w.projectId, w.member)).toEqual(all(404));
-    expect(await statuses(w.projectId, w.owner)).toEqual(all(200));
+    expect(await statuses(w.projectId, w.member)).toEqual(denied());
+    expect(await statuses(w.projectId, w.owner)).toEqual(allowed());
   });
 });
