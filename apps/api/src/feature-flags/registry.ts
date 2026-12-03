@@ -775,9 +775,13 @@ function overridesOf(metadata: unknown): Record<string, unknown> {
   return exp && typeof exp === 'object' ? (exp as Record<string, unknown>) : {};
 }
 
-/** Read a single project's explicit override for a flag. Non-boolean garbage
- *  in the stored map is treated as "no override". */
-function explicitOverride(metadata: unknown, key: FeatureFlagKey): boolean | undefined {
+/**
+ * The project's own stored choice for `key`, or undefined when it stored
+ * none; a value that is not a boolean counts as none. Unlike
+ * {@link resolveFeatureFlag} it ignores availability and the kill switch: a
+ * guard that must hold while the flag is switched off reads this.
+ */
+export function explicitOverride(metadata: unknown, key: FeatureFlagKey): boolean | undefined {
   const value = overridesOf(metadata)[key];
   return typeof value === 'boolean' ? value : undefined;
 }

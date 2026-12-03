@@ -128,6 +128,26 @@ export async function missingObjects(repoPath: string, oids: readonly string[]):
   return missing;
 }
 
+/** The size in bytes of each blob of `oids` the store holds; a missing object or one that is no blob is absent. Never fetches. */
+export async function blobSizes(repoPath: string, oids: readonly string[]): Promise<Map<string, number>> {
+  const wanted = [...new Set(oids.filter((oid) => OID.test(oid)))];
+  const sizes = new Map<string, number>();
+  if (wanted.length === 0) return sizes;
+  const { stdout } = await runWithInput(
+    'git',
+    ['cat-file', '--batch-check=%(objectname) %(objecttype) %(objectsize)'],
+    repoPath,
+    `${wanted.join('\n')}\n`,
+    childProcessEnv({ GIT_TERMINAL_PROMPT: '0', ...NO_LAZY_FETCH_ENV }),
+    60_000,
+  );
+  for (const line of stdout.split('\n')) {
+    const [oid, type, size] = line.trim().split(' ');
+    if (oid && type === 'blob' && size !== undefined && /^\d+$/.test(size)) sizes.set(oid, Number(size));
+  }
+  return sizes;
+}
+
 /**
  * The object ids a failed git command could not read on a partial store.
  * Git names them in several ways, depending on the command.

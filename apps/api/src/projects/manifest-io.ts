@@ -58,7 +58,8 @@ async function readManifestAtRemoteTip(project: GitBackedProject, candidates: st
 const lastGoodCommits = new Map<string, Promise<string | null>>();
 const LAST_GOOD_CACHE_SIZE = 500;
 
-function parsesAsYaml(text: string): boolean {
+/** True when `text` parses as a manifest (`parseManifestText`): the test of a last-good manifest commit. */
+export function parsesAsYaml(text: string): boolean {
   try {
     parseManifestText(text);
     return true;
