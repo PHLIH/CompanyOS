@@ -22160,7 +22160,12 @@
     "estimateInfoLabel": "À propos de cette estimation",
     "estimateDetail": "Appels de modèle réussis valorisés aux tarifs publics. Les requêtes échouées et les modèles sans tarif connu ne sont pas tarifés.",
     "estimateRateVersion": "Grille tarifaire : {version}",
-    "llmEstimateLabel": "Estimation LLM :"
+    "llmEstimateLabel": "Estimation LLM :",
+    "agentCaps": "Plafonds par agent",
+    "agentCapsHint": "Toutes les sessions de l'agent, en crédits",
+    "groupCaps": "Plafonds par groupe",
+    "groupCapsHint": "Tous les membres du groupe ensemble, en crédits",
+    "capsCompose": "Chaque plafond qui s'applique à une requête s'impose. Le plus précis est vérifié en premier : agent, membre, groupe, puis l'espace de travail."
   },
   "triggerComposer": {
     "programInputPlaceholder": "Vide : le programme lit les données du trigger en JSON",
@@ -27664,7 +27669,11 @@
   },
   "gatewayBudgets": {
     "capWorkspace": "Plafonnez les dépenses du gateway de cet espace de travail.",
-    "capMember": "Plafonnez les dépenses du gateway de {who}."
+    "capMember": "Plafonnez les dépenses du gateway de {who}.",
+    "agentCap": "Plafond de l'agent",
+    "groupCap": "Plafond du groupe",
+    "capAgent": "Plafonnez les dépenses du gateway de toutes les sessions de l'agent {who}.",
+    "capGroup": "Plafonnez les dépenses cumulées du gateway des membres du groupe {who}."
   },
   "connectSignIn": {
     "openSignIn": "Ouvrir la connexion {app}",

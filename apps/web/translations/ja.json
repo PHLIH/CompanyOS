@@ -22160,7 +22160,12 @@
     "estimateInfoLabel": "この見積もりについて",
     "estimateDetail": "成功したモデル呼び出しを公開定価で計算しています。失敗したリクエストと料金が不明なモデルは計算に含まれません。",
     "estimateRateVersion": "料金表: {version}",
-    "llmEstimateLabel": "LLM の推定:"
+    "llmEstimateLabel": "LLM の推定:",
+    "agentCaps": "エージェントごとの上限",
+    "agentCapsHint": "エージェントのすべてのセッション（クレジット）",
+    "groupCaps": "グループごとの上限",
+    "groupCapsHint": "グループの全メンバーの合計（クレジット）",
+    "capsCompose": "リクエストに該当するすべての上限が適用されます。範囲の狭いものから順に確認します：エージェント、メンバー、グループ、ワークスペース。"
   },
   "triggerComposer": {
     "programInputPlaceholder": "空欄: プログラムはトリガーのデータを JSON として受け取ります",
@@ -27664,7 +27669,11 @@
   },
   "gatewayBudgets": {
     "capWorkspace": "このワークスペースのゲートウェイ支出に上限を設定します。",
-    "capMember": "{who} のゲートウェイ支出に上限を設定します。"
+    "capMember": "{who} のゲートウェイ支出に上限を設定します。",
+    "agentCap": "エージェント上限",
+    "groupCap": "グループ上限",
+    "capAgent": "エージェント {who} のすべてのセッションのゲートウェイ支出に上限を設定します。",
+    "capGroup": "グループ {who} のメンバー全員の合計ゲートウェイ支出に上限を設定します。"
   },
   "connectSignIn": {
     "openSignIn": "{app} のサインインを開く",

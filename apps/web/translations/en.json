@@ -22205,7 +22205,12 @@
     "estimateInfoLabel": "About this estimate",
     "estimateDetail": "Successful model calls priced at public list rates. Failed requests and models without a known rate are not priced.",
     "estimateRateVersion": "Rate table: {version}",
-    "llmEstimateLabel": "LLM estimate:"
+    "llmEstimateLabel": "LLM estimate:",
+    "agentCaps": "Agent caps",
+    "agentCapsHint": "Every session of the agent, in credits",
+    "groupCaps": "Group caps",
+    "groupCapsHint": "All members of the group together, in credits",
+    "capsCompose": "Every cap that applies to a request binds. The narrowest is checked first: agent, member, group, then the workspace."
   },
   "triggerComposer": {
     "programInputPlaceholder": "Empty: the program reads the trigger's payload as JSON",
@@ -27664,7 +27669,11 @@
   },
   "gatewayBudgets": {
     "capWorkspace": "Cap gateway spend for this workspace.",
-    "capMember": "Cap gateway spend for {who}."
+    "capMember": "Cap gateway spend for {who}.",
+    "agentCap": "Agent cap",
+    "groupCap": "Group cap",
+    "capAgent": "Cap gateway spend for every session of the {who} agent.",
+    "capGroup": "Cap the gateway spend of the {who} group's members, together."
   },
   "connectSignIn": {
     "openSignIn": "Open {app} sign-in",

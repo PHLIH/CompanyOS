@@ -22160,7 +22160,12 @@
     "estimateInfoLabel": "关于此估算",
     "estimateDetail": "成功的模型调用按公开标价计价。失败的请求和没有已知价格的模型不计价。",
     "estimateRateVersion": "价格表:{version}",
-    "llmEstimateLabel": "LLM 估算:"
+    "llmEstimateLabel": "LLM 估算:",
+    "agentCaps": "智能体上限",
+    "agentCapsHint": "该智能体的所有会话（积分）",
+    "groupCaps": "群组上限",
+    "groupCapsHint": "群组全体成员合计（积分）",
+    "capsCompose": "适用于请求的每个上限都会生效。范围最窄的先检查：智能体、成员、群组，然后是工作区。"
   },
   "triggerComposer": {
     "programInputPlaceholder": "留空：程序以 JSON 读取触发器数据",
@@ -27664,7 +27669,11 @@
   },
   "gatewayBudgets": {
     "capWorkspace": "为此工作区的网关支出设置上限。",
-    "capMember": "为 {who} 的网关支出设置上限。"
+    "capMember": "为 {who} 的网关支出设置上限。",
+    "agentCap": "智能体上限",
+    "groupCap": "群组上限",
+    "capAgent": "为智能体 {who} 的所有会话设置网关支出上限。",
+    "capGroup": "为群组 {who} 全体成员的网关支出总和设置上限。"
   },
   "connectSignIn": {
     "openSignIn": "打开 {app} 登录",

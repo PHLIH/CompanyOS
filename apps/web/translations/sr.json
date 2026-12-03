@@ -22160,7 +22160,12 @@
     "estimateInfoLabel": "O ovoj proceni",
     "estimateDetail": "Uspešni pozivi modela po javnim cenovnicima. Neuspeli zahtevi i modeli bez poznate cene nemaju cenu.",
     "estimateRateVersion": "Cenovnik: {version}",
-    "llmEstimateLabel": "LLM procena:"
+    "llmEstimateLabel": "LLM procena:",
+    "agentCaps": "Ограничења по агенту",
+    "agentCapsHint": "Све сесије агента, у кредитима",
+    "groupCaps": "Ограничења по групи",
+    "groupCapsHint": "Сви чланови групе заједно, у кредитима",
+    "capsCompose": "Важи свако ограничење које се односи на захтев. Прво се проверава најуже: агент, члан, група, па радни простор."
   },
   "triggerComposer": {
     "programInputPlaceholder": "Prazno: program čita podatke triggera kao JSON",
@@ -27664,7 +27669,11 @@
   },
   "gatewayBudgets": {
     "capWorkspace": "Ограничи потрошњу гејтвеја за овај радни простор.",
-    "capMember": "Ограничи потрошњу гејтвеја за {who}."
+    "capMember": "Ограничи потрошњу гејтвеја за {who}.",
+    "agentCap": "Ограничење за агента",
+    "groupCap": "Ограничење за групу",
+    "capAgent": "Ограничи потрошњу гејтвеја за све сесије агента {who}.",
+    "capGroup": "Ограничи заједничку потрошњу гејтвеја чланова групе {who}."
   },
   "connectSignIn": {
     "openSignIn": "Otvori prijavu za {app}",

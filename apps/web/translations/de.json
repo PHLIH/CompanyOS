@@ -22160,7 +22160,12 @@
     "estimateInfoLabel": "Über diese Schätzung",
     "estimateDetail": "Erfolgreiche Modellaufrufe zu öffentlichen Listenpreisen bewertet. Fehlgeschlagene Anfragen und Modelle ohne bekannten Preis werden nicht bepreist.",
     "estimateRateVersion": "Preistabelle: {version}",
-    "llmEstimateLabel": "LLM-Schätzung:"
+    "llmEstimateLabel": "LLM-Schätzung:",
+    "agentCaps": "Limits pro Agent",
+    "agentCapsHint": "Jede Sitzung des Agenten, in Credits",
+    "groupCaps": "Limits pro Gruppe",
+    "groupCapsHint": "Alle Mitglieder der Gruppe zusammen, in Credits",
+    "capsCompose": "Jedes Limit, das für eine Anfrage gilt, greift. Das engste wird zuerst geprüft: Agent, Mitglied, Gruppe, dann der Workspace."
   },
   "triggerComposer": {
     "programInputPlaceholder": "Leer: Das Programm liest die Trigger-Daten als JSON",
@@ -27664,7 +27669,11 @@
   },
   "gatewayBudgets": {
     "capWorkspace": "Begrenze die Gateway-Ausgaben für diesen Workspace.",
-    "capMember": "Begrenze die Gateway-Ausgaben für {who}."
+    "capMember": "Begrenze die Gateway-Ausgaben für {who}.",
+    "agentCap": "Agent-Limit",
+    "groupCap": "Gruppenlimit",
+    "capAgent": "Begrenze die Gateway-Ausgaben aller Sitzungen des Agenten {who}.",
+    "capGroup": "Begrenze die gemeinsamen Gateway-Ausgaben der Mitglieder der Gruppe {who}."
   },
   "connectSignIn": {
     "openSignIn": "{app}-Anmeldung öffnen",
