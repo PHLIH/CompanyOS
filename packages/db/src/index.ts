@@ -85,6 +85,9 @@ export {
   projectTriggerExecutions,
   projectTriggerAdmissions,
   projectMonitorEvents,
+  workspaceEvents,
+  workspaceEventUsage,
+  workspaceEventKeys,
   projectMonitorBoxes,
   sessionLifecycleCommands,
   chatChannelBindings,
@@ -172,7 +175,6 @@ export {
   accountDeletionRequests,
   freeCreditClaims,
   retentionErasures,
-  dpaAgreements,
   creditPurchases,
   // Mobile push notification device tokens
   pushDeviceTokens,

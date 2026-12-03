@@ -1,5 +1,5 @@
 import { loadManifestForEdit } from '../projects/surface';
-import { kortixAgentServiceForUrl } from './kortix-agent/host';
+import { kortixAgentServiceForUrl, reservedKortixAgentSlugRefusal } from './kortix-agent/host';
 import type { UpdateConnectionCredentialInput } from '@kortix/api-contract';
 import { connectorConnections, connectors, projectSessionConnectorBindings } from '@kortix/db';
 /**
@@ -178,6 +178,8 @@ export async function upsertConnectorInManifest(
   // Pipedream/OpenAPI app can't take the `slack` name (and shadow the built-in
   // Slack CLI). Connect Slack in the Channels tab; it appears as a connector
   // automatically. Only block NEW slugs — editing an existing entry is fine.
+  const vaultRefusal = reservedKortixAgentSlugRefusal(draft.slug, draft.provider, draft.url);
+  if (vaultRefusal) return { ok: false, error: vaultRefusal, status: 400 };
   const reservedProvider = RESERVED_SLUG_PROVIDERS[draft.slug];
   if (
     RESERVED_CONNECTOR_SLUGS.has(draft.slug) &&

@@ -37,6 +37,8 @@ const SOURCE_KEY: Record<UnifiedTrigger['source']['type'], string> = {
   event: 'textca395c4d19b2',
   app: 'text5441e7146193',
   change_request: 'text5ffd973e20ed',
+  // An event of the workspace event log.
+  log: 'text4e1f49a9c8ae',
 };
 
 /** `true` for a row this page lists: runtime, and (on an agent's page) one that starts that agent. */
@@ -44,6 +46,19 @@ export function runtimeRowsFor(triggers: readonly UnifiedTrigger[], agentName: s
   return triggers.filter(
     (a) => a.origin === 'runtime' && (!agentName || (a.target.kind === 'agent' && a.target.agent === agentName)),
   );
+}
+
+/** A log trigger's event: "When lead.*", "When lead.* for lead-42". Null for every other source. */
+export function logWhenText(source: UnifiedTrigger['source']): string | null {
+  if (source.type !== 'log') return null;
+  const types = (source.events ?? []).join(', ') || '*';
+  return source.subject ? `When ${types} for ${source.subject}` : `When ${types}`;
+}
+
+/** A log trigger's globs, and its subject after `for`: "lead.*", "lead.* for lead-42". */
+function logGlobText(source: UnifiedTrigger['source']): string {
+  const types = (source.events ?? []).join(', ') || '*';
+  return source.subject ? `${types} for ${source.subject}` : types;
 }
 
 function scheduleText(source: UnifiedTrigger['source']): string | null {
@@ -116,11 +131,18 @@ export function RuntimeTriggers({ projectId, agentName = null }: { projectId: st
               <div className="min-w-0 flex-1 space-y-0.5">
                 <p className="text-foreground truncate text-sm font-medium">{a.name ?? a.prompt}</p>
                 <InlineMeta>
-                  <span>{t.raw(SOURCE_KEY[a.source.type])}</span>
+                  {/* A log trigger names its event, not the word "Event": "When lead.* → Starts sales". */}
+                  {logWhenText(a.source) ? (
+                    <span className="min-w-0 truncate">
+                      {t.raw('textcf9c7aa24a26')} <span className="font-mono">{logGlobText(a.source)}</span> → {target(a)}
+                    </span>
+                  ) : (
+                    <span>{t.raw(SOURCE_KEY[a.source.type])}</span>
+                  )}
                   {scheduleText(a.source) ? <span className="font-mono">{scheduleText(a.source)}</span> : null}
                   {once ? <span>{t.raw('textd88f6d8372f4')}</span> : null}
                   {once ? <time dateTime={a.source.at ?? undefined}>{once}</time> : null}
-                  <span className="min-w-0 truncate">{target(a)}</span>
+                  {logWhenText(a.source) ? null : <span className="min-w-0 truncate">{target(a)}</span>}
                   {a.state === 'active' && a.next_fire_at ? (
                     <span>
                       {t.raw('textb3c0ab96930c')} {relativeTime(a.next_fire_at, locale)}

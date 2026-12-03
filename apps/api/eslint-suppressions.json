@@ -1696,7 +1696,7 @@
   },
   "src/projects/lib/trigger-scheduler.ts": {
     "no-console": {
-      "count": 8
+      "count": 6
     }
   },
   "src/projects/lib/turn-start-convergence.ts": {

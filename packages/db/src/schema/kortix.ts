@@ -2912,6 +2912,109 @@ export const projectMonitorEvents = kortixSchema.table(
 );
 
 /**
+ * The workspace event log (apps/api/src/events/): every
+ * occurrence in a workspace is appended here before anything reacts to it,
+ * and every handler reacts to a row. Append-only: a trigger refuses UPDATE.
+ *
+ * RANGE-partitioned by `recorded_at`, one partition per week, plus a DEFAULT
+ * partition (migration 20261203024151000_workspace_events). drizzle-kit has no
+ * syntax for that: this declares the parent's columns and indexes. A unique
+ * index on a partitioned table must contain the partition key, so the primary
+ * key carries `recorded_at`. `position` comes from one sequence: unique,
+ * rising, with gaps, for display. Readers that must not miss a row page on
+ * `(tx_id, position)` below the snapshot's xmin (apps/api/src/events/log.ts).
+ */
+const xid8 = customType<{ data: string; driverData: string }>({ dataType: () => 'xid8' });
+
+export const workspaceEvents = kortixSchema.table(
+  'workspace_events',
+  {
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    /** From `workspace_events_position_seq`: unique and rising, with gaps. For display; page on `txId`. */
+    position: bigint('position', { mode: 'number' }).default(sql`nextval('kortix.workspace_events_position_seq')`).notNull(),
+    /** The appending transaction (`pg_current_xact_id()`): the tail's order and its safe horizon. */
+    txId: xid8('tx_id').default(sql`pg_current_xact_id()`).notNull(),
+    eventId: uuid('event_id').default(sql`kortix.uuid_v7()`).notNull(),
+    /** `<domain>.<object>.<verb>`, past tense. */
+    type: text('type').notNull(),
+    /** Who produced it. Set by the server, never by a client. */
+    source: text('source').notNull(),
+    /** Routing key: a thread, a session, a goal, a change request. */
+    subject: text('subject'),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+    recordedAt: timestamp('recorded_at', { withTimezone: true }).defaultNow().notNull(),
+    data: jsonb('data').default({}).notNull().$type<Record<string, unknown>>(),
+    actorType: text('actor_type'),
+    actorId: text('actor_id'),
+    sessionId: text('session_id'),
+    /** The parent event. */
+    causedBy: uuid('caused_by'),
+    /** The first event of the chain (itself for a root). */
+    rootId: uuid('root_id').notNull(),
+    depth: integer('depth').default(0).notNull(),
+    /** Who may read it: NULL is the whole workspace. */
+    /** NULL: the whole workspace. Else the grants that may read it: `user:<id>`, `session:<id>`, `thread:<…>`, `runs`. */
+    audience: text('audience').array(),
+    dedupKey: text('dedup_key'),
+  },
+  (table) => [
+    primaryKey({ name: 'workspace_events_pkey', columns: [table.projectId, table.position, table.recordedAt] }),
+    index('idx_workspace_events_cursor').on(table.projectId, table.txId, table.position),
+    index('idx_workspace_events_type').on(table.projectId, sql`${table.type} text_pattern_ops`, table.position),
+    index('idx_workspace_events_subject').on(table.projectId, table.subject, table.position).where(sql`${table.subject} IS NOT NULL`),
+    index('idx_workspace_events_session').on(table.projectId, table.sessionId, table.position).where(sql`${table.sessionId} IS NOT NULL`),
+    index('idx_workspace_events_event_id').on(table.eventId),
+    index('idx_workspace_events_caused_by').on(table.causedBy).where(sql`${table.causedBy} IS NOT NULL`),
+    index('idx_workspace_events_root').on(table.rootId),
+    check('workspace_events_type_check', sql`char_length(${table.type}) between 3 and 200`),
+    check('workspace_events_source_check', sql`char_length(${table.source}) between 1 and 300`),
+    check('workspace_events_subject_check', sql`${table.subject} IS NULL OR char_length(${table.subject}) <= 512`),
+    check('workspace_events_depth_check', sql`${table.depth} >= 0`),
+  ],
+);
+
+/**
+ * A workspace's emits per UTC day: custom and App events counted, data bytes
+ * of every append. The API bumps it after the append commits, never inside it.
+ */
+export const workspaceEventUsage = kortixSchema.table(
+  'workspace_event_usage',
+  {
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    customCount: integer('custom_count').default(0).notNull(),
+    bytes: bigint('bytes', { mode: 'number' }).default(0).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ name: 'workspace_event_usage_pkey', columns: [table.projectId, table.day] })],
+);
+
+/**
+ * A source's own id → the event it produced, so a replay returns the stored
+ * event. Pruned after 30 days: an older replay records a new event.
+ */
+export const workspaceEventKeys = kortixSchema.table(
+  'workspace_event_keys',
+  {
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    dedupKey: text('dedup_key').notNull(),
+    eventId: uuid('event_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ name: 'workspace_event_keys_pkey', columns: [table.projectId, table.dedupKey] }),
+    index('idx_workspace_event_keys_created').on(table.createdAt),
+    check('workspace_event_keys_dedup_key_check', sql`char_length(${table.dedupKey}) between 1 and 512`),
+  ],
+);
+
+/**
  * The persistent per-project monitor box (spec D3) — one microVM that runs
  * every enabled monitor, modeled on `app_runtimes`: provider + external id,
  * a status CHECK, a wake lease, and a partial unique index that admits only
@@ -3024,6 +3127,12 @@ export const projectTriggerExecutions = kortixSchema.table(
     runEndedAt: timestamp('run_ended_at', { withTimezone: true }),
     // The `session_turns` row that closed this run. A turn closes one run only.
     runTurnToken: text('run_turn_token'),
+    // The workspace event this run reacts to (workspace_events.event_id). Every
+    // handler run since the events-first cutover has one; older rows do not.
+    eventId: uuid('event_id'),
+    // The fire's idempotency key when its source names one (a cron slot, a
+    // webhook delivery). Null: the key is `trigger:<source>:<project>:<slug>:<event_id>`.
+    fireKey: text('fire_key'),
   },
   (table) => [
     foreignKey({
@@ -3075,6 +3184,9 @@ export const projectTriggerExecutions = kortixSchema.table(
     index('idx_project_trigger_executions_open_run')
       .on(table.sessionId)
       .where(sql`${table.runStatus} = 'running'`),
+    index('idx_project_trigger_executions_event')
+      .on(table.projectId, table.eventId)
+      .where(sql`${table.eventId} is not null`),
     // NOT VALID (migration 20261106140140429_lifecycle_status_checks): every value a writer writes or a live row holds.
     check('project_trigger_executions_status_check', sql`${table.status} in ('queued', 'running', 'succeeded', 'skipped', 'dead_lettered', 'failed', 'rejected', 'requeued')`),
     check('project_trigger_executions_run_status_check', sql`${table.runStatus} in ('running', 'succeeded', 'failed')`),
@@ -6776,49 +6888,6 @@ export const retentionErasures = kortixSchema.table(
     check(
       'retention_erasures_outcome_check',
       sql`${table.outcome} IN ('would_erase', 'erased', 'failed', 'skipped_live')`,
-    ),
-  ],
-);
-
-/**
- * Unused since 2026-12-03: the DPA is signed through a Documenso link and the
- * in-app signing that wrote these rows is gone. A later migration drops the
- * table, once no deployed API version reads it. The rows held personal data
- * (signer name and email), so they went with the account (FK cascade).
- */
-export const dpaAgreements = kortixSchema.table(
-  'dpa_agreements',
-  {
-    agreementId: uuid('agreement_id').defaultRandom().primaryKey().notNull(),
-    accountId: uuid('account_id')
-      .notNull()
-      .references(() => accounts.accountId, { onDelete: 'cascade' }),
-    /** The Documenso document (`envelope_…`) made from the template. */
-    envelopeId: text('envelope_id').notNull(),
-    /** The Documenso template (`envelope_…`) it was made from: the DPA version. */
-    templateId: text('template_id').notNull(),
-    status: text('status').default('pending').notNull(),
-    companyName: text('company_name').notNull(),
-    /** The member who started it. Null once that person is deleted. */
-    signerUserId: uuid('signer_user_id'),
-    signerName: text('signer_name').notNull(),
-    signerEmail: text('signer_email').notNull(),
-    /** The customer signed; the document completes when every signer has. */
-    customerSignedAt: timestamp('customer_signed_at', { withTimezone: true }),
-    completedAt: timestamp('completed_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-  },
-  (table) => [
-    uniqueIndex('dpa_agreements_envelope_id_key').on(table.envelopeId),
-    // One open document per account: a second start replaces the first.
-    uniqueIndex('dpa_agreements_one_pending_key')
-      .on(table.accountId)
-      .where(sql`${table.status} = 'pending'`),
-    index('dpa_agreements_account_created_idx').on(table.accountId, table.createdAt),
-    check(
-      'dpa_agreements_status_check',
-      sql`${table.status} IN ('pending', 'signed', 'declined', 'cancelled')`,
     ),
   ],
 );

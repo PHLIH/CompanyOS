@@ -125,7 +125,7 @@ test('a test event does not count as heard; the App\'s own deduplicated post doe
 
 test('kortix.heartbeat counts as heard and ends the alert, but is never stored; other kortix. names are refused', async () => {
   const { parseAppEventsBody } = await import('./app-events');
-  const { projectMonitorEvents } = await import('@kortix/db');
+  const { listEvents } = await import('../../events/log');
   expect(parseAppEventsBody({ name: 'kortix.heartbeat' })).toEqual([{ name: 'kortix.heartbeat' }]);
   expect(parseAppEventsBody({ name: 'kortix.app.silent' })).toEqual({
     error: 'name: names starting with "kortix." are reserved; an App sends only "kortix.heartbeat"',
@@ -136,13 +136,13 @@ test('kortix.heartbeat counts as heard and ends the alert, but is never stored; 
   await checkAppTriggerSilence(new Date(), true);
   expect((await runtime('quiet')).alertSource).toBe('silence');
 
-  const before = await db.select().from(projectMonitorEvents).where(eq(projectMonitorEvents.projectId, project.project_id));
+  const before = await listEvents(project.project_id, { types: ['app.*'], limit: 500, audiences: 'all' });
   const answer = await ingestAppEvents({ projectId: project.project_id, appId: APP_ID, appSlug: 'status-watch', events: [{ name: 'kortix.heartbeat' }] });
   expect(answer).toMatchObject({ heartbeats: 1, accepted: 0, unmatched: 0 });
-  const after = await db.select().from(projectMonitorEvents).where(eq(projectMonitorEvents.projectId, project.project_id));
-  const added = after.filter((row) => !before.some((old) => old.eventId === row.eventId));
-  // The heartbeat is not stored; the alert it ended is, as kortix.app.recovered (no listener here: unmatched).
-  expect(added.map((row) => [(row.line as { name: string }).name, row.slug])).toEqual([['kortix.app.recovered', '']]);
+  const after = await listEvents(project.project_id, { types: ['app.*'], limit: 500, audiences: 'all' });
+  const added = after.filter((event) => !before.some((old) => old.id === event.id));
+  // The heartbeat is not stored; the alert it ended is, as kortix.app.recovered from Kortix.
+  expect(added.map((event) => [event.type, event.source, event.data.name])).toEqual([['app.status-watch.recovered', 'kortix', 'kortix.app.recovered']]);
   expect((await runtime('quiet')).alertFailingSince).toBeNull();
   expect((await inbox('quiet')).map((r) => r.kind)).toEqual(['automation_failed', 'automation_recovered', 'automation_failed', 'automation_recovered']);
 });

@@ -1303,7 +1303,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `max_lateness` | string | — | Schedules only, `60s` or more. A missed fire later than this does not run. |
 | `expect_event_within` | string | — | App events only, `5m` or more. No event for this long tells the trigger's watchers once; the next event clears it. |
 | `overlap` | `skip`, `allow` | `skip` for a schedule, `allow` for others | `skip` holds a fire while the previous run is active. With `run.session: reuse`, `pinned` or `keyed`: while the previous prompt still waits in that session. |
-| `on` | map | required | What fires the trigger: a schedule (`cron`, `every` or `at`), a webhook, or an App event. |
+| `on` | map | required | What fires the trigger: a schedule (`cron`, `every` or `at`), a webhook, a connector event, an App event, or any event of the workspace event log (`event` alone). |
 | `on.cron` | string | — | A 6-field cron expression, seconds first: `"0 0 9 * * 1"` is 09:00 every Monday. A trigger fires at most once every 60 seconds. |
 | `on.timezone` | string | `UTC` | An IANA time zone for `cron` and `at`. |
 | `on.every` | string | — | A fixed period: an integer and `s`, `m`, `h` or `d`, at least `60s`. |
@@ -1312,6 +1312,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `on.webhook.secret` | string | required | The name of the secret that signs requests to the trigger's webhook. |
 | `on.event` | string | — | With `on.app`: the App event name, or `"*"` for every event. |
 | `on.app` | string | — | The App's slug. The trigger fires on that App's events. |
+| `on.subject` | string | — | Only events about this subject (a thread, a session, a goal), or a glob. |
 | `run` | map | required | What a fire runs: an agent turn, or a call to an App. `prompt` is required unless `app` is set or the agent is a program agent (`agents.<name>.run`), whose input defaults to the payload. |
 | `run.agent` | string | `default_agent`. A program agent (`agents.<name>.run`) runs its command with the prompt as input | A declared agent. |
 | `run.prompt` | string | — | The first message of the run, as a template over the fire payload. `{{ body.order.id }}` is one value (an object renders as JSON); `{{ payload }}` is the whole payload as JSON. Roots: `trigger` and `fired_at` always; `body` and `headers` for a webhook; `event` for an event or App trigger; `change_request` for a change request; `source`, `actor` and `message` for a manual fire. A program agent reads the rendered prompt on stdin; omitted, it reads the whole payload as JSON. Required unless `run.app` is set or the agent is a program agent. |
@@ -1324,7 +1325,7 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `run.path` | string | — | With `run.app`: the request path. Starts with `/`. |
 | `run.method` | `POST`, `GET` | — | With `run.app`: the request method. |
 | `run.payload` | map | — | With `run.app`: the request body. With an agent: static input merged under each fire's payload (the fire's own keys win), so `{{ payload }}` and a program agent's stdin carry it. At most 64 KiB. |
-| `type` | `cron`, `webhook`, `app`, `change_request` | — | Required in the flat form: the trigger without `on` and `run`. `type` next to `on` is an error. |
+| `type` | `cron`, `webhook`, `app`, `change_request`, `log` | — | Required in the flat form: the trigger without `on` and `run`. `type` next to `on` is an error. |
 | `agent` | string | — | Flat form of `run.agent`. |
 | `session_mode` | `fresh`, `reuse`, `pinned`, `keyed` | — | Flat form of `run.session`. |
 | `capacity_fallback_models` | list | — | Flat form of `run.capacity_fallback_models`: the same explicit Claude exhaustion-only fallback policy. |
@@ -1336,6 +1337,9 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `run_at` | string | — | Flat form of `on.at`, with `type: cron`. |
 | `timezone` | string | — | Flat form of `on.timezone`. |
 | `secret_env` | string | — | Flat form of `on.webhook.secret`, with `type: webhook`. |
+| `events` | list | — | Flat form of `on.event` without a connector or App, with `type: log`. |
+| `event_source` | string | — | Flat form of `on.source`, with `type: log`. |
+| `event_subject` | string | — | Flat form of `on.subject`, with `type: log`. |
 | `app` | string | — | Flat form of `on.app`, with `type: app`. |
 | `target` | map | — | Flat form of `run.app`, `run.path`, `run.method` and `run.payload`: `{ app, path, method, payload }`. |
 | `every` | string | — | Flat form of `on.every`, with `type: cron`. |

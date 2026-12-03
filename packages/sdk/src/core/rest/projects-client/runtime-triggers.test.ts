@@ -78,6 +78,17 @@ test('an App source into a session carries expect_event_within: the watcher\'s s
   });
 });
 
+test('a handler with an App target runs code on an event: no prompt, the App route', async () => {
+  nextBody = { ...WOKEN, target: { kind: 'app', app: 'orders' }, created_by_session: 's-agent' };
+  const created = await createRuntimeTrigger('p1', {
+    source: { type: 'log', event: 'order.*' },
+    target: { app: 'orders', path: '/placed', method: 'POST' },
+  });
+  expect(last().body).toEqual({ source: { type: 'log', event: 'order.*' }, target: { app: 'orders', path: '/placed', method: 'POST' } });
+  expect(created.target).toEqual({ kind: 'app', app: 'orders' });
+  expect(created.created_by_session).toBe('s-agent');
+});
+
 test('update, run and delete address one runtime trigger by id', async () => {
   await updateRuntimeTrigger('p1', 'trigger.0123456789ab', { enabled: false });
   expect(last()).toMatchObject({ method: 'PATCH', url: 'http://test.local/workspaces/p1/triggers/runtime/trigger.0123456789ab', body: { enabled: false } });

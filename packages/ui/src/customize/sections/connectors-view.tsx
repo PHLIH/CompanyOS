@@ -148,6 +148,7 @@ import { autoConnectPlan, mergeResourceDiscoveryIntoForm } from './connector-oau
 import { OAuth2CredentialFields } from './connector-oauth2-fields';
 import { startOAuth2SignIn } from './connector-oauth2-start';
 import { useAddRequest } from './use-add-request';
+import { isKortixVault, VaultItemsSection } from './vault-items';
 import { useCreateCustomConnector } from './use-create-custom-connector';
 import { AudienceText } from './view/audience-badge';
 import {
@@ -717,8 +718,8 @@ export function ConnectionsList({
   // Re-open the credential entry for an existing direct-provider account —
   // wired from the row menu ("Set credential") and reused right after
   // `useAddAccount` creates a brand new one. Never for a connector whose
-  // credential Kortix mints (`platform`, the Agent Authenticator): a pasted
-  // value would replace the account's encrypted key ring.
+  // credential Kortix mints (`platform`, Kortix Vault): a pasted
+  // value would replace the account's encrypted vault.
   const setCredential = isDirectProvider && connector.credentialSource !== 'platform'
     ? (connection: Connection) =>
         openCredential({
@@ -749,8 +750,8 @@ export function ConnectionsList({
               ) : null,
             ]
           : connector.credentialSource === 'platform'
-            ? // The audience says who may call; the keys are never shared (the Agent Authenticator).
-              <span>{tConnectorPages('perAgentKeyRings')}</span>
+            ? // The audience says who may call; the keys are never shared (Kortix Vault).
+              <span>{tConnectorPages('perAgentVaults')}</span>
             : undefined
       }
       menuItems={
@@ -808,7 +809,7 @@ export function ConnectionsList({
             </Button>
           ) : connector.credentialSource === 'platform' ? null : (
             // A Kortix-minted connector keeps one account: every agent has its
-            // own key ring inside it (the Agent Authenticator).
+            // own vault inside it (Kortix Vault).
             <Button size="sm" variant={addVariant} onClick={openAdd} disabled={disabled}>
               <Plus className="size-4" />
               {tSharing('addAccount')}
@@ -833,6 +834,10 @@ export function ConnectionsList({
           </ul>
         )}
       </section>
+
+      {isKortixVault(connector.slug) && rows.length > 0 ? (
+        <VaultItemsSection projectId={projectId} slug={connector.slug} disabled={disabled} />
+      ) : null}
 
       {accountId && shareTarget ? (
         <AccessDialog

@@ -24,6 +24,7 @@ import { startApprovalExpirySweeper, stopApprovalExpirySweeper } from './approva
 import { startAuditActivityWorker, stopAuditActivityWorker } from './audit-activity';
 import { startAuditArchiveWorker, stopAuditArchiveWorker } from './audit-archive';
 import { startAuditPartitionWorker, stopAuditPartitionWorker } from './audit-partition';
+import { startEventLogMaintenance, stopEventLogMaintenance } from './event-log-maintenance';
 import { startAuditReconciliationWorker, stopAuditReconciliationWorker } from './audit-reconciliation';
 import { startAuditWebhookWorker, stopAuditWebhookWorker } from './audit-webhook';
 import { startBillingRotation, stopBillingRotation } from './billing-rotation';
@@ -90,6 +91,8 @@ export const JOBS: readonly Job[] = [
   { ticks: { 'audit-reconciliation': 15 * MIN }, start: startAuditReconciliationWorker, stop: stopAuditReconciliationWorker },
   // Weekly partitions of kortix.audit_events, 8 weeks ahead.
   { ticks: { 'audit-partitions': 18 * HOUR }, start: startAuditPartitionWorker, stop: stopAuditPartitionWorker },
+  // Weekly partitions of kortix.workspace_events, 8 weeks ahead, and the 30-day source-key prune.
+  { ticks: { 'event-log-maintenance': 18 * HOUR }, start: startEventLogMaintenance, stop: stopEventLogMaintenance },
   // The per-day account activity rollup behind GET /accounts/:id/audit/activity.
   { ticks: { 'audit-activity': 20 * MIN }, start: startAuditActivityWorker, stop: stopAuditActivityWorker },
   // Weeks older than 90 days to S3 (Object Lock). Off by default.

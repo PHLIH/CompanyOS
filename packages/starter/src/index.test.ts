@@ -274,7 +274,6 @@ describe('KORTIX_MANAGED_SKILL_NAMES', () => {
       'kortix-cli',
       'kortix-apps',
       'kortix-artifacts',
-      'kortix-authenticator',
       'kortix-calendar',
       'kortix-channel-memory',
       'kortix-chrome',
@@ -283,6 +282,7 @@ describe('KORTIX_MANAGED_SKILL_NAMES', () => {
       'kortix-design',
       'kortix-drives',
       'kortix-evals',
+      'kortix-events',
       'kortix-genui',
       'kortix-goals',
       'kortix-harness-refinement',
@@ -294,6 +294,7 @@ describe('KORTIX_MANAGED_SKILL_NAMES', () => {
       'kortix-teams',
       'kortix-ui',
       'kortix-user-memory',
+      'kortix-vault',
     ]);
 
     expect(isKortixManagedSkillName('kortix-system')).toBe(true);
