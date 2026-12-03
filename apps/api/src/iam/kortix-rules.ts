@@ -103,7 +103,7 @@ export function decideKortixOperation(input: KortixRuleInput): KortixRuleDecisio
     if (untrusted?.action === 'block') return untrusted;
     if (untrusted) return workspace.action === 'block' ? workspace : untrusted;
   }
-  if (isHumanOnlyAction(operation.action)) {
+  if (alwaysAsks(operation)) {
     return workspace.action === 'block' ? workspace : { action: 'require_approval', source: 'always_ask' };
   }
   return workspace;
@@ -120,7 +120,7 @@ export function decideKortixOperation(input: KortixRuleInput): KortixRuleDecisio
  * old system"). Never build a feature on it.
  */
 export function decideListOnly(operation: Operation, grant: AgentGrant | null): KortixRuleDecision {
-  if (operation.exposure === 'human' || isHumanOnlyAction(operation.action)) return { action: 'block', source: 'exposure' };
+  if (operation.exposure === 'human' || alwaysAsks(operation)) return { action: 'block', source: 'exposure' };
   if (grant && grant.permissions !== 'all') {
     return { action: agentListAllows(grant, operation.action) ? 'always_run' : 'block', source: 'agent_permissions' };
   }
@@ -159,6 +159,28 @@ function workspaceRules(input: KortixRuleInput): KortixRuleDecision {
     return { action: base.action, source: 'connector', ...(base.rule ? { rule: base.rule } : {}) };
   }
   return { action: asksByDefault(operation) ? 'require_approval' : 'always_run', source: 'default' };
+}
+
+/**
+ * Writes that change the rules or grants governing agents: an agent may
+ * propose one, and a person always approves it. No list or rule turns it into
+ * Allow (a rule may still Block), so an agent never widens its own authority.
+ */
+const GOVERNANCE_OPERATIONS: ReadonlySet<string> = new Set([
+  'connectors.policies.set',
+  'connectors.workspace_policies.set',
+  'connectors.policy_sets.set',
+  'connectors.policy_sets.rename',
+  'connectors.policy_sets.delete',
+  'connectors.sensitive.set',
+  'agents.scope.set',
+  'secrets.grant',
+  'secret_resources.grants.set',
+]);
+
+/** HUMAN_ONLY actions and governance writes: Ask, or Block by a rule, never Allow. */
+export function alwaysAsks(operation: Operation): boolean {
+  return isHumanOnlyAction(operation.action) || GOVERNANCE_OPERATIONS.has(operation.id);
 }
 
 /**

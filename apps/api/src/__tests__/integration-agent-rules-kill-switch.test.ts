@@ -28,7 +28,7 @@ beforeAll(async () => {
   const serviceAccountId = await ensureAgentServiceAccount({ accountId, projectId, agentName: 'switch' });
   const token = await createAccountToken({
     accountId, userId, projectId, serviceAccountId, sessionId, name: 'synthetic rules switch',
-    agentGrant: { agent: 'switch', permissions: ['project.read', 'project.session.list', 'project.session.read', 'project.delete'], connectors: [] },
+    agentGrant: { agent: 'switch', permissions: ['project.read', 'project.session.list', 'project.session.read', 'project.delete', 'project.connector.write'], connectors: [] },
   });
   headers = { Authorization: `Bearer ${token.secretKey}` };
   // A workspace rule that blocks the session list for every agent.
@@ -71,4 +71,18 @@ test('off: a people-only operation and a HUMAN_ONLY action are refused, never he
   expect([remove.status, remove.body?.code, remove.body?.operation]).toEqual([403, 'operation_not_for_agents', 'workspaces.delete']);
   const [row] = await db.select({ status: projects.status }).from(projects).where(eq(projects.projectId, projectId));
   expect(row?.status).not.toBe('deleted');
+});
+
+test('on: an agent never rewrites the rules that govern it unasked — even with the action in its list → 202, the rules stay', async () => {
+  const before = await db.select({ match: connectorProjectPolicies.match }).from(connectorProjectPolicies).where(eq(connectorProjectPolicies.projectId, projectId));
+  const { app } = await import('../index');
+  const res = await app.request(`/v1/connectors/workspaces/${projectId}/policies`, {
+    method: 'PUT',
+    headers: { ...headers, 'content-type': 'application/json' },
+    body: JSON.stringify({ policies: [{ match: 'kortix.*', action: 'always_run' }], defaultMode: 'allow_all' }),
+  });
+  const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+  expect([res.status, body?.status, body?.operation]).toEqual([202, 'pending_approval', 'connectors.workspace_policies.set']);
+  const after = await db.select({ match: connectorProjectPolicies.match }).from(connectorProjectPolicies).where(eq(connectorProjectPolicies.projectId, projectId));
+  expect(after).toEqual(before);
 });

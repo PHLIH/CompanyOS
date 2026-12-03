@@ -210,3 +210,22 @@ describe('the default when no rule decides (reads allow, administration writes a
     expect(decideKortixOperation({ operation: invite, grant: grant(['member.invite']), projectPolicies: [] }).action).toBe('always_run');
   });
 });
+
+describe('governance writes: an agent never changes the rules or grants that govern it unasked', () => {
+  const setRules = op('connectors.policies.set', 'project.connector.write', 'agent', 'PUT');
+  test('they always ask, even for an agent whose list names the action or a rule that allows them', () => {
+    expect(decideKortixOperation({ operation: setRules, grant: grant('all'), projectPolicies: [] })).toEqual({ action: 'require_approval', source: 'always_ask' });
+    expect(decideKortixOperation({ operation: setRules, grant: grant(['project.connector.write']), projectPolicies: [] }).action).toBe('require_approval');
+    expect(decideKortixOperation({ operation: setRules, grant: grant('all'), projectPolicies: [{ match: 'kortix.connectors.policies.set', action: 'always_run' }] }).action).toBe('require_approval');
+    for (const [id, action] of [['agents.scope.set', 'project.agent.write'], ['secrets.grant', 'project.agent.write'], ['connectors.policy_sets.set', 'project.connector.write'], ['connectors.sensitive.set', 'project.connector.write']] as const) {
+      expect(decideKortixOperation({ operation: op(id, action, 'agent', 'PUT'), grant: grant('all'), projectPolicies: [] }).source).toBe('always_ask');
+    }
+  });
+  test('a rule may still block them; reading them is untouched', () => {
+    expect(decideKortixOperation({ operation: setRules, grant: grant('all'), projectPolicies: [{ match: 'kortix.connectors.*', action: 'block' }] }).action).toBe('block');
+    expect(decideKortixOperation({ operation: op('connectors.policies.get', 'project.connector.write', 'agent', 'GET'), grant: grant('all'), projectPolicies: [] }).action).toBe('always_run');
+  });
+  test('the kill switch refuses them rather than asking', () => {
+    expect(decideListOnly(setRules, grant('all'))).toEqual({ action: 'block', source: 'exposure' });
+  });
+});

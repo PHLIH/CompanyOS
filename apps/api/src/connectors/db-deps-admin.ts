@@ -34,9 +34,8 @@ import { type PolicyArgCondition, isValidMatcher } from '@kortix/manifest-schema
 import { COMPUTER_SLUG, withComputerCatalog } from './computers';
 import { unannotatedActionRisk } from './action-risk';
 import { likelyToolRisk } from './policy-templates';
-import { decideKortixOperation, KORTIX_CONNECTOR_SLUG } from '../iam/kortix-rules';
+import { alwaysAsks, decideKortixOperation, KORTIX_CONNECTOR_SLUG } from '../iam/kortix-rules';
 import { operationById } from '../shared/operation-registry';
-import { isHumanOnlyAction } from '@kortix/shared/workspace-actions';
 import {
   ensureComputerConnector,
   rematerializeCatalogAfterCredentialUpdate,
@@ -338,7 +337,7 @@ function kortixEffectivePolicies(
       source,
       risk: a.risk,
       likely_risk: operation.method === 'GET' ? ('read' as const) : ('write' as const),
-      ...(isHumanOnlyAction(operation.action) ? { always_asks: true } : {}),
+      ...(alwaysAsks(operation) ? { always_asks: true } : {}),
       ...(decision.rule
         ? { rule: { match: decision.rule.match, action: decision.rule.action, ...(decision.rule.conditions?.length ? { conditions: decision.rule.conditions } : {}) } }
         : {}),
