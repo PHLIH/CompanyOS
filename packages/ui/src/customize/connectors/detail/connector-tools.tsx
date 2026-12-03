@@ -1,6 +1,5 @@
 'use client';
 import { ConnectorAdvancedTools } from './connector-advanced-tools';
-import { AgentBoundaryRows } from './agent-boundary-rows';
 import { ConnectorPolicySetBar } from './connector-policy-sets';
 import { LeaveDialog, SaveBar } from '../../agents/agent-page-chrome';
 import { useUnsavedChangesGuard } from '../../shared/leave-guard';
@@ -129,8 +128,6 @@ export interface AgentRulesScope {
   ownSet?: string;
   /** Give the set to the agent after a save. Default: the agent's one row on a connector with no account (Kortix). */
   assign?: (set: string) => Promise<unknown>;
-  /** On `kortix`: the workspace's other agents, for "Configure other agents" (`AgentBoundaryRows`). */
-  otherAgents?: readonly { name: string; label: string }[];
 }
 
 /** An embedding page's Save bar drives this editor's draft (the agent page). */
@@ -543,17 +540,6 @@ export function ConnectorTools({
             </Tabs>
           </div>
         </div>
-      ) : null}
-
-      {isKortix && agent?.otherAgents && loaded ? (
-        <AgentBoundaryRows
-          agentLabel={agent.label}
-          rules={policies}
-          others={agent.otherAgents}
-          pendingKeys={pending?.changed ?? new Set()}
-          disabled={frozen || busy}
-          onChange={(key, choice) => stage([key], choice)}
-        />
       ) : null}
 
       {projectLockedCount > 0 ? (

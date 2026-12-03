@@ -1,5 +1,8 @@
 'use client';
 import { useAgentGrants } from './use-agent-grants';
+import { AgentEditors } from '../access/relations/agent-editors';
+import { toArray } from '../shared/utils';
+import { agentDisplayName } from '../../internal/components/agent-mark';
 
 import { useTranslations as useI18nTranslations } from '../../i18n';
 /**
@@ -58,6 +61,7 @@ import { PROJECT_ACTIONS } from '../../internal/lib/project-actions';
 import { useProjectCan } from '../../internal/lib/use-project-can';
 import {
   deleteProjectResourceGrant,
+  getProjectDetail,
   listProjectAccess,
   type ProjectAccessMember,
   type ProjectAccessResponse,
@@ -145,6 +149,8 @@ export function AgentShareDialog({
     ...contract('inventory'),
   });
   const projectName = useProjectName(projectId) ?? '';
+  // The workspace's agents, for "Can edit" (an agent may edit another).
+  const detailQuery = useQuery({ queryKey: qk.project.detail(projectId), queryFn: () => getProjectDetail(projectId), enabled: open, ...contract('config') });
 
   const grants = useMemo(() => grantsQuery.data?.grants ?? [], [grantsQuery.data]);
   const assigned = useMemo(() => grantsForAgent(grants, agentName), [grants, agentName]);
@@ -279,6 +285,15 @@ export function AgentShareDialog({
             })}
           </ul>
         )}
+        <div className="border-border mt-4 border-t pt-4">
+          <AgentEditors
+            projectId={projectId}
+            agentName={agentName}
+            agentLabel={agentName}
+            members={(accessQuery.data?.members ?? []).map((m) => ({ id: m.user_id, label: m.name || m.email || m.user_id, email: m.email }))}
+            agents={toArray(detailQuery.data?.config?.agents).map((a) => ({ name: a.name, label: agentDisplayName(a.name, a.title) }))}
+          />
+        </div>
         </ModalBody>
         {accountId ? (
           <ModalFooter className="pb-5">
