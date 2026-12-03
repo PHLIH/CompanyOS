@@ -6,7 +6,7 @@ log apply to them like to every connector.
 
 ```sh
 kortix connectors catalog install kortix:kortix_toolbox            # slug kortix-toolbox
-kortix connectors catalog install kortix:kortix_agent_authenticator # slug kortix-agent-authenticator, where the workspace turned it on
+kortix connectors catalog install kortix:kortix_vault # slug kortix-vault, where the workspace turned it on
 ```
 
 ## Kortix Toolbox: paid tools, billed to credits
@@ -50,7 +50,8 @@ need later is downloaded.
 - One call is capped (data tools at a few credits, generation at the price
   of a long video clip); a refusal names the cap.
 
-## Kortix Agent Authenticator: 2FA codes
+## Kortix Vault: logins, passwords and 2FA codes
 
-Behind the workspace's `agent_authenticator` flag. Its keys, codes, recovery
-codes and the QR-code flow are in the `kortix-authenticator` skill.
+Behind the workspace's `agent_vault` flag. Each agent keeps its own logins,
+passwords, notes, two-factor keys and recovery codes; the tools and the
+QR-code flow are in the `kortix-vault` skill.
