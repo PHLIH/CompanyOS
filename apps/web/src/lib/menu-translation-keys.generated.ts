@@ -1,5 +1,6 @@
 // Generated from the user-visible labels and search terms in menu-registry.ts.
 export const MENU_TRANSLATION_KEYS: Readonly<Record<string, string>> = {
+  'Spaces': 'text077a293d1263',
   'Inbox': 'text94835ea2fcf7',
   'Workspace settings': 'text2590cd62a747',
   'workspace settings organizations teams manage': 'text276261b1e03d',

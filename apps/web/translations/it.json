@@ -2364,7 +2364,7 @@
         "title": "Agenti",
         "description": "Altri agenti a cui questo può passare lavoro con lo strumento agent.",
         "all": "Ogni subagente di questo workspace, compresi quelli aggiunti in seguito.",
-        "empty": "Ancora nessun altro agente in questo progetto."
+        "empty": "Ancora nessun altro agente in questo spazio di lavoro."
       },
       "commands": {
         "title": "Comandi",
@@ -21630,7 +21630,8 @@
       "text7085530253b0": "Questa email non è verificata: questo server conferma le registrazioni senza email, quindi l’indirizzo appartiene a chi si è registrato per primo. Rendilo amministratore solo se sai chi si è registrato.",
       "text56b85b1967c1": "Workspace · Note legali",
       "text0d26fd7a76f6": "dpa accordo sul trattamento dei dati responsabile del trattamento data processing addendum gdpr legale contratto firmare firma privacy",
-      "textb63ea0e1cfef": "Il DPA stabilisce come Kortix tratta i dati personali per questo workspace. La firma è facoltativa."
+      "textb63ea0e1cfef": "Il DPA stabilisce come Kortix tratta i dati personali per questo workspace. La firma è facoltativa.",
+      "text077a293d1263": "Spazi"
     },
     "publicShareConfirm": {
       "title": "Creare un link pubblico?",

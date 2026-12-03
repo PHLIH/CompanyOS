@@ -973,6 +973,9 @@ Each row still validates. `kortix validate --fix` writes the replacement with th
 | `legacy-format` | A `kortix_version: 2` file, or a `kortix.toml` | The converted files: run `kortix validate --fix` (see [Older formats](#older-formats)). |
 | `drop-kortix-version` | `kortix_version: 3` | Nothing: delete the line. |
 | `tools-explicit` | An agent without `tools` (it gets every tool) | `tools: "*"`, or the list of tools it needs |
+| `agent-mode-primary` | `mode: primary` | `primary: true` |
+| `agent-mode` | Any other agent `mode` | Delete the line; every agent can be started. |
+| `agent-hidden` | An agent’s `hidden` | Delete the line; only `primary: true` shows an agent up front. |
 | `agent-disable` | `disable: true` | `enabled: false` |
 | `agent-env` | An agent's `env` | `secrets` |
 | `agent-kortix-cli` | `kortix_cli` | `kortix_permissions` |

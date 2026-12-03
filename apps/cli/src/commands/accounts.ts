@@ -44,11 +44,11 @@ Subcommands:
                        The slug is the first 8 characters of the id (ls).
   current              Print the active account (--json)
   info [<slug|id>]     Show one account (defaults to the active one) (--json)
-  data-boundary [status|on|off]
+  data-boundary [status|on|off] [--workspace <id>]
                        Show or change the EU data boundary of the active
-                       account (--json). On: every feature that would send
-                       its data outside the EU is refused. Changing it needs
-                       an owner or admin.
+                       workspace, or of --workspace (--json). On: every
+                       feature that would send its data outside the EU is
+                       refused. Changing it needs an owner or admin.
 
 Global options:
   --host <name>  Use the named host for this invocation.
@@ -59,6 +59,7 @@ Examples:
   kortix accounts ls
   kortix accounts use 1a2b3c4d
   kortix accounts data-boundary on
+  kortix accounts data-boundary status --workspace <workspace-id>
   kortix workspaces ls        # lists every workspace you belong to
 `;
 
@@ -92,8 +93,15 @@ export async function runAccounts(argv: string[]): Promise<number> {
     }
     case 'data-boundary': {
       const restCopy = [...rest];
+      let workspaceArg: string | undefined;
+      try {
+        workspaceArg = takeFlagValue(restCopy, ['--workspace', '--project', '--account']);
+        if (workspaceArg === '') throw new Error('--workspace requires a value');
+      } catch (err) {
+        return fail(err instanceof Error ? err.message : String(err));
+      }
       const json = takeFlagBool(restCopy, ['--json']);
-      return accountsDataBoundary(restCopy.find((a) => !a.startsWith('-')), json, hostArg);
+      return accountsDataBoundary(restCopy.find((a) => !a.startsWith('-')), json, hostArg, workspaceArg);
     }
     default:
       process.stderr.write(`${status.err(`unknown subcommand "${sub}"`)}\n\n${HELP}`);
@@ -290,12 +298,17 @@ const PART_STATE: Record<DataBoundaryPart['state'], string> = {
   open: `${C.yellow}outside EU${C.reset}`,
 };
 
-async function accountsDataBoundary(action: string | undefined, json: boolean, hostArg?: string): Promise<number> {
+async function accountsDataBoundary(
+  action: string | undefined,
+  json: boolean,
+  hostArg?: string,
+  workspaceArg?: string,
+): Promise<number> {
   if (action !== undefined && !['status', 'on', 'off'].includes(action)) {
     process.stderr.write(`${status.err(`unknown action "${action}": use status, on or off`)}\n`);
     return 2;
   }
-  const ctx = resolveAccountContext({ hostArg });
+  const ctx = resolveAccountContext({ workspaceArg, hostArg });
   if (!ctx) return 1;
   let result: DataBoundaryStatus;
   try {

@@ -51,6 +51,7 @@ export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
   'enterprise.contract.end.account_closed': 'Enterprise contract ended: account closed',
   'legal.subprocessor_notice.sent': 'Sent subprocessor change notice',
   'legal.terms_notice.sent': 'Sent terms of service change notice',
+  'legal.dpa.*': 'Updated DPA signing status',
   'legal.dpa.started': 'Started signing the DPA',
   'legal.dpa.signed': 'Signed the DPA',
   'legal.dpa.declined': 'Declined the DPA',

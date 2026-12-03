@@ -2364,7 +2364,7 @@
         "title": "Agents",
         "description": "Les autres agents à qui celui-ci peut confier du travail avec l’outil agent.",
         "all": "Chaque sous-agent de cet espace de travail, y compris ceux ajoutés plus tard.",
-        "empty": "Aucun autre agent dans ce projet pour l’instant."
+        "empty": "Aucun autre agent dans cet espace de travail pour l’instant."
       },
       "commands": {
         "title": "Commandes",
@@ -21630,7 +21630,8 @@
       "text7085530253b0": "Cet e-mail n’est pas vérifié : ce serveur confirme les inscriptions sans e-mail, donc l’adresse appartient à la première personne inscrite. Ne la nommez administrateur que si vous savez qui s’est inscrit.",
       "text56b85b1967c1": "Espace de travail · Mentions légales",
       "text0d26fd7a76f6": "dpa accord de traitement des données sous-traitant data processing addendum rgpd gdpr juridique contrat signer signature confidentialité",
-      "textb63ea0e1cfef": "Le DPA fixe les conditions dans lesquelles Kortix traite des données personnelles pour cet espace de travail. Le signer est facultatif."
+      "textb63ea0e1cfef": "Le DPA fixe les conditions dans lesquelles Kortix traite des données personnelles pour cet espace de travail. Le signer est facultatif.",
+      "text077a293d1263": "Espaces"
     },
     "publicShareConfirm": {
       "title": "Créer un lien public ?",

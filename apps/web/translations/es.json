@@ -2364,7 +2364,7 @@
         "title": "Agentes",
         "description": "Otros agentes a los que este puede pasar trabajo con la herramienta agent.",
         "all": "Todos los subagentes de este espacio de trabajo, incluidos los que se añadan después.",
-        "empty": "Aún no hay otro agente en este proyecto."
+        "empty": "Todavía no hay otro agente en este espacio de trabajo."
       },
       "commands": {
         "title": "Comandos",
@@ -21630,7 +21630,8 @@
       "text7085530253b0": "Este correo no está verificado: este servidor confirma los registros sin enviar correo, así que la dirección es de quien se registró primero. Hazlo administrador solo si sabes quién se registró.",
       "text56b85b1967c1": "Espacio de trabajo · Legal",
       "text0d26fd7a76f6": "dpa acuerdo de tratamiento de datos encargado del tratamiento data processing addendum rgpd gdpr legal contrato firmar firma privacidad",
-      "textb63ea0e1cfef": "El DPA fija las condiciones en las que Kortix trata datos personales para este espacio de trabajo. Firmarlo es opcional."
+      "textb63ea0e1cfef": "El DPA fija las condiciones en las que Kortix trata datos personales para este espacio de trabajo. Firmarlo es opcional.",
+      "text077a293d1263": "Espacios"
     },
     "publicShareConfirm": {
       "title": "¿Crear un enlace público?",

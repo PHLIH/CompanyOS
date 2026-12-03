@@ -1524,7 +1524,7 @@ Each person can see and sign out their own devices under **Settings** → **Secu
 
 ### EU data boundary
 
-The EU data boundary keeps a workspace's data inside the European Union. Owners and admins turn it on under **Workspace settings** → **Settings** → **Security** → **EU data boundary**. The CLI is `kortix accounts data-boundary on`.
+The EU data boundary keeps a workspace's data inside the European Union. Owners and admins turn it on under **Workspace settings** → **Settings** → **Security** → **EU data boundary**. The CLI is `kortix accounts data-boundary on`. Add `--workspace <id>` to act on a workspace other than the active one.
 
 While it is on, Kortix refuses every feature that would send the workspace's data outside the EU. A refused action says so and names the feature; nothing is changed or downgraded silently.
 
