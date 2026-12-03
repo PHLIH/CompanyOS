@@ -1412,6 +1412,10 @@
         "agent_vault": {
           "name": "Kortix Vault",
           "description": "Un gestor de contraseñas para agentes, como 1Password: cada agente tiene su propia bóveda de accesos, contraseñas, claves de doble factor, códigos de recuperación y notas seguras, cifrada en Kortix, y la usa para iniciar sesión en sitios."
+        },
+        "phone_channel": {
+          "name": "Canal telefónico",
+          "description": "Los agentes obtienen números de teléfono en Telnyx: envían SMS, hacen llamadas y hablan en directo, y las personas los contactan por SMS o llamada. En desarrollo."
         }
       },
       "channelsSwitch": {

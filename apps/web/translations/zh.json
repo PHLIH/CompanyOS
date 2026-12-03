@@ -1412,6 +1412,10 @@
         "agent_vault": {
           "name": "Kortix Vault",
           "description": "面向智能体的密码管理器，类似 1Password：每个智能体都有自己的保险库，存放登录信息、密码、双重验证密钥、恢复码和安全笔记，在 Kortix 中加密保存，并用它们登录网站。"
+        },
+        "phone_channel": {
+          "name": "电话渠道",
+          "description": "智能体在 Telnyx 上获得电话号码：可以发短信、打电话并实时通话，人们可以通过短信或电话联系它们。开发中。"
         }
       },
       "channelsSwitch": {
