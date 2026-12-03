@@ -16,7 +16,11 @@ test('GC uses the resolved upstream rather than the stale project URL', async ()
   const commit = git('--git-dir', remote, '-c', 'user.name=Synthetic', '-c', 'user.email=test@example.invalid', 'commit-tree', tree, '-m', 'seed');
   git('--git-dir', remote, 'update-ref', 'refs/heads/expired', commit);
   let resolutions = 0;
+  // Spread the real module: `mock.module` replaces it wholesale, and the import
+  // graph of ./branches reads its other exports.
+  const realGit = await import('../lib/git');
   mock.module('../lib/git', () => ({
+    ...realGit,
     resolveProjectGitAccessById: async () => {
       resolutions++;
       return { repoUrl: remote, token: 'synthetic', headers: {} };
