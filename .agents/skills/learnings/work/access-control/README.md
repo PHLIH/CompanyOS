@@ -1,0 +1,209 @@
+---
+title: One access model for people and agents (relationship-based, one decision function)
+status: spec + plan (2026-12-03), not started; Marko decided in-house, schema shaped like OpenFGA
+owner: unassigned; the agent half follows PR #13290 (branch kortix-surface), volumes with the volume-first work
+updated: 2026-12-03
+---
+
+# One access model for people and agents
+
+Marko, 2026-12-03: "authorisation shit like this is a solved problem, why do
+we have it all fucked up?" … "how for both humans & agents should we revamp
+access control in the cleanest way possible … resource based roles/access" …
+"git should basically never be touched, that's the highest level permission"
+… "unless they have the WORKSPACE level git grants".
+
+## 1. The problem
+
+Kortix answers "may X do Y on Z?" in about 35 places
+([`references/mapping.md`](references/mapping.md) lists each one, where it
+lives, and what replaces it). There is a central engine, `authorize()`
+(`apps/api/src/iam/authorize.ts`): roles, custom roles and object grants in
+`role_assignments`, which already names an object (agent, secret,
+connection, folder). Around it grew about 30 side mechanisms, one per
+feature:
+
+- **Roles name actions, not resources.** `project.agent.write` means every
+  agent or none. Each need for "this one, not that one" added its own
+  mechanism: resource grants, Drive folder grants, audience grants, the agent
+  lists in `kortix.yaml` (`kortix_permissions`, `connectors`, `secrets`,
+  `apps`), connector rules in three scopes, the agent boundary.
+- **No single decision point.** Handlers ask the engine with an action
+  (`loadProjectForUser` in 113 files, `assertProjectCapability` in 84,
+  `authorize` in 60) and then apply their own rules (sessions, channels,
+  Bots, Apps, artifacts, folders each have a decider). A new concept means
+  editing them all, or one more layer on top (the agent gate of PR #13290
+  is such a layer).
+- **Grants live in git.** Whoever can merge `kortix.yaml` can grant, so
+  merges need a non-escalation check and per-section checks, and git became a
+  second enforcement path that copies the API's logic.
+- **Agents hold roles as if they were people.** They are workloads acting for
+  someone. Nothing limits "Worker, started by a member" to what that member
+  may do (the confused-deputy problem).
+- **Ask is a separate rules layer**, not an answer every check can give.
+
+The result: four knobs decide whether one agent may edit another (role, the
+tool rule, the boundary, the workspace rules), and nobody can predict the
+outcome from the page.
+
+## 2. Should we change all of it?
+
+Yes, incrementally, behind a shadow comparison. Three reasons:
+
+1. **Every feature pays today.** Bots, phone, channels and the vault each
+   wrote their own access check. With one model a feature declares its
+   resource type and relations, and the checks exist.
+2. **One place to audit.** One function decides; every write path asks it;
+   an explain command says why.
+3. **One screen.** "Who has access to this" on a resource, "what can this
+   reach" on a person or an agent.
+
+Not changed: authentication and credential checks (Supabase sessions, SSO
+and MFA, key scopes, OAuth scopes, token binding, impersonation: they ask
+"is this credential valid here", not "may this subject touch this
+resource"), the operation catalog, the approval and held-call machinery,
+session trust as a concept, `kortix.yaml` as configuration.
+
+Not built from scratch: `authorize()` and `role_assignments` already are a
+small relationship store (subject, role, scope, optional object). The work
+is to make that the only decider: relations instead of action lists, every
+resource type in it, and the side mechanisms folded in.
+
+## 3. The model
+
+Industry names: ReBAC (relationship-based access, Google Zanzibar; open
+source OpenFGA, SpiceDB) for who may touch what; a small policy layer (as in
+AWS IAM or Cedar) for conditions; delegation (AWS session policies, OAuth
+token exchange) for agents; approval as a third answer (just-in-time access).
+Full schema and examples: [`references/model.md`](references/model.md).
+
+### 3.1 One sentence
+
+**Who** (person, group, agent) has **which relation** (owner, editor, user)
+on **which resource** (a specific one, or all of a kind in the workspace);
+relations imply permissions (`can_use`, `can_edit`, `can_manage`).
+
+### 3.2 Parts
+
+| Part | What it is | Where it lives |
+|---|---|---|
+| Model | types, relations, permissions; shaped like OpenFGA's DSL | code (`packages/access`), versioned with the product |
+| Tuples | `agent:sales#editor@agent:worker` | `role_assignments`, evolved: subject, relation (today a role), object; agents as subjects through their service account |
+| Policies | about 10 deny/ask rules with conditions | code (platform rules) + `kortix.yaml` `policies` (workspace rules) |
+| Exceptions | per-operation Allow / Ask / Block for one agent | the agent's rule set (today's 706-tool editor, under Advanced) |
+| Decision function | `authorize(subject, action, resource, context) → allow \| deny \| ask` | `apps/api/src/access/` |
+| Enforcement points | API gate, `kortix` connector, MCP, git merge, git push, sandbox mounts, Drive | each calls `authorize`, nothing else |
+
+### 3.3 Roles become presets
+
+A role is a saved set of tuples, not something the code checks. "Admin"
+writes `workspace:w#admin@user:u`; "Member" writes `workspace:w#member@user:u`.
+Custom roles stay as named presets. Agents get presets too ("Worker",
+"Coordinator"), editable row by row.
+
+### 3.4 Delegation
+
+- A session in which a person runs an agent acts as **agent ∩ person**.
+  When the agent may and the person may not, the answer is **ask**, routed to
+  someone who manages the resource. A member cannot make an agent do what the
+  member may not do.
+- A scheduled run acts as **agent ∩ the trigger's owner**.
+- A key acts as its subject ∩ the key's scope; a key that acts as an agent
+  acts as **agent ∩ the key's creator**.
+
+### 3.5 Ask
+
+A third answer of `authorize`, from a policy or from delegation. The
+approval goes to subjects with `can_manage` on the resource, not to any
+admin. It reuses the held-call machinery of PR #13290: the call runs once
+after approval.
+
+### 3.6 Git
+
+- **A push to the default branch needs `workspace#git_admin`.** Admins have
+  it; anyone else, person or agent, only by an explicit grant. Granting it is
+  a grant change, so for an agent it always asks.
+- **Everyone else pushes a branch and opens a change request.** The merge
+  maps every changed path to its resource and calls `authorize(can_edit)`
+  (`can_manage` for an access change): an agent block or prompt file → that
+  agent, `skills/<s>/` → that skill, a trigger → the trigger and its agent,
+  `policies` and anything unmapped → the workspace. This is CODEOWNERS,
+  computed from the same tuples. A refused merge stays open for someone who
+  may merge it.
+- **After volume-first**, a path is a resource: folder tuples are the path
+  access list for mounts and every file write.
+
+## 4. Can access live in YAML?
+
+Partly, and the split follows what each part is.
+
+| Data | Store | Why |
+|---|---|---|
+| Model | code | the product defines it, not the workspace |
+| What an agent may reach | the agent's config: `agents.<name>.access` in `kortix.yaml` (later `config/agents/<name>/access.yaml`) | it is part of what the agent is, like `permissions:` in a GitHub Actions workflow or a Kubernetes RBAC manifest; versioned and reviewed with the agent |
+| Workspace policies | `kortix.yaml` `policies` (exists) | configuration of the workspace |
+| What people and groups may reach | database only (API, UI, CLI, SSO, SCIM) | identity, not configuration: SCIM writes without commits, and the org chart does not belong in a repository |
+| Compiled tuples | `role_assignments` (evolved) | the decision function reads one table |
+
+The rule that makes YAML safe: **applying a file is an authorized
+operation, never a bypass.** A merge or volume write that changes `access`
+compiles to a tuple diff, and the writer needs `can_manage` on every resource
+a new tuple names. That generalizes today's non-escalation check. An agent
+cannot grant itself what it does not manage.
+
+## 5. What this means for PR #13290
+
+Kept: the operation catalog (it gains `x-kortix-resource`: which resource
+each operation acts on), the gate (it becomes the API enforcement point), ask
+with held calls, untrusted sessions, the `KORTIX_AGENT_RULES` switch for the
+rollout. Replaced: Role on agents, the per-tool editor as the main screen, the
+`@self` / `@agents` keys (they become `agent#self` and `agent#editor` tuples).
+Recommendation: merge #13290 as the enforcement foundation (it closes the
+cross-agent write gap now), with the agent page as it is; the "can access"
+screen replaces it in phase A3.
+
+## 6. Plan
+
+Detail, acceptance and rollback per phase:
+[`references/migration.md`](references/migration.md).
+
+| Phase | What | Done when |
+|---|---|---|
+| A0 | this spec; decisions D1–D6 | Marko answered |
+| A1 | `packages/access` model; `role_assignments` evolved into tuples; `authorize` and `explain` on it; compile today's data into tuples; `x-kortix-resource` on every operation | every operation names its resource (catalog check); tuples rebuild idempotently |
+| A2 | shadow: every request computes the new decision next to the old one; diffs logged and counted; `kortix access explain` | the diff rate on prod is 0, or every remaining diff is classified as intended |
+| A3 | agents on the new decision; delegation; the "can access" screen on the agent page; Role and the boundary keys removed for agents | flows for self, other agent, delegation, ask; agent page screenshot review |
+| A4 | git merge and push through `authorize`; `git_admin` | a CR per resource kind refused or merged as the tuples say |
+| A5 | people, one resource type at a time; handler checks deleted as each type flips; roles become presets; share dialogs on resources | `assertProjectCapability` call sites at 0 |
+| A6 | delete roles' action lists, list compatibility, connector rule scopes, the switch, unused IAM modules | nothing reads them |
+| A7 | volume-first: folder tuples are the path access list (volume-first owner) | mounts and file writes call `authorize` |
+
+## 7. Decisions
+
+Taken: [`decisions.md`](decisions.md). Open, with the recommendation:
+
+- **D1 Delegation.** Agent ∩ person for interactive sessions, agent ∩
+  trigger owner for scheduled runs; where only the person lacks the right,
+  ask. [yes]
+- **D2 Member defaults.** A member may use every agent, skill and connector
+  account shared with the workspace, create agents, skills and triggers, and
+  edit what they created. [yes]
+- **D3 Agent access in `kortix.yaml`** (`agents.<name>.access`), applied with
+  the `can_manage` check; people's access in the database only. [yes]
+- **D4 Per-operation exceptions** stay, under Advanced, for one agent. [yes;
+  expect most to go]
+- **D5 #13290** merges as the foundation before A1. [yes]
+- **D6 Order:** agents first (A3), git (A4), then people (A5). [yes]
+
+## 8. Risks
+
+- **Latency.** `authorize` runs on every request: one indexed query per
+  relation hop, memoized per request, hop depth bounded (5); measured in A2
+  before any flip.
+- **Lockout.** The account owner keeps a hard-coded bypass (it exists today);
+  a tuple change never removes the last manager of a resource.
+- **Wrong decisions during migration.** Nothing flips without A2's diff
+  evidence for that resource type; the switch reverts agents in one redeploy.
+- **Self-host.** Postgres only; no new service.
+- **Scale.** Tuples grow with resources × grants per workspace, thousands,
+  not millions; `role_assignments` already holds them with its indexes.
