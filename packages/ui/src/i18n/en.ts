@@ -912,6 +912,10 @@ const catalog = {
         "agent_vault": {
           "name": "Kortix Vault",
           "description": "A password manager for agents, like 1Password: each agent keeps its own vault of logins, passwords, two-factor keys, recovery codes and secure notes, encrypted in Kortix, and signs in to sites with them."
+        },
+        "phone_channel": {
+          "name": "Phone channel",
+          "description": "Agents get phone numbers on Telnyx: they send texts, make calls and talk live, and people reach them by text or call. Work in progress."
         }
       },
       "channelsSwitch": {
