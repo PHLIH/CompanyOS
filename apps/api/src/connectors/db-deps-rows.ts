@@ -1,5 +1,6 @@
 /** Connector row reads shared by the DB-backed deps: auth/headers/base URL of a row, its connected state, the active connection, and the policy loaders. */
 import type { AgentConnectorAccessEntry } from '@kortix/db';
+import { hasPhoneNumbers, loadPhoneNumberAccountForNumber } from '../channels/phone/numbers';
 import {
   connectorActions,
   connectorConnections,
@@ -128,6 +129,7 @@ async function channelInstalled(
   if (platform === 'telegram') return (await loadTelegramInstall(projectId).catch(() => null)) != null;
   if (platform === 'discord') return (await loadDiscordInstall(projectId).catch(() => null)) != null;
   if (platform === 'email') return hasEmailInboxes(projectId).catch(() => false);
+  if (platform === 'phone') return hasPhoneNumbers(projectId).catch(() => false);
   return false;
 }
 
@@ -162,6 +164,11 @@ export async function connectorConnected(
         row.projectId,
         connection.metadata.inbox_id,
       ).catch(() => null);
+      return account?.connectionId === connection.connectionId;
+    }
+    if (channelPlatform(row.config) === 'phone' && typeof connection?.metadata.phone_number === 'string') {
+      // A phone account is connected while it is its number's active account.
+      const account = await loadPhoneNumberAccountForNumber(row.projectId, connection.metadata.phone_number).catch(() => null);
       return account?.connectionId === connection.connectionId;
     }
     return true;

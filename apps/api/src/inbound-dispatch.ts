@@ -1,4 +1,5 @@
 import { asLegacyWorkspaceRoute } from '@kortix/shared/workspace-routes';
+import { upgradePhoneMediaWs } from './channels/phone/media';
 import { config } from './config';
 import { getRequestUrl } from './lib/request-url';
 import { runInboundAudit } from './shared/audit-edge';
@@ -105,6 +106,11 @@ export async function dispatchInbound(
   // is never in the URL, and there is no Origin check: the token is the gate.
   if (isWsUpgrade && url.pathname === '/v1/chrome/ws') {
     return upgradeChromeWs(req, server);
+  }
+
+  // Telnyx's live call audio: the token names the call (channels/phone/media.ts).
+  if (isWsUpgrade && url.pathname === '/v1/phone/media') {
+    return upgradePhoneMediaWs(req, url, server);
   }
 
   // ── Preview WebSocket proxy ─────────────────────────────────────────

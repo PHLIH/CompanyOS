@@ -197,10 +197,13 @@ export function AgentRail({
   groups,
   active,
   dirty,
+  desktop = true,
 }: {
   groups: AgentRailGroup[];
   active: AgentRailKey;
   dirty?: readonly AgentRailKey[];
+  /** False: on desktop the workspace sidebar lists these rows (the agent rail, `agent_rail`), so only the narrow pills render. */
+  desktop?: boolean;
 }) {
   const t = useI18nTranslations('agentEditor.tabs');
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
@@ -261,6 +264,7 @@ export function AgentRail({
           </div>
         </FadedScrollArea>
       </nav>
+      {desktop ? (
       <aside
         className="hidden min-h-0 shrink-0 flex-col border-r md:flex"
         style={{ width: SETTINGS_SIDEBAR_WIDTH_PX }}
@@ -277,6 +281,7 @@ export function AgentRail({
           ))}
         </nav>
       </aside>
+      ) : null}
     </>
   );
 }

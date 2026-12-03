@@ -1,6 +1,6 @@
 'use client';
 
-import { EnvelopeSimpleIcon, MonitorIcon, PlugIcon, VaultIcon } from '@phosphor-icons/react';
+import { EnvelopeSimpleIcon, MonitorIcon, PhoneIcon, PlugIcon, VaultIcon } from '@phosphor-icons/react';
 import { useState, type ComponentType } from 'react';
 
 import { Discord } from '../icons/discord';
@@ -49,6 +49,7 @@ export const NATIVE_MARK: Record<NativeConnectorApp, { Mark: ComponentType<{ cla
   telegram: { Mark: Telegram, brand: true },
   discord: { Mark: Discord, brand: true },
   email: { Mark: EnvelopeSimpleIcon, brand: false },
+  phone: { Mark: PhoneIcon, brand: false },
   computer: { Mark: MonitorIcon, brand: false },
   vault: { Mark: VaultIcon, brand: false },
 };

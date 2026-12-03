@@ -62,7 +62,7 @@ mock.module('@kortix/ui/internal/hooks/projects/use-new-project-session', () => 
 let channelsOn = false;
 // The `sidebar_rail` flag: the desktop icon rail.
 let railOn = false;
-// The `agent_rail` flag: the rail of places (project, My Kortix, primary agents).
+// The `agent_rail` flag: the rail of My Kortix, the primary agents, the shared pages and Customize.
 let agentRailOn = false;
 // Every other flag: a project that turned on every other experiment.
 let otherFlagsOn = false;
@@ -107,6 +107,7 @@ mock.module('@kortix/ui/internal/hooks/projects/new-session-guard', () => ({
 }));
 mock.module('@kortix/ui/internal/stores/billing-account-context', () => ({
   useBillingAccountId: () => 'synthetic-account',
+  useBillingAccountResolved: () => true,
 }));
 mock.module('@kortix/ui/workspace/sidebar/project-session-list', () => ({
   ProjectSessionList: ({ secondary }: { secondary?: boolean }) =>
@@ -464,7 +465,7 @@ test('with chat on, Review is one row: first in the Spaces list, not again in th
   expect(links[0]!.textContent).toBe('spaces.review3');
 });
 
-test('agent_rail on, desktop: the rail lists the project, My Kortix and the primary agents; each opens its own panel', async () => {
+test('agent_rail on, desktop: the rail lists My Kortix, the primary agents and the shared pages; an agent shows its settings', async () => {
   agentRailOn = true;
   const agent = (name: string, extra: Record<string, unknown> = {}) => ({ name, path: `agents/${name}.md`, description: null, mode: null, ...extra });
   await mountSidebar(1280, (client) => {
@@ -474,24 +475,23 @@ test('agent_rail on, desktop: the rail lists the project, My Kortix and the prim
         agents: [agent('mykortix', { primary: true, platform: true }), agent('support', { primary: true }), agent('helper', { mode: 'subagent' })],
       },
     });
-    client.setQueryData(qk.project.summary('synthetic-project'), { project_id: 'synthetic-project', name: 'Acme' });
   });
   const rail = document.querySelector('nav[aria-label="navigation"]');
   const labels = [...(rail?.querySelectorAll('button') ?? [])].map((b) => b.getAttribute('aria-label'));
-  // The project tile, My Kortix, then the primary agents. A non-primary agent is not on the rail.
-  expect(labels.slice(0, 3)).toEqual(['projectHint', 'My Kortix', 'Support']);
+  // My Kortix, then the primary agents. A non-primary agent is not on the rail.
+  expect(labels.slice(0, 2)).toEqual(['My Kortix', 'Support']);
   expect(labels).not.toContain('Helper');
-  // My Kortix is the first place: New session and its sessions, no Customize (it has no page).
+  // The shared pages are rail links of their own, whatever the panel shows.
+  expect(linkedHrefs(rail)).toContain('/workspaces/synthetic-project/sessions');
+  // My Kortix is the first place: New session and its sessions, no settings (it has no page).
   const panel = () => document.querySelector('[data-slot="sidebar-inner"]');
   expect(linkedHrefs(panel())).toContain('/workspaces/synthetic-project?new=1');
-  expect([...(panel()?.querySelectorAll('button[aria-expanded]') ?? [])].some((b) => b.textContent?.includes('customize'))).toBe(false);
-  // Support: its Customize fold lists its own pages.
+  expect(linkedHrefs(panel())).not.toContain('/workspaces/synthetic-project/admin/agents/support?tab=triggers');
+  // Support: its settings are rows of their own; the rest unfold under More.
   await act(async () => rail?.querySelector<HTMLButtonElement>('button[aria-label="Support"]')?.click());
-  const fold = [...(panel()?.querySelectorAll<HTMLButtonElement>('button[aria-expanded]') ?? [])].find((b) => b.textContent?.includes('customize'));
-  expect(fold).toBeDefined();
-  await act(async () => fold?.click());
   expect(linkedHrefs(panel())).toContain('/workspaces/synthetic-project/admin/agents/support?tab=triggers');
-  // The project: the shared pages.
-  await act(async () => rail?.querySelector<HTMLButtonElement>('button[aria-label="projectHint"]')?.click());
-  expect(linkedHrefs(panel())).toContain('/workspaces/synthetic-project/sessions');
+  expect(linkedHrefs(panel())).not.toContain('/workspaces/synthetic-project/admin/agents/support?tab=basics');
+  const more = [...(panel()?.querySelectorAll<HTMLButtonElement>('button[aria-expanded]') ?? [])].find((b) => b.textContent?.includes('more'));
+  await act(async () => more?.click());
+  expect(linkedHrefs(panel())).toContain('/workspaces/synthetic-project/admin/agents/support?tab=basics');
 });

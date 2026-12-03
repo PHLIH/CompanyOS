@@ -1,4 +1,5 @@
 import { customMcpIconForSync } from './connector-icons-live';
+import { hasPhoneNumbers } from '../channels/phone/numbers';
 import { createHash } from 'node:crypto';
 import { kortixAgentMcpUrl, kortixAgentServiceForUrl, TOOLBOX_CONNECTOR_SLUG } from './kortix-agent/host';
 import { kortixAgentTools, toolListing } from './kortix-agent/catalog';
@@ -452,6 +453,12 @@ export async function reconcileChannelConnectors(
       await ensureChannelConnectorDeclared(projectId, 'email');
     } else {
       await removeChannelConnectorDeclared(projectId, 'email');
+    }
+    // One `kortix_phone` connector while the project holds a number, the same way.
+    if (await hasPhoneNumbers(projectId).catch(() => false)) {
+      await ensureChannelConnectorDeclared(projectId, 'phone');
+    } else {
+      await removeChannelConnectorDeclared(projectId, 'phone');
     }
     await syncProjectConnectors(projectId, row.accountId);
   } catch (e) {
@@ -1145,13 +1152,14 @@ async function upsertConnector(
 
   // After commit: the connection row references the connector, and
   // `ensureDefaultConnection` writes through its own connection. A computer
-  // account is always one paired machine, and an email account one inbox, so
+  // account is always one paired machine, an email account one inbox and a
+  // phone account one number, so
   // neither connector gets an empty project default.
   if (
     connectorId &&
     spec.authorizationStrategy === 'project' &&
     spec.provider !== 'computer' &&
-    !(spec.provider === 'channel' && spec.platform === 'email') &&
+    !(spec.provider === 'channel' && (spec.platform === 'email' || spec.platform === 'phone')) &&
     !skipsEmptyProjectAccount(spec)
   ) {
     const connectionId = await ensureDefaultConnection({ projectId, connectorId });

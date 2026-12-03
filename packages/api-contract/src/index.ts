@@ -67,6 +67,7 @@ export const FeatureFlagMapSchema = z.object({
   shared_drives: z.boolean(),
   goals: z.boolean(),
   email_channel: z.boolean(),
+  phone_channel: z.boolean(),
   session_groups: z.boolean(),
   agent_teams: z.boolean(),
   voice_call: z.boolean(),

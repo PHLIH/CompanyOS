@@ -324,6 +324,7 @@ describe('useFeatureFlags', () => {
     'shared_drives',
     'goals',
     'email_channel',
+    'phone_channel',
     'session_groups',
     'agent_teams',
     'voice_call',

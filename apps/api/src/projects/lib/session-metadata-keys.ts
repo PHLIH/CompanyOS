@@ -91,12 +91,13 @@ export const SERVER_MANAGED_SESSION_METADATA_KEYS = [
   // it. No client may forge it.
   'legacy_migration',
   // Channel origin. Reply targets and the channel runtime env
-  // (`session-channel-env.ts`, the Slack/Teams/email/Telegram/Discord relays).
+  // (`session-channel-env.ts`, the Slack/Teams/email/Telegram/Discord/phone relays).
   'slack',
   'teams',
   'email',
   'telegram',
   'discord',
+  'phone',
   // Activity-ordered session list (`session-list.ts` `orderByActivity`). The
   // server stamps conversation activity; a client value would let it fake a
   // sidebar position.

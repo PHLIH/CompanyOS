@@ -88,6 +88,7 @@ export const SLACK_RESERVED_SLUG = channelConnectorSlug('slack');
 export const RESERVED_CONNECTOR_SLUGS = new Set<string>([
   'slack',
   'email',
+  'phone',
   ...Object.keys(RESERVED_SLUG_PROVIDERS),
 ]);
 

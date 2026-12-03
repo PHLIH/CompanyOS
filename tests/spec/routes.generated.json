@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1896,
-  "aliases": 743,
+  "count": 1907,
+  "aliases": 748,
   "routes": [
     {
       "method": "GET",
@@ -3269,6 +3269,31 @@
       "aliasOf": "/v1/workspaces/:workspaceId/channels/health"
     },
     {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/channels/phone/available",
+      "aliasOf": "/v1/workspaces/:workspaceId/channels/phone/available"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/channels/phone/numbers",
+      "aliasOf": "/v1/workspaces/:workspaceId/channels/phone/numbers"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/channels/phone/numbers",
+      "aliasOf": "/v1/workspaces/:workspaceId/channels/phone/numbers"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/projects/:workspaceId/channels/phone/numbers/:connectionId",
+      "aliasOf": "/v1/workspaces/:workspaceId/channels/phone/numbers/:connectionId"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/projects/:workspaceId/channels/phone/numbers/:connectionId",
+      "aliasOf": "/v1/workspaces/:workspaceId/channels/phone/numbers/:connectionId"
+    },
+    {
       "method": "POST",
       "path": "/v1/projects/:workspaceId/channels/slack/bind-thread",
       "aliasOf": "/v1/workspaces/:workspaceId/channels/slack/bind-thread"
@@ -5575,6 +5600,10 @@
     },
     {
       "method": "POST",
+      "path": "/v1/webhooks/phone/telnyx"
+    },
+    {
+      "method": "POST",
       "path": "/v1/webhooks/projects/:workspaceId/:slug",
       "aliasOf": "/v1/webhooks/workspaces/:workspaceId/:slug"
     },
@@ -6349,6 +6378,26 @@
     {
       "method": "GET",
       "path": "/v1/workspaces/:workspaceId/channels/health"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/channels/phone/available"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/channels/phone/numbers"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/channels/phone/numbers"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/workspaces/:workspaceId/channels/phone/numbers/:connectionId"
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/workspaces/:workspaceId/channels/phone/numbers/:connectionId"
     },
     {
       "method": "POST",

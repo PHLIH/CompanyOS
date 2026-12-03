@@ -783,6 +783,8 @@ function EditableAgentPage({
   useSaveShortcut(dirty, saveNow);
 
   const canManageMembers = useCanManageMembers(projectId);
+  // The agent rail (`agent_rail`): the workspace sidebar lists this page's rows on desktop.
+  const agentRailOn = useFeatureFlag(projectId, 'agent_rail').enabled;
   const railGroups = useRailGroups(
     pathname,
     views,
@@ -980,7 +982,7 @@ function EditableAgentPage({
             />
           }
         />
-        <RailLayout rail={<AgentRail groups={railGroups} active={railKeyOf(location)} dirty={dirtyItems} />}>
+        <RailLayout rail={<AgentRail groups={railGroups} active={railKeyOf(location)} dirty={dirtyItems} desktop={!agentRailOn} />}>
           {body}
         </RailLayout>
         <SaveBar
@@ -1061,6 +1063,7 @@ function ReadOnlyAgentPage({
   const facts = useOverviewFacts(projectId, agent.name, config, block);
   const spacesOn = useSpacesEnabled(projectId);
   const canManageMembers = useCanManageMembers(projectId);
+  const agentRailOn = useFeatureFlag(projectId, 'agent_rail').enabled;
   const railGroups = useRailGroups(pathname, READ_ONLY_VIEWS, facts, canManageMembers ? () => share.setOpen(true) : undefined);
   const name = agentDisplayName(agent.name, agent.title);
   // A reader has a page for Kortix permissions and Model only. Every other
@@ -1165,7 +1168,7 @@ function ReadOnlyAgentPage({
           />
         }
       />
-      <RailLayout rail={<AgentRail groups={railGroups} active={railKeyOf(location)} />}>
+      <RailLayout rail={<AgentRail groups={railGroups} active={railKeyOf(location)} desktop={!agentRailOn} />}>
         {body}
       </RailLayout>
     </div>

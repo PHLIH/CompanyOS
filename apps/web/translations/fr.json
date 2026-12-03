@@ -1407,7 +1407,7 @@
         },
         "agent_rail": {
           "name": "Barre des agents",
-          "description": "Sur ordinateur, la barre liste l’espace de travail et ses agents principaux (My Kortix en premier). Un agent ouvre sa propre barre latérale : Nouvelle session, une section Personnaliser avec ses pages, et ses sessions. L’espace de travail ouvre les pages partagées (Révision, Toutes les sessions, Drive, Apps, Objectifs) et chaque page de Personnaliser."
+          "description": "Sur ordinateur, la barre liste My Kortix et les agents principaux, les pages partagées (Révision, Toutes les sessions, Drive, Apps, Objectifs) et Personnaliser. Un agent ouvre sa propre barre latérale : Nouvelle session, ses réglages (Instructions, Déclencheurs, Connecteurs, Compétences, Fichiers, Apps, Plus) et ses sessions."
         },
         "agent_vault": {
           "name": "Kortix Vault",
@@ -1848,6 +1848,7 @@
         "discord": "Discord",
         "teams": "Teams",
         "email": "Courriel",
+        "phone": "Téléphone",
         "scheduled": "Programmée",
         "webhook": "Webhook",
         "event": "Événement de connecteur",
@@ -2012,11 +2013,8 @@
       "newAgentPrompt": "Je veux un nouvel agent. Demande-moi ce dont il doit s’occuper et comment nous saurons qu’il a terminé. Propose-le ensuite et, quand je dis oui, ajoute-le à kortix.yaml comme agent avec toutes les apps de l’espace de travail (connectors: all). Mets primary: true pour qu’il apparaisse dans la barre latérale."
     },
     "agentRail": {
-      "navigation": "Espace de travail et agents",
-      "project": "Espace de travail",
-      "projectHint": "{name} : pages partagées et Personnaliser",
+      "navigation": "Agents et pages partagées",
       "reviewCount": "Révision, {count} en attente",
-      "shared": "Partagé",
       "allSessions": "Toutes les sessions",
       "agentRows": {
         "instructions": "Instructions",
@@ -2026,9 +2024,7 @@
         "files": "Fichiers",
         "apps": "Apps",
         "subagents": "Sous-agents",
-        "people": "Personnes",
-        "runtime": "Modèle et sandbox",
-        "advanced": "Avancé"
+        "people": "Personnes"
       }
     }
   },
@@ -3352,6 +3348,22 @@
       "repo": "Vos agents, skills et votre mémoire dans un dépôt qui vous appartient.",
       "approve": "Les agents font le travail. Vous validez ce qui est publié.",
       "worksWith": "Compatible avec les outils que votre équipe utilise déjà"
+    },
+    "emailLink": {
+      "title": {
+        "signIn": "Se connecter à Kortix",
+        "signup": "Confirmez votre e-mail",
+        "recovery": "Réinitialisez votre mot de passe",
+        "invite": "Acceptez votre invitation",
+        "emailChange": "Confirmez votre nouvel e-mail"
+      },
+      "description": "Continuez pour terminer. Cette étape empêche les scanners de sécurité des e-mails d’utiliser votre lien avant vous.",
+      "continue": "Continuer",
+      "continuing": "Poursuite…",
+      "invalid": {
+        "title": "Ce lien est incomplet",
+        "description": "Demandez un nouvel e-mail depuis la page de connexion."
+      }
     }
   },
   "onboarding": {
@@ -21690,6 +21702,7 @@
       "text090d928adff1": "Rechercher des déclencheurs d'événements",
       "text35576b2f227e": "Aucun déclencheur d'événement pour l'instant",
       "text3eca5ea78f9c": "Créez-en un pour lancer un agent quand un événement est enregistré dans cet espace de travail.",
+      "textPhoneChannel": "Téléphone",
       "text1fcd222d44e6": "Personnes et agents ayant accès à cet espace de travail."
     },
     "publicShareConfirm": {
@@ -22878,6 +22891,13 @@
     "vaultNamePlaceholder": "Wi-Fi du bureau",
     "vaultKeepPassword": "Laisser vide pour garder le mot de passe enregistré",
     "vaultKeepNote": "Laisser vide pour garder la note enregistrée",
+    "phoneHeroTitle": "Donnez un numéro de téléphone à l'agent",
+    "phoneHeroLede": "Les gens écrivent et appellent le numéro. L'agent répond, écrit, appelle, compose des touches et transfère des appels.",
+    "phoneGateName": "Téléphone",
+    "phoneGateDescription": "Donnez un numéro de téléphone à l'agent : les SMS et les appels lui parviennent, et il écrit et rappelle.",
+    "mockPhoneContact": "Maya",
+    "mockPhoneAsk": "Peux-tu déplacer mon rendez-vous de 15 h à vendredi ?",
+    "mockPhoneReply": "C'est fait. Vendredi 15 h est réservé et la nouvelle invitation est dans ta boîte.",
     "turnOn": "Activer",
     "turnOnNamed": "Activer {name} pour {agent}",
     "onForAgent": "Actif",
@@ -25935,6 +25955,64 @@
     "removeDeletes": "Supprime le compte et la boîte {address} dans Resend. Les e-mails envoyés à cette adresse seront ensuite rejetés.",
     "removeKeeps": "Retire le compte de Kortix. {address} reste dans votre compte Resend.",
     "removed": "Boîte supprimée"
+  },
+  "phoneNumbers": {
+    "defaultLabel": "Téléphone",
+    "addTitle": "Ajouter un numéro de téléphone",
+    "addDescription": "Nommez le compte et choisissez qui peut l'utiliser, puis choisissez le numéro.",
+    "labelHint": "Le nom que les personnes et les agents voient pour ce numéro.",
+    "nameFirst": "Nommez d'abord le compte.",
+    "sourceManaged": "Acheter un numéro via Kortix",
+    "sourceManagedHint": "Kortix l'achète sur son compte opérateur. Les crédits de l'espace de travail paient la mise en service, la location tous les 30 jours, ses SMS et ses appels.",
+    "sourceOwn": "Utiliser votre propre compte Telnyx",
+    "sourceOwnHint": "Kortix achemine ici un numéro de votre compte Telnyx, ou en achète un. Telnyx vous facture directement.",
+    "apiKeyLabel": "Clé API Telnyx",
+    "ownNumberLabel": "Un numéro de votre compte Telnyx",
+    "ownNumberHint": "Laissez vide pour acheter un nouveau numéro dans votre compte Telnyx.",
+    "country": "Pays",
+    "typeLabel": "Type",
+    "typeLocal": "Local",
+    "typeTollFree": "Gratuit",
+    "areaCode": "Indicatif régional",
+    "search": "Rechercher",
+    "noMatches": "Aucun numéro ne correspond. Essayez un autre indicatif.",
+    "pickNumber": "Choisir un numéro",
+    "addNumber": "Ajouter le numéro",
+    "added": "{number} est prêt.",
+    "homeManaged": "Kortix",
+    "homeOwn": "Votre compte Telnyx",
+    "settingsMenu": "Réglages du numéro",
+    "settingsTitle": "Réglages de {number}",
+    "settingsDescription": "Ce que fait un appel au numéro, qui joint l'agent et qui l'agent peut contacter en premier.",
+    "callsLabel": "Appels vers ce numéro",
+    "callsAgent": "L'agent répond",
+    "callsStream": "Diffuser vers le serveur de l'agent",
+    "callsForward": "Renvoyer vers un autre numéro",
+    "callsVoicemail": "Messagerie vocale",
+    "callsReject": "Refuser l'appel",
+    "forwardTo": "Renvoyer vers",
+    "streamPort": "Port du serveur",
+    "streamPortHelp": "L'audio de l'appel est envoyé à un serveur WebSocket que votre agent exécute dans sa session sur ce port (PCM16, 16 kHz).",
+    "greeting": "Annonce de la messagerie",
+    "greetingPlaceholder": "Bonjour, vous êtes bien chez nous. Laissez un message après le bip.",
+    "outboundLabel": "Premier contact",
+    "outboundReplies": "Réponses seulement : l'agent écrit et appelle seulement les personnes qui ont contacté ce numéro en premier",
+    "outboundAny": "Tout numéro : l'agent peut écrire et appeler n'importe qui en premier",
+    "restrictedLabel": "Seuls ces numéros joignent l'agent",
+    "restrictedHint": "Un numéro par ligne, comme +14155550123.",
+    "saved": "Enregistré.",
+    "invalidNumber": "{value} n'est pas un numéro de téléphone. Utilisez le format +14155550123.",
+    "invalidPort": "{value} n'est pas un port entre 1024 et 65535.",
+    "removeReleases": "{number} retourne à l'opérateur et ne peut pas être récupéré.",
+    "removeKeeps": "{number} reste dans votre compte Telnyx. Kortix cesse de l'acheminer.",
+    "removed": "Le numéro est retiré.",
+    "heroCount": "{count, plural, one {# numéro de téléphone} other {# numéros de téléphone}}",
+    "heroManage": "Gérer les numéros",
+    "heroAdd": "Ajouter un numéro de téléphone",
+    "heroAddAnother": "Ajouter un autre numéro",
+    "heroStatus": "Actif",
+    "cancel": "Annuler",
+    "save": "Enregistrer"
   },
   "connectorPolicySets": {
     "rulesFor": "Règles pour",
