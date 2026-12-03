@@ -1195,7 +1195,7 @@ const catalog = {
       "more": "More",
       "pinTab": "Show tab",
       "unpinTab": "Hide tab",
-      "appsEmpty": "No apps yet",
+      "appsEmpty": "No artifacts yet",
       "goalsEmpty": "No goals yet",
       "searchGoals": "Search goals",
       "noMatches": "No matches",
@@ -1452,7 +1452,7 @@ const catalog = {
     },
     "drive": "Drive",
     "repo": "Repo",
-    "searchApps": "Search apps",
+    "searchApps": "Search artifacts",
     "appsNoMatches": "No matches",
     "spaces": {
       "channels": "Channels",
@@ -9069,7 +9069,7 @@ const catalog = {
     "folderActions": "Actions for {name}",
     "deleteFolder": "Delete folder",
     "deleteFolderTitle": "Delete “{name}”?",
-    "deleteFolderHint": "Its subfolders and artifacts move up one level. Their files and links stay available.",
+    "deleteFolderHint": "Its subfolders, artifacts and Apps move up one level. Their files and links stay available.",
     "folderDeleted": "Folder deleted",
     "folderDeleteFailed": "Could not delete the folder. Try again.",
     "folderNavigation": "Artifact folders",
@@ -9115,6 +9115,7 @@ const catalog = {
       "public": "Anyone with the link, without signing in."
     },
     "actions": "Actions",
+    "actionsFor": "Actions for {name}",
     "openNewTab": "Open in new tab",
     "pin": "Pin",
     "unpin": "Unpin",
@@ -11617,6 +11618,7 @@ const catalog = {
     "search": "Search Apps",
     "noMatch": "No App matches",
     "create": "Create app",
+    "createMenu": "Create",
     "viewLabel": "View",
     "viewGrid": "Grid",
     "viewList": "List",
@@ -11639,9 +11641,37 @@ const catalog = {
       "sheet": "Sheet",
       "doc": "Doc",
       "pdf": "PDF",
-      "page": "Page"
+      "page": "Page",
+      "folder": "Folder"
     },
-    "columnKind": "Kind"
+    "empty": {
+      "doc": {
+        "title": "No docs yet",
+        "description": "Docs and PDFs you make show up here."
+      },
+      "slides": {
+        "title": "No slides yet",
+        "description": "Decks you make show up here."
+      },
+      "sheet": {
+        "title": "No sheets yet",
+        "description": "Sheets you make show up here."
+      },
+      "page": {
+        "title": "No pages yet",
+        "description": "Web pages agents publish show up here."
+      },
+      "app": {
+        "title": "No Apps yet",
+        "description": "Apps agents deploy show up here."
+      }
+    },
+    "columnKind": "Kind",
+    "filterBy": "Filter: {scope}",
+    "library": "Library",
+    "createMore": "More ways to create",
+    "sortSection": "Sort by",
+    "showSection": "Show"
   },
   "questionPrompt": {
     "submitFailed": "Could not submit answers. Your answers are saved here. Try again.",

@@ -1727,7 +1727,7 @@
       "more": "Још",
       "pinTab": "Прикажи картицу",
       "unpinTab": "Сакриј картицу",
-      "appsEmpty": "Još nema aplikacija",
+      "appsEmpty": "Još nema artefakata",
       "goalsEmpty": "Još nema ciljeva",
       "searchGoals": "Pretraži ciljeve",
       "noMatches": "Nema rezultata",
@@ -1984,7 +1984,7 @@
     },
     "drive": "Диск",
     "repo": "Repo",
-    "searchApps": "Pretraži aplikacije",
+    "searchApps": "Pretraži artefakte",
     "appsNoMatches": "Nema rezultata",
     "spaces": {
       "channels": "Канали",
@@ -25763,7 +25763,7 @@
     "folderActions": "Радње за {name}",
     "deleteFolder": "Избриши фасциклу",
     "deleteFolderTitle": "Избрисати „{name}“?",
-    "deleteFolderHint": "Подфасцикле и артефакти прелазе један ниво више. Датотеке и везе остају доступне.",
+    "deleteFolderHint": "Подфасцикле, артефакти и апликације прелазе један ниво више. Датотеке и везе остају доступне.",
     "folderDeleted": "Фасцикла је избрисана",
     "folderDeleteFailed": "Није могуће избрисати фасциклу. Покушајте поново.",
     "folderNavigation": "Фасцикле артефаката",
@@ -25805,6 +25805,7 @@
       "public": "Свако са линком, без пријављивања."
     },
     "actions": "Радње",
+    "actionsFor": "Радње за {name}",
     "openNewTab": "Отвори у новом језичку",
     "pin": "Закачи",
     "unpin": "Откачи",
@@ -28421,6 +28422,7 @@
     "search": "Pretraži aplikacije",
     "noMatch": "Nijedna aplikacija se ne poklapa",
     "create": "Napravi aplikaciju",
+    "createMenu": "Kreiraj",
     "viewLabel": "Prikaz",
     "viewGrid": "Mreža",
     "viewList": "Lista",
@@ -28443,9 +28445,37 @@
       "sheet": "Tabela",
       "doc": "Dokument",
       "pdf": "PDF",
-      "page": "Stranica"
+      "page": "Stranica",
+      "folder": "Fascikla"
     },
-    "columnKind": "Vrsta"
+    "empty": {
+      "doc": {
+        "title": "Još nema dokumenata",
+        "description": "Tvoji dokumenti i PDF-ovi se pojavljuju ovde."
+      },
+      "slides": {
+        "title": "Još nema prezentacija",
+        "description": "Tvoje prezentacije se pojavljuju ovde."
+      },
+      "sheet": {
+        "title": "Još nema tabela",
+        "description": "Tvoje tabele se pojavljuju ovde."
+      },
+      "page": {
+        "title": "Još nema stranica",
+        "description": "Veb stranice koje agenti objave pojavljuju se ovde."
+      },
+      "app": {
+        "title": "Još nema aplikacija",
+        "description": "Aplikacije koje agenti postave pojavljuju se ovde."
+      }
+    },
+    "columnKind": "Vrsta",
+    "filterBy": "Filter: {scope}",
+    "library": "Biblioteka",
+    "createMore": "Još opcija za kreiranje",
+    "sortSection": "Sortiraj po",
+    "showSection": "Prikaži"
   },
   "helpMenu": {
     "trigger": "Pomoć",

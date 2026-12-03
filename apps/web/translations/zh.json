@@ -1727,7 +1727,7 @@
       "more": "更多",
       "pinTab": "显示标签页",
       "unpinTab": "隐藏标签页",
-      "appsEmpty": "还没有应用",
+      "appsEmpty": "还没有工件",
       "goalsEmpty": "还没有目标",
       "searchGoals": "搜索目标",
       "noMatches": "没有匹配项",
@@ -1984,7 +1984,7 @@
     },
     "drive": "云盘",
     "repo": "Repo",
-    "searchApps": "搜索应用",
+    "searchApps": "搜索工件",
     "appsNoMatches": "无匹配项",
     "spaces": {
       "channels": "频道",
@@ -25763,7 +25763,7 @@
     "folderActions": "{name}的操作",
     "deleteFolder": "删除文件夹",
     "deleteFolderTitle": "删除“{name}”？",
-    "deleteFolderHint": "其子文件夹和作品将上移一级。文件和链接仍可使用。",
+    "deleteFolderHint": "其子文件夹、工件和应用将上移一级。文件和链接仍可使用。",
     "folderDeleted": "文件夹已删除",
     "folderDeleteFailed": "无法删除文件夹，请重试。",
     "folderNavigation": "作品文件夹",
@@ -25805,6 +25805,7 @@
       "public": "任何拥有链接的人，无需登录。"
     },
     "actions": "操作",
+    "actionsFor": "{name} 的操作",
     "openNewTab": "在新标签页中打开",
     "pin": "置顶",
     "unpin": "取消置顶",
@@ -28421,6 +28422,7 @@
     "search": "搜索应用",
     "noMatch": "没有匹配的应用",
     "create": "创建应用",
+    "createMenu": "创建",
     "viewLabel": "视图",
     "viewGrid": "网格",
     "viewList": "列表",
@@ -28443,9 +28445,37 @@
       "sheet": "表格",
       "doc": "文档",
       "pdf": "PDF",
-      "page": "页面"
+      "page": "页面",
+      "folder": "文件夹"
     },
-    "columnKind": "类型"
+    "empty": {
+      "doc": {
+        "title": "还没有文档",
+        "description": "你创建的文档和 PDF 会显示在这里。"
+      },
+      "slides": {
+        "title": "还没有幻灯片",
+        "description": "你创建的幻灯片会显示在这里。"
+      },
+      "sheet": {
+        "title": "还没有表格",
+        "description": "你创建的表格会显示在这里。"
+      },
+      "page": {
+        "title": "还没有页面",
+        "description": "智能体发布的网页会显示在这里。"
+      },
+      "app": {
+        "title": "还没有应用",
+        "description": "智能体部署的应用会显示在这里。"
+      }
+    },
+    "columnKind": "类型",
+    "filterBy": "筛选：{scope}",
+    "library": "资料库",
+    "createMore": "更多创建选项",
+    "sortSection": "排序方式",
+    "showSection": "显示"
   },
   "helpMenu": {
     "trigger": "帮助",

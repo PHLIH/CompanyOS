@@ -6375,6 +6375,12 @@ export const apps = kortixSchema.table(
     externalUrl: text('external_url'),
     /** The external site allows framing (its X-Frame-Options / CSP frame-ancestors, read when the URL was set). */
     externalFrameable: boolean('external_frameable').default(false).notNull(),
+    /**
+     * The gallery folder the App is filed in (the folders artifacts use).
+     * Grouping only: it never changes who may open the App. Null: the root.
+     * Not in kortix.yaml: a deploy never moves an App between folders.
+     */
+    galleryFolderId: uuid('gallery_folder_id').references((): AnyPgColumn => artifactFolders.folderId, { onDelete: 'set null' }),
     lastRequestAt: timestamp('last_request_at', { withTimezone: true }),
     createdBy: uuid('created_by'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -6403,6 +6409,7 @@ export const apps = kortixSchema.table(
       .where(sql`${table.deletedAt} IS NULL`),
     index('apps_account_idx').on(table.accountId),
     index('apps_route_key_idx').on(table.routeKey),
+    index('idx_apps_gallery_folder').on(table.galleryFolderId).where(sql`${table.galleryFolderId} is not null`),
   ],
 );
 

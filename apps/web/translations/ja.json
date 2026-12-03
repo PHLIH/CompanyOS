@@ -1727,7 +1727,7 @@
       "more": "その他",
       "pinTab": "タブを表示",
       "unpinTab": "タブを非表示",
-      "appsEmpty": "まだアプリはありません",
+      "appsEmpty": "まだアーティファクトはありません",
       "goalsEmpty": "まだ目標はありません",
       "searchGoals": "目標を検索",
       "noMatches": "一致するものはありません",
@@ -1984,7 +1984,7 @@
     },
     "drive": "ドライブ",
     "repo": "Repo",
-    "searchApps": "アプリを検索",
+    "searchApps": "アーティファクトを検索",
     "appsNoMatches": "一致するものはありません",
     "spaces": {
       "channels": "チャンネル",
@@ -25763,7 +25763,7 @@
     "folderActions": "{name}の操作",
     "deleteFolder": "フォルダーを削除",
     "deleteFolderTitle": "「{name}」を削除しますか？",
-    "deleteFolderHint": "サブフォルダとアーティファクトは 1 つ上の階層に移動します。ファイルとリンクは引き続き利用できます。",
+    "deleteFolderHint": "サブフォルダ、アーティファクト、アプリは 1 つ上の階層に移動します。ファイルとリンクは引き続き利用できます。",
     "folderDeleted": "フォルダーを削除しました",
     "folderDeleteFailed": "フォルダーを削除できませんでした。もう一度お試しください。",
     "folderNavigation": "アーティファクトのフォルダー",
@@ -25805,6 +25805,7 @@
       "public": "リンクを知っている人なら誰でも、サインインなしで開けます。"
     },
     "actions": "アクション",
+    "actionsFor": "{name} の操作",
     "openNewTab": "新しいタブで開く",
     "pin": "ピン留め",
     "unpin": "ピン留めを解除",
@@ -28421,6 +28422,7 @@
     "search": "アプリを検索",
     "noMatch": "一致するアプリはありません",
     "create": "アプリを作成",
+    "createMenu": "作成",
     "viewLabel": "表示",
     "viewGrid": "グリッド",
     "viewList": "リスト",
@@ -28443,9 +28445,37 @@
       "sheet": "シート",
       "doc": "ドキュメント",
       "pdf": "PDF",
-      "page": "ページ"
+      "page": "ページ",
+      "folder": "フォルダ"
     },
-    "columnKind": "種類"
+    "empty": {
+      "doc": {
+        "title": "まだドキュメントはありません",
+        "description": "作成したドキュメントと PDF がここに表示されます。"
+      },
+      "slides": {
+        "title": "まだスライドはありません",
+        "description": "作成したスライドがここに表示されます。"
+      },
+      "sheet": {
+        "title": "まだシートはありません",
+        "description": "作成したシートがここに表示されます。"
+      },
+      "page": {
+        "title": "まだページはありません",
+        "description": "エージェントが公開した Web ページがここに表示されます。"
+      },
+      "app": {
+        "title": "まだアプリはありません",
+        "description": "エージェントがデプロイしたアプリがここに表示されます。"
+      }
+    },
+    "columnKind": "種類",
+    "filterBy": "フィルター: {scope}",
+    "library": "ライブラリ",
+    "createMore": "その他の作成オプション",
+    "sortSection": "並べ替え",
+    "showSection": "表示"
   },
   "helpMenu": {
     "trigger": "ヘルプ",

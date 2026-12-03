@@ -1727,7 +1727,7 @@
       "more": "Plus",
       "pinTab": "Afficher l'onglet",
       "unpinTab": "Masquer l'onglet",
-      "appsEmpty": "Aucune app pour l’instant",
+      "appsEmpty": "Aucun artefact pour l’instant",
       "goalsEmpty": "Aucun objectif pour l’instant",
       "searchGoals": "Rechercher des objectifs",
       "noMatches": "Aucun résultat",
@@ -1984,7 +1984,7 @@
     },
     "drive": "Drive",
     "repo": "Repo",
-    "searchApps": "Rechercher des apps",
+    "searchApps": "Rechercher des artefacts",
     "appsNoMatches": "Aucun résultat",
     "spaces": {
       "channels": "Canaux",
@@ -25763,7 +25763,7 @@
     "folderActions": "Actions pour {name}",
     "deleteFolder": "Supprimer le dossier",
     "deleteFolderTitle": "Supprimer « {name} » ?",
-    "deleteFolderHint": "Ses sous-dossiers et artefacts remontent d’un niveau. Les fichiers et les liens restent disponibles.",
+    "deleteFolderHint": "Ses sous-dossiers, artefacts et applications remontent d’un niveau. Les fichiers et les liens restent disponibles.",
     "folderDeleted": "Dossier supprimé",
     "folderDeleteFailed": "Impossible de supprimer le dossier. Réessayez.",
     "folderNavigation": "Dossiers d’artefacts",
@@ -25805,6 +25805,7 @@
       "public": "Toute personne disposant du lien, sans connexion."
     },
     "actions": "Actions",
+    "actionsFor": "Actions pour {name}",
     "openNewTab": "Ouvrir dans un nouvel onglet",
     "pin": "Épingler",
     "unpin": "Désépingler",
@@ -28421,6 +28422,7 @@
     "search": "Rechercher des apps",
     "noMatch": "Aucune app ne correspond",
     "create": "Créer une application",
+    "createMenu": "Créer",
     "viewLabel": "Affichage",
     "viewGrid": "Grille",
     "viewList": "Liste",
@@ -28443,9 +28445,37 @@
       "sheet": "Feuille",
       "doc": "Document",
       "pdf": "PDF",
-      "page": "Page"
+      "page": "Page",
+      "folder": "Dossier"
     },
-    "columnKind": "Type"
+    "empty": {
+      "doc": {
+        "title": "Aucun document pour l’instant",
+        "description": "Vos documents et PDF apparaissent ici."
+      },
+      "slides": {
+        "title": "Aucune présentation pour l’instant",
+        "description": "Vos présentations apparaissent ici."
+      },
+      "sheet": {
+        "title": "Aucune feuille pour l’instant",
+        "description": "Vos feuilles apparaissent ici."
+      },
+      "page": {
+        "title": "Aucune page pour l’instant",
+        "description": "Les pages web publiées par les agents apparaissent ici."
+      },
+      "app": {
+        "title": "Aucune application pour l’instant",
+        "description": "Les applications déployées par les agents apparaissent ici."
+      }
+    },
+    "columnKind": "Type",
+    "filterBy": "Filtre : {scope}",
+    "library": "Bibliothèque",
+    "createMore": "Autres options de création",
+    "sortSection": "Trier par",
+    "showSection": "Afficher"
   },
   "helpMenu": {
     "trigger": "Aide",

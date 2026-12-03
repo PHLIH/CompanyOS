@@ -113,8 +113,8 @@ export function ProjectSidebar({
    */
   menu?: ReactNode;
 }) {
-  const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const t = useTranslations('sidebar');
+  const tLibrary = useTranslations('appsList');
   const tCommon = useTranslations('common');
   const { state, setOpenMobile, toggleSidebar, peek } = useSidebar();
   const isExpanded = state === 'expanded';
@@ -159,7 +159,7 @@ export function ProjectSidebar({
     showingPage === 'bots'
       ? t('iconRail.bot')
       : showingPage === 'apps'
-        ? tI18nComplete.raw('text89dd748442c1')
+        ? tLibrary('library')
         : showingPage === 'goals'
           ? t('goals')
           : '';
