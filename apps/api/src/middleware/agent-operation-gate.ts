@@ -92,7 +92,8 @@ const SPACE_PERSON_STEP = {
   error: 'A person shares or deletes a space, on its page. A session cannot.',
   code: 'session_bound_caller',
 };
-const PEOPLE_ONLY_REFUSALS: Record<string, { error: string; code: string }> = {
+const PERSON_DECIDES_MESSAGES = { error: "Only the session's person decides who may message it", code: 'person_only' };
+const PEOPLE_ONLY_REFUSALS: Record<string, { error: string; code?: string }> = {
   'approvals.resolve': {
     error: "This approval waits for a person: the session's launcher or a project manager approves or denies it.",
     code: 'APPROVAL_REQUIRES_HUMAN',
@@ -101,6 +102,18 @@ const PEOPLE_ONLY_REFUSALS: Record<string, { error: string; code: string }> = {
   'spaces.join': CHANNEL_PERSON_STEP,
   'session_groups.delete': SPACE_PERSON_STEP,
   'session_groups.sharing.set': SPACE_PERSON_STEP,
+  // projects/routes/project-memory.ts
+  'sessions.memory_usage.get': { error: 'Agents read and write memory as files in their /drives mounts.', code: 'use_files' },
+  // projects/routes/peer-messages.ts, mode `person`
+  'sessions.inbound.set': PERSON_DECIDES_MESSAGES,
+  'sessions.peer_messages.approve': PERSON_DECIDES_MESSAGES,
+  'sessions.peer_messages.deny': PERSON_DECIDES_MESSAGES,
+  // projects/routes/session-asks.ts
+  'asks.answer': { error: 'This ask waits for a person: the person the session works for answers it.', code: 'ASK_REQUIRES_HUMAN' },
+  // connectors/share.ts TURN_SHARE_AGENT_ERROR: the route answers it with no code.
+  'sessions.turns.share.set': {
+    error: "Publishing a response to the public web is the person's decision: the session owner or a project manager publishes it with Share on the response.",
+  },
 };
 
 function refusal(operation: Operation, decision: KortixRuleDecision): HTTPException {
@@ -235,6 +248,10 @@ export async function gateAgentOperation(c: Context): Promise<Response | undefin
   const matched = requestOperation(c);
   if (!matched) return undefined;
   const { operation, path } = matched;
+  // An internal operation is the platform's own RPC (the sandbox daemon reading
+  // its config release, the turn stream, a secret broker), not an agent tool:
+  // its handler checks the credential, as before the gate existed.
+  if (operation.exposure === 'internal') return undefined;
   const projectId = (c.get('tokenProjectId') as string | undefined) ?? null;
   const grant = getAgentGrant(c);
   // The same rules the gateway reads for a call through the `kortix`

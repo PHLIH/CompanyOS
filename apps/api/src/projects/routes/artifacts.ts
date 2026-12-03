@@ -324,7 +324,8 @@ export function registerArtifactRoutes(): void {
   projectsApp.openapi(createRoute({
     method: 'post', path: '/{workspaceId}/artifacts', tags: ['artifacts'],
     operationId: 'artifacts.create',
-    'x-kortix-action': PROJECT_ACTIONS.PROJECT_ARTIFACT_PUBLIC,
+    // The floor; a public link adds project.artifact.public (refusePublic).
+    'x-kortix-action': PROJECT_ACTIONS.PROJECT_ARTIFACT_WRITE,
     'x-kortix-exposure': 'agent',
     summary: 'Publish new files as an artifact (into your folder in Files)',
     ...auth,
@@ -352,7 +353,8 @@ export function registerArtifactRoutes(): void {
   projectsApp.openapi(createRoute({
     method: 'post', path: '/{workspaceId}/artifacts/share', tags: ['artifacts'],
     operationId: 'artifacts.share',
-    'x-kortix-action': PROJECT_ACTIONS.PROJECT_ARTIFACT_PUBLIC,
+    // The floor; a public link adds project.artifact.public (refusePublic).
+    'x-kortix-action': PROJECT_ACTIONS.PROJECT_ARTIFACT_WRITE,
     'x-kortix-exposure': 'agent',
     summary: 'Share a path that is already in Files as an artifact',
     description: 'A .md file (doc), a .html file (page), or a folder with index.md or index.html. You must be able to read it in Files. 409 already_shared when the path already is an artifact.',
@@ -420,7 +422,8 @@ export function registerArtifactRoutes(): void {
   projectsApp.openapi(createRoute({
     method: 'patch', path: '/{workspaceId}/artifacts/{artifactId}', tags: ['artifacts'],
     operationId: 'artifacts.update',
-    'x-kortix-action': PROJECT_ACTIONS.PROJECT_ARTIFACT_PUBLIC,
+    // The floor; a public link adds project.artifact.public (refusePublic).
+    'x-kortix-action': PROJECT_ACTIONS.PROJECT_ARTIFACT_WRITE,
     'x-kortix-exposure': 'agent',
     summary: 'Rename or share an artifact',
     description: 'visibility: private (you and shared_with_user_ids), project (every project member), public (anyone with the link).',

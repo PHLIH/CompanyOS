@@ -12,7 +12,7 @@ set statement_timeout = '30s';
 -- (.agents/skills/learnings/work/kortix-surface/README.md, "Phase 9").
 -- Additive only: the table is new and empty, so its indexes and FKs scan
 -- nothing, and code from before this migration never reads it. The FKs to
--- projects, connectors and connector_connections take a brief SHARE ROW
+-- projects, workspaces, connectors and connector_connections take a brief SHARE ROW
 -- EXCLUSIVE lock on each (bounded by lock_timeout). RLS is on with no policy:
 -- only the API (owner role) reads it.
 
@@ -30,6 +30,8 @@ CREATE TABLE "kortix"."agent_connector_access" (
 );
 --> statement-breakpoint
 ALTER TABLE "kortix"."agent_connector_access" ADD CONSTRAINT "agent_connector_access_project_id_projects_project_id_fk" FOREIGN KEY ("project_id") REFERENCES "kortix"."projects"("project_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+-- The R2a workspace twin (SQL-managed, as every table keyed by project_id has one).
+ALTER TABLE "kortix"."agent_connector_access" ADD CONSTRAINT "agent_connector_access_project_id_workspaces_fk" FOREIGN KEY ("project_id") REFERENCES "kortix"."workspaces"("workspace_id") ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED;--> statement-breakpoint
 ALTER TABLE "kortix"."agent_connector_access" ADD CONSTRAINT "agent_connector_access_connector_id_connectors_connector_id_fk" FOREIGN KEY ("connector_id") REFERENCES "kortix"."connectors"("connector_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "kortix"."agent_connector_access" ADD CONSTRAINT "agent_connector_access_connection_fk" FOREIGN KEY ("connection_id") REFERENCES "kortix"."connector_connections"("connection_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "agent_connector_access_account_uq" ON "kortix"."agent_connector_access" USING btree ("project_id","agent_name","connection_id") WHERE "kortix"."agent_connector_access"."connection_id" IS NOT NULL;--> statement-breakpoint

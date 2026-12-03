@@ -8768,6 +8768,9 @@ export const connectorPolicySets = kortixSchema.table(
  * as decides it (null = the connector's base rules). An agent with no rows
  * for a connector keeps the kortix.yaml grant (`agents.<a>.connectors`,
  * `policy_sets`) and the accounts' own sharing.
+ *
+ * SQL-managed: agent_connector_access_project_id_workspaces_fk is NO ACTION,
+ * DEFERRABLE INITIALLY DEFERRED (the R2a workspace twin).
  */
 export const agentConnectorAccess = kortixSchema.table(
   'agent_connector_access',

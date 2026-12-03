@@ -7174,7 +7174,7 @@
     "path": "/v1/workspaces/:workspaceId/artifacts/:artifactId",
     "typed": true,
     "operation_id": "artifacts.update",
-    "action": "project.artifact.public",
+    "action": "project.artifact.write",
     "exposure": "agent",
     "summary": "Rename or share an artifact",
     "tags": [
@@ -10176,7 +10176,7 @@
     "path": "/v1/workspaces/:workspaceId/artifacts",
     "typed": true,
     "operation_id": "artifacts.create",
-    "action": "project.artifact.public",
+    "action": "project.artifact.write",
     "exposure": "agent",
     "summary": "Publish new files as an artifact (into your folder in Files)",
     "tags": [
@@ -10212,7 +10212,7 @@
     "path": "/v1/workspaces/:workspaceId/artifacts/share",
     "typed": true,
     "operation_id": "artifacts.share",
-    "action": "project.artifact.public",
+    "action": "project.artifact.write",
     "exposure": "agent",
     "summary": "Share a path that is already in Files as an artifact",
     "tags": [
