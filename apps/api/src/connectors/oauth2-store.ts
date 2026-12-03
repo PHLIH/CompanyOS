@@ -1,3 +1,4 @@
+import { assertGitHostingConnectionsUnreferenced } from '../shared/git-hosting-dependency';
 import { createHash } from 'node:crypto';
 import { kortixAgentServiceForUrl } from './kortix-agent/host';
 import type {
@@ -901,6 +902,7 @@ async function anotherConnectionHoldsGrant(connectionId: string, application: OA
  * (`anotherConnectionHoldsGrant`); the account's last connection revokes it.
  */
 export async function revokeConnectionOAuth2(connectionId: string, runtime: OAuth2LifecycleRuntime = {}): Promise<void> {
+  await assertGitHostingConnectionsUnreferenced(eq(connectorConnections.connectionId, connectionId));
   // An application or a token this server cannot decrypt cannot be revoked
   // upstream. The local credential is still deleted: a revoke must not fail on
   // the state it clears.

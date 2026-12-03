@@ -1,3 +1,4 @@
+import { assertGitHostingConnectionsUnreferenced } from '../shared/git-hosting-dependency';
 /**
  * The status writes of a connector connection (`connector_connections.status`).
  *
@@ -154,6 +155,7 @@ export async function revokeConnections(
   options: { set?: ConnectionSet; metadata?: Record<string, unknown>; pendingOnly?: boolean } = {},
   exec: Pick<typeof db, 'update' | 'select' | 'transaction'> = db,
 ): Promise<ConnectionRow[]> {
+  if (!options.pendingOnly) await assertGitHostingConnectionsUnreferenced(where);
   const merge = { ...(options.metadata ?? {}), revokedAt: new Date().toISOString() };
   const revoke = async (tx: Pick<typeof db, 'update' | 'select'>): Promise<ConnectionRow[]> => {
     // A completing credential write locks the row before it inserts. The
