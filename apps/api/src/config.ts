@@ -135,6 +135,10 @@ const envSchema = z.object({
   // Debug only: append each SQL statement the API pool sends (whitespace-normalized
   // text, no params) as one line to this file. Empty = off.
   KORTIX_SQL_TRACE: optStr,
+  // Debug only: append one line per git process the API starts (time, git
+  // subcommand, working directory; never the arguments after the subcommand,
+  // which can carry a URL) to this file. Empty = off.
+  KORTIX_GIT_TRACE: optStr,
 
   // ── Supabase (REQUIRED) ──────────────────────────────────────────────────
   SUPABASE_URL: z
@@ -1590,6 +1594,7 @@ export const config = {
   // ─── Database ──────────────────────────────────────────────────────────────
   DATABASE_URL: env.DATABASE_URL,
   KORTIX_SQL_TRACE: env.KORTIX_SQL_TRACE,
+  KORTIX_GIT_TRACE: env.KORTIX_GIT_TRACE,
 
   // ─── Supabase ──────────────────────────────────────────────────────────────
   SUPABASE_URL: env.SUPABASE_URL,

@@ -199,7 +199,7 @@ export async function mintSessionToken(opts: {
   projectId: string;
   sandboxId: string;
   agentName: string;
-  gitProject: GitBackedProject;
+  gitProject: GitBackedProject & { metadata?: unknown };
 }): Promise<string> {
   const platformMetaAgent = isMyKortixAgentName(opts.agentName);
   // The reserved coordinator uses a platform-owned full project grant. It acts
@@ -213,6 +213,8 @@ export async function mintSessionToken(opts: {
           repoUrl: opts.gitProject.repoUrl,
           defaultBranch: opts.gitProject.defaultBranch,
           manifestPath: opts.gitProject.manifestPath,
+          // The row's `metadata` when the caller put it on the git project: no flag query.
+          ...(opts.gitProject.metadata === undefined ? {} : { metadata: opts.gitProject.metadata }),
         }),
         null,
       ]
@@ -542,9 +544,11 @@ export async function provisionSessionSandbox(opts: {
    * Project + ref the session boots against. The boot path resolves the
    * commit SHA for `baseRef` and asks the snapshot builder for the matching
    * Daytona image — building inline if it doesn't exist yet. When `baseRef`
-   * is omitted, defaults to `gitProject.defaultBranch`.
+   * is omitted, defaults to `gitProject.defaultBranch`. `metadata` (the
+   * project row's) lets the agent grant's config read decide the
+   * `config_volume` flag with no query.
    */
-  gitProject: GitBackedProject;
+  gitProject: GitBackedProject & { metadata?: unknown };
   resolveGitProject?: () => Promise<GitBackedProject>;
   baseRef?: string;
   /**

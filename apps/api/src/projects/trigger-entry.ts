@@ -15,8 +15,9 @@ import {
 } from '@kortix/manifest-schema';
 import { isPlainObject } from '../shared/json';
 import { agentRunCommand } from './agents/program';
-import type { GitBackedProject } from './git';
-import { MANIFEST_FILENAME, readManifest, runtimeManifest } from './manifest-io';
+import { MANIFEST_FILENAME, runtimeManifest } from './manifest-io';
+import type { ConfigStoreProject } from './config-source';
+import { readAccessManifest } from './lib/config-volume-head';
 import { validateTriggerCron, validateTriggerTimezone } from './trigger-schedule';
 import {
   GIT_TRIGGER_SESSION_MODES,
@@ -311,14 +312,19 @@ export function extractTriggers(manifest: ParsedManifest): LoadedTriggers {
  * applies (`runtimeManifest`: a trigger with a validation error is off).
  * Returns empty arrays + a single top-level error when the manifest fails to
  * parse — never throws.
+ *
+ * The manifest comes from the project's config store (`configSourceFor`): the
+ * config volume for a workspace served from it, git otherwise. A `ProjectRow`
+ * without git auth resolves the auth only when git serves the read.
  */
 export async function loadProjectTriggers(
-  project: GitBackedProject,
+  project: ConfigStoreProject,
   opts?: { forceRefresh?: boolean },
 ): Promise<LoadedTriggers> {
   let manifest: ParsedManifest | null;
   try {
-    manifest = await readManifest(project, { forceRefresh: opts?.forceRefresh });
+    // A config volume version without a manifest throws: no trigger is declared, never the blank manifest's.
+    manifest = await readAccessManifest(project, { forceRefresh: opts?.forceRefresh });
   } catch (err) {
     // The manifest failed to parse before we learned which candidate file it
     // actually was (.yaml/.yml) — fall back to the project's configured
@@ -351,7 +357,7 @@ const lastForcedTriggerRefreshAt = new BoundedMap<string, number>(5_000);
  * replica commits it. Refresh once before returning a definitive miss.
  */
 export async function findProjectTriggerBySlug(
-  project: GitBackedProject,
+  project: ConfigStoreProject,
   slug: string,
 ): Promise<GitTriggerSpec | null> {
   const cached = await loadProjectTriggers(project);

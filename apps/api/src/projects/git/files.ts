@@ -38,6 +38,7 @@ import {
 } from './mirror';
 import { isObjectFetchTooLargeError, partialStoresEnabled } from './object-store';
 import { cachedGitRead, resolveRefSha } from './read-cache';
+import { traceGitCall } from '../../lib/git-trace';
 import type {
   GetFileHistoryOptions,
   GitBackedProject,
@@ -937,6 +938,7 @@ export async function archiveRepoSubtree(
     throw err;
   }
 
+  traceGitCall(['archive'], repoPath);
   const proc = spawn('git', ['archive', '--format=zip', treeish], {
     cwd: repoPath,
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },

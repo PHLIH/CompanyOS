@@ -2155,6 +2155,9 @@ export const projectSessions = kortixSchema.table(
     connectorBindingsInheritUnbound: boolean('connector_bindings_inherit_unbound')
       .default(false)
       .notNull(),
+    // `config_version`: the config volume version id (`vc_…`) a session created
+    // on a workspace served from its config volume reads its config at; absent
+    // for a session git serves (apps/api `SESSION_CONFIG_VERSION_KEY`).
     metadata: jsonb('metadata').default({}).$type<Record<string, unknown>>(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),

@@ -1415,11 +1415,6 @@
       "count": 1
     }
   },
-  "src/projects/agents/parse.ts": {
-    "kortix-api/git-config-read": {
-      "count": 1
-    }
-  },
   "src/projects/change-request-governance.ts": {
     "kortix-api/git-config-read": {
       "count": 2
@@ -2270,9 +2265,6 @@
     }
   },
   "src/projects/trigger-entry.ts": {
-    "kortix-api/git-config-read": {
-      "count": 1
-    },
     "no-restricted-properties": {
       "count": 1
     }

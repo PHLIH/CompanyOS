@@ -111,6 +111,10 @@ export const SERVER_MANAGED_SESSION_METADATA_KEYS = [
   // forged future mark would keep the session out of the Space memory for good.
   'space_memory_synced_seq',
   'space_memory_synced_at',
+  // The session's config pin (`SESSION_CONFIG_VERSION_KEY`, session-create.ts):
+  // the config volume version its box compiles at. A client value would pick
+  // the governance the box runs under.
+  'config_version',
 ] as const;
 
 /**

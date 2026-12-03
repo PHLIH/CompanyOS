@@ -121,6 +121,7 @@ export async function allocateRuntimeOnOpen(
         sessionModel,
         defaultBranch: loaded.row.defaultBranch,
         manifestPath: loaded.row.manifestPath,
+        projectMetadata: loaded.row.metadata,
         repositoryAccess,
       }),
     resolveGitProject: async () => withProjectGitAuth(loaded.row),

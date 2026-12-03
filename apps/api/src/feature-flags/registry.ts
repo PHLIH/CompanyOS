@@ -709,10 +709,17 @@ const FLAGS: readonly FeatureFlagDef[] = [
     catalogHidden: true,
     enforcement: 'behavioral',
     enforcementNote:
-      'BEHAVIORAL, but NO FEATURE CODE READS THE FLAG YET. ' + GENERIC_SURFACES_NOTE + ' The reader that ' +
-      'moves a workspace\'s config to the volume is plan task P3.4. KORTIX_CONFIG_VOLUMES=on makes it the default ' +
+      'BEHAVIORAL: on, with a config volume head, the workspace\'s config reads come from its config volume ' +
+      '(`configSourceFor`, projects/config-source/index.ts). A session created then records the volume version its ' +
+      'agent roster was read at (`project_sessions.metadata.config_version`); only the create compile reads it. ' +
+      'Restart, open and reload compile at the session\'s `base_ref`: the current head, or git when the flag is off. ' +
+      'Until plan task P4 writes to the volume, a workspace served from its volume refuses every config write to its ' +
+      'default branch (409 `served_from_config_volume`: the commit writer, change-request merges, git pushes); to make ' +
+      'an urgent change an operator turns the flag off, and reads return to git, which equals the volume because no ' +
+      'write landed after the import. ' + GENERIC_SURFACES_NOTE + ' KORTIX_CONFIG_VOLUMES=on makes it the default ' +
       'for every project without its own choice, KORTIX_CONFIG_VOLUMES=off is the kill switch (the flag resolves off ' +
-      'for every project, whatever is stored), unset leaves it to each project (default off).',
+      'for every project, whatever is stored), unset leaves it to each project (default off). With the switch off, ' +
+      'a read at a config volume version id still reaches Platinum, because git cannot serve that version.',
   },
   {
     key: 'change_request_automerge',
@@ -881,7 +888,9 @@ export function buildFeatureFlagCatalog(metadata: unknown): FeatureFlagView[] {
  * KORTIX_CONFIG_VOLUMES: `on` (or 1/true/yes) makes `config_volume` the
  * default for a project without its own choice; `off` (or 0/false/no) is the
  * kill switch: the flag resolves off for every project; unset or anything else
- * leaves it to each project (default off).
+ * leaves it to each project (default off). With `off`, a read at a config
+ * volume version id (`vc_…`, a session or release pinned to one) still reaches
+ * Platinum, because git cannot serve that version (`configSourceFor`).
  */
 export function configVolumesSwitch(): 'on' | 'off' | null {
   const value = (config.KORTIX_CONFIG_VOLUMES ?? '').trim().toLowerCase();
