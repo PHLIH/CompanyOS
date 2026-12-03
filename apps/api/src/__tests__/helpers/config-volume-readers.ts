@@ -122,6 +122,8 @@ export const READER_ROUTES: Array<[string, (w: Workspace) => string]> = [
 export interface Workspace {
   projectId: string;
   accountId: string;
+  /** The caller `token` signs in as: the workspace's owner. */
+  userId: string;
   token: string;
   /** The bare repository its git reads. */
   bare: string;
@@ -161,9 +163,9 @@ export function readerFixtures(fake: FakePlatinum, prefix: string) {
   /**
    * A workspace in `mode`, with an owner and an account token. Workspaces
    * share one bare repository (each has its own mirror); `ownRepo` gives it
-   * its own, for a write.
+   * its own, for a write. `owner` makes an existing user its owner.
    */
-  async function workspace(mode: Mode, opts: { ownRepo?: boolean } = {}): Promise<Workspace> {
+  async function workspace(mode: Mode, opts: { ownRepo?: boolean; owner?: string } = {}): Promise<Workspace> {
     const label = `cvr-${mode}-${++labels}`;
     const bare = opts.ownRepo ? bareRepo(label) : (shared ??= bareRepo('shared'));
     const projectId =
@@ -176,13 +178,26 @@ export function readerFixtures(fake: FakePlatinum, prefix: string) {
       .where(eq(projects.projectId, projectId));
     resetConfigSourceWarnings();
     const [row] = await db.select({ accountId: projects.accountId }).from(projects).where(eq(projects.projectId, projectId));
-    const owner = crypto.randomUUID();
-    await db.execute(
-      sql`INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES (${owner}::uuid, ${`cvr-${owner.slice(0, 8)}@example.test`}, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')`,
-    );
-    await insertIntoView(db, accountMembers, { userId: owner, accountId: row!.accountId, accountRole: 'owner' });
-    const token = (await createAccountToken({ accountId: row!.accountId, userId: owner, name: 'synthetic-readers' })).secretKey;
-    return { projectId, accountId: row!.accountId, token, bare, mode, side: mode === 'on' ? 'volside' : 'gitside' };
+    const caller = await ownerOf(row!.accountId, opts.owner);
+    return { projectId, accountId: row!.accountId, ...caller, bare, mode, side: mode === 'on' ? 'volside' : 'gitside' };
+  }
+
+  /** `userId` (a new user when absent) as an owner of the account, with an account token. */
+  async function ownerOf(accountId: string, userId?: string): Promise<{ userId: string; token: string }> {
+    const owner = userId ?? crypto.randomUUID();
+    if (!userId) {
+      await db.execute(
+        sql`INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES (${owner}::uuid, ${`cvr-${owner.slice(0, 8)}@example.test`}, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')`,
+      );
+    }
+    await insertIntoView(db, accountMembers, { userId: owner, accountId, accountRole: 'owner' });
+    const token = (await createAccountToken({ accountId, userId: owner, name: 'synthetic-readers' })).secretKey;
+    return { userId: owner, token };
+  }
+
+  /** `w` as a second owner of it signs in: another caller of the same workspace. */
+  async function colleague(w: Workspace): Promise<Workspace> {
+    return { ...w, ...(await ownerOf(w.accountId)) };
   }
 
   /** The workspace's project row, as the API reads it. */
@@ -245,6 +260,7 @@ export function readerFixtures(fake: FakePlatinum, prefix: string) {
       rmSync(root, { recursive: true, force: true });
     },
     workspace,
+    colleague,
     rowOf,
     gitCalls,
     measured,

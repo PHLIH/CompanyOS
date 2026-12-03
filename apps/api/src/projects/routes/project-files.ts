@@ -127,8 +127,8 @@ export const CONFIG_VOLUME_UNAVAILABLE_CODE = 'config_volume_unavailable';
 
 /**
  * The code of a config volume archive asked for while this API process builds
- * one of the same workspace, or its bound in all (`VolumeArchiveBusyError`):
- * `429` with `Retry-After`. Retryable.
+ * or sends one of the same workspace, one of the same caller, or its bound in
+ * all (`VolumeArchiveBusyError`): `429` with `Retry-After`. Retryable.
  */
 export const CONFIG_ARCHIVE_BUSY_CODE = 'config_archive_busy';
 
@@ -521,7 +521,7 @@ export function registerProjectFilesRoutes(): void {
     const store = await fileStoreFor(loaded.row, c.req.query('ref') || undefined);
     if (store.kind !== 'git') {
       try {
-        const body = await archiveVolumeFolder(volumeFilesOf(store, ref), projectId, path);
+        const body = await archiveVolumeFolder(volumeFilesOf(store, ref), projectId, loaded.userId, path);
         return new Response(body, { status: 200, headers: zipHeaders });
       } catch (error) {
         rethrowDatabaseError(error);

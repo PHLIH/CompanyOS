@@ -5,8 +5,8 @@
  * Config Volume Plan P3.7 read the config volume, and the API starts no git
  * process (`KORTIX_GIT_TRACE`). Flag off and no head:
  * `integration-config-volume-readers-git.test.ts`. The volume archive's
- * bound (one per workspace, a few per process, each until its body is sent)
- * is tested here too.
+ * bounds (one per workspace, one per caller, two per process, each until its
+ * body is sent) are tested here too.
  *
  * The fixtures are `helpers/config-volume-readers.ts`: each workspace's git
  * and config volume hold different config, so every answer names its store.
@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 const { READER_ROUTES, V1, answer, files, readerFixtures, sideOf } = await import('./helpers/config-volume-readers');
 const { fakePlatinum } = await import('./helpers/fake-config-volume');
 const { buildConfigSummary, readConfigSummary } = await import('../projects/config-summary/service');
-const { VOLUME_ARCHIVE_MAX_BUILDS, __setArchiveSendDeadlineForTests } = await import('../projects/lib/config-volume-files');
+const { VOLUME_ARCHIVE_MAX_BUILDS, __setArchiveDeadlineForTests } = await import('../projects/lib/config-volume-files');
 
 const fake = fakePlatinum();
 const fx = readerFixtures(fake, 'kortix-cv-readers-');
@@ -60,32 +60,52 @@ describe('flag on and a volume head: the volume, and no git process', () => {
     expect(missing.status).toBe(404);
   });
 
-  test('GET /files/archive: one build per workspace at a time; the next answers 429 with Retry-After and reads nothing, a retry after it 200', async () => {
+  test('GET /files/archive: one build per workspace at a time; another caller of it gets 429 with Retry-After and reads nothing, a retry after it 200', async () => {
     const w = await fx.workspace('on');
+    const other = await fx.colleague(w);
     const path = `/v1/projects/${w.projectId}/files/archive?path=skills`;
     const gate = fake.gate();
     try {
       const first = fx.request(w, 'GET', path);
       await untilHeld(gate, 1, [first]);
-      const second = await fx.request(w, 'GET', path);
+      const second = await fx.request(other, 'GET', path);
       expect(second.status).toBe(429);
       expect(second.headers.get('Retry-After')).toBe('5');
       expect(JSON.parse(second.text).code).toBe('config_archive_busy');
       expect(second.platinum).toBe(0);
       gate.release();
       expect((await first).status).toBe(200);
-      expect((await fx.request(w, 'GET', path)).status).toBe(200);
+      expect((await fx.request(other, 'GET', path)).status).toBe(200);
     } finally {
       gate.release();
     }
     expect(fx.gitCalls()).toBe(0);
   });
 
-  test('GET /files/archive: the slot stays taken until the body is sent; a read, a hang-up or the send deadline frees it', async () => {
+  test('GET /files/archive: one caller holds one slot; its next archive of another workspace answers 429, another caller still gets 200', async () => {
+    const a = await fx.workspace('on');
+    const b = await fx.workspace('on', { owner: a.userId });
+    const c = await fx.workspace('on');
+    const path = (w: typeof a) => `/v1/projects/${w.projectId}/files/archive?path=skills`;
+    const held = await fx.open(a, 'GET', path(a));
+    expect(held.status).toBe(200);
+    try {
+      const refused = await fx.request(b, 'GET', path(b));
+      expect(refused.status).toBe(429);
+      expect(refused.platinum).toBe(0);
+      expect((await fx.request(c, 'GET', path(c))).status).toBe(200);
+    } finally {
+      await held.body!.cancel();
+    }
+    expect((await fx.request(b, 'GET', path(b))).status).toBe(200);
+    expect(fx.gitCalls()).toBe(0);
+  });
+
+  test('GET /files/archive: the slot stays taken until the body is sent; a read, a hang-up or the deadline frees it', async () => {
     const w = await fx.workspace('on');
     const path = `/v1/projects/${w.projectId}/files/archive?path=skills`;
     const deadlines: Array<() => void> = [];
-    __setArchiveSendDeadlineForTests((run) => {
+    __setArchiveDeadlineForTests((run) => {
       deadlines.push(run);
       return () => {};
     });
@@ -108,7 +128,7 @@ describe('flag on and a volume head: the volume, and no git process', () => {
       await expect(stalled.arrayBuffer()).rejects.toThrow('The archive took too long to download.');
       expect((await fx.request(w, 'GET', path)).status).toBe(200);
     } finally {
-      __setArchiveSendDeadlineForTests();
+      __setArchiveDeadlineForTests();
     }
     expect(fx.gitCalls()).toBe(0);
   });

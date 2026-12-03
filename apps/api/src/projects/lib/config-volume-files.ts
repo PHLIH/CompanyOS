@@ -153,15 +153,21 @@ export const VOLUME_ARCHIVE_MAX_BYTES = 64 * 1024 * 1024;
  */
 export const VOLUME_ARCHIVE_MAX_BUILDS = 2;
 /**
- * How long one volume archive may take to send. Past it the download fails
- * and its slot is freed: a client that stops reading holds a slot, and its
- * zip, for at most this long.
+ * The most of those one caller holds: one slot always stays open to other
+ * callers. A workspace is one account, so a workspace's bound is its
+ * account's.
  */
-export const VOLUME_ARCHIVE_SEND_DEADLINE_MS = 5 * 60_000;
+export const VOLUME_ARCHIVE_MAX_PER_CALLER = VOLUME_ARCHIVE_MAX_BUILDS - 1;
+/**
+ * How long one volume archive may hold its slot, from its first read to its
+ * last byte sent. Past it the download fails and the slot is freed: a client
+ * that stops reading holds a slot, and its zip, for at most this long.
+ */
+export const VOLUME_ARCHIVE_DEADLINE_MS = 5 * 60_000;
 /** Bytes per chunk of an archive body. Each chunk is a copy: the zip is freed with the last one. */
 const ARCHIVE_CHUNK_BYTES = 64 * 1024;
-// replica-local: the workspaces with a volume archive being built or sent by THIS process; the bound is per process.
-const archiveBuilds = new Set<string>();
+// replica-local: workspace → caller of each volume archive built or sent by THIS process; the bounds are per process.
+const archiveSlots = new Map<string, string>();
 
 /** Starts `run` after `ms`; returns the stop. */
 type Schedule = (run: () => void, ms: number) => () => void;
@@ -170,17 +176,18 @@ const scheduleTimer: Schedule = (run, ms) => {
   timer.unref?.();
   return () => clearTimeout(timer);
 };
-let scheduleSendDeadline: Schedule = scheduleTimer;
+let scheduleDeadline: Schedule = scheduleTimer;
 
-/** For tests: start each archive's send deadline with `schedule` (the test fires it), or with a timer again. */
-export function __setArchiveSendDeadlineForTests(schedule?: Schedule): void {
-  scheduleSendDeadline = schedule ?? scheduleTimer;
+/** For tests: start each archive's deadline with `schedule` (the test fires it), or with a timer again. */
+export function __setArchiveDeadlineForTests(schedule?: Schedule): void {
+  scheduleDeadline = schedule ?? scheduleTimer;
 }
 
 /**
  * An archive was asked for while this process builds or sends one of the
- * same workspace, or {@link VOLUME_ARCHIVE_MAX_BUILDS} in all. Nothing was
- * read: a retry can outlast it.
+ * same workspace, {@link VOLUME_ARCHIVE_MAX_PER_CALLER} of the same caller,
+ * or {@link VOLUME_ARCHIVE_MAX_BUILDS} in all. Nothing was read: a retry can
+ * outlast it.
  */
 export class VolumeArchiveBusyError extends Error {
   constructor() {
@@ -194,16 +201,25 @@ export class VolumeArchiveBusyError extends Error {
  * version, as a zip with names relative to the folder, as `git archive
  * <ref>:<path>` answers, for a response body. Each entry carries the
  * version's time from the path index, else the time of the download. The
- * workspace's slot is taken until the body is sent ({@link archiveBody}).
- * Throws `VolumeArchiveBusyError` before any read past the bound
- * ({@link VOLUME_ARCHIVE_MAX_BUILDS}), `RepoFileNotFoundError` when no file is
- * under `path`, and `RepoContentTooLargeError` past
+ * workspace's slot, held for `callerId`, is taken until the body is sent
+ * ({@link archiveBody}). Throws `VolumeArchiveBusyError` before any read past
+ * a bound ({@link VOLUME_ARCHIVE_MAX_BUILDS}), `RepoFileNotFoundError` when no
+ * file is under `path`, and `RepoContentTooLargeError` past
  * {@link VOLUME_ARCHIVE_MAX_BYTES}: from the listing's sizes before any file
  * is read, else at the read that passes it.
  */
-export async function archiveVolumeFolder(files: VolumeFiles, projectId: string, path: string | null | undefined): Promise<ReadableStream<Uint8Array>> {
-  if (archiveBuilds.has(projectId) || archiveBuilds.size >= VOLUME_ARCHIVE_MAX_BUILDS) throw new VolumeArchiveBusyError();
-  archiveBuilds.add(projectId);
+export async function archiveVolumeFolder(
+  files: VolumeFiles,
+  projectId: string,
+  callerId: string,
+  path: string | null | undefined,
+): Promise<ReadableStream<Uint8Array>> {
+  const callerSlots = [...archiveSlots.values()].filter((holder) => holder === callerId).length;
+  if (archiveSlots.has(projectId) || callerSlots >= VOLUME_ARCHIVE_MAX_PER_CALLER || archiveSlots.size >= VOLUME_ARCHIVE_MAX_BUILDS) {
+    throw new VolumeArchiveBusyError();
+  }
+  archiveSlots.set(projectId, callerId);
+  const startedAt = Date.now();
   let zip: Buffer<ArrayBuffer>;
   try {
     const folder = normalizeTreePath(path ?? null);
@@ -223,19 +239,19 @@ export async function archiveVolumeFolder(files: VolumeFiles, projectId: string,
     });
     zip = await zipArchive(entries);
   } catch (error) {
-    archiveBuilds.delete(projectId);
+    archiveSlots.delete(projectId);
     throw error;
   }
-  return archiveBody(zip, projectId);
+  return archiveBody(zip, projectId, Math.max(0, VOLUME_ARCHIVE_DEADLINE_MS - (Date.now() - startedAt)));
 }
 
 /**
  * `zip` as a response body: a chunk copy each time the client reads, nothing
  * read ahead. The workspace's slot is freed once: when the client takes the
- * last chunk, when it hangs up (cancel), or at the send deadline
- * ({@link VOLUME_ARCHIVE_SEND_DEADLINE_MS}), where the body fails.
+ * last chunk, when it hangs up (cancel), or at the archive's deadline, `ms`
+ * from now ({@link VOLUME_ARCHIVE_DEADLINE_MS}), where the body fails.
  */
-function archiveBody(zip: Buffer<ArrayBuffer>, projectId: string): ReadableStream<Uint8Array> {
+function archiveBody(zip: Buffer<ArrayBuffer>, projectId: string, ms: number): ReadableStream<Uint8Array> {
   let rest: Buffer<ArrayBuffer> | null = zip;
   let sent = 0;
   let stopDeadline = () => {};
@@ -243,17 +259,17 @@ function archiveBody(zip: Buffer<ArrayBuffer>, projectId: string): ReadableStrea
     if (!rest) return;
     rest = null;
     stopDeadline();
-    archiveBuilds.delete(projectId);
+    archiveSlots.delete(projectId);
   };
   return new ReadableStream<Uint8Array>(
     {
       start(controller) {
-        stopDeadline = scheduleSendDeadline(() => {
+        stopDeadline = scheduleDeadline(() => {
           if (!rest) return;
-          logger.warn('[projects] config volume archive send deadline passed', { projectId, sent, bytes: rest.byteLength });
+          logger.warn('[projects] config volume archive deadline passed', { projectId, sent, bytes: rest.byteLength });
           free();
           controller.error(new Error('The archive took too long to download.'));
-        }, VOLUME_ARCHIVE_SEND_DEADLINE_MS);
+        }, ms);
       },
       pull(controller) {
         if (!rest) return;
