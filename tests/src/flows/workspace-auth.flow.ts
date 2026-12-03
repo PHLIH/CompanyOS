@@ -369,13 +369,15 @@ flow(
         await world.writeManifest('project:\n  name: example-org-wsa5\ndefault_agent: kortix\nagents:\n  kortix: {}\n  steward:\n    kortix_permissions: "*"\n');
       });
 
-      await ctx.step('an inherited session (no agent grant) of the owner: `kortix access invite` → exit 0, the invite exists', async () => {
+      await ctx.step("an inherited session (no agent grant) of the owner: `kortix access invite` administers the workspace, so it asks by default: the CLI says it is held, and no invite exists yet", async () => {
         const inherited = await world.mintAgentSession({ agent: 'kortix', launcher: ctx.P.OWNER, skipGrantSync: true });
         const email = `${ctx.fixtures.name('wsa5-invitee')}@example.test`.toLowerCase();
         const r = await sandbox.run(['access', 'invite', email, '--role', 'member'], { env: cliEnv(inherited.secret) });
-        if (r.exitCode !== 0) throw new Error(`kortix access invite: exit ${r.exitCode}: ${r.all.slice(0, 600)}`);
+        if (!r.all.includes("Held for a person's approval (access.invites.create)")) {
+          throw new Error(`kortix access invite: exit ${r.exitCode}: ${r.all.slice(0, 600)}`);
+        }
         const pending = (await ctx.client.as(ctx.P.OWNER).get(`/v1/workspaces/${project.id}/access/pending-invites`)).status(200).json<any>();
-        if (!JSON.stringify(pending).includes(email)) throw new Error(`the invite is not pending: ${JSON.stringify(pending).slice(0, 300)}`);
+        if (JSON.stringify(pending).includes(email)) throw new Error(`the invite ran before a person approved: ${JSON.stringify(pending).slice(0, 300)}`);
       });
 
       let governedSecret = '';
@@ -1218,13 +1220,13 @@ flow(
         if (!r.all.includes('secrets.list')) throw new Error(`the CLI error does not name secrets.list: ${r.all.slice(0, 600)}`);
       });
 
-      await ctx.step('steward ("*") sets a secret → 200; an operation for people only (spaces.create) → 403 session_bound_caller, the channel route\'s own answer', async () => {
-        (await steward.client.post(`/v1/workspaces/${w}/secrets`, { name: 'WSA17_KEY', value: 'v1' })).status(200);
+      await ctx.step('steward ("*") sets a secret: an administration write asks by default → 202 pending_approval; an operation for people only (spaces.create) → 403 session_bound_caller, the channel route\'s own answer', async () => {
+        (await steward.client.post(`/v1/workspaces/${w}/secrets`, { name: 'WSA17_KEY', value: 'v1' })).status(202).body().has('$.status', 'pending_approval');
         (await steward.client.post(`/v1/workspaces/${w}/spaces`, { name: 'wsa17' }))
           .status(403).body().has('$.code', 'session_bound_caller').has('$.operation', 'spaces.create');
       });
 
-      await ctx.step('a project rule `kortix.secrets.set` block (with a condition) stops steward for PROD_* names only; `*` block leaves the Kortix API alone', async () => {
+      await ctx.step('a project rule `kortix.secrets.set` block (with a condition) stops steward for PROD_* names only (DEV_* asks, the default); `*` block leaves the Kortix API alone', async () => {
         const policies = [
           { match: 'kortix.secrets.set', action: 'block', conditions: [{ arg: 'name', match: 'PROD_*' }] },
           { match: '*', action: 'block' },
@@ -1234,7 +1236,8 @@ flow(
 
         (await steward.client.post(`/v1/workspaces/${w}/secrets`, { name: 'PROD_DB', value: 'v1' }))
           .status(403).body().has('$.code', 'policy_block').has('$.source', 'project').has('$.operation', 'secrets.set');
-        (await steward.client.post(`/v1/workspaces/${w}/secrets`, { name: 'DEV_DB', value: 'v1' })).status(200);
+        // The rule does not match DEV_*: the default decides, and an administration write asks.
+        (await steward.client.post(`/v1/workspaces/${w}/secrets`, { name: 'DEV_DB', value: 'v1' })).status(202).body().has('$.status', 'pending_approval');
         (await steward.client.get(`/v1/workspaces/${w}/sessions`)).status(200);
       });
 
@@ -1390,10 +1393,10 @@ flow(
         (await tainted.client.get(`/v1/workspaces/${w}/sessions`)).status(200);
       });
 
-      await ctx.step('it may not touch secrets: POST /secrets → 403 untrusted_session; the trusted session of the same agent → 200', async () => {
+      await ctx.step('it may not touch secrets: POST /secrets → 403 untrusted_session; the trusted session of the same agent asks a person (the default for an administration write) → 202', async () => {
         (await tainted.client.post(`/v1/workspaces/${w}/secrets`, { name: 'WSA19_KEY', value: 'v1' }))
           .status(403).body().has('$.code', 'untrusted_session').has('$.operation', 'secrets.set');
-        (await clean.client.post(`/v1/workspaces/${w}/secrets`, { name: 'WSA19_KEY', value: 'v1' })).status(200);
+        (await clean.client.post(`/v1/workspaces/${w}/secrets`, { name: 'WSA19_KEY', value: 'v1' })).status(202).body().has('$.status', 'pending_approval');
       });
 
       await ctx.step('any other write asks a person: renaming its own session → 202 pending_approval', async () => {

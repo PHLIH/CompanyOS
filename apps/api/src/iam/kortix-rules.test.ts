@@ -25,12 +25,14 @@ describe('decideKortixOperation', () => {
     expect(d).toEqual({ action: 'block', source: 'exposure' });
   });
 
-  test('no list and no rule: allow (the IAM role decides in the handler)', () => {
-    expect(decideKortixOperation({ operation: secretsSet, grant: null, projectPolicies: [] })).toEqual({
+  test('no list and no rule: the default decides (the IAM role decides in the handler)', () => {
+    const sessionsStart = op('sessions.start', 'project.session.start');
+    expect(decideKortixOperation({ operation: sessionsStart, grant: null, projectPolicies: [] })).toEqual({
       action: 'always_run',
       source: 'default',
     });
-    expect(decideKortixOperation({ operation: secretsSet, grant: grant('all'), projectPolicies: [] }).action).toBe('always_run');
+    expect(decideKortixOperation({ operation: sessionsStart, grant: grant('all'), projectPolicies: [] }).action).toBe('always_run');
+    expect(decideKortixOperation({ operation: secretsSet, grant: grant('all'), projectPolicies: [] }).action).toBe('require_approval');
   });
 
   test('an old kortix_permissions list allows its actions and blocks every other one', () => {
@@ -67,7 +69,8 @@ describe('decideKortixOperation', () => {
       { match: '*', action: 'block' },
       { match: '*.set', action: 'require_approval' },
     ];
-    expect(decideKortixOperation({ operation: secretsSet, grant: null, projectPolicies }).action).toBe('always_run');
+    // Not about kortix: the default decides (an administration write asks).
+    expect(decideKortixOperation({ operation: secretsSet, grant: null, projectPolicies }).action).toBe('require_approval');
   });
 
   test('a condition on the arguments decides with the request arguments', () => {
@@ -77,7 +80,8 @@ describe('decideKortixOperation', () => {
     const decide = (args: Record<string, unknown> | null, argsAvailable: boolean) =>
       decideKortixOperation({ operation: secretsSet, grant: null, projectPolicies, args, argsAvailable }).action;
     expect(decide({ name: 'PROD_DB' }, true)).toBe('block');
-    expect(decide({ name: 'DEV_DB' }, true)).toBe('always_run');
+    // The rule does not apply: the default decides (an administration write asks).
+    expect(decide({ name: 'DEV_DB' }, true)).toBe('require_approval');
     // Arguments unknown: a restrictive rule applies (it is never skipped unevaluated).
     expect(decide(null, false)).toBe('block');
   });
@@ -174,5 +178,33 @@ describe('decideListOnly (KORTIX_AGENT_RULES off: the checks from before the rul
   test('an operation for people only, and an action only a person may take, are blocked, never asked', () => {
     expect(decideListOnly(op('billing.checkout.create', 'billing.write', 'human'), grant('all'))).toEqual({ action: 'block', source: 'exposure' });
     expect(decideListOnly(op('tokens.create', 'project.credentials.issue'), grant('all'))).toEqual({ action: 'block', source: 'exposure' });
+  });
+});
+
+describe('the default when no rule decides (reads allow, administration writes ask)', () => {
+  const noRules = (operation: Operation) => decideKortixOperation({ operation, grant: grant('all'), projectPolicies: [] });
+
+  test('a read runs, an ordinary write runs', () => {
+    expect(noRules(op('secrets.list', 'project.secret.read', 'agent', 'GET'))).toEqual({ action: 'always_run', source: 'default' });
+    expect(noRules(op('sessions.start', 'project.session.start'))).toEqual({ action: 'always_run', source: 'default' });
+    expect(noRules(op('files.write', 'project.file.write', 'agent', 'PUT'))).toEqual({ action: 'always_run', source: 'default' });
+  });
+
+  test('a write that administers the workspace asks a person', () => {
+    for (const [id, action] of [
+      ['secrets.set', 'project.secret.write'],
+      ['access.members.invite', 'member.invite'],
+      ['workspaces.update', 'project.settings.write'],
+      ['iam.sso.update', 'account.write'],
+      ['connectors.policies.set', 'project.connector.write'],
+    ] as const) {
+      expect(noRules(op(id, action))).toEqual({ action: 'require_approval', source: 'default' });
+    }
+  });
+
+  test('the same administration read runs; a rule or an agent list still decides first', () => {
+    expect(noRules(op('access.members.list', 'project.members.manage', 'agent', 'GET')).action).toBe('always_run');
+    expect(decideKortixOperation({ operation: secretsSet, grant: grant('all'), projectPolicies: [{ match: 'kortix.secrets.set', action: 'always_run' }] }).action).toBe('always_run');
+    expect(decideKortixOperation({ operation: secretsSet, grant: grant(['project.secret.write']), projectPolicies: [] }).action).toBe('always_run');
   });
 });

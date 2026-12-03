@@ -24,7 +24,7 @@
 import type { AgentGrant } from '@kortix/db';
 import { type Policy, type PolicyAction, resolveEffectiveRule } from '../connectors/policy';
 import type { Operation } from '../shared/operation-registry';
-import { isHumanOnlyAction } from '@kortix/shared/workspace-actions';
+import { isHumanOnlyAction, toLegacyAction } from '@kortix/shared/workspace-actions';
 import { agentListAllows } from './agent-scope';
 
 export { agentListAllows };
@@ -158,5 +158,41 @@ function workspaceRules(input: KortixRuleInput): KortixRuleDecision {
   if (base.source === 'connector') {
     return { action: base.action, source: 'connector', ...(base.rule ? { rule: base.rule } : {}) };
   }
-  return { action: 'always_run', source: 'default' };
+  return { action: asksByDefault(operation) ? 'require_approval' : 'always_run', source: 'default' };
+}
+
+/**
+ * Workspace administration: who and what is in the workspace and how it is
+ * configured. A write here asks a person unless a rule or the agent's list
+ * says otherwise; every read, and every write of ordinary work (sessions,
+ * files, triggers, apps, artifacts, reviews, git, skills), runs.
+ * (Marko, 2026-12-03: reads allow by default, sensitive writes ask.)
+ */
+const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
+  'account.write',
+  'account.delete',
+  'capture.manage',
+  'project.create',
+  'project.write',
+  'project.delete',
+  'project.settings.write',
+  'project.members.manage',
+  'project.secret.write',
+  'project.gateway.budget.set',
+  'project.gateway.keys.manage',
+  'project.credentials.issue',
+  'project.sandbox.write',
+  'project.model.write',
+  'project.connector.write',
+  'project.connector.connections.manage',
+  'project.app.admin',
+  'project.config.automerge',
+]);
+const ADMIN_PREFIXES = ['member.', 'group.', 'role.', 'policy.', 'token.'];
+
+/** True for a write that administers the workspace (`ADMIN_ACTIONS`): its default is Ask. */
+export function asksByDefault(operation: Operation): boolean {
+  if (operation.method === 'GET' || operation.method === 'HEAD') return false;
+  const action = toLegacyAction(operation.action);
+  return ADMIN_ACTIONS.has(action) || ADMIN_PREFIXES.some((prefix) => action.startsWith(prefix));
 }

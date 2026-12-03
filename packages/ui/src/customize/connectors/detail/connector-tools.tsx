@@ -8,7 +8,6 @@ import { useTranslations } from '../../../i18n';
 import {
   type AdminConnector,
   type ConnectorAction,
-  type ConnectorPolicyAction,
   type ConnectorPolicyRule,
   getConnectorPolicies,
   listOperations,
@@ -68,7 +67,6 @@ import {
 import { connectorPoliciesKey, supportsPolicySets } from '../tools/policy-sets';
 import { groupByKortixTopic } from '../tools/kortix-topics';
 import { ToolPolicyControl } from '../tools/tool-policy-control';
-import { POLICY_CHOICE_LABEL } from '../tools/tool-policy-labels';
 import { CatalogNoMatch } from '../../shared/catalog/catalog-empty-state';
 import { UiLink as Link } from '../../../providers/ui-provider';
 import { rulesHref } from '../connector-routes';
@@ -195,7 +193,6 @@ export function ConnectorTools({
   onDraft,
 }: ConnectorToolsProps) {
   const t = useTranslations('connectorPages');
-  const tSets = useTranslations('connectorPolicySets');
   const tRules = useTranslations('connectorRulesDraft');
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const queryClient = useQueryClient();
@@ -473,22 +470,11 @@ export function ConnectorTools({
   }
 
   const hasTools = connector.actions.length > 0;
-  const choiceLabel = (choice: PolicyChoice) =>
-    choice === 'default' && scope === 'set' ? tSets('inherit') : POLICY_CHOICE_LABEL[choice];
-  const decisionWord = (action: ConnectorPolicyAction) =>
-    action === 'block'
-      ? t('toolsDecisionBlocked')
-      : action === 'require_approval'
-        ? t('toolsDecisionAsks')
-        : t('toolsDecisionRuns');
-  const inheritLabel = (path: string, choice: PolicyChoice, action: ConnectorAction) => {
-    const decided = inheritedAction(path, choice, effective, baseEffective, scope, fallback(action));
-    const resolved =
-      decided === 'require_approval' && alwaysAsks(path) ? t('toolsDecisionAlwaysAsks') : decisionWord(decided);
-    return scope === 'set'
-      ? t('toolsInheritAs', { action: resolved })
-      : t('toolsDefaultAs', { action: resolved });
-  };
+  // What a tool on its default decides: the base rules under a set, else the workspace's default.
+  const defaultDecision = (path: string, choice: PolicyChoice, action: ConnectorAction) =>
+    inheritedAction(path, choice, effective, baseEffective, scope, fallback(action));
+  const defaultNote = tI18nComplete.raw('text21b111cbfe6e');
+  const resetLabel = tI18nComplete.raw('textbc5b45ae7b60');
   // Beyond the role nothing runs, whatever a rule says: counted apart, never as "run".
   const decidedRun = (action: ConnectorAction) =>
     (effective.find((entry) => entry.path === action.path)?.action ?? fallback(action)) === 'always_run';
@@ -624,6 +610,9 @@ export function ConnectorTools({
             const groupChoice: PolicyChoice = choices.size === 1 ? [...choices][0]! : 'default';
             const decided = (action: ConnectorAction) =>
               effective.find((entry) => entry.path === action.path)?.action ?? fallback(action);
+            // On the default, the group lights what its tools decide when they all decide the same.
+            const groupDecisions = new Set((free.length > 0 ? free : settable).map(decided));
+            const groupDefault = groupDecisions.size === 1 ? [...groupDecisions][0] : undefined;
             const asks = group.actions.filter((action) => decided(action) === 'require_approval').length;
             const blocked = group.actions.filter((action) => decided(action) === 'block').length;
             const outside = group.actions.filter((action) => outsideRole(action.path)).length;
@@ -660,7 +649,9 @@ export function ConnectorTools({
                   mixed={choices.size > 1}
                   onChange={(next) => stage(bulkPathsFor(group, next), next)}
                   disabled={frozen || busy || settable.length === 0}
-                  defaultLabel={choiceLabel('default')}
+                  defaultAction={groupDefault}
+                  defaultNote={defaultNote}
+                  resetLabel={resetLabel}
                 />
               </div>
               <DisclosureContent variant="outline" contentClassName="border-border border-t">
@@ -721,7 +712,9 @@ export function ConnectorTools({
                           disabled={frozen || busy}
                           lockedReason={lockReason(action.path)}
                           alwaysAsksReason={alwaysAsks(action.path) ? t('toolsAlwaysAsks') : undefined}
-                          defaultLabel={outsideRole(action.path) ? t('toolsNotInRoleShort') : inheritLabel(action.path, choice, action)}
+                          defaultAction={outsideRole(action.path) ? 'block' : defaultDecision(action.path, choice, action)}
+                          defaultNote={outsideRole(action.path) ? t('toolsNotInRoleShort') : defaultNote}
+                          resetLabel={resetLabel}
                         />
                       </li>
                     );
