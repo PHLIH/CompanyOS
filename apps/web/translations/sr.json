@@ -22790,7 +22790,7 @@
     "toolsSummaryAsk": "{count} prvo pita",
     "toolsSummaryRun": "{count} radi",
     "toolsOnlyChanged": "Samo izmenjeni",
-    "toolsNoneChangedSet": "Ovaj skup pravila još ne menja nijedan alat. Alati na Nasledi prate osnovna pravila.",
+    "toolsNoneChangedSet": "Овај скуп правила још не мења ниједан алат. Сваки алат прати основна правила.",
     "toolsNoneChangedBase": "Nijedan alat još nema svoje pravilo. Svaki alat prati podrazumevano ponašanje konektora.",
     "toolsChanged": "Izmenjeno",
     "statusNeedsAccount": "Потребан налог",
@@ -28620,7 +28620,7 @@
     "kortixApi": "Kortix API",
     "kortixApiHelp": "Искључено: {agent} не може да користи Kortix ни преко CLI-ја, MCP-а ни API-ја.",
     "rulesTitle": "Правила",
-    "rulesDescription": "По теми или по радњи: Дозволи, Питај или Блокирај. Наследи прати Kortix правила радног простора. Радње само за људе, попут прављења кључева, увек питају."
+    "rulesDescription": "По теми или по радњи: Дозволи, Питај или Блокирај. Алат означен као Подразумевано прати Kortix правила радног простора: читања се извршавају, а уписи који управљају радним простором питају. Радње само за људе, као што је прављење кључева, увек питају."
   },
   "agentAccess": {
     "agentTitle": "Конектори",
@@ -28752,7 +28752,7 @@
     "levelSaved": "Приступ налогу {account} је сачуван",
     "removed": "Приступ налогу {account} је уклоњен",
     "customizeTitle": "Алати које {agent} може да покреће на налогу {account} ({connector})",
-    "customizeDescription": "Дозволи, Питај или Блокирај по алату. Наследи прати подразумевана правила конектора. Правило радног простора увек побеђује.",
+    "customizeDescription": "Дозволи, Питај или Блокирај по алату. Алат означен као Подразумевано прати подразумевана правила конектора. Правило радног простора увек побеђује.",
     "cancel": "Откажи",
     "connectTitle": "Повежи {connector}",
     "whoMayUse": "Ко може да користи овај налог",

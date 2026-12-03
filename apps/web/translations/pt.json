@@ -22790,7 +22790,7 @@
     "toolsSummaryAsk": "{count} perguntam antes",
     "toolsSummaryRun": "{count} executam",
     "toolsOnlyChanged": "Só alteradas",
-    "toolsNoneChangedSet": "Este conjunto de regras ainda não altera nenhuma ferramenta. Ferramentas em Herdar seguem as regras base.",
+    "toolsNoneChangedSet": "Este conjunto de regras ainda não altera nenhuma ferramenta. Todas as ferramentas seguem as regras base.",
     "toolsNoneChangedBase": "Nenhuma ferramenta tem regra própria ainda. Todas seguem o padrão do conector.",
     "toolsChanged": "Alterada",
     "statusNeedsAccount": "Precisa de conta",
@@ -28620,7 +28620,7 @@
     "kortixApi": "API do Kortix",
     "kortixApiHelp": "Desligado: {agent} não pode usar o Kortix de forma alguma, nem por CLI, MCP ou API.",
     "rulesTitle": "Regras",
-    "rulesDescription": "Por tema ou por ação: Permitir, Perguntar ou Bloquear. Herdar segue as regras do Kortix do workspace. Ações só para pessoas, como criar chaves, sempre perguntam."
+    "rulesDescription": "Por tema ou por ação: Permitir, Perguntar ou Bloquear. Uma ferramenta marcada como Predefinido segue as regras Kortix do workspace: as leituras são executadas e as escritas que administram o workspace perguntam. Ações só para pessoas, como criar chaves, perguntam sempre."
   },
   "agentAccess": {
     "agentTitle": "Conectores",
@@ -28752,7 +28752,7 @@
     "levelSaved": "Acesso a {account} guardado",
     "removed": "Acesso a {account} removido",
     "customizeTitle": "Ferramentas que {agent} pode executar em {account} ({connector})",
-    "customizeDescription": "Permitir, Perguntar ou Bloquear por ferramenta. Herdar segue as regras predefinidas do conector. Uma regra do workspace ganha sempre.",
+    "customizeDescription": "Permitir, Perguntar ou Bloquear por ferramenta. Uma ferramenta marcada como Predefinido segue as regras predefinidas do conector. Uma regra do workspace ganha sempre.",
     "cancel": "Cancelar",
     "connectTitle": "Conectar {connector}",
     "whoMayUse": "Quem pode usar esta conta",

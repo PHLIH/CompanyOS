@@ -22790,7 +22790,7 @@
     "toolsSummaryAsk": "{count} fragen zuerst",
     "toolsSummaryRun": "{count} laufen",
     "toolsOnlyChanged": "Nur geänderte",
-    "toolsNoneChangedSet": "Dieses Regelset ändert noch kein Tool. Tools auf Erben folgen den Basisregeln.",
+    "toolsNoneChangedSet": "Dieser Regelsatz ändert noch kein Tool. Jedes Tool folgt den Basisregeln.",
     "toolsNoneChangedBase": "Noch kein Tool hat eine eigene Regel. Jedes Tool folgt dem Connector-Standard.",
     "toolsChanged": "Geändert",
     "statusNeedsAccount": "Konto nötig",
@@ -28620,7 +28620,7 @@
     "kortixApi": "Kortix-API",
     "kortixApiHelp": "Aus: {agent} kann Kortix gar nicht nutzen, weder über CLI, MCP noch API.",
     "rulesTitle": "Regeln",
-    "rulesDescription": "Pro Thema oder pro Aktion: Erlauben, Fragen oder Blockieren. Erben folgt den Kortix-Regeln des Workspace. Aktionen nur für Menschen, etwa Schlüssel erstellen, fragen immer."
+    "rulesDescription": "Pro Thema oder pro Aktion: Erlauben, Fragen oder Blockieren. Ein Tool mit Standard folgt den Kortix-Regeln des Workspaces: Lesen läuft, Schreibvorgänge, die den Workspace verwalten, fragen nach. Aktionen nur für Personen, etwa das Erstellen von Schlüsseln, fragen immer nach."
   },
   "agentAccess": {
     "agentTitle": "Connectors",
@@ -28752,7 +28752,7 @@
     "levelSaved": "Zugriff auf {account} gespeichert",
     "removed": "Zugriff auf {account} entfernt",
     "customizeTitle": "Tools, die {agent} auf {account} ({connector}) ausführen darf",
-    "customizeDescription": "Erlauben, Fragen oder Blockieren pro Tool. Erben folgt den Standardregeln des Connectors. Eine Workspace-Regel gewinnt immer.",
+    "customizeDescription": "Erlauben, Fragen oder Blockieren pro Tool. Ein Tool mit Standard folgt den Standardregeln des Connectors. Eine Workspace-Regel gewinnt immer.",
     "cancel": "Abbrechen",
     "connectTitle": "{connector} verbinden",
     "whoMayUse": "Wer dieses Konto nutzen darf",

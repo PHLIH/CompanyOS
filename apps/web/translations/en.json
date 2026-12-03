@@ -22790,7 +22790,7 @@
     "toolsSummaryAsk": "{count} ask first",
     "toolsSummaryRun": "{count} run",
     "toolsOnlyChanged": "Only changed",
-    "toolsNoneChangedSet": "This rule set changes no tool yet. Tools on Inherit follow the base rules.",
+    "toolsNoneChangedSet": "This rule set changes no tool yet. Every tool follows the base rules.",
     "toolsNoneChangedBase": "No tool has its own rule yet. Every tool follows the connector default.",
     "toolsChanged": "Changed",
     "statusNeedsAccount": "Needs account",
@@ -28620,7 +28620,7 @@
     "kortixApi": "Kortix API",
     "kortixApiHelp": "Off: {agent} cannot use Kortix at all, through the CLI, MCP or the API.",
     "rulesTitle": "Rules",
-    "rulesDescription": "Per topic or per action: Allow, Ask, or Block. Inherit follows the workspace's Kortix rules. People-only actions, such as creating keys, always ask."
+    "rulesDescription": "Per topic or per action: Allow, Ask, or Block. A tool marked Default follows the workspace's Kortix rules: reads run, and writes that administer the workspace ask. People-only actions, such as creating keys, always ask."
   },
   "agentAccess": {
     "agentTitle": "Connectors",
@@ -28752,7 +28752,7 @@
     "levelSaved": "Access to {account} saved",
     "removed": "Access to {account} removed",
     "customizeTitle": "Tools {agent} may run on {account} ({connector})",
-    "customizeDescription": "Allow, Ask or Block per tool. Inherit follows the connector's default rules. A workspace rule always wins.",
+    "customizeDescription": "Allow, Ask or Block per tool. A tool marked Default follows the connector's default rules. A workspace rule always wins.",
     "cancel": "Cancel",
     "connectTitle": "Connect {connector}",
     "whoMayUse": "Who may use this account",

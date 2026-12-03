@@ -22790,7 +22790,7 @@
     "toolsSummaryAsk": "{count} 件は事前に確認",
     "toolsSummaryRun": "{count} 件は実行",
     "toolsOnlyChanged": "変更のみ",
-    "toolsNoneChangedSet": "このルールセットはまだどのツールも変更していません。継承のツールは基本ルールに従います。",
+    "toolsNoneChangedSet": "このルールセットはまだどのツールも変更していません。すべてのツールが基本ルールに従います。",
     "toolsNoneChangedBase": "独自のルールを持つツールはまだありません。すべてのツールはコネクタの既定に従います。",
     "toolsChanged": "変更あり",
     "statusNeedsAccount": "アカウントが必要",
@@ -28620,7 +28620,7 @@
     "kortixApi": "Kortix API",
     "kortixApiHelp": "オフ: {agent} は CLI、MCP、API のいずれでも Kortix を使えません。",
     "rulesTitle": "ルール",
-    "rulesDescription": "トピックごとまたは操作ごとに: 許可、確認、ブロック。継承はワークスペースの Kortix ルールに従います。キー作成など人専用の操作は常に確認します。"
+    "rulesDescription": "トピックごとまたはアクションごとに、許可・確認・ブロック。既定と表示されたツールはワークスペースの Kortix ルールに従います。読み取りは実行され、ワークスペースを管理する書き込みは確認を求めます。キーの作成など人だけが行えるアクションは常に確認を求めます。"
   },
   "agentAccess": {
     "agentTitle": "コネクタ",
@@ -28752,7 +28752,7 @@
     "levelSaved": "{account} へのアクセスを保存しました",
     "removed": "{account} へのアクセスを削除しました",
     "customizeTitle": "{agent} が {account}（{connector}）で実行できるツール",
-    "customizeDescription": "ツールごとに許可・確認・ブロック。継承はコネクタの既定ルールに従います。ワークスペースのルールが常に優先されます。",
+    "customizeDescription": "ツールごとに許可・確認・ブロック。既定と表示されたツールはコネクタの既定ルールに従います。ワークスペースのルールが常に優先されます。",
     "cancel": "キャンセル",
     "connectTitle": "{connector} を接続",
     "whoMayUse": "このアカウントを使える人",

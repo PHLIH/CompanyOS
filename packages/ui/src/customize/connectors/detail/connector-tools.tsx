@@ -474,7 +474,8 @@ export function ConnectorTools({
   const defaultDecision = (path: string, choice: PolicyChoice, action: ConnectorAction) =>
     inheritedAction(path, choice, effective, baseEffective, scope, fallback(action));
   const defaultNote = tI18nComplete.raw('text21b111cbfe6e');
-  const resetLabel = tI18nComplete.raw('textbc5b45ae7b60');
+  const resetLabel = tI18nComplete.raw('textdaee7606b339');
+  const resetHint = tI18nComplete.raw('textbc5b45ae7b60');
   // Beyond the role nothing runs, whatever a rule says: counted apart, never as "run".
   const decidedRun = (action: ConnectorAction) =>
     (effective.find((entry) => entry.path === action.path)?.action ?? fallback(action)) === 'always_run';
@@ -610,8 +611,8 @@ export function ConnectorTools({
             const groupChoice: PolicyChoice = choices.size === 1 ? [...choices][0]! : 'default';
             const decided = (action: ConnectorAction) =>
               effective.find((entry) => entry.path === action.path)?.action ?? fallback(action);
-            // On the default, the group lights what its tools decide when they all decide the same.
-            const groupDecisions = new Set((free.length > 0 ? free : settable).map(decided));
+            // On the default, the group lights a decision only when every tool in it decides that.
+            const groupDecisions = new Set(group.actions.map(decided));
             const groupDefault = groupDecisions.size === 1 ? [...groupDecisions][0] : undefined;
             const asks = group.actions.filter((action) => decided(action) === 'require_approval').length;
             const blocked = group.actions.filter((action) => decided(action) === 'block').length;
@@ -652,6 +653,7 @@ export function ConnectorTools({
                   defaultAction={groupDefault}
                   defaultNote={defaultNote}
                   resetLabel={resetLabel}
+                  resetHint={resetHint}
                 />
               </div>
               <DisclosureContent variant="outline" contentClassName="border-border border-t">
@@ -715,6 +717,7 @@ export function ConnectorTools({
                           defaultAction={outsideRole(action.path) ? 'block' : defaultDecision(action.path, choice, action)}
                           defaultNote={outsideRole(action.path) ? t('toolsNotInRoleShort') : defaultNote}
                           resetLabel={resetLabel}
+                  resetHint={resetHint}
                         />
                       </li>
                     );

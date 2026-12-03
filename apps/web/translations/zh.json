@@ -22790,7 +22790,7 @@
     "toolsSummaryAsk": "{count} 个先询问",
     "toolsSummaryRun": "{count} 个运行",
     "toolsOnlyChanged": "仅显示已更改",
-    "toolsNoneChangedSet": "此规则集尚未更改任何工具。设为继承的工具遵循基本规则。",
+    "toolsNoneChangedSet": "此规则集尚未更改任何工具。所有工具都遵循基础规则。",
     "toolsNoneChangedBase": "还没有工具有自己的规则。所有工具都遵循连接器默认值。",
     "toolsChanged": "已更改",
     "statusNeedsAccount": "需要账户",
@@ -28620,7 +28620,7 @@
     "kortixApi": "Kortix API",
     "kortixApiHelp": "关闭：{agent} 完全无法通过 CLI、MCP 或 API 使用 Kortix。",
     "rulesTitle": "规则",
-    "rulesDescription": "按主题或按操作：允许、询问或阻止。继承遵循工作区的 Kortix 规则。仅限人的操作（例如创建密钥）始终询问。"
+    "rulesDescription": "按主题或按操作：允许、询问或阻止。标为默认的工具遵循工作区的 Kortix 规则：读取直接运行，管理工作区的写入会先询问。仅限人员的操作（例如创建密钥）始终询问。"
   },
   "agentAccess": {
     "agentTitle": "连接器",
@@ -28752,7 +28752,7 @@
     "levelSaved": "已保存对 {account} 的访问权限",
     "removed": "已移除对 {account} 的访问权限",
     "customizeTitle": "{agent} 可在 {account}（{connector}）上运行的工具",
-    "customizeDescription": "按工具允许、询问或阻止。继承遵循连接器的默认规则。工作区规则始终优先。",
+    "customizeDescription": "按工具允许、询问或阻止。标为默认的工具遵循连接器的默认规则。工作区规则始终优先。",
     "cancel": "取消",
     "connectTitle": "连接 {connector}",
     "whoMayUse": "谁可以使用此账户",

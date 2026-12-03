@@ -2,8 +2,8 @@
 
 /**
  * Customize…: one agent's own rules on one account, in the same editor as the
- * connector's Rules tab and the agent's Kortix page: Inherit, Allow, Ask or
- * Block, per group and per tool. Inherit follows the workspace's rules.
+ * connector's Rules tab and the agent's Kortix page: Allow, Ask or Block, per
+ * group and per tool. A tool on its default follows the workspace's rules.
  *
  * The rules live in the agent's own set for that account
  * (`<agent>-<account>`), made on the first save and then given to that

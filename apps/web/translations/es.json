@@ -22790,7 +22790,7 @@
     "toolsSummaryAsk": "{count} preguntan antes",
     "toolsSummaryRun": "{count} se ejecutan",
     "toolsOnlyChanged": "Solo cambiadas",
-    "toolsNoneChangedSet": "Este conjunto de reglas aún no cambia ninguna herramienta. Las herramientas en Heredar siguen las reglas base.",
+    "toolsNoneChangedSet": "Este conjunto de reglas aún no cambia ninguna herramienta. Cada herramienta sigue las reglas base.",
     "toolsNoneChangedBase": "Ninguna herramienta tiene regla propia todavía. Todas siguen el valor predeterminado del conector.",
     "toolsChanged": "Cambiada",
     "statusNeedsAccount": "Necesita cuenta",
@@ -28620,7 +28620,7 @@
     "kortixApi": "API de Kortix",
     "kortixApiHelp": "Desactivado: {agent} no puede usar Kortix en absoluto, ni por CLI, MCP o API.",
     "rulesTitle": "Reglas",
-    "rulesDescription": "Por tema o por acción: Permitir, Preguntar o Bloquear. Heredar sigue las reglas de Kortix del espacio. Las acciones solo para personas, como crear claves, siempre preguntan."
+    "rulesDescription": "Por tema o por acción: Permitir, Preguntar o Bloquear. Una herramienta marcada como Predeterminado sigue las reglas de Kortix del workspace: las lecturas se ejecutan y las escrituras que administran el workspace preguntan. Las acciones solo para personas, como crear claves, siempre preguntan."
   },
   "agentAccess": {
     "agentTitle": "Conectores",
@@ -28752,7 +28752,7 @@
     "levelSaved": "Acceso a {account} guardado",
     "removed": "Acceso a {account} quitado",
     "customizeTitle": "Herramientas que {agent} puede ejecutar en {account} ({connector})",
-    "customizeDescription": "Permitir, Preguntar o Bloquear por herramienta. Heredar sigue las reglas predeterminadas del conector. Una regla del workspace siempre gana.",
+    "customizeDescription": "Permitir, Preguntar o Bloquear por herramienta. Una herramienta marcada como Predeterminado sigue las reglas predeterminadas del conector. Una regla del workspace siempre gana.",
     "cancel": "Cancelar",
     "connectTitle": "Conectar {connector}",
     "whoMayUse": "Quién puede usar esta cuenta",

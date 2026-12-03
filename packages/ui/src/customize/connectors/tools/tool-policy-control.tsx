@@ -26,6 +26,8 @@ export interface ToolPolicyControlProps {
   defaultNote: string;
   /** The Reset button's label, shown while `value` overrides the default. */
   resetLabel: string;
+  /** Its tooltip and accessible name, e.g. "Reset to default". */
+  resetHint?: string;
   /** A write is in flight, or the caller may not write. */
   disabled?: boolean;
   /** Set when a project rule decides this tool: disables the group and says why. */
@@ -59,6 +61,7 @@ export function ToolPolicyControl({
   defaultAction,
   defaultNote,
   resetLabel,
+  resetHint,
   disabled = false,
   lockedReason,
   alwaysAsksReason,
@@ -123,6 +126,8 @@ export function ToolPolicyControl({
       ) : !locked && !disabled ? (
         <button
           type="button"
+          aria-label={resetHint ?? resetLabel}
+          title={resetHint ?? resetLabel}
           onClick={() => onChange('default')}
           className="text-muted-foreground hover:text-foreground focus-visible:ring-kortix-blue inline-flex items-center gap-1 rounded-sm text-xs focus-visible:ring-[0.6px] focus-visible:outline-none"
         >

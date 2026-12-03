@@ -22790,7 +22790,7 @@
     "toolsSummaryAsk": "{count} demandent d'abord",
     "toolsSummaryRun": "{count} s'exécutent",
     "toolsOnlyChanged": "Modifiés uniquement",
-    "toolsNoneChangedSet": "Cet ensemble de règles ne modifie encore aucun outil. Les outils sur Hériter suivent les règles de base.",
+    "toolsNoneChangedSet": "Cet ensemble de règles ne modifie encore aucun outil. Chaque outil suit les règles de base.",
     "toolsNoneChangedBase": "Aucun outil n'a encore sa propre règle. Chaque outil suit le comportement par défaut du connecteur.",
     "toolsChanged": "Modifié",
     "statusNeedsAccount": "Compte requis",
@@ -28620,7 +28620,7 @@
     "kortixApi": "API Kortix",
     "kortixApiHelp": "Désactivé : {agent} ne peut pas utiliser Kortix du tout, ni par la CLI, MCP ou l'API.",
     "rulesTitle": "Règles",
-    "rulesDescription": "Par thème ou par action : Autoriser, Demander ou Bloquer. Hériter suit les règles Kortix de l'espace. Les actions réservées aux personnes, comme créer des clés, demandent toujours."
+    "rulesDescription": "Par sujet ou par action : Autoriser, Demander ou Bloquer. Un outil marqué Par défaut suit les règles Kortix de l'espace de travail : les lectures s'exécutent, les écritures qui administrent l'espace de travail demandent. Les actions réservées aux personnes, comme créer des clés, demandent toujours."
   },
   "agentAccess": {
     "agentTitle": "Connecteurs",
@@ -28752,7 +28752,7 @@
     "levelSaved": "Accès à {account} enregistré",
     "removed": "Accès à {account} retiré",
     "customizeTitle": "Outils que {agent} peut exécuter sur {account} ({connector})",
-    "customizeDescription": "Autoriser, Demander ou Bloquer par outil. Hériter suit les règles par défaut du connecteur. Une règle de l'espace de travail l'emporte toujours.",
+    "customizeDescription": "Autoriser, Demander ou Bloquer par outil. Un outil marqué Par défaut suit les règles par défaut du connecteur. Une règle de l'espace de travail l'emporte toujours.",
     "cancel": "Annuler",
     "connectTitle": "Connecter {connector}",
     "whoMayUse": "Qui peut utiliser ce compte",

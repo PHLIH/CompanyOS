@@ -22790,7 +22790,7 @@
     "toolsSummaryAsk": "{count} chiedono prima",
     "toolsSummaryRun": "{count} eseguono",
     "toolsOnlyChanged": "Solo modificati",
-    "toolsNoneChangedSet": "Questo set di regole non modifica ancora nessuno strumento. Gli strumenti su Eredita seguono le regole di base.",
+    "toolsNoneChangedSet": "Questo set di regole non modifica ancora nessuno strumento. Ogni strumento segue le regole di base.",
     "toolsNoneChangedBase": "Nessuno strumento ha ancora una regola propria. Ogni strumento segue il comportamento predefinito del connettore.",
     "toolsChanged": "Modificato",
     "statusNeedsAccount": "Serve un account",
@@ -28620,7 +28620,7 @@
     "kortixApi": "API Kortix",
     "kortixApiHelp": "Disattivato: {agent} non può usare Kortix in alcun modo, né via CLI, MCP o API.",
     "rulesTitle": "Regole",
-    "rulesDescription": "Per argomento o per azione: Consenti, Chiedi o Blocca. Eredita segue le regole Kortix del workspace. Le azioni solo per persone, come creare chiavi, chiedono sempre."
+    "rulesDescription": "Per argomento o per azione: Consenti, Chiedi o Blocca. Uno strumento contrassegnato come Predefinito segue le regole Kortix del workspace: le letture vengono eseguite, le scritture che amministrano il workspace chiedono. Le azioni riservate alle persone, come creare chiavi, chiedono sempre."
   },
   "agentAccess": {
     "agentTitle": "Connettori",
@@ -28752,7 +28752,7 @@
     "levelSaved": "Accesso a {account} salvato",
     "removed": "Accesso a {account} rimosso",
     "customizeTitle": "Strumenti che {agent} può eseguire su {account} ({connector})",
-    "customizeDescription": "Consenti, Chiedi o Blocca per strumento. Eredita segue le regole predefinite del connettore. Una regola del workspace vince sempre.",
+    "customizeDescription": "Consenti, Chiedi o Blocca per strumento. Uno strumento contrassegnato come Predefinito segue le regole predefinite del connettore. Una regola del workspace vince sempre.",
     "cancel": "Annulla",
     "connectTitle": "Collega {connector}",
     "whoMayUse": "Chi può usare questo account",
