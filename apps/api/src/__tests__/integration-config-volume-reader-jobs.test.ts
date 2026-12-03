@@ -2,9 +2,11 @@
  * Integration test (real Postgres, Platinum faked at `fetch`, git from a local
  * bare repository): the config readers of Config Volume Plan P3.7 that no
  * route answers from read the config volume of a workspace served from it,
- * and git otherwise. The Slack agent picker, the goal agent, the sandbox
- * templates and their Dockerfile, the release agent roster, the App grants,
- * and the connector specs.
+ * and git otherwise. The Slack agent picker, the goal agent (from the saved
+ * summary, and from the store before a summary exists), the skill
+ * descriptions with no reader passed, the sandbox templates and their
+ * Dockerfile, the release agent roster, the App grants, and the connector
+ * specs.
  *
  * Git-only: the skill writes. A served workspace refuses them (409
  * `served_from_config_volume`) before any read; with the flag off they commit
@@ -25,6 +27,8 @@ const { db } = await import('../shared/db');
 const { withProjectGitAuth } = await import('../projects/lib/git');
 const { loadProjectAgentGovernance } = await import('../channels/slack/selection');
 const { goalAgentConfig } = await import('../projects/goals/service');
+const { readConfigSummary } = await import('../projects/config-summary/service');
+const { readProjectSkillDescriptions } = await import('../projects/git/config');
 const { listTemplatesForProject, resolveUserDockerfile } = await import('../snapshots/templates');
 const { loadAgentRosterAtCommit } = await import('../config-releases/agent-roster');
 const { readAgentsGrantingApp } = await import('../apps/agent-grants');
@@ -45,6 +49,8 @@ afterAll(() => fx.remove());
 const READERS: Array<[string, (w: Workspace, version: string) => Promise<unknown>]> = [
   ['Slack agent picker: loadProjectAgentGovernance', (w) => loadProjectAgentGovernance(w.projectId)],
   ['goal agent: goalAgentConfig', async (w) => goalAgentConfig(await fx.rowOf(w))],
+  // The key names no store: only the description read from the store can.
+  ['skill descriptions, no reader passed: readProjectSkillDescriptions', async (w) => readProjectSkillDescriptions(await fx.rowOf(w), { a: `skills/${w.side}-skill` })],
   [
     'sandbox templates and the Dockerfile: listTemplatesForProject, resolveUserDockerfile',
     async (w, version) => {
@@ -92,6 +98,15 @@ describe('flag on and a volume head: the volume, and no git process', () => {
       expect(fx.gitCalls()).toBe(0);
     });
   }
+
+  test('goal agent of a new workspace, before its summary is saved: goalAgentConfig reads the volume head', async () => {
+    const fresh = await fx.workspace('on');
+    const row = await fx.rowOf(fresh);
+    expect(await readConfigSummary(fresh.projectId, row.defaultBranch)).toBeNull();
+    const got = await fx.measured(() => goalAgentConfig(row));
+    expect(sideOf(JSON.stringify(got.value))).toBe('volside');
+    expect(fx.gitCalls()).toBe(0);
+  });
 
   test(`git-only: adding or removing a skill answers 409 ${SERVED} before any read, and git is unchanged`, async () => {
     const tip = fx.tipOf(w.bare);
