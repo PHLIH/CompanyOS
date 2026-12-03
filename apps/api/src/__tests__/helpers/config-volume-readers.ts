@@ -1,0 +1,237 @@
+/**
+ * The fixtures of the config reader suites of Config Volume Plan P3.7: the
+ * routes with the flag on (`integration-config-volume-readers.test.ts`) and
+ * off (`integration-config-volume-readers-git.test.ts`), and the readers that
+ * no route answers from (`integration-config-volume-reader-jobs.test.ts`).
+ *
+ * A workspace's git holds `files('gitside')` and its config volume, when it
+ * has one, `files('volside')` at `V1`. So every answer names the store it
+ * came from (`sideOf`). The modes:
+ * - `on`: the flag `config_volume` on and a volume head: served from its volume;
+ * - `off`: a volume head and the flag off: git, as before;
+ * - `nohead`: the flag on and no config volume: git.
+ *
+ * Git processes are counted with `KORTIX_GIT_TRACE` (one line per git process
+ * the API starts). A suite runs its `on` cases before it makes any git read,
+ * so a flag-on case proves "no git process at all", not "none attributed".
+ *
+ * This module loads the app when it is imported. A suite imports it first,
+ * so the app loads before the suite installs the Platinum fake.
+ */
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { FakePlatinum } from './fake-config-volume';
+
+const { git } = await import('./config-volume-write-refusal');
+const { eq, sql } = await import('drizzle-orm');
+const { accountMembers, projects } = await import('@kortix/db');
+const { projectsView } = await import('../../workspaces/rows');
+const { config } = await import('../../config');
+const { db } = await import('../../shared/db');
+const { app } = await import('../../index');
+const { workspaceWithVolume } = await import('./fake-config-volume');
+const { seedProject } = await import('./integration-fixtures');
+const { insertIntoView } = await import('./compat-views');
+const { createAccountToken } = await import('../../repositories/account-tokens');
+const { resetConfigSourceWarnings } = await import('../../projects/config-source');
+
+export type Mode = 'on' | 'off' | 'nohead';
+export type Side = 'gitside' | 'volside';
+export const V1 = `vc_${'1'.padStart(26, '0')}`;
+
+/**
+ * One store's config: an agent with a prompt file and an App grant, a skill,
+ * an environment built from a Dockerfile, a webhook, a required secret, an
+ * eval suite, and an OpenAPI connector with its spec.
+ */
+export const files = (side: Side): Record<string, string> => ({
+  'kortix.yaml': `default_agent: ${side}-agent
+env:
+  required: [${side.toUpperCase()}_KEY]
+agents:
+  ${side}-agent:
+    prompt_file: prompts/${side}-agent.md
+    apps: "*"
+skills:
+  ${side}-skill: skills/${side}-skill
+environments:
+  ${side}-env:
+    dockerfile: envs/${side}/Dockerfile
+connectors:
+  - slug: ${side}-api
+    provider: openapi
+    spec: specs/${side}.yaml
+triggers:
+  - slug: ${side}-hook
+    type: webhook
+    secret_env: ${side.toUpperCase()}_HOOK_SECRET
+    prompt: synthetic
+evals:
+  ${side}-suite:
+    tasks: evals/${side}-tasks
+`,
+  [`prompts/${side}-agent.md`]: `${side} prompt\n`,
+  [`skills/${side}-skill/SKILL.md`]: `---\nname: ${side}-skill\ndescription: The ${side} skill.\n---\n\nSynthetic.\n`,
+  [`envs/${side}/Dockerfile`]: `FROM example.test/${side}:1\n`,
+  [`specs/${side}.yaml`]: `openapi: 3.0.0
+info: { title: ${side}, version: "1" }
+servers: [{ url: "https://${side}.example.test" }]
+components:
+  securitySchemes:
+    ${side}Key: { type: apiKey, in: header, name: X-${side}-Key }
+security: [{ ${side}Key: [] }]
+paths:
+  /${side}:
+    get: { operationId: ${side}Read, responses: { "200": { description: ok } } }
+`,
+  [`specs/${side}-routes.yaml`]: `routes:\n  - name: ${side}-route\n    method: GET\n    path: /${side}\n`,
+  [`evals/${side}-tasks/${side}-task/instruction.md`]: `Synthetic ${side} task.\n`,
+  [`evals/${side}-tasks/${side}-task/task.toml`]: 'version = "1.0"\n',
+  [`evals/${side}-tasks/${side}-task/tests/test.sh`]: '#!/bin/sh\necho 1 > /logs/verifier/reward.txt\n',
+});
+
+/** Which store's config a text names. */
+export function sideOf(text: string): Side | 'both' | 'none' {
+  const lower = text.toLowerCase();
+  const vol = lower.includes('volside');
+  const gitSide = lower.includes('gitside');
+  return vol && gitSide ? 'both' : vol ? 'volside' : gitSide ? 'gitside' : 'none';
+}
+
+/** The status and the store an answer names; the body too when it is no 200, so a failure shows it. */
+export const answer = (got: { status: number; text: string }) =>
+  got.status === 200 ? { status: 200, side: sideOf(got.text) } : { status: got.status, side: sideOf(got.text), body: got.text.slice(0, 500) };
+
+/** The routes whose config reads moved onto the config source, as a path of `w`. */
+export const READER_ROUTES: Array<[string, (w: Workspace) => string]> = [
+  ['GET /detail: the agents, skills and files of the live summary', (w) => `/v1/projects/${w.projectId}/detail`],
+  ['GET /triggers', (w) => `/v1/projects/${w.projectId}/triggers`],
+  ['GET /agents/:name/config: the manifest for edit and the prompt file', (w) => `/v1/projects/${w.projectId}/agents/${w.side}-agent/config`],
+  ['GET /capabilities: the manifest and the SKILL.md descriptions', (w) => `/v1/projects/${w.projectId}/capabilities`],
+  ['GET /environments', (w) => `/v1/projects/${w.projectId}/environments`],
+  ['GET /secrets: the required secrets of the summary', (w) => `/v1/projects/${w.projectId}/secrets`],
+  ['GET /resource-grants: the agents and skills a grant can name', (w) => `/v1/projects/${w.projectId}/resource-grants`],
+  ['GET /evals: the suites', (w) => `/v1/projects/${w.projectId}/evals`],
+  ['GET /evals/tasks: the tasks of a suite', (w) => `/v1/projects/${w.projectId}/evals/tasks?suite=${w.side}-suite`],
+];
+
+export interface Workspace {
+  projectId: string;
+  accountId: string;
+  token: string;
+  /** The bare repository its git reads. */
+  bare: string;
+  mode: Mode;
+  /** The store that serves it. */
+  side: Side;
+}
+
+/**
+ * The workspaces of one suite, in a new temporary directory whose name starts
+ * with `prefix`. `install()` installs the Platinum fake, the git trace and a
+ * git cache under that directory; `remove()` restores them and deletes it.
+ */
+export function readerFixtures(fake: FakePlatinum, prefix: string) {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  const traceFile = join(root, 'git.trace');
+  const previous = { trace: config.KORTIX_GIT_TRACE, cache: process.env.KORTIX_GIT_CACHE_DIR };
+  let shared: string | null = null;
+  let labels = 0;
+
+  /** A bare repository with `files('gitside')` on `main`. */
+  function bareRepo(label: string): string {
+    const bare = join(root, `${label}.git`);
+    const work = join(root, `${label}-work`);
+    git(root, 'init', '-q', '--bare', '--initial-branch=main', bare);
+    git(root, 'init', '-q', '--initial-branch=main', work);
+    for (const [path, content] of Object.entries(files('gitside'))) {
+      mkdirSync(dirname(join(work, path)), { recursive: true });
+      writeFileSync(join(work, path), content);
+    }
+    git(work, 'add', '.');
+    git(work, 'commit', '-q', '-m', 'seed');
+    git(work, 'push', '-q', bare, 'main');
+    return bare;
+  }
+
+  /**
+   * A workspace in `mode`, with an owner and an account token. Workspaces
+   * share one bare repository (each has its own mirror); `ownRepo` gives it
+   * its own, for a write.
+   */
+  async function workspace(mode: Mode, opts: { ownRepo?: boolean } = {}): Promise<Workspace> {
+    const label = `cvr-${mode}-${++labels}`;
+    const bare = opts.ownRepo ? bareRepo(label) : (shared ??= bareRepo('shared'));
+    const projectId =
+      mode === 'nohead'
+        ? (await seedProject(label)).project_id
+        : (await workspaceWithVolume(fake, label, { [V1]: files('volside') })).projectId;
+    await db
+      .update(projects)
+      .set({ repoUrl: bare, metadata: { experimental: { config_volume: mode !== 'off', evals: true } } })
+      .where(eq(projects.projectId, projectId));
+    resetConfigSourceWarnings();
+    const [row] = await db.select({ accountId: projects.accountId }).from(projects).where(eq(projects.projectId, projectId));
+    const owner = crypto.randomUUID();
+    await db.execute(
+      sql`INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES (${owner}::uuid, ${`cvr-${owner.slice(0, 8)}@example.test`}, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')`,
+    );
+    await insertIntoView(db, accountMembers, { userId: owner, accountId: row!.accountId, accountRole: 'owner' });
+    const token = (await createAccountToken({ accountId: row!.accountId, userId: owner, name: 'synthetic-readers' })).secretKey;
+    return { projectId, accountId: row!.accountId, token, bare, mode, side: mode === 'on' ? 'volside' : 'gitside' };
+  }
+
+  /** The workspace's project row, as the API reads it. */
+  async function rowOf(w: Workspace) {
+    const [row] = await db.select().from(projectsView).where(eq(projectsView.projectId, w.projectId));
+    return row!;
+  }
+
+  /** Git processes the API started so far. */
+  const gitCalls = () => (existsSync(traceFile) ? readFileSync(traceFile, 'utf8').split('\n').filter(Boolean).length : 0);
+
+  /** `run()`, with the git processes and Platinum calls it made. */
+  async function measured<T>(run: () => Promise<T>) {
+    const git0 = gitCalls();
+    const platinum0 = fake.calls.length;
+    const value = await run();
+    return { value, git: gitCalls() - git0, platinum: fake.calls.length - platinum0 };
+  }
+
+  /** `method path` as `w`'s owner: status, body text, headers, git processes and Platinum calls. */
+  async function request(w: Workspace, method: string, path: string, body?: unknown) {
+    const { value, git: gitDelta, platinum } = await measured(async () => {
+      const res = await app.request(path, {
+        method,
+        headers: { Authorization: `Bearer ${w.token}`, 'Content-Type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      return { status: res.status, headers: res.headers, text: await res.text() };
+    });
+    return { ...value, git: gitDelta, platinum };
+  }
+
+  return {
+    root,
+    install() {
+      fake.install();
+      config.KORTIX_GIT_TRACE = traceFile;
+      process.env.KORTIX_GIT_CACHE_DIR = join(root, 'git-cache');
+    },
+    remove() {
+      config.KORTIX_GIT_TRACE = previous.trace;
+      if (previous.cache === undefined) delete process.env.KORTIX_GIT_CACHE_DIR;
+      else process.env.KORTIX_GIT_CACHE_DIR = previous.cache;
+      fake.uninstall();
+      rmSync(root, { recursive: true, force: true });
+    },
+    workspace,
+    rowOf,
+    gitCalls,
+    measured,
+    request,
+    tipOf: (bare: string) => git(root, '--git-dir', bare, 'rev-parse', 'refs/heads/main'),
+    fileAt: (bare: string, path: string) => git(root, '--git-dir', bare, 'show', `refs/heads/main:${path}`),
+  };
+}
