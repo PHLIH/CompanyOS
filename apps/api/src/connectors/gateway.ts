@@ -318,6 +318,10 @@ export interface GatewayDeps {
   loadDefaultMode?(projectId: string): Promise<DefaultMode>;
   /** The calling session's trust (shared/session-trust.ts). Absent: every caller is a principal. */
   sessionTrust?(sessionId: string): Promise<'principal' | 'untrusted'>;
+  /** The agent the caller acts as (its agent grant); none for a person. For the agent boundary. */
+  callerAgent?: string | null;
+  /** The agents a `kortix` operation configures with these arguments (projects/lib/agent-boundary-targets.ts). */
+  boundaryTargets?(operationId: string, args: Record<string, unknown>): Promise<string[] | null>;
   /** Records the audit row; returns the new execution id used in the approval URL. */
   recordExecution(rec: ExecutionRecord): Promise<string | null>;
   /** Set (`true`) or clear (`false`) `metadata.credential_rejected_at` on a
@@ -1326,6 +1330,11 @@ async function enforceCallPolicies(
     // for a direct call (iam/kortix-rules.ts), so both paths always agree. The
     // agent's kortix_permissions list is enforced again inside the handler.
     const op = operationById(input.actionPath);
+    // Whose config this write changes: its own, or another agent's (iam/kortix-rules.ts decideBoundary).
+    const boundaryTargets = op && deps.callerAgent && deps.boundaryTargets
+      ? await deps.boundaryTargets(op.operation.id, kortixRuleArgs(executionArgs))
+      : null;
+    const boundary = boundaryTargets && deps.callerAgent ? { caller: deps.callerAgent, targets: boundaryTargets } : null;
     decision = !op
       ? { action: 'block', source: 'exposure' }
       : config.KORTIX_AGENT_RULES === false
@@ -1341,6 +1350,7 @@ async function enforceCallPolicies(
           // A rule names the request's fields: parameters, and the body's own keys.
           args: kortixRuleArgs(executionArgs),
           argsAvailable: true,
+          ...(boundary ? { boundary } : {}),
         });
   } else {
     decision = resolveEffectiveRule({

@@ -63,7 +63,7 @@ export function untrustedDecision(operation: Pick<Operation, 'id' | 'action' | '
   return null;
 }
 
-export type KortixRuleSource = 'exposure' | 'untrusted' | 'always_ask' | 'project' | 'policy_set' | 'agent_permissions' | 'connector' | 'default';
+export type KortixRuleSource = 'exposure' | 'untrusted' | 'always_ask' | 'project' | 'policy_set' | 'agent_permissions' | 'connector' | 'default' | 'boundary';
 
 export interface KortixRuleDecision {
   action: PolicyAction;
@@ -85,6 +85,12 @@ export interface KortixRuleInput {
   /** The request's arguments (path parameters, query, JSON body), for rules with conditions. */
   args?: Record<string, unknown> | null;
   argsAvailable?: boolean;
+  /**
+   * The agents this write configures (its config, scope, secret grants,
+   * triggers) and the calling agent. Its own: `kortix.@self` (default Allow).
+   * Another's: `kortix.@agents.<name>`, then `kortix.@agents` (default Ask).
+   */
+  boundary?: { caller: string; targets: string[] };
 }
 
 /** A project rule about the `kortix` connector: its pattern starts with `kortix.`. */
@@ -92,8 +98,42 @@ export function isKortixPolicy(policy: Policy): boolean {
   return policy.match.toLowerCase().startsWith(`${KORTIX_CONNECTOR_SLUG}.`);
 }
 
-/** The one decision. Pure. */
+/** The one decision. Pure. The strictest of the operation's decision and the agent boundary. */
 export function decideKortixOperation(input: KortixRuleInput): KortixRuleDecision {
+  const decision = decideOperation(input);
+  const boundary = decideBoundary(input);
+  return boundary && STRICTNESS[boundary.action] > STRICTNESS[decision.action] ? boundary : decision;
+}
+
+const STRICTNESS: Record<PolicyAction, number> = { always_run: 0, require_approval: 1, block: 2 };
+
+/** The rule a list holds for one boundary key (`kortix.@self`, `kortix.@agents.sales`). */
+function boundaryRule(policies: readonly Policy[], key: string): PolicyAction | undefined {
+  return policies.find((policy) => policy.match.toLowerCase() === key)?.action;
+}
+
+/**
+ * Whose config a write changes. Its own runs by default; another agent's asks.
+ * The agent's own rule set and the workspace's rules can set either, by name
+ * for one agent; the strictest of them decides, over every target.
+ */
+function decideBoundary(input: KortixRuleInput): KortixRuleDecision | null {
+  const boundary = input.boundary;
+  if (!boundary || boundary.targets.length === 0) return null;
+  const lists = [input.projectPolicies, input.setPolicies ?? []];
+  let worst: PolicyAction = 'always_run';
+  for (const target of new Set(boundary.targets)) {
+    const own = target === boundary.caller;
+    const ruled = lists
+      .map((list) => (own ? boundaryRule(list, `${KORTIX_CONNECTOR_SLUG}.@self`) : boundaryRule(list, `${KORTIX_CONNECTOR_SLUG}.@agents.${target.toLowerCase()}`) ?? boundaryRule(list, `${KORTIX_CONNECTOR_SLUG}.@agents`)))
+      .filter((action): action is PolicyAction => action !== undefined);
+    const decided = ruled.length > 0 ? ruled.reduce((a, b) => (STRICTNESS[b] > STRICTNESS[a] ? b : a)) : own ? 'always_run' : 'require_approval';
+    if (STRICTNESS[decided] > STRICTNESS[worst]) worst = decided;
+  }
+  return { action: worst, source: 'boundary' };
+}
+
+function decideOperation(input: KortixRuleInput): KortixRuleDecision {
   const { operation } = input;
   if (operation.exposure === 'human') return { action: 'block', source: 'exposure' };
   const workspace = workspaceRules(input);
