@@ -1407,7 +1407,7 @@
         },
         "agent_rail": {
           "name": "Трака агената",
-          "description": "На десктопу трака приказује My Kortix и примарне агенте, заједничке странице (Преглед, Све сесије, Drive, Апликације, Циљеви) и Прилагоди. Агент отвара своју бочну траку: Нова сесија, његова подешавања (Упутства, Окидачи, Конектори, Вештине, Фајлови, Апликације, Више) и његове сесије."
+          "description": "На десктопу трака приказује радни простор, My Kortix и примарне агенте, заједничке странице (Преглед, Све сесије, Drive, Апликације, Циљеви) и Прилагоди. Агент отвара своју бочну траку: Нова сесија, одмах испод његова подешавања (Упутства, Окидачи, Конектори, Вештине, Више) и његове сесије."
         },
         "agent_vault": {
           "name": "Kortix Vault",
@@ -2021,7 +2021,6 @@
         "triggers": "Окидачи",
         "connectors": "Конектори",
         "skills": "Вештине",
-        "files": "Фајлови",
         "apps": "Апликације",
         "subagents": "Подагенти",
         "people": "Људи"
@@ -22864,6 +22863,7 @@
     "vaultAddTitle": "Dodaj nalog za {agent}",
     "vaultAddDescription": "Sajt, korisničko ime i lozinka kojima se agent prijavljuje. Može i samo sigurna beleška.",
     "vaultSite": "Sajt",
+    "vaultSitePlaceholder": "github.com",
     "vaultLogin": "Nalog",
     "vaultLoginPlaceholder": "Imejl ili korisničko ime",
     "vaultPassword": "Lozinka",
@@ -25967,6 +25967,7 @@
     "sourceOwn": "Koristi svoj Telnyx nalog",
     "sourceOwnHint": "Kortix ovde preusmerava broj sa tvog Telnyx naloga ili tamo kupuje novi. Telnyx ti naplaćuje direktno.",
     "apiKeyLabel": "Telnyx API ključ",
+    "apiKeyPlaceholder": "KEY…",
     "ownNumberLabel": "Broj sa tvog Telnyx naloga",
     "ownNumberHint": "Ostavi prazno da kupiš novi broj na svom Telnyx nalogu.",
     "country": "Zemlja",

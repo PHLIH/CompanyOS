@@ -41,8 +41,12 @@ function asActionType(raw: string | undefined): AuthEmailActionType | null {
   return ACTION_TYPES.includes(value) ? value : null;
 }
 
-/** The web app origin for the email link when GoTrue sends no `site_url`. */
-export function authEmailLinkFallbackSiteUrl(): string {
+/**
+ * The web app that serves `/auth/email-link`. Never GoTrue's `site_url`: the
+ * hosted project sends its own API origin there (`https://<ref>.supabase.co`),
+ * which serves no such page. 2026-12-03 on dev, every link pointed at it.
+ */
+export function authEmailLinkWebAppUrl(): string {
   return (config.FRONTEND_URL || '').trim();
 }
 
@@ -75,19 +79,19 @@ export function emailLinkRecipientHash(email: string): string {
  * token only on its button's POST (apps/web/src/lib/auth/email-link.ts).
  *
  * The page lives on the origin the browser asked from when GoTrue's
- * `redirect_to` is the same site as `site_url` (apex or www, any port), so
+ * `redirect_to` is the same site as the web app (apex or www, any port), so
  * the session cookies land where the visitor is. Any other target (the
  * native app's `kortix://`, an SDK host) passes through `redirect_to`; the
  * page then hands it to GoTrue's verify URL after the click.
  */
 export function buildEmailLinkUrl(input: {
-  siteUrl: string;
+  webAppUrl: string;
   tokenHash: string;
   actionType: AuthEmailActionType;
   redirectTo?: string;
   recipient: string;
 }): string | null {
-  const site = parseHttpUrl(input.siteUrl);
+  const site = parseHttpUrl(input.webAppUrl);
   if (!site) return null;
   const target = parseHttpUrl(input.redirectTo);
   const sameSite =
@@ -109,7 +113,7 @@ export function buildEmailLinkUrl(input: {
  */
 export function parseSendEmailHookPayload(
   payload: SendEmailHookPayload,
-  fallbackSiteUrl: string,
+  webAppUrl: string,
 ): { ok: true; email: ParsedAuthEmail } | { ok: false; reason: string } {
   const data = payload.email_data;
   if (!data) return { ok: false, reason: 'missing email_data' };
@@ -140,7 +144,7 @@ export function parseSendEmailHookPayload(
   if (!tokenHash) return { ok: false, reason: 'missing token_hash' };
 
   const actionUrl = buildEmailLinkUrl({
-    siteUrl: data.site_url || fallbackSiteUrl,
+    webAppUrl,
     tokenHash,
     actionType,
     redirectTo: data.redirect_to || undefined,

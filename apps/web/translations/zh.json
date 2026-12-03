@@ -1407,7 +1407,7 @@
         },
         "agent_rail": {
           "name": "智能体栏",
-          "description": "在桌面端，侧栏列出 My Kortix 和主要智能体、共享页面（审阅、所有会话、Drive、应用、目标）以及自定义。点击智能体会打开它自己的侧边栏：新建会话、它的设置（指令、触发器、连接器、技能、文件、应用、更多）以及它的会话。"
+          "description": "在桌面端，侧栏列出工作区、My Kortix 和主要智能体、共享页面（审阅、所有会话、Drive、应用、目标）以及自定义。点击智能体会打开它自己的侧边栏：新建会话，紧接其下是它的设置（指令、触发器、连接器、技能、更多），然后是它的会话。"
         },
         "agent_vault": {
           "name": "Kortix Vault",
@@ -2021,7 +2021,6 @@
         "triggers": "触发器",
         "connectors": "连接器",
         "skills": "技能",
-        "files": "文件",
         "apps": "应用",
         "subagents": "子智能体",
         "people": "成员"
@@ -22864,6 +22863,7 @@
     "vaultAddTitle": "为 {agent} 添加登录信息",
     "vaultAddDescription": "智能体用于登录的网站、账号和密码。只填一条安全笔记也可以。",
     "vaultSite": "网站",
+    "vaultSitePlaceholder": "github.com",
     "vaultLogin": "账号",
     "vaultLoginPlaceholder": "邮箱或用户名",
     "vaultPassword": "密码",
@@ -25967,6 +25967,7 @@
     "sourceOwn": "使用你自己的 Telnyx 账户",
     "sourceOwnHint": "Kortix 将你 Telnyx 账户中的号码接入这里，或在那里购买新号码。Telnyx 直接向你收费。",
     "apiKeyLabel": "Telnyx API 密钥",
+    "apiKeyPlaceholder": "KEY…",
     "ownNumberLabel": "你 Telnyx 账户中的号码",
     "ownNumberHint": "留空则在你的 Telnyx 账户中购买新号码。",
     "country": "国家",

@@ -1407,7 +1407,7 @@
         },
         "agent_rail": {
           "name": "Barre des agents",
-          "description": "Sur ordinateur, la barre liste My Kortix et les agents principaux, les pages partagées (Révision, Toutes les sessions, Drive, Apps, Objectifs) et Personnaliser. Un agent ouvre sa propre barre latérale : Nouvelle session, ses réglages (Instructions, Déclencheurs, Connecteurs, Compétences, Fichiers, Apps, Plus) et ses sessions."
+          "description": "Sur ordinateur, la barre liste l'espace de travail, My Kortix et les agents principaux, les pages partagées (Révision, Toutes les sessions, Drive, Apps, Objectifs) et Personnaliser. Un agent ouvre sa propre barre latérale : Nouvelle session, juste dessous ses réglages (Instructions, Déclencheurs, Connecteurs, Compétences, Plus) et ses sessions."
         },
         "agent_vault": {
           "name": "Kortix Vault",
@@ -2021,7 +2021,6 @@
         "triggers": "Déclencheurs",
         "connectors": "Connecteurs",
         "skills": "Compétences",
-        "files": "Fichiers",
         "apps": "Apps",
         "subagents": "Sous-agents",
         "people": "Personnes"
@@ -22864,6 +22863,7 @@
     "vaultAddTitle": "Ajouter un identifiant pour {agent}",
     "vaultAddDescription": "Le site, l'identifiant et le mot de passe avec lesquels l'agent se connecte. Une note sécurisée seule convient aussi.",
     "vaultSite": "Site",
+    "vaultSitePlaceholder": "github.com",
     "vaultLogin": "Identifiant",
     "vaultLoginPlaceholder": "E-mail ou nom d'utilisateur",
     "vaultPassword": "Mot de passe",
@@ -25967,6 +25967,7 @@
     "sourceOwn": "Utiliser votre propre compte Telnyx",
     "sourceOwnHint": "Kortix achemine ici un numéro de votre compte Telnyx, ou en achète un. Telnyx vous facture directement.",
     "apiKeyLabel": "Clé API Telnyx",
+    "apiKeyPlaceholder": "KEY…",
     "ownNumberLabel": "Un numéro de votre compte Telnyx",
     "ownNumberHint": "Laissez vide pour acheter un nouveau numéro dans votre compte Telnyx.",
     "country": "Pays",

@@ -77,21 +77,23 @@ export function resolvePlace(input: {
 export type AgentSettingsKey = AgentRailKey | 'people';
 
 /**
- * The agent's settings in its sidebar, in the order a person sets an agent
- * up. The first six are rows of their own; the rest sit under More. Together
- * they are every row of the agent page's rail, so the page needs no rail of
- * its own while the agent rail is on.
+ * The agent's settings in its sidebar, right under New session: the four a
+ * person sets an agent up with are rows of their own; every other row of the
+ * agent page sits in the More menu. Together they are every row of the agent
+ * page's rail, so the page needs no rail of its own while the agent rail is on.
  */
-export const AGENT_SETTINGS_ROWS: readonly AgentSettingsKey[] = ['overview', 'triggers', 'connectors', 'skills', 'drives', 'apps'];
+export const AGENT_SETTINGS_ROWS: readonly AgentSettingsKey[] = ['overview', 'triggers', 'connectors', 'skills'];
 export const AGENT_SETTINGS_MORE: readonly AgentSettingsKey[] = [
-  'basics',
-  'people',
+  'drives',
+  'apps',
   'subagents',
-  'commands',
-  'extensions',
+  'people',
+  'model',
   'secrets',
   'actions',
-  'model',
+  'basics',
+  'commands',
+  'extensions',
   'tools',
   'workspace',
 ];

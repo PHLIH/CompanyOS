@@ -304,7 +304,7 @@ export function AddPhoneNumberDialog({
                       spellCheck={false}
                       value={apiKey}
                       onChange={(e) => setApiKey(e.target.value)}
-                      placeholder="KEY…"
+                      placeholder={t('apiKeyPlaceholder')}
                     />
                   </Field>
                   <Field>

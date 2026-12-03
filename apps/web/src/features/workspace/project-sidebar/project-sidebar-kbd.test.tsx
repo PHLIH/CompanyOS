@@ -465,7 +465,7 @@ test('with chat on, Review is one row: first in the Spaces list, not again in th
   expect(links[0]!.textContent).toBe('spaces.review3');
 });
 
-test('agent_rail on, desktop: the rail lists My Kortix, the primary agents and the shared pages; an agent shows its settings', async () => {
+test('agent_rail on, desktop: the rail lists My Kortix, the primary agents and the shared pages; an agent shows its settings under New session', async () => {
   agentRailOn = true;
   const agent = (name: string, extra: Record<string, unknown> = {}) => ({ name, path: `agents/${name}.md`, description: null, mode: null, ...extra });
   await mountSidebar(1280, (client) => {
@@ -487,11 +487,12 @@ test('agent_rail on, desktop: the rail lists My Kortix, the primary agents and t
   const panel = () => document.querySelector('[data-slot="sidebar-inner"]');
   expect(linkedHrefs(panel())).toContain('/workspaces/synthetic-project?new=1');
   expect(linkedHrefs(panel())).not.toContain('/workspaces/synthetic-project/admin/agents/support?tab=triggers');
-  // Support: its settings are rows of their own; the rest unfold under More.
+  // Support: four settings rows right under New session; the rest open in the More menu beside the panel.
   await act(async () => rail?.querySelector<HTMLButtonElement>('button[aria-label="Support"]')?.click());
   expect(linkedHrefs(panel())).toContain('/workspaces/synthetic-project/admin/agents/support?tab=triggers');
-  expect(linkedHrefs(panel())).not.toContain('/workspaces/synthetic-project/admin/agents/support?tab=basics');
-  const more = [...(panel()?.querySelectorAll<HTMLButtonElement>('button[aria-expanded]') ?? [])].find((b) => b.textContent?.includes('more'));
+  expect(linkedHrefs(document.body)).not.toContain('/workspaces/synthetic-project/admin/agents/support?tab=basics');
+  const more = [...(panel()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) => b.textContent?.trim() === 'more');
+  expect(more).toBeDefined();
   await act(async () => more?.click());
-  expect(linkedHrefs(panel())).toContain('/workspaces/synthetic-project/admin/agents/support?tab=basics');
+  expect(linkedHrefs(document.body)).toContain('/workspaces/synthetic-project/admin/agents/support?tab=basics');
 });

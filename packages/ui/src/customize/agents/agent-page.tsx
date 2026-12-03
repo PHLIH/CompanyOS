@@ -543,6 +543,7 @@ function AgentActions({
   config,
   canWrite,
   share,
+  compact = false,
 }: {
   projectId: string;
   agent: Agent;
@@ -550,6 +551,8 @@ function AgentActions({
   canWrite: boolean;
   /** The Share dialog, owned by the page so the Overview can open it too. */
   share: ShareState;
+  /** The agent rail (`agent_rail`): its sidebar's New session starts a session, so Call and Start session are left out. */
+  compact?: boolean;
 }) {
   const t = useI18nTranslations('agentEditor.tabs');
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
@@ -586,8 +589,8 @@ function AgentActions({
     <>
       <AgentShareControl projectId={projectId} agentName={agent.name} open={share.open} onOpenChange={share.setOpen} />
       {/* A call starts its own session on this agent, so it is offered where Start session is. */}
-      {startBlocked ? null : <AgentCallButton projectId={projectId} agentName={agent.name} />}
-      {startBlocked ? (
+      {startBlocked || compact ? null : <AgentCallButton projectId={projectId} agentName={agent.name} />}
+      {compact ? null : startBlocked ? (
         <Hint label={startBlocked}>
           <span className="inline-flex">{start}</span>
         </Hint>
@@ -968,12 +971,14 @@ function EditableAgentPage({
     <LeaveGuardProvider value={leaveGuard.confirmLeave}>
       <div className="relative flex h-full min-h-0 flex-1 flex-col">
         <AgentBreadcrumbHeader
+          bare={agentRailOn}
           listHref={capabilityTabHref(projectId, 'agent')}
           slug={agent.name}
           title={name}
           badges={<HeaderBadges agent={agent} config={config} block={draft} />}
           actions={
             <AgentActions
+              compact={agentRailOn}
               projectId={projectId}
               agent={agent}
               config={config}
@@ -1154,12 +1159,14 @@ function ReadOnlyAgentPage({
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col">
       <AgentBreadcrumbHeader
+        bare={agentRailOn}
         listHref={capabilityTabHref(projectId, 'agent')}
         slug={agent.name}
         title={name}
         badges={<HeaderBadges agent={agent} config={config} block={block} />}
         actions={
           <AgentActions
+            compact={agentRailOn}
             projectId={projectId}
             agent={agent}
             config={config}

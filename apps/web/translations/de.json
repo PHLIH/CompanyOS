@@ -1407,7 +1407,7 @@
         },
         "agent_rail": {
           "name": "Agenten-Leiste",
-          "description": "Auf dem Desktop zeigt die Leiste My Kortix und die primären Agenten, die gemeinsamen Seiten (Prüfen, Alle Sitzungen, Drive, Apps, Ziele) und Anpassen. Ein Agent öffnet seine eigene Seitenleiste: Neue Sitzung, seine Einstellungen (Anweisungen, Trigger, Konnektoren, Skills, Dateien, Apps, Mehr) und seine Sitzungen."
+          "description": "Auf dem Desktop zeigt die Leiste den Workspace, My Kortix und die primären Agenten, die gemeinsamen Seiten (Prüfen, Alle Sitzungen, Drive, Apps, Ziele) und Anpassen. Ein Agent öffnet seine eigene Seitenleiste: Neue Sitzung, direkt darunter seine Einstellungen (Anweisungen, Trigger, Konnektoren, Skills, Mehr) und seine Sitzungen."
         },
         "agent_vault": {
           "name": "Kortix Vault",
@@ -2021,7 +2021,6 @@
         "triggers": "Trigger",
         "connectors": "Konnektoren",
         "skills": "Skills",
-        "files": "Dateien",
         "apps": "Apps",
         "subagents": "Subagenten",
         "people": "Personen"
@@ -22864,6 +22863,7 @@
     "vaultAddTitle": "Login für {agent} hinzufügen",
     "vaultAddDescription": "Die Website, das Login und das Passwort, mit denen sich der Agent anmeldet. Eine sichere Notiz allein geht auch.",
     "vaultSite": "Website",
+    "vaultSitePlaceholder": "github.com",
     "vaultLogin": "Login",
     "vaultLoginPlaceholder": "E-Mail oder Benutzername",
     "vaultPassword": "Passwort",
@@ -25967,6 +25967,7 @@
     "sourceOwn": "Eigenes Telnyx-Konto nutzen",
     "sourceOwnHint": "Kortix leitet eine Nummer deines Telnyx-Kontos hierher oder kauft dort eine. Telnyx rechnet direkt mit dir ab.",
     "apiKeyLabel": "Telnyx-API-Schlüssel",
+    "apiKeyPlaceholder": "KEY…",
     "ownNumberLabel": "Eine Nummer deines Telnyx-Kontos",
     "ownNumberHint": "Leer lassen, um in deinem Telnyx-Konto eine neue Nummer zu kaufen.",
     "country": "Land",

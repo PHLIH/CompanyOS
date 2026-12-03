@@ -3,7 +3,7 @@
 import { isMyKortixAgentName, MY_KORTIX_DISPLAY_NAME } from '@kortix/shared';
 import { setProjectAgentPick, useProjectConfig } from '@kortix/sdk/react';
 import { CaretRightIcon, DotsThreeIcon, NavigationArrowIcon, type Icon as PhosphorIcon } from '@phosphor-icons/react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 
 import { SECTION_ICON, useLocalizedAgentConfigCatalog } from '../../../customize/sections/view/agent-config-sections';
 import { useTranslations } from '../../../i18n';
@@ -12,17 +12,14 @@ import { isProjectAdminPath } from '../../../internal/layout/project-capability-
 import { agentHref } from '../../../internal/lib/capability-tab-routes';
 import { useComposerPrefillStore } from '../../../internal/stores/composer-prefill-store';
 import { newSessionHref } from '../../../lib/routes';
-import { cn } from '../../../lib/utils';
 import { KortixLogo } from '../../../primitives/kortix-logo';
 import {
   SidebarGroup,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
 } from '../../../primitives/sidebar';
+import { Popover, PopoverContent, PopoverTrigger } from '../../../primitives/popover';
 import { UiLink as Link, useUiPathname, useUiSearchParams } from '../../../providers/ui-provider';
 import { ProjectSessionList } from '../project-session-list';
 import {
@@ -61,9 +58,9 @@ export function PlaceTitle({ projectId, place }: { projectId: string; place: Rai
 }
 
 /**
- * An agent's sidebar: New session, the agent's settings as rows
- * of their own (Instructions, Triggers, Connectors, Skills, Files, Apps) and
- * the rest under More, then its sessions (pinned first). The rows replace the
+ * An agent's sidebar: New session, the agent's settings right under it
+ * (Instructions, Triggers, Connectors, Skills, and a More menu with the
+ * rest), then its sessions (pinned first). The rows replace the
  * agent page's own rail. My Kortix is built in and has no page, so it has no
  * settings rows.
  */
@@ -91,10 +88,9 @@ export function AgentPlacePanel({
   const routed = routePlace(pathname, projectId);
   const onPage = !!routed && routed !== 'session' && routed.kind === 'agent' && routed.name === agentName && isProjectAdminPath(pathname);
   const current: AgentSettingsKey | null = onPage ? currentAgentSettingsKey(search?.toString() ?? '') : null;
-  const row = (key: AgentSettingsKey, sub: boolean) => (
+  const row = (key: AgentSettingsKey) => (
     <SettingsRow
       key={key}
-      sub={sub}
       href={agentSettingsHref(page, key)}
       label={labelOf(key)}
       icon={SECTION_ICON[key === 'overview' ? 'instructions' : key]}
@@ -126,10 +122,19 @@ export function AgentPlacePanel({
           </SidebarMenuItem>
           {hasPage ? (
             <>
-              {AGENT_SETTINGS_ROWS.map((key) => row(key, false))}
-              <MoreFold key={agentName} label={tRail('more')} open={!!current && AGENT_SETTINGS_MORE.includes(current)}>
-                {AGENT_SETTINGS_MORE.map((key) => row(key, true))}
-              </MoreFold>
+              {AGENT_SETTINGS_ROWS.map(row)}
+              <MoreMenu
+                label={tRail('more')}
+                active={!!current && AGENT_SETTINGS_MORE.includes(current)}
+                rows={AGENT_SETTINGS_MORE.map((key) => ({
+                  key,
+                  href: agentSettingsHref(page, key),
+                  label: labelOf(key),
+                  icon: SECTION_ICON[key === 'overview' ? 'instructions' : key],
+                  active: current === key,
+                }))}
+                onNavigate={onNavigate}
+              />
             </>
           ) : null}
         </SidebarMenu>
@@ -157,8 +162,6 @@ function useAgentSettingsLabel(): (key: AgentSettingsKey) => string {
       case 'subagents':
       case 'people':
         return tRows(key);
-      case 'drives':
-        return tRows('files');
       default:
         return catalog.sections.find((section) => section.key === key)?.label ?? key;
     }
@@ -180,25 +183,51 @@ export function useAgentComposer(projectId: string): (agentName: string) => void
 }
 
 /**
- * More and the settings folded under it. Open while the person is on one of
- * those pages; a click on the row folds or unfolds it.
+ * More: the agent's other settings in a menu beside the sidebar, so the
+ * sidebar keeps four rows. The row is current while one of its pages is open.
  */
-function MoreFold({ label, open: routeOpen, children }: { label: string; open: boolean; children: ReactNode }) {
-  const [toggled, setToggled] = useState<boolean | null>(null);
-  const open = toggled ?? routeOpen;
+function MoreMenu({
+  label,
+  active,
+  rows,
+  onNavigate,
+}: {
+  label: string;
+  active: boolean;
+  rows: { key: string; href: string; label: string; icon: PhosphorIcon; active: boolean }[];
+  onNavigate: () => void;
+}) {
+  const [open, setOpen] = useState(false);
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton aria-expanded={open} onClick={() => setToggled(!open)} className="text-sidebar-foreground">
-        <span className="shrink-0">
-          <DotsThreeIcon weight="bold" />
-        </span>
-        <span className="flex-1 truncate">{label}</span>
-        <CaretRightIcon
-          aria-hidden
-          className={cn('text-muted-foreground size-3.5! shrink-0 transition-transform duration-(--duration-fast)', open && 'rotate-90')}
-        />
-      </SidebarMenuButton>
-      {open ? <SidebarMenuSub className="mr-0 pr-0">{children}</SidebarMenuSub> : null}
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <SidebarMenuButton isActive={active || open} className="text-sidebar-foreground">
+            <span className="shrink-0">
+              <DotsThreeIcon weight="bold" />
+            </span>
+            <span className="flex-1 truncate">{label}</span>
+            <CaretRightIcon aria-hidden className="text-muted-foreground size-3.5! shrink-0" />
+          </SidebarMenuButton>
+        </PopoverTrigger>
+        <PopoverContent side="right" align="start" className="w-56 p-1">
+          <SidebarMenu>
+            {rows.map((row) => (
+              <SettingsRow
+                key={row.key}
+                href={row.href}
+                label={row.label}
+                icon={row.icon}
+                active={row.active}
+                onNavigate={() => {
+                  setOpen(false);
+                  onNavigate();
+                }}
+              />
+            ))}
+          </SidebarMenu>
+        </PopoverContent>
+      </Popover>
     </SidebarMenuItem>
   );
 }
@@ -208,37 +237,23 @@ function SettingsRow({
   label,
   icon: Icon,
   active,
-  sub,
   onNavigate,
 }: {
   href: string;
   label: string;
   icon: PhosphorIcon;
   active: boolean;
-  /** Under More: a sub-row without its icon. */
-  sub: boolean;
   onNavigate: () => void;
 }) {
-  const link = (
-    <Link href={href} prefetch={false} onClick={onNavigate} aria-current={active ? 'page' : undefined}>
-      {sub ? null : (
-        <span className="shrink-0">
-          <Icon />
-        </span>
-      )}
-      <span className="truncate">{label}</span>
-    </Link>
-  );
-  return sub ? (
-    <SidebarMenuSubItem>
-      <SidebarMenuSubButton asChild isActive={active}>
-        {link}
-      </SidebarMenuSubButton>
-    </SidebarMenuSubItem>
-  ) : (
+  return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={active} className="text-sidebar-foreground">
-        {link}
+        <Link href={href} prefetch={false} onClick={onNavigate} aria-current={active ? 'page' : undefined}>
+          <span className="shrink-0">
+            <Icon />
+          </span>
+          <span className="truncate">{label}</span>
+        </Link>
       </SidebarMenuButton>
     </SidebarMenuItem>
   );

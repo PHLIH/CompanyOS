@@ -535,6 +535,8 @@ const SESSION_TABLES: Record<string, 'purged' | 'scrubbed' | `kept: ${string}`> 
   'project_trigger_executions.session_id': 'kept: the trigger outlives the session',
   'project_trigger_runtime.session_id': 'kept: the trigger outlives the session',
   'project_monitor_events.session_id': 'kept: the monitor has its own retention',
+  // Open: an event can carry a message's text, and the log is append-only (365-day retention). It holds no purged session's words before 2027-01-02, 30 days after the log began; the purge must scrub or drop them by then.
+  'workspace_events.session_id': 'kept: append-only event log, scrub due before 2027-01-02',
   'config_release_failures.session_id': 'kept: ids and a reason code',
   'connector_attachments.session_id': 'kept: expires on its own (cleanupExpiredConnectorAttachments)',
   'legacy_sandbox_migrations.session_id': 'kept: migration bookkeeping',

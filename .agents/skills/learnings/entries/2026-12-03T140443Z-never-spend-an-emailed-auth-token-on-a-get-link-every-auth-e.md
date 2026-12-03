@@ -4,7 +4,7 @@ incident_date: 2026-11-30
 ---
 # Never spend an emailed auth token on a GET; link every auth email to a page whose button POSTs it
 
-**Rule:** No URL in an auth email may verify its token on GET. Every link goes to the web app's `/auth/email-link` page. The page renders a Continue button and spends nothing. Only the button's same-origin POST verifies the token hash. `/auth/callback`, `/auth/mobile/callback` and `/auth/confirm` forward any GET that carries a token hash to the page. Never link an email to GoTrue's `/auth/v1/verify` or to `.ConfirmationURL`.
+**Rule:** No URL in an auth email may verify its token on GET. Every link goes to the web app's `/auth/email-link` page. The page renders a Continue button and spends nothing. Only the button's same-origin POST verifies the token hash. `/auth/callback`, `/auth/mobile/callback` and `/auth/confirm` forward any GET that carries a token hash to the page. Never link an email to GoTrue's `/auth/v1/verify` or to `.ConfirmationURL`. Build the page URL from the API's `FRONTEND_URL`, never from the hook's `site_url`: hosted GoTrue sends its own `https://<ref>.supabase.co` there (the first dev deploy of this fix mailed links to that host).
 
 **Trigger surface:** `apps/api/src/auth/send-email-hook/` (the link builder for every deployed environment), `supabase/templates/*.html` (local and SMTP-only self-host), `apps/web/src/lib/auth/email-link.ts`, the GET handlers of `apps/web/src/app/(auth)/auth/*`, and any new email that carries a sign-in, signup, recovery, invite or email-change token.
 

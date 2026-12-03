@@ -1,9 +1,10 @@
 'use client';
 
 import { isMyKortixAgentName, MY_KORTIX_DISPLAY_NAME } from '@kortix/shared';
-import { primaryAgents, type ProjectConfigSummary } from '@kortix/sdk';
-import { useProjectConfig } from '@kortix/sdk/react';
+import { getProject, primaryAgents, type ProjectConfigSummary } from '@kortix/sdk';
+import { contract, qk, useProjectConfig } from '@kortix/sdk/react';
 import { ChatsCircleIcon, MagnifyingGlassIcon, PlusIcon } from '@phosphor-icons/react';
+import { useQuery } from '@tanstack/react-query';
 import { useMemo, type ReactNode } from 'react';
 
 import { useTranslations } from '../../../i18n';
@@ -19,6 +20,7 @@ import { cn } from '../../../lib/utils';
 import { Button } from '../../../primitives/button';
 import Hint from '../../../primitives/hint';
 import { Kbd, KbdGroup } from '../../../primitives/kbd';
+import { TooltipProvider } from '../../../primitives/tooltip';
 import { KortixLogo } from '../../../primitives/kortix-logo';
 import { useSidebar } from '../../../primitives/sidebar';
 import { useUiPathname } from '../../../providers/ui-provider';
@@ -44,7 +46,8 @@ export function railAgents(config: Pick<ProjectConfigSummary, 'agents' | 'defaul
 }
 
 /**
- * The agent rail (`agent_rail`, desktop), always on screen. Top: My Kortix and
+ * The agent rail (`agent_rail`, desktop), always on screen. Top: the
+ * workspace (its switcher menu), then My Kortix and
  * the primary agents, then New agent. A click on an agent opens its new-session
  * composer and shows its sidebar (its settings and its sessions). Middle: the
  * shared pages, each a button of its own (Review with a dot when something
@@ -58,6 +61,7 @@ export function AgentRail({
   onPick,
   onOpenSearch,
   help,
+  workspace,
   onPeek,
 }: {
   projectId: string;
@@ -68,6 +72,8 @@ export function AgentRail({
   onPeek: (next: RailPlace) => void;
   onOpenSearch?: () => void;
   help?: ReactNode;
+  /** The workspace switcher (apps/web passes `WorkspaceSwitcher`), drawn as its tile only. */
+  workspace?: ReactNode;
 }) {
   const t = useTranslations('sidebar');
   const tRail = useTranslations('sidebar.agentRail');
@@ -77,6 +83,12 @@ export function AgentRail({
   const pathname = useUiPathname();
   const config = useProjectConfig(projectId);
   const agents = useMemo(() => railAgents(config), [config]);
+  const { data: project } = useQuery({
+    queryKey: qk.project.summary(projectId),
+    queryFn: () => getProject(projectId),
+    ...contract('config'),
+  });
+  const projectName = project?.name ?? '';
 
   const access = useCapabilityAccess(projectId);
   const reviewCount = useReviewNeedsYouCount(projectId);
@@ -125,9 +137,22 @@ export function AgentRail({
   );
 
   return (
+    // Every rail name opens at once on hover: the rail is icons only, so the name is how a person reads it.
+    <TooltipProvider delayDuration={0} skipDelayDuration={0}>
     <nav aria-label={tRail('navigation')} className="flex h-full w-full flex-col items-center gap-1 py-2">
       {/* The desktop app's window controls sit in the top-left band (0 on the web): the rail starts below it. */}
       <div aria-hidden className="h-(--kx-titlebar-inset) shrink-0" />
+      {/* First, the workspace: the switcher's own menu, its tile only (`data-collapsible=icon` hides the name). */}
+      {workspace ? (
+        <>
+          <Hint side="right" alignOffset={0} label={projectName}>
+            <div data-collapsible="icon" className="group flex w-9 shrink-0 justify-center [&_[data-sidebar=menu-button]]:size-9 [&_[data-sidebar=menu-button]]:justify-center">
+              {workspace}
+            </div>
+          </Hint>
+          <div aria-hidden className="bg-sidebar-border my-1 h-px w-6 shrink-0" />
+        </>
+      ) : null}
       {agents.map((agent) => {
         const next: RailPlace = { kind: 'agent', name: agent.name };
         const mine = isMyKortixAgentName(agent.name);
@@ -212,6 +237,7 @@ export function AgentRail({
         </RailButton>
       </div>
     </nav>
+    </TooltipProvider>
   );
 }
 

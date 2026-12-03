@@ -1407,7 +1407,7 @@
         },
         "agent_rail": {
           "name": "Barra degli agenti",
-          "description": "Su desktop, la barra elenca My Kortix e gli agenti principali, le pagine condivise (Revisione, Tutte le sessioni, Drive, App, Obiettivi) e Personalizza. Un agente apre la propria barra laterale: Nuova sessione, le sue impostazioni (Istruzioni, Trigger, Connettori, Skill, File, App, Altro) e le sue sessioni."
+          "description": "Su desktop, la barra elenca il workspace, My Kortix e gli agenti principali, le pagine condivise (Revisione, Tutte le sessioni, Drive, App, Obiettivi) e Personalizza. Un agente apre la propria barra laterale: Nuova sessione, subito sotto le sue impostazioni (Istruzioni, Trigger, Connettori, Skill, Altro) e le sue sessioni."
         },
         "agent_vault": {
           "name": "Kortix Vault",
@@ -2021,7 +2021,6 @@
         "triggers": "Trigger",
         "connectors": "Connettori",
         "skills": "Skill",
-        "files": "File",
         "apps": "App",
         "subagents": "Subagenti",
         "people": "Persone"
@@ -22864,6 +22863,7 @@
     "vaultAddTitle": "Aggiungi un accesso per {agent}",
     "vaultAddDescription": "Il sito, il nome utente e la password con cui l'agente accede. Va bene anche solo una nota sicura.",
     "vaultSite": "Sito",
+    "vaultSitePlaceholder": "github.com",
     "vaultLogin": "Utente",
     "vaultLoginPlaceholder": "Email o nome utente",
     "vaultPassword": "Password",
@@ -25967,6 +25967,7 @@
     "sourceOwn": "Usa il tuo account Telnyx",
     "sourceOwnHint": "Kortix instrada qui un numero del tuo account Telnyx o ne compra uno lì. Telnyx ti addebita direttamente.",
     "apiKeyLabel": "Chiave API di Telnyx",
+    "apiKeyPlaceholder": "KEY…",
     "ownNumberLabel": "Un numero del tuo account Telnyx",
     "ownNumberHint": "Lascia vuoto per comprare un nuovo numero nel tuo account Telnyx.",
     "country": "Paese",

@@ -907,7 +907,7 @@ const catalog = {
         },
         "agent_rail": {
           "name": "Agent rail",
-          "description": "On desktop, the rail lists My Kortix and the primary agents, the shared pages (Review, All sessions, Drive, Apps, Goals) and Customize. An agent opens its own sidebar: New session, its settings (Instructions, Triggers, Connectors, Skills, Files, Apps, More) and its sessions."
+          "description": "On desktop, the rail lists the workspace, My Kortix and the primary agents, the shared pages (Review, All sessions, Drive, Apps, Goals) and Customize. An agent opens its own sidebar: New session, its settings right under it (Instructions, Triggers, Connectors, Skills, More) and its sessions."
         },
         "agent_vault": {
           "name": "Kortix Vault",
@@ -1489,7 +1489,6 @@ const catalog = {
         "triggers": "Triggers",
         "connectors": "Connectors",
         "skills": "Skills",
-        "files": "Files",
         "apps": "Apps",
         "subagents": "Subagents",
         "people": "People"
@@ -7644,6 +7643,7 @@ const catalog = {
     "vaultAddTitle": "Add a login for {agent}",
     "vaultAddDescription": "The site, the login and the password the agent signs in with. A secure note alone is fine too.",
     "vaultSite": "Site",
+    "vaultSitePlaceholder": "github.com",
     "vaultLogin": "Login",
     "vaultLoginPlaceholder": "Email or user name",
     "vaultPassword": "Password",
@@ -9275,6 +9275,7 @@ const catalog = {
     "sourceOwn": "Use your own Telnyx account",
     "sourceOwnHint": "Kortix routes a number of your Telnyx account here, or buys one there. Telnyx bills you directly.",
     "apiKeyLabel": "Telnyx API key",
+    "apiKeyPlaceholder": "KEY…",
     "ownNumberLabel": "A number your Telnyx account holds",
     "ownNumberHint": "Leave it empty to buy a new number in your Telnyx account.",
     "country": "Country",

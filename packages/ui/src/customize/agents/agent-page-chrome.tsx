@@ -151,12 +151,15 @@ export function AgentBreadcrumbHeader({
   title,
   badges,
   actions,
+  bare = false,
 }: {
   listHref: string;
   slug: string;
   title: ReactNode;
   badges?: ReactNode;
   actions?: ReactNode;
+  /** The agent rail (`agent_rail`): the sidebar names the agent, so the row holds the actions only. */
+  bare?: boolean;
 }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
   const sidebar = useOptionalSidebar();
@@ -167,6 +170,7 @@ export function AgentBreadcrumbHeader({
       data-sidebar-collapsed={sidebar?.state === 'collapsed' || undefined}
     >
       {framed ? null : <SidebarToggle />}
+      {bare ? <div className="flex-1" /> : (
       <nav aria-label={tI18nComplete.raw('text2bd873d6c734')} className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
         <Link
           href={listHref}
@@ -180,6 +184,7 @@ export function AgentBreadcrumbHeader({
         <h1 className="text-foreground min-w-0 truncate text-sm font-medium">{title}</h1>
         {badges ? <span className="flex shrink-0 items-center gap-1.5">{badges}</span> : null}
       </nav>
+      )}
       {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
     </header>
   );

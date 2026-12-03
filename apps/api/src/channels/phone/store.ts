@@ -1,6 +1,7 @@
 import { phoneCalls, phoneMessages, phoneUsageCharges } from '@kortix/db';
 import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { db } from '../../shared/db';
+import { isUuid } from '../../shared/validate';
 
 /**
  * The phone channel's history: every text and call of a project's numbers.
@@ -232,9 +233,6 @@ export async function listPhoneCalls(input: { projectId: string; number: string;
 
 
 
-function isUuid(value: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
-}
 
 
 /** Inbound texts of one conversation since `since`: the loop guard reads it. */

@@ -305,6 +305,7 @@ export function ProjectSidebar({
             onPeek={setPeekPlace}
             onOpenSearch={onOpenSearch ? handleOpenSearch : undefined}
             help={help}
+            workspace={menu}
           />
         ) : railed ? (
           <ProjectRail
@@ -641,7 +642,8 @@ export function ProjectSidebar({
           the navigation. `pl-2.5` puts its glyph on the rows' icon lane above. */}
       {railed ? (
         // With the rail, Help is on the rail and the workspace switcher sits at the panel's foot.
-        menu ? <SidebarFooter className="pt-0">{menu}</SidebarFooter> : null
+        // With the agent rail, the switcher is the rail's first item instead.
+        menu && !agentRail ? <SidebarFooter className="pt-0">{menu}</SidebarFooter> : null
       ) : help ? (
         <SidebarFooter className="flex-row pt-0 pl-2.5">{help}</SidebarFooter>
       ) : null}
