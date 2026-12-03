@@ -70,6 +70,7 @@ export function normalizeGitHostingRepository(provider: GitHostingProvider, valu
   const clone = clones.find(item => item.name === 'https');
   const url = provider === 'gitlab' ? row.http_url_to_repo : provider === 'github' ? row.clone_url : clone?.href;
   const parsed = new URL(String(url));
+  if (provider === 'bitbucket' && !parsed.password) parsed.username = '';
   if (parsed.origin !== hosts[provider] || parsed.username || parsed.password) throw new HTTPException(502, { message: 'Invalid Git hosting repository URL' });
   return { id: String(row.id ?? row.uuid), name: String(row.name ?? row.slug), full_name: String(row.full_name ?? row.path_with_namespace), clone_url: parsed.href, default_branch: String(row.default_branch ?? object(row.mainbranch).name ?? 'main'), private: provider === 'gitlab' ? row.visibility !== 'public' : Boolean(row.private ?? row.is_private) };
 }
@@ -102,7 +103,7 @@ export async function gitHostingRepository(provider: GitHostingProvider, token: 
   if (uri.origin !== hosts[provider] || uri.username || uri.password || uri.search || uri.hash) throw new HTTPException(400, { message: 'Invalid repository URL' });
   const fullName = uri.pathname.replace(/^\//, '').replace(/\.git$/, '');
   if (!fullName.includes('/') || fullName.split('/').some(part => !/^[\w.-]+$/.test(part))) throw new HTTPException(400, { message: 'Invalid repository path' });
-  const path = provider === 'gitlab' ? `/projects/${encodeURIComponent(fullName)}` : `/repos${provider === 'github' ? '' : 'itories'}/${fullName}`;
+  const path = provider === 'gitlab' ? `/projects/${encodeURIComponent(fullName)}` : provider === 'github' ? `/repos/${fullName}` : `/repositories/${fullName}`;
   const response = await safeEgressFetch(`${apis[provider]}${path}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new HTTPException(502, { message: `Git hosting lookup failed (${response.status})` });
   const row = object(await response.json());
