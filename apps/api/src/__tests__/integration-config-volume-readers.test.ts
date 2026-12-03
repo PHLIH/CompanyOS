@@ -4,7 +4,9 @@
  * volume head, the routes whose config reads moved onto the config source in
  * Config Volume Plan P3.7 read the config volume, and the API starts no git
  * process (`KORTIX_GIT_TRACE`). Flag off and no head:
- * `integration-config-volume-readers-git.test.ts`.
+ * `integration-config-volume-readers-git.test.ts`. The volume archive's
+ * bound (one per workspace, a few per process, each until its body is sent)
+ * is tested here too.
  *
  * The fixtures are `helpers/config-volume-readers.ts`: each workspace's git
  * and config volume hold different config, so every answer names its store.
@@ -14,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 const { READER_ROUTES, V1, answer, files, readerFixtures, sideOf } = await import('./helpers/config-volume-readers');
 const { fakePlatinum } = await import('./helpers/fake-config-volume');
 const { buildConfigSummary, readConfigSummary } = await import('../projects/config-summary/service');
-const { VOLUME_ARCHIVE_MAX_BUILDS } = await import('../projects/lib/config-volume-files');
+const { VOLUME_ARCHIVE_MAX_BUILDS, __setArchiveSendDeadlineForTests } = await import('../projects/lib/config-volume-files');
 
 const fake = fakePlatinum();
 const fx = readerFixtures(fake, 'kortix-cv-readers-');
@@ -75,6 +77,38 @@ describe('flag on and a volume head: the volume, and no git process', () => {
       expect((await fx.request(w, 'GET', path)).status).toBe(200);
     } finally {
       gate.release();
+    }
+    expect(fx.gitCalls()).toBe(0);
+  });
+
+  test('GET /files/archive: the slot stays taken until the body is sent; a read, a hang-up or the send deadline frees it', async () => {
+    const w = await fx.workspace('on');
+    const path = `/v1/projects/${w.projectId}/files/archive?path=skills`;
+    const deadlines: Array<() => void> = [];
+    __setArchiveSendDeadlineForTests((run) => {
+      deadlines.push(run);
+      return () => {};
+    });
+    try {
+      const unread = await fx.open(w, 'GET', path);
+      expect(unread.status).toBe(200);
+      expect((await fx.request(w, 'GET', path)).status).toBe(429);
+      expect(fx.unzipped(new Uint8Array(await unread.arrayBuffer()))).toEqual({ 'volside-skill/SKILL.md': files('volside')['skills/volside-skill/SKILL.md']! });
+      expect((await fx.request(w, 'GET', path)).status).toBe(200);
+
+      const hungUp = await fx.open(w, 'GET', path);
+      expect((await fx.request(w, 'GET', path)).status).toBe(429);
+      await hungUp.body!.cancel();
+      expect((await fx.request(w, 'GET', path)).status).toBe(200);
+
+      const stalled = await fx.open(w, 'GET', path);
+      const deadline = deadlines.at(-1)!;
+      expect((await fx.request(w, 'GET', path)).status).toBe(429);
+      deadline();
+      await expect(stalled.arrayBuffer()).rejects.toThrow('The archive took too long to download.');
+      expect((await fx.request(w, 'GET', path)).status).toBe(200);
+    } finally {
+      __setArchiveSendDeadlineForTests();
     }
     expect(fx.gitCalls()).toBe(0);
   });

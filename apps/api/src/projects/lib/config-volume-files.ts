@@ -24,7 +24,7 @@
  * the index says changed, else every file (see {@link diffVersions}); git's
  * patch format comes from `fileChangePatch` (`git/commits.ts`). An archive
  * is a zip of a folder's files built in memory, a bounded number at once
- * (P3.7, {@link archiveVolumeFolder}).
+ * until each is sent (P3.7, {@link archiveVolumeFolder}).
  */
 import { DriveStorageError, getVolumeCommit, listVolumeCommits, type VolumeCommit } from '../../drives/volumes';
 import { logger } from '../../lib/logger';
@@ -147,17 +147,40 @@ const ARCHIVE_READ_CONCURRENCY = 8;
 /** The most bytes of files one archive reads: the archive is built in memory. A config folder is far smaller. */
 export const VOLUME_ARCHIVE_MAX_BYTES = 64 * 1024 * 1024;
 /**
- * The most archives one API process builds at once, one per workspace. Each
- * holds up to {@link VOLUME_ARCHIVE_MAX_BYTES} of files and its zip in memory.
+ * The most volume archives one API process holds at once, one per workspace:
+ * from the first read until the last byte of the zip is sent. Each holds up
+ * to {@link VOLUME_ARCHIVE_MAX_BYTES} of files and its zip in memory.
  */
 export const VOLUME_ARCHIVE_MAX_BUILDS = 2;
-// replica-local: the workspaces with a volume archive being built in THIS process; the bound is per process.
+/**
+ * How long one volume archive may take to send. Past it the download fails
+ * and its slot is freed: a client that stops reading holds a slot, and its
+ * zip, for at most this long.
+ */
+export const VOLUME_ARCHIVE_SEND_DEADLINE_MS = 5 * 60_000;
+/** Bytes per chunk of an archive body. Each chunk is a copy: the zip is freed with the last one. */
+const ARCHIVE_CHUNK_BYTES = 64 * 1024;
+// replica-local: the workspaces with a volume archive being built or sent by THIS process; the bound is per process.
 const archiveBuilds = new Set<string>();
 
+/** Starts `run` after `ms`; returns the stop. */
+type Schedule = (run: () => void, ms: number) => () => void;
+const scheduleTimer: Schedule = (run, ms) => {
+  const timer = setTimeout(run, ms);
+  timer.unref?.();
+  return () => clearTimeout(timer);
+};
+let scheduleSendDeadline: Schedule = scheduleTimer;
+
+/** For tests: start each archive's send deadline with `schedule` (the test fires it), or with a timer again. */
+export function __setArchiveSendDeadlineForTests(schedule?: Schedule): void {
+  scheduleSendDeadline = schedule ?? scheduleTimer;
+}
+
 /**
- * An archive was asked for while this process builds one of the same
- * workspace, or {@link VOLUME_ARCHIVE_MAX_BUILDS} in all. Nothing was read:
- * a retry can outlast it.
+ * An archive was asked for while this process builds or sends one of the
+ * same workspace, or {@link VOLUME_ARCHIVE_MAX_BUILDS} in all. Nothing was
+ * read: a retry can outlast it.
  */
 export class VolumeArchiveBusyError extends Error {
   constructor() {
@@ -169,16 +192,19 @@ export class VolumeArchiveBusyError extends Error {
 /**
  * The files under the folder `path` (every file when empty) at the request's
  * version, as a zip with names relative to the folder, as `git archive
- * <ref>:<path>` answers. Each entry carries the version's time from the path
- * index, else the time of the download. Throws `VolumeArchiveBusyError` before
- * any read past the build bound ({@link VOLUME_ARCHIVE_MAX_BUILDS}),
- * `RepoFileNotFoundError` when no file is under `path`, and
- * `RepoContentTooLargeError` past {@link VOLUME_ARCHIVE_MAX_BYTES}: from the
- * listing's sizes before any file is read, else at the read that passes it.
+ * <ref>:<path>` answers, for a response body. Each entry carries the
+ * version's time from the path index, else the time of the download. The
+ * workspace's slot is taken until the body is sent ({@link archiveBody}).
+ * Throws `VolumeArchiveBusyError` before any read past the bound
+ * ({@link VOLUME_ARCHIVE_MAX_BUILDS}), `RepoFileNotFoundError` when no file is
+ * under `path`, and `RepoContentTooLargeError` past
+ * {@link VOLUME_ARCHIVE_MAX_BYTES}: from the listing's sizes before any file
+ * is read, else at the read that passes it.
  */
-export async function archiveVolumeFolder(files: VolumeFiles, projectId: string, path: string | null | undefined): Promise<Buffer<ArrayBuffer>> {
+export async function archiveVolumeFolder(files: VolumeFiles, projectId: string, path: string | null | undefined): Promise<ReadableStream<Uint8Array>> {
   if (archiveBuilds.has(projectId) || archiveBuilds.size >= VOLUME_ARCHIVE_MAX_BUILDS) throw new VolumeArchiveBusyError();
   archiveBuilds.add(projectId);
+  let zip: Buffer<ArrayBuffer>;
   try {
     const folder = normalizeTreePath(path ?? null);
     const base = folder ? `${folder}/` : '';
@@ -195,10 +221,55 @@ export async function archiveVolumeFolder(files: VolumeFiles, projectId: string,
       if (read > VOLUME_ARCHIVE_MAX_BYTES) throw new RepoContentTooLargeError(VOLUME_ARCHIVE_MAX_BYTES);
       return { path: entry.path.slice(base.length), bytes, mode: gitFileMode(entry.mode) === '100755' ? 0o100755 : 0o100644, modified };
     });
-    return await zipArchive(entries);
-  } finally {
+    zip = await zipArchive(entries);
+  } catch (error) {
     archiveBuilds.delete(projectId);
+    throw error;
   }
+  return archiveBody(zip, projectId);
+}
+
+/**
+ * `zip` as a response body: a chunk copy each time the client reads, nothing
+ * read ahead. The workspace's slot is freed once: when the client takes the
+ * last chunk, when it hangs up (cancel), or at the send deadline
+ * ({@link VOLUME_ARCHIVE_SEND_DEADLINE_MS}), where the body fails.
+ */
+function archiveBody(zip: Buffer<ArrayBuffer>, projectId: string): ReadableStream<Uint8Array> {
+  let rest: Buffer<ArrayBuffer> | null = zip;
+  let sent = 0;
+  let stopDeadline = () => {};
+  const free = () => {
+    if (!rest) return;
+    rest = null;
+    stopDeadline();
+    archiveBuilds.delete(projectId);
+  };
+  return new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        stopDeadline = scheduleSendDeadline(() => {
+          if (!rest) return;
+          logger.warn('[projects] config volume archive send deadline passed', { projectId, sent, bytes: rest.byteLength });
+          free();
+          controller.error(new Error('The archive took too long to download.'));
+        }, VOLUME_ARCHIVE_SEND_DEADLINE_MS);
+      },
+      pull(controller) {
+        if (!rest) return;
+        const end = Math.min(sent + ARCHIVE_CHUNK_BYTES, rest.byteLength);
+        controller.enqueue(new Uint8Array(rest.subarray(sent, end)));
+        sent = end;
+        if (sent < rest.byteLength) return;
+        free();
+        controller.close();
+      },
+      cancel() {
+        free();
+      },
+    },
+    { highWaterMark: 0 },
+  );
 }
 
 // ─── search ──────────────────────────────────────────────────────────────────

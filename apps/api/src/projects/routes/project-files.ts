@@ -466,7 +466,8 @@ export function registerProjectFilesRoutes(): void {
   // Streams a zip archive of the repo (or a subtree) at the given ref. A
   // workspace served from its config volume gets a zip of the volume's files
   // at its version (`archiveVolumeFolder`), never git. That zip is built in
-  // memory, a bounded number at once: past the bound, `429` with `Retry-After`.
+  // memory, a bounded number at once until each is sent: past the bound, `429`
+  // with `Retry-After`.
 
   projectsApp.openapi(
     createRoute({
@@ -520,8 +521,8 @@ export function registerProjectFilesRoutes(): void {
     const store = await fileStoreFor(loaded.row, c.req.query('ref') || undefined);
     if (store.kind !== 'git') {
       try {
-        const zip = await archiveVolumeFolder(volumeFilesOf(store, ref), projectId, path);
-        return new Response(zip, { status: 200, headers: zipHeaders });
+        const body = await archiveVolumeFolder(volumeFilesOf(store, ref), projectId, path);
+        return new Response(body, { status: 200, headers: zipHeaders });
       } catch (error) {
         rethrowDatabaseError(error);
         // Header inline: a `c.header()` before an error answer can be lost.

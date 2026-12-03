@@ -216,6 +216,11 @@ export function readerFixtures(fake: FakePlatinum, prefix: string) {
     return { ...value, git: gitDelta, platinum };
   }
 
+  /** `method path` as `w`'s owner, with the response body left unread. */
+  function open(w: Workspace, method: string, path: string): Promise<Response> {
+    return Promise.resolve(app.request(path, { method, headers: { Authorization: `Bearer ${w.token}` } }));
+  }
+
   let archives = 0;
   /** The files of a zip (name → text), as `unzip` reads them: the archive opens in a real zip tool. Folder entries are left out. */
   function unzipped(bytes: Uint8Array): Record<string, string> {
@@ -244,6 +249,7 @@ export function readerFixtures(fake: FakePlatinum, prefix: string) {
     gitCalls,
     measured,
     request,
+    open,
     unzipped,
     tipOf: (bare: string) => git(root, '--git-dir', bare, 'rev-parse', 'refs/heads/main'),
     fileAt: (bare: string, path: string) => git(root, '--git-dir', bare, 'show', `refs/heads/main:${path}`),
