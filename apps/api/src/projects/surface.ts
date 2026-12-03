@@ -87,6 +87,10 @@ export async function runEvalRunnerTick(now?: Date): Promise<number> {
 // A person's pins and archive (consumed by account erasure and offboarding).
 export { deleteMemberSessionStates, deleteUserSessionStates } from './lib/session-user-state';
 
+// Bots (`kortix_bot`): a Bot's two memory layers (consumed by memory/layers.ts) a Bot turn's memory list (memory/turn-context.ts), and a Bot session's folder mount (drives/service.ts).
+export { botFolderGrantsFor, botMemoryLayer, botSessionFolder, botTurnMemory, parseBotMemoryLayerKey } from './lib/bots/memory';
+export { sweepStaleBotRuns } from './lib/bots/runs';
+
 // Session helpers (consumed by channels and provisioning).
 export {
   buildSessionSandboxEnvVars,
@@ -100,6 +104,7 @@ export {
   createSession,
   startSession,
   continueSession,
+  deleteSession,
   deliverThroughQueue,
   drainSessionLifecycleQueue,
   resolveProjectAutomationActor,
@@ -127,6 +132,10 @@ export { extractAgents, grantsByAgent, loadProjectAgents } from './agents';
 export { mentionTokens } from './lib/mentions';
 export { resolveAndAuthorizeAgentAs } from './lib/agent-access';
 export { isSpawnAncestor, loadVisibleSession, loadVisibleSessionsForList, sessionTokenMayMessage } from './lib/session-visibility';
+// The workspace gate of the session routes, for a service that acts on many
+// sessions at once (accounts/data-boundary-sessions.ts).
+export { authorizeProjectAccess, loadProjectRow } from './lib/project-access';
+export { callerHasManagerStanding } from './lib/session-visibility';
 export { sessionHoldsLiveTurn } from './session-lifecycle/inbox-admission';
 // Does a sandbox's runtime keep a prompt's message id (consumed by the sandbox proxy's wire-id placement).
 export { sandboxKeepsMessageIds } from './session-lifecycle/inbox-admission';

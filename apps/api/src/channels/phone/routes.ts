@@ -19,6 +19,11 @@ const TEXTS_PER_HOUR = 30;
 const AGENT_PEER_TEXTS_PER_HOUR = 10;
 
 type WebhookResult = { ok: true; ignored?: true; duplicate?: true };
+
+/** Telnyx's code for a text US carriers refused: the number is on no approved 10DLC campaign yet. */
+const UNREGISTERED_10DLC = '40010';
+const UNREGISTERED_TEXT =
+  'US carriers did not deliver this text: the number is not on an approved US texting registration (10DLC) yet. Calls work; texts to US phones go through once the registration is approved.';
 const IGNORED: WebhookResult = { ok: true, ignored: true };
 
 /**
@@ -88,13 +93,17 @@ export function registerPhoneWebhookRoutes(): void {
         if (eventType === 'message.received') return c.json(await receiveMessage(account, payload));
         if (eventType === 'message.sent' || eventType === 'message.finalized') {
           const m = telnyxMessage(payload);
+          const unregistered = m.errorCodes.includes(UNREGISTERED_10DLC);
           // The cost shown on the row; billing charges Telnyx's detail record (billing.ts).
           const row = await updatePhoneMessage(account.phoneNumber, m.id, {
             status: m.status ?? undefined,
-            error: m.errors.length ? m.errors.join('; ').slice(0, 500) : null,
+            error: unregistered ? UNREGISTERED_TEXT : m.errors.length ? m.errors.join('; ').slice(0, 500) : null,
             parts: m.parts,
             costUsd: m.cost?.amount ?? null,
           });
+          if (row && unregistered) {
+            await recordChannelFailure({ projectId: account.projectId, platform: 'phone', workspaceId: account.phoneNumber, code: 'phone_texting_unregistered', message: UNREGISTERED_TEXT });
+          }
           return c.json(row ? { ok: true } : IGNORED);
         }
         return c.json(IGNORED);

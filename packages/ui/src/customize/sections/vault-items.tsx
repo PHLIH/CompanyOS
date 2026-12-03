@@ -9,6 +9,7 @@ import {
   TrashIcon as Trash,
 } from '@phosphor-icons/react';
 import { ApiError, ConnectorApprovalPendingError, listConnectorAgents, runConnector } from '@kortix/sdk';
+import { isMyKortixAgentName } from '@kortix/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
@@ -16,54 +17,20 @@ import { UiLink as Link } from '../../providers/ui-provider';
 import { connectorHref } from '../connectors/connector-routes';
 
 import { useTranslations } from '../../i18n';
-import { Badge } from '../../primitives/badge';
 import { Button } from '../../primitives/button';
 import { ConfirmDialog } from '../../primitives/confirm-dialog';
 import { EmptyState } from '../../primitives/empty-state';
 import { ErrorState } from '../../primitives/error-state';
-import { Field, FieldGroup, FieldLabel } from '../../primitives/field';
 import Hint from '../../primitives/hint';
 import { InlineMeta } from '../../primitives/inline-meta';
-import { Input } from '../../primitives/input';
 import { Label } from '../../primitives/label';
-import Loading from '../../primitives/loading';
-import { Modal, ModalBody, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '../../primitives/modal';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../primitives/select';
 import { Skeleton } from '../../primitives/skeleton';
-import { Textarea } from '../../primitives/textarea';
 import { errorToast, infoToast, successToast } from '../../primitives/toast';
-
-/** One item as Kortix Vault's `list_items` names it: never a secret. */
-interface VaultItemView {
-  id: string;
-  label: string;
-  issuer: string | null;
-  login: string | null;
-  has_password: boolean;
-  has_note: boolean;
-  secret_fields: string[];
-  key: { type: string } | null;
-  recovery_codes_left: number;
-  /** A person handed it over and no agent changed it since: people may edit it. */
-  added_by_person?: boolean;
-}
-
-interface LoginDraft {
-  site: string;
-  /** The name of a note with no site. */
-  name: string;
-  login: string;
-  password: string;
-  note: string;
-}
+import { VaultItemDialog, type VaultItemView } from './vault-item-dialog';
 
 /** Kortix Vault's connector slug, and the Agent Authenticator slug it had before 2026-12-02. */
 export const isKortixVault = (slug: string) => /^kortix[_-](?:vault|agent[_-]authenticator)$/.test(slug);
-
-const EMPTY_DRAFT: LoginDraft = { site: '', name: '', login: '', password: '', note: '' };
-
-/** A site field holding a URL or a domain goes in as `url`; anything else names the site. */
-const siteArgs = (site: string) => (/^[a-z][a-z0-9+.-]*:\/\/|^[\w-]+(\.[\w-]+)+(\/|$)/i.test(site) ? { url: site } : { issuer: site });
 
 /**
  * The agents' vaults of Kortix Vault, for a person with connector
@@ -72,6 +39,9 @@ const siteArgs = (site: string) => (/^[a-z][a-z0-9+.-]*:\/\/|^[\w-]+(\.[\w-]+)+(
  * through the connector gateway as the person (`agent` names the vault): a
  * person never reads a secret back, and never changes an agent's own login.
  */
+/** A saved sign-in address as a row shows it: the host, with a port when there is one. */
+const hostLabel = (url: string) => url.replace(/^https?:\/\//, '');
+
 export function VaultItemsSection({ projectId, slug, disabled }: { projectId: string; slug: string; disabled?: boolean }) {
   const t = useTranslations('connectorPages');
   const queryClient = useQueryClient();
@@ -94,50 +64,15 @@ export function VaultItemsSection({ projectId, slug, disabled }: { projectId: st
   });
   const items = itemsQuery.data?.items ?? [];
 
-  const [addOpen, setAddOpen] = useState(false);
-  const [draft, setDraft] = useState<LoginDraft>(EMPTY_DRAFT);
-  /** The item the dialog edits; null while it adds a new one. */
-  const [editing, setEditing] = useState<VaultItemView | null>(null);
+  /** The dialog: closed, adding (null) or changing an item. */
+  const [dialog, setDialog] = useState<{ item: VaultItemView | null } | null>(null);
   const [removeTarget, setRemoveTarget] = useState<VaultItemView | null>(null);
-  const openDialog = (item: VaultItemView | null) => {
-    setEditing(item);
-    // A password or note is never read back: editing starts with them empty, and empty keeps them.
-    setDraft(item ? { ...EMPTY_DRAFT, site: item.issuer ?? '', name: item.issuer ? '' : item.label, login: item.login ?? '' } : EMPTY_DRAFT);
-    setAddOpen(true);
-  };
-  const closeDialog = () => {
-    setAddOpen(false);
-    // Typed secrets do not stay in memory after the dialog closes.
-    setDraft(EMPTY_DRAFT);
-    setEditing(null);
-  };
+  const openDialog = (item: VaultItemView | null) => setDialog({ item });
 
   const failed = (held: string) => (error: unknown) => {
     if (error instanceof ConnectorApprovalPendingError) return infoToast(held);
     errorToast(error instanceof Error ? error.message : String(error));
   };
-
-  const save = useMutation({
-    mutationFn: (input: LoginDraft) => {
-      const site = input.site.trim();
-      const name = input.name.trim();
-      return runConnector<{ result: 'added' | 'updated' }>(projectId, slug, 'save_item', {
-        agent,
-        ...(editing ? { id: editing.id } : {}),
-        ...(site && site !== editing?.issuer ? siteArgs(site) : {}),
-        ...(name ? { label: name } : {}),
-        ...(input.login.trim() && input.login.trim() !== editing?.login ? { login: input.login.trim() } : {}),
-        ...(input.password ? { password: input.password } : {}),
-        ...(input.note.trim() ? { secure_note: input.note } : {}),
-      });
-    },
-    onSuccess: (output) => {
-      successToast(t(output?.result === 'updated' ? 'vaultUpdated' : 'vaultSaved', { agent: agent ?? '' }));
-      closeDialog();
-      void queryClient.invalidateQueries({ queryKey: itemsKey });
-    },
-    onError: failed(t('vaultPendingApproval')),
-  });
 
   const remove = useMutation({
     mutationFn: (item: VaultItemView) => runConnector(projectId, slug, 'remove_item', { agent, id: item.id }),
@@ -149,8 +84,6 @@ export function VaultItemsSection({ projectId, slug, disabled }: { projectId: st
     onError: failed(t('vaultRemovePendingApproval')),
   });
 
-  // A login names its site; a note with no site needs a name.
-  const canSave = !save.isPending && (editing !== null || draft.site.trim() !== '' || (draft.name.trim() !== '' && draft.note.trim() !== ''));
 
   return (
     <section className="space-y-3" data-testid="vault-items">
@@ -192,7 +125,7 @@ export function VaultItemsSection({ projectId, slug, disabled }: { projectId: st
           <SelectContent>
             {agents.map((a) => (
               <SelectItem key={a.agent} value={a.agent}>
-                {a.agent}
+                {isMyKortixAgentName(a.agent) ? t('vaultMyKortix') : a.agent}
               </SelectItem>
             ))}
           </SelectContent>
@@ -224,17 +157,15 @@ export function VaultItemsSection({ projectId, slug, disabled }: { projectId: st
                 <span className="block truncate text-sm font-medium">{item.label}</span>
                 <InlineMeta>
                   {item.login ? <span className="truncate">{item.login}</span> : null}
+                  {item.urls.length > 0 ? <span className="truncate">{item.urls.map(hostLabel).join(', ')}</span> : null}
                   {item.has_password ? <span>{t('vaultHasPassword')}</span> : null}
-                  {item.key ? <span>{t('vaultHas2fa')}</span> : null}
+                  {item.key ? <span>{t(item.key.type === 'hotp' ? 'vaultHas2faCounter' : 'vaultHas2fa')}</span> : null}
+                  {item.recovery_codes_left > 0 ? <span>{t('vaultRecoveryCodes', { count: item.recovery_codes_left })}</span> : null}
                   {item.has_note ? <span>{t('vaultHasNote')}</span> : null}
-                  {item.added_by_person ? <span>{t('vaultAddedByPerson')}</span> : null}
+                  {item.secret_fields.length > 0 ? <span className="truncate">{item.secret_fields.join(', ')}</span> : null}
+                  <span>{item.added_by_person ? t('vaultAddedByPerson') : t('vaultSavedByAgent', { agent: agent && isMyKortixAgentName(agent) ? t('vaultMyKortix') : agent ?? '' })}</span>
                 </InlineMeta>
               </div>
-              {item.recovery_codes_left > 0 ? (
-                <Badge variant="secondary" size="xs">
-                  {t('vaultRecoveryCodes', { count: item.recovery_codes_left })}
-                </Badge>
-              ) : null}
               {item.added_by_person ? (
                 <Button
                   size="icon-sm"
@@ -260,70 +191,17 @@ export function VaultItemsSection({ projectId, slug, disabled }: { projectId: st
         </ul>
       )}
 
-      <Modal open={addOpen} onOpenChange={(open) => !open && !save.isPending && closeDialog()}>
-        <ModalContent className="lg:max-w-md">
-          <ModalHeader>
-            <ModalTitle>{editing ? t('vaultEditTitle', { label: editing.label }) : t('vaultAddTitle', { agent: agent ?? '' })}</ModalTitle>
-            <ModalDescription>{editing ? t('vaultEditDescription') : t('vaultAddDescription')}</ModalDescription>
-          </ModalHeader>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (canSave) save.mutate(draft);
-            }}
-            autoComplete="off"
-          >
-            <ModalBody>
-              <FieldGroup>
-                <Field>
-                  <FieldLabel htmlFor="vault-site">{t('vaultSite')}</FieldLabel>
-                  <Input id="vault-site" value={draft.site} placeholder={t('vaultSitePlaceholder')} onChange={(e) => setDraft({ ...draft, site: e.target.value })} autoFocus />
-                </Field>
-                {draft.site.trim() ? null : (
-                  <Field>
-                    <FieldLabel htmlFor="vault-name">{t('vaultName')}</FieldLabel>
-                    <Input id="vault-name" value={draft.name} placeholder={t('vaultNamePlaceholder')} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-                  </Field>
-                )}
-                <Field>
-                  <FieldLabel htmlFor="vault-login">{t('vaultLogin')}</FieldLabel>
-                  <Input id="vault-login" value={draft.login} placeholder={t('vaultLoginPlaceholder')} onChange={(e) => setDraft({ ...draft, login: e.target.value })} />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="vault-password">{t('vaultPassword')}</FieldLabel>
-                  <Input
-                    id="vault-password"
-                    type="password"
-                    autoComplete="new-password"
-                    value={draft.password}
-                    placeholder={editing?.has_password ? t('vaultKeepPassword') : undefined}
-                    onChange={(e) => setDraft({ ...draft, password: e.target.value })}
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="vault-note">{t('vaultNote')}</FieldLabel>
-                  <Textarea
-                    id="vault-note"
-                    rows={3}
-                    value={draft.note}
-                    placeholder={editing?.has_note ? t('vaultKeepNote') : undefined}
-                    onChange={(e) => setDraft({ ...draft, note: e.target.value })}
-                  />
-                </Field>
-              </FieldGroup>
-            </ModalBody>
-            <ModalFooter className="sm:justify-between">
-              <Button type="button" variant="outline-ghost" onClick={closeDialog} disabled={save.isPending}>
-                {t('vaultCancel')}
-              </Button>
-              <Button type="submit" disabled={!canSave}>
-                {save.isPending ? <Loading className="size-4 shrink-0" /> : null}
-                {t('vaultSave')}
-              </Button>
-            </ModalFooter>
-          </form>
-        </ModalContent>
-      </Modal>
+      {agent && dialog ? (
+        <VaultItemDialog
+          projectId={projectId}
+          slug={slug}
+          agent={agent}
+          item={dialog.item}
+          open
+          onOpenChange={(open) => !open && setDialog(null)}
+          onSaved={() => void queryClient.invalidateQueries({ queryKey: itemsKey })}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={removeTarget !== null}

@@ -12,15 +12,21 @@
 // Part names and details are translated by part id and state; an id or state
 // this build does not know falls back to the API's English text.
 //
-// Both directions confirm first. Turning it on can fail with 409
-// `data_boundary_blocked`; the failure stays in the dialog and the refetch
-// shows the blockers in the list. The switch never moves optimistically.
+// While anything blocks the turn-on, the switch is disabled and the row says
+// to remove the listed items first (a hard block: the API refuses the turn-on
+// with 409 `data_boundary_blocked` anyway). The `sandbox` blocker carries a
+// "Delete sessions" action: one confirm deletes every session whose sandbox
+// sits outside the EU. Each stays in Recently deleted, restorable for 30 days.
+//
+// Both directions confirm first. A turn-on that races a new blocker fails with
+// 409; the failure stays in the dialog and the refetch shows the blockers in
+// the list. The switch never moves optimistically.
 
 import { CheckCircleIcon, GlobeHemisphereWestIcon, ProhibitIcon, SlidersHorizontalIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { getAccountDataBoundary, setAccountDataBoundary, type DataBoundaryPart } from '@kortix/sdk';
+import { getAccountDataBoundary, setAccountDataBoundary, deleteDataBoundarySessions, type DataBoundaryPart } from '@kortix/sdk';
 
 import { Button } from '../../primitives/button';
 import { ConfirmDialog } from '../../primitives/confirm-dialog';
@@ -30,7 +36,7 @@ import { SettingsRow, SettingsRowGroup } from '../../primitives/settings-row';
 import { Skeleton } from '../../primitives/skeleton';
 import { STATUS_TEXT } from '../../primitives/status';
 import { Switch } from '../../primitives/switch';
-import { successToast } from '../../primitives/toast';
+import { infoToast, successToast } from '../../primitives/toast';
 import { useTranslations } from '../../i18n';
 import { cn } from '../../lib/utils';
 import { WORKSPACE_DATA_BOUNDARY_QUERY } from './data-boundary-query';
@@ -57,6 +63,8 @@ export function DataBoundaryCard({ accountId }: { accountId: string }) {
   const queryClient = useQueryClient();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const statusQuery = useQuery({
     queryKey: dataBoundaryQueryKey(accountId),
@@ -80,10 +88,30 @@ export function DataBoundaryCard({ accountId }: { accountId: string }) {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteDataBoundarySessions(accountId),
+    onSuccess: (res) => {
+      queryClient.setQueryData(dataBoundaryQueryKey(accountId), res.status);
+      if (res.deleted > 0) successToast(t('deletedToast', { count: res.deleted }));
+      const notDeleted = res.not_allowed + res.failed;
+      if (notDeleted > 0) infoToast(t('notDeletedToast', { count: notDeleted }));
+      setDeleteOpen(false);
+    },
+    onError: (err: Error) => {
+      setDeleteError(err.message || t.raw('deleteFailed'));
+      void queryClient.invalidateQueries({ queryKey: dataBoundaryQueryKey(accountId) });
+    },
+  });
+
   const status = statusQuery.data;
   const on = status?.boundary === 'eu';
   const canChange = status?.can_change ?? false;
   const openParts = status?.parts.filter((part) => part.state === 'open').length ?? 0;
+  // A hard block: nothing listed under "Remove these first" may remain.
+  const blockers = status && !on ? status.blockers : [];
+  const blocked = blockers.length > 0;
+  const sandboxBlocker = blockers.find((blocker) => blocker.id === 'sandbox');
+  const sessionsToDelete = sandboxBlocker?.count ?? 0;
 
   const partName = (part: DataBoundaryPart) => {
     const key = `parts.${part.id}.name`;
@@ -118,7 +146,20 @@ export function DataBoundaryCard({ accountId }: { accountId: string }) {
       <SettingsRowGroup>
         <SettingsRow
           label={t.raw('label')}
-          description={status && !canChange ? t.raw('noPermissionDescription') : t.raw('description')}
+          description={
+            status && !canChange ? (
+              t.raw('noPermissionDescription')
+            ) : (
+              <>
+                {t.raw('description')}
+                {blocked ? (
+                  <span className="text-foreground mt-1 block" data-testid="data-boundary-blocked-hint">
+                    {t('blockedDescription', { count: blockers.length })}
+                  </span>
+                ) : null}
+              </>
+            )
+          }
         >
           {statusQuery.isLoading ? (
             <Skeleton className="h-5 w-9 shrink-0 rounded-full" />
@@ -131,7 +172,7 @@ export function DataBoundaryCard({ accountId }: { accountId: string }) {
                   setConfirmError(null);
                   setConfirmOpen(true);
                 }}
-                disabled={!canChange || flipMutation.isPending}
+                disabled={!canChange || blocked || flipMutation.isPending}
                 aria-label={t.raw('label')}
                 className="shrink-0"
               />
@@ -140,16 +181,29 @@ export function DataBoundaryCard({ accountId }: { accountId: string }) {
         </SettingsRow>
       </SettingsRowGroup>
 
-      {status && !on && status.blockers.length > 0 ? (
+      {blocked ? (
         <div className="space-y-2">
           <h3 className="text-muted-foreground text-xs font-medium">{t.raw('blockersTitle')}</h3>
-          <ul className={GROUP}>
-            {status.blockers.map((blocker) => (
+          <ul className={GROUP} data-testid="data-boundary-blockers">
+            {blockers.map((blocker) => (
               <li key={`${blocker.id}:${blocker.message}`} className={ROW}>
                 <span className={LEADING}>
                   <WarningCircleIcon className={cn('size-4', STATUS_TEXT.warning)} aria-hidden />
                 </span>
                 <p className="text-foreground min-w-0 flex-1 text-sm">{blocker.message}</p>
+                {blocker.id === 'sandbox' && sessionsToDelete > 0 ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeleteOpen(true);
+                    }}
+                  >
+                    {t.raw('deleteAction')}
+                  </Button>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -213,6 +267,28 @@ export function DataBoundaryCard({ accountId }: { accountId: string }) {
         confirmVariant={on ? 'destructive' : 'default'}
         isPending={flipMutation.isPending}
         onConfirm={() => flipMutation.mutate(!on)}
+      />
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={(value) => {
+          if (!deleteMutation.isPending) setDeleteOpen(value);
+        }}
+        title={t('deleteTitle', { count: sessionsToDelete })}
+        description={
+          <>
+            {t.raw('deleteDescription')}
+            {deleteError ? (
+              <span role="alert" className={cn('mt-2 block text-xs', STATUS_TEXT.destructive)}>
+                {deleteError}
+              </span>
+            ) : null}
+          </>
+        }
+        confirmLabel={t.raw('deleteConfirm')}
+        confirmVariant="destructive"
+        isPending={deleteMutation.isPending}
+        onConfirm={() => deleteMutation.mutate()}
       />
     </section>
   );

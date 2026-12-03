@@ -3,6 +3,7 @@ import { cookies, headers } from 'next/headers';
 
 import {
   EMAIL_LINK_COOKIE,
+  emailLinkRecipient,
   isEmailLinkType,
   resolveEmailLinkAction,
 } from '@/lib/auth/email-link';
@@ -43,7 +44,7 @@ export default async function EmailLinkPage({ searchParams }: { searchParams: Pr
     redirectTo: one(query.redirect_to),
     origin,
   });
-  const recipient = one(query.e);
+  const recipient = emailLinkRecipient({ e: one(query.e), email: one(query.email) });
   const autoContinue = Boolean(
     link && recipient && (await cookies()).get(EMAIL_LINK_COOKIE)?.value === recipient,
   );

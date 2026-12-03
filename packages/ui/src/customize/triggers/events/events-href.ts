@@ -15,3 +15,10 @@ export function workspaceEventHref(projectId: string, eventId?: string | null): 
   if (eventId) query.set('event', eventId);
   return uiRoutes().admin(projectId, `triggers?${query.toString()}`);
 }
+
+/** The Events tab filtered to these type globs: where "no matching event yet" sends a person to look. */
+export function workspaceEventsOfTypesHref(projectId: string, types: readonly string[]): string | null {
+  const query = new URLSearchParams({ view: EVENTS_VIEW });
+  if (types.length > 0) query.set('types', types.join(', '));
+  return uiRoutes().admin(projectId, `triggers?${query.toString()}`);
+}

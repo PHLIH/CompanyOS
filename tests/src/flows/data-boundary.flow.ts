@@ -237,7 +237,7 @@ flow(
       await withDb(ctx, (db) => db.query('delete from kortix.drives where platinum_volume_name = $1', [volumeName]));
     }
 
-    await ctx.step('a session sandbox outside the EU (a stopped Daytona box) blocks the turn-on: 409 naming the session', async () => {
+    await ctx.step('a session sandbox outside the EU (a stopped Daytona box) blocks the turn-on: 409 with its count and place, no session id', async () => {
       await withDb(ctx, (db) =>
         db.query(
           `insert into kortix.session_sandboxes (sandbox_id, session_id, account_id, project_id, provider, status)
@@ -250,7 +250,8 @@ flow(
           .status(409)
           .body()
           .has('$.blockers[0].id', 'sandbox')
-          .matches('$.blockers[0].message', new RegExp(`Daytona: 1.*${sandboxId}`));
+          .has('$.blockers[0].count', 1)
+          .matches('$.blockers[0].message', new RegExp(`^(?!.*${sandboxId})1 session keeps its sandbox outside the EU \\(Daytona: 1\\)\\. Delete it first: you can restore it from Recently deleted for 30 days\\.$`));
       } finally {
         await withDb(ctx, (db) => db.query(`update kortix.session_sandboxes set status = 'archived' where sandbox_id = $1`, [sandboxId]));
       }
@@ -264,5 +265,99 @@ flow(
         await withDb(ctx, (db) => db.query('delete from kortix.session_sandboxes where sandbox_id = $1', [sandboxId]));
       }
     });
+  },
+);
+
+flow(
+  'EUDB-4',
+  {
+    domain: 'accounts',
+    routes: [
+      'POST /v1/accounts/:accountId/data-boundary/delete-sessions',
+      'GET /v1/accounts/:accountId/data-boundary',
+      'PATCH /v1/accounts/:accountId/data-boundary',
+      'GET /v1/workspaces/:projectId/sessions',
+      'POST /v1/accounts/:accountId/iam/service-accounts',
+      'POST /v1/accounts/:accountId/iam/roles',
+      'POST /v1/accounts/:accountId/iam/assignments',
+    ],
+  },
+  async (ctx) => {
+    // Enterprise: the service-account step needs a custom account role.
+    const team = await ctx.fixtures.team({ enterprise: true });
+    const project = await team.project();
+    const member = await team.addMember('member');
+    const params = { accountId: team.id };
+    const owner = ctx.client.as(ctx.P.OWNER);
+    const DELETE_SESSIONS = '/v1/accounts/:accountId/data-boundary/delete-sessions';
+    const sessionId = randomUUID();
+
+    await ctx.step('a member and a nonmember may not delete the sessions (403)', async () => {
+      (await ctx.client.as(member).post(DELETE_SESSIONS, {}, { params })).status(403);
+      (await ctx.client.as(ctx.P.NONMEMBER).post(DELETE_SESSIONS, {}, { params })).status(403);
+    });
+
+    await ctx.step('a service account holding account.write → 403 person_only', async () => {
+      const bot = (await owner.post('/v1/accounts/:accountId/iam/service-accounts', { name: `eudb-delete-${randomUUID().slice(0, 8)}` }, { params }))
+        .status(201)
+        .json<{ service_account_id: string; secret: string }>();
+      const key = `eudb_delete_${randomUUID().slice(0, 8)}`;
+      const roleId = (await owner.post('/v1/accounts/:accountId/iam/roles', { key, name: key, resourceType: 'account', actions: ['account.read', 'account.write'] }, { params }))
+        .status(201)
+        .json<{ role_id: string }>().role_id;
+      (await owner.post(
+        '/v1/accounts/:accountId/iam/assignments',
+        { principal_type: 'service_account', principal_id: bot.service_account_id, role_id: roleId, scope_type: 'account' },
+        { params },
+      )).status(201);
+      (await ctx.client.withBearer(bot.secret, 'EUDB_DELETE_BOT').post(DELETE_SESSIONS, {}, { params })).status(403).body().has('$.code', 'person_only');
+    });
+
+    try {
+      await ctx.step("the owner's session keeps a stopped Daytona sandbox: the status lists one sandbox blocker with count 1", async () => {
+        await withDb(ctx, async (db) => {
+          await db.query(
+            `insert into kortix.project_sessions (session_id, account_id, project_id, branch_name, created_by)
+             values ($1, $2, $3, $4, $5)`,
+            [sessionId, team.id, project.id, `session/${sessionId}`, ctx.P.OWNER.userId],
+          );
+          await db.query(
+            `insert into kortix.session_sandboxes (sandbox_id, session_id, account_id, project_id, provider, status)
+             values ($1::uuid, $1::text, $2, $3, 'daytona', 'stopped')`,
+            [sessionId, team.id, project.id],
+          );
+        });
+        (await owner.get(ROUTE, { params })).status(200).body().has('$.blockers[0].id', 'sandbox').has('$.blockers[0].count', 1);
+      });
+
+      await ctx.step('the owner deletes it: 200 deleted 1, and the status after has no blockers', async () => {
+        (await owner.post(DELETE_SESSIONS, {}, { params }))
+          .status(200)
+          .body()
+          .has('$.deleted', 1)
+          .has('$.not_allowed', 0)
+          .has('$.failed', 0)
+          .has('$.status.blockers', []);
+      });
+
+      await ctx.step('the session is in Recently deleted (deleted=only lists it with restore_until), and the switch turns on', async () => {
+        const deleted = (await owner.get('/v1/workspaces/:projectId/sessions', { params: { projectId: project.id }, query: { deleted: 'only' } }))
+          .status(200)
+          .json<Array<{ session_id: string; restore_until?: string | null }>>()
+          .find((row) => row.session_id === sessionId);
+        same('the session is listed as deleted with a restore window', Boolean(deleted?.restore_until), true);
+        (await owner.patch(ROUTE, { boundary: 'eu' }, { params })).status(200).body().has('$.boundary', 'eu');
+        (await owner.patch(ROUTE, { boundary: null }, { params })).status(200);
+      });
+
+      await ctx.step('a second call deletes nothing: 200 deleted 0', async () => {
+        (await owner.post(DELETE_SESSIONS, {}, { params })).status(200).body().has('$.deleted', 0).has('$.status.blockers', []);
+      });
+    } finally {
+      await withDb(ctx, async (db) => {
+        await db.query('delete from kortix.session_sandboxes where session_id = $1', [sessionId]);
+        await db.query('delete from kortix.project_sessions where session_id = $1', [sessionId]);
+      });
+    }
   },
 );

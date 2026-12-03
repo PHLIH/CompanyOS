@@ -183,6 +183,10 @@ export const WORKSPACE_KEY_CLASSES = {
     'workspace_event_usage',
     'workspace_event_keys',
     'workspace_events',
+    // The phone channel (2026-12-03) carries project_id only.
+    'phone_calls',
+    'phone_messages',
+    'phone_usage_charges',
     // The legacy credential move's run record (2026-11-12).
     'legacy_credential_backfill',
     'artifact_comment_screenshot_objects',

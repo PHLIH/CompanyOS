@@ -952,15 +952,30 @@ const PHONE_ACTIONS: ChannelActionDef[] = [
     description:
       'Call a person from this number. mode "agent" (default): your call voice talks with them live and the call shows in this session. ' +
       '"stream": Kortix connects the call audio (PCM16LE, 16 kHz) to a WebSocket server you run in this sandbox on stream_port. ' +
+      '"socket": the result has audio_url, a WebSocket URL with the call audio that you, or any client you give it to, connect to; ' +
+      'audio before a client connects is dropped, one client at a time, and a client may reconnect while the call lives. ' +
       '"plain": you drive the call with say, play_audio, send_dtmf, transfer and hangup.',
     risk: 'write',
     properties: {
       to: PHONE_NUMBER,
-      mode: { type: 'string', enum: ['agent', 'stream', 'plain'], description: 'Who talks on the call. Default agent.' },
+      mode: { type: 'string', enum: ['agent', 'stream', 'socket', 'plain'], description: 'Who talks on the call. Default agent.' },
       stream_port: { type: 'number', description: 'stream mode: the sandbox port of your WebSocket server. Default 8090.' },
       stream_path: { type: 'string', description: 'stream mode: the path of your WebSocket server. Default /.' },
       detect_machine: { type: 'boolean', description: 'Tell a person from voicemail; get_call shows answered_by.' },
       timeout_secs: { type: 'number', description: 'How long it rings, up to 120. Default 30.' },
+      voice: {
+        type: 'object',
+        description:
+          'agent mode: how your call voice sounds on this call, over the number\'s settings (get_number shows them). Only the fields you pass change.',
+        properties: {
+          language: { type: 'string', description: 'The language the call starts in: en, de, fr, es, pt-BR.' },
+          voice: { type: 'string', description: 'A voice id, like Ashley or Dennis.' },
+          name: { type: 'string', description: 'What the assistant calls itself, up to 32 characters.' },
+          style: { type: 'string', description: 'How it talks: persona and instructions for this call, up to 600 characters.' },
+          greeting: { type: 'string', description: 'Its first line, said right after it says it is an AI voice assistant. Up to 300 characters.' },
+          model: { type: 'string', description: 'The agent model of the call, like kortix/anthropic/claude-haiku-5.5.' },
+        },
+      },
     },
     required: ['to'],
   },
@@ -982,7 +997,7 @@ const PHONE_ACTIONS: ChannelActionDef[] = [
     method: 'calls/{call_id}',
     verb: 'GET',
     name: 'Get call',
-    description: 'One call: its status, who answered, its transcript lines and recordings.',
+    description: 'One call: its status, who answered, its transcript lines and recordings. A live socket call also has a new audio_url.',
     risk: 'read',
     properties: { call_id: PHONE_CALL_ID },
     required: ['call_id'],

@@ -264,6 +264,14 @@ test('updateProjectTrigger can restore private trigger-created sessions', async 
   });
 });
 
+test("updateProjectTrigger turns a trigger into an Event trigger: type log with its events, the old filter cleared", async () => {
+  nextResponse = { status: 200, body: { triggers: [], errors: [], triggers_paused: false } };
+
+  await updateWorkspaceTrigger('P1', 'verify-merges', { type: 'log', events: ['change_request.merged'], filter: null, expect_event_within: null });
+
+  expect(last().body).toEqual({ type: 'log', events: ['change_request.merged'], filter: null, expect_event_within: null });
+});
+
 test('the public trigger types name monitor as a first-class third type', () => {
   const type: ProjectTriggerType = 'monitor';
   const poll: ProjectMonitorMode = 'poll';
