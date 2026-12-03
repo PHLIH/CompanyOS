@@ -1,3 +1,4 @@
+import { assertGitHostingConnectionsUnreferenced } from '../shared/git-hosting-dependency';
 import { loadManifestForEdit } from '../projects/surface';
 import { kortixAgentServiceForUrl, reservedKortixAgentSlugRefusal } from './kortix-agent/host';
 import type { UpdateConnectionCredentialInput } from '@kortix/api-contract';
@@ -10,7 +11,7 @@ import { connectorConnections, connectors, projectSessionConnectorBindings } fro
  * gate is the agent-side `agents.<name>.connectors` grant (declared in git, on
  * the agent, not the connector). Credentials live in the split store.
  */
-import { and, eq } from 'drizzle-orm';
+import { sql, and, eq } from 'drizzle-orm';
 import {
   type ConnectorAuthorizationStrategy,
   type ConnectorSpec,
@@ -269,6 +270,8 @@ export async function deleteConnectorFromManifest(
   projectId: string,
   slug: string,
 ): Promise<CrudResult> {
+  const ids = db.select({ id: connectors.connectorId }).from(connectors).where(and(eq(connectors.projectId, projectId), eq(connectors.slug, slug)));
+  await assertGitHostingConnectionsUnreferenced(sql`${connectorConnections.connectorId} IN (${ids})`);
   const row = await loadRow(projectId);
   if (!row) return { ok: false, error: 'project not found', status: 404 };
 

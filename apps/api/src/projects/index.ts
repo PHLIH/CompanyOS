@@ -21,6 +21,7 @@ import { registerEventIngressRoutes } from './trigger-events/routes';
 import { registerProjectGitRoutes } from './routes/project-git';
 import { registerGithubInstallationsRoutes } from './routes/github-installations';
 import { registerGithubRepositoriesRoutes } from './routes/github-repositories';
+import { registerGitHostingRoutes } from './routes/git-hosting';
 import { registerGitBackendRoutes } from './routes/git-backend';
 import { registerProjectFromRepositoryRoutes } from './routes/project-from-repository';
 import { registerManifestValidationRoutes } from './routes/manifest-validation';
@@ -140,6 +141,7 @@ export function registerAllProjectRoutes(): void {
   registerGithubInstallationsRoutes();
   registerGithubRepositoriesRoutes();
   registerGitBackendRoutes();
+  registerGitHostingRoutes();
   registerProjectFromRepositoryRoutes();
   registerManifestValidationRoutes();
   registerSandboxesRoutes();
