@@ -1,3 +1,4 @@
+import { assertGitHostingSourceDeletable } from '../shared/git-hosting-dependency';
 /**
  * The workspace lifecycle (design.md §3.1 K2, §3.2 C1, C2, C5): the workspace
  * lifecycle IS the account lifecycle.
@@ -150,6 +151,7 @@ async function bustIamCache(accountId: string): Promise<void> {
  * answers its scheduled date again. Authorization is the caller's.
  */
 export async function closeWorkspace(input: { workspaceId: WorkspaceId; actorUserId: string }): Promise<CloseWorkspaceResult> {
+  await assertGitHostingSourceDeletable({ projectId: input.workspaceId });
   const record = await getWorkspace(input.workspaceId);
   if (!record) throw notFound(input.workspaceId);
   if (record.lifecycle === 'closing' && record.deletionScheduledFor) {
@@ -219,6 +221,7 @@ export async function closeWorkspace(input: { workspaceId: WorkspaceId; actorUse
  * no active row of `accountId` matched.
  */
 export async function archiveProjectRow(projectId: string, accountId: string): Promise<typeof projects.$inferSelect | undefined> {
+  await assertGitHostingSourceDeletable({ projectId });
   return withDbTransaction(async () => {
     const now = new Date();
     const [archived] = await db
