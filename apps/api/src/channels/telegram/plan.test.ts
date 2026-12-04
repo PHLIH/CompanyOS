@@ -121,12 +121,15 @@ mock.module('../../projects/surface', () => ({
   abortRuntimeTurn: async () => false,
   readRunningTurn: async () => null,
   savedProjectConfig: async () => null,
+  configReaderAt: async () => ({ store: 'git', version: undefined, listFiles: async () => [] }),
   isVersionNotInVolume: () => false,
   VOLUME_VERSION_ID: /^vc_[0-9A-HJKMNP-TV-Z]{26}$/,
   ConfigVersionInvalidError: class extends Error {},
   readConfigFileBytes: async () => new Uint8Array(),
   findConfigVolume: async () => null,
   readConfigTree: async () => [],
+  volumeReadUnavailable: () => null,
+  rethrowConfigVolumeUnavailable: () => undefined,
 }));
 
 let dbResults: unknown[][] = [];

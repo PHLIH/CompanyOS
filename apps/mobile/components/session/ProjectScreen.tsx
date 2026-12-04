@@ -88,7 +88,7 @@ import {
 } from '@/components/session/SessionActionsSheet';
 import { Drawer } from 'react-native-drawer-layout';
 import { DrawerPeekCard, DrawerSidebarDim, useDrawerBackdropColor } from '@/components/session/DrawerPeekCard';
-import { haptics } from '@/lib/haptics';
+import { haptics, useOpenHaptic } from '@/lib/haptics';
 import {
   useProject,
   useProjectSession,
@@ -387,8 +387,16 @@ export function ProjectScreen() {
     const session = activeProjectSessionRef.current;
     if (session) openSessionActions(session, 'rename');
   }, [openSessionActions]);
+  const shareActiveSession = useCallback(() => {
+    const session = activeProjectSessionRef.current;
+    if (session) openSessionActions(session, 'share');
+  }, [openSessionActions]);
   // Left drawer open state (ProjectLeftDrawer).
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // One subtle haptic per closed → open change, from a menu button or a
+  // committed swipe. Not in `openDrawer`: the Drawer calls `onOpen` again
+  // after the `open` prop changes and on a rerender, with no state change.
+  useOpenHaptic(drawerOpen);
   // Stable handlers, so a memoized SessionPage skips parent re-renders.
   // The drawer swap a tap recorded (below) and the view the store shows.
   const drawerSwapRef = useRef<string | null>(null);
@@ -720,6 +728,8 @@ export function ProjectScreen() {
     activeProjectSession?.session_id ?? connectingProjectSessionId ?? openedProjectSessionId ?? undefined;
   const canOpenSessionActions = !!activeProjectSession;
   const canRenameSession = !!activeProjectSession && !showsSubsession;
+  // Add people: web's rule, only a viewer the server lets change access.
+  const canShareSession = canRenameSession && activeProjectSession.can_manage_sharing !== false;
   const threadTitle = showsSubsession
     ? (activeSubsession ? subsessionTitle(activeSubsession) : undefined)
     : activeProjectSession
@@ -775,6 +785,7 @@ export function ProjectScreen() {
             onOpenDrawer={openDrawer}
             onOpenRightDrawer={canOpenSessionActions ? openActiveSessionActions : undefined}
             onRenamePress={canRenameSession ? renameActiveSession : undefined}
+            onAddPeople={canShareSession ? shareActiveSession : undefined}
             sessionTitle={threadTitle}
             subAgentRelation={activeSubAgentRelation}
             subAgents={activeSubAgents}
@@ -803,7 +814,7 @@ export function ProjectScreen() {
               onCancel={handleCancelConnect}
               onRestart={handleRestartSession}
               restarting={restartingSession}
-              showLoader={!viewDrawerOpen}
+              showStatus={!viewDrawerOpen}
               thread={savedCopyThread}
               sessionId={savedCopyRootId ?? undefined}
               empty={connectingEmpty}
@@ -829,6 +840,8 @@ export function ProjectScreen() {
     openActiveSessionActions,
     canRenameSession,
     renameActiveSession,
+    canShareSession,
+    shareActiveSession,
     threadTitle,
     activeSubAgentRelation,
     activeSubAgents,

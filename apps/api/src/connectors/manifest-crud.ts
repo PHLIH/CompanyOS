@@ -1,4 +1,4 @@
-import { loadManifestForEdit } from '../projects/surface';
+import { assertGitHostingConnectionsUnreferenced } from '../shared/git-hosting-dependency';
 import { kortixAgentServiceForUrl, reservedKortixAgentSlugRefusal } from './kortix-agent/host';
 import type { UpdateConnectionCredentialInput } from '@kortix/api-contract';
 import { connectorConnections, connectors, projectSessionConnectorBindings } from '@kortix/db';
@@ -10,7 +10,7 @@ import { connectorConnections, connectors, projectSessionConnectorBindings } fro
  * gate is the agent-side `agents.<name>.connectors` grant (declared in git, on
  * the agent, not the connector). Credentials live in the split store.
  */
-import { and, eq } from 'drizzle-orm';
+import { sql, and, eq } from 'drizzle-orm';
 import {
   type ConnectorAuthorizationStrategy,
   type ConnectorSpec,
@@ -19,7 +19,7 @@ import {
   extractConnectors,
 } from '../projects/connectors';
 import { withProjectGitAuth } from '../projects/lib/git';
-import { db } from '../shared/db';
+import { db, withDbTransaction } from '../shared/db';
 import { featureDisabledBody } from '../feature-flags/gate';
 import { resolveFeatureFlag } from '../feature-flags/registry';
 import { defaultConnectionIdForConnector, upsertCredential, upsertOAuth2Credential } from './credentials';
@@ -31,7 +31,7 @@ import {
   mutateProjectConnectorManifest,
   mutateManifestWithRetry,
 } from './manifest-mutation';
-import { agentBlocks, connectorEntries, rewriteAgentPolicySet } from './manifest-policies';
+import { agentBlocks, connectorEntries, readRulesManifest, rewriteAgentPolicySet } from './manifest-policies';
 export type { CrudResult, EditableManifest } from './manifest-mutation';
 
 export interface ConnectorDraft {
@@ -178,6 +178,7 @@ export async function upsertConnectorInManifest(
   // Pipedream/OpenAPI app can't take the `slack` name (and shadow the built-in
   // Slack CLI). Connect Slack in the Channels tab; it appears as a connector
   // automatically. Only block NEW slugs — editing an existing entry is fine.
+  if (draft.slug.startsWith('git-hosting-')) return { ok: false, error: 'Reserved platform Git hosting connector', status: 400 };
   const vaultRefusal = reservedKortixAgentSlugRefusal(draft.slug, draft.provider, draft.url);
   if (vaultRefusal) return { ok: false, error: vaultRefusal, status: 400 };
   const reservedProvider = RESERVED_SLUG_PROVIDERS[draft.slug];
@@ -269,6 +270,16 @@ export async function deleteConnectorFromManifest(
   projectId: string,
   slug: string,
 ): Promise<CrudResult> {
+  // Only platform Git hosting connections back a repository; the check and the delete share one transaction.
+  if (!slug.startsWith('git-hosting-')) return deleteConnectorFromManifestUnchecked(projectId, slug);
+  return withDbTransaction(async () => {
+    const ids = db.select({ id: connectors.connectorId }).from(connectors).where(and(eq(connectors.projectId, projectId), eq(connectors.slug, slug)));
+    await assertGitHostingConnectionsUnreferenced(sql`${connectorConnections.connectorId} IN (${ids})`);
+    return deleteConnectorFromManifestUnchecked(projectId, slug);
+  });
+}
+
+async function deleteConnectorFromManifestUnchecked(projectId: string, slug: string): Promise<CrudResult> {
   const row = await loadRow(projectId);
   if (!row) return { ok: false, error: 'project not found', status: 404 };
 
@@ -533,7 +544,7 @@ export async function getConnectorConfigFromManifest(
 ): Promise<ConnectorConfigView | null> {
   const row = await loadRow(projectId);
   if (!row) return null;
-  const manifest = await loadManifestForEdit(row).catch(() => null);
+  const manifest = await readRulesManifest(row);
   if (!manifest) return null;
   const spec = extractConnectors(manifest).specs.find((s) => s.slug === slug);
   if (!spec) return null;
