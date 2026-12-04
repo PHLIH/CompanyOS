@@ -33,7 +33,7 @@ import { useState } from 'react';
 
 import { getProjectDetail, getAccountDataBoundary, setAccountDataBoundary, deleteDataBoundarySessions, type DataBoundaryPart } from '@kortix/sdk';
 
-import { qk } from '@kortix/sdk/react';
+import { contract, qk } from '@kortix/sdk/react';
 
 import { Button } from '../../primitives/button';
 import { ConfirmDialog } from '../../primitives/confirm-dialog';

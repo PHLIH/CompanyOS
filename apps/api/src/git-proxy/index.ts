@@ -226,7 +226,7 @@ async function forwardAuthorized(
             current.metadata?.repository_generation !== auth.project.metadata?.repository_generation) {
           return c.text('Project repository changed; retry push', 409);
         }
-        const response = await forwardToUpstream(c, auth, scope, suffix, body, pushedRefs);
+        const response = await forwardToUpstream(c, auth, scope, suffix, body, pushedRefs, sideband);
         // receive-pack responses are small. Finish the upstream operation before
         // releasing the lock; a streaming Response alone is not completion.
         return new Response(await response.arrayBuffer(), response);
@@ -236,7 +236,7 @@ async function forwardAuthorized(
       throw error;
     }
   }
-  return forwardToUpstream(c, auth, scope, suffix, body, pushedRefs);
+  return forwardToUpstream(c, auth, scope, suffix, body, pushedRefs, sideband);
 }
 
 async function forwardToUpstream(
@@ -246,6 +246,7 @@ async function forwardToUpstream(
   suffix: string,
   body: ReadableStream<Uint8Array> | null,
   pushedRefs: readonly RefUpdate[],
+  sideband: boolean,
 ): Promise<Response> {
   const projectId = auth.project.projectId;
   let upstream: UpstreamGit | null;

@@ -34,6 +34,7 @@ export interface NewWorkspaceFormState {
   git: GitDestination | null;
   /** The workspace whose Git connection `git` uses (one the caller owns or administers). */
   gitSourceWorkspaceId: string | null;
+  /**
    * "Keep this workspace's data in the EU": the create sends
    * `data_boundary: 'eu'` and the workspace starts with the EU data boundary
    * on. Managed source only: a GitHub source keeps the workspace config on
