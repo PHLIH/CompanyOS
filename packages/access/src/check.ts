@@ -107,6 +107,15 @@ function* evaluate(model: Model, query: CheckQuery): Evaluation {
         }
         return DENIED;
       }
+      case 'intersection': {
+        const path: Tuple[] = [];
+        for (const child of r.children) {
+          const result = yield* rewrite(object, relation, child, depth, visiting);
+          if (!result.allowed) return DENIED;
+          path.push(...result.path);
+        }
+        return { allowed: true, path };
+      }
     }
   }
 

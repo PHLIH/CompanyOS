@@ -6,6 +6,7 @@ import {
   isProjectSessionVisibleTo,
   isTriggerRunSession,
   loadSessionGrants,
+  mayManageSessionLifecycle,
   mayManageSessionSharing,
   resolveShareSubject,
   type SecretGrant,
@@ -644,7 +645,7 @@ async function finalizeVisibleAccess(
     grants,
     isOwner,
     canManageProject,
-    canManageLifecycle: isOwner || canManageProject,
+    canManageLifecycle: mayManageSessionLifecycle({ isOwner, canManageProject }),
     canManageSharing: mayManageSessionSharing({ isOwner, canManageProject, ownerIsMachine }),
     ownerIsMachine,
   };
@@ -890,7 +891,7 @@ export async function loadSessionForSharing(
     row,
     isOwner,
     canManageProject,
-    canManageLifecycle: isOwner || canManageProject,
+    canManageLifecycle: mayManageSessionLifecycle({ isOwner, canManageProject }),
     canManageSharing: mayManageSessionSharing({ isOwner, canManageProject, ownerIsMachine }),
     ownerIsMachine,
   };

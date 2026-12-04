@@ -1,4 +1,4 @@
-export { MODEL, computed, direct, fromParent, permissionsOf, union, type Model, type Rewrite, type TypeDefinition } from './model';
+export { MODEL, computed, direct, fromParent, intersection, permissionsOf, union, type Model, type Rewrite, type TypeDefinition } from './model';
 export {
   MAX_DEPTH,
   check,

@@ -26,6 +26,7 @@ import {
 import { requestMemo } from '../lib/request-context';
 import { db } from '../shared/db';
 import { groupIdsOfUser } from '../iam/group-read';
+import { sessionAllows, tokenOwnsSession, type SessionFacts } from '../access/session-model';
 
 export interface SecretGrant {
   principalType: 'member' | 'group';
@@ -217,16 +218,18 @@ export function isSessionVisibleTo(
   // sessions are deliberately excluded: there created_by really is one person,
   // and narrowing would break `kortix sessions ls` from inside a normal sandbox.
   if (!isSessionTargetVisibleToCaller(ownership)) return false;
+  // The owner, every member on a project-wide session, a grant on a restricted one.
+  return sessionAllows(
+    'viewer',
+    { sessionId: ownership.sessionId, visibility, ownerId, grants },
+    { userId: subject.userId, groupIds: subject.groupIds, boundCredentialSessionId: null },
+  );
+}
 
-  if (ownerId && ownerId === subject.userId) return true;
-  if (visibility === 'project') return true;
-  if (visibility === 'restricted') {
-    for (const g of grants) {
-      if (g.principalType === 'member' && g.principalId === subject.userId) return true;
-      if (g.principalType === 'group' && subject.groupIds.includes(g.principalId)) return true;
-    }
-  }
-  return false;
+/** `metadata.spawned_by_session` when it is a string: the session that spawned this one. */
+function spawnedByOf(metadata: unknown): string | null {
+  const spawnedBy = ((metadata ?? {}) as Record<string, unknown>).spawned_by_session;
+  return typeof spawnedBy === 'string' ? spawnedBy : null;
 }
 
 /**
@@ -271,11 +274,7 @@ export function agentSessionStanding(
   /** The row spawned the agent's session, directly or through its spawners: visible, never owned. */
   ancestor = false,
 ): { isOwner: boolean; visible: boolean } {
-  const meta = (row.metadata ?? {}) as Record<string, unknown>;
-  const isOwner =
-    boundCredentialSessionId !== null &&
-    (row.sessionId === boundCredentialSessionId ||
-      meta.spawned_by_session === boundCredentialSessionId);
+  const isOwner = tokenOwnsSession(boundCredentialSessionId, { sessionId: row.sessionId, spawnedBy: spawnedByOf(row.metadata) });
   return { isOwner, visible: isOwner || ancestor || (row.visibility === 'project' && visibleByRules) };
 }
 
@@ -319,42 +318,36 @@ export function isProjectSessionVisibleTo(
     spaceVisible: boolean;
   },
 ): boolean {
+  // The token binding is a credential check, not a relation: it runs first.
   if (!isSessionTargetVisibleToCaller(ownership)) return false;
-  // A hidden private channel refuses even the session's own credential: its
-  // reach follows the launcher's current membership.
-  if (!context.spaceVisible) {
-    return ownership.boundCredentialSessionId === null && context.accountSessionOversight === true;
-  }
-  // The session's own credential, mint-time fact — before the overrides:
-  // neither oversight nor the manager override is needed to open yourself,
-  // and both are powers the bind must never widen into sibling reach.
-  if (agentSessionStanding(ownership.boundCredentialSessionId, {
-    sessionId: ownership.sessionId,
-    metadata: context.metadata,
-    visibility,
-  }, true).isOwner) return true;
-  // Oversight is a HUMAN admin's power. A sandbox/agent token launched by an
-  // admin must not read every other member's session through it, for the same
-  // reason as the trigger-session manager override below.
-  if (ownership.boundCredentialSessionId === null && context.accountSessionOversight === true) {
-    return true;
-  }
-  // The manager override is for callers that are NOT a session-bound agent
-  // credential. A sandbox/agent token whose launching user happens to hold
-  // `manage` would otherwise read every OTHER trigger-created private session
-  // in the project — the sibling reach the ownership gate exists to deny.
-  //
-  // Gated on `boundCredentialSessionId`, NOT `callerSessionId`: the latter is
-  // the Supabase login session id for ordinary humans, so gating on it would
-  // strip managers of the override in the dashboard. See the field docs above.
-  if (
-    ownership.boundCredentialSessionId === null &&
-    context.canManageProject &&
-    isTriggerRunSession(context)
-  ) {
-    return true;
-  }
-  return isSessionVisibleTo(visibility, ownerId, grants, subject, ownership);
+  // `can_view` on the access model. A hidden private channel refuses everyone
+  // but an overseeing person, the session's own credential included: its reach
+  // follows the launcher's current membership. The session's own credential
+  // (`token_owner`) opens it without the overrides. Oversight and the
+  // trigger-run manager override are a person's powers: `sessionTuples` writes
+  // them only for a caller with no session binding (`boundCredentialSessionId`,
+  // never `callerSessionId`, which holds the Supabase login session id of every
+  // signed-in person), so an agent token launched by an admin or a manager
+  // never reads sibling sessions through them.
+  return sessionAllows(
+    'can_view',
+    {
+      sessionId: ownership.sessionId,
+      visibility,
+      ownerId,
+      grants,
+      spawnedBy: spawnedByOf(context.metadata),
+      triggerRun: isTriggerRunSession(context),
+    },
+    {
+      userId: subject.userId,
+      groupIds: subject.groupIds,
+      boundCredentialSessionId: ownership.boundCredentialSessionId,
+      canManageProject: context.canManageProject,
+      accountSessionOversight: context.accountSessionOversight,
+      spaceVisible: context.spaceVisible,
+    },
+  );
 }
 
 /** Map a sharing intent → persisted (visibility, grants). */
@@ -476,8 +469,21 @@ export function mayManageSessionSharing(input: {
   /** True when `created_by` names a service account, or names nobody at all. */
   ownerIsMachine: boolean;
 }): boolean {
-  if (input.isOwner) return true;
-  return input.canManageProject && input.ownerIsMachine;
+  return sessionAllows('can_share', callerSession({ isOwner: input.isOwner, ownerIsMachine: input.ownerIsMachine }), callerFacts(input.canManageProject));
+}
+
+/** A session the decision knows only by the caller's standing on it. */
+const CALLER = 'caller';
+function callerSession(input: { isOwner: boolean; ownerIsMachine?: boolean }): SessionFacts {
+  return { sessionId: 'session', visibility: 'private', ownerId: input.isOwner ? CALLER : null, ownerIsMachine: input.ownerIsMachine };
+}
+function callerFacts(canManageProject: boolean) {
+  return { userId: CALLER, groupIds: [], boundCredentialSessionId: null, canManageProject };
+}
+
+/** Who may stop, restart, delete or change the model of a session: its owner or a project manager. */
+export function mayManageSessionLifecycle(input: { isOwner: boolean; canManageProject: boolean }): boolean {
+  return sessionAllows('can_manage', callerSession(input), callerFacts(input.canManageProject));
 }
 
 /**
@@ -505,8 +511,9 @@ export function mayPublishTurn(input: {
   isManager: boolean;
 }): 'allow' | 'not_found' | 'not_human' | 'not_owner_or_manager' {
   if (!input.canRead) return 'not_found';
+  // A credential check: an agent or sandbox token never publishes.
   if (!input.isHuman) return 'not_human';
-  return input.isOwner || input.isManager ? 'allow' : 'not_owner_or_manager';
+  return mayManageSessionLifecycle({ isOwner: input.isOwner, canManageProject: input.isManager }) ? 'allow' : 'not_owner_or_manager';
 }
 
 /**
@@ -555,16 +562,12 @@ export function sharingChangeKeepsEditorAccess(input: {
   grants: SecretGrant[];
   subject: ShareSubject;
 }): boolean {
-  if (input.isOwner) return true;
-  if (input.visibility === 'project') return true;
-  if (input.visibility === 'restricted') {
-    return input.grants.some(
-      (grant) =>
-        (grant.principalType === 'member' && grant.principalId === input.subject.userId) ||
-        (grant.principalType === 'group' && input.subject.groupIds.includes(grant.principalId)),
-    );
-  }
-  return false;
+  // The editor stays a `viewer` of the session under the new sharing.
+  return sessionAllows(
+    'viewer',
+    { sessionId: 'session', visibility: input.visibility, ownerId: input.isOwner ? input.subject.userId : null, grants: input.grants },
+    { userId: input.subject.userId, groupIds: input.subject.groupIds, boundCredentialSessionId: null },
+  );
 }
 
 export const SHARING_SELF_LOCKOUT_ERROR =
