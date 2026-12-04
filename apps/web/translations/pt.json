@@ -29319,9 +29319,6 @@
     "granted": "Acesso concedido",
     "failed": "Não foi possível alterar o acesso",
     "manageOnly": "Só um admin do workspace altera isso.",
-    "editorsTitle": "Pode editar {agent}",
-    "editorsDescription": "Pessoas e agentes que mudam a configuração deste agente, além dos admins.",
-    "addEditor": "Adicionar um editor",
     "agentMeta": "Agente",
     "personMeta": "Pessoa",
     "groupMeta": "Grupo",
@@ -29331,6 +29328,16 @@
     "agentsGroup": "Agentes",
     "legacyRole": "Papel (antigo): {role}",
     "legacyRoleHelp": "Agentes não têm mais papéis: o que podem mudar está em Pode acessar. Remova o papel para que ele pare de limitar {agent}.",
-    "removeRole": "Remover papel"
+    "removeRole": "Remover papel",
+    "shareTitle": "Compartilhar {name}",
+    "shareDescription": "Quem pode usar, editar ou gerenciar {name}. Os administradores do espaço de trabalho sempre podem.",
+    "workspaceAdmins": "Administradores do espaço de trabalho",
+    "workspaceAdminsMeta": "Proprietários de tudo no espaço de trabalho",
+    "addPeople": "Adicionar pessoas, grupos ou agentes",
+    "groupsGroup": "Grupos",
+    "levelFor": "Nível de acesso de {name}",
+    "manageOnlyResource": "Somente um proprietário de {name} ou um administrador do espaço de trabalho altera quem tem acesso.",
+    "share": "Compartilhar",
+    "whoHasAccess": "{count} com acesso. Abrir Compartilhar"
   }
 }

@@ -12395,9 +12395,6 @@ const catalog = {
     "granted": "Access granted",
     "failed": "Could not change access",
     "manageOnly": "Only a workspace admin changes this.",
-    "editorsTitle": "Can edit {agent}",
-    "editorsDescription": "People and agents that change this agent's configuration, besides workspace admins.",
-    "addEditor": "Add an editor",
     "agentMeta": "Agent",
     "personMeta": "Person",
     "groupMeta": "Group",
@@ -12407,7 +12404,17 @@ const catalog = {
     "agentsGroup": "Agents",
     "legacyRole": "Role (old): {role}",
     "legacyRoleHelp": "Agents no longer get roles: what they may change is listed under Can access. Remove the role so it stops limiting {agent}.",
-    "removeRole": "Remove role"
+    "removeRole": "Remove role",
+    "shareTitle": "Share {name}",
+    "shareDescription": "Who may use, edit or manage {name}. Workspace admins always may.",
+    "workspaceAdmins": "Workspace admins",
+    "workspaceAdminsMeta": "Owner of everything in the workspace",
+    "addPeople": "Add people, groups or agents",
+    "groupsGroup": "Groups",
+    "levelFor": "Access level for {name}",
+    "manageOnlyResource": "Only an owner of {name} or a workspace admin changes who has access.",
+    "share": "Share",
+    "whoHasAccess": "{count} with access. Open Share"
   }
 };
 

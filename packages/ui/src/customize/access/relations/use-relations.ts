@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  getWorkspaceResourceAccess,
   grantWorkspaceRelation,
   listWorkspaceRelations,
   revokeWorkspaceRelation,
@@ -21,6 +22,16 @@ export function useRelations(
   return useQuery({
     queryKey: [...relationsKey(projectId), filter],
     queryFn: () => listWorkspaceRelations(projectId, filter),
+    enabled,
+    staleTime: 10_000,
+  });
+}
+
+/** One resource's relations and whether the caller may change them (the Share dialog). */
+export function useResourceAccess(projectId: string, resource: WorkspaceRelationResource, enabled = true) {
+  return useQuery({
+    queryKey: [...relationsKey(projectId), 'resource', resource.type, resource.id],
+    queryFn: () => getWorkspaceResourceAccess(projectId, resource),
     enabled,
     staleTime: 10_000,
   });

@@ -29319,9 +29319,6 @@
     "granted": "アクセスを付与しました",
     "failed": "アクセスを変更できませんでした",
     "manageOnly": "ワークスペース管理者のみ変更できます。",
-    "editorsTitle": "{agent} を編集できる人",
-    "editorsDescription": "ワークスペース管理者のほかに、このエージェントの設定を変更する人とエージェント。",
-    "addEditor": "編集者を追加",
     "agentMeta": "エージェント",
     "personMeta": "人",
     "groupMeta": "グループ",
@@ -29331,6 +29328,16 @@
     "agentsGroup": "エージェント",
     "legacyRole": "ロール（旧）: {role}",
     "legacyRoleHelp": "エージェントにはロールがなくなりました。変更できる内容は「アクセス先」に表示されます。{agent} を制限しないようにロールを削除してください。",
-    "removeRole": "ロールを削除"
+    "removeRole": "ロールを削除",
+    "shareTitle": "{name} を共有",
+    "shareDescription": "{name} を使用・編集・管理できる人。ワークスペース管理者は常に可能です。",
+    "workspaceAdmins": "ワークスペース管理者",
+    "workspaceAdminsMeta": "ワークスペース内のすべての所有者",
+    "addPeople": "ユーザー、グループ、エージェントを追加",
+    "groupsGroup": "グループ",
+    "levelFor": "{name} のアクセスレベル",
+    "manageOnlyResource": "アクセスできる人を変更できるのは {name} の所有者かワークスペース管理者だけです。",
+    "share": "共有",
+    "whoHasAccess": "アクセス権あり: {count}。共有を開く"
   }
 }

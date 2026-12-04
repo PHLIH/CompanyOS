@@ -52,6 +52,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../primitives/ta
 import { errorToast, successToast } from '../../../primitives/toast';
 import { agentDisplayLabel } from '../../../session/composer/session-chat-input';
 import { useTranslations as useI18nTranslations } from '../../../i18n';
+import { ResourceShareDialog } from '../../access/relations/resource-share-dialog';
 import { cn } from '../../../internal/lib/utils';
 import { modelRefToKey, type ProjectTrigger, updateProjectTrigger } from '@kortix/sdk';
 import {
@@ -65,6 +66,7 @@ import {
   BracketsCurlyIcon,
   DotsThreeIcon,
   PlayIcon,
+  ShareNetworkIcon,
   TrashIcon,
   XIcon,
 } from '@phosphor-icons/react';
@@ -239,6 +241,8 @@ function SheetPanel({
   const tAutoPause = useI18nTranslations('triggerAutoPause');
   const [tab, setTab] = useState<SheetTab>(initialTab);
   const [testOpen, setTestOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const tAccess = useI18nTranslations('accessRelations');
   const event = trigger.type === 'event' ? trigger.event : null;
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => updateProjectTrigger(projectId, trigger.slug, { enabled }),
@@ -391,38 +395,41 @@ function SheetPanel({
                   {t.raw('textb098a09c78aa')}
                 </Button>
               ) : null}
-              {(controls.canFire && trigger.type !== 'webhook') || controls.canDelete ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      size="icon-sm"
-                      variant="secondary"
-                      aria-label={t.raw('textf8d46c2570e7')}
-                    >
-                      <DotsThreeIcon className="text-muted-foreground size-4 shrink-0" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-48">
-                    {controls.canFire && trigger.type !== 'webhook' ? (
-                      <DropdownMenuItem onClick={() => setTestOpen(true)}>
-                        <BracketsCurlyIcon />
-                        {t.raw('textb098a09c78aa')}
-                      </DropdownMenuItem>
-                    ) : null}
-                    {controls.canDelete ? (
-                      <DropdownMenuItem variant="destructive" onClick={onDelete}>
-                        <TrashIcon />
-                        {/* Named by type: a schedule, a webhook, any other kind a trigger. */}
-                        {trigger.type === 'cron'
-                          ? t.raw('textd8d0bd5c5106')
-                          : trigger.type === 'webhook'
-                            ? t.raw('text60f85e57e4a7')
-                            : t.raw('text8043e69a8dd6')}
-                      </DropdownMenuItem>
-                    ) : null}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : null}
+              {/* Share is always here: anyone who reads the trigger sees who has it; its owner or an admin changes it. */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="icon-sm"
+                    variant="secondary"
+                    aria-label={t.raw('textf8d46c2570e7')}
+                  >
+                    <DotsThreeIcon className="text-muted-foreground size-4 shrink-0" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  {controls.canFire && trigger.type !== 'webhook' ? (
+                    <DropdownMenuItem onClick={() => setTestOpen(true)}>
+                      <BracketsCurlyIcon />
+                      {t.raw('textb098a09c78aa')}
+                    </DropdownMenuItem>
+                  ) : null}
+                  <DropdownMenuItem onClick={() => setShareOpen(true)}>
+                    <ShareNetworkIcon />
+                    {tAccess('share')}
+                  </DropdownMenuItem>
+                  {controls.canDelete ? (
+                    <DropdownMenuItem variant="destructive" onClick={onDelete}>
+                      <TrashIcon />
+                      {/* Named by type: a schedule, a webhook, any other kind a trigger. */}
+                      {trigger.type === 'cron'
+                        ? t.raw('textd8d0bd5c5106')
+                        : trigger.type === 'webhook'
+                          ? t.raw('text60f85e57e4a7')
+                          : t.raw('text8043e69a8dd6')}
+                    </DropdownMenuItem>
+                  ) : null}
+                </DropdownMenuContent>
+              </DropdownMenu>
               {controls.canFire ? (
                 <Button
                   size="xs"
@@ -513,6 +520,14 @@ function SheetPanel({
         </TabsContent>
       </SheetBody>
 
+      <ResourceShareDialog
+        projectId={projectId}
+        resource={{ type: 'trigger', id: trigger.slug }}
+        name={trigger.name || trigger.slug}
+        levels={['editor', 'owner']}
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+      />
       {controls.canFire ? (
         <TriggerTestDialog
           projectId={projectId}

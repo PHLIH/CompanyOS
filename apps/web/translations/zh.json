@@ -29319,9 +29319,6 @@
     "granted": "已授予访问权限",
     "failed": "无法更改访问权限",
     "manageOnly": "只有工作区管理员可以更改。",
-    "editorsTitle": "可以编辑 {agent}",
-    "editorsDescription": "除工作区管理员外，可以更改此智能体配置的人和智能体。",
-    "addEditor": "添加编辑者",
     "agentMeta": "智能体",
     "personMeta": "人",
     "groupMeta": "群组",
@@ -29331,6 +29328,16 @@
     "agentsGroup": "智能体",
     "legacyRole": "角色（旧）：{role}",
     "legacyRoleHelp": "智能体不再有角色：它们可以更改的内容列在“可访问”下。移除该角色，使其不再限制 {agent}。",
-    "removeRole": "移除角色"
+    "removeRole": "移除角色",
+    "shareTitle": "共享 {name}",
+    "shareDescription": "谁可以使用、编辑或管理 {name}。工作区管理员始终可以。",
+    "workspaceAdmins": "工作区管理员",
+    "workspaceAdminsMeta": "工作区内所有内容的所有者",
+    "addPeople": "添加人员、群组或代理",
+    "groupsGroup": "群组",
+    "levelFor": "{name} 的访问级别",
+    "manageOnlyResource": "只有 {name} 的所有者或工作区管理员可以更改谁有访问权限。",
+    "share": "共享",
+    "whoHasAccess": "{count} 个有访问权限。打开共享"
   }
 }

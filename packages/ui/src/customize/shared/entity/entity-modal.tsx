@@ -26,6 +26,13 @@ import { useQuery } from '@tanstack/react-query';
 
 import { FadedScrollArea } from '../../../primitives/faded-scroll-area';
 import { RemoveSkillButton, removableSkillFolder } from '../../skills/remove-skill-button';
+import { ResourceShareButton } from '../../access/relations/resource-share-dialog';
+import { useResourceAccess } from '../../access/relations/use-relations';
+
+/** A skill's access id: its folder slug (`skills/<slug>/SKILL.md`), as the server keys it (projects/lib/project-resources.ts). */
+function skillSlugOf(path: string): string | null {
+  return /(?:^|\/)skills\/(.+?)\/SKILL\.md$/.exec(path)?.[1] ?? null;
+}
 import { buildFileTree, entityDirectory, isMarkdownPath, languageForPath } from './entity-files';
 
 export type EntityKind = 'skill' | 'command' | 'agent';
@@ -230,7 +237,12 @@ function EntityModalBody({
   // `accountId` skips useProjectCan's own getProject and lets the IAM probe
   // run on the first render instead of waiting a round-trip for it.
   const accountId = useProjectAccountId(projectId);
-  const canWrite = useProjectCan(projectId, WRITE_ACTION[kind], { accountId }).allowed === true;
+  // A project skill or agent is a resource of the access model: its editors
+  // and owner edit it whatever their role (the server answers `can_edit`).
+  const shareable = !source && (kind === 'skill' || kind === 'agent');
+  const resource = { type: kind === 'agent' ? ('agent' as const) : ('skill' as const), id: kind === 'agent' ? entity.name : (skillSlugOf(entity.path) ?? entity.name) };
+  const access = useResourceAccess(projectId, resource, shareable);
+  const canWrite = useProjectCan(projectId, WRITE_ACTION[kind], { accountId }).allowed === true || access.data?.can_edit === true;
 
   // The real repo path, with any manifest anchor stripped. Agents declared in
   // the manifest rather than as their own file carry one
@@ -336,6 +348,9 @@ function EntityModalBody({
       {editButton ? (
         <div className="shrink-0 space-y-2 pt-4">
           {editButton}
+          {kind === 'skill' && shareable ? (
+            <ResourceShareButton projectId={projectId} resource={resource} name={entity.name} levels={['editor', 'owner']} className="w-full" />
+          ) : null}
           {removableFolder ? (
             <RemoveSkillButton projectId={projectId} name={entity.name} folder={removableFolder} />
           ) : null}

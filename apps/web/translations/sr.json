@@ -29319,9 +29319,6 @@
     "granted": "Pristup odobren",
     "failed": "Pristup nije mogao da se promeni",
     "manageOnly": "Samo administrator radnog prostora ovo menja.",
-    "editorsTitle": "Može da uređuje agenta {agent}",
-    "editorsDescription": "Osobe i agenti koji menjaju podešavanja ovog agenta, pored administratora.",
-    "addEditor": "Dodaj urednika",
     "agentMeta": "Agent",
     "personMeta": "Osoba",
     "groupMeta": "Grupa",
@@ -29331,6 +29328,16 @@
     "agentsGroup": "Agenti",
     "legacyRole": "Uloga (stara): {role}",
     "legacyRoleHelp": "Agenti više nemaju uloge: šta smeju da menjaju piše pod Može da pristupi. Ukloni ulogu da više ne ograničava agenta {agent}.",
-    "removeRole": "Ukloni ulogu"
+    "removeRole": "Ukloni ulogu",
+    "shareTitle": "Podeli {name}",
+    "shareDescription": "Ko sme da koristi, uređuje ili upravlja sa {name}. Administratori radnog prostora uvek smeju.",
+    "workspaceAdmins": "Administratori radnog prostora",
+    "workspaceAdminsMeta": "Vlasnici svega u radnom prostoru",
+    "addPeople": "Dodaj osobe, grupe ili agente",
+    "groupsGroup": "Grupe",
+    "levelFor": "Nivo pristupa za {name}",
+    "manageOnlyResource": "Samo vlasnik od {name} ili administrator radnog prostora menja ko ima pristup.",
+    "share": "Podeli",
+    "whoHasAccess": "{count} sa pristupom. Otvori Podeli"
   }
 }

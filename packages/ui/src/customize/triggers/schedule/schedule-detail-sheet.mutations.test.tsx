@@ -91,6 +91,8 @@ const uiSelectMock = () => ({
 });
 mock.module('../../../primitives/select', uiSelectMock);
 mock.module('../../../primitives/select', uiSelectMock);
+// The Share dialog has its own data and primitives; this test covers the sheet's mutations.
+mock.module('../../access/relations/resource-share-dialog', () => ({ ResourceShareDialog: () => null }));
 mock.module('./schedule-builder', () => ({
   ScheduleBuilder: (props: ComponentPropsLike) => {
     selectors.scheduleBuilders.push(props);
