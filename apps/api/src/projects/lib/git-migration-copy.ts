@@ -80,11 +80,16 @@ export async function copyMigrationRefs(source: UpstreamGit, destination: Upstre
     const before = refs(await run(['ls-remote', '--refs', destination.url], destination));
     // A retry after a failed cutover finds earlier copies; the still-canonical source may
     // have advanced since. Fast-forward those (never a tag), refuse anything else.
+    // An ancestor check that fails for lack of the object is a refusal; one that ran out of time is a timeout.
+    const isAncestor = (from: string, to: string) => run(['merge-base', '--is-ancestor', from, to]).then(() => true, (error: unknown) => {
+      if (performance.now() >= deadline) throw error;
+      return false;
+    });
     const leases = new Map<string, string>();
     for (const [ref, sha] of before) {
       const want = sourceRefs.get(ref);
       if (want === sha) continue;
-      if (!want || ref.startsWith('refs/tags/') || !(await run(['merge-base', '--is-ancestor', sha, want]).then(() => true, () => false))) {
+      if (!want || ref.startsWith('refs/tags/') || !(await isAncestor(sha, want))) {
         throw new GitMigrationCopyError('Destination contains unrelated refs; choose an empty repository');
       }
       leases.set(ref, sha);
