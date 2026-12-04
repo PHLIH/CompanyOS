@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { inspectOwnRepository, ownGitUpstream, parseOwnGitSource, seedOwnRepository } from './own-host-provision';
+import { inspectOwnRepository, ownGitDelegationDenial, ownGitUpstream, parseOwnGitSource, seedOwnRepository } from './own-host-provision';
 
 const source = { source_workspace_id: '00000000-0000-4000-8000-000000000001', provider: 'github', connection_id: 'synthetic-connection' };
 const dirs: string[] = [];
@@ -70,4 +70,11 @@ test('Git operations ignore inherited URL rewrites and protocol configuration', 
 
 test('provider upstream rejects SSRF targets and embedded credentials', () => {
   for (const url of ['http://github.com/example/repo', 'https://127.0.0.1/example/repo', 'https://gitlab.com/example/repo', 'https://secret@github.com/example/repo']) expect(() => ownGitUpstream('github', url, 'synthetic')).toThrow();
+});
+
+test('cross-account delegation requires both owners while same-account admins retain access', () => {
+  expect(ownGitDelegationDenial('source', 'admin')).toHaveProperty('status', 403);
+  expect(ownGitDelegationDenial('source', 'owner', 'target', 'admin')).toHaveProperty('status', 403);
+  expect(ownGitDelegationDenial('source', 'owner', 'target', 'owner')).toBeNull();
+  expect(ownGitDelegationDenial('source', 'admin', 'source', 'admin')).toBeNull();
 });

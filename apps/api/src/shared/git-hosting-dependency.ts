@@ -17,6 +17,6 @@ export async function assertGitHostingSourceDeletable(input: { projectId?: strin
   const [reference] = await db.select({ id: projectGitConnections.connectionId }).from(projectGitConnections)
     .where(and(eq(projectGitConnections.authMethod, 'oauth'), input.projectId
       ? and(sql`${projectGitConnections.metadata}->>'hosting_project_id' = ${input.projectId}`, ne(projectGitConnections.projectId, input.projectId))
-      : sql`${projectGitConnections.metadata}->>'hosting_account_id' = ${input.accountId}`)).limit(1);
+      : and(sql`${projectGitConnections.metadata}->>'hosting_account_id' = ${input.accountId}`, ne(projectGitConnections.accountId, input.accountId ?? '')))).limit(1);
   if (reference) throw new HTTPException(409, { message: GIT_HOSTING_DEPENDENCY_MESSAGE });
 }

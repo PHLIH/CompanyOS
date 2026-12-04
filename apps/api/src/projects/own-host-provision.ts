@@ -10,6 +10,7 @@ import { resolveCanonicalWorkspace } from '../workspaces/resolve';
 import { connectorConnections } from '@kortix/db';
 import { eq } from 'drizzle-orm';
 import { db, withDbTransaction } from '../shared/db';
+import { accountRoleFor } from '../iam/read-models';
 import { getAccountMembership } from './lib/user-identity';
 import type { ProvisionResult } from './provision-core';
 
@@ -117,12 +118,18 @@ export async function seedOwnRepository(upstream: UpstreamGit, branch: string, f
   });
 }
 
+export function ownGitDelegationDenial(sourceAccount: string, sourceRole: string, targetAccount?: string, targetRole: string = 'owner'): ProvisionResult | null {
+  if (targetAccount === sourceAccount || (sourceRole === 'owner' && targetRole === 'owner')) return null;
+  return { status: 403, body: { error: 'Owner role on both workspaces required to share a Git sign-in across workspaces', code: 'git_delegation_owner_required' } };
+}
+
 export interface PreparedOwnGit {
   provider: OwnGitSource['provider'];
   backend: GitHostBackend;
   metadata: Record<string, unknown>;
   imported: boolean;
   visibility: string;
+  delegationDenial?: (targetAccount?: string, targetRole?: string) => ProvisionResult | null | Promise<ProvisionResult | null>;
   bind: (write: () => Promise<void>) => Promise<void>;
 }
 
@@ -135,6 +142,7 @@ export async function prepareOwnGit(value: unknown, userId: string, authorizeSou
     return { result: { status: 403, body: { error: 'Owner or admin of the source workspace required' } } };
   }
   try {
+    const sourceRole = await accountRoleFor(workspace.accountId, userId);
     const credential = () => resolveGitHostingCredential({ projectId: sourceProjectId, accountId: workspace.accountId, provider: source.provider, connectionId: source.connection_id });
     const sourceProjectId = workspace.projectId;
     let token = await credential();
@@ -144,6 +152,7 @@ export async function prepareOwnGit(value: unknown, userId: string, authorizeSou
     let imported = selected ? await inspectOwnRepository(ownGitUpstream(source.provider, selected.clone_url, token), selected.default_branch) : false;
     const prepared: PreparedOwnGit = {
       provider: source.provider,
+      delegationDenial: async (targetAccount, targetRole) => ownGitDelegationDenial(workspace.accountId, sourceRole ?? '', targetAccount, targetAccount && targetAccount !== workspace.accountId ? (await accountRoleFor(targetAccount, userId)) ?? '' : targetRole),
       async bind(write) {
         await withDbTransaction(async () => {
           await db.select({ id: connectorConnections.connectionId }).from(connectorConnections).where(eq(connectorConnections.connectionId, source.connection_id)).for('update');
