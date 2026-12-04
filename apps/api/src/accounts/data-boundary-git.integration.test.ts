@@ -23,7 +23,7 @@ test('managed Git needs migration and an owned GitHub repository completes that 
   expect(managed?.detail).not.toMatch(/GitHub|United States|EU storage/i);
   await db.update(projectGitConnections).set({ managed: false }).where(eq(projectGitConnections.projectId, workspace.project_id));
   const owned = (await dataBoundaryStatus(workspace.account_id)).parts.find((part) => part.id === 'workspace_config');
-  expect(owned?.state).not.toBe('open');
+  expect(owned?.state).toBe('depends');
   expect(owned?.detail).toContain('your own Git');
   expect(owned?.detail).not.toMatch(/GitHub|United States|stored in the EU/i);
 });

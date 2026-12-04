@@ -348,7 +348,7 @@ export async function dataBoundaryStatus(accountId: string): Promise<DataBoundar
     {
       id: 'workspace_config',
       name: 'Workspace config (agents, skills, kortix.yaml)',
-      state: configOnManagedGit ? 'open' : 'in_eu',
+      state: configOnManagedGit ? 'open' : 'depends',
       detail: configOnManagedGit
         ? 'Connect your own Git repository instead of the Kortix-managed repository.'
         : 'Connected to your own Git repository. You control its hosting.',

@@ -58,3 +58,13 @@ test('migration retains the expected source and sends only a server-side connect
   const result = await migrateWorkspaceGit({ workspace_id: 'workspace-1', provider: 'github', connection_id: 'connection-1', repo_url: 'https://github.com/synthetic-team/target.git', expected_repo_url: 'https://github.com/synthetic-managed/source.git' });
   expect(result.git_connection?.managed).toBe(false);
 });
+
+
+test('creates a GitHub App target using the user proof and selected installation', async () => {
+  globalThis.fetch = Object.assign(mock(async (input: string | URL | Request, init?: RequestInit) => {
+    expect(String(input)).toEndWith('/workspaces/workspace-1/git/providers/github/repositories');
+    expect(JSON.parse(String(init?.body))).toEqual({ installation_id: 'installation-1', github_user_token: 'synthetic-proof', name: 'synthetic-target' });
+    return Response.json({ repository: { id: '1', name: 'synthetic-target', full_name: 'example/synthetic-target', clone_url: 'https://github.com/example/synthetic-target.git', default_branch: 'main', private: true } });
+  }), { preconnect: originalFetch.preconnect });
+  expect((await createGitHostingRepository({ workspace_id: 'workspace-1', provider: 'github', installation_id: 'installation-1', github_user_token: 'synthetic-proof', name: 'synthetic-target' })).repository.private).toBe(true);
+});

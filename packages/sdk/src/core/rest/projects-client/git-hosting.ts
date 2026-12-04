@@ -63,11 +63,10 @@ export async function listGitHostingRepositories(input: {
 
 export async function createGitHostingRepository(input: {
   workspace_id: string;
-  provider: GitHostingProvider;
-  connection_id: string;
   name: string;
   namespace?: string;
-}): Promise<{ repository: GitHostingRepository }> {
+} & ({ provider: GitHostingProvider; connection_id: string; installation_id?: never; github_user_token?: never }
+  | { provider: 'github'; installation_id: string; github_user_token: string; connection_id?: never })): Promise<{ repository: GitHostingRepository }> {
   const { workspace_id, provider, ...body } = input;
   return unwrap(await backendApi.post<{ repository: GitHostingRepository }>(`${providerPath(workspace_id, provider)}/repositories`, body, { showErrors: false }));
 }
@@ -86,5 +85,5 @@ export interface MigrateWorkspaceGitInput {
 /** Copy history and switch the canonical remote. A stale expected source is refused. */
 export async function migrateWorkspaceGit(input: MigrateWorkspaceGitInput): Promise<LinkRepositoryResponse> {
   const { workspace_id, ...body } = input;
-  return unwrap(await backendApi.post<LinkRepositoryResponse>(`/workspaces/${encodeURIComponent(workspace_id)}/git/migrate`, body, { showErrors: false }));
+  return unwrap(await backendApi.post<LinkRepositoryResponse>(`/workspaces/${encodeURIComponent(workspace_id)}/git/migrate`, body, { showErrors: false, timeout: 180_000 }));
 }

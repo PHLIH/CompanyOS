@@ -105,14 +105,14 @@ async function provisionContextOf(c: Context): Promise<{ result: ProvisionResult
     if (person && !namesAccount && isNoWorkspaceError(err)) return newWorkspace();
     throw err;
   }
-  if (!person) return { ctx: { body, scope } };
+  if (!person) return existingAccount(scope);
   const idempotencyKey = normalizeString(body.idempotency_key ?? body.idempotencyKey) ?? null;
-  if (!(await accountTakenForNewProject(scope.accountId, idempotencyKey))) return { ctx: { body, scope } };
+  if (!(await accountTakenForNewProject(scope.accountId, idempotencyKey))) return existingAccount(scope);
   if (!namesAccount) return newWorkspace();
   // The named account must be one the person may create in: without that the
   // request keeps its old 403, and never turns into a workspace elsewhere.
   if (!(await authorize(await actorOf(c, scope.accountId), ACCOUNT_ACTIONS.PROJECT_CREATE)).allowed) {
-    return { ctx: { body, scope } };
+    return existingAccount(scope);
   }
   const { account_id: _a, accountId: _b, ...rest } = body;
   body = rest;
