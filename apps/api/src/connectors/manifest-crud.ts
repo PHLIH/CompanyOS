@@ -271,12 +271,16 @@ export async function deleteConnectorFromManifest(
   projectId: string,
   slug: string,
 ): Promise<CrudResult> {
-  return withDbTransaction(() => deleteConnectorFromManifestLocked(projectId, slug));
+  // Only platform Git hosting connections back a repository; the check and the delete share one transaction.
+  if (!slug.startsWith('git-hosting-')) return deleteConnectorFromManifestUnchecked(projectId, slug);
+  return withDbTransaction(async () => {
+    const ids = db.select({ id: connectors.connectorId }).from(connectors).where(and(eq(connectors.projectId, projectId), eq(connectors.slug, slug)));
+    await assertGitHostingConnectionsUnreferenced(sql`${connectorConnections.connectorId} IN (${ids})`);
+    return deleteConnectorFromManifestUnchecked(projectId, slug);
+  });
 }
 
-async function deleteConnectorFromManifestLocked(projectId: string, slug: string): Promise<CrudResult> {
-  const ids = db.select({ id: connectors.connectorId }).from(connectors).where(and(eq(connectors.projectId, projectId), eq(connectors.slug, slug)));
-  await assertGitHostingConnectionsUnreferenced(sql`${connectorConnections.connectorId} IN (${ids})`);
+async function deleteConnectorFromManifestUnchecked(projectId: string, slug: string): Promise<CrudResult> {
   const row = await loadRow(projectId);
   if (!row) return { ok: false, error: 'project not found', status: 404 };
 
