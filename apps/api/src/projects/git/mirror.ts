@@ -28,6 +28,7 @@ import {
 import type { GitBackedProject } from './types';
 import { getRequestContext } from '../../lib/request-context';
 import { timeStage } from '../../lib/server-timing';
+import { registerGitStore } from '../../lib/config-git-reads';
 import { traceGitCall } from '../../lib/git-trace';
 
 export const execFileAsync = promisify(execFile);
@@ -237,7 +238,10 @@ function cacheRoot() {
 
 export function repoCachePath(project: GitBackedProject) {
   const id = createHash('sha256').update(project.projectId).digest('hex').slice(0, 32);
-  return join(cacheRoot(), `${id}.git`);
+  const repoPath = join(cacheRoot(), `${id}.git`);
+  // The one place a store path is made: the git read count names the project by it.
+  registerGitStore(repoPath, project.projectId);
+  return repoPath;
 }
 
 function sessionBranchWorkRoot() {

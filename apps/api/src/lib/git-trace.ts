@@ -13,6 +13,7 @@
  */
 import { appendFileSync } from 'node:fs';
 import { config } from '../config';
+import { recordConfigGitRead } from './config-git-reads';
 import { getRequestContext } from './request-context';
 
 function subcommand(args: readonly string[]): string {
@@ -27,8 +28,12 @@ function subcommand(args: readonly string[]): string {
   return args[0] === '--version' ? '--version' : '-';
 }
 
-/** Record one git process start when `KORTIX_GIT_TRACE` is set. Never throws. */
+/**
+ * Count one git process start per project (`config-git-reads.ts`, always on),
+ * and record it when `KORTIX_GIT_TRACE` is set. Never throws.
+ */
 export function traceGitCall(args: readonly string[], cwd: string | undefined): void {
+  recordConfigGitRead({ op: subcommand(args), args, ...(cwd === undefined ? {} : { cwd }) });
   const file = config.KORTIX_GIT_TRACE;
   if (!file) return;
   try {
