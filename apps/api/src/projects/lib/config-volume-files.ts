@@ -357,9 +357,25 @@ export async function grepVolumeFiles(files: VolumeFiles, projectId: string, pat
 
 // ─── history ─────────────────────────────────────────────────────────────────
 
-/** Who made a version and why, as a git log entry: the version id where git has the sha, the author's label as name, no email. */
-function logEntry(id: string, author: string, message: string, at: string, parents: string[] = []): GitLogEntry {
+type AuthorKind = ConfigPathChange['author']['kind'];
+const AUTHOR_KINDS: ReadonlySet<string> = new Set<AuthorKind>(['person', 'agent', 'system']);
+
+/**
+ * Who made a version and why, as a git log entry: the version id where git has
+ * the sha, the author's label as name, no email. One field git has not:
+ * `author_kind`, so a reader tells a person's version from an agent's. A
+ * version that names no author is Kortix's (`system`); so is a kind the
+ * entry does not know.
+ */
+function logEntry(
+  id: string,
+  author: { kind: string; label: string } | null | undefined,
+  message: string,
+  at: string,
+  parents: string[] = [],
+): GitLogEntry & { author_kind: AuthorKind } {
   const [subject = '', ...body] = message.split('\n');
+  const name = author?.label ?? 'Kortix';
   return {
     hash: id,
     // A version id starts with its save time, so two versions saved close
@@ -367,19 +383,20 @@ function logEntry(id: string, author: string, message: string, at: string, paren
     // form is `vc_` and the last 7 chars, which are random.
     short_hash: `vc_${id.slice(-7)}`,
     parents,
-    author_name: author,
+    author_name: name,
     author_email: '',
     authored_at: at,
-    committer_name: author,
+    committer_name: name,
     committer_email: '',
     committed_at: at,
     subject,
     // As git's `%b`: the lines after the subject, without the blank line between.
     body: body.join('\n').replace(/^\n+/, '').replace(/\s+$/, ''),
+    author_kind: author && AUTHOR_KINDS.has(author.kind) ? (author.kind as AuthorKind) : 'system',
   };
 }
 
-const entryOfChange = (change: ConfigPathChange) => logEntry(change.versionId, change.author.label, change.message, change.createdAt);
+const entryOfChange = (change: ConfigPathChange) => logEntry(change.versionId, change.author, change.message, change.createdAt);
 
 /** The version's time in the index, else Platinum's. */
 async function versionTime(files: VolumeFiles, projectId: string): Promise<string> {
@@ -435,7 +452,7 @@ export async function listVolumeVersions(
   const skip = Math.max(Number.isFinite(opts.skip) ? opts.skip : 0, 0);
   const want = skip + limit + 1;
   if (want > VERSION_WALK_MAX + 1) throw new VersionWalkTooDeepError();
-  const listed: Array<{ id: string; created_at: string; author: { label: string } | null; message: string | null }> = [];
+  const listed: Array<{ id: string; created_at: string; author: { kind: string; label: string } | null; message: string | null }> = [];
   if (files.at !== files.cv.head) {
     const first = await versionOf(files.cv, files.at);
     listed.push({ id: first.id, created_at: first.created_at, author: first.on_behalf_of ?? null, message: first.message ?? null });
@@ -451,7 +468,7 @@ export async function listVolumeVersions(
   const records = await versionRecords(projectId, window.map((v) => v.id));
   const commits = window.map((v) => {
     const record = records.get(v.id);
-    return record ? logEntry(v.id, record.author.label, record.message, record.createdAt) : logEntry(v.id, v.author?.label ?? 'Kortix', v.message ?? '', v.created_at);
+    return record ? logEntry(v.id, record.author, record.message, record.createdAt) : logEntry(v.id, v.author, v.message ?? '', v.created_at);
   });
   const hasMore = commits.length > limit;
   return { commits: hasMore ? commits.slice(0, limit) : commits, hasMore };
@@ -589,8 +606,8 @@ export async function volumeCommitDetail(cv: ConfigVolume, projectId: string, id
   const { version, parent } = await withParent(cv, id);
   const record = (await versionRecords(projectId, [id])).get(id);
   const entry = record
-    ? logEntry(id, record.author.label, record.message, record.createdAt, parent ? [parent] : [])
-    : logEntry(id, version.on_behalf_of?.label ?? 'Kortix', version.message ?? '', version.created_at, parent ? [parent] : []);
+    ? logEntry(id, record.author, record.message, record.createdAt, parent ? [parent] : [])
+    : logEntry(id, version.on_behalf_of, version.message ?? '', version.created_at, parent ? [parent] : []);
   const diff = await diffVersions(cv, parent, id, { changed: await versionPaths(projectId, [id]), visible: view.visible, patch: false }).catch((err: unknown) => {
     if (err instanceof VolumeDiffTooLargeError) return null;
     throw err;

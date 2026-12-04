@@ -378,6 +378,22 @@ describe('file routes on a workspace served from its config volume', () => {
     expect((await getJson(`/version-diff?from=${V2}&into=${gitSha}`)).status).toBe(400);
   });
 
+  test("a version entry names its author's kind; a git entry keeps git's fields, with no kind", async () => {
+    const kinds = (body: { commits: Array<{ hash: string; author_name: string; author_kind?: string }> }) => body.commits.map((c) => [c.hash, c.author_name, c.author_kind]);
+    // The path index's author: a person's save, and the import (Kortix itself: `system`).
+    expect(kinds((await getJson('/files/history?path=agents/writer.md')).body)).toEqual([[V2, 'Example Person', 'person'], [V1, 'Import', 'system']]);
+    expect(kinds((await getJson('/commits')).body)).toEqual([[V2, 'Example Person', 'person'], [V1, 'Import', 'system']]);
+    expect((await getJson(`/commits/${V2}`)).body).toMatchObject({ author_name: 'Example Person', author_kind: 'person' });
+    // A version with no path index row: Platinum names no author, so it is Kortix's.
+    expect(kinds((await asOther('/commits')).body)).toContainEqual([V(4), 'Kortix', 'system']);
+    expect((await asOther(`/commits/${V(4)}`)).body).toMatchObject({ author_name: 'Kortix', author_kind: 'system' });
+    // A git sha reads git: its entries carry git's fields and nothing else.
+    const GIT_LOG_FIELDS = ['author_email', 'author_name', 'authored_at', 'body', 'committed_at', 'committer_email', 'committer_name', 'hash', 'parents', 'short_hash', 'subject'];
+    expect(Object.keys((await getJson(`/commits?ref=${gitSha}`)).body.commits[0]).sort()).toEqual(GIT_LOG_FIELDS);
+    expect(Object.keys((await getJson(`/files/history?path=agents/writer.md&ref=${gitSha}`)).body.commits[0]).sort()).toEqual(GIT_LOG_FIELDS);
+    expect(Object.keys((await getJson(`/commits/${gitSha}`)).body).sort()).toEqual([...GIT_LOG_FIELDS, 'files'].sort());
+  });
+
   test('a write answers 409 served_from_config_volume and commits nothing', async () => {
     const res = await call('/files/content', {
       method: 'PUT',
