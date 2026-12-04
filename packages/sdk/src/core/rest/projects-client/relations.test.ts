@@ -1,6 +1,6 @@
 import { beforeEach, expect, mock, test } from 'bun:test';
 import { configureKortix } from '../../http/config';
-import { explainWorkspaceAccess, grantWorkspaceRelation, listWorkspaceRelations, revokeWorkspaceRelation } from './relations';
+import { explainWorkspaceAccess, getWorkspaceResourceAccess, grantWorkspaceRelation, listWorkspaceRelations, revokeWorkspaceRelation } from './relations';
 
 let calls: { url: string; method: string; body: unknown }[] = [];
 let nextBody: unknown = {};
@@ -44,6 +44,14 @@ test('relations name skills and triggers by slug, like agents by name', async ()
   nextBody = { grant: { ...input, source: 'manual', granted_by: 'u1', created_at: '2026-12-04T00:00:00.000Z' } };
   await grantWorkspaceRelation('W1', input);
   expect(last().body).toEqual(input);
+});
+
+test('getWorkspaceResourceAccess reads one resource\'s relations and whether the caller may change it and who has it', async () => {
+  nextBody = { grants: [grant], can_manage: true, can_edit: true };
+  expect(await getWorkspaceResourceAccess('W1', { type: 'agent', id: 'sales' })).toEqual({ grants: [grant], can_manage: true, can_edit: true });
+  expect(last().url).toBe('http://test.local/workspaces/W1/relations?resource=agent%3Asales');
+  nextBody = { grants: [] };
+  expect(await getWorkspaceResourceAccess('W1', { type: 'skill', id: 'lead-research' })).toEqual({ grants: [], can_manage: false, can_edit: false });
 });
 
 test('grantWorkspaceRelation posts the triple and returns the grant', async () => {

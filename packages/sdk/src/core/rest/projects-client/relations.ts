@@ -52,6 +52,22 @@ export async function listWorkspaceRelations(
   return unwrap(await backendApi.get<{ grants: WorkspaceRelation[] }>(`/workspaces/${workspaceId}/relations${query ? `?${query}` : ''}`)).grants;
 }
 
+/** One resource's relations, and what the caller may do with it. */
+export interface WorkspaceResourceAccess {
+  grants: WorkspaceRelation[];
+  /** The caller may change who has access (its owner or a workspace admin). */
+  can_manage: boolean;
+  /** The caller may change the resource itself: an agent's configuration, a skill's files, a trigger. */
+  can_edit: boolean;
+}
+
+/** Who has access to one resource: the share dialog of an agent, a skill or a trigger. */
+export async function getWorkspaceResourceAccess(workspaceId: string, resource: WorkspaceRelationResource): Promise<WorkspaceResourceAccess> {
+  const params = new URLSearchParams({ resource: `${resource.type}:${resource.id}` });
+  const body = unwrap(await backendApi.get<{ grants: WorkspaceRelation[]; can_manage?: boolean; can_edit?: boolean }>(`/workspaces/${workspaceId}/relations?${params}`));
+  return { grants: body.grants, can_manage: body.can_manage === true, can_edit: body.can_edit === true };
+}
+
 /** Grant one relation. The caller must manage the resource (its owner or a workspace admin). */
 export async function grantWorkspaceRelation(workspaceId: string, input: WorkspaceRelationInput): Promise<WorkspaceRelation> {
   return unwrap(await backendApi.post<{ grant: WorkspaceRelation }>(`/workspaces/${workspaceId}/relations`, input)).grant;

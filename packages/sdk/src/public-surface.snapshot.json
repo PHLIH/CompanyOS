@@ -852,6 +852,7 @@
     "getWorkspaceModelAccess",
     "getWorkspaceModelPicker",
     "getWorkspaceQuota",
+    "getWorkspaceResourceAccess",
     "getWorkspaceSandboxHealth",
     "getWorkspaceSandboxProviderTransition",
     "getWorkspaceSession",
