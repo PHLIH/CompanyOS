@@ -215,9 +215,12 @@ async function listVolumeFolder(
   query: { ref?: string; path?: string; depth?: string; limit?: string; cursor?: string },
 ): Promise<Response> {
   const projectId = loaded.row.projectId;
-  // A config volume version on a workspace with no config volume: no store
-  // serves the ref. Not an empty folder of a volume, and not a failed read.
-  if (store.kind === 'no_volume') return c.json({ error: 'ref not found' }, 404);
+  // A config volume version no store serves: the workspace has no config
+  // volume, or its volume does not hold the version (`ConfigVersionInvalidError`,
+  // as `/files/content` answers it). Not an empty folder, and not a failed read.
+  const refNotFound = () => c.json({ error: 'ref not found' }, 404);
+  if (store.kind === 'no_volume') return refNotFound();
+  // Any other failed read (an outage included) answers an empty listing that says so.
   const unavailable = (error: unknown) => {
     logger.warn('[projects] repo file listing unavailable', { projectId, error: error instanceof Error ? error.message : String(error) });
     c.header('X-Kortix-Repo-Status', 'unavailable');
@@ -239,6 +242,7 @@ async function listVolumeFolder(
       const nextCursor = paged && listing.nextKey ? encodeDirectoryCursor(listing.commit, query.path, listing.nextKey) : null;
       return c.json({ entries: listing.entries, truncated: listing.truncated, next_cursor: nextCursor, source: fileStoreSource(store) }, 200);
     } catch (error) {
+      if (error instanceof ConfigVersionInvalidError) return refNotFound();
       unavailable(error);
       if (after) return c.json({ error: 'The repository listing is unavailable. Try again.' }, 503);
       return c.json({ entries: [], truncated: false, next_cursor: null, source: fileStoreSource(store) }, 200);
@@ -248,6 +252,7 @@ async function listVolumeFolder(
   try {
     files = await listVolumeFiles(volumeFilesOf(store, query.ref ?? ''), query.path);
   } catch (error) {
+    if (error instanceof ConfigVersionInvalidError) return refNotFound();
     unavailable(error);
   }
   const visible = denier ? files.filter((f) => !denier.isDenied(f.path)) : files;
