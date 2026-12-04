@@ -22,14 +22,17 @@ import { useBinaryBlob } from './hooks/use-binary-blob';
  *
  * `bytesOnly`: no session runtime is behind a git ref (the Repo page, a parked
  * session), so the spreadsheet and SQLite previewers read these bytes too.
+ *
+ * `enabled: false`: a caller that holds this source while another one is in
+ * use (a session's live box) sends no request for it.
  */
-export function useProjectFileSource(): FileSource {
+export function useProjectFileSource(opts?: { enabled?: boolean }): FileSource {
   const ctx = useProjectContext();
   const queryClient = useQueryClient();
   const mayWrite = useProjectCan(ctx?.projectId ?? '', PROJECT_ACTIONS.PROJECT_FILE_WRITE).allowed === true;
   // A workspace served from its config volume refuses every file write
   // (409 served_from_config_volume): the preview offers no edit there.
-  const served = useConfigVolumeServed();
+  const served = useConfigVolumeServed(opts);
   const canWrite = mayWrite && !served;
   return useMemo<FileSource>(
     () => ({

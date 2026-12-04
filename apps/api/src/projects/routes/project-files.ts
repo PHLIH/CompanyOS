@@ -215,6 +215,9 @@ async function listVolumeFolder(
   query: { ref?: string; path?: string; depth?: string; limit?: string; cursor?: string },
 ): Promise<Response> {
   const projectId = loaded.row.projectId;
+  // A config volume version on a workspace with no config volume: no store
+  // serves the ref. Not an empty folder of a volume, and not a failed read.
+  if (store.kind === 'no_volume') return c.json({ error: 'ref not found' }, 404);
   const unavailable = (error: unknown) => {
     logger.warn('[projects] repo file listing unavailable', { projectId, error: error instanceof Error ? error.message : String(error) });
     c.header('X-Kortix-Repo-Status', 'unavailable');
@@ -798,7 +801,16 @@ export function registerProjectFilesRoutes(): void {
           query: z.object({}).passthrough(),
         },
       responses: {
-          200: json(z.any(), 'OK'),
+          200: json(
+            z.object({
+              path: z.string(),
+              ref: z.string(),
+              commits: z.array(CommitSchema),
+              hasMore: z.boolean(),
+              source: FileSourceSchema,
+            }),
+            'File history',
+          ),
           ...errors(400, 404),
       },
     }),

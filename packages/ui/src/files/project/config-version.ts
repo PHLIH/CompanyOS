@@ -37,10 +37,13 @@ const ROOT = '/workspace';
  * says: with it off nothing is fetched and the answer is false, with it on
  * the listing decides. `undefined` while that listing is pending; false when
  * it failed, or when an older API names no store.
+ *
+ * `enabled: false`: the caller does not use the answer now (a source that is
+ * not in use), so no listing is sent; the answer is false.
  */
-export function useConfigVolumeServedAt(projectId: string, ref: string): boolean | undefined {
+export function useConfigVolumeServedAt(projectId: string, ref: string, opts?: { enabled?: boolean }): boolean | undefined {
   const flag = useFeatureFlag(projectId, 'config_volume').enabled;
-  const listing = useInfiniteQuery({ ...fileListQueryOptions(projectId, ref, ROOT), enabled: flag && !!projectId && !!ref });
+  const listing = useInfiniteQuery({ ...fileListQueryOptions(projectId, ref, ROOT), enabled: flag && !!projectId && !!ref && opts?.enabled !== false });
   if (!flag) return false;
   if (listing.isPending && listing.fetchStatus !== 'idle') return undefined;
   return listing.data?.pages[0]?.source === 'config_volume';
@@ -50,9 +53,9 @@ export function useConfigVolumeServedAt(projectId: string, ref: string): boolean
  * The workspace serves the files the provider reads (its project and `ref`)
  * from its config volume: the file routes read versions, not branches, and
  * refuse every file write. False until the root listing answers (see
- * {@link useConfigVolumeServedAt}).
+ * {@link useConfigVolumeServedAt}), and while `enabled` is false.
  */
-export function useConfigVolumeServed(): boolean {
+export function useConfigVolumeServed(opts?: { enabled?: boolean }): boolean {
   const ctx = useProjectContext();
-  return useConfigVolumeServedAt(ctx?.projectId ?? '', ctx?.ref ?? '') === true;
+  return useConfigVolumeServedAt(ctx?.projectId ?? '', ctx?.ref ?? '', opts) === true;
 }
