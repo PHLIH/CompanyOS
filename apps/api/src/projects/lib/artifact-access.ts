@@ -65,8 +65,8 @@ export async function loadArtifactForCaller(
   const access = await authorizeArtifactCaller(c, projectId, mode === 'read' || mode === 'pin' ? 'read' : 'write');
   if (!access.ok) return access;
   const row = await getArtifact(projectId, artifactId);
-  if (!row || !canView(row, access.viewer)) return { ok: false as const, response: c.json({ error: 'Artifact not found' }, 404) };
-  if (mode === 'manage' && !canManage(row, access.viewer)) {
+  if (!row || !(await canView(row, access.viewer))) return { ok: false as const, response: c.json({ error: 'Artifact not found' }, 404) };
+  if (mode === 'manage' && !(await canManage(row, access.viewer))) {
     return { ok: false as const, response: c.json({ error: 'Only its creator or a workspace manager can change how this artifact is shared', code: 'artifact_read_only' }, 403) };
   }
   if (mode === 'write' && !(await mayWrite(row, access.viewer))) {

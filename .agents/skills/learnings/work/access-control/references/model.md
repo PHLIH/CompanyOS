@@ -49,6 +49,8 @@ type workspace
     define secret_user: [user, group#member, agent] or admin
     define connection_user: [user, group#member, agent, workspace#member] or admin
     define creator: [user, group#member, agent, workspace#member] or admin
+    # project.artifact.manage: changes how any artifact the subject can view is shared
+    define artifact_manager: [user, group#member, agent] or admin
     define can_view: member or admin
     define can_administer: admin
     define can_push_default_branch: git_admin
@@ -133,9 +135,11 @@ type artifact
   relations
     define workspace: [workspace]
     define owner: [user, agent]
+    # visibility `project` or `public`: viewer@workspace#member; shared_with_user_ids: one viewer@user each
     define viewer: [user, group#member, agent, workspace#member] or owner
     define can_view: viewer
-    define can_manage: owner or admin from workspace
+    # in-house: the decider checks can_view as well (packages/access has no intersection)
+    define can_manage: (owner or artifact_manager from workspace) and can_view
 
 type bot
   relations

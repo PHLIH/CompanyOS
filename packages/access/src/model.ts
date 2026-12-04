@@ -72,6 +72,8 @@ export const MODEL: Model = {
     secret_user: union(direct(...SUBJECTS), computed('admin')),
     connection_user: union(direct(...EVERYONE), computed('admin')),
     creator: union(direct(...EVERYONE), computed('admin')),
+    // project.artifact.manage: changes how any artifact the subject can view is shared.
+    artifact_manager: union(direct(...SUBJECTS), computed('admin')),
     can_view: computed('member'),
     can_administer: computed('admin'),
     can_create: computed('creator'),
@@ -140,9 +142,11 @@ export const MODEL: Model = {
   artifact: {
     workspace: direct('workspace'),
     owner: direct('user', 'agent'),
+    // A workspace-wide artifact (visibility `project` or `public`) carries a `viewer@workspace#member` tuple.
     viewer: union(direct(...EVERYONE), computed('owner')),
     can_view: computed('viewer'),
-    can_manage: union(computed('owner'), fromParent('workspace', 'admin')),
+    // OpenFGA: `(owner or artifact_manager from workspace) and can_view`; the caller checks can_view too.
+    can_manage: union(computed('owner'), fromParent('workspace', 'artifact_manager')),
   },
   bot: {
     workspace: direct('workspace'),

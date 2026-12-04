@@ -64,7 +64,7 @@ decision function), **credential** (a check on the credential, kept as is),
 | Channels (`canSeeSpace` 8 / 21, `hiddenSpaceIds` 12 / 20) | `project_space_members` | `channel#member/#manager` tuples | A5 |
 | Bots (`botAccess` 4 / 16) | `bots`, `bot_members` | `bot#owner/#user` tuples | A5 |
 | Apps (`appAccessDecision`, access modes incl. public and password) | `apps.access_mode`, `app_access_grants` | `app#user` tuples; public and password stay App-gate credential checks | A5 |
-| Artifacts (`artifacts/service.ts` `canView`/`canManage`) | `visibility`, `shared_with_user_ids` | `artifact` type (add to the model) | A5 |
+| Artifacts (`artifacts/service.ts` `canView`/`canManage`) | `visibility`, `shared_with_user_ids` | done: `artifacts/access.ts` compiles the row into `artifact` tuples, `authorize` decides; a private channel folder is a platform policy; a public link stays a content-server credential; the list query (`listArtifacts`) still filters in SQL | A5 |
 | Trigger session readers (`mayReadTriggerSession`) | kortix.yaml + `project_trigger_session_access_grants` | `trigger#reader` | A5 |
 | Peer messages between sessions (`sessionTokenMayMessage`) | session metadata | computed | A5 |
 | Notifications (`notifications/access.ts`) | derived | asks `authorize` for what it names | A5 |
