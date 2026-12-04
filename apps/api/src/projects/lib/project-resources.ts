@@ -49,7 +49,8 @@ export async function loadConfigWithFiles(
   // be missing from it. A caller about to answer "not found" asks for a fresh
   // read first (see the learnings entry "An action endpoint must refresh a
   // replicated mirror before returning 404"). The volume head is never stale.
-  if (reader.store === 'git' && opts.forceRefresh) await refreshMirror(await withProjectGitAuth(row), true);
+  // The refresh takes the reader's credential: one resolve, as before P3.7.
+  if (reader.gitProject && opts.forceRefresh) await refreshMirror(await reader.gitProject(), true);
   let files: ProjectFileEntry[] = [];
   try {
     files = await reader.listFiles();

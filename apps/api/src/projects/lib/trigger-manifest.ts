@@ -5,7 +5,7 @@ import { commitFileToBranch, invalidateProjectMirror } from '../git';
 import { commitMultipleFilesToBranch } from '../git/branches';
 import { isRemotePushPolicyRejection, isTransientGitMirrorError } from '../git/mirror';
 import { MANIFEST_FILENAME, type GitTriggerSpec, type ParsedManifest, manifestWrites, synthesizeBlankManifest, triggerSpecToOnRunEntry, triggerSpecToFlatEntry } from '../triggers';
-import { configReaderAt } from '../config-source';
+import { configReaderAt, type ConfigRefReader } from '../config-source';
 import { withProjectGitAuth } from './git';
 import type { ProjectRow } from './serializers';
 
@@ -67,10 +67,12 @@ async function gitAuthOr502<T>(
  * showing what was committed. A workspace served from its config volume reads
  * the volume head (`configReaderAt`): never stale, and a write of its config is
  * refused (409 `served_from_config_volume`) until the volume takes writes.
+ * `reader`: the caller's reader of the default branch, when it reads more
+ * files with it (one git-auth resolve for all of them).
  */
-export async function loadManifestForEdit(project: ManifestProject): Promise<ParsedManifest> {
-  const reader = await configReaderAt(project, project.defaultBranch, { gitAuth: 'eager' });
-  const existing = await reader.readServedManifest({ forceRefresh: true });
+export async function loadManifestForEdit(project: ManifestProject, reader?: ConfigRefReader): Promise<ParsedManifest> {
+  const at = reader ?? (await configReaderAt(project, project.defaultBranch, { gitAuth: 'eager' }));
+  const existing = await at.readServedManifest({ forceRefresh: true });
   if (existing) return existing;
   return synthesizeBlankManifest({ name: project.name, manifestPath: project.manifestPath });
 }

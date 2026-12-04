@@ -22,7 +22,7 @@ export interface ZipEntry {
 }
 
 /** The most entries, and the largest offset, a zip without ZIP64 can name. */
-const ZIP_MAX_ENTRIES = 0xffff;
+export const ZIP_MAX_ENTRIES = 0xffff;
 const ZIP_MAX_OFFSET = 0xffffffff;
 /** Version 2.0: deflate. Made by unix (3), so readers apply the mode. */
 const VERSION_NEEDED = 20;

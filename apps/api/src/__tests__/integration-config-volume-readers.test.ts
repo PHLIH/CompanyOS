@@ -6,17 +6,26 @@
  * process (`KORTIX_GIT_TRACE`). Flag off and no head:
  * `integration-config-volume-readers-git.test.ts`. The volume archive's
  * bounds (one per workspace, one per caller, two per process, each until its
- * body is sent) are tested here too.
+ * body is sent; the paths, files and bytes one zip takes; the request
+ * deadline) are tested here too.
  *
  * The fixtures are `helpers/config-volume-readers.ts`: each workspace's git
  * and config volume hold different config, so every answer names its store.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
 
 const { READER_ROUTES, V1, answer, files, readerFixtures, sideOf } = await import('./helpers/config-volume-readers');
 const { fakePlatinum } = await import('./helpers/fake-config-volume');
+const { eq } = await import('drizzle-orm');
+const { projects } = await import('@kortix/db');
+const { db } = await import('../shared/db');
+const gitAuth = await import('../projects/lib/git');
+const { ZIP_MAX_ENTRIES } = await import('../shared/zip');
 const { buildConfigSummary, readConfigSummary } = await import('../projects/config-summary/service');
-const { VOLUME_ARCHIVE_MAX_BUILDS, __setArchiveDeadlineForTests } = await import('../projects/lib/config-volume-files');
+const { ARCHIVE_READ_CONCURRENCY, VOLUME_ARCHIVE_MAX_BUILDS, __setArchiveDeadlineForTests } = await import('../projects/lib/config-volume-files');
+
+/** The request deadline with `REQUEST_DEADLINE_MS` unset (`middleware/request-deadline.ts`). */
+const REQUEST_DEADLINE_MS = 25_000;
 
 const fake = fakePlatinum();
 const fx = readerFixtures(fake, 'kortix-cv-readers-');
@@ -152,6 +161,84 @@ describe('flag on and a volume head: the volume, and no git process', () => {
     } finally {
       gate.release();
     }
+    expect(fx.gitCalls()).toBe(0);
+  });
+
+  test('GET /files/archive: a path git refuses (a leading /, ..) answers 400, as on git, before any read', async () => {
+    const w = await fx.workspace('on');
+    for (const path of ['/skills', '../skills', 'skills/../..']) {
+      const got = await fx.request(w, 'GET', `/v1/projects/${w.projectId}/files/archive?path=${encodeURIComponent(path)}`);
+      expect({ path, status: got.status, body: got.text, platinum: got.platinum }).toEqual({ path, status: 400, body: '{"error":"Invalid path"}', platinum: 0 });
+    }
+    expect(fx.gitCalls()).toBe(0);
+  });
+
+  test(`GET /files/archive: a folder of more than ${ZIP_MAX_ENTRIES} files answers 413 from the listing, before any file read`, async () => {
+    const w = await fx.workspace('on');
+    const onVolume = await fx.volumeFiles(w);
+    for (let i = 0; i <= ZIP_MAX_ENTRIES; i++) onVolume.set(`bulk/f${i}.txt`, '');
+    const calls0 = fake.calls.length;
+    const got = await fx.request(w, 'GET', `/v1/projects/${w.projectId}/files/archive?path=bulk`);
+    const fileReads = fake.calls.slice(calls0).filter((call) => call.startsWith('content '));
+    expect({ status: got.status, body: got.status === 413 ? JSON.parse(got.text) : got.text.slice(0, 300), fileReads: fileReads.length }).toEqual({
+      status: 413,
+      body: { error: `The folder holds ${ZIP_MAX_ENTRIES + 1} files, more than the ${ZIP_MAX_ENTRIES} one archive holds. Download a narrower folder instead.` },
+      fileReads: 0,
+    });
+    expect(fx.gitCalls()).toBe(0);
+  });
+
+  test('GET /files/archive: the request deadline stops the build; its slot is free at once and no file read starts after it', async () => {
+    const w = await fx.workspace('on');
+    const onVolume = await fx.volumeFiles(w);
+    const count = ARCHIVE_READ_CONCURRENCY + 4;
+    for (let i = 1; i <= count; i++) onVolume.set(`bulk/f${String(i).padStart(2, '0')}.txt`, `file ${i}\n`);
+    const archive = (folder: string) => `/v1/projects/${w.projectId}/files/archive?path=${folder}`;
+    const bulkReads = () => fake.calls.filter((call) => call.startsWith('content /bulk/')).length;
+    // The fake clock runs the request's deadline; the gate holds every file read, so the build is slow.
+    jest.useFakeTimers();
+    const gate = fake.gate(/^content /);
+    try {
+      const first = fx.request(w, 'GET', archive('bulk'));
+      await untilHeld(gate, ARCHIVE_READ_CONCURRENCY, [first]);
+      const readsAtDeadline = bulkReads();
+      jest.advanceTimersByTime(REQUEST_DEADLINE_MS);
+      const answered = await first;
+      expect({ status: answered.status, code: JSON.parse(answered.text).code }).toEqual({ status: 503, code: 'request_deadline' });
+      // The reads in flight stopped with the answer. Opened now: a held read that did not stop goes on.
+      const heldAfterDeadline = gate.pending();
+      gate.release();
+      // The same caller's next archive of the workspace takes its slot: a 429 means the stopped build still holds it.
+      const next = await fx.request(w, 'GET', archive('skills'));
+      const readsAfterDeadline = bulkReads() - readsAtDeadline;
+      expect({ heldAfterDeadline, readsAfterDeadline, next: next.status }).toEqual({ heldAfterDeadline: 0, readsAfterDeadline: 0, next: 200 });
+      expect(fx.unzipped(next.bytes)).toEqual({ 'volside-skill/SKILL.md': files('volside')['skills/volside-skill/SKILL.md']! });
+    } finally {
+      gate.release();
+      jest.useRealTimers();
+    }
+    expect(fx.gitCalls()).toBe(0);
+  });
+
+  test('a volume read needs no git credential: with its lookup failing, the agent config and the suites at a volume version answer from the volume', async () => {
+    const w = await fx.workspace('on');
+    const lookup = spyOn(gitAuth, 'withProjectGitAuth').mockRejectedValue(new Error('synthetic: the git credential lookup failed'));
+    try {
+      const agentConfig = await fx.request(w, 'GET', `/v1/projects/${w.projectId}/agents/${w.side}-agent/config`);
+      const suites = await fx.request(w, 'GET', `/v1/projects/${w.projectId}/evals?ref=${V1}`);
+      expect({ agentConfig: answer(agentConfig), suites: answer(suites) }).toEqual({ agentConfig: { status: 200, side: 'volside' }, suites: { status: 200, side: 'volside' } });
+    } finally {
+      lookup.mockRestore();
+    }
+    expect(fx.gitCalls()).toBe(0);
+  });
+
+  test('a default branch named like a commit id (7 to 40 hex) is a branch: a read at it serves the volume head', async () => {
+    const w = await fx.workspace('on');
+    await db.update(projects).set({ defaultBranch: 'deadbeef' }).where(eq(projects.projectId, w.projectId));
+    const file = await fx.request(w, 'GET', `/v1/projects/${w.projectId}/files/content?path=kortix.yaml&ref=deadbeef`);
+    const suites = await fx.request(w, 'GET', `/v1/projects/${w.projectId}/evals?ref=deadbeef`);
+    expect({ file: answer(file), suites: answer(suites) }).toEqual({ file: { status: 200, side: 'volside' }, suites: { status: 200, side: 'volside' } });
     expect(fx.gitCalls()).toBe(0);
   });
 

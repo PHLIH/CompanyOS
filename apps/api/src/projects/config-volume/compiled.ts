@@ -90,7 +90,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { DriveStorageError } from '../../drives/volumes';
 import { db } from '../../shared/db';
 import { errorSqlstate } from '../../shared/error-cause';
-import { ConfigPathInvalidError, type ConfigManifestFile } from '../config-source/types';
+import { ConfigPathInvalidError, servableVolumeHead, type ConfigManifestFile } from '../config-source/types';
 import { RepoFileNotFoundError } from '../git/files';
 import type { ProjectFileEntry } from '../git/types';
 import { readConfigFileBytes, readConfigTree, type ConfigVolume } from './index';
@@ -445,7 +445,7 @@ export async function readCompiledConfig(projectId: string, opts: { manifestPath
     .from(configVolumes)
     .where(eq(configVolumes.projectId, projectId))
     .limit(1);
-  const head = pointers?.head;
+  const head = servableVolumeHead(pointers?.head);
   if (!head) return null;
   const lastValidId = pointers.lastValid && pointers.lastValid !== head ? pointers.lastValid : null;
   // The last valid version is loaded with the head: one query covers the fallback.

@@ -134,7 +134,7 @@ export async function savedProjectConfig(project: GitBackedProject): Promise<Sav
  * git serves it, undefined when the flag could not be read. No git call.
  */
 async function volumeServed(project: GitBackedProject): Promise<ConfigRefReader | false | undefined> {
-  const reader = await configReaderAt(project, project.defaultBranch).catch(() => undefined);
+  const reader = await configReaderAt(project, project.defaultBranch, { gitAuth: 'none' }).catch(() => undefined);
   if (reader === undefined) return undefined;
   return reader.store === 'volume' ? reader : false;
 }
@@ -171,14 +171,16 @@ export async function buildConfigSummary(
   commit: string | null = null,
 ): Promise<'built' | 'current' | 'unresolvable'> {
   const resolvedAt = new Date();
-  const served = await configReaderAt(project, ref);
+  // Git reads with the project as given (`gitAuth: 'none'`), as the git
+  // readers did before the config seam: the store resolves the credential.
+  const served = await configReaderAt(project, ref, { gitAuth: 'none' });
   const volume = served.store === 'volume' ? served : null;
   const tip = volume?.version ?? commit ?? (await resolveRefSha(await refreshMirror(project, false, { freshRef: ref }), ref));
   if (!tip) return 'unresolvable';
   const saved = await readConfigSummary(project.projectId, ref);
   if (saved?.sourceCommit === tip && saved.manifestPath === manifestPathOf(project)) return 'current';
 
-  const reader = volume ?? (await configReaderAt(project, tip));
+  const reader = volume ?? (await configReaderAt(project, tip, { gitAuth: 'none' }));
   const files = await reader.listFiles();
   // Strict: a failed read fails the build, and the last row stays.
   const config = await loadRepoConfigSummary(project, files, tip, { strict: true, reader });

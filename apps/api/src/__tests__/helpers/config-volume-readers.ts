@@ -1,16 +1,21 @@
 /**
  * The fixtures of the config reader suites of Config Volume Plan P3.7: the
  * routes with the flag on (`integration-config-volume-readers.test.ts`), off
- * (`integration-config-volume-readers-git.test.ts`) and on with no volume head
- * (`integration-config-volume-readers-nohead.test.ts`), and the readers that
- * no route answers from (`integration-config-volume-reader-jobs.test.ts`).
+ * (`integration-config-volume-readers-git.test.ts`), on with no volume head
+ * (`integration-config-volume-readers-nohead.test.ts`) and on with a head that
+ * names no volume version (`integration-config-volume-readers-badhead.test.ts`),
+ * and the readers that no route answers from
+ * (`integration-config-volume-reader-jobs.test.ts`).
  *
  * A workspace's git holds `files('gitside')` and its config volume, when it
  * has one, `files('volside')` at `V1`. So every answer names the store it
  * came from (`sideOf`). The modes:
  * - `on`: the flag `config_volume` on and a volume head: served from its volume;
  * - `off`: a volume head and the flag off: git, as before;
- * - `nohead`: the flag on and no config volume: git.
+ * - `nohead`: the flag on and no config volume: git;
+ * - `badhead`: the flag on and a config volume whose head is `head` (no volume
+ *   version id, {@link BAD_HEAD}): git, and no Platinum call. Platinum would
+ *   read `at=head` as the volume's live head.
  *
  * Git processes are counted with `KORTIX_GIT_TRACE` (one line per git process
  * the API starts). A suite runs its `on` cases before it makes any git read,
@@ -28,7 +33,7 @@ import type { FakePlatinum } from './fake-config-volume';
 
 const { git } = await import('./config-volume-write-refusal');
 const { eq, sql } = await import('drizzle-orm');
-const { accountMembers, projects } = await import('@kortix/db');
+const { accountMembers, configVolumes, projects } = await import('@kortix/db');
 const { projectsView } = await import('../../workspaces/rows');
 const { config } = await import('../../config');
 const { db } = await import('../../shared/db');
@@ -39,9 +44,11 @@ const { insertIntoView } = await import('./compat-views');
 const { createAccountToken } = await import('../../repositories/account-tokens');
 const { resetConfigSourceWarnings } = await import('../../projects/config-source');
 
-export type Mode = 'on' | 'off' | 'nohead';
+export type Mode = 'on' | 'off' | 'nohead' | 'badhead';
 export type Side = 'gitside' | 'volside';
 export const V1 = `vc_${'1'.padStart(26, '0')}`;
+/** The head of a `badhead` workspace's config volume row: a value no volume version id has. */
+export const BAD_HEAD = 'head';
 
 /**
  * One store's config: an agent with a prompt file and an App grant, a skill,
@@ -176,6 +183,7 @@ export function readerFixtures(fake: FakePlatinum, prefix: string) {
       .update(projects)
       .set({ repoUrl: bare, metadata: { experimental: { config_volume: mode !== 'off', evals: true } } })
       .where(eq(projects.projectId, projectId));
+    if (mode === 'badhead') await db.execute(sql`UPDATE kortix.config_volumes SET head_version_id = ${BAD_HEAD} WHERE project_id = ${projectId}::uuid`);
     resetConfigSourceWarnings();
     const [row] = await db.select({ accountId: projects.accountId }).from(projects).where(eq(projects.projectId, projectId));
     const caller = await ownerOf(row!.accountId, opts.owner);
@@ -204,6 +212,12 @@ export function readerFixtures(fake: FakePlatinum, prefix: string) {
   async function rowOf(w: Workspace) {
     const [row] = await db.select().from(projectsView).where(eq(projectsView.projectId, w.projectId));
     return row!;
+  }
+
+  /** The files of `w`'s config volume at `V1`, as the Platinum fake serves them: a file set here is on the volume. */
+  async function volumeFiles(w: Workspace): Promise<Map<string, string | Uint8Array>> {
+    const [row] = await db.select({ volumeId: configVolumes.volumeId }).from(configVolumes).where(eq(configVolumes.projectId, w.projectId));
+    return fake.volumes.get(row!.volumeId)!.get(V1)!;
   }
 
   /** Git processes the API started so far. */
@@ -262,6 +276,7 @@ export function readerFixtures(fake: FakePlatinum, prefix: string) {
     workspace,
     colleague,
     rowOf,
+    volumeFiles,
     gitCalls,
     measured,
     request,
@@ -273,10 +288,12 @@ export function readerFixtures(fake: FakePlatinum, prefix: string) {
 }
 
 /**
- * The suite of a workspace git serves (`off` or `nohead`): each reader route
- * and the folder archive answer git's config, and start git processes.
+ * The suite of a workspace git serves (`off`, `nohead` or `badhead`): each
+ * reader route and the folder archive answer git's config, and start git
+ * processes. With a head that names no volume version (`badhead`), no route
+ * calls Platinum: every reader asks the one head check.
  */
-export function gitRouteSuite(mode: 'off' | 'nohead', prefix: string): void {
+export function gitRouteSuite(mode: 'off' | 'nohead' | 'badhead', prefix: string): void {
   const fake = fakePlatinum();
   const fx = readerFixtures(fake, prefix);
   beforeAll(() => {
@@ -292,6 +309,7 @@ export function gitRouteSuite(mode: 'off' | 'nohead', prefix: string): void {
         const got = await fx.request(w, 'GET', path(w));
         expect(answer(got)).toEqual({ status: 200, side: 'gitside' });
         expect(got.git).toBeGreaterThan(0);
+        if (mode === 'badhead') expect(got.platinum).toBe(0);
       });
     }
 
@@ -301,6 +319,15 @@ export function gitRouteSuite(mode: 'off' | 'nohead', prefix: string): void {
       expect({ status: got.status, type: got.headers.get('Content-Type') }).toEqual({ status: 200, type: 'application/zip' });
       expect(fx.unzipped(got.bytes)).toEqual({ 'gitside-skill/SKILL.md': files('gitside')['skills/gitside-skill/SKILL.md']! });
       expect(got.git).toBeGreaterThan(0);
+      if (mode === 'badhead') expect(got.platinum).toBe(0);
+    });
+
+    test('GET /files/content?path=kortix.yaml: the file from git', async () => {
+      const w = await fx.workspace(mode);
+      const got = await fx.request(w, 'GET', `/v1/projects/${w.projectId}/files/content?path=kortix.yaml`);
+      expect(answer(got)).toEqual({ status: 200, side: 'gitside' });
+      expect(got.git).toBeGreaterThan(0);
+      if (mode === 'badhead') expect(got.platinum).toBe(0);
     });
   });
 }

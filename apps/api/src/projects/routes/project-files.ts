@@ -7,6 +7,7 @@ import { DriveStorageError } from '../../drives/volumes';
 import { logger } from '../../lib/logger';
 import { canonicalTreePath, normalizeTreePath } from '../git/mirror';
 import { callerKortixSessionId } from '../../middleware/caller-session';
+import { requestDeadlineSignal } from '../../middleware/request-deadline';
 import { commitFileToBranch, GitFileRevisionConflictError } from '../git/commit-writer';
 import { assertAgentSessionWorkspaceAllowsRepository } from '../lib/access';
 import { PROJECT_ACTIONS } from '../../iam';
@@ -52,13 +53,14 @@ import { withSessionLabels } from '../lib/session-branch-labels';
 import { normalizeString } from '../lib/serializers';
 import { rethrowDatabaseError } from '../../shared/database-errors';
 import { workspaceIdParam } from '../../shared/route-params';
-import { ConfigPathInvalidError, ConfigVersionInvalidError } from '../config-source';
-import { ConfigReadDeadlineError, VOLUME_VERSION_ID } from '../config-source/volume';
+import { ConfigPathInvalidError, ConfigVersionInvalidError, configVolumeUnavailableBody, volumeReadUnavailable } from '../config-source';
+import { VOLUME_VERSION_ID } from '../config-source/volume';
 import { RepoFileNotFoundError, rankFileNameMatches } from '../git/files';
 import { CONFIG_VOLUME_SERVED_CODE } from '../manifest-io';
 import {
   VersionWalkTooDeepError,
   VolumeArchiveBusyError,
+  VolumeArchiveTooManyFilesError,
   VolumeDiffTooLargeError,
   archiveVolumeFolder,
   fileStoreFor,
@@ -120,14 +122,6 @@ const DirectoryListingSchema = z
   .openapi('ProjectDirectoryListing');
 
 /**
- * The code of a config volume read that a retry can outlast: Platinum down
- * or busy, the volume gone, or the read too slow (see
- * {@link isVolumeUnavailable}). Retryable, as the git routes answer a mirror
- * that is down (`git_mirror_unavailable`).
- */
-export const CONFIG_VOLUME_UNAVAILABLE_CODE = 'config_volume_unavailable';
-
-/**
  * The code of a config volume archive asked for while this API process builds
  * or sends one of the same workspace, one of the same caller, or its bound in
  * all (`VolumeArchiveBusyError`): `429` with `Retry-After`. Retryable.
@@ -135,41 +129,22 @@ export const CONFIG_VOLUME_UNAVAILABLE_CODE = 'config_volume_unavailable';
 export const CONFIG_ARCHIVE_BUSY_CODE = 'config_archive_busy';
 
 /**
- * A config volume read failed for a reason a retry can outlast: Platinum down
- * or busy (`503`, `429`; `drives/volumes.ts` turns a `403` or `422` that is
- * not a quota or size refusal into `503`), a file index still building after
- * the read's waits (`409 index_pending`), the volume gone
- * (`404 volume_not_found`), or the read deadline passed. A refusal the
- * request caused (`400` for a name Platinum's path rule refuses, any other
- * `409`, a `413`) is not one: a retry gets the same answer.
- */
-function isVolumeUnavailable(error: unknown): boolean {
-  if (error instanceof ConfigReadDeadlineError) return true;
-  if (!(error instanceof DriveStorageError)) return false;
-  if (error.status === 503 || error.status === 429) return true;
-  return (error.status === 409 && error.code === 'index_pending') || (error.status === 404 && error.code === 'volume_not_found');
-}
-
-/**
  * The answer to a config volume read that a retry can outlast
- * ({@link isVolumeUnavailable}): 503 {@link CONFIG_VOLUME_UNAVAILABLE_CODE}
- * with `Retry-After`, logged as a warning (never a 500, never Sentry). Null
- * for any other error. A missing path or version is mapped before this, by
- * the read that met it.
+ * (`volumeReadUnavailable`: the provider down or busy, the volume gone, the
+ * read deadline passed): 503 `config_volume_unavailable` with `Retry-After`,
+ * logged as a warning (never a 500, never Sentry). Every other route answers
+ * the same through the global handler (http-errors.ts). Null for any other
+ * error. A missing path or version is mapped before this, by the read that
+ * met it. These routes also call the volume client directly (search, history,
+ * diffs), so the provider's own error is classified here too.
  */
 function volumeUnavailable(c: Context<AppEnv>, projectId: string, error: unknown): Response | null {
-  if (!isVolumeUnavailable(error)) return null;
-  const storage = error instanceof DriveStorageError ? error : null;
-  const gone = storage?.status === 404;
+  const unavailable = volumeReadUnavailable(projectId, error);
+  if (!unavailable) return null;
+  const storage = unavailable.cause instanceof DriveStorageError ? unavailable.cause : null;
   logger.warn('[projects] config volume read failed', { projectId, status: storage?.status ?? null, code: storage ? (storage.code ?? null) : 'read_deadline' });
   c.header('Retry-After', '10');
-  return c.json(
-    {
-      error: gone ? "This workspace's config volume is not available." : 'The config volume is temporarily unavailable. Try again.',
-      code: CONFIG_VOLUME_UNAVAILABLE_CODE,
-    },
-    503,
-  );
+  return c.json(configVolumeUnavailableBody(unavailable), 503);
 }
 
 /** The volume view of a store; a volume version id on a workspace with no config volume throws as an unknown version. */
@@ -464,7 +439,9 @@ export function registerProjectFilesRoutes(): void {
   // workspace served from its config volume gets a zip of the volume's files
   // at its version (`archiveVolumeFolder`), never git. That zip is built in
   // memory, a bounded number at once until each is sent: past the bound, `429`
-  // with `Retry-After`.
+  // with `Retry-After`. Its build stops at the request deadline. A path git's
+  // tree rule refuses answers `400` from either store; a folder over the files
+  // or bytes one zip holds answers `413` before any file is read.
 
   projectsApp.openapi(
     createRoute({
@@ -490,6 +467,12 @@ export function registerProjectFilesRoutes(): void {
 
     const path = normalizeString(c.req.query('path'));
     const ref = c.req.query('ref') || loaded.row.defaultBranch;
+    // A path git's tree rule refuses (a leading `/`, `..`): 400 from either store, before any read.
+    try {
+      normalizeTreePath(path ?? null);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : 'Invalid path' }, 400);
+    }
 
     // Visibility isolation: a zip can't be stripped mid-stream, so refuse any
     // archive whose subtree would include an agent/skill this member is scoped out
@@ -513,16 +496,20 @@ export function registerProjectFilesRoutes(): void {
       'Cache-Control': 'no-store',
     };
     if (store.kind !== 'git') {
+      // The build stops when the request's deadline answers: it frees its slot, and no read starts after.
+      const signal = requestDeadlineSignal(c);
       try {
-        const body = await archiveVolumeFolder(volumeFilesOf(store, ref), projectId, loaded.userId, path);
+        const body = await archiveVolumeFolder(volumeFilesOf(store, ref), projectId, loaded.userId, path, signal ? { signal } : {});
         return new Response(body, { status: 200, headers: zipHeaders });
       } catch (error) {
+        // The deadline answered already: this handler has no client, and must not touch the response.
+        if (signal?.aborted) throw error;
         rethrowDatabaseError(error);
         // Header inline: a `c.header()` before an error answer can be lost.
         if (error instanceof VolumeArchiveBusyError) return c.json({ error: error.message, code: CONFIG_ARCHIVE_BUSY_CODE }, 429, { 'Retry-After': '5' });
         const unavailable = volumeUnavailable(c, projectId, error);
         if (unavailable) return unavailable as never;
-        if (isRepoContentTooLargeError(error)) return c.json({ error: error.message }, 413);
+        if (isRepoContentTooLargeError(error) || error instanceof VolumeArchiveTooManyFilesError) return c.json({ error: error.message }, 413);
         const failed = volumeReadFailure(error);
         return c.json({ error: failed.error }, failed.status);
       }

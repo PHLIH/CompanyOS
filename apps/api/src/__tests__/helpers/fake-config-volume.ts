@@ -10,8 +10,12 @@
  * `kortix.yaml/x`, or a listing of a missing folder), `409 not_a_file` (a read
  * of a folder), `409 not_a_directory` (a listing of a file), `400 bad_request`
  * (its path rule: a NUL byte, a path over 4,096 bytes, a name over 255 bytes).
- * `inject` answers a matching call instead (a fault); `gate` holds every call
- * until the test releases it.
+ * `inject` answers a matching call instead (a fault); `gate` holds every call,
+ * or each call it matches, until the test releases it.
+ *
+ * A request's `signal` acts as on fetch: a request whose signal aborted is
+ * never sent (no call is recorded), and a held call fails when its signal
+ * aborts, with the signal's reason.
  *
  * A listing names every file, in every version, with one modification time
  * ({@link LISTED_MTIME}): as two saves inside one time tick, or a writer that
@@ -47,8 +51,8 @@ export interface FakePlatinum {
   inject(match: RegExp, status: number, code: string, times?: number): void;
   /** Drop every injected fault. */
   clearFaults(): void;
-  /** Hold every call until `release()`; `pending()` counts the held ones. */
-  gate(): { pending: () => number; release: () => void };
+  /** Hold every call, or each call `match` matches (`<route> <path>`), until `release()`; `pending()` counts the held ones. */
+  gate(match?: RegExp): { pending: () => number; release: () => void };
   install(): void;
   uninstall(): void;
 }
@@ -91,31 +95,50 @@ export function fakePlatinum(): FakePlatinum {
   let maxInFlight = 0;
   const state = { slow: false };
   let faults: Array<{ match: RegExp; status: number; code: string; times: number }> = [];
-  let held: Array<() => void> | null = null;
+  let held: { match: RegExp | null; queue: Array<() => void> } | null = null;
   const realFetch = globalThis.fetch;
   const original = { PLATINUM_API_URL: config.PLATINUM_API_URL, PLATINUM_API_KEY: config.PLATINUM_API_KEY };
   const refuse = (status: number, code: string) => Response.json({ error: code, code }, { status });
   const size = (body: string | Uint8Array) => (typeof body === 'string' ? Buffer.byteLength(body) : body.byteLength);
+  /** What fetch rejects with when the request's signal aborted. */
+  const abortReason = (signal: AbortSignal): unknown => signal.reason ?? new DOMException('This operation was aborted', 'AbortError');
 
-  async function handle(url: URL, method: string): Promise<Response> {
+  /** Waits in `queue` until the gate releases it; fails as fetch does when `signal` aborts first. */
+  function hold(queue: Array<() => void>, signal: AbortSignal | undefined): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      const stop = () => {
+        const at = queue.indexOf(go);
+        if (at >= 0) queue.splice(at, 1);
+        reject(abortReason(signal!));
+      };
+      const go = () => {
+        signal?.removeEventListener('abort', stop);
+        resolve();
+      };
+      queue.push(go);
+      signal?.addEventListener('abort', stop, { once: true });
+    });
+  }
+
+  async function handle(url: URL, method: string, signal: AbortSignal | undefined): Promise<Response> {
     inFlight++;
     maxInFlight = Math.max(maxInFlight, inFlight);
     try {
       if (state.slow) await new Promise((resolve) => setTimeout(resolve, 0));
-      return await answer(url, method);
+      return await answer(url, method, signal);
     } finally {
       inFlight--;
     }
   }
 
-  async function answer(url: URL, method: string): Promise<Response> {
+  async function answer(url: URL, method: string, signal: AbortSignal | undefined): Promise<Response> {
     const [, , , volumeId, ...rest] = url.pathname.split('/').map(decodeURIComponent); // /v1/volumes/<id>/…
     const route = rest.join('/') === 'files/content' ? 'content' : rest.join('/') === 'files' ? 'list' : 'other';
     const path = url.searchParams.get('path') ?? '/';
     const call = `${route} ${path}`;
     calls.push(call);
     reads.push({ route, path, at: url.searchParams.get('at') });
-    if (held) await new Promise<void>((resolve) => held!.push(resolve));
+    if (held && (!held.match || held.match.test(call))) await hold(held.queue, signal);
     const fault = faults.find((f) => f.times > 0 && f.match.test(call));
     if (fault) {
       fault.times--;
@@ -179,14 +202,14 @@ export function fakePlatinum(): FakePlatinum {
     clearFaults() {
       faults = [];
     },
-    gate() {
-      held = [];
-      const queue = held;
+    gate(match) {
+      const gate = { match: match ?? null, queue: [] as Array<() => void> };
+      held = gate;
       return {
-        pending: () => queue.length,
+        pending: () => gate.queue.length,
         release: () => {
-          held = null;
-          for (const go of queue.splice(0)) go();
+          if (held === gate) held = null;
+          for (const go of gate.queue.splice(0)) go();
         },
       };
     },
@@ -196,7 +219,9 @@ export function fakePlatinum(): FakePlatinum {
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
         if (url.origin !== PT) return realFetch(input, init);
-        return handle(url, (init?.method ?? 'GET').toUpperCase());
+        // As fetch: a request whose signal aborted is never sent.
+        if (init?.signal?.aborted) throw abortReason(init.signal);
+        return handle(url, (init?.method ?? 'GET').toUpperCase(), init?.signal ?? undefined);
       }) as typeof fetch;
     },
     uninstall() {
