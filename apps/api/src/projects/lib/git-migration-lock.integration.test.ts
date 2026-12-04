@@ -14,8 +14,10 @@ test('migration excludes proxy pushes, session creation and CR writes across con
       const [writer] = await second`select pg_try_advisory_xact_lock_shared(hashtextextended(${id}, 5409)) as locked`;
       expect(writer?.locked).toBe(false);
       // BEFORE triggers reject even before foreign keys/required fields run.
-      await expect(second`insert into kortix.project_sessions (session_id, project_id) values ('migration-race', ${id})`).rejects.toThrow('migration in progress');
-      await expect(second`insert into kortix.change_requests (project_id) values (${id})`).rejects.toThrow('migration in progress');
+      // Promise.resolve sends the lazy postgres.js query; Bun 1.4.3's `rejects` never does.
+      const refusal = (query: PromiseLike<unknown>) => Promise.resolve(query).then(() => 'accepted', (error: Error) => error.message);
+      expect(await refusal(second`insert into kortix.project_sessions (session_id, project_id) values ('migration-race', ${id})`)).toContain('migration in progress');
+      expect(await refusal(second`insert into kortix.change_requests (project_id) values (${id})`)).toContain('migration in progress');
       throw new Error('rollback');
     }).catch(error => { if (error.message !== 'rollback') throw error; });
     await second.begin(async tx => {
