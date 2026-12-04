@@ -2,7 +2,7 @@
  * The relations of the access model that are not roles: who edits, owns or
  * uses one object, stored as object grants in `kortix.role_assignments`
  * (system roles `resource-editor`, `resource-owner`, `agent-user`,
- * `workspace-git-admin`; migration 20261203233000000_access_relations.sql).
+ * `workspace-git-admin`; migration 20261204022418000_access_relations.sql).
  *
  * Ids: an agent is `<workspace id>/<agent name>` as an object and as a
  * subject; it is stored as its service account. Object id `*` is the grant on
