@@ -52,6 +52,7 @@ import {
   writeVolumeFile,
   writeVolumeFiles,
 } from '../drives/volumes';
+import { artifactAllows } from './access';
 import { ARTIFACT_TYPE_KEYS, docTitle, htmlTitle, kindFitsType, typeOfEntry, type ArtifactKind, type ArtifactType } from './formats';
 import { entrySaves } from './versions';
 export const ARTIFACT_VISIBILITIES = ['private', 'project', 'public'] as const;
@@ -573,16 +574,14 @@ export async function listArtifacts(
   return db.select().from(artifacts).where(and(...filters)).orderBy(desc(artifacts.updatedAt)).limit(opts.limit);
 }
 
-/** Who sees an artifact: its sharing, and for one in a private channel, only that channel's members. */
-export function canView(row: ArtifactRow, viewer: Pick<Viewer, 'userId' | 'privateFolders' | 'allPrivateFolders'>): boolean {
-  const folder = privateChannelFolderOf(row.root, viewer.allPrivateFolders);
-  if (folder && !viewer.privateFolders.has(folder)) return false;
-  return row.visibility !== 'private' || row.createdByUserId === viewer.userId || row.sharedWithUserIds.includes(viewer.userId);
+/** Who sees an artifact: its sharing, and for one in a private channel, only that channel's members (`artifacts/access.ts`). */
+export function canView(row: ArtifactRow, viewer: Pick<Viewer, 'userId' | 'privateFolders' | 'allPrivateFolders'>): Promise<boolean> {
+  return artifactAllows(row, viewer, 'can_view');
 }
 
-/** May change how the artifact is shared, rename it or remove it from Artifacts. */
-export function canManage(row: ArtifactRow, viewer: Viewer): boolean {
-  return canView(row, viewer) && (row.createdByUserId === viewer.userId || viewer.manageAny);
+/** May change how the artifact is shared, rename it or remove it from Artifacts: who views it and is its owner or holds project.artifact.manage. */
+export async function canManage(row: ArtifactRow, viewer: Viewer): Promise<boolean> {
+  return (await artifactAllows(row, viewer, 'can_view')) && artifactAllows(row, viewer, 'can_manage');
 }
 
 export async function updateArtifactMeta(

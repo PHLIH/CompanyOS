@@ -23,6 +23,9 @@ const TUPLES = [
   'folder:w/Shared/Plans#parent@folder:w/Shared',
   'folder:w/Shared#viewer@workspace:w#member',
   'folder:w/Shared/Plans#editor@agent:w/worker',
+  'artifact:deck#workspace@workspace:w',
+  'artifact:deck#owner@user:mia',
+  'workspace:w#artifact_manager@user:gus',
 ].map(parseTuple);
 
 const store = memoryStore(TUPLES);
@@ -50,6 +53,10 @@ describe('the model', () => {
     ['an editor of a subfolder does not edit the parent', agent('worker'), 'can_edit', 'folder:w/Shared', false],
     ['only admins push the default branch', user('mia'), 'can_push_default_branch', 'workspace:w', false],
     ['admins push the default branch', user('ada'), 'can_push_default_branch', 'workspace:w', true],
+    ['the owner views a private artifact', user('mia'), 'can_view', 'artifact:deck', true],
+    ['a member does not view a private artifact not shared with them', user('gus'), 'can_view', 'artifact:deck', false],
+    ['an artifact manager manages every artifact of the workspace', user('gus'), 'can_manage', 'artifact:deck', true],
+    ['an account admin is an artifact manager', user('ada'), 'can_manage', 'artifact:deck', true],
     ['an unknown permission denies', user('ada'), 'can_fly', 'agent:w/sales', false],
     ['an unknown type denies', user('ada'), 'can_edit', 'spaceship:x', false],
   ];

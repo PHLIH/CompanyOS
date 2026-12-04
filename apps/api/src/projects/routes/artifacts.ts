@@ -180,7 +180,7 @@ async function serialize(rows: ArtifactRow[], viewer: Viewer) {
     const who = people.get(userId);
     return { user_id: userId, name: who?.displayName ?? null, email: who?.email ?? null, avatar_url: who?.avatarUrl ?? null };
   };
-  return rows.map((row) => {
+  return Promise.all(rows.map(async (row) => {
     const isPublic = row.visibility === 'public';
     return {
       artifact_id: row.artifactId,
@@ -196,7 +196,7 @@ async function serialize(rows: ArtifactRow[], viewer: Viewer) {
       pinned: row.pinnedByUserIds.includes(viewer.userId),
       created_by: person(row.createdByUserId),
       created_by_session_id: row.createdBySessionId,
-      can_manage: canManage(row, viewer),
+      can_manage: await canManage(row, viewer),
       view_url: artifactViewUrl(row.artifactId, null),
       web_url: `${frontendBase()}/workspaces/${row.projectId}/artifacts/${row.artifactId}`,
       public_url: isPublic ? `${frontendBase()}/share/artifact/${row.artifactId}` : null,
@@ -207,7 +207,7 @@ async function serialize(rows: ArtifactRow[], viewer: Viewer) {
       created_at: row.createdAt.toISOString(),
       updated_at: row.updatedAt.toISOString(),
     };
-  });
+  }));
 }
 
 /** A public link needs project.artifact.public (the role and an agent's grant): 403 otherwise. */
