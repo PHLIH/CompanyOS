@@ -11000,7 +11000,7 @@ const catalog = {
       "keyExpiryRenews": "Renews on use",
       "personalKeysEmpty": "No personal keys. kortix login makes one; keys for a script are made in a workspace's Settings › API keys.",
       "securityDescription": "Sign-in rules, who may open whose sessions, and the rules every API key follows.",
-      "rolesDescription": "Built-in and custom roles. Assign them from Members.",
+      "rolesDescription": "What a person may do across the whole workspace. Access to one agent, skill or trigger is set in its Share. Assign roles from Members.",
       "builtInRoles": "Built-in roles",
       "memberGroupsEnterprise": "Groups are part of Enterprise.",
       "openGroups": "Open Groups",

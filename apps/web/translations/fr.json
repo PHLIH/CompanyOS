@@ -27731,7 +27731,7 @@
       "keyExpiryRenews": "Se renouvelle à l'usage",
       "personalKeysEmpty": "Aucune clé personnelle. kortix login en crée une ; les clés pour un script se créent dans Paramètres › Clés API d'un espace de travail.",
       "securityDescription": "Règles de connexion, qui peut ouvrir quelles sessions et les règles de chaque clé API.",
-      "rolesDescription": "Rôles intégrés et personnalisés. Attribuez-les depuis Membres.",
+      "rolesDescription": "Ce qu’une personne peut faire dans tout l’espace de travail. L’accès à un agent, une compétence ou un déclencheur se règle dans son Partager. Attribuez les rôles depuis Membres.",
       "builtInRoles": "Rôles intégrés",
       "memberGroupsEnterprise": "Les groupes font partie d’Enterprise.",
       "openGroups": "Ouvrir Groupes",

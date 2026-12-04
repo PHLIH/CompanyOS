@@ -27731,7 +27731,7 @@
       "keyExpiryRenews": "Si rinnova con l'uso",
       "personalKeysEmpty": "Nessuna chiave personale. kortix login ne crea una; le chiavi per uno script si creano in Impostazioni › Chiavi API di un workspace.",
       "securityDescription": "Regole di accesso, chi può aprire le sessioni di chi e le regole di ogni chiave API.",
-      "rolesDescription": "Ruoli predefiniti e personalizzati. Assegnali da Membri.",
+      "rolesDescription": "Cosa può fare una persona in tutto lo spazio di lavoro. L’accesso a un singolo agente, skill o trigger si imposta nel suo Condividi. Assegna i ruoli da Membri.",
       "builtInRoles": "Ruoli predefiniti",
       "memberGroupsEnterprise": "I gruppi fanno parte di Enterprise.",
       "openGroups": "Apri Gruppi",

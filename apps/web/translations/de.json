@@ -27731,7 +27731,7 @@
       "keyExpiryRenews": "Verlängert sich bei Nutzung",
       "personalKeysEmpty": "Keine persönlichen Schlüssel. kortix login erstellt einen; Schlüssel für ein Skript erstellst du in den Einstellungen eines Workspace › API-Schlüssel.",
       "securityDescription": "Anmelderegeln, wer welche Sitzungen öffnen darf, und die Regeln für jeden API-Schlüssel.",
-      "rolesDescription": "Integrierte und eigene Rollen. Weise sie unter Mitglieder zu.",
+      "rolesDescription": "Was eine Person im ganzen Workspace tun darf. Zugriff auf einen einzelnen Agenten, Skill oder Trigger legst du in dessen Teilen-Dialog fest. Rollen vergibst du unter Mitglieder.",
       "builtInRoles": "Integrierte Rollen",
       "memberGroupsEnterprise": "Gruppen sind Teil von Enterprise.",
       "openGroups": "Gruppen öffnen",

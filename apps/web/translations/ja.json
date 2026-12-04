@@ -27731,7 +27731,7 @@
       "keyExpiryRenews": "使用するたびに更新",
       "personalKeysEmpty": "個人キーはありません。kortix login で作成されます。スクリプト用のキーはワークスペースの設定 › API キーで作成します。",
       "securityDescription": "サインインのルール、誰が誰のセッションを開けるか、各 API キーのルール。",
-      "rolesDescription": "組み込みロールとカスタムロール。メンバーから割り当てます。",
+      "rolesDescription": "ワークスペース全体で人ができること。個々のエージェント、スキル、トリガーへのアクセスはそれぞれの「共有」で設定します。ロールはメンバーから割り当てます。",
       "builtInRoles": "組み込みロール",
       "memberGroupsEnterprise": "グループは Enterprise の機能です。",
       "openGroups": "グループを開く",

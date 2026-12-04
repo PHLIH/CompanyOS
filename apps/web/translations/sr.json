@@ -27731,7 +27731,7 @@
       "keyExpiryRenews": "Обнавља се при коришћењу",
       "personalKeysEmpty": "Нема личних кључева. kortix login прави један; кључеви за скрипту праве се у подешавањима радног простора › API кључеви.",
       "securityDescription": "Правила пријаве, ко сме да отвори чије сесије и правила за сваки API кључ.",
-      "rolesDescription": "Уграђене и прилагођене улоге. Доделите их из Чланова.",
+      "rolesDescription": "Šta osoba sme da radi u celom radnom prostoru. Pristup jednom agentu, veštini ili okidaču podešava se u njegovom Podeli. Uloge dodeljuješ u Članovima.",
       "builtInRoles": "Уграђене улоге",
       "memberGroupsEnterprise": "Групе су део пакета Enterprise.",
       "openGroups": "Отвори Групе",
