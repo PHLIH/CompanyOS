@@ -5,7 +5,7 @@ import { metadataReplace, projectsView, updateProjectRowsReturning } from '../..
 import { getBackend } from '../git-backends/registry';
 import { invalidateProjectMirror } from '../git';
 import { createInstallationToken, getGitHubAppInstallation, verifyGitHubInstallationAdmin, parseGitHubRepoUrl } from '../github';
-import { resolveGitHostingCredential } from '../git-hosting';
+import { gitHostingRepository, resolveGitHostingCredential } from '../git-hosting';
 import { getProjectGitConnection, getProjectGitRemote, resolveProjectUpstream } from './git';
 import { ACTIVE_SESSION_STATUSES } from './session-status';
 import { canonicalMigrationUrl, copyMigrationRefs, GitMigrationCopyError } from './git-migration-copy';
@@ -62,6 +62,11 @@ export async function migrateProjectGit(input: {
       eq(changeRequests.projectId, input.projectId), eq(changeRequests.status, 'open'),
     )).limit(1);
     if (session || cr) throw new RepositoryChangedError('Stop active sessions and close open change requests before migration');
+    // Refs that already match push nothing, so the copy alone never proves the
+    // credential can write. The GitHub App grant checked contents: write above.
+    if (!input.installationId && !(await gitHostingRepository(input.provider, credentialToken, repoUrl)).writable) {
+      throw new GitMigrationCopyError('This connection cannot push to the destination repository');
+    }
     const source = await resolveProjectUpstream(project, 'write');
     if (!source?.url || source.credentialUnavailable) throw new GitMigrationCopyError('Managed repository credentials unavailable; retry later');
     const parts = new URL(repoUrl).pathname.slice(1, -4).split('/');

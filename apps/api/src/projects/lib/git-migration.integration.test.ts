@@ -22,6 +22,12 @@ const realGit = await import('./git');
 mock.module('./git', () => ({ ...realGit,
   resolveProjectUpstream: async () => ({ url: oldUrl, headers: {} }),
 }));
+// The provider says whether the credential can push to the destination.
+let writable = true;
+const realHosting = await import('../git-hosting');
+mock.module('../git-hosting', () => ({ ...realHosting,
+  gitHostingRepository: async () => ({ writable }),
+}));
 const { migrateProjectGit } = await import('./git-migration');
 const input = { projectId, accountId, actorId, provider: 'gitlab' as const,
   repoUrl: newUrl, expectedRepoUrl: oldUrl, token: 'test-secret-token' };
@@ -31,7 +37,7 @@ async function cleanup() {
 }
 beforeEach(async () => {
   if (!process.env.TEST_DATABASE_URL) throw new Error('TEST_DATABASE_URL is required');
-  copies = 0; failCopy = false;
+  copies = 0; failCopy = false; writable = true;
   await cleanup();
   await db.insert(accounts).values({ accountId, name: 'Migration atomicity test' });
   await insertProjectRow({ splitPending: true, projectId, accountId, name: 'Migration', repoUrl: oldUrl,
@@ -91,4 +97,14 @@ test('history migration preserves stopped session repository generation', async 
   const result = await migrateProjectGit(input);
   expect(result.project.metadata?.repository_generation).toBe('original-history');
   expect(sessionUsesCurrentRepository(result.project.metadata, metadata)).toBe(true);
+});
+
+test('a credential that cannot push is refused before any copy or cutover, even when refs would already match', async () => {
+  writable = false;
+  await expect(migrateProjectGit(input)).rejects.toThrow('cannot push');
+  expect(copies).toBe(0);
+  const [project] = await db.select().from(projectsView).where(eq(projectsView.projectId, projectId));
+  const [connection] = await db.select().from(projectGitConnections).where(eq(projectGitConnections.projectId, projectId));
+  expect(project?.repoUrl).toBe(oldUrl);
+  expect(connection?.managed).toBe(true);
 });
