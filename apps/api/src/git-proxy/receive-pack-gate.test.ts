@@ -41,6 +41,17 @@ mock.module('../iam/authorize', () => ({
   authorize: async () => ({ allowed: iamAllowsHuman }),
 }));
 
+// The transport fixture has no database. Writer serialization and stale
+// authorization are exercised against PostgreSQL in git-migration-lock.integration.test.ts.
+mock.module('../projects/lib/git-migration-lock', () => ({
+  withProjectGitWrite: async (_projectId: string, action: () => Promise<unknown>) => action(),
+  GitMigrationBusyError: class GitMigrationBusyError extends Error {},
+}));
+const realDb = await import('../shared/db');
+mock.module('../shared/db', () => ({ ...realDb, db: {
+  select: () => ({ from: () => ({ where: async () => [{ repoUrl: undefined, metadata: {} }] }) }),
+} }));
+
 const realProjects = await import('../projects');
 mock.module('../projects', () => ({
   ...realProjects,
