@@ -129,6 +129,7 @@ mock.module('../../projects/surface', () => ({
   findConfigVolume: async () => null,
   readConfigTree: async () => [],
   volumeReadUnavailable: () => null,
+  rethrowConfigVolumeUnavailable: () => undefined,
 }));
 
 let dbResults: unknown[][] = [];
