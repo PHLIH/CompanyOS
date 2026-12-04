@@ -1,5 +1,6 @@
 import { logger as appLogger, isLoggingTransportError } from './lib/logger';
 import { config } from './config';
+import { setConfigGitReadsProcessRole } from './lib/config-git-reads';
 import { captureException, flushSentry } from './lib/sentry';
 import { initModelPricing, stopModelPricing } from './router/config/model-pricing';
 import { runtimeModelCatalog } from './llm-gateway/models/runtime-catalog';
@@ -288,6 +289,8 @@ async function startReplicaServices(kind: ProcessKind) {
 // coordination).
 export async function bootServices(kind: ProcessKind = 'api') {
   processKind = kind;
+  // The worker keeps KORTIX_PROCESS_ROLE=all; its git read lines name it.
+  if (kind === 'worker') setConfigGitReadsProcessRole('worker');
   await startReplicaServices(kind);
   // Only a process that runs the scheduled jobs joins the election. One that
   // runs none but won the lease would become a dead-weight leader, holding it

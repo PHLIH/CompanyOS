@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { traceGitCall } from '../../lib/git-trace';
 import type { UpstreamGit } from '../git-backends/types';
 
 const exec = promisify(execFile);
@@ -54,6 +55,7 @@ export async function copyMigrationRefs(source: UpstreamGit, destination: Upstre
       env.GIT_CONFIG_COUNT = String(i);
     }
     try {
+      traceGitCall(args, dir);
       return (await exec('git', args, { cwd: dir, env, timeout: remaining, maxBuffer: 16 * 1024 * 1024 })).stdout;
     } catch {
       // Neither the subprocess message nor stderr is safe: both can echo credentials.

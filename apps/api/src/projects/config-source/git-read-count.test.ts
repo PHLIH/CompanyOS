@@ -5,6 +5,10 @@
  * workspace served from its config volume writes none. The clock is faked.
  */
 import { afterEach, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { config } from '../../config';
 import { CONFIG_GIT_READS_WINDOW_MS, recordConfigGitRead, resetConfigGitReads } from '../../lib/config-git-reads';
 import { logger } from '../../lib/logger';
@@ -22,7 +26,9 @@ mock.module('../config-volume/index', () => ({
   readConfigFile: async () => 'served by the config volume\n',
 }));
 const { configSourceFor } = await import('./index');
-const { listBranches } = await import('../git/branches');
+const { listBranches, resolveRemoteBranchTip } = await import('../git/branches');
+const { copyMigrationRefs } = await import('../lib/git-migration-copy');
+const { inspectOwnRepository } = await import('../own-host-provision');
 
 const { fixture } = useGitStoreFixtures();
 
@@ -83,6 +89,54 @@ describe('config git read count', () => {
     setSystemTime(new Date(Date.now() + CONFIG_GIT_READS_WINDOW_MS));
     recordConfigGitRead({ op: 'fetch', projectId: 'other-project' });
 
-    expect(lines()).toEqual([{ project_id: git.project.projectId, reads: 1, by_op: { 'ls-remote': 1 }, window_s: 60 }]);
+    expect(lines()).toEqual([{ project_id: git.project.projectId, reads: 1, by_op: { 'ls-remote': 1 }, window_s: 60, process_role: 'all' }]);
+  });
+});
+
+describe('every git process passes the trace', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    config.KORTIX_GIT_TRACE = previousTrace;
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+  const previousTrace = config.KORTIX_GIT_TRACE;
+
+  /** An empty bare repository and a trace file that records the git processes started while it is set. */
+  function scratch() {
+    const dir = mkdtempSync(join(tmpdir(), 'kortix-git-read-count-'));
+    dirs.push(dir);
+    const repo = join(dir, 'repo.git');
+    execFileSync('git', ['init', '-q', '--bare', repo]);
+    const trace = join(dir, 'git.trace');
+    config.KORTIX_GIT_TRACE = trace;
+    return { dir, repo, traced: () => (existsSync(trace) ? readFileSync(trace, 'utf8') : '').split('\n').filter(Boolean).map((line) => line.split(' ')[2]) };
+  }
+
+  test('the own-host inspection starts traced git processes', async () => {
+    const { repo, traced } = scratch();
+    expect(await inspectOwnRepository({ url: `file://${repo}`, headers: { Authorization: 'Basic c3ludGhldGljOnRva2Vu' } }, 'main')).toBe(false);
+    expect(traced()).toEqual(['ls-remote']);
+  });
+
+  test('the migration copy starts traced git processes', async () => {
+    const { dir, repo, traced } = scratch();
+    const target = join(dir, 'target.git');
+    execFileSync('git', ['init', '-q', '--bare', target]);
+    const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.test'];
+    const commit = execFileSync('git', ['--git-dir', repo, ...identity, 'commit-tree', execFileSync('git', ['--git-dir', repo, 'mktree'], { input: '' }).toString().trim(), '-m', 'root']).toString().trim();
+    execFileSync('git', ['--git-dir', repo, 'update-ref', 'refs/heads/main', commit]);
+    await copyMigrationRefs({ url: repo, headers: {} }, { url: target, headers: {} });
+    expect(traced().length).toBeGreaterThan(0);
+  });
+});
+
+describe('a remote branch tip', () => {
+  test('resolveRemoteBranchTip counts one ls-remote for its project', async () => {
+    const git = await fixture();
+    expect(await resolveRemoteBranchTip(git.project, 'main')).toMatch(/^[0-9a-f]{40}$/);
+    setSystemTime(new Date(Date.now() + CONFIG_GIT_READS_WINDOW_MS));
+    recordConfigGitRead({ op: 'fetch', projectId: 'other-project' });
+
+    expect(lines()).toEqual([{ project_id: git.project.projectId, reads: 1, by_op: { 'ls-remote': 1 }, window_s: 60, process_role: 'all' }]);
   });
 });

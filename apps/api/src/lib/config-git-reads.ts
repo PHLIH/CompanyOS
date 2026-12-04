@@ -1,29 +1,57 @@
 /**
- * A per-project count of the git reads the API makes, written to the log as
- * one line per project about once a minute (Config Volume Plan P3.11): the
- * proof that a project served from its config volume makes 0 git reads.
+ * A per-project count of the git processes the API starts on a project's git
+ * store, written to the log as one line per project about once a minute
+ * (Config Volume Plan P3.11).
  *
- *   config git reads { project_id, reads, by_op: { fetch: 2, 'ls-tree': 9 }, window_s: 60 }
+ *   config git reads { project_id, reads, by_op: { fetch: 2, 'ls-tree': 9 }, window_s: 60, process_role: 'web' }
  *
- * One choke point counts every read: `traceGitCall` (`git-trace.ts`), which
- * every git process the API starts already calls. It knows the subcommand and
- * the directory. A project's store lives at `repoCachePath(project)`, which
- * registers that path here ({@link registerGitStore}), so a call whose
- * directory (or, for a clone, destination argument) is a registered store
- * counts for that project. A call that names no project store is not counted:
- * a scaffold or a public eval repository belongs to no project. A caller that
- * has the project but no store directory (`git ls-remote <url>`) passes
- * `projectId` itself.
+ * What the line counts: every git process the API starts on the project's
+ * store directory (`repoCachePath(project)`), whoever asked for it (a config
+ * read, a session start, a connector call, a trigger sweep, the file browser,
+ * a snapshot, a config write), plus each `git ls-remote` of the project's
+ * upstream. `by_op` says which kind. So a project that nobody uses and that
+ * is served from its config volume shows no line. A project with other
+ * traffic shows the other traffic too: read `by_op`, and join a time range
+ * with the request log for that `project_id`.
  *
- * `op` is the git subcommand, so a line says `fetch` or `ls-tree`, never a
- * path, a ref or a URL: the line carries project ids only. Writes and
- * housekeeping ({@link NOT_READS}) are not reads and are not counted.
+ * How: `traceGitCall` (`git-trace.ts`) is called by the API's git helpers
+ * (`runGit`, `runGitCapture`, `runGitBuffer`, the object-store fetches, the
+ * snapshot, release-tree, archive and migration paths). It passes the
+ * subcommand and the directory here. A project's store path is registered by
+ * `repoCachePath` ({@link registerGitStore}), so a call whose directory (or,
+ * for a clone, destination argument) is a registered store counts for that
+ * project. A caller that has the project but no store directory
+ * (`git ls-remote <url>`) passes `projectId` itself.
+ *
+ * What the count cannot see:
+ * - a read that starts no process: the in-memory read cache
+ *   (`projects/git/read-cache.ts`) and a mirror that is inside its refresh
+ *   interval answer without git. "No line" is not "0 reads" when there was no
+ *   traffic either;
+ * - the git proxy (`/v1/git`): it forwards HTTP to the host and starts no
+ *   process, so a box's clone or fetch is invisible;
+ * - work in a scratch, quarantine or checkout folder (a release tree build, a
+ *   push check, a snapshot checkout): that folder is not a project store.
+ *   Its read of the store through `file://` or alternates is not counted; the
+ *   `refreshMirror` before it is;
+ * - git work that belongs to no project store: scaffold, seed and eval-task
+ *   repositories, and the provisioning and migration copies (they pass the
+ *   trace and are not attributed);
+ * - a process that exits before its window closes (up to 60 s of counts).
+ *
+ * `op` is the git subcommand (`/^[a-z][a-z-]*$/`; anything else counts as
+ * `other`), so a line never carries a path, a ref or a URL: it carries the
+ * project id only. Writes and housekeeping ({@link NOT_READS}) are not
+ * counted. `merge-tree` is counted: it answers a question (does this merge
+ * conflict, and what is the result), and the objects it writes are a side
+ * effect of that read.
  *
  * A read adds to the open window. The window closes, and its lines are
  * written, on the first read after it is 60 s old; a one-shot timer closes it
  * at 60 s when no read follows. No loop runs: the timer exists while a window
  * holds reads. A failure in the counter never fails the read.
  */
+import { config } from '../config';
 import { logger } from './logger';
 import { runOutsideRequestContext } from './request-context';
 
@@ -41,18 +69,52 @@ const NOT_READS = new Set([
   'config',
   'gc',
   'hash-object',
+  'fast-import',
+  'index-pack',
   'init',
+  'mktag',
   'mktree',
+  'mv',
+  'pack-refs',
   'prune',
   'push',
   'read-tree',
   'remote',
   'repack',
+  'rm',
   'symbolic-ref',
   'tag',
+  'unpack-objects',
+  'update-index',
   'update-ref',
   'write-tree',
 ]);
+
+/** A git subcommand name. Anything else (an option value, a path) counts as `other`. */
+const OP_NAME = /^[a-z][a-z-]*$/;
+
+export type ProcessRole = 'web' | 'worker' | 'all';
+// A worker process runs `src/worker.ts`; its `KORTIX_PROCESS_ROLE` stays `all`, so boot names it.
+let processRole: ProcessRole | undefined;
+
+/** Name this process on the lines it writes. The worker entry calls it with `worker`. */
+export function setConfigGitReadsProcessRole(role: ProcessRole | undefined): void {
+  processRole = role;
+}
+
+/** Start a one-shot timer; returns its cancel. A test passes its own. */
+type Scheduler = (run: () => void, ms: number) => () => void;
+const realScheduler: Scheduler = (run, ms) => {
+  const handle = setTimeout(run, ms);
+  handle.unref?.();
+  return () => clearTimeout(handle);
+};
+let schedule: Scheduler = realScheduler;
+
+/** For tests: the timer of the window; no argument restores the real one. */
+export function setConfigGitReadsScheduler(scheduler?: Scheduler): void {
+  schedule = scheduler ?? realScheduler;
+}
 
 const MAX_STORES = 20_000;
 // replica-local: the stores live on this replica's disk.
@@ -69,7 +131,7 @@ export function registerGitStore(path: string, projectId: string): void {
 // replica-local: reads this replica made in the open window, per project and op.
 const reads = new Map<string, Map<string, number>>();
 let windowStartedAt: number | undefined;
-let windowTimer: ReturnType<typeof setTimeout> | undefined;
+let cancelTimer: (() => void) | undefined;
 
 function storeOwner(cwd: string | undefined, args: readonly string[] | undefined): string | undefined {
   const direct = cwd === undefined ? undefined : storeProjects.get(cwd);
@@ -87,8 +149,8 @@ function storeOwner(cwd: string | undefined, args: readonly string[] | undefined
  * and by the first read after the window is over.
  */
 export function flushConfigGitReads(now = Date.now()): void {
-  if (windowTimer !== undefined) clearTimeout(windowTimer);
-  windowTimer = undefined;
+  cancelTimer?.();
+  cancelTimer = undefined;
   const closed = [...reads];
   reads.clear();
   const windowSeconds = Math.max(1, Math.round((now - (windowStartedAt ?? now)) / 1000));
@@ -98,7 +160,7 @@ export function flushConfigGitReads(now = Date.now()): void {
     for (const [projectId, byOp] of closed) {
       let total = 0;
       for (const count of byOp.values()) total += count;
-      logger.info('config git reads', { project_id: projectId, reads: total, by_op: Object.fromEntries(byOp), window_s: windowSeconds });
+      logger.info('config git reads', { project_id: projectId, reads: total, by_op: Object.fromEntries(byOp), window_s: windowSeconds, process_role: processRole ?? config.KORTIX_PROCESS_ROLE });
     }
   });
 }
@@ -116,17 +178,17 @@ export function recordConfigGitRead(input: { op: string; cwd?: string; args?: re
     if (windowStartedAt !== undefined && now - windowStartedAt >= CONFIG_GIT_READS_WINDOW_MS) flushConfigGitReads(now);
     if (windowStartedAt === undefined) {
       windowStartedAt = now;
-      windowTimer = setTimeout(() => {
+      cancelTimer = schedule(() => {
         try {
           flushConfigGitReads();
         } catch {
           // A log that cannot be written changes nothing.
         }
       }, CONFIG_GIT_READS_WINDOW_MS);
-      windowTimer.unref?.();
     }
+    const op = OP_NAME.test(input.op) ? input.op : 'other';
     const byOp = reads.get(projectId) ?? new Map<string, number>();
-    byOp.set(input.op, (byOp.get(input.op) ?? 0) + 1);
+    byOp.set(op, (byOp.get(op) ?? 0) + 1);
     reads.set(projectId, byOp);
   } catch {
     // A counter that fails changes nothing for the caller.
@@ -135,8 +197,9 @@ export function recordConfigGitRead(input: { op: string; cwd?: string; args?: re
 
 /** For tests: drop the open window and every registered store, with no log line. */
 export function resetConfigGitReads(): void {
-  if (windowTimer !== undefined) clearTimeout(windowTimer);
-  windowTimer = undefined;
+  cancelTimer?.();
+  cancelTimer = undefined;
+  processRole = undefined;
   reads.clear();
   storeProjects.clear();
   windowStartedAt = undefined;

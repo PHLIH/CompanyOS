@@ -36,6 +36,11 @@ describe('traceGitCall', () => {
     expect(line).not.toContain('extraheader');
   });
 
+  test('the value of a global option is never the subcommand', () => {
+    expect(traced(['--git-dir', '/tmp/store.git', 'show', 'HEAD:file'])).toContain(' git show cwd=- ');
+    expect(traced(['--work-tree', '/tmp/tree', '--namespace', 'ns', '-C', '/tmp/x', 'ls-tree', 'HEAD'])).toContain(' git ls-tree cwd=- ');
+  });
+
   test('git --version is named; another option alone writes -', () => {
     expect(traced(['--version'])).toContain(' git --version cwd=- ');
     expect(traced(['--exec-path=/synthetic/path'])).toContain(' git - cwd=- ');
