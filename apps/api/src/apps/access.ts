@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { MODEL, check, memoryStore, type ObjectRef, type SubjectRef, type Tuple } from '@kortix/access';
 import { appAccessGrants, apps, type AgentGrant } from '@kortix/db';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { resolveShareSubject, type SecretGrant, type ShareSubject } from '../connectors/share';
@@ -260,24 +261,86 @@ export function verifyAppAgentAssertion(
   }
 }
 
-export function appAccessDecision(input: {
+/* ─── App decisions through the access model ─────────────────────────────────
+ *
+ * Who may use (`can_use`) or manage (`can_manage`) an App is decided by
+ * `check` on the `app` type of the access model (packages/access), over the
+ * facts the decision reads, written as tuples:
+ *
+ * | fact                                   | tuple                                   |
+ * | the App's creator                      | `app#owner@user`                        |
+ * | mode `project`, `public`, `password`   | `app#user@workspace#member`             |
+ * | mode `restricted`, a member grant      | `app#user@user`                         |
+ * | mode `restricted`, a group grant       | `app#user@group#member`                 |
+ * | mode `private` (or an unknown mode)    | none: only the owner and managers       |
+ * | the subject                            | `workspace#member@user`                 |
+ * | the subject is a project manager       | `workspace#admin@user`                  |
+ * | the subject's groups                   | `group#member@user`                     |
+ *
+ * `public` and `password` are credential checks at the App gate, not
+ * relations of a subject: they stay in the deciders below.
+ */
+
+/** The facts one App decision reads. The store holds one App, so its ids are fixed. */
+interface AppFacts {
+  mode: AppAccessMode;
+  ownerId: string | null;
+  grants: SecretGrant[];
+  subject: ShareSubject;
+  isProjectManager: boolean;
+}
+
+const APP_OBJECT: ObjectRef = { type: 'app', id: 'app' };
+const APP_WORKSPACE: ObjectRef = { type: 'workspace', id: 'workspace' };
+
+function appTuples(facts: AppFacts): Tuple[] {
+  const user = (id: string): SubjectRef => ({ type: 'user', id });
+  const subject = user(facts.subject.userId);
+  const tuples: Tuple[] = [
+    { object: APP_OBJECT, relation: 'workspace', subject: APP_WORKSPACE },
+    // The callers gate the workspace (`project.read`), so every subject is a member.
+    { object: APP_WORKSPACE, relation: facts.isProjectManager ? 'admin' : 'member', subject },
+    ...facts.subject.groupIds.map((id) => ({ object: { type: 'group', id }, relation: 'member', subject })),
+  ];
+  if (facts.ownerId) tuples.push({ object: APP_OBJECT, relation: 'owner', subject: user(facts.ownerId) });
+  switch (facts.mode) {
+    case 'project':
+    case 'public':
+    case 'password':
+      tuples.push({ object: APP_OBJECT, relation: 'user', subject: { ...APP_WORKSPACE, relation: 'member' } });
+      break;
+    case 'restricted':
+      for (const grant of facts.grants) {
+        const grantee: SubjectRef = grant.principalType === 'member'
+          ? user(grant.principalId)
+          : { type: 'group', id: grant.principalId, relation: 'member' };
+        tuples.push({ object: APP_OBJECT, relation: 'user', subject: grantee });
+      }
+      break;
+  }
+  return tuples;
+}
+
+/** Does the subject hold one of `permissions` on the App? */
+async function appSubjectHolds(facts: AppFacts, permissions: ReadonlyArray<'can_use' | 'can_manage'>): Promise<boolean> {
+  const store = memoryStore(appTuples(facts));
+  const subject: SubjectRef = { type: 'user', id: facts.subject.userId };
+  for (const relation of permissions) {
+    if ((await check(MODEL, store, { object: APP_OBJECT, relation, subject })).allowed) return true;
+  }
+  return false;
+}
+
+/** May this subject open the App, as its own access (`can_use`)? No manager rule here: `appAccessibleToUser` asks it after. */
+export async function appAccessDecision(input: {
   mode: AppAccessMode;
   ownerId: string | null;
   grants: SecretGrant[];
   subject: ShareSubject | null;
-}): boolean {
+}): Promise<boolean> {
   if (input.mode === 'public') return true;
   if (!input.subject || input.mode === 'password') return false;
-  if (input.ownerId && input.ownerId === input.subject.userId) return true;
-  if (input.mode === 'project') return true;
-  if (input.mode === 'restricted') {
-    return input.grants.some((grant) =>
-      grant.principalType === 'member'
-        ? grant.principalId === input.subject!.userId
-        : input.subject!.groupIds.includes(grant.principalId),
-    );
-  }
-  return false;
+  return appSubjectHolds({ ...input, subject: input.subject, isProjectManager: false }, ['can_use']);
 }
 
 export async function loadAppAccessGrants(appId: string): Promise<SecretGrant[]> {
@@ -439,7 +502,7 @@ export async function appAccessibleToUser(
   );
   if (!projectAccess.allowed) return false;
   const subject = await resolveShareSubject(userId);
-  if (appAccessDecision({
+  if (await appAccessDecision({
     mode: app.accessMode as AppAccessMode,
     ownerId: app.createdBy,
     grants: app.accessMode === 'restricted' ? await loadAppAccessGrants(app.appId) : [],
@@ -493,31 +556,13 @@ export function appTeamScope(mode: AppAccessMode): AppTeamScope {
 }
 
 /**
- * Pure: may this subject see and operate the App? The App's creator always can,
- * and so does a project manager — otherwise a private App becomes unmanageable
- * the moment the member who created it leaves the account.
+ * May this subject see and operate the App (`can_use` or `can_manage`)? The
+ * App's creator always can, and so does a project manager — otherwise a
+ * private App becomes unmanageable the moment the member who created it leaves
+ * the account.
  */
-export function appVisibleToSubject(input: {
-  mode: AppAccessMode;
-  ownerId: string | null;
-  grants: SecretGrant[];
-  subject: ShareSubject;
-  isProjectManager: boolean;
-}): boolean {
-  if (input.isProjectManager) return true;
-  if (input.ownerId && input.ownerId === input.subject.userId) return true;
-  switch (appTeamScope(input.mode)) {
-    case 'team':
-      return true;
-    case 'shared':
-      return input.grants.some((grant) =>
-        grant.principalType === 'member'
-          ? grant.principalId === input.subject.userId
-          : input.subject.groupIds.includes(grant.principalId),
-      );
-    case 'owner':
-      return false;
-  }
+export async function appVisibleToSubject(input: AppFacts): Promise<boolean> {
+  return appSubjectHolds(input, ['can_use', 'can_manage']);
 }
 
 /** Bulk-load App grants → map appId → grants. Mirrors loadSessionGrants.
@@ -609,13 +654,14 @@ export async function filterAppsVisibleToUser<T extends TeamScopedApp>(
       rows.filter((row) => row.accessMode === 'restricted').map((row) => row.appId),
     ),
   ]);
-  return rows.filter((row) => appVisibleToSubject({
+  const visible = await Promise.all(rows.map((row) => appVisibleToSubject({
     mode: row.accessMode as AppAccessMode,
     ownerId: row.createdBy,
     grants: grants.get(row.appId) ?? [],
     subject,
     isProjectManager,
-  }));
+  })));
+  return rows.filter((_, index) => visible[index]);
 }
 
 /** Single-App form of {@link filterAppsVisibleToUser}. */
@@ -624,35 +670,22 @@ export async function appVisibleToUser(app: TeamScopedApp, userId: string): Prom
 }
 
 /**
- * Pure: may this subject OPEN the App, as opposed to merely see it listed?
+ * May this subject OPEN the App, as opposed to merely see it listed?
  *
- * Deliberately the same shape as {@link appVisibleToSubject}, because the two
- * must not drift: an App that appears in someone's list and then refuses to
- * open is a dead card and a 403 in their console, and an App that opens for
- * someone who cannot see it is a leak. The invariant the tests hold is
- * `visible ⊇ openable` in the strict sense — anything openable is visible — and
- * in practice the two now agree for every mode.
+ * The same permissions as {@link appVisibleToSubject}, because the two must
+ * not drift: an App that appears in someone's list and then refuses to open is
+ * a dead card and a 403 in their console, and an App that opens for someone
+ * who cannot see it is a leak. The tests hold `visible = openable` for every
+ * mode.
  *
  * `public` and `password` short-circuit in the access-session route before any
  * per-user decision, so they are openable here even though `appAccessDecision`
  * answers false for `password` — that false means "the browser still owes a
  * password", not "this caller is refused".
  */
-export function appOpenableToSubject(input: {
-  mode: AppAccessMode;
-  ownerId: string | null;
-  grants: SecretGrant[];
-  subject: ShareSubject;
-  isProjectManager: boolean;
-}): boolean {
+export async function appOpenableToSubject(input: AppFacts): Promise<boolean> {
   if (input.mode === 'public' || input.mode === 'password') return true;
-  if (input.isProjectManager) return true;
-  return appAccessDecision({
-    mode: input.mode,
-    ownerId: input.ownerId,
-    grants: input.grants,
-    subject: input.subject,
-  });
+  return appSubjectHolds(input, ['can_use', 'can_manage']);
 }
 
 /**
@@ -682,7 +715,7 @@ export async function appsOpenableByUser<T extends TeamScopedApp>(
   ]);
   const openable = new Set<string>();
   for (const row of rows) {
-    const allowed = appOpenableToSubject({
+    const allowed = await appOpenableToSubject({
       mode: row.accessMode as AppAccessMode,
       ownerId: row.createdBy,
       grants: grants.get(row.appId) ?? [],

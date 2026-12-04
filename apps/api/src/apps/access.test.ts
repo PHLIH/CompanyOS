@@ -16,27 +16,27 @@ const MEMBER_ID = '33333333-3333-4333-8333-333333333333';
 const SECRET = 'test-app-access-secret-at-least-32-characters';
 
 describe('Kortix App access', () => {
-  test('defaults to owner-only Kortix access and supports every explicit mode', () => {
+  test('defaults to owner-only Kortix access and supports every explicit mode', async () => {
     const owner = { userId: OWNER_ID, groupIds: [] };
     const member = { userId: MEMBER_ID, groupIds: ['44444444-4444-4444-8444-444444444444'] };
 
-    expect(appAccessDecision({ mode: 'private', ownerId: OWNER_ID, grants: [], subject: owner })).toBe(true);
-    expect(appAccessDecision({ mode: 'private', ownerId: OWNER_ID, grants: [], subject: member })).toBe(false);
-    expect(appAccessDecision({ mode: 'project', ownerId: OWNER_ID, grants: [], subject: member })).toBe(true);
-    expect(appAccessDecision({
+    expect(await appAccessDecision({ mode: 'private', ownerId: OWNER_ID, grants: [], subject: owner })).toBe(true);
+    expect(await appAccessDecision({ mode: 'private', ownerId: OWNER_ID, grants: [], subject: member })).toBe(false);
+    expect(await appAccessDecision({ mode: 'project', ownerId: OWNER_ID, grants: [], subject: member })).toBe(true);
+    expect(await appAccessDecision({
       mode: 'restricted', ownerId: OWNER_ID,
       grants: [{ principalType: 'member', principalId: MEMBER_ID }], subject: member,
     })).toBe(true);
-    expect(appAccessDecision({
+    expect(await appAccessDecision({
       mode: 'restricted', ownerId: OWNER_ID,
       grants: [{ principalType: 'group', principalId: member.groupIds[0]! }], subject: member,
     })).toBe(true);
-    expect(appAccessDecision({ mode: 'restricted', ownerId: OWNER_ID, grants: [], subject: member })).toBe(false);
-    expect(appAccessDecision({ mode: 'public', ownerId: OWNER_ID, grants: [], subject: null })).toBe(true);
-    expect(appAccessDecision({ mode: 'password', ownerId: OWNER_ID, grants: [], subject: null })).toBe(false);
+    expect(await appAccessDecision({ mode: 'restricted', ownerId: OWNER_ID, grants: [], subject: member })).toBe(false);
+    expect(await appAccessDecision({ mode: 'public', ownerId: OWNER_ID, grants: [], subject: null })).toBe(true);
+    expect(await appAccessDecision({ mode: 'password', ownerId: OWNER_ID, grants: [], subject: null })).toBe(false);
   });
 
-  test('scopes the App to the team the same way a session is scoped', () => {
+  test('scopes the App to the team the same way a session is scoped', async () => {
     const GROUP_ID = '44444444-4444-4444-8444-444444444444';
     const owner = { userId: OWNER_ID, groupIds: [] as string[] };
     const member = { userId: MEMBER_ID, groupIds: [GROUP_ID] };
@@ -48,32 +48,32 @@ describe('Kortix App access', () => {
     ) => appVisibleToSubject({ mode, ownerId: OWNER_ID, grants, subject, isProjectManager });
 
     // private → the member who created it, nobody else.
-    expect(visible('private', owner)).toBe(true);
-    expect(visible('private', member)).toBe(false);
+    expect(await visible('private', owner)).toBe(true);
+    expect(await visible('private', member)).toBe(false);
 
     // restricted → owner plus the member/group allow-list.
-    expect(visible('restricted', member)).toBe(false);
-    expect(visible('restricted', member, [{ principalType: 'member', principalId: MEMBER_ID }])).toBe(true);
-    expect(visible('restricted', member, [{ principalType: 'group', principalId: GROUP_ID }])).toBe(true);
+    expect(await visible('restricted', member)).toBe(false);
+    expect(await visible('restricted', member, [{ principalType: 'member', principalId: MEMBER_ID }])).toBe(true);
+    expect(await visible('restricted', member, [{ principalType: 'group', principalId: GROUP_ID }])).toBe(true);
 
     // project → the whole project.
-    expect(visible('project', member)).toBe(true);
+    expect(await visible('project', member)).toBe(true);
 
     // A password or a public hostname protects PUBLIC traffic. Neither hides
     // the App from the teammates who operate it.
-    expect(visible('password', member)).toBe(true);
-    expect(visible('public', member)).toBe(true);
+    expect(await visible('password', member)).toBe(true);
+    expect(await visible('public', member)).toBe(true);
 
     // A project manager keeps control of every App, so a private App never
     // becomes unmanageable when its creator leaves the account.
-    expect(visible('private', member, [], true)).toBe(true);
+    expect(await visible('private', member, [], true)).toBe(true);
 
     expect(appTeamScope('private')).toBe('owner');
     expect(appTeamScope('restricted')).toBe('shared');
     expect(appTeamScope('password')).toBe('team');
   });
 
-  test('restricted access accepts membership in ANY one of several allowed groups', () => {
+  test('restricted access accepts membership in ANY one of several allowed groups', async () => {
     // 2026-10-14, #kortix-triage: with two allowed groups configured, a member
     // of BOTH could not open the App, while the same App with one allowed group
     // loaded — read as AND semantics. An OR decision cannot produce that
@@ -94,17 +94,17 @@ describe('Kortix App access', () => {
 
     for (const [name, subject] of [['first group only', inQrOnly], ['second group only', inAbsOnly], ['both groups', inBoth]] as const) {
       const input = { mode: 'restricted' as const, ownerId: null, grants, subject };
-      expect(appAccessDecision(input), `decision admits ${name}`).toBe(true);
-      expect(appOpenableToSubject({ ...input, isProjectManager: false }), `openable admits ${name}`).toBe(true);
-      expect(appVisibleToSubject({ ...input, isProjectManager: false }), `visible admits ${name}`).toBe(true);
+      expect(await appAccessDecision(input), `decision admits ${name}`).toBe(true);
+      expect(await appOpenableToSubject({ ...input, isProjectManager: false }), `openable admits ${name}`).toBe(true);
+      expect(await appVisibleToSubject({ ...input, isProjectManager: false }), `visible admits ${name}`).toBe(true);
     }
     const refused = { mode: 'restricted' as const, ownerId: null, grants, subject: inNeither };
-    expect(appAccessDecision(refused)).toBe(false);
-    expect(appOpenableToSubject({ ...refused, isProjectManager: false })).toBe(false);
-    expect(appVisibleToSubject({ ...refused, isProjectManager: false })).toBe(false);
+    expect(await appAccessDecision(refused)).toBe(false);
+    expect(await appOpenableToSubject({ ...refused, isProjectManager: false })).toBe(false);
+    expect(await appVisibleToSubject({ ...refused, isProjectManager: false })).toBe(false);
   });
 
-  test('restricted access mixes member and group grants as one OR allow-list', () => {
+  test('restricted access mixes member and group grants as one OR allow-list', async () => {
     const GROUP_ID = '44444444-4444-4444-8444-444444444444';
     const OTHER_MEMBER = '55555555-5555-4555-8555-555555555555';
     const grants = [
@@ -115,12 +115,12 @@ describe('Kortix App access', () => {
     const viaGroup = { userId: MEMBER_ID, groupIds: [GROUP_ID] };
     const viaNeither = { userId: MEMBER_ID, groupIds: [] as string[] };
     for (const subject of [viaMember, viaGroup]) {
-      expect(appAccessDecision({ mode: 'restricted', ownerId: null, grants, subject })).toBe(true);
+      expect(await appAccessDecision({ mode: 'restricted', ownerId: null, grants, subject })).toBe(true);
     }
-    expect(appAccessDecision({ mode: 'restricted', ownerId: null, grants, subject: viaNeither })).toBe(false);
+    expect(await appAccessDecision({ mode: 'restricted', ownerId: null, grants, subject: viaNeither })).toBe(false);
   });
 
-  test('widening the allow-list never locks an admitted member out', () => {
+  test('widening the allow-list never locks an admitted member out', async () => {
     // The property behind the report: under OR, adding an allowed group to the
     // policy must keep every already-admitted subject admitted. The reporter's
     // toggle (two groups fail, one group loads) is impossible while this holds.
@@ -140,7 +140,7 @@ describe('Kortix App access', () => {
     for (const subject of subjects) {
       let everAllowed = false;
       for (const grants of steps) {
-        const allowed = appAccessDecision({ mode: 'restricted', ownerId: null, grants, subject });
+        const allowed = await appAccessDecision({ mode: 'restricted', ownerId: null, grants, subject });
         if (everAllowed) {
           expect(allowed, `${JSON.stringify(subject.groupIds)} stayed admitted through ${JSON.stringify(grants)}`).toBe(true);
         }
@@ -150,11 +150,11 @@ describe('Kortix App access', () => {
     // The two-group subject is admitted from the first step on and never loses it.
     const inBoth = subjects[2] ?? { userId: MEMBER_ID, groupIds: [] as string[] };
     for (const grants of steps) {
-      expect(appAccessDecision({ mode: 'restricted', ownerId: null, grants, subject: inBoth })).toBe(true);
+      expect(await appAccessDecision({ mode: 'restricted', ownerId: null, grants, subject: inBoth })).toBe(true);
     }
   });
 
-  test('never lists an App it will then refuse to open', () => {
+  test('never lists an App it will then refuse to open', async () => {
     // The defect this holds shut: a card that is shown but not openable mints
     // an access session on mount, gets a 403, and renders a broken tile with a
     // console error — for a state that is not an error. Visibility and openness
@@ -178,8 +178,8 @@ describe('Kortix App access', () => {
           for (const isProjectManager of [false, true]) {
             for (const ownerId of [OWNER_ID, null]) {
               const input = { mode, ownerId, grants, subject, isProjectManager };
-              const visible = appVisibleToSubject(input);
-              const openable = appOpenableToSubject(input);
+              const visible = await appVisibleToSubject(input);
+              const openable = await appOpenableToSubject(input);
               expect(
                 !openable || visible,
                 `${mode}/${name}/manager=${isProjectManager}/owner=${ownerId ? 'set' : 'null'} is openable but not visible`,
@@ -195,7 +195,7 @@ describe('Kortix App access', () => {
     }
   });
 
-  test('lets a project manager open an App that has no owner recorded', () => {
+  test('lets a project manager open an App that has no owner recorded', async () => {
     // `created_by` is null for every App made before creators were recorded and
     // for any made through a credential carrying no user. `private` means "only
     // the creator", so with nobody to match, these were listed to managers and
@@ -203,10 +203,10 @@ describe('Kortix App access', () => {
     const manager = { userId: MEMBER_ID, groupIds: [] as string[] };
     const orphan = { mode: 'private' as const, ownerId: null, grants: [], subject: manager };
 
-    expect(appAccessDecision(orphan)).toBe(false);
-    expect(appOpenableToSubject({ ...orphan, isProjectManager: true })).toBe(true);
+    expect(await appAccessDecision(orphan)).toBe(false);
+    expect(await appOpenableToSubject({ ...orphan, isProjectManager: true })).toBe(true);
     // Still nobody else's to open.
-    expect(appOpenableToSubject({ ...orphan, isProjectManager: false })).toBe(false);
+    expect(await appOpenableToSubject({ ...orphan, isProjectManager: false })).toBe(false);
   });
 
   test('signs scoped expiring tokens and rejects tampering, expiry, and cross-App reuse', () => {
