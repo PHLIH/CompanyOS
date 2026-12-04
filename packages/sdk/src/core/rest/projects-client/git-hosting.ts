@@ -42,7 +42,7 @@ export async function connectGitHostingProvider(input: {
   return_to?: string;
 }): Promise<{ authorization_url: string; connection_id: string }> {
   const { workspace_id, provider, ...body } = input;
-  return unwrap(await backendApi.post<{ authorization_url: string; connection_id: string }>(`/workspaces/${encodeURIComponent(workspace_id)}/git/providers/${provider}/connect`, body, { showErrors: false }));
+  return unwrap(await backendApi.post<{ authorization_url: string; connection_id: string }>(`/workspaces/${encodeURIComponent(workspace_id)}/git/providers/${provider}/connect`, body, { showErrors: false, credentials: 'include' }));
 }
 
 export async function listGitHostingRepositories(input: {

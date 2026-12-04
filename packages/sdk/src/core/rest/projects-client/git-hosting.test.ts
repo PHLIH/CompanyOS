@@ -21,6 +21,7 @@ test('starts provider sign-in with a return path and encodes identifiers', async
   globalThis.fetch = Object.assign(mock(async (input: string | URL | Request, init?: RequestInit) => {
     expect(String(input)).toEndWith('/workspaces/workspace%20one/git/providers/gitlab/connect');
     expect(init?.method).toBe('POST');
+    expect(init?.credentials).toBe('include');
     expect(JSON.parse(String(init?.body))).toEqual({ return_to: '/workspaces/new' });
     return Response.json({ authorization_url: 'https://gitlab.com/oauth/authorize', connection_id: 'connection-1' });
   }), { preconnect: originalFetch.preconnect });
