@@ -40,8 +40,10 @@ import {
   listRepoDirectory,
 } from '../git/files';
 import { createRoute, z } from '@hono/zod-openapi';
-import { assertProjectCapability, loadProjectForUser } from '../lib/access';
-import { resourceDenierForRequest, type ResourceDenier } from '../lib/project-resources';
+import { assertProjectCapability, loadProjectForUser, projectCapabilityAllowed } from '../lib/access';
+import { loadConfigWithFiles, resourceDenierForRequest, resourceOfPathIn, type ResourceDenier } from '../lib/project-resources';
+import { manifestChecks, type ConfigCheck } from '../change-request-policy';
+import { configSourceFor } from '../config-source';
 import { CommitSchema, projectsApp } from '../lib/app';
 import { isGitRefNotFoundError } from '../git/mirror';
 import { withProjectGitAuth } from '../lib/git';
@@ -294,14 +296,21 @@ export function registerProjectFilesRoutes(): void {
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
       await assertAgentSessionWorkspaceAllowsRepository(c, loaded.row.accountId, projectId);
-      await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_FILE_WRITE);
-      await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_GITOPS_PUSH);
       const body = c.req.valid('json');
       if (body.path.startsWith('/') || body.path.includes('..') || body.path.includes('\\') || body.path.includes('\0')) {
         return c.json({ error: 'Invalid file path' }, 400);
       }
       const path = normalizeTreePath(body.path);
       if (!path) return c.json({ error: 'Invalid file path' }, 400);
+      // What the write needs, like CODEOWNERS: an agent's prompt file needs that
+      // agent, a skill's folder that skill, kortix.yaml what each changed
+      // section needs; any other file project.file.write and project.gitops.push.
+      const mayWriteAnyFile = async () =>
+        (await projectCapabilityAllowed(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_FILE_WRITE)) &&
+        (await projectCapabilityAllowed(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_GITOPS_PUSH));
+      for (const check of await fileWriteChecks(loaded.row, path, body.ref, body.content, mayWriteAnyFile)) {
+        await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, check.action, check.resource);
+      }
       // Served from its config volume: a git commit would land where no read looks.
       if (await servedConfigVolume(loaded.row)) {
         return c.json(
@@ -1238,4 +1247,26 @@ export function registerProjectFilesRoutes(): void {
     }
   },
   );
+}
+
+/** The checks one repository file write needs (the commit route above). */
+async function fileWriteChecks(
+  row: Parameters<typeof withProjectGitAuth>[0] & { defaultBranch: string; manifestPath: string | null },
+  path: string,
+  ref: string,
+  content: string,
+  /** Holds project.file.write and project.gitops.push: any file but the manifest needs nothing more. */
+  mayWriteAnyFile: () => Promise<boolean>,
+): Promise<ConfigCheck[]> {
+  const workspaceWide: ConfigCheck[] = [{ action: PROJECT_ACTIONS.PROJECT_FILE_WRITE }, { action: PROJECT_ACTIONS.PROJECT_GITOPS_PUSH }];
+  if (manifestCandidatePaths(row.manifestPath).includes(path)) {
+    const before = await configSourceFor(await withProjectGitAuth(row)).readFile(path, { at: ref }).catch(() => null);
+    const checks = manifestChecks(before, content);
+    return checks.length > 0 ? checks : workspaceWide;
+  }
+  if (await mayWriteAnyFile()) return workspaceWide;
+  const config = await loadConfigWithFiles(row).catch(() => null);
+  const resource = config ? resourceOfPathIn(config)(path) : null;
+  if (!resource) return workspaceWide;
+  return [{ action: resource.type === 'agent' ? PROJECT_ACTIONS.PROJECT_AGENT_WRITE : PROJECT_ACTIONS.PROJECT_SKILL_WRITE, resource }];
 }

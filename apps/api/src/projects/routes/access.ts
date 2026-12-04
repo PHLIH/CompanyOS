@@ -19,8 +19,8 @@ import { workspaceIdParam } from '../../shared/route-params';
 
 const ResourceSchema = z
   .object({
-    type: z.enum(['agent', 'workspace']).openapi({ description: 'The resource type.' }),
-    id: z.string().min(1).max(200).openapi({ description: 'An agent name, `*` for every agent, or the workspace id.' }),
+    type: z.enum(['agent', 'skill', 'trigger', 'workspace']).openapi({ description: 'The resource type.' }),
+    id: z.string().min(1).max(200).openapi({ description: 'An agent name, a skill folder slug, a trigger slug, `*` for every resource of the type, or the workspace id.' }),
   })
   .openapi('AccessResource');
 
@@ -36,7 +36,7 @@ const SubjectSchema = z
 const GrantSchema = z
   .object({
     resource: ResourceSchema,
-    relation: z.string().openapi({ description: 'agent: owner | editor | user; workspace: git_admin.' }),
+    relation: z.string().openapi({ description: 'agent: owner | editor | user; skill, trigger: owner | editor; workspace: git_admin.' }),
     subject: SubjectSchema,
     source: z.string(),
     granted_by: z.string().nullable(),
@@ -63,7 +63,7 @@ function parseFilter(query: Record<string, string>): { resource?: { type: string
 }
 
 const serialize = (r: Awaited<ReturnType<typeof listAccess>>[number]) => ({
-  resource: { type: r.objectType as 'agent' | 'workspace', id: r.objectId },
+  resource: { type: r.objectType as 'agent' | 'skill' | 'trigger' | 'workspace', id: r.objectId },
   relation: r.relation,
   subject: r.subject,
   source: r.source,

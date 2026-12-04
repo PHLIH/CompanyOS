@@ -28,6 +28,8 @@ export const ROLE_OF_RELATION: Readonly<Record<string, string>> = Object.fromEnt
 /** The relations people and agents grant through the access API, per object type. */
 export const GRANTABLE: Readonly<Record<string, readonly string[]>> = {
   agent: ['owner', 'editor', 'user'],
+  skill: ['owner', 'editor'],
+  trigger: ['owner', 'editor'],
   workspace: ['git_admin'],
 };
 
@@ -35,6 +37,12 @@ export const agentObjectId = (workspaceId: string, name: string) => `${workspace
 
 /** A subject in the access API: a person, a group, an agent of the workspace, or everyone in it. */
 export type AccessSubject = { type: 'user' | 'group' | 'agent'; id: string } | { type: 'members' };
+
+/** The model object of a resource: `*` is the workspace (its `<type>_<relation>` relations), an agent is `<workspace>/<name>`. */
+export function resourceObjectRef(workspaceId: string, r: { type: string; id: string }): ObjectRef {
+  if (r.type === 'workspace' || r.id === '*') return { type: 'workspace', id: workspaceId };
+  return { type: r.type, id: `${workspaceId}/${r.id}` };
+}
 
 export function toSubjectRef(workspaceId: string, s: AccessSubject): SubjectRef {
   if (s.type === 'members') return { type: 'workspace', id: workspaceId, relation: 'member' };
@@ -157,8 +165,10 @@ export async function checkRelation(input: {
   rows?: readonly RelationRow[];
   admins?: readonly SubjectRef[];
   members?: readonly SubjectRef[];
+  /** Tuples the caller knows and no row holds: the subject's groups. */
+  extra?: readonly Tuple[];
 }): Promise<CheckResult> {
   const rows = input.rows ?? (await loadRelationRows(input.workspaceId));
-  const store = unionStore(memoryStore(rowTuples(input.workspaceId, rows)), factStore(input));
+  const store = unionStore(memoryStore([...rowTuples(input.workspaceId, rows), ...(input.extra ?? [])]), factStore(input));
   return check(MODEL, store, { object: input.resource, relation: input.permission, subject: input.subject });
 }

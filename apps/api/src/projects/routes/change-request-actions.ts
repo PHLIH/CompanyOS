@@ -1,9 +1,11 @@
+import type { Context } from 'hono';
 /** Change request resolution: merge, close, and reopen. */
 import { createRoute, z } from '@hono/zod-openapi';
 import { PROJECT_ACTIONS } from '../../iam';
 import { agentListAllows, getAgentGrant, isProjectSessionPrincipal } from '../../iam/agent-scope';
 import { logger } from '../../lib/logger';
-import { refusesSelfMerge, secretMergeRefusal } from '../change-request-policy';
+import { pathChecks, refusesSelfMerge, secretMergeRefusal, type ConfigCheck } from '../change-request-policy';
+import { loadConfigWithFiles, resourceOfPathIn } from '../lib/project-resources';
 // Its own module, not the `../git` barrel: several route suites replace the
 // barrel wholesale with `mock.module`.
 import { classifyMerge, type MergeClassification } from '../change-request-governance';
@@ -32,7 +34,7 @@ import {
   mergeBranches,
   readManifestFromRepo,
 } from '../git';
-import { assertProjectCapability, loadProjectForUser } from '../lib/access';
+import { assertProjectCapability, loadProjectForUser, projectCapabilityAllowed } from '../lib/access';
 import { projectsApp } from '../lib/app';
 import { withProjectGitAuth } from '../lib/git';
 import { enqueueProjectSnapshot } from '../../git-proxy/project-snapshot';
@@ -83,16 +85,14 @@ export function registerChangeRequestActionsRoutes(): void {
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
 
-      // Human-side capability gate: merging lands code on the base branch.
-      // Managers hold project.gitops.merge today; a custom role can OMIT it to take
-      // Git-Ops merge away from a department without touching the rest of write.
-      await assertProjectCapability(
-        c,
-        loaded.userId,
-        loaded.row.accountId,
-        projectId,
-        PROJECT_ACTIONS.PROJECT_GITOPS_MERGE,
-      );
+      // Who may merge: whoever holds project.gitops.merge (managers), or a
+      // person who edits some resource of the workspace: the checks below then
+      // ask, per changed path, for the resource it belongs to (an editor of
+      // agent Sales merges a change to Sales alone). A custom role can OMIT
+      // project.gitops.merge to take merging away from a department.
+      if (!(await mergesAsEditor(c, loaded.userId, loaded.row.accountId, projectId))) {
+        await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_GITOPS_MERGE);
+      }
 
       // Per-agent gate: merging a CR lands code on the base branch — the canonical
       // destructive action. An agent-session token must be granted
@@ -176,8 +176,11 @@ export function registerChangeRequestActionsRoutes(): void {
             { 'Retry-After': '5' },
           );
         }
-        for (const action of change.required) {
-          await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, action);
+        // Per changed resource, like CODEOWNERS: an agent's block or prompt file
+        // needs that agent, a skill's folder that skill; every other path needs
+        // project.gitops.merge.
+        for (const check of await mergeChecks(loaded.row, change)) {
+          await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, check.action, check.resource);
         }
         // And a merging agent grants only what it holds (iam/agent-grant-ceiling.ts).
         await assertNoGrantEscalation(c, projectId, change.grantsBefore, change.grantsAfter);
@@ -581,4 +584,29 @@ export function registerChangeRequestActionsRoutes(): void {
       return c.json(serializeChangeRequest(row));
     },
   );
+}
+
+/**
+ * May this caller start a merge without project.gitops.merge? Only a person
+ * (not an agent or a key acting as one) who holds an owner or editor relation
+ * in the workspace: `mergeChecks` then decides per changed resource.
+ */
+async function mergesAsEditor(c: Context, userId: string, accountId: string, projectId: string): Promise<boolean> {
+  if (await projectCapabilityAllowed(c, userId, accountId, projectId, PROJECT_ACTIONS.PROJECT_GITOPS_MERGE)) return false;
+  if (isProjectSessionPrincipal(c) || c.get('authType') === 'service_account') return false;
+  const { holdsEditRelation } = await import('../../access/resource-step');
+  const { groupIdsOfUser } = await import('../../iam/group-read');
+  return holdsEditRelation(projectId, userId, (await groupIdsOfUser(userId)).map((g) => g.groupId));
+}
+
+/**
+ * Every check a merge needs: the manifest's (`manifestChecks`), one per
+ * changed agent prompt file or skill folder, and project.gitops.merge for any
+ * other path, or when git could not list the paths.
+ */
+async function mergeChecks(row: Parameters<typeof loadConfigWithFiles>[0], change: MergeClassification): Promise<ConfigCheck[]> {
+  const config = await loadConfigWithFiles(row).catch(() => null);
+  const paths = change.changedPaths && config ? pathChecks(change.changedPaths, resourceOfPathIn(config), change.manifestPaths) : null;
+  const workspaceWide = paths === null || paths.unmapped.length > 0;
+  return [...change.checks, ...(paths?.checks ?? []), ...(workspaceWide ? [{ action: PROJECT_ACTIONS.PROJECT_GITOPS_MERGE }] : [])];
 }

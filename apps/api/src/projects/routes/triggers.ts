@@ -28,6 +28,7 @@ import {
   projectsApp,
 } from '../lib/app';
 import { guardSession } from '../lib/http-session-access';
+import { triggerResource } from '../lib/project-resources';
 import { withProjectGitAuth } from '../lib/git';
 import { resolveSessionAgentName } from '../lib/session-create';
 import { requestAuditContext } from '../lib/serializers';
@@ -488,6 +489,11 @@ export function registerTriggersRoutes(): void {
       // not at its first fire (trigger-setup-pause.ts). The save stands.
       await gateTriggerSetup({ projectId, accountId: loaded.row.accountId, specs: createdSpecs.filter((s) => s.slug === draft.slug) });
       await followTrigger(c, loaded.row, projectId, draft.slug);
+      // The person who creates a trigger owns it (apps/api/src/access/service.ts).
+      if (!isProjectSessionPrincipal(c) && c.get('authType') !== 'service_account') {
+        const { recordCreator } = await import('../../access/service');
+        await recordCreator({ workspaceId: projectId, accountId: loaded.row.accountId, resource: { type: 'trigger', id: draft.slug }, userId: loaded.userId });
+      }
       // The kortix.yaml sync reports a trigger it creates first (connectors/sync.ts):
       // only the reconcile that made the row reports it, so a trigger counts once.
       if (reconciled.created.some((spec) => spec.slug === draft.slug)) {
@@ -603,6 +609,7 @@ export function registerTriggersRoutes(): void {
         loaded.row.accountId,
         projectId,
         PROJECT_ACTIONS.PROJECT_TRIGGER_UPDATE,
+        await triggerResource(loaded.row, slug),
       );
 
       // Only commit the repo manifest when a manifest field actually changed; a
@@ -780,6 +787,7 @@ export function registerTriggersRoutes(): void {
         loaded.row.accountId,
         projectId,
         PROJECT_ACTIONS.PROJECT_TRIGGER_DELETE,
+        await triggerResource(loaded.row, slug),
       );
 
       if (!/^[a-z0-9][a-z0-9_-]{0,127}$/.test(slug)) {

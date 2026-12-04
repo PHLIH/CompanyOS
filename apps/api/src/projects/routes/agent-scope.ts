@@ -119,6 +119,7 @@ export function registerAgentScopeRoutes(): void {
         loaded.row.accountId,
         projectId,
         PROJECT_ACTIONS.PROJECT_AGENT_WRITE,
+        { type: 'agent', id: agentName },
       );
 
       const parsed = AgentScopeBody.safeParse(await c.req.json().catch(() => null));

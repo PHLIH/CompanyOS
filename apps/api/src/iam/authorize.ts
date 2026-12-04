@@ -90,15 +90,23 @@ import { reportAccessShadowMismatch } from '../access/shadow';
  * actions on the shared account rows (billing, members, SSO) need an
  * account-scope grant, i.e. a grant on every project of the account.
  */
+/** One resource of a workspace: an agent by name, a skill by folder slug, a trigger by slug (with the agent it runs). */
+export interface ResourceRef {
+  type: ObjectType;
+  id: string;
+  /** A trigger's agent: its editors edit the trigger. */
+  agent?: string;
+}
+
 export type Obj =
   | { type: 'account' }
-  | { type: 'project'; id: string; resource?: { type: ObjectType; id: string } }
-  | { type: 'workspace'; id: string; resource?: { type: ObjectType; id: string } };
+  | { type: 'project'; id: string; resource?: ResourceRef }
+  | { type: 'workspace'; id: string; resource?: ResourceRef };
 
 /** The evaluation shape of an `Obj`: workspace and project are one thing. */
 type EvalObj =
   | { type: 'account' }
-  | { type: 'project'; id: string; resource?: { type: ObjectType; id: string } };
+  | { type: 'project'; id: string; resource?: ResourceRef };
 
 /** Fold the workspace shape onto the project shape the engine evaluates. */
 export function normalizeObj(obj: Obj): EvalObj {
@@ -132,6 +140,8 @@ export type Reason =
    *  the credential is not an identity of the account's own IdP. */
   | 'sso_required'
   | 'role'
+  /** A relation on the named resource (owner, editor, user) holds the action. */
+  | 'relation'
   | 'account_role_insufficient'
   | 'project_target_required'
   | 'no_project_membership'
@@ -367,7 +377,15 @@ async function authorizeDecision(actor: Actor, action: string, obj: EvalObj): Pr
     }
     if (config.KORTIX_ACCESS_ENGINE === 'model') roleVerdict = modelled;
   }
-  if (!roleVerdict.allowed) return roleVerdict;
+  if (!roleVerdict.allowed) {
+    // 9a. RELATIONS. A person who holds a relation on the named resource (editor
+    // of agent Sales) takes the actions it implies there, whatever their role
+    // (apps/api/src/access/resource-step.ts).
+    if (rec.kind === 'member' && obj.type === 'project' && obj.resource && (await resourceRelationAllows(rec, principal.id, actor.accountId, action, obj, legacy.systemRole))) {
+      return allow('relation');
+    }
+    return roleVerdict;
+  }
 
   // 10. role ∩ the agent's list, for a token that carries a grant but did not
   // take step 5a (a session token with no service account). Kept as the
@@ -377,6 +395,22 @@ async function authorizeDecision(actor: Actor, action: string, obj: EvalObj): Pr
   }
 
   return allow('role');
+}
+
+async function resourceRelationAllows(
+  rec: PrincipalRecord,
+  principalId: string,
+  accountId: string,
+  action: string,
+  obj: Extract<EvalObj, { type: 'project' }>,
+  systemRole: { key: string; actions: ReadonlySet<string> } | null,
+): Promise<boolean> {
+  if (!obj.resource) return false;
+  const { relationAllows, resourcePermission } = await import('../access/resource-step');
+  if (!resourcePermission(action, obj.resource.type)) return false;
+  const admin = isImplicitManager(rec.accountRoleKey) || (systemRole !== null && systemRole.actions.has('project.write'));
+  const member = admin || (systemRole !== null && systemRole.actions.has('project.read')) || customRoleAllows(rec, 'project', 'project.read', { type: 'project', id: obj.id });
+  return relationAllows({ workspaceId: obj.id, accountId, userId: principalId, groupIds: rec.groupIds, action, resource: obj.resource, admin, member });
 }
 
 /** Steps 7–9 as the role tables decide them, and the system project role they read. */

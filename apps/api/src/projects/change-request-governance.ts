@@ -9,7 +9,7 @@
 
 import type { AgentGrant } from '@kortix/db';
 import { grantsOfManifestText } from './agents/grants';
-import { agentsChangedByConfig, requiredManifestActions } from './change-request-policy';
+import { agentsChangedByConfig, manifestChecks, requiredManifestActions, type ConfigCheck } from './change-request-policy';
 import { validateRef } from './git-ref';
 import { blobIdsOfChanges, DIFF_BLOB_FETCH_MAX_BYTES, parseRawDiff, type RawChange } from './git/commits';
 import { readManifestFromRepo } from './git/files';
@@ -54,6 +54,12 @@ export interface MergeClassification {
   manifestRef: string;
   /** Manifest permissions the change needs; `[]` when it changes none of the governed sections. */
   required: string[];
+  /** The same, check by check: on one agent or trigger when the change touches only it (`manifestChecks`). */
+  checks: ConfigCheck[];
+  /** Every path the merge changes; null when git could not list them. */
+  changedPaths: string[] | null;
+  /** The manifest's candidate paths: a change to one is read through `checks`. */
+  manifestPaths: string[];
   /** Every agent's grant before and after, for the non-escalation check (iam/agent-grant-ceiling.ts). */
   grantsBefore: Map<string, AgentGrant>;
   grantsAfter: Map<string, AgentGrant>;
@@ -117,6 +123,9 @@ export async function classifyMerge(
     baseSha,
     manifestRef,
     required: requiredManifestActions(baseText, headText),
+    checks: manifestChecks(baseText, headText),
+    changedPaths,
+    manifestPaths: [...candidates],
     grantsBefore: grantsOfManifestText(baseText),
     grantsAfter: grantsOfManifestText(headText),
     secrets,

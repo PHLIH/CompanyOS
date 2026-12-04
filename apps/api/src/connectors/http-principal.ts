@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { authorize, PROJECT_ACTIONS } from '../iam';
-import { assertAuthorized } from '../iam/authorize';
+import { assertAuthorized, type ResourceRef } from '../iam/authorize';
 import { actorOf } from '../iam/actor';
 import { loadProjectForUser } from '../projects/lib/access';
 import { loadVisibleSession } from '../projects/surface';
@@ -264,13 +264,15 @@ export async function assertProjectUserWith(
     | typeof PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE
     | typeof PROJECT_ACTIONS.PROJECT_CONNECTOR_CONNECTIONS_MANAGE
     | typeof PROJECT_ACTIONS.PROJECT_AGENT_WRITE,
+  /** The one resource the action acts on: its relations count (apps/api/src/access/resource-step.ts). */
+  resource?: ResourceRef,
 ): Promise<{ accountId: string; userId: string } | null> {
   if (!isUuid(projectId)) return null;
   const userId = c.get('userId') as string | undefined;
   if (!userId) return null;
   const projectAccountId = await accountKeyOfWorkspace(projectId);
   if (!projectAccountId) return null;
-  await assertAuthorized(await actorOf(c, projectAccountId), action, { type: 'project', id: projectId });
+  await assertAuthorized(await actorOf(c, projectAccountId), action, { type: 'project', id: projectId, ...(resource ? { resource } : {}) });
   return { accountId: projectAccountId, userId };
 }
 

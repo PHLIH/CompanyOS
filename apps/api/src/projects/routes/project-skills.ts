@@ -24,6 +24,7 @@ import type { Context } from 'hono';
 import type { AppEnv } from '../../types';
 
 import { PROJECT_ACTIONS } from '../../iam/actions';
+import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import { auth, boundedIssues, errors, json } from '../../openapi';
 import { GitFileRevisionConflictError, commitMultipleFilesToBranch } from '../git/branches';
 import { isRepoFileNotFoundError, readRepoFile, listRepoFiles } from '../git/files';
@@ -309,6 +310,11 @@ export function registerProjectSkillsRoutes(): void {
       );
     }
 
+    // The person who creates a skill owns it (apps/api/src/access/service.ts).
+    if (!isProjectSessionPrincipal(c) && c.get('authType') !== 'service_account') {
+      const { recordCreator } = await import('../../access/service');
+      await recordCreator({ workspaceId: projectId, accountId: loaded.row.accountId, resource: { type: 'skill', id: slug }, userId: loaded.userId });
+    }
     return c.json({ ok: true as const, slug, path }, 201);
   },
 );

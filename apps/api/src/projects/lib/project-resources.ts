@@ -265,6 +265,55 @@ export function buildResourceDenier(
 }
 
 /**
+ * Which resource a repository path belongs to: an agent's own prompt file is
+ * that agent's, a file in a skill's folder is that skill's. Null for any other
+ * path (the manifest, code, docs): a write there is a workspace write.
+ */
+export function resourceOfPathIn(config: ProjectConfigSummary): (path: string) => { type: 'agent' | 'skill'; id: string } | null {
+  const agentFiles = new Map<string, string>();
+  for (const a of config.agents ?? []) {
+    const file = agentFile(a.path);
+    if (file) agentFiles.set(file, a.name);
+  }
+  const skillDirs: Array<{ dir: string; slug: string }> = [];
+  for (const s of config.skills ?? []) {
+    const trimmed = trimPath(s.path);
+    const dir = trimmed.slice(0, trimmed.lastIndexOf('/') + 1);
+    if (dir) skillDirs.push({ dir, slug: skillSlugFromPath(s.path) ?? s.name });
+  }
+  // The deepest folder wins: a skill nested in another skill's folder is its own.
+  skillDirs.sort((a, b) => b.dir.length - a.dir.length);
+  return (raw: string) => {
+    const path = trimPath(raw);
+    const agent = agentFiles.get(path);
+    if (agent) return { type: 'agent', id: agent };
+    const skill = skillDirs.find((s) => path.startsWith(s.dir));
+    return skill ? { type: 'skill', id: skill.slug } : null;
+  };
+}
+
+/**
+ * A trigger as an access resource: its slug and the agent it runs (the
+ * agent's editors edit it). Read from the saved config; the agent is left out
+ * when the trigger is not there yet.
+ */
+export async function triggerResource(
+  row: Parameters<typeof withProjectGitAuth>[0] & { defaultBranch: string },
+  slug: string,
+): Promise<{ type: 'trigger'; id: string; agent?: string }> {
+  const config = await loadConfigWithFiles(row).catch(() => null);
+  const triggers = config?.manifest?.triggers;
+  const spec = Array.isArray(triggers)
+    ? (triggers as Array<Record<string, unknown>>).find((t) => t && t.slug === slug)
+    : triggers && typeof triggers === 'object'
+      ? ((triggers as Record<string, Record<string, unknown>>)[slug] ?? undefined)
+      : undefined;
+  const named = typeof spec?.agent === 'string' && spec.agent.trim() && spec.agent.trim() !== 'default' ? spec.agent.trim() : null;
+  const agent = spec ? (named ?? config?.default_agent ?? null) : null;
+  return { type: 'trigger', id: slug, ...(agent ? { agent } : {}) };
+}
+
+/**
  * Route helper: build a denier for the current request, loading the config only
  * when the project actually scopes something (the common case is zero work — two
  * memo hits and out). Returns null = no filtering needed. On a config-load

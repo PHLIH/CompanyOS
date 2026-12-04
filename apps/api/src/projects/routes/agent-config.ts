@@ -28,6 +28,7 @@ import {
   SPACE_SLUG_RE,
 } from '@kortix/manifest-schema';
 import { eq } from 'drizzle-orm';
+import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import { PROJECT_ACTIONS } from '../../iam/actions';
 import { auth, boundedIssues, errors, json } from '../../openapi';
 import { db } from '../../shared/db';
@@ -422,12 +423,14 @@ export function registerAgentConfigRoutes(): void {
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
       await assertAgentSessionWorkspaceAllowsRepository(c, loaded.row.accountId, projectId);
+      // The agent's editors and owner edit it; creating an agent is a workspace write.
       await assertProjectCapability(
         c,
         loaded.userId,
         loaded.row.accountId,
         projectId,
         PROJECT_ACTIONS.PROJECT_AGENT_WRITE,
+        { type: 'agent', id: agentName },
       );
 
       const parsed = AgentBlockSchema.safeParse(await c.req.json().catch(() => null));
@@ -475,6 +478,7 @@ export function registerAgentConfigRoutes(): void {
         );
       }
 
+      const isNewAgent = !(agentName in ((manifest.raw.agents as Record<string, unknown> | undefined) ?? {}));
       // A built-in agent's configuration is platform-owned: a write here would
       // only add an `agents.meta` block that the platform ignores.
       const builtinKey = enabledBuiltinAgentKey(agentName, projectBuiltinAgents(manifest.raw));
@@ -591,6 +595,12 @@ export function registerAgentConfigRoutes(): void {
           { error: `Failed to commit agent config: ${(err as Error).message || String(err)}` },
           502,
         );
+      }
+
+      // The person who creates an agent owns it (apps/api/src/access/service.ts).
+      if (isNewAgent && !isProjectSessionPrincipal(c) && c.get('authType') !== 'service_account') {
+        const { recordCreator } = await import('../../access/service');
+        await recordCreator({ workspaceId: projectId, accountId: loaded.row.accountId, resource: { type: 'agent', id: agentName }, userId: loaded.userId });
       }
 
       return c.json({

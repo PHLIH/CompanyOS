@@ -13,6 +13,7 @@ export {
   filterAccessibleObjects,
   workspaceRoleFor,
   type Obj,
+  type ResourceRef,
   type Verdict,
   type Accessible,
   type Reason,

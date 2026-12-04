@@ -12,6 +12,7 @@ import { HTTPException } from 'hono/http-exception';
 // imported from it is a name those stubs must also declare.
 import { authorize, assertAuthorized } from '../../iam/authorize';
 import { actorOf } from '../../iam/actor';
+import type { ResourceRef } from '../../iam/authorize';
 import type { ProjectAccessAction } from '../access';
 import { authorizeProjectAccess, loadProjectRow, resolveRequestedProjectAccount } from './project-access';
 import { projectCreationDenial } from './project-quota';
@@ -59,7 +60,7 @@ export async function assertProjectCapability(
   action: string,
   // Optional per-OBJECT narrowing: when supplied, the verdict is additionally
   // intersected with the object grants for this specific agent/skill.
-  resource?: { type: 'agent' | 'skill' | 'trigger'; id: string },
+  resource?: ResourceRef,
 ): Promise<void> {
   if (isRepositoryProjectAction(action)) {
     await assertAgentSessionWorkspaceAllowsRepository(c, accountId, projectId);

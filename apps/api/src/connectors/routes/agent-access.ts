@@ -130,7 +130,7 @@ export function registerAgentAccessRoutes(app: OpenAPIHono, deps: ConnectorRoute
       const slug = c.req.param('slug')!;
       const admin = await deps.resolveAdmin(c, projectId);
       if (!admin) return c.json({ error: 'forbidden' }, 403);
-      if (!(await assertProjectUserWith(c, projectId, PROJECT_ACTIONS.PROJECT_AGENT_WRITE))) return c.json({ error: 'forbidden' }, 403);
+      if (!(await assertProjectUserWith(c, projectId, PROJECT_ACTIONS.PROJECT_AGENT_WRITE, { type: 'agent', id: agentName }))) return c.json({ error: 'forbidden' }, 403);
       const parsed = AccessInputSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message ?? 'invalid body', code: 'invalid_body' }, 400);
       const grants = await manifestAgentGrantsFor(projectId);

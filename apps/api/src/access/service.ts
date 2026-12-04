@@ -12,7 +12,8 @@
  */
 import { HTTPException } from 'hono/http-exception';
 import { MODEL, authorize as decide, explain as explainLines, memoryStore, unionStore, type AuthorizeResult, type ObjectRef, type SubjectRef } from '@kortix/access';
-import { PROJECT_ACTIONS, SYSTEM_ACTOR, assignRole, authorize, revokeAssignment, type Actor } from '../iam';
+import { PROJECT_ACTIONS, SYSTEM_ACTOR, assignRole, authorize, revokeAssignment, type Actor, type ObjectType } from '../iam';
+import { logger } from '../lib/logger';
 import { ensureAgentServiceAccount } from '../repositories/service-accounts';
 import {
   GRANTABLE,
@@ -21,6 +22,7 @@ import {
   checkRelation,
   factStore,
   loadRelationRows,
+  resourceObjectRef,
   rowTuples,
   toSubjectRef,
   type AccessSubject,
@@ -33,11 +35,7 @@ export interface AccessResource {
   id: string;
 }
 
-function objectRef(workspaceId: string, r: AccessResource): ObjectRef {
-  if (r.type === 'workspace') return { type: 'workspace', id: workspaceId };
-  if (r.id === '*') return { type: 'workspace', id: workspaceId };
-  return { type: r.type, id: r.type === 'agent' ? agentObjectId(workspaceId, r.id) : `${workspaceId}/${r.id}` };
-}
+const objectRef = resourceObjectRef;
 
 function invalid(message: string): never {
   throw new HTTPException(400, { message, res: new Response(JSON.stringify({ error: message, code: 'access_invalid' }), { status: 400, headers: { 'content-type': 'application/json' } }) });
@@ -90,8 +88,32 @@ async function principalOf(accountId: string, workspaceId: string, subject: Acce
   return { type: subject.type, id: subject.id };
 }
 
-function storedObject(workspaceId: string, resource: AccessResource): { type: 'agent' | 'workspace'; id: string } {
-  return { type: resource.type as 'agent' | 'workspace', id: resource.type === 'workspace' ? workspaceId : resource.id };
+function storedObject(workspaceId: string, resource: AccessResource): { type: ObjectType; id: string } {
+  return { type: resource.type as ObjectType, id: resource.type === 'workspace' ? workspaceId : resource.id };
+}
+
+/**
+ * The person who creates an agent, skill or trigger owns it: they edit it and
+ * decide who else may. Written by the create routes after the create commits;
+ * a failure is logged, never the create's.
+ */
+export async function recordCreator(input: { workspaceId: string; accountId: string; resource: AccessResource; userId: string }): Promise<void> {
+  try {
+    await assignRole(SYSTEM_ACTOR, input.accountId, {
+      roleKey: ROLE_OF_RELATION.owner!,
+      principal: { type: 'user', id: input.userId },
+      scope: { type: 'project', id: input.workspaceId },
+      object: storedObject(input.workspaceId, input.resource),
+      grantedBy: input.userId,
+      source: 'manual',
+    });
+  } catch (error) {
+    logger.warn('[access] could not record the creator as owner', {
+      workspaceId: input.workspaceId,
+      resource: `${input.resource.type}:${input.resource.id}`,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 export async function grantAccess(
