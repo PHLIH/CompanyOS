@@ -98,6 +98,8 @@ export function ResourceShareDialog({
     if (s.type === 'group') return groups.data?.find((g) => g.group_id === s.id)?.name ?? s.id;
     return members.data?.find((m) => m.user_id === s.id)?.email ?? s.id;
   };
+  // A person's or group's name is a request away: a placeholder, never their id, until it arrives.
+  const namePending = (s: WorkspaceRelationSubject) => (s.type === 'user' && members.isPending) || (s.type === 'group' && groups.isPending);
   const kindOf = (s: WorkspaceRelationSubject) =>
     s.type === 'agent' ? t('agentMeta') : s.type === 'group' ? t('groupMeta') : s.type === 'members' ? t('membersMeta') : t('personMeta');
 
@@ -165,7 +167,11 @@ export function ResourceShareDialog({
                     <UserAvatar email={nameOf(row.subject)} size="sm" />
                   )}
                   <span className="min-w-0 flex-1">
-                    <span className="text-foreground block truncate text-sm">{nameOf(row.subject)}</span>
+                    {namePending(row.subject) ? (
+                      <Skeleton className="h-4 w-40 rounded-sm" />
+                    ) : (
+                      <span className="text-foreground block truncate text-sm">{nameOf(row.subject)}</span>
+                    )}
                     <span className="text-muted-foreground block truncate text-xs">{kindOf(row.subject)}</span>
                   </span>
                   {canManage ? (
