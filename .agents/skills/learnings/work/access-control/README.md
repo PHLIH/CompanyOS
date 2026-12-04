@@ -182,7 +182,8 @@ Detail, acceptance and rollback per phase:
 
 | Piece | Where | Proof |
 |---|---|---|
-| Model, check, authorize, explain | `packages/access` | 29 unit tests |
+| Model, check, authorize, explain | `packages/access`; `checkSync` runs the same evaluation over in-memory tuples for a synchronous decider | 31 unit tests |
+| Secret and connection audiences decided by the model | `apps/api/src/access/audience.ts`: `agent-user` grants on `secret` / `connection` become `user` tuples, no row = `user@workspace#member`, a personal connector account = `owner`; `secretReachOf`, `audienceReachOf`, `connectionIsReachable` ask `can_use` (same signatures) | equivalence tables (secret 25, connection audience 22, reachability 30); 59,400 old-versus-new comparisons, 0 differences |
 | Roles and object grants decided by the model | `apps/api/src/access/role-model.ts`, `role-decision.ts`; `iam/authorize.ts` steps 7–9; `KORTIX_ACCESS_ENGINE` = `legacy` / `shadow` (deployed default) / `model` (tests) | 22 IAM suite groups with the model alone; shadow 0 differences; a planted bug logged 29 |
 | Relations as rows | `role_assignments` + roles `resource-editor`, `resource-owner`, `workspace-git-admin` (migration `20261204022418000_access_relations.sql`); audience readers skip them (`objectGrantScoped`) | the IAM suites above |
 | API | `GET/POST /workspaces/:id/relations`, `POST …/relations/revoke`, `POST …/relations/explain` (`projects/routes/access.ts`, `access/service.ts`) | `integration-access-relations-http` (11) |

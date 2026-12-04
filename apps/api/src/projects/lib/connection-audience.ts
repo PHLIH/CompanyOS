@@ -13,15 +13,12 @@
 // list would otherwise fail to LINK on a name they omit. Every stub returns an
 // empty grant map, which answers `open` before the other two are touched.
 import * as iamAuthorize from '../../iam/authorize';
+import { audienceMatch, type AudienceGrant } from '../../access/audience';
 import type { ConnectionAudienceReach } from './connection-access';
 
-interface AudienceGrant {
-  principalType: string;
-  principalId: string;
-}
-
 /** One shared account's grants, resolved for one person and, optionally, the
- *  calling session's agent (its service account). A grant to the agent wins:
+ *  calling session's agent (its service account), by the access model
+ *  (`connection#can_use`). A grant to the agent wins:
  *  it reaches every session of that agent, shared ones included, while the
  *  person's own grant reaches only a private session. Answering `in` when both
  *  are named refused the account in a shared session of the very agent it was
@@ -32,12 +29,10 @@ export function audienceReachOf(
   groupIds: ReadonlySet<string>,
   agentId: string | null = null,
 ): ConnectionAudienceReach {
-  if (!grants || grants.length === 0) return 'open';
-  if (grants.some((grant) => grant.principalType === 'project')) return 'open';
-  if (agentId && grants.some((grant) => grant.principalType === 'service_account' && grant.principalId === agentId)) {
-    return 'agent';
-  }
-  if (userId && grants.some((grant) => iamAuthorize.objectGrantReaches(grant, userId, groupIds))) return 'in';
+  const match = audienceMatch('connection', grants, { personId: userId, groupIds, agentId });
+  if (match.everyone) return 'open';
+  if (match.agent) return 'agent';
+  if (match.person) return 'in';
   return 'out';
 }
 

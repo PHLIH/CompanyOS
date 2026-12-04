@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { MODEL, authorize, check, explain, memoryStore, parseTuple, type Policy, type SubjectRef } from './index';
+import { MODEL, authorize, check, checkSync, explain, memoryStore, parseTuple, type Policy, type SubjectRef } from './index';
 
 /** A synthetic workspace: account acme, workspace w, agents worker and sales, an SSO group, a folder tree. */
 const TUPLES = [
@@ -56,6 +56,25 @@ describe('the model', () => {
   for (const [name, subject, relation, object, expected] of cases) {
     test(name, async () => expect(await allowed(subject, relation, object)).toBe(expected));
   }
+
+  test('checkSync answers every case as check does, with the same path', async () => {
+    for (const [name, subject, relation, object] of cases) {
+      const [type, id] = object.split(/:(.*)/s) as [string, string];
+      const query = { object: { type, id }, relation, subject };
+      expect(checkSync(MODEL, store, query), name).toEqual(await check(MODEL, store, query));
+    }
+  });
+
+  test('a secret audience: no row or a project row is every member; a narrowed one names people, groups or agents', () => {
+    const can = (tuples: string[], subject: SubjectRef) =>
+      checkSync(MODEL, memoryStore(tuples.map(parseTuple)), { object: { type: 'secret', id: 'w/KEY' }, relation: 'can_use', subject }).allowed;
+    const members: SubjectRef = { type: 'workspace', id: 'w', relation: 'member' };
+    expect(can(['secret:w/KEY#user@workspace:w#member'], members)).toBe(true);
+    expect(can(['secret:w/KEY#user@user:mia'], members)).toBe(false);
+    expect(can(['secret:w/KEY#user@group:eng#member', 'group:eng#member@user:gus'], user('gus'))).toBe(true);
+    expect(can(['secret:w/KEY#user@agent:w/worker'], agent('worker'))).toBe(true);
+    expect(can(['secret:w/KEY#user@agent:w/worker'], user('mia'))).toBe(false);
+  });
 
   test('a tuple whose subject type the model does not allow grants nothing', async () => {
     const bad = memoryStore([parseTuple('bot:w/b#owner@agent:w/worker')]);

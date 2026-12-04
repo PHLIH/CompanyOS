@@ -5,7 +5,8 @@
  * (`connection-audience.ts`): `secret` object grants in `kortix.role_assignments`,
  * keyed by `project_secrets.secret_id`, written through `assignRole`. A value
  * with no grant is usable by everyone in the project, which is what every
- * secret meant before audiences existed.
+ * secret meant before audiences existed. The access model decides
+ * (`access/audience.ts`): the grants become `secret#user` tuples.
  *
  * Principals: people, groups, AGENTS (an agent's service account), or the
  * project. A session acts as two subjects at once:
@@ -33,6 +34,7 @@
 // export lists, so every IAM collaborator here loads lazily: a static edge to
 // `iam/authorize` alone pulls `iam/actor` into graphs that stub it.
 import { sql } from 'drizzle-orm';
+import { audienceMatch, type AudienceGrant } from '../../access/audience';
 import { db } from '../../shared/db';
 
 /** How a kept value reaches the caller. */
@@ -47,34 +49,15 @@ export interface SecretAudienceSubject {
 
 export const NO_SUBJECT: SecretAudienceSubject = { personId: null, agentId: null };
 
-interface AudienceGrant {
-  principalType: string;
-  principalId: string;
-}
-
-/** One value's grants, resolved for one subject. Pure. */
+/** One value's grants, resolved for one subject by the access model (`secret#can_use`). Pure. */
 export function secretReachOf(
   grants: readonly AudienceGrant[] | undefined,
   subject: { personId: string | null; groupIds: ReadonlySet<string>; agentId: string | null },
 ): SecretReach | 'out' {
-  if (!grants || grants.length === 0) return 'open';
-  if (grants.some((grant) => grant.principalType === 'project')) return 'open';
-  if (
-    subject.personId &&
-    grants.some(
-      (grant) =>
-        (grant.principalType === 'user' && grant.principalId === subject.personId) ||
-        (grant.principalType === 'group' && subject.groupIds.has(grant.principalId)),
-    )
-  ) {
-    return 'person';
-  }
-  if (
-    subject.agentId &&
-    grants.some((grant) => grant.principalType === 'service_account' && grant.principalId === subject.agentId)
-  ) {
-    return 'agent';
-  }
+  const match = audienceMatch('secret', grants, subject);
+  if (match.everyone) return 'open';
+  if (match.person) return 'person';
+  if (match.agent) return 'agent';
   return 'out';
 }
 

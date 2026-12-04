@@ -88,7 +88,7 @@ type secret
   relations
     define workspace: [workspace]
     define owner: [user]
-    define user: [user, group#member, agent] or owner or secret_user from workspace
+    define user: [user, group#member, agent, workspace#member] or owner or secret_user from workspace  # no audience row = workspace#member
     define can_use: user
     define can_edit: owner or admin from workspace
     define can_manage: owner or admin from workspace

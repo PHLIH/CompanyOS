@@ -105,7 +105,8 @@ export const MODEL: Model = {
   secret: {
     workspace: direct('workspace'),
     owner: direct('user'),
-    user: union(direct(...SUBJECTS), computed('owner'), fromParent('workspace', 'secret_user')),
+    // A value with no audience row, or one shared with the project, is open to every member: `user@workspace#member`.
+    user: union(direct(...EVERYONE), computed('owner'), fromParent('workspace', 'secret_user')),
     can_use: computed('user'),
     can_edit: union(computed('owner'), fromParent('workspace', 'admin')),
     can_manage: union(computed('owner'), fromParent('workspace', 'admin')),
