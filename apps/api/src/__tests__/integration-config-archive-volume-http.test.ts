@@ -99,6 +99,18 @@ async function treeOf(variant: 'project' | `agent:${string}` | `repo-agent:${str
 const get = (treeId: string, query: string) =>
   app.request(`/v1/projects/${projectId}/config-archives/${treeId}?version=${V(1)}${query}`, { headers: { Authorization: `Bearer ${secret}` } });
 
+/**
+ * Waits until `gate` holds a Platinum call. It fails after `turns` event-loop
+ * turns, with a message that says so: a build that never reaches the volume
+ * fails the test instead of spinning until the runner's timeout.
+ */
+async function untilHeld(gate: { pending(): number }, turns = 1_000): Promise<void> {
+  for (let turn = 0; gate.pending() === 0; turn++) {
+    if (turn === turns) throw new Error(`no Platinum call was held after ${turns} event-loop turns: the build never reached the config volume`);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
 describe('the archive route, a session sandbox without repository access', () => {
   test("its own agent's tree: 200, the archive of that agent's files", async () => {
     const res = await get(await treeOf('agent:helper'), '&agent=helper');
@@ -137,7 +149,7 @@ describe('the archive route, a session sandbox without repository access', () =>
     const gate = fake.gate();
     try {
       const held = treeOf('project');
-      while (gate.pending() === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+      await untilHeld(gate);
       const busy = await get(tree, '&agent=helper');
       expect([busy.status, await busy.json()]).toEqual([503, { error: new TreeJobBusyError(projectId).message }]);
       gate.release();

@@ -12,6 +12,7 @@
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { connectorConnections, connectors } from '@kortix/db';
 import { isMyKortixAgentName } from '@kortix/shared';
+import { isManifestSyntaxError, ManifestImportError } from '@kortix/manifest-schema';
 import { db } from '../../shared/db';
 import { logger } from '../../lib/logger';
 import { assignRole, SYSTEM_ACTOR } from '../../iam/assignments';
@@ -256,16 +257,18 @@ export async function provisionAgentVaults(projectId: string, accountId: string)
   if (!connector) return;
   await retireSharedVault(connector.connectorId);
   // The agents kortix.yaml declares; each gets its identity now if it never ran yet.
-  // A config volume outage is not "no agent": it provisions nothing and says so.
-  // An agent's first call still gets its vault (`ensureCallerVault`). Every other
-  // error propagates, as before the config volume. A workspace git serves reads
-  // as before the config volume (`readRulesManifest`).
+  // A config volume outage, or a kortix.yaml that does not parse (its YAML or its
+  // `imports`), provisions nothing and says so: git reads such a kortix.yaml as no
+  // agent (`readRulesManifest`), and the config volume answers the same. An
+  // agent's first call still gets its vault (`ensureCallerVault`). Every other
+  // error propagates, as before the config volume.
   let matrix: Awaited<ReturnType<typeof rulesMatrixFromManifest>>;
   try {
     matrix = await rulesMatrixFromManifest(projectId);
   } catch (error) {
-    if (!(error instanceof ConfigVolumeUnavailableError)) throw error;
-    logger.warn('[kortix-vault] agent vaults not provisioned: kortix.yaml could not be read', { projectId, reason: error.name });
+    const unreadable = error instanceof ConfigVolumeUnavailableError || isManifestSyntaxError(error) || error instanceof ManifestImportError;
+    if (!unreadable) throw error;
+    logger.warn('[kortix-vault] agent vaults not provisioned: kortix.yaml could not be read', { projectId, reason: (error as Error).name });
     return;
   }
   const agents = (matrix?.agents ?? []).map((row) => row.agent).filter((name) => !isMyKortixAgentName(name));

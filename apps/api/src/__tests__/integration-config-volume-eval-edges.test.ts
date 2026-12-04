@@ -131,12 +131,13 @@ describe('the eval runner reads a trial task from the store that serves it', () 
 describe('a path Platinum refuses reads as not there, as git answers it', () => {
   /** A name of 300 bytes: Platinum's path rule refuses a name over 255 bytes (`400 bad_request`). */
   const LONG = 'n'.repeat(300);
-  const REQUESTS: Array<[string, (w: Workspace) => string]> = [
-    ['GET /evals: a suite whose config file has the long name', (w) => `/v1/projects/${w.projectId}/evals`],
-    ['GET /evals/tasks?path=<long name>', (w) => `/v1/projects/${w.projectId}/evals/tasks?path=${LONG}`],
-    ['GET /evals/tasks?path=evals/<long name>', (w) => `/v1/projects/${w.projectId}/evals/tasks?path=evals/${LONG}`],
-    ["GET /evals/tasks?suite=: the suite's tasks path has the long name", (w) => `/v1/projects/${w.projectId}/evals/tasks?suite=long-tasks`],
-    ["GET /evals/tasks?suite=: the suite's config file has the long name", (w) => `/v1/projects/${w.projectId}/evals/tasks?suite=long-config`],
+  /** The request, and every Platinum call it makes for the long name (`<route> <path>`, as `fake.calls` records it). */
+  const REQUESTS: Array<[string, (w: Workspace) => string, string[]]> = [
+    ['GET /evals: a suite whose config file has the long name', (w) => `/v1/projects/${w.projectId}/evals`, [`content /evals/${LONG}.yaml`]],
+    ['GET /evals/tasks?path=<long name>', (w) => `/v1/projects/${w.projectId}/evals/tasks?path=${LONG}`, [`list /${LONG}`, `content /${LONG}/README.md`]],
+    ['GET /evals/tasks?path=evals/<long name>', (w) => `/v1/projects/${w.projectId}/evals/tasks?path=evals/${LONG}`, [`list /evals/${LONG}`, `content /evals/${LONG}/README.md`]],
+    ["GET /evals/tasks?suite=: the suite's tasks path has the long name", (w) => `/v1/projects/${w.projectId}/evals/tasks?suite=long-tasks`, [`list /evals/${LONG}`, `content /evals/${LONG}/README.md`]],
+    ["GET /evals/tasks?suite=: the suite's config file has the long name", (w) => `/v1/projects/${w.projectId}/evals/tasks?suite=long-config`, [`content /evals/${LONG}.yaml`]],
   ];
 
   /** A workspace whose kortix.yaml declares the two suites with a long path. */
@@ -156,14 +157,14 @@ describe('a path Platinum refuses reads as not there, as git answers it', () => 
     return { status: got.status, error: body.error ?? null, message: clean(body.message) };
   }
 
-  for (const [name, path] of REQUESTS) {
+  for (const [name, path, longCalls] of REQUESTS) {
     test(`${name}: the config volume answers as git does, never 500`, async () => {
       const volume = await workspace('on');
       const gitServed = await workspace('off');
       const calls = fake.calls.length;
       const fromVolume = await answerOf(volume, path(volume));
-      // Platinum was asked for the long path and refused it.
-      expect(fake.calls.slice(calls).some((call) => call.includes(LONG))).toBe(true);
+      // Platinum was asked for exactly this long path, and its path rule refused it (`400 bad_request`).
+      expect(fake.calls.slice(calls).filter((call) => call.includes(LONG))).toEqual(longCalls);
       expect(fromVolume.status).not.toBe(500);
       expect(fromVolume).toEqual(await answerOf(gitServed, path(gitServed)));
     });
