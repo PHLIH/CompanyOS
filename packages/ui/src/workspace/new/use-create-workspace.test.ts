@@ -12,7 +12,7 @@ import {
   type ProvisionStreamEvent,
 } from '@kortix/sdk';
 import { attemptKeyFor, clearAttemptKey } from './create-workspace-key';
-import { INITIAL_FORM_STATE } from './new-workspace-form';
+import { INITIAL_FORM_STATE, type NewWorkspaceFormState } from './new-workspace-form';
 import {
   buildCreatePayload,
   fingerprintOf,
