@@ -2,6 +2,7 @@ export { MODEL, computed, direct, fromParent, permissionsOf, union, type Model, 
 export {
   MAX_DEPTH,
   check,
+  checkSync,
   formatObject,
   formatSubject,
   formatTuple,
@@ -11,6 +12,7 @@ export {
   type CheckResult,
   type ObjectRef,
   type SubjectRef,
+  type SyncTupleStore,
   type Tuple,
   type TupleStore,
 } from './check';

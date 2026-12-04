@@ -40,6 +40,7 @@ type workspace
     define account: [account]
     define admin: [user, group#member, agent] or admin from account
     define member: [user, group#member] or admin
+    define agent: [agent]    # the agents at work in the workspace: a session-bound credential checks as one
     define git_admin: [user, group#member, agent] or admin
     # "all of a kind": a grant on every resource of a type in the workspace
     define agent_editor: [user, group#member, agent, workspace#member] or admin
@@ -116,7 +117,7 @@ type channel
     define workspace: [workspace]
     define member: [user, group#member, agent]
     define manager: [user] or admin from workspace
-    define viewer: member or workspace#member    # public channel: the second term is written as a tuple
+    define viewer: [workspace#member, workspace#agent] or member    # public channel: both usersets are written as tuples
     define can_view: viewer
     define can_post: member
     define can_manage: manager

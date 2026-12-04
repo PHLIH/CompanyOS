@@ -19,7 +19,14 @@
  * `hiddenSpaceIds` folds the rule over a project's private channels, once per
  * request: the session rules, the session list SQL and the read view filter by
  * it. No private channel can be made until `privateChannelsAvailable()` is on.
+ *
+ * The access model (`@kortix/access`, type `channel`) decides: the loaded facts
+ * become tuples (a public channel: `viewer@workspace#member` and
+ * `viewer@workspace#agent`; a membership: `member@user`; a bound token's thread:
+ * `member@agent`), and `can_view` is checked for the token and for the person
+ * it acts for. `space-access-model.test.ts` holds the equivalence table.
  */
+import { MODEL, checkSync, memoryStore, type SubjectRef, type SyncTupleStore, type Tuple } from '@kortix/access';
 import { projectSessions, projectSpaceMembers, projectSpaces } from '@kortix/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { config } from '../config';
@@ -66,18 +73,52 @@ export type SpaceAccess = {
   memberOf: ReadonlySet<string>;
 };
 
-/** The one rule. */
-export function canSeeSpace(space: SpaceFacts, access: SpaceAccess): boolean {
-  if (space.visibility !== 'private' || space.kind !== 'channel' || space.isDefault) return true;
-  if (access.bound !== null) {
-    return access.boundSpaceId === space.spaceId && (access.boundAutomation || access.memberOf.has(space.spaceId));
+// The caller's project: each store holds one caller's facts in one project.
+const PROJECT = { type: 'workspace', id: 'project' } as const;
+
+const personOf = (access: SpaceAccess): SubjectRef => ({ type: 'user', id: access.userId });
+
+/** A session-bound credential checks as the agent of its session; a person has none. */
+const boundAgentOf = (access: SpaceAccess): SubjectRef | null => (access.bound === null ? null : { type: 'agent', id: `session/${access.bound}` });
+
+/** The facts as tuples of the model's `channel` type. */
+function spaceTuples(spaces: readonly SpaceFacts[], access: SpaceAccess): Tuple[] {
+  const person = personOf(access);
+  const agent = boundAgentOf(access);
+  const tuples: Tuple[] = [{ object: PROJECT, relation: 'member', subject: person }];
+  if (agent) tuples.push({ object: PROJECT, relation: 'agent', subject: agent });
+  for (const space of spaces) {
+    const channel = { type: 'channel', id: space.spaceId };
+    // A public channel, `#general` and a DM are open to the whole project.
+    if (space.visibility !== 'private' || space.kind !== 'channel' || space.isDefault) {
+      tuples.push({ object: channel, relation: 'viewer', subject: { ...PROJECT, relation: 'member' } });
+      tuples.push({ object: channel, relation: 'viewer', subject: { ...PROJECT, relation: 'agent' } });
+    }
+    if (access.memberOf.has(space.spaceId)) tuples.push({ object: channel, relation: 'member', subject: person });
+    // A session-bound credential is in the channel of its own thread.
+    if (agent && access.boundSpaceId === space.spaceId) tuples.push({ object: channel, relation: 'member', subject: agent });
   }
-  return access.memberOf.has(space.spaceId);
+  return tuples;
 }
 
-/** Of `spaces`, the ids the caller may not see. */
+/** `can_view` on the channel: the credential, and the person it acts for (a trigger run acts for no person). */
+function seesIn(store: SyncTupleStore, space: SpaceFacts, access: SpaceAccess): boolean {
+  const object = { type: 'channel', id: space.spaceId };
+  const can = (subject: SubjectRef) => checkSync(MODEL, store, { object, relation: 'can_view', subject }).allowed;
+  const agent = boundAgentOf(access);
+  if (!agent) return can(personOf(access));
+  return can(agent) && (access.boundAutomation || can(personOf(access)));
+}
+
+/** The one rule. */
+export function canSeeSpace(space: SpaceFacts, access: SpaceAccess): boolean {
+  return seesIn(memoryStore(spaceTuples([space], access)), space, access);
+}
+
+/** Of `spaces`, the ids the caller may not see: one check per space over one store. */
 export function hiddenAmong(spaces: readonly SpaceFacts[], access: SpaceAccess): Set<string> {
-  return new Set(spaces.filter((space) => !canSeeSpace(space, access)).map((space) => space.spaceId));
+  const store = memoryStore(spaceTuples(spaces, access));
+  return new Set(spaces.filter((space) => !seesIn(store, space, access)).map((space) => space.spaceId));
 }
 
 type ProjectSpaceAccess = { access: SpaceAccess; privateSpaces: SpaceFacts[] };

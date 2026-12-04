@@ -13,7 +13,14 @@
  * `isProjectSessionVisibleTo`). It never includes oversight: oversight already
  * opens every session on its own path. Widening only adds viewers, so a reader
  * that misses the set hides a session, never shows one.
+ *
+ * The access model (`@kortix/access`, type `channel`) decides: a `project`
+ * group carries `viewer@workspace#member`, a member `member@user`, the creator
+ * and an overseeing owner or admin `member@user` and `manager@user`; see is
+ * `can_view`, manage is `can_manage`. `session-group-access-model.test.ts`
+ * holds the equivalence table.
  */
+import { MODEL, checkSync, memoryStore, type SubjectRef, type SyncTupleStore, type Tuple } from '@kortix/access';
 import { projectSessionGroupMembers, projectSessionGroups } from '@kortix/db';
 import { sessionGroupDriveFolder } from '@kortix/shared';
 import { eq, inArray, sql } from 'drizzle-orm';
@@ -31,12 +38,55 @@ interface GroupAccessRow {
   createdBy: string | null;
 }
 
+/** A group as one person relates to it: they created it (`creator`) or were added to it (`member`). */
+export interface GroupRelationRow {
+  groupId: string;
+  visibility: string;
+  creator: boolean;
+  member: boolean;
+}
+
+// The caller's project: each store holds one person's facts in one project.
+const PROJECT = { type: 'workspace', id: 'project' } as const;
+
+/** The facts as tuples of the model's `channel` type. */
+function groupTuples(groups: readonly GroupRelationRow[], userId: string, oversight: boolean): Tuple[] {
+  const person: SubjectRef = { type: 'user', id: userId };
+  const tuples: Tuple[] = [{ object: PROJECT, relation: 'member', subject: person }];
+  for (const group of groups) {
+    const object = { type: 'channel', id: group.groupId };
+    // A `project` group is open to the whole project.
+    if (group.visibility === 'project') tuples.push({ object, relation: 'viewer', subject: { ...PROJECT, relation: 'member' } });
+    // The creator and an owner or admin under oversight see and manage it; a member sees it.
+    if (group.creator || oversight) tuples.push({ object, relation: 'member', subject: person }, { object, relation: 'manager', subject: person });
+    else if (group.member) tuples.push({ object, relation: 'member', subject: person });
+  }
+  return tuples;
+}
+
+function groupAllows(store: SyncTupleStore, groupId: string, userId: string, permission: 'can_view' | 'can_manage'): boolean {
+  return checkSync(MODEL, store, { object: { type: 'channel', id: groupId }, relation: permission, subject: { type: 'user', id: userId } }).allowed;
+}
+
+/** One group's facts for `viewer`, as a one-group store. */
+function oneGroup(row: GroupAccessRow, memberIds: readonly string[], viewer: GroupViewer): SyncTupleStore {
+  const facts = { groupId: 'group', visibility: row.visibility, creator: row.createdBy === viewer.userId, member: memberIds.includes(viewer.userId) };
+  return memoryStore(groupTuples([facts], viewer.userId, viewer.oversight));
+}
+
 export function canSeeGroup(row: GroupAccessRow, memberIds: readonly string[], viewer: GroupViewer): boolean {
-  return row.visibility === 'project' || viewer.oversight || row.createdBy === viewer.userId || memberIds.includes(viewer.userId);
+  return groupAllows(oneGroup(row, memberIds, viewer), 'group', viewer.userId, 'can_view');
 }
 
 export function canManageGroup(row: GroupAccessRow, viewer: GroupViewer): boolean {
-  return row.createdBy === viewer.userId || viewer.oversight;
+  return groupAllows(oneGroup(row, [], viewer), 'group', viewer.userId, 'can_manage');
+}
+
+/** Of `groups`, the ids the person sees through the group itself (oversight excluded): one check per group over one store. */
+export function groupIdsSeenWithoutOversight(groups: readonly GroupRelationRow[]): Set<string> {
+  // The person is the subject of every `creator`/`member` fact; any id names them.
+  const store = memoryStore(groupTuples(groups, 'person', false));
+  return new Set(groups.filter((group) => groupAllows(store, group.groupId, 'person', 'can_view')).map((group) => group.groupId));
 }
 
 /**
@@ -121,19 +171,6 @@ export async function sharedGroupIdsFor(projectId: string, userId: string): Prom
     .from(projectSessionGroups)
     .where(eq(projectSessionGroups.projectId, projectId));
   return groupIdsSeenWithoutOversight(rows);
-}
-
-/** A group as one person relates to it: they created it (`creator`) or were added to it (`member`). */
-export interface GroupRelationRow {
-  groupId: string;
-  visibility: string;
-  creator: boolean;
-  member: boolean;
-}
-
-/** Of `groups`, the ids the person sees through the group itself (oversight excluded). */
-export function groupIdsSeenWithoutOversight(groups: readonly GroupRelationRow[]): Set<string> {
-  return new Set(groups.filter((g) => g.visibility === 'project' || g.creator || g.member).map((g) => g.groupId));
 }
 
 /**
