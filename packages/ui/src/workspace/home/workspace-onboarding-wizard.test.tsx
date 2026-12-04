@@ -161,9 +161,13 @@ document.body.append(host);
 const root = createRoot(host);
 const onFinished = mock(() => {});
 let renderedClient: QueryClient;
+// Every client a render made: an earlier one's in-flight query can resolve after
+// teardown removes `window`, and its notification then throws (CI, 2026-12-04).
+const clients: QueryClient[] = [];
 
 async function render(saved: OnboardingProfile = {}, projectId = PROJECT) {
   renderedClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  clients.push(renderedClient);
   await act(async () =>
     root.render(
       <QueryClientProvider
@@ -229,8 +233,10 @@ async function type(input: HTMLInputElement, value: string) {
 
 afterEach(async () => {
   await act(async () => root.render(null));
-  await renderedClient.cancelQueries();
-  renderedClient.clear();
+  for (const client of clients.splice(0)) {
+    await client.cancelQueries();
+    client.clear();
+  }
   await settle();
   models = [];
   modelsGate = null;
