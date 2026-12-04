@@ -42,6 +42,8 @@ export interface FakePlatinum {
   modesAt: Map<string, Map<string, number>>;
   /** Paths (no leading `/`) a listing names with no size. */
   unsized: Set<string>;
+  /** Version id → the `on_behalf_of` its version answer names (on any volume); a version not here names none. Platinum types `kind` as any string. */
+  onBehalfOf: Map<string, { kind: string; id: string; label: string }>;
   /** When true, every call takes one macrotask, so calls made at once overlap. */
   slow: boolean;
   /** The most calls in flight at once since `resetInFlight()`. */
@@ -61,14 +63,19 @@ export interface FakePlatinum {
  * Platinum's version routes over `ids` (oldest first): `GET …/commits?limit&before`
  * lists newest first, older than `before`; `GET …/commits/:id` answers one.
  * Version `i` was made at minute `i` of 2026-01-01; it names no author and no
- * message, as production Platinum.
+ * message, as production Platinum, unless `onBehalfOf` names one for it.
  */
-function commitsAnswer(ids: string[], id: string | undefined, query: URLSearchParams): Response {
+function commitsAnswer(
+  ids: string[],
+  id: string | undefined,
+  query: URLSearchParams,
+  onBehalfOf: FakePlatinum['onBehalfOf'],
+): Response {
   const commit = (i: number) => ({
     id: ids[i]!,
     kind: 'commit',
     author: { kind: 'system', id: null },
-    on_behalf_of: null,
+    on_behalf_of: onBehalfOf.get(ids[i]!) ?? null,
     message: null,
     created_at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
     parent_id: i > 0 ? ids[i - 1]! : null,
@@ -91,6 +98,7 @@ export function fakePlatinum(): FakePlatinum {
   const modes = new Map<string, number>();
   const modesAt = new Map<string, Map<string, number>>();
   const unsized = new Set<string>();
+  const onBehalfOf: FakePlatinum['onBehalfOf'] = new Map();
   let inFlight = 0;
   let maxInFlight = 0;
   const state = { slow: false };
@@ -146,7 +154,7 @@ export function fakePlatinum(): FakePlatinum {
     }
     const versions = volumes.get(volumeId ?? '');
     if (!versions) return refuse(404, 'volume_not_found');
-    if (rest[0] === 'commits' && method === 'GET') return commitsAnswer([...versions.keys()], rest[1], url.searchParams);
+    if (rest[0] === 'commits' && method === 'GET') return commitsAnswer([...versions.keys()], rest[1], url.searchParams, onBehalfOf);
     const at = url.searchParams.get('at') ?? '';
     const files = versions.get(at);
     if (!files) return refuse(404, 'commit_not_found');
@@ -184,6 +192,7 @@ export function fakePlatinum(): FakePlatinum {
     modes,
     modesAt,
     unsized,
+    onBehalfOf,
     get slow() {
       return state.slow;
     },

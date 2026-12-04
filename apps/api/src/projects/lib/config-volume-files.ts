@@ -33,7 +33,7 @@ import { mapWithConcurrency } from '../../shared/map-with-concurrency';
 import { ZIP_MAX_ENTRIES, zipArchive } from '../../shared/zip';
 import { ConfigVersionInvalidError, configSourceFor, configVolumeFlag, namesGitCommit, type ConfigSource } from '../config-source';
 import { VOLUME_VERSION_ID, servableVolumeHead } from '../config-source/volume';
-import { findConfigVolume, listConfigVersions, readConfigFileBytes, readConfigTree, type ConfigVolume } from '../config-volume';
+import { authorKindOf, findConfigVolume, listConfigVersions, readConfigFileBytes, readConfigTree, type ConfigVolume } from '../config-volume';
 import { listVersionsTouching, versionPaths, versionRecords, type ConfigPathChange } from '../config-volume/paths';
 import type { ConfigTreeEntry } from '../config-source/types';
 import { DIFF_BLOB_FETCH_MAX_BYTES, fileChangePatch, gitFileMode, looksBinary } from '../git/commits';
@@ -71,6 +71,15 @@ export async function fileStoreFor(row: ProjectRow, ref: string | null | undefin
   if (ref && namesGitCommit(ref, row.defaultBranch)) return { kind: 'git' };
   const cv = await servedConfigVolume(row);
   return cv ? { kind: 'volume', files: { cv, at: cv.head!, source: configSourceFor(row) } } : { kind: 'git' };
+}
+
+/**
+ * The store a response names as its `source` (P3.10 follow-up): the decision
+ * {@link fileStoreFor} made, so a reader never infers it from the flag. With
+ * the flag on and no volume head yet, git answers and the source is `git`.
+ */
+export function fileStoreSource(store: FileStore): 'config_volume' | 'git' {
+  return store.kind === 'git' ? 'git' : 'config_volume';
 }
 
 /** A version Platinum does not know: `404 commit_not_found`, or a read point it no longer keeps. */
@@ -396,9 +405,6 @@ export async function grepVolumeFiles(files: VolumeFiles, projectId: string, pat
 
 // ─── history ─────────────────────────────────────────────────────────────────
 
-type AuthorKind = ConfigPathChange['author']['kind'];
-const AUTHOR_KINDS: ReadonlySet<string> = new Set<AuthorKind>(['person', 'agent', 'system']);
-
 /**
  * Who made a version and why, as a git log entry: the version id where git has
  * the sha, the author's label as name, no email. One field git has not:
@@ -412,7 +418,7 @@ function logEntry(
   message: string,
   at: string,
   parents: string[] = [],
-): GitLogEntry & { author_kind: AuthorKind } {
+): GitLogEntry & { author_kind: ConfigPathChange['author']['kind'] } {
   const [subject = '', ...body] = message.split('\n');
   const name = author?.label ?? 'Kortix';
   return {
@@ -431,7 +437,7 @@ function logEntry(
     subject,
     // As git's `%b`: the lines after the subject, without the blank line between.
     body: body.join('\n').replace(/^\n+/, '').replace(/\s+$/, ''),
-    author_kind: author && AUTHOR_KINDS.has(author.kind) ? (author.kind as AuthorKind) : 'system',
+    author_kind: authorKindOf(author?.kind),
   };
 }
 

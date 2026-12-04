@@ -71,10 +71,10 @@ import { projectsView } from '../../workspaces/rows';
 import { ConfigPathInvalidError, ConfigVersionInvalidError, type ConfigTreeEntry, type ConfigWrite, type ConfigWriteResult } from '../config-source/types';
 import { RepoFileNotFoundError } from '../git/files';
 import { normalizeTreePath } from '../git/mirror';
-import { configAttribution, plainAttribution } from './attribution';
+import { authorKindOf, configAttribution, plainAttribution } from './attribution';
 import { findConfigVolumeRow, insertConfigVolumeRow, moveConfigVolumeHead, type ConfigVolumeRow } from './rows';
 
-export { configAttribution } from './attribution';
+export { authorKindOf, configAttribution } from './attribution';
 
 /**
  * What a new config volume is created with. A block volume: every save is a
@@ -402,15 +402,13 @@ export async function listConfigVersions(cv: ConfigVolume, opts: { limit?: numbe
   return commits.map((c) => ({ id: c.id, created_at: c.created_at, author: c.on_behalf_of ?? null, message: c.message ?? null }));
 }
 
-const AUTHOR_KINDS = new Set(['person', 'agent', 'system']);
-
 /** A version as Platinum lists it: its own author, message and time. */
 function listedVersion(c: VolumeCommit): ConfigVersion {
   const said = c.on_behalf_of;
   return {
     id: c.id,
     author: said
-      ? { kind: AUTHOR_KINDS.has(said.kind) ? (said.kind as 'person' | 'agent' | 'system') : 'system', id: said.id, label: said.label }
+      ? { kind: authorKindOf(said.kind), id: said.id, label: said.label }
       : { kind: 'system', id: null, label: 'Kortix' },
     message: c.message ?? '',
     created_at: c.created_at,

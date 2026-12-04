@@ -64,6 +64,7 @@ import {
   VolumeDiffTooLargeError,
   archiveVolumeFolder,
   fileStoreFor,
+  fileStoreSource,
   grepVolumeFiles,
   listVolumeDirectory,
   listVolumeFiles,
@@ -105,6 +106,12 @@ function pageLimit(raw: string): number | null {
   return limit >= 1 && limit <= DIRECTORY_PAGE_MAX_LIMIT ? limit : null;
 }
 
+/** The store that answered a listing or a history: the config volume or git (`fileStoreSource`). */
+const FileSourceSchema = z.enum(['config_volume', 'git']).openapi({
+  description:
+    'The store that answered: `config_volume` when the workspace is served from its config volume (the `config_volume` flag on and the volume holds a version) or `ref` names a version, else `git`.',
+});
+
 const DirectoryListingSchema = z
   .object({
     entries: z.array(
@@ -118,6 +125,7 @@ const DirectoryListingSchema = z
     next_cursor: z.string().nullable().openapi({
       description: 'Send as `cursor` to read the next page. Null on the last page, and on a response to a request without `limit` or `cursor`.',
     }),
+    source: FileSourceSchema,
   })
   .openapi('ProjectDirectoryListing');
 
@@ -226,11 +234,11 @@ async function listVolumeFolder(
         ...(denier ? { visible: (path: string) => !denier.isDenied(path) } : {}),
       });
       const nextCursor = paged && listing.nextKey ? encodeDirectoryCursor(listing.commit, query.path, listing.nextKey) : null;
-      return c.json({ entries: listing.entries, truncated: listing.truncated, next_cursor: nextCursor }, 200);
+      return c.json({ entries: listing.entries, truncated: listing.truncated, next_cursor: nextCursor, source: fileStoreSource(store) }, 200);
     } catch (error) {
       unavailable(error);
       if (after) return c.json({ error: 'The repository listing is unavailable. Try again.' }, 503);
-      return c.json({ entries: [], truncated: false, next_cursor: null }, 200);
+      return c.json({ entries: [], truncated: false, next_cursor: null, source: fileStoreSource(store) }, 200);
     }
   }
   let files: Awaited<ReturnType<typeof listVolumeFiles>> = [];
@@ -411,12 +419,12 @@ export function registerProjectFilesRoutes(): void {
         });
         const nextCursor =
           paged && listing.nextKey && listing.commit ? encodeDirectoryCursor(listing.commit, query.path, listing.nextKey) : null;
-        return c.json({ entries: listing.entries, truncated: listing.truncated, next_cursor: nextCursor }, 200);
+        return c.json({ entries: listing.entries, truncated: listing.truncated, next_cursor: nextCursor, source: fileStoreSource(store) }, 200);
       } catch (error) {
         unavailable(error);
         // An empty later page would read as the end of the folder.
         if (after) return c.json({ error: 'The repository listing is unavailable. Try again.' }, 503);
-        return c.json({ entries: [], truncated: false, next_cursor: null }, 200);
+        return c.json({ entries: [], truncated: false, next_cursor: null, source: fileStoreSource(store) }, 200);
       }
     }
 
@@ -821,7 +829,7 @@ export function registerProjectFilesRoutes(): void {
     if (store.kind !== 'git') {
       try {
         const result = await volumePathHistory(volumeFilesOf(store, ref), projectId, treePath, { limit, skip });
-        return c.json({ path, ref, ...result }, 200);
+        return c.json({ path, ref, ...result, source: fileStoreSource(store) }, 200);
       } catch (error) {
         rethrowDatabaseError(error);
         if (error instanceof ConfigVersionInvalidError) return c.json({ error: 'ref not found' }, 404);
@@ -834,7 +842,7 @@ export function registerProjectFilesRoutes(): void {
       const gitProject = await withProjectGitAuth(loaded.row);
       // git-only: the store is git (the flag is off, or `ref` names a git commit); a served workspace reads the path index above.
       const result = await getFileHistory(gitProject, treePath, { ref: await sessionReadRef(gitProject, ref), limit, skip });
-      return c.json({ path, ref, ...result }, 200);
+      return c.json({ path, ref, ...result, source: fileStoreSource(store) }, 200);
     } catch (error) {
       rethrowDatabaseError(error);
       const message = error instanceof Error ? error.message : 'Failed to load history';
@@ -935,7 +943,7 @@ export function registerProjectFilesRoutes(): void {
           query: z.object({}).passthrough(),
         },
       responses: {
-          200: json(z.object({ commits: z.array(CommitSchema), hasMore: z.boolean(), ref: z.string(), path: z.string().nullable() }), 'Commits'),
+          200: json(z.object({ commits: z.array(CommitSchema), hasMore: z.boolean(), ref: z.string(), path: z.string().nullable(), source: FileSourceSchema }), 'Commits'),
           ...errors(400, 404),
       },
     }),
@@ -961,7 +969,7 @@ export function registerProjectFilesRoutes(): void {
         const result = treePath
           ? await volumePathHistory(files, projectId, treePath, { limit, skip })
           : await listVolumeVersions(files, projectId, { limit, skip });
-        return c.json({ ref, path: path ?? null, ...result }, 200);
+        return c.json({ ref, path: path ?? null, ...result, source: fileStoreSource(store) }, 200);
       } catch (error) {
         rethrowDatabaseError(error);
         if (error instanceof ConfigVersionInvalidError) return c.json({ error: 'ref not found' }, 404);
@@ -973,7 +981,7 @@ export function registerProjectFilesRoutes(): void {
     try {
       const gitProject = await withProjectGitAuth(loaded.row);
       const result = await listCommits(gitProject, { ref: await sessionReadRef(gitProject, ref), path, limit, skip });
-      return c.json({ ref, path: path ?? null, ...result }, 200);
+      return c.json({ ref, path: path ?? null, ...result, source: fileStoreSource(store) }, 200);
     } catch (error) {
       rethrowDatabaseError(error);
       const message = error instanceof Error ? error.message : 'Failed to load commits';

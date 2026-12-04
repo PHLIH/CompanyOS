@@ -16,9 +16,10 @@ export interface ResolveFilesRefInput {
   /** Canonical project meta, once the `qk.project.summary(id)` cache slot has it. */
   project: { default_branch: string } | undefined;
   /**
-   * The workspace is served from its config volume (`config_volume` on):
-   * every branch name reads the volume head and the header offers no picker,
-   * so a selection persisted before is ignored.
+   * The workspace is served from its config volume: the default branch's
+   * root listing names `config_volume` as its store (`useConfigVolumeServedAt`).
+   * Every branch name then reads the volume head and the header offers no
+   * picker, so a selection persisted before is ignored.
    */
   servedFromConfigVolume?: boolean;
 }
