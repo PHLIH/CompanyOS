@@ -1056,9 +1056,13 @@ flow(
         await world.localRepoPath();
         await world.writeManifest(manifest(agents([])));
       });
-      const run = await world.mintAgentSession({ agent: 'builder', launcher: ctx.P.OWNER });
+      // Shared with the project: `merger`'s session token reads its requests,
+      // so a merge by `merger` reaches the permission checks.
+      const run = await world.mintAgentSession({ agent: 'builder', launcher: ctx.P.OWNER, visibility: 'project' });
       const drafter = await world.mintAgentSession({ agent: 'drafter', launcher: ctx.P.OWNER });
       const merger = await world.mintAgentSession({ agent: 'merger', launcher: ctx.P.OWNER });
+      // A private session: `merger` may not read its requests.
+      const hidden = await world.mintAgentSession({ agent: 'builder', launcher: ctx.P.OWNER });
       const pusher = await world.mintAgentSession({ agent: 'pusher', launcher: ctx.P.OWNER });
       const keeper = await world.mintAgentSession({ agent: 'keeper', launcher: ctx.P.OWNER });
       // The secret-grant route commits the manifest itself, so it runs while the
@@ -1199,6 +1203,17 @@ flow(
         if ((await mainSha()) !== before) throw new Error('a refused merge moved main');
         (await world.owner.post(`${crPath}/:crId/close`, {}, { params: { projectId: project.id, crId } })).status(200);
       });
+      await ctx.step('a request of a private session: `merger`, which may merge but may not read it, gets 404; main unchanged', async () => {
+        const hiddenAuth = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraHeader', GIT_CONFIG_VALUE_0: `Authorization: Bearer ${hidden.secret}` };
+        await git(['push', 'origin', `HEAD:refs/heads/${hidden.sessionId}`], { cwd: work, env: hiddenAuth });
+        const opened = await hidden.client.post(crPath, { title: 'Private change', head_ref: hidden.sessionId }, { params: { projectId: project.id } });
+        opened.status(201);
+        const crId = String(opened.json<any>().cr_id);
+        const before = await mainSha();
+        (await mergeAs(merger.client, crId)).status(404).body().has('$.error', 'Change request not found');
+        if ((await mainSha()) !== before) throw new Error('a refused merge moved main');
+        (await world.owner.post(`${crPath}/:crId/close`, {}, { params: { projectId: project.id, crId } })).status(200);
+      });
       await ctx.step('ref.any without the manifest-write permissions: `merger` pushing straight to main is refused; main unchanged', async () => {
         const mergerAuth = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraHeader', GIT_CONFIG_VALUE_0: `Authorization: Bearer ${merger.secret}` };
         const before = await mainSha();
@@ -1248,6 +1263,7 @@ flow(
       'GET /v1/connectors/workspaces/:projectId/catalog',
       'GET /v1/workspaces/:projectId/files',
       'GET /v1/accounts/:accountId/audit',
+      'PATCH /v1/accounts/:accountId/iam/session-oversight',
       'GET /v1/git/:project/info/refs',
       'POST /v1/git/:project/git-upload-pack',
       'POST /v1/git/:project/git-receive-pack',
@@ -1347,10 +1363,26 @@ flow(
             if (e[key] !== value) throw new Error(`${action}: ${key} = ${JSON.stringify(e[key])}, expected ${value}: ${JSON.stringify(e).slice(0, 800)}`);
           }
         }
+        // The run is the human's private session: without session oversight the owner reads
+        // who did what, never the row's metadata (the refs).
         const push = events.find((row) => row.action === 'git.push')!;
-        const ref = (push.metadata?.refs ?? []).find((r: any) => r.ref === `refs/heads/${run.sessionId}`);
-        if (!ref || ref.kind !== 'create' || ref.new_sha !== pushed || !/^0+$/.test(ref.old_sha)) {
-          throw new Error(`git.push refs do not record the branch create → ${pushed}: ${JSON.stringify(push.metadata).slice(0, 600)}`);
+        if (JSON.stringify(push.metadata) !== '{}') throw new Error(`git.push metadata of a private run is shown without session oversight: ${JSON.stringify(push.metadata).slice(0, 600)}`);
+        const oversight = (enabled: boolean) =>
+          world.owner.patch('/v1/accounts/:accountId/iam/session-oversight', { enabled }, { params: { accountId: team.id } });
+        (await oversight(true)).status(200);
+        try {
+          await eventually('the git.push refs with session oversight on', async () => {
+            const page = await world.owner.get('/v1/accounts/:accountId/audit', {
+              params: { accountId: team.id },
+              query: { project_id: project.id, session_id: run.sessionId, action: 'git.push' },
+            });
+            const row = page.statusCode === 200 ? page.json<{ events: Array<Record<string, any>> }>().events.find((e) => e.action === 'git.push') : undefined;
+            const ref = (row?.metadata?.refs ?? []).find((r: any) => r.ref === `refs/heads/${run.sessionId}`);
+            const ok = !!ref && ref.kind === 'create' && ref.new_sha === pushed && /^0+$/.test(ref.old_sha);
+            return { ok, detail: `git.push refs do not record the branch create → ${pushed}: ${JSON.stringify(row?.metadata ?? null).slice(0, 600)}` };
+          });
+        } finally {
+          (await oversight(false)).status(200);
         }
       });
     } finally {

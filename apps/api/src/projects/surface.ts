@@ -19,6 +19,12 @@ import './subagent-notice';
 export {
   ConfigPathInvalidError,
   ConfigVersionInvalidError,
+  // A config volume read a retry can outlast: every route answers it 503 (http-errors.ts).
+  ConfigVolumeUnavailableError,
+  configVolumeUnavailableBody,
+  rethrowConfigVolumeUnavailable,
+  volumeReadUnavailable,
+  configReaderAt,
   configSourceFor,
   configWriterFor,
   type ConfigGitRefresh,
@@ -26,6 +32,7 @@ export {
   type ConfigManifestFile,
   type ConfigManifestLegacy,
   type ConfigManifestReadOptions,
+  type ConfigRefReader,
   type ConfigSource,
   type ConfigStoreProject,
   type ConfigWrite,
@@ -51,6 +58,9 @@ export {
 // (consumed by ../git-proxy).
 export { autoMergeAfterPush } from './change-request-automerge';
 export { markForeignSessionBranchPush, recordSessionBranchMove } from './lib/session-foreign-push';
+
+// The 7-day expiry of change requests agent sessions opened (consumed by worker/jobs/change-request-expiry).
+export { runChangeRequestExpiryTick } from './change-request-expiry';
 
 // A My Kortix session's grant, with the list a person allowed a colleague (consumed by platform/services/session-sandbox).
 export { myKortixSessionGrant } from './lib/colleague-access';
@@ -370,3 +380,7 @@ export { secretValueWriteRefusalFor } from './lib/secret-env-budget';
 export function loadConfigImport(): Promise<typeof import('./config-volume/import')> {
   return import('./config-volume/import');
 }
+
+export { withProjectGitWrite, GitMigrationBusyError } from './lib/git-migration-lock';
+// Other people's private work in the workspace-wide logs (consumed by ../accounts/audit).
+export { auditSearchOpenToSql, redactPrivateAuditRows } from './lib/private-work';
