@@ -18,6 +18,16 @@ import type { ConfigAuthor, ConfigChangeApplied, ConfigChangeFile, ConfigVersion
 import type { ProjectFileEntry } from '../git/types';
 import type { ParsedManifest } from '../trigger-types';
 
+/**
+ * One file of {@link ConfigSource.readTree}. `mode`: its permission bits
+ * (`0o644`, `0o755`), when the store names them. The volume names them where
+ * Platinum's listing does; git leaves them out (the git release reads modes
+ * from its own tree listing).
+ */
+export interface ConfigTreeEntry extends ProjectFileEntry {
+  mode?: number;
+}
+
 /** A version id that this store cannot name a version with. Both stores throw it before any read or write. */
 export class ConfigVersionInvalidError extends Error {
   constructor(readonly version: string, reason: string) {
@@ -140,11 +150,12 @@ export interface ConfigSource {
    * lists nothing); a file (`agents/a.md`) lists that one file. An empty list
    * when nothing is there. `size`: git answers null for a blob its partial
    * store has not fetched; the volume answers the size. Throws `ConfigVersionInvalidError`
-   * for an `at` this store cannot name. An entry carries no file mode on
-   * either store: the volume store does not surface the mode its listing
-   * names, and Platinum writes 0o644 for a file saved without one.
+   * for an `at` this store cannot name. `mode`: the volume answers the
+   * permission bits its listing names (Platinum writes 0o644 for a file saved
+   * without one) and leaves `mode` out where the listing names none; git
+   * leaves it out.
    */
-  readTree(opts?: { at?: ConfigVersionId; prefix?: string }): Promise<ProjectFileEntry[]>;
+  readTree(opts?: { at?: ConfigVersionId; prefix?: string }): Promise<ConfigTreeEntry[]>;
 
   /**
    * The parsed manifest at head, with imports resolved. Null when the config

@@ -4,7 +4,8 @@ import { logger } from '../../lib/logger';
 import { VALID_ACTIONS, toLegacyAction } from '../../iam/actions';
 import { isHumanOnlyAction } from '@kortix/shared/workspace-actions';
 import { DEFAULT_SANDBOX_SLUG, type EnvironmentNetwork, environmentBuildsImage } from '@kortix/shared/sandbox';
-import type { GitBackedProject, MirrorRefresh } from '../git';
+import type { MirrorRefresh } from '../git';
+import type { ConfigStoreProject } from '../config-source';
 import {
   GRANTABLE_KORTIX_PERMISSIONS as SCHEMA_GRANTABLE_KORTIX_PERMISSIONS,
   DEPRECATED_KORTIX_PERMISSION_ALIASES,
@@ -89,14 +90,17 @@ function manifestDeclaresAgent(manifest: ParsedManifest, agentName: string): boo
  * The not-declared verdict + message the agent-name gates share: the config
  * GET (404) and the agent model-pin PUT (409). Names the declared agents so a
  * caller can self-correct. `null` = the agent is declared; the caller
- * proceeds.
+ * proceeds. An agent `hidden` from the caller (outside their agent scope)
+ * answers as not declared and is not named.
  */
 export function agentNotDeclaredError(
   manifest: ParsedManifest,
   agentName: string,
+  /** The caller's agent scope: required, so no gate forgets it. `() => false` when nothing is hidden. */
+  hidden: (name: string) => boolean,
 ): { error: string; code: 'agent_not_found' } | null {
-  if (manifestDeclaresAgent(manifest, agentName)) return null;
-  const declared = extractAgents(manifest).specs.map((spec) => spec.name);
+  if (!hidden(agentName) && manifestDeclaresAgent(manifest, agentName)) return null;
+  const declared = extractAgents(manifest).specs.map((spec) => spec.name).filter((name) => !hidden(name));
   const listed = declared.length > 0 ? declared.join(', ') : 'none';
   return {
     error: `No agent "${agentName}" declared in ${manifest.path || MANIFEST_FILENAME}. Declared agents: ${listed}.`,
@@ -115,15 +119,26 @@ export function agentNotDeclaredError(
  * SAME synthesized shape `loadManifestForEdit` (lib/triggers.ts) uses on the
  * agent-config WRITE path, so a blank project's first session-create resolves
  * the same declared default the write path already promises.
+ *
+ * The manifest comes from the project's config store (`configSourceFor`): the
+ * config volume for a workspace served from it, git otherwise. Pass a project
+ * that carries `metadata` (a `ProjectRow`, or a git project with the row's
+ * `metadata`): the store then decides the `config_volume` flag with no query.
+ * `forceRefresh` reaches only the git store. A config volume version without a
+ * manifest is never the blank manifest (`ConfigVolumeNoManifestError`): it reads
+ * as an unreadable manifest, so no agent is declared and every grant is deny-all,
+ * and `rethrowReadErrors` rethrows it.
  */
 export async function loadProjectAgents(
-  project: GitBackedProject,
+  project: ConfigStoreProject,
   opts?: { forceRefresh?: MirrorRefresh; rethrowReadErrors?: boolean },
 ): Promise<LoadedAgents> {
-  const { readManifest, runtimeManifest, synthesizeBlankManifest } = await import('../triggers');
+  const { runtimeManifest, synthesizeBlankManifest } = await import('../triggers');
+  const { readAccessManifest } = await import('../lib/config-volume-head');
   let manifest: ParsedManifest | null;
   try {
-    manifest = await readManifest(project, opts);
+    // A config volume version without a manifest throws here: it fails closed below.
+    manifest = await readAccessManifest(project, opts);
   } catch (err) {
     // FAIL CLOSED for callers that asked to. Both failure modes reaching here —
     // an unreadable manifest (rethrown by readManifest) and an unparseable one

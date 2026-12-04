@@ -34,6 +34,7 @@ export function bindAccounts() {
     dataBoundary: {
       get: P.getAccountDataBoundary,
       set: P.setAccountDataBoundary,
+      deleteSessions: P.deleteDataBoundarySessions,
     },
     leave: P.leaveAccount,
     members: P.listAccountMembers,

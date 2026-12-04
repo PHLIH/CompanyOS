@@ -31,10 +31,9 @@ import { compileConfigVersion, readCompiledConfig, type CompiledConfigRead, type
 import { DriveStorageError } from '../../drives/volumes';
 import { findConfigVolume, readConfigFile, readConfigFileBytes, readConfigTree, type ConfigVolume } from '../config-volume/index';
 import { dropLastValid, findConfigVolumeRow } from '../config-volume/rows';
-import type { ProjectFileEntry } from '../git/types';
 import { parsedManifestFromFile } from '../manifest-io';
 import type { ParsedManifest } from '../trigger-types';
-import { ConfigVersionInvalidError, type ConfigManifestAtOptions, type ConfigManifestFile, type ConfigManifestReadOptions } from './types';
+import { ConfigVersionInvalidError, type ConfigTreeEntry, type ConfigManifestAtOptions, type ConfigManifestFile, type ConfigManifestReadOptions } from './types';
 
 /** The answer of a volume read for a workspace with no config volume head: the selector reads git. */
 export const NO_VOLUME_HEAD: unique symbol = Symbol('no config volume head');
@@ -186,7 +185,7 @@ export interface VolumeConfigReader {
   head(): Promise<string | NoVolumeHead>;
   readFile(path: string, opts?: { at?: string }): Promise<string | NoVolumeHead>;
   readFileBytes(path: string, opts?: { at?: string }): Promise<Uint8Array | NoVolumeHead>;
-  readTree(opts?: { at?: string; prefix?: string }): Promise<ProjectFileEntry[] | NoVolumeHead>;
+  readTree(opts?: { at?: string; prefix?: string }): Promise<ConfigTreeEntry[] | NoVolumeHead>;
   readManifest(opts?: ConfigManifestReadOptions): Promise<ParsedManifest | null | NoVolumeHead>;
   readManifestAt(at: string, opts?: ConfigManifestAtOptions): Promise<ConfigManifestFile | null | NoVolumeHead>;
 }
@@ -199,7 +198,7 @@ const isNotAFolder = (err: unknown) => err instanceof DriveStorageError && err.s
  * (from `readConfigTree`), and a `prefix` that names a file lists that one
  * file, where Platinum answers `409 not_a_directory`.
  */
-async function treeAsGit(cv: ConfigVolume, at: string, prefix: string | undefined): Promise<ProjectFileEntry[]> {
+async function treeAsGit(cv: ConfigVolume, at: string, prefix: string | undefined): Promise<ConfigTreeEntry[]> {
   try {
     return await readConfigTree(cv, { at, ...(prefix !== undefined ? { prefix } : {}) });
   } catch (err) {

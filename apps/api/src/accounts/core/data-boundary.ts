@@ -9,6 +9,7 @@ import { readJsonObject } from '../../shared/http-body';
 import { accountIdParam } from '../../shared/route-params';
 import { auditIam } from '../iam/http-helpers';
 import { dataBoundaryStatus, enableAccountDataBoundary, setAccountDataBoundary, type DataBoundaryStatus } from '../data-boundary';
+import { DATA_BOUNDARY_DELETE_LIMIT, deleteDataBoundarySessions } from '../data-boundary-sessions';
 import { AccountIdParam, accountsRouter } from './app';
 
 const Part = z.object({
@@ -20,7 +21,12 @@ const Part = z.object({
   detail: z.string(),
 });
 
-const Blocker = z.object({ id: z.enum(['files_region', 'channel', 'connector', 'sandbox']), message: z.string() });
+const Blocker = z.object({
+  id: z.enum(['files_region', 'channel', 'connector', 'sandbox']),
+  message: z.string(),
+  /** How many items the blocker covers: the sessions of the `sandbox` blocker. */
+  count: z.number().int().optional(),
+});
 
 const DataBoundaryResponse = z.object({
   /** 'eu' while the account keeps its data in the EU; null = no boundary. */
@@ -151,6 +157,60 @@ export function registerDataBoundaryRoutes(): void {
         });
       }
       return c.json(body(await dataBoundaryStatus(accountId), true), 200);
+    },
+  );
+  accountsRouter.openapi(
+    createRoute({
+      method: 'post',
+      path: '/{workspaceId}/data-boundary/delete-sessions',
+      tags: ['accounts'],
+      summary: 'Delete the sessions that keep a sandbox outside the EU',
+      description:
+        'Clears the `sandbox` blocker of the EU data boundary. Each session goes through the normal session delete: its ' +
+        'sandbox is removed, running work stops, and the session stays restorable for 30 days. A session is deleted only ' +
+        'when the caller owns it or manages its workspace; the rest count as `not_allowed`. Deletes at most ' +
+        `${DATA_BOUNDARY_DELETE_LIMIT} sessions per call. Needs account.write and a person's credential, like the switch.`,
+      ...auth,
+      request: { params: AccountIdParam },
+      responses: {
+        200: json(
+          z.object({
+            deleted: z.number().int(),
+            not_allowed: z.number().int(),
+            failed: z.number().int(),
+            status: DataBoundaryResponse,
+          }),
+          'Sessions deleted, and the boundary status after',
+        ),
+        ...errors(401, 403, 404),
+      },
+    }),
+    async (c) => {
+      const accountId = accountIdParam(c);
+      const actor = await actorOf(c, accountId);
+      await assertAuthorized(actor, ACCOUNT_ACTIONS.ACCOUNT_WRITE);
+      if (!(await isPersonCredential(c, actor))) {
+        return c.json({ error: 'Only a person can clear the EU data boundary blockers.', code: 'person_only' }, 403);
+      }
+      const outcome = await deleteDataBoundarySessions(actor, accountId);
+      if (outcome.deleted.length) {
+        await auditIam(c, {
+          accountId,
+          action: 'account.data_boundary.sessions_deleted',
+          resourceType: 'account',
+          resourceId: accountId,
+          after: { deleted: outcome.deleted.length, session_ids: outcome.deleted, not_allowed: outcome.notAllowed, failed: outcome.failed },
+        });
+      }
+      return c.json(
+        {
+          deleted: outcome.deleted.length,
+          not_allowed: outcome.notAllowed,
+          failed: outcome.failed,
+          status: body(await dataBoundaryStatus(accountId), true),
+        },
+        200,
+      );
     },
   );
 }

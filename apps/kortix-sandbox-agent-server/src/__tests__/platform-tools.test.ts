@@ -633,7 +633,7 @@ describe('kortix_schedules follow-through', () => {
     fakeKortix(`'triggers add ${TEXT} --on=cr-merged --cr=42 --json') echo '${trigger('{"type":"change_request","cr_id":"42","base":null}')}' ;;
   'triggers add ${TEXT} --on=webhook --secret-env=ORDERS_SECRET --json') echo '${trigger('{"type":"webhook","secret_env":"ORDERS_SECRET","webhook_url":"https://api.example.com/v1/webhooks/proj_1/trigger.cccccccccccc"}')}' ;;
   'triggers add ${TEXT} --on=event --connector=gmail --event=GMAIL_NEW_GMAIL_MESSAGE --config={"labelIds":"INBOX"} --json') echo '${trigger('{"type":"event","connector":"gmail","event":"GMAIL_NEW_GMAIL_MESSAGE"}')}' ;;
-  'triggers add ${TEXT}'*' --on=app --app=shop --json') echo '${trigger('{"type":"app","app":"shop"}')}' ;;`)
+  'triggers add ${TEXT} --on=app --app=shop --event=order.paid --json') echo '${trigger('{"type":"log","events":["app.shop.order.paid"],"source":null,"subject":null}')}' ;;`)
     const merged = await run('kortix_schedules', { action: 'wake_on', text: TEXT, on: 'cr_merged', cr: '42' })
     expect(merged.card.title).toBe('Will wake when change request 42 merges')
     expect(merged.data).toMatchObject({ id: 'trigger.cccccccccccc', on: 'cr_merged', condition: 'change request 42 merges', next_fire: null })
@@ -643,10 +643,10 @@ describe('kortix_schedules follow-through', () => {
     expect(hook.data).toMatchObject({ webhook_url: 'https://api.example.com/v1/webhooks/proj_1/trigger.cccccccccccc' })
     const mail = await run('kortix_schedules', { action: 'wake_on', text: TEXT, on: 'connector_event', connector: 'gmail', event: 'GMAIL_NEW_GMAIL_MESSAGE', config: { labelIds: 'INBOX' } })
     expect(mail.card.title).toBe('Will wake when gmail sends GMAIL_NEW_GMAIL_MESSAGE')
-    // `--on app` has no event filter: the text tells the woken turn which event matters.
+    // `--on app --event` is an Event source on that one App event (app.shop.order.paid).
     const app = await run('kortix_schedules', { action: 'wake_on', text: TEXT, on: 'app_event', app: 'shop', event: 'order.paid' })
     expect(app.card.title).toBe('Will wake when App shop sends order.paid')
-    expect(argvs()[3]).toBe(`triggers add ${TEXT} (This wakes on every event from App shop; act only on "order.paid" and end the turn on any other.) --on=app --app=shop --json`)
+    expect(argvs()[3]).toBe(`triggers add ${TEXT} --on=app --app=shop --event=order.paid --json`)
     expect(argvs()).toHaveLength(4)
   })
 
@@ -874,6 +874,22 @@ describe('kortix_change_requests', () => {
     })
   })
 
+  test('get and list carry merge_mode and auto_merge as the CLI prints them', async () => {
+    const autoMerge = '{"status":"held","code":"MANIFEST_INVALID","reason":"kortix.yaml is invalid.","agent":"worker","head_commit_sha":"abc","checked_at":"2026-10-30T09:01:00.000Z"}'
+    const held = CR.replace('"status":"open"', `"status":"open","auto_merge":${autoMerge}`)
+    const merged = CR.replace('"status":"open"', '"status":"merged","merge_mode":"auto"')
+    fakeKortix(`'cr ls --status=all --limit=50 --json') echo '{"change_requests":[${held},${merged}],"next_cursor":null}' ;;
+  'cr show 3 --json') echo '{"change_request":${held},"merge_preview":null}' ;;
+  'cr diff 3 --json') echo '{"patch":""}' ;;
+  ${ROSTER}`)
+    const listed = await run('kortix_change_requests', { action: 'list', status: 'all' })
+    const rows = (listed.data as { change_requests: Array<Record<string, unknown>> }).change_requests
+    expect(rows[0]!.auto_merge).toEqual(JSON.parse(autoMerge))
+    expect(rows[1]!.merge_mode).toBe('auto')
+    const got = await run('kortix_change_requests', { action: 'get', id: '3' })
+    expect((got.data as Record<string, unknown>).auto_merge).toEqual(JSON.parse(autoMerge))
+  })
+
   /** A fake `kortix cr ls` over `total` merged change requests, newest first, as the real CLI pages them. */
   function pagedCrList(total: number, honorsLimit: boolean, titlePad = 0) {
     const rows = join(bin, 'rows.json')
@@ -982,7 +998,27 @@ console.log(JSON.stringify({ change_requests: rowsOut, next_cursor: rest.length 
     expect(merged.data).toMatchObject({ number: 3, status: 'merged', also_merged: ['#4', '#5'] })
     const refused = await run('kortix_change_requests', { action: 'merge', id: '4' })
     expect(refused.error).toEqual({ kind: 'invalid', message: 'Change request #4 is closed: only an open one merges.' })
-    expect(argvs()).toEqual(['cr show 3 --json', 'cr merge 3 --message=- tidy up', 'cr show 4 --json'])
+    expect(argvs()).toEqual(['cr show 3 --json', 'cr merge 3 --message=- tidy up', 'cr show 3 --json', 'cr show 4 --json'])
+  })
+
+  test('merge and close return what the API answers for the merged or closed request, never an older auto_merge', async () => {
+    const heldBlock = '"auto_merge":{"status":"held","code":"MANIFEST_INVALID","reason":"kortix.yaml is invalid.","agent":"worker","head_commit_sha":"abc","checked_at":"2026-10-30T09:01:00.000Z"}'
+    const open = CR.replace('"status":"open"', `"status":"open",${heldBlock}`)
+    const mergedByApi = CR.replace('"status":"open"', '"status":"merged","merge_mode":"manual"')
+    const closedByApi = CR.replace('"status":"open"', '"status":"closed"')
+    // `cr show` answers the open request first (the read before the action), the settled one after it.
+    const flip = join(bin, 'flip')
+    fakeKortix(`'cr show 3 --json') if [ -f ${JSON.stringify(flip)} ]; then echo '{"change_request":${mergedByApi},"merge_preview":null}'; else echo '{"change_request":${open},"merge_preview":{"can_merge":true,"conflicts":[]}}'; fi ;;
+  'cr merge 3') touch ${JSON.stringify(flip)}; echo 'Merged CR #3 (fast-forward) abc1234' ;;
+  'cr show 5 --json') if [ -f ${JSON.stringify(flip)} ]; then echo '{"change_request":${closedByApi.replace('"number":3', '"number":5')},"merge_preview":null}'; else echo '{"change_request":${open.replace('"number":3', '"number":5')},"merge_preview":null}'; fi ;;
+  'cr close 5') touch ${JSON.stringify(flip)}; echo 'Closed CR #5' ;;`)
+    const merged = await run('kortix_change_requests', { action: 'merge', id: '3' })
+    expect(merged.data).toMatchObject({ status: 'merged', merge_mode: 'manual' })
+    expect((merged.data as Record<string, unknown>).auto_merge).toBeUndefined()
+    rmSync(flip, { force: true })
+    const closed = await run('kortix_change_requests', { action: 'close', id: '5' })
+    expect(closed.data).toMatchObject({ status: 'closed', closed: true })
+    expect((closed.data as Record<string, unknown>).auto_merge).toBeUndefined()
   })
 
   test('close: closes an open one; a refusal names who can grant it', async () => {

@@ -10,7 +10,6 @@ export const ACCOUNT_HUB_TRANSLATION_KEYS: Readonly<Record<string, string>> = {
   Git: 'textb949c922b6ef',
   Groups: 'text39bbb719fa2b',
   Help: 'textb79cac926e0b',
-  Legal: 'text4787eaf7c938',
   'How access works in this workspace.': 'text61ff61757ef1',
   Identity: 'text999f23fcd7be',
   Members: 'text1044a4c056d0',
@@ -27,7 +26,5 @@ export const ACCOUNT_HUB_TRANSLATION_KEYS: Readonly<Record<string, string>> = {
   Support: 'textbe91940b79f4',
   Tokens: 'texta039dfb9628b',
   Usage: 'text8d59829c1e15',
-  'The DPA sets the terms under which Kortix processes personal data for this workspace. Signing it is optional.':
-    'textb63ea0e1cfef',
   'Your logo, icon, favicon, and product name for everyone in this workspace.': 'text710afdcc45d8',
 };

@@ -7,9 +7,10 @@
 //
 // Some folders are special:
 // - `/Users/<name>` is one person's folder. Grants above it never reach into
-//   it, and only its owner and the project's admins may open it until its
-//   owner shares it. An admin reaches it as a person, never through a session
-//   (`adminPeople`), and every such open is recorded for the owner to see.
+//   it, and only its owner may open it until its owner shares it. Admins
+//   reach it only when the account's owner turned on "admins can open every
+//   session" (`adminPeople`), as a person, never through a session, and every
+//   such open is recorded for the owner to see.
 // - `/Channels/<space_id>`, where `<space_id>` is a private channel of the
 //   project, is that channel's folder, protected the same way. Kortix gives
 //   each channel member one `write` grant; nobody holds `manage`, so nothing in
@@ -87,9 +88,11 @@ export interface FolderSubject {
   /** Project admin: manage everywhere except in private channels' folders, and in people's own folders only with `adminPeople`. */
   admin?: boolean;
   /**
-   * The admin is a person, not a session (2026-11-02, Marko: admins get full
-   * access): their admin reach covers people's own folders too. A session of
-   * an admin never has it, so no agent inherits another person's folder.
+   * The admin is a workspace owner or admin acting as a person, not a
+   * session, and the account's oversight policy is on
+   * (`hasAccountSessionOversight`, off by default): their admin reach covers
+   * people's own folders too. A session of an admin never has it, so no agent
+   * inherits another person's folder.
    */
   adminPeople?: boolean;
   /** The project's private channel folders; absent means none. */
@@ -255,11 +258,17 @@ export interface FolderMountPlan {
   skipped: string[];
 }
 
-const RESERVED_MOUNT_NAMES = new Set(['me', 'readme-md']);
+/** A Bot's folders, `/Bots/<bot_id>` (projects/lib/bots/keys.ts `botFolder`). */
+export const BOTS_DIR = '/Bots';
+
+// `bot`: only a Bot's own folder mounts as /drives/bot (keys.ts `BOT_MOUNT_PATH`).
+const RESERVED_MOUNT_NAMES = new Set(['me', 'readme-md', 'bot']);
 
 export function folderMountName(path: string): string {
   // A space's folder is named by its id; a session mounts it as /drives/space.
   if (path.startsWith(`${SESSION_GROUPS_DIR}/`) && path.split('/').length === 3) return 'space';
+  // A Bot's folder is named by its id; a Bot session mounts it as /drives/bot.
+  if (path.startsWith(`${BOTS_DIR}/`) && path.split('/').length === 3) return 'bot';
   const last = path.split('/').filter(Boolean).pop() ?? 'files';
   const slug = last
     .normalize('NFKD')
@@ -381,6 +390,12 @@ export function sessionMountCandidates(
      * (`sessionGroupDriveFolder`), mounted at /drives/space.
      */
     spaceFolder?: string | null;
+    /**
+     * With `kortix_bot` on, the folder of the Bot the session belongs to
+     * (`/Bots/<bot_id>`: a Bot chat, or a child it started), mounted
+     * read-write at /drives/bot: the Bot reads and writes its own memory there.
+     */
+    botFolder?: string | null;
   },
 ): FolderMountCandidate[] {
   const candidates: FolderMountCandidate[] = [];
@@ -403,6 +418,7 @@ export function sessionMountCandidates(
   }
   if (who.channelFolder) candidates.push({ path: who.channelFolder, level: 'write', priority: 0 });
   else if (who.spaceFolder) candidates.push({ path: who.spaceFolder, level: 'write', priority: 0 });
+  if (who.botFolder) candidates.push({ path: who.botFolder, level: level('write'), priority: 0 });
   return candidates;
 }
 
