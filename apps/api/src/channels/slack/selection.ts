@@ -345,5 +345,5 @@ async function loadLiveConfig(row: typeof projectsView.$inferSelect) {
   } catch {
     // Repo unreachable — fall back to whatever loadProjectConfig can infer.
   }
-  return loadProjectConfig(row, files, reader);
+  return loadProjectConfig(row, files, row.defaultBranch, reader);
 }

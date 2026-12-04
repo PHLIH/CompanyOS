@@ -37,7 +37,7 @@ export {
 
 // A config volume at one version (consumed by config-releases: the release of a volume version).
 export { VOLUME_VERSION_ID } from './config-source/volume';
-export { findConfigVolume, readConfigFileBytes, readConfigHead, readConfigTree } from './config-volume';
+export { findConfigVolume, isVersionNotInVolume, readConfigFileBytes, readConfigHead, readConfigTree } from './config-volume';
 
 // Git-proxy public API (consumed by ../git-proxy).
 export {
@@ -47,6 +47,12 @@ export {
   RETRYABLE_GIT_AUTH_REASONS,
   type GitProxyAuth,
 } from './lib/git';
+
+// Auto-merge after a session's push, the tip a session's own accepted push
+// records, and the mark a push by anyone else to a session's branch leaves
+// (consumed by ../git-proxy).
+export { autoMergeAfterPush } from './change-request-automerge';
+export { markForeignSessionBranchPush, recordSessionBranchMove } from './lib/session-foreign-push';
 
 // A My Kortix session's grant, with the list a person allowed a colleague (consumed by platform/services/session-sandbox).
 export { myKortixSessionGrant } from './lib/colleague-access';
@@ -89,6 +95,10 @@ export async function runEvalRunnerTick(now?: Date): Promise<number> {
 // A person's pins and archive (consumed by account erasure and offboarding).
 export { deleteMemberSessionStates, deleteUserSessionStates } from './lib/session-user-state';
 
+// Bots (`kortix_bot`): a Bot's two memory layers (consumed by memory/layers.ts) a Bot turn's memory list (memory/turn-context.ts), and a Bot session's folder mount (drives/service.ts).
+export { botFolderGrantsFor, botMemoryLayer, botSessionFolder, botTurnMemory, parseBotMemoryLayerKey } from './lib/bots/memory';
+export { sweepStaleBotRuns } from './lib/bots/runs';
+
 // Session helpers (consumed by channels and provisioning).
 export {
   buildSessionSandboxEnvVars,
@@ -102,6 +112,7 @@ export {
   createSession,
   startSession,
   continueSession,
+  deleteSession,
   deliverThroughQueue,
   drainSessionLifecycleQueue,
   resolveProjectAutomationActor,
@@ -129,6 +140,10 @@ export { extractAgents, grantsByAgent, loadProjectAgents } from './agents';
 export { mentionTokens } from './lib/mentions';
 export { resolveAndAuthorizeAgentAs } from './lib/agent-access';
 export { isSpawnAncestor, loadVisibleSession, loadVisibleSessionsForList, sessionTokenMayMessage } from './lib/session-visibility';
+// The workspace gate of the session routes, for a service that acts on many
+// sessions at once (accounts/data-boundary-sessions.ts).
+export { authorizeProjectAccess, loadProjectRow } from './lib/project-access';
+export { callerHasManagerStanding } from './lib/session-visibility';
 export { sessionHoldsLiveTurn } from './session-lifecycle/inbox-admission';
 // Does a sandbox's runtime keep a prompt's message id (consumed by the sandbox proxy's wire-id placement).
 export { sandboxKeepsMessageIds } from './session-lifecycle/inbox-admission';
@@ -216,6 +231,17 @@ export const loadEventPoller = async (): Promise<void> => {
   await import('./trigger-events/mcp-poll');
 };
 
+// A person's Slack channel message as a `slack.message` connector event (consumed by
+// channels/slack/dispatch.ts). Lazy for the same cycle as above.
+export const deliverSlackMessage = async (...args: Parameters<typeof import('./trigger-events/channel-source').slackMessageDeliveries>): Promise<void> => {
+  const [{ CHANNEL_SOURCE_ID, slackMessageDeliveries }, { deliverEvents }] = await Promise.all([
+    import('./trigger-events/channel-source'),
+    import('./trigger-events/deliver'),
+  ]);
+  const deliveries = slackMessageDeliveries(...args);
+  if (deliveries.length) await deliverEvents(CHANNEL_SOURCE_ID, deliveries);
+};
+
 // Emit a workspace event, best effort, with the handler runs it matches (consumed by channels/core/channel-event.ts).
 export const produceWorkspaceEvent: typeof import('./events/producers').produce =
   async (...args) => (await import('./events/producers')).produce(...args);
@@ -296,7 +322,8 @@ export {
 } from './git/push-manifest-check';
 // A manifest write refused while the default branch's kortix.yaml is not YAML (consumed by the HTTP error handler).
 export { CONFIG_VOLUME_SERVED_CODE, ConfigServedFromVolumeError, ManifestWriteRefusedError } from './manifest-io';
-export { refusedServedConfigPaths, volumeServedWriteRule } from './lib/config-volume-head';
+export { refusedServedConfigPaths, servedConfigVolumeHead, volumeServedWriteRule } from './lib/config-volume-head';
+export { notifyConfigSourceSwitched } from './lib/config-convergence-triggers';
 
 // The transfer engine and the workspace split's data movement (consumed by workspaces/split).
 export {

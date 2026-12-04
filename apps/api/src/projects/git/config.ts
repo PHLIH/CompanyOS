@@ -371,17 +371,29 @@ export async function readProjectSkillDescriptions(
 }
 
 /**
- * The project config summary at the default branch, with the Kortix skills.
- * A workspace served from its config volume reads the volume head
- * (`configReaderAt`). A caller that listed `files` with a reader passes it,
- * so both are read at one version.
+ * The project config summary at `ref` (the default branch), with the Kortix
+ * skills. `files` must be the listing at `ref`. A workspace served from its
+ * config volume reads the volume head (`configReaderAt`). A caller that
+ * listed `files` with a reader passes it, so both are read at one version.
  */
 export async function loadProjectConfig(
   project: ConfigStoreProject,
   files?: ProjectFileEntry[],
+  ref = project.defaultBranch,
   reader?: ConfigRefReader,
 ): Promise<ProjectConfigSummary> {
-  return withKortixSkills(await loadRepoConfigSummary(project, files, project.defaultBranch, reader ? { reader } : {}));
+  return withKortixSkills(await loadRepoConfigSummary(project, files, ref, reader ? { reader } : {}));
+}
+
+/** The prompt file kortix.yaml names for agent `name` (`prompt_file`), or null. */
+export function declaredPromptFile(manifest: Record<string, unknown>, name: string): string | null {
+  const block = manifestMap(manifestMap(manifest.agents)[name]);
+  return manifestText(block.prompt_file);
+}
+
+/** The skills kortix.yaml declares: each name and the SKILL.md in its folder. */
+export function declaredSkillFiles(manifest: Record<string, unknown>): Array<{ name: string; path: string }> {
+  return Object.entries(manifestMap(manifest.skills)).map(([name, folder]) => ({ name, path: `${String(folder)}/SKILL.md` }));
 }
 
 /**
@@ -447,7 +459,7 @@ export async function loadRepoConfigSummary(
     const block = map(blocks[spec.name]);
     return {
       name: spec.name,
-      path: text(block.prompt_file) ?? spec.path,
+      path: declaredPromptFile(manifest, spec.name) ?? spec.path,
       title: text(block.title)?.trim() ?? null,
       description: text(block.description),
       mode: text(block.mode),
@@ -456,9 +468,9 @@ export async function loadRepoConfigSummary(
       space: text(block.space),
     };
   });
-  const { agents } = resolveConfigAgents(natives, loadedAgents, (spec) => text(map(blocks[spec.name]).prompt_file) ?? undefined);
+  const { agents } = resolveConfigAgents(natives, loadedAgents, (spec) => declaredPromptFile(manifest, spec.name) ?? undefined);
 
-  const skillEntries = Object.entries(map(manifest.skills)).map(([name, folder]) => ({ name, path: `${String(folder)}/SKILL.md` }));
+  const skillEntries = declaredSkillFiles(manifest);
   // One fetch for every SKILL.md, not one per skill (`prefetchRepoFiles`).
   await reader.prefetchFiles(skillEntries.map(({ path }) => path).filter((path) => repoPaths.has(path)));
   const projectSkills = await Promise.all(
@@ -505,13 +517,17 @@ export function withKortixSkills(config: ProjectConfigSummary): ProjectConfigSum
 }
 
 function withKortixSkillList(skills: ProjectConfigSummary['skills']): ProjectConfigSummary['skills'] {
+  return [...skills, ...kortixSkillsBesides(skills)].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The Kortix skills that `skills` does not name, each at `skills/<name>/SKILL.md`: what {@link withKortixSkills} adds. */
+export function kortixSkillsBesides(skills: ReadonlyArray<{ name: string }>): ProjectConfigSummary['skills'] {
   const names = new Set(skills.map((skill) => skill.name));
-  const kortixSkills = listManagedSkills()
+  return listManagedSkills()
     .filter((skill) => !names.has(skill.name))
     .map((skill) => ({
       name: skill.name,
       path: `${SKILLS_DIR}/${skill.name}/SKILL.md`,
       description: skill.description || null,
     }));
-  return [...skills, ...kortixSkills].sort((a, b) => a.name.localeCompare(b.name));
 }

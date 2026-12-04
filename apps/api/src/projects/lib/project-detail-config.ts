@@ -76,7 +76,7 @@ export async function loadProjectDetailConfig(
     headers['X-Kortix-Config-Source'] = 'live';
     const reader = await liveReader();
     if (reader) files = await listLive(reader);
-    rawConfig = reader ? await loadProjectConfig(loaded.row, files, reader) : disconnectedProjectConfig();
+    rawConfig = reader ? await loadProjectConfig(loaded.row, files, ref, reader) : disconnectedProjectConfig();
   }
   // Per-resource scoping: hide agents/skills this member isn't granted (owner/
   // admins/SAs see everything). No-op when the project has no resource grants.

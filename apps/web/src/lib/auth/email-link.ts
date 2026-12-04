@@ -53,6 +53,16 @@ export function emailLinkRecipientHash(email: string): string {
   return createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 16);
 }
 
+/**
+ * The recipient hash a link names: `e` from the API's send-email hook, or the
+ * hash of `email`, which GoTrue's own templates (local stack, SMTP-only
+ * self-host) carry instead because a template cannot hash.
+ */
+export function emailLinkRecipient(input: { e: string | null; email: string | null }): string | null {
+  if (input.e && /^[0-9a-f]{16}$/.test(input.e)) return input.e;
+  return input.email?.includes('@') ? emailLinkRecipientHash(input.email) : null;
+}
+
 export type EmailLinkAction = {
   /** Path the page's form POSTs to (same origin). */
   action: string;

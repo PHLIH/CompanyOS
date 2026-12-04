@@ -47,6 +47,7 @@ func TestEveryTemplateLinksToTheEmailLinkPage(t *testing.T) {
 					"RedirectTo":      target,
 					"TokenHash":       "pkce_synthetic-hash",
 					"Token":           "123456",
+					"Email":           "person@example.test",
 					"ConfirmationURL": "https://auth.example.test/verify?token=synthetic",
 				})
 				if err != nil {
@@ -63,6 +64,12 @@ func TestEveryTemplateLinksToTheEmailLinkPage(t *testing.T) {
 				if link.Scheme+"://"+link.Host != "https://app.example.test" || link.Path != "/auth/email-link" ||
 					q.Get("token_hash") != "pkce_synthetic-hash" || q.Get("type") != kind || q.Get("redirect_to") != target {
 					t.Fatalf("link = %s", link)
+				}
+				// The browser that asked for the email continues without a
+				// click only when the link names its recipient.
+				wantEmail := kind == "signup" || kind == "magiclink" || kind == "recovery"
+				if (q.Get("email") == "person@example.test") != wantEmail {
+					t.Fatalf("%s: email = %q", file, q.Get("email"))
 				}
 			})
 		}

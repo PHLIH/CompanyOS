@@ -154,6 +154,7 @@ export type FeatureFlagKey =
   | 'platinum_cache'
   /** Sidebar rail: a fixed icon rail (Home, Search, More) beside the sidebar panel on desktop. Client-only, off by default. */
   | 'sidebar_rail'
+  | 'kortix_bot'
   /** Agent rail: the rail lists the project and its primary agents; each opens its own sidebar (sessions, Customize). Client-only, off by default. */
   | 'agent_rail'
   /** Config volume: the workspace's config (kortix.yaml, agents/, skills/) lives on one versioned Platinum volume instead of git. Operator-only, off by default; no feature code reads it yet. */
@@ -162,6 +163,8 @@ export type FeatureFlagKey =
   | 'change_request_automerge'
   /** Kortix Vault: a per-agent password manager (logins, passwords, 2FA keys, recovery codes, notes). Off by default. */
   | 'agent_vault'
+  /** Kortix Agentic Payments: payment cards for agents with limits and a ledger. Work in progress, off by default. */
+  | 'agent_payments'
   /** @deprecated Withdrawn — agents messaging people left the product. The API no longer lists, resolves, or accepts it. Removed in the next major. */
   | 'human_messaging';
 
@@ -231,10 +234,12 @@ export const FEATURE_FLAG_KEYS: readonly FeatureFlagKey[] = [
   'review_swipe',
   'platinum_cache',
   'sidebar_rail',
+  'kortix_bot',
   'agent_rail',
   'config_volume',
   'change_request_automerge',
   'agent_vault',
+  'agent_payments',
 ] as const;
 
 /**
@@ -674,6 +679,16 @@ export type CreateWorkspaceRepoInput = CreateProjectRepoInput;
 export interface ProvisionProjectInput {
   account_id?: string;
   name: string;
+  /**
+   * `'eu'`: a NEW workspace starts inside the EU data boundary. The API turns
+   * the account's switch on before the workspace has any Files or sandbox, so
+   * they are created in the EU (`GET /accounts/:id/data-boundary` reads
+   * `boundary: 'eu'` at once). Honored by `createWorkspace` and by a
+   * provision with `new_workspace`; ignored when the call names an existing
+   * account. Absent or null: off. Any other value answers `400
+   * invalid_data_boundary`.
+   */
+  data_boundary?: 'eu' | null;
   /** Seed the managed repo with the Kortix starter so sessions can boot. */
   seed_starter?: boolean;
   /** Default branch for the newly-created managed repo. Omit to accept the
