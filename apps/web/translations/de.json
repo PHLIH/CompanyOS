@@ -373,7 +373,8 @@
       "ownerTypeOrg": "Organisation",
       "createPersonalAuthorize": "Kortix bittet GitHub beim ersten Erstellen eines Repositorys in einem persönlichen Konto um deine Autorisierung.",
       "importHint": "Kortix liest Agenten aus der kortix.yaml in diesem Repository. Ohne sie öffnet der Workspace einen Einrichtungs-Prompt, den du in deinen Coding-Agenten kopierst."
-    }
+    },
+    "advanced": "Erweitert"
   },
   "projectHome": {
     "welcome": {
@@ -22432,7 +22433,8 @@
       "workspace_config": {
         "name": "Workspace-Konfiguration",
         "in_eu": "In der EU gespeichert.",
-        "open": "In einem GitHub-Repository in den USA gespeichert."
+        "open": "Von Kortix verwaltetes Git hostet sie. Migriere jeden Workspace in dein eigenes Git-Repository.",
+        "depends": "In deinem eigenen Git-Repository gespeichert. Wo es liegt, hängt von deinem Git-Anbieter ab."
       },
       "sandboxes": {
         "name": "Sandboxes und Dateien",
@@ -29131,5 +29133,32 @@
       "app": "Live-App",
       "appPort": "Läuft auf Port {port}"
     }
+  },
+  "gitHosting": {
+    "providerLabel": "Git-Anbieter",
+    "setupUnavailable": "{provider} ist auf dieser Kortix-Instanz nicht eingerichtet. Ein Plattform-Admin fügt zuerst die OAuth-App hinzu.",
+    "connectAfterCreate": "Verbinde {provider}, nachdem du diesen Workspace erstellt hast. Migriere ihn dann unter Workspace-Einstellungen › Git.",
+    "connect": "{provider} verbinden",
+    "connecting": "Warte auf {provider}…",
+    "connectError": "Die Anmeldung bei {provider} konnte nicht geöffnet werden. Erlaube Pop-ups und versuche es erneut.",
+    "connectedAs": "Verbunden als {account}",
+    "loadProvidersError": "Git-Anbieter konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "modeExisting": "Bestehendes Repository",
+    "modeNew": "Neues Repository",
+    "repositoryLabel": "Repository",
+    "loadRepositoriesError": "Repositories konnten nicht geladen werden. Versuche es erneut.",
+    "newNameLabel": "Repository-Name",
+    "newNameHint": "Kortix erstellt ein leeres Repository mit diesem Namen.",
+    "newNameInvalid": "Verwende Buchstaben, Ziffern, Punkte, Bindestriche und Unterstriche.",
+    "managedTitle": "Dieser Workspace nutzt von Kortix verwaltetes Git",
+    "managedDescription": "Migriere ihn in dein eigenes GitHub-, GitLab- oder Bitbucket-Repository. Alle Branches und Commits ziehen mit um.",
+    "migrateAction": "Repository migrieren",
+    "migrateTitle": "Repository migrieren",
+    "migrateDescription": "Kortix kopiert alle Branches und Commits in dein Repository. Neue Sessions nutzen es danach.",
+    "migrateRequirement": "Wähle ein leeres Repository. Beende zuerst aktive Sessions und schließe offene Change Requests.",
+    "migratedToast": "Repository migriert",
+    "migrateError": "Das Repository konnte nicht migriert werden. Versuche es erneut.",
+    "cancel": "Abbrechen"
   }
 }

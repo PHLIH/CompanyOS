@@ -67,6 +67,8 @@ export function fingerprintOf(state: NewWorkspaceFormState): string {
     state.accountId ?? 'new',
     state.name.trim(),
     state.source,
+    // Another Git destination is another workspace, never a replay of this one.
+    state.git ? `${state.git.provider}/${state.git.repository?.clone_url ?? state.git.newName.trim()}` : '',
   ].join(':');
 }
 
