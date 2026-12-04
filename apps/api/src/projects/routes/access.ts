@@ -8,7 +8,7 @@
  *   POST   /{workspaceId}/relations/explain    why a subject has or lacks a permission
  */
 import { createRoute, z } from '@hono/zod-openapi';
-import { PROJECT_ACTIONS, authorize, type Actor } from '../../iam';
+import { PROJECT_ACTIONS, authorize, type Actor, type ResourceRef } from '../../iam';
 import { triggerResource } from '../lib/project-resources';
 import { actorOf } from '../../middleware/actor';
 import { auth, errors, json } from '../../openapi';
@@ -108,9 +108,10 @@ export function registerAccessRoutes(): void {
       const rows = await listAccess(workspaceId, filter);
       if (!filter.resource) return c.json({ grants: rows.map(serialize) }, 200);
       const actor = await actorOf(c, loaded.row.accountId);
+      const resource = await withTriggerAgent(loaded.row, filter.resource);
       const [canManage, canEdit] = await Promise.all([
-        mayManage(actor, workspaceId, loaded.row.accountId, filter.resource),
-        mayEdit(actor, loaded.row, filter.resource),
+        mayManage(actor, workspaceId, loaded.row.accountId, resource),
+        mayEdit(actor, loaded.row, resource),
       ]);
       return c.json({ grants: rows.map(serialize), can_manage: canManage, can_edit: canEdit }, 200);
     },
@@ -138,7 +139,7 @@ export function registerAccessRoutes(): void {
       if (!loaded) return c.json({ error: 'Not found' }, 404);
       const body = c.req.valid('json');
       const actor = await actorOf(c, loaded.row.accountId);
-      const row = await grantAccess(actor, { workspaceId, accountId: loaded.row.accountId, ...body });
+      const row = await grantAccess(actor, { workspaceId, accountId: loaded.row.accountId, ...body, resource: await withTriggerAgent(loaded.row, body.resource) });
       return c.json({ grant: serialize(row) }, 200);
     },
   );
@@ -162,7 +163,8 @@ export function registerAccessRoutes(): void {
       const loaded = await loadProjectForUser(c, workspaceId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
       const actor = await actorOf(c, loaded.row.accountId);
-      return c.json(await revokeAccess(actor, { workspaceId, accountId: loaded.row.accountId, ...c.req.valid('json') }), 200);
+      const body = c.req.valid('json');
+      return c.json(await revokeAccess(actor, { workspaceId, accountId: loaded.row.accountId, ...body, resource: await withTriggerAgent(loaded.row, body.resource) }), 200);
     },
   );
 
@@ -234,9 +236,15 @@ const EDIT_ACTION: Readonly<Record<string, string>> = {
 };
 
 /** May the actor edit the resource? The same `authorize` the edit routes ask, naming the resource. */
-async function mayEdit(actor: Actor, row: Parameters<typeof triggerResource>[0] & { projectId: string }, resource: { type: string; id: string }): Promise<boolean> {
+async function mayEdit(actor: Actor, row: { projectId: string }, resource: { type: string; id: string; agent?: string }): Promise<boolean> {
   const action = EDIT_ACTION[resource.type];
   if (!action || resource.id === '*') return false;
-  const ref = resource.type === 'trigger' ? await triggerResource(row, resource.id) : { type: resource.type as 'agent' | 'skill', id: resource.id };
-  return (await authorize(actor, action, { type: 'project', id: row.projectId, resource: ref })).allowed;
+  return (await authorize(actor, action, { type: 'project', id: row.projectId, resource: resource as ResourceRef })).allowed;
+}
+
+/** A trigger carries the agent it runs: the agent's editors edit it and its managers manage it. */
+async function withTriggerAgent<R extends { type: string; id: string }>(row: Parameters<typeof triggerResource>[0], resource: R): Promise<R & { agent?: string }> {
+  if (resource.type !== 'trigger' || resource.id === '*') return resource;
+  const { agent } = await triggerResource(row, resource.id);
+  return agent ? { ...resource, agent } : resource;
 }

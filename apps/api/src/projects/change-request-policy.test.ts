@@ -354,6 +354,12 @@ describe('manifestChecks: what a change needs, per resource like CODEOWNERS', ()
       { action: 'project.trigger.update', resource: { type: 'trigger', id: 'daily', agent: 'sales' } },
     ]);
   });
+  test('a trigger in the on: / run: shape names the agent under run', () => {
+    const shaped = 'triggers:\n  - slug: weekly\n    on:\n      cron: "0 0 9 * * 1"\n    run:\n      agent: sales\n      prompt: Hi\n';
+    expect(manifestChecks(shaped, shaped.replace('prompt: Hi', 'prompt: Hello'))).toEqual([
+      { action: 'project.trigger.update', resource: { type: 'trigger', id: 'weekly', agent: 'sales' } },
+    ]);
+  });
   test('any other section is a workspace write; an unreadable side needs every action', () => {
     expect(manifestChecks(base, `${base}default_agent: sales\n`)).toEqual([{ action: 'project.agent.write' }]);
     expect(manifestChecks(base, 'agents: [')).toHaveLength(MANIFEST_WRITE_ACTIONS.length);

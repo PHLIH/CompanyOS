@@ -9,7 +9,7 @@
  * sanctioned way to move commits onto another branch and the merge writes that
  * branch SERVER-side, never passing through the proxy at all.
  */
-import { parseManifestText } from '@kortix/manifest-schema';
+import { normalizeTriggerList, parseManifestText } from '@kortix/manifest-schema';
 import { describeSecretFindings, type SecretFinding, type SecretScan } from './secret-scan';
 
 /** Which branch does a change request opened from a session target? */
@@ -281,10 +281,11 @@ function mapOf(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
-/** The agent a trigger runs: its `agent`, or the manifest's default agent. */
+/** The agent a trigger runs: its `agent` (`run.agent` in the `on:` / `run:` shape), or the manifest's default agent. */
 function triggerAgent(json: string | undefined, raw: Record<string, unknown>): string | null {
   if (json === undefined) return null;
-  const agent = (JSON.parse(json) as Record<string, unknown> | null)?.agent;
+  const [entry] = normalizeTriggerList([JSON.parse(json)]) as Array<Record<string, unknown> | null>;
+  const agent = entry?.agent;
   if (typeof agent === 'string' && agent.trim() && agent.trim() !== 'default') return agent.trim();
   return typeof raw.default_agent === 'string' && raw.default_agent.trim() ? raw.default_agent.trim() : null;
 }

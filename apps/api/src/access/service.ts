@@ -33,6 +33,8 @@ export interface AccessResource {
   type: string;
   /** An agent name, `*` (every object of the type), or the workspace id for `workspace`. */
   id: string;
+  /** A trigger's agent: the agent's managers manage the trigger. The route reads it from the config. */
+  agent?: string;
 }
 
 const objectRef = resourceObjectRef;
@@ -57,7 +59,9 @@ const personOf = (actor: Actor): SubjectRef => ({ type: 'user', id: actor.userId
 export async function mayManage(actor: Actor, workspaceId: string, accountId: string, resource: AccessResource, rows?: readonly RelationRow[]): Promise<boolean> {
   if (await isWorkspaceAdmin(actor, workspaceId)) return true;
   if (resource.type === 'workspace' || resource.id === '*') return false;
-  const result = await checkRelation({ workspaceId, accountId, subject: personOf(actor), permission: 'can_manage', resource: objectRef(workspaceId, resource), ...(rows ? { rows } : {}) });
+  const object = objectRef(workspaceId, resource);
+  const extra = resource.type === 'trigger' && resource.agent ? [{ object, relation: 'agent', subject: { type: 'agent', id: agentObjectId(workspaceId, resource.agent) } }] : [];
+  const result = await checkRelation({ workspaceId, accountId, subject: personOf(actor), permission: 'can_manage', resource: object, extra, ...(rows ? { rows } : {}) });
   return result.allowed;
 }
 

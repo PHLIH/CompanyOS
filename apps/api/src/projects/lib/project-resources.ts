@@ -11,6 +11,7 @@
  * one place that maps a ProjectConfigSummary → those ids, so the grant-validation
  * routes, the picker the UI renders, and the list-filter all agree on the key.
  */
+import { normalizeTriggerList } from '@kortix/manifest-schema';
 import type { ProjectConfigSummary } from '../git/types';
 import { filterAccessibleObjects, hasAnyResourceGrants } from '../../iam';
 import { actorForToken } from '../../iam/actor';
@@ -303,7 +304,8 @@ export async function triggerResource(
   slug: string,
 ): Promise<{ type: 'trigger'; id: string; agent?: string }> {
   const config = await loadConfigWithFiles(row).catch(() => null);
-  const triggers = config?.manifest?.triggers;
+  // `on:` / `run:` entries read as the flat fields they mean, as the trigger loader reads them.
+  const triggers = normalizeTriggerList(config?.manifest?.triggers);
   const spec = Array.isArray(triggers)
     ? (triggers as Array<Record<string, unknown>>).find((t) => t && t.slug === slug)
     : triggers && typeof triggers === 'object'

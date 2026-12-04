@@ -1,8 +1,8 @@
 ---
 title: One access model for people and agents (relationship-based, one decision function)
-status: building on branch access-control (stacked on kortix-surface); A1 core, A2 shadow, A3 agents, A4 push built; A5 people per type and A6 deletes open
+status: building on branch access-control (stacked on kortix-surface); A1–A4 built; A5 people built for agents, skills, triggers and config files; A5 rest and A6 open
 owner: unassigned; the agent half follows PR #13290 (branch kortix-surface), volumes with the volume-first work
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # One access model for people and agents
@@ -189,9 +189,19 @@ Detail, acceptance and rollback per phase:
 | Agent boundary on relations, delegation | `access/agent-boundary.ts`; `iam/kortix-rules.ts` `decideAgentBoundary` (`related`, `personLacks`); the gate, the `kortix` connector, CR merge | unit 33; flows agent-principals 14/14, workspaces 33/33 |
 | Push to the default branch | `git_admin` on the workspace (`git-proxy/index.ts`) | explain test; unit git proxy 30 |
 | SDK | `listWorkspaceRelations`, `grantWorkspaceRelation`, `revokeWorkspaceRelation`, `explainWorkspaceAccess` | 4 tests, export guards |
-| UI | agent › Kortix "Can access"; Share dialog "Can edit"; Role only while bound | local stack, video and screenshots |
+| UI | agent › Kortix "Can access"; Role only while bound | local stack, video and screenshots |
+| A5 people: relations decide | `iam/authorize.ts` step 9a → `access/resource-step.ts` (`RESOURCE_PERMISSION`: action → permission per type); agent config, scope, access, trigger update and delete name their resource; a trigger carries its agent (`triggerResource`) | `integration-access-people-http` (7); stack: a member with Can edit changes agent Sales (200), not Worker (403) |
+| CODEOWNERS for config | `manifestChecks` and `pathChecks` (`projects/change-request-policy.ts`), `resourceOfPathIn` (`projects/lib/project-resources.ts`); merge (`change-request-actions.ts` `mergeChecks`), file write and file reads (`project-files.ts`) | unit tests; stack: a member edits a skill's SKILL.md and `agents.sales` in kortix.yaml (200), not README.md or `default_agent` (403); merges a CR that changes only Sales (200), not one that changes README.md (403) |
+| Creator owns | `recordCreator` (`access/service.ts`) on agent, skill and trigger create | stack: a new skill lists `owner@user` |
+| One Share dialog | `ResourceShareDialog` (Can use, Can edit, Owner) on agents, skills (skill window) and triggers (trigger menu); `GET /relations?resource=` answers `can_manage` and `can_edit`; SDK `getWorkspaceResourceAccess` | UI tests in the folders; stack: level change grants then revokes |
 
-Open: A5 (people per resource type: share panels on skills, secrets, connections, triggers; roles as presets in the Roles page; handler checks deleted per type), A6 (delete role action lists, list compatibility, the boundary rules `@self`/`@agents`, `KORTIX_AGENT_RULES`), `agents.<name>.access` in `kortix.yaml`, domain deciders (sessions, channels, Bots, Apps, artifacts) folded into tuples.
+Decided while building (2026-12-04):
+- A relation is additive: the role step stays the workspace baseline; step 9a runs only when it refuses, so the shadow comparison of steps 7–9 is unchanged.
+- Workspace admins reach every resource by relation (`agent#editor ⊇ workspace#admin`). A project manager outside an agent's audience grant can therefore use it: a restriction an admin can lift alone is a filter, not a boundary.
+- A relation grants nothing to someone without a workspace role: a removed member's leftover rows are inert.
+- Opening a change request still needs a push permission; an editor merges one that touches only what they edit.
+
+Open: A5 rest (secrets and connections on the same dialog; roles as presets in the Roles page), A6 (delete role action lists, list compatibility, the boundary rules `@self`/`@agents`, `KORTIX_AGENT_RULES`), `agents.<name>.access` in `kortix.yaml`, domain deciders (sessions, channels, Bots, Apps, artifacts) folded into tuples.
 
 ## 7. Decisions
 
