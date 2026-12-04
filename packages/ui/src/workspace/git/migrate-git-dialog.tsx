@@ -31,7 +31,14 @@ import Loading from '../../primitives/loading';
 import { Modal, ModalBody, ModalContent, ModalDescription, ModalFooter, ModalHeader, ModalTitle } from '../../primitives/modal';
 import { Tabs, TabsList, TabsTrigger } from '../../primitives/tabs';
 import { successToast } from '../../primitives/toast';
-import { GIT_PROVIDERS, PROVIDER_LABEL, destinationReady, emptyDestination, type GitDestination } from './git-destination';
+import {
+  GIT_PROVIDERS,
+  PROVIDER_LABEL,
+  createTarget,
+  destinationReady,
+  emptyDestination,
+  type GitDestination,
+} from './git-destination';
 import { GitDestinationFields, providerStatus, useGitHostingProviders } from './git-destination-fields';
 import {
   EMPTY_GITHUB_APP_REPOSITORY,
@@ -58,13 +65,20 @@ export async function runMigration(input: {
   const { project, target } = input;
   const base = { workspace_id: project.project_id, expected_repo_url: project.repo_url };
   if (target.kind === 'app') {
-    return migrateWorkspaceGit({
-      ...base,
-      provider: 'github',
-      installation_id: target.value.installationId,
-      github_user_token: target.value.proof,
-      repo_url: target.value.repoUrl.trim(),
-    });
+    const app = target.value;
+    const credential = { installation_id: app.installationId, github_user_token: app.proof };
+    let repoUrl = app.repoUrl.trim();
+    if (app.mode === 'new') {
+      const { repository } = await createGitHostingRepository({
+        workspace_id: project.project_id,
+        provider: 'github',
+        ...credential,
+        name: app.newName.trim(),
+      });
+      repoUrl = `https://github.com/${repository.full_name}`;
+      input.onCreated?.({ full_name: repository.full_name, clone_url: repository.clone_url });
+    }
+    return migrateWorkspaceGit({ ...base, provider: 'github', ...credential, repo_url: repoUrl });
   }
   const destination = target.value;
   const connectionId = destination.connectionId as string;
@@ -74,7 +88,7 @@ export async function runMigration(input: {
       workspace_id: project.project_id,
       provider: destination.provider,
       connection_id: connectionId,
-      name: destination.newName.trim(),
+      ...createTarget(destination),
     });
     repository = { full_name: created.repository.full_name, clone_url: created.repository.clone_url };
     input.onCreated?.(repository);
@@ -112,7 +126,11 @@ export function MigrateGitDialog({
       runMigration({
         project,
         target: viaGitHubApp ? { kind: 'app', value: appTarget } : { kind: 'oauth', value: destination },
-        onCreated: (repository) => setDestination((current) => ({ ...current, mode: 'existing', repository })),
+        // A retry after a failed migrate reuses the repository it just made.
+        onCreated: (repository) =>
+          viaGitHubApp
+            ? setAppTarget((current) => ({ ...current, mode: 'existing', repoUrl: `https://github.com/${repository.full_name}` }))
+            : setDestination((current) => ({ ...current, mode: 'existing', repository })),
       }),
     onSuccess: (result) => {
       queryClient.setQueryData<ProjectDetail | undefined>(qk.project.detail(project.project_id), (current) =>
@@ -174,6 +192,7 @@ export function MigrateGitDialog({
                 value={appTarget}
                 onChange={setAppTarget}
                 disabled={migrate.isPending}
+                allowNew
               />
             ) : (
               <GitDestinationFields

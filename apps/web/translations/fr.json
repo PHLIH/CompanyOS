@@ -29159,6 +29159,11 @@
     "migrateRequirement": "Choisissez un dépôt vide. Arrêtez d'abord les sessions actives et fermez les demandes de modification ouvertes.",
     "migratedToast": "Dépôt migré",
     "migrateError": "Impossible de migrer le dépôt. Réessayez.",
-    "cancel": "Annuler"
+    "cancel": "Annuler",
+    "newNameHintGitHub": "Kortix crée un dépôt vide avec ce nom chez le propriétaire de l’installation.",
+    "namespaceBitbucket": "Workspace Bitbucket",
+    "namespaceBitbucketHint": "Le slug du workspace dans bitbucket.org/<workspace>.",
+    "namespaceGitlab": "ID du groupe GitLab",
+    "namespaceGitlabHint": "Facultatif. Laissez vide pour créer le dépôt sous votre propre utilisateur GitLab."
   }
 }

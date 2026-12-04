@@ -29159,6 +29159,11 @@
     "migrateRequirement": "Elige un repositorio vacío. Detén primero las sesiones activas y cierra las solicitudes de cambio abiertas.",
     "migratedToast": "Repositorio migrado",
     "migrateError": "No se pudo migrar el repositorio. Inténtalo de nuevo.",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "newNameHintGitHub": "Kortix crea un repositorio vacío con este nombre en el propietario de la instalación.",
+    "namespaceBitbucket": "Workspace de Bitbucket",
+    "namespaceBitbucketHint": "El slug del workspace de bitbucket.org/<workspace>.",
+    "namespaceGitlab": "ID de grupo de GitLab",
+    "namespaceGitlabHint": "Opcional. Déjalo vacío para crear el repositorio en tu propio usuario de GitLab."
   }
 }

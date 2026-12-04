@@ -82,10 +82,7 @@ export function GitDestinationFields({
   const [connectError, setConnectError] = useState<string | null>(null);
   const providersQuery = useGitHostingProviders(workspaceId, connecting);
   const status = providerStatus(providersQuery.data?.providers, provider);
-  const availability = providerAvailability(provider, status, {
-    hasWorkspace: Boolean(workspaceId),
-    githubAppFallback: false,
-  });
+  const availability = providerAvailability(status, { hasWorkspace: Boolean(workspaceId) });
   const connectionId = availability === 'connected' ? (status?.connection_id ?? null) : null;
 
   // The connection is the provider list's, not the form's: adopt it when it
@@ -281,6 +278,24 @@ function NewRepositoryField({
         </p>
       ) : (
         <p className="text-muted-foreground text-xs">{t('newNameHint')}</p>
+      )}
+      {value.provider === 'github' ? null : (
+        <>
+          <Label htmlFor="git-destination-namespace">
+            {value.provider === 'bitbucket' ? t('namespaceBitbucket') : t('namespaceGitlab')}
+          </Label>
+          <Input
+            id="git-destination-namespace"
+            size="md"
+            value={value.namespace}
+            onChange={(event) => onChange({ ...value, namespace: event.target.value })}
+            autoComplete="off"
+            required={value.provider === 'bitbucket'}
+          />
+          <p className="text-muted-foreground text-xs">
+            {value.provider === 'bitbucket' ? t('namespaceBitbucketHint') : t('namespaceGitlabHint')}
+          </p>
+        </>
       )}
     </div>
   );

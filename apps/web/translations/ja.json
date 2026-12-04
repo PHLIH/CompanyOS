@@ -29159,6 +29159,11 @@
     "migrateRequirement": "空のリポジトリを選んでください。先にアクティブなセッションを停止し、開いている変更リクエストを閉じてください。",
     "migratedToast": "リポジトリを移行しました",
     "migrateError": "リポジトリを移行できませんでした。もう一度お試しください。",
-    "cancel": "キャンセル"
+    "cancel": "キャンセル",
+    "newNameHintGitHub": "Kortixはインストールの所有者の下に、この名前で空のリポジトリを作成します。",
+    "namespaceBitbucket": "Bitbucketワークスペース",
+    "namespaceBitbucketHint": "bitbucket.org/<workspace> のワークスペーススラッグです。",
+    "namespaceGitlab": "GitLabグループID",
+    "namespaceGitlabHint": "任意です。空のままにすると、自分のGitLabユーザーの下にリポジトリを作成します。"
   }
 }

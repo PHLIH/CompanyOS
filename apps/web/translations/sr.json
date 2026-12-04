@@ -29159,6 +29159,11 @@
     "migrateRequirement": "Изабери празан репозиторијум. Прво заустави активне сесије и затвори отворене захтеве за измену.",
     "migratedToast": "Репозиторијум је мигриран",
     "migrateError": "Репозиторијум није могао да се мигрира. Покушај поново.",
-    "cancel": "Откажи"
+    "cancel": "Откажи",
+    "newNameHintGitHub": "Kortix прави празан репозиторијум са овим именом код власника инсталације.",
+    "namespaceBitbucket": "Bitbucket workspace",
+    "namespaceBitbucketHint": "Slug workspace-а из bitbucket.org/<workspace>.",
+    "namespaceGitlab": "ID GitLab групе",
+    "namespaceGitlabHint": "Опционо. Остави празно да би се репозиторијум направио под твојим GitLab корисником."
   }
 }
