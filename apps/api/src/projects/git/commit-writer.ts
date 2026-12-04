@@ -2,7 +2,8 @@ import { hasDatabase, db } from '../../shared/db';
 import { eq } from 'drizzle-orm';
 import { resolveProjectUpstream } from '../lib/git';
 import { projectsView } from '../../workspaces/rows';
-import { withProjectGitWrite } from '../lib/git-migration-lock';
+import { GitMigrationBusyError, withProjectGitWrite } from '../lib/git-migration-lock';
+import { RepositoryChangedError } from '../lib/repository-replacement';
 // Commit writer: the single path that turns a set of file writes (+ optional
 // deletions) into one pushed commit. Extracted from branches.ts so the branch
 // listing/creation module no longer carries the commit plumbing.
@@ -93,7 +94,7 @@ export function authGitPush(project: GitBackedProject, repoPath: string, args: s
   const check = () => withProjectGitWrite(project.projectId, async () => {
     const [current] = await db.select().from(projectsView).where(eq(projectsView.projectId, project.projectId));
     if (!current || (current.repoUrl !== project.repoUrl && (await resolveProjectUpstream(current, 'write'))?.url !== project.repoUrl)) {
-      throw new Error('Project repository changed; reload before writing');
+      throw new RepositoryChangedError('Project repository changed; reload before writing');
     }
   });
   return check().then(push).then(async output => { await check(); return output; });
@@ -311,6 +312,9 @@ async function pushCommitWithRaceRecovery(
     // it before the revision-race path below, which would otherwise mistake
     // it for a concurrent edit and hide the real cause behind a conflict.
     if (isRemotePushPolicyRejection(error)) throw error;
+    // A Git migration refused or overtook the push. The pushed commit may sit on
+    // the retained source, so the remote tip below would read it as a success.
+    if (error instanceof RepositoryChangedError || error instanceof GitMigrationBusyError) throw error;
     if (expectedFileRevision) {
       const remoteTip = await readRemoteBranchTip(project, repoPath, branch, authHost);
       if (remoteTip === commitSha) {
