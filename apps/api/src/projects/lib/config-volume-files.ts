@@ -22,17 +22,21 @@
  * author and no message yet. A version list reads Platinum's versions and
  * takes each one's author and message from the index. A diff reads the files
  * the index says changed, else every file (see {@link diffVersions}); git's
- * patch format comes from `fileChangePatch` (`git/commits.ts`).
+ * patch format comes from `fileChangePatch` (`git/commits.ts`). An archive
+ * is a zip of a folder's files built in memory, a bounded number at once
+ * until each is sent (P3.7, {@link archiveVolumeFolder}).
  */
 import { DriveStorageError, getVolumeCommit, listVolumeCommits, type VolumeCommit } from '../../drives/volumes';
 import { logger } from '../../lib/logger';
 import { mapWithConcurrency } from '../../shared/map-with-concurrency';
+import { zipArchive } from '../../shared/zip';
 import { ConfigVersionInvalidError, configSourceFor, configVolumeFlag, type ConfigSource } from '../config-source';
 import { VOLUME_VERSION_ID } from '../config-source/volume';
 import { findConfigVolume, listConfigVersions, readConfigFileBytes, readConfigTree, type ConfigVolume } from '../config-volume';
 import { listVersionsTouching, versionPaths, versionRecords, type ConfigPathChange } from '../config-volume/paths';
 import type { ConfigTreeEntry } from '../config-source/types';
 import { DIFF_BLOB_FETCH_MAX_BYTES, fileChangePatch, gitFileMode, looksBinary } from '../git/commits';
+import { RepoContentTooLargeError, RepoFileNotFoundError } from '../git/files';
 import { normalizeTreePath } from '../git/mirror';
 import type { GitCommitDetail, GitCommitFile, GitLogEntry, ProjectFileEntry, RepoGrepMatch } from '../git/types';
 import type { ProjectRow } from './serializers';
@@ -134,6 +138,154 @@ export async function listVolumeFiles(files: VolumeFiles, path: string | null | 
   const prefix = normalizeTreePath(path ?? null);
   const tree = await files.source.readTree({ at: files.at, ...(prefix ? { prefix } : {}) });
   return tree.map((entry) => ({ path: entry.path, type: entry.type, size: entry.size }));
+}
+
+// ─── archive ─────────────────────────────────────────────────────────────────
+
+/** Files one archive reads at once: the import's read concurrency. */
+const ARCHIVE_READ_CONCURRENCY = 8;
+/** The most bytes of files one archive reads: the archive is built in memory. A config folder is far smaller. */
+export const VOLUME_ARCHIVE_MAX_BYTES = 64 * 1024 * 1024;
+/**
+ * The most volume archives one API process holds at once, one per workspace:
+ * from the first read until the last byte of the zip is sent. Each holds up
+ * to {@link VOLUME_ARCHIVE_MAX_BYTES} of files and its zip in memory.
+ */
+export const VOLUME_ARCHIVE_MAX_BUILDS = 2;
+/**
+ * The most of those one caller holds: one slot always stays open to other
+ * callers. A workspace is one account, so a workspace's bound is its
+ * account's.
+ */
+export const VOLUME_ARCHIVE_MAX_PER_CALLER = VOLUME_ARCHIVE_MAX_BUILDS - 1;
+/**
+ * How long one volume archive may hold its slot, from its first read to its
+ * last byte sent. Past it the download fails and the slot is freed: a client
+ * that stops reading holds a slot, and its zip, for at most this long.
+ */
+export const VOLUME_ARCHIVE_DEADLINE_MS = 5 * 60_000;
+/** Bytes per chunk of an archive body. Each chunk is a copy: the zip is freed with the last one. */
+const ARCHIVE_CHUNK_BYTES = 64 * 1024;
+// replica-local: workspace → caller of each volume archive built or sent by THIS process; the bounds are per process.
+const archiveSlots = new Map<string, string>();
+
+/** Starts `run` after `ms`; returns the stop. */
+type Schedule = (run: () => void, ms: number) => () => void;
+const scheduleTimer: Schedule = (run, ms) => {
+  const timer = setTimeout(run, ms);
+  timer.unref?.();
+  return () => clearTimeout(timer);
+};
+let scheduleDeadline: Schedule = scheduleTimer;
+
+/** For tests: start each archive's deadline with `schedule` (the test fires it), or with a timer again. */
+export function __setArchiveDeadlineForTests(schedule?: Schedule): void {
+  scheduleDeadline = schedule ?? scheduleTimer;
+}
+
+/**
+ * An archive was asked for while this process builds or sends one of the
+ * same workspace, {@link VOLUME_ARCHIVE_MAX_PER_CALLER} of the same caller,
+ * or {@link VOLUME_ARCHIVE_MAX_BUILDS} in all. Nothing was read: a retry can
+ * outlast it.
+ */
+export class VolumeArchiveBusyError extends Error {
+  constructor() {
+    super('Another archive is being built. Try again in a few seconds.');
+    this.name = 'VolumeArchiveBusyError';
+  }
+}
+
+/**
+ * The files under the folder `path` (every file when empty) at the request's
+ * version, as a zip with names relative to the folder, as `git archive
+ * <ref>:<path>` answers, for a response body. Each entry carries the
+ * version's time from the path index, else the time of the download. The
+ * workspace's slot, held for `callerId`, is taken until the body is sent
+ * ({@link archiveBody}). Throws `VolumeArchiveBusyError` before any read past
+ * a bound ({@link VOLUME_ARCHIVE_MAX_BUILDS}), `RepoFileNotFoundError` when no
+ * file is under `path`, and `RepoContentTooLargeError` past
+ * {@link VOLUME_ARCHIVE_MAX_BYTES}: from the listing's sizes before any file
+ * is read, else at the read that passes it.
+ */
+export async function archiveVolumeFolder(
+  files: VolumeFiles,
+  projectId: string,
+  callerId: string,
+  path: string | null | undefined,
+): Promise<ReadableStream<Uint8Array>> {
+  const callerSlots = [...archiveSlots.values()].filter((holder) => holder === callerId).length;
+  if (archiveSlots.has(projectId) || callerSlots >= VOLUME_ARCHIVE_MAX_PER_CALLER || archiveSlots.size >= VOLUME_ARCHIVE_MAX_BUILDS) {
+    throw new VolumeArchiveBusyError();
+  }
+  archiveSlots.set(projectId, callerId);
+  const startedAt = Date.now();
+  let zip: Buffer<ArrayBuffer>;
+  try {
+    const folder = normalizeTreePath(path ?? null);
+    const base = folder ? `${folder}/` : '';
+    const listed = (await files.source.readTree({ at: files.at, ...(folder ? { prefix: folder } : {}) })).filter((entry) => entry.path.startsWith(base));
+    if (listed.length === 0) throw new RepoFileNotFoundError(folder ?? '', files.at);
+    if (listed.reduce((sum, entry) => sum + (entry.size ?? 0), 0) > VOLUME_ARCHIVE_MAX_BYTES) throw new RepoContentTooLargeError(VOLUME_ARCHIVE_MAX_BYTES);
+    const indexed = (await versionRecords(projectId, [files.at])).get(files.at)?.createdAt;
+    const modified = indexed ? new Date(indexed) : new Date();
+    let read = 0;
+    const entries = await mapWithConcurrency(listed, ARCHIVE_READ_CONCURRENCY, async (entry) => {
+      const bytes = await files.source.readFileBytes(entry.path, { at: files.at });
+      // A listing without sizes still stops at the cap.
+      read += bytes.byteLength;
+      if (read > VOLUME_ARCHIVE_MAX_BYTES) throw new RepoContentTooLargeError(VOLUME_ARCHIVE_MAX_BYTES);
+      return { path: entry.path.slice(base.length), bytes, mode: gitFileMode(entry.mode) === '100755' ? 0o100755 : 0o100644, modified };
+    });
+    zip = await zipArchive(entries);
+  } catch (error) {
+    archiveSlots.delete(projectId);
+    throw error;
+  }
+  return archiveBody(zip, projectId, Math.max(0, VOLUME_ARCHIVE_DEADLINE_MS - (Date.now() - startedAt)));
+}
+
+/**
+ * `zip` as a response body: a chunk copy each time the client reads, nothing
+ * read ahead. The workspace's slot is freed once: when the client takes the
+ * last chunk, when it hangs up (cancel), or at the archive's deadline, `ms`
+ * from now ({@link VOLUME_ARCHIVE_DEADLINE_MS}), where the body fails.
+ */
+function archiveBody(zip: Buffer<ArrayBuffer>, projectId: string, ms: number): ReadableStream<Uint8Array> {
+  let rest: Buffer<ArrayBuffer> | null = zip;
+  let sent = 0;
+  let stopDeadline = () => {};
+  const free = () => {
+    if (!rest) return;
+    rest = null;
+    stopDeadline();
+    archiveSlots.delete(projectId);
+  };
+  return new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        stopDeadline = scheduleDeadline(() => {
+          if (!rest) return;
+          logger.warn('[projects] config volume archive deadline passed', { projectId, sent, bytes: rest.byteLength });
+          free();
+          controller.error(new Error('The archive took too long to download.'));
+        }, ms);
+      },
+      pull(controller) {
+        if (!rest) return;
+        const end = Math.min(sent + ARCHIVE_CHUNK_BYTES, rest.byteLength);
+        controller.enqueue(new Uint8Array(rest.subarray(sent, end)));
+        sent = end;
+        if (sent < rest.byteLength) return;
+        free();
+        controller.close();
+      },
+      cancel() {
+        free();
+      },
+    },
+    { highWaterMark: 0 },
+  );
 }
 
 // ─── search ──────────────────────────────────────────────────────────────────

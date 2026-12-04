@@ -19,8 +19,8 @@ import { db } from '../shared/db';
 import { DEFAULT_CPU, DEFAULT_DISK_GB, DEFAULT_MEMORY_GB } from './build-context';
 import { isWarmBuildSlug, templateSlugFromBuildSlug } from './build-slug';
 import { isReapableTemplatePredecessor } from './predecessor-reap-policy';
-import { readManifest } from '../projects/triggers';
-import { resolveCommitSha, readRepoFile, type GitBackedProject } from '../projects/git';
+import { resolveCommitSha, type GitBackedProject } from '../projects/git';
+import { configReaderAt } from '../projects/surface';
 import { config } from '../config';
 import {
   buildDefaultSandboxTemplate,
@@ -536,9 +536,12 @@ export async function resolveUserDockerfile(
     // process had not done a full fetch for 60 s, and a tip proof never counts
     // as one. So a project with its own Dockerfile paid a full fetch on nearly
     // every new session, in front of the provider create. One branch at most
-    // now, and the proof the env build shares makes it none.
-    const commitSha = await resolveCommitSha(project, project.defaultBranch, freshness);
-    const bytes = await readRepoFile(project, template.dockerfilePath, commitSha);
+    // now, and the proof the env build shares makes it none. A workspace served
+    // from its config volume reads the volume head, and `commit` is its id.
+    const served = await configReaderAt(project, project.defaultBranch, { gitAuth: 'none' });
+    const commitSha = served.store === 'volume' ? served.version! : await resolveCommitSha(project, project.defaultBranch, freshness);
+    const reader = served.store === 'volume' ? served : await configReaderAt(project, commitSha, { gitAuth: 'none' });
+    const bytes = await reader.readFile(template.dockerfilePath);
     const normalized = normalizeUserDockerfileForSnapshot(bytes);
     if (!normalized.trim()) {
       throw new Error(`Sandbox template "${template.slug}": Dockerfile ${template.dockerfilePath} is empty`);
@@ -806,7 +809,8 @@ function rowToResolved(row: DbSandboxTemplate): ResolvedTemplate {
  */
 async function syncManifestTemplatesForProject(project: GitBackedProject): Promise<void> {
   try {
-    const parsed = await readManifest(project);
+    // The config volume head of a workspace served from it, else git (`configReaderAt`).
+    const parsed = await (await configReaderAt(project, project.defaultBranch, { gitAuth: 'none' })).readServedManifest();
     const tomlTemplates = extractSandboxTemplates(parsed?.raw ?? null);
     for (const tpl of tomlTemplates) {
       if (tpl.slug === DEFAULT_SANDBOX_SLUG) continue;
