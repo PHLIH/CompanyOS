@@ -6,8 +6,12 @@
  * A session without repository access receives only its own agent's
  * one-agent tree (`?version=<vc_…>&agent=<its agent>`): 200. The project
  * tree, another agent's tree and a repo-scoped tree answer 403.
+ *
+ * An outage of the config volume while the route builds that tree answers
+ * `503 config_volume_unavailable` with `Retry-After: 10`, never the 403 of a
+ * refusal: the box retries a 503 (P3.7 follow-up 2).
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { sql } from 'drizzle-orm';
 
 const { eq } = await import('drizzle-orm');
@@ -18,7 +22,8 @@ const { insertIntoView } = await import('./helpers/compat-views');
 const { fakePlatinum, workspaceWithVolume } = await import('./helpers/fake-config-volume');
 const { app } = await import('../index');
 const { createAccountToken } = await import('../repositories/account-tokens');
-const { buildConfigRelease } = await import('../config-releases/builder');
+const { __clearConfigReleaseCachesForTests, buildConfigRelease } = await import('../config-releases/builder');
+const { __clearVolumeTreesForTests } = await import('../config-releases/volume-release');
 const { MemoryConfigArchiveStore } = await import('../config-releases/__tests__/fakes');
 
 const V = (n: number) => `vc_${String(n).padStart(26, '0')}`;
@@ -108,5 +113,22 @@ describe('the archive route, a session sandbox without repository access', () =>
   test('a repo-scoped tree of its own agent: 403', async () => {
     const res = await get(await treeOf('repo-agent:helper'), '&agent=helper&scope=repo');
     expect([res.status, await res.json()]).toEqual([403, { error: 'repository access withheld' }]);
+  });
+
+  test("its own agent's tree during a config volume outage: 503 config_volume_unavailable, never 403", async () => {
+    const tree = await treeOf('agent:helper');
+    __clearConfigReleaseCachesForTests();
+    __clearVolumeTreesForTests();
+    // Every Platinum call answers 503; the client's waits between retries are skipped.
+    const sleep = spyOn(Bun, 'sleep').mockResolvedValue(undefined);
+    fake.inject(/./, 503, 'unavailable', Number.MAX_SAFE_INTEGER);
+    try {
+      const res = await get(tree, '&agent=helper');
+      const body = (await res.json()) as { code?: string };
+      expect([res.status, res.headers.get('Retry-After'), body.code]).toEqual([503, '10', 'config_volume_unavailable']);
+    } finally {
+      fake.clearFaults();
+      sleep.mockRestore();
+    }
   });
 });
