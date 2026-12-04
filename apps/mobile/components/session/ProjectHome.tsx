@@ -89,6 +89,8 @@ import { uploadErrorMessage } from '@/lib/session/composer-uploads';
 import { subscribeComposerFocus, takeComposerFocus } from '@/lib/onboarding/composer-handoff';
 import { draftKey } from '@/lib/session/composer-draft';
 import { useComposerDraft } from '@/lib/session/use-composer-draft';
+import { appendSharedText } from '@/lib/share-intent';
+import { useSharedDraft } from '@/components/share/useSharedDraft';
 import { agentRunsProgram, isModelUnavailable, sessionModelRef, selectComposerModel } from '@/lib/session/composer-model';
 import { planComposerSend } from '@/lib/session/send-plan';
 import { useLocalConfigStore } from '@/lib/session/local-config';
@@ -619,6 +621,12 @@ function HomeComposer({
     },
     [takePaste],
   );
+  // Shared from another app: the text joins the draft (a long one becomes a
+  // paste tile), the files join the attachments.
+  useSharedDraft(projectId, (shared) => {
+    if (shared.text) handleChangeText(appendSharedText(draftRef.current, shared.text));
+    onPasteFile(shared.files);
+  });
 
   // One submission at a time: two taps inside one frame both read the same
   // draft (the cleared text has not rendered yet), so the second would send

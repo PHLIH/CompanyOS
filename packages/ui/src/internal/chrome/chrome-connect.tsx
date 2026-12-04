@@ -146,12 +146,20 @@ export function ChromeOnlineDot({ online, className }: { online: boolean; classN
 }
 
 /** Copies the link that opens Settings → Kortix in Chrome, for a browser that cannot run the extension. */
-export function ChromeCopyLink({ size = 'sm', className }: { size?: 'sm' | 'lg'; className?: string }) {
+export function ChromeCopyLink({
+  size = 'sm',
+  variant = 'secondary',
+  className,
+}: {
+  size?: 'sm' | 'lg';
+  variant?: 'secondary' | 'outline';
+  className?: string;
+}) {
   const t = useTranslations('chrome');
   const { copy, copied } = useCopy({ toast: false });
   return (
     <Button
-      variant="secondary"
+      variant={variant}
       size={size}
       className={cn('gap-1.5', className)}
       onClick={async () => {

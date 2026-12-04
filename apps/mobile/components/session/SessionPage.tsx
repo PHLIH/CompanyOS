@@ -42,6 +42,7 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
+import { KortixLoader } from '@/components/kortix/kortix-loader';
 import { useColorScheme } from 'nativewind';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { XIcon, CaretUpIcon, CaretDownIcon } from '@/lib/icons';
@@ -71,6 +72,7 @@ import { anchorChangeRequests, sessionChangeRequests } from '@/lib/session/sessi
 import { useReviewItems } from '@/lib/review/use-review';
 import type { ProjectSession } from '@/lib/projects/projects-client';
 import { haptics } from '@/lib/haptics';
+import { subscribeOnlineStatus } from '@/lib/network/use-online-status';
 import { playSound } from '@/lib/sounds';
 import { ReviewDetailSheet, type ReviewDetailSheetRef } from '@/components/review/ReviewDetailSheet';
 import { requestPushPermissionOnce } from '@/lib/notifications/registration';
@@ -124,6 +126,7 @@ import {
   deleteSessionPrompt,
   latestPromptModel,
   listSessionPrompts,
+  notifyHostSignal,
   retrySessionPrompt,
   SESSION_LOG_MINOR,
   SESSION_LOG_SCHEMA,
@@ -158,12 +161,14 @@ import {
   turnTopGap,
 } from '@/lib/session/auto-scroll';
 import { mintWireMessageId } from '@/lib/session/wire-message-id';
+import { TRANSCRIPT_LOAD_TIMEOUT_MS, transcriptPlaceholder } from '@/lib/session/transcript-placeholder';
 import { recordTimeMs } from '@/lib/session/turn-meta';
 import {
   sendIdsFor,
   serverHeldSendIds,
   threadWithFailedSends,
   unsentFailedSends,
+  autoRetryableSends,
   useFailedSendStore,
   useFailedSends,
   type SendIds,
@@ -764,7 +769,7 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
       mentions?: TrackedMention[],
       attachments?: SendAttachments,
       /** A retry's ids (`FailedSend`): the same prompt keeps the same ids. */
-      retryIds?: Partial<SendIds>,
+      retryIds?: Partial<SendIds> & { autoRetried?: boolean; failedAtMs?: number },
     ) => {
       // No early return when the runtime is not bound yet: the composer has
       // already cleared its draft and files, so a dropped send would lose
@@ -830,7 +835,11 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
           localFiles: attachments?.files,
           clientMessageId,
           messageId,
-          failedAtMs: sentAtMs,
+          // A retry that fails again keeps the first failure's time: the
+          // 24 h expiry counts from it.
+          failedAtMs: retryIds?.failedAtMs ?? sentAtMs,
+          // A send that already went out again on its own is not retried again.
+          ...(retryIds?.autoRetried ? { autoRetried: true } : {}),
         });
       };
 
@@ -922,6 +931,26 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
     },
     [sessionId, handleSend],
   );
+
+  // Back online: each failed send of this thread goes out again once, on its
+  // own, under the same ids (the server dedupes on `clientMessageId`). One
+  // that fails again stays with "Not sent · Try again".
+  const failedSendsRef = useRef(failedSends);
+  failedSendsRef.current = failedSends;
+  useEffect(() => {
+    const stop = subscribeOnlineStatus((isOnline) => {
+      if (!isOnline) return;
+      for (const messageId of autoRetryableSends(failedSendsRef.current, Date.now())) {
+        const failed = useFailedSendStore.getState().bySession[sessionId]?.[messageId];
+        if (!failed) continue;
+        useFailedSendStore.getState().markFailed(sessionId, messageId, { ...failed, autoRetried: true });
+        handleRetrySend(messageId);
+      }
+    });
+    return () => {
+      stop?.();
+    };
+  }, [sessionId, handleRetrySend]);
 
   const handleStop = useCallback(async () => {
     if (!runtimeReady) return;
@@ -1324,7 +1353,36 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
   // does not either: a rewind belongs to the session's own conversation.
   const rewindDisabled =
     !canRewind || isSubThread || isBusy || queuedMessages.length > 0 || editPending || !runtimeReady;
-  const showFreshHero = isFreshSession && !hasQuestion && queuedMessages.length === 0 && !isBusy;
+  // A thread with no turns yet is loading, not empty: a spinner, then Try
+  // again if nothing answers (`transcriptPlaceholder`). The hero is only for
+  // a read that answered with nothing.
+  const [transcriptWaitedOut, setTranscriptWaitedOut] = useState(false);
+  // Each Try again starts a new wait.
+  const [transcriptAttempt, setTranscriptAttempt] = useState(0);
+  useEffect(() => {
+    if (!isFreshSession) return;
+    setTranscriptWaitedOut(false);
+    const timer = setTimeout(() => setTranscriptWaitedOut(true), TRANSCRIPT_LOAD_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [isFreshSession, sessionId, transcriptAttempt]);
+  // A sub-agent's thread keeps its previous behaviour: the SDK exposes no
+  // load state for a child log page, so it cannot tell loading from empty.
+  const placeholder = isSubThread ? 'none' : transcriptPlaceholder({
+    turnCount: turns.length,
+    logAnswered: onLog,
+    runtimeAnswered: !sync.isLoading,
+    freshness: sync.freshness,
+    waitedMs: transcriptWaitedOut ? TRANSCRIPT_LOAD_TIMEOUT_MS : 0,
+  });
+  const retryTranscriptLoad = useCallback(() => {
+    haptics.tap();
+    setTranscriptAttempt((attempt) => attempt + 1);
+    retryTranscript();
+    // `visible` re-reads the saved session log the thread draws from.
+    notifyHostSignal('visible');
+  }, [retryTranscript]);
+  const showFreshHero =
+    isFreshSession && placeholder === 'none' && !hasQuestion && queuedMessages.length === 0 && !isBusy;
   const heroOpacity = useRef(new Animated.Value(showFreshHero ? 1 : 0)).current;
   // The hero stays mounted only while it shows or fades out: its logo shader
   // and tilt sensor run while mounted, even at opacity 0.
@@ -2361,6 +2419,9 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
         <ComposerBottomFade testID="session-composer-fade" background={pageBackground} bottomInset={insets.bottom} />
         <View pointerEvents="box-none" style={FILL}>
         {heroMounted ? <FreshSessionHero opacity={heroOpacity} visible={showFreshHero} /> : null}
+        {placeholder !== 'none' && !isBusy && queuedMessages.length === 0 ? (
+          <TranscriptPlaceholder state={placeholder} onRetry={retryTranscriptLoad} />
+        ) : null}
 
         <ScrollToBottomButton visible={showScrollButton} onPress={jumpToEnd} />
         </View>
@@ -2566,6 +2627,40 @@ function ScrollToBottomButton({ visible, onPress }: { visible: boolean; onPress:
     </Reanimated.View>
   );
 }
+
+/**
+ * TranscriptPlaceholder — a thread whose messages have not arrived: the
+ * spinner while they load, then one line and Try again when the read failed
+ * or never answered.
+ */
+function TranscriptPlaceholder({ state, onRetry }: { state: 'loading' | 'slow' | 'error'; onRetry: () => void }) {
+  return (
+    <View pointerEvents="box-none" style={TRANSCRIPT_PLACEHOLDER}>
+      {state === 'loading' ? (
+        <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading messages">
+          <KortixLoader />
+        </View>
+      ) : (
+        <View className="items-center gap-3">
+          <Text variant="muted">{state === 'error' ? "Couldn't load messages" : 'Still loading messages'}</Text>
+          <Button variant="secondary" size="sm" onPress={onRetry}>
+            <Text>Try again</Text>
+          </Button>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const TRANSCRIPT_PLACEHOLDER = {
+  position: 'absolute' as const,
+  top: 0,
+  left: 0,
+  right: 0,
+  bottom: 0,
+  alignItems: 'center' as const,
+  justifyContent: 'center' as const,
+};
 
 /**
  * FreshSessionHero — the Kortix symbol centred in the message area of a

@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1937,
-  "aliases": 763,
+  "count": 1947,
+  "aliases": 768,
   "routes": [
     {
       "method": "GET",
@@ -4038,6 +4038,31 @@
       "aliasOf": "/v1/workspaces/:workspaceId/git/connection"
     },
     {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/git/migrate",
+      "aliasOf": "/v1/workspaces/:workspaceId/git/migrate"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/git/providers",
+      "aliasOf": "/v1/workspaces/:workspaceId/git/providers"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/git/providers/:provider/connect",
+      "aliasOf": "/v1/workspaces/:workspaceId/git/providers/:provider/connect"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/git/providers/:provider/repositories",
+      "aliasOf": "/v1/workspaces/:workspaceId/git/providers/:provider/repositories"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/git/providers/:provider/repositories",
+      "aliasOf": "/v1/workspaces/:workspaceId/git/providers/:provider/repositories"
+    },
+    {
       "method": "PUT",
       "path": "/v1/projects/:workspaceId/git/repository",
       "aliasOf": "/v1/workspaces/:workspaceId/git/repository"
@@ -7089,6 +7114,26 @@
     {
       "method": "GET",
       "path": "/v1/workspaces/:workspaceId/git/connection"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/git/migrate"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/git/providers"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/git/providers/:provider/connect"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/git/providers/:provider/repositories"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/git/providers/:provider/repositories"
     },
     {
       "method": "PUT",

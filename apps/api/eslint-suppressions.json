@@ -929,9 +929,6 @@
     },
     "no-console": {
       "count": 7
-    },
-    "no-restricted-syntax": {
-      "count": 6
     }
   },
   "src/git-proxy/parse.ts": {

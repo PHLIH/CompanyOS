@@ -4,7 +4,7 @@
  * primitives are host stubs; the list reports which rows are on screen the
  * way `FlatList` does (`onViewableItemsChanged`).
  */
-import { afterEach, beforeAll, beforeEach, expect, mock, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, expect, jest, mock, test } from 'bun:test';
 import React from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 
@@ -44,6 +44,15 @@ mock.module('react-native', () => ({
 }));
 mock.module('react-native-webview', () => ({
   WebView: (props: Props) => React.createElement('webview', { ...props, testID: 'frame' }),
+}));
+/** What the next Skia capture reads back: 4 channels a pixel. */
+let capturedPixels = new Uint8Array([255, 255, 255, 255, 0, 0, 0, 255]);
+mock.module('@shopify/react-native-skia', () => ({
+  makeImageFromView: async () => ({
+    readPixels: () => capturedPixels,
+    encodeToBase64: () => 'UE5H',
+    dispose: noop,
+  }),
 }));
 mock.module('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 mock.module('expo-router', () => ({ useIsFocused: () => true }));
@@ -316,4 +325,53 @@ test('iOS: artifact and App previews load side by side, each artifact in its own
   await onScreen('app:app-1', 'doc-1');
   expect(mounted('Synthetic app').props.incognito).toBe(false);
   expect(mounted('index.md').props.incognito).toBe(true);
+});
+
+/** Runs the capture timer and lets the capture's promises settle. */
+async function capture() {
+  await act(async () => {
+    jest.advanceTimersByTime(300);
+  });
+  for (let i = 0; i < 5; i++) await act(async () => {});
+}
+const snapshot = (label: string) =>
+  row(label).findAll((node) => node.props.testID === 'library-snapshot')[0];
+
+test('a drawn page is captured once: the tile shows the picture, drops its frame, and loads nothing when it returns', async () => {
+  jest.useFakeTimers();
+  try {
+    artifacts = [view('snap-1', 'snap.md'), view('snap-2', 'other.md')];
+    await mount();
+    await onScreen('snap-1');
+    await post('snap.md', 'content');
+    expect(mounted('snap.md').props.style.opacity).toBe(1);
+    await capture();
+    expect(frame('snap.md')).toBeUndefined();
+    expect(snapshot('snap.md')?.props.source).toEqual({ source: { uri: 'data:image/png;base64,UE5H' } });
+    // The glyph stays under the picture.
+    expect(glyph(tile('snap.md'))).toBe('doc');
+
+    await onScreen('snap-2');
+    await onScreen('snap-1');
+    expect(frame('snap.md')).toBeUndefined();
+    expect(!!snapshot('snap.md')).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a blank capture keeps the live frame', async () => {
+  jest.useFakeTimers();
+  capturedPixels = new Uint8Array([255, 255, 255, 255, 255, 255, 255, 255]);
+  try {
+    artifacts = [view('blank-1', 'blank.md')];
+    await mount();
+    await onScreen('blank-1');
+    await post('blank.md', 'content');
+    await capture();
+    expect(mounted('blank.md').props.style.opacity).toBe(1);
+    expect(snapshot('blank.md')).toBeUndefined();
+  } finally {
+    jest.useRealTimers();
+  }
 });

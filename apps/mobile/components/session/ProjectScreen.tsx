@@ -29,6 +29,7 @@ import { useProjectSessionConnect } from '@/lib/session/project-connect';
 import { markComposerFocus } from '@/lib/onboarding/composer-handoff';
 import { useProjectHomeSend } from '@/components/session/use-project-home-send';
 import { useProjectStack } from '@/components/session/use-project-stack';
+import { useLastViewedThread } from '@/components/session/use-last-viewed-thread';
 import { View, useWindowDimensions } from 'react-native';
 import { Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
 
@@ -88,7 +89,7 @@ import {
 } from '@/components/session/SessionActionsSheet';
 import { Drawer } from 'react-native-drawer-layout';
 import { DrawerPeekCard, DrawerSidebarDim, useDrawerBackdropColor } from '@/components/session/DrawerPeekCard';
-import { haptics } from '@/lib/haptics';
+import { haptics, useOpenHaptic } from '@/lib/haptics';
 import {
   useProject,
   useProjectSession,
@@ -150,9 +151,6 @@ const Pages = {
   },
   get AppsPage(): typeof import('@/components/pages/AppsPage').AppsPage {
     return require('@/components/pages/AppsPage').AppsPage;
-  },
-  get ProjectDetailPage(): typeof import('@/components/pages/ProjectDetailPage').ProjectDetailPage {
-    return require('@/components/pages/ProjectDetailPage').ProjectDetailPage;
   },
 };
 
@@ -393,6 +391,10 @@ export function ProjectScreen() {
   }, [openSessionActions]);
   // Left drawer open state (ProjectLeftDrawer).
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // One subtle haptic per closed → open change, from a menu button or a
+  // committed swipe. Not in `openDrawer`: the Drawer calls `onOpen` again
+  // after the `open` prop changes and on a rerender, with no state change.
+  useOpenHaptic(drawerOpen);
   // Stable handlers, so a memoized SessionPage skips parent re-renders.
   // The drawer swap a tap recorded (below) and the view the store shows.
   const drawerSwapRef = useRef<string | null>(null);
@@ -531,6 +533,19 @@ export function ProjectScreen() {
       handleOpenSessionById(open.sessionId);
     }
   }, [pushOpen, projectId, scopeReady, isFocused, handleOpenSessionById, returnHome]);
+
+  // After iOS ended the app: reopen the thread this project showed within the
+  // last 30 minutes, through the same open as a notification. A pending
+  // notification open wins.
+  useLastViewedThread({
+    projectId,
+    ready: scopeReady && isFocused,
+    isHome: () =>
+      isHomeRef.current && (topRouteRef.current === null || topRouteRef.current === PROJECT_HOME_ROUTE),
+    shownSessionId,
+    openSessionById: handleOpenSessionById,
+    openPending: pushOpen !== null,
+  });
 
   // A drawer row (the drawer has already closed itself) that targets one
   // runtime session of `ps`: its root (a session row) or a sub-session (a
@@ -748,7 +763,7 @@ export function ProjectScreen() {
              PageHeader hamburger opens the drawer. A page that takes `onBack`
              gets handlePageBack: back to the thread it was opened over, else
              project home. Entry points: Review (drawer), Browser (a preview
-             card or tool link), a project (a project_select/create tool row). */
+             card or tool link). */
           activePageId === 'page:review' && PAGE_TABS[activePageId] ? (
             <Pages.ReviewPage
               page={PAGE_TABS[activePageId]}
@@ -760,12 +775,6 @@ export function ProjectScreen() {
             <Pages.BrowserPage page={PAGE_TABS[activePageId]} onBack={handlePageBack} {...pageChrome} />
           ) : activePageId === 'page:apps' && PAGE_TABS[activePageId] ? (
             <Pages.AppsPage page={PAGE_TABS[activePageId]} projectId={projectId} {...pageChrome} />
-          ) : activePageId.startsWith('page:project:') ? (
-            <Pages.ProjectDetailPage
-              projectId={activePageId.replace('page:project:', '')}
-              onBack={handlePageBack}
-              {...pageChrome}
-            />
           ) : null
         ) : activeSessionId && threadReady ? (
           /* Thread — the existing SessionPage, reused verbatim. Its own header

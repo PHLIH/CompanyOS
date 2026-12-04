@@ -314,7 +314,7 @@ export { turnOnChannels } from './lib/project-spaces';
 export { recordChannelsReenabled } from './lib/channels-onboarding';
 
 // Author names written into memory files (consumed by ../memory/layers.ts).
-export { resolveUserIdentities } from './lib/user-identity';
+export { resolveSessionOwnerIdentities, resolveUserIdentities } from './lib/user-identity';
 export { readPublicResponse } from './lib/public-response';
 // Shutdown: the Claude sign-ins this task runs (bootstrap.ts).
 export { drainClaudeLogins } from './claude-subscription/flows';
@@ -381,5 +381,6 @@ export function loadConfigImport(): Promise<typeof import('./config-volume/impor
   return import('./config-volume/import');
 }
 
+export { withProjectGitWrite, GitMigrationBusyError } from './lib/git-migration-lock';
 // Other people's private work in the workspace-wide logs (consumed by ../accounts/audit).
 export { auditSearchOpenToSql, redactPrivateAuditRows } from './lib/private-work';

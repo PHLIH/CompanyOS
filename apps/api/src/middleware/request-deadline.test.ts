@@ -222,3 +222,15 @@ describe('requestDeadlineAt', () => {
     expect(body.at).toBeNull();
   });
 });
+
+describe('Git migration has the 95 s completion deadline', () => {
+  for (const prefix of ['projects', 'workspaces']) {
+    const path = `/v1/${prefix}/00000000-0000-4000-a000-000000000001/git/migrate`;
+    test(`POST ${prefix} migration is bounded at 95 s, after its 70 s transfer and before Cloudflare's 100 s`, () => {
+      expect(isExempt(ctx(path))).toBe(false);
+      expect(requestDeadlineMs(ctx(path))).toBe(95_000);
+      expect(requestDeadlineMs(ctx(path, 'GET'))).toBe(25_000);
+      expect(requestDeadlineMs(ctx(`${path}/other`))).toBe(25_000);
+    });
+  }
+});

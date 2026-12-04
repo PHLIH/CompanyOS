@@ -20,6 +20,7 @@ import { Icon } from '@/components/ui/icon';
 import { ComposerList } from '@/components/kortix/composer-popover';
 import { PressableSurface } from '@/components/kortix/pressable-surface';
 import { INPUT_FONT_FAMILY, INPUT_FONT_SIZE } from '@/components/kortix/pill-input';
+import { haptics } from '@/lib/haptics';
 import { CaretDownIcon, CaretUpIcon, CheckIcon, XIcon } from '@/lib/icons';
 import { THEME } from '@/lib/utils/theme';
 import { useTone } from '@/lib/utils/tone';
@@ -95,6 +96,7 @@ export function QuestionPrompt({ request, onReply, onReject, autoFocus, onStepCh
   const pick = useCallback(
     (label: string) => {
       if (!question || inFlight.current) return;
+      haptics.selection();
       const next = pickQuestionOption(question, picked, label);
       if (isMulti) {
         setAnswers(answers.map((a, i) => (i === step ? next : a)));

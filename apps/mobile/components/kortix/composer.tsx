@@ -60,9 +60,10 @@ import { StopIcon } from './StopIcon';
 import { ComposerAttachmentTiles } from '@/components/session/composer-attachment-tiles';
 import { type ComposerAttachmentUpload } from '@/lib/session/composer-uploads';
 import { KortixLoader } from '@/components/kortix/kortix-loader';
-import { DictationGlow } from '@/components/kortix/dictation-glow';
+import { DictationGlow } from '@/components/kortix/lazy-dictation-glow';
 import { DictationWaveform } from '@/components/kortix/dictation-waveform';
 import { useDictation } from '@/hooks/useDictation';
+import { haptics } from '@/lib/haptics';
 import { useConfirmDialog } from '@/components/kortix/confirm-dialog';
 
 /**
@@ -412,7 +413,10 @@ export function Composer({
                 {busy && onStop ? (
                   <ControlButton
                     variant="secondary"
-                    onPress={onStop}
+                    onPress={() => {
+                      haptics.medium();
+                      onStop();
+                    }}
                     accessibilityLabel="Stop">
                     <StopIcon size={12} className="text-foreground" />
                   </ControlButton>
@@ -421,7 +425,10 @@ export function Composer({
                 {busy && onStop && !canSend ? null : (
                   <ControlButton
                     variant={canSend ? 'default' : 'secondary'}
-                    onPress={onSubmit}
+                    onPress={() => {
+                      haptics.tap();
+                      onSubmit();
+                    }}
                     disabled={!canSend || sending}
                     accessibilityLabel="Send">
                     {sending ? <KortixLoader size="small" /> : <Icon as={ArrowUp} size={18} />}

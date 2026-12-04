@@ -13,6 +13,14 @@
  * `PREVIEW_CONCURRENCY` frames load at once (`slots`); a frame that has drawn
  * gives its slot to the next row and stays while its row is on screen.
  *
+ * Snapshot: once a page has drawn, the tile captures it once
+ * (`makeImageFromView`, Skia) and draws that picture in place of the frame,
+ * which then unmounts. A row that comes back, or a list that regains focus,
+ * shows the picture at once and loads nothing. The pictures live in memory
+ * for the app session (sign-out clears them), one per preview key (an edit or a new release
+ * captures again). A capture that fails or comes back blank
+ * (`isBlankSnapshot`) keeps the live frame, as before.
+ *
  * An artifact page loads from its signed `view_url` as the viewer does
  * (`ArtifactWebView`): no Authorization header and only its own content
  * directory. An App loads through the same cached access session as its Apps
@@ -31,6 +39,7 @@
 
 import * as React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
+import { Image, type ImageRef } from 'expo-image';
 import { WebView } from 'react-native-webview';
 import type { App, Artifact } from '@kortix/sdk';
 import { useAppAccess } from '@kortix/sdk/react';
@@ -47,11 +56,14 @@ import {
   PREVIEW_CONTENT_JS,
   PREVIEW_INJECTED_JS,
   PREVIEW_TIMEOUT_MS,
+  SNAPSHOT_DELAY_MS,
   allowPreviewNavigation,
   appPreviewState,
+  isBlankSnapshot,
   previewKey,
   type PreviewSlots,
 } from '@/lib/projects/app-preview';
+import { librarySnapshot, rememberLibrarySnapshot } from '@/lib/projects/library-snapshots';
 import { decidePreviewNavigation } from '@/lib/utils/html-embed';
 import { resolveLocalUrl } from '@/lib/utils/resolve-local-url';
 
@@ -59,6 +71,39 @@ const THUMBNAIL_WIDTH = 56;
 
 /** One preview per saved state: an edit loads again (an App: per release, `previewKey`). */
 const artifactPreviewKey = (artifact: Artifact) => `${artifact.artifact_id}:${artifact.updated_at}`;
+
+/** The captured picture of `key`, and a setter that stores one and redraws the tile. */
+function useSnapshot(key: string) {
+  const [, redraw] = React.useReducer((n: number) => n + 1, 0);
+  const save = React.useCallback(
+    (picture: ImageRef) => {
+      rememberLibrarySnapshot(key, picture);
+      redraw();
+    },
+    [key]
+  );
+  return [librarySnapshot(key), save] as const;
+}
+
+type FrameView = React.ComponentRef<typeof View>;
+
+/** The page inside `view`, decoded; null when the capture fails or is blank. */
+async function captureSnapshot(view: React.RefObject<FrameView | null>): Promise<ImageRef | null> {
+  if (Platform.OS === 'web') return null;
+  try {
+    // Loaded on first capture: the Library screen does not pull Skia in at startup.
+    const { makeImageFromView } = await import('@shopify/react-native-skia');
+    // Skia reads the ref's native tag (`findNodeHandle`); its type predates React Native's element refs.
+    const shot = await makeImageFromView(view as unknown as React.RefObject<number>);
+    if (!shot) return null;
+    const blank = isBlankSnapshot(shot.readPixels());
+    const png = blank ? null : shot.encodeToBase64();
+    shot.dispose();
+    return png ? await Image.loadAsync({ uri: `data:image/png;base64,${png}` }) : null;
+  } catch {
+    return null;
+  }
+}
 
 interface PreviewProps {
   /** The row is on screen and its page is in front: a frame may mount. */
@@ -79,10 +124,18 @@ export function ArtifactThumbnail({
 }: PreviewProps & { artifact: Artifact; icon: AppIcon }) {
   const url = artifactPreviewUrl(artifact);
   const key = artifactPreviewKey(artifact);
+  const [snapshot, onSnapshot] = useSnapshot(key);
   return (
-    <Tile icon={icon}>
-      {live && url && !failed.has(key) ? (
-        <ArtifactPreview key={key} id={key} url={url} slots={slots} onFail={onFail} />
+    <Tile icon={icon} snapshot={url ? snapshot : undefined}>
+      {!snapshot && live && url && !failed.has(key) ? (
+        <ArtifactPreview
+          key={key}
+          id={key}
+          url={url}
+          slots={slots}
+          onFail={onFail}
+          onSnapshot={onSnapshot}
+        />
       ) : null}
     </Tile>
   );
@@ -98,9 +151,12 @@ export function AppThumbnail({
   onFail,
 }: PreviewProps & { app: App; projectId: string; icon: AppIcon }) {
   const key = previewKey(app);
+  const [snapshot, onSnapshot] = useSnapshot(key);
+  // A picture is shown only while the app may still be previewed.
+  const previewable = appPreviewState(app) === 'live';
   return (
-    <Tile icon={icon}>
-      {live && appPreviewState(app) === 'live' && !failed.has(key) ? (
+    <Tile icon={icon} snapshot={previewable ? snapshot : undefined}>
+      {!snapshot && live && previewable && !failed.has(key) ? (
         <AppPreview
           key={key}
           id={key}
@@ -108,6 +164,7 @@ export function AppThumbnail({
           projectId={projectId}
           slots={slots}
           onFail={onFail}
+          onSnapshot={onSnapshot}
         />
       ) : null}
     </Tile>
@@ -115,7 +172,15 @@ export function AppThumbnail({
 }
 
 /** The fixed tile: the glyph, and the page over it once it has drawn. Decorative: the row names the item. */
-function Tile({ icon, children }: { icon: AppIcon; children: React.ReactNode }) {
+function Tile({
+  icon,
+  snapshot,
+  children,
+}: {
+  icon: AppIcon;
+  snapshot?: ImageRef;
+  children: React.ReactNode;
+}) {
   return (
     <View
       testID="library-thumbnail"
@@ -125,6 +190,9 @@ function Tile({ icon, children }: { icon: AppIcon; children: React.ReactNode }) 
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden>
       <Icon as={icon} size={18} className="text-muted-foreground" />
+      {snapshot ? (
+        <Image testID="library-snapshot" source={snapshot} style={StyleSheet.absoluteFill} />
+      ) : null}
       {children}
     </View>
   );
@@ -146,12 +214,15 @@ function useLoadTurn(slots: PreviewSlots, id: string) {
   return { mayLoad: drawn || granted, onDrawn };
 }
 
+type SnapshotProps = { onSnapshot: (picture: ImageRef) => void };
+
 function ArtifactPreview({
   id,
   url,
   slots,
   onFail,
-}: {
+  onSnapshot,
+}: SnapshotProps & {
   id: string;
   url: string;
   slots: PreviewSlots;
@@ -160,7 +231,15 @@ function ArtifactPreview({
   const turn = useLoadTurn(slots, id);
   const fail = React.useCallback(() => onFail(id), [id, onFail]);
   if (!turn.mayLoad) return null;
-  return <PreviewFrame url={resolveLocalUrl(url)} artifact onDrawn={turn.onDrawn} onFail={fail} />;
+  return (
+    <PreviewFrame
+      url={resolveLocalUrl(url)}
+      artifact
+      onDrawn={turn.onDrawn}
+      onFail={fail}
+      onSnapshot={onSnapshot}
+    />
+  );
 }
 
 function AppPreview({
@@ -169,7 +248,8 @@ function AppPreview({
   projectId,
   slots,
   onFail,
-}: {
+  onSnapshot,
+}: SnapshotProps & {
   id: string;
   app: App;
   projectId: string;
@@ -186,7 +266,13 @@ function AppPreview({
   }, [sessionFailed, fail]);
   const url = turn.mayLoad ? access.session.data?.url : undefined;
   return url ? (
-    <PreviewFrame url={url} artifact={false} onDrawn={turn.onDrawn} onFail={fail} />
+    <PreviewFrame
+      url={url}
+      artifact={false}
+      onDrawn={turn.onDrawn}
+      onFail={fail}
+      onSnapshot={onSnapshot}
+    />
   ) : null;
 }
 
@@ -200,7 +286,8 @@ function PreviewFrame({
   artifact,
   onDrawn,
   onFail,
-}: {
+  onSnapshot,
+}: SnapshotProps & {
   url: string;
   artifact: boolean;
   onDrawn: () => void;
@@ -215,6 +302,9 @@ function PreviewFrame({
   const loadedRef = React.useRef(false);
   const onFailRef = React.useRef(onFail);
   onFailRef.current = onFail;
+  const onSnapshotRef = React.useRef(onSnapshot);
+  onSnapshotRef.current = onSnapshot;
+  const frameRef = React.useRef<FrameView>(null);
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
@@ -222,6 +312,21 @@ function PreviewFrame({
     }, PREVIEW_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, []);
+
+  // Once the page shows, capture it once; the tile then draws the picture and drops this frame.
+  React.useEffect(() => {
+    if (!shown) return;
+    let alive = true;
+    const timer = setTimeout(() => {
+      void captureSnapshot(frameRef).then((picture) => {
+        if (alive && picture) onSnapshotRef.current(picture);
+      });
+    }, SNAPSHOT_DELAY_MS);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [shown]);
 
   const failNow = () => onFailRef.current();
   // An artifact stays in its content directory; an App's first load follows
@@ -232,7 +337,7 @@ function PreviewFrame({
       : decidePreviewNavigation(target, { mode: 'browser' }) === 'allow') &&
     allowPreviewNavigation(loadedRef.current, isTopFrame);
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+    <View ref={frameRef} collapsable={false} style={StyleSheet.absoluteFill} pointerEvents="none">
       <WebView
         source={source}
         style={{ flex: 1, backgroundColor: 'transparent', opacity: shown ? 1 : 0 }}

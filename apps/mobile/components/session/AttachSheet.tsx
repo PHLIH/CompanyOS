@@ -1,6 +1,8 @@
 /**
  * AttachSheet — what the composer's `+` opens, on project home and in a
- * thread: one row of three tiles, Camera · Photos · Files. No title.
+ * thread: one row of three tiles, Camera · Photos · Files. No title. A fourth
+ * tile, Paste, joins the row when the clipboard holds an image as the sheet
+ * opens (checked without reading it: no iOS paste prompt until the tap).
  *
  * A tile closes the sheet, and the source opens when the sheet has gone
  * (`onDismiss`) — never two overlays at once, and no native chooser in
@@ -11,7 +13,8 @@
  * blocks, bottom `max(insets.bottom, 16) + 8`.
  */
 import * as React from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking, Platform, Pressable, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import Reanimated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -31,8 +34,13 @@ import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils/utils';
 import { Text } from '@/components/ui/text';
 import { haptics } from '@/lib/haptics';
-import { CameraIcon, FilesIcon, ImageIcon, type AppIcon } from '@/lib/icons';
-import { ATTACH_SOURCES, type AttachSource, type AttachSourceId } from '@/lib/session/attach-sources';
+import { CameraIcon, ClipboardIcon, FilesIcon, ImageIcon, type AppIcon } from '@/lib/icons';
+import {
+  ATTACH_SOURCES,
+  PASTE_SOURCE,
+  type AttachSource,
+  type AttachSourceId,
+} from '@/lib/session/attach-sources';
 import type { AttachedFile } from '@/lib/session/attachments';
 import { useAttachmentPicker } from './useAttachmentPicker';
 import { usePressScale } from './use-press-scale';
@@ -41,6 +49,7 @@ const SOURCE_ICONS: Record<AttachSourceId, AppIcon> = {
   camera: CameraIcon,
   photos: ImageIcon,
   files: FilesIcon,
+  paste: ClipboardIcon,
 };
 
 export interface AttachSheetRef extends SheetRef {
@@ -61,6 +70,7 @@ export const AttachSheet = React.memo(React.forwardRef<AttachSheetRef, AttachShe
     const { deferAfterClose, takeAfterClose, clearAfterClose } = useCloseThen();
     const insets = useSafeAreaInsets();
     const [cameraDenied, setCameraDenied] = React.useState(false);
+    const [canPaste, setCanPaste] = React.useState(false);
 
     const showCameraDenied = React.useCallback(() => setCameraDenied(true), []);
     const openSource = useAttachmentPicker(onPick, showCameraDenied);
@@ -78,7 +88,12 @@ export const AttachSheet = React.memo(React.forwardRef<AttachSheetRef, AttachShe
       () => ({
         open: () => {
           clearAfterClose();
+          setCanPaste(false);
           sheetRef.current?.open();
+          // Web pastes into the input itself.
+          if (Platform.OS !== 'web') {
+            Clipboard.hasImageAsync().then(setCanPaste, () => setCanPaste(false));
+          }
         },
         close: () => sheetRef.current?.close(),
         closeThen,
@@ -95,7 +110,7 @@ export const AttachSheet = React.memo(React.forwardRef<AttachSheetRef, AttachShe
             className="gap-4 px-4 pt-1"
             style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
             <View className="flex-row gap-2">
-              {ATTACH_SOURCES.map((source) => (
+              {(canPaste ? [...ATTACH_SOURCES, PASTE_SOURCE] : ATTACH_SOURCES).map((source) => (
                 <SourceTile
                   key={source.id}
                   source={source}
@@ -139,7 +154,7 @@ export const AttachSheet = React.memo(React.forwardRef<AttachSheetRef, AttachShe
 ));
 AttachSheet.displayName = 'AttachSheet';
 
-/** One source: 24pt icon over its label on a `bg-secondary` tile (the glass fill on the iOS 26 sheet), a third of the row. */
+/** One source: 24pt icon over its label on a `bg-secondary` tile (the glass fill on the iOS 26 sheet), an equal share of the row. */
 function SourceTile({ source, onPress }: { source: AttachSource; onPress: () => void }) {
   const { onPressIn, onPressOut, animatedStyle } = usePressScale(0.96);
   const fill = useControlFill();

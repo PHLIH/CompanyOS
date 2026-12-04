@@ -32,10 +32,11 @@ import { SessionEndedDialog } from '@/components/kortix/SessionEndedDialog';
 import { SsoRequiredSignOut } from '@/components/auth/SsoRequiredSignOut';
 import { PastedTextSheet } from '@/components/files/PastedTextSheet';
 import { PushNotificationsBridge } from '@/components/notifications/PushNotificationsBridge';
+import { ShareIntentBridge } from '@/components/share/ShareIntentBridge';
 import { reportUnauthorized } from '@/lib/auth/session-expiry-monitor';
 import { reportAccessRemedy } from '@/lib/auth/sso-required';
 import { authRedirect } from '@/lib/auth/mfa';
-import { GlobalUpgradeSheet } from '@/components/billing/GlobalUpgradeSheet';
+import { LazyGlobalUpgradeSheet } from '@/components/billing/LazyGlobalUpgradeSheet';
 import { useFonts } from 'expo-font';
 import { SplashScreen, Stack, usePathname, useRouter, useSegments } from 'expo-router';
 import { StatusBar, setStatusBarStyle } from 'expo-status-bar';
@@ -613,7 +614,7 @@ export default function RootLayout() {
                               </AuthProtection>
                             </View>
                             <OtaUpdateManager />
-                            <GlobalUpgradeSheet />
+                            <LazyGlobalUpgradeSheet />
                             {/* A "Pasted text" tile's full text: sent messages and composers (`openPastedText`). */}
                             <PastedTextSheet />
                             <PortalHost />
@@ -621,6 +622,7 @@ export default function RootLayout() {
                             <SessionEndedDialog />
                             <SsoRequiredSignOut />
                             <PushNotificationsBridge />
+                            <ShareIntentBridge />
                           </ThemeProvider>
                         </BottomSheetModalProvider>
                         {/* Above every bottom sheet: dropdowns opened from inside a sheet. */}

@@ -14,7 +14,7 @@
  * Mobile rows use the registered tool renderer, or a raw-output fallback.
  */
 
-import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { getChildSessionId, getToolInfo, kortixPlatformTool, parseKortixToolResult, parseWorkflowRun, partOutcome, sessionLogOpenCall, pausedScheduledTriggers, stripAnsi, toolCallScheduledTriggers, toolKind, type ToolCallBlock } from '@kortix/sdk';
 import { Text } from '@/components/ui/text';
@@ -30,7 +30,6 @@ import {
 } from '@/lib/session/activity';
 import { disclosureKey } from '@/lib/session/disclosure-store';
 import { webSpace } from '@/lib/session/user-message';
-import { useTabStore } from '@/stores/tab-store';
 import {
   BasicTool,
   RawOutputBlock,
@@ -174,18 +173,6 @@ function ToolPartRendererImpl({
     return getDiffStats(input.oldString, input.newString);
   }, [call.name, input.oldString, input.newString]);
 
-  // Project tools open the project instead of expanding.
-  const projectTarget = useMemo(() => {
-    const normalized = call.name.replace(/^oc-/, '').replace(/-/g, '_');
-    if (normalized !== 'project_select' && normalized !== 'project_create') return null;
-    if (call.status !== 'complete') return null;
-    const output = partRawOutput(call);
-    const idMatch = output.match(/proj-[a-z0-9-]+/);
-    const projectId = idMatch ? idMatch[0] : (input.name as string) || (input.project as string) || '';
-    if (!projectId) return null;
-    return { projectId };
-  }, [call, input]);
-
   // A My Kortix platform tool answers with one JSON card. The person reads its title and
   // subtitle; the JSON and the error message are the model's and never render (as on web).
   const platformCard = useMemo(() => {
@@ -194,11 +181,6 @@ function ToolPartRendererImpl({
     if (status !== 'completed' && status !== 'error') return null;
     return parseKortixToolResult(status === 'error' ? (partError(call) ?? '') : partRawOutput(call), call.name)?.card ?? null;
   }, [call]);
-
-  const openProject = useCallback(() => {
-    if (!projectTarget) return;
-    useTabStore.getState().navigateToPage(`page:project:${projectTarget.projectId}`);
-  }, [projectTarget]);
 
   if (call.name === 'todoread') return null;
 
@@ -277,7 +259,6 @@ function ToolPartRendererImpl({
         defaultOpen={defaultOpen}
         forceOpen={forceOpen}
         locked={forceOpen}
-        onPress={projectTarget ? openProject : undefined}
       >
         {body}
       </BasicTool>

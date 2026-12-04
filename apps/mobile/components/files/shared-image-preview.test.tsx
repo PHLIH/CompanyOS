@@ -276,6 +276,5 @@ test('local show keeps cached precedence, native failure fallback, navigation an
   ownImage = { ...loaded, attempt: 1 };
   await act(async () => { root().update(render()); });
   expect(image()).not.toBe(previous);
-  expect(image().props.resizeMode).toBe('contain');
-  expect(image().props.resizeMethod).toBe('resize');
+  expect(image().props.contentFit).toBe('contain');
 });

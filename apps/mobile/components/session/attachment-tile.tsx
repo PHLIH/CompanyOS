@@ -20,7 +20,8 @@
  */
 
 import type { ReactNode } from 'react';
-import { Image, Pressable, View, type ImageSourcePropType } from 'react-native';
+import { Image, type ImageProps } from 'expo-image';
+import { Pressable, View } from 'react-native';
 import Reanimated from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -28,6 +29,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { imageCachePolicy } from '@/lib/files/image-cache';
 import { ArrowClockwiseIcon, XIcon } from '@/lib/icons';
 import {
   attachmentExtension,
@@ -62,7 +64,7 @@ export interface AttachmentTileProps {
   filename: string;
   mime?: string;
   /** A loaded picture. When set (and the file is a raster image) the tile IS the picture. */
-  imageSource?: ImageSourcePropType;
+  imageSource?: ImageProps['source'];
   /** Remounts the image on retry (`useSandboxImage().attempt`). */
   imageKey?: string | number;
   onImageError?: () => void;
@@ -109,8 +111,8 @@ export function AttachmentTile({
         key={imageKey}
         source={picture}
         onError={onImageError}
-        resizeMode="cover"
-        resizeMethod="resize"
+        contentFit="cover"
+        cachePolicy={imageCachePolicy(picture)}
         style={{ width: '100%', height: '100%' }}
         accessibilityIgnoresInvertColors
       />

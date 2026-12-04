@@ -815,6 +815,16 @@ Stop active sessions, and close or merge open change requests, first. New sessio
 
 The route is `PUT /v1/workspaces/<workspace_id>/git/repository`. It needs `project.settings.write` and `project.connector.write`.
 
+#### Move a managed repository to your own host
+
+Open **Workspace settings → Git → Migrate repository**. Choose GitHub, GitLab or Bitbucket, connect your account, then select an empty repository or create one. Stop active sessions and close open change requests before migrating. Kortix copies branches, tags and custom refs, checks the destination, then switches the workspace. GitHub-owned pull-request refs stay on GitHub and are not writable destination refs. Existing stopped sessions keep their repository history and can resume afterward.
+
+The source stays intact during migration. A retry reuses copied refs rather than overwriting different history. Deleting the workspace later also deletes its retained managed source when no other workspace references it; your own repository stays untouched.
+
+The same action appears in **Security → Data boundary** while the repository is managed. **Create workspace → Advanced** selects repository hosting before creation. On a first workspace, create with Kortix managed first, then connect GitLab or Bitbucket from its Git settings.
+
+GitHub uses the instance's GitHub App identity-proof flow. GitLab and Bitbucket require OAuth clients in `KORTIX_OAUTH_CLIENTS` under `gitlab` and `bitbucket`, each with `client_id` and `client_secret`. Register the public API origin plus `/v1/connectors/oauth2/callback` as the callback. GitLab requires `api`, `read_repository` and `write_repository`; the Bitbucket consumer requires repository read, write and administration access. Providers without configured clients show an unavailable message instead of opening a broken sign-in.
+
 #### Give people direct access
 
 A managed repository lives on GitHub under Kortix. To let someone work on it on github.com, add their GitHub username under **People with access**, with **Can edit** or **Can view**. GitHub emails them an invite.

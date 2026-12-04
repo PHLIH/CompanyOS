@@ -1,3 +1,4 @@
+import type { WorkspaceGitSource } from './git-hosting';
 // Projects — project CRUD, detail, feature flags, onboarding.
 
 import type { CatalogModel } from '@kortix/llm-catalog';
@@ -681,6 +682,8 @@ export type CreateWorkspaceRepoInput = CreateProjectRepoInput;
 
 /** @deprecated Use `ProvisionWorkspaceInput`. Kept permanently. */
 export interface ProvisionProjectInput {
+  /** Choose an owned Git repository instead of Kortix managed Git. */
+  git?: WorkspaceGitSource;
   account_id?: string;
   name: string;
   /**

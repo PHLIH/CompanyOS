@@ -47,6 +47,7 @@ import { CheckCircleIcon as CheckCircleGlyph } from 'phosphor-react-native/src/i
 import { CheckIcon as CheckGlyph } from 'phosphor-react-native/src/icons/Check';
 import { CheckSquareIcon as CheckSquareGlyph } from 'phosphor-react-native/src/icons/CheckSquare';
 import { CircleIcon as CircleGlyph } from 'phosphor-react-native/src/icons/Circle';
+import { ClipboardIcon as ClipboardGlyph } from 'phosphor-react-native/src/icons/Clipboard';
 import { ClockCounterClockwiseIcon as ClockCounterClockwiseGlyph } from 'phosphor-react-native/src/icons/ClockCounterClockwise';
 import { ClockIcon as ClockGlyph } from 'phosphor-react-native/src/icons/Clock';
 import { CodeSimpleIcon as CodeSimpleGlyph } from 'phosphor-react-native/src/icons/CodeSimple';
@@ -111,7 +112,6 @@ import { GitDiffIcon as GitDiffGlyph } from 'phosphor-react-native/src/icons/Git
 import { GitPullRequestIcon as GitPullRequestGlyph } from 'phosphor-react-native/src/icons/GitPullRequest';
 import { GithubLogoIcon as GithubLogoGlyph } from 'phosphor-react-native/src/icons/GithubLogo';
 import { GlobeIcon as GlobeGlyph } from 'phosphor-react-native/src/icons/Globe';
-import { HardDrivesIcon as HardDrivesGlyph } from 'phosphor-react-native/src/icons/HardDrives';
 import { HashIcon as HashGlyph } from 'phosphor-react-native/src/icons/Hash';
 import { HeadphonesIcon as HeadphonesGlyph } from 'phosphor-react-native/src/icons/Headphones';
 import { HeartIcon as HeartGlyph } from 'phosphor-react-native/src/icons/Heart';
@@ -140,7 +140,6 @@ import { NavigationArrowIcon as NavigationArrowGlyph } from 'phosphor-react-nati
 import { NotePencilIcon as NotePencilGlyph } from 'phosphor-react-native/src/icons/NotePencil';
 import { PaletteIcon as PaletteGlyph } from 'phosphor-react-native/src/icons/Palette';
 import { PaperPlaneTiltIcon as PaperPlaneTiltGlyph } from 'phosphor-react-native/src/icons/PaperPlaneTilt';
-import { PaperclipIcon as PaperclipGlyph } from 'phosphor-react-native/src/icons/Paperclip';
 import { PauseIcon as PauseGlyph } from 'phosphor-react-native/src/icons/Pause';
 import { PencilIcon as PencilGlyph } from 'phosphor-react-native/src/icons/Pencil';
 import { PencilSimpleIcon as PencilSimpleGlyph } from 'phosphor-react-native/src/icons/PencilSimple';
@@ -154,7 +153,6 @@ import { ProhibitIcon as ProhibitGlyph } from 'phosphor-react-native/src/icons/P
 import { PushPinIcon as PushPinGlyph } from 'phosphor-react-native/src/icons/PushPin';
 import { PushPinSlashIcon as PushPinSlashGlyph } from 'phosphor-react-native/src/icons/PushPinSlash';
 import { QuestionIcon as QuestionGlyph } from 'phosphor-react-native/src/icons/Question';
-import { RadioButtonIcon as RadioButtonGlyph } from 'phosphor-react-native/src/icons/RadioButton';
 import { ReadCvLogoIcon as ReadCvLogoGlyph } from 'phosphor-react-native/src/icons/ReadCvLogo';
 import { RepeatIcon as RepeatGlyph } from 'phosphor-react-native/src/icons/Repeat';
 import { RobotIcon as RobotGlyph } from 'phosphor-react-native/src/icons/Robot';
@@ -241,6 +239,7 @@ export const CheckCircleIcon = withAppWeight(CheckCircleGlyph, 'CheckCircleIcon'
 export const CheckIcon = withAppWeight(CheckGlyph, 'CheckIcon');
 export const CheckSquareIcon = withAppWeight(CheckSquareGlyph, 'CheckSquareIcon');
 export const CircleIcon = withAppWeight(CircleGlyph, 'CircleIcon');
+export const ClipboardIcon = withAppWeight(ClipboardGlyph, 'ClipboardIcon');
 export const ClockCounterClockwiseIcon = withAppWeight(ClockCounterClockwiseGlyph, 'ClockCounterClockwiseIcon');
 export const ClockIcon = withAppWeight(ClockGlyph, 'ClockIcon');
 export const CodeSimpleIcon = withAppWeight(CodeSimpleGlyph, 'CodeSimpleIcon');
@@ -311,7 +310,6 @@ export const GitDiffIcon = withAppWeight(GitDiffGlyph, 'GitDiffIcon');
 export const GitPullRequestIcon = withAppWeight(GitPullRequestGlyph, 'GitPullRequestIcon');
 export const GithubLogoIcon = withAppWeight(GithubLogoGlyph, 'GithubLogoIcon');
 export const GlobeIcon = withAppWeight(GlobeGlyph, 'GlobeIcon');
-export const HardDrivesIcon = withAppWeight(HardDrivesGlyph, 'HardDrivesIcon');
 export const HashIcon = withAppWeight(HashGlyph, 'HashIcon');
 export const HeadphonesIcon = withAppWeight(HeadphonesGlyph, 'HeadphonesIcon');
 export const HeartIcon = withAppWeight(HeartGlyph, 'HeartIcon');
@@ -340,7 +338,6 @@ export const NavigationArrowIcon = withAppWeight(NavigationArrowGlyph, 'Navigati
 export const NotePencilIcon = withAppWeight(NotePencilGlyph, 'NotePencilIcon');
 export const PaletteIcon = withAppWeight(PaletteGlyph, 'PaletteIcon');
 export const PaperPlaneTiltIcon = withAppWeight(PaperPlaneTiltGlyph, 'PaperPlaneTiltIcon');
-export const PaperclipIcon = withAppWeight(PaperclipGlyph, 'PaperclipIcon');
 export const PauseIcon = withAppWeight(PauseGlyph, 'PauseIcon');
 export const PencilIcon = withAppWeight(PencilGlyph, 'PencilIcon');
 export const PencilSimpleIcon = withAppWeight(PencilSimpleGlyph, 'PencilSimpleIcon');
@@ -356,7 +353,6 @@ export const ProhibitIcon = withAppWeight(ProhibitGlyph, 'ProhibitIcon');
 export const PushPinIcon = withAppWeight(PushPinGlyph, 'PushPinIcon');
 export const PushPinSlashIcon = withAppWeight(PushPinSlashGlyph, 'PushPinSlashIcon');
 export const QuestionIcon = withAppWeight(QuestionGlyph, 'QuestionIcon');
-export const RadioButtonIcon = withAppWeight(RadioButtonGlyph, 'RadioButtonIcon');
 export const ReadCvLogoIcon = withAppWeight(ReadCvLogoGlyph, 'ReadCvLogoIcon');
 export const RepeatIcon = withAppWeight(RepeatGlyph, 'RepeatIcon');
 export const RobotIcon = withAppWeight(RobotGlyph, 'RobotIcon');

@@ -44,6 +44,8 @@ import type { AppEnv } from '../../types';
 import { writeProjectFeatureFlag } from '../../feature-flags/write';
 import { isPlatformAdmin } from '../../shared/platform-roles';
 import { deleteManagedProjectRepo, purgeProjectConnectors } from '../lib/project-deletion';
+import { assertGitHostingSourceDeletable } from '../../shared/git-hosting-dependency';
+import { HTTPException } from 'hono/http-exception';
 import { accountRolesForUser } from '../../iam/read-models';
 import { newWorkspaceCallerDenial } from '../new-workspace';
 import { newWorkspaceCallerOf } from '../lib/new-workspace-caller';
@@ -338,10 +340,15 @@ export function registerProjectSettingsRoutes(): void {
       }, 200);
     }
 
-    // A legacy project of a split_pending account: the pre-K2 delete. Release
-    // prompt attachments first. After the repository deletion below, a failed
-    // release would leave an active project without its repository; after the
-    // archive, the project answers 404, so a release could never be retried.
+    // A legacy project of a split_pending account: the pre-K2 delete. The
+    // connector purge below deletes this project's Git sign-ins, so refuse
+    // (409) before any step when another workspace's repository uses one.
+    await assertGitHostingSourceDeletable({ projectId });
+
+    // Release prompt attachments first. After the repository deletion below,
+    // a failed release would leave an active project without its repository;
+    // after the archive, the project answers 404, so a release could never be
+    // retried.
     const { releasePromptAttachmentsForProject } = await import('../prompt-attachments');
     await releasePromptAttachmentsForProject(projectId);
 
@@ -364,6 +371,9 @@ export function registerProjectSettingsRoutes(): void {
       await purgeProjectConnectors(projectId);
       await releaseProjectChannels(projectId);
     } catch (error) {
+      // The purge's own dependency check (409): a repository started using a
+      // Git sign-in after the check at the top. Nothing was purged.
+      if (error instanceof HTTPException) throw error;
       logger.error('[projects] failed to purge the project connectors', { projectId, error: String(error) });
       return c.json({ error: 'Failed to purge project connectors' }, 500);
     }

@@ -274,6 +274,7 @@
   },
   "common": {
     "cancel": "Cancelar",
+    "clear": "Limpar",
     "save": "Salvar",
     "saving": "Salvando...",
     "success": "Sucesso",
@@ -373,7 +374,8 @@
       "ownerTypeOrg": "Organização",
       "createPersonalAuthorize": "Na primeira vez que você criar um repositório em uma conta pessoal, o Kortix pedirá sua autorização no GitHub.",
       "importHint": "O Kortix lê os agentes do kortix.yaml deste repositório. Sem ele, o workspace abre com um prompt de configuração que você copia para o seu agente de código."
-    }
+    },
+    "advanced": "Avançado"
   },
   "projectHome": {
     "welcome": {
@@ -599,7 +601,7 @@
         },
         "feature-flags": {
           "label": "Sinalizadores de recursos",
-          "description": "Recursos que você pode ativar antes de estarem disponíveis para todos."
+          "description": "Ative recursos antes do lançamento."
         },
         "profile": {
           "label": "Perfil",
@@ -626,15 +628,15 @@
         },
         "chrome": {
           "label": "Kortix no Chrome",
-          "description": "Suas sessões usam o Chrome com os seus logins. Você vê cada passo."
+          "description": "As sessões usam o Chrome com seus logins."
         },
         "tokens": {
           "label": "Chaves de acesso pessoais",
-          "description": "Chaves de API que agem em seu nome — para a CLI, um script ou uma tarefa de CI."
+          "description": "Chaves de API que agem como você."
         },
         "credits": {
           "label": "Créditos",
-          "description": "O saldo disponível neste espaço de trabalho e o valor gasto neste período."
+          "description": "O que resta e o que este workspace gastou."
         },
         "plan": {
           "label": "Plano",
@@ -642,15 +644,15 @@
         },
         "mcp": {
           "label": "MCP",
-          "description": "Use o Kortix no Claude, Claude Code, Cursor, Codex ou qualquer cliente MCP. Você entra uma vez. Nada para instalar."
+          "description": "Use o Kortix em qualquer cliente MCP."
         },
         "computer": {
           "label": "Meu computador",
-          "description": "Deixe os agentes do Kortix trabalharem com os arquivos, o terminal e os aplicativos do seu computador."
+          "description": "Deixe os agentes usarem arquivos e aplicativos do seu computador."
         },
         "personal-keys": {
           "label": "Chaves pessoais",
-          "description": "Chaves que agem como você em todos os espaços de trabalho: o login da CLI e chaves antigas."
+          "description": "Chaves que agem como você em todo workspace."
         }
       }
     },
@@ -813,9 +815,9 @@
       "conversationDensity": "Densidade da conversa",
       "conversationDensityDescription": "Escolha quantos detalhes o agente mostra na conversa enquanto trabalha.",
       "richAnswers": "Respostas enriquecidas",
-      "richAnswersDescription": "Mostra comparações, tabelas, gráficos e mapas como elementos visuais nas respostas. Quando desativado, as respostas mostram o mesmo conteúdo como texto.",
+      "richAnswersDescription": "Mostra tabelas, gráficos e mapas como visuais.",
       "foldFinishedWork": "Recolher o trabalho concluído",
-      "foldFinishedWorkDescription": "Quando uma resposta termina, os passos dela ficam recolhidos em uma linha “Trabalhou por”. A resposta e o que ela criou continuam visíveis.",
+      "foldFinishedWorkDescription": "Recolhe as etapas de uma resposta concluída em uma linha.",
       "wallpaper": "Papel de parede",
       "wallpaperDescription": "O fundo por trás do seu espaço de trabalho.",
       "defaultWallpaper": "Padrão",
@@ -980,7 +982,7 @@
       "secretsCommand": "Comando de segredos",
       "ownClientTitle": "Use seu próprio cliente Git",
       "ownClientDescription": "Clone com o <code>git</code> comum em vez da linha de comando do Kortix.",
-      "ownClientHelp": "Clone deste endereço com qualquer cliente Git. Quando o git pedir, insira qualquer nome de usuário e uma chave de API do Kortix como senha — a linha de comando do Kortix faz isso por você com seu auxiliar de credenciais; o <code>git</code> comum não faz.",
+      "ownClientHelp": "Clone com qualquer cliente Git, usando uma chave de API do Kortix como senha.",
       "cloneAddressDescription": "Clone deste endereço com qualquer cliente Git. O Kortix assina a solicitação, portanto não é necessário criar ou guardar um token de acesso.",
       "cloneAddress": "Endereço de clonagem",
       "peopleTitle": "Pessoas com acesso",
@@ -1576,7 +1578,7 @@
     },
     "mcp": {
       "serverTitle": "Servidor",
-      "serverDescription": "Uma URL para cada espaço de trabalho que você pode abrir. Seu cliente entra com o Kortix na primeira conexão.",
+      "serverDescription": "Uma URL para todo workspace que você pode abrir.",
       "urlLabel": "URL do servidor",
       "clientsTitle": "Clientes",
       "clientsDescription": "Adicione o Kortix ao cliente que você usa."
@@ -1586,7 +1588,7 @@
       "desktopLabel": "Aplicativo para desktop",
       "download": "Baixar",
       "cliLabel": "Linha de comando",
-      "otherComputerHint": "Instale o app de desktop da Kortix no outro computador e entre. Ele se conecta com um clique."
+      "otherComputerHint": "Instale o app de desktop lá e entre."
     }
   },
   "triggers": {
@@ -1738,6 +1740,7 @@
       "unpinTab": "Ocultar aba",
       "appsEmpty": "Ainda não há artefatos",
       "goalsEmpty": "Ainda não há metas",
+      "loadError": "Não foi possível carregar esta lista",
       "searchGoals": "Buscar metas",
       "noMatches": "Nenhum resultado",
       "bot": "Bots"
@@ -2370,6 +2373,7 @@
       "outputNew": "Novo",
       "outputUpdated": "Atualizado",
       "backgroundTasks": "Tarefas em segundo plano",
+      "panelTitle": "Sessão",
       "finished": "Concluídas",
       "finishedCount": "{count} concluídas",
       "running": "Em andamento",
@@ -2604,6 +2608,13 @@
     "queuedDisconnected": "Esta sessão perdeu a conexão com o Kortix. Inicie uma nova sessão para continuar."
   },
   "billing": {
+    "ledger": {
+      "offTitle": "A cobrança está desativada",
+      "emptyTitle": "Ainda não há transações",
+      "emptyDescription": "Os créditos que você recebe ou gasta aparecem aqui.",
+      "filterEmptyTitle": "Nenhuma transação correspondente",
+      "filterEmptyDescription": "Escolha outro tipo para ver mais."
+    },
     "plan": {
       "members": "Membros",
       "unlimitedMembers": "Membros ilimitados",
@@ -3150,7 +3161,10 @@
       "allWorkspaces": "Todos os workspaces",
       "usageDescriptionWorkspace": "Cobranças da Kortix deste workspace. Os créditos são um saldo único para todos os workspaces.",
       "usageDescriptionAll": "Cobranças da Kortix e registro de créditos de todos os workspaces.",
-      "planDescriptionAll": "Plano, créditos e gastos de todos os workspaces."
+      "planDescriptionAll": "Plano, créditos e gastos de todos os workspaces.",
+      "breakdown": "Detalhamento",
+      "chartView": "Visualização do gráfico",
+      "unattributed": "Não atribuído"
     }
   },
   "ssoRequired": {
@@ -10970,7 +10984,8 @@
       "text04a356d4f19f": "Obter um computador",
       "text04b204d5535c": "Reconhecido: chave {value0}",
       "text04b8dcba096f": "Nebula",
-      "text04d35c3117b5": "Apps que autenticam usuários com o Kortix. Combine o ID e o segredo do cliente com",
+      "text04d35c3117b5": "Apps que autenticam usuários com o Kortix.",
+      "text6a0f3c2e91b4": "Nenhum app registrado.",
       "text04dba7c76354": "Ainda não há condições — toda entrega inicia uma execução.",
       "text04dfac3671b4": "Desconectado",
       "text04e2a9728af7": "Espaços de trabalho",
@@ -11655,7 +11670,7 @@
       "text1996ba994792": "Configuração SAML do PingOne com a opção Import from URL",
       "text1999ea7700a7": "Colegas selecionados",
       "text19a4be984642": "Impede que este espaço de trabalho execute qualquer gatilho por conta própria. Você ainda pode iniciar um manualmente. Útil quando outro ambiente deve realizar o trabalho.",
-      "text19a79f3e7ac6": "Subconjunto personalizado — os recursos exatos estão em Avançado.",
+      "text19a79f3e7ac6": "Concedido em parte. Os recursos exatos estão em Avançado.",
       "text19af3c59fefa": "\"Faça um briefing sobre a Northwind antes das onze\"",
       "text19c9c39fa297": "Entrada, movimentação e saída",
       "text19e30fb401fa": "qualquer diretório, qualquer máquina",
@@ -12468,6 +12483,8 @@
       "text32017b8ca825": "Seus agentes, suas skills, a memória da sua empresa e todos os conectores em uma única plataforma. Qualquer modelo, suas chaves, self-hosted ou na nuvem gerenciada.",
       "text3206f60e481f": "O acesso à auditoria do Enterprise inclui o histórico completo das ações permitidas e negadas.",
       "text320e00e73a7d": "painel",
+      "openDetailPanel": "Abrir painel de detalhes",
+      "closeDetailPanel": "Fechar painel de detalhes",
       "text3213290df23e": "Provisione, compartilhe e arquive.",
       "text3228c7f267a6": "- slug: stripe provedor: http",
       "text3236aeec43e5": "Esforço de raciocínio",
@@ -14607,7 +14624,7 @@
       "text70fc45d94c74": "O sandbox mantém um identificador. A Kortix substitui o valor real apenas em solicitações aos hosts aprovados.",
       "text7102842054a4": "Aplicativo para desktop",
       "text710942f28a0a": "Despertando o agente",
-      "text710afdcc45d8": "Seu logotipo, ícone, favicon e nome do produto para todos neste espaço de trabalho.",
+      "text710afdcc45d8": "Seu logo, ícone e nome do produto.",
       "text710e0dbdd422": "Bearer",
       "text7110008d300a": "No menu de navegação à esquerda, selecione \"Users and groups\". Somente usuários atribuídos podem entrar por este aplicativo.",
       "text7114f5d2fafa": "Copie o espaço de trabalho para o seu computador",
@@ -14734,7 +14751,7 @@
       "text747e9e0e8e92": "Preparando uma sessão",
       "text7482f09d1b13": "Sempre aponta para a versão mais recente deste modelo",
       "text7484ed6d3897": "A visão geral detalhada da plataforma — toda a superfície do Kortix, de espaços de trabalho e sessões a conectores, canais e solicitações de alteração.",
-      "text749f923c962d": "O que {value0} pode fazer — os recursos verificados são concedidos, todo o resto é desativado para qualquer pessoa designada.",
+      "text749f923c962d": "O que {value0} pode fazer. O que não estiver marcado fica desativado para quem tiver esta função.",
       "text74a1a0f65906": "Rota herdada",
       "text74a3978d1004": "Tamanhos",
       "text74a883a037bc": "Configurações",
@@ -14988,7 +15005,7 @@
       "text7c1885c365d9": "Tráfego diário do gateway no período",
       "text7c2771ec55be": "branch/36cd42b7",
       "text7c2e0b8b96cb": "\"{value0}\" enviado com sucesso",
-      "text7c30649a46d8": "Escolha as capacidades concedidas por esta função. Tudo que não for selecionado fica desativado para os principais atribuídos a ela.",
+      "text7c30649a46d8": "Marque o que esta função pode ver e editar. Todo o resto fica desativado para quem tiver esta função.",
       "text7c425d3c0f37": "O repositório também guarda os conectores. Configure Slack, documentos, tickets, CRM, cobrança e código uma vez; depois defina qual agente pode acessar cada um.",
       "text7c4a3e7e2251": "Nada foi registrado sobre o que esta chamada faria, então ela não pode ser revisada aqui — apenas negada.",
       "text7c4e5224f9d4": "Copiar endereço",
@@ -15531,7 +15548,7 @@
       "text8cb650539ec8": "Pesquisar sessões",
       "text8cb710cc3e6b": "#131",
       "text8cc3665e5926": "Comece com um departamento, conecte as ferramentas que ele já usa e transforme o fluxo de trabalho em um espaço de trabalho baseado em git que o cliente pode possuir.",
-      "text8cc5134a8213": "As imagens enviadas substituem as marcas do Kortix para todos os membros deste espaço de trabalho. A variante escura é opcional — sem ela, a imagem clara será usada nos dois temas.",
+      "text8cc5134a8213": "Substitui as marcas do Kortix para todos. O escuro é opcional.",
       "text8cc5e95eab10": "Criei uma integração de app SAML",
       "text8cceadd3fb48": "central de revisão caixa de entrada aprovações aguardando esperando precisa de você resultados fila",
       "text8cd003e6301b": "⌘S",
@@ -15986,7 +16003,7 @@
       "text992854f5b35e": "Transcrição da sessão visualizada",
       "text9937c618d525": "Pessoas com acesso a este espaço de trabalho.",
       "text99452646e34b": "Compacto",
-      "text9949095feb15": "O acesso de todos os espaços de trabalho, em um só lugar. Escolha um para ver quem está nele e gerenciar o acesso.",
+      "text9949095feb15": "Escolha um para ver quem tem acesso.",
       "text994cfce0cc98": "Debitar créditos?",
       "text99528001baf3": "Falha ao carregar os espaços de trabalho",
       "text9961fdd19fe8": "Confirmar o atributo groups",
@@ -20369,7 +20386,7 @@
       "texte15f213fa506": "Publicar atualização do app",
       "textcafd830fcf85": "Identidades de agente do espaço de trabalho listadas",
       "text7f755292bf51": "Não foi possível baixar o anexo",
-      "textd8b78d762ad0": "Eventos com mais de 90 dias não são listados aqui. A exportação os retorna do arquivo, até 365 dias atrás.",
+      "textd8b78d762ad0": "Mostra 90 dias. A exportação vai até 365 dias.",
       "text87f9f3ba9b60": "Canal privado",
       "textcd3e16057d09": "Mensagem direta",
       "textcbe7c5d45160": "Mensagem direta em grupo",
@@ -22453,7 +22470,8 @@
       "workspace_config": {
         "name": "Configuração do workspace",
         "in_eu": "Armazenada na UE.",
-        "open": "Armazenada em um repositório do GitHub nos Estados Unidos."
+        "open": "Hospedada no Git gerenciado pela Kortix. Migre cada workspace para o seu próprio repositório Git.",
+        "depends": "Armazenada no seu próprio repositório Git. O local depende do seu provedor Git."
       },
       "sandboxes": {
         "name": "Sandboxes e arquivos",
@@ -23231,7 +23249,7 @@
     "connect": "Conectar",
     "connecting": "Conectando…",
     "done": "Pronto",
-    "unsupported": "Abra o Kortix no Chrome, Edge, Brave ou Arc para conectá-lo. Copie o link para abri-lo lá.",
+    "unsupported": "Abra o Kortix no Chrome, Edge, Brave ou Arc para conectá-lo.",
     "connectFailed": "Não foi possível conectar o navegador. Tente novamente.",
     "online": "Online",
     "offline": "Offline",
@@ -27551,7 +27569,7 @@
   },
   "accountDpa": {
     "rowLabel": "Acordo de tratamento de dados (DPA)",
-    "rowDescription": "Opcional. Abre o Documenso. Lá você informa os dados da empresa, assina e depois baixa a cópia assinada.",
+    "rowDescription": "Opcional. Assine no Documenso e baixe.",
     "sign": "Assinar o DPA",
     "emailDescription": "Opcional. Escreva para legal@kortix.com para receber um DPA assinado.",
     "email": "Escrever para legal"
@@ -27864,6 +27882,7 @@
       "invitePeople": "Convidar pessoas"
     },
     "roles": {
+      "count": "{count, plural, one {# função} other {# funções}}",
       "owner": {
         "label": "Proprietário",
         "blurb": "Controle total: cobrança, pessoas e exclusão do espaço de trabalho."
@@ -27889,6 +27908,7 @@
       "emailsHint": "Separe os endereços com vírgula ou espaço.",
       "invalidEmail": "Isso não é um endereço de e-mail.",
       "removeEmail": "Remover {email}",
+      "remove": "Remover",
       "roleLabel": "Função",
       "ownerHint": "Para tornar alguém proprietário, transfira a propriedade em Membros.",
       "expiresLabel": "O acesso termina",
@@ -28053,7 +28073,7 @@
     "noFiles": "Nenhum arquivo ainda.",
     "suiteError": "Não é possível resolver",
     "unsupported": "O Kortix não consegue executar esta tarefa",
-    "description": "Pontue seus agentes em uma lista de tarefas e veja se uma mudança os deixou melhores ou piores.",
+    "description": "Avalie agentes em tarefas e compare mudanças.",
     "titleInfo": "Uma tarefa é uma instrução, um sandbox e um script de teste que escreve uma pontuação (o formato Harbor). As suítes ficam em `evals:` no kortix.yaml; o Kortix também traz datasets integrados.",
     "runBuiltin": "Executar um dataset integrado",
     "changeUp": "Subiu {points} pontos",
@@ -28135,7 +28155,7 @@
     "cost": "Custo",
     "datasetFilter": "Origem",
     "datasetNotFound": "Este conjunto de dados não existe aqui.",
-    "datasetsDescription": "Todos os conjuntos de dados que um job pode executar: suas suítes, os conjuntos de dados integrados do Kortix e o registro do Harbor.",
+    "datasetsDescription": "Conjuntos de dados que um job pode rodar.",
     "datasetsInfo": "Um conjunto de dados é uma lista de tarefas. Suas suítes ficam em `evals:` no kortix.yaml. Os conjuntos de dados integrados vêm com o Kortix. O registro do Harbor reúne benchmarks públicos como o Terminal-Bench.",
     "datasetsTitle": "Conjuntos de dados",
     "defaultSandbox": "Sandbox padrão",
@@ -28150,7 +28170,7 @@
     "finishedOf": "{count} concluídas",
     "intervalHint": "Intervalo de 95% sobre {n} execuções pontuadas. Duas pontuações com intervalos sobrepostos não são uma mudança clara.",
     "intervalLabel": "mais ou menos {points} pontos",
-    "jobsDescription": "Todos os jobs de avaliação deste espaço de trabalho, os mais recentes primeiro. Escolha dois ou mais para compará-los tarefa por tarefa.",
+    "jobsDescription": "Jobs de eval, mais recentes primeiro. Escolha dois para comparar.",
     "jobsInfo": "Um job executa agentes nas tarefas de um conjunto de dados. Cada tarefa × agente × tentativa é uma execução, em seu próprio sandbox.",
     "jobsTitle": "Jobs",
     "linkCopied": "Link copiado",
@@ -28744,6 +28764,7 @@
     "factSubject": "Assunto",
     "factSource": "Origem",
     "factActor": "Autor",
+    "customRange": "Período personalizado",
     "factTime": "Hora",
     "factSession": "Sessão",
     "factId": "ID do evento",
@@ -29155,5 +29176,44 @@
       "app": "App ao vivo",
       "appPort": "Rodando na porta {port}"
     }
+  },
+  "gitHosting": {
+    "providerLabel": "Provedor Git",
+    "setupUnavailable": "{provider} não está configurado nesta instância do Kortix. Um administrador da plataforma adiciona primeiro o app OAuth.",
+    "connectAfterCreate": "Crie primeiro este workspace com Git gerenciado pela Kortix. Depois conecte {provider} e migre em Configurações do workspace › Git.",
+    "connect": "Conectar {provider}",
+    "connecting": "Aguardando {provider}…",
+    "connectError": "Não foi possível abrir o login do {provider}. Permita pop-ups e tente novamente.",
+    "connectedAs": "Conectado como {account}",
+    "loadProvidersError": "Não foi possível carregar os provedores Git.",
+    "retry": "Tentar novamente",
+    "modeExisting": "Repositório existente",
+    "modeNew": "Novo repositório",
+    "repositoryLabel": "Repositório",
+    "loadRepositoriesError": "Não foi possível carregar os repositórios. Tente novamente.",
+    "newNameLabel": "Nome do repositório",
+    "newNameHint": "O Kortix cria um repositório vazio com este nome.",
+    "newNameInvalid": "Use letras, números, pontos, hifens e sublinhados.",
+    "managedTitle": "Este workspace usa Git gerenciado pela Kortix",
+    "managedDescription": "Migre-o para o seu próprio repositório no GitHub, GitLab ou Bitbucket. Todos os branches e commits vão junto.",
+    "migrateAction": "Migrar repositório",
+    "migrateTitle": "Migrar repositório",
+    "migrateDescription": "O Kortix copia todos os branches e commits para o seu repositório. Novas sessões passam a usá-lo.",
+    "migrateRequirement": "Escolha um repositório vazio. Pare as sessões ativas e feche as solicitações de mudança abertas antes.",
+    "migratedToast": "Repositório migrado",
+    "migrateError": "Não foi possível migrar o repositório. Tente novamente.",
+    "cancel": "Cancelar",
+    "newNameHintGitHub": "O Kortix cria um repositório vazio com este nome no proprietário da instalação.",
+    "namespaceBitbucket": "Workspace do Bitbucket",
+    "namespaceBitbucketHint": "O slug do workspace em bitbucket.org/<workspace>.",
+    "namespaceGitlab": "ID do grupo do GitLab",
+    "namespaceGitlabHint": "Opcional. Deixe vazio para criar o repositório no seu próprio usuário do GitLab.",
+    "changeTitle": "Alterar repositório",
+    "changeDescription": "Execute este workspace a partir de um repositório seu.",
+    "migrateRowTitle": "Migrar para o seu próprio host Git",
+    "migrateRowDescription": "Copia cada branch e commit para um repositório vazio no GitHub, GitLab ou Bitbucket e passa a ser executado a partir dele.",
+    "connectRowTitle": "Conectar um repositório existente",
+    "connectRowDescription": "Aponte este workspace para um repositório do GitHub que você já tem. Ele precisa de um arquivo de manifesto na raiz.",
+    "connectAction": "Conectar"
   }
 }

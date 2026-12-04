@@ -323,7 +323,7 @@ export function SettingsPanelView({
         side="fullscreen"
         className={cn(
           'flex! flex-col! gap-0! space-y-0! overflow-hidden! p-0',
-          'bg-surface! inset-0! h-dvh! max-h-none! min-h-dvh! w-auto! max-w-none!',
+          'bg-background! inset-0! h-dvh! max-h-none! min-h-dvh! w-auto! max-w-none!',
           'translate-x-0! translate-y-0! rounded-none! border-0!',
         )}
       >

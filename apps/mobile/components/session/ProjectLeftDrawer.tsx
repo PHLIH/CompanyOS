@@ -365,16 +365,23 @@ export const ProjectLeftDrawer = React.memo(function ProjectLeftDrawer({
   // KRTX-2418: the viewer's pinned sessions, any starter and any depth (a pin
   // is the viewer's choice), above the three sections.
   const pinned = useProjectSessionsPaged(projectId, { poll: false, view: 'pinned', limit: SIDE_SECTION_PAGE_SIZE });
-  // Shared and Automated load always, one small page each: a section shows
-  // only when it has a row, so the drawer must know whether it has one.
+  // Shared and Automated load one small page each from the drawer's first
+  // open on, and stay loaded: a section shows only when it has a row, so the
+  // open drawer must know whether it has one. Closed, nothing shows them, so
+  // opening a project does not wait on them. Pinned and the viewer's own list
+  // load at once. The open drawer renders no section until all four answer.
+  const [sidesWanted, setSidesWanted] = useState(open);
+  if (open && !sidesWanted) setSidesWanted(true);
   const shared = useProjectSessionsPaged(projectId, {
     poll: false,
+    enabled: sidesWanted,
     parent: 'root',
     startedBy: 'others',
     limit: SIDE_SECTION_PAGE_SIZE,
   });
   const automated = useProjectSessionsPaged(projectId, {
     poll: false,
+    enabled: sidesWanted,
     parent: 'root',
     startedBy: 'automated',
     limit: SIDE_SECTION_PAGE_SIZE,
@@ -411,8 +418,9 @@ export const ProjectLeftDrawer = React.memo(function ProjectLeftDrawer({
     await Promise.all([
       refetchMine(),
       refetchPinned(),
-      refetchShared(),
-      refetchAutomated(),
+      // Joins the first open's fetch, still running, instead of restarting it.
+      refetchShared({ cancelRefetch: false }),
+      refetchAutomated({ cancelRefetch: false }),
     ]);
   }, [refetchMine, refetchPinned, refetchShared, refetchAutomated]);
   // Sessions that wait on the user, newest wait first: their own group above
@@ -486,7 +494,18 @@ export const ProjectLeftDrawer = React.memo(function ProjectLeftDrawer({
   // page, often first back) and Automated (always shown) read as an empty
   // drawer under the loader. Pinned waits too: it lands above every row, and
   // arriving later it would push the list down under the finger.
-  const sessionsLoading = projectSessionsPending || pinned.isPending;
+  // Shared and Automated wait too once the drawer wants them: their rows feed
+  // Needs you at the top, so a late answer would push the list down. A read
+  // paused offline does not hold the drawer: it may wait for a network for good.
+  // Once the list has shown, a side read that resumes (back online) does not
+  // hide it again behind the loader.
+  const sideFirstRead = (query: typeof shared) => query.isPending && query.fetchStatus !== 'paused';
+  const [listShown, setListShown] = useState(false);
+  const sessionsLoading =
+    projectSessionsPending ||
+    pinned.isPending ||
+    (!listShown && sidesWanted && (sideFirstRead(shared) || sideFirstRead(automated)));
+  if (!sessionsLoading && !listShown) setListShown(true);
   // A side section with no row to show has no header, so no Show more: when
   // its loaded rows all sit in an earlier section or in Needs you and it has
   // a next page, read on once on its own (the same bounded read).

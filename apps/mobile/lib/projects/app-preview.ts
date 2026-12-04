@@ -158,3 +158,20 @@ export const PREVIEW_CONTENT_JS = `(function () {
   if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
 })();
 true;`;
+
+/** A Library thumbnail captures its page this long after the page reports content: the shown frame has painted by then. */
+export const SNAPSHOT_DELAY_MS = 300;
+
+/**
+ * Is a captured thumbnail blank? `pixels` is the capture's raw pixels, 4
+ * channels each. A page that reported content is never one flat colour, so a
+ * flat capture is a failed one (a WebView the platform drew empty): the tile
+ * keeps its live page instead.
+ */
+export function isBlankSnapshot(pixels: ArrayLike<number> | null | undefined): boolean {
+  if (!pixels || pixels.length < 4) return true;
+  for (let i = 4; i < pixels.length; i++) {
+    if (pixels[i] !== pixels[i % 4]) return false;
+  }
+  return true;
+}
