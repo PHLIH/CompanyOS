@@ -888,18 +888,17 @@ async function seedProvisionedRepo(
       // customization commit. Fresh-session boot can import that exact second
       // commit from the API mirror as a bounded Git bundle, on top of the
       // image-baked root, without an in-sandbox network fetch.
-      await pushVerifiedSeed({
+      const push = () => pushSeedFiles({
+        backend, connRef, token: internalPushToken,
+        branch: provisioned.defaultBranch, files: seed.files, baseFiles: seed.baseFiles,
+      });
+      // Own-host create-only pushes must fail closed. An unrelated branch appearing
+      // after inspection is not evidence that our seed succeeded.
+      if (ownGit) await push();
+      else await pushVerifiedSeed({
         projectId: row.projectId,
         branch: provisioned.defaultBranch,
-        push: () =>
-          pushSeedFiles({
-            backend,
-            connRef,
-            token: internalPushToken as string,
-            branch: provisioned.defaultBranch,
-            files: seed.files,
-            baseFiles: seed.baseFiles,
-          }),
+        push,
         remoteHasBranch: () =>
           remoteBranchExists(
             {

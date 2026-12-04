@@ -135,18 +135,19 @@ export async function prepareOwnGit(value: unknown, userId: string, authorizeSou
     return { result: { status: 403, body: { error: 'Owner or admin of the source workspace required' } } };
   }
   try {
-    const token = await resolveGitHostingCredential({ projectId: workspace.projectId, accountId: workspace.accountId, provider: source.provider, connectionId: source.connection_id });
+    const credential = () => resolveGitHostingCredential({ projectId: sourceProjectId, accountId: workspace.accountId, provider: source.provider, connectionId: source.connection_id });
+    const sourceProjectId = workspace.projectId;
+    let token = await credential();
     // Selection is read-only here. Creation waits until runProvision has enforced quota and replay checks.
     const selected = source.repository ? await gitHostingRepository(source.provider, token, source.repository.clone_url) : null;
     if (selected && !selected.writable) return { result: { status: 403, body: { error: 'Selected repository must be writable' } } };
-    const sourceProjectId = workspace.projectId;
     let imported = selected ? await inspectOwnRepository(ownGitUpstream(source.provider, selected.clone_url, token), selected.default_branch) : false;
     const prepared: PreparedOwnGit = {
       provider: source.provider,
       async bind(write) {
         await withDbTransaction(async () => {
           await db.select({ id: connectorConnections.connectionId }).from(connectorConnections).where(eq(connectorConnections.connectionId, source.connection_id)).for('update');
-          await resolveGitHostingCredential({ projectId: sourceProjectId, accountId: workspace.accountId, provider: source.provider, connectionId: source.connection_id });
+          token = await credential();
           await write();
         });
       },
@@ -157,6 +158,7 @@ export async function prepareOwnGit(value: unknown, userId: string, authorizeSou
         id: source.provider,
         isConfigured: async () => true,
         async createRepo() {
+          token = await credential();
           const repo = selected ?? (await gitHostingRepositories(source.provider, token, { create: source.create })).repository;
           if (!repo) throw new Error('Git host did not return the created repository');
           if (!selected) {
@@ -169,7 +171,10 @@ export async function prepareOwnGit(value: unknown, userId: string, authorizeSou
         // Own repositories are never deleted on rollback, including a repository that predated this request.
         async deleteRepo() {},
         buildUpstream: (ref, credential) => ownGitUpstream(source.provider, ref.upstreamUrl, credential ?? token),
-        seedFiles: (ref, credential, files, opts) => seedOwnRepository(ownGitUpstream(source.provider, ref.upstreamUrl, credential), opts.branch, files),
+        async seedFiles(ref, _credential, files, opts) {
+          token = await credential();
+          await seedOwnRepository(ownGitUpstream(source.provider, ref.upstreamUrl, token), opts.branch, files);
+        },
       },
     };
     return { ownGit: prepared };
