@@ -69,8 +69,8 @@ test('open Advanced with managed git: the choice shows and Kortix managed stays 
   expect(changes).toEqual([]);
 });
 
-test('own GitLab picked on a first workspace: the form says to connect after the create', async () => {
+test('an unconfigured provider is not rendered even from stale form state', async () => {
   const { text } = await renderFields({ ...INITIAL_FORM_STATE, name: 'Harbor Lantern', git: emptyDestination('gitlab') });
-  expect(text).toContain('git-provider-after-create');
-  expect(text).toContain('Create this workspace with Kortix managed first.');
+  expect(text).not.toContain('git-provider-after-create');
+  expect(text).not.toContain('Connect GitLab');
 });

@@ -182,7 +182,7 @@ export function MigrateGitDialog({
                 }}
               >
                 <TabsList className="w-full">
-                  {GIT_PROVIDERS.map((provider) => (
+                  {GIT_PROVIDERS.filter(provider => provider === 'github' || providerStatus(providersQuery.data?.providers, provider)?.configured).map((provider) => (
                     <TabsTrigger key={provider} value={provider} size="sm" className="flex-1">
                       {PROVIDER_LABEL[provider]}
                     </TabsTrigger>

@@ -31,6 +31,7 @@ import {
   withRepositoryAction,
 } from './repository-options';
 import { withRepositoryChoice } from './github-source';
+import { useGitHostingProviders } from '../git/git-destination-fields';
 import { GIT_PROVIDERS, PROVIDER_LABEL, emptyDestination } from '../git/git-destination';
 import { GitDestinationFields } from '../git/git-destination-fields';
 import { newWorkspaceReturnPath } from './source-param';
@@ -131,6 +132,8 @@ export function AdvancedFields({
 }) {
   const t = useTranslations('newWorkspace');
   const [addOpen, setAddOpen] = useState(false);
+  const hostingProviders = useGitHostingProviders(gitSourceWorkspaceId);
+  const ownGitProviders = OWN_GIT_PROVIDERS.filter(provider => hostingProviders.data?.providers.some(status => status.provider === provider && status.configured));
 
   // Whether this instance can create a managed repository at all. Any
   // authenticated user may read it; the platform-admin status endpoint must
@@ -317,7 +320,7 @@ export function AdvancedFields({
                       </SelectItem>
                     );
                   })}
-                  {OWN_GIT_PROVIDERS.map((provider) => (
+                  {ownGitProviders.map((provider) => (
                     <SelectItem key={provider} size="md" value={`${OWN_GIT_PREFIX}${provider}`}>
                       {PROVIDER_LABEL[provider]}
                     </SelectItem>
@@ -352,7 +355,7 @@ export function AdvancedFields({
         </div>
       ) : null}
 
-      {state.git ? (
+      {state.git && ownGitProviders.some(provider => provider === state.git?.provider) ? (
         <GitDestinationFields
           key={state.git.provider}
           workspaceId={gitSourceWorkspaceId}
