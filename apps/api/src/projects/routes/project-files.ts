@@ -496,13 +496,9 @@ export function registerProjectFilesRoutes(): void {
     // of (e.g. the whole repo, or `agents/`). They can still archive a narrower
     // path that contains none. No-op when nothing is scoped. The paths are the
     // head's and those of the version zipped: a file moved since is denied there too.
-    const denier = await resourceDenierAtRef({
-      userId: loaded.userId,
-      accountId: loaded.row.accountId,
-      projectId,
-      actingTokenId: (c.get('iamTokenId') as string | undefined) ?? undefined,
-      row: loaded.row,
-    }, ref);
+    // On a config volume the version zipped is the one the store serves.
+    const store = await fileStoreFor(loaded.row, c.req.query('ref') || undefined);
+    const denier = await resourceDenierAtRef(denierContext(c, loaded, projectId), servedVersion(store, ref));
     if (denier?.containsDenied(path ?? '')) {
       return c.json(
         { error: 'This folder includes agents or skills you are not allowed to access. Archive a more specific path instead.' },
@@ -516,7 +512,6 @@ export function registerProjectFilesRoutes(): void {
       'Content-Disposition': `attachment; filename="${fileName.replace(/"/g, '')}"`,
       'Cache-Control': 'no-store',
     };
-    const store = await fileStoreFor(loaded.row, c.req.query('ref') || undefined);
     if (store.kind !== 'git') {
       try {
         const body = await archiveVolumeFolder(volumeFilesOf(store, ref), projectId, loaded.userId, path);
