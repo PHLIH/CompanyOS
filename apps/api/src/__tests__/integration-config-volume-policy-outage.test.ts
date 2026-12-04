@@ -8,6 +8,8 @@
  *   an error (a config volume outage: `503 config_volume_unavailable`,
  *   `Retry-After: 10`), never an empty rule list and `allow_all`. An editor
  *   that saved what such an answer showed would remove every rule.
+ * - A `kortix.yaml` that does not parse answers `409 manifest_invalid`, never
+ *   "no rule".
  * - The same holds on git: a git read that failed is not "no file".
  * - A workspace with no `kortix.yaml` has no rule, as before.
  * - The background reader (`provisionAgentVaults`, the agent vaults of Kortix
@@ -96,6 +98,17 @@ describe('no kortix.yaml is still no rule', () => {
     git(work, 'push', '-q', 'origin', 'main');
     expect(await read(w, `/v1/connectors/projects/${w.projectId}/policies`)).toMatchObject({ status: 200, body: NO_RULES });
   });
+});
+
+describe('a kortix.yaml that does not parse is not "no rule"', () => {
+  for (const [name, path] of RULE_READS) {
+    test(`${name}: 409 manifest_invalid, never "no rule"`, async () => {
+      const w = await fx.workspace('on');
+      (await fx.volumeFiles(w)).set('kortix.yaml', 'agents: [unclosed\n');
+      const got = await read(w, path(w));
+      expect({ status: got.status, code: got.body.code, defaultMode: got.body.defaultMode }).toEqual({ status: 409, code: 'manifest_invalid', defaultMode: undefined });
+    });
+  }
 });
 
 describe('a git read that failed is not "no file"', () => {
