@@ -704,7 +704,7 @@ export function AccountHubContent({
               {/* Where the workspace's data lives, and the switch that keeps
                   it in the EU. The API decides every state and refusal
                   (accounts/data-boundary.ts); see `data-boundary-card.tsx`. */}
-              <DataBoundaryCard accountId={account.account_id} />
+              <DataBoundaryCard accountId={account.account_id} workspaceId={workspaceId} />
               {/* The optional DPA, signed on Documenso. Kortix cloud only;
                   the row hides itself on a self-hosted deployment. */}
               <DpaCard />

@@ -322,7 +322,8 @@ const catalog = {
       "ownerTypeOrg": "Organization",
       "createPersonalAuthorize": "Kortix asks GitHub for your authorization the first time you create a repository in a personal account.",
       "importHint": "Kortix reads agents from kortix.yaml in this repository. Without one, the workspace opens on a setup prompt you copy into your coding agent."
-    }
+    },
+    "advanced": "Advanced"
   },
   "projectHome": {
     "welcome": {
@@ -7279,7 +7280,8 @@ const catalog = {
       "workspace_config": {
         "name": "Workspace config",
         "in_eu": "Stored in the EU.",
-        "open": "Stored in a GitHub repository in the United States."
+        "open": "Kortix-managed Git hosts it. Migrate each workspace to your own Git repository.",
+        "depends": "Stored in your own Git repository. Where it lives depends on your Git provider."
       },
       "sandboxes": {
         "name": "Sandboxes and files",
@@ -12222,6 +12224,38 @@ const catalog = {
       "app": "Live app",
       "appPort": "Running on port {port}"
     }
+  },
+  "gitHosting": {
+    "providerLabel": "Git provider",
+    "setupUnavailable": "{provider} is not set up on this Kortix instance. A platform admin adds its OAuth app first.",
+    "connectAfterCreate": "Create this workspace with Kortix managed first. Then connect {provider} and migrate in Workspace settings › Git.",
+    "connect": "Connect {provider}",
+    "connecting": "Waiting for {provider}…",
+    "connectError": "Could not open the {provider} sign-in. Allow pop-ups and try again.",
+    "connectedAs": "Connected as {account}",
+    "loadProvidersError": "Could not load Git providers.",
+    "retry": "Try again",
+    "modeExisting": "Existing repository",
+    "modeNew": "New repository",
+    "repositoryLabel": "Repository",
+    "loadRepositoriesError": "Could not load repositories. Try again.",
+    "newNameLabel": "Repository name",
+    "newNameHint": "Kortix creates an empty repository with this name.",
+    "newNameInvalid": "Use letters, numbers, dots, dashes and underscores.",
+    "managedTitle": "This workspace uses Kortix-managed Git",
+    "managedDescription": "Migrate it to your own GitHub, GitLab or Bitbucket repository. Every branch and commit moves with it.",
+    "migrateAction": "Migrate repository",
+    "migrateTitle": "Migrate repository",
+    "migrateDescription": "Kortix copies every branch and commit to your repository. New sessions then use it.",
+    "migrateRequirement": "Pick an empty repository. Stop active sessions and close open change requests first.",
+    "migratedToast": "Repository migrated",
+    "migrateError": "Could not migrate the repository. Try again.",
+    "cancel": "Cancel",
+    "newNameHintGitHub": "Kortix creates an empty repository with this name under the installation’s owner.",
+    "namespaceBitbucket": "Bitbucket workspace",
+    "namespaceBitbucketHint": "The workspace slug from bitbucket.org/<workspace>.",
+    "namespaceGitlab": "GitLab group ID",
+    "namespaceGitlabHint": "Optional. Leave it empty to create the repository under your own GitLab user."
   }
 };
 

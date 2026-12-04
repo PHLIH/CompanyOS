@@ -1,3 +1,8 @@
+import { hasDatabase, db } from '../../shared/db';
+import { eq } from 'drizzle-orm';
+import { resolveProjectUpstream } from '../lib/git';
+import { projectsView } from '../../workspaces/rows';
+import { withProjectGitWrite } from '../lib/git-migration-lock';
 // Commit writer: the single path that turns a set of file writes (+ optional
 // deletions) into one pushed commit. Extracted from branches.ts so the branch
 // listing/creation module no longer carries the commit plumbing.
@@ -69,7 +74,7 @@ export function isExpectedFileRevisionRace(error: unknown): boolean {
  * merge.ts so the 8-argument `runGit` incantation lives once.
  */
 export function authGitPush(project: GitBackedProject, repoPath: string, args: string[]) {
-  return runGit(
+  const push = () => runGit(
     args,
     repoPath,
     true,
@@ -79,6 +84,14 @@ export function authGitPush(project: GitBackedProject, repoPath: string, args: s
     undefined,
     project.gitAuthHeaders,
   );
+  // Bare-Git self-host/test callers have no project database.
+  if (!hasDatabase || !/^https?:\/\//.test(project.repoUrl)) return push();
+  return withProjectGitWrite(project.projectId, async () => {
+    const [current] = await db.select().from(projectsView).where(eq(projectsView.projectId, project.projectId));
+    const upstream = current ? await resolveProjectUpstream(current, 'write') : null;
+    if (!current || (current.repoUrl !== project.repoUrl && upstream?.url !== project.repoUrl)) throw new Error('Project repository changed; reload before writing');
+    return push();
+  });
 }
 
 async function readRemoteBranchTip(

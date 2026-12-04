@@ -373,7 +373,8 @@
       "ownerTypeOrg": "组织",
       "createPersonalAuthorize": "首次在个人账户中创建仓库时，Kortix 会请求你在 GitHub 上的授权。",
       "importHint": "Kortix 从此仓库的 kortix.yaml 读取代理。如果没有该文件,工作区会显示一个设置提示词,供你复制到编码代理中。"
-    }
+    },
+    "advanced": "高级"
   },
   "projectHome": {
     "welcome": {
@@ -22449,7 +22450,8 @@
       "workspace_config": {
         "name": "工作区配置",
         "in_eu": "存储在欧盟内。",
-        "open": "存储在美国的 GitHub 仓库中。"
+        "open": "由 Kortix 管理的 Git 托管。请将每个工作区迁移到你自己的 Git 仓库。",
+        "depends": "存储在你自己的 Git 仓库中。存储位置取决于你的 Git 提供商。"
       },
       "sandboxes": {
         "name": "沙箱和文件",
@@ -29151,5 +29153,37 @@
       "app": "运行中的应用",
       "appPort": "运行在端口 {port}"
     }
+  },
+  "gitHosting": {
+    "providerLabel": "Git 提供商",
+    "setupUnavailable": "此 Kortix 实例尚未设置 {provider}。需要平台管理员先添加其 OAuth 应用。",
+    "connectAfterCreate": "请先选择由 Kortix 管理来创建此工作区。之后连接 {provider}，并在工作区设置 › Git 中迁移。",
+    "connect": "连接 {provider}",
+    "connecting": "正在等待 {provider}…",
+    "connectError": "无法打开 {provider} 登录。请允许弹出窗口后重试。",
+    "connectedAs": "已连接为 {account}",
+    "loadProvidersError": "无法加载 Git 提供商。",
+    "retry": "重试",
+    "modeExisting": "现有仓库",
+    "modeNew": "新仓库",
+    "repositoryLabel": "仓库",
+    "loadRepositoriesError": "无法加载仓库。请重试。",
+    "newNameLabel": "仓库名称",
+    "newNameHint": "Kortix 会用此名称创建一个空仓库。",
+    "newNameInvalid": "请使用字母、数字、点、短横线和下划线。",
+    "managedTitle": "此工作区使用 Kortix 管理的 Git",
+    "managedDescription": "将其迁移到你自己的 GitHub、GitLab 或 Bitbucket 仓库。所有分支和提交都会一起迁移。",
+    "migrateAction": "迁移仓库",
+    "migrateTitle": "迁移仓库",
+    "migrateDescription": "Kortix 会将所有分支和提交复制到你的仓库，之后的新会话将使用它。",
+    "migrateRequirement": "请选择一个空仓库。先停止活动会话并关闭打开的变更请求。",
+    "migratedToast": "仓库已迁移",
+    "migrateError": "无法迁移仓库。请重试。",
+    "cancel": "取消",
+    "newNameHintGitHub": "Kortix 会在该安装的所有者下用此名称创建一个空仓库。",
+    "namespaceBitbucket": "Bitbucket 工作区",
+    "namespaceBitbucketHint": "bitbucket.org/<workspace> 中的工作区标识。",
+    "namespaceGitlab": "GitLab 群组 ID",
+    "namespaceGitlabHint": "可选。留空则在你自己的 GitLab 用户下创建仓库。"
   }
 }
