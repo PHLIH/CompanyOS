@@ -86,6 +86,51 @@ describe('the model', () => {
       Object.values(relations).forEach(visit);
     }
   });
+
+  test('checkSync answers what check answers, with the same path', async () => {
+    for (const [, subject, relation, object] of cases) {
+      const [type, id] = object.split(/:(.*)/s) as [string, string];
+      const query = { object: { type, id }, relation, subject };
+      expect(checkSync(MODEL, store, query)).toEqual(await check(MODEL, store, query));
+    }
+    const loop = memoryStore(['folder:a#parent@folder:b', 'folder:b#parent@folder:a'].map(parseTuple));
+    expect(checkSync(MODEL, loop, { object: { type: 'folder', id: 'a' }, relation: 'can_view', subject: user('x') }).allowed).toBe(false);
+  });
+});
+
+describe('channels', () => {
+  const channels = memoryStore(
+    [
+      'channel:w/general#workspace@workspace:w',
+      'channel:w/general#viewer@workspace:w#member',
+      'channel:w/general#viewer@workspace:w#agent',
+      'channel:w/deals#workspace@workspace:w',
+      'channel:w/deals#member@user:mia',
+      'channel:w/deals#member@agent:w/sales',
+      'workspace:w#account@account:acme',
+      'account:acme#admin@user:ada',
+      'workspace:w#member@user:mia',
+      'workspace:w#member@user:gus',
+      'workspace:w#agent@agent:w/sales',
+      'workspace:w#agent@agent:w/worker',
+    ].map(parseTuple),
+  );
+  const cases: Array<[string, SubjectRef, string, string, boolean]> = [
+    ['a workspace member views a public channel', user('gus'), 'can_view', 'channel:w/general', true],
+    ['an agent of the workspace views a public channel', agent('worker'), 'can_view', 'channel:w/general', true],
+    ['a member of a private channel views it and posts in it', user('mia'), 'can_post', 'channel:w/deals', true],
+    ['a workspace member outside a private channel does not view it', user('gus'), 'can_view', 'channel:w/deals', false],
+    ['an agent in a private channel views it', agent('sales'), 'can_view', 'channel:w/deals', true],
+    ['an agent outside a private channel does not view it', agent('worker'), 'can_view', 'channel:w/deals', false],
+    ['a workspace admin manages a private channel', user('ada'), 'can_manage', 'channel:w/deals', true],
+    ['… but does not view it without membership', user('ada'), 'can_view', 'channel:w/deals', false],
+  ];
+  for (const [name, subject, relation, object, expected] of cases) {
+    test(name, () => {
+      const [, id] = object.split(/:(.*)/s) as [string, string];
+      expect(checkSync(MODEL, channels, { object: { type: 'channel', id }, relation, subject }).allowed).toBe(expected);
+    });
+  }
 });
 
 describe('authorize', () => {
@@ -137,31 +182,6 @@ describe('authorize', () => {
     const r = await authorize(deps, { subject: user('gus'), permission: 'can_use', resource: sales });
     expect(explain(r)[0]).toStartWith('allow: user:gus has can_use on agent:w/sales');
     expect(explain(r)[1]).toContain('relation user:gus: allow (agent:w/sales#user@workspace:w#member');
-  });
-});
-
-describe('checkSync', () => {
-  const queries: Array<[SubjectRef, string, string]> = [
-    [user('gus'), 'can_use', 'agent:w/sales'],
-    [user('ada'), 'can_edit', 'agent:w/sales'],
-    [agent('worker'), 'can_use', 'skill:w/research'],
-    [agent('worker'), 'can_edit', 'skill:w/research'],
-    [user('mia'), 'can_view', 'folder:w/Shared/Plans'],
-    [user('gus'), 'can_fire', 'trigger:w/nightly'],
-    [user('mia'), 'can_push_default_branch', 'workspace:w'],
-    [user('ada'), 'can_fly', 'agent:w/sales'],
-  ];
-  for (const [subject, relation, object] of queries) {
-    test(`returns what check returns: ${subject.id} ${relation} ${object}`, async () => {
-      const [type, id] = object.split(/:(.*)/s) as [string, string];
-      const query = { object: { type, id }, relation, subject };
-      expect(checkSync(MODEL, store, query)).toEqual(await check(MODEL, store, query));
-    });
-  }
-
-  test('a cycle in the data denies instead of looping', () => {
-    const loop = memoryStore(['folder:a#parent@folder:b', 'folder:b#parent@folder:a'].map(parseTuple));
-    expect(checkSync(MODEL, loop, { object: { type: 'folder', id: 'a' }, relation: 'can_view', subject: user('x') }).allowed).toBe(false);
   });
 });
 

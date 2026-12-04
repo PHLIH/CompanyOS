@@ -62,6 +62,8 @@ export const MODEL: Model = {
     account: direct('account'),
     admin: union(direct(...SUBJECTS), fromParent('account', 'admin')),
     member: union(direct(...PEOPLE), computed('admin')),
+    // The agents at work in the workspace: a session-bound credential checks as one.
+    agent: direct('agent'),
     // The highest write: a push straight to the default branch rewrites every resource at once.
     git_admin: union(direct(...SUBJECTS), computed('admin')),
     // "All of a kind": a grant on every resource of a type in the workspace.
@@ -130,8 +132,8 @@ export const MODEL: Model = {
     workspace: direct('workspace'),
     member: direct(...SUBJECTS),
     manager: union(direct('user'), fromParent('workspace', 'admin')),
-    // A public channel carries a `viewer@workspace#member` tuple.
-    viewer: union(direct('workspace#member'), computed('member')),
+    // A public channel carries `viewer@workspace#member` and `viewer@workspace#agent` tuples.
+    viewer: union(direct('workspace#member', 'workspace#agent'), computed('member')),
     can_view: computed('viewer'),
     can_post: computed('member'),
     can_manage: computed('manager'),

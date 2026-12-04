@@ -12,8 +12,8 @@ export {
   type CheckResult,
   type ObjectRef,
   type SubjectRef,
+  type SyncTupleStore,
   type Tuple,
   type TupleStore,
-  type SyncTupleStore,
 } from './check';
 export { authorize, explain, type AuthorizeInput, type AuthorizeResult, type Decision, type Policy, type Step } from './authorize';
