@@ -36,6 +36,16 @@ test('listWorkspaceRelations reads one resource, or one subject, as query parame
   expect(last().url).toBe('http://test.local/workspaces/W1/relations?subject=user%3Au2');
 });
 
+test('relations name skills and triggers by slug, like agents by name', async () => {
+  nextBody = { grants: [] };
+  await listWorkspaceRelations('W1', { resource: { type: 'skill', id: 'lead-research' } });
+  expect(last().url).toBe('http://test.local/workspaces/W1/relations?resource=skill%3Alead-research');
+  const input = { resource: { type: 'trigger' as const, id: 'daily-digest' }, relation: 'editor', subject: { type: 'user' as const, id: 'u2' } };
+  nextBody = { grant: { ...input, source: 'manual', granted_by: 'u1', created_at: '2026-12-04T00:00:00.000Z' } };
+  await grantWorkspaceRelation('W1', input);
+  expect(last().body).toEqual(input);
+});
+
 test('grantWorkspaceRelation posts the triple and returns the grant', async () => {
   nextBody = { grant };
   const input = { resource: { type: 'agent' as const, id: 'sales' }, relation: 'editor', subject: { type: 'agent' as const, id: 'worker' } };

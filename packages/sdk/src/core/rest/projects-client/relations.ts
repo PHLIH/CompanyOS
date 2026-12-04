@@ -5,9 +5,9 @@
 import { backendApi } from '../../http/api-client';
 import { unwrap } from './shared';
 
-/** A resource a relation is on: an agent by name (`*` for every agent), or the workspace itself. */
+/** A resource a relation is on: an agent by name, a skill by folder slug, a trigger by slug (`*` for every one of the type), or the workspace itself. */
 export interface WorkspaceRelationResource {
-  type: 'agent' | 'workspace';
+  type: 'agent' | 'skill' | 'trigger' | 'workspace';
   id: string;
 }
 
