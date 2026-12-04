@@ -373,9 +373,9 @@ flow(
     const owner = ctx.client.as(ctx.P.OWNER);
 
     await ctx.step("data_boundary other than 'eu' or null → 400 invalid_data_boundary on both create routes, and no workspace is created", async () => {
-      // A count is not isolated: every list claims pending invites for the
-      // caller's email first, and concurrent flows add some (release suite
-      // 2026-12-04: 9 → 10). The contract is that neither name exists.
+      // A workspace count is not isolated: OWNER's count moved 9 → 10 under
+      // concurrent flows (release suite 2026-12-04), and every list also claims
+      // pending invites first. The contract is that neither name exists.
       const fresh = ctx.client.as(await ctx.fixtures.user({ label: 'EUDB-5', noAccount: true }));
       const rejected = [ctx.fixtures.name('eudb-bad'), ctx.fixtures.name('eudb-bad')];
       (await fresh.post('/v1/workspaces', { name: rejected[0], data_boundary: 'us' }))

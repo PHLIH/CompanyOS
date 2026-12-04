@@ -376,3 +376,6 @@ export { secretValueWriteRefusalFor } from './lib/secret-env-budget';
 export function loadConfigImport(): Promise<typeof import('./config-volume/import')> {
   return import('./config-volume/import');
 }
+
+// Other people's private work in the workspace-wide logs (consumed by ../accounts/audit).
+export { redactPrivateAuditRows } from './lib/private-work';
