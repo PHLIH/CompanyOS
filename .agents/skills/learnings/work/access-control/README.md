@@ -201,7 +201,9 @@ Decided while building (2026-12-04):
 - A relation grants nothing to someone without a workspace role: a removed member's leftover rows are inert.
 - Opening a change request still needs a push permission; an editor merges one that touches only what they edit.
 
-Open: A5 rest (secrets and connections on the same dialog; roles as presets in the Roles page), A6 (delete role action lists, list compatibility, the boundary rules `@self`/`@agents`, `KORTIX_AGENT_RULES`), `agents.<name>.access` in `kortix.yaml`, domain deciders (sessions, channels, Bots, Apps, artifacts) folded into tuples.
+Deleted (A6, 2026-12-04): the boundary rule keys `@self`, `@agents`, `@agents.<name>` (PR #13290, never on dev). The agent boundary is the relations alone: own config and related agents run, any other agent asks, delegation asks; a workspace rule on the operation still applies.
+
+Open: A5 rest (secrets and connections on the same dialog; roles as presets in the Roles page), A6 rest (delete role action lists, list compatibility, `KORTIX_AGENT_RULES`), `agents.<name>.access` in `kortix.yaml`, domain deciders (sessions, channels, Bots, Apps, artifacts) folded into tuples.
 
 ## 7. Decisions
 

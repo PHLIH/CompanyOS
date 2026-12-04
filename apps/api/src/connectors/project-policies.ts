@@ -107,8 +107,9 @@ export async function loadPlatformConnectorRules(
 /**
  * May the agent `grant` names configure `targets` (agent names)? The agent
  * boundary outside the gate: a change-request merge and a push to the default
- * branch, which change agents through git. Reads the rules the gate reads.
- * Runs (`always_run`) for a person, an empty list, and with the rules off.
+ * branch, which change agents through git. Decided by the access model
+ * (`decideAgentBoundary`). Runs (`always_run`) for a person, an empty list,
+ * and with the rules off.
  */
 export async function decideAgentBoundaryFor(
   projectId: string,
@@ -119,21 +120,10 @@ export async function decideAgentBoundaryFor(
 ): Promise<KortixRuleDecision> {
   const run: KortixRuleDecision = { action: 'always_run', source: 'default' };
   if (!grant?.agent || targets.length === 0 || config.KORTIX_AGENT_RULES === false) return run;
-  const [stored, own, relations] = await Promise.all([
-    loadProjectPoliciesFor(projectId),
-    loadPlatformConnectorRules(projectId, KORTIX_CONNECTOR_SLUG, agentPolicySet(grant, KORTIX_CONNECTOR_SLUG), grant.agent),
-    context
-      ? import('../access/agent-boundary').then(({ agentBoundaryRelations }) =>
-          agentBoundaryRelations({ workspaceId: projectId, accountId: context.accountId, caller: grant.agent, targets, onBehalfOfUserId: context.onBehalfOfUserId }),
-        )
-      : Promise.resolve(null),
-  ]);
-  return (
-    decideAgentBoundary({
-      projectPolicies: stored.filter(isKortixPolicy),
-      setPolicies: own.setPolicies,
-      connectorPolicies: own.connectorPolicies,
-      boundary: { caller: grant.agent, targets, ...(relations ?? {}) },
-    }) ?? run
-  );
+  const relations = context
+    ? await import('../access/agent-boundary').then(({ agentBoundaryRelations }) =>
+        agentBoundaryRelations({ workspaceId: projectId, accountId: context.accountId, caller: grant.agent, targets, onBehalfOfUserId: context.onBehalfOfUserId }),
+      )
+    : null;
+  return decideAgentBoundary({ caller: grant.agent, targets, ...(relations ?? {}) }) ?? run;
 }

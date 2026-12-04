@@ -87,9 +87,8 @@ export interface KortixRuleInput {
   argsAvailable?: boolean;
   /**
    * The agents this write configures (its config, scope, secret grants,
-   * triggers) and the calling agent. Its own: `kortix.@self` (default Allow).
-   * Another's: `kortix.@agents.<name>`, then `kortix.@agents` (default Ask).
-   * In the agent's rule set the same keys drop `kortix.` (`@self`, `@agents`).
+   * triggers), the calling agent, and what the access model says about them
+   * (`decideAgentBoundary`).
    */
   boundary?: AgentBoundaryInput;
 }
@@ -112,59 +111,28 @@ export interface AgentBoundaryInput {
 /** The one decision. Pure. The strictest of the operation's decision and the agent boundary. */
 export function decideKortixOperation(input: KortixRuleInput): KortixRuleDecision {
   const decision = decideOperation(input);
-  const boundary = input.boundary
-    ? decideAgentBoundary({ projectPolicies: input.projectPolicies, setPolicies: input.setPolicies, connectorPolicies: input.connectorPolicies, boundary: input.boundary })
-    : null;
+  const boundary = input.boundary ? decideAgentBoundary(input.boundary) : null;
   return boundary && STRICTNESS[boundary.action] > STRICTNESS[decision.action] ? boundary : decision;
 }
 
 const STRICTNESS: Record<PolicyAction, number> = { always_run: 0, require_approval: 1, block: 2 };
 
-/** The rule a list holds for one boundary key (`kortix.@self`, `kortix.@agents.sales`). */
-function boundaryRule(policies: readonly Policy[], key: string): PolicyAction | undefined {
-  return policies.find((policy) => policy.match.toLowerCase() === key)?.action;
-}
-
 /**
- * Whose config a write changes. Its own runs by default; another agent's asks.
- * Read like a tool's rules: the workspace's rules first, then the agent's rule
- * set, then the connector's base rules; in each, a rule for the agent by name
- * before the one for every agent. The strictest over every target decides.
+ * Whose config a write changes, decided by the access model alone
+ * (apps/api/src/access/): an agent edits itself and every agent it holds a
+ * relation on (editor, owner, editor on every agent); any other agent's
+ * config asks a person, who may grant the relation instead. When the person
+ * the agent acts for may not make the change, it asks too (delegation). The
+ * strictest over every target decides. A workspace rule on the operation
+ * (`kortix.agents.config.set`) still applies through `decideOperation`.
  */
-export function decideAgentBoundary(input: {
-  projectPolicies: readonly Policy[];
-  setPolicies?: readonly Policy[] | null;
-  connectorPolicies?: readonly Policy[];
-  boundary: AgentBoundaryInput;
-}): KortixRuleDecision | null {
-  const boundary = input.boundary;
+export function decideAgentBoundary(boundary: AgentBoundaryInput): KortixRuleDecision | null {
   if (boundary.targets.length === 0) return null;
-  // A workspace rule names the connector (`kortix.@agents`); a rule in the
-  // agent's set or the connector's base rules does not (`@agents`), like a tool rule.
-  const lists: [readonly Policy[], string][] = [
-    [input.projectPolicies, `${KORTIX_CONNECTOR_SLUG}.`],
-    [input.setPolicies ?? [], ''],
-    [input.connectorPolicies ?? [], ''],
-  ];
-  let worst: PolicyAction = 'always_run';
   for (const target of new Set(boundary.targets)) {
-    const own = target === boundary.caller;
-    // A relation (editor, owner, or editor on every agent; apps/api/src/access/)
-    // allows the write; only a rule naming this agent can tighten it. Without
-    // one, a write to another agent asks unless a rule decides.
-    const related = own || boundary.related?.has(target) === true;
-    const keys = own ? ['@self'] : related ? [`@agents.${target.toLowerCase()}`] : [`@agents.${target.toLowerCase()}`, '@agents'];
-    let decided: PolicyAction | undefined;
-    for (const [list, prefix] of lists) {
-      for (const key of keys) decided ??= boundaryRule(list, `${prefix}${key}`);
-      if (decided) break;
-    }
-    decided ??= related ? 'always_run' : 'require_approval';
-    // Delegation: the person the agent acts for may not make this change.
-    if (boundary.personLacks?.has(target) && STRICTNESS[decided] < STRICTNESS.require_approval) decided = 'require_approval';
-    if (STRICTNESS[decided] > STRICTNESS[worst]) worst = decided;
+    const related = target === boundary.caller || boundary.related?.has(target) === true;
+    if (!related || boundary.personLacks?.has(target)) return { action: 'require_approval', source: 'boundary' };
   }
-  return { action: worst, source: 'boundary' };
+  return { action: 'always_run', source: 'boundary' };
 }
 
 function decideOperation(input: KortixRuleInput): KortixRuleDecision {

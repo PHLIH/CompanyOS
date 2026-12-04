@@ -118,7 +118,7 @@ export function AgentKortixView({
   const access = useAgentConnectorAccess(projectId, agentName);
   const kortixCell = access.data?.connectors.find((c) => c.slug === KORTIX_CONNECTOR_SLUG);
   const roleReady = mine?.value.kind === 'none' || rolePermissions.isSuccess || rolePermissions.isError;
-  // The agents kortix.yaml declares, for "Configure other agents".
+  // The agents kortix.yaml declares, for "Can access".
   const otherAgents = useMemo(
     () =>
       toArray(detail.data?.config?.agents)

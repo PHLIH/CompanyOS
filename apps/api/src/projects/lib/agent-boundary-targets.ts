@@ -1,8 +1,8 @@
 /**
  * The agents a write configures, for the agent boundary
- * (`iam/kortix-rules.ts` `decideBoundary`): an agent changes its own
- * config freely and another agent's only as its settings allow
- * (`kortix.@self`, `kortix.@agents`, `kortix.@agents.<name>`).
+ * (`iam/kortix-rules.ts` `decideAgentBoundary`): an agent changes its own
+ * config freely and another agent's only by a relation on it
+ * (apps/api/src/access/); without one it asks a person.
  *
  * One entry per operation that configures an agent: its config and scope, a
  * secret granted to it, a trigger that runs it (created, moved, changed or

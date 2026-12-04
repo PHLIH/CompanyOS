@@ -136,7 +136,7 @@ function refusal(operation: Operation, decision: KortixRuleDecision): HTTPExcept
       : decision.source === 'untrusted'
         ? `This session read a message from someone outside the workspace, so it may not run "${operation.id}". A person in the workspace can do it.`
         : decision.source === 'boundary'
-          ? `This agent may not configure that agent ("${operation.id}"). A person can allow it under "Configure other agents" on the agent's Kortix page.`
+          ? `This agent may not configure that agent ("${operation.id}"). A person can give it Can edit on that agent (the agent's Share).`
         : decision.source === 'agent_permissions'
         ? `This agent may not run "${operation.id}" (action "${operation.action}"). Add the action to its kortix_permissions, or give it a policy set on the kortix connector, in kortix.yaml.`
         : `A rule blocks "${operation.id}" for agents${decision.rule ? ` (match "${decision.rule.match}")` : ''}.`;

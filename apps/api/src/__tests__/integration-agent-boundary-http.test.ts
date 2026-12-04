@@ -1,7 +1,8 @@
 /**
- * The agent boundary (iam/kortix-rules.ts decideBoundary): an agent changes its
- * own config freely and another agent's config only as a person allows —
- * by default it asks; `kortix.@agents` and `kortix.@agents.<name>` rules decide.
+ * The agent boundary (iam/kortix-rules.ts decideAgentBoundary): an agent changes
+ * its own config freely and another agent's config only by a relation on it
+ * (integration-access-relations-http) — without one it asks. A workspace rule
+ * on the operation still applies.
  * Only the gate's answer is asserted: the handler behind it writes kortix.yaml.
  */
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
@@ -59,16 +60,13 @@ test('another agent\'s config is held for a person by default → 202 pending_ap
   expect([res.status, res.body?.status, res.body?.operation]).toEqual([202, 'pending_approval', 'agents.config.set']);
 });
 
-test('a workspace rule `kortix.@agents: block` refuses it → 403 agent_boundary', async () => {
-  await rule('kortix.@agents', 'block');
-  const res = await setConfig('sales');
-  expect([res.status, res.body?.code, res.body?.source]).toEqual([403, 'agent_boundary', 'boundary']);
+test('a workspace rule on the operation blocks even its own config → 403', async () => {
+  await rule('kortix.agents.config.set', 'block');
+  const res = await setConfig('worker');
+  expect(res.status).toBe(403);
 });
 
-test('`kortix.@agents.sales: allow` lets it through for that agent only', async () => {
+test('the deleted boundary keys decide nothing: `kortix.@agents.sales: allow` still asks', async () => {
   await rule('kortix.@agents.sales', 'always_run');
-  const sales = await setConfig('sales');
-  expect(sales.status).not.toBe(202);
-  expect(sales.body?.code).not.toBe('agent_boundary');
-  expect((await setConfig('support')).status).toBe(202);
+  expect((await setConfig('sales')).status).toBe(202);
 });

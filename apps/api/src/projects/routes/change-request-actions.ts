@@ -184,8 +184,8 @@ export function registerChangeRequestActionsRoutes(): void {
         }
         // And a merging agent grants only what it holds (iam/agent-grant-ceiling.ts).
         await assertNoGrantEscalation(c, projectId, change.grantsBefore, change.grantsAfter);
-        // And a merging agent configures another agent only as its settings
-        // allow (`kortix.@agents`); a merge it could not read may change any.
+        // And a merging agent configures another agent only by a relation on
+        // it (apps/api/src/access/); a merge it could not read may change any.
         if (agentGrant?.agent) {
           const targets = change.agentsChanged ?? ['*'];
           const { personBehindActor } = await import('../../access/agent-boundary');
@@ -197,7 +197,7 @@ export function registerChangeRequestActionsRoutes(): void {
               {
                 error:
                   `Change request #${cr.number} changes ${others.includes('*') ? 'config this agent could not check' : `the config of ${others.join(', ')}`}. ` +
-                  'A person merges it, or allows this agent under "Configure other agents" on its Kortix page.',
+                  'A person merges it, or gives this agent Can edit on those agents (each agent\'s Share).',
                 code: 'agent_boundary',
                 decision: boundary.action,
                 agents: others,
