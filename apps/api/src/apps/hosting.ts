@@ -9,7 +9,6 @@ import {
   type SandboxProvider,
   type SandboxStatus,
 } from '../platform/providers';
-import { invalidatePreviewLink, resolveSandboxIngress } from '../sandbox-proxy/backend';
 import {
   getSandboxProvider,
   type BuildLogTap,
@@ -122,8 +121,13 @@ interface HostingDependencies {
     sandbox: { externalId: string; provider: string },
     request: SandboxIngressRequest,
   ) => Promise<ResolvedSandboxIngress>;
-  forgetIngress: (externalId: string, port: number) => void;
+  forgetIngress: (externalId: string, port: number) => Promise<void>;
 }
+
+// Loaded on first use: sandbox-proxy/backend brings the session proxy's whole
+// import graph, and every module that imports hosting.ts would load it, test
+// files with narrow module stubs included.
+const previewLinks = () => import('../sandbox-proxy/backend');
 
 function defaultDependencies(): HostingDependencies {
   return {
@@ -133,8 +137,8 @@ function defaultDependencies(): HostingDependencies {
     controlSecret: config.API_KEY_SECRET,
     sleep: (ms) => Bun.sleep(ms),
     stopSettleTimeoutMs: APP_PROVIDER_STOP_SETTLE_TIMEOUT_MS,
-    cachedIngress: resolveSandboxIngress,
-    forgetIngress: invalidatePreviewLink,
+    cachedIngress: async (sandbox, request) => (await previewLinks()).resolveSandboxIngress(sandbox, request),
+    forgetIngress: async (externalId, port) => (await previewLinks()).invalidatePreviewLink(externalId, port),
   };
 }
 
@@ -370,8 +374,8 @@ export class AppHostingProvider {
   }
 
   /** Drop the cached HTTP ingress of a port: the provider edge refused its token. */
-  forgetIngress(externalId: string, port: number = APP_INGRESS_PORT): void {
-    this.dependencies.forgetIngress(externalId, port);
+  async forgetIngress(externalId: string, port: number = APP_INGRESS_PORT): Promise<void> {
+    await this.dependencies.forgetIngress(externalId, port);
   }
 
   async status(

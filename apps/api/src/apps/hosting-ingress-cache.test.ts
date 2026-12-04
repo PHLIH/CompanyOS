@@ -40,7 +40,7 @@ describe('App HTTP ingress cache', () => {
     expect(later.headers).toEqual(burst[0].headers);
     expect(calls.filter((call) => call.externalId === 'sbx-burst')).toHaveLength(1);
 
-    hosting.forgetIngress('sbx-burst');
+    await hosting.forgetIngress('sbx-burst');
     const fresh = await hosting.ingress('platinum', 'sbx-burst', 'http');
     expect(fresh.headers['x-pt-preview-token']).not.toBe(burst[0].headers['x-pt-preview-token']);
     expect(calls.filter((call) => call.externalId === 'sbx-burst')).toHaveLength(2);
