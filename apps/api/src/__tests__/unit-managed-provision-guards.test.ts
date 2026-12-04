@@ -443,6 +443,23 @@ describe('POST /v1/projects/provision (managed git)', () => {
     expect(result.body).toMatchObject({ code: 'seed_push_failed' });
   });
 
+  test('own-host seed persists the seeded default_agent with the seed state', async () => {
+    const { runProvision } = await import('../projects/provision-core');
+    const { PgDialect } = await import('drizzle-orm/pg-core');
+    const backend = { ...stubBackend, buildUpstream: (ref: { upstreamUrl: string }) => ({ url: ref.upstreamUrl, headers: {} }) };
+    const result = await runProvision({
+      body: { name: 'Own seed', starter_template: 'minimal' },
+      scope: { userId: USER_ID, accountId: ACCOUNT_ID, accountRole: 'owner' },
+      ownGit: { provider: 'github', backend, metadata: {}, imported: false, visibility: 'private', bind: async write => { await write(); } },
+    }, () => {});
+    expect(result.status).toBe(201);
+    const defaultAgent = (result.body as { metadata: { default_agent?: string } }).metadata.default_agent;
+    expect(defaultAgent).toBeTruthy();
+    // Metadata-only readers (channel bindings, model preferences) see what the create response returned.
+    const persisted = updatedProjectSets.flatMap((set) => new PgDialect().sqlToQuery(set.metadata).params);
+    expect(persisted).toContain(JSON.stringify({ default_agent: defaultAgent }));
+  });
+
   test('does not report an active project when the seed pushed but left no default branch', async () => {
     remoteBranchAfterSeed = false;
 

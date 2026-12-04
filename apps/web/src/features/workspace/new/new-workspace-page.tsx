@@ -35,7 +35,7 @@ import {
   workspaceNameMessage,
 } from '@kortix/ui/workspace/new/workspace-name';
 import { useWorkspaceDirectory } from '@kortix/ui/workspace/sidebar/use-workspace-directory';
-import { canCreateWorkspace, isOpenableRow } from '@kortix/ui/workspace/project-selector/project-selector-model';
+import { canCreateWorkspace, ownGitSourceWorkspaceId } from '@kortix/ui/workspace/project-selector/project-selector-model';
 import { useAdminRole } from '@kortix/ui/internal/hooks/admin/use-admin-role';
 import { performSignOut } from '@/lib/auth/perform-sign-out';
 import { isAccountCreationRestricted, isBillingEnabled } from '@/lib/config';
@@ -194,14 +194,8 @@ export function NewWorkspacePage() {
   const sourceAccountId = directory.githubSourceAccount?.account_id ?? null;
   const effectiveAccountId =
     returnedAccountId && returnedAccountId !== sourceAccountId ? null : sourceAccountId;
-  // Your own GitLab or Bitbucket connects through a workspace you run in that account.
-  const gitSourceWorkspaceId =
-    directory.workspaces.find(
-      (row) =>
-        row.accountId === effectiveAccountId &&
-        isOpenableRow(row) &&
-        (row.role === 'owner' || row.role === 'admin'),
-    )?.workspaceId ?? null;
+  // Your own GitLab or Bitbucket connects through a workspace you own.
+  const gitSourceWorkspaceId = ownGitSourceWorkspaceId(directory.workspaces);
   const effectiveState: NewWorkspaceFormState = { ...state, accountId: effectiveAccountId, gitSourceWorkspaceId };
   // Advanced (the repository) sits collapsed under Create: a name-only create
   // is a Kortix-managed repository. It stays open while it holds a choice

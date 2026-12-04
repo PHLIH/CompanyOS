@@ -210,8 +210,9 @@ export function AdvancedFields({
     }
     const fallback = defaultGitAccount(options);
     // `managed` is already the initial state; only a connection is a change.
-    // Where managed git exists it stays the default, connections or not.
-    if (!fallback || fallback.kind === 'managed' || managedConfigured) return;
+    // Where managed git exists it stays the default, connections or not,
+    // unless `?source=` brought back a GitHub pick from `/github/setup`.
+    if (!fallback || fallback.kind === 'managed' || (managedConfigured && state.source === 'managed')) return;
     onChange(withGitAccount(state, fallback));
     // Fires on the arrival of the options, not on every keystroke in the name
     // field, and `seeded` makes it idempotent.

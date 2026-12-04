@@ -471,7 +471,12 @@ export async function runProvision(ctx: ProvisionContext, emit: ProvisionEmit): 
 
     if (ctx.ownGit) {
       const state = buildManagedRepoSeedState({ seeded: true, expected: true, reason: 'seeded', at: new Date().toISOString(), template: starterTemplate });
-      await updateProjectRows(eq(projectsView.projectId, row.projectId), { metadata: metadataMergeGitSeed(state), updatedAt: new Date() });
+      // The seed step skipped its own write for own-host, so persist its default_agent here too.
+      const defaultAgent = row.metadata?.default_agent;
+      await updateProjectRows(eq(projectsView.projectId, row.projectId), {
+        metadata: metadataMergeGitSeed(state, typeof defaultAgent === 'string' ? { default_agent: defaultAgent } : {}),
+        updatedAt: new Date(),
+      });
       row.metadata = { ...row.metadata, git: { ...((row.metadata?.git as Record<string, unknown>) ?? {}), seed: state } };
     }
 
@@ -1040,7 +1045,7 @@ async function seedProvisionedRepo(
           seededDefaultAgent ? { default_agent: seededDefaultAgent } : {},
         ),
         updatedAt: new Date(),
-      }).catch((error) => { if (ownGit) throw error; }); // Own-host completion is durable before success.
+      }).catch(() => {}); // best-effort — a mirror-write hiccup must not fail project creation
 
     } catch (error) {
       const stage = error instanceof ManagedRepoSeedError ? error.stage : 'push';
