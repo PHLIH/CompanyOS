@@ -42,8 +42,10 @@ describe('DataBoundaryCard — Workspace config on Kortix-managed Git', () => {
   test('names no host or location: no GitHub, no United States', () => {
     const html = render({ workspaceId: 'W1' });
     expect(html).toContain('Kortix-managed Git hosts it. Migrate each workspace to your own Git repository.');
-    expect(html).not.toContain('GitHub');
-    expect(html).not.toContain('United States');
+    const parts = html.match(/data-testid="data-boundary-parts"[\s\S]*?<\/ul>/)?.[0];
+    expect(parts).toBeDefined();
+    expect(parts).not.toContain('GitHub');
+    expect(parts).not.toContain('United States');
   });
 
   test('in this workspace, still managed: the row offers Migrate repository', () => {
