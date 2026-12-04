@@ -73,6 +73,8 @@ describe('per-resource scoping (iam_resource_grants)', () => {
     expect((await authorize(actorForUser(bob, ACCOUNT), PROJECT_ACTIONS.PROJECT_SESSION_START, onAgent(SCOPED_AGENT))).reason).toBe(
       'resource_scope_insufficient',
     );
+    // The audience bounds who uses the agent, never who edits it: Bob's role still writes it.
+    expect((await authorize(actorForUser(bob, ACCOUNT), PROJECT_ACTIONS.PROJECT_AGENT_WRITE, onAgent(SCOPED_AGENT))).allowed).toBe(true);
   });
 
   test('granting the scoped agent to a member lets them in immediately', async () => {

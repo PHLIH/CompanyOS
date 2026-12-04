@@ -803,7 +803,7 @@ export function ProjectScreen() {
               onCancel={handleCancelConnect}
               onRestart={handleRestartSession}
               restarting={restartingSession}
-              showLoader={!viewDrawerOpen}
+              showStatus={!viewDrawerOpen}
               thread={savedCopyThread}
               sessionId={savedCopyRootId ?? undefined}
               empty={connectingEmpty}

@@ -6,6 +6,7 @@
  */
 import { check, memoryStore, type Model } from '@kortix/access';
 import { modelWithActions, roleTuples, subjectOf, type RolePrincipal, type SystemRoleActions } from './role-model';
+import { audienceBounds } from './resource-permission';
 
 let built: { roles: SystemRoleActions; catalog: unknown; model: Model } | null = null;
 
@@ -52,7 +53,7 @@ export async function decideRoleStep(input: RoleStepInput): Promise<RoleStepResu
   if (input.obj.type !== 'project' || !input.obj.id) return { allowed: false, failed: 'target' };
   const projectId = input.obj.id;
   const resource = input.obj.resource;
-  const reachesObject = Boolean(resource) && input.rec.kind === 'member' && !input.implicitManager;
+  const reachesObject = Boolean(resource) && input.rec.kind === 'member' && !input.implicitManager && audienceBounds(input.action, resource!.type);
   const object =
     resource && reachesObject
       ? {

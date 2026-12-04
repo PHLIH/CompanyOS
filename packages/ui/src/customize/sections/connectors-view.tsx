@@ -156,6 +156,7 @@ import { OAuth2CredentialFields } from './connector-oauth2-fields';
 import { startOAuth2SignIn } from './connector-oauth2-start';
 import { AddAccountDialog } from './add-account-dialog';
 import { useAddRequest } from './use-add-request';
+import { isKortixPayments, PaymentCardsSection } from './payment-cards';
 import { isKortixVault, VaultItemsSection } from './vault-items';
 import { useCreateCustomConnector } from './use-create-custom-connector';
 import { AccountAudience, withAgentDisplayNames } from './view/audience-badge';
@@ -750,10 +751,7 @@ export function ConnectionsList({
                 <ChannelDeliveryFailure key="delivery" outcome={inbox.delivery} unit="email" />
               ) : null,
             ]
-          : connector.credentialSource === 'platform'
-            ? // The audience says who may call; the keys are never shared (Kortix Vault).
-              <span>{tConnectorPages('perAgentVaults')}</span>
-            : undefined
+          : undefined
       }
       menuItems={
         number ? (
@@ -812,9 +810,7 @@ export function ConnectionsList({
               <Plus className="size-4" />
               {tSharing('addAccount')}
             </Button>
-          ) : connector.credentialSource === 'platform' ? null : (
-            // A Kortix-minted connector keeps one account: every agent has its
-            // own vault inside it (Kortix Vault).
+          ) : (
             <Button size="sm" variant={addVariant} onClick={openAdd} disabled={disabled}>
               <Plus className="size-4" />
               {tSharing('addAccount')}
@@ -840,8 +836,24 @@ export function ConnectionsList({
         )}
       </section>
 
-      {isKortixVault(connector.slug) && rows.length > 0 ? (
-        <VaultItemsSection projectId={projectId} slug={connector.slug} disabled={disabled} />
+      {isKortixVault(connector.slug) ? (
+        // Each account is one vault: the items of the vaults this person may use.
+        <VaultItemsSection
+          projectId={projectId}
+          slug={connector.slug}
+          vaults={allRows.filter((row) => row.status === 'active' && row.usable !== false)}
+          disabled={disabled}
+        />
+      ) : null}
+
+      {isKortixPayments(connector.slug) ? (
+        // Each account is one wallet: the cards of the wallets this person may use.
+        <PaymentCardsSection
+          projectId={projectId}
+          slug={connector.slug}
+          wallets={allRows.filter((row) => row.status === 'active' && row.usable !== false)}
+          disabled={disabled}
+        />
       ) : null}
 
       {accountId && shareTarget ? (

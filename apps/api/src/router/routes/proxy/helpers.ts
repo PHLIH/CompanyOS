@@ -8,7 +8,6 @@ import { isAccountToken, isKortixToken } from '../../../shared/crypto';
 import { type ProxyServiceConfig, matchAllowedRoute } from '../../config/proxy-services';
 import type { AuthResult } from './app';
 import { bearerToken } from '../../../shared/bearer-token';
-import type { DataBoundaryRefusalBody } from '../../../accounts/data-boundary';
 
 // Re-export for handlers (kept here so handlers import from one place)
 export { matchAllowedRoute };
@@ -119,17 +118,6 @@ export async function tryAuthenticate(c: any): Promise<AuthResult> {
 
   // Mode 3: no Kortix token anywhere — pure passthrough, no billing.
   return { isKortixUser: false };
-}
-
-/**
- * The 403 body when `accountId` keeps its data in the EU, else null. Every
- * proxied search and fetch service runs in the United States
- * (accounts/data-boundary.ts).
- */
-export async function webSearchDataBoundaryRefusal(accountId: string): Promise<DataBoundaryRefusalBody | null> {
-  // Loaded on first use: the account module's graph is not this module's.
-  const { accountDataBoundary, dataBoundaryRefusal } = await import('../../../accounts/data-boundary');
-  return (await accountDataBoundary(accountId)) ? dataBoundaryRefusal('web_search') : null;
 }
 
 export function buildForwardHeaders(c: any): Headers {

@@ -69,6 +69,7 @@ import { accountsView, accountKeyOfWorkspace } from '../workspaces/rows';
 import { config } from '../config';
 import { decideRoleStep, roleModel } from '../access/role-decision';
 import { reportAccessShadowMismatch } from '../access/shadow';
+import { audienceBounds } from '../access/resource-permission';
 
 // ─── Public surface ─────────────────────────────────────────────────────────
 
@@ -380,8 +381,11 @@ async function authorizeDecision(actor: Actor, action: string, obj: EvalObj): Pr
   if (!roleVerdict.allowed) {
     // 9a. RELATIONS. A person who holds a relation on the named resource (editor
     // of agent Sales) takes the actions it implies there, whatever their role
-    // (apps/api/src/access/resource-step.ts).
-    if (rec.kind === 'member' && obj.type === 'project' && obj.resource && (await resourceRelationAllows(rec, principal.id, actor.accountId, action, obj, legacy.systemRole))) {
+    // (apps/api/src/access/resource-step.ts). After an audience refusal
+    // (`resource_scope_insufficient`) only a relation on the resource itself
+    // admits: admin standing never reaches past who an agent is for.
+    const audienceRefused = roleVerdict.reason === 'resource_scope_insufficient';
+    if (rec.kind === 'member' && obj.type === 'project' && obj.resource && (await resourceRelationAllows(rec, principal.id, actor.accountId, action, obj, legacy.systemRole, audienceRefused))) {
       return allow('relation');
     }
     return roleVerdict;
@@ -404,12 +408,14 @@ async function resourceRelationAllows(
   action: string,
   obj: Extract<EvalObj, { type: 'project' }>,
   systemRole: { key: string; actions: ReadonlySet<string> } | null,
+  explicitOnly: boolean,
 ): Promise<boolean> {
   if (!obj.resource) return false;
   const { relationAllows, resourcePermission } = await import('../access/resource-step');
   if (!resourcePermission(action, obj.resource.type)) return false;
-  const admin = isImplicitManager(rec.accountRoleKey) || (systemRole !== null && systemRole.actions.has('project.write'));
-  const member = admin || (systemRole !== null && systemRole.actions.has('project.read')) || customRoleAllows(rec, 'project', 'project.read', { type: 'project', id: obj.id });
+  const manager = isImplicitManager(rec.accountRoleKey) || (systemRole !== null && systemRole.actions.has('project.write'));
+  const admin = manager && !explicitOnly;
+  const member = manager || (systemRole !== null && systemRole.actions.has('project.read')) || customRoleAllows(rec, 'project', 'project.read', { type: 'project', id: obj.id });
   return relationAllows({ workspaceId: obj.id, accountId, userId: principalId, groupIds: rec.groupIds, action, resource: obj.resource, admin, member });
 }
 
@@ -453,7 +459,7 @@ async function legacyRoleVerdict(
   // finance group" mean anything. What the manager tier buys is the UNSCOPED
   // default, and that default is now a property of the OBJECT TYPE
   // (object_policies) rather than an argument threaded through the caller.
-  if (obj.resource && rec.kind === 'member' && !isImplicitManager(rec.accountRoleKey)) {
+  if (obj.resource && rec.kind === 'member' && !isImplicitManager(rec.accountRoleKey) && audienceBounds(action, obj.resource.type)) {
     const managerTier = systemRole !== null && systemRole.actions.has('project.write');
     const grants = await loadObjectGrants(obj.id, obj.resource.type);
     const usable = await objectUsable(
@@ -669,20 +675,10 @@ export async function filterAccessibleObjects(
   objectIds: readonly string[],
 ): Promise<string[]> {
   if (objectIds.length === 0) return [];
-  // Step 1, as in `authorize`: act-as runs every agent of the target account,
-  // and nothing anywhere else. Checked before the principal memo.
-  if (isImpersonatingAccount(actor.userId, actor.accountId)) return [...objectIds];
-  if (isImpersonationBlockedAccount(actor.userId, actor.accountId)) return [];
-  const principal = actingPrincipal(actor);
-  const [rec, facts] = await Promise.all([
-    resolvePrincipal(principal, actor.accountId),
-    workspaceFactsOf(actor.accountId),
-  ]);
-  if (!rec) return [];
-  if (facts.closing && rec.accountRoleKey !== 'owner') return [];
-  if (rec.isSuperAdmin) return [...objectIds];
-  if (rec.kind !== 'member') return [...objectIds];
-  if (isImplicitManager(rec.accountRoleKey)) return [...objectIds];
+  const gate = await objectAccessGate(actor);
+  if (gate.kind === 'all') return [...objectIds];
+  if (gate.kind === 'none') return [];
+  const { principal, rec, facts } = gate;
 
   const roles = await loadSystemRoles();
   const systemRole = effectiveProjectRole(roles, rec, projectId, facts.soleProjectId);
@@ -707,6 +703,44 @@ export async function filterAccessibleObjects(
     if (!principals || principals.length === 0) return unscopedOpen || managerTier || openToEveryMember(objectType, id);
     return principals.some((p) => objectGrantReaches(p, principal.id, groups));
   });
+}
+
+type ObjectAccessGate =
+  | { kind: 'all' }
+  | { kind: 'none' }
+  | { kind: 'scoped'; principal: PrincipalRef; rec: PrincipalRecord; facts: Awaited<ReturnType<typeof workspaceFactsOf>> };
+
+/**
+ * The caller-level steps of {@link filterAccessibleObjects}, before any object
+ * grant: `all` passes every object, `none` passes none, `scoped` goes on to the
+ * per-object grants.
+ */
+async function objectAccessGate(actor: Actor): Promise<ObjectAccessGate> {
+  // Step 1, as in `authorize`: act-as runs every agent of the target account,
+  // and nothing anywhere else. Checked before the principal memo.
+  if (isImpersonatingAccount(actor.userId, actor.accountId)) return { kind: 'all' };
+  if (isImpersonationBlockedAccount(actor.userId, actor.accountId)) return { kind: 'none' };
+  const principal = actingPrincipal(actor);
+  const [rec, facts] = await Promise.all([
+    resolvePrincipal(principal, actor.accountId),
+    workspaceFactsOf(actor.accountId),
+  ]);
+  if (!rec) return { kind: 'none' };
+  if (facts.closing && rec.accountRoleKey !== 'owner') return { kind: 'none' };
+  if (rec.isSuperAdmin) return { kind: 'all' };
+  if (rec.kind !== 'member') return { kind: 'all' };
+  if (isImplicitManager(rec.accountRoleKey)) return { kind: 'all' };
+  return { kind: 'scoped', principal, rec, facts };
+}
+
+/**
+ * True when {@link filterAccessibleObjects} passes every object of every type
+ * to this actor, whatever the grants: act-as, a super admin, a principal that
+ * is not an account member (a service account, an agent session), an owner or
+ * an admin. A caller can skip loading the objects for such an actor.
+ */
+export async function actorSeesEveryObject(actor: Actor): Promise<boolean> {
+  return (await objectAccessGate(actor)).kind === 'all';
 }
 
 /**

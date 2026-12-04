@@ -160,6 +160,10 @@ export const MCP_APPS: readonly McpApp[] = [
     slug: 'kortix_toolbox', name: 'Kortix Toolbox', description: 'Paid tools with no sign-in: web search, page reading, images, and thousands of data tools (people, companies, SEO, social, jobs, markets), billed to credits.', domain: 'toolbox.kortix', categories: ['search'], url: kortixAgentMcpUrl('toolbox'), icon: false, auth: NONE,
     access: 'Run paid data tools with Kortix\'s keys (search, scraping, people and company data, SEO, social, markets), billed to this workspace\'s credits.',
   },
+  {
+    slug: 'kortix_payments', name: 'Kortix Agentic Payments', description: 'Payment cards for agents: a person gives an agent a card with a note on what it may buy, like sending it to a coworker, and the agent pays checkouts with it. Work in progress.', domain: 'payments.kortix', categories: ['finance'], url: kortixAgentMcpUrl('payments'), icon: 'payments', auth: NONE,
+    access: 'Read the cards in the wallets people share with the agent (number, expiry, CVC, billing address) and their notes, to pay at checkouts. Each wallet is an account, encrypted in Kortix and shared like any account; the agent reads a card number only when it pays.',
+  },
   { slug: 'cloudflare', name: 'Cloudflare', description: 'Accounts, Workers and DNS.', domain: 'cloudflare.com', categories: ['developer-tools', 'hosting'], url: 'https://mcp.cloudflare.com/mcp', icon: true, auth: DCR },
   // Kortix's own Google MCP servers (./google): Composio-compatible tools over
   // Google's REST APIs, served in-process. The URLs never reach the network.

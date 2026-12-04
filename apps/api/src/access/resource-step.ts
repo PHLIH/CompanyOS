@@ -14,37 +14,12 @@
  */
 import type { SubjectRef, Tuple } from '@kortix/access';
 import { checkRelation, loadRelationRows, resourceObjectRef } from './relations';
+import { resourcePermission } from './resource-permission';
 
-/** The resource types a project action can name (`assertProjectCapability`'s `resource`). */
-export type ResourceType = 'agent' | 'skill' | 'trigger' | 'secret' | 'connection' | 'app';
+// Every decision here is for a person, and a declared relation names an agent.
+const PEOPLE_ONLY = { declared: false } as const;
 
-/** Which permission each project action needs, per resource type it can name. */
-export const RESOURCE_PERMISSION: Readonly<Record<string, Partial<Record<ResourceType, string>>>> = {
-  'project.agent.read': { agent: 'can_use' },
-  'project.agent.write': { agent: 'can_edit' },
-  'project.session.start': { agent: 'can_use' },
-  'project.skill.read': { skill: 'can_use' },
-  'project.skill.write': { skill: 'can_edit' },
-  'project.trigger.read': { trigger: 'can_read_runs' },
-  'project.trigger.update': { trigger: 'can_edit' },
-  'project.trigger.delete': { trigger: 'can_manage' },
-  'project.trigger.fire': { trigger: 'can_fire' },
-  'project.secret.read': { secret: 'can_use' },
-  'project.secret.write': { secret: 'can_edit' },
-  'project.connector.read': { connection: 'can_use' },
-  'project.connector.connections.manage': { connection: 'can_manage' },
-  'project.app.read': { app: 'can_use' },
-  'project.app.write': { app: 'can_edit' },
-  'project.app.deploy': { app: 'can_edit' },
-  'project.app.admin': { app: 'can_manage' },
-  // Deciding who has access to one resource: a config write that declares a relation on it.
-  'project.members.manage': { agent: 'can_manage', skill: 'can_manage', trigger: 'can_manage' },
-};
-
-/** The permission `action` needs on `resource`, or null when the action does not act on that type. */
-export function resourcePermission(action: string, resourceType: string): string | null {
-  return RESOURCE_PERMISSION[action]?.[resourceType as ResourceType] ?? null;
-}
+export { RESOURCE_PERMISSION, audienceBounds, resourcePermission, type ResourceType } from './resource-permission';
 
 export async function relationAllows(input: {
   workspaceId: string;
@@ -61,7 +36,7 @@ export async function relationAllows(input: {
   if (!input.member) return false;
   const permission = resourcePermission(input.action, input.resource.type);
   if (!permission) return false;
-  const rows = await loadRelationRows(input.workspaceId);
+  const rows = await loadRelationRows(input.workspaceId, PEOPLE_ONLY);
   if (rows.length === 0 && !input.admin) return false;
   const subject: SubjectRef = { type: 'user', id: input.userId };
   const object = resourceObjectRef(input.workspaceId, input.resource);
@@ -92,7 +67,7 @@ export async function relationAllows(input: {
  */
 export async function holdsEditRelation(workspaceId: string, userId: string, groupIds: readonly string[]): Promise<boolean> {
   const groups = new Set(groupIds);
-  return (await loadRelationRows(workspaceId)).some(
+  return (await loadRelationRows(workspaceId, PEOPLE_ONLY)).some(
     (r) =>
       (r.relation === 'owner' || r.relation === 'editor') &&
       (r.subject.type === 'members' || (r.subject.type === 'user' && r.subject.id === userId) || (r.subject.type === 'group' && groups.has(r.subject.id))),
@@ -108,7 +83,7 @@ export async function holdsEditRelation(workspaceId: string, userId: string, gro
 export async function relatedIds(workspaceId: string, type: string, userId: string, groupIds: readonly string[]): Promise<ReadonlySet<string>> {
   const groups = new Set(groupIds);
   const out = new Set<string>();
-  for (const r of await loadRelationRows(workspaceId)) {
+  for (const r of await loadRelationRows(workspaceId, PEOPLE_ONLY)) {
     if (r.objectType !== type) continue;
     if (r.subject.type === 'members' || (r.subject.type === 'user' && r.subject.id === userId) || (r.subject.type === 'group' && groups.has(r.subject.id))) out.add(r.objectId);
   }

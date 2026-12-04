@@ -70,7 +70,13 @@ export interface RelationRow {
 }
 
 /** The workspace's relation rows (live ones), with agents named. */
-export async function loadRelationRows(workspaceId: string): Promise<RelationRow[]> {
+/**
+ * The workspace's relations: the stored rows and, unless `declared: false`,
+ * the ones `kortix.yaml` declares (`agents.<name>.access`, read from the
+ * config). A declared relation always names an agent as its subject, so a
+ * decision for a person skips the config read.
+ */
+export async function loadRelationRows(workspaceId: string, options: { declared?: boolean } = {}): Promise<RelationRow[]> {
   const rows = await db
     .select({
       assignmentId: roleAssignments.assignmentId,
@@ -95,7 +101,7 @@ export async function loadRelationRows(workspaceId: string): Promise<RelationRow
         or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, sql`now()`)),
       ),
     );
-  const out: RelationRow[] = await declaredRows(workspaceId);
+  const out: RelationRow[] = options.declared === false ? [] : await declaredRows(workspaceId);
   for (const r of rows) {
     if (!r.objectType || !r.objectId) continue;
     // `agent-user` rows are audience grants of agents, secrets and connections; only agents' are the `user` relation here.

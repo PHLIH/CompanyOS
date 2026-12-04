@@ -29,6 +29,7 @@ mock.module('../../shared/db', () => ({
     }),
   },
 }));
+// Spread the real module: modules this test loads read its other exports (isAgentLaunchableForProject).
 const realSecretGrant = await import('./secret-grant');
 mock.module('./secret-grant', () => ({
   ...realSecretGrant,
@@ -37,8 +38,7 @@ mock.module('./secret-grant', () => ({
     return 'all' as const;
   },
 }));
-// Spread the real module: `mock.module` replaces it wholesale, and the graph
-// also imports `requestAgentPrincipalReach` from it.
+// Spread the real module: modules this test loads read its other exports (requestAgentPrincipalReach).
 const realPersonalResources = await import('./personal-resources');
 mock.module('./personal-resources', () => ({
   ...realPersonalResources,

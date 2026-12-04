@@ -173,6 +173,7 @@ export const WORKSPACE_KEY_CLASSES = {
     // An agent's access to a connector account (kortix-surface, 2026-12-03).
     'agent_connector_access',
     'artifact_folders',
+    'bots',
     // The workspace calendar (flag `calendar`, 2026-11-14): items and their comments carry project_id only.
     'calendar_comments',
     'calendar_item_people',
