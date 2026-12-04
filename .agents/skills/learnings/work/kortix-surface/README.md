@@ -210,7 +210,7 @@ Model:
   kortix.yaml). It holds no account.
 - **Access**: agent × connector × account → rule set, one default per agent
   and connector (`agent_connector_access`, migration
-  `20261203202010000_agent_connector_access.sql`). A built-in connector has
+  `20261204022344000_agent_connector_access.sql`). A built-in connector has
   one row with no account.
 
 Enforcement (one path): the rows join the agent grant on every request
