@@ -92,8 +92,7 @@ export function GitDestinationFields({
   useEffect(() => {
     if (value.connectionId === connectionId) return;
     onChange({ ...value, connectionId, repository: null });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connectionId]);
+  }, [connectionId, value, onChange]);
 
   useEffect(() => {
     if (!connecting) return;
