@@ -1,5 +1,5 @@
 import { areValidConditions, isValidMatcher, MAX_POLICY_SETS_PER_CONNECTOR, MAX_RULES_PER_POLICY_SET, POLICY_SETS_UNSUPPORTED_PROVIDERS, policySetNameError } from '@kortix/manifest-schema';
-import { type DefaultMode, type ProjectPolicySpec, extractProjectPolicies, projectPoliciesToManifestEntries, projectPolicySettingsToManifest, type ConnectorPolicyAction, type ConnectorPolicySpec, extractConnectors, extractAgents, grantsByAgent, loadManifestForEdit } from '../projects/surface';
+import { type DefaultMode, type ProjectPolicySpec, configReaderAt, extractProjectPolicies, projectPoliciesToManifestEntries, projectPolicySettingsToManifest, type ConnectorPolicyAction, type ConnectorPolicySpec, extractConnectors, extractAgents, grantsByAgent, loadManifestForEdit } from '../projects/surface';
 import { type RulesMatrix, rulesMatrix } from './agent-rules-matrix';
 import { normalizeConditions } from './policy';
 import { canonicalConnectorAlias } from '../shared/connector-alias';
@@ -12,14 +12,27 @@ const CONNECTOR_POLICY_ACTIONS: readonly ConnectorPolicyAction[] = [
 ];
 
 /**
- * How every reader of the rules reads kortix.yaml: a read that failed throws
- * (a config volume outage: `ConfigVolumeUnavailableError`, the 503 the global
- * handler answers), never the blank manifest. An empty rule list and
- * `allow_all` from a failed read would read as "no rule", and an editor that
- * saved it would remove every rule. No kortix.yaml still reads as the blank
- * manifest: no rule.
+ * The kortix.yaml every reader of the rules reads, by the store that serves
+ * it (`configReaderAt`):
+ * - its config volume: a read that failed throws, never the blank manifest
+ *   (an outage: `ConfigVolumeUnavailableError`, the 503 the global handler
+ *   answers). An empty rule list and `allow_all` from a failed read would
+ *   read as "no rule", and an editor that saved it would remove every rule.
+ *   No kortix.yaml still reads as the blank manifest: no rule.
+ * - git (the flag `config_volume` off, or on with no config volume head):
+ *   the read from before the config volume, unchanged. A git read that
+ *   answers no file (a repository git cannot read, an empty one) is the blank
+ *   manifest. A read that throws, the git credential included, is null, and
+ *   each reader answers what it answered then.
  */
-export const RULE_READ = { rethrowReadErrors: true } as const;
+export async function readRulesManifest(
+  row: Parameters<typeof loadManifestForEdit>[0],
+): Promise<Awaited<ReturnType<typeof loadManifestForEdit>> | null> {
+  // `lazy`: picking the store reads no git; the git credential resolves inside the read.
+  const reader = await configReaderAt(row, row.defaultBranch, { gitAuth: 'lazy' });
+  if (reader.store === 'volume') return loadManifestForEdit(row, reader, { rethrowReadErrors: true });
+  return loadManifestForEdit(row, reader).catch(() => null);
+}
 
 /** One manifest rule → the API shape, conditions kept. */
 function ruleFromManifest(p: Record<string, unknown>): ConnectorPolicySpec {
@@ -65,7 +78,8 @@ export async function getConnectorPoliciesFromManifest(
 ): Promise<{ policies: ConnectorPolicySpec[]; policySetFound?: boolean } | null> {
   const row = await loadRow(projectId);
   if (!row) return null;
-  const manifest = await loadManifestForEdit(row, undefined, RULE_READ);
+  const manifest = await readRulesManifest(row);
+  if (!manifest) return { policies: [], ...(policySet ? { policySetFound: false } : {}) };
   const entry = connectorEntries(manifest).find((c) => c?.slug === slug);
   if (!entry) return null;
   if (!policySet) return { policies: rulesFromManifest(entry.policies) };
@@ -256,7 +270,8 @@ export async function listConnectorPolicySetsFromManifest(
 } | null> {
   const row = await loadRow(projectId);
   if (!row) return null;
-  const manifest = await loadManifestForEdit(row, undefined, RULE_READ);
+  const manifest = await readRulesManifest(row);
+  if (!manifest) return null;
   const entry = connectorEntries(manifest).find((c) => c?.slug === slug);
   if (!entry) return null;
   const sets = Object.entries(policySetsOf(entry) ?? {}).map(([name, set]) => ({
@@ -415,7 +430,9 @@ export async function getProjectPoliciesFromManifest(
 ): Promise<ProjectPoliciesView | null> {
   const row = await loadRow(projectId);
   if (!row) return null;
-  const manifest = await loadManifestForEdit(row, undefined, RULE_READ);
+  const manifest = await readRulesManifest(row);
+  if (!manifest)
+    return { policies: [], defaultMode: 'allow_all', errors: [], connectorRules: [] };
   const parsed = extractProjectPolicies(manifest);
   const connectorSpecs = extractConnectors(manifest).specs;
   return {
@@ -488,13 +505,15 @@ export async function setProjectPoliciesInManifest(
 
 /**
  * Every declared agent × every connector profile, from kortix.yaml (the source
- * of truth): granted, and the rule set each runs under. Null: no project. A
- * manifest that cannot be read throws ({@link RULE_READ}).
+ * of truth): granted, and the rule set each runs under. Null: no project, or
+ * a git read that threw. A config volume read that failed throws
+ * ({@link readRulesManifest}).
  */
 export async function rulesMatrixFromManifest(projectId: string): Promise<RulesMatrix | null> {
   const row = await loadRow(projectId);
   if (!row) return null;
-  const manifest = await loadManifestForEdit(row, undefined, RULE_READ);
+  const manifest = await readRulesManifest(row);
+  if (!manifest) return null;
   const connectors = connectorEntries(manifest)
     .filter((entry) => typeof entry?.slug === 'string')
     .map((entry) => ({

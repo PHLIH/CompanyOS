@@ -10,14 +10,15 @@
  *   that saved what such an answer showed would remove every rule.
  * - A `kortix.yaml` that does not parse answers `409 manifest_invalid`, never
  *   "no rule".
- * - The same holds on git: a git read that failed is not "no file".
+ * - A workspace git serves reads as before the config volume:
+ *   integration-config-volume-rules-flag-off.test.ts.
  * - A workspace with no `kortix.yaml` has no rule, as before.
  * - The background reader (`provisionAgentVaults`, the agent vaults of Kortix
  *   Vault) refuses on a failed read: no vault, and one warn line with the
  *   project id and the reason.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Workspace } from './helpers/config-volume-readers';
 
@@ -109,15 +110,6 @@ describe('a kortix.yaml that does not parse is not "no rule"', () => {
       expect({ status: got.status, code: got.body.code, defaultMode: got.body.defaultMode }).toEqual({ status: 409, code: 'manifest_invalid', defaultMode: undefined });
     });
   }
-});
-
-describe('a git read that failed is not "no file"', () => {
-  test('GET /policies over a repository git cannot read: an error, never no rule', async () => {
-    const w = await fx.workspace('off', { ownRepo: true });
-    rmSync(w.bare, { recursive: true, force: true });
-    const got = await read(w, `/v1/connectors/projects/${w.projectId}/policies`);
-    expect({ status: got.status, defaultMode: got.body.defaultMode }).toEqual({ status: 500, defaultMode: undefined });
-  });
 });
 
 describe('the background reader refuses on a failed read', () => {

@@ -255,8 +255,9 @@ export async function provisionAgentVaults(projectId: string, accountId: string)
   if (!connector) return;
   await retireSharedVault(connector.connectorId);
   // The agents kortix.yaml declares; each gets its identity now if it never ran yet.
-  // A read that failed is not "no agent": it provisions nothing and says so. An
-  // agent's first call still gets its vault (`ensureCallerVault`).
+  // A config volume read that failed is not "no agent": it provisions nothing and
+  // says so. A workspace git serves reads as before the config volume
+  // (`readRulesManifest`). An agent's first call still gets its vault (`ensureCallerVault`).
   let matrix: Awaited<ReturnType<typeof rulesMatrixFromManifest>>;
   try {
     matrix = await rulesMatrixFromManifest(projectId);
