@@ -1,6 +1,6 @@
 import { logger as appLogger, isLoggingTransportError } from './lib/logger';
 import { config } from './config';
-import { setConfigGitReadsProcessRole } from './lib/config-git-reads';
+import { flushConfigGitReads, setConfigGitReadsProcessRole } from './lib/config-git-reads';
 import { captureException, flushSentry } from './lib/sentry';
 import { initModelPricing, stopModelPricing } from './router/config/model-pricing';
 import { runtimeModelCatalog } from './llm-gateway/models/runtime-catalog';
@@ -423,6 +423,8 @@ async function runShutdown(signal: string): Promise<void> {
   await import('./shared/pg-broadcast')
     .then((m) => m.stopConfigBaseMoveBroadcast())
     .catch(() => {});
+  // The open window of the git read count: a deploy must not drop up to 60 s of it.
+  flushConfigGitReads();
   // Flush observability data last, after the drain: audit rows are buffered off
   // the request path, and requests that finished during the drain wrote some.
   await within(

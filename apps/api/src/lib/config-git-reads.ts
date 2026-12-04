@@ -8,8 +8,11 @@
  * What the line counts: every git process the API starts on the project's
  * store directory (`repoCachePath(project)`), whoever asked for it (a config
  * read, a session start, a connector call, a trigger sweep, the file browser,
- * a snapshot, a config write), plus each `git ls-remote` of the project's
- * upstream. `by_op` says which kind. So a project that nobody uses and that
+ * a snapshot, a config write), plus the `ls-remote` calls in `branches.ts`
+ * (`listBranches`, `resolveRemoteBranchTip`), plus each read the git proxy
+ * (`/v1/git/<project>`) forwards to the git host for a box: `info-refs` and
+ * `upload-pack`. A push forwarded by the proxy is not counted, nor is a
+ * request the proxy refuses before it forwards. `by_op` says which kind. So a project that nobody uses and that
  * is served from its config volume shows no line. A project with other
  * traffic shows the other traffic too: read `by_op`, and join a time range
  * with the request log for that `project_id`.
@@ -28,8 +31,6 @@
  *   (`projects/git/read-cache.ts`) and a mirror that is inside its refresh
  *   interval answer without git. "No line" is not "0 reads" when there was no
  *   traffic either;
- * - the git proxy (`/v1/git`): it forwards HTTP to the host and starts no
- *   process, so a box's clone or fetch is invisible;
  * - work in a scratch, quarantine or checkout folder (a release tree build, a
  *   push check, a snapshot checkout): that folder is not a project store.
  *   Its read of the store through `file://` or alternates is not counted; the
@@ -37,11 +38,13 @@
  * - git work that belongs to no project store: scaffold, seed and eval-task
  *   repositories, and the provisioning and migration copies (they pass the
  *   trace and are not attributed);
- * - a process that exits before its window closes (up to 60 s of counts).
+ * - a process killed before `shutdown()` flushes (a graceful exit writes the
+ *   open window).
  *
- * `op` is the git subcommand (`/^[a-z][a-z-]*$/`; anything else counts as
- * `other`), so a line never carries a path, a ref or a URL: it carries the
- * project id only. Writes and housekeeping ({@link NOT_READS}) are not
+ * `op` comes from a fixed set ({@link KNOWN_OPS}: the git subcommands the API
+ * runs, and the two proxy ops); anything else counts as `other`, so a line
+ * never carries a path, a ref, a branch name or a URL: it carries the project
+ * id only. Writes and housekeeping ({@link NOT_READS}) are not
  * counted. `merge-tree` is counted: it answers a question (does this merge
  * conflict, and what is the result), and the objects it writes are a side
  * effect of that read.
@@ -90,8 +93,19 @@ const NOT_READS = new Set([
   'write-tree',
 ]);
 
-/** A git subcommand name. Anything else (an option value, a path) counts as `other`. */
-const OP_NAME = /^[a-z][a-z-]*$/;
+/**
+ * The ops a line may name: every git subcommand the API runs, and the proxy's
+ * `info-refs` and `upload-pack`. An op outside it (an option value that slipped
+ * past `git-trace.ts`, a branch name) counts as `other`.
+ */
+const KNOWN_OPS = new Set([
+  'add', 'archive', 'branch', 'cat-file', 'check-attr', 'checkout', 'clone', 'commit', 'commit-tree', 'config',
+  'count-objects', 'describe', 'diff', 'diff-tree', 'fast-import', 'fetch', 'for-each-ref', 'gc', 'grep',
+  'hash-object', 'index-pack', 'info-refs', 'init', 'log', 'ls-files', 'ls-remote', 'ls-tree', 'merge', 'merge-base',
+  'merge-tree', 'mktag', 'mktree', 'mv', 'name-rev', 'pack-objects', 'pack-refs', 'prune', 'push', 'read-tree',
+  'remote', 'repack', 'reset', 'rev-list', 'rev-parse', 'rm', 'show', 'show-ref', 'status', 'symbolic-ref', 'tag',
+  'unpack-objects', 'update-index', 'update-ref', 'upload-pack', 'write-tree',
+]);
 
 export type ProcessRole = 'web' | 'worker' | 'all';
 // A worker process runs `src/worker.ts`; its `KORTIX_PROCESS_ROLE` stays `all`, so boot names it.
@@ -186,7 +200,7 @@ export function recordConfigGitRead(input: { op: string; cwd?: string; args?: re
         }
       }, CONFIG_GIT_READS_WINDOW_MS);
     }
-    const op = OP_NAME.test(input.op) ? input.op : 'other';
+    const op = KNOWN_OPS.has(input.op) ? input.op : 'other';
     const byOp = reads.get(projectId) ?? new Map<string, number>();
     byOp.set(op, (byOp.get(op) ?? 0) + 1);
     reads.set(projectId, byOp);

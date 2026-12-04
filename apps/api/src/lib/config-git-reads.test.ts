@@ -4,7 +4,7 @@
  * nobody reads after. The clock and the timer are faked.
  */
 import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
-import { CONFIG_GIT_READS_WINDOW_MS, recordConfigGitRead, registerGitStore, resetConfigGitReads, setConfigGitReadsProcessRole, setConfigGitReadsScheduler } from './config-git-reads';
+import { CONFIG_GIT_READS_WINDOW_MS, flushConfigGitReads, recordConfigGitRead, registerGitStore, resetConfigGitReads, setConfigGitReadsProcessRole, setConfigGitReadsScheduler } from './config-git-reads';
 import { traceGitCall } from './git-trace';
 import { logger } from './logger';
 
@@ -53,6 +53,15 @@ describe('op', () => {
     closeWindow();
 
     expect(lines()[0]!.by_op).toEqual({ other: 2 });
+  });
+
+  test('a branch name that slips past the option list is other, never an op', () => {
+    recordConfigGitRead({ op: 'main', projectId: PROJECT });
+    recordConfigGitRead({ op: 'release-x', projectId: PROJECT });
+    recordConfigGitRead({ op: 'ls-tree', projectId: PROJECT });
+    closeWindow();
+
+    expect(lines()[0]!.by_op).toEqual({ other: 2, 'ls-tree': 1 });
   });
 });
 
@@ -121,5 +130,28 @@ describe('the window timer', () => {
 
     expect(scheduled[0]!.cancelled).toBe(true);
     expect(lines()).toHaveLength(1);
+  });
+});
+
+describe('shutdown', () => {
+  test('the shutdown flush writes the open window once, and the timer that follows does not write it again', () => {
+    const scheduled: Array<{ run: () => void; cancelled: boolean }> = [];
+    setConfigGitReadsScheduler((run) => {
+      const entry = { run, cancelled: false };
+      scheduled.push(entry);
+      return () => {
+        entry.cancelled = true;
+      };
+    });
+    recordConfigGitRead({ op: 'fetch', projectId: PROJECT });
+    expect(lines()).toEqual([]);
+
+    flushConfigGitReads();
+    expect(lines()).toEqual([{ project_id: PROJECT, reads: 1, by_op: { fetch: 1 }, window_s: 1, process_role: 'all' }]);
+
+    info.mockClear();
+    scheduled[0]!.run();
+    flushConfigGitReads();
+    expect(lines()).toEqual([]);
   });
 });
