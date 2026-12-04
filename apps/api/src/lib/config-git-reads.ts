@@ -159,24 +159,33 @@ function storeOwner(cwd: string | undefined, args: readonly string[] | undefined
 }
 
 /**
- * Write the open window's lines and start a new window. Called by the timer
- * and by the first read after the window is over.
+ * Write the open window's lines and start a new window. Called by the timer,
+ * by the first read after the window is over, and by `shutdown()`. Never
+ * throws: a window whose lines cannot be written is dropped, and the next
+ * window starts empty.
  */
 export function flushConfigGitReads(now = Date.now()): void {
-  cancelTimer?.();
-  cancelTimer = undefined;
-  const closed = [...reads];
-  reads.clear();
-  const windowSeconds = Math.max(1, Math.round((now - (windowStartedAt ?? now)) / 1000));
-  windowStartedAt = undefined;
-  // The logger adds the fields of the request that happens to flush: this line belongs to none.
-  runOutsideRequestContext(() => {
-    for (const [projectId, byOp] of closed) {
-      let total = 0;
-      for (const count of byOp.values()) total += count;
-      logger.info('config git reads', { project_id: projectId, reads: total, by_op: Object.fromEntries(byOp), window_s: windowSeconds, process_role: processRole ?? config.KORTIX_PROCESS_ROLE });
-    }
-  });
+  try {
+    cancelTimer?.();
+    cancelTimer = undefined;
+    const closed = [...reads];
+    reads.clear();
+    const windowSeconds = Math.max(1, Math.round((now - (windowStartedAt ?? now)) / 1000));
+    windowStartedAt = undefined;
+    // The logger adds the fields of the request that happens to flush: this line belongs to none.
+    runOutsideRequestContext(() => {
+      for (const [projectId, byOp] of closed) {
+        let total = 0;
+        for (const count of byOp.values()) total += count;
+        logger.info('config git reads', { project_id: projectId, reads: total, by_op: Object.fromEntries(byOp), window_s: windowSeconds, process_role: processRole ?? config.KORTIX_PROCESS_ROLE });
+      }
+    });
+  } catch {
+    // A log that cannot be written changes nothing for the caller; this window's counts are lost.
+    cancelTimer = undefined;
+    reads.clear();
+    windowStartedAt = undefined;
+  }
 }
 
 /**
@@ -192,13 +201,7 @@ export function recordConfigGitRead(input: { op: string; cwd?: string; args?: re
     if (windowStartedAt !== undefined && now - windowStartedAt >= CONFIG_GIT_READS_WINDOW_MS) flushConfigGitReads(now);
     if (windowStartedAt === undefined) {
       windowStartedAt = now;
-      cancelTimer = schedule(() => {
-        try {
-          flushConfigGitReads();
-        } catch {
-          // A log that cannot be written changes nothing.
-        }
-      }, CONFIG_GIT_READS_WINDOW_MS);
+      cancelTimer = schedule(() => flushConfigGitReads(), CONFIG_GIT_READS_WINDOW_MS);
     }
     const op = KNOWN_OPS.has(input.op) ? input.op : 'other';
     const byOp = reads.get(projectId) ?? new Map<string, number>();

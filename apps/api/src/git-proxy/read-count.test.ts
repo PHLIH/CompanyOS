@@ -45,6 +45,15 @@ mock.module('../projects', () => ({
     : verdict,
   resolveProjectUpstream: async () => ({ url: upstreamUrl, headers: {} }),
 }));
+// A successful push starts background work (loadGitProject, refreshMirror, a clone with retries) that would
+// count for this project inside a later test's window and write to the shared git cache. Nothing starts.
+const realProjectGit = await import('../projects/lib/git');
+mock.module('../projects/lib/git', () => ({
+  ...realProjectGit,
+  loadGitProject: async () => {
+    throw new Error('stopped by the test: no background work after a push');
+  },
+}));
 const realSurface = await import('../projects/surface');
 mock.module('../projects/surface', () => ({ ...realSurface, markForeignSessionBranchPush: async () => 0 }));
 
@@ -53,6 +62,7 @@ const { CONFIG_GIT_READS_WINDOW_MS, recordConfigGitRead, resetConfigGitReads } =
 const { logger } = await import('../lib/logger');
 
 const info = spyOn(logger, 'info').mockImplementation(() => {});
+spyOn(console, 'warn').mockImplementation(() => {});
 const pkt = (s: string) => (Buffer.byteLength(s, 'utf8') + 4).toString(16).padStart(4, '0') + s;
 const REMOTE_SHA = 'c'.repeat(39) + '7';
 
@@ -103,7 +113,7 @@ afterAll(() => {
 
 /** Async: a synchronous git process and the proxy it talks to would deadlock on one event loop. */
 async function git(args: string[]): Promise<{ code: number; output: string }> {
-  const proc = Bun.spawn(['git', ...args], { cwd: workdir, stdout: 'pipe', stderr: 'pipe', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'echo' } });
+  const proc = Bun.spawn(['git', ...args], { cwd: workdir, stdout: 'pipe', stderr: 'pipe', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'echo', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
   const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
   return { code, output: `${stdout}${stderr}` };
 }

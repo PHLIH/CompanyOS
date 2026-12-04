@@ -155,3 +155,21 @@ describe('shutdown', () => {
     expect(lines()).toEqual([]);
   });
 });
+
+describe('a log that cannot be written', () => {
+  test('flushConfigGitReads returns, drops that window, and the next window starts empty', () => {
+    recordConfigGitRead({ op: 'fetch', projectId: PROJECT });
+    recordConfigGitRead({ op: 'fetch', projectId: PROJECT });
+    info.mockImplementationOnce(() => {
+      throw new Error('log transport down');
+    });
+
+    expect(() => flushConfigGitReads()).not.toThrow();
+    info.mockClear();
+
+    // The next window holds only what was read after the failed flush.
+    recordConfigGitRead({ op: 'ls-tree', projectId: PROJECT });
+    closeWindow();
+    expect(lines()).toEqual([{ project_id: PROJECT, reads: 1, by_op: { 'ls-tree': 1 }, window_s: 61, process_role: 'all' }]);
+  });
+});
