@@ -19,7 +19,7 @@ test('own Git source rejects ambiguous, credential-bearing, cross-host and malfo
 
 test('provider Git credentials use the provider username', () => {
   for (const [provider, username] of [['github', 'x-access-token'], ['gitlab', 'oauth2'], ['bitbucket', 'x-token-auth']] as const) {
-    const auth = ownGitUpstream(provider, 'https://example.test/repo', 'synthetic-token').headers.Authorization;
+    const auth = ownGitUpstream(provider, `https://${provider === 'bitbucket' ? 'bitbucket.org' : provider + '.com'}/example/repo.git`, 'synthetic-token').headers.Authorization;
     expect(Buffer.from(auth.slice(6), 'base64').toString()).toBe(`${username}:synthetic-token`);
   }
 });
@@ -48,4 +48,26 @@ test('nonempty repository without manifest is refused, not seeded', async () => 
   await seedOwnRepository(upstream, 'main', [{ path: 'README.md', content: 'existing content' }]);
   await expect(inspectOwnRepository(upstream, 'main')).rejects.toThrow();
   expect(execFileSync('git', ['--git-dir', repo, 'show', 'main:README.md']).toString()).toBe('existing content');
+});
+
+test('Git operations ignore inherited URL rewrites and protocol configuration', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'own-provision-test-'));
+  dirs.push(dir);
+  const repo = join(dir, 'repo.git');
+  execFileSync('git', ['init', '--bare', repo]);
+  const old = { count: Bun.env.GIT_CONFIG_COUNT, key: Bun.env.GIT_CONFIG_KEY_0, value: Bun.env.GIT_CONFIG_VALUE_0 };
+  try {
+    Bun.env.GIT_CONFIG_COUNT = '1';
+    Bun.env.GIT_CONFIG_KEY_0 = 'url.ext::false.insteadOf';
+    Bun.env.GIT_CONFIG_VALUE_0 = 'file://';
+    expect(await inspectOwnRepository({ url: `file://${repo}`, headers: { Authorization: 'Basic synthetic' } }, 'main')).toBe(false);
+  } finally {
+    for (const [key, value] of [['GIT_CONFIG_COUNT', old.count], ['GIT_CONFIG_KEY_0', old.key], ['GIT_CONFIG_VALUE_0', old.value]] as const) {
+      if (value === undefined) delete Bun.env[key]; else Bun.env[key] = value;
+    }
+  }
+});
+
+test('provider upstream rejects SSRF targets and embedded credentials', () => {
+  for (const url of ['http://github.com/example/repo', 'https://127.0.0.1/example/repo', 'https://gitlab.com/example/repo', 'https://secret@github.com/example/repo']) expect(() => ownGitUpstream('github', url, 'synthetic')).toThrow();
 });
