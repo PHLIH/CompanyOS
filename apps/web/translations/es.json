@@ -29137,7 +29137,7 @@
   "gitHosting": {
     "providerLabel": "Proveedor de Git",
     "setupUnavailable": "{provider} no está configurado en esta instancia de Kortix. Un administrador de la plataforma añade primero su app OAuth.",
-    "connectAfterCreate": "Conecta {provider} después de crear este workspace. Luego mígralo en Ajustes del workspace › Git.",
+    "connectAfterCreate": "Crea primero este workspace con Kortix gestionado. Luego conecta {provider} y mígralo en Ajustes del workspace › Git.",
     "connect": "Conectar {provider}",
     "connecting": "Esperando a {provider}…",
     "connectError": "No se pudo abrir el inicio de sesión de {provider}. Permite las ventanas emergentes e inténtalo de nuevo.",

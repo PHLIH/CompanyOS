@@ -29137,7 +29137,7 @@
   "gitHosting": {
     "providerLabel": "Git 提供商",
     "setupUnavailable": "此 Kortix 实例尚未设置 {provider}。需要平台管理员先添加其 OAuth 应用。",
-    "connectAfterCreate": "创建此工作区后再连接 {provider}，然后在工作区设置 › Git 中迁移。",
+    "connectAfterCreate": "请先选择由 Kortix 管理来创建此工作区。之后连接 {provider}，并在工作区设置 › Git 中迁移。",
     "connect": "连接 {provider}",
     "connecting": "正在等待 {provider}…",
     "connectError": "无法打开 {provider} 登录。请允许弹出窗口后重试。",
