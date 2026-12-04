@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { accounts, projectGitConnections } from '@kortix/db';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../shared/db';
 import { deleteProjectRows, insertProjectRow, projectsView, updateProjectRows } from '../../workspaces/rows';
 import { deleteManagedProjectRepo } from './project-deletion';
@@ -27,19 +27,19 @@ afterEach(cleanup);
 async function deleteTarget() {
   const [project] = await db.select().from(projectsView).where(eq(projectsView.projectId, ids[0]));
   if (!project) throw new Error('Missing seeded project');
-  const deleteRepo = mock(async () => {});
+  const deleteRepo = mock(async (_ref: unknown) => {});
   const deleted = await deleteManagedProjectRepo(project, { getConnection: async () => null, getBackend: () => ({ deleteRepo }), managedOwner: () => 'managed-owner' });
   return { deleted, deleteRepo };
 }
 
 test('real reference SQL preserves HTTPS, case-insensitive, SSH and retained metadata references', async () => {
   for (const url of [source, 'https://GITHUB.COM/MANAGED-OWNER/RETAINED', 'git@github.com:managed-owner/retained.git', `${source}/`]) {
-    await updateProjectRows(eq(projectsView.projectId, ids[1]), { repoUrl: url, metadata: {} });
+    await updateProjectRows(eq(projectsView.projectId, ids[1]), { repoUrl: url, metadata: sql`'{}'::jsonb` });
     const result = await deleteTarget();
     expect(result.deleted).toBe(false);
     expect(result.deleteRepo).not.toHaveBeenCalled();
   }
-  await updateProjectRows(eq(projectsView.projectId, ids[1]), { repoUrl: destination, metadata: { git_migration: { source_repo_url: 'git@github.com:MANAGED-OWNER/retained.git' } } });
+  await updateProjectRows(eq(projectsView.projectId, ids[1]), { repoUrl: destination, metadata: sql`${JSON.stringify({ git_migration: { source_repo_url: 'git@github.com:MANAGED-OWNER/retained.git' } })}::jsonb` });
   expect((await deleteTarget()).deleted).toBe(false);
 });
 
