@@ -8,7 +8,13 @@ test('migration excludes proxy pushes, session creation and CR writes across con
   const first = postgres(url, { max: 1 });
   const second = postgres(url, { max: 1 });
   const id = '00000000-0000-4000-a000-000000005409';
+  const stopped = 'migration-stopped-session';
   try {
+    // A stopped session row of the migrating project, without its parent rows.
+    await first.begin(async tx => {
+      await tx`set local session_replication_role = replica`;
+      await tx`insert into kortix.project_sessions (session_id, account_id, project_id, branch_name, status) values (${stopped}, ${id}, ${id}, 'stopped', 'stopped')`;
+    });
     await first.begin(async tx => {
       await tx`select pg_advisory_xact_lock(hashtextextended(${id}, 5409))`;
       const [writer] = await second`select pg_try_advisory_xact_lock_shared(hashtextextended(${id}, 5409)) as locked`;
@@ -18,6 +24,11 @@ test('migration excludes proxy pushes, session creation and CR writes across con
       const refusal = (query: PromiseLike<unknown>) => Promise.resolve(query).then(() => 'accepted', (error: Error) => error.message);
       expect(await refusal(second`insert into kortix.project_sessions (session_id, project_id) values ('migration-race', ${id})`)).toContain('migration in progress');
       expect(await refusal(second`insert into kortix.change_requests (project_id) values (${id})`)).toContain('migration in progress');
+      // Only a write that starts a writer waits for the migration: a stopped
+      // session's other updates pass, its activation is refused.
+      expect(await refusal(second`update kortix.project_sessions set metadata = '{"swept":true}' where session_id = ${stopped}`)).toBe('accepted');
+      expect(await refusal(second`update kortix.project_sessions set status = 'stopped' where session_id = ${stopped}`)).toBe('accepted');
+      expect(await refusal(second`update kortix.project_sessions set status = 'running' where session_id = ${stopped}`)).toContain('migration in progress');
       throw new Error('rollback');
     }).catch(error => { if (error.message !== 'rollback') throw error; });
     await second.begin(async tx => {
@@ -28,5 +39,8 @@ test('migration excludes proxy pushes, session creation and CR writes across con
     });
     const [released] = await first`select pg_try_advisory_xact_lock(hashtextextended(${id}, 5409)) as locked`;
     expect(released?.locked).toBe(true);
-  } finally { await first.end(); await second.end(); }
+  } finally {
+    await first`delete from kortix.project_sessions where session_id = ${stopped}`;
+    await first.end(); await second.end();
+  }
 });

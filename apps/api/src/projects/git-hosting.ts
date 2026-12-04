@@ -81,11 +81,13 @@ export async function gitHostingRepositories(provider: GitHostingProvider, token
   if (create && !/^[a-zA-Z0-9._-]{1,100}$/.test(create.name)) throw new HTTPException(400, { message: 'Invalid repository name' });
   if (namespace && !/^[a-zA-Z0-9._-]{1,100}$/.test(namespace)) throw new HTTPException(400, { message: 'Invalid namespace' });
   if (provider === 'bitbucket' && !namespace && create) throw new HTTPException(400, { message: 'Bitbucket requires a workspace namespace' });
+  // GitLab's POST /projects takes the group's numeric ID, not its path.
+  if (provider === 'gitlab' && namespace && !/^\d+$/.test(namespace)) throw new HTTPException(400, { message: 'Use the numeric GitLab group ID' });
   const path = provider === 'github' ? create && namespace ? `/orgs/${encodeURIComponent(namespace)}/repos` : '/user/repos' : provider === 'gitlab' ? '/projects' : create ? `/repositories/${encodeURIComponent(namespace ?? '')}/${encodeURIComponent(create.name)}` : '/user/workspaces?pagelen=100';
   const url = new URL(`${apis[provider]}${path}`);
   if (!create && provider === 'gitlab') { url.searchParams.set('membership', 'true'); url.searchParams.set('per_page', '100'); }
   if (!create && provider === 'github') url.searchParams.set('per_page', '100');
-  const payload = create ? provider === 'gitlab' ? { name: create.name, visibility: 'private', ...(namespace ? { namespace_id: namespace } : {}) } : provider === 'bitbucket' ? { scm: 'git', is_private: true } : { name: create.name, private: true, auto_init: false } : undefined;
+  const payload = create ? provider === 'gitlab' ? { name: create.name, visibility: 'private', ...(namespace ? { namespace_id: Number(namespace) } : {}) } : provider === 'bitbucket' ? { scm: 'git', is_private: true } : { name: create.name, private: true, auto_init: false } : undefined;
   if (!create) {
     const fetchPage = (pageUrl: string) => safeEgressFetch(pageUrl, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal: AbortSignal.timeout(15000), redirect: 'error' });
     let rows = await collectGitHostingPages(url.href, fetchPage);

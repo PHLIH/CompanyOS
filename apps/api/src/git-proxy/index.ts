@@ -52,7 +52,6 @@ import {
   normalizeProjectId,
   scopeForService,
 } from './parse';
-import { withStagedPush, withPushDeadline, PushUploadError } from './staged-push';
 import { fetchUpstreamBuffered } from './upstream';
 import { withProjectGitWrite, GitMigrationBusyError } from '../projects/surface';
 import { db } from '../shared/db';
@@ -219,40 +218,21 @@ async function forwardAuthorized(
 ): Promise<Response> {
   const projectId = auth.project.projectId;
   if (suffix === '/git-receive-pack') {
+    // A Git migration holds the exclusive lock while it copies: refuse instead
+    // of racing it, and refuse a push authorized before a migration committed.
+    // The lock covers only this check, so a push never pins a DB connection.
     try {
-      return await withStagedPush(body, staged => withProjectGitWrite(projectId, async () => {
-        // Authorization may have completed before a migration committed.
+      const stale = await withProjectGitWrite(projectId, async () => {
         const [current] = await db.select().from(projectsView).where(eq(projectsView.projectId, projectId));
-        if (!current || current.repoUrl !== auth.project.repoUrl ||
-            current.metadata?.repository_generation !== auth.project.metadata?.repository_generation) {
-          return c.text('Project repository changed; retry push', 409);
-        }
-        return withPushDeadline(async signal => {
-          const response = await forwardToUpstream(c, auth, scope, suffix, staged, pushedRefs, sideband, signal);
-          // Finish receive-pack before releasing the mutation lock.
-          return new Response(await response.arrayBuffer(), response);
-        });
-      }));
+        return !current || current.repoUrl !== auth.project.repoUrl ||
+          current.metadata?.repository_generation !== auth.project.metadata?.repository_generation;
+      });
+      if (stale) return c.text('Project repository changed; retry push', 409);
     } catch (error) {
-      if (error instanceof PushUploadError) return new Response(error.message, { status: error.status });
       if (error instanceof GitMigrationBusyError) return c.text(error.message, 409);
       throw error;
     }
   }
-  return forwardToUpstream(c, auth, scope, suffix, body, pushedRefs, sideband);
-}
-
-async function forwardToUpstream(
-  c: Context<AppEnv>,
-  auth: Extract<GitProxyAuth, { ok: true }>,
-  scope: GitScope,
-  suffix: string,
-  body: ReadableStream<Uint8Array> | null,
-  pushedRefs: readonly RefUpdate[],
-  sideband: boolean,
-  signal?: AbortSignal,
-): Promise<Response> {
-  const projectId = auth.project.projectId;
   let upstream: UpstreamGit | null;
   try {
     upstream = await resolveProjectUpstreamMemo(auth.project, scope);
@@ -313,7 +293,6 @@ async function forwardToUpstream(
       });
     } else {
       res = await fetch(target, {
-        signal,
         method,
         headers,
         body,

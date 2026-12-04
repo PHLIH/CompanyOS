@@ -25,7 +25,7 @@ export function registerGitMigrationRoutes(): void {
     method: 'post', path: '/{workspaceId}/git/migrate', tags: ['git'],
     summary: 'Copy managed Git history to an external repository and switch the project', ...auth,
     request: { params: z.object({ workspaceId: z.string().uuid() }), body: { content: { 'application/json': { schema: Body } } } },
-    responses: { 200: json(z.object({ project: ProjectSchema, git_connection: z.any() }), 'Migrated repository'), ...errors(400, 403, 404, 409) },
+    responses: { 200: json(z.object({ project: ProjectSchema, git_connection: z.record(z.string(), z.unknown()).nullable() }), 'Migrated repository'), ...errors(400, 403, 404, 409) },
   }), async c => {
     const scope = await gitAdminScope(c);
     await assertProjectCapability(c, scope.userId, scope.accountId, scope.projectId, PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE);
