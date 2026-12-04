@@ -1,3 +1,4 @@
+import { GitHostingCreateBody, createGitHubHostingRepository } from '../git-hosting-github-create';
 import { createRoute, z } from '@hono/zod-openapi';
 import { HTTPException } from 'hono/http-exception';
 import { auth, errors, json } from '../../openapi';
@@ -45,8 +46,13 @@ export function registerGitHostingRoutes(): void {
     return c.json({ repositories: result.repositories ?? [] });
   });
   projectsApp.openapi(createRoute({ method: 'post', path: '/{workspaceId}/git/providers/{provider}/repositories', tags: ['git'], ...auth,
-    request: { params: Params, body: { content: { 'application/json': { schema: z.object({ connection_id: z.string().uuid(), name: z.string().min(1).max(100), namespace: z.string().optional() }) } } } }, responses: { 200: json(z.object({ repository: Repository }), 'Created repository'), ...errors(400,403,404,409,502) } }), async c => {
+    request: { params: Params, body: { content: { 'application/json': { schema: GitHostingCreateBody } } } }, responses: { 200: json(z.object({ repository: Repository }), 'Created repository'), ...errors(400,403,404,409,502) } }), async c => {
     const scope = await gate(c); const provider = c.req.valid('param').provider; const body = c.req.valid('json');
+    if (body.installation_id && body.github_user_token) {
+      if (provider !== 'github') throw new HTTPException(400, { message: 'GitHub App credentials require the GitHub provider' });
+      return c.json(await createGitHubHostingRepository({ installation_id: body.installation_id, github_user_token: body.github_user_token, name: body.name, namespace: body.namespace }));
+    }
+    if (!body.connection_id) throw new HTTPException(400, { message: 'connection_id required' });
     const token = await resolveGitHostingCredential({ ...scope, provider, connectionId: body.connection_id });
     const result = await gitHostingRepositories(provider, token, { create: body });
     if (!result.repository) throw new HTTPException(502, { message: 'Repository creation failed' });
