@@ -19,6 +19,11 @@ import './subagent-notice';
 export {
   ConfigPathInvalidError,
   ConfigVersionInvalidError,
+  // A config volume read a retry can outlast: every route answers it 503 (http-errors.ts).
+  ConfigVolumeUnavailableError,
+  configVolumeUnavailableBody,
+  rethrowConfigVolumeUnavailable,
+  configReaderAt,
   configSourceFor,
   configWriterFor,
   type ConfigGitRefresh,
@@ -26,6 +31,7 @@ export {
   type ConfigManifestFile,
   type ConfigManifestLegacy,
   type ConfigManifestReadOptions,
+  type ConfigRefReader,
   type ConfigSource,
   type ConfigStoreProject,
   type ConfigWrite,
