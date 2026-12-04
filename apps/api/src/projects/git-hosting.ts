@@ -40,6 +40,10 @@ export async function resolveGitHostingCredential(input: { projectId: string; ac
   if (!token) throw new HTTPException(409, { message: 'Reconnect the Git hosting account' });
   return token;
 }
+/** The public OAuth callback. The browser-binding cookie is scoped to its path and protocol. */
+export function gitHostingCallbackUrl(requestUrl: string): string {
+  return nativeOAuth2ClientUrls(requestUrl, config.KORTIX_OAUTH_CALLBACK_ORIGIN || config.KORTIX_URL).callbackUrl;
+}
 export async function startGitHostingConnection(input: { projectId: string; accountId: string; provider: GitHostingProvider; userId: string; requestUrl: string; returnTo?: string; browserBinding?: string }) {
   if (input.provider === 'github') throw new HTTPException(409, { message: 'Use the existing GitHub App connection' });
   const client = kortixOAuthClients().get(input.provider);
@@ -58,7 +62,7 @@ export async function startGitHostingConnection(input: { projectId: string; acco
   const application = { ...client, issuer: host, authorization_url: `${host}${input.provider === 'bitbucket' ? '/site/oauth2/authorize' : '/oauth/authorize'}`, token_url: `${host}${input.provider === 'bitbucket' ? '/site/oauth2/access_token' : '/oauth/token'}`, token_endpoint_auth_method: input.provider === 'bitbucket' ? 'client_secret_basic' as const : 'client_secret_post' as const, scopes: input.provider === 'gitlab' ? ['api', 'read_repository', 'write_repository'] : [] };
 
   await saveOAuth2Application({ projectId: input.projectId, accountId: input.accountId, connectorId: connector.connectorId, connectionId }, application, input.userId);
-  const { callbackUrl } = nativeOAuth2ClientUrls(input.requestUrl, config.KORTIX_OAUTH_CALLBACK_ORIGIN || config.KORTIX_URL);
+  const callbackUrl = gitHostingCallbackUrl(input.requestUrl);
   const started = await createAuthorizationCodeSession({ connectionId, initiatedBy: input.userId, callbackUrl, successRedirectUri: returnTo, errorRedirectUri: returnTo, browserBinding: input.browserBinding });
   return { authorization_url: started.authorizationUrl, connection_id: connectionId };
 }

@@ -2,7 +2,8 @@
 -- Session and CR writes cannot race a repository history migration. Locks are
 -- transaction-scoped and release automatically on disconnect/rollback.
 -- Only a write that starts a writer takes the shared lock: a new row, a session
--- turning active, a change request (re)opening. Other updates (account-wide
+-- turning active from an inactive state, a change request (re)opening. The
+-- active set is ACTIVE_SESSION_STATUSES (apps/api/src/projects/lib/session-status.ts). Other updates (account-wide
 -- status sweeps, batch backfills) never wait on, or fail for, a migration.
 -- LOCKS: short SHARE ROW EXCLUSIVE while adding triggers; no row backfill.
 -- Rollback: DROP TRIGGER the four triggers below, then
@@ -27,7 +28,8 @@ FOR EACH ROW EXECUTE FUNCTION kortix.guard_git_migration_writer();
 CREATE TRIGGER guard_git_migration_session_activate
 BEFORE UPDATE OF status ON kortix.project_sessions
 FOR EACH ROW
-WHEN (NEW.status IS DISTINCT FROM OLD.status AND NEW.status::text IN ('queued', 'branching', 'provisioning', 'running'))
+WHEN (NEW.status::text IN ('queued', 'branching', 'provisioning', 'running')
+  AND OLD.status::text NOT IN ('queued', 'branching', 'provisioning', 'running'))
 EXECUTE FUNCTION kortix.guard_git_migration_writer();
 
 CREATE TRIGGER guard_git_migration_change_request_insert

@@ -218,20 +218,8 @@ async function forwardAuthorized(
 ): Promise<Response> {
   const projectId = auth.project.projectId;
   if (suffix === '/git-receive-pack') {
-    // A Git migration holds the exclusive lock while it copies: refuse instead
-    // of racing it, and refuse a push authorized before a migration committed.
-    // The lock covers only this check, so a push never pins a DB connection.
-    try {
-      const stale = await withProjectGitWrite(projectId, async () => {
-        const [current] = await db.select().from(projectsView).where(eq(projectsView.projectId, projectId));
-        return !current || current.repoUrl !== auth.project.repoUrl ||
-          current.metadata?.repository_generation !== auth.project.metadata?.repository_generation;
-      });
-      if (stale) return c.text('Project repository changed; retry push', 409);
-    } catch (error) {
-      if (error instanceof GitMigrationBusyError) return c.text(error.message, 409);
-      throw error;
-    }
+    const blocked = await pushBlockedByMigration(auth);
+    if (blocked) return c.text(blocked, 409);
   }
   let upstream: UpstreamGit | null;
   try {
@@ -312,6 +300,16 @@ async function forwardAuthorized(
   } catch (err) {
     console.warn(`[git-proxy] upstream fetch failed for ${projectId}:`, err);
     return c.text('git upstream unreachable', 502);
+  }
+
+  if (suffix === '/git-receive-pack' && res.ok) {
+    // A migration may have committed while this push was in flight: the push
+    // then landed only on the retained source. Report it as failed, so the
+    // client pushes again to the new remote. The receive-pack answer is small.
+    const answer = await res.arrayBuffer();
+    const blocked = await pushBlockedByMigration(auth);
+    if (blocked) return c.text(blocked, 409);
+    res = new Response(answer, { status: res.status, headers: res.headers });
   }
 
   const respHeaders = new Headers();
@@ -409,6 +407,26 @@ async function forwardAuthorized(
     });
   }
   return new Response(res.body, { status: res.status, headers: respHeaders });
+}
+
+/**
+ * Why a push must not go ahead or report success: a Git migration holds the
+ * exclusive lock while it copies, or moved the repository after `auth` was
+ * read. The lock covers only this check, so a push never pins a DB connection.
+ */
+async function pushBlockedByMigration(auth: Extract<GitProxyAuth, { ok: true }>): Promise<string | null> {
+  const projectId = auth.project.projectId;
+  try {
+    const moved = await withProjectGitWrite(projectId, async () => {
+      const [current] = await db.select().from(projectsView).where(eq(projectsView.projectId, projectId));
+      return !current || current.repoUrl !== auth.project.repoUrl ||
+        current.metadata?.repository_generation !== auth.project.metadata?.repository_generation;
+    });
+    return moved ? 'Project repository changed; push again' : null;
+  } catch (error) {
+    if (error instanceof GitMigrationBusyError) return error.message;
+    throw error;
+  }
 }
 
 /**

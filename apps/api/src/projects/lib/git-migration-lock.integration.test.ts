@@ -9,11 +9,13 @@ test('migration excludes proxy pushes, session creation and CR writes across con
   const second = postgres(url, { max: 1 });
   const id = '00000000-0000-4000-a000-000000005409';
   const stopped = 'migration-stopped-session';
+  const provisioning = 'migration-provisioning-session';
   try {
-    // A stopped session row of the migrating project, without its parent rows.
+    // Session rows of the migrating project, without their parent rows.
     await first.begin(async tx => {
       await tx`set local session_replication_role = replica`;
       await tx`insert into kortix.project_sessions (session_id, account_id, project_id, branch_name, status) values (${stopped}, ${id}, ${id}, 'stopped', 'stopped')`;
+      await tx`insert into kortix.project_sessions (session_id, account_id, project_id, branch_name, status) values (${provisioning}, ${id}, ${id}, 'provisioning', 'provisioning')`;
     });
     await first.begin(async tx => {
       await tx`select pg_advisory_xact_lock(hashtextextended(${id}, 5409))`;
@@ -29,6 +31,8 @@ test('migration excludes proxy pushes, session creation and CR writes across con
       expect(await refusal(second`update kortix.project_sessions set metadata = '{"swept":true}' where session_id = ${stopped}`)).toBe('accepted');
       expect(await refusal(second`update kortix.project_sessions set status = 'stopped' where session_id = ${stopped}`)).toBe('accepted');
       expect(await refusal(second`update kortix.project_sessions set status = 'running' where session_id = ${stopped}`)).toContain('migration in progress');
+      // A session already active only moves between active states: not a new writer.
+      expect(await refusal(second`update kortix.project_sessions set status = 'running' where session_id = ${provisioning}`)).toBe('accepted');
       throw new Error('rollback');
     }).catch(error => { if (error.message !== 'rollback') throw error; });
     await second.begin(async tx => {
@@ -40,7 +44,7 @@ test('migration excludes proxy pushes, session creation and CR writes across con
     const [released] = await first`select pg_try_advisory_xact_lock(hashtextextended(${id}, 5409)) as locked`;
     expect(released?.locked).toBe(true);
   } finally {
-    await first`delete from kortix.project_sessions where session_id = ${stopped}`;
+    await first`delete from kortix.project_sessions where session_id in (${stopped}, ${provisioning})`;
     await first.end(); await second.end();
   }
 });

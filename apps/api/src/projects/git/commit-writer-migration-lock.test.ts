@@ -24,7 +24,12 @@ mock.module('../../shared/db', () => ({ ...realDb, hasDatabase: true, db: {
 const realGit = await import('../lib/git');
 mock.module('../lib/git', () => ({ ...realGit, resolveProjectUpstream: async () => ({ url: currentRepoUrl, headers: {} }) }));
 const realMirror = await import('./mirror');
-mock.module('./mirror', () => ({ ...realMirror, runGit: async () => { pushes.push(lockHeld); return ''; } }));
+let cutoverDuringPush = false;
+mock.module('./mirror', () => ({ ...realMirror, runGit: async () => {
+  pushes.push(lockHeld);
+  if (cutoverDuringPush) currentRepoUrl = 'https://gitlab.com/synthetic/destination.git';
+  return '';
+} }));
 
 const { authGitPush } = await import('./commit-writer');
 const project = { projectId: 'synthetic-project', repoUrl: REPO, defaultBranch: 'main', manifestPath: 'kortix.yaml' };
@@ -34,6 +39,16 @@ test('the push runs after the migration lock is released', async () => {
   currentRepoUrl = REPO;
   await authGitPush(project, '/tmp', ['push', 'origin', 'HEAD:refs/heads/main']);
   expect(pushes).toEqual([false]);
+});
+
+test('a cutover that commits while the push runs fails the write', async () => {
+  pushes.length = 0;
+  currentRepoUrl = REPO;
+  cutoverDuringPush = true;
+  try {
+    await expect(authGitPush(project, '/tmp', ['push'])).rejects.toThrow('Project repository changed');
+    expect(pushes).toEqual([false]);
+  } finally { cutoverDuringPush = false; }
 });
 
 test('a repository moved by a migration refuses the push before it runs', async () => {

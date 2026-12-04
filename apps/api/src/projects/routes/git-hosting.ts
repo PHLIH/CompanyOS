@@ -7,7 +7,7 @@ import { auth, errors, json } from '../../openapi';
 import { readJsonObject } from '../../shared/http-body';
 import { gitAdminScope } from '../lib/git-admin-scope';
 import { projectsApp } from '../lib/app';
-import { gitHostingProviders, gitHostingConfiguration, gitHostingConnection, startGitHostingConnection, resolveGitHostingCredential, gitHostingRepositories } from '../git-hosting';
+import { gitHostingProviders, gitHostingConfiguration, gitHostingConnection, startGitHostingConnection, resolveGitHostingCredential, gitHostingRepositories, gitHostingCallbackUrl } from '../git-hosting';
 
 const Params = z.object({ workspaceId: z.string().uuid(), provider: z.enum(gitHostingProviders) });
 const Repository = z.object({ id: z.string(), name: z.string(), full_name: z.string(), clone_url: z.string(), default_branch: z.string(), private: z.boolean() });
@@ -27,8 +27,11 @@ export function registerGitHostingRoutes(): void {
     const body = z.object({ return_to: z.string().optional() }).safeParse(await readJsonObject(c));
     if (!body.success) throw new HTTPException(400, { message: 'Invalid connection request' });
     const browserBinding = randomBytes(32).toString('base64url');
-    setCookie(c, 'kortix_git_oauth', browserBinding, { httpOnly: true, secure: new URL(c.req.url).protocol === 'https:', sameSite: 'Lax', path: '/v1/connectors/oauth2/callback', maxAge: 600 });
-    return c.json(await startGitHostingConnection({ ...scope, browserBinding, provider: c.req.valid('param').provider, requestUrl: c.req.url, returnTo: body.data.return_to }));
+    const started = await startGitHostingConnection({ ...scope, browserBinding, provider: c.req.valid('param').provider, requestUrl: c.req.url, returnTo: body.data.return_to });
+    // Behind the load balancer c.req.url is http and has no public path prefix: scope the cookie to the public callback.
+    const callback = new URL(gitHostingCallbackUrl(c.req.url));
+    setCookie(c, 'kortix_git_oauth', browserBinding, { httpOnly: true, secure: callback.protocol === 'https:', sameSite: 'Lax', path: callback.pathname, maxAge: 600 });
+    return c.json(started);
   });
   projectsApp.openapi(createRoute({ method: 'get', path: '/{workspaceId}/git/providers/{provider}/repositories', tags: ['git'], summary: 'List repositories the Git hosting connection can reach', ...auth,
     request: { params: Params, query: z.object({ connection_id: z.string().uuid(), query: z.string().max(200).optional() }) }, responses: { 200: json(z.object({ repositories: z.array(Repository) }), 'Repositories'), ...errors(403,404,409,502) } }), async c => {

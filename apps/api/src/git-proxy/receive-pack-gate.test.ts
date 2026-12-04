@@ -58,8 +58,11 @@ mock.module('../projects/lib/git-migration-lock', () => ({
   GitMigrationBusyError,
 }));
 const realDb = await import('../shared/db');
+/** The repository the project row names now; a test moves it to play a cutover. */
+let currentRepoUrl: string | undefined;
+let cutoverDuringPush = false;
 mock.module('../shared/db', () => ({ ...realDb, db: {
-  select: () => ({ from: () => ({ where: async () => [{ repoUrl: undefined, metadata: {} }] }) }),
+  select: () => ({ from: () => ({ where: async () => [{ repoUrl: currentRepoUrl, metadata: {} }] }) }),
 } }));
 
 const realProjects = await import('../projects');
@@ -135,6 +138,7 @@ beforeAll(async () => {
         });
       }
       lockHeldAtUpstream.push(lockHeld);
+      if (cutoverDuringPush) currentRepoUrl = 'https://gitlab.com/synthetic/destination.git';
       const body = Buffer.from(await req.arrayBuffer()).toString('latin1');
       const refs = [...body.matchAll(/[0-9a-f]{40} [0-9a-f]{40} (refs\/[^\0\n]+)/g)].map(
         (m) => m[1]!,
@@ -348,6 +352,20 @@ describe('a push and a Git migration (KRTX-5409)', () => {
     expect((await push('--force', 'origin', 'HEAD:refs/heads/feature')).code).toBe(0);
     expect(upstreamReceived).toEqual(['refs/heads/feature']);
     expect(lockHeldAtUpstream).toEqual([false]);
+  });
+
+  test('a cutover that commits while the push is in flight reports the push as failed', async () => {
+    cutoverDuringPush = true;
+    try {
+      const { code, output } = await push('--force', 'origin', 'HEAD:refs/heads/feature');
+      // The pack reached the retained source, but the client must push again to the new remote.
+      expect(upstreamReceived).toEqual(['refs/heads/feature']);
+      expect(code).not.toBe(0);
+      expect(output).toContain('409');
+    } finally {
+      cutoverDuringPush = false;
+      currentRepoUrl = undefined;
+    }
   });
 
   test('while a migration holds the lock, the push is refused and nothing is forwarded', async () => {

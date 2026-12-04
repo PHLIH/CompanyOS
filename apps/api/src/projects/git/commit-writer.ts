@@ -87,13 +87,16 @@ export function authGitPush(project: GitBackedProject, repoPath: string, args: s
   // Bare-Git self-host/test callers have no project database.
   if (!hasDatabase || !/^https?:\/\//.test(project.repoUrl)) return push();
   // Refuse while a Git migration copies, or after it moved the repository. The
-  // lock covers only this check, so a push never pins a DB connection.
-  return withProjectGitWrite(project.projectId, async () => {
+  // lock covers only the check, so a push never pins a DB connection. Checked
+  // again after the push: a cutover that committed meanwhile left the push on
+  // the retained source only, so the write fails and the caller retries.
+  const check = () => withProjectGitWrite(project.projectId, async () => {
     const [current] = await db.select().from(projectsView).where(eq(projectsView.projectId, project.projectId));
     if (!current || (current.repoUrl !== project.repoUrl && (await resolveProjectUpstream(current, 'write'))?.url !== project.repoUrl)) {
       throw new Error('Project repository changed; reload before writing');
     }
-  }).then(push);
+  });
+  return check().then(push).then(async output => { await check(); return output; });
 }
 
 async function readRemoteBranchTip(
