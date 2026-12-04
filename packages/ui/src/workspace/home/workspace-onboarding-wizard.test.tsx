@@ -229,6 +229,9 @@ async function type(input: HTMLInputElement, value: string) {
 
 afterEach(async () => {
   await act(async () => root.render(null));
+  await renderedClient.cancelQueries();
+  renderedClient.clear();
+  await settle();
   models = [];
   modelsGate = null;
   connectors = [];
@@ -249,6 +252,8 @@ afterEach(async () => {
 });
 afterAll(async () => {
   await act(async () => root.unmount());
+  await settle();
+  await browser.happyDOM.abort();
   for (const [key, descriptor] of originals) {
     if (descriptor) Object.defineProperty(globalThis, key, descriptor);
     else Reflect.deleteProperty(globalThis, key);

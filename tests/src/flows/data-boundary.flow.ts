@@ -373,16 +373,18 @@ flow(
     const owner = ctx.client.as(ctx.P.OWNER);
 
     await ctx.step("data_boundary other than 'eu' or null → 400 invalid_data_boundary on both create routes, and no workspace is created", async () => {
-      const before = (await owner.get('/v1/workspaces')).status(200).json<unknown[]>().length;
-      (await owner.post('/v1/workspaces', { name: ctx.fixtures.name('eudb-bad'), data_boundary: 'us' }))
+      // Other flows create workspaces for OWNER concurrently; isolate this count.
+      const fresh = ctx.client.as(await ctx.fixtures.user({ label: 'EUDB-5', noAccount: true }));
+      const before = (await fresh.get('/v1/workspaces')).status(200).json<unknown[]>().length;
+      (await fresh.post('/v1/workspaces', { name: ctx.fixtures.name('eudb-bad'), data_boundary: 'us' }))
         .status(400)
         .body()
         .has('$.code', 'invalid_data_boundary');
-      (await owner.post('/v1/projects/provision', { name: ctx.fixtures.name('eudb-bad'), new_workspace: true, data_boundary: 'us' }))
+      (await fresh.post('/v1/projects/provision', { name: ctx.fixtures.name('eudb-bad'), new_workspace: true, data_boundary: 'us' }))
         .status(400)
         .body()
         .has('$.code', 'invalid_data_boundary');
-      same('workspace count', (await owner.get('/v1/workspaces')).status(200).json<unknown[]>().length, before);
+      same('workspace count', (await fresh.get('/v1/workspaces')).status(200).json<unknown[]>().length, before);
     });
 
     await ctx.step("a provision into an existing account (an empty team account) with data_boundary 'eu' → 400 invalid_data_boundary: the switch is never set there, never ignored", async () => {
