@@ -36,11 +36,11 @@ export async function resolveGitHostingCredential(input: { projectId: string; ac
       eq(connectorConnections.projectId, input.projectId), eq(connectorConnections.accountId, input.accountId),
       eq(connectorConnections.connectionId, input.connectionId), eq(connectorConnections.ownerType, 'project'), eq(connectorConnections.status, 'active'))).limit(1);
   if (!row) throw new HTTPException(404, { message: 'Git hosting connection not found' });
-  const token = await resolveConnectionCredentialValue({ connectorId: row.connectorId, connectionId: input.connectionId });
+  const token = await resolveConnectionCredentialValue({ connectorId: row.connectorId, connectionId: input.connectionId, purpose: 'git-hosting' });
   if (!token) throw new HTTPException(409, { message: 'Reconnect the Git hosting account' });
   return token;
 }
-export async function startGitHostingConnection(input: { projectId: string; accountId: string; provider: GitHostingProvider; userId: string; requestUrl: string; returnTo?: string }) {
+export async function startGitHostingConnection(input: { projectId: string; accountId: string; provider: GitHostingProvider; userId: string; requestUrl: string; returnTo?: string; browserBinding?: string }) {
   if (input.provider === 'github') throw new HTTPException(409, { message: 'Use the existing GitHub App connection' });
   const client = kortixOAuthClients().get(input.provider);
   if (!client) throw new HTTPException(409, { message: 'Git hosting OAuth client is not configured' });
@@ -51,15 +51,15 @@ export async function startGitHostingConnection(input: { projectId: string; acco
     returnTo = uri.href;
   }
   await db.insert(connectors).values({ projectId: input.projectId, accountId: input.accountId, slug: slug(input.provider), name: `${input.provider} Git hosting`, providerType: 'http', config: { baseUrl: apis[input.provider], gitHostingProvider: input.provider } }).onConflictDoNothing();
-  const [connector] = await db.select({ connectorId: connectors.connectorId }).from(connectors).where(and(eq(connectors.projectId, input.projectId), eq(connectors.accountId, input.accountId), eq(connectors.slug, slug(input.provider)))).limit(1);
-  if (!connector) throw new HTTPException(409, { message: 'Git hosting connector unavailable' });
+  const [connector] = await db.select({ connectorId: connectors.connectorId, providerType: connectors.providerType, config: connectors.config }).from(connectors).where(and(eq(connectors.projectId, input.projectId), eq(connectors.accountId, input.accountId), eq(connectors.slug, slug(input.provider)))).limit(1);
+  if (!connector || connector.providerType !== 'http' || connector.config.gitHostingProvider !== input.provider || connector.config.baseUrl !== apis[input.provider]) throw new HTTPException(409, { message: 'Git hosting connector unavailable' });
   const connectionId = await ensureDefaultConnection({ projectId: input.projectId, connectorId: connector.connectorId, createdBy: input.userId });
   const host = hosts[input.provider];
   const application = { ...client, issuer: host, authorization_url: `${host}${input.provider === 'bitbucket' ? '/site/oauth2/authorize' : '/oauth/authorize'}`, token_url: `${host}${input.provider === 'bitbucket' ? '/site/oauth2/access_token' : '/oauth/token'}`, token_endpoint_auth_method: input.provider === 'bitbucket' ? 'client_secret_basic' as const : 'client_secret_post' as const, scopes: input.provider === 'gitlab' ? ['api', 'read_repository', 'write_repository'] : [] };
 
   await saveOAuth2Application({ projectId: input.projectId, accountId: input.accountId, connectorId: connector.connectorId, connectionId }, application, input.userId);
   const { callbackUrl } = nativeOAuth2ClientUrls(input.requestUrl, config.KORTIX_OAUTH_CALLBACK_ORIGIN || config.KORTIX_URL);
-  const started = await createAuthorizationCodeSession({ connectionId, initiatedBy: input.userId, callbackUrl, successRedirectUri: returnTo, errorRedirectUri: returnTo });
+  const started = await createAuthorizationCodeSession({ connectionId, initiatedBy: input.userId, callbackUrl, successRedirectUri: returnTo, errorRedirectUri: returnTo, browserBinding: input.browserBinding });
   return { authorization_url: started.authorizationUrl, connection_id: connectionId };
 }
 export interface GitHostingRepository { id: string; name: string; full_name: string; clone_url: string; default_branch: string; private: boolean }

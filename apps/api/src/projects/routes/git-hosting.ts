@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+import { setCookie } from 'hono/cookie';
 import { GitHostingCreateBody, createGitHubHostingRepository } from '../git-hosting-github-create';
 import { createRoute, z } from '@hono/zod-openapi';
 import { HTTPException } from 'hono/http-exception';
@@ -36,7 +38,9 @@ export function registerGitHostingRoutes(): void {
     const scope = await gate(c);
     const body = z.object({ return_to: z.string().optional() }).safeParse(await c.req.json().catch(() => ({})));
     if (!body.success) throw new HTTPException(400, { message: 'Invalid connection request' });
-    return c.json(await startGitHostingConnection({ ...scope, provider: c.req.valid('param').provider, requestUrl: c.req.url, returnTo: body.data.return_to }));
+    const browserBinding = randomBytes(32).toString('base64url');
+    setCookie(c, 'kortix_git_oauth', browserBinding, { httpOnly: true, secure: new URL(c.req.url).protocol === 'https:', sameSite: 'Lax', path: '/v1/connectors/oauth2/callback', maxAge: 600 });
+    return c.json(await startGitHostingConnection({ ...scope, browserBinding, provider: c.req.valid('param').provider, requestUrl: c.req.url, returnTo: body.data.return_to }));
   });
   projectsApp.openapi(createRoute({ method: 'get', path: '/{workspaceId}/git/providers/{provider}/repositories', tags: ['git'], ...auth,
     request: { params: Params, query: z.object({ connection_id: z.string().uuid(), query: z.string().max(200).optional() }) }, responses: { 200: json(z.object({ repositories: z.array(Repository) }), 'Repositories'), ...errors(403,404,409,502) } }), async c => {
