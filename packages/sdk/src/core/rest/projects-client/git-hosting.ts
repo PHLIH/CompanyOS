@@ -32,13 +32,8 @@ export type WorkspaceGitSource = {
   | { create: { name: string; namespace?: string }; repository?: never }
 );
 
-function providerPath(workspaceId: string, provider?: GitHostingProvider): string {
-  const base = `/workspaces/${encodeURIComponent(workspaceId)}/git/providers`;
-  return provider ? `${base}/${provider}` : base;
-}
-
 export async function listGitHostingProviders(workspaceId: string): Promise<{ providers: GitHostingProviderStatus[] }> {
-  return unwrap(await backendApi.get<{ providers: GitHostingProviderStatus[] }>(providerPath(workspaceId), { showErrors: false }));
+  return unwrap(await backendApi.get<{ providers: GitHostingProviderStatus[] }>(`/workspaces/${encodeURIComponent(workspaceId)}/git/providers`, { showErrors: false }));
 }
 
 export async function connectGitHostingProvider(input: {
@@ -47,7 +42,7 @@ export async function connectGitHostingProvider(input: {
   return_to?: string;
 }): Promise<{ authorization_url: string; connection_id: string }> {
   const { workspace_id, provider, ...body } = input;
-  return unwrap(await backendApi.post<{ authorization_url: string; connection_id: string }>(`${providerPath(workspace_id, provider)}/connect`, body, { showErrors: false }));
+  return unwrap(await backendApi.post<{ authorization_url: string; connection_id: string }>(`/workspaces/${encodeURIComponent(workspace_id)}/git/providers/${provider}/connect`, body, { showErrors: false }));
 }
 
 export async function listGitHostingRepositories(input: {
@@ -58,7 +53,7 @@ export async function listGitHostingRepositories(input: {
 }): Promise<{ repositories: GitHostingRepository[] }> {
   const query = new URLSearchParams({ connection_id: input.connection_id });
   if (input.query) query.set('query', input.query);
-  return unwrap(await backendApi.get<{ repositories: GitHostingRepository[] }>(`${providerPath(input.workspace_id, input.provider)}/repositories?${query}`, { showErrors: false }));
+  return unwrap(await backendApi.get<{ repositories: GitHostingRepository[] }>(`/workspaces/${encodeURIComponent(input.workspace_id)}/git/providers/${input.provider}/repositories?${query}`, { showErrors: false }));
 }
 
 export async function createGitHostingRepository(input: {
@@ -68,7 +63,7 @@ export async function createGitHostingRepository(input: {
 } & ({ provider: GitHostingProvider; connection_id: string; installation_id?: never; github_user_token?: never }
   | { provider: 'github'; installation_id: string; github_user_token: string; connection_id?: never })): Promise<{ repository: GitHostingRepository }> {
   const { workspace_id, provider, ...body } = input;
-  return unwrap(await backendApi.post<{ repository: GitHostingRepository }>(`${providerPath(workspace_id, provider)}/repositories`, body, { showErrors: false }));
+  return unwrap(await backendApi.post<{ repository: GitHostingRepository }>(`/workspaces/${encodeURIComponent(workspace_id)}/git/providers/${provider}/repositories`, body, { showErrors: false }));
 }
 
 export interface MigrateWorkspaceGitInput {
