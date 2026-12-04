@@ -108,7 +108,7 @@ export const RELATION_ROLE_KEYS = ['resource-editor', 'resource-owner', 'workspa
  * audience: who may use the object. The relation rows above are not.
  */
 export const objectGrantScoped = (): SQL =>
-  sql`${roleAssignments.scopeType} IN ('project', 'workspace') AND ${roleAssignments.roleId} NOT IN (SELECT r.role_id FROM kortix.roles r WHERE r.account_id IS NULL AND r.key IN ('resource-editor', 'resource-owner', 'workspace-git-admin'))`;
+  sql`${qualifiedColumn(roleAssignments.scopeType)} IN ('project', 'workspace') AND ${qualifiedColumn(roleAssignments.roleId)} NOT IN (SELECT r.role_id FROM kortix.roles r WHERE r.account_id IS NULL AND r.key IN ('resource-editor', 'resource-owner', 'workspace-git-admin'))`;
 
 /** A stored action string (`role_permissions.action`, `permissions.action`, `implies`), as the engine compares it. */
 export const storedAction = (action: string): string => toLegacyAction(action);
