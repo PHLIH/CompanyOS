@@ -429,7 +429,8 @@ async function compileOnce(cv: ConfigVolume, projectId: string, versionId: strin
  *   `fallback`; see the header for the cases. One query for the pointers,
  *   one for the versions this replica has not loaded.
  *
- * Null when the workspace has no config volume or the volume has no head.
+ * Null when the workspace has no config volume, or its head is none it can
+ * serve (no head, or one that is no volume version id: `servableVolumeHead`).
  */
 export async function readCompiledConfig(projectId: string, opts: { manifestPath: string | null; at?: string }): Promise<CompiledConfigRead | null> {
   const { manifestPath } = opts;
