@@ -43,73 +43,103 @@ export const formatTuple = (t: Tuple) => `${formatObject(t.object)}#${t.relation
 
 const sameSubject = (a: SubjectRef, b: SubjectRef) => a.type === b.type && a.id === b.id && (a.relation ?? '') === (b.relation ?? '');
 
+/** A store whose reads return at once: `checkSync` reads it (per-decision tuples built in memory). */
+export interface SyncTupleStore {
+  read(object: ObjectRef, relation: string): readonly SubjectRef[];
+}
+
+type CheckQuery = { object: ObjectRef; relation: string; subject: SubjectRef };
+/** One store read the evaluator asks for; the driver answers with the subjects. */
+type Read = { object: ObjectRef; relation: string };
+
 /**
- * Does `subject` have `relation` on `object`? Zanzibar's check: follow the
- * relation's rewrite through direct tuples, usersets, computed relations and
- * parents. Each (object, relation) is evaluated once per call; a cycle or a
- * chain deeper than `MAX_DEPTH` denies.
+ * Zanzibar's check as one evaluator for both drivers: it yields each store
+ * read, and `check` (async store) or `checkSync` (sync store) answers it. It
+ * follows the relation's rewrite through direct tuples, usersets, computed
+ * relations, parents and intersections. Each (object, relation) is evaluated
+ * once per call; a cycle or a chain deeper than `MAX_DEPTH` denies.
  */
-export async function check(
-  model: Model,
-  store: TupleStore,
-  query: { object: ObjectRef; relation: string; subject: SubjectRef },
-): Promise<CheckResult> {
-  const memo = new Map<string, Promise<CheckResult>>();
+function* evaluate(model: Model, query: CheckQuery): Generator<Read, CheckResult, readonly SubjectRef[]> {
+  const memo = new Map<string, CheckResult>();
   const subject = query.subject;
 
-  const relationOf = (object: ObjectRef, relation: string, depth: number, visiting: ReadonlySet<string>): Promise<CheckResult> => {
+  function* relationOf(object: ObjectRef, relation: string, depth: number, visiting: ReadonlySet<string>): Generator<Read, CheckResult, readonly SubjectRef[]> {
     const definition = model[object.type]?.[relation];
-    if (!definition || depth > MAX_DEPTH) return Promise.resolve(DENIED);
+    if (!definition || depth > MAX_DEPTH) return DENIED;
     const key = `${formatObject(object)}#${relation}`;
-    if (visiting.has(key)) return Promise.resolve(DENIED);
+    if (visiting.has(key)) return DENIED;
     const cached = memo.get(key);
     if (cached) return cached;
-    const next = new Set(visiting).add(key);
-    const result = rewrite(object, relation, definition, depth, next);
+    const result = yield* rewrite(object, relation, definition, depth, new Set(visiting).add(key));
     memo.set(key, result);
     return result;
-  };
+  }
 
-  const rewrite = async (object: ObjectRef, relation: string, r: Rewrite, depth: number, visiting: ReadonlySet<string>): Promise<CheckResult> => {
+  function* rewrite(object: ObjectRef, relation: string, r: Rewrite, depth: number, visiting: ReadonlySet<string>): Generator<Read, CheckResult, readonly SubjectRef[]> {
     switch (r.kind) {
       case 'direct': {
-        for (const s of await store.read(object, relation)) {
+        for (const s of yield { object, relation }) {
           // A tuple whose subject type the model does not allow here grants nothing.
           if (!r.types.includes(s.relation ? `${s.type}#${s.relation}` : s.type)) continue;
           const tuple: Tuple = { object, relation, subject: s };
           if (sameSubject(s, subject)) return { allowed: true, path: [tuple] };
           if (s.relation) {
-            const via = await relationOf({ type: s.type, id: s.id }, s.relation, depth + 1, visiting);
+            const via = yield* relationOf({ type: s.type, id: s.id }, s.relation, depth + 1, visiting);
             if (via.allowed) return { allowed: true, path: [tuple, ...via.path] };
           }
         }
         return DENIED;
       }
       case 'computed':
-        return relationOf(object, r.relation, depth + 1, visiting);
+        return yield* relationOf(object, r.relation, depth + 1, visiting);
       case 'fromParent': {
-        for (const parent of await store.read(object, r.tupleset)) {
+        for (const parent of yield { object, relation: r.tupleset }) {
           if (parent.relation) continue;
-          const via = await relationOf({ type: parent.type, id: parent.id }, r.relation, depth + 1, visiting);
+          const via = yield* relationOf({ type: parent.type, id: parent.id }, r.relation, depth + 1, visiting);
           if (via.allowed) return { allowed: true, path: [{ object, relation: r.tupleset, subject: parent }, ...via.path] };
         }
         return DENIED;
       }
       case 'union': {
         for (const child of r.children) {
-          const result = await rewrite(object, relation, child, depth, visiting);
+          const result = yield* rewrite(object, relation, child, depth, visiting);
           if (result.allowed) return result;
         }
         return DENIED;
       }
+      case 'intersection': {
+        const path: Tuple[] = [];
+        for (const child of r.children) {
+          const result = yield* rewrite(object, relation, child, depth, visiting);
+          if (!result.allowed) return DENIED;
+          path.push(...result.path);
+        }
+        return { allowed: true, path };
+      }
     }
-  };
+  }
 
-  return relationOf(query.object, query.relation, 0, new Set());
+  return yield* relationOf(query.object, query.relation, 0, new Set());
 }
 
-/** A store over a fixed list of tuples (tests, and per-request synthesized tuples). */
-export function memoryStore(tuples: readonly Tuple[]): TupleStore {
+/** Does `subject` have `relation` on `object`? Reads the store as the evaluator asks. */
+export async function check(model: Model, store: TupleStore, query: CheckQuery): Promise<CheckResult> {
+  const run = evaluate(model, query);
+  let step = run.next();
+  while (!step.done) step = run.next(await store.read(step.value.object, step.value.relation));
+  return step.value;
+}
+
+/** `check` over a store that answers at once: a decision on per-request tuples, with no promise. */
+export function checkSync(model: Model, store: SyncTupleStore, query: CheckQuery): CheckResult {
+  const run = evaluate(model, query);
+  let step = run.next();
+  while (!step.done) step = run.next(store.read(step.value.object, step.value.relation));
+  return step.value;
+}
+
+/** A sync store over a fixed list of tuples. */
+export function memoryIndex(tuples: readonly Tuple[]): SyncTupleStore {
   const index = new Map<string, SubjectRef[]>();
   for (const t of tuples) {
     const key = `${formatObject(t.object)}#${t.relation}`;
@@ -117,7 +147,13 @@ export function memoryStore(tuples: readonly Tuple[]): TupleStore {
     list.push(t.subject);
     index.set(key, list);
   }
-  return { read: async (object, relation) => index.get(`${formatObject(object)}#${relation}`) ?? [] };
+  return { read: (object, relation) => index.get(`${formatObject(object)}#${relation}`) ?? [] };
+}
+
+/** A store over a fixed list of tuples (tests, and per-request synthesized tuples). */
+export function memoryStore(tuples: readonly Tuple[]): TupleStore {
+  const index = memoryIndex(tuples);
+  return { read: async (object, relation) => index.read(object, relation) };
 }
 
 /** Every source in one store: the subjects of each are concatenated. */

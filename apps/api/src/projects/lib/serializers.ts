@@ -14,7 +14,7 @@ import { sessionInitiatorLabel } from './session-initiator';
 import { projectSecretRowNotMoved } from '../../secrets/llm-credential-ledger';
 import { sessionRestoreUntil } from '../session-log-purge';
 import { type SandboxProviderName, config } from '../../config';
-import { mayManageSessionSharing, type SecretGrant, visibilityToIntent } from '../../connectors/share';
+import { mayManageSessionLifecycle, mayManageSessionSharing, type SecretGrant, visibilityToIntent } from '../../connectors/share';
 import { buildFeatureFlagCatalog, resolveFeatureFlag, resolveFeatureFlags } from '../../feature-flags/registry';
 // The request reader `requestAuditContext` lives in `middleware/request-audit.ts`.
 // Re-exported here so every importer and mock keeps working.
@@ -270,7 +270,7 @@ export function serializeSession(
       canManageProject: Boolean(ctx?.canManageProject),
       ownerIsMachine: ctx?.ownerIsMachine ?? !row.createdBy,
     }),
-    can_manage_lifecycle: isOwner || Boolean(ctx?.canManageProject),
+    can_manage_lifecycle: mayManageSessionLifecycle({ isOwner, canManageProject: Boolean(ctx?.canManageProject) }),
     ...(ctx?.canPublishResponse !== undefined ? { can_publish_response: ctx.canPublishResponse } : {}),
     can_access: canAccess,
     runtime_status: ctx?.runtimeStatus ?? null,

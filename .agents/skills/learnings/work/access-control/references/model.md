@@ -16,7 +16,10 @@ rather than adding a store next to it.
 | all members | `workspace:<id>#member` | a userset: "everyone in the workspace" |
 
 A session, a key and a trigger run are not subjects. They resolve to a
-subject plus a delegator (section 5).
+subject plus a delegator (section 5). One exception: the `session` type's
+`token_owner` and `in_channel_view` name `session:<id>`, because a session
+token opens its own session and the ones it spawned, not every session of its
+agent (`agentSessionStanding`).
 
 ## 2. Schema
 
@@ -49,6 +52,7 @@ type workspace
     define secret_user: [user, group#member, agent] or admin
     define connection_user: [user, group#member, agent, workspace#member] or admin
     define creator: [user, group#member, agent, workspace#member] or admin
+    define session_manager: [user, group#member, agent] or admin
     define can_view: member or admin
     define can_administer: admin
     define can_push_default_branch: git_admin
@@ -120,6 +124,21 @@ type channel
     define can_view: viewer
     define can_post: member
     define can_manage: manager
+
+type session              # project_sessions; decided by apps/api/src/access/session-model.ts
+  relations
+    define workspace: [workspace]
+    define owner: [user, agent]                               # created_by
+    define viewer: [user, group#member, workspace#member] or owner   # restricted: grant rows; project-wide: workspace#member
+    define token_owner: [session]                             # the session itself and its spawner
+    define trigger_run_of: [workspace]                        # a trigger's run
+    define trigger_reader: session_manager from trigger_run_of
+    define unowned_in: [workspace]                            # created_by is a service account or empty
+    define overseer: [user]                                   # account admins while admins_see_all_sessions is on
+    define in_channel_view: [user, session]                   # the caller sees the session's channel
+    define can_view: overseer or (in_channel_view and (viewer or token_owner or trigger_reader))
+    define can_manage: owner or session_manager from workspace
+    define can_share: owner or session_manager from unowned_in
 
 type app
   relations

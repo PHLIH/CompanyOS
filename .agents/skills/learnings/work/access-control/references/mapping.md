@@ -58,7 +58,7 @@ decision function), **credential** (a check on the credential, kept as is),
 
 | Mechanism | Today | Becomes | Phase |
 |---|---|---|---|
-| Session visibility and sharing (`connectors/share.ts`, `loadVisibleSession` 35 / 56, `mayManageSessionSharing`, `mayPublishTurn`, oversight) | `project_sessions`, `project_session_grants`, `accounts.admins_see_all_sessions` | computed resolver behind `authorize(session, …)` | A5 |
+| Session visibility and sharing (`connectors/share.ts`, `loadVisibleSession` 35 / 56, `mayManageSessionSharing`, `mayPublishTurn`, oversight) | `project_sessions`, `project_session_grants`, `accounts.admins_see_all_sessions` | `session` type; the per-session decisions ask it (built 2026-12-04, `access/session-model.ts`) | A5 |
 | Session lifecycle (stop, rewind, model) | code | computed, same resolver | A5 |
 | Spaces / session groups (`shared/session-group-access.ts`) | `project_session_group_members` | `channel`-like tuples | A5 |
 | Channels (`canSeeSpace` 8 / 21, `hiddenSpaceIds` 12 / 20) | `project_space_members` | `channel#member/#manager` tuples | A5 |

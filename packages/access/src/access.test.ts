@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { MODEL, authorize, check, explain, memoryStore, parseTuple, type Policy, type SubjectRef } from './index';
+import { MODEL, authorize, check, checkSync, explain, memoryIndex, memoryStore, parseTuple, type Policy, type SubjectRef } from './index';
 
 /** A synthetic workspace: account acme, workspace w, agents worker and sales, an SSO group, a folder tree. */
 const TUPLES = [
@@ -57,6 +57,15 @@ describe('the model', () => {
     test(name, async () => expect(await allowed(subject, relation, object)).toBe(expected));
   }
 
+  test('checkSync gives the verdict and the path of check', async () => {
+    const index = memoryIndex(TUPLES);
+    for (const [, subject, relation, object] of cases) {
+      const [type, id] = object.split(/:(.*)/s) as [string, string];
+      const query = { object: { type, id }, relation, subject };
+      expect(checkSync(MODEL, index, query)).toEqual(await check(MODEL, store, query));
+    }
+  });
+
   test('a tuple whose subject type the model does not allow grants nothing', async () => {
     const bad = memoryStore([parseTuple('bot:w/b#owner@agent:w/worker')]);
     expect((await check(MODEL, bad, { object: { type: 'bot', id: 'w/b' }, relation: 'can_edit', subject: agent('worker') })).allowed).toBe(false);
@@ -81,10 +90,52 @@ describe('the model', () => {
       const visit = (r: (typeof relations)[string]): void => {
         if (r.kind === 'computed') expect(relations[r.relation], `${type}.${r.relation}`).toBeDefined();
         if (r.kind === 'fromParent') expect(relations[r.tupleset], `${type}.${r.tupleset}`).toBeDefined();
-        if (r.kind === 'union') r.children.forEach(visit);
+        if (r.kind === 'union' || r.kind === 'intersection') r.children.forEach(visit);
       };
       Object.values(relations).forEach(visit);
     }
+  });
+});
+
+describe('the session type', () => {
+  const SESSION = [
+    'session:s#workspace@workspace:w',
+    'session:s#owner@user:mia',
+    'session:s#token_owner@session:s',
+    'session:s#in_channel_view@user:gus',
+    'session:s#in_channel_view@user:mia',
+    'session:s#in_channel_view@session:s',
+    'session:t#workspace@workspace:w',
+    'session:t#viewer@workspace:w#member',
+    'session:t#trigger_run_of@workspace:w',
+    'session:t#unowned_in@workspace:w',
+    'session:t#overseer@user:olga',
+    'workspace:w#session_manager@user:mia',
+  ].map(parseTuple);
+  const index = memoryIndex([...TUPLES, ...SESSION]);
+  const may = (subject: SubjectRef, relation: string, id: string) => checkSync(MODEL, index, { object: { type: 'session', id }, relation, subject }).allowed;
+
+  test('can_view is an intersection: the channel view and a reason to open it', () => {
+    expect(may(user('mia'), 'can_view', 's')).toBe(true);
+    expect(may(user('gus'), 'can_view', 's')).toBe(false);
+    expect(may({ type: 'session', id: 's' }, 'can_view', 's')).toBe(true);
+    expect(may(user('gus'), 'can_view', 't')).toBe(false);
+  });
+
+  test('an overseer opens a session whatever the channel', () => {
+    expect(may(user('olga'), 'can_view', 't')).toBe(true);
+  });
+
+  test('a session manager manages every session and shares only the ones no person owns', () => {
+    expect(may(user('mia'), 'can_manage', 't')).toBe(true);
+    expect(may(user('mia'), 'can_share', 't')).toBe(true);
+    expect(may(user('ada'), 'can_share', 's')).toBe(false);
+    expect(may(user('ada'), 'can_manage', 's')).toBe(true);
+  });
+
+  test('the intersection path names the tuples of every child', () => {
+    const r = checkSync(MODEL, index, { object: { type: 'session', id: 's' }, relation: 'can_view', subject: user('mia') });
+    expect(r.path.map((t) => `${t.object.type}:${t.object.id}#${t.relation}`)).toEqual(['session:s#in_channel_view', 'session:s#owner']);
   });
 });
 

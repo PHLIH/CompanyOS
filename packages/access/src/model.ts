@@ -5,7 +5,8 @@
  * Shaped like an OpenFGA authorization model, so that an OpenFGA server could
  * replace the in-house store mechanically: every relation is a rewrite of
  * direct tuples (`direct`), another relation on the same object (`computed`),
- * a relation on a parent object (`fromParent`), or a union of those.
+ * a relation on a parent object (`fromParent`), or a union (`or`) or an
+ * intersection (`and`) of those.
  *
  * The design and its reasons: .agents/skills/learnings/work/access-control/.
  */
@@ -17,7 +18,8 @@ export type Rewrite =
   | { kind: 'direct'; types: readonly SubjectType[] }
   | { kind: 'computed'; relation: string }
   | { kind: 'fromParent'; tupleset: string; relation: string }
-  | { kind: 'union'; children: readonly Rewrite[] };
+  | { kind: 'union'; children: readonly Rewrite[] }
+  | { kind: 'intersection'; children: readonly Rewrite[] };
 
 export type TypeDefinition = Readonly<Record<string, Rewrite>>;
 export type Model = Readonly<Record<string, TypeDefinition>>;
@@ -29,6 +31,8 @@ export const computed = (relation: string): Rewrite => ({ kind: 'computed', rela
 /** Every subject of `relation` on the objects this object's `tupleset` relation names (its parents). */
 export const fromParent = (tupleset: string, relation: string): Rewrite => ({ kind: 'fromParent', tupleset, relation });
 export const union = (...children: Rewrite[]): Rewrite => ({ kind: 'union', children });
+/** Subjects that every child grants (OpenFGA `and`). */
+export const intersection = (...children: Rewrite[]): Rewrite => ({ kind: 'intersection', children });
 
 const PEOPLE = ['user', 'group#member'] as const;
 const SUBJECTS = [...PEOPLE, 'agent'] as const;
@@ -72,6 +76,8 @@ export const MODEL: Model = {
     secret_user: union(direct(...SUBJECTS), computed('admin')),
     connection_user: union(direct(...EVERYONE), computed('admin')),
     creator: union(direct(...EVERYONE), computed('admin')),
+    // Stops, restarts and deletes every session, reads trigger runs, governs the sessions no person owns.
+    session_manager: union(direct(...SUBJECTS), computed('admin')),
     can_view: computed('member'),
     can_administer: computed('admin'),
     can_create: computed('creator'),
@@ -135,6 +141,33 @@ export const MODEL: Model = {
     can_view: computed('viewer'),
     can_post: computed('member'),
     can_manage: computed('manager'),
+  },
+  session: {
+    workspace: direct('workspace'),
+    // `created_by`: a person, or an agent's service account.
+    owner: direct('user', 'agent'),
+    // A project-wide session names `workspace#member`; a restricted one names its grant rows.
+    viewer: union(direct('user', 'group#member', 'workspace#member'), computed('owner')),
+    // The session's own credential: the session itself, and the session that spawned it.
+    token_owner: direct('session'),
+    // A trigger's run names its workspace: the workspace's session managers read it.
+    trigger_run_of: direct('workspace'),
+    trigger_reader: fromParent('trigger_run_of', 'session_manager'),
+    // A session no person owns (`created_by` is a service account or empty) names its workspace.
+    unowned_in: direct('workspace'),
+    // Account owners and admins while the account lets admins open every session.
+    overseer: direct('user'),
+    // The caller sees the session's channel: no channel, a public one, or a private one it is in.
+    in_channel_view: direct('user', 'session'),
+    // A hidden private channel refuses everyone but an overseer.
+    can_view: union(
+      computed('overseer'),
+      intersection(computed('in_channel_view'), union(computed('viewer'), computed('token_owner'), computed('trigger_reader'))),
+    ),
+    // Stop, restart, delete, change the model, publish a response.
+    can_manage: union(computed('owner'), fromParent('workspace', 'session_manager')),
+    // Change who opens it: the owner's decision; managers decide only for a session no person owns.
+    can_share: union(computed('owner'), fromParent('unowned_in', 'session_manager')),
   },
   app: ownedResource(),
   artifact: {
