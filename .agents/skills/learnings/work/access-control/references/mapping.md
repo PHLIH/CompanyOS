@@ -62,7 +62,7 @@ decision function), **credential** (a check on the credential, kept as is),
 | Session lifecycle (stop, rewind, model) | code | computed, same resolver | A5 |
 | Spaces / session groups (`shared/session-group-access.ts`) | `project_session_group_members` | `channel`-like tuples | A5 |
 | Channels (`canSeeSpace` 8 / 21, `hiddenSpaceIds` 12 / 20) | `project_space_members` | `channel#member/#manager` tuples | A5 |
-| Bots (`botAccess` 4 / 16) | `bots`, `bot_members` | `bot#owner/#user` tuples | A5 |
+| Bots (`botAccess` 4 / 16) | `bots`, `bot_members` | done: `botAccess` builds `bot#owner/#member/#live` tuples per call and asks `checkSync` (`can_use`, `can_edit`); archiving drops `#live`; a session-bound credential is refused `can_edit` before the check | A5 |
 | Apps (`appAccessDecision`, access modes incl. public and password) | `apps.access_mode`, `app_access_grants` | `app#user` tuples; public and password stay App-gate credential checks | A5 |
 | Artifacts (`artifacts/service.ts` `canView`/`canManage`) | `visibility`, `shared_with_user_ids` | `artifact` type (add to the model) | A5 |
 | Trigger session readers (`mayReadTriggerSession`) | kortix.yaml + `project_trigger_session_access_grants` | `trigger#reader` | A5 |

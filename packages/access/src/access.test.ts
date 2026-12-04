@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { MODEL, authorize, check, explain, memoryStore, parseTuple, type Policy, type SubjectRef } from './index';
+import { MODEL, authorize, check, checkSync, explain, memoryStore, parseTuple, type Policy, type SubjectRef } from './index';
 
 /** A synthetic workspace: account acme, workspace w, agents worker and sales, an SSO group, a folder tree. */
 const TUPLES = [
@@ -137,6 +137,69 @@ describe('authorize', () => {
     const r = await authorize(deps, { subject: user('gus'), permission: 'can_use', resource: sales });
     expect(explain(r)[0]).toStartWith('allow: user:gus has can_use on agent:w/sales');
     expect(explain(r)[1]).toContain('relation user:gus: allow (agent:w/sales#user@workspace:w#member');
+  });
+});
+
+describe('checkSync', () => {
+  const queries: Array<[SubjectRef, string, string]> = [
+    [user('gus'), 'can_use', 'agent:w/sales'],
+    [user('ada'), 'can_edit', 'agent:w/sales'],
+    [agent('worker'), 'can_use', 'skill:w/research'],
+    [agent('worker'), 'can_edit', 'skill:w/research'],
+    [user('mia'), 'can_view', 'folder:w/Shared/Plans'],
+    [user('gus'), 'can_fire', 'trigger:w/nightly'],
+    [user('mia'), 'can_push_default_branch', 'workspace:w'],
+    [user('ada'), 'can_fly', 'agent:w/sales'],
+  ];
+  for (const [subject, relation, object] of queries) {
+    test(`returns what check returns: ${subject.id} ${relation} ${object}`, async () => {
+      const [type, id] = object.split(/:(.*)/s) as [string, string];
+      const query = { object: { type, id }, relation, subject };
+      expect(checkSync(MODEL, store, query)).toEqual(await check(MODEL, store, query));
+    });
+  }
+
+  test('a cycle in the data denies instead of looping', () => {
+    const loop = memoryStore(['folder:a#parent@folder:b', 'folder:b#parent@folder:a'].map(parseTuple));
+    expect(checkSync(MODEL, loop, { object: { type: 'folder', id: 'a' }, relation: 'can_view', subject: user('x') }).allowed).toBe(false);
+  });
+});
+
+describe('bot', () => {
+  const bot = (live: boolean, extra: string[] = []) =>
+    memoryStore(
+      [
+        'bot:w/b#workspace@workspace:w',
+        'bot:w/b#owner@user:olga',
+        'bot:w/b#member@user:mia',
+        'workspace:w#account@account:acme',
+        'account:acme#owner@user:olga',
+        'account:acme#admin@user:ada',
+        ...(live ? ['bot:w/b#live@bot:w/b'] : []),
+        ...extra,
+      ].map(parseTuple),
+    );
+  const can = (store: ReturnType<typeof memoryStore>, subject: SubjectRef, relation: string) =>
+    checkSync(MODEL, store, { object: { type: 'bot', id: 'w/b' }, relation, subject }).allowed;
+
+  test('a live Bot: its owner and its members use it; a workspace admin edits it but does not use it', () => {
+    expect(can(bot(true), user('olga'), 'can_use')).toBe(true);
+    expect(can(bot(true), user('mia'), 'can_use')).toBe(true);
+    expect(can(bot(true), user('ada'), 'can_use')).toBe(false);
+    expect(can(bot(true), user('ada'), 'can_edit')).toBe(true);
+    expect(can(bot(true), user('mia'), 'can_edit')).toBe(false);
+  });
+
+  test('a workspace Bot: every workspace member uses it', () => {
+    const store = bot(true, ['bot:w/b#member@workspace:w#member', 'workspace:w#member@user:gus']);
+    expect(can(store, user('gus'), 'can_use')).toBe(true);
+  });
+
+  test('an archived Bot: nobody uses it, its owner and admins still edit it', () => {
+    expect(can(bot(false), user('olga'), 'can_use')).toBe(false);
+    expect(can(bot(false), user('mia'), 'can_use')).toBe(false);
+    expect(can(bot(false), user('olga'), 'can_edit')).toBe(true);
+    expect(can(bot(false), user('ada'), 'can_edit')).toBe(true);
   });
 });
 

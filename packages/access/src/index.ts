@@ -2,6 +2,7 @@ export { MODEL, computed, direct, fromParent, permissionsOf, union, type Model, 
 export {
   MAX_DEPTH,
   check,
+  checkSync,
   formatObject,
   formatSubject,
   formatTuple,
@@ -13,5 +14,6 @@ export {
   type SubjectRef,
   type Tuple,
   type TupleStore,
+  type SyncTupleStore,
 } from './check';
 export { authorize, explain, type AuthorizeInput, type AuthorizeResult, type Decision, type Policy, type Step } from './authorize';
