@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { validateManifest } from '@kortix/manifest-schema';
+import { traceGitCall } from '../lib/git-trace';
 import type { GitHostBackend, UpstreamGit, SeedFile } from './git-backends';
 import { gitHostingRepositories, gitHostingRepository, resolveGitHostingCredential } from './git-hosting';
 import { resolveCanonicalWorkspace } from '../workspaces/resolve';
@@ -68,6 +69,7 @@ async function withRepo<T>(upstream: UpstreamGit, work: (run: (args: string[]) =
       const gitConfig = Object.fromEntries(settings.flatMap(([key, value], index) => [
         [`GIT_CONFIG_KEY_${index}`, key], [`GIT_CONFIG_VALUE_${index}`, value],
       ]));
+      traceGitCall(args, dir);
       const result = await exec('git', args, {
         cwd: dir, timeout: 120_000, maxBuffer: 8 * 1024 * 1024,
         // Do not inherit URL rewrites, helpers, proxies, Git config injection or author overrides.
