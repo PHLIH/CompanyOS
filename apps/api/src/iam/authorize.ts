@@ -698,7 +698,11 @@ export async function filterAccessibleObjects(
   const unscopedOpen = (await unscopedDefaultFor(objectType)) === 'open';
 
   const groups = new Set(rec.groupIds);
+  // A relation on the object (owner, editor) reaches it too: the relation step of `authorize`.
+  const { relatedIds } = await import('../access/resource-step');
+  const related = await relatedIds(projectId, objectType, principal.id, rec.groupIds);
   return objectIds.filter((id) => {
+    if (related.has(id) || related.has('*')) return true;
     const principals = grants.get(id);
     if (!principals || principals.length === 0) return unscopedOpen || managerTier || openToEveryMember(objectType, id);
     return principals.some((p) => objectGrantReaches(p, principal.id, groups));

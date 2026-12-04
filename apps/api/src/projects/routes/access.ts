@@ -8,10 +8,11 @@
  *   POST   /{workspaceId}/relations/explain    why a subject has or lacks a permission
  */
 import { createRoute, z } from '@hono/zod-openapi';
-import { PROJECT_ACTIONS } from '../../iam';
+import { PROJECT_ACTIONS, authorize, type Actor } from '../../iam';
+import { triggerResource } from '../lib/project-resources';
 import { actorOf } from '../../middleware/actor';
 import { auth, errors, json } from '../../openapi';
-import { explainAccess, grantAccess, listAccess, revokeAccess } from '../../access/service';
+import { explainAccess, grantAccess, listAccess, mayManage, revokeAccess } from '../../access/service';
 import type { AccessSubject } from '../../access/relations';
 import { loadProjectForUser } from '../lib/access';
 import { projectsApp } from '../lib/app';
@@ -83,17 +84,35 @@ export function registerAccessRoutes(): void {
       summary: 'List who has access to what',
       description:
         'The relations on the workspace\'s resources: who owns, edits or uses an agent, and who may push the default branch. ' +
-        'Filter by `resource=agent:<name>` or `subject=user:<id>|group:<id>|agent:<name>|members`.',
+        'Filter by `resource=agent:<name>|skill:<slug>|trigger:<slug>` or `subject=user:<id>|group:<id>|agent:<name>|members`. ' +
+        'With `resource`, `can_manage` says whether the caller may change who has access to it (its owner or a workspace admin).',
       ...auth,
       request: { params, query: z.object({ resource: z.string().optional(), subject: z.string().optional() }) },
-      responses: { 200: json(z.object({ grants: z.array(GrantSchema) }), 'The relations'), ...errors(404) },
+      responses: {
+        200: json(
+          z.object({
+            grants: z.array(GrantSchema),
+            can_manage: z.boolean().optional().openapi({ description: 'With `resource`: the caller may change who has access to it.' }),
+            can_edit: z.boolean().optional().openapi({ description: 'With `resource`: the caller may change it (its configuration, its files).' }),
+          }),
+          'The relations',
+        ),
+        ...errors(404),
+      },
     }),
     async (c) => {
       const workspaceId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, workspaceId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
-      const rows = await listAccess(workspaceId, parseFilter(c.req.query()));
-      return c.json({ grants: rows.map(serialize) }, 200);
+      const filter = parseFilter(c.req.query());
+      const rows = await listAccess(workspaceId, filter);
+      if (!filter.resource) return c.json({ grants: rows.map(serialize) }, 200);
+      const actor = await actorOf(c, loaded.row.accountId);
+      const [canManage, canEdit] = await Promise.all([
+        mayManage(actor, workspaceId, loaded.row.accountId, filter.resource),
+        mayEdit(actor, loaded.row, filter.resource),
+      ]);
+      return c.json({ grants: rows.map(serialize), can_manage: canManage, can_edit: canEdit }, 200);
     },
   );
 
@@ -205,4 +224,19 @@ export function registerAccessRoutes(): void {
       return c.json({ decision: result.decision, reason: result.reason, lines: result.lines, steps: result.steps }, 200);
     },
   );
+}
+
+/** The write each resource type's edit asks, as its routes assert it. */
+const EDIT_ACTION: Readonly<Record<string, string>> = {
+  agent: PROJECT_ACTIONS.PROJECT_AGENT_WRITE,
+  skill: PROJECT_ACTIONS.PROJECT_SKILL_WRITE,
+  trigger: PROJECT_ACTIONS.PROJECT_TRIGGER_UPDATE,
+};
+
+/** May the actor edit the resource? The same `authorize` the edit routes ask, naming the resource. */
+async function mayEdit(actor: Actor, row: Parameters<typeof triggerResource>[0] & { projectId: string }, resource: { type: string; id: string }): Promise<boolean> {
+  const action = EDIT_ACTION[resource.type];
+  if (!action || resource.id === '*') return false;
+  const ref = resource.type === 'trigger' ? await triggerResource(row, resource.id) : { type: resource.type as 'agent' | 'skill', id: resource.id };
+  return (await authorize(actor, action, { type: 'project', id: row.projectId, resource: ref })).allowed;
 }

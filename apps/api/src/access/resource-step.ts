@@ -97,3 +97,19 @@ export async function holdsEditRelation(workspaceId: string, userId: string, gro
       (r.subject.type === 'members' || (r.subject.type === 'user' && r.subject.id === userId) || (r.subject.type === 'group' && groups.has(r.subject.id))),
   );
 }
+
+/**
+ * The ids of `type` the person holds a relation on (owner, editor, user;
+ * directly, through a group, or as every member): the list form of the
+ * relation step, for pickers that hide what the person cannot use. `*` in the
+ * result means every resource of the type.
+ */
+export async function relatedIds(workspaceId: string, type: string, userId: string, groupIds: readonly string[]): Promise<ReadonlySet<string>> {
+  const groups = new Set(groupIds);
+  const out = new Set<string>();
+  for (const r of await loadRelationRows(workspaceId)) {
+    if (r.objectType !== type) continue;
+    if (r.subject.type === 'members' || (r.subject.type === 'user' && r.subject.id === userId) || (r.subject.type === 'group' && groups.has(r.subject.id))) out.add(r.objectId);
+  }
+  return out;
+}
