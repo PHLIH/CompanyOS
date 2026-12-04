@@ -373,7 +373,8 @@
       "ownerTypeOrg": "Organisation",
       "createPersonalAuthorize": "Kortix demande votre autorisation à GitHub la première fois que vous créez un dépôt dans un compte personnel.",
       "importHint": "Kortix lit les agents dans le kortix.yaml de ce dépôt. S’il n’existe pas, le workspace s’ouvre sur un prompt de configuration à copier dans votre agent de code."
-    }
+    },
+    "advanced": "Avancé"
   },
   "projectHome": {
     "welcome": {
@@ -22432,7 +22433,8 @@
       "workspace_config": {
         "name": "Configuration du workspace",
         "in_eu": "Stockée dans l'UE.",
-        "open": "Stockée dans un dépôt GitHub aux États-Unis."
+        "open": "Hébergée par le Git géré par Kortix. Migrez chaque workspace vers votre propre dépôt Git.",
+        "depends": "Stockée dans votre propre dépôt Git. Son emplacement dépend de votre fournisseur Git."
       },
       "sandboxes": {
         "name": "Sandboxes et fichiers",
@@ -29131,5 +29133,32 @@
       "app": "App en direct",
       "appPort": "Tourne sur le port {port}"
     }
+  },
+  "gitHosting": {
+    "providerLabel": "Fournisseur Git",
+    "setupUnavailable": "{provider} n'est pas configuré sur cette instance Kortix. Un administrateur de la plateforme ajoute d'abord son app OAuth.",
+    "connectAfterCreate": "Connectez {provider} après avoir créé ce workspace. Migrez-le ensuite dans Paramètres du workspace › Git.",
+    "connect": "Connecter {provider}",
+    "connecting": "En attente de {provider}…",
+    "connectError": "Impossible d'ouvrir la connexion à {provider}. Autorisez les pop-ups et réessayez.",
+    "connectedAs": "Connecté en tant que {account}",
+    "loadProvidersError": "Impossible de charger les fournisseurs Git.",
+    "retry": "Réessayer",
+    "modeExisting": "Dépôt existant",
+    "modeNew": "Nouveau dépôt",
+    "repositoryLabel": "Dépôt",
+    "loadRepositoriesError": "Impossible de charger les dépôts. Réessayez.",
+    "newNameLabel": "Nom du dépôt",
+    "newNameHint": "Kortix crée un dépôt vide avec ce nom.",
+    "newNameInvalid": "Utilisez des lettres, des chiffres, des points, des tirets et des tirets bas.",
+    "managedTitle": "Ce workspace utilise le Git géré par Kortix",
+    "managedDescription": "Migrez-le vers votre propre dépôt GitHub, GitLab ou Bitbucket. Toutes les branches et tous les commits suivent.",
+    "migrateAction": "Migrer le dépôt",
+    "migrateTitle": "Migrer le dépôt",
+    "migrateDescription": "Kortix copie toutes les branches et tous les commits dans votre dépôt. Les nouvelles sessions l’utilisent ensuite.",
+    "migrateRequirement": "Choisissez un dépôt vide. Arrêtez d'abord les sessions actives et fermez les demandes de modification ouvertes.",
+    "migratedToast": "Dépôt migré",
+    "migrateError": "Impossible de migrer le dépôt. Réessayez.",
+    "cancel": "Annuler"
   }
 }

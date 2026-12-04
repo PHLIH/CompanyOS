@@ -373,7 +373,8 @@
       "ownerTypeOrg": "Организација",
       "createPersonalAuthorize": "Kortix će prvi put zatražiti vašu autorizaciju na GitHubu kada kreirate repozitorijum na ličnom nalogu.",
       "importHint": "Kortix čita agente iz kortix.yaml u ovom repozitorijumu. Bez njega, workspace se otvara sa promptom za podešavanje koji kopiraš u svog agenta za kodiranje."
-    }
+    },
+    "advanced": "Напредно"
   },
   "projectHome": {
     "welcome": {
@@ -22432,7 +22433,8 @@
       "workspace_config": {
         "name": "Конфигурација workspace-а",
         "in_eu": "Чува се у ЕУ.",
-        "open": "Чува се у GitHub репозиторијуму у САД."
+        "open": "Хостује је Git којим управља Kortix. Мигрирај сваки workspace у свој Git репозиторијум.",
+        "depends": "Чува се у твом Git репозиторијуму. Где се налази зависи од твог Git провајдера."
       },
       "sandboxes": {
         "name": "Sandbox-ови и фајлови",
@@ -29131,5 +29133,32 @@
       "app": "Aplikacija uživo",
       "appPort": "Radi na portu {port}"
     }
+  },
+  "gitHosting": {
+    "providerLabel": "Git провајдер",
+    "setupUnavailable": "{provider} није подешен на овој Kortix инстанци. Администратор платформе прво додаје његову OAuth апликацију.",
+    "connectAfterCreate": "Повежи {provider} када направиш овај workspace. Затим га мигрирај у Подешавањима workspace-а › Git.",
+    "connect": "Повежи {provider}",
+    "connecting": "Чека се {provider}…",
+    "connectError": "Пријава на {provider} није могла да се отвори. Дозволи искачуће прозоре и покушај поново.",
+    "connectedAs": "Повезано као {account}",
+    "loadProvidersError": "Git провајдери нису могли да се учитају.",
+    "retry": "Покушај поново",
+    "modeExisting": "Постојећи репозиторијум",
+    "modeNew": "Нови репозиторијум",
+    "repositoryLabel": "Репозиторијум",
+    "loadRepositoriesError": "Репозиторијуми нису могли да се учитају. Покушај поново.",
+    "newNameLabel": "Име репозиторијума",
+    "newNameHint": "Kortix прави празан репозиторијум са овим именом.",
+    "newNameInvalid": "Користи слова, бројеве, тачке, цртице и доње црте.",
+    "managedTitle": "Овај workspace користи Git којим управља Kortix",
+    "managedDescription": "Мигрирај га у свој GitHub, GitLab или Bitbucket репозиторијум. Све гране и commit-ови прелазе с њим.",
+    "migrateAction": "Мигрирај репозиторијум",
+    "migrateTitle": "Мигрирај репозиторијум",
+    "migrateDescription": "Kortix копира све гране и commit-ове у твој репозиторијум. Нове сесије затим користе њега.",
+    "migrateRequirement": "Изабери празан репозиторијум. Прво заустави активне сесије и затвори отворене захтеве за измену.",
+    "migratedToast": "Репозиторијум је мигриран",
+    "migrateError": "Репозиторијум није могао да се мигрира. Покушај поново.",
+    "cancel": "Откажи"
   }
 }

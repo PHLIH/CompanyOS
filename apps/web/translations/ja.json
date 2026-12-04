@@ -373,7 +373,8 @@
       "ownerTypeOrg": "組織",
       "createPersonalAuthorize": "個人アカウントにリポジトリを初めて作成するとき、Kortix は GitHub で認可を求めます。",
       "importHint": "Kortix はこのリポジトリの kortix.yaml からエージェントを読み込みます。ファイルがない場合、ワークスペースはコーディングエージェントにコピーするセットアッププロンプトを表示します。"
-    }
+    },
+    "advanced": "詳細設定"
   },
   "projectHome": {
     "welcome": {
@@ -22432,7 +22433,8 @@
       "workspace_config": {
         "name": "ワークスペースの設定",
         "in_eu": "EU内に保存されています。",
-        "open": "米国のGitHubリポジトリに保存されています。"
+        "open": "Kortix管理のGitでホストされています。各ワークスペースを自分のGitリポジトリに移行してください。",
+        "depends": "自分のGitリポジトリに保存されています。保存場所はGitプロバイダーによって異なります。"
       },
       "sandboxes": {
         "name": "サンドボックスとファイル",
@@ -29131,5 +29133,32 @@
       "app": "ライブアプリ",
       "appPort": "ポート {port} で実行中"
     }
+  },
+  "gitHosting": {
+    "providerLabel": "Gitプロバイダー",
+    "setupUnavailable": "このKortixインスタンスでは{provider}が設定されていません。先にプラットフォーム管理者がOAuthアプリを追加します。",
+    "connectAfterCreate": "このワークスペースを作成した後に{provider}を接続してください。その後、ワークスペース設定 › Gitで移行します。",
+    "connect": "{provider}を接続",
+    "connecting": "{provider}を待っています…",
+    "connectError": "{provider}のサインインを開けませんでした。ポップアップを許可して、もう一度お試しください。",
+    "connectedAs": "{account}として接続済み",
+    "loadProvidersError": "Gitプロバイダーを読み込めませんでした。",
+    "retry": "再試行",
+    "modeExisting": "既存のリポジトリ",
+    "modeNew": "新しいリポジトリ",
+    "repositoryLabel": "リポジトリ",
+    "loadRepositoriesError": "リポジトリを読み込めませんでした。もう一度お試しください。",
+    "newNameLabel": "リポジトリ名",
+    "newNameHint": "Kortixはこの名前で空のリポジトリを作成します。",
+    "newNameInvalid": "英字、数字、ドット、ハイフン、アンダースコアを使用してください。",
+    "managedTitle": "このワークスペースはKortix管理のGitを使用しています",
+    "managedDescription": "自分のGitHub、GitLab、Bitbucketリポジトリに移行します。すべてのブランチとコミットが一緒に移動します。",
+    "migrateAction": "リポジトリを移行",
+    "migrateTitle": "リポジトリを移行",
+    "migrateDescription": "Kortixはすべてのブランチとコミットをあなたのリポジトリにコピーします。以降の新しいセッションはそれを使用します。",
+    "migrateRequirement": "空のリポジトリを選んでください。先にアクティブなセッションを停止し、開いている変更リクエストを閉じてください。",
+    "migratedToast": "リポジトリを移行しました",
+    "migrateError": "リポジトリを移行できませんでした。もう一度お試しください。",
+    "cancel": "キャンセル"
   }
 }

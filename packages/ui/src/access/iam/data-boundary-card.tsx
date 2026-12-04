@@ -21,6 +21,11 @@
 // blocker carries "Contact us": an email to support that names the account.
 // Support moves the drive (apps/api/scripts/move-drives-region.ts).
 //
+// Workspace config is outside the boundary while a workspace stays on
+// Kortix-managed Git. Inside Workspace settings (`workspaceId`), when this
+// workspace is one of them, its row carries "Migrate repository": the same
+// dialog as the Git section's notice.
+//
 // Both directions confirm first. A turn-on that races a new blocker fails with
 // 409; the failure stays in the dialog and the refetch shows the blockers in
 // the list. The switch never moves optimistically.
@@ -29,7 +34,14 @@ import { CheckCircleIcon, GlobeHemisphereWestIcon, ProhibitIcon, SlidersHorizont
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { getAccountDataBoundary, setAccountDataBoundary, deleteDataBoundarySessions, type DataBoundaryPart } from '@kortix/sdk';
+import {
+  getAccountDataBoundary,
+  getProjectDetail,
+  setAccountDataBoundary,
+  deleteDataBoundarySessions,
+  type DataBoundaryPart,
+} from '@kortix/sdk';
+import { contract, qk } from '@kortix/sdk/react';
 
 import { Button } from '../../primitives/button';
 import { ConfirmDialog } from '../../primitives/confirm-dialog';
@@ -42,6 +54,9 @@ import { Switch } from '../../primitives/switch';
 import { infoToast, successToast } from '../../primitives/toast';
 import { useTranslations } from '../../i18n';
 import { cn } from '../../lib/utils';
+import { PROJECT_ACTIONS } from '../../internal/lib/project-actions';
+import { useProjectCan } from '../../internal/lib/use-project-can';
+import { MigrateGitDialog } from '../../workspace/git/migrate-git-dialog';
 import { WORKSPACE_DATA_BOUNDARY_QUERY } from './data-boundary-query';
 
 export const dataBoundaryQueryKey = (accountId: string) => ['account-data-boundary', accountId] as const;
@@ -70,7 +85,7 @@ const STATE_ICON = {
   depends: SlidersHorizontalIcon,
 } as const;
 
-export function DataBoundaryCard({ accountId }: { accountId: string }) {
+export function DataBoundaryCard({ accountId, workspaceId }: { accountId: string; workspaceId?: string }) {
   const t = useTranslations('dataBoundary');
   const queryClient = useQueryClient();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -246,6 +261,9 @@ export function DataBoundaryCard({ accountId }: { accountId: string }) {
                       <p className="text-muted-foreground mt-0.5 text-xs">{partDetail(part)}</p>
                     </div>
                     <span className="text-muted-foreground shrink-0 text-xs">{stateLabel(part)}</span>
+                    {part.id === 'workspace_config' && part.state === 'open' && workspaceId ? (
+                      <MigrateWorkspaceAction workspaceId={workspaceId} />
+                    ) : null}
                   </li>
                 );
               })
@@ -308,5 +326,27 @@ export function DataBoundaryCard({ accountId }: { accountId: string }) {
         onConfirm={() => deleteMutation.mutate()}
       />
     </section>
+  );
+}
+
+/** "Migrate repository" on the Workspace config row, for a workspace on Kortix-managed Git. */
+function MigrateWorkspaceAction({ workspaceId }: { workspaceId: string }) {
+  const t = useTranslations('gitHosting');
+  const [open, setOpen] = useState(false);
+  const canWrite = useProjectCan(workspaceId, PROJECT_ACTIONS.PROJECT_WRITE).allowed === true;
+  const detail = useQuery({
+    queryKey: qk.project.detail(workspaceId),
+    queryFn: () => getProjectDetail(workspaceId),
+    ...contract('config'),
+  });
+  const project = detail.data?.project;
+  if (!project || !canWrite || detail.data?.git_connection?.managed !== true) return null;
+  return (
+    <>
+      <Button variant="outline" size="sm" className="shrink-0" onClick={() => setOpen(true)} data-testid="data-boundary-migrate-git">
+        {t('migrateAction')}
+      </Button>
+      <MigrateGitDialog project={project} open={open} onOpenChange={setOpen} />
+    </>
   );
 }
