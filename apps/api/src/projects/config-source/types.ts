@@ -15,7 +15,7 @@
  */
 import type { ResolvedManifest } from '@kortix/manifest-schema';
 import type { ConfigAuthor, ConfigChangeApplied, ConfigChangeFile, ConfigVersionId } from '@kortix/api-contract';
-import type { ProjectFileEntry } from '../git/types';
+import type { GitBackedProject, ProjectFileEntry } from '../git/types';
 import type { ParsedManifest } from '../trigger-types';
 
 /**
@@ -26,6 +26,38 @@ import type { ParsedManifest } from '../trigger-types';
  */
 export interface ConfigTreeEntry extends ProjectFileEntry {
   mode?: number;
+}
+
+/**
+ * Platinum's commit id: `vc_` and a 26-character Crockford ULID (`COMMIT_ID_RE`
+ * in Platinum's `apps/api/src/vol/paths.ts`, made by `newCommitId`). Platinum
+ * reads any other `at` as `head` or as a tag name, so the volume store refuses
+ * it before any read.
+ */
+export const VOLUME_VERSION_ID = /^vc_[0-9A-HJKMNP-TV-Z]{26}$/;
+
+/**
+ * The head a config volume row (`config_volumes.head_version_id`) serves:
+ * the head when it is a volume version id ({@link VOLUME_VERSION_ID}), else
+ * null, as for a row with no head. The one check of a head: every reader that
+ * decides whether a workspace is served from its config volume, and at which
+ * version, asks it. So no reader hands Platinum an `at` it would read as
+ * `head` or a tag.
+ */
+export function servableVolumeHead(head: string | null | undefined): string | null {
+  return head && VOLUME_VERSION_ID.test(head) ? head : null;
+}
+
+/** Options of a file or tree read. */
+export interface ConfigReadOptions {
+  /** The version to read; the head when absent. */
+  at?: ConfigVersionId;
+  /**
+   * Stops the read: the config volume store sends it with every provider
+   * call, and a read that is waiting when it aborts fails. The git store does
+   * not take it.
+   */
+  signal?: AbortSignal;
 }
 
 /** A version id that this store cannot name a version with. Both stores throw it before any read or write. */
@@ -131,14 +163,14 @@ export interface ConfigSource {
    * `RepoFileNotFoundError` when the file does not exist at that version, and
    * another error when the read itself failed.
    */
-  readFile(path: string, opts?: { at?: ConfigVersionId }): Promise<string>;
+  readFile(path: string, opts?: ConfigReadOptions): Promise<string>;
 
   /**
    * One file's exact bytes at `at` (default: head): the read for a file that
    * is not UTF-8 text (an image, a PDF). `readFile` replaces bytes that are
    * not valid UTF-8. Throws as `readFile`.
    */
-  readFileBytes(path: string, opts?: { at?: ConfigVersionId }): Promise<Uint8Array>;
+  readFileBytes(path: string, opts?: ConfigReadOptions): Promise<Uint8Array>;
 
   /** Best-effort batch warmup; subsequent reads remain authoritative. */
   prefetchFiles(paths: readonly string[], opts?: { at?: ConfigVersionId }): Promise<void>;
@@ -155,7 +187,7 @@ export interface ConfigSource {
    * without one) and leaves `mode` out where the listing names none; git
    * leaves it out.
    */
-  readTree(opts?: { at?: ConfigVersionId; prefix?: string }): Promise<ConfigTreeEntry[]>;
+  readTree(opts?: ConfigReadOptions & { prefix?: string }): Promise<ConfigTreeEntry[]>;
 
   /**
    * The parsed manifest at head, with imports resolved. Null when the config
@@ -227,6 +259,13 @@ export interface ConfigRefReader {
   readManifestFile(opts?: ConfigManifestAtOptions): Promise<ConfigManifestFile | null>;
   /** The parsed manifest the workspace runs now (the head, with its fallback): `ConfigSource.readManifest`. */
   readServedManifest(opts?: ConfigManifestReadOptions): Promise<ParsedManifest | null>;
+  /**
+   * Git store only: the project with the git credential this reader's reads
+   * use, resolved at most once per reader. A caller that runs its own git step
+   * on the same repository (a mirror refresh) takes it here, so the credential
+   * is not resolved a second time. The volume store has none.
+   */
+  readonly gitProject?: () => Promise<GitBackedProject>;
 }
 
 /** One version to save. */

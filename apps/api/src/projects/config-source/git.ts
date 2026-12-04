@@ -167,6 +167,7 @@ export function gitRefReader(
       return readManifestFromRepo(authed, manifestCandidatePaths(authed.manifestPath), ref, opts);
     },
     readServedManifest: async (opts) => readManifest(await git(), opts),
+    gitProject: git,
   };
 }
 

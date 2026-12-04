@@ -27,7 +27,7 @@ import { type LoadedAgents, extractAgents } from '../agents';
 import { listManagedSkills } from '../../skills/catalog';
 import { runtimeManifest } from '../manifest-io';
 import { type FileManifestIssue, type ManifestHealth, manifestHealthOf, manifestHealthWithout } from '../lib/manifest-health';
-import { configReaderAt, type ConfigManifestFile, type ConfigRefReader, type ConfigStoreProject } from '../config-source';
+import { configReaderAt, rethrowConfigVolumeUnavailable, type ConfigManifestFile, type ConfigRefReader, type ConfigStoreProject } from '../config-source';
 import { isRepoFileNotFoundError } from './files';
 import type { GitBackedProject, ProjectConfigSummary, ProjectFileEntry } from './types';
 
@@ -343,7 +343,8 @@ function withSyntaxErrorConsequence(health: ManifestHealth, lastGoodCommit: stri
 
 /**
  * Every project skill's description, from its SKILL.md frontmatter at `ref`.
- * A skill whose folder has no readable SKILL.md reads as null.
+ * A skill whose folder has no readable SKILL.md reads as null. A config volume
+ * outage throws (`ConfigVolumeUnavailableError`): the caller answers 503.
  *
  * One batched fetch for every SKILL.md first (`prefetchRepoFiles`): on a cold
  * partial store each per-file read is its own fetch from the host, and
@@ -358,12 +359,16 @@ export async function readProjectSkillDescriptions(
   reader?: ConfigRefReader,
 ): Promise<Record<string, string | null>> {
   const folders = skills && typeof skills === 'object' && !Array.isArray(skills) ? Object.entries(skills) : [];
-  const at = reader ?? (await configReaderAt(project, ref));
+  const at = reader ?? (await configReaderAt(project, ref, { gitAuth: 'none' }));
   await at.prefetchFiles(folders.map(([, folder]) => `${String(folder)}/SKILL.md`));
   return Object.fromEntries(
     await Promise.all(
       folders.map(async ([name, folder]) => {
-        const text = await at.readFile(`${String(folder)}/SKILL.md`).catch(() => null);
+        // A SKILL.md that cannot be read has no description, unless the config volume is down: that throws (503).
+        const text = await at.readFile(`${String(folder)}/SKILL.md`).catch((err: unknown) => {
+          rethrowConfigVolumeUnavailable(err);
+          return null;
+        });
         return [name, text ? (parseFrontmatter(text).description ?? null) : null] as const;
       }),
     ),
@@ -402,6 +407,8 @@ export function declaredSkillFiles(manifest: Record<string, unknown>): Array<{ n
  * with the API, not with the repository. The saved summaries
  * (`projects/config-summary/`) store this. `files` must be the listing at the
  * same version. The store is `configReaderAt(project, ref)`, or `opts.reader`.
+ * Git reads with the project as given (`gitAuth: 'none'`), as the git readers
+ * did before the config seam.
  */
 export async function loadRepoConfigSummary(
   project: ConfigStoreProject,
@@ -413,7 +420,7 @@ export async function loadRepoConfigSummary(
   // failed (a fetch timeout, a byte limit) throws instead of reading as
   // "no manifest" or "no description". The build fails and keeps the last row.
   const strict = opts.strict === true;
-  const reader = opts.reader ?? (await configReaderAt(project, ref));
+  const reader = opts.reader ?? (await configReaderAt(project, ref, { gitAuth: 'none' }));
   const [repoFiles, read] = await Promise.all([files ?? reader.listFiles(), readProjectManifest(reader, strict)]);
   const repoPaths = new Set(repoFiles.map((file) => file.path));
   let health = projectManifestHealth(read, repoPaths, project.manifestPath);

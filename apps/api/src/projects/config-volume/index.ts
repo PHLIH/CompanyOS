@@ -282,14 +282,15 @@ function volumeReadPath(path: string): string {
   return `/${segments.join('/')}`;
 }
 
-/** Run a read, again while Platinum answers `409 index_pending` (right after a commit). */
-export async function whileIndexPending<T>(read: () => Promise<T>): Promise<T> {
+/** Run a read, again while Platinum answers `409 index_pending` (right after a commit). An aborted `signal` sends no read again. */
+export async function whileIndexPending<T>(read: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   for (const wait of INDEX_PENDING_WAITS_MS) {
     try {
       return await read();
     } catch (err) {
-      if (!(err instanceof DriveStorageError && err.code === 'index_pending')) throw err;
+      if (!(err instanceof DriveStorageError && err.code === 'index_pending') || signal?.aborted) throw err;
       await Bun.sleep(wait);
+      signal?.throwIfAborted();
     }
   }
   return read();
@@ -328,12 +329,15 @@ function isMissingPath(err: unknown): boolean {
   return err instanceof DriveStorageError && err.status === 404 && err.code === 'path_not_found';
 }
 
-/** One file's exact bytes at `at` (default: the head). Throws `RepoFileNotFoundError` only for Platinum's `path_not_found`, `ConfigVersionInvalidError` for an unknown version. */
-export async function readConfigFileBytes(cv: ConfigVolume, path: string, opts: { at?: string } = {}): Promise<Uint8Array> {
+/**
+ * One file's exact bytes at `at` (default: the head). Throws `RepoFileNotFoundError` only for Platinum's `path_not_found`,
+ * `ConfigVersionInvalidError` for an unknown version. `signal` stops the read (the volume client then throws its `503`).
+ */
+export async function readConfigFileBytes(cv: ConfigVolume, path: string, opts: { at?: string; signal?: AbortSignal } = {}): Promise<Uint8Array> {
   const at = opts.at ?? cv.head ?? undefined;
   const target = volumeReadPath(path);
   try {
-    return new Uint8Array(await whileIndexPending(async () => (await readVolumeFile(cv.volume, target, undefined, at)).arrayBuffer()));
+    return new Uint8Array(await whileIndexPending(async () => (await readVolumeFile(cv.volume, target, undefined, at, opts.signal)).arrayBuffer(), opts.signal));
   } catch (err) {
     if (isUnknownVersion(err)) throw unknownVersionError(at ?? 'head', err);
     if (isMissingPath(err)) throw new RepoFileNotFoundError(path, at ?? 'head', err);
@@ -349,7 +353,7 @@ export async function readConfigFileBytes(cv: ConfigVolume, path: string, opts: 
  * {@link readConfigFileBytes} and {@link saveConfigVersionBytes}. Errors as
  * {@link readConfigFileBytes}.
  */
-export async function readConfigFile(cv: ConfigVolume, path: string, opts: { at?: string } = {}): Promise<string> {
+export async function readConfigFile(cv: ConfigVolume, path: string, opts: { at?: string; signal?: AbortSignal } = {}): Promise<string> {
   return new TextDecoder('utf-8', { ignoreBOM: true }).decode(await readConfigFileBytes(cv, path, opts));
 }
 
@@ -360,8 +364,12 @@ export async function readConfigFile(cv: ConfigVolume, path: string, opts: { at?
  * `409 not_a_directory`. `recursive: false` lists only the folder's own files.
  * Empty when the folder is not there (Platinum's `path_not_found`; any other
  * 404 throws). Throws `ConfigVersionInvalidError` for an unknown version.
+ * `signal` stops the listing, as each page's own 60 s timeout does.
  */
-export async function readConfigTree(cv: ConfigVolume, opts: { at?: string; prefix?: string; recursive?: boolean } = {}): Promise<ConfigTreeEntry[]> {
+export async function readConfigTree(
+  cv: ConfigVolume,
+  opts: { at?: string; prefix?: string; recursive?: boolean; signal?: AbortSignal } = {},
+): Promise<ConfigTreeEntry[]> {
   const at = opts.at ?? cv.head ?? undefined;
   const prefix = opts.prefix?.replace(/\/+$/, '');
   const root = prefix ? volumeReadPath(prefix) : '/';
@@ -369,9 +377,9 @@ export async function readConfigTree(cv: ConfigVolume, opts: { at?: string; pref
   let cursor: string | undefined;
   try {
     do {
-      const page = await whileIndexPending(() =>
-        listVolumeFilesPage(cv.volume, root, { recursive: opts.recursive ?? true, cursor, at, signal: AbortSignal.timeout(60_000) }),
-      );
+      const pageTimeout = AbortSignal.timeout(60_000);
+      const signal = opts.signal ? AbortSignal.any([opts.signal, pageTimeout]) : pageTimeout;
+      const page = await whileIndexPending(() => listVolumeFilesPage(cv.volume, root, { recursive: opts.recursive ?? true, cursor, at, signal }), opts.signal);
       for (const e of page.entries as Array<VolumeEntry & { mode?: unknown }>) {
         if (e.type !== 'file') continue;
         // The permission bits, when the listing names them (P3.6: a release keeps the executable bit).

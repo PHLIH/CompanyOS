@@ -47,6 +47,7 @@ export function agentsGrantingApp(
  *
  * A workspace served from its config volume reads the volume head
  * (`configSourceFor`): never stale, so `forceRefresh` is a git-only option.
+ * Git reads with the project as given (`gitAuth: 'none'`), as before.
  *
  * Throws when the manifest cannot be read; the route answers 503.
  */
@@ -54,7 +55,7 @@ export async function readAgentsGrantingApp(
   project: ConfigStoreProject,
   appSlug: string,
 ): Promise<AppAgentGrant[]> {
-  const manifest = await configSourceFor(project).readManifest({ rethrowReadErrors: true, forceRefresh: true });
+  const manifest = await configSourceFor(project, { gitAuth: 'none' }).readManifest({ rethrowReadErrors: true, forceRefresh: true });
   if (!manifest) return [];
   return agentsGrantingApp(manifest.raw.agents, appSlug, manifest.path, manifest.imports?.origins.agents);
 }

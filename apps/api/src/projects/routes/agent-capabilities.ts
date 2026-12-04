@@ -14,7 +14,7 @@ import { buildAgentCapabilities } from '../lib/agent-capabilities';
 import { projectsApp } from '../lib/app';
 import { type HiddenResources, hiddenResourcesForRequest, skillSlugFromPath } from '../lib/project-resources';
 import { featureFlagsEnvValue } from '../lib/feature-flag-env';
-import { configReaderAt } from '../config-source';
+import { configReaderAt, rethrowConfigVolumeUnavailable } from '../config-source';
 import { enabledBuiltinAgentKey, projectBuiltinAgents } from '../lib/my-kortix-agent';
 
 const ToolSchema = z.object({
@@ -67,7 +67,11 @@ async function projectCatalog(c: Parameters<typeof loadProjectForUser>[0], proje
   // `rethrowReadErrors`: a failed read throws, so only a repository with
   // no kortix.yaml reads as null. That repository (a linked repo before setup)
   // still has the built-in catalog: Customize › Skills lists it instead of an error.
-  const manifest = await reader.readServedManifest({ rethrowReadErrors: true }).catch(() => undefined);
+  // A config volume that is down answers 503 (http-errors.ts), not "no readable kortix.yaml".
+  const manifest = await reader.readServedManifest({ rethrowReadErrors: true }).catch((err: unknown) => {
+    rethrowConfigVolumeUnavailable(err);
+    return undefined;
+  });
   if (manifest === undefined) {
     return { error: { body: { error: 'The project has no readable kortix.yaml.', code: 'manifest_read' }, status: 400 as const } };
   }

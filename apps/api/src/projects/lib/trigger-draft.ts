@@ -16,7 +16,7 @@ import { streamSchedules } from '../trigger-events/poll-store';
 import { ensureProjectTriggerRuntime } from '../trigger-runtime-catalog';
 import { nextTriggerScheduleSlot, validateTriggerCron, validateTriggerTimezone } from '../trigger-schedule';
 import { GIT_TRIGGER_SESSION_MODES, type GitTriggerEventFields, type GitTriggerLogFields, type GitTriggerSessionMode, type GitTriggerSpec, type GitTriggerType, type LoadedTriggers, MANIFEST_FILENAME, type ParsedManifest, defaultTriggerSessionMode, eventOnlyKeyError, extractTriggers, parseExpectEventWithin, parseMaxLateness, parseOverlap, parseRunCaps, parseAppField, parseEventFields, parseLogFields, parseEvery, parseTargetField, triggerSpecToFlatEntry, MONITOR_REMOVED } from '../triggers';
-import { configReaderAt } from '../config-source';
+import { configReaderAt, rethrowConfigVolumeUnavailable } from '../config-source';
 import { PRIVATE_TRIGGER_SESSION_ACCESS, loadTriggerSessionAccessMap } from '../trigger-session-access';
 import { type ProjectRow, deriveKortixApiRoot, normalizeBoolean, normalizeString } from './serializers';
 import { triggersPausedForProject } from './trigger-scheduler-state';
@@ -58,6 +58,8 @@ export async function loadTriggersForResponse(
     manifest = await reader.readServedManifest();
     loaded = manifest ? extractTriggers(manifest) : { specs: [], errors: [] };
   } catch (error) {
+    // A config volume that is down answers 503 (http-errors.ts), never a list with a manifest error.
+    rethrowConfigVolumeUnavailable(error);
     loaded = {
       specs: [],
       errors: [

@@ -6,7 +6,8 @@
  * summary, and from the store before a summary exists), the skill
  * descriptions with no reader passed, the sandbox templates and their
  * Dockerfile, the release agent roster, the App grants, and the connector
- * specs.
+ * specs. A template sync whose manifest read fails keeps the workspace's
+ * default sandbox.
  *
  * Git-only: the skill writes. A served workspace refuses them (409
  * `served_from_config_volume`) before any read; with the flag off they commit
@@ -22,7 +23,7 @@ const { V1, readerFixtures, sideOf } = await import('./helpers/config-volume-rea
 const { SERVED } = await import('./helpers/config-volume-write-refusal');
 const { fakePlatinum } = await import('./helpers/fake-config-volume');
 const { eq } = await import('drizzle-orm');
-const { connectors } = await import('@kortix/db');
+const { connectors, projects } = await import('@kortix/db');
 const { db } = await import('../shared/db');
 const { withProjectGitAuth } = await import('../projects/lib/git');
 const { loadProjectAgentGovernance } = await import('../channels/slack/selection');
@@ -105,6 +106,26 @@ describe('flag on and a volume head: the volume, and no git process', () => {
     expect(await readConfigSummary(fresh.projectId, row.defaultBranch)).toBeNull();
     const got = await fx.measured(() => goalAgentConfig(row));
     expect(sideOf(JSON.stringify(got.value))).toBe('volside');
+    expect(fx.gitCalls()).toBe(0);
+  });
+
+  test('sandbox templates: a manifest read that fails keeps the default sandbox; a manifest read that names none clears it', async () => {
+    const fresh = await fx.workspace('on');
+    const metadata = ((await fx.rowOf(fresh)).metadata ?? {}) as Record<string, unknown>;
+    await db.update(projects).set({ metadata: { ...metadata, default_sandbox_slug: `${fresh.side}-env` } }).where(eq(projects.projectId, fresh.projectId));
+    const defaultSandbox = async () => ((await fx.rowOf(fresh)).metadata as Record<string, unknown> | null)?.default_sandbox_slug ?? null;
+    const project = await withProjectGitAuth(await fx.rowOf(fresh));
+    // The provider fails every call: the manifest of the volume head cannot be read.
+    fake.inject(/./, 500, 'internal', Number.MAX_SAFE_INTEGER);
+    try {
+      await listTemplatesForProject(project, { forceTomlSync: true });
+    } finally {
+      fake.clearFaults();
+    }
+    const afterFailedRead = await defaultSandbox();
+    // Read: the volume's kortix.yaml names no `default_environment`.
+    await listTemplatesForProject(project, { forceTomlSync: true });
+    expect({ afterFailedRead, afterRead: await defaultSandbox() }).toEqual({ afterFailedRead: 'volside-env', afterRead: null });
     expect(fx.gitCalls()).toBe(0);
   });
 
