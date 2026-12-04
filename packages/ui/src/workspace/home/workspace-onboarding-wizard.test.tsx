@@ -32,6 +32,8 @@ for (const [key, value] of Object.entries({
   KeyboardEvent: browser.KeyboardEvent,
   CustomEvent: browser.CustomEvent,
   getComputedStyle: browser.getComputedStyle.bind(browser),
+  // The pick grid's scroll area watches its size; happy-dom has no observer.
+  ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
   IS_REACT_ACT_ENVIRONMENT: true,
 })) {
   originals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
@@ -48,6 +50,7 @@ let modelsGate: Promise<void> | null = null;
 let connectors: AdminConnector[] = [];
 let extraCatalog: DiscoverConnector[] = [];
 let installedProfiles: string[] | undefined;
+let detailVariants: { kind: string; url: string | null; installed?: string[] }[] = [];
 /** The server's installed profiles per managed app id (catalog `installed`). */
 let managedInstalled: Record<string, string[]> = {};
 /** The workspace's Slack install and Teams install, as the server returns them. */
@@ -100,7 +103,7 @@ mock.module("@kortix/sdk", () => ({
   listDiscoverConnectors: async () => ({ items: catalog(), hasMore: false }),
   listDiscoverSections: async () => ({ popular: [], categories: [], sections: [] }),
   listConnectToolkits: async (_id: string, query: { q?: string }) => ({ provider: 'composio', toolkits: query.q === 'Slack' ? [{ slug: 'Slack', name: 'Slack', connected: false, isNoAuth: false, logo: null }] : query.q === 'Figma' ? [{ slug: 'figma', name: 'Figma', connected: false, isNoAuth: false, logo: null }] : [], hasMore: false }),
-  getDiscoverConnector: async (_id: string, id: string) => ({ item: catalog().find((item) => item.id === id), variants: [], installed: installedProfiles ?? catalog().find((item) => item.id === id)?.installed }),
+  getDiscoverConnector: async (_id: string, id: string) => ({ item: catalog().find((item) => item.id === id), variants: detailVariants, installed: installedProfiles ?? catalog().find((item) => item.id === id)?.installed }),
   getSlackInstallation: async () => slackInstallation,
   getSlackMode: async () => ({
     oauth_available: true,
@@ -243,6 +246,7 @@ afterEach(async () => {
   connectors = [];
   extraCatalog = [];
   installedProfiles = undefined;
+  detailVariants = [];
   managedInstalled = {};
   slackInstallation = null;
   teamsInstallation = null;
@@ -271,6 +275,12 @@ const progress = () =>
 /** The first progress segment: a button only once that step is passed. */
 const firstStep = () =>
   document.body.querySelector<HTMLButtonElement>("[data-testid=workspace-onboarding] nav button") ?? undefined;
+const goToStep = async (position: number) => {
+  const target = document.body.querySelectorAll<HTMLButtonElement>("[data-testid=workspace-onboarding] nav button")[position - 1];
+  if (!target) throw new Error(`step ${position} is not a passed step`);
+  await act(async () => target.click());
+  await settle();
+};
 const goToFirstStep = async () => {
   const target = firstStep();
   if (!target) throw new Error("the first step is not a passed step");
@@ -284,6 +294,17 @@ const row = (name: string) =>
 /** The catalog read starts with the apps step; wait for its row. */
 async function waitForRow(name: string) {
   for (let attempt = 0; attempt < 20 && !row(name); attempt++) await settle();
+}
+/** An app's tile in the pick grid. */
+const tile = (name: string) => row(name)?.querySelector("button") ?? undefined;
+/** Picks each app on the apps step, then moves on to the connect step. */
+async function pickAndContinue(...names: string[]) {
+  for (const name of names) {
+    await waitForRow(name);
+    await click(name);
+  }
+  await click(`Continue with ${names.length} ${names.length === 1 ? "app" : "apps"}`);
+  expect(heading()).toBe("Connect your tools");
 }
 
 test("a new workspace starts on the profile; one pick saves it and moves on", async () => {
@@ -316,13 +337,13 @@ test("a model read that lands while the profile saves still skips the model step
   await act(async () => releaseSave());
   await settle();
 
-  expect(heading()).toBe("Connect your tools");
+  expect(heading()).toBe("Which tools does your team use?");
 });
 
 test("switching workspace resets the step", async () => {
   await render({ use_case: "engineering" });
   await click("Skip for now");
-  expect(heading()).toBe("Connect your tools");
+  expect(heading()).toBe("Which tools does your team use?");
 
   await render({}, "synthetic-second-workspace");
   expect(heading()).toBe("What will you use Kortix for?");
@@ -350,7 +371,7 @@ test("a saved use case resumes on the model step; nothing connected reads as ski
   expect(text()).not.toContain("models ready");
   await click("Skip for now");
 
-  expect(heading()).toBe("Connect your tools");
+  expect(heading()).toBe("Which tools does your team use?");
   expect(text()).not.toContain("Connected");
   expect(button("Open workspace")).toBeDefined();
   expect(stamp).not.toHaveBeenCalled();
@@ -372,11 +393,14 @@ test("a runnable model skips the model step; a connected app reads as connected"
   ];
   managedInstalled = { github: ["github-a1"] };
   await render({ use_case: "founder" });
-  expect(heading()).toBe("Connect your tools");
-  expect(progress()).toBe("Step 2 of 2");
+  expect(heading()).toBe("Which tools does your team use?");
+  // The connect step counts while picking, so the total holds still as tiles toggle.
+  expect(progress()).toBe("Step 2 of 3");
   await waitForRow("GitHub");
-  expect(row("GitHub")?.querySelector('[role="status"]')?.textContent).toBe("Connected");
-  expect(button("Connect Gmail")).toBeDefined();
+  // A connected app reads Connected, in words, and cannot be picked; the rest can.
+  expect(tile("GitHub")?.getAttribute("aria-disabled")).toBe("true");
+  expect(tile("GitHub")?.textContent).toContain("Connected");
+  expect(tile("Gmail")?.getAttribute("aria-pressed")).toBe("false");
   await goToFirstStep();
   expect(heading()).toBe("What will you use Kortix for?");
 });
@@ -394,7 +418,7 @@ test("Slack picked on /signup adds one chat step with the one-click install; ski
   expect(install?.getAttribute("target")).toBe("_blank");
   expect(text()).not.toContain("Connected");
   await click("Skip for now");
-  expect(heading()).toBe("Connect your tools");
+  expect(heading()).toBe("Which tools does your team use?");
 });
 
 test("a runnable model resumes on the chat step, and an installed Slack reads as connected", async () => {
@@ -405,7 +429,7 @@ test("a runnable model resumes on the chat step, and an installed Slack reads as
   expect(heading()).toBe("Add Kortix to Slack");
   expect(document.body.querySelector('li [role="status"]')?.textContent).toBe("Connected");
   await click("Continue");
-  expect(heading()).toBe("Connect your tools");
+  expect(heading()).toBe("Which tools does your team use?");
 });
 
 test("Teams picked on /signup links to the Channels page until its install is live", async () => {
@@ -429,7 +453,7 @@ test("email or solo on /signup adds no chat step", async () => {
   await render({ use_case: "founder" });
   expect(progress()).toBe("Step 2 of 3");
   await click("Skip for now");
-  expect(heading()).toBe("Connect your tools");
+  expect(heading()).toBe("Which tools does your team use?");
 });
 
 test("finishing waits for the stamp: a refused stamp keeps the wizard open with the reason", async () => {
@@ -479,16 +503,117 @@ test("a profile saved with only a team size resumes past the profile", async () 
   expect(heading()).toBe("What will you use Kortix for?");
 });
 
-test("the apps step connects only the app whose Connect is clicked", async () => {
+test("the apps step lists the catalogue to pick from; picking connects nothing", async () => {
   await render({ use_case: "engineering" });
   await click("Skip for now");
   await waitForRow("GitHub");
+  for (const name of ["GitHub", "Gmail", "Notion", "Figma"]) expect(tile(name)).toBeDefined();
+  // Nothing picked: the step is the last one and opens the workspace.
+  expect(button("Open workspace")).toBeDefined();
+  await click("GitHub");
+  expect(tile("GitHub")?.getAttribute("aria-pressed")).toBe("true");
+  await click("Gmail");
+  await click("Gmail");
+  expect(tile("Gmail")?.getAttribute("aria-pressed")).toBe("false");
   expect(connectApp).not.toHaveBeenCalled();
-  expect(button("Connect Gmail")).toBeDefined();
+  // A pick adds the connect step, so the forward action moves on.
+  expect(progress()).toBe("Step 3 of 4");
+  expect(button("Open workspace")).toBeUndefined();
+});
+
+test("with nothing picked, Continue passes over the connect step and the step total holds", async () => {
+  canInvite = true;
+  await render({ use_case: "engineering" });
+  await click("Skip for now");
+  await waitForRow("GitHub");
+  const onPick = progress();
+  await click("Continue");
+  expect(heading()).toBe("Invite your team");
+  // Same total as on the pick: the passed-over step still counts.
+  expect(progress()?.split(" of ")[1]).toBe(onPick?.split(" of ")[1]);
+});
+
+test("a use-case app connected here reads Connected from the detail's installed profiles", async () => {
+  extraCatalog = [{
+    id: "kortix:linear", slug: "linear", name: "Linear", kind: "mcp",
+    mcpUrl: "https://mcp.example.test/linear", oneClick: true,
+    description: null, url: null, icon: null, domain: "example.test",
+    categories: [], feeds: ["kortix"], popularity: null, installed: [],
+  }];
+  // The detail endpoint answers the installed profiles beside the item.
+  installedProfiles = ["linear-a1"];
+  connectors = [{
+    slug: "linear-a1", name: "Linear", provider: "mcp", status: "active", state: "connected",
+    credentialMode: "shared", authorizationStrategy: "project",
+    sensitive: false, actions: [], authSecret: null, secretSet: true,
+  }];
+  await render({ use_case: "engineering" });
+  await click("Skip for now");
+  await waitForRow("Linear");
+  for (let attempt = 0; attempt < 20 && tile("Linear")?.getAttribute("aria-disabled") !== "true"; attempt++) await settle();
+  expect(tile("Linear")?.getAttribute("aria-disabled")).toBe("true");
+});
+
+for (const way of ["same endpoint", "other endpoint"] as const) {
+  test(`a use-case tile reads Connected only from a profile of its own endpoint: ${way}`, async () => {
+    extraCatalog = [{
+      id: "kortix:linear", slug: "linear", name: "Linear", kind: "mcp",
+      mcpUrl: "https://mcp.example.test/linear", oneClick: true,
+      description: null, url: null, icon: null, domain: "example.test",
+      categories: [], feeds: ["kortix"], popularity: null, installed: [],
+    }];
+    installedProfiles = ["linear-a1"];
+    // The server lists profiles per way; the same URL may end in a slash.
+    detailVariants = [
+      { kind: "mcp", url: "https://mcp.example.test/linear/", installed: way === "same endpoint" ? ["linear-a1"] : [] },
+      { kind: "mcp", url: "https://other.example.test/linear", installed: way === "same endpoint" ? [] : ["linear-a1"] },
+    ];
+    connectors = [{
+      slug: "linear-a1", name: "Linear", provider: "mcp", status: "active", state: "connected",
+      credentialMode: "shared", authorizationStrategy: "project",
+      sensitive: false, actions: [], authSecret: null, secretSet: true,
+    }];
+    await render({ use_case: "engineering" });
+    await click("Skip for now");
+    await waitForRow("Linear");
+    for (let attempt = 0; attempt < 20; attempt++) await settle();
+    expect(tile("Linear")?.getAttribute("aria-disabled") ?? null).toBe(way === "same endpoint" ? "true" : null);
+  });
+}
+
+test("an app the catalogue holds twice shows once, and one pick marks it", async () => {
+  extraCatalog = [{
+    id: "kortix:github", slug: "github-kortix", name: "GitHub", kind: "mcp",
+    mcpUrl: "https://mcp.example.test/github", oneClick: true,
+    description: null, url: null, icon: null, domain: "example.test",
+    categories: [], feeds: ["kortix"], popularity: null, installed: [],
+  }];
+  await render({ use_case: "engineering" });
+  await click("Skip for now");
+  await waitForRow("Gmail");
+  const tiles = () => Array.from(document.body.querySelectorAll("ul button")).filter((b) => b.textContent === "GitHub");
+  expect(tiles().length).toBe(1);
+  await click("GitHub");
+  expect(tiles()[0]?.getAttribute("aria-pressed")).toBe("true");
+  expect(button("Continue with 1 app")).toBeDefined();
+});
+
+test("the connect step lists only the picked apps and signs in only the one clicked", async () => {
+  await render({ use_case: "engineering" });
+  await click("Skip for now");
+  await pickAndContinue("GitHub", "Notion");
+  expect(row("Gmail")).toBeUndefined();
+  expect(button("Connect Notion")).toBeDefined();
   await click("Connect GitHub");
   expect(connectApp).toHaveBeenCalledTimes(1);
   expect((connectApp.mock.calls[0]?.[0] as { app: { slug: string } }).app.slug).toBe("github");
+  expect(row("GitHub")?.querySelector('[role="status"]')?.textContent).toBe("Connected");
   expect(button("Open workspace")).toBeDefined();
+  // Back on the pick, the picks are kept.
+  await goToStep(3);
+  expect(tile("Notion")?.getAttribute("aria-pressed")).toBe("true");
+  // The app signed in here reads Connected, though the catalogue data is cached.
+  expect(tile("GitHub")?.getAttribute("aria-disabled")).toBe("true");
 });
 
 for (const match of ["other-kind", "other-profile", "needs-auth", "connected"] as const) {
@@ -510,14 +635,14 @@ for (const match of ["other-kind", "other-profile", "needs-auth", "connected"] a
     await render({ use_case: "engineering" });
     await click("Skip for now");
     await waitForRow("GitHub MCP");
-    const mcp = row("GitHub MCP");
-    expect(mcp).toBeDefined();
-    // Let the installed-profile read land before reading the row's state.
-    for (let attempt = 0; attempt < 20 && match === "connected" && !mcp?.querySelector('[role="status"]'); attempt++) await settle();
-    expect(row("GitHub MCP")?.querySelector('[role="status"]')?.textContent ?? null).toBe(match === "connected" ? "Connected" : null);
-    // Never a link out to Settings: the row signs in here, or reads Connected.
+    // Only the connected profile of this app's kind reads Connected, and it cannot be picked.
+    expect(tile("GitHub MCP")?.getAttribute("aria-disabled") ?? null).toBe(match === "connected" ? "true" : null);
+    if (match === "connected") return;
+    await pickAndContinue("GitHub MCP");
+    expect(row("GitHub MCP")?.querySelector('[role="status"]')).toBeNull();
+    // Never a link out to Settings: the row signs in here.
     expect(row("GitHub MCP")?.querySelector("a")).toBeNull();
-    expect(row("GitHub MCP")?.querySelector("button") !== null).toBe(match !== "connected");
+    expect(button("Connect GitHub MCP")).toBeDefined();
     expect(connectApp).not.toHaveBeenCalled();
   });
 }
@@ -531,7 +656,7 @@ test("Connect on a Kortix MCP app signs in here instead of opening Settings", as
   }];
   await render({ use_case: "engineering" });
   await click("Skip for now");
-  await waitForRow("Atlassian");
+  await pickAndContinue("Atlassian");
   await click("Connect Atlassian");
   expect(connectMcpApp).toHaveBeenCalledTimes(1);
   const input = connectMcpApp.mock.calls[0]?.[0] as { app: { name: string; url: string }; existingSlug?: string; returnUrl: string };
@@ -547,7 +672,7 @@ test("MCP setup refreshes installation identity after a new profile arrives", as
   extraCatalog = [{ id: "fresh-mcp", slug: "fresh-mcp", name: "Fresh MCP", kind: "mcp", mcpUrl: "https://fresh.example.test/mcp", oneClick: true, description: null, url: null, icon: null, domain: "example.test", categories: [], feeds: [], popularity: null, installed: [] }];
   await render({ use_case: "engineering" });
   await click("Skip for now");
-  await waitForRow("Fresh MCP");
+  await pickAndContinue("Fresh MCP");
   expect(text()).not.toContain("Connected");
   installedProfiles = ["fresh-profile"];
   connectors = [{ slug: "fresh-profile", name: "Renamed profile", provider: "mcp", status: "active", state: "connected", credentialMode: "shared", authorizationStrategy: "project", sensitive: false, actions: [], authSecret: null, secretSet: true }];
@@ -573,9 +698,9 @@ for (const match of ["same-name-other-app", "renamed-installed", "installed-need
     await render({ use_case: "engineering" });
     await click("Skip for now");
     await waitForRow("GitHub");
-    for (let attempt = 0; attempt < 20 && match === "renamed-installed" && !row("GitHub")?.querySelector('[role="status"]'); attempt++) await settle();
-    expect(row("GitHub")?.querySelector('[role="status"]')?.textContent ?? null).toBe(match === "renamed-installed" ? "Connected" : null);
+    expect(tile("GitHub")?.getAttribute("aria-disabled") ?? null).toBe(match === "renamed-installed" ? "true" : null);
     if (match === "renamed-installed") return;
+    await pickAndContinue("GitHub");
     await click("Connect GitHub");
     const input = connectApp.mock.calls[0]?.[0] as { connectorSlug: string; created: boolean };
     // An installed profile is reused; a same-name profile of another app is never taken over.
@@ -590,7 +715,7 @@ test("a person who may invite members gets an invite step last; each email is on
   await render({ use_case: "founder" });
   expect(progress()).toBe("Step 2 of 4");
   await click("Skip for now");
-  expect(heading()).toBe("Connect your tools");
+  expect(heading()).toBe("Which tools does your team use?");
   // The apps step is no longer the last: its forward action moves on.
   expect(button("Open workspace")).toBeUndefined();
   await click("Continue");

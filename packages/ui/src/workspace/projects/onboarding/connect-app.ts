@@ -9,6 +9,7 @@
 
 import {
   listConnections,
+  listConnectors,
   connectorConnect,
   connectorFinalize,
   createConnector,
@@ -135,6 +136,8 @@ export interface ConnectMcpAppDeps {
   mcp: AddMcpServerDeps;
   /** The account's OAuth state: `active` once the sign-in stored a token. */
   oauthStatus: (projectId: string, connectionId: string) => Promise<OAuth2ConnectionStatus>;
+  /** Whether the server reads the project's connector as connected (no sign-in left to do). */
+  connectorConnected: (projectId: string, slug: string) => Promise<boolean>;
   runFlow: ConnectAppDeps['runFlow'];
 }
 
@@ -142,6 +145,10 @@ export function sdkConnectMcpAppDeps(): ConnectMcpAppDeps {
   return {
     mcp: sdkAddMcpServerDeps(null),
     oauthStatus: getConnectionOAuth2Status,
+    connectorConnected: async (projectId, slug) => {
+      const { connectors } = await listConnectors(projectId, { includeSchemas: false });
+      return connectors.some((connector) => connector.slug === slug && connector.state === 'connected');
+    },
     runFlow: runConnectLinkFlow,
   };
 }
@@ -203,6 +210,7 @@ export async function connectMcpApp(
     async () => {
       let signInUrl: string | null;
       let reason: string | null = null;
+      let slug = existingSlug ?? connectorSlug;
       if (existingSlug) {
         const connectionId = (await deps.mcp.projectAccount(projectId, existingSlug, app.name)).connection_id;
         account.id = connectionId;
@@ -229,10 +237,18 @@ export async function connectMcpApp(
         );
         account.id = added.connectionId;
         onCreated?.(added.slug);
+        slug = added.slug;
         signInUrl = added.signInUrl;
         reason = added.signInError ?? added.syncError;
       }
-      if (!signInUrl) throw new McpSignInUnavailableError(reason);
+      if (!signInUrl) {
+        // A server that needs no sign-in has nothing to consent to: the
+        // server's own state of the connector says whether it already works.
+        if (await deps.connectorConnected(projectId, slug).catch(() => false)) {
+          return { connectionId: account.id, connected: true };
+        }
+        throw new McpSignInUnavailableError(reason);
+      }
       return { connectionId: account.id, connectUrl: signInUrl };
     },
     async () => {

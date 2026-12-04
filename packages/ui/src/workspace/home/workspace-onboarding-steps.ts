@@ -5,13 +5,13 @@ import type {
 } from '@kortix/sdk';
 
 /**
- * Every step, in order. Three are conditional: `model` is left out once a
+ * Every step, in order. Four are conditional: `model` is left out once a
  * model can run, `chat` exists only when `/signup` was told the team works in
- * Slack or Teams, and `invite` exists only for a person who may invite members
- * and did not tell `/signup` they work alone. The last step opens the
- * workspace.
+ * Slack or Teams, `connect` exists only once the person picked apps on
+ * `apps`, and `invite` exists only for a person who may invite members and
+ * did not tell `/signup` they work alone. The last step opens the workspace.
  */
-export const ONBOARDING_STEPS = ['profile', 'model', 'chat', 'apps', 'invite'] as const;
+export const ONBOARDING_STEPS = ['profile', 'model', 'chat', 'apps', 'connect', 'invite'] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 
 /** Where `/signup` heard the team works: its first question. */
@@ -71,6 +71,8 @@ export function visibleOnboardingSteps(input: {
   current: OnboardingStep;
   modelReady: boolean;
   chat: OnboardingChat | null;
+  /** The person picked at least one app to connect. */
+  connect: boolean;
   /** The person may invite members and did not say they work alone. */
   invite: boolean;
 }): OnboardingStep[] {
@@ -78,6 +80,7 @@ export function visibleOnboardingSteps(input: {
     if (name === input.current) return true;
     if (name === 'model') return !input.modelReady;
     if (name === 'chat') return input.chat !== null;
+    if (name === 'connect') return input.connect;
     if (name === 'invite') return input.invite;
     return true;
   });
@@ -97,7 +100,7 @@ export const useCases: readonly OnboardingUseCase[] = [
 ];
 
 /**
- * The apps each use case meets first on the apps step, by their slug in the
+ * The apps each use case meets first in the apps step's grid, by their slug in the
  * Kortix app catalogue (`apps/api/src/connectors/mcp-apps.ts`), most useful
  * first. "Something else" names none: it gets the popular apps.
  */
@@ -116,18 +119,6 @@ const USE_CASE_APPS: Record<OnboardingUseCase, readonly string[]> = {
 /** The catalogue ids of the apps a use case meets first. Empty with no answer. */
 export function onboardingAppIds(useCase: OnboardingUseCase | undefined): readonly string[] {
   return (useCase ? USE_CASE_APPS[useCase] : []).map((slug) => `kortix:${slug}`);
-}
-
-/** The step's rows: the use case's apps first, then the popular ones, each app once. */
-export function pickOnboardingApps<App extends { id: string }>(
-  forUseCase: readonly App[],
-  popular: readonly App[],
-  count: number,
-): App[] {
-  const seen = new Set<string>();
-  return [...forUseCase, ...popular]
-    .filter((app) => (seen.has(app.id) ? false : (seen.add(app.id), true)))
-    .slice(0, count);
 }
 
 export const companySizes: readonly OnboardingCompanySize[] = ['1-10', '11-50', '51-200', '201-1000', '1000+'];

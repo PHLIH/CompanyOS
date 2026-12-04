@@ -168,6 +168,8 @@ describe('connectMcpApp', () => {
     signInPending?: boolean;
     signInUrl?: string | null;
     statuses?: OAuth2ConnectionStatus['status'][];
+    /** The server's read of the connector: connected with nothing to sign in. */
+    connected?: boolean;
   } = {}) {
     const calls: string[] = [];
     const drafts: ConnectorDraftInput[] = [];
@@ -194,9 +196,12 @@ describe('connectMcpApp', () => {
         },
       },
       oauthStatus: async () => ({ status: statuses.length > 1 ? statuses.shift()! : statuses[0]! }),
+      connectorConnected: async () => options.connected ?? false,
       runFlow: async (start, finalize) => {
         calls.push('popup');
         const started = await start();
+        // As runConnectLinkFlow: a start that is already connected ends the flow.
+        if (started.connected) return { connected: true };
         redirect = started.connectUrl;
         for (let poll = 0; poll < 5; poll++) {
           if ((await finalize()).connected) return { connected: true };
@@ -244,6 +249,14 @@ describe('connectMcpApp', () => {
     await expect(connectMcpApp({ ...input, existingSlug: 'atlassian' }, deps)).rejects.toBeInstanceOf(
       McpSignInUnavailableError,
     );
+  });
+
+  test('a server that needs no sign-in is connected once added, with no consent page', async () => {
+    const { deps, redirect } = mcpDeps({ signInUrl: null, connected: true });
+
+    await connectMcpApp(input, deps);
+
+    expect(redirect()).toBeUndefined();
   });
 
   test('a denied consent stops the wait', async () => {

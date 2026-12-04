@@ -4184,12 +4184,15 @@
       "teams": "Microsoft Teams"
     },
     "apps": {
-      "title": "Conecte suas ferramentas",
-      "description": "Os agentes trabalham nesses apps por você. Adicione mais quando quiser.",
+      "title": "Quais ferramentas sua equipe usa?",
+      "description": "Escolha todos os apps em que seus agentes devem trabalhar. Você os conecta na próxima etapa.",
       "slackMeta": "Mencione o Kortix em um canal com uma tarefa",
       "addSlack": "Adicionar ao Slack",
       "connect": "Conectar",
       "connectName": "Conectar {name}",
+      "search": "Buscar apps",
+      "noMatch": "Nenhum app corresponde a “{query}”.",
+      "continueWith": "{count, plural, one {Continuar com # app} other {Continuar com # apps}}",
       "meta": {
         "github": "Repositórios, issues e pull requests",
         "gmail": "Ler e redigir e-mails",
@@ -4197,12 +4200,15 @@
         "notion": "Documentos e wikis",
         "linear": "Issues e projetos"
       },
-      "browse": "Ver todos os apps",
       "readFailed": "Não foi possível ler os apps do workspace.",
       "loading": "A carregar apps…",
       "loadMore": "Mostrar mais apps",
-      "signInUnavailable": "{name} não tem login com um clique. Adicione-o em Ver todos os apps.",
+      "signInUnavailable": "{name} não tem login com um clique. Adicione-o depois nas configurações.",
       "signInFailed": "O login em {name} não foi concluído. Tente novamente."
+    },
+    "connect": {
+      "title": "Conecte suas ferramentas",
+      "description": "Entre em cada app. Os agentes os usam por você."
     },
     "invite": {
       "title": "Convide sua equipe",

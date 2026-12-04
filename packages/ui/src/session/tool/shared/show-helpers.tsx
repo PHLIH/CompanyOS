@@ -25,7 +25,7 @@ import { useTranslations } from '../../../i18n';
 import { cn } from '../../../lib/utils';
 import { isAppRouteUrl, parseLocalhostUrl } from '@kortix/sdk';
 import { enrichPreviewMetadata } from '../../../internal/lib/utils/session-context';
-import { useFilePreviewStore } from '../../../internal/stores/file-preview-store';
+import { useFilePreview } from '../../../internal/stores/file-preview-store';
 import { useKortixComputerStore } from '../../../internal/stores/kortix-computer-store';
 import { safeHttpUrl } from '@kortix/shared';
 import { useQueryClient } from '@tanstack/react-query';
@@ -172,6 +172,7 @@ export function useShowOpenInTab(props: {
   title: string;
 }) {
   const { type, url, path, title } = props;
+  const { openPreview, embedded } = useFilePreview();
   const { enabled, openTab, openExternal } = useToolNavigation();
   const proxy = useProxyUrl(url);
   const hasLocalhostUrl = !!parseLocalhostUrl(url) && !isAppRouteUrl(url);
@@ -185,6 +186,7 @@ export function useShowOpenInTab(props: {
   const htmlStaticProxy = useProxyUrl(htmlStaticUrl);
 
   return useCallback(() => {
+    if (embedded && path) { openPreview(path); return; }
     if (isHtmlFilePath && htmlStaticProxy) {
       const fileName = path.split('/').pop() || path;
       openTab({
@@ -219,10 +221,12 @@ export function useShowOpenInTab(props: {
       return;
     }
     if (path && enabled) {
-      useFilePreviewStore.getState().openPreview(path);
+      openPreview(path);
     }
   }, [
     enabled,
+    embedded,
+    openPreview,
     hasLocalhostUrl,
     htmlStaticProxy,
     htmlStaticUrl,
@@ -274,6 +278,7 @@ export function ShowFileActions({
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
+  const { openPreview, embedded } = useFilePreview();
 
   /**
    * A `show` reads its bytes through one of two caches depending on the file:
@@ -296,16 +301,16 @@ export function ShowFileActions({
    * file-open in the app uses.
    */
   const openInPanel = useCallback(() => {
-    useFilePreviewStore.getState().openPreview(path);
-  }, [path]);
+    openPreview(path);
+  }, [path, openPreview]);
 
   const openFullScreen = useCallback(() => {
-    useFilePreviewStore.getState().openPreview(path);
+    openPreview(path);
     // Expand AFTER requesting the open: the detail's own `openDetail` resets
     // the panel split, and `isExpanded` outranks the split, so setting it here
     // survives that reset regardless of which lands first.
-    useKortixComputerStore.getState().setIsExpanded(true);
-  }, [path]);
+    if (!embedded) useKortixComputerStore.getState().setIsExpanded(true);
+  }, [path, openPreview, embedded]);
 
   const previewButton = !inPanel && (
     <Hint label={tI18nComplete.raw('textbb59775ca8ea')} side="top">

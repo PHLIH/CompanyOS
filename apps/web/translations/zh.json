@@ -4184,12 +4184,15 @@
       "teams": "Microsoft Teams"
     },
     "apps": {
-      "title": "连接你的工具",
-      "description": "智能体会在这些应用中为你工作。随时可以添加更多。",
+      "title": "你的团队使用哪些工具？",
+      "description": "选择智能体需要使用的所有应用。下一步再连接它们。",
       "slackMeta": "在频道中带着任务提及 Kortix",
       "addSlack": "添加到 Slack",
       "connect": "连接",
       "connectName": "连接 {name}",
+      "search": "搜索应用",
+      "noMatch": "没有与“{query}”匹配的应用。",
+      "continueWith": "{count, plural, other {继续（# 个应用）}}",
       "meta": {
         "github": "仓库、Issue 和拉取请求",
         "gmail": "阅读和起草邮件",
@@ -4197,12 +4200,15 @@
         "notion": "文档与知识库",
         "linear": "Issue 与项目"
       },
-      "browse": "浏览全部应用",
       "readFailed": "无法读取工作区的应用。",
       "loading": "正在加载应用…",
       "loadMore": "显示更多应用",
-      "signInUnavailable": "{name} 不支持一键登录。请从“浏览所有应用”添加。",
+      "signInUnavailable": "{name} 不支持一键登录。请稍后在设置中添加。",
       "signInFailed": "{name} 登录未完成。请重试。"
+    },
+    "connect": {
+      "title": "连接你的工具",
+      "description": "登录每个应用，智能体会替你使用它们。"
     },
     "invite": {
       "title": "邀请你的团队",

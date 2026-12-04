@@ -2559,12 +2559,15 @@ const catalog = {
       "teams": "Microsoft Teams"
     },
     "apps": {
-      "title": "Connect your tools",
-      "description": "Agents work in these apps for you. Add more at any time.",
+      "title": "Which tools does your team use?",
+      "description": "Pick every app your agents should work in. You connect them on the next step.",
       "slackMeta": "Mention Kortix in a channel with a task",
       "addSlack": "Add to Slack",
       "connect": "Connect",
       "connectName": "Connect {name}",
+      "search": "Search apps",
+      "noMatch": "No app matches “{query}”.",
+      "continueWith": "{count, plural, one {Continue with # app} other {Continue with # apps}}",
       "meta": {
         "github": "Repositories, issues and pull requests",
         "gmail": "Read and draft email",
@@ -2572,12 +2575,15 @@ const catalog = {
         "notion": "Docs and wikis",
         "linear": "Issues and projects"
       },
-      "browse": "Browse all apps",
       "readFailed": "The workspace's apps could not be read.",
       "loading": "Loading apps…",
       "loadMore": "Show more apps",
-      "signInUnavailable": "{name} has no one-click sign-in. Add it from Browse all apps.",
+      "signInUnavailable": "{name} has no one-click sign-in. Add it later in Settings.",
       "signInFailed": "Signing in to {name} did not finish. Try again."
+    },
+    "connect": {
+      "title": "Connect your tools",
+      "description": "Sign in to each app. Agents use them for you."
     },
     "invite": {
       "title": "Invite your team",

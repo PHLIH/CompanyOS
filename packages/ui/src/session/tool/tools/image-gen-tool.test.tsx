@@ -11,9 +11,11 @@ import { TooltipProvider } from '../../../primitives/tooltip';
 import * as uiProvider from '../../../providers/ui-provider';
 import { IntlTestProvider } from '../../../test-utils/intl';
 import * as sdkReact from '@kortix/sdk/react';
-import { useFilePreviewStore } from '../../../internal/stores/file-preview-store';
+import { fileCaptionKey, fileOwnerScope, useFilePreviewStore } from '../../../internal/stores/file-preview-store';
 import { useKortixComputerStore } from '../../../internal/stores/kortix-computer-store';
 import { ImageGenRunsContext, InTranscriptTurnContext, ReadOnlySessionContext, TurnLiveContext } from '../shared/infrastructure';
+import { SessionIdsProvider } from '../../../providers/session-ids';
+import { ToolNavigationContext } from '../shared/infrastructure-preview';
 import { ImageGenTool } from './image-gen-tool';
 
 // The file read, as the card sees it: still loading by default.
@@ -47,6 +49,7 @@ mock.module('../../models/chatgpt-connection-button', () => ({
 const VIEWER = 'user-viewer';
 let sessionRow: { visibility: string; created_by: string } = { visibility: 'private', created_by: VIEWER };
 let readOnly = false;
+let embedded = false;
 mock.module('@kortix/sdk/react', () => ({ ...sdkReact, useProjectSession: () => ({ data: sessionRow }) }));
 mock.module('../../../providers/ui-provider', () => ({ ...uiProvider, useUiViewerId: () => VIEWER }));
 
@@ -100,6 +103,8 @@ function card(state: Record<string, unknown>, turn?: { live: boolean }): ReactEl
     <IntlTestProvider locale="en" onError={() => {}}>
       <QueryClientProvider client={new QueryClient()}>
         <TooltipProvider>
+          <SessionIdsProvider projectId={embedded ? "proj_test" : undefined} sessionId={embedded ? "ses_child" : undefined}>
+          <ToolNavigationContext.Provider value={!embedded}>
           <ReadOnlySessionContext.Provider value={readOnly}>
           {turn ? (
             <InTranscriptTurnContext.Provider value>
@@ -111,6 +116,8 @@ function card(state: Record<string, unknown>, turn?: { live: boolean }): ReactEl
             <ImageGenTool call={call} />
           )}
           </ReadOnlySessionContext.Provider>
+          </ToolNavigationContext.Provider>
+          </SessionIdsProvider>
         </TooltipProvider>
       </QueryClientProvider>
     </IntlTestProvider>
@@ -312,6 +319,32 @@ describe('ImageGenTool', () => {
       blob = { blobUrl: null, blob: null, isLoading: true, error: null };
       useKortixComputerStore.getState().setIsExpanded(false);
       useFilePreviewStore.setState({ isOpen: false, filePath: null, lineNumber: undefined, captions: {} });
+    }
+  });
+
+  test('an embedded child image opens its own file while tool navigation is disabled', async () => {
+    blob = { blobUrl: 'blob:fox', blob: null, isLoading: false, error: null };
+    const previous = useKortixComputerStore.getState();
+    embedded = true;
+    useKortixComputerStore.setState({ _activeProjectSessionId: 'ses_parent' });
+    try {
+      await inDom({ status: 'completed', output: batch([[FOX, '1024x1024', 'a fox']]) }, async (container) => {
+        const tile = container.querySelector<HTMLButtonElement>('button[aria-label="Open full screen: a fox"]');
+        expect(tile).not.toBeNull();
+        if (!tile) throw new Error('Child image opener missing.');
+        await act(async () => tile.click());
+      });
+      expect(useFilePreviewStore.getState()).toMatchObject({ filePath: FOX, owner: { projectId: 'proj_test', sessionId: 'ses_child' } });
+      // The child's caption keys under the child, never the parent's caption at the same path.
+      const captions = useFilePreviewStore.getState().captions;
+      expect(captions[fileCaptionKey(FOX, fileOwnerScope({ projectId: 'proj_test', sessionId: 'ses_child' }))]).toMatchObject({ text: 'a fox' });
+      expect(captions[fileCaptionKey(FOX)]).toBeUndefined();
+    } finally {
+      embedded = false;
+      useFilePreviewStore.setState({ captions: {} });
+      blob = { blobUrl: null, blob: null, isLoading: true, error: null };
+      useKortixComputerStore.setState(previous);
+      useFilePreviewStore.getState().closePreview();
     }
   });
 

@@ -4,7 +4,6 @@ import {
   firstOnboardingStep,
   normalizeDomain,
   onboardingAppIds,
-  pickOnboardingApps,
   profileToSave,
   visibleOnboardingSteps,
 } from './workspace-onboarding-steps';
@@ -46,7 +45,7 @@ test('the note is sent with "other" only, trimmed', () => {
 });
 
 test('the wizard shows a step only when it has something to do', () => {
-  const base = { current: 'profile' as const, modelReady: false, chat: null, invite: false };
+  const base = { current: 'profile' as const, modelReady: false, chat: null, connect: false, invite: false };
   expect(visibleOnboardingSteps(base)).toEqual(['profile', 'model', 'apps']);
   // A runnable model hides the model step; a chat picked on /signup adds its step.
   expect(visibleOnboardingSteps({ ...base, modelReady: true, chat: 'slack' })).toEqual(['profile', 'chat', 'apps']);
@@ -54,6 +53,8 @@ test('the wizard shows a step only when it has something to do', () => {
   expect(visibleOnboardingSteps({ ...base, current: 'model', modelReady: true })).toEqual(['profile', 'model', 'apps']);
   // A person who may invite members gets the invite step last.
   expect(visibleOnboardingSteps({ ...base, invite: true })).toEqual(['profile', 'model', 'apps', 'invite']);
+  // Picked apps add the connect step right after the pick.
+  expect(visibleOnboardingSteps({ ...base, connect: true, invite: true })).toEqual(['profile', 'model', 'apps', 'connect', 'invite']);
 });
 
 test('each use case names its own first apps, and "Something else" names none', () => {
@@ -67,13 +68,4 @@ test('each use case names its own first apps, and "Something else" names none', 
     expect(ids.length).toBe(6);
     expect(new Set(ids).size).toBe(6);
   }
-});
-
-test("the step lists the use case's apps first, then fills from the popular ones, each app once", () => {
-  const app = (id: string) => ({ id });
-  const popular = ['gmail', 'calendar', 'notion', 'linear', 'drive', 'atlassian', 'figma'].map(app);
-  expect(pickOnboardingApps([app('github'), app('linear')], popular, 6).map((entry) => entry.id)).toEqual([
-    'github', 'linear', 'gmail', 'calendar', 'notion', 'drive',
-  ]);
-  expect(pickOnboardingApps([], popular, 6).map((entry) => entry.id)).toEqual(['gmail', 'calendar', 'notion', 'linear', 'drive', 'atlassian']);
 });

@@ -4184,12 +4184,15 @@
       "teams": "Microsoft Teams"
     },
     "apps": {
-      "title": "Collega i tuoi strumenti",
-      "description": "Gli agenti lavorano in queste app per te. Aggiungine altre quando vuoi.",
+      "title": "Quali strumenti usa il tuo team?",
+      "description": "Scegli tutte le app in cui devono lavorare i tuoi agenti. Le colleghi nel passaggio successivo.",
       "slackMeta": "Menziona Kortix in un canale con un compito",
       "addSlack": "Aggiungi a Slack",
       "connect": "Collega",
       "connectName": "Collega {name}",
+      "search": "Cerca app",
+      "noMatch": "Nessuna app corrisponde a «{query}».",
+      "continueWith": "{count, plural, one {Continua con # app} other {Continua con # app}}",
       "meta": {
         "github": "Repository, issue e pull request",
         "gmail": "Leggi e scrivi email",
@@ -4197,12 +4200,15 @@
         "notion": "Documenti e wiki",
         "linear": "Issue e progetti"
       },
-      "browse": "Sfoglia tutte le app",
       "readFailed": "Impossibile leggere le app del workspace.",
       "loading": "Caricamento delle app…",
       "loadMore": "Mostra altre app",
-      "signInUnavailable": "{name} non ha l’accesso con un clic. Aggiungila da Sfoglia tutte le app.",
+      "signInUnavailable": "{name} non ha l’accesso con un clic. Aggiungila più tardi nelle impostazioni.",
       "signInFailed": "L’accesso a {name} non è stato completato. Riprova."
+    },
+    "connect": {
+      "title": "Collega i tuoi strumenti",
+      "description": "Accedi a ogni app. Gli agenti le usano per te."
     },
     "invite": {
       "title": "Invita il tuo team",

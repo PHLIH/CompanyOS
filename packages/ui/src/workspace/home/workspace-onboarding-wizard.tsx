@@ -11,6 +11,7 @@ import {
   setWorkspaceOnboardingComplete,
   setWorkspaceOnboardingProfile,
   type AdminConnector,
+  type DiscoverConnectorDetail,
   type KortixProject,
   type OnboardingProfile,
   type OnboardingUseCase,
@@ -25,6 +26,7 @@ import {
   type Icon,
   KeyIcon,
   LifebuoyIcon,
+  MagnifyingGlassIcon,
   MegaphoneIcon,
   PenNibIcon,
   RocketLaunchIcon,
@@ -36,9 +38,9 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { parseInviteEmails } from "../../access/access/invite-people-dialog";
-import { POPULAR_SECTION } from "../../customize/connectors/catalog/connector-categories";
 import { useCatalog } from "../../customize/connectors/catalog/use-catalog";
-import { catalogEntryFromDiscover, type CatalogEntry } from "../../customize/connectors/catalog/catalog-entry";
+import { useCatalogAutoload } from "../../customize/connectors/catalog/use-catalog-autoload";
+import { appNameKey, catalogEntryFromDiscover, type CatalogEntry } from "../../customize/connectors/catalog/catalog-entry";
 import { useTranslations } from "../../i18n";
 import { StepNav } from "../../internal/auth/auth-primitives";
 import { ConnectorLogo } from "../../internal/connector-logo/connector-logo";
@@ -50,10 +52,16 @@ import { cn } from "../../internal/lib/utils";
 import { Alert, AlertActions, AlertDescription } from "../../primitives/alert";
 import { Button } from "../../primitives/button";
 import { Dialog, DialogPopup, DialogPortal } from "../../primitives/dialog";
+import { FadedScrollArea } from "../../primitives/faded-scroll-area";
 import { Input } from "../../primitives/input";
+import {
+  InputGroupSearch,
+  InputGroupSearchIcon,
+  InputGroupSearchInput,
+} from "../../primitives/input-group";
 import { faviconUrlForHostname } from "../../lib/favicon";
 import { KortixLogo } from "../../primitives/kortix-logo";
-import Loading from "../../primitives/loading";
+import { SessionDotMatrix } from "../../primitives/dot-matrix/session-dot-matrix";
 import { Skeleton } from "../../primitives/skeleton";
 import { UiLink } from "../../providers/ui-provider";
 import { isRunnableModel } from "../../session/models/model-availability";
@@ -74,7 +82,6 @@ import {
   firstOnboardingStep,
   forgetSignupChannel,
   onboardingAppIds,
-  pickOnboardingApps,
   profileToSave,
   readOnboardingProfile,
   readOnboardingChat,
@@ -131,11 +138,37 @@ function WorkspaceOnboardingWizardState({
   const models = useWorkspaceModels(projectId);
   const apps = useWorkspaceApps(projectId);
   const finish = useFinish(projectId, onFinished);
+  // The apps picked on `apps`, in pick order; `connect` signs each one in.
+  // An app is one name: the catalogue can hold a Kortix and a managed record
+  // of the same app, and picking either picks that app once.
+  const [picked, setPicked] = useState<CatalogEntry[]>([]);
+  // Apps signed in on the connect step, by app name. The pick grid reads them
+  // too: its catalogue data stays cached, so going back must still say Connected.
+  const [signedIn, setSignedIn] = useState<ReadonlySet<string>>(() => new Set());
+  const markSignedIn = (entry: CatalogEntry) =>
+    setSignedIn((current) => new Set(current).add(appNameKey(entry.name)));
+  // The app whose sign-in popup is open. Leaving the connect step then would
+  // drop the popup's guard, so the step bar waits for it.
+  const [connecting, setConnecting] = useState<string | null>(null);
+  // Picks that still need a sign-in; one signed in here needs nothing more.
+  const pending = picked.filter((entry) => !signedIn.has(appNameKey(entry.name)));
+  // Once the pick has shown, the connect step stays in the count, so the total
+  // never shrinks; with nothing to sign in, navigation passes over it.
+  const [pickSeen, setPickSeen] = useState(false);
+  if (step === "apps" && !pickSeen) setPickSeen(true);
+  const togglePicked = (entry: CatalogEntry) =>
+    setPicked((current) =>
+      current.some((item) => appNameKey(item.name) === appNameKey(entry.name))
+        ? current.filter((item) => appNameKey(item.name) !== appNameKey(entry.name))
+        : [...current, entry],
+    );
 
   const steps = visibleOnboardingSteps({
     current: step,
     modelReady: models.ready > 0,
     chat,
+    // Shown while picking, so the step count holds still as tiles toggle.
+    connect: step === "apps" || pickSeen || pending.length > 0,
     invite: canInvite && !solo,
   });
   const index = steps.indexOf(step);
@@ -152,6 +185,9 @@ function WorkspaceOnboardingWizardState({
   const progress = (current: number) =>
     t("progress", { current: current + 1, total: steps.length });
   const next = () => go(steps[Math.min(index + 1, steps.length - 1)]);
+  // From the pick, the connect step is skipped when nothing is left to sign in.
+  const afterApps =
+    steps[index + 1] === "connect" && pending.length === 0 ? steps[index + 2] : steps[index + 1];
 
   // The model step can be reached before the model read lands: a saved
   // profile resumes on it, and a profile save that started before the read
@@ -191,14 +227,17 @@ function WorkspaceOnboardingWizardState({
               total={steps.length}
               label={progress(index)}
               stepLabel={progress}
-              onSelect={(target) => go(steps[target])}
-              disabled={finish.busy}
+              onSelect={(target) =>
+                go(steps[target] === "connect" && pending.length === 0 ? "apps" : steps[target])
+              }
+              disabled={finish.busy || connecting !== null}
             />
           </header>
           {/* The step sits in the middle of the screen; a long step scrolls
               the whole modal instead of pushing the header off. */}
           <main className="flex flex-1 flex-col items-center justify-center px-6 pt-6 pb-20">
-            <div className="flex w-full max-w-md flex-col">
+            {/* The pick holds a grid of the whole catalogue: it gets room for three columns. */}
+            <div className={cn("flex w-full flex-col", step === "apps" ? "max-w-xl" : "max-w-md")}>
               <h1
                 id={headingId}
                 ref={headingRef}
@@ -233,10 +272,27 @@ function WorkspaceOnboardingWizardState({
               projectId={projectId}
               useCase={savedProfile.use_case}
               apps={apps}
+              picked={picked}
+              pendingCount={pending.length}
+              signedIn={signedIn}
+              onToggle={togglePicked}
               finish={finish}
-              onNext={index < steps.length - 1 ? next : undefined}
+              onNext={afterApps ? () => go(afterApps) : undefined}
               // The invite step waits on the permission probe: Continue holds
               // until it answers, so a denial never lands on that step.
+              nextPending={invitePermission.isLoading}
+            />
+          ) : step === "connect" ? (
+            <ConnectStep
+              projectId={projectId}
+              apps={apps}
+              picked={picked}
+              signedIn={signedIn}
+              onSignedIn={markSignedIn}
+              connecting={connecting}
+              setConnecting={setConnecting}
+              finish={finish}
+              onNext={index < steps.length - 1 ? next : undefined}
               nextPending={invitePermission.isLoading}
             />
           ) : (
@@ -417,7 +473,7 @@ function ProfileStep({
               )}
             >
               {saving === id ? (
-                <Loading className="size-4 shrink-0" />
+                <SessionDotMatrix size={14} className="shrink-0" />
               ) : (
                 <Mark className="text-muted-foreground size-4 shrink-0" />
               )}
@@ -706,20 +762,65 @@ function connectorState(
 
 /** Team chats have their own step (from `/signup`) and their own page: never a tool row. */
 const CHAT_APPS = new Set(["slack", "microsoft-teams", "microsoftteams", "teams", "telegram", "discord", "whatsapp"]);
-/** How many apps the step offers. More is one link away. */
-const APP_COUNT = 6;
+/** Skeleton tiles while the catalogue's first page loads: four rows of the grid. */
+const PICK_SKELETONS = 12;
+
+/** Whether the step can sign this app in, in place: a team chat or an app with no one-click route never shows. */
+function pickable(entry: CatalogEntry): boolean {
+  return !CHAT_APPS.has(entry.slug.toLowerCase()) && onboardingConnectRoute(entry.connector) !== null;
+}
 
 /**
- * The apps of the use case the person chose on the first step, then the
- * catalogue's popular ones, each connected in place from its own row. A row
- * reads "Connected" only from the server's installed profile of that app,
- * matched by kind, never from a profile that only shares its name.
+ * The server's installed profiles of an app, matched by kind: never a profile
+ * that only shares its name. `installed` is the catalogue's list of the app's
+ * installed connector slugs.
  */
-function AppsStep({ projectId, useCase, apps, finish, onNext, nextPending = false }: {
+function installedOf(
+  entry: CatalogEntry,
+  installed: readonly string[] | undefined,
+  connectors: readonly AdminConnector[],
+): AdminConnector[] {
+  const slugs = installed ?? entry.connector.installed ?? [];
+  return connectors.filter(
+    (connector) => connector.provider === entry.connector.kind && slugs.includes(connector.slug),
+  );
+}
+
+/**
+ * The profiles of the one way the connect step signs in (the same MCP URL, or
+ * the managed app), so a retry never reuses another endpoint's profile. Older
+ * servers list no per-way profiles; then every profile of the app counts.
+ */
+function wayInstalled(entry: CatalogEntry, detail: DiscoverConnectorDetail | undefined): string[] | undefined {
+  const route = onboardingConnectRoute(entry.connector);
+  const bare = (url: string | null | undefined) => url?.replace(/\/+$/, "");
+  const way = detail?.variants?.find((variant) =>
+    route?.kind === "mcp"
+      ? variant.kind === "mcp" && bare(variant.url) === bare(route.url)
+      : variant.kind === route?.kind,
+  );
+  // A newer server lists profiles per way: a way it does not list has none.
+  if (detail?.variants?.some((variant) => variant.installed !== undefined)) return way?.installed ?? [];
+  return detail?.installed;
+}
+
+/**
+ * The pick: every app the step can sign in, in one searchable grid. The use
+ * case's apps lead, then the catalogue in its own order. A click selects an
+ * app; nothing is connected here. The next step (`connect`) signs each picked
+ * app in. An app already connected reads Connected and cannot be picked.
+ */
+function AppsStep({ projectId, useCase, apps, picked, pendingCount, signedIn, onToggle, finish, onNext, nextPending = false }: {
   projectId: string;
-  /** The first step's answer. Without one the step lists the popular apps. */
+  /** The first step's answer. Without one the catalogue leads. */
   useCase: OnboardingUseCase | undefined;
   apps: AppsView;
+  picked: readonly CatalogEntry[];
+  /** Picks that still need a sign-in. */
+  pendingCount: number;
+  /** Apps signed in on the connect step, by app name. */
+  signedIn: ReadonlySet<string>;
+  onToggle: (entry: CatalogEntry) => void;
   /** The step's one forward action opens the workspace through this, when it is the last step. */
   finish: FinishView;
   /** The next step, when this one is not the last. */
@@ -728,10 +829,11 @@ function AppsStep({ projectId, useCase, apps, finish, onNext, nextPending = fals
   nextPending?: boolean;
 }) {
   const t = useTranslations("workspaceOnboarding");
-  const catalog = useCatalog(projectId, "", { enabled: true });
-  const popular = catalog.sections.find((section) => section.key === POPULAR_SECTION)?.items;
-  // An app the catalogue does not serve to this workspace drops out, and a
-  // popular app takes its row.
+  const [query, setQuery] = useState("");
+  const catalog = useCatalog(projectId, query, { enabled: true, oneClick: true });
+  const searching = catalog.activeQuery.length > 0;
+  // The use case's apps lead the grid. An app the catalogue does not serve to
+  // this workspace drops out.
   const forUseCase = useQueries({
     queries: onboardingAppIds(useCase).map((id) => ({
       queryKey: ["onboarding-app", projectId, id],
@@ -740,42 +842,219 @@ function AppsStep({ projectId, useCase, apps, finish, onNext, nextPending = fals
       retry: false,
     })),
   });
-  const loading = catalog.isLoading || forUseCase.some((query) => query.isPending);
-  const offered = (entries: CatalogEntry[]) =>
-    entries
-      .filter((entry) => !CHAT_APPS.has(entry.slug.toLowerCase()) && onboardingConnectRoute(entry.connector) !== null)
-      .map((entry) => ({ id: entry.key, entry }));
-  const shown = pickOnboardingApps(
-    offered(forUseCase.flatMap((query) => (query.data?.item ? [catalogEntryFromDiscover(query.data.item)] : []))),
-    offered(popular?.length ? popular : catalog.entries),
-    APP_COUNT,
-  ).map(({ entry }) => entry);
+  const leading = searching
+    ? []
+    : forUseCase.flatMap((result) => {
+        if (!result.data?.item) return [];
+        // The detail answer holds the installed profiles beside the item, per
+        // way; the tile reads the profiles of the way the connect step uses.
+        const entry = catalogEntryFromDiscover(result.data.item);
+        const installed = wayInstalled(entry, result.data) ?? result.data.item.installed;
+        return [catalogEntryFromDiscover({ ...result.data.item, installed })];
+      });
+  // Each app once, by name: the first record (the use case's, then the
+  // catalogue's own order) stands for its twins.
+  const seen = new Set<string>();
+  // The picks lead while browsing, so each stays in view and one click undoes it.
+  const shown = [...(searching ? [] : picked), ...leading, ...catalog.entries].filter((entry) => {
+    if (!pickable(entry)) return false;
+    const name = appNameKey(entry.name);
+    return seen.has(name) ? false : (seen.add(name), true);
+  });
+  const loading = catalog.isLoading || (!searching && forUseCase.some((result) => result.isPending));
+  const sentinelRef = useCatalogAutoload({
+    // A failed page waits for "Show more apps" instead of retrying on its own.
+    hasMore: catalog.hasMore && !catalog.isError,
+    isLoadingMore: catalog.isLoadingMore,
+    loadMore: catalog.loadMore,
+  });
+  const pickedNames = new Set(picked.map((entry) => appNameKey(entry.name)));
+
+  return (
+    <>
+      {apps.failed || catalog.isError ? (
+        <Alert variant="destructive" className="mb-4">
+          <AlertDescription>{t("apps.readFailed")}</AlertDescription>
+          <AlertActions>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                apps.refresh();
+                catalog.refetch();
+              }}
+            >
+              {t("tryAgain")}
+            </Button>
+          </AlertActions>
+        </Alert>
+      ) : null}
+      <InputGroupSearch>
+        <InputGroupSearchIcon>
+          <MagnifyingGlassIcon />
+        </InputGroupSearchIcon>
+        <InputGroupSearchInput
+          size="md"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={t("apps.search")}
+          aria-label={t("apps.search")}
+        />
+      </InputGroupSearch>
+      {/* The grid scrolls in place, so Continue stays on screen with any number of apps. */}
+      <FadedScrollArea fadeColor="from-background" rootClassName="mt-3 h-[min(24rem,calc(100dvh-24rem))] min-h-32" className="-mx-1 px-1">
+        <div className={cn("pb-1", catalog.isRefreshing && "opacity-60 transition-opacity duration-fast")}>
+          {loading ? (
+            <div aria-label={t("apps.loading")} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {Array.from({ length: PICK_SKELETONS }, (_, position) => (
+                <Skeleton key={position} className="h-12 w-full" />
+              ))}
+            </div>
+          ) : shown.length === 0 ? (
+            <p className="text-muted-foreground py-10 text-center text-sm">
+              {t("apps.noMatch", { query: catalog.activeQuery })}
+            </p>
+          ) : (
+            <ul aria-label={t("apps.title")} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {shown.map((entry) => {
+                const connected =
+                  signedIn.has(appNameKey(entry.name)) ||
+                  installedOf(entry, undefined, apps.connectors).some(
+                    (connector) => connectorState(connector) === "connected",
+                  );
+                return (
+                  <li key={entry.key}>
+                    <AppTile
+                      entry={entry}
+                      selected={pickedNames.has(appNameKey(entry.name))}
+                      connected={connected}
+                      onToggle={() => onToggle(entry)}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div ref={sentinelRef} aria-hidden className="h-px" />
+          {catalog.isLoadingMore ? (
+            <div className="flex justify-center py-3">
+              <SessionDotMatrix size={14} />
+            </div>
+          ) : catalog.hasMore && !loading ? (
+            // The fallback when the scroll marker cannot load the next page.
+            <div className="flex justify-center py-3">
+              <Button type="button" variant="outline" size="sm" onClick={() => catalog.loadMore()}>
+                {t("apps.loadMore")}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </FadedScrollArea>
+      {onNext ? (
+        <StepActions>
+          <Button
+            type="button"
+            size="lg"
+            className="hit-area-y-1 w-full gap-1.5"
+            disabled={nextPending}
+            aria-busy={nextPending || undefined}
+            onClick={onNext}
+          >
+            {nextPending ? <SessionDotMatrix size={14} className="shrink-0" /> : null}
+            {pendingCount > 0 ? t("apps.continueWith", { count: pendingCount }) : t("continue")}
+            {nextPending ? null : <ArrowRightIcon className="size-4 shrink-0" />}
+          </Button>
+        </StepActions>
+      ) : (
+        <FinishActions finish={finish} />
+      )}
+    </>
+  );
+}
+
+/**
+ * One app in the pick grid: its logo and name, the whole tile one toggle. A
+ * picked tile draws the foreground border and the check; a connected one reads
+ * Connected and takes no click.
+ */
+function AppTile({ entry, selected, connected, onToggle }: {
+  entry: CatalogEntry;
+  selected: boolean;
+  connected: boolean;
+  onToggle: () => void;
+}) {
+  const t = useTranslations("workspaceOnboarding");
+  return (
+    <button
+      type="button"
+      aria-pressed={connected ? undefined : selected}
+      aria-disabled={connected || undefined}
+      onClick={connected ? undefined : onToggle}
+      className={cn(
+        "bg-popover flex h-12 w-full items-center gap-2.5 rounded-md border px-2.5 text-left transition-colors duration-fast outline-none",
+        "focus-visible:ring-ring/50 focus-visible:ring-[3px]",
+        connected
+          ? "cursor-default"
+          : selected
+            ? "border-foreground bg-muted"
+            : "hover:bg-accent cursor-pointer",
+      )}
+    >
+      <ConnectorLogo source={{ icon: entry.icon }} size="md" />
+      {/* A connected app says so under its name, so the name keeps its width. */}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className={cn("text-foreground text-sm", connected ? "truncate" : "line-clamp-2 leading-tight")}>
+          {entry.name}
+        </span>
+        {connected ? (
+          <span className="text-muted-foreground truncate text-xs leading-tight">{t("connected")}</span>
+        ) : null}
+      </span>
+      {connected ? null : selected ? (
+        <SolidCheckIcon aria-hidden className="text-foreground size-4 shrink-0" />
+      ) : null}
+    </button>
+  );
+}
+
+/**
+ * The picked apps, each signed in from its own row in a popup, in place. A row
+ * reads "Connected" only from the server's installed profile of that app,
+ * matched by kind, or from a sign-in that finished here.
+ */
+function ConnectStep({
+  projectId, apps, picked, signedIn, onSignedIn, connecting, setConnecting, finish, onNext, nextPending = false,
+}: {
+  projectId: string;
+  apps: AppsView;
+  picked: readonly CatalogEntry[];
+  signedIn: ReadonlySet<string>;
+  onSignedIn: (entry: CatalogEntry) => void;
+  /** The app whose popup is open; the wizard holds it so it outlives this step. */
+  connecting: string | null;
+  setConnecting: (key: string | null) => void;
+  finish: FinishView;
+  onNext?: () => void;
+  nextPending?: boolean;
+}) {
+  const t = useTranslations("workspaceOnboarding");
   const installedDetails = useQueries({
-    queries: shown.map((entry) => ({
+    queries: picked.map((entry) => ({
       queryKey: ["onboarding-installed", projectId, entry.connector.id, apps.connectors],
       queryFn: () => getDiscoverConnector(projectId, entry.connector.id),
       staleTime: 0,
     })),
   });
-  const [connecting, setConnecting] = useState<string | null>(null);
   const [failures, setFailures] = useState<Record<string, string>>({});
   // Rows whose sign-in finished here: Connected at once, before the server's
   // connector list catches up with the tool sync.
-  const [signedIn, setSignedIn] = useState<Record<string, true>>({});
   // The connector slug a first attempt chose, so a retry reuses the connector
   // it created instead of adding a second one.
   const chosenSlugs = useRef<Record<string, string>>({});
   // The MCP connector a first attempt added, so a retry signs that one in
   // before the server's installed list has caught up.
   const createdSlugs = useRef<Record<string, string>>({});
-
-  // The server's installed profiles of an app (refreshed by connector
-  // changes), matched by kind: never a profile that only shares its name.
-  const installedConnectors = (entry: CatalogEntry, index: number) => {
-    const installed = installedDetails[index]?.data?.installed ?? entry.connector.installed ?? [];
-    return apps.connectors.filter((connector) =>
-      connector.provider === entry.connector.kind && installed.includes(connector.slug));
-  };
 
   const connect = (entry: CatalogEntry, existing: AdminConnector | undefined) => {
     const route = onboardingConnectRoute(entry.connector);
@@ -820,7 +1099,7 @@ function AppsStep({ projectId, useCase, apps, finish, onNext, nextPending = fals
             },
           );
     flow
-      .then(() => setSignedIn((current) => ({ ...current, [key]: true })))
+      .then(() => onSignedIn(entry))
       .catch((cause: unknown) => {
         const message = errorText(cause);
         // Closing the popup is the person changing their mind, not a failure.
@@ -841,94 +1120,63 @@ function AppsStep({ projectId, useCase, apps, finish, onNext, nextPending = fals
 
   return (
     <>
-      {apps.failed || catalog.isError ? (
-        <Alert variant="destructive" className="mb-4">
-          <AlertDescription>{t("apps.readFailed")}</AlertDescription>
-          <AlertActions>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                apps.refresh();
-                catalog.refetch();
-              }}
-            >
-              {t("tryAgain")}
-            </Button>
-          </AlertActions>
-        </Alert>
-      ) : null}
-      {loading ? (
-        <div aria-label={t("apps.loading")} className="flex flex-col gap-2">
-          {Array.from({ length: APP_COUNT }, (_, position) => (
-            <Skeleton key={position} className="h-14 w-full" />
-          ))}
-        </div>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {shown.map((entry, index) => {
-            const installed = installedConnectors(entry, index);
-            const done =
-              signedIn[entry.key] === true ||
-              installed.some((connector) => connectorState(connector) === "connected");
-            return (
-              <AppRow
-                key={entry.key}
-                name={entry.name}
-                meta={entry.description ?? ""}
-                logo={<ConnectorLogo source={{ icon: entry.icon }} size="md" />}
-                done={done}
-                error={failures[entry.key]}
-                action={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={connecting !== null}
-                    aria-busy={connecting === entry.key || undefined}
-                    aria-label={t("apps.connectName", { name: entry.name })}
-                    onClick={() => connect(entry, installed[0])}
-                  >
-                    {connecting === entry.key ? <Loading className="size-4 shrink-0" /> : null}
-                    {t("apps.connect")}
-                  </Button>
-                }
-              />
-            );
-          })}
-        </ul>
-      )}
-      <UiLink
-        href={`/workspaces/${projectId}/admin/connectors`}
-        className="text-muted-foreground hover:text-foreground mx-auto mt-4 block w-fit text-sm transition-colors duration-fast"
-      >
-        {t("apps.browse")}
-      </UiLink>
+      <ul className="flex flex-col gap-2">
+        {picked.map((entry, index) => {
+          const installed = installedOf(entry, wayInstalled(entry, installedDetails[index]?.data), apps.connectors);
+          const done =
+            signedIn.has(appNameKey(entry.name)) ||
+            installed.some((connector) => connectorState(connector) === "connected");
+          return (
+            <AppRow
+              key={entry.key}
+              name={entry.name}
+              meta=""
+              logo={<ConnectorLogo source={{ icon: entry.icon }} size="md" />}
+              done={done}
+              error={failures[entry.key]}
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={connecting !== null}
+                  aria-busy={connecting === entry.key || undefined}
+                  aria-label={t("apps.connectName", { name: entry.name })}
+                  onClick={() => connect(entry, installed[0])}
+                >
+                  {connecting === entry.key ? <SessionDotMatrix size={14} className="shrink-0" /> : null}
+                  {t("apps.connect")}
+                </Button>
+              }
+            />
+          );
+        })}
+      </ul>
       {onNext ? (
         <StepActions>
           <Button
             type="button"
             size="lg"
             className="hit-area-y-1 w-full gap-1.5"
-            disabled={nextPending}
+            // An open sign-in popup finishes, or fails out loud, before the step changes.
+            disabled={nextPending || connecting !== null}
             aria-busy={nextPending || undefined}
             onClick={onNext}
           >
-            {nextPending ? <Loading className="size-4 shrink-0" /> : null}
+            {nextPending ? <SessionDotMatrix size={14} className="shrink-0" /> : null}
             {t("continue")}
             {nextPending ? null : <ArrowRightIcon className="size-4 shrink-0" />}
           </Button>
         </StepActions>
       ) : (
-        <FinishActions finish={finish} />
+        <FinishActions finish={finish} disabled={connecting !== null} />
       )}
     </>
   );
 }
 
 /** The last step's one forward action: open the workspace, with the reason when that fails. */
-function FinishActions({ finish }: { finish: FinishView }) {
+function FinishActions({ finish, disabled = false }: { finish: FinishView; disabled?: boolean }) {
   const t = useTranslations("workspaceOnboarding");
   return (
     <>
@@ -942,11 +1190,11 @@ function FinishActions({ finish }: { finish: FinishView }) {
           type="button"
           size="lg"
           className="hit-area-y-1 w-full gap-1.5"
-          disabled={finish.busy}
+          disabled={finish.busy || disabled}
           aria-busy={finish.busy || undefined}
           onClick={() => void finish.run()}
         >
-          {finish.busy ? <Loading className="size-4 shrink-0" /> : null}
+          {finish.busy ? <SessionDotMatrix size={14} className="shrink-0" /> : null}
           {t("finish.cta")}
           {finish.busy ? null : <ArrowRightIcon className="size-4 shrink-0" />}
         </Button>
@@ -1032,7 +1280,7 @@ function InviteStep({ projectId, finish }: { projectId: string; finish: FinishVi
           // The field's height, not the button ladder's: the two read as one control.
           className="h-auto shrink-0 gap-1.5 self-stretch py-0"
         >
-          {sending ? <Loading className="size-4 shrink-0" /> : null}
+          {sending ? <SessionDotMatrix size={14} className="shrink-0" /> : null}
           {t("invite.send")}
         </Button>
       </form>
@@ -1123,8 +1371,8 @@ function AppRow({
           <span
             role={error ? "alert" : undefined}
             className={cn(
-              "truncate text-xs",
-              error ? "text-kortix-red" : "text-muted-foreground",
+              "text-xs",
+              error ? "text-kortix-red text-pretty" : "text-muted-foreground truncate",
             )}
             title={error ?? meta}
           >

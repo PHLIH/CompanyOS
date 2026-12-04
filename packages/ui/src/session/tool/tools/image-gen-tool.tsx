@@ -2,7 +2,7 @@
 import { SessionDotMatrix } from '../../../primitives/dot-matrix/session-dot-matrix';
 import { TextShimmer } from '../../../primitives/text-shimmer';
 import { useSharedImage } from '../../../files/runtime/hooks/use-shared-image';
-import { type FileCaption, useFilePreviewStore } from '../../../internal/stores/file-preview-store';
+import { type FileCaption, useFilePreview } from '../../../internal/stores/file-preview-store';
 import { ImageFrame, ImageUnavailable } from '../../../files/renderers/image-frame';
 import { Button } from '../../../primitives/button';
 import { ChatGptConnectionSlot } from '../../models/chatgpt-connection-button';
@@ -161,6 +161,7 @@ function ImageGenFrame({
   fill: boolean;
 }) {
   const t = useTranslations('imageGen');
+  const { openPreview, embedded } = useFilePreview();
   const { enabled: navigationEnabled } = useToolNavigation();
   const filePath = image.imagePath && isLocalSandboxFilePath(image.imagePath) ? image.imagePath : null;
   // The page's shared image store: the viewer and a `show` of the same bytes draw this URL too (R38).
@@ -184,12 +185,12 @@ function ImageGenFrame({
     ? { text: image.prompt, model, ...(image.sha256 && { sha256: image.sha256 }) }
     : undefined;
   const openFullScreen =
-    filePath && navigationEnabled
+    filePath && (navigationEnabled || embedded)
       ? () => {
-          useFilePreviewStore.getState().openPreview(filePath, undefined, caption);
+          openPreview(filePath, undefined, caption);
           // Expand after the open, as the file actions' Full screen does: the
           // detail's own open resets the split, and `isExpanded` outranks it.
-          useKortixComputerStore.getState().setIsExpanded(true);
+          if (!embedded) useKortixComputerStore.getState().setIsExpanded(true);
         }
       : undefined;
   return (

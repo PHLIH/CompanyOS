@@ -4184,12 +4184,15 @@
       "teams": "Microsoft Teams"
     },
     "apps": {
-      "title": "ツールを接続",
-      "description": "エージェントがこれらのアプリで作業します。いつでも追加できます。",
+      "title": "チームで使っているツールは？",
+      "description": "エージェントに使わせるアプリをすべて選んでください。次のステップで接続します。",
       "slackMeta": "チャンネルでタスクと一緒に Kortix をメンション",
       "addSlack": "Slack に追加",
       "connect": "接続",
       "connectName": "{name} を接続",
+      "search": "アプリを検索",
+      "noMatch": "「{query}」に一致するアプリはありません。",
+      "continueWith": "{count, plural, other {# 個のアプリで続ける}}",
       "meta": {
         "github": "リポジトリ、Issue、プルリクエスト",
         "gmail": "メールの閲覧と下書き",
@@ -4197,12 +4200,15 @@
         "notion": "ドキュメントと Wiki",
         "linear": "Issue とプロジェクト"
       },
-      "browse": "すべてのアプリを見る",
       "readFailed": "ワークスペースのアプリを読み込めませんでした。",
       "loading": "アプリを読み込み中…",
       "loadMore": "さらに表示",
-      "signInUnavailable": "{name} にはワンクリックのサインインがありません。「すべてのアプリを見る」から追加してください。",
+      "signInUnavailable": "{name} にはワンクリックのサインインがありません。後で設定から追加してください。",
       "signInFailed": "{name} へのサインインが完了しませんでした。もう一度お試しください。"
+    },
+    "connect": {
+      "title": "ツールを接続",
+      "description": "各アプリにサインインしてください。エージェントが代わりに使います。"
     },
     "invite": {
       "title": "チームを招待",

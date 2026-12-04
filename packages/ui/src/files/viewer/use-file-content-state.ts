@@ -89,7 +89,7 @@ export function useFileContentState({
   // same picture under another cache key (R38).
   const sharedImagePath = source.useSharedImage && RASTER_IMAGE.test(fileName) ? filePath : null;
   // An image the card opened names its bytes' sha256: drawn from the store with no read.
-  const sharedImageSha = useFileCaption(filePath)?.sha256;
+  const sharedImageSha = useFileCaption(filePath, source.captionScope)?.sha256;
   const sharedImage = (source.useSharedImage ?? noSharedImage)(sharedImagePath, sharedImageSha);
   const {
     data: fileContent,

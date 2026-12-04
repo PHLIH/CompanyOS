@@ -4184,12 +4184,15 @@
       "teams": "Microsoft Teams"
     },
     "apps": {
-      "title": "Повежи своје алате",
-      "description": "Агенти раде у овим апликацијама уместо тебе. Додај још кад год желиш.",
+      "title": "Које алате користи твој тим?",
+      "description": "Изабери све апликације у којима агенти треба да раде. Повезујеш их у следећем кораку.",
       "slackMeta": "Помени Kortix у каналу уз задатак",
       "addSlack": "Додај у Slack",
       "connect": "Повежи",
       "connectName": "Повежи {name}",
+      "search": "Претражи апликације",
+      "noMatch": "Ниједна апликација не одговара упиту „{query}“.",
+      "continueWith": "{count, plural, one {Настави са # апликацијом} few {Настави са # апликације} other {Настави са # апликација}}",
       "meta": {
         "github": "Репозиторијуми, issue-и и pull request-ови",
         "gmail": "Читање и писање имејлова",
@@ -4197,12 +4200,15 @@
         "notion": "Документи и викији",
         "linear": "Issue-и и пројекти"
       },
-      "browse": "Прегледај све апликације",
       "readFailed": "Апликације радног простора нису могле да се прочитају.",
       "loading": "Učitavanje aplikacija…",
       "loadMore": "Prikaži još aplikacija",
-      "signInUnavailable": "{name} nema prijavu jednim klikom. Dodajte ga preko Pregledaj sve aplikacije.",
+      "signInUnavailable": "{name} nema prijavu jednim klikom. Dodajte ga kasnije u podešavanjima.",
       "signInFailed": "Prijava na {name} nije završena. Pokušajte ponovo."
+    },
+    "connect": {
+      "title": "Повежи своје алате",
+      "description": "Пријави се у сваку апликацију. Агенти их користе уместо тебе."
     },
     "invite": {
       "title": "Pozovite svoj tim",

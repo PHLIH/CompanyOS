@@ -4184,12 +4184,15 @@
       "teams": "Microsoft Teams"
     },
     "apps": {
-      "title": "Tools verbinden",
-      "description": "Agents arbeiten in diesen Apps für Sie. Weitere können Sie jederzeit hinzufügen.",
+      "title": "Welche Tools nutzt Ihr Team?",
+      "description": "Wählen Sie alle Apps, in denen Ihre Agents arbeiten sollen. Im nächsten Schritt verbinden Sie sie.",
       "slackMeta": "Kortix in einem Channel mit einer Aufgabe erwähnen",
       "addSlack": "Zu Slack hinzufügen",
       "connect": "Verbinden",
       "connectName": "{name} verbinden",
+      "search": "Apps suchen",
+      "noMatch": "Keine App passt zu „{query}“.",
+      "continueWith": "{count, plural, one {Weiter mit # App} other {Weiter mit # Apps}}",
       "meta": {
         "github": "Repositories, Issues und Pull Requests",
         "gmail": "E-Mails lesen und entwerfen",
@@ -4197,12 +4200,15 @@
         "notion": "Dokumente und Wikis",
         "linear": "Issues und Projekte"
       },
-      "browse": "Alle Apps ansehen",
       "readFailed": "Die Apps des Workspace konnten nicht gelesen werden.",
       "loading": "Apps werden geladen…",
       "loadMore": "Weitere Apps anzeigen",
-      "signInUnavailable": "{name} bietet keine Anmeldung mit einem Klick. Füge es über „Alle Apps durchsuchen“ hinzu.",
+      "signInUnavailable": "{name} bietet keine Anmeldung mit einem Klick. Fügen Sie es später in den Einstellungen hinzu.",
       "signInFailed": "Die Anmeldung bei {name} wurde nicht abgeschlossen. Versuche es erneut."
+    },
+    "connect": {
+      "title": "Tools verbinden",
+      "description": "Melden Sie sich bei jeder App an. Agents nutzen sie für Sie."
     },
     "invite": {
       "title": "Lade dein Team ein",
