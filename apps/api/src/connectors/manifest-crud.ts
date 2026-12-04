@@ -31,7 +31,7 @@ import {
   mutateProjectConnectorManifest,
   mutateManifestWithRetry,
 } from './manifest-mutation';
-import { agentBlocks, connectorEntries, rewriteAgentPolicySet } from './manifest-policies';
+import { RULE_READ, agentBlocks, connectorEntries, rewriteAgentPolicySet } from './manifest-policies';
 export type { CrudResult, EditableManifest } from './manifest-mutation';
 
 export interface ConnectorDraft {
@@ -533,8 +533,7 @@ export async function getConnectorConfigFromManifest(
 ): Promise<ConnectorConfigView | null> {
   const row = await loadRow(projectId);
   if (!row) return null;
-  const manifest = await loadManifestForEdit(row).catch(() => null);
-  if (!manifest) return null;
+  const manifest = await loadManifestForEdit(row, undefined, RULE_READ);
   const spec = extractConnectors(manifest).specs.find((s) => s.slug === slug);
   if (!spec) return null;
   return {

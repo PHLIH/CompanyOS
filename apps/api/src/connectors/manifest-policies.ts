@@ -11,6 +11,16 @@ const CONNECTOR_POLICY_ACTIONS: readonly ConnectorPolicyAction[] = [
   'block',
 ];
 
+/**
+ * How every reader of the rules reads kortix.yaml: a read that failed throws
+ * (a config volume outage: `ConfigVolumeUnavailableError`, the 503 the global
+ * handler answers), never the blank manifest. An empty rule list and
+ * `allow_all` from a failed read would read as "no rule", and an editor that
+ * saved it would remove every rule. No kortix.yaml still reads as the blank
+ * manifest: no rule.
+ */
+export const RULE_READ = { rethrowReadErrors: true } as const;
+
 /** One manifest rule → the API shape, conditions kept. */
 function ruleFromManifest(p: Record<string, unknown>): ConnectorPolicySpec {
   const conditions =
@@ -55,8 +65,7 @@ export async function getConnectorPoliciesFromManifest(
 ): Promise<{ policies: ConnectorPolicySpec[]; policySetFound?: boolean } | null> {
   const row = await loadRow(projectId);
   if (!row) return null;
-  const manifest = await loadManifestForEdit(row).catch(() => null);
-  if (!manifest) return { policies: [], ...(policySet ? { policySetFound: false } : {}) };
+  const manifest = await loadManifestForEdit(row, undefined, RULE_READ);
   const entry = connectorEntries(manifest).find((c) => c?.slug === slug);
   if (!entry) return null;
   if (!policySet) return { policies: rulesFromManifest(entry.policies) };
@@ -247,8 +256,7 @@ export async function listConnectorPolicySetsFromManifest(
 } | null> {
   const row = await loadRow(projectId);
   if (!row) return null;
-  const manifest = await loadManifestForEdit(row).catch(() => null);
-  if (!manifest) return null;
+  const manifest = await loadManifestForEdit(row, undefined, RULE_READ);
   const entry = connectorEntries(manifest).find((c) => c?.slug === slug);
   if (!entry) return null;
   const sets = Object.entries(policySetsOf(entry) ?? {}).map(([name, set]) => ({
@@ -407,9 +415,7 @@ export async function getProjectPoliciesFromManifest(
 ): Promise<ProjectPoliciesView | null> {
   const row = await loadRow(projectId);
   if (!row) return null;
-  const manifest = await loadManifestForEdit(row).catch(() => null);
-  if (!manifest)
-    return { policies: [], defaultMode: 'allow_all', errors: [], connectorRules: [] };
+  const manifest = await loadManifestForEdit(row, undefined, RULE_READ);
   const parsed = extractProjectPolicies(manifest);
   const connectorSpecs = extractConnectors(manifest).specs;
   return {
@@ -482,14 +488,13 @@ export async function setProjectPoliciesInManifest(
 
 /**
  * Every declared agent × every connector profile, from kortix.yaml (the source
- * of truth): granted, and the rule set each runs under. Null: no project, or
- * the manifest cannot be read.
+ * of truth): granted, and the rule set each runs under. Null: no project. A
+ * manifest that cannot be read throws ({@link RULE_READ}).
  */
 export async function rulesMatrixFromManifest(projectId: string): Promise<RulesMatrix | null> {
   const row = await loadRow(projectId);
   if (!row) return null;
-  const manifest = await loadManifestForEdit(row).catch(() => null);
-  if (!manifest) return null;
+  const manifest = await loadManifestForEdit(row, undefined, RULE_READ);
   const connectors = connectorEntries(manifest)
     .filter((entry) => typeof entry?.slug === 'string')
     .map((entry) => ({
