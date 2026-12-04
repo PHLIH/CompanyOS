@@ -24,7 +24,7 @@ export function canonicalMigrationUrl(provider: string, value: string): string {
 }
 
 /** Copy every advertised ref, creating only absent refs. Never force or delete. */
-export async function copyMigrationRefs(source: UpstreamGit, destination: UpstreamGit): Promise<number> {
+export async function copyMigrationRefs(source: UpstreamGit, destination: UpstreamGit, sourceProvider?: string): Promise<number> {
   const dir = await mkdtemp(join(tmpdir(), 'kortix-migrate-'));
   // Entire transfer, not each subprocess, must finish before the DB idle lock expires.
   const deadline = performance.now() + 120_000;
@@ -66,7 +66,16 @@ export async function copyMigrationRefs(source: UpstreamGit, destination: Upstre
   try {
     await run(['init', '--bare', '.']);
     await run(['fetch', '--no-tags', source.url, '+refs/*:refs/*'], source);
-    const sourceRefs = refs(await run(['for-each-ref', '--format=%(objectname) %(refname)']));
+    const userRefs = (values: Map<string, string>) => {
+      // GitHub owns refs/pull/* and rejects their creation on destinations.
+      // Preserve every user ref (including custom namespaces); retain the
+      // managed source as the archive of provider-owned pull-request refs.
+      if (sourceProvider === 'github') for (const ref of values.keys()) {
+        if (ref.startsWith('refs/pull/')) values.delete(ref);
+      }
+      return values;
+    };
+    const sourceRefs = userRefs(refs(await run(['for-each-ref', '--format=%(objectname) %(refname)'])));
     if (!sourceRefs.size) throw new GitMigrationCopyError('Managed repository has no refs to migrate');
     const before = refs(await run(['ls-remote', '--refs', destination.url], destination));
     for (const [ref, sha] of before) {
@@ -79,7 +88,7 @@ export async function copyMigrationRefs(source: UpstreamGit, destination: Upstre
         ...missing.map(ref => `${ref}:${ref}`)], destination);
     }
     const after = refs(await run(['ls-remote', '--refs', destination.url], destination));
-    const sourceAfter = refs(await run(['ls-remote', '--refs', source.url], source));
+    const sourceAfter = userRefs(refs(await run(['ls-remote', '--refs', source.url], source)));
     if (after.size !== sourceRefs.size || sourceAfter.size !== sourceRefs.size ||
         [...sourceRefs].some(([ref, sha]) => after.get(ref) !== sha || sourceAfter.get(ref) !== sha)) {
       throw new GitMigrationCopyError('Repository refs changed during migration; source retained, retry');

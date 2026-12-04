@@ -32,6 +32,11 @@ test('real Git copies branches, annotated tags and custom refs; retry is safe an
     expect(await copyMigrationRefs(source, target)).toBe(4);
     expect(git('ls-remote', '--refs', target.url)).toBe(git('ls-remote', '--refs', source.url));
     expect(await copyMigrationRefs(source, target)).toBe(4);
+    git('--git-dir=source.git', 'update-ref', 'refs/pull/1/head', 'refs/heads/trunk');
+    expect(await copyMigrationRefs(source, target, 'github')).toBe(4);
+    expect(git('ls-remote', '--refs', target.url)).not.toContain('refs/pull/');
+    expect(git('ls-remote', '--refs', target.url)).toContain('refs/kortix/snapshot');
+    expect(git('ls-remote', '--refs', source.url)).toContain('refs/pull/1/head');
     git('--git-dir=target.git', 'update-ref', 'refs/heads/unrelated', 'refs/heads/trunk');
     const before = git('ls-remote', '--refs', target.url);
     await expect(copyMigrationRefs(source, target)).rejects.toThrow('unrelated refs');

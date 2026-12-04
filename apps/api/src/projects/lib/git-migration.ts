@@ -1,6 +1,5 @@
 import { changeRequests, connectorConnections, projectGitConnections, projectSessions } from '@kortix/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { randomUUID } from 'node:crypto';
 import { db, withDbTransaction } from '../../shared/db';
 import { metadataReplace, projectsView, updateProjectRowsReturning } from '../../workspaces/rows';
 import { getBackend } from '../git-backends/registry';
@@ -71,7 +70,7 @@ export async function migrateProjectGit(input: {
     const destination = getBackend(input.provider).buildUpstream({ provider: input.provider, upstreamUrl: repoUrl,
       externalRepoId: null, repoOwner, repoName, installationId: null, credentialRef: null,
       defaultBranch: project.defaultBranch, managed: false, metadata: {} }, credentialToken, 'write');
-    await copyMigrationRefs(source, destination);
+    await copyMigrationRefs(source, destination, getProjectGitRemote(project, connection).provider);
     const now = new Date();
     const credentialRef = !input.connectionId && !input.installationId ? await upsertProjectGitCredential(db, {
       accountId: input.accountId, projectId: input.projectId, provider: input.provider,
@@ -89,7 +88,7 @@ export async function migrateProjectGit(input: {
     const [savedConnection] = await db.insert(projectGitConnections).values({ ...values,
       accountId: input.accountId, projectId: input.projectId,
     }).onConflictDoUpdate({ target: projectGitConnections.projectId, set: values }).returning();
-    const metadata: Record<string, unknown> = { ...project.metadata, repository_generation: randomUUID(),
+    const metadata: Record<string, unknown> = { ...project.metadata,
       git_migration: { source_repo_url: project.repoUrl, destination_repo_url: repoUrl, migrated_at: now.toISOString() },
       git: { url: repoUrl, provider: input.provider, owner: repoOwner, name: repoName, managed: false,
         default_branch: project.defaultBranch, auth: { method: authMethod } } };
