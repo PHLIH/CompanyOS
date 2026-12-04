@@ -1,3 +1,4 @@
+import { collectGitHostingPages } from './git-hosting-pages';
 import { connectorConnections, connectors } from '@kortix/db';
 import { and, eq } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
@@ -85,6 +86,10 @@ export async function gitHostingRepositories(provider: GitHostingProvider, token
   if (!create && provider === 'gitlab') { url.searchParams.set('membership', 'true'); url.searchParams.set('per_page', '100'); }
   if (!create && provider === 'github') url.searchParams.set('per_page', '100');
   const payload = create ? provider === 'gitlab' ? { name: create.name, visibility: 'private', ...(namespace ? { namespace_id: namespace } : {}) } : provider === 'bitbucket' ? { scm: 'git', is_private: true } : { name: create.name, private: true, auto_init: false } : undefined;
+  if (!create) {
+    const rows = await collectGitHostingPages(url.href, pageUrl => safeEgressFetch(pageUrl, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal: AbortSignal.timeout(15000), redirect: 'error' }));
+    return { repositories: rows.map(row => normalizeGitHostingRepository(provider, row)).filter(row => !input.query || row.full_name.toLowerCase().includes(input.query.toLowerCase())) };
+  }
   const response = await safeEgressFetch(url.href, { method: create ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Content-Type': 'application/json' }, ...(payload ? { body: JSON.stringify(payload) } : {}), signal: AbortSignal.timeout(15000), redirect: 'error' });
   if (!response.ok) throw new HTTPException(502, { message: `Git hosting request failed (${response.status})` });
   const text = await response.text();
@@ -92,9 +97,7 @@ export async function gitHostingRepositories(provider: GitHostingProvider, token
   let data: unknown;
   try { data = JSON.parse(text); } catch { throw new HTTPException(502, { message: 'Invalid Git hosting response' }); }
   if (create) return { repository: normalizeGitHostingRepository(provider, data) };
-  const rows = Array.isArray(data) ? data : object(data).values;
-  const repositories = (Array.isArray(rows) ? rows : []).map(row => normalizeGitHostingRepository(provider, row)).filter(row => !input.query || row.full_name.toLowerCase().includes(input.query.toLowerCase()));
-  return { repositories };
+  throw new HTTPException(502, { message: 'Repository creation failed' });
 }
 
 /** Resolve an exact repository, not a paginated search result. Fail closed on missing write permission. */
