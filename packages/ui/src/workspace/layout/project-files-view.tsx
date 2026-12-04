@@ -18,7 +18,7 @@ import {
   useSelectedVersion,
 } from '../../files/project';
 import { getProject } from '@kortix/sdk';
-import { contract, qk } from '@kortix/sdk/react';
+import { contract, qk, useFeatureFlag } from '@kortix/sdk/react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from '../../i18n';
 
@@ -43,9 +43,11 @@ export function ProjectFilesView({ projectId }: { projectId: string }) {
   });
 
   const selectedVersion = useSelectedVersion(projectId);
+  const servedFromConfigVolume = useFeatureFlag(projectId, 'config_volume').enabled;
   const { ref, defaultBranch, ready } = resolveFilesRef({
     selectedVersion,
     project: projectQuery.data,
+    servedFromConfigVolume,
   });
 
   // Only the ref is a hard prerequisite (useFileList gates on `enabled: !!ref`).
