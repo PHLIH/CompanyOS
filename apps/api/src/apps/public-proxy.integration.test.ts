@@ -206,7 +206,7 @@ describeWithDb('App wake lifecycle races — real PostgreSQL', () => {
     if (!loaded) throw new Error('warm App did not resolve');
     const hosting = new AppHostingProvider();
     const ingress = spyOn(hosting, 'ingress').mockResolvedValue({ url: 'https://upstream.example.test', headers: {}, effectivePort: 4321 });
-    const forget = spyOn(hosting, 'forgetIngress').mockImplementation(() => {});
+    const forget = spyOn(hosting, 'forgetIngress').mockImplementation(async () => {});
     const refused = () => new Response('Preview access denied', { status: 404, headers: { 'x-pt-edge-verdict': 'bad-token' } });
     const upstream = spyOn(globalThis, 'fetch');
     try {

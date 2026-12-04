@@ -200,7 +200,7 @@ export async function proxyRunningApp(
   const fetchUpstream = async () => {
     const upstream = await sendUpstream();
     if (!providerEdgeRefusedToken(upstream)) return upstream;
-    hosting.forgetIngress(runtime.externalId, servicePort);
+    await hosting.forgetIngress(runtime.externalId, servicePort);
     if (!replayableRequest) return upstream;
     await upstream.body?.cancel().catch(() => {});
     return sendUpstream();
