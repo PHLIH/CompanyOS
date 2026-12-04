@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { accounts, changeRequests, projectGitConnections, projectSessions } from '@kortix/db';
+import { sessionUsesCurrentRepository } from './repository-generation';
 import { eq } from 'drizzle-orm';
 import { db } from '../../shared/db';
 import { deleteProjectRows, insertProjectRow, projectsView } from '../../workspaces/rows';
@@ -34,7 +35,7 @@ beforeEach(async () => {
   await cleanup();
   await db.insert(accounts).values({ accountId, name: 'Migration atomicity test' });
   await insertProjectRow({ splitPending: true, projectId, accountId, name: 'Migration', repoUrl: oldUrl,
-    defaultBranch: 'trunk', manifestPath: 'kortix.yaml', status: 'active', metadata: { retained: true } });
+    defaultBranch: 'trunk', manifestPath: 'kortix.yaml', status: 'active', metadata: { retained: true, repository_generation: 'original-history' } });
   await db.insert(projectGitConnections).values({ accountId, projectId, provider: 'github', repoUrl: oldUrl,
     upstreamUrl: oldUrl, managed: true, defaultBranch: 'trunk', authMethod: 'managed', status: 'connected' });
 });
@@ -80,4 +81,14 @@ test('transfer failure rolls back every repository row and releases migration lo
   expect(connection?.provider).toBe('github');
   failCopy = false;
   expect((await migrateProjectGit(input)).connection.managed).toBe(false);
+});
+
+
+test('history migration preserves stopped session repository generation', async () => {
+  const metadata = { repository_generation: 'original-history' };
+  await db.insert(projectSessions).values({ sessionId: '00000000-0000-4000-a000-000000005495',
+    accountId, projectId, branchName: 'stopped-session', status: 'stopped', metadata });
+  const result = await migrateProjectGit(input);
+  expect(result.project.metadata?.repository_generation).toBe('original-history');
+  expect(sessionUsesCurrentRepository(result.project.metadata, metadata)).toBe(true);
 });
