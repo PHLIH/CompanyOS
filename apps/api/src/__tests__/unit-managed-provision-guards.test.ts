@@ -420,6 +420,16 @@ describe('POST /v1/projects/provision (managed git)', () => {
     remoteBranchAfterSeed = true;
   });
 
+  test('cross-account delegation denial runs before allocating a new account', async () => {
+    const { buildNewWorkspaceProvisionContext } = await import('../projects/provision-core');
+    const result = await buildNewWorkspaceProvisionContext({ name: 'Delegated workspace', new_workspace: true },
+      { userId: USER_ID, email: null, authType: 'supabase', scopedCredential: false },
+      { provider: 'github', backend: { ...stubBackend, buildUpstream: (ref: { upstreamUrl: string }) => ({ url: ref.upstreamUrl, headers: {} }) }, metadata: {}, imported: false, visibility: 'private', bind: async write => { await write(); },
+        delegationDenial: () => ({ status: 403, body: { error: 'Both workspace owners required' } }) });
+    expect(result).toHaveProperty('result.status', 403);
+    expect(backendCalls).not.toContain('createRepo');
+  });
+
   test('own-host concurrent default branch cannot recover a refused seed as success', async () => {
     const { runProvision } = await import('../projects/provision-core');
     const backend = { ...stubBackend, buildUpstream: (ref: { upstreamUrl: string }, token: string | null) => ({ url: ref.upstreamUrl, headers: { Authorization: `Basic ${Buffer.from(`x-access-token:${token ?? ''}`).toString('base64')}` } }), seedFiles: async () => { throw new Error('Repository is no longer empty; refusing to seed'); } };

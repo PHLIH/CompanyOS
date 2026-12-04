@@ -261,6 +261,8 @@ export async function buildNewWorkspaceProvisionContext(
   if ('result' in boundary) return boundary;
   const validated = await validateProvisionRequest(body, ownGit);
   if ('result' in validated) return validated;
+  const delegationDenied = await ownGit?.delegationDenial?.();
+  if (delegationDenied) return { result: delegationDenied };
   const account = await resolveNewWorkspaceAccount(caller, validated.request.name, validated.request.idempotencyKey);
   if (!account.ok) return { result: account.result };
   setContextField('accountId', account.accountId);
@@ -311,6 +313,8 @@ async function provisionReplayAccess(
 export async function runProvision(ctx: ProvisionContext, emit: ProvisionEmit): Promise<ProvisionResult> {
   emit('validating');
   const { body, scope } = ctx;
+  const delegationDenied = await ctx.ownGit?.delegationDenial?.(scope.accountId, scope.accountRole);
+  if (delegationDenied) return delegationDenied;
 
   const validated = ctx.validated ? { request: ctx.validated } : await validateProvisionRequest(body, ctx.ownGit);
   if ('result' in validated) return validated.result;
