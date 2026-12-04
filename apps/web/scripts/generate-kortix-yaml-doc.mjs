@@ -23,7 +23,8 @@ function typeOf(node) {
   if (node.const !== undefined) return code(node.const);
   const values = node.enum ?? node.anyOf?.find((alternative) => alternative.enum)?.enum;
   if (values) return values.filter((value) => value !== '').map(code).join(', ');
-  const alternatives = node.type ? undefined : (node.oneOf ?? node.anyOf);
+  // A deprecated branch still validates, but the docs list only current values.
+  const alternatives = node.type ? undefined : (node.oneOf ?? node.anyOf)?.filter((alternative) => !alternative.deprecated);
   if (alternatives) {
     if (alternatives.some((alternative) => alternative.anyOf?.some((arm) => arm.enum?.includes('none')))) return 'grant';
     return orList([...new Set(alternatives.map(typeOf))]);

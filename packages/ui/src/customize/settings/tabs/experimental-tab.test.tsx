@@ -7,7 +7,10 @@ import enMessages from '../../../../../../apps/web/translations/en.json';
 import {
   DEFAULT_EXPERIMENTAL_COPY,
   ExperimentalTabView,
+  FEATURE_FLAG_GROUP_ORDER,
+  FEATURE_FLAG_GROUPS,
   filterFeatures,
+  groupFeatures,
   localizeFeatureFlag,
   sortFeatures,
 } from './experimental-tab';
@@ -88,16 +91,33 @@ describe('ExperimentalTabView', () => {
     expect(out).not.toContain('>Stable<');
   });
 
-  test('one list in name order, every flag treated alike, the warning said once with the on-count', () => {
-    const wip = { ...betaFeature, key: 'goals', name: 'Alpha Goals', wip: true, enabled: false } as FeatureFlagView;
+  test('flags sit under their group heading, A–Z inside it; the warning is said once with the on-count', () => {
+    const goals = { ...betaFeature, key: 'goals', name: 'Alpha Goals', wip: true, enabled: false } as FeatureFlagView;
+    const vault = { ...betaFeature, key: 'agent_vault', name: 'Kortix Vault', enabled: false } as FeatureFlagView;
+    const tabs = { ...betaFeature, key: 'desktop_tabs', name: 'Desktop tabs', enabled: false } as FeatureFlagView;
     const out = renderToStaticMarkup(
-      <ExperimentalTabView features={[experimentalFeature, wip, betaFeature]} />,
+      <ExperimentalTabView features={[experimentalFeature, goals, vault, betaFeature, tabs]} />,
     );
-    expect(out.indexOf('Alpha Goals')).toBeLessThan(out.indexOf('Meta Agent'));
-    expect(out.indexOf('Meta Agent')).toBeLessThan(out.indexOf('Monitors'));
+    const at = (text: string) => out.indexOf(text);
+    expect(at('>Experience<')).toBeLessThan(at('Desktop tabs'));
+    expect(at('Desktop tabs')).toBeLessThan(at('>Agent identity<'));
+    expect(at('>Agent identity<')).toBeLessThan(at('Kortix Vault'));
+    expect(at('Kortix Vault')).toBeLessThan(at('>Automation<'));
+    expect(at('>Automation<')).toBeLessThan(at('Alpha Goals'));
+    expect(at('Alpha Goals')).toBeLessThan(at('Meta Agent'));
+    expect(at('Meta Agent')).toBeLessThan(at('>Other<'));
+    expect(at('>Other<')).toBeLessThan(at('Monitors'));
+    // A group with no flag draws no heading.
+    expect(out).not.toContain('>Platform<');
     expect(out.split('Not recommended yet').length - 1).toBe(1);
     expect(out).not.toContain('Work in progress');
-    expect(out).toContain('1 of 3 on');
+    expect(out).toContain('1 of 5 on');
+  });
+
+  test('each group is a section named by its heading', () => {
+    const out = renderToStaticMarkup(<ExperimentalTabView features={[betaFeature]} />);
+    expect(out).toContain('<section aria-labelledby="feature-flags-group-automation"');
+    expect(out).toContain('id="feature-flags-group-automation">Automation</span>');
   });
 
   test('a feature switch reflects its enabled state via aria-checked', () => {
@@ -347,6 +367,35 @@ describe('sortFeatures', () => {
         'Monitors',
       ]);
     }
+  });
+});
+
+describe('groupFeatures', () => {
+  test('groups in page order, flags A–Z inside, empty groups left out', () => {
+    const f = (key: string, name: string) => ({ ...experimentalFeature, key, name }) as FeatureFlagView;
+    const sections = groupFeatures([
+      f('us_region', 'US Region'),
+      f('reminders', 'Loops'),
+      f('agent_rail', 'Agent rail'),
+      f('evals', 'Evals'),
+      f('goals', 'Goals'),
+    ]);
+    expect(sections.map((s) => [s.group, s.features.map((x) => x.name)])).toEqual([
+      ['experience', ['Agent rail']],
+      ['automation', ['Goals', 'Loops']],
+      ['platform', ['Evals', 'US Region']],
+    ]);
+  });
+
+  test('a flag with no group lands in Other, last, so a new flag never hides', () => {
+    const sections = groupFeatures([experimentalFeature, betaFeature]);
+    expect(sections.map((s) => s.group)).toEqual(['automation', 'other']);
+    expect(sections[1]?.features.map((x) => x.key)).toEqual(['monitors']);
+  });
+
+  test('the four product groups each have a flag', () => {
+    const used = new Set(Object.values(FEATURE_FLAG_GROUPS));
+    expect(FEATURE_FLAG_GROUP_ORDER.filter((g) => g !== 'other' && !used.has(g))).toEqual([]);
   });
 });
 

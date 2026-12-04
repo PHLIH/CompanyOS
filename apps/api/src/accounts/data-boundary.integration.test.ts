@@ -2,8 +2,8 @@
  * Integration test (real Postgres): the EU data boundary cannot be bypassed by
  * a write.
  *
- * - The write guard (migration 20261202205151102) refuses a Composio or
- *   Pipedream connection, a connector that turns into one, Files outside the
+ * - The write guard (migration 20261202205151102) refuses a Composio
+ *   connection, a connector that turns into one, Files outside the
  *   home region, and a session sandbox outside the EU while the switch is on,
  *   whatever route writes the row. A chat channel install passes (migration
  *   20261203230619826): channels work through the United States.
@@ -16,8 +16,9 @@
  * lock on either side no waiter appears, and the test fails.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { accountMembers, chatInstalls, connectorConnections, connectors, drives, projectSessions, sessionSandboxes } from '@kortix/db';
+import { accountMembers, chatInstalls, connectorConnections, connectors, drives, projects, projectSessions, sessionSandboxes } from '@kortix/db';
 import { and, eq, sql } from 'drizzle-orm';
+import { config } from '../config';
 import { db } from '../shared/db';
 import { insertIntoView } from '../__tests__/helpers/compat-views';
 import { removeSeeded, seedProject, seedSession, type SeededProject } from '../__tests__/helpers/integration-fixtures';
@@ -26,14 +27,13 @@ import { isRetiredSandboxRow } from '../platform/services/retired-sandbox-row';
 import { restoreSession } from '../projects/session-lifecycle/restore-session';
 import {
   finalizeComposioConnect,
-  finalizePipedreamConnect,
   startComposioConnect,
-  startPipedreamConnect,
 } from '../projects/lib/connection-hosted-connect';
 import {
   accountDataBoundary,
   DataBoundaryError,
   dataBoundaryFeatureOfDatabaseError,
+  dataBoundaryStatus,
   enableAccountDataBoundary,
   setAccountDataBoundary,
 } from './data-boundary';
@@ -324,8 +324,51 @@ describe('the turn-on', () => {
   });
 });
 
+describe('the status with the switch off', () => {
+  test('Sandboxes and files reads "in the EU" until a sandbox sits outside it or the us_region flag starts new sessions in the US', async () => {
+    const original = { key: config.PLATINUM_API_KEY, region: process.env.KORTIX_PLATINUM_US_REGION };
+    (config as { PLATINUM_API_KEY?: string }).PLATINUM_API_KEY = 'test-key';
+    process.env.KORTIX_PLATINUM_US_REGION = 'us-east';
+    const part = async () => (await dataBoundaryStatus(team.account_id)).parts.find((p) => p.id === 'sandboxes');
+    const [seeded] = await db.select({ metadata: projects.metadata }).from(projects).where(eq(projects.projectId, team.project_id));
+    const seededMetadata = (seeded?.metadata ?? {}) as Record<string, unknown>;
+    const usRegionFlag = (on: boolean) =>
+      db
+        .update(projects)
+        .set({ metadata: on ? { ...seededMetadata, experimental: { us_region: true } } : seededMetadata })
+        .where(eq(projects.projectId, team.project_id));
+    try {
+      await sandbox('platinum', 'active', { platinumRegion: 'eu-west' });
+      expect(await part()).toMatchObject({ state: 'in_eu', detail: 'Sandboxes and files run in the EU.' });
+
+      await usRegionFlag(true);
+      expect(await part()).toMatchObject({ state: 'open', detail: 'New sessions start in the United States (the us_region flag).' });
+      await usRegionFlag(false);
+
+      await sandbox('daytona', 'stopped');
+      expect(await part()).toMatchObject({ state: 'open', detail: 'Some sessions or files are outside the EU: see the blockers.' });
+
+      // Without Platinum the provider decides: the place is unknown.
+      await db.delete(sessionSandboxes).where(eq(sessionSandboxes.accountId, team.account_id));
+      (config as { PLATINUM_API_KEY?: string }).PLATINUM_API_KEY = '';
+      expect(await part()).toMatchObject({ state: 'open' });
+
+      // On, every sandbox is in the EU whatever the flag says: the switch overrides it.
+      (config as { PLATINUM_API_KEY?: string }).PLATINUM_API_KEY = 'test-key';
+      await usRegionFlag(true);
+      expect((await enableAccountDataBoundary(team.account_id)).blockers).toEqual([]);
+      expect(await part()).toMatchObject({ state: 'in_eu' });
+    } finally {
+      await usRegionFlag(false);
+      (config as { PLATINUM_API_KEY?: string }).PLATINUM_API_KEY = original.key;
+      if (original.region === undefined) delete process.env.KORTIX_PLATINUM_US_REGION;
+      else process.env.KORTIX_PLATINUM_US_REGION = original.region;
+    }
+  });
+});
+
 describe('the hosted-connect services', () => {
-  test('refuse an account inside the boundary before any call to Composio or Pipedream', async () => {
+  test('refuse an account inside the boundary before any call to Composio', async () => {
     await setAccountDataBoundary(team.account_id, 'eu');
     const row = {
       connectorAlias: 'eudb-composio',
@@ -335,8 +378,6 @@ describe('the hosted-connect services', () => {
     const calls: Array<() => Promise<unknown>> = [
       () => startComposioConnect(team.project_id, crypto.randomUUID(), row, 'gmail', {}),
       () => finalizeComposioConnect(team.project_id, crypto.randomUUID(), row, 'gmail'),
-      () => startPipedreamConnect(team.project_id, crypto.randomUUID(), row, 'gmail', {}),
-      () => finalizePipedreamConnect(team.project_id, crypto.randomUUID(), row, 'gmail', crypto.randomUUID()),
     ];
     for (const call of calls) {
       const error = await call().then(() => null, (err: unknown) => err);
@@ -498,15 +539,15 @@ describe('Delete sessions: the sessions that keep a sandbox outside the EU', () 
 });
 
 describe('the blocker names a connector as people know it', () => {
-  test('a Pipedream connection stored as "google_drive" reads "Google Drive"', async () => {
+  test('a Composio connection stored as "google_drive" reads "Google Drive"', async () => {
     const [drive] = await db
       .insert(connectors)
-      .values({ accountId: team.account_id, projectId: team.project_id, slug: 'eudb-gdrive', name: 'google_drive', providerType: 'pipedream' })
+      .values({ accountId: team.account_id, projectId: team.project_id, slug: 'eudb-gdrive', name: 'google_drive', providerType: 'composio' })
       .returning({ connectorId: connectors.connectorId });
     await db.insert(connectorConnections).values(connection(drive!.connectorId, 'gdrive', 'active'));
     const { blockers } = await enableAccountDataBoundary(team.account_id);
     expect(blockers.map((blocker) => blocker.message)).toContain(
-      'The connector "Google Drive" is connected through Pipedream, which runs outside the EU. Disconnect it first.',
+      'The connector "Google Drive" is connected through Composio, which runs outside the EU. Disconnect it first.',
     );
   });
 });

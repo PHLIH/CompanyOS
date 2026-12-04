@@ -1,8 +1,6 @@
 'use client';
 
-import { useFeatureFlag } from '@kortix/sdk/react';
 import {
-  CalendarBlankIcon,
   FoldersIcon,
   GitPullRequestIcon,
   BooksIcon,
@@ -24,7 +22,7 @@ import { useGoalsRowVisible } from './footer/project-goals-nav';
 import { isRailPanelPage, railPanelPageOf } from './rail-page-panel';
 
 /** The pages of the rail's More menu a person can pin to the rail. Customize has its own rail button. */
-export const PINNABLE_PAGES = ['review', 'files', 'apps', 'calendar', 'goals'] as const;
+export const PINNABLE_PAGES = ['review', 'files', 'apps', 'goals'] as const;
 export type PinnablePage = (typeof PINNABLE_PAGES)[number];
 
 /**
@@ -54,6 +52,7 @@ function parsePins(raw: string): PinnablePage[] {
     const list: unknown = JSON.parse(raw);
     if (!Array.isArray(list)) return [];
     // A pin of the Artifacts page, now part of Apps (KRTX-5370), is a pin of Apps.
+    // A pin of a removed page (Calendar, 2026-12-04) is dropped below.
     const ids = new Set(list.map((id: unknown) => (id === 'artifacts' ? 'apps' : id)));
     return [...ids].filter((id): id is PinnablePage => (PINNABLE_PAGES as readonly unknown[]).includes(id));
   } catch {
@@ -164,14 +163,6 @@ function usePinnedApps(projectId: string): PinnedPage {
   return { href, label: tLibrary('library'), icon: <BooksIcon weight="regular" /> };
 }
 
-function usePinnedCalendar(projectId: string): PinnedPage {
-  const t = useTranslations('sidebar');
-  const visible = useFeatureFlag(projectId, 'calendar').enabled;
-  const href = uiRoutes().calendar?.(projectId) ?? null;
-  if (!visible || !href) return null;
-  return { href, label: t('calendar'), icon: <CalendarBlankIcon /> };
-}
-
 function usePinnedGoals(projectId: string): PinnedPage {
   const t = useTranslations('sidebar');
   const visible = useGoalsRowVisible(projectId);
@@ -184,7 +175,6 @@ const PINNED_HOOKS: Record<PinnablePage, (projectId: string) => PinnedPage> = {
   review: usePinnedReview,
   files: usePinnedFiles,
   apps: usePinnedApps,
-  calendar: usePinnedCalendar,
   goals: usePinnedGoals,
 };
 

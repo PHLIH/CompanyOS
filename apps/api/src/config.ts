@@ -1004,13 +1004,6 @@ const envSchema = z.object({
   // ── Frontend (optional) ──────────────────────────────────────────────────
   FRONTEND_URL: optUrl('http://localhost:3000'),
 
-  // ── Pipedream Connect (optional — powers the Connector's 1-click connectors) ─
-  PIPEDREAM_CLIENT_ID: optStr,
-  PIPEDREAM_CLIENT_SECRET: optStr,
-  PIPEDREAM_PROJECT_ID: optStr,
-  PIPEDREAM_ENVIRONMENT: optStrDefault('production'),
-  PIPEDREAM_WEBHOOK_SECRET: optStr,
-
   // ── Composio Connect (optional — powers provider-neutral connector connect) ─
   COMPOSIO_API_KEY: optStr,
   // Optional: signing secret of the Composio project webhook subscription; required to receive app-event triggers.
@@ -1630,13 +1623,6 @@ export const config = {
 
   // ─── API Key Hashing ──────────────────────────────────────────────────────
   API_KEY_SECRET: env.API_KEY_SECRET,
-
-  // ─── Pipedream Connect (Connector 1-click connectors) ──────────────────────
-  PIPEDREAM_CLIENT_ID: env.PIPEDREAM_CLIENT_ID,
-  PIPEDREAM_CLIENT_SECRET: env.PIPEDREAM_CLIENT_SECRET,
-  PIPEDREAM_PROJECT_ID: env.PIPEDREAM_PROJECT_ID,
-  PIPEDREAM_ENVIRONMENT: env.PIPEDREAM_ENVIRONMENT,
-  PIPEDREAM_WEBHOOK_SECRET: env.PIPEDREAM_WEBHOOK_SECRET,
 
   // ─── Composio Connect (Connector connect provider) ─────────────────────────
   COMPOSIO_API_KEY: env.COMPOSIO_API_KEY,

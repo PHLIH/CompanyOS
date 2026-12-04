@@ -238,7 +238,7 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
         params: ProjectParam,
         body: { content: { 'application/json': { schema: lenientBody({
             slug: z.string().openapi({ description: 'Connector slug (its name in kortix.yaml).' }),
-            provider: z.enum(['composio', 'pipedream', 'mcp', 'openapi', 'postman', 'graphql', 'http', 'channel']).openapi({ description: 'Connector provider. Use composio for managed SaaS apps.' }),
+            provider: z.enum(['composio', 'mcp', 'openapi', 'postman', 'graphql', 'http', 'channel']).openapi({ description: 'Connector provider. Use composio for managed SaaS apps.' }),
             name: z.string().optional().openapi({ description: 'Display name.' }),
             app: z.string().optional().openapi({ description: 'Composio app slug, e.g. gmail (composio providers).' }),
             url: z.string().optional().openapi({ description: 'MCP server URL (provider mcp).' }),
@@ -273,16 +273,6 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
       if (body?.create_only !== undefined && typeof body.create_only !== 'boolean') {
         return c.json({ error: 'create_only must be a boolean' }, 400);
       }
-      if (body?.provider === 'pipedream' && body?.allow_legacy_pipedream !== true) {
-        return c.json(
-          {
-            error:
-              'Pipedream is legacy rollback only. Use provider "composio" for managed SaaS apps. Explicit human approval is required for a legacy Pipedream addition.',
-          },
-          400,
-        );
-      }
-      delete body.allow_legacy_pipedream;
       const refused = await customSourceRefusal(c, deps, projectId, body);
       if (refused) return c.json(refused, 403);
       let authDiscovery: ConnectorAuthDiscovery | undefined;

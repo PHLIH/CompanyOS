@@ -197,7 +197,7 @@ export interface ListCatalogOptions {
   includeSchemas?: boolean;
   /**
    * Add each action's stored `outputSchema` (null when the connector publishes
-   * none: managed Composio and Pipedream). Default false, so the sandbox
+   * none: managed Composio). Default false, so the sandbox
    * catalog payload does not grow; `kortix connectors types` sets it.
    */
   includeOutputSchemas?: boolean;
@@ -380,22 +380,6 @@ export interface ConnectorRouterDeps extends ConnectorRouterAuth {
     policies: Array<{ match: string; action: string }>,
     policySet?: string | null,
   ): Promise<CrudOutcome>;
-  /** Pipedream 1-click: mint a connect token (for the frontend SDK overlay) + link.
-   *  null = not pipedream. `userId` is accepted for back-compat but unused —
-   *  the connection is always the shared project account (`per_user` removed
-   *  2026-07-05). */
-  pipedreamConnect?(
-    projectId: string,
-    slug: string,
-    userId: string,
-    redirects?: { success?: string; error?: string },
-  ): Promise<{ token?: string; app?: string; connectUrl?: string } | null>;
-  /** Pipedream 1-click: after the user finishes, persist the shared account binding. */
-  pipedreamFinalize?(
-    projectId: string,
-    slug: string,
-    userId: string,
-  ): Promise<{ connected: boolean; accountId?: string } | null>;
   /**
    * The accounts this principal may run a connector as, default first.
    *
@@ -442,7 +426,7 @@ export interface ConnectorRouterDeps extends ConnectorRouterAuth {
     userId: string;
     sessionId: string | null;
   }): Promise<string | null>;
-  /** Provider-neutral connect routes. Prefer Composio when wired; keep Pipedream path intact. */
+  /** Provider-neutral connect routes: Composio, or an MCP server's own sign-in. */
   connectorConnect?(
     projectId: string,
     slug: string,
@@ -510,56 +494,6 @@ export interface ConnectorRouterDeps extends ConnectorRouterAuth {
     projectId: string,
     input: { perCategory?: number; maxCategories?: number },
   ): Promise<unknown | null>;
-  /**
-   * Pipedream webhook: verify sig + finalize. `ok:false` = the signature (or the
-   * connector/authorization binding the id names) did not check out → 401.
-   * `ok:true, connected:false` = the signature was good but Pipedream still
-   * reports no account for that external user id → 503, never a silent 200.
-   */
-  pipedreamWebhook?(
-    externalUserId: string,
-    sig: string | null,
-  ): Promise<{ ok: boolean; connected: boolean }>;
-  /**
-   * A page of the Pipedream catalogue, filtered by query and/or category.
-   *
-   * Category filtering is served from a server-side snapshot of the whole
-   * catalogue — Pipedream's own `/apps` endpoint accepts a category parameter
-   * and ignores it, so it cannot answer this. `indexReady: false` means the
-   * snapshot is still building and `category` was ignored for this page.
-   */
-  listPipedreamApps?(input: {
-    q?: string;
-    category?: string;
-    cursor?: string;
-    limit?: number;
-  }): Promise<{
-    apps: Array<{
-      slug: string;
-      name: string;
-      description: string | null;
-      imgSrc: string | null;
-      authType: string | null;
-      categories: string[];
-      hasActions: boolean;
-      hasTriggers: boolean;
-      featuredWeight: number;
-    }>;
-    categories: Array<{ key: string; label: string; count: number }>;
-    total: number;
-    nextCursor?: string;
-    hasMore: boolean;
-    indexReady: boolean;
-    excludedNoActions: number;
-  }>;
-
-  /** The browse page: a fixed top slice of each of the largest categories,
-   *  each with the category's true total, in one request. */
-  listPipedreamSections?(input: { perCategory?: number; maxCategories?: number }): Promise<{
-    sections: Array<{ key: string; label: string; total: number; apps: unknown[] }>;
-    categories: Array<{ key: string; label: string; count: number }>;
-    indexReady: boolean;
-  }>;
   /** Browse the Discover catalogue: Kortix's apps, integrations.sh and the
    *  managed toolkits as one (`mcp-apps.ts`). */
   listDiscoverConnectors?(input: {

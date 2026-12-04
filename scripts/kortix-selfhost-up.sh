@@ -228,7 +228,7 @@ kortix self-host is up.
   Status     kortix self-host status --instance $INSTANCE
   Logs       kortix self-host logs --instance $INSTANCE
   Doctor     kortix self-host doctor --instance $INSTANCE
-  Configure  kortix self-host configure --instance $INSTANCE   (Platinum sandbox key, GitHub, Pipedream)
+  Configure  kortix self-host configure --instance $INSTANCE   (Platinum sandbox key, Composio)
   Update     kortix self-host update --instance $INSTANCE      (or let the in-compose updater do it — on by default)
 
 SUMMARY

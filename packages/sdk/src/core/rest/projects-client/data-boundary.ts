@@ -81,7 +81,7 @@ export async function getAccountDataBoundary(accountId: string, options: { showE
  * Turn the boundary on (`'eu'`) or off (`null`). Needs account.write (owners
  * and admins by default). Turning it on rejects with status 409
  * `data_boundary_blocked` while the account still has Files outside the EU, a
- * connected chat channel, or a Composio or Pipedream connection; the body
+ * connected chat channel, or a Composio connection; the body
  * lists them as `blockers`.
  */
 export async function setAccountDataBoundary(accountId: string, boundary: DataBoundary | null) {

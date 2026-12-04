@@ -334,7 +334,6 @@ describe('useFeatureFlags', () => {
     'program_agents',
     'evals',
     'desktop_tabs',
-    'calendar',
     'review_swipe',
     'platinum_cache',
     'sidebar_rail',

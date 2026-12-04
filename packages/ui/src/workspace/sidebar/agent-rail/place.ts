@@ -14,7 +14,7 @@ import type { AgentConfigSectionKey } from '../../../customize/sections/view/age
 /**
  * What the agent rail's panel (`agent_rail`) shows: one agent (its settings
  * and its sessions) or the workspace settings (Customize). The shared pages
- * (Review, Drive, Apps, Goals, Calendar, All sessions) are rail buttons of
+ * (Review, Drive, Apps, Goals, All sessions) are rail buttons of
  * their own and keep the panel on the last agent.
  */
 export type RailPlace = { kind: 'project' } | { kind: 'agent'; name: string };

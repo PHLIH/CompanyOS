@@ -58,6 +58,11 @@ globalThis.fetch = (async (input: any, init?: any) => {
 // Stub managed git backend. The provision endpoint resolves the backend through
 // `../projects/git-backends`; we register a single `github` backend whose
 // `isConfigured()` we toggle to exercise the configured / not-configured paths.
+let replayRows: Array<ReturnType<typeof existingProjectRow> | null> | null = null;
+let loseProvisionInsert = false;
+let deletionFinished = false;
+let holdReplayRole = false;
+let replayRoleReads = 0;
 let backendConfigured = true;
 let createdSlug = '';
 const backendCalls: string[] = [];
@@ -80,7 +85,7 @@ const stubBackend = {
       initialToken: provisionedInitialToken,
     };
   },
-  deleteRepo: async () => { backendCalls.push('deleteRepo'); },
+  deleteRepo: async () => { await Promise.resolve(); backendCalls.push('deleteRepo'); deletionFinished = true; },
   buildUpstream: (ref: any, token: string | null) => ({
     url: ref.upstreamUrl,
     headers: token
@@ -137,6 +142,7 @@ mockIamEngineAllowAll();
 // uses for `account_members`, so the "no membership in that account" case still
 // reaches the 403 it asserts.
 mockIamReadModels({
+  projectMembers: () => { if (holdReplayRole) { expect(deletionFinished).toBe(true); replayRoleReads++; } return []; },
   members: () =>
     canonicalMembership ? [{ userId: USER_ID, accountId: ACCOUNT_ID, accountRole: 'owner' }] : [],
 });
@@ -303,6 +309,7 @@ mock.module('../shared/db', () => ({
                 return [{ projectRole: 'manager' }];
               }
               if (table === projects) {
+                if (!projection && replayRows) return [replayRows.shift()].filter(row => row !== null && row !== undefined);
                 // The one-project check (`workspaceHasProjectDenial`) and the
                 // idempotency replay read only `projectId`: the account holds
                 // no active project and no earlier create.
@@ -362,6 +369,7 @@ mock.module('../shared/db', () => ({
         },
         returning: async () => {
           if (table !== projects) return [];
+          if (loseProvisionInsert) throw { code: '23505', constraint_name: 'idx_projects_account_idempotency_key' };
           insertedProject = values;
           return [projectRowFrom(values)];
         },
@@ -406,6 +414,11 @@ function createApp() {
 describe('POST /v1/projects/provision (managed git)', () => {
   beforeEach(() => {
     setTestAuth();
+    replayRows = null;
+    loseProvisionInsert = false;
+    deletionFinished = false;
+    holdReplayRole = false;
+    replayRoleReads = 0;
     insertedProject = null;
     updatedProjectSets = [];
     grantedProjectRole = null;
@@ -419,6 +432,43 @@ describe('POST /v1/projects/provision (managed git)', () => {
     provisionedInitialToken = PUSH_TOKEN;
     remoteBranchAfterSeed = true;
   });
+
+  for (const race of [false, true]) {
+    for (const state of ['settled', 'fresh-pending', 'old-own-pending', 'missing'] as const) {
+      if (!race && state === 'missing') continue;
+      test(`${race ? 'insert-race' : 'preflight'} replay characterizes ${state} and request context`, async () => {
+        const { runProvision } = await import('../projects/provision-core');
+        const { runWithContext, getRequestContext } = await import('../lib/request-context');
+        const winner = existingProjectRow();
+        winner.createdAt = state === 'fresh-pending' ? new Date() : new Date(0);
+        winner.metadata = { git: {
+          managed: true,
+          ...(state === 'old-own-pending' ? {hosting_connection_id:'synthetic-host'} : {}),
+          seed: {expected:true,seeded:state === 'settled',reason:'seeded',at:new Date(0).toISOString()},
+        }};
+        replayRows = race ? [null, state === 'missing' ? null : winner] : [winner];
+        loseProvisionInsert = race;
+        holdReplayRole = race;
+        await runWithContext('POST', '/v1/projects/provision', async () => {
+          const result = await runProvision({
+            body:{name:'Synthetic replay',idempotency_key:'synthetic-replay',seed_starter:false},
+            scope:{userId:USER_ID,accountId:ACCOUNT_ID,accountRole:'admin'},
+          }, () => {});
+          expect(result.status).toBe(state === 'settled' ? 201 : 409);
+          if (state === 'settled') {
+            expect(result.body).toMatchObject({project_id:PROJECT_ID,project_role:null,effective_project_role:'manager',push_token:null});
+            expect(getRequestContext()?.projectId).toBe(PROJECT_ID);
+            expect(replayRoleReads).toBe(race ? 1 : 0);
+          } else {
+            expect(result.body).toMatchObject({code:'provision_in_flight'});
+            expect(getRequestContext()?.projectId).toBe(race ? undefined : PROJECT_ID);
+          }
+        });
+        expect(backendCalls).toEqual(race ? ['createRepo','deleteRepo'] : []);
+        expect(deletionFinished).toBe(race);
+      });
+    }
+  }
 
   test('cross-account delegation denial runs before allocating a new account', async () => {
     const { buildNewWorkspaceProvisionContext } = await import('../projects/provision-core');

@@ -51,7 +51,7 @@ export function railAgents(config: Pick<ProjectConfigSummary, 'agents' | 'defaul
  * the primary agents, then New agent. A click on an agent opens its new-session
  * composer and shows its sidebar (its settings and its sessions). Middle: the
  * shared pages, each a button of its own (Review with a dot when something
- * waits, All sessions, Drive, Apps, Goals, Calendar), each behind its own flag
+ * waits, All sessions, Drive, Apps, Goals), each behind its own flag
  * and permission. Bottom: Search, Help, Customize (workspace settings) and the
  * panel toggle. Collapsed, a hover on an agent or on Customize peeks the panel.
  */
@@ -242,7 +242,7 @@ export function AgentRail({
 }
 
 /** The shared pages after Review and All sessions, in rail order. */
-const SHARED_PAGES: readonly PinnablePage[] = ['files', 'apps', 'goals', 'calendar'];
+const SHARED_PAGES: readonly PinnablePage[] = ['files', 'apps', 'goals'];
 
 /**
  * One place on the rail: its tile on a `size-9` button, its name in a hint on

@@ -21,8 +21,10 @@ import {
   setAssistantStatus,
   startStream,
   stopStream,
+  threadMessages,
   updateBlocks,
   updateBlocksResult,
+  type SlackThreadMessage,
   type StreamTaskChunk,
 } from '../slack-api';
 import { SLACK_LIMITS, renderAnswerBlocks, type SlackBlock } from './answer-blocks';
@@ -393,6 +395,8 @@ export async function finalizeTurn(
   // imply a reply that was rejected, and we fall back to a plain post when every
   // block render fails, so a rejected answer never silently vanishes.
   let rendered = false;
+  // The post that carries the controls once this lands; the older posts lose theirs.
+  let controlsTs: string | null = null;
   // The session's agent is the author of anything posted fresh below.
   const persona = await slackAgentPersona(handle).catch(() => null);
   const footer = answerFooter(handle, persona);
@@ -421,6 +425,7 @@ export async function finalizeTurn(
         attempts.push({ rung: rung.name, error: r.error });
         if (r.ok) {
           rendered = true;
+          controlsTs = handle.ts;
           break;
         }
         // Only a refusal of the payload makes a simpler body worth trying; a
@@ -437,6 +442,7 @@ export async function finalizeTurn(
         postBlocksResult(handle.token, handle.channel, answer.text, blocks, threadRoot, persona),
       );
       rendered = posted.ok;
+      controlsTs = posted.ts;
     } else if (hasContent) {
       // Plain post already — slackApiCall retries transient failures, so there's
       // no block-vs-text fallback to add here.
@@ -456,6 +462,11 @@ export async function finalizeTurn(
     // that ACTUALLY posted (never imply a reply that was rejected).
     if (opts.answer && !opts.error && rendered) {
       await addReaction(handle.token, handle.channel, handle.triggerTs, 'white_check_mark');
+    }
+    // After the answer, so the read never delays it.
+    if (controlsTs) {
+      const thread = await readThread(handle.token, handle.channel, threadRoot, handle.sessionId);
+      await retireOlderControls(handle.token, handle.channel, thread, controlsTs, handle.sessionId);
     }
   } catch (err) {
     console.warn('[slack-webhook] finalize render failed (turn still closed)', { sessionId: handle.sessionId, err: (err as Error)?.message });
@@ -600,15 +611,17 @@ async function postAnswerRungs(
   sessionId: string,
   answer: PreparedAnswer,
   footer: SlackBlock[],
-  post: (blocks: SlackBlock[]) => Promise<{ ok: boolean; error?: string }>,
-): Promise<{ ok: boolean }> {
+  post: (blocks: SlackBlock[]) => Promise<{ ok: boolean; ts?: string | null; error?: string }>,
+): Promise<{ ok: boolean; ts: string | null }> {
   const attempts: AnswerAttempt[] = [];
   let ok = false;
+  let ts: string | null = null;
   for (const rung of answer.rungs) {
     const r = await post([...rung.blocks, ...footer]);
     attempts.push({ rung: rung.name, error: r.error });
     if (r.ok) {
       ok = true;
+      ts = r.ts ?? null;
       break;
     }
     // Only a refusal of the payload itself proves nothing landed. Anything
@@ -616,7 +629,7 @@ async function postAnswerRungs(
     if (!isSlackBlockRejection(r.error, rung.blocks)) break;
   }
   logAnswerFallback(sessionId, attempts, ok);
-  return { ok };
+  return { ok, ts };
 }
 
 /** Say which rung finally rendered, and why the better ones did not. Silent when the first one did. */
@@ -704,16 +717,30 @@ function buildPlanTasks(steps: StreamTaskChunk[]): Array<Record<string, unknown>
   });
 }
 
+/** The footer's block id on an answer. */
+const ANSWER_CONTROLS = 'answer_controls';
 /**
- * What every agent answer ends with: Switch agent (the channel's agent picker,
- * in a modal for the clicker) and Open in Kortix (the whole session: logs,
- * files, diff). The agent is already named by the post's author and face. A
- * button, not a slash command: it works in every app's command name and in
- * the DM assistant pane, which runs no slash command.
+ * The footer's block id on the status post of a turn no Slack message started
+ * (a colleague's report). The next such turn edits that post in place.
+ */
+const FOLLOW_UP_CONTROLS = 'follow_up_controls';
+const CONTROL_BLOCK_IDS: ReadonlySet<string> = new Set([ANSWER_CONTROLS, FOLLOW_UP_CONTROLS]);
+/** At most this many older posts lose their controls per answer: a thread from before the rule has one per post. */
+const MAX_CONTROLS_RETIRED = 20;
+
+/**
+ * What the newest agent post in a thread ends with: Switch agent (the
+ * channel's agent picker, in a modal for the clicker) and Open in Kortix (the
+ * whole session: logs, files, diff). The agent is already named by the post's
+ * author and face. A button, not a slash command: it works in every app's
+ * command name and in the DM assistant pane, which runs no slash command.
+ * Only the newest post carries it: `retireOlderControls` removes it from the
+ * posts before.
  */
 export function answerFooter(
   handle: Pick<LiveTurn, 'channel' | 'projectId' | 'sessionId'>,
   persona: SlackPersona | null,
+  opts: { followUp?: boolean } = {},
 ): Array<Record<string, unknown>> {
   const controls: Array<Record<string, unknown>> = [];
   if (persona) {
@@ -732,7 +759,43 @@ export function answerFooter(
       url: sessionWebUrl(config.FRONTEND_URL, handle.projectId, handle.sessionId),
     });
   }
-  return controls.length ? [{ type: 'actions', block_id: 'answer_controls', elements: controls }] : [];
+  return controls.length
+    ? [{ type: 'actions', block_id: opts.followUp ? FOLLOW_UP_CONTROLS : ANSWER_CONTROLS, elements: controls }]
+    : [];
+}
+
+function hasControls(message: SlackThreadMessage): boolean {
+  return message.blocks.some((block) => typeof block.block_id === 'string' && CONTROL_BLOCK_IDS.has(block.block_id));
+}
+
+/** The thread's messages, or null when Slack does not answer: the controls then stay where they are. */
+async function readThread(token: string, channel: string, threadTs: string, sessionId: string): Promise<SlackThreadMessage[] | null> {
+  const read = await threadMessages(token, channel, threadTs);
+  if (Array.isArray(read)) return read;
+  logger.warn('[slack-webhook] thread not read; older posts keep their controls', { sessionId, error: read.error });
+  return null;
+}
+
+/**
+ * Remove the controls from every post in `thread` except `keepTs`, the post
+ * that carries them now. One set of buttons per thread, under the newest post.
+ * Best-effort: a post Slack refuses to edit keeps its buttons.
+ */
+async function retireOlderControls(
+  token: string,
+  channel: string,
+  thread: SlackThreadMessage[] | null,
+  keepTs: string | null,
+  sessionId: string,
+): Promise<void> {
+  if (!thread || !keepTs) return;
+  const older = thread.filter((message) => message.ts !== keepTs && hasControls(message)).slice(-MAX_CONTROLS_RETIRED);
+  for (const message of older) {
+    const blocks = message.blocks.filter((block) => !(typeof block.block_id === 'string' && CONTROL_BLOCK_IDS.has(block.block_id)));
+    if (blocks.length === 0) continue;
+    const r = await updateBlocksResult(token, channel, message.ts, message.text, blocks);
+    if (!r.ok) logger.warn('[slack-webhook] older post keeps its controls', { sessionId, ts: message.ts, error: r.error });
+  }
 }
 
 // ── Turn-stream relays ──────────────────────────────────────────────────────
@@ -875,6 +938,28 @@ export async function relayTurnAnswerDetailed(
   return { ok: true };
 }
 
+/**
+ * The agent answered its Slack turn with `slack send --channel C --thread T`
+ * (the follow-up prompt names that exact command) instead of a plain
+ * `slack send`. The reply is a connector post, not a turn relay, so the turn
+ * stayed open and its end posted the same last message again: two identical
+ * answers 3 s apart (dev, 2026-12-04). A reply into the open turn's own thread
+ * closes the turn quietly: the plan closes, the ⏳ clears, the end posts nothing.
+ * True when it closed the turn.
+ */
+export async function closeTurnAnsweredInThread(input: { sessionId: string; channel: string; threadTs: string }): Promise<boolean> {
+  const handle = await loadTurn(input.sessionId);
+  if (!handle || handle.finalized) return false;
+  const ev = handle.originatingEvent;
+  const threadRoot = ev.thread_ts ?? ev.ts ?? handle.triggerTs;
+  if (handle.channel !== input.channel || threadRoot !== input.threadTs) return false;
+  if (!(await claimFinalize(input.sessionId))) return false;
+  await finalizeTurn(handle, {});
+  await addReaction(handle.token, handle.channel, handle.triggerTs, 'white_check_mark').catch(() => {});
+  await deleteTurn(input.sessionId);
+  return true;
+}
+
 // ── Last-resort answer delivery, with no turn row left ────────────────────────
 // The row can legitimately be gone by the time the agent answers: the GC closes
 // a turn after 30 minutes with no relay, posts "Run timed out", and deletes it.
@@ -967,18 +1052,55 @@ async function sessionSlackThread(sessionId: string): Promise<SessionSlackThread
  * rendered, then mrkdwn sections. `content.mrkdwn` is platform failure copy
  * and renders as sections only. A body Slack rejects outright falls back to
  * plain text: the answer is never lost. True when it posted.
+ *
+ * `followUp`: the reply of a turn no Slack message started (a colleague's
+ * report). While the newest post in the thread is the previous report turn's
+ * reply, this one replaces it: a run of reports reads as one status post that
+ * stays current, not one post per report (prod 2026-12-04: six posts in four
+ * minutes after one human reply). A person's reply or an explicit `slack send`
+ * ends the run, and the next report posts fresh.
  */
-async function postInSessionThread(sessionId: string, thread: SessionSlackThread, content: AnswerContent): Promise<boolean> {
+async function postInSessionThread(
+  sessionId: string,
+  thread: SessionSlackThread,
+  content: AnswerContent,
+  opts: { followUp?: boolean } = {},
+): Promise<boolean> {
   const { projectId, channel, threadTs, token } = thread;
   const url = sessionWebUrl(config.FRONTEND_URL, projectId, sessionId);
   const persona = await slackAgentPersona({ sessionId, projectId, token }).catch(() => null);
-  const footer = answerFooter({ channel, projectId, sessionId }, persona);
+  const footer = answerFooter({ channel, projectId, sessionId }, persona, { followUp: opts.followUp });
   const answer = prepareAnswer(content, footer.length, sessionId);
+  // A report turn reads the thread first: its newest post decides edit or post.
+  const messages = opts.followUp ? await readThread(token, channel, threadTs, sessionId) : null;
+
+  const newest = messages?.[messages.length - 1];
+  const editable = opts.followUp && newest && newest.blocks.some((block) => block.block_id === FOLLOW_UP_CONTROLS) ? newest : null;
+  if (editable) {
+    // chat.update is idempotent: every rung is tried until one lands.
+    const attempts: AnswerAttempt[] = [];
+    for (const rung of answer.rungs) {
+      const r = await updateBlocksResult(token, channel, editable.ts, answer.text, [...rung.blocks, ...footer]);
+      attempts.push({ rung: rung.name, error: r.error });
+      if (r.ok) {
+        logAnswerFallback(sessionId, attempts, true);
+        await retireOlderControls(token, channel, messages, editable.ts, sessionId);
+        return true;
+      }
+      if (!isSlackBlockRejection(r.error, rung.blocks)) break;
+    }
+    logAnswerFallback(sessionId, attempts, false);
+    // The edit did not land: post the reply fresh below.
+  }
 
   const posted = await postAnswerRungs(sessionId, answer, footer, (blocks) =>
     postBlocksResult(token, channel, answer.text, blocks, threadTs, persona),
   );
-  if (posted.ok) return true;
+  if (posted.ok) {
+    const replies = messages ?? (posted.ts ? await readThread(token, channel, threadTs, sessionId) : null);
+    await retireOlderControls(token, channel, replies, posted.ts, sessionId);
+    return true;
+  }
   // No block rung landed. After an ambiguous failure the post may have landed
   // anyway; a rare duplicate beats a lost reply, as before the ladder.
   const fallback = await postMessage(token, channel, `${answer.plain}\n\n<${url}|Open session in Kortix ↗>`, threadTs, persona);
@@ -1082,7 +1204,7 @@ async function postFollowUpTurnEnd(
   const owner = await findChatThread({ platform: 'slack', workspaceId: thread.teamId, threadId: thread.threadTs });
   if (owner?.sessionId !== sessionId) return false;
   if (!(await claimTurnReply(sessionId, followUp.messageId))) return false;
-  if (await postInSessionThread(sessionId, thread, content)) return true;
+  if (await postInSessionThread(sessionId, thread, content, { followUp: true })) return true;
   // Slack refused it: a repeated end of the same turn may try again.
   await releaseTurnReply(turnReplyKey(sessionId, followUp.messageId));
   return false;

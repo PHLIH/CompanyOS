@@ -33,7 +33,7 @@ import { toolConnectSteps } from '../../../internal/hooks/connectors/use-tool-co
 export interface CatalogApp {
   slug: string;
   name: string;
-  provider: 'composio' | 'pipedream';
+  provider: 'composio';
 }
 
 export interface ConnectAppDeps {

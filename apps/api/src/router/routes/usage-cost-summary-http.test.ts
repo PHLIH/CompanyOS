@@ -50,6 +50,9 @@ const summary = {
   previous: { total_cost: 37.74 },
   series: [],
   models: [],
+  model_series: [],
+  members: [],
+  member_series: [],
 };
 
 mock.module('../../middleware/auth', () => ({

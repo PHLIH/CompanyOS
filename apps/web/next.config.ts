@@ -524,6 +524,13 @@ const nextConfig = (): NextConfig => ({
         destination: '/workspaces',
         permanent: false,
       },
+      // /connections was the landing after a Pipedream sign-in; Kortix removed
+      // Pipedream (2026-12-04). A bookmark lands on the signed-in home.
+      {
+        source: '/connections',
+        destination: '/workspaces',
+        permanent: false,
+      },
       // The paths people type to sign in (KRTX-3154). /auth asks for the
       // email first and picks sign-in or sign-up itself.
       {

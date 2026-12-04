@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 1947,
-  "aliases": 768,
+  "count": 1942,
+  "aliases": 766,
   "routes": [
     {
       "method": "GET",
@@ -1858,16 +1858,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/connectors/projects/:workspaceId/pipedream/apps",
-      "aliasOf": "/v1/connectors/workspaces/:workspaceId/pipedream/apps"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/connectors/projects/:workspaceId/pipedream/sections",
-      "aliasOf": "/v1/connectors/workspaces/:workspaceId/pipedream/sections"
-    },
-    {
-      "method": "GET",
       "path": "/v1/connectors/projects/:workspaceId/policies",
       "aliasOf": "/v1/connectors/workspaces/:workspaceId/policies"
     },
@@ -1885,10 +1875,6 @@
       "method": "GET",
       "path": "/v1/connectors/projects/:workspaceId/sessions/:sessionId/connect-requests",
       "aliasOf": "/v1/connectors/workspaces/:workspaceId/sessions/:sessionId/connect-requests"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/connectors/webhook/pipedream"
     },
     {
       "method": "POST",
@@ -2029,14 +2015,6 @@
     {
       "method": "GET",
       "path": "/v1/connectors/workspaces/:workspaceId/discover/sections"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/connectors/workspaces/:workspaceId/pipedream/apps"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/connectors/workspaces/:workspaceId/pipedream/sections"
     },
     {
       "method": "GET",

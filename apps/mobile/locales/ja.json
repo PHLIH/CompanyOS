@@ -1371,7 +1371,9 @@
       "serverTitle": "ワークスペースを開けませんでした",
       "serverBody": "もう一度お試しいただくか、別のワークスペースを開いてください。",
       "signInAgain": "もう一度サインイン"
-    }
+    },
+    "restoreFailed": "このワークスペースを復元できませんでした",
+    "setUpFailed": "このワークスペースを設定できませんでした"
   },
   "artifacts": {
     "title": "アーティファクト",
@@ -1441,6 +1443,7 @@
     "empty": "ライブラリはまだ空です",
     "emptyFiltered": "一致する項目はありません",
     "loadError": "ライブラリを読み込めませんでした。",
-    "openAppError": "このアプリを開けませんでした"
+    "openAppError": "このアプリを開けませんでした",
+    "clearFilter": "すべてを再表示します"
   }
 }

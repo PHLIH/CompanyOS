@@ -1,3 +1,4 @@
+import { isTriggerCapacityChain } from '@kortix/manifest-schema';
 import { parseTriggerReaders, type TriggerReaders } from '@kortix/manifest-schema';
 import type { TriggerList } from '@kortix/api-contract';
 import { hiddenSpaceIds } from '../../shared/space-access';
@@ -394,7 +395,7 @@ export function parseTriggerDraft(
   const model = normalizeString(body.model) ?? null;
   // PATCH null removes the opt-in; omission keeps the merged policy.
   const capacityFallbackModels = body.capacity_fallback_models ?? undefined;
-  if (capacityFallbackModels !== undefined && (!['claude-agent/opus', 'claude-agent/sonnet'].includes(model ?? '') || !Array.isArray(capacityFallbackModels) || !((capacityFallbackModels.length === 1 && capacityFallbackModels[0] === 'codex/gpt-6.1-sol') || (capacityFallbackModels.length === 2 && capacityFallbackModels[0] === 'claude-agent/sonnet' && capacityFallbackModels[1] === 'codex/gpt-6.1-sol')))) return { error: 'capacity_fallback_models requires explicit Claude model and Sonnet/Sol or Sol chain' };
+  if (capacityFallbackModels !== undefined && !isTriggerCapacityChain(model, capacityFallbackModels)) return { error: 'capacity_fallback_models requires explicit Claude model and Sonnet/Sol or Sol chain' };
   const enabled = normalizeBoolean(body.enabled) ?? true;
 
   const session = parseDraftSession(body, type);
@@ -407,7 +408,7 @@ export function parseTriggerDraft(
 
   const readers = body.session_readers === undefined || body.session_readers === null ? null : parseTriggerReaders(body.session_readers);
   if (readers && 'error' in readers) return readers;
-  const common = { ...(readers && 'readers' in readers ? { sessionReaders: readers.readers } : {}), slug, name, agent, model, ...(capacityFallbackModels ? { capacityFallbackModels: capacityFallbackModels.filter((value): value is string => typeof value === 'string') } : {}), enabled, promptTemplate, sessionMode, pinnedSessionId, sessionKey, filter, ...(runPayload ? { runPayload } : {}) };
+  const common = { ...(readers && 'readers' in readers ? { sessionReaders: readers.readers } : {}), slug, name, agent, model, ...(capacityFallbackModels ? { capacityFallbackModels: [...capacityFallbackModels] } : {}), enabled, promptTemplate, sessionMode, pinnedSessionId, sessionKey, filter, ...(runPayload ? { runPayload } : {}) };
   const lateness = parseMaxLateness(body, type);
   if ('error' in lateness) return lateness;
   const silence = parseExpectEventWithin(body, type);

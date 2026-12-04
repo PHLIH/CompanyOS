@@ -374,7 +374,7 @@ test('sidebar_rail on, desktop: the rail holds Home and More (Search only with a
 
 // The pages this harness serves (Drive needs a platform that stores files). Apps is the library of
 // Apps and artifacts (KRTX-5370): it shows where Artifacts are on, and there is no Artifacts row.
-const PAGE_HREFS = ['review', 'admin', 'calendar', 'goals', 'apps'].map((page) => `/workspaces/synthetic-project/${page}`);
+const PAGE_HREFS = ['review', 'admin', 'goals', 'apps'].map((page) => `/workspaces/synthetic-project/${page}`);
 const ARTIFACTS_HREF = '/workspaces/synthetic-project/artifacts';
 const linkedHrefs = (scope: ParentNode | null) =>
   scope ? [...scope.querySelectorAll('a[href]')].map((a) => a.getAttribute('href') ?? '') : [];

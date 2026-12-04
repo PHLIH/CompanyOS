@@ -27,9 +27,20 @@
 # Both fetch origin dev first and check the commit as if it were pushed. The
 # contributing skill runs `--pr` before every merge that adds a migration.
 #
+# The guard also refuses a NEW migration whose timestamp is more than 10 minutes
+# ahead of the current UTC time. On 2026-12-04 #13708 merged three migrations
+# stamped in local time (UTC+05:30), about 5 h ahead of the merge. Until that
+# time every later migration had to sort after them, and a fresh `date -u`
+# timestamp could not. Date a migration from `date -u` or `pnpm migrate:create`,
+# never from local time. MIGRATION_ORDER_NOW (epoch seconds) overrides "now"
+# for tests.
+#
 # Usage: pre-push stdin ("<local ref> <local sha> <remote ref> <remote sha>"),
 # or --head <rev>, or --pr <number>.
 set -e
+# Byte-wise character ranges: [A-Za-z0-9] must not match accented letters.
+LC_ALL=C
+export LC_ALL
 
 zero=0000000000000000000000000000000000000000
 dir=packages/db/migrations
@@ -69,23 +80,118 @@ if [ -z "$base" ]; then
   exit 0
 fi
 
-out=$(while read -r _ local_sha remote_ref _; do
+now=${MIGRATION_ORDER_NOW:-$(date -u +%s)}
+slack=600
+
+# Seconds the 17-digit UTC stamp $1 is ahead of $now (negative: in the past).
+# Days-from-civil in POSIX awk: BSD and GNU date take different flags to parse a
+# stamp, so do not call date. printf %.0f: mawk 1.3.4 20200120 (Debian 12,
+# Ubuntu 22.04) prints a value of 2^31 or more as 2.30604e+09 with print.
+ahead_of_now() {
+  printf '%s %s\n' "$1" "$now" | awk '{
+    y = substr($1, 1, 4) + 0; m = substr($1, 5, 2) + 0; d = substr($1, 7, 2) + 0
+    if (m <= 2) y--
+    era = int(y / 400); yoe = y - era * 400
+    doy = int((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1
+    doe = yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy
+    days = era * 146097 + doe - 719468
+    printf "%.0f\n", days * 86400 + substr($1, 9, 2) * 3600 + substr($1, 11, 2) * 60 + substr($1, 13, 2) - $2
+  }'
+}
+# A usable answer is an optional minus sign and digits, with no leading zero
+# ($(( 08 )) is an octal error). 0 and -0 are valid.
+is_int() {
+  case $1 in ''|-|*[!0-9-]*|?*-*|0?*|-0?*) return 1 ;; esac
+}
+
+# A new path is data from a branch the guard does not trust. Before any other
+# use it must be exactly packages/db/migrations/<17 digits>_<slug>.sql or
+# .concurrent.ts, with the slug rule of packages/db/scripts/lint-migrations.ts
+# ([A-Za-z0-9][A-Za-z0-9_-]*). A name with a space, a newline, a quote or a
+# non-ASCII byte fails (git prints those quoted, with core.quotePath=true), so
+# no file name reaches shell arithmetic or a pattern. case patterns, never eval.
+# A file name is also never passed through echo (dash and macOS sh expand its
+# backslash escapes back into control bytes): report lines use printf '%s'.
+valid_name() {
+  case $1 in "$dir"/*) n=${1#"$dir"/} ;; *) return 1 ;; esac
+  case $n in
+    *.concurrent.ts) b=${n%.concurrent.ts} ;;
+    *.sql) b=${n%.sql} ;;
+    *) return 1 ;;
+  esac
+  case $b in
+    [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_*) ;;
+    *) return 1 ;;
+  esac
+  slug=${b#*_}
+  case $slug in
+    ''|[!A-Za-z0-9]*|*[!A-Za-z0-9_-]*) return 1 ;;
+  esac
+}
+
+# "<kind> <seconds ahead> <file>" per offending new migration, number first. A file that
+# origin/dev already has is never new, so it is never listed.
+found=$(while read -r _ local_sha remote_ref _; do
   [ -n "$local_sha" ] && [ "$local_sha" != "$zero" ] || continue
   [ "$remote_ref" != refs/heads/dev ] || continue
-  git diff --no-renames --diff-filter=A --name-only "$base...$local_sha" -- \
+  git -c core.quotePath=true diff --no-renames --diff-filter=A --name-only "$base...$local_sha" -- \
     "$dir/*.sql" "$dir/*.concurrent.ts"
-done | sort -u | while read -r f; do
+done | sort -u | while IFS= read -r f; do
+  valid_name "$f" || { printf 'invalid 0 %s\n' "$f"; continue; }
   # origin/dev already runs this exact file (migrations are immutable): a
   # stage-fix branch that cherry-picks a dev fix onto staging adds nothing new.
   git cat-file -e "$base:$f" 2>/dev/null && continue
   ts=$(basename "$f" | sed -En 's#^([0-9]{17})_.*#\1#p')
-  [ -n "$ts" ] && [ "$ts" -le "$base_max" ] && echo "  $f"
+  [ -n "$ts" ] || continue
+  [ "$ts" -gt "$base_max" ] || printf 'order 0 %s\n' "$f"
+  ahead=$(ahead_of_now "$ts" 2>/dev/null || true)
+  is_int "$ahead" || { printf 'error 0 %s\n' "$f"; continue; }
+  [ "$ahead" -le "$slack" ] || printf 'future %s %s\n' "$ahead" "$f"
 done || true)
 
+out=$(printf '%s\n' "$found" | sed -n 's/^order 0 /  /p')
+future=$(printf '%s\n' "$found" | sed -n 's/^future //p')
+broken=$(printf '%s\n' "$found" | sed -n 's/^error 0 /  /p')
+invalid=$(printf '%s\n' "$found" | sed -n 's/^invalid 0 /  /p')
+
+status=0
 if [ -n "$out" ]; then
   echo "migration-order: these new migrations sort before origin/dev's newest ($base_max):" >&2
   printf '%s\n' "$out" >&2
   echo "  checkOrder on dev/staging/prod refuses them and the deploy stops at migrate." >&2
-  echo "  Rename each to a fresh timestamp (date -u +%Y%m%d%H%M%S000) and re-run pnpm test." >&2
-  exit 1
+  base_ahead=$(ahead_of_now "$base_max" 2>/dev/null || true)
+  if is_int "$base_ahead" && [ "$base_ahead" -gt 0 ]; then
+    # A fresh date -u stamp cannot pass while dev's newest stamp is in the future.
+    t=$(printf '%s' "$base_max" | sed -E 's/^(....)(..)(..)(..)(..)(..).*/\1-\2-\3 \4:\5:\6/')
+    echo "  origin/dev's newest migration is dated ahead of UTC. Wait until after $t UTC," >&2
+    echo "  then re-date each from date -u (date -u +%Y%m%d%H%M%S000) and re-run pnpm test." >&2
+  else
+    echo "  Rename each to a fresh timestamp (date -u +%Y%m%d%H%M%S000) and re-run pnpm test." >&2
+  fi
+  status=1
 fi
+if [ -n "$future" ]; then
+  echo "migration-order: these new migrations are dated more than 10 minutes ahead of the current UTC time:" >&2
+  # Minutes round up: 601 s prints "11 min", never "10 min" under this header.
+  printf '%s\n' "$future" | while read -r secs f; do
+    is_int "$secs" || continue
+    mins=$(( (secs + 59) / 60 ))
+    printf '  %s (%s h %s min ahead)\n' "$f" "$((mins / 60))" "$((mins % 60))" >&2
+  done
+  echo "  Every later migration must sort after them, so none can merge until that time." >&2
+  echo "  Date a migration from date -u (date -u +%Y%m%d%H%M%S000) or pnpm migrate:create, never from local time." >&2
+  status=1
+fi
+if [ -n "$invalid" ]; then
+  echo "migration-order: invalid migration file name (need $dir/<17 digits>_<slug>.sql or .concurrent.ts, slug [A-Za-z0-9][A-Za-z0-9_-]*):" >&2
+  # Backstop: git quotes control bytes, so this is printable ASCII already. Show
+  # any other byte as ? so a file name never writes a terminal control byte.
+  printf '%s\n' "$invalid" | tr -c '[:print:]\n' '?' >&2
+  status=1
+fi
+if [ -n "$broken" ]; then
+  echo "migration-order: could not compute the UTC time of these new migrations (is awk working?):" >&2
+  printf '%s\n' "$broken" >&2
+  status=1
+fi
+exit $status

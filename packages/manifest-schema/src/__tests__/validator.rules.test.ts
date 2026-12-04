@@ -20,7 +20,7 @@ agents:
   w: {}
 connectors:
   - slug: gmail
-    provider: pipedream
+    provider: composio
     app: gmail
     credential: per_user
 `);
@@ -36,7 +36,7 @@ agents:
   w: {}
 connectors:
   - slug: gmail
-    provider: pipedream
+    provider: composio
     app: gmail
     credential: shared
 `);
@@ -50,7 +50,7 @@ agents:
   w: {}
 connectors:
   - slug: gmail
-    provider: pipedream
+    provider: composio
     app: gmail
     credential: team
 `);
@@ -68,12 +68,12 @@ agents:
 connectors:
   - slug: gmail-read
     name: Gmail read only
-    provider: pipedream
+    provider: composio
     app: gmail
     authorization_strategy: project
   - slug: gmail-send
     name: Gmail send
-    provider: pipedream
+    provider: composio
     app: gmail
     authorization_strategy: user
 `);
@@ -88,7 +88,7 @@ agents:
   worker: {}
 connectors:
   - slug: gmail
-    provider: pipedream
+    provider: composio
     app: gmail
     authorization_strategy: both
 `);
@@ -103,7 +103,7 @@ agents:
   worker: {}
 connectors:
   - slug: gmail
-    provider: pipedream
+    provider: composio
     app: gmail
 `);
     expect(valid).toBe(true);
@@ -125,7 +125,7 @@ agents:
   w: {}
 connectors:
   - slug: gmail
-    provider: pipedream
+    provider: composio
     app: gmail
     agent_scope: [support]
 `);

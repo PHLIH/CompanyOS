@@ -440,7 +440,7 @@ describe('genuine synonyms still answer', () => {
     ['shell', 'nav:open-session-terminal'],
     ['pty', 'nav:open-session-terminal'],
     ['connectors', 'nav:proj-connectors'],
-    ['pipedream', 'nav:proj-connectors'],
+    ['postman', 'nav:proj-connectors'],
     ['guardrails', 'nav:proj-connectors-policies'],
     ['teammate', 'nav:proj-members'],
     ['subagents', 'nav:proj-agents'],

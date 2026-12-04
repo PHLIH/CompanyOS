@@ -762,13 +762,13 @@ export const qk = {
     evalTrial: (id: string, jobId: string, trialId: string) => [...qk.project.evalJob(id, jobId), 'trial', trialId] as const,
     /** `listWorkspaceEvalTasks` of a suite. */
     evalTasks: (id: string, suite: string) => [...qk.project.evals(id), 'tasks', suite] as const,
-    /** Every calendar key starts with it (flag `calendar`). */
+    /** @deprecated The calendar was removed (2026-12-04). Every calendar key starts with it. Removed in the next major. */
     calendar: (id: string) => [...qk.project.scope(id), 'calendar'] as const,
-    /** `listWorkspaceCalendarItems` of one window and filter (`key`: the query as a string). */
+    /** @deprecated The calendar was removed (2026-12-04). `listWorkspaceCalendarItems` of one window and filter. Removed in the next major. */
     calendarItems: (id: string, key: string) => [...qk.project.calendar(id), 'items', key] as const,
-    /** `getWorkspaceCalendarItem` — one item and its comments. */
+    /** @deprecated The calendar was removed (2026-12-04). `getWorkspaceCalendarItem`. Removed in the next major. */
     calendarItem: (id: string, itemId: string) => [...qk.project.calendar(id), 'item', itemId] as const,
-    /** `listWorkspaceCalendarPeople` — who can be assigned or mentioned. */
+    /** @deprecated The calendar was removed (2026-12-04). `listWorkspaceCalendarPeople`. Removed in the next major. */
     calendarPeople: (id: string) => [...qk.project.calendar(id), 'people'] as const,
     /** `listSessionReminders` — `GET /projects/:id/sessions/:sid/reminders`. */
     sessionReminders: (id: string, sessionId: string) =>

@@ -996,37 +996,6 @@ async function withOverLimitMemo<T>(
 }
 
 /**
- * Make every object reachable from `revArgs` (`rev-list` arguments such as
- * `[tip, '^root']`) present: what `git bundle` and `pack-objects` read.
- * Trees arrive first, then the files they name, each in one request.
- */
-export async function ensureRangeObjects(
-  repoPath: string,
-  revArgs: readonly string[],
-  options: EnsureObjectsOptions = {},
-): Promise<void> {
-  if (!storeOwners.has(repoPath)) return;
-  const commits = (await runGitCapture(['rev-parse', ...revArgs], repoPath)).stdout.trim().replace(/\s+/g, ' ');
-  await withOverLimitMemo(repoPath, `range:${commits || revArgs.join(' ')}`, options, () => fetchRange(repoPath, revArgs, options));
-}
-
-async function fetchRange(repoPath: string, revArgs: readonly string[], options: EnsureObjectsOptions): Promise<void> {
-  // The trees of excluded commits first: without them `rev-list` cannot see
-  // which files the range shares with them, and would fetch those too.
-  const excluded = revArgs.filter((arg) => arg.startsWith('^')).map((arg) => arg.slice(1));
-  if (excluded.length > 0) await ensureCommitTrees(repoPath, excluded);
-  // Trees, then files, in separate requests: under `--filter=blob:none` a
-  // file asked for in the same request as a tree that contains it is left out.
-  await ensureRangeTrees(repoPath, revArgs);
-  const listed = await runGitCapture(['rev-list', '--objects', '--missing=print', '--no-object-names', ...revArgs], repoPath);
-  const missing = listed.stdout
-    .split('\n')
-    .filter((line) => line.startsWith('?'))
-    .map((line) => line.slice(1).trim());
-  if (missing.length > 0) await ensureStoreObjects(repoPath, missing, options);
-}
-
-/**
  * Make every tree reachable from `revArgs` present, and no file: what a
  * path-limited `git log`, `diff-tree` and `diff --name-status` over a range
  * read. At most three rounds (a fetched tree can reveal subtrees it did not

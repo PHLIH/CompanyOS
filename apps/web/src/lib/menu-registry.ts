@@ -619,7 +619,7 @@ export const menuRegistry: MenuItemDef[] = [
     // 'apps' removed: it is the label of `proj-apps` (deployments), so the
     // one-word query for that page returned Connectors as well. 'connector' /
     // 'connectors' / 'connections' still cover everything this row is called.
-    keywords: 'connectors connections pipedream mcp openapi postman collections connector',
+    keywords: 'connectors connections mcp openapi postman collections connector',
   },
   {
     // The person's notification inbox, across projects: the workspace menu's
@@ -787,20 +787,6 @@ export const menuRegistry: MenuItemDef[] = [
     requiresProject: true,
     requiresFlag: 'goals',
     keywords: 'goals goal objectives outcomes',
-  },
-  {
-    // The workspace calendar (flag `calendar`): the sidebar Calendar row
-    // (`project-calendar-nav.tsx`), same icon, same route, same gate.
-    id: 'proj-calendar',
-    label: 'Calendar',
-    icon: CalendarBlank,
-    group: 'navigation',
-    showIn: ['commandPalette'],
-    kind: 'navigate',
-    href: '/workspaces/{projectId}/calendar',
-    requiresProject: true,
-    requiresFlag: 'calendar',
-    keywords: 'calendar schedule agenda week month due deadline items triggers',
   },
   {
     // The project's evals (flag `evals`): Customize → Evals.

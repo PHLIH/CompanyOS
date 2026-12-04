@@ -42,11 +42,11 @@ const KIND_ICON: Record<InboxNotificationKind, AppIcon> = {
   automation_recovered: ArrowCounterClockwiseIcon,
   capture_device_down: XCircleIcon,
   capture_device_recovered: ArrowCounterClockwiseIcon,
-  mention: CalendarIcon,
   channel_failed: XCircleIcon,
   channel_recovered: ArrowCounterClockwiseIcon,
-  // Retired with Rooms (2026-11); the SDK type still carries the kind.
+  // Retired with Rooms (2026-11) and the calendar (2026-12-04); the SDK type still carries the kinds.
   message: ChatCircleIcon,
+  mention: CalendarIcon,
 };
 
 /**

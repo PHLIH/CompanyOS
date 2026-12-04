@@ -157,6 +157,8 @@ PODS:
     - ExpoModulesCore
   - ExpoImage (58.0.19):
     - ExpoModulesCore
+  - ExpoImageManipulator (58.0.16):
+    - ExpoModulesCore
   - ExpoImagePicker (58.0.10):
     - ExpoModulesCore
   - ExpoKeepAwake (58.0.3):
@@ -2617,6 +2619,7 @@ DEPENDENCIES:
   - "ExpoGlassEffect (from `../../../node_modules/.pnpm/expo-glass-effect@58.0.5_expo@58.0.22_react-native@0.88.1_react@19.3.0/node_modules/expo-glass-effect/ios`)"
   - "ExpoHaptics (from `../../../node_modules/.pnpm/expo-haptics@58.0.7_expo@58.0.22/node_modules/expo-haptics/ios`)"
   - "ExpoImage (from `../../../node_modules/.pnpm/expo-image@58.0.19_expo@58.0.22_react-native-web@0.21.4_react-native@0.88.1_react@19.3.0/node_modules/expo-image/ios/ExpoImage.podspec`)"
+  - "ExpoImageManipulator (from `../../../node_modules/.pnpm/expo-image-manipulator@58.0.16_expo@58.0.22_react-native@0.88.1_react@19.3.0/node_modules/expo-image-manipulator/ios/ExpoImageManipulator.podspec`)"
   - "ExpoImagePicker (from `../../../node_modules/.pnpm/expo-image-picker@58.0.10_expo@58.0.22/node_modules/expo-image-picker/ios`)"
   - "ExpoKeepAwake (from `../../../node_modules/.pnpm/expo-keep-awake@58.0.3_expo@58.0.22_react@19.3.0/node_modules/expo-keep-awake/ios`)"
   - "ExpoLinearGradient (from `../../../node_modules/.pnpm/expo-linear-gradient@58.0.3_expo@58.0.22_react-native@0.88.1_react@19.3.0/node_modules/expo-linear-gradient/ios`)"
@@ -2798,6 +2801,8 @@ EXTERNAL SOURCES:
     :path: "../../../node_modules/.pnpm/expo-haptics@58.0.7_expo@58.0.22/node_modules/expo-haptics/ios"
   ExpoImage:
     :podspec: "../../../node_modules/.pnpm/expo-image@58.0.19_expo@58.0.22_react-native-web@0.21.4_react-native@0.88.1_react@19.3.0/node_modules/expo-image/ios/ExpoImage.podspec"
+  ExpoImageManipulator:
+    :podspec: "../../../node_modules/.pnpm/expo-image-manipulator@58.0.16_expo@58.0.22_react-native@0.88.1_react@19.3.0/node_modules/expo-image-manipulator/ios/ExpoImageManipulator.podspec"
   ExpoImagePicker:
     :path: "../../../node_modules/.pnpm/expo-image-picker@58.0.10_expo@58.0.22/node_modules/expo-image-picker/ios"
   ExpoKeepAwake:
@@ -3069,13 +3074,14 @@ SPEC CHECKSUMS:
   ExpoGlassEffect: 6594e055df1e0b88d34cc189ba0b21589adec6bf
   ExpoHaptics: c95d1e2162895e710b68dd912eec619900ebdf33
   ExpoImage: 69b777ce0fc32071c656d0a949c17c616d0575bd
+  ExpoImageManipulator: a480e23723df0ed8d2d67b1251eb3a0afe26a42e
   ExpoImagePicker: a466134ec92fed0b38bbf9062c7eb5f3c8c49d94
   ExpoKeepAwake: fd18a5d233329013c578030ad399d8e10b252b5f
   ExpoLinearGradient: 0a669599d57e1421c4718d59eed8c96fe02c1467
   ExpoLinking: c4c98c2c889e183ab2cdd95c5d0739a3e187e6c0
   ExpoLocalization: ed930f5d68e7b3c2073a04787358839e1a8e1680
   ExpoLogBox: 9bfba7bb99c806b678703e6c62323f3c4785e706
-  ExpoModulesCore: 6e0abccd55150047ea15c0779d8008c8b6d79a90
+  ExpoModulesCore: 134924c3410c6b1918bc927c19cefbed08843cd6
   ExpoModulesJSI: 68a068c5214c88982f236bb26dd44fa004f10f35
   ExpoModulesWorklets: 25684e76e7b886dd31bf4538c3fd657bf07a694b
   ExpoModulesWorkletsAdapter: 94ca1a8fc6e26254ab27d5aa197c11403dcbaebd

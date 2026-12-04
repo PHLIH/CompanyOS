@@ -103,7 +103,7 @@ await linear.accounts();
 ```
 
 An action outside the file accepts any object and returns `output: unknown`.
-Managed Composio and Pipedream connectors publish no output schema, so their
+Managed Composio connectors publish no output schema, so their
 `output` stays `unknown`. `ConnectorArgs<'linear', 'list_issues'>` and
 `ConnectorResult<'linear', 'list_issues'>` name the same types.
 
@@ -136,8 +136,8 @@ Nothing connected yet? Start a hosted authorization and say who the new account
 belongs to:
 
 ```ts
-await project.connectors.pipedream.connect('gmail', { owner: 'me' });      // my own
-await project.connectors.pipedream.connect('gmail', { owner: 'project' }); // shared
+await project.connectors.connect('gmail', { owner: 'me' });      // my own
+await project.connectors.connect('gmail', { owner: 'project' }); // shared
 
 // Or hand a human a link instead of authorizing inline:
 await project.setupLinks.requestConnector({ slug: 'gmail', owner: 'project' });
@@ -871,9 +871,9 @@ const connection = await project.connectors.connections.reconcileMember({
   connector_alias: "gmail",
   label: "My Gmail",
 });
-await project.connectors.connections.pipedreamConnect(connection.connection_id);
+await project.connectors.connections.connect(connection.connection_id);
 // Complete OAuth, then:
-await project.connectors.connections.pipedreamFinalize(connection.connection_id);
+await project.connectors.connections.finalize(connection.connection_id);
 await project.sessions.create({
   connector_bindings: { gmail: { connection_id: connection.connection_id } },
 });

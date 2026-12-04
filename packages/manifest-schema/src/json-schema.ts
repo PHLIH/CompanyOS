@@ -968,10 +968,17 @@ function connectorSchema(): JsonSchemaFragment {
       enabled: { default: true, description: '`false`: the connector is off.' },
       // `computer` is deliberately excluded — synth-only, never hand-authored.
       provider: {
-        ...normalizedEnumSchema(CONNECTOR_PROVIDERS),
+        anyOf: [
+          normalizedEnumSchema(CONNECTOR_PROVIDERS),
+          {
+            ...normalizedEnumSchema(['pipedream']),
+            deprecated: true,
+            description: 'Removed: Kortix ignores a Pipedream connector. `kortix validate --fix` deletes the entry.',
+          },
+        ],
         description: 'How Kortix reaches the app or API. Kortix writes the `channel` entry when you connect a channel.',
       },
-      app: { type: 'string', description: '`composio` and `pipedream`: the app. Required for them.' },
+      app: { type: 'string', description: '`composio`: the app. Required.' },
       url: { type: 'string', description: '`mcp`: the server URL. Required.' },
       endpoint: { type: 'string', description: '`graphql`: the endpoint. Required.' },
       base_url: { type: 'string', description: '`http`: the base URL. Required.' },
@@ -1044,7 +1051,7 @@ function connectorSchema(): JsonSchemaFragment {
     additionalProperties: true,
     allOf: [
       ...RESERVED_SLUG_CONST_CHECKS,
-      { if: { properties: { provider: normalizedEnumSchema(['pipedream']) } }, then: { required: ['app'] } },
+      { if: { properties: { provider: normalizedEnumSchema(['composio']) } }, then: { required: ['app'] } },
       { if: { properties: { provider: normalizedEnumSchema(['mcp']) } }, then: { required: ['url'] } },
       { if: { properties: { provider: normalizedEnumSchema(['graphql']) } }, then: { required: ['endpoint'] } },
       {

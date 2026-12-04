@@ -1,8 +1,6 @@
 /**
  * AttachSheet — what the composer's `+` opens, on project home and in a
- * thread: one row of three tiles, Camera · Photos · Files. No title. A fourth
- * tile, Paste, joins the row when the clipboard holds an image as the sheet
- * opens (checked without reading it: no iOS paste prompt until the tap).
+ * thread: one row of three tiles, Camera · Photos · Files. No title.
  *
  * A tile closes the sheet, and the source opens when the sheet has gone
  * (`onDismiss`) — never two overlays at once, and no native chooser in
@@ -13,8 +11,7 @@
  * blocks, bottom `max(insets.bottom, 16) + 8`.
  */
 import * as React from 'react';
-import { Linking, Platform, Pressable, View } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
+import { Linking, Pressable, View } from 'react-native';
 import Reanimated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -37,7 +34,6 @@ import { haptics } from '@/lib/haptics';
 import { CameraIcon, ClipboardIcon, FilesIcon, ImageIcon, type AppIcon } from '@/lib/icons';
 import {
   ATTACH_SOURCES,
-  PASTE_SOURCE,
   type AttachSource,
   type AttachSourceId,
 } from '@/lib/session/attach-sources';
@@ -59,21 +55,22 @@ export interface AttachSheetRef extends SheetRef {
 
 export interface AttachSheetProps {
   onPick: (files: AttachedFile[]) => void;
+  /** True while picked photos are still being scaled down (`useAttachmentPicker`). */
+  onPreparingChange?: (preparing: boolean) => void;
   /** More blocks under the tiles. */
   children?: React.ReactNode;
 }
 
 /** Memoized: the composer around it re-renders on every keystroke and passes stable props. */
 export const AttachSheet = React.memo(React.forwardRef<AttachSheetRef, AttachSheetProps>(
-  ({ onPick, children }, ref) => {
+  ({ onPick, onPreparingChange, children }, ref) => {
     const sheetRef = React.useRef<SheetRef>(null);
     const { deferAfterClose, takeAfterClose, clearAfterClose } = useCloseThen();
     const insets = useSafeAreaInsets();
     const [cameraDenied, setCameraDenied] = React.useState(false);
-    const [canPaste, setCanPaste] = React.useState(false);
 
     const showCameraDenied = React.useCallback(() => setCameraDenied(true), []);
-    const openSource = useAttachmentPicker(onPick, showCameraDenied);
+    const openSource = useAttachmentPicker(onPick, showCameraDenied, onPreparingChange);
 
     const closeThen = React.useCallback(
       (action: () => void) => {
@@ -88,12 +85,7 @@ export const AttachSheet = React.memo(React.forwardRef<AttachSheetRef, AttachShe
       () => ({
         open: () => {
           clearAfterClose();
-          setCanPaste(false);
           sheetRef.current?.open();
-          // Web pastes into the input itself.
-          if (Platform.OS !== 'web') {
-            Clipboard.hasImageAsync().then(setCanPaste, () => setCanPaste(false));
-          }
         },
         close: () => sheetRef.current?.close(),
         closeThen,
@@ -110,7 +102,7 @@ export const AttachSheet = React.memo(React.forwardRef<AttachSheetRef, AttachShe
             className="gap-4 px-4 pt-1"
             style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
             <View className="flex-row gap-2">
-              {(canPaste ? [...ATTACH_SOURCES, PASTE_SOURCE] : ATTACH_SOURCES).map((source) => (
+              {ATTACH_SOURCES.map((source) => (
                 <SourceTile
                   key={source.id}
                   source={source}
@@ -180,3 +172,4 @@ function SourceTile({ source, onPress }: { source: AttachSource; onPress: () => 
     </Reanimated.View>
   );
 }
+

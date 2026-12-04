@@ -3,7 +3,7 @@
 // The workspace's EU data boundary (`GET`/`PATCH /accounts/:id/data-boundary`),
 // drawn as ONE box: the switch row, then "Remove these first" (while anything
 // blocks the turn-on), then "Data locations". While it is on, sandboxes and
-// Files stay in the EU and the API refuses Composio and Pipedream connectors.
+// Files stay in the EU and the API refuses Composio connectors.
 // Models, channels, web search, dictation and push notifications keep working
 // through the United States; their parts read `depends`. The switch row says
 // so in one sentence and the list shows where each part of the data is. A

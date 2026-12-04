@@ -77,7 +77,7 @@ export const CLI_ALLOWED = [
   'workspaces', 'workspace', 'projects', 'project',
   'sessions', 'session', 'chat', 'files', 'cr', 'review', 'triggers', 'events', 'automations', 'tasks', 'loops', 'loop', 'reminders', 'remind', 'connectors',
   'secrets', 'providers', 'env', 'gateway', 'apps', 'channels', 'sandboxes', 'system-skills',
-  'skills', 'agents', 'models', 'access', 'roles', 'permissions', 'perms', 'audit', 'grants', 'feedback', 'drive', 'search', 'artifacts', 'spaces', 'calendar', 'evals', 'help', 'version',
+  'skills', 'agents', 'models', 'access', 'roles', 'permissions', 'perms', 'audit', 'grants', 'feedback', 'drive', 'search', 'artifacts', 'spaces', 'evals', 'help', 'version',
 ];
 
 export function denial(args: string[]): Denial | null {

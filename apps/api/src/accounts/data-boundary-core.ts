@@ -37,7 +37,7 @@ const FEATURE_NAMES: Record<DataBoundaryFeature, string> = {
   dictation: 'Dictation',
   sandbox_region: 'Sandboxes outside the EU',
   sandbox_provider: 'This sandbox provider',
-  connectors: 'Composio and Pipedream connectors',
+  connectors: 'Composio connectors',
   channels: 'Chat channels',
   web_search: 'Web search and page fetch',
   push_notifications: 'Push notifications',
@@ -76,7 +76,7 @@ export class DataBoundaryError extends Error {
 
 /**
  * The SQLSTATE the database write guard raises (migration
- * 20261202205151102_data_boundary_write_guard): a Composio or Pipedream
+ * 20261202205151102_data_boundary_write_guard): a Composio
  * connection, Files outside the home region, or a sandbox or session outside
  * the EU, written while the switch is on. DETAIL names the refused feature.
  * Chat channel installs pass since 20261203230619826_data_boundary_allow_channels.

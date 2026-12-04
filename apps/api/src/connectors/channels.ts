@@ -20,7 +20,7 @@ import { actionInputSchema } from './types';
  * Reserved, platform-owned connector slug for the built-in Slack channel.
  *
  * Do NOT use the public `slack` slug here: projects are allowed to add their
- * own `[[connectors]] slug = "slack"` (for example a Pipedream Slack connector).
+ * own `[[connectors]] slug = "slack"` (for example a Composio Slack connector).
  * The in-sandbox `slack` CLI needs a deterministic namespace that cannot be
  * shadowed by those user-defined connectors, otherwise read commands such as
  * `slack thread` resolve against the wrong catalog and fail with

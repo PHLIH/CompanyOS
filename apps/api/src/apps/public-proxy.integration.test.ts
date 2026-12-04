@@ -198,6 +198,44 @@ describeWithDb('App wake lifecycle races — real PostgreSQL', () => {
     }
   });
 
+  test('a token the provider edge refuses is dropped; GET/HEAD go once more with a fresh one, a write does not', async () => {
+    await seedStoppedRuntime();
+    await testDb().update(appRuntimes).set({ status: 'running', idleDeadlineAt: new Date(Date.now() + 300_000) })
+      .where(eq(appRuntimes.runtimeId, RUNTIME_ID));
+    const loaded = await loadPublicApp(ROUTE_KEY);
+    if (!loaded) throw new Error('warm App did not resolve');
+    const hosting = new AppHostingProvider();
+    const ingress = spyOn(hosting, 'ingress').mockResolvedValue({ url: 'https://upstream.example.test', headers: {}, effectivePort: 4321 });
+    const forget = spyOn(hosting, 'forgetIngress').mockImplementation(() => {});
+    const refused = () => new Response('Preview access denied', { status: 404, headers: { 'x-pt-edge-verdict': 'bad-token' } });
+    const upstream = spyOn(globalThis, 'fetch');
+    try {
+      for (const method of ['GET', 'HEAD', 'POST']) {
+        upstream.mockClear(); forget.mockClear();
+        upstream.mockResolvedValueOnce(refused());
+        if (method !== 'POST') upstream.mockResolvedValueOnce(new Response(method === 'HEAD' ? null : 'asset'));
+        const url = new URL('https://app.example.test/assets/chunk.js');
+        const response = await proxyRunningApp(new Request(url, { method, ...(method === 'POST' ? { body: 'write once' } : {}) }),
+          url, 'app.example.test', null, loaded, hosting, false, 4321);
+        expect(forget).toHaveBeenCalledWith(loaded.runtime.externalId, 4321);
+        expect(response.status).toBe(method === 'POST' ? 404 : 200);
+        expect(upstream).toHaveBeenCalledTimes(method === 'POST' ? 1 : 2);
+      }
+
+      // The App's own 404 carries no verdict: it passes through and the token stays.
+      upstream.mockClear(); forget.mockClear();
+      upstream.mockResolvedValueOnce(new Response('no such page', { status: 404 }));
+      const url = new URL('https://app.example.test/missing');
+      const response = await proxyRunningApp(new Request(url), url, 'app.example.test', null, loaded, hosting, false, 4321);
+      expect(response.status).toBe(404);
+      expect(await response.text()).toBe('no such page');
+      expect(forget).not.toHaveBeenCalled();
+      expect(upstream).toHaveBeenCalledTimes(1);
+    } finally {
+      upstream.mockRestore(); forget.mockRestore(); ingress.mockRestore();
+    }
+  });
+
   test('public handler rejects an unsigned edge request before loading the App', async () => {
     const previous = process.env.KORTIX_APPS_ALLOW_DIRECT_EDGE;
     const previousLocal = process.env.KORTIX_APPS_ALLOW_LOCAL_EDGE;

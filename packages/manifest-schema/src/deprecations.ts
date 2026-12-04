@@ -97,6 +97,41 @@ function renameAgentKey(doc: Document, from: string, to: string, map: (value: un
   return paths;
 }
 
+/**
+ * Delete every `connectors` entry whose `provider` is `pipedream` (any case).
+ * Comments written on a deleted entry move to the next entry, else after the
+ * list; an emptied list deletes the `connectors` key. Returns each deleted
+ * entry's path in the original file.
+ */
+function deletePipedreamConnectors(doc: Document): string[] {
+  const list = doc.get('connectors', true);
+  if (!isSeq(list)) return [];
+  const isPipedream = (item: unknown) => {
+    const provider = isMap(item) ? item.get('provider') : undefined;
+    return typeof provider === 'string' && provider.trim().toLowerCase() === 'pipedream';
+  };
+  const paths: string[] = [];
+  const kept: unknown[] = [];
+  let carried = '';
+  list.items.forEach((item, index) => {
+    const node = item as Commented;
+    if (isPipedream(item)) {
+      paths.push(`connectors[${index}]`);
+      carried = [carried, node.commentBefore, node.comment].filter(Boolean).join('\n');
+      return;
+    }
+    if (carried) node.commentBefore = [carried, node.commentBefore].filter(Boolean).join('\n');
+    carried = '';
+    kept.push(item);
+  });
+  if (paths.length === 0) return [];
+  list.items = kept as typeof list.items;
+  const seq = list as Commented;
+  if (carried) seq.comment = [seq.comment, carried].filter(Boolean).join('\n');
+  if (kept.length === 0 && isMap(doc.contents)) deleteKeepingComments(doc.contents, 'connectors');
+  return paths;
+}
+
 /** `"*"`, the canonical "every name", as a double-quoted scalar: a bare `*` is a YAML alias. */
 export function everyScalar(): Scalar<string> {
   const node = new Scalar('*');
@@ -531,6 +566,14 @@ export const DEPRECATIONS: readonly Deprecation[] = [
         return list.items.length < before ? [`agents.${name}.tools`] : [];
       });
     },
+  },
+  {
+    id: 'connector-pipedream',
+    since: '2026-12-04',
+    summary:
+      'Kortix no longer runs Pipedream connectors: a `provider: pipedream` connector is removed. ' +
+      'Add the app again from the catalogue (`kortix connectors add`), where it connects through its own MCP server or Composio.',
+    apply: deletePipedreamConnectors,
   },
   {
     id: 'environments',

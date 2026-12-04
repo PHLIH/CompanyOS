@@ -62,7 +62,8 @@ import { useBootStore } from '@/stores/boot-store';
 import { SPLASH_SAFETY_TIMEOUT_MS, shouldHideSplash } from '@/lib/boot/splash-gate';
 import { OtaUpdateManager } from '@/components/updates/OtaUpdateManager';
 import { UpdateRequiredGate } from '@/components/updates/UpdateRequiredGate';
-import { subscribeOnlineStatus } from '@/lib/network/use-online-status';
+import { isNetworkFailure } from '@/lib/network/probe-policy';
+import { recheckOnlineStatus, subscribeOnlineStatus } from '@/lib/network/use-online-status';
 import { applyPersistedQueryDefaults } from '@/lib/query/persisted-queries';
 import { queryCachePersistence } from '@/lib/query/query-cache';
 import { bindSavedCopies } from '@/lib/session/saved-copy-registry';
@@ -109,6 +110,9 @@ createKortix({
     log.error('❌ [kortix-sdk] request failed:', error, context);
     // A 401 may mean the login ended: the monitor checks once (COR-144).
     if ((error as { status?: unknown } | null)?.status === 401) reportUnauthorized();
+    // No HTTP status: the server was not reached. Probe now instead of waiting
+    // for the next 60 s probe, so the offline banner shows in seconds.
+    if (isNetworkFailure(error)) recheckOnlineStatus();
   },
   // 403 `sso_required` from an SDK REST call: `SsoRequiredSignOut` signs out (KRTX-1716).
   onAccessRemedy: reportAccessRemedy,

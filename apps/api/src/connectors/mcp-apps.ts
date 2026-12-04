@@ -2,7 +2,7 @@
  * The Kortix MCP app catalogue.
  *
  * Every app here is a remote MCP server that its vendor runs. Kortix connects
- * to it directly, as an `mcp` connector: no Composio, no Pipedream. Sign-in is
+ * to it directly, as an `mcp` connector: no Composio. Sign-in is
  * one of two kinds:
  *
  *   dcr            The vendor's authorization server registers Kortix on the

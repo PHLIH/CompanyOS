@@ -226,11 +226,10 @@ const APPROVAL_ENRICH_TIMEOUT_MS = 3_000;
 /**
  * Provider-qualified action identity. Connector slugs are user-chosen, so a
  * provider binding names the action where it can: `composio:GMAIL_SEND_DRAFT`,
- * `pipedream:gmail-send-draft`, `mcp:<host>/<tool>`.
+ * `mcp:<host>/<tool>`.
  */
 export function enricherKey(connector: GatewayConnector, binding: ActionBinding, actionPath: string): string {
   if (binding.kind === 'composio') return `composio:${binding.toolSlug}`;
-  if (binding.kind === 'pipedream') return `pipedream:${binding.actionKey}`;
   if (binding.kind === 'mcp') {
     let host = connector.slug;
     try {

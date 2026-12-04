@@ -63,6 +63,11 @@ type SlackCall = { method: string; body: Record<string, unknown> };
 let slackCalls: SlackCall[] = [];
 /** Slack refuses every post while this is set (both the block post and its plain fallback). */
 let slackRefusesPosts = false;
+/** The thread's replies as Slack holds them: a post appends, chat.update edits, conversations.replies reads. */
+type ThreadMessage = { ts: string; text: string; blocks: Array<{ block_id?: string }> };
+let replies: ThreadMessage[] = [];
+let lastTs = 0;
+const nextTs = () => `1795884999.${String(++lastTs).padStart(6, '0')}`;
 const realFetch = globalThis.fetch;
 beforeAll(() => {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -72,16 +77,37 @@ beforeAll(() => {
     const raw = typeof init?.body === 'string' ? init.body : '';
     const body = raw.startsWith('{') ? (JSON.parse(raw) as Record<string, unknown>) : Object.fromEntries(new URLSearchParams(raw));
     slackCalls.push({ method, body });
-    const refused = slackRefusesPosts && method === 'chat.postMessage';
-    return new Response(JSON.stringify(refused ? { ok: false, error: 'channel_not_found' } : { ok: true, ts: '1795884999.000100' }), {
-      headers: { 'content-type': 'application/json' },
-    });
+    const answer = (payload: Record<string, unknown>) =>
+      new Response(JSON.stringify(payload), { headers: { 'content-type': 'application/json' } });
+    if (method === 'chat.postMessage') {
+      if (slackRefusesPosts) return answer({ ok: false, error: 'channel_not_found' });
+      const ts = nextTs();
+      replies.push({ ts, text: String(body.text ?? ''), blocks: (body.blocks as ThreadMessage['blocks']) ?? [] });
+      return answer({ ok: true, ts });
+    }
+    if (method === 'chat.update') {
+      const message = replies.find((m) => m.ts === body.ts);
+      if (!message) return answer({ ok: false, error: 'message_not_found' });
+      message.text = String(body.text ?? '');
+      message.blocks = (body.blocks as ThreadMessage['blocks']) ?? [];
+      return answer({ ok: true, ts: message.ts });
+    }
+    if (method === 'conversations.replies') {
+      return answer({ ok: true, messages: [{ ts: body.ts, text: 'the question', blocks: [] }, ...replies] });
+    }
+    return answer({ ok: true });
   }) as typeof fetch;
 });
 afterAll(() => {
   globalThis.fetch = realFetch;
 });
 const posts = () => slackCalls.filter((call) => call.method === 'chat.postMessage');
+const updates = () => slackCalls.filter((call) => call.method === 'chat.update');
+/** The block ids of the buttons a reply carries, if any. */
+const controlsOf = (message: ThreadMessage) =>
+  message.blocks.map((b) => b.block_id).filter((id) => id === 'answer_controls' || id === 'follow_up_controls');
+/** A person replies in the thread. */
+const personReplies = (text: string) => replies.push({ ts: nextTs(), text, blocks: [] });
 const postedText = (call: SlackCall) => JSON.stringify(call.body);
 
 const responder = {
@@ -118,6 +144,12 @@ async function colleagueReport(): Promise<string> {
   const [row] = await db
     .select({ payload: sessionLifecycleCommands.payload })
     .from(sessionLifecycleCommands)
+    .where(and(eq(sessionLifecycleCommands.sessionId, sessionId), eq(sessionLifecycleCommands.idempotencyKey, key)));
+  // The runtime took the row: the next report starts a row of its own instead
+  // of joining this one (session-notice-batch.ts).
+  await db
+    .update(sessionLifecycleCommands)
+    .set({ status: 'succeeded' })
     .where(and(eq(sessionLifecycleCommands.sessionId, sessionId), eq(sessionLifecycleCommands.idempotencyKey, key)));
   return (row?.payload as { wireMessageId: string }).wireMessageId;
 }
@@ -176,6 +208,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   detached = [];
   slackCalls = [];
+  replies = [];
   slackRefusesPosts = false;
   sessionId = crypto.randomUUID();
   threadTs = `1795882847.${Math.floor(Math.random() * 1e6)}`;
@@ -277,5 +310,56 @@ describe('a turn no Slack message started answers its Slack thread', () => {
     await runTurn(messageId);
     await endTurn(messageId, { text: 'Engineering finished the fix.' });
     expect(posts()).toEqual([]);
+  });
+});
+
+// Prod 2026-12-04: after one human reply, six report turns posted six messages
+// in four minutes, each with its own "Switch agent" / "Open in Kortix" buttons.
+describe('report turns read as one status post, and only the newest post has buttons', () => {
+  test('two reports in a row: the second edits the first post in place', async () => {
+    const first = await colleagueReport();
+    await runTurn(first);
+    await endTurn(first, { text: 'Engineering found the cause.' });
+    const second = await colleagueReport();
+    await runTurn(second);
+    await endTurn(second, { text: 'Engineering finished the fix.' });
+
+    expect(posts()).toHaveLength(1);
+    expect(updates()).toHaveLength(1);
+    expect(updates()[0]!.body.ts).toBe(replies[0]!.ts);
+    expect(replies.map((m) => [m.text, controlsOf(m)])).toEqual([['Engineering finished the fix.', ['follow_up_controls']]]);
+  });
+
+  test('a person reply ends the run: the next report posts fresh and takes the buttons', async () => {
+    const first = await colleagueReport();
+    await runTurn(first);
+    await endTurn(first, { text: 'Engineering found the cause.' });
+    personReplies('Thanks, ship it');
+    const second = await colleagueReport();
+    await runTurn(second);
+    await endTurn(second, { text: 'Engineering shipped the fix.' });
+
+    expect(posts()).toHaveLength(2);
+    expect(replies.map((m) => [m.text, controlsOf(m)])).toEqual([
+      ['Engineering found the cause.', []],
+      ['Thanks, ship it', []],
+      ['Engineering shipped the fix.', ['follow_up_controls']],
+    ]);
+  });
+
+  test('a `slack send` posts fresh: the status post above loses its buttons', async () => {
+    const first = await colleagueReport();
+    await runTurn(first);
+    await endTurn(first, { text: 'Engineering found the cause.' });
+    const second = await colleagueReport();
+    await runTurn(second);
+    const sent = await relayContent(responder, { kind: 'answer', text: 'The fix is live.' }, sessionId);
+    expect(await sent.json()).toEqual({ ok: true });
+
+    expect(posts()).toHaveLength(2);
+    expect(replies.map((m) => [m.text, controlsOf(m)])).toEqual([
+      ['Engineering found the cause.', []],
+      ['The fix is live.', ['answer_controls']],
+    ]);
   });
 });

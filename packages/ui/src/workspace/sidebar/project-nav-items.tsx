@@ -2,7 +2,6 @@
 
 import { ProjectAppsNavItem } from './footer/project-apps-nav';
 import { ProjectBotsNavItem } from './footer/project-bots-nav';
-import { ProjectCalendarNavItem } from './footer/project-calendar-nav';
 import { ProjectGoalsNavItem } from './footer/project-goals-nav';
 import { ProjectFilesNavItem } from './footer/project-files-nav';
 import { ProjectReviewNavItem } from './footer/project-review-nav';
@@ -39,7 +38,7 @@ import { adminPath } from '../../lib/routes';
  * `bots` (`kortix_bot`) leads: the Bot is the point of contact. The icon rail
  * (`sidebar_rail`) draws its own Bots button, so its More menu leaves it out.
  */
-const NAV_ROWS = ['bots', 'review', 'customize', 'files', 'apps', 'calendar', 'goals'] as const;
+const NAV_ROWS = ['bots', 'review', 'customize', 'files', 'apps', 'goals'] as const;
 type NavRowId = (typeof NAV_ROWS)[number];
 
 /** `review={false}`: the host shows the Review row elsewhere (`chat` on: first in `ProjectSpacesNav`). */
@@ -164,8 +163,6 @@ function NavItem({ id, projectId, counts }: { id: NavRowId; projectId: string; c
       return <ProjectAppsNavItem projectId={projectId} />;
     case 'files':
       return <ProjectFilesNavItem projectId={projectId} showCount={counts} />;
-    case 'calendar':
-      return <ProjectCalendarNavItem projectId={projectId} />;
     case 'goals':
       return <ProjectGoalsNavItem projectId={projectId} />;
   }

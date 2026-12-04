@@ -182,7 +182,7 @@ export async function proxyRunningApp(
   await recordAppActivity(loaded.app, runtime.runtimeId, new Date());
 
   const replayableRequest = request.method === 'GET' || request.method === 'HEAD';
-  const fetchUpstream = async () => {
+  const sendUpstream = async () => {
     const ingress = await hosting.ingress(runtime.provider as SandboxProviderName, runtime.externalId, 'http', servicePort);
     const upstreamUrl = ingressTargetUrl(ingress, `${url.pathname}${url.search}`);
     return fetch(upstreamUrl, {
@@ -192,6 +192,18 @@ export async function proxyRunningApp(
       redirect: 'manual',
       duplex: 'half',
     } as RequestInit);
+  };
+  // The provider token comes from a 5-minute cache. When the provider edge
+  // itself refuses it (a revoked or re-exposed port), drop it and send a GET
+  // or HEAD once more with a fresh one. A write's body is already spent; it
+  // fails once and the next request gets the fresh token.
+  const fetchUpstream = async () => {
+    const upstream = await sendUpstream();
+    if (!providerEdgeRefusedToken(upstream)) return upstream;
+    hosting.forgetIngress(runtime.externalId, servicePort);
+    if (!replayableRequest) return upstream;
+    await upstream.body?.cancel().catch(() => {});
+    return sendUpstream();
   };
   const recoverProviderRuntime = async (forceProviderStart: boolean) => {
     runtime = await ensureAppRuntimeRunning({
@@ -216,6 +228,15 @@ export async function proxyRunningApp(
   );
   if (starting) return starting;
   return respondFromUpstream(request, loaded, runtime, upstream, coldStart || recoveredProvider);
+}
+
+/**
+ * A 404 the provider edge answered itself (Platinum marks it with
+ * `x-pt-edge-verdict`: `bad-token`, `port-not-exposed`): the App never saw the
+ * request. An App's own 404 carries no verdict; the edge strips it from guests.
+ */
+export function providerEdgeRefusedToken(upstream: Response): boolean {
+  return upstream.status === 404 && upstream.headers.has('x-pt-edge-verdict');
 }
 
 /** Bounded backoff for dropped connections while a machine is already warm. */

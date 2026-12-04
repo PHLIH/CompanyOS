@@ -110,17 +110,13 @@ export function chipAriaLabel(kind: string, label: string): string {
  * instruction. `--primary` is a themed token, so ONE `bg-primary/[0.08]` is
  * correct in both modes; the class carried a `dark:bg-primary/[0.08]` twin
  * that resolved to the identical declaration and changed nothing.
- * `align-baseline` keeps the chip riding the surrounding line instead of
- * stretching it.
+ * `items-baseline align-baseline`: the chip's own text sits on the line's
+ * baseline. `align-middle` centred the (taller) chip on the line instead,
+ * which dropped its text below the words beside it. The glyph is `self-center`
+ * so it stays centred in the chip and does not set the baseline.
  *
- * `text-[0.95em]`, not a fixed size. The size has to be relative because this
- * chip sits in two type contexts: the composer's editor (`text-sm`)
- * and the message bubble's `text-[0.9rem]`. A fixed `text-base` is very
- * slightly smaller than the composer's own body on desktop, which is what the
- * chip already looked like — but dropped into the 14.4px bubble it would render
- * LARGER than the sentence around it. An `em` keeps the chip a fixed fraction
- * of whatever line it lands on, so "the chip looks the same in both places"
- * holds by construction rather than by two files agreeing on a pixel value.
+ * `text-sm`: the composer's body size, and within a fraction of a pixel of the
+ * bubble's, so the chip reads as part of the sentence in both places.
  *
  * The `kind` parameter is kept even though every kind currently resolves to
  * the same class: callers pass it, and a future kind-specific surface changes
@@ -129,7 +125,7 @@ export function chipAriaLabel(kind: string, label: string): string {
 export function chipClass(kind: string): string {
   // A change request's title can be long: the chip caps its width and the
   // title truncates inside it (the hover card shows it whole).
-  return (kind === 'review' ? 'max-w-60 ' : '') + 'kortix-chip-tip relative inline-flex items-center gap-1 rounded-sm px-1.5 py-[0.08rem] [overflow-wrap:anywhere] font-medium whitespace-nowrap align-middle text-[0.95em] bg-primary/[0.08] text-foreground';
+  return (kind === 'review' ? 'max-w-60 ' : '') + 'kortix-chip-tip relative inline-flex items-baseline gap-1 rounded-sm px-1.5 py-px [overflow-wrap:anywhere] font-medium whitespace-nowrap align-baseline text-sm bg-primary/[0.08] text-foreground';
 }
 
 /** Phosphor (regular) glyphs, as path data: the editor's chip is plain DOM, not React. */
@@ -163,7 +159,10 @@ export interface ChipVisual {
  * whole-chip colour: chalk ink on a light tint of that chalk, no glyph.
  */
 export function chipVisual(kind: string, label: string, value?: string): ChipVisual {
-  const ink = () => chalkInk(value || label);
+  // Seeded by the label, never the value: the sent message knows only the
+  // label (a session's title, a file's path), so a value seed (a session id)
+  // painted the same chip one colour in the composer and another once sent.
+  const ink = () => chalkInk(label);
   switch (kind) {
     case 'app':
       return { iconPath: CHIP_ICON_PATHS.globe, iconClass: 'text-kortix-blue' };
@@ -192,22 +191,22 @@ export function chipVisual(kind: string, label: string, value?: string): ChipVis
 }
 
 /** The glyph's classes: one size, the chip's own ink unless the visual says otherwise. */
-export const CHIP_ICON_CLASS = 'size-3.5 shrink-0';
+export const CHIP_ICON_CLASS = 'size-3.5 shrink-0 self-center';
 
 /**
  * The press/hover feel a NAVIGABLE chip adds on top of the shared surface —
  * a file chip that opens the file, a session chip that opens the session.
  *
  * Only in the sent message: inside the composer a chip is document content,
- * not a control, so it must not invite a click it cannot answer. `scale(0.97)`
+ * not a control, so it must not invite a click it cannot answer. `scale(0.96)`
  * on press is the same feedback `TILE_INTERACTIVE` gives an attachment tile,
  * for the same reason — a chip that opens something has to feel like it heard
  * the click.
  */
 const CHIP_INTERACTIVE = cn(
-  'cursor-pointer transition-colors duration-150',
-  'hover:bg-foreground/10 dark:hover:bg-foreground/10',
-  'active:scale-[0.97] active:transition-transform',
+  'cursor-pointer transition-colors duration-normal',
+  'hover:bg-foreground/10',
+  'active:scale-[0.96] active:transition-transform',
   'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
 );
 
@@ -235,7 +234,7 @@ export interface MentionChipProps {
 function ChipIcon({ visual }: { visual: ChipVisual }) {
   if (visual.agentSlug) {
     return (
-      <span aria-hidden className="inline-flex shrink-0" style={agentMarkVars(visual.agentSlug)}>
+      <span aria-hidden className="inline-flex shrink-0 self-center" style={agentMarkVars(visual.agentSlug)}>
         <AgentMarkGlyph slug={visual.agentSlug} size={14} trim />
       </span>
     );

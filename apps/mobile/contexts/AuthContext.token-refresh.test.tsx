@@ -47,7 +47,7 @@ mock.module('react-native', () => ({
 mock.module('expo-web-browser', () => ({ maybeCompleteAuthSession: noop }));
 mock.module('expo-apple-authentication', empty);
 mock.module('expo-linking', empty);
-mock.module('expo-auth-session/build/QueryParams', empty);
+mock.module('expo-file-system/legacy', () => ({ documentDirectory: 'file:///docs/', deleteAsync: async () => {} }));
 mock.module('@/lib/auth/callback-state', () => ({
   consumeAuthCallbackState: async () => true,
   createAuthCallbackRedirect: async () => 'kortix://auth/callback',
@@ -77,7 +77,6 @@ for (const name of [
   'current-account-store:useCurrentAccountStore',
   'last-project-store:useLastProjectStore',
   'selected-project-store:useSelectedProjectStore',
-  'tab-screenshot-store:useTabScreenshotStore',
   'session-filter-store:useSessionFilterStore',
   'session-tree-store:useSessionTreeStore',
 ]) {

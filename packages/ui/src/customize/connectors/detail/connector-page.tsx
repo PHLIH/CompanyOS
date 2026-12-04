@@ -457,8 +457,8 @@ export function ConnectorDetailView({
   // The banner's button fixes one of the caller's own accounts. With none it
   // opens "Add account" ("Only you" preselected), never the project's shared
   // account: a shared account is signed in from its own row.
-  // A Pipedream connector that can move: the move is the fix. A new Pipedream
-  // account would only have to sign in again after the move.
+  // A Composio connector that can move to its MCP server: the move is the fix.
+  // A new Composio account would only have to sign in again after the move.
   const move = useConnectorMove(projectId, connector);
   const fix = move?.to ? null : noticeButton(notice, target, isManagedProvider);
   const runFix = () => {

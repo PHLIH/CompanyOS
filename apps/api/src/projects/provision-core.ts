@@ -631,6 +631,36 @@ async function validateProvisionRequest(
   };
 }
 
+function inFlightAnswer(): ProvisionResult {
+  return {
+    status: 409,
+    body: { error: 'Another provision with this idempotency_key is in flight', code: 'provision_in_flight' },
+  };
+}
+
+async function replayAnswer(project: ProjectRow | null, userId: string): Promise<ProvisionResult | null> {
+  const ownHostPending = Boolean((project?.metadata?.git as Record<string, unknown> | undefined)?.hosting_connection_id);
+  const replay = classifyProvisionReplay(project, Date.now(), ownHostPending ? Number.POSITIVE_INFINITY : undefined);
+  if (replay.kind === 'in_flight') {
+    // The first call is between its INSERT and its seed rollback, so its row
+    // may still be deleted. Handing back its project_id here would be a 201
+    // carrying an id that stops existing seconds later — worse than the loud
+    // 502 the caller would have got without a key. Tell them to retry instead.
+    return inFlightAnswer();
+  }
+  if (replay.kind === 'replay') {
+    setContextField('projectId', replay.project.projectId);
+    return {
+      status: 201,
+      body: provisionReplayResponse(
+        replay.project,
+        await provisionReplayAccess(replay.project.projectId, userId),
+      ),
+    };
+  }
+  return null;
+}
+
 /** Replay the project an idempotency key already made, or refuse an account at its quota. */
 async function replayOrEnforceProjectQuota(
   ctx: ProvisionContext,
@@ -664,29 +694,10 @@ async function replayOrEnforceProjectQuota(
     scope.accountId,
     idempotencyKey,
   );
-  const ownHostPending = Boolean((alreadyProvisioned?.metadata?.git as Record<string, unknown> | undefined)?.hosting_connection_id);
-  const replay = classifyProvisionReplay(alreadyProvisioned, Date.now(), ownHostPending ? Number.POSITIVE_INFINITY : undefined);
-  if (replay.kind === 'in_flight') {
-    // The first call is between its INSERT and its seed rollback, so its row
-    // may still be deleted. Handing back its project_id here would be a 201
-    // carrying an id that stops existing seconds later — worse than the loud
-    // 502 the caller would have got without a key. Tell them to retry instead.
-    setContextField('projectId', replay.project.projectId);
-    return {
-      status: 409,
-      body: { error: 'Another provision with this idempotency_key is in flight', code: 'provision_in_flight' },
-    };
-  }
-  if (replay.kind === 'replay') {
-    setContextField('projectId', replay.project.projectId);
-    return {
-      status: 201,
-      body: provisionReplayResponse(
-        replay.project,
-        await provisionReplayAccess(replay.project.projectId, scope.userId),
-      ),
-    };
-  }
+  // Preflight stamps even pending rows; the insert-race caller only stamps a settled replay.
+  if (alreadyProvisioned) setContextField('projectId', alreadyProvisioned.projectId);
+  const answer = await replayAnswer(alreadyProvisioned, scope.userId);
+  if (answer) return answer;
 
   // 409 `workspace_has_project` (the account already holds its one active
   // project) — the body `enforceProjectQuota` sends (`lib/project-quota.ts`).
@@ -907,26 +918,8 @@ async function insertProvisionedProject(
     // also covers a winner we cannot re-read — which is a 409 for the same
     // reason, never a 500 with an orphan: the constraint proved a project with
     // this key exists, so retrying is right.
-    const ownHostPending = Boolean((winner?.metadata?.git as Record<string, unknown> | undefined)?.hosting_connection_id);
-    const winnerReplay = classifyProvisionReplay(winner, Date.now(), ownHostPending ? Number.POSITIVE_INFINITY : undefined);
-    if (winnerReplay.kind !== 'replay') {
-      return {
-        result: {
-          status: 409,
-          body: { error: 'Another provision with this idempotency_key is in flight', code: 'provision_in_flight' },
-        },
-      };
-    }
-    setContextField('projectId', winnerReplay.project.projectId);
-    return {
-      result: {
-        status: 201,
-        body: provisionReplayResponse(
-          winnerReplay.project,
-          await provisionReplayAccess(winnerReplay.project.projectId, scope.userId),
-        ),
-      },
-    };
+    // A missing race winner must not continue creation, unlike a preflight miss.
+    return { result: (await replayAnswer(winner, scope.userId)) ?? inFlightAnswer() };
   }
   return { row };
 }

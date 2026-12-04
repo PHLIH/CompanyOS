@@ -295,6 +295,15 @@ describe('resolveFeatureFlag — explicit override wins', () => {
     expect(buildFeatureFlagCatalog(metadata).map((flag) => flag.key)).not.toContain('marketplace');
   });
 
+  test('calendar withdrawn: the calendar was removed and a stored override is inert', () => {
+    // Dev workspaces stored `calendar: true` before 2026-12-04. It must not
+    // resurface as a key, a catalog row, or a gate.
+    expect(isFeatureFlagKey('calendar')).toBe(false);
+    const metadata = { experimental: { calendar: true } };
+    expect(Object.keys(resolveFeatureFlags(metadata))).not.toContain('calendar');
+    expect(buildFeatureFlagCatalog(metadata).map((flag) => flag.key)).not.toContain('calendar');
+  });
+
   test('teams graduated: every project can connect Teams and a stored override is inert', () => {
     // Projects that turned Teams on or off while it was a flag keep the value
     // in metadata. It must not resurface as a key, a catalog row, or a gate.

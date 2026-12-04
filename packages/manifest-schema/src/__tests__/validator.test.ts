@@ -265,7 +265,7 @@ connectors:
     const { valid, warningPaths } = summarize(`
 connectors:
   - slug: gmail
-    provider: pipedream
+    provider: composio
     app: gmail
     headers:
       Accept: application/json

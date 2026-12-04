@@ -220,7 +220,7 @@ export async function credentialExists(
  * (`credentialExists`) would call a link nobody has acted on connected.
  *
  * An account is recorded in one of two places, and both are read:
- * - a `connection_credentials` row (Pipedream, API keys, OAuth2), stamped
+ * - a `connection_credentials` row (API keys, OAuth2), stamped
  *   `updated_at` on every write;
  * - for Composio, the connection row itself: `metadata.connected_account_id`
  *   (or `is_no_auth`), stamped `updated_at` by connect and finalize. A row

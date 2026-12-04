@@ -35,7 +35,6 @@ export function connectorConfig(
   };
   const base: Record<string, unknown> = (() => {
     switch (spec.provider) {
-      case 'pipedream':
       case 'composio':
         return { app: spec.app, account: spec.account };
       case 'mcp':

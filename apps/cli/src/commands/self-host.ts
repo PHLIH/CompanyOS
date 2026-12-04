@@ -246,11 +246,6 @@ interface SelfHostEnv {
   CONNECTOR_AUTH_PROVIDER: string;
   KORTIX_SELF_HOST_CONNECTIONS_REVIEWED: string;
   COMPOSIO_API_KEY: string;
-  PIPEDREAM_CLIENT_ID: string;
-  PIPEDREAM_CLIENT_SECRET: string;
-  PIPEDREAM_PROJECT_ID: string;
-  PIPEDREAM_ENVIRONMENT: string;
-  PIPEDREAM_WEBHOOK_SECRET: string;
   [key: string]: string;
 }
 
@@ -2588,8 +2583,7 @@ async function promptUpdatePolicyCompact(env: SelfHostEnv, flags: GlobalFlags): 
  * the API reads at boot, no in-app settings surface exists for it) and
  * Composio's operator-level API key (also env-only — the
  * database only ever holds each user's own per-connector bindings, never the
- * platform's Composio credential). Pipedream remains available through `env set`
- * only as a rollback path. Everything else that used to live here —
+ * platform's Composio credential). Everything else that used to live here —
  * GitHub/managed-git, the LLM key — is configured in the web dashboard after
  * `start` instead (GitHub at Settings → Git, the LLM key as BYOK via the
  * model picker). "The full flow needs to be perfect, all the other bullshit
@@ -2690,7 +2684,6 @@ async function configureConnections(env: SelfHostEnv, flags: GlobalFlags): Promi
   // KORTIX_PUBLIC_CONNECTORS_ENABLED is re-derived from whatever ends up set
   // here on every write (see normalizeFullSupabaseEnv), so skipping
   // leaves connectors hidden in the frontend rather than half-configured.
-  // Legacy Pipedream keys remain available through `env set` for rollback.
   if (shouldPrompt(flags)) {
     const composioMode = await selectFrom(
       'Composio connectors (optional, powers the app catalog): configure/skip',
@@ -2721,12 +2714,8 @@ async function promptSecret(label: string, current: string): Promise<string> {
   return answer || current;
 }
 
-function pipedreamConfigured(env: SelfHostEnv): boolean {
-  return !!(env.PIPEDREAM_CLIENT_ID && env.PIPEDREAM_CLIENT_SECRET && env.PIPEDREAM_PROJECT_ID);
-}
-
 function connectorAuthConfigured(env: SelfHostEnv): boolean {
-  return !!env.COMPOSIO_API_KEY || pipedreamConfigured(env);
+  return !!env.COMPOSIO_API_KEY;
 }
 
 /**
@@ -3257,11 +3246,6 @@ function defaultEnv(flags: GlobalFlags): SelfHostEnv {
     CONNECTOR_AUTH_PROVIDER: 'composio',
     KORTIX_SELF_HOST_CONNECTIONS_REVIEWED: 'false',
     COMPOSIO_API_KEY: '',
-    PIPEDREAM_CLIENT_ID: '',
-    PIPEDREAM_CLIENT_SECRET: '',
-    PIPEDREAM_PROJECT_ID: '',
-    PIPEDREAM_ENVIRONMENT: 'production',
-    PIPEDREAM_WEBHOOK_SECRET: '',
   };
 }
 
@@ -3343,8 +3327,7 @@ function normalizeFullSupabaseEnv(instance: string, env: SelfHostEnv): void {
   env.POSTGRES_DB = 'postgres';
   env.SUPABASE_POSTGRES_INTERNAL_PORT = '5432';
 
-  // Frontend connector UI mirrors configured Composio auth. Complete legacy
-  // Pipedream credentials remain accepted for rollback. Recompute on every
+  // Frontend connector UI mirrors configured Composio auth. Recompute on every
   // write so `env set` changes stay synchronized.
   env.KORTIX_PUBLIC_CONNECTORS_ENABLED = connectorAuthConfigured(env) ? 'true' : 'false';
 

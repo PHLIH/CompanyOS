@@ -43,6 +43,7 @@ import { EmptyArt } from '../../primitives/empty-art';
 import { EmptyState } from '../../primitives/empty-state';
 import { ErrorState } from '../../primitives/error-state';
 import Hint from '../../primitives/hint';
+import { useOptionalSidebar } from '../../primitives/sidebar';
 import { Skeleton } from '../../primitives/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../primitives/tabs';
 import { errorToast, successToast } from '../../primitives/toast';
@@ -168,6 +169,7 @@ function CenteredState({ children }: { children: ReactNode }) {
 
 function SpaceView({ projectId, space, renderFolder, renderFile }: { projectId: string; space: ProjectSessionGroup } & SpaceDriveRenderers) {
   const t = useTranslations('sessionSpaces');
+  const sidebar = useOptionalSidebar();
   const canManage = space.can_manage === true;
   const state = useSessionSpaceTabs(projectId, space);
   const ownFolder = sessionGroupDriveFolder(space.group_id);
@@ -210,8 +212,13 @@ function SpaceView({ projectId, space, renderFolder, renderFile }: { projectId: 
     // not `hidden`, so no focus() can scroll it either. Only the tab content scrolls.
     <div className="bg-background flex h-svh max-h-svh min-h-0 flex-1 flex-col overflow-clip">
       <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0 overflow-clip">
-        {/* One row: the tabs, and Share on their line. The space's icon and name head the Home tab, over the composer. */}
-        <header className="border-border bg-background sticky top-0 z-20 flex h-12 shrink-0 items-stretch gap-2 border-b px-3">
+        {/* One row: the tabs, and Share on their line. The space's icon and name head the Home tab, over the
+            composer. It is the top of the window: `kx-titlebar-row` makes it the desktop title-bar band (drag,
+            clickable tabs, clear of the window controls while the sidebar is closed). */}
+        <header
+          className="kx-titlebar-row border-border bg-background sticky top-0 z-20 flex h-12 shrink-0 items-stretch gap-2 border-b px-3"
+          data-sidebar-collapsed={sidebar?.state === 'collapsed' || undefined}
+        >
           <div className="flex shrink-0 items-center">
             <SidebarToggle />
           </div>

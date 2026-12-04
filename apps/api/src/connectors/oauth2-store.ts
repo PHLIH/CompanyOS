@@ -122,8 +122,8 @@ async function rematerializeAfterOAuthCompletion(connectionId: string): Promise<
       .where(eq(connectorConnections.connectionId, connectionId))
       .limit(1);
     if (!row) return;
-    // A sign-in on a Pipedream or Composio connector is a move to Kortix: switch it now.
-    if (row.providerType === 'pipedream' || row.providerType === 'composio') {
+    // A sign-in on a Composio connector is a move to Kortix: switch it now.
+    if (row.providerType === 'composio') {
       const { finishMarkedMove } = await import('./connector-move');
       await finishMarkedMove(connectionId);
       return;
@@ -230,7 +230,7 @@ export function redactOAuth2Application(application: OAuth2ApplicationInput) {
 /**
  * The URL a connector exposes as its protected resource: the MCP server URL,
  * an HTTP connector's base URL, a GraphQL endpoint. Null for providers with no
- * single URL (pipedream, channel, computer, openapi without a server).
+ * single URL (composio, channel, computer, openapi without a server).
  */
 export function connectorProtectedResource(
   providerType: string,
@@ -300,10 +300,10 @@ export async function discoverConnectionOAuth2Resource(
   );
 }
 
-/** A connection that moves its Pipedream or Composio connector to Kortix signs
+/** A connection that moves its Composio connector to Kortix signs
  *  in to the catalogue app's MCP server (connectors/connector-move.ts). */
 async function connectionMoveTargetUrl(row: { providerType: string; connectionId: string }): Promise<string | null> {
-  if (row.providerType !== 'pipedream' && row.providerType !== 'composio') return null;
+  if (row.providerType !== 'composio') return null;
   const { moveTargetUrlForConnection } = await import('./connector-move');
   return moveTargetUrlForConnection(row.connectionId);
 }

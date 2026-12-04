@@ -1,7 +1,7 @@
 /**
  * EU data boundary (spec §4 "EU data boundary", EUDB-*): one switch per
  * account keeps its data in the EU. While it is on, sandboxes and Files stay
- * in the EU, and Composio and Pipedream connectors answer 403
+ * in the EU, and Composio connectors answer 403
  * `data_boundary`. Models, chat channels, web search, dictation and push
  * notifications keep working through the United States; the status names
  * each of them with state `depends`. A new workspace can start with the

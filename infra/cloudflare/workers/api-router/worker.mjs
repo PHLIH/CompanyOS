@@ -130,8 +130,7 @@ function isWebhookIngressRequest(request, url) {
   return (
     url.pathname.startsWith('/v1/webhooks/') ||
     url.pathname.startsWith('/v1/billing/webhook/') ||
-    url.pathname.startsWith('/v1/billing/webhooks/') ||
-    url.pathname === '/v1/connectors/webhook/pipedream'
+    url.pathname.startsWith('/v1/billing/webhooks/')
   );
 }
 

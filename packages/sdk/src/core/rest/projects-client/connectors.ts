@@ -1,4 +1,4 @@
-// Connectors — connector CRUD, credentials, Pipedream. Connectors are
+// Connectors — connector CRUD, credentials, hosted sign-in. Connectors are
 // project-wide visible; the only access gate is the agent's `connectors`
 // grant (kortix.yaml [[agents]].connectors), not anything configured here.
 
@@ -27,7 +27,7 @@ export interface ConnectorAction {
   /**
    * JSON Schema of the call's `output`. Present only when the catalog was read
    * with `includeOutputSchemas`; `null` when the connector publishes none
-   * (managed Composio and Pipedream connectors).
+   * (managed Composio connectors).
    */
   outputSchema?: Record<string, unknown> | null;
 }
@@ -477,7 +477,6 @@ export interface AdminConnector {
   name: string;
   provider:
     | 'composio'
-    | 'pipedream'
     | 'mcp'
     | 'openapi'
     | 'postman'
@@ -1181,7 +1180,7 @@ export async function shareConnection(
 }
 
 /** Managed connector providers that can issue a hosted Connect Link. */
-export type ConnectorConnectProvider = 'composio' | 'pipedream';
+export type ConnectorConnectProvider = 'composio';
 
 /**
  * Hosted authorization result returned by connector and connection connect routes.
@@ -1228,7 +1227,12 @@ export interface ConnectorConnectStatus {
   providers?: ConnectorConnectProvider[];
 }
 
-export async function pipedreamConnectConnection(
+/**
+ * Start the hosted sign-in for one account (connection) of a managed or MCP
+ * connector. The answer carries the page to open, or `connected: true` when
+ * the account needs no sign-in.
+ */
+export async function connectionConnect(
   projectId: string,
   connectionId: string,
   input: ConnectionConnectInput = {},
@@ -1241,7 +1245,8 @@ export async function pipedreamConnectConnection(
   );
 }
 
-export async function pipedreamFinalizeConnection(
+/** Poll the hosted sign-in that {@link connectionConnect} started on one account. */
+export async function connectionFinalize(
   projectId: string,
   connectionId: string,
 ) {
@@ -1662,9 +1667,8 @@ export interface ConnectorConnectOptions {
 /**
  * Start a hosted authorization for a project connector.
  *
- * Provider-neutral: the API picks Composio or Pipedream. `pipedreamConnect` is
- * the original name for this exact route and stays exported — renaming it would
- * be a breaking change for published consumers.
+ * The API picks the provider that backs the connector (Composio, or the
+ * MCP server's own sign-in).
  */
 export async function connectorConnect(
   projectId: string,
@@ -1684,9 +1688,6 @@ export async function connectorConnect(
     ),
   );
 }
-
-/** @deprecated Prefer {@link connectorConnect} — the route was never Pipedream-only. */
-export const pipedreamConnect = connectorConnect;
 
 /** A connector this session's agent asked a human to authorize. */
 export interface SessionConnectRequest {
@@ -1804,12 +1805,12 @@ export async function checkMcpServerSignIn(projectId: string, url: string) {
   );
 }
 
-/** A Pipedream or Composio connector, and the Kortix app it moves to. */
+/** A Composio connector, and the Kortix app it moves to. */
 export interface ConnectorMove {
   slug: string;
   name: string;
   /** The retired provider the connector runs on. */
-  provider: 'pipedream' | 'composio';
+  provider: 'composio';
   /** The connector's app on that provider. */
   app: string | null;
   /** The Kortix app it moves to. `null`: no Kortix connection for this app on this deployment yet. */
@@ -1830,13 +1831,13 @@ export interface ConnectorMoveResult {
   to?: { slug: string; name: string; url: string };
 }
 
-/** The project's Pipedream and Composio connectors and the Kortix app each moves to. */
+/** The project's Composio connectors and the Kortix app each moves to. */
 export async function listConnectorMoves(projectId: string): Promise<ConnectorMove[]> {
   return unwrap(await backendApi.get<{ moves: ConnectorMove[] }>(`/workspaces/${projectId}/connector-moves`)).moves;
 }
 
 /**
- * Move a Pipedream or Composio connector to its Kortix app. The connector keeps its slug.
+ * Move a Composio connector to its Kortix app. The connector keeps its slug.
  * The first call marks an account and answers `sign_in`; after the sign-in the
  * connector switches by itself, and a second call finishes a switch that failed.
  */
@@ -1858,140 +1859,6 @@ export async function deleteConnector(projectId: string, slug: string) {
     await backendApi.delete<{ ok: boolean }>(
       `/connectors/workspaces/${projectId}/connectors/${encodeURIComponent(slug)}`,
     ),
-  );
-}
-
-export interface PipedreamApp {
-  slug: string;
-  name: string;
-  description: string | null;
-  imgSrc: string | null;
-  /**
-   * Pipedream's own auth type — `'oauth'`, `'keys'`, `'none'`, or absent.
-   *
-   * Widened from the `'oauth'` literal. The narrow type described a filter the
-   * API used to apply, not the catalogue: only 659 of Pipedream's 3,238 apps
-   * are OAuth, and requiring it hid every key-based app (SAP, Oracle, Notion
-   * API Key, …) from search. Both kinds connect through the same hosted
-   * Connect Link, so this field is descriptive — nothing branches on it.
-   */
-  authType: string | null;
-  categories: string[];
-  /** Whether the app publishes actions. Apps without them are excluded from
-   *  the catalogue: a connector with no actions exposes no agent tools. */
-  hasActions: boolean;
-  hasTriggers: boolean;
-  /** Pipedream's promotion weight. The catalogue's resting sort key. */
-  featuredWeight: number;
-  /** The same app's API/MCP catalogue id (`ConnectToolkit.directId`). */
-  directId?: string | null;
-  /** The app's hosted MCP server (`ConnectToolkit.directMcpUrl`). */
-  directMcpUrl?: string | null;
-}
-
-/** A category facet: the key to filter by, and its true size in the catalogue. */
-export interface PipedreamCategory {
-  key: string;
-  label: string;
-  count: number;
-}
-
-export interface PipedreamCatalogQuery {
-  q?: string;
-  /**
-   * A `key` from the same response's `categories`.
-   *
-   * Served from the Kortix API's snapshot of the whole catalogue. Pipedream's
-   * own `/apps` endpoint accepts a category parameter and ignores it, so this
-   * filter does not exist upstream and cannot be reproduced client-side from
-   * loaded pages.
-   */
-  category?: string;
-  cursor?: string;
-  limit?: number;
-}
-
-export interface PipedreamCatalogPage {
-  apps: PipedreamApp[];
-  /** Every category with its true count. Empty while `indexReady` is false. */
-  categories: PipedreamCategory[];
-  /** The catalogue's size for this query and category, across every page. */
-  total?: number;
-  nextCursor?: string;
-  hasMore: boolean;
-  /** Whether the answer came from the complete catalogue index. `false` means
-   *  the index is still building, `categories` is empty, and `category` was
-   *  ignored for this page. Absent on API builds that predate the index. */
-  indexReady?: boolean;
-  /**
-   * Apps matching the query that publish no actions, and so are not offered.
-   *
-   * Lets an empty result say why instead of implying the app does not exist:
-   * `q=SAP` matches two real SAP records that expose zero actions. Absent on
-   * API builds that predate the index.
-   */
-  excludedNoActions?: number;
-}
-
-/**
- * A page of the Pipedream catalogue.
- *
- * Accepts either the positional `(q, cursor)` form or an options object. The
- * positional form is the published signature and keeps working unchanged;
- * `category` and `limit` are reachable only through the options object.
- */
-export async function listPipedreamApps(
-  projectId: string,
-  qOrQuery?: string | PipedreamCatalogQuery,
-  cursor?: string,
-) {
-  const query: PipedreamCatalogQuery =
-    typeof qOrQuery === 'string' || qOrQuery === undefined
-      ? { ...(qOrQuery ? { q: qOrQuery } : {}), ...(cursor ? { cursor } : {}) }
-      : qOrQuery;
-  const params = new URLSearchParams();
-  if (query.q) params.set('q', query.q);
-  if (query.category) params.set('category', query.category);
-  if (query.cursor) params.set('cursor', query.cursor);
-  if (query.limit) params.set('limit', String(query.limit));
-  const qs = params.toString();
-  return unwrap(
-    await backendApi.get<PipedreamCatalogPage>(
-      `/connectors/workspaces/${projectId}/pipedream/apps${qs ? `?${qs}` : ''}`,
-    ),
-  );
-}
-
-export interface PipedreamSection {
-  key: string;
-  label: string;
-  /** The category's TRUE size — not `apps.length`. A heading states this. */
-  total: number;
-  apps: PipedreamApp[];
-}
-
-/**
- * The catalogue browse page: a fixed top slice of each of the largest
- * categories, in one request.
- *
- * One request rather than one per category, and a fixed slice rather than a
- * client-side bucketing of loaded pages — which is what made browse sections
- * grow and reflow underneath the reader as pagination continued.
- */
-export async function listPipedreamSections(
-  projectId: string,
-  opts?: { perCategory?: number; maxCategories?: number },
-) {
-  const params = new URLSearchParams();
-  if (opts?.perCategory) params.set('perCategory', String(opts.perCategory));
-  if (opts?.maxCategories) params.set('maxCategories', String(opts.maxCategories));
-  const qs = params.toString();
-  return unwrap(
-    await backendApi.get<{
-      sections: PipedreamSection[];
-      categories: PipedreamCategory[];
-      indexReady?: boolean;
-    }>(`/connectors/workspaces/${projectId}/pipedream/sections${qs ? `?${qs}` : ''}`),
   );
 }
 
@@ -2033,7 +1900,7 @@ interface ConnectToolkitsWirePage {
   totalPages?: number;
 }
 
-/** List hosted Composio toolkits. Legacy Pipedream catalog methods stay separate. */
+/** List hosted Composio toolkits. */
 export async function listConnectToolkits(
   projectId: string,
   query: ConnectToolkitsQuery = {},
@@ -2091,7 +1958,7 @@ export interface ConnectSectionsPage {
  * The hosted toolkit catalog's browse page: a fixed top slice of each of the
  * largest categories, each with the category's true total, in one request.
  *
- * The Composio counterpart of `listPipedreamSections`. Sections are grouped
+ * Sections are grouped
  * server-side from the complete catalog, so a heading's count never describes
  * only the toolkits a single loaded page happened to contain.
  */
@@ -2397,9 +2264,9 @@ export const listDiscoverIntegrations = listDiscoverConnectors;
 export const getDiscoverIntegration = getDiscoverConnector;
 
 /**
- * Deployment-wide flag: is the easy-connect (Pipedream) provider configured?
+ * Deployment-wide flag: is a hosted sign-in provider (Composio) configured?
  * Lets the UI hide/disable the Easy Connect surface instead of surfacing it and
- * failing with a 501 once opened (e.g. self-host without Pipedream credentials).
+ * failing with a 501 once opened (e.g. self-host without Composio credentials).
  */
 export async function getConnectStatus() {
   return unwrap(
@@ -2490,5 +2357,3 @@ export async function connectorFinalize(
   );
 }
 
-/** @deprecated Prefer {@link connectorFinalize} — the route was never Pipedream-only. */
-export const pipedreamFinalize = connectorFinalize;

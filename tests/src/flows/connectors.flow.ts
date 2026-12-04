@@ -326,48 +326,6 @@ flow(
 );
 
 flow(
-  'CONN-9',
-  {
-    domain: 'connectors',
-    routes: [
-      'GET /v1/connectors/projects/:projectId/pipedream/apps',
-      'GET /v1/connectors/projects/:projectId/pipedream/sections',
-    ],
-  },
-  async (ctx) => {
-    const p = await ctx.fixtures.project();
-    await ctx.step('pipedream catalog → 200 or 501', async () => {
-      const r = await ctx.client
-        .as(ctx.P.OWNER)
-        .get('/v1/connectors/projects/:projectId/pipedream/apps', {
-          params: { projectId: p.id },
-        });
-      r.status([200, 501]);
-    });
-    await ctx.step('pipedream category sections are bounded and stable → 200 or 501', async () => {
-      const r = await ctx.client
-        .as(ctx.P.OWNER)
-        .get('/v1/connectors/projects/:projectId/pipedream/sections', {
-          params: { projectId: p.id },
-          query: { perCategory: '4', maxCategories: '6' },
-        });
-      r.status([200, 501]);
-      if (r.statusCode === 200) {
-        r.body().exists('$.sections').exists('$.categories').exists('$.indexReady');
-      }
-    });
-    await ctx.step('NONMEMBER cannot read pipedream category sections → 403', async () => {
-      const r = await ctx.client
-        .as(ctx.P.NONMEMBER)
-        .get('/v1/connectors/projects/:projectId/pipedream/sections', {
-          params: { projectId: p.id },
-        });
-      r.status(403);
-    });
-  },
-);
-
-flow(
   'CONN-15',
   {
     domain: 'connectors',
@@ -724,7 +682,7 @@ flow(
   },
 );
 
-// Kortix retires Pipedream: a Pipedream connector moves in place to the
+// Kortix retires Composio: a Composio connector moves in place to the
 // Kortix app for the same service. The sign-in itself needs the vendor's OAuth
 // server, so this flow covers the listing, the start (the marked account) and
 // the refusals; the switch after a sign-in was proven on a local
@@ -745,31 +703,35 @@ flow(
   async (ctx) => {
     const owner = ctx.client.as(ctx.P.OWNER);
     const on = await ctx.fixtures.project({ managedGit: true });
-    type Move = { slug: string; app: string | null; to: { slug: string } | null; connection_id: string | null; signed_in: boolean; accounts: number };
+    type Move = { slug: string; provider: string; app: string | null; to: { slug: string } | null; connection_id: string | null; signed_in: boolean; accounts: number };
     const moves = async () =>
       (await owner.get('/v1/projects/:projectId/connector-moves', { params: { projectId: on.id } })).status(200).json<{ moves: Move[] }>().moves;
     let forgedConnectionId = '';
     const create = async (body: Record<string, unknown>) =>
       (await owner.post('/v1/connectors/projects/:projectId/connectors', { ...body, create_only: true }, { params: { projectId: on.id }, timeoutMs: 60_000 })).status([200, 409]);
 
-    await ctx.step('setup: a Pipedream Linear connector, a Pipedream app with no Kortix app, and an MCP server', async () => {
-      await create({ slug: 'issues', name: 'Issues', provider: 'pipedream', app: 'linear_app', allow_legacy_pipedream: true });
-      await create({ slug: 'crm', name: 'CRM', provider: 'pipedream', app: 'pipedrive', allow_legacy_pipedream: true });
-      await create({ slug: 'design', name: 'Design', provider: 'pipedream', app: 'figma', allow_legacy_pipedream: true });
+    await ctx.step('setup: a Composio Linear connector, Composio apps with no Kortix app, Composio Slack, and an MCP server', async () => {
+      await create({ slug: 'issues', name: 'Issues', provider: 'composio', app: 'linear' });
+      await create({ slug: 'crm', name: 'CRM', provider: 'composio', app: 'pipedrive' });
+      await create({ slug: 'design', name: 'Design', provider: 'composio', app: 'figma' });
+      await create({ slug: 'chat-legacy', name: 'Chat', provider: 'composio', app: 'slack' });
       await create({ slug: 'desk', provider: 'mcp', url: 'https://ke2e.kortix.test/mcp', auth: { type: 'none' } });
     });
 
-    await ctx.step('the listing names each Pipedream connector and the Kortix app it moves to; an MCP server is not listed', async () => {
+    await ctx.step('the listing names each Composio connector, its provider and the Kortix app it moves to; Slack and an MCP server do not move', async () => {
       const list = await moves();
       const issues = list.find((m) => m.slug === 'issues');
-      const crm = list.find((m) => m.slug === 'crm');
-      if (issues?.app !== 'linear_app' || issues.to?.slug !== 'linear' || issues.connection_id !== null || issues.signed_in) {
+      if (issues?.provider !== 'composio' || issues.app !== 'linear' || issues.to?.slug !== 'linear' || issues.connection_id !== null || issues.signed_in) {
         throw new Error(`issues entry is wrong: ${JSON.stringify(issues)}`);
       }
-      if (crm?.to !== null) throw new Error(`a Pipedream app with no Kortix app must list to: null: ${JSON.stringify(crm)}`);
+      const crm = list.find((m) => m.slug === 'crm');
+      if (crm?.to !== null) throw new Error(`a Composio app with no Kortix app must list to: null: ${JSON.stringify(crm)}`);
       // Figma's MCP server registers only clients Figma approved: no move target.
       const design = list.find((m) => m.slug === 'design');
       if (design?.to !== null) throw new Error(`a Figma connector must list to: null: ${JSON.stringify(design)}`);
+      // The Slack channel replaces a Slack app.
+      const chat = list.find((m) => m.slug === 'chat-legacy');
+      if (chat && chat.to !== null) throw new Error(`Slack must not move: ${JSON.stringify(chat)}`);
       if (list.some((m) => m.slug === 'desk')) throw new Error('an mcp connector is not a move');
     });
 
@@ -794,31 +756,17 @@ flow(
       }
     });
 
-    await ctx.step('a connector with Pipedream tool rules does not move; a * rule does not block it', async () => {
-      await create({ slug: 'board', name: 'Board', provider: 'pipedream', app: 'clickup', allow_legacy_pipedream: true });
+    await ctx.step('a connector with Composio tool rules does not move; a * rule does not block it', async () => {
+      await create({ slug: 'board', name: 'Board', provider: 'composio', app: 'clickup' });
       const policies = (list: Array<{ match: string; action: string }>) =>
         owner.put('/v1/connectors/projects/:projectId/connectors/:slug/policies', { policies: list }, { params: { projectId: on.id, slug: 'board' }, timeoutMs: 60_000 });
-      (await policies([{ match: 'clickup-create-task', action: 'block' }])).status(200);
+      (await policies([{ match: 'CLICKUP_CREATE_TASK', action: 'block' }])).status(200);
       const refused = await owner.post('/v1/projects/:projectId/connectors/:slug/move', {}, { params: { projectId: on.id, slug: 'board' } });
       refused.status(409);
-      if (!refused.text().includes('clickup-create-task')) throw new Error(`the refusal does not name the rule: ${refused.text()}`);
+      if (!refused.text().includes('CLICKUP_CREATE_TASK')) throw new Error(`the refusal does not name the rule: ${refused.text()}`);
       (await policies([{ match: '*', action: 'require_approval' }])).status(200);
       (await owner.post('/v1/projects/:projectId/connectors/:slug/move', {}, { params: { projectId: on.id, slug: 'board' } }))
-        .status(200).body().has('$.status', 'sign_in').has('$.to.slug', 'clickup');
-    });
-
-    await ctx.step('a Composio connector lists with its provider and moves too; Composio Slack does not move', async () => {
-      await create({ slug: 'tasks', name: 'Tasks', provider: 'composio', app: 'clickup' });
-      await create({ slug: 'chat-legacy', name: 'Chat', provider: 'composio', app: 'slack' });
-      const list = await moves();
-      const tasks = list.find((m) => m.slug === 'tasks') as (Move & { provider?: string }) | undefined;
-      if (tasks?.provider !== 'composio' || tasks.to?.slug !== 'clickup') throw new Error(`tasks entry is wrong: ${JSON.stringify(tasks)}`);
-      const chat = list.find((m) => m.slug === 'chat-legacy');
-      if (chat && chat.to !== null) throw new Error(`Slack must not move: ${JSON.stringify(chat)}`);
-      (await owner.post('/v1/projects/:projectId/connectors/:slug/move', {}, { params: { projectId: on.id, slug: 'tasks' } }))
-        .status(200).body().has('$.status', 'sign_in').has('$.to.url', 'https://mcp.clickup.com/mcp');
-      (await owner.get('/v1/connectors/projects/:projectId/connectors/:slug/config', { params: { projectId: on.id, slug: 'tasks' } }))
-        .status(200).body().has('$.provider', 'composio');
+        .status(200).body().has('$.status', 'sign_in').has('$.to.slug', 'clickup').has('$.to.url', 'https://mcp.clickup.com/mcp');
     });
 
     await ctx.step('a move starts: it marks an account and names the catalogue MCP server to sign in to', async () => {
@@ -827,20 +775,20 @@ flow(
       const connectionId = r.json<{ connection_id: string }>().connection_id;
       const issues = (await moves()).find((m) => m.slug === 'issues');
       if (issues?.connection_id !== connectionId || issues.signed_in) throw new Error(`the started move is not listed: ${JSON.stringify(issues)}`);
-      // Pipedream still serves the connector until the sign-in completes.
+      // Composio still serves the connector until the sign-in completes.
       (await owner.get('/v1/connectors/projects/:projectId/connectors/:slug/config', { params: { projectId: on.id, slug: 'issues' } }))
-        .status(200).body().has('$.provider', 'pipedream');
+        .status(200).body().has('$.provider', 'composio');
     });
 
-    await ctx.step('refusals: no Kortix app → 409, not a Pipedream connector → 409, another connector\'s account → 400, an unknown account or connector → 404', async () => {
+    await ctx.step('refusals: no Kortix app → 409, not a Composio connector → 409, another connector\'s account → 400, an unknown account or connector → 404', async () => {
       const move = (slug: string, body: Record<string, unknown> = {}) =>
         owner.post('/v1/projects/:projectId/connectors/:slug/move', body, { params: { projectId: on.id, slug } });
       const noApp = await move('crm');
       noApp.status(409);
-      if (!noApp.text().includes('keeps working through Pipedream')) throw new Error(`unexpected refusal: ${noApp.text()}`);
-      const notPipedream = await move('desk');
-      notPipedream.status(409);
-      if (!notPipedream.text().includes('Only a Pipedream or Composio connector moves')) throw new Error(`unexpected refusal: ${notPipedream.text()}`);
+      if (!noApp.text().includes('keeps working through Composio')) throw new Error(`unexpected refusal: ${noApp.text()}`);
+      const notComposio = await move('desk');
+      notComposio.status(409);
+      if (!notComposio.text().includes('Only a Composio connector moves')) throw new Error(`unexpected refusal: ${notComposio.text()}`);
       (await move('board', { connection_id: forgedConnectionId })).status(400);
       (await move('issues', { connection_id: '00000000-0000-4000-8000-000000000000' })).status(404);
       (await move('no-such-connector')).status(404);
@@ -849,6 +797,120 @@ flow(
     await ctx.step('a non-member gets 403', async () => {
       (await ctx.client.as(ctx.P.NONMEMBER).get('/v1/projects/:projectId/connector-moves', { params: { projectId: on.id } })).status(403);
     });
+  },
+);
+
+// CONN-45 — Kortix removed Pipedream (2026-12-04). A `pipedream` connector row
+// left in the database reads as absent everywhere a person or an agent looks,
+// and the next sync deletes it. The row is seeded straight into Postgres: no
+// route can create one any more.
+flow(
+  'CONN-45',
+  {
+    domain: 'connectors',
+    requires: ['database'],
+    timeoutMs: 180_000,
+    routes: [
+      'PUT /v1/projects/:projectId/agents/:agentName/config',
+      'GET /v1/connectors/projects/:projectId/connectors',
+      'GET /v1/connectors/projects/:projectId/connectors/:slug/config',
+      'GET /v1/projects/:projectId/connections',
+      'POST /v1/projects/:projectId/connections/me',
+      'PUT /v1/projects/:projectId/sessions/:sessionId/scope',
+      'POST /v1/connectors/projects/:projectId/connectors/sync',
+    ],
+  },
+  async (ctx) => {
+    const team = await ctx.fixtures.team();
+    const p = await team.project({ managedGit: true });
+    const owner = ctx.client.as(ctx.P.OWNER);
+    const { Client: PgClient } = await import('pg');
+    const databaseUrl = ctx.env.databaseUrl as string;
+    const local = databaseUrl.includes('localhost') || databaseUrl.includes('127.0.0.1');
+    const db = new PgClient({ connectionString: databaseUrl, ssl: local ? false : { rejectUnauthorized: false } });
+    const slug = 'old-mail';
+    let connectionId = '';
+    const leftover = async () =>
+      Number(
+        (
+          await db.query<{ n: string }>(
+            `SELECT count(*) AS n FROM kortix.connectors WHERE project_id = $1 AND provider_type::text = 'pipedream'`,
+            [p.id],
+          )
+        ).rows[0]?.n ?? 0,
+      );
+    try {
+      await db.connect();
+      await ctx.step('setup: the default agent may use every connector; a leftover pipedream connector with a shared account, seeded in Postgres', async () => {
+        // A Git commit and a sync: it runs before the seed, or the sync would delete the row.
+        (await owner.put(
+          '/v1/projects/:projectId/agents/:agentName/config',
+          { connectors: 'all' },
+          { params: { projectId: p.id, agentName: 'kortix' }, timeoutMs: 60_000 },
+        )).status(200);
+        const inserted = await db.query<{ connector_id: string }>(
+          `INSERT INTO kortix.connectors (account_id, project_id, slug, name, provider_type, config)
+           VALUES ($1, $2, $3, 'Old mail', 'pipedream', '{"app":"gmail"}'::jsonb) RETURNING connector_id`,
+          [team.id, p.id, slug],
+        );
+        const account = await db.query<{ connection_id: string }>(
+          `INSERT INTO kortix.connector_connections (account_id, project_id, connector_id, owner_type, label)
+           VALUES ($1, $2, $3, 'project', 'Old account') RETURNING connection_id`,
+          [team.id, p.id, inserted.rows[0]!.connector_id],
+        );
+        connectionId = account.rows[0]!.connection_id;
+        if ((await leftover()) !== 1) throw new Error('the seeded pipedream row is missing');
+      });
+
+      await ctx.step('the connector list, its config and the accounts list do not show it', async () => {
+        const list = (await owner.get('/v1/connectors/projects/:projectId/connectors', { params: { projectId: p.id } }))
+          .status(200)
+          .json<{ connectors: Array<{ slug: string; provider: string }> }>().connectors;
+        if (list.some((c) => c.slug === slug || c.provider === 'pipedream')) throw new Error(`the list shows the retired connector: ${JSON.stringify(list)}`);
+        (await owner.get('/v1/connectors/projects/:projectId/connectors/:slug/config', { params: { projectId: p.id, slug } })).status(404);
+        const accounts = (await owner.get('/v1/projects/:projectId/connections', { params: { projectId: p.id } }))
+          .status(200)
+          .json<{ connections: Array<{ label?: string; connector_alias?: string }> }>().connections;
+        if (accounts.some((a) => a.label === 'Old account' || a.connector_alias === slug)) {
+          throw new Error(`the accounts list shows the retired connector's account: ${JSON.stringify(accounts)}`);
+        }
+      });
+
+      await ctx.step('adding an account to it → 404', async () => {
+        (await owner.post('/v1/projects/:projectId/connections/me', { connector_alias: slug, label: 'Mine' }, { params: { projectId: p.id } }))
+          .status(404);
+      });
+
+      await ctx.step('binding a session to its account → 403 CONNECTOR_CONNECTION_INACTIVE', async () => {
+        const { randomUUID } = await import('node:crypto');
+        const sessionId = randomUUID();
+        await db.query(
+          `INSERT INTO kortix.project_sessions
+             (session_id, account_id, project_id, branch_name, agent_name, status, created_by, visibility)
+           VALUES ($1, $2, $3, 'main', 'kortix', 'running', $4, 'project')`,
+          [sessionId, team.id, p.id, ctx.P.OWNER.userId],
+        );
+        (await owner.put(
+          '/v1/projects/:projectId/sessions/:sessionId/scope',
+          { connector_bindings: { [slug]: { connection_id: connectionId } } },
+          { params: { projectId: p.id, sessionId } },
+        ))
+          .status(403)
+          .body()
+          .has('$.code', 'CONNECTOR_CONNECTION_INACTIVE');
+      });
+
+      await ctx.step('the next sync deletes the row and reports no error', async () => {
+        (await owner.post('/v1/connectors/projects/:projectId/connectors/sync', {}, { params: { projectId: p.id }, timeoutMs: 120_000 }))
+          .status(200)
+          .body()
+          .has('$.errors', []);
+        const left = await leftover();
+        if (left !== 0) throw new Error(`sync left ${left} pipedream row(s)`);
+      });
+    } finally {
+      await db.end().catch(() => {});
+    }
   },
 );
 
@@ -1479,7 +1541,7 @@ flow(
     );
 
     await ctx.step(
-      'project REST rejects an accidental Pipedream declaration and persists nothing',
+      'project REST refuses the removed `pipedream` provider and persists nothing',
       async () => {
         const rejected = await ctx.client.as(ctx.P.OWNER).post(
           '/v1/connectors/projects/:projectId/connectors',
@@ -1493,8 +1555,8 @@ flow(
         );
         rejected.status(400).body().exists('$.error');
         const error = rejected.json<{ error?: string }>().error ?? '';
-        if (!error.includes('legacy rollback only') || !error.includes('composio')) {
-          throw new Error(`unexpected Pipedream provider guard error: ${error}`);
+        if (!error.includes('provider must be one of') || !error.includes('composio')) {
+          throw new Error(`unexpected provider refusal: ${error}`);
         }
 
         const readback = await ctx.client
@@ -1506,23 +1568,8 @@ flow(
       },
     );
 
-    await ctx.step('an explicitly approved legacy Pipedream declaration → 200 and reads back as pipedream', async () => {
-      const legacySlug = `${slug}-legacy-approved`;
-      const r = await ctx.client.as(ctx.P.OWNER).post(
-        '/v1/connectors/projects/:projectId/connectors',
-        { slug: legacySlug, provider: 'pipedream', app: 'gmail', allow_legacy_pipedream: true, create_only: true },
-        { params: { projectId: p.id }, timeoutMs: 60_000 },
-      );
-      // Same lost-response re-delivery as the first create: 409 is create_only answering it.
-      r.status([200, 409]);
-      (await ctx.client.as(ctx.P.OWNER).get('/v1/connectors/projects/:projectId/connectors/:slug/config', { params: { projectId: p.id, slug: legacySlug } }))
-        .status(200).body().has('$.provider', 'pipedream').has('$.app', 'gmail');
-      (await ctx.client.as(ctx.P.OWNER).del('/v1/connectors/projects/:projectId/connectors/:slug', { params: { projectId: p.id, slug: legacySlug } }))
-        .status(200);
-    });
-
     await ctx.step(
-      'real CLI process rejects accidental Pipedream before calling the project API',
+      'real CLI process refuses the removed `pipedream` provider before calling the project API',
       async () => {
         const cli = new CliSandbox('composio-provider-guard');
         try {
@@ -1545,15 +1592,15 @@ flow(
               },
             },
           );
-          throwIfCliInfraFailure(result, 'kortix connectors add Pipedream provider guard');
-          if (result.exitCode !== 1) {
-            throw new Error(`CLI Pipedream guard exited ${result.exitCode}: ${result.all}`);
+          throwIfCliInfraFailure(result, 'kortix connectors add provider guard');
+          if (result.exitCode !== 2) {
+            throw new Error(`CLI provider guard exited ${result.exitCode}: ${result.all}`);
           }
           if (
-            !result.stderr.includes('Pipedream is legacy rollback only') ||
-            !result.stderr.includes('--provider composio')
+            !result.stderr.includes('--provider must be one of') ||
+            !result.stderr.includes('composio')
           ) {
-            throw new Error(`CLI returned the wrong Pipedream guard: ${result.stderr}`);
+            throw new Error(`CLI returned the wrong provider guard: ${result.stderr}`);
           }
         } finally {
           cli.dispose();
@@ -2445,7 +2492,7 @@ flow(
 // independently via the boundary case (a bogus token can never resolve,
 // regardless of who eventually mints real ones), which is legitimate coverage
 // on its own. `finalize` is the authoritative persist-and-notify call the
-// hosted connect page's opener polls; the Pipedream webhook is redundancy.
+// hosted connect page's opener polls.
 flow(
   'CONN-22',
   {
@@ -2489,11 +2536,11 @@ flow(
   },
 );
 
-// CONN-18 — mint a Pipedream Quick Connect setup link (projects/routes/setup-links.ts).
-// The real 200 needs a live Pipedream-backed connector already declared in
+// CONN-18 — mint a connector setup link (projects/routes/setup-links.ts).
+// The real 200 needs a Composio or one-click MCP connector already declared in
 // kortix.yaml (which a bare e2e project has none of), so this covers the real
-// validation boundary: missing slug → 400; a slug that names no connected-via-
-// Pipedream connector on this project → 404 (or 501 if Pipedream isn't
+// validation boundary: missing slug → 400; a slug that names no connector on
+// this project → 404 (or 501 if no hosted provider is
 // configured on this deployment at all — both are legitimate real outcomes,
 // never a 200/201 without a real connector). The analogous public consume
 // routes (`GET/POST /v1/setup-links/connectors/:token[/start]`, CONN-22 above)
@@ -2506,13 +2553,13 @@ flow(
   },
   async (ctx) => {
     const p = await ctx.fixtures.project();
-    await ctx.step('missing slug → 400, or 501 when Pipedream is disabled', async () => {
+    await ctx.step('missing slug → 400, or 501 when no hosted provider is configured', async () => {
       const r = await ctx.client
         .as(ctx.P.OWNER)
         .post('/v1/projects/:projectId/connect-requests', {}, { params: { projectId: p.id } });
       r.status([400, 501]);
     });
-    await ctx.step("unconnected slug → 404 (or 501 if Pipedream isn't configured)", async () => {
+    await ctx.step("unconnected slug → 404 (or 501 if no hosted provider is configured)", async () => {
       const r = await ctx.client
         .as(ctx.P.OWNER)
         .post(

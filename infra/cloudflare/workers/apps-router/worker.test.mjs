@@ -317,6 +317,33 @@ describe('Kortix Apps Cloudflare router', () => {
       }
     });
 
+    test("retries a GET that got the API's 502 for an unreachable warm App, never the App's own 502", async () => {
+      setStartingRetryDelaysForTests([1, 1]);
+      const fromApi = [
+        Response.json({ error: 'App upstream unavailable', code: 'app_upstream_unavailable' }, { status: 502 }),
+        new Response('<!DOCTYPE html><title>502: Bad gateway</title>', {
+          status: 502, headers: { 'content-type': 'text/html; charset=UTF-8', server: 'cloudflare', 'retry-after': '60' },
+        }),
+      ];
+      for (const answer of fromApi) {
+        let calls = 0;
+        globalThis.fetch = async () => { calls += 1; return calls === 1 ? answer.clone() : new Response('ok', { status: 200 }); };
+        const response = await worker.fetch(new Request(app), env);
+        expect(calls).toBe(2);
+        expect(response.status).toBe(200);
+        expect(response.headers.get('x-kortix-edge-retries')).toBe('1');
+      }
+      let calls = 0;
+      globalThis.fetch = async () => {
+        calls += 1;
+        return new Response('upstream down', { status: 502, headers: { 'x-pt-edge-served': '1' } });
+      };
+      const own = await worker.fetch(new Request(app), env);
+      expect(calls).toBe(1);
+      expect(own.status).toBe(502);
+      expect(await own.text()).toBe('upstream down');
+    });
+
     test('never retries a Platinum verdict that is not transient', async () => {
       setStartingRetryDelaysForTests([1, 1]);
       let calls = 0;

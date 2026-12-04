@@ -433,6 +433,44 @@ export async function listBotChannels(token: string, maxPages = 10): Promise<Sla
   return out;
 }
 
+/** One message of a thread, as conversations.replies returns it. */
+export interface SlackThreadMessage {
+  ts: string;
+  text: string;
+  blocks: Array<Record<string, unknown>>;
+}
+
+/** conversations.replies over every page (at most `maxPages` × 200 messages), oldest first, the root included. */
+export async function threadMessages(
+  token: string,
+  channel: string,
+  threadTs: string,
+  maxPages = 5,
+): Promise<SlackThreadMessage[] | { error: string }> {
+  const out: SlackThreadMessage[] = [];
+  let cursor = '';
+  for (let page = 0; page < maxPages; page++) {
+    const r = await slackApiCall(token, 'conversations.replies', {
+      channel,
+      ts: threadTs,
+      limit: '200',
+      ...(cursor ? { cursor } : {}),
+    });
+    if (!r.ok) return { error: r.error ?? 'unknown' };
+    for (const row of (r.messages as Array<Record<string, unknown>> | undefined) ?? []) {
+      if (typeof row.ts !== 'string') continue;
+      out.push({
+        ts: row.ts,
+        text: typeof row.text === 'string' ? row.text : '',
+        blocks: Array.isArray(row.blocks) ? (row.blocks as Array<Record<string, unknown>>) : [],
+      });
+    }
+    cursor = ((r.response_metadata as { next_cursor?: string } | undefined)?.next_cursor ?? '').trim();
+    if (!cursor) break;
+  }
+  return out.sort((a, b) => Number(a.ts) - Number(b.ts));
+}
+
 /** conversations.join with Slack's own answer; `already_in_channel` counts as joined. */
 export async function joinPublicChannel(token: string, channel: string): Promise<{ ok: boolean; error?: string }> {
   const r = await slackApiCall(token, 'conversations.join', { channel });

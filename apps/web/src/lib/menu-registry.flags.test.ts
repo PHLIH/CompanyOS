@@ -76,7 +76,6 @@ describe('menu registry feature-flag gating', () => {
       ['proj-spaces', 'session_groups'],
       ['proj-bots', 'kortix_bot'],
       ['proj-goals', 'goals'],
-      ['proj-calendar', 'calendar'],
       ['proj-evals', 'evals'],
     ]);
     expect(paletteSource).toContain(

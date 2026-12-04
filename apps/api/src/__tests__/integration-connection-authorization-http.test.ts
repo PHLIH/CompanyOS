@@ -36,7 +36,6 @@ import { PROJECT_ACTIONS } from '../iam';
 import { app } from '../index';
 import { createAccountToken } from '../repositories/account-tokens';
 import { createServiceAccount } from '../repositories/service-accounts';
-import { mintSetupLink } from '../setup-links/token';
 import { encryptProjectSecret } from '../projects/secrets';
 import { db } from '../shared/db';
 import {
@@ -53,13 +52,13 @@ const ALICE = crypto.randomUUID();
 const BOB = crypto.randomUUID();
 const CONNECTOR = crypto.randomUUID();
 const USER_CONNECTOR = crypto.randomUUID();
-const PIPEDREAM_CONNECTOR = crypto.randomUUID();
+const MANAGED_CONNECTOR = crypto.randomUUID();
 const DEFAULT_CONNECTION = crypto.randomUUID();
 const EXTERNAL_CONNECTION = crypto.randomUUID();
 const ALICE_CONNECTION = crypto.randomUUID();
 const BOB_CONNECTION = crypto.randomUUID();
 const SERVICE_ACCOUNT_CONNECTION = crypto.randomUUID();
-const SERVICE_ACCOUNT_PIPEDREAM_CONNECTION = crypto.randomUUID();
+const SERVICE_ACCOUNT_MANAGED_CONNECTION = crypto.randomUUID();
 const USER_STRATEGY_PROJECT_CONNECTION = crypto.randomUUID();
 const SESSION = crypto.randomUUID();
 const DEFAULT_SCOPE_SESSION = crypto.randomUUID();
@@ -70,6 +69,8 @@ let serviceAccountId = '';
 let serviceAccountToken = '';
 let fixtureRoot = '';
 let previousGitCacheDir: string | undefined;
+// The Composio connector's connect link needs Composio configured; no call reaches it.
+const previousComposioKey = process.env.COMPOSIO_API_KEY;
 
 function git(args: string[], cwd: string): void {
   execFileSync('git', args, {
@@ -80,6 +81,7 @@ function git(args: string[], cwd: string): void {
 }
 
 beforeAll(async () => {
+  process.env.COMPOSIO_API_KEY = 'not-a-real-composio-key';
   fixtureRoot = await mkdtemp(join(tmpdir(), 'kortix-session-scope-http-'));
   previousGitCacheDir = process.env.KORTIX_GIT_CACHE_DIR;
   process.env.KORTIX_GIT_CACHE_DIR = join(fixtureRoot, 'git-cache');
@@ -186,14 +188,14 @@ beforeAll(async () => {
       config: { baseUrl: 'https://example.test', auth: { type: 'bearer' } },
     },
     {
-      connectorId: PIPEDREAM_CONNECTOR,
+      connectorId: MANAGED_CONNECTOR,
       accountId: ACCOUNT,
       projectId: PROJECT,
       slug: 'google_sheets',
       name: 'Google Sheets',
-      providerType: 'pipedream',
+      providerType: 'composio',
       authorizationStrategy: 'user',
-      config: { app: 'google_sheets' },
+      config: { app: 'googlesheets' },
     },
   ]);
   await db.insert(connectorConnections).values([
@@ -242,10 +244,10 @@ beforeAll(async () => {
       label: 'Forged service-account member data',
     },
     {
-      connectionId: SERVICE_ACCOUNT_PIPEDREAM_CONNECTION,
+      connectionId: SERVICE_ACCOUNT_MANAGED_CONNECTION,
       accountId: ACCOUNT,
       projectId: PROJECT,
-      connectorId: PIPEDREAM_CONNECTOR,
+      connectorId: MANAGED_CONNECTOR,
       ownerType: 'member',
       ownerId: serviceAccountId,
       label: 'Forged service-account OAuth connection',
@@ -261,7 +263,7 @@ beforeAll(async () => {
       connectionId: USER_STRATEGY_PROJECT_CONNECTION,
       accountId: ACCOUNT,
       projectId: PROJECT,
-      connectorId: PIPEDREAM_CONNECTOR,
+      connectorId: MANAGED_CONNECTOR,
       ownerType: 'project',
       ownerId: null,
       label: 'Shared Google Sheets (on a formerly user-strategy connector)',
@@ -307,6 +309,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  if (previousComposioKey === undefined) delete process.env.COMPOSIO_API_KEY;
+  else process.env.COMPOSIO_API_KEY = previousComposioKey;
   for (const tokenId of minted) {
     await db.execute(sql`delete from kortix.account_tokens where token_id = ${tokenId}`);
   }
@@ -343,6 +347,39 @@ function request(method: string, path: string, token: string, body?: unknown) {
 }
 
 describe('connection owner authorization over HTTP', () => {
+  test('both create routes retain connector scoping, provider refusals and permission gates', async () => {
+    const manager = await mint(MANAGER), member = await mint(ALICE);
+    const foreignAccount = crypto.randomUUID(), foreignProject = crypto.randomUUID();
+    await db.insert(accounts).values({ accountId: foreignAccount, name: 'foreign-connector' });
+    await db.insert(projects).values({ projectId: foreignProject, accountId: foreignAccount, name: 'foreign-connector', repoUrl: 'https://example.test/foreign.git' });
+    try {
+      await db.insert(connectors).values([
+        { accountId: foreignAccount, projectId: foreignProject, slug: 'foreign_only', name: 'Foreign', providerType: 'http', config: {} },
+        { accountId: ACCOUNT, projectId: PROJECT, slug: 'channel_only', name: 'Channel', providerType: 'channel', config: {} },
+        { accountId: ACCOUNT, projectId: PROJECT, slug: 'computer_only', name: 'Computer', providerType: 'computer', config: {} },
+      ]);
+      for (const suffix of ['/connections/me', '/connections']) {
+        for (const [alias, status, error] of [
+          ['missing_alias', 404, 'Connector not found'],
+          ['foreign_only', 404, 'Connector not found'],
+          ['channel_only', 409, 'Channel connections are reconciled from verified channel installations'],
+          ['computer_only', 409, 'Computer accounts are added by pairing a computer (POST /projects/{projectId}/computers)'],
+        ] as const) {
+          const response = await request('POST', `/v1/projects/${PROJECT}${suffix}`, manager, {
+            connector_alias: alias, label: 'Boundary', ...(suffix === '/connections' ? { owner_type: 'project' } : {}),
+          });
+          expect(response.status).toBe(status);
+          expect(await response.json()).toMatchObject({ error });
+        }
+      }
+      const denied = await request('POST', `/v1/projects/${PROJECT}/connections`, member, { connector_alias: 'personal_data', owner_type: 'project', label: 'Denied' });
+      expect(denied.status).toBe(403);
+    } finally {
+      await db.delete(connectors).where(sql`${connectors.slug} in ('channel_only', 'computer_only') and ${connectors.projectId} = ${PROJECT}`);
+      await db.delete(accounts).where(eq(accounts.accountId, foreignAccount));
+    }
+  });
+
   test('members list every shared connection plus only their own personal connection', async () => {
     const response = await request('GET', `/v1/projects/${PROJECT}/connections`, await mint(ALICE));
     expect(response.status).toBe(200);
@@ -477,51 +514,14 @@ describe('connection owner authorization over HTTP', () => {
   });
 
   test('service accounts cannot start or finalize OAuth for forged member rows', async () => {
-    const realFetch = globalThis.fetch;
-    globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
-      const value = String(args[0]);
-      if (value.includes('/v1/oauth/token')) {
-        return new Response(JSON.stringify({ access_token: 'pd-sa-test', expires_in: 3600 }), {
-          status: 200,
-        });
-      }
-      if (value.includes('/tokens')) {
-        return new Response(
-          JSON.stringify({
-            token: 'connect-sa-test',
-            expires_at: new Date(Date.now() + 60_000).toISOString(),
-            connect_link_url: 'https://pipedream.example.test/connect',
-          }),
-          { status: 200 },
-        );
-      }
-      if (value.includes('/accounts?')) {
-        return new Response(
-          JSON.stringify({
-            data: [
-              {
-                id: 'apn_sa_test',
-                app: { name_slug: 'google_sheets', name: 'Google Sheets' },
-              },
-            ],
-          }),
-          { status: 200 },
-        );
-      }
-      return realFetch(...args);
-    }) as typeof fetch;
-    try {
-      for (const operation of ['connect', 'connect/finalize'] as const) {
-        const response = await request(
-          'POST',
-          `/v1/projects/${PROJECT}/connections/${SERVICE_ACCOUNT_PIPEDREAM_CONNECTION}/${operation}`,
-          serviceAccountToken,
-          {},
-        );
-        expect(response.status).toBe(404);
-      }
-    } finally {
-      globalThis.fetch = realFetch;
+    for (const operation of ['connect', 'connect/finalize'] as const) {
+      const response = await request(
+        'POST',
+        `/v1/projects/${PROJECT}/connections/${SERVICE_ACCOUNT_MANAGED_CONNECTION}/${operation}`,
+        serviceAccountToken,
+        {},
+      );
+      expect(response.status).toBe(404);
     }
   });
 
@@ -648,11 +648,7 @@ describe('connection owner authorization over HTTP', () => {
 
   // The connector-level strategy no longer gates shared account-link routes —
   // storing/clearing a shared credential and minting a connect-request link
-  // work on any connector now. The two genuinely-remaining 404s below are a
-  // DIFFERENT, still-real limitation: the legacy Pipedream connect flow
-  // (db-deps.ts connectorConnect) only ever authorized the ONE shared project
-  // account, so `owner: 'me'` (the default on both routes) is refused for it —
-  // that has nothing to do with the retired strategy flag.
+  // work on any connector now.
   test("shared account-link routes work regardless of the connector's (retired) authorization strategy", async () => {
     const manager = await mint(MANAGER);
     const connectRequest = await request(
@@ -676,29 +672,6 @@ describe('connection owner authorization over HTTP', () => {
       manager,
     );
     expect(sharedDisconnect.status).toBe(200);
-
-    // Legacy Pipedream `me` limitation — unrelated to strategy, see comment above.
-    for (const operation of ['connect', 'connect/finalize'] as const) {
-      const response = await request(
-        'POST',
-        `/v1/connectors/projects/${PROJECT}/connectors/google_sheets/${operation}`,
-        manager,
-        {},
-      );
-      expect(response.status).toBe(404);
-    }
-
-    const { token } = mintSetupLink(PROJECT, {
-      kind: 'connector',
-      slug: 'google_sheets',
-      app: 'google_sheets',
-      uid: MANAGER,
-    });
-    const publicStart = await app.request(`/v1/setup-links/connectors/${token}/start`, {
-      method: 'POST',
-    });
-    // Same Pipedream `me` limitation — the minted link defaults to `owner: 'me'`.
-    expect(publicStart.status).toBe(404);
   });
 
   test('a connect link carries the name the agent suggests for the new account', async () => {

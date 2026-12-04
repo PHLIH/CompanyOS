@@ -72,6 +72,11 @@ export function EasyPanel() {
     // Preview keep `shrink-0` and stay on screen at their full height, always.
     // `min-h-0` is what lets this shrink at all — a flex container defaults to
     // its content's minimum height and would otherwise refuse.
+    //
+    // Outputs shrinks only to its title plus 3 rows (`minRows`). Context lists
+    // one row per tool, so a long run made it taller than the column; Outputs
+    // then shrank to 0px and its title drew over Context's. Past the floor the
+    // sections overflow into the docked column, which scrolls.
     <div className="flex h-full min-h-0 flex-col pb-2">
       <SourcesCard sources={sources} onOpenDetail={openDetail} />
       <OutputsCard

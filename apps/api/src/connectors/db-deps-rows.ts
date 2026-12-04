@@ -50,7 +50,7 @@ export function authOf(row: ConnectorRow): { auth: ConnectorAuth; hasAuth: boole
         prefix: cfg.auth.prefix ?? null,
       }
     : DEFAULT_AUTH;
-  const hasAuth = row.providerType === 'pipedream' || row.providerType === 'composio' || auth.type !== 'none';
+  const hasAuth = row.providerType === 'composio' || auth.type !== 'none';
   return { auth, hasAuth };
 }
 

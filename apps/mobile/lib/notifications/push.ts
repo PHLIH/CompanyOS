@@ -208,6 +208,22 @@ export function shouldPresentInForeground(input: {
 }
 
 /**
+ * The Notification Center entries of one session, to clear when it opens: a
+ * session read on screen leaves no stale push behind. `presented` is
+ * expo-notifications' `getPresentedNotificationsAsync()` shape. Entries that
+ * are not a session push (an automation alert) stay.
+ */
+export function presentedForSession(
+  presented: ReadonlyArray<{ request: { identifier: string; content: { data?: unknown } } }>,
+  sessionId: string | null,
+): string[] {
+  if (!sessionId) return [];
+  return presented
+    .filter((entry) => parsePushData(entry.request.content.data)?.sessionId === sessionId)
+    .map((entry) => entry.request.identifier);
+}
+
+/**
  * How a tap reaches the target project from the current root route.
  * `rootSegment` is the first expo-router segment ('' for the index redirect);
  * `currentProjectId` is the focused project's id, or null when no project

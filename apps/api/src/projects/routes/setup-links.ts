@@ -4,7 +4,7 @@
  * The in-sandbox agent (its `KORTIX_TOKEN` is a
  * session-scoped PAT, accepted by supabaseAuth) calls these to mint a
  * short-lived link it can hand to a human to (a) enter a project secret value,
- * or (b) 1-click connect a Pipedream app.
+ * or (b) sign in to a connector's app.
  * The link itself is resolved/submitted by the PUBLIC app at /v1/setup-links/*.
  *
  * See ../../setup-links/token.ts for the stateless token model and
@@ -16,7 +16,6 @@ import { config } from '../../config';
 import { createRoute, z } from '@hono/zod-openapi';
 import { validateConnectionLabel } from '../../connectors/connection-identity';
 import { connectLinkEligibility } from '../../connectors/db-deps';
-import { pipedreamConfigured } from '../../connectors/pipedream';
 import { composioConfigured } from '../../connectors/composio';
 import { mintSetupLink, type SecretFieldSpec } from '../../setup-links/token';
 import { mintSecretLink } from '../../setup-links/mint-secret-link';
@@ -274,15 +273,10 @@ export function registerSetupLinksRoutes(): void {
       if (!slug) return c.json({ error: 'slug is required' }, 400);
 
       const eligibility = await connectLinkEligibility(projectId, slug);
-      // Provider-neutral: a setup link is a hosted authorization page. Composio and
-      // Pipedream host theirs; an MCP connector's is Kortix's own OAuth sign-in and
-      // needs neither. Gating on Pipedream alone is what sent a Composio connector
-      // down the fallback path where the agent pastes a raw provider URL into chat.
-      if (
-        !(eligibility.ok && eligibility.providerType === 'mcp') &&
-        !composioConfigured() &&
-        !pipedreamConfigured()
-      ) {
+      // Provider-neutral: a setup link is a hosted authorization page. Composio
+      // hosts its own; an MCP connector's is Kortix's own OAuth sign-in and
+      // needs no managed provider.
+      if (!(eligibility.ok && eligibility.providerType === 'mcp') && !composioConfigured()) {
         return c.json(
           { error: 'No hosted connector authorization provider is configured on this deployment' },
           501,
@@ -296,7 +290,7 @@ export function registerSetupLinksRoutes(): void {
             {
               error:
                 `"${slug}" is a ${eligibility.providerType} connector, and setup links are hosted ` +
-                'authorization pages, which only Composio, Pipedream and one-click MCP sign-in connectors have. It is ' +
+                'authorization pages, which only Composio and one-click MCP sign-in connectors have. It is ' +
                 'already on this project — connect it the way that provider is connected rather ' +
                 'than adding it to kortix.yaml again.',
               code: 'CONNECTOR_PROVIDER_UNSUPPORTED',
@@ -319,7 +313,7 @@ export function registerSetupLinksRoutes(): void {
           return c.json(
             {
               error: `"${slug}" is a connector on this project but names no provider app, so no connect link can be built for it.`,
-              code: 'CONNECTOR_PIPEDREAM_APP_MISSING',
+              code: 'CONNECTOR_APP_MISSING',
             },
             409,
           );

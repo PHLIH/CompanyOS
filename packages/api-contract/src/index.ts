@@ -24,7 +24,6 @@ export * from './memory';
 export * from './goals';
 export * from './bots';
 export * from './evals';
-export * from './calendar';
 export * from './config-change';
 export * from './wire-values';
 
@@ -78,7 +77,6 @@ export const FeatureFlagMapSchema = z.object({
   program_agents: z.boolean(),
   evals: z.boolean(),
   desktop_tabs: z.boolean(),
-  calendar: z.boolean(),
   review_swipe: z.boolean(),
   platinum_cache: z.boolean(),
   sidebar_rail: z.boolean(),

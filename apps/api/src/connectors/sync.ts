@@ -69,11 +69,9 @@ import {
   normalizeHttp,
   normalizeMcp,
   normalizeOpenApi,
-  normalizePipedream,
   normalizePostmanCollection,
 } from './normalize';
 import { composioCatalogTools, composioConfigured } from './composio';
-import { pipedreamAppIcon, pipedreamCatalog, pipedreamConfigured } from './pipedream';
 import type { PolicyAction } from './policy';
 import { mcpAppForUrl } from './mcp-apps';
 import { resolvePostmanSource, type PostmanSourceDocument } from './postman-source';
@@ -293,7 +291,6 @@ export async function discoverConnectorAuthFromSource(
 ): Promise<ConnectorAuthDiscovery> {
   const provider = typeof draft.provider === 'string' ? draft.provider.toLowerCase() : '';
   if (
-    provider === 'pipedream' ||
     provider === 'composio' ||
     provider === 'channel' ||
     provider === 'computer'
@@ -1187,13 +1184,13 @@ async function upsertConnector(
  * the project's own identity) and a server with no auth (a public MCP server
  * such as DeepWiki: the account is the whole connection).
  *
- * A Composio or Pipedream connector always parses with `auth.type: 'none'`
+ * A Composio connector always parses with `auth.type: 'none'`
  * (its connected account is the auth), so the no-auth rule must not reach it:
  * it seeded a shared account that no sign-in ever finished, beside the
  * member's own account a chat Connect card created.
  */
 export function skipsEmptyProjectAccount(spec: ConnectorSpec): boolean {
-  if (spec.provider === 'composio' || spec.provider === 'pipedream') return true;
+  if (spec.provider === 'composio') return true;
   // Kortix Vault and Kortix Agentic Payments: every vault and every wallet is
   // an account of its own (kortix-agent/provision.ts); none is shared with
   // everyone, so a card never reaches every agent by default.
@@ -1532,21 +1529,6 @@ export async function resolveCatalog(
         }
         const iconUrl = await icon;
         return { actions: normalizeMcp(tools as any[]), server: spec.url, ...(iconUrl ? { iconUrl } : {}) };
-      }
-      case 'pipedream': {
-        if (!pipedreamConfigured() || !spec.app) return { actions: [], server: null };
-        // `pipedreamAppIcon` is the UNFILTERED lookup on purpose: this
-        // connector already exists, so its icon must resolve even for an app
-        // the catalogue would no longer offer (no actions, a utility slug).
-        const [raw, iconUrl] = await Promise.all([
-          pipedreamCatalog(spec.app),
-          pipedreamAppIcon(spec.app).catch(() => null),
-        ]);
-        return {
-          actions: normalizePipedream(raw, spec.app),
-          server: null,
-          iconUrl,
-        };
       }
       case 'composio': {
         if (!composioConfigured() || !spec.app) return { actions: [], server: null };

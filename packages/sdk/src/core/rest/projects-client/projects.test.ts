@@ -1046,7 +1046,6 @@ test('FEATURE_FLAG_KEYS lists every flag key exactly once', () => {
     'program_agents',
     'evals',
     'desktop_tabs',
-    'calendar',
     'review_swipe',
     'platinum_cache',
     'sidebar_rail',

@@ -66,9 +66,7 @@ describe('connectorProviderLabel', () => {
 
   test('normalizes managed connector providers behind one product label', () => {
     expect(connectorProviderLabel('composio')).toBe('Composio');
-    expect(connectorProviderLabel('pipedream')).toBe('Pipedream');
     expect(isManagedConnectorProvider('composio')).toBe(true);
-    expect(isManagedConnectorProvider('pipedream')).toBe(true);
     expect(isManagedConnectorProvider('openapi')).toBe(false);
   });
 });

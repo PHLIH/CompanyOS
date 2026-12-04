@@ -1,6 +1,6 @@
 ---
 title: EU data boundary
-status: in progress (started 2026-12-02): the switch is on dev (#13515, #13521); models are allowed with a warning since 2026-12-03; blockers are a hard block with one-action session delete since 2026-12-03; since 2026-12-04 only sandboxes, Files and Composio/Pipedream are enforced, and a new workspace can start with it on; hosting and workspace config wait for other work
+status: in progress (started 2026-12-02): every part through #13641 is in prod v0.17.0 (2026-12-04); only sandboxes, Files and Composio are enforced, and a new workspace can start with it on; next: EU dictation (Platinum + Mistral) and EU web search (Staan); hosting and workspace config wait for other work
 owner: Dimitrije (decisions), agent sessions (build)
 updated: 2026-12-04
 ---
@@ -30,7 +30,7 @@ One switch per account: `kortix.accounts.data_boundary = 'eu'`.
 
 While on, each refused feature answers `403 {code: "data_boundary", feature}`:
 sandboxes outside the Platinum home region or on another provider
-(`sandbox_region`, `sandbox_provider`) and Composio/Pipedream (`connectors`).
+(`sandbox_region`, `sandbox_provider`) and Composio (`connectors`).
 A session whose /workspace volume was recorded in another region before the
 switch fails before the box create.
 
@@ -46,7 +46,7 @@ setup (`DataBoundaryModelsNotice`) and `kortix providers set|login|claude|custom
 show it as a warning.
 
 Turning it on answers `409 data_boundary_blocked` while the account has Files
-in a non-EU region, a session sandbox outside the EU, or a Composio/Pipedream
+in a non-EU region, a session sandbox outside the EU, or a Composio
 connection.
 
 A new workspace can start with it on: `startInsideDataBoundary`
@@ -60,8 +60,8 @@ it: that config lives on GitHub in the US.
 
 Route checks give the clean 403. The database is the guarantee:
 
-- A trigger on `connector_connections` (Composio/Pipedream, not revoked),
-  `connectors` (`provider_type` changes to Composio/Pipedream while a live
+- A trigger on `connector_connections` (Composio, not revoked),
+  `connectors` (`provider_type` changes to Composio while a live
   connection uses it: a kortix.yaml sync rewrites it in place),
   `chat_installs` (dropped by 20261203230619826_data_boundary_allow_channels:
   channels are allowed since 2026-12-04), `drives`
@@ -176,10 +176,26 @@ the EU without refusing anything:
 10. Scope narrowed (2026-12-04): "slack and teams and other stuff should be
     enabled if users are using them". Channels, web search, dictation and push
     work while on, through the US, shown as `depends`. A connected channel no
-    longer blocks the turn-on. Composio stays refused; Pipedream stays refused
-    until it is removed from the product.
+    longer blocks the turn-on. Composio stays refused.
 11. Setup (2026-12-04): a checkbox on the new-workspace form, unchecked by
     default, shown to everyone.
+12. Wording (2026-12-04, after v0.17.0 reached prod): with the switch off,
+    **Sandboxes and files** shows where they are now (`in_eu` on an EU home
+    region unless a blocker lists one or the `us_region` flag starts new
+    sessions in the US), not what could happen. The status names Composio
+    only: Kortix removed Pipedream (2026-12-04, see `../pipedream-removal/`).
+    Channels say the connected service decides where
+    messages are kept; Kortix email inboxes (Resend) and phone numbers
+    (Telnyx) are in the US. Push says it means the mobile app, which reaches
+    phones through Apple and Google (and Expo); browser pushes are end-to-end
+    encrypted (RFC 8291).
+13. Dictation route (2026-12-04): through Platinum Inference, as planned in
+    decision 6 (KRTX-5386), not a direct call from the Kortix API.
+14. Web search (2026-12-04): Staan (European Perspective, Paris; own index,
+    OVHcloud France; Search, Search for AI, and Fetch for URLs) for boundary
+    workspaces. Needs an account, its DPA (on request), EU-only routing with
+    the US fallback off, and a subprocessor row (37 days' notice) before any
+    customer query goes to it.
 
 ## Open parts and follow-ups
 
@@ -195,6 +211,12 @@ the EU without refusing anything:
   effective date). Needs a Mistral account with billing, its DPA, zero data
   retention, and proof that the transcription model runs on the EU endpoint.
   Then the `dictation` part can read `in_eu` for boundary workspaces.
+- EU web search: Staan, for boundary workspaces only (decision 14). Steps:
+  account and DPA (a person), confirm EU-only routing turns off the US
+  fallback named in its privacy policy, add the subprocessor row, then route
+  `/v1/router/{tavily,serper,firecrawl}` to Staan's Search and Fetch for a
+  boundary account, live from the row's effective date. Then `web_search`
+  reads `in_eu` for boundary workspaces.
 - Mobile and the CLI-authorize inline create do not offer the setup option
   yet; their workspaces turn it on in Security.
 - Files outside the EU: no user surface moves or deletes the Files drive.

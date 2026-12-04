@@ -34,6 +34,8 @@ let artifacts: Array<ReturnType<typeof view>> = [];
 let apps: Array<Record<string, unknown>> = [];
 let viewable: ((info: { viewableItems: Array<{ key: string }> }) => void) | undefined;
 let listRefresh: (() => Promise<unknown>) | undefined;
+let listEmptyLabel: string | null | undefined;
+let folders: Array<{ folder_id: string; name: string }> = [];
 
 const platform = { OS: 'ios' };
 mock.module('react-native', () => ({
@@ -84,7 +86,7 @@ mock.module('@kortix/sdk/react', () => ({
 mock.module('@/components/artifacts/ArtifactActionsSheet', () => ({ ArtifactActionsSheet: Empty }));
 mock.module('@/components/artifacts/artifact-folders', () => ({
   ArtifactFolderGlyph: Empty,
-  folderChildren: () => [],
+  folderChildren: () => folders,
 }));
 mock.module('@/components/kortix/page-content', () => ({ PageContent: Pass }));
 mock.module('@/components/kortix/page-header', () => ({ PageHeader: Empty }));
@@ -95,7 +97,9 @@ mock.module('@/components/kortix/page-list', () => ({
     keyExtractor,
     onViewableItemsChanged,
     onRefresh,
+    emptyLabel,
   }: {
+    emptyLabel?: string | null;
     data: readonly T[];
     renderItem: (item: T, index: number) => React.ReactNode;
     keyExtractor: (item: T) => string;
@@ -104,6 +108,7 @@ mock.module('@/components/kortix/page-list', () => ({
   }) => {
     viewable = onViewableItemsChanged;
     listRefresh = onRefresh;
+    listEmptyLabel = emptyLabel;
     return (
       <>
         {data.map((item, index) => (
@@ -135,8 +140,8 @@ mock.module('@/components/kortix/native-select', () => ({ NativeSelect: Empty })
 mock.module('@/components/kortix/settings-list', () => ({
   SettingsGroup: Pass,
   SettingsGroupItem: Pass,
-  SettingsRow: ({ leading, label }: { leading: React.ReactNode; label: string }) =>
-    React.createElement('row', { label, testID: 'row' }, leading),
+  SettingsRow: ({ leading, label, ...rest }: { leading: React.ReactNode; label: string }) =>
+    React.createElement('row', { ...rest, label, testID: 'row' }, leading),
 }));
 mock.module('@/components/kortix/toast-provider', () => ({ useToast: () => ({ error: noop }) }));
 mock.module('@/components/ui/button', () => ({ Button: Pass }));
@@ -155,7 +160,9 @@ mock.module('@/lib/icons', () => ({
   FileTextIcon: icon('doc'),
   PresentationChartIcon: icon('slides'),
   TableIcon: icon('sheet'),
+  XIcon: icon('x'),
 }));
+mock.module('@/components/kortix/kortix-loader', () => ({ KortixLoader: Empty }));
 mock.module('@/lib/haptics', () => ({ haptics: { tap: noop, selection: noop } }));
 mock.module('@/lib/projects/hooks', () => ({
   projectKeys: { apps: (id: string) => ['apps', id] },
@@ -183,6 +190,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   platform.OS = 'ios';
+  folders = [];
   artifacts = [
     view('doc-1', 'index.md'),
     view('page-1', 'index.html'),
@@ -374,4 +382,27 @@ test('a blank capture keeps the live frame', async () => {
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('a level with child folders and no loose items lists the folders, not an empty line', async () => {
+  artifacts = [];
+  apps = [];
+  folders = [{ folder_id: 'folder-1', name: 'Reports' }];
+  await mount();
+  expect(listEmptyLabel).toBeNull();
+  folders = [];
+  await act(async () => tree.update(<ArtifactsPage projectId="project-1" onNewChat={noop} />));
+  expect(listEmptyLabel).toBe('library.empty');
+});
+
+test('an App row says when it cannot open, and opens in a browser', async () => {
+  apps = [
+    { ...apps[0], app_id: 'app-denied', name: 'Locked app', viewer_can_access: false },
+    { ...apps[0], app_id: 'app-off', name: 'Stopped app', desired_state: 'stopped', hosting_type: 'container' },
+    apps[0],
+  ];
+  await mount();
+  expect([row('Locked app').props.value, row('Locked app').props.disabled]).toEqual(['No access', true]);
+  expect(row('Stopped app').props.value).toBe('Suspended');
+  expect([row('Synthetic app').props.value, row('Synthetic app').props.external]).toEqual(['1h', true]);
 });

@@ -147,6 +147,9 @@ const ignoredPathParts = [
   '/packages/ui/src/i18n/',
   '/packages/ui/src/test-utils/',
   '/src/app/[locale]/(system)/debug/',
+  // The session audit lab is development-only: the session page loads it only
+  // when NODE_ENV is not production, so a production build drops it (#13719).
+  '/src/features/session/audit-lab/',
   // Tool-call fixtures (#9815): sample harness output rendered only by the tool
   // tests and /debug/session-fixture, never product copy.
   '/packages/ui/src/session/tool/foreign-tool-calls.ts',

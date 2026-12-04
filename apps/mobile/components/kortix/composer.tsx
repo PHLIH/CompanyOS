@@ -421,8 +421,9 @@ export function Composer({
                     <StopIcon size={12} className="text-foreground" />
                   </ControlButton>
                 ) : null}
-                {/* Stop takes Send's place until there is something to send. With no Stop, Send stays. */}
-                {busy && onStop && !canSend ? null : (
+                {/* Stop takes Send's place until there is something to send. With no Stop, Send stays.
+                    A send being prepared keeps its spinner beside Stop. */}
+                {busy && onStop && !canSend && !sending ? null : (
                   <ControlButton
                     variant={canSend ? 'default' : 'secondary'}
                     onPress={() => {

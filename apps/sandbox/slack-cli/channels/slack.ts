@@ -116,7 +116,7 @@ function readSourcesFlag(flags: Record<string, string>): Array<{ url: string; te
 // shim speaks Slack method names; the Connector speaks connector actions.
 //
 // Use the reserved platform-owned channel slug first. Projects may define their
-// own `[[connectors]] slug="slack"` (often Pipedream Slack), which must not
+// own `[[connectors]] slug="slack"` (often Composio Slack), which must not
 // shadow the built-in Slack CLI. Keep the legacy `slack` fallback so old API
 // deployments / old materialized rows continue to work during rollout.
 const SLACK_CONNECTORS = ['kortix_slack', 'slack'] as const;

@@ -44,6 +44,7 @@ import {
   ClockCounterClockwiseIcon,
   CornersOutIcon,
   DotsThreeIcon,
+  DownloadSimpleIcon,
   FilePdfIcon,
   FolderOpenIcon,
   PencilSimpleIcon,
@@ -64,6 +65,7 @@ import { useLocale, useTranslations } from '@/i18n/use-translations';
 import { ArtifactFolderPath } from './artifact-folder-tree';
 import { ArtifactFrame, artifactFrameKey, printArtifact } from '@kortix/ui/artifacts';
 import { VISIBILITY_ICON, libraryHref, relativeTime } from './artifact-meta';
+import { downloadArtifactOriginal } from './artifact-download';
 import { AskAgentSheet } from './ask-agent-sheet';
 import { DocEditor, type DocSaveStatus } from './doc-editor';
 import { ShareArtifactDialog } from './share-artifact-dialog';
@@ -588,6 +590,17 @@ function ArtifactViewerContent({ projectId, artifactId, onClose }: ArtifactViewe
                   >
                     <ArrowSquareOutIcon /> {t('openNewTab')}
                   </DropdownMenuItem>
+                  {isDoc ? null : (
+                    <DropdownMenuItem
+                      onSelect={() =>
+                        void downloadArtifactOriginal(projectId, artifact).catch(() =>
+                          errorToast(t('downloadFailed', { title: artifact.title })),
+                        )
+                      }
+                    >
+                      <DownloadSimpleIcon /> {t('downloadOriginal')}
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem asChild>
                     <Link
                       href={`/workspaces/${projectId}/drive?path=${encodeURIComponent(drivePathToParam(folder, null))}`}

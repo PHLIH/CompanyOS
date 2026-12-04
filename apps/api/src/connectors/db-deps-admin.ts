@@ -49,6 +49,7 @@ import {
   loadDefaultModeFor,
   loadProjectPoliciesFor,
 } from './db-deps-rows';
+import { isRetiredProvider } from './retired-provider';
 
 /** Which policy scope decided an action — surfaced so the editor can say so. */
 type EffectiveSource = EffectiveResolveResult['source'];
@@ -379,7 +380,7 @@ export async function getConnectorConfig(
     .from(connectors)
     .where(and(eq(connectors.projectId, projectId), eq(connectors.slug, slug)))
     .limit(1);
-  if (!row) return null;
+  if (!row || isRetiredProvider(row.providerType)) return null;
   const cfg = (row.config ?? {}) as Record<string, any>;
   const { auth } = authOf(row);
   return {

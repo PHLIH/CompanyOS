@@ -15,9 +15,9 @@
  * draws the same row for a link in prose (`lib/markdown/setup-links.ts`,
  * `components/session/turn/setup-link-card.tsx`).
  *
- * The connect hand-off itself prefers the project's own Pipedream connect
- * round trip (`lib/projects/projects-client.ts` `pipedreamConnect` /
- * `pipedreamFinalize`) over opening the agent's `connect_url` directly: the
+ * The connect hand-off itself prefers the project's own connect round trip
+ * (`lib/projects/projects-client.ts` `connectorConnect` /
+ * `connectorFinalize`) over opening the agent's `connect_url` directly: the
  * project-scoped flow mints a URL that supports a `kortix://` redirect, so
  * the in-app browser auto-dismisses; the public `/connect/<token>` page does
  * not, and is kept only as a fallback (`ConnectorAuthSheet`).

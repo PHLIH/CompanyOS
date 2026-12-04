@@ -42,7 +42,7 @@ export const RAIL_HINT_OFFSET = 10;
  * that Bot's mark sits right under it), Search (the command palette), Spaces
  * (`session_groups`), the pages pinned from More (each More row has a pin;
  * kept per workspace in this browser; right-click or double-click one to hide
- * it), then More (a menu of every other page: Review, Drive, Apps, Calendar,
+ * it), then More (a menu of every other page: Review, Drive, Apps,
  * Goals, Artifacts; with `chat` on, Review stays first in the Spaces list).
  * Bottom: Help, Customize (workspace settings), and the panel toggle. The
  * toggle hides the panel, never the rail.

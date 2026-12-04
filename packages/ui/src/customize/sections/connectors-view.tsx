@@ -273,7 +273,7 @@ function ConnectionRow({
   onStartSession?: () => void;
   /** Re-open the credential entry for THIS account. Direct providers
    *  (openapi/http/mcp/graphql/…) hold their own static credential per
-   *  account instead of a connector-wide one; managed (Composio/Pipedream)
+   *  account instead of a connector-wide one; managed (Composio)
    *  providers re-authorize through OAuth instead, so this is omitted there. */
   onSetCredential?: () => void;
   /** Open the share dialog: who may use this SHARED account. */
@@ -536,7 +536,7 @@ export function ConnectionsList({
   const tComputers = useTranslations('computers');
   // A direct provider (openapi/http/mcp/graphql/...) has no hosted OAuth: "Add"
   // creates the account and this then opens `SetCredentialModal` for it. A
-  // managed provider (Composio/Pipedream) runs hosted OAuth. Both go through
+  // managed provider (Composio) runs hosted OAuth. Both go through
   // `useAddAccount`.
   // A computer account is a paired machine: "Add" pairs one (desktop one-click,
   // or download + npx) instead of asking for a credential.
@@ -1980,7 +1980,7 @@ function ConnectorConfigFields({
   const setAuth = (patch: Partial<NonNullable<ConnectorDraftInput['auth']>>) =>
     onChange({ ...draft, auth: { ...draft.auth, ...patch } });
   const p = draft.provider;
-  const needsAuth = p !== 'pipedream' && p !== 'channel' && p !== 'computer';
+  const needsAuth = p !== 'channel' && p !== 'computer';
 
   return (
     <FieldGroup className="gap-4">
@@ -2422,7 +2422,6 @@ export function CustomConnectorForm({
       discoveryDraft.auth === undefined &&
       connectionValid(discoveryDraft, emailChannelEnabled) &&
       discoveryDraft.provider !== 'channel' &&
-      discoveryDraft.provider !== 'pipedream' &&
       discoveryDraft.provider !== 'computer',
     retry: false,
   });

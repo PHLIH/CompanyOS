@@ -78,9 +78,17 @@ export const DRIVE_ACTION_ROW_CLASS =
  * secondary button group at the trailing edge. The live explorer and the
  * session panel's booting Files card both draw it, so the two cannot drift.
  */
-export function DriveActionRow({ leading, actions }: { leading?: ReactNode; actions?: ReactNode }) {
+export function DriveActionRow({
+  leading,
+  actions,
+  className,
+}: {
+  leading?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}) {
   return (
-    <div className={DRIVE_ACTION_ROW_CLASS}>
+    <div className={cn(DRIVE_ACTION_ROW_CLASS, className)}>
       {leading}
       {actions ? <ButtonGroup className="ml-auto shrink-0">{actions}</ButtonGroup> : null}
     </div>

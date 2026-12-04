@@ -415,7 +415,6 @@ describe('api-router worker', () => {
     '/v1/webhooks/slack',
     '/v1/billing/webhook/stripe',
     '/v1/billing/webhooks/stripe',
-    '/v1/connectors/webhook/pipedream',
   ])('adds a relay User-Agent only when webhook ingress omits it: %s', async (path) => {
     let proxiedRequest;
     globalThis.fetch = async (request) => {

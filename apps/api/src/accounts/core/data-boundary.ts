@@ -98,7 +98,7 @@ export function registerDataBoundaryRoutes(): void {
       description:
         "boundary: 'eu' keeps the account's data in the EU: every feature that would send it outside the EU answers 403 " +
         "`data_boundary`. Turning it on answers 409 `data_boundary_blocked` with `blockers` while the account still has " +
-        'Files outside the EU, a session sandbox outside the EU, a connected chat channel, or a Composio or Pipedream connection. ' +
+        'Files outside the EU, a session sandbox outside the EU, a connected chat channel, or a Composio connection. ' +
         'boundary: null turns it off. Only a person changes it: an agent session, a bot or agent key, a service account and a connected app get 403 `person_only`.',
       ...auth,
       request: {

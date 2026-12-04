@@ -203,9 +203,6 @@ esac
     expect(env.CONNECTOR_AUTH_PROVIDER).toBe('composio');
     expect(env.KORTIX_SELF_HOST_CONNECTIONS_REVIEWED).toBe('false');
     expect(env.COMPOSIO_API_KEY).toBe('');
-    expect(env.PIPEDREAM_CLIENT_ID).toBe('');
-    expect(env.PIPEDREAM_CLIENT_SECRET).toBe('');
-    expect(env.PIPEDREAM_PROJECT_ID).toBe('');
     expect(env.KORTIX_PUBLIC_CONNECTORS_ENABLED).toBe('false');
     expect(env.INTEGRATION_AUTH_PROVIDER).toBeUndefined();
     expect(env.KORTIX_SELF_HOST_INTEGRATIONS_REVIEWED).toBeUndefined();
@@ -343,20 +340,18 @@ esac
     expect(readEnv().KORTIX_ALLOW_DOWNTIME).toBe('1');
   });
 
-  test('Composio enables connectors while legacy Pipedream rollback requires all credentials', async () => {
+  test('a Composio API key enables connectors; clearing it hides them', async () => {
     await run(['init', '--yes']);
-
-    await run(['env', 'set', 'CONNECTOR_AUTH_PROVIDER=pipedream', 'PIPEDREAM_CLIENT_ID=legacy-client-id']);
     expect(readEnv().KORTIX_PUBLIC_CONNECTORS_ENABLED).toBe('false');
 
-    await run(['env', 'set', 'PIPEDREAM_CLIENT_SECRET=legacy-client-secret', 'PIPEDREAM_PROJECT_ID=legacy-project-id']);
-    expect(readEnv().KORTIX_PUBLIC_CONNECTORS_ENABLED).toBe('true');
-
-    await run(['env', 'set', 'PIPEDREAM_PROJECT_ID=', 'CONNECTOR_AUTH_PROVIDER=composio', 'COMPOSIO_API_KEY=not-a-real-composio-key']);
+    await run(['env', 'set', 'COMPOSIO_API_KEY=not-a-real-composio-key']);
     const configured = readEnv();
     expect(configured.CONNECTOR_AUTH_PROVIDER).toBe('composio');
     expect(configured.COMPOSIO_API_KEY).toBe('not-a-real-composio-key');
     expect(configured.KORTIX_PUBLIC_CONNECTORS_ENABLED).toBe('true');
+
+    await run(['env', 'set', 'COMPOSIO_API_KEY=']);
+    expect(readEnv().KORTIX_PUBLIC_CONNECTORS_ENABLED).toBe('false');
   });
 
   test('configure keeps an instance whose env still names the legacy sandbox provider', async () => {

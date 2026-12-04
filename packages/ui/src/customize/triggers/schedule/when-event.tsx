@@ -479,7 +479,7 @@ function Connection({
           projectId={projectId}
           connector={active}
           value={draft.account}
-          // Its "Connect another account" runs the Composio/Pipedream link, which an MCP server
+          // Its "Connect another account" runs the Composio link, which an MCP server
           // has not, and a chat channel's one account is its install.
           canConnect={canConnect && !mcp && app.source !== 'channel'}
           onChange={(account) => patch({ profile: active.slug, account })}

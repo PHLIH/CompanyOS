@@ -170,7 +170,7 @@ export function createKortix(config: KortixPlatformConfig = sandboxConfig(), opt
     billing,
     /** Public share links for a sandbox port (`/v1/p/share`, sandbox-scoped). */
     sandboxShares,
-    /** Deployment-wide Pipedream/easy-connect availability flag (not project-scoped). */
+    /** Deployment-wide hosted sign-in (easy-connect) availability flag (not project-scoped). */
     connectStatus,
     /** @deprecated The marketplace was removed (2026-11-20); every call rejects with `410 ENDPOINT_RETIRED`. Removed in the next major. */
     marketplace,

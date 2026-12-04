@@ -19,7 +19,7 @@ function catalogId(value: unknown): string {
  * The catalog app of a connector. `config` is the stored connector config, or
  * the create request's body. Null: no provider.
  *
- *   composio, pipedream  the toolkit id (`app`)
+ *   composio             the toolkit id (`app`)
  *   mcp                  our MCP catalog entry for the URL; `app` of a catalog
  *                        install; else `custom` (a server the customer named)
  *   channel              the platform (slack, teams, email, …)
@@ -34,7 +34,6 @@ export function connectorAppLabel(
   const c = config ?? {};
   switch (provider) {
     case 'composio':
-    case 'pipedream':
       return catalogId(c.app);
     case 'mcp': {
       const listed = typeof c.url === 'string' ? mcpAppForUrl(c.url) : null;

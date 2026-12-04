@@ -413,7 +413,8 @@ export function ProjectHome({
   // credits, network) leaves the prompt and files in place, and hands the
   // uploads back to the composer. Web does the same (`clearOnSend={false}` on
   // the home composer).
-  const isSending = sending || preparing;
+  const [picking, setPicking] = React.useState(false);
+  const isSending = sending || preparing || picking;
   const submitNow = React.useCallback(async (draft: string, pastes: PastedContent[]) => {
     // Every paste tile inline, then the text: what the session's first prompt carries.
     const text = serializePromptWithPastes(draft.trim(), pastes);
@@ -550,7 +551,7 @@ export function ProjectHome({
         </View>
       </KeyboardAvoidingView>
 
-      <AttachSheet ref={attachSheetRef} onPick={attachments.add} />
+      <AttachSheet ref={attachSheetRef} onPick={attachments.add} onPreparingChange={setPicking} />
 
       <ModelPickerSheet
         ref={modelSheetRef}

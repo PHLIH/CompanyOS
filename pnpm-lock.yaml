@@ -697,9 +697,6 @@ importers:
       expo-audio:
         specifier: ~58.0.11
         version: 58.0.11(expo-asset@58.0.19)(expo@58.0.22)(react-native@0.88.1)(react@19.3.0)
-      expo-auth-session:
-        specifier: 58.0.16
-        version: 58.0.16(expo@58.0.22)(react-native@0.88.1)(react@19.3.0)(typescript@6.0.3)
       expo-blur:
         specifier: ~58.0.5
         version: 58.0.5(expo@58.0.22)(react-native@0.88.1)(react@19.3.0)
@@ -739,6 +736,9 @@ importers:
       expo-image:
         specifier: ~58.0.19
         version: 58.0.19(expo@58.0.22)(react-native-web@0.21.4)(react-native@0.88.1)(react@19.3.0)
+      expo-image-manipulator:
+        specifier: ~58.0.16
+        version: 58.0.16(expo@58.0.22)(react-native@0.88.1)(react@19.3.0)
       expo-image-picker:
         specifier: ~58.0.10
         version: 58.0.10(expo@58.0.22)
@@ -20665,26 +20665,6 @@ packages:
       react-native: 0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.0)(@types/react@19.2.18)(react@19.3.0)
     dev: false
 
-  /expo-auth-session@58.0.16(expo@58.0.22)(react-native@0.88.1)(react@19.3.0)(typescript@6.0.3):
-    resolution: {integrity: sha512-82sLhNa2GgIqpjN0GhMZFWcF+3Jec0zHuLsdNc0sMljfUb7YnuXUFdcy2yawp93p/P7MB+9BG/XMWSJ1CffTHQ==}
-    peerDependencies:
-      react: '*'
-      react-native: '*'
-    dependencies:
-      expo-application: 58.1.2(expo@58.0.22)
-      expo-constants: 58.0.14(expo@58.0.22)(react-native@0.88.1)(typescript@6.0.3)
-      expo-crypto: 58.0.7(expo@58.0.22)
-      expo-linking: 58.0.15(expo@58.0.22)(react-native@0.88.1)(react@19.3.0)(typescript@6.0.3)
-      expo-web-browser: 58.0.7(expo@58.0.22)(react-native@0.88.1)
-      invariant: 2.2.4
-      react: 19.3.0
-      react-native: 0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.0)(@types/react@19.2.18)(react@19.3.0)
-    transitivePeerDependencies:
-      - expo
-      - supports-color
-      - typescript
-    dev: false
-
   /expo-blur@58.0.5(expo@58.0.22)(react-native@0.88.1)(react@19.3.0):
     resolution: {integrity: sha512-l8MEObIh0opwIUf+SD9MfqD0JnOirGuetAW/V3phXQRJaTPKLtb0IukgyLmnOsfWMAWTdJrcl5l/2ezcDHrkHQ==}
     peerDependencies:
@@ -20855,6 +20835,19 @@ packages:
       expo: '*'
     dependencies:
       expo: 58.0.22(@babel/core@7.29.7)(@expo/dom-webview@58.0.2)(@expo/metro-runtime@58.0.17)(expo-router@58.0.29)(react-dom@19.3.0)(react-native-web@0.21.4)(react-native-webview@14.0.1)(react-native-worklets@0.13.0)(react-native@0.88.1)(react@19.3.0)(typescript@6.0.3)
+    dev: false
+
+  /expo-image-manipulator@58.0.16(expo@58.0.22)(react-native@0.88.1)(react@19.3.0):
+    resolution: {integrity: sha512-KY4Y4GjyaPuvRrZWQ2qDDPC0+q4xOpz9rydrK8/jexU+zwCMHsQGalOPjFwZrC0QhvGxfvvG9H/Qwv6Yh9vlOg==}
+    peerDependencies:
+      expo: '*'
+      react: '*'
+      react-native: '*'
+    dependencies:
+      expo: 58.0.22(@babel/core@7.29.7)(@expo/dom-webview@58.0.2)(@expo/metro-runtime@58.0.17)(expo-router@58.0.29)(react-dom@19.3.0)(react-native-web@0.21.4)(react-native-webview@14.0.1)(react-native-worklets@0.13.0)(react-native@0.88.1)(react@19.3.0)(typescript@6.0.3)
+      expo-image-loader: 58.0.3(expo@58.0.22)
+      react: 19.3.0
+      react-native: 0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.0)(@types/react@19.2.18)(react@19.3.0)
     dev: false
 
   /expo-image-picker@58.0.10(expo@58.0.22):

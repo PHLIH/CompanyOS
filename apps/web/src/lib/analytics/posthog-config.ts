@@ -179,7 +179,6 @@ const ROUTE_WORDS = new Set([
   'oauth',
   'preview',
   'github',
-  'connections',
   'start',
   'chat',
   'space',

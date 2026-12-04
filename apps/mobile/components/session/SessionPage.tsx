@@ -42,6 +42,7 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
 import { KortixLoader } from '@/components/kortix/kortix-loader';
 import { useColorScheme } from 'nativewind';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -69,7 +70,8 @@ import { agentRunsProgram, isModelUnavailable } from '@/lib/session/composer-mod
 import { offeredModelCount } from '@/lib/session/model-picker';
 import type { SubAgentRelation } from '@/lib/session/sub-agents';
 import { anchorChangeRequests, sessionChangeRequests } from '@/lib/session/session-change-requests';
-import { useReviewItems } from '@/lib/review/use-review';
+import { useQueryClient } from '@tanstack/react-query';
+import { reviewKeys, useReviewItems } from '@/lib/review/use-review';
 import type { ProjectSession } from '@/lib/projects/projects-client';
 import { haptics } from '@/lib/haptics';
 import { subscribeOnlineStatus } from '@/lib/network/use-online-status';
@@ -77,7 +79,7 @@ import { playSound } from '@/lib/sounds';
 import { ReviewDetailSheet, type ReviewDetailSheetRef } from '@/components/review/ReviewDetailSheet';
 import { requestPushPermissionOnce } from '@/lib/notifications/registration';
 import { Icon } from '@/components/ui/icon';
-import { MOTION, THEME, withAlpha } from '@/lib/utils/theme';
+import { MOTION, THEME } from '@/lib/utils/theme';
 import { ComposerBottomFade, composerSafeAreaPadding } from '@/components/session/composer-bottom-fade';
 import { GlassButtons, LIQUID_GLASS_AVAILABLE } from '@/components/kortix/liquid-glass';
 
@@ -611,10 +613,15 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
   const setQueueRows = useCallback((prompts: SessionPrompt[]) => {
     setQueuedMessages((prev) => (JSON.stringify(prev) === JSON.stringify(prompts) ? prev : prompts));
   }, []);
+  // The session the queue belongs to now. A read for a session the page has
+  // left (a fast A→B swap) lands late: its rows are A's, not B's.
+  const queueSessionRef = useRef(projectSessionId);
+  queueSessionRef.current = projectSessionId;
   const refreshQueue = useCallback(async () => {
     if (!projectId || !projectSessionId) { setQueueRows(EMPTY_PROMPTS); return; }
     try {
       const { prompts } = await listSessionPrompts(projectId, projectSessionId);
+      if (queueSessionRef.current !== projectSessionId) return;
       setQueueRows(prompts);
     } catch (error) {
       log.error('[SessionPage] Could not read prompt inbox:', error);
@@ -725,7 +732,10 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
 
   // Queue expanded/collapsed state
   const [queueExpanded, setQueueExpanded] = useState(false);
-  const [savedInputText, setSavedInputText] = useState('');
+  // The draft a question set aside, with the thread it belongs to: an in-place
+  // thread swap must not hand it to another thread's composer.
+  const [savedInput, setSavedInput] = useState<{ sessionId: string; text: string } | null>(null);
+  const savedInputText = savedInput?.sessionId === sessionId ? savedInput.text : '';
   const inputTextRef = useRef('');
   // Wire ids this device sent: their author is the viewer before the server records it.
   const sentHereIds = useRef(new Set<string>());
@@ -748,11 +758,11 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
   // Save input text when question appears, clear after it's restored
   useEffect(() => {
     if (hasQuestion) {
-      setSavedInputText(inputTextRef.current);
+      setSavedInput({ sessionId, text: inputTextRef.current });
     } else {
       // Question dismissed — savedInputText will be consumed by SessionChatInput's initialText
       // Clear it after a tick so it doesn't persist across future mounts
-      const t = setTimeout(() => setSavedInputText(''), 100);
+      const t = setTimeout(() => setSavedInput(null), 100);
       return () => clearTimeout(t);
     }
   }, [hasQuestion]);
@@ -1129,6 +1139,13 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
   const handleTextChange = useCallback((t: string) => {
     inputTextRef.current = t;
   }, []);
+  // A thread swap mounts a new composer: the old thread's text is not this
+  // one's. Reset during render, before the new composer's effects report its text.
+  const inputTextSessionRef = useRef(sessionId);
+  if (inputTextSessionRef.current !== sessionId) {
+    inputTextSessionRef.current = sessionId;
+    inputTextRef.current = '';
+  }
 
   // Agent names for mention highlighting in user bubbles
   const agentNames = useMemo(() => resolvedAgents.map((a) => a.name), [resolvedAgents]);
@@ -1216,12 +1233,33 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
 
   // The change requests this session opened, each at the end of the turn that
   // opened it (web `anchorOutcomes`; KRTX-1678). The server filters the Review
-  // list to this session's changes (KRTX-2316); the 8 s poll shows a change
-  // the agent opens mid-session.
+  // list to this session's changes (KRTX-2316). Only the agent opens a change
+  // mid-session, so the 8 s poll runs only while a turn runs, and one read
+  // after the turn ends catches a change opened in its last step.
+  const reviewQuery = useMemo(
+    () => ({ sessionId: projectSessionId, kind: 'change' as const, limit: SESSION_CHANGES_LIMIT }),
+    [projectSessionId],
+  );
   const { data: reviewItems } = useReviewItems(projectId ?? null, {
-    query: { sessionId: projectSessionId, kind: 'change', limit: SESSION_CHANGES_LIMIT },
+    query: reviewQuery,
     enabled: Boolean(projectSessionId),
+    poll: isBusy,
   });
+  const queryClient = useQueryClient();
+  const reviewWasBusyRef = useRef(isBusy);
+  useEffect(() => {
+    const wasBusy = reviewWasBusyRef.current;
+    reviewWasBusyRef.current = isBusy;
+    if (!wasBusy || isBusy || !projectSessionId) return;
+    // Bound to this thread's key: a swap to another thread does not move it.
+    // A read already in flight began before the turn ended, so it is awaited
+    // (not joined as the final read) and one more read follows it.
+    const filters = { queryKey: reviewKeys.pages(projectId ?? null, reviewQuery), exact: true };
+    const inFlight = queryClient.isFetching(filters) > 0;
+    void queryClient
+      .refetchQueries(filters, { cancelRefetch: false })
+      .then(() => (inFlight ? queryClient.refetchQueries(filters, { cancelRefetch: false }) : undefined));
+  }, [isBusy, projectId, projectSessionId, queryClient, reviewQuery]);
   const sessionChanges = useMemo(
     () => sessionChangeRequests(reviewItems, projectSessionId),
     [reviewItems, projectSessionId],
@@ -1900,9 +1938,20 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
   const handleContentSizeChange = useCallback(
     (_width: number, height: number) => {
       contentHeightRef.current = height;
+      // A reader resting a little above the end sees no scroll event when
+      // the thread grows under them: the chevron is judged here too.
+      if (!followRef.current && viewportHeightRef.current > 0) {
+        updateScrollButton(
+          distanceFromEnd({
+            offset: currentOffsetRef.current,
+            contentHeight: height + extentInsetRef.current,
+            viewportHeight: viewportHeightRef.current,
+          }),
+        );
+      }
       scheduleSettle();
     },
-    [scheduleSettle],
+    [scheduleSettle, updateScrollButton],
   );
 
   // The viewport shrinks when the keyboard opens.
@@ -2457,8 +2506,12 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
         ) : null}
           <SessionChatInput
             // A new field per question: the draft typed before it waits (and
-            // comes back after), and the keyboard stays as it was.
-            key={activeQuestion ? `clarify-${activeQuestion.id}` : 'composer'}
+            // comes back after), and the keyboard stays as it was. A new field
+            // per session too: SessionPage is not remounted on an in-place
+            // thread swap, and a kept field would carry the old thread's text
+            // and attachments into the new one (and save them under its draft
+            // key). The old text is already scheduled under its own key.
+            key={activeQuestion ? `clarify-${activeQuestion.id}` : `composer-${sessionId}`}
             autoFocus={bottomSwap.keepKeyboard}
             inputNativeID={composerInputNativeID}
             onSend={hasQuestion ? handleQuestionClarify : handleSend}
@@ -2741,44 +2794,35 @@ function QueuePanel({
   onSendNow: (id: string) => void;
   isDark: boolean;
 }) {
-  const bgColor = isDark ? withAlpha(THEME.dark.foreground, 0.04) : withAlpha(THEME.light.foreground, 0.03);
-  const borderColor = isDark ? withAlpha(THEME.dark.foreground, 0.08) : withAlpha(THEME.light.foreground, 0.06);
   const mutedText = isDark ? THEME.dark.mutedForeground : THEME.light.mutedForeground;
-  const first = messages[0]?.text ?? '';
+  // Collapsed, a failed row would read as waiting: the header counts the
+  // failed rows and previews the first of them instead.
+  const failed = messages.filter((prompt) => prompt.state === 'failed');
+  const headerLabel = queueHeaderLabel(messages.length, expanded ? 0 : failed.length);
+  const preview = queueRowText((failed[0] ?? messages[0])?.text ?? '');
 
   return (
-    <View
-      style={{
-        borderRadius: 12,
-        backgroundColor: bgColor,
-        borderWidth: 1,
-        borderColor,
-        marginBottom: 8,
-        overflow: 'hidden',
-      }}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: 4 }}>
-        <Button
-          variant="ghost"
-          onPress={onToggle}
-          accessibilityState={{ expanded }}
-          accessibilityLabel={`${queueHeaderLabel(messages.length)}. ${expanded ? 'Hide' : 'Show'} queued messages`}
-          className="h-auto w-auto flex-1 flex-row items-center justify-start gap-2 rounded-none active:opacity-70"
-          style={{ minHeight: 44, paddingLeft: 12, paddingRight: 4, paddingVertical: 10 }}
-        >
-          <Text variant="small" className="leading-5">
-            {queueHeaderLabel(messages.length)}
-          </Text>
-          <Text variant="muted" numberOfLines={1} className="flex-1">
-            {expanded ? '' : first}
-          </Text>
-          {expanded ? (
-            <CaretUpIcon size={14} color={mutedText} />
-          ) : (
-            <CaretDownIcon size={14} color={mutedText} />
-          )}
-        </Button>
-      </View>
+    <View className="mb-2 overflow-hidden rounded-xl bg-secondary">
+      <Button
+        variant="ghost"
+        size="lg"
+        onPress={onToggle}
+        accessibilityState={{ expanded }}
+        accessibilityLabel={`${headerLabel}. ${expanded ? 'Hide' : 'Show'} queued messages`}
+        className="w-full justify-start rounded-none pl-3 pr-4"
+      >
+        <Text variant="small" className="text-sm leading-5">
+          {headerLabel}
+        </Text>
+        <Text variant="muted" numberOfLines={1} className="flex-1 text-sm text-muted-foreground">
+          {expanded ? '' : preview}
+        </Text>
+        {expanded ? (
+          <CaretUpIcon size={14} color={mutedText} />
+        ) : (
+          <CaretDownIcon size={14} color={mutedText} />
+        )}
+      </Button>
 
       {expanded && messages.length > 0 && (
         <View style={{ maxHeight: 176 }}>
@@ -2786,8 +2830,9 @@ function QueuePanel({
             {messages.map((qm) => {
               const actions = actionsOf?.(qm) ?? { own: true, removable: true };
               return (
+              <React.Fragment key={qm.prompt_id}>
+              <Separator />
               <View
-                key={qm.prompt_id}
                 style={{
                   flexDirection: 'row',
                   alignItems: 'center',
@@ -2795,8 +2840,6 @@ function QueuePanel({
                   paddingLeft: 12,
                   paddingRight: 4,
                   paddingVertical: 2,
-                  borderTopWidth: 1,
-                  borderTopColor: borderColor,
                 }}
               >
                 {(() => {
@@ -2839,6 +2882,7 @@ function QueuePanel({
                   </Button>
                 )}
               </View>
+              </React.Fragment>
               );
             })}
           </ScrollView>

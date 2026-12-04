@@ -87,7 +87,11 @@ export function DriveFolderTree({
   const tree = { drive, isDrive, current: path, expanded, leaves, onToggle: toggle, onLeaf: markLeaf, onOpen };
 
   return (
-    <nav aria-label={t('folderTree')} className="border-border hidden w-64 shrink-0 space-y-4 overflow-y-auto border-r p-2 md:block">
+    // Absolute, so the tree scrolls by itself and never sets the page's height:
+    // in flow, a long tree grew the whole page past the window, and the window
+    // clips it, so neither the tree nor the grid could scroll. The host draws
+    // the column (`DriveTreeColumn` in files-view.tsx).
+    <nav aria-label={t('folderTree')} className="absolute inset-0 space-y-4 overflow-y-auto p-2">
       <ul className="space-y-0.5">
         {personal ? (
           <PlaceRow icon={Home} label={t('myDrive')} active={within(path, personal)} onClick={() => onOpen(personal)} />

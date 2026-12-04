@@ -291,6 +291,7 @@
     "retry": "Riprova",
     "send": "Invia",
     "back": "Indietro",
+    "forward": "Avanti",
     "new": "Nuovo",
     "create": "Crea",
     "update": "Aggiorna",
@@ -580,6 +581,8 @@
     "rail": {
       "settings": "Preferenze",
       "backToApp": "Torna all'app",
+      "hideSidebar": "Nascondi barra laterale",
+      "showSidebar": "Mostra barra laterale",
       "close": "Chiudi",
       "docs": "Documentazione",
       "search": "Cerca nelle preferenze",
@@ -1383,10 +1386,6 @@
           "name": "Schede desktop",
           "description": "L'app desktop mostra schede come quelle di un browser nella barra del titolo: ogni sessione, artefatto e pagina si apre nella propria scheda, e ⌘T, ⌘W e ⌘1–9 funzionano come in un browser. L'app web non cambia."
         },
-        "calendar": {
-          "name": "Calendario",
-          "description": "Un calendario condiviso per persone e agenti: elementi con una data, i partecipanti e commenti, accanto ai trigger e ai Loop pianificati. Menziona qualcuno con @ per avvisarlo. Gli agenti usano `kortix calendar`."
-        },
         "review_swipe": {
           "name": "Schede di revisione",
           "description": "«Serve a te» nella pagina Revisione si apre come un mazzo di schede: un elemento per scheda. Scorri a destra per approvare o unire, a sinistra per rimandarlo all’agente con cosa cambiare."
@@ -1444,7 +1443,28 @@
       },
       "wip": "Work in progress",
       "wipNote": "Non ancora consigliato: può cambiare o smettere di funzionare.",
-      "onCount": "{on} su {total} attive"
+      "onCount": "{on} su {total} attive",
+      "groups": {
+        "experience": {
+          "title": "Esperienza",
+          "description": "Come appare l'app e come ti muovi al suo interno."
+        },
+        "identity": {
+          "title": "Identità dell'agente",
+          "description": "Ciò che un agente possiede a proprio nome: una casella email, un numero di telefono, accessi e carte."
+        },
+        "automation": {
+          "title": "Automazione",
+          "description": "Agenti che continuano a lavorare da soli: loop, obiettivi, team ed eventi."
+        },
+        "platform": {
+          "title": "Piattaforma",
+          "description": "Archiviazione, regioni, preparazione delle sessioni e strumenti per sviluppatori."
+        },
+        "other": {
+          "title": "Altro"
+        }
+      }
     },
     "plan": {
       "managedByAdmin": "Gestito da un amministratore del workspace",
@@ -2012,7 +2032,6 @@
       "more": "Altro",
       "title": "Canali"
     },
-    "calendar": "Calendario",
     "running": "In corso",
     "runningCount": "{count, plural, one {# sessione in corso} other {# sessioni in corso}}",
     "runningTitle": "In corso ora",
@@ -3707,7 +3726,6 @@
       "automation_recovered": "Avviso di ripristino",
       "capture_device_down": "Computer Capture fermo",
       "capture_device_recovered": "Computer Capture di nuovo in registrazione",
-      "mention": "Menzioni",
       "channel_failed": "Canale in errore",
       "channel_recovered": "Canale di nuovo funzionante"
     },
@@ -3721,7 +3739,6 @@
       "automation_recovered": "Un trigger o un ciclo che falliva torna a funzionare.",
       "capture_device_down": "Un computer Kortix Capture non registra. Inviato a chi gestisce Capture.",
       "capture_device_recovered": "Un computer Kortix Capture che si era fermato registra di nuovo.",
-      "mention": "Qualcun altro ti menziona o ti aggiunge a un elemento del calendario.",
       "channel_failed": "Una casella email o un’app di chat non avvia sessioni dai suoi messaggi. Inviato a chi gestisce il workspace.",
       "channel_recovered": "Un canale in errore avvia di nuovo le sessioni."
     },
@@ -5216,13 +5233,11 @@
       "storyOutcomesDescription": "Kortix is built for the operator work that usually bounces between people, tabs, and tools. The result is something your team can use, not another answer to copy somewhere else.",
       "storyUseCasesEyebrow": "Use cases",
       "storyUseCasesTitle": "Inizia dove il lavoro ti sta già aspettando.",
-      "storyUseCasesDescription": "Kortix può aiutare ogni team con gli strumenti che già utilizza. Scegli un flusso di lavoro, collega le app giuste tramite Pipedream e mostra un risultato finito che le persone possono rivedere, inviare o sviluppare ulteriormente.",
       "storyUseCasesTabGrowth": "Growth",
       "storyUseCasesTabPeopleLegal": "Persone e Legale",
       "storyUseCasesTabFinanceOps": "Finanza e Operazioni",
       "storyUseCasesTabSupportData": "Supporto e Dati",
       "storyUseCasesActiveLabel": "Active area",
-      "storyUseCasesPlatformLabel": "Si connette tramite Pipedream",
       "storyUseCasesWorkflowLabel": "Workflow",
       "storyUseCasesStackLabel": "Connector stack",
       "storyUseCasesGrowthSummary": "Per i team di vendita e marketing, Kortix gestisce la preparazione, la pulizia, la gestione e il reporting che di solito si trovano tra le riunioni, gli aggiornamenti del CRM, i fogli di calcolo e le conversazioni su Slack.",
@@ -5516,9 +5531,7 @@
       "line269JsxAttrDescBringYourOwnApiKeysOrSubscriptionOr": "Porta le tue chiavi API o il tuo abbonamento, oppure usa il calcolo cloud di Kortix.",
       "line278JsxTextConnectEverything": "Connettere tutto",
       "line279JsxTextOneSecureLayerToYourWholeStack": "Un unico livello sicuro per tutto il tuo stack.",
-      "line280JsxTextConnectOnceViaOauthMcpRestOrPipedream": "Connettiti una sola volta tramite OAuth, MCP, REST o Pipedream. Gli agenti raggiungono ogni strumento tramite un unico livello con ambito definito: le credenziali vengono iniettate a runtime, mai esposte, e governate da policy per utente e per agente.",
       "line285JsxAttrTitleAnyProtocol": "Qualsiasi protocollo",
-      "line285JsxAttrDescOauthMcpRestPipedreamCli3000Connectors": "OAuth, MCP, REST, Pipedream, CLI: oltre 3.000 connettori pronte all'uso.",
       "line286JsxAttrTitleScopedInjected": "Con ambito definito e iniettato",
       "line286JsxAttrDescOneTokenToTheSandboxCredentialsInjectedAt": "Un token per la sandbox; le credenziali vengono iniettate a livello di rete e mai esposte.",
       "line287JsxAttrDescAllowBlockOrRequireApprovalPerConnectorPer": "Consenti, blocca o richiedi approvazione per connettore, per utente e per agente.",
@@ -9870,8 +9883,6 @@
     "autoAppAppAccountsIdPageJsxTextMemberNoImplicit64132e74": "Membro: nessun accesso implicito al workspace",
     "autoAppAppAccountsIdTokensTokenIdPageJsxAttrTitle403e73a7": "Autorizzazioni token",
     "autoAppAppAccountsIdTokensTokenIdPageJsxTextTokens36bb9aad": "I token ereditano il ruolo nel workspace e le appartenenze ai gruppi del creatore al momento della richiesta. Per restringere ciò che un token può raggiungere, adattalo a un sing",
-    "autoAppAppConnectorsPageJsxTextCloseWindowa183ed6a": "Chiudi la finestra",
-    "autoAppAppConnectorsPageJsxTextGoToProjectsfb39e5ad": "Vai ai workspace",
     "autoAppAppProjectsIdSessionsSessionIdPageJsxAttrTitlebf9bba8c": "Iscriviti per iniziare le sessioni",
     "autoAppAppProjectsIdSessionsSessionIdPageJsxAttrMessage93bc2779": "Questo workspace non ha ancora un piano. Scegli un importo mensile di crediti per eseguire le sessioni. Tutti i membri condividono un unico pool.",
     "autoAppAppProjectsIdSessionsSessionIdPageJsxTextSubscribe40f5b8e1": "Scegli un piano",
@@ -9930,7 +9941,6 @@
     "autoAppPublicMarketingDevelopersPageJsxAttrLabelOnlyAfa7b37b0": "solo un token con ambito lascia la scatola",
     "autoAppPublicMarketingDevelopersPageJsxTextKortixConnector80880ab2": "Esecutore testamentario di Kortix",
     "autoAppPublicMarketingDevelopersPageJsxTextConnectProxyGateway799c9a68": "connettere proxy · gateway",
-    "autoAppPublicMarketingDevelopersPageJsxText3000Moree9562262": "+ altri 3.000 tramite Pipedream",
     "autoAppPublicMarketingDevelopersPageJsxTextTheRepoIsf35cb375": "il pronti contro termine è il prodotto",
     "autoAppPublicMarketingDevelopersPageJsxTextDeclareItOnce7b7c95e7": "dichiararlo una volta",
     "autoAppPublicMarketingDevelopersPageJsxTextOneKortixToml1138e741": "Un kortix.yaml. Un repo git.",
@@ -10282,7 +10292,6 @@
     "autoComponentsHomeInteractiveDemoPagesChatPageJsxTextTry70dc3164": "Provane un altro",
     "autoComponentsHomeInteractiveDemoPagesConnectorsPageJsxText36d607807": "Oltre 3.000 app · connesse una volta, condivise in modo sicuro all'interno dell'organizzazione",
     "autoComponentsHomeInteractiveDemoPagesConnectorsPageJsxAttrPlaceholder6a77c4eb": "Cerca app...",
-    "autoComponentsHomeInteractiveDemoPagesConnectorsPageJsxTextPipedreamf86d3760": "Pipedream, MCP, OpenAPI, GraphQL e HTTP raw: un'unica interfaccia esecutore",
     "autoComponentsHomeInteractiveDemoPagesConnectorsPageJsxTextNob06fedb2": "Nessuna app in primo piano corrisponde a \"",
     "autoComponentsHomeInteractiveDemoPagesModelsPageJsxAttrSubb32ed537": "Porta qualsiasi provider: instradato per sessione, le chiavi rimangono in Secrets",
     "autoComponentsHomeInteractiveDemoPagesModelsPageJsxTextConnecting6d7cacee": "La connessione di un provider scrive la sua chiave API su Secrets: le sessioni la raccolgono all'avvio del sandbox.",
@@ -10303,7 +10312,6 @@
     "autoComponentsHomeInteractiveDemoSectionJsxTextBuildOutYour4428d562": "Costruisci il tuo workspace",
     "autoComponentsHomeInteractiveDemoSectionJsxText3000Apps0dfb5b41": "Oltre 3.000 app · connesse una volta, condivise in modo sicuro all'interno dell'organizzazione",
     "autoComponentsHomeInteractiveDemoSectionJsxAttrPlaceholderSearchApps86c6a76e": "Cerca app...",
-    "autoComponentsHomeInteractiveDemoSectionJsxTextPipedreamMCPOpenAPI8368edb1": "Pipedream, MCP, OpenAPI, GraphQL e HTTP raw: un'unica interfaccia esecutore",
     "autoComponentsHomeInteractiveDemoSectionJsxTextNoFeaturedAppe3ac15b4": "Nessuna app in primo piano corrisponde a \"",
     "autoComponentsHomeInteractiveDemoSectionJsxTextConnectingAProvider652bae2b": "La connessione di un provider scrive la sua chiave API su Secrets: le sessioni la raccolgono all'avvio del sandbox.",
     "autoComponentsHomeInteractiveDemoSectionJsxAttrSubRunThisb0deafba": "Esegui questo workspace dalla chat: collega un'area di lavoro Slack e il tuo agente risponde nei canali a cui lo inviti.",
@@ -10598,7 +10606,6 @@
     "autoComponentsSetupLinksConnectorIntakeJsxTextSignInIn5b6c05ee": "accedi nella finestra che si è aperta. Una volta connesso, puoi chiuderlo e dire all'agente \"fatto\".",
     "autoComponentsSetupLinksConnectorIntakeJsxTextReopenConnectWindowb7f822cd": "Riapri la finestra di connessione",
     "autoComponentsSetupLinksConnectorIntakeJsxText1ClickConnect9e029325": "Connessione con 1 clic",
-    "autoComponentsSetupLinksConnectorIntakeJsxTextViaPipedreamNo5dadf477": "— nessuna chiave viene incollata nella chat o memorizzata nel repository.",
     "autoComponentsSetupLinksSecretIntakeFormJsxTextSavedSecurelyd63e94b1": "Salvato in modo sicuro",
     "autoComponentsSetupLinksSecretIntakeFormJsxTextYouCand69604da": "Puoi chiuderlo. L'agente lo raccoglierà: digli \"fatto\" per continuare.",
     "autoComponentsTabsPreviewTabContentJsxAttrTitleEnterA2bdb9e26": "Inserisci una porta sandbox, ad es. 3000",
@@ -12670,7 +12677,6 @@
       "text37e3f6c2697b": "Griglia — prossimità 2D",
       "text37fa6abce246": "Ricorre alla rotazione ambientale.",
       "text380c0b05bcfc": "Regole per pattern",
-      "text380ded41df15": "L’autorizzazione non è stata completata. Chiudi questa scheda e avvia nuovamente la connessione dal terminale o dalla dashboard.",
       "text380efe8cc760": "Cancella un filtro o seleziona un intervallo più ampio.",
       "text381195b0a9b3": "Oltre 3.000 app con un clic, oltre a MCP, OpenAPI, Postman, GraphQL e HTTP grezzo",
       "text3822b0412ed7": "Nessun fallback",
@@ -12919,7 +12925,6 @@
       "text3f2d97c61a7e": "Impossibile caricare il catalogo",
       "text3f3af1ecebbd": "sessione",
       "text3f3d54f50e6f": "Impossibile aggiornare il diritto Enterprise",
-      "text3f45cbce573b": "Connettore collegato",
       "text3f4bc921bd3a": "In attesa dello stato di salute",
       "text3f4bffb0238c": "Esportazione massiva — bozza di specifica",
       "text3f4f94c9ca11": "Contrassegnato come sensibile — ora le letture richiedono conferma",
@@ -12992,7 +12997,7 @@
       "text40e5d3da0f35": "cta + isIconHidden + corpo lungo",
       "text40e953f91129": "318,700",
       "text40f531d6cd85": "Accedi di nuovo per continuare.",
-      "text40f61622c4a4": "connettori connessioni pipedream mcp openapi postman raccolte connettore",
+      "texte3b9f31f9549": "connettori connessioni mcp openapi postman raccolte connettore",
       "text410083735735": "consenti",
       "text41089bf34bc8": "Lo stesso connettore, leggibile da un agente e invisibile a un altro.",
       "text41112adcd22c": "Provision",
@@ -13199,7 +13204,6 @@
       "text46aee81d0b69": "Mentre Product / Eng consolida la piattaforma, R&D ne spinge l’evoluzione.",
       "text46c0ee68c43d": "Crea un'applicazione aziendale",
       "text46c307963f84": "Impossibile revocare questo link",
-      "text46c38eba6711": "Oltre 3.000 app con un clic tramite Pipedream — OAuth gestito per te",
       "text46c541363b02": "In esecuzione…",
       "text46c67c4b4a86": "Kortix per i team People e recruiting",
       "text46c6aec94116": "Dalla sorgente. Scegli Intestazione personalizzata per modificarla.",
@@ -13712,7 +13716,6 @@
       "text5535245f3459": "Funzionalità di ricerca",
       "text553d1ec7c9e6": "Potresti non avere l'autorizzazione per leggere questo file.",
       "text55412336c1c2": "Apri azioni CSV",
-      "text554add02368e": ". Pipedream non è coinvolto.",
       "text5557acb8176b": "Scrivi file",
       "text555cd401b3c3": "Abbonamento ChatGPT scollegato",
       "text5562d6d4c826": "Identità del visualizzatore",
@@ -13842,7 +13845,6 @@
       "text593e3823343a": "Assegna gruppo all'app",
       "text594bdd4c19b2": "Chiedi prima di ogni utilizzo",
       "text59611ccab0af": "Impossibile ruotare il segreto",
-      "text596c52f1eb65": "Connessione non riuscita",
       "text5970362b52d5": "Condizione di fallback",
       "text59711e8b2cf8": "Client CLI",
       "text59845e809cc9": "La richiesta di analisi non è riuscita.",
@@ -13999,7 +14001,6 @@
       "text5e2e76e79516": "Programma aggiornato",
       "text5e3de76869f3": "Riattivazione della sandbox…",
       "text5e4efd91b927": "Tutto ripreso",
-      "text5e4f6c67b8fe": "Credenziali Pipedream per il catalogo di oltre 3.000 app — facoltative e saltate per impostazione predefinita — poi la scelta se aggiornare automaticamente ogni notte.",
       "text5e5eba7f41ab": "Apri workspace",
       "text5e74adcd4bfb": "App → scheda Sign On → link \"Identity Provider metadata\"",
       "text5e835fd4ee59": "Configuri tutto nella procedura guidata unica di Cloudflare “Add an application” (le schede Configuration / Authentication / Policies / Overview vengono visualizzate solo quando modifichi l'app in un secondo momento). Per prima cosa, incolla i valori del service provider di Kortix nei campi di Cloudflare.",
@@ -14129,7 +14130,6 @@
       "text623d982415d0": "Disponibile oggi",
       "text6250d5725dda": "Non salvato",
       "text6251a79326de": "Un record A per il dominio e per api.<domain>",
-      "text6257cc52416f": "Autorizzazione completata. Puoi chiudere questa scheda e tornare al punto di partenza. Il tuo agente può usare subito questa connessione.",
       "text625e6bf05289": "Impossibile caricare i costi del workspace",
       "text6261ccf529dc": "Incollali nella configurazione SAML del tuo identity provider.",
       "text6264f3bfdd91": "Comando Clona",
@@ -15378,7 +15378,6 @@
       "text878abd024f27": "Inserisci una porta, ad es. 3000",
       "text878fecea2993": "Pannello Basic SAML Configuration con Identifier e Reply URL compilati",
       "text8795b764ac98": "Nessun client OAuth configurato per questa App — i membri non possono usare \"Continue with GitHub\" per collegare un'installazione esistente al proprio account. Aggiungi ID e segreto client tramite Reconfigure, oppure imposta KORTIX_GITHUB_APP_CLIENT_ID/KORTIX_GITHUB_APP_CLIENT_SECRET.",
-      "text87a46ec2620a": "OAuth di Pipedream",
       "text87b42e40c2a2": "Approvato",
       "text87b8a3923fbb": "Creazione dello snapshot non riuscita dopo 3 tentativi.",
       "text87bb59ba2f92": "Spazio di lavoro",
@@ -17578,7 +17577,6 @@
       "textc614ae8886f0": "Percorso della cartella",
       "textc616e8ff6ba3": "Sessione · {value0}",
       "textc618a193ffe9": "terze parti",
-      "textc618c6bd416a": "Autorizza tramite Pipedream.",
       "textc61d3d5725a1": "Workspace · Impostazioni",
       "textc6208e337ba1": "Due file definiscono l'azienda.",
       "textc62da8a2d904": "Prova a modificare i filtri o a cancellare la ricerca.",
@@ -18341,7 +18339,6 @@
       "textdb13bf0f0045": "Interroga il data warehouse secondo una pianificazione, confronta il risultato con la settimana precedente, crea il grafico e pubblica tutto su Slack mentre dormi.",
       "textdb16253b2304": "Scegli il gruppo a cui devono unirsi queste {count} persone.",
       "textdb1e359790c5": "Qual è il nome della tua app?",
-      "textdb21fb39e064": "    provider: pipedream",
       "textdb2994c1db34": "ACS URL",
       "textdb41b06d8460": "Nessuna funzionalità corrispondente a \"{value0}\"",
       "textdb482d99cacb": "valori.",
@@ -19774,8 +19771,6 @@
       "text334e88b99fc4": "Autorizzazioni effettive verificate in blocco",
       "text604c87003912": "Runtime legacy della sandbox inizializzato",
       "textb3492f3eb868": "Sessione associata al thread Slack",
-      "text49698c402950": "App Pipedream sfogliate",
-      "texteade65b9fe9a": "Categorie Pipedream sfogliate",
       "text41a15aa3b9c6": "Catalogo di scoperta dei connettori sfogliato",
       "text73337d837687": "Categorie del catalogo di scoperta sfogliate",
       "text6335c5f0e24b": "App con connessione rapida sfogliate",
@@ -20022,7 +20017,6 @@
       "text83ab3fb9b2a2": "Eventi di audit della sessione limitati in frequenza",
       "text689b17c24936": "Abbonamento riattivato",
       "text9cb53a5e9417": "Evento del ciclo di vita della sandbox Daytona ricevuto",
-      "text0d6af7d6f1f4": "Webhook di connessione Pipedream ricevuto",
       "text16fc1646649f": "Evento del ciclo di vita della sandbox Platinum ricevuto",
       "text195566b17137": "Evento Slack ricevuto",
       "text3d6839e05f1c": "Interazione Slack ricevuta",
@@ -22429,14 +22423,14 @@
   },
   "dataBoundary": {
     "label": "Confine dati UE",
-    "description": "Mantiene le sandbox e i file di questo workspace nell'UE e disattiva i connettori Composio e Pipedream. Modelli, canali, ricerca web, dettatura e notifiche push continuano a funzionare tramite servizi negli Stati Uniti.",
+    "description": "Mantiene sandbox e file nell'UE. Disattiva i connettori Composio.",
     "noPermissionDescription": "Mantiene i dati di questo workspace nell'UE. Solo i proprietari e gli admin del workspace possono modificarlo.",
     "modelsNoticeTitle": "Il confine dei dati UE è attivo",
     "enableTitle": "Attivare il confine dati UE?",
-    "enableDescription": "Sandbox e file restano nell'UE, e i connettori Composio e Pipedream si disattivano per tutti in questo workspace. Modelli, canali, ricerca web, dettatura e notifiche push continuano a funzionare tramite servizi negli Stati Uniti.",
+    "enableDescription": "Sandbox e file restano nell'UE, e i connettori Composio si disattivano per tutti in questo workspace. Modelli, canali, ricerca web, dettatura e notifiche dell'app mobile continuano a funzionare tramite servizi fuori dall'UE.",
     "enableConfirm": "Attiva",
     "disableTitle": "Disattivare il confine dati UE?",
-    "disableDescription": "I connettori Composio e Pipedream tornano a funzionare, e nuove sandbox e nuovi file possono essere creati fuori dall'UE.",
+    "disableDescription": "I connettori Composio tornano a funzionare, e nuove sandbox e nuovi file possono essere creati fuori dall'UE.",
     "disableConfirm": "Disattiva",
     "enabledToast": "Confine dati UE attivo",
     "disabledToast": "Confine dati UE disattivato",
@@ -22475,8 +22469,8 @@
       },
       "sandboxes": {
         "name": "Sandbox e file",
-        "in_eu": "Ogni sandbox funziona nell'UE.",
-        "open": "Le sandbox possono funzionare negli Stati Uniti."
+        "in_eu": "Sandbox e file funzionano nell'UE.",
+        "open": "Alcune sessioni o alcuni file sono fuori dall'UE, oppure le nuove sessioni partono negli Stati Uniti."
       },
       "models": {
         "name": "Modelli di IA",
@@ -22489,24 +22483,24 @@
         "open": "Gira su un servizio vocale negli Stati Uniti."
       },
       "connectors": {
-        "name": "Connettori Composio e Pipedream",
-        "blocked": "I connettori Google funzionano ancora.",
-        "open": "Funzionano negli Stati Uniti."
+        "name": "Connettori Composio",
+        "blocked": "I connettori che chiamano direttamente il loro servizio, come Google, funzionano ancora.",
+        "open": "Composio funziona negli Stati Uniti."
       },
       "channels": {
         "name": "Canali",
-        "depends": "Slack, Microsoft Teams, Telegram, Discord e l'email continuano a funzionare. I loro messaggi passano per servizi negli Stati Uniti.",
-        "open": "Slack, Microsoft Teams, Telegram, Discord e l'email funzionano negli Stati Uniti."
+        "depends": "Slack, Microsoft Teams, Telegram, Discord, email e telefono continuano a funzionare. I messaggi passano per il servizio che colleghi: dove li conserva dipende da quel servizio e dal tuo piano. Le caselle email e i numeri di telefono di Kortix funzionano negli Stati Uniti.",
+        "open": "I messaggi passano per il servizio che colleghi: dove li conserva dipende da quel servizio e dal tuo piano. Le caselle email e i numeri di telefono di Kortix funzionano negli Stati Uniti."
       },
       "web_search": {
         "name": "Ricerca web",
-        "depends": "Gli agenti continuano a cercare sul web e a leggere pagine, tramite servizi negli Stati Uniti.",
-        "open": "Passa per servizi negli Stati Uniti."
+        "depends": "Gli agenti continuano a cercare sul web e a leggere pagine, tramite Tavily, Serper e Firecrawl negli Stati Uniti.",
+        "open": "Se ne occupano Tavily, Serper e Firecrawl, negli Stati Uniti."
       },
       "push_notifications": {
         "name": "Notifiche push",
-        "depends": "Vengono ancora inviate, tramite servizi negli Stati Uniti.",
-        "open": "Inviate tramite servizi negli Stati Uniti."
+        "depends": "Notifiche dell'app mobile Kortix. Le notifiche di ogni app arrivano agli iPhone tramite Apple e ai telefoni Android tramite Google. Le nostre ci arrivano tramite Expo, negli Stati Uniti. Le notifiche del browser sono cifrate: solo il tuo browser può leggerle.",
+        "open": "Notifiche dell'app mobile Kortix. Le notifiche di ogni app arrivano agli iPhone tramite Apple e ai telefoni Android tramite Google. Le nostre ci arrivano tramite Expo, negli Stati Uniti. Le notifiche del browser sono cifrate: solo il tuo browser può leggerle."
       }
     }
   },
@@ -22730,18 +22724,12 @@
     "noticeReconnectBody": "Nessun account è autorizzato. Ricollegane uno nella scheda Account.",
     "noticeErrorTitle": "Kortix non è riuscito a caricare {name}",
     "noticeErrorBody": "L’ultimo tentativo di leggere i suoi strumenti non è riuscito. Controlla la credenziale e le impostazioni di connessione, poi riprova.",
-    "moveTitle": "Sposta {app} da {provider}",
-    "moveBody": "Kortix dismette {provider}. Accedi una volta a {app} e questo connettore funzionerà su Kortix. Agenti, trigger e kortix.yaml continuano a usare {slug}.",
-    "moveNoneTitle": "{name} passa da {provider}",
-    "moveNoneBody": "Kortix non ha ancora una connessione diretta per {name}. Continua a funzionare tramite {provider}.",
     "moveAction": "Sposta su Kortix",
     "moveFinishAction": "Completa lo spostamento",
     "moveConfirmTitle": "Spostare su {app}?",
     "moveConfirmBody": "{count, plural, one {# altro account di questo connettore dovrà accedere di nuovo dopo lo spostamento.} other {# altri account di questo connettore dovranno accedere di nuovo dopo lo spostamento.}} {provider} continua a funzionare finché non completi l'accesso.",
     "moveNoSignIn": "{app} non ha un accesso con un clic su questo deployment.",
     "moveDone": "{name} ora funziona su Kortix.",
-    "movesBannerTitle": "{count, plural, one {# connettore può passare} other {# connettori possono passare}} a Kortix",
-    "movesBannerBody": "Kortix sta dismettendo Pipedream. Apri ciascuno e scegli Sposta su Kortix:",
     "nameLabel": "Nome",
     "toolsEmptyBody": "{name} non ha segnalato alcuno strumento. Compariranno qui dopo la connessione.",
     "stripStatus": "Stato",
@@ -22765,10 +22753,7 @@
     "infoRunsThrough": "Provider",
     "infoSignsInWith": "Accesso con",
     "infoCategory": "Categoria",
-    "infoAppEvents": "Eventi",
-    "infoAppEventsYes": "Supportati",
     "authOAuth": "Accesso OAuth",
-    "authApiKey": "Chiave API",
     "authNone": "Nessun accesso",
     "providerInfoTitle": "Chi gestisce cosa",
     "providerInfoLogin": "Accesso",
@@ -23229,6 +23214,10 @@
     "promoLabel": "Kortix in Chrome",
     "dismissPromo": "Chiudi",
     "steps": {
+      "open": {
+        "title": "Apri in Chrome",
+        "description": "Usa Chrome, Edge, Brave o Arc. Copia il link e aprilo lì."
+      },
       "install": {
         "title": "Aggiungi l'estensione",
         "description": "Dal Chrome Web Store.",
@@ -25417,86 +25406,6 @@
     "search": "Cerca obiettivi",
     "noMatch": "Nessun obiettivo corrisponde"
   },
-  "calendar": {
-    "title": "Calendario",
-    "gateDescription": "Un calendario condiviso per persone e agenti: elementi con una data, i partecipanti e commenti, accanto ai tuoi trigger e Loop pianificati.",
-    "newItem": "Nuovo elemento",
-    "today": "Oggi",
-    "previousWeek": "Settimana precedente",
-    "nextWeek": "Settimana successiva",
-    "previousMonth": "Mese precedente",
-    "nextMonth": "Mese successivo",
-    "week": "Settimana",
-    "month": "Mese",
-    "view": "Vista",
-    "triggers": "Trigger",
-    "filter": {
-      "everyone": "Tutti",
-      "me": "Miei"
-    },
-    "people": "Persone",
-    "agents": "Agenti",
-    "searchPeople": "Cerca persone e agenti",
-    "noDate": "Senza data",
-    "noDateHint": "Gli elementi senza data aspettano qui.",
-    "allDay": "Tutto il giorno",
-    "startTime": "Ora di inizio",
-    "endTime": "Ora di fine",
-    "overdue": "In ritardo",
-    "status": {
-      "done": "Fatto"
-    },
-    "comments": "{count, plural, one {# commento} other {# commenti}}",
-    "formerMember": "Ex membro",
-    "lastRun": "Ultima esecuzione",
-    "lastRunFailed": "Ultima esecuzione non riuscita",
-    "loop": "Loop",
-    "trigger": "Trigger",
-    "addOn": "Nuovo elemento il {day}",
-    "dayEntries": "{day}, {count, plural, one {# voce} other {# voci}}",
-    "showWeekOf": "Mostra la settimana del {day}",
-    "more": "altri {count}",
-    "when": "Quando",
-    "created": "Creato",
-    "clearDate": "Rimuovi data",
-    "saveFailed": "La modifica non è stata salvata.",
-    "close": "Chiudi",
-    "goneTitle": "Elemento eliminato",
-    "goneBody": "Questo elemento non esiste più.",
-    "loadFailed": "Il calendario non è stato caricato.",
-    "itemLoadFailed": "Questo elemento non è stato caricato.",
-    "tryAgain": "Riprova",
-    "commentFailed": "Il commento non è stato aggiunto.",
-    "reopen": "Riapri",
-    "markDone": "Segna come fatto",
-    "moreActions": "Altre azioni",
-    "delete": "Elimina",
-    "deleteTitle": "Eliminare questo elemento?",
-    "deleteBody": "«{title}» e i suoi commenti vengono eliminati per tutti.",
-    "deleteFailed": "L'elemento non è stato eliminato.",
-    "titleLabel": "Titolo",
-    "titlePlaceholder": "Cosa deve succedere",
-    "openSession": "Apri sessione",
-    "notes": "Note",
-    "notesPlaceholder": "Aggiungi dettagli. Digita @ per menzionare qualcuno.",
-    "commentsTitle": "Commenti",
-    "commentLabel": "Commento",
-    "commentPlaceholder": "Scrivi un commento. Digita @ per menzionare qualcuno.",
-    "comment": "Commenta",
-    "kind": "Tipo",
-    "target": "Esegue",
-    "session": "Sessione",
-    "schedule": "Pianificazione",
-    "thisDay": "Questo giorno",
-    "nextRun": "Prossima esecuzione",
-    "failed": "non riuscita",
-    "succeeded": "riuscita",
-    "prompt": "Prompt",
-    "openTriggers": "Apri in Trigger",
-    "cancel": "Annulla",
-    "create": "Crea",
-    "runs": "{capped, select, yes {{count}+ esecuzioni} other {{count, plural, one {# esecuzione} other {# esecuzioni}}}}"
-  },
   "agentEditor": {
     "manage": "Gestisci",
     "overviewTitle": "Panoramica",
@@ -25919,6 +25828,8 @@
     "actions": "Azioni",
     "actionsFor": "Azioni per {name}",
     "openNewTab": "Apri in una nuova scheda",
+    "downloadOriginal": "Scarica originale",
+    "downloadFailed": "Impossibile scaricare “{title}”. Riprova.",
     "pin": "Fissa",
     "unpin": "Rimuovi",
     "share": "Condividi",
@@ -27725,7 +27636,7 @@
       "restricted": "Questo server crea workspace solo per le persone invitate. Chiedi a un amministratore di invitare {email}.",
       "freeCreditsRule": "Solo il tuo primo workspace riceve i crediti gratuiti mensili.",
       "euDataBoundary": "Mantieni i dati di questo workspace nell'UE",
-      "euDataBoundaryHint": "Sandbox e file restano nell'UE. I connettori Composio e Pipedream sono disattivati. Puoi cambiarlo più tardi in Sicurezza."
+      "euDataBoundaryHint": "Sandbox e file restano nell'UE. I connettori Composio sono disattivati. Puoi cambiarlo più tardi in Sicurezza."
     },
     "settings": {
       "title": "Impostazioni del workspace",
@@ -28307,7 +28218,6 @@
     "settings": "Impostazioni",
     "pages": {
       "apps": "App",
-      "calendar": "Calendario",
       "chat": "Chat",
       "drive": "Drive",
       "files": "File",

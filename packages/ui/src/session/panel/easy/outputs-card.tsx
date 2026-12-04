@@ -138,6 +138,18 @@ function isOpenable(output: OutputItem): boolean {
  */
 const VISIBLE_LIMIT = 8;
 
+/**
+ * Rows the folded list draws: the first deliverables (or the first outputs,
+ * when there is no deliverable) plus the "N more" row. `OutputsCard` sizes its
+ * floor from this, so the floor never asks for rows the list does not have.
+ */
+function foldedRowCount(outputs: OutputItem[]): number {
+  const deliverables = outputs.filter((o) => !isScaffoldingOutput(o));
+  const base = deliverables.length > 0 ? deliverables : outputs;
+  const shown = Math.min(base.length, VISIBLE_LIMIT);
+  return shown + (outputs.length > shown ? 1 : 0);
+}
+
 /** One tappable row — split out of `OutputRows` so the grouped and flat
  *  branches render the identical row markup instead of two copies drifting
  *  apart. */
@@ -339,6 +351,9 @@ export function OutputsCard({
       isEmpty={false}
       contentClassName={cn('flex min-h-0 flex-col pb-2', !fill && 'max-h-40 overflow-y-auto')}
       fill={fill}
+      // Title plus up to 3 rows stay on screen however long Context grows; the
+      // column scrolls for the rest.
+      minRows={Math.min(foldedRowCount(outputs), 3)}
       headerAction={<DownloadAllAction outputs={outputs} />}
     >
       <OutputRows outputs={outputs} onOpenOutput={onOpenOutput} />

@@ -32,7 +32,7 @@ describe('the canonical tab order', () => {
   });
 
   test('a connector that yields every tab emits them in that literal sequence', () => {
-    const tabs = connectorTabs(conn({ provider: 'pipedream' }), {
+    const tabs = connectorTabs(conn({ provider: 'composio' }), {
       canWrite: true,
       hasEvents: true,
     });
@@ -48,10 +48,10 @@ describe('the canonical tab order', () => {
 describe('connectorTabs', () => {
   test('Triggers sits between Tools and Settings and shows only for an app with events', () => {
     expect(
-      connectorTabs(conn({ provider: 'pipedream' }), { canWrite: true, hasEvents: true }),
+      connectorTabs(conn({ provider: 'composio' }), { canWrite: true, hasEvents: true }),
     ).toEqual(['accounts', 'tools', 'agents', 'triggers', 'settings']);
     expect(
-      connectorTabs(conn({ provider: 'pipedream' }), { canWrite: true, hasEvents: false }),
+      connectorTabs(conn({ provider: 'composio' }), { canWrite: true, hasEvents: false }),
     ).not.toContain('triggers');
     expect(connectorTabs(conn(), { canWrite: true })).not.toContain('triggers');
   });
@@ -65,7 +65,7 @@ describe('connectorTabs', () => {
   });
 
   test('order is always accounts, tools, agents, settings', () => {
-    expect(connectorTabs(conn({ provider: 'pipedream' }), { canWrite: true })).toEqual([
+    expect(connectorTabs(conn({ provider: 'composio' }), { canWrite: true })).toEqual([
       'accounts',
       'tools',
       'agents',
@@ -95,7 +95,7 @@ describe('connectorTabs', () => {
     expect(connectorTabs(conn({ provider: 'channel' }), { canWrite: true })).toContain('settings');
   });
 
-  test('a non-pipedream connector still gets accounts for its shared credential', () => {
+  test('a direct connector still gets accounts for its shared credential', () => {
     expect(connectorTabs(conn({ provider: 'mcp' }), { canWrite: true })).toContain('accounts');
   });
 
@@ -117,7 +117,7 @@ describe('connectorTabs', () => {
   // cases spelled out above.
   test('every provider × permission combination is a subsequence of the canonical order', () => {
     const providers: AdminConnector['provider'][] = [
-      'pipedream',
+      'composio',
       'mcp',
       'openapi',
       'postman',

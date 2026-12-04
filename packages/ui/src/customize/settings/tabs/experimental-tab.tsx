@@ -66,6 +66,7 @@ import {
 } from '../../../primitives/input-group';
 import Loading from '../../../primitives/loading';
 import { SettingsRowGroup } from '../../../primitives/settings-row';
+import { SettingsSubsectionHeader } from '../../../primitives/settings-subsection-header';
 import { Skeleton } from '../../../primitives/skeleton';
 import { Switch } from '../../../primitives/switch';
 import { errorToast } from '../../../primitives/toast';
@@ -115,6 +116,8 @@ export interface ExperimentalCopy {
   wipNote: string;
   /** How many of the flags are on. */
   onCount: (on: number, total: number) => string;
+  /** Heading and one-line description of each group, in {@link FEATURE_FLAG_GROUP_ORDER}. */
+  groups: Record<FeatureFlagGroup, { title: string; description?: string }>;
 }
 
 export const DEFAULT_EXPERIMENTAL_COPY: ExperimentalCopy = {
@@ -133,6 +136,26 @@ export const DEFAULT_EXPERIMENTAL_COPY: ExperimentalCopy = {
   wip: 'Work in progress',
   wipNote: 'Not recommended yet: it can change or break.',
   onCount: (on, total) => `${on} of ${total} on`,
+  groups: {
+    experience: {
+      title: 'Experience',
+      description: 'How the app looks and how you move through it.',
+    },
+    identity: {
+      title: 'Agent identity',
+      description:
+        'What an agent holds in its own name: an inbox, a phone number, logins and cards.',
+    },
+    automation: {
+      title: 'Automation',
+      description: 'Agents that keep working on their own: loops, goals, teams and events.',
+    },
+    platform: {
+      title: 'Platform',
+      description: 'Storage, regions, session setup and developer tools.',
+    },
+    other: { title: 'Other' },
+  },
 };
 
 /**
@@ -167,6 +190,66 @@ function originLabel(feature: FeatureFlagView, copy: ExperimentalCopy): string |
  */
 export function sortFeatures<T extends FeatureFlagView>(features: T[]): T[] {
   return [...features].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The headings the page splits flags into, top to bottom. */
+export const FEATURE_FLAG_GROUP_ORDER = [
+  'experience',
+  'identity',
+  'automation',
+  'platform',
+  'other',
+] as const;
+export type FeatureFlagGroup = (typeof FEATURE_FLAG_GROUP_ORDER)[number];
+
+/**
+ * Where each listable flag sits on the page (Marko, 2026-12-04). Experience:
+ * what people see and how they move through the app. Agent identity: an
+ * account the agent holds in its own name. Automation: agents that work on
+ * their own over time. Platform: storage, region, session setup and builder
+ * tools. A flag missing here lands in Other, so a new flag never hides: add
+ * its key when you add it to the registry.
+ */
+export const FEATURE_FLAG_GROUPS: Partial<Record<FeatureFlagKey, FeatureFlagGroup>> = {
+  agent_rail: 'experience',
+  channels: 'experience',
+  desktop_tabs: 'experience',
+  kortix_bot: 'experience',
+  review_swipe: 'experience',
+  session_groups: 'experience',
+  sidebar_rail: 'experience',
+  voice_call: 'experience',
+  agent_payments: 'identity',
+  agent_vault: 'identity',
+  email_channel: 'identity',
+  phone_channel: 'identity',
+  agent_teams: 'automation',
+  event_triggers: 'automation',
+  goals: 'automation',
+  reminders: 'automation',
+  change_request_automerge: 'platform',
+  change_request_lifecycle: 'platform',
+  config_volume: 'platform',
+  evals: 'platform',
+  platinum_cache: 'platform',
+  program_agents: 'platform',
+  shared_drives: 'platform',
+  us_region: 'platform',
+};
+
+/**
+ * The page's sections: each group in {@link FEATURE_FLAG_GROUP_ORDER} that
+ * has a flag, its flags in name order. A search leaves out a group with no
+ * match.
+ */
+export function groupFeatures<T extends FeatureFlagView>(
+  features: T[],
+): { group: FeatureFlagGroup; features: T[] }[] {
+  const sorted = sortFeatures(features);
+  return FEATURE_FLAG_GROUP_ORDER.map((group) => ({
+    group,
+    features: sorted.filter((f) => (FEATURE_FLAG_GROUPS[f.key] ?? 'other') === group),
+  })).filter((section) => section.features.length > 0);
 }
 
 /** The translator surface {@link localizeFeatureFlag} reads. */
@@ -422,26 +505,44 @@ export function ExperimentalTabView({
           )
         ) : (
           <>
-            <section className="space-y-2">
-              <div className="text-muted-foreground flex items-baseline justify-between gap-4 px-1 text-xs">
-                <p className="min-w-0">{copy.wipNote}</p>
-                <span className="shrink-0 tabular-nums">
-                  {copy.onCount(features.filter((f) => f.enabled).length, features.length)}
-                </span>
-              </div>
-              <SettingsRowGroup>
-                {sortFeatures(features).map((feature) => (
-                  <ExperimentalFeatureRow
-                    key={feature.key}
-                    feature={feature}
-                    pending={pendingKeySet.has(feature.key)}
-                    canManage={canManage && (feature.operator_only !== true || canManageOperatorOnly)}
-                    onToggle={onToggle}
-                    copy={copy}
+            <div className="text-muted-foreground flex items-baseline justify-between gap-4 px-1 text-xs">
+              <p className="min-w-0">{copy.wipNote}</p>
+              <span className="shrink-0 tabular-nums">
+                {copy.onCount(features.filter((f) => f.enabled).length, features.length)}
+              </span>
+            </div>
+            <div className="space-y-8 pt-3">
+              {groupFeatures(features).map((section) => (
+                <section
+                  key={section.group}
+                  aria-labelledby={`feature-flags-group-${section.group}`}
+                  className="space-y-3"
+                >
+                  <SettingsSubsectionHeader
+                    title={
+                      <span id={`feature-flags-group-${section.group}`}>
+                        {copy.groups[section.group].title}
+                      </span>
+                    }
+                    description={copy.groups[section.group].description}
                   />
-                ))}
-              </SettingsRowGroup>
-            </section>
+                  <SettingsRowGroup>
+                    {section.features.map((feature) => (
+                      <ExperimentalFeatureRow
+                        key={feature.key}
+                        feature={feature}
+                        pending={pendingKeySet.has(feature.key)}
+                        canManage={
+                          canManage && (feature.operator_only !== true || canManageOperatorOnly)
+                        }
+                        onToggle={onToggle}
+                        copy={copy}
+                      />
+                    ))}
+                  </SettingsRowGroup>
+                </section>
+              ))}
+            </div>
             {showPermissionNotice ? (
               <p className="text-muted-foreground text-xs">{copy.permission}</p>
             ) : null}
@@ -609,6 +710,25 @@ export function ExperimentalTab({ projectId }: { projectId: string }) {
           wip: t('wip'),
           wipNote: t('wipNote'),
           onCount: (on, total) => t('onCount', { on, total }),
+          groups: {
+            experience: {
+              title: t('groups.experience.title'),
+              description: t('groups.experience.description'),
+            },
+            identity: {
+              title: t('groups.identity.title'),
+              description: t('groups.identity.description'),
+            },
+            automation: {
+              title: t('groups.automation.title'),
+              description: t('groups.automation.description'),
+            },
+            platform: {
+              title: t('groups.platform.title'),
+              description: t('groups.platform.description'),
+            },
+            other: { title: t('groups.other.title') },
+          },
         }}
       />
     </>

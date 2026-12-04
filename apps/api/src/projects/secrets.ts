@@ -262,7 +262,7 @@ export async function listProjectSecrets(projectId: string): Promise<Record<stri
   const winnerIsCanonical = new Set<string>();
   for (const row of rows) {
     if (row.name.toUpperCase().startsWith('KORTIX_')) continue;
-    // Connector credentials / Pipedream bindings are resolved server-side by the
+    // Connector credentials and account bindings are resolved server-side by the
     // Connector gateway — never injected into the sandbox env.
     if (row.scope === 'connector' || (row.strategyLocked && row.consumer === 'connector')) continue;
     const canonical = row.identifier === row.name;

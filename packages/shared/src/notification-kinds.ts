@@ -16,7 +16,6 @@ export const NOTIFICATION_KINDS = [
   'automation_recovered',
   'capture_device_down',
   'capture_device_recovered',
-  'mention',
   'channel_failed',
   'channel_recovered',
 ] as const;
@@ -52,10 +51,6 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationKindPreferences = {
   automation_recovered: { push: true, email: false },
   capture_device_down: { push: true, email: true },
   capture_device_recovered: { push: true, email: false },
-  // Someone else @mentioned you or added you to a calendar item (flag `calendar`).
-  // One named person, never a broadcast: the email goes in the digest, only
-  // while the row is still unread 15 minutes later.
-  mention: { push: true, email: true },
   // A channel (an email inbox, a Slack team…) started failing to turn its
   // messages into sessions, and later works again: told once per streak, to
   // the workspace's managers (channels/core/delivery-health.ts).

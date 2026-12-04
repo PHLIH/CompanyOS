@@ -47,7 +47,6 @@ export const PUBLIC_OPERATIONS: ReadonlySet<string> = new Set([
   'get /v1/platform/github-app/oauth/callback',
   'get /v1/projects/{projectId}/.well-known/openid-configuration',
   'get /v1/projects/{projectId}/jwks.json',
-  'post /v1/connectors/webhook/pipedream',
   'post /v1/webhooks/projects/{projectId}/{slug}',
   'post /v1/webhooks/events/{provider}',
   'get /v1/webhooks/slack/oauth/callback',
