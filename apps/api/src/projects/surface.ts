@@ -19,6 +19,7 @@ import './subagent-notice';
 export {
   ConfigPathInvalidError,
   ConfigVersionInvalidError,
+  configReaderAt,
   configSourceFor,
   configWriterFor,
   type ConfigGitRefresh,
@@ -26,6 +27,7 @@ export {
   type ConfigManifestFile,
   type ConfigManifestLegacy,
   type ConfigManifestReadOptions,
+  type ConfigRefReader,
   type ConfigSource,
   type ConfigStoreProject,
   type ConfigWrite,

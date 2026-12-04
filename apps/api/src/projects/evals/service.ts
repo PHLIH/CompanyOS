@@ -19,6 +19,8 @@ import type {
 } from '@kortix/api-contract';
 import { isUuid } from '../../shared/validate';
 import { resolveCommitSha } from '../git';
+import { configReaderAt } from '../config-source';
+import { VOLUME_VERSION_ID } from '../config-source/volume';
 import { withProjectGitAuth } from '../lib/git';
 import type { ProjectRow } from '../lib/serializers';
 import { EvalConfigError, planTasks, planTrials, readManifestEvals, resolveSuite, unknownAgents, type PlannedTrial, type ResolvedSuite } from './config';
@@ -73,6 +75,12 @@ const checkedId = (id: string): string => {
 
 const commitOf = async (project: ProjectRow, ref?: string | null) => {
   const gitProject = await withProjectGitAuth(project);
+  // A workspace served from its config volume pins its volume head for its
+  // default branch or a branch (`configReaderAt`). A commit sha pins git.
+  if (!ref || !VOLUME_VERSION_ID.test(ref)) {
+    const served = await configReaderAt(gitProject, ref ?? gitProject.defaultBranch, { gitAuth: 'none' });
+    if (served.store === 'volume') return { gitProject, commit: served.version! };
+  }
   // A branch the person (or their session) just pushed is not in the mirror until its next refresh:
   // `kortix evals run --ref <branch>` right after `git push` answered 422. Ask the remote once before refusing.
   for (const freshness of [false, true] as const) {

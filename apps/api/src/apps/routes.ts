@@ -435,6 +435,8 @@ export function registerAppsRoutes(): void {
           defaultBranch: project.defaultBranch,
           manifestPath: project.manifestPath ?? 'kortix.yaml',
           gitAuthToken: null,
+          // The `config_volume` flag without a query (`configVolumeFlag`).
+          metadata: project.metadata,
         }, row.slug);
         return c.json({ agents });
       } catch (error) {

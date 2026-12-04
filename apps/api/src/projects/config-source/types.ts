@@ -193,6 +193,42 @@ export interface ConfigSource {
   readManifestAt(at: ConfigVersionId, opts?: ConfigManifestAtOptions): Promise<ConfigManifestFile | null>;
 }
 
+/** One child of a folder (`ConfigRefReader.listFolder`): a file, or a folder with no size. */
+export interface ConfigFolderEntry {
+  path: string;
+  type: 'file' | 'directory';
+  size?: number;
+}
+
+/**
+ * The reads of one config version, for a reader that names a git ref (a
+ * branch, a commit) where {@link ConfigSource} takes only a version id. Get
+ * one with `configReaderAt` (./index.ts): it picks the store once, and every
+ * read is then at {@link version}.
+ */
+export interface ConfigRefReader {
+  readonly store: 'git' | 'volume';
+  /**
+   * The version every read is at. Volume: a version id. Git: the ref as the
+   * caller named it (a branch or a commit); undefined reads the default branch.
+   */
+  readonly version: string | undefined;
+  /** One file's text. Throws `RepoFileNotFoundError` when it does not exist. */
+  readFile(path: string): Promise<string>;
+  /** One file's exact bytes. Throws as `readFile`. */
+  readFileBytes(path: string): Promise<Uint8Array>;
+  /** Every file (no folders), under `prefix` when given: `ConfigSource.readTree`. */
+  listFiles(prefix?: string | null): Promise<ProjectFileEntry[]>;
+  /** The children of one folder (the root for null), at most `limit`. */
+  listFolder(path: string | null, opts?: { limit?: number }): Promise<ConfigFolderEntry[]>;
+  /** Best-effort batch warmup (git); the volume has no batch read. */
+  prefetchFiles(paths: readonly string[]): Promise<void>;
+  /** The manifest file at {@link version}: `ConfigSource.readManifestAt`. */
+  readManifestFile(opts?: ConfigManifestAtOptions): Promise<ConfigManifestFile | null>;
+  /** The parsed manifest the workspace runs now (the head, with its fallback): `ConfigSource.readManifest`. */
+  readServedManifest(opts?: ConfigManifestReadOptions): Promise<ParsedManifest | null>;
+}
+
 /** One version to save. */
 export interface ConfigWrite {
   /** Files to write, whole. Each path names one file: see {@link ConfigPathInvalidError}. */
