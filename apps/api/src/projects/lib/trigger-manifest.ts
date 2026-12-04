@@ -70,7 +70,8 @@ async function gitAuthOr502<T>(
  * `reader`: the caller's reader of the default branch, when it reads more
  * files with it (one git-auth resolve for all of them).
  * `rethrowReadErrors`: a read that failed throws instead of answering the
- * blank manifest. A reader of rules sets it: a failed read is never "no rule".
+ * blank manifest. A reader of rules sets it on a workspace its config volume
+ * serves (`readRulesManifest`): there a failed read is never "no rule".
  */
 export async function loadManifestForEdit(
   project: ManifestProject,
