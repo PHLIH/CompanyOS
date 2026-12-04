@@ -43,7 +43,7 @@ describe('GitDestinationFields', () => {
   test('a first create has no workspace for the connection: connect after the create', () => {
     const html = render(emptyDestination('gitlab'), null, null);
     expect(html).toContain('data-testid="git-provider-after-create"');
-    expect(html).toContain('Connect GitLab after you create this workspace.');
+    expect(html).toContain('Create this workspace with Kortix managed first.');
   });
 
   test('connected: the account, then existing or new repository', () => {

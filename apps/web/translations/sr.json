@@ -29137,7 +29137,7 @@
   "gitHosting": {
     "providerLabel": "Git провајдер",
     "setupUnavailable": "{provider} није подешен на овој Kortix инстанци. Администратор платформе прво додаје његову OAuth апликацију.",
-    "connectAfterCreate": "Повежи {provider} када направиш овај workspace. Затим га мигрирај у Подешавањима workspace-а › Git.",
+    "connectAfterCreate": "Прво направи овај workspace уз Git којим управља Kortix. Затим повежи {provider} и мигрирај у Подешавањима workspace-а › Git.",
     "connect": "Повежи {provider}",
     "connecting": "Чека се {provider}…",
     "connectError": "Пријава на {provider} није могла да се отвори. Дозволи искачуће прозоре и покушај поново.",

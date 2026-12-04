@@ -29137,7 +29137,7 @@
   "gitHosting": {
     "providerLabel": "Gitプロバイダー",
     "setupUnavailable": "このKortixインスタンスでは{provider}が設定されていません。先にプラットフォーム管理者がOAuthアプリを追加します。",
-    "connectAfterCreate": "このワークスペースを作成した後に{provider}を接続してください。その後、ワークスペース設定 › Gitで移行します。",
+    "connectAfterCreate": "先にKortix管理でこのワークスペースを作成してください。その後、{provider}を接続し、ワークスペース設定 › Gitで移行してください。",
     "connect": "{provider}を接続",
     "connecting": "{provider}を待っています…",
     "connectError": "{provider}のサインインを開けませんでした。ポップアップを許可して、もう一度お試しください。",
