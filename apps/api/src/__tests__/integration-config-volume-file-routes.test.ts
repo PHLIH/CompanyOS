@@ -12,6 +12,10 @@
  *   volume, with version ids where git has commit shas. A `files` entry
  *   carries git's fields only: no `mode`, no size the listing does not name.
  * - A git sha `ref` still reads git; a branch name means the volume head.
+ * - A folder listing, `files/history` and `commits` name the store that
+ *   answered (`source`): `git` with the flag off, at a git sha, and with the
+ *   flag on before the volume has a head.
+ * - A Platinum author kind the API does not know answers `system`.
  * - A path that is not on the volume answers as a missing path.
  * - `PUT files/content` answers 409 `served_from_config_volume`.
  * - Flag off: every route answers from git as before, a write commits, and a
@@ -115,6 +119,7 @@ let memberSecret = '';
 let other = { projectId: '', secret: '' };
 let diffSpace = { projectId: '', secret: '' };
 let modeSpace = { projectId: '', secret: '' };
+let kindSpace = { projectId: '', secret: '' };
 
 /** A synthetic workspace served from its config volume (flag on), with an owner and the owner's token. */
 async function servedSpace(label: string, versions: Record<string, Record<string, string | Uint8Array>>) {
@@ -176,7 +181,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   fake.uninstall();
-  for (const id of [projectId, other.projectId, diffSpace.projectId, modeSpace.projectId].filter(Boolean)) {
+  for (const id of [projectId, other.projectId, diffSpace.projectId, modeSpace.projectId, kindSpace.projectId].filter(Boolean)) {
     await db.execute(sql`delete from kortix.account_tokens where project_id = ${id}`);
     await db.delete(projects).where(eq(projects.projectId, id));
   }
@@ -219,6 +224,7 @@ describe('file routes on a workspace served from its config volume', () => {
         ],
         truncated: false,
         next_cursor: null,
+        source: 'config_volume',
       },
     });
     const first = await getJson('/files?depth=1&limit=2');
@@ -394,6 +400,56 @@ describe('file routes on a workspace served from its config volume', () => {
     expect(Object.keys((await getJson(`/commits/${gitSha}`)).body).sort()).toEqual([...GIT_LOG_FIELDS, 'files'].sort());
   });
 
+  test('a Platinum author kind the API does not know answers system; a known one passes', async () => {
+    // Platinum types `on_behalf_of.kind` as any string; these versions have no path index row.
+    const k = await servedSpace('config-volume-file-routes-kinds', { [V(21)]: { 'kortix.yaml': MANIFEST }, [V(22)]: { 'kortix.yaml': `${MANIFEST}# 2\n` } });
+    kindSpace = { projectId: k.projectId, secret: k.secret };
+    fake.onBehalfOf.set(V(21), { kind: 'agent', id: 'session-1', label: 'writer' });
+    fake.onBehalfOf.set(V(22), { kind: 'robot', id: 'robot-1', label: 'A robot' });
+    const asKinds = async (path: string) => jsonOf(await callAs(k.secret, k.projectId, path));
+    const kinds = (body: { commits: Array<{ hash: string; author_name: string; author_kind?: string }> }) => body.commits.map((c) => [c.hash, c.author_name, c.author_kind]);
+    expect(kinds((await asKinds('/commits')).body)).toEqual([[V(22), 'A robot', 'system'], [V(21), 'writer', 'agent']]);
+    expect((await asKinds(`/commits/${V(22)}`)).body).toMatchObject({ author_name: 'A robot', author_kind: 'system' });
+    expect((await asKinds(`/commits/${V(21)}`)).body).toMatchObject({ author_name: 'writer', author_kind: 'agent' });
+  });
+
+  test('every listing and history answer names the store that answered it: source', async () => {
+    const sources = async () => ({
+      list: (await getJson('/files?depth=1')).body.source,
+      page: (await getJson('/files?depth=1&limit=1')).body.source,
+      history: (await getJson('/files/history?path=agents/writer.md')).body.source,
+      commits: (await getJson('/commits')).body.source,
+      folder: (await getJson('/commits?path=agents')).body.source,
+    });
+    const all = (source: string) => ({ list: source, page: source, history: source, commits: source, folder: source });
+    // Served: the volume head, a branch name, and a version id read the volume.
+    expect(await sources()).toEqual(all('config_volume'));
+    expect((await getJson('/files?depth=1&ref=main')).body.source).toBe('config_volume');
+    expect((await getJson(`/files/history?path=agents/writer.md&ref=${V1}`)).body.source).toBe('config_volume');
+    // A git sha reads git on a served workspace too.
+    expect((await getJson(`/files?depth=1&ref=${gitSha}`)).body.source).toBe('git');
+    expect((await getJson(`/files/history?path=agents/writer.md&ref=${gitSha}`)).body.source).toBe('git');
+    expect((await getJson(`/commits?ref=${gitSha}`)).body.source).toBe('git');
+
+    // The flag on and no volume head yet (the flag set before the import): git answers, and says so.
+    await db.update(configVolumes).set({ headVersionId: null }).where(eq(configVolumes.projectId, projectId));
+    try {
+      expect(await sources()).toEqual(all('git'));
+      expect(paths((await getJson('/files?depth=1')).body.entries)).toContain('memory');
+      expect((await getJson('/files/history?path=agents/writer.md')).body.commits.map((c: { hash: string }) => c.hash)).toEqual([gitSha]);
+    } finally {
+      await db.update(configVolumes).set({ headVersionId: V2 }).where(eq(configVolumes.projectId, projectId));
+    }
+
+    // The flag off: git answers.
+    await setFlag(false);
+    try {
+      expect(await sources()).toEqual(all('git'));
+    } finally {
+      await setFlag(true);
+    }
+  });
+
   test('a write answers 409 served_from_config_volume and commits nothing', async () => {
     const res = await call('/files/content', {
       method: 'PUT',
@@ -543,6 +599,7 @@ describe('file routes on a workspace served from its config volume', () => {
       entries: [{ path: 'agents/writer.md', type: 'file', size: 11 }],
       truncated: false,
       next_cursor: null,
+      source: 'config_volume',
     });
   });
 
