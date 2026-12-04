@@ -66,6 +66,12 @@ export interface ProjectCommit {
   committed_at: string;
   subject: string;
   body: string;
+  /**
+   * Who saved a config volume version: a person, an agent, or Kortix itself
+   * (`system`: an import, the volume's creation). `author_name` is their
+   * label. Absent on a git commit and from older servers.
+   */
+  author_kind?: 'person' | 'agent' | 'system';
 }
 
 /** The workspace name of {@link ProjectCommit}: the same type. */
