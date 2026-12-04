@@ -258,13 +258,20 @@ export async function resolveDesiredRelease(
     if (unusable) {
       const fallback = await deps.ledger.lastProven(projectId, variantKey, PROJECT_QUARANTINE_SESSIONS);
       if (fallback && fallback.releaseId !== descriptor.release_id) {
-        const rebuilt = await deps.build(input.project, fallback.sourceCommit, variant);
-        const candidate = toDescriptor(rebuilt, shape);
+        const from = VOLUME_VERSION_ID.test(fallback.sourceCommit) ? `version ${fallback.sourceCommit}` : `commit ${fallback.sourceCommit.slice(0, 12)}`;
+        // A rebuild that throws (a config volume outage) assigns no fallback, and the
+        // answer still says why the tip is not used: the reason is not lost to the catch below.
+        let rebuilt: Awaited<ReturnType<typeof buildConfigRelease>> | null = null;
+        try {
+          rebuilt = await deps.build(input.project, fallback.sourceCommit, variant);
+        } catch (error) {
+          fallbackReason = `${unusable}. The last config that loaded (${from}) could not be rebuilt: ${(error as Error).message}`;
+        }
+        const candidate = rebuilt ? toDescriptor(rebuilt, shape) : null;
         // Assign the fallback only when the rebuild reproduces the proven ID.
-        if (candidate.release_id === fallback.releaseId) {
+        if (candidate && candidate.release_id === fallback.releaseId) {
           quarantinedReleaseId = descriptor.release_id;
           descriptor = candidate;
-          const from = VOLUME_VERSION_ID.test(fallback.sourceCommit) ? `version ${fallback.sourceCommit}` : `commit ${fallback.sourceCommit.slice(0, 12)}`;
           fallbackReason = `${unusable}. Sessions run the last config that loaded (${from}).`;
         }
       }

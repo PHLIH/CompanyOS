@@ -22,7 +22,8 @@
  * task may change them on purpose.
  */
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Mode, Workspace } from './helpers/config-volume-readers';
 
 const { readerFixtures } = await import('./helpers/config-volume-readers');
@@ -34,6 +35,7 @@ const { db } = await import('../shared/db');
 const gitAuth = await import('../projects/lib/git');
 const { kortixAgentMcpUrl } = await import('../connectors/kortix-agent/host');
 const { provisionAgentVaults } = await import('../connectors/kortix-agent/provision');
+const manifestMutation = await import('../connectors/manifest-mutation');
 
 const fake = fakePlatinum();
 const fx = readerFixtures(fake, 'kortix-cv-rules-flag-off-');
@@ -134,6 +136,19 @@ async function withEmptyRepository(): Promise<Workspace> {
   return w;
 }
 
+/** A flag-off workspace whose repository has one commit, and its kortix.yaml does not parse: no last good commit. */
+async function withOnlyAnInvalidManifest(): Promise<Workspace> {
+  const w = await withRepositoryGone('off');
+  git(fx.root, 'init', '-q', '--bare', '--initial-branch=main', w.bare);
+  const work = mkdtempSync(join(fx.root, 'invalid-'));
+  git(work, 'init', '-q', '--initial-branch=main');
+  writeFileSync(join(work, 'kortix.yaml'), 'agents: [unclosed\n');
+  git(work, 'add', '.');
+  git(work, 'commit', '-q', '-m', 'synthetic invalid manifest');
+  git(work, 'push', '-q', w.bare, 'main');
+  return w;
+}
+
 /** `run()` with the git credential lookup failing. */
 async function withoutGitCredential<T>(run: () => Promise<T>): Promise<T> {
   const lookup = spyOn(gitAuth, 'withProjectGitAuth').mockRejectedValue(new Error('synthetic: the git credential lookup failed'));
@@ -194,5 +209,39 @@ describe('flag off: the agent vaults of Kortix Vault', () => {
       .where(and(eq(connectorConnections.connectorId, row!.connectorId), sql`${connectorConnections.metadata} ? 'vault_agent_service_account'`));
     // Before the config volume, a git read that failed read as the blank manifest, whose one agent is `worker`.
     expect(vaults.map((vault) => vault.label)).toEqual(['worker']);
+  });
+});
+
+describe('flag off: a kortix.yaml that does not parse, with no last good commit', () => {
+  test('flag off: GET /policies answers 200, no rule, allow_all, as before the config volume', async () => {
+    const w = await withOnlyAnInvalidManifest();
+    expect(await read(w, `/v1/connectors/projects/${w.projectId}/policies`)).toEqual({ status: 200, body: NO_RULES });
+  });
+});
+
+describe('flag on with no config volume head: a git credential that cannot be resolved', () => {
+  for (const route of ROUTES) {
+    test(`no config volume head: ${route.name} answers as before the config volume`, async () => {
+      const w = await fx.workspace('nohead');
+      expect(await withoutGitCredential(() => read(w, route.path(w)))).toEqual(route.noCredential);
+    });
+  }
+});
+
+describe('flag off: turning Kortix Vault on when a database read fails', () => {
+  test('flag off: PATCH /features agent_vault fails when loading the workspace row fails, as before the config volume', async () => {
+    const w = await fx.workspace('off');
+    await db
+      .insert(connectors)
+      .values({ accountId: w.accountId, projectId: w.projectId, slug: 'kortix-vault', name: 'Kortix Vault', providerType: 'mcp', config: { url: kortixAgentMcpUrl('vault'), transport: 'http' } });
+    // The vault exists, so the flag provisions the agent vaults, whose read of kortix.yaml loads the row first.
+    const loadRow = spyOn(manifestMutation, 'loadRow').mockRejectedValue(new Error('synthetic: the database read failed'));
+    try {
+      const got = await fx.request(w, 'PATCH', `/v1/projects/${w.projectId}/features`, { feature: 'agent_vault', enabled: true });
+      expect(got.status).toBe(500);
+      expect(loadRow).toHaveBeenCalled();
+    } finally {
+      loadRow.mockRestore();
+    }
   });
 });

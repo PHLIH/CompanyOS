@@ -16,6 +16,7 @@ import { db } from '../../shared/db';
 import { logger } from '../../lib/logger';
 import { assignRole, SYSTEM_ACTOR } from '../../iam/assignments';
 import { ensureAgentServiceAccount } from '../../repositories/service-accounts';
+import { ConfigVolumeUnavailableError } from '../../projects/surface';
 import { rulesMatrixFromManifest } from '../manifest-policies';
 import { DEFAULT_SLOT_KEY } from '../connection-identity';
 import { connectConnection, revokeConnections } from '../connection-status';
@@ -255,14 +256,16 @@ export async function provisionAgentVaults(projectId: string, accountId: string)
   if (!connector) return;
   await retireSharedVault(connector.connectorId);
   // The agents kortix.yaml declares; each gets its identity now if it never ran yet.
-  // A config volume read that failed is not "no agent": it provisions nothing and
-  // says so. A workspace git serves reads as before the config volume
-  // (`readRulesManifest`). An agent's first call still gets its vault (`ensureCallerVault`).
+  // A config volume outage is not "no agent": it provisions nothing and says so.
+  // An agent's first call still gets its vault (`ensureCallerVault`). Every other
+  // error propagates, as before the config volume. A workspace git serves reads
+  // as before the config volume (`readRulesManifest`).
   let matrix: Awaited<ReturnType<typeof rulesMatrixFromManifest>>;
   try {
     matrix = await rulesMatrixFromManifest(projectId);
   } catch (error) {
-    logger.warn('[kortix-vault] agent vaults not provisioned: kortix.yaml could not be read', { projectId, reason: error instanceof Error ? error.name : typeof error });
+    if (!(error instanceof ConfigVolumeUnavailableError)) throw error;
+    logger.warn('[kortix-vault] agent vaults not provisioned: kortix.yaml could not be read', { projectId, reason: error.name });
     return;
   }
   const agents = (matrix?.agents ?? []).map((row) => row.agent).filter((name) => !isMyKortixAgentName(name));
