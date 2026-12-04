@@ -75,6 +75,11 @@ export function canSeeSpace(space: SpaceFacts, access: SpaceAccess): boolean {
   return access.memberOf.has(space.spaceId);
 }
 
+/** Of `spaces`, the ids the caller may not see. */
+export function hiddenAmong(spaces: readonly SpaceFacts[], access: SpaceAccess): Set<string> {
+  return new Set(spaces.filter((space) => !canSeeSpace(space, access)).map((space) => space.spaceId));
+}
+
 type ProjectSpaceAccess = { access: SpaceAccess; privateSpaces: SpaceFacts[] };
 
 const loadProjectSpaceAccess = ttlMemo({
@@ -125,7 +130,7 @@ export async function spaceAccessFor(projectId: string, userId: string, bound: s
 /** The project's channels (archived included) the caller may not see. Empty in a project with no private channel. */
 export async function hiddenSpaceIds(projectId: string, userId: string, bound: string | null): Promise<Set<string>> {
   const { access, privateSpaces } = await loadProjectSpaceAccess(projectId, userId, bound);
-  return new Set(privateSpaces.filter((space) => !canSeeSpace(space, access)).map((space) => space.spaceId));
+  return hiddenAmong(privateSpaces, access);
 }
 
 /**
@@ -139,10 +144,7 @@ export async function privateChannelAccess(
 ): Promise<{ all: ReadonlySet<string>; hidden: ReadonlySet<string> }> {
   const { access, privateSpaces } = await loadProjectSpaceAccess(projectId, userId, bound);
   const channels = privateSpaces.filter((space) => space.kind === 'channel' && !space.isDefault);
-  return {
-    all: new Set(channels.map((space) => space.spaceId)),
-    hidden: new Set(channels.filter((space) => !canSeeSpace(space, access)).map((space) => space.spaceId)),
-  };
+  return { all: new Set(channels.map((space) => space.spaceId)), hidden: hiddenAmong(channels, access) };
 }
 
 /**

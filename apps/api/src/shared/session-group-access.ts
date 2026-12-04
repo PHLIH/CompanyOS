@@ -16,7 +16,7 @@
  */
 import { projectSessionGroupMembers, projectSessionGroups } from '@kortix/db';
 import { sessionGroupDriveFolder } from '@kortix/shared';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { db } from './db';
 import { qualifiedColumn } from './sql-qualified-column';
 
@@ -111,18 +111,29 @@ export async function groupMemberAddedAt(groupIds: readonly string[]): Promise<M
  */
 export async function sharedGroupIdsFor(projectId: string, userId: string): Promise<Set<string>> {
   const rows = await db
-    .select({ groupId: projectSessionGroups.groupId })
+    .select({
+      groupId: projectSessionGroups.groupId,
+      visibility: projectSessionGroups.visibility,
+      creator: sql<boolean>`coalesce(${qualifiedColumn(projectSessionGroups.createdBy)} = ${userId}::uuid, false)`,
+      member: sql<boolean>`exists (select 1 from ${projectSessionGroupMembers} m
+                      where m.group_id = ${qualifiedColumn(projectSessionGroups.groupId)} and m.user_id = ${userId}::uuid)`,
+    })
     .from(projectSessionGroups)
-    .where(
-      and(
-        eq(projectSessionGroups.projectId, projectId),
-        sql`(${qualifiedColumn(projectSessionGroups.visibility)} = 'project'
-          or ${qualifiedColumn(projectSessionGroups.createdBy)} = ${userId}::uuid
-          or exists (select 1 from ${projectSessionGroupMembers} m
-                      where m.group_id = ${qualifiedColumn(projectSessionGroups.groupId)} and m.user_id = ${userId}::uuid))`,
-      ),
-    );
-  return new Set(rows.map((row) => row.groupId));
+    .where(eq(projectSessionGroups.projectId, projectId));
+  return groupIdsSeenWithoutOversight(rows);
+}
+
+/** A group as one person relates to it: they created it (`creator`) or were added to it (`member`). */
+export interface GroupRelationRow {
+  groupId: string;
+  visibility: string;
+  creator: boolean;
+  member: boolean;
+}
+
+/** Of `groups`, the ids the person sees through the group itself (oversight excluded). */
+export function groupIdsSeenWithoutOversight(groups: readonly GroupRelationRow[]): Set<string> {
+  return new Set(groups.filter((g) => g.visibility === 'project' || g.creator || g.member).map((g) => g.groupId));
 }
 
 /**
