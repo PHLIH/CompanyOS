@@ -26,12 +26,25 @@ export function canonicalMigrationUrl(provider: string, value: string): string {
 /** Copy every advertised ref, creating only absent refs. Never force or delete. */
 export async function copyMigrationRefs(source: UpstreamGit, destination: UpstreamGit): Promise<number> {
   const dir = await mkdtemp(join(tmpdir(), 'kortix-migrate-'));
+  // Entire transfer, not each subprocess, must finish before the DB idle lock expires.
+  const deadline = performance.now() + 120_000;
   const run = async (args: string[], remote?: UpstreamGit) => {
-    const env = { ...processEnv, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
-      GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'http.followRedirects', GIT_CONFIG_VALUE_0: 'false',
-      GIT_CONFIG_KEY_1: 'credential.helper', GIT_CONFIG_VALUE_1: '' };
+    const remaining = Math.ceil(deadline - performance.now());
+    if (remaining <= 0) throw new GitMigrationCopyError('Git migration timed out; source retained, retry');
+    const env = { PATH: processEnv.PATH, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_COUNT: '6', GIT_CONFIG_KEY_0: 'http.followRedirects', GIT_CONFIG_VALUE_0: 'false',
+      GIT_CONFIG_KEY_1: 'credential.helper', GIT_CONFIG_VALUE_1: '',
+      GIT_CONFIG_KEY_2: 'core.hooksPath', GIT_CONFIG_VALUE_2: '/dev/null',
+      GIT_CONFIG_KEY_3: 'http.proxy', GIT_CONFIG_VALUE_3: '',
+      GIT_CONFIG_KEY_4: 'protocol.allow', GIT_CONFIG_VALUE_4: 'never',
+      GIT_CONFIG_KEY_5: 'protocol.https.allow', GIT_CONFIG_VALUE_5: 'always' };
+    // Bare local transports are used by the hermetic contract checks.
+    if (!source.url.startsWith('https://') && !destination.url.startsWith('https://')) {
+      Object.assign(env, { GIT_CONFIG_KEY_6: 'protocol.file.allow', GIT_CONFIG_VALUE_6: 'always' });
+      env.GIT_CONFIG_COUNT = '7';
+    }
     if (remote) {
-      let i = 2;
+      let i = Number(env.GIT_CONFIG_COUNT);
       for (const [key, value] of Object.entries(remote.headers)) {
         Object.assign(env, { [`GIT_CONFIG_KEY_${i}`]: `http.${remote.url}.extraHeader`, [`GIT_CONFIG_VALUE_${i}`]: `${key}: ${value}` });
         i++;
@@ -39,7 +52,7 @@ export async function copyMigrationRefs(source: UpstreamGit, destination: Upstre
       env.GIT_CONFIG_COUNT = String(i);
     }
     try {
-      return (await exec('git', args, { cwd: dir, env, timeout: 120_000, maxBuffer: 16 * 1024 * 1024 })).stdout;
+      return (await exec('git', args, { cwd: dir, env, timeout: remaining, maxBuffer: 16 * 1024 * 1024 })).stdout;
     } catch {
       // Neither the subprocess message nor stderr is safe: both can echo credentials.
       throw new GitMigrationCopyError('Git migration transfer failed; verify repository access and retry');
