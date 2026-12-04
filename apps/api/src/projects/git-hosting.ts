@@ -81,14 +81,24 @@ export async function gitHostingRepositories(provider: GitHostingProvider, token
   if (create && !/^[a-zA-Z0-9._-]{1,100}$/.test(create.name)) throw new HTTPException(400, { message: 'Invalid repository name' });
   if (namespace && !/^[a-zA-Z0-9._-]{1,100}$/.test(namespace)) throw new HTTPException(400, { message: 'Invalid namespace' });
   if (provider === 'bitbucket' && !namespace && create) throw new HTTPException(400, { message: 'Bitbucket requires a workspace namespace' });
-  const path = provider === 'github' ? create && namespace ? `/orgs/${encodeURIComponent(namespace)}/repos` : '/user/repos' : provider === 'gitlab' ? '/projects' : create ? `/repositories/${encodeURIComponent(namespace ?? '')}/${encodeURIComponent(create.name)}` : '/user/permissions/repositories?pagelen=100';
+  const path = provider === 'github' ? create && namespace ? `/orgs/${encodeURIComponent(namespace)}/repos` : '/user/repos' : provider === 'gitlab' ? '/projects' : create ? `/repositories/${encodeURIComponent(namespace ?? '')}/${encodeURIComponent(create.name)}` : '/user/workspaces?pagelen=100';
   const url = new URL(`${apis[provider]}${path}`);
   if (!create && provider === 'gitlab') { url.searchParams.set('membership', 'true'); url.searchParams.set('per_page', '100'); }
   if (!create && provider === 'github') url.searchParams.set('per_page', '100');
   const payload = create ? provider === 'gitlab' ? { name: create.name, visibility: 'private', ...(namespace ? { namespace_id: namespace } : {}) } : provider === 'bitbucket' ? { scm: 'git', is_private: true } : { name: create.name, private: true, auto_init: false } : undefined;
   if (!create) {
-    const rows = await collectGitHostingPages(url.href, pageUrl => safeEgressFetch(pageUrl, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal: AbortSignal.timeout(15000), redirect: 'error' }));
-    return { repositories: rows.map(row => normalizeGitHostingRepository(provider, provider === 'bitbucket' ? object(row).repository : row)).filter(row => !input.query || row.full_name.toLowerCase().includes(input.query.toLowerCase())) };
+    const fetchPage = (pageUrl: string) => safeEgressFetch(pageUrl, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal: AbortSignal.timeout(15000), redirect: 'error' });
+    let rows = await collectGitHostingPages(url.href, fetchPage);
+    if (provider === 'bitbucket') {
+      const repositories: unknown[] = [];
+      for (const access of rows) {
+        const workspace = object(object(access).workspace).slug;
+        if (typeof workspace !== 'string' || !/^[a-zA-Z0-9._-]{1,100}$/.test(workspace)) throw new HTTPException(502, { message: 'Invalid Bitbucket workspace' });
+        repositories.push(...await collectGitHostingPages(`${apis.bitbucket}/repositories/${encodeURIComponent(workspace)}?pagelen=100`, fetchPage));
+      }
+      rows = repositories;
+    }
+    return { repositories: rows.map(row => normalizeGitHostingRepository(provider, row)).filter(row => !input.query || row.full_name.toLowerCase().includes(input.query.toLowerCase())) };
   }
   const response = await safeEgressFetch(url.href, { method: create ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Content-Type': 'application/json' }, ...(payload ? { body: JSON.stringify(payload) } : {}), signal: AbortSignal.timeout(15000), redirect: 'error' });
   if (!response.ok) throw new HTTPException(502, { message: `Git hosting request failed (${response.status})` });
@@ -117,7 +127,7 @@ export async function gitHostingRepository(provider: GitHostingProvider, token: 
     writable = Math.max(Number(object(permissions.project_access).access_level ?? 0), Number(object(permissions.group_access).access_level ?? 0)) >= 30;
   }
   if (provider === 'bitbucket') {
-    const permissionResponse = await safeEgressFetch(`${apis.bitbucket}/user/permissions/repositories?q=${encodeURIComponent(`repository.full_name="${fullName}"`)}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(15000) });
+    const permissionResponse = await safeEgressFetch(`${apis.bitbucket}/user/workspaces/${encodeURIComponent(fullName.split('/')[0] ?? '')}/permissions/repositories?q=${encodeURIComponent(`repository.full_name="${fullName}"`)}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(15000) });
     if (!permissionResponse.ok) throw new HTTPException(502, { message: 'Git hosting permission lookup failed' });
     const permissions = object(await permissionResponse.json());
     writable = Array.isArray(permissions.values) && permissions.values.map(object).some(permission => ['write', 'admin'].includes(String(permission.permission)) && object(permission.repository).full_name === fullName);
