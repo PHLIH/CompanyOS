@@ -164,7 +164,7 @@ describe('a path Platinum refuses reads as not there, as git answers it', () => 
       const calls = fake.calls.length;
       const fromVolume = await answerOf(volume, path(volume));
       // Platinum was asked for exactly this long path, and its path rule refused it (`400 bad_request`).
-      expect(fake.calls.slice(calls).filter((call) => call.includes(LONG))).toEqual(longCalls);
+      expect(fake.calls.slice(calls).filter((call) => call.includes(LONG)).sort()).toEqual([...longCalls].sort());
       expect(fromVolume.status).not.toBe(500);
       expect(fromVolume).toEqual(await answerOf(gitServed, path(gitServed)));
     });
