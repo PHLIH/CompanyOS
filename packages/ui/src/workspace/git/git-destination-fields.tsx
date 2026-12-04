@@ -34,7 +34,6 @@ import {
   providerAvailability,
   validRepositoryName,
   type GitDestination,
-  type RepositoryMode,
 } from './git-destination';
 
 export const gitHostingProvidersKey = (workspaceId: string | null) => ['git-hosting-providers', workspaceId] as const;
@@ -43,7 +42,10 @@ export const gitHostingProvidersKey = (workspaceId: string | null) => ['git-host
 export function useGitHostingProviders(workspaceId: string | null, poll = false) {
   return useQuery({
     queryKey: gitHostingProvidersKey(workspaceId),
-    queryFn: () => listGitHostingProviders(workspaceId as string),
+    queryFn: () => {
+      if (!workspaceId) throw new Error('Workspace required');
+      return listGitHostingProviders(workspaceId);
+    },
     enabled: Boolean(workspaceId),
     staleTime: 30_000,
     retry: false,
@@ -110,12 +112,14 @@ export function GitDestinationFields({
   }, [connecting, connectionId, providersQuery]);
 
   const connect = useMutation({
-    mutationFn: () =>
-      connectGitHostingProvider({
-        workspace_id: workspaceId as string,
+    mutationFn: () => {
+      if (!workspaceId) throw new Error('Workspace required');
+      return connectGitHostingProvider({
+        workspace_id: workspaceId,
         provider,
         return_to: `${window.location.pathname}${window.location.search}`,
-      }),
+      });
+    },
     onSuccess: ({ authorization_url }) => {
       popup.current = window.open(authorization_url, 'kortix-git-connect', 'popup,width=720,height=800');
       if (!popup.current) {
@@ -183,7 +187,7 @@ export function GitDestinationFields({
       ) : null}
       <Tabs
         value={value.mode}
-        onValueChange={(mode) => onChange({ ...value, mode: mode as RepositoryMode })}
+        onValueChange={(mode) => { if (mode === 'existing' || mode === 'new') onChange({ ...value, mode }); }}
       >
         <TabsList className="w-full">
           <TabsTrigger value="existing" size="sm" className="flex-1">
@@ -195,7 +199,7 @@ export function GitDestinationFields({
         </TabsList>
       </Tabs>
       {value.mode === 'existing' ? (
-        <ExistingRepositoryField workspaceId={workspaceId as string} value={value} onChange={onChange} />
+        workspaceId ? <ExistingRepositoryField workspaceId={workspaceId} value={value} onChange={onChange} /> : null
       ) : (
         <NewRepositoryField value={value} onChange={onChange} />
       )}
@@ -217,13 +221,15 @@ function ExistingRepositoryField({
   const { debouncedValue: query } = useDebounce(search, 300);
   const reposQuery = useQuery({
     queryKey: ['git-hosting-repositories', workspaceId, value.provider, value.connectionId, query],
-    queryFn: () =>
-      listGitHostingRepositories({
+    queryFn: () => {
+      if (!value.connectionId) throw new Error('Git connection required');
+      return listGitHostingRepositories({
         workspace_id: workspaceId,
         provider: value.provider,
-        connection_id: value.connectionId as string,
+        connection_id: value.connectionId,
         query: query || undefined,
-      }),
+      });
+    },
     enabled: Boolean(value.connectionId),
     staleTime: 30_000,
     retry: false,

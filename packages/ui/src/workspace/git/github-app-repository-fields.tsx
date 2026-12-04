@@ -109,7 +109,7 @@ export function GitHubAppRepositoryFields({
       {allowNew ? (
         <Tabs
           value={value.mode}
-          onValueChange={(mode) => onChange({ ...value, mode: mode as RepositoryMode, installationId: '' })}
+          onValueChange={(mode) => { if (mode === 'existing' || mode === 'new') onChange({ ...value, mode, installationId: '' }); }}
         >
           <TabsList className="w-full">
             <TabsTrigger value="existing" size="sm" className="flex-1">

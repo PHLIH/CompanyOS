@@ -16,7 +16,6 @@
 import {
   createGitHostingRepository,
   migrateWorkspaceGit,
-  type GitHostingProvider,
   type KortixProject,
   type ProjectDetail,
 } from '@kortix/sdk';
@@ -81,7 +80,8 @@ export async function runMigration(input: {
     return migrateWorkspaceGit({ ...base, provider: 'github', ...credential, repo_url: repoUrl });
   }
   const destination = target.value;
-  const connectionId = destination.connectionId as string;
+  const connectionId = destination.connectionId;
+  if (!connectionId) throw new Error('Git connection required');
   let repository = destination.repository;
   if (destination.mode === 'new') {
     const created = await createGitHostingRepository({
@@ -142,7 +142,7 @@ export function MigrateGitDialog({
       void queryClient.invalidateQueries({ queryKey: qk.projects.scope() });
       void queryClient.invalidateQueries({ queryKey: DATA_BOUNDARY_QUERY });
       successToast(t('migratedToast'));
-      close(false);
+      finish();
     },
     onError: (err: Error) => setError(err.message || t('migrateError')),
   });
@@ -151,12 +151,15 @@ export function MigrateGitDialog({
 
   function close(next: boolean) {
     if (migrate.isPending) return;
-    onOpenChange(next);
-    if (!next) {
-      setDestination(emptyDestination('github'));
-      setAppTarget(EMPTY_GITHUB_APP_REPOSITORY);
-      setError(null);
-    }
+    if (next) onOpenChange(true);
+    else finish();
+  }
+
+  function finish() {
+    onOpenChange(false);
+    setDestination(emptyDestination('github'));
+    setAppTarget(EMPTY_GITHUB_APP_REPOSITORY);
+    setError(null);
   }
 
   return (
@@ -173,8 +176,9 @@ export function MigrateGitDialog({
               <Tabs
                 value={destination.provider}
                 onValueChange={(provider) => {
+                  if (provider !== 'github' && provider !== 'gitlab' && provider !== 'bitbucket') return;
                   setError(null);
-                  setDestination(emptyDestination(provider as GitHostingProvider));
+                  setDestination(emptyDestination(provider));
                 }}
               >
                 <TabsList className="w-full">
