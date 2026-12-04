@@ -44,3 +44,29 @@ test('Git failures never expose credentials in error messages', async () => {
   await expect(copyMigrationRefs({ url: '/does-not-exist/secret-token', headers: { Authorization: 'secret-token' } },
     { url: '/also-missing', headers: {} })).rejects.toThrow('Git migration transfer failed; verify repository access and retry');
 });
+
+test('inherited Git URL rewrites and executable template hooks cannot alter migration', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'git-migration-env-'));
+  const names = ['GIT_CONFIG_PARAMETERS', 'GIT_TEMPLATE_DIR'];
+  const before = new Map(names.map(name => [name, process.env[name]]));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  try {
+    git('init', '--bare', 'source.git'); git('init', '--bare', 'target.git');
+    const tree = git('--git-dir=source.git', 'mktree');
+    const sha = git('--git-dir=source.git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit-tree', tree, '-m', 'root');
+    git('--git-dir=source.git', 'update-ref', 'refs/heads/main', sha);
+    const { mkdir, chmod } = await import('node:fs/promises');
+    await mkdir(join(dir, 'template', 'hooks'), { recursive: true });
+    const marker = join(dir, 'hook-ran');
+    await writeFile(join(dir, 'template', 'hooks', 'pre-push'), `#!/bin/sh\ntouch '${marker}'\nexit 1\n`);
+    await chmod(join(dir, 'template', 'hooks', 'pre-push'), 0o755);
+    process.env.GIT_TEMPLATE_DIR = join(dir, 'template');
+    process.env.GIT_CONFIG_PARAMETERS = `'url.${join(dir, 'missing')}.insteadOf=${join(dir, 'source.git')}'`;
+    expect(await copyMigrationRefs({ url: join(dir, 'source.git'), headers: {} }, { url: join(dir, 'target.git'), headers: {} })).toBe(1);
+    const { existsSync } = await import('node:fs');
+    expect(existsSync(marker)).toBe(false);
+  } finally {
+    for (const [name, value] of before) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
+    await rm(dir, { recursive: true, force: true });
+  }
+});
