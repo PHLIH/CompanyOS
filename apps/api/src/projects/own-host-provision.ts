@@ -41,6 +41,9 @@ export function parseOwnGitSource(value: unknown): OwnGitSource {
 
 const exec = promisify(execFile);
 export function ownGitUpstream(provider: OwnGitSource['provider'], url: string, token: string): UpstreamGit {
+  const parsed = new URL(url);
+  const host = { github: 'github.com', gitlab: 'gitlab.com', bitbucket: 'bitbucket.org' }[provider];
+  if (parsed.protocol !== 'https:' || parsed.hostname !== host || parsed.port || parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error('Invalid own-host repository URL');
   const username = provider === 'gitlab' ? 'oauth2' : provider === 'bitbucket' ? 'x-token-auth' : 'x-access-token';
   return { url, headers: { Authorization: `Basic ${Buffer.from(`${username}:${token}`).toString('base64')}` } };
 }
@@ -49,13 +52,35 @@ async function withRepo<T>(upstream: UpstreamGit, work: (run: (args: string[]) =
   const dir = await mkdtemp(join(tmpdir(), 'kortix-own-git-'));
   const run = async (args: string[]) => {
     try {
-      const result = await exec('git', ['-c', `http.${new URL(upstream.url).origin}/.extraheader=Authorization: ${upstream.headers.Authorization}`, ...args], {
+      const settings = [
+        ['credential.helper', ''],
+        ['http.followRedirects', 'false'],
+        ['http.proxy', ''],
+        ['core.hooksPath', '/dev/null'],
+        ['protocol.allow', 'never'],
+        ['protocol.https.allow', 'always'],
+        // Local bare repositories are used by the hermetic contract checks.
+        ['protocol.file.allow', new URL(upstream.url).protocol === 'file:' ? 'always' : 'never'],
+        [`http.${upstream.url}/.extraheader`, `Authorization: ${upstream.headers.Authorization}`],
+      ];
+      const gitConfig = Object.fromEntries(settings.flatMap(([key, value], index) => [
+        [`GIT_CONFIG_KEY_${index}`, key], [`GIT_CONFIG_VALUE_${index}`, value],
+      ]));
+      const result = await exec('git', args, {
         cwd: dir, timeout: 120_000, maxBuffer: 8 * 1024 * 1024,
-        env: { ...Bun.env, GIT_TERMINAL_PROMPT: '0' },
+        // Do not inherit URL rewrites, helpers, proxies, Git config injection or author overrides.
+        env: {
+          PATH: Bun.env.PATH,
+          GIT_TERMINAL_PROMPT: '0',
+          GIT_CONFIG_NOSYSTEM: '1',
+          GIT_CONFIG_GLOBAL: '/dev/null',
+          GIT_CONFIG_COUNT: String(settings.length),
+          ...gitConfig,
+        },
       });
       return result.stdout;
     } catch {
-      // execFile errors include argv, which contains the credential header.
+      // Keep subprocess details private, including remote-controlled stderr.
       throw new Error('Own-host Git operation failed');
     }
   };
