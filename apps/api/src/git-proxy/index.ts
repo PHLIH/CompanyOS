@@ -52,6 +52,7 @@ import {
   normalizeProjectId,
   scopeForService,
 } from './parse';
+import { withStagedPush, withPushDeadline, PushUploadError } from './staged-push';
 import { fetchUpstreamBuffered } from './upstream';
 import { withProjectGitWrite, GitMigrationBusyError } from '../projects/surface';
 import { db } from '../shared/db';
@@ -219,19 +220,21 @@ async function forwardAuthorized(
   const projectId = auth.project.projectId;
   if (suffix === '/git-receive-pack') {
     try {
-      return await withProjectGitWrite(projectId, async () => {
+      return await withStagedPush(body, staged => withProjectGitWrite(projectId, async () => {
         // Authorization may have completed before a migration committed.
         const [current] = await db.select().from(projectsView).where(eq(projectsView.projectId, projectId));
         if (!current || current.repoUrl !== auth.project.repoUrl ||
             current.metadata?.repository_generation !== auth.project.metadata?.repository_generation) {
           return c.text('Project repository changed; retry push', 409);
         }
-        const response = await forwardToUpstream(c, auth, scope, suffix, body, pushedRefs, sideband);
-        // receive-pack responses are small. Finish the upstream operation before
-        // releasing the lock; a streaming Response alone is not completion.
-        return new Response(await response.arrayBuffer(), response);
-      });
+        return withPushDeadline(async signal => {
+          const response = await forwardToUpstream(c, auth, scope, suffix, staged, pushedRefs, sideband, signal);
+          // Finish receive-pack before releasing the mutation lock.
+          return new Response(await response.arrayBuffer(), response);
+        });
+      }));
     } catch (error) {
+      if (error instanceof PushUploadError) return new Response(error.message, { status: error.status });
       if (error instanceof GitMigrationBusyError) return c.text(error.message, 409);
       throw error;
     }
@@ -247,6 +250,7 @@ async function forwardToUpstream(
   body: ReadableStream<Uint8Array> | null,
   pushedRefs: readonly RefUpdate[],
   sideband: boolean,
+  signal?: AbortSignal,
 ): Promise<Response> {
   const projectId = auth.project.projectId;
   let upstream: UpstreamGit | null;
@@ -309,6 +313,7 @@ async function forwardToUpstream(
       });
     } else {
       res = await fetch(target, {
+        signal,
         method,
         headers,
         body,
