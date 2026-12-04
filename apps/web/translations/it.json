@@ -21742,7 +21742,9 @@
       "text3eca5ea78f9c": "Creane uno per far partire un agente quando in questo workspace viene registrato un evento.",
       "textPhoneChannel": "Telefono",
       "triggerOnCall": "Su chiamata",
-      "triggerDueNow": "In scadenza ora"
+      "triggerDueNow": "In scadenza ora",
+      "textdc20b3d5d2cd": "Libreria",
+      "text2b938243440a": "Workspace · DPA"
     },
     "publicShareConfirm": {
       "title": "Creare un link pubblico?",
@@ -28292,7 +28294,8 @@
       "memory": "Memoria",
       "members": "Membri",
       "review": "Revisione",
-      "setup": "Completa la configurazione"
+      "setup": "Completa la configurazione",
+      "bots": "Bot"
     },
     "sections": {
       "agents": "Agenti",
