@@ -293,6 +293,11 @@ async function call(volume: DriveVolume | null, path: string, init: RequestInit 
   // An upload's blocks change nothing until its commit, which is checked.
   if (volume && method !== 'GET' && !/\/files\/upload\/[^/]+\/blocks\//.test(path)) await assertDriveWritable(volume);
   const origin = volume ? volumeOrigin(volume) : undefined;
+  // A stream body (a shared upload's file, streamed from its staged blocks) is
+  // spent by its first send, and a second send throws a TypeError with no
+  // code. Such a call is never sent again: it answers as its first 503 or 429,
+  // which its caller may retry.
+  const resendable = !(init.body instanceof ReadableStream);
   let res: Response;
   try {
     res = await platinumFetch(path, init, origin);
@@ -303,7 +308,7 @@ async function call(volume: DriveVolume | null, path: string, init: RequestInit 
     // 2026-11-10 outage). Any other write 503 may have committed; it never
     // replays (KRTX-3607, 2026-10-28).
     for (const delay of [2_000, 3_000]) {
-      if (res.status !== 503 || init.signal?.aborted) break;
+      if (res.status !== 503 || !resendable || init.signal?.aborted) break;
       if (method !== 'GET') {
         const head = await res.clone().json().catch(() => ({}) as { code?: string });
         if (head.code !== 'unavailable') break;
@@ -319,7 +324,7 @@ async function call(volume: DriveVolume | null, path: string, init: RequestInit 
     // times (at most 5 s apart). Without the resend one saturated sweep leaves
     // every session's notes old until the next pass (KRTX-4020).
     for (let attempt = 0; attempt < RESENDS; attempt++) {
-      if (res.status !== 429 || init.signal?.aborted) break;
+      if (res.status !== 429 || !resendable || init.signal?.aborted) break;
       const wait = Math.min(5, retryAfterSeconds(res.headers.get('retry-after'))) * 1_000;
       const head = await res.clone().json().catch(() => ({}) as { code?: string });
       const code = (head as { code?: string }).code;
