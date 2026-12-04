@@ -68,7 +68,7 @@ Subcommands:
                        workspaces use <id> to select it.
                        --eu-data-boundary starts it inside the EU data
                        boundary: sandboxes and Files stay in the EU,
-                       Composio and Pipedream connectors are refused.
+                       Composio connectors are refused.
                        --account <id>: Deprecated. Adds a second project to
                        that account instead of creating a workspace.
   ls                   List every workspace you belong to. --query <text>

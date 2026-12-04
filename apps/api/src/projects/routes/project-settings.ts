@@ -559,6 +559,11 @@ export function registerProjectSettingsRoutes(): void {
       // active project (Workspaces 1:1), else 403 at the plan's project cap.
       const denial = await projectCreationDenial(targetAccountId);
       if (denial) return c.json(denial.body as never, denial.status as 403);
+      // The move carries this project's Git sign-ins into the target account.
+      // Refuse (409), as delete and disconnect do, when another workspace's
+      // repository signs in through one: it would hand that credential to the
+      // new owner and break that repository's access.
+      await assertGitHostingSourceDeletable({ projectId });
 
       try {
         const result = await transferProjectOwnership({

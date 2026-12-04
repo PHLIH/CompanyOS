@@ -12,6 +12,11 @@
  * Send the subprocessor no customer data before that date.
  *
  * Changing an existing row (purpose, location) needs no `addedOn`.
+ *
+ * Prefer a vendor or region in the EU. A row whose location is outside the EU
+ * also needs its EU data boundary decision in the same PR
+ * (apps/api/src/accounts/data-boundary.ts): the `compliance` skill, section
+ * "EU data residency for a new service".
  */
 
 export type Subprocessor = {

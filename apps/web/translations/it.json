@@ -291,6 +291,7 @@
     "retry": "Riprova",
     "send": "Invia",
     "back": "Indietro",
+    "forward": "Avanti",
     "new": "Nuovo",
     "create": "Crea",
     "update": "Aggiorna",
@@ -580,6 +581,8 @@
     "rail": {
       "settings": "Preferenze",
       "backToApp": "Torna all'app",
+      "hideSidebar": "Nascondi barra laterale",
+      "showSidebar": "Mostra barra laterale",
       "close": "Chiudi",
       "docs": "Documentazione",
       "search": "Cerca nelle preferenze",
@@ -2608,6 +2611,13 @@
     "queuedDisconnected": "Questa sessione ha perso la connessione a Kortix. Avvia una nuova sessione per continuare."
   },
   "billing": {
+    "ledger": {
+      "offTitle": "La fatturazione è disattivata",
+      "emptyTitle": "Ancora nessuna transazione",
+      "emptyDescription": "Qui compaiono i crediti ricevuti o spesi.",
+      "filterEmptyTitle": "Nessuna transazione corrispondente",
+      "filterEmptyDescription": "Scegli un altro tipo per vederne altre."
+    },
     "plan": {
       "members": "Membri",
       "unlimitedMembers": "Membri illimitati",
@@ -3154,7 +3164,10 @@
       "allWorkspaces": "Tutti i workspace",
       "usageDescriptionWorkspace": "Addebiti Kortix di questo workspace. I crediti sono un unico saldo per tutti i workspace.",
       "usageDescriptionAll": "Addebiti Kortix e registro dei crediti di tutti i workspace.",
-      "planDescriptionAll": "Piano, crediti e spesa di tutti i workspace."
+      "planDescriptionAll": "Piano, crediti e spesa di tutti i workspace.",
+      "breakdown": "Ripartizione",
+      "chartView": "Vista grafico",
+      "unattributed": "Non attribuito"
     }
   },
   "ssoRequired": {
@@ -10975,6 +10988,7 @@
       "text04b204d5535c": "Riconosciuto: chiave {value0}",
       "text04b8dcba096f": "Nebula",
       "text04d35c3117b5": "App che consentono agli utenti di accedere con Kortix.",
+      "text6a0f3c2e91b4": "Nessuna app registrata.",
       "text04dba7c76354": "Nessuna condizione: ogni consegna avvia un'esecuzione.",
       "text04dfac3671b4": "Disconnesso",
       "text04e2a9728af7": "Workspace",
@@ -11659,7 +11673,7 @@
       "text1996ba994792": "Configurazione SAML PingOne con l'opzione Import from URL",
       "text1999ea7700a7": "Compagni di squadra selezionati",
       "text19a4be984642": "Impedisce a questo workspace di eseguire automaticamente qualsiasi trigger. Puoi comunque avviarne uno manualmente. Utile quando un altro ambiente deve occuparsi dell'esecuzione.",
-      "text19a79f3e7ac6": "Sottoinsieme personalizzato — le funzionalità esatte si trovano in Avanzate.",
+      "text19a79f3e7ac6": "Concesso in parte. Le funzionalità esatte si trovano in Avanzate.",
       "text19af3c59fefa": "\"Fammi un briefing su Northwind prima delle undici\"",
       "text19c9c39fa297": "Joiner, mover, leaver",
       "text19e30fb401fa": "qualsiasi directory, qualsiasi macchina",
@@ -14740,7 +14754,7 @@
       "text747e9e0e8e92": "Preparazione della sessione",
       "text7482f09d1b13": "Punta sempre alla versione più recente di questo modello",
       "text7484ed6d3897": "La guida approfondita alla piattaforma — l'intera superficie di Kortix, dai workspace e dalle sessioni ai connettori, canali e richieste di modifica.",
-      "text749f923c962d": "Cosa può fare {value0}: le funzionalità selezionate vengono concesse, tutto il resto viene disattivato per chiunque gli sia stato assegnato.",
+      "text749f923c962d": "Cosa può fare {value0}. Ciò che non è selezionato è disattivato per chi ha questo ruolo.",
       "text74a1a0f65906": "Percorso ereditato",
       "text74a3978d1004": "Dimensioni",
       "text74a883a037bc": "Impostazioni",
@@ -14994,7 +15008,7 @@
       "text7c1885c365d9": "Traffico giornaliero del gateway nell'intervallo",
       "text7c2771ec55be": "branch/36cd42b7",
       "text7c2e0b8b96cb": "\"{value0}\" caricato correttamente",
-      "text7c30649a46d8": "Scegli le funzionalità che questo ruolo concede. Tutto ciò che resta deselezionato viene disattivato per i principal assegnati a questo ruolo.",
+      "text7c30649a46d8": "Seleziona cosa questo ruolo può vedere e modificare. Tutto il resto è disattivato per chi ha questo ruolo.",
       "text7c425d3c0f37": "Il repo contiene anche i connettori. Collega Slack, documenti, ticket, CRM, fatturazione e codice una volta sola, poi definisci quale agente può toccare cosa.",
       "text7c4a3e7e2251": "Non è stato registrato nulla su ciò che avrebbe fatto questa chiamata, quindi non può essere esaminata qui — può solo essere negata.",
       "text7c4e5224f9d4": "Copia indirizzo",
@@ -22418,14 +22432,14 @@
   },
   "dataBoundary": {
     "label": "Confine dati UE",
-    "description": "Mantiene le sandbox e i file di questo workspace nell'UE e disattiva i connettori Composio e Pipedream. Modelli, canali, ricerca web, dettatura e notifiche push continuano a funzionare tramite servizi negli Stati Uniti.",
+    "description": "Mantiene sandbox e file nell'UE. Disattiva i connettori Composio.",
     "noPermissionDescription": "Mantiene i dati di questo workspace nell'UE. Solo i proprietari e gli admin del workspace possono modificarlo.",
     "modelsNoticeTitle": "Il confine dei dati UE è attivo",
     "enableTitle": "Attivare il confine dati UE?",
-    "enableDescription": "Sandbox e file restano nell'UE, e i connettori Composio e Pipedream si disattivano per tutti in questo workspace. Modelli, canali, ricerca web, dettatura e notifiche push continuano a funzionare tramite servizi negli Stati Uniti.",
+    "enableDescription": "Sandbox e file restano nell'UE, e i connettori Composio si disattivano per tutti in questo workspace. Modelli, canali, ricerca web, dettatura e notifiche dell'app mobile continuano a funzionare tramite servizi fuori dall'UE.",
     "enableConfirm": "Attiva",
     "disableTitle": "Disattivare il confine dati UE?",
-    "disableDescription": "I connettori Composio e Pipedream tornano a funzionare, e nuove sandbox e nuovi file possono essere creati fuori dall'UE.",
+    "disableDescription": "I connettori Composio tornano a funzionare, e nuove sandbox e nuovi file possono essere creati fuori dall'UE.",
     "disableConfirm": "Disattiva",
     "enabledToast": "Confine dati UE attivo",
     "disabledToast": "Confine dati UE disattivato",
@@ -22464,8 +22478,8 @@
       },
       "sandboxes": {
         "name": "Sandbox e file",
-        "in_eu": "Ogni sandbox funziona nell'UE.",
-        "open": "Le sandbox possono funzionare negli Stati Uniti."
+        "in_eu": "Sandbox e file funzionano nell'UE.",
+        "open": "Alcune sessioni o alcuni file sono fuori dall'UE, oppure le nuove sessioni partono negli Stati Uniti."
       },
       "models": {
         "name": "Modelli di IA",
@@ -22478,24 +22492,24 @@
         "open": "Gira su un servizio vocale negli Stati Uniti."
       },
       "connectors": {
-        "name": "Connettori Composio e Pipedream",
-        "blocked": "I connettori Google funzionano ancora.",
-        "open": "Funzionano negli Stati Uniti."
+        "name": "Connettori Composio",
+        "blocked": "I connettori che chiamano direttamente il loro servizio, come Google, funzionano ancora.",
+        "open": "Composio funziona negli Stati Uniti."
       },
       "channels": {
         "name": "Canali",
-        "depends": "Slack, Microsoft Teams, Telegram, Discord e l'email continuano a funzionare. I loro messaggi passano per servizi negli Stati Uniti.",
-        "open": "Slack, Microsoft Teams, Telegram, Discord e l'email funzionano negli Stati Uniti."
+        "depends": "Slack, Microsoft Teams, Telegram, Discord, email e telefono continuano a funzionare. I messaggi passano per il servizio che colleghi: dove li conserva dipende da quel servizio e dal tuo piano. Le caselle email e i numeri di telefono di Kortix funzionano negli Stati Uniti.",
+        "open": "I messaggi passano per il servizio che colleghi: dove li conserva dipende da quel servizio e dal tuo piano. Le caselle email e i numeri di telefono di Kortix funzionano negli Stati Uniti."
       },
       "web_search": {
         "name": "Ricerca web",
-        "depends": "Gli agenti continuano a cercare sul web e a leggere pagine, tramite servizi negli Stati Uniti.",
-        "open": "Passa per servizi negli Stati Uniti."
+        "depends": "Gli agenti continuano a cercare sul web e a leggere pagine, tramite Tavily, Serper e Firecrawl negli Stati Uniti.",
+        "open": "Se ne occupano Tavily, Serper e Firecrawl, negli Stati Uniti."
       },
       "push_notifications": {
         "name": "Notifiche push",
-        "depends": "Vengono ancora inviate, tramite servizi negli Stati Uniti.",
-        "open": "Inviate tramite servizi negli Stati Uniti."
+        "depends": "Notifiche dell'app mobile Kortix. Le notifiche di ogni app arrivano agli iPhone tramite Apple e ai telefoni Android tramite Google. Le nostre ci arrivano tramite Expo, negli Stati Uniti. Le notifiche del browser sono cifrate: solo il tuo browser può leggerle.",
+        "open": "Notifiche dell'app mobile Kortix. Le notifiche di ogni app arrivano agli iPhone tramite Apple e ai telefoni Android tramite Google. Le nostre ci arrivano tramite Expo, negli Stati Uniti. Le notifiche del browser sono cifrate: solo il tuo browser può leggerle."
       }
     }
   },
@@ -23218,6 +23232,10 @@
     "promoLabel": "Kortix in Chrome",
     "dismissPromo": "Chiudi",
     "steps": {
+      "open": {
+        "title": "Apri in Chrome",
+        "description": "Usa Chrome, Edge, Brave o Arc. Copia il link e aprilo lì."
+      },
       "install": {
         "title": "Aggiungi l'estensione",
         "description": "Dal Chrome Web Store.",
@@ -23238,7 +23256,7 @@
     "connect": "Collega",
     "connecting": "Connessione…",
     "done": "Fatto",
-    "unsupported": "Apri Kortix in Chrome, Edge, Brave o Arc per collegarlo. Copia il link per aprirlo lì.",
+    "unsupported": "Apri Kortix in Chrome, Edge, Brave o Arc per collegarlo.",
     "connectFailed": "Impossibile collegare il browser. Riprova.",
     "online": "Online",
     "offline": "Offline",
@@ -27714,7 +27732,7 @@
       "restricted": "Questo server crea workspace solo per le persone invitate. Chiedi a un amministratore di invitare {email}.",
       "freeCreditsRule": "Solo il tuo primo workspace riceve i crediti gratuiti mensili.",
       "euDataBoundary": "Mantieni i dati di questo workspace nell'UE",
-      "euDataBoundaryHint": "Sandbox e file restano nell'UE. I connettori Composio e Pipedream sono disattivati. Puoi cambiarlo più tardi in Sicurezza."
+      "euDataBoundaryHint": "Sandbox e file restano nell'UE. I connettori Composio sono disattivati. Puoi cambiarlo più tardi in Sicurezza."
     },
     "settings": {
       "title": "Impostazioni del workspace",
@@ -27871,6 +27889,7 @@
       "invitePeople": "Invita persone"
     },
     "roles": {
+      "count": "{count, plural, one {# ruolo} other {# ruoli}}",
       "owner": {
         "label": "Proprietario",
         "blurb": "Controllo completo: fatturazione, persone ed eliminazione del workspace."
@@ -28752,6 +28771,7 @@
     "factSubject": "Soggetto",
     "factSource": "Origine",
     "factActor": "Autore",
+    "customRange": "Intervallo personalizzato",
     "factTime": "Ora",
     "factSession": "Sessione",
     "factId": "ID evento",
@@ -29194,6 +29214,13 @@
     "namespaceBitbucket": "Workspace Bitbucket",
     "namespaceBitbucketHint": "Lo slug del workspace da bitbucket.org/<workspace>.",
     "namespaceGitlab": "ID gruppo GitLab",
-    "namespaceGitlabHint": "Facoltativo. Lascia vuoto per creare il repository sotto il tuo utente GitLab."
+    "namespaceGitlabHint": "Facoltativo. Lascia vuoto per creare il repository sotto il tuo utente GitLab.",
+    "changeTitle": "Cambia repository",
+    "changeDescription": "Esegui questo workspace da un repository tuo.",
+    "migrateRowTitle": "Migra al tuo host Git",
+    "migrateRowDescription": "Copia ogni branch e commit in un repository GitHub, GitLab o Bitbucket vuoto, poi viene eseguito da lì.",
+    "connectRowTitle": "Collega un repository esistente",
+    "connectRowDescription": "Collega questo workspace a un repository GitHub che hai già. Serve un file manifest nella radice.",
+    "connectAction": "Collega"
   }
 }

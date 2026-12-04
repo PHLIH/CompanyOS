@@ -160,7 +160,7 @@ describe('renderHTML output', () => {
     // so the single declaration is already correct in both modes; the twin
     // that used to be asserted here resolved to the identical rule.
     expect(attrs.class).not.toContain('dark:bg-primary/[0.08]');
-    expect(attrs.class).toContain('align-middle');
+    expect(attrs.class).toContain('align-baseline');
     expect(content).toBe('README.md');
   });
 

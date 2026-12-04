@@ -17,6 +17,7 @@ import { View } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
+import { haptics } from '@/lib/haptics';
 import { ShieldWarningIcon } from '@/lib/icons';
 import { permissionPromptDetail, permissionPromptTitle } from '@/lib/session/permission-prompt';
 import { BUTTON_LABEL_MAX_FONT_SCALE } from '@/lib/ui/font-scale';
@@ -34,6 +35,8 @@ export function PermissionPromptCard({ permission, onReply }: PermissionPromptCa
   const reply = useCallback(
     (value: PermissionReply) => {
       if (replying) return;
+      if (value === 'reject') haptics.warning();
+      else haptics.success();
       setReplying(true);
       // No optimistic remove: the card stays until the runtime accepts the
       // reply, and a failed reply re-enables the controls for a retry

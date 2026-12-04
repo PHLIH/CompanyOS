@@ -8,6 +8,7 @@ import {
   legacyKindPatch,
   notificationOpenMove,
   parsePushData,
+  presentedForSession,
   pushFromOtherBackend,
   serverPreferences,
   shouldPresentInForeground,
@@ -184,6 +185,27 @@ describe('shouldPresentInForeground', () => {
 
   test('a payload that is not a session push → shown', () => {
     expect(shouldPresentInForeground({ data: {}, appActive: true, viewingSessionId: 'sess-1' })).toBe(true);
+  });
+});
+
+describe('presentedForSession', () => {
+  const entry = (identifier: string, data: unknown) => ({ request: { identifier, content: { data } } });
+  const presented = [
+    entry('n-1', DATA),
+    entry('n-2', { ...INBOX_DATA, sessionId: 'sess-2' }),
+    entry('n-3', INBOX_DATA),
+    entry('n-4', ALERT_DATA),
+    entry('n-5', undefined),
+  ];
+
+  test("returns only that session's entries", () => {
+    expect(presentedForSession(presented, 'sess-1')).toEqual(['n-1', 'n-3']);
+    expect(presentedForSession(presented, 'sess-2')).toEqual(['n-2']);
+  });
+
+  test('no session on screen, or none of its entries → nothing', () => {
+    expect(presentedForSession(presented, null)).toEqual([]);
+    expect(presentedForSession(presented, 'sess-9')).toEqual([]);
   });
 });
 

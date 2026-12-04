@@ -291,6 +291,7 @@
     "retry": "重试",
     "send": "发送",
     "back": "返回",
+    "forward": "前进",
     "new": "新建",
     "create": "创建",
     "update": "更新",
@@ -580,6 +581,8 @@
     "rail": {
       "settings": "偏好设置",
       "backToApp": "返回应用",
+      "hideSidebar": "隐藏侧边栏",
+      "showSidebar": "显示侧边栏",
       "close": "关闭",
       "docs": "文档",
       "search": "搜索偏好设置",
@@ -2608,6 +2611,13 @@
     "queuedDisconnected": "此会话与 Kortix 的连接已断开。请开始新会话以继续。"
   },
   "billing": {
+    "ledger": {
+      "offTitle": "账单已关闭",
+      "emptyTitle": "还没有交易",
+      "emptyDescription": "你获得或使用的额度会显示在这里。",
+      "filterEmptyTitle": "没有匹配的交易",
+      "filterEmptyDescription": "请选择其他类型。"
+    },
     "plan": {
       "members": "成员",
       "unlimitedMembers": "成员数量不限",
@@ -3154,7 +3164,10 @@
       "allWorkspaces": "所有工作区",
       "usageDescriptionWorkspace": "此工作区的 Kortix 费用。积分是所有工作区共用的一个余额。",
       "usageDescriptionAll": "所有工作区的 Kortix 费用和积分明细。",
-      "planDescriptionAll": "所有工作区的套餐、积分和支出。"
+      "planDescriptionAll": "所有工作区的套餐、积分和支出。",
+      "breakdown": "明细",
+      "chartView": "图表视图",
+      "unattributed": "未归属"
     }
   },
   "ssoRequired": {
@@ -10975,6 +10988,7 @@
       "text04b204d5535c": "已识别：{value0} 密钥",
       "text04b8dcba096f": "星云",
       "text04d35c3117b5": "使用 Kortix 登录用户的应用。",
+      "text6a0f3c2e91b4": "尚未注册应用。",
       "text04dba7c76354": "暂无条件——每次投递都会启动一次运行。",
       "text04dfac3671b4": "已断开连接",
       "text04e2a9728af7": "工作区",
@@ -11659,7 +11673,7 @@
       "text1996ba994792": "带有“Import from URL”选项的 PingOne SAML Configuration",
       "text1999ea7700a7": "选定的队友",
       "text19a4be984642": "停止此工作区自动运行任何触发器。您仍可手动启动触发器。适用于由其他环境负责执行任务的情况。",
-      "text19a79f3e7ac6": "自定义子集 — 具体权限请查看“高级”。",
+      "text19a79f3e7ac6": "部分授予。具体权限请查看“高级”。",
       "text19af3c59fefa": "“十一点前向我介绍 Northwind”",
       "text19c9c39fa297": "入职、转岗、离职",
       "text19e30fb401fa": "任意目录，任意机器",
@@ -14740,7 +14754,7 @@
       "text747e9e0e8e92": "正在准备会话",
       "text7482f09d1b13": "始终指向此模型的最新版本",
       "text7484ed6d3897": "深入的平台导览 — 全面介绍 Kortix，从工作区和会话到连接器、频道和变更请求。",
-      "text749f923c962d": "{value0} 可以做什么 - 授予检查的功能，对于分配给它的任何人来说，其他所有功能都将被停用。",
+      "text749f923c962d": "{value0} 可以做的事。未勾选的内容对拥有此角色的所有人关闭。",
       "text74a1a0f65906": "继承的路由",
       "text74a3978d1004": "尺寸",
       "text74a883a037bc": "设置",
@@ -14994,7 +15008,7 @@
       "text7c1885c365d9": "此时间范围内的每日网关流量",
       "text7c2771ec55be": "branch/36cd42b7",
       "text7c2e0b8b96cb": "“{value0}”上传成功",
-      "text7c30649a46d8": "选择此角色授予的功能。未勾选的功能将对分配了此角色的主体停用。",
+      "text7c30649a46d8": "勾选此角色可以查看和编辑的内容。其他内容对拥有此角色的所有人关闭。",
       "text7c425d3c0f37": "仓库还保存着连接器。一次接入 Slack、文档、工单、CRM、计费系统和代码，然后限定哪些智能体可以访问哪些资源。",
       "text7c4a3e7e2251": "没有记录此次调用将执行的操作，因此无法在此处进行审核——只能拒绝。",
       "text7c4e5224f9d4": "复制地址",
@@ -22418,14 +22432,14 @@
   },
   "dataBoundary": {
     "label": "欧盟数据边界",
-    "description": "将此工作区的沙箱和文件保留在欧盟内，并关闭 Composio 和 Pipedream 连接器。模型、频道、网页搜索、语音输入和推送通知仍可使用，它们通过美国的服务运行。",
+    "description": "将沙箱和文件保留在欧盟内。关闭 Composio 连接器。",
     "noPermissionDescription": "将此工作区的数据保留在欧盟内。只有工作区所有者和管理员可以更改此设置。",
     "modelsNoticeTitle": "欧盟数据边界已开启",
     "enableTitle": "开启欧盟数据边界？",
-    "enableDescription": "沙箱和文件保留在欧盟内，此工作区中所有人的 Composio 和 Pipedream 连接器都将关闭。模型、频道、网页搜索、语音输入和推送通知仍可使用，它们通过美国的服务运行。",
+    "enableDescription": "沙箱和文件保留在欧盟内，此工作区中所有人的 Composio 连接器都将关闭。模型、频道、网页搜索、语音输入和移动应用通知仍可使用，它们通过欧盟以外的服务运行。",
     "enableConfirm": "开启",
     "disableTitle": "关闭欧盟数据边界？",
-    "disableDescription": "Composio 和 Pipedream 连接器恢复可用，新的沙箱和文件可能会在欧盟以外创建。",
+    "disableDescription": "Composio 连接器恢复可用，新的沙箱和文件可能会在欧盟以外创建。",
     "disableConfirm": "关闭",
     "enabledToast": "欧盟数据边界已开启",
     "disabledToast": "欧盟数据边界已关闭",
@@ -22464,8 +22478,8 @@
       },
       "sandboxes": {
         "name": "沙箱和文件",
-        "in_eu": "每个沙箱都在欧盟内运行。",
-        "open": "沙箱可能在美国运行。"
+        "in_eu": "沙箱和文件在欧盟内运行。",
+        "open": "部分会话或文件位于欧盟以外，或者新会话在美国启动。"
       },
       "models": {
         "name": "AI 模型",
@@ -22478,24 +22492,24 @@
         "open": "在美国的语音服务上运行。"
       },
       "connectors": {
-        "name": "Composio 和 Pipedream 连接器",
-        "blocked": "Google 连接器仍可使用。",
-        "open": "在美国运行。"
+        "name": "Composio 连接器",
+        "blocked": "直接调用其服务的连接器（例如 Google）仍可使用。",
+        "open": "Composio 在美国运行。"
       },
       "channels": {
         "name": "频道",
-        "depends": "Slack、Microsoft Teams、Telegram、Discord 和电子邮件仍可使用。其消息经过美国的服务。",
-        "open": "Slack、Microsoft Teams、Telegram、Discord 和电子邮件在美国运行。"
+        "depends": "Slack、Microsoft Teams、Telegram、Discord、电子邮件和电话仍可使用。消息会经过你连接的服务：消息存放在哪里取决于该服务以及你在该服务的套餐。Kortix 邮箱和电话号码在美国运行。",
+        "open": "消息会经过你连接的服务：消息存放在哪里取决于该服务以及你在该服务的套餐。Kortix 邮箱和电话号码在美国运行。"
       },
       "web_search": {
         "name": "网页搜索",
-        "depends": "智能体仍可通过美国的服务搜索网页和读取网页。",
-        "open": "通过美国的服务运行。"
+        "depends": "智能体仍可通过美国的 Tavily、Serper 和 Firecrawl 搜索网页和读取网页。",
+        "open": "由美国的 Tavily、Serper 和 Firecrawl 处理。"
       },
       "push_notifications": {
         "name": "推送通知",
-        "depends": "仍会通过美国的服务发送。",
-        "open": "通过美国的服务发送。"
+        "depends": "发送到 Kortix 移动应用的通知。所有应用的通知都经由 Apple 送达 iPhone，经由 Google 送达 Android 手机。我们的通知经由美国的 Expo 送达。浏览器通知已加密：只有你的浏览器能读取。",
+        "open": "发送到 Kortix 移动应用的通知。所有应用的通知都经由 Apple 送达 iPhone，经由 Google 送达 Android 手机。我们的通知经由美国的 Expo 送达。浏览器通知已加密：只有你的浏览器能读取。"
       }
     }
   },
@@ -23218,6 +23232,10 @@
     "promoLabel": "Chrome 中的 Kortix",
     "dismissPromo": "关闭",
     "steps": {
+      "open": {
+        "title": "在 Chrome 中打开",
+        "description": "使用 Chrome、Edge、Brave 或 Arc。复制链接并在其中打开。"
+      },
       "install": {
         "title": "添加扩展程序",
         "description": "来自 Chrome Web Store。",
@@ -23238,7 +23256,7 @@
     "connect": "连接",
     "connecting": "正在连接…",
     "done": "完成",
-    "unsupported": "请在 Chrome、Edge、Brave 或 Arc 中打开 Kortix 来连接。复制链接即可在那里打开。",
+    "unsupported": "请在 Chrome、Edge、Brave 或 Arc 中打开 Kortix 来连接。",
     "connectFailed": "无法连接浏览器，请重试。",
     "online": "在线",
     "offline": "离线",
@@ -27714,7 +27732,7 @@
       "restricted": "此服务器仅为受邀人员创建工作区。请管理员邀请 {email}。",
       "freeCreditsRule": "只有你的第一个工作区能获得每月免费额度。",
       "euDataBoundary": "将此工作区的数据保留在欧盟内",
-      "euDataBoundaryHint": "沙箱和文件保留在欧盟内。Composio 和 Pipedream 连接器将关闭。之后可以在“安全”中更改。"
+      "euDataBoundaryHint": "沙箱和文件保留在欧盟内。Composio 连接器将关闭。之后可以在“安全”中更改。"
     },
     "settings": {
       "title": "工作区设置",
@@ -27871,6 +27889,7 @@
       "invitePeople": "邀请成员"
     },
     "roles": {
+      "count": "{count, plural, other {# 个角色}}",
       "owner": {
         "label": "所有者",
         "blurb": "完全控制:账单、成员和删除工作区。"
@@ -28752,6 +28771,7 @@
     "factSubject": "主题",
     "factSource": "来源",
     "factActor": "执行者",
+    "customRange": "自定义范围",
     "factTime": "时间",
     "factSession": "会话",
     "factId": "事件 ID",
@@ -29194,6 +29214,13 @@
     "namespaceBitbucket": "Bitbucket 工作区",
     "namespaceBitbucketHint": "bitbucket.org/<workspace> 中的工作区标识。",
     "namespaceGitlab": "GitLab 群组 ID",
-    "namespaceGitlabHint": "可选。留空则在你自己的 GitLab 用户下创建仓库。"
+    "namespaceGitlabHint": "可选。留空则在你自己的 GitLab 用户下创建仓库。",
+    "changeTitle": "更换仓库",
+    "changeDescription": "从你自己的仓库运行此工作区。",
+    "migrateRowTitle": "迁移到你自己的 Git 托管",
+    "migrateRowDescription": "将每个分支和提交复制到一个空的 GitHub、GitLab 或 Bitbucket 仓库，然后从那里运行。",
+    "connectRowTitle": "连接现有仓库",
+    "connectRowDescription": "将此工作区指向你已有的 GitHub 仓库。仓库根目录需要一个清单文件。",
+    "connectAction": "连接"
   }
 }

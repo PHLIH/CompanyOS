@@ -1377,7 +1377,9 @@
       "serverTitle": "Could not open your workspace",
       "serverBody": "Try again, or open another workspace.",
       "signInAgain": "Sign in again"
-    }
+    },
+    "restoreFailed": "Couldn't restore this workspace",
+    "setUpFailed": "Couldn't set up this workspace"
   },
   "artifacts": {
     "title": "Artifacts",
@@ -1447,6 +1449,7 @@
     "empty": "Nothing in your library yet",
     "emptyFiltered": "Nothing matches",
     "loadError": "Could not load your library.",
-    "openAppError": "Could not open this app"
+    "openAppError": "Could not open this app",
+    "clearFilter": "Shows everything again"
   }
 }

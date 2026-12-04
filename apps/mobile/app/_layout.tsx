@@ -32,10 +32,11 @@ import { SessionEndedDialog } from '@/components/kortix/SessionEndedDialog';
 import { SsoRequiredSignOut } from '@/components/auth/SsoRequiredSignOut';
 import { PastedTextSheet } from '@/components/files/PastedTextSheet';
 import { PushNotificationsBridge } from '@/components/notifications/PushNotificationsBridge';
+import { ShareIntentBridge } from '@/components/share/ShareIntentBridge';
 import { reportUnauthorized } from '@/lib/auth/session-expiry-monitor';
 import { reportAccessRemedy } from '@/lib/auth/sso-required';
 import { authRedirect } from '@/lib/auth/mfa';
-import { GlobalUpgradeSheet } from '@/components/billing/GlobalUpgradeSheet';
+import { LazyGlobalUpgradeSheet } from '@/components/billing/LazyGlobalUpgradeSheet';
 import { useFonts } from 'expo-font';
 import { SplashScreen, Stack, usePathname, useRouter, useSegments } from 'expo-router';
 import { StatusBar, setStatusBarStyle } from 'expo-status-bar';
@@ -61,7 +62,8 @@ import { useBootStore } from '@/stores/boot-store';
 import { SPLASH_SAFETY_TIMEOUT_MS, shouldHideSplash } from '@/lib/boot/splash-gate';
 import { OtaUpdateManager } from '@/components/updates/OtaUpdateManager';
 import { UpdateRequiredGate } from '@/components/updates/UpdateRequiredGate';
-import { subscribeOnlineStatus } from '@/lib/network/use-online-status';
+import { isNetworkFailure } from '@/lib/network/probe-policy';
+import { recheckOnlineStatus, subscribeOnlineStatus } from '@/lib/network/use-online-status';
 import { applyPersistedQueryDefaults } from '@/lib/query/persisted-queries';
 import { queryCachePersistence } from '@/lib/query/query-cache';
 import { bindSavedCopies } from '@/lib/session/saved-copy-registry';
@@ -108,6 +110,9 @@ createKortix({
     log.error('❌ [kortix-sdk] request failed:', error, context);
     // A 401 may mean the login ended: the monitor checks once (COR-144).
     if ((error as { status?: unknown } | null)?.status === 401) reportUnauthorized();
+    // No HTTP status: the server was not reached. Probe now instead of waiting
+    // for the next 60 s probe, so the offline banner shows in seconds.
+    if (isNetworkFailure(error)) recheckOnlineStatus();
   },
   // 403 `sso_required` from an SDK REST call: `SsoRequiredSignOut` signs out (KRTX-1716).
   onAccessRemedy: reportAccessRemedy,
@@ -613,7 +618,7 @@ export default function RootLayout() {
                               </AuthProtection>
                             </View>
                             <OtaUpdateManager />
-                            <GlobalUpgradeSheet />
+                            <LazyGlobalUpgradeSheet />
                             {/* A "Pasted text" tile's full text: sent messages and composers (`openPastedText`). */}
                             <PastedTextSheet />
                             <PortalHost />
@@ -621,6 +626,7 @@ export default function RootLayout() {
                             <SessionEndedDialog />
                             <SsoRequiredSignOut />
                             <PushNotificationsBridge />
+                            <ShareIntentBridge />
                           </ThemeProvider>
                         </BottomSheetModalProvider>
                         {/* Above every bottom sheet: dropdowns opened from inside a sheet. */}

@@ -11,9 +11,11 @@
  *   other sandbox providers are refused (platform/services/session-sandbox.ts).
  *
  * Refused while on:
- * - Composio and Pipedream connectors: they hold the customer's account
- *   tokens and run in the United States (decision 2026-12-04). Native
- *   connectors that call their service directly still work.
+ * - Composio connectors: they hold the customer's account tokens and run in
+ *   the United States (decision 2026-12-04). Pipedream is refused the same
+ *   way; Cloud has not configured it since #12433 and it is being removed, so
+ *   the status names only Composio. Native connectors that call their service
+ *   directly still work.
  *
  * Still works while on, through services in the United States (decisions
  * 2026-12-03 for models, 2026-12-04 for the rest): the customer chooses to
@@ -25,8 +27,9 @@
  *   `global.` profile (packages/llm-gateway dispatch.ts
  *   bedrockProfilePrefixes), and a new session prefers an EU Bedrock model
  *   when the workspace has one (llm-gateway/resolution/default-model.ts).
- * - Chat channels (Slack, Teams, Telegram, Discord, the email inbox), web
- *   search and page fetch, dictation and push notifications.
+ * - Channels (Slack, Teams, Telegram, Discord, the email inbox, phone
+ *   numbers), web search and page fetch, dictation and push notifications to
+ *   the mobile app.
  *
  * Two parts cannot be enforced per account; the status names them as open
  * until they move (`dataBoundaryStatus`):
@@ -49,7 +52,10 @@ import { connectorConnections, connectors, drives, projectGitConnections, projec
 import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 
 import { config } from '../config';
+import { resolveFeatureFlag } from '../feature-flags/registry';
 import { db } from '../shared/db';
+import { isPlatinumConfigured } from '../shared/platinum';
+import { platinumUsRegion } from '../shared/platinum-region';
 import { accountsView, projectsView, updateAccountRows } from '../workspaces/rows';
 import { accountDataBoundary, type DataBoundary } from './data-boundary-core';
 
@@ -287,9 +293,19 @@ export async function dataBoundaryStatus(accountId: string): Promise<DataBoundar
     return typeof git === 'object' && git !== null && 'managed' in git && git.managed === true;
   });
   const off = boundary === null;
-  // Allowed while on, through services in the United States: the customer
+  // Allowed while on, through services outside the EU: the customer
   // chooses to use each one (see the header). Off: plain `open`.
   const usState: DataBoundaryPartState = off ? 'open' : 'depends';
+  const blockers = off ? await dataBoundaryBlockers(accountId) : [];
+  // Off, the sandboxes part says where they are, not what could happen: on an
+  // EU home region every sandbox and drive is in the EU unless a blocker lists
+  // one, or a project's `us_region` flag starts new sessions in
+  // KORTIX_PLATINUM_US_REGION (platform/services/sandbox-region.ts, which
+  // imports this module, so the flag is read here directly). Without Platinum
+  // the provider decides, and the place is unknown.
+  const sandboxesAbroad = blockers.some((blocker) => blocker.id === 'sandbox' || blocker.id === 'files_region');
+  const newSessionsInUs = platinumUsRegion() !== null && projects.some((project) => resolveFeatureFlag(project.metadata, 'us_region'));
+  const sandboxesState: DataBoundaryPartState = !off || (isPlatinumConfigured() && !sandboxesAbroad && !newSessionsInUs) ? 'in_eu' : 'open';
   const parts: DataBoundaryPart[] = [
     {
       id: 'hosting',
@@ -310,10 +326,16 @@ export async function dataBoundaryStatus(accountId: string): Promise<DataBoundar
     {
       id: 'sandboxes',
       name: 'Sandboxes and Files',
-      state: off ? 'open' : 'in_eu',
-      detail: off
-        ? 'Sandboxes may run in the US region or on a US provider.'
-        : 'Every sandbox runs on Platinum in the EU. Other regions and providers are refused.',
+      state: sandboxesState,
+      detail: !off
+        ? 'Every sandbox and file runs in the EU. Other regions and providers are refused.'
+        : sandboxesState === 'in_eu'
+          ? 'Sandboxes and files run in the EU.'
+          : sandboxesAbroad
+            ? 'Some sessions or files are outside the EU: see the blockers.'
+            : newSessionsInUs
+              ? 'New sessions start in the United States (the us_region flag).'
+              : 'The sandbox provider of this deployment decides where sandboxes run.',
     },
     {
       id: 'models',
@@ -329,34 +351,41 @@ export async function dataBoundaryStatus(accountId: string): Promise<DataBoundar
     },
     {
       id: 'connectors',
-      name: 'Composio and Pipedream connectors',
+      name: 'Composio connectors',
       state: off ? 'open' : 'blocked',
-      detail: off ? 'Run in the United States.' : 'Refused. Native connectors still work: they call their service directly.',
+      detail: off
+        ? 'Composio runs in the United States.'
+        : 'Turned off. Connectors that call their service directly, such as Google, still work.',
     },
     {
       id: 'channels',
-      name: 'Chat channels (Slack, Teams, Telegram, Discord, email)',
+      name: 'Channels (Slack, Teams, Telegram, Discord, email, phone)',
       state: usState,
-      detail: off ? 'Run in the United States.' : 'Still work. Their messages pass through services in the United States.',
+      detail:
+        (off ? '' : 'Still work. ') +
+        'Messages pass through the service you connect: where it keeps them depends on that service and your plan with it. ' +
+        'Kortix email inboxes (Resend) and phone numbers (Telnyx) run in the United States.',
     },
     {
       id: 'web_search',
       name: 'Web search and page fetch',
       state: usState,
-      detail: off ? 'Run in the United States.' : 'Still work. Run in the United States.',
+      detail: (off ? '' : 'Still work. ') + 'Tavily, Serper and Firecrawl run them, in the United States.',
     },
     {
       id: 'push_notifications',
       name: 'Push notifications',
       state: usState,
-      detail: off ? 'Sent through services in the United States.' : 'Still sent, through services in the United States.',
+      detail:
+        "Notifications to the Kortix mobile app. Every app's notifications reach iPhones through Apple and Android phones through Google. " +
+        'Ours get there through Expo, in the United States. Browser notifications are encrypted: only your browser can read them.',
     },
   ];
   return {
     boundary,
     complete: !off && parts.every((p) => p.state !== 'open'),
     parts,
-    blockers: off ? await dataBoundaryBlockers(accountId) : [],
+    blockers,
   };
 }
 

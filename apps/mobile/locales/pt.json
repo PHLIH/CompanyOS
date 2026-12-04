@@ -1376,7 +1376,9 @@
       "serverTitle": "Não foi possível abrir seu espaço de trabalho",
       "serverBody": "Tente novamente ou abra outro espaço de trabalho.",
       "signInAgain": "Entrar novamente"
-    }
+    },
+    "restoreFailed": "Não foi possível restaurar este espaço de trabalho",
+    "setUpFailed": "Não foi possível configurar este espaço de trabalho"
   },
   "artifacts": {
     "title": "Artefatos",
@@ -1446,6 +1448,7 @@
     "empty": "Sua biblioteca ainda está vazia",
     "emptyFiltered": "Nada corresponde",
     "loadError": "Não foi possível carregar a biblioteca.",
-    "openAppError": "Não foi possível abrir este app"
+    "openAppError": "Não foi possível abrir este app",
+    "clearFilter": "Mostra tudo de novo"
   }
 }

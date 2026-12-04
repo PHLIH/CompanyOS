@@ -4,7 +4,7 @@
  * primitives are host stubs; the list reports which rows are on screen the
  * way `FlatList` does (`onViewableItemsChanged`).
  */
-import { afterEach, beforeAll, beforeEach, expect, mock, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, expect, jest, mock, test } from 'bun:test';
 import React from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 
@@ -34,6 +34,8 @@ let artifacts: Array<ReturnType<typeof view>> = [];
 let apps: Array<Record<string, unknown>> = [];
 let viewable: ((info: { viewableItems: Array<{ key: string }> }) => void) | undefined;
 let listRefresh: (() => Promise<unknown>) | undefined;
+let listEmptyLabel: string | null | undefined;
+let folders: Array<{ folder_id: string; name: string }> = [];
 
 const platform = { OS: 'ios' };
 mock.module('react-native', () => ({
@@ -44,6 +46,15 @@ mock.module('react-native', () => ({
 }));
 mock.module('react-native-webview', () => ({
   WebView: (props: Props) => React.createElement('webview', { ...props, testID: 'frame' }),
+}));
+/** What the next Skia capture reads back: 4 channels a pixel. */
+let capturedPixels = new Uint8Array([255, 255, 255, 255, 0, 0, 0, 255]);
+mock.module('@shopify/react-native-skia', () => ({
+  makeImageFromView: async () => ({
+    readPixels: () => capturedPixels,
+    encodeToBase64: () => 'UE5H',
+    dispose: noop,
+  }),
 }));
 mock.module('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 mock.module('expo-router', () => ({ useIsFocused: () => true }));
@@ -75,7 +86,7 @@ mock.module('@kortix/sdk/react', () => ({
 mock.module('@/components/artifacts/ArtifactActionsSheet', () => ({ ArtifactActionsSheet: Empty }));
 mock.module('@/components/artifacts/artifact-folders', () => ({
   ArtifactFolderGlyph: Empty,
-  folderChildren: () => [],
+  folderChildren: () => folders,
 }));
 mock.module('@/components/kortix/page-content', () => ({ PageContent: Pass }));
 mock.module('@/components/kortix/page-header', () => ({ PageHeader: Empty }));
@@ -86,7 +97,9 @@ mock.module('@/components/kortix/page-list', () => ({
     keyExtractor,
     onViewableItemsChanged,
     onRefresh,
+    emptyLabel,
   }: {
+    emptyLabel?: string | null;
     data: readonly T[];
     renderItem: (item: T, index: number) => React.ReactNode;
     keyExtractor: (item: T) => string;
@@ -95,6 +108,7 @@ mock.module('@/components/kortix/page-list', () => ({
   }) => {
     viewable = onViewableItemsChanged;
     listRefresh = onRefresh;
+    listEmptyLabel = emptyLabel;
     return (
       <>
         {data.map((item, index) => (
@@ -126,8 +140,8 @@ mock.module('@/components/kortix/native-select', () => ({ NativeSelect: Empty })
 mock.module('@/components/kortix/settings-list', () => ({
   SettingsGroup: Pass,
   SettingsGroupItem: Pass,
-  SettingsRow: ({ leading, label }: { leading: React.ReactNode; label: string }) =>
-    React.createElement('row', { label, testID: 'row' }, leading),
+  SettingsRow: ({ leading, label, ...rest }: { leading: React.ReactNode; label: string }) =>
+    React.createElement('row', { ...rest, label, testID: 'row' }, leading),
 }));
 mock.module('@/components/kortix/toast-provider', () => ({ useToast: () => ({ error: noop }) }));
 mock.module('@/components/ui/button', () => ({ Button: Pass }));
@@ -146,7 +160,9 @@ mock.module('@/lib/icons', () => ({
   FileTextIcon: icon('doc'),
   PresentationChartIcon: icon('slides'),
   TableIcon: icon('sheet'),
+  XIcon: icon('x'),
 }));
+mock.module('@/components/kortix/kortix-loader', () => ({ KortixLoader: Empty }));
 mock.module('@/lib/haptics', () => ({ haptics: { tap: noop, selection: noop } }));
 mock.module('@/lib/projects/hooks', () => ({
   projectKeys: { apps: (id: string) => ['apps', id] },
@@ -174,6 +190,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   platform.OS = 'ios';
+  folders = [];
   artifacts = [
     view('doc-1', 'index.md'),
     view('page-1', 'index.html'),
@@ -316,4 +333,76 @@ test('iOS: artifact and App previews load side by side, each artifact in its own
   await onScreen('app:app-1', 'doc-1');
   expect(mounted('Synthetic app').props.incognito).toBe(false);
   expect(mounted('index.md').props.incognito).toBe(true);
+});
+
+/** Runs the capture timer and lets the capture's promises settle. */
+async function capture() {
+  await act(async () => {
+    jest.advanceTimersByTime(300);
+  });
+  for (let i = 0; i < 5; i++) await act(async () => {});
+}
+const snapshot = (label: string) =>
+  row(label).findAll((node) => node.props.testID === 'library-snapshot')[0];
+
+test('a drawn page is captured once: the tile shows the picture, drops its frame, and loads nothing when it returns', async () => {
+  jest.useFakeTimers();
+  try {
+    artifacts = [view('snap-1', 'snap.md'), view('snap-2', 'other.md')];
+    await mount();
+    await onScreen('snap-1');
+    await post('snap.md', 'content');
+    expect(mounted('snap.md').props.style.opacity).toBe(1);
+    await capture();
+    expect(frame('snap.md')).toBeUndefined();
+    expect(snapshot('snap.md')?.props.source).toEqual({ source: { uri: 'data:image/png;base64,UE5H' } });
+    // The glyph stays under the picture.
+    expect(glyph(tile('snap.md'))).toBe('doc');
+
+    await onScreen('snap-2');
+    await onScreen('snap-1');
+    expect(frame('snap.md')).toBeUndefined();
+    expect(!!snapshot('snap.md')).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a blank capture keeps the live frame', async () => {
+  jest.useFakeTimers();
+  capturedPixels = new Uint8Array([255, 255, 255, 255, 255, 255, 255, 255]);
+  try {
+    artifacts = [view('blank-1', 'blank.md')];
+    await mount();
+    await onScreen('blank-1');
+    await post('blank.md', 'content');
+    await capture();
+    expect(mounted('blank.md').props.style.opacity).toBe(1);
+    expect(snapshot('blank.md')).toBeUndefined();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a level with child folders and no loose items lists the folders, not an empty line', async () => {
+  artifacts = [];
+  apps = [];
+  folders = [{ folder_id: 'folder-1', name: 'Reports' }];
+  await mount();
+  expect(listEmptyLabel).toBeNull();
+  folders = [];
+  await act(async () => tree.update(<ArtifactsPage projectId="project-1" onNewChat={noop} />));
+  expect(listEmptyLabel).toBe('library.empty');
+});
+
+test('an App row says when it cannot open, and opens in a browser', async () => {
+  apps = [
+    { ...apps[0], app_id: 'app-denied', name: 'Locked app', viewer_can_access: false },
+    { ...apps[0], app_id: 'app-off', name: 'Stopped app', desired_state: 'stopped', hosting_type: 'container' },
+    apps[0],
+  ];
+  await mount();
+  expect([row('Locked app').props.value, row('Locked app').props.disabled]).toEqual(['No access', true]);
+  expect(row('Stopped app').props.value).toBe('Suspended');
+  expect([row('Synthetic app').props.value, row('Synthetic app').props.external]).toEqual(['1h', true]);
 });

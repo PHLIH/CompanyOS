@@ -291,6 +291,7 @@
     "retry": "Réessayer",
     "send": "Envoyer",
     "back": "Retour",
+    "forward": "Suivant",
     "new": "Nouveau",
     "create": "Créer",
     "update": "Mettre à jour",
@@ -580,6 +581,8 @@
     "rail": {
       "settings": "Préférences",
       "backToApp": "Retour à l'application",
+      "hideSidebar": "Masquer la barre latérale",
+      "showSidebar": "Afficher la barre latérale",
       "close": "Fermer",
       "docs": "Documentation",
       "search": "Rechercher dans les préférences",
@@ -2608,6 +2611,13 @@
     "queuedDisconnected": "Cette session a perdu sa connexion à Kortix. Démarrez une nouvelle session pour continuer."
   },
   "billing": {
+    "ledger": {
+      "offTitle": "La facturation est désactivée",
+      "emptyTitle": "Aucune transaction pour l’instant",
+      "emptyDescription": "Les crédits reçus ou dépensés apparaissent ici.",
+      "filterEmptyTitle": "Aucune transaction correspondante",
+      "filterEmptyDescription": "Choisissez un autre type."
+    },
     "plan": {
       "members": "Membres",
       "unlimitedMembers": "Membres illimités",
@@ -3154,7 +3164,10 @@
       "allWorkspaces": "Tous les workspaces",
       "usageDescriptionWorkspace": "Frais Kortix de ce workspace. Les crédits forment un seul solde pour tous les workspaces.",
       "usageDescriptionAll": "Frais Kortix et registre des crédits de tous les workspaces.",
-      "planDescriptionAll": "Forfait, crédits et dépenses de tous les workspaces."
+      "planDescriptionAll": "Forfait, crédits et dépenses de tous les workspaces.",
+      "breakdown": "Répartition",
+      "chartView": "Vue du graphique",
+      "unattributed": "Non attribué"
     }
   },
   "ssoRequired": {
@@ -10975,6 +10988,7 @@
       "text04b204d5535c": "Reconnu : clé {value0}",
       "text04b8dcba096f": "Nebula",
       "text04d35c3117b5": "Applications qui connectent les utilisateurs avec Kortix.",
+      "text6a0f3c2e91b4": "Aucune app enregistrée.",
       "text04dba7c76354": "Aucune condition pour le moment — chaque livraison démarre une exécution.",
       "text04dfac3671b4": "Déconnecté",
       "text04e2a9728af7": "Espaces de travail",
@@ -11659,7 +11673,7 @@
       "text1996ba994792": "Configuration SAML PingOne avec l’option Import from URL",
       "text1999ea7700a7": "Coéquipiers sélectionnés",
       "text19a4be984642": "Empêche cet espace de travail d’exécuter automatiquement un déclencheur. Vous pouvez toujours en démarrer un manuellement. Utile lorsqu’un autre environnement doit effectuer le travail.",
-      "text19a79f3e7ac6": "Sous-ensemble personnalisé — les fonctionnalités exactes se trouvent dans Avancé.",
+      "text19a79f3e7ac6": "Accordé en partie. Les fonctionnalités exactes se trouvent dans Avancé.",
       "text19af3c59fefa": "« Informez-moi sur Northwind avant onze heures »",
       "text19c9c39fa297": "Arrivée, mobilité, départ",
       "text19e30fb401fa": "n’importe quel répertoire, n’importe quelle machine",
@@ -14740,7 +14754,7 @@
       "text747e9e0e8e92": "Préparation d’une session",
       "text7482f09d1b13": "Pointe toujours vers la version la plus récente de ce modèle",
       "text7484ed6d3897": "La présentation approfondie de la plateforme — toute l’expérience Kortix, des espaces de travail et sessions aux connecteurs, canaux et demandes de modification.",
-      "text749f923c962d": "Ce que {value0} peut faire : les capacités vérifiées sont accordées, tout le reste est désactivé pour toute personne qui y est affectée.",
+      "text749f923c962d": "Ce que {value0} peut faire. Ce qui n’est pas coché est désactivé pour quiconque a ce rôle.",
       "text74a1a0f65906": "Route héritée",
       "text74a3978d1004": "Tailles",
       "text74a883a037bc": "Paramètres",
@@ -14994,7 +15008,7 @@
       "text7c1885c365d9": "Trafic quotidien de la passerelle sur la période",
       "text7c2771ec55be": "branch/36cd42b7",
       "text7c2e0b8b96cb": "« {value0} » importé avec succès",
-      "text7c30649a46d8": "Choisissez les fonctionnalités accordées par ce rôle. Toute fonctionnalité non cochée est désactivée pour les principaux auxquels ce rôle est attribué.",
+      "text7c30649a46d8": "Cochez ce que ce rôle peut voir et modifier. Tout le reste est désactivé pour quiconque a ce rôle.",
       "text7c425d3c0f37": "Le dépôt contient aussi les connecteurs. Connectez Slack, les documents, les tickets, le CRM, la facturation et le code une fois, puis définissez quel agent peut accéder à chacun.",
       "text7c4a3e7e2251": "Aucune information n’a été enregistrée sur l’action de cet appel ; il ne peut donc pas être examiné ici — seulement refusé.",
       "text7c4e5224f9d4": "Copier l’adresse",
@@ -22418,14 +22432,14 @@
   },
   "dataBoundary": {
     "label": "Frontière de données UE",
-    "description": "Garde les sandboxes et les fichiers de ce workspace dans l'UE et désactive les connecteurs Composio et Pipedream. Les modèles, les canaux, la recherche web, la dictée et les notifications push fonctionnent toujours, via des services aux États-Unis.",
+    "description": "Garde les sandboxes et les fichiers dans l'UE. Désactive les connecteurs Composio.",
     "noPermissionDescription": "Garde les données de ce workspace dans l'UE. Seuls les propriétaires et admins du workspace peuvent modifier ce réglage.",
     "modelsNoticeTitle": "La frontière de données UE est activée",
     "enableTitle": "Activer la frontière de données UE ?",
-    "enableDescription": "Les sandboxes et les fichiers restent dans l'UE, et les connecteurs Composio et Pipedream sont désactivés pour tous dans ce workspace. Les modèles, les canaux, la recherche web, la dictée et les notifications push fonctionnent toujours, via des services aux États-Unis.",
+    "enableDescription": "Les sandboxes et les fichiers restent dans l'UE, et les connecteurs Composio sont désactivés pour tous dans ce workspace. Les modèles, les canaux, la recherche web, la dictée et les notifications de l'app mobile fonctionnent toujours, via des services hors de l'UE.",
     "enableConfirm": "Activer",
     "disableTitle": "Désactiver la frontière de données UE ?",
-    "disableDescription": "Les connecteurs Composio et Pipedream fonctionnent de nouveau, et les sandboxes et fichiers créés ensuite peuvent se trouver hors de l'UE.",
+    "disableDescription": "Les connecteurs Composio fonctionnent de nouveau, et les sandboxes et fichiers créés ensuite peuvent se trouver hors de l'UE.",
     "disableConfirm": "Désactiver",
     "enabledToast": "Frontière de données UE activée",
     "disabledToast": "Frontière de données UE désactivée",
@@ -22464,8 +22478,8 @@
       },
       "sandboxes": {
         "name": "Sandboxes et fichiers",
-        "in_eu": "Chaque sandbox fonctionne dans l'UE.",
-        "open": "Les sandboxes peuvent fonctionner aux États-Unis."
+        "in_eu": "Les sandboxes et les fichiers fonctionnent dans l'UE.",
+        "open": "Certaines sessions ou certains fichiers sont hors de l'UE, ou les nouvelles sessions démarrent aux États-Unis."
       },
       "models": {
         "name": "Modèles d'IA",
@@ -22478,24 +22492,24 @@
         "open": "S'exécute sur un service vocal aux États-Unis."
       },
       "connectors": {
-        "name": "Connecteurs Composio et Pipedream",
-        "blocked": "Les connecteurs Google fonctionnent toujours.",
-        "open": "Fonctionnent aux États-Unis."
+        "name": "Connecteurs Composio",
+        "blocked": "Les connecteurs qui appellent directement leur service, comme Google, fonctionnent toujours.",
+        "open": "Composio fonctionne aux États-Unis."
       },
       "channels": {
         "name": "Canaux",
-        "depends": "Slack, Microsoft Teams, Telegram, Discord et l'e-mail fonctionnent toujours. Leurs messages passent par des services aux États-Unis.",
-        "open": "Slack, Microsoft Teams, Telegram, Discord et l'e-mail fonctionnent aux États-Unis."
+        "depends": "Slack, Microsoft Teams, Telegram, Discord, l'e-mail et le téléphone fonctionnent toujours. Les messages passent par le service que vous connectez : l'endroit où il les conserve dépend de ce service et de votre offre chez lui. Les boîtes e-mail et les numéros de téléphone Kortix fonctionnent aux États-Unis.",
+        "open": "Les messages passent par le service que vous connectez : l'endroit où il les conserve dépend de ce service et de votre offre chez lui. Les boîtes e-mail et les numéros de téléphone Kortix fonctionnent aux États-Unis."
       },
       "web_search": {
         "name": "Recherche web",
-        "depends": "Les agents recherchent toujours sur le web et lisent des pages, via des services aux États-Unis.",
-        "open": "Passe par des services aux États-Unis."
+        "depends": "Les agents recherchent toujours sur le web et lisent des pages, via Tavily, Serper et Firecrawl aux États-Unis.",
+        "open": "Tavily, Serper et Firecrawl s'en chargent, aux États-Unis."
       },
       "push_notifications": {
         "name": "Notifications push",
-        "depends": "Toujours envoyées, via des services aux États-Unis.",
-        "open": "Envoyées via des services aux États-Unis."
+        "depends": "Notifications de l'app mobile Kortix. Les notifications de toute app arrivent sur iPhone via Apple et sur Android via Google. Les nôtres y arrivent via Expo, aux États-Unis. Les notifications du navigateur sont chiffrées : seul votre navigateur peut les lire.",
+        "open": "Notifications de l'app mobile Kortix. Les notifications de toute app arrivent sur iPhone via Apple et sur Android via Google. Les nôtres y arrivent via Expo, aux États-Unis. Les notifications du navigateur sont chiffrées : seul votre navigateur peut les lire."
       }
     }
   },
@@ -23218,6 +23232,10 @@
     "promoLabel": "Kortix dans Chrome",
     "dismissPromo": "Fermer",
     "steps": {
+      "open": {
+        "title": "Ouvrir dans Chrome",
+        "description": "Utilisez Chrome, Edge, Brave ou Arc. Copiez le lien et ouvrez-le là."
+      },
       "install": {
         "title": "Ajouter l’extension",
         "description": "Depuis le Chrome Web Store.",
@@ -23238,7 +23256,7 @@
     "connect": "Connecter",
     "connecting": "Connexion…",
     "done": "OK",
-    "unsupported": "Ouvrez Kortix dans Chrome, Edge, Brave ou Arc pour le connecter. Copiez le lien pour l’y ouvrir.",
+    "unsupported": "Ouvrez Kortix dans Chrome, Edge, Brave ou Arc pour le connecter.",
     "connectFailed": "Impossible de connecter le navigateur. Réessayez.",
     "online": "En ligne",
     "offline": "Hors ligne",
@@ -27714,7 +27732,7 @@
       "restricted": "Ce serveur crée des espaces de travail uniquement pour les personnes invitées. Demandez à un administrateur d'inviter {email}.",
       "freeCreditsRule": "Seul votre premier espace de travail reçoit les crédits gratuits mensuels.",
       "euDataBoundary": "Garder les données de ce workspace dans l'UE",
-      "euDataBoundaryHint": "Les sandboxes et les fichiers restent dans l'UE. Les connecteurs Composio et Pipedream sont désactivés. Vous pouvez changer cela plus tard dans Sécurité."
+      "euDataBoundaryHint": "Les sandboxes et les fichiers restent dans l'UE. Les connecteurs Composio sont désactivés. Vous pouvez changer cela plus tard dans Sécurité."
     },
     "settings": {
       "title": "Paramètres de l'espace de travail",
@@ -27871,6 +27889,7 @@
       "invitePeople": "Inviter des personnes"
     },
     "roles": {
+      "count": "{count, plural, one {# rôle} other {# rôles}}",
       "owner": {
         "label": "Propriétaire",
         "blurb": "Contrôle total : facturation, personnes et suppression de l'espace de travail."
@@ -28752,6 +28771,7 @@
     "factSubject": "Sujet",
     "factSource": "Source",
     "factActor": "Auteur",
+    "customRange": "Période personnalisée",
     "factTime": "Heure",
     "factSession": "Session",
     "factId": "ID de l'événement",
@@ -29194,6 +29214,13 @@
     "namespaceBitbucket": "Workspace Bitbucket",
     "namespaceBitbucketHint": "Le slug du workspace dans bitbucket.org/<workspace>.",
     "namespaceGitlab": "ID du groupe GitLab",
-    "namespaceGitlabHint": "Facultatif. Laissez vide pour créer le dépôt sous votre propre utilisateur GitLab."
+    "namespaceGitlabHint": "Facultatif. Laissez vide pour créer le dépôt sous votre propre utilisateur GitLab.",
+    "changeTitle": "Changer de dépôt",
+    "changeDescription": "Exécutez cet espace de travail depuis un dépôt qui vous appartient.",
+    "migrateRowTitle": "Migrer vers votre propre hébergeur Git",
+    "migrateRowDescription": "Copie chaque branche et chaque commit dans un dépôt GitHub, GitLab ou Bitbucket vide, puis s’exécute depuis celui-ci.",
+    "connectRowTitle": "Connecter un dépôt existant",
+    "connectRowDescription": "Associez cet espace de travail à un dépôt GitHub que vous avez déjà. Il doit contenir un fichier manifeste à sa racine.",
+    "connectAction": "Connecter"
   }
 }

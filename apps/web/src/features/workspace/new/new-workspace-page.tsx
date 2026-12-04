@@ -427,7 +427,7 @@ export function NewWorkspacePage() {
                 {/* The EU data boundary, chosen at the start: the create turns
                     the switch on before the workspace has Files or a sandbox,
                     so nothing has to be removed first. Unchecked by default:
-                    it turns off Composio and Pipedream connectors. Managed
+                    it turns off Composio connectors. Managed
                     source only: a GitHub source keeps the config on GitHub.
                     Changed later in Security (`DataBoundaryCard`). */}
                 {state.source === 'managed' ? (

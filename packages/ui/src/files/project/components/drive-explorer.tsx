@@ -129,6 +129,7 @@ export function DriveExplorer({
   shareContext,
   leading,
   trailing,
+  actionRowClassName,
   rootLabel,
   rootIcon,
   location,
@@ -146,6 +147,12 @@ export function DriveExplorer({
    * strip. Sharing the row is what lets that host drop its own header.
    */
   leading?: ReactNode;
+  /**
+   * Extra classes for the action row. The Drive page passes `kx-titlebar-row`:
+   * there the row is the top of the window, so on the desktop app it is the
+   * title-bar band (drag region, clickable controls).
+   */
+  actionRowClassName?: string;
   /**
    * Host actions for the END of the action row, after New and the view menu
    * in their one secondary button group.
@@ -1311,6 +1318,7 @@ export function DriveExplorer({
       {isEmpty && !parked && !leading && !trailing ? null : (
       <DriveActionRow
         leading={leading}
+        className={actionRowClassName}
         actions={isEmpty && !parked ? trailing : (() => {
           const newMenu = (
             <DriveNewMenu

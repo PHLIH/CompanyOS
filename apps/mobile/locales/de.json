@@ -1376,7 +1376,9 @@
       "serverTitle": "Dein Workspace konnte nicht geöffnet werden",
       "serverBody": "Versuche es erneut, oder öffne einen anderen Workspace.",
       "signInAgain": "Erneut anmelden"
-    }
+    },
+    "restoreFailed": "Arbeitsbereich konnte nicht wiederhergestellt werden",
+    "setUpFailed": "Arbeitsbereich konnte nicht eingerichtet werden"
   },
   "artifacts": {
     "title": "Artefakte",
@@ -1446,6 +1448,7 @@
     "empty": "Deine Bibliothek ist noch leer",
     "emptyFiltered": "Keine Treffer",
     "loadError": "Bibliothek konnte nicht geladen werden.",
-    "openAppError": "App konnte nicht geöffnet werden"
+    "openAppError": "App konnte nicht geöffnet werden",
+    "clearFilter": "Zeigt wieder alles"
   }
 }

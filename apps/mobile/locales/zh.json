@@ -1371,7 +1371,9 @@
       "serverTitle": "无法打开你的工作区",
       "serverBody": "请重试，或打开其他工作区。",
       "signInAgain": "重新登录"
-    }
+    },
+    "restoreFailed": "无法恢复此工作区",
+    "setUpFailed": "无法设置此工作区"
   },
   "artifacts": {
     "title": "工件",
@@ -1441,6 +1443,7 @@
     "empty": "资料库中还没有内容",
     "emptyFiltered": "没有匹配项",
     "loadError": "无法加载资料库。",
-    "openAppError": "无法打开此应用"
+    "openAppError": "无法打开此应用",
+    "clearFilter": "重新显示全部"
   }
 }

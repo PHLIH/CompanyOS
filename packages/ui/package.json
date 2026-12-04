@@ -259,6 +259,7 @@
     "./internal/components/mobile-store-qr": "./src/internal/components/mobile-store-qr.tsx",
     "./internal/components/nav-rail": "./src/internal/components/nav-rail.tsx",
     "./internal/desktop/desktop-back-button": "./src/internal/desktop/desktop-back-button.tsx",
+    "./internal/desktop/desktop-history-controls": "./src/internal/desktop/desktop-history-controls.tsx",
     "./internal/desktop/titlebar-control": "./src/internal/desktop/titlebar-control.ts",
     "./internal/files/session-drive-files": "./src/internal/files/session-drive-files.ts",
     "./internal/files/types": "./src/internal/files/types.ts",
@@ -456,7 +457,6 @@
     "./session/models/model-grouping": "./src/session/models/model-grouping.ts",
     "./session/models/model-search-empty": "./src/session/models/model-search-empty.tsx",
     "./session/models/model-selector": "./src/session/models/model-selector.tsx",
-    "./session/panel/audit/audit-credential-label": "./src/session/panel/audit/audit-credential-label.ts",
     "./session/panel/easy/detail-view": "./src/session/panel/easy/detail-view.tsx",
     "./session/participants/session-participants": "./src/session/participants/session-participants.tsx",
     "./session/prompts/session-approval-review": "./src/session/prompts/session-approval-review.ts",
@@ -1528,6 +1528,10 @@
         "types": "./dist/internal/desktop/desktop-back-button.d.ts",
         "import": "./dist/internal/desktop/desktop-back-button.js"
       },
+      "./internal/desktop/desktop-history-controls": {
+        "types": "./dist/internal/desktop/desktop-history-controls.d.ts",
+        "import": "./dist/internal/desktop/desktop-history-controls.js"
+      },
       "./internal/desktop/titlebar-control": {
         "types": "./dist/internal/desktop/titlebar-control.d.ts",
         "import": "./dist/internal/desktop/titlebar-control.js"
@@ -2309,10 +2313,6 @@
       "./session/models/model-selector": {
         "types": "./dist/session/models/model-selector.d.ts",
         "import": "./dist/session/models/model-selector.js"
-      },
-      "./session/panel/audit/audit-credential-label": {
-        "types": "./dist/session/panel/audit/audit-credential-label.d.ts",
-        "import": "./dist/session/panel/audit/audit-credential-label.js"
       },
       "./session/panel/easy/detail-view": {
         "types": "./dist/session/panel/easy/detail-view.d.ts",

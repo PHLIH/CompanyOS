@@ -291,6 +291,7 @@
     "retry": "Покушајте поново",
     "send": "Пошаљи",
     "back": "Назад",
+    "forward": "Напред",
     "new": "Ново",
     "create": "Креирај",
     "update": "Ажурирање",
@@ -433,6 +434,8 @@
     "rail": {
       "settings": "Подешавања",
       "backToApp": "Назад у апликацију",
+      "hideSidebar": "Сакриј бочну траку",
+      "showSidebar": "Прикажи бочну траку",
       "close": "Затвори",
       "docs": "Документација",
       "search": "Претражи подешавања",
@@ -2608,6 +2611,13 @@
     "queuedDisconnected": "Ova sesija je izgubila vezu sa Kortixom. Pokreni novu sesiju da nastaviš."
   },
   "billing": {
+    "ledger": {
+      "offTitle": "Наплата је искључена",
+      "emptyTitle": "Још нема трансакција",
+      "emptyDescription": "Овде се приказују примљени и потрошени кредити.",
+      "filterEmptyTitle": "Нема одговарајућих трансакција",
+      "filterEmptyDescription": "Изаберите други тип."
+    },
     "plan": {
       "members": "Članovi",
       "unlimitedMembers": "Neograničen broj članova",
@@ -3154,7 +3164,10 @@
       "allWorkspaces": "Сви workspace-ови",
       "usageDescriptionWorkspace": "Kortix трошкови за овај workspace. Кредити су једно стање за све workspace-ове.",
       "usageDescriptionAll": "Kortix трошкови и књига кредита за све workspace-ове.",
-      "planDescriptionAll": "План, кредити и потрошња за све workspace-ове."
+      "planDescriptionAll": "План, кредити и потрошња за све workspace-ове.",
+      "breakdown": "Raspodela",
+      "chartView": "Prikaz grafikona",
+      "unattributed": "Nedodeljeno"
     }
   },
   "ssoRequired": {
@@ -10975,6 +10988,7 @@
       "text04b204d5535c": "Препознато: кључ {value0}",
       "text04b8dcba096f": "Nebula",
       "text04d35c3117b5": "Апликације које пријављују кориснике преко Kortix-а.",
+      "text6a0f3c2e91b4": "Нема регистрованих апликација.",
       "text04dba7c76354": "Још нема услова — свака испорука покреће извршавање.",
       "text04dfac3671b4": "Прекинута веза",
       "text04e2a9728af7": "Радни простори",
@@ -11659,7 +11673,7 @@
       "text1996ba994792": "PingOne SAML Configuration са опцијом Import from URL",
       "text1999ea7700a7": "Изабрани чланови тима",
       "text19a4be984642": "Зауставља аутоматско покретање свих окидача у овом радном простору. И даље можете ручно да покренете окидач. Корисно када је предвиђено да други окружење обавља посао.",
-      "text19a79f3e7ac6": "Прилагођени подскуп — тачне могућности су у одељку Напредно.",
+      "text19a79f3e7ac6": "Делимично додељено. Тачне могућности су у одељку Напредно.",
       "text19af3c59fefa": "„Информиши ме о Northwind-у пре једанаест“",
       "text19c9c39fa297": "Долазак, промена, одлазак",
       "text19e30fb401fa": "било који директоријум, било која машина",
@@ -14740,7 +14754,7 @@
       "text747e9e0e8e92": "Припрема се сесија",
       "text7482f09d1b13": "Увек упућује на најновију верзију овог модела",
       "text7484ed6d3897": "Детаљни преглед платформе — целокупно Kortix окружење, од радних простора и сесија до конектора, канала и захтева за измену.",
-      "text749f923c962d": "Шта {value0} може да уради — проверене могућности су одобрене, све остало је деактивирано за свакога коме је додељено.",
+      "text749f923c962d": "Шта {value0} може да ради. Све што није означено искључено је за свакога ко има ову улогу.",
       "text74a1a0f65906": "Наслеђена путања",
       "text74a3978d1004": "Величине",
       "text74a883a037bc": "Подешавања",
@@ -14994,7 +15008,7 @@
       "text7c1885c365d9": "Дневни саобраћај кроз gateway током изабраног периода",
       "text7c2771ec55be": "branch/36cd42b7",
       "text7c2e0b8b96cb": "„{value0}“ је успешно отпремљен",
-      "text7c30649a46d8": "Изаберите могућности које ова улога додељује. Све што остане непотврђено биће деактивирано за принципале којима је додељена ова улога.",
+      "text7c30649a46d8": "Означите шта ова улога може да види и мења. Све остало је искључено за свакога ко има ову улогу.",
       "text7c425d3c0f37": "Репозиторијум садржи и конекторе. Једном повежите Slack, документе, тикете, CRM, billing и код, а затим одредите који агент сме да приступи ком.",
       "text7c4a3e7e2251": "Ништа није забележено о томе шта би овај позив урадио, па се овде не може прегледати — само одбити.",
       "text7c4e5224f9d4": "Копирај адресу",
@@ -22418,14 +22432,14 @@
   },
   "dataBoundary": {
     "label": "Граница података ЕУ",
-    "description": "Држи sandbox-ове и фајлове овог workspace-а у ЕУ и искључује Composio и Pipedream конекторе. Модели, канали, претрага веба, диктирање и push обавештења и даље раде, преко сервиса у САД.",
+    "description": "Држи sandbox-ове и фајлове у ЕУ. Искључује Composio конекторе.",
     "noPermissionDescription": "Држи податке овог workspace-а у ЕУ. Само власници и админи workspace-а могу то да промене.",
     "modelsNoticeTitle": "Граница података ЕУ је укључена",
     "enableTitle": "Укључити границу података ЕУ?",
-    "enableDescription": "Sandbox-ови и фајлови остају у ЕУ, а Composio и Pipedream конектори се искључују за све у овом workspace-у. Модели, канали, претрага веба, диктирање и push обавештења и даље раде, преко сервиса у САД.",
+    "enableDescription": "Sandbox-ови и фајлови остају у ЕУ, а Composio конектори се искључују за све у овом workspace-у. Модели, канали, претрага веба, диктирање и обавештења мобилне апликације и даље раде, преко сервиса ван ЕУ.",
     "enableConfirm": "Укључи",
     "disableTitle": "Искључити границу података ЕУ?",
-    "disableDescription": "Composio и Pipedream конектори поново раде, а нови sandbox-ови и фајлови могу да се направе ван ЕУ.",
+    "disableDescription": "Composio конектори поново раде, а нови sandbox-ови и фајлови могу да се направе ван ЕУ.",
     "disableConfirm": "Искључи",
     "enabledToast": "Граница података ЕУ је укључена",
     "disabledToast": "Граница података ЕУ је искључена",
@@ -22464,8 +22478,8 @@
       },
       "sandboxes": {
         "name": "Sandbox-ови и фајлови",
-        "in_eu": "Сваки sandbox ради у ЕУ.",
-        "open": "Sandbox-ови могу да раде у САД."
+        "in_eu": "Sandbox-ови и фајлови раде у ЕУ.",
+        "open": "Неке сесије или фајлови су ван ЕУ, или нове сесије почињу у САД."
       },
       "models": {
         "name": "AI модели",
@@ -22478,24 +22492,24 @@
         "open": "Ради на говорном сервису у САД."
       },
       "connectors": {
-        "name": "Composio и Pipedream конектори",
-        "blocked": "Google конектори и даље раде.",
-        "open": "Раде у САД."
+        "name": "Composio конектори",
+        "blocked": "Конектори који директно позивају свој сервис, као што је Google, и даље раде.",
+        "open": "Composio ради у САД."
       },
       "channels": {
         "name": "Канали",
-        "depends": "Slack, Microsoft Teams, Telegram, Discord и имејл и даље раде. Њихове поруке пролазе кроз сервисе у САД.",
-        "open": "Slack, Microsoft Teams, Telegram, Discord и имејл раде у САД."
+        "depends": "Slack, Microsoft Teams, Telegram, Discord, имејл и телефон и даље раде. Поруке пролазе кроз сервис који повежете: где их чува зависи од тог сервиса и вашег плана код њега. Kortix имејл сандучићи и бројеви телефона раде у САД.",
+        "open": "Поруке пролазе кроз сервис који повежете: где их чува зависи од тог сервиса и вашег плана код њега. Kortix имејл сандучићи и бројеви телефона раде у САД."
       },
       "web_search": {
         "name": "Претрага веба",
-        "depends": "Агенти и даље претражују веб и читају странице, преко сервиса у САД.",
-        "open": "Ради преко сервиса у САД."
+        "depends": "Агенти и даље претражују веб и читају странице, преко Tavily, Serper и Firecrawl сервиса у САД.",
+        "open": "То раде Tavily, Serper и Firecrawl, у САД."
       },
       "push_notifications": {
         "name": "Push обавештења",
-        "depends": "И даље се шаљу, преко сервиса у САД.",
-        "open": "Шаљу се преко сервиса у САД."
+        "depends": "Обавештења за Kortix мобилну апликацију. Обавештења сваке апликације стижу до iPhone уређаја преко Apple-а и до Android телефона преко Google-а. Наша тамо стижу преко Expo-а, у САД. Обавештења у прегледачу су шифрована: само ваш прегледач може да их прочита.",
+        "open": "Обавештења за Kortix мобилну апликацију. Обавештења сваке апликације стижу до iPhone уређаја преко Apple-а и до Android телефона преко Google-а. Наша тамо стижу преко Expo-а, у САД. Обавештења у прегледачу су шифрована: само ваш прегледач може да их прочита."
       }
     }
   },
@@ -23218,6 +23232,10 @@
     "promoLabel": "Kortix у Chrome-у",
     "dismissPromo": "Одбаци",
     "steps": {
+      "open": {
+        "title": "Otvori u Chrome-u",
+        "description": "Koristi Chrome, Edge, Brave ili Arc. Kopiraj link i otvori ga tamo."
+      },
       "install": {
         "title": "Додај проширење",
         "description": "Из Chrome Web Store-а.",
@@ -23238,7 +23256,7 @@
     "connect": "Повежи",
     "connecting": "Повезивање…",
     "done": "Готово",
-    "unsupported": "Отвори Kortix у Chrome-у, Edge-у, Brave-у или Arc-у да га повежеш. Копирај везу да га тамо отвориш.",
+    "unsupported": "Отвори Kortix у Chrome-у, Edge-у, Brave-у или Arc-у да га повежеш.",
     "connectFailed": "Повезивање прегледача није успело. Покушајте поново.",
     "online": "На мрежи",
     "offline": "Ван мреже",
@@ -27714,7 +27732,7 @@
       "restricted": "Овај сервер прави радне просторе само за позване особе. Замолите администратора да позове {email}.",
       "freeCreditsRule": "Само ваш први радни простор добија месечне бесплатне кредите.",
       "euDataBoundary": "Држи податке овог workspace-а у ЕУ",
-      "euDataBoundaryHint": "Sandbox-ови и фајлови остају у ЕУ. Composio и Pipedream конектори су искључени. Ово можете касније да промените у одељку Безбедност."
+      "euDataBoundaryHint": "Sandbox-ови и фајлови остају у ЕУ. Composio конектори су искључени. Ово можете касније да промените у одељку Безбедност."
     },
     "settings": {
       "title": "Подешавања радног простора",
@@ -27871,6 +27889,7 @@
       "invitePeople": "Позови људе"
     },
     "roles": {
+      "count": "{count, plural, one {# uloga} few {# uloge} other {# uloga}}",
       "owner": {
         "label": "Власник",
         "blurb": "Потпуна контрола: наплата, људи и брисање радног простора."
@@ -28752,6 +28771,7 @@
     "factSubject": "Предмет",
     "factSource": "Извор",
     "factActor": "Актер",
+    "customRange": "Прилагођени опсег",
     "factTime": "Време",
     "factSession": "Сесија",
     "factId": "ИД догађаја",
@@ -29194,6 +29214,13 @@
     "namespaceBitbucket": "Bitbucket workspace",
     "namespaceBitbucketHint": "Slug workspace-а из bitbucket.org/<workspace>.",
     "namespaceGitlab": "ID GitLab групе",
-    "namespaceGitlabHint": "Опционо. Остави празно да би се репозиторијум направио под твојим GitLab корисником."
+    "namespaceGitlabHint": "Опционо. Остави празно да би се репозиторијум направио под твојим GitLab корисником.",
+    "changeTitle": "Promeni repozitorijum",
+    "changeDescription": "Pokreni ovaj radni prostor iz sopstvenog repozitorijuma.",
+    "migrateRowTitle": "Migriraj na sopstveni Git host",
+    "migrateRowDescription": "Kopira svaku granu i commit u prazan GitHub, GitLab ili Bitbucket repozitorijum, a zatim radi iz njega.",
+    "connectRowTitle": "Poveži postojeći repozitorijum",
+    "connectRowDescription": "Usmeri ovaj radni prostor na GitHub repozitorijum koji već imaš. Potrebna mu je datoteka manifesta u korenu.",
+    "connectAction": "Poveži"
   }
 }

@@ -32,6 +32,7 @@ import {
   useProjectDrive,
 } from '@kortix/ui/files';
 import Hint from '@kortix/ui/hint';
+import { useOptionalSidebar } from '@kortix/ui/sidebar';
 import { SidebarToggle } from '@kortix/ui/workspace';
 import { sessionOversightQueryKey } from '@kortix/ui/access/iam/session-oversight-card';
 import { useAuth } from '@/features/providers/auth-provider';
@@ -255,8 +256,9 @@ function FilesExplorer({ drive, projectId, projectName }: { drive: Drive; projec
   const leading = (
     <div className="flex min-w-0 items-center gap-1">
       {/* Self-gating: drawn only where the sidebar is hidden (always on a
-          phone), so this page is never a dead end. */}
-      <SidebarToggle />
+          phone), so this page is never a dead end. From `md` the folder tree
+          is the first column and carries it (`DriveTreeColumn`). */}
+      <SidebarToggle className="md:hidden" />
       <DriveJump drive={drive} projectName={projectName} onOpen={open} />
       {path === '/' ? (
         <PlaceTitle icon={HardDrivesIcon} title={projectName} />
@@ -305,11 +307,16 @@ function FilesExplorer({ drive, projectId, projectName }: { drive: Drive; projec
   return (
     <FileExplorerSourceProvider value={source}>
       <div className="flex min-h-0 min-w-0 flex-1">
-      <DriveFolderTree drive={drive} rootLabel={projectName} path={path} onOpen={open} />
+      <DriveTreeColumn>
+        <DriveFolderTree drive={drive} rootLabel={projectName} path={path} onOpen={open} />
+      </DriveTreeColumn>
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <DriveExplorer
           leading={leading}
           trailing={trailing}
+          // The top of the window: on the desktop app, the title-bar band.
+          // Below `md` the tree hides and the row clears the window controls.
+          actionRowClassName="kx-titlebar-row"
           rootLabel={projectName}
           rootIcon={<HardDrivesIcon className="text-muted-foreground" />}
           location={location}
@@ -344,6 +351,31 @@ function FilesExplorer({ drive, projectId, projectName }: { drive: Drive; projec
         onOpenChange={setSharing}
       />
     </FileExplorerSourceProvider>
+  );
+}
+
+/**
+ * The folder tree's column, from `md`. While the project sidebar is hidden it
+ * is the window's first column, so its top row is the window's: the sidebar
+ * opener on the web, and on the desktop app the band under the window
+ * controls and the shell's toggle, Back and Forward. The row has the action
+ * row's height and rule, so the two read as one toolbar. The tree scrolls
+ * below it.
+ */
+function DriveTreeColumn({ children }: { children: ReactNode }) {
+  const sidebar = useOptionalSidebar();
+  // The icon rail stays on screen collapsed: it is the first column then.
+  const first = !!sidebar && !sidebar.isMobile && !sidebar.rail && sidebar.state === 'collapsed';
+  return (
+    <div className="kx-drive-tree-column border-border hidden w-64 shrink-0 flex-col border-r md:flex">
+      {first ? (
+        // `px-2.5`: the opener's glyph lines up with the tree's icons.
+        <div className="kx-titlebar-row kx-drive-tree-band border-border flex h-11 shrink-0 items-center border-b px-2.5">
+          <SidebarToggle />
+        </div>
+      ) : null}
+      <div className="relative min-h-0 flex-1">{children}</div>
+    </div>
   );
 }
 

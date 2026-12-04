@@ -240,6 +240,7 @@ const catalog = {
     "retry": "Try again",
     "send": "Send",
     "back": "Back",
+    "forward": "Forward",
     "new": "New",
     "create": "Create",
     "update": "Update",
@@ -372,6 +373,8 @@ const catalog = {
     "rail": {
       "settings": "Preferences",
       "backToApp": "Back to app",
+      "hideSidebar": "Hide sidebar",
+      "showSidebar": "Show sidebar",
       "close": "Close",
       "docs": "Docs",
       "search": "Search preferences",
@@ -7236,14 +7239,14 @@ const catalog = {
   },
   "dataBoundary": {
     "label": "EU data boundary",
-    "description": "Keeps sandboxes and files in the EU. Turns off Composio and Pipedream.",
+    "description": "Keeps sandboxes and files in the EU. Turns off Composio connectors.",
     "noPermissionDescription": "Keeps this workspace's data in the EU. Only workspace owners and admins can change this.",
     "modelsNoticeTitle": "The EU data boundary is on",
     "enableTitle": "Turn on the EU data boundary?",
-    "enableDescription": "Sandboxes and files stay in the EU, and Composio and Pipedream connectors turn off for everyone in this workspace. Models, channels, web search, dictation, and push notifications still work, through services in the United States.",
+    "enableDescription": "Sandboxes and files stay in the EU, and Composio connectors turn off for everyone in this workspace. Models, channels, web search, dictation, and mobile notifications still work, through services outside the EU.",
     "enableConfirm": "Turn on",
     "disableTitle": "Turn off the EU data boundary?",
-    "disableDescription": "Composio and Pipedream connectors work again, and new sandboxes and files can be created outside the EU.",
+    "disableDescription": "Composio connectors work again, and new sandboxes and files can be created outside the EU.",
     "disableConfirm": "Turn off",
     "enabledToast": "EU data boundary on",
     "disabledToast": "EU data boundary off",
@@ -7282,8 +7285,8 @@ const catalog = {
       },
       "sandboxes": {
         "name": "Sandboxes and files",
-        "in_eu": "Every sandbox runs in the EU.",
-        "open": "Sandboxes can run in the United States."
+        "in_eu": "Sandboxes and files run in the EU.",
+        "open": "Some sessions or files are outside the EU, or new sessions start in the United States."
       },
       "models": {
         "name": "AI models",
@@ -7296,24 +7299,24 @@ const catalog = {
         "open": "Runs on a speech service in the United States."
       },
       "connectors": {
-        "name": "Composio and Pipedream connectors",
-        "blocked": "Google connectors still work.",
-        "open": "Run in the United States."
+        "name": "Composio connectors",
+        "blocked": "Connectors that call their service directly, such as Google, still work.",
+        "open": "Composio runs in the United States."
       },
       "channels": {
         "name": "Channels",
-        "depends": "Slack, Microsoft Teams, Telegram, Discord, and email still work. Their messages pass through services in the United States.",
-        "open": "Slack, Teams, Telegram, Discord and email run in the US."
+        "depends": "Slack, Microsoft Teams, Telegram, Discord, email and phone still work. Messages pass through the service you connect: where it keeps them depends on that service and your plan with it. Kortix email inboxes and phone numbers run in the United States.",
+        "open": "Messages pass through the service you connect: where it keeps them depends on that service and your plan with it. Kortix email inboxes and phone numbers run in the United States."
       },
       "web_search": {
         "name": "Web search",
-        "depends": "Agents still search the web and read pages, through services in the United States.",
-        "open": "Runs through services in the United States."
+        "depends": "Agents still search the web and read pages, through Tavily, Serper and Firecrawl in the United States.",
+        "open": "Tavily, Serper and Firecrawl run it, in the United States."
       },
       "push_notifications": {
         "name": "Push notifications",
-        "depends": "Still sent, through services in the United States.",
-        "open": "Sent through services in the United States."
+        "depends": "Notifications to the Kortix mobile app. Every app's notifications reach iPhones through Apple and Android phones through Google. Ours get there through Expo, in the United States. Browser notifications are encrypted: only your browser can read them.",
+        "open": "Notifications to the Kortix mobile app. Every app's notifications reach iPhones through Apple and Android phones through Google. Ours get there through Expo, in the United States. Browser notifications are encrypted: only your browser can read them."
       }
     }
   },
@@ -7949,6 +7952,10 @@ const catalog = {
     "promoLabel": "Kortix in Chrome",
     "dismissPromo": "Dismiss",
     "steps": {
+      "open": {
+        "title": "Open in Chrome",
+        "description": "Use Chrome, Edge, Brave or Arc. Copy the link and open it there."
+      },
       "install": {
         "title": "Add the extension",
         "description": "From the Chrome Web Store.",
@@ -7969,7 +7976,7 @@ const catalog = {
     "connect": "Connect",
     "connecting": "Connecting…",
     "done": "Done",
-    "unsupported": "Open Kortix in Chrome, Edge, Brave or Arc to connect it. Copy the link to open it there.",
+    "unsupported": "Open Kortix in Chrome, Edge, Brave or Arc to connect it.",
     "connectFailed": "Could not connect the browser. Try again.",
     "online": "Online",
     "offline": "Offline",
@@ -11104,6 +11111,7 @@ const catalog = {
       "setWorkspaceDefault": "Set as workspace default"
     },
     "roles": {
+      "count": "{count, plural, one {# role} other {# roles}}",
       "owner": {
         "label": "Owner",
         "blurb": "Full control: billing, people, and deleting the workspace."
@@ -11811,6 +11819,7 @@ const catalog = {
     "factSubject": "Subject",
     "factSource": "Source",
     "factActor": "Actor",
+    "customRange": "Custom range",
     "factTime": "Time",
     "factSession": "Session",
     "factId": "Event ID",
@@ -12253,7 +12262,14 @@ const catalog = {
     "namespaceBitbucket": "Bitbucket workspace",
     "namespaceBitbucketHint": "The workspace slug from bitbucket.org/<workspace>.",
     "namespaceGitlab": "GitLab group ID",
-    "namespaceGitlabHint": "Optional. Leave it empty to create the repository under your own GitLab user."
+    "namespaceGitlabHint": "Optional. Leave it empty to create the repository under your own GitLab user.",
+    "changeTitle": "Change repository",
+    "changeDescription": "Run this workspace from a repository you own.",
+    "migrateRowTitle": "Migrate to your own Git host",
+    "migrateRowDescription": "Copies every branch and commit to an empty GitHub, GitLab or Bitbucket repository, then runs from it.",
+    "connectRowTitle": "Connect an existing repository",
+    "connectRowDescription": "Point this workspace at a GitHub repository you already have. It needs a manifest file at its root.",
+    "connectAction": "Connect"
   }
 };
 

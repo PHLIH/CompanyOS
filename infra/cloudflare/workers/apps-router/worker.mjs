@@ -153,6 +153,11 @@ const TRANSIENT_PLATINUM_VERDICTS = new Set(['revocation-unavailable', 'edge-tra
  */
 async function platformRefusedForNow(response) {
   if (response.status === 503 && TRANSIENT_PLATINUM_VERDICTS.has(response.headers.get('x-pt-edge-verdict'))) return true;
+  // The API's 502 `app_upstream_unavailable`: it could not reach a warm App
+  // in a burst (API v0.17.0). Cloudflare swaps an origin 502 for its own
+  // "Host Error" page, so the Worker may see either. A 502 the App sent itself
+  // carries Platinum's `x-pt-edge-served` and passes through.
+  if (response.status === 502 && !response.headers.has('x-pt-edge-served')) return true;
   if (response.status !== 202 && response.status !== 503) return false;
   if (!(response.headers.get('content-type') || '').toLowerCase().includes('application/json')) return false;
   const body = await response.clone().json().catch(() => null);

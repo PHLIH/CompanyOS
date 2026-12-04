@@ -1584,25 +1584,25 @@ The EU data boundary keeps a workspace's sandboxes and files inside the European
 
 A new workspace can start with it on. Select **Keep this workspace's data in the EU** when you create the workspace; the box is not selected by default. The CLI is `kortix workspaces create "<name>" --eu-data-boundary`. The option applies to a workspace that Kortix hosts the configuration of; a workspace you connect to your own GitHub repository turns it on later in Security.
 
-While it is on, sandboxes and files stay in the EU, and Composio and Pipedream connectors are refused. A refused action says so and names the feature; nothing is changed or downgraded silently. Every other feature keeps working. Some of them send data through services in the United States: the table says which.
+While it is on, sandboxes and files stay in the EU, and Composio connectors are refused. A refused action says so and names the feature; nothing is changed or downgraded silently. Every other feature keeps working. Some of them send data through services outside the EU: the table says which.
 
 | Part | With the EU data boundary on |
 | --- | --- |
 | Sandboxes and Files | Run on Platinum in the EU. The US region and other sandbox providers are refused. |
-| Connectors | Composio and Pipedream connectors are refused. Native Google connectors still work: they call Google directly. |
+| Connectors | Composio connectors are refused. Connectors that call their service directly, such as Google, still work. |
 | AI models | Every model and provider still works, with a warning when you set one up. Kortix models and Claude and ChatGPT subscription logins run in the United States. Your own Amazon Bedrock key in an `eu-*` region keeps data in the EU with a bare or `eu.` model id. Any other provider keeps data where that provider and your setup put it. |
-| Chat channels | Slack, Microsoft Teams, Telegram, Discord and the email inbox still work. Their messages pass through services in the United States. |
-| Web search and page fetch | Still work. They run in the United States. |
+| Channels | Slack, Microsoft Teams, Telegram, Discord, email and phone still work. Messages pass through the service you connect: where it keeps them depends on that service and your plan with it. Kortix email inboxes (Resend) and phone numbers (Telnyx) run in the United States. |
+| Web search and page fetch | Still work. Tavily, Serper and Firecrawl run them, in the United States. |
 | Dictation | Still works. It runs on a speech service in the United States. |
-| Push notifications | Still sent, through services in the United States. |
+| Push notifications | Notifications to the Kortix mobile app still work. Every app's notifications reach iPhones through Apple and Android phones through Google; ours get there through Expo, in the United States. Browser notifications are encrypted: only your browser can read them. |
 
 What to know:
 
-- The switch turns on only when nothing keeps data outside the EU on its own: Files stored in the US region, sessions whose sandbox runs outside the EU (on Daytona or in the US region), and Composio or Pipedream connections. Until then the switch is disabled, and the settings page lists what to delete or disconnect first. A session's sandbox keeps its files until you delete the session. Connected chat channels do not block it.
+- The switch turns on only when nothing keeps data outside the EU on its own: Files stored in the US region, sessions whose sandbox runs outside the EU (on Daytona or in the US region), and Composio connections (and old Pipedream ones). Until then the switch is disabled, and the settings page lists what to delete or disconnect first. A session's sandbox keeps its files until you delete the session. Connected chat channels do not block it.
 - Files stored in the US region cannot be moved from the product. Select **Contact us** next to them, or email support@kortix.com, and we move them to the EU for you.
 - **Delete sessions**, next to the sessions in that list, deletes every session whose sandbox runs outside the EU in one step. Running work in them stops. You can restore each one from **Recently deleted** for 30 days; a restored session starts on a new sandbox. A session whose files are stored in the US region restores only while the EU data boundary is off. A session is deleted only when you own it or manage its workspace; the others stay listed. The CLI is `kortix accounts data-boundary delete-sessions --yes`.
 - Only a person changes the switch: an owner or admin, signed in or with their own CLI key. Agents, bot keys, service accounts and connected apps cannot. Other members see the switch and its parts, but not the list of what blocks it.
-- The settings page shows each part of the workspace and where its data goes. Parts Kortix has not moved to the EU yet, such as the workspace configuration repository on GitHub, are shown as **outside the EU** until they move.
+- The settings page shows each part of the workspace and where its data goes. With the switch off, **Sandboxes and files** shows where they are now: **In the EU**, unless a session or file is outside the EU or the workspace starts new sessions in the United States. Parts Kortix has not moved to the EU yet, such as the workspace configuration repository on GitHub, are shown as **outside the EU** until they move.
 - To keep model traffic in the EU, add your Amazon Bedrock key with an EU region: `kortix providers set bedrock <key> --region eu-central-1`, or **Models** → **Providers** in the web. A new session then uses the newest Bedrock model that stays in the EU, unless the workspace sets another default model. With an `eu-*` key, Kortix tries only `eu.` inference profiles, never `global.`.
 - Setting up a model provider while the switch is on shows a warning, in the web and in `kortix providers`. The provider still connects.
 - Turning the switch on takes effect at once.

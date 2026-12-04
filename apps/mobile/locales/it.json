@@ -1376,7 +1376,9 @@
       "serverTitle": "Impossibile aprire il tuo workspace",
       "serverBody": "Riprova, oppure apri un altro workspace.",
       "signInAgain": "Accedi di nuovo"
-    }
+    },
+    "restoreFailed": "Impossibile ripristinare questo spazio di lavoro",
+    "setUpFailed": "Impossibile configurare questo spazio di lavoro"
   },
   "artifacts": {
     "title": "Artefatti",
@@ -1446,6 +1448,7 @@
     "empty": "La tua libreria è ancora vuota",
     "emptyFiltered": "Nessun risultato",
     "loadError": "Impossibile caricare la libreria.",
-    "openAppError": "Impossibile aprire questa app"
+    "openAppError": "Impossibile aprire questa app",
+    "clearFilter": "Mostra di nuovo tutto"
   }
 }

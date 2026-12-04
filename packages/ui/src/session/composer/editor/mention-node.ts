@@ -22,7 +22,7 @@ function agentMarkSpec(slug: string) {
       'aria-hidden': 'true',
       viewBox: `0 0 ${mark.width} ${mark.height}`,
       'shape-rendering': 'crispEdges',
-      class: 'shrink-0',
+      class: 'shrink-0 self-center',
       style: `${vars}; width: ${mark.width * cell}px; height: ${mark.height * cell}px`,
     },
     [`${SVG_NS} path`, { d: mark.path, class: 'fill-(--mark-ink)' }],

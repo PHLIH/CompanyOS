@@ -37,7 +37,7 @@ const FEATURE_NAMES: Record<DataBoundaryFeature, string> = {
   dictation: 'Dictation',
   sandbox_region: 'Sandboxes outside the EU',
   sandbox_provider: 'This sandbox provider',
-  connectors: 'Composio and Pipedream connectors',
+  connectors: 'Composio connectors',
   channels: 'Chat channels',
   web_search: 'Web search and page fetch',
   push_notifications: 'Push notifications',

@@ -16,9 +16,9 @@ import { Icon } from '@/components/ui/icon';
 import { ClockIcon } from '@/lib/icons';
 import { Text } from '@/components/ui/text';
 import type { ChangeRequestDiff } from '@/lib/projects/projects-client';
-import { splitFilePath } from '@/lib/review/review-detail';
+import { changeRequestWebUrl, splitFilePath } from '@/lib/review/review-detail';
 import { formatApprovalExpiresIn } from '@/lib/review/review-meta';
-import { openExternalLink } from '@/lib/utils/open-link';
+import { openExternalLink, openLink } from '@/lib/utils/open-link';
 import { isSafeExternalLink } from '@/lib/markdown/safe-link';
 
 /** Files listed before "N more files": the rest are one tap away on the web. */
@@ -263,7 +263,12 @@ function ChangeBody({
               );
             })}
             {files.length > shown.length ? (
-              <SettingsRow label={`${files.length - shown.length} more files on the web`} right={null} dense />
+              <SettingsRow
+                label={`${files.length - shown.length} more files on the web`}
+                external
+                dense
+                onPress={() => void openLink(changeRequestWebUrl(projectId, item)).catch(() => {})}
+              />
             ) : null}
           </SettingsGroup>
         ) : null
