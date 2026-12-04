@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import type { ProjectCommit, ProjectCommitDetail } from '@kortix/sdk';
+import { configureKortix, type ProjectCommit, type ProjectCommitDetail } from '@kortix/sdk';
 import { qk } from '@kortix/sdk/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Window } from 'happy-dom';
@@ -33,8 +33,14 @@ for (const [key, value] of Object.entries({
   Object.defineProperty(globalThis, key, { configurable: true, value });
 }
 
-// Every request a view could make is one this test does not serve.
-const fetchSpy = spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 500 }));
+/** The API's JSON answer per path (`/workspaces/p1/files`); every other request is one this test does not serve. */
+let answers: Record<string, unknown> = {};
+const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async (input: RequestInfo | URL) => {
+  const path = new URL(String(input instanceof Request ? input.url : input)).pathname;
+  const hit = Object.entries(answers).find(([suffix]) => path.endsWith(suffix));
+  return hit ? Response.json(hit[1]) : new Response('{}', { status: 500 });
+}) as typeof fetch);
+configureKortix({ backendUrl: 'http://test.local', getToken: async () => 'tok' });
 
 const { FileHistoryPopoverContent } = await import('./file-history-popover');
 const { CheckpointsPanel } = await import('./checkpoints-panel');
@@ -42,6 +48,7 @@ const { CheckpointDetailDialog } = await import('./checkpoint-detail-dialog');
 const { VersionSelector } = await import('./version-selector');
 const { commitKeys } = await import('../hooks/use-commits');
 const { FileExplorerSourceProvider } = await import('../explorer-source');
+const { gitRefExplorerSource } = await import('../git-ref-explorer-source');
 const { ProjectFilesProvider } = await import('../context');
 const { createFilesStore, FilesStoreProvider } = await import('../../../internal/stores/files-store');
 const { TestUiHost } = await import('../../../test-utils/ui-host');
@@ -141,6 +148,7 @@ let queryClient: QueryClient;
 
 beforeEach(() => {
   fetchSpy.mockClear();
+  answers = {};
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -160,13 +168,22 @@ afterAll(() => {
   }
 });
 
-/** The workspace's project row, as the flag gate reads it: served from its config volume, or not. */
-function seedProject(served: boolean) {
+/**
+ * The workspace's project row (its `config_volume` flag) and the store its
+ * root listing names (`source` of `GET files?depth=1`), as the API answers.
+ */
+function seedWorkspace(flag: boolean, source: 'config_volume' | 'git') {
   queryClient.setQueryData(qk.project.summary('p1'), {
     project_id: 'p1',
     default_branch: 'main',
-    experimental: { config_volume: served },
+    experimental: { config_volume: flag },
   });
+  answers['/workspaces/p1/files'] = { entries: [], truncated: false, next_cursor: null, source };
+}
+
+/** Lets the queries a mount started answer and render. */
+async function settle() {
+  for (let i = 0; i < 5; i++) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 }
 
 async function mount(view: ReactNode, source: FileExplorerSource = historySource([])) {
@@ -256,7 +273,7 @@ describe('version detail dialog', () => {
     queryClient.setQueryData(commitKeys.detail('p1', V(2)), detail(logEntry(VERSIONS[1])));
     await mount(<CheckpointDetailDialog sha={V(2)} onClose={() => {}} />);
     expect(authorChip('Example Person').getAttribute('title')).toBe('Example Person');
-    expect(document.body.querySelector('span[title^="Version:"]')).toBeNull();
+    expect(document.body.querySelectorAll('span[title^="Version:"]').length).toBe(0);
     await act(async () => root?.unmount());
 
     queryClient.setQueryData(commitKeys.detail('p1', V(3)), detail(logEntry(VERSIONS[0])));
@@ -282,14 +299,33 @@ describe('version detail dialog', () => {
 
 describe('version selector', () => {
   test('a workspace served from its config volume offers no branch to pick', async () => {
-    seedProject(true);
+    seedWorkspace(true, 'config_volume');
     await mount(<VersionSelector />);
-    expect(container.querySelector('button')).toBeNull();
+    await settle();
+    expect(container.querySelectorAll('button').length).toBe(0);
   });
 
   test('a git workspace keeps its branch picker', async () => {
-    seedProject(false);
+    seedWorkspace(false, 'git');
     await mount(<VersionSelector />);
+    await settle();
     expect(container.querySelector('button')?.textContent).toContain('main');
+  });
+
+  test('the flag on before the volume holds a version: git answers, so the branch picker stays', async () => {
+    seedWorkspace(true, 'git');
+    await mount(<VersionSelector />);
+    await settle();
+    expect(fetchSpy.mock.calls.some(([input]) => String(input).includes('/workspaces/p1/files?'))).toBe(true);
+    expect(container.querySelector('button')?.textContent).toContain('main');
+  });
+});
+
+describe('history through the fetch path', () => {
+  test("a raw history entry with author_kind 'agent' reaches its row as the agent's pixel mark", async () => {
+    answers['/workspaces/p1/files/history'] = { path: 'agents/writer.md', ref: 'main', hasMore: false, commits: [logEntry(VERSIONS[0])] };
+    await mount(<FileHistoryPopoverContent filePath="agents/writer.md" onClose={() => {}} />, gitRefExplorerSource);
+    await settle();
+    expect(authorMark(byText('li', VERSIONS[0].subject))).toBe('agent');
   });
 });
