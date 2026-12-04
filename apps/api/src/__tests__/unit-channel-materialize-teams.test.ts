@@ -24,7 +24,7 @@ mock.module('../shared/db', () => ({
   },
 }));
 
-// Spread the real module: the connector rows this test loads read its email inbox export.
+// Spread the real module: modules this test loads read its other exports (loadEmailInboxAccountForInbox).
 const realInstallStore = await import('../channels/install-store');
 mock.module('../channels/install-store', () => ({
   ...realInstallStore,

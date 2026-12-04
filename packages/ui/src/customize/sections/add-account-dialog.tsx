@@ -13,6 +13,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { useTranslations } from '../../i18n';
+import { useUiViewer } from '../../providers/ui-provider';
 import { emptyProjectSlot, useAddAccount } from '../../internal/hooks/connectors/use-add-account';
 import { Button } from '../../primitives/button';
 import Loading from '../../primitives/loading';
@@ -20,6 +21,7 @@ import { Modal, ModalBody, ModalContent, ModalDescription, ModalFooter, ModalHea
 import { isManagedConnectorProvider } from '../connectors/provider-label';
 import { AddAccountFields } from './add-account-fields';
 import { SetCredentialModal } from './connectors-view';
+import { isKortixPayments } from './payment-cards';
 import { connectorConnectionRows, newAccountLabelTaken, newAccountReady, type NewAccountDraft } from './view/connector-connections';
 
 const EMPTY: NewAccountDraft = { label: '', audience: 'private', picked: { memberIds: [], groupIds: [] } };
@@ -54,6 +56,7 @@ export function AddAccountDialog({
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const tSharing = useTranslations('accessSharing');
   const accountId = useProjectAccountId(projectId);
+  const viewerId = useUiViewer()?.id ?? null;
   const project = useQuery({ queryKey: qk.project.detail(projectId), queryFn: () => getProjectDetail(projectId), ...contract('config') });
   const projectName = project.data?.project?.name ?? '';
   const connections = useQuery({ queryKey: ['connections', projectId], queryFn: () => listConnections(projectId), staleTime: 30_000 });
@@ -74,9 +77,15 @@ export function AddAccountDialog({
     },
     onCredential: onCredential ?? setCredential,
   });
+  // "Everyone in this workspace" for a person who may share, as model keys
+  // default: a trigger runs only on a shared account. "Only you" otherwise. A
+  // payment wallet starts on "Specific people, groups, or agents": the person
+  // picks the agents that may pay with its card, so a card never reaches
+  // everyone by default.
+  const payments = isKortixPayments(connector.slug);
   const fresh = (): NewAccountDraft => ({
     ...EMPTY,
-    ...(initial ?? { audience: canManageConnections ? 'project' : 'private' }),
+    ...(initial ?? { audience: !canManageConnections ? 'private' : payments ? 'members' : 'project' }),
     label: addAccount.proposedLabel(),
   });
   const [draft, setDraft] = useState<NewAccountDraft>(fresh);
@@ -108,7 +117,10 @@ export function AddAccountDialog({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (canSubmit) addAccount.submit(draft);
+              if (!canSubmit) return;
+              // The person who makes a wallet for some agents keeps it too: they add and change its card.
+              const keepCreator = payments && draft.audience === 'members' && viewerId && !draft.picked.memberIds.includes(viewerId);
+              addAccount.submit(keepCreator ? { ...draft, picked: { ...draft.picked, memberIds: [...draft.picked.memberIds, viewerId] } } : draft);
             }}
           >
             <ModalBody className="max-h-[60vh] space-y-4 overflow-y-auto">

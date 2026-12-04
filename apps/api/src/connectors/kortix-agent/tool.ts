@@ -4,7 +4,6 @@
  */
 import type { ToolAnnotations } from '../google/tool';
 import type { InProcessCaller } from '../../shared/in-process-caller';
-import type { CallerRing } from './caller';
 import type { AccountState } from './state';
 
 export { DESTRUCTIVE, READ, WRITE, ToolInputError, b, optInt, optStr, reqStr, s, i, schema, strList, strs } from '../google/tool';
@@ -22,8 +21,6 @@ export interface AgentToolContext<D> {
   now(): number;
   /** Wait `ms` on the same clock. */
   sleep(ms: number): Promise<void>;
-  /** The caller's own key ring (./caller.ts): a tool reads and writes only this one. */
-  ring: CallerRing;
   /** The calling session (set by the gateway), or null for a call outside a session. */
   sessionId: string | null;
   /** The caller the gateway signed (`x-kortix-caller`), or null; the `kortix` connector acts as it. */
