@@ -179,6 +179,7 @@ export async function upsertConnectorInManifest(
   // Pipedream/OpenAPI app can't take the `slack` name (and shadow the built-in
   // Slack CLI). Connect Slack in the Channels tab; it appears as a connector
   // automatically. Only block NEW slugs — editing an existing entry is fine.
+  if (draft.slug.startsWith('git-hosting-')) return { ok: false, error: 'Reserved platform Git hosting connector', status: 400 };
   const vaultRefusal = reservedKortixAgentSlugRefusal(draft.slug, draft.provider, draft.url);
   if (vaultRefusal) return { ok: false, error: vaultRefusal, status: 400 };
   const reservedProvider = RESERVED_SLUG_PROVIDERS[draft.slug];

@@ -1,3 +1,4 @@
+import { browserBoundVerifier, browserBindingMatches, unboundVerifier } from './oauth2-browser-binding';
 import { assertGitHostingConnectionsUnreferenced } from '../shared/git-hosting-dependency';
 import { createHash } from 'node:crypto';
 import { kortixAgentServiceForUrl } from './kortix-agent/host';
@@ -447,6 +448,7 @@ export async function discoverConfiguredOAuth2Application(
 
 export async function createAuthorizationCodeSession(input: {
   connectionId: string;
+  browserBinding?: string;
   initiatedBy: string;
   callbackUrl: string;
   scopes?: string[];
@@ -467,7 +469,7 @@ export async function createAuthorizationCodeSession(input: {
     initiatedBy: input.initiatedBy,
     flow: 'authorization_code',
     stateHash: request.stateHash,
-    pkceVerifierEnc: encryptProjectSecret(loaded.projectId, request.pkceVerifier),
+    pkceVerifierEnc: encryptProjectSecret(loaded.projectId, browserBoundVerifier(request.pkceVerifier, input.browserBinding)),
     successRedirectUri: input.successRedirectUri,
     errorRedirectUri: input.errorRedirectUri,
     scopes: input.scopes ?? loaded.application.scopes,
@@ -567,6 +569,7 @@ async function recordSignedInIdentity(
 
 export async function completeAuthorizationCodeSession(input: {
   stateHash: string;
+  browserBinding?: string;
   code?: string;
   providerError?: string;
   callbackUrl: string;
@@ -594,6 +597,8 @@ export async function completeAuthorizationCodeSession(input: {
       .limit(1)
       .for('update');
     if (!row) return null;
+    const verifier = row.pkceVerifierEnc ? decryptProjectSecret(row.projectId, row.pkceVerifierEnc) : '';
+    if (!browserBindingMatches(verifier, input.browserBinding)) return null;
     await tx
       .update(connectionOAuthSessions)
       .set({ status: 'consumed', consumedAt: new Date(), updatedAt: new Date() })
@@ -647,7 +652,7 @@ export async function completeAuthorizationCodeSession(input: {
       {
         code: input.code,
         callbackUrl: input.callbackUrl,
-        pkceVerifier: decryptProjectSecret(claimed.projectId, claimed.pkceVerifierEnc),
+        pkceVerifier: unboundVerifier(decryptProjectSecret(claimed.projectId, claimed.pkceVerifierEnc)),
       },
     );
     await upsertConnectionCredential({
@@ -951,7 +956,7 @@ async function revokeConnectionOAuth2Locked(connectionId: string, runtime: OAuth
   await revokeConnections(eq(connectorConnections.connectionId, connectionId));
 }
 
-export async function handleNativeOAuth2Callback(requestUrl: string) {
+export async function handleNativeOAuth2Callback(requestUrl: string, browserBinding?: string) {
   const url = new URL(requestUrl);
   const state = url.searchParams.get('state');
   if (!state || state.length > 1024) {
@@ -963,6 +968,7 @@ export async function handleNativeOAuth2Callback(requestUrl: string) {
   const callback = nativeOAuth2CallbackUrl(requestUrl, config.KORTIX_OAUTH_CALLBACK_ORIGIN || config.KORTIX_URL);
   const result = await completeAuthorizationCodeSession({
     stateHash: createHash('sha256').update(state).digest('hex'),
+    browserBinding,
     code: url.searchParams.get('code') ?? undefined,
     providerError: url.searchParams.get('error') ?? undefined,
     callbackUrl: callback,
