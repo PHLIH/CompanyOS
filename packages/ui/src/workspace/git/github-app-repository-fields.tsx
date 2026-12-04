@@ -128,7 +128,6 @@ export function GitHubAppRepositoryFields({
             id="github-app-new-name"
             value={value.newName}
             onChange={(event) => onChange({ ...value, newName: event.target.value })}
-            placeholder="my-workspace"
             autoComplete="off"
             disabled={disabled}
             aria-invalid={nameInvalid || undefined}

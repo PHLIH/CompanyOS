@@ -273,7 +273,6 @@ function NewRepositoryField({
         size="md"
         value={value.newName}
         onChange={(event) => onChange({ ...value, newName: event.target.value })}
-        placeholder="my-workspace"
         autoComplete="off"
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? 'git-destination-new-name-error' : undefined}
