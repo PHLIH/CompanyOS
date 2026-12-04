@@ -141,7 +141,9 @@ type bot
   relations
     define workspace: [workspace]
     define owner: [user]
-    define user: [user, group#member, workspace#member] or owner
+    define member: [user, group#member, workspace#member] or owner
+    define live: [bot]                            # bot:b#live@bot:b while not archived
+    define user: member from live                 # archiving deletes one tuple: nobody uses it
     define can_use: user
     define can_edit: owner or admin from workspace
 ```

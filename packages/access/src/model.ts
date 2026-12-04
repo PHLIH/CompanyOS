@@ -147,7 +147,11 @@ export const MODEL: Model = {
   bot: {
     workspace: direct('workspace'),
     owner: direct('user'),
-    user: union(direct(...PEOPLE, 'workspace#member'), computed('owner')),
+    // The people the Bot is for: its owner, its member grants, every member for a workspace Bot.
+    member: union(direct(...PEOPLE, 'workspace#member'), computed('owner')),
+    // `bot:<id>#live@bot:<id>` while the Bot is not archived: archiving deletes one tuple and stops all use.
+    live: direct('bot'),
+    user: fromParent('live', 'member'),
     can_use: computed('user'),
     can_edit: union(computed('owner'), fromParent('workspace', 'admin')),
   },
