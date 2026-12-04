@@ -23,7 +23,7 @@ export function canonicalMigrationUrl(provider: string, value: string): string {
   return `https://${url.hostname}${path}.git`;
 }
 
-/** Copy every advertised ref, creating only absent refs. Never force or delete. */
+/** Copy every advertised ref: create absent refs, fast-forward earlier copies under a lease. Never rewrite or delete. */
 export async function copyMigrationRefs(source: UpstreamGit, destination: UpstreamGit, sourceProvider?: string): Promise<number> {
   const dir = await mkdtemp(join(tmpdir(), 'kortix-migrate-'));
   // Entire transfer, not each subprocess, must finish before the DB idle lock expires.
@@ -78,14 +78,27 @@ export async function copyMigrationRefs(source: UpstreamGit, destination: Upstre
     const sourceRefs = userRefs(refs(await run(['for-each-ref', '--format=%(objectname) %(refname)'])));
     if (!sourceRefs.size) throw new GitMigrationCopyError('Managed repository has no refs to migrate');
     const before = refs(await run(['ls-remote', '--refs', destination.url], destination));
+    // A retry after a failed cutover finds earlier copies; the still-canonical source may
+    // have advanced since. Fast-forward those (never a tag), refuse anything else.
+    // An ancestor check that fails for lack of the object is a refusal; one that ran out of time is a timeout.
+    const isAncestor = (from: string, to: string) => run(['merge-base', '--is-ancestor', from, to]).then(() => true, (error: unknown) => {
+      if (performance.now() >= deadline) throw error;
+      return false;
+    });
+    const leases = new Map<string, string>();
     for (const [ref, sha] of before) {
-      if (sourceRefs.get(ref) !== sha) throw new GitMigrationCopyError('Destination contains unrelated refs; choose an empty repository');
+      const want = sourceRefs.get(ref);
+      if (want === sha) continue;
+      if (!want || ref.startsWith('refs/tags/') || !(await isAncestor(sha, want))) {
+        throw new GitMigrationCopyError('Destination contains unrelated refs; choose an empty repository');
+      }
+      leases.set(ref, sha);
     }
-    const missing = [...sourceRefs.keys()].filter(ref => !before.has(ref));
-    if (missing.length) {
-      // Atomic create-only leases also reject a concurrent destination writer.
-      await run(['push', '--atomic', ...missing.map(ref => `--force-with-lease=${ref}:`), destination.url,
-        ...missing.map(ref => `${ref}:${ref}`)], destination);
+    for (const ref of sourceRefs.keys()) if (!before.has(ref)) leases.set(ref, '');
+    if (leases.size) {
+      // Atomic leases (create-only, or exactly the observed ancestor) also reject a concurrent destination writer.
+      await run(['push', '--atomic', ...[...leases].map(([ref, sha]) => `--force-with-lease=${ref}:${sha}`), destination.url,
+        ...[...leases.keys()].map(ref => `${ref}:${ref}`)], destination);
     }
     const after = refs(await run(['ls-remote', '--refs', destination.url], destination));
     const sourceAfter = userRefs(refs(await run(['ls-remote', '--refs', source.url], source)));
