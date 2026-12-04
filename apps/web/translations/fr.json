@@ -4166,7 +4166,22 @@
       "browse": "Voir toutes les apps",
       "readFailed": "Les apps du workspace n'ont pas pu être lues.",
       "loading": "Chargement des apps…",
-      "loadMore": "Afficher plus d’apps"
+      "loadMore": "Afficher plus d’apps",
+      "signInUnavailable": "{name} n’a pas de connexion en un clic. Ajoutez-la depuis Parcourir toutes les apps.",
+      "signInFailed": "La connexion à {name} n’a pas abouti. Réessayez."
+    },
+    "invite": {
+      "title": "Invitez votre équipe",
+      "description": "Vos collègues partagent les agents, les skills et la mémoire de ce workspace. Chacun reçoit un e-mail pour rejoindre.",
+      "label": "E-mails des collègues",
+      "placeholder": "E-mails, séparés par des virgules",
+      "send": "Inviter",
+      "sent": "Invité",
+      "meta": "Rejoint en tant que membre",
+      "invalid": "Pas un e-mail : {value}",
+      "empty": "Saisissez au moins un e-mail.",
+      "already": "Ces e-mails sont déjà invités.",
+      "failed": "{email} : {reason}"
     },
     "finish": {
       "cta": "Ouvrir le workspace",
@@ -22376,30 +22391,30 @@
     "loadErrorBody": "Vérifiez votre connexion et réessayez."
   },
   "sessionOversight": {
-    "label": "Les admins peuvent ouvrir chaque session et chaque canal",
-    "description": "Les propriétaires et admins du workspace peuvent ouvrir n'importe quelle session et n'importe quel canal de ce workspace, y compris les privés. Chaque session ouverte ainsi figure dans le journal d'audit.",
-    "ownerOnlyDescription": "Les propriétaires et admins du workspace peuvent ouvrir n'importe quelle session et n'importe quel canal de ce workspace, y compris les privés. Seul un propriétaire du workspace peut modifier ce réglage.",
-    "enableTitle": "Autoriser les admins à ouvrir toutes les sessions ?",
-    "enableDescription": "Les propriétaires et admins du workspace pourront ouvrir chaque session et chaque canal de ce workspace, y compris ceux que les membres ont gardés privés. Les membres voient un avertissement dans la boîte de partage. Chaque session ouverte ainsi est enregistrée dans le journal d'audit.",
+    "label": "Les admins peuvent ouvrir les sessions, canaux et dossiers privés",
+    "description": "Les propriétaires et admins du workspace peuvent ouvrir toute session, tout canal et le dossier personnel de chaque personne dans Fichiers, y compris les privés. Chaque ouverture figure dans le journal d'audit.",
+    "ownerOnlyDescription": "Les propriétaires et admins du workspace peuvent ouvrir toute session, tout canal et le dossier personnel de chaque personne dans Fichiers, y compris les privés. Seul un propriétaire du workspace peut modifier ce réglage.",
+    "enableTitle": "Autoriser les admins à ouvrir le travail privé ?",
+    "enableDescription": "Les propriétaires et admins du workspace pourront ouvrir chaque session, chaque canal et le dossier personnel de chaque personne dans Fichiers, y compris ceux que les membres ont gardés privés. Les membres voient un avis dans la boîte de partage. Chaque ouverture est enregistrée dans le journal d'audit, et le propriétaire d'un dossier voit quels admins l'ont ouvert.",
     "enableConfirm": "Activer",
-    "disableTitle": "Ne plus autoriser les admins à ouvrir toutes les sessions ?",
-    "disableDescription": "Les sessions et canaux privés reviennent à leurs propriétaires et aux personnes avec qui ils sont partagés. Les admins ne gardent l'accès qu'à ce qui est partagé avec eux.",
+    "disableTitle": "Empêcher les admins d'ouvrir le travail privé ?",
+    "disableDescription": "Les sessions privées, les canaux privés et les dossiers personnels reviennent à leurs propriétaires et aux personnes avec qui ils sont partagés. Les admins ne gardent l'accès qu'à ce qui est partagé avec eux.",
     "disableConfirm": "Désactiver",
-    "enabledToast": "Les admins peuvent désormais ouvrir toutes les sessions",
-    "disabledToast": "Les sessions privées sont de nouveau réservées à leur propriétaire",
+    "enabledToast": "Les admins peuvent maintenant ouvrir les sessions, canaux et dossiers privés",
+    "disabledToast": "Le travail privé est de nouveau réservé à son propriétaire",
     "failedToast": "Impossible de modifier ce réglage",
     "shareDisclosure": "Les propriétaires et admins de l’espace de travail peuvent ouvrir toutes les sessions de cet espace de travail, quel que soit votre choix ici."
   },
   "dataBoundary": {
     "label": "Frontière de données UE",
-    "description": "Garde les données de ce workspace dans l'UE. Les fonctions qui envoient des données hors de l'UE sont désactivées. Les modèles restent actifs : l'endroit où vont leurs données dépend de votre configuration.",
+    "description": "Garde les sandboxes et les fichiers de ce workspace dans l'UE et désactive les connecteurs Composio et Pipedream. Les modèles, les canaux, la recherche web, la dictée et les notifications push fonctionnent toujours, via des services aux États-Unis.",
     "noPermissionDescription": "Garde les données de ce workspace dans l'UE. Seuls les propriétaires et admins du workspace peuvent modifier ce réglage.",
     "modelsNoticeTitle": "La frontière de données UE est activée",
     "enableTitle": "Activer la frontière de données UE ?",
-    "enableDescription": "Les connecteurs Composio et Pipedream, les canaux, la recherche web, la dictée et les notifications push sont désactivés pour tous dans ce workspace. Chaque modèle et chaque fournisseur fonctionne toujours : l'endroit où vont leurs données dépend de votre configuration.",
+    "enableDescription": "Les sandboxes et les fichiers restent dans l'UE, et les connecteurs Composio et Pipedream sont désactivés pour tous dans ce workspace. Les modèles, les canaux, la recherche web, la dictée et les notifications push fonctionnent toujours, via des services aux États-Unis.",
     "enableConfirm": "Activer",
     "disableTitle": "Désactiver la frontière de données UE ?",
-    "disableDescription": "Toutes les fonctions remarchent, et le nouveau travail dans ce workspace peut envoyer des données hors de l'UE.",
+    "disableDescription": "Les connecteurs Composio et Pipedream fonctionnent de nouveau, et les sandboxes et fichiers créés ensuite peuvent se trouver hors de l'UE.",
     "disableConfirm": "Désactiver",
     "enabledToast": "Frontière de données UE activée",
     "disabledToast": "Frontière de données UE désactivée",
@@ -22448,7 +22463,7 @@
       },
       "dictation": {
         "name": "Dictée",
-        "blocked": "La saisie vocale est désactivée : son service vocal s'exécute aux États-Unis.",
+        "depends": "La saisie vocale fonctionne toujours. Son service vocal fonctionne aux États-Unis.",
         "open": "S'exécute sur un service vocal aux États-Unis."
       },
       "connectors": {
@@ -22458,17 +22473,17 @@
       },
       "channels": {
         "name": "Canaux",
-        "blocked": "Slack, Microsoft Teams, Telegram, Discord et e-mail.",
+        "depends": "Slack, Microsoft Teams, Telegram, Discord et l'e-mail fonctionnent toujours. Leurs messages passent par des services aux États-Unis.",
         "open": "Slack, Microsoft Teams, Telegram, Discord et l'e-mail fonctionnent aux États-Unis."
       },
       "web_search": {
         "name": "Recherche web",
-        "blocked": "Les agents ne peuvent pas utiliser la recherche web ni le lecteur de pages intégrés.",
+        "depends": "Les agents recherchent toujours sur le web et lisent des pages, via des services aux États-Unis.",
         "open": "Passe par des services aux États-Unis."
       },
       "push_notifications": {
         "name": "Notifications push",
-        "blocked": "Les notifications par e-mail et dans l'app arrivent toujours.",
+        "depends": "Toujours envoyées, via des services aux États-Unis.",
         "open": "Envoyées via des services aux États-Unis."
       }
     }
@@ -23693,23 +23708,23 @@
     "addAccess": "Ajouter un agent",
     "notGrantable": "Ce dossier structure l’arborescence et ne peut pas être partagé. Partagez un dossier qu’il contient.",
     "viewOnlyAccess": "Seuls les admins de l’espace de travail peuvent changer les agents qui reçoivent ce dossier.",
-    "noGrants": "Personne n'a encore reçu d'accès ici. Les admins de l'espace de travail peuvent ouvrir chaque dossier.",
+    "noGrants": "Personne n'a encore reçu d'accès ici. Les admins du workspace peuvent ouvrir tous les dossiers, sauf les dossiers personnels.",
     "myFolder": "Mon dossier",
-    "myFolderHint": "Votre dossier personnel : seuls vous et les admins de l'espace de travail pouvez l'ouvrir, et c'est votre bureau dans vos sessions",
+    "myFolderHint": "Votre dossier personnel : seuls vous et les personnes avec qui vous le partagez pouvez l'ouvrir, et c'est votre bureau dans vos sessions",
     "sharedWithMeHint": "Dossiers que d’autres personnes ont partagés avec vous",
     "sessionNoFolders": "Aucun dossier n’est monté dans cette session.",
     "folderAccessDescription": "Choisissez quels agents reçoivent ce dossier. Chaque session d’un agent choisi le monte, et toute personne autorisée à utiliser cet agent peut l’ouvrir.",
     "whoCanAccess": "Qui a accès",
     "whoCanAccessFolder": "Qui peut accéder à {name}",
     "accessPanelDescription": "Les agents ayant accès reçoivent ce dossier et tout son contenu, tout comme les personnes autorisées à les utiliser.",
-    "accessPanelRoot": "Ouvrez un dossier pour choisir quels agents le reçoivent. Le dossier personnel de chacun s’ouvre pour lui et pour les admins de l’espace de travail.",
+    "accessPanelRoot": "Ouvrez un dossier pour choisir quels agents y ont accès. Le dossier personnel de chacun ne s'ouvre que pour lui, sauf si un propriétaire du workspace l'autorise aux admins dans Sécurité.",
     "audienceEveryoneDescription": "Toutes les personnes qui travaillent dans cet espace de travail, et chaque session qu’il contient.",
     "audienceAdmins": "Administrateurs uniquement",
     "audienceAdminsShort": "Les administrateurs de l’espace de travail peuvent l’ouvrir et le partager",
     "audienceAdminsDescription": "Les admins de l’espace de travail peuvent l’ouvrir. Aucun agent ne le reçoit tant que vous n’en ajoutez pas un.",
     "audienceOnlyYou": "Vous uniquement",
     "audienceOnlyOwner": "{name} uniquement",
-    "audienceOwnerDescription": "Le dossier personnel d'une personne s'ouvre pour elle et pour les admins de l'espace de travail. Chaque fois qu'un admin l'ouvre, la personne le voit.",
+    "audienceOwnerDescription": "Le dossier personnel d'une personne ne s'ouvre que pour elle. Les admins du workspace ne l'ouvrent que si un propriétaire du workspace l'autorise dans Sécurité, et son propriétaire voit chaque ouverture.",
     "audienceSpecific": "Agents choisis",
     "audienceSpecificDescription": "Chaque session des agents choisis le monte. Toute personne autorisée à utiliser l’un d’eux peut l’ouvrir, ainsi que les admins de l’espace de travail.",
     "inheritedEveryoneNote": "Tout le monde dans cet espace de travail a déjà accès via {path}. Modifiez-le là-bas pour le restreindre.",
@@ -27686,7 +27701,9 @@
       "description": "Un espace de travail est l'endroit où votre entreprise travaille avec Kortix : les personnes, les agents et tout ce qu'ils créent.",
       "submit": "Créer un espace de travail",
       "restricted": "Ce serveur crée des espaces de travail uniquement pour les personnes invitées. Demandez à un administrateur d'inviter {email}.",
-      "freeCreditsRule": "Seul votre premier espace de travail reçoit les crédits gratuits mensuels."
+      "freeCreditsRule": "Seul votre premier espace de travail reçoit les crédits gratuits mensuels.",
+      "euDataBoundary": "Garder les données de ce workspace dans l'UE",
+      "euDataBoundaryHint": "Les sandboxes et les fichiers restent dans l'UE. Les connecteurs Composio et Pipedream sont désactivés. Vous pouvez changer cela plus tard dans Sécurité."
     },
     "settings": {
       "title": "Paramètres de l'espace de travail",

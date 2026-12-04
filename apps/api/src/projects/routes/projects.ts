@@ -17,6 +17,7 @@ import { isAccountManager } from '../access';
 import { getBackend, hasBackend } from '../git-backends';
 import {
   buildNewWorkspaceProvisionContext,
+  dataBoundaryOnExistingAccount,
   runProvision,
   type ProvisionContext,
   type ProvisionResult,
@@ -31,7 +32,7 @@ import type { Context } from 'hono';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { enforceProjectQuota, resolveProjectAccount } from '../lib/access';
 import { projectQuotaState } from '../lib/project-quota';
-import { ProjectSchema, projectsApp } from '../lib/app';
+import { DATA_BOUNDARY_FIELD, ProjectSchema, projectsApp } from '../lib/app';
 import {
   GitHubInstallationRequiredError,
   createGitHubInstallationInstallUrl,
@@ -79,7 +80,11 @@ async function provisionContextOf(c: Context): Promise<{ result: ProvisionResult
     if ('ctx' in built) c.set('accountId', built.ctx.scope.accountId);
     return built;
   };
-  const existingAccount = (scope: ProvisionContext['scope']): { ctx: ProvisionContext } => ({ ctx: { body, scope, ownGit } });
+  // A provision into an existing account never sets the EU data boundary.
+  const existingAccount = (scope: ProvisionContext['scope']): { result: ProvisionResult } | { ctx: ProvisionContext } => {
+    const refused = dataBoundaryOnExistingAccount(body);
+    return refused ? { result: refused } : { ctx: { body, scope, ownGit } };
+  };
   // `new_workspace: true`: the server picks or creates the account
   // (../new-workspace.ts). The caller sends no account_id.
   if (wantsNewWorkspace(body)) return newWorkspace();
@@ -453,6 +458,7 @@ export function registerProjectsRoutes(): void {
               account_id: z.string().optional().openapi({ description: 'Account to create the project in. Defaults to the caller\'s account.' }),
               git: z.unknown().optional().openapi({ description: 'Own Git source: source_workspace_id, provider, connection_id, and repository.clone_url or create.name/namespace.' }),
               new_workspace: NEW_WORKSPACE_FIELD,
+              data_boundary: DATA_BOUNDARY_FIELD,
             }) } } },
         },
       responses: {
@@ -510,6 +516,7 @@ export function registerProjectsRoutes(): void {
               account_id: z.string().optional().openapi({ description: 'Account to create the project in. Defaults to the caller\'s account.' }),
               git: z.unknown().optional().openapi({ description: 'Own Git source: source_workspace_id, provider, connection_id, and repository.clone_url or create.name/namespace.' }),
               new_workspace: NEW_WORKSPACE_FIELD,
+              data_boundary: DATA_BOUNDARY_FIELD,
             }) } } },
         },
       responses: {

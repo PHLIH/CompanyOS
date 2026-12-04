@@ -34,6 +34,12 @@ export interface NewWorkspaceFormState {
   git: GitDestination | null;
   /** The workspace whose Git connection `git` uses (one the caller owns or administers). */
   gitSourceWorkspaceId: string | null;
+   * "Keep this workspace's data in the EU": the create sends
+   * `data_boundary: 'eu'` and the workspace starts with the EU data boundary
+   * on. Managed source only: a GitHub source keeps the workspace config on
+   * GitHub, in the United States. Absent = unchecked, the default.
+   */
+  euDataBoundary?: boolean;
 }
 
 /**
@@ -92,6 +98,7 @@ export function buildProvisionPayload(state: NewWorkspaceFormState): Record<stri
 
   if (state.icon && 'emoji' in state.icon) payload.icon = state.icon.emoji;
   else if (state.icon && 'glyph' in state.icon) payload.icon_glyph = state.icon.glyph;
+  if (state.euDataBoundary && state.source === 'managed') payload.data_boundary = 'eu';
 
   if (state.git && state.gitSourceWorkspaceId) payload.git = provisionGit(state.git, state.gitSourceWorkspaceId);
 

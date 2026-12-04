@@ -2551,7 +2551,22 @@ const catalog = {
       "browse": "Browse all apps",
       "readFailed": "The workspace's apps could not be read.",
       "loading": "Loading apps…",
-      "loadMore": "Show more apps"
+      "loadMore": "Show more apps",
+      "signInUnavailable": "{name} has no one-click sign-in. Add it from Browse all apps.",
+      "signInFailed": "Signing in to {name} did not finish. Try again."
+    },
+    "invite": {
+      "title": "Invite your team",
+      "description": "Teammates share this workspace's agents, skills and memory. Each one gets an email to join.",
+      "label": "Teammate emails",
+      "placeholder": "Emails, separated by commas",
+      "send": "Invite",
+      "sent": "Invited",
+      "meta": "Joins as a member",
+      "invalid": "Not an email: {value}",
+      "empty": "Type at least one email.",
+      "already": "These emails are already invited.",
+      "failed": "{email}: {reason}"
     },
     "finish": {
       "cta": "Open workspace",
@@ -7208,30 +7223,30 @@ const catalog = {
     "loadErrorBody": "Check your connection and try again."
   },
   "sessionOversight": {
-    "label": "Admins can open every session and channel",
-    "description": "Workspace owners and admins can open any session and channel in this workspace, including private ones. Every session opened this way is in the audit log.",
-    "ownerOnlyDescription": "Workspace owners and admins can open any session and channel in this workspace, including private ones. Only a workspace owner can change this.",
-    "enableTitle": "Let admins open every session?",
-    "enableDescription": "Workspace owners and admins will be able to open every session and channel in this workspace, including the ones members kept private. Members see a notice in the share dialog. Each session opened this way is recorded in the audit log.",
+    "label": "Admins can open private sessions, channels and folders",
+    "description": "Workspace owners and admins can open any session, channel and person's own folder in Files, including private ones. Every open is in the audit log.",
+    "ownerOnlyDescription": "Workspace owners and admins can open any session, channel and person's own folder in Files, including private ones. Only a workspace owner can change this.",
+    "enableTitle": "Let admins open private work?",
+    "enableDescription": "Workspace owners and admins will be able to open every session, channel and person's own folder in Files, including the ones members kept private. Members see a notice in the share dialog. Each open is recorded in the audit log, and a folder's owner sees which admins opened it.",
     "enableConfirm": "Turn on",
-    "disableTitle": "Stop admins opening every session?",
-    "disableDescription": "Private sessions and channels go back to their owners and the people they are shared with. Admins keep access only to what is shared with them.",
+    "disableTitle": "Stop admins opening private work?",
+    "disableDescription": "Private sessions, channels and people's own folders go back to their owners and the people they are shared with. Admins keep access only to what is shared with them.",
     "disableConfirm": "Turn off",
-    "enabledToast": "Admins can now open every session",
-    "disabledToast": "Private sessions are owner-only again",
+    "enabledToast": "Admins can now open private sessions, channels and folders",
+    "disabledToast": "Private work is owner-only again",
     "failedToast": "Could not update this setting",
     "shareDisclosure": "Workspace owners and admins can open every session in this workspace, whatever you choose here."
   },
   "dataBoundary": {
     "label": "EU data boundary",
-    "description": "Keeps this workspace's data in the EU. Features that send data outside the EU are turned off. Models stay on: where their data goes depends on how you set them up.",
+    "description": "Keeps this workspace's sandboxes and files in the EU and turns off Composio and Pipedream connectors. Models, channels, web search, dictation, and push notifications still work, through services in the United States.",
     "noPermissionDescription": "Keeps this workspace's data in the EU. Only workspace owners and admins can change this.",
     "modelsNoticeTitle": "The EU data boundary is on",
     "enableTitle": "Turn on the EU data boundary?",
-    "enableDescription": "Composio and Pipedream connectors, channels, web search, dictation, and push notifications turn off for everyone in this workspace. Every model and provider still works: where their data goes depends on how you set them up.",
+    "enableDescription": "Sandboxes and files stay in the EU, and Composio and Pipedream connectors turn off for everyone in this workspace. Models, channels, web search, dictation, and push notifications still work, through services in the United States.",
     "enableConfirm": "Turn on",
     "disableTitle": "Turn off the EU data boundary?",
-    "disableDescription": "Every feature works again, and new work in this workspace can send data outside the EU.",
+    "disableDescription": "Composio and Pipedream connectors work again, and new sandboxes and files can be created outside the EU.",
     "disableConfirm": "Turn off",
     "enabledToast": "EU data boundary on",
     "disabledToast": "EU data boundary off",
@@ -7280,7 +7295,7 @@ const catalog = {
       },
       "dictation": {
         "name": "Dictation",
-        "blocked": "Voice input is off: its speech service runs in the United States.",
+        "depends": "Voice input still works. Its speech service runs in the United States.",
         "open": "Runs on a speech service in the United States."
       },
       "connectors": {
@@ -7290,17 +7305,17 @@ const catalog = {
       },
       "channels": {
         "name": "Channels",
-        "blocked": "Slack, Microsoft Teams, Telegram, Discord, and email.",
+        "depends": "Slack, Microsoft Teams, Telegram, Discord, and email still work. Their messages pass through services in the United States.",
         "open": "Slack, Microsoft Teams, Telegram, Discord, and email run in the United States."
       },
       "web_search": {
         "name": "Web search",
-        "blocked": "Agents cannot use the built-in web search or page reader.",
+        "depends": "Agents still search the web and read pages, through services in the United States.",
         "open": "Runs through services in the United States."
       },
       "push_notifications": {
         "name": "Push notifications",
-        "blocked": "Email and in-app notifications still arrive.",
+        "depends": "Still sent, through services in the United States.",
         "open": "Sent through services in the United States."
       }
     }
@@ -8419,23 +8434,23 @@ const catalog = {
     "addAccess": "Add an agent",
     "notGrantable": "This folder holds the tree together and can't be shared. Share a folder inside it.",
     "viewOnlyAccess": "Only workspace managers can change which agents get this folder.",
-    "noGrants": "Nobody has been given access here yet. Workspace admins can open every folder.",
+    "noGrants": "Nobody has been given access here yet. Workspace admins can open every folder except people's own.",
     "myFolder": "My folder",
-    "myFolderHint": "Your own folder: only you and the workspace's admins can open it, and it is your desktop in your sessions",
+    "myFolderHint": "Your own folder: only you and the people you share it with can open it, and it is your desktop in your sessions",
     "sharedWithMeHint": "Folders other people shared with you",
     "sessionNoFolders": "No folders are mounted in this session.",
     "folderAccessDescription": "Choose which agents get this folder. Every session of a picked agent mounts it, and everyone who may use that agent can open it.",
     "whoCanAccess": "Who can access",
     "whoCanAccessFolder": "Who can access {name}",
     "accessPanelDescription": "Agents with access get this folder and everything in it, and so does everyone who may use them.",
-    "accessPanelRoot": "Open a folder to choose which agents get it. Each person's own folder opens for them and the workspace's admins.",
+    "accessPanelRoot": "Open a folder to choose which agents get it. Each person's own folder opens only for them, unless a workspace owner lets admins open it in Security.",
     "audienceEveryoneDescription": "Everyone who works in this workspace, and every session in it.",
     "audienceAdmins": "Admins only",
     "audienceAdminsShort": "Workspace managers can open and share it",
     "audienceAdminsDescription": "Workspace managers can open it. No agent gets it until you add one.",
     "audienceOnlyYou": "Only you",
     "audienceOnlyOwner": "Only {name}",
-    "audienceOwnerDescription": "A person's own folder opens for them and the workspace's admins. Each time an admin opens it, its owner can see that.",
+    "audienceOwnerDescription": "A person's own folder opens only for them. Workspace admins open it only when a workspace owner allows it in Security, and its owner sees each open.",
     "audienceSpecific": "Specific agents",
     "audienceSpecificDescription": "Every session of the agents you pick mounts it. Everyone who may use one of them can open it, plus workspace managers.",
     "inheritedEveryoneNote": "Everyone in this workspace already has access through {path}. Change it there to narrow it.",

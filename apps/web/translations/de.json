@@ -4166,7 +4166,22 @@
       "browse": "Alle Apps ansehen",
       "readFailed": "Die Apps des Workspace konnten nicht gelesen werden.",
       "loading": "Apps werden geladen…",
-      "loadMore": "Weitere Apps anzeigen"
+      "loadMore": "Weitere Apps anzeigen",
+      "signInUnavailable": "{name} bietet keine Anmeldung mit einem Klick. Füge es über „Alle Apps durchsuchen“ hinzu.",
+      "signInFailed": "Die Anmeldung bei {name} wurde nicht abgeschlossen. Versuche es erneut."
+    },
+    "invite": {
+      "title": "Lade dein Team ein",
+      "description": "Teammitglieder teilen die Agenten, Skills und das Gedächtnis dieses Workspace. Jede Person erhält eine E-Mail zum Beitreten.",
+      "label": "E-Mails der Teammitglieder",
+      "placeholder": "E-Mails, durch Kommas getrennt",
+      "send": "Einladen",
+      "sent": "Eingeladen",
+      "meta": "Tritt als Mitglied bei",
+      "invalid": "Keine E-Mail: {value}",
+      "empty": "Gib mindestens eine E-Mail ein.",
+      "already": "Diese E-Mails sind bereits eingeladen.",
+      "failed": "{email}: {reason}"
     },
     "finish": {
       "cta": "Workspace öffnen",
@@ -22376,30 +22391,30 @@
     "loadErrorBody": "Prüfe deine Verbindung und versuche es erneut."
   },
   "sessionOversight": {
-    "label": "Admins können jede Sitzung und jeden Kanal öffnen",
-    "description": "Workspace-Inhaber und Admins können jede Sitzung und jeden Kanal in diesem Workspace öffnen, auch private. Jede so geöffnete Sitzung steht im Audit-Log.",
-    "ownerOnlyDescription": "Workspace-Inhaber und Admins können jede Sitzung und jeden Kanal in diesem Workspace öffnen, auch private. Nur ein Workspace-Inhaber kann das ändern.",
-    "enableTitle": "Admins jede Sitzung öffnen lassen?",
-    "enableDescription": "Workspace-Inhaber und Admins können dann jede Sitzung und jeden Kanal in diesem Workspace öffnen, auch die, die Mitglieder privat gehalten haben. Mitglieder sehen einen Hinweis im Teilen-Dialog. Jede so geöffnete Sitzung wird im Audit-Log festgehalten.",
+    "label": "Admins können private Sitzungen, Kanäle und Ordner öffnen",
+    "description": "Workspace-Inhaber und Admins können jede Sitzung, jeden Kanal und den eigenen Ordner jeder Person in Dateien öffnen, auch private. Jedes Öffnen steht im Audit-Log.",
+    "ownerOnlyDescription": "Workspace-Inhaber und Admins können jede Sitzung, jeden Kanal und den eigenen Ordner jeder Person in Dateien öffnen, auch private. Nur ein Workspace-Inhaber kann das ändern.",
+    "enableTitle": "Admins private Arbeit öffnen lassen?",
+    "enableDescription": "Workspace-Inhaber und Admins können dann jede Sitzung, jeden Kanal und den eigenen Ordner jeder Person in Dateien öffnen, auch die, die Mitglieder privat gehalten haben. Mitglieder sehen einen Hinweis im Teilen-Dialog. Jedes Öffnen wird im Audit-Log festgehalten, und der Inhaber eines Ordners sieht, welche Admins ihn geöffnet haben.",
     "enableConfirm": "Einschalten",
-    "disableTitle": "Admins nicht mehr jede Sitzung öffnen lassen?",
-    "disableDescription": "Private Sitzungen und Kanäle gehören wieder ihren Inhabern und den Personen, mit denen sie geteilt sind. Admins behalten nur Zugriff auf das, was mit ihnen geteilt ist.",
+    "disableTitle": "Admins keine private Arbeit mehr öffnen lassen?",
+    "disableDescription": "Private Sitzungen, Kanäle und die eigenen Ordner der Personen gehören wieder ihren Inhabern und den Personen, mit denen sie geteilt sind. Admins behalten nur Zugriff auf das, was mit ihnen geteilt ist.",
     "disableConfirm": "Ausschalten",
-    "enabledToast": "Admins können jetzt jede Sitzung öffnen",
-    "disabledToast": "Private Sitzungen sind wieder nur für Inhaber",
+    "enabledToast": "Admins können jetzt private Sitzungen, Kanäle und Ordner öffnen",
+    "disabledToast": "Private Arbeit ist wieder nur für Inhaber",
     "failedToast": "Diese Einstellung konnte nicht geändert werden",
     "shareDisclosure": "Workspace-Inhaber und Admins können jede Sitzung in diesem Workspace öffnen, unabhängig von deiner Auswahl hier."
   },
   "dataBoundary": {
     "label": "EU-Datengrenze",
-    "description": "Hält die Daten dieses Workspace in der EU. Funktionen, die Daten außerhalb der EU senden, sind ausgeschaltet. Modelle bleiben an: wohin ihre Daten gehen, hängt von deiner Einrichtung ab.",
+    "description": "Hält Sandboxes und Dateien dieses Workspace in der EU und schaltet Composio- und Pipedream-Connectoren aus. Modelle, Kanäle, Websuche, Diktat und Push-Benachrichtigungen funktionieren weiter, über Dienste in den USA.",
     "noPermissionDescription": "Hält die Daten dieses Workspace in der EU. Nur Workspace-Inhaber und Admins können das ändern.",
     "modelsNoticeTitle": "Die EU-Datengrenze ist an",
     "enableTitle": "EU-Datengrenze einschalten?",
-    "enableDescription": "Composio- und Pipedream-Connectoren, Kanäle, Websuche, Diktat und Push-Benachrichtigungen werden für alle in diesem Workspace ausgeschaltet. Jedes Modell und jeder Anbieter funktioniert weiter: wohin ihre Daten gehen, hängt von deiner Einrichtung ab.",
+    "enableDescription": "Sandboxes und Dateien bleiben in der EU, und Composio- und Pipedream-Connectoren werden für alle in diesem Workspace ausgeschaltet. Modelle, Kanäle, Websuche, Diktat und Push-Benachrichtigungen funktionieren weiter, über Dienste in den USA.",
     "enableConfirm": "Einschalten",
     "disableTitle": "EU-Datengrenze ausschalten?",
-    "disableDescription": "Alle Funktionen arbeiten wieder, und neue Arbeit in diesem Workspace kann Daten außerhalb der EU senden.",
+    "disableDescription": "Composio- und Pipedream-Connectoren funktionieren wieder, und neue Sandboxes und Dateien können außerhalb der EU entstehen.",
     "disableConfirm": "Ausschalten",
     "enabledToast": "EU-Datengrenze an",
     "disabledToast": "EU-Datengrenze aus",
@@ -22448,7 +22463,7 @@
       },
       "dictation": {
         "name": "Diktat",
-        "blocked": "Spracheingabe ist aus: ihr Sprachdienst läuft in den USA.",
+        "depends": "Spracheingabe funktioniert weiter. Ihr Sprachdienst läuft in den USA.",
         "open": "Läuft über einen Sprachdienst in den USA."
       },
       "connectors": {
@@ -22458,17 +22473,17 @@
       },
       "channels": {
         "name": "Kanäle",
-        "blocked": "Slack, Microsoft Teams, Telegram, Discord und E-Mail.",
+        "depends": "Slack, Microsoft Teams, Telegram, Discord und E-Mail funktionieren weiter. Ihre Nachrichten laufen über Dienste in den USA.",
         "open": "Slack, Microsoft Teams, Telegram, Discord und E-Mail laufen in den USA."
       },
       "web_search": {
         "name": "Websuche",
-        "blocked": "Agenten können die eingebaute Websuche und den Seitenleser nicht nutzen.",
+        "depends": "Agenten suchen weiter im Web und lesen Seiten, über Dienste in den USA.",
         "open": "Läuft über Dienste in den USA."
       },
       "push_notifications": {
         "name": "Push-Benachrichtigungen",
-        "blocked": "E-Mail- und In-App-Benachrichtigungen kommen weiter an.",
+        "depends": "Werden weiter gesendet, über Dienste in den USA.",
         "open": "Werden über Dienste in den USA gesendet."
       }
     }
@@ -23693,23 +23708,23 @@
     "addAccess": "Agent hinzufügen",
     "notGrantable": "Dieser Ordner hält die Struktur zusammen und kann nicht geteilt werden. Teile einen Ordner darin.",
     "viewOnlyAccess": "Nur Workspace-Admins können ändern, welche Agenten diesen Ordner erhalten.",
-    "noGrants": "Hier hat noch niemand Zugriff erhalten. Workspace-Admins können jeden Ordner öffnen.",
+    "noGrants": "Hier hat noch niemand Zugriff erhalten. Workspace-Admins können jeden Ordner öffnen, außer den eigenen Ordnern der Personen.",
     "myFolder": "Mein Ordner",
-    "myFolderHint": "Dein eigener Ordner: nur du und die Admins des Workspace können ihn öffnen, und in deinen Sitzungen ist er dein Desktop",
+    "myFolderHint": "Dein eigener Ordner: nur du und die Personen, mit denen du ihn teilst, können ihn öffnen, und in deinen Sitzungen ist er dein Desktop",
     "sharedWithMeHint": "Ordner, die andere mit dir geteilt haben",
     "sessionNoFolders": "In dieser Sitzung sind keine Ordner eingebunden.",
     "folderAccessDescription": "Lege fest, welche Agenten diesen Ordner erhalten. Jede Sitzung eines ausgewählten Agenten bindet ihn ein, und alle, die diesen Agenten nutzen dürfen, können ihn öffnen.",
     "whoCanAccess": "Wer hat Zugriff",
     "whoCanAccessFolder": "Wer auf {name} zugreifen kann",
     "accessPanelDescription": "Agenten mit Zugriff erhalten diesen Ordner und alles darin, ebenso alle, die sie nutzen dürfen.",
-    "accessPanelRoot": "Öffne einen Ordner, um festzulegen, welche Agenten ihn erhalten. Den eigenen Ordner einer Person öffnen nur sie und die Workspace-Admins.",
+    "accessPanelRoot": "Öffne einen Ordner, um festzulegen, welche Agents ihn bekommen. Der eigene Ordner einer Person öffnet sich nur für sie, außer ein Workspace-Inhaber erlaubt es Admins unter Sicherheit.",
     "audienceEveryoneDescription": "Alle, die in diesem Workspace arbeiten, und jede Sitzung darin.",
     "audienceAdmins": "Nur Admins",
     "audienceAdminsShort": "Workspace-Admins können ihn öffnen und teilen",
     "audienceAdminsDescription": "Workspace-Admins können ihn öffnen. Kein Agent erhält ihn, bis du einen hinzufügst.",
     "audienceOnlyYou": "Nur du",
     "audienceOnlyOwner": "Nur {name}",
-    "audienceOwnerDescription": "Der eigene Ordner einer Person öffnet sich für sie und die Admins des Workspace. Jedes Mal, wenn ein Admin ihn öffnet, sieht die Person das.",
+    "audienceOwnerDescription": "Der eigene Ordner einer Person öffnet sich nur für sie. Workspace-Admins öffnen ihn nur, wenn ein Workspace-Inhaber das unter Sicherheit erlaubt, und der Inhaber sieht jedes Öffnen.",
     "audienceSpecific": "Bestimmte Agenten",
     "audienceSpecificDescription": "Jede Sitzung der ausgewählten Agenten bindet ihn ein. Alle, die einen davon nutzen dürfen, können ihn öffnen, plus Workspace-Admins.",
     "inheritedEveryoneNote": "Alle in diesem Workspace haben bereits über {path} Zugriff. Ändere es dort, um ihn einzuschränken.",
@@ -27686,7 +27701,9 @@
       "description": "In einem Workspace arbeitet dein Unternehmen mit Kortix: Menschen, Agents und alles, was sie erstellen.",
       "submit": "Workspace erstellen",
       "restricted": "Dieser Server erstellt Workspaces nur für eingeladene Personen. Bitte einen Admin, {email} einzuladen.",
-      "freeCreditsRule": "Nur dein erster Workspace erhält die monatlichen Gratis-Credits."
+      "freeCreditsRule": "Nur dein erster Workspace erhält die monatlichen Gratis-Credits.",
+      "euDataBoundary": "Daten dieses Workspace in der EU halten",
+      "euDataBoundaryHint": "Sandboxes und Dateien bleiben in der EU. Composio- und Pipedream-Connectoren sind aus. Du kannst das später unter Sicherheit ändern."
     },
     "settings": {
       "title": "Workspace-Einstellungen",
