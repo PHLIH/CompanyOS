@@ -29159,6 +29159,11 @@
     "migrateRequirement": "Wähle ein leeres Repository. Beende zuerst aktive Sessions und schließe offene Change Requests.",
     "migratedToast": "Repository migriert",
     "migrateError": "Das Repository konnte nicht migriert werden. Versuche es erneut.",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "newNameHintGitHub": "Kortix erstellt ein leeres Repository mit diesem Namen beim Besitzer der Installation.",
+    "namespaceBitbucket": "Bitbucket-Workspace",
+    "namespaceBitbucketHint": "Der Workspace-Slug aus bitbucket.org/<workspace>.",
+    "namespaceGitlab": "GitLab-Gruppen-ID",
+    "namespaceGitlabHint": "Optional. Leer lassen, um das Repository unter deinem eigenen GitLab-Benutzer zu erstellen."
   }
 }

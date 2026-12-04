@@ -29159,6 +29159,11 @@
     "migrateRequirement": "请选择一个空仓库。先停止活动会话并关闭打开的变更请求。",
     "migratedToast": "仓库已迁移",
     "migrateError": "无法迁移仓库。请重试。",
-    "cancel": "取消"
+    "cancel": "取消",
+    "newNameHintGitHub": "Kortix 会在该安装的所有者下用此名称创建一个空仓库。",
+    "namespaceBitbucket": "Bitbucket 工作区",
+    "namespaceBitbucketHint": "bitbucket.org/<workspace> 中的工作区标识。",
+    "namespaceGitlab": "GitLab 群组 ID",
+    "namespaceGitlabHint": "可选。留空则在你自己的 GitLab 用户下创建仓库。"
   }
 }

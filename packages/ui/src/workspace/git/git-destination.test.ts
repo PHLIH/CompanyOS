@@ -13,30 +13,20 @@ const status = (over: Partial<GitHostingProviderStatus>): GitHostingProviderStat
 });
 
 describe('providerAvailability', () => {
-  const inWorkspace = { hasWorkspace: true, githubAppFallback: false };
+  const inWorkspace = { hasWorkspace: true };
 
   test('no OAuth app on the instance: setup unavailable, never a Connect button', () => {
-    expect(providerAvailability('gitlab', status({ configured: false }), inWorkspace)).toBe('unavailable');
-    expect(providerAvailability('bitbucket', undefined, inWorkspace)).toBe('unavailable');
-  });
-
-  test('GitHub without its OAuth app uses the Kortix GitHub App where the caller allows it', () => {
-    const github = status({ provider: 'github', configured: false });
-    expect(providerAvailability('github', github, { hasWorkspace: true, githubAppFallback: true })).toBe('app');
-    expect(providerAvailability('github', github, inWorkspace)).toBe('unavailable');
+    expect(providerAvailability(status({ configured: false }), inWorkspace)).toBe('unavailable');
+    expect(providerAvailability(undefined, inWorkspace)).toBe('unavailable');
   });
 
   test('a first create has no workspace to hold the connection', () => {
-    expect(providerAvailability('gitlab', status({}), { hasWorkspace: false, githubAppFallback: false })).toBe(
-      'no-workspace',
-    );
+    expect(providerAvailability(status({}), { hasWorkspace: false })).toBe('no-workspace');
   });
 
   test('connected needs both the flag and a connection id', () => {
-    expect(providerAvailability('gitlab', status({ connected: true }), inWorkspace)).toBe('disconnected');
-    expect(providerAvailability('gitlab', status({ connected: true, connection_id: 'c1' }), inWorkspace)).toBe(
-      'connected',
-    );
+    expect(providerAvailability(status({ connected: true }), inWorkspace)).toBe('disconnected');
+    expect(providerAvailability(status({ connected: true, connection_id: 'c1' }), inWorkspace)).toBe('connected');
   });
 });
 
@@ -53,8 +43,14 @@ describe('destinationReady', () => {
     expect(
       destinationReady({ ...connected, repository: { full_name: 'a/b', clone_url: 'https://bitbucket.org/a/b.git' } }),
     ).toBe(true);
-    expect(destinationReady({ ...connected, mode: 'new', newName: 'api' })).toBe(true);
-    expect(destinationReady({ ...connected, mode: 'new', newName: 'my api' })).toBe(false);
+    expect(destinationReady({ ...connected, provider: 'gitlab', mode: 'new', newName: 'api' })).toBe(true);
+    expect(destinationReady({ ...connected, provider: 'gitlab', mode: 'new', newName: 'my api' })).toBe(false);
+  });
+
+  test('a new Bitbucket repository needs its workspace slug; GitLab does not', () => {
+    expect(destinationReady({ ...connected, mode: 'new', newName: 'api' })).toBe(false);
+    expect(destinationReady({ ...connected, mode: 'new', newName: 'api', namespace: 'acme' })).toBe(true);
+    expect(destinationReady({ ...connected, provider: 'gitlab', mode: 'new', newName: 'api' })).toBe(true);
   });
 });
 
