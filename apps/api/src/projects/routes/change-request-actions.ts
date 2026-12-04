@@ -184,6 +184,16 @@ export function registerChangeRequestActionsRoutes(): void {
         }
         // And a merging agent grants only what it holds (iam/agent-grant-ceiling.ts).
         await assertNoGrantEscalation(c, projectId, change.grantsBefore, change.grantsAfter);
+        // And an agent never changes what agents may access (`agents.<name>.access`).
+        if (agentGrant?.agent && change.accessChanged) {
+          return c.json(
+            {
+              error: `Change request #${cr.number} changes agents.<name>.access. A person merges it.`,
+              code: 'access_change_needs_person',
+            },
+            403,
+          );
+        }
         // And a merging agent configures another agent only by a relation on
         // it (apps/api/src/access/); a merge it could not read may change any.
         if (agentGrant?.agent) {

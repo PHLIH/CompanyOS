@@ -4725,6 +4725,36 @@
             ],
             "default": "none"
           },
+          "access": {
+            "type": "object",
+            "description": "What this agent may change in Kortix beyond itself, as relations of the access model: `agents` (agent name or \"*\" → `use` | `edit`), `skills` (skill folder slug or \"*\" → `edit`), `push_main` (push straight to the default branch). Adding one needs its owner or a workspace admin; an agent never changes it.",
+            "properties": {
+              "agents": {
+                "type": "object",
+                "additionalProperties": {
+                  "enum": [
+                    "use",
+                    "edit"
+                  ]
+                },
+                "description": "Agent name or \"*\" (every agent) → `use` or `edit`."
+              },
+              "skills": {
+                "type": "object",
+                "additionalProperties": {
+                  "enum": [
+                    "edit"
+                  ]
+                },
+                "description": "Skill folder slug or \"*\" (every skill) → `edit`."
+              },
+              "push_main": {
+                "type": "boolean",
+                "description": "Push straight to the default branch, without a change request. The highest write."
+              }
+            },
+            "additionalProperties": false
+          },
           "environment": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$",

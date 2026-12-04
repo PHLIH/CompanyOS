@@ -358,3 +358,7 @@ export { secretValueWriteRefusalFor } from './lib/secret-env-budget';
 export function loadConfigImport(): Promise<typeof import('./config-volume/import')> {
   return import('./config-volume/import');
 }
+
+// `agents.<name>.access` in kortix.yaml: relations the config declares (consumed by ../access).
+export { declaredKey, type DeclaredAccess } from './lib/config-access';
+export { loadDeclaredAccess } from './lib/config-access-load';

@@ -193,6 +193,7 @@ Detail, acceptance and rollback per phase:
 | A5 people: relations decide | `iam/authorize.ts` step 9a → `access/resource-step.ts` (`RESOURCE_PERMISSION`: action → permission per type); agent config, scope, access, trigger update and delete name their resource; a trigger carries its agent (`triggerResource`) | `integration-access-people-http` (7); stack: a member with Can edit changes agent Sales (200), not Worker (403) |
 | CODEOWNERS for config | `manifestChecks` and `pathChecks` (`projects/change-request-policy.ts`), `resourceOfPathIn` (`projects/lib/project-resources.ts`); merge (`change-request-actions.ts` `mergeChecks`), file write and file reads (`project-files.ts`) | unit tests; stack: a member edits a skill's SKILL.md and `agents.sales` in kortix.yaml (200), not README.md or `default_agent` (403); merges a CR that changes only Sales (200), not one that changes README.md (403) |
 | Creator owns | `recordCreator` (`access/service.ts`) on agent, skill and trigger create | stack: a new skill lists `owner@user` |
+| `agents.<name>.access` in kortix.yaml (D3) | schema (`packages/manifest-schema`), `projects/lib/config-access.ts` (parse, added, changed), read as relations with source `config` (`access/relations.ts`; never copied to the database); a write that adds one needs `can_manage` on the target (`manifestChecks`, `assertMayChangeDeclaredAccess`); an agent never changes it (403 `access_change_needs_person` on PUT, file write, merge); API revoke of a declared row is 400 | unit tests; stack: declared `worker: edit sales` lets the worker key edit Sales (200); the worker changing its own access 403; a member without manage on Worker 403 |
 | One Share dialog | `ResourceShareDialog` (Can use, Can edit, Owner) on agents, skills (skill window) and triggers (trigger menu); `GET /relations?resource=` answers `can_manage` and `can_edit`; SDK `getWorkspaceResourceAccess` | UI tests in the folders; stack: level change grants then revokes |
 
 Decided while building (2026-12-04):
@@ -203,7 +204,7 @@ Decided while building (2026-12-04):
 
 Deleted (A6, 2026-12-04): the boundary rule keys `@self`, `@agents`, `@agents.<name>` (PR #13290, never on dev). The agent boundary is the relations alone: own config and related agents run, any other agent asks, delegation asks; a workspace rule on the operation still applies.
 
-Open: A5 rest (secrets and connections on the same dialog; roles as presets in the Roles page), A6 rest (delete role action lists, list compatibility, `KORTIX_AGENT_RULES`), `agents.<name>.access` in `kortix.yaml`, domain deciders (sessions, channels, Bots, Apps, artifacts) folded into tuples.
+Open: A5 rest (secrets and connections on the same dialog; roles as presets in the Roles page), A6 rest (delete role action lists, list compatibility, `KORTIX_AGENT_RULES`), domain deciders (sessions, channels, Bots, Apps, artifacts) folded into tuples.
 
 ## 7. Decisions
 

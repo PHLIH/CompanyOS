@@ -18,31 +18,32 @@ import { checkRelation, loadRelationRows, resourceObjectRef } from './relations'
 /** The resource types a project action can name (`assertProjectCapability`'s `resource`). */
 export type ResourceType = 'agent' | 'skill' | 'trigger' | 'secret' | 'connection' | 'app';
 
-/** Which permission on which resource type each project action needs. */
-export const RESOURCE_PERMISSION: Readonly<Record<string, { type: ResourceType; permission: string }>> = {
-  'project.agent.read': { type: 'agent', permission: 'can_use' },
-  'project.agent.write': { type: 'agent', permission: 'can_edit' },
-  'project.session.start': { type: 'agent', permission: 'can_use' },
-  'project.skill.read': { type: 'skill', permission: 'can_use' },
-  'project.skill.write': { type: 'skill', permission: 'can_edit' },
-  'project.trigger.read': { type: 'trigger', permission: 'can_read_runs' },
-  'project.trigger.update': { type: 'trigger', permission: 'can_edit' },
-  'project.trigger.delete': { type: 'trigger', permission: 'can_manage' },
-  'project.trigger.fire': { type: 'trigger', permission: 'can_fire' },
-  'project.secret.read': { type: 'secret', permission: 'can_use' },
-  'project.secret.write': { type: 'secret', permission: 'can_edit' },
-  'project.connector.read': { type: 'connection', permission: 'can_use' },
-  'project.connector.connections.manage': { type: 'connection', permission: 'can_manage' },
-  'project.app.read': { type: 'app', permission: 'can_use' },
-  'project.app.write': { type: 'app', permission: 'can_edit' },
-  'project.app.deploy': { type: 'app', permission: 'can_edit' },
-  'project.app.admin': { type: 'app', permission: 'can_manage' },
+/** Which permission each project action needs, per resource type it can name. */
+export const RESOURCE_PERMISSION: Readonly<Record<string, Partial<Record<ResourceType, string>>>> = {
+  'project.agent.read': { agent: 'can_use' },
+  'project.agent.write': { agent: 'can_edit' },
+  'project.session.start': { agent: 'can_use' },
+  'project.skill.read': { skill: 'can_use' },
+  'project.skill.write': { skill: 'can_edit' },
+  'project.trigger.read': { trigger: 'can_read_runs' },
+  'project.trigger.update': { trigger: 'can_edit' },
+  'project.trigger.delete': { trigger: 'can_manage' },
+  'project.trigger.fire': { trigger: 'can_fire' },
+  'project.secret.read': { secret: 'can_use' },
+  'project.secret.write': { secret: 'can_edit' },
+  'project.connector.read': { connection: 'can_use' },
+  'project.connector.connections.manage': { connection: 'can_manage' },
+  'project.app.read': { app: 'can_use' },
+  'project.app.write': { app: 'can_edit' },
+  'project.app.deploy': { app: 'can_edit' },
+  'project.app.admin': { app: 'can_manage' },
+  // Deciding who has access to one resource: a config write that declares a relation on it.
+  'project.members.manage': { agent: 'can_manage', skill: 'can_manage', trigger: 'can_manage' },
 };
 
 /** The permission `action` needs on `resource`, or null when the action does not act on that type. */
 export function resourcePermission(action: string, resourceType: string): string | null {
-  const entry = RESOURCE_PERMISSION[action];
-  return entry && entry.type === resourceType ? entry.permission : null;
+  return RESOURCE_PERMISSION[action]?.[resourceType as ResourceType] ?? null;
 }
 
 export async function relationAllows(input: {

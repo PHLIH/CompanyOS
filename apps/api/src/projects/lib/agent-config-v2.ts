@@ -556,6 +556,7 @@ const BLOCK_ORDER_V3: readonly string[] = [
   'secrets',
   'apps',
   'kortix_permissions',
+  'access',
   'environment',
 ];
 
@@ -674,6 +675,8 @@ export function applyAgentConfigV3(
   for (const key of GRANT_KEYS_V3) {
     if (next[key] === 'none') delete next[key];
   }
+  // An emptied `access` map declares nothing: write no key.
+  if (next.access && typeof next.access === 'object' && Object.values(next.access as Record<string, unknown>).every((v) => v === undefined || v === false || (typeof v === 'object' && v !== null && Object.keys(v).length === 0))) delete next.access;
   // `record` is the default context: written by omitting the key, so an omitted one is never read as a choice.
   if (next.context === 'record') delete next.context;
 

@@ -193,10 +193,19 @@ export interface AgentBlockV3 {
   secrets?: GrantSetV2;
   apps?: GrantSetV2;
   kortix_permissions?: GrantSetV2;
+  /** What the agent may change beyond itself: relations of the access model (apps/api/src/access/). */
+  access?: AgentAccessV3;
   /** The `environments` entry this agent's sessions run in. Omitted: `default_environment`, else the Kortix image with open network. */
   environment?: string;
   /** The space the agent works in: a key of the top-level `spaces` map, or a bare slug. Grouping only, never a grant. */
   space?: string;
+}
+
+/** `agents.<name>.access`: agent name or "*" → `use` | `edit`; skill slug or "*" → `edit`; `push_main`. */
+export interface AgentAccessV3 {
+  agents?: Record<string, 'use' | 'edit'>;
+  skills?: Record<string, 'edit'>;
+  push_main?: boolean;
 }
 
 /** @deprecated The repos/setup shapes moved to `environments` (`./environments`). */
@@ -415,6 +424,7 @@ export const AGENT_BLOCK_KEYS_V3 = [
   'secrets',
   'apps',
   'kortix_permissions',
+  'access',
   'environment',
   'space',
 ] as const;

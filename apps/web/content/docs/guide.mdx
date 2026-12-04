@@ -316,8 +316,25 @@ A program agent has no model, so it cannot take `model`, `prompt` or `prompt_fil
 | **Kortix permissions** | Actions in Kortix itself, such as starting sessions or merging changes. |
 | **Workspace repository access** | The right to clone the workspace's repository into the session's computer with `kortix workspaces clone`, on the session's own branch. `/workspace` starts empty. In `kortix.yaml` this is `workspace.gitops.read` in `kortix_permissions`; `worker` has it. |
 | **Tools** | Built-in abilities such as web search, image search, image generation, reading web pages and workspace memory. See [Kortix tools](/docs/developers#kortix-tools). |
+| **Other agents and skills** | Changing another agent's configuration, or a skill. An agent always changes its own configuration. Give it **Can edit** in the other agent's or the skill's **Share**, or declare it under `access` (below). Without it, the agent asks a person first. |
+| **Push to the main branch** | Changes every agent and skill at once, without a change request. Only an agent given it on its **Can access** list, or with `push_main: true`, does it. |
 
-**An agent acts as itself, not as you.** Kortix gives each agent its own identity in each workspace, so the agent does the same thing whoever runs it. Your role does not lend it extra power.
+**An agent acts as itself, not as you.** Kortix gives each agent its own identity in each workspace, so the agent does the same thing whoever runs it. Your role does not lend it extra power, and it does no more than you may: a change you may not make, it asks a person for.
+
+**Who may change an agent, a skill or a trigger.** A workspace admin changes everything. Anyone else changes what they own or were given **Can edit** on, in that agent's, skill's or trigger's **Share**. The person who creates one owns it, and an owner decides who else has access. A trigger's agent's editors edit the trigger too. A change through git asks the same: a change request that touches only agent Sales merges for anyone who may edit Sales.
+
+What an agent may change can live in `kortix.yaml`, beside the rest of the agent:
+
+```yaml
+agents:
+  worker:
+    access:
+      agents: { sales: edit, "*": use }   # agent name or "*" → use | edit
+      skills: { lead-research: edit }
+      push_main: true
+```
+
+Adding a line is a grant: only the owner of that agent or skill, or a workspace admin, may merge it, and an agent never changes `access`.
 
 **Your personal accounts stay personal.** A personal connector account, a personal secret or your own computer reaches a session only when the session is private and runs on your behalf. A shared session or a scheduled run reaches none of them.
 

@@ -10,6 +10,7 @@
  * branch SERVER-side, never passing through the proxy at all.
  */
 import { normalizeTriggerList, parseManifestText } from '@kortix/manifest-schema';
+import { addedAccess } from './lib/config-access';
 import { describeSecretFindings, type SecretFinding, type SecretScan } from './secret-scan';
 
 /** Which branch does a change request opened from a session target? */
@@ -219,6 +220,11 @@ export function manifestChecks(baseText: string | null, headText: string | null)
       continue;
     }
     workspace(SECTION_ACTION.get(section) ?? UNLISTED_SECTION_ACTION);
+  }
+  // A relation declared in `agents.<name>.access` is a grant: its resource's owner or a workspace admin makes it.
+  for (const added of addedAccess(before, after, '')) {
+    if (added.objectType === 'workspace' || added.objectId === '*') workspace('project.members.manage');
+    else checks.push({ action: 'project.members.manage', resource: { type: added.objectType, id: added.objectId } });
   }
   if (agentFieldChanged(before.agents, after.agents, 'policy_sets')) workspace('project.connector.write');
   // Moving an agent onto another environment can change what its sandbox reaches.

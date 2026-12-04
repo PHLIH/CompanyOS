@@ -1339,6 +1339,17 @@ function agentBlockV3Schema(): JsonSchemaFragment {
         'Registered workspace permissions or terminal group.* patterns (workspace.session.*, session.*, or legacy project.session.*). Groups include descendant grantable leaves; role ceilings and human-only exclusions still apply. `kortix validate --scopes` prints individual permissions.',
         kortixPermissionsGrantSetSchema(),
       ),
+      access: {
+        type: 'object',
+        description:
+          'What this agent may change in Kortix beyond itself, as relations of the access model: `agents` (agent name or "*" → `use` | `edit`), `skills` (skill folder slug or "*" → `edit`), `push_main` (push straight to the default branch). Adding one needs its owner or a workspace admin; an agent never changes it.',
+        properties: {
+          agents: { type: 'object', additionalProperties: { enum: ['use', 'edit'] }, description: 'Agent name or "*" (every agent) → `use` or `edit`.' },
+          skills: { type: 'object', additionalProperties: { enum: ['edit'] }, description: 'Skill folder slug or "*" (every skill) → `edit`.' },
+          push_main: { type: 'boolean', description: 'Push straight to the default branch, without a change request. The highest write.' },
+        },
+        additionalProperties: false,
+      },
       environment: { type: 'string', pattern: SLUG_SCHEMA.pattern, description: `The \`environments\` entry this agent's sessions run in, or \`${RESERVED_SANDBOX_SLUG}\` (the Kortix image, open internet). Default: \`default_environment\`.` },
       sandbox: { ...SLUG_SCHEMA, deprecated: true, description: 'Deprecated: use `environment` (same value).' },
       space: {

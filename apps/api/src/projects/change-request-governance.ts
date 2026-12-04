@@ -9,6 +9,8 @@
 
 import type { AgentGrant } from '@kortix/db';
 import { grantsOfManifestText } from './agents/grants';
+import { parseManifestText } from '@kortix/manifest-schema';
+import { accessChanged } from './lib/config-access';
 import { agentsChangedByConfig, manifestChecks, requiredManifestActions, type ConfigCheck } from './change-request-policy';
 import { validateRef } from './git-ref';
 import { blobIdsOfChanges, DIFF_BLOB_FETCH_MAX_BYTES, parseRawDiff, type RawChange } from './git/commits';
@@ -60,6 +62,8 @@ export interface MergeClassification {
   changedPaths: string[] | null;
   /** The manifest's candidate paths: a change to one is read through `checks`. */
   manifestPaths: string[];
+  /** The change adds or removes a relation declared in `agents.<name>.access`: an agent never merges it. True when a side does not parse. */
+  accessChanged: boolean;
   /** Every agent's grant before and after, for the non-escalation check (iam/agent-grant-ceiling.ts). */
   grantsBefore: Map<string, AgentGrant>;
   grantsAfter: Map<string, AgentGrant>;
@@ -126,6 +130,7 @@ export async function classifyMerge(
     checks: manifestChecks(baseText, headText),
     changedPaths,
     manifestPaths: [...candidates],
+    accessChanged: declaredAccessChanged(baseText, headText),
     grantsBefore: grantsOfManifestText(baseText),
     grantsAfter: grantsOfManifestText(headText),
     secrets,
@@ -249,4 +254,17 @@ function combineScans(history: SecretScan, landing: SecretScan): SecretScan {
     total: history.total + extra.length,
     ...(unscanned ? { unscanned } : {}),
   };
+}
+
+function declaredAccessChanged(baseText: string | null, headText: string | null): boolean {
+  const read = (text: string | null): Record<string, unknown> | null => {
+    if (text === null || !text.trim()) return {};
+    try {
+      return parseManifestText(text);
+    } catch {
+      return null;
+    }
+  };
+  const [before, after] = [read(baseText), read(headText)];
+  return before === null || after === null || accessChanged(before, after, '');
 }

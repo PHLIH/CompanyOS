@@ -364,6 +364,15 @@ describe('manifestChecks: what a change needs, per resource like CODEOWNERS', ()
     expect(manifestChecks(base, `${base}default_agent: sales\n`)).toEqual([{ action: 'project.agent.write' }]);
     expect(manifestChecks(base, 'agents: [')).toHaveLength(MANIFEST_WRITE_ACTIONS.length);
   });
+  test('a relation added in agents.<name>.access needs its target\'s manager; push_main and "*" the workspace\'s', () => {
+    const withAccess = (access: string) => base.replace('title: Ops\n', `title: Ops\n    access:\n${access}`);
+    expect(manifestChecks(base, withAccess('      agents:\n        sales: edit\n'))).toEqual([
+      { action: 'project.agent.write', resource: { type: 'agent', id: 'ops' } },
+      { action: 'project.members.manage', resource: { type: 'agent', id: 'sales' } },
+    ]);
+    expect(manifestChecks(base, withAccess('      push_main: true\n'))).toContainEqual({ action: 'project.members.manage' });
+    expect(manifestChecks(withAccess('      agents:\n        sales: edit\n'), base)).toEqual([{ action: 'project.agent.write', resource: { type: 'agent', id: 'ops' } }]);
+  });
   test('requiredManifestActions is the set of actions manifestChecks names', () => {
     expect(requiredManifestActions(base, base.replace('title: Sales', 'title: Sales desk'))).toEqual(['project.agent.write']);
   });

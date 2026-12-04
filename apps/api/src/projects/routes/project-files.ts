@@ -44,6 +44,7 @@ import { assertProjectCapability, loadProjectForUser, projectCapabilityAllowed }
 import { loadConfigWithFiles, resourceDenierForRequest, resourceOfPathIn, type ResourceDenier } from '../lib/project-resources';
 import { manifestChecks, type ConfigCheck } from '../change-request-policy';
 import { configSourceFor } from '../config-source';
+import { assertMayChangeDeclaredAccess } from '../lib/http-config-access';
 import { resolveBranchTip } from '../git/commits';
 import { CommitSchema, projectsApp } from '../lib/app';
 import { isGitRefNotFoundError } from '../git/mirror';
@@ -309,6 +310,18 @@ export function registerProjectFilesRoutes(): void {
       const mayWriteAnyFile = async () =>
         (await projectCapabilityAllowed(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_FILE_WRITE)) &&
         (await projectCapabilityAllowed(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_GITOPS_PUSH));
+      // A kortix.yaml write that changes `agents.<name>.access`: never an agent's, and a person manages each target.
+      if (manifestCandidatePaths(loaded.row.manifestPath).includes(path)) {
+        const before = await manifestAtBranchTip(loaded.row, path, body.ref);
+        const parse = (text: string | null): Record<string, unknown> => {
+          try {
+            return text ? parseManifestText(text) : {};
+          } catch {
+            return {};
+          }
+        };
+        await assertMayChangeDeclaredAccess(c, loaded, projectId, parse(before), parse(body.content));
+      }
       for (const check of await fileWriteChecks(loaded.row, path, body.ref, body.content, mayWriteAnyFile)) {
         await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, check.action, check.resource);
       }
@@ -1261,11 +1274,7 @@ async function fileWriteChecks(
 ): Promise<ConfigCheck[]> {
   const workspaceWide: ConfigCheck[] = [{ action: PROJECT_ACTIONS.PROJECT_FILE_WRITE }, { action: PROJECT_ACTIONS.PROJECT_GITOPS_PUSH }];
   if (manifestCandidatePaths(row.manifestPath).includes(path)) {
-    // The manifest as the branch holds it now: the write replaces exactly this.
-    const gitProject = await withProjectGitAuth(row);
-    const before = await resolveBranchTip(gitProject, ref)
-      .then((at) => configSourceFor(gitProject).readFile(path, { at }))
-      .catch(() => null);
+    const before = await manifestAtBranchTip(row, path, ref);
     const checks = manifestChecks(before, content);
     return checks.length > 0 ? checks : workspaceWide;
   }
@@ -1296,4 +1305,12 @@ async function assertFileRead(
     return;
   }
   await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, resource.type === 'agent' ? PROJECT_ACTIONS.PROJECT_AGENT_READ : PROJECT_ACTIONS.PROJECT_SKILL_READ, resource);
+}
+
+/** The manifest file as the branch holds it now (the write replaces exactly this), or null. */
+async function manifestAtBranchTip(row: Parameters<typeof withProjectGitAuth>[0], path: string, ref: string): Promise<string | null> {
+  const gitProject = await withProjectGitAuth(row);
+  return resolveBranchTip(gitProject, ref)
+    .then((at) => configSourceFor(gitProject).readFile(path, { at }))
+    .catch(() => null);
 }

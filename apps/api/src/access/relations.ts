@@ -95,7 +95,7 @@ export async function loadRelationRows(workspaceId: string): Promise<RelationRow
         or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, sql`now()`)),
       ),
     );
-  const out: RelationRow[] = [];
+  const out: RelationRow[] = await declaredRows(workspaceId);
   for (const r of rows) {
     if (!r.objectType || !r.objectId) continue;
     // `agent-user` rows are audience grants of agents, secrets and connections; only agents' are the `user` relation here.
@@ -123,6 +123,21 @@ export async function loadRelationRows(workspaceId: string): Promise<RelationRow
     });
   }
   return out;
+}
+
+/** The relations kortix.yaml declares (`agents.<name>.access`), as rows: source `config`, revoked by editing the file. */
+async function declaredRows(workspaceId: string): Promise<RelationRow[]> {
+  const { declaredKey, loadDeclaredAccess } = await import('../projects/surface');
+  return (await loadDeclaredAccess(workspaceId)).map((d) => ({
+    assignmentId: `config:${declaredKey(d)}`,
+    objectType: d.objectType,
+    objectId: d.objectId,
+    relation: d.relation,
+    subject: { type: 'agent' as const, id: d.agent },
+    source: 'config',
+    grantedBy: null,
+    createdAt: '',
+  }));
 }
 
 export function rowTuples(workspaceId: string, rows: readonly RelationRow[]): Tuple[] {

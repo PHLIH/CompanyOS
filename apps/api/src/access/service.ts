@@ -151,8 +151,9 @@ export async function revokeAccess(
     forbidden(`Only a person who manages ${input.resource.type} "${input.resource.id}" may change who has access to it.`);
   }
   const rows = await listAccess(input.workspaceId, { resource: input.resource, subject: input.subject });
-  const row = rows.find((r) => r.relation === input.relation);
+  const row = rows.find((r) => r.relation === input.relation && r.source !== 'config') ?? rows.find((r) => r.relation === input.relation);
   if (!row) return { revoked: false };
+  if (row.source === 'config') invalid(`This access is declared in kortix.yaml (agents.${input.subject.type === 'agent' ? input.subject.id : '<name>'}.access). Remove it there.`);
   await revokeAssignment(SYSTEM_ACTOR, input.accountId, row.assignmentId, { skipWriterAuthz: true });
   return { revoked: true };
 }
