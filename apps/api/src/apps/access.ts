@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { MODEL, check, memoryStore, type ObjectRef, type SubjectRef, type Tuple } from '@kortix/access';
+import { MODEL, checkSync, memoryStore, type ObjectRef, type SubjectRef, type Tuple } from '@kortix/access';
 import { appAccessGrants, apps, type AgentGrant } from '@kortix/db';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { resolveShareSubject, type SecretGrant, type ShareSubject } from '../connectors/share';
@@ -322,22 +322,19 @@ function appTuples(facts: AppFacts): Tuple[] {
 }
 
 /** Does the subject hold one of `permissions` on the App? */
-async function appSubjectHolds(facts: AppFacts, permissions: ReadonlyArray<'can_use' | 'can_manage'>): Promise<boolean> {
+function appSubjectHolds(facts: AppFacts, permissions: ReadonlyArray<'can_use' | 'can_manage'>): boolean {
   const store = memoryStore(appTuples(facts));
   const subject: SubjectRef = { type: 'user', id: facts.subject.userId };
-  for (const relation of permissions) {
-    if ((await check(MODEL, store, { object: APP_OBJECT, relation, subject })).allowed) return true;
-  }
-  return false;
+  return permissions.some((relation) => checkSync(MODEL, store, { object: APP_OBJECT, relation, subject }).allowed);
 }
 
 /** May this subject open the App, as its own access (`can_use`)? No manager rule here: `appAccessibleToUser` asks it after. */
-export async function appAccessDecision(input: {
+export function appAccessDecision(input: {
   mode: AppAccessMode;
   ownerId: string | null;
   grants: SecretGrant[];
   subject: ShareSubject | null;
-}): Promise<boolean> {
+}): boolean {
   if (input.mode === 'public') return true;
   if (!input.subject || input.mode === 'password') return false;
   return appSubjectHolds({ ...input, subject: input.subject, isProjectManager: false }, ['can_use']);
@@ -502,7 +499,7 @@ export async function appAccessibleToUser(
   );
   if (!projectAccess.allowed) return false;
   const subject = await resolveShareSubject(userId);
-  if (await appAccessDecision({
+  if (appAccessDecision({
     mode: app.accessMode as AppAccessMode,
     ownerId: app.createdBy,
     grants: app.accessMode === 'restricted' ? await loadAppAccessGrants(app.appId) : [],
@@ -561,7 +558,7 @@ export function appTeamScope(mode: AppAccessMode): AppTeamScope {
  * private App becomes unmanageable the moment the member who created it leaves
  * the account.
  */
-export async function appVisibleToSubject(input: AppFacts): Promise<boolean> {
+export function appVisibleToSubject(input: AppFacts): boolean {
   return appSubjectHolds(input, ['can_use', 'can_manage']);
 }
 
@@ -654,14 +651,13 @@ export async function filterAppsVisibleToUser<T extends TeamScopedApp>(
       rows.filter((row) => row.accessMode === 'restricted').map((row) => row.appId),
     ),
   ]);
-  const visible = await Promise.all(rows.map((row) => appVisibleToSubject({
+  return rows.filter((row) => appVisibleToSubject({
     mode: row.accessMode as AppAccessMode,
     ownerId: row.createdBy,
     grants: grants.get(row.appId) ?? [],
     subject,
     isProjectManager,
-  })));
-  return rows.filter((_, index) => visible[index]);
+  }));
 }
 
 /** Single-App form of {@link filterAppsVisibleToUser}. */
@@ -683,7 +679,7 @@ export async function appVisibleToUser(app: TeamScopedApp, userId: string): Prom
  * answers false for `password` — that false means "the browser still owes a
  * password", not "this caller is refused".
  */
-export async function appOpenableToSubject(input: AppFacts): Promise<boolean> {
+export function appOpenableToSubject(input: AppFacts): boolean {
   if (input.mode === 'public' || input.mode === 'password') return true;
   return appSubjectHolds(input, ['can_use', 'can_manage']);
 }
@@ -715,7 +711,7 @@ export async function appsOpenableByUser<T extends TeamScopedApp>(
   ]);
   const openable = new Set<string>();
   for (const row of rows) {
-    const allowed = await appOpenableToSubject({
+    const allowed = appOpenableToSubject({
       mode: row.accessMode as AppAccessMode,
       ownerId: row.createdBy,
       grants: grants.get(row.appId) ?? [],

@@ -79,39 +79,39 @@ describe('App decisions through the access model equal the old rules', () => {
   for (const [mode, who, hasOwner, access, visible, openable] of ROWS) {
     const { subject, isProjectManager } = WHO[who];
     const input = { mode, ownerId: hasOwner ? OWNER : null, grants: GRANTS, subject: { ...subject, groupIds: [...subject.groupIds] } };
-    test(`${mode} / ${who}${hasOwner ? '' : ' / no owner recorded'}`, async () => {
-      expect(await appAccessDecision(input)).toBe(access);
-      expect(await appVisibleToSubject({ ...input, isProjectManager })).toBe(visible);
-      expect(await appOpenableToSubject({ ...input, isProjectManager })).toBe(openable);
+    test(`${mode} / ${who}${hasOwner ? '' : ' / no owner recorded'}`, () => {
+      expect(appAccessDecision(input)).toBe(access);
+      expect(appVisibleToSubject({ ...input, isProjectManager })).toBe(visible);
+      expect(appOpenableToSubject({ ...input, isProjectManager })).toBe(openable);
     });
   }
 
-  test('a restricted App with an empty allow-list admits only its owner', async () => {
+  test('a restricted App with an empty allow-list admits only its owner', () => {
     const base = { mode: 'restricted' as const, ownerId: OWNER, grants: [] };
-    expect(await appAccessDecision({ ...base, subject: { userId: OWNER, groupIds: [] } })).toBe(true);
-    expect(await appAccessDecision({ ...base, subject: { userId: GRANTED_USER, groupIds: [GROUP] } })).toBe(false);
+    expect(appAccessDecision({ ...base, subject: { userId: OWNER, groupIds: [] } })).toBe(true);
+    expect(appAccessDecision({ ...base, subject: { userId: GRANTED_USER, groupIds: [GROUP] } })).toBe(false);
   });
 
-  test('an unknown mode is closed: only the owner and managers see or open the App', async () => {
+  test('an unknown mode is closed: only the owner and managers see or open the App', () => {
     // The one change: the old visibility rule showed an unknown mode to every member, the old open rule refused them.
     // The `apps_access_mode_check` constraint keeps unknown modes out of the table.
     const mode = 'retired-mode' as AppAccessMode;
     const decide = (who: Who) => ({ mode, ownerId: OWNER, grants: GRANTS, ...WHO[who], subject: { ...WHO[who].subject, groupIds: [...WHO[who].subject.groupIds] } });
     for (const who of ['owner', 'manager'] as const) {
-      expect(await appVisibleToSubject(decide(who)), who).toBe(true);
-      expect(await appOpenableToSubject(decide(who)), who).toBe(true);
+      expect(appVisibleToSubject(decide(who)), who).toBe(true);
+      expect(appOpenableToSubject(decide(who)), who).toBe(true);
     }
     for (const who of ['granted user', 'granted group', 'member'] as const) {
-      expect(await appVisibleToSubject(decide(who)), who).toBe(false);
-      expect(await appOpenableToSubject(decide(who)), who).toBe(false);
-      expect(await appAccessDecision(decide(who)), who).toBe(false);
+      expect(appVisibleToSubject(decide(who)), who).toBe(false);
+      expect(appOpenableToSubject(decide(who)), who).toBe(false);
+      expect(appAccessDecision(decide(who)), who).toBe(false);
     }
   });
 
-  test('with no subject only a public App is open', async () => {
+  test('with no subject only a public App is open', () => {
     for (const mode of ['private', 'project', 'restricted', 'password'] as const) {
-      expect(await appAccessDecision({ mode, ownerId: OWNER, grants: GRANTS, subject: null }), mode).toBe(false);
+      expect(appAccessDecision({ mode, ownerId: OWNER, grants: GRANTS, subject: null }), mode).toBe(false);
     }
-    expect(await appAccessDecision({ mode: 'public', ownerId: OWNER, grants: GRANTS, subject: null })).toBe(true);
+    expect(appAccessDecision({ mode: 'public', ownerId: OWNER, grants: GRANTS, subject: null })).toBe(true);
   });
 });
