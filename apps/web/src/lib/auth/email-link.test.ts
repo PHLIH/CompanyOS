@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   EMAIL_LINK_CONTINUE_PATH,
   emailLinkPageUrl,
+  emailLinkRecipient,
   emailLinkRecipientHash,
   goTrueVerifyUrl,
   resolveEmailLinkAction,
@@ -121,4 +122,13 @@ test('the recipient hash matches the API hook (apps/api/src/auth/send-email-hook
   // sha256("user@example.test")[0..16]: the API test pins the same value.
   expect(emailLinkRecipientHash(' User@Example.TEST ')).toBe(emailLinkRecipientHash('user@example.test'));
   expect(emailLinkRecipientHash('user@example.test')).toBe('5d948c5573e1d347');
+});
+
+test('the recipient comes from the hook hash, or from the address a GoTrue template carries', () => {
+  expect(emailLinkRecipient({ e: '5d948c5573e1d347', email: null })).toBe('5d948c5573e1d347');
+  expect(emailLinkRecipient({ e: null, email: 'User@Example.test' })).toBe('5d948c5573e1d347');
+  expect(emailLinkRecipient({ e: '5d948c5573e1d347', email: 'other@example.test' })).toBe('5d948c5573e1d347');
+  expect(emailLinkRecipient({ e: 'not-a-hash', email: null })).toBeNull();
+  expect(emailLinkRecipient({ e: null, email: 'no-at-sign' })).toBeNull();
+  expect(emailLinkRecipient({ e: null, email: null })).toBeNull();
 });

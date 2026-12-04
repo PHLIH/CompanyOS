@@ -112,6 +112,19 @@ export const SERVER_MANAGED_SESSION_METADATA_KEYS = [
   // forged future mark would keep the session out of the Space memory for good.
   'space_memory_synced_seq',
   'space_memory_synced_at',
+  // The session's config pin (`SESSION_CONFIG_VERSION_KEY`, session-create.ts):
+  // the config volume version its box compiles at. A client value would pick
+  // the governance the box runs under.
+  'config_version',
+  // The session's branch moved outside its own pushes through Kortix
+  // (`SESSION_FOREIGN_PUSH_KEY`, session-foreign-push.ts): its requests no
+  // longer merge by themselves. A client that could remove it would turn
+  // auto-merge back on.
+  'auto_merge_foreign_push',
+  // The commit the session's own latest push through Kortix left on its branch
+  // (`SESSION_PUSHED_TIP_KEY`, session-foreign-push.ts): auto-merge merges only
+  // that head. A client value would vouch for a commit someone else wrote.
+  'auto_merge_pushed_tip',
 ] as const;
 
 /**

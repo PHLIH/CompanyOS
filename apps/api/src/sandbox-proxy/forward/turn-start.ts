@@ -41,7 +41,7 @@ import {
 } from '../prompt-dedupe';
 import { recordSessionActivity } from '../../projects/session-activity';
 import { MEMORY_TURN_SYSTEM_MAX_CHARS } from '@kortix/api-contract';
-import { channelsFlagOn, isMemoryTurnRoute, memoryChannelsOn, myKortixTurnMemory, turnSystemText, withMemoryTurn, withNoReply, withPromptAuthor, withSpaceAgents, withThreadFiles, withoutClientSystem } from '../../memory/turn-body';
+import { botMemoryOn, channelsFlagOn, isMemoryTurnRoute, memoryChannelsOn, myKortixTurnMemory, turnSystemText, withMemoryTurn, withNoReply, withPromptAuthor, withSpaceAgents, withThreadFiles, withoutClientSystem } from '../../memory/turn-body';
 import { isMyKortixAgentName } from '@kortix/shared';
 import { logger } from '../../lib/logger';
 import { isPlatinumConfigured } from '../../shared/platinum';
@@ -59,10 +59,10 @@ import type { ForwardRequest, ForwardState } from './context';
 // would cache the real ones for the whole process the first time any test
 // touched it.
 const REAL_PRE_PROMPT_DEPS: PrePromptEnvSyncDeps = {
-  syncEnv: syncSandboxEnvForPrompt,
-  remintGrant: remintGrantForAgentSwitch,
-  bindTurnIdentity: bindSessionTurnIdentity,
-  generateTitle: generateSessionTitleFromFirstPrompt,
+  syncEnv: (...args) => syncSandboxEnvForPrompt(...args),
+  remintGrant: (...args) => remintGrantForAgentSwitch(...args),
+  bindTurnIdentity: (...args) => bindSessionTurnIdentity(...args),
+  generateTitle: (...args) => generateSessionTitleFromFirstPrompt(...args),
   claudeSubscriptionMissing: async (input) =>
     missingClaudeSubscription({
       accountId: input.accountId,
@@ -425,8 +425,8 @@ async function addMemoryTurnLayers(req: ForwardRequest, state: ForwardState): Pr
       return;
     }
     const board = myKortix ? await chatThreadBoardTurn(req.record.projectId, sessionId, req.userId) : null;
-    // Flag off: the memory and drives services are never loaded on this path.
-    if (!(await memoryChannelsOn(req.record.projectId))) return put([board]);
+    // Flags off (`chat`, and `kortix_bot` for a Bot session): the memory and drives services are never loaded on this path.
+    if (!(await memoryChannelsOn(req.record.projectId)) && !(await botMemoryOn(req.record.projectId))) return put([board]);
     const { memoryTurnContext } = await import('../../memory/turn-context');
     // The prompter decides whether the thread's personal layer is listed (its owner only).
     const turn = await memoryTurnContext(req.record.projectId, sessionId, req.userId);

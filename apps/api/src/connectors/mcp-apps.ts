@@ -20,9 +20,11 @@
  * through Kortix's Google client.
  *
  * Endpoints and sign-in kinds were verified with a live probe on 2026-10-18
- * (unauthenticated `initialize` → 401 + RFC 9728/8414 metadata). Icons are
- * generated from simple-icons (CC0) into `apps/web/public/connector-icons/`;
- * the marks belong to their owners.
+ * (unauthenticated `initialize` → 401 + RFC 9728/8414 metadata). Icons in
+ * `apps/web/public/connector-icons/` are each app's own logo in its own
+ * colours, the same files the landing page draws; an app with no such file
+ * yet keeps a simple-icons (CC0) glyph on its brand colour. The marks belong
+ * to their owners.
  */
 import type { OAuth2ApplicationInput } from '@kortix/api-contract';
 import { CHANNEL_PLATFORM_IDS, CHANNELS } from '@kortix/shared/channel-descriptors';
@@ -151,6 +153,10 @@ export const MCP_APPS: readonly McpApp[] = [
   {
     slug: 'kortix_vault', name: 'Kortix Vault', description: 'A password manager and authenticator for agents, like 1Password: logins, passwords, two-factor (2FA, MFA, TOTP) keys, recovery codes and secure notes, one private vault per agent.', domain: 'vault.kortix', categories: ['security'], url: kortixAgentMcpUrl('vault'), icon: 'vault', auth: NONE,
     access: 'Store logins, passwords, two-factor (TOTP) keys, recovery codes and secure notes for the sites an agent signs in to, one private vault per agent, encrypted in Kortix. The agent reads a password or a code only when it signs in.',
+  },
+  {
+    slug: 'kortix_payments', name: 'Kortix Agentic Payments', description: 'Payment cards for agents: a person gives an agent a card with a note on what it may buy, like sending it to a coworker, and the agent pays checkouts with it. Work in progress.', domain: 'payments.kortix', categories: ['finance'], url: kortixAgentMcpUrl('payments'), icon: 'payments', auth: NONE,
+    access: 'Read the cards in the wallets people share with the agent (number, expiry, CVC, billing address) and their notes, to pay at checkouts. Each wallet is an account, encrypted in Kortix and shared like any account; the agent reads a card number only when it pays.',
   },
   { slug: 'cloudflare', name: 'Cloudflare', description: 'Accounts, Workers and DNS.', domain: 'cloudflare.com', categories: ['developer-tools', 'hosting'], url: 'https://mcp.cloudflare.com/mcp', icon: true, auth: DCR },
   // Kortix's own Google MCP servers (./google): Composio-compatible tools over

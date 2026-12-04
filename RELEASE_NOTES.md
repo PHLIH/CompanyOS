@@ -1,35 +1,44 @@
-Kortix moves to Frankfurt, workspace events, and agent and group budgets
+Bots, event triggers, one library and the EU data boundary
 
 ### New
 
-- **Kortix runs in Frankfurt.** The database, API, gateway, file storage and email moved from London and Ohio to Frankfurt (eu-central-1). The subprocessor list shows the new locations.
-- **Workspace events.** The workspace runs on one event log. Event triggers start work from it, and a live Events tab shows it.
-- **Agent and group budgets** sit next to the workspace budget.
-- **Pause a model provider account**, or stop using it when it reaches a usage limit.
-- **EU data boundary.** An account can turn on the EU data boundary. Features that send data outside the EU are refused, and model setup warns about a model that runs outside the EU. `kortix accounts data-boundary` takes `--workspace` like other commands.
-- **Primary agents.** `primary: true` is the only difference between agents. A trigger session can start the agents named in its subagents list.
-- **One Apps and extensions page** for every download, and one Apps library row in the sidebar for Apps and artifacts.
-- **The command palette** is organized around commands, with nested sub-palettes.
+- Kortix Bot teammates: one shared chat per bot, background tasks, and previews inside the panel (early access).
+- Every trigger is an event. A trigger has one When field, lists Kortix's own events, and agents learn the event catalog. Events has its own page, and a new webhook shows its address.
+- A person's Slack channel message can start an event trigger.
+- One library for Apps and artifacts, with folders for every kind.
+- Phone: set how the agent sounds on a number's calls (language, voice, name, greeting, style, model). A call can hand the agent a WebSocket URL with its live audio. Calls, voicemails and refused texts are their own events in the log.
+- Phone numbers: add a number without searching, confirm opt-in on a first text, release a number right after buying it, and see what a number costs.
+- Kortix Vault: each Vault is an account, shared like any other. People set up an agent's two-factor on the Vault page. `kortix --secrets-to` keeps Vault passwords and 2FA codes out of transcripts.
+- EU data boundary: opt in when you create an account. The switch stays off until its blockers are cleared, and Files outside the EU ask you to contact us to move them.
+- Sign up on `/signup` with Google or email on one page.
+- Sign the DPA opens the DPA Kortix already signed. The DPA is a row in Security settings.
+- Agent payment cards with a note (early access, behind a flag).
+- An agent's change request can merge by itself (behind a flag).
+- A flagged workspace serves its config from its volume (early access).
 
 ### Improved
 
-- **An agent run folds under one "Worked for" line,** on web and on mobile.
-- **The ChatGPT sign-in step** says to turn on device code sign-in for Codex first.
-- **A reminder set while triggers are paused** shows how to run it.
-- **Roles and agents can hold `project.config.automerge`.**
-- **Model routing:** picks of Kimi K3.1 Pro move to Amazon Ergo, and picks of the abliterated Kimi move to the abliterated DeepSeek, once Platinum drops them.
+- Drive lists every drive at the top level, apart from folders, with its own icon and card. An agent's, a space's and a bot's folder each list as a drive.
+- Feature flags show as one sorted list with quieter rows.
+- Onboarding: Connect signs an app in from a popup, and setup ends by inviting your team.
+- The sign-in form is centered, without the app carousel.
+- Agent rail names always open to the right. The composer under the rail has no agent picker.
+- The docked question tray has a border, so it stands apart from the reply.
+- Merged change requests show a green Merged pill. Agents see whether a change request merged or waits for a person.
+- Production API logs and errors are stored in the EU.
+- Workspace analytics count triggers, connectors, apps, artifacts, subscriptions and plan raises.
 
 ### Fixed
 
-- **Sign-in links:** a mail scanner that opens a sign-in link can no longer use up the link or its code.
-- **Email links** open on the Kortix web app, not on the Supabase host.
-- **Security:** the MCP command bridge refuses a blocked command however its flags are ordered.
-- **A large `kortix.yaml` no longer stalls the API.**
-- **A secret value that no environment variable can carry** never takes a sandbox down.
-- **Password managers** fill, generate and save workspace secrets.
-- **A follow-up the agent already read** no longer shows Waiting in the chat.
-- **Artifacts** keep their loaded pages across navigation.
-- **A failed credential rotation** releases its repair credentials.
-- **Eval task lists** fetch their metadata in one batch.
-- **Self-host:** config archives use the project snapshot store, not Supabase Storage.
-- **The white-label page** states only terms the agreement backs.
+- People's own Drive folders are private from admins unless an owner opts in.
+- Agent and skill reads and writes apply the member's resource scope.
+- Apps survive bursts of warm connections, retry a page file the sandbox refuses for a moment, and a page load no longer breaks while the App starts.
+- An agent-voice call hears the caller again, and a warm voice relay never loses its ready signal.
+- US texts on hold say why, and a number joins the texting campaign once it is approved.
+- Event triggers made through the API keep their silence alert.
+- Sessions deleted for the EU boundary restore after the switch is on. Sessions on a workspace volume outside the EU block the switch.
+- Volume config releases read only what they ship.
+- Sign-in links in auth emails continue in the browser that asked for them.
+- Searching a Space's threads lists the matching threads again.
+- A manager outside a hidden channel can no longer change the channel's agents.
+- The HTML sanitizer is updated for two DOMPurify advisories.

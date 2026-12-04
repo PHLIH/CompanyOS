@@ -1,5 +1,6 @@
 import {
   AppWindowIcon,
+  BroadcastIcon,
   ChartBarIcon,
   DatabaseIcon,
   ListChecksIcon,
@@ -42,7 +43,7 @@ import { type ProjectSettingsSectionKey } from './project-settings-sections';
  *     **Evals** (flag `evals`) — Overview, Datasets, Tasks, Jobs.
  *  3. **People** — Members (one roster, one role per person), Groups, Roles,
  *     Identity, Audit log.
- *  4. **Billing** — Plan, Usage, Legal (the DPA).
+ *  4. **Billing** — Plan, Usage.
  *  5. **Support** — Help.
  *
  * A key IS its URL segment (`/admin/<key>`), so renaming one breaks live links:
@@ -56,6 +57,7 @@ export type ProjectAdminResourceKey = Extract<
   | 'connectors'
   | 'skills'
   | 'triggers'
+  | 'events'
   | 'evals'
   | 'eval-datasets'
   | 'eval-tasks'
@@ -72,7 +74,7 @@ export type ProjectAdminSettingsKey = Exclude<ProjectSettingsSectionKey, 'review
 /** The sections whose pane is a host pane of the workspace's account (`apps/web`). */
 export type WorkspaceAccountSectionKey = Extract<
   WorkspaceSettingsSection,
-  'security' | 'branding' | 'api-keys' | 'members' | 'groups' | 'roles' | 'identity' | 'audit' | 'help' | 'plan' | 'usage' | 'legal'
+  'security' | 'branding' | 'api-keys' | 'members' | 'groups' | 'roles' | 'identity' | 'audit' | 'help' | 'plan' | 'usage'
 >;
 
 export type WorkspaceSettingsGroupId = WorkspaceSettingsGroup;
@@ -100,7 +102,6 @@ export const ACCOUNT_TAB_FOR_SECTION: Partial<Record<ProjectAdminSectionKey, Acc
   help: 'help',
   plan: 'billing',
   usage: 'transactions',
-  legal: 'legal',
 };
 
 /**
@@ -121,7 +122,6 @@ export const SECTION_FOR_ACCOUNT_TAB: Record<AccountSection, ProjectAdminSection
   help: 'help',
   billing: 'plan',
   transactions: 'usage',
-  legal: 'legal',
 };
 
 const ACCOUNT_SECTION_KEYS: readonly WorkspaceAccountSectionKey[] = [
@@ -136,7 +136,6 @@ const ACCOUNT_SECTION_KEYS: readonly WorkspaceAccountSectionKey[] = [
   'help',
   'plan',
   'usage',
-  'legal',
 ];
 
 export function isWorkspaceAccountSection(key: ProjectAdminSectionKey): key is WorkspaceAccountSectionKey {
@@ -189,6 +188,8 @@ export const PROJECT_ADMIN_RESOURCES: readonly ProjectAdminResource[] = [
   // Triggers: kortix.yaml triggers and runtime triggers (loops) on one page.
   // The key stays `triggers`: it is the URL segment, and live links name it.
   { key: 'triggers', icon: TimerIcon, capability: 'triggers', host: false },
+  // Events: the workspace event log, what happened and what reacted. It reads with the Triggers rule.
+  { key: 'events', icon: BroadcastIcon, capability: 'triggers', host: false },
   // Evals (flag `evals`): every member reads scores; starting a job needs project.session.start (the API's rule).
   { key: 'evals', icon: ChartBarIcon, capability: null, host: false, flag: 'evals', memberOpen: true },
   { key: 'eval-datasets', icon: DatabaseIcon, capability: null, host: false, flag: 'evals', memberOpen: true },

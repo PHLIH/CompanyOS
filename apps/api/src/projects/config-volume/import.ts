@@ -16,7 +16,11 @@
  *   (`config_import_removes_unsupported`, 409): removals arrive with Platinum
  *   task P2.3, and until then the workspace cannot be imported again;
  * - when the tree is over the caller's `limits` (`config_import_use_script`,
- *   413): the route's bound; the batch script has none.
+ *   413): the route's bound; the batch script has none;
+ * - when git has no manifest at the tip (`config_import_no_manifest`, 409,
+ *   also in a dry run): a volume version without `kortix.yaml` fails every
+ *   compile and access reader closed (`ConfigVolumeNoManifestError`), so such
+ *   a volume could never serve a session.
  *
  * Idempotent by comparing trees, never by a version's message: Platinum does
  * not store the message yet, and it answers a save of bytes equal to the head
@@ -37,12 +41,17 @@
  * After a save, the import lists the new version once (under the
  * `index_pending` wait of every read), reads every file back and compares
  * each with git's: path, size, bytes, and the mode where the listing names
- * one. It records one audit event per version it writes. It writes nothing
- * else in Postgres beyond what `ensureConfigVolume` and
- * `saveConfigVersionBytes` write, and it never changes the `config_volume` flag.
+ * one. It records one audit event per version it writes, and the paths the
+ * version changed in the path index (`config_version_paths`, author `Import`,
+ * its message): Platinum stores no author and no message yet, and the file
+ * history reads the index. An `already_imported` head with no row in the
+ * index (a workspace imported before the import recorded paths) gets one row
+ * per config file, at the head's time. It writes nothing else in Postgres
+ * beyond what `ensureConfigVolume` and `saveConfigVersionBytes` write, and it
+ * never changes the `config_volume` flag.
  */
 import { createHash } from 'node:crypto';
-import { DriveStorageError, listVolumeFilesPage, type VolumeEntry } from '../../drives/volumes';
+import { DriveStorageError, getVolumeCommit, listVolumeFilesPage, type VolumeEntry } from '../../drives/volumes';
 import { explicitOverride, resolveFeatureFlag } from '../../feature-flags/registry';
 import { logger } from '../../lib/logger';
 import { mapWithConcurrency } from '../../shared/map-with-concurrency';
@@ -59,6 +68,7 @@ import {
 import { isGitOperationError } from '../git/mirror';
 import { loadProjectRow } from '../lib/project-access';
 import { ensureConfigVolume, readConfigFileBytes, reconcileConfigHead, saveConfigVersionBytes, whileIndexPending, type ConfigVolume } from './index';
+import { recordVersionPaths, versionRecords } from './paths';
 
 export { CONFIG_SAVE_MAY_HAVE_LANDED, ConfigFileTooLargeError } from './index';
 export { DriveStorageError };
@@ -247,7 +257,9 @@ export async function importGitTipIntoVolume(cv: ConfigVolume, reader: GitConfig
     changed_bytes: changed.reduce((n, f) => n + f.bytes.byteLength, 0),
     tree_sha256: tree,
   };
+  const message = `Import from git ${tip.sha}`;
   if (!changed.length) {
+    if (head && cv.projectId) await recordUnindexedHead(cv, head, [...git.keys()], message);
     logger.info(`[config-import] ${cv.volume.name}: already imported at ${head} (git ${tip.sha}, ${gitFiles.length} files)`);
     return { ...result, status: 'already_imported', version_id: head, modes_unconfirmed: unconfirmedModes(git, held), timings_ms: timings };
   }
@@ -257,7 +269,7 @@ export async function importGitTipIntoVolume(cv: ConfigVolume, reader: GitConfig
     files: changed,
     ...(head ? { base: head } : {}),
     author: CONFIG_IMPORT_AUTHOR,
-    message: `Import from git ${tip.sha}`,
+    message,
   });
   timings.save = since(start);
   if (saved.status === 'head_moved') {
@@ -272,8 +284,26 @@ export async function importGitTipIntoVolume(cv: ConfigVolume, reader: GitConfig
   const got = new Map(after.map((e) => [e.path, e]));
   const differ = [...new Set([...git.keys(), ...got.keys()])].filter((p) => !git.has(p) || !sameFile(git.get(p)!, got.get(p))).sort();
   if (differ.length) throw new ConfigImportVerifyError(version, differ);
+  // A failure here fails the import with the version saved: the next run answers `already_imported` and records the head.
+  if (cv.projectId) await recordVersionPaths(cv.projectId, version, changed.map((f) => f.path), CONFIG_IMPORT_AUTHOR, message, new Date(saved.version.created_at));
   logger.info(`[config-import] ${cv.volume.name}: imported git ${tip.sha} as ${version} (${changed.length} of ${gitFiles.length} files)`);
   return { ...result, status: 'imported', version_id: version, modes_unconfirmed: unconfirmedModes(git, got), timings_ms: timings };
+}
+
+/**
+ * Record the head in the path index when the index has no row for it: every
+ * config file, by `Import` with `message`, at the head's time from Platinum
+ * (the API's clock when Platinum cannot say). Idempotent: the insert keeps
+ * rows already there.
+ */
+async function recordUnindexedHead(cv: ConfigVolume, head: string, paths: string[], message: string): Promise<void> {
+  const projectId = cv.projectId!;
+  if ((await versionRecords(projectId, [head])).has(head)) return;
+  const createdAt = await getVolumeCommit(cv.volume, head).then(
+    (commit) => new Date(commit.created_at),
+    () => new Date(),
+  );
+  await recordVersionPaths(projectId, head, paths, CONFIG_IMPORT_AUTHOR, message, createdAt);
 }
 
 /** Who asked for an import: an operator through the route, or the batch script. */
@@ -306,6 +336,14 @@ export async function importWorkspaceConfigFromGit(
   const start = performance.now();
   const reader = opts.reader ?? gitConfigImportReader(row, { templateDockerfiles: await templateDockerfilePaths(projectId) });
   const tip = await reader.tip();
+  if (tip.manifestPath === null) {
+    throw new ConfigImportRefusedError(
+      'config_import_no_manifest',
+      409,
+      `The repository has no manifest at ${tip.sha}. A config volume version without kortix.yaml fails every reader closed; add the manifest in git, then import again.`,
+      { git_sha: tip.sha },
+    );
+  }
   const limits = opts.limits;
   if (limits && (tip.files.length > limits.files || tip.bytes > limits.bytes)) {
     throw new ConfigImportRefusedError(

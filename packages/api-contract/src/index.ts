@@ -22,6 +22,7 @@ import { SESSION_PROMPT_REASONS } from './wire-values';
 
 export * from './memory';
 export * from './goals';
+export * from './bots';
 export * from './evals';
 export * from './calendar';
 export * from './config-change';
@@ -81,11 +82,14 @@ export const FeatureFlagMapSchema = z.object({
   review_swipe: z.boolean(),
   platinum_cache: z.boolean(),
   sidebar_rail: z.boolean(),
+  kortix_bot: z.boolean(),
   agent_rail: z.boolean(),
   config_volume: z.boolean(),
   change_request_automerge: z.boolean(),
   /** Kortix Vault: a per-agent password manager (logins, passwords, 2FA keys, recovery codes, notes). Off by default. */
   agent_vault: z.boolean(),
+  /** Kortix Agentic Payments: payment cards for agents with limits and a ledger. Work in progress, off by default. */
+  agent_payments: z.boolean(),
 });
 export type FeatureFlagMap = z.infer<typeof FeatureFlagMapSchema>;
 
@@ -1447,9 +1451,9 @@ export const SpaceSchema = z
     /** The caller may rename, describe, archive and unarchive it: the channel's creator or a project manager. False for a DM. */
     can_edit: z.boolean(),
     /**
-     * The channel's agents, in order: the first is the channel's default for a
-     * new thread. Empty: no agent list, a new thread starts on the project's
-     * default. Always empty for a DM.
+     * @deprecated A channel has no agents (2026-11-28): any agent can be called
+     * from it. Always `[]`; kept for released clients. Removed with the
+     * `project_spaces.agents` column.
      */
     agents: z.array(z.string()),
     /**
@@ -1519,7 +1523,7 @@ export type SpaceMembersAddInput = z.infer<typeof SpaceMembersAddInputSchema>;
  * One line of a channel's activity, drawn in its timeline between messages.
  * - `member_joined`: a person joined (they added themself).
  * - `member_added`: `actor` added a person.
- * - `agent_added` / `agent_removed`: `actor` changed the channel's agents.
+ * - `agent_added` / `agent_removed`: legacy, `actor` changed the channel's agents before channels dropped agents (2026-11-28). No new ones.
  */
 export const SpaceActivitySchema = z
   .object({
@@ -1542,7 +1546,7 @@ export type SpaceActivityList = z.infer<typeof SpaceActivityListSchema>;
 /** At most this many lines in one activity read. */
 export const SPACE_ACTIVITY_LIMIT = 200;
 
-/** At most this many agents in one channel's agent list. */
+/** @deprecated At most this many names in the ignored `agents` of a space update (see {@link SpaceUpdateInputSchema}). */
 export const SPACE_AGENTS_MAX = 50;
 
 /**
@@ -1637,8 +1641,8 @@ export const SpaceUpdateInputSchema = z
     /** `true` archives the channel; `false` unarchives it. */
     archived: z.boolean().optional(),
     /**
-     * Replaces the channel's agent list, in order: the first is the default.
-     * Every name must be an agent of the project, each once. `[]` clears it.
+     * @deprecated A channel has no agents (2026-11-28). Accepted for released
+     * clients and ignored: nothing is stored or returned.
      */
     agents: z.array(z.string().trim().min(1).max(200)).max(SPACE_AGENTS_MAX).optional(),
     /**
@@ -2380,6 +2384,8 @@ export const TriggerListSchema = z.object({
   triggers_paused: z.boolean(),
   /** The account's Pause all triggers: true stops every project's triggers. Older servers omit it. */
   account_automations_paused: z.boolean().optional(),
+  /** A new webhook trigger's address is `<webhook_base_url>/<slug>`, built from the server's public URL. */
+  webhook_base_url: z.string().optional(),
   errors: z.array(z.object({ slug: z.string(), path: z.string(), error: z.string() })),
 });
 export type TriggerList = z.infer<typeof TriggerListSchema>;
@@ -2824,6 +2830,51 @@ export const ChangeRequestSchema = z.object({
   metadata: JsonObjectSchema,
   created_at: z.string(),
   updated_at: z.string(),
+  /** `auto`: the request merged by itself (auto-merge), and `merged_by` is
+   *  the agent's id. Absent otherwise: a person merged it, another request's
+   *  merge carried it, or it is not merged. `manual` is reserved. */
+  merge_mode: z.enum(['manual', 'auto']).optional(),
+  /** What auto-merge decided, when it ran: the project flag
+   *  `change_request_automerge` is on and an agent session opened the
+   *  request from its own branch. `held` keeps it open; `code` and `reason`
+   *  say why, and `retryable` whether the next push checks it again.
+   *  `checking` while a run holds it. Absent when auto-merge never ran for
+   *  the request, and the internal `metadata` keys of auto-merge are never
+   *  served. */
+  auto_merge: z
+    .object({
+      /** `merged`: it merged by itself. `held`: it stays open; `code` and
+       *  `reason` say why. `checking`: an automatic run holds it right now;
+       *  `code` and `reason` are null and `retryable` is absent. */
+      status: z.enum(['merged', 'held', 'checking']),
+      /** `CR_AUTOMERGE_NOT_PERMITTED`, `CR_AUTOMERGE_AGENT_UNGOVERNED`,
+       *  `CR_AUTOMERGE_FOREIGN_PUSH` (the branch moved outside the session's
+       *  own pushes through Kortix: a person decides), `CR_AUTOMERGE_DAILY_LIMIT`,
+       *  `CR_AUTOMERGE_FAILED`, or the merge route's own refusal code
+       *  (`CR_SECRET_DETECTED`, `MANIFEST_INVALID`, `MERGE_CONFLICT`, a
+       *  permission denial's code, …). Null when merged. */
+      code: z.string().nullable(),
+      /** The cause, one sentence; each client frames it. Null when merged or checking. */
+      reason: z.string().nullable(),
+      /** The agent that opened the request. */
+      agent: z.string().nullable(),
+      /** The head commit a held check read. Null when merged (the request's
+       *  own `head_commit_sha` is the commit that landed), and when the hold
+       *  came before any head was checked: the permission check, a push by
+       *  someone else, the daily limit, a branch tip past the commit the
+       *  check was for. */
+      head_commit_sha: z.string().nullable(),
+      /** `held`: when that check ended. `merged`: stamped right before the
+       *  merge ran. `checking`: no check has ended yet, so it is the time of
+       *  this read, and it changes on every read. */
+      checked_at: z.string(),
+      /** True on a transient hold (`CR_HEAD_NOT_PUSHED`, `CR_HEAD_MOVED`,
+       *  `CR_GOVERNANCE_UNVERIFIED`, `MANIFEST_UNREADABLE`, `CR_MERGE_FAILED`,
+       *  `CR_AUTOMERGE_FAILED`): the next push to the branch checks it again.
+       *  False when it needs a person. Absent on older records. */
+      retryable: z.boolean().optional(),
+    })
+    .optional(),
 });
 export type ChangeRequest = z.infer<typeof ChangeRequestSchema>;
 

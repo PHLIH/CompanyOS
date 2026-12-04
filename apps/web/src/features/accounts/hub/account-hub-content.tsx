@@ -87,7 +87,7 @@ import { errorToast, infoToast, successToast, warningToast } from '@kortix/ui/to
 import { UserAvatar } from '@kortix/ui/user-avatar';
 import { BillingTab } from '@/features/accounts/settings/billing-tab';
 import { BrandingTab } from '@/features/accounts/settings/branding-tab';
-import { LegalTab } from '@/features/accounts/settings/legal-tab';
+import { DpaCard } from '@/features/accounts/settings/dpa-card';
 import { TransactionsTab } from '@/features/accounts/settings/transactions-tab';
 import { ALL_PROJECTS } from '@/features/billing/cost-explorer/cost-explorer';
 import { GlobalUpgradeModal } from '@/features/billing/global-upgrade-modal';
@@ -683,12 +683,6 @@ export function AccountHubContent({
             )
           ) : null}
 
-          {/* Legal: the optional data processing addendum, signed on
-              Documenso. Owner or admin on the Kortix cloud (rail rule). */}
-          {activeSection === 'legal' && sectionVisible.legal ? (
-            <LegalTab />
-          ) : null}
-
           {/* Security: how hard it is to hold a session here, who may open
               whose work, and the rules every API key follows. The name, icon,
               Pause all triggers and the Danger zone are General's. */}
@@ -711,6 +705,9 @@ export function AccountHubContent({
                   it in the EU. The API decides every state and refusal
                   (accounts/data-boundary.ts); see `data-boundary-card.tsx`. */}
               <DataBoundaryCard accountId={account.account_id} />
+              {/* The optional DPA, signed on Documenso. Kortix cloud only;
+                  the row hides itself on a self-hosted deployment. */}
+              <DpaCard />
             </div>
           ) : null}
           {/* section-panes:end — source tests slice the panes up to here. */}

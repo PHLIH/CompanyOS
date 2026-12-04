@@ -12,7 +12,6 @@ import {
   NetworkIcon,
   PaintBrushIcon,
   QuestionIcon,
-  ScalesIcon,
   ScrollIcon,
   ShieldIcon,
   UsersIcon,
@@ -73,7 +72,6 @@ const ACCOUNT_SECTION_ICONS: Record<WorkspaceAccountSectionKey, Icon> = {
   identity: FingerprintIcon,
   audit: ScrollIcon,
   help: QuestionIcon,
-  legal: ScalesIcon,
   plan: CreditCardIcon,
   usage: CoinsIcon,
 };

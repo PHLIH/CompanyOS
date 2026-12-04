@@ -37,6 +37,11 @@ export interface DataBoundaryPart {
 export interface DataBoundaryBlocker {
   id: 'files_region' | 'channel' | 'connector' | 'sandbox';
   message: string;
+  /**
+   * How many items the blocker covers, when it covers several: the sessions
+   * of a `sandbox` blocker. {@link deleteDataBoundarySessions} clears it.
+   */
+  count?: number;
 }
 
 export interface DataBoundaryStatus {
@@ -82,6 +87,32 @@ export async function getAccountDataBoundary(accountId: string, options: { showE
 export async function setAccountDataBoundary(accountId: string, boundary: DataBoundary | null) {
   return unwrap(
     await backendApi.patch<DataBoundaryStatus>(`/accounts/${accountId}/data-boundary`, { boundary }, { showErrors: false }),
+  );
+}
+
+/** The answer of {@link deleteDataBoundarySessions}. */
+export interface DataBoundaryDeleteResult {
+  /** Sessions deleted. Each stays restorable until its `restore_until` (30 days). */
+  deleted: number;
+  /** Sessions the caller may not delete: neither their owner nor a workspace manager. */
+  not_allowed: number;
+  /** Sessions whose delete failed; a retry may delete them. */
+  failed: number;
+  /** The boundary status after the delete. */
+  status: DataBoundaryStatus;
+}
+
+/**
+ * Delete every session whose sandbox keeps the account's data outside the EU:
+ * the `sandbox` blocker. Each goes through the normal session
+ * delete: its sandbox is removed, running work stops, and the session stays
+ * restorable for 30 days. A restore boots a fresh sandbox. Needs account.write
+ * and a person's credential, like the switch; a session is deleted only when the
+ * caller may delete it.
+ */
+export async function deleteDataBoundarySessions(accountId: string) {
+  return unwrap(
+    await backendApi.post<DataBoundaryDeleteResult>(`/accounts/${accountId}/data-boundary/delete-sessions`, {}, { showErrors: false }),
   );
 }
 
