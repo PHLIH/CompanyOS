@@ -29,19 +29,27 @@ mock.module('../../shared/db', () => ({
     }),
   },
 }));
+const realSecretGrant = await import('./secret-grant');
 mock.module('./secret-grant', () => ({
+  ...realSecretGrant,
   resolveSessionSecretGrant: async () => {
     reads.grant += 1;
     return 'all' as const;
   },
 }));
+// Spread the real module: `mock.module` replaces it wholesale, and the graph
+// also imports `requestAgentPrincipalReach` from it.
+const realPersonalResources = await import('./personal-resources');
 mock.module('./personal-resources', () => ({
+  ...realPersonalResources,
   resolveSessionPersonalOwner: async () => {
     reads.owner += 1;
     return 'user-1';
   },
 }));
+const realSecretAudience = await import('./secret-audience');
 mock.module('./secret-audience', () => ({
+  ...realSecretAudience,
   secretAudienceSubject: async () => ({ kind: 'session' }),
 }));
 mock.module('../secrets', () => ({

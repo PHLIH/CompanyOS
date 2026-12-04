@@ -181,8 +181,8 @@ export const MODEL: Model = {
     // A workspace-wide artifact (visibility `project` or `public`) carries a `viewer@workspace#member` tuple.
     viewer: union(direct(...EVERYONE), computed('owner')),
     can_view: computed('viewer'),
-    // OpenFGA: `(owner or artifact_manager from workspace) and can_view`; the caller checks can_view too.
-    can_manage: union(computed('owner'), fromParent('workspace', 'artifact_manager')),
+    // A manager changes the sharing of an artifact only while they can view it.
+    can_manage: intersection(union(computed('owner'), fromParent('workspace', 'artifact_manager')), computed('can_view')),
   },
   bot: {
     workspace: direct('workspace'),

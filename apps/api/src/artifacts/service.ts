@@ -581,7 +581,7 @@ export function canView(row: ArtifactRow, viewer: Pick<Viewer, 'userId' | 'priva
 
 /** May change how the artifact is shared, rename it or remove it from Artifacts: who views it and is its owner or holds project.artifact.manage. */
 export async function canManage(row: ArtifactRow, viewer: Viewer): Promise<boolean> {
-  return (await artifactAllows(row, viewer, 'can_view')) && artifactAllows(row, viewer, 'can_manage');
+  return artifactAllows(row, viewer, 'can_manage');
 }
 
 export async function updateArtifactMeta(

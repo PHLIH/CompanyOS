@@ -26,6 +26,9 @@ const TUPLES = [
   'artifact:deck#workspace@workspace:w',
   'artifact:deck#owner@user:mia',
   'workspace:w#artifact_manager@user:gus',
+  'artifact:report#workspace@workspace:w',
+  'artifact:report#owner@user:mia',
+  'artifact:report#viewer@workspace:w#member',
 ].map(parseTuple);
 
 const store = memoryStore(TUPLES);
@@ -55,8 +58,9 @@ describe('the model', () => {
     ['admins push the default branch', user('ada'), 'can_push_default_branch', 'workspace:w', true],
     ['the owner views a private artifact', user('mia'), 'can_view', 'artifact:deck', true],
     ['a member does not view a private artifact not shared with them', user('gus'), 'can_view', 'artifact:deck', false],
-    ['an artifact manager manages every artifact of the workspace', user('gus'), 'can_manage', 'artifact:deck', true],
-    ['an account admin is an artifact manager', user('ada'), 'can_manage', 'artifact:deck', true],
+    ['an artifact manager manages an artifact they view', user('gus'), 'can_manage', 'artifact:report', true],
+    ['an artifact manager does not manage a private artifact they cannot view', user('gus'), 'can_manage', 'artifact:deck', false],
+    ['an account admin is an artifact manager', user('ada'), 'can_manage', 'artifact:report', true],
     ['an unknown permission denies', user('ada'), 'can_fly', 'agent:w/sales', false],
     ['an unknown type denies', user('ada'), 'can_edit', 'spaceship:x', false],
   ];
