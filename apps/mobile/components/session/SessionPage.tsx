@@ -31,6 +31,7 @@ import {
   useKeyboardHandler,
   useReanimatedKeyboardAnimation,
 } from 'react-native-keyboard-controller';
+import { sessionWebUrl } from '@/lib/kortix-web';
 import { nextKeyboardInset } from '@/lib/session/keyboard-inset';
 import Reanimated, {
   Easing as ReanimatedEasing,
@@ -240,6 +241,11 @@ interface SessionPageProps {
    */
   onRenamePress?: () => void;
   /**
+   * Opens the same sheet, straight to its Share view: the People sheet's Add
+   * people. Omit when the viewer may not change the session's access.
+   */
+  onAddPeople?: () => void;
+  /**
    * The title to show in the header (COR-140): `sessionDisplayTitle` of the
    * project session, when the caller has resolved one. Falls back to the
    * runtime session's own `title` — the only signal available for a
@@ -343,7 +349,7 @@ function readSavedScrollOffset(sessionId: string): number {
   return typeof saved?.scrollOffset === 'number' ? saved.scrollOffset : 0;
 }
 
-function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpenDrawer, onOpenRightDrawer, onRenamePress, sessionTitle, subAgentRelation: subAgentRelationValue, subAgents, onOpenProjectSession, onCreateAgent, boundAgentName, projectSession }: SessionPageProps) {
+function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpenDrawer, onOpenRightDrawer, onRenamePress, onAddPeople, sessionTitle, subAgentRelation: subAgentRelationValue, subAgents, onOpenProjectSession, onCreateAgent, boundAgentName, projectSession }: SessionPageProps) {
   const router = useRouter();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
@@ -2202,6 +2208,10 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
   // The header's avatar stack opens who can open this session.
   const participantsSheetRef = useRef<SheetRef>(null);
   const openParticipantsSheet = useCallback(() => participantsSheetRef.current?.open(), []);
+  const participantsLink = useMemo(
+    () => (projectId && projectSessionId ? { url: sessionWebUrl(projectId, projectSessionId), title } : null),
+    [projectId, projectSessionId, title],
+  );
   // No open path, nothing to open: the chip hides rather than dead-ends.
   const headerRelation = onOpenProjectSession ? (subAgentRelationValue ?? null) : null;
   const handleSubAgentRelationPress = useCallback(() => {
@@ -2254,7 +2264,12 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
         )}
       </FloatingMenuButton>
       <SubAgentListSheet ref={subAgentListSheetRef} subAgents={subAgents ?? EMPTY_PROJECT_SESSIONS} onSelect={handleSubAgentSelect} />
-      <SessionParticipantsSheet ref={participantsSheetRef} participants={participants} />
+      <SessionParticipantsSheet
+        ref={participantsSheetRef}
+        participants={participants}
+        link={participantsLink}
+        onAddPeople={onAddPeople}
+      />
       {projectId ? <ReviewDetailSheet ref={changeSheetRef} projectId={projectId} item={selectedChange} /> : null}
 
       {/* Messages + Fresh Session Hero — flat continuation of the page
