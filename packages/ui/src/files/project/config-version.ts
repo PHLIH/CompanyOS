@@ -39,12 +39,13 @@ const ROOT = '/workspace';
  * it failed, or when an older API names no store.
  *
  * `enabled: false`: the caller does not use the answer now (a source that is
- * not in use), so no listing is sent; the answer is false.
+ * not in use), so no listing is sent; the answer is false, also when another
+ * caller's listing answered and the cache holds it.
  */
 export function useConfigVolumeServedAt(projectId: string, ref: string, opts?: { enabled?: boolean }): boolean | undefined {
   const flag = useFeatureFlag(projectId, 'config_volume').enabled;
   const listing = useInfiniteQuery({ ...fileListQueryOptions(projectId, ref, ROOT), enabled: flag && !!projectId && !!ref && opts?.enabled !== false });
-  if (!flag) return false;
+  if (!flag || opts?.enabled === false) return false;
   if (listing.isPending && listing.fetchStatus !== 'idle') return undefined;
   return listing.data?.pages[0]?.source === 'config_volume';
 }

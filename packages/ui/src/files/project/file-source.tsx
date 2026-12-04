@@ -9,7 +9,7 @@ import { PROJECT_ACTIONS } from '../../internal/lib/project-actions';
 import { useMemo } from 'react';
 import { downloadFile, uploadFile } from './api/runtime-files';
 import { FilePathBreadcrumbs } from './components/file-breadcrumbs';
-import { useConfigVolumeServed } from './config-version';
+import { useConfigVolumeServedAt } from './config-version';
 import { useProjectContext } from './context';
 import { useFileContent } from './hooks';
 import { useBinaryBlob } from './hooks/use-binary-blob';
@@ -31,9 +31,10 @@ export function useProjectFileSource(opts?: { enabled?: boolean }): FileSource {
   const queryClient = useQueryClient();
   const mayWrite = useProjectCan(ctx?.projectId ?? '', PROJECT_ACTIONS.PROJECT_FILE_WRITE).allowed === true;
   // A workspace served from its config volume refuses every file write
-  // (409 served_from_config_volume): the preview offers no edit there.
-  const served = useConfigVolumeServed(opts);
-  const canWrite = mayWrite && !served;
+  // (409 served_from_config_volume): the preview offers no edit there, and
+  // none while the root listing that names the store is pending (`undefined`).
+  const served = useConfigVolumeServedAt(ctx?.projectId ?? '', ctx?.ref ?? '', opts);
+  const canWrite = mayWrite && served === false;
   return useMemo<FileSource>(
     () => ({
       id: 'project-ref',

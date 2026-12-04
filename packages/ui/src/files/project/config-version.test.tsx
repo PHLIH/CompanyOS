@@ -11,6 +11,9 @@ import { createRoot, type Root } from 'react-dom/client';
  * the root listing (`GET files?depth=1`) names the store that answers. Until
  * it answers, the hook says nothing (`undefined`): "git" there would let the
  * Files page apply a branch the config volume does not serve.
+ *
+ * `enabled: false` (a caller that does not use the answer now): false, also
+ * when another caller's listing answered and the cache holds it.
  */
 
 const browser = new Window({ url: 'http://localhost/workspaces/p1/files' });
@@ -91,4 +94,34 @@ test('flag on: undefined while the root listing is pending, then the store the l
   });
   await settle();
   expect(seen.at(-1)).toBe(true);
+});
+
+test('enabled false: false, also once the listing another caller sent answered config_volume', async () => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  queryClient.setQueryData(qk.project.summary('p1'), { project_id: 'p1', default_branch: 'main', experimental: { config_volume: true } });
+  const on: Array<boolean | undefined> = [];
+  const off: Array<boolean | undefined> = [];
+  function On() {
+    on.push(useConfigVolumeServedAt('p1', 'main'));
+    return null;
+  }
+  function Off() {
+    off.push(useConfigVolumeServedAt('p1', 'main', { enabled: false }));
+    return null;
+  }
+  await act(async () => {
+    root = createRoot(container);
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <On />
+        <Off />
+      </QueryClientProvider>,
+    );
+  });
+  await settle();
+  await act(async () => {
+    for (const send of held.splice(0)) send();
+  });
+  await settle();
+  expect({ listings: listings(), on: on.at(-1), off: [...new Set(off)] }).toEqual({ listings: 1, on: true, off: [false] });
 });
