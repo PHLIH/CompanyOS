@@ -15,18 +15,22 @@ Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { value: true, con
  */
 
 let installationReads = 0;
+let managedConfigured = true;
+let gitHubInstallations = [{ installation_id: '84', owner_login: 'synthetic-org', owner_type: 'Organization' }];
 
 const real = await import('@kortix/sdk');
 mock.module('@kortix/sdk', () => ({
   ...real,
-  getManagedGitBackend: async () => ({ configured: true, operator: false }),
+  getManagedGitBackend: async () => ({ configured: managedConfigured, operator: false }),
   listGitHubInstallations: async () => {
     installationReads += 1;
-    return {
-      installations: [{ installation_id: '84', owner_login: 'synthetic-org', owner_type: 'Organization' }],
-      install_url: null,
-    };
+    return { installations: gitHubInstallations, install_url: null };
   },
+  listGitHostingProviders: async () => ({ providers: [
+    { provider: 'github', configured: false, missing_secrets: [], connected: false, connection_id: null },
+    { provider: 'gitlab', configured: true, missing_secrets: [], connected: true, connection_id: 'connection-1' },
+    { provider: 'bitbucket', configured: false, missing_secrets: [], connected: false, connection_id: null },
+  ] }),
 }));
 
 const { AdvancedFields } = await import('./advanced-fields');
@@ -60,6 +64,8 @@ async function renderFields(state: NewWorkspaceFormState, gitSourceWorkspaceId: 
 
 beforeEach(() => {
   installationReads = 0;
+  managedConfigured = true;
+  gitHubInstallations = [{ installation_id: '84', owner_login: 'synthetic-org', owner_type: 'Organization' }];
 });
 
 test('open Advanced with managed git: the choice shows and Kortix managed stays the default over a GitHub connection', async () => {
@@ -73,4 +79,12 @@ test('an unconfigured provider is not rendered even from stale form state', asyn
   const { text } = await renderFields({ ...INITIAL_FORM_STATE, name: 'Harbor Lantern', git: emptyDestination('gitlab') });
   expect(text).not.toContain('git-provider-after-create');
   expect(text).not.toContain('Connect GitLab');
+});
+
+test('a configured GitLab stays selectable where managed git and GitHub are both unavailable', async () => {
+  managedConfigured = false;
+  gitHubInstallations = [];
+  const { text } = await renderFields({ ...INITIAL_FORM_STATE, name: 'Harbor Lantern', git: emptyDestination('gitlab') }, 'source-workspace');
+  expect(text).not.toContain('Kortix-managed repositories are not available on this instance');
+  expect(text).toContain('workspace-source');
 });

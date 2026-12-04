@@ -187,7 +187,7 @@ export function AdvancedFields({
   // the managed read lands, and the render that enables it must still count
   // as loading, or the seed below runs on an empty list.
   const optionsLoading =
-    managedQuery.isLoading || (installationsEnabled && !installationsQuery.isFetched);
+    managedQuery.isLoading || (installationsEnabled && !installationsQuery.isFetched) || hostingProviders.isLoading;
   // Own GitLab or Bitbucket rides the managed source, so it is not the managed row.
   const selected = state.git ? null : selectedGitAccount(options, state);
   const action = repositoryAction(state);
@@ -257,9 +257,10 @@ export function AdvancedFields({
               aria-label={t('repository.loadingOptions')}
               className="bg-muted h-10 w-full rounded-md motion-safe:animate-pulse"
             />
-          ) : options.length === 0 ? (
-            // No connection AND no managed git: the only honest thing left is to
-            // say managed git is unavailable and offer to add a GitHub account.
+          ) : options.length === 0 && ownGitProviders.length === 0 ? (
+            // No connection, no managed git and no own GitLab or Bitbucket: the
+            // only honest thing left is to say managed git is unavailable and
+            // offer to add a GitHub account.
             <>
               <p className="text-muted-foreground text-xs">{t('repository.managedUnavailable')}</p>
               {accountId ? (
