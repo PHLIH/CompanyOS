@@ -9,6 +9,7 @@ export {
   memoryStore,
   unionStore,
   parseTuple,
+  type CheckQuery,
   type CheckResult,
   type ObjectRef,
   type SubjectRef,

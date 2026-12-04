@@ -19,6 +19,7 @@
  * and now uses the shared account when one exists while still never touching a
  * private one.
  */
+import { ownerMayUse } from '../../access/audience';
 
 export type ConnectionOwnerType =
   | 'project'
@@ -120,24 +121,18 @@ export function connectionIsReachable(input: {
     return !input.actingPrincipalIsServiceAccount && input.audience === 'in';
   }
   if (input.ownerType !== 'member') return false;
-  if (input.agentPrincipal) {
-    const human = input.agentPrincipal.onBehalfOfUserId;
-    return (
-      input.agentPrincipal.visibility === 'private' &&
-      typeof human === 'string' &&
-      human !== '' &&
-      input.ownerId === human
-    );
-  }
-  // `actingUserId` defaults to '' where the caller has no human principal
-  // (a service account, or a resolution with no user in context). An empty
-  // owner id must never collide with it.
-  return (
-    !input.actingPrincipalIsServiceAccount &&
-    input.ownerId !== null &&
-    input.ownerId !== '' &&
-    input.ownerId === input.actingUserId
-  );
+  // The person the call acts for: the on-behalf-of human of a private agent
+  // session, else a human caller. `actingUserId` defaults to '' where the
+  // caller has no human principal; an empty id names nobody.
+  const person = input.agentPrincipal
+    ? input.agentPrincipal.visibility === 'private'
+      ? input.agentPrincipal.onBehalfOfUserId
+      : null
+    : input.actingPrincipalIsServiceAccount
+      ? null
+      : input.actingUserId;
+  // A member row is the `owner` tuple of the account; the model decides `can_use`.
+  return ownerMayUse('connection', input.ownerId, person);
 }
 
 /** The columns of a `connector_connections` row joined to its connector that

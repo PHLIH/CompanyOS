@@ -64,6 +64,17 @@ describe('the model', () => {
     test(name, async () => expect(await allowed(subject, relation, object)).toBe(expected));
   }
 
+  test('a secret audience: no row or a project row is every member; a narrowed one names people, groups or agents', () => {
+    const can = (tuples: string[], subject: SubjectRef) =>
+      checkSync(MODEL, memoryStore(tuples.map(parseTuple)), { object: { type: 'secret', id: 'w/KEY' }, relation: 'can_use', subject }).allowed;
+    const members: SubjectRef = { type: 'workspace', id: 'w', relation: 'member' };
+    expect(can(['secret:w/KEY#user@workspace:w#member'], members)).toBe(true);
+    expect(can(['secret:w/KEY#user@user:mia'], members)).toBe(false);
+    expect(can(['secret:w/KEY#user@group:eng#member', 'group:eng#member@user:gus'], user('gus'))).toBe(true);
+    expect(can(['secret:w/KEY#user@agent:w/worker'], agent('worker'))).toBe(true);
+    expect(can(['secret:w/KEY#user@agent:w/worker'], user('mia'))).toBe(false);
+  });
+
   test('a tuple whose subject type the model does not allow grants nothing', async () => {
     const bad = memoryStore([parseTuple('bot:w/b#owner@agent:w/worker')]);
     expect((await check(MODEL, bad, { object: { type: 'bot', id: 'w/b' }, relation: 'can_edit', subject: agent('worker') })).allowed).toBe(false);

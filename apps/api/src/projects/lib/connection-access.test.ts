@@ -315,3 +315,53 @@ describe('connection row reachability', () => {
     }
   });
 });
+
+// Equivalence table: the owner rule and the audience rule, with the answer the
+// pre-model rule returned. The access model must answer the same.
+describe('connectionIsReachable: the access model answers what the owner and audience rules answered', () => {
+  type Input = Parameters<typeof connectionIsReachable>[0];
+  const asHuman = (id: string) => ({ actingUserId: id, actingPrincipalIsServiceAccount: false });
+  const asServiceAccount = (id = '') => ({ actingUserId: id, actingPrincipalIsServiceAccount: true });
+  const asAgent = (
+    onBehalfOfUserId: string | null,
+    visibility: 'private' | 'project' | 'restricted' | null,
+    agentId: string | null = null,
+  ) => ({ ...asServiceAccount(), agentPrincipal: { onBehalfOfUserId, visibility, agentId } });
+  const member = (ownerId: string | null) => ({ ownerType: 'member' as const, ownerId });
+  const shared = { ownerType: 'project' as const, ownerId: null };
+  const cases: Array<[string, Input, boolean]> = [
+    ['member row: the owner, as a person', { ...member('user-1'), ...asHuman('user-1'), audience: 'open' }, true],
+    ['member row: another person', { ...member('user-1'), ...asHuman('user-2'), audience: 'open' }, false],
+    ['member row: a workspace admin who is not the owner', { ...member('user-1'), ...asHuman('admin-1'), audience: 'open' }, false],
+    ['member row: a service account with the owner id', { ...member('user-1'), ...asServiceAccount('user-1'), audience: 'open' }, false],
+    ['member row: no owner and no person', { ...member(null), ...asHuman(''), audience: 'open' }, false],
+    ['member row: an empty owner and an empty person', { ...member(''), ...asHuman(''), audience: 'open' }, false],
+    ['member row: the audience does not widen a personal account', { ...member('user-1'), ...asHuman('user-2'), audience: 'in' }, false],
+    ['member row: a private session of the owner', { ...member('user-1'), ...asAgent('user-1', 'private'), audience: 'open' }, true],
+    ['member row: a private session of the owner, agent named', { ...member('user-1'), ...asAgent('user-1', 'private', 'agent-1'), audience: 'agent' }, true],
+    ['member row: a shared session of the owner', { ...member('user-1'), ...asAgent('user-1', 'project'), audience: 'open' }, false],
+    ['member row: a restricted session of the owner', { ...member('user-1'), ...asAgent('user-1', 'restricted'), audience: 'open' }, false],
+    ['member row: a private session of another person', { ...member('user-1'), ...asAgent('user-2', 'private'), audience: 'open' }, false],
+    ['member row: an unattended run', { ...member('user-1'), ...asAgent(null, 'private'), audience: 'open' }, false],
+    ['member row: an unattended run and an empty owner', { ...member(''), ...asAgent('', 'private'), audience: 'open' }, false],
+    ['shared row, open: a person', { ...shared, ...asHuman('user-1'), audience: 'open' }, true],
+    ['shared row, open: a service account', { ...shared, ...asServiceAccount(), audience: 'open' }, true],
+    ['shared row, open: a shared agent session', { ...shared, ...asAgent(null, 'project'), audience: 'open' }, true],
+    ['shared row, in: a person', { ...shared, ...asHuman('user-1'), audience: 'in' }, true],
+    ['shared row, out: a person', { ...shared, ...asHuman('user-1'), audience: 'out' }, false],
+    ['shared row, in: a service account', { ...shared, ...asServiceAccount(), audience: 'in' }, false],
+    ['shared row, in: a private agent session', { ...shared, ...asAgent('user-1', 'private'), audience: 'in' }, true],
+    ['shared row, in: a shared agent session', { ...shared, ...asAgent('user-1', 'project'), audience: 'in' }, false],
+    ['shared row, in: a private session with no person', { ...shared, ...asAgent(null, 'private'), audience: 'in' }, false],
+    ['shared row, out: a private agent session', { ...shared, ...asAgent('user-1', 'private'), audience: 'out' }, false],
+    ['shared row, agent: a session of that agent', { ...shared, ...asAgent(null, 'project', 'agent-1'), audience: 'agent' }, true],
+    ['shared row, agent: no agent principal', { ...shared, ...asHuman('user-1'), audience: 'agent' }, false],
+    ['shared row, agent: an agent principal without an agent id', { ...shared, ...asAgent('user-1', 'private'), audience: 'agent' }, false],
+    ['external row: nobody', { ownerType: 'external', ownerId: 'user-1', ...asHuman('user-1'), audience: 'open' }, false],
+    ['agent row: nobody', { ownerType: 'agent', ownerId: 'agent-1', ...asAgent('user-1', 'private', 'agent-1'), audience: 'open' }, false],
+    ['subject row: nobody', { ownerType: 'subject', ownerId: 'user-1', ...asHuman('user-1'), audience: 'open' }, false],
+  ];
+  for (const [name, input, expected] of cases) {
+    test(name, () => expect(connectionIsReachable(input)).toBe(expected));
+  }
+});

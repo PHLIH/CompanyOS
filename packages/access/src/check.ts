@@ -48,7 +48,7 @@ export const formatTuple = (t: Tuple) => `${formatObject(t.object)}#${t.relation
 
 const sameSubject = (a: SubjectRef, b: SubjectRef) => a.type === b.type && a.id === b.id && (a.relation ?? '') === (b.relation ?? '');
 
-type CheckQuery = { object: ObjectRef; relation: string; subject: SubjectRef };
+export type CheckQuery = { object: ObjectRef; relation: string; subject: SubjectRef };
 /** One store read the evaluation waits for: the subjects of `object#relation@…`. */
 type Read = { object: ObjectRef; relation: string };
 type Evaluation = Generator<Read, CheckResult, readonly SubjectRef[]>;
