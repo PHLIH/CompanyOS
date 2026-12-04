@@ -420,6 +420,19 @@ describe('POST /v1/projects/provision (managed git)', () => {
     remoteBranchAfterSeed = true;
   });
 
+  test('own-host concurrent default branch cannot recover a refused seed as success', async () => {
+    const { runProvision } = await import('../projects/provision-core');
+    const backend = { ...stubBackend, buildUpstream: (ref: { upstreamUrl: string }, token: string | null) => ({ url: ref.upstreamUrl, headers: { Authorization: `Basic ${Buffer.from(`x-access-token:${token ?? ''}`).toString('base64')}` } }), seedFiles: async () => { throw new Error('Repository is no longer empty; refusing to seed'); } };
+    const result = await runProvision({
+      body: { name: 'Concurrent seed', starter_template: 'minimal' },
+      scope: { userId: USER_ID, accountId: ACCOUNT_ID, accountRole: 'owner' },
+      ownGit: { provider: 'github', backend, metadata: {}, imported: false, visibility: 'private', bind: async write => { await write(); } },
+    }, () => {});
+    // The branch probe returns true, but the concurrent contents are unrelated.
+    expect(result.status).toBe(502);
+    expect(result.body).toMatchObject({ code: 'seed_push_failed' });
+  });
+
   test('does not report an active project when the seed pushed but left no default branch', async () => {
     remoteBranchAfterSeed = false;
 
