@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ttlMemo } from '../../shared/ttl-memo';
-import { CONFIG_WITH_FILES_TTL_MS, skillSlugFromPath } from './project-resources';
+import type { ProjectConfigSummary } from '../git/types';
+import { CONFIG_WITH_FILES_TTL_MS, resourceOfPathIn, skillSlugFromPath } from './project-resources';
 
 /**
  * `loadConfigWithFilesCached` (project-resources.ts) exists so a read that
@@ -86,5 +87,36 @@ describe('skillSlugFromPath', () => {
     expect(skillSlugFromPath('skills/deploy/SKILL.md')).toBe('deploy');
     expect(skillSlugFromPath('.kortix/opencode/skills/deploy/SKILL.md')).toBe('deploy');
     expect(skillSlugFromPath('agents/deploy.md')).toBeNull();
+  });
+});
+
+describe('resourceOfPathIn: which resource a repository path belongs to', () => {
+  const config = {
+    agents: [
+      { name: 'sales', path: 'agents/sales.md' },
+      { name: 'inline', path: 'kortix.yaml#agents.inline' },
+    ],
+    skills: [
+      { name: 'Lead research', path: 'skills/lead-research/SKILL.md' },
+      { name: 'Lead research v2', path: 'skills/lead-research-v2/SKILL.md' },
+    ],
+  } as unknown as ProjectConfigSummary;
+  const of = resourceOfPathIn(config);
+
+  test("an agent's own prompt file is the agent's", () => {
+    expect(of('agents/sales.md')).toEqual({ type: 'agent', id: 'sales' });
+    expect(of('./agents/sales.md')).toEqual({ type: 'agent', id: 'sales' });
+  });
+  test("a skill's folder and every file in it are the skill's; a sibling folder with a longer name is its own", () => {
+    expect(of('skills/lead-research')).toEqual({ type: 'skill', id: 'lead-research' });
+    expect(of('skills/lead-research/SKILL.md')).toEqual({ type: 'skill', id: 'lead-research' });
+    expect(of('skills/lead-research/references/notes.md')).toEqual({ type: 'skill', id: 'lead-research' });
+    expect(of('skills/lead-research-v2/SKILL.md')).toEqual({ type: 'skill', id: 'lead-research-v2' });
+  });
+  test('the manifest, code and the skills folder itself belong to no resource', () => {
+    expect(of('kortix.yaml')).toBeNull();
+    expect(of('README.md')).toBeNull();
+    expect(of('skills')).toBeNull();
+    expect(of('agents/other.md')).toBeNull();
   });
 });

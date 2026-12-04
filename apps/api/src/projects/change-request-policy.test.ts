@@ -5,6 +5,8 @@ import {
   MANIFEST_WRITE_ACTIONS,
   UNLISTED_SECTION_ACTION,
   agentsChangedByConfig,
+  manifestChecks,
+  pathChecks,
   refusesSelfMerge,
   requiredManifestActions,
   resolveChangeRequestBase,
@@ -336,5 +338,41 @@ triggers:
 
   test('an unreadable side fails closed with null', () => {
     expect(agentsChangedByConfig(base, 'agents: [unclosed', [])).toBeNull();
+  });
+});
+
+describe('manifestChecks: what a change needs, per resource like CODEOWNERS', () => {
+  const base = 'agents:\n  sales:\n    title: Sales\n  ops:\n    title: Ops\ntriggers:\n  daily:\n    agent: sales\n    cron: "0 9 * * *"\n    prompt: Hi\n';
+  test("an edit of one existing agent's block needs that agent", () => {
+    expect(manifestChecks(base, base.replace('title: Sales', 'title: Sales desk'))).toEqual([{ action: 'project.agent.write', resource: { type: 'agent', id: 'sales' } }]);
+  });
+  test('adding or removing an agent is a workspace write', () => {
+    expect(manifestChecks(base, `${base.split('triggers:')[0]}  new:\n    title: New\ntriggers:${base.split('triggers:')[1]}`)).toEqual([{ action: 'project.agent.write' }]);
+  });
+  test("an update of an existing trigger needs that trigger, with the agent it runs", () => {
+    expect(manifestChecks(base, base.replace('prompt: Hi', 'prompt: Hello'))).toEqual([
+      { action: 'project.trigger.update', resource: { type: 'trigger', id: 'daily', agent: 'sales' } },
+    ]);
+  });
+  test('any other section is a workspace write; an unreadable side needs every action', () => {
+    expect(manifestChecks(base, `${base}default_agent: sales\n`)).toEqual([{ action: 'project.agent.write' }]);
+    expect(manifestChecks(base, 'agents: [')).toHaveLength(MANIFEST_WRITE_ACTIONS.length);
+  });
+  test('requiredManifestActions is the set of actions manifestChecks names', () => {
+    expect(requiredManifestActions(base, base.replace('title: Sales', 'title: Sales desk'))).toEqual(['project.agent.write']);
+  });
+});
+
+describe('pathChecks: changed files map to the resource they belong to', () => {
+  const resourceOf = (path: string) =>
+    path === 'agents/sales.md' ? ({ type: 'agent', id: 'sales' } as const) : path.startsWith('skills/lead/') ? ({ type: 'skill', id: 'lead' } as const) : null;
+  test('a prompt file and a skill file name their resource; the manifest is left to manifestChecks; anything else is unmapped', () => {
+    expect(pathChecks(['agents/sales.md', 'skills/lead/SKILL.md', 'skills/lead/a.md', 'kortix.yaml', 'README.md'], resourceOf, ['kortix.yaml', 'kortix.yml'])).toEqual({
+      checks: [
+        { action: 'project.agent.write', resource: { type: 'agent', id: 'sales' } },
+        { action: 'project.skill.write', resource: { type: 'skill', id: 'lead' } },
+      ],
+      unmapped: ['README.md'],
+    });
   });
 });

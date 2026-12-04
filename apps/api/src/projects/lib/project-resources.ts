@@ -266,7 +266,7 @@ export function buildResourceDenier(
 
 /**
  * Which resource a repository path belongs to: an agent's own prompt file is
- * that agent's, a file in a skill's folder is that skill's. Null for any other
+ * that agent's, a skill's folder and every file in it are that skill's. Null for any other
  * path (the manifest, code, docs): a write there is a workspace write.
  */
 export function resourceOfPathIn(config: ProjectConfigSummary): (path: string) => { type: 'agent' | 'skill'; id: string } | null {
@@ -287,7 +287,8 @@ export function resourceOfPathIn(config: ProjectConfigSummary): (path: string) =
     const path = trimPath(raw);
     const agent = agentFiles.get(path);
     if (agent) return { type: 'agent', id: agent };
-    const skill = skillDirs.find((s) => path.startsWith(s.dir));
+    // A file in the folder, or the folder itself.
+    const skill = skillDirs.find((s) => path.startsWith(s.dir) || path === s.dir.slice(0, -1));
     return skill ? { type: 'skill', id: skill.slug } : null;
   };
 }
