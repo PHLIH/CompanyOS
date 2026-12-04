@@ -158,6 +158,8 @@ export const YAML_KEY_ROW = {
   secrets: 'secrets',
   apps: 'apps',
   kortix_permissions: 'actions',
+  // Declared access is shown on the Kortix row, under "Can access".
+  access: 'actions',
   environment: 'workspace',
 } as const satisfies Record<(typeof AGENT_BLOCK_KEYS_V3)[number], AgentRailKey>;
 

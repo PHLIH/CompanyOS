@@ -208,7 +208,7 @@ Decided while building (2026-12-04):
 - Workspace admins reach every resource by relation (`agent#editor ⊇ workspace#admin`), except past an audience: a project manager outside an agent's audience grant does not use it until a grant or a relation on that agent names them (the guarded behavior of `integration-iam-resource-scope`). An audience bounds use only: who edits an agent is the role plus the relations.
 - A relation grants nothing to someone without a workspace role: a removed member's leftover rows are inert.
 - Opening a change request still needs a push permission; an editor merges one that touches only what they edit.
-- secrets and connections keep their "Who can use it" editor, which writes the model's `user` relation; the Share dialog is for resources with levels (agents, skills, triggers). The Roles page names roles as workspace-wide presets and points to each resource's Share.
+- Secrets and connections keep their "Who can use it" editor, which writes the model's `user` relation; the Share dialog is for resources with levels (agents, skills, triggers). The Roles page names roles as workspace-wide presets and points to each resource's Share.
 
 Deleted (A6, 2026-12-04): the boundary rule keys `@self`, `@agents`, `@agents.<name>` (PR #13290, never on dev). The agent boundary is the relations alone: own config and related agents run, any other agent asks, delegation asks; a workspace rule on the operation still applies.
 
