@@ -3,9 +3,10 @@
  * a write.
  *
  * - The write guard (migration 20261202205151102) refuses a Composio or
- *   Pipedream connection, a connector that turns into one, a chat channel
- *   install, Files outside the home region, and a session sandbox outside the
- *   EU while the switch is on, whatever route writes the row.
+ *   Pipedream connection, a connector that turns into one, Files outside the
+ *   home region, and a session sandbox outside the EU while the switch is on,
+ *   whatever route writes the row. A chat channel install passes (migration
+ *   20261203230619826): channels work through the United States.
  * - The turn-on (`enableAccountDataBoundary`) and a guarded write racing it
  *   are ordered by the account row lock: the write lands before the blocker
  *   read and the switch stays off, or it waits and is refused.
@@ -15,10 +16,14 @@
  * lock on either side no waiter appears, and the test fails.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { chatInstalls, connectorConnections, connectors, drives, sessionSandboxes } from '@kortix/db';
+import { accountMembers, chatInstalls, connectorConnections, connectors, drives, projectSessions, sessionSandboxes } from '@kortix/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../shared/db';
-import { removeSeeded, seedProject, type SeededProject } from '../__tests__/helpers/integration-fixtures';
+import { insertIntoView } from '../__tests__/helpers/compat-views';
+import { removeSeeded, seedProject, seedSession, type SeededProject } from '../__tests__/helpers/integration-fixtures';
+import { actorForUser } from '../iam/actor';
+import { isRetiredSandboxRow } from '../platform/services/retired-sandbox-row';
+import { restoreSession } from '../projects/session-lifecycle/restore-session';
 import {
   finalizeComposioConnect,
   finalizePipedreamConnect,
@@ -32,6 +37,7 @@ import {
   enableAccountDataBoundary,
   setAccountDataBoundary,
 } from './data-boundary';
+import { deleteDataBoundarySessions } from './data-boundary-sessions';
 
 let team: SeededProject;
 let composioConnector: string;
@@ -69,6 +75,22 @@ async function lockWaiterAppears(): Promise<void> {
 
 const install = (workspaceId: string) =>
   db.insert(chatInstalls).values({ platform: 'slack', platformTeamId: workspaceId, projectId: team.project_id });
+
+/** A session row on a /workspace volume in `location` (null = the home region), as POST /sessions writes it. */
+const volumeSessionRow = (location: string | null, metadata: Record<string, unknown> = {}) => {
+  const sessionId = crypto.randomUUID();
+  return db
+    .insert(projectSessions)
+    .values({
+      sessionId,
+      accountId: team.account_id,
+      projectId: team.project_id,
+      branchName: `session/${sessionId}`,
+      createdBy: crypto.randomUUID(),
+      metadata: { ...metadata, workspace_volume: { name: `kws-${sessionId}`, location } },
+    })
+    .returning({ sessionId: projectSessions.sessionId });
+};
 
 beforeAll(async () => {
   team = await seedProject('eudb-guard');
@@ -124,9 +146,9 @@ describe('the write guard', () => {
     ).toBeNull();
   });
 
-  test('with the switch on, a channel install, a Composio connection and US Files are refused', async () => {
+  test('with the switch on, a channel install passes; a Composio connection and US Files are refused', async () => {
     await setAccountDataBoundary(team.account_id, 'eu');
-    expect(await refusalOf(install('T-on'))).toBe('channels');
+    expect(await refusalOf(install('T-on'))).toBeNull();
     expect(await refusalOf(db.insert(connectorConnections).values(connection(composioConnector, 'on', 'active')))).toBe('connectors');
     expect(
       await refusalOf(
@@ -134,7 +156,7 @@ describe('the write guard', () => {
       ),
     ).toBe('sandbox_region');
     const left = await db.select().from(chatInstalls).where(eq(chatInstalls.projectId, team.project_id));
-    expect(left).toHaveLength(0);
+    expect(left).toHaveLength(1);
   });
 
   test('with the switch on, a revoked Composio account stays revoked: reactivating it is refused, revoking and renaming pass', async () => {
@@ -199,6 +221,18 @@ describe('the write guard: connectors and sandboxes', () => {
     expect(await refusalOf(db.update(sessionSandboxes).set({ metadata: { platinumRegion: 'us-east' } }).where(byId))).toBe('sandbox_region');
     expect(await refusalOf(db.update(sessionSandboxes).set({ provider: 'daytona' }).where(byId))).toBe('sandbox_provider');
   });
+
+  test('with the switch on, a session on a /workspace volume outside the EU is refused, and a deleted one is not brought back', async () => {
+    const [deleted] = await volumeSessionRow('us-east', { deletedAt: '2026-12-01T00:00:00.000Z' });
+    await setAccountDataBoundary(team.account_id, 'eu');
+    expect(await refusalOf(volumeSessionRow('us-east'))).toBe('sandbox_region');
+    expect(await refusalOf(volumeSessionRow(null))).toBeNull();
+    expect(await refusalOf(volumeSessionRow('eu-central'))).toBeNull();
+    const byId = eq(projectSessions.sessionId, deleted!.sessionId);
+    // Writes that keep it deleted pass (the purge's marks); lifting the tombstone (a restore) is refused.
+    expect(await refusalOf(db.update(projectSessions).set({ metadata: sql`${projectSessions.metadata} || '{"purgeChecked": true}'::jsonb` }).where(byId))).toBeNull();
+    expect(await refusalOf(db.update(projectSessions).set({ metadata: sql`${projectSessions.metadata} - 'deletedAt'` }).where(byId))).toBe('sandbox_region');
+  });
 });
 
 describe('the turn-on', () => {
@@ -210,6 +244,9 @@ describe('the turn-on', () => {
     expect(blocked.blockers).toHaveLength(1);
     expect(blocked.blockers[0]).toMatchObject({ id: 'sandbox' });
     expect(blocked.blockers[0]!.message).toContain('Daytona: 1');
+    // Named by count and place: no session id, no title.
+    expect(blocked.blockers[0]!.count).toBe(1);
+    expect(blocked.blockers[0]!.message).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
     expect(await accountDataBoundary(team.account_id)).toBeNull();
     // Deleting the session archives its sandbox row.
     await db.update(sessionSandboxes).set({ status: 'archived' }).where(eq(sessionSandboxes.sandboxId, box!.sandboxId));
@@ -217,14 +254,14 @@ describe('the turn-on', () => {
     expect(await accountDataBoundary(team.account_id)).toBe('eu');
   });
 
-  test('an existing channel install blocks it, and the switch stays off', async () => {
+  test('a connected channel does not block it: channels work through the United States', async () => {
     await install('T-existing');
     const result = await enableAccountDataBoundary(team.account_id);
-    expect(result.blockers.map((blocker) => blocker.id)).toEqual(['channel']);
-    expect(await accountDataBoundary(team.account_id)).toBeNull();
+    expect(result.blockers).toEqual([]);
+    expect(await accountDataBoundary(team.account_id)).toBe('eu');
   });
 
-  test('an install that starts while the turn-on holds the lock waits, then is refused', async () => {
+  test('a Composio connection that starts while the turn-on holds the lock waits, then is refused', async () => {
     const release = deferred();
     const locked = deferred();
     // The turn-on's shape: lock the row, read, write, commit.
@@ -235,19 +272,38 @@ describe('the turn-on', () => {
       await tx.execute(sql`update kortix.accounts set data_boundary = 'eu' where account_id = ${team.account_id}`);
     });
     await locked.promise;
-    const racing = refusalOf(install('T-racing'));
+    const racing = refusalOf(db.insert(connectorConnections).values(connection(composioConnector, 'racing', 'active')));
     await lockWaiterAppears();
     release.resolve();
     await turnOn;
-    expect(await racing).toBe('channels');
+    expect(await racing).toBe('connectors');
     expect(await accountDataBoundary(team.account_id)).toBe('eu');
   });
 
-  test('a turn-on that starts while an install is uncommitted waits, then sees it and stays off', async () => {
+  test('a session row on a volume outside the EU written while the turn-on holds the lock waits, then is refused', async () => {
+    const release = deferred();
+    const locked = deferred();
+    // POST /sessions opened the volume before the turn-on and writes its row now.
+    const turnOn = db.transaction(async (tx) => {
+      await tx.execute(sql`select data_boundary from kortix.accounts where account_id = ${team.account_id} for update`);
+      locked.resolve();
+      await release.promise;
+      await tx.execute(sql`update kortix.accounts set data_boundary = 'eu' where account_id = ${team.account_id}`);
+    });
+    await locked.promise;
+    const racing = refusalOf(volumeSessionRow('us-east'));
+    await lockWaiterAppears();
+    release.resolve();
+    await turnOn;
+    expect(await racing).toBe('sandbox_region');
+    expect(await accountDataBoundary(team.account_id)).toBe('eu');
+  });
+
+  test('a turn-on that starts while a Composio connection is uncommitted waits, then sees it and stays off', async () => {
     const release = deferred();
     const inserted = deferred();
     const installing = db.transaction(async (tx) => {
-      await tx.insert(chatInstalls).values({ platform: 'slack', platformTeamId: 'T-first', projectId: team.project_id });
+      await tx.insert(connectorConnections).values(connection(composioConnector, 'first', 'active'));
       inserted.resolve();
       await release.promise;
     });
@@ -257,7 +313,7 @@ describe('the turn-on', () => {
     release.resolve();
     await installing;
     const result = await turnOn;
-    expect(result.blockers.map((blocker) => blocker.id)).toEqual(['channel']);
+    expect(result.blockers.map((blocker) => blocker.id)).toEqual(['connector']);
     expect(await accountDataBoundary(team.account_id)).toBeNull();
   });
 
@@ -292,5 +348,165 @@ describe('the hosted-connect services', () => {
       .from(connectorConnections)
       .where(and(eq(connectorConnections.accountId, team.account_id), eq(connectorConnections.connectorId, composioConnector)));
     expect(written).toHaveLength(0);
+  });
+});
+
+describe('Delete sessions: the sessions that keep a sandbox outside the EU', () => {
+  const admin = crypto.randomUUID();
+  const member = crypto.randomUUID();
+  /** A session of `createdBy` with a stopped sandbox outside the EU (Daytona by default): one `sandbox` blocker item. */
+  const foreignSession = async (createdBy: string, provider: 'daytona' | 'platinum' = 'daytona', metadata: Record<string, unknown> = {}) => {
+    const sessionId = await seedSession(team, createdBy);
+    await db.insert(sessionSandboxes).values({
+      sandboxId: crypto.randomUUID(),
+      sessionId,
+      accountId: team.account_id,
+      projectId: team.project_id,
+      provider,
+      status: 'stopped',
+      metadata,
+    });
+    return sessionId;
+  };
+  const sandboxOf = async (sessionId: string) =>
+    (await db.select().from(sessionSandboxes).where(eq(sessionSandboxes.sessionId, sessionId)))[0] ?? null;
+  const restore = (sessionId: string) => restoreSession({ projectId: team.project_id, sessionId, accountId: team.account_id });
+  const tombstoned = async (sessionId: string) => {
+    const [row] = await db.select({ metadata: projectSessions.metadata }).from(projectSessions).where(eq(projectSessions.sessionId, sessionId));
+    return typeof (row?.metadata as { deletedAt?: unknown } | null)?.deletedAt === 'string';
+  };
+  const sandboxBlocker = async () =>
+    (await enableAccountDataBoundary(team.account_id)).blockers.find((blocker) => blocker.id === 'sandbox');
+
+  beforeAll(async () => {
+    await insertIntoView(db, accountMembers, { userId: admin, accountId: team.account_id, accountRole: 'admin' });
+    await insertIntoView(db, accountMembers, { userId: member, accountId: team.account_id, accountRole: 'member' });
+  });
+
+  test('a member deletes only their own sessions; an admin deletes the rest; then the switch turns on', async () => {
+    const adminSession = await foreignSession(admin);
+    const memberSession = await foreignSession(member);
+
+    const byMember = await deleteDataBoundarySessions(actorForUser(member, team.account_id), team.account_id);
+    expect(byMember).toEqual({ deleted: [memberSession], notAllowed: 1, failed: 0 });
+    expect([await tombstoned(memberSession), await tombstoned(adminSession)]).toEqual([true, false]);
+    expect((await sandboxBlocker())?.count).toBe(1);
+
+    const secondMemberSession = await foreignSession(member);
+    const byAdmin = await deleteDataBoundarySessions(actorForUser(admin, team.account_id), team.account_id);
+    expect(byAdmin.deleted.sort()).toEqual([adminSession, secondMemberSession].sort());
+    expect([byAdmin.notAllowed, byAdmin.failed]).toEqual([0, 0]);
+    expect(await tombstoned(secondMemberSession)).toBe(true);
+
+    expect((await enableAccountDataBoundary(team.account_id)).blockers).toEqual([]);
+    expect(await accountDataBoundary(team.account_id)).toBe('eu');
+  });
+
+  test('a session creator with no access to the workspace may not delete it: ownership alone is not enough', async () => {
+    await setAccountDataBoundary(team.account_id, null);
+    const outsider = crypto.randomUUID();
+    const session = await foreignSession(outsider);
+
+    const byCreator = await deleteDataBoundarySessions(actorForUser(outsider, team.account_id), team.account_id);
+    expect(byCreator).toEqual({ deleted: [], notAllowed: 1, failed: 0 });
+    expect(await tombstoned(session)).toBe(false);
+
+    const byAdmin = await deleteDataBoundarySessions(actorForUser(admin, team.account_id), team.account_id);
+    expect(byAdmin).toEqual({ deleted: [session], notAllowed: 0, failed: 0 });
+  });
+
+  test('after the switch is on, a deleted session restores, and its next box cannot start outside the EU', async () => {
+    const onDaytona = await foreignSession(admin);
+    const inUsEast = await foreignSession(admin, 'platinum', { platinumRegion: 'us-east' });
+    const byAdmin = await deleteDataBoundarySessions(actorForUser(admin, team.account_id), team.account_id);
+    expect(byAdmin.deleted.sort()).toEqual([onDaytona, inUsEast].sort());
+    expect((await enableAccountDataBoundary(team.account_id)).blockers).toEqual([]);
+
+    expect(await restore(onDaytona)).toEqual({ ok: true });
+    expect(await restore(inUsEast)).toEqual({ ok: true });
+    expect([await tombstoned(onDaytona), await tombstoned(inUsEast)]).toEqual([false, false]);
+    // Both are retired Platinum rows in the home region: the next open claims
+    // the row and boots a fresh box on Platinum in the EU.
+    for (const sessionId of [onDaytona, inUsEast]) {
+      const retired = await sandboxOf(sessionId);
+      expect(retired !== null && isRetiredSandboxRow(retired)).toBe(true);
+      expect(retired?.provider).toBe('platinum');
+      expect((retired?.metadata as Record<string, unknown>).platinumRegion).toBeUndefined();
+    }
+    expect(await accountDataBoundary(team.account_id)).toBe('eu');
+  });
+
+  test('a session restored before the turn-on holds no box, so it does not block the switch', async () => {
+    const session = await foreignSession(admin, 'platinum', { platinumRegion: 'us-east' });
+    expect((await deleteDataBoundarySessions(actorForUser(admin, team.account_id), team.account_id)).deleted).toEqual([session]);
+    expect(await restore(session)).toEqual({ ok: true });
+    expect((await enableAccountDataBoundary(team.account_id)).blockers).toEqual([]);
+    expect(await accountDataBoundary(team.account_id)).toBe('eu');
+  });
+
+  /** A session on a /workspace volume in `location` (null = home) whose idle box was retired: the region is kept. */
+  const volumeSession = async (createdBy: string, location: string | null) => {
+    const sessionId = await foreignSession(createdBy, 'platinum', {
+      ...(location ? { platinumRegion: location } : {}),
+      ephemeralRetiredExternalId: 'box-retired-when-idle',
+    });
+    await db
+      .update(projectSessions)
+      .set({ metadata: { workspace_volume: { name: `kws-${sessionId}`, location } } })
+      .where(eq(projectSessions.sessionId, sessionId));
+    return sessionId;
+  };
+
+  test('a session whose /workspace volume is outside the EU blocks the switch after its box is retired, until it is deleted', async () => {
+    await volumeSession(admin, null);
+    const inUsEast = await volumeSession(admin, 'us-east');
+    expect(isRetiredSandboxRow((await sandboxOf(inUsEast))!)).toBe(true);
+
+    const blocker = await sandboxBlocker();
+    expect(blocker?.count).toBe(1);
+    expect(blocker?.message).toContain('Platinum us-east: 1');
+    expect(await accountDataBoundary(team.account_id)).toBeNull();
+
+    expect((await deleteDataBoundarySessions(actorForUser(admin, team.account_id), team.account_id)).deleted).toEqual([inUsEast]);
+    expect((await enableAccountDataBoundary(team.account_id)).blockers).toEqual([]);
+  });
+
+  test('with the switch on, a deleted session whose /workspace volume is outside the EU does not restore; with it off, it does', async () => {
+    const session = await volumeSession(admin, 'us-east');
+    expect((await deleteDataBoundarySessions(actorForUser(admin, team.account_id), team.account_id)).deleted).toEqual([session]);
+    expect((await enableAccountDataBoundary(team.account_id)).blockers).toEqual([]);
+
+    // Every box of the session starts in its volume's region, so a restore would leave a session that cannot start.
+    expect(await restore(session)).toMatchObject({ status: 403, code: 'data_boundary', feature: 'sandbox_region' });
+    expect(await tombstoned(session)).toBe(true);
+
+    await setAccountDataBoundary(team.account_id, null);
+    expect(await restore(session)).toEqual({ ok: true });
+    expect((await sandboxBlocker())?.count).toBe(1);
+    expect((await deleteDataBoundarySessions(actorForUser(admin, team.account_id), team.account_id)).deleted).toEqual([session]);
+  });
+
+  test('nothing to delete: an EU sandbox and an archived one stay as they are', async () => {
+    await sandbox('platinum', 'active', { platinumRegion: 'eu-west' });
+    await sandbox('daytona', 'archived');
+    expect(await deleteDataBoundarySessions(actorForUser(admin, team.account_id), team.account_id)).toEqual({
+      deleted: [],
+      notAllowed: 0,
+      failed: 0,
+    });
+  });
+});
+
+describe('the blocker names a connector as people know it', () => {
+  test('a Pipedream connection stored as "google_drive" reads "Google Drive"', async () => {
+    const [drive] = await db
+      .insert(connectors)
+      .values({ accountId: team.account_id, projectId: team.project_id, slug: 'eudb-gdrive', name: 'google_drive', providerType: 'pipedream' })
+      .returning({ connectorId: connectors.connectorId });
+    await db.insert(connectorConnections).values(connection(drive!.connectorId, 'gdrive', 'active'));
+    const { blockers } = await enableAccountDataBoundary(team.account_id);
+    expect(blockers.map((blocker) => blocker.message)).toContain(
+      'The connector "Google Drive" is connected through Pipedream, which runs outside the EU. Disconnect it first.',
+    );
   });
 });

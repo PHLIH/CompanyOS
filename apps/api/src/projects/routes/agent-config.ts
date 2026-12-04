@@ -1,4 +1,5 @@
 import { ManifestWriteRefusedError } from '../manifest-io';
+import { grantNewlyHolds } from '../agents/automerge-grant';
 import { configCommitMessage } from '../lib/config-commit-message';
 // Agent-config CRUD — the dashboard "agent builder" surface.
 //
@@ -34,7 +35,8 @@ import { db } from '../../shared/db';
 import { resolveTemplateBySlug } from '../../snapshots/templates';
 import { extractAgents, agentNotDeclaredError, grantsByAgent } from '../agents';
 import { builtinAgentConfigView, builtinAgentWriteRefusal, enabledBuiltinAgentKey, projectBuiltinAgents } from '../lib/my-kortix-agent';
-import { assertNoGrantEscalation, changedPolicySet } from '../../iam/agent-grant-ceiling';
+import { changedPolicySet } from '../../iam/agent-grant-ceiling';
+import { assertNoGrantEscalation } from '../../middleware/agent-grant-ceiling';
 import { isRepoFileNotFoundError, readRepoFile } from '../git';
 import { GitFileRevisionConflictError, commitMultipleFilesToBranch } from '../git/branches';
 import { isRemotePushPolicyRejection } from '../git/mirror';
@@ -53,6 +55,7 @@ import {
   dropEmptyPolicySets,
 } from '../lib/agent-config-v2';
 import { projectsApp } from '../lib/app';
+import { hiddenResourcesForRequest } from '../lib/project-resources';
 import { AgentBehaviorConfigSchema } from '../lib/compile-agent-config';
 import { withProjectGitAuth } from '../lib/git';
 import { loadManifestForEdit } from '../lib/triggers';
@@ -239,6 +242,17 @@ export function registerAgentConfigRoutes(): void {
         );
       }
 
+      // An agent outside the caller's agent scope answers as an undeclared one,
+      // and the declared list leaves it out (the file routes' rule).
+      const hidden = await hiddenResourcesForRequest({
+        userId: loaded.userId,
+        accountId: loaded.row.accountId,
+        projectId,
+        actingTokenId: (c.get('iamTokenId') as string | undefined) ?? undefined,
+        row: loaded.row,
+      });
+      if (hidden?.agent(agentName)) return c.json(agentNotDeclaredError(manifest, agentName, hidden.agent), 404);
+
       const read = readAgentBlockV2(manifest, agentName);
       if (!read.ok) return c.json({ error: read.error, code: 'manifest_malformed' }, 400);
 
@@ -254,7 +268,7 @@ export function registerAgentConfigRoutes(): void {
       // `agents scope --show` must not exit 0 on a phantom agent
       // (KRTX-2071/KRTX-2535).
       if (read.block === null) {
-        const notDeclared = agentNotDeclaredError(manifest, agentName);
+        const notDeclared = agentNotDeclaredError(manifest, agentName, hidden?.agent ?? (() => false));
         if (notDeclared) return c.json(notDeclared, 404);
       }
 
@@ -471,6 +485,16 @@ export function registerAgentConfigRoutes(): void {
       const builtinKey = enabledBuiltinAgentKey(agentName, projectBuiltinAgents(manifest.raw));
       if (builtinKey) return c.json(builtinAgentWriteRefusal(builtinKey), 409);
 
+      // An agent outside the caller's agent scope is not read or written: it answers as an undeclared one, as on GET.
+      const hidden = await hiddenResourcesForRequest({
+        userId: loaded.userId,
+        accountId: loaded.row.accountId,
+        projectId,
+        actingTokenId: (c.get('iamTokenId') as string | undefined) ?? undefined,
+        row: loaded.row,
+      });
+      if (hidden?.agent(agentName)) return c.json(agentNotDeclaredError(manifest, agentName, hidden.agent), 404);
+
       if (typeof governanceBlock.environment === 'string') {
         const declared = manifest.raw.environments as Record<string, unknown> | undefined;
         // Declared in kortix.yaml, `default`, or a sandbox template made in the dashboard.
@@ -536,6 +560,17 @@ export function registerAgentConfigRoutes(): void {
       }
       // An agent grants only what it holds (iam/agent-grant-ceiling.ts).
       await assertNoGrantEscalation(c, projectId, grantsByAgent(extractAgents(manifest)), grantsByAgent(parsedCheck));
+      // `project.config.automerge` lets the agent's change requests merge with
+      // no review where the project flag `change_request_automerge` is on.
+      // A save after which the agent newly holds it (an entry, a group
+      // wildcard, or `*` / `all`) needs a caller, person or agent, who holds
+      // it. A save that leaves what it holds unchanged asks nothing. The rule
+      // runs whatever the flag says: the grant outlives the flag's value.
+      if (
+        grantNewlyHolds(new Map(grantBefore ? [[agentName, grantBefore]] : []), new Map(grantAfter ? [[agentName, grantAfter]] : []), PROJECT_ACTIONS.PROJECT_CONFIG_AUTOMERGE)
+      ) {
+        await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_CONFIG_AUTOMERGE);
+      }
 
       manifest.raw = edit.raw;
       const manifestPath = manifest.path || loaded.row.manifestPath || MANIFEST_FILENAME;

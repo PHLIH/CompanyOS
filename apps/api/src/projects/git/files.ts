@@ -38,6 +38,7 @@ import {
 } from './mirror';
 import { isObjectFetchTooLargeError, partialStoresEnabled } from './object-store';
 import { cachedGitRead, resolveRefSha } from './read-cache';
+import { traceGitCall } from '../../lib/git-trace';
 import type {
   GetFileHistoryOptions,
   GitBackedProject,
@@ -120,7 +121,7 @@ export interface ProjectDirectoryEntry {
 }
 
 /** Entry cap of one folder listing that asks for no page. */
-const DIRECTORY_LISTING_LIMIT = 5000;
+export const DIRECTORY_LISTING_LIMIT = 5000;
 /** Default and ceiling of a paged folder listing (`limit` or `cursor` sent). */
 export const DIRECTORY_PAGE_LIMIT = 500;
 export const DIRECTORY_PAGE_MAX_LIMIT = 2000;
@@ -147,8 +148,9 @@ export function encodeDirectoryCursor(commit: string, path: string | null | unde
 export function decodeDirectoryCursor(cursor: string, path: string | null | undefined): DirectoryPageStart | null {
   try {
     const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-    // `c` reaches `git ls-tree` as an argument: only a full sha passes.
-    if (value?.v !== 1 || !/^[0-9a-f]{40}$/.test(value.c) || typeof value.k !== 'string' || !value.k) return null;
+    // `c` reaches `git ls-tree` as an argument: only a full sha passes, or a
+    // config volume version id (`vc_` and 26 characters), which only the volume reads.
+    if (value?.v !== 1 || !/^([0-9a-f]{40}|vc_[0-9A-HJKMNP-TV-Z]{26})$/.test(value.c) || typeof value.k !== 'string' || !value.k) return null;
     if (value.p !== (normalizeTreePath(path) ?? '')) return null;
     return { commit: value.c, key: value.k };
   } catch {
@@ -296,9 +298,18 @@ export async function searchRepoFileNames(
   ref?: string,
   limit = 50,
 ): Promise<ProjectFileEntry[]> {
+  if (!query.trim()) return [];
+  return rankFileNameMatches(await listRepoFiles(project, ref), query, limit);
+}
+
+/**
+ * The file name search's rule, for every store: a case-insensitive match
+ * (basename prefix > basename substring > path substring), shortest path
+ * first, `limit` of them.
+ */
+export function rankFileNameMatches<T extends { path: string }>(files: readonly T[], query: string, limit: number): T[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  const files = await listRepoFiles(project, ref);
   return files
     .map((f) => {
       const path = f.path.toLowerCase();
@@ -309,7 +320,7 @@ export async function searchRepoFileNames(
       else if (path.includes(q)) score = 2;
       return score >= 0 ? { f, score } : null;
     })
-    .filter((x): x is { f: ProjectFileEntry; score: number } => Boolean(x))
+    .filter((x): x is { f: T; score: number } => Boolean(x))
     .sort((a, b) => a.score - b.score || a.f.path.length - b.f.path.length)
     .slice(0, limit)
     .map((x) => x.f);
@@ -741,13 +752,17 @@ const LAST_GOOD_MANIFEST_VERSIONS = 20;
  *
  * Cheap on the partial store: one request for the root trees of every commit,
  * then only the distinct file versions, newest first. A run of commits that
- * keep the same broken file costs one check.
+ * keep the same broken file costs one check. With `everyCommit`, each commit
+ * is checked, the newest {@link LAST_GOOD_MANIFEST_VERSIONS} at most: a check
+ * that also reads other files (what the manifest imports) can pass at a
+ * commit that keeps the same file.
  */
 export async function findLastGoodManifestCommit(
   project: GitBackedProject,
   path: string,
   headCommit: string,
-  isGood: (content: string) => boolean,
+  isGood: (content: string, commit: string) => boolean | Promise<boolean>,
+  opts: { everyCommit?: boolean } = {},
 ): Promise<string | null> {
   const normalized = normalizeTreePath(path);
   if (!normalized) return null;
@@ -767,13 +782,14 @@ export async function findLastGoodManifestCommit(
     if (tree.exitCode !== 0) throw new Error(tree.stderr.trim() || `git ls-tree ${commit} failed`);
     const blob = /^\d+ blob ([0-9a-f]{40})\t/m.exec(tree.stdout)?.[1];
     if (!blob) return null;
-    if (checked.has(blob)) continue;
+    const version = opts.everyCommit ? commit : blob;
+    if (checked.has(version)) continue;
     if (checked.size >= LAST_GOOD_MANIFEST_VERSIONS) return null;
-    checked.add(blob);
+    checked.add(version);
     await ensureStoreObjects(repoPath, [blob], { maxBytes: FILE_READ_MAX_BYTES });
     const shown = await runGitCapture(['cat-file', 'blob', blob], repoPath);
     if (shown.exitCode !== 0) throw new Error(shown.stderr.trim() || `git cat-file ${blob} failed`);
-    if (isGood(shown.stdout)) return commit;
+    if (await isGood(shown.stdout, commit)) return commit;
   }
   return null;
 }
@@ -937,6 +953,7 @@ export async function archiveRepoSubtree(
     throw err;
   }
 
+  traceGitCall(['archive'], repoPath);
   const proc = spawn('git', ['archive', '--format=zip', treeish], {
     cwd: repoPath,
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },

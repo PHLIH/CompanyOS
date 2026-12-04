@@ -15,7 +15,6 @@ import { and, eq } from 'drizzle-orm';
 import { createRoute, z } from '@hono/zod-openapi';
 import { errors, json } from '../../openapi';
 import { TriggerFireResultSchema, projectWebhooksApp } from '../lib/app';
-import { withProjectGitAuth } from '../lib/git';
 import { requestAuditContext } from '../lib/serializers';
 import { isUuid } from '../../shared/validate';
 import { releaseWebhookDeliveryKey, webhookDeliveryKey } from '../lib/webhook-delivery';
@@ -116,11 +115,14 @@ export function registerTriggerWebhooksRoutes(): void {
     // mirror before authentication, but bound the unauthenticated Git work by
     // project. Rotating source IPs cannot force more than one refresh per 30s.
     // A runtime trigger lives in the database only: no manifest read for it.
+    // The manifest comes from the project's config store: the config volume
+    // for a workspace served from it (no git auth, no mirror), git otherwise
+    // (the store resolves the git auth first, as before).
     const spec = isRuntimeTriggerSlug(slug)
       ? await runtimeWebhookSpec(projectId, slug)
       : await (async () => {
           if (consumeProjectWebhookManifestRefreshBudget(projectId)) invalidateProjectMirror(projectId);
-          const { specs } = await loadProjectTriggers(await withProjectGitAuth(project));
+          const { specs } = await loadProjectTriggers(project);
           return specs.find((s) => s.slug === slug) ?? null;
         })();
     if (!spec || spec.type !== 'webhook' || !spec.enabled) return reject('trigger_not_found');
