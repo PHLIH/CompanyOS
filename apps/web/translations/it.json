@@ -1413,6 +1413,10 @@
           "name": "Kortix Vault",
           "description": "Un gestore di password per gli agenti, come 1Password: ogni agente ha la propria cassaforte di accessi, password, chiavi a due fattori, codici di recupero e note sicure, cifrata in Kortix, e la usa per accedere ai siti."
         },
+        "agent_payments": {
+          "name": "Kortix Agentic Payments",
+          "description": "Carte di pagamento per gli agenti: una persona dà a un agente una carta con una nota su cosa può comprare, come se la mandasse a un collega, e l'agente paga al checkout con essa. In sviluppo: la carta è salvata per intero, CVC incluso."
+        },
         "phone_channel": {
           "name": "Canale telefonico",
           "description": "Gli agenti ottengono numeri di telefono su Telnyx: inviano SMS, fanno chiamate e parlano dal vivo, e le persone li raggiungono con un SMS o una chiamata. In sviluppo."
@@ -1433,7 +1437,8 @@
         "turnOff": "Disattiva"
       },
       "wip": "Work in progress",
-      "wipNote": "Non ancora consigliato: può cambiare o smettere di funzionare."
+      "wipNote": "Non ancora consigliato: può cambiare o smettere di funzionare.",
+      "onCount": "{on} su {total} attive"
     },
     "plan": {
       "managedByAdmin": "Gestito da un amministratore del workspace",
@@ -4040,10 +4045,9 @@
   "signup": {
     "home": "Home di Kortix",
     "signIn": "Accedi",
-    "progress": "Passaggio {current} di {total}",
     "continue": "Continua",
-    "back": "Indietro",
-    "skip": "Salta l'introduzione",
+    "progress": "Passaggio {current} di {total}",
+    "skipIntro": "Vai alla registrazione",
     "team": {
       "title": "Dove lavora il tuo team?",
       "description": "Kortix è il CompanyOS open source. Scegli un'opzione per vedere come si adatta.",
@@ -4057,7 +4061,8 @@
     },
     "together": {
       "title": "Un workspace per persone e agenti",
-      "description": "Lavora nel workspace Kortix. Il team condivide agenti, skills e memoria aziendale dal web, Slack o dalla CLI."
+      "description": "Lavora nel workspace Kortix. Il team condivide agenti, skills e memoria aziendale dal web, Slack o dalla CLI.",
+      "channel": "Il team chiede agli agenti direttamente in {channel}. Ogni thread è una sessione nel workspace Kortix condiviso."
     },
     "memory": {
       "title": "Un framework alla base. Un repo tuo.",
@@ -4073,43 +4078,49 @@
       "description": "Ogni sessione gira sul proprio computer cloud isolato. Il lavoro della sessione arriva su main tramite una change request che una persona approva."
     },
     "finish": {
-      "title": "Crea il tuo workspace",
-      "description": "Inizia con il piano Free. Prima il tuo account, poi un workspace tutto tuo.",
-      "cta": "Crea il tuo account",
-      "signIn": "Ho già un account",
-      "pointOpen": "Open source. Leggilo, fanne un fork, verificalo.",
-      "pointModels": "Qualsiasi provider di modelli con le tue chiavi. Oppure il tuo abbonamento ChatGPT o Claude Pro/Max, nei limiti del provider.",
-      "pointHost": "Usa Kortix Cloud o la tua infrastruttura. Con il self-hosting gestisci e paghi server, calcolo e modelli."
+      "title": "Crea il tuo account gratuito",
+      "description": "500 crediti al mese sul tuo primo workspace."
     },
     "art": {
       "workspace": "Il tuo workspace",
-      "shared": "Agenti, skill e memoria condivisi",
+      "chat": "Nuova chat",
+      "pasted": "Ecco di nuovo la pipeline",
+      "sessions": "Sessioni",
+      "agents": "Agenti",
+      "skills": "Skill",
+      "memory": "Memoria",
+      "launch": "Piano di lancio",
+      "slackAsk": "@Kortix scrivi la bozza dell'annuncio",
+      "toolsTitle": "Nuovi lead",
+      "toolsAsk": "Ricontatta i nuovi lead di questa settimana",
+      "apps": "Oltre 3.000 app",
       "changeTitle": "Report settimanale della pipeline",
       "changeMeta": "Change request aperta da un agente",
-      "review": "Pronta per la revisione"
+      "review": "Pronta per la revisione",
+      "approve": "Approva",
+      "aloneReply": "Certo. Incolla anche i numeri della settimana scorsa così posso confrontarli.",
+      "launchReply": "Il piano è pronto: tre fasi, responsabili e date.",
+      "toolGmail": "Trovati 12 nuovi lead",
+      "toolHubspot": "Aggiornati 12 contatti",
+      "toolSlack": "Riepilogo pubblicato in #sales",
+      "toolsDone": "Ho preparato un follow-up per ogni lead.",
+      "working": "Ci sto lavorando…",
+      "openInKortix": "Apri in Kortix",
+      "changeLeads": "Follow-up per 12 nuovi lead",
+      "mailToAgent": "a agent@acme.kortix.email",
+      "teamsPosts": "Post",
+      "teamsFiles": "File"
     }
   },
   "workspaceOnboarding": {
-    "setup": {
-      "title": "Configura le app selezionate",
-      "description": "Collega le app scelte. Torna indietro per cambiare la selezione oppure collegale più tardi."
-    },
     "progress": "Passaggio {current} di {total}",
-    "back": "Indietro",
     "continue": "Continua",
     "skip": "Salta per ora",
     "tryAgain": "Riprova",
     "connected": "Connesso",
     "profile": {
-      "title": "Racconta a Kortix del tuo team",
-      "description": "Le tue risposte danno contesto agli agenti dal primo messaggio. Ogni campo è facoltativo.",
-      "useCase": "Per cosa userai Kortix?",
-      "useCaseNote": "Raccontacelo in poche parole",
-      "size": "Dimensione del team",
-      "sizeOption": "{size} persone",
-      "domain": "Sito web dell'azienda",
-      "saveFailed": "Le tue risposte non sono state salvate. {reason}",
-      "domainPlaceholder": "acme.com"
+      "title": "Per cosa userai Kortix?",
+      "saveFailed": "Le tue risposte non sono state salvate. {reason}"
     },
     "useCases": {
       "founder": "Guidare un'azienda",
@@ -4129,9 +4140,17 @@
       "addKey": "Aggiungi chiave del provider",
       "readFailed": "Impossibile leggere l'elenco dei modelli."
     },
+    "chat": {
+      "title": "Aggiungi Kortix a {channel}",
+      "description": "Menziona Kortix in qualsiasi canale per affidargli un compito.",
+      "meta": "Menziona Kortix in un canale con un compito",
+      "add": "Aggiungi a {channel}",
+      "setUp": "Configura {channel}",
+      "teams": "Microsoft Teams"
+    },
     "apps": {
-      "title": "Porta i tuoi strumenti",
-      "description": "Collega le app in cui lavora il tuo team. Le credenziali dei connettori sono gestite lato server e non entrano mai nella macchina.",
+      "title": "Collega i tuoi strumenti",
+      "description": "Gli agenti lavorano in queste app per te. Aggiungine altre quando vuoi.",
       "slackMeta": "Menziona Kortix in un canale con un compito",
       "addSlack": "Aggiungi a Slack",
       "connect": "Collega",
@@ -4143,65 +4162,85 @@
         "notion": "Documenti e wiki",
         "linear": "Issue e progetti"
       },
-      "more": "Oltre 3.000 app con un clic.",
       "browse": "Sfoglia tutte le app",
       "readFailed": "Impossibile leggere le app del workspace.",
-      "search": "Cerca un’app da collegare",
-      "noResults": "Nessuna app corrispondente. Prova un altro nome.",
       "loading": "Caricamento delle app…",
-      "loadMore": "Mostra altre app"
+      "loadMore": "Mostra altre app",
+      "signInUnavailable": "{name} non ha l’accesso con un clic. Aggiungila da Sfoglia tutte le app.",
+      "signInFailed": "L’accesso a {name} non è stato completato. Riprova."
+    },
+    "invite": {
+      "title": "Invita il tuo team",
+      "description": "I colleghi condividono agenti, skill e memoria di questo workspace. Ognuno riceve un'email per unirsi.",
+      "label": "Email dei colleghi",
+      "placeholder": "Email, separate da virgole",
+      "send": "Invita",
+      "sent": "Invitato",
+      "meta": "Entra come membro",
+      "invalid": "Non è un'email: {value}",
+      "empty": "Scrivi almeno un'email.",
+      "already": "Queste email sono già invitate.",
+      "failed": "{email}: {reason}"
     },
     "finish": {
-      "title": "Controlla e apri il tuo workspace",
-      "description": "Ecco con cosa partono gli agenti. Ciò che non è collegato si può aggiungere in seguito.",
       "cta": "Apri il workspace",
-      "failed": "Impossibile completare la configurazione. {reason}",
-      "profileSaved": "Profilo del team salvato",
-      "profileSkipped": "Profilo del team saltato",
-      "modelMissing": "Nessun modello collegato",
-      "appsConnected": "{count, plural, one {# app collegata} other {# app collegate}}",
-      "appsSkipped": "Nessuna app collegata",
-      "modelWarning": "Le sessioni non possono partire finché non colleghi un modello. La prima chat propone di collegarne uno."
-    },
-    "art": {
-      "workspace": "Il tuo workspace",
-      "shared": "Agenti, skill e memoria condivisi",
-      "changeRequest": "richiesta di modifica"
+      "failed": "Impossibile completare la configurazione. {reason}"
     }
   },
   "firstChat": {
     "title": "La tua prima chat con Kortix",
     "greeting": "Ti diamo il benvenuto, {name}. Sono Kortix.",
     "greetingNoName": "Ti diamo il benvenuto. Sono Kortix.",
-    "intro": "Portami qualsiasi cosa: un'attività, un workflow o un'idea non ancora definita. La risolviamo insieme.",
-    "canTitle": "Cosa puoi fare con Kortix",
-    "can": {
-      "work": {
-        "title": "Affida lavoro vero",
-        "body": "Ricerche, documenti, presentazioni, fogli di calcolo e siti. Ogni sessione ha la propria macchina isolata."
+    "intro": "Scegli un primo messaggio o dimmi a cosa stai lavorando.",
+    "startersLabel": "Primi messaggi",
+    "setupHint": "Configurazione guidata di profilo, azienda, team e strumenti",
+    "starters": {
+      "founder": {
+        "first": "Scrivi l’aggiornamento per gli investitori di questa settimana",
+        "second": "Analizza i nostri tre principali concorrenti",
+        "third": "Riassumimi la posta in arrivo ogni mattina"
       },
-      "memory": {
-        "title": "Si ricorda",
-        "body": "Ciò che impara su di te, sul tuo team e sulla tua azienda lo porta in ogni sessione."
+      "engineering": {
+        "first": "Rivedi le mie pull request aperte",
+        "second": "Smista gli errori di produzione di questa settimana",
+        "third": "Scrivi le note della nostra ultima release"
       },
-      "tools": {
-        "title": "Lavora nei tuoi strumenti",
-        "body": "Oltre 3.000 app con un clic. Le credenziali dei connettori non entrano mai nella macchina."
+      "product_design": {
+        "first": "Scrivi la specifica di una funzionalità che sto pianificando",
+        "second": "Riassumi i feedback recenti dei nostri utenti",
+        "third": "Trasforma un’idea in un prototipo funzionante"
       },
-      "chat": {
-        "title": "Entra nella chat del team",
-        "body": "Menzionalo in Slack o Microsoft Teams con un compito."
+      "sales": {
+        "first": "Fai ricerche sui clienti che incontro questa settimana",
+        "second": "Scrivi i follow-up per le mie trattative aperte",
+        "third": "Crea un report della pipeline da condividere"
       },
-      "schedule": {
-        "title": "Lavora da solo",
-        "body": "I trigger avviano il lavoro secondo una pianificazione o da un webhook."
+      "marketing": {
+        "first": "Scrivi un post per il nostro prossimo lancio",
+        "second": "Fai un report sulle campagne del mese scorso",
+        "third": "Pianifica il calendario dei contenuti del prossimo mese"
       },
-      "apps": {
-        "title": "Crea app",
-        "body": "Strumenti interni e dashboard, ospitati con accesso."
+      "support": {
+        "first": "Scrivi le risposte ai miei ticket di assistenza aperti",
+        "second": "Riassumi i principali problemi di assistenza di questa settimana",
+        "third": "Scrivi un articolo di aiuto da un ticket risolto"
+      },
+      "finance_ops": {
+        "first": "Crea un report mensile dei ricavi",
+        "second": "Riconcilia i pagamenti del mese scorso",
+        "third": "Elenca le fatture scadute e scrivi i solleciti"
+      },
+      "hr_recruiting": {
+        "first": "Scrivi l’annuncio per una posizione aperta",
+        "second": "Valuta le candidature per una posizione aperta",
+        "third": "Prepara un piano di onboarding per una nuova persona"
+      },
+      "other": {
+        "first": "Fai ricerche su un argomento e scrivi un report",
+        "second": "Crea uno strumento interno per il mio team",
+        "third": "Automatizza un’attività che faccio ogni settimana"
       }
     },
-    "startHint": "Di’ a Kortix qui sotto a cosa stai lavorando, oppure invia «Guidami alla scoperta di Kortix» per una configurazione guidata.",
     "placeholder": "Dì a Kortix su cosa stai lavorando",
     "kickoff": "Guidami alla scoperta di Kortix"
   },
@@ -21701,7 +21740,8 @@
       "text35576b2f227e": "Ancora nessun trigger di evento",
       "text3eca5ea78f9c": "Creane uno per far partire un agente quando in questo workspace viene registrato un evento.",
       "textPhoneChannel": "Telefono",
-      "triggerOnCall": "Su chiamata"
+      "triggerOnCall": "Su chiamata",
+      "triggerDueNow": "In scadenza ora"
     },
     "publicShareConfirm": {
       "title": "Creare un link pubblico?",
@@ -22214,7 +22254,7 @@
     "postToPrivate": "Privato: i trigger non possono pubblicare qui",
     "appLabel": "App",
     "appPlaceholder": "Scegli un'App",
-    "eventsOff": "Gli eventi dei connettori sono in beta e disattivati per questo workspace. Attivali in Flag delle funzionalità, nell’amministrazione del workspace.",
+    "eventsOff": "Composio event triggers è in beta e disattivato per questo workspace. Attiva «Composio event triggers» in Feature flags, nelle impostazioni del workspace.",
     "thenLabel": "Cosa fa un’attivazione",
     "thenAgent": "Esegui un agente",
     "thenApp": "Chiama un’app",
@@ -22240,9 +22280,9 @@
     "rowScheduleHint": "Scrivi quando, ad esempio every monday 9am",
     "rowWebhook": "Nuovo URL webhook",
     "rowConnect": "Connetti {app}",
-    "rowConnectAny": "Connetti un'app",
+    "rowConnectAny": "Connetti un'app Composio",
     "rowConnectHint": "Poi scegli uno dei suoi eventi",
-    "rowConnectOff": "Disattivato per questo workspace",
+    "rowConnectOff": "Attiva Composio event triggers in Feature flags",
     "rowTyped": "Ogni evento corrispondente",
     "rowNotSeen": "Non ancora visto",
     "rowWhenListened": "Registrato quando un trigger lo ascolta",
@@ -22265,7 +22305,13 @@
     "healthLastMatch": "Ultimo evento corrispondente {when}",
     "healthNoMatch": "Ancora nessun evento corrispondente",
     "healthOpenEvent": "Apri evento",
-    "healthOpenEvents": "Apri Eventi"
+    "healthOpenEvents": "Apri Eventi",
+    "rowConnectAnyHint": "Gmail, Slack, GitHub, Stripe e altre",
+    "composioOffTitle": "Composio event triggers è disattivato",
+    "webhookAddressLabel": "Indirizzo web",
+    "webhookAddressHelp": "Dallo all'altra app. Funziona appena crei il trigger.",
+    "webhookKeyHelp": "Entrambe le parti firmano ogni richiesta con questa chiave, così nessun altro può avviare il tuo agente. La salviamo come secret del workspace.",
+    "signingSecretLabel": "Secret di firma"
   },
   "gatewayAccess": {
     "heroTitle": "Usa i modelli di questo workspace ovunque",
@@ -22344,30 +22390,30 @@
     "loadErrorBody": "Controlla la connessione e riprova."
   },
   "sessionOversight": {
-    "label": "Gli admin possono aprire ogni sessione e canale",
-    "description": "Proprietari e admin del workspace possono aprire qualsiasi sessione e canale di questo workspace, anche quelli privati. Ogni sessione aperta così è nel registro di audit.",
-    "ownerOnlyDescription": "Proprietari e admin del workspace possono aprire qualsiasi sessione e canale di questo workspace, anche quelli privati. Solo un proprietario del workspace può cambiarlo.",
-    "enableTitle": "Consentire agli admin di aprire ogni sessione?",
-    "enableDescription": "Proprietari e admin del workspace potranno aprire ogni sessione e canale di questo workspace, anche quelli che i membri hanno tenuto privati. I membri vedono un avviso nella finestra di condivisione. Ogni sessione aperta così viene registrata nel registro di audit.",
+    "label": "Gli admin possono aprire sessioni, canali e cartelle privati",
+    "description": "I proprietari e gli admin del workspace possono aprire qualsiasi sessione, canale e cartella personale di ogni persona in File, anche quelli privati. Ogni apertura è nel registro di audit.",
+    "ownerOnlyDescription": "I proprietari e gli admin del workspace possono aprire qualsiasi sessione, canale e cartella personale di ogni persona in File, anche quelli privati. Solo un proprietario del workspace può cambiarlo.",
+    "enableTitle": "Consentire agli admin di aprire il lavoro privato?",
+    "enableDescription": "I proprietari e gli admin del workspace potranno aprire ogni sessione, canale e cartella personale di ogni persona in File, anche quelli che i membri hanno tenuto privati. I membri vedono un avviso nella finestra di condivisione. Ogni apertura viene registrata nel registro di audit, e il proprietario di una cartella vede quali admin l'hanno aperta.",
     "enableConfirm": "Attiva",
-    "disableTitle": "Non consentire più agli admin di aprire ogni sessione?",
-    "disableDescription": "Sessioni e canali privati tornano ai loro proprietari e alle persone con cui sono condivisi. Gli admin mantengono l'accesso solo a ciò che è condiviso con loro.",
+    "disableTitle": "Impedire agli admin di aprire il lavoro privato?",
+    "disableDescription": "Sessioni, canali privati e cartelle personali tornano ai loro proprietari e alle persone con cui sono condivisi. Gli admin mantengono l'accesso solo a ciò che è condiviso con loro.",
     "disableConfirm": "Disattiva",
-    "enabledToast": "Ora gli admin possono aprire ogni sessione",
-    "disabledToast": "Le sessioni private sono di nuovo solo del proprietario",
+    "enabledToast": "Ora gli admin possono aprire sessioni, canali e cartelle privati",
+    "disabledToast": "Il lavoro privato è di nuovo solo del proprietario",
     "failedToast": "Impossibile aggiornare questa impostazione",
     "shareDisclosure": "Proprietari e admin del workspace possono aprire ogni sessione di questo workspace, qualunque sia la tua scelta qui."
   },
   "dataBoundary": {
     "label": "Confine dati UE",
-    "description": "Mantiene i dati di questo workspace nell'UE. Le funzioni che inviano dati fuori dall'UE sono disattivate. I modelli restano attivi: dove vanno i loro dati dipende da come li configuri.",
+    "description": "Mantiene le sandbox e i file di questo workspace nell'UE e disattiva i connettori Composio e Pipedream. Modelli, canali, ricerca web, dettatura e notifiche push continuano a funzionare tramite servizi negli Stati Uniti.",
     "noPermissionDescription": "Mantiene i dati di questo workspace nell'UE. Solo i proprietari e gli admin del workspace possono modificarlo.",
     "modelsNoticeTitle": "Il confine dei dati UE è attivo",
     "enableTitle": "Attivare il confine dati UE?",
-    "enableDescription": "I connettori Composio e Pipedream, i canali, la ricerca web, la dettatura e le notifiche push si disattivano per tutti in questo workspace. Ogni modello e provider continua a funzionare: dove vanno i loro dati dipende da come li configuri.",
+    "enableDescription": "Sandbox e file restano nell'UE, e i connettori Composio e Pipedream si disattivano per tutti in questo workspace. Modelli, canali, ricerca web, dettatura e notifiche push continuano a funzionare tramite servizi negli Stati Uniti.",
     "enableConfirm": "Attiva",
     "disableTitle": "Disattivare il confine dati UE?",
-    "disableDescription": "Tutte le funzioni tornano a funzionare, e il nuovo lavoro in questo workspace può inviare dati fuori dall'UE.",
+    "disableDescription": "I connettori Composio e Pipedream tornano a funzionare, e nuove sandbox e nuovi file possono essere creati fuori dall'UE.",
     "disableConfirm": "Disattiva",
     "enabledToast": "Confine dati UE attivo",
     "disabledToast": "Confine dati UE disattivato",
@@ -22385,6 +22431,7 @@
     "deletedToast": "{count, plural, one {# sessione eliminata} other {# sessioni eliminate}}",
     "notDeletedToast": "{count, plural, one {# sessione non è stata eliminata} other {# sessioni non sono state eliminate}}. Solo il proprietario di una sessione o un manager del workspace può eliminarla.",
     "deleteFailed": "Impossibile eliminare le sessioni",
+    "contactAction": "Contattaci",
     "states": {
       "in_eu": "Nell'UE",
       "blocked": "Disattivato",
@@ -22414,7 +22461,7 @@
       },
       "dictation": {
         "name": "Dettatura",
-        "blocked": "L'input vocale è disattivato: il suo servizio vocale gira negli Stati Uniti.",
+        "depends": "L'input vocale continua a funzionare. Il suo servizio vocale funziona negli Stati Uniti.",
         "open": "Gira su un servizio vocale negli Stati Uniti."
       },
       "connectors": {
@@ -22424,17 +22471,17 @@
       },
       "channels": {
         "name": "Canali",
-        "blocked": "Slack, Microsoft Teams, Telegram, Discord ed email.",
+        "depends": "Slack, Microsoft Teams, Telegram, Discord e l'email continuano a funzionare. I loro messaggi passano per servizi negli Stati Uniti.",
         "open": "Slack, Microsoft Teams, Telegram, Discord e l'email funzionano negli Stati Uniti."
       },
       "web_search": {
         "name": "Ricerca web",
-        "blocked": "Gli agenti non possono usare la ricerca web e il lettore di pagine integrati.",
+        "depends": "Gli agenti continuano a cercare sul web e a leggere pagine, tramite servizi negli Stati Uniti.",
         "open": "Passa per servizi negli Stati Uniti."
       },
       "push_notifications": {
         "name": "Notifiche push",
-        "blocked": "Le notifiche via email e in app arrivano ancora.",
+        "depends": "Vengono ancora inviate, tramite servizi negli Stati Uniti.",
         "open": "Inviate tramite servizi negli Stati Uniti."
       }
     }
@@ -22637,7 +22684,6 @@
     "statusNoTools": "Nessuno strumento",
     "connectAccount": "Connetti",
     "notSignedIn": "Accesso non effettuato",
-    "perAgentVaults": "Ogni agente ha la propria cassaforte",
     "credentialRejected": "Credenziale rifiutata: sostituiscila",
     "deliveryEmailFailed": "{count, plural, one {Un’email non è riuscita {time}} other {# email non riuscite, l’ultima {time}}}",
     "deliveryMessageFailed": "{count, plural, one {Un messaggio non è riuscito {time}} other {# messaggi non riusciti, l’ultimo {time}}}",
@@ -22875,18 +22921,15 @@
     "typeFilterKortix": "Kortix",
     "scopeAll": "Tutti",
     "scopeAdded": "Aggiunti",
-    "vaultTitle": "Casseforti degli agenti",
-    "vaultDescription": "Ogni agente accede con i propri account. Affida qui un accesso a un agente: questa pagina non mostra più la password, e l'agente la legge solo quando accede. Ciò che ha affidato una persona può essere modificato dalle persone; gli accessi propri di un agente si possono solo rimuovere.",
+    "vaultDescription": "Ogni account qui è una cassaforte. La cassaforte di un agente è condivisa solo con quell'agente; Condividi la dà ad altri agenti o persone. Una password non viene più mostrata.",
     "vaultAddLogin": "Aggiungi accesso",
-    "vaultNoAgents": "In kortix.yaml non è ancora dichiarato nessun agente.",
-    "vaultAgent": "Agente",
-    "vaultEmpty": "{agent} non ha ancora accessi",
+    "vaultEmpty": "{vault} non ha ancora accessi",
     "vaultHasPassword": "Password",
     "vaultHas2fa": "2FA",
     "vaultHasNote": "Nota",
     "vaultRecoveryCodes": "{count, plural, one {# codice di recupero} other {# codici di recupero}}",
     "vaultRemove": "Rimuovi",
-    "vaultAddTitle": "Aggiungi un accesso per {agent}",
+    "vaultAddTitle": "Aggiungi un accesso a {vault}",
     "vaultAddDescription": "L'accesso con cui entra l'agente: la password, la chiave a due fattori e i codici di recupero, e note o altri segreti.",
     "vaultSite": "Sito",
     "vaultSitePlaceholder": "github.com",
@@ -22896,19 +22939,17 @@
     "vaultNote": "Nota sicura",
     "vaultCancel": "Annulla",
     "vaultSave": "Salva nella cassaforte",
-    "vaultSaved": "Salvato nella cassaforte di {agent}",
+    "vaultSaved": "Salvato in {vault}",
     "vaultRemoveTitle": "Rimuovere {label}?",
-    "vaultRemoveDescription": "{agent} perde questo elemento e ogni segreto al suo interno: password, nota, chiave a due fattori e codici di recupero.",
+    "vaultRemoveDescription": "Questo elimina l'elemento e ogni segreto al suo interno: password, nota, chiave a due fattori e codici di recupero.",
     "vaultPendingApproval": "Salvato quando una persona lo approva",
     "vaultPointer": "Gli accessi con cui i tuoi agenti entrano nei siti web sono in",
     "vaultPointerLink": "Kortix Vault",
-    "vaultUpdated": "Aggiornato nella cassaforte di {agent}",
+    "vaultUpdated": "Aggiornato in {vault}",
     "vaultRemoved": "{label} rimosso",
     "vaultRemovePendingApproval": "Rimosso quando una persona lo approva",
-    "vaultNeedsAdmin": "Solo chi amministra i connettori può vedere e affidare gli accessi degli agenti.",
     "vaultLoadFailed": "Impossibile caricare le casseforti",
     "vaultRetry": "Riprova",
-    "vaultAddedByPerson": "Affidato",
     "vaultEdit": "Modifica {label}",
     "vaultEditTitle": "Modifica {label}",
     "vaultEditDescription": "Lascia un campo vuoto per mantenere il valore salvato.",
@@ -22960,9 +23001,56 @@
     "vaultSetupCodeExpires": "Valido per {seconds, plural, one {# altro secondo} other {# altri secondi}}",
     "vaultSetupCodeExpired": "Questo codice è scaduto. Salva di nuovo la chiave per averne uno nuovo, o chiedi all'agente: può ottenere un codice nuovo.",
     "vaultDone": "Fatto",
+    "paymentsTitle": "Carte",
+    "paymentsDescription": "Un account è un portafoglio. Aggiungi una carta a un portafoglio con una nota su cosa può comprare, poi usa Condividi per dare il portafoglio agli agenti che possono pagare con essa. Qui nessuno può rileggere un numero di carta.",
+    "paymentsAddCard": "Aggiungi carta",
+    "paymentsWipTitle": "In sviluppo",
+    "paymentsWipNotice": "Kortix salva la carta così come la inserisci, CVC incluso, cifrata con la chiave di questo workspace. Salvare un CVC non è conforme a PCI DSS. L'agente legge la carta intera quando paga, e può comparire nella sua sessione. Kortix non impone alcun limite: scrivi nella nota quanto può spendere l'agente. Usa una carta che puoi bloccare, con un limite basso, o una carta virtuale della tua banca.",
+    "paymentsNoWallet": "Nessun portafoglio è condiviso con te",
+    "paymentsNoWalletHint": "Usa Aggiungi account per creare un portafoglio, per esempio \"Carta Ops\". Poi aggiungi qui la sua carta e usa Condividi per dare il portafoglio agli agenti che possono pagare con essa.",
+    "paymentsPickWallet": "Portafoglio",
+    "paymentsLoadFailed": "Impossibile caricare le carte",
+    "paymentsEmpty": "{wallet} non ha ancora carte",
+    "paymentsExpires": "Scade: {date}",
+    "paymentsEdit": "Modifica {label}",
+    "paymentsRemoveCard": "Rimuovi {label}",
+    "paymentsRemoved": "{label} rimossa",
+    "paymentsRemoveTitle": "Rimuovere {label}?",
+    "paymentsRemoveDescription": "Gli agenti con cui {wallet} è condiviso non possono più leggere questa carta. Numero, scadenza e CVC salvati vengono eliminati.",
+    "paymentsPendingApproval": "Questa modifica attende l'approvazione.",
+    "paymentsAddTitle": "Aggiungi una carta a {wallet}",
+    "paymentsAddDescription": "Come mandare una carta a un collega: l'agente paga con essa e segue la tua nota.",
+    "paymentsEditTitle": "Modifica {label}",
+    "paymentsEditDescription": "Cambiano solo i campi che compili.",
+    "paymentsLabel": "Nome",
+    "paymentsLabelPlaceholder": "Visa Ops",
+    "paymentsNumber": "Numero di carta",
+    "paymentsKeepNumber": "•••• {last4}: lascia vuoto per mantenerlo",
+    "paymentsExpiry": "Scadenza",
+    "paymentsCvc": "CVC",
+    "paymentsCardholder": "Nome sulla carta",
+    "paymentsBilling": "Indirizzo di fatturazione",
+    "paymentsLine1": "Via",
+    "paymentsLine2": "Interno, scala",
+    "paymentsCity": "Città",
+    "paymentsState": "Stato o regione",
+    "paymentsPostal": "CAP",
+    "paymentsCountry": "Paese (US)",
+    "paymentsKeepAddress": "È salvato un indirizzo di fatturazione: lascia vuoti questi campi per mantenerlo.",
+    "paymentsNote": "Nota per l'agente",
+    "paymentsNotePlaceholder": "Solo per domini e crediti API. Fino a $50 per acquisto; oltre, chiedimelo.",
+    "paymentsNoteHint": "L'agente legge questa nota insieme alla carta. Kortix non la impone.",
+    "paymentsCancel": "Annulla",
+    "paymentsSave": "Salva",
+    "paymentsSaved": "{label} salvata",
+    "paymentsAdded": "Carta aggiunta a {wallet}",
     "vaultHas2faCounter": "2FA (contatore)",
-    "vaultSavedByAgent": "Salvato da {agent}",
-    "vaultMyKortix": "My Kortix (il tuo)"
+    "vaultTabsLabel": "Dettagli dell'elemento",
+    "vaultNameHint": "Necessario per una nota senza sito: l'agente trova la nota tramite esso.",
+    "vaultItemsTitle": "Accessi e note",
+    "vaultNoUsableVault": "Nessuna cassaforte è condivisa con te",
+    "vaultNoUsableVaultHint": "La cassaforte di ogni agente è condivisa solo con quell'agente. Apri Condividi su una cassaforte e aggiungiti per vedere e modificare i suoi accessi, oppure usa Aggiungi account per una nuova cassaforte.",
+    "vaultPickVault": "Cassaforte"
   },
   "connectMcp": {
     "title": "Collega Kortix tramite MCP",
@@ -23618,23 +23706,23 @@
     "addAccess": "Aggiungi un agente",
     "notGrantable": "Questa cartella tiene insieme la struttura e non può essere condivisa. Condividi una cartella al suo interno.",
     "viewOnlyAccess": "Solo gli admin del workspace possono cambiare quali agenti ricevono questa cartella.",
-    "noGrants": "Nessuno ha ancora ricevuto l'accesso qui. Gli admin del workspace possono aprire ogni cartella.",
+    "noGrants": "Nessuno ha ancora ricevuto accesso qui. Gli admin del workspace possono aprire ogni cartella tranne quelle personali.",
     "myFolder": "La mia cartella",
-    "myFolderHint": "La tua cartella: solo tu e gli admin del workspace potete aprirla, ed è la tua scrivania nelle tue sessioni",
+    "myFolderHint": "La tua cartella: solo tu e le persone con cui la condividi potete aprirla, ed è la tua scrivania nelle tue sessioni",
     "sharedWithMeHint": "Cartelle che altre persone hanno condiviso con te",
     "sessionNoFolders": "Nessuna cartella è montata in questa sessione.",
     "folderAccessDescription": "Scegli quali agenti ricevono questa cartella. Ogni sessione di un agente scelto la monta, e chiunque possa usare quell’agente può aprirla.",
     "whoCanAccess": "Chi ha accesso",
     "whoCanAccessFolder": "Chi può accedere a {name}",
     "accessPanelDescription": "Gli agenti con accesso ricevono questa cartella e tutto ciò che contiene, così come chiunque possa usarli.",
-    "accessPanelRoot": "Apri una cartella per scegliere quali agenti la ricevono. La cartella personale di ciascuno si apre per lui e per gli admin del workspace.",
+    "accessPanelRoot": "Apri una cartella per scegliere quali agenti la ricevono. La cartella personale di ogni persona si apre solo per lei, a meno che un proprietario del workspace lo consenta agli admin in Sicurezza.",
     "audienceEveryoneDescription": "Tutte le persone che lavorano in questo workspace e ogni sessione al suo interno.",
     "audienceAdmins": "Solo amministratori",
     "audienceAdminsShort": "Gli amministratori del workspace possono aprirla e condividerla",
     "audienceAdminsDescription": "Gli admin del workspace possono aprirla. Nessun agente la riceve finché non ne aggiungi uno.",
     "audienceOnlyYou": "Solo tu",
     "audienceOnlyOwner": "Solo {name}",
-    "audienceOwnerDescription": "La cartella personale di una persona si apre per lei e per gli admin del workspace. Ogni volta che un admin la apre, la persona lo vede.",
+    "audienceOwnerDescription": "La cartella personale di una persona si apre solo per lei. Gli admin del workspace la aprono solo se un proprietario del workspace lo consente in Sicurezza, e il suo proprietario vede ogni apertura.",
     "audienceSpecific": "Agenti specifici",
     "audienceSpecificDescription": "Ogni sessione degli agenti scelti la monta. Chiunque possa usarne uno può aprirla, oltre agli admin del workspace.",
     "inheritedEveryoneNote": "Tutti in questo workspace hanno già accesso tramite {path}. Modificalo lì per restringerlo.",
@@ -27457,7 +27545,7 @@
   },
   "accountDpa": {
     "rowLabel": "Accordo sul trattamento dei dati (DPA)",
-    "rowDescription": "Facoltativo. Apre Documenso. Lì inserisci i dati dell’azienda e Documenso ti invia via email la copia firmata.",
+    "rowDescription": "Facoltativo. Apre Documenso. Lì inserisci i dati dell’azienda, firmi e poi scarichi la copia firmata.",
     "sign": "Firma il DPA",
     "emailDescription": "Facoltativo. Scrivi a legal@kortix.com per un DPA firmato.",
     "email": "Scrivi a legal"
@@ -27611,7 +27699,9 @@
       "description": "Un workspace è il luogo in cui la tua azienda lavora con Kortix: persone, agenti e tutto ciò che creano.",
       "submit": "Crea workspace",
       "restricted": "Questo server crea workspace solo per le persone invitate. Chiedi a un amministratore di invitare {email}.",
-      "freeCreditsRule": "Solo il tuo primo workspace riceve i crediti gratuiti mensili."
+      "freeCreditsRule": "Solo il tuo primo workspace riceve i crediti gratuiti mensili.",
+      "euDataBoundary": "Mantieni i dati di questo workspace nell'UE",
+      "euDataBoundaryHint": "Sandbox e file restano nell'UE. I connettori Composio e Pipedream sono disattivati. Puoi cambiarlo più tardi in Sicurezza."
     },
     "settings": {
       "title": "Impostazioni del workspace",
@@ -27655,7 +27745,8 @@
         "dangerZone": "Zona pericolosa",
         "evalDatasets": "Dataset",
         "evalTasks": "Attività",
-        "evalJobs": "Job"
+        "evalJobs": "Job",
+        "events": "Eventi"
       },
       "accessTitle": "Accesso",
       "accessDescription": "Chi può aprire questo workspace e con quale ruolo.",
@@ -28616,9 +28707,7 @@
     "notShown": "Non visibile"
   },
   "workspaceEvents": {
-    "tabTriggers": "Trigger",
     "tabEvents": "Eventi",
-    "viewLabel": "Trigger o eventi",
     "stateAll": "Tutti",
     "stateFailed": "Non riuscito",
     "statePending": "In attesa",
@@ -28687,7 +28776,10 @@
     "claimFailed": "Impossibile prendere in carico il soggetto",
     "releaseFailed": "Impossibile rilasciare il soggetto",
     "startedBy": "Avviata da <code>{type}</code>",
-    "startedByEvent": "Avviata da un evento"
+    "startedByEvent": "Avviata da un evento",
+    "pageTitle": "Eventi",
+    "pageDescription": "Cosa è successo in questo workspace e cosa ha reagito.",
+    "setUpTrigger": "Configura un trigger"
   },
   "botPage": {
     "title": "Bot",

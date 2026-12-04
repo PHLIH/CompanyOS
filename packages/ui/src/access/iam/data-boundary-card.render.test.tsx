@@ -42,6 +42,27 @@ describe('DataBoundaryCard — the turn-on is a hard block while anything is lis
     expect(html).toContain('Remove the 2 items below first. Then you can turn it on.');
     expect(html).toContain('Remove these first');
     expect(html.match(/Delete sessions/g)).toHaveLength(1);
+    // One box: the switch, then the blockers, then the data locations, in that order inside it.
+    expect(html.match(/data-testid="data-boundary-box"/g)).toHaveLength(1);
+    const box = html.indexOf('data-testid="data-boundary-box"');
+    const order = [html.indexOf('role="switch"'), html.indexOf('data-testid="data-boundary-blockers"'), html.indexOf('data-testid="data-boundary-parts"')];
+    expect(order.every((at) => at > box)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  test('Files outside the EU: people cannot move them, so the row offers Contact us, an email to support naming the account', () => {
+    const html = render({
+      ...OFF,
+      blockers: [
+        { id: 'files_region', message: 'The drive "Files" is stored in us-east, outside the EU.' },
+        { id: 'connector', message: 'The connector "Google Drive" is connected through Pipedream.' },
+      ],
+    });
+    const links = html.match(/<a [^>]*href="mailto:[^"]*"[^>]*>[^<]*<\/a>/g) ?? [];
+    expect(links).toHaveLength(1);
+    expect(links[0]).toContain('mailto:support@kortix.com?subject=');
+    expect(decodeURIComponent(links[0]!.replaceAll('&amp;', '&'))).toContain('Account ID: A1');
+    expect(links[0]).toContain('>Contact us</a>');
   });
 
   test('nothing listed: the switch is enabled, with no hint and no list', () => {

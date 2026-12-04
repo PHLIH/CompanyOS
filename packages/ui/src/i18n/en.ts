@@ -913,6 +913,10 @@ const catalog = {
           "name": "Kortix Vault",
           "description": "A password manager for agents, like 1Password: each agent keeps its own vault of logins, passwords, two-factor keys, recovery codes and secure notes, encrypted in Kortix, and signs in to sites with them."
         },
+        "agent_payments": {
+          "name": "Kortix Agentic Payments",
+          "description": "Payment cards for agents: a person gives an agent a card with a note on what it may buy, like sending it to a coworker, and the agent pays checkouts with it. Work in progress: the card is stored whole, CVC included."
+        },
         "phone_channel": {
           "name": "Phone channel",
           "description": "Agents get phone numbers on Telnyx: they send texts, make calls and talk live, and people reach them by text or call. Work in progress."
@@ -933,7 +937,8 @@ const catalog = {
         "turnOff": "Turn off"
       },
       "wip": "Work in progress",
-      "wipNote": "Not recommended yet: it can change or break."
+      "wipNote": "Not recommended yet: it can change or break.",
+      "onCount": "{on} of {total} on"
     },
     "credits": {
       "loadFailed": "Could not load this workspace.",
@@ -2493,26 +2498,14 @@ const catalog = {
     }
   },
   "workspaceOnboarding": {
-    "setup": {
-      "title": "Set up your selected apps",
-      "description": "Connect only the apps you chose. Go back to change your selection, or continue and connect later."
-    },
     "progress": "Step {current} of {total}",
-    "back": "Back",
     "continue": "Continue",
     "skip": "Skip for now",
     "tryAgain": "Try again",
     "connected": "Connected",
     "profile": {
-      "title": "Tell Kortix about your team",
-      "description": "Your answers give the agents context from the first message. Every field is optional.",
-      "useCase": "What will you use Kortix for?",
-      "useCaseNote": "Tell us in a few words",
-      "size": "Team size",
-      "sizeOption": "{size} people",
-      "domain": "Company website",
-      "saveFailed": "Your answers were not saved. {reason}",
-      "domainPlaceholder": "acme.com"
+      "title": "What will you use Kortix for?",
+      "saveFailed": "Your answers were not saved. {reason}"
     },
     "useCases": {
       "founder": "Running a company",
@@ -2532,9 +2525,17 @@ const catalog = {
       "addKey": "Add provider key",
       "readFailed": "The model list could not be read."
     },
+    "chat": {
+      "title": "Add Kortix to {channel}",
+      "description": "Mention Kortix in any channel to hand it a task.",
+      "meta": "Mention Kortix in a channel with a task",
+      "add": "Add to {channel}",
+      "setUp": "Set up {channel}",
+      "teams": "Microsoft Teams"
+    },
     "apps": {
-      "title": "Bring your tools",
-      "description": "Connect the apps your team works in. Connector credentials are brokered server-side and never enter the machine.",
+      "title": "Connect your tools",
+      "description": "Agents work in these apps for you. Add more at any time.",
       "slackMeta": "Mention Kortix in a channel with a task",
       "addSlack": "Add to Slack",
       "connect": "Connect",
@@ -2546,66 +2547,86 @@ const catalog = {
         "notion": "Docs and wikis",
         "linear": "Issues and projects"
       },
-      "more": "3,000+ apps in a click.",
       "browse": "Browse all apps",
       "readFailed": "The workspace's apps could not be read.",
-      "search": "Find an app to connect",
-      "noResults": "No matching apps here. Try another name.",
       "loading": "Loading apps…",
-      "loadMore": "Show more apps"
+      "loadMore": "Show more apps",
+      "signInUnavailable": "{name} has no one-click sign-in. Add it from Browse all apps.",
+      "signInFailed": "Signing in to {name} did not finish. Try again."
+    },
+    "invite": {
+      "title": "Invite your team",
+      "description": "Teammates share this workspace's agents, skills and memory. Each one gets an email to join.",
+      "label": "Teammate emails",
+      "placeholder": "Emails, separated by commas",
+      "send": "Invite",
+      "sent": "Invited",
+      "meta": "Joins as a member",
+      "invalid": "Not an email: {value}",
+      "empty": "Type at least one email.",
+      "already": "These emails are already invited.",
+      "failed": "{email}: {reason}"
     },
     "finish": {
-      "title": "Review and open your workspace",
-      "description": "This is what the agents start with. Anything not connected can be added later.",
       "cta": "Open workspace",
-      "failed": "Setup could not be finished. {reason}",
-      "profileSaved": "Team profile saved",
-      "profileSkipped": "Team profile skipped",
-      "modelMissing": "No model connected",
-      "appsConnected": "{count, plural, one {# app connected} other {# apps connected}}",
-      "appsSkipped": "No apps connected",
-      "modelWarning": "Sessions cannot run until a model is connected. The first chat offers to connect one."
-    },
-    "art": {
-      "workspace": "Your Kortix workspace",
-      "shared": "Shared agents, skills and memory",
-      "changeRequest": "change request"
+      "failed": "Setup could not be finished. {reason}"
     }
   },
   "firstChat": {
     "title": "Your first chat with Kortix",
-    "greeting": "Welcome, {name}. I'm Kortix.",
-    "greetingNoName": "Welcome. I'm Kortix.",
-    "intro": "Bring me anything: a task, a workflow, or a half-formed idea. We'll figure it out together.",
-    "canTitle": "What you can do with Kortix",
-    "can": {
-      "work": {
-        "title": "Hand off real work",
-        "body": "Research, docs, decks, spreadsheets and sites. Each session has its own isolated machine."
+    "greeting": "Welcome, {name}. I’m Kortix.",
+    "greetingNoName": "Welcome. I’m Kortix.",
+    "intro": "Pick a first message, or tell me what you’re working on.",
+    "startersLabel": "First messages",
+    "setupHint": "Guided setup of your profile, company, team and tools",
+    "starters": {
+      "founder": {
+        "first": "Draft this week’s investor update",
+        "second": "Research our top three competitors",
+        "third": "Brief me on my inbox every morning"
       },
-      "memory": {
-        "title": "It remembers",
-        "body": "What it learns about you, your team and your company carries into every session."
+      "engineering": {
+        "first": "Review my open pull requests",
+        "second": "Triage this week’s production errors",
+        "third": "Write release notes for our latest release"
       },
-      "tools": {
-        "title": "Works in your tools",
-        "body": "3,000+ apps in a click. Connector credentials never enter the machine."
+      "product_design": {
+        "first": "Write a spec for a feature I’m planning",
+        "second": "Summarize our recent user feedback",
+        "third": "Prototype an idea as a working app"
       },
-      "chat": {
-        "title": "Joins your team chat",
-        "body": "Mention it in Slack or Microsoft Teams with a task."
+      "sales": {
+        "first": "Research the accounts I’m meeting this week",
+        "second": "Draft follow-ups for my open deals",
+        "third": "Build a pipeline report I can share"
       },
-      "schedule": {
-        "title": "Runs on its own",
-        "body": "Triggers start work on a schedule or from a webhook."
+      "marketing": {
+        "first": "Draft a launch post for our next release",
+        "second": "Report on last month’s campaign results",
+        "third": "Plan next month’s content calendar"
       },
-      "apps": {
-        "title": "Builds apps",
-        "body": "Internal tools and dashboards, hosted with sign-in."
+      "support": {
+        "first": "Draft replies to my open support tickets",
+        "second": "Summarize this week’s top support issues",
+        "third": "Write a help article from a solved ticket"
+      },
+      "finance_ops": {
+        "first": "Build a monthly revenue report",
+        "second": "Reconcile last month’s payments",
+        "third": "List overdue invoices and draft reminders"
+      },
+      "hr_recruiting": {
+        "first": "Write a job description for an open role",
+        "second": "Screen the applications for an open role",
+        "third": "Draft an onboarding plan for a new hire"
+      },
+      "other": {
+        "first": "Research a topic and write a report",
+        "second": "Build an internal tool for my team",
+        "third": "Automate a task I do every week"
       }
     },
-    "startHint": "Tell Kortix what you’re working on below, or send “Onboard me” for a guided setup.",
-    "placeholder": "Tell Kortix what you're working on",
+    "placeholder": "Tell Kortix what you’re working on",
     "kickoff": "Onboard me"
   },
   "noAgentHome": {
@@ -6586,7 +6607,8 @@ const catalog = {
       "text35576b2f227e": "No event triggers yet",
       "text3eca5ea78f9c": "Create one to have an agent run when an event is recorded in this workspace.",
       "textPhoneChannel": "Phone",
-      "triggerOnCall": "On call"
+      "triggerOnCall": "On call",
+      "triggerDueNow": "Due now"
     },
     "publicShareConfirm": {
       "title": "Create a public link?",
@@ -7064,7 +7086,7 @@ const catalog = {
     "postToPrivate": "Private: triggers can't post here",
     "appLabel": "App",
     "appPlaceholder": "Choose an App",
-    "eventsOff": "Connector events are in beta and off for this workspace. Turn them on under Feature flags in Workspace admin.",
+    "eventsOff": "Composio event triggers are a beta and off for this workspace. Turn on “Composio event triggers” under Feature flags in Workspace settings.",
     "thenLabel": "What a fire does",
     "thenAgent": "Run an agent",
     "thenApp": "Call an App",
@@ -7090,9 +7112,9 @@ const catalog = {
     "rowScheduleHint": "Type when, such as every monday 9am",
     "rowWebhook": "New webhook URL",
     "rowConnect": "Connect {app}",
-    "rowConnectAny": "Connect an app",
+    "rowConnectAny": "Connect a Composio app",
     "rowConnectHint": "Pick one of its events next",
-    "rowConnectOff": "Off for this workspace",
+    "rowConnectOff": "Turn on Composio event triggers in Feature flags",
     "rowTyped": "Every matching event",
     "rowNotSeen": "Not seen yet",
     "rowWhenListened": "Recorded once a trigger listens",
@@ -7115,7 +7137,13 @@ const catalog = {
     "healthLastMatch": "Last matching event {when}",
     "healthNoMatch": "No matching event yet",
     "healthOpenEvent": "Open event",
-    "healthOpenEvents": "Open Events"
+    "healthOpenEvents": "Open Events",
+    "rowConnectAnyHint": "Gmail, Slack, GitHub, Stripe and more",
+    "composioOffTitle": "Composio event triggers are off",
+    "webhookAddressLabel": "Web address",
+    "webhookAddressHelp": "Give this to the other app. It starts working once you create the trigger.",
+    "webhookKeyHelp": "Both sides sign each request with this key, so nobody else can start your agent. We save it as a workspace secret.",
+    "signingSecretLabel": "Signing secret"
   },
   "gatewayAccess": {
     "heroTitle": "Use this workspace's models anywhere",
@@ -7194,30 +7222,30 @@ const catalog = {
     "loadErrorBody": "Check your connection and try again."
   },
   "sessionOversight": {
-    "label": "Admins can open every session and channel",
-    "description": "Workspace owners and admins can open any session and channel in this workspace, including private ones. Every session opened this way is in the audit log.",
-    "ownerOnlyDescription": "Workspace owners and admins can open any session and channel in this workspace, including private ones. Only a workspace owner can change this.",
-    "enableTitle": "Let admins open every session?",
-    "enableDescription": "Workspace owners and admins will be able to open every session and channel in this workspace, including the ones members kept private. Members see a notice in the share dialog. Each session opened this way is recorded in the audit log.",
+    "label": "Admins can open private sessions, channels and folders",
+    "description": "Workspace owners and admins can open any session, channel and person's own folder in Files, including private ones. Every open is in the audit log.",
+    "ownerOnlyDescription": "Workspace owners and admins can open any session, channel and person's own folder in Files, including private ones. Only a workspace owner can change this.",
+    "enableTitle": "Let admins open private work?",
+    "enableDescription": "Workspace owners and admins will be able to open every session, channel and person's own folder in Files, including the ones members kept private. Members see a notice in the share dialog. Each open is recorded in the audit log, and a folder's owner sees which admins opened it.",
     "enableConfirm": "Turn on",
-    "disableTitle": "Stop admins opening every session?",
-    "disableDescription": "Private sessions and channels go back to their owners and the people they are shared with. Admins keep access only to what is shared with them.",
+    "disableTitle": "Stop admins opening private work?",
+    "disableDescription": "Private sessions, channels and people's own folders go back to their owners and the people they are shared with. Admins keep access only to what is shared with them.",
     "disableConfirm": "Turn off",
-    "enabledToast": "Admins can now open every session",
-    "disabledToast": "Private sessions are owner-only again",
+    "enabledToast": "Admins can now open private sessions, channels and folders",
+    "disabledToast": "Private work is owner-only again",
     "failedToast": "Could not update this setting",
     "shareDisclosure": "Workspace owners and admins can open every session in this workspace, whatever you choose here."
   },
   "dataBoundary": {
     "label": "EU data boundary",
-    "description": "Keeps this workspace's data in the EU. Features that send data outside the EU are turned off. Models stay on: where their data goes depends on how you set them up.",
+    "description": "Keeps this workspace's sandboxes and files in the EU and turns off Composio and Pipedream connectors. Models, channels, web search, dictation, and push notifications still work, through services in the United States.",
     "noPermissionDescription": "Keeps this workspace's data in the EU. Only workspace owners and admins can change this.",
     "modelsNoticeTitle": "The EU data boundary is on",
     "enableTitle": "Turn on the EU data boundary?",
-    "enableDescription": "Composio and Pipedream connectors, channels, web search, dictation, and push notifications turn off for everyone in this workspace. Every model and provider still works: where their data goes depends on how you set them up.",
+    "enableDescription": "Sandboxes and files stay in the EU, and Composio and Pipedream connectors turn off for everyone in this workspace. Models, channels, web search, dictation, and push notifications still work, through services in the United States.",
     "enableConfirm": "Turn on",
     "disableTitle": "Turn off the EU data boundary?",
-    "disableDescription": "Every feature works again, and new work in this workspace can send data outside the EU.",
+    "disableDescription": "Composio and Pipedream connectors work again, and new sandboxes and files can be created outside the EU.",
     "disableConfirm": "Turn off",
     "enabledToast": "EU data boundary on",
     "disabledToast": "EU data boundary off",
@@ -7235,6 +7263,7 @@ const catalog = {
     "deletedToast": "{count, plural, one {Deleted # session} other {Deleted # sessions}}",
     "notDeletedToast": "{count, plural, one {# session was} other {# sessions were}} not deleted. Only a session's owner or a workspace manager can delete it.",
     "deleteFailed": "Could not delete the sessions",
+    "contactAction": "Contact us",
     "states": {
       "in_eu": "In the EU",
       "blocked": "Turned off",
@@ -7264,7 +7293,7 @@ const catalog = {
       },
       "dictation": {
         "name": "Dictation",
-        "blocked": "Voice input is off: its speech service runs in the United States.",
+        "depends": "Voice input still works. Its speech service runs in the United States.",
         "open": "Runs on a speech service in the United States."
       },
       "connectors": {
@@ -7274,17 +7303,17 @@ const catalog = {
       },
       "channels": {
         "name": "Channels",
-        "blocked": "Slack, Microsoft Teams, Telegram, Discord, and email.",
+        "depends": "Slack, Microsoft Teams, Telegram, Discord, and email still work. Their messages pass through services in the United States.",
         "open": "Slack, Microsoft Teams, Telegram, Discord, and email run in the United States."
       },
       "web_search": {
         "name": "Web search",
-        "blocked": "Agents cannot use the built-in web search or page reader.",
+        "depends": "Agents still search the web and read pages, through services in the United States.",
         "open": "Runs through services in the United States."
       },
       "push_notifications": {
         "name": "Push notifications",
-        "blocked": "Email and in-app notifications still arrive.",
+        "depends": "Still sent, through services in the United States.",
         "open": "Sent through services in the United States."
       }
     }
@@ -7415,7 +7444,6 @@ const catalog = {
     "statusNoTools": "No tools",
     "connectAccount": "Connect",
     "notSignedIn": "Not signed in",
-    "perAgentVaults": "Each agent keeps its own vault",
     "credentialRejected": "Credential rejected: replace it",
     "deliveryEmailFailed": "{count, plural, one {An email failed {time}} other {# emails failed, the last {time}}}",
     "deliveryMessageFailed": "{count, plural, one {A message failed {time}} other {# messages failed, the last {time}}}",
@@ -7653,18 +7681,15 @@ const catalog = {
     "typeFilterKortix": "Kortix",
     "scopeAll": "All",
     "scopeAdded": "Added",
-    "vaultTitle": "Agent vaults",
-    "vaultDescription": "Each agent signs in with its own logins. Hand an agent a login here: this page never shows a password again, and the agent reads it only when it signs in. People can change what people handed over; an agent's own logins can only be removed.",
+    "vaultDescription": "Each account here is one vault. An agent's own vault is shared with that agent only; Share gives it to more agents or people. A password is never shown again.",
     "vaultAddLogin": "Add login",
-    "vaultNoAgents": "No agent is declared in kortix.yaml yet.",
-    "vaultAgent": "Agent",
-    "vaultEmpty": "{agent} has no logins yet",
+    "vaultEmpty": "{vault} has no logins yet",
     "vaultHasPassword": "Password",
     "vaultHas2fa": "2FA",
     "vaultHasNote": "Note",
     "vaultRecoveryCodes": "{count, plural, one {# recovery code} other {# recovery codes}}",
     "vaultRemove": "Remove",
-    "vaultAddTitle": "Add a login for {agent}",
+    "vaultAddTitle": "Add a login to {vault}",
     "vaultAddDescription": "The login the agent signs in with: its password, its two-factor key and recovery codes, and any notes or other secrets.",
     "vaultSite": "Site",
     "vaultSitePlaceholder": "github.com",
@@ -7674,19 +7699,17 @@ const catalog = {
     "vaultNote": "Secure note",
     "vaultCancel": "Cancel",
     "vaultSave": "Save to vault",
-    "vaultSaved": "Saved to the vault of {agent}",
+    "vaultSaved": "Saved to {vault}",
     "vaultRemoveTitle": "Remove {label}?",
-    "vaultRemoveDescription": "{agent} loses this item and every secret in it: password, note, two-factor key and recovery codes.",
+    "vaultRemoveDescription": "This deletes the item and every secret in it: password, note, two-factor key and recovery codes.",
     "vaultPendingApproval": "Saved once a person approves it",
     "vaultPointer": "Logins your agents sign in to websites with live in",
     "vaultPointerLink": "Kortix Vault",
-    "vaultUpdated": "Updated in the vault of {agent}",
+    "vaultUpdated": "Updated in {vault}",
     "vaultRemoved": "Removed {label}",
     "vaultRemovePendingApproval": "Removed once a person approves it",
-    "vaultNeedsAdmin": "Only people who administer connectors can see and hand over agents' logins.",
     "vaultLoadFailed": "Could not load the vaults",
     "vaultRetry": "Try again",
-    "vaultAddedByPerson": "Handed over",
     "vaultEdit": "Edit {label}",
     "vaultEditTitle": "Edit {label}",
     "vaultEditDescription": "Leave a field empty to keep what is stored.",
@@ -7738,9 +7761,56 @@ const catalog = {
     "vaultSetupCodeExpires": "Valid for {seconds, plural, one {# more second} other {# more seconds}}",
     "vaultSetupCodeExpired": "This code expired. Save the key again for a new one, or ask the agent: it can get a fresh code.",
     "vaultDone": "Done",
+    "paymentsTitle": "Cards",
+    "paymentsDescription": "One account is one wallet. Add a card to a wallet with a note on what it may buy, then Share the wallet with the agents that may pay with it. No one reads a card number back here.",
+    "paymentsAddCard": "Add card",
+    "paymentsWipTitle": "Work in progress",
+    "paymentsWipNotice": "Kortix stores the card as you enter it, CVC included, encrypted with this workspace's key. Storing a CVC does not meet PCI DSS. The agent reads the whole card when it pays, and it can appear in its session. Kortix enforces no limit: write what the agent may spend in the note. Use a card you can freeze, with a low limit, or a virtual card from your bank.",
+    "paymentsNoWallet": "No wallet is shared with you",
+    "paymentsNoWalletHint": "Add account to make a wallet, for example \"Ops card\". Then add its card here and Share the wallet with the agents that may pay with it.",
+    "paymentsPickWallet": "Wallet",
+    "paymentsLoadFailed": "Couldn't load the cards",
+    "paymentsEmpty": "{wallet} has no cards yet",
+    "paymentsExpires": "Expires {date}",
+    "paymentsEdit": "Change {label}",
+    "paymentsRemoveCard": "Remove {label}",
+    "paymentsRemoved": "{label} removed",
+    "paymentsRemoveTitle": "Remove {label}?",
+    "paymentsRemoveDescription": "The agents {wallet} is shared with can no longer read this card. The stored number, expiry and CVC are deleted.",
+    "paymentsPendingApproval": "This change waits for approval.",
+    "paymentsAddTitle": "Add a card to {wallet}",
+    "paymentsAddDescription": "Like sending a card to a coworker: the agent pays with it and follows your note.",
+    "paymentsEditTitle": "Change {label}",
+    "paymentsEditDescription": "Only the fields you fill in change.",
+    "paymentsLabel": "Name",
+    "paymentsLabelPlaceholder": "Ops Visa",
+    "paymentsNumber": "Card number",
+    "paymentsKeepNumber": "•••• {last4}: leave empty to keep",
+    "paymentsExpiry": "Expiry",
+    "paymentsCvc": "CVC",
+    "paymentsCardholder": "Name on card",
+    "paymentsBilling": "Billing address",
+    "paymentsLine1": "Street",
+    "paymentsLine2": "Apartment, suite",
+    "paymentsCity": "City",
+    "paymentsState": "State or region",
+    "paymentsPostal": "Postal code",
+    "paymentsCountry": "Country (US)",
+    "paymentsKeepAddress": "A billing address is stored: leave these empty to keep it.",
+    "paymentsNote": "Note for the agent",
+    "paymentsNotePlaceholder": "For domains and API credits only. Up to $50 a purchase; ask me above that.",
+    "paymentsNoteHint": "The agent reads this with the card. Kortix does not enforce it.",
+    "paymentsCancel": "Cancel",
+    "paymentsSave": "Save",
+    "paymentsSaved": "{label} saved",
+    "paymentsAdded": "Card added to {wallet}",
     "vaultHas2faCounter": "2FA (counter)",
-    "vaultSavedByAgent": "Saved by {agent}",
-    "vaultMyKortix": "My Kortix (yours)"
+    "vaultTabsLabel": "Item details",
+    "vaultNameHint": "Needed for a note without a site: the agent finds the note by it.",
+    "vaultItemsTitle": "Logins and notes",
+    "vaultNoUsableVault": "No vault is shared with you",
+    "vaultNoUsableVaultHint": "Each agent's vault is shared with that agent only. Open Share on a vault and add yourself to see and change its logins, or Add account for a new vault.",
+    "vaultPickVault": "Vault"
   },
   "connectMcp": {
     "title": "Connect Kortix over MCP",
@@ -8362,23 +8432,23 @@ const catalog = {
     "addAccess": "Add an agent",
     "notGrantable": "This folder holds the tree together and can't be shared. Share a folder inside it.",
     "viewOnlyAccess": "Only workspace managers can change which agents get this folder.",
-    "noGrants": "Nobody has been given access here yet. Workspace admins can open every folder.",
+    "noGrants": "Nobody has been given access here yet. Workspace admins can open every folder except people's own.",
     "myFolder": "My folder",
-    "myFolderHint": "Your own folder: only you and the workspace's admins can open it, and it is your desktop in your sessions",
+    "myFolderHint": "Your own folder: only you and the people you share it with can open it, and it is your desktop in your sessions",
     "sharedWithMeHint": "Folders other people shared with you",
     "sessionNoFolders": "No folders are mounted in this session.",
     "folderAccessDescription": "Choose which agents get this folder. Every session of a picked agent mounts it, and everyone who may use that agent can open it.",
     "whoCanAccess": "Who can access",
     "whoCanAccessFolder": "Who can access {name}",
     "accessPanelDescription": "Agents with access get this folder and everything in it, and so does everyone who may use them.",
-    "accessPanelRoot": "Open a folder to choose which agents get it. Each person's own folder opens for them and the workspace's admins.",
+    "accessPanelRoot": "Open a folder to choose which agents get it. Each person's own folder opens only for them, unless a workspace owner lets admins open it in Security.",
     "audienceEveryoneDescription": "Everyone who works in this workspace, and every session in it.",
     "audienceAdmins": "Admins only",
     "audienceAdminsShort": "Workspace managers can open and share it",
     "audienceAdminsDescription": "Workspace managers can open it. No agent gets it until you add one.",
     "audienceOnlyYou": "Only you",
     "audienceOnlyOwner": "Only {name}",
-    "audienceOwnerDescription": "A person's own folder opens for them and the workspace's admins. Each time an admin opens it, its owner can see that.",
+    "audienceOwnerDescription": "A person's own folder opens only for them. Workspace admins open it only when a workspace owner allows it in Security, and its owner sees each open.",
     "audienceSpecific": "Specific agents",
     "audienceSpecificDescription": "Every session of the agents you pick mounts it. Everyone who may use one of them can open it, plus workspace managers.",
     "inheritedEveryoneNote": "Everyone in this workspace already has access through {path}. Change it there to narrow it.",
@@ -10942,7 +11012,8 @@ const catalog = {
         "dangerZone": "Danger zone",
         "evalDatasets": "Datasets",
         "evalTasks": "Tasks",
-        "evalJobs": "Jobs"
+        "evalJobs": "Jobs",
+        "events": "Events"
       },
       "accessTitle": "Access",
       "accessDescription": "Who can open this workspace, and with which role.",
@@ -11710,9 +11781,7 @@ const catalog = {
     "notShown": "Not shown"
   },
   "workspaceEvents": {
-    "tabTriggers": "Triggers",
     "tabEvents": "Events",
-    "viewLabel": "Triggers or events",
     "stateAll": "All",
     "stateFailed": "Failed",
     "statePending": "Pending",
@@ -11781,7 +11850,10 @@ const catalog = {
     "claimFailed": "Could not claim the subject",
     "releaseFailed": "Could not release the subject",
     "startedBy": "Started by <code>{type}</code>",
-    "startedByEvent": "Started by an event"
+    "startedByEvent": "Started by an event",
+    "pageTitle": "Events",
+    "pageDescription": "What happened in this workspace, and what reacted to it.",
+    "setUpTrigger": "Set up a trigger"
   },
   "botPage": {
     "title": "Bots",

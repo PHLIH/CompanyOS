@@ -1420,6 +1420,11 @@
       "count": 2
     }
   },
+  "src/projects/change-request-merge.ts": {
+    "kortix-api/git-config-read": {
+      "count": 1
+    }
+  },
   "src/projects/config-summary/service.ts": {
     "kortix-api/git-config-read": {
       "count": 1
@@ -1696,7 +1701,7 @@
   },
   "src/projects/maintenance.ts": {
     "no-console": {
-      "count": 25
+      "count": 12
     },
     "no-restricted-properties": {
       "count": 3
@@ -1843,14 +1848,6 @@
   "src/projects/routes/approvals.ts": {
     "no-restricted-imports": {
       "count": 2
-    }
-  },
-  "src/projects/routes/change-request-actions.ts": {
-    "kortix-api/git-config-read": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 3
     }
   },
   "src/projects/routes/change-requests.ts": {

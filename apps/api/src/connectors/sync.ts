@@ -1188,8 +1188,10 @@ async function upsertConnector(
  */
 export function skipsEmptyProjectAccount(spec: ConnectorSpec): boolean {
   if (spec.provider === 'composio' || spec.provider === 'pipedream') return true;
-  // Kortix mints the account of its own agent-identity servers: it is never empty.
-  if (spec.provider === 'mcp' && spec.url && kortixAgentServiceForUrl(spec.url)) return false;
+  // Kortix Vault and Kortix Agentic Payments: every vault and every wallet is
+  // an account of its own (kortix-agent/provision.ts); none is shared with
+  // everyone, so a card never reaches every agent by default.
+  if (spec.provider === 'mcp' && spec.url && kortixAgentServiceForUrl(spec.url)) return true;
   return !(spec.provider === 'channel' || spec.auth?.type === 'none');
 }
 
