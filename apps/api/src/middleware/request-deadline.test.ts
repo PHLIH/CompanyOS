@@ -191,3 +191,14 @@ describe('App machine exec has the 95 s completion deadline', () => {
     }
   });
 });
+
+describe('Git migration owns its bounded transfer deadline', () => {
+  for (const prefix of ['projects', 'workspaces']) {
+    const path = `/v1/${prefix}/synthetic/git/migrate`;
+    test(`POST ${prefix} migration is not raced by the general deadline`, () => {
+      expect(requestDeadlineMs(ctx(path))).toBeNull();
+      expect(requestDeadlineMs(ctx(path, 'GET'))).toBe(25_000);
+      expect(requestDeadlineMs(ctx(`${path}/other`))).toBe(25_000);
+    });
+  }
+});

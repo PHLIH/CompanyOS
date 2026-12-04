@@ -97,6 +97,8 @@ const EXEMPT_METHOD_PATHS: Array<{ method: string; path: string }> = [
 ];
 
 const EXEMPT_METHOD_PATH_PATTERNS: Array<{ method: string; path: RegExp }> = [
+  // Git migration bounds its transfer at 120 s; do not orphan its cutover at 25 s.
+  { method: 'POST', path: /^\/v1\/projects\/[^/]+\/git\/migrate$/ },
   // Create commits the session and initial prompt together. Racing that write
   // returns a retryable 503 while the session continues provisioning unseen.
   { method: 'POST', path: /^\/v1\/projects\/[^/]+\/sessions$/ },
