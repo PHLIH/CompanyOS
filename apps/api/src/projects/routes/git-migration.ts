@@ -1,13 +1,13 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import { PROJECT_ACTIONS } from '../../iam';
 import { auth, errors, json } from '../../openapi';
-import { workspaceIdParam } from '../../shared/route-params';
-import { loadProjectForUser, assertProjectCapability } from '../lib/access';
+import { assertProjectCapability } from '../lib/access';
 import { projectsApp, ProjectSchema } from '../lib/app';
 import { migrateProjectGit } from '../lib/git-migration';
 import { GitMigrationCopyError } from '../lib/git-migration-copy';
 import { RepositoryChangedError } from '../lib/repository-replacement';
 import { serializeProject, serializeProjectGitConnection } from '../lib/serializers';
+import { gitAdminScope } from '../lib/git-admin-scope';
 
 const Body = z.object({
   provider: z.enum(['github', 'gitlab', 'bitbucket']),
@@ -27,20 +27,17 @@ export function registerGitMigrationRoutes(): void {
     request: { params: z.object({ workspaceId: z.string().uuid() }), body: { content: { 'application/json': { schema: Body } } } },
     responses: { 200: json(z.object({ project: ProjectSchema, git_connection: z.any() }), 'Migrated repository'), ...errors(400, 403, 404, 409) },
   }), async c => {
-    const projectId = workspaceIdParam(c);
-    const loaded = await loadProjectForUser(c, projectId, 'read');
-    if (!loaded) return c.json({ error: 'Not found' }, 404);
-    await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_SETTINGS_WRITE);
-    await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE);
+    const scope = await gitAdminScope(c);
+    await assertProjectCapability(c, scope.userId, scope.accountId, scope.projectId, PROJECT_ACTIONS.PROJECT_CONNECTOR_WRITE);
     const parsed = Body.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'Invalid Git migration request' }, 400);
     try {
-      const { project, connection } = await migrateProjectGit({ projectId, accountId: loaded.row.accountId,
-        actorId: loaded.userId, provider: parsed.data.provider, repoUrl: parsed.data.repo_url,
+      const { project, connection } = await migrateProjectGit({ projectId: scope.projectId, accountId: scope.accountId,
+        actorId: scope.userId, provider: parsed.data.provider, repoUrl: parsed.data.repo_url,
         expectedRepoUrl: parsed.data.expected_repo_url, token: parsed.data.token,
         connectionId: parsed.data.connection_id, installationId: parsed.data.installation_id,
         githubUserToken: parsed.data.github_user_token });
-      return c.json({ project: serializeProject(project, { projectRole: loaded.projectRole, effectiveRole: loaded.effectiveRole }),
+      return c.json({ project: serializeProject(project, { projectRole: scope.projectRole, effectiveRole: scope.effectiveRole }),
         git_connection: serializeProjectGitConnection(connection) });
     } catch (error) {
       if (error instanceof RepositoryChangedError) return c.json({ error: error.message }, 409);

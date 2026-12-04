@@ -45,6 +45,39 @@ test('real Git copies branches, annotated tags and custom refs; retry is safe an
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('retry after a failed cutover fast-forwards refs the source advanced; diverged refs and moved tags are refused', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'git-migration-retry-'));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const commit = (parent: string, message: string) => git('--git-dir=source.git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+    'commit-tree', git('--git-dir=source.git', 'mktree'), '-p', parent, '-m', message);
+  try {
+    git('init', '--bare', 'source.git'); git('init', '--bare', 'target.git');
+    const root = git('--git-dir=source.git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit-tree', git('--git-dir=source.git', 'mktree'), '-m', 'root');
+    git('--git-dir=source.git', 'update-ref', 'refs/heads/main', root);
+    git('--git-dir=source.git', 'update-ref', 'refs/tags/v1', root);
+    const source = { url: join(dir, 'source.git'), headers: {} };
+    const target = { url: join(dir, 'target.git'), headers: {} };
+    expect(await copyMigrationRefs(source, target)).toBe(2);
+    // Cutover failed, the source stayed canonical and a session pushed a descendant commit.
+    const advanced = commit(root, 'after failed cutover');
+    git('--git-dir=source.git', 'update-ref', 'refs/heads/main', advanced);
+    expect(await copyMigrationRefs(source, target)).toBe(2);
+    expect(git('ls-remote', '--refs', target.url)).toBe(git('ls-remote', '--refs', source.url));
+    // A destination commit the source does not contain is never overwritten.
+    const foreign = git('--git-dir=target.git', '-c', 'user.name=Other', '-c', 'user.email=o@example.com', 'commit-tree', git('--git-dir=target.git', 'mktree'), '-m', 'foreign');
+    git('--git-dir=target.git', 'update-ref', 'refs/heads/main', foreign);
+    git('--git-dir=source.git', 'update-ref', 'refs/heads/main', commit(git('--git-dir=source.git', 'rev-parse', 'refs/heads/main'), 'later'));
+    const diverged = git('ls-remote', '--refs', target.url);
+    await expect(copyMigrationRefs(source, target)).rejects.toThrow('unrelated refs');
+    expect(git('ls-remote', '--refs', target.url)).toBe(diverged);
+    // A tag never moves, even forward.
+    git('--git-dir=target.git', 'update-ref', 'refs/heads/main', advanced);
+    git('--git-dir=source.git', 'update-ref', 'refs/tags/v1', 'refs/heads/main');
+    await expect(copyMigrationRefs(source, target)).rejects.toThrow('unrelated refs');
+    expect(git('ls-remote', target.url, 'refs/tags/v1')).toContain(root);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('Git failures never expose credentials in error messages', async () => {
   await expect(copyMigrationRefs({ url: '/does-not-exist/secret-token', headers: { Authorization: 'secret-token' } },
     { url: '/also-missing', headers: {} })).rejects.toThrow('Git migration transfer failed; verify repository access and retry');
