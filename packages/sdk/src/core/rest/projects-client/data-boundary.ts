@@ -23,7 +23,7 @@ export type DataBoundaryFeature =
   | 'push_notifications';
 
 export interface DataBoundaryPart {
-  id: 'hosting' | 'workspace_config' | 'sandboxes' | 'models' | 'dictation' | 'connectors' | 'channels' | 'web_search' | 'push_notifications';
+  id: 'hosting' | 'workspace_config' | 'sandboxes' | 'models' | 'dictation' | 'connectors' | 'channels' | 'web_search' | 'push_notifications' | 'browser_accounts';
   name: string;
   /**
    * `in_eu`: runs in the EU. `blocked`: refused while the boundary is on.

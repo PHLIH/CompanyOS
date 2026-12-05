@@ -13,7 +13,7 @@ import { DATA_BOUNDARY_DELETE_LIMIT, deleteDataBoundarySessions } from '../data-
 import { AccountIdParam, accountsRouter } from './app';
 
 const Part = z.object({
-  id: z.enum(['hosting', 'workspace_config', 'sandboxes', 'models', 'dictation', 'connectors', 'channels', 'web_search', 'push_notifications']),
+  id: z.enum(['hosting', 'workspace_config', 'sandboxes', 'models', 'dictation', 'connectors', 'channels', 'web_search', 'push_notifications', 'browser_accounts']),
   name: z.string(),
   /** in_eu: runs in the EU. blocked: refused while the boundary is on. open: still outside the EU.
    *  depends: allowed while on; where the data goes depends on the customer's setup (AI models). */

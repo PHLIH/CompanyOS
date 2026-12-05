@@ -76,7 +76,7 @@ export const DATA_BOUNDARY_MODELS_NOTICE =
 export type DataBoundaryPartState = 'in_eu' | 'blocked' | 'open' | 'depends';
 
 export interface DataBoundaryPart {
-  id: 'hosting' | 'workspace_config' | 'sandboxes' | 'models' | 'dictation' | 'connectors' | 'channels' | 'web_search' | 'push_notifications';
+  id: 'hosting' | 'workspace_config' | 'sandboxes' | 'models' | 'dictation' | 'connectors' | 'channels' | 'web_search' | 'push_notifications' | 'browser_accounts';
   name: string;
   /**
    * in_eu: runs in the EU. blocked: refused while on. open: outside the EU
@@ -376,6 +376,18 @@ export async function dataBoundaryStatus(accountId: string): Promise<DataBoundar
       detail:
         "Notifications to the Kortix mobile app. Every app's notifications reach iPhones through Apple and Android phones through Google. " +
         'Ours get there through Expo, in the United States. Browser notifications are encrypted: only your browser can read them.',
+    },
+    {
+      // The Browser connector (connectors/kortix-agent/browser): each account's
+      // browser runs on Platinum, like a sandbox, and reaches its site through
+      // a residential exit in the account's country. With the boundary on, a
+      // country outside the EU is refused when the account is added.
+      id: 'browser_accounts',
+      name: 'Browser connector',
+      state: off ? 'open' : isPlatinumConfigured() ? 'in_eu' : 'open',
+      detail: off
+        ? 'Each Browser account reaches its site from the country picked for it.'
+        : 'Browser accounts reach their sites from EU countries only. Other countries are refused.',
     },
   ];
   return {

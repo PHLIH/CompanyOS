@@ -24,7 +24,18 @@ Object.assign(process.env, {
 
 const { db } = await import('../../shared/db');
 const fixtures = await import('../../__tests__/helpers/integration-fixtures');
-const { chargeManagedInboxEmail, emailInboxSpendRefusal, runEmailInboxRentSweep, startEmailInboxRent } = await import('./billing');
+const { chargeReceivedInboxEmail, chargeSentInboxEmail, emailInboxSpendRefusal, reconcileManagedInboxEmails, runEmailInboxRentSweep, startEmailInboxRent } =
+  await import('./billing');
+
+// A fake Resend: `GET <path>` → JSON body, anything else 404. Only Resend is faked.
+const realFetch = globalThis.fetch;
+function fakeResend(routes: Record<string, unknown>): void {
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    const u = new URL(String(url));
+    const body = routes[`${u.pathname}${u.searchParams.has('after') ? `?after=${u.searchParams.get('after')}` : ''}`];
+    return new Response(JSON.stringify(body ?? { message: 'not found' }), { status: body === undefined ? 404 : 200 });
+  }) as typeof fetch;
+}
 
 const DAY = 24 * 60 * 60 * 1000;
 const seeded: Array<{ account_id: string; project_id: string }> = [];
@@ -118,17 +129,102 @@ withDb('a managed email inbox is charged at Resend price', () => {
     expect((await emailDebits()).map((d) => d.key)).toEqual([`email:rent:${managed}:0`]);
   });
 
-  test('each email costs $0.0009, once: a webhook retry of the same email takes nothing more', async () => {
-    await chargeManagedInboxEmail({ projectId, inboxId: 'inb-1', emailId: `eml-in-${projectId}`, direction: 'received' });
-    await chargeManagedInboxEmail({ projectId, inboxId: 'inb-1', emailId: `eml-in-${projectId}`, direction: 'received' });
-    await chargeManagedInboxEmail({ projectId, inboxId: 'inb-1', emailId: `eml-out-${projectId}`, direction: 'sent' });
+  test('a received email costs one email, once: a webhook retry of the same email takes nothing more', async () => {
+    await chargeReceivedInboxEmail({ projectId, inboxId: 'inb-1', emailId: `eml-in-${projectId}` });
+    await chargeReceivedInboxEmail({ projectId, inboxId: 'inb-1', emailId: `eml-in-${projectId}` });
 
     const debits = await emailDebits();
     expect(debits.map((d) => [d.key, Math.abs(Number(d.amount)), d.description])).toEqual([
       [`email:message:eml-in-${projectId}`, 0.0009, 'Email: received'],
-      [`email:message:eml-out-${projectId}`, 0.0009, 'Email: sent'],
     ]);
-    expect(await balance()).toBeCloseTo(10 - 0.0018, 6);
+    expect(await balance()).toBeCloseTo(10 - 0.0009, 6);
+  });
+
+  test('a sent email costs one email per distinct recipient (to, cc, bcc), read from the inbox thread at Resend', async () => {
+    fakeResend({
+      [`/inboxes/inb-1/threads/thr-1/emails/eml-out-${projectId}`]: {
+        id: `eml-out-${projectId}`,
+        direction: 'outbound',
+        from: 'Agent <agent.dev@kortixmail.com>',
+        to: ['a@example.test', 'Bee <B@example.test>'],
+        cc: ['a@example.test'],
+        bcc: ['c@example.test'],
+      },
+      '/inboxes/inb-1/threads/thr-1/emails/eml-team': {
+        id: 'eml-team',
+        direction: 'outbound',
+        from: 'Kortix <noreply@kortix.com>',
+        to: ['agent.dev@kortixmail.com'],
+      },
+    });
+    try {
+      const sent = { projectId, inboxId: 'inb-1', inboxAddress: 'agent.dev@kortixmail.com', threadId: 'thr-1' };
+      expect(await chargeSentInboxEmail({ ...sent, emailId: `eml-out-${projectId}` }, 're_test')).toBe('charged');
+      // Another sender of the team writing to the inbox: Resend lists it in the thread as outbound for a
+      // moment (seen live 2026-12-05), from that sender. Not the inbox's mail.
+      expect(await chargeSentInboxEmail({ ...sent, emailId: 'eml-team' }, 're_test')).toBe('not_sent_by_inbox');
+      expect(await chargeSentInboxEmail({ ...sent, emailId: 'eml-gone' }, 're_test')).toBe('not_sent_by_inbox');
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    const debits = await emailDebits();
+    expect(debits.map((d) => [d.key, Math.abs(Number(d.amount)), d.description])).toEqual([
+      [`email:message:eml-out-${projectId}`, 0.0027, 'Email: sent to 3 recipients'],
+    ]);
+  });
+
+  test('the sweep charges mail whose webhook never arrived, once, and never mail from before its window', async () => {
+    const connectionId = await inbox(true, { inbox_id: `inb-${projectId}`, billing_synced_at: '2026-12-05T12:00:00.000Z' });
+    const self = 'agent.dev@kortixmail.com';
+    const ib = `/inboxes/inb-${projectId}`;
+    // The webhook already charged e1.
+    await chargeReceivedInboxEmail({ projectId, inboxId: `inb-${projectId}`, emailId: `e1-${projectId}` });
+    fakeResend({
+      [`${ib}/threads`]: {
+        has_more: true,
+        data: [{ id: 'thr-new', received_at: '2026-12-05T12:10:00.000Z' }],
+      },
+      [`${ib}/threads?after=thr-new`]: {
+        has_more: false,
+        data: [{ id: 'thr-old', received_at: '2026-12-05T10:00:00.000Z' }],
+      },
+      [`${ib}/threads/thr-new/emails`]: {
+        has_more: false,
+        data: [
+          { id: `e0-${projectId}`, direction: 'inbound', received_at: '2026-12-05T11:00:00.000Z' },
+          { id: `e1-${projectId}`, direction: 'inbound', received_at: '2026-12-05T12:05:00.000Z' },
+          { id: `e2-${projectId}`, direction: 'outbound', from: self, to: ['a@example.test', 'b@example.test'], received_at: '2026-12-05T12:10:00.000Z' },
+          // Another inbox of the team writing here, listed as outbound for a moment: its sender pays.
+          { id: `e3-${projectId}`, direction: 'outbound', from: 'other@kortixmail.com', to: [self], received_at: '2026-12-05T12:11:00.000Z' },
+        ],
+      },
+    });
+    const now = new Date('2026-12-05T12:15:00.000Z');
+    try {
+      expect(await reconcileManagedInboxEmails(now, 're_test')).toEqual({ inboxes: 1, emails: 2 });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    const debits = await emailDebits();
+    expect(debits.map((d) => [d.key, Math.abs(Number(d.amount))])).toEqual([
+      [`email:message:e1-${projectId}`, 0.0009],
+      [`email:message:e2-${projectId}`, 0.0018],
+    ]);
+    const [row] = await db.select({ metadata: connectorConnections.metadata }).from(connectorConnections).where(eq(connectorConnections.connectionId, connectionId));
+    expect((row!.metadata as { billing_synced_at: string }).billing_synced_at).toBe(now.toISOString());
+  });
+
+  test('an inbox the sweep never read starts from now: nothing from before billing is charged', async () => {
+    const connectionId = await inbox(true, { inbox_id: `inb-fresh-${projectId}` });
+    globalThis.fetch = (async () => new Response('{}', { status: 500 })) as unknown as typeof fetch;
+    try {
+      await reconcileManagedInboxEmails(new Date('2026-12-05T12:00:00.000Z'), 're_test');
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(await emailDebits()).toEqual([]);
+    const [row] = await db.select({ metadata: connectorConnections.metadata }).from(connectorConnections).where(eq(connectorConnections.connectionId, connectionId));
+    expect((row!.metadata as { billing_synced_at: string }).billing_synced_at).toBe('2026-12-05T12:00:00.000Z');
   });
 
   test('a new managed inbox is refused when the wallet is empty', async () => {

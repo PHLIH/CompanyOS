@@ -4,6 +4,7 @@
  * of the connector's stored manifest hash, so a release that changes a tool
  * re-materializes every installed copy once (../sync.ts `builtCatalog`).
  */
+import { BROWSER_TOOLS } from './browser/tools';
 import { PAYMENTS_TOOLS } from './payments';
 import { VAULT_TOOLS } from './vault';
 import type { KortixAgentService } from './host';
@@ -12,6 +13,7 @@ import type { AgentTool } from './tool';
 const TOOLS: Record<KortixAgentService, readonly AgentTool<never>[]> = {
   vault: VAULT_TOOLS as readonly AgentTool<never>[],
   payments: PAYMENTS_TOOLS as readonly AgentTool<never>[],
+  browser: BROWSER_TOOLS as readonly AgentTool<never>[],
 };
 
 export function kortixAgentTools(service: KortixAgentService): readonly AgentTool<never>[] {

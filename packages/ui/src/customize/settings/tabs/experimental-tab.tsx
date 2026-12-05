@@ -232,6 +232,7 @@ export const FEATURE_FLAG_GROUPS: Partial<Record<FeatureFlagKey, FeatureFlagGrou
   voice_call: 'experience',
   agent_payments: 'identity',
   agent_vault: 'identity',
+  browser_accounts: 'identity',
   email_channel: 'identity',
   phone_channel: 'identity',
   agent_teams: 'automation',

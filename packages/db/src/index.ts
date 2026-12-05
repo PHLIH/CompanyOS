@@ -353,6 +353,9 @@ export {
   projectSessionConnectorBindingSourceEnum,
   connectors,
   connectorConnections,
+  // Kortix Web Accounts (apps/api/src/connectors/kortix-agent/browser)
+  browserAccounts,
+  browserAccountRuns,
   projectSessionConnectorBindings,
   connectionCredentials,
   connectionOAuthApplications,

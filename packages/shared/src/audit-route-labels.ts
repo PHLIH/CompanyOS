@@ -26,6 +26,22 @@ import type { AuditRouteLabel } from './audit-labels';
 
 // biome-ignore format: one route per line, so a diff names exactly the route that changed
 export const AUDIT_ROUTE_LABELS: Readonly<Record<string, AuditRouteLabel | string>> = {
+  'GET /v1/projects/:workspaceId/browser-accounts': { action: 'browser_account.list', title: 'Listed Browser accounts' },
+  'GET /v1/workspaces/:workspaceId/browser-accounts': 'GET /v1/projects/:workspaceId/browser-accounts',
+  'POST /v1/projects/:workspaceId/browser-accounts': { action: 'browser_account.create', title: 'Added Browser account' },
+  'POST /v1/workspaces/:workspaceId/browser-accounts': 'POST /v1/projects/:workspaceId/browser-accounts',
+  'GET /v1/projects/:workspaceId/browser-accounts/:connectionId': { action: 'browser_account.get', title: 'Viewed Browser account' },
+  'GET /v1/workspaces/:workspaceId/browser-accounts/:connectionId': 'GET /v1/projects/:workspaceId/browser-accounts/:connectionId',
+  'PATCH /v1/projects/:workspaceId/browser-accounts/:connectionId': { action: 'browser_account.update', title: 'Changed Browser account' },
+  'PATCH /v1/workspaces/:workspaceId/browser-accounts/:connectionId': 'PATCH /v1/projects/:workspaceId/browser-accounts/:connectionId',
+  'DELETE /v1/projects/:workspaceId/browser-accounts/:connectionId': { action: 'browser_account.delete', title: 'Disconnected Browser account' },
+  'DELETE /v1/workspaces/:workspaceId/browser-accounts/:connectionId': 'DELETE /v1/projects/:workspaceId/browser-accounts/:connectionId',
+  'POST /v1/projects/:workspaceId/browser-accounts/:connectionId/connect': { action: 'browser_account.connect.start', title: 'Started Browser account sign-in' },
+  'POST /v1/workspaces/:workspaceId/browser-accounts/:connectionId/connect': 'POST /v1/projects/:workspaceId/browser-accounts/:connectionId/connect',
+  'POST /v1/projects/:workspaceId/browser-accounts/:connectionId/connect/complete': { action: 'browser_account.connect.complete', title: 'Finished Browser account sign-in' },
+  'POST /v1/workspaces/:workspaceId/browser-accounts/:connectionId/connect/complete': 'POST /v1/projects/:workspaceId/browser-accounts/:connectionId/connect/complete',
+  'POST /v1/projects/:workspaceId/browser-accounts/:connectionId/connect/cancel': { action: 'browser_account.connect.cancel', title: 'Cancelled Browser account sign-in' },
+  'POST /v1/workspaces/:workspaceId/browser-accounts/:connectionId/connect/cancel': 'POST /v1/projects/:workspaceId/browser-accounts/:connectionId/connect/cancel',
   'GET /v1/projects/:workspaceId/bots': { action: 'bot.list', title: 'Listed Bots' },
   'POST /v1/projects/:workspaceId/bots': { action: 'bot.create', title: 'Created Bot' },
   'GET /v1/projects/:workspaceId/bots/:botId': { action: 'bot.read', title: 'Viewed Bot' },

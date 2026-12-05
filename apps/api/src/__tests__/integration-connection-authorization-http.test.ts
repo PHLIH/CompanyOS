@@ -14,6 +14,7 @@ import {
   accountMembers,
   accounts,
   connectionCredentials,
+  connectionOAuthSessions,
   connectorConnections,
   connectors,
   iamPolicies,
@@ -37,6 +38,7 @@ import { app } from '../index';
 import { createAccountToken } from '../repositories/account-tokens';
 import { createServiceAccount } from '../repositories/service-accounts';
 import { encryptProjectSecret } from '../projects/secrets';
+import { browserBoundVerifier } from '../connectors/oauth2-browser-binding';
 import { db } from '../shared/db';
 import {
   publicShareToken,
@@ -990,6 +992,110 @@ describe('connection owner authorization over HTTP', () => {
     );
   });
 
+  test('a server with no registration endpoint that reads Client ID Metadata Documents signs in with Kortix\'s document (tldraw)', async () => {
+    const alice = await mint(ALICE);
+    const DOCUMENT = 'https://api.example.test/v1/connectors/oauth2/client-metadata.json';
+    const DISCOVERY_URL = 'https://authn.example.test/.well-known/oauth-authorization-server';
+    const calls: string[] = [];
+    const fetchImpl = async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      calls.push(`${init?.method ?? 'GET'} ${url}`);
+      if (url === 'https://example.test') {
+        return new Response('', {
+          status: 401,
+          headers: { 'www-authenticate': 'Bearer resource_metadata="https://example.test/.well-known/oauth-protected-resource"' },
+        });
+      }
+      if (url === 'https://example.test/.well-known/oauth-protected-resource') {
+        return Response.json({ resource: 'https://example.test', authorization_servers: ['https://authn.example.test'], scopes_supported: ['openid', 'offline_access'] });
+      }
+      if (url === DISCOVERY_URL) {
+        // tldraw's shape: no registration_endpoint, CIMD on, a device endpoint.
+        return Response.json({
+          issuer: 'https://authn.example.test',
+          authorization_endpoint: 'https://authn.example.test/oauth/authorize',
+          token_endpoint: 'https://authn.example.test/oauth/token',
+          device_authorization_endpoint: 'https://authn.example.test/oauth/device_authorization',
+          token_endpoint_auth_methods_supported: ['client_secret_basic', 'none'],
+          code_challenge_methods_supported: ['S256'],
+          client_id_metadata_document_supported: true,
+        });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    const discovery = await discoverConnectionOAuth2Resource(
+      { connectionId: ALICE_CONNECTION, clientMetadataUrl: DOCUMENT },
+      { fetchImpl },
+    );
+    expect(discovery).toMatchObject({ client_id_metadata_document: true, authorization_server: 'https://authn.example.test' });
+    expect(discovery.registration_endpoint).toBeUndefined();
+    // Kept for a client the user brings; Kortix's own sign-in is the browser's.
+    expect(discovery.metadata?.device_authorization_url).toBe('https://authn.example.test/oauth/device_authorization');
+
+    // The registration the SDK builds from that discovery: no endpoint.
+    const application = await registerConnectionOAuth2Client(
+      {
+        identity: { accountId: ACCOUNT, projectId: PROJECT, connectorId: USER_CONNECTOR, connectionId: ALICE_CONNECTION },
+        registration: {
+          issuer: discovery.authorization_server,
+          discovery_url: discovery.metadata?.discovery_url,
+          authorization_url: discovery.metadata?.authorization_url,
+          token_url: discovery.metadata?.token_url,
+          scopes: discovery.scopes,
+          resource: discovery.resource,
+        },
+        callbackUrl: 'https://api.example.test/v1/connectors/oauth2/callback',
+        clientMetadataUrl: DOCUMENT,
+        createdBy: ALICE,
+      },
+      { fetchImpl },
+    );
+    expect(application).toMatchObject({ client_id: DOCUMENT, token_endpoint_auth_method: 'none', token_url: 'https://authn.example.test/oauth/token' });
+    // Nothing was registered anywhere: every request was a metadata read.
+    expect(calls.filter((call) => !call.startsWith('GET'))).toEqual([]);
+    expect(calls.at(-1)).toBe(`GET ${DISCOVERY_URL}`);
+
+    const loaded = await loadOAuth2Application(ALICE_CONNECTION);
+    expect(loaded?.application).toMatchObject({ client_id: DOCUMENT, token_endpoint_auth_method: 'none', resource: 'https://example.test' });
+    expect(loaded?.application.client_secret).toBeUndefined();
+
+    const started = await request('POST', `/v1/projects/${PROJECT}/connections/${ALICE_CONNECTION}/oauth2/authorize`, alice, {});
+    expect(started.status).toBe(200);
+    const authorizationUrl = new URL(((await started.json()) as { authorization_url: string }).authorization_url);
+    expect(`${authorizationUrl.origin}${authorizationUrl.pathname}`).toBe('https://authn.example.test/oauth/authorize');
+    expect(authorizationUrl.searchParams.get('client_id')).toBe(DOCUMENT);
+    expect(authorizationUrl.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(authorizationUrl.searchParams.get('resource')).toBe('https://example.test');
+  });
+
+  test("no metadata-document client for an issuer on another site than the connection's server", async () => {
+    // The connection's server is https://example.test; the issuer is a real-looking provider elsewhere.
+    const DISCOVERY_URL = 'https://authn.other-site.test/.well-known/oauth-authorization-server';
+    const fetchImpl = async (input: string | URL | Request) =>
+      String(input) === DISCOVERY_URL
+        ? Response.json({
+            issuer: 'https://authn.other-site.test',
+            authorization_endpoint: 'https://authn.other-site.test/oauth/authorize',
+            token_endpoint: 'https://authn.other-site.test/oauth/token',
+            code_challenge_methods_supported: ['S256'],
+            client_id_metadata_document_supported: true,
+          })
+        : new Response('not found', { status: 404 });
+    await expect(
+      registerConnectionOAuth2Client(
+        {
+          identity: { accountId: ACCOUNT, projectId: PROJECT, connectorId: USER_CONNECTOR, connectionId: ALICE_CONNECTION },
+          registration: { issuer: 'https://authn.other-site.test', discovery_url: DISCOVERY_URL },
+          callbackUrl: 'https://api.example.test/v1/connectors/oauth2/callback',
+          clientMetadataUrl: 'https://api.example.test/v1/connectors/oauth2/client-metadata.json',
+          createdBy: ALICE,
+        },
+        { fetchImpl },
+      ),
+    ).rejects.toThrow('Client ID Metadata Documents');
+    expect((await loadOAuth2Application(ALICE_CONNECTION))?.application.token_url).not.toContain('other-site');
+  });
+
   test('a callback from a different issuer is refused before the code is redeemed', async () => {
     const alice = await mint(ALICE);
     // Record the issuer this connection is bound to (RFC 9207 / SEP-2352).
@@ -1042,6 +1148,86 @@ describe('connection owner authorization over HTTP', () => {
     });
     expect(honest.ok).toBe(false);
     expect(honest.errorCode).not.toBe('issuer_mismatch');
+  });
+
+  // A provider can send the browser to the callback twice for one consent (a
+  // double submit): the second call finds the state used. It must report the
+  // first call's result, not "this sign-in link expired".
+  test('a repeated callback for a used state reports the first result, not an expired link', async () => {
+    const alice = await mint(ALICE);
+    const saved = await request('PUT', `/v1/projects/${PROJECT}/connections/${ALICE_CONNECTION}/oauth2/application`, alice, {
+      authorization_url: 'https://identity.example.test/authorize',
+      token_url: 'https://identity.example.test/token',
+      client_id: 'repeat-callback-client',
+      token_endpoint_auth_method: 'none',
+    });
+    expect(saved.status).toBe(200);
+    const startFlow = async () => {
+      const started = await request('POST', `/v1/projects/${PROJECT}/connections/${ALICE_CONNECTION}/oauth2/authorize`, alice, {});
+      expect(started.status).toBe(200);
+      const state = new URL(((await started.json()) as { authorization_url: string }).authorization_url).searchParams.get('state');
+      if (!state) throw new Error('authorization state is missing');
+      return createHash('sha256').update(state).digest('hex');
+    };
+    const callback = (stateHash: string, code: string) =>
+      completeAuthorizationCodeSession({ stateHash, code, callbackUrl: 'https://api.example.test/v1/connectors/oauth2/callback' });
+
+    // The first call fails at the token request (no such server); the repeat
+    // reports that failure, and redeems nothing.
+    const failedState = await startFlow();
+    const first = await callback(failedState, 'first-code');
+    expect(first).toMatchObject({ ok: false, errorCode: 'token_exchange_failed' });
+    expect(await callback(failedState, 'second-code')).toMatchObject({ ok: false, errorCode: 'token_exchange_failed' });
+
+    // The first call connected: the repeat lands on the success page. A
+    // sign-in not bound to a browser gets the generic page, nothing stored.
+    const connectedState = await startFlow();
+    await db
+      .update(connectionOAuthSessions)
+      .set({ status: 'active', consumedAt: new Date(), successRedirectUri: 'https://app.example.test/connect/done?oauth2=success' })
+      .where(eq(connectionOAuthSessions.stateHash, connectedState));
+    expect(await callback(connectedState, 'second-code')).toEqual({ ok: true, redirectUri: null });
+
+    // Bound to a browser: that browser gets the stored return page, another browser an expired link.
+    const [session] = await db
+      .select({ projectId: connectionOAuthSessions.projectId })
+      .from(connectionOAuthSessions)
+      .where(eq(connectionOAuthSessions.stateHash, connectedState));
+    await db
+      .update(connectionOAuthSessions)
+      .set({ pkceVerifierEnc: encryptProjectSecret(session!.projectId, browserBoundVerifier('verifier', 'browser-a')) })
+      .where(eq(connectionOAuthSessions.stateHash, connectedState));
+    const repeat = (browserBinding: string) =>
+      completeAuthorizationCodeSession({ stateHash: connectedState, code: 'third-code', browserBinding, callbackUrl: 'https://api.example.test/v1/connectors/oauth2/callback' });
+    expect(await repeat('browser-a')).toMatchObject({ ok: true, redirectUri: 'https://app.example.test/connect/done?oauth2=success' });
+    expect(await repeat('browser-b')).toMatchObject({ ok: false, errorCode: 'invalid_state' });
+
+    // The first call is still exchanging its code: the repeat waits for it.
+    const inFlightState = await startFlow();
+    await db
+      .update(connectionOAuthSessions)
+      .set({ status: 'consumed', consumedAt: new Date() })
+      .where(eq(connectionOAuthSessions.stateHash, inFlightState));
+    const finish = setTimeout(() => {
+      void db.update(connectionOAuthSessions).set({ status: 'active' }).where(eq(connectionOAuthSessions.stateHash, inFlightState)).then(() => undefined);
+    }, 100);
+    try {
+      expect(await callback(inFlightState, 'second-code')).toMatchObject({ ok: true });
+    } finally {
+      clearTimeout(finish);
+    }
+
+    // A state used long ago, or never issued, is still an expired link.
+    const oldState = await startFlow();
+    await db
+      .update(connectionOAuthSessions)
+      .set({ status: 'active', consumedAt: new Date(Date.now() - 60 * 60 * 1000) })
+      .where(eq(connectionOAuthSessions.stateHash, oldState));
+    expect(await callback(oldState, 'late-code')).toMatchObject({ ok: false, errorCode: 'invalid_state' });
+    expect(await callback(createHash('sha256').update('never-issued').digest('hex'), 'code')).toMatchObject({
+      ok: false,
+      errorCode: 'invalid_state',
+    });
   });
 
   test('personal-connection sessions reject project sharing and public links', async () => {

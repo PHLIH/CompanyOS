@@ -157,6 +157,7 @@ export interface ResendThreadEmail {
   from?: string | null;
   to?: string[];
   cc?: string[];
+  bcc?: string[];
   reply_to?: string[];
   subject?: string | null;
   message_id?: string | null;
@@ -177,6 +178,48 @@ export async function getResendThreadEmail(input: {
     input.apiKey,
     `/inboxes/${encodeURIComponent(input.inboxId)}/threads/${encodeURIComponent(input.threadId)}/emails/${encodeURIComponent(input.emailId)}`,
   );
+}
+
+/** One thread of an inbox, as List Threads returns it (most recently active first). */
+export interface ResendInboxThread {
+  id: string;
+  email_count?: number;
+  /** When the thread was last active (ISO 8601). */
+  received_at?: string;
+}
+
+/** Every folder a thread can be in: List Threads reads only `inbox` unless told. */
+const ALL_THREAD_FOLDERS = 'inbox,archive,spam,sent,trash';
+
+/** One page of an inbox's threads, most recently active first; `after` is the last thread id of the previous page. */
+export async function listResendInboxThreads(
+  apiKey: string,
+  inboxId: string,
+  after?: string,
+): Promise<{ data: ResendInboxThread[]; has_more: boolean }> {
+  const query = new URLSearchParams({ folders: ALL_THREAD_FOLDERS, limit: '100' });
+  if (after) query.set('after', after);
+  const page = await resendRequest<{ data?: ResendInboxThread[]; has_more?: boolean }>(
+    apiKey,
+    `/inboxes/${encodeURIComponent(inboxId)}/threads?${query}`,
+  );
+  return { data: page.data ?? [], has_more: page.has_more === true };
+}
+
+/** One page of a thread's emails, oldest first; `after` is the last email id of the previous page. */
+export async function listResendThreadEmails(
+  apiKey: string,
+  inboxId: string,
+  threadId: string,
+  after?: string,
+): Promise<{ data: ResendThreadEmail[]; has_more: boolean }> {
+  const query = new URLSearchParams({ limit: '100' });
+  if (after) query.set('after', after);
+  const page = await resendRequest<{ data?: ResendThreadEmail[]; has_more?: boolean }>(
+    apiKey,
+    `/inboxes/${encodeURIComponent(inboxId)}/threads/${encodeURIComponent(threadId)}/emails?${query}`,
+  );
+  return { data: page.data ?? [], has_more: page.has_more === true };
 }
 
 /** Reply in the thread, from the inbox address. */

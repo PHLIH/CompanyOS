@@ -172,7 +172,13 @@ export { approvalCallerOf } from './lib/http-approval-caller';
 export { approvalTargetSession, expireDueApprovals } from './lib/connector-approval-decision';
 export { projectsApp } from './lib/app';
 export { decryptProjectSecret, encryptProjectSecret } from './secrets/envelope';
-export { listProjectSecretNamesForConsumer, listResolvedProjectSecrets, resolveProjectSecretForConsumer } from './secrets';
+export {
+  confineSharedProjectSecretToConnector,
+  listProjectSecretNamesForConsumer,
+  listResolvedProjectSecrets,
+  resolveProjectSecretForConsumer,
+  writeSharedProjectSecret,
+} from './secrets';
 export { browserLoginSavedPrompt, saveBrowserLoginsFromLink } from './lib/browser-logins';
 // App events (`type: app` triggers): apps/event-routes.ts appends through these.
 export {

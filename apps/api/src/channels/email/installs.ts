@@ -533,6 +533,24 @@ export async function setEmailInboxRentState(connectionId: string, rent: EmailIn
     .where(eq(connectorConnections.connectionId, connectionId));
 }
 
+/** When the billing sweep last read the inbox's mail from Resend, or null before its first read. */
+export function emailInboxBillingCursor(metadata: Record<string, unknown>): Date | null {
+  const at = metadata.billing_synced_at;
+  if (typeof at !== 'string') return null;
+  const date = new Date(at);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export async function setEmailInboxBillingCursor(connectionId: string, at: Date): Promise<void> {
+  await db
+    .update(connectorConnections)
+    .set({
+      metadata: sql`${connectorConnections.metadata} || ${JSON.stringify({ billing_synced_at: at.toISOString() })}::jsonb`,
+      updatedAt: new Date(),
+    })
+    .where(eq(connectorConnections.connectionId, connectionId));
+}
+
 /** Every active managed inbox account of every project: the rent sweep reads them. */
 export async function listAllManagedEmailInboxRows(): Promise<
   Array<{ connectionId: string; projectId: string; metadata: Record<string, unknown> }>

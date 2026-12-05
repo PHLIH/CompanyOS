@@ -588,6 +588,8 @@ Open the connector's **Tools** tab. It shows each action and whether it runs, ne
 
 An app that is not in the catalog can still connect. Select **New** → **MCP server** and paste its address, or **New** → **Add a custom connector** for another kind of API. **New** → **Create in chat** lets an agent set it up and open a change request for you to review.
 
+For an MCP server, the address is enough when the server supports sign-in for new apps. Kortix registers itself with the server, or the server accepts Kortix by its public client document, as tldraw does. You select **Connect** and sign in. You enter no client ID or secret. A server that supports neither asks for a client ID from an OAuth app you create at the vendor, or for an API key.
+
 When an agent needs an app that nobody has connected yet, the session shows a **Connect** button. It opens the same sign-in and creates a private account by default.
 
 Every member of the workspace can connect their own private account. Ask the agent in a session, for example "connect my Gmail", and select **Connect** on the card it shows. Sharing an account with the whole workspace needs a person who manages its connections: an owner, an admin or a manager.

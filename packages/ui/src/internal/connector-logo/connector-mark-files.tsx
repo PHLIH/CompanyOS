@@ -19,6 +19,7 @@ const LABEL: Record<NativeConnectorApp, string> = {
   computer: 'Computer',
   vault: 'Kortix Vault',
   payments: 'Kortix Agentic Payments',
+  browser: 'Browser',
 };
 
 /**

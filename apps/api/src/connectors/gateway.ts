@@ -309,6 +309,19 @@ export interface GatewayDeps {
    * calling session, signed (channels/phone/actions.ts). Null: no number.
    */
   phoneActionToken?(projectId: string, connectionId: string | null, sessionId: string | null): Promise<string | null>;
+  /**
+   * The Browser connector: the signed per-call Bearer that names the account the
+   * gateway resolved, the calling session and the person
+   * (kortix-agent/browser/call-token.ts). The in-process server reads the
+   * account and the lease holder only from it.
+   */
+  browserCallToken?(input: {
+    projectId: string;
+    connectorId: string;
+    connectionId: string;
+    sessionId: string | null;
+    userId: string | null;
+  }): string | null;
   /** Private attachment staging/claim lifecycle for native email actions. */
   attachmentStore?: ConnectorAttachmentStore;
   /** Connector-scoped policies (relative patterns over the connector's tool paths). */
@@ -937,6 +950,33 @@ async function resolvePhoneExecutionContext(
   return { args, secretOverride: await deps.phoneActionToken(input.projectId, connectionId, input.sessionId ?? null) };
 }
 
+/**
+ * A `kortix_browser` call acts on one Browser account: the one this call resolved
+ * (`--account`, the session's binding, the only one). Its Bearer is minted per
+ * call and names that account, the session and the person.
+ */
+function resolveBrowserExecutionContext(
+  deps: GatewayDeps,
+  input: CallInput,
+  connector: GatewayConnector,
+): { args: Record<string, unknown>; secretOverride: string | null } {
+  const args = { ...(input.args ?? {}) };
+  if (!deps.browserCallToken || !connector.connectionId) return { args, secretOverride: null };
+  return {
+    args,
+    secretOverride: deps.browserCallToken({
+      projectId: input.projectId,
+      connectorId: connector.connectorId,
+      connectionId: connector.connectionId,
+      sessionId: input.sessionId ?? null,
+      userId: input.subject.userId ?? null,
+    }),
+  };
+}
+
+const isBrowserAccountsConnector = (connector: GatewayConnector): boolean =>
+  connector.provider === 'mcp' && !!connector.baseUrl && kortixAgentServiceForUrl(connector.baseUrl) === 'browser';
+
 /** Run one connector call through the full gateway path. */
 /**
  * The App gate credential for this call, or null. Only an agent session (a
@@ -1099,7 +1139,9 @@ export async function handleCall(deps: GatewayDeps, input: CallInput): Promise<C
   const emailExecution =
     connector.provider === 'channel' && connector.platform === 'phone'
       ? await resolvePhoneExecutionContext(deps, input, connector)
-      : await resolveEmailExecutionContext(deps, input, connector, resolved.slug);
+      : isBrowserAccountsConnector(connector)
+        ? resolveBrowserExecutionContext(deps, input, connector)
+        : await resolveEmailExecutionContext(deps, input, connector, resolved.slug);
   let usable: Awaited<ReturnType<typeof connectorUsable>>;
   try {
     usable = await connectorUsable(deps, connector, input, emailExecution.secretOverride);

@@ -1,5 +1,5 @@
 {
-  "id": "9486288c-ced2-45db-920c-dfd6074e8d4b",
+  "id": "9fc4386b-d3b2-497e-8120-79ecaae4701e",
   "prevId": "458b7442-56ea-4dc0-8c81-c9b7f9f68dde",
   "version": "7",
   "dialect": "postgresql",
@@ -8831,6 +8831,371 @@
         }
       },
       "isRLSEnabled": true
+    },
+    "kortix.browser_account_runs": {
+      "name": "browser_account_runs",
+      "schema": "kortix",
+      "columns": {
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "browser_account_id": {
+          "name": "browser_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purpose": {
+          "name": "purpose",
+          "type": "varchar(8)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "platinum_browser_id": {
+          "name": "platinum_browser_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "platinum_sandbox_id": {
+          "name": "platinum_sandbox_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "close_reason": {
+          "name": "close_reason",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "proxy_bytes": {
+          "name": "proxy_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "browser_account_runs_account_idx": {
+          "name": "browser_account_runs_account_idx",
+          "columns": [
+            {
+              "expression": "browser_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "opened_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "browser_account_runs_browser_idx": {
+          "name": "browser_account_runs_browser_idx",
+          "columns": [
+            {
+              "expression": "platinum_browser_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "browser_account_runs_sandbox_idx": {
+          "name": "browser_account_runs_sandbox_idx",
+          "columns": [
+            {
+              "expression": "platinum_sandbox_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "browser_account_runs_purpose_check": {
+          "name": "browser_account_runs_purpose_check",
+          "value": "\"kortix\".\"browser_account_runs\".\"purpose\" IN ('connect', 'agent')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "kortix.browser_accounts": {
+      "name": "browser_accounts",
+      "schema": "kortix",
+      "columns": {
+        "browser_account_id": {
+          "name": "browser_account_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "connection_id": {
+          "name": "connection_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "connector_id": {
+          "name": "connector_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "site_origin": {
+          "name": "site_origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "start_url": {
+          "name": "start_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "country": {
+          "name": "country",
+          "type": "varchar(2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'US'"
+        },
+        "state": {
+          "name": "state",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'connecting'"
+        },
+        "state_reason": {
+          "name": "state_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "platinum_profile_id": {
+          "name": "platinum_profile_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "platinum_browser_id": {
+          "name": "platinum_browser_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pending_browser_key": {
+          "name": "pending_browser_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lease_kind": {
+          "name": "lease_kind",
+          "type": "varchar(8)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lease_holder": {
+          "name": "lease_holder",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lease_expires_at": {
+          "name": "lease_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_saved_at": {
+          "name": "last_saved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "browser_accounts_connection_unique": {
+          "name": "browser_accounts_connection_unique",
+          "columns": [
+            {
+              "expression": "connection_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "browser_accounts_project_idx": {
+          "name": "browser_accounts_project_idx",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "browser_accounts_lease_expiry_idx": {
+          "name": "browser_accounts_lease_expiry_idx",
+          "columns": [
+            {
+              "expression": "lease_expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"kortix\".\"browser_accounts\".\"lease_expires_at\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "browser_accounts_connection_fk": {
+          "name": "browser_accounts_connection_fk",
+          "tableFrom": "browser_accounts",
+          "tableTo": "connector_connections",
+          "schemaTo": "kortix",
+          "columnsFrom": [
+            "connection_id"
+          ],
+          "columnsTo": [
+            "connection_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "browser_accounts_state_check": {
+          "name": "browser_accounts_state_check",
+          "value": "\"kortix\".\"browser_accounts\".\"state\" IN ('connecting', 'connected', 'signed_out')"
+        },
+        "browser_accounts_lease_kind_check": {
+          "name": "browser_accounts_lease_kind_check",
+          "value": "\"kortix\".\"browser_accounts\".\"lease_kind\" IS NULL OR \"kortix\".\"browser_accounts\".\"lease_kind\" IN ('connect', 'agent')"
+        }
+      },
+      "isRLSEnabled": false
     },
     "kortix.calendar_comments": {
       "name": "calendar_comments",
@@ -22534,7 +22899,7 @@
         "record_id": {
           "name": "record_id",
           "type": "text",
-          "primaryKey": false,
+          "primaryKey": true,
           "notNull": true
         },
         "record_type": {
@@ -22608,15 +22973,7 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {
-        "phone_usage_charges_record_type_record_id_pk": {
-          "name": "phone_usage_charges_record_type_record_id_pk",
-          "columns": [
-            "record_type",
-            "record_id"
-          ]
-        }
-      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -32436,7 +32793,7 @@
       "checkConstraints": {
         "sandbox_compute_sessions_workload_type_check": {
           "name": "sandbox_compute_sessions_workload_type_check",
-          "value": "\"kortix\".\"sandbox_compute_sessions\".\"workload_type\" IN ('session', 'app', 'monitor', 'backend')"
+          "value": "\"kortix\".\"sandbox_compute_sessions\".\"workload_type\" IN ('session', 'app', 'monitor', 'backend', 'browser')"
         }
       },
       "isRLSEnabled": false

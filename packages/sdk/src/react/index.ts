@@ -295,6 +295,7 @@ export * from './use-impersonation';
 export * from './use-teams-installations';
 export * from './use-tunnel';
 export * from './use-chrome-connections';
+export * from './use-browser-accounts';
 export * from './use-admin-sandboxes';
 export * from './use-authenticated-preview-url';
 export * from './use-static-file-preview';

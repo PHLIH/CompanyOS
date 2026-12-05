@@ -1,0 +1,321 @@
+/**
+ * The Browser connector: the decisions that are easy to get wrong. The sign-in
+ * page a person may add, the browser settings a person may set, the one-browser
+ * lease, the per-call token that names the account and the session, and the
+ * browser Kortix asks Platinum for.
+ */
+import { afterEach, describe, expect, test } from 'bun:test';
+
+process.env.API_KEY_SECRET ||= 'browser-accounts-test-secret-0123456789abcdef';
+// Config is read once, at import: name a Platinum org before anything loads it.
+process.env.PLATINUM_API_URL = 'https://platinum.invalid';
+process.env.PLATINUM_API_KEY = 'pt_test_browsers';
+
+const { parseCountry, parseSiteUrl, defaultAccountLabel } = await import('./site');
+const { agentLeaseMinutes, decideLease, holderFor } = await import('./lease');
+const settingsModule = await import('./settings');
+const { DEFAULT_BROWSER_SETTINGS, browserCreateFields, identityChanges, parseBrowserSettings, parseCustomProxy, readCustomProxySecret, settingsFromStored, settingsToStored } = settingsModule;
+const { mintBrowserCallToken, readBrowserCallToken } = await import('./call-token');
+const platinum = await import('./platinum');
+const { asAccountError } = await import('./accounts');
+
+describe('the sign-in page of an account', () => {
+  test('a public https site, with or without a scheme, keeps its start page and drops the fragment', () => {
+    expect(parseSiteUrl('www.example.com/login#top')).toEqual({
+      ok: true,
+      origin: 'https://www.example.com',
+      startUrl: 'https://www.example.com/login',
+      host: 'www.example.com',
+    });
+    expect(parseSiteUrl('https://App.Example.COM')).toMatchObject({ ok: true, origin: 'https://app.example.com' });
+  });
+
+  test('http, a port, a sign-in in the URL, an IP, localhost and private suffixes are refused', () => {
+    for (const bad of [
+      'http://www.example.com',
+      'https://www.example.com:8443',
+      'https://me:pw@www.example.com',
+      'https://10.0.0.7',
+      'https://[::1]',
+      'https://localhost',
+      'https://intranet.local',
+      'https://wiki.corp.internal',
+      'https://site.test',
+      'ftp://www.example.com',
+      '',
+      42,
+    ]) {
+      expect(parseSiteUrl(bad).ok).toBe(false);
+    }
+  });
+
+  test('country: default US, any case, refusal of an unknown code; label defaults to the host', () => {
+    expect(parseCountry(undefined)).toBe('US');
+    expect(parseCountry('de')).toBe('DE');
+    expect(parseCountry('XX')).toBeNull();
+    expect(parseCountry(7)).toBeNull();
+    expect(defaultAccountLabel('www.linkedin.com')).toBe('linkedin.com');
+  });
+});
+
+describe('one browser per account', () => {
+  const now = new Date('2026-12-05T10:00:00Z');
+  const later = new Date('2026-12-05T10:30:00Z');
+  const earlier = new Date('2026-12-05T09:30:00Z');
+
+  test('a free or expired lease is free', () => {
+    expect(decideLease({ leaseKind: null, leaseHolder: null, leaseExpiresAt: null, platinumBrowserId: null }, 'session:a', 'agent', now)).toEqual({ kind: 'free' });
+    expect(decideLease({ leaseKind: 'agent', leaseHolder: 'session:b', leaseExpiresAt: earlier, platinumBrowserId: 'brw_1' }, 'session:a', 'agent', now)).toEqual({ kind: 'free' });
+  });
+
+  test('the holder gets its own browser back; anyone else, or the same holder in another role, is busy', () => {
+    const row = { leaseKind: 'agent' as const, leaseHolder: 'session:a', leaseExpiresAt: later, platinumBrowserId: 'brw_1' };
+    expect(decideLease(row, 'session:a', 'agent', now)).toEqual({ kind: 'mine', browserId: 'brw_1' });
+    expect(decideLease(row, 'session:b', 'agent', now)).toEqual({ kind: 'busy', heldBy: 'agent', until: later });
+    expect(decideLease({ ...row, leaseKind: 'connect', leaseHolder: 'user:u' }, 'user:u', 'agent', now)).toEqual({ kind: 'busy', heldBy: 'connect', until: later });
+  });
+
+  test('the holder is the session, else the person; lease length is clamped to 5 … 240 minutes', () => {
+    expect(holderFor({ sessionId: 's1', userId: 'u1' })).toBe('session:s1');
+    expect(holderFor({ sessionId: null, userId: 'u1' })).toBe('user:u1');
+    expect(holderFor({ sessionId: null, userId: null })).toBeNull();
+    expect(agentLeaseMinutes(undefined)).toBe(30);
+    expect(agentLeaseMinutes(1)).toBe(5);
+    expect(agentLeaseMinutes(10_000)).toBe(240);
+    expect(agentLeaseMinutes('60')).toBe(30);
+  });
+
+  test('an account\'s longest lease caps what an agent asks for, and the default when shorter', () => {
+    expect(agentLeaseMinutes(undefined, 20)).toBe(20);
+    expect(agentLeaseMinutes(90, 60)).toBe(60);
+    expect(agentLeaseMinutes(45, 60)).toBe(45);
+    expect(agentLeaseMinutes(undefined, 1_000)).toBe(30);
+  });
+});
+
+describe('browser settings', () => {
+  const ctx = { current: DEFAULT_BROWSER_SETTINGS, regions: ['eu-west', 'us-east'], euBoundary: false };
+
+  test('defaults: managed residential exit in the US, headful, auto OS, follow the country, no idle pause, 60 max minutes', () => {
+    expect(parseBrowserSettings(undefined, ctx)).toEqual({ ok: true, customProxy: null, settings: { ...DEFAULT_BROWSER_SETTINGS } });
+    expect(DEFAULT_BROWSER_SETTINGS).toMatchObject({ proxy: 'managed', display: 'headful', os: 'auto', locale: null, timezone: null, region: null, idle_minutes: 0, max_minutes: 60 });
+  });
+
+  test('an update changes only the fields it names', () => {
+    const first = parseBrowserSettings({ country: 'de', display: 'headless', os: 'windows', locale: 'de-DE', timezone: 'Europe/Berlin', region: 'eu-west', idle_minutes: 0, max_minutes: 120 }, ctx);
+    expect(first).toMatchObject({ ok: true, settings: { country: 'DE', display: 'headless', os: 'windows', locale: 'de-DE', timezone: 'Europe/Berlin', region: 'eu-west', idle_minutes: 0, max_minutes: 120 } });
+    const next = parseBrowserSettings({ display: 'headful', locale: '' }, { ...ctx, current: (first as { settings: typeof DEFAULT_BROWSER_SETTINGS }).settings });
+    expect(next).toMatchObject({ ok: true, settings: { country: 'DE', display: 'headful', os: 'windows', locale: null, region: 'eu-west' } });
+  });
+
+  test('every bad value is refused with its field', () => {
+    const cases: Array<[Record<string, unknown>, string]> = [
+      [{ country: 'XX' }, 'country'],
+      [{ proxy: 'tor' }, 'proxy'],
+      [{ display: 'vr' }, 'display'],
+      [{ os: 'android' }, 'os'],
+      [{ locale: 'German' }, 'locale'],
+      [{ timezone: 'Mars/Olympus' }, 'timezone'],
+      [{ region: 'ap-south' }, 'region'],
+      [{ idle_minutes: -1 }, 'idle_minutes'],
+      [{ idle_minutes: 2.5 }, 'idle_minutes'],
+      [{ max_minutes: 4 }, 'max_minutes'],
+      [{ max_minutes: 241 }, 'max_minutes'],
+      [{ proxy: 'custom' }, 'custom_proxy'],
+    ];
+    for (const [input, field] of cases) expect(parseBrowserSettings(input, ctx)).toMatchObject({ ok: false, field });
+    expect(parseBrowserSettings([1], ctx)).toMatchObject({ ok: false, field: 'settings' });
+  });
+
+  test('a region is checked against the org\'s list; an unreadable list refuses a new region but keeps the stored one', () => {
+    expect(parseBrowserSettings({ region: 'us-east' }, ctx)).toMatchObject({ ok: true, settings: { region: 'us-east' } });
+    expect(parseBrowserSettings({ region: 'us-east' }, { ...ctx, regions: null })).toMatchObject({ ok: false, field: 'region' });
+    expect(parseBrowserSettings({ region: 'us-east' }, { ...ctx, regions: null, current: { ...DEFAULT_BROWSER_SETTINGS, region: 'us-east' } })).toMatchObject({ ok: true });
+  });
+
+  test('the EU data boundary refuses a non-EU country or region, and says so', () => {
+    const eu = { ...ctx, euBoundary: true, current: { ...DEFAULT_BROWSER_SETTINGS, country: 'DE' as const } };
+    expect(parseBrowserSettings({ country: 'US' }, eu)).toMatchObject({ ok: false, field: 'country', boundary: true });
+    expect(parseBrowserSettings({ region: 'us-east' }, eu)).toMatchObject({ ok: false, field: 'region', boundary: true });
+    expect(parseBrowserSettings({ country: 'FR', region: 'eu-west' }, eu)).toMatchObject({ ok: true });
+  });
+
+  test('a custom proxy: http, https or socks5 with a public host and a port; credentials apart or in the URL, not both', () => {
+    expect(parseCustomProxy({ server: 'socks5://proxy.example.com:1080', username: 'me', password: 'pw' })).toEqual({
+      ok: true,
+      display: 'socks5://proxy.example.com:1080',
+      credentials: { server: 'socks5://proxy.example.com:1080', username: 'me', password: 'pw' },
+    });
+    expect(parseCustomProxy({ server: 'http://me:p%40ss@203.0.113.9:8080' })).toEqual({
+      ok: true,
+      display: 'http://203.0.113.9:8080',
+      credentials: { server: 'http://203.0.113.9:8080', username: 'me', password: 'p@ss' },
+    });
+    for (const server of ['ftp://proxy.example.com:21', 'proxy.example.com:1080', 'http://proxy.example.com', 'http://proxy.example.com:80/path', 'socks5://127.0.0.1:1080', 'http://10.1.2.3:3128', 'http://[::1]:3128', 'http://localhost:3128', 'http://squid.internal:3128']) {
+      expect(parseCustomProxy({ server }).ok).toBe(false);
+    }
+    expect(parseCustomProxy({ server: 'http://a:b@proxy.example.com:80', username: 'c' }).ok).toBe(false);
+    expect(parseCustomProxy({ server: 'http://proxy.example.com:80', password: 'x'.repeat(256) }).ok).toBe(false);
+    expect(parseCustomProxy({ server: 'http://proxy.example.com:80', username: 'a\nb' }).ok).toBe(false);
+  });
+
+  test('custom: the first time needs the server; later updates keep the stored proxy; leaving custom drops it', () => {
+    const set = parseBrowserSettings({ proxy: 'custom', custom_proxy: { server: 'socks5://proxy.example.com:1080', password: 'pw' } }, ctx);
+    expect(set).toMatchObject({ ok: true, settings: { proxy: 'custom', custom_proxy: { secret: '', server: 'socks5://proxy.example.com:1080' } }, customProxy: { password: 'pw' } });
+    const stored = { ...DEFAULT_BROWSER_SETTINGS, proxy: 'custom' as const, custom_proxy: { secret: 'BROWSER_PROXY_ABC', server: 'socks5://proxy.example.com:1080' } };
+    expect(parseBrowserSettings({ os: 'mac' }, { ...ctx, current: stored })).toMatchObject({ ok: true, customProxy: null, settings: { custom_proxy: stored.custom_proxy } });
+    expect(parseBrowserSettings({ proxy: 'none' }, { ...ctx, current: stored })).toMatchObject({ ok: true, settings: { proxy: 'none', custom_proxy: null } });
+  });
+
+  test('a proxy secret reads as JSON or as a pasted proxy URL; anything else is no proxy', () => {
+    expect(readCustomProxySecret(JSON.stringify({ server: 'socks5://proxy.example.com:1080', username: 'u', password: 'p' }))).toEqual({ server: 'socks5://proxy.example.com:1080', username: 'u', password: 'p' });
+    expect(readCustomProxySecret('http://u:p@proxy.example.com:3128')).toEqual({ server: 'http://proxy.example.com:3128', username: 'u', password: 'p' });
+    expect(readCustomProxySecret('{nope')).toBeNull();
+    expect(readCustomProxySecret('socks5://10.0.0.1:1080')).toBeNull();
+  });
+
+  test('stored settings read whole; a custom proxy without its secret falls back to no proxy', () => {
+    expect(settingsFromStored('FR', {})).toEqual({ ...DEFAULT_BROWSER_SETTINGS, country: 'FR' });
+    expect(settingsFromStored('XX', { display: 'vr', idle_minutes: 'x', locale: 'nonsense' })).toEqual({ ...DEFAULT_BROWSER_SETTINGS });
+    expect(settingsFromStored('US', { proxy: 'custom' })).toMatchObject({ proxy: 'none', custom_proxy: null });
+    const full = { ...DEFAULT_BROWSER_SETTINGS, country: 'JP' as const, display: 'headless' as const, region: 'us-east' };
+    const { country, settings } = settingsToStored(full);
+    expect(settingsFromStored(country, settings)).toEqual(full);
+  });
+
+  test('country, OS and proxy changes give the site another identity; locale, display and timeouts do not', () => {
+    const a = { ...DEFAULT_BROWSER_SETTINGS };
+    expect(identityChanges(a, { ...a, country: 'DE' })).toEqual(['country']);
+    expect(identityChanges(a, { ...a, os: 'mac', proxy: 'none' })).toEqual(['os', 'proxy']);
+    expect(identityChanges(a, { ...a, locale: 'en-GB', display: 'headless', idle_minutes: 0, max_minutes: 5 })).toEqual([]);
+  });
+
+  test('create fields: managed exit and fingerprint in the country, headful, idle timeout only for an agent', () => {
+    expect(browserCreateFields(DEFAULT_BROWSER_SETTINGS, { purpose: 'agent', customProxy: null })).toEqual({
+      headful: true,
+      fingerprint: { country: 'US' },
+      proxy: { type: 'managed', country: 'US' },
+    });
+    expect(browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, idle_minutes: 10 }, { purpose: 'agent', customProxy: null })).toMatchObject({ idle_timeout_minutes: 10 });
+    expect(browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, idle_minutes: 10 }, { purpose: 'connect', customProxy: null })).not.toHaveProperty('idle_timeout_minutes');
+    expect(browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, country: 'DE', display: 'headless', os: 'windows', locale: 'de-AT', timezone: 'Europe/Vienna', region: 'eu-west' }, { purpose: 'connect', customProxy: null })).toEqual({
+      headful: false,
+      fingerprint: { country: 'DE', platform: 'windows', locale: 'de-AT', timezone: 'Europe/Vienna' },
+      proxy: { type: 'managed', country: 'DE' },
+      region: 'eu-west',
+    });
+    expect(browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, proxy: 'none', idle_minutes: 0 }, { purpose: 'agent', customProxy: null })).toEqual({ headful: true, fingerprint: { country: 'US' } });
+    const custom = { ...DEFAULT_BROWSER_SETTINGS, country: 'GB' as const, proxy: 'custom' as const, custom_proxy: { secret: 'S', server: 'socks5://proxy.example.com:1080' } };
+    expect(browserCreateFields(custom, { purpose: 'agent', customProxy: { server: 'socks5://proxy.example.com:1080', username: 'u', password: 'p' } })).toMatchObject({
+      proxy: { type: 'custom', server: 'socks5://proxy.example.com:1080', username: 'u', password: 'p', country: 'GB' },
+    });
+    expect(() => browserCreateFields(custom, { purpose: 'agent', customProxy: null })).toThrow();
+  });
+});
+
+describe('the per-call token', () => {
+  const claims = {
+    projectId: '11111111-1111-4111-8111-111111111111',
+    connectorId: '22222222-2222-4222-8222-222222222222',
+    connectionId: '33333333-3333-4333-8333-333333333333',
+    sessionId: 'sess_1',
+    userId: '44444444-4444-4444-8444-444444444444',
+  };
+
+  test('it names the account, the session and the person', () => {
+    expect(readBrowserCallToken(mintBrowserCallToken(claims))).toEqual(claims);
+    expect(readBrowserCallToken(mintBrowserCallToken({ ...claims, sessionId: null }))).toEqual({ ...claims, sessionId: null });
+  });
+
+  test('a changed payload, a foreign token and garbage are refused', () => {
+    const token = mintBrowserCallToken(claims);
+    const [body, mac] = token.split('.');
+    const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body!, 'base64url').toString()), c: claims.projectId })).toString('base64url');
+    expect(readBrowserCallToken(`${forged}.${mac}`)).toBeNull();
+    expect(readBrowserCallToken('ka1.something.else')).toBeNull();
+    expect(readBrowserCallToken('')).toBeNull();
+  });
+});
+
+describe('who pays for the managed exit', () => {
+  test('the residential charge feed runs wherever Kortix charges and Browser accounts can open a browser', async () => {
+    const { residentialProxyBillingRuns } = await import('../../../worker/jobs/residential-proxy-billing');
+    const on = { KORTIX_BILLING_INTERNAL_ENABLED: true, PLATINUM_API_KEY: 'pt_x', PLATINUM_API_URL: 'https://platinum.invalid', KORTIX_PLATINUM_RESIDENTIAL_PROXY: false };
+    expect(residentialProxyBillingRuns(on)).toBe(true);
+    expect(residentialProxyBillingRuns({ ...on, PLATINUM_API_URL: '', KORTIX_PLATINUM_RESIDENTIAL_PROXY: true })).toBe(true);
+    expect(residentialProxyBillingRuns({ ...on, PLATINUM_API_URL: '' })).toBe(false);
+    // A deployment that charges nothing (self-host on its own Platinum key) runs no charge feed.
+    expect(residentialProxyBillingRuns({ ...on, KORTIX_BILLING_INTERNAL_ENABLED: false })).toBe(false);
+    expect(residentialProxyBillingRuns({ ...on, PLATINUM_API_KEY: '' })).toBe(false);
+  });
+});
+
+describe('the browser Kortix asks Platinum for', () => {
+  afterEach(() => platinum.setPlatinumBrowsersFetchForTests(null));
+
+  test('restricted CDP and the account\'s settings, deleted at its hard stop', async () => {
+    const seen: { url: string; headers: Record<string, string>; body: Record<string, unknown> }[] = [];
+    platinum.setPlatinumBrowsersFetchForTests(async (url, init) => {
+      seen.push({ url, headers: init?.headers as Record<string, string>, body: JSON.parse(String(init?.body ?? '{}')) });
+      return Response.json({ id: 'brw_1', status: 'running', sandbox_id: 'sbx_1', cdp_url: 'wss://cdp.invalid/x' }, { status: 201 });
+    });
+    expect(platinum.browsersConfigured()).toBe(true);
+    const fields = browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, country: 'DE', display: 'headless', idle_minutes: 10 }, { purpose: 'agent', customProxy: null });
+    const browser = await platinum.createBrowser({ profileId: 'bpf_1', fields, maxDurationMinutes: 70, metadata: { kortix_project: 'p' }, idempotencyKey: 'kortix-agent-x-1', waitMs: 5_000 });
+    expect(browser).toMatchObject({ id: 'brw_1', sandbox_id: 'sbx_1' });
+    expect(seen[0]!.url).toBe('https://platinum.invalid/v1/browsers');
+    expect(seen[0]!.headers['Idempotency-Key']).toBe('kortix-agent-x-1');
+    expect(seen[0]!.body).toEqual({
+      profile_id: 'bpf_1',
+      cdp_access: 'restricted',
+      proxy: { type: 'managed', country: 'DE' },
+      fingerprint: { country: 'DE' },
+      headful: false,
+      idle_timeout_minutes: 10,
+      max_duration_minutes: 70,
+      on_expire: 'delete',
+      metadata: { kortix_project: 'p' },
+    });
+  });
+
+  test('a create still starting is not a failure: Platinum still on it, or this call stopped waiting', async () => {
+    platinum.setPlatinumBrowsersFetchForTests(async () => Response.json({ error: 'still running', code: 'in_progress' }, { status: 409 }));
+    const input = { profileId: 'bpf_1', fields: {}, maxDurationMinutes: 25, metadata: {}, idempotencyKey: 'kortix-connect-x-2', waitMs: 50 };
+    expect(platinum.stillStarting(await platinum.createBrowser(input).catch((e) => e))).toBe(true);
+    platinum.setPlatinumBrowsersFetchForTests((_url, init) => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('timed out'), { name: 'TimeoutError' })))));
+    expect(platinum.stillStarting(await platinum.createBrowser(input).catch((e) => e))).toBe(true);
+    platinum.setPlatinumBrowsersFetchForTests(async () => Response.json({ error: 'bad', code: 'bad_request' }, { status: 400 }));
+    expect(platinum.stillStarting(await platinum.createBrowser(input).catch((e) => e))).toBe(false);
+  });
+
+  test('a sealed profile; "already gone" counts as deleted', async () => {
+    const seen: { method: string; body: unknown }[] = [];
+    platinum.setPlatinumBrowsersFetchForTests(async (_url, init) => {
+      seen.push({ method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : null });
+      return init?.method === 'DELETE' ? Response.json({ error: 'not found', code: 'not_found' }, { status: 404 }) : Response.json({ id: 'bpf_9' }, { status: 201 });
+    });
+    expect(await platinum.createProfile({ name: 'kortix-x', metadata: {} })).toEqual({ id: 'bpf_9' });
+    expect(seen[0]!.body).toMatchObject({ exportable: false });
+    await platinum.deleteProfile('bpf_9');
+    await platinum.deleteBrowser('brw_9');
+  });
+
+  test('Platinum refusals become refusals a person can act on, with no Platinum id in the text', async () => {
+    platinum.setPlatinumBrowsersFetchForTests(async () =>
+      Response.json({ error: 'buy credits first', code: 'residential_proxy_requires_payment' }, { status: 402 }),
+    );
+    const paid = asAccountError(await platinum.createBrowser({ profileId: 'bpf_1', fields: {}, maxDurationMinutes: 25, metadata: {}, idempotencyKey: 'kortix-connect-x-1', waitMs: 5_000 }).catch((e) => e));
+    expect(paid).toMatchObject({ status: 402, code: 'browser_account_proxy_unavailable' });
+    platinum.setPlatinumBrowsersFetchForTests(async () => Response.json({ error: 'exit gone', code: 'proxy_exit_unreachable' }, { status: 502 }));
+    const exit = asAccountError(await platinum.createBrowser({ profileId: 'bpf_1', fields: {}, maxDurationMinutes: 25, metadata: {}, idempotencyKey: 'kortix-connect-x-1', waitMs: 5_000 }).catch((e) => e));
+    expect(exit).toMatchObject({ status: 502, code: 'browser_account_exit_unreachable' });
+    platinum.setPlatinumBrowsersFetchForTests(async () => Response.json({ error: 'slow down' }, { status: 429 }));
+    expect(asAccountError(await platinum.mintCdpUrl('brw_01abc', 60).catch((e) => e))).toMatchObject({ status: 429, code: 'browser_account_capacity' });
+    platinum.setPlatinumBrowsersFetchForTests(async () => Response.json({ error: 'no capacity: no host has enough free memory', code: 'capacity' }, { status: 503 }));
+    expect(asAccountError(await platinum.mintCdpUrl('brw_01abc', 60).catch((e) => e))).toMatchObject({ status: 429, code: 'browser_account_capacity' });
+    platinum.setPlatinumBrowsersFetchForTests(async () => Response.json({ error: 'boom' }, { status: 500 }));
+    const failed = asAccountError(await platinum.saveProfile('brw_01abc', 'bpf_01def').catch((e) => e));
+    expect(failed).toMatchObject({ status: 502, code: 'browser_account_platform_error' });
+    expect(failed.message).not.toContain('brw_01abc');
+  });
+});

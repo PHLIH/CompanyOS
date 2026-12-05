@@ -83,8 +83,13 @@ let emailCharges: Array<{ projectId: string; inboxId: string; emailId: string; d
 const realEmailBilling = await import("../channels/email/billing");
 mock.module("../channels/email/billing", () => ({
   ...realEmailBilling,
-  chargeManagedInboxEmail: async (input: { projectId: string; inboxId: string; emailId: string; direction: string }) => {
-    emailCharges.push(input);
+  chargeReceivedInboxEmail: async (input: { projectId: string; inboxId: string; emailId: string }) => {
+    emailCharges.push({ ...input, direction: "received" });
+  },
+  // Whether the inbox itself sent it is read from Resend (billing.integration.test.ts).
+  chargeSentInboxEmail: async (input: { projectId: string; inboxId: string; threadId: string; emailId: string }) => {
+    emailCharges.push({ projectId: input.projectId, inboxId: input.inboxId, emailId: input.emailId, direction: "sent" });
+    return "charged";
   },
 }));
 const realInstallStore = await import("../channels/install-store");
@@ -448,10 +453,6 @@ describe("Resend webhook: store, then ack", () => {
       data: { ...event.data, email_id: "eml-2", email: { ...event.data.email, from: "Kortix Agent <Agent@example.com>", to: ["customer@example.com"] } },
     };
     expect(await (await post(sent, "msg_out")).json()).toEqual({ ok: true, ignored: true });
-    // Another sender of the team writing to the inbox is reported as sent too: not the inbox's mail.
-    dbResults = [[{ projectId: "proj-1" }], [CHANNEL_ON]];
-    const teamMail = { ...event, type: "inbox.email.sent", data: { ...event.data, email_id: "eml-team", email: { ...event.data.email, from: "Kortix <noreply@kortix.com>" } } };
-    await post(teamMail, "msg_team");
     expect(emailCharges).toEqual([
       { projectId: "proj-1", inboxId: "inb-1", emailId: "eml-1", direction: "received" },
       { projectId: "proj-1", inboxId: "inb-1", emailId: "eml-2", direction: "sent" },

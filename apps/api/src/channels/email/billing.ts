@@ -5,8 +5,21 @@ import { config } from '../../config';
 import { logger } from '../../lib/logger';
 import { creditGateExemptEnv } from '../../router/services/credit-gate-env';
 import { accountKeyOfWorkspace } from '../../workspaces/rows';
-import { ensureResendInboxWebhook } from '../resend-email-api';
-import { emailInboxRentState, listAllManagedEmailInboxRows, setEmailInboxRentState } from './installs';
+import {
+  emailUpstreamStatus,
+  ensureResendInboxWebhook,
+  getResendThreadEmail,
+  listResendInboxThreads,
+  listResendThreadEmails,
+  type ResendThreadEmail,
+} from '../resend-email-api';
+import {
+  emailInboxBillingCursor,
+  emailInboxRentState,
+  listAllManagedEmailInboxRows,
+  setEmailInboxBillingCursor,
+  setEmailInboxRentState,
+} from './installs';
 
 /**
  * A Kortix-managed inbox is charged exactly what Resend charges Kortix for it
@@ -14,17 +27,25 @@ import { emailInboxRentState, listAllManagedEmailInboxRows, setEmailInboxRentSta
  *
  *   - Rent: one month when the inbox is created (period 0), then one at each
  *     30-day anniversary while it exists (`runEmailInboxRentSweep`).
- *   - Each email the inbox receives or sends, once. The source is Resend's own
- *     webhook events, `inbox.email.received` and `inbox.email.sent`: one per
- *     email, whichever path sent it (an agent action, a session reply, a draft,
- *     the Resend dashboard). Mail the sender policy refuses still counts at
- *     Resend, so it is charged too.
+ *   - Each email Resend counts: a received email is one; a sent email is one
+ *     per recipient (to, cc and bcc), as Resend counts it ("Multiple To, CC,
+ *     or BCC recipients count as separate emails", resend.com pricing,
+ *     2026-12-05). Mail the sender policy refuses still counts at Resend, so
+ *     it is charged too.
  *
- * The wallet key is the email id or the inbox and period, so a webhook retry
- * or a second sweep never charges twice. Usage has happened when it is
- * charged, so a charge settles and may take the wallet below zero; the
- * balance gate is before a new inbox (`emailInboxSpendRefusal`). An inbox on
- * the workspace's own Resend key costs Kortix nothing and is never charged.
+ * Two paths charge an email, with one wallet key (`email:message:<email id>`),
+ * so an email is charged once whichever comes first: the webhook as it
+ * arrives (`chargeReceivedInboxEmail`, `chargeSentInboxEmail`), and the sweep
+ * that reads each inbox's threads back from Resend (`reconcileManagedInboxEmails`),
+ * which catches an event that never arrived. A sent email is read from the
+ * inbox's own thread: its recipients come from Resend's record, and mail
+ * another sender of the team wrote to the inbox (reported as sent) is not
+ * there, so it is never charged.
+ *
+ * Usage has happened when it is charged, so a charge settles and may take the
+ * wallet below zero; the balance gate is before a new inbox
+ * (`emailInboxSpendRefusal`). An inbox on the workspace's own Resend key costs
+ * Kortix nothing and is never charged.
  */
 
 const PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
@@ -63,26 +84,90 @@ export async function emailInboxSpendRefusal(projectId: string): Promise<string 
   return null;
 }
 
-/** Charge one email of a managed inbox, once. A failure is logged: the mail itself is never held up. */
-export async function chargeManagedInboxEmail(input: {
+/** The bare address of `Name <address>` or `address`, lower case. */
+function bareAddress(value: string): string {
+  const v = value.trim().toLowerCase();
+  const open = v.lastIndexOf('<');
+  const close = v.lastIndexOf('>');
+  return open !== -1 && close > open ? v.slice(open + 1, close).trim() : v;
+}
+
+/**
+ * How many emails Resend counts for one email of an inbox's thread: one when
+ * it was received, one per distinct recipient (to, cc, bcc) when it was sent.
+ */
+export function billedEmailCount(email: Pick<ResendThreadEmail, 'direction' | 'to' | 'cc' | 'bcc'>): number {
+  if (email.direction !== 'outbound') return 1;
+  const recipients = new Set([...(email.to ?? []), ...(email.cc ?? []), ...(email.bcc ?? [])].map(bareAddress).filter(Boolean));
+  return Math.max(1, recipients.size);
+}
+
+/**
+ * Whether the inbox itself sent the email. Resend also lists, for a moment, a
+ * message another sender of the team (Kortix's transactional mail, another
+ * managed inbox) wrote to this inbox as an outbound email of its thread, and
+ * reports it as `inbox.email.sent`; its sender is not this inbox, and the
+ * sender's own inbox pays for it.
+ */
+export function sentByInbox(email: Pick<ResendThreadEmail, 'direction' | 'from'>, inboxAddress: string): boolean {
+  return email.direction === 'outbound' && bareAddress(email.from ?? '') === inboxAddress.trim().toLowerCase();
+}
+
+/** Charge one email of a managed inbox, once (the wallet key is the email id). */
+async function chargeEmail(input: {
   projectId: string;
-  inboxId: string;
   emailId: string;
   direction: 'received' | 'sent';
+  count: number;
 }): Promise<void> {
+  await charge({
+    projectId: input.projectId,
+    amount: Math.round(input.count * EMAIL_MESSAGE_PRICE_USD * 1e6) / 1e6,
+    description:
+      input.direction === 'received'
+        ? 'Email: received'
+        : `Email: sent to ${input.count} recipient${input.count === 1 ? '' : 's'}`,
+    key: `email:message:${input.emailId}`,
+  });
+}
+
+function logFailure(message: string, fields: Record<string, unknown>, err: unknown): void {
+  logger.warn(message, { ...fields, error: err instanceof Error ? err.message : String(err) });
+}
+
+/** A received email of a managed inbox: one email. A failure is logged; the sweep charges it later. */
+export async function chargeReceivedInboxEmail(input: { projectId: string; inboxId: string; emailId: string }): Promise<void> {
+  await chargeEmail({ projectId: input.projectId, emailId: input.emailId, direction: 'received', count: 1 }).catch((err) =>
+    logFailure('[email] received email charge failed', { inboxId: input.inboxId, emailId: input.emailId }, err),
+  );
+}
+
+/**
+ * A sent email of a managed inbox, read back from the inbox's thread at
+ * Resend: one email per recipient. An email that is not in the thread (another
+ * sender of the team writing to the inbox) is not the inbox's and costs
+ * nothing here. A failed read is logged; the sweep charges it later.
+ */
+export async function chargeSentInboxEmail(
+  input: { projectId: string; inboxId: string; inboxAddress: string; threadId: string; emailId: string },
+  apiKey: string | undefined = config.RESEND_API_KEY,
+): Promise<'charged' | 'not_sent_by_inbox' | 'failed'> {
+  if (!billingOn() || !apiKey) return 'failed';
+  let email: ResendThreadEmail;
   try {
-    await charge({
-      projectId: input.projectId,
-      amount: EMAIL_MESSAGE_PRICE_USD,
-      description: input.direction === 'received' ? 'Email: received' : 'Email: sent',
-      key: `email:message:${input.emailId}`,
-    });
+    email = await getResendThreadEmail({ apiKey, inboxId: input.inboxId, threadId: input.threadId, emailId: input.emailId });
   } catch (err) {
-    logger.warn('[email] message charge failed', {
-      inboxId: input.inboxId,
-      emailId: input.emailId,
-      error: err instanceof Error ? err.message : String(err),
-    });
+    if (emailUpstreamStatus(err) === 404) return 'not_sent_by_inbox';
+    logFailure('[email] sent email read failed', { inboxId: input.inboxId, emailId: input.emailId }, err);
+    return 'failed';
+  }
+  if (!sentByInbox(email, input.inboxAddress)) return 'not_sent_by_inbox';
+  try {
+    await chargeEmail({ projectId: input.projectId, emailId: input.emailId, direction: 'sent', count: billedEmailCount(email) });
+    return 'charged';
+  } catch (err) {
+    logFailure('[email] sent email charge failed', { inboxId: input.inboxId, emailId: input.emailId }, err);
+    return 'failed';
   }
 }
 
@@ -110,6 +195,8 @@ export async function startEmailInboxRent(input: { projectId: string; connection
     input.connectionId,
     charged ? { period: 1, nextAt: new Date(now.getTime() + PERIOD_MS).toISOString() } : { period: 0, nextAt: now.toISOString() },
   );
+  // The sweep reads the inbox's mail from its creation on.
+  await setEmailInboxBillingCursor(input.connectionId, now);
 }
 
 /**
@@ -150,4 +237,75 @@ export async function ensureManagedEmailWebhookEvents(): Promise<boolean> {
   await ensureResendInboxWebhook(config.RESEND_API_KEY, `${base}/v1/webhooks/email/resend`);
   managedWebhookCurrent = true;
   return true;
+}
+
+/** How far back each sweep reads again, for mail Resend stamped just before the previous sweep's start. */
+const RECONCILE_OVERLAP_MS = 15 * 60 * 1000;
+
+/**
+ * Read each managed inbox's threads back from Resend and charge every email
+ * active since the inbox's last sweep (worker/jobs/email-billing.ts). It
+ * catches an email whose webhook never arrived; one the webhook charged
+ * replays its wallet key and costs nothing more. An inbox this sweep has not
+ * read yet (made before it existed) starts from now: mail from before billing
+ * is never charged. A failed read keeps the inbox's cursor, so the next sweep
+ * reads the same window again.
+ */
+export async function reconcileManagedInboxEmails(
+  now = new Date(),
+  apiKey: string | undefined = config.RESEND_API_KEY,
+): Promise<{ inboxes: number; emails: number }> {
+  if (!billingOn() || !apiKey) return { inboxes: 0, emails: 0 };
+  let inboxes = 0;
+  let emails = 0;
+  for (const row of await listAllManagedEmailInboxRows()) {
+    const inboxId = typeof row.metadata.inbox_id === 'string' ? row.metadata.inbox_id : '';
+    if (!inboxId) continue;
+    const cursor = emailInboxBillingCursor(row.metadata);
+    if (!cursor) {
+      await setEmailInboxBillingCursor(row.connectionId, now);
+      continue;
+    }
+    const since = cursor.getTime() - RECONCILE_OVERLAP_MS;
+    try {
+      const inboxAddress = typeof row.metadata.email === 'string' ? row.metadata.email : '';
+      emails += await chargeInboxSince({ projectId: row.projectId, inboxId, inboxAddress, since, apiKey });
+      await setEmailInboxBillingCursor(row.connectionId, now);
+      inboxes++;
+    } catch (err) {
+      logFailure('[email] inbox reconcile failed', { connectionId: row.connectionId }, err);
+    }
+  }
+  return { inboxes, emails };
+}
+
+/** Charge every email of the inbox stamped at or after `since`. Threads come most recently active first. */
+async function chargeInboxSince(input: { projectId: string; inboxId: string; inboxAddress: string; since: number; apiKey: string }): Promise<number> {
+  let charged = 0;
+  let afterThread: string | undefined;
+  for (;;) {
+    const threads = await listResendInboxThreads(input.apiKey, input.inboxId, afterThread);
+    for (const thread of threads.data) {
+      if (thread.received_at && Date.parse(thread.received_at) < input.since) return charged;
+      let afterEmail: string | undefined;
+      for (;;) {
+        const page = await listResendThreadEmails(input.apiKey, input.inboxId, thread.id, afterEmail);
+        for (const email of page.data) {
+          if (email.received_at && Date.parse(email.received_at) < input.since) continue;
+          if (email.direction !== 'inbound' && !sentByInbox(email, input.inboxAddress)) continue;
+          await chargeEmail({
+            projectId: input.projectId,
+            emailId: email.id,
+            direction: email.direction === 'inbound' ? 'received' : 'sent',
+            count: billedEmailCount(email),
+          });
+          charged++;
+        }
+        if (!page.has_more || page.data.length === 0) break;
+        afterEmail = page.data[page.data.length - 1]!.id;
+      }
+    }
+    if (!threads.has_more || threads.data.length === 0) return charged;
+    afterThread = threads.data[threads.data.length - 1]!.id;
+  }
 }

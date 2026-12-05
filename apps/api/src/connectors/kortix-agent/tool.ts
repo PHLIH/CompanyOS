@@ -20,6 +20,12 @@ export interface AgentToolContext<D> {
   now(): number;
   /** Wait `ms` on the same clock. */
   sleep(ms: number): Promise<void>;
+  /**
+   * Who called: the Kortix session and the person, from the gateway's per-call
+   * token. Set only for services whose Bearer is that token (the Browser
+   * connector, ./browser/call-token.ts); null for the others.
+   */
+  caller?: { sessionId: string | null; userId: string | null } | null;
 }
 
 export interface AgentTool<D = Record<string, unknown>> {

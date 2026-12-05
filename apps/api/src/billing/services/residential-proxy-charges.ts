@@ -26,6 +26,7 @@ import { platinumHomeOrigin, platinumJson, platinumRegionControlPlane } from '..
 import { platinumUsRegion } from '../../shared/platinum-region';
 import type { SettleInput } from '../wallet';
 import { settleAndCheckAutoTopup } from './wallet-debits';
+import { browserRunForSandbox } from '../../connectors/kortix-agent/browser/usage';
 
 export const RESIDENTIAL_PROXY_EVENT_TYPE = 'sandbox.residential_proxy';
 export const RESIDENTIAL_PROXY_CURSOR_KEY = 'platinum.residential_proxy.cursor';
@@ -62,7 +63,7 @@ export interface ResidentialProxyChargeDeps {
   page(feed: ResidentialProxyChargeFeed, cursor: string | null): Promise<ResidentialProxyChargePage | null>;
   readCursor(key: string): Promise<string | null>;
   writeCursor(key: string, cursor: string): Promise<void>;
-  /** The Kortix session box behind a Platinum sandbox id, or null when it is not one of ours. */
+  /** The Kortix session box (or Browser account browser) behind a Platinum sandbox id, or null when it is not one of ours. */
   box(platinumSandboxId: string): Promise<{ accountId: string; sessionId: string } | null>;
   settle(input: SettleInput): Promise<unknown>;
 }
@@ -110,7 +111,11 @@ export const residentialProxyChargeDeps: ResidentialProxyChargeDeps = {
       .from(sessionSandboxes)
       .where(and(eq(sessionSandboxes.provider, 'platinum'), eq(sessionSandboxes.externalId, platinumSandboxId)))
       .limit(1);
-    return row ?? null;
+    if (row) return row;
+    // A Browser connector account's browser (connectors/kortix-agent/browser) is
+    // a Platinum sandbox whose managed exit is this same proxy: billed to the
+    // workspace that opened it, labelled with its session.
+    return browserRunForSandbox(platinumSandboxId);
   },
   settle: settleAndCheckAutoTopup,
 };

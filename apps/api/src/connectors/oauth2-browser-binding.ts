@@ -10,3 +10,7 @@ export function browserBindingMatches(verifier: string, binding?: string): boole
 export function unboundVerifier(value: string): string {
   return value.startsWith('{') ? (JSON.parse(value) as { verifier: string }).verifier : value;
 }
+/** A verifier stored with the hash of the browser that started the sign-in. */
+export function isBrowserBound(verifier: string): boolean {
+  return verifier.startsWith('{');
+}

@@ -45,6 +45,7 @@ import { startProviderTransitionWorker, stopProviderTransitionWorker } from './p
 import { startPhoneUsageWorker, stopPhoneUsageWorker } from './phone-usage';
 import { startEmailBillingWorker, stopEmailBillingWorker } from './email-billing';
 import { startAppDomainsWorker, stopAppDomainsWorker } from './app-domains';
+import { startBrowserAccountsWorker, stopBrowserAccountsWorker } from './browser-accounts';
 import { startProductUsageWorker, stopProductUsageWorker } from './product-usage';
 import { startResidentialProxyBillingWorker, stopResidentialProxyBillingWorker } from './residential-proxy-billing';
 import { startRetentionErasureWorker, stopRetentionErasureWorker } from './retention-erasure';
@@ -174,6 +175,7 @@ export const JOBS: readonly Job[] = [
   { ticks: { 'email-billing': 45 * MIN }, start: startEmailBillingWorker, stop: stopEmailBillingWorker },
   // App custom domains: DNS checks, the edge, and each active domain's 30-day charge.
   { ticks: { 'app-domains': 10 * MIN }, start: startAppDomainsWorker, stop: stopAppDomainsWorker },
+  { ticks: { 'browser-accounts': 10 * MIN }, start: startBrowserAccountsWorker, stop: stopBrowserAccountsWorker },
   // Per-workspace daily usage of triggers, connectors, apps and artifacts to PostHog. Hourly; only where POSTHOG_PROJECT_KEY is set.
   { ticks: { 'product-usage-daily': 90 * MIN }, start: startProductUsageWorker, stop: stopProductUsageWorker },
   // Volume storage Platinum metered, charged once per (volume, UTC day, charge).

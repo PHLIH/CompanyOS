@@ -537,6 +537,7 @@ export const KORTIX_SKILL_NAMES = [
   'kortix-cli',
   'kortix-apps',
   'kortix-artifacts',
+  'kortix-browser-accounts',
   'kortix-channel-memory',
   'kortix-chrome',
   'kortix-computer',

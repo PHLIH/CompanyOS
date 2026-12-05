@@ -15,10 +15,9 @@ import {
   RESEND_INBOX_EMAIL_SENT,
   resolveEmailApiKey,
 } from '../resend-email-api';
-import { chargeManagedInboxEmail } from './billing';
+import { chargeReceivedInboxEmail, chargeSentInboxEmail } from './billing';
 import { emailWebhookApp } from './app';
 import {
-  canonicalMailbox,
   emailChannelOnForProject,
   emailMessageEvent,
   isEmailSenderAllowed,
@@ -105,14 +104,13 @@ export function registerEmailWebhookRoutes(): void {
 
       // Resend bills Kortix for every email a managed inbox receives or sends:
       // the workspace pays the same, once per email (channels/email/billing.ts).
-      // Resend also reports another sender of the team writing to the inbox
-      // (Kortix's own transactional mail) as `inbox.email.sent`; only mail
-      // from the inbox's own address is the inbox's.
-      const sentByInbox =
-        event.type === RESEND_INBOX_EMAIL_SENT && canonicalMailbox(event.data.email?.from ?? '') === account.email.toLowerCase();
-      const direction = event.type === RESEND_INBOX_EMAIL_RECEIVED ? 'received' : sentByInbox ? 'sent' : null;
-      if (account.managed && direction && typeof event.data.email_id === 'string' && event.data.email_id) {
-        await chargeManagedInboxEmail({ projectId, inboxId: event.data.inbox_id, emailId: event.data.email_id, direction });
+      // A sent email is read back from the inbox's thread for its recipients.
+      const emailId = typeof event.data.email_id === 'string' ? event.data.email_id : '';
+      const threadId = typeof event.data.thread_id === 'string' ? event.data.thread_id : '';
+      if (account.managed && emailId && event.type === RESEND_INBOX_EMAIL_RECEIVED) {
+        await chargeReceivedInboxEmail({ projectId, inboxId: event.data.inbox_id, emailId });
+      } else if (account.managed && emailId && threadId && event.type === RESEND_INBOX_EMAIL_SENT) {
+        await chargeSentInboxEmail({ projectId, inboxId: event.data.inbox_id, inboxAddress: account.email, threadId, emailId });
       }
       if (!channelOn) return c.json({ ok: true, ignored: true });
 

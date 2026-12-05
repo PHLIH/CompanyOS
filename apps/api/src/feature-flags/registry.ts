@@ -862,6 +862,26 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'encrypted and come back when it is on. BOX: kortixd withholds the kortix-payments skill.',
   },
   {
+    key: 'browser_accounts',
+    name: 'Browser connector',
+    description:
+      'The Browser connector: each account is a cloud browser profile that stays signed in to one site. A person signs in once through a live view; agents open the account’s browser, on the same machine and the same country each time, and never see the password.',
+    stability: 'experimental',
+    // Work in progress: v1 ships connect, reconnect, disconnect and the agent's
+    // browser. Saved logins, handoffs and sign-in checks follow.
+    wip: true,
+    // A Browser account is a Platinum browser profile: the sandbox org's.
+    available: () => Boolean(config.PLATINUM_API_URL && config.PLATINUM_API_KEY),
+    platformDefault: () => false,
+    enforcement: 'routes',
+    enforcementNote:
+      'ROUTES: every /v1/projects/:id/browser-accounts route answers 403 feature_disabled; the connector catalog hides ' +
+      'kortix:kortix_browser (connectors/routes/catalogues.ts hiddenKortixApps). SERVER: every tools/call to ' +
+      'agent.mcp.kortix.com/browser answers a tool error naming the flag while it is off, so no browser opens ' +
+      '(connectors/kortix-agent/server.ts); saved profiles stay in Platinum and come back when it is on. ' +
+      'BOX: kortixd withholds the kortix-browser-accounts skill.',
+  },
+  {
     key: 'library',
     name: 'Library',
     description: 'One Library page for everything agents make: the Apps they deploy and the docs, slides, sheets and pages they publish share one grid, one search and one set of folders, with a tab per kind and Create for slides and sheets. Off, Apps and Artifacts are two pages with their own sidebar rows. Work in progress.',

@@ -344,6 +344,7 @@ describe('useFeatureFlags', () => {
     'change_request_lifecycle',
     'agent_vault',
     'agent_payments',
+    'browser_accounts',
     'library',
     'desktop_toolbar',
     'volumes',

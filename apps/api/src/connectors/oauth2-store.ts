@@ -1,4 +1,4 @@
-import { browserBoundVerifier, browserBindingMatches, unboundVerifier } from './oauth2-browser-binding';
+import { browserBoundVerifier, browserBindingMatches, isBrowserBound, unboundVerifier } from './oauth2-browser-binding';
 import { assertGitHostingConnectionsUnreferenced } from '../shared/git-hosting-dependency';
 import { createHash } from 'node:crypto';
 import { kortixAgentServiceForUrl } from './kortix-agent/host';
@@ -14,7 +14,7 @@ import {
   connectionOAuthApplications,
   connectionOAuthSessions,
 } from '@kortix/db';
-import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { connectionRowIsReachable } from '../projects/lib/connection-access';
 import { decryptNamedProjectSecret, decryptProjectSecret, encryptProjectSecret } from '../projects/secrets';
@@ -26,7 +26,7 @@ import { config } from '../config';
 import { logger } from '../lib/logger';
 import { ConnectionRevokedError, connectionIsEffectiveProjectDefault, upsertConnectionCredential } from './credentials';
 import { failConnection, revokeConnections } from './connection-status';
-import { dynamicClientApplication } from './oauth2-client-application';
+import { clientMetadataDocumentApplication, dynamicClientApplication } from './oauth2-client-application';
 import {
   nativeOAuth2CallbackResponse,
   nativeOAuth2CallbackUrl,
@@ -262,26 +262,34 @@ export function connectorProtectedResource(
   }
 }
 
-/** Run the MCP authorization discovery chain for one connection's connector. */
-export async function discoverConnectionOAuth2Resource(
-  input: { connectionId: string; resourceUrl?: string },
-  runtime: OAuth2LifecycleRuntime = {},
-): Promise<OAuth2ResourceDiscovery> {
+/** The server a connection signs in for: the API it moves to, else its
+ *  connector's URL. `undefined` when the connection does not exist. */
+async function connectionProtectedResource(connectionId: string) {
   const [row] = await db
-    .select({
-      providerType: connectors.providerType,
-      config: connectors.config,
-      metadata: connectorConnections.metadata,
-    })
+    .select({ providerType: connectors.providerType, config: connectors.config })
     .from(connectorConnections)
     .innerJoin(connectors, eq(connectors.connectorId, connectorConnections.connectorId))
-    .where(eq(connectorConnections.connectionId, input.connectionId))
+    .where(eq(connectorConnections.connectionId, connectionId))
     .limit(1);
-  if (!row) throw new Error('Connection not found');
-  const moveUrl = await connectionMoveTargetUrl({ providerType: row.providerType, connectionId: input.connectionId });
-  const own = moveUrl
+  if (!row) return undefined;
+  const moveUrl = await connectionMoveTargetUrl({ providerType: row.providerType, connectionId });
+  return moveUrl
     ? { url: moveUrl, provider: 'mcp' as const }
     : connectorProtectedResource(row.providerType, (row.config ?? {}) as Record<string, unknown>);
+}
+
+/** Run the MCP authorization discovery chain for one connection's connector. */
+export async function discoverConnectionOAuth2Resource(
+  input: {
+    connectionId: string;
+    resourceUrl?: string;
+    /** Kortix's Client ID Metadata Document URL. Defaults to this deployment's. */
+    clientMetadataUrl?: string;
+  },
+  runtime: OAuth2LifecycleRuntime = {},
+): Promise<OAuth2ResourceDiscovery> {
+  const own = await connectionProtectedResource(input.connectionId);
+  if (own === undefined) throw new Error('Connection not found');
   const target = input.resourceUrl
     ? { url: input.resourceUrl, provider: own?.provider ?? ('http' as const) }
     : own;
@@ -295,7 +303,11 @@ export async function discoverConnectionOAuth2Resource(
     throw new Error('This connector needs no sign-in: Kortix creates each account\'s credential');
   }
   return discoverProtectedResourceOAuth2(
-    { resourceUrl: target.url, provider: target.provider },
+    {
+      resourceUrl: target.url,
+      provider: target.provider,
+      ...(input.clientMetadataUrl ? { clientMetadataUrl: input.clientMetadataUrl } : {}),
+    },
     runtime,
   );
 }
@@ -333,6 +345,8 @@ async function kortixClientApplicationForConnection(
  * Register Kortix as an OAuth2 client (RFC 7591) at the discovered
  * registration endpoint and save the issued client as the connection's
  * application. The callback URL is the one public redirect URI Kortix owns.
+ * Without a registration endpoint: a catalogue app's Kortix client, else
+ * Kortix's Client ID Metadata Document when the server reads CIMD (tldraw).
  */
 export async function registerConnectionOAuth2Client(
   input: {
@@ -346,12 +360,22 @@ export async function registerConnectionOAuth2Client(
 ): Promise<OAuth2ApplicationInput> {
   const { registration } = input;
   if (!registration.registration_endpoint) {
-    // No dynamic registration: only a catalogue app signs in, with Kortix's own
-    // client and the catalogue's endpoints. Nothing from the request is used.
-    const application = await kortixClientApplicationForConnection(input.identity.connectionId);
+    // No dynamic registration. A catalogue app signs in with Kortix's own
+    // client and the catalogue's endpoints: nothing from the request is used.
+    // Else a server that reads CIMD takes Kortix's document URL as the
+    // client_id, on the endpoints its own metadata names.
+    const application =
+      (await kortixClientApplicationForConnection(input.identity.connectionId)) ??
+      (await clientMetadataDocumentApplication(
+        registration,
+        undefined,
+        input.clientMetadataUrl,
+        runtime,
+        (await connectionProtectedResource(input.identity.connectionId))?.url,
+      ));
     if (!application) {
       throw new Error(
-        'This authorization server does not support dynamic client registration (RFC 7591), and Kortix has no OAuth client for this server',
+        'This authorization server does not support dynamic client registration (RFC 7591) or Client ID Metadata Documents, and Kortix has no OAuth client for this server',
       );
     }
     await saveOAuth2Application(input.identity, application, input.createdBy);
@@ -362,6 +386,7 @@ export async function registerConnectionOAuth2Client(
     registration.registration_endpoint,
     { callbackUrl: input.callbackUrl, clientMetadataUrl: input.clientMetadataUrl },
     runtime,
+    (await connectionProtectedResource(input.identity.connectionId))?.url,
   );
   await saveOAuth2Application(input.identity, application, input.createdBy);
   return application;
@@ -567,7 +592,7 @@ async function recordSignedInIdentity(
   }
 }
 
-export async function completeAuthorizationCodeSession(input: {
+interface AuthorizationCodeCallback {
   stateHash: string;
   browserBinding?: string;
   code?: string;
@@ -575,12 +600,20 @@ export async function completeAuthorizationCodeSession(input: {
   callbackUrl: string;
   /** RFC 9207 `iss` from the authorization response, when the server sent one. */
   issuer?: string;
-}): Promise<{
+}
+
+interface AuthorizationCodeResult {
   redirectUri: string | null;
   ok: boolean;
   errorCode?: string;
   connector?: SignInConnector | null;
-}> {
+}
+
+type ClaimedAuthorizationCodeSession = typeof connectionOAuthSessions.$inferSelect;
+
+export async function completeAuthorizationCodeSession(
+  input: AuthorizationCodeCallback,
+): Promise<AuthorizationCodeResult> {
   const claimed = await db.transaction(async (tx) => {
     const [row] = await tx
       .select()
@@ -605,7 +638,74 @@ export async function completeAuthorizationCodeSession(input: {
       .where(eq(connectionOAuthSessions.sessionId, row.sessionId));
     return row;
   });
-  if (!claimed) return { redirectUri: null, ok: false, errorCode: 'invalid_state' };
+  if (!claimed) return repeatedCallbackResult(input);
+  const result = await finishAuthorizationCodeSession(claimed, input);
+  await recordAuthorizationCodeOutcome(claimed.sessionId, result);
+  return result;
+}
+
+/** The outcome a repeated callback for this state reports. */
+async function recordAuthorizationCodeOutcome(sessionId: string, result: Pick<AuthorizationCodeResult, 'ok' | 'errorCode'>) {
+  await db
+    .update(connectionOAuthSessions)
+    .set({ status: result.ok ? 'active' : 'error', errorCode: result.ok ? null : (result.errorCode ?? null), updatedAt: new Date() })
+    .where(eq(connectionOAuthSessions.sessionId, sessionId))
+    .catch((error: unknown) => logger.warn('[oauth2] could not record the sign-in outcome', { err: (error as Error).message }));
+}
+
+/** How long a repeated callback reports the first one's result. */
+const REPEATED_CALLBACK_WINDOW_MS = 5 * 60_000;
+/** How long a repeated callback waits for the first one to finish. */
+const REPEATED_CALLBACK_WAIT_MS = 20_000;
+const REPEATED_CALLBACK_POLL_MS = 250;
+
+/**
+ * A provider can send the browser to the callback twice for one consent (a
+ * double submit), each time with a new code. The first call redeems its code;
+ * the second finds the state used. For the same browser, within a few minutes,
+ * the second reports the first call's result (waiting while it still runs)
+ * instead of "this sign-in link expired". It redeems nothing.
+ */
+async function repeatedCallbackResult(input: AuthorizationCodeCallback): Promise<AuthorizationCodeResult> {
+  const expired: AuthorizationCodeResult = { redirectUri: null, ok: false, errorCode: 'invalid_state' };
+  const deadline = Date.now() + REPEATED_CALLBACK_WAIT_MS;
+  while (true) {
+    const [row] = await db
+      .select()
+      .from(connectionOAuthSessions)
+      .where(
+        and(
+          eq(connectionOAuthSessions.stateHash, input.stateHash),
+          eq(connectionOAuthSessions.flow, 'authorization_code'),
+          isNotNull(connectionOAuthSessions.consumedAt),
+          gt(connectionOAuthSessions.consumedAt, new Date(Date.now() - REPEATED_CALLBACK_WINDOW_MS)),
+        ),
+      )
+      .limit(1);
+    if (!row) return expired;
+    const verifier = row.pkceVerifierEnc ? decryptProjectSecret(row.projectId, row.pkceVerifierEnc) : '';
+    if (!browserBindingMatches(verifier, input.browserBinding)) return expired;
+    if (row.status === 'active' || row.status === 'error') {
+      const ok = row.status === 'active';
+      const errorCode = ok ? undefined : (row.errorCode ?? 'authorization_failed');
+      // A sign-in not bound to a browser proves nothing about who calls: the
+      // generic result page, without the stored return page or connector.
+      if (!isBrowserBound(verifier)) return { redirectUri: null, ok, ...(errorCode ? { errorCode } : {}) };
+      const connector = await signInConnector(row.connectionId);
+      const shown = connector ? { name: connector.name, iconSlug: connector.iconSlug } : null;
+      return ok
+        ? { connector: shown, redirectUri: row.successRedirectUri, ok: true }
+        : { connector: shown, redirectUri: row.errorRedirectUri, ok: false, errorCode };
+    }
+    if (row.status !== 'consumed' || Date.now() >= deadline) return expired;
+    await new Promise((resolve) => setTimeout(resolve, REPEATED_CALLBACK_POLL_MS));
+  }
+}
+
+async function finishAuthorizationCodeSession(
+  claimed: ClaimedAuthorizationCodeSession,
+  input: AuthorizationCodeCallback,
+): Promise<AuthorizationCodeResult> {
   const connector = await signInConnector(claimed.connectionId);
   const shown = connector ? { name: connector.name, iconSlug: connector.iconSlug } : null;
   if (!(await authorizationCanCompleteOAuth(claimed.connectionId, claimed.initiatedBy))) {
@@ -665,6 +765,8 @@ export async function completeAuthorizationCodeSession(input: {
       // A revoke that landed after this sign-in started wins.
       startedAt: claimed.createdAt,
     });
+    // Connected: a repeated callback reports it now, not after the refresh below.
+    await recordAuthorizationCodeOutcome(claimed.sessionId, { ok: true });
     await recordSignedInIdentity(loaded.connectionId, loaded.application, token.access_token);
     // The catalog was last fetched WITHOUT this credential, so the connector is
     // very likely sitting on a 401. Refetch before the user sees the result.

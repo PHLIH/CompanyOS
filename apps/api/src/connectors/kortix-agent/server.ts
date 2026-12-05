@@ -6,7 +6,11 @@
  * HTTP 401 when the credential is missing or not this service's, so the
  * gateway marks it rejected; a tool error (`isError`) for a refused call,
  * and for every call while the workspace's flag for the service is off
- * (`agent_vault`, `agent_payments`): however the connector was added, nothing stored is read.
+ * (`agent_vault`, `agent_payments`, `browser_accounts`): however the connector was added, nothing stored is read.
+ *
+ * Browser (`/browser`) keeps no state in its credential: its
+ * Bearer is the gateway's signed per-call token (./browser/call-token.ts),
+ * which names the account and the calling session.
  *
  * {@link dispatchKortixAgentMcp} is the in-process entry `../egress.ts` uses
  * for every request to `https://agent.mcp.kortix.com` (./host.ts).
@@ -18,6 +22,7 @@ import { bearerToken } from '../../shared/bearer-token';
 import { logger } from '../../lib/logger';
 import { kortixAgentTools, toolListing } from './catalog';
 import { kortixAgentServiceForUrl, type KortixAgentService } from './host';
+import { readBrowserCallToken } from './browser/call-token';
 import { type AccountState, decodeAccountState, InvalidAccountToken, updateAccountState } from './state';
 import { type AgentTool, ToolInputError } from './tool';
 
@@ -26,12 +31,14 @@ const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const SERVICE_TITLES: Record<KortixAgentService, string> = {
   vault: 'Kortix Vault',
   payments: 'Kortix Agentic Payments',
+  browser: 'Browser',
 };
 
 /** The workspace flag each service ships behind. */
 const SERVICE_FLAGS: Record<KortixAgentService, FeatureFlagKey> = {
   vault: 'agent_vault',
   payments: 'agent_payments',
+  browser: 'browser_accounts',
 };
 
 let flagEnabled: (projectId: string, key: FeatureFlagKey) => Promise<boolean> = projectFeatureFlagEnabled;
@@ -69,7 +76,9 @@ export function setKortixAgentClockForTests(fn: (() => number) | null, wait?: (m
   sleep = wait ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 }
 
-async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountState): Promise<Answer> {
+type Caller = { sessionId: string | null; userId: string | null };
+
+async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountState, caller: Caller | null): Promise<Answer> {
   const name = rpc.params.name;
   if (typeof name !== 'string') return rpcError(rpc.id, -32602, 'Invalid params: name must be a tool name');
   const tool = kortixAgentTools(service).find((t) => t.name === name) as AgentTool<Record<string, unknown>> | undefined;
@@ -87,6 +96,7 @@ async function callTool(service: KortixAgentService, rpc: Rpc, state: AccountSta
     },
     now: () => clock(),
     sleep: (ms: number) => sleep(ms),
+    caller,
   };
   try {
     const output = await tool.run(args, ctx);
@@ -123,8 +133,16 @@ async function answer(service: KortixAgentService, request: Request): Promise<An
   const token = bearerToken(request.headers.get('authorization') ?? undefined);
   if (!token) return UNAUTHORIZED('A Kortix agent account credential is required');
   let state: AccountState;
+  let caller: Caller | null = null;
   try {
-    state = decodeAccountState(token, service);
+    if (service === 'browser') {
+      const claims = readBrowserCallToken(token);
+      if (!claims) throw new InvalidAccountToken('The Browser connector answers only the Kortix connector gateway');
+      state = { projectId: claims.projectId, connectorId: claims.connectorId, connectionId: claims.connectionId, service, data: {} };
+      caller = { sessionId: claims.sessionId, userId: claims.userId };
+    } else {
+      state = decodeAccountState(token, service);
+    }
   } catch (error) {
     if (error instanceof InvalidAccountToken) return UNAUTHORIZED(error.message);
     throw error;
@@ -150,7 +168,7 @@ async function answer(service: KortixAgentService, request: Request): Promise<An
     case 'tools/list':
       return { status: 200, body: { jsonrpc: '2.0', id: rpc.id, result: { tools: kortixAgentTools(service).map(toolListing) } } };
     case 'tools/call':
-      return callTool(service, rpc, state);
+      return callTool(service, rpc, state, caller);
     default:
       return rpcError(rpc.id, -32601, `Method not found: ${rpc.method}`);
   }

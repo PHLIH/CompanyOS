@@ -798,6 +798,11 @@ export interface OAuth2ResourceDiscovery {
   /** Kortix signs in with its own OAuth client: a catalogue app whose server
    *  has no dynamic registration. Register without `registration_endpoint`. */
   kortix_client?: boolean;
+  /** Kortix signs in with its Client ID Metadata Document URL as the
+   *  client_id (CIMD): the server reads such documents and publishes no
+   *  registration endpoint (tldraw). Register without
+   *  `registration_endpoint`. */
+  client_id_metadata_document?: boolean;
   /** The server publishes a registration endpoint but registers only clients
    *  its vendor approved (Figma): why Kortix cannot sign in there. */
   registration_refused?: string;
@@ -813,8 +818,9 @@ export interface OAuth2ResourceDiscoveryInput {
 }
 
 export interface OAuth2ClientRegistrationInput {
-  /** RFC 7591 endpoint. Absent: the API uses Kortix's own OAuth client, which
-   *  only a catalogue app with `kortix_client` discovery has. */
+  /** RFC 7591 endpoint. Absent: the API uses Kortix's own OAuth client (a
+   *  catalogue app, `kortix_client` discovery), else Kortix's Client ID
+   *  Metadata Document (`client_id_metadata_document` discovery). */
   registration_endpoint?: string;
   /** Authorization server issuer, recorded for RFC 9207 `iss` validation. */
   issuer?: string;

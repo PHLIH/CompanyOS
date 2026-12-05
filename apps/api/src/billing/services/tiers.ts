@@ -67,8 +67,9 @@ export const APP_DOMAIN_MONTHLY_PRICE_USD = APP_DOMAIN_CREDITS_PER_MONTH * 0.01;
  * A Kortix-managed email inbox (`<name>@kortixmail.com`, Kortix's Resend
  * team), passed through at Resend's own price, with no markup
  * (channels/email/billing.ts). Resend, 2026-12-05 (resend.com/pricing): $1
- * per inbox a month on pay-as-you-go, and every email the inbox sends or
- * receives counts against the plan's email quota, past it $0.90 per 1,000.
+ * per inbox a month on pay-as-you-go, and every email the inbox receives,
+ * and every recipient (to, cc, bcc) of one it sends, counts against the
+ * plan's email quota, past it $0.90 per 1,000.
  * An inbox on the workspace's own Resend key costs Kortix nothing and is free.
  */
 export const EMAIL_INBOX_MONTHLY_PRICE_USD = 1;

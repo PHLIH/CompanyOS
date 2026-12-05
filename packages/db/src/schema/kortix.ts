@@ -6287,7 +6287,9 @@ export const sandboxComputeSessions = kortixSchema.table(
       // `project_monitor_boxes.box_id`; it needs no dedicated join column.
       // 'backend' is retired (the convex App machine): the API no longer
       // writes it; the CHECK keeps old rows valid until a contract migration.
-      sql`${table.workloadType} IN ('session', 'app', 'monitor', 'backend')`,
+      // 'browser' = a Browser connector account's Platinum browser. Its
+      // `sandbox_id` IS `browser_account_runs.run_id`.
+      sql`${table.workloadType} IN ('session', 'app', 'monitor', 'backend', 'browser')`,
     ),
     index('idx_sandbox_compute_sessions_account_time').on(table.accountId, table.startedAt),
     index('idx_sandbox_compute_sessions_provider_time').on(table.provider, table.startedAt),
@@ -8678,6 +8680,117 @@ export const connectorConnections = kortixSchema.table(
       'connector_connections_metadata_check',
       sql`jsonb_typeof(${table.metadata}) = 'object' AND octet_length(${table.metadata}::text) <= 16384`,
     ),
+  ],
+);
+
+/**
+ * The Browser connector (apps/api/src/connectors/kortix-agent/browser/): one row
+ * per account of the `kortix_browser` connector. Each account is one Platinum
+ * saved profile (sealed): the cookies and site storage of one signed-in web
+ * identity, and the machine drawn from it. Its browsers leave through the
+ * managed residential proxy in `country`. Kortix keeps the sign-in page, the
+ * state, and the one-browser-at-a-time lease.
+ *
+ * `connection_id` goes NULL when the account row is deleted (a person removed
+ * it, the workspace or the Kortix account was deleted): the browser-accounts
+ * worker job then deletes the Platinum browser and profile, and this row. So no
+ * cascade strands a signed-in profile in Platinum.
+ */
+export const browserAccounts = kortixSchema.table(
+  'browser_accounts',
+  {
+    browserAccountId: uuid('browser_account_id').defaultRandom().primaryKey().notNull(),
+    connectionId: uuid('connection_id'),
+    accountId: uuid('account_id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    connectorId: uuid('connector_id').notNull(),
+    /** The site, as an https origin (`https://www.example.com`). */
+    siteOrigin: text('site_origin').notNull(),
+    /** The page a sign-in starts on. */
+    startUrl: text('start_url').notNull(),
+    /** ISO 3166-1 alpha-2: the managed proxy's exit country and the fingerprint's place. */
+    country: varchar('country', { length: 2 }).default('US').notNull(),
+    /**
+     * The account's other browser settings (connectors/kortix-agent/browser/settings.ts):
+     * proxy, display, OS, locale, timezone, region, timeouts. Applied at every open. A
+     * custom proxy's credentials are a project secret named here, never stored in this row.
+     */
+    settings: jsonb('settings').default({}).$type<Record<string, unknown>>().notNull(),
+    /** `connecting` until the first sign-in is saved; `signed_out` when an agent reported the sign-in page. */
+    state: varchar('state', { length: 16 })
+      .$type<'connecting' | 'connected' | 'signed_out'>()
+      .default('connecting')
+      .notNull(),
+    stateReason: text('state_reason'),
+    /** Platinum saved profile (`bpf_…`). Never sent to a client. */
+    platinumProfileId: text('platinum_profile_id'),
+    /** The Platinum browser (`brw_…`) open on this account now, if any. */
+    platinumBrowserId: text('platinum_browser_id'),
+    /**
+     * The Idempotency-Key of a browser create Platinum has not answered yet (a
+     * cold start can take a minute). A retried connect or open sends it again
+     * and gets that same browser, never a second one.
+     */
+    pendingBrowserKey: text('pending_browser_key'),
+    /** `connect` (a person signs in) or `agent` (a session uses it). */
+    leaseKind: varchar('lease_kind', { length: 8 }).$type<'connect' | 'agent'>(),
+    /** `session:<id>` or `user:<id>`: who holds the open browser. */
+    leaseHolder: text('lease_holder'),
+    leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
+    lastSavedAt: timestamp('last_saved_at', { withTimezone: true }),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    createdBy: uuid('created_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.connectionId],
+      foreignColumns: [connectorConnections.connectionId],
+      name: 'browser_accounts_connection_fk',
+    }).onDelete('set null'),
+    check('browser_accounts_state_check', sql`${table.state} IN ('connecting', 'connected', 'signed_out')`),
+    check('browser_accounts_lease_kind_check', sql`${table.leaseKind} IS NULL OR ${table.leaseKind} IN ('connect', 'agent')`),
+    uniqueIndex('browser_accounts_connection_unique').on(table.connectionId),
+    index('browser_accounts_project_idx').on(table.projectId),
+    index('browser_accounts_lease_expiry_idx')
+      .on(table.leaseExpiresAt)
+      .where(sql`${table.leaseExpiresAt} IS NOT NULL`),
+  ],
+);
+
+/**
+ * One row per Platinum browser Kortix opened for a Browser account: the
+ * runtime row of the `browser` compute workload, as `app_runtimes` is for
+ * `app`. `run_id` IS that window's `sandbox_compute_sessions.sandbox_id`, so a
+ * browser is metered and billed like any sandbox (billing/services/
+ * compute-metering.ts). Open while `closed_at` is NULL. `platinum_sandbox_id`
+ * finds the run for Platinum's residential proxy charges
+ * (billing/services/residential-proxy-charges.ts).
+ */
+export const browserAccountRuns = kortixSchema.table(
+  'browser_account_runs',
+  {
+    runId: uuid('run_id').defaultRandom().primaryKey().notNull(),
+    browserAccountId: uuid('browser_account_id').notNull(),
+    accountId: uuid('account_id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    sessionId: text('session_id'),
+    userId: uuid('user_id'),
+    purpose: varchar('purpose', { length: 8 }).$type<'connect' | 'agent'>().notNull(),
+    platinumBrowserId: text('platinum_browser_id').notNull(),
+    platinumSandboxId: text('platinum_sandbox_id'),
+    openedAt: timestamp('opened_at', { withTimezone: true }).defaultNow().notNull(),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    closeReason: varchar('close_reason', { length: 32 }),
+    /** Residential proxy bytes Platinum reported for the browser at close (an estimate; the bill reads Platinum's charges). */
+    proxyBytes: bigint('proxy_bytes', { mode: 'number' }),
+  },
+  (table) => [
+    check('browser_account_runs_purpose_check', sql`${table.purpose} IN ('connect', 'agent')`),
+    index('browser_account_runs_account_idx').on(table.browserAccountId, table.openedAt),
+    uniqueIndex('browser_account_runs_browser_uniq').on(table.platinumBrowserId),
+    index('browser_account_runs_sandbox_idx').on(table.platinumSandboxId),
   ],
 );
 
