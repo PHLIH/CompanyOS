@@ -1,0 +1,47 @@
+name: SDK API drift
+
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'apps/api/**'
+      - 'packages/api-contract/**'
+      - 'packages/sdk/**'
+      - '.github/workflows/sdk-drift.yml'
+      - 'pnpm-lock.yaml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-drift-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  sdk-drift:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - name: Install API and SDK dependencies
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile --filter 'kortix-api...' --filter '@kortix/sdk...'
+      - name: Check SDK contract types
+        run: pnpm --filter @kortix/sdk typecheck
+      - name: Check API routes and response fields
+        working-directory: apps/api
+        env:
+          KORTIX_BILLING_INTERNAL_ENABLED: 'false'
+          KORTIX_URL: http://localhost:8008
+          PLATINUM_API_KEY: not-a-real-drift-guard-key
+          PLATINUM_API_URL: http://127.0.0.1:1
+        run: bun test --env-file=scripts/test.env scripts/sdk-drift.test.ts

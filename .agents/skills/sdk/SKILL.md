@@ -555,6 +555,8 @@ and no typecheck of *ours* will catch it.
 a year is one line. The cost of deleting it is someone's broken build and a
 support thread. Aliases are cheap; keep them.
 
+For the API route and response-field check, see [SDK/API drift guard](references/drift-guard.md).
+
 **Examples are tests.** `examples/*.ts` typecheck in CI. When an example stops
 compiling, the API got worse, and you found out before a user did. Write the
 example you wish existed when you were learning, then make the API fit it — not

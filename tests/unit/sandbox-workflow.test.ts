@@ -272,12 +272,7 @@ describe('native test-lane workflow', () => {
     expect(testWorkflow).not.toMatch(/^  decide:/m);
   });
 
-  test('no workflow runs a job on a pull request into dev by itself', () => {
-    // A pull request into `dev` is mergeable the moment it opens. CI runs on
-    // pull requests into `staging` and `prod`, and after the merge on `dev`.
-    // Two workflows listen to pull requests into `dev`, and each runs a job
-    // only when a person adds its label: tests.yml (`test`) and
-    // deploy-preview.yml (`preview`). Both gates are pinned above.
+  test('only the path-filtered SDK drift guard runs on a pull request into dev without a label', () => {
     const labelGated = new Set(['tests.yml', 'deploy-preview.yml']);
     const dir = resolve(root, '.github/workflows');
     const offenders = readdirSync(dir)
@@ -298,7 +293,10 @@ describe('native test-lane workflow', () => {
           return !branches || /\bdev\b/.test(branches);
         });
       });
-    expect(offenders).toEqual([]);
+    expect(offenders).toEqual(['sdk-drift.yml']);
+    const drift = readFileSync(resolve(dir, 'sdk-drift.yml'), 'utf8');
+    expect(drift).toMatch(/^  pull_request:\n    branches: \[dev\]\n    paths:\n      - 'apps\/api\/\*\*'\n      - 'packages\/api-contract\/\*\*'\n      - 'packages\/sdk\/\*\*'/m);
+    expect(drift).not.toMatch(/\blabel(ed|s)?\b|pull_request_target/);
   });
 
   test('the suite runs nightly and on the staging pull request, never on a push to dev', () => {

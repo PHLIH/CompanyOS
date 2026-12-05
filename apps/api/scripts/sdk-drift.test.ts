@@ -1,0 +1,180 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { expect, mock, test } from 'bun:test';
+import '@hono/zod-openapi';
+import { filterSpecPaths, markWorkspaceAliases, restoreLegacyParamNames } from '../src/openapi';
+import { RETIRED_ROUTES } from '../src/routes/retired';
+import { compareFields, methods, operationKey, scanSdk, type Schema } from './sdk-drift-scan';
+
+type Operation = {
+  'x-kortix-alias-of'?: string;
+  responses?: Record<string, { content?: { 'application/json'?: { schema?: Schema } } }>;
+};
+type Document = {
+  paths: Record<string, Record<string, Operation>>;
+  components?: { schemas?: Record<string, Schema> };
+};
+
+const root = fileURLToPath(new URL('../../../', import.meta.url)).replace(/[\\/]$/, '');
+const baseline = new URL('./sdk-drift-baseline.txt', import.meta.url);
+
+test('normalizes paths and compares missing, extra, optional, and retyped fields', () => {
+  expect(operationKey('get', '/v1/workspaces/{workspaceId}/')).toBe(
+    operationKey('GET', '/v1/workspaces/:projectId'),
+  );
+  expect(
+    compareFields(
+      {
+        properties: {
+          added: { type: 'string' },
+          count: { type: 'integer' },
+          required: { type: 'boolean' },
+        },
+        required: ['required'],
+      },
+      {
+        count: { types: ['string'], optional: false },
+        required: { types: ['boolean'], optional: true },
+        removed: { types: ['string'], optional: true },
+      },
+      (schema) => schema,
+    ),
+  ).toEqual([
+    'SDK missing added (string, optional)',
+    'count: API number, SDK string',
+    'count: API optional, SDK required',
+    'required: API required, SDK optional',
+    'SDK-only removed (string, optional)',
+  ]);
+});
+test('SDK REST calls and response fields match the API', async () => {
+  // The app registers image routes at import time. No image should be rendered by this check.
+  mock.module('sharp', () => ({
+    default: () => {
+      throw new Error('Unexpected image rendering in SDK drift guard');
+    },
+  }));
+  const { app } = await import('../src/app');
+  const doc = restoreLegacyParamNames(
+    markWorkspaceAliases(
+      filterSpecPaths(
+        app.getOpenAPI31Document({
+          openapi: '3.1.0',
+          info: { title: 'SDK drift', version: 'test' },
+        }),
+      ),
+    ),
+  ) as Document;
+  const operations = new Map<string, Operation>();
+  for (const [path, item] of Object.entries(doc.paths)) {
+    for (const [method, operation] of Object.entries(item)) {
+      if (methods.has(method)) operations.set(operationKey(method, path), operation);
+    }
+  }
+  if (operations.size === 0) throw new Error('API OpenAPI document has no operations');
+
+  function deref(schema: Schema): Schema {
+    const ref = schema.$ref;
+    return ref ? (doc.components?.schemas?.[ref.split('/').at(-1)!] ?? {}) : schema;
+  }
+
+  function canonical(key: string): string {
+    const target = operations.get(key)?.['x-kortix-alias-of'];
+    if (!target) return key;
+    const [method, path] = target.split(' ');
+    return operationKey(method, path);
+  }
+
+  const retired = new Set(RETIRED_ROUTES.map(([method, path]) => operationKey(method, path)));
+  const served = new Set(
+    app.routes.map(({ method, path }) => operationKey(method, path)).filter((key) => !retired.has(key)),
+  );
+  const findings = new Set<string>();
+  const covered = new Set<string>();
+  const calls = scanSdk(root);
+  let compared = 0;
+  for (const call of calls) {
+    const { operation, fields, source } = call;
+    const op = operations.get(operation);
+    if (!served.has(operation)) {
+      findings.add('UNMATCHED ' + operation + ' — ' + source);
+      continue;
+    }
+    covered.add(canonical(operation));
+    if (!op || !fields) continue;
+    const success = Object.entries(op.responses ?? {}).filter(([status]) => /^2\d\d$/.test(status));
+    for (const [status, response] of success) {
+      const schema = response.content?.['application/json']?.schema;
+      if (!schema) continue;
+      const object = deref(schema);
+      const variants = object.anyOf ?? object.oneOf ?? [object];
+      for (const [index, variant] of variants.entries()) {
+        const shape = deref(variant);
+        if (!shape.properties || shape.additionalProperties) continue;
+        compared++;
+        const label = variants.length === 1 ? status : status + ':' + (index + 1);
+        for (const error of compareFields(shape, fields, deref)) {
+          findings.add('RESPONSE ' + operation + ' [' + label + '] — ' + source + ' — ' + error);
+        }
+      }
+    }
+  }
+  for (const key of operations.keys()) {
+    if (key === canonical(key) && !covered.has(key)) findings.add('UNWRAPPED ' + key);
+  }
+
+  // Exercise a stateless handler through the real router. OpenAPI alone cannot
+  // see a field added to c.json() while the route's schema stays unchanged.
+  const providerPath = '/v1/setup/sandbox-providers';
+  const providerSchema = operations.get(operationKey('get', providerPath))?.responses?.['200']?.content?.[
+    'application/json'
+  ]?.schema;
+  if (!providerSchema) throw new Error('Run the guard with the self-host setup routes enabled');
+  const { setupApp } = await import('../src/setup');
+  const response = await setupApp.request('http://localhost/sandbox-providers');
+  if (response.status !== 200) throw new Error(providerPath + ': expected HTTP 200, got ' + response.status);
+  const body = (await response.json()) as Record<string, unknown>;
+  const actual = Object.fromEntries(
+    Object.entries(body).map(([key, value]) => [
+      key,
+      {
+        optional: false,
+        types: [value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value],
+      },
+    ]),
+  );
+  const runtimeErrors = compareFields(deref(providerSchema), actual, deref, true);
+  if (runtimeErrors.length)
+    throw new Error(
+      'HANDLER GET ' + providerPath + '\n' + runtimeErrors.join('\n').replaceAll('SDK', 'handler'),
+    );
+
+  const sorted = [...findings].sort();
+  console.log(
+    'SDK drift: ' +
+      operations.size +
+      ' documented operations, ' +
+      calls.length +
+      ' resolved SDK calls, ' +
+      compared +
+      ' response comparisons',
+  );
+  const existing = readFileSync(baseline, 'utf8').split(/\r?\n/);
+  if (process.env.WRITE_SDK_DRIFT_BASELINE === '1') {
+    const header = existing.filter((line) => line.startsWith('#'));
+    writeFileSync(baseline, [...header, '', ...sorted, ''].join('\n'));
+    console.log('Wrote ' + sorted.length + ' existing discrepancies; review every changed line.');
+  } else {
+    const allowed = new Set(existing.filter((line) => line && !line.startsWith('#')));
+    const newFindings = sorted.filter((line) => !allowed.has(line));
+    if (newFindings.length) {
+      throw new Error(
+        'New SDK/API drift:\n' +
+          newFindings.join('\n') +
+          '\nAlign the API, schema and SDK, or document an intentional exception.',
+      );
+    } else {
+      console.log('No new SDK/API drift (' + sorted.length + ' existing discrepancies).');
+    }
+  }
+}, 30_000);
