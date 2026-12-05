@@ -317,29 +317,8 @@ RESPONSE POST /v1/projects [201] — packages/sdk/src/core/rest/projects-client/
 RESPONSE POST /v1/projects [201] — packages/sdk/src/core/rest/projects-client/projects.ts — project_role: API required, SDK optional
 RESPONSE POST /v1/workspaces/{}/change-requests [200] — packages/sdk/src/core/rest/projects-client/change-requests.ts — superseded_by: API required, SDK optional
 RESPONSE POST /v1/workspaces/{}/change-requests [201] — packages/sdk/src/core/rest/projects-client/change-requests.ts — superseded_by: API required, SDK optional
-RESPONSE POST /v1/workspaces/{}/evals/jobs [200:1] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing job (object, required)
 RESPONSE POST /v1/workspaces/{}/evals/jobs [200:1] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing warnings (array, optional)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [200:1] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK-only agents (array, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [200:1] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK-only commit (string, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [200:1] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK-only n_tasks (number, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [200:1] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK-only n_trials (number, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [200:1] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK-only tasks (array, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [200:1] — packages/sdk/src/core/rest/projects-client/evals.ts — warnings: API optional, SDK required
-RESPONSE POST /v1/workspaces/{}/evals/jobs [200:2] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing agents (array, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [200:2] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing commit (string, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [200:2] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing n_tasks (number, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [200:2] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing n_trials (number, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [200:2] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing tasks (array, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [200:2] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing warnings (array, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [200:2] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK-only job (object, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [201] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing job (object, required)
 RESPONSE POST /v1/workspaces/{}/evals/jobs [201] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing warnings (array, optional)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [201] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK-only agents (array, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [201] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK-only commit (string, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [201] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK-only n_tasks (number, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [201] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK-only n_trials (number, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [201] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK-only tasks (array, required)
-RESPONSE POST /v1/workspaces/{}/evals/jobs [201] — packages/sdk/src/core/rest/projects-client/evals.ts — warnings: API optional, SDK required
 RESPONSE POST /v1/workspaces/{}/evals/jobs/{}/cancel [200] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing warnings (array, optional)
 RESPONSE POST /v1/workspaces/{}/evals/jobs/{}/rerun [200] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing warnings (array, optional)
 RESPONSE POST /v1/workspaces/{}/evals/jobs/{}/rerun [201] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing warnings (array, optional)

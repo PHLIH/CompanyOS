@@ -19,6 +19,9 @@ KORTIX_BILLING_INTERNAL_ENABLED=false KORTIX_URL=http://localhost:8008 \
   success response disagree on a top-level field, its type, or its optionality.
   Align the handler, response schema, and SDK type. Version-dependent omissions
   may justify keeping an SDK field optional.
+  If the SDK declares different responses for one route, the guard pairs
+  success variants with SDK responses by the closest set of field names.
+  It still checks every comparable success variant.
 - `HANDLER`: the actual sandbox-providers response disagrees with its
   documented shape. This is not baselined.
 

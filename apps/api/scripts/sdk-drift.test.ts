@@ -4,7 +4,15 @@ import { expect, mock, test } from 'bun:test';
 import '@hono/zod-openapi';
 import { filterSpecPaths, markWorkspaceAliases, restoreLegacyParamNames } from '../src/openapi';
 import { RETIRED_ROUTES } from '../src/routes/retired';
-import { compareFields, methods, operationKey, scanSdk, type Schema } from './sdk-drift-scan';
+import {
+  compareFields,
+  matchResponseVariants,
+  methods,
+  operationKey,
+  scanSdk,
+  type Schema,
+  type WireField,
+} from './sdk-drift-scan';
 
 type Operation = {
   'x-kortix-alias-of'?: string;
@@ -47,6 +55,37 @@ test('normalizes paths and compares missing, extra, optional, and retyped fields
     'SDK-only removed (string, optional)',
   ]);
 });
+test('matches SDK calls to their own success variant without hiding field drift', () => {
+  const job = { job: { types: ['object'], optional: false }, warnings: { types: ['array'], optional: true } };
+  const plan = {
+    tasks: { types: ['array'], optional: false },
+    warnings: { types: ['array'], optional: false },
+  };
+  const variants = [
+    {
+      value: 'job',
+      schema: { properties: { job: { type: 'object' }, warnings: { type: 'array' } }, required: ['job'] },
+    },
+    {
+      value: 'plan',
+      schema: {
+        properties: { tasks: { type: 'array' }, warnings: { type: 'array' } },
+        required: ['tasks', 'warnings'],
+      },
+    },
+  ];
+  const matched = matchResponseVariants(job, [job, plan], variants);
+  expect(matched.map(({ value }) => value)).toEqual(['job']);
+  expect(compareFields(matched[0].schema, job, (schema) => schema)).toEqual([]);
+  expect(
+    compareFields(
+      matched[0].schema,
+      { ...job, warnings: { types: ['string'], optional: true } },
+      (schema) => schema,
+    ),
+  ).toEqual(['warnings: API array, SDK string']);
+});
+
 test('SDK REST calls and response fields match the API', async () => {
   // The app registers image routes at import time. No image should be rendered by this check.
   mock.module('sharp', () => ({
@@ -92,6 +131,14 @@ test('SDK REST calls and response fields match the API', async () => {
   const findings = new Set<string>();
   const covered = new Set<string>();
   const calls = scanSdk(root);
+  const fieldsByOperation = new Map<string, Record<string, WireField>[]>();
+  for (const { operation, fields } of calls) {
+    if (fields) {
+      const peers = fieldsByOperation.get(operation) ?? [];
+      peers.push(fields);
+      fieldsByOperation.set(operation, peers);
+    }
+  }
   let compared = 0;
   for (const call of calls) {
     const { operation, fields, source } = call;
@@ -103,6 +150,7 @@ test('SDK REST calls and response fields match the API', async () => {
     covered.add(canonical(operation));
     if (!op || !fields) continue;
     const success = Object.entries(op.responses ?? {}).filter(([status]) => /^2\d\d$/.test(status));
+    const objects: { schema: Schema; value: string }[] = [];
     for (const [status, response] of success) {
       const schema = response.content?.['application/json']?.schema;
       if (!schema) continue;
@@ -111,11 +159,18 @@ test('SDK REST calls and response fields match the API', async () => {
       for (const [index, variant] of variants.entries()) {
         const shape = deref(variant);
         if (!shape.properties || shape.additionalProperties) continue;
-        compared++;
         const label = variants.length === 1 ? status : status + ':' + (index + 1);
-        for (const error of compareFields(shape, fields, deref)) {
-          findings.add('RESPONSE ' + operation + ' [' + label + '] — ' + source + ' — ' + error);
-        }
+        objects.push({ schema: shape, value: label });
+      }
+    }
+    for (const { schema, value } of matchResponseVariants(
+      fields,
+      fieldsByOperation.get(operation) ?? [],
+      objects,
+    )) {
+      compared++;
+      for (const error of compareFields(schema, fields, deref)) {
+        findings.add('RESPONSE ' + operation + ' [' + value + '] — ' + source + ' — ' + error);
       }
     }
   }

@@ -153,6 +153,27 @@ export type Schema = {
   required?: string[];
 };
 
+export function matchResponseVariants<T>(
+  fields: Record<string, WireField>,
+  peers: Record<string, WireField>[],
+  variants: { schema: Schema; value: T }[],
+): { schema: Schema; value: T }[] {
+  if (variants.length <= 1 || peers.length <= 1) return variants;
+  function distance(schema: Schema, candidate: Record<string, WireField>) {
+    const properties = schema.properties ?? {};
+    return (
+      Object.keys(properties).filter((key) => !Object.hasOwn(candidate, key)).length +
+      Object.keys(candidate).filter((key) => !Object.hasOwn(properties, key)).length
+    );
+  }
+  const matches = variants.filter(({ schema }) =>
+    peers.every((peer) => distance(schema, fields) <= distance(schema, peer)),
+  );
+  if (matches.length) return matches;
+  const closest = Math.min(...variants.map(({ schema }) => distance(schema, fields)));
+  return variants.filter(({ schema }) => distance(schema, fields) === closest);
+}
+
 export function compareFields(
   api: Schema,
   sdk: Record<string, WireField>,
