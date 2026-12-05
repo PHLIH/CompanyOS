@@ -1084,7 +1084,7 @@ export async function addPhoneNumber(projectId: string, input: AddPhoneNumberInp
   );
 }
 
-/** Change a number's agent, who reaches it, what a call does, who it may contact first, or its greeting. */
+/** Change a number's agent, who reaches it, what a call does, or its greeting. */
 export async function updatePhoneNumber(projectId: string, connectionId: string, input: UpdatePhoneNumberInput): Promise<PhoneNumber> {
   return unwrap(
     await backendApi.patch<PhoneNumber>(`${phoneBase(projectId)}/numbers/${encodeURIComponent(connectionId)}`, input, { showErrors: false }),

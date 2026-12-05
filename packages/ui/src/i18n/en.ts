@@ -9371,7 +9371,7 @@ const catalog = {
     "homeOwn": "Your Telnyx account",
     "settingsMenu": "Number settings",
     "settingsTitle": "Settings of {number}",
-    "settingsDescription": "What a call to the number does, who reaches the agent, and who the agent may contact first.",
+    "settingsDescription": "What a call to the number does, how the agent sounds, and who reaches the agent.",
     "callsLabel": "Calls to this number",
     "callsAgent": "The agent answers",
     "callsStream": "Stream to the agent's own server",

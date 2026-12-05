@@ -167,7 +167,7 @@ export function registerChannelPhoneRoutes(): void {
       method: 'patch',
       path: '/{workspaceId}/channels/phone/numbers/{connectionId}',
       tags: ['channels'],
-      summary: 'Update a phone number: its agent, who reaches it, what a call does, how the agent sounds on a call, who it may contact first',
+      summary: 'Update a phone number: its agent, who reaches it, what a call does, how the agent sounds on a call',
       ...auth,
       request: {
         params: z.object({ workspaceId: z.string(), connectionId: z.string() }),

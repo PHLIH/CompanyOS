@@ -26121,7 +26121,7 @@
     "homeOwn": "你的 Telnyx 账户",
     "settingsMenu": "号码设置",
     "settingsTitle": "{number} 的设置",
-    "settingsDescription": "来电如何处理、谁能联系到智能体，以及智能体可以主动联系谁。",
+    "settingsDescription": "来电如何处理、智能体的声音，以及谁能联系到智能体。",
     "callsLabel": "打到这个号码的电话",
     "callsAgent": "由智能体接听",
     "callsStream": "串流到智能体自己的服务器",

@@ -26121,7 +26121,7 @@
     "homeOwn": "あなたの Telnyx アカウント",
     "settingsMenu": "番号の設定",
     "settingsTitle": "{number} の設定",
-    "settingsDescription": "この番号への着信の扱い、エージェントに届く相手、エージェントが最初に連絡できる相手を設定します。",
+    "settingsDescription": "この番号への着信の扱い、エージェントの声、エージェントに届く相手を設定します。",
     "callsLabel": "この番号への着信",
     "callsAgent": "エージェントが応答",
     "callsStream": "エージェント自身のサーバーにストリーム",

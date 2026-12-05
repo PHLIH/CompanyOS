@@ -22,7 +22,7 @@ export type { AddPhoneNumberInput, PhoneNumber, UpdatePhoneNumberInput };
  * `kortix_phone` connector profile, so the standard account surfaces
  * (default, who can use it) apply to it; these hooks add what only a phone
  * number has: buying it or routing one of your own Telnyx account, and how
- * it answers calls and who it may contact first.
+ * it answers calls.
  */
 const numbersKey = (projectId: string | null) => ['channels', 'phone-numbers', projectId ?? 'none'] as const;
 

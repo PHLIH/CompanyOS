@@ -26121,7 +26121,7 @@
     "homeOwn": "Tvoj Telnyx nalog",
     "settingsMenu": "Podešavanja broja",
     "settingsTitle": "Podešavanja za {number}",
-    "settingsDescription": "Šta poziv na broj radi, ko stiže do agenta i koga agent sme prvi da kontaktira.",
+    "settingsDescription": "Šta poziv na broj radi, kako agent zvuči i ko stiže do agenta.",
     "callsLabel": "Pozivi na ovaj broj",
     "callsAgent": "Agent se javlja",
     "callsStream": "Strimuj na agentov server",

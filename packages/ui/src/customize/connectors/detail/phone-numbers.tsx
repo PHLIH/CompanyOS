@@ -7,8 +7,8 @@
  * accounts, so which agent may use which number is the standard account
  * access. What only a phone number adds lives here: the "Add number" dialog
  * (the standard account fields, then a number Kortix buys or one of your own
- * Telnyx account), its settings (what a call does, who reaches the agent,
- * who the agent may contact first), and the Phone hero that counts them.
+ * Telnyx account), its settings (what a call does, how the agent sounds, who
+ * reaches the agent), and the Phone hero that counts them.
  */
 
 import { CaretRightIcon } from '@phosphor-icons/react';
@@ -384,7 +384,7 @@ function languageName(code: string, locale: string): string {
   }
 }
 
-/** One number's settings: what a call does, how the agent sounds on it, who reaches the agent, who the agent may contact first. */
+/** One number's settings: what a call does, how the agent sounds on it, who reaches the agent. */
 export function PhoneNumberSettingsDialog({
   projectId,
   number,

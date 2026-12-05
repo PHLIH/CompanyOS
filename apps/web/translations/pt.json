@@ -26121,7 +26121,7 @@
     "homeOwn": "A sua conta Telnyx",
     "settingsMenu": "Configurações do número",
     "settingsTitle": "Configurações de {number}",
-    "settingsDescription": "O que uma chamada para o número faz, quem chega ao agente e quem o agente pode contatar primeiro.",
+    "settingsDescription": "O que uma chamada para o número faz, como o agente soa e quem chega ao agente.",
     "callsLabel": "Chamadas para este número",
     "callsAgent": "O agente atende",
     "callsStream": "Transmitir para o servidor do agente",
