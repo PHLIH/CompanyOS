@@ -1,44 +1,29 @@
-Bots, event triggers, one library and the EU data boundary
+Bring your own Git repository, per-member usage, and faster App pages
 
 ### New
-
-- Kortix Bot teammates: one shared chat per bot, background tasks, and previews inside the panel (early access).
-- Every trigger is an event. A trigger has one When field, lists Kortix's own events, and agents learn the event catalog. Events has its own page, and a new webhook shows its address.
-- A person's Slack channel message can start an event trigger.
-- One library for Apps and artifacts, with folders for every kind.
-- Phone: set how the agent sounds on a number's calls (language, voice, name, greeting, style, model). A call can hand the agent a WebSocket URL with its live audio. Calls, voicemails and refused texts are their own events in the log.
-- Phone numbers: add a number without searching, confirm opt-in on a first text, release a number right after buying it, and see what a number costs.
-- Kortix Vault: each Vault is an account, shared like any other. People set up an agent's two-factor on the Vault page. `kortix --secrets-to` keeps Vault passwords and 2FA codes out of transcripts.
-- EU data boundary: opt in when you create an account. The switch stays off until its blockers are cleared, and Files outside the EU ask you to contact us to move them.
-- Sign up on `/signup` with Google or email on one page.
-- Sign the DPA opens the DPA Kortix already signed. The DPA is a row in Security settings.
-- Agent payment cards with a note (early access, behind a flag).
-- An agent's change request can merge by itself (behind a flag).
-- A flagged workspace serves its config from its volume (early access).
+- Move a managed workspace repository to your own GitHub, GitLab, or Bitbucket repository, keeping its Git history. Workspace security settings now show where the workspace configuration is stored and offer repository migration.
+- Revert a merged change request from its change-request page.
+- Usage settings show spend per member and per model. Audit log, usage and access settings share one layout.
+- Send several titled files in one Slack message.
+- The desktop app has a sidebar toggle and Back and Forward buttons in the title bar.
+- Mobile opens faster, keeps messages you send offline and delivers them when you are back, and copies and shares session links with the same access checks as the web app.
 
 ### Improved
-
-- Drive lists every drive at the top level, apart from folders, with its own icon and card. An agent's, a space's and a bot's folder each list as a drive.
-- Feature flags show as one sorted list with quieter rows.
-- Onboarding: Connect signs an app in from a popup, and setup ends by inviting your team.
-- The sign-in form is centered, without the app carousel.
-- Agent rail names always open to the right. The composer under the rail has no agent picker.
-- The docked question tray has a border, so it stands apart from the reply.
-- Merged change requests show a green Merged pill. Agents see whether a change request merged or waits for a person.
-- Production API logs and errors are stored in the EU.
-- Workspace analytics count triggers, connectors, apps, artifacts, subscriptions and plan raises.
+- Workspace settings use a consistent card layout, and settings lists share one alignment. Mobile workspace management is in one place, and the Library list shows small file previews.
+- Mobile pickers fit their sheets and remember agent and model choices per session. The library, review, sidebar and threads are cleaner, with lighter polling and uploads.
+- Workspaces using config volumes read their configuration from the volume, and a configuration change is checked the same way on either store.
+- Agents build cleaner, less crowded interfaces.
 
 ### Fixed
-
-- People's own Drive folders are private from admins unless an owner opts in.
-- Agent and skill reads and writes apply the member's resource scope.
-- Apps survive bursts of warm connections, retry a page file the sandbox refuses for a moment, and a page load no longer breaks while the App starts.
-- An agent-voice call hears the caller again, and a warm voice relay never loses its ready signal.
-- US texts on hold say why, and a number joins the texting campaign once it is approved.
-- Event triggers made through the API keep their silence alert.
-- Sessions deleted for the EU boundary restore after the switch is on. Sessions on a workspace volume outside the EU block the switch.
-- Volume config releases read only what they ship.
-- Sign-in links in auth emails continue in the browser that asked for them.
-- Searching a Space's threads lists the matching threads again.
-- A manager outside a hidden channel can no longer change the channel's agents.
-- The HTML sanitizer is updated for two DOMPurify advisories.
+- Kortix Apps pages that load many files at once, such as the DPA signing page, load reliably and faster: each App port now uses one Platinum access token instead of one per file.
+- A workspace transfer is refused while another workspace's repository signs in through its Git connection.
+- Private work stays private unless its owner allows administrator access in Security settings. Audit-log searches and pages respect the reader's access.
+- A forked sub-agent session copies the whole session, its last step and its workspace files.
+- The EU data boundary card shows where data is stored.
+- A mention chip keeps its colour after you send it. Help has one place, at the foot of the sidebar.
+- A config-volume outage no longer looks like an empty configuration.
+- Git clients display repository-access refusals instead of an opaque discovery error.
+- Workspace handlers can read their own App events.
+- Question-card controls fit phone screens. Mobile loading indicators stay centered, and idle chats no longer leave extra footer space.
+- Restored notification guidance and strengthened release checks for UI behavior, workspace fixtures, migrations and cleanup.
+- A third-party library that starts processes is updated to close a published security advisory.

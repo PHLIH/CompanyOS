@@ -274,6 +274,7 @@
   },
   "common": {
     "cancel": "Annulla",
+    "clear": "Cancella",
     "save": "Salva",
     "saving": "Salvataggio in corso...",
     "success": "Successo",
@@ -290,6 +291,7 @@
     "retry": "Riprova",
     "send": "Invia",
     "back": "Indietro",
+    "forward": "Avanti",
     "new": "Nuovo",
     "create": "Crea",
     "update": "Aggiorna",
@@ -373,7 +375,8 @@
       "ownerTypeOrg": "Organizzazione",
       "createPersonalAuthorize": "Kortix chiede la tua autorizzazione a GitHub la prima volta che crei un repository in un account personale.",
       "importHint": "Kortix legge gli agenti dal kortix.yaml di questo repository. Se manca, il workspace si apre su un prompt di configurazione da copiare nel tuo agente di coding."
-    }
+    },
+    "advanced": "Avanzate"
   },
   "projectHome": {
     "welcome": {
@@ -578,6 +581,8 @@
     "rail": {
       "settings": "Preferenze",
       "backToApp": "Torna all'app",
+      "hideSidebar": "Nascondi barra laterale",
+      "showSidebar": "Mostra barra laterale",
       "close": "Chiudi",
       "docs": "Documentazione",
       "search": "Cerca nelle preferenze",
@@ -599,7 +604,7 @@
         },
         "feature-flags": {
           "label": "Flag di funzionalità",
-          "description": "Funzionalità che puoi attivare prima che siano disponibili a tutti."
+          "description": "Attiva funzioni prima del rilascio."
         },
         "profile": {
           "label": "Profilo",
@@ -626,15 +631,15 @@
         },
         "chrome": {
           "label": "Kortix in Chrome",
-          "description": "Le tue sessioni usano Chrome con i tuoi accessi. Vedi ogni passaggio."
+          "description": "Le sessioni usano Chrome con i tuoi accessi."
         },
         "tokens": {
           "label": "Chiavi di accesso personali",
-          "description": "Chiavi API che agiscono a tuo nome — per la CLI, uno script o un processo CI."
+          "description": "Chiavi API che agiscono come te."
         },
         "credits": {
           "label": "Crediti",
-          "description": "Quanto rimane da spendere su questo workspace e quanto è stato speso nel periodo."
+          "description": "Quanto resta e quanto ha speso questo workspace."
         },
         "plan": {
           "label": "Piano",
@@ -642,15 +647,15 @@
         },
         "mcp": {
           "label": "MCP",
-          "description": "Usa Kortix da Claude, Claude Code, Cursor, Codex o qualsiasi client MCP. Accedi una sola volta. Niente da installare."
+          "description": "Usa Kortix da qualsiasi client MCP."
         },
         "computer": {
           "label": "Il mio computer",
-          "description": "Consenti agli agenti Kortix di lavorare con i file, il terminale e le app del tuo computer."
+          "description": "Consenti agli agenti di usare file e app del tuo computer."
         },
         "personal-keys": {
           "label": "Chiavi personali",
-          "description": "Chiavi che agiscono come te in ogni workspace: l'accesso della CLI e le chiavi precedenti."
+          "description": "Chiavi che agiscono come te in ogni workspace."
         }
       }
     },
@@ -813,9 +818,9 @@
       "conversationDensity": "Densità della conversazione",
       "conversationDensityDescription": "Scegli quanti dettagli mostra l'agente nella conversazione mentre lavora.",
       "richAnswers": "Risposte arricchite",
-      "richAnswersDescription": "Mostra confronti, tabelle, grafici e mappe come elementi visivi nelle risposte. Se l'opzione è disattivata, lo stesso contenuto appare come testo.",
+      "richAnswersDescription": "Mostra tabelle, grafici e mappe come elementi visivi.",
       "foldFinishedWork": "Comprimi il lavoro finito",
-      "foldFinishedWorkDescription": "Quando una risposta è pronta, i suoi passaggi si comprimono sotto una riga “Ha lavorato per”. La risposta e ciò che ha creato restano visibili.",
+      "foldFinishedWorkDescription": "Comprimi i passaggi di una risposta finita in una riga.",
       "wallpaper": "Sfondo",
       "wallpaperDescription": "Lo sfondo dietro l'workspace.",
       "defaultWallpaper": "Predefinito",
@@ -980,7 +985,7 @@
       "secretsCommand": "Comando dei segreti",
       "ownClientTitle": "Usa il tuo client Git",
       "ownClientDescription": "Clona con il normale <code>git</code> invece della riga di comando Kortix.",
-      "ownClientHelp": "Clona da questo indirizzo con qualsiasi client Git. Quando git lo richiede, inserisci qualsiasi nome utente e una chiave API Kortix come password: la riga di comando Kortix lo fa per te tramite il suo assistente credenziali, il normale <code>git</code> no.",
+      "ownClientHelp": "Clona con qualsiasi client Git, usando una chiave API Kortix come password.",
       "cloneAddressDescription": "Clona da questo indirizzo con qualsiasi client Git. Kortix firma la richiesta, quindi non devi creare o conservare token di accesso.",
       "cloneAddress": "Indirizzo di clonazione",
       "peopleTitle": "Persone con accesso",
@@ -1405,6 +1410,10 @@
           "name": "Unione automatica delle richieste di modifica",
           "description": "Una richiesta di modifica di un agente con il permesso `project.config.automerge` viene unita da sola invece di aspettare una revisione. Kortix la attiva, uno spazio di lavoro alla volta."
         },
+        "change_request_lifecycle": {
+          "name": "Ciclo di vita delle richieste di modifica",
+          "description": "Kortix rifiuta una richiesta di modifica di un agente quando il suo kortix.yaml non è valido o il suo branch è in conflitto con il branch di base. Una sessione dell'agente mantiene una sola richiesta di modifica aperta: aprirla di nuovo la aggiorna, e Kortix la chiude dopo 7 giorni senza attività. Kortix la attiva, uno spazio di lavoro alla volta."
+        },
         "agent_rail": {
           "name": "Barra degli agenti",
           "description": "Su desktop, la barra elenca il workspace, My Kortix e gli agenti principali, le pagine condivise (Revisione, Tutte le sessioni, Drive, App, Obiettivi) e Personalizza. Un agente apre la propria barra laterale: Nuova sessione, subito sotto le sue impostazioni (Istruzioni, Trigger, Connettori, Skill, Altro) e le sue sessioni."
@@ -1572,7 +1581,7 @@
     },
     "mcp": {
       "serverTitle": "Server",
-      "serverDescription": "Un URL per ogni workspace che puoi aprire. Il tuo client accede con Kortix alla prima connessione.",
+      "serverDescription": "Un URL per ogni workspace che puoi aprire.",
       "urlLabel": "URL del server",
       "clientsTitle": "Client",
       "clientsDescription": "Aggiungi Kortix al client che usi."
@@ -1582,7 +1591,7 @@
       "desktopLabel": "App desktop",
       "download": "Scarica",
       "cliLabel": "Riga di comando",
-      "otherComputerHint": "Installa l’app desktop di Kortix sull’altro computer e accedi. Si collega con un clic."
+      "otherComputerHint": "Installa lì l'app desktop e accedi."
     }
   },
   "triggers": {
@@ -1734,6 +1743,7 @@
       "unpinTab": "Nascondi scheda",
       "appsEmpty": "Ancora nessun artefatto",
       "goalsEmpty": "Ancora nessun obiettivo",
+      "loadError": "Impossibile caricare questo elenco",
       "searchGoals": "Cerca obiettivi",
       "noMatches": "Nessun risultato",
       "bot": "Bot"
@@ -2366,6 +2376,7 @@
       "outputNew": "Nuovo",
       "outputUpdated": "Aggiornato",
       "backgroundTasks": "Attività in background",
+      "panelTitle": "Sessione",
       "finished": "Completate",
       "finishedCount": "{count} completate",
       "running": "In corso",
@@ -2600,6 +2611,13 @@
     "queuedDisconnected": "Questa sessione ha perso la connessione a Kortix. Avvia una nuova sessione per continuare."
   },
   "billing": {
+    "ledger": {
+      "offTitle": "La fatturazione è disattivata",
+      "emptyTitle": "Ancora nessuna transazione",
+      "emptyDescription": "Qui compaiono i crediti ricevuti o spesi.",
+      "filterEmptyTitle": "Nessuna transazione corrispondente",
+      "filterEmptyDescription": "Scegli un altro tipo per vederne altre."
+    },
     "plan": {
       "members": "Membri",
       "unlimitedMembers": "Membri illimitati",
@@ -3146,7 +3164,10 @@
       "allWorkspaces": "Tutti i workspace",
       "usageDescriptionWorkspace": "Addebiti Kortix di questo workspace. I crediti sono un unico saldo per tutti i workspace.",
       "usageDescriptionAll": "Addebiti Kortix e registro dei crediti di tutti i workspace.",
-      "planDescriptionAll": "Piano, crediti e spesa di tutti i workspace."
+      "planDescriptionAll": "Piano, crediti e spesa di tutti i workspace.",
+      "breakdown": "Ripartizione",
+      "chartView": "Vista grafico",
+      "unattributed": "Non attribuito"
     }
   },
   "ssoRequired": {
@@ -10966,7 +10987,8 @@
       "text04a356d4f19f": "Ottieni un computer",
       "text04b204d5535c": "Riconosciuto: chiave {value0}",
       "text04b8dcba096f": "Nebula",
-      "text04d35c3117b5": "App che consentono agli utenti di accedere con Kortix. Abbina ID e segreto client a",
+      "text04d35c3117b5": "App che consentono agli utenti di accedere con Kortix.",
+      "text6a0f3c2e91b4": "Nessuna app registrata.",
       "text04dba7c76354": "Nessuna condizione: ogni consegna avvia un'esecuzione.",
       "text04dfac3671b4": "Disconnesso",
       "text04e2a9728af7": "Workspace",
@@ -11651,7 +11673,7 @@
       "text1996ba994792": "Configurazione SAML PingOne con l'opzione Import from URL",
       "text1999ea7700a7": "Compagni di squadra selezionati",
       "text19a4be984642": "Impedisce a questo workspace di eseguire automaticamente qualsiasi trigger. Puoi comunque avviarne uno manualmente. Utile quando un altro ambiente deve occuparsi dell'esecuzione.",
-      "text19a79f3e7ac6": "Sottoinsieme personalizzato — le funzionalità esatte si trovano in Avanzate.",
+      "text19a79f3e7ac6": "Concesso in parte. Le funzionalità esatte si trovano in Avanzate.",
       "text19af3c59fefa": "\"Fammi un briefing su Northwind prima delle undici\"",
       "text19c9c39fa297": "Joiner, mover, leaver",
       "text19e30fb401fa": "qualsiasi directory, qualsiasi macchina",
@@ -12464,6 +12486,8 @@
       "text32017b8ca825": "I tuoi agenti, le loro skill, la memoria della tua azienda e ogni connettore in un'unica piattaforma. Qualsiasi modello, le tue chiavi, cloud self-hosted o gestito.",
       "text3206f60e481f": "L’accesso all’audit Enterprise include la cronologia completa delle azioni consentite e negate.",
       "text320e00e73a7d": "pannello",
+      "openDetailPanel": "Apri il pannello dei dettagli",
+      "closeDetailPanel": "Chiudi il pannello dei dettagli",
       "text3213290df23e": "Provisioning, condivisione e archiviazione.",
       "text3228c7f267a6": "- slug: stripe provider: http",
       "text3236aeec43e5": "Intensità del ragionamento",
@@ -14603,7 +14627,7 @@
       "text70fc45d94c74": "La sandbox contiene un riferimento. Kortix sostituisce il valore reale solo nelle richieste agli host approvati.",
       "text7102842054a4": "App desktop",
       "text710942f28a0a": "Riattivazione dell'agente",
-      "text710afdcc45d8": "Il tuo logo, la tua icona, la tua favicon e il nome del prodotto per tutti gli utenti di questo workspace.",
+      "text710afdcc45d8": "Il tuo logo, icona e nome del prodotto.",
       "text710e0dbdd422": "Bearer",
       "text7110008d300a": "Nel menu di navigazione a sinistra, seleziona \"Users and groups\". Solo gli utenti assegnati possono accedere tramite questa applicazione.",
       "text7114f5d2fafa": "Copia l'area di lavoro sul tuo computer",
@@ -14730,7 +14754,7 @@
       "text747e9e0e8e92": "Preparazione della sessione",
       "text7482f09d1b13": "Punta sempre alla versione più recente di questo modello",
       "text7484ed6d3897": "La guida approfondita alla piattaforma — l'intera superficie di Kortix, dai workspace e dalle sessioni ai connettori, canali e richieste di modifica.",
-      "text749f923c962d": "Cosa può fare {value0}: le funzionalità selezionate vengono concesse, tutto il resto viene disattivato per chiunque gli sia stato assegnato.",
+      "text749f923c962d": "Cosa può fare {value0}. Ciò che non è selezionato è disattivato per chi ha questo ruolo.",
       "text74a1a0f65906": "Percorso ereditato",
       "text74a3978d1004": "Dimensioni",
       "text74a883a037bc": "Impostazioni",
@@ -14984,7 +15008,7 @@
       "text7c1885c365d9": "Traffico giornaliero del gateway nell'intervallo",
       "text7c2771ec55be": "branch/36cd42b7",
       "text7c2e0b8b96cb": "\"{value0}\" caricato correttamente",
-      "text7c30649a46d8": "Scegli le funzionalità che questo ruolo concede. Tutto ciò che resta deselezionato viene disattivato per i principal assegnati a questo ruolo.",
+      "text7c30649a46d8": "Seleziona cosa questo ruolo può vedere e modificare. Tutto il resto è disattivato per chi ha questo ruolo.",
       "text7c425d3c0f37": "Il repo contiene anche i connettori. Collega Slack, documenti, ticket, CRM, fatturazione e codice una volta sola, poi definisci quale agente può toccare cosa.",
       "text7c4a3e7e2251": "Non è stato registrato nulla su ciò che avrebbe fatto questa chiamata, quindi non può essere esaminata qui — può solo essere negata.",
       "text7c4e5224f9d4": "Copia indirizzo",
@@ -15527,7 +15551,7 @@
       "text8cb650539ec8": "Cerca sessioni",
       "text8cb710cc3e6b": "#131",
       "text8cc3665e5926": "Parti da un reparto, collega gli strumenti che usa già e trasforma il workflow in un workspace basato su git che il cliente può possedere.",
-      "text8cc5134a8213": "Le immagini caricate sostituiscono i loghi di Kortix per ogni membro di questo workspace. La variante scura è facoltativa: in sua assenza, l'immagine chiara viene usata in entrambi i temi.",
+      "text8cc5134a8213": "Sostituisce i marchi Kortix per tutti. Lo scuro è facoltativo.",
       "text8cc5e95eab10": "Ho creato un’integrazione per un’app SAML",
       "text8cceadd3fb48": "centro revisioni posta in arrivo approvazioni in attesa in attesa richiede la tua attenzione output coda",
       "text8cd003e6301b": "⌘S",
@@ -15982,7 +16006,7 @@
       "text992854f5b35e": "Trascrizione della sessione visualizzata",
       "text9937c618d525": "Persone con accesso a questo workspace.",
       "text99452646e34b": "Compatto",
-      "text9949095feb15": "L’accesso a ogni workspace, in un unico posto. Selezionane uno per vedere chi vi ha accesso e gestirlo.",
+      "text9949095feb15": "Selezionane uno per vedere chi ha accesso.",
       "text994cfce0cc98": "Scalare i crediti?",
       "text99528001baf3": "Impossibile caricare i workspace",
       "text9961fdd19fe8": "Conferma l'attributo groups",
@@ -20365,7 +20389,7 @@
       "texte15f213fa506": "Pubblica l'aggiornamento dell'app",
       "textcafd830fcf85": "Identità degli agenti del workspace elencate",
       "text7f755292bf51": "Impossibile scaricare l'allegato",
-      "textd8b78d762ad0": "Gli eventi più vecchi di 90 giorni non sono elencati qui. L'esportazione li restituisce dall'archivio, fino a 365 giorni indietro.",
+      "textd8b78d762ad0": "Mostra 90 giorni. L'esportazione arriva a 365 giorni.",
       "text87f9f3ba9b60": "Canale privato",
       "textcd3e16057d09": "Messaggio diretto",
       "textcbe7c5d45160": "Messaggio diretto di gruppo",
@@ -22393,13 +22417,13 @@
   },
   "sessionOversight": {
     "label": "Gli admin possono aprire sessioni, canali e cartelle privati",
-    "description": "I proprietari e gli admin del workspace possono aprire qualsiasi sessione, canale e cartella personale di ogni persona in File, anche quelli privati. Ogni apertura è nel registro di audit.",
-    "ownerOnlyDescription": "I proprietari e gli admin del workspace possono aprire qualsiasi sessione, canale e cartella personale di ogni persona in File, anche quelli privati. Solo un proprietario del workspace può cambiarlo.",
+    "description": "I proprietari e gli admin del workspace possono aprire qualsiasi sessione, canale e cartella personale di ogni persona in File, anche quelli privati. Possono anche gestire gli accessi ChatGPT e Claude personali di ogni persona. Ogni apertura è nel registro di audit.",
+    "ownerOnlyDescription": "I proprietari e gli admin del workspace possono aprire qualsiasi sessione, canale e cartella personale di ogni persona in File, anche quelli privati. Possono anche gestire gli accessi ChatGPT e Claude personali di ogni persona. Solo un proprietario del workspace può cambiarlo.",
     "enableTitle": "Consentire agli admin di aprire il lavoro privato?",
-    "enableDescription": "I proprietari e gli admin del workspace potranno aprire ogni sessione, canale e cartella personale di ogni persona in File, anche quelli che i membri hanno tenuto privati. I membri vedono un avviso nella finestra di condivisione. Ogni apertura viene registrata nel registro di audit, e il proprietario di una cartella vede quali admin l'hanno aperta.",
+    "enableDescription": "I proprietari e gli admin del workspace potranno aprire ogni sessione, canale e cartella personale di ogni persona in File, anche quelli che i membri hanno tenuto privati. Possono anche gestire gli accessi ChatGPT e Claude personali di ogni persona. I membri vedono un avviso nella finestra di condivisione. Ogni apertura viene registrata nel registro di audit, e il proprietario di una cartella vede quali admin l'hanno aperta.",
     "enableConfirm": "Attiva",
     "disableTitle": "Impedire agli admin di aprire il lavoro privato?",
-    "disableDescription": "Sessioni, canali privati e cartelle personali tornano ai loro proprietari e alle persone con cui sono condivisi. Gli admin mantengono l'accesso solo a ciò che è condiviso con loro.",
+    "disableDescription": "Sessioni, canali privati e cartelle personali tornano ai loro proprietari e alle persone con cui sono condivisi. Lo stesso vale per gli accessi ChatGPT e Claude personali. Gli admin mantengono l'accesso solo a ciò che è condiviso con loro.",
     "disableConfirm": "Disattiva",
     "enabledToast": "Ora gli admin possono aprire sessioni, canali e cartelle privati",
     "disabledToast": "Il lavoro privato è di nuovo solo del proprietario",
@@ -22408,14 +22432,14 @@
   },
   "dataBoundary": {
     "label": "Confine dati UE",
-    "description": "Mantiene le sandbox e i file di questo workspace nell'UE e disattiva i connettori Composio e Pipedream. Modelli, canali, ricerca web, dettatura e notifiche push continuano a funzionare tramite servizi negli Stati Uniti.",
+    "description": "Mantiene sandbox e file nell'UE. Disattiva i connettori Composio.",
     "noPermissionDescription": "Mantiene i dati di questo workspace nell'UE. Solo i proprietari e gli admin del workspace possono modificarlo.",
     "modelsNoticeTitle": "Il confine dei dati UE è attivo",
     "enableTitle": "Attivare il confine dati UE?",
-    "enableDescription": "Sandbox e file restano nell'UE, e i connettori Composio e Pipedream si disattivano per tutti in questo workspace. Modelli, canali, ricerca web, dettatura e notifiche push continuano a funzionare tramite servizi negli Stati Uniti.",
+    "enableDescription": "Sandbox e file restano nell'UE, e i connettori Composio si disattivano per tutti in questo workspace. Modelli, canali, ricerca web, dettatura e notifiche dell'app mobile continuano a funzionare tramite servizi fuori dall'UE.",
     "enableConfirm": "Attiva",
     "disableTitle": "Disattivare il confine dati UE?",
-    "disableDescription": "I connettori Composio e Pipedream tornano a funzionare, e nuove sandbox e nuovi file possono essere creati fuori dall'UE.",
+    "disableDescription": "I connettori Composio tornano a funzionare, e nuove sandbox e nuovi file possono essere creati fuori dall'UE.",
     "disableConfirm": "Disattiva",
     "enabledToast": "Confine dati UE attivo",
     "disabledToast": "Confine dati UE disattivato",
@@ -22449,12 +22473,13 @@
       "workspace_config": {
         "name": "Configurazione del workspace",
         "in_eu": "Salvata nell'UE.",
-        "open": "Salvata in un repository GitHub negli Stati Uniti."
+        "open": "Ospitata dal Git gestito da Kortix. Migra ogni workspace nel tuo repository Git.",
+        "depends": "Salvata nel tuo repository Git. La posizione dipende dal tuo provider Git."
       },
       "sandboxes": {
         "name": "Sandbox e file",
-        "in_eu": "Ogni sandbox funziona nell'UE.",
-        "open": "Le sandbox possono funzionare negli Stati Uniti."
+        "in_eu": "Sandbox e file funzionano nell'UE.",
+        "open": "Alcune sessioni o alcuni file sono fuori dall'UE, oppure le nuove sessioni partono negli Stati Uniti."
       },
       "models": {
         "name": "Modelli di IA",
@@ -22467,24 +22492,24 @@
         "open": "Gira su un servizio vocale negli Stati Uniti."
       },
       "connectors": {
-        "name": "Connettori Composio e Pipedream",
-        "blocked": "I connettori Google funzionano ancora.",
-        "open": "Funzionano negli Stati Uniti."
+        "name": "Connettori Composio",
+        "blocked": "I connettori che chiamano direttamente il loro servizio, come Google, funzionano ancora.",
+        "open": "Composio funziona negli Stati Uniti."
       },
       "channels": {
         "name": "Canali",
-        "depends": "Slack, Microsoft Teams, Telegram, Discord e l'email continuano a funzionare. I loro messaggi passano per servizi negli Stati Uniti.",
-        "open": "Slack, Microsoft Teams, Telegram, Discord e l'email funzionano negli Stati Uniti."
+        "depends": "Slack, Microsoft Teams, Telegram, Discord, email e telefono continuano a funzionare. I messaggi passano per il servizio che colleghi: dove li conserva dipende da quel servizio e dal tuo piano. Le caselle email e i numeri di telefono di Kortix funzionano negli Stati Uniti.",
+        "open": "I messaggi passano per il servizio che colleghi: dove li conserva dipende da quel servizio e dal tuo piano. Le caselle email e i numeri di telefono di Kortix funzionano negli Stati Uniti."
       },
       "web_search": {
         "name": "Ricerca web",
-        "depends": "Gli agenti continuano a cercare sul web e a leggere pagine, tramite servizi negli Stati Uniti.",
-        "open": "Passa per servizi negli Stati Uniti."
+        "depends": "Gli agenti continuano a cercare sul web e a leggere pagine, tramite Tavily, Serper e Firecrawl negli Stati Uniti.",
+        "open": "Se ne occupano Tavily, Serper e Firecrawl, negli Stati Uniti."
       },
       "push_notifications": {
         "name": "Notifiche push",
-        "depends": "Vengono ancora inviate, tramite servizi negli Stati Uniti.",
-        "open": "Inviate tramite servizi negli Stati Uniti."
+        "depends": "Notifiche dell'app mobile Kortix. Le notifiche di ogni app arrivano agli iPhone tramite Apple e ai telefoni Android tramite Google. Le nostre ci arrivano tramite Expo, negli Stati Uniti. Le notifiche del browser sono cifrate: solo il tuo browser può leggerle.",
+        "open": "Notifiche dell'app mobile Kortix. Le notifiche di ogni app arrivano agli iPhone tramite Apple e ai telefoni Android tramite Google. Le nostre ci arrivano tramite Expo, negli Stati Uniti. Le notifiche del browser sono cifrate: solo il tuo browser può leggerle."
       }
     }
   },
@@ -23207,6 +23232,10 @@
     "promoLabel": "Kortix in Chrome",
     "dismissPromo": "Chiudi",
     "steps": {
+      "open": {
+        "title": "Apri in Chrome",
+        "description": "Usa Chrome, Edge, Brave o Arc. Copia il link e aprilo lì."
+      },
       "install": {
         "title": "Aggiungi l'estensione",
         "description": "Dal Chrome Web Store.",
@@ -23227,7 +23256,7 @@
     "connect": "Collega",
     "connecting": "Connessione…",
     "done": "Fatto",
-    "unsupported": "Apri Kortix in Chrome, Edge, Brave o Arc per collegarlo. Copia il link per aprirlo lì.",
+    "unsupported": "Apri Kortix in Chrome, Edge, Brave o Arc per collegarlo.",
     "connectFailed": "Impossibile collegare il browser. Riprova.",
     "online": "Online",
     "offline": "Offline",
@@ -27547,7 +27576,7 @@
   },
   "accountDpa": {
     "rowLabel": "Accordo sul trattamento dei dati (DPA)",
-    "rowDescription": "Facoltativo. Apre Documenso. Lì inserisci i dati dell’azienda, firmi e poi scarichi la copia firmata.",
+    "rowDescription": "Facoltativo. Firma su Documenso, poi scaricalo.",
     "sign": "Firma il DPA",
     "emailDescription": "Facoltativo. Scrivi a legal@kortix.com per un DPA firmato.",
     "email": "Scrivi a legal"
@@ -27703,7 +27732,7 @@
       "restricted": "Questo server crea workspace solo per le persone invitate. Chiedi a un amministratore di invitare {email}.",
       "freeCreditsRule": "Solo il tuo primo workspace riceve i crediti gratuiti mensili.",
       "euDataBoundary": "Mantieni i dati di questo workspace nell'UE",
-      "euDataBoundaryHint": "Sandbox e file restano nell'UE. I connettori Composio e Pipedream sono disattivati. Puoi cambiarlo più tardi in Sicurezza."
+      "euDataBoundaryHint": "Sandbox e file restano nell'UE. I connettori Composio sono disattivati. Puoi cambiarlo più tardi in Sicurezza."
     },
     "settings": {
       "title": "Impostazioni del workspace",
@@ -27860,6 +27889,7 @@
       "invitePeople": "Invita persone"
     },
     "roles": {
+      "count": "{count, plural, one {# ruolo} other {# ruoli}}",
       "owner": {
         "label": "Proprietario",
         "blurb": "Controllo completo: fatturazione, persone ed eliminazione del workspace."
@@ -27885,6 +27915,7 @@
       "emailsHint": "Separa gli indirizzi con una virgola o uno spazio.",
       "invalidEmail": "Non è un indirizzo email.",
       "removeEmail": "Rimuovi {email}",
+      "remove": "Rimuovi",
       "roleLabel": "Ruolo",
       "ownerHint": "Per rendere qualcuno proprietario, trasferisci la proprietà da Membri.",
       "expiresLabel": "L'accesso termina",
@@ -28049,7 +28080,7 @@
     "noFiles": "Ancora nessun file.",
     "suiteError": "Non risolvibile",
     "unsupported": "Kortix non può eseguire questa attività",
-    "description": "Valuta i tuoi agenti su un elenco di attività e verifica se una modifica li ha migliorati o peggiorati.",
+    "description": "Valuta gli agenti sui task e confronta le modifiche.",
     "titleInfo": "Un’attività è un’istruzione, una sandbox e uno script di test che scrive un punteggio (il formato Harbor). Le suite stanno sotto `evals:` in kortix.yaml; Kortix fornisce anche dataset integrati.",
     "runBuiltin": "Esegui un dataset integrato",
     "changeUp": "Su di {points} punti",
@@ -28131,7 +28162,7 @@
     "cost": "Costo",
     "datasetFilter": "Origine",
     "datasetNotFound": "Questo dataset non esiste qui.",
-    "datasetsDescription": "Tutti i dataset che un job può eseguire: le tue suite, i dataset integrati di Kortix e il registry Harbor.",
+    "datasetsDescription": "Dataset che un job può eseguire.",
     "datasetsInfo": "Un dataset è un elenco di attività. Le tue suite stanno sotto `evals:` in kortix.yaml. I dataset integrati sono inclusi in Kortix. Il registry Harbor contiene benchmark pubblici come Terminal-Bench.",
     "datasetsTitle": "Dataset",
     "defaultSandbox": "Sandbox predefinita",
@@ -28146,7 +28177,7 @@
     "finishedOf": "{count} terminate",
     "intervalHint": "Intervallo al 95% su {n} prove valutate. Due punteggi con intervalli sovrapposti non sono una variazione chiara.",
     "intervalLabel": "più o meno {points} punti",
-    "jobsDescription": "Tutti i job di eval di questo workspace, dal più recente. Scegline due o più per confrontarli attività per attività.",
+    "jobsDescription": "Job di eval, i più recenti prima. Scegline due da confrontare.",
     "jobsInfo": "Un job fa lavorare gli agenti sulle attività di un dataset. Ogni attività × agente × tentativo è una prova, nella propria sandbox.",
     "jobsTitle": "Job",
     "linkCopied": "Link copiato",
@@ -28740,6 +28771,7 @@
     "factSubject": "Soggetto",
     "factSource": "Origine",
     "factActor": "Autore",
+    "customRange": "Intervallo personalizzato",
     "factTime": "Ora",
     "factSession": "Sessione",
     "factId": "ID evento",
@@ -29151,5 +29183,44 @@
       "app": "App attiva",
       "appPort": "In esecuzione sulla porta {port}"
     }
+  },
+  "gitHosting": {
+    "providerLabel": "Provider Git",
+    "setupUnavailable": "{provider} non è configurato su questa istanza Kortix. Un amministratore della piattaforma aggiunge prima la sua app OAuth.",
+    "connectAfterCreate": "Crea prima questo workspace con Git gestito da Kortix. Poi collega {provider} e migralo in Impostazioni workspace › Git.",
+    "connect": "Collega {provider}",
+    "connecting": "In attesa di {provider}…",
+    "connectError": "Impossibile aprire l'accesso a {provider}. Consenti i pop-up e riprova.",
+    "connectedAs": "Collegato come {account}",
+    "loadProvidersError": "Impossibile caricare i provider Git.",
+    "retry": "Riprova",
+    "modeExisting": "Repository esistente",
+    "modeNew": "Nuovo repository",
+    "repositoryLabel": "Repository",
+    "loadRepositoriesError": "Impossibile caricare i repository. Riprova.",
+    "newNameLabel": "Nome del repository",
+    "newNameHint": "Kortix crea un repository vuoto con questo nome.",
+    "newNameInvalid": "Usa lettere, numeri, punti, trattini e trattini bassi.",
+    "managedTitle": "Questo workspace usa Git gestito da Kortix",
+    "managedDescription": "Migralo nel tuo repository GitHub, GitLab o Bitbucket. Tutti i branch e i commit si spostano con lui.",
+    "migrateAction": "Migra repository",
+    "migrateTitle": "Migra repository",
+    "migrateDescription": "Kortix copia tutti i branch e i commit nel tuo repository. Le nuove sessioni poi lo usano.",
+    "migrateRequirement": "Scegli un repository vuoto. Prima ferma le sessioni attive e chiudi le richieste di modifica aperte.",
+    "migratedToast": "Repository migrato",
+    "migrateError": "Impossibile migrare il repository. Riprova.",
+    "cancel": "Annulla",
+    "newNameHintGitHub": "Kortix crea un repository vuoto con questo nome presso il proprietario dell’installazione.",
+    "namespaceBitbucket": "Workspace Bitbucket",
+    "namespaceBitbucketHint": "Lo slug del workspace da bitbucket.org/<workspace>.",
+    "namespaceGitlab": "ID gruppo GitLab",
+    "namespaceGitlabHint": "Facoltativo. Lascia vuoto per creare il repository sotto il tuo utente GitLab.",
+    "changeTitle": "Cambia repository",
+    "changeDescription": "Esegui questo workspace da un repository tuo.",
+    "migrateRowTitle": "Migra al tuo host Git",
+    "migrateRowDescription": "Copia ogni branch e commit in un repository GitHub, GitLab o Bitbucket vuoto, poi viene eseguito da lì.",
+    "connectRowTitle": "Collega un repository esistente",
+    "connectRowDescription": "Collega questo workspace a un repository GitHub che hai già. Serve un file manifest nella radice.",
+    "connectAction": "Collega"
   }
 }

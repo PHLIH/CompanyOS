@@ -54,7 +54,7 @@
     "@eslint/eslintrc>minimatch": "11.0.10",
     "@earendil-works/pi-coding-agent>minimatch": "11.0.10",
     "@typescript-eslint/typescript-estree>minimatch": "11.0.10",
-    "cross-spawn": "7.1.0",
+    "cross-spawn": "7.1.1",
     "ws": "8.23.1"
   },
   "patchedDependencies": {

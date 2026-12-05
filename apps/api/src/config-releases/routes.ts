@@ -41,7 +41,7 @@ import { BaseRefUnresolvedError, governanceForDaemon, resolveDesiredRelease } fr
 import { notePublishedTip } from './publish';
 import { ownerMayUseAgent, repointSessionAgentToDeclaredDefault } from './repoint';
 import { serveConfigArchive, serveVolumeArchive } from './serve-archive';
-import { VOLUME_VERSION_ID } from '../projects/surface';
+import { VOLUME_VERSION_ID, rethrowConfigVolumeUnavailable } from '../projects/surface';
 import { configReleaseSnapshot } from './snapshot';
 import { workspaceIdParam } from '../shared/route-params';
 import { projectsView } from '../workspaces/rows';
@@ -337,7 +337,7 @@ export function registerConfigReleaseRoutes(): void {
       responses: {
         200: { description: 'The config archive', content: { 'application/gzip': { schema: z.any() } } },
         302: { description: 'Redirect to a signed store URL' },
-        ...errors(400, 403, 404, 409, 413),
+        ...errors(400, 403, 404, 409, 413, 503),
       },
     }),
     async (c: any) => {
@@ -364,8 +364,14 @@ export function registerConfigReleaseRoutes(): void {
           const agent = resolved.value.session.agentName;
           const commit = fromVolume ? version! : (c.req.query('commit') ?? '');
           const release = agent && c.req.query('agent') === agent && (fromVolume || HEX40.test(commit))
-            ? await buildConfigRelease(gitProject(project), commit, `agent:${agent}`).catch(() => null)
+            ? await buildConfigRelease(gitProject(project), commit, `agent:${agent}`).catch((error: unknown) => {
+                // A config volume outage is no refusal: it answers 503, which the box retries.
+                rethrowConfigVolumeUnavailable(error);
+                return null;
+              })
             : null;
+          // Its own agent's release, not built now (busy): the busy answer every session gets, never a refusal.
+          if (release?.tools_only && release.deferred) return c.json({ error: release.reason ?? 'The config archive is busy. Try again.' }, 503);
           if (!release?.tools_only || release.config_tree_id !== configTreeId) {
             return c.json({ error: 'repository access withheld' }, 403);
           }

@@ -43,6 +43,11 @@ describe('queueHeaderLabel', () => {
   test('reads "Up next · N"', () => {
     expect(queueHeaderLabel(1)).toBe('Up next · 1');
     expect(queueHeaderLabel(3)).toBe('Up next · 3');
+    expect(queueHeaderLabel(3, 0)).toBe('Up next · 3');
+  });
+  test('reads "Not sent · N" while any row failed', () => {
+    expect(queueHeaderLabel(3, 1)).toBe('Not sent · 1');
+    expect(queueHeaderLabel(2, 2)).toBe('Not sent · 2');
   });
 });
 

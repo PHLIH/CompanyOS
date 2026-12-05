@@ -3,14 +3,17 @@
 /**
  * The help button at the foot of the project sidebar, and its menu: the
  * places a person goes to get unstuck (Docs, Support, Keyboard shortcuts,
- * Status), Apps and extensions, the community, and the newest changelog weeks.
- * Preferences stays in the workspace menu, its one home.
+ * Status), Apps and extensions, the community, the newest changelog weeks,
+ * and the legal pages. It is the one home of Help: the workspace menu has no
+ * Help row. Preferences stays in the workspace menu, its one home.
  *
- * Docs and Support come from `HELP_LINKS`, the list the workspace menu's Help
- * submenu reads, so the two entry points cannot drift apart.
+ * Docs and Support come from `HELP_LINKS`, Privacy and Terms from
+ * `LEGAL_LINKS` (`user-menu-shared.tsx`). `/legal` stays public on a
+ * self-host, so the legal rows show in every deployment.
  *
- * Every navigating row is a real `<a target="_blank">`, like the Help
- * submenu (see `HelpSubmenu` for why). In the desktop shell
+ * Every navigating row is a real `<a target="_blank">`: the tab opens inside
+ * the click's own user gesture (no popup blocker), cmd-click and middle-click
+ * work, and a screen reader reads a link. In the desktop shell
  * `openExternalRoute` hands the URL to the system browser first.
  */
 
@@ -44,7 +47,7 @@ import { useSettingsPanelStore } from '@kortix/ui/internal/stores/settings-panel
 import { useAppsModalStore } from '@kortix/ui/internal/stores/apps-modal-store';
 import { type SettingsTab } from '@kortix/ui/customize/settings/settings-tabs';
 
-import { HELP_LINKS } from '@/features/layout/user-menu-shared';
+import { HELP_LINKS, LEGAL_LINKS } from '@/features/layout/user-menu-shared';
 import { getEnv } from '@/lib/env-config';
 import { useLocale, useTranslations } from '@/i18n/use-translations';
 
@@ -162,6 +165,7 @@ export function HelpMenu() {
   const helpLinks = useLocalizedUiCatalog(HELP_LINKS).filter(
     (link) => cloud || !link.href.startsWith('/contact'),
   );
+  const legalLinks = useLocalizedUiCatalog(LEGAL_LINKS);
   const whatsNew = useWhatsNew(cloud);
   const locale = useLocale();
   // A phone has no keyboard: no shortcuts row (KRTX-2005).
@@ -252,6 +256,12 @@ export function HelpMenu() {
             <DiscordLogoIcon />
             {t('community')}
           </LinkRow>
+          {legalLinks.map(({ label, href, Icon }) => (
+            <LinkRow key={href} href={href} onNavigate={close}>
+              <Icon />
+              {label}
+            </LinkRow>
+          ))}
         </DropdownMenuGroup>
 
         {showChangelog ? (
@@ -289,6 +299,7 @@ export function HelpMenu() {
             </DropdownMenuGroup>
           </>
         ) : null}
+
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -1162,6 +1162,7 @@
   "account": {
     "title": "Compte",
     "preferences": "Préférences",
+    "personalPreferences": "Préférences personnelles",
     "sounds": "Sons",
     "richAnswers": "Réponses enrichies",
     "workspace": "Espace de travail",
@@ -1354,6 +1355,8 @@
     "name": "Nom de l'espace de travail",
     "billing": "Facturation",
     "billingAndMembers": "Facturation et membres",
+    "access": "Accès au workspace",
+    "management": "Gestion",
     "onWeb": "Sur kortix.com",
     "members": "Membres",
     "git": "Git",
@@ -1373,7 +1376,9 @@
       "serverTitle": "Impossible d'ouvrir votre espace de travail",
       "serverBody": "Réessayez, ou ouvrez un autre espace de travail.",
       "signInAgain": "Se reconnecter"
-    }
+    },
+    "restoreFailed": "Impossible de restaurer cet espace de travail",
+    "setUpFailed": "Impossible de configurer cet espace de travail"
   },
   "artifacts": {
     "title": "Artefacts",
@@ -1443,6 +1448,7 @@
     "empty": "Votre bibliothèque est encore vide",
     "emptyFiltered": "Aucun résultat",
     "loadError": "Impossible de charger la bibliothèque.",
-    "openAppError": "Impossible d’ouvrir cette app"
+    "openAppError": "Impossible d’ouvrir cette app",
+    "clearFilter": "Tout afficher à nouveau"
   }
 }

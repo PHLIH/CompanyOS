@@ -83,7 +83,7 @@ const fakes: Record<string, Record<string, unknown>> = {
     THEME: { light: { mutedForeground: 'm', foreground: 'f', chromeBackground: 'c' }, dark: { mutedForeground: 'm', foreground: 'f', chromeBackground: 'c' } },
     withAlpha: (color: string) => color,
   },
-  '@/lib/ui/font-scale': { BUTTON_LABEL_MAX_FONT_SCALE: { sm: 1, lg: 1 } },
+  '@/lib/ui/font-scale': { BUTTON_LABEL_MAX_FONT_SCALE: { sm: 1, lg: 1 }, maxFontScaleForBox: () => 1 },
   '@/lib/haptics': { haptics: { tap() {}, selection() {} } },
 };
 const profile = { avatarUrl: null, displayName: 'Me' };

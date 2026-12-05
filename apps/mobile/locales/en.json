@@ -1162,6 +1162,7 @@
   "account": {
     "title": "Settings",
     "preferences": "Preferences",
+    "personalPreferences": "Personal preferences",
     "sounds": "Sounds",
     "richAnswers": "Rich answers",
     "workspace": "Workspace",
@@ -1355,6 +1356,8 @@
     "name": "Workspace name",
     "billing": "Billing",
     "billingAndMembers": "Billing and members",
+    "access": "Workspace access",
+    "management": "Management",
     "onWeb": "On kortix.com",
     "members": "Members",
     "git": "Git",
@@ -1374,7 +1377,9 @@
       "serverTitle": "Could not open your workspace",
       "serverBody": "Try again, or open another workspace.",
       "signInAgain": "Sign in again"
-    }
+    },
+    "restoreFailed": "Couldn't restore this workspace",
+    "setUpFailed": "Couldn't set up this workspace"
   },
   "artifacts": {
     "title": "Artifacts",
@@ -1444,6 +1449,7 @@
     "empty": "Nothing in your library yet",
     "emptyFiltered": "Nothing matches",
     "loadError": "Could not load your library.",
-    "openAppError": "Could not open this app"
+    "openAppError": "Could not open this app",
+    "clearFilter": "Shows everything again"
   }
 }

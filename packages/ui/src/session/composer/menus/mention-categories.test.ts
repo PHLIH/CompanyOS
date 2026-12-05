@@ -107,6 +107,13 @@ describe('chip colours', () => {
     const { chipVisual } = await import('../../thread/mention-chip');
     expect(chipVisual('command', 'billing').iconPath).toStartWith('M215.79');
   });
+
+  test('a session chip keeps its colour once sent: the composer knows its id, the message only its title', async () => {
+    const { chipVisual } = await import('../../thread/mention-chip');
+    expect(chipVisual('session', 'Fix the parser', 'ses_abc').iconColor).toBe(
+      chipVisual('session', 'Fix the parser').iconColor,
+    );
+  });
 });
 
 describe('nameFromEmail', () => {

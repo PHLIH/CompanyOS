@@ -29,29 +29,14 @@ import {
 } from './poll-policy';
 import {
   archiveProject,
-  buildSandboxTemplate,
-  closeChangeRequest,
-  connectSlack,
   createProjectSession,
   createProjectTrigger,
-  createSandboxTemplate,
-  deleteConnector,
-  deleteSandboxTemplate,
-  fixSandboxWithAgent,
-  listProjectSnapshots,
-  rebuildProjectSnapshot,
-  updateSandboxTemplate,
   deletePersonalProjectSecret,
   deleteProjectSecret,
   deleteProjectTrigger,
-  disconnectConnector,
-  disconnectSlack,
   fireProjectTrigger,
-  getChangeRequest,
   getChangeRequestDiff,
   getChangeRequestMergePreview,
-  getSlackInstallation,
-  getSlackMode,
   getProject,
   getProjectDetail,
   getProjectSession,
@@ -61,56 +46,41 @@ import {
   getProjectFileHistory,
   getVersionDiff,
   listAccounts,
-  listChangeRequests,
   listConnectors,
-  listPipedreamApps,
   listProjectAccess,
   getSessionParticipants,
   getSessionMessageAuthors,
   listProjectBranches,
   listProjectDirectory,
   searchProjectFiles,
-  listProjectPolicies,
   listProjectSecrets,
   listProjectSessions,
   listProjectSessionsPage,
   listProjectTriggers,
-  listProjectsForAccount,
-  mergeChangeRequest,
   openChangeRequest,
-  patchChangeRequest,
   readProjectFile,
-  reopenChangeRequest,
   setPersonalProjectSecret,
-  setProjectPolicies,
-  syncConnectors,
   updateExperimentalFeature,
   updateProject,
   updateProjectTrigger,
   upsertProjectSecret,
-  updateProjectDefaultAgent,
-  inviteProjectMember,
   updateProjectAccess,
   revokeProjectAccess,
   listPendingProjectInvites,
   resendPendingProjectInvite,
   revokePendingProjectInvite,
-  type ChangeRequestStatus,
   type ConnectorSharing,
   type ExperimentalFeatureKey,
   type ProjectRole,
   type CreateProjectSessionInput,
   type CreateProjectTriggerInput,
-  type CreateSandboxTemplateInput,
   type OpenChangeRequestInput,
-  type PolicyDefaultMode,
-  type ProjectPolicy,
   type ProjectSession,
   type UpdateProjectTriggerInput,
-  type UpdateSandboxTemplateInput,
 } from './projects-client';
 import { filterTriggerAgents, flattenTriggerModelCatalog } from './trigger-picker-options';
 import { workspaceRowsFromServed } from './switcher';
+import { triggersPollInterval } from './trigger-poll';
 import { shouldScanPastEmptySessionPages } from '@kortix/sdk/react';
 
 export type { TriggerAgentOption, TriggerModelOption } from './trigger-picker-options';
@@ -280,18 +250,9 @@ export function useAccounts(enabled = true) {
   });
 }
 
-export function useProjects(accountId: string | null) {
-  return useQuery({
-    queryKey: projectKeys.projects(accountId),
-    queryFn: () => listProjectsForAccount(accountId || undefined),
-    enabled: !!accountId,
-    staleTime: 20_000,
-  });
-}
-
 /**
  * Every workspace of the signed-in user, as one flat list (`workspaceRows`):
- * each account's project list, the same queries and keys as `useProjects`.
+ * the accounts plus every workspace, from one request (`GET /v1/workspaces`).
  * `isPending` is true while the accounts or any account's list is still in
  * flight (or paused offline): a user with workspaces must never see the
  * empty state flash. `isError` is true when every list failed (or the
@@ -381,16 +342,6 @@ export function useProjectDetail(projectId: string | null) {
   });
 }
 
-/** Read a repo file's content (config source views). */
-export function useProjectFile(projectId: string | null, path: string | null) {
-  return useQuery({
-    queryKey: projectKeys.projectFile(projectId, path),
-    queryFn: () => readProjectFile(projectId!, path!),
-    enabled: !!projectId && !!path,
-    staleTime: 30_000,
-  });
-}
-
 // ── Connectors (web parity) ──────────────────────────────────────────────────
 
 /** Connected tool connectors for a project. */
@@ -400,57 +351,6 @@ export function useConnectors(projectId: string | null) {
     queryFn: () => listConnectors(projectId!),
     enabled: !!projectId,
     staleTime: 15_000,
-  });
-}
-
-/** Re-index connector actions from their providers. */
-export function useSyncConnectors(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () => syncConnectors(projectId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.connectors(projectId) }),
-  });
-}
-
-/** Remove a connector. */
-export function useDeleteConnector(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (slug: string) => deleteConnector(projectId, slug),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.connectors(projectId) }),
-  });
-}
-
-/** Disconnect a connector — remove its credential but keep the connector. */
-export function useDisconnectConnector(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (slug: string) => disconnectConnector(projectId, slug),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.connectors(projectId) }),
-  });
-}
-
-/** Tool-approval policies for a project. */
-export function useProjectPolicies(projectId: string | null) {
-  return useQuery({
-    queryKey: projectKeys.policies(projectId),
-    queryFn: () => listProjectPolicies(projectId!),
-    enabled: !!projectId,
-    staleTime: 15_000,
-  });
-}
-
-export function useSetProjectPolicies(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      policies,
-      defaultMode,
-    }: {
-      policies: ProjectPolicy[];
-      defaultMode: PolicyDefaultMode;
-    }) => setProjectPolicies(projectId, policies, defaultMode),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.policies(projectId) }),
   });
 }
 
@@ -562,19 +462,6 @@ export function useInviteWorkspaceMember(workspaceId: string) {
   });
 }
 
-export function useInviteProjectMember(projectId: string) {
-  const queryClient = useQueryClient();
-  const invalidate = useInvalidateMembership(projectId);
-  return useMutation({
-    mutationFn: ({ email, role }: { email: string; role: ProjectRole }) =>
-      inviteProjectMember(projectId, email, role),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: projectKeys.pendingInvites(projectId) });
-      invalidate();
-    },
-  });
-}
-
 export function useUpdateProjectAccess(projectId: string) {
   const invalidate = useInvalidateMembership(projectId);
   return useMutation({
@@ -607,32 +494,6 @@ export function useRevokeProjectInvite(projectId: string) {
     mutationFn: (inviteId: string) => revokePendingProjectInvite(projectId, inviteId),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: projectKeys.pendingInvites(projectId) }),
-  });
-}
-
-/** Resolve a single Pipedream app's display name + logo by its slug, for showing
- *  connected connectors with their real app branding. Cached; lazy per row. */
-export function usePipedreamAppMeta(projectId: string | null, slug: string | null, enabled = true) {
-  return useQuery({
-    queryKey: projectKeys.pipedreamAppMeta(projectId, slug),
-    queryFn: async () => {
-      const page = await listPipedreamApps(projectId!, slug || undefined);
-      return page.apps.find((a) => a.slug === slug) ?? page.apps[0] ?? null;
-    },
-    enabled: enabled && !!projectId && !!slug,
-    staleTime: 5 * 60_000,
-  });
-}
-
-/** Searchable, paginated Pipedream app catalogue (Easy Connect). */
-export function usePipedreamApps(projectId: string | null, q: string) {
-  return useInfiniteQuery({
-    queryKey: projectKeys.pipedreamApps(projectId, q),
-    queryFn: ({ pageParam }) => listPipedreamApps(projectId!, q || undefined, pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.hasMore ? last.nextCursor : undefined),
-    enabled: !!projectId,
-    staleTime: 60_000,
   });
 }
 
@@ -808,15 +669,6 @@ export function useUpsertProjectSecret(projectId: string) {
   });
 }
 
-/** Set the agent a new session runs on when the user picks none. */
-export function useSetProjectDefaultAgent(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (agentName: string) => updateProjectDefaultAgent(projectId, agentName),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.projectDetail(projectId) }),
-  });
-}
-
 /** Delete the shared value of a secret (members' overrides are left intact). */
 export function useDeleteProjectSecret(projectId: string) {
   const queryClient = useQueryClient();
@@ -845,58 +697,22 @@ export function useDeletePersonalProjectSecret(projectId: string) {
   });
 }
 
-// ── Channels — Slack (web parity) ─────────────────────────────────────────────
-
-/** Current Slack install (null when not connected). Polls while pending. */
-export function useSlackInstallation(projectId: string | null) {
-  return useQuery({
-    queryKey: projectKeys.slackInstall(projectId),
-    queryFn: () => getSlackInstallation(projectId!),
-    enabled: !!projectId,
-    staleTime: 30_000,
-  });
-}
-
-/** Whether 1-click OAuth is available + the install URL (degrades gracefully). */
-export function useSlackMode(projectId: string | null) {
-  return useQuery({
-    queryKey: projectKeys.slackMode(projectId),
-    queryFn: () =>
-      getSlackMode(projectId!).catch(() => ({ oauth_available: false, install_url: null })),
-    enabled: !!projectId,
-    staleTime: 60_000,
-  });
-}
-
-export function useConnectSlack(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { bot_token: string; signing_secret: string }) =>
-      connectSlack(projectId, input),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: projectKeys.slackInstall(projectId) }),
-  });
-}
-
-export function useDisconnectSlack(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () => disconnectSlack(projectId),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: projectKeys.slackInstall(projectId) }),
-  });
-}
-
 // ── Triggers — schedules (cron) + webhooks (web parity) ───────────────────────
 
-/** All project triggers (cron + webhook). Polls while any are recently active. */
-export function useProjectTriggers(projectId: string | null) {
+/**
+ * All project triggers (cron + webhook). With `poll`, refetches every 10 s
+ * while a trigger is queued, fired recently or due soon
+ * (`triggersPollInterval`); a quiet list does not poll.
+ */
+export function useProjectTriggers(projectId: string | null, { poll = false }: { poll?: boolean } = {}) {
   return useQuery({
     queryKey: projectKeys.triggers(projectId),
     queryFn: () => listProjectTriggers(projectId!),
     enabled: !!projectId,
     staleTime: 5_000,
-    refetchInterval: 10_000,
+    refetchInterval: (query) => (poll ? triggersPollInterval(query.state.data?.triggers, Date.now()) : false),
+    // Back in the foreground on the page: a run may have fired meanwhile.
+    refetchOnWindowFocus: poll,
   });
 }
 
@@ -1020,31 +836,6 @@ function invalidateChangeWorld(queryClient: ReturnType<typeof useQueryClient>, p
   queryClient.invalidateQueries({ queryKey: projectKeys.projectSessions(projectId) });
 }
 
-/** CR list, filtered by status. Polls so merged/closed transitions clear live. */
-export function useChangeRequests(
-  projectId: string | null,
-  status: ChangeRequestStatus | 'all',
-  { poll = true }: PollOptions = {}
-) {
-  return useQuery({
-    queryKey: projectKeys.changeRequests(projectId, status),
-    queryFn: () => listChangeRequests(projectId!, status),
-    enabled: !!projectId,
-    staleTime: 8_000,
-    refetchInterval: poll ? 8_000 : false,
-  });
-}
-
-export function useChangeRequest(projectId: string | null, crId: string | null) {
-  return useQuery({
-    queryKey: projectKeys.changeRequest(projectId, crId),
-    queryFn: () => getChangeRequest(projectId!, crId!).then((r) => r.change_request),
-    enabled: !!projectId && !!crId,
-    staleTime: 8_000,
-    refetchInterval: 8_000,
-  });
-}
-
 export function useChangeRequestDiff(projectId: string | null, crId: string | null) {
   return useQuery({
     queryKey: projectKeys.changeRequestDiff(projectId, crId),
@@ -1073,59 +864,6 @@ export function useOpenChangeRequest(projectId: string) {
   return useMutation({
     mutationFn: (input: OpenChangeRequestInput) => openChangeRequest(projectId, input),
     onSuccess: () => invalidateChangeWorld(queryClient, projectId),
-  });
-}
-
-export function useMergeChangeRequest(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ crId, message }: { crId: string; message?: string }) =>
-      mergeChangeRequest(projectId, crId, message),
-    onSuccess: (_d, { crId }) => {
-      invalidateChangeWorld(queryClient, projectId);
-      queryClient.invalidateQueries({ queryKey: projectKeys.changeRequest(projectId, crId) });
-    },
-  });
-}
-
-export function useCloseChangeRequest(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (crId: string) => closeChangeRequest(projectId, crId),
-    onSuccess: (_d, crId) => {
-      invalidateChangeWorld(queryClient, projectId);
-      queryClient.invalidateQueries({ queryKey: projectKeys.changeRequest(projectId, crId) });
-    },
-  });
-}
-
-export function useReopenChangeRequest(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (crId: string) => reopenChangeRequest(projectId, crId),
-    onSuccess: (_d, crId) => {
-      invalidateChangeWorld(queryClient, projectId);
-      queryClient.invalidateQueries({ queryKey: projectKeys.changeRequest(projectId, crId) });
-    },
-  });
-}
-
-export function usePatchChangeRequest(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      crId,
-      title,
-      description,
-    }: {
-      crId: string;
-      title?: string;
-      description?: string;
-    }) => patchChangeRequest(projectId, crId, { title, description }),
-    onSuccess: (_d, { crId }) => {
-      invalidateChangeWorld(queryClient, projectId);
-      queryClient.invalidateQueries({ queryKey: projectKeys.changeRequest(projectId, crId) });
-    },
   });
 }
 
@@ -1232,81 +970,3 @@ export function useProjectCommitDiff(projectId: string | null, sha: string | nul
   });
 }
 
-// ── Sandbox (web parity) ──────────────────────────────────────────────────────
-
-/** Sandbox templates + recent builds. Polls while anything is building. */
-export function useProjectSnapshots(projectId: string | null) {
-  return useQuery({
-    queryKey: projectKeys.snapshots(projectId),
-    queryFn: () => listProjectSnapshots(projectId!),
-    enabled: !!projectId,
-    staleTime: 10_000,
-    refetchInterval: (query) => {
-      const data = query.state.data;
-      if (!data) return false;
-      const anyBuilding =
-        (data.builds ?? []).some((b) => b.status === 'building') ||
-        (data.templates ?? []).some((t) =>
-          ['pulling', 'building'].includes((t.daytona_state || '').toLowerCase())
-        );
-      return anyBuilding ? 5_000 : false;
-    },
-  });
-}
-
-export function useCreateSandboxTemplate(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: CreateSandboxTemplateInput) => createSandboxTemplate(projectId, input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.snapshots(projectId) }),
-  });
-}
-
-export function useUpdateSandboxTemplate(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      templateId,
-      input,
-    }: {
-      templateId: string;
-      input: UpdateSandboxTemplateInput;
-    }) => updateSandboxTemplate(projectId, templateId, input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.snapshots(projectId) }),
-  });
-}
-
-export function useBuildSandboxTemplate(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (templateId: string) => buildSandboxTemplate(projectId, templateId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.snapshots(projectId) }),
-  });
-}
-
-export function useDeleteSandboxTemplate(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (templateId: string) => deleteSandboxTemplate(projectId, templateId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.snapshots(projectId) }),
-  });
-}
-
-export function useRebuildSnapshot(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (slug?: string) => rebuildProjectSnapshot(projectId, slug),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.snapshots(projectId) }),
-  });
-}
-
-export function useFixSandboxWithAgent(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () => fixSandboxWithAgent(projectId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: projectKeys.snapshots(projectId) });
-      queryClient.invalidateQueries({ queryKey: projectKeys.projectSessions(projectId) });
-    },
-  });
-}

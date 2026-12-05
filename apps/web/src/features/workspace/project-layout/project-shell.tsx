@@ -12,6 +12,7 @@ import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigat
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 
 import { TITLEBAR_CONTROL_CLASS } from '@kortix/ui/internal/desktop/titlebar-control';
+import { DesktopHistoryControls } from '@kortix/ui/internal/desktop/desktop-history-controls';
 import { PersonalOnboardingWelcome } from '@/components/projects/personal-onboarding-welcome';
 import { ProjectPendingScreen } from '@/components/projects/project-pending-screen';
 import { Button } from '@kortix/ui/button';
@@ -388,6 +389,9 @@ const ProjectSheelLayout = ({
       // The sidebar navigates and the toggle below owns the band's corner, so
       // the window's desktop Back (root layout) steps aside on every project view.
       data-kx-titlebar-owner=""
+      // The toggle below is followed by Back and Forward: a collapsed view's
+      // title-bar row clears all three (globals.css, `[data-kx-titlebar-nav]`).
+      data-kx-titlebar-nav={desktopShell && !rail ? '' : undefined}
     >
       {/* Collapsed: an invisible strip on the viewport's left edge summons
           the sidebar as a hover flyout; it self-hides while docked open. With
@@ -443,6 +447,12 @@ const ProjectSheelLayout = ({
             <PanelLeft className="cn-rtl-flip size-4" />
           </Button>
         </Hint>
+      )}
+      {/* Back and Forward follow the toggle, as in the open sidebar's
+          title-bar row. Same gate as the toggle, so every view that clears
+          the toggle clears them too. */}
+      {desktopShell && !isExpanded && !rail && (
+        <DesktopHistoryControls className="fixed top-[var(--kx-titlebar-control-top)] left-[calc(var(--kx-titlebar-control-left)+var(--kx-titlebar-control-size)+2px)] z-50" />
       )}
       {/* On the web there is deliberately no shell-level opener: each view
           draws its own, in its own layout, gated by

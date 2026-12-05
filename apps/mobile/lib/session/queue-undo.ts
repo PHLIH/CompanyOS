@@ -36,8 +36,12 @@ export function queueRowText(text: string): string {
   return typed || (pastes.length > 0 ? 'Pasted text' : '');
 }
 
-export function queueHeaderLabel(count: number): string {
-  return `Up next · ${count}`;
+/**
+ * The queue header. While collapsed, a failed row would read as waiting, so
+ * a header with `failedCount > 0` says how many were not sent instead.
+ */
+export function queueHeaderLabel(count: number, failedCount = 0): string {
+  return failedCount > 0 ? `Not sent · ${failedCount}` : `Up next · ${count}`;
 }
 
 const STEER_FALLBACK_CAPTION = {

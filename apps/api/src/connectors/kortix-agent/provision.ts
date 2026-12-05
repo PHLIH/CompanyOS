@@ -12,10 +12,12 @@
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { connectorConnections, connectors } from '@kortix/db';
 import { isMyKortixAgentName } from '@kortix/shared';
+import { isManifestSyntaxError, ManifestImportError } from '@kortix/manifest-schema';
 import { db } from '../../shared/db';
 import { logger } from '../../lib/logger';
 import { assignRole, SYSTEM_ACTOR } from '../../iam/assignments';
 import { ensureAgentServiceAccount } from '../../repositories/service-accounts';
+import { ConfigVolumeUnavailableError } from '../../projects/surface';
 import { rulesMatrixFromManifest } from '../manifest-policies';
 import { DEFAULT_SLOT_KEY } from '../connection-identity';
 import { connectConnection, revokeConnections } from '../connection-status';
@@ -255,7 +257,21 @@ export async function provisionAgentVaults(projectId: string, accountId: string)
   if (!connector) return;
   await retireSharedVault(connector.connectorId);
   // The agents kortix.yaml declares; each gets its identity now if it never ran yet.
-  const agents = ((await rulesMatrixFromManifest(projectId))?.agents ?? []).map((row) => row.agent).filter((name) => !isMyKortixAgentName(name));
+  // A config volume outage, or a kortix.yaml that does not parse (its YAML or its
+  // `imports`), provisions nothing and says so: git reads such a kortix.yaml as no
+  // agent (`readRulesManifest`), and the config volume answers the same. An
+  // agent's first call still gets its vault (`ensureCallerVault`). Every other
+  // error propagates, as before the config volume.
+  let matrix: Awaited<ReturnType<typeof rulesMatrixFromManifest>>;
+  try {
+    matrix = await rulesMatrixFromManifest(projectId);
+  } catch (error) {
+    const unreadable = error instanceof ConfigVolumeUnavailableError || isManifestSyntaxError(error) || error instanceof ManifestImportError;
+    if (!unreadable) throw error;
+    logger.warn('[kortix-vault] agent vaults not provisioned: kortix.yaml could not be read', { projectId, reason: (error as Error).name });
+    return;
+  }
+  const agents = (matrix?.agents ?? []).map((row) => row.agent).filter((name) => !isMyKortixAgentName(name));
   for (const agentName of agents) {
     try {
       const serviceAccountId = await ensureAgentServiceAccount({ accountId, projectId, agentName });

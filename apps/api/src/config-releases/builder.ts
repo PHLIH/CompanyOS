@@ -40,7 +40,7 @@ import { bumpBounded } from '../shared/ttl-memo';
 import { configArchiveKey, configArchiveProjectPrefix, getConfigArchiveStore, type ConfigArchiveStore } from './store';
 import type { AgentFileListInput, ConfigReleaseFile, ConfigReleaseVariant } from './release-tree';
 import { ConfigArchiveTooLargeError, ConfigListTimeoutError, HEX40, MAX_CONFIG_ARCHIVE_BYTES, variantAgent } from './release-tree';
-import { ConfigVersionInvalidError, isVersionNotInVolume, VOLUME_VERSION_ID } from '../projects/surface';
+import { ConfigVersionInvalidError, isVersionNotInVolume, rethrowConfigVolumeUnavailable, VOLUME_VERSION_ID } from '../projects/surface';
 import { logger } from '../lib/logger';
 import {
   buildVolumeArchive,
@@ -464,9 +464,19 @@ async function build(
     return await projectRelease(project, mirror, commit, withGovernance, store, archiveLimit);
   } catch (error) {
     // No release ID: nothing caches it, and the next convergence asks again.
-    if (treeJobDeferred(error)) return { ...withGovernance, reason: error.message, deferred: true };
+    if (treeJobDeferred(error)) return deferredRelease(withGovernance, variant, error.message);
     throw error;
   }
+}
+
+/**
+ * A release not built now (busy tree threads or build slots, a busy window):
+ * no release id, asked again later. An `agent:<name>` release is tools-only
+ * built or not, so a session without repository access reads it as its own
+ * agent's (the archive route answers it busy, never 403).
+ */
+function deferredRelease(withGovernance: ConfigRelease, variant: ConfigReleaseVariant, reason: string): ConfigRelease {
+  return { ...withGovernance, reason, deferred: true, ...(variant.startsWith('agent:') ? { tools_only: true as const } : {}) };
 }
 
 /** The release of every agent: the commit's whole tree, without the paths it leaves out (`resolveReleaseTreeSource`). */
@@ -764,9 +774,12 @@ export async function agentArchiveBuilder(
  * Plan P3.6; the ids are in `volume-release.ts`). The governance compiles at
  * the version (`compile-agent-config.ts` reads a `vc_` ref from the volume),
  * and every file is read at it. No git call. A version this workspace's
- * volume does not hold throws `ConfigVersionInvalidError`. A version whose
- * files or archive are over the cap is no release: the reason names
- * `VolumeReleaseTooLargeError`, and a log line names the size.
+ * volume does not hold throws `ConfigVersionInvalidError`. An outage of the
+ * config volume, in the compile or in the file reads, throws
+ * `ConfigVolumeUnavailableError`: no release is cached, and the caller answers
+ * it (the routes `503`). A version whose files or archive are over the cap is
+ * no release: the reason names `VolumeReleaseTooLargeError`, and a log line
+ * names the size.
  */
 async function buildFromVolume(
   project: GitBackedProject,
@@ -791,6 +804,9 @@ async function buildFromVolume(
   try {
     governance = await compileGovernance(project, version, variant);
   } catch (error) {
+    // An outage of the config volume is no compile failure: it throws, as an
+    // outage of the file reads below does, so the caller answers 503.
+    rethrowConfigVolumeUnavailable(error);
     return { ...base, reason: `${COMPILED_GOVERNANCE_FAILED}: ${(error as Error).message}` };
   }
   const etag = agentConfigEtag(governance);
@@ -803,7 +819,7 @@ async function buildFromVolume(
   // An over-cap version stays over the cap: no second read.
   const known = knownVolumeOutcome(project.projectId, version, variant)?.tooLarge;
   if (known && known.limit === limit) return tooLargeRelease(known.error);
-  if (volumeBusy(project.projectId, version, variant)) return { ...withGovernance, reason: new ConfigListTimeoutError().message, deferred: true };
+  if (volumeBusy(project.projectId, version, variant)) return deferredRelease(withGovernance, variant, new ConfigListTimeoutError().message);
   try {
     return await withVolumeBuildSlot(project.projectId, async () => {
       const items = await volumeReleaseItems(project, version, variant, governance);
@@ -832,7 +848,7 @@ async function buildFromVolume(
   } catch (error) {
     // No release id: nothing caches it, and the next convergence asks again (as a git build).
     if (error instanceof ConfigListTimeoutError) noteVolumeBusy(project.projectId, version, variant);
-    if (volumeBuildDeferred(error)) return { ...withGovernance, reason: error.message, deferred: true };
+    if (volumeBuildDeferred(error)) return deferredRelease(withGovernance, variant, error.message);
     const tooLarge = asVolumeTooLarge(version, error);
     if (tooLarge) {
       noteVolumeOutcome(project.projectId, version, variant, { tooLarge: { limit, error: tooLarge } });

@@ -56,6 +56,7 @@ mock.module('@/components/kortix/pressable-surface', () => ({
 }));
 mock.module('@/components/kortix/pill-input', () => ({ INPUT_FONT_FAMILY: 'x', INPUT_FONT_SIZE: 16 }));
 mock.module('@/lib/ui/font-scale', () => ({ BUTTON_LABEL_MAX_FONT_SCALE: 1.4 }));
+mock.module('@/lib/haptics', () => ({ haptics: { selection: () => {} } }));
 
 /** Loaded after the mocks (a static import would hoist past them). */
 type QuestionPromptModule = typeof import('./QuestionPrompt');

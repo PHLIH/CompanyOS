@@ -37,7 +37,7 @@ mock.module('expo-router/react-navigation', () => ({
   DefaultTheme: { colors: {} },
 }));
 mock.module('expo-blur', () => ({ BlurView: host('blur') }));
-mock.module('expo-haptics', () => ({ impactAsync: () => {}, ImpactFeedbackStyle: { Light: 0, Medium: 1 } }));
+mock.module('expo-haptics', () => ({ impactAsync: async () => {}, ImpactFeedbackStyle: { Light: 0, Medium: 1 } }));
 mock.module('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }) }));
 const entering = { duration: () => entering, easing: () => entering, build: () => ({}) } as never;
 mock.module('react-native-reanimated', () => ({

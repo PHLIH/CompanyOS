@@ -5570,12 +5570,14 @@ export const gatewayRequestLogs = kortixSchema.table(
     // jsonb heap rows. Built CONCURRENTLY with INCLUDE (session_id,
     // project_id, provider, resolved_model, billing_mode, ok,
     // final_cost_precise, upstream_cost_precise, input_tokens,
-    // output_tokens, cached_tokens, cache_write_tokens) — not expressible in
-    // drizzle-orm 0.45's index builder; the schema contract checks relation
-    // + uniqueness only, so the declaration here (without INCLUDE) is enough
-    // to keep it in sync, the same pattern as
+    // output_tokens, cached_tokens, cache_write_tokens, actor_user_id) — not
+    // expressible in drizzle-orm 0.45's index builder; the schema contract
+    // checks relation + uniqueness only, so the declaration here (without
+    // INCLUDE) is enough to keep it in sync, the same pattern as
     // idx_gateway_logs_project_failed_time — by
-    // 20261008012757000_gateway_logs_account_time_covering.concurrent.ts.
+    // 20261008012757000_gateway_logs_account_time_covering.concurrent.ts,
+    // rebuilt with actor_user_id (the per-member cost series) by
+    // 20261204190000000..200 under the same name.
     index('idx_gateway_logs_account_time_covering').on(table.accountId, table.createdAt),
     // Covering index for the project-led gateway aggregates (gateway budgets
     // memberRows/projectAgg + budgetSpends, gateway overview, gateway series,
@@ -7454,6 +7456,16 @@ export const changeRequests = kortixSchema.table(
     mergedAt: timestamp('merged_at', { withTimezone: true }),
     mergedBy: uuid('merged_by'),
     mergeCommitSha: text('merge_commit_sha'),
+    /** The commit on `base_ref` that undid this request's merge
+     *  (POST .../change-requests/:crId/revert). The status stays `merged`. */
+    revertedAt: timestamp('reverted_at', { withTimezone: true }),
+    revertedBy: uuid('reverted_by'),
+    revertCommitSha: text('revert_commit_sha'),
+    /** The revert commit the service built, stored before it pushes. When a
+     *  later revert finds this commit on `base_ref`, the push landed and the
+     *  record write after it failed: that revert records it. Cleared when the
+     *  record is written. */
+    revertPendingCommitSha: text('revert_pending_commit_sha'),
     closedAt: timestamp('closed_at', { withTimezone: true }),
     closedBy: uuid('closed_by'),
     metadata: jsonb('metadata').default({}).$type<Record<string, unknown>>(),

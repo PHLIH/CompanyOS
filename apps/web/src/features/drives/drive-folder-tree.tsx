@@ -87,7 +87,11 @@ export function DriveFolderTree({
   const tree = { drive, isDrive, current: path, expanded, leaves, onToggle: toggle, onLeaf: markLeaf, onOpen };
 
   return (
-    <nav aria-label={t('folderTree')} className="border-border hidden w-64 shrink-0 space-y-4 overflow-y-auto border-r p-2 md:block">
+    // Absolute, so the tree scrolls by itself and never sets the page's height:
+    // in flow, a long tree grew the whole page past the window, and the window
+    // clips it, so neither the tree nor the grid could scroll. The host draws
+    // the column (`DriveTreeColumn` in files-view.tsx).
+    <nav aria-label={t('folderTree')} className="absolute inset-0 space-y-4 overflow-y-auto p-2">
       <ul className="space-y-0.5">
         {personal ? (
           <PlaceRow icon={Home} label={t('myDrive')} active={within(path, personal)} onClick={() => onOpen(personal)} />
@@ -127,7 +131,7 @@ function PlaceRow({ icon: Icon, label, active, onClick }: { icon: Glyph; label: 
         aria-current={active ? 'page' : undefined}
         className={cn(
           'duration-fast flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm transition-colors',
-          active ? 'bg-accent text-foreground font-medium' : 'text-foreground hover:bg-accent/60',
+          active ? 'bg-active text-foreground font-medium' : 'text-foreground hover:bg-hover',
         )}
       >
         <Icon className="text-muted-foreground size-4 shrink-0" />
@@ -197,7 +201,7 @@ function TreeChildren({ parent, ...tree }: TreeProps & { parent: string }) {
                 type="button"
                 title={e.name}
                 onClick={() => openFileWithList(e.path, files, files.indexOf(e.path))}
-                className="text-foreground hover:bg-accent/60 flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 pl-6 text-left text-sm"
+                className="text-foreground hover:bg-hover flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 pl-6 text-left text-sm"
               >
                 {getFileIcon(e.name, { className: 'text-muted-foreground size-4 shrink-0' })}
                 <span className="truncate">{e.name}</span>
@@ -246,7 +250,7 @@ function TreeRow({
       <div
         className={cn(
           'duration-fast flex h-7 min-w-0 items-center rounded-md transition-colors',
-          active ? 'bg-accent text-foreground font-medium' : 'text-foreground hover:bg-accent/60',
+          active ? 'bg-active text-foreground font-medium' : 'text-foreground hover:bg-hover',
         )}
       >
         {leaf ? (

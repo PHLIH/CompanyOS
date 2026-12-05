@@ -3,8 +3,9 @@
  * `/apps`: the docs, decks, sheets and pages agents and people shared, and the
  * project's Apps, in one list.
  *
- * Layout (the Files page's): `PageHeader` with the hamburger, one plain row per
- * item (kind glyph · title · how long ago it changed), and at the bottom a
+ * Layout (the Files page's): `PageHeader` with the hamburger, one row per item
+ * (a small preview of its page · title · how long ago it changed; the preview
+ * rules are in `library-thumbnail.tsx`), and at the bottom a
  * pill that names the kind shown (All · Docs · Slides · Sheets · Pages · Apps)
  * and opens the platform's own dropdown (`NativeSelect`: a SwiftUI menu on
  * iOS, a Material menu on Android). Show (All · Yours · Shared with you ·
@@ -30,14 +31,16 @@
  */
 
 import * as React from 'react';
-import { BackHandler, Platform, View } from 'react-native';
+import { BackHandler, Platform, View, type ListViewToken } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
+import { useIsFocused } from 'expo-router';
 import { type App, type Artifact, type ArtifactListScope, createAppAccessSession, listApps } from '@kortix/sdk';
 import { useArtifactFolders, useArtifacts, useFeatureFlag } from '@kortix/sdk/react';
 
 import { ArtifactActionsSheet, type ArtifactActionsSheetRef } from '@/components/artifacts/ArtifactActionsSheet';
 import { ArtifactFolderGlyph, folderChildren } from '@/components/artifacts/artifact-folders';
+import { AppThumbnail, ArtifactThumbnail } from '@/components/artifacts/library-thumbnail';
 import { PageContent } from '@/components/kortix/page-content';
 import { PageHeader } from '@/components/kortix/page-header';
 import { PageList } from '@/components/kortix/page-list';
@@ -46,6 +49,7 @@ import { BottomSearchBar, useBottomSearchInset, usesBottomSearch } from '@/compo
 import { GlassButtons, LIQUID_GLASS_AVAILABLE } from '@/components/kortix/liquid-glass';
 import { PinnedBar, usePinnedBarInset } from '@/components/kortix/pinned-bar';
 import { HEADER_BUTTON_SIZE, HEADER_ICON_SIZE } from '@/components/kortix/header-button';
+import { KortixLoader } from '@/components/kortix/kortix-loader';
 import { NativeSelect, type NativeSelectOption } from '@/components/kortix/native-select';
 import { SettingsGroup, SettingsGroupItem, SettingsRow } from '@/components/kortix/settings-list';
 import { useToast } from '@/components/kortix/toast-provider';
@@ -71,10 +75,13 @@ import {
   FileTextIcon,
   PresentationChartIcon,
   TableIcon,
+  XIcon,
 } from '@/lib/icons';
-import { AppAccessDeniedError, openApp } from '@/lib/projects/apps';
+import { createPreviewSlots } from '@/lib/projects/app-preview';
+import { AppAccessDeniedError, appStatus, openApp } from '@/lib/projects/apps';
 import { projectKeys } from '@/lib/projects/hooks';
 import { formatRelativeTime } from '@/lib/ui/format';
+import { BUTTON_LABEL_MAX_FONT_SCALE } from '@/lib/ui/font-scale';
 import { filterByQuery } from '@/lib/ui/search-filter';
 import { openLink } from '@/lib/utils/open-link';
 import { useDebouncedValue } from '@/lib/ui/use-debounced-value';
@@ -85,6 +92,8 @@ import { useArtifactViewerStore } from '@/stores/artifact-viewer-store';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const BAR_CONTROL_HEIGHT = 40;
+/** A row is on screen once a tenth of it shows for 250 ms: a fling loads no preview. */
+const VIEWABILITY = { itemVisiblePercentThreshold: 10, minimumViewTime: 250 };
 
 type IconType = typeof FileTextIcon;
 
@@ -214,18 +223,28 @@ export function ArtifactsPage({ projectId, onOpenDrawer, onNewChat }: ArtifactsP
     },
     [projectId],
   );
+  // Two hops (access session, then the browser): the row shows a spinner
+  // meanwhile, and a second tap on it opens nothing.
+  const [openingApps, setOpeningApps] = React.useState<ReadonlySet<string>>(() => new Set());
+  const openingRef = React.useRef(new Set<string>());
   const openOneApp = React.useCallback(
     (app: App) => {
+      if (openingRef.current.has(app.app_id)) return;
       haptics.tap();
-      void openApp(app, { createSession: () => createAppAccessSession(projectId, app.app_id), openLink }).catch(
-        (openError: unknown) => {
+      openingRef.current.add(app.app_id);
+      setOpeningApps(new Set(openingRef.current));
+      void openApp(app, { createSession: () => createAppAccessSession(projectId, app.app_id), openLink })
+        .catch((openError: unknown) => {
           toast.error(
             openError instanceof AppAccessDeniedError || openError instanceof Error
               ? openError.message
               : t('library.openAppError'),
           );
-        },
-      );
+        })
+        .finally(() => {
+          openingRef.current.delete(app.app_id);
+          setOpeningApps(new Set(openingRef.current));
+        });
     },
     [projectId, t, toast],
   );
@@ -246,9 +265,47 @@ export function ArtifactsPage({ projectId, onOpenDrawer, onNewChat }: ArtifactsP
     await Promise.all([wantsArtifacts ? artifacts.refetch() : null, wantsApps ? apps.refetch() : null]);
   }, [apps, artifacts, wantsApps, wantsArtifacts]);
 
+  // Previews run only for rows on screen, while this page is in front.
+  const focused = useIsFocused();
+  const [slots] = React.useState(createPreviewSlots);
+  const [visible, setVisible] = React.useState<ReadonlySet<string>>(() => new Set());
+  // FlatList refuses a changed `onViewableItemsChanged`: keep one function.
+  const onViewableItemsChanged = React.useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+    setVisible(new Set(viewableItems.map((item) => item.key)));
+  }).current;
+  // A preview that drew nothing keeps its glyph until a pull to refresh.
+  const [failedPreviews, setFailedPreviews] = React.useState<ReadonlySet<string>>(() => new Set());
+  const failPreview = React.useCallback((key: string) => {
+    setFailedPreviews((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
+  }, []);
+  const refresh = React.useCallback(() => {
+    setFailedPreviews(new Set());
+    return refetch();
+  }, [refetch]);
+
+  // One source failed while the list still shows rows (the other source, or
+  // the last good read): one toast per failure streak, not one per 10 s poll.
+  const artifactsFailed = wantsArtifacts && artifacts.isError;
+  const appsFailed = wantsApps && apps.isError;
+  // Child folders are content too: they stay on screen while a source loads or fails.
+  const hasRows = items.length > 0 || childFolders.length > 0;
+  // One latch for both sources: the toast says the same for either.
+  const anySourceFailed = artifactsFailed || appsFailed;
+  const toastedFailure = React.useRef(false);
+  React.useEffect(() => {
+    if (!anySourceFailed) {
+      toastedFailure.current = false;
+    } else if (focused && hasRows && !toastedFailure.current) {
+      toastedFailure.current = true;
+      toast.error(t('library.loadError'));
+    }
+  }, [anySourceFailed, focused, hasRows, t, toast]);
+
   const empty = artifactsEmptyState({ query: debouncedQuery, scope });
+  // Child folders are content: an empty level still lists them (PageList
+  // swaps its header for the empty line).
   const emptyLabel =
-    items.length > 0 || isPending || isFetching
+    items.length > 0 || childFolders.length > 0 || isPending || isFetching
       ? null
       : empty === 'no-match'
         ? t('library.emptyFiltered')
@@ -256,9 +313,7 @@ export function ArtifactsPage({ projectId, onOpenDrawer, onNewChat }: ArtifactsP
           ? t('artifacts.scopeEmpty')
           : folderId
             ? t('artifacts.emptyFolder')
-            : childFolders.length
-              ? t('artifacts.emptyUnfiled')
-              : t('library.empty');
+            : t('library.empty');
 
   // A project with no Drive has Apps only: All and Apps.
   const kindOptions: NativeSelectOption<LibraryKind>[] = LIBRARY_KINDS.filter(
@@ -328,6 +383,22 @@ export function ArtifactsPage({ projectId, onOpenDrawer, onNewChat }: ArtifactsP
       />
     ) : null;
 
+  // Show and Kind narrow the list: say so on screen (the Kind pill hides
+  // while the iOS search field holds text). Tap = back to everything, the
+  // Sessions page's filter chip.
+  const filterSummary = [
+    scope !== 'all' ? t(`artifacts.scope.${scope}`) : null,
+    // The Kind pill says its own value while it shows.
+    kind !== 'all' && bottomSearch && query.length > 0 ? kindLabel : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const resetFilters = () => {
+    haptics.selection();
+    setScope('all');
+    setKind('all');
+  };
+
   return (
     <View style={{ flex: 1, backgroundColor: background }}>
       <PageHeader
@@ -346,13 +417,27 @@ export function ArtifactsPage({ projectId, onOpenDrawer, onNewChat }: ArtifactsP
             inputProps={{ accessibilityLabel: t('library.search'), returnKeyType: 'search' }}
           />
         )}
+        {filterSummary ? (
+          <View className="flex-row px-4 pb-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="rounded-full"
+              onPress={resetFilters}
+              accessibilityLabel={filterSummary}
+              accessibilityHint={t('library.clearFilter', { defaultValue: 'Shows everything again' })}>
+              <Text maxFontSizeMultiplier={BUTTON_LABEL_MAX_FONT_SCALE.sm}>{filterSummary}</Text>
+              <Icon as={XIcon} size={14} className="text-muted-foreground" />
+            </Button>
+          </View>
+        ) : null}
 
         <PageList<LibraryItem>
           // `isPending`, not `isLoading`: offline, a paused first read is not an empty list.
-          isLoading={isPending}
-          errorMessage={failed && items.length === 0 ? t('library.loadError') : null}
+          isLoading={isPending && !hasRows}
+          errorMessage={failed && !hasRows ? t('library.loadError') : null}
           onRetry={() => void refetch()}
-          onRefresh={refetch}
+          onRefresh={refresh}
           emptyLabel={emptyLabel}
           header={
             childFolders.length ? (
@@ -375,20 +460,41 @@ export function ArtifactsPage({ projectId, onOpenDrawer, onNewChat }: ArtifactsP
           bottomInset={bottomSearch ? bottomSearchInset : pinnedBarInset}
           data={items}
           keyExtractor={itemKey}
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={VIEWABILITY}
           renderItem={(item, index) => (
             <View className="px-4">
               <SettingsGroupItem index={index} count={items.length}>
                 {item.type === 'app' ? (
-                  <SettingsRow
-                    icon={AppWindowIcon}
-                    label={item.app.name}
-                    value={formatRelativeTime(item.app.updated_at)}
-                    onPress={() => openOneApp(item.app)}
+                  <LibraryAppRow
+                    app={item.app}
+                    opening={openingApps.has(item.app.app_id)}
+                    onOpen={openOneApp}
                     accessibilityLabel={`${item.app.name}, ${t('library.kind.app')}`}
+                    leading={
+                      <AppThumbnail
+                        app={item.app}
+                        projectId={projectId}
+                        icon={AppWindowIcon}
+                        live={focused && visible.has(itemKey(item))}
+                        failed={failedPreviews}
+                        slots={slots}
+                        onFail={failPreview}
+                      />
+                    }
                   />
                 ) : (
                   <SettingsRow
-                    icon={artifactIcon(item.artifact)}
+                    leading={
+                      <ArtifactThumbnail
+                        artifact={item.artifact}
+                        icon={artifactIcon(item.artifact)}
+                        live={focused && visible.has(itemKey(item))}
+                        failed={failedPreviews}
+                        slots={slots}
+                        onFail={failPreview}
+                      />
+                    }
                     label={item.artifact.title}
                     value={formatRelativeTime(item.artifact.updated_at)}
                     onPress={() => openArtifact(item.artifact)}
@@ -422,5 +528,45 @@ export function ArtifactsPage({ projectId, onOpenDrawer, onNewChat }: ArtifactsP
 
       <ArtifactActionsSheet ref={actionsRef} projectId={projectId} onAskAi={askAi} />
     </View>
+  );
+}
+
+/**
+ * One App row of the Library, the Apps page's row rules: an App the viewer may
+ * not open reads "No access" and ignores taps; one that is not running says
+ * so (Not deployed, Suspended) instead of its age. It opens in a browser
+ * (arrow, not chevron); while it opens, the spinner replaces the arrow.
+ */
+function LibraryAppRow({
+  app,
+  leading,
+  opening,
+  onOpen,
+  accessibilityLabel,
+}: {
+  app: App;
+  leading: React.ReactNode;
+  opening: boolean;
+  onOpen: (app: App) => void;
+  accessibilityLabel: string;
+}) {
+  const denied = app.viewer_can_access === false;
+  const status = appStatus(app);
+  const value = denied
+    ? 'No access'
+    : status === 'Running' || app.external_url
+      ? formatRelativeTime(app.updated_at)
+      : status;
+  return (
+    <SettingsRow
+      leading={leading}
+      label={app.name}
+      value={value}
+      disabled={denied}
+      external={!denied}
+      right={opening ? <KortixLoader size="small" /> : undefined}
+      onPress={() => onOpen(app)}
+      accessibilityLabel={`${accessibilityLabel}, ${value}`}
+    />
   );
 }

@@ -5,6 +5,7 @@ import {
   getProvider,
   type ProvisionResult,
   type ResolvedSandboxIngress,
+  type SandboxIngressRequest,
   type SandboxProvider,
   type SandboxStatus,
 } from '../platform/providers';
@@ -115,7 +116,18 @@ interface HostingDependencies {
   controlSecret: string;
   sleep: (ms: number) => Promise<void>;
   stopSettleTimeoutMs: number;
+  /** HTTP ingress through the shared preview-link cache (sandbox-proxy/backend.ts). */
+  cachedIngress: (
+    sandbox: { externalId: string; provider: string },
+    request: SandboxIngressRequest,
+  ) => Promise<ResolvedSandboxIngress>;
+  forgetIngress: (externalId: string, port: number) => Promise<void>;
 }
+
+// Loaded on first use: sandbox-proxy/backend brings the session proxy's whole
+// import graph, and every module that imports hosting.ts would load it, test
+// files with narrow module stubs included.
+const previewLinks = () => import('../sandbox-proxy/backend');
 
 function defaultDependencies(): HostingDependencies {
   return {
@@ -125,6 +137,8 @@ function defaultDependencies(): HostingDependencies {
     controlSecret: config.API_KEY_SECRET,
     sleep: (ms) => Bun.sleep(ms),
     stopSettleTimeoutMs: APP_PROVIDER_STOP_SETTLE_TIMEOUT_MS,
+    cachedIngress: async (sandbox, request) => (await previewLinks()).resolveSandboxIngress(sandbox, request),
+    forgetIngress: async (externalId, port) => (await previewLinks()).invalidatePreviewLink(externalId, port),
   };
 }
 
@@ -337,6 +351,15 @@ export class AppHostingProvider {
     return runtimeProvider.exec(externalId, command, { timeoutMs });
   }
 
+  /**
+   * Where to send a request for this machine's port, and the provider token it
+   * carries. HTTP reads the shared preview-link cache: one provider call per
+   * sandbox port per 5 minutes, shared by concurrent requests. Each request
+   * used to mint its own token (Platinum `POST /expose`), so a page with 212
+   * files made 212 provider calls and 212 revocation lookups at once, and the
+   * provider refused up to half of them. A WebSocket upgrade, one per
+   * connection, still resolves fresh.
+   */
   async ingress(
     provider: SandboxProviderName,
     externalId: string,
@@ -344,7 +367,15 @@ export class AppHostingProvider {
     /** A named service's own port; default the supervisor's ingress (the `http` service). */
     port: number = APP_INGRESS_PORT,
   ): Promise<ResolvedSandboxIngress> {
-    return this.dependencies.runtimeProvider(provider).resolveIngress(externalId, { port, transport });
+    if (transport === 'websocket') {
+      return this.dependencies.runtimeProvider(provider).resolveIngress(externalId, { port, transport });
+    }
+    return this.dependencies.cachedIngress({ externalId, provider }, { port, transport: 'http' });
+  }
+
+  /** Drop the cached HTTP ingress of a port: the provider edge refused its token. */
+  async forgetIngress(externalId: string, port: number = APP_INGRESS_PORT): Promise<void> {
+    await this.dependencies.forgetIngress(externalId, port);
   }
 
   async status(

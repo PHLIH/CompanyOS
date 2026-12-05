@@ -22,6 +22,7 @@
  *   is answered on sign-in. A failed answer opens the thread to answer there.
  * - A push that arrives while the app is open refetches the inbox: the
  *   drawer's count, and ProjectScreen reads the row of the session on screen.
+ * - A session that comes on screen clears its pushes from Notification Center.
  */
 
 import { useEffect, useRef } from 'react';
@@ -39,6 +40,7 @@ import {
   ANDROID_CHANNELS,
   notificationOpenMove,
   parsePushData,
+  presentedForSession,
   PREFERENCE_SYNC_DEBOUNCE_MS,
   pushAnswerFor,
   pushFromOtherBackend,
@@ -183,6 +185,7 @@ export function PushNotificationsBridge() {
   const segments = useSegments() as string[];
   const { id: routeProjectId } = useGlobalSearchParams<{ id?: string }>();
   const pendingOpen = usePushStore((s) => s.pendingOpen);
+  const viewingSessionId = usePushStore((s) => s.viewingSessionId);
   const queryClient = useQueryClient();
 
   const signedInRef = useRef(signedIn);
@@ -230,6 +233,36 @@ export function PushNotificationsBridge() {
       for (const subscription of subscriptions) subscription.remove();
     };
   }, [queryClient]);
+
+  // The session on screen: its pushes leave Notification Center (Android's
+  // shade). A build without the calls (web, Expo Go) logs and moves on.
+  // Also on each return to the foreground: a push that arrived while the app
+  // was in the background is for the thread still on screen.
+  useEffect(() => {
+    if (!viewingSessionId || !signedIn) return;
+    const Notifications = getNotifications();
+    if (!Notifications) return;
+    let cancelled = false;
+    const dismiss = () => {
+      Promise.resolve()
+        .then(() => Notifications.getPresentedNotificationsAsync())
+        .then((presented) => {
+          if (cancelled) return;
+          for (const id of presentedForSession(presented, viewingSessionId)) {
+            Promise.resolve()
+              .then(() => Notifications.dismissNotificationAsync(id))
+              .catch((error: unknown) => log.warn('[PUSH] Could not clear a notification:', error));
+          }
+        })
+        .catch((error: unknown) => log.warn('[PUSH] Presented notifications not read:', error));
+    };
+    dismiss();
+    const removeResume = addResumeListener(dismiss, 0);
+    return () => {
+      cancelled = true;
+      removeResume();
+    };
+  }, [viewingSessionId, signedIn]);
 
   // A token row a failed sign-out left: release it now and on each resume
   // until the backend confirms. Needs no push support: the record exists

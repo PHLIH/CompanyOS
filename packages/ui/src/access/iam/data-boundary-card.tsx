@@ -31,7 +31,9 @@ import { CheckCircleIcon, GlobeHemisphereWestIcon, ProhibitIcon, SlidersHorizont
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { getAccountDataBoundary, setAccountDataBoundary, deleteDataBoundarySessions, type DataBoundaryPart } from '@kortix/sdk';
+import { getProjectDetail, getAccountDataBoundary, setAccountDataBoundary, deleteDataBoundarySessions, type DataBoundaryPart } from '@kortix/sdk';
+
+import { contract, qk } from '@kortix/sdk/react';
 
 import { Button } from '../../primitives/button';
 import { ConfirmDialog } from '../../primitives/confirm-dialog';
@@ -44,6 +46,10 @@ import { Switch } from '../../primitives/switch';
 import { infoToast, successToast } from '../../primitives/toast';
 import { useTranslations } from '../../i18n';
 import { cn } from '../../lib/utils';
+import { PROJECT_ACTIONS } from '../../internal/lib/project-actions';
+import { useProjectCan } from '../../internal/lib/use-project-can';
+import { MigrateGitDialog } from '../../workspace/git/migrate-git-dialog';
+import { useViewerIsAccountAdmin } from '../../internal/account-hub/use-account-members';
 import { WORKSPACE_DATA_BOUNDARY_QUERY } from './data-boundary-query';
 
 export const dataBoundaryQueryKey = (accountId: string) => ['account-data-boundary', accountId] as const;
@@ -63,8 +69,10 @@ const SKELETON_ROWS = 9;
 // One box for the whole boundary: the switch row, then each list as a
 // section under its own header. The box's hairlines separate the sections and
 // the rows; a header is ink, never a fill or a second outline.
-const BOX = 'bg-popover divide-border border-border divide-y overflow-hidden rounded-md border';
-const LIST = 'divide-border divide-y';
+// The settings card (`SettingsRowGroup`): soft 60% edge and separators, hung
+// `sm:-mx-4` so each row's `px-4` text sits on the headings' keyline.
+const BOX = 'bg-popover divide-border/40 border-border/60 divide-y overflow-hidden rounded-lg border sm:-mx-4';
+const LIST = 'divide-border/40 divide-y';
 const ROW = 'flex min-h-14 items-center gap-3 px-4 py-2';
 const HEADER = 'flex items-center gap-3 px-4 pt-3 pb-1.5';
 const LEADING = 'flex w-5 shrink-0 justify-center';
@@ -77,7 +85,7 @@ const STATE_ICON = {
   depends: SlidersHorizontalIcon,
 } as const;
 
-export function DataBoundaryCard({ accountId }: { accountId: string }) {
+export function DataBoundaryCard({ accountId, workspaceId }: { accountId: string; workspaceId?: string }) {
   const t = useTranslations('dataBoundary');
   const queryClient = useQueryClient();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -259,6 +267,7 @@ export function DataBoundaryCard({ accountId }: { accountId: string }) {
                         <p className="text-foreground text-sm">{partName(part)}</p>
                         <p className="text-muted-foreground mt-0.5 text-xs">{partDetail(part)}</p>
                       </div>
+                      {part.id === 'workspace_config' && part.state === 'open' && workspaceId ? <MigrateWorkspaceAction workspaceId={workspaceId} /> : null}
                       <span className="text-muted-foreground shrink-0 text-xs">{stateLabel(part)}</span>
                     </li>
                   );
@@ -323,5 +332,28 @@ export function DataBoundaryCard({ accountId }: { accountId: string }) {
         onConfirm={() => deleteMutation.mutate()}
       />
     </section>
+  );
+}
+
+/** "Migrate repository" on the Workspace config row, for a workspace on Kortix-managed Git. */
+function MigrateWorkspaceAction({ workspaceId }: { workspaceId: string }) {
+  const t = useTranslations('gitHosting');
+  const [open, setOpen] = useState(false);
+  const canWrite = useProjectCan(workspaceId, PROJECT_ACTIONS.PROJECT_WRITE).allowed === true;
+  const detail = useQuery({
+    queryKey: qk.project.detail(workspaceId),
+    queryFn: () => getProjectDetail(workspaceId),
+    ...contract('config'),
+  });
+  const project = detail.data?.project;
+  const accountAdmin = useViewerIsAccountAdmin(project?.account_id);
+  if (!project || !canWrite || !accountAdmin || detail.data?.git_connection?.managed !== true) return null;
+  return (
+    <>
+      <Button variant="outline" size="sm" className="shrink-0" onClick={() => setOpen(true)} data-testid="data-boundary-migrate-git">
+        {t('migrateAction')}
+      </Button>
+      <MigrateGitDialog project={project} open={open} onOpenChange={setOpen} />
+    </>
   );
 }

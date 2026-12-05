@@ -1162,6 +1162,7 @@
   "account": {
     "title": "Account",
     "preferences": "Preferenze",
+    "personalPreferences": "Preferenze personali",
     "sounds": "Suoni",
     "richAnswers": "Risposte arricchite",
     "workspace": "Workspace",
@@ -1354,6 +1355,8 @@
     "name": "Nome del workspace",
     "billing": "Fatturazione",
     "billingAndMembers": "Fatturazione e membri",
+    "access": "Accesso al workspace",
+    "management": "Gestione",
     "onWeb": "Su kortix.com",
     "members": "Membri",
     "git": "Git",
@@ -1373,7 +1376,9 @@
       "serverTitle": "Impossibile aprire il tuo workspace",
       "serverBody": "Riprova, oppure apri un altro workspace.",
       "signInAgain": "Accedi di nuovo"
-    }
+    },
+    "restoreFailed": "Impossibile ripristinare questo spazio di lavoro",
+    "setUpFailed": "Impossibile configurare questo spazio di lavoro"
   },
   "artifacts": {
     "title": "Artefatti",
@@ -1443,6 +1448,7 @@
     "empty": "La tua libreria è ancora vuota",
     "emptyFiltered": "Nessun risultato",
     "loadError": "Impossibile caricare la libreria.",
-    "openAppError": "Impossibile aprire questa app"
+    "openAppError": "Impossibile aprire questa app",
+    "clearFilter": "Mostra di nuovo tutto"
   }
 }

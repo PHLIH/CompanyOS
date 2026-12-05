@@ -1162,6 +1162,7 @@
   "account": {
     "title": "账户",
     "preferences": "偏好设置",
+    "personalPreferences": "个人偏好设置",
     "sounds": "声音",
     "richAnswers": "丰富回答",
     "workspace": "工作区",
@@ -1349,6 +1350,8 @@
     "name": "工作区名称",
     "billing": "账单",
     "billingAndMembers": "账单和成员",
+    "access": "工作区访问",
+    "management": "管理",
     "onWeb": "在 kortix.com 上",
     "members": "成员",
     "git": "Git",
@@ -1368,7 +1371,9 @@
       "serverTitle": "无法打开你的工作区",
       "serverBody": "请重试，或打开其他工作区。",
       "signInAgain": "重新登录"
-    }
+    },
+    "restoreFailed": "无法恢复此工作区",
+    "setUpFailed": "无法设置此工作区"
   },
   "artifacts": {
     "title": "工件",
@@ -1438,6 +1443,7 @@
     "empty": "资料库中还没有内容",
     "emptyFiltered": "没有匹配项",
     "loadError": "无法加载资料库。",
-    "openAppError": "无法打开此应用"
+    "openAppError": "无法打开此应用",
+    "clearFilter": "重新显示全部"
   }
 }

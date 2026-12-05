@@ -1,6 +1,6 @@
 ---
 name: compliance
-description: "Customer-facing compliance duties that code runs: the subprocessor list and its automatic 30-day DPA notice, Terms of Service changes, customer logo use (publicity), and the audit evidence it leaves. Load WHENEVER you add, remove or change a subprocessor (a new model provider, host, email or analytics vendor), route customer data to a new third party, touch apps/web/.../legal/subprocessors, packages/shared/src/subprocessors.ts or apps/api/src/billing/services/subprocessor-notices.ts, the Terms of Service text or packages/shared/src/terms.ts, or need proof for an auditor that customers were notified. Load too for staff access to a customer account: act-as impersonation, 'Open as admin', and its audit trail; and for a penetration test report: the status of each finding and the risks Kortix accepts. Load too for the 90-day deletion of a terminated account's data (the retention backstop, kortix.retention_erasures, RETENTION_ERASURE_MODE) and its monthly evidence. Load too for the Google OAuth verification of the Kortix Google connectors: a Google scope change, the privacy policy's Google user data section, the demo video, the yearly CASA security assessment. Load too for DPA signing: the Documenso link in Workspace settings › Security, the DPA template and its direct link, a new DPA version."
+description: "Customer-facing compliance duties that code runs: EU data residency for every new service and the EU data boundary it must tell, the subprocessor list and its automatic 30-day DPA notice, Terms of Service changes, customer logo use (publicity), and the audit evidence it leaves. Load WHENEVER you add an external service, vendor, API host or cloud region that receives customer data, or change apps/api/src/accounts/data-boundary.ts. Load WHENEVER you add, remove or change a subprocessor (a new model provider, host, email or analytics vendor), route customer data to a new third party, touch apps/web/.../legal/subprocessors, packages/shared/src/subprocessors.ts or apps/api/src/billing/services/subprocessor-notices.ts, the Terms of Service text or packages/shared/src/terms.ts, or need proof for an auditor that customers were notified. Load too for staff access to a customer account: act-as impersonation, 'Open as admin', and its audit trail; and for a penetration test report: the status of each finding and the risks Kortix accepts. Load too for the 90-day deletion of a terminated account's data (the retention backstop, kortix.retention_erasures, RETENTION_ERASURE_MODE) and its monthly evidence. Load too for the Google OAuth verification of the Kortix Google connectors: a Google scope change, the privacy policy's Google user data section, the demo video, the yearly CASA security assessment. Load too for DPA signing: the Documenso link in Workspace settings › Security, the DPA template and its direct link, a new DPA version."
 ---
 
 # Compliance
@@ -14,6 +14,52 @@ The Data Processing Addendum (DPA) promises three things that code keeps:
 - The DPA and the Data Retention Policy: a terminated account's personal data
   is deleted within 90 days of the termination (section "Delete a terminated
   account within 90 days").
+
+## EU data residency for a new service
+
+`AGENTS.md` ("EU data residency") states the rule: a new service that
+receives customer data starts in the EU, and the EU data boundary learns about
+it in the same PR. Nothing else catches a miss. These are the steps.
+
+### 1. Choose the location
+
+1. EU first: an AWS resource in `eu-central-1`, a vendor's EU region or EU
+   data plane, or an EU vendor. Check where the vendor stores and processes
+   the data, not where the company is registered.
+2. No EU option: write the reason in the plan (no EU region, the EU region
+   lacks the feature, the cost), ask the user, and repeat the reason in the
+   PR body.
+
+### 2. Tell the EU data boundary
+
+A service outside the EU needs one of these rows in the same PR. The rule is
+in `apps/api/src/accounts/data-boundary-core.ts`, the status and the switch in
+`apps/api/src/accounts/data-boundary.ts`.
+
+| The service | The boundary while the switch is on | Code |
+| --- | --- | --- |
+| Holds the customer's data or accounts, and the customer cannot choose where | Refuses it with 403 `data_boundary` | A new `DataBoundaryFeature` id and its name. Call `assertNoAccountDataBoundary` or `assertNoProjectDataBoundary` before the first call to the service. The status part gets state `blocked`. |
+| The customer chooses to use it, and its data passes outside the EU | Keeps it working and names it | A part in `dataBoundaryStatus` with state `depends` and a `detail` that names the country. |
+| Keeps workspace data that a refusal at use time does not stop (a connection, a volume, inbound events) | Refuses the switch while it exists, and refuses the write while the switch is on | A blocker in `dataBoundaryBlockers`, and a database write guard on its table like `20261202205151102_data_boundary_write_guard.sql` (SQLSTATE `KB001`). |
+
+Then:
+
+- Update the header comment of `data-boundary.ts`. It lists every service
+  by what the boundary does with it.
+- A new part or feature id is also a public type in
+  `packages/sdk/src/core/rest/projects-client/data-boundary.ts`. Add it there
+  (the **sdk** skill).
+- A new part needs its texts in every `apps/web/translations/*.json` under
+  `dataBoundary.parts.<id>` (`name` and one key per state), then
+  `node packages/ui/scripts/gen-i18n-catalog.mjs`. Without them the card in
+  workspace settings (Security) shows the API's English text.
+- Verify on your stack with a test account that has the switch on: the
+  service's route answers 403 `data_boundary`, or
+  `GET /v1/accounts/{workspaceId}/data-boundary` lists the new part with its
+  state. Check that the card in workspace settings shows the part.
+
+A service fully in the EU needs no boundary change. When a part moves into
+the EU, set its state to `in_eu`.
 
 ## Add a subprocessor
 

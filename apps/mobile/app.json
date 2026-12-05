@@ -2,7 +2,7 @@
   "expo": {
     "name": "Kortix",
     "slug": "kortix",
-    "version": "1.6.78",
+    "version": "1.6.87",
     "orientation": "portrait",
     "icon": "./assets/images/AppIcon-Light.png",
     "scheme": "kortix",
@@ -80,13 +80,28 @@
             },
             {
               "scheme": "https",
+              "host": "kortix.com",
+              "pathPattern": "/workspaces/.*/sessions/.*"
+            },
+            {
+              "scheme": "https",
               "host": "www.kortix.com",
               "pathPrefix": "/share"
             },
             {
               "scheme": "https",
+              "host": "www.kortix.com",
+              "pathPattern": "/workspaces/.*/sessions/.*"
+            },
+            {
+              "scheme": "https",
               "host": "staging.kortix.com",
               "pathPrefix": "/share"
+            },
+            {
+              "scheme": "https",
+              "host": "staging.kortix.com",
+              "pathPattern": "/workspaces/.*/sessions/.*"
             }
           ],
           "category": [
@@ -167,7 +182,22 @@
       "expo-font",
       "expo-status-bar",
       "expo-web-browser",
-      "expo-localization"
+      "expo-localization",
+      [
+        "expo-share-intent",
+        {
+          "disableIOS": true,
+          "iosShareExtensionName": "Kortix Share",
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsText": true,
+            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+            "NSExtensionActivationSupportsImageWithMaxCount": 10,
+            "NSExtensionActivationSupportsFileWithMaxCount": 10
+          },
+          "androidIntentFilters": ["*/*"],
+          "androidMultiIntentFilters": ["*/*"]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
@@ -178,7 +208,7 @@
       }
     },
     "owner": "kortix",
-    "runtimeVersion": "1.6.78",
+    "runtimeVersion": "1.6.87",
     "updates": {
       "url": "https://u.expo.dev/9fca3cff-a291-41c9-88b9-feb8053b990f",
       "checkAutomatically": "ON_LOAD",

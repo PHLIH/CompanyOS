@@ -71,16 +71,24 @@ import { Download } from '../../../internal/icons/download';
  * every other project surface.
  */
 export const DRIVE_ACTION_ROW_CLASS =
-  'border-border flex h-11 shrink-0 items-center gap-1 border-b px-4';
+  'border-border flex h-11 shrink-0 items-center gap-1 border-b px-2 sm:px-4';
 
 /**
  * The action row itself: the host's `leading` chrome, then the actions as one
  * secondary button group at the trailing edge. The live explorer and the
  * session panel's booting Files card both draw it, so the two cannot drift.
  */
-export function DriveActionRow({ leading, actions }: { leading?: ReactNode; actions?: ReactNode }) {
+export function DriveActionRow({
+  leading,
+  actions,
+  className,
+}: {
+  leading?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}) {
   return (
-    <div className={DRIVE_ACTION_ROW_CLASS}>
+    <div className={cn(DRIVE_ACTION_ROW_CLASS, className)}>
       {leading}
       {actions ? <ButtonGroup className="ml-auto shrink-0">{actions}</ButtonGroup> : null}
     </div>
@@ -607,9 +615,16 @@ export function DriveNewMenu({
             <PlusIcon className="size-4" />
           </Button>
         ) : (
-          <Button variant="secondary" size="sm" className="gap-1.5 active:scale-[0.96]">
+          // A phone keeps the glyph only: the label pushed the row's actions
+          // into the title. The accessible name stays.
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-label={tI18nComplete.raw('text18fdd549b2ed')}
+            className="gap-1.5 active:scale-[0.96]"
+          >
             <PlusIcon className="size-3.5 shrink-0" />
-            {tI18nComplete.raw('text18fdd549b2ed')}
+            <span className="hidden sm:inline">{tI18nComplete.raw('text18fdd549b2ed')}</span>
           </Button>
         )}
       </DropdownMenuTrigger>
