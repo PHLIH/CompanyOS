@@ -86,6 +86,11 @@ current `package.json` scripts.
 4. Run `pnpm --filter @kortix/db lint` and the relevant package tests/checks.
 5. Apply to a local/throwaway DB before dev/prod when the change is non-trivial.
 6. Commit both the migration SQL and any generated Drizzle snapshot changes.
+7. A snapshot and its `_journal.json` tag keep the stamp of their migration
+   file. When you re-date a migration, rename its snapshot and tag to the same
+   stamp. `migrate:generate` diffs against the snapshot whose file name sorts
+   last, so a snapshot dated ahead hides every newer one. `lint-migrations`
+   rejects that (learnings 2026-12-05).
 
 See `packages/db/MIGRATIONS.md` for the full baseline, preview/prod behavior,
 self-hosting command, and failure drill.
