@@ -1,5 +1,5 @@
 import { chatChannelBindings, chatInstalls, connectionCredentials, connectorConnections, connectors } from '@kortix/db';
-import { and, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '../../shared/db';
 import { logger } from '../../lib/logger';
 import { revokeConnections } from '../../connectors/connection-status';
@@ -377,36 +377,62 @@ export async function revokePhoneNumberAccount(account: PhoneNumberAccount): Pro
   await releasePhoneNumberClaim(account.projectId, account.phoneNumber);
 }
 
-/** Where a number's monthly rent stands: what Telnyx bills a month, the next period to charge and when. */
-export interface PhoneRentState {
-  monthlyCost: number;
-  period: number;
-  nextAt: string;
-}
-
-export function phoneRentState(metadata: Record<string, unknown>): PhoneRentState | null {
-  const rent = metadata.rent as Record<string, unknown> | undefined;
-  if (!rent || typeof rent.monthly_cost !== 'number' || typeof rent.period !== 'number' || typeof rent.next_at !== 'string') return null;
-  return { monthlyCost: rent.monthly_cost, period: rent.period, nextAt: rent.next_at };
-}
-
-export async function setPhoneRentState(connectionId: string, rent: PhoneRentState): Promise<void> {
+/** What the number had cost in `month` before this row held it (set at purchase): the holder pays only what comes after. */
+export async function setPhoneChargesBaseline(connectionId: string, baseline: { month: string; usd: number }): Promise<void> {
   await db
     .update(connectorConnections)
-    .set({
-      metadata: sql`${connectorConnections.metadata} || ${JSON.stringify({ rent: { monthly_cost: rent.monthlyCost, period: rent.period, next_at: rent.nextAt } })}::jsonb`,
-      updatedAt: new Date(),
-    })
+    .set({ metadata: sql`${connectorConnections.metadata} || ${JSON.stringify({ charges_baseline: baseline })}::jsonb`, updatedAt: new Date() })
     .where(eq(connectorConnections.connectionId, connectionId));
 }
 
-/** Every active number account of every project: the rent sweep reads them. */
+/** Every active number account of every project: the texting-campaign pass reads them. */
 export async function listAllPhoneNumberRows(): Promise<Array<{ connectionId: string; projectId: string; metadata: Record<string, unknown> }>> {
   const rows = await db
     .select({ connectionId: connectorConnections.connectionId, projectId: connectorConnections.projectId, metadata: connectorConnections.metadata })
     .from(connectorConnections)
     .where(and(eq(connectorConnections.status, 'active'), sql`${connectorConnections.metadata} ? 'phone_number'`, sql`${connectorConnections.metadata} ? 'number_id'`));
   return rows.map((r) => ({ ...r, metadata: (r.metadata ?? {}) as Record<string, unknown> }));
+}
+
+/** A number's holder in this environment, for billing: one of its rows (`connectionId`) or, given a number, its latest row, removed or not. */
+export interface PhoneNumberHolder {
+  connectionId: string;
+  projectId: string;
+  /** On Kortix's Telnyx account: only these are charged to credits. */
+  managed: boolean;
+  /** The workspace still holds the number (not removed). */
+  active: boolean;
+  metadata: Record<string, unknown>;
+  createdAt: Date;
+}
+
+export async function phoneNumberHolder(by: { connectionId: string } | { phoneNumber: string }): Promise<PhoneNumberHolder | null> {
+  const [row] = await db
+    .select({
+      connectionId: connectorConnections.connectionId,
+      projectId: connectorConnections.projectId,
+      metadata: connectorConnections.metadata,
+      status: connectorConnections.status,
+      createdAt: connectorConnections.createdAt,
+    })
+    .from(connectorConnections)
+    .where(
+      'connectionId' in by
+        ? eq(connectorConnections.connectionId, by.connectionId)
+        : and(sql`${connectorConnections.metadata}->>'phone_number' = ${by.phoneNumber}`, sql`${connectorConnections.metadata} ? 'number_id'`),
+    )
+    .orderBy(desc(connectorConnections.createdAt))
+    .limit(1);
+  if (!row) return null;
+  const metadata = (row.metadata ?? {}) as Record<string, unknown>;
+  return {
+    connectionId: row.connectionId,
+    projectId: row.projectId,
+    createdAt: row.createdAt,
+    metadata,
+    managed: metadata.managed !== false,
+    active: row.status === 'active',
+  };
 }
 
 /**

@@ -26162,8 +26162,8 @@
     "heroStatus": "Aktivan",
     "cancel": "Otkaži",
     "save": "Sačuvaj",
-    "priceLine": "{monthly} mesečno, {setup} za aktivaciju",
-    "priceMonthly": "{monthly} mesečno",
+    "priceLine": "{monthly} mesečno plus SMS naknada, {setup} za aktivaciju",
+    "priceMonthly": "{monthly} mesečno plus SMS naknada",
     "autoPick": "Ili dodaj bez pretrage: Kortix kupuje najjeftiniji dostupan broj, u pozivnom broju ako ga navedeš."
   },
   "connectorPolicySets": {

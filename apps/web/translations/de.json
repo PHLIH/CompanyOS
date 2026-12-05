@@ -26162,8 +26162,8 @@
     "heroStatus": "Aktiv",
     "cancel": "Abbrechen",
     "save": "Speichern",
-    "priceLine": "{monthly} pro Monat, {setup} Einrichtung",
-    "priceMonthly": "{monthly} pro Monat",
+    "priceLine": "{monthly} pro Monat plus SMS-Gebühr, {setup} Einrichtung",
+    "priceMonthly": "{monthly} pro Monat plus SMS-Gebühr",
     "autoPick": "Oder ohne Suche hinzufügen: Kortix kauft die günstigste verfügbare Nummer, in der Vorwahl, falls angegeben."
   },
   "connectorPolicySets": {

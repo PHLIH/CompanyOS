@@ -466,7 +466,7 @@ export type TelnyxBilledRecordType = (typeof TELNYX_BILLED_RECORD_TYPES)[number]
 export interface TelnyxDetailRecord {
   id: string;
   recordType: TelnyxBilledRecordType;
-  /** USD, the most precise figure Telnyx gives (`cost5d` before `cost`). */
+  /** USD, the figure Telnyx bills (`cost`; `cost5d` is finer but Telnyx's totals sum `cost`). */
   cost: number;
   occurredAt: string;
   /** What ties the record to one of our rows. */
@@ -474,38 +474,94 @@ export interface TelnyxDetailRecord {
   callLegId: string | null;
   callSessionId: string | null;
   callControlId: string | null;
+  /** A text's or a call leg's numbers, E.164, when the record names them: they tie a record no row names to the number's workspace. */
+  direction: 'inbound' | 'outbound' | null;
+  from: string | null;
+  to: string | null;
 }
 
+const e164 = (v: unknown): string | null => {
+  if (typeof v !== 'string' || !v) return null;
+  const digits = v.replace(/[^\d]/g, '');
+  return digits ? `+${digits}` : null;
+};
+
 function detailRecord(recordType: TelnyxBilledRecordType, r: Record<string, any>): TelnyxDetailRecord {
-  const cost = Number(r.cost5d ?? r.cost ?? 0);
+  const cost = Number(r.cost ?? 0);
+  // These record types use the leg's id as their own.
+  const legIsId = recordType === 'call-control' || recordType === 'sip-trunking' || recordType === 'recording';
   return {
     id: String(r.id),
     recordType,
     cost: Number.isFinite(cost) ? cost : 0,
     occurredAt: String(r.finished_at ?? r.end_time ?? r.completed_at ?? r.invoked_at ?? r.updated_at ?? r.created_at ?? new Date().toISOString()),
     messageId: recordType === 'messaging' ? String(r.id) : null,
-    callLegId: typeof r.call_leg_id === 'string' ? r.call_leg_id : typeof r.telnyx_leg_id === 'string' ? r.telnyx_leg_id : recordType === 'call-control' || recordType === 'recording' ? String(r.id) : null,
+    callLegId: typeof r.call_leg_id === 'string' ? r.call_leg_id : typeof r.telnyx_leg_id === 'string' ? r.telnyx_leg_id : legIsId ? String(r.id) : null,
     callSessionId: typeof r.call_session_id === 'string' ? r.call_session_id : typeof r.telnyx_session_id === 'string' ? r.telnyx_session_id : null,
     callControlId: typeof r.call_control_id === 'string' ? r.call_control_id : null,
+    direction: r.direction === 'inbound' || r.direction === 'outbound' ? r.direction : null,
+    from: e164(r.cli),
+    to: e164(r.cld),
   };
 }
 
-/** One record type's records of the given UTC days on Kortix's account, every page. */
+export type TelnyxRecordRange = 'today' | 'yesterday' | 'last_7_days';
+
+/** A request Telnyx rate-limited (429) is tried again after a pause, up to 4 times. */
+async function telnyxRequestPatient<T>(apiKey: string, path: string, init: { query?: Query } = {}): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await telnyxRequest<T>(apiKey, path, init);
+    } catch (err) {
+      if (!(err instanceof TelnyxApiError) || err.status !== 429 || attempt >= 3) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 2_000 * (attempt + 1)));
+    }
+  }
+}
+
+/**
+ * One record type's records of the given UTC days on Kortix's account, every
+ * page: Telnyx serves at most 50 a page, and every page is read.
+ */
 export async function listTelnyxDetailRecords(
   recordType: TelnyxBilledRecordType,
-  ranges: readonly ('yesterday' | 'today')[] = ['yesterday', 'today'],
+  ranges: readonly TelnyxRecordRange[] = ['yesterday', 'today'],
 ): Promise<TelnyxDetailRecord[]> {
   const account = managedTelnyxAccount();
   if (!account) return [];
   const out: TelnyxDetailRecord[] = [];
   for (const range of ranges) {
-    for (let page = 1; page <= 200; page++) {
-      const r = await telnyxRequest<{ data: Array<Record<string, any>>; meta?: { total_pages?: number } }>(account.apiKey, '/detail_records', {
+    for (let page = 1; ; page++) {
+      const r = await telnyxRequestPatient<{ data: Array<Record<string, any>>; meta?: { total_pages?: number } }>(account.apiKey, '/detail_records', {
         query: { 'filter[record_type]': recordType, 'filter[date_range]': range, 'page[number]': page, 'page[size]': 50 },
       });
       for (const row of r.data ?? []) out.push(detailRecord(recordType, row));
       if (!r.meta?.total_pages || page >= r.meta.total_pages) break;
     }
+  }
+  return out;
+}
+
+/**
+ * What Telnyx charged for each number in one calendar month (`YYYY-MM`), USD:
+ * its setup, its monthly rent (prorated in the month it was bought) and its
+ * features' monthly fees (SMS), as Telnyx's monthly charges breakdown lists
+ * them. Telnyx takes a month's rent at the start of the month.
+ */
+export async function listTelnyxNumberCharges(month: string, apiKey = managedTelnyxAccount()?.apiKey): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!apiKey) return out;
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const r = await telnyxRequestPatient<{ results?: Array<{ tn?: string; services?: Array<{ cost?: string }> }> }>(apiKey, '/charges_breakdown', {
+    query: { start_date: `${month}-01`, end_date: `${month}-${String(last).padStart(2, '0')}` },
+  });
+  for (const row of r.results ?? []) {
+    const tn = e164(row.tn);
+    if (!tn) continue;
+    // Telnyx lists a charge as a negative amount.
+    const charged = (row.services ?? []).reduce((sum, s) => sum - Number(s.cost ?? 0), 0);
+    if (Number.isFinite(charged)) out.set(tn, Math.round(((out.get(tn) ?? 0) + charged) * 1e6) / 1e6);
   }
   return out;
 }

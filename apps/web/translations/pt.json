@@ -26162,8 +26162,8 @@
     "heroStatus": "Ativo",
     "cancel": "Cancelar",
     "save": "Salvar",
-    "priceLine": "{monthly} por mês, {setup} de ativação",
-    "priceMonthly": "{monthly} por mês",
+    "priceLine": "{monthly} por mês mais uma tarifa de SMS, {setup} de ativação",
+    "priceMonthly": "{monthly} por mês mais uma tarifa de SMS",
     "autoPick": "Ou adicione sem pesquisar: a Kortix compra o número disponível mais barato, no código de área, se você informar um."
   },
   "connectorPolicySets": {

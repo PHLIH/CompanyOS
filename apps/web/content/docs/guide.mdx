@@ -1274,7 +1274,7 @@ A phone number gives the agent the phone a person has: people text and call the 
 <Steps>
 <Step title="Add a number">
 Open **Customize** → **Connectors**, select the **Channels** scope, and select **Add a phone number** on Phone. Name the number, choose who can use it, then pick how to get it:
-- **Buy a number through Kortix.** Search by country, type (local or toll-free) and area code, and pick a number. Workspace credits pay its setup, its rent every 30 days, and each text and call, at exactly what the carrier charges. Buying needs permission to manage the workspace's connectors.
+- **Buy a number through Kortix.** Search by country, type (local or toll-free) and area code, and pick a number. Workspace credits pay its setup, its monthly rent and texting fee, and each text and call, at exactly what the carrier charges. Buying needs permission to manage the workspace's connectors.
 - **Use your own Telnyx account.** Paste a Telnyx API key. Kortix routes a number your account holds to the workspace, or buys one there. Telnyx bills you directly, and Kortix charges no credits for it.
 </Step>
 <Step title="Text or call the number">
@@ -1304,7 +1304,7 @@ The caller hears nothing until a client connects, and their audio before that is
 - **STOP and HELP.** The carrier answers STOP, HELP and START itself and blocks texts to a person who sent STOP. Those words never reach the agent.
 - **Loops.** When another Kortix number (an agent) sends more than 10 texts in an hour, the agent reads the rest after the hour, so two agents never text each other forever. The texts are kept, and the number's card says so. Texts from people have no limit.
 - **No Kortix limits.** Kortix adds no rule on who, where or how much a number texts and calls. Numbers reach every country Telnyx reaches. Telnyx's own limits apply (message length, media, call length, carrier rules), and the agent gets Telnyx's reason when it refuses.
-- **Cost.** A number Kortix bought charges the workspace's credits exactly what Telnyx charges Kortix, record by record (text, call minutes, call control, live audio, transcription, speech, voicemail detection, recording), about a minute after Telnyx reports it. A text or a call needs credits above zero to start.
+- **Cost.** A number Kortix bought charges the workspace's credits exactly what Telnyx charges Kortix for it. Usage is charged record by record (text, call minutes, call control, live audio, transcription, speech, voicemail detection, recording), about a minute after Telnyx reports it. The number's own charges follow Telnyx's monthly bill: the setup and the rest of the month when it is bought, then the rent and the SMS fee on the 1st of each month. A text or a call needs credits above zero to start.
 - **When a call ends.** An agent that placed a call goes on with its task after the hang-up: "call them, then report back" finishes.
 - **Recording consent.** Some places require every person on a call to agree to a recording. The `record` action tells the agent to say so first; it is an instruction, not a guarantee, so add a rule (`kortix connectors policy kortix_phone set record ask`) when a recording needs a person's approval.
 - **Removing a number.** A number Kortix bought goes back to the carrier and cannot be recovered. A number of your own Telnyx account stays in your account; Kortix stops routing it.

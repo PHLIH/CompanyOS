@@ -77,9 +77,9 @@ Email (Resend Inboxes, experimental — kortix workspaces features enable email_
 
 Phone (Telnyx, experimental — kortix workspaces features enable phone_channel):
   Every number is an ACCOUNT of the workspace's phone connector (kortix_phone).
-  \`phone add\` buys a real number from the carrier. Workspace credits pay its
-  setup and its rent every 30 days until you release it. Texts and calls
-  spend credits too.
+  \`phone add\` buys a real number from the carrier. Workspace credits pay
+  what the carrier charges, 1:1: its setup, then its rent and texting fee
+  each month until you release it, and each text and call.
   A number reads as +14155550123, "415 555 0123" or "(415) 555-0123"
   (10 digits = US/Canada), or as its connection id.
   phone numbers [--json]          The numbers you can see (the default action).

@@ -26162,8 +26162,8 @@
     "heroStatus": "运行中",
     "cancel": "取消",
     "save": "保存",
-    "priceLine": "每月 {monthly}，开通费 {setup}",
-    "priceMonthly": "每月 {monthly}",
+    "priceLine": "每月 {monthly} 加短信费，开通费 {setup}",
+    "priceMonthly": "每月 {monthly} 加短信费",
     "autoPick": "也可以不搜索直接添加：Kortix 会购买最便宜的可用号码（如填写了区号则在该区号内）。"
   },
   "connectorPolicySets": {

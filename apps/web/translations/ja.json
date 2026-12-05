@@ -26162,8 +26162,8 @@
     "heroStatus": "稼働中",
     "cancel": "キャンセル",
     "save": "保存",
-    "priceLine": "月額 {monthly}、初期費用 {setup}",
-    "priceMonthly": "月額 {monthly}",
+    "priceLine": "月額 {monthly} + SMS 料金、初期費用 {setup}",
+    "priceMonthly": "月額 {monthly} + SMS 料金",
     "autoPick": "検索せずに追加することもできます。Kortix が利用可能な最安の番号を購入します（市外局番を指定した場合はその中から）。"
   },
   "connectorPolicySets": {

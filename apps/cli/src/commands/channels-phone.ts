@@ -300,7 +300,7 @@ export async function phoneCommand(
       return fail(
         extra.apiKey
           ? '`add --api-key` attaches the number from your Telnyx account, or buys one there that Telnyx bills you for. Pass --yes to go ahead.'
-          : '`add` buys a real phone number. Workspace credits pay its setup and its rent every 30 days until you release it. Pass --yes to buy it.',
+          : '`add` buys a real phone number. Workspace credits pay what the carrier charges for it: setup, the rest of this month, then rent and the texting fee each month until you release it. Pass --yes to buy it.',
       );
     }
   } else if (action === 'set') {
@@ -372,7 +372,7 @@ export async function phoneCommand(
           process.stdout.write(`  ${C.bold}${pad(n.phone_number, numW)}${C.reset}  ${pad(n.region ?? '—', regionW)}  ${C.dim}${n.features.join(', ')}${C.reset}\n`);
         }
         process.stdout.write(
-          `\n  Buy one: ${C.cyan}kortix channels phone add ${resp.numbers[0]!.phone_number} --yes${C.reset} ${C.dim}(workspace credits pay setup and rent every 30 days)${C.reset}\n`,
+          `\n  Buy one: ${C.cyan}kortix channels phone add ${resp.numbers[0]!.phone_number} --yes${C.reset} ${C.dim}(workspace credits pay setup, then rent and the texting fee each month)${C.reset}\n`,
         );
         return 0;
       }
@@ -382,7 +382,7 @@ export async function phoneCommand(
         if (!extra.yes) {
           const what = phoneNumber ?? `the first ${extra.numberType === 'toll_free' ? 'toll-free' : 'local'} number${extra.areaCode ? ` in area code ${extra.areaCode}` : ''} (${(extra.country ?? 'US').toUpperCase()})`;
           const ok = await confirm(
-            `Buy ${C.bold}${what}${C.reset}? Workspace credits pay its setup and its rent every 30 days until you release it.`,
+            `Buy ${C.bold}${what}${C.reset}? Workspace credits pay its setup, then its rent and texting fee each month until you release it.`,
             false,
             { onEndOfInput: false },
           );

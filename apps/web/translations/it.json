@@ -26162,8 +26162,8 @@
     "heroStatus": "Attivo",
     "cancel": "Annulla",
     "save": "Salva",
-    "priceLine": "{monthly} al mese, {setup} di attivazione",
-    "priceMonthly": "{monthly} al mese",
+    "priceLine": "{monthly} al mese più una tariffa SMS, {setup} di attivazione",
+    "priceMonthly": "{monthly} al mese più una tariffa SMS",
     "autoPick": "Oppure aggiungi senza cercare: Kortix acquista il numero disponibile più economico, nel prefisso se ne indichi uno."
   },
   "connectorPolicySets": {

@@ -9412,8 +9412,8 @@ const catalog = {
     "heroStatus": "Live",
     "cancel": "Cancel",
     "save": "Save",
-    "priceLine": "{monthly} a month, {setup} to set up",
-    "priceMonthly": "{monthly} a month",
+    "priceLine": "{monthly} a month plus a texting fee, {setup} to set up",
+    "priceMonthly": "{monthly} a month plus a texting fee",
     "autoPick": "Or add without searching: Kortix buys the cheapest available number, in the area code if you give one."
   },
   "connectorPolicySets": {

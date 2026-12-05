@@ -224,16 +224,23 @@ export async function countInboundPhoneMessages(projectId: string, number: strin
   return row?.n ?? 0;
 }
 
-/** The workspace a Telnyx detail record belongs to: its message's or its call leg's, or null (another environment's). */
-export async function projectOfDetailRecord(record: {
+/**
+ * The number row a Telnyx detail record belongs to: its message's or its call
+ * leg's, or null when no row of this environment names it.
+ */
+export async function connectionOfDetailRecord(record: {
   messageId: string | null;
   callLegId: string | null;
   callSessionId: string | null;
   callControlId: string | null;
 }): Promise<string | null> {
   if (record.messageId) {
-    const [m] = await db.select({ projectId: phoneMessages.projectId }).from(phoneMessages).where(eq(phoneMessages.providerMessageId, record.messageId)).limit(1);
-    if (m) return m.projectId;
+    const [m] = await db
+      .select({ connectionId: phoneMessages.connectionId })
+      .from(phoneMessages)
+      .where(eq(phoneMessages.providerMessageId, record.messageId))
+      .limit(1);
+    if (m) return m.connectionId;
   }
   const keys = [
     record.callLegId ? eq(phoneCalls.callLegId, record.callLegId) : null,
@@ -241,8 +248,17 @@ export async function projectOfDetailRecord(record: {
     record.callSessionId ? eq(phoneCalls.callSessionId, record.callSessionId) : null,
   ].filter((k): k is NonNullable<typeof k> => k !== null);
   if (keys.length === 0) return null;
-  const [c] = await db.select({ projectId: phoneCalls.projectId }).from(phoneCalls).where(or(...keys)).limit(1);
-  return c?.projectId ?? null;
+  const [c] = await db.select({ connectionId: phoneCalls.connectionId }).from(phoneCalls).where(or(...keys)).limit(1);
+  return c?.connectionId ?? null;
+}
+
+/** USD already charged for one number row's Telnyx charges of one month (`number-month` records `<connectionId>:<month>:<total>`). */
+export async function chargedNumberMonth(connectionId: string, month: string): Promise<number> {
+  const [row] = await db
+    .select({ total: sql<string>`coalesce(sum(${phoneUsageCharges.amountUsd}), 0)` })
+    .from(phoneUsageCharges)
+    .where(and(eq(phoneUsageCharges.recordType, 'number-month'), sql`${phoneUsageCharges.recordId} like ${`${connectionId}:${month}:%`}`));
+  return Number(row?.total ?? 0);
 }
 
 /** The records already charged, of those given, as `type:id` (several record types share one call leg's id). */
