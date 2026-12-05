@@ -11,6 +11,10 @@ const RESEND_REQUEST_TIMEOUT_MS = 15_000;
 
 /** The webhook event a received inbox email arrives as. */
 export const RESEND_INBOX_EMAIL_RECEIVED = 'inbox.email.received';
+/** The webhook event for an email an inbox sent (a reply, a draft, the dashboard): what a managed inbox is charged on. */
+export const RESEND_INBOX_EMAIL_SENT = 'inbox.email.sent';
+/** What the email webhook subscribes to. */
+export const RESEND_INBOX_WEBHOOK_EVENTS = [RESEND_INBOX_EMAIL_RECEIVED, RESEND_INBOX_EMAIL_SENT] as const;
 
 export class ResendEmailApiError extends Error {
   readonly status: number | null;
@@ -269,6 +273,14 @@ export async function ensureResendInboxWebhook(apiKey: string, endpoint: string)
     (hook) => hook.endpoint === endpoint && (hook.events ?? []).includes(RESEND_INBOX_EMAIL_RECEIVED),
   );
   if (existing) {
+    // A webhook made before sent mail was charged gets the sent event added, in place: its secret stays.
+    const events = existing.events ?? [];
+    if (!RESEND_INBOX_WEBHOOK_EVENTS.every((event) => events.includes(event))) {
+      await resendRequest(apiKey, `/webhooks/${encodeURIComponent(existing.id)}`, {
+        method: 'PATCH',
+        body: { events: [...new Set([...events, ...RESEND_INBOX_WEBHOOK_EVENTS])] },
+      });
+    }
     const full =
       existing.signing_secret
         ? existing
@@ -277,7 +289,7 @@ export async function ensureResendInboxWebhook(apiKey: string, endpoint: string)
   }
   const created = await resendRequest<ResendWebhookRow>(apiKey, '/webhooks', {
     method: 'POST',
-    body: { endpoint, events: [RESEND_INBOX_EMAIL_RECEIVED] },
+    body: { endpoint, events: [...RESEND_INBOX_WEBHOOK_EVENTS] },
   });
   if (!created.signing_secret) {
     throw new ResendEmailApiError({ message: 'Resend returned no webhook signing secret', status: 502, body: null, path: '/webhooks' });

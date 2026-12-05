@@ -1336,7 +1336,7 @@
         },
         "email_channel": {
           "name": "Canal de e-mail",
-          "description": "Dê ao agente uma caixa de entrada no Resend: e-mails recebidos iniciam e continuam sessões, e o agente lê, responde e envia a partir da caixa. Use sua própria chave de API e domínio do Resend."
+          "description": "Dê ao agente uma caixa de entrada no Resend: e-mails recebidos iniciam e continuam sessões, e o agente lê, responde e envia a partir da caixa. Uma caixa Kortix com um clique, paga com créditos ao preço da Resend, ou sua própria conta Resend."
         },
         "channels": {
           "name": "Canais",
@@ -25992,6 +25992,7 @@
     "homeTitle": "Onde a caixa fica",
     "homeManaged": "Gerenciada pelo Kortix",
     "homeManagedHint": "Em {domain}. Nada a configurar.",
+    "managedPrice": "{inbox} por mês pela caixa, {email} por e-mail enviado ou recebido. Pago com créditos, ao preço da Resend.",
     "homeOwn": "Sua conta Resend",
     "homeOwnHint": "Sua chave, seus domínios.",
     "keyLabel": "Chave da API Resend",

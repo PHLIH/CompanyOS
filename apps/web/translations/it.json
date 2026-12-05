@@ -1336,7 +1336,7 @@
         },
         "email_channel": {
           "name": "Canale email",
-          "description": "Dai all'agente una casella email su Resend: la posta in arrivo avvia e continua le sessioni, e l'agente legge, risponde e invia dalla casella. Usa la tua chiave API Resend e il tuo dominio."
+          "description": "Dai all'agente una casella email su Resend: la posta in arrivo avvia e continua le sessioni, e l'agente legge, risponde e invia dalla casella. Una casella Kortix con un clic, pagata con i crediti al prezzo di Resend, oppure il tuo account Resend."
         },
         "channels": {
           "name": "Canali",
@@ -25992,6 +25992,7 @@
     "homeTitle": "Dove si trova la casella",
     "homeManaged": "Gestita da Kortix",
     "homeManagedHint": "Su {domain}. Niente da configurare.",
+    "managedPrice": "{inbox} al mese per la casella, {email} per ogni email inviata o ricevuta. Pagato con i crediti, al prezzo di Resend.",
     "homeOwn": "Il tuo account Resend",
     "homeOwnHint": "La tua chiave, i tuoi domini.",
     "keyLabel": "Chiave API Resend",

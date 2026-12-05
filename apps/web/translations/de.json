@@ -1336,7 +1336,7 @@
         },
         "email_channel": {
           "name": "E-Mail-Kanal",
-          "description": "Gib dem Agenten ein E-Mail-Postfach bei Resend: eingehende Mails starten und setzen Sessions fort, und der Agent liest, antwortet und sendet aus dem Postfach. Bring deinen eigenen Resend-API-Schlüssel und deine Domain mit."
+          "description": "Gib dem Agenten ein E-Mail-Postfach bei Resend: eingehende Mails starten und setzen Sessions fort, und der Agent liest, antwortet und sendet aus dem Postfach. Ein Kortix-Postfach mit einem Klick, bezahlt mit Credits zum Preis von Resend, oder dein eigenes Resend-Konto."
         },
         "channels": {
           "name": "Kanäle",
@@ -25992,6 +25992,7 @@
     "homeTitle": "Wo das Postfach liegt",
     "homeManaged": "Von Kortix verwaltet",
     "homeManagedHint": "Auf {domain}. Nichts einzurichten.",
+    "managedPrice": "{inbox} im Monat für das Postfach, {email} pro gesendeter oder empfangener E-Mail. Bezahlt mit Credits, zum Preis von Resend.",
     "homeOwn": "Dein Resend-Konto",
     "homeOwnHint": "Dein Schlüssel, deine Domains.",
     "keyLabel": "Resend-API-Schlüssel",

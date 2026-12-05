@@ -836,7 +836,7 @@ const catalog = {
         },
         "email_channel": {
           "name": "Email channel",
-          "description": "Give the agent an email inbox on Resend: inbound mail starts and continues sessions, and the agent reads, replies and sends from the inbox. Bring your own Resend API key and domain."
+          "description": "Give the agent an email inbox on Resend: inbound mail starts and continues sessions, and the agent reads, replies and sends from the inbox. A Kortix inbox in one click, paid from credits at Resend's price, or your own Resend account."
         },
         "channels": {
           "name": "Channels",
@@ -9274,6 +9274,7 @@ const catalog = {
     "homeTitle": "Where the inbox lives",
     "homeManaged": "Kortix managed",
     "homeManagedHint": "On {domain}. Nothing to set up.",
+    "managedPrice": "{inbox} a month for the inbox, {email} per email sent or received. Paid from credits, at Resend's price.",
     "homeOwn": "Your Resend account",
     "homeOwnHint": "Your key, your domains.",
     "keyLabel": "Resend API key",

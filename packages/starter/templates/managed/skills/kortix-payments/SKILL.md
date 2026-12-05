@@ -45,8 +45,9 @@ do not send them to settings, do not ask for it again.
    ```sh
    kortix connectors call kortix-payments add_card '{"card_number":"…","exp_month":"MM","exp_year":"YYYY","cvc":"…","name":"…","billing_address":{"line1":"…","city":"…","postal_code":"…","country":"US"},"note":"…","acknowledge_risk":true}'
    ```
-   Leave out a field the person did not give. Ask only for a missing number,
-   expiry, CVC or cardholder name.
+   Leave out a field the person did not give: a billing address takes only
+   the parts they sent (a ZIP code and a country are enough). Ask only for a
+   missing number, expiry, CVC or cardholder name.
 3. Reply with the brand, the last 4, the wallet and the note, never the full
    number or CVC. Say once that Kortix Agentic Payments is work in progress:
    the card is stored whole, CVC included, encrypted with the workspace's key.

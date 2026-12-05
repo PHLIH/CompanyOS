@@ -354,7 +354,7 @@ const FLAGS: readonly FeatureFlagDef[] = [
     key: 'email_channel',
     name: 'Email channel',
     description:
-      'Give the agent an email inbox on Resend: inbound mail starts and continues sessions, and the agent reads, replies and sends from the inbox. Bring your own Resend API key and domain.',
+      'Give the agent an email inbox on Resend: inbound mail starts and continues sessions, and the agent reads, replies and sends from the inbox. A Kortix inbox in one click, paid from credits at Resend\'s price, or your own Resend account.',
     stability: 'experimental',
     wip: true,
     available: () => true,

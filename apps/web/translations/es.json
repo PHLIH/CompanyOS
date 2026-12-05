@@ -1336,7 +1336,7 @@
         },
         "email_channel": {
           "name": "Canal de correo",
-          "description": "Da al agente una bandeja de correo en Resend: el correo entrante inicia y continúa sesiones, y el agente lee, responde y envía desde la bandeja. Usa tu propia clave de API y dominio de Resend."
+          "description": "Da al agente una bandeja de correo en Resend: el correo entrante inicia y continúa sesiones, y el agente lee, responde y envía desde la bandeja. Una bandeja de Kortix con un clic, pagada con créditos al precio de Resend, o tu propia cuenta de Resend."
         },
         "channels": {
           "name": "Canales",
@@ -25992,6 +25992,7 @@
     "homeTitle": "Dónde vive el buzón",
     "homeManaged": "Gestionado por Kortix",
     "homeManagedHint": "En {domain}. Nada que configurar.",
+    "managedPrice": "{inbox} al mes por la bandeja, {email} por cada correo enviado o recibido. Se paga con créditos, al precio de Resend.",
     "homeOwn": "Tu cuenta de Resend",
     "homeOwnHint": "Tu clave, tus dominios.",
     "keyLabel": "Clave API de Resend",

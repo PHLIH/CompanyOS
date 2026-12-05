@@ -1336,7 +1336,7 @@
         },
         "email_channel": {
           "name": "电子邮件渠道",
-          "description": "为智能体提供一个 Resend 邮箱：收到的邮件会启动并延续会话，智能体从该邮箱阅读、回复和发送邮件。使用你自己的 Resend API 密钥和域名。"
+          "description": "为智能体提供一个 Resend 邮箱：收到的邮件会启动并延续会话，智能体从该邮箱阅读、回复和发送邮件。一键创建 Kortix 邮箱，按 Resend 的价格从积分中扣除，也可使用你自己的 Resend 账户。"
         },
         "channels": {
           "name": "频道",
@@ -25992,6 +25992,7 @@
     "homeTitle": "收件箱所在位置",
     "homeManaged": "由 Kortix 托管",
     "homeManagedHint": "位于 {domain}，无需设置。",
+    "managedPrice": "收件箱每月 {inbox}，每封收发邮件 {email}。按 Resend 的价格从积分中扣除。",
     "homeOwn": "你的 Resend 账户",
     "homeOwnHint": "你的密钥，你的域名。",
     "keyLabel": "Resend API 密钥",

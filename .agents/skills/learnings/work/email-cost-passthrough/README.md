@@ -1,11 +1,21 @@
 ---
 title: Email channel cost pass-through (Resend Inboxes)
-status: parked
+status: done
 owner: unassigned
-updated: 2026-10-24
+updated: 2026-12-05
 ---
 
 # Email channel cost pass-through
+
+**Done 2026-12-05.** A managed inbox costs the workspace exactly what Resend
+charges Kortix: $1 per 30 days and $0.0009 per email sent or received
+(`EMAIL_INBOX_MONTHLY_PRICE_USD`, `EMAIL_MESSAGE_PRICE_USD` in
+`apps/api/src/billing/services/tiers.ts`). Each email is charged from
+Resend's `inbox.email.received` and `inbox.email.sent` webhooks, keyed by the
+email id. Rent is charged at creation and by `worker/jobs/email-billing.ts`.
+An empty wallet refuses a new managed inbox with `402 insufficient_credits`.
+The connect form defaults to the managed inbox and shows the price. The text
+below is the plan as parked.
 
 ## Problem
 

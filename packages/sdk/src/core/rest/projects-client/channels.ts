@@ -587,6 +587,12 @@ export interface EmailMode {
    * `.staging` or `.preview` outside prod, `''` in prod. Older servers omit it.
    */
   managed_suffix?: string;
+  /**
+   * What a managed inbox costs in credits, in USD, at Resend's price: the
+   * inbox per 30 days and each email it sends or receives. `null` where the
+   * server charges nothing (self-host). Older servers omit it.
+   */
+  managed_price?: { inbox_monthly_usd: number; email_usd: number } | null;
 }
 
 const DEFAULT_EMAIL_MODE: EmailMode = { provider: 'resend', managed_available: false };

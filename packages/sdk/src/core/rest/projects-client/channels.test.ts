@@ -50,6 +50,7 @@ import {
   disconnectSlack,
   getEmailInstallation,
   getEmailMode,
+  type EmailMode,
   getSlackChannelFile,
   getSlackInstallation,
   getSlackManifest,
@@ -184,6 +185,26 @@ test('getEmailMode falls back to a safe default on failure', async () => {
   nextResponse = { status: 500, body: {} };
   const result = await getEmailMode('P1');
   expect(result).toEqual({ provider: 'resend', managed_available: false });
+});
+
+test('getEmailMode returns what a managed inbox costs, and null where it is free', async () => {
+  nextResponse = {
+    status: 200,
+    body: {
+      provider: 'resend',
+      enabled: true,
+      managed_available: true,
+      managed_domain: 'kortixmail.com',
+      managed_suffix: '.dev',
+      managed_price: { inbox_monthly_usd: 1, email_usd: 0.0009 },
+    },
+  };
+  const priced: EmailMode = await getEmailMode('P1');
+  expect(priced.managed_price?.inbox_monthly_usd).toBe(1);
+  expect(priced.managed_price?.email_usd).toBe(0.0009);
+
+  nextResponse = { status: 200, body: { provider: 'resend', managed_available: true, managed_price: null } };
+  expect((await getEmailMode('P1')).managed_price).toBeNull();
 });
 
 test('connectEmail posts the connect payload', async () => {

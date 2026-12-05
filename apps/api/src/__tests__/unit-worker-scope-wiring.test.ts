@@ -96,6 +96,7 @@ const WORKERS: Record<string, string> = {
   'residential-proxy-billing': 'worker/jobs/residential-proxy-billing.ts',
   'storage-billing': 'worker/jobs/storage-billing.ts',
   'phone-usage': 'worker/jobs/phone-usage.ts',
+  'email-billing': 'worker/jobs/email-billing.ts',
   'app-domains': 'worker/jobs/app-domains.ts',
   'phone-texting-campaign': 'worker/jobs/phone-usage.ts',
   'product-usage-daily': 'worker/jobs/product-usage.ts',

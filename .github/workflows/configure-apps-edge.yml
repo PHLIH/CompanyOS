@@ -75,11 +75,17 @@ jobs:
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/rulesets"
           phase="$api/phases/http_response_headers_transform/entrypoint"
-          current="$({
-            curl --fail-with-body --silent --show-error \
-              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              "$phase"
-          })"
+          # Advisory, as in configure-preview-edge.yml: this matters only when a
+          # zone rule sets Content-Security-Policy or X-Frame-Options. When the
+          # token cannot read or write Transform Rules, warn and go on to the
+          # custom-domain and TLS steps; an App response shows any
+          # zone-injected frame-ancestors directly.
+          if ! current="$(curl --fail-with-body --silent --show-error \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "$phase")"; then
+            echo "::warning::Cannot read zone Transform Rules with this token. Skipping the Apps-host exclusion. Check that an App response carries no zone-injected CSP or X-Frame-Options."
+            exit 0
+          fi
           jq -e '.success == true and (.result.id | type == "string")' <<<"$current"
 
           # Cloudflare response-header transforms run after Workers. Any broad
@@ -107,14 +113,15 @@ jobs:
           ' <<<"$current")"
 
           ruleset_id="$(jq -er '.result.id' <<<"$current")"
-          updated="$({
-            curl --fail-with-body --silent --show-error \
-              --request PUT \
-              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              --header 'Content-Type: application/json' \
-              --data "$body" \
-              "$api/$ruleset_id"
-          })"
+          if ! updated="$(curl --fail-with-body --silent --show-error \
+            --request PUT \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --header 'Content-Type: application/json' \
+            --data "$body" \
+            "$api/$ruleset_id")"; then
+            echo "::warning::Cannot write zone Transform Rules with this token. Apps hosts are not excluded from CSP or X-Frame-Options rules."
+            exit 0
+          fi
           jq -e '
             .success == true and
             all(
@@ -348,7 +355,13 @@ jobs:
           test "$status" = 404
           tr -d '\r' < "$headers" | grep -Eiq '^x-kortix-app-environment: dev$'
           tr -d '\r' < "$headers" | grep -Eiq '^content-security-policy:.*frame-ancestors'
-          tr -d '\r' < "$headers" | grep -Fq 'https://*.kortix.com'
+          # Exact Kortix web origins only (shared/web-origins.ts): a wildcard
+          # would let any tenant App or preview frame this App.
+          tr -d '\r' < "$headers" | grep -Fq 'https://dev.kortix.com'
+          if tr -d '\r' < "$headers" | grep -Fq 'https://*.kortix.com'; then
+            echo "::error::frame-ancestors lists https://*.kortix.com."
+            exit 1
+          fi
           if tr -d '\r' < "$headers" | grep -Eiq '^x-frame-options:'; then
             echo "::error::Apps response contains X-Frame-Options."
             exit 1

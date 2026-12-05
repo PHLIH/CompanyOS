@@ -1336,7 +1336,7 @@
         },
         "email_channel": {
           "name": "Kanal e-pošte",
-          "description": "Dajte agentu poštansko sanduče na Resend-u: dolazna pošta pokreće i nastavlja sesije, a agent čita, odgovara i šalje iz sandučeta. Koristite sopstveni Resend API ključ i domen."
+          "description": "Dajte agentu poštansko sanduče na Resend-u: dolazna pošta pokreće i nastavlja sesije, a agent čita, odgovara i šalje iz sandučeta. Kortix sanduče jednim klikom, plaćeno kreditima po ceni Resend-a, ili vaš sopstveni Resend nalog."
         },
         "channels": {
           "name": "Канали",
@@ -25992,6 +25992,7 @@
     "homeTitle": "Gde je sanduče",
     "homeManaged": "Kortix upravlja",
     "homeManagedHint": "Na {domain}. Ništa za podešavanje.",
+    "managedPrice": "{inbox} mesečno za sanduče, {email} po poslatom ili primljenom mejlu. Plaća se kreditima, po ceni Resend-a.",
     "homeOwn": "Tvoj Resend nalog",
     "homeOwnHint": "Tvoj ključ, tvoji domeni.",
     "keyLabel": "Resend API ključ",
