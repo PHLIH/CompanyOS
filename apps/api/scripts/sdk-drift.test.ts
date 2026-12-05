@@ -15,9 +15,10 @@ import {
   type WireField,
 } from './sdk-drift-scan';
 
+type ApiResponse = { $ref?: string; content?: Record<string, { schema?: Schema }> };
 type Operation = {
   'x-kortix-alias-of'?: string;
-  responses?: Record<string, { content?: { 'application/json'?: { schema?: Schema } } }>;
+  responses?: Record<string, ApiResponse>;
 };
 type Document = {
   paths: Record<string, Record<string, Operation>>;
@@ -26,6 +27,23 @@ type Document = {
 
 const root = fileURLToPath(new URL('../../../', import.meta.url)).replace(/[\\/]$/, '');
 const baseline = new URL('./sdk-drift-baseline.txt', import.meta.url);
+
+function documentedResponseTypes(responses: ApiResponse[], deref: (schema: Schema) => Schema): string[] {
+  const types = responses.flatMap(({ content, $ref }) => {
+    if ($ref) return ['unknown'];
+    if (!content || !Object.keys(content).length) return ['null'];
+    const schema = content['application/json']?.schema;
+    return schema ? schemaTypes(schema, deref) : [];
+  });
+  return [...new Set(types)].sort();
+}
+
+test('counts a bodyless success alongside a JSON success, but not a non-JSON body', () => {
+  const json = { content: { 'application/json': { schema: { type: 'object' } } } };
+  const binary = { content: { 'application/octet-stream': {} } };
+  expect(documentedResponseTypes([json, {}, binary], (schema) => schema)).toEqual(['null', 'object']);
+  expect(documentedResponseTypes([{}], (schema) => schema)).toEqual(['null']);
+});
 
 test('normalizes paths and compares missing, extra, optional, and retyped fields', () => {
   expect(operationKey('get', '/v1/workspaces/{workspaceId}/')).toBe(
@@ -163,11 +181,10 @@ test('SDK REST calls and response fields match the API', async () => {
     covered.add(canonical(operation));
     if (!op || !responseTypes) continue;
     const success = Object.entries(op.responses ?? {}).filter(([status]) => /^2\d\d$/.test(status));
-    const schemas = success.flatMap(([, response]) => {
-      const schema = response.content?.['application/json']?.schema;
-      return schema ? [schema] : [];
-    });
-    const documentedTypes = [...new Set(schemas.flatMap((schema) => schemaTypes(schema, deref)))].sort();
+    const documentedTypes = documentedResponseTypes(
+      success.map(([, response]) => response),
+      deref,
+    );
     const sdkTypes = [...(typesByOperation.get(operation) ?? [])].sort();
     if (
       documentedTypes.length &&

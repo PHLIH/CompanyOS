@@ -80,14 +80,15 @@ export function scanSdk(root: string): SdkCall[] {
     }
   }
 
-  function primitiveTypes(type: ts.Type): string[] {
-    if (type.isUnion()) return [...new Set(type.types.flatMap(primitiveTypes))].sort();
+  function primitiveTypes(type: ts.Type, response = false): string[] {
+    if (type.isUnion())
+      return [...new Set(type.types.flatMap((variant) => primitiveTypes(variant, response)))].sort();
     const f = type.flags;
     if (f & ts.TypeFlags.StringLike) return ['string'];
     if (f & ts.TypeFlags.NumberLike) return ['number'];
     if (f & ts.TypeFlags.BooleanLike) return ['boolean'];
     if (f & ts.TypeFlags.Null) return ['null'];
-    if (f & ts.TypeFlags.Undefined) return [];
+    if (f & (ts.TypeFlags.Undefined | ts.TypeFlags.Void)) return response ? ['null'] : [];
     if (checker.isArrayType(type) || checker.isTupleType(type)) return ['array'];
     if (f & ts.TypeFlags.Object) return ['object'];
     return ['unknown'];
@@ -132,7 +133,7 @@ export function scanSdk(root: string): SdkCall[] {
           calls.push({
             operation: operationKey(method, '/v1' + path),
             source: node.getSourceFile().fileName.slice(root.length + 1),
-            responseTypes: responseType && primitiveTypes(responseType),
+            responseTypes: responseType && primitiveTypes(responseType, true),
             fields: responseType && typeNode && fields(responseType, typeNode),
           });
         }
