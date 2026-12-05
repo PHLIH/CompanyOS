@@ -42,6 +42,7 @@ import { contract, invalidateProjectIdentity, qk } from '@kortix/sdk/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useUiRouter, useUiViewerId } from '../../../providers/ui-provider';
 import { SettingsTabHeader } from '../settings-tab-header';
+import { WorkspaceBrowserDefaults } from '../../sections/browser-defaults';
 
 /** Asked for in ONE batched probe. `project.delete` and `project.settings.write` are
  *  separate permissions — see `ProjectSettingsGeneralProps.canDelete`. */
@@ -664,7 +665,14 @@ export function GeneralTab({
       onRetry={() => projectQuery.refetch()}
       generalFieldsSlot={project ? <SplitNoticeBanner workspaceId={projectId} /> : undefined}
       workspaceRows={project ? <GeneralWorkspaceRows project={project} canManage={canEdit} /> : undefined}
-      afterSlot={project ? slot : undefined}
+      afterSlot={
+        project ? (
+          <>
+            {slot}
+            <WorkspaceBrowserDefaults projectId={projectId} canEdit={canEdit} />
+          </>
+        ) : undefined
+      }
       // No git-repo slot: Git repo is its own Settings section since
       // 2026-09-03 (`project-settings-sections.ts`).
       workspaceId={project?.project_id}

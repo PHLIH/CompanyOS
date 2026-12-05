@@ -345,6 +345,7 @@ describe('useFeatureFlags', () => {
     'agent_vault',
     'agent_payments',
     'browser_accounts',
+    'session_browser',
     'library',
     'desktop_toolbar',
     'volumes',

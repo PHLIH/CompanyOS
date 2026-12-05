@@ -120,7 +120,7 @@ flow(
         await owner.post(R.complete, {}, { params: missing }),
         await owner.post(R.cancel, {}, { params: missing }),
         await owner.patch(R.one, { settings: { display: 'headless' } }, { params: missing }),
-        await owner.delete(R.one, { params: missing }),
+        await owner.del(R.one, { params: missing }),
       ]) {
         expectCode(r, 404, 'browser_account_not_found');
       }

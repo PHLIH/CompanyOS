@@ -1426,6 +1426,10 @@
           "name": "Conector Browser",
           "description": "El conector Browser: cada cuenta es un perfil de navegador en la nube que mantiene la sesión iniciada en un sitio. Inicias sesión una vez en una vista en vivo; los agentes usan el sitio como esa cuenta y nunca ven la contraseña. En desarrollo."
         },
+        "session_browser": {
+          "name": "Navegador en la nube para sesiones",
+          "description": "Los agentes navegan en un navegador en la nube en lugar del navegador de su ordenador. Lo ves en directo en el panel «Navegador en la nube» de la sesión y tomas el control cuando una página te necesita. Sale por una red residencial del país del espacio de trabajo. En desarrollo."
+        },
         "phone_channel": {
           "name": "Canal telefónico",
           "description": "Los agentes obtienen números de teléfono en Telnyx: envían SMS, hacen llamadas y hablan en directo, y las personas los contactan por SMS o llamada. En desarrollo."
@@ -27225,6 +27229,32 @@
     "agentControl": "Kortix tiene el control",
     "returnControl": "Devolver el control",
     "escape": "Esc"
+  },
+  "sessionCloudBrowser": {
+    "title": "Navegador en la nube",
+    "account": "Cuenta: {name}",
+    "residential": "Residencial, {country}",
+    "customProxy": "Proxy propio",
+    "userControl": "Tienes el control",
+    "heldElsewhere": "Otra persona tiene el control",
+    "agentControl": "Kortix tiene el control",
+    "returnControl": "Devolver el control",
+    "takeOver": "Tomar el control",
+    "openTab": "Abrir en una pestaña nueva",
+    "none": "Aún no hay navegador en la nube.",
+    "noneHint": "Se inicia cuando el agente abre una página.",
+    "starting": "Iniciando el navegador en la nube…",
+    "startingHint": "Un arranque en frío puede tardar hasta un minuto.",
+    "stopped": "El navegador en la nube se detuvo.",
+    "stoppedHint": "Estuvo inactivo o se cerró. Se inicia de nuevo cuando el agente abre una página."
+  },
+  "browserDefaults": {
+    "title": "Navegador en la nube",
+    "description": "Cómo es el navegador en la nube de cada sesión: red, pantalla, huella y tiempos de espera. Una sesión que usa una cuenta de navegador toma los ajustes de esa cuenta. Los cambios se aplican a los navegadores que se inicien después de guardar.",
+    "headlessHint": "Una sesión que nadie observa (un disparador, una programación, un canal) siempre se ejecuta sin interfaz. Mismo tamaño y precio.",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "saved": "Valores predeterminados del navegador en la nube guardados"
   },
   "voiceCall": {
     "title": "Llamada de voz",

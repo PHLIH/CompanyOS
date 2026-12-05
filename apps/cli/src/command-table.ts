@@ -263,6 +263,12 @@ export const TIERS: readonly CommandTier[] = [
             featureFlag: 'chrome',
           },
           {
+            name: 'browser',
+            args: 'status',
+            blurb: "This session's cloud browser: where agent-browser runs, and why the last launch went there",
+            featureFlag: 'session_browser',
+          },
+          {
             name: 'goals',
             args: '<subcommand>',
             blurb: 'Work a goal through the Goals API until a verifier passes every criterion: transition, progress, verify, verdict, handover, check, ls, status',

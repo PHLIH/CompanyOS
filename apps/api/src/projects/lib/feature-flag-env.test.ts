@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 
 import { config } from '../../config';
+import { AGENT_BROWSER_PLUGIN_CONFIG } from '../../snapshots/dockerfile-layer';
 import {
   FEATURE_FLAGS_ENV_NAME,
   featureFlagsEnvValue,
+  sessionBrowserSandboxEnv,
 } from './feature-flag-env';
 
 describe('featureFlagsEnvValue', () => {
@@ -57,3 +59,47 @@ describe('featureFlagsEnvValue', () => {
   });
 });
 
+
+describe('sessionBrowserSandboxEnv', () => {
+  const settings = config as { PLATINUM_API_URL?: string; PLATINUM_API_KEY?: string };
+  const withPlatinum = (fn: () => void) => {
+    const before = { url: settings.PLATINUM_API_URL, key: settings.PLATINUM_API_KEY };
+    settings.PLATINUM_API_URL = 'https://platinum.example.test';
+    settings.PLATINUM_API_KEY = 'test-key';
+    try {
+      fn();
+    } finally {
+      settings.PLATINUM_API_URL = before.url;
+      settings.PLATINUM_API_KEY = before.key;
+    }
+  };
+
+  test('flag off: no agent-browser variable, so the box starts its own Chromium as before', () => {
+    withPlatinum(() => {
+      expect(sessionBrowserSandboxEnv({ experimental: { session_browser: false } })).toEqual({});
+      expect(sessionBrowserSandboxEnv(null)).toEqual({});
+    });
+  });
+
+  test('flag on without Platinum: no variable (the flag is unavailable)', () => {
+    const before = settings.PLATINUM_API_KEY;
+    settings.PLATINUM_API_KEY = '';
+    try {
+      expect(sessionBrowserSandboxEnv({ experimental: { session_browser: true } })).toEqual({});
+    } finally {
+      settings.PLATINUM_API_KEY = before;
+    }
+  });
+
+  test('flag on: the kortix plugin is the provider, and the credential plugin stays registered', () => {
+    withPlatinum(() => {
+      const env = sessionBrowserSandboxEnv({ experimental: { session_browser: true } });
+      expect(env.AGENT_BROWSER_PROVIDER).toBe('kortix');
+      const plugins = JSON.parse(env.AGENT_BROWSER_PLUGINS!) as Array<{ name: string; command: string; args: string[]; capabilities: string[] }>;
+      expect(plugins).toHaveLength(1);
+      const baked = AGENT_BROWSER_PLUGIN_CONFIG.plugins[0]!;
+      expect(plugins[0]).toMatchObject({ name: 'kortix', command: baked.command, args: [...baked.args] });
+      expect(plugins[0]!.capabilities).toEqual(['credential.read', 'browser.provider']);
+    });
+  });
+});

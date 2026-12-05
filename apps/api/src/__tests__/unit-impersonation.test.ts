@@ -133,6 +133,11 @@ const DURABLE_ACCESS_PATHS = [
   '/v1/projects/p1/browser-accounts/c1/connect',
   '/v1/projects/p1/browser-accounts/c1/connect/complete',
   '/v1/projects/p1/browser-accounts/c1/connect/cancel',
+  // The session browser's live link, take-over and the workspace defaults.
+  '/v1/projects/p1/sessions/s1/browser/live-url',
+  '/v1/projects/p1/sessions/s1/browser/takeover',
+  '/v1/projects/p1/sessions/s1/browser/release',
+  '/v1/projects/p1/browser-defaults',
   // Public shares without expiry = permanent unauthenticated link.
   '/v1/projects/p1/sessions/s1/public-shares',
   // Agent governance written into kortix.yaml.

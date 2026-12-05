@@ -111,7 +111,7 @@ flow(
 );
 
 // ── MCP-2: dynamic client registration ───────────────────────────────────────
-flow("MCP-2", { domain: "mcp", routes: ["POST /v1/oauth/register"] }, async (ctx) => {
+flow("MCP-2", { domain: "mcp", routes: ["POST /v1/oauth/register", "GET /v1/oauth/authorize"] }, async (ctx) => {
   await ctx.step("a loopback client registers as a public PKCE client with the kortix scope", async () => {
     const r = await ctx.client.as(ctx.P.ANON).post("/v1/oauth/register", {
       client_name: "Flow MCP client",
@@ -132,6 +132,19 @@ flow("MCP-2", { domain: "mcp", routes: ["POST /v1/oauth/register"] }, async (ctx
     http.status(400).body().has("$.error", "invalid_redirect_uri");
     const none = await ctx.client.as(ctx.P.ANON).post("/v1/oauth/register", { client_name: "x" });
     none.status(400);
+  });
+  await ctx.step("an https self-registered client: a pre-consent error answers 400 JSON and never redirects off this origin", async () => {
+    const reg = await ctx.client.as(ctx.P.ANON).post("/v1/oauth/register", { redirect_uris: ["https://client.example.test/cb"] });
+    reg.status(201);
+    const clientId = reg.json<{ client_id: string }>().client_id;
+    for (const query of [
+      { client_id: clientId, redirect_uri: "https://client.example.test/cb", state: "st" },
+      { client_id: clientId, redirect_uri: "https://client.example.test/cb", response_type: "code", code_challenge: "c".repeat(43), code_challenge_method: "plain", state: "st" },
+    ]) {
+      const r = await ctx.client.as(ctx.P.ANON).get("/v1/oauth/authorize", { query });
+      r.status(400).body().has("$.error", "invalid_request");
+      if (r.header("location")) throw new Error(`redirected to ${r.header("location")}`);
+    }
   });
   await ctx.step("unknown scopes (openid, offline_access, mcp:tools, admin) are ignored: known ones stay, none left → kortix", async () => {
     const some = await ctx.client.as(ctx.P.ANON).post("/v1/oauth/register", { redirect_uris: ["http://localhost:1/cb"], scope: "openid profile offline_access" });

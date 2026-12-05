@@ -882,6 +882,26 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'BOX: kortixd withholds the kortix-browser-accounts skill.',
   },
   {
+    key: 'session_browser',
+    name: 'Cloud browser for sessions',
+    description:
+      'Agents browse in a cloud browser instead of the browser inside their computer. You watch it live in the session’s Cloud browser panel and take control when a page needs you. It leaves through a residential network in the workspace’s country. A session that uses a Browser account browses as that account.',
+    stability: 'experimental',
+    // Work in progress: v1 ships the provider, the live view with take
+    // control, workspace defaults and billing. Agent-asked handoffs follow.
+    wip: true,
+    // The browser is a Platinum browser in the sandbox org.
+    available: () => Boolean(config.PLATINUM_API_URL && config.PLATINUM_API_KEY),
+    platformDefault: () => false,
+    enforcement: 'routes',
+    enforcementNote:
+      'BOX: a box boots with AGENT_BROWSER_PROVIDER=kortix only while the flag is on (projects/lib/feature-flag-env.ts); ' +
+      'off, agent-browser starts the image’s Chromium exactly as before. Boot-only: a change reaches the next new box. ' +
+      'ROUTES: /v1/projects/:id/session-browser/launch answers {kind:"local"} while it is off (a box booted with it on ' +
+      'falls back to the in-sandbox Chromium); the person routes (sessions/:sid/browser, browser-defaults) answer 403 ' +
+      'feature_disabled. kortixd withholds the kortix-session-browser skill.',
+  },
+  {
     key: 'library',
     name: 'Library',
     description: 'One Library page for everything agents make: the Apps they deploy and the docs, slides, sheets and pages they publish share one grid, one search and one set of folders, with a tab per kind and Create for slides and sheets. Off, Apps and Artifacts are two pages with their own sidebar rows. Work in progress.',

@@ -7,7 +7,7 @@
  * terminal's `?token=`, OAuth-style `access_token` / `refresh_token`, and the
  * one-shot `public_share` token.
  */
-const SECRET_NAMES = ['ticket', 'token', 'access_token', 'refresh_token', 'public_share'] as const;
+const SECRET_NAMES = ['ticket', 'token', 'access_token', 'refresh_token', 'public_share', 'preview_ticket', '__kortix_access'] as const;
 const SECRET_PARAMS = new Set<string>(SECRET_NAMES);
 /** Any `name=value` pair of a query: the decoded name decides, not its spelling. */
 const QUERY_PAIR = /(^|[?&])([^=&#\s"'?]+)=[^&#\s"']*/g;
@@ -30,9 +30,22 @@ export function isSecretQueryParam(name: string): boolean {
   return SECRET_PARAMS.has(decoded.toLowerCase());
 }
 
-/** `…?ticket=abc&x=1` → `…?ticket=<redacted>&x=1`, for every spelling of a credential name. Any other text is unchanged. */
+/**
+ * Routes whose next path segment is itself a credential: a setup, share, sign-in
+ * or approval link, a signed asset URL, a device code. Its value never reaches a
+ * log line or an error report either (`/v1/setup-links/secret/<redacted>`).
+ */
+const PATH_SECRET =
+  /(\/v1\/(?:p\/public-share|p\/share|notifications\/device-token|approval-links|apps\/icons|artifacts\/s|channels\/(?:slack|teams)\/identity\/login|public\/responses|setup-links\/(?:connectors|secret)|tunnel\/device-auth)\/)([^/?#\s"']+)/g;
+
+/**
+ * `…?ticket=abc&x=1` → `…?ticket=<redacted>&x=1`, for every spelling of a credential name,
+ * and `/v1/setup-links/secret/abc` → `/v1/setup-links/secret/<redacted>`. Any other text is unchanged.
+ */
 export function redactUrlSecrets(text: string): string {
-  return text.replace(QUERY_PAIR, (match, lead: string, name: string) => (isSecretQueryParam(name) ? `${lead}${name}=${REDACTED}` : match));
+  return text
+    .replace(QUERY_PAIR, (match, lead: string, name: string) => (isSecretQueryParam(name) ? `${lead}${name}=${REDACTED}` : match))
+    .replace(PATH_SECRET, (_match, prefix: string) => `${prefix}${REDACTED}`);
 }
 
 function isPlainObject(value: object): value is Record<string, unknown> {

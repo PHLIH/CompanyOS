@@ -1057,6 +1057,7 @@ test('FEATURE_FLAG_KEYS lists every flag key exactly once', () => {
     'agent_vault',
     'agent_payments',
     'browser_accounts',
+    'session_browser',
     'library',
     'desktop_toolbar',
   ];

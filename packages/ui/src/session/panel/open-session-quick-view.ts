@@ -70,8 +70,8 @@ export function openSessionQuickView(
   // on /workspaces/:id/sessions/:id.
   const activePanelSessionId = getActivePanelSessionId();
 
-  // Reminders and Desktop are Easy details with no Advanced tab: they take the request path in both modes.
-  if (panelMode === 'advanced' && view !== 'reminders' && view !== 'desktop') {
+  // Reminders, Desktop and the Cloud browser are Easy details with no Advanced tab: they take the request path in both modes.
+  if (panelMode === 'advanced' && view !== 'reminders' && view !== 'desktop' && view !== 'cloud-browser') {
     if (activePanelSessionId) {
       // `SessionPanelView` calls the file explorer 'explorer'; its 'files'
       // member is the git-changes diff view. The quick-view vocabulary uses

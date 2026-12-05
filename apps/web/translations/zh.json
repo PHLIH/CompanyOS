@@ -1426,6 +1426,10 @@
           "name": "Browser 连接器",
           "description": "Browser 连接器：每个账号都是一个始终登录某个网站的云端浏览器配置文件。你通过实时视图登录一次，代理即以该账号使用网站，且永远看不到密码。开发中。"
         },
+        "session_browser": {
+          "name": "会话云浏览器",
+          "description": "智能体使用云浏览器浏览网页，而不是其计算机中的浏览器。你可以在会话的“云浏览器”面板中实时观看，并在页面需要你时接管控制。流量通过工作区所在国家/地区的住宅网络出站。开发中。"
+        },
         "phone_channel": {
           "name": "电话渠道",
           "description": "智能体在 Telnyx 上获得电话号码：可以发短信、打电话并实时通话，人们可以通过短信或电话联系它们。开发中。"
@@ -27225,6 +27229,32 @@
     "agentControl": "Kortix 正在控制",
     "returnControl": "交还控制权",
     "escape": "Esc"
+  },
+  "sessionCloudBrowser": {
+    "title": "云浏览器",
+    "account": "账户：{name}",
+    "residential": "住宅网络，{country}",
+    "customProxy": "自定义代理",
+    "userControl": "你正在控制",
+    "heldElsewhere": "其他人正在控制",
+    "agentControl": "Kortix 正在控制",
+    "returnControl": "交还控制",
+    "takeOver": "接管控制",
+    "openTab": "在新标签页中打开",
+    "none": "还没有云浏览器。",
+    "noneHint": "智能体打开页面时会启动。",
+    "starting": "正在启动云浏览器…",
+    "startingHint": "冷启动最多可能需要一分钟。",
+    "stopped": "云浏览器已停止。",
+    "stoppedHint": "它处于空闲状态或已关闭。智能体打开页面时会再次启动。"
+  },
+  "browserDefaults": {
+    "title": "云浏览器",
+    "description": "每个会话的云浏览器设置：网络、显示、指纹和超时。使用浏览器账户的会话会采用该账户的设置。更改将应用于保存后启动的浏览器。",
+    "headlessHint": "无人观看的会话（触发器、计划、频道）始终以无头模式运行。规格和价格相同。",
+    "save": "保存",
+    "saving": "正在保存…",
+    "saved": "云浏览器默认设置已保存"
   },
   "voiceCall": {
     "title": "语音通话",

@@ -74,6 +74,19 @@ export const AGENT_BROWSER_PLUGIN_CONFIG = {
 export const AGENT_BROWSER_PLUGIN_CONFIG_B64 = btoa(JSON.stringify(AGENT_BROWSER_PLUGIN_CONFIG));
 
 /**
+ * `AGENT_BROWSER_PLUGINS` for a box whose agent browses in its session's cloud
+ * browser (the `session_browser` flag; apps/api/src/projects/lib/feature-flag-env.ts):
+ * the same `kortix` plugin, also a browser provider (`browser.launch`,
+ * `browser.close`: apps/cli/src/commands/browser-provider.ts). The variable
+ * REPLACES the baked config's plugin list, so the credential plugin stays in it.
+ * Set with `AGENT_BROWSER_PROVIDER=kortix`; the baked config is unchanged, so a
+ * box without the flag (and the image itself) is exactly as before.
+ */
+export const AGENT_BROWSER_SESSION_BROWSER_PLUGINS = JSON.stringify(
+  AGENT_BROWSER_PLUGIN_CONFIG.plugins.map((plugin) => ({ ...plugin, capabilities: [...plugin.capabilities, 'browser.provider'] })),
+);
+
+/**
  * Hardcoded "platform default" Dockerfile. Used when a session boots from
  * Kortix's default template — no user customization, just Ubuntu plus the
  * Kortix runtime layer on top. The workspace gets cloned at boot.

@@ -1426,6 +1426,10 @@
           "name": "Browser-Connector",
           "description": "Der Browser-Connector: Jedes Konto ist ein Cloud-Browserprofil, das bei einer Website angemeldet bleibt. Du meldest dich einmal über eine Live-Ansicht an; Agenten nutzen die Website als dieses Konto und sehen das Passwort nie. In Arbeit."
         },
+        "session_browser": {
+          "name": "Cloud-Browser für Sitzungen",
+          "description": "Agenten surfen in einem Cloud-Browser statt im Browser ihres Computers. Du siehst ihn live im Bereich „Cloud-Browser“ der Sitzung und übernimmst die Steuerung, wenn eine Seite dich braucht. Der Verkehr läuft über ein Residential-Netz im Land des Workspace. In Arbeit."
+        },
         "phone_channel": {
           "name": "Telefonkanal",
           "description": "Agenten erhalten Telefonnummern bei Telnyx: Sie senden SMS, telefonieren und sprechen live, und Menschen erreichen sie per SMS oder Anruf. In Arbeit."
@@ -27225,6 +27229,32 @@
     "agentControl": "Kortix hat die Kontrolle",
     "returnControl": "Kontrolle zurückgeben",
     "escape": "Esc"
+  },
+  "sessionCloudBrowser": {
+    "title": "Cloud-Browser",
+    "account": "Konto: {name}",
+    "residential": "Residential, {country}",
+    "customProxy": "Eigener Proxy",
+    "userControl": "Du hast die Steuerung",
+    "heldElsewhere": "Jemand anderes hat die Steuerung",
+    "agentControl": "Kortix hat die Steuerung",
+    "returnControl": "Steuerung zurückgeben",
+    "takeOver": "Steuerung übernehmen",
+    "openTab": "In neuem Tab öffnen",
+    "none": "Noch kein Cloud-Browser.",
+    "noneHint": "Er startet, sobald der Agent eine Seite öffnet.",
+    "starting": "Cloud-Browser wird gestartet…",
+    "startingHint": "Ein Kaltstart kann bis zu einer Minute dauern.",
+    "stopped": "Der Cloud-Browser wurde beendet.",
+    "stoppedHint": "Er war inaktiv oder wurde geschlossen. Er startet wieder, sobald der Agent eine Seite öffnet."
+  },
+  "browserDefaults": {
+    "title": "Cloud-Browser",
+    "description": "Wie der Cloud-Browser jeder Sitzung ist: Netzwerk, Anzeige, Fingerabdruck und Zeitlimits. Eine Sitzung mit einem Browser-Konto nutzt dessen Einstellungen. Änderungen gelten für Browser, die nach dem Speichern starten.",
+    "headlessHint": "Eine Sitzung, die niemand beobachtet (Trigger, Zeitplan, Kanal), läuft immer headless. Gleiche Größe, gleicher Preis.",
+    "save": "Speichern",
+    "saving": "Wird gespeichert…",
+    "saved": "Cloud-Browser-Standards gespeichert"
   },
   "voiceCall": {
     "title": "Sprachanruf",

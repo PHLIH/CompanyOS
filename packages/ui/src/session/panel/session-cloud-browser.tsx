@@ -1,0 +1,246 @@
+'use client';
+
+/**
+ * `SessionCloudBrowser` — the session's cloud browser, live (flag `session_browser`).
+ *
+ * With the flag on, the agent's agent-browser drives a Platinum browser instead
+ * of the Chromium in its computer. This panel frames Platinum's live view of
+ * it: a `view` link while the agent works, and a `drive` link (tabs, address
+ * bar, mouse, keyboard) while the person has control. "Take control" starts a
+ * Platinum handoff, so the agent's clicks and typing wait until "Return
+ * control" (or 30 minutes). Every link is minted for this viewer by the API,
+ * lives 15 minutes, and stays in this component's state only: it is a secret.
+ *
+ * The live page posts `{ type: 'platinum.live', event }` to this window; a
+ * `handoff_ended` event (the handoff timed out) returns the panel to watching.
+ */
+
+import { useTranslations } from '../../i18n';
+import { Button } from '../../primitives/button';
+import { ButtonGroup } from '../../primitives/button-group';
+import Loading from '../../primitives/loading';
+import { useIsMobile } from '../../internal/hooks';
+import { PanelWidthButton } from '../../files/viewer/viewer-actions';
+import { CloseButton, DetailSidebarToggle } from '../../files/viewer/viewer-chrome';
+import { cn } from '../../lib/utils';
+import {
+  useReleaseSessionBrowser,
+  useSessionBrowser,
+  useSessionBrowserLiveLink,
+  useTakeOverSessionBrowser,
+} from '@kortix/sdk/react';
+import { ArrowSquareOutIcon, BrowserIcon, GlobeHemisphereWestIcon } from '@phosphor-icons/react';
+import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { SESSION_BAR_CLASS } from '../../internal/layout/panel-chrome';
+
+/** A link lives 15 minutes; a new one is minted before that, so the frame never goes dark. */
+const LINK_REFRESH_MS = 12 * 60_000;
+const LIVE_STATES = new Set(['running', 'unresponsive', 'resuming']);
+
+const subscribeVisibility = (onChange: () => void) => {
+  document.addEventListener('visibilitychange', onChange);
+  return () => document.removeEventListener('visibilitychange', onChange);
+};
+const tabVisible = () => document.visibilityState === 'visible';
+
+interface Frame {
+  url: string;
+  mode: 'view' | 'drive';
+  handoffId: string | null;
+  at: number;
+}
+
+export function SessionCloudBrowser({
+  projectId,
+  projectSessionId,
+  onClose,
+}: {
+  projectId: string;
+  projectSessionId: string;
+  onClose: () => void;
+}) {
+  const t = useTranslations('sessionCloudBrowser');
+  const isMobile = useIsMobile();
+  const visible = useSyncExternalStore(subscribeVisibility, tabVisible, () => true);
+  const status = useSessionBrowser(projectId, projectSessionId, { enabled: visible });
+  const mintLink = useSessionBrowserLiveLink(projectId, projectSessionId);
+  const takeOver = useTakeOverSessionBrowser(projectId, projectSessionId);
+  const release = useReleaseSessionBrowser(projectId, projectSessionId);
+  const [frame, setFrame] = useState<Frame | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+
+  const browser = status.data?.browser ?? null;
+  const live = !!browser && LIVE_STATES.has(browser.state);
+  const control = frame?.mode === 'drive';
+  // Someone else (another viewer, or this person in another tab) holds the browser.
+  const heldElsewhere = !!browser?.takeover?.active && !control;
+  // A new browser (the agent closed it, or it idled and started again) needs a new link.
+  const identity = browser ? `${browser.kind}:${browser.account ?? ''}` : null;
+
+  const watch = useCallback(async () => {
+    try {
+      const link = await mintLink.mutateAsync('view');
+      setFrame({ url: link.url, mode: 'view', handoffId: null, at: Date.now() });
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, projectSessionId]);
+
+  // Watch whenever a browser runs and no link is shown, and refresh a link before it ends.
+  useEffect(() => {
+    if (!live || !visible) {
+      if (!live) setFrame(null);
+      return;
+    }
+    if (!frame) {
+      void watch();
+      return;
+    }
+    if (frame.mode === 'drive') return;
+    const timer = setTimeout(() => void watch(), Math.max(1_000, frame.at + LINK_REFRESH_MS - Date.now()));
+    return () => clearTimeout(timer);
+  }, [live, visible, frame, watch]);
+
+  useEffect(() => {
+    setFrame(null);
+  }, [identity]);
+
+  // The live page's own events: a handoff that timed out returns control to the agent.
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frameRef.current?.contentWindow) return;
+      const data = event.data as { type?: unknown; event?: unknown } | null;
+      if (data?.type === 'platinum.live' && data.event === 'handoff_ended') void watch();
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [watch]);
+
+  const onTakeOver = async () => {
+    try {
+      const held = await takeOver.mutateAsync();
+      setFrame({ url: held.live_url, mode: 'drive', handoffId: held.handoff_id, at: Date.now() });
+      setError(null);
+      frameRef.current?.focus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const onRelease = async () => {
+    try {
+      await release.mutateAsync(frame?.handoffId ?? null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+    await watch();
+  };
+
+  const subtitle = browser
+    ? [
+        browser.kind === 'account' && browser.account ? t('account', { name: browser.account }) : null,
+        browser.proxy === 'managed' && browser.country ? t('residential', { country: browser.country }) : browser.proxy === 'custom' ? t('customProxy') : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+
+  return (
+    <div className="bg-background @container/cloudbrowser flex h-full min-h-0 min-w-0 flex-col">
+      <div className={cn(SESSION_BAR_CLASS, 'gap-1 px-2')}>
+        <DetailSidebarToggle className="size-7" />
+        <BrowserIcon className="text-muted-foreground ml-1 size-3.5 shrink-0" />
+        <span className="truncate text-sm font-medium">{t('title')}</span>
+        {subtitle && <span className="text-muted-foreground hidden truncate text-xs @md/cloudbrowser:inline">{subtitle}</span>}
+        <div className="flex-1" />
+        {live && (
+          <div className="flex shrink-0 items-center gap-2 pr-1">
+            <span className="text-muted-foreground hidden truncate text-xs @lg/cloudbrowser:inline">
+              {control ? t('userControl') : heldElsewhere ? t('heldElsewhere') : t('agentControl')}
+            </span>
+            <Button
+              variant={control ? 'secondary' : 'default'}
+              size="xs"
+              aria-pressed={control}
+              disabled={takeOver.isPending || release.isPending || heldElsewhere}
+              onClick={control ? onRelease : onTakeOver}
+            >
+              {control ? t('returnControl') : t('takeOver')}
+            </Button>
+          </div>
+        )}
+        <ButtonGroup className="shrink-0">
+          <Button
+            variant="secondary"
+            size="icon"
+            className="size-7"
+            disabled={!frame}
+            aria-label={t('openTab')}
+            onClick={() => frame && window.open(frame.url, '_blank', 'noopener,noreferrer')}
+          >
+            <ArrowSquareOutIcon className="size-3.5" />
+          </Button>
+          <PanelWidthButton isMobile={isMobile} />
+          <CloseButton onClose={onClose} />
+        </ButtonGroup>
+      </div>
+
+      <div
+        data-slot="cloud-browser-screen"
+        data-control={control ? 'user' : 'agent'}
+        className={cn('bg-muted relative min-h-0 flex-1 overflow-hidden', control && 'ring-primary ring-2 ring-inset')}
+      >
+        {status.isLoading ? (
+          <Centered>
+            <Loading className="size-4" />
+          </Centered>
+        ) : !browser ? (
+          <Notice title={t('none')} hint={t('noneHint')} />
+        ) : browser.state === 'starting' ? (
+          <Notice title={t('starting')} hint={t('startingHint')}>
+            <Loading className="size-4" />
+          </Notice>
+        ) : !live ? (
+          <Notice title={t('stopped')} hint={t('stoppedHint')} />
+        ) : frame ? (
+          <iframe
+            key={frame.url}
+            ref={frameRef}
+            src={frame.url}
+            title={t('title')}
+            className="h-full w-full border-0"
+            allow="clipboard-read; clipboard-write; fullscreen"
+            referrerPolicy="no-referrer"
+          />
+        ) : (
+          <Centered>
+            <Loading className="size-4" />
+          </Centered>
+        )}
+        {error && (
+          <div role="alert" className="bg-background/95 text-destructive absolute inset-x-3 bottom-3 rounded-md border px-3 py-2 text-xs">
+            {error}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Centered({ children }: { children: ReactNode }) {
+  return <div className="flex h-full items-center justify-center">{children}</div>;
+}
+
+function Notice({ title, hint, children }: { title: string; hint: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm">
+      <GlobeHemisphereWestIcon className="size-10 opacity-20" />
+      <p>{title}</p>
+      <p className="max-w-sm text-xs">{hint}</p>
+      {children}
+    </div>
+  );
+}

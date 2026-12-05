@@ -1426,6 +1426,10 @@
           "name": "Connettore Browser",
           "description": "Il connettore Browser: ogni account è un profilo di browser cloud che resta connesso a un sito. Accedi una volta da una vista dal vivo; gli agenti usano il sito come quell’account e non vedono mai la password. In sviluppo."
         },
+        "session_browser": {
+          "name": "Browser cloud per le sessioni",
+          "description": "Gli agenti navigano in un browser cloud invece che nel browser del loro computer. Lo guardi dal vivo nel pannello «Browser cloud» della sessione e prendi il controllo quando una pagina ha bisogno di te. Esce da una rete residenziale nel paese del workspace. In sviluppo."
+        },
         "phone_channel": {
           "name": "Canale telefonico",
           "description": "Gli agenti ottengono numeri di telefono su Telnyx: inviano SMS, fanno chiamate e parlano dal vivo, e le persone li raggiungono con un SMS o una chiamata. In sviluppo."
@@ -27225,6 +27229,32 @@
     "agentControl": "Kortix ha il controllo",
     "returnControl": "Restituisci il controllo",
     "escape": "Esc"
+  },
+  "sessionCloudBrowser": {
+    "title": "Browser cloud",
+    "account": "Account: {name}",
+    "residential": "Residenziale, {country}",
+    "customProxy": "Proxy personalizzato",
+    "userControl": "Hai il controllo",
+    "heldElsewhere": "Qualcun altro ha il controllo",
+    "agentControl": "Kortix ha il controllo",
+    "returnControl": "Restituisci il controllo",
+    "takeOver": "Prendi il controllo",
+    "openTab": "Apri in una nuova scheda",
+    "none": "Nessun browser cloud per ora.",
+    "noneHint": "Si avvia quando l’agente apre una pagina.",
+    "starting": "Avvio del browser cloud…",
+    "startingHint": "Un avvio a freddo può richiedere fino a un minuto.",
+    "stopped": "Il browser cloud si è fermato.",
+    "stoppedHint": "Era inattivo o è stato chiuso. Si riavvia quando l’agente apre una pagina."
+  },
+  "browserDefaults": {
+    "title": "Browser cloud",
+    "description": "Com’è il browser cloud di ogni sessione: rete, schermo, impronta e timeout. Una sessione che usa un account browser prende le impostazioni di quell’account. Le modifiche valgono per i browser avviati dopo il salvataggio.",
+    "headlessHint": "Una sessione che nessuno guarda (un trigger, una pianificazione, un canale) gira sempre senza interfaccia. Stesse dimensioni e prezzo.",
+    "save": "Salva",
+    "saving": "Salvataggio…",
+    "saved": "Impostazioni predefinite del browser cloud salvate"
   },
   "voiceCall": {
     "title": "Chiamata vocale",

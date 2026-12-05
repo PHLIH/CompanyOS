@@ -4,6 +4,7 @@ import { config } from '../../config';
 import { resolveFeatureFlag, resolveFeatureFlags } from '../../feature-flags/registry';
 import { db } from '../../shared/db';
 import { isPlatinumConfigured } from '../../shared/platinum';
+import { AGENT_BROWSER_SESSION_BROWSER_PLUGINS } from '../../snapshots/dockerfile-layer';
 import { projectsView } from '../../workspaces/rows';
 
 /**
@@ -68,6 +69,18 @@ export function featureFlagsEnvValue(metadata: unknown): string {
     .join(',');
 }
 
+/**
+ * The session browser (`session_browser`): every agent-browser command in the
+ * box launches through the `kortix` plugin, which asks the API for the
+ * session's cloud browser (apps/cli/src/commands/browser-provider.ts). Without
+ * these two variables agent-browser starts the image's Chromium, as it does in
+ * every box without the flag. Boot-only, like every flag here.
+ */
+export function sessionBrowserSandboxEnv(metadata: unknown): Record<string, string> {
+  if (!resolveFeatureFlag(metadata, 'session_browser')) return {};
+  return { AGENT_BROWSER_PROVIDER: 'kortix', AGENT_BROWSER_PLUGINS: AGENT_BROWSER_SESSION_BROWSER_PLUGINS };
+}
+
 export async function buildFeatureFlagSandboxEnv(projectId: string): Promise<Record<string, string>> {
   const [row] = await db
     .select({ metadata: projectsView.metadata })
@@ -77,5 +90,6 @@ export async function buildFeatureFlagSandboxEnv(projectId: string): Promise<Rec
   return {
     [FEATURE_FLAGS_ENV_NAME]: featureFlagsEnvValue(row?.metadata),
     ...(resolveFeatureFlag(row?.metadata, 'chat_front') ? { [SUBAGENT_MAX_DEPTH_ENV_NAME]: String(FRONT_THREAD_MAX_DEPTH) } : {}),
+    ...sessionBrowserSandboxEnv(row?.metadata),
   };
 }

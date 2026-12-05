@@ -55,7 +55,9 @@ async function mount(node: ReactNode) {
   return host;
 }
 async function frameSrc(host: HTMLElement, box: string) {
-  for (let i = 0; i < 20 && !host.querySelector('iframe')?.getAttribute('src')?.includes(box); i++) {
+  // Up to 200 turns: the frame waits on two fetches (preview config, child session), and a
+  // loaded CI runner needed more than 20. It returns as soon as the frame points at `box`.
+  for (let i = 0; i < 200 && !host.querySelector('iframe')?.getAttribute('src')?.includes(box); i++) {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   }
   return host.querySelector('iframe')?.getAttribute('src') ?? '';

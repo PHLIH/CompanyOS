@@ -25,6 +25,9 @@ import type { EmailOtpType } from '@supabase/supabase-js';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
+/** A cleared cookie carries the same attributes as a set one, so a scanner never sees a weaker Set-Cookie. */
+const CLEARED_COOKIE = { maxAge: 0, path: '/', httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production' };
+
 /**
  * Auth Callback Route - Web Handler
  *
@@ -360,14 +363,14 @@ async function handleCallback(request: NextRequest, searchParams: URLSearchParam
 
       // The bounce is spent: its attribution has been used to resolve this
       // destination and must not survive to demote the next sign-in.
-      response.cookies.set(AUTH_BOUNCE_COOKIE, '', { maxAge: 0, path: '/' });
+      response.cookies.set(AUTH_BOUNCE_COOKIE, '', CLEARED_COOKIE);
 
       // Clear stale legacy instance cookie so repo-first sessions do not inherit it after login.
-      response.cookies.set(ACTIVE_INSTANCE_COOKIE, '', { maxAge: 0, path: '/' });
+      response.cookies.set(ACTIVE_INSTANCE_COOKIE, '', CLEARED_COOKIE);
 
       // Clear referral cookie if it was processed
       if (shouldClearReferralCookie) {
-        response.cookies.set('pending-referral-code', '', { maxAge: 0, path: '/' });
+        response.cookies.set('pending-referral-code', '', CLEARED_COOKIE);
       }
 
       return response;

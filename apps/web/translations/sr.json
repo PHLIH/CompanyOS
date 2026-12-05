@@ -1426,6 +1426,10 @@
           "name": "Browser конектор",
           "description": "Browser конектор: сваки налог је профил прегледача у облаку који остаје пријављен на један сајт. Пријавиш се једном кроз приказ уживо; агенти користе сајт као тај налог и никад не виде лозинку. У изради."
         },
+        "session_browser": {
+          "name": "Pregledač u oblaku za sesije",
+          "description": "Agenti pregledaju veb u pregledaču u oblaku umesto u pregledaču na svom računaru. Pratiš ga uživo u panelu „Pregledač u oblaku“ sesije i preuzimaš kontrolu kada stranici trebaš. Saobraćaj izlazi preko rezidencijalne mreže u zemlji radnog prostora. U izradi."
+        },
         "phone_channel": {
           "name": "Telefonski kanal",
           "description": "Agenti dobijaju telefonske brojeve na Telnyx-u: šalju SMS poruke, upućuju pozive i razgovaraju uživo, a ljudi do njih dolaze porukom ili pozivom. U izradi."
@@ -27225,6 +27229,32 @@
     "agentControl": "Kortix има контролу",
     "returnControl": "Врати контролу",
     "escape": "Esc"
+  },
+  "sessionCloudBrowser": {
+    "title": "Pregledač u oblaku",
+    "account": "Nalog: {name}",
+    "residential": "Rezidencijalna, {country}",
+    "customProxy": "Sopstveni proksi",
+    "userControl": "Ti imaš kontrolu",
+    "heldElsewhere": "Neko drugi ima kontrolu",
+    "agentControl": "Kortix ima kontrolu",
+    "returnControl": "Vrati kontrolu",
+    "takeOver": "Preuzmi kontrolu",
+    "openTab": "Otvori u novoj kartici",
+    "none": "Još nema pregledača u oblaku.",
+    "noneHint": "Pokreće se kada agent otvori stranicu.",
+    "starting": "Pokreće se pregledač u oblaku…",
+    "startingHint": "Hladno pokretanje može trajati do jednog minuta.",
+    "stopped": "Pregledač u oblaku je zaustavljen.",
+    "stoppedHint": "Bio je neaktivan ili je zatvoren. Ponovo se pokreće kada agent otvori stranicu."
+  },
+  "browserDefaults": {
+    "title": "Pregledač u oblaku",
+    "description": "Kakav je pregledač u oblaku svake sesije: mreža, prikaz, otisak i vremenska ograničenja. Sesija koja koristi nalog pregledača preuzima podešavanja tog naloga. Izmene važe za pregledače pokrenute nakon čuvanja.",
+    "headlessHint": "Sesija koju niko ne prati (okidač, raspored, kanal) uvek radi bez prikaza. Ista veličina i cena.",
+    "save": "Sačuvaj",
+    "saving": "Čuvanje…",
+    "saved": "Podrazumevana podešavanja pregledača u oblaku su sačuvana"
   },
   "voiceCall": {
     "title": "Гласовни позив",

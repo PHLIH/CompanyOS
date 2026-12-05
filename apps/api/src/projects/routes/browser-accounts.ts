@@ -205,8 +205,8 @@ async function ownerFilter(c: Context, loaded: Loaded): Promise<(owner: BrowserA
   };
 }
 
-/** May this person manage (sign in, remove) or use (read) the account? */
-async function accountAllowed(c: Context, loaded: Loaded, connectionId: string, intent: Intent): Promise<boolean> {
+/** May this person manage (sign in, remove) or use (read) the account? Also the session browser's rule for an account's browser (./session-browser.ts). */
+export async function browserAccountAllowed(c: Context, loaded: Loaded, connectionId: string, intent: Intent): Promise<boolean> {
   if (!isUuid(connectionId)) return false;
   const owner = (await browserAccountOwners(loaded.row.projectId)).find((o) => o.connectionId === connectionId);
   if (!owner) return false;
@@ -341,7 +341,7 @@ export function registerBrowserAccountsRoutes(): void {
       const connectionId = c.req.param('connectionId');
       const access = await personAccess(c, projectId);
       if ('refusal' in access) return access.refusal as never;
-      if (!(await accountAllowed(c, access.loaded, connectionId, 'use'))) return notFound(c) as never;
+      if (!(await browserAccountAllowed(c, access.loaded, connectionId, 'use'))) return notFound(c) as never;
       try {
         return c.json(await getBrowserAccountView(projectId, connectionId, access.loaded.userId), 200);
       } catch (error) {
@@ -380,7 +380,7 @@ export function registerBrowserAccountsRoutes(): void {
       const connectionId = c.req.param('connectionId');
       const access = await personAccess(c, projectId);
       if ('refusal' in access) return access.refusal as never;
-      if (!(await accountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
+      if (!(await browserAccountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
       const body = await readJsonObject(c);
       try {
         return c.json(
@@ -416,7 +416,7 @@ export function registerBrowserAccountsRoutes(): void {
       const connectionId = c.req.param('connectionId');
       const access = await personAccess(c, projectId);
       if ('refusal' in access) return access.refusal as never;
-      if (!(await accountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
+      if (!(await browserAccountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
       try {
         return c.json(await startConnect({ projectId, connectionId, userId: access.loaded.userId }), 200);
       } catch (error) {
@@ -445,7 +445,7 @@ export function registerBrowserAccountsRoutes(): void {
       const connectionId = c.req.param('connectionId');
       const access = await personAccess(c, projectId);
       if ('refusal' in access) return access.refusal as never;
-      if (!(await accountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
+      if (!(await browserAccountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
       try {
         return c.json(await completeConnect({ projectId, connectionId, userId: access.loaded.userId }), 200);
       } catch (error) {
@@ -470,7 +470,7 @@ export function registerBrowserAccountsRoutes(): void {
       const connectionId = c.req.param('connectionId');
       const access = await personAccess(c, projectId);
       if ('refusal' in access) return access.refusal as never;
-      if (!(await accountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
+      if (!(await browserAccountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
       try {
         return c.json(await cancelConnect({ projectId, connectionId, userId: access.loaded.userId }), 200);
       } catch (error) {
@@ -495,7 +495,7 @@ export function registerBrowserAccountsRoutes(): void {
       const connectionId = c.req.param('connectionId');
       const access = await personAccess(c, projectId);
       if ('refusal' in access) return access.refusal as never;
-      if (!(await accountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
+      if (!(await browserAccountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
       try {
         await deleteBrowserAccount({ projectId, connectionId });
         return c.json({ deleted: true as const }, 200);

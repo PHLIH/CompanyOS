@@ -192,6 +192,11 @@ const IMPERSONATION_FORBIDDEN_ROUTES: ForbiddenRoute[] = [
   // write a durable signed-in profile, an operator-chosen network exit or a
   // live link that drives it. Reads (the account list and one account) stay open.
   { re: /^\/v1\/projects\/[^/]+\/browser-accounts(\/|$)/ },
+  // The session browser: a live link or take-over drives the customer's signed-in
+  // cloud browser, and the workspace's browser defaults outlive the grant. The
+  // panel's read (GET) stays open.
+  { re: /^\/v1\/projects\/[^/]+\/sessions\/[^/]+\/browser\/(live-url|takeover|release)$/ },
+  { re: /^\/v1\/projects\/[^/]+\/browser-defaults$/ },
   // A paired computer added to a project is a computer ACCOUNT: the same
   // durable access to a real machine as a connection.
   { re: /^\/v1\/projects\/[^/]+\/computers(\/|$)/ },

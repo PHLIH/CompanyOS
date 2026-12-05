@@ -51,9 +51,11 @@ export function publicResponseHeaders(upstreamHeaders: Headers, origin: string):
   headers.append('Content-Security-Policy', PUBLIC_SHARE_SANDBOX_CSP);
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'no-referrer');
+  // A public share carries no credential, so any page may read it: answer `*`,
+  // never the caller's own Origin (a reflected Origin reads like an allowlist bypass).
   if (origin) {
-    headers.set('Access-Control-Allow-Origin', origin);
-    headers.set('Access-Control-Allow-Credentials', 'false');
+    headers.set('Access-Control-Allow-Origin', '*');
+    headers.delete('Access-Control-Allow-Credentials');
   }
   return headers;
 }

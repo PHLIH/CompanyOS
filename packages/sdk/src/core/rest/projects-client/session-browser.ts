@@ -1,0 +1,88 @@
+// The session browser: a session's agent browses in a cloud browser (on
+// Platinum) instead of the Chromium inside its computer. A person watches it
+// live and takes control from the session's Browser panel. Workspace defaults
+// set what each session's browser is (network, display, fingerprint, timeouts);
+// a session that uses a Browser account browses as that account instead.
+// Behind the workspace flag `session_browser`.
+
+import { backendApi } from '../../http/api-client';
+import type { BrowserRegion, BrowserSettings, BrowserSettingsInput } from './browser-accounts';
+import { unwrap } from './shared';
+
+export interface SessionBrowser {
+  /** `account`: the session is using a Browser account, and this is that account's browser. */
+  kind: 'session' | 'account';
+  /** `starting` while the browser is created; then `running`, `paused`, `deleted`, … */
+  state: string;
+  /** The Browser account's name when `kind` is `account`. */
+  account: string | null;
+  headful: boolean;
+  /** ISO country the residential network leaves from. */
+  country: string | null;
+  /** `managed` (residential) or `none`. */
+  proxy: string;
+  /** A person holds control: the agent's input waits until `expires_at` or a release. */
+  takeover: { active: boolean; instructions: string | null; expires_at: string | null } | null;
+}
+
+/** `browser` is null until the agent first opens a page. */
+export interface SessionBrowserStatus {
+  enabled: boolean;
+  browser: SessionBrowser | null;
+}
+
+/** A live view for one viewer. Treat `url` as a secret: whoever holds it holds the link. */
+export interface SessionBrowserLiveLink {
+  url: string;
+  expires_at: string;
+}
+
+export type SessionBrowserLiveMode = 'view' | 'control' | 'drive';
+
+export interface BrowserDefaults {
+  settings: BrowserSettings;
+  countries: string[];
+  /** Offered only when the deployment has two or more regions. */
+  regions: BrowserRegion[];
+}
+
+const sessionBase = (projectId: string, sessionId: string) =>
+  `/workspaces/${projectId}/sessions/${encodeURIComponent(sessionId)}/browser`;
+
+/** What the session's cloud browser is now. */
+export async function getSessionBrowser(projectId: string, sessionId: string) {
+  return unwrap(await backendApi.get<SessionBrowserStatus>(sessionBase(projectId, sessionId)));
+}
+
+/** A live link to embed in an iframe: `view` to watch; `control` and `drive` need the session owner or a workspace manager. */
+export async function sessionBrowserLiveLink(projectId: string, sessionId: string, mode: SessionBrowserLiveMode = 'view') {
+  return unwrap(await backendApi.post<SessionBrowserLiveLink>(`${sessionBase(projectId, sessionId)}/live-url`, { mode }));
+}
+
+/** Take control: the agent's input waits, and `live_url` drives the browser (tabs, address bar, mouse, keyboard). */
+export async function takeOverSessionBrowser(projectId: string, sessionId: string) {
+  return unwrap(
+    await backendApi.post<{ live_url: string; expires_at: string; handoff_id: string | null }>(`${sessionBase(projectId, sessionId)}/takeover`, {}),
+  );
+}
+
+/** Give control back to the agent. */
+export async function releaseSessionBrowser(projectId: string, sessionId: string, handoffId?: string | null) {
+  return unwrap(
+    await backendApi.post<{ released: boolean }>(`${sessionBase(projectId, sessionId)}/release`, handoffId ? { handoff_id: handoffId } : {}),
+  );
+}
+
+/** The workspace's cloud browser defaults. */
+export async function getBrowserDefaults(projectId: string) {
+  return unwrap(await backendApi.get<BrowserDefaults>(`/workspaces/${projectId}/browser-defaults`));
+}
+
+/**
+ * Change the fields named in `settings`; the others keep their value. The
+ * network is `managed` or `none` (a custom proxy belongs on a Browser account).
+ * Applies to session browsers started after the change.
+ */
+export async function updateBrowserDefaults(projectId: string, settings: BrowserSettingsInput) {
+  return unwrap(await backendApi.put<BrowserDefaults>(`/workspaces/${projectId}/browser-defaults`, { settings }));
+}

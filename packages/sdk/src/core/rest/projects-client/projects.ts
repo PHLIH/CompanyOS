@@ -172,6 +172,8 @@ export type FeatureFlagKey =
   | 'agent_payments'
   /** Browser connector: each account is a Platinum browser profile signed in to one site, which agents open. Work in progress, off by default. */
   | 'browser_accounts'
+  /** Session browser: agent sessions browse in a Platinum cloud browser a person can watch and take over. Work in progress, off by default. */
+  | 'session_browser'
   /** Library: Apps and artifacts in one page at /apps, with a tab per kind and shared folders. Client-only, off by default. */
   | 'library'
   /** Desktop toolbar: the desktop app's title bar holds the sidebar toggle with Back and Forward. Client-only, off by default. */
@@ -253,6 +255,7 @@ export const FEATURE_FLAG_KEYS: readonly FeatureFlagKey[] = [
   'agent_vault',
   'agent_payments',
   'browser_accounts',
+  'session_browser',
   'library',
   'desktop_toolbar',
 ] as const;

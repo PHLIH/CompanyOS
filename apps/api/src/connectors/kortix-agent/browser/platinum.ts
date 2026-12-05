@@ -43,6 +43,23 @@ export interface PlatinumBrowser {
   cdp_url?: string;
   cdp_url_expires_at?: string;
   usage?: BrowserUsage | null;
+  headful?: boolean;
+  /** `{type: 'managed', country}` or a custom proxy's public part; null without one. */
+  proxy?: Record<string, unknown> | null;
+  metadata?: Record<string, string>;
+  /** The active handoff, or the last one to end (GET only). */
+  handoff?: Handoff | null;
+}
+
+/** A Platinum handoff: a person holds the browser while the agent's input waits (browsers-manage.md "Hand off to a person"). */
+export interface Handoff {
+  id: string;
+  status: 'active' | 'done' | 'failed' | 'timeout';
+  block: 'input' | 'all';
+  instructions: string | null;
+  started_at: string;
+  expires_at: string;
+  ended_at: string | null;
 }
 
 export interface LiveLink {
@@ -57,7 +74,8 @@ export interface SavedProfile {
 }
 
 export interface CreateBrowserInput {
-  profileId: string;
+  /** The saved profile to start from. Null: a fresh browser (a session's own browser, ./session.ts). */
+  profileId: string | null;
   /** The account's settings as create fields (./settings.ts browserCreateFields): proxy, fingerprint, display, region, idle timeout. */
   fields: Record<string, unknown>;
   maxDurationMinutes: number;
@@ -80,9 +98,12 @@ export function browsersConfigured(): boolean {
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 let fetchImpl: Fetch = (input, init) => fetch(input, init);
+/** Set while a test replaced the transport: its CDP URLs lead nowhere, so {@link warmCdp} does not dial them. */
+let fakeTransport = false;
 /** Tests replace the transport; never called in production. */
 export function setPlatinumBrowsersFetchForTests(fn: Fetch | null): void {
   fetchImpl = fn ?? ((input, init) => fetch(input, init));
+  fakeTransport = fn !== null;
 }
 
 async function call<T>(
@@ -161,7 +182,7 @@ export async function createBrowser(input: CreateBrowserInput): Promise<Platinum
     '/v1/browsers',
     {
       ...input.fields,
-      profile_id: input.profileId,
+      ...(input.profileId ? { profile_id: input.profileId } : {}),
       cdp_access: 'restricted',
       max_duration_minutes: input.maxDurationMinutes,
       on_expire: 'delete',
@@ -399,4 +420,113 @@ async function openPageOverCdp(cdpUrl: string, url: string, timeoutMs: number, o
       // already closed
     }
   }
+}
+
+/**
+ * Answer a CDP client the way agent-browser attaches, until one full round
+ * answers within `roundMs` or `budgetMs` runs out: open the socket, list the
+ * targets, attach to the first page and evaluate `1`. agent-browser gives up on
+ * a connect after about 5 s (two sockets, a dozen commands); a browser fresh
+ * from its create can answer slower than that for its first seconds (measured
+ * on Platinum Dev: 1.6–6.5 s for the first upgrade, then about 0.5 s). The
+ * session browser runs this before it hands the CDP URL to agent-browser.
+ * Never throws: false means the browser was still slow when the budget ran out.
+ */
+export async function warmCdp(cdpUrl: string, opts: { budgetMs: number; roundMs?: number } = { budgetMs: 8_000 }): Promise<boolean> {
+  if (fakeTransport) return true;
+  const roundMs = opts.roundMs ?? 2_000;
+  const deadline = Date.now() + opts.budgetMs;
+  while (Date.now() < deadline) {
+    const started = Date.now();
+    const answered = await cdpRound(cdpUrl, Math.min(roundMs * 3, Math.max(250, deadline - Date.now()))).catch(() => false);
+    if (answered && Date.now() - started <= roundMs) return true;
+  }
+  return false;
+}
+
+/** One attach round over a fresh socket; true once it answered. */
+async function cdpRound(cdpUrl: string, timeoutMs: number): Promise<boolean> {
+  const ws = new WebSocket(cdpUrl);
+  let nextId = 1;
+  const pending = new Map<number, (value: Record<string, unknown> | null) => void>();
+  const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) =>
+    new Promise<Record<string, unknown> | null>((resolve) => {
+      const id = nextId++;
+      pending.set(id, resolve);
+      ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    });
+  ws.onmessage = (event) => {
+    let message: { id?: number; result?: Record<string, unknown>; error?: unknown };
+    try {
+      message = JSON.parse(String(event.data));
+    } catch {
+      return;
+    }
+    if (typeof message.id !== 'number') return;
+    const waiter = pending.get(message.id);
+    pending.delete(message.id);
+    waiter?.(message.error ? null : (message.result ?? {}));
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const work = (async () => {
+    await new Promise<void>((resolve, reject) => {
+      ws.onopen = () => resolve();
+      ws.onerror = () => reject(new Error('refused'));
+    });
+    const targets = (await send('Target.getTargets')) as { targetInfos?: Array<{ targetId: string; type: string }> } | null;
+    const page = targets?.targetInfos?.find((t) => t.type === 'page');
+    if (!page) return targets !== null;
+    const attached = (await send('Target.attachToTarget', { targetId: page.targetId, flatten: true })) as { sessionId?: string } | null;
+    if (!attached?.sessionId) return false;
+    return (await send('Runtime.evaluate', { expression: '1', returnByValue: true }, attached.sessionId)) !== null;
+  })();
+  try {
+    return await Promise.race([work, new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), timeoutMs); })]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    for (const waiter of pending.values()) waiter(null);
+    pending.clear();
+    try {
+      ws.close();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+// ─── live view and handoff (the session browser, ./session.ts) ──────────────
+
+/** What a live link lets its viewer do (browsers-manage.md "Share a live view"). */
+export type LiveMode = 'view' | 'control' | 'drive';
+export const LIVE_MODES: readonly LiveMode[] = ['view', 'control', 'drive'];
+
+/** A live link of any mode, for one viewer. Never stored or logged: whoever holds the URL holds the link. */
+export async function mintLiveLink(browserId: string, mode: LiveMode, ttlSeconds: number): Promise<LiveLink> {
+  const res = await call<LiveLink>('POST', `/v1/browsers/${encodeURIComponent(browserId)}/live-url`, { mode, ttl_seconds: ttlSeconds });
+  return res.body;
+}
+
+/**
+ * Start a handoff: the browser's CDP connections (the agent's) are held back
+ * (`block: input` refuses input, navigation and tab changes; `all` refuses
+ * nearly everything) until it is completed or times out. Live links still act.
+ */
+export async function startHandoff(
+  browserId: string,
+  input: { instructions: string; timeoutSeconds: number; block: 'input' | 'all' },
+): Promise<{ handoff_id: string | null; url: string; expires_at: string }> {
+  const res = await call<{ handoff?: { id?: string }; url: string; expires_at: string }>(
+    'POST',
+    `/v1/browsers/${encodeURIComponent(browserId)}/handoff`,
+    { instructions: input.instructions, timeout_seconds: input.timeoutSeconds, block: input.block },
+  );
+  return { handoff_id: res.body.handoff?.id ?? null, url: res.body.url, expires_at: res.body.expires_at };
+}
+
+/** End the handoff (only `handoffId` when given): the agent's input flows again. */
+export async function completeHandoff(browserId: string, input: { handoffId: string | null; result: 'done' | 'failed' }): Promise<void> {
+  await call('POST', `/v1/browsers/${encodeURIComponent(browserId)}/handoff/complete`, {
+    result: input.result,
+    ...(input.handoffId ? { handoff_id: input.handoffId } : {}),
+  });
 }

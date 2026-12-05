@@ -231,7 +231,7 @@ export async function ensureBrowserConnector(projectId: string, accountId: strin
  * Kortix billing off (a self-hosted deployment on its own Platinum key) the
  * gate admits and nothing is debited, as for its sandboxes.
  */
-async function requireFunded(accountId: string): Promise<void> {
+export async function requireFunded(accountId: string): Promise<void> {
   const gate = await checkBillingAdmission(accountId);
   if (gate.ok) return;
   throw new BrowserAccountError(402, gate.reason, gate.message, {
@@ -404,9 +404,11 @@ async function claimCreate(row: AccountRow, purpose: LeaseKind): Promise<Account
  * loser reads the winner's run.
  */
 export async function recordBrowserRun(values: typeof browserAccountRuns.$inferInsert): Promise<{ run: RunRow; created: boolean }> {
+  const browserId = values.platinumBrowserId;
+  if (!browserId) throw new Error('recordBrowserRun: a run is recorded with its Platinum browser id (a session create row is written by ./session.ts)');
   const [run] = await db.insert(browserAccountRuns).values(values).onConflictDoNothing({ target: browserAccountRuns.platinumBrowserId }).returning();
   if (run) return { run, created: true };
-  const [existing] = await db.select().from(browserAccountRuns).where(eq(browserAccountRuns.platinumBrowserId, values.platinumBrowserId)).limit(1);
+  const [existing] = await db.select().from(browserAccountRuns).where(eq(browserAccountRuns.platinumBrowserId, browserId)).limit(1);
   return { run: existing!, created: false };
 }
 
@@ -693,7 +695,7 @@ export async function createBrowserAccount(input: CreateBrowserAccountInput): Pr
       const ready = await updateAccount(withProfile.browserAccountId, { state: 'connected', stateReason: null });
       return { account: view(ready, connection, `user:${input.userId}`, NO_USAGE), connect: { status: 'not_needed' } };
     } catch (error) {
-      await deleteBrowserAccount({ projectId: input.projectId, connectionId: connection.connectionId }).catch(() => {});
+      await deleteBrowserAccount({ projectId: input.projectId, connectionId: connection.connectionId, platinumBestEffort: true }).catch(() => {});
       throw asAccountError(error);
     }
   }
@@ -702,7 +704,7 @@ export async function createBrowserAccount(input: CreateBrowserAccountInput): Pr
     connect = await startConnect({ projectId: input.projectId, connectionId: connection.connectionId, userId: input.userId });
   } catch (error) {
     // No sign-in window, no account: a person never sees an account they could not sign in to.
-    await deleteBrowserAccount({ projectId: input.projectId, connectionId: connection.connectionId }).catch(() => {});
+    await deleteBrowserAccount({ projectId: input.projectId, connectionId: connection.connectionId, platinumBestEffort: true }).catch(() => {});
     throw error;
   }
   const [fresh] = await db.select().from(browserAccounts).where(eq(browserAccounts.browserAccountId, row!.browserAccountId)).limit(1);
@@ -1005,9 +1007,23 @@ export async function updateBrowserAccountSettings(input: {
 }
 
 /** Disconnect: delete the open browser and the Platinum profile, then the account. */
-export async function deleteBrowserAccount(input: { projectId: string; connectionId: string }): Promise<void> {
+export async function deleteBrowserAccount(input: {
+  projectId: string;
+  connectionId: string;
+  /**
+   * The rollback of an add that never opened a browser: the Kortix rows go even when
+   * Platinum does not answer. A person never keeps an account they could not sign in
+   * to; anything Platinum still holds is the sweep's to delete.
+   */
+  platinumBestEffort?: boolean;
+}): Promise<void> {
   const { row } = await loadAccount(input.projectId, input.connectionId);
-  await destroyPlatinumSide(row, 'deleted');
+  try {
+    await destroyPlatinumSide(row, input.platinumBestEffort ? 'add_failed' : 'deleted');
+  } catch (error) {
+    if (!input.platinumBestEffort) throw error;
+    logPlatformFailure('cleaning up a failed add in Platinum failed; the account is removed anyway', error);
+  }
   await db.delete(browserAccounts).where(eq(browserAccounts.browserAccountId, row.browserAccountId));
   await revokeConnections(eq(connectorConnections.connectionId, input.connectionId), {
     set: { isDefault: false },

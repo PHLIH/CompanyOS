@@ -164,6 +164,7 @@ export async function usageForAccounts(browserAccountIds: readonly string[]): Pr
     .from(browserAccountRuns)
     .where(and(inArray(browserAccountRuns.browserAccountId, [...browserAccountIds])))
     .groupBy(browserAccountRuns.browserAccountId);
-  for (const row of rows) out.set(row.id, { seconds: Math.max(0, Math.round(Number(row.seconds))), proxy_bytes: Number(row.proxyBytes) });
+  // The filter names account ids, so every row has one (a session's own browser has none).
+  for (const row of rows) if (row.id) out.set(row.id, { seconds: Math.max(0, Math.round(Number(row.seconds))), proxy_bytes: Number(row.proxyBytes) });
   return out;
 }

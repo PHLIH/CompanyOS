@@ -60,7 +60,7 @@ export function useBrowserAccountsByConnection(projectId: string, enabled: boole
 }
 
 /** The settings form's state: text fields as typed, so a person can clear one. */
-interface SettingsDraft {
+export interface SettingsDraft {
   country: string;
   proxy: BrowserSettings['proxy'];
   server: string;
@@ -77,7 +77,7 @@ interface SettingsDraft {
 
 const DEFAULT_REGION = '__default__';
 
-function draftFrom(s: BrowserSettings): SettingsDraft {
+export function draftFrom(s: BrowserSettings): SettingsDraft {
   return {
     country: s.country,
     proxy: s.proxy,
@@ -95,7 +95,7 @@ function draftFrom(s: BrowserSettings): SettingsDraft {
 }
 
 /** The draft as the API takes it. The server checks every value; a stored custom proxy is kept unless a server is typed. */
-function draftToInput(d: SettingsDraft): BrowserSettingsInput {
+export function draftToInput(d: SettingsDraft): BrowserSettingsInput {
   const minutes = (text: string) => (text.trim() === '' ? undefined : Number(text));
   return {
     country: d.country,
@@ -126,14 +126,16 @@ function identityChanged(before: BrowserSettings, d: SettingsDraft): boolean {
 /**
  * The browser settings every open of an account applies: network, display, OS,
  * language, time zone, region (only when two or more are offered) and timeouts.
+ * Also the workspace's session browser defaults (./browser-defaults.tsx).
  */
-function BrowserSettingsFields({
+export function BrowserSettingsFields({
   draft,
   onChange,
   regions,
   stored,
   countries,
   withCountry,
+  customProxy = true,
 }: {
   draft: SettingsDraft;
   onChange: (next: SettingsDraft) => void;
@@ -142,6 +144,8 @@ function BrowserSettingsFields({
   stored: BrowserSettings | null;
   countries: readonly string[];
   withCountry: boolean;
+  /** Offer a custom proxy: a Browser account only (its credentials live on the account). */
+  customProxy?: boolean;
 }) {
   const t = useTranslations('connectorPages');
   const set = <K extends keyof SettingsDraft>(key: K, value: SettingsDraft[K]) => onChange({ ...draft, [key]: value });
@@ -175,12 +179,12 @@ function BrowserSettingsFields({
             <SelectContent>
               <SelectItem value="managed">{t('browserAccountsNetworkManaged')}</SelectItem>
               <SelectItem value="none">{t('browserAccountsNetworkNone')}</SelectItem>
-              <SelectItem value="custom">{t('browserAccountsNetworkCustom')}</SelectItem>
+              {customProxy ? <SelectItem value="custom">{t('browserAccountsNetworkCustom')}</SelectItem> : null}
             </SelectContent>
           </Select>
         </Field>
       </div>
-      {draft.proxy === 'custom' ? (
+      {customProxy && draft.proxy === 'custom' ? (
         <>
           <Field>
             <FieldLabel htmlFor="browser-account-proxy-server">{t('browserAccountsProxyServer')}</FieldLabel>

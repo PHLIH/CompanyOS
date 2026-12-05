@@ -523,7 +523,12 @@ oauthApp.openapi(
     }
     // The redirect_uri is registered: every later failure goes back to the
     // client as `?error=` (RFC 6749 4.1.2.1), never as JSON in the browser.
+    // Except a self-registered client whose redirect leaves this machine: anyone
+    // can register one, so redirecting its errors before consent would make this
+    // origin an open redirect (RFC 9700 §4.11.2). Its errors answer as JSON.
+    const errorsAsJson = isSelfRegistered(client) && !isLocalOrNativeRedirect(back);
     const fail = (error: string, description: string) => {
+      if (errorsAsJson) return c.json({ error, error_description: description }, 400);
       back.searchParams.set('error', error);
       back.searchParams.set('error_description', description);
       if (state) back.searchParams.set('state', state);
@@ -761,6 +766,12 @@ export { KORTIX_EXTENSION_REDIRECT_URI };
 export function isSelfRegistered(client: Pick<ClientRow, 'accountId' | 'description' | 'redirectUris'>): boolean {
   const kortixExtension = hasOnlyExtensionRedirect(client.redirectUris);
   return client.accountId === null && client.description === SELF_REGISTERED_DESCRIPTION && !kortixExtension;
+}
+
+/** A loopback http(s) redirect or a native app scheme: it cannot send a browser to someone else's site. */
+function isLocalOrNativeRedirect(url: URL): boolean {
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return true;
+  return url.hostname === '127.0.0.1' || url.hostname === 'localhost' || url.hostname === '[::1]';
 }
 
 function redirectTarget(redirectUri: string): string {

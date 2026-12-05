@@ -20,6 +20,7 @@ export * from './account-secret-resources';
 export * from './connectors';
 export * from './connector-run';
 export * from './browser-accounts';
+export * from './session-browser';
 export * from './policies';
 export * from './sandbox';
 export * from './environments';

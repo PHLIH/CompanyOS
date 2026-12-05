@@ -234,7 +234,7 @@ test('the window opens at Platinum\'s start of the sandbox, stops at its idle pa
   expect(near(windows[0]!.startedAt, sandboxTimes.get(sandbox)!.startedAt)).toBe(true);
 
   // The idle timeout paused it 20 s ago: the sweep stops the window there, not at its own minute.
-  browserStatus.set(run!.platinumBrowserId, 'paused');
+  browserStatus.set(run!.platinumBrowserId!, 'paused');
   sandboxTimes.set(sandbox, { state: 'stopped', startedAt: sandboxTimes.get(sandbox)!.startedAt, stoppedAt: secondsAgo(20) });
   await sweepBrowserAccounts();
   windows = await windowsOf(run!.runId);
@@ -245,7 +245,7 @@ test('the window opens at Platinum\'s start of the sandbox, stops at its idle pa
   expect(await windowsOf(run!.runId)).toHaveLength(1);
 
   // An agent connected: Platinum resumed it 5 s ago. The next window opens at the resume.
-  browserStatus.set(run!.platinumBrowserId, 'running');
+  browserStatus.set(run!.platinumBrowserId!, 'running');
   sandboxTimes.set(sandbox, { state: 'running', startedAt: secondsAgo(5), stoppedAt: null });
   await sweepBrowserAccounts();
   windows = await windowsOf(run!.runId);
@@ -254,7 +254,7 @@ test('the window opens at Platinum\'s start of the sandbox, stops at its idle pa
   expect(near(windows[1]!.startedAt, sandboxTimes.get(sandbox)!.startedAt)).toBe(true);
 
   // A whole wake between two sweeps (resumed, then idle again) is billed from Platinum's times.
-  browserStatus.set(run!.platinumBrowserId, 'paused');
+  browserStatus.set(run!.platinumBrowserId!, 'paused');
   sandboxTimes.set(sandbox, { state: 'stopped', startedAt: sandboxTimes.get(sandbox)!.startedAt, stoppedAt: secondsAgo(1) });
   await sweepBrowserAccounts();
   const wakeStart = secondsAgo(-1);

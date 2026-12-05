@@ -926,6 +926,10 @@ const catalog = {
           "name": "Browser connector",
           "description": "The Browser connector: each account is a cloud browser profile that stays signed in to one site. You sign in once through a live view; agents use the site as that account and never see the password. Work in progress."
         },
+        "session_browser": {
+          "name": "Cloud browser for sessions",
+          "description": "Agents browse in a cloud browser instead of the browser inside their computer. You watch it live in the session’s Cloud browser panel and take control when a page needs you. It leaves through a residential network in the workspace’s country. Work in progress."
+        },
         "phone_channel": {
           "name": "Phone channel",
           "description": "Agents get phone numbers on Telnyx: they send texts, make calls and talk live, and people reach them by text or call. Work in progress."
@@ -10429,6 +10433,32 @@ const catalog = {
     "agentControl": "Kortix has control",
     "returnControl": "Return control",
     "escape": "Esc"
+  },
+  "sessionCloudBrowser": {
+    "title": "Cloud browser",
+    "account": "Account: {name}",
+    "residential": "Residential, {country}",
+    "customProxy": "Custom proxy",
+    "userControl": "You have control",
+    "heldElsewhere": "Someone else has control",
+    "agentControl": "Kortix has control",
+    "returnControl": "Return control",
+    "takeOver": "Take control",
+    "openTab": "Open in new tab",
+    "none": "No cloud browser yet.",
+    "noneHint": "It starts when the agent opens a page.",
+    "starting": "Starting the cloud browser…",
+    "startingHint": "A cold start can take up to a minute.",
+    "stopped": "The cloud browser stopped.",
+    "stoppedHint": "It was idle or closed. It starts again when the agent opens a page."
+  },
+  "browserDefaults": {
+    "title": "Cloud browser",
+    "description": "What each session’s cloud browser is: its network, display, fingerprint and timeouts. A session that uses a Browser account takes that account’s settings. Changes apply to browsers started after you save.",
+    "headlessHint": "A session nobody watches (a trigger, a schedule, a channel) always runs headless. Same size and price.",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Cloud browser defaults saved"
   },
   "voiceCall": {
     "title": "Voice call",

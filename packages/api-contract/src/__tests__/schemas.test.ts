@@ -182,6 +182,7 @@ function projectFixture(overrides: Record<string, unknown> = {}) {
       agent_vault: false,
       agent_payments: false,
       browser_accounts: false,
+      session_browser: false,
       phone_channel: false,
       library: false,
       desktop_toolbar: false,
@@ -987,6 +988,7 @@ describe('envelopes', () => {
       'agent_vault',
       'agent_payments',
       'browser_accounts',
+      'session_browser',
       'library',
       'desktop_toolbar',
     ]);

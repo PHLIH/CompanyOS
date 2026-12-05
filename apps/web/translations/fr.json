@@ -1426,6 +1426,10 @@
           "name": "Connecteur Browser",
           "description": "Le connecteur Browser : chaque compte est un profil de navigateur cloud qui reste connecté à un site. Vous vous connectez une fois dans une vue en direct ; les agents utilisent le site avec ce compte et ne voient jamais le mot de passe. En cours de développement."
         },
+        "session_browser": {
+          "name": "Navigateur cloud pour les sessions",
+          "description": "Les agents naviguent dans un navigateur cloud au lieu du navigateur de leur ordinateur. Vous le suivez en direct dans le panneau « Navigateur cloud » de la session et prenez la main quand une page a besoin de vous. Il sort par un réseau résidentiel du pays de l’espace de travail. En cours de développement."
+        },
         "phone_channel": {
           "name": "Canal téléphonique",
           "description": "Les agents obtiennent des numéros de téléphone sur Telnyx : ils envoient des SMS, passent des appels et parlent en direct, et on les joint par SMS ou par appel. En cours de développement."
@@ -27225,6 +27229,32 @@
     "agentControl": "Kortix a le contrôle",
     "returnControl": "Rendre le contrôle",
     "escape": "Échap"
+  },
+  "sessionCloudBrowser": {
+    "title": "Navigateur cloud",
+    "account": "Compte : {name}",
+    "residential": "Résidentiel, {country}",
+    "customProxy": "Proxy personnalisé",
+    "userControl": "Vous avez la main",
+    "heldElsewhere": "Quelqu’un d’autre a la main",
+    "agentControl": "Kortix a la main",
+    "returnControl": "Rendre la main",
+    "takeOver": "Prendre la main",
+    "openTab": "Ouvrir dans un nouvel onglet",
+    "none": "Pas encore de navigateur cloud.",
+    "noneHint": "Il démarre quand l’agent ouvre une page.",
+    "starting": "Démarrage du navigateur cloud…",
+    "startingHint": "Un démarrage à froid peut prendre jusqu’à une minute.",
+    "stopped": "Le navigateur cloud s’est arrêté.",
+    "stoppedHint": "Il était inactif ou a été fermé. Il redémarre quand l’agent ouvre une page."
+  },
+  "browserDefaults": {
+    "title": "Navigateur cloud",
+    "description": "Ce qu’est le navigateur cloud de chaque session : réseau, affichage, empreinte et délais. Une session qui utilise un compte de navigateur prend les réglages de ce compte. Les changements s’appliquent aux navigateurs démarrés après l’enregistrement.",
+    "headlessHint": "Une session que personne ne regarde (déclencheur, planification, canal) tourne toujours sans affichage. Même taille, même prix.",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "saved": "Réglages par défaut du navigateur cloud enregistrés"
   },
   "voiceCall": {
     "title": "Appel vocal",
