@@ -1,42 +1,60 @@
 /**
- * Whether a person's prompt asks for a website: the signal that starts the
- * session's cloud browser ahead of the agent (the API's prewarm,
+ * Whether a person's prompt asks the agent to act in a browser: the signal that
+ * starts the session's cloud browser ahead of the agent (the API's prewarm,
  * apps/api/src/connectors/kortix-agent/browser/session.ts) and connects the
  * box's agent-browser to it (kortixd's browser warm). A miss costs one cold start later; a
  * false hit costs one idle browser until its idle timeout. Pure: no database,
  * no network.
  *
- * A prompt asks for a website when it carries a web address (a URL, `www.`,
- * or a host such as `example.com`) or one of the browsing words below. A word
- * matches with one typo (one letter added, dropped, changed, or two swapped:
- * "broswer", "webiste"), because people type prompts fast.
+ * A prompt asks for the browser when it names a browser action (open, visit,
+ * browse, click, fill, submit, sign in or log in, buy, book, screenshot) or the
+ * browser itself. A web address alone does not: reading a public page is
+ * `scrape_webpage`'s job, with no browser, so "what's the price of <url>?" starts
+ * nothing. The browser's own name and "screenshot" match with one typo (one letter
+ * added, dropped, changed, or two swapped: "broswer"), because people type prompts
+ * fast; the other words only exactly ("summit" is not "submit").
  */
 
-/** Words that name the browser or a website. Each is matched as a whole word, with one typo when it has 6+ letters. */
-const WORDS = [
+/** Words that ask for a browser action, or name the browser. Each is matched as a whole word. */
+const ACTIONS = [
+  'open',
+  'opens',
+  'visit',
+  'visits',
+  'browse',
   'browser',
   'browsers',
-  'browse',
   'browsing',
-  'website',
-  'websites',
-  'webpage',
-  'webpages',
-  'web page',
-  'web pages',
-  'site',
-  'sites',
+  'click',
+  'clicks',
+  'fill',
+  'fills',
+  'submit',
+  'submits',
+  'buy',
+  'buys',
+  'purchase',
   'screenshot',
   'screenshots',
-  'scrape',
-  'scraping',
-  'visit',
-  'url',
+  'login',
+  'signin',
 ] as const;
 
-/** A URL, a `www.` host, or a bare host with a common top-level domain. */
-const WEB_ADDRESS =
-  /\bhttps?:\/\/\S|\bwww\.[a-z0-9-]+\.|\b[a-z0-9][a-z0-9-]*\.(?:com|org|net|io|dev|ai|app|co|gov|edu|info|me|tv|uk|de|fr|es|it|nl|eu|us|ca|jp|in|au)\b/i;
+/** The words that also match with one typo. */
+const TYPO_TOLERANT: ReadonlySet<string> = new Set(['browse', 'browser', 'browsers', 'browsing', 'screenshot', 'screenshots']);
+
+/** An action word followed by one of these means something else: "open source", "an open question". */
+const NOT_BEFORE: Readonly<Record<string, readonly string[]>> = {
+  open: ['source', 'sourced', 'question', 'questions', 'ended', 'issue', 'issues'],
+  opens: ['source'],
+};
+
+/** Two-word actions: the first word counts only before one of these ("sign in", "log into", "book a table"; not "the book"). */
+const PHRASES: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ['sign', ['in', 'into', 'on', 'up']],
+  ['log', ['in', 'into', 'on']],
+  ['book', ['a', 'an', 'the', 'me', 'my', 'us', 'our', 'tickets', 'ticket', 'flights', 'flight', 'hotel', 'table', 'room', 'seat', 'seats']],
+];
 
 /** Damerau-Levenshtein distance capped at 2 (enough to tell "one typo" from "another word"). */
 function typoDistance(a: string, b: string): number {
@@ -55,20 +73,19 @@ function typoDistance(a: string, b: string): number {
   return Math.min(2, d[a.length]![b.length]!);
 }
 
-/** True when the prompt asks for a website (see the module doc). */
+/** True when the prompt asks for a browser action (see the module doc). */
 export function asksForWebsite(text: string): boolean {
   if (!text) return false;
-  const sample = text.slice(0, 4_000);
-  if (WEB_ADDRESS.test(sample)) return true;
-  const tokens = sample.toLowerCase().match(/[a-z]+/g) ?? [];
+  const tokens = text.slice(0, 4_000).toLowerCase().match(/[a-z]+/g) ?? [];
   for (let i = 0; i < tokens.length; i++) {
-    const one = tokens[i]!;
-    const two = i + 1 < tokens.length ? `${one} ${tokens[i + 1]}` : null;
-    for (const word of WORDS) {
-      const candidate = word.includes(' ') ? two : one;
-      if (!candidate) continue;
-      if (candidate === word) return true;
-      if (word.length >= 6 && !word.includes(' ') && typoDistance(candidate, word) <= 1) return true;
+    const word = tokens[i]!;
+    const next = tokens[i + 1] ?? '';
+    for (const [first, seconds] of PHRASES) {
+      if (word === first && seconds.includes(next)) return true;
+    }
+    for (const action of ACTIONS) {
+      const hit = word === action || (TYPO_TOLERANT.has(action) && typoDistance(word, action) <= 1);
+      if (hit && !(NOT_BEFORE[action] ?? []).includes(next)) return true;
     }
   }
   return false;

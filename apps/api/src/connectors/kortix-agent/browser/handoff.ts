@@ -12,6 +12,10 @@
  *           UPDATE, so one of them) and tells the agent through the session's prompt
  *           queue, as a connector sign-in does (../../notify-session.ts): Done at once,
  *           a timeout or a stopped browser at the next minute's sweep.
+ *
+ * A Browser account an agent added (`create_account`) resumes its session the same
+ * way when the person presses Done on the sign-in (./accounts.ts completeConnect):
+ * outcome `signed_in`.
  */
 import { projectSessions } from '@kortix/db';
 import { mintWireMessageIdAbove as mintWireMessageId } from '@kortix/sdk/wire-message-id';
@@ -78,13 +82,16 @@ export async function takeBrowserRequest(sessionId: string, handoffId: string): 
   return parseRequest(typeof rows[0]?.request === 'string' ? JSON.parse(rows[0].request) : rows[0]?.request);
 }
 
-type RequestOutcome = 'done' | 'timeout' | 'browser_stopped';
+type RequestOutcome = 'done' | 'timeout' | 'browser_stopped' | 'signed_in';
 
 /** What the agent reads when the request ends. */
 function browserRequestEndedPrompt(reason: string, outcome: RequestOutcome): string {
   const what = JSON.stringify(reason);
   if (outcome === 'done') {
     return `The person finished in the browser: ${what}. You have the browser again, on the same tab. Check the page first (agent-browser snapshot -i), then continue the task.`;
+  }
+  if (outcome === 'signed_in') {
+    return `The person signed in to the Browser account ${what}. Open it with kortix connectors call kortix-browser open --account ${what} --secrets-to /tmp/browser.json, then continue the task.`;
   }
   if (outcome === 'timeout') {
     return `Nobody took over the browser for ${what} in time, so the request ended and you have the browser again. Tell the person what you still need from them, then stop.`;

@@ -1,6 +1,6 @@
 ---
 name: kortix-browser-accounts
-description: "Load for any browser task: opening or visiting a site, testing, timing or scraping pages, or acting on a website as a person's account. The Browser connector opens a Platinum browser the person can watch live and take over: a fresh one, or a Browser account a person signed in to one site (you add it with create_account). Also when an agent-browser command answers `Auto-launch failed: Plugin 'kortix'`, and before opening a page served by this computer (localhost)."
+description: "The Platinum browser (Browser connector): a browser the person can watch live and take over. Opening a page needs no read of this skill: `agent-browser open <url>`, then `agent-browser snapshot -i` to act (`click @eN`, `fill @eN \"<text>\"`) or `agent-browser get text <css>` to read. Reading a public page needs no browser: scrape_webpage. Load it for a site that needs the person's sign-in (a Browser account: you add it with create_account), a step only the person can do (request_human), a captcha, a site that blocks the browser, a page served by this computer (localhost), or an agent-browser command that answers `Auto-launch failed: Plugin 'kortix'`."
 metadata:
   kortix-feature-flag: platinum_browser
 ---
@@ -33,7 +33,7 @@ agent-browser open https://example.com && agent-browser get title
 
 - **Residential network, only for a site that blocks datacenter IPs** (a block
   page, a 403, "unusual traffic", or a travel, retail or social site that
-  refuses the direct network): `kortix connectors call kortix-browser open '{"network":"residential"}'`,
+  refuses the direct network): `kortix connectors call kortix-browser open '{"network":"residential"}' --secrets-to /tmp/browser.json`,
   then `agent-browser open <url>` again. It is slower and billed per GB: never
   by default.
 - An account: `kortix connectors call kortix-browser open --account "<label>" --secrets-to /tmp/browser.json`
@@ -83,24 +83,30 @@ full `snapshot` runs to tens of thousands of tokens.
 
 <person>
 Some steps only the person can do: a sign-in code or two-factor prompt, a
-payment or checkout confirmation, a consent only they may give, a captcha that
-stays up. Try first; never ask for what you can do, and never guess codes.
+payment or checkout confirmation, a consent only they may give, a captcha.
+A captcha is never yours to solve: when status shows captcha auto the browser
+solves it; otherwise call request_human at once. Never ask for anything else
+you can do yourself, and never guess codes.
 
 1. On the page that needs them:
    `kortix connectors call kortix-browser request_human '{"reason":"Sign in to Example"}'`
    (one line they read).
 2. End your turn with one short line. The chat shows them a card; they take
-   over the browser in the Cloud browser panel and press Done.
+   over the browser in the Cloud browser panel and press Done. Set no
+   follow-up or reminder for it.
 3. Kortix resumes you on the same tab. Check the page
    (`agent-browser snapshot -i`), then continue.
 </person>
 
 <captcha>
 Captcha solving is part of the cloud browser itself, never a separate app or
-plugin: read it from `status` (or `open`). `captcha: auto`: the browser solves
-captchas itself, billed per solve; when one shows, wait up to 30 s and look
-again. `captcha: off`, or one stays up: call request_human. `captcha_last` names
-the latest challenge and how it ended.
+plugin: read it from `status` (or `open`). A captcha is never yours to solve:
+when status shows captcha auto the browser solves it; otherwise call
+request_human at once. With `captcha: auto` a challenge clears within about
+30 s (billed per solve): look
+again then; one that stays up goes to request_human too. Never click a
+captcha's tiles, read or download its images, or script its frame.
+`captcha_last` names the latest challenge and how it ended.
 
 - Cloudflare's "checking your browser" page: wait, reload once, then a fresh
   browser (close, open). Still there: request_human.
@@ -116,8 +122,9 @@ the person you work for. Never send them to Settings for it.
 1. `kortix connectors call kortix-browser create_account '{"site_url":"https://www.example.com/login","label":"Example (alice)"}'`
 2. Post the answer's `person_url` in the chat: the person signs in there
    (two-factor included) and presses Done. Never type their password.
-3. `kortix connectors call kortix-browser status --account "<label>"` until
-   `state` is `connected`, then open it with `--account "<label>"`.
+3. End your turn with one short line. Kortix resumes you when they press
+   Done (set no follow-up or reminder for it); then open it with
+   `--account "<label>"`.
 
 Check a sign-in on the account's own page, never on the login page. The
 defaults fit (headless, managed proxy in the US); change `country`,
@@ -150,8 +157,8 @@ The browser runs in the cloud, so it cannot reach this computer:
 - `kortix browser status` says where agent-browser runs and why. **local**
   means the Platinum browser is unavailable now and agent-browser uses this
   computer's browser; nobody can watch it then. A session that started before
-  the Platinum browser was on drives it only after
-  `agent-browser connect "$(jq -r .cdp_url /tmp/browser.json)"`.
+  the Platinum browser was on keeps this computer's browser: a new session
+  gets the Platinum browser.
 </limits>
 
 <rules>

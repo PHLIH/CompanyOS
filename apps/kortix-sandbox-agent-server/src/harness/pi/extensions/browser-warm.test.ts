@@ -18,6 +18,7 @@ describe('browser warm', () => {
     let warms = 0
     let finish: () => void = () => {}
     const ext = browserWarm({ warm: () => new Promise<void>((resolve) => ((warms += 1), (finish = resolve))) })
+    if (typeof ext === 'function') throw new Error('browserWarm returns a named extension')
     ext.factory({ on: (name: string, handler: (event: unknown) => unknown) => handlers.set(name, handler) } as never)
     const read = { type: 'tool_call', toolName: 'read', input: { path: '/opt/kortix/managed-skills/kortix-browser-accounts/SKILL.md' } }
     expect(handlers.get('tool_call')!(read)).toBeUndefined()

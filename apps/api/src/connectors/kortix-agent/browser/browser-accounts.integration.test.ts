@@ -33,9 +33,9 @@ process.env.PLATINUM_API_URL = 'https://platinum.invalid';
 process.env.PLATINUM_API_KEY = 'pt_test_browsers';
 process.env.API_KEY_SECRET ||= 'browser-accounts-test-secret-0123456789abcdef';
 
-const { accountMemberships, accounts, browserAccountRuns, browserAccounts, connectorActions, connectorConnections, connectors, projectSecrets, projectSessions, projects, sandboxComputeSessions } =
+const { accountMemberships, accounts, browserAccountRuns, browserAccounts, connectorActions, connectorConnections, connectors, projectSecrets, projectSessions, projects, sandboxComputeSessions, sessionLifecycleCommands } =
   await import('@kortix/db');
-const { and, eq, isNull } = await import('drizzle-orm');
+const { and, eq, isNull, like } = await import('drizzle-orm');
 const { db } = await import('../../../shared/db');
 const { makeDbGatewayDeps } = await import('../../db-deps-gateway');
 const { handleCall } = await import('../../gateway');
@@ -976,14 +976,46 @@ test('create_account with a site: the agent gets the person\'s sign-in page, the
     const [connection] = await db.select().from(connectorConnections).where(eq(connectorConnections.connectionId, connectionId));
     expect(connection).toMatchObject({ ownerType: 'member', ownerId: OWNER, createdBy: OWNER });
     expect(await accountRow(connectionId)).toMatchObject({ state: 'connecting', leaseKind: 'connect', leaseHolder: `user:${OWNER}` });
-    // The agent waits on status; open refuses until the person pressed Done.
+    // The agent ends its turn: Done resumes it (no follow-up of its own). Open refuses until the person pressed Done.
+    expect(created.next).toContain('Kortix resumes you when they press Done');
     expect(output(await callInEmpty('status', {}, { account: connectionId }))).toMatchObject({ state: 'connecting' });
     expect(refusal(await callInEmpty('open', {}, { account: connectionId }))).toContain('browser_account_not_connected');
+    const steers = () =>
+      db
+        .select({ source: sessionLifecycleCommands.source, payload: sessionLifecycleCommands.payload })
+        .from(sessionLifecycleCommands)
+        .where(and(eq(sessionLifecycleCommands.sessionId, EMPTY_SESSION), like(sessionLifecycleCommands.idempotencyKey, 'browser-request:%')));
+    expect(await steers()).toHaveLength(0);
     await completeConnect({ projectId: EMPTY_PROJECT, connectionId, userId: OWNER });
+    // Done resumes the session that added the account, once, through the request_human resume (./handoff.ts).
+    const resumed = await steers();
+    expect(resumed).toHaveLength(1);
+    expect(resumed[0]!.source).toBe('system:browser-request');
+    expect(JSON.stringify(resumed[0]!.payload)).toContain('The person signed in to the Browser account \\"Example (alice)\\"');
     expect(output(await callInEmpty('status', {}, { account: connectionId }))).toMatchObject({ state: 'connected' });
     expect(output(await callInEmpty('open', {}, { account: connectionId }))).toMatchObject({ account: 'Example (alice)', reused: false });
     output(await callInEmpty('close', {}, { account: connectionId }));
+    // A later sign-in (the person reconnects it) resumes nobody: the waiting session was told once.
+    await startConnect({ projectId: EMPTY_PROJECT, connectionId, userId: OWNER });
+    await startConnect({ projectId: EMPTY_PROJECT, connectionId, userId: OWNER });
+    await completeConnect({ projectId: EMPTY_PROJECT, connectionId, userId: OWNER });
+    expect(await steers()).toHaveLength(1);
+    // A key naming a session that does not work for this person (a shared one) resumes nothing.
+    await db
+      .update(connectorConnections)
+      .set({ metadata: { browser_signin_session: SHARED_SESSION } })
+      .where(eq(connectorConnections.connectionId, connectionId));
+    await startConnect({ projectId: EMPTY_PROJECT, connectionId, userId: OWNER });
+    await startConnect({ projectId: EMPTY_PROJECT, connectionId, userId: OWNER });
+    await completeConnect({ projectId: EMPTY_PROJECT, connectionId, userId: OWNER });
+    const shared = await db
+      .select({ key: sessionLifecycleCommands.idempotencyKey })
+      .from(sessionLifecycleCommands)
+      .where(and(eq(sessionLifecycleCommands.sessionId, SHARED_SESSION), like(sessionLifecycleCommands.idempotencyKey, 'browser-request:%')));
+    expect(shared).toHaveLength(0);
   } finally {
+    await db.delete(sessionLifecycleCommands).where(eq(sessionLifecycleCommands.sessionId, SHARED_SESSION));
+    await db.delete(sessionLifecycleCommands).where(eq(sessionLifecycleCommands.sessionId, EMPTY_SESSION));
     await dropEmptyWorkspace();
   }
 });

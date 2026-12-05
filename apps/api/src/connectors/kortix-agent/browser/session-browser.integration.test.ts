@@ -315,16 +315,16 @@ test('the Browser connector with no account: open is the session’s own fresh b
     const opened = (await agent('open')) as { status: string; risk: string; output: Record<string, unknown> };
     // No account reaches no one's identity: the gateway runs it as a read, so no workspace asks first.
     expect(opened).toMatchObject({ status: 'ok', risk: 'read' });
-    const { caller_only: secret, ...visible } = opened.output;
-    expect(visible).toMatchObject({ browser: 'fresh', signed_in: 'no: a fresh browser with no saved login' });
-    expect(JSON.stringify(visible)).not.toContain('wss://');
+    // No CDP URL at all: agent-browser in the session drives this browser, so the answer carries no credential.
+    expect(opened.output).toMatchObject({ browser: 'fresh', signed_in: 'no: a fresh browser with no saved login' });
+    expect(opened.output).not.toHaveProperty('caller_only');
+    expect(JSON.stringify(opened.output)).not.toContain('wss://');
     expect(creates()).toBe(before + 1);
     const run = (await openRun(session))!;
     expect(run).toMatchObject({ purpose: 'session', browserAccountId: null, userId: USER });
     const create = calls.filter((c) => c.method === 'POST' && c.path === '/v1/browsers').at(-1)!;
     expect(create.body).toMatchObject({ cdp_access: 'restricted', metadata: { kortix_purpose: 'session', kortix_session: session } });
     expect(create.body.profile_id).toBeUndefined();
-    expect((secret as { cdp_url: string }).cdp_url).toBe(`wss://cdp.invalid/${run.platinumBrowserId}?t=create`);
 
     // The session's Cloud browser panel shows this browser, live.
     const person = { projectId: project.project_id, sessionId: session, mayUseAccount: async () => true };
