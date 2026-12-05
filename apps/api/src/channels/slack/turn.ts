@@ -1158,6 +1158,7 @@ const THREAD_FOLLOW_UP_SOURCES: ReadonlySet<string> = new Set([
   'system:subagent-finished',
   'system:peer-message',
   'system:connector-connected',
+  'system:browser-request',
   'system:auto-recovery',
 ]);
 

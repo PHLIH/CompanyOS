@@ -165,7 +165,8 @@ setPlatinumBrowsersFetchForTests(async (url, init) => {
 
 type Output = Record<string, unknown>;
 
-async function call(sessionId: string | null, actionPath: string, args: Record<string, unknown> = {}) {
+/** A call through the gateway; `account` is the `--account` it names (null: none). */
+async function call(sessionId: string | null, actionPath: string, args: Record<string, unknown> = {}, account: string | null = CONNECTION) {
   const principal = {
     userId: OWNER,
     accountId: ACCOUNT,
@@ -173,7 +174,7 @@ async function call(sessionId: string | null, actionPath: string, args: Record<s
     sessionId,
     subject: { userId: OWNER, groupIds: [] },
     agentGrant: null,
-    requestedConnectorAccount: CONNECTION,
+    requestedConnectorAccount: account,
   };
   return handleCall(makeDbGatewayDeps(principal as never), {
     projectId: PROJECT,
@@ -214,7 +215,7 @@ async function windowOf(runId: string) {
 }
 
 async function setFlag(on: boolean) {
-  await db.update(projects).set({ metadata: { experimental: { browser_accounts: on } } }).where(eq(projects.projectId, PROJECT));
+  await db.update(projects).set({ metadata: { experimental: { platinum_browser: on } } }).where(eq(projects.projectId, PROJECT));
 }
 
 async function addAccount(connectionId: string, label: string, state: 'connecting' | 'connected', profileId: string | null) {
@@ -250,7 +251,7 @@ beforeAll(async () => {
     accountId: ACCOUNT,
     name: 'browser-connector-contract',
     repoUrl: 'https://example.test/browser-connector-contract.git',
-    metadata: { experimental: { browser_accounts: true } },
+    metadata: { experimental: { platinum_browser: true } },
   });
   // Two private sessions of the owner: each is a lease holder of its own.
   for (const sessionId of [SESSION_A, SESSION_B]) {
@@ -425,6 +426,11 @@ test('open: a restricted-CDP browser on the sealed profile, the CDP URL only und
 test('one browser per account: another session is refused; the holder gets its browser back with a fresh URL', async () => {
   const before = browsers;
   expect(refusal(await call(SESSION_B, 'open'))).toContain('browser_account_busy');
+  // One browser per session: an open with no account names the account this session holds and the call to make.
+  const accountless = refusal(await call(SESSION_A, 'open', {}, null));
+  expect(accountless).toContain('session_browser_account_open');
+  expect(accountless).toContain('open --account "Example (demo@example.test)"');
+  expect(browsers).toBe(before);
   const again = output(await call(SESSION_A, 'open', { minutes: 90 }));
   expect(again.reused).toBe(true);
   expect((again.caller_only as Output).cdp_url).toBe(`wss://cdp.invalid/brw_${before}?t=fresh`);
@@ -776,7 +782,11 @@ test('under an act-as grant every kortix_browser tool but status is refused; a n
 test('the flag off refuses every tool, naming the feature', async () => {
   await setFlag(false);
   try {
-    expect(refusal(await call(SESSION_A, 'open'))).toContain('not enabled');
+    expect(refusal(await call(SESSION_A, 'open'))).toContain('Platinum browser is not enabled');
+    // With no account too: no fresh browser opens.
+    const before = browsers;
+    expect(refusal(await call(SESSION_A, 'open', {}, null))).toContain('Platinum browser is not enabled');
+    expect(browsers).toBe(before);
   } finally {
     await setFlag(true);
   }
@@ -884,7 +894,7 @@ async function emptyWorkspace() {
     accountId: EMPTY_ACCOUNT,
     name: 'browser-create-account',
     repoUrl: 'https://example.test/browser-create-account.git',
-    metadata: { experimental: { browser_accounts: true } },
+    metadata: { experimental: { platinum_browser: true } },
   });
   // The person's private session, and a session shared with the workspace: only the first works for one person.
   for (const [sessionId, visibility] of [[EMPTY_SESSION, 'private'], [SHARED_SESSION, 'project']] as const) {
@@ -1011,10 +1021,10 @@ test('create_account refuses a shared session, a shared account, a custom proxy 
   }
 });
 
-test('a call token that names no account runs create_account only', async () => {
+test('a call token that names no account: status reads the session’s browser; report_signed_out needs an account', async () => {
   const { mintBrowserCallToken } = await import('./call-token');
   await emptyWorkspace();
-  try {
+  const call = async (name: string) => {
     const response = await dispatchKortixAgentMcp(
       new Request(kortixAgentMcpUrl('browser'), {
         method: 'POST',
@@ -1022,12 +1032,18 @@ test('a call token that names no account runs create_account only', async () => 
           authorization: `Bearer ${mintBrowserCallToken({ projectId: EMPTY_PROJECT, connectorId: EMPTY_CONNECTOR, connectionId: null, sessionId: EMPTY_SESSION, userId: OWNER })}`,
           'content-type': 'application/json',
         },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'open', arguments: {} } }),
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} } }),
       }),
     );
-    const { result } = (await response.json()) as { result: { isError?: boolean; content: Array<{ text: string }> } };
-    expect(result.isError).toBe(true);
-    expect(result.content[0]!.text).toContain('browser_account_required');
+    return ((await response.json()) as { result: { isError?: boolean; content: Array<{ text: string }> } }).result;
+  };
+  try {
+    const status = await call('status');
+    expect(status.isError).toBeFalsy();
+    expect(JSON.parse(status.content[0]!.text)).toMatchObject({ browser: null });
+    const signedOut = await call('report_signed_out');
+    expect(signedOut.isError).toBe(true);
+    expect(signedOut.content[0]!.text).toContain('browser_account_required');
   } finally {
     await dropEmptyWorkspace();
   }

@@ -227,7 +227,7 @@ export function usePanelHandoffs({
     } else if (view === 'desktop') {
       openDesktop();
     } else if (view === 'cloud-browser' && projectId && projectSessionId) {
-      // The session's cloud browser (flag `session_browser`): Platinum's live view, with take control.
+      // The session's cloud browser (flag `platinum_browser`): Platinum's live view, with take control.
       openDetail({
         key: 'cloud-browser',
         title: cloudBrowserTitle,

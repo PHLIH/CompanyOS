@@ -27,7 +27,9 @@ import { connectConnection, revokeConnections } from '../../connection-status';
 import { upsertConnectorInManifest } from '../../manifest-crud';
 import { KORTIX_AGENT_SLUGS, KORTIX_AGENT_TITLES, kortixAgentMcpUrl, kortixAgentServiceForUrl } from '../host';
 import { ensureKortixAgentAccount } from '../provision';
+import { CAPTCHA_CREATE_FIELD } from './captcha';
 import { CONNECT_LEASE_MINUTES, agentLeaseMinutes, decideLease, holderFor, type LeaseKind } from './lease';
+import { placeNextToBoxes } from './placement';
 import * as platinum from './platinum';
 import { migrateLegacyProxyRow, openProxyCredentials, sealProxyCredentials } from './proxy-credentials';
 import {
@@ -92,7 +94,8 @@ export interface BrowserAccountView {
  */
 export type ConnectLink =
   | { status: 'ready'; live_url: string; expires_at: string }
-  | { status: 'starting'; retry_after_ms: number }
+  /** `preparing_region`: the browser is being prepared in the workspace's region (its first use there). */
+  | { status: 'starting'; retry_after_ms: number; preparing_region?: true }
   /** A blank profile has no site to sign in to: it is connected already. */
   | { status: 'not_needed' };
 
@@ -107,6 +110,8 @@ const AGENT_STOP_MARGIN_MINUTES = 10;
 const CONNECT_WAIT_MS = 14_000;
 /** How long an agent's open waits before it answers `browser_account_starting`. */
 const AGENT_WAIT_MS = 45_000;
+/** How long an agent's open keeps asking while the browser template is copied to the region (platinum.ts replicating). */
+const AGENT_REPLICATING_BUDGET_MS = 30_000;
 /** Navigating the sign-in page is best effort: the person can type the address. */
 const OPEN_PAGE_WAIT_MS = 5_000;
 
@@ -257,23 +262,33 @@ function requireBrowsers(): void {
  * Platinum is still starting it: the key stays on the row, and the next call
  * asks for that same browser.
  */
+type Opened = { row: AccountRow; browser: platinum.PlatinumBrowser };
+/** Still starting: Platinum is on it (`cold`), or copies the browser template to the region first (`preparing_region`). */
+type NotYet = { notYet: 'cold' | 'preparing_region'; retryAfterMs: number };
+const COLD: NotYet = { notYet: 'cold', retryAfterMs: 3_000 };
+
 async function ensureBrowser(
   row: AccountRow,
   connectionId: string,
   purpose: LeaseKind,
   caller: BrowserCaller,
   waitMs: number,
-): Promise<{ row: AccountRow; browser: platinum.PlatinumBrowser } | null> {
+): Promise<Opened | NotYet> {
   let current = row;
   // The settings as they are now: a change since the last open applies here.
   const settings = accountSettings(current);
-  const fields = browserCreateFields(settings, { purpose, customProxy: await customProxyFor(current, settings) });
+  // Chromium next to the session boxes unless the account names a region; its exit stays the account's (./placement.ts).
+  // CAPTCHAs solved where Platinum grants it (./captcha.ts); Platinum never moves a profile's exit for one.
+  const fields = await placeNextToBoxes(
+    { ...browserCreateFields(settings, { purpose, customProxy: await customProxyFor(current, settings) }), ...CAPTCHA_CREATE_FIELD },
+    current.projectId,
+  );
   if (!current.pendingBrowserKey) {
     const claimed = await claimCreate(current, purpose);
     if (!claimed.pendingBrowserKey) {
       // A concurrent call of the same holder (a dialog asking twice) created the browser first: answer that one.
       const existing = claimed.platinumBrowserId ? await platinum.getBrowser(claimed.platinumBrowserId) : null;
-      return existing && platinum.LIVE_BROWSER_STATUSES.has(existing.status) ? { row: claimed, browser: existing } : null;
+      return existing && platinum.LIVE_BROWSER_STATUSES.has(existing.status) ? { row: claimed, browser: existing } : COLD;
     }
     current = claimed;
   }
@@ -289,9 +304,12 @@ async function ensureBrowser(
       }),
       idempotencyKey: current.pendingBrowserKey!,
       waitMs,
+      // A person's sign-in dialog asks again on its own (ConnectLink `starting`); an agent's open waits up to half a minute.
+      replicatingBudgetMs: purpose === 'connect' ? 0 : AGENT_REPLICATING_BUDGET_MS,
     });
   } catch (error) {
-    if (platinum.stillStarting(error)) return null;
+    if (platinum.replicating(error)) return { notYet: 'preparing_region', retryAfterMs: (error.details.retryAfterS ?? 15) * 1_000 };
+    if (platinum.stillStarting(error)) return COLD;
     throw error;
   }
   // Platinum's start time is one round trip; it does not depend on the two writes, so all three run at once.
@@ -876,7 +894,9 @@ export async function startConnect(input: { projectId: string; connectionId: str
   try {
     row = await ensureProfile(row);
     const opened = await ensureBrowser(row, input.connectionId, 'connect', { sessionId: null, userId: input.userId }, CONNECT_WAIT_MS);
-    if (!opened) return { status: 'starting', retry_after_ms: 3_000 };
+    if ('notYet' in opened) {
+      return { status: 'starting', retry_after_ms: opened.retryAfterMs, ...(opened.notYet === 'preparing_region' ? { preparing_region: true } : {}) };
+    }
     row = opened.row;
     // A control link has no address bar: the person gets the view once the sign-in page is open
     // (the next call retries it, the `mine` branch above).
@@ -1205,11 +1225,13 @@ export async function openForCaller(input: { projectId: string; connectionId: st
       return { ...base, reused: true, cdp_url: cdp.cdp_url, cdp_url_expires_at: cdp.expires_at };
     }
     const opened = await ensureBrowser(leased, input.connectionId, 'agent', input.caller, AGENT_WAIT_MS);
-    if (!opened) {
+    if ('notYet' in opened) {
       throw new BrowserAccountError(
         409,
         'browser_account_starting',
-        'The account’s browser is still starting (a cold start can take a minute). Call open again in 15 seconds: you get this same browser.',
+        opened.notYet === 'preparing_region'
+          ? 'The browser is being prepared in this region (its first use there, about a minute). Call open again in 15 seconds: you get this same browser.'
+          : 'The account’s browser is still starting (a cold start can take a minute). Call open again in 15 seconds: you get this same browser.',
         { retry_after_seconds: 15 },
       );
     }

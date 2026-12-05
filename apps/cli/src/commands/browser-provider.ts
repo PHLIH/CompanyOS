@@ -2,16 +2,16 @@
  * The session browser: `kortix` as an agent-browser browser provider
  * (`browser.provider`), and `kortix browser status`.
  *
- * With the workspace flag `session_browser` on, the API boots the box with
+ * With the workspace flag `platinum_browser` on, the API boots the box with
  * `AGENT_BROWSER_PROVIDER=kortix` (apps/api/src/projects/lib/feature-flag-env.ts).
  * Every agent-browser command then launches through this plugin instead of
  * starting the Chromium baked into the image:
  *
  *   browser.launch  asks the API for this session's cloud browser
- *                   (`POST /workspaces/:id/session-browser/launch`). The API
- *                   creates it on the first launch, or hands back the one the
- *                   session already has (or the Browser account this session
- *                   holds), with a fresh CDP URL. agent-browser connects to it.
+ *                   (`POST /workspaces/:id/session-browser/launch`): the one the
+ *                   Browser connector opened (a Browser account this session
+ *                   holds, or the session's own fresh browser), else a new own
+ *                   browser, with a fresh CDP URL. agent-browser connects to it.
  *   browser.close   `agent-browser close`: the API deletes the session's cloud
  *                   browser (an account's browser is saved and closed).
  *
@@ -260,7 +260,20 @@ interface StatusAnswer {
     country: string | null;
     proxy: string;
     takeover: null | { active: boolean; instructions?: string | null };
+    /** While starting: when the start began and how long one typically takes (an older API omits it). */
+    starting?: null | { since: string; typical_seconds: number };
+    /** The agent asked for the person and waits (an older API omits it). */
+    request?: null | { reason: string; expires_at: string };
+    /** CAPTCHA solving in the browser, and Platinum's latest challenge (an older API omits it). */
+    captcha?: null | { mode: string; solved: number; last: { type: string; status: string; code: string | null } | null };
   };
+}
+
+/** "starting (~N s)" while a start is younger than a typical one; the state as it is otherwise. */
+export function browserStateLine(state: string, starting: { since: string; typical_seconds: number } | null | undefined, now: number): string {
+  if (state !== 'starting' || !starting) return state;
+  const left = Math.ceil((Date.parse(starting.since) + starting.typical_seconds * 1_000 - now) / 1_000);
+  return Number.isFinite(left) && left > 0 ? `starting (~${left} s)` : state;
 }
 
 export async function runBrowser(argv: string[]): Promise<number> {
@@ -295,9 +308,15 @@ export async function runBrowser(argv: string[]): Promise<number> {
   } else {
     const b = answer.browser;
     const what = b.kind === 'account' ? `Browser account ${b.account ?? ''}`.trim() : 'Session cloud browser';
-    process.stdout.write(`${status.ok(`${what}: ${b.state}`)}\n`);
+    process.stdout.write(`${status.ok(`${what}: ${browserStateLine(b.state, b.starting, Date.now())}`)}\n`);
     process.stdout.write(`     ${C.dim}Network:${C.reset} ${b.proxy}${b.country ? ` (${b.country})` : ''} · ${b.headful ? 'headful' : 'headless'}\n`);
-    if (b.takeover?.active) {
+    if (b.captcha) {
+      const last = b.captcha.last ? ` · last: ${b.captcha.last.type} ${b.captcha.last.status}${b.captcha.last.code ? ` (${b.captcha.last.code})` : ''}` : '';
+      process.stdout.write(`     ${C.dim}Captcha:${C.reset} ${b.captcha.mode} · ${b.captcha.solved} solved${last}\n`);
+    }
+    if (b.request) {
+      process.stdout.write(`     ${C.yellow}Waiting for the person: ${b.request.reason}. Your input is held until they press Done.${C.reset}\n`);
+    } else if (b.takeover?.active) {
       process.stdout.write(`     ${C.yellow}A person has control. Your input is held until they release it.${C.reset}\n`);
     }
   }

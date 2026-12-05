@@ -3,7 +3,7 @@
 // live and takes control from the session's Browser panel. Workspace defaults
 // set what each session's browser is (network, display, fingerprint, timeouts);
 // a session that uses a Browser account browses as that account instead.
-// Behind the workspace flag `session_browser`.
+// Behind the workspace flag `platinum_browser`.
 
 import { backendApi } from '../../http/api-client';
 import type { BrowserRegion, BrowserSettings, BrowserSettingsInput } from './browser-accounts';
@@ -23,6 +23,37 @@ export interface SessionBrowser {
   proxy: string;
   /** A person holds control: the agent's input waits until `expires_at` or a release. */
   takeover: { active: boolean; instructions: string | null; expires_at: string | null } | null;
+  /** While `state` is `starting`: when the start began (ISO) and how many seconds one typically takes. Absent from an older API. */
+  starting?: { since: string; typical_seconds: number } | null;
+  /**
+   * The agent asked for the person (`request_human`) and waits until they press Done: what for,
+   * and until when. The person takes over to do it. Absent on an older server.
+   */
+  request?: SessionBrowserRequest | null;
+  /** CAPTCHA solving in this browser and its latest challenge, read from Platinum. Null until it runs; absent on an older server. */
+  captcha?: SessionBrowserCaptcha | null;
+}
+
+/** The agent's open request for the person (`request_human`). */
+export interface SessionBrowserRequest {
+  /** The handoff id the agent's `request_human` answered with (`hnd_…`). */
+  id: string;
+  /** What the person should do, as the agent wrote it, e.g. "Sign in to Example". */
+  reason: string;
+  requested_at: string;
+  expires_at: string;
+}
+
+/**
+ * CAPTCHA solving in the session's browser. `auto`: the browser solves CAPTCHAs itself.
+ * `off`: it does not; the agent asks the person (`request_human`).
+ */
+export interface SessionBrowserCaptcha {
+  mode: 'auto' | 'off';
+  /** What this browser solved. */
+  solved: number;
+  /** The latest challenge the browser met: its type and `solved`, `passed`, `pending` or `failed`. */
+  last: { type: string; status: string; code: string | null; host: string | null; at: string | null } | null;
 }
 
 /** `browser` is null until the agent first opens a page. */
@@ -66,7 +97,7 @@ export async function takeOverSessionBrowser(projectId: string, sessionId: strin
   );
 }
 
-/** Give control back to the agent. */
+/** Give control back to the agent (Done). An agent waiting on it (`request_human`) resumes on the same tab. */
 export async function releaseSessionBrowser(projectId: string, sessionId: string, handoffId?: string | null) {
   return unwrap(
     await backendApi.post<{ released: boolean }>(`${sessionBase(projectId, sessionId)}/release`, handoffId ? { handoff_id: handoffId } : {}),

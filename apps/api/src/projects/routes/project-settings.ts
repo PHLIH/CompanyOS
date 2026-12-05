@@ -218,7 +218,7 @@ const patchFeatureFlagHandler = async (c: Context<AppEnv>) => {
   // Kortix Vault needs no install step: turning its flag on adds it for every agent.
   if (feature === 'agent_vault' && enabled === true) await installKortixVault(projectId, loaded.row.accountId);
   if (feature === 'agent_payments' && enabled === true) await installKortixPayments(projectId, loaded.row.accountId);
-  if (feature === 'browser_accounts' && enabled === true) await installKortixBrowser(projectId, loaded.row.accountId);
+  if (feature === 'platinum_browser' && enabled === true) await installKortixBrowser(projectId, loaded.row.accountId);
   capturePersonEvent(c, loaded, projectId, 'feature_flag_toggled', {
     key: String(feature),
     enabled: enabled === null ? 'default' : enabled,

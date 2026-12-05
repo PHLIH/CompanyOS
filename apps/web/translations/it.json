@@ -1422,13 +1422,9 @@
           "name": "Kortix Agentic Payments",
           "description": "Carte di pagamento per gli agenti: una persona dà a un agente una carta con una nota su cosa può comprare, come se la mandasse a un collega, e l'agente paga al checkout con essa. In sviluppo: la carta è salvata per intero, CVC incluso."
         },
-        "browser_accounts": {
-          "name": "Connettore Browser",
-          "description": "Il connettore Browser: ogni account è un profilo di browser cloud che resta connesso a un sito. Accedi una volta da una vista dal vivo; gli agenti usano il sito come quell’account e non vedono mai la password. In sviluppo."
-        },
-        "session_browser": {
-          "name": "Browser cloud per le sessioni",
-          "description": "Gli agenti navigano in un browser cloud invece che nel browser del loro computer. Lo guardi dal vivo nel pannello «Browser cloud» della sessione e prendi il controllo quando una pagina ha bisogno di te. Esce da una rete residenziale nel paese del workspace. In sviluppo."
+        "platinum_browser": {
+          "name": "Browser Platinum",
+          "description": "Gli agenti navigano in un browser Platinum che puoi guardare dal vivo e controllare, e possono usare i tuoi account dei siti web salvati senza vedere le password."
         },
         "phone_channel": {
           "name": "Canale telefonico",
@@ -23125,6 +23121,7 @@
     "browserAccountsCancel": "Annulla",
     "browserAccountsOpening": "Apertura del browser…",
     "browserAccountsStarting": "Avvio del browser. Un avvio a freddo può richiedere un minuto.",
+    "browserAccountsPreparingRegion": "Preparazione del browser nella tua regione. La prima volta può richiedere un minuto.",
     "browserAccountsContinue": "Continua",
     "browserAccountsFrameTitle": "Browser per {site}",
     "browserAccountsDisconnected": "La finestra ha perso la connessione. Chiudila e riaprila.",
@@ -27244,9 +27241,24 @@
     "none": "Nessun browser cloud per ora.",
     "noneHint": "Si avvia quando l’agente apre una pagina.",
     "starting": "Avvio del browser cloud…",
+    "startingIn": "Avvio del browser cloud… (~{seconds} s)",
     "startingHint": "Un avvio a freddo può richiedere fino a un minuto.",
     "stopped": "Il browser cloud si è fermato.",
-    "stoppedHint": "Era inattivo o è stato chiuso. Si riavvia quando l’agente apre una pagina."
+    "stoppedHint": "Era inattivo o è stato chiuso. Si riavvia quando l’agente apre una pagina.",
+    "requested": "In attesa di te: {reason}",
+    "done": "Fatto",
+    "captchaAuto": "Captcha: automatico · {solved} risolti",
+    "captchaAsk": "Captcha: ti verrà chiesto"
+  },
+  "browserRequest": {
+    "waiting": "Kortix ha bisogno di te nel browser",
+    "finished": "Restituito a Kortix",
+    "fallbackReason": "Un passaggio che solo tu puoi fare",
+    "subtitleWaiting": "Prendi il controllo, fai questo passaggio, poi premi Fatto.",
+    "subtitleHolding": "Hai il controllo. Premi Fatto nel pannello del browser quando hai finito.",
+    "subtitleDone": "Kortix continua sulla stessa pagina.",
+    "takeOver": "Prendi il controllo",
+    "preparing": "Preparazione…"
   },
   "browserDefaults": {
     "title": "Browser cloud",

@@ -378,7 +378,7 @@ function registerDiscoverToolsAndInstallRoutes(app: OpenAPIHono, deps: Connector
  * The Kortix apps a project cannot use yet: Email, Phone, Kortix Vault,
  * Kortix Agentic Payments and Browser are behind their own flags
  * (`email_channel`, `phone_channel`, `agent_vault`, `agent_payments`,
- * `browser_accounts`), Discord
+ * `platinum_browser`), Discord
  * needs the deployment's Kortix Discord application. Hidden from the listings,
  * and its detail answers 404.
  */
@@ -389,7 +389,7 @@ async function hiddenKortixApps(deps: ConnectorRouterDeps, projectId: string): P
     deps.featureFlagEnabled(projectId, 'agent_vault'),
     deps.featureFlagEnabled(projectId, 'phone_channel'),
     deps.featureFlagEnabled(projectId, 'agent_payments'),
-    deps.featureFlagEnabled(projectId, 'browser_accounts'),
+    deps.featureFlagEnabled(projectId, 'platinum_browser'),
   ]);
   if (!email) hidden.add('native:email');
   if (!phone) hidden.add('native:phone');

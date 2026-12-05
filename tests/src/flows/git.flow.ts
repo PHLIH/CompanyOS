@@ -1098,10 +1098,11 @@ flow(
       });
 
       // The proxy reads a push to main whole and walks its push-option section
-      // to the pack. Git never sends a malformed section, so these are written
-      // by hand. All share one valid command section: the truncated case gets
-      // the walk's own answer, so each 400 comes from the push-option section.
-      await ctx.step('owner PAT pushes of main whose push-option section breaks the pkt-line rule → 400 within 5 s each; main is unchanged; GET /v1/health → 200 after them', async () => {
+      // to the pack. Git never sends a malformed section or one past its 1 MiB
+      // bound, so these are written by hand. All share one valid command
+      // section: the truncated case gets the walk's own answer, so each 400
+      // comes from the push-option section.
+      await ctx.step('owner PAT pushes of main whose push-option section breaks the pkt-line rule or passes its bound → 400 within 5 s each; main is unchanged; GET /v1/health → 200 after them', async () => {
         const pkt = (payload: string) => (Buffer.byteLength(payload, 'latin1') + 4).toString(16).padStart(4, '0') + payload;
         const commands = pkt(`${before} ${'b'.repeat(40)} refs/heads/main\0 report-status-v2 side-band-64k push-options object-format=sha1\n`) + '0000';
         const pack = 'PACK\x00\x00\x00\x02\x00\x00\x00\x00';
@@ -1110,6 +1111,7 @@ flow(
           ['a length below 4', '0003' + '0000' + pack, 'malformed pkt-line length'],
           ['a signed length after a valid line', '0004' + '-004' + '0000' + pack, 'malformed pkt-line length'],
           ['no flush-pkt before the body ends', pkt('ci.skip'), 'truncated push-option section'],
+          ['a section past its 1 MiB bound', '0004'.repeat(256 * 1024) + '0000' + pack, 'push-option section is implausibly large'],
         ] as const) {
           const response = await fetch(`${remote}/git-receive-pack`, {
             method: 'POST',

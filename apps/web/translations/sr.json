@@ -1422,13 +1422,9 @@
           "name": "Kortix Agentic Payments",
           "description": "Platne kartice za agente: osoba daje agentu karticu sa beleškom o tome šta sme da kupi, kao kad je pošalje kolegi, a agent njome plaća na naplati. U izradi: kartica se čuva cela, uključujući CVC."
         },
-        "browser_accounts": {
-          "name": "Browser конектор",
-          "description": "Browser конектор: сваки налог је профил прегледача у облаку који остаје пријављен на један сајт. Пријавиш се једном кроз приказ уживо; агенти користе сајт као тај налог и никад не виде лозинку. У изради."
-        },
-        "session_browser": {
-          "name": "Pregledač u oblaku za sesije",
-          "description": "Agenti pregledaju veb u pregledaču u oblaku umesto u pregledaču na svom računaru. Pratiš ga uživo u panelu „Pregledač u oblaku“ sesije i preuzimaš kontrolu kada stranici trebaš. Saobraćaj izlazi preko rezidencijalne mreže u zemlji radnog prostora. U izradi."
+        "platinum_browser": {
+          "name": "Platinum pregledač",
+          "description": "Agenti pregledaju veb u Platinum pregledaču koji možeš da pratiš uživo i preuzmeš, i mogu da koriste tvoje sačuvane naloge na sajtovima bez uvida u lozinke."
         },
         "phone_channel": {
           "name": "Telefonski kanal",
@@ -23125,6 +23121,7 @@
     "browserAccountsCancel": "Откажи",
     "browserAccountsOpening": "Отварање прегледача…",
     "browserAccountsStarting": "Покретање прегледача. Хладно покретање може да потраје минут.",
+    "browserAccountsPreparingRegion": "Припрема прегледача у вашем региону. Први пут може да потраје минут.",
     "browserAccountsContinue": "Настави",
     "browserAccountsFrameTitle": "Прегледач за {site}",
     "browserAccountsDisconnected": "Прозор је изгубио везу. Затвори га и отвори поново.",
@@ -27244,9 +27241,24 @@
     "none": "Još nema pregledača u oblaku.",
     "noneHint": "Pokreće se kada agent otvori stranicu.",
     "starting": "Pokreće se pregledač u oblaku…",
+    "startingIn": "Pokreće se pregledač u oblaku… (~{seconds} s)",
     "startingHint": "Hladno pokretanje može trajati do jednog minuta.",
     "stopped": "Pregledač u oblaku je zaustavljen.",
-    "stoppedHint": "Bio je neaktivan ili je zatvoren. Ponovo se pokreće kada agent otvori stranicu."
+    "stoppedHint": "Bio je neaktivan ili je zatvoren. Ponovo se pokreće kada agent otvori stranicu.",
+    "requested": "Čeka tebe: {reason}",
+    "done": "Gotovo",
+    "captchaAuto": "Captcha: automatski · rešeno {solved}",
+    "captchaAsk": "Captcha: bićeš pitan"
+  },
+  "browserRequest": {
+    "waiting": "Kortix te treba u pregledaču",
+    "finished": "Vraćeno Kortixu",
+    "fallbackReason": "Korak koji samo ti možeš da uradiš",
+    "subtitleWaiting": "Preuzmi kontrolu, uradi ovaj korak, pa pritisni Gotovo.",
+    "subtitleHolding": "Ti imaš kontrolu. Pritisni Gotovo u panelu pregledača kada završiš.",
+    "subtitleDone": "Kortix nastavlja na istoj stranici.",
+    "takeOver": "Preuzmi kontrolu",
+    "preparing": "Priprema…"
   },
   "browserDefaults": {
     "title": "Pregledač u oblaku",

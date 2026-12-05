@@ -125,6 +125,9 @@ export const SERVER_MANAGED_SESSION_METADATA_KEYS = [
   // (`SESSION_PUSHED_TIP_KEY`, session-foreign-push.ts): auto-merge merges only
   // that head. A client value would vouch for a commit someone else wrote.
   'auto_merge_pushed_tip',
+  // The agent's open request for its person (`request_human`, connectors/kortix-agent/browser/handoff.ts):
+  // Done clears it and tells the agent with its reason, so a client value would put words in the agent's prompt.
+  'browser_request',
 ] as const;
 
 /**

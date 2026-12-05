@@ -862,44 +862,28 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'encrypted and come back when it is on. BOX: kortixd withholds the kortix-payments skill.',
   },
   {
-    key: 'browser_accounts',
-    name: 'Browser connector',
+    key: 'platinum_browser',
+    name: 'Platinum browser',
     description:
-      'The Browser connector: each account is a cloud browser profile that stays signed in to one site. A person signs in once through a live view; agents open the account’s browser, on the same machine and the same country each time, and never see the password.',
+      'Agents browse in a Platinum browser you can watch live and take over, and can use your saved website accounts without seeing passwords.',
     stability: 'experimental',
-    // Work in progress: v1 ships connect, reconnect, disconnect and the agent's
-    // browser. Saved logins, handoffs and sign-in checks follow.
+    // Work in progress. One switch since 2026-12-05: it replaced `browser_accounts` (the Browser connector) and
+    // `session_browser` (a session's own browser), and a workspace that had either one on has it on (RENAMED_FROM).
     wip: true,
-    // A Browser account is a Platinum browser profile: the sandbox org's.
+    // A Platinum browser runs in the sandbox org.
     available: () => Boolean(config.PLATINUM_API_URL && config.PLATINUM_API_KEY),
     platformDefault: () => false,
     enforcement: 'routes',
     enforcementNote:
-      'ROUTES: every /v1/projects/:id/browser-accounts route answers 403 feature_disabled; the connector catalog hides ' +
-      'kortix:kortix_browser (connectors/routes/catalogues.ts hiddenKortixApps). SERVER: every tools/call to ' +
-      'agent.mcp.kortix.com/browser answers a tool error naming the flag while it is off, so no browser opens ' +
-      '(connectors/kortix-agent/server.ts); saved profiles stay in Platinum and come back when it is on. ' +
-      'BOX: kortixd withholds the kortix-browser-accounts skill.',
-  },
-  {
-    key: 'session_browser',
-    name: 'Cloud browser for sessions',
-    description:
-      'Agents browse in a cloud browser instead of the browser inside their computer. You watch it live in the session’s Cloud browser panel and take control when a page needs you. It leaves through a residential network in the workspace’s country. A session that uses a Browser account browses as that account.',
-    stability: 'experimental',
-    // Work in progress: v1 ships the provider, the live view with take
-    // control, workspace defaults and billing. Agent-asked handoffs follow.
-    wip: true,
-    // The browser is a Platinum browser in the sandbox org.
-    available: () => Boolean(config.PLATINUM_API_URL && config.PLATINUM_API_KEY),
-    platformDefault: () => false,
-    enforcement: 'routes',
-    enforcementNote:
-      'BOX: a box boots with AGENT_BROWSER_PROVIDER=kortix only while the flag is on (projects/lib/feature-flag-env.ts); ' +
-      'off, agent-browser starts the image’s Chromium exactly as before. Boot-only: a change reaches the next new box. ' +
-      'ROUTES: /v1/projects/:id/session-browser/launch answers {kind:"local"} while it is off (a box booted with it on ' +
-      'falls back to the in-sandbox Chromium); the person routes (sessions/:sid/browser, browser-defaults) answer 403 ' +
-      'feature_disabled. kortixd withholds the kortix-session-browser skill.',
+      'ROUTES: every /v1/projects/:id/browser-accounts route, the session browser person routes (sessions/:sid/browser, ' +
+      'browser-defaults) answer 403 feature_disabled; the connector catalog hides kortix:kortix_browser ' +
+      '(connectors/routes/catalogues.ts hiddenKortixApps); session-browser/launch answers {kind:"local"}, so a box booted ' +
+      'with it on falls back to the in-sandbox Chromium. SERVER: every tools/call to agent.mcp.kortix.com/browser answers a ' +
+      'tool error naming the flag while it is off, so no browser opens (connectors/kortix-agent/server.ts); saved profiles ' +
+      'stay in Platinum and come back when it is on. BOX: a box boots with AGENT_BROWSER_PROVIDER=kortix only while it is on ' +
+      '(projects/lib/feature-flag-env.ts); off, agent-browser starts the image’s Chromium. kortixd withholds the ' +
+      'kortix-browser-accounts skill. Boot-only: a change reaches the next new box. Turning it on adds the Browser connector ' +
+      '(projects/routes/project-settings.ts).',
   },
   {
     key: 'library',
@@ -960,20 +944,29 @@ function overridesOf(metadata: unknown): Record<string, unknown> {
   return exp && typeof exp === 'object' ? (exp as Record<string, unknown>) : {};
 }
 
-/** A flag's earlier key: a workspace that set it keeps its choice. `agent_vault` was `agent_authenticator` until 2026-12-02. */
-const RENAMED_FROM: Partial<Record<FeatureFlagKey, string>> = { agent_vault: 'agent_authenticator' };
+/**
+ * A flag's earlier keys: a workspace that set one keeps its choice, and a write of the flag clears them
+ * (./write.ts). `agent_vault` was `agent_authenticator` until 2026-12-02. `platinum_browser` merged
+ * `browser_accounts` and `session_browser` on 2026-12-05: either one on turns it on.
+ */
+export const RENAMED_FROM: Partial<Record<FeatureFlagKey, readonly string[]>> = {
+  agent_vault: ['agent_authenticator'],
+  platinum_browser: ['browser_accounts', 'session_browser'],
+};
 
 /**
  * The project's own stored choice for `key`, or undefined when it stored
- * none; a value that is not a boolean counts as none, and a choice stored
- * under the flag's earlier key ({@link RENAMED_FROM}) counts. Unlike
- * {@link resolveFeatureFlag} it ignores availability and the kill switch: a
- * guard that must hold while the flag is switched off reads this.
+ * none; a value that is not a boolean counts as none. With no choice under
+ * `key`, the choices under its earlier keys ({@link RENAMED_FROM}) count: on
+ * when any of them is on. Unlike {@link resolveFeatureFlag} it ignores
+ * availability and the kill switch: a guard that must hold while the flag is
+ * switched off reads this.
  */
 export function explicitOverride(metadata: unknown, key: FeatureFlagKey): boolean | undefined {
   const overrides = overridesOf(metadata);
-  const value = overrides[key] ?? (RENAMED_FROM[key] ? overrides[RENAMED_FROM[key]!] : undefined);
-  return typeof value === 'boolean' ? value : undefined;
+  if (typeof overrides[key] === 'boolean') return overrides[key] as boolean;
+  const earlier = (RENAMED_FROM[key] ?? []).map((old) => overrides[old]).filter((value): value is boolean => typeof value === 'boolean');
+  return earlier.length === 0 ? undefined : earlier.some(Boolean);
 }
 
 /**

@@ -17,6 +17,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
+import { MAX_COMMAND_SECTION_BYTES } from './receive-pack';
 
 const PROJECT_ID = 'b06a70f1-be0a-4fd0-b052-26fffb92713f';
 const SESSION_ID = '9bf3acd4-85bc-46fe-a938-e61404e00270';
@@ -556,3 +557,69 @@ describe('the upstream connection of a push', () => {
   });
 });
 
+// The client decides how small the chunks of its body are, down to one byte.
+// The gate parses each chunk once, so its work grows with the length of the
+// command section, not with the number of chunks.
+describe('a command section sent in small chunks', () => {
+  /** The CPU the gate may spend on one such request. */
+  const CPU_BUDGET_SECONDS = 1;
+
+  beforeAll(() => {
+    principal = { kind: 'user', userId: 'user-1', tokenId: 'tok-1' };
+    agentGrant = null;
+    iamAllowsHuman = true;
+  });
+
+  /** `size` bytes of valid ref commands with no flush-pkt. */
+  function commandsWithoutFlush(size: number): Uint8Array {
+    const line = pkt(`${REMOTE_SHA} ${'d'.repeat(40)} refs/heads/feature\n`);
+    return Buffer.from(line.repeat(Math.ceil(size / line.length)), 'latin1').subarray(0, size);
+  }
+
+  function cpuSecondsSince(start: NodeJS.CpuUsage): number {
+    const used = process.cpuUsage(start);
+    return (used.user + used.system) / 1e6;
+  }
+
+  /** POST `body` to the gate in `chunk`-byte chunks: the answer, and the CPU seconds this process spent on it. */
+  async function postInChunks(body: Uint8Array, chunk: number) {
+    upstreamReceived = [];
+    const cpu = process.cpuUsage();
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        // Past the budget the gate has failed already: stop sending, do not wait it out.
+        if (sent % (1024 * chunk) === 0 && cpuSecondsSince(cpu) > CPU_BUDGET_SECONDS) {
+          return controller.error(new Error('the gate spent its CPU budget'));
+        }
+        if (sent >= body.length) return controller.close();
+        controller.enqueue(body.subarray(sent, sent + chunk));
+        sent += chunk;
+      },
+    });
+    const basic = Buffer.from('x-access-token:kortix_test_token').toString('base64');
+    const res = await gitProxyApp.fetch(
+      new Request(`http://gate.test/${PROJECT_ID}.git/git-receive-pack`, {
+        method: 'POST',
+        headers: { authorization: `Basic ${basic}`, 'content-type': 'application/x-git-receive-pack-request' },
+        body: stream,
+        duplex: 'half',
+      } as RequestInit),
+    );
+    return { status: res.status, text: await res.text(), cpuSeconds: cpuSecondsSince(cpu) };
+  }
+
+  for (const [label, size, chunk, answer] of [
+    ['64 KiB in 1-byte chunks, then the end of the body', 64 * 1024, 1, 'truncated receive-pack request'],
+    ['1 MiB in 4-byte chunks, past the bound', MAX_COMMAND_SECTION_BYTES + 1024, 4, 'receive-pack command section is implausibly large'],
+  ] as const) {
+    test(`${label}: 400 as for one chunk, within the CPU budget`, async () => {
+      const body = commandsWithoutFlush(size);
+      expect(await postInChunks(body, body.length)).toMatchObject({ status: 400, text: answer });
+      const small = await postInChunks(body, chunk);
+      expect(small.cpuSeconds).toBeLessThan(CPU_BUDGET_SECONDS);
+      expect(small).toMatchObject({ status: 400, text: answer });
+      expect(upstreamReceived).toEqual([]);
+    });
+  }
+});

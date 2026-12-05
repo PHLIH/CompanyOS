@@ -922,13 +922,9 @@ const catalog = {
           "name": "Kortix Agentic Payments",
           "description": "Payment cards for agents: a person gives an agent a card with a note on what it may buy, like sending it to a coworker, and the agent pays checkouts with it. Work in progress: the card is stored whole, CVC included."
         },
-        "browser_accounts": {
-          "name": "Browser connector",
-          "description": "The Browser connector: each account is a cloud browser profile that stays signed in to one site. You sign in once through a live view; agents use the site as that account and never see the password. Work in progress."
-        },
-        "session_browser": {
-          "name": "Cloud browser for sessions",
-          "description": "Agents browse in a cloud browser instead of the browser inside their computer. You watch it live in the session’s Cloud browser panel and take control when a page needs you. It leaves through a residential network in the workspace’s country. Work in progress."
+        "platinum_browser": {
+          "name": "Platinum browser",
+          "description": "Agents browse in a Platinum browser you can watch live and take over, and can use your saved website accounts without seeing passwords."
         },
         "phone_channel": {
           "name": "Phone channel",
@@ -7878,6 +7874,7 @@ const catalog = {
     "browserAccountsCancel": "Cancel",
     "browserAccountsOpening": "Opening the browser…",
     "browserAccountsStarting": "Starting the browser. A cold start can take a minute.",
+    "browserAccountsPreparingRegion": "Preparing the browser in your region. The first time there can take a minute.",
     "browserAccountsContinue": "Continue",
     "browserAccountsFrameTitle": "Browser for {site}",
     "browserAccountsDisconnected": "The window lost its connection. Close it and open it again.",
@@ -10448,9 +10445,24 @@ const catalog = {
     "none": "No cloud browser yet.",
     "noneHint": "It starts when the agent opens a page.",
     "starting": "Starting the cloud browser…",
+    "startingIn": "Starting the cloud browser… (~{seconds} s)",
     "startingHint": "A cold start can take up to a minute.",
     "stopped": "The cloud browser stopped.",
-    "stoppedHint": "It was idle or closed. It starts again when the agent opens a page."
+    "stoppedHint": "It was idle or closed. It starts again when the agent opens a page.",
+    "requested": "Waiting for you: {reason}",
+    "done": "Done",
+    "captchaAuto": "Captcha: auto · {solved} solved",
+    "captchaAsk": "Captcha: you'll be asked"
+  },
+  "browserRequest": {
+    "waiting": "Kortix needs you in the browser",
+    "finished": "Handed back to Kortix",
+    "fallbackReason": "A step only you can do",
+    "subtitleWaiting": "Take over, do this step, then press Done.",
+    "subtitleHolding": "You have control. Press Done in the browser panel when you finish.",
+    "subtitleDone": "Kortix continues on the same page.",
+    "takeOver": "Take over",
+    "preparing": "Preparing…"
   },
   "browserDefaults": {
     "title": "Cloud browser",

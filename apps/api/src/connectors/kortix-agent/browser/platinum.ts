@@ -22,6 +22,8 @@ export class BrowserPlatformError extends Error {
     message: string,
     readonly status: number,
     readonly code: string | null = null,
+    /** `state` and the retry hint (`Retry-After`, `retry_after_s`) when the answer carried them. */
+    readonly details: { state?: string; retryAfterS?: number } = {},
   ) {
     super(message);
     this.name = 'BrowserPlatformError';
@@ -49,6 +51,8 @@ export interface PlatinumBrowser {
   metadata?: Record<string, string>;
   /** The active handoff, or the last one to end (GET only). */
   handoff?: Handoff | null;
+  /** CAPTCHA solving as created (`solve: auto | manual | off`). Absent on a Platinum older than the field. */
+  captcha?: { solve?: string; max_solves?: number } | null;
 }
 
 /** A Platinum handoff: a person holds the browser while the agent's input waits (browsers-manage.md "Hand off to a person"). */
@@ -84,6 +88,38 @@ export interface CreateBrowserInput {
   idempotencyKey: string;
   /** How long this call waits. A cold start can take a minute; the create goes on in Platinum. */
   waitMs: number;
+  /**
+   * How long this call keeps asking while Platinum copies the browser template to the region
+   * (its first create there, {@link replicating}). 0: answer at once; the caller asks again later.
+   */
+  replicatingBudgetMs?: number;
+}
+
+/** A create's total wait for a template copy: about a minute, then the caller falls back. */
+export const REPLICATING_BUDGET_MS = 60_000;
+/** One wait between two asks: Platinum's Retry-After, kept to 1..15 s. */
+const REPLICATING_STEP_MAX_MS = 15_000;
+
+let sleepImpl = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** Tests skip the waits between asks; never called in production. */
+export function setPlatinumSleepForTests(fn: ((ms: number) => Promise<void>) | null): void {
+  sleepImpl = fn ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+}
+
+/** A wait between two asks to Platinum (the test seam above replaces it). */
+export function sleep(ms: number): Promise<void> {
+  return sleepImpl(ms);
+}
+
+/**
+ * Platinum is copying the browser template to the browser's region (the first create there,
+ * `409 template_not_resident` with `state: replicating` and a retry hint). The same create
+ * succeeds once the copy lands; `state: failed` is a real failure.
+ */
+export function replicating(error: unknown): error is BrowserPlatformError {
+  if (!(error instanceof BrowserPlatformError) || error.code !== 'template_not_resident') return false;
+  // POST /v1/browsers passes the sandbox create's 409 on; a Platinum that drops its `state` still says what it does.
+  return error.details.state === 'replicating' || (error.details.state === undefined && /being copied/.test(error.message));
 }
 
 const DEFAULT_TIMEOUT_MS = 20_000;
@@ -143,13 +179,14 @@ async function call<T>(
     parsed = null;
   }
   if (!res.ok && !(opts.okStatuses ?? []).includes(res.status)) {
-    const record = (parsed && typeof parsed === 'object' ? parsed : {}) as { error?: unknown; code?: unknown };
+    const record = (parsed && typeof parsed === 'object' ? parsed : {}) as { error?: unknown; code?: unknown; state?: unknown; retry_after_s?: unknown };
     const message = typeof record.error === 'string' ? record.error : `HTTP ${res.status}`;
-    throw new BrowserPlatformError(
-      `Platinum ${method} ${pathLabel(path)}: ${message}`,
-      res.status,
-      typeof record.code === 'string' ? record.code : null,
-    );
+    const header = Number(res.headers.get('retry-after'));
+    const retryAfterS = Number.isFinite(header) && header > 0 ? header : typeof record.retry_after_s === 'number' ? record.retry_after_s : undefined;
+    throw new BrowserPlatformError(`Platinum ${method} ${pathLabel(path)}: ${message}`, res.status, typeof record.code === 'string' ? record.code : null, {
+      ...(typeof record.state === 'string' ? { state: record.state } : {}),
+      ...(retryAfterS !== undefined ? { retryAfterS } : {}),
+    });
   }
   return { status: res.status, body: parsed as T };
 }
@@ -177,25 +214,107 @@ export async function deleteProfile(profileId: string): Promise<void> {
  * lost answer).
  */
 export async function createBrowser(input: CreateBrowserInput): Promise<PlatinumBrowser> {
-  const res = await call<PlatinumBrowser>(
-    'POST',
-    '/v1/browsers',
-    {
-      ...input.fields,
+  const post = async (fields: Record<string, unknown>): Promise<PlatinumBrowser> => {
+    const body = {
+      ...fields,
       ...(input.profileId ? { profile_id: input.profileId } : {}),
       cdp_access: 'restricted',
       max_duration_minutes: input.maxDurationMinutes,
       on_expire: 'delete',
       metadata: input.metadata,
-    },
-    { timeoutMs: input.waitMs, idempotencyKey: input.idempotencyKey },
-  );
-  return res.body;
+    };
+    const budgetMs = input.replicatingBudgetMs ?? REPLICATING_BUDGET_MS;
+    const started = Date.now();
+    let slept = 0;
+    for (;;) {
+      try {
+        // A refused create leaves no browser behind in Platinum, so the same key creates afresh.
+        return (await call<PlatinumBrowser>('POST', '/v1/browsers', body, { timeoutMs: input.waitMs, idempotencyKey: input.idempotencyKey })).body;
+      } catch (error) {
+        if (!replicating(error)) throw error;
+        const stepMs = Math.min(REPLICATING_STEP_MAX_MS, Math.max(1_000, (error.details.retryAfterS ?? 15) * 1_000));
+        if (Math.max(Date.now() - started, slept) + stepMs > budgetMs) throw error;
+        await sleepImpl(stepMs);
+        slept += stepMs;
+      }
+    }
+  };
+  // CAPTCHA solving is granted per Platinum org: a Platinum that refuses it (not granted, not set up,
+  // or older than the field) gets the same create without it, and the refusal is remembered.
+  const asked = input.fields.captcha !== undefined;
+  const fields = asked && captchaRefusedUntil > Date.now() ? withoutCaptcha(input.fields) : input.fields;
+  try {
+    return await post(fields);
+  } catch (error) {
+    // Refused before Platinum makes anything; its Idempotency-Key replays by key alone, so the same key is free.
+    if (fields.captcha === undefined || !captchaRefused(error)) throw error;
+    captchaRefusedUntil = Date.now() + CAPTCHA_REFUSAL_MEMO_MS;
+    return await post(withoutCaptcha(fields));
+  }
 }
 
-/** A create that is still starting: Platinum is still on it (`409 in_progress`), or this call stopped waiting. */
+/**
+ * Platinum refused `captcha`: the org is not granted it (`403 captcha_solving_not_enabled`), the
+ * installation has no solver (`503 captcha_solving_unavailable`), or the Platinum is older than
+ * the field (`400 … Unrecognized key: "captcha"`).
+ */
+export function captchaRefused(error: unknown): boolean {
+  if (!(error instanceof BrowserPlatformError)) return false;
+  return (
+    (error.status === 403 && error.code === 'captcha_solving_not_enabled') ||
+    (error.status === 503 && error.code === 'captcha_solving_unavailable') ||
+    (error.status === 400 && /unrecognized key[^"]*"captcha"/i.test(error.message))
+  );
+}
+/** How long a refusal is remembered, so every create does not ask again first. */
+const CAPTCHA_REFUSAL_MEMO_MS = 10 * 60_000;
+let captchaRefusedUntil = 0;
+/** Tests start with no refusal remembered. */
+export function resetCaptchaRefusalForTests(): void {
+  captchaRefusedUntil = 0;
+}
+function withoutCaptcha(fields: Record<string, unknown>): Record<string, unknown> {
+  const { captcha: _captcha, ...rest } = fields;
+  return rest;
+}
+
+/** A browser's CAPTCHA report (GET /v1/browsers/:id/captcha): its totals and the latest challenge. */
+export interface CaptchaReport {
+  solved: number;
+  /** The latest challenge: its type, `solved`, `passed` (by waiting), `pending` or `failed` (with its code). */
+  last: { type: string; status: string; code: string | null; host: string | null; at: string | null } | null;
+}
+
+/** What a browser solved and met last. Null when Platinum has no report (no CAPTCHA solving, or an older Platinum). */
+export async function captchaReport(browserId: string): Promise<CaptchaReport | null> {
+  try {
+    const res = await call<{ totals?: { solved?: unknown }; solves?: unknown }>(
+      'GET',
+      `/v1/browsers/${encodeURIComponent(browserId)}/captcha?limit=1`,
+      undefined,
+      { okStatuses: [404, 409], timeoutMs: 5_000 },
+    );
+    const totals = res.status === 200 ? res.body?.totals : undefined;
+    if (!totals) return null;
+    const first = Array.isArray(res.body?.solves) ? (res.body.solves[0] as Record<string, unknown> | undefined) : undefined;
+    const text = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 200) : null);
+    return {
+      solved: Math.max(0, Number(totals.solved) || 0),
+      last: first && typeof first.type === 'string' && typeof first.status === 'string'
+        ? { type: first.type, status: first.status, code: text(first.code), host: text(first.host), at: text(first.settled_at) ?? text(first.created_at) }
+        : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A create that is still starting: Platinum is still on it (`409 in_progress`), this call stopped
+ * waiting, or Platinum is still copying the template to the region ({@link replicating}).
+ */
 export function stillStarting(error: unknown): boolean {
-  return error instanceof BrowserPlatformError && (error.code === 'in_progress' || error.code === 'platinum_timeout');
+  return error instanceof BrowserPlatformError && (error.code === 'in_progress' || error.code === 'platinum_timeout' || replicating(error));
 }
 
 /**
@@ -334,6 +453,16 @@ export async function mintCdpUrl(browserId: string, ttlSeconds: number): Promise
 }
 
 /**
+ * Cut every client of a running browser off: Platinum rotates its CDP URL, so
+ * every earlier URL and every open CDP connection ends (close 1008 within
+ * ~60 ms, measured on Platinum Dev 2026-12-05). The browser and its pages keep
+ * running; a URL minted afterwards connects again. The minted URL is dropped.
+ */
+export async function dropCdpClients(browserId: string): Promise<void> {
+  await call('POST', `/v1/browsers/${encodeURIComponent(browserId)}/cdp-url`, { ttl_seconds: 60, rotate: true });
+}
+
+/**
  * A `control` live link for the person signing in: the page's screen, their
  * mouse and keyboard once they press "Take control", no address bar, no
  * script, no cookies. Platinum's public live page (the one a link opens) takes
@@ -464,8 +593,10 @@ async function cdpRound(cdpUrl: string, timeoutMs: number): Promise<boolean> {
     }
     if (typeof message.id !== 'number') return;
     const waiter = pending.get(message.id);
+    // The id comes from the remote end: call only a callback this socket stored.
+    if (typeof waiter !== 'function') return;
     pending.delete(message.id);
-    waiter?.(message.error ? null : (message.result ?? {}));
+    waiter(message.error ? null : (message.result ?? {}));
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const work = (async () => {

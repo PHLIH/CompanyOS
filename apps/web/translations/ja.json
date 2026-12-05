@@ -1422,13 +1422,9 @@
           "name": "Kortix Agentic Payments",
           "description": "エージェント用の支払いカード：同僚に送るように、人が購入してよいものを書いたメモを付けてエージェントにカードを渡し、エージェントはそのカードで決済します。開発中：カードはCVCを含めてそのまま保存されます。"
         },
-        "browser_accounts": {
-          "name": "Browser コネクタ",
-          "description": "Browser コネクタ: 各アカウントは 1 つのサイトにサインインしたままのクラウドブラウザプロファイルです。ライブビューで一度サインインすれば、エージェントはパスワードを見ることなくそのアカウントとしてサイトを使います。開発中。"
-        },
-        "session_browser": {
-          "name": "セッション用クラウドブラウザー",
-          "description": "エージェントはコンピューター内のブラウザーではなくクラウドブラウザーで閲覧します。セッションの「クラウドブラウザー」パネルでライブで見て、ページが必要とするときに操作を引き継げます。通信はワークスペースの国の住宅用ネットワークから出ます。開発中です。"
+        "platinum_browser": {
+          "name": "Platinum ブラウザー",
+          "description": "エージェントは、ライブで見て操作を引き継げる Platinum ブラウザーで閲覧し、パスワードを見ることなく保存済みのウェブサイトアカウントを使えます。"
         },
         "phone_channel": {
           "name": "電話チャネル",
@@ -23125,6 +23121,7 @@
     "browserAccountsCancel": "キャンセル",
     "browserAccountsOpening": "ブラウザを開いています…",
     "browserAccountsStarting": "ブラウザを起動しています。コールドスタートには 1 分ほどかかることがあります。",
+    "browserAccountsPreparingRegion": "お使いのリージョンでブラウザを準備しています。初回は 1 分ほどかかることがあります。",
     "browserAccountsContinue": "続ける",
     "browserAccountsFrameTitle": "{site} のブラウザ",
     "browserAccountsDisconnected": "ウィンドウの接続が切れました。閉じてからもう一度開いてください。",
@@ -27244,9 +27241,24 @@
     "none": "クラウドブラウザーはまだありません。",
     "noneHint": "エージェントがページを開くと起動します。",
     "starting": "クラウドブラウザーを起動しています…",
+    "startingIn": "クラウドブラウザを起動しています…（約 {seconds} 秒）",
     "startingHint": "コールドスタートには最大 1 分かかることがあります。",
     "stopped": "クラウドブラウザーは停止しました。",
-    "stoppedHint": "アイドル状態か、閉じられました。エージェントがページを開くと再び起動します。"
+    "stoppedHint": "アイドル状態か、閉じられました。エージェントがページを開くと再び起動します。",
+    "requested": "あなたを待っています: {reason}",
+    "done": "完了",
+    "captchaAuto": "CAPTCHA: 自動 · {solved} 件解決",
+    "captchaAsk": "CAPTCHA: あなたに確認します"
+  },
+  "browserRequest": {
+    "waiting": "Kortix がブラウザであなたを必要としています",
+    "finished": "Kortix に戻しました",
+    "fallbackReason": "あなたにしかできない手順",
+    "subtitleWaiting": "操作を引き継いでこの手順を行い、完了を押してください。",
+    "subtitleHolding": "あなたが操作中です。終わったらブラウザパネルで完了を押してください。",
+    "subtitleDone": "Kortix は同じページで続けます。",
+    "takeOver": "操作を引き継ぐ",
+    "preparing": "準備中…"
   },
   "browserDefaults": {
     "title": "クラウドブラウザー",

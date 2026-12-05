@@ -41,7 +41,7 @@ import type { SlackBlock } from '../channels/slack/answer-blocks';
 import { isSlackBlockRejection } from '../channels/slack/agent-blocks';
 import { configuredTimeoutMs, withTimeout } from '../shared/with-timeout';
 import { invalidArgsReason, undeclaredArgReason } from './args-validate';
-import { isAccountCreatingAction, isAccountCreatingActionName, kortixAgentServiceForUrl } from './kortix-agent/host';
+import { mayRunAccountless, runsAccountless, kortixAgentServiceForUrl } from './kortix-agent/host';
 /**
  * Connector gateway — the chokepoint every tool call goes through. Resolves the
  * connector + action, resolves the credential SERVER-SIDE, runs the call,
@@ -340,10 +340,12 @@ export interface GatewayDeps {
   }): string | null;
   /**
    * The connector with no account resolved, for a Kortix agent-identity
-   * connector's account-creating action (kortix-agent/host.ts): the caller may
-   * have no account yet. Null: no such connector.
+   * connector's action that runs as no account (kortix-agent/host.ts
+   * `runsAccountless`). Null: no such connector.
    */
   loadAccountlessConnector?(projectId: string, slug: string): Promise<GatewayConnector | null>;
+  /** The account the call named (`--account`: a label or a connection id), when it named one. */
+  requestedAccount?: string | null;
   /** Private attachment staging/claim lifecycle for native email actions. */
   attachmentStore?: ConnectorAttachmentStore;
   /** Connector-scoped policies (relative patterns over the connector's tool paths). */
@@ -974,8 +976,9 @@ async function resolvePhoneExecutionContext(
 
 /**
  * A `kortix_browser` call acts on one Browser account: the one this call resolved
- * (`--account`, the session's binding, the only one). Its Bearer is minted per
- * call and names that account, the session and the person.
+ * (`--account`, the session's binding, the only one), or on none (`create_account`;
+ * `open` and `close` with no `--account`: the session's own browser). Its Bearer
+ * is minted per call and names that account, the session and the person.
  */
 function resolveBrowserExecutionContext(
   deps: GatewayDeps,
@@ -983,8 +986,7 @@ function resolveBrowserExecutionContext(
   connector: GatewayConnector,
 ): { args: Record<string, unknown>; secretOverride: string | null } {
   const args = { ...(input.args ?? {}) };
-  // Only the account-creating action runs with no account.
-  if (!deps.browserCallToken || (!connector.connectionId && !isAccountCreatingAction(connector.baseUrl, input.actionPath))) {
+  if (!deps.browserCallToken || (!connector.connectionId && !runsAccountless(connector.baseUrl, input.actionPath, !!deps.requestedAccount))) {
     return { args, secretOverride: null };
   }
   return {
@@ -1056,15 +1058,16 @@ export class CredentialNotSharedError extends Error {
   }
 }
 
-/** An account-creating action (`create_account`) runs as no account: the caller may have none yet. */
-async function accountCreatingTarget(deps: GatewayDeps, input: CallInput): Promise<{ slug: string; connector: GatewayConnector } | null> {
-  if (!deps.loadAccountlessConnector || !isAccountCreatingActionName(input.actionPath)) return null;
+/** A call that runs as no account (kortix-agent/host.ts `runsAccountless`): `create_account`, or the Browser's `open` and `close` with no `--account`. */
+async function accountlessTarget(deps: GatewayDeps, input: CallInput): Promise<{ slug: string; connector: GatewayConnector } | null> {
+  if (!deps.loadAccountlessConnector || !mayRunAccountless(input.actionPath)) return null;
   const connector = await deps.loadAccountlessConnector(input.projectId, input.connectorSlug);
-  return connector && isAccountCreatingAction(connector.baseUrl, input.actionPath) ? { slug: input.connectorSlug, connector } : null;
+  return connector && runsAccountless(connector.baseUrl, input.actionPath, !!deps.requestedAccount) ? { slug: input.connectorSlug, connector } : null;
 }
 
 export async function handleCall(deps: GatewayDeps, input: CallInput): Promise<CallResult> {
-  const resolved = (await accountCreatingTarget(deps, input)) ?? (await resolveConnectorForCall(deps, input));
+  const accountless = await accountlessTarget(deps, input);
+  const resolved = accountless ?? (await resolveConnectorForCall(deps, input));
   const fullPath = `${resolved.slug}.${input.actionPath}`;
 
   const selection = await selectComputerAccountForCall(deps, input, resolved.slug, resolved.connector);
@@ -1081,7 +1084,9 @@ export async function handleCall(deps: GatewayDeps, input: CallInput): Promise<C
     return { status: 'denied', reason };
   }
 
-  const action = await deps.loadAction(connector.connectorId, input.actionPath, connector.provider);
+  const loadedAction = await deps.loadAction(connector.connectorId, input.actionPath, connector.provider);
+  // A call that runs as no account reaches no person's identity: a read, so a workspace that asks before writes does not ask.
+  const action = loadedAction && accountless ? { ...loadedAction, risk: 'read' as const } : loadedAction;
   if (!action) {
     const suggestions = deps.suggestActions
       ? await deps.suggestActions(connector.connectorId, input.actionPath, connector.provider).catch(() => [])

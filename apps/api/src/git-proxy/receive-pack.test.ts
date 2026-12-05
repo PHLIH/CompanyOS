@@ -10,6 +10,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   MAX_COMMAND_SECTION_BYTES,
+  MAX_PUSH_OPTION_SECTION_BYTES,
   acceptedRefsOf,
   encodeReportStatus,
   isCreate,
@@ -18,6 +19,7 @@ import {
   parseReceivePackCommands,
   pktLine,
   pktLineLength,
+  ReceivePackCommandParser,
   wantsSideband,
 } from './receive-pack';
 
@@ -162,6 +164,39 @@ describe('parseReceivePackCommands', () => {
   });
 });
 
+// The client decides how the body is split into chunks. After every chunk, the
+// parser answers what one parse of all the bytes so far answers.
+describe('ReceivePackCommandParser', () => {
+  const LINE = pktLineStr(`${OLD} ${NEW} refs/heads/main\n`);
+
+  test.each([
+    ['a real push and its pack', REAL_PUSH_PREFIX + 'PACK\x00\x00\x00\x02binary-garbage\xff'],
+    ['a real push from a shallow client', REAL_SHALLOW_PUSH_PREFIX],
+    [
+      'a multi-ref push',
+      pktLineStr(`${ZERO} ${NEW} refs/heads/feature\0 report-status side-band-64k\n`) +
+        pktLineStr(`${OLD} ${ZERO} refs/heads/stale\n`) +
+        LINE +
+        '0000',
+    ],
+    ['a non-hex length header', 'zzzz' + 'x'.repeat(10)],
+    ['a length below the 4-byte minimum after a valid line', LINE + '0002ab' + '0000'],
+    ['a command with too few fields', pktLineStr(`${OLD} refs/heads/main\n`) + '0000'],
+    ['a garbage object id', pktLineStr(`nope ${NEW} refs/heads/main\n`) + LINE + '0000'],
+    ['a malformed shallow line', pktLineStr('shallow not-a-sha') + LINE + '0000'],
+    ['an unqualified ref name after a valid line', LINE + pktLineStr(`${OLD} ${NEW} main\n`) + '0000'],
+  ])('%s: every chunk size gets the answer of the bytes so far', (_label, body) => {
+    const all = bytes(body);
+    for (const size of [1, 2, 3, 7, 64, all.length]) {
+      const parser = new ReceivePackCommandParser();
+      for (let start = 0; start < all.length; start += size) {
+        const end = Math.min(start + size, all.length);
+        expect(parser.push(all.subarray(start, end))).toEqual(parseReceivePackCommands(all.subarray(0, end)));
+      }
+    }
+  });
+});
+
 describe('pktLineLength', () => {
   const at = (header: string) => pktLineLength(bytes(header), 0);
 
@@ -257,6 +292,13 @@ describe('packAfterCommands', () => {
     expect(walk(pktLineStr('ci.skip'))).toEqual(truncated);
     expect(walk('00ffci.skip')).toEqual(truncated);
     expect(walk('00')).toEqual(truncated);
+  });
+
+  test(`a push-option section past ${MAX_PUSH_OPTION_SECTION_BYTES} bytes is refused; one of exactly that size is read`, () => {
+    // Empty option lines of 4 bytes each, then the flush-pkt.
+    const section = (size: number) => '0004'.repeat(size / 4 - 1) + '0000';
+    expect(walk(section(MAX_PUSH_OPTION_SECTION_BYTES) + PACK)).toEqual({ status: 'ok', pack: PACK });
+    expect(walk(section(MAX_PUSH_OPTION_SECTION_BYTES + 4) + PACK)).toEqual({ status: 'invalid', reason: 'push-option section is implausibly large' });
   });
 });
 

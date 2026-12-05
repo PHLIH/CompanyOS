@@ -1422,13 +1422,9 @@
           "name": "Kortix Agentic Payments",
           "description": "Zahlungskarten für Agenten: Eine Person gibt einem Agenten eine Karte mit einer Notiz, was er damit kaufen darf, so wie man sie einem Kollegen schickt, und der Agent bezahlt damit an Kassen. In Arbeit: Die Karte wird vollständig gespeichert, inklusive CVC."
         },
-        "browser_accounts": {
-          "name": "Browser-Connector",
-          "description": "Der Browser-Connector: Jedes Konto ist ein Cloud-Browserprofil, das bei einer Website angemeldet bleibt. Du meldest dich einmal über eine Live-Ansicht an; Agenten nutzen die Website als dieses Konto und sehen das Passwort nie. In Arbeit."
-        },
-        "session_browser": {
-          "name": "Cloud-Browser für Sitzungen",
-          "description": "Agenten surfen in einem Cloud-Browser statt im Browser ihres Computers. Du siehst ihn live im Bereich „Cloud-Browser“ der Sitzung und übernimmst die Steuerung, wenn eine Seite dich braucht. Der Verkehr läuft über ein Residential-Netz im Land des Workspace. In Arbeit."
+        "platinum_browser": {
+          "name": "Platinum-Browser",
+          "description": "Agenten surfen in einem Platinum-Browser, den du live ansehen und übernehmen kannst, und können deine gespeicherten Website-Konten nutzen, ohne Passwörter zu sehen."
         },
         "phone_channel": {
           "name": "Telefonkanal",
@@ -23125,6 +23121,7 @@
     "browserAccountsCancel": "Abbrechen",
     "browserAccountsOpening": "Browser wird geöffnet …",
     "browserAccountsStarting": "Der Browser startet. Ein Kaltstart kann eine Minute dauern.",
+    "browserAccountsPreparingRegion": "Der Browser wird in Ihrer Region vorbereitet. Beim ersten Mal dort kann das eine Minute dauern.",
     "browserAccountsContinue": "Weiter",
     "browserAccountsFrameTitle": "Browser für {site}",
     "browserAccountsDisconnected": "Das Fenster hat die Verbindung verloren. Schließe es und öffne es erneut.",
@@ -27244,9 +27241,24 @@
     "none": "Noch kein Cloud-Browser.",
     "noneHint": "Er startet, sobald der Agent eine Seite öffnet.",
     "starting": "Cloud-Browser wird gestartet…",
+    "startingIn": "Der Cloud-Browser startet… (~{seconds} s)",
     "startingHint": "Ein Kaltstart kann bis zu einer Minute dauern.",
     "stopped": "Der Cloud-Browser wurde beendet.",
-    "stoppedHint": "Er war inaktiv oder wurde geschlossen. Er startet wieder, sobald der Agent eine Seite öffnet."
+    "stoppedHint": "Er war inaktiv oder wurde geschlossen. Er startet wieder, sobald der Agent eine Seite öffnet.",
+    "requested": "Wartet auf dich: {reason}",
+    "done": "Fertig",
+    "captchaAuto": "Captcha: automatisch · {solved} gelöst",
+    "captchaAsk": "Captcha: du wirst gefragt"
+  },
+  "browserRequest": {
+    "waiting": "Kortix braucht dich im Browser",
+    "finished": "An Kortix zurückgegeben",
+    "fallbackReason": "Ein Schritt, den nur du machen kannst",
+    "subtitleWaiting": "Übernimm, erledige diesen Schritt und drücke dann Fertig.",
+    "subtitleHolding": "Du hast die Steuerung. Drücke Fertig im Browser-Panel, wenn du fertig bist.",
+    "subtitleDone": "Kortix macht auf derselben Seite weiter.",
+    "takeOver": "Übernehmen",
+    "preparing": "Wird vorbereitet…"
   },
   "browserDefaults": {
     "title": "Cloud-Browser",

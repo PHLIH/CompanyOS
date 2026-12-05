@@ -636,7 +636,9 @@ export function BrowserAccountDialog({
                 <LiveFrame view={view} title={t('browserAccountsFrameTitle', { site: host })} onEvent={setLive} />
               ) : !error ? (
                 <div className="bg-muted text-muted-foreground flex aspect-[16/10] w-full items-center justify-center rounded-md text-sm">
-                  {signIn?.status === 'starting' ? t('browserAccountsStarting') : t('browserAccountsOpening')}
+                  {signIn?.status === 'starting'
+                    ? t(signIn.preparing_region ? 'browserAccountsPreparingRegion' : 'browserAccountsStarting')
+                    : t('browserAccountsOpening')}
                 </div>
               ) : null}
               {live === 'disconnected' ? <p className="text-muted-foreground text-xs">{t('browserAccountsDisconnected')}</p> : null}

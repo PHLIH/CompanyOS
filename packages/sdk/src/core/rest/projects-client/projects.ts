@@ -170,10 +170,8 @@ export type FeatureFlagKey =
   | 'agent_vault'
   /** Kortix Agentic Payments: payment cards for agents with limits and a ledger. Work in progress, off by default. */
   | 'agent_payments'
-  /** Browser connector: each account is a Platinum browser profile signed in to one site, which agents open. Work in progress, off by default. */
-  | 'browser_accounts'
-  /** Session browser: agent sessions browse in a Platinum cloud browser a person can watch and take over. Work in progress, off by default. */
-  | 'session_browser'
+  /** Platinum browser: agents browse in a Platinum browser a person can watch and take over, through the Browser connector. Work in progress, off by default. */
+  | 'platinum_browser'
   /** Library: Apps and artifacts in one page at /apps, with a tab per kind and shared folders. Client-only, off by default. */
   | 'library'
   /** Desktop toolbar: the desktop app's title bar holds the sidebar toggle with Back and Forward. Client-only, off by default. */
@@ -254,8 +252,7 @@ export const FEATURE_FLAG_KEYS: readonly FeatureFlagKey[] = [
   'change_request_lifecycle',
   'agent_vault',
   'agent_payments',
-  'browser_accounts',
-  'session_browser',
+  'platinum_browser',
   'library',
   'desktop_toolbar',
 ] as const;

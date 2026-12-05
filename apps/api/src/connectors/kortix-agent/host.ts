@@ -92,16 +92,26 @@ export function reservedKortixAgentSlugRefusal(slug: string, provider: string, u
 export const isPerCallerConnectorSlug = (slug: string): boolean => reservedService(slug) !== null;
 
 /**
- * The action of a Kortix agent-identity connector that adds an account. It
- * runs as no account (the caller may have none yet), so the gateway resolves
- * the connector without one for it. A service that lets an agent add its own
- * accounts declares its action here; every other action needs an account.
+ * The actions of a Kortix agent-identity connector that run as no account, so
+ * the gateway resolves the connector without one for them. `always`: the
+ * action that adds an account (the caller may have none yet), and the Browser's
+ * `request_human`, which acts on whichever browser the session has open.
+ * `unnamed`: when the call names no account: the Browser connector's `open`,
+ * `close` and `status` act on the session's own Platinum browser, a fresh one
+ * with no saved login. Every other action needs an account. A call with no
+ * account reaches no person's identity, so it runs as a read.
  */
-const ACCOUNT_CREATING_ACTIONS: Partial<Record<KortixAgentService, string>> = { browser: 'create_account' };
+const ACCOUNTLESS_ACTIONS: Partial<Record<KortixAgentService, { always: readonly string[]; unnamed: readonly string[] }>> = {
+  browser: { always: ['create_account', 'request_human'], unnamed: ['open', 'close', 'status'] },
+};
 
-export const isAccountCreatingActionName = (actionPath: string): boolean => Object.values(ACCOUNT_CREATING_ACTIONS).includes(actionPath);
+/** Whether some service runs `actionPath` with no account (a cheap check before the connector is loaded). */
+export const mayRunAccountless = (actionPath: string): boolean =>
+  Object.values(ACCOUNTLESS_ACTIONS).some((actions) => actions!.always.includes(actionPath) || actions!.unnamed.includes(actionPath));
 
-export function isAccountCreatingAction(baseUrl: string | null | undefined, actionPath: string): boolean {
+/** Whether this call runs with no account: the connector at `baseUrl`, the action, and whether the call named an account. */
+export function runsAccountless(baseUrl: string | null | undefined, actionPath: string, accountNamed: boolean): boolean {
   const service = baseUrl ? kortixAgentServiceForUrl(baseUrl) : null;
-  return service !== null && ACCOUNT_CREATING_ACTIONS[service] === actionPath;
+  const actions = service ? ACCOUNTLESS_ACTIONS[service] : undefined;
+  return !!actions && (actions.always.includes(actionPath) || (!accountNamed && actions.unnamed.includes(actionPath)));
 }

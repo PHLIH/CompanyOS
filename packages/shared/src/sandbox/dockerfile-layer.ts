@@ -75,7 +75,7 @@ export const AGENT_BROWSER_PLUGIN_CONFIG_B64 = btoa(JSON.stringify(AGENT_BROWSER
 
 /**
  * `AGENT_BROWSER_PLUGINS` for a box whose agent browses in its session's cloud
- * browser (the `session_browser` flag; apps/api/src/projects/lib/feature-flag-env.ts):
+ * browser (the `platinum_browser` flag; apps/api/src/projects/lib/feature-flag-env.ts):
  * the same `kortix` plugin, also a browser provider (`browser.launch`,
  * `browser.close`: apps/cli/src/commands/browser-provider.ts). The variable
  * REPLACES the baked config's plugin list, so the credential plugin stays in it.

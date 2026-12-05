@@ -6,7 +6,7 @@
  * HTTP 401 when the credential is missing or not this service's, so the
  * gateway marks it rejected; a tool error (`isError`) for a refused call,
  * and for every call while the workspace's flag for the service is off
- * (`agent_vault`, `agent_payments`, `browser_accounts`): however the connector was added, nothing stored is read.
+ * (`agent_vault`, `agent_payments`, `platinum_browser`): however the connector was added, nothing stored is read.
  *
  * Browser (`/browser`) keeps no state in its credential: its
  * Bearer is the gateway's signed per-call token (./browser/call-token.ts),
@@ -38,7 +38,7 @@ const SERVICE_TITLES: Record<KortixAgentService, string> = {
 const SERVICE_FLAGS: Record<KortixAgentService, FeatureFlagKey> = {
   vault: 'agent_vault',
   payments: 'agent_payments',
-  browser: 'browser_accounts',
+  browser: 'platinum_browser',
 };
 
 let flagEnabled: (projectId: string, key: FeatureFlagKey) => Promise<boolean> = projectFeatureFlagEnabled;

@@ -1422,13 +1422,9 @@
           "name": "Kortix Agentic Payments",
           "description": "Cartões de pagamento para agentes: uma pessoa dá a um agente um cartão com uma nota sobre o que ele pode comprar, como se o enviasse a um colega de trabalho, e o agente paga com ele no checkout. Em desenvolvimento: o cartão é guardado inteiro, com CVC."
         },
-        "browser_accounts": {
-          "name": "Conector Browser",
-          "description": "O conector Browser: cada conta é um perfil de navegador na nuvem que continua conectado a um site. Você entra uma vez por uma visualização ao vivo; os agentes usam o site como essa conta e nunca veem a senha. Em desenvolvimento."
-        },
-        "session_browser": {
-          "name": "Navegador na nuvem para sessões",
-          "description": "Os agentes navegam num navegador na nuvem em vez do navegador do computador. Você acompanha ao vivo no painel “Navegador na nuvem” da sessão e assume o controle quando uma página precisa de você. O tráfego sai por uma rede residencial no país do espaço de trabalho. Em desenvolvimento."
+        "platinum_browser": {
+          "name": "Navegador Platinum",
+          "description": "Os agentes navegam num navegador Platinum que você pode acompanhar ao vivo e assumir, e podem usar suas contas de sites salvas sem ver as senhas."
         },
         "phone_channel": {
           "name": "Canal telefônico",
@@ -23125,6 +23121,7 @@
     "browserAccountsCancel": "Cancelar",
     "browserAccountsOpening": "Abrindo o navegador…",
     "browserAccountsStarting": "Iniciando o navegador. Uma inicialização a frio pode levar um minuto.",
+    "browserAccountsPreparingRegion": "Preparando o navegador na sua região. Na primeira vez pode levar um minuto.",
     "browserAccountsContinue": "Continuar",
     "browserAccountsFrameTitle": "Navegador para {site}",
     "browserAccountsDisconnected": "A janela perdeu a conexão. Feche e abra de novo.",
@@ -27244,9 +27241,24 @@
     "none": "Ainda não há navegador na nuvem.",
     "noneHint": "Ele inicia quando o agente abre uma página.",
     "starting": "Iniciando o navegador na nuvem…",
+    "startingIn": "Iniciando o navegador na nuvem… (~{seconds} s)",
     "startingHint": "Uma inicialização a frio pode levar até um minuto.",
     "stopped": "O navegador na nuvem parou.",
-    "stoppedHint": "Ficou ocioso ou foi fechado. Ele inicia de novo quando o agente abre uma página."
+    "stoppedHint": "Ficou ocioso ou foi fechado. Ele inicia de novo quando o agente abre uma página.",
+    "requested": "Aguardando você: {reason}",
+    "done": "Concluído",
+    "captchaAuto": "Captcha: automático · {solved} resolvidos",
+    "captchaAsk": "Captcha: você será chamado"
+  },
+  "browserRequest": {
+    "waiting": "O Kortix precisa de você no navegador",
+    "finished": "Devolvido ao Kortix",
+    "fallbackReason": "Uma etapa que só você pode fazer",
+    "subtitleWaiting": "Assuma o controle, faça esta etapa e pressione Concluído.",
+    "subtitleHolding": "Você está no controle. Pressione Concluído no painel do navegador ao terminar.",
+    "subtitleDone": "O Kortix continua na mesma página.",
+    "takeOver": "Assumir o controle",
+    "preparing": "Preparando…"
   },
   "browserDefaults": {
     "title": "Navegador na nuvem",

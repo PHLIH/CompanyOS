@@ -171,6 +171,7 @@ import {
   useBrowserAccountsByConnection,
 } from './browser-accounts';
 import { useRemoveBrowserAccount } from '@kortix/sdk/react';
+import { WorkspaceBrowserDefaults } from './browser-defaults';
 import { useCreateCustomConnector } from './use-create-custom-connector';
 import { AudienceText } from './view/audience-badge';
 import {
@@ -946,6 +947,8 @@ export function ConnectionsList({
           disabled={disabled}
         />
       ) : null}
+
+      {isBrowser ? <WorkspaceBrowserDefaults projectId={projectId} /> : null}
 
       {isBrowser && browserTarget ? (
         <BrowserAccountDialog

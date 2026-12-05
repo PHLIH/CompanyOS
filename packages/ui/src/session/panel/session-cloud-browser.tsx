@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * `SessionCloudBrowser` — the session's cloud browser, live (flag `session_browser`).
+ * `SessionCloudBrowser` — the session's cloud browser, live (flag `platinum_browser`).
  *
  * With the flag on, the agent's agent-browser drives a Platinum browser instead
  * of the Chromium in its computer. This panel frames Platinum's live view of
@@ -13,6 +13,13 @@
  *
  * The live page posts `{ type: 'platinum.live', event }` to this window; a
  * `handoff_ended` event (the handoff timed out) returns the panel to watching.
+ *
+ * When the agent asked for the person (`request_human`), its handoff already
+ * holds the agent: the panel names the reason, Take control drives within it,
+ * and the button reads Done, which tells the agent to continue. The take-over
+ * card in the transcript opens the panel and takes control in one click
+ * (`requestCloudBrowserTakeover`). The subtitle shows CAPTCHA solving: `auto`
+ * with the session's solves, or that the person is asked.
  */
 
 import { useTranslations } from '../../i18n';
@@ -20,6 +27,7 @@ import { Button } from '../../primitives/button';
 import { ButtonGroup } from '../../primitives/button-group';
 import Loading from '../../primitives/loading';
 import { useIsMobile } from '../../internal/hooks';
+import { useSessionBrowserStore } from '../../internal/stores/session-browser-store';
 import { PanelWidthButton } from '../../files/viewer/viewer-actions';
 import { CloseButton, DetailSidebarToggle } from '../../files/viewer/viewer-chrome';
 import { cn } from '../../lib/utils';
@@ -73,8 +81,10 @@ export function SessionCloudBrowser({
   const browser = status.data?.browser ?? null;
   const live = !!browser && LIVE_STATES.has(browser.state);
   const control = frame?.mode === 'drive';
+  // The agent asked for the person (request_human): its handoff holds the agent until Done.
+  const request = browser?.request ?? null;
   // Someone else (another viewer, or this person in another tab) holds the browser.
-  const heldElsewhere = !!browser?.takeover?.active && !control;
+  const heldElsewhere = !!browser?.takeover?.active && !control && !request;
   // A new browser (the agent closed it, or it idled and started again) needs a new link.
   const identity = browser ? `${browser.kind}:${browser.account ?? ''}` : null;
 
@@ -130,6 +140,14 @@ export function SessionCloudBrowser({
     }
   };
 
+  // Take over from the transcript's card: once per click, as soon as the browser runs.
+  const takeoverAsked = useSessionBrowserStore((s) => !!s.takeoverRequestBySession[projectSessionId]);
+  useEffect(() => {
+    if (!takeoverAsked || !live || control || takeOver.isPending) return;
+    if (useSessionBrowserStore.getState().consumeCloudBrowserTakeover(projectSessionId)) void onTakeOver();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onTakeOver reads the latest mutations
+  }, [takeoverAsked, live, control, projectSessionId]);
+
   const onRelease = async () => {
     try {
       await release.mutateAsync(frame?.handoffId ?? null);
@@ -143,6 +161,7 @@ export function SessionCloudBrowser({
     ? [
         browser.kind === 'account' && browser.account ? t('account', { name: browser.account }) : null,
         browser.proxy === 'managed' && browser.country ? t('residential', { country: browser.country }) : browser.proxy === 'custom' ? t('customProxy') : null,
+        browser.captcha ? (browser.captcha.mode === 'auto' ? t('captchaAuto', { solved: browser.captcha.solved }) : t('captchaAsk')) : null,
       ]
         .filter(Boolean)
         .join(' · ')
@@ -159,7 +178,7 @@ export function SessionCloudBrowser({
         {live && (
           <div className="flex shrink-0 items-center gap-2 pr-1">
             <span className="text-muted-foreground hidden truncate text-xs @lg/cloudbrowser:inline">
-              {control ? t('userControl') : heldElsewhere ? t('heldElsewhere') : t('agentControl')}
+              {control ? t('userControl') : request ? t('requested', { reason: request.reason }) : heldElsewhere ? t('heldElsewhere') : t('agentControl')}
             </span>
             <Button
               variant={control ? 'secondary' : 'default'}
@@ -168,7 +187,7 @@ export function SessionCloudBrowser({
               disabled={takeOver.isPending || release.isPending || heldElsewhere}
               onClick={control ? onRelease : onTakeOver}
             >
-              {control ? t('returnControl') : t('takeOver')}
+              {control ? (request ? t('done') : t('returnControl')) : t('takeOver')}
             </Button>
           </div>
         )}
@@ -200,9 +219,7 @@ export function SessionCloudBrowser({
         ) : !browser ? (
           <Notice title={t('none')} hint={t('noneHint')} />
         ) : browser.state === 'starting' ? (
-          <Notice title={t('starting')} hint={t('startingHint')}>
-            <Loading className="size-4" />
-          </Notice>
+          <StartingNotice starting={browser.starting ?? null} />
         ) : !live ? (
           <Notice title={t('stopped')} hint={t('stoppedHint')} />
         ) : frame ? (
@@ -232,6 +249,23 @@ export function SessionCloudBrowser({
 
 function Centered({ children }: { children: ReactNode }) {
   return <div className="flex h-full items-center justify-center">{children}</div>;
+}
+
+/** "Starting the cloud browser… (~N s)": counts down from a typical start, from when this start began; past it, the plain line. */
+function StartingNotice({ starting }: { starting: { since: string; typical_seconds: number } | null }) {
+  const t = useTranslations('sessionCloudBrowser');
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, []);
+  const since = starting ? Date.parse(starting.since) : Number.NaN;
+  const left = starting && Number.isFinite(since) ? Math.ceil((since + starting.typical_seconds * 1_000 - now) / 1_000) : 0;
+  return (
+    <Notice title={left > 0 ? t('startingIn', { seconds: left }) : t('starting')} hint={t('startingHint')}>
+      <Loading className="size-4" />
+    </Notice>
+  );
 }
 
 function Notice({ title, hint, children }: { title: string; hint: ReactNode; children?: ReactNode }) {

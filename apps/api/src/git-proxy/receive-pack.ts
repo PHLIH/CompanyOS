@@ -102,27 +102,67 @@ export function pktLineLength(buf: Uint8Array, offset: number): number | null {
  * Returns `need-more` while the buffer is still short of the terminating
  * flush-pkt, so a caller can keep reading from the request stream. Callers MUST
  * bound how long they are willing to wait — see `MAX_COMMAND_SECTION_BYTES`.
+ * A caller that reads the body in chunks uses `ReceivePackCommandParser`.
  */
 export function parseReceivePackCommands(buf: Uint8Array): ReceivePackParse {
-  const updates: RefUpdate[] = [];
-  let capabilities: string[] = [];
-  let offset = 0;
+  return new ReceivePackCommandParser().push(buf);
+}
 
-  for (;;) {
-    if (offset + 4 > buf.length) return { status: 'need-more' };
-    const length = pktLineLength(buf, offset);
-    if (length === null) return { status: 'invalid', reason: 'malformed pkt-line length' };
-    // flush-pkt terminates the command section.
-    if (length === 0) return { status: 'ok', updates, capabilities, commandBytes: offset + 4 };
-    if (offset + length > buf.length) return { status: 'need-more' };
+/**
+ * The command section of a receive-pack body, parsed as the body arrives.
+ * `push` adds one chunk and parses only the pkt-lines that chunk completes, so
+ * each line is parsed once. The bytes live in one buffer that doubles as it
+ * fills. A section that arrives in many small chunks costs time linear in its
+ * length, the same as one that arrives whole. After every chunk the answer is
+ * the one `parseReceivePackCommands` gives for all the bytes pushed so far.
+ */
+export class ReceivePackCommandParser {
+  private bytes = new Uint8Array(0);
+  private length = 0;
+  /** Where the next pkt-line starts. Every line before it is parsed. */
+  private offset = 0;
+  private readonly updates: RefUpdate[] = [];
+  private capabilities: string[] = [];
+  /** The answer once it is `ok` or `invalid`: later bytes do not change it. */
+  private settled: ReceivePackParse | null = null;
 
-    let payload = latin1(buf, offset + 4, offset + length);
-    offset += length;
+  push(chunk: Uint8Array): ReceivePackParse {
+    if (this.settled) return this.settled;
+    if (this.length + chunk.length > this.bytes.length) {
+      const grown = new Uint8Array(Math.max(this.length + chunk.length, 2 * this.bytes.length));
+      grown.set(this.bytes.subarray(0, this.length));
+      this.bytes = grown;
+    }
+    this.bytes.set(chunk, this.length);
+    this.length += chunk.length;
+    const parsed = this.parseNewLines();
+    if (parsed.status !== 'need-more') this.settled = parsed;
+    return parsed;
+  }
 
+  private parseNewLines(): ReceivePackParse {
+    const buf = this.bytes.subarray(0, this.length);
+    for (;;) {
+      const offset = this.offset;
+      if (offset + 4 > buf.length) return { status: 'need-more' };
+      const length = pktLineLength(buf, offset);
+      if (length === null) return { status: 'invalid', reason: 'malformed pkt-line length' };
+      // flush-pkt terminates the command section.
+      if (length === 0) return { status: 'ok', updates: this.updates, capabilities: this.capabilities, commandBytes: offset + 4 };
+      if (offset + length > buf.length) return { status: 'need-more' };
+      this.offset = offset + length;
+      const invalid = this.parseLine(latin1(buf, offset + 4, offset + length));
+      if (invalid) return { status: 'invalid', reason: invalid };
+    }
+  }
+
+  /** Parse one command line's payload: null when it is valid, else the reason it is not. */
+  private parseLine(line: string): string | null {
+    let payload = line;
     // Capabilities ride on the first command only, after a NUL.
     const nul = payload.indexOf('\0');
     if (nul >= 0) {
-      capabilities = payload
+      this.capabilities = payload
         .slice(nul + 1)
         .replace(/\n$/, '')
         .split(' ')
@@ -146,29 +186,21 @@ export function parseReceivePackCommands(buf: Uint8Array): ReceivePackParse {
     // command and the client gets a misleading `HTTP 400` / `Everything
     // up-to-date` instead of a real push.
     if (payload.startsWith('shallow ')) {
-      if (!SHA_RE.test(payload.slice('shallow '.length))) {
-        return { status: 'invalid', reason: 'malformed shallow line in receive-pack command' };
-      }
-      continue;
+      return SHA_RE.test(payload.slice('shallow '.length)) ? null : 'malformed shallow line in receive-pack command';
     }
 
     // `<old> SP <new> SP <ref>` — split on the first two spaces only, since a
     // ref name itself can never contain a space (git forbids it).
     const first = payload.indexOf(' ');
     const second = first < 0 ? -1 : payload.indexOf(' ', first + 1);
-    if (first < 0 || second < 0) {
-      return { status: 'invalid', reason: 'malformed receive-pack command' };
-    }
+    if (first < 0 || second < 0) return 'malformed receive-pack command';
     const oldSha = payload.slice(0, first);
     const newSha = payload.slice(first + 1, second);
     const ref = payload.slice(second + 1);
-    if (!SHA_RE.test(oldSha) || !SHA_RE.test(newSha)) {
-      return { status: 'invalid', reason: 'malformed object id in receive-pack command' };
-    }
-    if (!ref.startsWith('refs/')) {
-      return { status: 'invalid', reason: 'receive-pack command names an unqualified ref' };
-    }
-    updates.push({ oldSha, newSha, ref });
+    if (!SHA_RE.test(oldSha) || !SHA_RE.test(newSha)) return 'malformed object id in receive-pack command';
+    if (!ref.startsWith('refs/')) return 'receive-pack command names an unqualified ref';
+    this.updates.push({ oldSha, newSha, ref });
+    return null;
   }
 }
 
@@ -180,11 +212,18 @@ export function parseReceivePackCommands(buf: Uint8Array): ReceivePackParse {
  */
 export const MAX_COMMAND_SECTION_BYTES = 1024 * 1024;
 
+/**
+ * The bytes a push-option section may hold, its flush-pkt included: 1 MiB, the
+ * command section's bound. git sends one pkt-line per `git push -o` option, so
+ * a real section holds a few hundred bytes.
+ */
+export const MAX_PUSH_OPTION_SECTION_BYTES = 1024 * 1024;
+
 /** What a whole receive-pack body holds after its command section. */
 export type PackAfterCommands =
   /** The pack, or null when the body carries none. */
   | { status: 'ok'; pack: Uint8Array | null }
-  /** The push-option section is not whole pkt-lines that end with a flush-pkt. */
+  /** The push-option section is not whole pkt-lines that end with a flush-pkt within its bound. */
   | { status: 'invalid'; reason: string };
 
 /**
@@ -192,8 +231,9 @@ export type PackAfterCommands =
  * and, when the commands ask for `push-options`, after the push-option section
  * and its flush-pkt. Each push-option header goes through `pktLineLength`. A
  * malformed header ends the walk at once, and a body that ends inside the
- * section is invalid too. Bytes after the section that do not start with the
- * `PACK` signature are no pack.
+ * section, or a section past `MAX_PUSH_OPTION_SECTION_BYTES`, is invalid too.
+ * Bytes after the section that do not start with the `PACK` signature are no
+ * pack.
  */
 export function packAfterCommands(
   body: Uint8Array,
@@ -201,7 +241,9 @@ export function packAfterCommands(
 ): PackAfterCommands {
   let offset = commands.commandBytes;
   if (commands.capabilities.includes('push-options')) {
+    const end = commands.commandBytes + MAX_PUSH_OPTION_SECTION_BYTES;
     for (;;) {
+      if (offset + 4 > end) return { status: 'invalid', reason: 'push-option section is implausibly large' };
       if (offset + 4 > body.length) return { status: 'invalid', reason: 'truncated push-option section' };
       const length = pktLineLength(body, offset);
       if (length === null) return { status: 'invalid', reason: 'malformed pkt-line length' };

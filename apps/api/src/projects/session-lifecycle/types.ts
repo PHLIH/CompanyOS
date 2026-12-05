@@ -30,6 +30,8 @@ export type SessionInvocationSource =
   | 'system:approval-resume'
   | 'system:secret-submitted'
   | 'system:connector-connected'
+  /** The person finished (or the wait ended for) the step the agent asked of them in its browser (`request_human`, connectors/kortix-agent/browser/handoff.ts). */
+  | 'system:browser-request'
   /** A change request the session opened was merged (`projects/lib/change-request-triggers.ts`). */
   | 'system:cr-merged'
   /** A change request the session opened closed after 7 days without activity (`projects/change-request-expiry.ts`). */

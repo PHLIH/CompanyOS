@@ -51,6 +51,13 @@ const CHROME_BOX_FLAG = 'chrome';
  */
 export const GOAL_MODE_BOX_FLAG = 'goal_mode';
 
+/**
+ * `platinum_browser` replaced these two keys on 2026-12-05, and they are listed while it is on: images and
+ * CLIs built before then gate the kortix-browser-accounts and kortix-session-browser skills and
+ * `kortix browser` on them. Delete once every served image is newer than 2026-12-05.
+ */
+const PLATINUM_BROWSER_LEGACY_BOX_FLAGS = ['browser_accounts', 'session_browser'];
+
 /** The enabled flags, sorted. */
 export function featureFlagsEnvValue(metadata: unknown): string {
   const flags = Object.entries(resolveFeatureFlags(metadata))
@@ -64,20 +71,22 @@ export function featureFlagsEnvValue(metadata: unknown): string {
     // A phone number's calls talk through the box's voice relay (`@kortix/voice`), which
     // kortixd starts only while `voice_call` is listed.
     ...(resolveFeatureFlag(metadata, 'phone_channel') && !flags.includes('voice_call') ? ['voice_call'] : []),
+    ...(flags.includes('platinum_browser') ? PLATINUM_BROWSER_LEGACY_BOX_FLAGS : []),
   ]
     .sort()
     .join(',');
 }
 
 /**
- * The session browser (`session_browser`): every agent-browser command in the
+ * The Platinum browser (`platinum_browser`): every agent-browser command in the
  * box launches through the `kortix` plugin, which asks the API for the
- * session's cloud browser (apps/cli/src/commands/browser-provider.ts). Without
- * these two variables agent-browser starts the image's Chromium, as it does in
- * every box without the flag. Boot-only, like every flag here.
+ * session's browser: the one the Browser connector opened, else a fresh one
+ * (apps/cli/src/commands/browser-provider.ts). Without these two variables
+ * agent-browser starts the image's Chromium, as it does in every box without
+ * the flag. Boot-only, like every flag here.
  */
 export function sessionBrowserSandboxEnv(metadata: unknown): Record<string, string> {
-  if (!resolveFeatureFlag(metadata, 'session_browser')) return {};
+  if (!resolveFeatureFlag(metadata, 'platinum_browser')) return {};
   return { AGENT_BROWSER_PROVIDER: 'kortix', AGENT_BROWSER_PLUGINS: AGENT_BROWSER_SESSION_BROWSER_PLUGINS };
 }
 

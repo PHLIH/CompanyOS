@@ -1422,13 +1422,9 @@
           "name": "Kortix Agentic Payments",
           "description": "Des cartes de paiement pour les agents : une personne donne à un agent une carte avec une note sur ce qu'il peut acheter, comme on l'enverrait à un collègue, et l'agent paie ses achats avec elle. En cours de développement : la carte est stockée entière, CVC compris."
         },
-        "browser_accounts": {
-          "name": "Connecteur Browser",
-          "description": "Le connecteur Browser : chaque compte est un profil de navigateur cloud qui reste connecté à un site. Vous vous connectez une fois dans une vue en direct ; les agents utilisent le site avec ce compte et ne voient jamais le mot de passe. En cours de développement."
-        },
-        "session_browser": {
-          "name": "Navigateur cloud pour les sessions",
-          "description": "Les agents naviguent dans un navigateur cloud au lieu du navigateur de leur ordinateur. Vous le suivez en direct dans le panneau « Navigateur cloud » de la session et prenez la main quand une page a besoin de vous. Il sort par un réseau résidentiel du pays de l’espace de travail. En cours de développement."
+        "platinum_browser": {
+          "name": "Navigateur Platinum",
+          "description": "Les agents naviguent dans un navigateur Platinum que vous pouvez suivre en direct et reprendre en main, et peuvent utiliser vos comptes de sites web enregistrés sans voir les mots de passe."
         },
         "phone_channel": {
           "name": "Canal téléphonique",
@@ -23125,6 +23121,7 @@
     "browserAccountsCancel": "Annuler",
     "browserAccountsOpening": "Ouverture du navigateur…",
     "browserAccountsStarting": "Démarrage du navigateur. Un démarrage à froid peut prendre une minute.",
+    "browserAccountsPreparingRegion": "Préparation du navigateur dans votre région. La première fois peut prendre une minute.",
     "browserAccountsContinue": "Continuer",
     "browserAccountsFrameTitle": "Navigateur pour {site}",
     "browserAccountsDisconnected": "La fenêtre a perdu la connexion. Fermez-la et rouvrez-la.",
@@ -27244,9 +27241,24 @@
     "none": "Pas encore de navigateur cloud.",
     "noneHint": "Il démarre quand l’agent ouvre une page.",
     "starting": "Démarrage du navigateur cloud…",
+    "startingIn": "Démarrage du navigateur cloud… (~{seconds} s)",
     "startingHint": "Un démarrage à froid peut prendre jusqu’à une minute.",
     "stopped": "Le navigateur cloud s’est arrêté.",
-    "stoppedHint": "Il était inactif ou a été fermé. Il redémarre quand l’agent ouvre une page."
+    "stoppedHint": "Il était inactif ou a été fermé. Il redémarre quand l’agent ouvre une page.",
+    "requested": "En attente de vous : {reason}",
+    "done": "Terminé",
+    "captchaAuto": "Captcha : automatique · {solved} résolus",
+    "captchaAsk": "Captcha : on vous le demandera"
+  },
+  "browserRequest": {
+    "waiting": "Kortix a besoin de vous dans le navigateur",
+    "finished": "Rendu à Kortix",
+    "fallbackReason": "Une étape que vous seul pouvez faire",
+    "subtitleWaiting": "Prenez la main, faites cette étape, puis appuyez sur Terminé.",
+    "subtitleHolding": "Vous avez la main. Appuyez sur Terminé dans le panneau du navigateur une fois fini.",
+    "subtitleDone": "Kortix continue sur la même page.",
+    "takeOver": "Prendre la main",
+    "preparing": "Préparation…"
   },
   "browserDefaults": {
     "title": "Navigateur cloud",

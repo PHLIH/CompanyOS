@@ -31,7 +31,7 @@ import { parsePeerSend, parseStoppedChild } from '../../multi-agent/tool-data';
 import { getChildSessionId } from '../../turns/parts';
 import { parsePeerMessagePrompt } from '../../turns/peer-message-prompt';
 import { textRendersCard } from '../../turns/segments/card-text';
-import { callStartsConnectorSignIn } from '../../turns/segments/sign-in-call';
+import { callWaitsOnPerson } from '../../turns/segments/sign-in-call';
 import { isNoGroupActivityTool, isQuestionTool, normalizeActivityToolName } from '../../turns/segments/session-activity-groups';
 import { STARTED_WORK_TOOLS } from '../../turns/segments/started-work';
 import { formatDuration } from '../../turns/state';
@@ -196,7 +196,7 @@ function needsPerson(turn: SessionLogTurn): boolean {
       return (
         isQuestionTool(b.name) ||
         isNoGroupActivityTool(b.name) ||
-        callStartsConnectorSignIn(b)
+        callWaitsOnPerson(b)
       );
     }
     return b.type === 'text' && b !== turn.response && textRendersCard(b.text);

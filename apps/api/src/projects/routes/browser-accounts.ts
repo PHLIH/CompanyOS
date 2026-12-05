@@ -12,7 +12,7 @@
  *   POST   /v1/projects/:id/browser-accounts/:connectionId/connect/cancel     close the sign-in window
  *   DELETE /v1/projects/:id/browser-accounts/:connectionId            disconnect: the account and its profile
  *
- * Every route needs the `browser_accounts` flag (403 `feature_disabled`), a
+ * Every route needs the `platinum_browser` flag (403 `feature_disabled`), a
  * person's own credential (a session or agent token gets 403
  * `browser_account_people_only`: a live link drives the signed-in browser), and
  * writes refuse a platform operator acting as the customer (the act-as deny-list
@@ -125,7 +125,7 @@ const BrowserAccountSchema = z
 const LiveViewSchema = z
   .discriminatedUnion('status', [
     z.object({ status: z.literal('ready'), live_url: z.string(), expires_at: z.string() }),
-    z.object({ status: z.literal('starting'), retry_after_ms: z.number() }),
+    z.object({ status: z.literal('starting'), retry_after_ms: z.number(), preparing_region: z.literal(true).optional() }),
     z.object({ status: z.literal('not_needed') }),
   ])
   .openapi('BrowserAccountSignIn', {
@@ -141,7 +141,7 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof loadProjectForUser>>>;
 async function personAccess(c: Context, projectId: string): Promise<{ loaded: Loaded } | { refusal: Response }> {
   const loaded = await loadProjectForUser(c as never, projectId, 'read');
   if (!loaded) return { refusal: c.json({ error: 'Not found' }, 404) };
-  const flag = requireFeatureFlag(c, loaded.row.metadata, 'browser_accounts');
+  const flag = requireFeatureFlag(c, loaded.row.metadata, 'platinum_browser');
   if (flag) return { refusal: flag };
   if (isProjectSessionPrincipal(c) || c.get('authType') === 'service_account') {
     return {

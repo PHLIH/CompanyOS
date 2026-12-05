@@ -369,8 +369,8 @@ export const DEPRECATED_KORTIX_PERMISSION_ALIASES: Readonly<Record<string, reado
  */
 export const RETIRED_KORTIX_PERMISSIONS: readonly string[] = ['project.room.read', 'project.room.write', 'project.artifact.comment', 'workspace.artifact.comment'];
 
-/** Kortix skills retired with their feature. An agent that still grants one validates with a warning. `kortix-rooms`: Rooms, removed 2026-11. `kortix-marketplace`: the marketplace, removed 2026-11-20. `kortix-calendar`: the calendar, removed 2026-12-04. */
-export const RETIRED_KORTIX_SKILL_NAMES: readonly string[] = ['kortix-rooms', 'kortix-marketplace', 'kortix-calendar'];
+/** Kortix skills retired with their feature. An agent that still grants one validates with a warning. `kortix-rooms`: Rooms, removed 2026-11. `kortix-marketplace`: the marketplace, removed 2026-11-20. `kortix-calendar`: the calendar, removed 2026-12-04. `kortix-session-browser`: merged into kortix-browser-accounts with the Platinum browser flag, 2026-12-05. */
+export const RETIRED_KORTIX_SKILL_NAMES: readonly string[] = ['kortix-rooms', 'kortix-marketplace', 'kortix-calendar', 'kortix-session-browser'];
 
 export const LEGACY_TOLERATED_KORTIX_PERMISSIONS: readonly string[] = [
   'project.session.exec',
@@ -555,7 +555,6 @@ export const KORTIX_SKILL_NAMES = [
   'kortix-onboarding',
   'kortix-payments',
   'kortix-program-agents',
-  'kortix-session-browser',
   'kortix-slack',
   'kortix-system',
   'kortix-teams',

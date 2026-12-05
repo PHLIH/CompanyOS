@@ -36,9 +36,10 @@ import {
   encodeReportStatus,
   isDelete,
   packAfterCommands,
-  parseReceivePackCommands,
+  ReceivePackCommandParser,
   wantsSideband,
   type PackAfterCommands,
+  type ReceivePackParse,
   type RefUpdate,
 } from './receive-pack';
 import { evaluateRefUpdates, principalLabel } from './ref-policy';
@@ -569,7 +570,10 @@ async function gateReceivePack(
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let buffered = 0;
-  let parsed = parseReceivePackCommands(new Uint8Array(0));
+  // Each chunk is parsed once, as it arrives: the work is linear in the
+  // section's length however the client splits it into chunks.
+  const commands = new ReceivePackCommandParser();
+  let parsed: ReceivePackParse = { status: 'need-more' };
   while (parsed.status === 'need-more') {
     if (buffered > MAX_COMMAND_SECTION_BYTES) {
       reader.cancel().catch(() => {});
@@ -579,7 +583,7 @@ async function gateReceivePack(
     if (done) break;
     chunks.push(value);
     buffered += value.length;
-    parsed = parseReceivePackCommands(joinChunks(chunks, buffered));
+    parsed = commands.push(value);
   }
   if (parsed.status !== 'ok') {
     reader.cancel().catch(() => {});

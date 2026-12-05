@@ -1,15 +1,21 @@
 /**
- * `kortix_browser`: the Browser connector. `create_account` adds an account for
- * the person the agent works for (./accounts.ts createForCaller); every other tool acts on one
- * account (the account the gateway resolved: `--account`, the session's
- * binding, or the only one). The account and the caller come from the
- * per-call token (./call-token.ts), never from the arguments.
+ * `kortix_browser`: the Browser connector, the agent's one way to a Platinum
+ * browser. `open` with no account opens the session's own browser: fresh, no
+ * saved login (./session.ts openOwnSessionBrowser, the browser agent-browser in
+ * the session launches into). `open` with an account opens that account's
+ * saved sign-in (./accounts.ts). `create_account` adds an account for the
+ * person the agent works for (./accounts.ts createForCaller); `status` and
+ * `report_signed_out` act on one account (the account the gateway resolved:
+ * `--account`, the session's binding, or the only one). The account and the
+ * caller come from the per-call token (./call-token.ts), never from the
+ * arguments.
  *
- * Risk: `open` is a write (it acts as the person on the site): in a workspace
- * whose tool rules follow risk it asks a person first, and "allow for this
- * session" covers the rest of the session. The other tools, `create_account`
- * included, manage only Kortix's own accounts, lease and state, never the site,
- * so they run as reads.
+ * Risk: `open` with an account is a write (it acts as the person on the site):
+ * in a workspace whose tool rules follow risk it asks a person first, and
+ * "allow for this session" covers the rest of the session. With no account the
+ * gateway runs it as a read: it reaches no one's identity. The other tools,
+ * `create_account` included, manage only Kortix's own accounts, lease and
+ * state, never the site, so they run as reads.
  *
  * The CDP URL goes back under `caller_only`: `kortix connectors call …
  * --secrets-to <file>` writes it to a 0600 file and the transcript keeps only
@@ -26,6 +32,18 @@ import {
   statusForCaller,
   type BrowserCaller,
 } from './accounts';
+import { captchaForAgent } from './captcha';
+import {
+  type OwnBrowserNetwork,
+  SessionBrowserError,
+  closeOwnSessionBrowser,
+  openOwnSessionBrowser,
+  parkOwnSessionBrowser,
+  requestHumanHandoff,
+  sessionBrowserForAgent,
+  sessionCaptchaState,
+} from './session';
+
 
 export interface BrowserToolState {
   projectId: string;
@@ -38,7 +56,7 @@ async function run<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
-    if (error instanceof BrowserAccountError) {
+    if (error instanceof BrowserAccountError || error instanceof SessionBrowserError) {
       const held = typeof error.details.held_until === 'string' ? ` (held until ${error.details.held_until})` : '';
       const retry = typeof error.details.retry_after_seconds === 'number' ? ` (retry after ${error.details.retry_after_seconds} s)` : '';
       throw new ToolInputError(`${error.code}: ${error.message}${held}${retry}`);
@@ -48,6 +66,27 @@ async function run<T>(work: () => Promise<T>): Promise<T> {
 }
 
 type Ctx = Parameters<AgentTool['run']>[1];
+
+/** The calling session, for a call that names no account: the session's own browser. `reads`: an operator acting as a customer may read it. */
+function ownBrowserCaller(ctx: Ctx, reads = false): { projectId: string; sessionId: string; userId: string | null } | null {
+  const state = ctx.state as unknown as { projectId: string; connectionId: string };
+  if (state.connectionId) return null;
+  const caller = (ctx as Ctx & { caller?: BrowserCaller }).caller;
+  if (caller?.actingAs && !reads) {
+    throw new ToolInputError('browser_account_acting_as: a browser cannot be opened while acting as a customer.');
+  }
+  if (!caller?.sessionId) {
+    throw new ToolInputError('browser_account_required: with no agent session, name the account with --account "<label>" (kortix connectors accounts kortix-browser).');
+  }
+  return { projectId: state.projectId, sessionId: caller.sessionId, userId: caller.userId };
+}
+
+/** `network` of `open` with no account; absent keeps the workspace's default. */
+function ownNetwork(value: unknown): OwnBrowserNetwork | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (value === 'direct' || value === 'residential') return value;
+  throw new ToolInputError('browser_network_invalid: network is "direct" or "residential".');
+}
 
 function target(ctx: Ctx, writes = true): BrowserToolState {
   const state = ctx.state as unknown as { projectId: string; connectionId: string };
@@ -69,9 +108,9 @@ export const BROWSER_TOOLS: readonly AgentTool[] = [
     name: 'create_account',
     title: 'Add a Browser account',
     description:
-      'Add a Browser account yourself, private to the person you work for; never send them to Settings for it. Reuse an account that fits first (kortix connectors accounts kortix-browser). No site_url: a blank profile for browsing any sites (testing, timing, scraping), signed in to nothing and ready at once: call open next. With site_url: that site’s sign-in profile; the answer carries person_url, the Kortix page where the person signs in and presses Done. Post person_url in the chat, call status with --account until state is "connected", then open. The defaults (headless, managed proxy in the US) fit; change a setting only with a reason.',
+      'Add a Browser account for a site that needs the person’s sign-in, private to them; never send them to Settings for it. Reuse an account that fits first (kortix connectors accounts kortix-browser). The answer carries person_url: post it in the chat; the person signs in there and presses Done. Call status with --account until state is "connected", then open --account. A site that needs no sign-in needs no account: call open with no --account.',
     inputSchema: schema({
-      site_url: s('The site’s sign-in page, e.g. https://www.example.com/login. Omit for a blank profile.'),
+      site_url: s('The site’s sign-in page, e.g. https://www.example.com/login.'),
       label: s('The account’s name, e.g. "Example (alice)". Default: the site’s host.'),
       country: s('ISO country of the browser and its managed proxy exit (default US).'),
       display: s('"headless" (default) or "headful" (only when a person must watch it live).'),
@@ -90,44 +129,101 @@ export const BROWSER_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'open',
-    title: 'Open the account’s browser',
+    title: 'Open a Platinum browser',
     description:
-      'Open the account’s cloud browser (pick it with --account): a blank profile, or a site signed in as the person. Run the call with --secrets-to <file>: the CDP URL is written there (caller_only.cdp_url), never print it. Connect with `agent-browser connect "$(jq -r .cdp_url <file>)"` or Playwright connectOverCDP, and use the first context: it holds the sign-in. One browser per account: calling open again from this session returns the same browser with a fresh URL and extends the lease; another session gets browser_account_busy. browser_account_starting means the browser is still starting: call open again after the given seconds. Call close when done so the account keeps what changed. Cookies cannot be read over this connection.\n\nBrowsers: headless by default; pass headful only if a person must watch it.\nUse the managed US proxy for sites that block datacenter IPs (travel, retail, social); skip it for Google search.\nReuse a saved profile for any site you revisit or sign in to; it loads ~2x faster and sends ~30x fewer bytes.\nA captcha image challenge or a Cloudflare "verify you are human" page is not solved by the browser alone: enable captcha solving or hand off.\nNever use a login page as a liveness check; check the account’s own page after the profile is restored.',
-    inputSchema: schema({ minutes: i('How long to hold the account, 5 to 240 minutes. Default 30. Calling open again extends it.') }),
+      'Open a Platinum browser the person can watch live and take over. No --account: a fresh browser with no saved login, for any site that needs no sign-in; it leaves through the datacenter network (fastest). network "residential" only for a site that blocks datacenter IPs (a block page, 403 or "unusual traffic" on the direct network): it reopens the fresh browser on a residential address. --account "<label>": that account’s saved sign-in, on its own residential address. Run it with --secrets-to <file> (the CDP URL is written there, never print it), then drive it with agent-browser open <url>: agent-browser in this session drives this browser. Calling open again returns the same browser. Close it when done.\n\n' +
+      'Captchas: when this answer or status shows captcha auto, the browser solves them itself, billed per solve: wait up to 30 s and look again. When it shows off, or one stays up, call request_human. Call request_human too for a sign-in code or two-factor prompt and a payment confirmation; never guess codes. Headful does not change captchas.',
+    inputSchema: schema({
+      minutes: i('With an account: how long to hold it, 5 to 240 minutes. Default 30. Calling open again extends it.'),
+      network: s('No account: "direct" (default, the datacenter network) or "residential" (only for a site that blocks datacenter IPs).'),
+    }),
     annotations: WRITE,
     async run(args, ctx) {
+      const own = ownBrowserCaller(ctx);
+      if (own) {
+        const network = ownNetwork(args.network);
+        const opened = await run(() => openOwnSessionBrowser({ ...own, network }));
+        return {
+          browser: 'fresh',
+          headful: opened.headful,
+          signed_in: 'no: a fresh browser with no saved login',
+          ...captchaForAgent(await sessionCaptchaState(own.projectId, own.sessionId).catch(() => null)),
+          next: 'agent-browser open <url>: agent-browser in this session drives this browser',
+          [CALLER_ONLY_KEY]: { cdp_url: opened.cdp_url },
+        };
+      }
       const t = target(ctx);
       const opened = await run(() => openForCaller({ ...t, minutes: args.minutes }));
+      // agent-browser in the session holds the session's own browser: park it, so its next command launches into the account.
+      if (t.caller.sessionId) await parkOwnSessionBrowser(t.caller.sessionId);
       const { cdp_url, cdp_url_expires_at, ...rest } = opened;
+      const captcha = t.caller.sessionId ? await sessionCaptchaState(t.projectId, t.caller.sessionId).catch(() => null) : null;
       return {
         ...rest,
         signed_in: rest.state === 'connected' ? 'expected: confirm on the account’s own page, never by loading the login page' : 'no: the account is signed out; call close, then send the person status.person_url to connect it again',
-        connect: 'agent-browser connect "$(jq -r .cdp_url <secrets file>)"',
+        ...captchaForAgent(captcha),
+        next: 'agent-browser open <url>: agent-browser in this session drives this browser',
         [CALLER_ONLY_KEY]: { cdp_url, cdp_url_expires_at },
       };
     },
   },
   {
     name: 'close',
-    title: 'Close the account’s browser',
+    title: 'Close the browser',
     description:
-      'Save what changed (cookies and site storage) into the account and close its browser. Call it when the task is done. save: false closes without saving (use it after the site signed you out, or you broke the session by mistake).',
-    inputSchema: schema({ save: b('false: close without saving. Default true.') }),
+      'Close the browser when the task is done. No --account: the fresh browser is deleted. --account "<label>": what changed (cookies, site storage) is saved into the account first; save: false skips the save (after the site signed you out).',
+    inputSchema: schema({ save: b('With an account, false: close without saving. Default true.') }),
     annotations: READ,
     async run(args, ctx) {
+      const own = ownBrowserCaller(ctx);
+      if (own) return run(() => closeOwnSessionBrowser(own));
       const t = target(ctx);
       return run(() => closeForCaller({ ...t, save: args.save !== false }));
     },
   },
   {
     name: 'status',
-    title: 'Account status',
+    title: 'Browser or account status',
     description:
-      'The account’s site and country, whether it is signed in (state: connected, signed_out, connecting: poll it after create_account until the person has signed in), whether its browser is open and by whom, and person_url: the Kortix page where a person connects it again.',
+      'No --account: the session’s browser now: whether it runs, whether the person has control, the request you are waiting on, and captcha (auto or off, with the latest challenge: its type and solved, passed, pending or failed). --account "<label>": the account’s site and country, whether it is signed in (state: connected, signed_out, connecting: poll it after create_account until the person has signed in), whether its browser is open and by whom, and person_url: the Kortix page where a person connects it again.',
     inputSchema: schema({}),
     annotations: READ,
     async run(_args, ctx) {
-      return run(() => statusForCaller(target(ctx, false)));
+      const own = ownBrowserCaller(ctx, true);
+      if (own) {
+        const view = await run(() => sessionBrowserForAgent(own));
+        if (!view) return { browser: null, next: 'No browser open in this session. Open one: kortix connectors call kortix-browser open --secrets-to <file>.' };
+        const { captcha, request, ...browser } = view;
+        return {
+          browser,
+          ...(request ? { waiting_for_person: { reason: request.reason, until: request.expires_at } } : {}),
+          ...captchaForAgent(captcha),
+        };
+      }
+      const t = target(ctx, false);
+      const status = await run(() => statusForCaller(t));
+      const captcha = t.caller.sessionId ? await sessionCaptchaState(t.projectId, t.caller.sessionId).catch(() => null) : null;
+      return { ...status, ...captchaForAgent(captcha) };
+    },
+  },
+  {
+    name: 'request_human',
+    title: 'Ask the person to take over the browser',
+    description:
+      'Hand the browser to the person for one step only they can do: a sign-in code or two-factor prompt, a payment or checkout confirmation, a consent only they may give, or a captcha that stays up. Try it yourself first; never ask for what you can do, and never guess codes. reason: one line the person reads, e.g. "Sign in to LinkedIn". The chat shows them a card that opens the browser with control; your clicks and typing are held until they press Done. End your turn right after this call, with one short line: Kortix resumes you when they are done, on the same tab.',
+    inputSchema: schema({ reason: s('What the person should do, in one line, e.g. "Sign in to LinkedIn" or "Solve the captcha on example.com". At most 200 characters.') }, ['reason']),
+    annotations: READ,
+    async run(args, ctx) {
+      const own = ownBrowserCaller(ctx);
+      const caller = (ctx as Ctx & { caller?: BrowserCaller }).caller;
+      const state = ctx.state as unknown as { projectId: string };
+      const session = own ?? (caller?.sessionId && !caller.actingAs ? { projectId: state.projectId, sessionId: caller.sessionId } : null);
+      if (!session) throw new ToolInputError('browser_request_no_session: only an agent session can hand its browser to a person.');
+      const asked = await run(() => requestHumanHandoff({ projectId: session.projectId, sessionId: session.sessionId, reason: args.reason }));
+      return {
+        ...asked,
+        next: 'End your turn now with one short line to the person: the card in the chat shows them what to do. Do not run browser commands meanwhile: your input is held until they press Done. Kortix resumes you on the same tab.',
+      };
     },
   },
   {

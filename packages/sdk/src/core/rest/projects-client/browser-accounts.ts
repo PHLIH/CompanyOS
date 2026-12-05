@@ -3,7 +3,7 @@
 // sign-in, its machine, its network country. A person adds one and signs in
 // through a live view; agents open it with the `kortix_browser` connector's
 // tools. These calls are the person's side. Behind the workspace flag
-// `browser_accounts`.
+// `platinum_browser`.
 
 import { backendApi } from '../../http/api-client';
 import { unwrap } from './shared';
@@ -82,7 +82,8 @@ export interface BrowserAccount {
  */
 export type BrowserAccountSignIn =
   | { status: 'ready'; live_url: string; expires_at: string }
-  | { status: 'starting'; retry_after_ms: number }
+  /** `preparing_region`: the browser is being prepared in the workspace's region (its first use there, about a minute). */
+  | { status: 'starting'; retry_after_ms: number; preparing_region?: true }
   /** A blank profile (no site): connected already. */
   | { status: 'not_needed' };
 

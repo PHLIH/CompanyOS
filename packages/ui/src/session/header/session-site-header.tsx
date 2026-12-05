@@ -119,7 +119,7 @@ const DEV_TOOLS: {
     { view: 'browser', label: 'Browser', Icon: AppWindowIcon },
     // The computer's live screen (`session-desktop.tsx`).
     { view: 'desktop', label: 'Desktop', Icon: MonitorIcon },
-    // The session's cloud browser (`session-cloud-browser.tsx`), flag `session_browser`.
+    // The session's cloud browser (`session-cloud-browser.tsx`), flag `platinum_browser`.
     { view: 'cloud-browser', label: 'Cloud browser', Icon: BrowserIcon },
     { view: 'files', label: 'Files', Icon: FolderSimpleIcon },
   ];
@@ -154,7 +154,7 @@ export function SessionSiteHeader({
   // A template on a base other than Ubuntu 24.04, or an old image, has no desktop.
   const hasDesktop = useHasSessionDesktop() === true;
   // The session's cloud browser panel exists only while the workspace has the flag on.
-  const cloudBrowser = useFeatureFlag(useSessionIds().projectId ?? null, 'session_browser').enabled;
+  const cloudBrowser = useFeatureFlag(useSessionIds().projectId ?? null, 'platinum_browser').enabled;
   const devTools = useMemo(
     () =>
       localizedDevTools.filter(

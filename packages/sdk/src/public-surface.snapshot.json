@@ -1819,6 +1819,7 @@
     "toWorkspaceAction",
     "toWorkspaceRelative",
     "toolCallBlock",
+    "toolCallBrowserRequest",
     "toolCallConnectorSignIns",
     "toolCallError",
     "toolCallMetadata",

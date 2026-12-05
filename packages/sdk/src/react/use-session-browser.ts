@@ -18,6 +18,7 @@ import {
   updateBrowserDefaults,
   type BrowserSettingsInput,
   type SessionBrowserLiveMode,
+  type SessionBrowserStatus,
 } from '../core/rest/projects-client';
 
 export const sessionBrowserKeys = {
@@ -26,14 +27,17 @@ export const sessionBrowserKeys = {
   defaults: (projectId: string) => [...sessionBrowserKeys.all, 'defaults', projectId] as const,
 };
 
-/** The session's cloud browser. Polls every 5 s while the panel shows it, so a browser that starts, stops or changes hands shows at once. */
+/**
+ * The session's cloud browser. Polls every 5 s while the panel shows it, so a browser that starts, stops or changes hands
+ * shows at once; every second while it starts, so its countdown ends when the browser runs.
+ */
 export function useSessionBrowser(projectId: string | null | undefined, sessionId: string | null | undefined, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: sessionBrowserKeys.session(projectId ?? '', sessionId ?? ''),
     queryFn: () => getSessionBrowser(projectId!, sessionId!),
     enabled: Boolean(projectId && sessionId) && options.enabled !== false,
-    staleTime: 2_000,
-    refetchInterval: 5_000,
+    staleTime: 1_000,
+    refetchInterval: (query: { state: { data?: SessionBrowserStatus } }) => (query.state.data?.browser?.state === 'starting' ? 1_000 : 5_000),
     refetchIntervalInBackground: false,
   });
 }

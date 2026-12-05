@@ -1,22 +1,29 @@
 /**
  * The session browser: an agent session browses in a Platinum browser instead
- * of the Chromium baked into its sandbox (workspace flag `session_browser`).
+ * of the Chromium baked into its sandbox (workspace flag `platinum_browser`).
  *
+ *   agent   the Browser connector's `open` (./tools.ts): with an account, that account's
+ *           browser (./accounts.ts); with none, {@link openOwnSessionBrowser}
  *   box     boots with AGENT_BROWSER_PROVIDER=kortix (projects/lib/feature-flag-env.ts);
  *           every agent-browser command launches through `kortix secrets browser-plugin`
- *           (apps/cli/src/commands/browser-provider.ts), which calls {@link launchSessionBrowser}
+ *           (apps/cli/src/commands/browser-provider.ts), which calls {@link launchSessionBrowser}:
+ *           the browser the connector opened, else the same own browser
  *   person  watches the browser live in the session's Cloud browser panel and takes control
  *           ({@link sessionBrowserLiveLink}, {@link takeOverSessionBrowser}, {@link releaseSessionBrowser})
  *   worker  {@link sweepSessionBrowsers}: a browser goes when its session ends or idles
+ *   prompt  {@link prewarmSessionBrowserInBackground}: a person's prompt that asks for a website
+ *           starts the session's own browser before the agent's first browser call
  *
  * Which browser a session gets, in this order:
  *   1. The Browser account whose lease this session holds (the connector's `open`
  *      granted it, through the gateway's grant and audience rules): the session
  *      browser IS that account's open browser. The launch never opens, binds or
  *      extends a lease; its CDP URL ends with the lease.
- *   2. The session's own browser: created on the first launch with the workspace's
- *      browser defaults ({@link readWorkspaceBrowserDefaults}), no profile, kept until
- *      the session ends or the browser idles.
+ *   2. The session's own browser: created on the first launch (or ahead of it, by a
+ *      prewarm) with the workspace's browser defaults ({@link readWorkspaceBrowserDefaults}),
+ *      no profile, kept until the session ends or the browser idles. While the session
+ *      holds an account, its own browser is parked, not deleted ({@link parkOwnSessionBrowser}):
+ *      closing the account returns agent-browser to it without a new create.
  *
  * The session's own browser is one `browser_account_runs` row with purpose
  * `session` and no account: the same runtime row, compute window and proxy feed
@@ -48,6 +55,10 @@ import { logger } from '../../../lib/logger';
 import { db } from '../../../shared/db';
 import { metadataMerge, projectsView, updateProjectRowsReturning } from '../../../workspaces/rows';
 import { BrowserAccountError, closeForCaller, requireFunded } from './accounts';
+import { CAPTCHA_CREATE_FIELD, captchaViewOf, type CaptchaView } from './captcha';
+import { type BrowserRequest, notifyBrowserRequestEnded, readBrowserRequest, saveBrowserRequest, takeBrowserRequest } from './handoff';
+import { asksForWebsite } from './intent';
+import { placeNextToBoxes } from './placement';
 import * as platinum from './platinum';
 import { type BrowserSettings, DEFAULT_BROWSER_SETTINGS, browserCreateFields, settingsFromStored, settingsToStored } from './settings';
 import { EU_BOUNDARY_COUNTRIES } from './site';
@@ -74,9 +85,17 @@ export const BROWSER_DEFAULTS_METADATA_KEY = 'browser_defaults';
  * A session's browser lives as long as its session: the defaults let one run
  * four hours in one go and pause after ten idle minutes. A paused browser is
  * deleted by the sweep; the next agent-browser command starts a new one.
+ *
+ * Its network is the datacenter's own (`none`) unless the workspace picks the
+ * managed residential exit: measured on dev (2026-12-05), a residential create
+ * took 2.6-12.8 s against 2.6 s direct, a first Wikipedia page 0.9-3.3 s (half
+ * of them a block page) against 0.2-0.4 s, and every residential byte is billed.
+ * The agent asks for the residential exit per site (`open` with network
+ * `residential`, ./tools.ts). A Browser account keeps its own sticky exit.
  */
 export const SESSION_BROWSER_DEFAULTS: Readonly<BrowserSettings> = Object.freeze({
   ...DEFAULT_BROWSER_SETTINGS,
+  proxy: 'none',
   idle_minutes: 10,
   max_minutes: 240,
 });
@@ -91,6 +110,10 @@ const CDP_TTL_SECONDS = 3_600;
 const SLOW_CREATE_FALLBACK_MS = 90_000;
 /** A create nobody finished in this long is abandoned: the sweep deletes what it left. */
 const PENDING_ABANDON_MS = 3 * 60_000;
+/** A launch that finds another caller's create in flight (a prewarm) asks again this often until the browser is recorded. */
+const IN_FLIGHT_POLL_MS = 500;
+/** A typical cold start, create to CDP (dev 2026-12-05, direct network, median of 22): what "Starting… (~N s)" counts down from. */
+export const TYPICAL_START_MS = 5_000;
 /** A person's take-control: the agent's input is held this long at most, or until they release it. */
 const TAKEOVER_SECONDS = 1_800;
 /** Live links for the panel: short, minted per viewer, never stored. */
@@ -105,6 +128,7 @@ export function readWorkspaceBrowserDefaults(projectMetadata: unknown): BrowserS
   if (!stored || typeof stored !== 'object') return { ...SESSION_BROWSER_DEFAULTS };
   const settings = (stored.settings && typeof stored.settings === 'object' ? stored.settings : {}) as Record<string, unknown>;
   const read = settingsFromStored(typeof stored.country === 'string' ? stored.country : SESSION_BROWSER_DEFAULTS.country, {
+    proxy: SESSION_BROWSER_DEFAULTS.proxy,
     idle_minutes: SESSION_BROWSER_DEFAULTS.idle_minutes,
     max_minutes: SESSION_BROWSER_DEFAULTS.max_minutes,
     ...settings,
@@ -192,26 +216,21 @@ async function loadSession(projectId: string, sessionId: string): Promise<Sessio
  * it (the next launch picks the same browser up).
  */
 export async function launchSessionBrowser(input: LaunchInput): Promise<LaunchAnswer> {
-  if (!resolveFeatureFlag(input.projectMetadata, 'session_browser')) {
+  if (!resolveFeatureFlag(input.projectMetadata, 'platinum_browser')) {
     return local('flag_off', 'The cloud browser is off for this workspace. Using the browser inside the sandbox.');
   }
   if (!platinum.browsersConfigured()) {
     return local('not_configured', 'This deployment has no cloud browsers. Using the browser inside the sandbox.');
   }
-  const session = await loadSession(input.projectId, input.sessionId);
-  // A cloud browser is billed like a sandbox of its size, so it is admitted like one:
-  // the account that cannot start a session gets the same 402 here (no silent fallback).
-  try {
-    await requireFunded(input.accountId);
-  } catch (error) {
-    if (error instanceof BrowserAccountError) throw new SessionBrowserError(error.status, error.code, error.message, error.details);
-    throw error;
-  }
-
-  // 1: a Browser account this session holds. Only the connector's `open` (through the gateway, its grant and audience
-  // rules) gives a session an account's lease; the launch never opens, binds or extends one. It hands out a CDP URL to the
-  // browser that lease already holds, valid no longer than the lease.
-  const held = await accountForSession(input.projectId, input.sessionId);
+  // Three independent reads, one round trip: the session, the funds check, the account it holds.
+  const [session, , held] = await Promise.all([
+    loadSession(input.projectId, input.sessionId),
+    admit(input.accountId),
+    // 1: a Browser account this session holds. Only the connector's `open` (through the gateway, its grant and audience
+    // rules) gives a session an account's lease; the launch never opens, binds or extends one. It hands out a CDP URL to the
+    // browser that lease already holds, valid no longer than the lease.
+    accountForSession(input.projectId, input.sessionId),
+  ]);
   // An account the session may no longer use (grant revoked, audience narrowed): its own browser instead, never the account's.
   const account = held && (await input.mayUseAccount(held.connectionId)) ? held : null;
   if (account) {
@@ -229,20 +248,49 @@ export async function launchSessionBrowser(input: LaunchInput): Promise<LaunchAn
     });
     const run = await openRunOfBrowser(account.browserAccountId);
     if (run) await meterBrowserAlive(run);
-    await closeOwnBrowser(input.sessionId, 'account_browser');
+    // The session's own browser stays parked (no client, so it idles out by its own timeout): closing the account comes back to it.
     return { kind: 'cloud', cdp_url: cdp.cdp_url, run_id: run ?? '', browser: 'account', account: account.label, headful: browser.headful ?? false };
   }
 
   // 2: the session's own browser.
+  return ownBrowser(session, input);
+}
+
+/**
+ * A cloud browser is billed like a sandbox of its size, so it is admitted like one:
+ * the account that cannot start a session gets the same 402 here (no silent fallback).
+ */
+async function admit(accountId: string): Promise<void> {
+  try {
+    await requireFunded(accountId);
+  } catch (error) {
+    if (error instanceof BrowserAccountError) throw new SessionBrowserError(error.status, error.code, error.message, error.details);
+    throw error;
+  }
+}
+
+/** The network an agent asks for its session's own browser: the datacenter's own, or the managed residential exit. */
+export type OwnBrowserNetwork = 'direct' | 'residential';
+
+/**
+ * The session's own browser (created with the workspace's defaults), or `local` when it cannot be used.
+ * `network`: the agent's request for this browser; a running browser on the other network is replaced.
+ */
+async function ownBrowser(
+  session: SessionRow,
+  input: Pick<LaunchInput, 'accountId' | 'userId' | 'projectMetadata'>,
+  network?: OwnBrowserNetwork,
+): Promise<LaunchAnswer> {
   const boundary = await accountDataBoundary(input.accountId).catch(() => null);
-  const settings = readWorkspaceBrowserDefaults(input.projectMetadata);
+  const defaults = readWorkspaceBrowserDefaults(input.projectMetadata);
+  const settings: BrowserSettings = network ? { ...defaults, proxy: network === 'residential' ? 'managed' : 'none', custom_proxy: null } : defaults;
   // The same rule the settings save applies (./settings.ts), again here: a value saved before the boundary was on.
   if (boundary === 'eu' && (!EU_BOUNDARY_COUNTRIES.has(settings.country) || (settings.region !== null && !settings.region.startsWith('eu-')))) {
     return local('data_boundary', 'This workspace keeps its data in the EU and its browser country or region is outside it. Pick an EU country and region in Settings → Browser. Using the browser inside the sandbox.');
   }
   const attended = sessionIsAttended(session);
   try {
-    return await ensureOwnBrowser(session, input, settings, attended);
+    return await ensureOwnBrowser(session, input, settings, attended, { network, deadline: Date.now() + LAUNCH_WAIT_MS });
   } catch (error) {
     if (error instanceof SessionBrowserError) throw error;
     if (error instanceof platinum.BrowserPlatformError) {
@@ -250,6 +298,129 @@ export async function launchSessionBrowser(input: LaunchInput): Promise<LaunchAn
       return local(`platinum_${error.code ?? error.status}`, `The cloud browser could not start (${platformReason(error)}). Using the browser inside the sandbox.`);
     }
     throw error;
+  }
+}
+
+/**
+ * The Browser connector's `open` with no account: the session's own Platinum
+ * browser, fresh, with no saved login. It is the browser agent-browser in the
+ * session launches into, and the one the session's Cloud browser panel shows.
+ * One browser per session: while the session holds a Browser account's
+ * browser, the answer names it and the call that comes next.
+ */
+export async function openOwnSessionBrowser(input: {
+  projectId: string;
+  sessionId: string;
+  userId: string | null;
+  network?: OwnBrowserNetwork;
+}): Promise<Extract<LaunchAnswer, { kind: 'cloud' }>> {
+  if (!platinum.browsersConfigured()) {
+    throw new SessionBrowserError(503, 'session_browser_unavailable', 'This deployment has no Platinum browsers. Browse with agent-browser: it uses the browser inside this computer.');
+  }
+  const [project] = await db
+    .select({ accountId: projectsView.accountId, metadata: projectsView.metadata })
+    .from(projectsView)
+    .where(eq(projectsView.projectId, input.projectId))
+    .limit(1);
+  if (!project) throw new SessionBrowserError(404, 'session_not_found', 'Session not found in this workspace.');
+  const session = await loadSession(input.projectId, input.sessionId);
+  const held = await accountForSession(input.projectId, input.sessionId);
+  if (held) {
+    throw new SessionBrowserError(
+      409,
+      'session_browser_account_open',
+      `This session has the Browser account “${held.label}” open, and a session has one browser. Use it: open --account "${held.label}". For a browser with no saved login, call close --account "${held.label}" first.`,
+    );
+  }
+  await admit(project.accountId);
+  const answer = await ownBrowser(session, { accountId: project.accountId, userId: input.userId, projectMetadata: project.metadata }, input.network);
+  if (answer.kind === 'local') {
+    throw new SessionBrowserError(503, 'session_browser_unavailable', `${answer.message.replace(/ Using the browser inside the sandbox\.$/, '')} Browse with agent-browser for now: it uses the browser inside this computer.`, {
+      reason: answer.reason,
+    });
+  }
+  return answer;
+}
+
+/** The Browser connector's `close` with no account: the session's own browser is deleted. */
+export async function closeOwnSessionBrowser(input: { sessionId: string }): Promise<{ closed: boolean }> {
+  const run = await openOwnRun(input.sessionId);
+  if (!run) return { closed: false };
+  await closeOwnRun(run, 'closed', { deleteBrowser: true });
+  return { closed: true };
+}
+
+// ─── ahead of the agent: prewarm, and parking while an account is open ─────
+
+/**
+ * Start the session's own browser when a person's prompt asks for a website,
+ * so the agent's first browser call finds it running instead of waiting for a
+ * cold start (dev 2026-12-05: ~5 s of create, hidden behind the model's first
+ * steps). Only for a person's prompt (`userId`; never a trigger, a schedule, a
+ * channel or another agent), only with the Platinum browser on, and only when
+ * the session has no browser yet and holds no Browser account. It never fails
+ * or delays the prompt. A prewarmed browser nobody uses costs at most its idle
+ * timeout (10 minutes by default): Platinum pauses it, the sweep deletes it.
+ */
+export function prewarmSessionBrowserInBackground(input: PrewarmInput & { text: string }): void {
+  if (!input.userId || !resolveFeatureFlag(input.projectMetadata, 'platinum_browser') || !platinum.browsersConfigured()) return;
+  if (!asksForWebsite(input.text)) return;
+  // After the handler returns its response: the prompt never waits on Platinum.
+  setImmediate(() => {
+    prewarmSessionBrowser(input).catch((error) =>
+      logger.info('[session-browser] prewarm stopped', { session_id: input.sessionId, error: error instanceof Error ? error.message.slice(0, 200) : String(error) }),
+    );
+  });
+}
+
+export interface PrewarmInput {
+  projectId: string;
+  sessionId: string;
+  /** The Kortix account the browser is billed to. */
+  accountId: string;
+  /** The person whose prompt asked for a website. */
+  userId: string | null;
+  projectMetadata: unknown;
+}
+
+/** The prewarm itself: `started` when it created (or found created) the session's own browser. */
+export async function prewarmSessionBrowser(input: PrewarmInput): Promise<'started' | 'skipped'> {
+  const startedAt = Date.now();
+  const [session, held, run] = await Promise.all([
+    loadSession(input.projectId, input.sessionId),
+    accountForSession(input.projectId, input.sessionId),
+    openOwnRun(input.sessionId),
+  ]);
+  // A browser already runs or starts, or the session browses as an account: nothing to warm.
+  if (held || run) return 'skipped';
+  try {
+    await requireFunded(input.accountId);
+  } catch {
+    return 'skipped';
+  }
+  const answer = await ownBrowser(session, input);
+  logger.info('[session-browser] prewarmed', { session_id: input.sessionId, kind: answer.kind, ms: Date.now() - startedAt });
+  return answer.kind === 'cloud' ? 'started' : 'skipped';
+}
+
+/**
+ * The session opened a Browser account: its own browser is parked, not
+ * deleted. Its CDP clients are cut off ({@link platinum.dropCdpClients}), so
+ * agent-browser's next command launches again and gets the account's browser.
+ * The parked browser keeps its pages; with no client it pauses at its idle
+ * timeout and the sweep deletes it. Closing the account before then returns
+ * agent-browser to it without a new create (dev 2026-12-05: 9.3 s cold before).
+ */
+export async function parkOwnSessionBrowser(sessionId: string): Promise<boolean> {
+  const run = await openOwnRun(sessionId);
+  if (!run?.platinumBrowserId) return false;
+  try {
+    await platinum.dropCdpClients(run.platinumBrowserId);
+    return true;
+  } catch (error) {
+    // Paused, restarting or gone: it has no client to cut off.
+    logger.info('[session-browser] own browser not parked', { run_id: run.runId, error: error instanceof Error ? error.message.slice(0, 200) : String(error) });
+    return false;
   }
 }
 
@@ -288,24 +459,64 @@ function platinumMetadata(session: SessionRow, runId: string): Record<string, st
   };
 }
 
-async function ensureOwnBrowser(session: SessionRow, input: LaunchInput, settings: BrowserSettings, attended: boolean): Promise<LaunchAnswer> {
+/** "Starting… (~N s)": what a launch that cannot wait any longer tells the agent, counted from the run's start. */
+function startingError(run: RunRow): SessionBrowserError {
+  const elapsed = Date.now() - run.openedAt.getTime();
+  const left = elapsed < TYPICAL_START_MS ? Math.max(1, Math.ceil((TYPICAL_START_MS - elapsed) / 1000)) : 10;
+  return new SessionBrowserError(
+    409,
+    'session_browser_starting',
+    `Starting the cloud browser… (~${left} s). Run the command again: it picks up the same browser.`,
+    { retry_after_seconds: left },
+  );
+}
+
+/** Whether a running browser is on the network asked for: `managed` is the residential exit, anything else direct. */
+function onNetwork(browser: platinum.PlatinumBrowser, network: OwnBrowserNetwork): boolean {
+  const type = (browser.proxy as { type?: unknown } | null | undefined)?.type;
+  return (type === 'managed') === (network === 'residential');
+}
+
+async function ensureOwnBrowser(
+  session: SessionRow,
+  input: Pick<LaunchInput, 'userId' | 'projectMetadata'>,
+  settings: BrowserSettings,
+  attended: boolean,
+  opts: { network?: OwnBrowserNetwork; deadline: number },
+): Promise<LaunchAnswer> {
   let run = await openOwnRun(session.sessionId);
   if (run?.platinumBrowserId) {
-    const browser = await platinum.getBrowser(run.platinumBrowserId);
-    if (browser && platinum.LIVE_BROWSER_STATUSES.has(browser.status)) {
-      const cdp = await platinum.mintCdpUrl(run.platinumBrowserId, CDP_TTL_SECONDS).catch((error) => {
-        if (platinum.notReadyYet(error)) {
-          throw new SessionBrowserError(409, 'session_browser_starting', 'The cloud browser is restarting. Run the command again in 15 seconds.', { retry_after_seconds: 15 });
+    const browserId = run.platinumBrowserId;
+    // The state and a fresh URL in one round trip: a running browser (the common case, a prewarmed one) needs both.
+    const [browser, minted] = await Promise.all([
+      platinum.getBrowser(browserId),
+      platinum.mintCdpUrl(browserId, CDP_TTL_SECONDS).then(
+        (cdp) => ({ cdp, error: null }),
+        (error: unknown) => ({ cdp: null, error }),
+      ),
+    ]);
+    const otherNetwork = !!browser && !!opts.network && !onNetwork(browser, opts.network);
+    if (browser && platinum.LIVE_BROWSER_STATUSES.has(browser.status) && !otherNetwork) {
+      if (!minted.cdp) {
+        if (platinum.notReadyYet(minted.error)) {
+          throw new SessionBrowserError(409, 'session_browser_starting', 'Starting the cloud browser… (~15 s): it is restarting. Run the command again in 15 seconds.', {
+            retry_after_seconds: 15,
+          });
         }
-        throw error;
-      });
+        throw minted.error;
+      }
       await meterBrowserAlive(run.runId);
-      return { kind: 'cloud', cdp_url: cdp.cdp_url, run_id: run.runId, browser: 'session', account: null, headful: browser.headful ?? attended };
+      return { kind: 'cloud', cdp_url: minted.cdp.cdp_url, run_id: run.runId, browser: 'session', account: null, headful: browser.headful ?? attended };
     }
-    // Paused at its idle timeout, deleted at its hard stop, failed: start a new one.
-    await closeOwnRun(run, browser ? `browser_${browser.status}` : 'browser_gone', { deleteBrowser: !!browser && browser.status !== 'deleted' });
+    // Paused at its idle timeout, deleted at its hard stop, failed, or on the other network than asked: start a new one.
+    const reason = otherNetwork ? 'network_changed' : browser ? `browser_${browser.status}` : 'browser_gone';
+    await closeOwnRun(run, reason, { deleteBrowser: !!browser && browser.status !== 'deleted' });
     run = null;
   }
+  // Next to the session's box unless the workspace names a region: every command is a round trip between them.
+  // Looked up while the run row is written.
+  // CAPTCHAs solved where Platinum grants it (./captcha.ts).
+  const fields = placeNextToBoxes({ ...sessionBrowserCreateFields(settings, { attended }), ...CAPTCHA_CREATE_FIELD }, session.projectId, input.projectMetadata);
   if (!run) {
     // One open run per session (partial unique index): a concurrent launch reads the winner's row.
     const [inserted] = await db
@@ -322,8 +533,8 @@ async function ensureOwnBrowser(session: SessionRow, input: LaunchInput, setting
       .onConflictDoNothing()
       .returning();
     run = inserted ?? (await openOwnRun(session.sessionId));
-    if (!run) throw new SessionBrowserError(409, 'session_browser_starting', 'The cloud browser is starting. Run the command again.', { retry_after_seconds: 5 });
-    if (run.platinumBrowserId) return ensureOwnBrowser(session, input, settings, attended);
+    if (!run) throw new SessionBrowserError(409, 'session_browser_starting', 'Starting the cloud browser… (~5 s). Run the command again.', { retry_after_seconds: 5 });
+    if (run.platinumBrowserId) return ensureOwnBrowser(session, input, settings, attended, opts);
   }
   if (Date.now() - run.openedAt.getTime() > SLOW_CREATE_FALLBACK_MS) {
     // A create that has not answered in 90 s (Platinum down or overloaded): stop
@@ -336,18 +547,29 @@ async function ensureOwnBrowser(session: SessionRow, input: LaunchInput, setting
   try {
     browser = await platinum.createBrowser({
       profileId: null,
-      fields: sessionBrowserCreateFields(settings, { attended }),
+      fields: await fields,
       maxDurationMinutes: settings.max_minutes,
       metadata: platinumMetadata(session, run.runId),
       idempotencyKey: `kortix-session-browser-${run.runId}`,
-      waitMs: LAUNCH_WAIT_MS,
+      waitMs: Math.max(1_000, opts.deadline - Date.now()),
+      // agent-browser waits ~30 s for a launch: a template copy is asked about again by the next launch (same key).
+      replicatingBudgetMs: 0,
     });
   } catch (error) {
-    if (platinum.stillStarting(error)) {
-      throw new SessionBrowserError(409, 'session_browser_starting', 'The cloud browser is still starting (a cold start can take a minute). Run the command again: it picks up the same browser.', {
-        retry_after_seconds: 10,
-      });
+    if (platinum.replicating(error)) {
+      throw new SessionBrowserError(
+        409,
+        'session_browser_starting',
+        'Starting the cloud browser… (~60 s): it is being prepared in this region, its first use there. Run the command again: it picks up the same browser.',
+        { retry_after_seconds: error.details.retryAfterS ?? 15, preparing_region: true },
+      );
     }
+    if (error instanceof platinum.BrowserPlatformError && error.code === 'in_progress') {
+      // Another caller's create is running (a prewarm, a second command): use its browser once it is recorded.
+      if (await ownBrowserRecorded(run.runId, opts.deadline)) return ensureOwnBrowser(session, input, settings, attended, opts);
+      throw startingError(run);
+    }
+    if (platinum.stillStarting(error)) throw startingError(run);
     // A create Platinum refused leaves no browser behind: the run closes, the next launch tries again.
     await closeOwnRun(run, 'create_failed', { deleteBrowser: false });
     throw error;
@@ -357,14 +579,34 @@ async function ensureOwnBrowser(session: SessionRow, input: LaunchInput, setting
     .set({ platinumBrowserId: browser.id, platinumSandboxId: browser.sandbox_id ?? null })
     .where(eq(browserAccountRuns.runId, run.runId))
     .returning();
-  // Platinum bills from its sandbox's start, before the create answers: the window opens there, as for an account's browser.
-  const times = browser.sandbox_id ? await platinum.getSandboxTimes(browser.sandbox_id).catch(() => null) : null;
-  await meterBrowserOpened(updated ?? run, null, times?.startedAt ?? null);
   const cdpUrl = browser.cdp_url ?? (await platinum.mintCdpUrl(browser.id, CDP_TTL_SECONDS)).cdp_url;
-  // A fresh browser can answer slower than agent-browser's 5 s connect for its first seconds: warm it first.
-  const warm = await platinum.warmCdp(cdpUrl, { budgetMs: CDP_WARM_MS });
+  const opened = updated ?? run;
+  const [, warm] = await Promise.all([
+    // Platinum bills from its sandbox's start, before the create answers: the window opens there, as for an account's browser.
+    (async () => {
+      const times = browser.sandbox_id ? await platinum.getSandboxTimes(browser.sandbox_id).catch(() => null) : null;
+      await meterBrowserOpened(opened, null, times?.startedAt ?? null);
+    })(),
+    // A fresh browser can answer slower than agent-browser's 5 s connect for its first seconds: warm it first.
+    platinum.warmCdp(cdpUrl, { budgetMs: CDP_WARM_MS }),
+  ]);
   if (!warm) logger.info('[session-browser] the new browser was still slow after the warm-up', { run_id: run.runId });
   return { kind: 'cloud', cdp_url: cdpUrl, run_id: run.runId, browser: 'session', account: null, headful: browser.headful ?? attended };
+}
+
+/** Wait until another caller's create records its browser on the run; false when the deadline passes or the run closed. */
+async function ownBrowserRecorded(runId: string, deadline: number): Promise<boolean> {
+  while (Date.now() + IN_FLIGHT_POLL_MS < deadline) {
+    await platinum.sleep(IN_FLIGHT_POLL_MS);
+    const [row] = await db
+      .select({ browserId: browserAccountRuns.platinumBrowserId, closedAt: browserAccountRuns.closedAt })
+      .from(browserAccountRuns)
+      .where(eq(browserAccountRuns.runId, runId))
+      .limit(1);
+    if (!row || row.closedAt) return false;
+    if (row.browserId) return true;
+  }
+  return false;
 }
 
 /** Delete the run's browser (reading its usage first), close the run and its compute window. Each step tolerates "already gone". */
@@ -390,12 +632,6 @@ async function closeOwnRun(run: RunRow, reason: string, opts: { deleteBrowser: b
     .where(and(eq(browserAccountRuns.runId, run.runId), isNull(browserAccountRuns.closedAt)))
     .returning({ runId: browserAccountRuns.runId });
   if (closed) await meterBrowserClosed(closed.runId);
-}
-
-/** Close the session's own browser, if it has one open. */
-async function closeOwnBrowser(sessionId: string, reason: string): Promise<void> {
-  const run = await openOwnRun(sessionId);
-  if (run) await closeOwnRun(run, reason, { deleteBrowser: true });
 }
 
 // ─── accounts: the session browser IS the account's browser ────────────────
@@ -488,6 +724,15 @@ export interface SessionBrowserView {
   country: string | null;
   proxy: string;
   takeover: null | { active: boolean; instructions: string | null; expires_at: string | null };
+  /**
+   * While `state` is `starting`: when the start began (ISO) and how long one
+   * typically takes, for a "Starting… (~N s)" countdown. Null otherwise.
+   */
+  starting: null | { since: string; typical_seconds: number };
+  /** The agent asked for the person (`request_human`) and waits: what for, until when. */
+  request: null | { id: string; reason: string; requested_at: string; expires_at: string };
+  /** CAPTCHA solving in this browser and its latest challenge, read from Platinum. Null until the browser runs. */
+  captcha: CaptchaView | null;
 }
 
 interface CurrentBrowser {
@@ -497,6 +742,8 @@ interface CurrentBrowser {
   account: string | null;
   /** The Browser account's connection, when the session browses in one. */
   connectionId: string | null;
+  /** When the session's own browser's run began; null for an account's browser. */
+  openedAt: Date | null;
 }
 
 /**
@@ -536,10 +783,17 @@ async function currentBrowser(projectId: string, sessionId: string): Promise<Cur
     )
     .limit(1);
   if (held) {
-    return { kind: 'account', browserId: held.platinumBrowserId, runId: await openRunOfBrowser(held.browserAccountId), account: held.label, connectionId: held.connectionId };
+    return {
+      kind: 'account',
+      browserId: held.platinumBrowserId,
+      runId: await openRunOfBrowser(held.browserAccountId),
+      account: held.label,
+      connectionId: held.connectionId,
+      openedAt: null,
+    };
   }
   const run = await openOwnRun(sessionId);
-  if (run) return { kind: 'session', browserId: run.platinumBrowserId, runId: run.runId, account: null, connectionId: null };
+  if (run) return { kind: 'session', browserId: run.platinumBrowserId, runId: run.runId, account: null, connectionId: null, openedAt: run.openedAt };
   return null;
 }
 
@@ -556,12 +810,28 @@ export async function sessionBrowserView(input: {
     : await currentBrowser(input.projectId, input.sessionId);
   if (!current) return null;
   const settings = readWorkspaceBrowserDefaults(input.projectMetadata);
+  const typical_seconds = Math.round(TYPICAL_START_MS / 1000);
   if (!current.browserId) {
-    return { kind: current.kind, state: 'starting', account: current.account, headful: settings.display === 'headful', country: settings.country, proxy: settings.proxy, takeover: null };
+    return {
+      kind: current.kind,
+      state: 'starting',
+      account: current.account,
+      headful: settings.display === 'headful',
+      country: settings.country,
+      proxy: settings.proxy,
+      takeover: null,
+      starting: current.openedAt ? { since: current.openedAt.toISOString(), typical_seconds } : null,
+      request: null,
+      captcha: null,
+    };
   }
   const browser = await platinum.getBrowser(current.browserId).catch(() => null);
   const handoff = browser?.handoff ?? null;
   const proxy = browser?.proxy as { type?: unknown; country?: unknown } | null | undefined;
+  const [pending, captcha] = await Promise.all([
+    readBrowserRequest(input.sessionId),
+    browser ? captchaViewOf(browser).catch(() => null) : null,
+  ]);
   return {
     kind: current.kind,
     state: browser?.status ?? 'deleted',
@@ -570,7 +840,16 @@ export async function sessionBrowserView(input: {
     country: typeof proxy?.country === 'string' ? proxy.country : (current.kind === 'session' ? settings.country : null),
     proxy: proxy ? (proxy.type === 'managed' ? 'managed' : 'custom') : 'none',
     takeover: handoff ? { active: handoff.status === 'active', instructions: handoff.instructions ?? null, expires_at: handoff.expires_at ?? null } : null,
+    starting: browser?.status === 'starting' && current.openedAt ? { since: current.openedAt.toISOString(), typical_seconds } : null,
+    request: openRequest(pending, handoff),
+    captcha,
   };
+}
+
+/** The agent's request while its handoff is the browser's active one; an ended or replaced one is no longer open. */
+function openRequest(request: BrowserRequest | null, handoff: platinum.Handoff | null): SessionBrowserView['request'] {
+  if (!request || handoff?.status !== 'active' || handoff.id !== request.id) return null;
+  return { id: request.id, reason: request.reason, requested_at: request.requested_at, expires_at: request.expires_at };
 }
 
 async function requireRunningBrowser(projectId: string, sessionId: string, mayUseAccount: AccountGate): Promise<CurrentBrowser & { browserId: string }> {
@@ -619,6 +898,14 @@ export async function takeOverSessionBrowser(input: { projectId: string; session
 }> {
   const current = await requireRunningBrowser(input.projectId, input.sessionId, input.mayUseAccount);
   try {
+    // The agent asked for a person (request_human): its handoff already holds the agent's input; the person drives within it.
+    const [browser, pending] = await Promise.all([platinum.getBrowser(current.browserId), readBrowserRequest(input.sessionId)]);
+    const asked = openRequest(pending, browser?.handoff ?? null);
+    if (asked) {
+      const seconds = Math.max(60, Math.floor((Date.parse(asked.expires_at) - Date.now()) / 1000) || TAKEOVER_SECONDS);
+      const drive = await platinum.mintLiveLink(current.browserId, 'drive', Math.min(seconds, TAKEOVER_SECONDS));
+      return { live_url: drive.url, expires_at: drive.expires_at, handoff_id: asked.id };
+    }
     const handoff = await platinum.startHandoff(current.browserId, {
       instructions: `${input.personName ?? 'A person'} has control. The agent waits until they release it.`,
       timeoutSeconds: TAKEOVER_SECONDS,
@@ -631,16 +918,146 @@ export async function takeOverSessionBrowser(input: { projectId: string; session
   }
 }
 
-/** The person gives control back: the handoff ends and the agent's input flows again. */
-export async function releaseSessionBrowser(input: { projectId: string; sessionId: string; handoffId: string | null; mayUseAccount: AccountGate }): Promise<{ released: boolean }> {
+/**
+ * The person gives control back (Done): the handoff ends and the agent's input flows again. When
+ * it was the agent's request, the agent is told at once and resumes on the same tab.
+ */
+export async function releaseSessionBrowser(input: {
+  projectId: string;
+  sessionId: string;
+  handoffId: string | null;
+  mayUseAccount: AccountGate;
+  /** The person who pressed Done. */
+  userId?: string | null;
+}): Promise<{ released: boolean }> {
   const current = await requireRunningBrowser(input.projectId, input.sessionId, input.mayUseAccount);
   try {
+    const pending = await readBrowserRequest(input.sessionId);
     await platinum.completeHandoff(current.browserId, { handoffId: input.handoffId, result: 'done' });
+    if (pending && pending.browser_id === current.browserId && (input.handoffId === null || input.handoffId === pending.id)) {
+      await endBrowserRequest(input.sessionId, pending.id, 'done', input.userId ?? null);
+    }
     return { released: true };
   } catch (error) {
     if (error instanceof platinum.BrowserPlatformError && error.code === 'no_active_handoff') return { released: false };
     throw asSessionBrowserError(error);
   }
+}
+
+/** The session's running browser's CAPTCHA state, for the connector's answers. Null without one. */
+export async function sessionCaptchaState(projectId: string, sessionId: string): Promise<CaptchaView | null> {
+  const current = await currentBrowser(projectId, sessionId);
+  if (!current?.browserId) return null;
+  const browser = await platinum.getBrowser(current.browserId).catch(() => null);
+  if (!browser || !platinum.LIVE_BROWSER_STATUSES.has(browser.status)) return null;
+  return captchaViewOf(browser).catch(() => null);
+}
+
+/** The connector's `status` with no account: the session's browser as the agent sees it, or null. */
+export async function sessionBrowserForAgent(input: { projectId: string; sessionId: string }): Promise<SessionBrowserView | null> {
+  const [project] = await db.select({ metadata: projectsView.metadata }).from(projectsView).where(eq(projectsView.projectId, input.projectId)).limit(1);
+  return sessionBrowserView({ projectId: input.projectId, sessionId: input.sessionId, projectMetadata: project?.metadata ?? null });
+}
+
+// ─── the agent asks for a person (request_human) ───────────────────────────
+
+/** The longest the agent's request holds the browser for a person. */
+const REQUEST_SECONDS = TAKEOVER_SECONDS;
+const REQUEST_REASON_MAX = 200;
+
+export interface BrowserRequestAnswer {
+  status: 'waiting';
+  request_id: string;
+  reason: string;
+  expires_at: string;
+  browser: 'session' | 'account';
+  account: string | null;
+}
+
+/**
+ * `request_human`: the agent hands the session's browser (its own, or the Browser account's it
+ * holds) to a person for one step. A Platinum handoff holds the agent's input until the person
+ * presses Done (or 30 minutes); the request is kept on the session (./handoff.ts) and the card
+ * under the call in the transcript opens the Cloud browser panel with control. Asking again
+ * while the same request waits answers it again; while a person already has control, 409.
+ */
+export async function requestHumanHandoff(input: { projectId: string; sessionId: string; reason: unknown }): Promise<BrowserRequestAnswer> {
+  const reason = typeof input.reason === 'string' ? input.reason.replace(/\s+/g, ' ').trim() : '';
+  if (!reason) throw new SessionBrowserError(400, 'request_reason_required', 'Say what the person should do, in one line: {"reason":"Sign in to Example"}.');
+  if (reason.length > REQUEST_REASON_MAX) {
+    throw new SessionBrowserError(400, 'request_reason_too_long', `Keep the reason to one line (at most ${REQUEST_REASON_MAX} characters).`);
+  }
+  const current = await currentBrowser(input.projectId, input.sessionId);
+  if (!current?.browserId) {
+    throw new SessionBrowserError(409, 'session_browser_none', 'This session has no browser open. Open the page first (kortix connectors call kortix-browser open), then ask.');
+  }
+  const browserId = current.browserId;
+  try {
+    const [browser, pending] = await Promise.all([platinum.getBrowser(browserId), readBrowserRequest(input.sessionId)]);
+    if (!browser || !platinum.LIVE_BROWSER_STATUSES.has(browser.status)) {
+      throw new SessionBrowserError(409, 'session_browser_not_running', 'The browser is not running. Open it again, go back to the page, then ask.');
+    }
+    const answer = (request: BrowserRequest): BrowserRequestAnswer => ({
+      status: 'waiting',
+      request_id: request.id,
+      reason: request.reason,
+      expires_at: request.expires_at,
+      browser: current.kind,
+      account: current.account,
+    });
+    const asked = openRequest(pending, browser.handoff ?? null);
+    if (asked && pending) return answer(pending);
+    if (browser.handoff?.status === 'active') {
+      throw new SessionBrowserError(409, 'session_browser_takeover_active', 'The person has control of the browser now. Wait until they give it back, then continue.');
+    }
+    // The handoff's own control link (Platinum's page) is not kept: the person drives in the Cloud browser panel.
+    const started = await platinum.startHandoff(browserId, { instructions: reason, timeoutSeconds: REQUEST_SECONDS, block: 'input' });
+    if (!started.handoff_id) throw new SessionBrowserError(502, 'session_browser_platform_error', 'The browser platform started no handoff.');
+    const request: BrowserRequest = {
+      id: started.handoff_id,
+      browser_id: browserId,
+      reason,
+      requested_at: new Date().toISOString(),
+      expires_at: started.expires_at,
+    };
+    await saveBrowserRequest(input.sessionId, request);
+    return answer(request);
+  } catch (error) {
+    throw asSessionBrowserError(error);
+  }
+}
+
+/** The request ended: whoever clears it tells the agent, once. */
+async function endBrowserRequest(sessionId: string, handoffId: string, outcome: 'done' | 'timeout' | 'browser_stopped', userId: string | null): Promise<void> {
+  const taken = await takeBrowserRequest(sessionId, handoffId);
+  if (taken) await notifyBrowserRequestEnded({ sessionId, handoffId, reason: taken.reason, outcome, actorUserId: userId });
+}
+
+/**
+ * Requests whose handoff ended without Done in the panel (its 30 minutes ran out, the person
+ * pressed Done on Platinum's own page) or whose browser stopped: tell the agent. Only sessions
+ * with an open browser run are read, so the scan stays as small as the open browsers.
+ */
+async function sweepBrowserRequests(): Promise<number> {
+  const rows = (await db.execute(sql`
+    select s.session_id, s.metadata->'browser_request' as request
+      from kortix.project_sessions s
+     where s.session_id in (select r.session_id from kortix.browser_account_runs r where r.closed_at is null and r.session_id is not null)
+       and s.metadata ? 'browser_request'
+     limit 100`)) as unknown as Array<{ session_id: string; request: unknown }>;
+  let ended = 0;
+  for (const row of rows) {
+    const request = (typeof row.request === 'string' ? JSON.parse(row.request) : row.request) as Partial<BrowserRequest> | null;
+    if (!request || typeof request.id !== 'string' || typeof request.browser_id !== 'string') continue;
+    const browser = await platinum.getBrowser(request.browser_id);
+    const live = !!browser && platinum.LIVE_BROWSER_STATUSES.has(browser.status);
+    const handoff = browser?.handoff ?? null;
+    if (live && handoff?.id === request.id && handoff.status === 'active') continue;
+    const outcome = !live ? 'browser_stopped' : handoff?.id === request.id && handoff.status === 'timeout' ? 'timeout' : 'done';
+    await endBrowserRequest(row.session_id, request.id, outcome, null);
+    ended += 1;
+  }
+  return ended;
 }
 
 // ─── the worker: a browser goes when its session ends or idles ──────────────
@@ -649,22 +1066,33 @@ export interface SessionBrowserSweepResult {
   alive: number;
   closed: number;
   strays: number;
+  /** Agent requests for a person that ended without Done in the panel (timeout, a stopped browser). */
+  requestsEnded: number;
   errors: number;
 }
 
 /**
  * Leader, every minute (worker/jobs/browser-accounts.ts):
- * 1. Each open session browser: its session's box stopped, archived or gone,
- *    or the session holds a Browser account → delete it. Platinum paused it
- *    (idle), deleted it (its hard stop) or it failed → close it. Running → a
- *    liveness stamp on its compute window.
+ * 1. Each open session browser: its session's box stopped, archived or gone
+ *    → delete it. Platinum paused it (idle: also a browser parked while the
+ *    session holds a Browser account), deleted it (its hard stop) or it failed
+ *    → close it. Running → a liveness stamp on its compute window.
  * 2. A create nobody finished in 3 minutes → delete what Platinum made, close.
+ * 0. An agent's request for a person whose handoff ended (timeout, Done on
+ *    Platinum's own page) or whose browser stopped → tell the agent.
  * 3. Platinum browsers tagged `kortix_purpose=session` whose run is closed or
  *    missing (a lost answer, a crash between create and record) → delete.
  */
 export async function sweepSessionBrowsers(limit = 100): Promise<SessionBrowserSweepResult> {
-  const result: SessionBrowserSweepResult = { alive: 0, closed: 0, strays: 0, errors: 0 };
+  const result: SessionBrowserSweepResult = { alive: 0, closed: 0, strays: 0, requestsEnded: 0, errors: 0 };
   if (!platinum.browsersConfigured()) return result;
+  // First, while each browser is still as the agent left it: a request that ended tells its agent.
+  try {
+    result.requestsEnded = await sweepBrowserRequests();
+  } catch (error) {
+    result.errors += 1;
+    logger.warn('[session-browser] request sweep failed; the next tick retries', { error: String(error).slice(0, 300) });
+  }
   const rows = await db
     .select({ run: browserAccountRuns, boxStatus: sessionSandboxes.status })
     .from(browserAccountRuns)
@@ -684,11 +1112,6 @@ export async function sweepSessionBrowsers(limit = 100): Promise<SessionBrowserS
       }
       if (boxStatus !== 'active' && boxStatus !== 'provisioning') {
         await closeOwnRun(run, 'session_ended', { deleteBrowser: true });
-        result.closed += 1;
-        continue;
-      }
-      if (run.sessionId && (await accountForSession(run.projectId, run.sessionId).then((a) => a !== null && a.platinumBrowserId !== null))) {
-        await closeOwnRun(run, 'account_browser', { deleteBrowser: true });
         result.closed += 1;
         continue;
       }
