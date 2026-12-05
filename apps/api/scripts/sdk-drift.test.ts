@@ -10,6 +10,7 @@ import {
   methods,
   operationKey,
   scanSdk,
+  schemaTypes,
   type Schema,
   type WireField,
 } from './sdk-drift-scan';
@@ -86,6 +87,12 @@ test('matches SDK calls to their own success variant without hiding field drift'
   ).toEqual(['warnings: API array, SDK string']);
 });
 
+test('preserves top-level types across documented variants', () => {
+  expect(
+    schemaTypes({ oneOf: [{ type: 'array' }, { type: 'object' }, { type: 'integer' }] }, (schema) => schema),
+  ).toEqual(['array', 'number', 'object']);
+});
+
 test('SDK REST calls and response fields match the API', async () => {
   // The app registers image routes at import time. No image should be rendered by this check.
   mock.module('sharp', () => ({
@@ -132,7 +139,13 @@ test('SDK REST calls and response fields match the API', async () => {
   const covered = new Set<string>();
   const calls = scanSdk(root);
   const fieldsByOperation = new Map<string, Record<string, WireField>[]>();
-  for (const { operation, fields } of calls) {
+  const typesByOperation = new Map<string, Set<string>>();
+  for (const { operation, fields, responseTypes } of calls) {
+    if (responseTypes?.length && !responseTypes.includes('unknown')) {
+      const types = typesByOperation.get(operation) ?? new Set<string>();
+      for (const type of responseTypes) types.add(type);
+      typesByOperation.set(operation, types);
+    }
     if (fields) {
       const peers = fieldsByOperation.get(operation) ?? [];
       peers.push(fields);
@@ -141,15 +154,39 @@ test('SDK REST calls and response fields match the API', async () => {
   }
   let compared = 0;
   for (const call of calls) {
-    const { operation, fields, source } = call;
+    const { operation, fields, responseTypes, source } = call;
     const op = operations.get(operation);
     if (!served.has(operation)) {
       findings.add('UNMATCHED ' + operation + ' — ' + source);
       continue;
     }
     covered.add(canonical(operation));
-    if (!op || !fields) continue;
+    if (!op || !responseTypes) continue;
     const success = Object.entries(op.responses ?? {}).filter(([status]) => /^2\d\d$/.test(status));
+    const schemas = success.flatMap(([, response]) => {
+      const schema = response.content?.['application/json']?.schema;
+      return schema ? [schema] : [];
+    });
+    const documentedTypes = [...new Set(schemas.flatMap((schema) => schemaTypes(schema, deref)))].sort();
+    const sdkTypes = [...(typesByOperation.get(operation) ?? [])].sort();
+    if (
+      documentedTypes.length &&
+      !documentedTypes.includes('unknown') &&
+      sdkTypes.length &&
+      documentedTypes.join('|') !== sdkTypes.join('|')
+    ) {
+      findings.add(
+        'RESPONSE ' +
+          operation +
+          ' — ' +
+          source +
+          ' — top-level type: API ' +
+          documentedTypes.join('|') +
+          ', SDK ' +
+          sdkTypes.join('|'),
+      );
+    }
+    if (!fields) continue;
     const objects: { schema: Schema; value: string }[] = [];
     for (const [status, response] of success) {
       const schema = response.content?.['application/json']?.schema;
@@ -188,17 +225,19 @@ test('SDK REST calls and response fields match the API', async () => {
   const { setupApp } = await import('../src/setup');
   const response = await setupApp.request('http://localhost/sandbox-providers');
   if (response.status !== 200) throw new Error(providerPath + ': expected HTTP 200, got ' + response.status);
-  const body = (await response.json()) as Record<string, unknown>;
-  const actual = Object.fromEntries(
-    Object.entries(body).map(([key, value]) => [
-      key,
-      {
-        optional: false,
-        types: [value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value],
-      },
-    ]),
-  );
-  const runtimeErrors = compareFields(deref(providerSchema), actual, deref, true);
+  const body: unknown = await response.json();
+  const jsonType = (value: unknown) =>
+    value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
+  const expectedTypes = schemaTypes(providerSchema, deref);
+  const runtimeErrors: string[] = [];
+  if (!expectedTypes.includes(jsonType(body))) {
+    runtimeErrors.push('top-level type: API ' + expectedTypes.join('|') + ', handler ' + jsonType(body));
+  } else if (body !== null && typeof body === 'object' && !Array.isArray(body)) {
+    const actual = Object.fromEntries(
+      Object.entries(body).map(([key, value]) => [key, { optional: false, types: [jsonType(value)] }]),
+    );
+    runtimeErrors.push(...compareFields(deref(providerSchema), actual, deref, true));
+  }
   if (runtimeErrors.length)
     throw new Error(
       'HANDLER GET ' + providerPath + '\n' + runtimeErrors.join('\n').replaceAll('SDK', 'handler'),

@@ -15,8 +15,8 @@ KORTIX_BILLING_INTERNAL_ENABLED=false KORTIX_URL=http://localhost:8008 \
   an SDK surface (for example, a webhook).
 - `UNMATCHED`: a statically resolved SDK method and path are not registered in
   the API. Use the served route or add it to the API.
-- `RESPONSE`: the SDK transport's explicit object type and a documented JSON
-  success response disagree on a top-level field, its type, or its optionality.
+- `RESPONSE`: the SDK transport's explicit type and a documented JSON success
+  response disagree on the top-level shape or an object's fields.
   Align the handler, response schema, and SDK type. Version-dependent omissions
   may justify keeping an SDK field optional.
   If the SDK declares different responses for one route, the guard pairs

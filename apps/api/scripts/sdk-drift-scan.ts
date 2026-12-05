@@ -12,6 +12,7 @@ export type WireField = { types: string[]; optional: boolean };
 export type SdkCall = {
   operation: string;
   source: string;
+  responseTypes?: string[];
   fields?: Record<string, WireField>;
 };
 
@@ -126,11 +127,13 @@ export function scanSdk(root: string): SdkCall[] {
       if (methods.has(method)) {
         const path = resolvePath(node.arguments[0])?.split('?')[0];
         if (path?.startsWith('/') && !path.startsWith('//')) {
-          const responseType = node.typeArguments?.[0];
+          const typeNode = node.typeArguments?.[0];
+          const responseType = typeNode && checker.getTypeFromTypeNode(typeNode);
           calls.push({
             operation: operationKey(method, '/v1' + path),
             source: node.getSourceFile().fileName.slice(root.length + 1),
-            fields: responseType && fields(checker.getTypeFromTypeNode(responseType), responseType),
+            responseTypes: responseType && primitiveTypes(responseType),
+            fields: responseType && typeNode && fields(responseType, typeNode),
           });
         }
       }
@@ -174,6 +177,19 @@ export function matchResponseVariants<T>(
   return variants.filter(({ schema }) => distance(schema, fields) === closest);
 }
 
+export function schemaTypes(schema: Schema, deref: (schema: Schema) => Schema): string[] {
+  const s = deref(schema);
+  const alternatives = s.anyOf ?? s.oneOf;
+  const raw = alternatives
+    ? alternatives.flatMap((variant) => schemaTypes(variant, deref))
+    : typeof s.type === 'string'
+      ? [s.type]
+      : (s.type ?? [s.properties ? 'object' : 'unknown']);
+  return [
+    ...new Set([...raw.map((t) => (t === 'integer' ? 'number' : t)), ...(s.nullable ? ['null'] : [])]),
+  ].sort();
+}
+
 export function compareFields(
   api: Schema,
   sdk: Record<string, WireField>,
@@ -181,19 +197,6 @@ export function compareFields(
   observed = false,
 ): string[] {
   if (!api.properties || api.additionalProperties) return [];
-  function types(schema: Schema): string[] {
-    const s = deref(schema);
-    const alternatives = s.anyOf ?? s.oneOf;
-    const raw = alternatives
-      ? alternatives.flatMap(types)
-      : typeof s.type === 'string'
-        ? [s.type]
-        : (s.type ?? ['unknown']);
-    return [
-      ...new Set([...raw.map((t) => (t === 'integer' ? 'number' : t)), ...(s.nullable ? ['null'] : [])]),
-    ].sort();
-  }
-
   const result: string[] = [];
   for (const [key, field] of Object.entries(api.properties)) {
     if (!Object.hasOwn(sdk, key)) {
@@ -202,12 +205,12 @@ export function compareFields(
           'SDK missing ' +
             key +
             ' (' +
-            types(field).join('|') +
+            schemaTypes(field, deref).join('|') +
             (api.required?.includes(key) ? ', required)' : ', optional)'),
         );
       continue;
     }
-    const wire = types(field);
+    const wire = schemaTypes(field, deref);
     const declared = sdk[key];
     if (
       !wire.includes('unknown') &&

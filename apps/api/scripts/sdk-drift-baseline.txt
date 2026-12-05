@@ -18,6 +18,7 @@ RESPONSE DELETE /v1/accounts/{}/secret-resources/{}/grants/{} [200] — packages
 RESPONSE DELETE /v1/accounts/{}/secret-resources/{}/grants/{} [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — usage: API required, SDK optional
 RESPONSE DELETE /v1/accounts/{}/secret-resources/{}/grants/{} [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — usage_limit_percent: API required, SDK optional
 RESPONSE DELETE /v1/accounts/{}/secret-resources/{}/grants/{} [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — verification: API required, SDK optional
+RESPONSE DELETE /v1/drives/{}/access/{} — packages/sdk/src/core/rest/projects-client/drives.ts — top-level type: API object, SDK null|object
 RESPONSE DELETE /v1/me/tokens/{} [200] — packages/sdk/src/core/rest/projects-client/workspaces.ts — SDK missing deleted (boolean, optional)
 RESPONSE DELETE /v1/workspaces/{} [200] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK missing archived (boolean, required)
 RESPONSE DELETE /v1/workspaces/{} [200] — packages/sdk/src/core/rest/projects-client/projects.ts — SDK missing deleted (boolean, required)
