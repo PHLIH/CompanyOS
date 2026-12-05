@@ -172,7 +172,6 @@ function projectFixture(overrides: Record<string, unknown> = {}) {
       evals: false,
       desktop_tabs: false,
       review_swipe: false,
-      calendar: false,
       platinum_cache: false,
       sidebar_rail: false,
       kortix_bot: false,
@@ -182,7 +181,10 @@ function projectFixture(overrides: Record<string, unknown> = {}) {
       change_request_lifecycle: false,
       agent_vault: false,
       agent_payments: false,
+      browser_accounts: false,
       phone_channel: false,
+      library: false,
+      desktop_toolbar: false,
     },
     experimental_features: [],
     default_sandbox_provider: null,
@@ -974,7 +976,6 @@ describe('envelopes', () => {
       'program_agents',
       'evals',
       'desktop_tabs',
-      'calendar',
       'review_swipe',
       'platinum_cache',
       'sidebar_rail',
@@ -985,6 +986,9 @@ describe('envelopes', () => {
       'change_request_lifecycle',
       'agent_vault',
       'agent_payments',
+      'browser_accounts',
+      'library',
+      'desktop_toolbar',
     ]);
   });
 

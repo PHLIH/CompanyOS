@@ -93,6 +93,17 @@ describe('pure cost summary assembly', () => {
     expect(summary.member_series.map((point) => point.user_id)).not.toContain('user-10');
   });
 
+  test('a caller limited to some members sees only them, before the top ten are chosen, on their readable spend', () => {
+    // Eleven richer colleagues: without the narrowing first, user-me would fall out of the top ten.
+    const others = Array.from({ length: 11 }, (_, i) => ({ ...model(null, null, '100'), setId: 'member_day', day: '2026-07-01', actorUserId: `user-${i}` }));
+    const mine = { ...model(null, null, '5'), memberCost: '2', setId: 'member_day', day: '2026-07-01', actorUserId: 'user-me' };
+    const unattributed = { ...model(null, null, '7'), setId: 'member_day', day: '2026-07-01', actorUserId: null };
+    const computeMine = { setId: 'member_day', day: '2026-07-01', projectId: null, actorUserId: 'user-me', computeCost: '4', memberCost: '1', computeSeconds: '0', sessionCount: '1' };
+    const summary = assembleCostSummary(window, [...others, mine, unattributed], [], [computeMine], [], [], [], new Set(['user-me']));
+    expect(summary.members).toEqual([{ user_id: 'user-me', name: null, cost: 3 }]);
+    expect(summary.member_series).toEqual([{ day: '2026-07-01', user_id: 'user-me', cost: 3 }]);
+  });
+
   test('null model grouping columns are rejected', () => {
     expect(() => assembleCostSummary(window, [model(null, 'm')], [], [], [], [], [])).toThrow('without provider/model');
     expect(() => assembleCostSummary(window, [model('p', null)], [], [], [], [], []) ).toThrow('without provider/model');

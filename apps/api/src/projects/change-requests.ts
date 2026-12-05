@@ -18,6 +18,7 @@ import type { ChangeRequest } from '@kortix/api-contract';
 import { changeRequests } from '@kortix/db';
 import { db } from '../shared/db';
 import { isUniqueViolation } from '../shared/postgres-errors';
+import { qualifiedColumn } from '../shared/sql-qualified-column';
 import { type TransitionResult, transitionStatus } from '../shared/status-transition';
 import { isUuid } from '../shared/validate';
 
@@ -50,10 +51,12 @@ export interface AutoMergeRecord {
   /**
    * A stable code: `CR_AUTOMERGE_NOT_PERMITTED`, `CR_AUTOMERGE_AGENT_UNGOVERNED`,
    * `CR_AUTOMERGE_FOREIGN_PUSH`, `CR_AUTOMERGE_DAILY_LIMIT`,
-   * `CR_AUTOMERGE_FAILED`, or the merge's own refusal code. Null when merged.
+   * `CR_AUTOMERGE_FAILED`, or the merge's own refusal code. Null when merged,
+   * except `CR_LATER_HEAD_NOT_MERGED` (`laterHeadNotMergedRecord`): the
+   * request merged at an earlier head, and the head this run was for did not.
    */
   code: string | null;
-  /** The cause, in one sentence. Null when merged. */
+  /** The cause, in one sentence. Null when merged, except `CR_LATER_HEAD_NOT_MERGED`. */
   reason: string | null;
   /** The agent that opened the request; null when it could not be named. */
   agent: string | null;
@@ -61,7 +64,8 @@ export interface AutoMergeRecord {
    * The head commit a held check read. Null when merged (the row's own head
    * commit landed), and when the hold came before any head was checked: the
    * gate, a push by someone else, the daily limit, a branch tip past the head
-   * the check was for.
+   * the check was for. With `CR_LATER_HEAD_NOT_MERGED`: the later head, which
+   * is not on the base.
    */
   head_commit_sha: string | null;
   /** When the check ran. For `merged`, stamped right before the merge runs. */
@@ -92,13 +96,15 @@ const AUTO_MERGE_KEY = 'auto_merge';
  *   closes after 7 days without activity. A person's request that names a
  *   session as its origin has none: `origin_session_id` alone does not say
  *   who opened it.
- * - `last_activity_at`: the last activity (`lastActivityOf`).
+ * - `last_activity_at`: the last activity (`lastActivitySql`).
  */
 export const OPENED_BY_SESSION_KEY = 'opened_by_session';
 const LAST_ACTIVITY_KEY = 'last_activity_at';
+/** The move a merge stored before its push (`recordMergePending`). */
+const MERGE_PENDING_KEY = 'merge_pending';
 
 /** Internal keys: auto-merge's are served as the top-level `auto_merge` and `merge_mode`; none is in `metadata`. */
-const INTERNAL_KEYS = [AUTO_MERGE_KEY, AUTO_MERGE_LEASE_KEY, AUTO_MERGE_ORIGIN_KEY, OPENED_BY_SESSION_KEY, LAST_ACTIVITY_KEY];
+const INTERNAL_KEYS = [AUTO_MERGE_KEY, AUTO_MERGE_LEASE_KEY, AUTO_MERGE_ORIGIN_KEY, OPENED_BY_SESSION_KEY, LAST_ACTIVITY_KEY, MERGE_PENDING_KEY];
 
 /** A run holds the request's lease right now: it serves `checking`. */
 function autoMergeLeaseLive(row: Pick<ChangeRequestRow, 'metadata'>, now = Date.now()): boolean {
@@ -107,9 +113,18 @@ function autoMergeLeaseLive(row: Pick<ChangeRequestRow, 'metadata'>, now = Date.
   return Number.isFinite(expires) && expires > now;
 }
 
+/**
+ * The end of the auto-merge lease, or NULL when there is none or it does not
+ * parse. An unparsable value counts as absent (`kortix.try_timestamptz`): one
+ * bad row never fails a statement that reads many.
+ */
+function leaseEndSql(): SQL {
+  return sql`kortix.try_timestamptz(${changeRequests.metadata} -> ${AUTO_MERGE_LEASE_KEY} ->> 'expires_at')`;
+}
+
 /** `autoMergeLeaseLive` as a SQL condition at `now`. */
 export function autoMergeLeaseLiveSql(now: Date): SQL {
-  return sql`coalesce((${changeRequests.metadata} -> ${AUTO_MERGE_LEASE_KEY} ->> 'expires_at')::timestamptz > ${now.toISOString()}::timestamptz, false)`;
+  return sql`coalesce(${leaseEndSql()} > ${now.toISOString()}::timestamptz, false)`;
 }
 
 /**
@@ -120,15 +135,8 @@ export function autoMergeLeaseLiveSql(now: Date): SQL {
  * stored tips moves `updated_at` only: who reads a request, and when, is no
  * activity on it.
  */
-export function lastActivityOf(row: Pick<ChangeRequestRow, 'metadata' | 'createdAt'>): Date {
-  const raw = (row.metadata as Record<string, unknown> | null)?.[LAST_ACTIVITY_KEY];
-  const at = typeof raw === 'string' ? new Date(raw) : null;
-  return at && Number.isFinite(at.getTime()) ? at : row.createdAt;
-}
-
-/** `lastActivityOf` in SQL. */
 export function lastActivitySql(): SQL {
-  return sql`coalesce((${changeRequests.metadata} ->> ${LAST_ACTIVITY_KEY})::timestamptz, ${changeRequests.createdAt})`;
+  return sql`coalesce(kortix.try_timestamptz(${changeRequests.metadata} ->> ${LAST_ACTIVITY_KEY}), ${changeRequests.createdAt})`;
 }
 
 /** The metadata of a write that is activity: `metadata` (the row's own by default) with `last_activity_at` = `at`. */
@@ -141,6 +149,25 @@ function publicMetadata(metadata: unknown): Record<string, unknown> {
   const all = (metadata as Record<string, unknown> | null) ?? {};
   if (!INTERNAL_KEYS.some((key) => key in all)) return all;
   return Object.fromEntries(Object.entries(all).filter(([key]) => !INTERNAL_KEYS.includes(key)));
+}
+
+export const CR_LATER_HEAD_NOT_MERGED = 'CR_LATER_HEAD_NOT_MERGED';
+
+/**
+ * The record of an automatic run for `laterHead` that found an earlier merge
+ * of the request landed at `mergedHead`: the request is merged, and the later
+ * head is not on the base. The agent reads it on the row.
+ */
+export function laterHeadNotMergedRecord(input: { agent: string | null; mergedHead: string; laterHead: string; baseRef: string }): AutoMergeRecord {
+  return {
+    status: 'merged',
+    code: CR_LATER_HEAD_NOT_MERGED,
+    reason: `The request merged at head ${input.mergedHead.slice(0, 12)}. The later head ${input.laterHead.slice(0, 12)} is not on "${input.baseRef}": open a new request for it.`,
+    agent: input.agent,
+    head_commit_sha: input.laterHead,
+    checked_at: new Date().toISOString(),
+    retryable: false,
+  };
 }
 
 /** The stored record, or null for a row auto-merge never touched (or a malformed one). */
@@ -366,7 +393,109 @@ export function recordChangeRequestMerge(
  * keeps every other key exactly.
  */
 function mergedMetadata(patch?: Record<string, unknown>): SQL {
-  return sql`(coalesce(${changeRequests.metadata}, '{}'::jsonb) - ${AUTO_MERGE_LEASE_KEY}::text - 'auto_merge'::text) || ${JSON.stringify(patch ?? {})}::jsonb`;
+  return sql`(coalesce(${changeRequests.metadata}, '{}'::jsonb) - ${AUTO_MERGE_LEASE_KEY}::text - 'auto_merge'::text - ${MERGE_PENDING_KEY}::text) || ${JSON.stringify(patch ?? {})}::jsonb`;
+}
+
+/**
+ * A move of the base branch a merge attempt built, stored on the request
+ * before its push (`metadata.merge_pending`, a list). A push can land on the
+ * remote while the route cannot tell (git timed out, and the tip read after it
+ * gave no answer): the route answers 503 and records nothing. The next merge
+ * of the request finds `commit_sha` on the base and records that merge
+ * (change-request-merge.ts). The merge record clears the list
+ * (`mergedMetadata`). An attempt whose push git knows did not land clears its
+ * own move only (`clearMergePending`): two merges of one request at once each
+ * store their own, and the move whose push landed stays when the other clears.
+ */
+export interface MergePending {
+  /** The merge attempt that stored the move: the key `clearMergePending` clears by. */
+  attempt: string;
+  /** The commit the base moves to: the merge commit, or the head for a fast-forward. */
+  commit_sha: string;
+  base_sha_before: string;
+  head_sha: string;
+  fast_forward: boolean;
+  /** Who started that merge: the row's `merged_by` when it is recorded. */
+  merged_by?: string;
+  /** The secret check record of that merge (`secret_override`, `secret_scan_skipped`), if any. Never a value. */
+  secrets?: Record<string, unknown>;
+}
+
+/**
+ * The most moves stored on one request. Each attempt of a merge stores one
+ * (`CR_MERGE_ATTEMPTS` per merge), so a few merges of one request at once
+ * fit; the oldest drops first. Each merge reads every stored move before it
+ * stores its own, so a dropped move was already found not on the base.
+ */
+export const MERGE_PENDING_MAX = 8;
+
+/**
+ * Append the move a merge attempt is about to push. One UPDATE that keeps
+ * every other metadata key and every other attempt's move.
+ */
+export async function recordMergePending(crId: string, pending: MergePending): Promise<void> {
+  const stored = sql`${changeRequests.metadata} -> ${MERGE_PENDING_KEY}::text`;
+  const list = sql`(case jsonb_typeof(${stored}) when 'array' then ${stored} else '[]'::jsonb end) || jsonb_build_array(${JSON.stringify(pending)}::jsonb)`;
+  // The last MERGE_PENDING_MAX entries.
+  const kept = sql`jsonb_path_query_array(${list}, ${`$[last - ${MERGE_PENDING_MAX - 1} to last]`}::jsonpath)`;
+  await db
+    .update(changeRequests)
+    .set({ metadata: sql`coalesce(${changeRequests.metadata}, '{}'::jsonb) || jsonb_build_object(${MERGE_PENDING_KEY}::text, ${kept})` })
+    .where(and(eq(changeRequests.crId, crId), eq(changeRequests.status, 'open')));
+}
+
+const SHA = /^[0-9a-f]{40}$/;
+
+/** One stored move, or null when it is malformed. */
+function mergePendingEntry(raw: unknown): MergePending | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { attempt, commit_sha, base_sha_before, head_sha, fast_forward, merged_by, secrets } = raw as Partial<MergePending>;
+  if (typeof attempt !== 'string' || attempt.length === 0) return null;
+  if (typeof commit_sha !== 'string' || !SHA.test(commit_sha)) return null;
+  if (typeof base_sha_before !== 'string' || !SHA.test(base_sha_before)) return null;
+  if (typeof head_sha !== 'string' || !SHA.test(head_sha)) return null;
+  if (typeof fast_forward !== 'boolean') return null;
+  return {
+    attempt,
+    commit_sha,
+    base_sha_before,
+    head_sha,
+    fast_forward,
+    ...(typeof merged_by === 'string' && isUuid(merged_by) ? { merged_by } : {}),
+    ...(secrets && typeof secrets === 'object' ? { secrets } : {}),
+  };
+}
+
+/** The stored moves of a request (`recordMergePending`), oldest first. A malformed entry is skipped. */
+export function mergePendingOf(row: Pick<ChangeRequestRow, 'metadata'>): MergePending[] {
+  const raw = (row.metadata as Record<string, unknown> | null)?.[MERGE_PENDING_KEY];
+  if (!Array.isArray(raw)) return [];
+  return raw.map(mergePendingEntry).filter((entry): entry is MergePending => entry !== null);
+}
+
+/**
+ * Clear the move merge attempt `attempt` stored: git knows its push did not
+ * land. Only that move: every other attempt's move stays. The key goes when
+ * the list is empty.
+ */
+export async function clearMergePending(crId: string, attempt: string): Promise<void> {
+  const rest = sql`(select coalesce(jsonb_agg(e.value order by e.ord), '[]'::jsonb)
+    from jsonb_array_elements(${qualifiedColumn(changeRequests.metadata)} -> ${MERGE_PENDING_KEY}::text) with ordinality as e(value, ord)
+    where e.value ->> 'attempt' is distinct from ${attempt})`;
+  await db
+    .update(changeRequests)
+    .set({
+      metadata: sql`case when ${rest} = '[]'::jsonb then ${changeRequests.metadata} - ${MERGE_PENDING_KEY}::text
+        else ${changeRequests.metadata} || jsonb_build_object(${MERGE_PENDING_KEY}::text, ${rest}) end`,
+    })
+    .where(
+      and(
+        eq(changeRequests.crId, crId),
+        eq(changeRequests.status, 'open'),
+        sql`jsonb_typeof(${changeRequests.metadata} -> ${MERGE_PENDING_KEY}::text) = 'array'`,
+        sql`${changeRequests.metadata} -> ${MERGE_PENDING_KEY}::text @> jsonb_build_array(jsonb_build_object('attempt', ${attempt}::text))`,
+      ),
+    );
 }
 
 /**
@@ -426,7 +555,7 @@ export async function takeAutoMergeLease(crId: string, token: string, ttlMs: num
         eq(changeRequests.status, 'open'),
         sql`(
           ${changeRequests.metadata} -> ${AUTO_MERGE_LEASE_KEY} is null
-          or (${changeRequests.metadata} -> ${AUTO_MERGE_LEASE_KEY} ->> 'expires_at')::timestamptz < now()
+          or coalesce(${leaseEndSql()} < now(), true)
         )`,
       ),
     )
@@ -584,12 +713,20 @@ export function reopenChangeRequest(crId: string): Promise<TransitionResult<Chan
   });
 }
 
+/** A request a merge carried, with what its merge notice needs (`emitChangeRequestsMerged`). Never served. */
+export interface LandedChangeRequest {
+  ref: ChangeRequestRef;
+  originSessionId: string | null;
+  createdBy: string;
+}
+
 /** The most open requests on one base a merge checks for carried work. */
 const LANDED_CHECK_LIMIT = 200;
 
 /**
  * Marks merged every other open request on `baseRef` whose head the merge
- * carried into the base, and returns them (KRTX-3371). Merging the top of a
+ * carried into the base, and returns them (KRTX-3371): its head is on the new
+ * tip and was not on the base before the merge (`resolveLanded` decides). Merging the top of a
  * stack fast-forwards the base past every request below it; those stayed
  * `open` forever. `resolveLanded` maps each head ref that landed to its tip.
  * The update is guarded on `status = 'open'`, so a request closed or merged
@@ -606,7 +743,7 @@ export async function markChangeRequestsLanded(input: {
   mergedBy: string;
   merge: { merge_commit_sha: string; base_sha_before: string };
   resolveLanded: (headRefs: string[]) => Promise<Map<string, string>>;
-}): Promise<ChangeRequestRef[]> {
+}): Promise<LandedChangeRequest[]> {
   const open = await db
     .select({ crId: changeRequests.crId, number: changeRequests.number, headRef: changeRequests.headRef })
     .from(changeRequests)
@@ -622,7 +759,7 @@ export async function markChangeRequestsLanded(input: {
     .limit(LANDED_CHECK_LIMIT);
   if (open.length === 0) return [];
   const landed = await input.resolveLanded([...new Set(open.map((row) => row.headRef))]);
-  const marked: ChangeRequestRef[] = [];
+  const marked: LandedChangeRequest[] = [];
   for (const row of open) {
     const tip = landed.get(row.headRef);
     if (!tip) continue;
@@ -639,8 +776,15 @@ export async function markChangeRequestsLanded(input: {
         updatedAt: new Date(),
       })
       .where(and(eq(changeRequests.crId, row.crId), eq(changeRequests.status, 'open')))
-      .returning({ crId: changeRequests.crId, number: changeRequests.number });
-    if (updated) marked.push({ cr_id: updated.crId, number: updated.number });
+      .returning({
+        crId: changeRequests.crId,
+        number: changeRequests.number,
+        originSessionId: changeRequests.originSessionId,
+        createdBy: changeRequests.createdBy,
+      });
+    if (updated) {
+      marked.push({ ref: { cr_id: updated.crId, number: updated.number }, originSessionId: updated.originSessionId, createdBy: updated.createdBy });
+    }
   }
   return marked;
 }
@@ -669,16 +813,44 @@ export function changeRequestsOfMerge(key: MergeKey): Promise<ChangeRequestRow[]
 }
 
 /**
+ * The most revert commits stored for one merge. Each attempt of a revert
+ * stores one (`CR_MERGE_ATTEMPTS` per revert), so a few reverts of one merge
+ * at once fit; the oldest drops first.
+ */
+export const REVERT_PENDING_MAX = 8;
+
+/**
  * Store the revert commit the service built for one merge, before it pushes
- * the commit (`change-request-revert.ts`). Each attempt replaces the commit of
- * the attempt before it: that push lost, so its commit is not on the base. The
- * rows of the merge that already have a revert record are left as they are.
+ * the commit (`change-request-revert.ts`). Appended, never replaced: two
+ * reverts of one merge at once each store their own, and the commit whose
+ * push landed must stay when the other stores after it. A later revert reads
+ * every stored commit (`revertPendingCommitsOf`). The rows of the merge that
+ * already have a revert record are left as they are.
  */
 export async function recordRevertPending(merge: MergeKey, commitSha: string): Promise<void> {
+  const list = sql`array_append(coalesce(${changeRequests.revertPendingCommitShas}, '{}'::text[]), ${commitSha}::text)`;
   await db
     .update(changeRequests)
-    .set({ revertPendingCommitSha: commitSha, updatedAt: new Date() })
+    .set({
+      // The last REVERT_PENDING_MAX entries.
+      revertPendingCommitShas: sql`(${list})[greatest(1, cardinality(${list}) - ${REVERT_PENDING_MAX} + 1):]`,
+      // Transition: an API build from before the list may still run during a
+      // deploy. It reads the single column, so the newest commit goes there too.
+      revertPendingCommitSha: commitSha,
+      updatedAt: new Date(),
+    })
     .where(and(sameMerge(merge), isNull(changeRequests.revertCommitSha)));
+}
+
+/**
+ * The revert commits stored for a row's merge (`recordRevertPending`), oldest
+ * first, then the single column. Transition: an API build from before the list
+ * writes only `revert_pending_commit_sha`, so a commit it stored is read too.
+ */
+export function revertPendingCommitsOf(row: Pick<ChangeRequestRow, 'revertPendingCommitShas' | 'revertPendingCommitSha'>): string[] {
+  const list = row.revertPendingCommitShas ?? [];
+  const single = row.revertPendingCommitSha;
+  return single && !list.includes(single) ? [...list, single] : list;
 }
 
 /**
@@ -687,8 +859,8 @@ export async function recordRevertPending(merge: MergeKey, commitSha: string): P
  * carried (`markChangeRequestsLanded` gave them the same merge commit and
  * base). One UPDATE; `status` stays `merged`. A row a revert already recorded
  * keeps its record. Empty when another revert recorded the merge first. The
- * stored revert commit (`recordRevertPending`) is cleared: once the record
- * exists, no revert of the merge reads it again.
+ * stored revert commits (`recordRevertPending`) are cleared: once the
+ * record exists, no revert of the merge reads them again.
  */
 export async function recordChangeRequestRevert(
   merge: MergeKey,
@@ -701,6 +873,7 @@ export async function recordChangeRequestRevert(
       revertCommitSha: revert.revertCommitSha,
       revertedBy: revert.revertedBy,
       revertedAt: now,
+      revertPendingCommitShas: null,
       revertPendingCommitSha: null,
       updatedAt: now,
     })

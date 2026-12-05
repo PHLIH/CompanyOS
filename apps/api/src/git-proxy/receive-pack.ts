@@ -67,6 +67,35 @@ export function isDelete(update: RefUpdate): boolean {
   return isZeroSha(update.newSha);
 }
 
+/** The value of one ASCII hex digit, or -1 for any other byte. */
+function hexDigit(byte: number): number {
+  if (byte >= 0x30 && byte <= 0x39) return byte - 0x30;
+  if (byte >= 0x61 && byte <= 0x66) return byte - 0x57;
+  if (byte >= 0x41 && byte <= 0x46) return byte - 0x37;
+  return -1;
+}
+
+/**
+ * The length of the pkt-line whose 4-byte header starts at `offset`. The caller
+ * checks that the 4 bytes are in `buf`. 0 is a flush-pkt. Any other length is
+ * the whole line in bytes, header included, so it is at least 4. Null when the
+ * header is not 4 hex digits, or when it names a length of 1 to 3.
+ *
+ * Every pkt-line reader in this module takes its lengths from here and moves
+ * its cursor by the length, or by 4 for a flush-pkt. Each step advances at
+ * least 4 bytes, so every walk ends within its input. The digits are read as
+ * bytes: no string is built per line.
+ */
+export function pktLineLength(buf: Uint8Array, offset: number): number | null {
+  let length = 0;
+  for (let i = offset; i < offset + 4; i += 1) {
+    const digit = hexDigit(buf[i]!);
+    if (digit < 0) return null;
+    length = length * 16 + digit;
+  }
+  return length === 0 || length >= 4 ? length : null;
+}
+
 /**
  * Parse the command section at the head of a receive-pack request body.
  *
@@ -81,14 +110,10 @@ export function parseReceivePackCommands(buf: Uint8Array): ReceivePackParse {
 
   for (;;) {
     if (offset + 4 > buf.length) return { status: 'need-more' };
-    const header = latin1(buf, offset, offset + 4);
-    if (!/^[0-9a-f]{4}$/i.test(header)) {
-      return { status: 'invalid', reason: 'malformed pkt-line length' };
-    }
-    const length = parseInt(header, 16);
+    const length = pktLineLength(buf, offset);
+    if (length === null) return { status: 'invalid', reason: 'malformed pkt-line length' };
     // flush-pkt terminates the command section.
     if (length === 0) return { status: 'ok', updates, capabilities, commandBytes: offset + 4 };
-    if (length < 4) return { status: 'invalid', reason: 'malformed pkt-line length' };
     if (offset + length > buf.length) return { status: 'need-more' };
 
     let payload = latin1(buf, offset + 4, offset + length);
@@ -155,6 +180,42 @@ export function parseReceivePackCommands(buf: Uint8Array): ReceivePackParse {
  */
 export const MAX_COMMAND_SECTION_BYTES = 1024 * 1024;
 
+/** What a whole receive-pack body holds after its command section. */
+export type PackAfterCommands =
+  /** The pack, or null when the body carries none. */
+  | { status: 'ok'; pack: Uint8Array | null }
+  /** The push-option section is not whole pkt-lines that end with a flush-pkt. */
+  | { status: 'invalid'; reason: string };
+
+/**
+ * The pack of a whole receive-pack body. It starts after the command section
+ * and, when the commands ask for `push-options`, after the push-option section
+ * and its flush-pkt. Each push-option header goes through `pktLineLength`. A
+ * malformed header ends the walk at once, and a body that ends inside the
+ * section is invalid too. Bytes after the section that do not start with the
+ * `PACK` signature are no pack.
+ */
+export function packAfterCommands(
+  body: Uint8Array,
+  commands: { commandBytes: number; capabilities: readonly string[] },
+): PackAfterCommands {
+  let offset = commands.commandBytes;
+  if (commands.capabilities.includes('push-options')) {
+    for (;;) {
+      if (offset + 4 > body.length) return { status: 'invalid', reason: 'truncated push-option section' };
+      const length = pktLineLength(body, offset);
+      if (length === null) return { status: 'invalid', reason: 'malformed pkt-line length' };
+      if (length === 0) {
+        offset += 4;
+        break;
+      }
+      offset += length;
+    }
+  }
+  const signed = offset + 4 <= body.length && latin1(body, offset, offset + 4) === 'PACK';
+  return { status: 'ok', pack: signed ? body.subarray(offset) : null };
+}
+
 /** Encode one pkt-line from raw bytes. The length prefix counts BYTES. */
 export function pktLineBytes(body: Uint8Array): Uint8Array {
   const header = Buffer.from((body.length + 4).toString(16).padStart(4, '0'), 'ascii');
@@ -220,15 +281,15 @@ function pktLinesOf(buf: Uint8Array): Array<Uint8Array | null> | null {
   let offset = 0;
   while (offset < buf.length) {
     if (offset + 4 > buf.length) return null;
-    const header = latin1(buf, offset, offset + 4);
-    if (!/^[0-9a-f]{4}$/i.test(header)) return null;
-    const length = parseInt(header, 16);
+    const length = pktLineLength(buf, offset);
+    if (length === null) return null;
     if (length === 0) {
       lines.push(null);
       offset += 4;
       continue;
     }
-    // A delimiter, a response end or an empty line has no place in a report.
+    // `pktLineLength` refuses a delimiter and a response end (1 and 2). An
+    // empty line (4) has no place in a report either.
     if (length < 5 || offset + length > buf.length) return null;
     lines.push(buf.subarray(offset + 4, offset + length));
     offset += length;

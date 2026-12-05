@@ -22,6 +22,13 @@ current `package.json` scripts.
   `kortix` schema.
 - **Migration files:** immutable SQL files in `packages/db/migrations/`, named
   with a 17-digit UTC timestamp (`YYYYMMDDHHMMSSmmm_slug.sql`).
+- **Stamp:** take the timestamp from `date -u +%Y%m%d%H%M%S000` or
+  `pnpm migrate:create`, never from local time or a round hour. While `dev`'s
+  newest migration is dated ahead of UTC, wait until that time, then take a
+  fresh stamp. Never date yours after it: that stamp is in the future too. The
+  pre-commit and pre-push hooks and the `sequence` CI job refuse a stamp more
+  than 5 min ahead (`packages/db/MIGRATIONS.md`; learnings entry
+  `2026-12-05T153942Z`).
 - **Applied-state table:** `kortix_migrations.pgmigrations` (node-pg-migrate
   tracks migration names; it does not checksum file contents).
 - **Deploy:** `deploy-dev.yml` and `deploy-prod.yml` run `pnpm --filter

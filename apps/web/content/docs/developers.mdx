@@ -442,7 +442,9 @@ A **Manager** holds all five. Workspace owners and admins act as Managers. See [
 
 **People** with push access:
 
-- may push any branch, including the default branch;
+- may push any branch;
+- need `project.gitops.read` and `project.trigger.read` to push the default branch: a `kortix.yaml` trigger on it can hear change-request merges and failed runs. The Manager holds both. A custom role with `project.gitops.push` but without them pushes every other branch;
+- with a [workspace key](#workspace-key-scopes) whose scope is a custom list, need both in that list to push the default branch. A key scoped to `project.gitops.read` and `project.gitops.push` pushes every other branch;
 - need `project.gitops.ref.delete` to delete a branch;
 - can never delete the default branch. Nobody can.
 
@@ -452,7 +454,7 @@ IP allowlist and MFA policies of the account apply to git requests too.
 
 - A session pushes only its own branch, the branch named after its `session_id`.
 - Any other branch needs `project.gitops.ref.any` in the agent's `kortix_permissions`. Deleting a branch needs `project.gitops.ref.delete`.
-- A push to the default branch also needs `project.agent.write`, `project.trigger.create`, `project.trigger.update` and `project.trigger.delete`.
+- A push to the default branch skips the change-request merge, so it also needs every permission that merge can ask for a `kortix.yaml` change: `project.agent.write`, `project.trigger.create`, `project.trigger.update`, `project.trigger.delete`, `project.connector.write`, `project.app.write`, `project.skill.write`, `project.command.write`, `project.sandbox.write`, `project.secret.write`, `project.settings.write`, `project.gitops.read` and `project.trigger.read`. The last two are what a trigger on `change_request.merged` or `handler.failed` needs.
 - The agent's `kortix_permissions` must list the permission, include a matching group wildcard, or be `"*"`, and the agent's ceiling role must also hold it. Neither widens the other. The role of the person who started the session is not an input. An agent with no `kortix_permissions` key holds no workspace permission. See [What an agent may do](/docs/guide#agents).
 
 By default, agents land work through [change requests](#change-requests). [Agents](/docs/guide#agents) shows how to grant permissions.
@@ -471,8 +473,9 @@ Kortix refuses the whole push when it refuses one ref. Git prints the reason for
 | --- | --- |
 | `<branch> is the default branch and cannot be deleted` | A delete of the default branch. |
 | `deleting <ref> requires git ref-delete authority` | A person without `project.gitops.ref.delete` deleted a branch. |
+| `pushing <branch> needs project.gitops.read and project.trigger.read: …` | A person pushed the default branch, and their role or their key's custom scope lacks one of the two permissions. |
 | `a session may only push its own branch (…)` | A session without `project.gitops.ref.any` pushed another branch. |
-| `pushing <branch> skips change-request review and needs agent and trigger write permission; …` | A session pushed the default branch without `project.gitops.ref.any` and the manifest permissions. |
+| `pushing <branch> skips change-request review and needs every kortix.yaml write permission; …` | A session pushed the default branch without `project.gitops.ref.any` and the manifest permissions. |
 | `pushing <branch> could change agent grants without review, and an agent grants only what it holds; …` | A governed agent pushed the default branch but does not hold every permission it could grant. |
 | `a session may not delete its own branch` | A session without `project.gitops.ref.delete` deleted its branch. |
 
@@ -573,6 +576,7 @@ kortix cr ls                     # open change requests
 kortix cr diff 3                 # the unified diff
 kortix cr merge-preview 3        # can it merge? lists conflicts
 kortix cr merge 3
+kortix cr revert 3               # undo a merged change request
 kortix cr request-changes 3 --message "Rename the flag first"
 ```
 
@@ -583,15 +587,19 @@ A merge runs these steps:
 3. Otherwise it creates a merge commit, `Merge CR #<n>: <title>`, authored by `Kortix <noreply@kortix.ai>`. `--message` sets another message.
 4. A conflict stops the merge with `409` and the list of conflicting files.
 
-A merge can carry the commits of other open change requests on the same base. Example: you merge the top request of a stack, and the requests below it land with it. Kortix marks each of those requests `merged`, with the same merge commit. The response lists them in `also_merged`, and `kortix cr merge` prints `Also merged #<n>`.
+A merge can carry the commits of other open change requests on the same base. Example: you merge the top request of a stack, and the requests below it land with it. Kortix marks each of those requests `merged`, with the same merge commit. The response lists them in `also_merged`, and `kortix cr merge` prints `Also merged #<n>`. A carried request is one whose head is on the new base tip and was not on the base before the merge. An open request whose head was already on the base stays open.
+
+`also_merged`, the `also_reverted` list of a revert, and the `carried_by` request that a refused revert (`409` `CR_REVERT_CARRIED`) names list only the change requests you may read. Kortix still marks every carried request: its commits landed, and a caller who may read it sees its state.
+
+`kortix cr revert <cr>` undoes a merged change request: `POST /v1/workspaces/<workspace_id>/change-requests/<cr_id>/revert` adds one commit to the base branch that takes back what the merge brought in, and later commits stay. The command needs the merge permission and prints `Reverted CR #<n> on <base> with commit <sha>.`, plus `Also reverted #<n>` for each other request the same merge carried. The request stays `merged` and gains a `revert` record; `kortix cr ls` and `kortix cr show` label it `reverted`. A `409` refusal exits `1` and prints the server's message, its `code` and the server's `remediation`: `CR_NOT_MERGED`, `CR_ALREADY_REVERTED`, `CR_REVERT_CONFLICT` (later commits changed the same files; the command lists them and writes nothing), `CR_SECRET_DETECTED` and the other `CR_REVERT_*` codes. A `403`, `422` or `503` exits `1` with the server's message.
 
 After the merge, running sessions on that base pick up the new config, and Kortix syncs the workspace's connectors from the new `kortix.yaml`. See [Config comes from the base branch](#config-comes-from-the-base-branch).
 
-The session that opened each merged request gets one notice of the merge. Kortix sends it only when the person who opened the request may still prompt that session. A merge from a session token sends it only to the token's own session and to a session the token may read and prompt. A notice Kortix does not send does not change the merge.
+The session that opened each merged request gets one notice of the merge. Kortix sends it only when the person who opened the request may still prompt that session. A merge from a session token sends it only to the token's own session and to a session the token may read and prompt. The same rule holds for each carried request: its session gets the notice only when the caller who merged may prompt that session. An agent's auto-merge without `project.session.start` sends no notice to the other sessions whose requests it carried; their requests still show `merged`. A notice Kortix does not send does not change the merge.
 
 A session token reads a change request through the request's session: its own session's requests, the requests of a session it may read, and its person's requests that name no session. It does not read a request of another end user's backend session, or of a private channel its thread is not in, even when its person opened it. The same rule holds for gateway logs and the review inbox.
 
-**Request changes** records the note on the change request and sends it to the session that opened it as a new prompt. A sleeping sandbox wakes. Kortix sends the note only when you may prompt that session. From a session token, the token must also be able to read that session. Otherwise the note stays on the change request, and the answer has `delivering: false`.
+**Request changes** records the note on the change request and sends it to the session that opened it as a new prompt. The prompt names the request by its number and holds your note; it does not include the request's title. A sleeping sandbox wakes. Kortix sends the note only when you may prompt that session. From a session token, the token must also be able to read that session. Otherwise the note stays on the change request, and the answer has `delivering: false`.
 
 #### Agents that merge
 
@@ -603,7 +611,7 @@ A session token reads a change request through the request's session: its own se
 | --- | --- |
 | `agents`, `default_agent`, `builtin_agents`, `tools`, `extensions`, `evals` | `project.agent.write` |
 | `connectors`, `policies`, `policy`, `approvals`, an agent's `policy_sets` | `project.connector.write` |
-| `triggers` | `project.trigger.create`, `.update` or `.delete`; `trigger_session_readers`: `.update` |
+| `triggers` | `project.trigger.create`, `.update` or `.delete`; `trigger_session_readers`: `.update`. A trigger that can hear `change_request.merged` also needs `project.gitops.read`, and one that can hear `handler.failed` `project.trigger.read`, unless the change only renames it, sets its time zone or run limits, or turns it off. |
 | `apps` | `project.app.write` |
 | `skills` | `project.skill.write` |
 | `commands` | `project.command.write` |
@@ -644,17 +652,18 @@ A grant that names `project.cr.open` or `project.cr.merge` counts as `project.gi
 | Command | Does |
 | --- | --- |
 | `kortix cr ls [--status <s>] [--limit <n>] [--cursor <c>]` | Lists change requests, newest first. `<s>` is `open` (default), `merged`, `closed` or `all`. With `--limit` or `--cursor` it prints one page of at most `<n>` (default 50); `--json` adds `next_cursor`. An unknown flag exits `2`. |
-| `kortix cr show <cr> [--json]` | Shows one change request and the one outcome line: merged (by a person or automatically), not merged with what the author fixes, not merged yet (checked again on the next push), or waiting for a person with the cause. While a check of the request runs, it waits for the result (up to 20 s). `--json` prints the request, the merge preview and the URL. |
+| `kortix cr show <cr> [--json]` | Shows one change request and the one outcome line: merged (by a person or automatically, and reverted when it was), not merged with what the author fixes, not merged yet (checked again on the next push), or waiting for a person with the cause. While a check of the request runs, it waits for the result (up to 20 s). `--json` prints the request, the merge preview and the URL. |
 | `kortix cr diff <cr>` | Prints the unified diff. |
 | `kortix cr open --head <branch> --title <t> [--base <branch>] [--description <t>] [--session <session_id>] [--json]` | Opens a change request and prints the outcome line (what happens to it next). `--json` prints what `cr show --json` prints. `--session` names the session that made the changes (default `$KORTIX_SESSION_ID`). It must be a session you may prompt. Aliases: `--from`, `--into`, `--body`. |
 | `kortix cr merge-preview <cr>` | Shows whether it can merge, and the conflicts. |
 | `kortix cr merge <cr> [--message <t>] [--allow-secrets]` | Merges it. `--allow-secrets` merges past the secret check; only a person may. |
+| `kortix cr revert <cr> [--allow-secrets] [--json]` | Undoes a merged change request with one new commit on its base branch; later commits stay. A change request reverts once. `--allow-secrets` as on merge. `--json` prints the response. |
 | `kortix cr request-changes <cr> --message <t>` | Records the note and sends it to the agent that opened it, when you may prompt its session. |
 | `kortix cr close <cr>` | Closes it without a merge. |
 | `kortix cr reopen <cr>` | Reopens a closed one. |
 | `kortix cr version-diff --from <head> --into <base>` | Summarizes a merge before you open a change request. |
 
-Each command takes `--workspace <id>` and `--host <name>`. `ls`, `show`, `diff`, `merge-preview`, `request-changes` and `version-diff` also take `--json`. The REST routes are under `/v1/workspaces/<workspace_id>/change-requests` in the [API reference](https://api.kortix.com/v1/docs).
+Each command takes `--workspace <id>` and `--host <name>`. `ls`, `show`, `diff`, `merge-preview`, `revert`, `request-changes` and `version-diff` also take `--json`. The REST routes are under `/v1/workspaces/<workspace_id>/change-requests` in the [API reference](https://api.kortix.com/v1/docs).
 
 `GET /change-requests` returns one page, newest number first: 50 change requests by default, at most 500 with `limit` (a larger `limit` answers `400`). Pass `next_cursor` back as `cursor` for the next page; it is `null` on the last page. `kortix cr ls` without `--limit` or `--cursor` follows it and lists every change request. `kortix cr ls --limit <n> [--cursor <c>] --json` prints one page and its `next_cursor`.
 
@@ -674,6 +683,7 @@ Each command takes `--workspace <id>` and `--host <name>`. `ls`, `show`, `diff`,
 | `CR_SECRET_OVERRIDE_REFUSED` | `403` | An agent session, a service account, a workspace-bound key or an OAuth token sent `allow_secrets`. Only a person may. |
 | `CR_HEAD_MOVED` | `409` | The head or the base branch moved after the merge checked it. Nothing merged. Retry. |
 | `CR_GOVERNANCE_UNVERIFIED` | `503` | Kortix could not read the change request to check the merge. Nothing merged. Retry. |
+| `git_mirror_unavailable` | `503` | The merge pushed to the git host, and the host did not answer whether the push landed. Retry after `Retry-After`: the retry records the merge when it landed, and merges it when it did not. |
 | (manifest unreadable) | `502` | Kortix could not read the manifest from the head branch. |
 
 ### The Review page
@@ -821,7 +831,7 @@ Open **Workspace settings → Git → Migrate repository**. Choose GitHub, GitLa
 
 The source stays intact during migration. A retry reuses copied refs rather than overwriting different history. Deleting the workspace later also deletes its retained managed source when no other workspace references it; your own repository stays untouched.
 
-The same action appears in **Security → Data boundary** while the repository is managed. **Create workspace → Advanced** selects repository hosting before creation. On a first workspace, create with Kortix managed first, then connect GitLab or Bitbucket from its Git settings.
+The same action appears in **General → Compliance → EU data boundary** while the repository is managed. **Create workspace → Advanced** selects repository hosting before creation. On a first workspace, create with Kortix managed first, then connect GitLab or Bitbucket from its Git settings.
 
 GitHub uses the instance's GitHub App identity-proof flow. GitLab and Bitbucket require OAuth clients in `KORTIX_OAUTH_CLIENTS` under `gitlab` and `bitbucket`, each with `client_id` and `client_secret`. Register the public API origin plus `/v1/connectors/oauth2/callback` as the callback. GitLab requires `api`, `read_repository` and `write_repository`; the Bitbucket consumer requires repository read, write and administration access. Providers without configured clients show an unavailable message instead of opening a broken sign-in.
 
@@ -1004,6 +1014,7 @@ Each row still validates. `kortix validate --fix` writes the replacement with th
 | `acp-runtimes` | `runtimes`, and an agent's `runtime` and `agent` | Nothing: delete them. Every session runs pi. |
 | `permission-renamed` | A renamed Kortix permission, such as `project.cr.open` | Its new name (`kortix validate --scopes` lists them) |
 | `tool-retired` | A retired Kortix tool name in `tools`: `kortix-connectors_call`, `kortix-connectors_describe`, `memory` | Nothing: the name is removed, unless the workspace registers its own tool under it (`tools.memory`). For `memory`: agents edit `memory/` with the file tools. |
+| `connector-pipedream` | A `connectors` entry with `provider: pipedream` | Nothing: Kortix no longer runs Pipedream connectors, and every reader skips the entry. `--fix` deletes it. Add the app again from the catalog (`kortix connectors add`); it connects through its own MCP server or Composio. |
 
 When a deprecated key and its replacement are both set with different values, Kortix does not guess: it is an error.
 
@@ -1366,8 +1377,8 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `slug` | string | required | Unique. Lowercase letters, digits, `-` and `_`, at most 128 characters. `kortix_slack`, `kortix_teams`, `kortix_email`, `kortix_telegram`, `kortix_discord`, `kortix_phone` and `computer` are reserved for the built-in connectors. |
 | `name` | string | the slug | The label. |
 | `enabled` | boolean | `true` | `false`: the connector is off. |
-| `provider` | `pipedream`, `composio`, `mcp`, `openapi`, `postman`, `graphql`, `http`, `channel` | required | How Kortix reaches the app or API. Kortix writes the `channel` entry when you connect a channel. |
-| `app` | string | — | `composio` and `pipedream`: the app. Required for them. |
+| `provider` | `composio`, `mcp`, `openapi`, `postman`, `graphql`, `http`, `channel`, `app` | required | How Kortix reaches the app or API. Kortix writes the `channel` entry when you connect a channel. |
+| `app` | string | — | `composio`: the app. Required. `app`: the slug of the workspace App that serves the connector (GET /kortix/connector). Required. |
 | `url` | string | — | `mcp`: the server URL. Required. |
 | `endpoint` | string | — | `graphql`: the endpoint. Required. |
 | `base_url` | string | — | `http`: the base URL. Required. |
@@ -2358,7 +2369,7 @@ Every command prints its subcommands and flags with `kortix <command> --help`, o
 | `tools <subcommand>` | List the tools sessions get; `eject` copies a Kortix tool into the project so you can change it. | [Agents](/docs/guide#agents) |
 | `models <subcommand>` | The models the project offers, and its default model. | [Models](/docs/guide#models) |
 | `gateway <subcommand>` | LLM gateway routing, budgets, keys, usage, logs and tests. | [Models](/docs/guide#models) |
-| `connectors <subcommand>` | Add, connect, call and govern connectors. `moves` and `move` move Pipedream and Composio connectors to Kortix. | [Connectors](/docs/guide#connectors) |
+| `connectors <subcommand>` | Add, connect, call and govern connectors. `moves` and `move` move Composio connectors to Kortix. | [Connectors](/docs/guide#connectors) |
 | `secrets <subcommand>` | Project secrets, their exposure and who can use them. | [Security](/docs/guide#security) |
 | `providers <subcommand>` | Connect model providers with an API key or OAuth. | [Models](/docs/guide#models) |
 | `env <subcommand>` | Pull secret names into a `.env` file, or push a `.env` file as secrets. | [Security](/docs/guide#security) |
@@ -2876,6 +2887,8 @@ These are the codes clients branch on most. The linked section explains each fix
 | `workspace_ambiguous` | `409` | A legacy account key names several workspaces (an account the split has not reached). | Name the workspace id. |
 | `no_workspace` | `409` | You belong to no workspace yet. | `POST /v1/workspaces`, or accept an invite. |
 | `invalid_data_boundary` | `400` | A workspace create sent a `data_boundary` other than `'eu'` or `null`, or a provision into an existing account sent one. | Send `'eu'`, `null`, or omit it. Turn an existing workspace's switch on with `PATCH /v1/accounts/:id/data-boundary`. |
+| `invalid_region` | `400` | A workspace create or `PATCH /v1/workspaces/:id/region` named a region this deployment does not offer. | Send a region from `GET /v1/platform/regions`, or omit it on a create. |
+| `workspace_region_locked` | `409` | `PATCH /v1/workspaces/:id/region` asked for another region after the workspace got Files or sessions. | Keep the region, or email support@kortix.com to move the workspace. |
 | `new_workspace_requires_person` | `403` | An API key, a service account, a workspace key, an OAuth token bound to one workspace or an App viewer token tried to create a workspace. | Sign in, use a personal key, or reconnect the OAuth app and choose **All my workspaces**. |
 | `account_creation_restricted` | `403` | The deployment lets only its admin create workspaces. | Ask an admin for an invite. |
 | `request_deadline` | `503` | A request ran past the API's 25-second processing limit. | Retry the read. Check the state before you repeat a write. |
@@ -3090,6 +3103,10 @@ kortix apps create grafana --name "Grafana" --url https://grafana.example.com
   it in a new tab when that happens.
 - The access policy decides who in the workspace sees the App. The site's own
   sign-in decides who can use it.
+- Kortix reads the site's icon in the same request and shows it beside the
+  App's name: its `<link rel="icon">` when the icon is on the site's own
+  origin, else `/favicon.ico` on that origin. A site Kortix cannot reach has
+  no icon.
 - Move it to another URL with `kortix apps set grafana --url <https-url>`.
   Deploy, rollback, start, stop and sign-in tokens answer
   `409 app_capability_unsupported`.
@@ -3312,6 +3329,37 @@ with `kortix apps access`. See [App access](/docs/developers#app-access).
 </Callout>
 
 The full `kortix.yaml` reference is [kortix.yaml reference](/docs/developers#kortixyaml-reference).
+
+#### App icon
+
+A static App's icon is the image its own browser tab shows. Kortix shows it
+beside the App's name: in the sidebar, on the Apps page, in the App header, on
+a desktop tab and in the mobile app. An App with no icon shows a generic
+glyph.
+
+Kortix reads the icon from the files of each release, when it publishes it:
+
+1. The first `<link rel="icon">` in the `<head>` of the root `index.html`, then
+   `<link rel="apple-touch-icon">`.
+2. Else `favicon.ico` at the site root.
+
+The file must be in the release, have an `image/*` type and be at most 1 MiB.
+A `data:` URL or a file on another origin is not used. The deploy logs
+`site_icon` with the path it found, or the warning `site_icon_missing`
+(`kortix apps logs <app> <deployment-id>`). A rollback shows the icon of the
+release it restores. An App deployed before icons existed shows one after its
+next deploy.
+
+```html
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+```
+
+The App's `icon_url` is the icon's address, or `null`. It is signed and needs
+no `Authorization` header, so an `<img>` can load it. It is valid for at least
+24 hours; read the App again for a fresh one. `GET /v1/apps/icons/<token>`
+answers `404` for a bad or expired token, a deleted App or a retired release.
+An external App's `icon_url` is the site's own icon on the site's origin,
+read when it is added or its URL changes. A server App's `icon_url` is `null`.
 
 ### Processes, services and checks
 
@@ -3883,6 +3931,109 @@ clients get `202` and JSON with a `code` that names the phase, for example
 Account limits answer `402` or `429`: see
 [Run mode, machines and scale](#run-mode-machines-and-scale).
 
+### Custom domains
+
+An App answers on a domain you own, such as `app.acme.com`, next to its
+Kortix URL. Every App that Kortix deploys can hold up to 5 domains, and an
+account up to 20 across its Apps. An external App holds none: it is hosted
+elsewhere.
+
+**Price.** Each active domain costs 30 credits per 30 days. The first charge
+comes when the domain first serves HTTPS, then one every 30 days. A domain
+that is not active yet costs nothing. Removing a domain stops its charge and
+its traffic at once. Until Kortix has taken it off its edge, usually within
+seconds, no other App can add it. Kortix connects a domain only for an account that can pay. A renewal the
+account cannot pay disconnects the domain and marks it `failed`. After you add
+credits, **Check DNS** connects it again. When a workspace moves to another
+account, its Apps' domains move with it. A period already charged stays with
+the old account, and the new account pays the next one.
+
+**Connect a domain.**
+
+1. In the App, open **Settings → Custom domains**, type the domain and click
+   **Add domain**. Or run `kortix apps domains add <app> app.acme.com`.
+2. At your DNS provider, add the two records Kortix shows:
+
+   | Type | Name | Value | Does |
+   |---|---|---|---|
+   | TXT | `_kortix.app.acme.com` | `kortix-verify=<token>` | Proves the domain is yours |
+   | CNAME | `app.acme.com` | `cname.apps.kortix.com` | Sends the domain's traffic to Kortix |
+
+3. Kortix checks DNS every 2 minutes. Click **Check DNS**, or run
+   `kortix apps domains verify <app> app.acme.com --wait` to wait until the
+   domain is active (up to 10 minutes by default). A domain checked in the
+   last 10 seconds, and every check past 12 a minute in one account, answers
+   the last check. Every account shares Kortix's Cloudflare account, so the
+   checks one account asks for get 12 edge operations a minute (connecting a
+   domain, reading its certificate status). Past that, a check keeps the
+   domain's state and says so, and Kortix's own check within 2 minutes moves
+   the domain on. A removal takes the domain off the edge at once.
+   An account holds at most 20 domains; a removed domain counts until it has
+   left the edge.
+
+A root domain (`acme.com`) cannot hold a CNAME record. Use your DNS
+provider's ALIAS, ANAME or CNAME flattening, pointed at the same value. When
+your DNS is on Cloudflare, set the CNAME record to **DNS only**: a proxied
+record hides the CNAME, and the check cannot see it.
+
+| Status | Means | Next |
+|---|---|---|
+| `pending` | Kortix has not seen the TXT record | Add the TXT record |
+| `connecting` | Ownership is proven. The App answers on the domain. Kortix waits for the CNAME record and the certificate | Add the CNAME record. The certificate follows in a few minutes |
+| `active` | Served over HTTPS, and charged | Nothing |
+| `failed` | `message` says why | Fix it, then check DNS again |
+
+Kortix stops checking a `pending` domain after 7 days; **Check DNS** still
+works. A `connecting` domain whose CNAME record does not reach Kortix within
+14 days is disconnected and marked `failed`.
+
+Adding a domain reserves nothing. Several Apps can wait for the same domain.
+The first App whose TXT record Kortix finds gets the domain, and every other
+App's claim fails. So nobody can keep a domain from its owner by adding it
+first.
+
+The App keeps its access mode on every domain. A `public` or `password` App
+works on the custom domain. A `members` App sends the visitor to Kortix to
+sign in, and opens there on its Kortix URL.
+
+A hostname belongs to one App at a time. Refusals:
+
+| `code` | HTTP | When |
+|---|---|---|
+| `app_domain_invalid` | 400 | Not a public domain name |
+| `app_domain_reserved` | 400 | A name of this Kortix deployment, such as `*.apps.kortix.com` |
+| `app_domain_taken` | 409 | Another App proved this domain first and holds it. Remove it there first |
+| `app_domain_limit` | 409 | The App already holds 5 domains, or the account 20 |
+| `app_domain_removing` | 409 | This App is still removing the domain. Add it again in a few minutes |
+| `app_domains_unavailable` | 503 | This deployment cannot serve custom domains |
+
+**Agents.** An agent with `project.app.write` connects a domain with the same
+commands. It adds the domain, writes the two records through your DNS
+provider's connector (for example Cloudflare), then runs `verify --wait`. To
+buy a new domain, the agent uses your registrar's connector and asks you
+first. Kortix does not sell domains.
+
+**Self-hosting.** Caddy serves a connected domain with on-demand TLS. Before
+it requests a certificate, it asks the API whether the domain is connected
+(`/v1/edge/tls-check`). The API answers from a list of connected domains that
+it reloads at most every 2 s, so names pointed at the box by a stranger neither
+load its database nor delay a real certificate. Each certificate spends the
+deployment's ACME quota, so the API allows only names that serve something:
+an App's host under its current slug, the named services its active release
+declares, and a preview port that a member opened or a public link reached
+in the last 90 days. The certificate authority issues at most 50 new
+certificates a week for one registered domain, and App hosts, preview hosts and
+the instance's own sites share it. So in 7 days the instance approves at most
+20 new App host names and 20 new preview host names, and at most 8 of each for
+one account. One sandbox, and the account that owns it, add at most 8 new
+preview ports in 7 days. A name approved once renews without counting. After
+an upgrade to this release, an App host that already has a certificate counts
+once, the first time Caddy asks about it. With more new Apps or previews than
+that, use
+wildcard certificates (`kortix self-host tls wildcard`). The CNAME target is `cname.<Apps base domain>`,
+which the Apps wildcard DNS record already resolves. Set
+`KORTIX_APPS_DOMAINS_CNAME_TARGET` to use another name.
+
 ### Releases, rollback and deletion
 
 ```bash
@@ -4120,7 +4271,7 @@ Branch on an App's `capabilities`, never on how the App was made:
 
 | Capability | The App has it when |
 |---|---|
-| `deployments`, `rollback`, `preview`, `member_tokens` | Always |
+| `deployments`, `rollback`, `preview`, `member_tokens`, `custom_domains` | The App is not external |
 | `static` | The live release is static |
 | `sleep`, `machines`, `scale`, `exec` | The live release runs a server |
 | `volumes`, `snapshots` | The App has a volume |
@@ -4165,10 +4316,11 @@ for (;;) {
 | Volumes | `volumes.list`, `volumes.create`, `volumes.update`, `volumes.destroy(appId, volumeId, name)`, `volumes.snapshots`, `volumes.snapshot`, `volumes.restore`, `volumes.fork` |
 | Access | `access.get`, `access.update` (`mode`, `member_ids`, `group_ids`, `password`, `viewer_token_scope`), `access.session` (a 5-minute link), `access.agents` |
 | Sign-in | `token(appId)`, `authEnv(appId)` |
+| Domains | `domains.list`, `domains.add(appId, hostname)`, `domains.get`, `domains.verify`, `domains.remove` |
 
 React hooks in `@kortix/sdk/react`:
 `useWorkspaceApps`, `useAppDeployments`, `useAppDeployment`, `useAppAccess`,
-`useAppMachines`, `useAppVolumes` and `useAppVolumeSnapshots`. Signatures and
+`useAppMachines`, `useAppVolumes`, `useAppVolumeSnapshots` and `useAppDomains`. Signatures and
 types: [SDK reference](/docs/developers#the-workspace-handle) and
 [React hooks](/docs/developers#react-hooks).
 
@@ -4177,7 +4329,7 @@ types: [SDK reference](/docs/developers#the-workspace-handle) and
 | Permission | Allows | Held by |
 |---|---|---|
 | `project.app.read` | List and open the Apps you may see. List the agents granted an App. Create an access link. Mint a sign-in token. Read the `auth-env` values. | Member, Manager |
-| `project.app.write` | Create an App. Change its name, size, run mode, labels, `display`, `uses` and external URL. Read and change the access policy. Delete a release. Delete an App. | Manager |
+| `project.app.write` | Create an App. Change its name, size, run mode, labels, `display`, `uses` and external URL. Read and change the access policy. Add, check and remove custom domains. Delete a release. Delete an App. | Manager |
 | `project.app.deploy` | Upload artifacts, deploy, roll back, start and stop. Read releases, their events and build logs, and runtime logs. List, start, stop, restart and destroy machines. Scale. List and create volumes, set snapshot retention, list and take snapshots, fork a volume. | Manager |
 | `project.app.admin` | `exec`. Restore or destroy a volume. Open an `access: admins` service. Delete an App that has volumes. Read the App's event credentials (`GET …/apps/<app_id>/events/credentials`). | Manager |
 
@@ -4207,6 +4359,7 @@ Workspace owners and admins act as Managers. See
 | `kortix apps scale show <app>` | Machines per group |
 | `kortix apps exec <app> -- <command…>` | Run one command. `--machine <id>`, `--timeout <s>` |
 | `kortix apps volumes [ls\|create\|set\|snapshots\|snapshot\|restore\|fork\|destroy] <app> …` (`volume`) | Manage volumes and snapshots. `set --retention <days>` keeps daily snapshots that many days. |
+| `kortix apps domains [ls\|add\|show\|verify\|remove] <app> [domain]` (`domain`) | Custom domains and their DNS records. `verify --wait[=<s>]` waits until the domain is active (default 600 s, at most 1800) and exits `1` otherwise. `remove` needs `--yes`. |
 | `kortix apps labels <app> [a,b]` | Show or replace labels. `--clear` |
 | `kortix apps access <app>` | Read or set access. `--mode`, `--password`, `--members`, `--groups`, `--viewer off\|identity\|api` |
 | `kortix apps access-link <app>` | A 5-minute sign-in link |
@@ -4580,6 +4733,8 @@ Set these with `kortix self-host env set`. Each row says what the variable turns
 | `PLATINUM_API_KEY` | Required. Sessions, App machines and volumes, and Drive (`/drives`). |
 
 OAuth callbacks, such as `<KORTIX_URL>/v1/connectors/oauth2/callback` and the Slack and Teams redirects, use `KORTIX_URL`. Domain mode and a named tunnel keep it stable. A quick tunnel changes it at every restart and breaks every callback you registered. `KORTIX_OAUTH_CALLBACK_ORIGIN` replaces `KORTIX_URL` in the connector callback only: set it to a stable origin the browser reaches, such as `http://localhost:8008` on one machine, and register `<origin>/v1/connectors/oauth2/callback`.
+
+Some MCP servers have no client registration but accept a Client ID Metadata Document, for example tldraw. Kortix serves its document at `<origin>/v1/connectors/oauth2/client-metadata.json` and signs in with that URL as its client ID. The vendor's server fetches the document, so this works only when the origin is `https` on a public host. On `http://localhost` or a private address, those servers ask for a client ID instead.
 
 #### Kortix OAuth clients
 
@@ -8957,9 +9112,10 @@ Routes: `/projects/{projectId}/files`, `/commits`, `/branches`, `/version-diff`,
 | `connectors.policySets.list(slug)` · `.upsert(slug, name, { description? })` · `.rename(slug, name, newName)` · `.remove(slug, name)` | Policy sets: each set with its rules and the agents that use it · create one or set its description · rename it and every agent reference · delete it. `remove` returns `409 policy_set_in_use` while an agent uses the set. Root exports: `listConnectorPolicySets`, `upsertConnectorPolicySet`, `renameConnectorPolicySet`, `deleteConnectorPolicySet`. |
 | `connectors.agents(…)` · `connectors.rulesMatrix()` | Every declared agent on one connector, with its grant and rule set · every connector against every agent, in one request. |
 | `connectors.connections.list()` · `.listAll()` · `.reconcile(…)` · `.reconcileMember(…)` · `.updateCredential(…)` · `.revoke(…)` · `.activate(…)` · `.setDefault(…)` · `.rename(…)` · `.share(…)` · `.addComputer(…)` | Connected accounts: shared or private, defaults, labels, sharing, paired computers. |
+| `connectors.connect(slug, { owner? })` · `connectors.finalize(slug, { owner?, connectionId? })` | Start the hosted sign-in of a Composio or MCP connector, then poll it. `owner: 'me'` (the default) adds a private account, `'project'` a shared one. Root exports: `connectorConnect`, `connectorFinalize`. |
+| `connectors.connections.connect(connectionId)` · `.finalize(connectionId)` | The same sign-in for one existing account. Root exports: `connectionConnect`, `connectionFinalize`. |
 | `connectors.discover.list` · `.sections` · `.detail` · `.tools` · `.install` | The app catalog. `list` and `sections` take `q`, `category`, `kinds` (`mcp`, `composio`, `openapi`, `graphql`) and `oneClick`. `install({ id, way?, name?, slug? })` returns `next`: `connect`, `credential` or `ready`. |
-| `connectors.listMoves()` · `connectors.move(slug, { connectionId? })` | Move a Pipedream or Composio connector to its Kortix MCP app, with the same slug. `listMoves` returns `ConnectorMove[]`. `move` returns `ConnectorMoveResult`: `status: 'sign_in'` with a `connection_id`, or `status: 'moved'`. Root exports: `listConnectorMoves(projectId)`, `moveConnector(projectId, slug, { connectionId? })`. |
-| `connectors.pipedream.listApps` · `.listSections` · `.connect` · `.finalize` | Legacy Pipedream connect for OAuth apps. |
+| `connectors.listMoves()` · `connectors.move(slug, { connectionId? })` | Move a Composio connector to its Kortix MCP app, with the same slug. `listMoves` returns `ConnectorMove[]`. `move` returns `ConnectorMoveResult`: `status: 'sign_in'` with a `connection_id`, or `status: 'moved'`. Root exports: `listConnectorMoves(projectId)`, `moveConnector(projectId, slug, { connectionId? })`. |
 | `policies.list()` · `policies.set(policies)` | Workspace policies. |
 | `agentIdentities()` · `setAgentScope(agentName, scope)` | The workspace's agents as principals · bind secrets, connectors and policy sets to one agent. `scope.policy_sets` is `{ <slug>: <name> \| null }`, merged per connector; `null` or `'base'` removes the entry. |
 
@@ -8996,6 +9152,7 @@ All trigger fields are in [Run triggers](/docs/developers#run-triggers) and [Tri
 | `apps.access.get(appId)` · `.update(appId, …)` · `.session(appId)` · `.agents(appId)` | Who can open the App · an access session · the agents whose `kortix.yaml` grant names the App (read-only). |
 | `apps.token(appId)` | A 15-minute sign-in token for the App that names the caller. Needs the `member_tokens` capability. |
 | `apps.authEnv(appId)` | `KORTIX_AUTH_ISSUER`, `KORTIX_AUTH_AUDIENCE` and `KORTIX_AUTH_JWKS`, to verify App tokens with no network call. |
+| `apps.domains.list(appId)` · `.add(appId, hostname)` · `.get(appId, domainId)` · `.verify(appId, domainId)` · `.remove(appId, domainId)` | Custom domains with the DNS records each one needs. `verify` checks DNS now. Needs the `custom_domains` capability. |
 
 Routes: `/projects/{projectId}/apps/…`. See [Deploy and operate Apps](/docs/developers#deploy-and-operate-apps) and the [Apps reference](/docs/developers#apps-reference).
 
@@ -9202,6 +9359,7 @@ Every hook is in `@kortix/sdk/react`. Most are React Query hooks: unless a row s
 | `useWorkspaceApps(projectId)` | Apps, with `create`, `update`, `start`, `stop` and `remove`. |
 | `useAppDeployments` · `useAppDeployment` | Deployments with `deploy` and `rollback` · one deployment with its build log. |
 | `useAppMachines(projectId, appId)` · `useAppVolumes(projectId, appId)` · `useAppVolumeSnapshots(projectId, appId, volumeId)` · `useAppAccess` | Machines with `start`, `stop`, `restart`, `destroy`, `scale`, polled every 5 s · volumes with `snapshot`, `restore`, `fork`, `extend`, `destroy` · snapshots, newest first · `{ policy, session, update }`. |
+| `useAppDomains(projectId, appId)` | Custom domains with `add`, `verify` and `remove`. Polled every 15 s while a domain is `pending` or `connecting`. |
 | `useKortixAppViewer()` | Inside an App: `{ status: 'loading' \| 'anonymous' \| 'viewer', viewer }`. |
 | `useConnectorQuery(projectId, slug, action, args, { account, enabled, staleTime })` | One connector action's output as a cached query. Use it only for read actions: every fetch runs the action. |
 | `useConnectorSetup(token, { backendUrl, storage, openPopup, onOpened })` | The flow behind a connect link (`/connect/<token>`): `phase` (`loading`, `ready`, `starting`, `opened`, `connected`, `error`), `info`, `error`, `connectedAs`, `connect()`. You supply the popup opener. |
@@ -9523,7 +9681,6 @@ Each name below carries `@deprecated` and resolves until a later major version. 
 | `p.updateExperimentalFeature` · `updateExperimentalFeature` · `ExperimentalFeatureKey` · `ExperimentalFeatureView` | `p.updateFeatureFlag` · `updateFeatureFlag` · `FeatureFlagKey` · `FeatureFlagView` |
 | `p.connectors.setAuthorizationStrategy` · `setConnectorAuthorizationStrategy` | Remove the call. It changes nothing. |
 | `getConnectionPolicies` · `setConnectionPolicies` | `p.connectors.policies.get` · `p.connectors.policies.set` |
-| `pipedreamConnect` · `pipedreamFinalize` · `p.connectors.connections.pipedreamConnect` · `.pipedreamFinalize` | `connectorConnect` · `connectorFinalize` |
 | `listDiscoverIntegrations` · `getDiscoverIntegration` · `DiscoverIntegration*` types | `listDiscoverConnectors` · `getDiscoverConnector` · `DiscoverConnector*` types |
 | `SessionScopeResult` · `toWorkspaceRelative` | `SessionScope` · `toDaemonPath` |
 | `setCachedAuthToken` · `setBootstrapAuthToken` | Return the token from your own `getToken`. |

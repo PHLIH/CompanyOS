@@ -80,7 +80,7 @@ test('sections break count ties by key and drop blank categories', async () => {
   expect(result.categories.map((category) => category.key)).toEqual(['productivity', 'support']);
 });
 
-test('sections clamp their limits to the pipedream-compatible bounds', async () => {
+test('sections clamp their limits to their bounds', async () => {
   const items = Array.from({ length: 50 }, (_, index) =>
     toolkit(`app-${index}`, [`category-${index}`, 'shared']),
   );
@@ -599,8 +599,7 @@ test('Microsoft Teams is never listed: not in sections, not in search, always hi
 
 // Slack is a native Kortix channel the same way (Channels → Add to Slack). Its
 // Composio toolkit offered beside the channel install read as Slack being
-// "double added as a connector VIA Composio" (KRTX-2353) — and the pipedream
-// catalogue already drops its Slack apps, so this was the gap left.
+// "double added as a connector VIA Composio" (KRTX-2353).
 test('Slack is never listed: not in sections, not in search, always hidden', async () => {
   const catalogClient = catalogOf([
     toolkit('slack', ['team-chat']),

@@ -295,6 +295,15 @@ describe('resolveFeatureFlag — explicit override wins', () => {
     expect(buildFeatureFlagCatalog(metadata).map((flag) => flag.key)).not.toContain('marketplace');
   });
 
+  test('calendar withdrawn: the calendar was removed and a stored override is inert', () => {
+    // Dev workspaces stored `calendar: true` before 2026-12-04. It must not
+    // resurface as a key, a catalog row, or a gate.
+    expect(isFeatureFlagKey('calendar')).toBe(false);
+    const metadata = { experimental: { calendar: true } };
+    expect(Object.keys(resolveFeatureFlags(metadata))).not.toContain('calendar');
+    expect(buildFeatureFlagCatalog(metadata).map((flag) => flag.key)).not.toContain('calendar');
+  });
+
   test('teams graduated: every project can connect Teams and a stored override is inert', () => {
     // Projects that turned Teams on or off while it was a flag keep the value
     // in metadata. It must not resurface as a key, a catalog row, or a gate.
@@ -673,4 +682,20 @@ test('agent_vault keeps the choice a workspace made under its earlier key, agent
   expect(resolveFeatureFlag({ experimental: { agent_authenticator: true } }, 'agent_vault')).toBe(true);
   expect(resolveFeatureFlag({ experimental: { agent_authenticator: true, agent_vault: false } }, 'agent_vault')).toBe(false);
   expect(resolveFeatureFlag({}, 'agent_vault')).toBe(false);
+});
+
+describe('experimental flags (Marko, 2026-12-04)', () => {
+  const listed = REGISTERED_FEATURE_FLAGS.filter((f) => !f.withdrawn && !f.catalogHidden);
+
+  test('a listed flag that is not experimental is on by default for every project', () => {
+    const notExperimental = listed.filter((f) => !f.wip);
+    expect(notExperimental.map((f) => f.key).sort()).toEqual(['reminders', 'shared_drives']);
+    for (const f of notExperimental) expect(f.platformDefault()).toBe(true);
+  });
+
+  test('the catalog carries the experimental mark', () => {
+    expect(findCatalogFlag('agent_rail').wip).toBe(true);
+    expect(findCatalogFlag('us_region').wip).toBe(true);
+    expect(findCatalogFlag('reminders').wip).toBe(false);
+  });
 });

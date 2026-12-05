@@ -39,12 +39,6 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   { id: 'general-icon', section: 'general', label: 'Icon', keywords: 'emoji avatar workspace icon picture' },
   { id: 'general-name', section: 'general', label: 'Workspace name', keywords: 'rename title' },
   {
-    id: 'general-effort',
-    section: 'general',
-    label: 'Default reasoning effort',
-    keywords: 'thinking reasoning effort automatic high low',
-  },
-  {
     id: 'general-pause-triggers',
     section: 'general',
     label: 'Pause all triggers',
@@ -56,37 +50,55 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   { id: 'danger-leave', section: 'danger-zone', label: 'Leave workspace', keywords: 'exit quit remove myself' },
   { id: 'danger-delete', section: 'danger-zone', label: 'Delete workspace', keywords: 'remove destroy erase' },
 
-  // Security
+  // General's account half (the Security page until 2026-12-04)
   {
     id: 'security-mfa',
-    section: 'security',
+    section: 'general',
     label: 'Require two-factor authentication',
     keywords: '2fa mfa totp authenticator two factor',
   },
   {
     id: 'security-session-length',
-    section: 'security',
+    section: 'general',
     label: 'Maximum session length',
     keywords: 'login expiry sign out session lifetime',
   },
-  { id: 'security-idle', section: 'security', label: 'Idle timeout', keywords: 'inactive sign out session' },
+  { id: 'security-idle', section: 'general', label: 'Idle timeout', keywords: 'inactive sign out session' },
   {
     id: 'security-oversight',
-    section: 'security',
+    section: 'general',
     label: 'Admins can open private sessions, channels and folders',
     keywords: 'oversight admin view sessions channels files folders drive logins chatgpt claude privacy audit',
   },
   {
     id: 'security-active-sessions',
-    section: 'security',
+    section: 'general',
     label: 'Active sessions',
     keywords: 'devices signed in logins revoke',
   },
   {
     id: 'security-key-rules',
-    section: 'security',
+    section: 'general',
     label: 'Key rules',
     keywords: 'api key policy expiry end date unused keys longest',
+  },
+  {
+    id: 'general-data-boundary',
+    section: 'general',
+    label: 'EU data boundary',
+    keywords: 'gdpr europe residency region data location compliance',
+  },
+  {
+    id: 'general-dpa',
+    section: 'general',
+    label: 'Data processing addendum (DPA)',
+    keywords: 'dpa gdpr contract sign documenso legal compliance',
+  },
+  {
+    id: 'general-legal-documents',
+    section: 'general',
+    label: 'Legal documents',
+    keywords: 'terms of service privacy policy subprocessors imprint security soc 2 legal',
   },
 
   // Branding
@@ -103,6 +115,15 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   { id: 'api-keys-new', section: 'api-keys', label: 'New key', keywords: 'create api key token pat personal access' },
 
   // Models: each tab is a `?tab=` value the pane reads (`LLM_TABS`).
+  // The header control beside the default model: it carries no visible
+  // label to scroll to, so the entry opens the page.
+  {
+    id: 'models-default-effort',
+    section: 'models',
+    label: 'Default reasoning effort',
+    keywords: 'thinking reasoning effort automatic high low',
+    find: null,
+  },
   {
     id: 'models-providers',
     section: 'models',

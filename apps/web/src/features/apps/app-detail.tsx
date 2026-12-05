@@ -59,6 +59,7 @@ import {
   appCan,
   appCommand,
   appHost,
+  AppIcon,
   AppPreview,
   appStatus,
   appTabLabel,
@@ -72,6 +73,7 @@ import {
 } from '@kortix/ui/apps';
 import { AppAccessModal } from './app-access';
 import { AppConnectDialog } from './app-connect';
+import { AppDomainsModal } from './app-domains';
 import { AppMachinesPanel, AppVolumesPanel } from './app-fleet';
 import { AppOverview } from './app-overview';
 import { AppReleasesPanel } from './app-releases';
@@ -113,6 +115,7 @@ export function AppDetailModal({
   inline?: boolean;
 }) {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
+  const tDomains = useTranslations('appDomains');
   const appCopy = localizedAppCopy(tI18nComplete);
   const apps = useProjectApps(projectId);
   const triggers = useProjectTriggers(projectId);
@@ -142,7 +145,7 @@ export function AppDetailModal({
   // list owns the unfolded row itself, so a click there re-renders the list,
   // not this modal and the live App frame under it.
   const [logFocusId, setLogFocusId] = useState<string | null>(null);
-  const [overlay, setOverlay] = useState<'settings' | 'access' | 'delete' | 'connect' | null>(null);
+  const [overlay, setOverlay] = useState<'settings' | 'access' | 'delete' | 'connect' | 'domains' | null>(null);
   // Apps shown as tabs of this one (`display.parent`): a backend's dashboard.
   // An App that hides its own thumbnail opens on its first tab.
   const children = childApps(apps.data ?? [], app, canAdmin);
@@ -226,6 +229,7 @@ export function AppDetailModal({
       {inline ? null : <div className="kx-titlebar-spacer" aria-hidden />}
       <AppTitleBar
         name={app.name}
+        iconUrl={app.icon_url ?? null}
         status={status}
         tabs={
           children.length ? (
@@ -498,6 +502,17 @@ export function AppDetailModal({
                   </Button>
                 </SettingsRow>
               ) : null}
+              {appCan(app, 'custom_domains') ? (
+                <SettingsRow
+                  label={tDomains('settingsLabel')}
+                  // Active domains only: a pending one is not served yet.
+                  description={app.custom_domains?.length ? app.custom_domains.join(', ') : undefined}
+                >
+                  <Button size="sm" variant="secondary" onClick={() => setOverlay('domains')} data-testid="app-domains-open">
+                    {tDomains('settingsManage')}
+                  </Button>
+                </SettingsRow>
+              ) : null}
             </SettingsRowGroup>
             {canWrite ? (
               <SettingsRowGroup>
@@ -535,6 +550,15 @@ export function AppDetailModal({
       />
       {overlay === 'connect' ? (
         <AppConnectDialog app={app} onOpenChange={(next) => setOverlay(next ? 'connect' : null)} />
+      ) : null}
+      {overlay === 'domains' ? (
+        <AppDomainsModal
+          projectId={projectId}
+          app={app}
+          canWrite={canWrite}
+          open
+          onOpenChange={(next) => setOverlay(next ? 'domains' : null)}
+        />
       ) : null}
       {overlay === 'access' ? (
         <AppAccessModal
@@ -605,6 +629,7 @@ export function AppDetailModal({
  */
 export function AppTitleBar({
   name,
+  iconUrl = null,
   status,
   tabs,
   notice,
@@ -616,6 +641,8 @@ export function AppTitleBar({
   onClose,
 }: {
   name: string;
+  /** The App's icon (`app.icon_url`): its glyph when null. */
+  iconUrl?: string | null;
   status: { live: boolean; label: string; dot: string };
   /** The child-App tabs (`display.parent`), when the App has any. */
   tabs: ReactNode;
@@ -635,8 +662,9 @@ export function AppTitleBar({
     <header className={cn(SESSION_BAR_CLASS, 'gap-1 px-2')}>
       <ButtonGroup className="min-w-0 flex-1">
         <div className={ADDRESS_PILL_CLASS}>
-          <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', status.dot)} />
+          <AppIcon app={{ icon_url: iconUrl }} />
           <h2 className="text-foreground truncate font-medium">{name}</h2>
+          <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', status.dot)} />
           {/* One announcement, either way: the dot is `aria-hidden`, so the
               running case needs a screen-reader-only label. */}
           {status.live ? (
@@ -646,7 +674,7 @@ export function AppTitleBar({
           )}
           {notice ? (
             <button type="button" className="shrink-0" onClick={onNotice}>
-              <Badge size="xs" variant={notice.tone}>
+              <Badge variant={notice.tone}>
                 {notice.label}
               </Badge>
             </button>
@@ -676,7 +704,7 @@ export function AppTitleBar({
       <ButtonGroup className="shrink-0">
         {openUrl ? (
           <Hint label={tI18nComplete('text06ce842278f6', { value0: openUrl.host })} side="bottom">
-            <Button asChild variant="secondary" size="icon" className="active:scale-[0.96]">
+            <Button asChild variant="secondary" size="icon-sm" className="active:scale-[0.96]">
               <a
                 href={openUrl.href}
                 target="_blank"

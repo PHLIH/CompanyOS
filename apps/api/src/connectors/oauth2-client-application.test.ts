@@ -105,11 +105,96 @@ describe("Kortix's Client ID Metadata Document (CIMD)", () => {
   });
 });
 
+describe('a server that reads CIMD and has no registration endpoint (tldraw): no registration at all', () => {
+  // tldraw's published metadata, read 2026-12-05.
+  const CLERK = {
+    issuer: 'https://clerk.tldraw.com',
+    authorization_endpoint: 'https://clerk.tldraw.com/oauth/authorize',
+    token_endpoint: 'https://clerk.tldraw.com/oauth/token',
+    revocation_endpoint: 'https://clerk.tldraw.com/oauth/token/revoke',
+    device_authorization_endpoint: 'https://clerk.tldraw.com/oauth/device_authorization',
+    token_endpoint_auth_methods_supported: ['client_secret_basic', 'none', 'client_secret_post'],
+    code_challenge_methods_supported: ['S256'],
+    client_id_metadata_document_supported: true,
+  };
+  const CLERK_DISCOVERY = 'https://clerk.tldraw.com/.well-known/oauth-authorization-server';
+  const tldraw = {
+    issuer: 'https://clerk.tldraw.com',
+    discovery_url: CLERK_DISCOVERY,
+    authorization_url: CLERK.authorization_endpoint,
+    token_url: CLERK.token_endpoint,
+    device_authorization_url: CLERK.device_authorization_endpoint,
+    scopes: ['openid', 'profile', 'email', 'offline_access'],
+    resource: 'https://mcp.tldraw.com/mcp',
+  };
+  const serving = (metadata: Record<string, unknown>) => {
+    const calls: string[] = [];
+    return {
+      calls,
+      runtime: {
+        fetchImpl: async (input: string | URL | Request) => {
+          const url = String(input instanceof Request ? input.url : input);
+          calls.push(url);
+          return url === CLERK_DISCOVERY ? Response.json(metadata) : new Response('not found', { status: 404 });
+        },
+      },
+    };
+  };
+
+  test("the document URL as a public client, on the endpoints the server's own metadata names; no device flow", async () => {
+    const { runtime, calls } = serving(CLERK);
+    expect(await clientMetadataDocumentApplication(tldraw, undefined, DOCUMENT, runtime, 'https://mcp.tldraw.com/mcp')).toEqual({
+      issuer: 'https://clerk.tldraw.com',
+      discovery_url: CLERK_DISCOVERY,
+      authorization_url: 'https://clerk.tldraw.com/oauth/authorize',
+      token_url: 'https://clerk.tldraw.com/oauth/token',
+      revocation_url: 'https://clerk.tldraw.com/oauth/token/revoke',
+      client_id: DOCUMENT,
+      token_endpoint_auth_method: 'none',
+      scopes: ['openid', 'profile', 'email', 'offline_access'],
+      resource: 'https://mcp.tldraw.com/mcp',
+    });
+    expect(calls).toEqual([CLERK_DISCOVERY]);
+  });
+
+  test('null when the server has an open registration endpoint (registration is its path), reads no CIMD, or sends the code elsewhere', async () => {
+    const { client_id_metadata_document_supported: _flag, ...noCimd } = CLERK;
+    const cases = [
+      { ...CLERK, registration_endpoint: 'https://clerk.tldraw.com/oauth/register' },
+      noCimd,
+      { ...CLERK, token_endpoint: 'https://attacker.example.test/token' },
+      { ...CLERK, issuer: 'https://attacker.example.test' },
+    ];
+    for (const metadata of cases) {
+      expect(
+        await clientMetadataDocumentApplication(tldraw, undefined, DOCUMENT, serving(metadata).runtime, 'https://mcp.tldraw.com/mcp'),
+      ).toBeNull();
+    }
+  });
+
+  test("null when the connection's server is on another site than the issuer, or has no URL", async () => {
+    for (const serverUrl of ['https://mcp.other-site.test/mcp', undefined]) {
+      expect(await clientMetadataDocumentApplication(tldraw, undefined, DOCUMENT, serving(CLERK).runtime, serverUrl)).toBeNull();
+    }
+  });
+});
+
 describe('dynamicClientApplication: the application a registration endpoint leads to', () => {
+  const VERCEL_MCP = 'https://mcp.vercel.com';
   test('Vercel refuses registration (400): the CIMD document URL as a public client', async () => {
     const { runtime, calls } = network(400);
-    expect(await dynamicClientApplication(registration, VERCEL.registration_endpoint, URLS, runtime)).toEqual(CIMD_APPLICATION);
+    expect(await dynamicClientApplication(registration, VERCEL.registration_endpoint, URLS, runtime, VERCEL_MCP)).toEqual(CIMD_APPLICATION);
     expect(calls).toEqual([VERCEL.registration_endpoint, DISCOVERY]);
+  });
+
+  test("a refusal does not fall back to CIMD for an MCP server on another site than the issuer, or with no URL", async () => {
+    for (const serverUrl of ['https://mcp.other-site.test/mcp', undefined]) {
+      const error = await dynamicClientApplication(registration, VERCEL.registration_endpoint, URLS, network(400).runtime, serverUrl).catch(
+        (e: unknown) => e,
+      );
+      expect(error).toBeInstanceOf(HTTPException);
+      expect(await (error as HTTPException).getResponse().json()).toMatchObject({ code: 'oauth_client_registration_refused' });
+    }
   });
 
   test('a failing server (503) is not a refusal: the error stands, no CIMD lookup', async () => {
@@ -137,7 +222,7 @@ describe('dynamicClientApplication: the application a registration endpoint lead
       token_endpoint: 'https://api.vercel.com/login/oauth/token',
       revocation_endpoint: 'https://api.vercel.com/login/oauth/token/revoke',
     };
-    const application = await dynamicClientApplication(registration, VERCEL.registration_endpoint, URLS, network(400, current).runtime);
+    const application = await dynamicClientApplication(registration, VERCEL.registration_endpoint, URLS, network(400, current).runtime, VERCEL_MCP);
     expect(application).toMatchObject({ client_id: DOCUMENT, token_url: current.token_endpoint, revocation_url: current.revocation_endpoint });
   });
 

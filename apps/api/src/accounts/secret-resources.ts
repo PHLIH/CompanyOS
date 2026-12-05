@@ -116,7 +116,7 @@ const LOGIN_SHARE_CREATOR_ONLY = {
 } as const;
 
 const PERSONAL_LOGIN = {
-  error: "This is another person's own login. Only they can change it. A workspace owner can let admins manage people's logins in Security.",
+  error: "This is another person's own login. Only they can change it. A workspace owner can let admins manage people's logins in Workspace settings → General.",
   code: 'personal_login',
 } as const;
 

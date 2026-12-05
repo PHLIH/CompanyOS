@@ -262,6 +262,7 @@ function ArtifactsTab({ projectId, slug }: { projectId: string; slug: string }) 
   const agents = useProjectConfig(projectId)?.agents ?? [];
   const list = useArtifacts(projectId, { space: slug, agents: agentsInSpace(slug, agents), limit: 50 });
   const href = uiRoutes().artifacts(projectId);
+  const library = useFeatureFlag(projectId, 'library').enabled === true;
   const rows = list.data ?? [];
   return (
     <ListFrame>
@@ -285,8 +286,8 @@ function ArtifactsTab({ projectId, slug }: { projectId: string; slug: string }) 
               </Row>
             ))}
           </Rows>
-          {/* The library lists every kind: Apps and artifacts, at `/apps`. */}
-          <ViewAll href={filtered(uiRoutes().apps(projectId), slug)} />
+          {/* `library` on: the Library lists every kind at `/apps`. Off: the Artifacts page. */}
+          <ViewAll href={filtered(library ? uiRoutes().apps(projectId) : href, slug)} />
         </>
       )}
     </ListFrame>

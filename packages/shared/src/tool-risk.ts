@@ -34,8 +34,8 @@ export function inferToolRisk(name: string): InferredToolRisk {
 }
 
 /**
- * The gate's risk for a tool whose source sends no risk annotation (Composio,
- * Pipedream): `read` or `write`, never `unknown`. Unlike `inferToolRisk`, the
+ * The gate's risk for a tool whose source sends no risk annotation (Composio):
+ * `read` or `write`, never `unknown`. Unlike `inferToolRisk`, the
  * gateway enforces this answer, so it is reviewed and fails closed:
  *
  *   1. The name starts with a read verb (`list_`, `get_`, `fetch_`, …; a

@@ -56,6 +56,9 @@ export async function provisionKortixAgentAccountIfOwn(input: {
   if (input.providerType !== 'mcp') return false;
   const service = kortixAgentServiceForUrl(String((input.config as { url?: unknown } | null)?.url ?? ''));
   if (!service) return false;
+  // A Browser account is minted when it is created (./browser/accounts.ts
+  // createBrowserAccount), with its sign-in state in the account row.
+  if (service === 'browser') return false;
   await ensureKortixAgentAccount({ projectId: input.projectId, connectorId: input.connectorId, connectionId: input.connectionId, service });
   return true;
 }

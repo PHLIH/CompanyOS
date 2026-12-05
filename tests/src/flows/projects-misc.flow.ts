@@ -1001,6 +1001,17 @@ flow(
       const error = broken.json<{ issues: LegacyIssue[] }>().issues.find((i) => i.severity === 'error');
       if (error?.path !== 'default_agent' || error.line !== 2) throw new Error(`expected an error at default_agent, line 2: ${broken.text()}`);
     });
+    await ctx.step('a retired `provider: pipedream` connector → 200 valid:true with one connector-pipedream warning; the other connector stays', async () => {
+      type FixIssue = Issue & { fix?: string };
+      const r = await validate({
+        raw: 'connectors:\n  - slug: mail\n    provider: pipedream\n    app: gmail\n  - slug: docs\n    provider: mcp\n    url: https://mcp.example.test/mcp\n',
+      });
+      r.status(200).body().has('$.valid', true);
+      const issues = r.json<{ issues: FixIssue[] }>().issues;
+      if (issues.length !== 1 || issues[0]!.severity !== 'warning' || issues[0]!.fix !== 'connector-pipedream' || issues[0]!.path !== 'connectors[0]') {
+        throw new Error(`expected one connector-pipedream warning at connectors[0]: ${JSON.stringify(issues)}`);
+      }
+    });
     await ctx.step('NONMEMBER → 403/404', async () => {
       (await validate({ raw: 'agents: {}\n' }, ctx.P.NONMEMBER)).status([403, 404]);
     });

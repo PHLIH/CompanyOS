@@ -161,6 +161,16 @@ import { startOAuth2SignIn } from './connector-oauth2-start';
 import { useAddRequest } from './use-add-request';
 import { isKortixPayments, PaymentCardsSection } from './payment-cards';
 import { isKortixVault, VaultItemsSection } from './vault-items';
+import {
+  BrowserAccountDialog,
+  type BrowserAccountDialogTarget,
+  BrowserAccountMeta,
+  BrowserAccountSettingsDialog,
+  browserAccountNeedsSignIn,
+  isKortixBrowser,
+  useBrowserAccountsByConnection,
+} from './browser-accounts';
+import { useRemoveBrowserAccount } from '@kortix/sdk/react';
 import { useCreateCustomConnector } from './use-create-custom-connector';
 import { AudienceText } from './view/audience-badge';
 import {
@@ -273,7 +283,7 @@ function ConnectionRow({
   onStartSession?: () => void;
   /** Re-open the credential entry for THIS account. Direct providers
    *  (openapi/http/mcp/graphql/…) hold their own static credential per
-   *  account instead of a connector-wide one; managed (Composio/Pipedream)
+   *  account instead of a connector-wide one; managed (Composio)
    *  providers re-authorize through OAuth instead, so this is omitted there. */
   onSetCredential?: () => void;
   /** Open the share dialog: who may use this SHARED account. */
@@ -536,7 +546,7 @@ export function ConnectionsList({
   const tComputers = useTranslations('computers');
   // A direct provider (openapi/http/mcp/graphql/...) has no hosted OAuth: "Add"
   // creates the account and this then opens `SetCredentialModal` for it. A
-  // managed provider (Composio/Pipedream) runs hosted OAuth. Both go through
+  // managed provider (Composio) runs hosted OAuth. Both go through
   // `useAddAccount`.
   // A computer account is a paired machine: "Add" pairs one (desktop one-click,
   // or download + npx) instead of asking for a credential.
@@ -547,7 +557,11 @@ export function ConnectionsList({
   // A phone account is a number: "Add" buys one (or routes one of your own
   // Telnyx account), and removing it releases the number Kortix bought.
   const isPhone = connector.provider === 'channel' && connector.platform === 'phone';
-  const isDirectProvider = !isManagedConnectorProvider(connector.provider) && !isComputer && !isEmail && !isPhone;
+  // A Browser account is one cloud browser profile signed in to one site:
+  // "Add" asks the sign-in page and opens a live browser to sign in;
+  // disconnecting it deletes the profile.
+  const isBrowser = isKortixBrowser(connector.slug);
+  const isDirectProvider = !isManagedConnectorProvider(connector.provider) && !isComputer && !isEmail && !isPhone && !isBrowser;
   const [computerOpen, setComputerOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [policyInbox, setPolicyInbox] = useState<EmailInbox | null>(null);
@@ -558,6 +572,22 @@ export function ConnectionsList({
   const removeInbox = useRemoveEmailInbox();
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [settingsNumber, setSettingsNumber] = useState<PhoneNumber | null>(null);
+  const browserAccounts = useBrowserAccountsByConnection(projectId, isBrowser);
+  const [browserTarget, setBrowserTarget] = useState<BrowserAccountDialogTarget | null>(null);
+  const [browserSettingsId, setBrowserSettingsId] = useState<string | null>(null);
+  const browserSettingsAccount = browserSettingsId ? browserAccounts.byId.get(browserSettingsId) : undefined;
+  const removeBrowserAccount = useRemoveBrowserAccount(projectId);
+  // `?browser_account=<id>`: the link an agent sends a person when the account
+  // needs a sign-in opens that account's sign-in window once it has loaded.
+  const [browserLinkUsed, setBrowserLinkUsed] = useState(false);
+  useEffect(() => {
+    if (!isBrowser || browserLinkUsed || browserTarget || typeof window === 'undefined') return;
+    const linked = new URLSearchParams(window.location.search).get('browser_account');
+    const account = linked ? browserAccounts.byId.get(linked) : undefined;
+    if (!account || account.in_use?.by === 'agent') return;
+    setBrowserLinkUsed(true);
+    setBrowserTarget({ kind: 'reconnect', account });
+  }, [isBrowser, browserLinkUsed, browserTarget, browserAccounts.byId]);
   const tNumbers = useTranslations('phoneNumbers');
   const numbersQuery = usePhoneNumbers(isPhone ? projectId : null);
   const numberByConnection = new Map((numbersQuery.data?.numbers ?? []).map((n) => [n.connection_id, n]));
@@ -670,6 +700,10 @@ export function ConnectionsList({
       setPhoneOpen(true);
       return;
     }
+    if (isBrowser) {
+      setBrowserTarget({ kind: 'add' });
+      return;
+    }
     // "Everyone in this workspace" for a person who may share, as model keys
     // default: a trigger runs only on a shared account. "Only you" otherwise.
     // A payment wallet starts on "Specific people, groups, or agents": the
@@ -768,6 +802,7 @@ export function ConnectionsList({
   const renderRow = (connection: Connection) => {
     const inbox = isEmail ? inboxByConnection.get(connection.connection_id) : undefined;
     const number = isPhone ? numberByConnection.get(connection.connection_id) : undefined;
+    const browserAccount = isBrowser ? browserAccounts.byId.get(connection.connection_id) : undefined;
     return (
     <ConnectionRow
       key={connection.connection_id}
@@ -793,10 +828,23 @@ export function ConnectionsList({
                 <ChannelDeliveryFailure key="delivery" outcome={inbox.delivery} unit="email" />
               ) : null,
             ]
+          : browserAccount
+          ? [<BrowserAccountMeta key="browser" account={browserAccount} />]
           : undefined
       }
       menuItems={
-        number ? (
+        browserAccount ? (
+          <>
+            {browserAccount.state === 'connected' && browserAccount.in_use?.by !== 'agent' ? (
+              <DropdownMenuItem onClick={() => setBrowserTarget({ kind: 'reconnect', account: browserAccount })}>
+                {tConnectorPages('browserAccountsReconnect')}
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem onClick={() => setBrowserSettingsId(browserAccount.connection_id)}>
+              {tConnectorPages('browserAccountsSettings')}
+            </DropdownMenuItem>
+          </>
+        ) : number ? (
           <DropdownMenuItem onClick={() => setSettingsNumber(number)}>{tNumbers('settingsMenu')}</DropdownMenuItem>
         ) : inbox ? (
           <DropdownMenuItem onClick={() => setPolicyInbox(inbox)}>{tInboxes('policyMenu')}</DropdownMenuItem>
@@ -812,8 +860,20 @@ export function ConnectionsList({
       onRename={() => openRename(connection)}
       onStartSession={onStartSession ? () => onStartSession(connection) : undefined}
       onSetCredential={setCredential ? () => setCredential(connection) : undefined}
-      onConnect={onConnect ? () => onConnect(connection) : undefined}
-      needsSignIn={!isEmail && !isPhone && accountNeedsSignIn(connection, connector)}
+      onConnect={
+        isBrowser
+          ? browserAccount && browserAccount.in_use?.by !== 'agent'
+            ? () => setBrowserTarget({ kind: 'reconnect', account: browserAccount })
+            : undefined
+          : onConnect
+            ? () => onConnect(connection)
+            : undefined
+      }
+      needsSignIn={
+        isBrowser
+          ? browserAccountNeedsSignIn(browserAccount)
+          : !isEmail && !isPhone && accountNeedsSignIn(connection, connector)
+      }
       signsIn={signsIn || isManagedConnectorProvider(connector.provider)}
       onShare={
         accountId
@@ -884,6 +944,37 @@ export function ConnectionsList({
           slug={connector.slug}
           vaults={allRows.filter((row) => row.status === 'active' && row.usable !== false)}
           disabled={disabled}
+        />
+      ) : null}
+
+      {isBrowser && browserTarget ? (
+        <BrowserAccountDialog
+          key={browserTarget.kind === 'add' ? 'add' : `reconnect:${browserTarget.account.connection_id}`}
+          projectId={projectId}
+          target={browserTarget}
+          countries={browserAccounts.countries}
+          regions={browserAccounts.regions}
+          defaults={browserAccounts.defaults}
+          canShare={canManageConnections}
+          onClose={() => {
+            setBrowserTarget(null);
+            refresh();
+            void browserAccounts.query.refetch();
+          }}
+        />
+      ) : null}
+
+      {isBrowser && browserSettingsAccount ? (
+        <BrowserAccountSettingsDialog
+          key={`settings:${browserSettingsAccount.connection_id}`}
+          projectId={projectId}
+          account={browserSettingsAccount}
+          countries={browserAccounts.countries}
+          regions={browserAccounts.regions}
+          onClose={() => {
+            setBrowserSettingsId(null);
+            void browserAccounts.query.refetch();
+          }}
         />
       ) : null}
 
@@ -1044,13 +1135,15 @@ export function ConnectionsList({
               : tInboxes('removeKeeps', { address: confirmInbox.email })
             : confirmDisconnect && ownComputer(confirmDisconnect)
             ? tComputers('unpairDescription')
+            : confirmDisconnect && isBrowser && browserAccounts.byId.has(confirmDisconnect.connection_id)
+            ? tConnectorPages('browserAccountsRemoveDescription')
             : confirmDisconnect?.owner_type === 'project'
               ? tI18nComplete.raw('texte2cbafcec553')
               : tI18nComplete.raw('text64db32d83da9')
         }
         confirmLabel={tI18nComplete.raw('textacfc5be785a9')}
         confirmVariant="destructive"
-        isPending={disconnect.isPending || unpairComputer.isPending || removeInbox.isPending || removeNumber.isPending}
+        isPending={disconnect.isPending || unpairComputer.isPending || removeInbox.isPending || removeNumber.isPending || removeBrowserAccount.isPending}
         onConfirm={() => {
           if (!confirmDisconnect) return;
           if (isPhone) {
@@ -1079,6 +1172,17 @@ export function ConnectionsList({
                 onError: (e: Error) => errorToast(e.message || tI18nComplete.raw('textb7668a581f59')),
               },
             );
+            return;
+          }
+          if (isBrowser && browserAccounts.byId.has(confirmDisconnect.connection_id)) {
+            removeBrowserAccount.mutate(confirmDisconnect.connection_id, {
+              onSuccess: () => {
+                successToast(tConnectorPages('browserAccountsRemoved'));
+                setConfirmDisconnect(null);
+                refresh();
+              },
+              onError: (e: Error) => errorToast(e.message || tI18nComplete.raw('textb7668a581f59')),
+            });
             return;
           }
           if (ownComputer(confirmDisconnect) && confirmDisconnect.tunnel_id) {
@@ -1980,7 +2084,7 @@ function ConnectorConfigFields({
   const setAuth = (patch: Partial<NonNullable<ConnectorDraftInput['auth']>>) =>
     onChange({ ...draft, auth: { ...draft.auth, ...patch } });
   const p = draft.provider;
-  const needsAuth = p !== 'pipedream' && p !== 'channel' && p !== 'computer';
+  const needsAuth = p !== 'channel' && p !== 'computer';
 
   return (
     <FieldGroup className="gap-4">
@@ -2422,7 +2526,6 @@ export function CustomConnectorForm({
       discoveryDraft.auth === undefined &&
       connectionValid(discoveryDraft, emailChannelEnabled) &&
       discoveryDraft.provider !== 'channel' &&
-      discoveryDraft.provider !== 'pipedream' &&
       discoveryDraft.provider !== 'computer',
     retry: false,
   });

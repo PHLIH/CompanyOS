@@ -46,6 +46,7 @@ import {
   getProjectFileHistory,
   getVersionDiff,
   listAccounts,
+  listChangeRequests,
   listConnectors,
   listProjectAccess,
   getSessionParticipants,
@@ -59,6 +60,7 @@ import {
   listProjectTriggers,
   openChangeRequest,
   readProjectFile,
+  revertChangeRequest,
   setPersonalProjectSecret,
   updateExperimentalFeature,
   updateProject,
@@ -74,10 +76,12 @@ import {
   type ProjectRole,
   type CreateProjectSessionInput,
   type CreateProjectTriggerInput,
+  type ChangeRequest,
   type OpenChangeRequestInput,
   type ProjectSession,
   type UpdateProjectTriggerInput,
 } from './projects-client';
+import { invalidateReviewItems } from '@/lib/review/use-review';
 import { filterTriggerAgents, flattenTriggerModelCatalog } from './trigger-picker-options';
 import { workspaceRowsFromServed } from './switcher';
 import { triggersPollInterval } from './trigger-poll';
@@ -134,6 +138,10 @@ export const projectKeys = {
     ['change-requests', projectId, status] as const,
   changeRequest: (projectId: string | null | undefined, crId: string | null | undefined) =>
     ['change-request', projectId, crId] as const,
+  /** One session's change requests, every status. Under `['change-requests', projectId]`,
+   *  so `invalidateChangeWorld` reaches it. */
+  sessionChangeRequests: (projectId: string | null | undefined, sessionId: string | null | undefined) =>
+    ['change-requests', projectId, 'session', sessionId] as const,
   changeRequestDiff: (projectId: string | null | undefined, crId: string | null | undefined) =>
     ['change-request-diff', projectId, crId] as const,
   changeRequestMergePreview: (
@@ -167,10 +175,6 @@ export const projectKeys = {
   pendingInvites: (projectId: string | null | undefined) =>
     ['project-pending-invites', projectId] as const,
   policies: (projectId: string | null | undefined) => ['project-policies', projectId] as const,
-  pipedreamApps: (projectId: string | null | undefined, q: string) =>
-    ['pipedream-apps', projectId, q] as const,
-  pipedreamAppMeta: (projectId: string | null | undefined, slug: string | null | undefined) =>
-    ['pipedream-app-meta', projectId, slug] as const,
 };
 
 /**
@@ -856,6 +860,54 @@ export function useChangeRequestMergePreview(
     queryFn: () => getChangeRequestMergePreview(projectId!, crId!),
     enabled: enabled && !!projectId && !!crId,
     staleTime: 8_000,
+  });
+}
+
+/**
+ * The change requests one session opened, every status, as the API serves
+ * them: with `merge_mode`, `auto_merge` and `revert`, which the Review item
+ * the row is built from does not carry. The server filters by session; every
+ * page is read. `poll` re-reads every 8 s (while a turn runs).
+ */
+export function useSessionChangeRequestRecords(
+  projectId: string | null,
+  sessionId: string | null | undefined,
+  options: { poll?: boolean } = {}
+) {
+  return useQuery({
+    queryKey: projectKeys.sessionChangeRequests(projectId, sessionId),
+    queryFn: async () => {
+      const records: ChangeRequest[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await listChangeRequests(projectId!, 'all', { originSessionId: sessionId!, cursor });
+        records.push(...page.change_requests);
+        cursor = page.next_cursor ?? undefined;
+      } while (cursor);
+      return records;
+    },
+    enabled: !!projectId && !!sessionId,
+    staleTime: 5_000,
+    refetchInterval: options.poll ? 8_000 : false,
+  });
+}
+
+/**
+ * Revert a merged change request (`POST …/revert`): one new commit on its
+ * base branch. A refusal (409 with a stable `code`, 403 without the merge's
+ * permission) rejects with the server's message. Either way every change
+ * request read, the request's own detail (an open `ReviewDetailSheet`) and
+ * the Review list refetch: a refusal can mean another person reverted it.
+ */
+export function useRevertChangeRequest(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (crId: string) => revertChangeRequest(projectId, crId),
+    onSettled: (_data, _error, crId) => {
+      invalidateChangeWorld(queryClient, projectId);
+      queryClient.invalidateQueries({ queryKey: projectKeys.changeRequest(projectId, crId) });
+      invalidateReviewItems(queryClient, projectId);
+    },
   });
 }
 

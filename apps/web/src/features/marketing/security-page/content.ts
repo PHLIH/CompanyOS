@@ -128,7 +128,7 @@ export const isolation = {
    Grounded in apps/api/src/projects/secrets.ts (AES-256-GCM, per-project key
    from HKDF-SHA256 over API_KEY_SECRET salted with the project id, versioned
    envelope), apps/api/src/iam/agent-scope.ts (the userRole ∩ agentGrant rule),
-   apps/api/src/connectors/pipedream.ts (connector credentials resolved
+   apps/api/src/connectors/credentials.ts (connector credentials resolved
    server-side), apps/api/src/projects/lib/sessions.ts
    (buildSessionSandboxEnvVars builds the sandbox env from project secrets, never
    from the API's own env) with apps/api/src/projects/lib/sandbox-env-names.ts

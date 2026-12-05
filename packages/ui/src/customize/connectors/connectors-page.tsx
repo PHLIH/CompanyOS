@@ -93,7 +93,6 @@ import {
   filterConnectors,
   type ConnectorScope,
 } from './connector-filter';
-import { ConnectorMovesBanner } from './connector-moves-banner';
 import {
   appHref,
   appRefFromEntry,
@@ -125,8 +124,7 @@ type CatalogKindFilter = keyof typeof CATALOG_KIND_FILTERS;
  * The click-gated Add form, split out of this route's initial chunk.
  *
  * It lives in `customize/sections/connectors-view.tsx` — 5,075 lines whose own
- * import list pulls `@pipedream/sdk/browser`, `HighlightedCode` (shiki) and
- * `PoliciesPanel`. An ES module is all-or-nothing to the bundler, so one `import` line puts that
+ * import list pulls `HighlightedCode` (shiki) and `PoliciesPanel`. An ES module is all-or-nothing to the bundler, so one `import` line puts that
  * entire graph in front of a page that paints a grid of cards.
  * `connector-identity.tsx` was lifted out of that file for exactly this
  * reason; a static import here is the edge that puts it straight back.
@@ -164,9 +162,8 @@ function ModalFormFallback() {
  * `dynamic` for the same reason the form above is, and more urgently: its
  * `EmailConnectForm` import reaches `customize/sections/connectors-view.tsx`,
  * the same 5,075-line module the Add modal's form lives in. A static import
- * would put that whole graph — `@pipedream/sdk/browser`, shiki, `PoliciesPanel`
- * — in front of the catalogue grid for every visitor, including the ones who
- * never open this tab. All is the landing scope, so this is click-gated
+ * would put that whole graph — shiki, `PoliciesPanel` — in front of the
+ * catalogue grid for every visitor, including the ones who never open this tab. All is the landing scope, so this is click-gated
  * in the common case; a deep link (`?scope=channels`) pays one chunk fetch and
  * gets `ChannelsFallback` while it lands.
  */
@@ -792,10 +789,7 @@ export function ConnectorsPage({
           ) : catalogActive ? (
             catalogSection
           ) : (
-            <>
-              <ConnectorMovesBanner projectId={projectId} />
-              {listBody(filtered)}
-            </>
+            listBody(filtered)
           )}
 
           <AddMcpServerDialog

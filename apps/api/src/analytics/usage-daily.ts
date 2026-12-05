@@ -41,7 +41,7 @@ const BACKFILL_DAYS = 30;
 const DAY_MS = 24 * 60 * 60_000;
 /** A day closes 2 h after midnight UTC, so a run that started late in the day has its result. */
 const DAY_CLOSES_AFTER_MS = 2 * 60 * 60_000;
-/** A Composio or Pipedream app id is sent only when at least this many accounts use it. */
+/** A Composio app id is sent only when at least this many accounts use it. */
 const MIN_ACCOUNTS_PER_APP = 3;
 /** Triggers every workspace of an old template carries; no person chose them. */
 const BUILT_IN_TRIGGER_SLUGS = ['memory-reflector', 'harness-reflector'];
@@ -150,11 +150,11 @@ async function collectTriggerState(out: UsageCollector): Promise<void> {
 
 // ── Connectors ──────────────────────────────────────────────────────────────
 
-/** The Composio and Pipedream app ids that enough accounts use to name. */
+/** The Composio app ids that enough accounts use to name. */
 async function sharedCatalogApps(): Promise<Set<string>> {
   const result = await select<{ app: string }>(sql`
     SELECT config->>'app' AS app FROM kortix.connectors
-    WHERE provider_type IN ('composio', 'pipedream') AND config->>'app' IS NOT NULL
+    WHERE provider_type = 'composio' AND config->>'app' IS NOT NULL
     GROUP BY 1 HAVING count(DISTINCT account_id) >= ${MIN_ACCOUNTS_PER_APP}`);
   return new Set(result.map((r) => r.app));
 }
@@ -164,7 +164,7 @@ interface ConnectorKey { provider: string | null; app: string | null; url: strin
 function connectorLabels(key: ConnectorKey, shared: ReadonlySet<string>): { provider: string; app: string } {
   const provider = key.provider ?? 'unknown';
   let app = connectorAppLabel(key.provider, key) ?? 'unknown';
-  if ((provider === 'composio' || provider === 'pipedream') && !shared.has(app)) app = 'other';
+  if (provider === 'composio' && !shared.has(app)) app = 'other';
   return { provider, app };
 }
 

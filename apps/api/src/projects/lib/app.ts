@@ -48,6 +48,11 @@ export const DATA_BOUNDARY_FIELD = z.enum(['eu']).nullable().optional().openapi(
     "'eu' starts the workspace inside the EU data boundary: the switch is on before its Files or first sandbox exist, so they are created in the EU. Absent or null: off. Any other value answers 400 invalid_data_boundary. Audited as account.data_boundary.enable.",
 });
 
+export const WORKSPACE_REGION_FIELD = z.enum(['eu', 'us']).nullable().optional().openapi({
+  description:
+    "Where the workspace's Files and sessions run: 'eu' (Europe) or 'us' (United States). Absent or null: the deployment default. A region this deployment does not offer answers 400 invalid_region (`GET /v1/platform/regions` lists them). 'us' with the EU data boundary answers 403 data_boundary. Changes later only until the workspace has Files or sessions (`PATCH /v1/projects/:id/region`).",
+});
+
 export const SessionSchema = ContractProjectSessionSchema.openapi('Session');
 
 export const SessionStartResultSchema = ContractSessionStartResultSchema.openapi('SessionStartResult');

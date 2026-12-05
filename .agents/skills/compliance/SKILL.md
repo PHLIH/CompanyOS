@@ -1,6 +1,6 @@
 ---
 name: compliance
-description: "Customer-facing compliance duties that code runs: EU data residency for every new service and the EU data boundary it must tell, the subprocessor list and its automatic 30-day DPA notice, Terms of Service changes, customer logo use (publicity), and the audit evidence it leaves. Load WHENEVER you add an external service, vendor, API host or cloud region that receives customer data, or change apps/api/src/accounts/data-boundary.ts. Load WHENEVER you add, remove or change a subprocessor (a new model provider, host, email or analytics vendor), route customer data to a new third party, touch apps/web/.../legal/subprocessors, packages/shared/src/subprocessors.ts or apps/api/src/billing/services/subprocessor-notices.ts, the Terms of Service text or packages/shared/src/terms.ts, or need proof for an auditor that customers were notified. Load too for staff access to a customer account: act-as impersonation, 'Open as admin', and its audit trail; and for a penetration test report: the status of each finding and the risks Kortix accepts. Load too for the 90-day deletion of a terminated account's data (the retention backstop, kortix.retention_erasures, RETENTION_ERASURE_MODE) and its monthly evidence. Load too for the Google OAuth verification of the Kortix Google connectors: a Google scope change, the privacy policy's Google user data section, the demo video, the yearly CASA security assessment. Load too for DPA signing: the Documenso link in Workspace settings › Security, the DPA template and its direct link, a new DPA version."
+description: "Customer-facing compliance duties that code runs: EU data residency for every new service and the EU data boundary it must tell, the subprocessor list and its automatic 30-day DPA notice, Terms of Service changes, customer logo use (publicity), and the audit evidence it leaves. Load WHENEVER you add an external service, vendor, API host or cloud region that receives customer data, or change apps/api/src/accounts/data-boundary.ts. Load WHENEVER you add, remove or change a subprocessor (a new model provider, host, email or analytics vendor), route customer data to a new third party, touch apps/web/.../legal/subprocessors, packages/shared/src/subprocessors.ts or apps/api/src/billing/services/subprocessor-notices.ts, the Terms of Service text or packages/shared/src/terms.ts, or need proof for an auditor that customers were notified. Load too for staff access to a customer account: act-as impersonation, 'Open as admin', and its audit trail; and for a penetration test report: the status of each finding and the risks Kortix accepts. Load too for the 90-day deletion of a terminated account's data (the retention backstop, kortix.retention_erasures, RETENTION_ERASURE_MODE) and its monthly evidence. Load too for the Google OAuth verification of the Kortix Google connectors: a Google scope change, the privacy policy's Google user data section, the demo video, the yearly CASA security assessment. Load too for DPA signing: the Documenso link in Workspace settings › General › Compliance, the DPA template and its direct link, a new DPA version."
 ---
 
 # Compliance
@@ -75,15 +75,61 @@ learnings ledger, entry of 2026-12-03).
    retention for our account.
 2. Add the row to `packages/shared/src/subprocessors.ts`. Use the vendor's legal
    entity name from its terms. Set `addedOn` to the day the PR merges. Move
-   `SUBPROCESSORS_UPDATED` to the same day.
-3. Merge to `dev`. The row ships with the next prod release.
-4. Send the vendor no customer data before the row's effective date
+   `SUBPROCESSORS_UPDATED` to the same day. Never reuse an `addedOn` day whose
+   notice already went out: a person who has that notice gets no second email.
+3. Tie the row to its evidence in `tests/unit/subprocessors.test.ts`: the
+   vendor's prod env keys in `ENV_KEYS`, or a Platinum Inference upstream id in
+   `PLATINUM_INFERENCE_UPSTREAMS` (`subprocessors.ts`), or `OTHER_EVIDENCE`.
+4. Merge to `dev`. The row ships with the next prod release.
+5. Send the vendor no customer data before the row's effective date
    (`addedOn` + 37 days). The page shows it as "From <date>". Managed-model
    inference is served by Platinum Inference: give the Platinum team the same
    date, and Platinum Inference holds the change back until then.
 
 A change to an existing row (purpose, location) needs no `addedOn` and sends
 no email. Removing a vendor needs no notice: delete the row.
+
+## Keep the list true
+
+The list names every vendor that gets customer data, and no other. Two
+sources decide it, not memory:
+
+- Kortix: the prod API environment. `apps/api/.env.prod` mirrors the prod
+  Secrets Manager blob (`scripts/secrets-sm-parity.py`) that the API, worker
+  and gateway read. A key absent from the file is not set in prod. Read a
+  value's presence only, never the value:
+  `npx dotenvx get -f apps/api/.env.prod --format json | node -e '…'` that
+  prints `set`/`EMPTY` per key.
+- Platinum (`kortix-ai/platinum`): the hosts (`gh variable get HOSTS --env
+  Production`), the object storage endpoints and the inference upstreams
+  (`apps/api/src/inferenceModels.ts` on `origin/prod`, `UpstreamName`; an
+  upstream whose `PT_INFERENCE_<NAME>_API_KEY` is empty in Platinum's
+  `apps/api/.env.prod` gets no traffic).
+
+`tests/unit/subprocessors.test.ts` enforces the Kortix half
+(`pnpm --filter @kortix/tests test unit/subprocessors.test.ts`, under 5 s):
+
+- Every key in `apps/api/.env.prod` matches one `ENV_KEYS` entry. A new vendor
+  key fails until it names a row.
+- A `needsRow` key in prod fails: a retired vendor (Pipedream, Mailtrap,
+  code.storage), a Kortix-held model key, the Discord bot, or the residential
+  proxy (IPRoyal through Platinum, on dev only).
+- A row that no prod key, Platinum upstream or `OTHER_EVIDENCE` entry backs
+  fails: delete the row.
+- An `unread` key that code starts to read fails.
+
+The Platinum half has no test yet. Before Platinum routes Kortix traffic to a
+new upstream, a fallback included, its id goes into
+`PLATINUM_INFERENCE_UPSTREAMS` with a row. The enforcer to build is a Platinum
+test that fails when an upstream with a prod key is not a key of that map.
+
+Audit of 2026-12-04: Platinum Inference served Kortix models through Morph,
+OpenCode Zen, Google and Inworld only. Its OpenRouter and Groq keys were empty
+in prod and Bedrock was in no chain. The rows for OpenRouter, CoreWeave,
+Fireworks, Decart, Deep Infra, Together, Baseten, Parasail, Modal, Groq,
+Cerebras, Pipedream and Mailtrap were deleted. Platinum EU sandboxes and
+storage run in Scaleway Amsterdam only; Hivelocity (US) serves the US region
+alone, which Kortix prod does not configure (`KORTIX_PLATINUM_US_REGION`).
 
 ## What runs by itself
 
@@ -145,15 +191,20 @@ give every account.
 ## Tests
 
 `apps/api/src/__tests__/integration-subprocessor-notices.test.ts`:
-`pnpm test -- --db-only integration-subprocessor-notices`.
+`pnpm test -- --db-only integration-subprocessor-notices`. The list against
+the code: `tests/unit/subprocessors.test.ts` (section "Keep the list true").
 
 ## Self-serve DPA signing (Documenso link)
 
 Every plan may sign the DPA. Signing is optional.
 
-An owner or admin opens Workspace settings › Security
-(`/workspaces/<id>/admin/security`; the old `/admin/legal` redirects there).
-The DPA is the last row. "Sign the DPA" opens the public direct link of the
+An owner or admin opens Workspace settings › General
+(`/workspaces/<id>/admin/general`). The DPA is in Compliance, under the EU data
+boundary. The old `/admin/security` lands on General's Sign-in and the old
+`/admin/legal` on `#general-compliance`. Under the DPA, Legal documents links
+the Terms of Service, the Privacy Policy, `/legal/subprocessors`, `/security`,
+`/compliance` and the imprint, each in a new tab (Kortix cloud only, like the
+DPA). "Sign the DPA" opens the public direct link of the
 DPA template on Kortix's own Documenso, in a new tab. The signer enters the
 company's details, their name and email, and signs there. Kortix signed the
 template's PDF once, so nobody countersigns. The finished page offers
@@ -163,7 +214,7 @@ email delivery works. The white-label agreement works the same way
 (`WHITE-LABEL-LICENSE.md`).
 
 - Code: the row `apps/web/src/features/accounts/settings/dpa-card.tsx`, in
-  the Security pane (`account-hub-content.tsx`). The link is `DPA_SIGN_URL` in
+  General's account half (`workspace-security-sections.tsx`). The link is `DPA_SIGN_URL` in
   that file. With `null`, the row offers "Email legal"
   (mailto:legal@kortix.com). Self-host does not show the row. The command
   palette finds it as "Workspace · DPA".
@@ -179,6 +230,7 @@ email delivery works. The white-label agreement works the same way
   receives no workspace data. The first design (#13518: in-app form, API,
   webhook, `kortix.dpa_agreements`) was replaced by the link on 2026-12-03,
   and the row moved from its own Legal section into Security the same day.
+  Security folded into General on 2026-12-04.
 
 ### Publish the DPA, or a new version of it
 

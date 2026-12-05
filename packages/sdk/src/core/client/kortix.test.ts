@@ -97,6 +97,20 @@ test('project(id).apps binds the project id on every capability call', async () 
   expect('backends' in kortix.project('PID123')).toBe(false);
 });
 
+test('project(id).apps.domains binds the project id: list, add, get, verify, remove', async () => {
+  const domains = kortix.project('PID123').apps.domains;
+  await domains.list('A1').catch(() => undefined);
+  expect(last()).toMatchObject({ method: 'GET', url: 'http://test.local/workspaces/PID123/apps/A1/domains' });
+  await domains.add('A1', 'app.shop.example').catch(() => undefined);
+  expect(last()).toMatchObject({ method: 'POST', url: 'http://test.local/workspaces/PID123/apps/A1/domains', body: { hostname: 'app.shop.example' } });
+  await domains.get('A1', 'D1').catch(() => undefined);
+  expect(last()).toMatchObject({ method: 'GET', url: 'http://test.local/workspaces/PID123/apps/A1/domains/D1' });
+  await domains.verify('A1', 'D1').catch(() => undefined);
+  expect(last()).toMatchObject({ method: 'POST', url: 'http://test.local/workspaces/PID123/apps/A1/domains/D1/verify' });
+  await domains.remove('A1', 'D1').catch(() => undefined);
+  expect(last()).toMatchObject({ method: 'DELETE', url: 'http://test.local/workspaces/PID123/apps/A1/domains/D1' });
+});
+
 test('project(id).apps exposes the complete App lifecycle with the project id bound', async () => {
   const apps = kortix.project('PID123').apps;
 
@@ -576,7 +590,7 @@ test('kortix.sandboxShares hits /p/share (sandbox-scoped, not project-scoped)', 
 });
 
 // ── wave 4: account-invite lifecycle, resource-grants CRUD, group-grant
-// attach/detach, connector extras (pipedream/policies/oauth), and the
+// attach/detach, connector extras (connect/policies/oauth), and the
 // remaining project-level admin toggles ────────────────────────────────────
 
 test('kortix.accounts covers cancel/resend invite (account-scoped)', async () => {
@@ -679,7 +693,7 @@ test('project(id).claudeSubscription covers status, sign-in, token and disconnec
 
 });
 
-test('project(id).connectors covers credential-mode/sensitive/policies/pipedream', async () => {
+test('project(id).connectors covers credential-mode/sensitive/policies/connect', async () => {
   await kortix.project('PID123').connectors.auth.discover({
     slug: 'hubspot',
     provider: 'postman',
@@ -735,9 +749,6 @@ test('project(id).connectors covers credential-mode/sensitive/policies/pipedream
   expect(last().url).toContain('/connectors/workspaces/PID123/connectors/gmail/policy-sets/readers');
   expect(last().method).toBe('DELETE');
 
-  await kortix.project('PID123').connectors.pipedream.listApps('gmail');
-  expect(last().url).toContain('/connectors/workspaces/PID123/pipedream/apps?q=gmail');
-
   await kortix.project('PID123').connectors.discover.list('notion');
   expect(last().url).toContain('/connectors/workspaces/PID123/discover/connectors?q=notion');
 
@@ -759,11 +770,11 @@ test('project(id).connectors covers credential-mode/sensitive/policies/pipedream
   expect(last().url).toContain('/connectors/workspaces/PID123/discover/install');
   expect(last().method).toBe('POST');
 
-  await kortix.project('PID123').connectors.pipedream.connect('gmail-1');
+  await kortix.project('PID123').connectors.connect('gmail-1');
   expect(last().url).toContain('/connectors/workspaces/PID123/connectors/gmail-1/connect');
   expect(last().method).toBe('POST');
 
-  await kortix.project('PID123').connectors.pipedream.finalize('gmail-1');
+  await kortix.project('PID123').connectors.finalize('gmail-1');
   expect(last().url).toContain('/connectors/workspaces/PID123/connectors/gmail-1/connect/finalize');
   expect(last().method).toBe('POST');
 
@@ -779,6 +790,14 @@ test('project(id).connectors covers credential-mode/sensitive/policies/pipedream
 test('project(id).connectors exposes the connection lifecycle', async () => {
   await kortix.project('PID123').connectors.connections.list();
   expect(last().url).toContain('/workspaces/PID123/connections');
+
+  await kortix.project('PID123').connectors.connections.connect('connection-1');
+  expect(last().url).toBe('http://test.local/workspaces/PID123/connections/connection-1/connect');
+  expect(last().method).toBe('POST');
+
+  await kortix.project('PID123').connectors.connections.finalize('connection-1');
+  expect(last().url).toBe('http://test.local/workspaces/PID123/connections/connection-1/connect/finalize');
+  expect(last().method).toBe('POST');
 
   await kortix.project('PID123').connectors.connections.reconcile({
     connector_alias: 'gmail',
@@ -2080,7 +2099,7 @@ test('the facade carries the connect owner through to both connect surfaces', as
   // The web host and the CLI both pick the owner in the UI and hand it to the
   // facade; if the facade dropped it, every account would be created under the
   // API's default and the "Connect shared account" button would be a lie.
-  await kortix.project('PID123').connectors.pipedream.connect('slack-1', { owner: 'project' });
+  await kortix.project('PID123').connectors.connect('slack-1', { owner: 'project' });
   expect(last().url).toBe(
     'http://test.local/connectors/workspaces/PID123/connectors/slack-1/connect',
   );

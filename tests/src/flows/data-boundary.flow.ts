@@ -1,7 +1,7 @@
 /**
  * EU data boundary (spec §4 "EU data boundary", EUDB-*): one switch per
  * account keeps its data in the EU. While it is on, sandboxes and Files stay
- * in the EU, and Composio and Pipedream connectors answer 403
+ * in the EU, and Composio connectors answer 403
  * `data_boundary`. Models, chat channels, web search, dictation and push
  * notifications keep working through the United States; the status names
  * each of them with state `depends`. A new workspace can start with the
@@ -53,11 +53,11 @@ flow(
     const params = { accountId: team.id };
     const owner = ctx.client.as(ctx.P.OWNER);
 
-    await ctx.step('a new account has no boundary: 9 parts, no blockers, the owner may change it', async () => {
+    await ctx.step('a new account has no boundary: 10 parts, no blockers, the owner may change it', async () => {
       const res = await owner.get(ROUTE, { params });
       res.status(200).body().has('$.boundary', null).has('$.blockers', []).has('$.can_change', true);
       const ids = res.json<Status>().parts.map((p) => p.id).sort();
-      same('the 9 part ids', ids, ['channels', 'connectors', 'dictation', 'hosting', 'models', 'push_notifications', 'sandboxes', 'web_search', 'workspace_config']);
+      same('the 10 part ids', ids, ['browser_accounts', 'channels', 'connectors', 'dictation', 'hosting', 'models', 'push_notifications', 'sandboxes', 'web_search', 'workspace_config']);
     });
 
     await ctx.step('a member reads it with can_change false and may not change it; a nonmember may not read it', async () => {

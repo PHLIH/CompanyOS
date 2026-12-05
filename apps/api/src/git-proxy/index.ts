@@ -35,8 +35,10 @@ import {
   acceptedRefsOf,
   encodeReportStatus,
   isDelete,
+  packAfterCommands,
   parseReceivePackCommands,
   wantsSideband,
+  type PackAfterCommands,
   type RefUpdate,
 } from './receive-pack';
 import { evaluateRefUpdates, principalLabel } from './ref-policy';
@@ -74,6 +76,7 @@ import {
 } from '../projects/surface';
 import { refreshMirror, runGit } from '../projects/git/mirror';
 import { logger } from '../lib/logger';
+import { recordConfigGitRead } from '../lib/config-git-reads';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, rename, rm, stat, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -267,6 +270,9 @@ async function forwardAuthorized(
   Object.assign(headers, upstream.headers);
 
   const method = c.req.method;
+  // A read forwarded to the git host starts no git process here: count it for
+  // the project (config-git-reads.ts). A push is a write; a refusal above never gets here.
+  if (scope === 'read') recordConfigGitRead({ op: suffix === '/git-upload-pack' ? 'upload-pack' : 'info-refs', projectId });
   // Idempotent ref discovery (GET /info/refs) → buffer + bounded retry, so a
   // transient upstream socket-close is caught here instead of escaping Bun's
   // fetch streamer to the global uncaught handler (Better Stack `df7a31d4…`).
@@ -583,7 +589,8 @@ async function gateReceivePack(
 
   // Pure policy first: it needs no I/O and answers every ordinary push. Only a
   // denial is worth an authorization check, so a session pushing its own branch
-  // and a person pushing anything both reach the upstream without one.
+  // and a person pushing any branch but the default one both reach the
+  // upstream without one.
   const projectRef = { projectId: auth.project.projectId, accountId: auth.project.accountId };
   const refCaller = { agentGrant: getAgentGrant(c), ctx: deriveRequestContext(c) };
   const denials: { ref: string; reason: string }[] = await denialsAfterScopes(
@@ -611,16 +618,28 @@ async function gateReceivePack(
     }
   }
   // The checks below read the pack, so only a push to the default branch is
-  // buffered (up to MAX_CHECKED_PUSH_BYTES). Undefined: larger, not read whole.
-  const readPack = async (): Promise<Uint8Array | null | undefined> => {
+  // buffered (up to MAX_CHECKED_PUSH_BYTES), and its body is walked once.
+  // Undefined: larger, not read whole. Null: the push carries no pack.
+  let pack: Uint8Array | null | undefined = null;
+  if (denials.length === 0 && toDefault.length === 1) {
+    let whole: PackAfterCommands | undefined;
     while (buffered <= MAX_CHECKED_PUSH_BYTES) {
       const { done, value } = await reader.read();
-      if (done) return packOf(joinChunks(chunks, buffered), parsed);
+      if (done) {
+        whole = packAfterCommands(joinChunks(chunks, buffered), parsed);
+        break;
+      }
       chunks.push(value);
       buffered += value.length;
     }
-    return undefined;
-  };
+    // A push-option section that is not whole pkt-lines is refused like a
+    // malformed command section: 400, and nothing is forwarded.
+    if (whole?.status === 'invalid') {
+      reader.cancel().catch(() => {});
+      return c.text(whole.reason, 400);
+    }
+    pack = whole?.pack;
+  }
   // A workspace served from its config volume refuses a push to its default
   // branch that changes a config path: it would land in git while every reader
   // serves the volume. A push it cannot check is refused too. Session branches
@@ -628,7 +647,6 @@ async function gateReceivePack(
   if (denials.length === 0 && toDefault.length === 1) {
     const rule = await volumeServedWriteRule(auth.project, auth.project.defaultBranch);
     if (rule) {
-      const pack = await readPack();
       const project = pack === undefined ? null : await loadGitProject({ row: auth.project }).catch(() => null);
       const paths = project ? await pushedChangedPaths(project, toDefault[0]!, pack ?? null) : null;
       const refused = paths ? refusedServedConfigPaths(rule, paths) : null;
@@ -645,7 +663,6 @@ async function gateReceivePack(
   // refused: the project would run its last good version until a fix. Every
   // case the check cannot decide is forwarded.
   if (denials.length === 0 && toDefault.length === 1) {
-    const pack = await readPack();
     if (pack) {
       const project = await loadGitProject({ row: auth.project }).catch(() => null);
       const error = project ? await pushedManifestSyntaxError(project, toDefault[0]!, pack) : null;
@@ -756,22 +773,6 @@ async function markedForeignSessionBranches(
 /** The reason git prints for a push refused on a workspace served from its config volume. */
 const CONFIG_VOLUME_SERVED_REASON =
   'served_from_config_volume: this workspace is served from its config volume, so config changes to the default branch are not available yet';
-
-/** The pack of a receive-pack body: after the commands and any push options. Null when there is none. */
-function packOf(body: Uint8Array, parsed: { commandBytes: number; capabilities: string[] }): Uint8Array | null {
-  let offset = parsed.commandBytes;
-  if (parsed.capabilities.includes('push-options')) {
-    for (;;) {
-      if (offset + 4 > body.length) return null;
-      const length = parseInt(new TextDecoder('latin1').decode(body.subarray(offset, offset + 4)), 16);
-      if (!Number.isFinite(length)) return null;
-      offset += length === 0 ? 4 : length;
-      if (length === 0) break;
-    }
-  }
-  const magic = new TextDecoder('latin1').decode(body.subarray(offset, offset + 4));
-  return magic === 'PACK' ? body.subarray(offset) : null;
-}
 
 // info/refs and project-snapshot carry a query schema, and the
 // OpenAPI validator runs before any handler code. Registered before them: Hono

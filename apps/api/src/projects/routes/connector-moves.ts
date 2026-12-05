@@ -1,4 +1,4 @@
-/** Move a Pipedream or Composio connector to its Kortix MCP app. The service: connectors/connector-move.ts. */
+/** Move a Composio connector to its Kortix MCP app. The service: connectors/connector-move.ts. */
 import { createRoute, z } from '@hono/zod-openapi';
 import { listConnectorMoves, moveConnector } from '../../connectors/connector-move';
 import { PROJECT_ACTIONS } from '../../iam';
@@ -12,7 +12,7 @@ import { workspaceIdParam } from '../../shared/route-params';
 const ConnectorMoveSchema = z.object({
   slug: z.string(),
   name: z.string(),
-  provider: z.enum(['pipedream', 'composio']).openapi({ description: 'The retired provider the connector runs on.' }),
+  provider: z.enum(['composio']).openapi({ description: 'The retired provider the connector runs on.' }),
   app: z.string().nullable().openapi({ description: "The connector's app on that provider." }),
   to: z
     .object({ slug: z.string(), name: z.string(), icon: z.string().nullable() })
@@ -42,10 +42,10 @@ export function registerConnectorMoveRoutes(): void {
       ...auth,
       method: 'get',
       path: '/{workspaceId}/connector-moves',
-      summary: 'List Pipedream and Composio connectors and the Kortix app each moves to',
+      summary: 'List Composio connectors and the Kortix app each moves to',
       request: { params: z.object({ workspaceId: z.string() }) },
       responses: {
-        200: json(z.object({ moves: z.array(ConnectorMoveSchema) }), 'Pipedream and Composio connectors'),
+        200: json(z.object({ moves: z.array(ConnectorMoveSchema) }), 'Composio connectors'),
         ...errors(403, 404),
       },
     }),
@@ -63,7 +63,7 @@ export function registerConnectorMoveRoutes(): void {
       ...auth,
       method: 'post',
       path: '/{workspaceId}/connectors/{slug}/move',
-      summary: 'Move a Pipedream or Composio connector to its Kortix app',
+      summary: 'Move a Composio connector to its Kortix app',
       description:
         'Starts a move: marks an account and returns it with `status: sign_in`. Sign in on that account with the OAuth2 routes; the connector switches to `provider: mcp` when the sign-in completes, and keeps its slug. Calling again after the sign-in finishes a move whose switch failed.',
       request: {

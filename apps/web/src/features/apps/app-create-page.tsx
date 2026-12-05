@@ -6,12 +6,15 @@ import { uiRoutes } from '@kortix/ui';
 import { EmptyArt } from '@kortix/ui/empty-art';
 import { EmptyState } from '@kortix/ui/empty-state';
 import { PROJECT_ACTIONS, ProjectPageHeader, useProjectCan } from '@kortix/ui/workspace';
+import { useFeatureFlag } from '@kortix/sdk/react';
 import { CaretRightIcon, SquaresFourIcon } from '@phosphor-icons/react';
 
 import { useSearchParams } from 'next/navigation';
 
 import { AppCreate } from './app-create';
 import { APP_CREATE_KINDS, type AppCreateKind } from './app-templates';
+
+const APP_ONLY_KINDS: readonly AppCreateKind[] = ['app'];
 
 /**
  * `/workspaces/<id>/apps/new`: the composer and the templates on a page of
@@ -21,6 +24,9 @@ import { APP_CREATE_KINDS, type AppCreateKind } from './app-templates';
 export function AppCreatePage({ projectId }: { projectId: string }) {
   const t = useTranslations('appCreate');
   const tApps = useTranslations('appsList');
+  const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
+  // `library` off: Apps and Artifacts are apart, and the slides, sheet and doc templates wait for it.
+  const library = useFeatureFlag(projectId, 'library');
   const can = useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_SESSION_START);
   const appsHref = `${uiRoutes().project(projectId)}/apps`;
   // `?kind=` from an empty tab on `/apps`: a PDF starts as a doc, any other page as an App.
@@ -38,7 +44,7 @@ export function AppCreatePage({ projectId }: { projectId: string }) {
               href={appsHref}
               className="text-muted-foreground hover:text-foreground focus-visible:ring-ring shrink-0 rounded-sm text-sm outline-none focus-visible:ring-2"
             >
-              {tApps('library')}
+              {library.enabled === true ? tApps('library') : tI18nComplete.raw('text89dd748442c1')}
             </Link>
             <CaretRightIcon className="text-muted-foreground size-3 shrink-0" aria-hidden />
           </>
@@ -46,8 +52,13 @@ export function AppCreatePage({ projectId }: { projectId: string }) {
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 pt-10 pb-20 md:px-8 lg:pt-16">
-          {can.allowed === true ? (
-            <AppCreate projectId={projectId} initialKind={initialKind} autoFocus />
+          {can.allowed === true && !library.isLoading ? (
+            <AppCreate
+              projectId={projectId}
+              initialKind={initialKind}
+              kinds={library.enabled === true ? APP_CREATE_KINDS : APP_ONLY_KINDS}
+              autoFocus
+            />
           ) : can.allowed === false ? (
             <EmptyState media={<EmptyArt icon={SquaresFourIcon} />} title={t('noStart')} description={t('noStartHint')} />
           ) : null}

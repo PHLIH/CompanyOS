@@ -32,7 +32,7 @@ import { errorToast, successToast } from '../../../primitives/toast';
 import { Github as GithubIcon } from '../../../internal/icons/github';
 import { ErrorState } from '../../../primitives/error-state';
 import { useDebounce } from '../../../hooks/use-debounce';
-import { useTranslations as useI18nTranslations } from '../../../i18n';
+import { useLocale, useTranslations as useI18nTranslations } from '../../../i18n';
 import { PROJECT_ACTIONS } from '../../../internal/lib/project-actions';
 import { useDeploymentCliInstallCommand } from '../../../internal/lib/use-deployment-cli-install-command';
 import { useProjectCans } from '../../../internal/lib/use-project-can';
@@ -44,6 +44,8 @@ import {
   githubAppRepositoryReady,
   type GitHubAppRepository,
 } from '../../../workspace/git/github-app-repository-fields';
+import { PROVIDER_LABEL, availableGitProviders } from '../../../workspace/git/git-destination';
+import { useGitHostingProviders } from '../../../workspace/git/git-destination-fields';
 import { MigrateGitDialog } from '../../../workspace/git/migrate-git-dialog';
 import { cn } from '../../../internal/lib/utils';
 import {
@@ -418,6 +420,15 @@ function RepositoryGroup({
   const tRepo = useI18nTranslations('repositoryChange');
   const tHosting = useI18nTranslations('gitHosting');
   const canMigrate = useViewerIsAccountAdmin(project.account_id);
+  // The migrate dialog's providers as "A, B or C", so the copy names only what it offers.
+  // Null until the list loads (or fails): the copy then names no host.
+  const locale = useLocale();
+  const hostingProviders = useGitHostingProviders(managed ? project.project_id : null);
+  const migrateHosts = hostingProviders.data
+    ? new Intl.ListFormat(locale, { type: 'disjunction' }).format(
+        availableGitProviders(hostingProviders.data.providers).map((provider) => PROVIDER_LABEL[provider]),
+      )
+    : null;
   const queryClient = useQueryClient();
   const branchesQuery = useQuery({
     queryKey: qk.project.branches(project.project_id),
@@ -539,7 +550,9 @@ function RepositoryGroup({
       {managed ? (
         <BannerAlert data-testid="managed-git-notice">
           <BannerAlertTitle>{tHosting('managedTitle')}</BannerAlertTitle>
-          <BannerAlertDescription>{tHosting('managedDescription')}</BannerAlertDescription>
+          <BannerAlertDescription>
+            {migrateHosts ? tHosting('managedDescription', { providers: migrateHosts }) : tHosting('managedDescriptionAnyHost')}
+          </BannerAlertDescription>
         </BannerAlert>
       ) : null}
 
@@ -604,7 +617,14 @@ function RepositoryGroup({
           <SettingsSubsectionHeader title={tHosting('changeTitle')} description={tHosting('changeDescription')} />
           <SettingsRowGroup>
             {managed && canMigrate ? (
-              <SettingsRow label={tHosting('migrateRowTitle')} description={tHosting('migrateRowDescription')}>
+              <SettingsRow
+                label={tHosting('migrateRowTitle')}
+                description={
+                  migrateHosts
+                    ? tHosting('migrateRowDescription', { providers: migrateHosts })
+                    : tHosting('migrateRowDescriptionAnyHost')
+                }
+              >
                 <Button variant="secondary" onClick={() => setMigrateOpen(true)}>
                   {tHosting('migrateAction')}
                 </Button>

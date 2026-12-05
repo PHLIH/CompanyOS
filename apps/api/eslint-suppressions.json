@@ -847,11 +847,6 @@
       "count": 1
     }
   },
-  "src/connectors/pipedream-index.ts": {
-    "no-console": {
-      "count": 1
-    }
-  },
   "src/connectors/router-contract.ts": {
     "kortix-api/projects-surface": {
       "count": 1
@@ -864,18 +859,15 @@
   },
   "src/connectors/routes/catalogues.ts": {
     "no-restricted-syntax": {
-      "count": 8
+      "count": 6
     }
   },
   "src/connectors/routes/connect.ts": {
     "kortix-api/projects-surface": {
       "count": 1
     },
-    "no-console": {
-      "count": 1
-    },
     "no-restricted-syntax": {
-      "count": 4
+      "count": 3
     }
   },
   "src/connectors/routes/gateway.ts": {
@@ -1151,11 +1143,6 @@
       "count": 3
     }
   },
-  "src/mcp/cli.ts": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
   "src/mcp/connectors.ts": {
     "kortix-api/layers": {
       "count": 1
@@ -1163,7 +1150,7 @@
   },
   "src/mcp/index.ts": {
     "no-restricted-properties": {
-      "count": 2
+      "count": 1
     }
   },
   "src/middleware/auth-actor.ts": {

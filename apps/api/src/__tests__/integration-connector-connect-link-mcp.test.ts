@@ -1,13 +1,12 @@
 /**
  * KRTX-4640: the global connector-connect path mints a hosted connect link for
- * a custom MCP server even when no managed provider (Composio, Pipedream) is
+ * a custom MCP server even when no managed provider (Composio) is
  * configured — the self-host shape of the bug report. Before, the gate refused
- * every connector without Composio/Pipedream keys, so an `mcp` connector's only
+ * every connector without a Composio key, so an `mcp` connector's only
  * working install was the Composio catalogue card.
  *
- * `scripts/test.env` carries fake PIPEDREAM_* values, so this suite clears the
- * managed-provider vars around its assertions and restores them after: the
- * deployment shape under test is "no managed provider anywhere".
+ * This suite clears `COMPOSIO_API_KEY` around its assertions and restores it
+ * after: the deployment shape under test is "no managed provider anywhere".
  *
  * Real-Postgres contract: runs in the db-suites lane.
  */
@@ -31,17 +30,15 @@ const MCP_URL = 'https://mcp.slack.com/mcp';
 // An OAuth sign-in authorizes only a `bearer` MCP connector (`mcpAuthTakesSignIn`).
 const MCP_CONFIG = { url: MCP_URL, auth: { type: 'bearer' } };
 
-let previous: { pipedream: [string, string | undefined][]; oauthClients: string | undefined };
+let previous: { composioApiKey: string | undefined; oauthClients: string | undefined };
 
 beforeAll(async () => {
   previous = {
-    pipedream: ['PIPEDREAM_CLIENT_ID', 'PIPEDREAM_CLIENT_SECRET', 'PIPEDREAM_PROJECT_ID'].map(
-      (name) => [name, config[name as 'PIPEDREAM_CLIENT_ID']],
-    ),
+    composioApiKey: process.env.COMPOSIO_API_KEY,
     oauthClients: config.KORTIX_OAUTH_CLIENTS,
   };
   // The deployment shape under test: no managed provider configured anywhere.
-  for (const [name] of previous.pipedream) (config as Record<string, unknown>)[name] = '';
+  delete process.env.COMPOSIO_API_KEY;
   (config as { KORTIX_OAUTH_CLIENTS?: string }).KORTIX_OAUTH_CLIENTS = JSON.stringify({
     slack: { client_id: 'kortix-test-client', client_secret: 'synthetic-secret' },
   });
@@ -79,9 +76,7 @@ afterAll(async () => {
   await db.delete(connectors).where(eq(connectors.projectId, PROJECT));
   await db.delete(projects).where(eq(projects.projectId, PROJECT));
   await db.delete(accounts).where(eq(accounts.accountId, ACCOUNT));
-  for (const [name, value] of previous.pipedream) {
-    (config as Record<string, unknown>)[name] = value;
-  }
+  if (previous.composioApiKey !== undefined) process.env.COMPOSIO_API_KEY = previous.composioApiKey;
   (config as { KORTIX_OAUTH_CLIENTS?: string }).KORTIX_OAUTH_CLIENTS = previous.oauthClients;
 });
 

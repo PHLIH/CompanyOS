@@ -32,11 +32,11 @@ export const KIND_LABEL: Record<InboxNotificationKind, string> = {
   automation_recovered: 'Recovery alert',
   capture_device_down: 'Capture computer stopped',
   capture_device_recovered: 'Capture computer recording again',
-  mention: 'Mentions',
   channel_failed: 'Channel failing',
   channel_recovered: 'Channel working again',
-  // Retired with Rooms (2026-11); the SDK type still carries the kind.
+  // Retired with Rooms (2026-11) and the calendar (2026-12-04); the SDK type still carries the kinds.
   message: 'Message',
+  mention: 'Mentions',
 };
 
 /** A kind a newer server sends that this app does not know yet. */

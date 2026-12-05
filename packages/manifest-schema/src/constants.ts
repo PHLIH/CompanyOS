@@ -211,7 +211,6 @@ export function formatDurationSeconds(seconds: number): string {
 // by apps/api/src/__tests__/unit-connectors-parse.test.ts. `computer` is
 // deliberately absent: it is synth-only and never written to a manifest.
 export const CONNECTOR_PROVIDERS = [
-  'pipedream',
   'composio',
   'mcp',
   'openapi',
@@ -219,6 +218,8 @@ export const CONNECTOR_PROVIDERS = [
   'graphql',
   'http',
   'channel',
+  // A workspace App that serves the connector contract (`GET /kortix/connector`): its own actions and events.
+  'app',
 ] as const;
 export type ConnectorProvider = (typeof CONNECTOR_PROVIDERS)[number];
 export const CONNECTOR_AUTH_TYPES = [
@@ -368,8 +369,8 @@ export const DEPRECATED_KORTIX_PERMISSION_ALIASES: Readonly<Record<string, reado
  */
 export const RETIRED_KORTIX_PERMISSIONS: readonly string[] = ['project.room.read', 'project.room.write', 'project.artifact.comment', 'workspace.artifact.comment'];
 
-/** Kortix skills retired with their feature. An agent that still grants one validates with a warning. `kortix-rooms`: Rooms, removed 2026-11. `kortix-marketplace`: the marketplace, removed 2026-11-20. */
-export const RETIRED_KORTIX_SKILL_NAMES: readonly string[] = ['kortix-rooms', 'kortix-marketplace'];
+/** Kortix skills retired with their feature. An agent that still grants one validates with a warning. `kortix-rooms`: Rooms, removed 2026-11. `kortix-marketplace`: the marketplace, removed 2026-11-20. `kortix-calendar`: the calendar, removed 2026-12-04. */
+export const RETIRED_KORTIX_SKILL_NAMES: readonly string[] = ['kortix-rooms', 'kortix-marketplace', 'kortix-calendar'];
 
 export const LEGACY_TOLERATED_KORTIX_PERMISSIONS: readonly string[] = [
   'project.session.exec',
@@ -538,7 +539,7 @@ export const KORTIX_SKILL_NAMES = [
   'kortix-cli',
   'kortix-apps',
   'kortix-artifacts',
-  'kortix-calendar',
+  'kortix-browser-accounts',
   'kortix-channel-memory',
   'kortix-chrome',
   'kortix-computer',

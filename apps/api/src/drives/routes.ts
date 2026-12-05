@@ -1590,7 +1590,7 @@ function refuseRestoreAcrossPeopleFolders(caller: Caller): void {
     (g) => g.source === 'system' && g.principalType === 'user' && personalFolderOf(g.path) === g.path && g.path !== caller.personalFolder,
   );
   if (othersFolder) {
-    fail(403, "Restoring Files would rewrite other people's own folders. A workspace owner can let admins open them in Security.", 'restore_crosses_people_folders');
+    fail(403, "Restoring Files would rewrite other people's own folders. A workspace owner can let admins open them in Workspace settings → General.", 'restore_crosses_people_folders');
   }
 }
 

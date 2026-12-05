@@ -266,7 +266,7 @@ export function FileContentRenderer({
     onStatusChange,
     targetLine,
   });
-  const storedCaption = useFileCaption(filePath);
+  const storedCaption = useFileCaption(filePath, source.captionScope);
   const caption = showCaption ? storedCaption : undefined;
   // The caption is hidden until the details toggle opens it; per file, so the next image starts closed.
   const tImageGen = useTranslations('imageGen');

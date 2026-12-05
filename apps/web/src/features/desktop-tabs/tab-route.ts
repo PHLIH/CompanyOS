@@ -35,7 +35,6 @@ export type TabRoute =
       page:
         | 'apps'
         | 'bots'
-        | 'calendar'
         | 'chat'
         | 'drive'
         | 'files'
@@ -50,7 +49,6 @@ export type TabRoute =
 const PAGES = new Set([
   'apps',
   'bots',
-  'calendar',
   'chat',
   'drive',
   'files',

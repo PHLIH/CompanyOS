@@ -118,17 +118,22 @@ export function ProjectSidebar({
 }) {
   const t = useTranslations('sidebar');
   const tLibrary = useTranslations('appsList');
+  const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const tCommon = useTranslations('common');
   const { state, setOpenMobile, toggleSidebar, peek } = useSidebar();
   const isExpanded = state === 'expanded';
   const isMobile = useIsMobile();
   // The Electron desktop app: the header becomes the window's toolbar (see below).
   const desktopShell = useDesktopShell();
+  // The desktop toolbar (title-bar toggle, Back, Forward; one-row foot) is behind `desktop_toolbar`.
+  const desktopToolbarFlag = useFeatureFlag(projectId, 'desktop_toolbar').enabled === true;
+  const desktopToolbar = !!desktopShell && desktopToolbarFlag;
   const pathname = useUiPathname();
   const sessionsGroupRef = useRef<HTMLDivElement>(null);
   // The icon rail (`sidebar_rail`), desktop only. Off, or on a phone, the
   // sidebar is the one without a rail: every `railed` branch below falls through.
   const railFlag = useFeatureFlag(projectId, 'sidebar_rail').enabled;
+  const libraryOn = useFeatureFlag(projectId, 'library').enabled === true;
   // The agent rail (`agent_rail`): the rail lists the primary agents, the shared
   // pages and Customize; the panel shows one agent or workspace settings. It
   // takes over `sidebar_rail`.
@@ -164,7 +169,9 @@ export function ProjectSidebar({
     showingPage === 'bots'
       ? t('iconRail.bot')
       : showingPage === 'apps'
-        ? tLibrary('library')
+        ? libraryOn
+          ? tLibrary('library')
+          : tI18nComplete.raw('text89dd748442c1')
         : showingPage === 'goals'
           ? t('goals')
           : '';
@@ -348,7 +355,7 @@ export function ProjectSidebar({
     >
       <SidebarHeader
         // The desktop app's header is only the title-bar band: no bottom padding under it.
-        className={cn('kx-project-sidebar-header space-y-2 pr-3', desktopShell && !isMobile && !railed && 'pb-0')}
+        className={cn('kx-project-sidebar-header space-y-2 pr-3', desktopToolbar && !isMobile && !railed && 'pb-0')}
         data-peek={peek ? '' : undefined}
       >
         {/* Offcanvas everywhere: the whole panel slides, so the header keeps a
@@ -458,7 +465,7 @@ export function ProjectSidebar({
               <div ref={setSessionsFilterSlot} className="-mr-1.75 flex shrink-0 items-center" />
             )}
           </div>
-        ) : desktopShell && !isMobile ? (
+        ) : desktopToolbar && !isMobile ? (
           // The desktop app: the title-bar band is the window's toolbar. The
           // panel toggle, Back and Forward sit together at the panel's right
           // edge; closed, the shell draws them right after the window
@@ -466,7 +473,7 @@ export function ProjectSidebar({
           peek ? null : (
             // `-mr-2.5` puts the Forward caret on the list's icon column: its
             // right edge meets the `+` and the filter glyphs below.
-            <div className="kx-titlebar-row kx-titlebar-band-height kx-project-sidebar-titlebar -mr-2.5 flex w-[calc(100%+0.625rem)] items-center justify-end">
+            <div className="kx-titlebar-row kx-titlebar-band-height kx-project-sidebar-titlebar kx-project-sidebar-toolbar -mr-2.5 flex w-[calc(100%+0.625rem)] items-center justify-end">
               <DesktopWindowNav
                 toggleLabel={t('collapse')}
                 toggleHint={
@@ -690,7 +697,7 @@ export function ProjectSidebar({
         // With the rail, Help is on the rail and the workspace switcher sits at the panel's foot.
         // With the agent rail, the switcher is the rail's first item instead.
         menu && !agentRail ? <SidebarFooter className="pt-0">{menu}</SidebarFooter> : null
-      ) : desktopShell && !isMobile && (menu || help) ? (
+      ) : desktopToolbar && !isMobile && (menu || help) ? (
         // The desktop app: one row, the workspace on the left, Search and Help on the right.
         <SidebarFooter className="flex-row items-center gap-1 pt-0">
           {menu ? <div className="min-w-0">{menu}</div> : null}

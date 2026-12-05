@@ -5,6 +5,7 @@ import {
   WORKSPACE_SETTINGS_SECTION_ALIASES,
   WORKSPACE_SETTINGS_SECTIONS,
   parseWorkspaceSettingsSection,
+  workspaceSettingsAnchor,
   workspaceSettingsPath,
 } from './workspace-settings';
 
@@ -31,6 +32,17 @@ describe('workspace settings registry', () => {
     expect(parseWorkspaceSettingsSection('nope')).toBeNull();
     expect(parseWorkspaceSettingsSection('')).toBeNull();
     expect(parseWorkspaceSettingsSection(undefined)).toBeNull();
+  });
+
+  test('Security folded into General: its old links land on General at Sign-in', () => {
+    expect(WORKSPACE_SETTINGS_SECTIONS as readonly string[]).not.toContain('security');
+    expect(parseWorkspaceSettingsSection('security')).toBe('general');
+    expect(parseWorkspaceSettingsSection('settings')).toBe('general');
+    expect(parseWorkspaceSettingsSection('legal')).toBe('general');
+    expect(workspaceSettingsAnchor('security')).toBe('general-sign-in');
+    expect(workspaceSettingsAnchor('legal')).toBe('general-compliance');
+    expect(workspaceSettingsAnchor('general')).toBeNull();
+    expect(workspaceSettingsAnchor('toString')).toBeNull();
   });
 
   test('path is /workspaces/<id>/admin[/<section>]', () => {

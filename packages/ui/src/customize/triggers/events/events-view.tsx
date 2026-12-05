@@ -15,7 +15,7 @@
  */
 
 import type { WorkspaceEvent, WorkspaceEventHandledState } from '@kortix/sdk';
-import { useWorkspaceEvents } from '@kortix/sdk/react';
+import { useUnifiedTriggers, useWorkspaceEvents } from '@kortix/sdk/react';
 import {
   AppWindowIcon,
   BroadcastIcon,
@@ -24,6 +24,7 @@ import {
   ClockIcon,
   CpuIcon,
   type Icon,
+  PlugsConnectedIcon,
   WebhooksLogoIcon,
 } from '@phosphor-icons/react';
 import { useMemo } from 'react';
@@ -41,12 +42,17 @@ import { Tabs, TabsList, TabsTrigger } from '../../../primitives/tabs';
 import { useUiViewerId } from '../../../providers/ui-provider';
 import {
   EVENT_STATE_FILTERS,
+  type EmitterEventType,
   type EventProducerKind,
   type EventStateFilter,
   type EventsSearch,
   eventProducer,
+  eventTitle,
   eventsFilter,
+  shownSubject,
 } from './events-logic';
+import type { EventCatalogIndex } from '../schedule/event-catalog';
+import { useEventCatalogIndex } from '../schedule/use-event-catalog';
 
 /** Events per page. */
 const PAGE_SIZE = 50;
@@ -57,6 +63,7 @@ const PRODUCER_GLYPH: Record<EventProducerKind, Icon | null> = {
   person: null,
   session: ChatCircleIcon,
   app: AppWindowIcon,
+  connector: PlugsConnectedIcon,
   kortix: CpuIcon,
   webhook: WebhooksLogoIcon,
   schedule: ClockIcon,
@@ -78,6 +85,17 @@ const LANE = {
   state: 'flex shrink-0 items-baseline justify-end gap-1.5 whitespace-nowrap @md/events:w-28',
   time: 'w-16 shrink-0 text-right whitespace-nowrap tabular-nums',
 } as const;
+
+/** The names of the events a trigger records itself (no catalog declares them). */
+export function useEmitterTitle() {
+  const t = useTranslations('workspaceEvents');
+  return (type: EmitterEventType) =>
+    ({
+      'schedule.fired': t('titleScheduleFired'),
+      'webhook.received': t('titleWebhookReceived'),
+      'trigger.fired_manually': t('titleFiredManually'),
+    })[type];
+}
 
 export function useStateLabel() {
   const t = useTranslations('workspaceEvents');
@@ -161,6 +179,13 @@ export function EventsList({
   const filtered = Boolean(filter.types || filter.subject || filter.handled);
   const query = useWorkspaceEvents(projectId, filter, { limit: PAGE_SIZE, live: true });
   const shown = useMemo(() => query.data?.pages.flatMap((page) => page.events) ?? [], [query.data]);
+  // Names a person reads: each declared type's title and its source's, and each trigger's name.
+  const catalog = useEventCatalogIndex(projectId);
+  const triggersQuery = useUnifiedTriggers(projectId);
+  const triggerNames = useMemo(
+    () => new Map((triggersQuery.data?.triggers ?? []).map((trigger) => [trigger.id, trigger.name] as const)),
+    [triggersQuery.data],
+  );
 
   if (query.isLoading) {
     return (
@@ -200,6 +225,8 @@ export function EventsList({
             <EventRow
               key={event.id}
               event={event}
+              catalog={catalog}
+              triggerNames={triggerNames}
               open={event.id === openEventId}
               onOpen={() => onOpen(event.id)}
             />
@@ -228,10 +255,14 @@ export function EventsList({
 
 function EventRow({
   event,
+  catalog,
+  triggerNames,
   open,
   onOpen,
 }: {
   event: WorkspaceEvent;
+  catalog: EventCatalogIndex;
+  triggerNames: ReadonlyMap<string, string | null>;
   open: boolean;
   onOpen: () => void;
 }) {
@@ -239,9 +270,22 @@ function EventRow({
   const locale = useLocale();
   const viewerId = useUiViewerId();
   const stateLabel = useStateLabel();
+  const emitterTitle = useEmitterTitle();
   const producer = eventProducer(event, viewerId);
   const Glyph = PRODUCER_GLYPH[producer.kind];
-  const producerLabel = producer.kind === 'you' ? t('you') : producer.kind === 'person' ? t('member') : producer.label;
+  const declared = catalog.get(event.type);
+  const title = eventTitle(event.type, declared?.spec, emitterTitle);
+  const subject = shownSubject(event);
+  const producerLabel =
+    producer.kind === 'you'
+      ? t('you')
+      : producer.kind === 'person'
+        ? t('member')
+        : producer.kind === 'connector'
+          ? (declared?.source.title ?? producer.label)
+          : producer.kind === 'schedule' && event.source.startsWith('trigger:')
+            ? (triggerNames.get(producer.label) ?? t('trigger'))
+            : producer.label;
   // An older server sends no state: the cell keeps its width and shows a dash.
   const handled = event.handled;
   const runs = event.handlers ?? 0;
@@ -265,17 +309,23 @@ function EventRow({
           ) : null}
         </span>
         <span className="flex min-w-0 flex-1 items-baseline gap-2.5 overflow-hidden">
+          {/* The name first; the type and subject follow in meta ink for whoever filters or writes a trigger. */}
+          {title ? (
+            <span className={cn('max-w-full shrink-0 truncate text-sm', attention ? 'text-foreground' : 'text-muted-foreground')}>
+              {title}
+            </span>
+          ) : null}
           <span
             className={cn(
-              'max-w-full shrink-0 truncate font-mono text-sm',
-              attention ? 'text-foreground' : 'text-muted-foreground',
+              'min-w-0 truncate font-mono',
+              title ? 'text-muted-foreground hidden @lg/events:inline' : cn('shrink-0 text-sm', attention ? 'text-foreground' : 'text-muted-foreground'),
             )}
           >
             {event.type}
           </span>
-          {event.subject ? (
+          {subject ? (
             <span className="text-muted-foreground hidden min-w-0 truncate font-mono @xl/events:inline">
-              {event.subject}
+              {subject}
             </span>
           ) : null}
         </span>

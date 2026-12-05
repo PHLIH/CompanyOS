@@ -711,7 +711,6 @@ export function localApiEnvironment(options: {
     DAYTONA_TARGET: "local-test-provider-disabled",
     STRIPE_SECRET_KEY: "sk_test_local_flow_runner_disabled",
     STRIPE_WEBHOOK_SECRET: LOCAL_STRIPE_WEBHOOK_SECRET,
-    PIPEDREAM_WEBHOOK_SECRET: "local-flow-runner-disabled",
     SLACK_CLIENT_ID: "local-flow-runner-disabled",
     SLACK_CLIENT_SECRET: "local-flow-runner-disabled",
     SLACK_SIGNING_SECRET: "local-flow-runner-disabled",

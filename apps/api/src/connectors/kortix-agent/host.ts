@@ -1,7 +1,8 @@
 /**
  * Kortix's own agent-identity MCP servers: Kortix Vault, the password manager
- * and authenticator an agent uses as its own, and Kortix Agentic Payments,
- * the payment cards people give an agent (./payments.ts). Served by this API in-process, like the
+ * and authenticator an agent uses as its own, Kortix Agentic Payments, the
+ * payment cards people give an agent (./payments.ts), and Browser, whose
+ * accounts are signed-in Platinum browser profiles people give agents (./browser/). Served by this API in-process, like the
  * Google servers (../google/host.ts): `../egress.ts` hands every request for
  * {@link KORTIX_AGENT_MCP_ORIGIN} to `dispatchKortixAgentMcp`, and the name
  * does not resolve in DNS, so a request that bypassed the egress fails closed.
@@ -13,7 +14,7 @@
 
 export const KORTIX_AGENT_MCP_ORIGIN = 'https://agent.mcp.kortix.com';
 
-export const KORTIX_AGENT_SERVICES = ['vault', 'payments'] as const;
+export const KORTIX_AGENT_SERVICES = ['vault', 'payments', 'browser'] as const;
 export type KortixAgentService = (typeof KORTIX_AGENT_SERVICES)[number];
 
 const SERVICE_SET: ReadonlySet<string> = new Set(KORTIX_AGENT_SERVICES);
@@ -25,12 +26,14 @@ const SERVICE_ALIASES: Readonly<Record<string, KortixAgentService>> = { authenti
 export const KORTIX_AGENT_SLUGS: Record<KortixAgentService, string> = {
   vault: 'kortix_vault',
   payments: 'kortix_payments',
+  browser: 'kortix_browser',
 };
 
 /** Each service's name, as people read it. */
 export const KORTIX_AGENT_TITLES: Record<KortixAgentService, string> = {
   vault: 'Kortix Vault',
   payments: 'Kortix Agentic Payments',
+  browser: 'Browser',
 };
 
 export function kortixAgentMcpUrl(service: KortixAgentService): string {
@@ -64,6 +67,8 @@ const RESERVED_SLUGS: Readonly<Record<string, KortixAgentService>> = {
   kortix_agent_authenticator: 'vault',
   'kortix-payments': 'payments',
   kortix_payments: 'payments',
+  'kortix-browser': 'browser',
+  kortix_browser: 'browser',
 };
 
 const reservedService = (slug: string): KortixAgentService | null =>
@@ -85,3 +90,18 @@ export function reservedKortixAgentSlugRefusal(slug: string, provider: string, u
  * still apply.
  */
 export const isPerCallerConnectorSlug = (slug: string): boolean => reservedService(slug) !== null;
+
+/**
+ * The action of a Kortix agent-identity connector that adds an account. It
+ * runs as no account (the caller may have none yet), so the gateway resolves
+ * the connector without one for it. A service that lets an agent add its own
+ * accounts declares its action here; every other action needs an account.
+ */
+const ACCOUNT_CREATING_ACTIONS: Partial<Record<KortixAgentService, string>> = { browser: 'create_account' };
+
+export const isAccountCreatingActionName = (actionPath: string): boolean => Object.values(ACCOUNT_CREATING_ACTIONS).includes(actionPath);
+
+export function isAccountCreatingAction(baseUrl: string | null | undefined, actionPath: string): boolean {
+  const service = baseUrl ? kortixAgentServiceForUrl(baseUrl) : null;
+  return service !== null && ACCOUNT_CREATING_ACTIONS[service] === actionPath;
+}

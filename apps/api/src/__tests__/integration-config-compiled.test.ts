@@ -26,7 +26,7 @@ const { configCompiled } = await import('@kortix/db');
 const { db } = await import('../shared/db');
 const { fakePlatinum, workspaceWithVolume } = await import('./helpers/fake-config-volume');
 const { findConfigVolumeRow, moveConfigVolumeHead } = await import('../projects/config-volume/rows');
-const { compileConfigVersion, readCompiledConfig, resetCompiledMemo } = await import('../projects/config-volume/compiled');
+const { compileConfigVersion, readCompiledConfig, resetCompiledMemo, storeCompiledVersion, versionReaderOf } = await import('../projects/config-volume/compiled');
 const { runWithContext } = await import('../lib/request-context');
 const { stageSnapshot } = await import('../lib/server-timing');
 
@@ -70,6 +70,28 @@ async function settledOrWaiting(work: Promise<unknown>): Promise<'settled' | 'wa
 }
 
 describe('config_compiled', () => {
+  test('compile miss runs one record load, store/prune transaction and valid-pointer update', async () => {
+    const { cv } = await workspaceWithVolume(fake, 'cc-pointer-once', { [V(1)]: { 'kortix.yaml': VALID } });
+    const count = await queries(() => compileConfigVersion(cv, V(1), M));
+    expect(count).toBe(5);
+  });
+
+  test('direct stored records derive identically with a cold memo, including invalid versions', async () => {
+    for (const content of [VALID, BROKEN]) {
+      const { projectId, cv } = await workspaceWithVolume(fake, content === VALID ? 'cc-store-valid' : 'cc-store-invalid', { [V(1)]: { 'kortix.yaml': content } });
+      const compiled = await compileConfigVersion(cv, V(1), day(0));
+      const { record } = await versionReaderOf(cv, V(1));
+      resetCompiledMemo();
+      const reads = fake.calls.length;
+      const stored = await storeCompiledVersion(cv, V(1), record, day(1));
+      expect(stored).toEqual(compiled);
+      expect(fake.calls.length).toBe(reads);
+      expect(await lastValid(projectId)).toBe(content === VALID ? V(1) : null);
+      const [saved] = await db.select({createdAt:configCompiled.createdAt}).from(configCompiled).where(eq(configCompiled.projectId, projectId));
+      expect(saved?.createdAt).toEqual(day(1).now);
+    }
+  });
+
   test('a valid version serves its manifest file; a row loaded from Postgres derives the same value, key order included', async () => {
     const files = {
       'kortix.yaml': 'imports: [team]\ndefault_agent: worker\nagents:\n  worker:\n    mode: primary\n',

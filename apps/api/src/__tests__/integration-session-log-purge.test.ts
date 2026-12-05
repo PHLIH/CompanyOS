@@ -500,6 +500,7 @@ const SESSION_TABLES: Record<string, 'purged' | 'scrubbed' | `kept: ${string}`> 
   'bot_inbox_items.session_id': 'purged',
   'bot_runs.session_id': 'scrubbed',
   'bot_runs.parent_session_id': 'kept: an id',
+  'browser_account_runs.session_id': 'kept: an id', // a Browser account run: ids and times, no session content
   'session_logs.session_id': 'purged',
   'session_log_threads.session_id': 'purged',
   'session_log_messages.session_id': 'purged',

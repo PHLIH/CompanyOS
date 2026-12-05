@@ -6,7 +6,8 @@ import { ApiError } from '@kortix/sdk';
 import { isRetryableError, messageFor } from '@kortix/ui/workspace/new/use-create-workspace';
 import { uiSourcePath } from '@/test-utils/read-source';
 
-const pageSource = readFileSync(join(import.meta.dir, 'new-workspace-page.tsx'), 'utf8');
+// The form both create routes render (KRTX-5440).
+const pageSource = readFileSync(join(import.meta.dir, 'workspace-create-form.tsx'), 'utf8');
 const hookSource = readFileSync(uiSourcePath('workspace/new/use-create-workspace.ts'), 'utf8');
 
 /**

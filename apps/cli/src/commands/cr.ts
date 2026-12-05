@@ -3,15 +3,22 @@ import type {
   ChangeRequestDiffResponse,
   ChangeRequestMergePreview,
   ChangeRequestMergeResponse,
+  ChangeRequestRevertResponse,
   ChangeRequestStatus,
   ChangeRequestsListResponse,
 } from '../api/types.ts';
 import { ApiError, type ApiClient } from '../api/client.ts';
 import { type ReportArgError, rejectUnknownArgs, splitHelp } from '../command-argv.ts';
 import {
+  conflictLines,
   emitJson,
+  dataBoundaryMessage,
   fail,
+  featureDisabledMessage,
+  isNoWorkspaceError,
+  isWorkspaceDeletingError,
   missing,
+  repositoryDisconnectedCode,
   resolveProjectContext,
   surfaceApiError,
   takeFlagBool,
@@ -19,6 +26,8 @@ import {
   type CtxOpts,
 } from '../command-helpers.ts';
 import { C, help, pad, status } from '../style.ts';
+import { hasEnvTokenHost } from '../api/config.ts';
+import { machineErrors, writeMachineError } from '../token-denial.ts';
 import {
   changeRequestWebUrl,
   crDiff,
@@ -59,6 +68,13 @@ Subcommands:
                                          is refused (409, file:line and rule);
                                          --allow-secrets merges anyway after a
                                          person checked it. Agent sessions get 403.
+  revert <cr> [--allow-secrets]          Undo a merged CR: one new commit on its
+         [--json]                        base branch takes back what the merge
+                                         brought in; later commits stay. Needs
+                                         the merge permission. A CR reverts once;
+                                         a revert that conflicts with later
+                                         commits writes nothing (409, the files).
+                                         --allow-secrets as on merge.
   merge-preview <cr> [--json]            Can it merge? Lists any conflicts.
   request-changes <cr> --message "<t>"   Ask the agent that opened it to revise.
   close <cr>                             Close an open CR without merging.
@@ -133,6 +149,8 @@ export async function runCr(argv: string[]): Promise<number> {
       return crOpen(rest, ctxOpts, json);
     case 'merge':
       return crMerge(rest, ctxOpts);
+    case 'revert':
+      return crRevert(rest, ctxOpts, json);
     case 'merge-preview':
     case 'preview':
       return crMergePreview(rest[0], ctxOpts, json);
@@ -196,9 +214,8 @@ async function waitForCheck(ctx: NonNullable<Awaited<ReturnType<typeof resolvePr
 function crOutcomeLine(cr: ChangeRequest): string | null {
   const base = displayBranch(cr.base_ref);
   if (cr.status === 'merged') {
-    return cr.merge_mode === 'auto' || cr.auto_merge?.status === 'merged'
-      ? `Merged automatically into ${base}.`
-      : `Merged into ${base}.`;
+    const merged = isAutoMerged(cr) ? `Merged automatically into ${base}` : `Merged into ${base}`;
+    return cr.revert ? `${merged}, then reverted by commit ${cr.revert.commit_sha.slice(0, 7)}.` : `${merged}.`;
   }
   if (cr.status !== 'open') return null;
   if (isChecking(cr)) return `Not merged yet. It is still being checked: run kortix cr show ${cr.number} again.`;
@@ -207,6 +224,20 @@ function crOutcomeLine(cr: ChangeRequest): string | null {
   if (held?.retryable) return `Not merged yet.${reason} It is checked again on the next push.`;
   if (held?.code && AUTHOR_FIXES.has(held.code)) return `Not merged.${reason} Fix it and push: the push checks it again.`;
   return `Waits for a person to review and merge it.${reason}`;
+}
+
+const isAutoMerged = (cr: ChangeRequest) => cr.merge_mode === 'auto' || cr.auto_merge?.status === 'merged';
+
+/** The short note `cr ls` prints after the title: how the request merged, that it was reverted, or why it waits. */
+function lsNote(cr: ChangeRequest): string | null {
+  if (cr.status === 'merged') {
+    if (cr.revert) return `reverted by ${cr.revert.commit_sha.slice(0, 7)}`;
+    return isAutoMerged(cr) ? 'merged automatically' : null;
+  }
+  if (cr.status !== 'open') return null;
+  if (isChecking(cr)) return 'being checked';
+  if (cr.auto_merge?.status === 'held') return cr.auto_merge.reason ? `held: ${cr.auto_merge.reason}` : 'held';
+  return null;
 }
 
 function printOutcome(cr: ChangeRequest): void {
@@ -229,9 +260,10 @@ async function crJsonPayload(ctx: NonNullable<Awaited<ReturnType<typeof resolveP
   return { change_request: cr, merge_preview, url: await changeRequestWebUrl(ctx, cr.cr_id) };
 }
 
-function statusBadge(s: ChangeRequestStatus): string {
+function statusBadge(cr: Pick<ChangeRequest, 'status' | 'revert'>): string {
+  const s: ChangeRequestStatus = cr.status;
   if (s === 'open') return `${C.green}● open${C.reset}`;
-  if (s === 'merged') return `${C.cyan}✔ merged${C.reset}`;
+  if (s === 'merged') return cr.revert ? `${C.yellow}↩ reverted${C.reset}` : `${C.cyan}✔ merged${C.reset}`;
   return `${C.faded}× closed${C.reset}`;
 }
 
@@ -314,7 +346,7 @@ async function crLs(argv: string[], opts: CtxOpts, json = false): Promise<number
   }
 
   const numW = Math.max(...crs.map((c) => `#${c.number}`.length), 3);
-  const statusW = 10; // "× closed", "● open", "✔ merged" all fit
+  const statusW = 10; // "× closed", "● open", "✔ merged", "↩ reverted" all fit
   const headBaseStrs = crs.map(
     (c) => `${displayBranch(c.head_ref)} → ${displayBranch(c.base_ref)}`,
   );
@@ -326,8 +358,9 @@ async function crLs(argv: string[], opts: CtxOpts, json = false): Promise<number
   );
   for (let i = 0; i < crs.length; i += 1) {
     const cr = crs[i];
+    const note = lsNote(cr);
     process.stdout.write(
-      `  ${pad(`#${cr.number}`, numW)}  ${pad(statusBadge(cr.status), statusW)}  ${pad(headBaseStrs[i], branchW)}  ${cr.title}\n`,
+      `  ${pad(`#${cr.number}`, numW)}  ${pad(statusBadge(cr), statusW)}  ${pad(headBaseStrs[i], branchW)}  ${cr.title}${note ? `  ${C.dim}${note}${C.reset}` : ''}\n`,
     );
   }
   process.stdout.write(
@@ -355,7 +388,7 @@ async function crShow(ref: string | undefined, opts: CtxOpts, json = false): Pro
 
   process.stdout.write('\n');
   process.stdout.write(`  ${C.bold}#${cr.number}${C.reset}  ${cr.title}\n`);
-  process.stdout.write(`  ${statusBadge(cr.status)}\n`);
+  process.stdout.write(`  ${statusBadge(cr)}\n`);
   printOutcome(cr);
   process.stdout.write('\n');
   if (cr.description) {
@@ -374,6 +407,11 @@ async function crShow(ref: string | undefined, opts: CtxOpts, json = false): Pro
     const m = cr.merge_commit_sha?.slice(0, 7);
     process.stdout.write(
       `  ${C.dim}Merged ${C.reset}${relativeTime(cr.merged_at)}${m ? `  ${C.faded}${m}${C.reset}` : ''}\n`,
+    );
+  }
+  if (cr.revert) {
+    process.stdout.write(
+      `  ${C.dim}Reverted ${C.reset}${relativeTime(cr.revert.reverted_at)}  ${C.faded}${cr.revert.commit_sha.slice(0, 7)}${C.reset}\n`,
     );
   }
   if (cr.closed_at && cr.status === 'closed') {
@@ -540,6 +578,103 @@ async function crMerge(argv: string[], opts: CtxOpts): Promise<number> {
   if (also.length > 0) {
     process.stdout.write(
       `  ${C.dim}Also merged ${also.map((other) => `#${other.number}`).join(', ')}: their commits landed with it.${C.reset}\n`,
+    );
+  }
+  process.stdout.write('\n');
+  return 0;
+}
+
+/** True for a refusal that `surfaceApiError` words itself with a hint of its own (reconnect link, feature gate, data boundary, no workspace, workspace closing). */
+function hasCommonHint(err: unknown): boolean {
+  return (
+    isNoWorkspaceError(err) ||
+    repositoryDisconnectedCode(err) ||
+    isWorkspaceDeletingError(err) ||
+    featureDisabledMessage(err) !== null ||
+    dataBoundaryMessage(err) !== null
+  );
+}
+
+/**
+ * The revert's refusals that a person acts on. A 409 with a string `code`
+ * prints the server's message, its stable `code`, the conflicting files and
+ * the server's `remediation`, and exits 1. A 403 also names the permission the
+ * server says it needs. A 409 the common printer gives a hint of its own (for
+ * example `repository_disconnected`), a 409 without a code, a 404 and a 5xx go
+ * to the common printer unchanged.
+ */
+function surfaceRevertError(err: unknown): number {
+  if (!(err instanceof ApiError)) return surfaceApiError(err);
+  const body = err.body as { code?: unknown; action?: unknown; remediation?: unknown; conflicts?: unknown } | null;
+  if (err.status === 403) {
+    const exit = surfaceApiError(err);
+    if (typeof body?.action === 'string' && body.action && !machineErrors()) {
+      process.stderr.write(`  Needs the permission ${body.action}.\n`);
+    }
+    return exit;
+  }
+  const code = typeof body?.code === 'string' ? body.code : null;
+  if (err.status !== 409 || !code || hasCommonHint(err)) return surfaceApiError(err);
+  if (machineErrors()) {
+    const conflicts = Array.isArray(body?.conflicts) ? body.conflicts.filter((file): file is string => typeof file === 'string') : [];
+    writeMachineError({ kind: 'failed', status: 409, code, message: err.message, ...(conflicts.length > 0 ? { conflicts } : {}) });
+    return 1;
+  }
+  process.stderr.write(`${status.err(err.message)}\n  code: ${code}\n${conflictLines(err)}`);
+  const remediation = typeof body?.remediation === 'string' && body.remediation ? body.remediation : null;
+  if (remediation) {
+    process.stderr.write(`  ${C.dim}${remediation}${C.reset}\n`);
+  } else if (code === 'CR_SECRET_DETECTED' && !hasEnvTokenHost()) {
+    // Fallback for a server that sends no remediation. An agent session may not override: it gets no hint.
+    process.stderr.write('  Pass --allow-secrets to revert anyway after a person checked it.\n');
+  }
+  return 1;
+}
+
+/**
+ * Undo a merged CR (`POST …/revert`): one new commit on the base branch takes
+ * back what the merge brought in. The request stays merged and gains `revert`.
+ */
+async function crRevert(argv: string[], opts: CtxOpts, json = false): Promise<number> {
+  let allowSecrets = false;
+  try {
+    allowSecrets = takeFlagBool(argv, ['--allow-secrets']);
+  } catch (err) {
+    return fail((err as Error).message);
+  }
+  const unknown = rejectUnknownArgs(argv.filter((arg) => arg.startsWith('-')), HELP, argError);
+  if (unknown !== null) return unknown;
+  const ref = argv.find((arg) => !arg.startsWith('-'));
+  if (!ref) return missing('a CR number or uuid');
+  const ctx = await resolveProjectContext(opts);
+  if (!ctx) return 1;
+  const cr = await resolveCr(ctx, ref);
+  if (!cr) return 1;
+
+  let result: ChangeRequestRevertResponse;
+  try {
+    result = await ctx.client.post<ChangeRequestRevertResponse>(
+      `/workspaces/${ctx.projectId}/change-requests/${cr.cr_id}/revert`,
+      allowSecrets ? { allow_secrets: true } : {},
+    );
+  } catch (err) {
+    return surfaceRevertError(err);
+  }
+  if (json) {
+    emitJson(result);
+    return 0;
+  }
+
+  const sha = result.revert.commit_sha.slice(0, 7);
+  const base = displayBranch(result.change_request?.base_ref ?? cr.base_ref);
+  process.stdout.write(
+    `\n  ${C.green}✓${C.reset} Reverted ${C.bold}CR #${cr.number}${C.reset} on ${base} with commit ${C.faded}${sha}${C.reset}.\n`,
+  );
+  // The merge carried these requests' commits too, so the revert undid them.
+  const also = result.also_reverted ?? [];
+  if (also.length > 0) {
+    process.stdout.write(
+      `  ${C.dim}Also reverted ${also.map((other) => `#${other.number}`).join(', ')}: the same merge carried them.${C.reset}\n`,
     );
   }
   process.stdout.write('\n');

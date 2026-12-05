@@ -107,7 +107,7 @@ export const MENU_TRANSLATION_KEYS: Readonly<Record<string, string>> = {
   'capture recording screen devices install enrollment': 'textf12162aa6ac0',
   'channels channel slack teams discord email telegram inbox inbound messaging':
     'textbc0c928676d0',
-  'connectors connections pipedream mcp openapi postman collections connector': 'text40f61622c4a4',
+  'connectors connections mcp openapi postman collections connector': 'texte3b9f31f9549',
   'credits coins billing usage tokens cost explain explained': 'text5cc7f54069fc',
   'customize configure setup capabilities overview hub': 'textc6bd146b2125',
   'density conversation verbosity compact minimal normal quiet activity thinking text detail steps working burst':

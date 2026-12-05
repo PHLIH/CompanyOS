@@ -57,7 +57,6 @@ const FLAGGED_ACTION_PREFIXES = {
   event_triggers: ['trigger.event_apps.', 'trigger.event_types.', 'webhook.event.'],
   chat: ['project.space.', 'space.'],
   session_groups: ['project.session_group.', 'session.group.'],
-  calendar: ['project.calendar.'],
 };
 
 // Actions of the legacy sandbox provider: its code still serves old boxes, and the docs name Platinum only.
@@ -71,6 +70,8 @@ const REMOVED_ACTION_PREFIXES = [
   'project.artifact.live.',
   'project.artifact.doc.',
   'project.artifact.activity',
+  // The workspace calendar (removed 2026-12-04).
+  'project.calendar.',
 ];
 
 function hiddenActionFilter(actions) {

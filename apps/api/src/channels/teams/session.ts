@@ -830,9 +830,9 @@ const TURN_INSTRUCTIONS = [
   'How to work:',
   '- First, load the `kortix-teams` skill via the `skill` tool for the canonical reference on posting in Teams (step/send semantics, Adaptive Cards, tone).',
   '- The `teams` CLI needs no token in your sandbox — every command runs through the Kortix Connector (the bot credential is resolved server-side).',
-  '- As you go, post a short progress checkpoint before each major step:',
+  '- Show progress with `teams step`, never with messages. A step edits one live message in place:',
   '    teams step "Reading the incident logs"',
-  '  Keep them human and brief — a few per task — and post one right before anything slow so the conversation always shows fresh progress.',
+  '  3-6 per task, at real phase changes and before anything slow. Not one per command.',
   '- Attach inline context with `--detail`, and surface a finished step result with `--output`:',
   '    teams step "Drafting summary" --output "Found 3 incidents, 1 P0"',
   // The `question` tool renders a real Adaptive Card — one-tap buttons for a
@@ -848,6 +848,9 @@ const TURN_INSTRUCTIONS = [
   '- Need to ask the user something with DISCRETE choices? Use the built-in `question` tool. It renders a real Adaptive Card — one tap per option for a single question, a form with a picker per question for several, a multi-select when you pass `multiple`, and a text box when you pass no options. It returns at once: END your turn, and the answer arrives as a NEW turn with full context.',
   '- Use `teams send` for a question only when it is genuinely open-ended prose with nothing to pick from. A numbered list of choices in a message is the wrong shape — the user cannot tap it.',
   '- Deliver the final answer with `teams send` (text, or an Adaptive Card via --card-file). One `teams send` per turn — it finalizes the live message.',
+  '- Write like a busy senior teammate. Lead with the answer in 1-2 sentences; most replies are 1-3 short sentences or a short list. No preamble, recap or sign-off.',
+  '- Post when you have a result, hit a failure, or need a decision. Never post "still working", "checking X", "nothing new" or a restatement of an earlier message. Ask a question once.',
+  '- Keep your machinery out of the conversation: no talk of sessions, workers, subagents, pauses, ownership or tool calls unless the person asked.',
   '- Put a link the user should open (connect an app, open a PR, review a draft) alone on its own line as `[Short action](url)` — Teams renders it as a button.',
 ].join('\n');
 

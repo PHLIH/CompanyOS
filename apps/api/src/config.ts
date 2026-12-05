@@ -246,6 +246,18 @@ const envSchema = z.object({
   CLAUDE_CODE_PATH: z.string().trim().optional().default('claude'),
   // 'false' stops the Apps deployment worker; 'static' drives only static deployments.
   KORTIX_APPS_WORKER_ENABLED: optStr,
+  // App custom domains on Kortix Cloud (apps/domains.ts): Cloudflare for SaaS
+  // custom hostnames on the Apps zone, and one Worker route per hostname to
+  // the script `<KORTIX_APPS_DOMAINS_WORKER>-<INTERNAL_KORTIX_ENV>`
+  // (infra/cloudflare/workers/apps-router/wrangler.domains.toml). The token
+  // needs, on that zone only: SSL and Certificates Edit, Workers Routes Edit.
+  // Unset on self-host: there Caddy serves a verified domain directly
+  // (on-demand TLS).
+  KORTIX_APPS_DOMAINS_CLOUDFLARE_API_TOKEN: optStr,
+  KORTIX_APPS_DOMAINS_CLOUDFLARE_ZONE_ID: optStr,
+  KORTIX_APPS_DOMAINS_WORKER: z.string().trim().optional().default('kortix-apps-domains'),
+  // The CNAME target customers point their domain at. Default: `cname.<Apps base domain>`.
+  KORTIX_APPS_DOMAINS_CNAME_TARGET: optStr,
   // Global background-worker switch. API-only and migration-shadow deployments
   // keep request handling active while disabling every recurring write loop.
   KORTIX_WORKERS_ENABLED: optBoolTrue,
@@ -1004,13 +1016,6 @@ const envSchema = z.object({
   // ── Frontend (optional) ──────────────────────────────────────────────────
   FRONTEND_URL: optUrl('http://localhost:3000'),
 
-  // ── Pipedream Connect (optional — powers the Connector's 1-click connectors) ─
-  PIPEDREAM_CLIENT_ID: optStr,
-  PIPEDREAM_CLIENT_SECRET: optStr,
-  PIPEDREAM_PROJECT_ID: optStr,
-  PIPEDREAM_ENVIRONMENT: optStrDefault('production'),
-  PIPEDREAM_WEBHOOK_SECRET: optStr,
-
   // ── Composio Connect (optional — powers provider-neutral connector connect) ─
   COMPOSIO_API_KEY: optStr,
   // Optional: signing secret of the Composio project webhook subscription; required to receive app-event triggers.
@@ -1567,6 +1572,10 @@ export const config = {
   KORTIX_APPS_DEFAULT_ALWAYS_ON: env.KORTIX_APPS_DEFAULT_ALWAYS_ON,
   CLAUDE_CODE_PATH: env.CLAUDE_CODE_PATH || 'claude',
   KORTIX_APPS_WORKER_ENABLED: env.KORTIX_APPS_WORKER_ENABLED,
+  KORTIX_APPS_DOMAINS_CLOUDFLARE_API_TOKEN: env.KORTIX_APPS_DOMAINS_CLOUDFLARE_API_TOKEN,
+  KORTIX_APPS_DOMAINS_CLOUDFLARE_ZONE_ID: env.KORTIX_APPS_DOMAINS_CLOUDFLARE_ZONE_ID,
+  KORTIX_APPS_DOMAINS_WORKER: env.KORTIX_APPS_DOMAINS_WORKER || 'kortix-apps-domains',
+  KORTIX_APPS_DOMAINS_CNAME_TARGET: env.KORTIX_APPS_DOMAINS_CNAME_TARGET,
   KORTIX_WORKERS_ENABLED: env.KORTIX_WORKERS_ENABLED,
   KORTIX_PROCESS_ROLE: env.KORTIX_PROCESS_ROLE,
   ECS_CONTAINER_METADATA_URI_V4: env.ECS_CONTAINER_METADATA_URI_V4,
@@ -1630,13 +1639,6 @@ export const config = {
 
   // ─── API Key Hashing ──────────────────────────────────────────────────────
   API_KEY_SECRET: env.API_KEY_SECRET,
-
-  // ─── Pipedream Connect (Connector 1-click connectors) ──────────────────────
-  PIPEDREAM_CLIENT_ID: env.PIPEDREAM_CLIENT_ID,
-  PIPEDREAM_CLIENT_SECRET: env.PIPEDREAM_CLIENT_SECRET,
-  PIPEDREAM_PROJECT_ID: env.PIPEDREAM_PROJECT_ID,
-  PIPEDREAM_ENVIRONMENT: env.PIPEDREAM_ENVIRONMENT,
-  PIPEDREAM_WEBHOOK_SECRET: env.PIPEDREAM_WEBHOOK_SECRET,
 
   // ─── Composio Connect (Connector connect provider) ─────────────────────────
   COMPOSIO_API_KEY: env.COMPOSIO_API_KEY,

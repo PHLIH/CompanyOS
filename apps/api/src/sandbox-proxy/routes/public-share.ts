@@ -11,7 +11,8 @@ import {
   touchPublicShare,
   transcriptShareViewerUrl,
 } from '../../shared/session-public-shares';
-import { previewOriginFor } from '../preview-hosts';
+import { previewOriginFor, sandboxHostLabel } from '../preview-hosts';
+import { notePreviewPortInUse } from '../preview-ports-in-use';
 import { forwardToSandbox, stripFrameAncestors } from './preview';
 
 const publicShareApp = new Hono();
@@ -112,6 +113,16 @@ publicShareApp.get('/:token', async (c) => {
         ? previewOriginFor(row.externalId, STATIC_FILE_SHARE_PORT)
         : null
     : null;
+  // Whoever opens the link next reaches this port's own host: its certificate
+  // may be issued (the self-host TLS gate, preview-ports-in-use.ts).
+  if (previewOrigin && row.externalId) {
+    await notePreviewPortInUse({
+      sandboxLabel: sandboxHostLabel(row.externalId),
+      externalId: row.externalId,
+      port: row.resourceType === 'file' ? STATIC_FILE_SHARE_PORT : row.port!,
+      opener: `account:${row.accountId}`,
+    }).catch(() => false);
+  }
   // A transcript share is rendered by the web app, not by the sandbox.
   const publicUrl = row.resourceType === 'transcript'
     ? transcriptShareViewerUrl(token)

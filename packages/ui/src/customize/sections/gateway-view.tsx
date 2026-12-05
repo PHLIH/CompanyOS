@@ -95,6 +95,7 @@ import { GatewayAccessTab } from './gateway-access-tab';
 import { DataBoundaryModelsNotice } from './llm-provider/data-boundary-notice';
 import { CustomProviderPanel } from './llm-provider/custom-provider-panel';
 import { ModelsTab } from './llm-provider/models-tab';
+import { ProjectDefaultEffortPicker } from './project-default-effort-picker';
 import { GatewayLogs } from './view/gateway/gateway-logs';
 import { GatewayOverview } from './view/gateway/gateway-overview';
 import { GatewayRouting } from './view/gateway/gateway-routing';
@@ -412,6 +413,9 @@ export function LlmManagementView({
   // user cannot trigger a forbidden write.
   const canWrite =
     useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_MODEL_WRITE).allowed === true;
+  // The default effort's route asks for `project.settings.write`.
+  const canWriteEffort =
+    useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_SETTINGS_WRITE).allowed === true;
 
   // Follow an external deep-link (e.g. openCustomize('llm-providers')) to its
   // tab. Page tab clicks update the URL without a server navigation.
@@ -464,9 +468,19 @@ export function LlmManagementView({
         // that all of the project's agents share, and the line says so.
         agentScoped ? tAgentScope('modelsDescription') : MODELS_PAGE_DESCRIPTION
       }
-      // The workspace default is a page-level setting: it sits in the header
-      // beside the title, so the tab strip below gets the full width.
-      action={canWrite && !agentScoped ? <ProjectDefaultPicker projectId={projectId} /> : undefined}
+      // The workspace defaults are page-level settings: the default model and
+      // the default reasoning effort sit in the header beside the title, so the
+      // tab strip below gets the full width. Each control gates on its own
+      // grant: the model on `project.model.write`, the effort on
+      // `project.settings.write` (its route's).
+      action={
+        agentScoped || (!canWrite && !canWriteEffort) ? undefined : (
+          <div className="flex shrink-0 items-center gap-2">
+            {canWrite ? <ProjectDefaultPicker projectId={projectId} /> : null}
+            {canWriteEffort ? <ProjectDefaultEffortPicker projectId={projectId} /> : null}
+          </div>
+        )
+      }
       filters={
         <>
           {agentScoped ? (

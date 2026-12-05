@@ -77,6 +77,7 @@ import { TriggerOptions } from './trigger-options';
 import { useEventAppConnect } from './use-event-app-connect';
 import { WhenEvent } from './when-event';
 import { WhenField } from './when-field';
+import { useDeclaredDataFields } from './use-event-catalog';
 import { WhenLogFilters, useLogPreview } from './when-log';
 import { WhenSchedule } from './when-schedule';
 import { WhenWebhook } from './when-webhook';
@@ -101,6 +102,8 @@ export interface TriggerComposerProps {
   initialApp?: { app: string; source?: string; provider?: string } | null;
   /** Opens on App event with this connector of the project chosen, e.g. from its own page. */
   initialConnector?: { slug: string; name: string } | null;
+  /** Opens with this event type picked, e.g. a connector's Events tab ("Create trigger"). Still changeable. */
+  initialEvent?: string | null;
   /** Posts to this channel or DM, e.g. from its Triggers tab. Still changeable. */
   initialSpace?: { spaceId: string; kind: 'channel' | 'dm' } | null;
 }
@@ -153,6 +156,7 @@ function ComposerForm({
   initialApp = null,
   initialConnector = null,
   initialSpace = null,
+  initialEvent = null,
   onBusyChange,
 }: TriggerComposerProps & { onBusyChange: (busy: boolean) => void }) {
   const viewerId = useUiViewerId();
@@ -171,6 +175,8 @@ function ComposerForm({
       spaceId: initialSpace?.spaceId ?? null,
     }),
     ...(initialSpace ? { sessionAccess: spaceTriggerAccess(initialSpace.kind, viewerId) } : {}),
+    // An event picked where the person came from (a connector's Events tab): the field opens folded on it.
+    ...(initialEvent ? { kind: 'log' as const, logTypes: initialEvent } : {}),
   }));
   const patch: PatchDraft = (next) => setDraft((d) => ({ ...d, ...next }));
   const [showProblems, setShowProblems] = useState(false);
@@ -213,6 +219,8 @@ function ComposerForm({
   const webhookUrl = webhookUrlFor(webhookRoot, projectId, slugify(draft.customId.trim() || name.trim()));
   // Any workspace event: the last matches preview the glob and give the instruction its fields.
   const logPreview = useLogPreview(projectId, draft);
+  // The fields the picked event's source declares: chips before any such event happened.
+  const declaredFields = useDeclaredDataFields(projectId, draft);
 
   const problems = validate(draft, { name, configFields, app, programAgent: resolveProgramAgent(agents, draft.agent) }, tI18nComplete);
   const shown = showProblems ? problems : [];
@@ -421,6 +429,7 @@ function ComposerForm({
               patch={patch}
               payloadSchema={draft.eventType?.payload_schema}
               logSample={logPreview.events[0] ?? null}
+              declaredFields={declaredFields}
               error={blockError('then')}
             />
           </section>

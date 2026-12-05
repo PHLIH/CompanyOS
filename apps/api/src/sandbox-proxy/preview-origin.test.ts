@@ -70,6 +70,16 @@ mock.module('../shared/session-public-shares', () => ({
   touchPublicShare: async () => {},
 }));
 
+// The shared list of opened ports (a database table): record what an open notes.
+const notes: Array<{ sandboxLabel: string; externalId: string; port: number; opener: string }> = [];
+mock.module('./preview-ports-in-use', () => ({
+  NEW_PREVIEW_PORTS_PER_WEEK: 8,
+  listOpenedPreviewPorts: async () => [],
+  notePreviewPortInUse: async (open: { sandboxLabel: string; externalId: string; port: number; opener: string }) => {
+    notes.push(open);
+    return true;
+  },
+}));
 const { handlePreviewOriginRequest } = await import('./preview-origin');
 const { preparePreviewHostWsUpgrade } = await import('./ws-proxy');
 const { mintPreviewSession } = await import('./preview-session');
@@ -141,6 +151,15 @@ describe('preview origin auth gate', () => {
     expect(cookies.length).toBe(2);
     expect(cookies.every((c) => c.includes('Secure'))).toBe(true);
     expect(cookies.some((c) => c.includes('Partitioned'))).toBe(true);
+  });
+
+  test('the bounce never leaves the preview, whatever the path starts with', async () => {
+    for (const path of ['//evil.example/x', '///evil.example/x', '/\\evil.example/x']) {
+      const [req, url] = request(`${path}?token=good`, { headers: { 'sec-fetch-dest': 'document' } });
+      const res = await handlePreviewOriginRequest(req, url);
+      expect(res?.status).toBe(302);
+      expect(res?.headers.get('location')).toBe('/evil.example/x');
+    }
   });
 
   test('a token in the URL is exchanged for a cookie and bounced off the address bar', async () => {
@@ -749,3 +768,17 @@ describe('preview navigation tickets', () => {
     expect(forwarded).toBe(0);
   });
 });
+
+describe('the ports whose certificate the self-host TLS gate issues', () => {
+  test('a member opening a preview marks its port in use; a refused open does not', async () => {
+    notes.length = 0;
+    const [refusedReq, refusedUrl] = request('/?token=bad', {}, 'p8090-sbx-known.localhost:8008');
+    expect((await handlePreviewOriginRequest(refusedReq, refusedUrl))?.status).toBe(401);
+    expect(notes).toEqual([]);
+
+    const [req, url] = request('/?token=good', {}, 'p8090-sbx-known.localhost:8008');
+    expect((await handlePreviewOriginRequest(req, url))?.status).not.toBe(401);
+    expect(notes).toEqual([{ sandboxLabel: 'sbx-known', externalId: 'sbx_KNOWN', port: 8090, opener: 'user:user-1' }]);
+  });
+});
+

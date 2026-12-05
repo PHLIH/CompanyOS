@@ -980,6 +980,9 @@ function scanFile(file) {
       const coveredSnapshotsFallbackCopy =
         file === path.join(uiSrcDir, 'customize/settings/tabs/snapshots-tab.tsx') &&
         catalogRoot === 'DEFAULT_SNAPSHOTS_COPY';
+      const coveredExperimentalFallbackCopy =
+        file === path.join(uiSrcDir, 'customize/settings/tabs/experimental-tab.tsx') &&
+        catalogRoot === 'DEFAULT_EXPERIMENTAL_COPY';
       const coveredPublicMetadata =
         file === path.join(srcDir, 'lib/seo/public-content.ts') &&
         localizedPublicMetadataText.has(node.text);
@@ -1197,6 +1200,7 @@ function scanFile(file) {
         !coveredForeignToolFixture &&
         !coveredRoleCapabilityCopy &&
         !coveredSnapshotsFallbackCopy &&
+        !coveredExperimentalFallbackCopy &&
         !coveredPublicMetadata &&
         !coveredWallpaperDownload &&
         !coveredDesignToken &&

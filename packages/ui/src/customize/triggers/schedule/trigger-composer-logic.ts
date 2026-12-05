@@ -694,15 +694,22 @@ export interface LogVariable {
   token: string;
   /** The value in the sample event, as text, for the chip's hint. Null without one. */
   example: string | null;
+  /** What the source declares the field holds (the event catalog). Null for a field it does not declare. */
+  description?: string | null;
 }
+
+/** A key the template can address with a dot; any other (`a-b`, `a b`) reads through {{ event.data }}. */
+const ADDRESSABLE_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /**
  * The tokens an event trigger's instruction can use: the type, the subject,
- * and each top-level field of `data` in a recent matching event (none when
- * the log holds no match yet).
+ * every data field the picked event's source declares (offered before any
+ * such event happened), then each other top-level field of `data` in a recent
+ * matching event.
  */
 export function logVariables(
   sample: { type: string; subject: string | null; data: Record<string, unknown> } | null,
+  declared: Record<string, { type: string; description: string }> = {},
 ): LogVariable[] {
   const text = (value: unknown) =>
     value === null || value === undefined ? null : typeof value === 'string' ? value : JSON.stringify(value);
@@ -710,9 +717,13 @@ export function logVariables(
     { field: 'type', token: '{{ event.type }}', example: sample?.type ?? null },
     { field: 'subject', token: '{{ event.subject }}', example: sample?.subject ?? null },
   ];
-  for (const [key, value] of Object.entries(sample?.data ?? {})) {
-    // A key the template cannot address with a dot (`a-b`, `a b`) stays out: it reads through {{ event.data }}.
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+  const data = sample?.data ?? {};
+  for (const [key, spec] of Object.entries(declared)) {
+    if (!ADDRESSABLE_KEY.test(key)) continue;
+    fields.push({ field: `data.${key}`, token: `{{ event.data.${key} }}`, example: text(data[key]), description: spec.description || null });
+  }
+  for (const [key, value] of Object.entries(data)) {
+    if (!ADDRESSABLE_KEY.test(key) || key in declared) continue;
     fields.push({ field: `data.${key}`, token: `{{ event.data.${key} }}`, example: text(value) });
   }
   return fields;

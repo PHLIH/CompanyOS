@@ -24,6 +24,7 @@ const EXCLUDED: Array<{ route: RegExp; reason: string }> = [
   { route: /^(GET|PUT|POST|DELETE) \/v1\/(projects|workspaces)\/:workspaceId\/sessions\/:sessionId\/drive-sync\//, reason: "the session box's drive-sync daemon; takes only that sandbox's credential" },
   { route: /^(GET|POST|DELETE) \/v1\/mcp$/, reason: 'MCP streamable-HTTP endpoint, described by the MCP protocol' },
   { route: /^GET \/v1\/artifacts\/(s|p)\//, reason: 'artifact content server: the bytes of an artifact, capability-gated' },
+  { route: /^GET \/v1\/apps\/icons\//, reason: 'App icon bytes for an <img>, capability-gated by a signed token (apps/icon-routes.ts)' },
   { route: /^GET \/v1\/artifacts\/meta\/:artifactId$/, reason: "the public artifact page's chrome (title, type), read only by that page" },
 ];
 

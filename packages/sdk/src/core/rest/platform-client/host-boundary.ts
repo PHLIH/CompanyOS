@@ -312,7 +312,7 @@ export function startConnectorSetupLink(
 }
 
 /**
- * Persist the connection the hosted Pipedream page just made, and tell the
+ * Persist the connection the hosted sign-in page just made, and tell the
  * session that asked for it. The hosted page cannot call back into us, so the
  * client that opened it polls this until `connected` is true. Idempotent: a
  * repeat call on an already-connected connector returns `true` without

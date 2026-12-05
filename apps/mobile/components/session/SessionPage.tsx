@@ -16,7 +16,6 @@ import React, { useMemo, useCallback, useRef, useEffect, useLayoutEffect, useSta
 import {
   View,
   FlatList,
-  ScrollView,
   Animated,
   Easing,
   Platform,
@@ -42,11 +41,10 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import { KortixLoader } from '@/components/kortix/kortix-loader';
 import { useColorScheme } from 'nativewind';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { XIcon, CaretUpIcon, CaretDownIcon } from '@/lib/icons';
+import { CaretDownIcon } from '@/lib/icons';
 import type { SheetRef } from '@/components/kortix/sheet';
 import { FLOATING_MENU_CLEARANCE, FloatingMenuButton } from '@/components/session/FloatingMenuButton';
 import { ConnectProviderSheet } from '@/components/session/ConnectProviderSheet';
@@ -64,7 +62,6 @@ import { SubAgentListSheet } from '@/components/session/SubAgentListSheet';
 import { useComposerModels, useProjectDetail, useSessionMessageAuthors, useSessionParticipants } from '@/lib/projects/hooks';
 import { messageAvatarPerson, messageSessionAuthor, type AvatarPerson } from '@/lib/session/participants';
 import { stopRefusalMessage, turnStoppedBy, viewerMayStop } from '@/lib/session/turn-stop';
-import { ParticipantAvatar } from '@/components/session/ParticipantAvatar';
 import { latestAssistantAgent, threadAgents } from '@/lib/session/composer-config';
 import { agentRunsProgram, isModelUnavailable } from '@/lib/session/composer-model';
 import { offeredModelCount } from '@/lib/session/model-picker';
@@ -90,6 +87,7 @@ import {
   removeOptimisticMessage,
   removeSessionMessage,
   sessionMessageIds,
+  isOptimisticMessage,
   sessionStatus as readSessionStatus,
   setLocalSessionStatus,
   usePendingPermissions,
@@ -125,15 +123,14 @@ import {
 } from '@kortix/sdk/react';
 import {
   createSessionPrompt,
-  deleteSessionPrompt,
   latestPromptModel,
-  listSessionPrompts,
   notifyHostSignal,
-  retrySessionPrompt,
   SESSION_LOG_MINOR,
   SESSION_LOG_SCHEMA,
   sessionLogTurns,
+  sessionLogMessageDelivery,
   sessionPromptActions,
+  type SessionLogMessage,
   type SessionLogThread,
   type SessionLogTurn,
   type SessionPrompt,
@@ -197,7 +194,8 @@ import { useToast } from '@/components/kortix/toast-provider';
 import { pinnedPermission } from '@/lib/session/permission-prompt';
 import { useTabStore } from '@/stores/tab-store';
 import { useMessageQueueStore } from '@/stores/message-queue-store';
-import { queueHeaderLabel, queueRowCaption, queueRowSendLabel, queueRowText } from '@/lib/session/queue-undo';
+import { QueuePanel } from './QueuePanel';
+import { pendingQueueRows } from '@/lib/session/queue-undo';
 import { useSessionPromptRequestStore } from '@/stores/session-prompt-request-store';
 import { useSandboxContext } from '@/contexts/SandboxContext';
 import { useAuthContext } from '@/contexts/AuthContext';
@@ -224,6 +222,7 @@ import { CompactionMarker } from './turn/compaction-divider';
 import { QuestionPrompt } from './QuestionPrompt';
 import { PermissionPromptCard } from './PermissionPromptCard';
 import { MarkdownActionsProvider } from '@/components/markdown/inline-code';
+import { SessionChangeRequestsProvider } from './SessionChangeRequestsProvider';
 import { ToolFilePreviewHost, useToolFilePreviewStore } from '@/components/session/tool/shared/navigation';
 import { SandboxPreviewSheet } from '@/components/session/SandboxPreviewSheet';
 import { ActivitySheetHost } from '@/components/session/turn/activity-sheet';
@@ -302,6 +301,11 @@ function emptyThread(threadId: string): SessionLogThread {
     schema: SESSION_LOG_SCHEMA, v: SESSION_LOG_MINOR, thread_id: threadId, parent_thread_id: null, spawned_by: null,
     agent: null, title: null, created_at: '', messages: [],
   };
+}
+
+/** A user bubble painted for a prompt the log does not hold yet: this device's optimistic send or the SDK's inbox copy. */
+function isPaintedPrompt(sessionId: string, message: SessionLogMessage): boolean {
+  return isOptimisticMessage(sessionId, message.message_id) || sessionLogMessageDelivery(message) !== null;
 }
 
 /** Returns the previous array while its elements are reference-equal to `next`. */
@@ -531,11 +535,21 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
     () => ({ projectId: projectId ?? '', sessionId: projectSessionId ?? '', runtimeSessionId: sessionId }),
     [projectId, projectSessionId, sessionId],
   );
-  // Without the first prompt's seed once the log holds its echo.
+  // The prompt inbox. The SDK already merges stamped polls, actions and
+  // stream observations; a second list reader could overwrite a fresh frame
+  // with a stale snapshot.
+  const { prompts: inboxRows, sent, refetch: refreshQueue, remove: removeQueued, retry: retryQueued } = useSessionPrompts(
+    projectId, projectSessionId, { enabled: !isSubThread },
+  );
+  const inbox = useMemo(() => ({ prompts: inboxRows, sent }), [inboxRows, sent]);
+  // Without the first prompt's seed once the log holds its echo. The inbox
+  // lets the SDK pair a re-minted echo with the bubble sent under the old id,
+  // and paint the prompts the log does not hold yet.
   const storeThread = useThreadWithoutEchoedSeed(
     sessionId,
     useSessionLogThread(threadSource, isSubThread ? sessionId : undefined, {
       throttleMs: TRANSCRIPT_RENDER_INTERVAL_MS,
+      prompts: inbox,
     })
   );
   const sessionStatus = useSessionStatus(sessionId);
@@ -607,30 +621,19 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
   usePermissionSelfHeal(sessionId, healRows, { enabled: runtimeReady && !streamConnected });
 
   // ── Message Queue ──────────────────────────────────────────────────────
-  const [queuedMessages, setQueuedMessages] = useState<SessionPrompt[]>(EMPTY_PROMPTS);
-  // A read with the same rows keeps the previous array, so a poll that finds
-  // nothing new renders nothing.
-  const setQueueRows = useCallback((prompts: SessionPrompt[]) => {
-    setQueuedMessages((prev) => (JSON.stringify(prev) === JSON.stringify(prompts) ? prev : prompts));
-  }, []);
-  // The session the queue belongs to now. A read for a session the page has
-  // left (a fast A→B swap) lands late: its rows are A's, not B's.
-  const queueSessionRef = useRef(projectSessionId);
-  queueSessionRef.current = projectSessionId;
-  const refreshQueue = useCallback(async () => {
-    if (!projectId || !projectSessionId) { setQueueRows(EMPTY_PROMPTS); return; }
-    try {
-      const { prompts } = await listSessionPrompts(projectId, projectSessionId);
-      if (queueSessionRef.current !== projectSessionId) return;
-      setQueueRows(prompts);
-    } catch (error) {
-      log.error('[SessionPage] Could not read prompt inbox:', error);
-    }
-  }, [projectId, projectSessionId, setQueueRows]);
+  const queuedMessages = useShallowStableArray(useMemo(() => {
+    if (inboxRows.length === 0 || isSubThread) return EMPTY_PROMPTS;
+    const confirmedIds = new Set(
+      // Any real message claims its id, whatever its role: a row naming an
+      // id the transcript already holds is not waiting.
+      storeThread?.messages.filter((message) => !isPaintedPrompt(sessionId, message)).map((message) => message.message_id),
+    );
+    return pendingQueueRows(inboxRows, sent, confirmedIds);
+  }, [inboxRows, isSubThread, sent, sessionId, storeThread]));
 
   // Move pre-upgrade local rows into the durable inbox before removing them.
   useEffect(() => {
-    if (!projectId || !projectSessionId) return;
+    if (!projectId || !projectSessionId || isSubThread) return;
     let cancelled = false;
     void (async () => {
       await useMessageQueueStore.getState().hydrate();
@@ -649,19 +652,7 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
       }
     })();
     return () => { cancelled = true; };
-  }, [projectId, projectSessionId, sessionId, refreshQueue]);
-
-  // The SDK's queue (R5.3): every inbox write arrives on the session stream
-  // as a `kortix.control.queue` frame, and it polls only while that stream is
-  // down. A send and a queue action still read the list at once.
-  const sdkQueue = useSessionPrompts(projectId, projectSessionId);
-  useEffect(() => {
-    setQueueRows(sdkQueue.prompts);
-  }, [sdkQueue.prompts, setQueueRows]);
-  // One read when the page opens, so the queue paints with the page.
-  useEffect(() => {
-    void refreshQueue();
-  }, [refreshQueue]);
+  }, [projectId, projectSessionId, sessionId, isSubThread, refreshQueue]);
 
   // A failed send is not in the transcript (the server never had it): it
   // stays in the thread from its own store, with "Not sent · Try again",
@@ -674,8 +665,8 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
     () =>
       Object.keys(storedFailedSends).length === 0
         ? NOTHING_HELD
-        : serverHeldSendIds({ messages: storeThread?.messages, prompts: queuedMessages, sent: sdkQueue.sent }),
-    [storedFailedSends, storeThread, queuedMessages, sdkQueue.sent],
+        : serverHeldSendIds({ messages: storeThread?.messages, prompts: inboxRows, sent }),
+    [storedFailedSends, storeThread, inboxRows, sent],
   );
   const failedSends = useMemo(() => unsentFailedSends(storedFailedSends, serverHeld), [storedFailedSends, serverHeld]);
   useEffect(() => {
@@ -685,9 +676,17 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
     }
   }, [sessionId, storedFailedSends, failedSends]);
   const thread = useMemo(() => {
-    if (Object.keys(failedSends).length === 0) return storeThread;
-    return threadWithFailedSends(storeThread ?? emptyThread(sessionId), failedSends);
-  }, [sessionId, storeThread, failedSends]);
+    // One place per prompt: a queue row's bubble waits in the queue. Only a
+    // bubble painted for a prompt (this device's send, or the SDK's copy of an
+    // inbox row) is hidden; any member can pick a row's ids, so a real
+    // message is never dropped by one.
+    let shown = storeThread;
+    const queuedIds = new Set(queuedMessages.flatMap((row) => [row.message_id, row.wire_message_id]));
+    const kept = shown?.messages.filter((message) => !(queuedIds.has(message.message_id) && isPaintedPrompt(sessionId, message)));
+    if (shown && kept && kept.length < shown.messages.length) shown = { ...shown, messages: kept };
+    if (Object.keys(failedSends).length === 0) return shown;
+    return threadWithFailedSends(shown ?? emptyThread(sessionId), failedSends);
+  }, [sessionId, storeThread, failedSends, queuedMessages]);
   // Handlers read the thread at call time (an edit's rewind).
   const threadRef = useRef(thread);
   threadRef.current = thread;
@@ -730,8 +729,6 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
     }
   }, [projectId, projectSessionId, sessionId, refreshQueue, toast]);
 
-  // Queue expanded/collapsed state
-  const [queueExpanded, setQueueExpanded] = useState(false);
   // The draft a question set aside, with the thread it belongs to: an in-place
   // thread swap must not hand it to another thread's composer.
   const [savedInput, setSavedInput] = useState<{ sessionId: string; text: string } | null>(null);
@@ -995,13 +992,12 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
   const handleQueueSendNow = useCallback(async (promptId: string) => {
     if (!projectId || !projectSessionId) return;
     try {
-      await retrySessionPrompt(projectId, projectSessionId, promptId);
-      await refreshQueue();
+      await retryQueued(promptId);
     } catch (error) {
       log.error('[SessionPage] Could not prioritize prompt:', error);
       toast.error('Could not send this message now. Try again.');
     }
-  }, [projectId, projectSessionId, refreshQueue, toast]);
+  }, [projectId, projectSessionId, retryQueued, toast]);
 
   // Agent/model/variant config — web's inputs, `@kortix/sdk`'s rules.
   // Agents: the project's own, from the Kortix project config (`threadAgents`,
@@ -2187,12 +2183,12 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
 
   const keyExtractor = useCallback((item: SessionLogTurn) => item.id, []);
 
-  const handleToggleQueue = useCallback(() => setQueueExpanded((v) => !v), []);
   const handleRemoveQueued = useCallback(async (promptId: string) => {
     if (!projectId || !projectSessionId) return;
     try {
-      const removed = await deleteSessionPrompt(projectId, projectSessionId, promptId);
-      await refreshQueue();
+      const removed = await removeQueued(promptId);
+      // Its bubble waited with it: nothing will echo it now.
+      for (const id of removed.removed_message_ids ?? [removed.message_id]) removeOptimisticMessage(sessionId, id);
       toast.info('Removed from queue', {
         action: {
           label: 'Undo',
@@ -2211,7 +2207,7 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
       log.error('[SessionPage] Could not remove prompt:', error);
       toast.error('Could not remove message. Try again.');
     }
-  }, [projectId, projectSessionId, refreshQueue, toast]);
+  }, [projectId, projectSessionId, sessionId, removeQueued, refreshQueue, toast]);
   // The oldest pending permission, pinned above the composer (COR-137 Task 7)
   // — above the queue panel in the same top slot, so it is never missed
   // off-screen while a tool call waits on it.
@@ -2230,14 +2226,10 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
     if (queuedMessages.length > 0) {
       slots.push(
         <QueuePanel
-          key="queue"
+          key={`queue-${sessionId}`}
           messages={queuedMessages}
-          expanded={queueExpanded}
-          busy={isBusy}
-          onToggle={handleToggleQueue}
           onRemove={handleRemoveQueued}
           onSendNow={handleQueueSendNow}
-          isDark={isDark}
           senderOf={queuedSender}
           actionsOf={queuedActions}
         />,
@@ -2248,12 +2240,9 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
     pinnedPermissionRequest,
     handlePermissionReply,
     queuedMessages,
-    queueExpanded,
-    handleToggleQueue,
-    isBusy,
+    sessionId,
     handleRemoveQueued,
     handleQueueSendNow,
-    isDark,
     queuedSender,
     queuedActions,
   ]);
@@ -2391,6 +2380,7 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
           textInputNativeID={composerInputNativeID}>
         <ConnectorHandoffContext.Provider value={connectorHandoffApi}>
         <MarkdownActionsProvider value={markdownActions}>
+        <SessionChangeRequestsProvider projectId={projectId} sessionId={projectSessionId} busy={isBusy}>
         <FlatList
           ref={flatListRef}
           style={LIST_DRAWS_UNDER_KEYBOARD}
@@ -2456,6 +2446,7 @@ function SessionPageImpl({ sessionId, projectId, projectSessionId, onBack, onOpe
           }
           onScrollToIndexFailed={handleScrollToIndexFailed}
         />
+        </SessionChangeRequestsProvider>
         </MarkdownActionsProvider>
         </ConnectorHandoffContext.Provider>
         </ComposerGestureArea>
@@ -2759,135 +2750,5 @@ function FreshSessionHero({
         <ProjectHero />
       </Animated.View>
     </Animated.View>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// QueuePanel — the messages waiting to send, above the text input. Header
-// "Up next · N" toggles the list. Each row: the message, a "Send now" pill
-// ("Not sent · <reason>" and "Try again" on a row the server failed), and a
-// 44pt remove. Remove acts at once; the caller shows a toast with Undo.
-// No Clear-all (Jay, 2026-09-25): the per-row X is enough.
-// ---------------------------------------------------------------------------
-
-function QueuePanel({
-  messages,
-  expanded,
-  busy,
-  onToggle,
-  onRemove,
-  onSendNow,
-  isDark,
-  senderOf,
-  actionsOf,
-}: {
-  messages: SessionPrompt[];
-  /** The prompt's sender avatar in a shared session, else null. */
-  senderOf?: (prompt: SessionPrompt) => AvatarPerson | null;
-  /** What the viewer may do to the prompt (`sessionPromptActions`). */
-  actionsOf?: (prompt: SessionPrompt) => { own: boolean; removable: boolean };
-  expanded: boolean;
-  /** The agent is working: Send now stops the current reply first. */
-  busy: boolean;
-  onToggle: () => void;
-  onRemove: (id: string) => void;
-  onSendNow: (id: string) => void;
-  isDark: boolean;
-}) {
-  const mutedText = isDark ? THEME.dark.mutedForeground : THEME.light.mutedForeground;
-  // Collapsed, a failed row would read as waiting: the header counts the
-  // failed rows and previews the first of them instead.
-  const failed = messages.filter((prompt) => prompt.state === 'failed');
-  const headerLabel = queueHeaderLabel(messages.length, expanded ? 0 : failed.length);
-  const preview = queueRowText((failed[0] ?? messages[0])?.text ?? '');
-
-  return (
-    <View className="mb-2 overflow-hidden rounded-xl bg-secondary">
-      <Button
-        variant="ghost"
-        size="lg"
-        onPress={onToggle}
-        accessibilityState={{ expanded }}
-        accessibilityLabel={`${headerLabel}. ${expanded ? 'Hide' : 'Show'} queued messages`}
-        className="w-full justify-start rounded-none pl-3 pr-4"
-      >
-        <Text variant="small" className="text-sm leading-5">
-          {headerLabel}
-        </Text>
-        <Text variant="muted" numberOfLines={1} className="flex-1 text-sm text-muted-foreground">
-          {expanded ? '' : preview}
-        </Text>
-        {expanded ? (
-          <CaretUpIcon size={14} color={mutedText} />
-        ) : (
-          <CaretDownIcon size={14} color={mutedText} />
-        )}
-      </Button>
-
-      {expanded && messages.length > 0 && (
-        <View style={{ maxHeight: 176 }}>
-          <ScrollView showsVerticalScrollIndicator={false} nestedScrollEnabled>
-            {messages.map((qm) => {
-              const actions = actionsOf?.(qm) ?? { own: true, removable: true };
-              return (
-              <React.Fragment key={qm.prompt_id}>
-              <Separator />
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 8,
-                  paddingLeft: 12,
-                  paddingRight: 4,
-                  paddingVertical: 2,
-                }}
-              >
-                {(() => {
-                  // Queued prompts show their sender too, like the transcript.
-                  const sender = senderOf?.(qm);
-                  return sender ? <ParticipantAvatar person={sender} /> : null;
-                })()}
-                <View className="flex-1">
-                  <Text variant="small" numberOfLines={1} className="leading-5">
-                    {queueRowText(qm.text)}
-                  </Text>
-                  {queueRowCaption(qm) ? (
-                    <Text variant="muted" numberOfLines={2}>
-                      {queueRowCaption(qm)}
-                    </Text>
-                  ) : null}
-                </View>
-                {actions.own && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="rounded-full"
-                    onPress={() => onSendNow(qm.prompt_id)}
-                    accessibilityLabel={qm.state === 'failed' ? 'Message not sent. Try again' : 'Send now'}
-                    accessibilityHint={busy && qm.state !== 'failed' ? 'Stops the current reply and sends this message' : undefined}
-                  >
-                    <Text>{queueRowSendLabel(qm)}</Text>
-                  </Button>
-                )}
-                {/* 40pt box + the Button's default 2pt hit slop = 44pt target. */}
-                {actions.removable && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="rounded-full"
-                    onPress={() => onRemove(qm.prompt_id)}
-                    accessibilityLabel="Remove from queue"
-                  >
-                    <XIcon size={16} color={mutedText} />
-                  </Button>
-                )}
-              </View>
-              </React.Fragment>
-              );
-            })}
-          </ScrollView>
-        </View>
-      )}
-    </View>
   );
 }

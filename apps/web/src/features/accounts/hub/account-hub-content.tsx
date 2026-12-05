@@ -53,16 +53,11 @@ import { AuditTab } from '@/components/iam/audit-tab';
 import { AuditWebhooksCard } from '@/components/iam/audit-webhooks-card';
 import { EnterpriseUpsell } from '@/components/iam/enterprise-upsell';
 import { GroupsTab } from '@/components/iam/groups-tab';
-import { KeyRulesCard } from '@/components/iam/key-rules-card';
 import { ManagedGitNotice } from '@kortix/ui/access/iam/managed-git-notice';
 import { MemberAccessPanel } from '@/components/iam/member-access-panel';
-import { MfaRequiredCard } from '@/components/iam/mfa-required-card';
-import { SessionOversightCard } from '@kortix/ui/access/iam/session-oversight-card';
-import { DataBoundaryCard } from '@kortix/ui/access/iam/data-boundary-card';
 import { OAuthAppsCard } from '@/components/iam/oauth-apps-card';
 import { RolesTab } from '@/components/iam/roles-tab';
 import { ScimCard } from '@/components/iam/scim-card';
-import { AccountSessionsPanel, SessionControlsCard } from '@/components/iam/session-controls-card';
 import { SsoCard } from '@/components/iam/sso-card';
 import { Badge } from '@kortix/ui/badge';
 import { Button } from '@kortix/ui/button';
@@ -87,7 +82,6 @@ import { errorToast, infoToast, successToast, warningToast } from '@kortix/ui/to
 import { UserAvatar } from '@kortix/ui/user-avatar';
 import { BillingTab } from '@/features/accounts/settings/billing-tab';
 import { BrandingTab } from '@/features/accounts/settings/branding-tab';
-import { DpaCard } from '@/features/accounts/settings/dpa-card';
 import { TransactionsTab } from '@/features/accounts/settings/transactions-tab';
 import { GlobalUpgradeModal } from '@/features/billing/global-upgrade-modal';
 import { useBrandingScope } from '@kortix/ui/internal/branding/branding-provider';
@@ -313,9 +307,7 @@ export function AccountHubContent({
     // The audit log draws its own header: Export sits beside its title.
     (activeSection === 'audit' && canReadAudit && auditEnabled)
       ? undefined
-      : activeSection === 'settings'
-        ? { title: tSettings('sections.security'), description: tSettings('securityDescription') }
-        : activeSection === 'roles'
+      : activeSection === 'roles'
           ? { title: tSettings('sections.roles'), description: tSettings('rolesDescription') }
           : activeSection === 'tokens'
             ? { title: tSettings('sections.apiKeys'), description: tSettings('apiKeysDescription') }
@@ -657,36 +649,6 @@ export function AccountHubContent({
             )
           ) : null}
 
-          {/* Security: how hard it is to hold a session here, who may open
-              whose work, and the rules every API key follows. The name, icon,
-              Pause all triggers and the Danger zone are General's. */}
-          {activeSection === 'settings' && canWriteAccount ? (
-            <div className="space-y-10">
-              <section className="space-y-3">
-                <SettingsSubsectionHeader title={tI18nComplete.raw('text5bbbe53187ad')} />
-                <SettingsRowGroup>
-                  <MfaRequiredCard accountId={account.account_id} canManage={canWriteAccount} />
-                  <SessionControlsCard accountId={account.account_id} canManage={canWriteAccount} />
-                  {/* Who may open whose work. Owner-only toggle; the row
-                      reads `can_change` from the API and explains itself to
-                      everyone else. See `session-oversight-card.tsx`. */}
-                  <SessionOversightCard accountId={account.account_id} />
-                </SettingsRowGroup>
-              </section>
-              <AccountSessionsPanel accountId={account.account_id} canManage={canWriteAccount} />
-              <KeyRulesCard accountId={account.account_id} canManage={canWriteAccount} />
-              <section className="space-y-3">
-                <SettingsSubsectionHeader title={tI18nComplete.raw('text4a109cc49467')} />
-                {/* Where the workspace's data lives, and the switch that keeps
-                    it in the EU. The API decides every state and refusal
-                    (accounts/data-boundary.ts); see `data-boundary-card.tsx`. */}
-                <DataBoundaryCard accountId={account.account_id} workspaceId={workspaceId} />
-                {/* The optional DPA, signed on Documenso. Kortix cloud only;
-                    the row hides itself on a self-hosted deployment. */}
-                <DpaCard />
-              </section>
-            </div>
-          ) : null}
           {/* section-panes:end — source tests slice the panes up to here. */}
         </div>
       ) : null}

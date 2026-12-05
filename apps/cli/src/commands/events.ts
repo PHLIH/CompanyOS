@@ -5,7 +5,7 @@
  * or a condition holds.
  */
 import { spawn } from 'node:child_process';
-import type { EmittedWorkspaceEvent, WorkspaceEvent, WorkspaceEventDetail, WorkspaceEventPage, WorkspaceEventTypeCount } from '@kortix/sdk';
+import type { EmittedWorkspaceEvent, WorkspaceEvent, WorkspaceEventDetail, WorkspaceEventPage, WorkspaceEventSource, WorkspaceEventTypeCount } from '@kortix/sdk';
 import type { ApiClient } from '../api/client.ts';
 import { splitHelp } from '../command-argv.ts';
 import { emitJson, fail, missing, resolveProjectContext, surfaceApiError, takeFlagBool, takeFlagValue } from '../command-helpers.ts';
@@ -37,6 +37,9 @@ Subcommands:
                           (default 4h). Check first: kortix events ls --subject <subject>
   release <subject>       End your claim.
   types                   The types recorded in the last --days (default 30).
+  catalog                 Every type a trigger can listen to, by source:
+                          Kortix's own, each channel's, each App connector's,
+                          with the data fields each declares.
   watch --emit <type> -- <command…>
                           Run a command and emit one event when it ends:
                           { exit_code, duration_ms, stdout, stderr }.
@@ -259,7 +262,7 @@ export async function runEvents(argv: string[]): Promise<number> {
     return fail((err as Error).message);
   }
   const sub = rest.shift() ?? 'ls';
-  if (!['ls', 'list', 'show', 'get', 'emit', 'tail', 'types', 'watch', 'claim', 'release'].includes(sub)) {
+  if (!['ls', 'list', 'show', 'get', 'emit', 'tail', 'types', 'catalog', 'watch', 'claim', 'release'].includes(sub)) {
     return fail(`Unknown subcommand "${sub}". Run \`kortix events --help\`.`);
   }
   let data: Record<string, unknown> | undefined;
@@ -348,6 +351,15 @@ export async function runEvents(argv: string[]): Promise<number> {
       process.stdout.write('\n');
       return 0;
     }
+    if (sub === 'catalog') {
+      const { sources } = await client.get<{ sources: WorkspaceEventSource[] }>(`${base}/catalog`);
+      if (json) {
+        emitJson({ sources });
+        return 0;
+      }
+      process.stdout.write(`${catalogLines(sources).join('\n')}\n`);
+      return 0;
+    }
     if (sub === 'watch') return await watch(client, projectId, flags, command, json);
     if (sub === 'tail') {
       let cursor = flags.after ?? (await client.get<WorkspaceEventPage>(`${base}?limit=1`)).head_cursor;
@@ -379,4 +391,19 @@ export async function runEvents(argv: string[]): Promise<number> {
   } catch (err) {
     return surfaceApiError(err);
   }
+}
+
+/** `kortix events catalog`, as text: a heading per source, then each type with its title and its data fields. */
+export function catalogLines(sources: readonly WorkspaceEventSource[]): string[] {
+  const lines: string[] = [''];
+  for (const source of sources) {
+    lines.push(`  ${source.title}${source.connector ? ` ${C.dim}(${source.kind} ${source.connector})${C.reset}` : ''}`);
+    const width = Math.min(Math.max(...source.events.map((event) => event.type.length), 4), 48);
+    for (const event of source.events) {
+      const fields = Object.keys(event.data ?? {});
+      lines.push(`    ${pad(printable(event.type), width)}  ${printable(event.title)}${fields.length ? ` ${C.dim}data: ${fields.join(', ')}${C.reset}` : ''}`);
+    }
+    lines.push('');
+  }
+  return lines;
 }

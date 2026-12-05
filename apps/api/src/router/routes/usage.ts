@@ -6,6 +6,7 @@ import { HTTPException } from 'hono/http-exception';
 import { ACCOUNT_ACTIONS, PROJECT_ACTIONS } from '../../iam/actions';
 import { assertAuthorized, listAccessible } from '../../iam/authorize';
 import { visibleDirectory } from '../../iam/directory-visibility';
+import type { Actor } from '../../iam/actor';
 import { actorOf } from '../../middleware/actor';
 import { combinedAuth } from '../../middleware/auth';
 import { createUsageRollupRateLimitMiddleware } from '../../middleware/rate-limit';
@@ -168,6 +169,35 @@ async function sessionCostOwner(
     throw new HTTPException(403, { message: 'You can read only your own session costs' });
   }
   return actor.userId;
+}
+
+/**
+ * The projects a caller can read (`project.read`); undefined = every project.
+ * billing.read shows the account's spend, not every project's name or every
+ * member's spend on it.
+ */
+async function readableProjectIds(actor: Actor): Promise<ReadonlySet<string> | undefined> {
+  const accessible = await listAccessible(actor, PROJECT_ACTIONS.PROJECT_READ, 'project');
+  if (accessible.mode === 'all') return undefined;
+  return accessible.mode === 'allow_only' ? accessible.allowed : new Set<string>();
+}
+
+/**
+ * Per-member spend follows the member roster (iam/directory-visibility.ts).
+ * A caller without `member.read` sees only their own spend: another
+ * `member_id` → 403, the same answer whether that person exists or not.
+ * Returns the members the caller may see; undefined = every member.
+ */
+async function visibleSpendMembers(
+  c: Context<AppEnv>,
+  accountId: string,
+  memberId: string | undefined,
+): Promise<ReadonlySet<string> | undefined> {
+  const { userIds } = await visibleDirectory(await actorOf(c, accountId));
+  if (memberId && userIds && !userIds.has(memberId)) {
+    throw new HTTPException(403, { message: 'You can read only your own spend' });
+  }
+  return userIds ?? undefined;
 }
 
 const UsageTotalsSchema = z
@@ -731,7 +761,7 @@ usageApp.openapi(
           member_id: z
             .string()
             .optional()
-            .openapi({ description: 'One member (user id): only LLM and compute spend they started. Storage is left out.' }),
+            .openapi({ description: 'One member (user id): only LLM and compute spend they started. Storage is left out. A member the caller may not see → 403.' }),
           from: z.string().optional(),
           to: z.string().optional(),
           sort: z.enum(PROJECT_COST_SORTS).optional(),
@@ -777,6 +807,7 @@ usageApp.openapi(
       window = parseCostWindow({ from: c.req.query('from'), to: c.req.query('to') });
       memberId = parseMemberId(c.req.query('member_id'));
       sort = parseCostSort(c.req.query('sort'), PROJECT_COST_SORTS, 'total_desc');
+      if (memberId) await visibleSpendMembers(c, accountId, memberId);
       ({ limit, offset } = parseCostPagination({
         limit: c.req.query('limit'),
         offset: c.req.query('offset'),
@@ -788,16 +819,9 @@ usageApp.openapi(
       throw error;
     }
 
-    // billing.read shows the account's spend, not every project's name: a
-    // caller sees the rows of the projects they can read (owners and admins:
-    // all of them). A named project was already checked above.
-    const accessible = projectId
-      ? null
-      : await listAccessible(await actorOf(c, accountId), PROJECT_ACTIONS.PROJECT_READ, 'project');
-    const visibleProjectIds =
-      !accessible || accessible.mode === 'all'
-        ? undefined
-        : accessible.mode === 'allow_only' ? accessible.allowed : new Set<string>();
+    // A caller sees the rows of the projects they can read (owners and
+    // admins: all of them). A named project was already checked above.
+    const visibleProjectIds = projectId ? undefined : await readableProjectIds(await actorOf(c, accountId));
 
     const csv = c.req.query('format') === 'csv';
     // Same filtered query as the JSON branch (accountId, window, sort) —
@@ -853,7 +877,10 @@ usageApp.openapi(
       'buckets in `series` are UTC and gap days are zero-filled, never omitted. `previous` ' +
       'covers the equally long window immediately before [from, to). The account-scoped ' +
       '(no project_id / session_id) `totals.total_cost` covers ALL account spend in the ' +
-      'window, including compute cost not attributable to any project.',
+      'window, including compute cost not attributable to any project. `members` and ' +
+      '`member_series` list only the members the caller may see (member.read; otherwise ' +
+      'only themselves) and count only spend on projects the caller can read or with no ' +
+      'project; a member_id outside that set is refused with 403.',
     ...auth,
     request: {
       query: z
@@ -864,7 +891,7 @@ usageApp.openapi(
           member_id: z
             .string()
             .optional()
-            .openapi({ description: 'One member (user id): only LLM and compute spend they started. Storage is left out.' }),
+            .openapi({ description: 'One member (user id): only LLM and compute spend they started. Storage is left out. A member the caller may not see → 403.' }),
           from: z.string().optional(),
           to: z.string().optional(),
         })
@@ -892,8 +919,13 @@ usageApp.openapi(
       }
       const window = parseCostWindow({ from: c.req.query('from'), to: c.req.query('to') });
       const memberId = parseMemberId(c.req.query('member_id'));
+      const memberUserIds = await visibleSpendMembers(c, accountId, memberId);
+      // Member spend counts only the projects the caller can read, and the
+      // spend with no project. A named
+      // project was already checked by resolveSessionCostScope.
+      const memberProjectIds = projectId ? undefined : await readableProjectIds(await actorOf(c, accountId));
       const summary = await withCostReadGuard(() =>
-        getCostSummary({ accountId, projectId, sessionId, memberId, window }),
+        getCostSummary({ accountId, projectId, sessionId, memberId, memberUserIds, memberProjectIds, window }),
       );
       return c.json(await withMemberNames(summary, accountId));
     } catch (error) {

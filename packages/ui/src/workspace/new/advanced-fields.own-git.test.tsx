@@ -88,3 +88,21 @@ test('a configured GitLab stays selectable where managed git and GitHub are both
   expect(text).not.toContain('Kortix-managed repositories are not available on this instance');
   expect(text).toContain('workspace-source');
 });
+
+// KRTX-5440: Advanced closes and opens again, and its content remounts. The
+// git account the person picked is in the form state and must not be reset to
+// the first connection when the fields mount again.
+test('opening Advanced again keeps the GitHub account the person picked', async () => {
+  gitHubInstallations = [
+    { installation_id: '84', owner_login: 'synthetic-org', owner_type: 'Organization' },
+    { installation_id: '85', owner_login: 'synthetic-second-org', owner_type: 'Organization' },
+  ];
+  const { changes } = await renderFields({
+    ...INITIAL_FORM_STATE,
+    name: 'Harbor Lantern',
+    source: 'github-create',
+    installationId: '85',
+    accountId: 'synthetic-account',
+  });
+  expect(changes).toEqual([]);
+});

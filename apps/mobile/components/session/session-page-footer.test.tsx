@@ -11,6 +11,7 @@ import { afterEach, beforeAll, expect, test } from 'bun:test';
 import React from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { mockGraph } from '@/lib/testing/mock-graph';
+import { sessionLogThreadWithPrompts, type SessionLogThread, type SessionPrompt, type SessionSentPrompt } from '@kortix/sdk';
 import { threadOf } from '@/lib/testing/session-log';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -62,13 +63,26 @@ function FlatList({ data, renderItem, ListFooterComponent, ref, ...props }: List
 const useAnimatedStyle = (fn: () => Record<string, unknown>) =>
   React.useMemo(() => new Proxy({}, { get: (_target, key) => (typeof key === 'string' ? fn()[key] : undefined) }), []);
 
+const EMPTY_PROMPTS: SessionPrompt[] = [];
+let prompts = EMPTY_PROMPTS;
+let sent: SessionSentPrompt[] = [];
+let optimistic = false;
+const calls: string[] = [];
+type LogOptions = { prompts?: { prompts: SessionPrompt[]; sent: SessionSentPrompt[] } };
+let logOptions: LogOptions | undefined;
 let busy = false;
 let thread: unknown = null;
 const query = (data?: unknown) => ({ data, refetch: async () => ({ data }), isLoading: false });
 
 const fakes: Record<string, Record<string, unknown>> = {
+  "@kortix/sdk": { ...await import("@kortix/sdk"), listSessionPrompts: async () => ({ prompts, sent }) },
+  '@/components/ui/button': { Button: host('queue-button') },
+  '@/components/ui/text': { Text: host('text') },
+  '@/components/session/SessionChatInput': { SessionChatInput: ({ inputSlot }: { inputSlot?: React.ReactNode }) => React.createElement('composer', null, inputSlot) },
   'react-native': {
     View: host('view'),
+    ScrollView: host('scroll-view'),
+    useWindowDimensions: () => ({ height: VIEWPORT }),
     FlatList,
     Platform: { OS: 'ios' },
     Animated: { Value: class {}, timing: () => ({ start: noop }) },
@@ -98,7 +112,7 @@ const fakes: Record<string, Record<string, unknown>> = {
   '@/components/session/SessionRuntime': { useSessionRuntime: () => null },
   '@/contexts/SandboxContext': { useSandboxContext: () => ({ sandboxUrl: null }) },
   '@/contexts/AuthContext': { useAuthContext: () => ({}) },
-  '@/components/kortix/toast-provider': { useToast: () => ({ error: noop }) },
+  '@/components/kortix/toast-provider': { useToast: () => ({ error: noop, info: noop }) },
   '@/hooks/useLiveUpdates': { useLiveUpdates: () => ({ paused: false, statusLabel: null }) },
   '@/lib/session/first-prompt-seed': { useThreadWithoutEchoedSeed: (_id: string, value: unknown) => value },
   '@/lib/session/failed-sends': { useFailedSends: () => ({}), unsentFailedSends: (stored: unknown) => stored },
@@ -120,6 +134,8 @@ const fakes: Record<string, Record<string, unknown>> = {
   '@/components/markdown/inline-code': { MarkdownActionsProvider: Pass },
   '@/components/session/FloatingMenuButton': { FLOATING_MENU_CLEARANCE: 72 },
   '@/components/session/SessionTurn': { SessionTurn: host('session-turn') },
+  // A wrapper around the list: the generated empty stub renders nothing, so the transcript needs a pass-through.
+  '@/components/session/SessionChangeRequestsProvider': { SessionChangeRequestsProvider: Pass },
   '@/components/session/composer-bottom-fade': { composerSafeAreaPadding: (inset: number) => Math.max(0, inset - 12) },
   '@/lib/review/use-review': { useReviewItems: () => query() },
   '@/stores/session-prompt-request-store': {
@@ -127,11 +143,16 @@ const fakes: Record<string, Record<string, unknown>> = {
   },
   '@/lib/session/session-store': {
     useSessionStatus: () => ({ type: busy ? 'busy' : 'idle' }),
+    isOptimisticMessage: () => optimistic,
     usePendingQuestions: () => [],
     usePendingPermissions: () => [],
   },
   '@kortix/sdk/react': {
-    useSessionLogThread: () => thread,
+    // The SDK's projection of the inbox the page passes; its re-mint pairing lives in the store.
+    useSessionLogThread: (_source: unknown, _thread: unknown, options?: LogOptions) => {
+      logOptions = options;
+      return options?.prompts ? sessionLogThreadWithPrompts('ses_test', thread as SessionLogThread, options.prompts.prompts, options.prompts.sent) : thread;
+    },
     useSessionLogRecord: () => null,
     useSessionStreamConnected: () => true,
     useSessionSync: () => ({ hasOlder: false, isLoadingOlder: false, loadOlder: noop, retryTranscript: noop }),
@@ -143,7 +164,11 @@ const fakes: Record<string, Record<string, unknown>> = {
     useSessionAsks: () => query(),
     useAnswerSessionAsk: () => noop,
     useSessionMessages: () => [],
-    useSessionPrompts: () => ({ prompts: [], sent: [] }),
+    useSessionPrompts: () => ({
+      prompts, sent, refetch: noop,
+      retry: async (id: string) => { calls.push(`retry ${id}`); },
+      remove: async (id: string) => { calls.push(`remove ${id}`); return { prompt_id: id, client_message_id: `client_${id}`, message_id: `msg_${id}`, parts: [], overrides: null }; },
+    }),
     // Registered before the graph walk: every name the page imports must be here.
     ...Object.fromEntries(
       ['abortRuntimeSession', 'answerPermission', 'answerQuestion', 'executeRuntimeCommand', 'extractSendErrorMessage', 'promptRuntimeMessage', 'rejectQuestion', 'useSessionLogOlder', 'usePermissionSelfHeal', 'useQuestionSelfHeal', 'useSessionWorkingStore'].map((name) => [name, noop]),
@@ -173,6 +198,8 @@ await mockGraph(
     'lib/session/older-history',
     'lib/session/permission-prompt',
     'lib/session/keyboard-inset',
+    'lib/session/queue-undo',
+    'components/session/QueuePanel',
   ],
   fakes,
 );
@@ -186,6 +213,10 @@ afterEach(async () => {
   if (tree) await act(async () => tree?.unmount());
   tree = undefined;
   scrolls.length = 0;
+  prompts = EMPTY_PROMPTS;
+  sent = [];
+  optimistic = false;
+  calls.length = 0;
 });
 
 /** `count` exchanges; every user/assistant pair renders as one turn. Busy: the last answer still streams. */
@@ -280,3 +311,99 @@ for (const isBusy of [false, true]) {
     expect(below).toBe(endPadding);
   });
 }
+
+const queued = (id: string, extra: Partial<SessionPrompt> = {}): SessionPrompt => ({
+  prompt_id: id, client_message_id: `client_${id}`, message_id: `msg_${id}`,
+  state: 'waiting', reason: 'turn_active', text: 'question 0', attempts: 0, last_error: null,
+  created_at: '', available_at: '', ...extra,
+});
+/** The user's bubble for `msg_u0` alone, as the device paints it on Enter. */
+const bubbleOnly = () => rowsOf(1, false).slice(0, 1);
+
+/** Renders the page; returns the collapsed queue header's label, one per queue panel. */
+async function renderQueue(rows: unknown[]) {
+  thread = threadOf(rows);
+  const page = <SessionPage onBack={() => {}} sessionId="ses_test" projectId="project_test" projectSessionId="kses_test" />;
+  await act(async () => { if (tree) tree.update(page); else tree = create(page); });
+  return tree?.root.findAll((node) => typeof node.type === 'string' && String(node.type) === 'queue-button' && node.props.accessibilityState?.expanded === false)
+    .map((node) => node.props.accessibilityLabel);
+}
+
+test('transcript first: an echoed row leaves the queue without hiding identical text from another send', async () => {
+  prompts = [queued('old', { wire_message_id: 'msg_u0' })];
+  expect(await renderQueue([])).toHaveLength(1);
+  expect(await renderQueue(rowsOf(1, false))).toEqual([]);
+  prompts = [...prompts, queued('different')];
+  expect(await renderQueue(rowsOf(1, false))).toEqual([expect.stringMatching(/^1 queued\. question 0$/)]);
+});
+
+test('inbox first: a delayed log echo and stale reconnect snapshot cannot resurrect a sent row', async () => {
+  const row = queued('u0');
+  prompts = [row];
+  expect(await renderQueue([])).toHaveLength(1);
+  prompts = EMPTY_PROMPTS;
+  sent = [{ prompt_id: row.prompt_id, message_id: row.message_id, text: row.text, attachments: [], author_user_id: null, created_at: '' }];
+  expect(await renderQueue([])).toEqual([]);
+  expect(allOf('session-turn')).toHaveLength(1);
+  prompts = [row];
+  expect(await renderQueue([])).toEqual([]);
+  expect(await renderQueue(rowsOf(1, false))).toEqual([]);
+  expect(allOf('session-turn')).toHaveLength(1);
+});
+
+test('a waiting row keeps its own bubble in the queue until it goes out, then shows once in the transcript', async () => {
+  optimistic = true;
+  prompts = [queued('u0', { wire_message_id: 'msg_u0' })];
+  expect(await renderQueue(bubbleOnly())).toHaveLength(1);
+  expect(allOf('session-turn')).toHaveLength(0);
+  prompts = [queued('u0', { wire_message_id: 'msg_u0', state: 'delivering', reason: null })];
+  expect(await renderQueue(bubbleOnly())).toEqual([]);
+  expect(allOf('session-turn')).toHaveLength(1);
+});
+
+test('a row with nothing ahead of it is the next turn, not a queue row', async () => {
+  prompts = [queued('next', { state: 'queued', reason: null })];
+  expect(await renderQueue([])).toEqual([]);
+  expect(allOf('session-turn')).toHaveLength(1);
+});
+
+test('an optimistic bubble does not claim delivery, but its real echo does', async () => {
+  prompts = [queued('u0', { state: 'failed', reason: null })];
+  optimistic = true;
+  expect(await renderQueue(rowsOf(1, false))).toEqual([expect.stringMatching(/not sent/i)]);
+  optimistic = false;
+  expect(await renderQueue(rowsOf(1, false))).toEqual([]);
+});
+
+test('a failed send stays actionable when a different message with the same text arrives', async () => {
+  prompts = [queued('failed', { state: 'failed', reason: null })];
+  expect(await renderQueue(rowsOf(1, false))).toEqual([expect.stringMatching(/not sent/i)]);
+});
+
+test('Send now and Remove act on the row they belong to', async () => {
+  prompts = [queued('a'), queued('b', { text: 'question 1' })];
+  expect(await renderQueue([])).toEqual(['2 queued. question 0']);
+  const press = (label: string) => act(async () => {
+    tree!.root.find((node) => String(node.type) === 'queue-button' && node.props.accessibilityLabel === label).props.onPress();
+  });
+  await press('2 queued. question 0');
+  await press('Send now: question 1');
+  await press('Remove from queue: question 0');
+  expect(calls).toEqual(['retry b', 'remove a']);
+});
+
+test('a re-minted delivery hands both of its ids to the SDK, which pairs the echo with the bubble', async () => {
+  optimistic = true;
+  sent = [{ prompt_id: 'p', message_id: 'msg_wire', wire_message_id: 'msg_u0', text: 'question 0', attachments: [], author_user_id: null, created_at: '' }];
+  expect(await renderQueue(bubbleOnly())).toEqual([]);
+  // `useSessionLogThread` registers wire -> message_id from these rows (use-session-log.test.ts, "prompts option").
+  expect(logOptions?.prompts).toEqual({ prompts, sent });
+});
+
+test('a queue row naming a real message id never hides that message', async () => {
+  // Any member can pick a prompt's ids; this row names the assistant reply.
+  prompts = [queued('x', { message_id: 'msg_a0' })];
+  expect(await renderQueue(rowsOf(1, false))).toEqual([]);
+  const [turn] = allOf('session-turn');
+  expect(turn.props.turn.assistant.map((message: { message_id: string }) => message.message_id)).toEqual(['msg_a0']);
+});

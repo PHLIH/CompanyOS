@@ -18,6 +18,7 @@ import { getBackend, hasBackend } from '../git-backends';
 import {
   buildNewWorkspaceProvisionContext,
   dataBoundaryOnExistingAccount,
+  workspaceRegionRefusal,
   runProvision,
   type ProvisionContext,
   type ProvisionResult,
@@ -32,7 +33,7 @@ import type { Context } from 'hono';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { enforceProjectQuota, resolveProjectAccount } from '../lib/access';
 import { projectQuotaState } from '../lib/project-quota';
-import { DATA_BOUNDARY_FIELD, ProjectSchema, projectsApp } from '../lib/app';
+import { DATA_BOUNDARY_FIELD, ProjectSchema, WORKSPACE_REGION_FIELD, projectsApp } from '../lib/app';
 import {
   GitHubInstallationRequiredError,
   createGitHubInstallationInstallUrl,
@@ -81,8 +82,8 @@ async function provisionContextOf(c: Context): Promise<{ result: ProvisionResult
     return built;
   };
   // A provision into an existing account never sets the EU data boundary.
-  const existingAccount = (scope: ProvisionContext['scope']): { result: ProvisionResult } | { ctx: ProvisionContext } => {
-    const refused = dataBoundaryOnExistingAccount(body);
+  const existingAccount = async (scope: ProvisionContext['scope']): Promise<{ result: ProvisionResult } | { ctx: ProvisionContext }> => {
+    const refused = dataBoundaryOnExistingAccount(body) ?? (await workspaceRegionRefusal(body, { boundary: null, accountId: scope.accountId }));
     return refused ? { result: refused } : { ctx: { body, scope, ownGit } };
   };
   // `new_workspace: true`: the server picks or creates the account
@@ -459,6 +460,7 @@ export function registerProjectsRoutes(): void {
               git: z.unknown().optional().openapi({ description: 'Own Git source: source_workspace_id, provider, connection_id, and repository.clone_url or create.name/namespace.' }),
               new_workspace: NEW_WORKSPACE_FIELD,
               data_boundary: DATA_BOUNDARY_FIELD,
+              region: WORKSPACE_REGION_FIELD,
             }) } } },
         },
       responses: {
@@ -517,6 +519,7 @@ export function registerProjectsRoutes(): void {
               git: z.unknown().optional().openapi({ description: 'Own Git source: source_workspace_id, provider, connection_id, and repository.clone_url or create.name/namespace.' }),
               new_workspace: NEW_WORKSPACE_FIELD,
               data_boundary: DATA_BOUNDARY_FIELD,
+              region: WORKSPACE_REGION_FIELD,
             }) } } },
         },
       responses: {

@@ -58,6 +58,8 @@ import {
   withWhenCleared,
   withWhenPicked,
 } from './when-field-logic';
+import type { EventCatalogIndex } from './event-catalog';
+import { useEventCatalogIndex } from './use-event-catalog';
 
 const ORIGIN_KEY = {
   app: 'originApp',
@@ -153,9 +155,11 @@ export function WhenField({
   const apps = connectorApps.data?.apps;
   const originLabel = useOriginLabel(apps);
   const seen = useWorkspaceEventTypes(projectId);
+  // Every type a source declares (Kortix, each channel, each App connector): offered before it ever happened.
+  const catalog = useEventCatalogIndex(projectId);
   const known = useMemo(
-    () => knownEventTypes(eventSendingApps(kortixApps).map((app) => app.slug)),
-    [kortixApps],
+    () => knownEventTypes(eventSendingApps(kortixApps).map((app) => app.slug), catalog),
+    [kortixApps, catalog],
   );
   const rows = useMemo(
     () =>
@@ -214,6 +218,7 @@ export function WhenField({
           draft={draft}
           apps={apps}
           originLabel={originLabel}
+          catalog={catalog}
           saved={saved}
           changeRef={changeRef}
           onChange={changeable ? change : undefined}
@@ -254,7 +259,14 @@ export function WhenField({
         <CommandList className="max-h-72 p-1">
           <CommandEmpty className="text-muted-foreground px-3 py-6 text-center text-xs">{t('whenEmpty')}</CommandEmpty>
           {rows.map((row) => (
-            <WhenRowItem key={row.key} row={row} originLabel={originLabel} eventsOn={eventsOn} onPick={() => pick(row)} />
+            <WhenRowItem
+              key={row.key}
+              row={row}
+              catalog={catalog}
+              originLabel={originLabel}
+              eventsOn={eventsOn}
+              onPick={() => pick(row)}
+            />
           ))}
         </CommandList>
       </Command>
@@ -265,11 +277,13 @@ export function WhenField({
 
 function WhenRowItem({
   row,
+  catalog,
   originLabel,
   eventsOn,
   onPick,
 }: {
   row: WhenRow;
+  catalog: EventCatalogIndex;
   originLabel: (origin: EventOrigin, slug: string | null) => string;
   eventsOn: boolean;
   onPick: () => void;
@@ -294,16 +308,24 @@ function WhenRowItem({
     hint = !eventsOn ? t('rowConnectOff') : row.app ? t('rowConnectHint') : t('rowConnectAnyHint');
     origin = originLabel('connector', null);
   } else {
-    const of = row.typed ? typesOrigin(row.type.split(',').map((part) => part.trim())) : eventOrigin(row.type);
+    const of = row.typed
+      ? typesOrigin(row.type.split(',').map((part) => part.trim()), catalog)
+      : eventOrigin(row.type, catalog);
+    const declared = row.typed ? undefined : catalog.get(row.type);
+    // The source's own words, when it declares one beyond the bare type.
+    const declaredTitle = declared && declared.spec.title !== declared.spec.type ? declared.spec.title : null;
     title = <span className="font-mono text-xs">{row.type}</span>;
-    // A typed glob names every event it matches; a typed or known type not in the log is not seen yet.
-    // A session's own lifecycle is recorded only while a trigger listens: say so, not "not seen".
-    hint = row.typed && row.type.includes('*')
-      ? t('rowTyped')
-      : row.count === null
-        ? recordedWhenListened(row.type) ? t('rowWhenListened') : t('rowNotSeen')
-        : null;
-    origin = originLabel(of.origin, of.slug);
+    // A typed glob names every event it matches. A type recorded only while a trigger listens (a session's own
+    // lifecycle) says so, not "not seen"; a declared one names itself; any other unseen type is not seen yet.
+    hint =
+      row.typed && row.type.includes('*')
+        ? t('rowTyped')
+        : row.count === null && recordedWhenListened(row.type, catalog)
+          ? t('rowWhenListened')
+          : (declaredTitle ?? (row.count === null ? t('rowNotSeen') : null));
+    // A channel or an App connector is named by its source's title ("Phone", "CRM"); Kortix's own reads "Kortix".
+    origin =
+      declared && declared.source.kind !== 'kortix' ? declared.source.title : originLabel(of.origin, of.slug);
     count = row.count;
   }
   return (
@@ -323,12 +345,14 @@ function WhenRowItem({
 function PickedWhen({
   draft,
   apps,
+  catalog,
   originLabel,
   saved,
   changeRef,
   onChange,
 }: {
   draft: ComposerDraft;
+  catalog: EventCatalogIndex;
   apps: EventApp[] | undefined;
   originLabel: (origin: EventOrigin, slug: string | null) => string;
   saved: boolean;
@@ -337,7 +361,8 @@ function PickedWhen({
 }) {
   const t = useTranslations('triggerComposer');
   const app = draft.kind === 'event' ? findDraftApp(apps ?? [], draft) : null;
-  const of = draft.kind === 'log' ? typesOrigin(logTypeGlobs(draft)) : null;
+  const of = draft.kind === 'log' ? typesOrigin(logTypeGlobs(draft), catalog) : null;
+  const declared = draft.kind === 'log' ? catalog.get(logTypeGlobs(draft).join(', ')) : undefined;
   const origin: EventOrigin =
     draft.kind === 'cron' ? 'clock' : draft.kind === 'webhook' ? 'webhook' : draft.kind === 'event' ? 'connector' : of!.origin;
   const branch = legacyBranch(draft.legacy);
@@ -360,7 +385,9 @@ function PickedWhen({
   const label =
     draft.kind === 'event'
       ? (app?.name ?? (draft.appSlug ? originLabel('connector', draft.appSlug) : originLabel('connector', null)))
-      : originLabel(origin, of?.slug ?? null);
+      : declared && declared.source.kind !== 'kortix'
+        ? declared.source.title
+        : originLabel(origin, of?.slug ?? null);
   return (
     <div className="space-y-1.5">
       <div

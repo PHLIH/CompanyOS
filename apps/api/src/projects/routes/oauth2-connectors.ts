@@ -246,6 +246,8 @@ export function registerOauth2ConnectorsRoutes(): void {
           discovery: await discoverConnectionOAuth2Resource({
             connectionId,
             resourceUrl: parsed.data.resource_url,
+            // The document `register` would sign in with: the same URLs.
+            clientMetadataUrl: clientUrls(c.req.url).clientMetadataUrl,
           }),
         });
       } catch (error) {

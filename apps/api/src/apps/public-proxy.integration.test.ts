@@ -263,6 +263,28 @@ describeWithDb('App wake lifecycle races — real PostgreSQL', () => {
     }
   });
 
+  test('public handler refuses a path that starts with // or /\\ on an App host with no Worker in front', async () => {
+    const previous = process.env.KORTIX_APPS_ALLOW_DIRECT_EDGE;
+    const previousDomain = process.env.KORTIX_APPS_BASE_DOMAIN;
+    // Direct edge: a self-host with no Worker in front of the API.
+    process.env.KORTIX_APPS_ALLOW_DIRECT_EDGE = 'true';
+    process.env.KORTIX_APPS_BASE_DOMAIN = 'apps.kortix.com';
+    try {
+      for (const path of ['//evil.example/x', '/\\evil.example/x']) {
+        // Direct edge: the real Host names the App.
+        const request = new Request(`https://${config.INTERNAL_KORTIX_ENV}-wake-${ROUTE_KEY}.apps.kortix.com${path}`);
+        const response = await handleAppPublicRequest(request);
+        expect(response?.status).toBe(400);
+        expect(await response?.json()).toEqual({ error: 'Invalid App path' });
+      }
+    } finally {
+      if (previous === undefined) delete process.env.KORTIX_APPS_ALLOW_DIRECT_EDGE;
+      else process.env.KORTIX_APPS_ALLOW_DIRECT_EDGE = previous;
+      if (previousDomain === undefined) delete process.env.KORTIX_APPS_BASE_DOMAIN;
+      else process.env.KORTIX_APPS_BASE_DOMAIN = previousDomain;
+    }
+  });
+
   test('concurrent cold requests acquire one wake lease and both observe the running row', async () => {
     const loaded = await seedStoppedRuntime();
     const readinessStarted = deferred<void>();

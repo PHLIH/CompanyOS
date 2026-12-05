@@ -269,8 +269,8 @@
     "./internal/hooks/channels/use-channels-installations": "./src/internal/hooks/channels/use-channels-installations.ts",
     "./internal/hooks/channels/use-email-inboxes": "./src/internal/hooks/channels/use-email-inboxes.ts",
     "./internal/hooks/connectors/use-add-managed-account": "./src/internal/hooks/connectors/use-add-managed-account.ts",
-    "./internal/hooks/connectors/use-pipedream-connect-member": "./src/internal/hooks/connectors/use-pipedream-connect-member.ts",
-    "./internal/hooks/connectors/use-pipedream-connect-project": "./src/internal/hooks/connectors/use-pipedream-connect-project.ts",
+    "./internal/hooks/connectors/use-connect-member-account": "./src/internal/hooks/connectors/use-connect-member-account.ts",
+    "./internal/hooks/connectors/use-connect-project-account": "./src/internal/hooks/connectors/use-connect-project-account.ts",
     "./internal/hooks/index": "./src/internal/hooks/index.ts",
     "./internal/hooks/projects/new-session-guard": "./src/internal/hooks/projects/new-session-guard.ts",
     "./internal/hooks/projects/use-new-project-session": "./src/internal/hooks/projects/use-new-project-session.ts",
@@ -341,6 +341,7 @@
     "./internal/lib/use-permission": "./src/internal/lib/use-permission.ts",
     "./internal/lib/use-project-can": "./src/internal/lib/use-project-can.ts",
     "./internal/lib/utils/clipboard": "./src/internal/lib/utils/clipboard.ts",
+    "./internal/lib/utils/download": "./src/internal/lib/utils/download.ts",
     "./internal/lib/utils/file-utils": "./src/internal/lib/utils/file-utils.ts",
     "./internal/lib/utils/focus-without-scroll": "./src/internal/lib/utils/focus-without-scroll.ts",
     "./internal/lib/utils/sandbox-proxy": "./src/internal/lib/utils/sandbox-proxy.ts",
@@ -536,7 +537,6 @@
     "./workspace/admin/project-admin-dashboard": "./src/workspace/admin/project-admin-dashboard.tsx",
     "./workspace/admin/workspace-settings-rail": "./src/workspace/admin/workspace-settings-rail.tsx",
     "./workspace/bots/bots-page": "./src/workspace/bots/bots-page.tsx",
-    "./workspace/calendar/calendar-page": "./src/workspace/calendar/calendar-page.tsx",
     "./workspace/home/access-requests-bell": "./src/workspace/home/access-requests-bell.tsx",
     "./workspace/home/first-chat": "./src/workspace/home/first-chat.tsx",
     "./workspace/home/mobile-app-promo": "./src/workspace/home/mobile-app-promo.tsx",
@@ -1568,13 +1568,13 @@
         "types": "./dist/internal/hooks/connectors/use-add-managed-account.d.ts",
         "import": "./dist/internal/hooks/connectors/use-add-managed-account.js"
       },
-      "./internal/hooks/connectors/use-pipedream-connect-member": {
-        "types": "./dist/internal/hooks/connectors/use-pipedream-connect-member.d.ts",
-        "import": "./dist/internal/hooks/connectors/use-pipedream-connect-member.js"
+      "./internal/hooks/connectors/use-connect-member-account": {
+        "types": "./dist/internal/hooks/connectors/use-connect-member-account.d.ts",
+        "import": "./dist/internal/hooks/connectors/use-connect-member-account.js"
       },
-      "./internal/hooks/connectors/use-pipedream-connect-project": {
-        "types": "./dist/internal/hooks/connectors/use-pipedream-connect-project.d.ts",
-        "import": "./dist/internal/hooks/connectors/use-pipedream-connect-project.js"
+      "./internal/hooks/connectors/use-connect-project-account": {
+        "types": "./dist/internal/hooks/connectors/use-connect-project-account.d.ts",
+        "import": "./dist/internal/hooks/connectors/use-connect-project-account.js"
       },
       "./internal/hooks/index": {
         "types": "./dist/internal/hooks/index.d.ts",
@@ -1855,6 +1855,10 @@
       "./internal/lib/utils/clipboard": {
         "types": "./dist/internal/lib/utils/clipboard.d.ts",
         "import": "./dist/internal/lib/utils/clipboard.js"
+      },
+      "./internal/lib/utils/download": {
+        "types": "./dist/internal/lib/utils/download.d.ts",
+        "import": "./dist/internal/lib/utils/download.js"
       },
       "./internal/lib/utils/file-utils": {
         "types": "./dist/internal/lib/utils/file-utils.d.ts",
@@ -2617,10 +2621,6 @@
       "./workspace/bots/bots-page": {
         "types": "./dist/workspace/bots/bots-page.d.ts",
         "import": "./dist/workspace/bots/bots-page.js"
-      },
-      "./workspace/calendar/calendar-page": {
-        "types": "./dist/workspace/calendar/calendar-page.d.ts",
-        "import": "./dist/workspace/calendar/calendar-page.js"
       },
       "./workspace/home/access-requests-bell": {
         "types": "./dist/workspace/home/access-requests-bell.d.ts",

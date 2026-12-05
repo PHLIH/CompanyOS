@@ -46,6 +46,7 @@ import {
   GitDiffIcon as GitCompareArrows,
   GlobeIcon as Globe,
   BooksIcon as Books,
+  CardsThreeIcon as GalleryVerticalEnd,
   HardDrivesIcon as HardDrives,
   KeyIcon as KeyRound,
   StackIcon as Layers,
@@ -226,6 +227,9 @@ export interface MenuItemDef {
    *  palette and the right sidebar both filter on it, fail-closed while the
    *  project detail is unresolved. */
   requiresFlag?: FeatureFlagKey;
+  /** If set, the item is hidden while the named per-project feature flag is
+   *  on: the surface it opens is replaced by the flag's own. */
+  hiddenByFlag?: FeatureFlagKey;
 }
 
 // ============================================================================
@@ -619,7 +623,7 @@ export const menuRegistry: MenuItemDef[] = [
     // 'apps' removed: it is the label of `proj-apps` (deployments), so the
     // one-word query for that page returned Connectors as well. 'connector' /
     // 'connectors' / 'connections' still cover everything this row is called.
-    keywords: 'connectors connections pipedream mcp openapi postman collections connector',
+    keywords: 'connectors connections mcp openapi postman collections connector',
   },
   {
     // The person's notification inbox, across projects: the workspace menu's
@@ -789,20 +793,6 @@ export const menuRegistry: MenuItemDef[] = [
     keywords: 'goals goal objectives outcomes',
   },
   {
-    // The workspace calendar (flag `calendar`): the sidebar Calendar row
-    // (`project-calendar-nav.tsx`), same icon, same route, same gate.
-    id: 'proj-calendar',
-    label: 'Calendar',
-    icon: CalendarBlank,
-    group: 'navigation',
-    showIn: ['commandPalette'],
-    kind: 'navigate',
-    href: '/workspaces/{projectId}/calendar',
-    requiresProject: true,
-    requiresFlag: 'calendar',
-    keywords: 'calendar schedule agenda week month due deadline items triggers',
-  },
-  {
     // The project's evals (flag `evals`): Customize → Evals.
     id: 'proj-evals',
     label: 'Evals',
@@ -830,10 +820,9 @@ export const menuRegistry: MenuItemDef[] = [
     keywords: 'repo repository git files browser explorer code',
   },
   {
-    // The library: the Apps agents deploy and the docs, slides, sheets and
-    // pages they publish, named Library, at `/apps`. One row, as the
-    // sidebar has one; it shows where the sidebar row shows (`appsRow`).
-    id: 'proj-apps',
+    // The library (flag `library`): the Apps agents deploy and the docs,
+    // slides, sheets and pages they publish, named Library, at `/apps`.
+    id: 'proj-library',
     label: 'Library',
     icon: Books,
     group: 'navigation',
@@ -841,8 +830,37 @@ export const menuRegistry: MenuItemDef[] = [
     kind: 'navigate',
     href: '/workspaces/{projectId}/apps',
     requiresProject: true,
+    requiresFlag: 'library',
     keywords:
       'apps deploy deployments serverless docker static hosting urls artifacts artefacts artefact docs doc slides deck presentation sheet board design dashboard page pdf published share folders library',
+  },
+  {
+    // `library` off: the Apps page lists the project's Apps only.
+    id: 'proj-apps',
+    label: 'Apps',
+    icon: Globe,
+    group: 'navigation',
+    showIn: ['commandPalette'],
+    kind: 'navigate',
+    href: '/workspaces/{projectId}/apps',
+    requiresProject: true,
+    hiddenByFlag: 'library',
+    keywords: 'apps deploy deployments serverless docker static hosting urls',
+  },
+  {
+    // `library` off: the project's artifacts (flag `artifacts`), docs, slides
+    // and pages published as pages, on their own page.
+    id: 'proj-artifacts',
+    label: 'Artifacts',
+    icon: GalleryVerticalEnd,
+    group: 'navigation',
+    showIn: ['commandPalette'],
+    kind: 'navigate',
+    href: '/workspaces/{projectId}/artifacts',
+    requiresProject: true,
+    requiresFlag: 'artifacts',
+    hiddenByFlag: 'library',
+    keywords: 'artifacts artefacts artefact docs doc slides deck presentation board design dashboard page published share folders',
   },
   // `proj-config-general`, `proj-config-sandbox`, `proj-config-feature-flags`
   // are gone with `/workspaces/<id>/config` (retired 2026-09-02). General,

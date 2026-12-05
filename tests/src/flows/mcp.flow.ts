@@ -280,12 +280,12 @@ flow(
       const d = await ctx.client.as(ctx.P.ANON).del("/v1/mcp", { headers: { Authorization: `Bearer ${token}` } });
       d.status(405);
     });
-    await ctx.step("tools/list → the fourteen session/API tools (search_project included), the ten connector tools and `kortix`", async () => {
+    await ctx.step("tools/list → the fourteen session/API tools (search_project included), the ten connector tools, and no `kortix` CLI tool", async () => {
       const r = await mcp(rpc(2, "tools/list"));
       r.status(200);
       const names = r.json<any>().result.tools.map((t: { name: string }) => t.name).sort();
       const want = [
-        "add_connector", "call_api", "call_connector", "connect_connector", "describe_api", "describe_connector_action", "get_connector_app", "kortix",
+        "add_connector", "call_api", "call_connector", "connect_connector", "describe_api", "describe_connector_action", "get_connector_app",
         "list_connector_accounts", "list_connectors", "list_files", "list_projects", "list_sessions", "read_file", "read_session", "read_skill",
         "remove_connector", "run_command", "search_api", "search_connector_actions", "search_connector_apps", "search_project",
         "send_message", "start_session", "upload_connector_attachment", "write_file",
@@ -351,26 +351,26 @@ flow(
       const guide = await toolText(12, "read_skill", { name: "kortix-system" });
       if (!guide.includes("kortix.yaml") || guide.startsWith("{")) throw new Error(`guide: ${guide.slice(0, 300)}`);
     });
-    await ctx.step("read_skill withholds a flagged guide (kortix-calendar, flag `calendar`): not listed and not readable without a project or with the flag off; listed and readable with it on", async () => {
-      const listed = (list: string) => list.split("\n").some((line) => line.startsWith("kortix-calendar — "));
-      if (listed(await toolText(70, "read_skill", {}))) throw new Error("kortix-calendar listed without a project");
-      if (listed(await toolText(71, "read_skill", { project_id: p.id }))) throw new Error("kortix-calendar listed with the flag off");
+    await ctx.step("read_skill withholds a flagged guide (kortix-goals, flag `goals`): not listed and not readable without a project or with the flag off; listed and readable with it on", async () => {
+      const listed = (list: string) => list.split("\n").some((line) => line.startsWith("kortix-goals — "));
+      if (listed(await toolText(70, "read_skill", {}))) throw new Error("kortix-goals listed without a project");
+      if (listed(await toolText(71, "read_skill", { project_id: p.id }))) throw new Error("kortix-goals listed with the flag off");
       const refused = async (id: number, args: Record<string, unknown>) => {
         const result = (await mcp(rpc(id, "tools/call", { name: "read_skill", arguments: args }))).status(200).json<any>().result;
-        if (!result.isError || !String(result.content[0].text).includes("behind the `calendar` feature flag")) throw new Error(`read_skill ${JSON.stringify(args)}: ${JSON.stringify(result).slice(0, 300)}`);
+        if (!result.isError || !String(result.content[0].text).includes("behind the `goals` feature flag")) throw new Error(`read_skill ${JSON.stringify(args)}: ${JSON.stringify(result).slice(0, 300)}`);
       };
-      await refused(72, { name: "kortix-calendar" });
-      await refused(73, { name: "kortix-calendar", project_id: p.id });
+      await refused(72, { name: "kortix-goals" });
+      await refused(73, { name: "kortix-goals", project_id: p.id });
       // A managed guide the project detail lists has no file in the repository: with project_id it reads as the guide.
       const system = await toolText(76, "read_skill", { name: "kortix-system", project_id: p.id });
       if (!system.includes("kortix.yaml")) throw new Error(`kortix-system with project_id: ${system.slice(0, 300)}`);
       const features = (enabled: boolean | null) =>
-        ctx.client.as(ctx.P.OWNER).patch("/v1/workspaces/:workspaceId/features", { feature: "calendar", enabled }, { params: { workspaceId: p.id } });
+        ctx.client.as(ctx.P.OWNER).patch("/v1/workspaces/:workspaceId/features", { feature: "goals", enabled }, { params: { workspaceId: p.id } });
       (await features(true)).status(200);
       try {
-        if (!listed(await toolText(74, "read_skill", { project_id: p.id }))) throw new Error("kortix-calendar not listed with the flag on");
-        const body = await toolText(75, "read_skill", { name: "kortix-calendar", project_id: p.id });
-        if (!body.includes("kortix calendar show")) throw new Error(`kortix-calendar: ${body.slice(0, 300)}`);
+        if (!listed(await toolText(74, "read_skill", { project_id: p.id }))) throw new Error("kortix-goals not listed with the flag on");
+        const body = await toolText(75, "read_skill", { name: "kortix-goals", project_id: p.id });
+        if (!body.includes("kortix goals status")) throw new Error(`kortix-goals: ${body.slice(0, 300)}`);
       } finally {
         (await features(null)).status(200);
       }
@@ -891,10 +891,10 @@ flow(
   },
 );
 
-// ── MCP-6: the whole CLI through MCP ─────────────────────────────────────────
-// The `kortix` tool runs the real CLI as the token holder: exit code, stdout and
-// stderr come back, the credential is the caller's own, machine-local commands
-// are refused before anything starts, and a project's own skills are readable.
+// ── MCP-6: no CLI on the server; a project's own skills ──────────────────────
+// The hosted MCP server never runs the kortix CLI on the API task (2026-12-05):
+// `call_api` reaches the same API, and commands run in a session sandbox.
+// read_skill with a project_id reads that project's own skills.
 flow(
   "MCP-6",
   {
@@ -916,17 +916,6 @@ flow(
       const result = body.result as { isError?: boolean; content: Array<{ text: string }> };
       return { isError: !!result.isError, text: result.content[0]!.text };
     };
-    /** `kortix <args>`: the tool's JSON reply, or the refusal text. */
-    const cli = async (id: number, args: string[], extra: Record<string, unknown> = {}, token = pat) => {
-      const r = await call(id, "kortix", { args, ...extra }, token);
-      let out: { exit_code: number | null; stdout: string; json?: any; stderr: string; timed_out?: string; truncated?: string } | null = null;
-      try {
-        out = JSON.parse(r.text);
-      } catch {
-        // a refusal is plain text
-      }
-      return { ...r, out };
-    };
 
     await ctx.step("mint an owner token and an outsider token", async () => {
       for (const [who, name] of [[ctx.P.OWNER, "owner"], [ctx.P.NONMEMBER, "outsider"]] as const) {
@@ -935,6 +924,17 @@ flow(
         if (name === "owner") pat = created.json<{ secret_key: string }>().secret_key;
         else outsiderPat = created.json<{ secret_key: string }>().secret_key;
       }
+    });
+    await ctx.step("no `kortix` CLI tool: tools/list omits it, the instructions never name it, and tools/call kortix is JSON-RPC -32602 Unknown tool", async () => {
+      const list = await ctx.client.as(ctx.P.ANON).post("/v1/mcp", rpc(1, "tools/list"), { headers: { Authorization: `Bearer ${pat}` } });
+      list.status(200);
+      if (list.json<any>().result.tools.some((t: { name: string }) => t.name === "kortix")) throw new Error("tools/list still lists kortix");
+      const init = await ctx.client.as(ctx.P.ANON).post("/v1/mcp", rpc(2, "initialize", { protocolVersion: "2025-06-18" }), { headers: { Authorization: `Bearer ${pat}` } });
+      if (String(init.json<any>().result.instructions).includes("`kortix` tool")) throw new Error("instructions still name the kortix tool");
+      const r = await ctx.client.as(ctx.P.ANON).post("/v1/mcp", rpc(3, "tools/call", { name: "kortix", arguments: { args: ["whoami", "--json"] } }), { headers: { Authorization: `Bearer ${pat}` } });
+      r.status(200);
+      const err = r.json<any>().error;
+      if (r.json<any>().result || err?.code !== -32602 || !String(err?.message).includes("Unknown tool: kortix")) throw new Error(`tools/call kortix: ${JSON.stringify(r.json<any>()).slice(0, 300)}`);
     });
     await ctx.step("commit one project skill with a reference file, registered under `skills:` in kortix.yaml (the API mirror picks it up within 60 s: later steps wait for it)", async () => {
       const world = await AgentPrincipalsWorld.open(ctx, { accountId: team.id, projectId: p.id });
@@ -950,88 +950,6 @@ flow(
       } finally {
         await world.close();
       }
-    });
-    await ctx.step("tools/list: `kortix` takes args (required), project_id and session_id, and its description teaches discovery and the refusals", async () => {
-      const r = await ctx.client.as(ctx.P.ANON).post("/v1/mcp", rpc(1, "tools/list"), { headers: { Authorization: `Bearer ${pat}` } });
-      const tool = r.json<any>().result.tools.find((t: { name: string }) => t.name === "kortix");
-      if (!tool?.title || tool.inputSchema.required?.join() !== "args" || tool.inputSchema.additionalProperties !== false) throw new Error(JSON.stringify(tool)?.slice(0, 300));
-      for (const k of ["args", "project_id", "session_id"]) if (!tool.inputSchema.properties[k]) throw new Error(`no ${k}`);
-      for (const word of ["--help", "--json", "start_session", "--host", "apps deploy"]) if (!tool.description.includes(word)) throw new Error(`description lacks ${word}`);
-      const init = await ctx.client.as(ctx.P.ANON).post("/v1/mcp", rpc(2, "initialize", { protocolVersion: "2025-06-18" }), { headers: { Authorization: `Bearer ${pat}` } });
-      if (!String(init.json<any>().result.instructions).includes("`kortix` tool")) throw new Error("instructions do not name the kortix tool");
-    });
-    await ctx.step("[\"--help\"] lists the command groups; [\"secrets\",\"--help\"] lists its subcommands", async () => {
-      const top = await cli(3, ["--help"]);
-      if (top.isError || top.out?.exit_code !== 0) throw new Error(top.text.slice(0, 300));
-      for (const group of ["secrets", "triggers", "cr", "sessions", "system-skills", "connectors", "billing"]) if (!top.out!.stdout.includes(group)) throw new Error(`--help lacks ${group}`);
-      const secrets = await cli(4, ["secrets", "--help"]);
-      if (secrets.out?.exit_code !== 0 || !secrets.out.stdout.includes("ls")) throw new Error(secrets.text.slice(0, 300));
-    });
-    await ctx.step("[\"whoami\",\"--json\"] answers as the token's user through this API", async () => {
-      // A user of its own, in exactly one workspace. `whoami --json` lists every
-      // membership, and the shared OWNER joins one team per flow: by the middle
-      // of a full run its list passed the tool's 45 000-character stdout cap,
-      // so the reply was a cut string (release run 42709749119). The cut is the
-      // tool's documented contract (`truncated`), not what this step checks.
-      const member = await team.addMember("member");
-      const minted = await ctx.client.as(member).post("/v1/accounts/tokens", { name: "MCP-6 whoami" });
-      minted.status(201);
-      const memberPat = minted.json<{ secret_key: string }>().secret_key;
-      const r = await cli(5, ["whoami", "--json"], {}, memberPat);
-      if (r.isError || r.out?.exit_code !== 0) throw new Error(r.text.slice(0, 500));
-      // `--json` output arrives as one whole JSON value (`json`), never as a string.
-      if (r.out.json === undefined || r.out.truncated) throw new Error(`whoami --json is not whole JSON: ${r.text.slice(0, 300)}`);
-      const who = r.out.json;
-      const me = JSON.parse((await call(6, "call_api", { method: "GET", path: "/v1/accounts/me" }, memberPat)).text.split("\n").slice(1).join("\n"));
-      const id = who.user_id ?? who.user?.user_id ?? who.user?.id;
-      if (!id || ![me.user_id, me.id, me.user?.id, me.user?.user_id].includes(id)) throw new Error(`whoami ${JSON.stringify(who).slice(0, 300)} vs me ${JSON.stringify(me).slice(0, 300)}`);
-    });
-    await ctx.step("secrets set then ls with project_id: the key is listed, the value is in no output", async () => {
-      const value = `mcp-secret-${Date.now().toString(36)}`;
-      const set = await cli(7, ["secrets", "set", `MCP_T=${value}`], { project_id: p.id });
-      if (set.isError || set.out?.exit_code !== 0) throw new Error(set.text.slice(0, 500));
-      const ls = await cli(8, ["secrets", "ls", "--json"], { project_id: p.id });
-      if (ls.isError || !JSON.stringify(ls.out!.json ?? ls.out!.stdout).includes("MCP_T")) throw new Error(ls.text.slice(0, 500));
-      if (ls.text.includes(value) || set.text.includes(value)) throw new Error("the secret value appeared in a tool result");
-      const without = await cli(9, ["secrets", "ls", "--json"]);
-      if (JSON.stringify(without.out?.json ?? without.out?.stdout ?? "").includes("MCP_T") && without.out?.exit_code === 0) throw new Error("secrets ls without a project answered for one");
-      await cli(10, ["secrets", "rm", "MCP_T", "--yes"], { project_id: p.id });
-    });
-    await ctx.step("triggers ls, system-skills and a failing command: exit code and stderr come back, a non-zero exit is isError", async () => {
-      const triggers = await cli(11, ["triggers", "ls", "--json"], { project_id: p.id });
-      if (triggers.isError || triggers.out?.exit_code !== 0) throw new Error(triggers.text.slice(0, 400));
-      if (triggers.out.json === undefined) throw new Error(`triggers ls --json is not a JSON value: ${triggers.text.slice(0, 300)}`);
-      const skills = await cli(12, ["system-skills"]);
-      if (skills.isError || !skills.out?.stdout.includes("kortix-system")) throw new Error(skills.text.slice(0, 400));
-      const bad = await cli(13, ["secrets", "no-such-subcommand"]);
-      if (!bad.isError || !bad.out || bad.out.exit_code === 0 || !(bad.out.stderr + (bad.out.stdout ?? "")).trim()) throw new Error(bad.text.slice(0, 300));
-      const unknown = await cli(29, ["no-such-command"]);
-      if (!unknown.isError || !unknown.text.includes("not a kortix command")) throw new Error(`unknown command: ${unknown.text.slice(0, 300)}`);
-      const leadingFlag = await cli(30, ["--project", p.id, "update"]);
-      if (!leadingFlag.isError || !leadingFlag.text.includes("not a kortix command")) throw new Error(`leading flag: ${leadingFlag.text.slice(0, 300)}`);
-    });
-    await ctx.step("refused before any process starts: --host, login, ship, token, env pull, apps deploy, chat without --prompt — each with the reason and the alternative", async () => {
-      for (const [id, args, alternative] of [
-        [14, ["--host", "x", "whoami"], "already acts as you"],
-        [15, ["whoami", "--host=evil"], "already acts as you"],
-        [16, ["login"], "already signed in"],
-        [17, ["ship"], "run_command in a session sandbox"],
-        [18, ["token"], "whoami --json"],
-        [19, ["env", "pull"], "secrets"],
-        [20, ["apps", "deploy", "."], "run_command in a session sandbox"],
-        [21, ["chat"], "start_session"],
-      ] as const) {
-        const r = await cli(id, [...args]);
-        if (!r.isError || r.out || !r.text.startsWith("Refused:") || !r.text.includes(alternative)) throw new Error(`${args.join(" ")}: ${r.text.slice(0, 300)}`);
-      }
-      const bad = await call(22, "kortix", { args: "whoami" });
-      if (!bad.isError || !bad.text.includes("array")) throw new Error(`string args: ${bad.text}`);
-      const badId = await call(23, "kortix", { args: ["whoami"], project_id: "not-a-uuid" });
-      if (!badId.isError || !badId.text.includes("UUID")) throw new Error(`project_id: ${badId.text}`);
-    });
-    await ctx.step("the outsider's token reaches nothing of the owner's project through the CLI either", async () => {
-      const r = await cli(24, ["secrets", "ls", "--json"], { project_id: p.id }, outsiderPat);
-      if (!r.isError || !r.out || r.out.exit_code === 0 || r.text.includes("MCP_T")) throw new Error(r.text.slice(0, 400));
     });
     await ctx.step("read_skill with project_id lists the project's own skills before the guides; a name reads that skill's SKILL.md and its references", async () => {
       // The repository listing is cached for a moment: wait for the API to see the commit.

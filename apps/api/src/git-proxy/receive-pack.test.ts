@@ -14,8 +14,10 @@ import {
   encodeReportStatus,
   isCreate,
   isDelete,
+  packAfterCommands,
   parseReceivePackCommands,
   pktLine,
+  pktLineLength,
   wantsSideband,
 } from './receive-pack';
 
@@ -157,6 +159,104 @@ describe('parseReceivePackCommands', () => {
   test('the buffering bound is far above any real push', () => {
     // A one-ref push is ~160 bytes; the bound must not be reachable in practice.
     expect(MAX_COMMAND_SECTION_BYTES).toBeGreaterThan(REAL_PUSH_PREFIX.length * 1000);
+  });
+});
+
+describe('pktLineLength', () => {
+  const at = (header: string) => pktLineLength(bytes(header), 0);
+
+  test('reads four hex digits in either case; 0000 is a flush-pkt', () => {
+    expect(at('0000')).toBe(0);
+    expect(at('0004')).toBe(4);
+    expect(at('009e')).toBe(0x9e);
+    expect(at('FFFF')).toBe(0xffff);
+  });
+
+  test('refuses a header that is not four hex digits', () => {
+    for (const header of ['zzzz', '+004', ' 004', '0x08', '04zz', '10g0', '-004']) {
+      expect(at(header)).toBeNull();
+    }
+  });
+
+  test('refuses a length of 1 to 3', () => {
+    for (const header of ['0001', '0002', '0003']) expect(at(header)).toBeNull();
+  });
+});
+
+describe('packAfterCommands', () => {
+  const CAPS = 'report-status-v2 side-band-64k object-format=sha1';
+  const commandSection = (caps: string) => pktLineStr(`${OLD} ${NEW} refs/heads/main\0 ${caps}\n`) + '0000';
+  /** A pack header: signature, version 2, zero objects. */
+  const PACK = 'PACK\x00\x00\x00\x02\x00\x00\x00\x00';
+
+  type Walked = { status: 'ok'; pack: string | null } | { status: 'invalid'; reason: string };
+
+  /** Walk `rest`, the bytes after a command section that asks for `push-options` unless `caps` says otherwise. */
+  function walk(rest: string, caps = `${CAPS} push-options`): Walked {
+    const body = bytes(commandSection(caps) + rest);
+    const parsed = parseReceivePackCommands(body);
+    if (parsed.status !== 'ok') throw new Error(`fixture command section: ${parsed.status}`);
+    const result = packAfterCommands(body, parsed);
+    return result.status === 'ok'
+      ? { status: 'ok', pack: result.pack ? Buffer.from(result.pack).toString('latin1') : null }
+      : result;
+  }
+  const malformed: Walked = { status: 'invalid', reason: 'malformed pkt-line length' };
+
+  test('a push with push options yields the pack after the option section', () => {
+    const options = pktLineStr('ci.skip') + pktLineStr('merge_request.create') + '0000';
+    expect(walk(options + PACK)).toEqual({ status: 'ok', pack: PACK });
+  });
+
+  test('an empty option section and an empty option line are whole pkt-lines', () => {
+    expect(walk('0000' + PACK)).toEqual({ status: 'ok', pack: PACK });
+    expect(walk('0004' + '0000' + PACK)).toEqual({ status: 'ok', pack: PACK });
+  });
+
+  test('a push without push options yields the pack right after the commands', () => {
+    expect(walk(PACK, CAPS)).toEqual({ status: 'ok', pack: PACK });
+  });
+
+  test('without the push-options capability, the bytes after the commands are not read as options', () => {
+    expect(walk('-004' + PACK, CAPS)).toEqual({ status: 'ok', pack: null });
+  });
+
+  test('a push with push options and no pack (a delete) yields no pack', () => {
+    expect(walk(pktLineStr('ci.skip') + '0000')).toEqual({ status: 'ok', pack: null });
+  });
+
+  test('bytes after the option section that are not a pack are no pack', () => {
+    expect(walk('0000' + 'junk')).toEqual({ status: 'ok', pack: null });
+  });
+
+  test('rejects a push-option header that is not four hex digits', () => {
+    for (const header of ['zzzz', '+004', ' 004', '0x08', '04zz', '10g0']) {
+      expect(walk(header + '0000' + PACK)).toEqual(malformed);
+    }
+  });
+
+  test('rejects a push-option length below 4', () => {
+    for (const header of ['0001', '0002', '0003']) {
+      expect(walk(header + '0000' + PACK)).toEqual(malformed);
+    }
+  });
+
+  test('rejects a signed push-option length', () => {
+    for (const header of ['-004', '-001', '-00b']) {
+      expect(walk(header + '0000' + PACK)).toEqual(malformed);
+    }
+  });
+
+  test('checks every header: an invalid one after valid option lines ends the walk', () => {
+    expect(walk('0004' + '-004' + '0000' + PACK)).toEqual(malformed);
+    expect(walk(pktLineStr('ci.skip') + '-00b' + '0000' + PACK)).toEqual(malformed);
+  });
+
+  test('rejects a body that ends inside the push-option section', () => {
+    const truncated: Walked = { status: 'invalid', reason: 'truncated push-option section' };
+    expect(walk(pktLineStr('ci.skip'))).toEqual(truncated);
+    expect(walk('00ffci.skip')).toEqual(truncated);
+    expect(walk('00')).toEqual(truncated);
   });
 });
 

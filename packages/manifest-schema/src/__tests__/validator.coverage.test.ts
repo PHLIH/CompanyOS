@@ -140,8 +140,8 @@ describe('validateManifest — agents', () => {
 });
 
 describe('validateManifest — connectors provider requirements', () => {
-  test('pipedream requires app', () => {
-    expect(errorPaths('connectors:\n  - slug: p\n    provider: pipedream\n')).toContain(
+  test('composio requires app', () => {
+    expect(errorPaths('connectors:\n  - slug: p\n    provider: composio\n')).toContain(
       'connectors[0].app',
     );
   });

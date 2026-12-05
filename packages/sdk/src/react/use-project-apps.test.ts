@@ -16,6 +16,8 @@ mock.module('@tanstack/react-query', () => ({
 }));
 
 const {
+  appDomainsKey,
+  useAppDomains,
   appDeploymentKey,
   appDeploymentsKey,
   appEventsKey,
@@ -153,6 +155,40 @@ describe('Kortix Apps React Query bindings', () => {
       appMachinesKey('project-1', 'app-1'), qk.project.apps('project-1'),
       appMachinesKey('project-1', 'app-1'), qk.project.apps('project-1'),
     ]);
+  });
+
+  test('custom domains: keyed under the App, off without both ids, polled while a domain is on its way', () => {
+    const domains = useAppDomains('project-1', 'app-1') as any;
+    expect(domains.queryKey).toEqual(appDomainsKey('project-1', 'app-1'));
+    expect(domains.queryKey.slice(0, qk.project.apps('project-1').length)).toEqual([...qk.project.apps('project-1')]);
+    expect((useAppDomains('project-1', null) as any).enabled).toBe(false);
+    const poll = (statuses: string[]) => domains.refetchInterval({ state: { data: { domains: statuses.map((status) => ({ status })) } } });
+    expect(poll(['active', 'pending'])).toBe(15_000);
+    expect(poll(['connecting'])).toBe(15_000);
+    expect(poll(['active', 'failed'])).toBe(false);
+    expect(poll([])).toBe(false);
+  });
+
+  test('domain mutations refresh the domain list and the App list (its custom_domains)', () => {
+    const domains = useAppDomains('project-1', 'app-1') as any;
+    domains.add.onSuccess();
+    domains.verify.onSuccess();
+    domains.remove.onSuccess();
+    expect(invalidated).toEqual([
+      appDomainsKey('project-1', 'app-1'), qk.project.apps('project-1'),
+      appDomainsKey('project-1', 'app-1'), qk.project.apps('project-1'),
+      appDomainsKey('project-1', 'app-1'), qk.project.apps('project-1'),
+    ]);
+  });
+
+  // A refused add (taken, invalid, no credits) belongs at the hostname field. An own onError
+  // replaces the client's default mutations.onError, so a host's generic error toast stays silent
+  // and the host reads the ApiError from add.error. Verify and remove keep the default.
+  test('a refused domain add stays in add.error instead of the client default error handler', () => {
+    const domains = useAppDomains('project-1', 'app-1') as any;
+    expect(typeof domains.add.onError).toBe('function');
+    expect(domains.verify.onError).toBeUndefined();
+    expect(domains.remove.onError).toBeUndefined();
   });
 
   test('volume mutations refresh the volumes list only', () => {

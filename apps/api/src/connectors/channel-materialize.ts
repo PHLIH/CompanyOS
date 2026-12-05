@@ -84,7 +84,7 @@ export async function synthesizeChannelConnectors(
 
   // Slack and Teams — no feature flag: the install IS the registration.
   // Use the reserved platform-owned slug so user-defined connectors like
-  // `[[connectors]] slug="slack" provider="pipedream" app="slack"` cannot
+  // `[[connectors]] slug="slack" provider="composio" app="slack"` cannot
   // shadow the built-in Slack CLI's channel catalog.
   const slackSlug = channelDefaultSlug('slack');
   if (!channelAlreadyDeclared(declared, 'slack', slackSlug)) {

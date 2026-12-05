@@ -18,7 +18,10 @@ planned, in flight, or parked, so another person or agent can pick it up.
 
 | Topic | Status |
 |---|---|
+| [`calendar-removal/`](calendar-removal/README.md) | planned (Marko, 2026-12-04): Calendar code, flag and routes removed (branch `flags-groups`, old calls `410`); step 2 drops `kortix.calendar_*` tables one release after step 1 is live in prod |
 | [`agentic-payments/`](agentic-payments/README.md) | v1 in draft PR #13618 (flag `agent_payments`): a card per agent as a person would send it to a coworker, with a note, no enforced limits; build-out parked with research: Ramp/Mercury single-use cards, Stripe Issuing, x402; Plaid is no payment rail |
+| [`workspace-regions/`](workspace-regions/README.md) | parked, intent only (Marko, 2026-12-04): the workspace region (today: sandboxes and volumes only, branch `sandbox-region`) also dictates the API server, the database and storage; proper regional boundaries, EU first; D1–D6 open |
+| [`pipedream-removal/`](pipedream-removal/README.md) | step 1 (code) in review 2026-12-04: routes, SDK names, CLI flags, UI and subprocessor row removed; old `provider: pipedream` entries are dropped with a warning; step 2 (delete rows, drop the enum value, recreate the data-boundary trigger) waits until step 1 runs in prod |
 | [`eu-data-boundary/`](eu-data-boundary/README.md) | in progress (started 2026-12-02): one switch per account keeps its data in the EU; every non-EU Kortix feature answers 403 `data_boundary`; models stay usable with a warning; hosting waits for the Frankfurt move, workspace config for Config Volume, dictation for the Mistral EU route |
 | [`config-volume/`](config-volume/README.md) | in progress (started 2026-12-02): workspace config moves from git to one versioned Platinum volume per workspace; auto-merge of change requests under the permission `project.config.automerge`; flags `config_volume`, `change_request_automerge` and `change_request_lifecycle`; P0 and P1 in flight |
 | [`everything-is-a-connector/`](everything-is-a-connector/README.md) | parked, intent only (Marko, 2026-12-03): every capability and every config surface (secrets, sandbox templates) behind the connector mechanism for one enforcement point; D1–D4 open |
@@ -39,7 +42,7 @@ planned, in flight, or parked, so another person or agent can pick it up.
 | [`long-horizon-follow-through/`](long-horizon-follow-through/README.md) | on dev (#11332 bd2d6ac89c, #11344, #11347, #11351): every agent sets its own wake-up after each wait: loops, session event triggers, App events |
 | [`my-kortix-multi-agent-parity/`](my-kortix-multi-agent-parity/README.md) | building (`my-kortix-v2`): messages between sessions, agent teams (flag `agent_teams`), agent board, workflow controls; async orchestration |
 | [`goals-and-workflows/`](goals-and-workflows/README.md) | stage 1 merged on dev (flag `goals`); stage 2 planning |
-| [`email-cost-passthrough/`](email-cost-passthrough/README.md) | parked: meter managed Resend inboxes and emails per account |
+| [`email-cost-passthrough/`](email-cost-passthrough/README.md) | done 2026-12-05: managed inboxes and emails charged from credits at Resend's price |
 | [`connector-policy-sets/`](connector-policy-sets/README.md) | in progress: one connector profile, a named rule set per agent |
 | [`kortix-yaml-versionless/`](kortix-yaml-versionless/README.md) | building (`one-schema`): one versionless kortix.yaml, hard cut of v1/v2/TOML, broken entries off at run time; zod single source next |
 | [`image-generation/`](image-generation/README.md) | in progress (branch `image-gen`): `image_gen` tool, gpt-image-2 on a connected ChatGPT plan |

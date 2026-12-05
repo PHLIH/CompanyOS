@@ -127,6 +127,12 @@ const DURABLE_ACCESS_PATHS = [
   '/v1/tunnel/device-auth/CODE123/approve',
   '/v1/tunnel/connections/x',
   '/v1/projects/p1/computers',
+  // Browser accounts: durable signed-in profiles and operator-chosen egress.
+  '/v1/projects/p1/browser-accounts',
+  '/v1/projects/p1/browser-accounts/c1',
+  '/v1/projects/p1/browser-accounts/c1/connect',
+  '/v1/projects/p1/browser-accounts/c1/connect/complete',
+  '/v1/projects/p1/browser-accounts/c1/connect/cancel',
   // Public shares without expiry = permanent unauthenticated link.
   '/v1/projects/p1/sessions/s1/public-shares',
   // Agent governance written into kortix.yaml.
@@ -334,6 +340,27 @@ describe('decideImpersonation', () => {
       expect(isImpersonationForbiddenPath(path, 'POST'), `POST ${path}`).toBe(true);
     }
     expect(isImpersonationForbiddenPath('/v1/projects/p1', 'PATCH')).toBe(true);
+  });
+
+  test('an impersonated session gets route_forbidden on every Browser account write, and keeps reading', () => {
+    const writes: Array<[string, string]> = [
+      ['POST', '/browser-accounts'],
+      ['PATCH', '/browser-accounts/c1'],
+      ['DELETE', '/browser-accounts/c1'],
+      ['POST', '/browser-accounts/c1/connect'],
+      ['POST', '/browser-accounts/c1/connect/complete'],
+      ['POST', '/browser-accounts/c1/connect/cancel'],
+    ];
+    for (const prefix of ['/v1/projects/p1', '/v1/workspaces/p1']) {
+      for (const [method, tail] of writes) {
+        expect(isImpersonationForbiddenPath(`${prefix}${tail}`, method), `${method} ${prefix}${tail}`).toBe(true);
+        expect(decide({ path: `${prefix}${tail}`, method })).toEqual({ ok: false, reason: 'route_forbidden' });
+      }
+      for (const tail of ['/browser-accounts', '/browser-accounts/c1']) {
+        expect(isImpersonationForbiddenPath(`${prefix}${tail}`, 'GET')).toBe(false);
+        expect(decide({ path: `${prefix}${tail}`, method: 'GET' })).toEqual({ ok: true, grantId: GRANT, targetAccountId: TARGET });
+      }
+    }
   });
 
   // The canonical workspace routes reach the same handlers as the legacy
@@ -646,6 +673,25 @@ describe('applyImpersonation', () => {
   test('an impersonated request may not mint a durable credential', async () => {
     await expectDenied({ header: GRANT, path: '/v1/accounts/tokens', method: 'POST' });
     await expectDenied({ header: GRANT, path: '/v1/projects/p1/cli-token', method: 'POST' });
+  });
+
+  test('an impersonated request gets 403 on every Browser account write, and its reads still run', async () => {
+    const base = '/v1/projects/p1/browser-accounts';
+    for (const [method, path] of [
+      ['POST', base],
+      ['PATCH', `${base}/c1`],
+      ['DELETE', `${base}/c1`],
+      ['POST', `${base}/c1/connect`],
+      ['POST', `${base}/c1/connect/complete`],
+      ['POST', `${base}/c1/connect/cancel`],
+    ] as const) {
+      await expectDenied({ header: GRANT, method, path });
+    }
+    for (const path of [base, `${base}/c1`]) {
+      const out = await run({ header: GRANT, method: 'GET', path });
+      expect(out.ok).toBe(true);
+      expect(out.context?.targetAccountId).toBe(TARGET);
+    }
   });
 
   test('a denial never falls back to the operator own account', async () => {

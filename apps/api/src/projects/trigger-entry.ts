@@ -1,3 +1,4 @@
+import { isTriggerCapacityChain } from '@kortix/manifest-schema';
 import { BoundedMap } from '../shared/bounded-map';
 import {
   EVENT_FORBIDDEN_KEYS,
@@ -13,6 +14,7 @@ import {
   parseDurationSeconds,
   parseTriggerFilter,
 } from '@kortix/manifest-schema';
+import { triggerEntryEnabled } from './events/capability-events';
 import { listenedApp } from './lib/app-event-types';
 import { isPlainObject } from '../shared/json';
 import { agentRunCommand } from './agents/program';
@@ -649,8 +651,9 @@ function parseTriggerEntry(
         : 'default';
   const model = typeof row.model === 'string' && row.model.trim() ? row.model.trim() : null;
   const capacityFallbackModels = row.capacity_fallback_models;
-  if (capacityFallbackModels !== undefined && (!['claude-agent/opus', 'claude-agent/sonnet'].includes(model ?? '') || !Array.isArray(capacityFallbackModels) || capacityFallbackModels.length === 0 || capacityFallbackModels.length > 2 || capacityFallbackModels.some(value => typeof value !== 'string') || !((capacityFallbackModels.length === 1 && capacityFallbackModels[0] === 'codex/gpt-6.1-sol') || (capacityFallbackModels.length === 2 && capacityFallbackModels[0] === 'claude-agent/sonnet' && capacityFallbackModels[1] === 'codex/gpt-6.1-sol')))) return err(slug, 'capacity_fallback_models requires explicit Claude model and Sonnet/Sol or Sol chain');
-  const enabled = coerceBool(row.enabled, true);
+  if (capacityFallbackModels !== undefined && !isTriggerCapacityChain(model, capacityFallbackModels)) return err(slug, 'capacity_fallback_models requires explicit Claude model and Sonnet/Sol or Sol chain');
+  // The merge gate reads `enabled` by the same rule (`triggerEntryEnabled`).
+  const enabled = triggerEntryEnabled(row.enabled);
 
   const sessionModeRaw =
     typeof row.session_mode === 'string'
@@ -725,7 +728,7 @@ function parseTriggerEntry(
     name,
     agent,
     model,
-    ...(capacityFallbackModels ? { capacityFallbackModels: capacityFallbackModels.filter((value): value is string => typeof value === 'string') } : {}),
+    ...(capacityFallbackModels ? { capacityFallbackModels: [...capacityFallbackModels] } : {}),
     ...(runsProgram ? { runsProgram: true as const } : {}),
     enabled,
     promptTemplate: prompt,
@@ -905,17 +908,6 @@ function parseTriggerEntry(
       secretEnv,
     },
   };
-}
-
-function coerceBool(value: unknown, fallback: boolean): boolean {
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'number') return value !== 0;
-  if (typeof value === 'string') {
-    const v = value.trim().toLowerCase();
-    if (v === 'true' || v === '1' || v === 'yes' || v === 'on') return true;
-    if (v === 'false' || v === '0' || v === 'no' || v === 'off') return false;
-  }
-  return fallback;
 }
 
 function makeTriggerError(

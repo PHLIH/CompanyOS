@@ -2,7 +2,7 @@
  * The Kortix MCP app catalogue.
  *
  * Every app here is a remote MCP server that its vendor runs. Kortix connects
- * to it directly, as an `mcp` connector: no Composio, no Pipedream. Sign-in is
+ * to it directly, as an `mcp` connector: no Composio. Sign-in is
  * one of two kinds:
  *
  *   dcr            The vendor's authorization server registers Kortix on the
@@ -157,6 +157,10 @@ export const MCP_APPS: readonly McpApp[] = [
   {
     slug: 'kortix_payments', name: 'Kortix Agentic Payments', description: 'Payment cards for agents: a person gives an agent a card with a note on what it may buy, like sending it to a coworker, and the agent pays checkouts with it. Work in progress.', domain: 'payments.kortix', categories: ['finance'], url: kortixAgentMcpUrl('payments'), icon: 'payments', auth: NONE,
     access: 'Read the cards in the wallets people share with the agent (number, expiry, CVC, billing address) and their notes, to pay at checkouts. Each wallet is an account, encrypted in Kortix and shared like any account; the agent reads a card number only when it pays.',
+  },
+  {
+    slug: 'kortix_browser', name: 'Browser', description: 'Websites as accounts: sign in once in a cloud browser, and agents use the site as that account. Each account is a browser profile that keeps its sign-in, its machine and its country; agents never see the password. Work in progress.', domain: 'browser.kortix', categories: ['productivity'], url: kortixAgentMcpUrl('browser'), icon: 'browser', auth: NONE,
+    access: 'Open a cloud browser that is signed in to the site as this account, drive its pages, and save what changed when done. Cookies cannot be read over the agent’s connection; a person signs in through a live view.',
   },
   { slug: 'cloudflare', name: 'Cloudflare', description: 'Accounts, Workers and DNS.', domain: 'cloudflare.com', categories: ['developer-tools', 'hosting'], url: 'https://mcp.cloudflare.com/mcp', icon: true, auth: DCR },
   // Kortix's own Google MCP servers (./google): Composio-compatible tools over

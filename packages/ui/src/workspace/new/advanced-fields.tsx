@@ -32,7 +32,7 @@ import {
 } from './repository-options';
 import { withRepositoryChoice } from './github-source';
 import { useGitHostingProviders } from '../git/git-destination-fields';
-import { GIT_PROVIDERS, PROVIDER_LABEL, emptyDestination } from '../git/git-destination';
+import { GIT_PROVIDERS, PROVIDER_LABEL, availableGitProviders, emptyDestination } from '../git/git-destination';
 import { GitDestinationFields } from '../git/git-destination-fields';
 import { newWorkspaceReturnPath } from './source-param';
 import { useDebounce } from '../../hooks/use-debounce';
@@ -133,7 +133,7 @@ export function AdvancedFields({
   const t = useTranslations('newWorkspace');
   const [addOpen, setAddOpen] = useState(false);
   const hostingProviders = useGitHostingProviders(gitSourceWorkspaceId);
-  const ownGitProviders = OWN_GIT_PROVIDERS.filter(provider => hostingProviders.data?.providers.some(status => status.provider === provider && status.configured));
+  const ownGitProviders = availableGitProviders(hostingProviders.data?.providers).filter((provider) => provider !== 'github');
 
   // Whether this instance can create a managed repository at all. Any
   // authenticated user may read it; the platform-admin status endpoint must
@@ -208,11 +208,15 @@ export function AdvancedFields({
       }
       return;
     }
+    // A state that already names a listed option is a pick, and stays: Kortix
+    // managed where managed git exists (connections or not), your own Git, or
+    // a GitHub account chosen before Advanced closed and opened again (its
+    // fields remount). Only an unlisted state, such as `?source=` back from
+    // `/github/setup` with no installation yet, takes the first account.
+    if (state.git || selectedGitAccount(options, state)) return;
     const fallback = defaultGitAccount(options);
     // `managed` is already the initial state; only a connection is a change.
-    // Where managed git exists it stays the default, connections or not,
-    // unless `?source=` brought back a GitHub pick from `/github/setup`.
-    if (!fallback || fallback.kind === 'managed' || (managedConfigured && state.source === 'managed')) return;
+    if (!fallback || fallback.kind === 'managed') return;
     onChange(withGitAccount(state, fallback));
     // Fires on the arrival of the options, not on every keystroke in the name
     // field, and `seeded` makes it idempotent.

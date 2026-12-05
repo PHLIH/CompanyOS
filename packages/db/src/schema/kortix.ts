@@ -6,6 +6,7 @@ import {
   check,
   customType,
   date,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -1162,7 +1163,7 @@ export const secretGrantPrincipalEnum = kortixSchema.enum('secret_grant_principa
 /**
  * Usage scope. `runtime` secrets are injected into the sandbox env at session
  * boot (existing behavior). `connector` secrets are connector
- * credentials / Pipedream connection bindings — resolved SERVER-SIDE by the
+ * credentials and connection bindings — resolved SERVER-SIDE by the
  * gateway and NEVER injected into the sandbox.
  */
 export const projectSecretScopeEnum = kortixSchema.enum('project_secret_scope', [
@@ -6282,7 +6283,9 @@ export const sandboxComputeSessions = kortixSchema.table(
       // `project_monitor_boxes.box_id`; it needs no dedicated join column.
       // 'backend' is retired (the convex App machine): the API no longer
       // writes it; the CHECK keeps old rows valid until a contract migration.
-      sql`${table.workloadType} IN ('session', 'app', 'monitor', 'backend')`,
+      // 'browser' = a Browser connector account's Platinum browser. Its
+      // `sandbox_id` IS `browser_account_runs.run_id`.
+      sql`${table.workloadType} IN ('session', 'app', 'monitor', 'backend', 'browser')`,
     ),
     index('idx_sandbox_compute_sessions_account_time').on(table.accountId, table.startedAt),
     index('idx_sandbox_compute_sessions_provider_time').on(table.provider, table.startedAt),
@@ -6378,6 +6381,12 @@ export const apps = kortixSchema.table(
     /** The external site allows framing (its X-Frame-Options / CSP frame-ancestors, read when the URL was set). */
     externalFrameable: boolean('external_frameable').default(false).notNull(),
     /**
+     * The external site's icon, an https URL: its page's `<link rel="icon">`,
+     * else `/favicon.ico` on its origin. Read when the URL was set
+     * (apps/external.ts). Null for every App Kortix runs.
+     */
+    externalIconUrl: text('external_icon_url'),
+    /**
      * The gallery folder the App is filed in (the folders artifacts use).
      * Grouping only: it never changes who may open the App. Null: the root.
      * Not in kortix.yaml: a deploy never moves an App between folders.
@@ -6414,6 +6423,126 @@ export const apps = kortixSchema.table(
     index('idx_apps_gallery_folder').on(table.galleryFolderId).where(sql`${table.galleryFolderId} is not null`),
   ],
 );
+
+/**
+ * A domain the App's owner connected (`app.acme.com`). One hostname serves one
+ * App, on every environment's edge at once, so `hostname` is unique.
+ *
+ * `status`:
+ *   pending     waiting for the TXT ownership record `_kortix.<hostname>`.
+ *   connecting  ownership proven: the edge holds the hostname, and waits for
+ *               its DNS to point at Kortix and its certificate.
+ *   active      serving over HTTPS.
+ *   failed      the edge refused the hostname, another App proved it first, or
+ *               the account could not pay; `last_error` says why.
+ *
+ * Billing: `charged_periods` 30-day periods charged so far; the next one is due
+ * at `next_charge_at` (null until the domain is first active).
+ */
+export const appDomains = kortixSchema.table(
+  'app_domains',
+  {
+    domainId: uuid('domain_id').defaultRandom().primaryKey().notNull(),
+    appId: uuid('app_id')
+      .notNull()
+      .references(() => apps.appId, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    accountId: uuid('account_id').notNull(),
+    hostname: varchar('hostname', { length: 253 }).notNull(),
+    status: varchar('status', { length: 16 }).$type<'pending' | 'connecting' | 'active' | 'failed'>().default('pending').notNull(),
+    verificationToken: text('verification_token').notNull(),
+    /** The edge's id for the hostname (a Cloudflare custom hostname), once attached. */
+    edgeHostnameId: text('edge_hostname_id'),
+    lastError: text('last_error'),
+    lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    activatedAt: timestamp('activated_at', { withTimezone: true }),
+    chargedPeriods: integer('charged_periods').default(0).notNull(),
+    nextChargeAt: timestamp('next_charge_at', { withTimezone: true }),
+    // Set when the domain is removed: it stops serving and billing at once, and
+    // keeps its hostname until the worker has taken it off the edge and deleted it.
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    createdBy: uuid('created_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    check('app_domains_status_check', sql`${table.status} IN ('pending', 'connecting', 'active', 'failed')`),
+    check('app_domains_charged_periods_check', sql`${table.chargedPeriods} >= 0`),
+    // A hostname is held only once its ownership is proven (`connecting`,
+    // `active`). A pending or failed claim holds nothing, so an unproven claim
+    // never locks the real owner out: the first App whose TXT record appears wins.
+    uniqueIndex('app_domains_hostname_held').on(table.hostname).where(sql`status IN ('connecting', 'active')`),
+    uniqueIndex('app_domains_app_hostname_unique').on(table.appId, table.hostname),
+    index('app_domains_hostname_idx').on(table.hostname),
+  ],
+);
+
+/**
+ * Each account's budget of edge operations for its custom domains (an attach,
+ * a status read or a detach, apps/api/src/apps/domain-edge-budget.ts). A token
+ * bucket: `tokens` left as of `refilled_at`. Every API process and the worker
+ * spend from the same row, because every account shares one Cloudflare token.
+ */
+/**
+ * Hostnames the edge may still hold after a cascade deleted their domain row
+ * (an account, workspace or App deleted outright). The trigger
+ * app_domains_queue_edge_release fills it; the worker takes each hostname off
+ * the edge unless another App holds it by then (apps/api/src/apps/domains.ts).
+ * A removal Kortix runs itself marks `removed_at` and detaches first, so it
+ * queues nothing.
+ */
+export const appDomainEdgeReleases = kortixSchema.table('app_domain_edge_releases', {
+  releaseId: uuid('release_id').defaultRandom().primaryKey(),
+  hostname: text('hostname').notNull(),
+  edgeHostnameId: text('edge_hostname_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * App and preview host names the self-host on-demand TLS gate approved
+ * (apps/api/src/edge/certificate-names.ts). New names spend a weekly budget
+ * per kind, for the deployment and for the account that owns the App or the
+ * sandbox, under the CA's weekly limit per registered domain. A name approved
+ * once renews without spending it. `kind` is `app` or `preview`.
+ */
+export const edgeCertificateNames = kortixSchema.table('edge_certificate_names', {
+  hostname: text('hostname').primaryKey(),
+  kind: text('kind').notNull(),
+  accountId: uuid('account_id').notNull(),
+  approvedAt: timestamp('approved_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index('edge_certificate_names_kind_approved_at_idx').on(table.kind, table.approvedAt),
+  index('edge_certificate_names_account_idx').on(table.accountId, table.kind, table.approvedAt),
+  check('edge_certificate_names_kind_check', sql`${table.kind} in ('app', 'preview')`),
+]);
+
+/**
+ * Preview ports people opened (apps/api/src/sandbox-proxy/preview-ports-in-use.ts):
+ * the self-host on-demand TLS gate issues a preview certificate only for these.
+ * Shared by every API replica. `account_id` owns the sandbox and carries the
+ * weekly cap; `opener` (`user:<id>` or `account:<id>`) is for the record only.
+ */
+export const previewPortOpens = kortixSchema.table('preview_port_opens', {
+  sandboxLabel: text('sandbox_label').notNull(),
+  port: integer('port').notNull(),
+  accountId: uuid('account_id').notNull(),
+  opener: text('opener').notNull(),
+  firstOpenedAt: timestamp('first_opened_at', { withTimezone: true }).notNull(),
+  lastOpenedAt: timestamp('last_opened_at', { withTimezone: true }).notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.sandboxLabel, table.port] }),
+  index('preview_port_opens_account_idx').on(table.accountId, table.firstOpenedAt),
+  index('preview_port_opens_last_opened_at_idx').on(table.lastOpenedAt),
+]);
+
+export const appDomainEdgeBudgets = kortixSchema.table('app_domain_edge_budgets', {
+  accountId: uuid('account_id').primaryKey().references(() => accounts.accountId, { onDelete: 'cascade' }),
+  tokens: doublePrecision('tokens').notNull(),
+  refilledAt: timestamp('refilled_at', { withTimezone: true }).notNull(),
+});
 
 /** Member and group allow-list for an App with restricted access. */
 export const appAccessGrants = kortixSchema.table(
@@ -6575,6 +6704,13 @@ export const appDeployments = kortixSchema.table(
     buildSpec: jsonb('build_spec').default({}).notNull(),
     /** The resolved release config (`@kortix/shared/app-config` AppReleaseConfig). Null on a release from before it. */
     config: jsonb('config'),
+    /**
+     * A static release's icon: the site path of the file a browser shows in
+     * its tab (the `<link rel="icon">` of `index.html`, else `favicon.ico`).
+     * Set when the files are published (apps/site-icon.ts). Null: no icon, a
+     * server release, or a release published before the column.
+     */
+    iconPath: text('icon_path'),
     /** The deploy strategy this release ran with: rolling, immediate, bluegreen or canary. */
     strategy: varchar('strategy', { length: 16 }),
     /** The release command's outcome: null (none), running, succeeded or failed. */
@@ -7461,11 +7597,18 @@ export const changeRequests = kortixSchema.table(
     revertedAt: timestamp('reverted_at', { withTimezone: true }),
     revertedBy: uuid('reverted_by'),
     revertCommitSha: text('revert_commit_sha'),
-    /** The revert commit the service built, stored before it pushes. When a
-     *  later revert finds this commit on `base_ref`, the push landed and the
-     *  record write after it failed: that revert records it. Cleared when the
-     *  record is written. */
+    /** @deprecated `revert_pending_commit_shas` replaces it. During the
+     *  transition it is still read and written: new code writes the newest
+     *  stored commit here too and reads it with the list, so an API build that
+     *  knows only this column and the current build see each other's commit.
+     *  A later cleanup stops both and drops the column. */
     revertPendingCommitSha: text('revert_pending_commit_sha'),
+    /** Every revert commit the service built for this request's merge, each
+     *  stored before its push (at most `REVERT_PENDING_MAX`, oldest dropped).
+     *  When a later revert finds one of them on `base_ref`, that push landed
+     *  and the record write after it failed: that revert records it. Null
+     *  once the record is written. */
+    revertPendingCommitShas: text('revert_pending_commit_shas').array(),
     closedAt: timestamp('closed_at', { withTimezone: true }),
     closedBy: uuid('closed_by'),
     metadata: jsonb('metadata').default({}).$type<Record<string, unknown>>(),
@@ -8303,8 +8446,12 @@ export const accountSsoGroupMappings = kortixSchema.table(
  * use the same connector and connection terms as the public product surface.
  * Connectors are DEFINED in kortix.yaml (`connectors`) and materialized here
  * on push (manifest = config source of truth, like triggers). Credentials are
- * project_secrets (scope handled by sharing above); the Pipedream connection
- * binding is also a project secret.
+ * project_secrets (scope handled by sharing above); a connection binding is
+ * also a project secret.
+ *
+ * `pipedream` is retired: no code writes it, and the API reads a leftover row
+ * as absent (`isRetiredProvider`). A later migration deletes the rows and drops
+ * the value once every running API is past the removal.
  */
 export const connectorProviderEnum = kortixSchema.enum('connector_provider', [
   'pipedream',
@@ -8324,6 +8471,10 @@ export const connectorProviderEnum = kortixSchema.enum('connector_provider', [
   // credential, with per-machine auth/scope enforced by the tunnel permission
   // layer.
   'computer',
+  // A workspace App that serves the connector contract (GET /kortix/connector):
+  // the App declares its actions and its events, and Kortix passes the
+  // account's credential to it per call.
+  'app',
 ]);
 
 export const connectorStatusEnum = kortixSchema.enum('connector_status', [
@@ -8427,6 +8578,12 @@ export const connectors = kortixSchema.table(
       .notNull(),
     /** Hash over config+auth — skip catalog re-sync when unchanged. */
     manifestHash: varchar('manifest_hash', { length: 64 }),
+    /**
+     * The events this connector declares (`ConnectorEventType[]`), from its
+     * catalog at sync: an App connector's `GET /kortix/connector`. Null when
+     * its kind declares none here.
+     */
+    events: jsonb('events').$type<Record<string, unknown>[]>(),
     status: connectorStatusEnum('status').default('active').notNull(),
     lastError: text('last_error'),
     lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
@@ -8545,6 +8702,124 @@ export const connectorConnections = kortixSchema.table(
   ],
 );
 
+/**
+ * The Browser connector (apps/api/src/connectors/kortix-agent/browser/): one row
+ * per account of the `kortix_browser` connector. Each account is one Platinum
+ * saved profile (sealed): the cookies and site storage of one signed-in web
+ * identity, and the machine drawn from it. Its browsers leave through the
+ * managed residential proxy in `country`. Kortix keeps the sign-in page, the
+ * state, and the one-browser-at-a-time lease.
+ *
+ * `connection_id` goes NULL when the account row is deleted (a person removed
+ * it, the workspace or the Kortix account was deleted): the browser-accounts
+ * worker job then deletes the Platinum browser and profile, and this row. So no
+ * cascade strands a signed-in profile in Platinum.
+ */
+export const browserAccounts = kortixSchema.table(
+  'browser_accounts',
+  {
+    browserAccountId: uuid('browser_account_id').defaultRandom().primaryKey().notNull(),
+    connectionId: uuid('connection_id'),
+    accountId: uuid('account_id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    connectorId: uuid('connector_id').notNull(),
+    /** The site, as an https origin (`https://www.example.com`). */
+    siteOrigin: text('site_origin').notNull(),
+    /** The page a sign-in starts on. */
+    startUrl: text('start_url').notNull(),
+    /** ISO 3166-1 alpha-2: the managed proxy's exit country and the fingerprint's place. */
+    country: varchar('country', { length: 2 }).default('US').notNull(),
+    /**
+     * The account's other browser settings (connectors/kortix-agent/browser/settings.ts):
+     * proxy, display, OS, locale, timezone, region, timeouts. Applied at every open. A
+     * custom proxy's credentials are never in this column: they are `proxyCredentialsEnc`.
+     */
+    settings: jsonb('settings').default({}).$type<Record<string, unknown>>().notNull(),
+    /**
+     * The custom proxy's server and sign-in, sealed with the project secret envelope. Written
+     * only by the Browser account routes (which check the manage gate), read only when the
+     * account's own browser opens. It is not a project secret: no secrets route lists, writes
+     * or binds it, and no connector resolves it. Null: no custom proxy stored.
+     */
+    proxyCredentialsEnc: text('proxy_credentials_enc'),
+    /** `connecting` until the first sign-in is saved; `signed_out` when an agent reported the sign-in page. */
+    state: varchar('state', { length: 16 })
+      .$type<'connecting' | 'connected' | 'signed_out'>()
+      .default('connecting')
+      .notNull(),
+    stateReason: text('state_reason'),
+    /** Platinum saved profile (`bpf_…`). Never sent to a client. */
+    platinumProfileId: text('platinum_profile_id'),
+    /** The Platinum browser (`brw_…`) open on this account now, if any. */
+    platinumBrowserId: text('platinum_browser_id'),
+    /**
+     * The Idempotency-Key of a browser create Platinum has not answered yet (a
+     * cold start can take a minute). A retried connect or open sends it again
+     * and gets that same browser, never a second one.
+     */
+    pendingBrowserKey: text('pending_browser_key'),
+    /** `connect` (a person signs in) or `agent` (a session uses it). */
+    leaseKind: varchar('lease_kind', { length: 8 }).$type<'connect' | 'agent'>(),
+    /** `session:<id>` or `user:<id>`: who holds the open browser. */
+    leaseHolder: text('lease_holder'),
+    leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
+    lastSavedAt: timestamp('last_saved_at', { withTimezone: true }),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    createdBy: uuid('created_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.connectionId],
+      foreignColumns: [connectorConnections.connectionId],
+      name: 'browser_accounts_connection_fk',
+    }).onDelete('set null'),
+    check('browser_accounts_state_check', sql`${table.state} IN ('connecting', 'connected', 'signed_out')`),
+    check('browser_accounts_lease_kind_check', sql`${table.leaseKind} IS NULL OR ${table.leaseKind} IN ('connect', 'agent')`),
+    uniqueIndex('browser_accounts_connection_unique').on(table.connectionId),
+    index('browser_accounts_project_idx').on(table.projectId),
+    index('browser_accounts_lease_expiry_idx')
+      .on(table.leaseExpiresAt)
+      .where(sql`${table.leaseExpiresAt} IS NOT NULL`),
+  ],
+);
+
+/**
+ * One row per Platinum browser Kortix opened for a Browser account: the
+ * runtime row of the `browser` compute workload, as `app_runtimes` is for
+ * `app`. `run_id` IS that window's `sandbox_compute_sessions.sandbox_id`, so a
+ * browser is metered and billed like any sandbox (billing/services/
+ * compute-metering.ts). Open while `closed_at` is NULL. `platinum_sandbox_id`
+ * finds the run for Platinum's residential proxy charges
+ * (billing/services/residential-proxy-charges.ts).
+ */
+export const browserAccountRuns = kortixSchema.table(
+  'browser_account_runs',
+  {
+    runId: uuid('run_id').defaultRandom().primaryKey().notNull(),
+    browserAccountId: uuid('browser_account_id').notNull(),
+    accountId: uuid('account_id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    sessionId: text('session_id'),
+    userId: uuid('user_id'),
+    purpose: varchar('purpose', { length: 8 }).$type<'connect' | 'agent'>().notNull(),
+    platinumBrowserId: text('platinum_browser_id').notNull(),
+    platinumSandboxId: text('platinum_sandbox_id'),
+    openedAt: timestamp('opened_at', { withTimezone: true }).defaultNow().notNull(),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    closeReason: varchar('close_reason', { length: 32 }),
+    /** Residential proxy bytes Platinum reported for the browser at close (an estimate; the bill reads Platinum's charges). */
+    proxyBytes: bigint('proxy_bytes', { mode: 'number' }),
+  },
+  (table) => [
+    check('browser_account_runs_purpose_check', sql`${table.purpose} IN ('connect', 'agent')`),
+    index('browser_account_runs_account_idx').on(table.browserAccountId, table.openedAt),
+    uniqueIndex('browser_account_runs_browser_uniq').on(table.platinumBrowserId),
+    index('browser_account_runs_sandbox_idx').on(table.platinumSandboxId),
+  ],
+);
+
 export const projectSessionConnectorBindingSourceEnum = kortixSchema.enum(
   'project_session_connector_binding_source',
   ['request', 'default'],
@@ -8621,7 +8896,7 @@ export const connectionCredentials = kortixSchema.table(
     connectionId: uuid('connection_id'),
     /** NULL = shared project credential (the only mode written today). */
     userId: uuid('user_id'),
-    /** `secret` (api key / token) or `connection` (Pipedream account binding id). */
+    /** `secret` (api key / token) or `connection` (a provider account binding id). */
     kind: varchar('kind', { length: 32 }).default('secret').notNull(),
     valueEnc: text('value_enc').notNull(),
     createdBy: uuid('created_by'),
@@ -10116,7 +10391,7 @@ export const notifications = kortixSchema.table('notifications', {
   roomThreadSeq: bigint('room_thread_seq', { mode: 'number' }),
   artifactId: uuid('artifact_id'),
   artifactThreadId: uuid('artifact_thread_id'),
-  // A `mention` row's calendar item (flag `calendar`). No FK: the read filter hides a row whose item is gone.
+  // A `mention` row's calendar item. The calendar was removed (2026-12-04) and `mention` rows are hidden: nothing writes or reads it.
   calendarItemId: uuid('calendar_item_id'),
   kind: text('kind').notNull(),
   title: text('title').notNull(),
@@ -11086,11 +11361,11 @@ export const evalTrialWorkspaces = kortixSchema.table('eval_trial_workspaces', {
   index('idx_eval_trial_workspaces_live').on(table.cleanupAfter).where(sql`${table.deletedAt} is null`),
 ]).enableRLS();
 
-// ─── Calendar (flag `calendar`) ─────────────────────────────────────────────
+// ─── Calendar (removed 2026-12-04) ──────────────────────────────────────────
 // A workspace's shared calendar: dated items, the people on them and comments.
-// Scheduled triggers and Loops are not stored here; the clients compute their
-// fires from the trigger list. Every member who can open the workspace reads
-// and writes every item (projects/calendar/).
+// The feature was removed and no code reads these tables. A follow-up migration
+// drops them one release after this one is live in prod (learnings 2026-10-28:
+// old API tasks still serve requests while a migration applies).
 
 export const calendarItems = kortixSchema.table('calendar_items', {
   itemId: uuid('item_id').default(sql`kortix.uuid_v7()`).primaryKey(),

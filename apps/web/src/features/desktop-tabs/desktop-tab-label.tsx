@@ -1,5 +1,6 @@
 'use client';
 
+import { AppIcon } from '@kortix/ui/apps';
 import Hint from '@kortix/ui/hint';
 
 import { directSubsessions, sessionParentId, type Artifact, type ProjectSession } from '@kortix/sdk';
@@ -15,7 +16,7 @@ import { sessionDisplayStatus, sessionSource, type SessionDisplayStatus } from '
 import { SessionStatusMark } from '@kortix/ui/session/list/session-status-mark';
 import { SpaceIconBare } from '@kortix/ui/workspace/session-spaces/space-icon';
 import { SessionBriefContent } from '@kortix/ui/workspace/sidebar/session-brief-hover-card';
-import { AppWindowIcon, BooksIcon, BrainIcon, BrowserIcon, CalendarBlankIcon, ChartBarIcon, ChatsCircleIcon, CheckCircleIcon, ClockCounterClockwiseIcon, CpuIcon, CreditCardIcon, CubeIcon, FileTextIcon, FoldersIcon, GearSixIcon, GitBranchIcon, GitDiffIcon, HardDrivesIcon, LightningIcon, HashIcon, IdentificationBadgeIcon, KeyIcon, ListBulletsIcon, NavigationArrowIcon, PaletteIcon, PlugsConnectedIcon, QuestionIcon, RepeatIcon, RobotIcon, ShieldCheckIcon, SquaresFourIcon, StackIcon, TargetIcon, TimerIcon, TrayIcon, UsersIcon, UsersThreeIcon, type Icon } from '@phosphor-icons/react';
+import { AppWindowIcon, BooksIcon, BrainIcon, BrowserIcon, CardsThreeIcon, ChartBarIcon, ChatsCircleIcon, CheckCircleIcon, ClockCounterClockwiseIcon, CpuIcon, CreditCardIcon, CubeIcon, FileTextIcon, FoldersIcon, GearSixIcon, GitBranchIcon, GitDiffIcon, HardDrivesIcon, LightningIcon, HashIcon, IdentificationBadgeIcon, KeyIcon, ListBulletsIcon, NavigationArrowIcon, PaletteIcon, PlugsConnectedIcon, QuestionIcon, RepeatIcon, RobotIcon, ShieldCheckIcon, SquaresFourIcon, StackIcon, TargetIcon, TimerIcon, TrayIcon, UsersIcon, UsersThreeIcon, type Icon } from '@phosphor-icons/react';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { createContext, useContext, type ReactNode } from 'react';
 import { useTranslations } from '@/i18n/use-translations';
@@ -72,6 +73,7 @@ function TabLabelBody({
   // The Project admin rail's own names, so a tab reads exactly like its row.
   const tSections = useTranslations('workspaces.settings.sections');
   const tApps = useTranslations('appsList');
+  const library = useFeatureFlag(projectId, 'library').enabled === true;
   if (route?.kind === 'session') {
     return <SessionLabel projectId={projectId} sessionId={route.sessionId} pinned={pinned} t={t} />;
   }
@@ -104,7 +106,7 @@ function TabLabelBody({
       />
     );
   }
-  const { icon: IconComponent, title } = staticLabel(route, t, tSections, tApps('library'));
+  const { icon: IconComponent, title } = staticLabel(route, t, tSections, library ? tApps('library') : null);
   return (
     <Label
       pinned={pinned}
@@ -181,7 +183,7 @@ function SessionLabel({
   );
 }
 
-/** The open App's name, from the project's App list (cached by the Apps page). */
+/** The open App's name and icon, from the project's App list (cached by the Apps page). */
 function AppLabel({
   projectId,
   appId,
@@ -199,7 +201,7 @@ function AppLabel({
     <Label
       pinned={pinned}
       title={app?.name ?? t('pages.apps')}
-      icon={<AppWindowIcon className="size-3.5 shrink-0" />}
+      icon={app ? <AppIcon app={app} className="size-3.5 shrink-0" /> : <AppWindowIcon className="size-3.5 shrink-0" />}
     />
   );
 }
@@ -513,7 +515,8 @@ function staticLabel(
   route: TabRoute | null,
   t: Translate,
   tSections: Translate,
-  library: string,
+  /** The `library` flag's page name, or null with the flag off (Apps and Artifacts apart). */
+  library: string | null,
 ): { icon: Icon | typeof NewSessionIcon | 'customize'; title: string } {
   if (!route) return { icon: BrowserIcon, title: t('page') };
   switch (route.kind) {
@@ -523,7 +526,7 @@ function staticLabel(
     case 'sessions':
       return { icon: ListBulletsIcon, title: t('sessions') };
     case 'artifacts':
-      return { icon: BooksIcon, title: t('artifacts') };
+      return { icon: library ? BooksIcon : CardsThreeIcon, title: t('artifacts') };
     case 'admin':
     case 'customize': {
       const section = route.section;
@@ -549,9 +552,8 @@ function staticLabel(
       return { icon: GearSixIcon, title: t('settings') };
     case 'page': {
       const icons: Record<typeof route.page, Icon> = {
-        apps: BooksIcon,
+        apps: library ? BooksIcon : AppWindowIcon,
         bots: RobotIcon,
-        calendar: CalendarBlankIcon,
         chat: ChatsCircleIcon,
         drive: HardDrivesIcon,
         files: FoldersIcon,
@@ -562,8 +564,8 @@ function staticLabel(
         review: GitDiffIcon,
         setup: CheckCircleIcon,
       };
-      // `/apps` is the Library, named like the sidebar row.
-      return { icon: icons[route.page], title: route.page === 'apps' ? library : t(`pages.${route.page}`) };
+      // `/apps` is the Library with the `library` flag on, named like the sidebar row.
+      return { icon: icons[route.page], title: route.page === 'apps' && library ? library : t(`pages.${route.page}`) };
     }
     case 'section':
       return { icon: BrowserIcon, title: t('page') };

@@ -1,5 +1,6 @@
 import { loadRegistry, sh, which, repoRoot, removeWorktree, WT_HOME, psTable, cwdTable, listenPorts, ARTIFACT_DIRS, sweepBusy, parsePorcelain, meaningfulChanges, isNoise, lastActivity, decideAutoclean, parseDfFreeBytes, autocleanPass, decideCap, capOwnerDir, cacheTrims, installRunning, RECENT_WRITE_MIN, parseWorktreePorcelain, isClaudeWorktree, lockState, procStatStart, mergedPrIndex, prCovering, decideBranch, type AutocleanCandidate, type AutocleanVerdict, type AutocleanConfig, type AutocleanPass, type CapDir, type CapVerdict, type CacheTrim, type LockState, type MergedPr, type SlotEntry } from '../lib';
 import { existsSync, rmSync, statSync, fstatSync, linkSync, openSync, closeSync, writeFileSync, readFileSync, renameSync } from 'node:fs';
+import { removeBuildDir } from './mounts';
 import { basename, dirname, join as joinPath } from 'node:path';
 
 /**
@@ -356,7 +357,7 @@ export async function executeAutoclean(plan: FullPlan, nukeOne: (name: string, e
       for (const d of p.sweepDirs) {
         if (recentWrite(d, sweepMin)) continue;
         sweptKb += duKb(d);
-        rmSync(d, { recursive: true, force: true });
+        removeBuildDir(d);
         n++;
       }
       if (n) swept++;
@@ -366,7 +367,7 @@ export async function executeAutoclean(plan: FullPlan, nukeOne: (name: string, e
       const isLive = co.entry && live ? live.has(co.entry.ports.web) || live.has(co.entry.ports.api) : false;
       if (isLive || !existsSync(c.dir) || sweepBusy(capOwnerDir(c.dir), cwds, commands) || recentWrite(c.dir, RECENT_WRITE_MIN)) continue;
       sweptKb += duKb(c.dir);
-      rmSync(c.dir, { recursive: true, force: true });
+      removeBuildDir(c.dir);
       capped++;
     }
     for (const p of toRemove) {

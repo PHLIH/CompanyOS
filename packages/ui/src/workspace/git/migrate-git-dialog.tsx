@@ -5,7 +5,7 @@
  * own GitHub, GitLab or Bitbucket repository, history included, in one action.
  *
  * Opened from the managed notice in Workspace settings › Git and from the
- * Workspace config row of Security › Data boundary. On success the server
+ * Workspace config row of General › Compliance › Data boundary. On success the server
  * answers the project with `git_connection.managed: false`, which hides both
  * nudges.
  *
@@ -31,8 +31,8 @@ import { Modal, ModalBody, ModalContent, ModalDescription, ModalFooter, ModalHea
 import { Tabs, TabsList, TabsTrigger } from '../../primitives/tabs';
 import { successToast } from '../../primitives/toast';
 import {
-  GIT_PROVIDERS,
   PROVIDER_LABEL,
+  availableGitProviders,
   createTarget,
   destinationReady,
   emptyDestination,
@@ -182,7 +182,7 @@ export function MigrateGitDialog({
                 }}
               >
                 <TabsList className="w-full">
-                  {GIT_PROVIDERS.filter(provider => provider === 'github' || providerStatus(providersQuery.data?.providers, provider)?.configured).map((provider) => (
+                  {availableGitProviders(providersQuery.data?.providers).map((provider) => (
                     <TabsTrigger key={provider} value={provider} size="sm" className="flex-1">
                       {PROVIDER_LABEL[provider]}
                     </TabsTrigger>

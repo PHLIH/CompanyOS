@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 /**
  * `kortix connectors` — the agent's interface to every configured connector
- * (Composio / Pipedream / MCP / OpenAPI / Postman / GraphQL / HTTP), absorbed from the old in-sandbox
+ * (Composio / MCP / OpenAPI / Postman / GraphQL / HTTP), absorbed from the old in-sandbox
  * `connector` shim into the one kortix CLI.
  *
  * Two faces over ONE core (see ../connector-gateway/gateway.ts):
@@ -46,7 +46,7 @@ import { resolveProjectId } from '../project-link.ts';
 import { tokenRejectedLine } from '../command-helpers.ts';
 import { fromWorkspaceAlias } from '../command-argv.ts';
 
-const PROVIDERS = ['composio', 'pipedream', 'mcp', 'openapi', 'postman', 'graphql', 'http'];
+const PROVIDERS = ['composio', 'mcp', 'openapi', 'postman', 'graphql', 'http'];
 
 // Mirrors APPROVAL_RERUN_RULE in apps/api/src/connectors/approval-expiry.ts:
 // the rule for a gate that holds no input (`runs_on_approval` absent).
@@ -153,19 +153,9 @@ function connectorDraftFromFlags(
   flags: Record<string, string | true>,
 ): Record<string, unknown> {
   const provider = stringValue(flags.provider);
-  if (!provider)
-    throw new CliError(
-      '--provider is required (pipedream|mcp|openapi|postman|graphql|http)',
-      'USAGE',
-    );
+  if (!provider) throw new CliError(`--provider is required (${PROVIDERS.join('|')})`, 'USAGE');
   if (!PROVIDERS.includes(provider))
     throw new CliError(`--provider must be one of ${PROVIDERS.join(', ')}`, 'USAGE');
-  if (provider === 'pipedream' && flags['allow-legacy-pipedream'] === undefined) {
-    throw new CliError(
-      'Pipedream is legacy rollback only. Use --provider composio for managed SaaS apps. Ask the human before retrying with --allow-legacy-pipedream.',
-      'LEGACY_PROVIDER_REQUIRES_APPROVAL',
-    );
-  }
   const name = stringValue(flags.name);
   const app = stringValue(flags.app);
   const url = stringValue(flags.url);
@@ -176,7 +166,6 @@ function connectorDraftFromFlags(
   const credential = stringValue(flags.credential);
   const authType = stringValue(flags['auth-type']);
   const draft: Record<string, unknown> = { slug, provider };
-  if (provider === 'pipedream') draft.allow_legacy_pipedream = true;
   if (name) draft.name = name;
   if (app) draft.app = app;
   if (url) draft.url = url;
@@ -243,7 +232,7 @@ async function show({ args, flags }: Invocation): Promise<void> {
     risk: tool.risk,
     description: tool.description,
     inputSchema: tool.inputSchema,
-    // The call's `output` shape; absent for connectors without one (Composio, Pipedream).
+    // The call's `output` shape; absent for connectors without one (Composio).
     ...(tool.outputSchema ? { outputSchema: tool.outputSchema } : {}),
   });
 }

@@ -27,7 +27,6 @@ export const KIND_LABELS: Record<NotificationKindName, string> = {
   automation_recovered: 'Trigger recovered',
   capture_device_down: 'Computer not recording',
   capture_device_recovered: 'Computer recording again',
-  mention: 'Mentioned you',
   channel_failed: 'Channel failing',
   channel_recovered: 'Channel working again',
 };

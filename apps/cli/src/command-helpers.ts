@@ -824,7 +824,7 @@ const CONFLICT_LINE_LIMIT = 20;
  * The files a 409 `MERGE_CONFLICT` lists (`conflicts`): one indented line each,
  * at most `CONFLICT_LINE_LIMIT`, then how many more.
  */
-function conflictLines(err: unknown): string {
+export function conflictLines(err: unknown): string {
   const conflicts = (err as { details?: { conflicts?: unknown } } | null)?.details?.conflicts;
   if (!Array.isArray(conflicts)) return '';
   const files = conflicts.filter((file): file is string => typeof file === 'string');
@@ -841,7 +841,7 @@ function hasApiErrorCode(err: unknown, code: string): boolean {
 }
 
 /** True for the API's 409 `repository_disconnected`. */
-function repositoryDisconnectedCode(err: unknown): boolean {
+export function repositoryDisconnectedCode(err: unknown): boolean {
   return hasApiErrorCode(err, 'repository_disconnected');
 }
 

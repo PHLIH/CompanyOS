@@ -37,14 +37,15 @@ export const WIP_NOTICE =
   'appear in its session. Kortix enforces no limit: write what the agent may spend in the note. Use a card you can ' +
   'freeze, with a low limit, or a virtual card from your bank.';
 
+/** The parts of the address the person gave; a checkout often asks only for the ZIP code and the country. */
 export interface BillingAddress {
-  line1: string;
+  line1: string | null;
   line2?: string | null;
-  city: string;
+  city: string | null;
   state?: string | null;
-  postal_code: string;
+  postal_code: string | null;
   /** ISO 3166-1 alpha-2, e.g. "US". */
-  country: string;
+  country: string | null;
 }
 
 export interface PaymentCard {
@@ -149,14 +150,11 @@ function parseBilling(value: unknown): BillingAddress | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== 'object' || Array.isArray(value)) throw new ToolInputError('billing_address is an object: line1, line2, city, state, postal_code, country');
   const v = value as Record<string, unknown>;
-  const text = (k: string, required: boolean) => {
-    const raw = typeof v[k] === 'string' ? (v[k] as string).trim() : '';
-    if (required && !raw) throw new ToolInputError(`billing_address.${k} is required`);
-    return capped(raw || null, `billing_address.${k}`);
-  };
-  const country = text('country', true)!.toUpperCase();
-  if (!/^[A-Z]{2}$/.test(country)) throw new ToolInputError('billing_address.country is a two-letter country code, e.g. US');
-  return { line1: text('line1', true)!, line2: text('line2', false), city: text('city', true)!, state: text('state', false), postal_code: text('postal_code', true)!, country };
+  const text = (k: string) => capped(typeof v[k] === 'string' ? (v[k] as string).trim() || null : null, `billing_address.${k}`);
+  const country = text('country')?.toUpperCase() ?? null;
+  if (country !== null && !/^[A-Z]{2}$/.test(country)) throw new ToolInputError('billing_address.country is a two-letter country code, e.g. US');
+  const address = { line1: text('line1'), line2: text('line2'), city: text('city'), state: text('state'), postal_code: text('postal_code'), country };
+  return Object.values(address).some((part) => part !== null) ? address : null;
 }
 
 const last4 = (card: PaymentCard) => card.number.slice(-4);
@@ -205,7 +203,7 @@ const CARD_ARGS = {
   name: s('The cardholder name as printed on the card.', { maxLength: NAME_MAX_CHARS }),
   billing_address: {
     type: 'object',
-    description: "The card's billing address: line1, line2, city, state, postal_code, country (two letters, e.g. US).",
+    description: "The card's billing address, the parts the person gave: line1, line2, city, state, postal_code, country (two letters, e.g. US). A ZIP code and a country are enough.",
     properties: { line1: s('Street'), line2: s('Apartment, suite'), city: s('City'), state: s('State or region'), postal_code: s('Postal code'), country: s('Country, two letters') },
     additionalProperties: false,
   },

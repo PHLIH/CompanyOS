@@ -58,3 +58,27 @@ test('PATCH null clears capacity policy and permits a later non-Claude model', (
  const simultaneous = parseTriggerDraft({...specToBody(original),capacity_fallback_models:null,model:'codex/gpt-6.1-sol'}, {existingSlug:original.slug});
  expect(simultaneous).not.toHaveProperty('error');
 });
+
+
+test('capacity admission preserves each surface boundary and copies accepted chains', () => {
+ for (const model of ['claude-agent/opus', 'claude-agent/sonnet', ' claude-agent/opus ']) {
+  for (const capacity_fallback_models of [undefined, null, [], {}, 'codex/gpt-6.1-sol', ['codex/gpt-6.1-sol'], chain]) {
+   const input = {...entry, model, capacity_fallback_models};
+   const issues: Parameters<typeof validateTriggers>[2] = [];
+   validateTriggers([input], 'triggers', issues);
+   const canonicalAccepts = capacity_fallback_models === undefined || (Array.isArray(capacity_fallback_models) && capacity_fallback_models.length > 0 && model === model.trim());
+   expect(issues.length === 0).toBe(canonicalAccepts);
+   const extracted = extractTriggers({raw:{triggers:[input]},path:'kortix.yaml'});
+   const parserAccepts = capacity_fallback_models === undefined || (Array.isArray(capacity_fallback_models) && capacity_fallback_models.length > 0);
+   expect(extracted.errors.length === 0).toBe(parserAccepts);
+   const draft = parseTriggerDraft({...input,name:'Digest',prompt_template:entry.prompt}, {existingSlug:null});
+   expect(!('error' in draft)).toBe(parserAccepts || capacity_fallback_models === null);
+   if (Array.isArray(capacity_fallback_models) && capacity_fallback_models.length > 0) {
+    expect(extracted.specs[0]?.capacityFallbackModels).toEqual(capacity_fallback_models);
+    expect(extracted.specs[0]?.capacityFallbackModels).not.toBe(capacity_fallback_models);
+    if ('error' in draft) throw new Error(draft.error);
+    expect(draft.capacityFallbackModels).not.toBe(capacity_fallback_models);
+   }
+  }
+ }
+});

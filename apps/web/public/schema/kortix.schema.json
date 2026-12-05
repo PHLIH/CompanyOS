@@ -1765,29 +1765,48 @@
             "description": "`false`: the connector is off."
           },
           "provider": {
-            "type": "string",
             "anyOf": [
               {
-                "enum": [
-                  "pipedream",
-                  "composio",
-                  "mcp",
-                  "openapi",
-                  "postman",
-                  "graphql",
-                  "http",
-                  "channel"
+                "type": "string",
+                "anyOf": [
+                  {
+                    "enum": [
+                      "composio",
+                      "mcp",
+                      "openapi",
+                      "postman",
+                      "graphql",
+                      "http",
+                      "channel",
+                      "app"
+                    ]
+                  },
+                  {
+                    "pattern": "^\\s*(?:[cC][oO][mM][pP][oO][sS][iI][oO]|[mM][cC][pP]|[oO][pP][eE][nN][aA][pP][iI]|[pP][oO][sS][tT][mM][aA][nN]|[gG][rR][aA][pP][hH][qQ][lL]|[hH][tT][tT][pP]|[cC][hH][aA][nN][nN][eE][lL]|[aA][pP][pP])\\s*$(?![\\s\\S])"
+                  }
                 ]
               },
               {
-                "pattern": "^\\s*(?:[pP][iI][pP][eE][dD][rR][eE][aA][mM]|[cC][oO][mM][pP][oO][sS][iI][oO]|[mM][cC][pP]|[oO][pP][eE][nN][aA][pP][iI]|[pP][oO][sS][tT][mM][aA][nN]|[gG][rR][aA][pP][hH][qQ][lL]|[hH][tT][tT][pP]|[cC][hH][aA][nN][nN][eE][lL])\\s*$(?![\\s\\S])"
+                "type": "string",
+                "anyOf": [
+                  {
+                    "enum": [
+                      "pipedream"
+                    ]
+                  },
+                  {
+                    "pattern": "^\\s*(?:[pP][iI][pP][eE][dD][rR][eE][aA][mM])\\s*$(?![\\s\\S])"
+                  }
+                ],
+                "deprecated": true,
+                "description": "Removed: Kortix ignores a Pipedream connector. `kortix validate --fix` deletes the entry."
               }
             ],
             "description": "How Kortix reaches the app or API. Kortix writes the `channel` entry when you connect a channel."
           },
           "app": {
             "type": "string",
-            "description": "`composio` and `pipedream`: the app. Required for them."
+            "description": "`composio`: the app. Required. `app`: the slug of the workspace App that serves the connector (GET /kortix/connector). Required."
           },
           "url": {
             "type": "string",
@@ -2264,11 +2283,35 @@
                   "anyOf": [
                     {
                       "enum": [
-                        "pipedream"
+                        "composio"
                       ]
                     },
                     {
-                      "pattern": "^\\s*(?:[pP][iI][pP][eE][dD][rR][eE][aA][mM])\\s*$(?![\\s\\S])"
+                      "pattern": "^\\s*(?:[cC][oO][mM][pP][oO][sS][iI][oO])\\s*$(?![\\s\\S])"
+                    }
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "app"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "provider": {
+                  "type": "string",
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "app"
+                      ]
+                    },
+                    {
+                      "pattern": "^\\s*(?:[aA][pP][pP])\\s*$(?![\\s\\S])"
                     }
                   ]
                 }

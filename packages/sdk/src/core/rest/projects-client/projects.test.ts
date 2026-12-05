@@ -1046,7 +1046,6 @@ test('FEATURE_FLAG_KEYS lists every flag key exactly once', () => {
     'program_agents',
     'evals',
     'desktop_tabs',
-    'calendar',
     'review_swipe',
     'platinum_cache',
     'sidebar_rail',
@@ -1057,6 +1056,9 @@ test('FEATURE_FLAG_KEYS lists every flag key exactly once', () => {
     'change_request_lifecycle',
     'agent_vault',
     'agent_payments',
+    'browser_accounts',
+    'library',
+    'desktop_toolbar',
   ];
   expect([...FEATURE_FLAG_KEYS].sort()).toEqual(expected.sort());
   expect(new Set(FEATURE_FLAG_KEYS).size).toBe(FEATURE_FLAG_KEYS.length);

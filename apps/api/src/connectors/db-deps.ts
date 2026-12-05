@@ -2,7 +2,7 @@
  * Production wiring for the connector router — DB-backed ConnectorRouterDeps +
  * GatewayDeps. Access lives on the connector; credentials are split per (connector,
  * user). The pure logic (gateway/share/execute/policy/normalize) is tested; this
- * is the glue to Postgres + the credential store + Pipedream.
+ * is the glue to Postgres + the credential store + Composio.
  */
 import { connectorConnections, connectors, projectSessions } from '@kortix/db';
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
@@ -64,15 +64,6 @@ import {
   setProjectPoliciesInManifest,
   upsertConnectorInManifest,
 } from './manifest-crud';
-import {
-  finalizePipedreamConnection,
-  finalizePipedreamConnectionAuthorization,
-  pipedreamCatalogPage,
-  pipedreamCatalogSections,
-  pipedreamConfigured,
-  pipedreamConnectUrl,
-  verifyWebhookSig,
-} from './pipedream';
 import type { ConnectorRouterDeps, SessionConnectRequestRow } from './router-contract';
 import {
   connectorCatalogDirectIds,
@@ -105,7 +96,6 @@ import {
   loadComposioAdapter,
   loadComposioConnector,
   loadMcpConnector,
-  loadPipedreamConnector,
   mergeRequestingSession,
   readRequestingSessionId,
   takeRequestingSession,
@@ -227,106 +217,10 @@ export const dbConnectorRouterDeps: ConnectorRouterDeps = {
   deleteConnectorPolicySet: async (projectId, accountId, slug, name) =>
     (await policySetsUnsupportedFor(projectId, slug)) ??
     deleteConnectorPolicySetInManifest(projectId, accountId, slug, name),
-  pipedreamConnect: pipedreamConfigured()
-    ? async (projectId, slug, _userId, redirects) => {
-        const conn = await loadPipedreamConnector(projectId, slug);
-        if (!conn) return null;
-        await assertNoProjectDataBoundary(projectId, 'connectors');
-        const { connectUrl, token } = await pipedreamConnectUrl(
-          projectId,
-          slug,
-          conn.app,
-          null,
-          redirects,
-        );
-        return { token, app: conn.app, connectUrl };
-      }
-    : undefined,
-  pipedreamFinalize: pipedreamConfigured()
-    ? async (projectId, slug, _userId) => {
-        const conn = await loadPipedreamConnector(projectId, slug);
-        if (!conn) return null;
-        await assertNoProjectDataBoundary(projectId, 'connectors');
-        const r = await finalizePipedreamConnection({
-          projectId,
-          slug,
-          app: conn.app,
-          connectorId: conn.connectorId,
-          userId: null,
-        });
-        return { connected: r.connected, accountId: r.accountId };
-      }
-    : undefined,
-  pipedreamWebhook: pipedreamConfigured()
-    ? async (extUserId, sig) => {
-        const rejected = { ok: false, connected: false } as const;
-        if (!verifyWebhookSig(extUserId, sig)) return rejected;
-        bindIntegrationPrincipal('pipedream');
-        const [projectId, slug, identityId] = extUserId.split(':');
-        if (!projectId || !slug) return rejected;
-        const conn = await loadPipedreamConnector(projectId, slug);
-        if (!conn) return rejected;
-        if (identityId) {
-          const [connection] = await db
-            .select({
-              connectionId: connectorConnections.connectionId,
-              ownerType: connectorConnections.ownerType,
-              ownerId: connectorConnections.ownerId,
-            })
-            .from(connectorConnections)
-            .where(
-              and(
-                eq(connectorConnections.connectionId, identityId),
-                eq(connectorConnections.projectId, projectId),
-                eq(connectorConnections.connectorId, conn.connectorId),
-              ),
-            )
-            .limit(1);
-          if (
-            connection &&
-            connectionIsReachable({
-              ownerType: connection.ownerType,
-              ownerId: connection.ownerId,
-              actingUserId: connection.ownerId ?? '',
-              actingPrincipalIsServiceAccount: false,
-              // Finishing this row's own authorization is not a use of it.
-              audience: 'open',
-            })
-          ) {
-            // Propagate `connected` — a finalize that found no account is NOT
-            // an accepted webhook. Swallowing it here is what let every failed
-            // finalize look like a success at the route.
-            const authorized = await finalizePipedreamConnectionAuthorization({
-              projectId,
-              slug,
-              app: conn.app,
-              connectorId: conn.connectorId,
-              connectionId: connection.connectionId,
-              createdBy: null,
-            });
-            return { ok: true, connected: authorized.connected };
-          }
-          return rejected;
-        }
-        const shared = await finalizePipedreamConnection({
-          projectId,
-          slug,
-          app: conn.app,
-          connectorId: conn.connectorId,
-          userId: null,
-        });
-        return { ok: true, connected: shared.connected };
-      }
-    : undefined,
-  listPipedreamApps: pipedreamConfigured() ? (input) => pipedreamCatalogPage(input) : undefined,
-  listPipedreamSections: pipedreamConfigured()
-    ? (input) => pipedreamCatalogSections(input)
-    : undefined,
   connectStatus: async () => {
     const composio = await loadComposioAdapter();
     const providers = [
       ...(composio?.composioConfigured?.() ? ['composio'] : []),
-      ...(pipedreamConfigured() ? ['pipedream'] : []),
     ];
     return { configured: providers.length > 0, provider: providers[0] ?? null, providers };
   },
@@ -335,10 +229,7 @@ export const dbConnectorRouterDeps: ConnectorRouterDeps = {
     if (composio?.composioConfigured?.() && composio.composioCatalogPage) {
       return composio.composioCatalogPage({ projectId, ...input });
     }
-    // `/connect/toolkits` is the Composio surface. Never turn an unavailable
-    // Composio deployment into an implicit Pipedream request. The legacy
-    // Pipedream catalogue has explicit `/pipedream/apps` routes for deliberate
-    // rollback use.
+    // `/connect/toolkits` is the Composio surface.
     return null;
   },
   listConnectSections: async (_projectId, input) => {
@@ -346,7 +237,6 @@ export const dbConnectorRouterDeps: ConnectorRouterDeps = {
     if (composio?.composioConfigured?.() && composio.composioCatalogSections) {
       return composio.composioCatalogSections(input);
     }
-    // Same rule as `/connect/toolkits`: no silent Pipedream fallback.
     return null;
   },
   listSessionConnectRequests: async (projectId, sessionId, userId) => {
@@ -481,13 +371,12 @@ export const dbConnectorRouterDeps: ConnectorRouterDeps = {
     if (!eligibility.ok) return null;
     const composio = await loadComposioAdapter();
     // An `mcp` connector's hosted page is Kortix's own OAuth sign-in: it needs
-    // no managed provider, so a self-host with no Composio/Pipedream keys still
+    // no managed provider, so a self-host with no Composio keys still
     // mints its link (KRTX-4640; the /connect-requests route applies the same
-    // exception). Composio/Pipedream links stay gated on their provider.
+    // exception). Composio links stay gated on Composio.
     if (
       connectLinkNeedsManagedProvider(eligibility.providerType) &&
-      !(composio?.composioConfigured?.() ?? false) &&
-      !pipedreamConfigured()
+      !(composio?.composioConfigured?.() ?? false)
     ) return null;
     // The denial's remedy is always "authorize YOURSELF": the human reading it
     // is the one who can, and a shared account is a deliberate admin choice made
@@ -667,23 +556,7 @@ export const dbConnectorRouterDeps: ConnectorRouterDeps = {
       if (!connectUrl) return null;
       return { provider: 'mcp', app: mcpAppForUrl(mcp.url)?.slug ?? slug, connectUrl, connectionId };
     }
-    if (!pipedreamConfigured()) return null;
-    const pipedream = await loadPipedreamConnector(projectId, slug);
-    if (!pipedream) return null;
-    // Pipedream runs in the United States (accounts/data-boundary.ts).
-    await assertNoProjectDataBoundary(projectId, 'connectors');
-    // Legacy Pipedream path: its hosted flow only ever authorized the ONE shared
-    // project account (`pipedreamConnectUrl(..., null)` — no external user id).
-    // A private account there needs a per-member external id, which this path
-    // has never minted, so `me` is refused rather than silently answered with
-    // the shared account.
-    if (connectOwner === 'me') return null;
-    const { connectUrl, token } = await pipedreamConnectUrl(projectId, slug, pipedream.app, null, redirects);
-    await mergeRequestingSession(
-      await ensureDefaultConnection({ projectId, connectorId: pipedream.connectorId }),
-      requestingSessionId,
-    );
-    return { provider: 'pipedream', token, app: pipedream.app, connectUrl };
+    return null;
   },
   connectorFinalize: async (projectId, slug, _userId, selector, owner) => {
     const finalizeOwner: ConnectorConnectOwner = owner ?? 'me';
@@ -842,39 +715,7 @@ export const dbConnectorRouterDeps: ConnectorRouterDeps = {
       }
       return { provider: 'mcp', connected, connectionId: connection.connectionId };
     }
-    if (!pipedreamConfigured()) return null;
-    const pipedream = await loadPipedreamConnector(projectId, slug);
-    if (!pipedream) return null;
-    // Pipedream runs in the United States (accounts/data-boundary.ts).
-    await assertNoProjectDataBoundary(projectId, 'connectors');
-    // Mirrors `connectorConnect`: the legacy Pipedream hosted flow only ever
-    // authorized the shared project account.
-    if (finalizeOwner === 'me') return null;
-    const r = await finalizePipedreamConnection({
-      projectId,
-      slug,
-      app: pipedream.app,
-      connectorId: pipedream.connectorId,
-      userId: null,
-    });
-    if (r.connected) {
-      // INVARIANT (2026-09-16, account_required rule): the row `connectorConnect`
-      // primed via `ensureDefaultConnection` is never marked `is_default`
-      // itself — `defaultConnectionIdForConnector` still finds it (pinned, or
-      // the connector's sole project row), which is exactly the resolution the
-      // legacy Pipedream hosted flow (project-account-only) needs here.
-      const defaultConnectionId = await defaultConnectionIdForConnector(pipedream.connectorId);
-      const [row] = defaultConnectionId
-        ? await db
-            .select({ metadata: connectorConnections.metadata })
-            .from(connectorConnections)
-            .where(eq(connectorConnections.connectionId, defaultConnectionId))
-            .limit(1)
-        : [];
-      const waiting = readRequestingSessionId(row?.metadata);
-      if (waiting) void notifyConnectorSession(waiting, projectId, _userId ?? null, slug, pipedream.app);
-    }
-    return { provider: 'pipedream', connected: r.connected, accountId: r.accountId };
+    return null;
   },
   discoverConnectorAuth: discoverDraftConnectorAuth,
   listDiscoverConnectors: async (input) => ({ ...(await kortixMcpCatalog.list(input)), degraded: catalogDegraded() }),

@@ -7,7 +7,11 @@ import enMessages from '../../../../../../apps/web/translations/en.json';
 import {
   DEFAULT_EXPERIMENTAL_COPY,
   ExperimentalTabView,
+  FEATURE_FLAG_GROUP_ORDER,
+  FEATURE_FLAG_GROUPS,
   filterFeatures,
+  groupFeatures,
+  visibleFeatures,
   localizeFeatureFlag,
   sortFeatures,
 } from './experimental-tab';
@@ -88,16 +92,58 @@ describe('ExperimentalTabView', () => {
     expect(out).not.toContain('>Stable<');
   });
 
-  test('one list in name order, every flag treated alike, the warning said once with the on-count', () => {
-    const wip = { ...betaFeature, key: 'goals', name: 'Alpha Goals', wip: true, enabled: false } as FeatureFlagView;
+  test('flags sit under their group heading, A–Z inside it, with the on-count once', () => {
+    const goals = { ...betaFeature, key: 'goals', name: 'Alpha Goals', wip: true, enabled: false } as FeatureFlagView;
+    const vault = { ...betaFeature, key: 'agent_vault', name: 'Kortix Vault', enabled: false } as FeatureFlagView;
+    const tabs = { ...betaFeature, key: 'desktop_tabs', name: 'Desktop tabs', enabled: false } as FeatureFlagView;
     const out = renderToStaticMarkup(
-      <ExperimentalTabView features={[experimentalFeature, wip, betaFeature]} />,
+      <ExperimentalTabView
+        features={[experimentalFeature, goals, vault, betaFeature, tabs]}
+        showExperimental
+      />,
     );
-    expect(out.indexOf('Alpha Goals')).toBeLessThan(out.indexOf('Meta Agent'));
-    expect(out.indexOf('Meta Agent')).toBeLessThan(out.indexOf('Monitors'));
-    expect(out.split('Not recommended yet').length - 1).toBe(1);
-    expect(out).not.toContain('Work in progress');
-    expect(out).toContain('1 of 3 on');
+    const at = (text: string) => out.indexOf(text);
+    expect(at('>Experience<')).toBeLessThan(at('Desktop tabs'));
+    expect(at('Desktop tabs')).toBeLessThan(at('>Agent identity<'));
+    expect(at('>Agent identity<')).toBeLessThan(at('Kortix Vault'));
+    expect(at('Kortix Vault')).toBeLessThan(at('>Automation<'));
+    expect(at('>Automation<')).toBeLessThan(at('Alpha Goals'));
+    expect(at('Alpha Goals')).toBeLessThan(at('Meta Agent'));
+    expect(at('Meta Agent')).toBeLessThan(at('>Other<'));
+    expect(at('>Other<')).toBeLessThan(at('Monitors'));
+    // A group with no flag draws no heading.
+    expect(out).not.toContain('>Platform<');
+    expect(out.split('1 of 5 on').length - 1).toBe(1);
+    expect(out).toContain('Experimental flags can change or break.');
+  });
+
+  test('Show experimental off: an experimental flag that is off is hidden and counted; one that is on stays', () => {
+    const offWip = { ...betaFeature, key: 'goals', name: 'Goals', wip: true, enabled: false } as FeatureFlagView;
+    const onWip = { ...betaFeature, key: 'agent_rail', name: 'Agent rail', wip: true, enabled: true } as FeatureFlagView;
+    const ready = { ...experimentalFeature, key: 'reminders', name: 'Loops', wip: false, enabled: true } as FeatureFlagView;
+    const out = renderToStaticMarkup(<ExperimentalTabView features={[offWip, onWip, ready]} />);
+    expect(out).not.toContain('>Goals<');
+    expect(out).toContain('>Agent rail<');
+    expect(out).toContain('>Loops<');
+    expect(out).toContain('1 experimental flag is hidden. They can change or break.');
+    // The count covers every flag, shown or not.
+    expect(out).toContain('2 of 3 on');
+    expect(out).toMatch(/aria-labelledby="feature-flags-show-experimental"[^>]*aria-checked="false"|aria-checked="false"[^>]*aria-labelledby="feature-flags-show-experimental"/);
+  });
+
+  test('an experimental row carries the Experimental badge; a ready row does not', () => {
+    const wip = { ...betaFeature, key: 'agent_rail', name: 'Agent rail', wip: true, enabled: true } as FeatureFlagView;
+    const ready = { ...experimentalFeature, key: 'reminders', name: 'Loops', wip: false, enabled: true } as FeatureFlagView;
+    const out = renderToStaticMarkup(<ExperimentalTabView features={[wip, ready]} />);
+    expect(out.split('>Experimental<').length - 1).toBe(1);
+    expect(out.indexOf('>Agent rail<')).toBeLessThan(out.indexOf('>Experimental<'));
+    expect(out.indexOf('>Experimental<')).toBeLessThan(out.indexOf('>Loops<'));
+  });
+
+  test('each group is a section named by its heading', () => {
+    const out = renderToStaticMarkup(<ExperimentalTabView features={[betaFeature]} />);
+    expect(out).toContain('<section aria-labelledby="feature-flags-group-automation"');
+    expect(out).toContain('id="feature-flags-group-automation">Automation</span>');
   });
 
   test('a feature switch reflects its enabled state via aria-checked', () => {
@@ -124,9 +170,11 @@ describe('ExperimentalTabView', () => {
     expect(out).toContain('id="feature-flag-monitors"');
     expect(out).toMatch(/role="switch"[^>]*aria-labelledby="feature-flag-agent_teams"/);
     expect(out).toMatch(/role="switch"[^>]*aria-labelledby="feature-flag-monitors"/);
-    // Every switch in the pane is named — none may ship unlabelled.
-    expect(out.match(/role="switch"/g)?.length).toBe(2);
+    // Every switch in the pane is named — none may ship unlabelled: two rows
+    // plus Show experimental.
+    expect(out.match(/role="switch"/g)?.length).toBe(3);
     expect(out.match(/aria-labelledby="feature-flag-/g)?.length).toBe(2);
+    expect(out).toMatch(/role="switch"[^>]*aria-labelledby="feature-flags-show-experimental"/);
   });
 
   test('the id a switch points at is the element holding the feature name', () => {
@@ -347,6 +395,53 @@ describe('sortFeatures', () => {
         'Monitors',
       ]);
     }
+  });
+});
+
+describe('groupFeatures', () => {
+  test('groups in page order, flags A–Z inside, empty groups left out', () => {
+    const f = (key: string, name: string) => ({ ...experimentalFeature, key, name }) as FeatureFlagView;
+    const sections = groupFeatures([
+      f('us_region', 'US Region'),
+      f('reminders', 'Loops'),
+      f('agent_rail', 'Agent rail'),
+      f('evals', 'Evals'),
+      f('goals', 'Goals'),
+    ]);
+    expect(sections.map((s) => [s.group, s.features.map((x) => x.name)])).toEqual([
+      ['experience', ['Agent rail']],
+      ['automation', ['Goals', 'Loops']],
+      ['platform', ['Evals', 'US Region']],
+    ]);
+  });
+
+  test('a flag with no group lands in Other, last, so a new flag never hides', () => {
+    const sections = groupFeatures([experimentalFeature, betaFeature]);
+    expect(sections.map((s) => s.group)).toEqual(['automation', 'other']);
+    expect(sections[1]?.features.map((x) => x.key)).toEqual(['monitors']);
+  });
+
+  test('the four product groups each have a flag', () => {
+    const used = new Set(Object.values(FEATURE_FLAG_GROUPS));
+    expect(FEATURE_FLAG_GROUP_ORDER.filter((g) => g !== 'other' && !used.has(g))).toEqual([]);
+  });
+});
+
+describe('visibleFeatures', () => {
+  const offWip = { ...betaFeature, key: 'goals', wip: true, enabled: false } as FeatureFlagView;
+  const onWip = { ...betaFeature, key: 'agent_rail', wip: true, enabled: true } as FeatureFlagView;
+  const ready = { ...experimentalFeature, key: 'reminders', wip: false, enabled: false } as FeatureFlagView;
+
+  test('off: ready flags and experimental flags that are on', () => {
+    expect(visibleFeatures([offWip, onWip, ready], false, false).map((f) => f.key)).toEqual([
+      'agent_rail',
+      'reminders',
+    ]);
+  });
+
+  test('on, or while searching: every flag', () => {
+    expect(visibleFeatures([offWip, onWip, ready], true, false)).toHaveLength(3);
+    expect(visibleFeatures([offWip, onWip, ready], false, true)).toHaveLength(3);
   });
 });
 

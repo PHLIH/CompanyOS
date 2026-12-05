@@ -212,8 +212,6 @@ export const SECURITY_SELFHOST_TRANSLATION_KEYS: Readonly<Record<string, string>
   'People and service accounts': 'textbc5748dad170',
   'Permissions attach to a principal, for an action, on a resource type.': 'text1672b36c2888',
   person: 'text38a81e87e796',
-  'Pipedream credentials for the 3,000+ app catalog — optional, skipped by default — then whether to auto-update nightly.':
-    'text5e4f6c67b8fe',
   'Placed in the session at boot, by name, on tmpfs at mode 0600.': 'text8fcebe5ba9b8',
   'Please do not open a public issue for a vulnerability. Mail the security contact with the affected version or commit, the reproduction, and the impact.':
     'textf01a2f914492',

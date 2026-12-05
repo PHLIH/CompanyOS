@@ -19,7 +19,6 @@ mock.module('../lib/logger', () => ({ logger: { info() {}, warn() {}, error() {}
 mock.module('../lib/sentry', () => ({ captureException() {}, flushSentry: async () => {} }));
 mock.module('../router/config/model-pricing', () => ({ initModelPricing: async () => {}, stopModelPricing() {} }));
 mock.module('../llm-gateway/models/runtime-catalog', () => ({ runtimeModelCatalog: { start: async () => {}, stop() {} } }));
-mock.module('../connectors/pipedream', () => ({ warmPipedreamCatalog: record('warmPipedreamCatalog') }));
 mock.module('../connectors/composio', () => ({ warmComposioDiscovery: record('warmComposioDiscovery') }));
 mock.module('../runtime-assets', () => ({ runtimeAssetsManifest: async () => {}, warmRuntimeChunkIndex: async () => {} }));
 mock.module('../shared/audit', () => ({ shutdownAuditEvents: async () => {} }));
@@ -97,7 +96,7 @@ test('role all: the API process runs its replica consumers and, as the lease hol
   await Promise.resolve();
   expect(eligible).toBe(true);
   for (const name of [...REPLICA_CONSUMERS, 'startTunnelService', 'startTeamsBotTokenRefresh', 'startTmpReaper',
-    'startManagedLineupRefresh', 'warmPipedreamCatalog', ...JOB_STARTS]) expect(started).toContain(name);
+    'startManagedLineupRefresh', ...JOB_STARTS]) expect(started).toContain(name);
 });
 
 test('role web: the API process never joins the election and never starts a scheduled job', async () => {
@@ -120,5 +119,5 @@ test('worker: joins the election, runs every scheduled job, and starts no web-tr
   expect(eligible).toBe(true);
   for (const name of ['startAccessControlCache', 'startEventLoopLagSampler', 'startTmpReaper', 'startTeamsBotTokenRefresh',
     'startManagedLineupRefresh', ...JOB_STARTS]) expect(started).toContain(name);
-  for (const name of [...REPLICA_CONSUMERS, 'startTunnelService', 'warmPipedreamCatalog']) expect(started).not.toContain(name);
+  for (const name of [...REPLICA_CONSUMERS, 'startTunnelService']) expect(started).not.toContain(name);
 });

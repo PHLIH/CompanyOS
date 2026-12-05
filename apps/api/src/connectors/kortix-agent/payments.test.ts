@@ -108,6 +108,14 @@ test('get_card returns the whole card and the note', async () => {
   expect(got.data.caller_only.billing_address).toMatchObject({ country: 'US', postal_code: '00000' });
 });
 
+test('a billing address takes the parts the person gave: a ZIP code and a country are enough', async () => {
+  await addCard({ billing_address: { postal_code: '94107', country: 'us' } });
+  const got = await call('get_card');
+  expect(got.data.caller_only.billing_address).toEqual({ line1: null, line2: null, city: null, state: null, postal_code: '94107', country: 'US' });
+  const bad = await call('add_card', { card_number: AMEX, exp_month: 12, exp_year: 2029, cvc: '1234', name: 'Ada Example', billing_address: { country: 'USA' }, acknowledge_risk: true });
+  expect(bad.error).toContain('two-letter');
+});
+
 test('with two cards the caller names one by label or last four digits', async () => {
   await addCard();
   await addCard({ label: 'Backup Amex', card_number: AMEX, cvc: '1234' });
