@@ -238,7 +238,7 @@ async function addAccount(connectionId: string, label: string, state: 'connectin
     startUrl: 'https://www.example.com/login',
     country: 'DE',
     // The main account's own settings: every open must carry them.
-    settings: connectionId === CONNECTION ? { display: 'headless', os: 'windows', idle_minutes: 15, max_minutes: 90 } : {},
+    settings: connectionId === CONNECTION ? { proxy: 'managed', display: 'headless', os: 'windows', idle_minutes: 15, max_minutes: 90 } : {},
     state,
     platinumProfileId: profileId,
   });

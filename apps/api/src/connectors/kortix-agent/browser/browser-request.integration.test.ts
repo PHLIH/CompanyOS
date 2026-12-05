@@ -36,7 +36,7 @@ const { kortixAgentTools, toolListing } = await import('../catalog');
 const { normalizeMcp } = await import('../../normalize');
 const { handleCall } = await import('../../gateway');
 const { makeDbGatewayDeps } = await import('../../db-deps-gateway');
-const { resetCaptchaRefusalForTests, setPlatinumBrowsersFetchForTests } = await import('./platinum');
+const { resetCreateRefusalsForTests, setPlatinumBrowsersFetchForTests } = await import('./platinum');
 const { launchSessionBrowser, releaseSessionBrowser, sessionBrowserView, sweepSessionBrowsers, takeOverSessionBrowser } = await import('./session');
 
 const USER = crypto.randomUUID();
@@ -198,7 +198,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   captchaAnswer = 'accept';
-  resetCaptchaRefusalForTests();
+  resetCreateRefusalsForTests();
 });
 
 afterAll(async () => {

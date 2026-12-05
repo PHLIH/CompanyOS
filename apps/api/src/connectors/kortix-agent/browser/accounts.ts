@@ -1273,6 +1273,9 @@ export async function closeForCaller(input: { projectId: string; connectionId: s
         return null;
       });
   }
+  // A clean close for the session's agent-browser (CDP close 1008), so its next command launches again at once:
+  // a browser deleted under an open connection left it waiting ~3 s first (dev, 2026-12-05).
+  if (row.platinumBrowserId) await platinum.dropCdpClients(row.platinumBrowserId).catch(() => {});
   await closeBrowser(row, 'closed');
   if (saved) await updateAccount(row.browserAccountId, { lastSavedAt: new Date() });
   return { closed: true, saved };

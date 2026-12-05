@@ -23134,6 +23134,7 @@
     "browserAccountsRemoveDescription": "Агенти више не могу да га користе. Kortix брише његов профил прегледача и пријаву у њему.",
     "browserAccountsAdvanced": "Napredno",
     "browserAccountsNetwork": "Mreža",
+    "browserAccountsNetworkAuto": "Automatski (kućna adresa samo za sajtove kojima treba)",
     "browserAccountsNetworkManaged": "Kućna adresa (uvek ista)",
     "browserAccountsNetworkNone": "Bez proksija (adresa u oblaku)",
     "browserAccountsNetworkCustom": "Tvoj proksi",

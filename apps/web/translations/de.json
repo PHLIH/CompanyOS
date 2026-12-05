@@ -23134,6 +23134,7 @@
     "browserAccountsRemoveDescription": "Agenten können es nicht mehr nutzen. Kortix löscht sein Browserprofil und die Anmeldung darin.",
     "browserAccountsAdvanced": "Erweitert",
     "browserAccountsNetwork": "Netzwerk",
+    "browserAccountsNetworkAuto": "Automatisch (Privatadresse nur für Seiten, die sie brauchen)",
     "browserAccountsNetworkManaged": "Privatadresse (bleibt gleich)",
     "browserAccountsNetworkNone": "Kein Proxy (Cloud-Adresse)",
     "browserAccountsNetworkCustom": "Eigener Proxy",

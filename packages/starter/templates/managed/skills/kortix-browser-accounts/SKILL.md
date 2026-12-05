@@ -15,7 +15,8 @@ browser** panel and can take over. A session has one browser at a time.
 - **No account**: a fresh browser with no saved login. Use it for every site
   that needs no sign-in. `agent-browser open <url>` starts it by itself; it is
   often already running when you get there. It leaves through the datacenter
-  network: the fastest, and most sites load.
+  network: the fastest, and most sites load. When status shows network auto,
+  a site that blocks it moves to a residential address by itself.
 - **An account** (`--account "<label>"`): a profile a person signed in to one
   site, for example "LinkedIn (alice@acme)". You never see the password, and
   your connection cannot read its cookies. List the accounts you can use:

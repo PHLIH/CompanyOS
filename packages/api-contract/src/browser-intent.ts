@@ -1,7 +1,8 @@
 /**
  * Whether a person's prompt asks for a website: the signal that starts the
- * session's cloud browser ahead of the agent (./session.ts
- * prewarmSessionBrowserInBackground). A miss costs one cold start later; a
+ * session's cloud browser ahead of the agent (the API's prewarm,
+ * apps/api/src/connectors/kortix-agent/browser/session.ts) and connects the
+ * box's agent-browser to it (kortixd's browser warm). A miss costs one cold start later; a
  * false hit costs one idle browser until its idle timeout. Pure: no database,
  * no network.
  *

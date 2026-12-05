@@ -23134,6 +23134,7 @@
     "browserAccountsRemoveDescription": "Les agents ne peuvent plus l’utiliser. Kortix supprime son profil de navigateur et la connexion qu’il contient.",
     "browserAccountsAdvanced": "Avancé",
     "browserAccountsNetwork": "Réseau",
+    "browserAccountsNetworkAuto": "Automatique (résidentielle seulement pour les sites qui l’exigent)",
     "browserAccountsNetworkManaged": "Adresse résidentielle (toujours la même)",
     "browserAccountsNetworkNone": "Sans proxy (adresse cloud)",
     "browserAccountsNetworkCustom": "Votre propre proxy",

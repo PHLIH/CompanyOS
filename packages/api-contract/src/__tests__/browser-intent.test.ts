@@ -1,6 +1,6 @@
 /** Which prompts start the session's cloud browser ahead of the agent (./intent.ts). */
 import { describe, expect, test } from 'bun:test';
-import { asksForWebsite } from './intent';
+import { asksForWebsite } from '../browser-intent';
 
 describe('asksForWebsite', () => {
   test('a web address asks for a website', () => {

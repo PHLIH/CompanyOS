@@ -23134,6 +23134,7 @@
     "browserAccountsRemoveDescription": "代理将无法再使用它。Kortix 会删除其浏览器配置文件及其中的登录状态。",
     "browserAccountsAdvanced": "高级",
     "browserAccountsNetwork": "网络",
+    "browserAccountsNetworkAuto": "自动（仅对需要的网站使用住宅地址）",
     "browserAccountsNetworkManaged": "住宅地址（始终相同）",
     "browserAccountsNetworkNone": "不使用代理（云端地址）",
     "browserAccountsNetworkCustom": "你自己的代理",

@@ -101,6 +101,9 @@ export const ADAPTERS = {
     ...SDK_WIRE_MESSAGE_ID,
     ...PROMPT_ENVELOPES,
     ...VOICE,
+    // Whether a person's prompt asks for a website (`@kortix/api-contract/browser-intent`): the browser warm.
+    `${apiContract}/browser-intent.ts`,
+    at('../../packages/api-contract/src/browser-intent.ts'),
   ],
 }
 

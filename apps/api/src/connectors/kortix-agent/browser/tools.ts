@@ -131,11 +131,11 @@ export const BROWSER_TOOLS: readonly AgentTool[] = [
     name: 'open',
     title: 'Open a Platinum browser',
     description:
-      'Open a Platinum browser the person can watch live and take over. No --account: a fresh browser with no saved login, for any site that needs no sign-in; it leaves through the datacenter network (fastest). network "residential" only for a site that blocks datacenter IPs (a block page, 403 or "unusual traffic" on the direct network): it reopens the fresh browser on a residential address. --account "<label>": that account’s saved sign-in, on its own residential address. Run it with --secrets-to <file> (the CDP URL is written there, never print it), then drive it with agent-browser open <url>: agent-browser in this session drives this browser. Calling open again returns the same browser. Close it when done.\n\n' +
+      'Open a Platinum browser the person can watch live and take over. No --account: a fresh browser with no saved login, for any site that needs no sign-in; it leaves through the datacenter network (fastest); when status shows network auto, a site that blocks it moves to a residential address by itself. Otherwise network "residential" only for a site that blocks datacenter IPs (a block page, 403 or "unusual traffic" on the direct network): it reopens the fresh browser on a residential address. --account "<label>": that account’s saved sign-in, on its own residential address. Run it with --secrets-to <file> (the CDP URL is written there, never print it), then drive it with agent-browser open <url>: agent-browser in this session drives this browser. Calling open again returns the same browser. Close it when done.\n\n' +
       'Captchas: when this answer or status shows captcha auto, the browser solves them itself, billed per solve: wait up to 30 s and look again. When it shows off, or one stays up, call request_human. Call request_human too for a sign-in code or two-factor prompt and a payment confirmation; never guess codes. Headful does not change captchas.',
     inputSchema: schema({
       minutes: i('With an account: how long to hold it, 5 to 240 minutes. Default 30. Calling open again extends it.'),
-      network: s('No account: "direct" (default, the datacenter network) or "residential" (only for a site that blocks datacenter IPs).'),
+      network: s('No account: omit it (the datacenter network, or auto where Platinum picks per site), "direct" to force the datacenter network, or "residential" (only for a site that blocks datacenter IPs).'),
     }),
     annotations: WRITE,
     async run(args, ctx) {

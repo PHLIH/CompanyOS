@@ -34,4 +34,13 @@ describe('toolCallBrowserRequest', () => {
     expect(toolCallBrowserRequest(bash('kortix connectors call github request_human'))).toBeNull();
     expect(toolCallBrowserRequest({ name: 'read', input: { path: 'request_human' }, status: 'complete' as const })).toBeNull();
   });
+
+  test('a long command of blank lines is read in linear time, and a call after it is still found', () => {
+    // CodeQL js/polynomial-redos: a run of newlines made each start position rescan the rest (1.1 s at 20 000).
+    const blank = '\n'.repeat(40_000);
+    const started = performance.now();
+    expect(toolCallBrowserRequest(bash(`${blank}echo request_human`))).toBeNull();
+    expect(performance.now() - started).toBeLessThan(150);
+    expect(toolCallBrowserRequest(bash(`${blank}${command}`))).toEqual({ reason: 'Sign in to Example', requestId: null });
+  });
 });

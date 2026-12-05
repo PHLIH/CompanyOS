@@ -57,7 +57,7 @@ import { metadataMerge, projectsView, updateProjectRowsReturning } from '../../.
 import { BrowserAccountError, closeForCaller, requireFunded } from './accounts';
 import { CAPTCHA_CREATE_FIELD, captchaViewOf, type CaptchaView } from './captcha';
 import { type BrowserRequest, notifyBrowserRequestEnded, readBrowserRequest, saveBrowserRequest, takeBrowserRequest } from './handoff';
-import { asksForWebsite } from './intent';
+import { asksForWebsite } from '@kortix/api-contract/browser-intent';
 import { placeNextToBoxes } from './placement';
 import * as platinum from './platinum';
 import { type BrowserSettings, DEFAULT_BROWSER_SETTINGS, browserCreateFields, settingsFromStored, settingsToStored } from './settings';
@@ -95,7 +95,8 @@ export const BROWSER_DEFAULTS_METADATA_KEY = 'browser_defaults';
  */
 export const SESSION_BROWSER_DEFAULTS: Readonly<BrowserSettings> = Object.freeze({
   ...DEFAULT_BROWSER_SETTINGS,
-  proxy: 'none',
+  // No network asked: Platinum picks it per site (mode auto), or the datacenter network where auto is not granted.
+  proxy: 'auto',
   idle_minutes: 10,
   max_minutes: 240,
 });
@@ -157,7 +158,7 @@ export function sessionIsAttended(session: { origin: string; initiatorType: stri
 
 /** The fields of POST /v1/browsers for a session's own browser. */
 export function sessionBrowserCreateFields(settings: BrowserSettings, opts: { attended: boolean }): Record<string, unknown> {
-  const fields = browserCreateFields(settings, { purpose: 'agent', customProxy: null });
+  const fields = browserCreateFields(settings, { purpose: 'agent', customProxy: null, profile: false });
   if (!opts.attended) fields.headful = false;
   return fields;
 }
@@ -691,6 +692,9 @@ export async function closeSessionBrowser(input: { projectId: string; sessionId:
     .limit(1);
   if (!run || run.closedAt) return { closed: false };
   if (run.purpose === 'session') {
+    // agent-browser closes the browser it leaves when it relaunches into a Browser account the session opened:
+    // that browser is parked (parkOwnSessionBrowser), and closing the account returns to it.
+    if (await accountForSession(input.projectId, input.sessionId)) return { closed: false };
     await closeOwnRun(run, 'closed', { deleteBrowser: true });
     return { closed: true };
   }
@@ -838,7 +842,7 @@ export async function sessionBrowserView(input: {
     account: current.account,
     headful: browser?.headful ?? false,
     country: typeof proxy?.country === 'string' ? proxy.country : (current.kind === 'session' ? settings.country : null),
-    proxy: proxy ? (proxy.type === 'managed' ? 'managed' : 'custom') : 'none',
+    proxy: browser?.mode === 'auto' ? 'auto' : proxy ? (proxy.type === 'managed' ? 'managed' : 'custom') : 'none',
     takeover: handoff ? { active: handoff.status === 'active', instructions: handoff.instructions ?? null, expires_at: handoff.expires_at ?? null } : null,
     starting: browser?.status === 'starting' && current.openedAt ? { since: current.openedAt.toISOString(), typical_seconds } : null,
     request: openRequest(pending, handoff),
@@ -1110,7 +1114,9 @@ export async function sweepSessionBrowsers(limit = 100): Promise<SessionBrowserS
         }
         continue;
       }
-      if (boxStatus !== 'active' && boxStatus !== 'provisioning') {
+      // A prewarm starts the browser with the prompt, before the session's box row exists or while a stopped box
+      // resumes: a run younger than a create's own deadline is not taken for a session that ended.
+      if (boxStatus !== 'active' && boxStatus !== 'provisioning' && now - run.openedAt.getTime() > PENDING_ABANDON_MS) {
         await closeOwnRun(run, 'session_ended', { deleteBrowser: true });
         result.closed += 1;
         continue;

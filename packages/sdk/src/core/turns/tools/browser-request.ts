@@ -20,10 +20,12 @@ interface BrowserRequestCall {
 /**
  * `kortix connectors call kortix-browser request_human` at a command position:
  * the start of the line, or after `;`, `&&`, `||`, `|`, `(` or `$(`. A mention
- * inside an `echo` is not at a command position, so it asked nothing.
+ * inside an `echo` is not at a command position, so it asked nothing. Matched one
+ * line at a time: a newline is never both a start and part of the `\s*` after it,
+ * so a long run of blank lines cannot make each start rescan the rest.
  */
 const REQUEST_COMMAND =
-  /(?:^|[;\n|(]|&&|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:[^\s;&|()'"]*\/)?kortix\s+connectors\s+call\s+kortix[-_]browser\s+request_human(?=\s|$)([^\n]*)/;
+  /(?:^|[;|(]|&&|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:[^\s;&|()'"]*\/)?kortix\s+connectors\s+call\s+kortix[-_]browser\s+request_human(?=\s|$)(.*)/;
 
 /** `"reason":"…"` in the call's JSON arguments, escapes kept simple. */
 const REASON = /"reason"\s*:\s*"((?:[^"\\]|\\.){1,400})"/;
@@ -44,7 +46,11 @@ function browserRequestCall(name: string, input: unknown): BrowserRequestCall | 
   if (toolKind(name) !== 'bash') return null;
   const command = typeof (input as { command?: unknown } | null)?.command === 'string' ? (input as { command: string }).command : '';
   if (!command.includes('request_human')) return null;
-  const match = REQUEST_COMMAND.exec(command);
+  let match: RegExpExecArray | null = null;
+  for (const line of command.split('\n')) {
+    match = REQUEST_COMMAND.exec(line);
+    if (match) break;
+  }
   if (!match) return null;
   const reason = REASON.exec(match[1] ?? '');
   return { reason: reason ? unescape(reason[1]!).trim() || null : null };

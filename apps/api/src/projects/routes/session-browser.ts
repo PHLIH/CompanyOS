@@ -81,7 +81,7 @@ const SessionBrowserViewSchema = z
     account: z.string().nullable(),
     headful: z.boolean(),
     country: z.string().nullable(),
-    proxy: z.string().openapi({ description: '`managed` (residential), `custom` or `none`.' }),
+    proxy: z.string().openapi({ description: '`auto` (the network picked per site), `managed` (residential), `custom` or `none`.' }),
     takeover: z.object({ active: z.boolean(), instructions: z.string().nullable(), expires_at: z.string().nullable() }).nullable(),
     starting: z
       .object({ since: z.string(), typical_seconds: z.number().int() })
@@ -116,7 +116,7 @@ const LiveLinkSchema = z.object({ url: z.string(), expires_at: z.string() }).ope
 const BrowserSettingsSchema = z
   .object({
     country: z.string(),
-    proxy: z.enum(['managed', 'none', 'custom']),
+    proxy: z.enum(['auto', 'managed', 'none', 'custom']),
     custom_proxy: z.object({ server: z.string() }).nullable(),
     display: z.enum(['headful', 'headless']),
     os: z.enum(['auto', 'windows', 'mac', 'linux']),
@@ -457,7 +457,7 @@ export function registerSessionBrowserRoutes(): void {
       tags: ['projects'],
       summary: 'Set the workspace’s cloud browser defaults',
       description:
-        'Change the fields you name; the others keep their value. Applies to session browsers started after the change. The network is `managed` or `none`: a custom proxy (and its credentials) is set on a Browser account, never on the workspace. Needs project.settings.write.',
+        'Change the fields you name; the others keep their value. Applies to session browsers started after the change. The network is `auto` (the default: the network picked per site), `managed` or `none`: a custom proxy (and its credentials) is set on a Browser account, never on the workspace. Needs project.settings.write.',
       ...auth,
       request: {
         params: workspaceParams,
@@ -487,10 +487,11 @@ export function registerSessionBrowserRoutes(): void {
         current,
         regions: regions ? regions.map((r) => r.region) : null,
         euBoundary: (await accountDataBoundary(loaded.row.accountId).catch(() => null)) === 'eu',
+        sessionDefaults: true,
       });
       if (!parsed.ok) return c.json({ error: parsed.error, code: 'browser_settings_invalid', field: parsed.field }, 400);
       if (parsed.settings.proxy === 'custom') {
-        return c.json({ error: 'A custom proxy is set on a Browser account. Pick managed or none for the workspace.', code: 'browser_settings_invalid', field: 'proxy' }, 400);
+        return c.json({ error: 'A custom proxy is set on a Browser account. Pick auto, managed or none for the workspace.', code: 'browser_settings_invalid', field: 'proxy' }, 400);
       }
       const saved = await saveWorkspaceBrowserDefaults(projectId, parsed.settings);
       if (!saved) return c.json({ error: 'Not found' }, 404);

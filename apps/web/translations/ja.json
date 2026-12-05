@@ -23134,6 +23134,7 @@
     "browserAccountsRemoveDescription": "エージェントは使えなくなります。Kortix はブラウザプロファイルとその中のサインイン状態を削除します。",
     "browserAccountsAdvanced": "詳細設定",
     "browserAccountsNetwork": "ネットワーク",
+    "browserAccountsNetworkAuto": "自動（必要なサイトだけ住宅用アドレス）",
     "browserAccountsNetworkManaged": "住宅用アドレス（常に同じ）",
     "browserAccountsNetworkNone": "プロキシなし（クラウドのアドレス）",
     "browserAccountsNetworkCustom": "独自のプロキシ",

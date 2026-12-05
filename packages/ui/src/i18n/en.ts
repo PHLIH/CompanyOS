@@ -7887,6 +7887,7 @@ const catalog = {
     "browserAccountsRemoveDescription": "Agents can no longer use it. Kortix deletes its browser profile and the sign-in in it.",
     "browserAccountsAdvanced": "Advanced",
     "browserAccountsNetwork": "Network",
+    "browserAccountsNetworkAuto": "Automatic (residential only for sites that need it)",
     "browserAccountsNetworkManaged": "Residential address (stays the same)",
     "browserAccountsNetworkNone": "No proxy (cloud address)",
     "browserAccountsNetworkCustom": "Your own proxy",
