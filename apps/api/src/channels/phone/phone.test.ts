@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { fromTelnyx, resample, toTelnyx } from './audio';
-import { codesIn, destinationRefusal, isPhoneSenderAllowed, normalizeE164, normalizePhoneSenderPolicy } from './format';
+import { codesIn, isPhoneSenderAllowed, normalizeE164, normalizePhoneSenderPolicy } from './format';
 import { ed25519SignatureValid as telnyxSignatureValid } from './signature';
 import { mergePhoneCallVoice, parsePhoneCallVoice, phoneVoiceRelayQuery, readPhoneCallVoice } from './voice';
 
@@ -69,16 +69,6 @@ describe('numbers', () => {
     expect(isPhoneSenderAllowed('+14155550123', policy)).toBe(true);
     expect(isPhoneSenderAllowed('+14155550124', policy)).toBe(false);
     expect(isPhoneSenderAllowed('+14155550124', normalizePhoneSenderPolicy(null))).toBe(true);
-  });
-});
-
-describe('destinations', () => {
-  test('US and Canadian numbers only, never a pay-per-call line', () => {
-    expect(destinationRefusal('+14155550123')).toBeNull();
-    expect(destinationRefusal('+16045550123')).toBeNull();
-    expect(destinationRefusal('+19005550123')).toContain('pay-per-call');
-    expect(destinationRefusal('+19765550123')).toContain('pay-per-call');
-    expect(destinationRefusal('+442079460958')).toContain('outside the US and Canada');
   });
 });
 

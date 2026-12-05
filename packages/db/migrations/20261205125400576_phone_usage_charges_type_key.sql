@@ -1,0 +1,33 @@
+-- Migration: phone_usage_charges_type_key
+--
+-- SAFETY HEADER (house rules -- see packages/db/MIGRATIONS.md#zero-downtime-rules).
+-- Tune these down further for large/hot tables; raise statement_timeout only
+-- for an operation you've deliberately reasoned about (e.g. a NOT VALID
+-- constraint's later VALIDATE, or a batched backfill with its own paging).
+set lock_timeout = '2s';
+set statement_timeout = '30s';
+
+-- REVIEW THE GENERATED SQL BELOW. drizzle-kit writes it from the diff between
+-- kortix.ts and the snapshot; it knows the target shape, not how to reach it
+-- without downtime. Check the same list `migrate:create` prints:
+--   [ ] Bare NOT NULL added to an existing populated table (needs a backfill first).
+--   [ ] Plain CREATE INDEX / DROP INDEX on an EXISTING table -- move it to
+--       `pnpm migrate:create <slug> --concurrent`; it blocks writes here.
+--   [ ] New FK/constraint on an existing table -- add NOT VALID, VALIDATE after.
+--   [ ] A DROP/RENAME/ALTER ... TYPE the generator proposed from a STALE
+--       snapshot. Delete anything already applied by an earlier migration.
+--   [ ] Any DROP/RENAME/ALTER ... TYPE/DROP NOT NULL needs the enforced line:
+-- mixed-version-safe: <why old code tolerates this change, or why it cannot still be running>
+--   [ ] Any ALTER TYPE ... ADD VALUE needs:
+-- enum-value-checked: <how you verified every env, including any faked baseline, has this value>
+
+-- One call leg's Telnyx detail records of different types (call-control,
+-- sip-trunking, recording, text-to-speech, amd) share the leg's id, so the
+-- record id alone charged only the first type it met. A record is the pair
+-- (record_type, record_id). The table holds one row per charged record of
+-- the last days (hundreds of rows): the swap holds its lock for milliseconds.
+-- mixed-version-safe: an old task's insert ON CONFLICT (record_id) fails after this, after its wallet debit; the next sweep (new code) writes the row and the wallet replays its key, so nothing is charged twice.
+-- The index builds under the lock: on hundreds of rows that is milliseconds,
+-- below lock_timeout, and a concurrent build buys nothing at this size.
+-- squawk-ignore adding-serial-primary-key-field, constraint-missing-not-valid
+ALTER TABLE "kortix"."phone_usage_charges" DROP CONSTRAINT "phone_usage_charges_pkey", ADD CONSTRAINT "phone_usage_charges_record_type_record_id_pk" PRIMARY KEY ("record_type", "record_id");

@@ -392,9 +392,6 @@ export function telnyxStreamParams(url: string) {
   };
 }
 
-/** The longest call Kortix places: a call that is never hung up cannot run up a bill forever. */
-const MAX_CALL_SECS = 2 * 60 * 60;
-
 export async function dialTelnyx(account: TelnyxAccount, input: {
   from: string;
   to: string;
@@ -413,7 +410,6 @@ export async function dialTelnyx(account: TelnyxAccount, input: {
       to: input.to,
       client_state: input.clientState,
       timeout_secs: input.timeoutSecs ?? 30,
-      time_limit_secs: MAX_CALL_SECS,
       ...(phoneWebhookUrl() ? { webhook_url: phoneWebhookUrl(), webhook_url_method: 'POST' } : {}),
       ...(input.detectMachine ? { answering_machine_detection: 'detect' } : {}),
       ...(input.streamUrl ? telnyxStreamParams(input.streamUrl) : {}),
@@ -448,8 +444,23 @@ export async function getTelnyxRecording(
 
 // ── Detail records: what Telnyx billed ─────────────────────────────────────
 
-/** The record types phone usage is billed under. */
-export const TELNYX_BILLED_RECORD_TYPES = ['messaging', 'call-control', 'media-streaming', 'speech-to-text', 'recording'] as const;
+/**
+ * Every record type Telnyx bills a Kortix number's usage under. A call leaves
+ * several records, one per item: `call-control` (the control fee),
+ * `sip-trunking` (the carrier minutes), `media-streaming`, `speech-to-text`,
+ * `text-to-speech` (what the call says), `amd` (person or voicemail) and
+ * `recording`. Several share the leg's id, so a record is the pair (type, id).
+ */
+export const TELNYX_BILLED_RECORD_TYPES = [
+  'messaging',
+  'call-control',
+  'sip-trunking',
+  'media-streaming',
+  'speech-to-text',
+  'text-to-speech',
+  'amd',
+  'recording',
+] as const;
 export type TelnyxBilledRecordType = (typeof TELNYX_BILLED_RECORD_TYPES)[number];
 
 export interface TelnyxDetailRecord {
@@ -471,7 +482,7 @@ function detailRecord(recordType: TelnyxBilledRecordType, r: Record<string, any>
     id: String(r.id),
     recordType,
     cost: Number.isFinite(cost) ? cost : 0,
-    occurredAt: String(r.finished_at ?? r.end_time ?? r.completed_at ?? r.updated_at ?? r.created_at ?? new Date().toISOString()),
+    occurredAt: String(r.finished_at ?? r.end_time ?? r.completed_at ?? r.invoked_at ?? r.updated_at ?? r.created_at ?? new Date().toISOString()),
     messageId: recordType === 'messaging' ? String(r.id) : null,
     callLegId: typeof r.call_leg_id === 'string' ? r.call_leg_id : typeof r.telnyx_leg_id === 'string' ? r.telnyx_leg_id : recordType === 'call-control' || recordType === 'recording' ? String(r.id) : null,
     callSessionId: typeof r.call_session_id === 'string' ? r.call_session_id : typeof r.telnyx_session_id === 'string' ? r.telnyx_session_id : null,
@@ -479,12 +490,15 @@ function detailRecord(recordType: TelnyxBilledRecordType, r: Record<string, any>
   };
 }
 
-/** One record type's records of the last two UTC days on Kortix's account, every page. */
-export async function listTelnyxDetailRecords(recordType: TelnyxBilledRecordType): Promise<TelnyxDetailRecord[]> {
+/** One record type's records of the given UTC days on Kortix's account, every page. */
+export async function listTelnyxDetailRecords(
+  recordType: TelnyxBilledRecordType,
+  ranges: readonly ('yesterday' | 'today')[] = ['yesterday', 'today'],
+): Promise<TelnyxDetailRecord[]> {
   const account = managedTelnyxAccount();
   if (!account) return [];
   const out: TelnyxDetailRecord[] = [];
-  for (const range of ['yesterday', 'today']) {
+  for (const range of ranges) {
     for (let page = 1; page <= 200; page++) {
       const r = await telnyxRequest<{ data: Array<Record<string, any>>; meta?: { total_pages?: number } }>(account.apiKey, '/detail_records', {
         query: { 'filter[record_type]': recordType, 'filter[date_range]': range, 'page[number]': page, 'page[size]': 50 },
@@ -499,10 +513,18 @@ export async function listTelnyxDetailRecords(recordType: TelnyxBilledRecordType
 // ── Provisioning: the profile and app Kortix uses in an account ────────────
 
 /**
+ * Numbers reach every country Telnyx reaches: Kortix adds no destination
+ * rule of its own. A messaging profile takes `*`; an outbound voice profile
+ * takes only ISO 3166 codes, so it gets all of them.
+ */
+const ALL_TEXT_DESTINATIONS = ['*'];
+const ALL_CALL_DESTINATIONS = 'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' ');
+
+/**
  * Find or make, in the account of `apiKey`, the messaging profile, outbound
  * voice profile and Call Control app named `name`, pointed at `webhookUrl`,
  * and read the account's webhook key. Idempotent: a second run finds what the
- * first made and only corrects a webhook URL that moved. Serves a workspace
+ * first made and corrects what drifted (`pointTelnyxWebhooks`). Serves a workspace
  * that brings its own key and a self-hosted server configured with a key only.
  */
 export async function provisionTelnyxAccount(apiKey: string, name: string, webhookUrl: string): Promise<TelnyxAccount> {
@@ -517,11 +539,9 @@ export async function provisionTelnyxAccount(apiKey: string, name: string, webho
     profile = (
       await telnyxRequest<{ data: { id: string; name: string; webhook_url: string | null } }>(apiKey, '/messaging_profiles', {
         method: 'POST',
-        body: { name, enabled: true, webhook_url: webhookUrl, webhook_api_version: '2', whitelisted_destinations: ['US', 'CA'] },
+        body: { name, enabled: true, webhook_url: webhookUrl, webhook_api_version: '2', whitelisted_destinations: ALL_TEXT_DESTINATIONS },
       })
     ).data;
-  } else if (profile.webhook_url !== webhookUrl) {
-    await telnyxRequest(apiKey, `/messaging_profiles/${encodeURIComponent(profile.id)}`, { method: 'PATCH', body: { webhook_url: webhookUrl } });
   }
 
   const voiceProfiles = await telnyxRequest<{ data: Array<{ id: string; name: string }> }>(apiKey, '/outbound_voice_profiles', { query: { 'page[size]': 250 } });
@@ -530,7 +550,7 @@ export async function provisionTelnyxAccount(apiKey: string, name: string, webho
     voice = (
       await telnyxRequest<{ data: { id: string; name: string } }>(apiKey, '/outbound_voice_profiles', {
         method: 'POST',
-        body: { name, traffic_type: 'conversational', service_plan: 'global', whitelisted_destinations: ['US', 'CA'] },
+        body: { name, traffic_type: 'conversational', service_plan: 'global', whitelisted_destinations: ALL_CALL_DESTINATIONS },
       })
     ).data;
   }
@@ -555,12 +575,9 @@ export async function provisionTelnyxAccount(apiKey: string, name: string, webho
         },
       })
     ).data;
-  } else if (app.webhook_event_url !== webhookUrl || app.call_cost_in_webhooks !== true) {
-    await telnyxRequest(apiKey, `/call_control_applications/${encodeURIComponent(app.id)}`, {
-      method: 'PATCH',
-      body: { webhook_event_url: webhookUrl, call_cost_in_webhooks: true },
-    });
   }
+  // A profile or app found from an earlier run: its webhook URL, call costs and destinations.
+  await pointTelnyxWebhooks({ apiKey, messagingProfileId: profile.id, callControlAppId: app.id }, webhookUrl);
 
   const key = await telnyxRequest<{ data: { public: string } }>(apiKey, '/public_key');
   return { apiKey, messagingProfileId: profile.id, callControlAppId: app.id, publicKey: key.data.public ?? null };
@@ -596,9 +613,9 @@ export async function ensureManagedTelnyxAccount(origin: string): Promise<string
 
 /**
  * Point an account's messaging profile and Call Control app at `url`, with
- * call costs in the call events. Telnyx sends an inbound text or call only
- * to the URL set there, so a stale one loses them with no error anywhere.
- * Returns what changed.
+ * call costs in the call events, and open both profiles to every country.
+ * Telnyx sends an inbound text or call only to the URL set there, so a stale
+ * one loses them with no error anywhere. Returns what changed.
  */
 export async function pointTelnyxWebhooks(
   account: Pick<TelnyxAccount, 'apiKey' | 'messagingProfileId' | 'callControlAppId'>,
@@ -607,16 +624,31 @@ export async function pointTelnyxWebhooks(
   const { apiKey } = account;
   const changed: string[] = [];
   const profilePath = `/messaging_profiles/${encodeURIComponent(account.messagingProfileId)}`;
-  const profile = await telnyxRequest<{ data: { webhook_url: string | null } }>(apiKey, profilePath);
-  if (profile.data.webhook_url !== url) {
-    await telnyxRequest(apiKey, profilePath, { method: 'PATCH', body: { webhook_url: url } });
+  const profile = await telnyxRequest<{ data: { webhook_url: string | null; whitelisted_destinations?: string[] } }>(apiKey, profilePath);
+  const textsEverywhere = profile.data.whitelisted_destinations?.includes('*') === true;
+  if (profile.data.webhook_url !== url || !textsEverywhere) {
+    await telnyxRequest(apiKey, profilePath, {
+      method: 'PATCH',
+      body: { webhook_url: url, ...(textsEverywhere ? {} : { whitelisted_destinations: ALL_TEXT_DESTINATIONS }) },
+    });
     changed.push('messaging_profile');
   }
   const appPath = `/call_control_applications/${encodeURIComponent(account.callControlAppId)}`;
-  const app = await telnyxRequest<{ data: { webhook_event_url: string | null; call_cost_in_webhooks?: boolean } }>(apiKey, appPath);
+  const app = await telnyxRequest<{
+    data: { webhook_event_url: string | null; call_cost_in_webhooks?: boolean; outbound?: { outbound_voice_profile_id?: string | null } };
+  }>(apiKey, appPath);
   if (app.data.webhook_event_url !== url || app.data.call_cost_in_webhooks !== true) {
     await telnyxRequest(apiKey, appPath, { method: 'PATCH', body: { webhook_event_url: url, call_cost_in_webhooks: true } });
     changed.push('call_control_application');
+  }
+  const voiceId = app.data.outbound?.outbound_voice_profile_id;
+  if (voiceId) {
+    const voicePath = `/outbound_voice_profiles/${encodeURIComponent(voiceId)}`;
+    const voice = await telnyxRequest<{ data: { whitelisted_destinations?: string[] } }>(apiKey, voicePath);
+    if ((voice.data.whitelisted_destinations?.length ?? 0) < ALL_CALL_DESTINATIONS.length) {
+      await telnyxRequest(apiKey, voicePath, { method: 'PATCH', body: { whitelisted_destinations: ALL_CALL_DESTINATIONS } });
+      changed.push('outbound_voice_profile');
+    }
   }
   return changed;
 }

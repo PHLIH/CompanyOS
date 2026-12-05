@@ -256,39 +256,6 @@ withDb("agent actions: everything is about the session's one number", () => {
     expect((await act(kortix, 'GET', 'number')).body.phone_number).toBe(KORTIX_NUMBER);
   });
 
-  test('a "replies only" number transfers a call only to someone who reached it first', async () => {
-    const res = await act(kortix, 'POST', `calls/${kortixCall.callId}/transfer`, { to: '+14155550123' });
-    expect(res.status).toBe(422);
-    expect(String(res.body.error)).toContain('only answers people who reached it first');
-  });
-
-  test('a pay-per-call number is never texted, called or transferred to', async () => {
-    for (const [method, path, body] of [
-      ['POST', 'messages', { to: '+19005550123', text: 'hi' }],
-      ['POST', 'calls', { to: '+19005550123', mode: 'plain' }],
-      ['POST', `calls/${kortixCall.callId}/transfer`, { to: '+19005550123' }],
-    ] as const) {
-      const res = await act(kortix, method, path, body);
-      expect([res.status, String(res.body.error)]).toEqual([422, expect.stringContaining('pay-per-call')]);
-    }
-  });
-
-  test('a number sends at most 60 texts an hour', async () => {
-    await db.insert(phoneMessages).values(
-      Array.from({ length: 60 }, () => ({
-        projectId: second.projectId,
-        connectionId: second.connectionId,
-        number: SECOND_NUMBER,
-        counterpart: CALLER,
-        direction: 'outbound' as const,
-        providerMessageId: `msg-${crypto.randomUUID()}`,
-        status: 'delivered',
-      })),
-    );
-    const res = await act(second, 'POST', 'messages', { to: CALLER, text: 'one more' });
-    expect([res.status, String(res.body.error)]).toEqual([429, expect.stringContaining('60 texts in the last hour')]);
-  });
-
   test('a token the connector gateway did not sign reaches nothing', async () => {
     const res = await dispatchPhoneAction(new Request('https://phone.kortix.internal/number', { headers: { authorization: 'Bearer forged' } }));
     expect(res.status).toBe(401);

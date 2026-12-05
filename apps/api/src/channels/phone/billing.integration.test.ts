@@ -118,6 +118,28 @@ withDb('phone usage is charged 1:1 from Telnyx detail records', () => {
     expect(await balance()).toBeCloseTo(10 - 0.02615, 6);
   });
 
+  test("a call leg's records share its id and are each charged: control fee, carrier minutes, speech, voicemail detection, recording", async () => {
+    const leg = `leg-${projectId}`;
+    feed = {
+      'call-control': [record({ id: leg, recordType: 'call-control', cost: 0.002, callLegId: leg })],
+      'sip-trunking': [record({ id: leg, recordType: 'sip-trunking', cost: 0.0032, callControlId: `cc-${projectId}` })],
+      'text-to-speech': [record({ id: leg, recordType: 'text-to-speech', cost: 0.000348, callLegId: leg })],
+      amd: [record({ id: leg, recordType: 'amd', cost: 0.002, callLegId: leg })],
+      recording: [record({ id: leg, recordType: 'recording', cost: 0.0025, callLegId: leg })],
+    };
+    expect((await runPhoneUsageSweep(new Date(), listRecords)).charged).toBe(5);
+    expect((await runPhoneUsageSweep(new Date(), listRecords)).charged).toBe(0);
+
+    expect((await phoneDebits()).map((d) => [d.key, Math.abs(Number(d.amount)), d.description])).toEqual([
+      [`phone:call-control:${leg}`, 0.002, 'Phone: call control'],
+      [`phone:sip-trunking:${leg}`, 0.0032, 'Phone: call minutes'],
+      [`phone:text-to-speech:${leg}`, 0.000348, 'Phone: call speech'],
+      [`phone:amd:${leg}`, 0.002, 'Phone: voicemail detection'],
+      [`phone:recording:${leg}`, 0.0025, 'Phone: call recording'],
+    ]);
+    expect(await balance()).toBeCloseTo(10 - 0.010048, 6);
+  });
+
   test('a record is charged once: a second sweep, and a record listed twice, take nothing more', async () => {
     const once = record({ id: `rec-once-${projectId}`, recordType: 'messaging', cost: 0.004, messageId: `msg-${projectId}` });
     feed = { messaging: [once, once] };

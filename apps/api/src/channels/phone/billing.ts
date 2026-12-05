@@ -5,20 +5,21 @@ import { logger } from '../../lib/logger';
 import { creditGateExemptEnv } from '../../router/services/credit-gate-env';
 import { accountKeyOfWorkspace } from '../../workspaces/rows';
 import { listAllPhoneNumberRows, phoneRentState, setPhoneRentState } from './numbers';
-import { chargedRecordIds, projectOfDetailRecord, recordPhoneUsageCharge } from './store';
+import { chargedRecordKeys, projectOfDetailRecord, recordPhoneUsageCharge } from './store';
 import { listTelnyxDetailRecords, TELNYX_BILLED_RECORD_TYPES, type TelnyxDetailRecord } from './telnyx-api';
 
 /**
  * Phone usage is charged 1:1: the wallet takes exactly what Telnyx billed
  * Kortix, never more. The source is Telnyx's own ledger, its detail records:
- * one record per billed item (a text and its parts and carrier fees, a call
- * leg, its media stream, its speech-to-text, its recording), each with its
+ * one record per billed item (a text and its parts and carrier fees; a call
+ * leg's control fee, its carrier minutes, its media stream, its speech-to-text,
+ * its text-to-speech, its voicemail detection, its recording), each with its
  * exact cost. A webhook's cost is shown on the row but never charged: it
  * leaves out streaming and speech-to-text, and a text's parts.
  *
  * Each record is charged once, to the workspace whose message or call it is
- * (`phone_usage_charges`, keyed by the record id, which is also the wallet's
- * idempotency key). A record of another environment's number matches no row
+ * (`phone_usage_charges`, keyed by the record's type and id, which are also
+ * the wallet's idempotency key). A record of another environment's number matches no row
  * here and is left to that environment. Usage has already happened when its
  * record lands, so a charge settles (it may take the wallet below zero); the
  * balance gate is before a send, a call or a purchase (`assertPhoneSpendAllowed`).
@@ -60,9 +61,12 @@ export async function assertPhoneSpendAllowed(projectId: string): Promise<string
 
 const RECORD_LABEL: Record<TelnyxDetailRecord['recordType'], string> = {
   messaging: 'text message',
-  'call-control': 'call',
+  'call-control': 'call control',
+  'sip-trunking': 'call minutes',
   'media-streaming': 'live call audio',
   'speech-to-text': 'call transcription',
+  'text-to-speech': 'call speech',
+  amd: 'voicemail detection',
   recording: 'call recording',
 };
 
@@ -109,27 +113,28 @@ export async function chargePhoneNumberRent(input: {
 
 /**
  * The phone sweep (worker/jobs/phone-usage.ts): charges every detail record
- * of the last two UTC days not charged yet, then each number's rent whose
+ * of `ranges` (UTC days) not charged yet, then each number's rent whose
  * period came.
  */
 export async function runPhoneUsageSweep(
   now = new Date(),
   listRecords: typeof listTelnyxDetailRecords = listTelnyxDetailRecords,
+  ranges: readonly ('yesterday' | 'today')[] = ['yesterday', 'today'],
 ): Promise<{ charged: number; unmatched: number; rents: number }> {
   let charged = 0;
   let unmatched = 0;
   for (const type of TELNYX_BILLED_RECORD_TYPES) {
-    const records = await listRecords(type);
-    const done = await chargedRecordIds(records.map((r) => r.id));
+    const records = await listRecords(type, ranges);
+    const done = await chargedRecordKeys(records);
     for (const record of records) {
-      if (done.has(record.id)) continue;
+      if (done.has(`${record.recordType}:${record.id}`)) continue;
       try {
         const outcome = await chargeDetailRecord(record);
         if (outcome === 'charged') charged++;
         if (outcome === 'unmatched') unmatched++;
       } catch (err) {
         // The next sweep charges it: the wallet key makes the retry safe.
-        logger.warn('[phone] usage charge failed', { recordId: record.id, error: err instanceof Error ? err.message : String(err) });
+        logger.warn('[phone] usage charge failed', { recordId: record.id, recordType: record.recordType, error: err instanceof Error ? err.message : String(err) });
       }
     }
   }

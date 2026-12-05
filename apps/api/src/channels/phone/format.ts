@@ -17,19 +17,6 @@ export function normalizeE164(value: unknown): string | null {
   return E164.test(withPlus) ? withPlus : null;
 }
 
-/**
- * Why a number may never be texted, called, transferred or forwarded to, or
- * null. Numbers reach the US and Canada only (+1), and never a pay-per-call
- * line: +1 900 and +1 976 charge the caller by the minute. The carrier's
- * outbound profile also allows US and CA only, which refuses the rest of +1
- * (the Caribbean's toll-fraud destinations among them).
- */
-export function destinationRefusal(e164: string): string | null {
-  if (!e164.startsWith('+1')) return `${e164} is outside the US and Canada: Kortix numbers text and call US and Canadian numbers only`;
-  if (/^\+1(900|976)/.test(e164)) return `${e164} is a pay-per-call number: Kortix numbers never call or text one`;
-  return null;
-}
-
 export function normalizePhoneSenderPolicy(input?: Partial<PhoneSenderPolicy> | null): PhoneSenderPolicy {
   const allowedNumbers = Array.from(
     new Set((Array.isArray(input?.allowedNumbers) ? input.allowedNumbers : []).map(normalizeE164).filter((n): n is string => n !== null)),

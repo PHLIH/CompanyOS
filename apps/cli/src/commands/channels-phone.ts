@@ -10,7 +10,6 @@ import type { ExtraFlags } from './channels.ts';
 // `kortix_phone` connector. Routes: apps/api/src/projects/routes/channel-phone.ts.
 
 export type PhoneInboundCalls = 'agent' | 'stream' | 'socket' | 'forward' | 'voicemail' | 'reject';
-export type PhoneOutbound = 'replies_only' | 'any';
 
 export interface PhoneNumberView {
   connection_id: string;
@@ -26,7 +25,6 @@ export interface PhoneNumberView {
   forward_to: string | null;
   stream_port?: number;
   stream_path?: string;
-  outbound: PhoneOutbound;
   greeting: string | null;
   /** How the agent sounds on the number's agent calls; null or absent: the defaults. */
   voice?: Partial<Record<(typeof VOICE_FLAGS)[number][1], string>> | null;
@@ -66,7 +64,6 @@ const VOICE_FLAGS = [
 ] as const;
 
 const INBOUND_CALLS: readonly PhoneInboundCalls[] = ['agent', 'stream', 'socket', 'forward', 'voicemail', 'reject'];
-const OUTBOUND: readonly PhoneOutbound[] = ['replies_only', 'any'];
 const NUMBER_TYPES = ['local', 'toll_free'] as const;
 const SEARCH_LIMIT_MAX = 50;
 
@@ -143,11 +140,6 @@ export function buildPhonePatch(extra: ExtraFlags): { body: Record<string, unkno
     body.stream_path = extra.streamPath;
   }
 
-  if (extra.outbound !== undefined) {
-    if (!OUTBOUND.includes(extra.outbound as PhoneOutbound)) return { error: `--outbound is ${OUTBOUND.join(' or ')}.` };
-    body.outbound = extra.outbound;
-  }
-
   if (extra.greeting !== undefined && extra.noGreeting) return { error: 'Pass --greeting <text> or --no-greeting, not both.' };
   // `--greeting=` (empty) resets it, the same as --no-greeting.
   if (extra.greeting !== undefined) body.greeting = extra.greeting.trim() ? extra.greeting : null;
@@ -205,12 +197,12 @@ function printNumbersTable(numbers: PhoneNumberView[]): void {
   const callsW = Math.max(...numbers.map((n) => callsLabel(n).length), 5);
   const agentW = Math.max(...numbers.map((n) => (n.agent_name ?? 'default').length), 5);
   process.stdout.write(
-    `  ${C.dim}${pad('NUMBER', numW)}  ${pad('LABEL', labelW)}  ${pad('SHARE', 9)}  ${pad('CALLS', callsW)}  ${pad('OUTBOUND', 12)}  ${pad('AGENT', agentW)}  DEFAULT${C.reset}\n`,
+    `  ${C.dim}${pad('NUMBER', numW)}  ${pad('LABEL', labelW)}  ${pad('SHARE', 9)}  ${pad('CALLS', callsW)}  ${pad('AGENT', agentW)}  DEFAULT${C.reset}\n`,
   );
   for (const n of numbers) {
     process.stdout.write(
       `  ${C.bold}${pad(n.phone_number, numW)}${C.reset}  ${pad(n.label, labelW)}  ${pad(shareLabel(n.share), 9)}  ` +
-        `${pad(callsLabel(n), callsW)}  ${pad(n.outbound, 12)}  ${pad(n.agent_name ?? `${C.faded}default${C.reset}`, agentW)}  ` +
+        `${pad(callsLabel(n), callsW)}  ${pad(n.agent_name ?? `${C.faded}default${C.reset}`, agentW)}  ` +
         `${n.is_default ? `${C.green}yes${C.reset}` : `${C.faded}no${C.reset}`}\n`,
     );
   }
@@ -232,7 +224,6 @@ function printNumber(n: PhoneNumberView): void {
       row('agent', n.agent_name ?? 'workspace default') +
       row('senders', sendersLabel(n)) +
       row('calls', callsLabel(n)) +
-      row('outbound', n.outbound === 'any' ? 'any number' : 'replies only') +
       row('greeting', n.greeting ?? '—') +
       row('voice', voiceLabel(n)) +
       row('id', n.connection_id),
@@ -329,7 +320,7 @@ export async function phoneCommand(
   if (patch && 'error' in patch) return fail(patch.error);
   if (patch && Object.keys(patch.body).length === 0) {
     return fail(
-      'Pass at least one of --agent, --no-agent, --inbound-calls, --stream-port, --stream-path, --forward-to, --no-forward-to, --outbound, --greeting, --no-greeting, --voice-language, --voice, --voice-name, --voice-style, --voice-greeting, --voice-model, --no-voice, --allow, --allow-all, --label.',
+      'Pass at least one of --agent, --no-agent, --inbound-calls, --stream-port, --stream-path, --forward-to, --no-forward-to, --greeting, --no-greeting, --voice-language, --voice, --voice-name, --voice-style, --voice-greeting, --voice-model, --no-voice, --allow, --allow-all, --label.',
     );
   }
 

@@ -95,7 +95,6 @@ Phone (Telnyx, experimental — kortix workspaces features enable phone_channel)
                                   --inbound-calls agent|stream|socket|forward|voicemail|reject,
                                   --stream-port <port>, --stream-path </path>,
                                   --forward-to <+number> | --no-forward-to,
-                                  --outbound replies_only|any,
                                   --greeting <text> | --no-greeting,
                                   --voice-language, --voice, --voice-name,
                                   --voice-style, --voice-greeting,
@@ -168,8 +167,6 @@ Phone options:
   --stream-port <port>    stream: the server's port in the sandbox (1024–65535).
   --stream-path </path>   stream: the server's path (default /).
   --forward-to <+number>  Where forward rings. --no-forward-to clears it.
-  --outbound <mode>       replies_only: the agent texts and calls only numbers
-                          that contacted it first. any: every number.
   --greeting <text>       What a caller hears first. --no-greeting resets it.
   --voice-language <code> agent calls: the language a call starts in (en, de).
   --voice <id>            agent calls: the voice id, e.g. Ashley.
@@ -246,7 +243,6 @@ export interface ExtraFlags {
   noForwardTo: boolean;
   streamPort?: string;
   streamPath?: string;
-  outbound?: string;
   greeting?: string;
   noGreeting: boolean;
   /** `phone set`: the call voice of the number's agent calls. */
@@ -316,7 +312,6 @@ export async function runChannels(argv: string[]): Promise<number> {
       forwardTo: takeFlagValue(rest, ['--forward-to']),
       streamPort: takeFlagValue(rest, ['--stream-port']),
       streamPath: takeFlagValue(rest, ['--stream-path']),
-      outbound: takeFlagValue(rest, ['--outbound']),
       greeting: takeFlagValue(rest, ['--greeting']),
       voiceLanguage: takeFlagValue(rest, ['--voice-language']),
       voiceId: takeFlagValue(rest, ['--voice']),

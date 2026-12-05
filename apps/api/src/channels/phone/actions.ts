@@ -8,7 +8,6 @@ import { loadPhoneNumberAccount, normalizeE164, type PhoneNumberAccount, telnyxA
 import { phoneChannelOnForProject } from './session';
 import {
   getPhoneMessage,
-  hasTextedBefore,
   listPhoneCalls,
   listPhoneConversations,
   listPhoneMessages,
@@ -37,9 +36,6 @@ import { getTelnyxRecording, sendTelnyxMessage, telnyxCallAction, TelnyxApiError
  */
 
 const TOKEN_TTL_MS = 10 * 60 * 1000;
-
-/** Appended to a Kortix number's first text to a person: the opt-in confirmation US carriers expect. */
-export const OPT_IN_CONFIRMATION = '\n\nKortix: msg frequency varies, msg & data rates may apply. Reply HELP for help, STOP to opt out.';
 
 interface ActionClaims {
   p: string;
@@ -193,16 +189,12 @@ async function route(method: string, parts: string[], args: Record<string, unkno
 async function sendMessage(account: PhoneNumberAccount, args: Record<string, unknown>, sessionId: string | null) {
   const to = e164(args, 'to');
   const text = str(args, 'text') ?? '';
-  const mediaUrls = Array.isArray(args.media_urls) ? args.media_urls.filter((u): u is string => typeof u === 'string' && /^https:\/\//.test(u)).slice(0, 10) : [];
+  // Length, media count and media URLs are Telnyx's to check: its refusal reaches the agent as is.
+  const mediaUrls = Array.isArray(args.media_urls) ? args.media_urls.filter((u): u is string => typeof u === 'string' && u.length > 0) : [];
   if (!text && mediaUrls.length === 0) throw new ActionError(400, 'send `text`, `media_urls`, or both');
-  if (text.length > 1600) throw new ActionError(400, `a text holds up to 1,600 characters; this one has ${text.length}`);
-  const refusal = await outboundRefusal(account, to, 'text');
-  if (refusal) throw new ActionError(refusal.status, refusal.message);
-  // US carriers expect the first text to a person on Kortix's texting registration to confirm the opt-in. A
-  // workspace's own Telnyx account texts under its own registration and adds its own.
-  const confirm = account.managed && text && !(await hasTextedBefore(account.projectId, account.phoneNumber, to));
-  const body = confirm ? `${text.slice(0, 1600 - OPT_IN_CONFIRMATION.length)}${OPT_IN_CONFIRMATION}` : text;
-  const sent = await sendTelnyxMessage(await telnyxAccountFor(account), { from: account.phoneNumber, to, text: body, mediaUrls });
+  const broke = await outboundRefusal(account);
+  if (broke) throw new ActionError(402, broke);
+  const sent = await sendTelnyxMessage(await telnyxAccountFor(account), { from: account.phoneNumber, to, text, mediaUrls });
   const { row } = await storePhoneMessage({
     projectId: account.projectId,
     connectionId: account.connectionId,
@@ -210,7 +202,7 @@ async function sendMessage(account: PhoneNumberAccount, args: Record<string, unk
     counterpart: to,
     direction: 'outbound',
     providerMessageId: sent.id,
-    text: body,
+    text,
     media: mediaUrls.map((url) => ({ url, content_type: null, size: null })),
     status: sent.status ?? 'queued',
     parts: sent.parts,
@@ -270,8 +262,8 @@ async function callCommand(call: PhoneCallRow, command: string, args: Record<str
     }
     case 'transfer': {
       const to = e164(args, 'to');
-      const refusal = await outboundRefusal(account, to, 'call');
-      if (refusal) throw new ActionError(refusal.status, refusal.message);
+      const broke = await outboundRefusal(account);
+      if (broke) throw new ActionError(402, broke);
       await telnyxCallAction(telnyx, cc, 'transfer', { to, from: account.phoneNumber });
       return { ok: true };
     }
@@ -348,7 +340,6 @@ function numberView(a: PhoneNumberAccount) {
     inbound_calls: a.inboundCalls,
     forward_to: a.forwardTo,
     ...(a.inboundCalls === 'stream' ? { stream_port: a.streamPort, stream_path: a.streamPath } : {}),
-    outbound: a.outbound,
     sender_policy: { mode: a.senderPolicy.mode, allowed_numbers: a.senderPolicy.allowedNumbers },
     voice: a.voice,
   };

@@ -30,8 +30,6 @@ export const PHONE_CONNECTOR_SLUG = 'kortix_phone';
  * `socket`: the call's audio waits for a client at the call's `audio_url`.
  */
 export type PhoneInboundCalls = 'agent' | 'stream' | 'socket' | 'forward' | 'voicemail' | 'reject';
-/** Who the agent may text and call first. `replies_only`: only people who texted or called the number. */
-export type PhoneOutbound = 'replies_only' | 'any';
 
 
 /** One number account of `kortix_phone`. */
@@ -57,7 +55,6 @@ export interface PhoneNumberAccount {
   /** `stream`: the port and path of the agent's WebSocket server in its sandbox. */
   streamPort: number;
   streamPath: string;
-  outbound: PhoneOutbound;
   /** What a voicemail greeting says; null uses the default. */
   greeting: string | null;
   /** How the agent sounds on this number's `agent` calls (`voice.ts`); null keeps the voice relay's defaults. */
@@ -100,7 +97,6 @@ function toAccount(row: ConnectionRow): PhoneNumberAccount | null {
     forwardTo: str(meta.forward_to),
     streamPort: typeof meta.stream_port === 'number' ? meta.stream_port : DEFAULT_STREAM_PORT,
     streamPath: str(meta.stream_path) ?? '/',
-    outbound: meta.outbound === 'any' ? 'any' : 'replies_only',
     greeting: str(meta.greeting),
     voice: readPhoneCallVoice(meta.voice),
     managed: meta.managed !== false,
@@ -275,7 +271,6 @@ export async function insertPhoneNumberAccount(input: {
           sender_policy: normalizePhoneSenderPolicy(null),
           inbound_calls: 'agent',
           forward_to: null,
-          outbound: 'replies_only',
           greeting: null,
           managed: input.ownAccount === null,
           created_by_kortix: input.createdByKortix,
@@ -304,14 +299,13 @@ export interface PhoneNumberPatch {
   forwardTo?: string | null;
   streamPort?: number;
   streamPath?: string;
-  outbound?: PhoneOutbound;
   greeting?: string | null;
   /** Changes to the call voice; null clears every field. */
   voice?: PhoneCallVoicePatch | null;
   label?: string;
 }
 
-/** Change how the number behaves: its agent, who reaches it, what a call does, who it may contact first. */
+/** Change how the number behaves: its agent, who reaches it, what a call does. */
 export async function updatePhoneNumberAccount(account: PhoneNumberAccount, patch: PhoneNumberPatch): Promise<PhoneNumberAccount | null> {
   const metadata: Record<string, unknown> = {};
   if (patch.agentName !== undefined) metadata.agent_name = patch.agentName;
@@ -320,7 +314,6 @@ export async function updatePhoneNumberAccount(account: PhoneNumberAccount, patc
   if (patch.forwardTo !== undefined) metadata.forward_to = patch.forwardTo;
   if (patch.streamPort !== undefined) metadata.stream_port = patch.streamPort;
   if (patch.streamPath !== undefined) metadata.stream_path = patch.streamPath;
-  if (patch.outbound) metadata.outbound = patch.outbound;
   if (patch.greeting !== undefined) metadata.greeting = patch.greeting;
   if (patch.voice !== undefined) metadata.voice = mergePhoneCallVoice(patch.voice === null ? null : account.voice, patch.voice);
   await db

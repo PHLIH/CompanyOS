@@ -12,7 +12,7 @@ import { Fragment, Suspense, useState, type ReactNode } from 'react';
 
 import { TERMS_LAST_UPDATED, TERMS_OF_SERVICE } from './terms-of-service';
 
-const LEGAL_LAST_UPDATED = 'December 3, 2026';
+const LEGAL_LAST_UPDATED = 'December 5, 2026';
 
 type LegalTab = 'imprint' | 'terms' | 'privacy';
 
@@ -545,10 +545,12 @@ function PrivacyPolicy() {
         </P>
         <Clause lead="Consent">
           <P>
-            A person opts in by texting or calling the number first. The agent then replies inside
-            that conversation. Message frequency varies with the conversation. Message and data rates
-            may apply. Reply STOP to stop receiving texts and HELP for help; the carrier confirms
-            either one.
+            A person opts in in one of two ways: by texting or calling the number first, or by giving
+            the workspace their phone number and agreeing to get texts and calls from it. A workspace
+            texts or calls a person first only with that person&apos;s consent, and it keeps the
+            record of that consent. Message frequency varies with the conversation. Message and data
+            rates may apply. Reply STOP to stop receiving texts and HELP for help; the carrier
+            confirms either one.
           </P>
         </Clause>
         <Clause lead="What we keep">

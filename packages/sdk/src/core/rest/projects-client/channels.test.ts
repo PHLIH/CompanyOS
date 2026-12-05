@@ -914,7 +914,7 @@ const NUMBER: PhoneNumber = {
   sender_policy: { mode: 'allow_all', allowed_numbers: [] },
   inbound_calls: 'agent',
   forward_to: null,
-  outbound: 'replies_only',
+  outbound: 'any',
   greeting: null,
   created_at: '2026-12-02T00:00:00.000Z',
 };

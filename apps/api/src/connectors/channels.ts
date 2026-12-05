@@ -874,7 +874,7 @@ const PHONE_ACTIONS: ChannelActionDef[] = [
     method: 'number',
     verb: 'GET',
     name: 'Get number',
-    description: 'This phone number and how it behaves: who it answers, what an incoming call does, whether it may text or call first.',
+    description: 'This phone number and how it behaves: who it answers and what an incoming call does.',
     risk: 'read',
     properties: {},
     required: [],
@@ -885,12 +885,12 @@ const PHONE_ACTIONS: ChannelActionDef[] = [
     verb: 'POST',
     name: 'Send text message',
     description:
-      'Text a person from this number: SMS, or MMS with media_urls. Up to 1,600 characters. A number on "replies only" texts only people who texted or called it first.',
+      'Text anyone from this number: SMS, or MMS with media_urls. Telnyx sets the limits on length and media and says why when it refuses.',
     risk: 'write',
     properties: {
       to: PHONE_NUMBER,
       text: { type: 'string', description: 'The message. Plain text, no Markdown.' },
-      media_urls: { type: 'array', description: 'Optional https URLs of images or files to send as MMS (up to 10).', items: { type: 'string' } },
+      media_urls: { type: 'array', description: 'Optional public URLs of images or files to send as MMS.', items: { type: 'string' } },
     },
     required: ['to'],
   },

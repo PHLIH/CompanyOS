@@ -3458,12 +3458,12 @@ export const phoneCalls = kortixSchema.table(
 );
 
 // One row per Telnyx detail record charged to a workspace: the 1:1 audit
-// trail of phone usage (`channels/phone/billing.ts`). The record id is the
-// wallet's idempotency key, so a record is charged once.
+// trail of phone usage (`channels/phone/billing.ts`). The record's type and
+// id are the wallet's idempotency key, so a record is charged once.
 export const phoneUsageCharges = kortixSchema.table(
   'phone_usage_charges',
   {
-    recordId: text('record_id').primaryKey(),
+    recordId: text('record_id').notNull(),
     recordType: varchar('record_type', { length: 32 }).notNull(),
     projectId: uuid('project_id')
       .notNull()
@@ -3472,7 +3472,11 @@ export const phoneUsageCharges = kortixSchema.table(
     occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
     chargedAt: timestamp('charged_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index('idx_phone_usage_charges_project').on(table.projectId, table.occurredAt)],
+  // One call leg's records of different types share its id: a record is the pair.
+  (table) => [
+    primaryKey({ columns: [table.recordType, table.recordId] }),
+    index('idx_phone_usage_charges_project').on(table.projectId, table.occurredAt),
+  ],
 );
 
 // Short-lived chat messages parked server-side until the sender acts: Slack

@@ -103,7 +103,7 @@ kortix connectors accounts kortix_phone
 kortix connectors call kortix_phone send_message '{"to":"+14155550123","text":"On it."}' --account "<number or label>"
 kortix connectors call kortix_phone place_call '{"to":"+14155550123","mode":"agent"}'
 ```
-A number on "replies only" texts and calls only people who reached it first.
+A number texts and calls anyone, in any country Telnyx reaches.
 `"mode":"socket"` returns `audio_url`: a WebSocket URL with the call's live
 audio that you, or any client you give it to, connect to (PCM16LE, 16 kHz).
 

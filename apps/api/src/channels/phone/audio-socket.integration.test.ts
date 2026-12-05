@@ -28,6 +28,7 @@ const fakeTelnyx = Bun.serve({
     const body = ((await req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
     carrier.push({ path, body });
     if (path === '/v2/calls') return Response.json({ data: { call_control_id: `v3:cc-${crypto.randomUUID()}`, call_session_id: 'cs', call_leg_id: 'cl' } });
+    if (path === '/v2/messages') return Response.json({ data: { id: `msg-${crypto.randomUUID()}`, to: [{ status: 'queued' }] } });
     return Response.json({ data: {} });
   },
 });
@@ -162,16 +163,6 @@ beforeAll(async () => {
     createdBy: null,
   });
   owner = { projectId: project.project_id, connectionId: account.connectionId };
-  // The caller texted first: a "replies only" number may call them.
-  await db.insert(phoneMessages).values({
-    projectId: owner.projectId,
-    connectionId: owner.connectionId,
-    number: NUMBER,
-    counterpart: CALLER,
-    direction: 'inbound',
-    providerMessageId: `msg-${crypto.randomUUID()}`,
-    status: 'received',
-  });
 });
 
 afterAll(async () => {
@@ -322,6 +313,20 @@ withDb('place_call and get_call hand the agent the audio_url', () => {
     await db.update(phoneCalls).set({ status: 'ended' }).where(eq(phoneCalls.callId, placed.body.call_id));
     const ended = await act('GET', `calls/${placed.body.call_id}`);
     expect(ended.body).not.toHaveProperty('audio_url');
+  });
+
+  test('a number texts and calls anyone, abroad too, with no contact first: the request goes to Telnyx as is', async () => {
+    const stranger = '+442079460958';
+    const text = 'x'.repeat(2000);
+    const sent = await act('POST', 'messages', { to: stranger, text, media_urls: ['http://example.test/a.png'] });
+    expect(sent.status).toBe(200);
+    expect(carrier.filter((r) => r.path === '/v2/messages').at(-1)!.body).toMatchObject({ to: stranger, text, media_urls: ['http://example.test/a.png'] });
+
+    const placed = await act('POST', 'calls', { to: '+19005550123', mode: 'plain' });
+    expect(placed.status).toBe(200);
+    const dial = carrier.filter((r) => r.path === '/v2/calls').at(-1)!.body;
+    expect(dial).toMatchObject({ to: '+19005550123', from: NUMBER });
+    expect(dial).not.toHaveProperty('time_limit_secs');
   });
 
   test('an unknown mode is refused', async () => {

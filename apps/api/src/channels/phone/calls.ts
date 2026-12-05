@@ -8,9 +8,7 @@ import { isPhoneSenderAllowed, normalizeE164, type PhoneNumberAccount, telnyxAcc
 import { phoneCallEndedEvent, recordPhoneEvent } from './events';
 import type { PhoneEventOwner } from './owner';
 import { phoneEvent, PHONE_VOICEMAIL_EVENT } from './session';
-import { recordChannelFailure } from '../core/delivery-health';
-import { destinationRefusal } from './format';
-import { appendToPhoneCall, counterpartReachedNumber, countOutbound, insertPhoneCall, type PhoneCallRow, updatePhoneCall } from './store';
+import { appendToPhoneCall, insertPhoneCall, type PhoneCallRow, updatePhoneCall } from './store';
 import type { PhoneCallVoice } from './voice';
 import { dialTelnyx, phoneWebhookUrl, telnyxCallAction, TelnyxApiError, telnyxStreamParams } from './telnyx-api';
 
@@ -102,53 +100,24 @@ const DEFAULT_GREETING = 'Hi, you have reached the voicemail of this number. Ple
 export class PhoneCallRefusal extends Error {
   constructor(
     message: string,
-    readonly status: 402 | 422 | 429 = 422,
+    readonly status: 402 | 422 = 422,
   ) {
     super(message);
   }
 }
 
-/** Texts and calls one number sends per hour. A looping or misused agent stops here, before spam complaints reach the carrier account. */
-export const OUTBOUND_PER_HOUR = { text: 60, call: 20 } as const;
-
 /**
- * Why the number may not reach `to` now, or null, in this order: a number no
- * Kortix number ever reaches (outside the US and Canada, pay-per-call), the
- * hourly send limit, "replies only" (only people who texted or called it
- * first), and credits for a number Kortix bought (a workspace's own Telnyx
- * account bills there). Texts, calls and transfers all ask this.
+ * Why the number may not text or call now, or null. Kortix adds no rule of
+ * its own on who or where: Telnyx and the carriers decide. The one check is
+ * credits, for a number Kortix bought (a workspace's own Telnyx account bills
+ * there). Texts, calls and transfers all ask this.
  */
-export async function outboundRefusal(
-  account: PhoneNumberAccount,
-  to: string,
-  kind: 'text' | 'call',
-): Promise<{ status: 402 | 422 | 429; message: string } | null> {
-  const never = destinationRefusal(to);
-  if (never) return { status: 422, message: never };
-  const limit = OUTBOUND_PER_HOUR[kind];
-  if ((await countOutbound(kind, account.phoneNumber, new Date(Date.now() - 60 * 60_000))) >= limit) {
-    await recordChannelFailure({
-      projectId: account.projectId,
-      platform: 'phone',
-      workspaceId: account.phoneNumber,
-      code: 'phone_outbound_rate_limited',
-      message: `${account.phoneNumber} reached its limit of ${limit} ${kind === 'text' ? 'texts' : 'calls'} an hour. It sends again as the hour rolls on.`,
-    });
-    return { status: 429, message: `${account.phoneNumber} sent ${limit} ${kind === 'text' ? 'texts' : 'calls'} in the last hour, its limit. Try again later.` };
-  }
-  if (account.outbound === 'replies_only' && !(await counterpartReachedNumber(account.projectId, account.phoneNumber, to))) {
-    return {
-      status: 422,
-      message: `${to} has not texted or called ${account.phoneNumber}, and this number only answers people who reached it first. A workspace admin can allow first contact on the number (outbound: any).`,
-    };
-  }
-  const broke = account.managed ? await assertPhoneSpendAllowed(account.projectId) : null;
-  return broke ? { status: 402, message: broke } : null;
+export async function outboundRefusal(account: PhoneNumberAccount): Promise<string | null> {
+  return account.managed ? assertPhoneSpendAllowed(account.projectId) : null;
 }
 
 /**
- * Place a call from the number. `replies_only` numbers call only people who
- * texted or called them first. An agent or stream call needs the session it
+ * Place a call from the number. An agent or stream call needs the session it
  * talks from. A socket call needs none: its audio goes to whoever connects to
  * its `audio_url`.
  */
@@ -170,8 +139,8 @@ export async function placePhoneCall(input: {
   if ((input.mode === 'agent' || input.mode === 'stream') && !input.sessionId) {
     throw new PhoneCallRefusal(`a ${input.mode} call talks from a session: place it from inside a session`);
   }
-  const refusal = await outboundRefusal(account, to, 'call');
-  if (refusal) throw new PhoneCallRefusal(refusal.message, refusal.status);
+  const broke = await outboundRefusal(account);
+  if (broke) throw new PhoneCallRefusal(broke, 402);
   const state: PhoneClientState = {
     p: account.projectId,
     c: account.connectionId,

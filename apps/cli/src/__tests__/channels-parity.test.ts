@@ -326,7 +326,7 @@ describe('kortix channels — email, bindings, teams disconnect', () => {
       sender_policy: { mode: 'allow_all', allowed_numbers: [] },
       inbound_calls: 'agent',
       forward_to: null,
-      outbound: 'replies_only',
+      outbound: 'any',
       greeting: null,
       voice: null,
       created_at: '2026-01-01T00:00:00.000Z',

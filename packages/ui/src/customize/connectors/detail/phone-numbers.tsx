@@ -408,7 +408,6 @@ export function PhoneNumberSettingsDialog({
   const [forwardTo, setForwardTo] = useState('');
   const [streamPort, setStreamPort] = useState('8090');
   const [greeting, setGreeting] = useState('');
-  const [outbound, setOutbound] = useState<'replies_only' | 'any'>('replies_only');
   const [allowed, setAllowed] = useState('');
   const [error, setError] = useState<string | null>(null);
   // Each number opened starts from its own saved settings.
@@ -424,7 +423,6 @@ export function PhoneNumberSettingsDialog({
     setVoiceName(number.voice?.name ?? '');
     setVoiceGreeting(number.voice?.greeting ?? '');
     setVoiceStyle(number.voice?.style ?? '');
-    setOutbound(number.outbound);
     setAllowed(number.sender_policy.allowed_numbers.join('\n'));
     setError(null);
   }
@@ -460,7 +458,6 @@ export function PhoneNumberSettingsDialog({
           greeting: voiceGreeting.trim() || null,
           style: voiceStyle.trim() || null,
         },
-        outbound,
         sender_policy: { mode: allowedNumbers.length > 0 ? 'restricted' : 'allow_all', allowed_numbers: allowedNumbers },
       },
       {
@@ -573,18 +570,6 @@ export function PhoneNumberSettingsDialog({
                 placeholder={t('voiceStylePlaceholder')}
               />
             </Field>
-          </div>
-          <div className="space-y-1.5">
-            <p className="text-foreground text-sm font-medium">{t('outboundLabel')}</p>
-            <RadioGroup
-              aria-label={t('outboundLabel')}
-              value={outbound}
-              onValueChange={(next) => setOutbound(next as 'replies_only' | 'any')}
-              className="gap-1"
-            >
-              <RadioGroupItem value="replies_only" label={t('outboundReplies')} />
-              <RadioGroupItem value="any" label={t('outboundAny')} />
-            </RadioGroup>
           </div>
           <Field>
             <Label htmlFor="phone-allowed">{t('restrictedLabel')}</Label>

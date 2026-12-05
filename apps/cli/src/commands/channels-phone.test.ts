@@ -41,7 +41,6 @@ describe('buildPhonePatch: only the fields the caller named', () => {
         agent: 'support',
         inboundCalls: 'forward',
         forwardTo: '415 555 0199',
-        outbound: 'any',
         greeting: 'Hi',
         allow: ['+14155550123'],
         label: 'Front desk',
@@ -51,7 +50,6 @@ describe('buildPhonePatch: only the fields the caller named', () => {
         agent_name: 'support',
         inbound_calls: 'forward',
         forward_to: '+14155550199',
-        outbound: 'any',
         greeting: 'Hi',
         sender_policy: { mode: 'restricted', allowed_numbers: ['+14155550123'] },
         label: 'Front desk',
@@ -93,7 +91,6 @@ describe('buildPhonePatch: only the fields the caller named', () => {
 
   test('refuses an unknown mode, an invalid number and contradicting flags', () => {
     expect(buildPhonePatch({ ...NO_FLAGS, inboundCalls: 'ring' })).toHaveProperty('error');
-    expect(buildPhonePatch({ ...NO_FLAGS, outbound: 'all' })).toHaveProperty('error');
     expect(buildPhonePatch({ ...NO_FLAGS, forwardTo: 'desk' })).toHaveProperty('error');
     expect(buildPhonePatch({ ...NO_FLAGS, agent: 'a', noAgent: true })).toHaveProperty('error');
     expect(buildPhonePatch({ ...NO_FLAGS, allow: ['+14155550123'], allowAll: true })).toHaveProperty('error');

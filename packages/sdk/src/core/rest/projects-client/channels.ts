@@ -930,7 +930,10 @@ export async function removeEmailInbox(projectId: string, connectionId: string):
  * voicemail, or it is refused.
  */
 export type PhoneInboundCalls = 'agent' | 'stream' | 'socket' | 'forward' | 'voicemail' | 'reject';
-/** Who the agent may text and call first. `replies_only`: only numbers that texted or called the number. */
+/**
+ * @deprecated Every number texts and calls anyone: servers return `'any'` and
+ * ignore the field in an update. Kept so older code compiles.
+ */
 export type PhoneOutbound = 'replies_only' | 'any';
 
 export interface PhoneSenderPolicy {
@@ -977,6 +980,7 @@ export interface PhoneNumber {
   /** `stream`: the port and path of the agent's WebSocket server in its sandbox. Absent on older servers. */
   stream_port?: number;
   stream_path?: string;
+  /** @deprecated Always `'any'`: every number texts and calls anyone. */
   outbound: PhoneOutbound;
   greeting: string | null;
   /** How the agent sounds on the number's agent calls; null: the voice relay's defaults. Absent on older servers. */
@@ -1041,6 +1045,7 @@ export interface UpdatePhoneNumberInput {
   /** `stream`: the port (1024–65535, default 8090) and path (default `/`) of the agent's WebSocket server. */
   stream_port?: number;
   stream_path?: string;
+  /** @deprecated Ignored: every number texts and calls anyone. */
   outbound?: PhoneOutbound;
   greeting?: string | null;
   /** How the agent sounds on the number's agent calls. Only the fields you pass change; `null` clears every field. */
