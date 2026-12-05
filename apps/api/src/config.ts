@@ -583,6 +583,14 @@ const envSchema = z.object({
   // costs Kortix a paid Resend inbox, so a project cannot turn this on: off,
   // every connect needs the project's own Resend key.
   RESEND_MANAGED_EMAIL_ENABLED: optBoolFalse,
+  // A company mailbox (Gmail / Google Workspace, Microsoft 365 / Outlook) as
+  // an inbox: Kortix's OAuth clients in KORTIX_OAUTH_CLIENTS (`google`,
+  // `microsoft`). Gmail pushes new mail through this Pub/Sub topic
+  // (`projects/<p>/topics/<t>`, the GCP project of the Google client); its
+  // push subscription calls /v1/webhooks/email/gmail?token=<push token>.
+  // Unset: Gmail inboxes are read every minute instead.
+  GMAIL_PUBSUB_TOPIC: optStr,
+  GMAIL_PUBSUB_PUSH_TOKEN: optStr,
 
   // ── Channels — phone (Telnyx) ─────────────────────────────────────────────
   // Kortix's Telnyx account: numbers, text messages and calls for agents.
@@ -1680,6 +1688,8 @@ export const config = {
   RESEND_API_URL: env.RESEND_API_URL,
   RESEND_MANAGED_DOMAIN: env.RESEND_MANAGED_DOMAIN,
   RESEND_MANAGED_EMAIL_ENABLED: env.RESEND_MANAGED_EMAIL_ENABLED,
+  GMAIL_PUBSUB_TOPIC: env.GMAIL_PUBSUB_TOPIC,
+  GMAIL_PUBSUB_PUSH_TOKEN: env.GMAIL_PUBSUB_PUSH_TOKEN,
 
   // ─── Channels (phone, Telnyx) ────────────────────────────────────────────
   TELNYX_API_URL: env.TELNYX_API_URL,

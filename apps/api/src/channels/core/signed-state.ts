@@ -22,7 +22,9 @@ export type ChannelStatePurpose =
   | 'phone-media'
   | 'phone-action'
   | 'phone-audio'
-  | 'browser-account-call';
+  | 'browser-account-call'
+  | 'email-action'
+  | 'email-attachment';
 
 export interface ChannelStateEnvelope {
   exp: number;

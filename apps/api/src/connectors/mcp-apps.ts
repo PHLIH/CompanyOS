@@ -48,7 +48,7 @@ import {
   variantRank,
 } from './connector-catalog';
 
-export type KortixOAuthClientName = 'google' | 'github' | 'slack' | 'hubspot' | 'asana' | 'box' | 'x';
+export type KortixOAuthClientName = 'google' | 'microsoft' | 'github' | 'slack' | 'hubspot' | 'asana' | 'box' | 'x';
 
 export interface KortixClientAuth {
   kind: 'kortix_client';
@@ -120,6 +120,37 @@ const GOOGLE = {
 const GOOGLE_IDENTITY = ['openid', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/userinfo.profile'];
 const googleScope = (name: string) => `https://www.googleapis.com/auth/${name}`;
 const DRIVE = googleScope('drive');
+
+/**
+ * Kortix's Microsoft Entra client (multi-tenant, `common`: work, school and
+ * personal accounts). Microsoft identity v2 consents scopes when they are
+ * asked for, so the client lists none it must pre-register.
+ */
+const MICROSOFT = {
+  kind: 'kortix_client',
+  client: 'microsoft',
+  issuer: 'https://login.microsoftonline.com/common/v2.0',
+  authorizationUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
+  tokenUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
+  tokenEndpointAuthMethod: 'client_secret_post',
+  authorizationParams: { prompt: 'select_account' },
+  identity: { url: 'https://graph.microsoft.com/oidc/userinfo', field: 'email' },
+} as const;
+const graphScope = (name: string) => `https://graph.microsoft.com/${name}`;
+
+/**
+ * The sign-ins that make a company mailbox an Email channel inbox
+ * (channels/email/mailbox): read, send and organize one mailbox, nothing else.
+ * Gmail asks for the same restricted scope the Gmail connector was verified
+ * with, so it adds no scope to Google's review.
+ */
+export const MAILBOX_AUTH: Readonly<Record<'gmail' | 'microsoft', KortixClientAuth>> = {
+  gmail: { ...GOOGLE, scopes: [...GOOGLE_IDENTITY, googleScope('gmail.modify')] },
+  microsoft: {
+    ...MICROSOFT,
+    scopes: ['openid', 'email', 'profile', 'offline_access', graphScope('User.Read'), graphScope('Mail.ReadWrite'), graphScope('Mail.Send')],
+  },
+};
 
 export const MCP_APPS: readonly McpApp[] = [
   { slug: 'linear', name: 'Linear', description: 'Issues, projects and cycles.', domain: 'linear.app', categories: ['productivity', 'developer-tools'], url: 'https://mcp.linear.app/mcp', icon: true, auth: DCR },
@@ -269,9 +300,16 @@ export function kortixClientApplication(
 ): OAuth2ApplicationInput | null {
   const app = mcpAppForUrl(url);
   if (!app || app.auth.kind !== 'kortix_client') return null;
-  const client = clients.get(app.auth.client);
+  return kortixAuthApplication(app.auth, clients);
+}
+
+/** The OAuth application for one Kortix-client sign-in, or null when its client is not configured. */
+export function kortixAuthApplication(
+  auth: KortixClientAuth,
+  clients = kortixOAuthClients(),
+): OAuth2ApplicationInput | null {
+  const client = clients.get(auth.client);
   if (!client) return null;
-  const auth = app.auth;
   return {
     issuer: auth.issuer,
     authorization_url: auth.authorizationUrl,
@@ -287,9 +325,10 @@ export function kortixClientApplication(
 
 /** The `kortix_client` sign-in a stored OAuth application was issued through, matched by issuer and client id. */
 function kortixClientAuthFor(application: Pick<OAuth2ApplicationInput, 'issuer' | 'client_id'>, clients = kortixOAuthClients()): KortixClientAuth | null {
-  for (const app of MCP_APPS) {
-    if (app.auth.kind !== 'kortix_client' || app.auth.issuer !== application.issuer) continue;
-    if (clients.get(app.auth.client)?.client_id === application.client_id) return app.auth;
+  const auths = [...MCP_APPS.map((app) => app.auth), ...Object.values(MAILBOX_AUTH)];
+  for (const auth of auths) {
+    if (auth.kind !== 'kortix_client' || auth.issuer !== application.issuer) continue;
+    if (clients.get(auth.client)?.client_id === application.client_id) return auth;
   }
   return null;
 }
