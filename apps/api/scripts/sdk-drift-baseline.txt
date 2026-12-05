@@ -89,6 +89,7 @@ RESPONSE GET /v1/workspaces/{}/files [200:1] — packages/sdk/src/core/rest/proj
 RESPONSE GET /v1/workspaces/{}/files [200:1] — packages/sdk/src/core/rest/projects-client/files.ts — source: API required, SDK optional
 RESPONSE GET /v1/workspaces/{}/files/content [200] — packages/sdk/src/core/rest/projects-client/files.ts — revision: API required, SDK optional
 RESPONSE GET /v1/workspaces/{}/files/history [200] — packages/sdk/src/core/rest/projects-client/git-history.ts — source: API required, SDK optional
+RESPONSE GET /v1/workspaces/{}/memory/layers/{}/pages [200] — packages/sdk/src/core/rest/projects-client/memory.ts — SDK missing truncated (boolean, required)
 RESPONSE GET /v1/workspaces/{}/review/items [200] — packages/sdk/src/core/rest/projects-client/review.ts — next_cursor: API required, SDK optional
 RESPONSE GET /v1/workspaces/{}/secrets [200] — packages/sdk/src/core/rest/projects-client/secrets.ts — agent_scope: API required, SDK optional
 RESPONSE GET /v1/workspaces/{}/secrets [200] — packages/sdk/src/core/rest/projects-client/secrets.ts — can_manage: API required, SDK optional
@@ -130,8 +131,10 @@ RESPONSE GET /v1/workspaces/{}/spaces [200] — packages/sdk/src/core/rest/proje
 RESPONSE GET /v1/workspaces/{}/spaces [200] — packages/sdk/src/core/rest/projects-client/spaces.ts — SDK missing private_channels_available (boolean, required)
 RESPONSE GET /v1/workspaces/{}/spaces [200] — packages/sdk/src/core/rest/projects-client/spaces.ts — SDK missing spaces (array, required)
 RESPONSE GET /v1/workspaces/{}/spaces [200] — packages/sdk/src/core/rest/projects-client/spaces.ts — private_channels_available: API required, SDK optional
+RESPONSE GET /v1/workspaces/{}/trigger-runs [200] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK missing hidden_count (number, optional)
 RESPONSE GET /v1/workspaces/{}/triggers [200] — packages/sdk/src/core/rest/projects-client/triggers.ts — triggers_paused: API required, SDK optional
 RESPONSE GET /v1/workspaces/{}/triggers/event-types [200] — packages/sdk/src/core/rest/projects-client/triggers.ts — source: API required, SDK optional
+RESPONSE GET /v1/workspaces/{}/triggers/{}/runs [200] — packages/sdk/src/core/rest/projects-client/triggers.ts — SDK missing hidden_count (number, optional)
 RESPONSE PATCH /v1/accounts/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK missing account_role (string, optional)
 RESPONSE PATCH /v1/accounts/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK missing is_primary_owner (boolean, optional)
 RESPONSE PATCH /v1/accounts/{} [200] — packages/sdk/src/core/rest/projects-client/accounts.ts — SDK missing slug (string, required)
@@ -284,6 +287,7 @@ RESPONSE POST /v1/accounts/{}/secret-resources/{}/retry [200] — packages/sdk/s
 RESPONSE POST /v1/accounts/{}/secret-resources/{}/retry [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — usage: API required, SDK optional
 RESPONSE POST /v1/accounts/{}/secret-resources/{}/retry [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — usage_limit_percent: API required, SDK optional
 RESPONSE POST /v1/accounts/{}/secret-resources/{}/retry [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — verification: API required, SDK optional
+RESPONSE POST /v1/accounts/{}/secret-resources/{}/usage [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — provider_account: API required, SDK optional
 RESPONSE POST /v1/accounts/{}/secret-resources/{}/verify [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — needs_reauth_at: API required, SDK optional
 RESPONSE POST /v1/accounts/{}/secret-resources/{}/verify [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — paused_at: API required, SDK optional
 RESPONSE POST /v1/accounts/{}/secret-resources/{}/verify [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — paused_by: API required, SDK optional
@@ -292,6 +296,7 @@ RESPONSE POST /v1/accounts/{}/secret-resources/{}/verify [200] — packages/sdk/
 RESPONSE POST /v1/accounts/{}/secret-resources/{}/verify [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — usage: API required, SDK optional
 RESPONSE POST /v1/accounts/{}/secret-resources/{}/verify [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — usage_limit_percent: API required, SDK optional
 RESPONSE POST /v1/accounts/{}/secret-resources/{}/verify [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — verification: API required, SDK optional
+RESPONSE POST /v1/accounts/{}/subscription-connections/{}/usage [200] — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts — provider_account: API required, SDK optional
 RESPONSE POST /v1/drives/{}/files/move [200] — packages/sdk/src/core/rest/projects-client/drives.ts — SDK missing pendingSessions (number, optional)
 RESPONSE POST /v1/drives/{}/files/upload [200] — packages/sdk/src/core/rest/projects-client/drives.ts — SDK missing expiresAt (null|string, required)
 RESPONSE POST /v1/drives/{}/files/upload/{}/commit [200] — packages/sdk/src/core/rest/projects-client/drives.ts — SDK-only version (string, optional)
@@ -338,6 +343,7 @@ RESPONSE POST /v1/workspaces/{}/evals/jobs [201] — packages/sdk/src/core/rest/
 RESPONSE POST /v1/workspaces/{}/evals/jobs/{}/cancel [200] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing warnings (array, optional)
 RESPONSE POST /v1/workspaces/{}/evals/jobs/{}/rerun [200] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing warnings (array, optional)
 RESPONSE POST /v1/workspaces/{}/evals/jobs/{}/rerun [201] — packages/sdk/src/core/rest/projects-client/evals.ts — SDK missing warnings (array, optional)
+RESPONSE POST /v1/workspaces/{}/goals/{}/answer [200] — packages/sdk/src/core/rest/projects-client/goals.ts — goal: API required, SDK optional
 RESPONSE POST /v1/workspaces/{}/iam/assignments [201] — packages/sdk/src/core/rest/projects-client/workspaces.ts — SDK missing scope (string, required)
 RESPONSE POST /v1/workspaces/{}/iam/assignments [201] — packages/sdk/src/core/rest/projects-client/workspaces.ts — SDK missing workspace_id (null|string, required)
 RESPONSE POST /v1/workspaces/{}/keys [201] — packages/sdk/src/core/rest/projects-client/workspaces.ts — secret_key: API optional, SDK required
@@ -600,58 +606,19 @@ UNMATCHED DELETE /v1/marketplace/sources/{} — packages/sdk/src/core/rest/proje
 UNMATCHED DELETE /v1/workspaces/{}/calendar/{} — packages/sdk/src/core/rest/projects-client/calendar.ts
 UNMATCHED DELETE /v1/workspaces/{}/channels/{}/access-requests/{} — packages/sdk/src/core/rest/projects-client/channels.ts
 UNMATCHED DELETE /v1/workspaces/{}/channels/{}/allowed-users/{} — packages/sdk/src/core/rest/projects-client/channels.ts
-UNMATCHED DELETE /v1/workspaces/{}/keys/{}{} — packages/sdk/src/core/rest/projects-client/workspaces.ts
-UNMATCHED DELETE /v1/workspaces/{}/tokens/{}{} — packages/sdk/src/core/rest/projects-client/workspaces.ts
-UNMATCHED GET /v1/accounts/{}/audit{} — packages/sdk/src/core/rest/projects-client/iam-audit.ts
-UNMATCHED GET /v1/accounts/{}/capture/chunks/{}/media{} — packages/sdk/src/core/rest/platform-client/capture.ts
-UNMATCHED GET /v1/accounts/{}/capture/days{} — packages/sdk/src/core/rest/platform-client/capture.ts
-UNMATCHED GET /v1/accounts/{}/capture/devices{} — packages/sdk/src/core/rest/platform-client/capture.ts
-UNMATCHED GET /v1/accounts/{}/capture/enrollments{} — packages/sdk/src/core/rest/platform-client/capture.ts
-UNMATCHED GET /v1/accounts/{}/capture/frames/{}{} — packages/sdk/src/core/rest/platform-client/capture.ts
-UNMATCHED GET /v1/accounts/{}/capture/search{} — packages/sdk/src/core/rest/platform-client/capture.ts
-UNMATCHED GET /v1/accounts/{}/capture/timeline/items{} — packages/sdk/src/core/rest/platform-client/capture.ts
-UNMATCHED GET /v1/accounts/{}/capture/timeline{} — packages/sdk/src/core/rest/platform-client/capture.ts
-UNMATCHED GET /v1/accounts/{}/iam/assignments{} — packages/sdk/src/core/rest/projects-client/assignments.ts
-UNMATCHED GET /v1/accounts/{}/iam/permissions{} — packages/sdk/src/core/rest/projects-client/assignments.ts
-UNMATCHED GET /v1/accounts/{}/iam/policies{} — packages/sdk/src/core/rest/projects-client/iam-policies.ts
-UNMATCHED GET /v1/accounts/{}/iam/resource-grants{} — packages/sdk/src/core/rest/projects-client/iam-grants.ts
-UNMATCHED GET /v1/accounts/{}/secret-resources{} — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts
-UNMATCHED GET /v1/accounts/{}/subscription-connections{} — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts
-UNMATCHED GET /v1/capture/me/search{} — packages/sdk/src/core/rest/platform-client/capture.ts
-UNMATCHED GET /v1/capture/me/timeline{} — packages/sdk/src/core/rest/platform-client/capture.ts
 UNMATCHED GET /v1/marketplace/items — packages/sdk/src/core/rest/projects-client/marketplace-catalog.ts
 UNMATCHED GET /v1/marketplace/items/{} — packages/sdk/src/core/rest/projects-client/marketplace-catalog.ts
 UNMATCHED GET /v1/marketplace/items/{}/file — packages/sdk/src/core/rest/projects-client/marketplace-catalog.ts
 UNMATCHED GET /v1/marketplace/marketplaces — packages/sdk/src/core/rest/projects-client/marketplace-catalog.ts
 UNMATCHED GET /v1/marketplace/marketplaces/featured — packages/sdk/src/core/rest/projects-client/marketplace-catalog.ts
 UNMATCHED GET /v1/marketplace/sources — packages/sdk/src/core/rest/projects-client/marketplace-catalog.ts
-UNMATCHED GET /v1/workspaces/{}/apps/{}/deployments/{}/logs{} — packages/sdk/src/core/rest/projects-client/apps.ts
-UNMATCHED GET /v1/workspaces/{}/apps/{}/events{} — packages/sdk/src/core/rest/projects-client/apps.ts
-UNMATCHED GET /v1/workspaces/{}/artifacts/{}{} — packages/sdk/src/core/rest/projects-client/artifacts.ts
+UNMATCHED GET /v1/workspaces/{}/calendar — packages/sdk/src/core/rest/projects-client/calendar.ts
 UNMATCHED GET /v1/workspaces/{}/calendar/people — packages/sdk/src/core/rest/projects-client/calendar.ts
 UNMATCHED GET /v1/workspaces/{}/calendar/{} — packages/sdk/src/core/rest/projects-client/calendar.ts
-UNMATCHED GET /v1/workspaces/{}/calendar{} — packages/sdk/src/core/rest/projects-client/calendar.ts
 UNMATCHED GET /v1/workspaces/{}/channels/{}/users — packages/sdk/src/core/rest/projects-client/channels.ts
 UNMATCHED GET /v1/workspaces/{}/channels/{}/users/{}/photo — packages/sdk/src/core/rest/projects-client/channels.ts
 UNMATCHED GET /v1/workspaces/{}/connections/{}/oauth2/{} — packages/sdk/src/core/rest/projects-client/connectors.ts
-UNMATCHED GET /v1/workspaces/{}/evals/compare{} — packages/sdk/src/core/rest/projects-client/evals.ts
-UNMATCHED GET /v1/workspaces/{}/evals/jobs/{}/trials/{}/file{} — packages/sdk/src/core/rest/projects-client/evals.ts
-UNMATCHED GET /v1/workspaces/{}/evals/jobs{} — packages/sdk/src/core/rest/projects-client/evals.ts
-UNMATCHED GET /v1/workspaces/{}/evals/tasks/{}/file{} — packages/sdk/src/core/rest/projects-client/evals.ts
-UNMATCHED GET /v1/workspaces/{}/evals/tasks{} — packages/sdk/src/core/rest/projects-client/evals.ts
-UNMATCHED GET /v1/workspaces/{}/evals{} — packages/sdk/src/core/rest/projects-client/evals.ts
-UNMATCHED GET /v1/workspaces/{}/events{} — packages/sdk/src/core/rest/projects-client/events.ts
-UNMATCHED GET /v1/workspaces/{}/iam/assignments{} — packages/sdk/src/core/rest/projects-client/workspaces.ts
-UNMATCHED GET /v1/workspaces/{}/memory/layers/{}/pages{} — packages/sdk/src/core/rest/projects-client/memory.ts
-UNMATCHED GET /v1/workspaces/{}/sessions/{}/peer-messages{} — packages/sdk/src/core/rest/projects-client/multi-agent.ts
-UNMATCHED GET /v1/workspaces/{}/sessions/{}/reachable{} — packages/sdk/src/core/rest/projects-client/multi-agent.ts
-UNMATCHED GET /v1/workspaces/{}/sessions{} — packages/sdk/src/core/rest/projects-client/sessions.ts
-UNMATCHED GET /v1/workspaces/{}/tokens{} — packages/sdk/src/core/rest/projects-client/workspaces.ts
-UNMATCHED GET /v1/workspaces/{}/trigger-runs{} — packages/sdk/src/core/rest/projects-client/triggers.ts
-UNMATCHED GET /v1/workspaces/{}/triggers/{}/runs{} — packages/sdk/src/core/rest/projects-client/triggers.ts
 UNMATCHED PATCH /v1/workspaces/{}/calendar/{} — packages/sdk/src/core/rest/projects-client/calendar.ts
-UNMATCHED POST /v1/accounts/{}/secret-resources/{}/usage{} — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts
-UNMATCHED POST /v1/accounts/{}/subscription-connections/{}/usage{} — packages/sdk/src/core/rest/projects-client/account-secret-resources.ts
 UNMATCHED POST /v1/channels/{}/identity/bind — packages/sdk/src/core/rest/projects-client/channels.ts
 UNMATCHED POST /v1/channels/{}/identity/preview — packages/sdk/src/core/rest/projects-client/channels.ts
 UNMATCHED POST /v1/marketplace/sources — packages/sdk/src/core/rest/projects-client/marketplace-catalog.ts
@@ -661,6 +628,7 @@ UNMATCHED POST /v1/workspaces/{}/calendar/{}/comments — packages/sdk/src/core/
 UNMATCHED POST /v1/workspaces/{}/channels/{}/allowed-users — packages/sdk/src/core/rest/projects-client/channels.ts
 UNMATCHED POST /v1/workspaces/{}/channels/{}/oauth/complete — packages/sdk/src/core/rest/projects-client/channels.ts
 UNMATCHED POST /v1/workspaces/{}/connections/{}/oauth2/{} — packages/sdk/src/core/rest/projects-client/connectors.ts
+UNMATCHED POST /v1/workspaces/{}/goals/{}/{} — packages/sdk/src/core/rest/projects-client/goals.ts
 UNMATCHED POST /v1/workspaces/{}/marketplace/install-session — packages/sdk/src/core/rest/projects-client/marketplace-catalog.ts
 UNMATCHED PUT /v1/workspaces/{}/connections/{}/oauth2/{} — packages/sdk/src/core/rest/projects-client/connectors.ts
 UNWRAPPED DELETE /scim/v2/workspaces/{}/Groups/{}
@@ -677,9 +645,7 @@ UNWRAPPED DELETE /v1/workspaces/{}/channels/teams/installation
 UNWRAPPED DELETE /v1/workspaces/{}/channels/telegram/access-requests/{}
 UNWRAPPED DELETE /v1/workspaces/{}/channels/telegram/allowed-users/{}
 UNWRAPPED DELETE /v1/workspaces/{}/claude-subscription
-UNWRAPPED DELETE /v1/workspaces/{}/keys/{}
 UNWRAPPED DELETE /v1/workspaces/{}/memory/me/agent/{}/pages/{}
-UNWRAPPED DELETE /v1/workspaces/{}/tokens/{}
 UNWRAPPED GET /health
 UNWRAPPED GET /scim/v2/workspaces/{}/Groups
 UNWRAPPED GET /scim/v2/workspaces/{}/Groups/{}
@@ -700,8 +666,6 @@ UNWRAPPED GET /v1/billing/account-state
 UNWRAPPED GET /v1/billing/account-state/minimal
 UNWRAPPED GET /v1/billing/checkout-session/{}
 UNWRAPPED GET /v1/billing/credit-usage
-UNWRAPPED GET /v1/capture/me/search
-UNWRAPPED GET /v1/capture/me/timeline
 UNWRAPPED GET /v1/channels/slack/identity/login/{}
 UNWRAPPED GET /v1/channels/teams/identity/login/{}
 UNWRAPPED GET /v1/clients/mobile
@@ -710,7 +674,6 @@ UNWRAPPED GET /v1/connectors/connectors
 UNWRAPPED GET /v1/connectors/oauth2/client-metadata.json
 UNWRAPPED GET /v1/connectors/workspaces/{}/catalog
 UNWRAPPED GET /v1/connectors/workspaces/{}/connectors/{}/accounts
-UNWRAPPED GET /v1/connectors/workspaces/{}/connectors/{}/policies
 UNWRAPPED GET /v1/drives/{}/files/content
 UNWRAPPED GET /v1/edge/tls-check
 UNWRAPPED GET /v1/git/{}/info/refs
@@ -764,21 +727,10 @@ UNWRAPPED GET /v1/webhooks/slack/oauth/callback
 UNWRAPPED GET /v1/workspaces/{}/.well-known/openid-configuration
 UNWRAPPED GET /v1/workspaces/{}/apps/{}/connector-account
 UNWRAPPED GET /v1/workspaces/{}/apps/{}/connector-subscriptions
-UNWRAPPED GET /v1/workspaces/{}/apps/{}/deployments/{}/logs
-UNWRAPPED GET /v1/workspaces/{}/apps/{}/events
-UNWRAPPED GET /v1/workspaces/{}/artifacts/{}
 UNWRAPPED GET /v1/workspaces/{}/artifacts/{}/content
 UNWRAPPED GET /v1/workspaces/{}/audit/webhooks/{}/deliveries
 UNWRAPPED GET /v1/workspaces/{}/browser-accounts/{}
 UNWRAPPED GET /v1/workspaces/{}/browser-logins
-UNWRAPPED GET /v1/workspaces/{}/capture/chunks/{}/media
-UNWRAPPED GET /v1/workspaces/{}/capture/days
-UNWRAPPED GET /v1/workspaces/{}/capture/devices
-UNWRAPPED GET /v1/workspaces/{}/capture/enrollments
-UNWRAPPED GET /v1/workspaces/{}/capture/frames/{}
-UNWRAPPED GET /v1/workspaces/{}/capture/search
-UNWRAPPED GET /v1/workspaces/{}/capture/timeline
-UNWRAPPED GET /v1/workspaces/{}/capture/timeline/items
 UNWRAPPED GET /v1/workspaces/{}/channels/discord/users
 UNWRAPPED GET /v1/workspaces/{}/channels/discord/users/{}/photo
 UNWRAPPED GET /v1/workspaces/{}/channels/teams/conversations
@@ -791,32 +743,16 @@ UNWRAPPED GET /v1/workspaces/{}/channels/telegram/users/{}/photo
 UNWRAPPED GET /v1/workspaces/{}/config-archives/{}
 UNWRAPPED GET /v1/workspaces/{}/connections/{}/oauth2/application
 UNWRAPPED GET /v1/workspaces/{}/connections/{}/oauth2/status
-UNWRAPPED GET /v1/workspaces/{}/evals
-UNWRAPPED GET /v1/workspaces/{}/evals/compare
-UNWRAPPED GET /v1/workspaces/{}/evals/jobs
-UNWRAPPED GET /v1/workspaces/{}/evals/jobs/{}/trials/{}/file
-UNWRAPPED GET /v1/workspaces/{}/evals/tasks
-UNWRAPPED GET /v1/workspaces/{}/evals/tasks/{}/file
-UNWRAPPED GET /v1/workspaces/{}/events
 UNWRAPPED GET /v1/workspaces/{}/events/stream
 UNWRAPPED GET /v1/workspaces/{}/files/archive
 UNWRAPPED GET /v1/workspaces/{}/files/raw
 UNWRAPPED GET /v1/workspaces/{}/gateway/sources
 UNWRAPPED GET /v1/workspaces/{}/gateway/usage
-UNWRAPPED GET /v1/workspaces/{}/goals/{}
-UNWRAPPED GET /v1/workspaces/{}/goals/{}/events
-UNWRAPPED GET /v1/workspaces/{}/iam/assignments
-UNWRAPPED GET /v1/workspaces/{}/iam/permissions
-UNWRAPPED GET /v1/workspaces/{}/iam/policies
-UNWRAPPED GET /v1/workspaces/{}/iam/resource-grants
-UNWRAPPED GET /v1/workspaces/{}/memory/layers/{}/pages
 UNWRAPPED GET /v1/workspaces/{}/memory/me/agent/{}
 UNWRAPPED GET /v1/workspaces/{}/memory/me/agent/{}/pages/{}
 UNWRAPPED GET /v1/workspaces/{}/runtime/prompt-attachments/{}
 UNWRAPPED GET /v1/workspaces/{}/sandbox-templates
-UNWRAPPED GET /v1/workspaces/{}/secret-resources
 UNWRAPPED GET /v1/workspaces/{}/session-browser
-UNWRAPPED GET /v1/workspaces/{}/sessions
 UNWRAPPED GET /v1/workspaces/{}/sessions/{}/attachments/{}
 UNWRAPPED GET /v1/workspaces/{}/sessions/{}/events
 UNWRAPPED GET /v1/workspaces/{}/sessions/{}/log
@@ -824,15 +760,9 @@ UNWRAPPED GET /v1/workspaces/{}/sessions/{}/log/blobs/{}
 UNWRAPPED GET /v1/workspaces/{}/sessions/{}/log/manifest
 UNWRAPPED GET /v1/workspaces/{}/sessions/{}/network
 UNWRAPPED GET /v1/workspaces/{}/sessions/{}/open-bundle
-UNWRAPPED GET /v1/workspaces/{}/sessions/{}/peer-messages
 UNWRAPPED GET /v1/workspaces/{}/sessions/{}/question
-UNWRAPPED GET /v1/workspaces/{}/sessions/{}/reachable
 UNWRAPPED GET /v1/workspaces/{}/sessions/{}/reminders/{}
 UNWRAPPED GET /v1/workspaces/{}/sessions/{}/tasks/{}
-UNWRAPPED GET /v1/workspaces/{}/subscription-connections
-UNWRAPPED GET /v1/workspaces/{}/tokens
-UNWRAPPED GET /v1/workspaces/{}/trigger-runs
-UNWRAPPED GET /v1/workspaces/{}/triggers/{}/runs
 UNWRAPPED GET /v1/workspaces/{}/workspace-cache
 UNWRAPPED PATCH /scim/v2/workspaces/{}/Groups/{}
 UNWRAPPED PATCH /scim/v2/workspaces/{}/Users/{}
@@ -840,7 +770,6 @@ UNWRAPPED PATCH /v1/auth/user
 UNWRAPPED PATCH /v1/projects/{}
 UNWRAPPED PATCH /v1/tunnel/connections/{}
 UNWRAPPED PATCH /v1/workspaces/{}/connections/{}
-UNWRAPPED PATCH /v1/workspaces/{}/goals/{}
 UNWRAPPED POST /scim/v2/workspaces/{}/Groups
 UNWRAPPED POST /scim/v2/workspaces/{}/Users
 UNWRAPPED POST /v1/access/check-email
@@ -968,18 +897,12 @@ UNWRAPPED POST /v1/workspaces/{}/connections/{}/oauth2/discover-resource
 UNWRAPPED POST /v1/workspaces/{}/connections/{}/oauth2/register
 UNWRAPPED POST /v1/workspaces/{}/dictation
 UNWRAPPED POST /v1/workspaces/{}/goals/{}/activate
-UNWRAPPED POST /v1/workspaces/{}/goals/{}/answer
 UNWRAPPED POST /v1/workspaces/{}/goals/{}/handover
-UNWRAPPED POST /v1/workspaces/{}/goals/{}/pause
 UNWRAPPED POST /v1/workspaces/{}/goals/{}/progress
 UNWRAPPED POST /v1/workspaces/{}/goals/{}/request-verification
-UNWRAPPED POST /v1/workspaces/{}/goals/{}/restart
-UNWRAPPED POST /v1/workspaces/{}/goals/{}/resume
-UNWRAPPED POST /v1/workspaces/{}/goals/{}/stop
 UNWRAPPED POST /v1/workspaces/{}/goals/{}/verdict
 UNWRAPPED POST /v1/workspaces/{}/goals/{}/wait
 UNWRAPPED POST /v1/workspaces/{}/sandbox-templates/reconcile
-UNWRAPPED POST /v1/workspaces/{}/secret-resources/{}/usage
 UNWRAPPED POST /v1/workspaces/{}/secrets/service-account
 UNWRAPPED POST /v1/workspaces/{}/secrets/sync
 UNWRAPPED POST /v1/workspaces/{}/secrets/{}/relay
@@ -994,7 +917,6 @@ UNWRAPPED POST /v1/workspaces/{}/sessions/{}/log/switch-preflight
 UNWRAPPED POST /v1/workspaces/{}/sessions/{}/question
 UNWRAPPED POST /v1/workspaces/{}/sessions/{}/reload-stream
 UNWRAPPED POST /v1/workspaces/{}/spaces/{}/posts
-UNWRAPPED POST /v1/workspaces/{}/subscription-connections/{}/usage
 UNWRAPPED POST /v1/workspaces/{}/turn-permission
 UNWRAPPED POST /v1/workspaces/{}/turn-question
 UNWRAPPED POST /v1/workspaces/{}/turn-stream
@@ -1002,13 +924,11 @@ UNWRAPPED POST /v1/workspaces/{}/workspace-cache
 UNWRAPPED POST /v1/workspaces/{}/workspace-cache/build
 UNWRAPPED PUT /scim/v2/workspaces/{}/Groups/{}
 UNWRAPPED PUT /scim/v2/workspaces/{}/Users/{}
-UNWRAPPED PUT /v1/connectors/workspaces/{}/connectors/{}/policies
 UNWRAPPED PUT /v1/drives/{}/files/content
 UNWRAPPED PUT /v1/drives/{}/files/upload/{}/blocks/{}
 UNWRAPPED PUT /v1/system/maintenance
 UNWRAPPED PUT /v1/workspaces/{}/attachments/{}/chunks/{}
 UNWRAPPED PUT /v1/workspaces/{}/connections/{}/oauth2/application
-UNWRAPPED PUT /v1/workspaces/{}/goals/{}/criteria
 UNWRAPPED PUT /v1/workspaces/{}/memory/me/agent/{}/pages/{}
 UNWRAPPED PUT /v1/workspaces/{}/sessions/{}/log/blobs/{}
 UNWRAPPED PUT /v1/workspaces/{}/sessions/{}/presence

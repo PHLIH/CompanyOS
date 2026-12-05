@@ -66,10 +66,16 @@ export function scanSdk(root: string): SdkCall[] {
       const body = decl?.body;
       if (!body) return;
       if (ts.isExpression(body)) return resolvePath(body, seen);
-      if (ts.isBlock(body) && body.statements.length === 1) {
-        const stmt = body.statements[0];
-        if (ts.isReturnStatement(stmt) && stmt.expression) return resolvePath(stmt.expression, seen);
+      const returns = new Set<string | undefined>();
+      function collectReturns(child: ts.Node) {
+        if (ts.isReturnStatement(child)) {
+          returns.add(child.expression && resolvePath(child.expression, seen));
+        } else if (!ts.isFunctionLike(child)) {
+          ts.forEachChild(child, collectReturns);
+        }
       }
+      ts.forEachChild(body, collectReturns);
+      if (returns.size === 1) return returns.values().next().value;
     }
   }
 
