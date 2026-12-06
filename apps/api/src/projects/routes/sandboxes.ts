@@ -17,7 +17,7 @@ import { withTimeout } from '../../shared/with-timeout';
 import { ttlMemo } from '../../shared/ttl-memo';
 import { templateSlugFromBuildSlug } from '../../snapshots/build-slug';
 import { TemplateNotFoundError, resolveTemplateForBuildSlug } from '../../snapshots/templates';
-import { isPlatformAdmin } from '../../shared/platform-roles';
+import { adminMfaRequiredError, platformAdminStanding } from '../../middleware/require-admin';
 import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import type { Context } from 'hono';
 import { createRoute, z } from '@hono/zod-openapi';
@@ -467,13 +467,13 @@ export function registerSandboxesRoutes(): void {
       // cross-tenant in-use count on the way. Only a PERSON acting as a
       // platform admin owns the platform image: an agent session carries its
       // launcher's userId, so the session-principal predicate rides next to
-      // isPlatformAdmin (the operator gate project-settings.ts uses).
-      // Project slugs are unaffected. (KRTX-4465)
+      // the platform-admin check (the operator gate project-settings.ts uses).
+      // Project slugs are unaffected. (KRTX-4465) A platform admin whose
+      // session did not pass TOTP gets the coded step-up 403.
       const requested = await resolveTemplateForBuildSlug(project, slug);
-      if (
-        requested.isShared &&
-        (isProjectSessionPrincipal(c) || !(await isPlatformAdmin(c.get('userId'))))
-      ) {
+      const standing = requested.isShared && !isProjectSessionPrincipal(c) ? await platformAdminStanding(c) : 'none';
+      if (requested.isShared && standing === 'mfa_required') throw adminMfaRequiredError();
+      if (requested.isShared && standing !== 'verified') {
         return c.json(
           { error: 'Shared platform templates cannot be rebuilt from a project.', code: 'TEMPLATE_SHARED' },
           403,

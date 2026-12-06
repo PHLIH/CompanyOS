@@ -5099,7 +5099,7 @@ export const kortix = createKortix({
 | `sandboxId` | `string \| null` | The default sandbox id for a host with a single local sandbox. |
 | `featureFlags` | `KortixFeatureFlagOverrides` | Per-flag overrides for a host without `NEXT_PUBLIC_*` build-time variables, such as React Native or a CLI. |
 | `onError` | `(error, context?) => void` | An error sink for a toast or a log. Default: no-op. |
-| `onAccessRemedy` | `(code: 'sso_required' \| 'account_mfa_required') => void` | Runs when the API refuses a request until the person signs in through single sign-on or completes multi-factor authentication. It runs for REST responses, not for the session runtime or its event stream. A browser also gets the `kortix:sso-required` and `kortix:mfa-required` window events. Default: no-op. |
+| `onAccessRemedy` | `(code: 'sso_required' \| 'account_mfa_required') => void` | Runs when the API refuses a request until the person signs in through single sign-on or completes multi-factor authentication. It runs for REST responses, not for the session runtime or its event stream. A browser also gets the `kortix:sso-required` and `kortix:mfa-required` window events. A platform-admin route's 403 `admin_mfa_required` raises only the `kortix:mfa-required` window event. Default: no-op. |
 | `onToast` | `(level, message, options?) => void` | A toast sink. `level` is `'info'`, `'success'`, `'error'` or `'warning'`. Your host renders it. |
 | `onNotify` | `(event: { kind, sessionId, ... }) => void` | An OS or web notification sink. Your host renders it. The React layer sends turn-end notices here. |
 

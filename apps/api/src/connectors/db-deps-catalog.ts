@@ -1,5 +1,5 @@
 /** The connector lists: the gateway catalog a principal can use (listCatalog) and the admin dashboard list (listConnectors). */
-import { kortixAgentServiceForUrl } from './kortix-agent/host';
+import { kortixAgentServiceForUrl, shownConnectorName } from './kortix-agent/host';
 import { unannotatedActionRisk } from './action-risk';
 import { likelyToolRisk } from './policy-templates';
 import type { Risk } from './types';
@@ -227,7 +227,7 @@ export async function listCatalog(
     const setMissing = setName !== null && !setPolicies;
     return {
       slug: row.slug,
-      name: row.name,
+      name: shownConnectorName(row),
       provider: row.providerType,
       platform: channelPlatform(row.config),
       status: row.status,
@@ -538,7 +538,7 @@ export async function listConnectors(
     } | null;
     return {
       slug: row.slug,
-      name: row.name,
+      name: shownConnectorName(row),
       provider: row.providerType,
       platform: channelPlatform(row.config),
       app: row.providerType === 'app' ? String((row.config as { app?: unknown } | null)?.app ?? '') || null : null,

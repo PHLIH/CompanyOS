@@ -82,6 +82,7 @@ export type ImpersonationDenialReason =
   | 'grant_revoked'
   | 'grant_expired'
   | 'not_platform_admin'
+  | 'mfa_required'
   | 'auth_type_not_supported'
   | 'route_forbidden'
   | 'request_context_unavailable';
@@ -283,6 +284,8 @@ export function decideImpersonation(input: {
   realUserId: string;
   authType: string | undefined;
   isPlatformAdmin: boolean;
+  /** The session's assurance level (`aal` claim). Act-as needs `aal2`. */
+  mfaAal: string | undefined;
   path: string;
   method?: string;
   now: Date;
@@ -303,6 +306,12 @@ export function decideImpersonation(input: {
   // Re-checked per request on purpose: a grant minted by an admin who has
   // since been demoted must stop working immediately, not at expiry.
   if (!input.isPlatformAdmin) return { ok: false, reason: 'not_platform_admin' };
+  // Re-checked per request too: acting as a customer is a platform-admin
+  // action, and every one needs a session that passed TOTP (CASA ASVS 3.3.1).
+  // A grant minted at aal2 does not carry over to an aal1 sign-in of the same
+  // admin. Last on purpose: only the owner of a live grant reaches it, so the
+  // distinct answer tells a stranger nothing about any grant.
+  if (input.mfaAal !== 'aal2') return { ok: false, reason: 'mfa_required' };
   return { ok: true, grantId: input.grant.id, targetAccountId: input.grant.targetAccountId };
 }
 

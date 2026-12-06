@@ -339,6 +339,16 @@ is no other door: the read-only `x-kortix-admin-bypass` header was retired on
 - Two entry points, one grant: Admin → Accounts → Open as account
   (`{account_id}`), and "Open as admin" on a project's access screen
   (`{project_id}`; the API resolves the project's account).
+- Every platform-admin action needs a browser session that passed TOTP in
+  this sign-in (`aal2`). That covers the grant mint and revoke, every request
+  that carries the grant, the `/v1/admin`, `/v1/ops` and
+  `/v1/platform/github-app` routes, the maintenance write, the operator-only
+  project flags, the shared template build and the Enterprise demo switch on
+  another account. An admin at `aal1` gets 403 `admin_mfa_required`, and the
+  web app opens its TOTP step-up (no factor yet: Settings › Security). A PAT,
+  API key, service account or OAuth token carries no second factor and gets
+  the same 403. Gate: `apps/api/src/middleware/require-admin.ts`. This is the
+  developer evidence for CASA ASVS 3.3.1.
 - A grant lives at most 1 hour. The web app shows a banner while it is live.
   Exit revokes it. A new grant revokes the one it replaces.
 - Inside the grant the operator acts as the account owner and holds session
@@ -359,7 +369,7 @@ order by created_at desc;
 That query reaches 14 days back. Older events: the export,
 `GET /v1/accounts/<account_id>/audit/export?action=admin.impersonate.`.
 
-Contract: flows `IMP-1` and `IMP-2` (`pnpm test -- --id IMP-2`).
+Contract: flows `IMP-1`, `IMP-2` and `ADM-27` (`pnpm test -- --id ADM-27`).
 
 ## Key management
 

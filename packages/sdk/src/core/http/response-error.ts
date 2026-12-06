@@ -177,6 +177,14 @@ function isReadNotFound(status: number, method: string | undefined): boolean {
   return status === 404 && (m === 'GET' || m === 'HEAD');
 }
 
+/** A host without DOM events (React Native) gets nothing here; it uses `onAccessRemedy`. */
+function dispatchWindowEvent(type: 'kortix:mfa-required' | 'kortix:sso-required'): void {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+  try {
+    window.dispatchEvent(new CustomEvent(type));
+  } catch {}
+}
+
 export async function handleErrorResponse<T>(
   response: Response,
   signal: AbortSignal,
@@ -208,15 +216,16 @@ export async function handleErrorResponse<T>(
     try {
       platformConfig().onAccessRemedy?.(remedyCode);
     } catch {}
-    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-      try {
-        window.dispatchEvent(
-          new CustomEvent(
-            remedyCode === 'account_mfa_required' ? 'kortix:mfa-required' : 'kortix:sso-required',
-          ),
-        );
-      } catch {}
-    }
+    dispatchWindowEvent(
+      remedyCode === 'account_mfa_required' ? 'kortix:mfa-required' : 'kortix:sso-required',
+    );
+  }
+  // A platform-admin route refused a session that did not pass TOTP (aal1, or
+  // a token that cannot carry a second factor). The same step-up dialog fixes
+  // it. Browser event only: `onAccessRemedy`'s code type is public, and the
+  // admin surfaces run only in the web app.
+  if (response.status === 403 && data?.code === 'admin_mfa_required') {
+    dispatchWindowEvent('kortix:mfa-required');
   }
   if (response.status === 431) {
     error = new RequestTooLargeError(431, {

@@ -1647,7 +1647,9 @@ view again ends the watch. Without `onNotify`, no watch runs. See
 response of the REST client (`backendApi`), also one made with `showErrors: false`.
 The session runtime proxy and the event stream do not call it. A browser also receives the
 `kortix:sso-required` or `kortix:mfa-required` window event. React Native has no
-DOM events, so `apps/mobile` uses the hook.
+DOM events, so `apps/mobile` uses the hook. A platform-admin route refuses a
+browser session that did not pass TOTP with 403 `admin_mfa_required`. That code
+raises only the `kortix:mfa-required` window event, never `onAccessRemedy`.
 
 `clientSource` is deprecated and inert. The audit log records what the API
 authenticated (`credential_kind`: browser session, personal access token,

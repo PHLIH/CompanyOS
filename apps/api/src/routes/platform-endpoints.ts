@@ -24,7 +24,7 @@ import { hasDatabase } from '../shared/db';
 // (maintenance banner, user-roles) must never sit behind a dynamic import.
 import { computeEtag, etagMatches } from '../shared/http-cache';
 import { readJsonObject } from '../shared/http-body';
-import { getPlatformRole } from '../shared/platform-roles';
+import { adminMfaRequiredError, platformAdminStanding } from '../middleware/require-admin';
 import { createDemoRequestRateLimitMiddleware } from '../middleware/rate-limit';
 
 export function registerPlatformEndpoints(app: OpenAPIHono) {
@@ -108,11 +108,11 @@ app.openapi(
     },
   }),
   async (c: any) => {
-    const userId = c.get('userId') as string;
-    const role = await getPlatformRole(userId);
-    if (role !== 'admin' && role !== 'super_admin') {
+    const standing = await platformAdminStanding(c);
+    if (standing === 'none') {
       return c.json({ error: 'Admin access required' }, 403);
     }
+    if (standing === 'mfa_required') throw adminMfaRequiredError();
     if (!hasDatabase) return c.json({ error: 'Database not configured' }, 503);
     const body = await readJsonObject(c);
     const maintenanceConfig: MaintenanceConfigValue = {

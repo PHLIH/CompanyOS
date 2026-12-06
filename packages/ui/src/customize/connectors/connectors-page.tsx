@@ -89,8 +89,8 @@ import { CatalogNoMatch } from '../shared/catalog/catalog-empty-state';
 import { useTunnelConnections } from '@kortix/sdk/react';
 import { useSlashFocus } from '../../internal/hooks';
 import {
-  connectorDisplayName,
   connectorSummary,
+  useConnectorDisplayName,
   filterConnectors,
   type ConnectorScope,
 } from './connector-filter';
@@ -299,6 +299,7 @@ export function ConnectorsPage({
   rowControl?: (slug: string) => ReactNode | undefined;
 }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
+  const connectorDisplayName = useConnectorDisplayName();
   const tAgentScope = useI18nTranslations('agentScope');
   const tTabs = useI18nTranslations('agentEditor.tabs');
   const agentScoped = surface.kind === 'agent' && grant !== undefined;

@@ -47,10 +47,25 @@ export const KORTIX_AGENT_SLUGS: Record<KortixAgentService, string> = {
 export const KORTIX_AGENT_TITLES: Record<KortixAgentService, string> = {
   vault: 'Kortix Vault',
   payments: 'Kortix Agentic Payments',
-  browser: 'Browser',
+  browser: 'Agent browser',
   kortix: 'Kortix',
   toolbox: 'Kortix Toolbox',
 };
+
+/** A service's earlier titles. An install writes the title into kortix.yaml, so a stored earlier title is an install's, never a person's. */
+const EARLIER_TITLES: Readonly<Partial<Record<KortixAgentService, readonly string[]>>> = { browser: ['Browser'] };
+
+/**
+ * The name a connector shows. A Kortix agent connector installed under an earlier title (the
+ * Agent browser, installed as "Browser" until 2026-12-06) or with no name shows its current
+ * title; a name a person gave it stays. Any other connector shows its stored name.
+ */
+export function shownConnectorName(row: { name: string; providerType: string; config: unknown }): string {
+  const service = row.providerType === 'mcp' ? kortixAgentServiceForUrl(String((row.config as { url?: unknown } | null)?.url ?? '')) : null;
+  if (!service) return row.name;
+  const name = row.name.trim();
+  return !name || EARLIER_TITLES[service]?.includes(name) ? KORTIX_AGENT_TITLES[service] : row.name;
+}
 
 export function kortixAgentMcpUrl(service: KortixAgentService): string {
   return `${KORTIX_AGENT_MCP_ORIGIN}/${service}`;
