@@ -47,10 +47,11 @@ import type { Actor } from './actor';
 
 /**
  * `policy_sets` is not a list of things held: rule sets are not ordered by
- * privilege, so ANY change to any agent's `policy_sets` (add, change, remove)
- * needs the writer to hold `project.connector.write` — the trust that edits
- * the rules themselves. Without it an agent with only `project.agent.write`
- * could move itself to a looser set.
+ * privilege, so an agent never changes any agent's `policy_sets` (add,
+ * change, remove), its own included: a person picks the rules an agent runs
+ * under, as a person edits the rules themselves (they always ask). Otherwise
+ * an agent could move itself onto a looser set, such as one a person made
+ * for a coordinator.
  *
  * `subagents` (an explicit list) lets a session with no person behind it start
  * those agents (KRTX-5366). A writer may name only agents it may start that way
@@ -144,7 +145,7 @@ export async function findGrantEscalation(input: {
     const named = (now.subagents ?? []).find((agent) => agent !== target && !had.has(agent) && !mayStart.has(agent));
     if (named !== undefined) return { target, dimension: 'subagents', item: named };
     const changed = changedPolicySet(was, now);
-    if (changed !== null && !(await input.writerMayPerform(POLICY_SET_WRITE_PERMISSION))) {
+    if (changed !== null) {
       return { target, dimension: 'policy_sets', item: changed };
     }
     return null;
@@ -163,7 +164,7 @@ export async function findGrantEscalation(input: {
   for (const [target, grant] of input.before) {
     if (input.after.has(target)) continue;
     const slug = Object.keys(grant.policySets ?? {}).sort()[0];
-    if (slug !== undefined && !(await input.writerMayPerform(POLICY_SET_WRITE_PERMISSION))) {
+    if (slug !== undefined) {
       return { target, dimension: 'policy_sets', item: slug };
     }
   }
@@ -200,7 +201,7 @@ export async function holdsEveryGrant(
   // A writer bound by a policy set could push a commit that moves it off that
   // set: it never holds everything.
   if (writer.policySets && Object.keys(writer.policySets).length > 0) return false;
-  // `policySets` on the target makes the check ask for POLICY_SET_WRITE_PERMISSION.
+  // `policySets` on the target is always an escalation for an agent writer.
   // No `subagents`: a writer holding every grant above gives an agent it names nothing it lacks.
   const everything: AgentGrant = {
     agent: '*',
@@ -286,7 +287,7 @@ export async function assertNoGrantEscalationBy(
     throw buildDenialError(
       POLICY_SET_WRITE_PERMISSION,
       'agent_grant_escalation',
-      `Agent "${writer.agent}" cannot change the policy set of agent "${escalation.target}" on connector "${escalation.item}": changing policy_sets needs ${POLICY_SET_WRITE_PERMISSION}.`,
+      `Agent "${writer.agent}" cannot change the rule set of agent "${escalation.target}" on connector "${escalation.item}": a person picks the rules an agent runs under, on the connector's Access tab.`,
     );
   }
   const what = escalation.dimension === 'permissions' ? `"${escalation.item}"` : `${escalation.dimension} "${escalation.item}"`;

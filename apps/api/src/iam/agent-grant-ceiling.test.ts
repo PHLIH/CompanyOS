@@ -155,8 +155,8 @@ describe('findGrantEscalation: governance and the default agent (grant maps from
     expect(await verdict(governed([writer, wide], writer), ungoverned())).toEqual({ target: 'merger', dimension: 'governance', item: 'agents' });
   });
 
-  test('a writer that holds every grant may leave the workspace ungoverned', async () => {
-    expect(await verdict(governed([full, wide], full), ungoverned(), full, () => true)).toBeNull();
+  test('no agent leaves the workspace ungoverned, even one that holds every grant: its rule sets are a person\'s', async () => {
+    expect(await verdict(governed([full, wide], full), ungoverned(), full, () => true)).toMatchObject({ dimension: 'governance' });
   });
 
   test('every agent disabled (still governed, the default agent unchanged): not a widening', async () => {

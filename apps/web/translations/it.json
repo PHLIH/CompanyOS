@@ -29507,7 +29507,7 @@
     "configureSelf": "Configurare sé stesso",
     "configureSelfHelp": "Il proprio prompt, skill, connettori, segreti e trigger.",
     "configureOthers": "Configurare altri agenti",
-    "configureOthersHelp": "Qualsiasi altro agente del workspace. Chiedi: una persona approva ogni modifica.",
+    "configureOthersHelp": "Qualsiasi altro agente del workspace. Bloccato a meno che tu non lo consenta qui.",
     "configureAgent": "Configurare {agent}",
     "addAgent": "Aggiungi un agente",
     "boundaryUnsaved": "Non salvato"

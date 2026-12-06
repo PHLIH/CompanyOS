@@ -29507,7 +29507,7 @@
     "configureSelf": "配置自身",
     "configureSelfHelp": "自身的提示词、技能、连接器、密钥和触发器。",
     "configureOthers": "配置其他智能体",
-    "configureOthersHelp": "工作区中的任何其他智能体。询问：每次更改都由人批准。",
+    "configureOthersHelp": "工作区中的任何其他智能体。除非你在此处允许，否则会被阻止。",
     "configureAgent": "配置 {agent}",
     "addAgent": "添加智能体",
     "boundaryUnsaved": "未保存"

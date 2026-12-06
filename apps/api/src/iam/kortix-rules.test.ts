@@ -261,10 +261,12 @@ describe('the agent boundary: a write that names an agent is decided by whose it
   const decide = (targets: string[], setPolicies?: Policy[], projectPolicies: Policy[] = []) =>
     decideKortixOperation({ operation: setConfig, grant: grant('all'), projectPolicies, setPolicies, boundary: { caller: 'worker', targets } });
 
-  test('its own config runs by default; another agent\'s asks', () => {
+  test('its own config runs by default; another agent\'s is refused', () => {
     expect(decide(['worker'])).toEqual({ action: 'always_run', source: 'boundary' });
-    expect(decide(['sales'])).toEqual({ action: 'require_approval', source: 'boundary' });
-    expect(decide(['worker', 'sales']).action).toBe('require_approval');
+    expect(decide(['sales'])).toEqual({ action: 'block', source: 'boundary' });
+    expect(decide(['worker', 'sales']).action).toBe('block');
+    // `*`: a write that may change any agent (kortix.yaml on the default branch).
+    expect(decide(['*']).action).toBe('block');
   });
 
   test('its own config runs where admin writes ask by default; its list and a rule on the operation still decide', () => {
@@ -284,9 +286,10 @@ describe('the agent boundary: a write that names an agent is decided by whose it
     expect(decide(['support'], [{ match: '@agents', action: 'block' }, { match: '@agents.sales', action: 'always_run' }]).action).toBe('block');
   });
 
-  test('a workspace rule decides before the agent\'s set, and the set before the base rules', () => {
+  test('a workspace rule only tightens; the agent\'s set decides before the base rules', () => {
     expect(decide(['sales'], [{ match: '@agents', action: 'always_run' }], [{ match: 'kortix.@agents', action: 'block' }]).action).toBe('block');
-    expect(decide(['sales'], [{ match: 'kortix.@agents', action: 'always_run' }]).action).toBe('require_approval');
+    expect(decide(['sales'], [{ match: 'kortix.@agents', action: 'always_run' }]).action).toBe('block');
+    expect(decide(['sales'], [{ match: '@agents', action: 'always_run' }], [{ match: 'kortix.@agents', action: 'require_approval' }]).action).toBe('require_approval');
     const withBase = (set: Policy[] | undefined, base: Policy[]) =>
       decideKortixOperation({ operation: setConfig, grant: grant('all'), projectPolicies: [], setPolicies: set, connectorPolicies: base, boundary: { caller: 'worker', targets: ['sales'] } }).action;
     expect(withBase(undefined, [{ match: '@agents', action: 'block' }])).toBe('block');

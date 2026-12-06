@@ -33,7 +33,7 @@ export function namedAgents(rules: readonly ConnectorPolicyRule[], agents: reado
 
 /**
  * Which agents this agent may configure: itself (default Allow), every other
- * agent (default Ask, so a person approves each change), and single agents by
+ * agent (default Block: an agent changes only itself), and single agents by
  * name. The API, the `kortix` connector and change-request merges read the
  * same rules. Edits stage in the rules editor's draft.
  */
@@ -57,7 +57,7 @@ export function AgentBoundaryRows({
   const t = useTranslations('agentRole');
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const othersChoice = boundaryChoice(rules, OTHERS_KEY);
-  const othersDecide: ConnectorPolicyAction = othersChoice === 'default' ? 'require_approval' : othersChoice;
+  const othersDecide: ConnectorPolicyAction = othersChoice === 'default' ? 'block' : othersChoice;
   const named = namedAgents(rules, others);
   const addable = others.filter((agent) => !named.includes(agent.name.toLowerCase()));
   const labelOf = (name: string) => others.find((agent) => agent.name.toLowerCase() === name)?.label ?? name;
@@ -99,7 +99,7 @@ export function AgentBoundaryRows({
       </div>
       <ul className="border-border divide-border divide-y rounded-md border px-4">
         {row(SELF_KEY, t('configureSelf'), t('configureSelfHelp'), 'always_run')}
-        {row(OTHERS_KEY, t('configureOthers'), t('configureOthersHelp'), 'require_approval')}
+        {row(OTHERS_KEY, t('configureOthers'), t('configureOthersHelp'), 'block')}
         {named.map((name) => row(agentKey(name), t('configureAgent', { agent: labelOf(name) }), null, othersDecide))}
         {addable.length > 0 ? (
           <li className="flex items-center justify-end py-2.5">

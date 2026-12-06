@@ -430,8 +430,31 @@ export async function checkChange(
     if (error instanceof HTTPException && error.status === 403) return denialRefusal(error, 'agent_grant_escalation', null);
     throw error;
   }
-  // And a merging agent configures another agent only as its settings allow
-  // (`kortix.@agents`); a change it could not read may change any.
+
+  // Secret check: a key the change's commits add would reach the base branch
+  // and its history, and a change the scan could not read in full is not
+  // clean. A person who checked it may merge anyway (`allow_secrets`); an
+  // agent session or an automatic merge may not. A finding names file, line,
+  // commit and rule, never the value. Only the person's full identity
+  // overrides: a browser session or a personal key bound to no workspace
+  // (iam/person-credential.ts).
+  const actorIsPerson =
+    input.mode === 'manual' && !caller.isSessionPrincipal && actsAsFullIdentity(caller.authType, caller.actor);
+  const secrets = secretMergeRefusal({
+    crNumber: cr.number,
+    baseRef: cr.baseRef,
+    scan: change.secrets,
+    actorIsPerson,
+    allowSecrets: input.allowSecrets === true,
+    operation,
+  });
+  if (secrets) return refuse(secrets.status, String(secrets.body.code), { ...secrets.body });
+  const manifest = await manifestRefusal(projectForGit, change, operation);
+  if (manifest) return manifest;
+  // Last, so a broken kortix.yaml names its own check. A merging agent
+  // changes its own config only: another agent's is refused unless a person
+  // allowed it (`@agents` on the Kortix connector); a change it could not
+  // read may change any.
   if (caller.agentGrant?.agent) {
     const self = caller.agentGrant.agent;
     const targets = change.agentsChanged ?? ['*'];
@@ -454,26 +477,7 @@ export async function checkChange(
       };
     }
   }
-
-  // Secret check: a key the change's commits add would reach the base branch
-  // and its history, and a change the scan could not read in full is not
-  // clean. A person who checked it may merge anyway (`allow_secrets`); an
-  // agent session or an automatic merge may not. A finding names file, line,
-  // commit and rule, never the value. Only the person's full identity
-  // overrides: a browser session or a personal key bound to no workspace
-  // (iam/person-credential.ts).
-  const actorIsPerson =
-    input.mode === 'manual' && !caller.isSessionPrincipal && actsAsFullIdentity(caller.authType, caller.actor);
-  const secrets = secretMergeRefusal({
-    crNumber: cr.number,
-    baseRef: cr.baseRef,
-    scan: change.secrets,
-    actorIsPerson,
-    allowSecrets: input.allowSecrets === true,
-    operation,
-  });
-  if (secrets) return refuse(secrets.status, String(secrets.body.code), { ...secrets.body });
-  return manifestRefusal(projectForGit, change, operation);
+  return null;
 }
 
 /**

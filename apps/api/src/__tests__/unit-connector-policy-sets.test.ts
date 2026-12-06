@@ -226,8 +226,8 @@ describe('grant ceiling: policy_sets', () => {
     }
   });
 
-  test('with project.connector.write the change passes; an unchanged map passes without it', async () => {
-    expect(await run(['project.connector.write'], grant(), grant({ policySets: { gmail: 'read_only' } }))).toBeNull();
+  test('no agent changes a set, even holding project.connector.write; an unchanged map passes', async () => {
+    expect(await run(['project.connector.write'], grant(), grant({ policySets: { gmail: 'read_only' } }))).toEqual({ target: 'support', dimension: 'policy_sets', item: 'gmail' });
     const same = grant({ policySets: { gmail: 'read_only' } });
     expect(await run([], same, { ...same })).toBeNull();
   });
@@ -273,7 +273,7 @@ describe('grant ceiling: policy_sets', () => {
     expect(step2.policySets).toEqual({ gmail: 'read_only' });
   });
 
-  test('removing an agent that runs under a set needs connector.write', async () => {
+  test('no agent removes an agent that runs under a set', async () => {
     const ro = grant({ policySets: { gmail: 'read_only' } });
     const remove = (holds: string[]) =>
       findGrantEscalation({
@@ -284,7 +284,7 @@ describe('grant ceiling: policy_sets', () => {
         after: new Map(),
       });
     expect(await remove(['project.agent.write'])).toEqual({ target: 'support', dimension: 'policy_sets', item: 'gmail' });
-    expect(await remove(['project.connector.write'])).toBeNull();
+    expect(await remove(['project.connector.write'])).toEqual({ target: 'support', dimension: 'policy_sets', item: 'gmail' });
     // Removing an agent with no set stays allowed.
     expect(
       await findGrantEscalation({
@@ -297,11 +297,11 @@ describe('grant ceiling: policy_sets', () => {
     ).toBeNull();
   });
 
-  test('holdsEveryGrant is false for a writer bound by a set, or without connector.write', async () => {
+  test('holdsEveryGrant is never true for an agent: a person picks its rule sets', async () => {
     const everything = async () => true;
     expect(await holdsEveryGrant(grant({ policySets: { gmail: 'read_only' } }), everything)).toBe(false);
     expect(await holdsEveryGrant(grant({ permissions: 'all', connectors: 'all', env: 'all', apps: 'all' }), async (a) => a !== 'project.connector.write')).toBe(false);
-    expect(await holdsEveryGrant(grant({ permissions: 'all', connectors: 'all', env: 'all', apps: 'all' }), everything)).toBe(true);
+    expect(await holdsEveryGrant(grant({ permissions: 'all', connectors: 'all', env: 'all', apps: 'all' }), everything)).toBe(false);
   });
 });
 

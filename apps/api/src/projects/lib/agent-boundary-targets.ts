@@ -6,8 +6,11 @@
  *
  * One entry per operation that configures an agent: its config and scope, a
  * secret granted to it, a trigger that runs it (created, moved, changed or
- * removed). Using an agent (firing a trigger, starting a session) is not
- * configuring it and is not listed. `null`: the operation names no agent.
+ * removed), a skill it holds (created, removed, or a file of it edited), and
+ * any other file a commit to the default branch changes for it (kortix.yaml
+ * configures every agent; a prompt file, its agent). Using an agent (firing a
+ * trigger, starting a session) is not configuring it and is not listed.
+ * `null`: the operation names no agent.
  *
  * The heavy readers load on first use: the agent gate imports this module.
  */
@@ -50,6 +53,62 @@ async function runtimeTriggerAgent(id: unknown, project: () => Promise<ProjectRo
   return spec ? triggerAgent(spec.agent, project) : [];
 }
 
+/** The default branch's manifest, or null. */
+async function defaultManifest(project: () => Promise<ProjectRow | null>): Promise<Record<string, unknown> | null> {
+  const row = await project();
+  if (!row) return null;
+  const [{ readManifest }, { withProjectGitAuth }] = await Promise.all([import('../triggers'), import('./git')]);
+  return (await readManifest(await withProjectGitAuth(row)))?.raw ?? null;
+}
+
+function agentBlocks(raw: Record<string, unknown> | null): [string, Record<string, unknown>][] {
+  const agents = raw?.agents;
+  if (!agents || typeof agents !== 'object' || Array.isArray(agents)) return [];
+  return Object.entries(agents as Record<string, unknown>).map(([name, block]) => [name, block && typeof block === 'object' ? (block as Record<string, unknown>) : {}]);
+}
+
+/** Does a `skills` grant hold `skill`? `*`/`all`, `{ exclude }` without it, or a list naming it. Absent: none. */
+export function holdsSkill(grant: unknown, skill: string): boolean {
+  if (typeof grant === 'string') return ['*', 'all'].includes(grant.trim().toLowerCase());
+  if (Array.isArray(grant)) return grant.some((item) => typeof item === 'string' && (item.trim() === '*' || item.trim() === skill));
+  if (grant && typeof grant === 'object' && Array.isArray((grant as { exclude?: unknown }).exclude)) {
+    return !((grant as { exclude: unknown[] }).exclude).includes(skill);
+  }
+  return false;
+}
+
+/** The agents that hold a skill: a change to it changes each of them. */
+async function skillHolders(skill: string, project: () => Promise<ProjectRow | null>): Promise<string[]> {
+  if (!skill) return [];
+  return agentBlocks(await defaultManifest(project)).filter(([, block]) => holdsSkill(block.skills, skill)).map(([name]) => name);
+}
+
+/** A skill folder's name: its last segment (`.agents/skills/report` → `report`). */
+export const skillOfFolder = (folder: unknown): string =>
+  typeof folder === 'string' ? (folder.replace(/\/+$/, '').split('/').pop() ?? '') : '';
+
+const MANIFEST_FILE = /^(?:.*\/)?kortix\.ya?ml$/;
+const SKILL_FILE = /(?:^|\/)skills\/([^/]+)\//;
+
+/**
+ * The agents a commit of one file changes. Only the default branch is live:
+ * another branch reaches it through a change request, whose merge checks
+ * every agent it changes. kortix.yaml may configure any agent (`*`).
+ */
+async function fileTargets(args: Args, project: () => Promise<ProjectRow | null>): Promise<string[]> {
+  const row = await project();
+  const path = typeof args.path === 'string' ? args.path.replace(/^\.?\//, '') : '';
+  if (!row || !path || args.ref !== row.defaultBranch) return [];
+  if (MANIFEST_FILE.test(path)) return ['*'];
+  const raw = await defaultManifest(project);
+  const skill = SKILL_FILE.exec(path)?.[1];
+  const holders = skill ? agentBlocks(raw).filter(([, block]) => holdsSkill(block.skills, skill)).map(([name]) => name) : [];
+  const prompted = agentBlocks(raw)
+    .filter(([, block]) => typeof block.prompt_file === 'string' && block.prompt_file.replace(/^\.?\//, '') === path)
+    .map(([name]) => name);
+  return [...new Set([...holders, ...prompted])];
+}
+
 const RESOLVERS: Record<string, Resolver> = {
   'agents.config.set': async (args) => named(args.agentName),
   'agents.scope.set': async (args) => named(args.agentName),
@@ -62,6 +121,10 @@ const RESOLVERS: Record<string, Resolver> = {
   'triggers.delete': async (args, project) => manifestTriggerAgent(args.slug, project),
   'triggers.runtime.update': async (args, project) => [...(await runtimeTriggerAgent(args.id, project)), ...named(args.agent)],
   'triggers.runtime.delete': async (args, project) => runtimeTriggerAgent(args.id, project),
+  // A new skill lands in every agent that holds all skills; a removed one leaves each holder.
+  'skills.create': async (args, project) => skillHolders(typeof args.name === 'string' ? args.name.trim() : '', project),
+  'skills.remove': async (args, project) => skillHolders(skillOfFolder(args.folder), project),
+  'files.content.set': fileTargets,
 };
 
 /** The operations that configure an agent. */

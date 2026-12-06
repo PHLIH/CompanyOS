@@ -1483,7 +1483,6 @@ flow(
     routes: [
       'PUT /v1/workspaces/:workspaceId/agents/:agentName/config',
       'GET /v1/workspaces/:workspaceId/agents/:agentName/config',
-      'POST /v1/workspaces/:workspaceId/approvals/:executionId',
       'PUT /v1/connectors/projects/:projectId/policies',
       'PUT /v1/connectors/projects/:projectId/connectors/:slug/policies',
     ],
@@ -1511,23 +1510,16 @@ flow(
         if ((await description('steward')) !== 'steward v2') throw new Error('steward did not change its own config');
       });
 
-      let executionId = '';
-      await ctx.step('steward configures `sales` → 202 pending_approval (agents.config.set); sales is unchanged', async () => {
-        const r = (await steward.client.put(`/v1/workspaces/${w}/agents/sales/config`, { description: 'sales v2' })).status(202);
-        r.body().has('$.status', 'pending_approval').has('$.operation', 'agents.config.set');
-        executionId = r.json<{ execution_id: string }>().execution_id;
-        if ((await description('sales')) !== 'sales v1') throw new Error('sales changed before a person approved');
+      await ctx.step('steward configures `sales` → 403 agent_boundary (agents.config.set); sales is unchanged', async () => {
+        (await steward.client.put(`/v1/workspaces/${w}/agents/sales/config`, { description: 'sales v2' }))
+          .status(403).body().has('$.code', 'agent_boundary').has('$.source', 'boundary').has('$.operation', 'agents.config.set');
+        if ((await description('sales')) !== 'sales v1') throw new Error('steward changed sales');
       });
 
-      await ctx.step('the owner approves → Kortix runs it once, as steward: sales carries the change', async () => {
-        (await owner.post(`/v1/workspaces/${w}/approvals/${executionId}`, { decision: 'approve' })).status([200, 201]);
-        await waitFor(async () => description('sales'), { until: (d) => d === 'sales v2', timeoutMs: 60_000, intervalMs: 1_000, description: 'the approved held call configured sales' });
-      });
-
-      await ctx.step('a workspace rule only tightens: `kortix.@agents.sales: always_run` in kortix.yaml → still 202, sales is unchanged', async () => {
+      await ctx.step('a workspace rule only tightens: `kortix.@agents.sales: always_run` in kortix.yaml → still 403, sales is unchanged', async () => {
         await rules([{ match: 'kortix.@agents.sales', action: 'always_run' }]);
-        (await steward.client.put(`/v1/workspaces/${w}/agents/sales/config`, { description: 'sales v3' })).status(202);
-        if ((await description('sales')) !== 'sales v2') throw new Error('a workspace Allow let steward configure sales');
+        (await steward.client.put(`/v1/workspaces/${w}/agents/sales/config`, { description: 'sales v3' })).status(403).body().has('$.code', 'agent_boundary');
+        if ((await description('sales')) !== 'sales v1') throw new Error('a workspace Allow let steward configure sales');
         await rules([]);
       });
 

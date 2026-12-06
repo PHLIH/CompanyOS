@@ -29507,7 +29507,7 @@
     "configureSelf": "Podešava sebe",
     "configureSelfHelp": "Sopstveni prompt, veštine, konektore, tajne i okidače.",
     "configureOthers": "Podešava druge agente",
-    "configureOthersHelp": "Bilo koji drugi agent u radnom prostoru. Pitaj: osoba odobrava svaku izmenu.",
+    "configureOthersHelp": "Сваки други агент у радном простору. Блокирано осим ако то овде не дозволите.",
     "configureAgent": "Podešava agenta {agent}",
     "addAgent": "Dodaj agenta",
     "boundaryUnsaved": "Nije sačuvano"

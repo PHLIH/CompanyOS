@@ -92,7 +92,7 @@ export interface KortixRuleInput {
   /**
    * The agents this write configures (its config, scope, secret grants,
    * triggers) and the calling agent. Its own: `kortix.@self` (default Allow).
-   * Another's: `kortix.@agents.<name>`, then `kortix.@agents` (default Ask).
+   * Another's: `kortix.@agents.<name>`, then `kortix.@agents` (default Block).
    * In the agent's rule set the same keys drop `kortix.` (`@self`, `@agents`).
    */
   boundary?: { caller: string; targets: string[] };
@@ -129,7 +129,7 @@ function boundaryRule(policies: readonly Policy[], key: string): PolicyAction | 
 }
 
 /**
- * Whose config a write changes. Its own runs by default; another agent's asks.
+ * Whose config a write changes. Its own runs by default; another agent's is refused.
  * Read like a tool's rules: the workspace's rules first, then the agent's rule
  * set, then the connector's base rules; in each, a rule for the agent by name
  * before the one for every agent. The strictest over every target decides.
@@ -155,7 +155,7 @@ export function decideAgentBoundary(input: {
       for (const key of keys) decided ??= boundaryRule(list, key);
       if (decided) break;
     }
-    decided ??= own ? 'always_run' : 'require_approval';
+    decided ??= own ? 'always_run' : 'block';
     let project: PolicyAction | undefined;
     for (const key of keys) project ??= boundaryRule(input.projectPolicies, `${KORTIX_CONNECTOR_SLUG}.${key}`);
     if (project && STRICTNESS[project] > STRICTNESS[decided]) decided = project;

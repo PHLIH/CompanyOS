@@ -12511,7 +12511,7 @@ const catalog = {
     "configureSelf": "Configure itself",
     "configureSelfHelp": "Its own prompt, skills, connectors, secrets and triggers.",
     "configureOthers": "Configure other agents",
-    "configureOthersHelp": "Any other agent in the workspace. Ask: a person approves each change.",
+    "configureOthersHelp": "Any other agent in the workspace. Blocked unless you allow it here.",
     "configureAgent": "Configure {agent}",
     "addAgent": "Add an agent",
     "boundaryUnsaved": "Unsaved"

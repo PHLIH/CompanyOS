@@ -1,7 +1,7 @@
 /**
  * The agent boundary (iam/kortix-rules.ts decideBoundary): an agent changes its
  * own config freely and another agent's config only as a person allows —
- * by default it asks; the Kortix connector's `@agents` and `@agents.<name>`
+ * by default it is refused; the Kortix connector's `@agents` and `@agents.<name>`
  * rules decide, and a workspace `kortix.@agents` rule only tightens them.
  * Only the gate's answer is asserted: the handler behind it writes kortix.yaml.
  */
@@ -55,9 +55,9 @@ test('its own config passes the gate: the handler answers, not the boundary', as
   expect(res.body?.code).not.toBe('agent_boundary');
 });
 
-test('another agent\'s config is held for a person by default → 202 pending_approval', async () => {
+test('another agent\'s config is refused by default → 403 agent_boundary', async () => {
   const res = await setConfig('sales');
-  expect([res.status, res.body?.status, res.body?.operation]).toEqual([202, 'pending_approval', 'agents.config.set']);
+  expect([res.status, res.body?.code, res.body?.source]).toEqual([403, 'agent_boundary', 'boundary']);
 });
 
 test('a workspace rule `kortix.@agents: block` refuses it → 403 agent_boundary', async () => {
@@ -66,10 +66,10 @@ test('a workspace rule `kortix.@agents: block` refuses it → 403 agent_boundary
   expect([res.status, res.body?.code, res.body?.source]).toEqual([403, 'agent_boundary', 'boundary']);
 });
 
-test('a workspace rule only tightens: `kortix.@agents.sales: allow` in kortix.yaml still holds it → 202', async () => {
+test('a workspace rule only tightens: `kortix.@agents.sales: allow` in kortix.yaml is still refused → 403', async () => {
   // Agents can edit kortix.yaml, so its Allow never loosens the boundary. A
   // person allows on the Kortix connector's own rules (`@agents.sales`).
   await rule('kortix.@agents.sales', 'always_run');
   const sales = await setConfig('sales');
-  expect([sales.status, sales.body?.status]).toEqual([202, 'pending_approval']);
+  expect([sales.status, sales.body?.code]).toEqual([403, 'agent_boundary']);
 });
