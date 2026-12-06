@@ -2,7 +2,7 @@ import { eq, and, inArray } from 'drizzle-orm';
 import { kortixApiKeys } from '@kortix/db';
 import { db } from '../shared/db';
 import { createLastUsedTracker } from '../shared/throttled-last-used';
-import { candidateSecretKeyHashesAsync, markTokenValidated } from '../shared/token-hash';
+import { candidateSecretKeyHashesAsync, markTokenValidated, previousKeyHashes } from '../shared/token-hash';
 import {
   hashSecretKey,
   generateApiKeyPair,
@@ -176,6 +176,15 @@ export async function validateSecretKey(secretKey: string): Promise<ApiKeyValida
     }
 
     markTokenValidated(secretKey);
+    // A row hashed with the previous master key moves to the current one
+    // (shared/master-key.ts). Fire-and-forget: the validation already succeeded.
+    const previous = previousKeyHashes(secretKeyHashes);
+    if (previous.length > 0) {
+      db.update(kortixApiKeys)
+        .set({ secretKeyHash: secretKeyHashes[0]! })
+        .where(and(eq(kortixApiKeys.keyId, row.keyId), inArray(kortixApiKeys.secretKeyHash, previous)))
+        .catch(() => {});
+    }
     // Fire-and-forget: update last_used_at (throttled)
     updateLastUsedThrottled(row.keyId).catch(() => {});
 

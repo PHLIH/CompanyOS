@@ -15,7 +15,7 @@
  */
 
 import { isMyKortixAgentName } from '@kortix/shared';
-import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 
 /**
  * How a secret's value reaches the wire.
@@ -361,19 +361,41 @@ export type HandleParse =
  * and a bad tag (FORGED) stays distinguishable from a good tag on the wrong
  * session (STOLEN) — which are very different alerts.
  */
-export function parseHandle(value: string, rootSecret: string): HandleParse {
+export function parseHandle(value: string, rootSecret: string | readonly string[]): HandleParse {
+  // A list is the master keys a rotation keeps readable (shared/master-key.ts),
+  // current first: a handle minted before the rotation still parses.
+  const roots = typeof rootSecret === 'string' ? [rootSecret] : rootSecret;
   const marker = value.lastIndexOf(HANDLE_MARKER);
   if (marker < 0) return { ok: false, reason: 'not_a_handle' };
   const body = value.slice(marker + HANDLE_MARKER.length);
   if (body.length !== LOOKUP_LEN + TAG_LEN) return { ok: false, reason: 'not_a_handle' };
 
   const lookupId = body.slice(0, LOOKUP_LEN);
-  const tag = body.slice(LOOKUP_LEN);
-  const expected = tagFor(rootSecret, lookupId);
-  const a = Buffer.from(tag);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return { ok: false, reason: 'bad_tag' };
+  const tag = Buffer.from(body.slice(LOOKUP_LEN));
+  const genuine = roots.some((root) => {
+    const expected = Buffer.from(tagFor(root, lookupId));
+    return tag.length === expected.length && timingSafeEqual(tag, expected);
+  });
+  if (!genuine) return { ok: false, reason: 'bad_tag' };
   return { ok: true, lookupId, prefix: value.slice(0, marker) };
+}
+
+/**
+ * The stored handle rebuilt from its lookup id: the first root (master key)
+ * whose handle hashes to `handleHash`, or null when none does. During a
+ * master-key rotation a session keeps the handle it was given before it.
+ */
+export function remintHandle(input: {
+  lookupId: string;
+  prefix?: string | null;
+  handleHash: string;
+  rootSecrets: readonly string[];
+}): string | null {
+  for (const rootSecret of input.rootSecrets) {
+    const handle = mintHandle({ lookupId: input.lookupId, prefix: input.prefix, rootSecret });
+    if (createHash('sha256').update(handle).digest('hex') === input.handleHash) return handle;
+  }
+  return null;
 }
 
 /**

@@ -2,7 +2,7 @@ import { eq, and, desc, gt, inArray, isNull, ne, or, sql, type SQL } from 'drizz
 import { SESSION_LEASE_REFUSAL } from '../shared/session-lease-refusal';
 import { accountTokens, projectSessions, readStoredAgentGrant, serviceAccounts, sessionSandboxes } from '@kortix/db';
 import { db } from '../shared/db';
-import { candidateSecretKeyHashesAsync, markTokenValidated } from '../shared/token-hash';
+import { candidateSecretKeyHashesAsync, markTokenValidated, previousKeyHashes } from '../shared/token-hash';
 import {
   hashSecretKey,
   generateAccountTokenPair,
@@ -798,7 +798,18 @@ export async function validateAccountToken(
   const result = await validateAccountTokenMatching(() =>
     inArray(accountTokens.secretKeyHash, hashes),
   );
-  if (result.isValid) markTokenValidated(secretKey);
+  if (result.isValid) {
+    markTokenValidated(secretKey);
+    // A row hashed with the previous master key moves to the current one
+    // (shared/master-key.ts). Fire-and-forget: the validation already succeeded.
+    const previous = previousKeyHashes(hashes);
+    if (previous.length > 0 && result.tokenId) {
+      db.update(accountTokens)
+        .set({ secretKeyHash: hashes[0]! })
+        .where(and(eq(accountTokens.tokenId, result.tokenId), inArray(accountTokens.secretKeyHash, previous)))
+        .catch(() => {});
+    }
+  }
   return result;
 }
 

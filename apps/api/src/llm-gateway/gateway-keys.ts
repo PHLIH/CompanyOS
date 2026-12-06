@@ -1,8 +1,8 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { gatewayApiKeys } from '@kortix/db';
 import { db } from '../shared/db';
 import { generateGatewayKeyPair, hashSecretKey } from '../shared/crypto';
-import { hashSecretKeyAsync, markTokenValidated } from '../shared/token-hash';
+import { markTokenValidated, scryptHashCandidatesAsync } from '../shared/token-hash';
 import { projectsView } from '../workspaces/rows';
 
 /**
@@ -116,7 +116,8 @@ export interface GatewayKeyResolution {
 export async function validateGatewayKey(
   secretKey: string,
 ): Promise<GatewayKeyResolution | null> {
-  const hash = await hashSecretKeyAsync(secretKey);
+  // Current master key, then the previous one during a rotation (shared/master-key.ts).
+  const hashes = await scryptHashCandidatesAsync(secretKey);
   const [row] = await db
     .select({
       keyId: gatewayApiKeys.keyId,
@@ -130,7 +131,7 @@ export async function validateGatewayKey(
     // A key of a deleted workspace authorizes nothing (KRTX-1714): the
     // delete archives the project, and its revoke route answers 404 after.
     .innerJoin(projectsView, and(eq(projectsView.projectId, gatewayApiKeys.projectId), eq(projectsView.status, 'active')))
-    .where(eq(gatewayApiKeys.secretKeyHash, hash))
+    .where(inArray(gatewayApiKeys.secretKeyHash, hashes))
     .limit(1);
 
   if (!row) {
@@ -157,7 +158,7 @@ export async function validateGatewayKey(
         })
         .from(gatewayApiKeys)
         .leftJoin(projectsView, eq(projectsView.projectId, gatewayApiKeys.projectId))
-        .where(eq(gatewayApiKeys.secretKeyHash, hash))
+        .where(inArray(gatewayApiKeys.secretKeyHash, hashes))
         .limit(1);
       if (!dead) return null;
       const identity = {
@@ -188,6 +189,16 @@ export async function validateGatewayKey(
     .set({ lastUsedAt: new Date() })
     .where(eq(gatewayApiKeys.keyId, row.keyId))
     .catch(() => {});
+  // A key hashed with the previous master key moves to the current one
+  // (shared/master-key.ts); the guard leaves a current-key row untouched.
+  const previous = hashes.slice(1);
+  if (previous.length > 0) {
+    void db
+      .update(gatewayApiKeys)
+      .set({ secretKeyHash: hashes[0]! })
+      .where(and(eq(gatewayApiKeys.keyId, row.keyId), inArray(gatewayApiKeys.secretKeyHash, previous)))
+      .catch(() => {});
+  }
 
   return identity;
 }

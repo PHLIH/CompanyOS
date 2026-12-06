@@ -3,14 +3,15 @@ import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { accountSecretGrants, accountSecretResources, projectSessions, sessionProviderSecretPools } from '@kortix/db';
 import type { SecretValueStatus } from '@kortix/api-contract';
 import { config } from '../config';
+import { masterKeysForReading, openWithMasterKeys } from '../shared/master-key';
 import { db } from '../shared/db';
 import { accountMemberJoin } from '../iam/membership-read';
 import { accountHold, routeAccounts } from './account-routing';
 
 const envelopeVersion = 'v1';
 
-function key(accountId: string): Buffer {
-  return Buffer.from(hkdfSync('sha256', Buffer.from(config.API_KEY_SECRET), Buffer.from(accountId), Buffer.from('kortix-account-secret-resource-v1'), 32));
+function key(accountId: string, masterKey: string = config.API_KEY_SECRET): Buffer {
+  return Buffer.from(hkdfSync('sha256', Buffer.from(masterKey), Buffer.from(accountId), Buffer.from('kortix-account-secret-resource-v1'), 32));
 }
 
 export function encryptAccountSecret(accountId: string, value: string): string {
@@ -20,13 +21,29 @@ export function encryptAccountSecret(accountId: string, value: string): string {
   return [envelopeVersion, iv.toString('base64url'), cipher.getAuthTag().toString('base64url'), encrypted.toString('base64url')].join(':');
 }
 
+/** Current master key first, then the previous one during a rotation (shared/master-key.ts). */
 export function decryptAccountSecret(accountId: string, envelope: string): string {
+  return openWithMasterKeys((masterKey) => decryptAccountSecretWith(accountId, envelope, masterKey));
+}
+
+/** Re-encrypted under the current key when only the previous key opens it; null when current already does. */
+export function rewriteAccountSecretForCurrentKey(accountId: string, envelope: string): string | null {
+  const [current] = masterKeysForReading();
+  try {
+    decryptAccountSecretWith(accountId, envelope, current!);
+    return null;
+  } catch {
+    return encryptAccountSecret(accountId, decryptAccountSecret(accountId, envelope));
+  }
+}
+
+function decryptAccountSecretWith(accountId: string, envelope: string, masterKey: string): string {
   const [version, ivText, tagText, encryptedText] = envelope.split(':');
   if (version !== envelopeVersion || !ivText || !tagText || encryptedText === undefined) throw new Error('Invalid account secret envelope');
   const iv = Buffer.from(ivText, 'base64url');
   const tag = Buffer.from(tagText, 'base64url');
   if (iv.length !== 12 || tag.length !== 16) throw new Error('Invalid account secret envelope');
-  const decipher = createDecipheriv('aes-256-gcm', key(accountId), iv);
+  const decipher = createDecipheriv('aes-256-gcm', key(accountId, masterKey), iv);
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(Buffer.from(encryptedText, 'base64url')), decipher.final()]).toString('utf8');
 }
