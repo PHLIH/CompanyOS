@@ -41,6 +41,8 @@ export const CONNECTOR_TAB_LABEL_KEY: Record<ConnectorTab, string> = {
  *   list, and its New button is gated on its own permission.
  * - The computer connector is built in: nothing to configure and it cannot be
  *   removed, so it has no Settings.
+ * - Kortix and Kortix Toolbox (`isBuiltInConnector`) act as their caller: no
+ *   Accounts and no Settings. They open on Rules.
  */
 export function connectorTabs(
   connector: AdminConnector,

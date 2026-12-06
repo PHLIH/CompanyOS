@@ -1,20 +1,20 @@
 'use client';
 import { ConnectorAdvancedTools } from './connector-advanced-tools';
 import { ConnectorPolicySetBar } from './connector-policy-sets';
+import { LeaveDialog, SaveBar } from '../../agents/agent-page-chrome';
+import { useUnsavedChangesGuard } from '../../shared/leave-guard';
 
-import { useLocalizedUiCatalog } from '../../../i18n/ui-catalog/use-localized-ui-catalog';
 import { useTranslations } from '../../../i18n';
 import {
   type AdminConnector,
   type ConnectorAction,
-  type ConnectorPolicyAction,
   type ConnectorPolicyRule,
   getConnectorPolicies,
+  listOperations,
   setConnectorPolicies,
   setConnectorSensitive,
 } from '@kortix/sdk';
 import {
-  CaretDownIcon,
   CaretRightIcon,
   LockIcon,
   MagnifyingGlassIcon,
@@ -23,16 +23,12 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 
+import { KORTIX_CONNECTOR_SLUG, KORTIX_TOOLBOX_CONNECTOR_SLUG } from '@kortix/shared/built-in-connectors';
+
 import { Button } from '../../../primitives/button';
 import { ConfirmDialog } from '../../../primitives/confirm-dialog';
 import { CountBadge } from '../../../primitives/count-badge';
 import { Disclosure, DisclosureContent, DisclosureTrigger } from '../../../primitives/disclosure';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../../../primitives/dropdown-menu';
 import { Alert as BannerAlert, AlertTitle as BannerAlertTitle, AlertDescription as BannerAlertDescription, AlertMedia as BannerAlertMedia } from '../../../primitives/alert';
 import {
   InputGroupSearch,
@@ -46,12 +42,11 @@ import { errorToast, successToast } from '../../../primitives/toast';
 import { EmptyState } from '../../../primitives/empty-state';
 import { ErrorState } from '../../../primitives/error-state';
 import Hint from '../../../primitives/hint';
-import { Switch } from '../../../primitives/switch';
+import { Tabs, TabsList, TabsTrigger } from '../../../primitives/tabs';
 
 import {
   filterActions,
   groupToolsByRisk,
-  type ToolGroup,
   toolRowText,
 } from '../tools/tool-groups';
 import {
@@ -68,11 +63,8 @@ import {
   toolChoice,
 } from '../tools/tool-policy';
 import { connectorPoliciesKey, supportsPolicySets } from '../tools/policy-sets';
+import { groupByKortixTopic } from '../tools/kortix-topics';
 import { ToolPolicyControl } from '../tools/tool-policy-control';
-import {
-  POLICY_CHOICE_LABEL,
-  POLICY_SEGMENTS,
-} from '../tools/tool-policy-labels';
 import { CatalogNoMatch } from '../../shared/catalog/catalog-empty-state';
 import { UiLink as Link } from '../../../providers/ui-provider';
 import { rulesHref } from '../connector-routes';
@@ -97,6 +89,19 @@ interface PolicyWrite {
   rules: ConnectorPolicyRule[];
   paths?: readonly string[];
   choice?: PolicyChoice;
+  /** The decisions the saved rules give, shown until the server answers. */
+  effective?: PoliciesData['effective'];
+}
+
+/**
+ * Edits made on the rules list and not saved yet, for one rule set (null =
+ * the base rules). Clicks and Set all change the draft; one Save writes it.
+ */
+interface RulesDraft {
+  set: string | null;
+  rules: ConnectorPolicyRule[];
+  effective: PoliciesData['effective'];
+  changed: ReadonlySet<string>;
 }
 
 interface ConnectorToolsProps {
@@ -142,9 +147,8 @@ export function ConnectorTools({
   onChanged,
 }: ConnectorToolsProps) {
   const t = useTranslations('connectorPages');
-  const tSets = useTranslations('connectorPolicySets');
+  const tRules = useTranslations('connectorRulesDraft');
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
-  const policySegments = useLocalizedUiCatalog(POLICY_SEGMENTS);
   const queryClient = useQueryClient();
   const slug = connector.slug;
   // Null edits the base rules; a name edits that policy set's rules. The
@@ -153,6 +157,12 @@ export function ConnectorTools({
   const onPolicySet = useCallback((next: string | null) => setPolicySet(next), []);
   const scope: PolicyScope = policySet ? 'set' : 'base';
   const showSets = supportsPolicySets(connector.provider);
+  const isKortix = slug === KORTIX_CONNECTOR_SLUG;
+  // A Kortix operation's one-line summary ("List calendar items"): its row title.
+  const summaries = useMemo(
+    () => (isKortix ? new Map(listOperations().map((op) => [op.id as string, op.summary])) : null),
+    [isKortix],
+  );
   const queryKey = useMemo(
     () => connectorPoliciesKey(projectId, slug, policySet),
     [projectId, slug, policySet],
@@ -179,8 +189,13 @@ export function ConnectorTools({
   });
   const baseEffective = useMemo(() => baseQuery.data?.effective ?? [], [baseQuery.data]);
 
-  const policies = useMemo(() => policiesQuery.data?.policies ?? [], [policiesQuery.data]);
-  const effective = useMemo(() => policiesQuery.data?.effective ?? [], [policiesQuery.data]);
+  const savedPolicies = useMemo(() => policiesQuery.data?.policies ?? [], [policiesQuery.data]);
+  const savedEffective = useMemo(() => policiesQuery.data?.effective ?? [], [policiesQuery.data]);
+  // Unsaved edits of THIS rule set; every view below reads them.
+  const [draft, setDraft] = useState<RulesDraft | null>(null);
+  const pending = draft && draft.set === policySet ? draft : null;
+  const policies = pending?.rules ?? savedPolicies;
+  const effective = pending?.effective ?? savedEffective;
   const toolPaths = useMemo(
     () => new Set(connector.actions.map((action) => action.path)),
     [connector.actions],
@@ -218,20 +233,39 @@ export function ConnectorTools({
   );
 
   const [query, setQuery] = useState('');
-  const [onlyChanged, setOnlyChanged] = useState(false);
+  // One filter row: every tool, what asks, what is blocked, what this rule set sets.
+  const [filter, setFilter] = useState<'all' | 'ask' | 'block' | 'set'>('all');
+  const onlyChanged = filter === 'set';
   const matches = useMemo(() => {
     const found = filterActions(connector.actions, query);
-    if (!onlyChanged) return found;
+    if (filter === 'all') return found;
+    if (filter === 'set') {
+      return found.filter(
+        (action) =>
+          toolChoice(action.path, policies, effective, scope) !== 'default' &&
+          !isLockedByProject(action.path, effective),
+      );
+    }
+    const wanted = filter === 'ask' ? 'require_approval' : 'block';
     return found.filter(
-      (action) =>
-        toolChoice(action.path, policies, effective, scope) !== 'default' &&
-        !isLockedByProject(action.path, effective),
+      (action) => (effective.find((entry) => entry.path === action.path)?.action ?? fallback(action)) === wanted,
     );
-  }, [connector.actions, query, onlyChanged, policies, effective, scope]);
-  const groups = useMemo(
-    () => groupToolsByRisk(matches, tI18nComplete, appNames),
-    [matches, tI18nComplete, appNames],
+  }, [connector.actions, query, filter, policies, effective, scope, fallback]);
+  const tTopics = useTranslations('kortixTopics');
+  // Kortix: by topic (Sessions, Secrets and keys, …), never 682 rows as Read and Write.
+  // Kortix Toolbox: one list, the web tools first, then find_tools,
+  // describe_tool, call_tool and check_task as the one flow they are.
+  const groups = useMemo<Array<{ key: string; label: string; actions: ConnectorAction[] }>>(
+    () =>
+      isKortix
+        ? groupByKortixTopic(matches).map((group) => ({ ...group, label: tTopics(group.key), actions: sortedByRiskThenTitle(group.actions, summaries) }))
+        : slug === KORTIX_TOOLBOX_CONNECTOR_SLUG
+          ? matches.length > 0 ? [{ key: 'general', label: tTopics('general'), actions: sortedByToolboxFlow(matches) }] : []
+          : groupToolsByRisk(matches, tI18nComplete, appNames),
+    [isKortix, slug, matches, tTopics, tI18nComplete, appNames, summaries],
   );
+  // Topics start folded; a search or a filter opens what it found.
+  const openByDefault = !isKortix || query.trim() !== '' || filter !== 'all';
 
   const projectLockedCount = useMemo(
     () => effective.filter((entry) => entry.source === 'project').length,
@@ -257,9 +291,10 @@ export function ConnectorTools({
               ...old,
               policies: orderPolicyRules(write.rules),
               effective:
-                write.paths && write.choice
+                write.effective ??
+                (write.paths && write.choice
                   ? previewEffective(old.effective ?? [], write.paths, write.choice, scope)
-                  : old.effective,
+                  : old.effective),
             }
           : old,
       );
@@ -289,31 +324,55 @@ export function ConnectorTools({
   const busy = writePolicies.isPending || sensitiveMutation.isPending;
   const frozen = !canWrite;
 
-  const setToolPolicy = (path: string, choice: PolicyChoice) =>
-    writePolicies.mutate({
-      rules: applyBulkPolicy(policies, [path], choice),
-      paths: [path],
-      choice,
+  // A click changes the draft; Save writes every change in one request.
+  const stage = (paths: readonly string[], choice: PolicyChoice) => {
+    if (paths.length === 0) return;
+    const changed = new Set(pending?.changed ?? []);
+    for (const path of paths) changed.add(path);
+    setDraft({
+      set: policySet,
+      rules: applyBulkPolicy(policies, paths, choice),
+      effective: previewEffective(effective, paths, choice, scope),
+      changed,
     });
+  };
+  const setToolPolicy = (path: string, choice: PolicyChoice) => stage([path], choice);
+  const saveDraft = () => {
+    if (!pending) return;
+    writePolicies.mutate(
+      { rules: pending.rules, effective: pending.effective },
+      {
+        onSuccess: () => {
+          setDraft(null);
+          successToast(tRules('saved', { count: pending.changed.size }));
+        },
+      },
+    );
+  };
+  const discardDraft = () => setDraft(null);
+  // Leaving the page with unsaved edits asks first.
+  const leaveGuard = useUnsavedChangesGuard(pending !== null);
+  // Switching rule set with unsaved edits asks first.
+  const [switchTo, setSwitchTo] = useState<{ next: string | null } | null>(null);
 
   const alwaysAsks = (path: string) => effective.find((e) => e.path === path)?.always_asks === true;
+  const lockReason = (path: string) =>
+    isLockedByProject(path, effective) ? t('toolsLockedByProject') : undefined;
   // ── Bulk apply ──────────────────────────────────────────────────────────
   // One click that rewrites every row in a group is the one whose blast radius
   // is not visible from the control, so it goes through ConfirmDialog with the
   // exact count. Project-locked paths are excluded: writing a connector rule
   // under a project rule changes nothing. So are always-ask tools for Allow
   // and Ask: only Block or Default changes what an agent meets there.
-  const [bulk, setBulk] = useState<{ group: ToolGroup; choice: PolicyChoice } | null>(null);
-  const bulkPathsFor = (group: ToolGroup, choice: PolicyChoice) => {
+  const bulkPathsFor = (group: { actions: readonly ConnectorAction[] }, choice: PolicyChoice) => {
     const paths: string[] = [];
     for (const action of group.actions) {
-      if (isLockedByProject(action.path, effective)) continue;
+      if (lockReason(action.path)) continue;
       if ((choice === 'always_run' || choice === 'require_approval') && alwaysAsks(action.path)) continue;
       paths.push(action.path);
     }
     return paths;
   };
-  const bulkPaths = bulk ? bulkPathsFor(bulk.group, bulk.choice) : [];
 
   if (!canWrite) {
     return (
@@ -325,34 +384,12 @@ export function ConnectorTools({
   }
 
   const hasTools = connector.actions.length > 0;
-  const choiceLabel = (choice: PolicyChoice) =>
-    choice === 'default' && scope === 'set' ? tSets('inherit') : POLICY_CHOICE_LABEL[choice];
-  const decisionWord = (action: ConnectorPolicyAction) =>
-    action === 'block'
-      ? t('toolsDecisionBlocked')
-      : action === 'require_approval'
-        ? t('toolsDecisionAsks')
-        : t('toolsDecisionRuns');
-  const inheritLabel = (path: string, choice: PolicyChoice, action: ConnectorAction) => {
-    const decided = inheritedAction(path, choice, effective, baseEffective, scope, fallback(action));
-    const resolved =
-      decided === 'require_approval' && alwaysAsks(path) ? t('toolsDecisionAlwaysAsks') : decisionWord(decided);
-    return scope === 'set'
-      ? t('toolsInheritAs', { action: resolved })
-      : t('toolsDefaultAs', { action: resolved });
-  };
-  // What decides a tool left on Default/Inherit, named the way the page names
-  // it: the base rules, the sensitive flag, or the project's default mode.
-  const decidedBy = (path: string) => {
-    const entry = (scope === 'set' ? baseEffective : effective).find((e) => e.path === path);
-    if (scope === 'set' && entry?.source !== 'risk_default' && entry?.source !== 'allow_all') {
-      return t('toolsFromBase');
-    }
-    if (entry?.source === 'always_ask') return t('toolsAlwaysAsks');
-    if (entry?.source === 'connector') return t('toolsFromBase');
-    if (sensitive) return t('toolsFromSensitive');
-    return t('toolsFromDefault');
-  };
+  // What a tool on its default decides: the base rules under a set, else the workspace's default.
+  const defaultDecision = (path: string, choice: PolicyChoice, action: ConnectorAction) =>
+    inheritedAction(path, choice, effective, baseEffective, scope, fallback(action));
+  const defaultNote = tI18nComplete.raw('text21b111cbfe6e');
+  const resetLabel = tI18nComplete.raw('textdaee7606b339');
+  const resetHint = tI18nComplete.raw('textbc5b45ae7b60');
   const summaryParts = [
     t('toolsSummaryTotal', { count: summary.total }),
     summary.block > 0 ? t('toolsSummaryBlocked', { count: summary.block }) : null,
@@ -361,14 +398,15 @@ export function ConnectorTools({
   ].filter(Boolean);
 
   return (
-    <div className="space-y-5">
+    // Room under the last row while the save bar floats over the bottom.
+    <div className={cn('space-y-5', pending && 'pb-20')}>
       {showSets ? (
         <ConnectorPolicySetBar
           projectId={projectId}
           slug={slug}
           canWrite={canWrite}
           value={policySet}
-          onChange={onPolicySet}
+          onChange={(next) => (pending ? setSwitchTo({ next }) : onPolicySet(next))}
         />
       ) : null}
 
@@ -392,12 +430,14 @@ export function ConnectorTools({
                 <InputGroupSearchClear onClick={() => setQuery('')} />
               </InputGroupSearch>
             ) : null}
-            <Switch
-              label={t('toolsOnlyChanged')}
-              checked={onlyChanged}
-              onCheckedChange={setOnlyChanged}
-              className="px-0 py-0"
-            />
+            <Tabs value={filter} onValueChange={(value) => setFilter(value as typeof filter)}>
+              <TabsList aria-label={tRules('filterLabel')}>
+                <TabsTrigger value="all">{tRules('filterAll')}</TabsTrigger>
+                <TabsTrigger value="ask">{tRules('filterAsk', { count: summary.ask })}</TabsTrigger>
+                <TabsTrigger value="block">{tRules('filterBlock', { count: summary.block })}</TabsTrigger>
+                <TabsTrigger value="set">{tRules('filterSet')}</TabsTrigger>
+              </TabsList>
+            </Tabs>
           </div>
         </div>
       ) : null}
@@ -462,48 +502,67 @@ export function ConnectorTools({
         <CatalogNoMatch query={query} />
       ) : (
         <div className="space-y-2">
-          {groups.map((group) => (
-            <Disclosure key={group.key} variant="outline" className="overflow-hidden" defaultOpen>
+          {groups.map((group) => {
+            // One control for the whole group: lit when every row it can set decides the same.
+            const settable = group.actions.filter((action) => !lockReason(action.path));
+            // An always-ask action is fixed: it does not make a group read as mixed.
+            const free = settable.filter((action) => !alwaysAsks(action.path));
+            const choices = new Set((free.length > 0 ? free : settable).map((action) => toolChoice(action.path, policies, effective, scope)));
+            const groupChoice: PolicyChoice = choices.size === 1 ? [...choices][0]! : 'default';
+            const decided = (action: ConnectorAction) =>
+              effective.find((entry) => entry.path === action.path)?.action ?? fallback(action);
+            // On the default, the group lights a decision only when every tool in it decides that.
+            const groupDecisions = new Set(group.actions.map(decided));
+            const groupDefault = groupDecisions.size === 1 ? [...groupDecisions][0] : undefined;
+            const asks = group.actions.filter((action) => decided(action) === 'require_approval').length;
+            const blocked = group.actions.filter((action) => decided(action) === 'block').length;
+            const groupNote = [
+              asks > 0 ? t('toolsGroupAsk', { count: asks }) : null,
+              blocked > 0 ? t('toolsGroupBlocked', { count: blocked }) : null,
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            return (
+            <Disclosure
+              key={`${group.key}-${openByDefault}`}
+              variant="outline"
+              className="overflow-hidden"
+              defaultOpen={openByDefault}
+              data-testid={`rules-group-${group.key}`}
+            >
               <div className="flex items-center gap-2 pr-2">
                 <DisclosureTrigger variant="outline">
                   <Button
                     variant="popover"
-                    className="flex min-w-0 flex-1 items-center justify-start rounded-none"
+                    className="flex min-w-0 flex-1 items-center justify-start gap-2 rounded-none"
                   >
                     <CaretRightIcon className="text-muted-foreground size-3.5 shrink-0 transition-transform duration-(--duration-normal) ease-out group-data-[state=open]:rotate-90 motion-reduce:transition-none" />
                     <span className="truncate text-sm font-medium">{group.label}</span>
                     <CountBadge count={group.actions.length} />
+                    {groupNote ? <span className="text-muted-foreground truncate text-xs font-normal">{groupNote}</span> : null}
                   </Button>
                 </DisclosureTrigger>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="shrink-0"
-                      disabled={frozen || busy || bulkPathsFor(group, 'block').length === 0}
-                    >
-                      {tI18nComplete.raw('textd9d0b4384a58')}
-                      <CaretDownIcon className="size-3.5 shrink-0" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="min-w-32">
-                    {policySegments.map((segment) => (
-                      <DropdownMenuItem
-                        key={segment.choice}
-                        onSelect={() => setBulk({ group, choice: segment.choice })}
-                      >
-                        {segment.choice === 'default' ? choiceLabel('default') : segment.label}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <ToolPolicyControl
+                  label={t('toolsGroupControl', { group: group.label })}
+                  value={groupChoice}
+                  mixed={choices.size > 1}
+                  onChange={(next) => stage(bulkPathsFor(group, next), next)}
+                  disabled={frozen || busy || settable.length === 0}
+                  defaultAction={groupDefault}
+                  defaultNote={defaultNote}
+                  resetLabel={resetLabel}
+                  resetHint={resetHint}
+                />
               </div>
               <DisclosureContent variant="outline" contentClassName="border-border border-t">
                 <ul className="divide-border divide-y px-4">
                   {group.actions.map((action) => {
-                    const locked = isLockedByProject(action.path, effective);
-                    const row = toolRowText(action, appNames);
+                    const locked = Boolean(lockReason(action.path));
+                    // A Kortix operation's summary is its name ("Create a secret"); its id is the path.
+                    const summary = summaries?.get(action.path);
+                    const row = summary
+                      ? { title: summary.replace(/\.$/, ''), path: action.path, description: action.description || null }
+                      : toolRowText(action, appNames);
                     const choice = toolChoice(action.path, policies, effective, scope);
                     const changed = choice !== 'default' && !locked;
                     return (
@@ -523,27 +582,25 @@ export function ConnectorTools({
                           <div className="min-w-0 flex-1">
                             {/* Narrow: the id moves under the title instead of cutting it. */}
                             <div className="flex flex-wrap items-baseline gap-x-2">
-                              <p className="text-foreground min-w-0 text-sm font-medium wrap-break-word">
-                                {row.title}
-                              </p>
+                              {row.description ? (
+                                <Hint label={row.description} side="bottom">
+                                  <p className="text-foreground min-w-0 text-sm font-medium wrap-break-word">{row.title}</p>
+                                </Hint>
+                              ) : (
+                                <p className="text-foreground min-w-0 text-sm font-medium wrap-break-word">{row.title}</p>
+                              )}
                               {row.path ? (
                                 <code className="text-muted-foreground max-w-full truncate font-mono text-xs">
                                   {row.path}
                                 </code>
                               ) : null}
+                              {pending?.changed.has(action.path) ? (
+                                <span className="text-muted-foreground text-xs" data-testid="tool-unsaved">
+                                  {tRules('unsaved')}
+                                </span>
+                              ) : null}
                             </div>
-                            {choice === 'default' && !locked ? (
-                              <p className="text-muted-foreground text-xs">
-                                {decidedBy(action.path)}
-                              </p>
-                            ) : null}
-                            {row.description ? (
-                              <Hint label={row.description} side="bottom">
-                                <p className="text-muted-foreground truncate text-xs">
-                                  {row.description}
-                                </p>
-                              </Hint>
-                            ) : null}
+
                           </div>
                         </div>
                         <ToolPolicyControl
@@ -553,9 +610,12 @@ export function ConnectorTools({
                           value={choice}
                           onChange={(next) => setToolPolicy(action.path, next)}
                           disabled={frozen || busy}
-                          lockedReason={locked ? t('toolsLockedByProject') : undefined}
+                          lockedReason={lockReason(action.path)}
                           alwaysAsksReason={alwaysAsks(action.path) ? t('toolsAlwaysAsks') : undefined}
-                          defaultLabel={inheritLabel(action.path, choice, action)}
+                          defaultAction={defaultDecision(action.path, choice, action)}
+                          defaultNote={defaultNote}
+                          resetLabel={resetLabel}
+                          resetHint={resetHint}
                         />
                       </li>
                     );
@@ -563,7 +623,8 @@ export function ConnectorTools({
                 </ul>
               </DisclosureContent>
             </Disclosure>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -583,60 +644,64 @@ export function ConnectorTools({
       />
 
       <ConfirmDialog
-        open={bulk !== null}
+        open={switchTo !== null}
         onOpenChange={(open) => {
-          if (!open) setBulk(null);
+          if (!open) setSwitchTo(null);
         }}
-        title={
-          bulk
-            ? bulk.choice === 'default' && scope === 'set'
-              ? tSets('bulkInheritTitle', { count: bulkPaths.length })
-              : bulkConfirmTitle(bulkPaths.length, bulk.choice)
-            : ''
-        }
-        description={
-          bulk
-            ? bulk.choice === 'default' && scope === 'set'
-              ? tSets('bulkInheritBody', { group: bulk.group.label })
-              : bulkConfirmDescription(bulk.group.label, bulk.choice)
-            : ''
-        }
-        confirmLabel={
-          bulk
-            ? bulk.choice === 'default'
-              ? scope === 'set'
-                ? tSets('inherit')
-                : tI18nComplete.raw('text1707565fd3f0')
-              : tI18nComplete('text41ffc5e14073', { value0: POLICY_CHOICE_LABEL[bulk.choice] })
-            : 'Confirm'
-        }
-        isPending={writePolicies.isPending}
+        title={tRules('switchTitle', { count: pending?.changed.size ?? 0 })}
+        description={tRules('switchBody')}
+        confirmLabel={tRules('discardAndSwitch')}
+        confirmVariant="destructive"
         onConfirm={() => {
-          if (!bulk) return;
-          writePolicies.mutate({
-            rules: applyBulkPolicy(policies, bulkPaths, bulk.choice),
-            paths: bulkPaths,
-            choice: bulk.choice,
-          });
-          setBulk(null);
+          const next = switchTo?.next ?? null;
+          setDraft(null);
+          setSwitchTo(null);
+          onPolicySet(next);
+        }}
+      />
+
+      <SaveBar
+        dirty={pending !== null}
+        pending={writePolicies.isPending}
+        changed={tRules('changedCount', { count: pending?.changed.size ?? 0 })}
+        onDiscard={discardDraft}
+        onSave={saveDraft}
+      />
+      <LeaveDialog
+        open={leaveGuard.asking}
+        changed={tRules('changedCount', { count: pending?.changed.size ?? 0 })}
+        pending={writePolicies.isPending}
+        onStay={leaveGuard.stay}
+        onLeave={leaveGuard.leave}
+        onSaveAndLeave={() => {
+          if (!pending) return leaveGuard.leave();
+          writePolicies.mutate(
+            { rules: pending.rules, effective: pending.effective },
+            { onSuccess: () => { setDraft(null); leaveGuard.leave(); } },
+          );
         }}
       />
     </div>
   );
 }
 
-/** "Set 10 tools to Block?" does not describe clearing them, so Default gets
- *  its own sentence rather than a label substituted into the wrong verb. */
-function bulkConfirmTitle(count: number, choice: PolicyChoice): string {
-  const tools = `${count} ${count === 1 ? 'tool' : 'tools'}`;
-  return choice === 'default'
-    ? `Return ${tools} to the connector default?`
-    : `Set ${tools} to ${POLICY_CHOICE_LABEL[choice]}?`;
+const RISK_ORDER: Record<string, number> = { read: 0, write: 1, destructive: 2 };
+
+/** A topic reads top to bottom: reads, then writes, then deletes; each by its name. */
+function sortedByRiskThenTitle(actions: ConnectorAction[], summaries: ReadonlyMap<string, string | null> | null): ConnectorAction[] {
+  const title = (action: ConnectorAction) => summaries?.get(action.path) ?? action.name ?? action.path;
+  return [...actions].sort(
+    (a, b) => (RISK_ORDER[a.risk] ?? 1) - (RISK_ORDER[b.risk] ?? 1) || title(a).localeCompare(title(b)),
+  );
 }
 
-function bulkConfirmDescription(groupLabel: string, choice: PolicyChoice): string {
-  const tail = 'Pattern rules are left alone, and you can change any tool individually afterwards.';
-  return choice === 'default'
-    ? `Deletes the per-tool rule for every tool listed under ${groupLabel} right now, so each one follows the connector default again. ${tail}`
-    : `Every tool listed under ${groupLabel} right now is set to ${POLICY_CHOICE_LABEL[choice]}. ${tail}`;
+/** Kortix Toolbox's tools as one flow; a tool not listed here goes last. */
+const TOOLBOX_ORDER = ['web_search', 'scrape', 'map', 'image_search', 'find_tools', 'describe_tool', 'call_tool', 'check_task'];
+
+function sortedByToolboxFlow(actions: ConnectorAction[]): ConnectorAction[] {
+  const rank = (action: ConnectorAction) => {
+    const at = TOOLBOX_ORDER.indexOf(action.path);
+    return at === -1 ? TOOLBOX_ORDER.length : at;
+  };
+  return [...actions].sort((a, b) => rank(a) - rank(b) || a.path.localeCompare(b.path));
 }

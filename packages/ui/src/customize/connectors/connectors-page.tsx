@@ -9,7 +9,7 @@ import {
 import { useTranslations as useI18nTranslations } from '../../i18n';
 import { listConnectors, type AdminConnector } from '@kortix/sdk';
 import { contract, FRESHNESS, qk, useProjectAccountId } from '@kortix/sdk/react';
-import { CaretDownIcon, MagnifyingGlassIcon, PlugsConnectedIcon, ShieldIcon } from '@phosphor-icons/react';
+import { CaretDownIcon, MagnifyingGlassIcon, PlugsConnectedIcon, PlusIcon, ShieldIcon } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazyClient } from '../../lib/lazy-client';
 import {
@@ -79,7 +79,7 @@ import {
 import { ConnectorBrowse } from './catalog/connector-browse';
 import { useCatalog } from './catalog/use-catalog';
 import { type AgentGrant, GrantModeTabs, withCatalog, type ResourceScope } from '../shared/agent-resource-scope';
-import { CapabilityPageShell, useCapabilityShellEmbed } from '../shared/capability-page-shell';
+import { CapabilityPageShell, CapabilityShellEmbedProvider, useCapabilityShellEmbed } from '../shared/capability-page-shell';
 import { type AccessItem, plainGrantSwitch } from '../shared/access-list';
 import { EditorList } from '../sections/view/agent-editor-primitives';
 import { ErrorState } from '../../primitives/error-state';
@@ -94,6 +94,7 @@ import {
   filterConnectors,
   type ConnectorScope,
 } from './connector-filter';
+import { ConnectorTable } from './connector-table';
 import {
   appHref,
   appRefFromEntry,
@@ -215,7 +216,7 @@ const SCOPE_LABEL = {
   // "Added", not "Connected": the tab lists every connector added to this
   // workspace, whatever its state. A connector that still needs an account
   // is added, not connected; its tile says so in words.
-  connected: 'scopeAdded',
+  connected: 'scopeConnectors',
   // The tab holds everything Kortix built (Slack, Teams, Email, Telegram and
   // the computer). People call those channels; the catalog type stays "Kortix".
   channels: 'scopeChannels',
@@ -284,6 +285,7 @@ export function ConnectorsPage({
   grant,
   agentPanel,
   rowControl,
+  catalogOnly = false,
 }: {
   projectId: string;
   /** `global` (default) is the project catalogue; `agent` scopes the same page
@@ -297,9 +299,13 @@ export function ConnectorsPage({
   agentPanel?: ReactNode;
   /** Agent scope only: a granted connector's own rule control (its policy-set picker), in its row. */
   rowControl?: (slug: string) => ReactNode | undefined;
+  /** Only the app catalogue (search, every app, install): the Add connector
+   *  dialog. The workspace's own connectors, tabs and title are elsewhere. */
+  catalogOnly?: boolean;
 }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
   const tAgentScope = useI18nTranslations('agentScope');
+  const tTable = useI18nTranslations('connectorTable');
   const tTabs = useI18nTranslations('agentEditor.tabs');
   const agentScoped = surface.kind === 'agent' && grant !== undefined;
   // The agent page's rail layout: Add sits in the footer card, not the header.
@@ -420,7 +426,15 @@ export function ConnectorsPage({
   // connector than reading the ones already there, and the ones already there
   // are one click away. It also made the landing tab depend on a query, so the
   // page could settle onto a different tab than it first rendered.
-  const scope: ConnectorScope = parseScope(search?.get('scope') ?? null) ?? 'all';
+  // The page lists the workspace's connectors; the catalogue is the Add
+  // connector dialog (`catalogOnly`). An old `?scope=all` link lands on the list.
+  const scope: ConnectorScope = catalogOnly
+    ? 'all'
+    : parseScope(search?.get('scope') ?? null) === 'channels'
+      ? 'channels'
+      : agentScoped
+        ? 'all'
+        : 'connected';
   const catalogActive = scope === 'all';
   // Channels replaces the connector list rather than narrowing it, so the
   // controls that only make sense over that list come off with it: the search
@@ -433,7 +447,12 @@ export function ConnectorsPage({
   const channelsActive = scope === 'channels' && !agentScoped;
 
   // Channels is a project-wide inbound surface, so an agent's page leaves it out.
-  const visibleScopes = SCOPES.filter((s) => !agentScoped || s !== 'channels');
+  const visibleScopes = catalogOnly
+    ? []
+    : agentScoped
+      ? SCOPES.filter((s) => s !== 'channels')
+      : SCOPES.filter((s) => s !== 'all');
+  const [adding, setAdding] = useState(false);
 
   // The machine list answers 503 on a deployment with computers disabled, so
   // the Computer card shows only where a computer can be connected.
@@ -448,6 +467,15 @@ export function ConnectorsPage({
   const catalog = useMemo(
     () => ({ ...fullCatalog, entries: fullCatalog.entries.filter((entry) => !isBuiltInConnector(entry.slug.replace(/-/g, '_'))) }),
     [fullCatalog],
+  );
+
+  // Built-in connectors are in every workspace: never a catalogue card.
+  const shownCatalog = useMemo(
+    () => ({
+      ...catalog,
+      entries: catalog.entries.filter((entry) => !isBuiltInConnector(entry.slug.replace(/-/g, '_'))),
+    }),
+    [catalog],
   );
 
   const filtered = useMemo(
@@ -471,7 +499,7 @@ export function ConnectorsPage({
   // Access row): logo, name, what it is, the exception mark, and in agent
   // mode the switch that grants it. The name opens the connector's page.
   const connectorRows = (list: typeof connectors): AccessItem[] => {
-    const slugs = connectors.map((connector) => connector.slug);
+    const slugs = connectors.map((connector) => connector.slug).filter((slug) => !isBuiltInConnector(slug));
     const toggle = agentScoped && grant?.set ? plainGrantSwitch(grant.value, slugs, grant.set) : null;
     return list.map((connector) => {
       const switched: Pick<AccessItem, 'checked' | 'onCheckedChange'> = toggle ? toggle(connector.slug) : {};
@@ -644,7 +672,7 @@ export function ConnectorsPage({
         />
       );
     }
-    if (list.length > 0) return ownConnectors(list);
+    if (list.length > 0) return agentScoped ? ownConnectors(list) : <ConnectorTable projectId={projectId} connectors={list} />;
     if (query.trim()) return <CatalogNoMatch query={query} />;
     return (
       <EmptyState
@@ -659,7 +687,7 @@ export function ConnectorsPage({
   // project mode, and the agent view in agent mode (rows carry its switch).
   const catalogSection = (
     <>
-      {ownMatches.length > 0 ? (
+      {ownMatches.length > 0 && !catalogOnly ? (
         <div className="space-y-3">
           <h2 className="text-sm font-medium">{tPages('yourConnectors')}</h2>
           {ownConnectors(ownMatches)}
@@ -668,11 +696,11 @@ export function ConnectorsPage({
       {/* The catalogue's own header: its filters sit with what they
           filter, under the project's own connectors. */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 className="text-sm font-medium">{tPages('allApps')}</h2>
+        {catalogOnly ? <span /> : <h2 className="text-sm font-medium">{tPages('allApps')}</h2>}
         <div className="flex flex-wrap items-center gap-4">{catalogFilters}</div>
       </div>
       <ConnectorBrowse
-        state={catalog}
+        state={shownCatalog}
         connectedKeys={connectedKeys}
         hrefFor={catalogHref}
         install={catalogInstall}
@@ -680,7 +708,7 @@ export function ConnectorsPage({
         emptyDescription={tI18nComplete.raw('textf652a621153e')}
         // A slug search that only the project's own connector answers
         // must not ALSO read "No matches" under its card (KRTX-2531).
-        suppressNoMatch={ownMatches.length > 0}
+        suppressNoMatch={ownMatches.length > 0 && !catalogOnly}
       />
     </>
   );
@@ -689,7 +717,7 @@ export function ConnectorsPage({
     canWrite && !channelsActive ? (
       <>
         <NewEntityMenu
-          label={railLayout ? tTabs('addConnector') : tI18nComplete.raw('text18fdd549b2ed')}
+          label={railLayout ? tTabs('addConnector') : catalogOnly ? tTable('otherWays') : tI18nComplete.raw('text18fdd549b2ed')}
           pending={configure.pending}
           onChat={() => configure.compose(newConfigPrompt('connector'))}
           quick={{
@@ -718,9 +746,9 @@ export function ConnectorsPage({
     <SplitSheet open={rulesOpen} onOpenChange={setRulesOpen} size="lg" className="flex-1">
       <SplitSheetMain>
         <CapabilityPageShell
-          title={tI18nComplete.raw('textc3d2e79ebdd0')}
+          title={catalogOnly ? tPages('allApps') : tI18nComplete.raw('textc3d2e79ebdd0')}
           description={
-            agentScoped ? tAgentScope('connectorsDescription') : SCOPE_DESCRIPTION[scope]
+            catalogOnly ? undefined : agentScoped ? tAgentScope('connectorsDescription') : SCOPE_DESCRIPTION[scope]
           }
           search={
             channelsActive ? undefined : (
@@ -730,7 +758,7 @@ export function ConnectorsPage({
                 </InputGroupSearchIcon>
                 <InputGroupSearchInput
                   ref={searchRef}
-                  placeholder={agentScoped ? tAgentScope('connectorsSearch') : tI18nComplete.raw('textc386cb852691')}
+                  placeholder={agentScoped || !catalogOnly ? tAgentScope('connectorsSearch') : tI18nComplete.raw('textc386cb852691')}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   variant="popover"
@@ -747,12 +775,23 @@ export function ConnectorsPage({
            lines up with the search field beside it. `aria-label` keeps the
            full sentence for screen readers; it opens with the visible "Add",
            so the accessible name still contains the visible label. */
-            railLayout ? undefined : addMenu
+            railLayout
+              ? undefined
+              : catalogOnly || agentScoped || channelsActive
+                ? addMenu
+                : canWrite
+                  ? (
+                      <Button size="sm" className="gap-1.5" onClick={() => setAdding(true)} data-testid="add-connector">
+                        <PlusIcon className="size-4 shrink-0" />
+                        {tTable('addConnector')}
+                      </Button>
+                    )
+                  : undefined
           }
           filters={
             agentScoped && grant ? (
               <GrantModeTabs grant={withCatalog(grant, connectors.map((c) => c.slug))} label={tAgentScope('connectorsAccess')} />
-            ) : visibleScopes.length > 1 ? (
+            ) : visibleScopes.length > 1 && !catalogOnly ? (
               <>
                 {scopeTabs}
                 {/* Project approval policy: text, flush right, a way out to a
@@ -764,7 +803,7 @@ export function ConnectorsPage({
                   onClick={() => setRulesOpen(true)}
                   className="ml-auto px-0 transition-colors"
                 >
-                  {tI18nComplete.raw('text1d59a5e09714')}
+                  {tTable('workspaceRules')}
                 </Button>
               </>
             ) : undefined
@@ -797,6 +836,8 @@ export function ConnectorsPage({
           ) : (
             listBody(filtered)
           )}
+
+          {adding ? <AddConnectorDialog projectId={projectId} open onOpenChange={setAdding} /> : null}
 
           <AddMcpServerDialog
             key={mcpApp?.url ?? setupLink?.url ?? 'paste'}
@@ -851,7 +892,7 @@ export function ConnectorsPage({
       </SplitSheetMain>
       <SplitSheetContent>
         <SplitSheetHeader>
-          <SplitSheetTitle>{tI18nComplete.raw('text1d59a5e09714')}</SplitSheetTitle>
+          <SplitSheetTitle>{tTable('workspaceRules')}</SplitSheetTitle>
           <SplitSheetDescription>{tI18nComplete.raw('text014d10bd3c64')}</SplitSheetDescription>
         </SplitSheetHeader>
         <SplitSheetBody>
@@ -927,7 +968,7 @@ function useConnectorNavigation(projectId: string) {
   const setScope = useCallback(
     (next: ConnectorScope) =>
       replaceParams((params) =>
-        next === 'all' ? params.delete('scope') : params.set('scope', next),
+        next === 'all' || next === 'connected' ? params.delete('scope') : params.set('scope', next),
       ),
     [replaceParams],
   );
@@ -944,4 +985,43 @@ function useConnectorNavigation(projectId: string) {
   );
 
   return { search, router, pathname, replaceParams, setScope, rulesOpen, setRulesOpen };
+}
+
+/**
+ * Add connector: the app catalogue (search, every app, one Add each) and the
+ * other ways in (an MCP server URL, a custom API, a connector made in chat).
+ * The Connectors page and an agent's Connectors view open the same dialog.
+ */
+export function AddConnectorDialog({
+  projectId,
+  open,
+  onOpenChange,
+}: {
+  projectId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const tTable = useI18nTranslations('connectorTable');
+  // Every way in ends on another page (the new connector's): the dialog closes there.
+  const pathname = useUiPathname();
+  const openedOn = useRef(pathname);
+  useEffect(() => {
+    if (pathname !== openedOn.current) onOpenChange(false);
+  }, [pathname, onOpenChange]);
+  return (
+    <Modal open={open} onOpenChange={onOpenChange}>
+      <ModalContent className="lg:max-w-5xl">
+        <ModalHeader>
+          <ModalTitle>{tTable('addConnector')}</ModalTitle>
+          <ModalDescription>{tTable('addConnectorDescription')}</ModalDescription>
+        </ModalHeader>
+        <ModalBody className="max-h-[75vh] overflow-y-auto">
+          {/* Embedded: the dialog names it, so the page's own heading and gutters go. */}
+          <CapabilityShellEmbedProvider value={{ agentName: '', className: 'px-0 pt-0 pb-2 md:px-0' }}>
+            <ConnectorsPage projectId={projectId} catalogOnly />
+          </CapabilityShellEmbedProvider>
+        </ModalBody>
+      </ModalContent>
+    </Modal>
+  );
 }

@@ -6580,7 +6580,7 @@ const catalog = {
       "text2def58884d12": "When {app} sends an event, {agent} runs your instruction.",
       "text69de76117f00": "Pick the App that sends the event.",
       "text7c0a91e5b3d2": "Unclassified tools",
-      "text9d2b6f0c41ae": "Tools & rules",
+      "text9d2b6f0c41ae": "Rules",
       "openThreadAction": "Open thread",
       "untitledThread": "Untitled thread",
       "text73738b374f4b": "Workspace admin",
@@ -7673,7 +7673,7 @@ const catalog = {
     "toolsSummaryAsk": "{count} ask first",
     "toolsSummaryRun": "{count} run",
     "toolsOnlyChanged": "Only changed",
-    "toolsNoneChangedSet": "This rule set changes no tool yet. Tools on Inherit follow the base rules.",
+    "toolsNoneChangedSet": "This rule set changes no tool yet. Every tool follows the base rules.",
     "toolsNoneChangedBase": "No tool has its own rule yet. Every tool follows the connector default.",
     "toolsChanged": "Changed",
     "statusNeedsAccount": "Needs account",
@@ -7925,7 +7925,10 @@ const catalog = {
     "browserAccountsSettingsDescription": "Changes apply the next time the account’s browser opens.",
     "browserAccountsIdentityWarning": "{site} may ask to sign in again: a new country, operating system or network gives this account another address or machine.",
     "browserAccountsSave": "Save",
-    "browserAccountsSettingsSaved": "Settings saved. They apply the next time the browser opens."
+    "browserAccountsSettingsSaved": "Settings saved. They apply the next time the browser opens.",
+    "toolsGroupAsk": "{count} ask",
+    "toolsGroupBlocked": "{count} blocked",
+    "toolsGroupControl": "Rule for every action in {group}"
   },
   "connectMcp": {
     "title": "Connect Kortix over MCP",
@@ -9544,7 +9547,7 @@ const catalog = {
   },
   "connectorPolicySets": {
     "rulesFor": "Rules for",
-    "baseRules": "Base rules",
+    "baseRules": "Default rules",
     "edit": "Edit rule set",
     "delete": "Delete rule set",
     "deleteInUse": "Used by {agents}. Give those agents another rule set first.",
@@ -12408,6 +12411,56 @@ const catalog = {
     "createTriggerFor": "Create a trigger on {event}",
     "appConnector": "App connector",
     "appConnectorWith": "App connector · {app}"
+  },
+  "connectorRulesDraft": {
+    "unsaved": "Unsaved",
+    "changedCount": "{count, plural, one {# tool changed} other {# tools changed}}",
+    "saved": "{count, plural, one {Rule saved.} other {# rules saved.}}",
+    "switchTitle": "{count, plural, one {Discard # unsaved change?} other {Discard # unsaved changes?}}",
+    "switchBody": "Another rule set opens. Save first to keep what you changed here.",
+    "discardAndSwitch": "Discard and switch",
+    "filterLabel": "Show",
+    "filterAll": "All",
+    "filterAsk": "Ask · {count}",
+    "filterBlock": "Blocked · {count}",
+    "filterSet": "Set here"
+  },
+  "connectorTable": {
+    "label": "Connectors",
+    "connector": "Connector",
+    "accounts": "Accounts",
+    "tools": "Tools",
+    "agents": "Agents with access",
+    "status": "Status",
+    "builtIn": "Built in",
+    "runsAsCaller": "Runs as the caller",
+    "accountCount": "{count, plural, one {# account} other {# accounts}}",
+    "toolCount": "{count, plural, one {# tool} other {# tools}}",
+    "none": "None",
+    "everyAgent": "Every agent",
+    "ready": "Ready",
+    "addConnector": "Add connector",
+    "addConnectorDescription": "Search the apps Kortix connects to, or connect your own by URL.",
+    "otherWays": "Other ways",
+    "workspaceRules": "Workspace rules"
+  },
+  "kortixTopics": {
+    "sessions": "Sessions and chat",
+    "agents": "Agents and skills",
+    "automations": "Triggers and automations",
+    "memory": "Goals and memory",
+    "files": "Files and code",
+    "connectors": "Connectors and accounts",
+    "channels": "Channels",
+    "apps": "Apps and sandboxes",
+    "models": "Models",
+    "secrets": "Secrets and keys",
+    "people": "Members and access",
+    "billing": "Billing",
+    "workspace": "Workspace settings",
+    "audit": "Audit and capture",
+    "other": "Other",
+    "general": "General"
   }
 };
 
