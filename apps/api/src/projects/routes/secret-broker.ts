@@ -14,6 +14,7 @@ import {
 import { authorizeSecretRelay } from '../../secrets/relay-authorize';
 import { recordAuditEvent } from '../../shared/audit';
 import { config } from '../../config';
+import { masterKeysForReading } from '../../shared/master-key';
 import { loadProjectForUser } from '../lib/access';
 import {
   requestEgressIp,
@@ -196,7 +197,7 @@ export function registerSecretBrokerRoutes(): void {
             body: requestBody,
           }),
           spendable.facts,
-          config.API_KEY_SECRET,
+          masterKeysForReading(),
         );
         if (refusals.length > 0) {
           await recordAuditEvent({

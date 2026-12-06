@@ -19,8 +19,8 @@ import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { eq, and, desc, gt, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../shared/db';
 import { anyAccountMembershipOf } from '../iam/membership-read';
-import { hashSecretKey, randomAlphanumeric, verifySecretKey } from '../shared/crypto';
-import { hashSecretKeyAsync } from '../shared/token-hash';
+import { hashSecretKey, randomAlphanumeric, secretKeyHashIsCurrent, verifySecretKey } from '../shared/crypto';
+import { scryptHashCandidatesAsync } from '../shared/token-hash';
 import { supabaseAuth } from '../middleware/auth';
 import { config } from '../config';
 import {
@@ -187,7 +187,17 @@ function isPublicClient(client: ClientRow): boolean {
 function authenticateClient(client: ClientRow, clientSecret: string | undefined): boolean {
   if (isPublicClient(client)) return !clientSecret;
   if (!clientSecret) return false;
-  return verifySecretKey(clientSecret, client.clientSecretHash);
+  if (!verifySecretKey(clientSecret, client.clientSecretHash)) return false;
+  // A secret hashed with the previous master key moves to the current one
+  // (shared/master-key.ts); the guard leaves a concurrent change alone.
+  if (!secretKeyHashIsCurrent(clientSecret, client.clientSecretHash)) {
+    void db
+      .update(oauthClients)
+      .set({ clientSecretHash: hashSecretKey(clientSecret) })
+      .where(and(eq(oauthClients.clientId, client.clientId), eq(oauthClients.clientSecretHash, client.clientSecretHash)))
+      .catch(() => {});
+  }
+  return true;
 }
 
 /**
@@ -1086,13 +1096,13 @@ async function handleRefreshTokenGrant(c: Context, body: Record<string, any>, cl
   if (!refreshTokenRaw)
     return c.json({ error: 'invalid_request', error_description: 'Missing refresh_token' }, 400);
 
-  const refreshHash = await hashSecretKeyAsync(refreshTokenRaw);
+  const refreshHashes = await scryptHashCandidatesAsync(refreshTokenRaw);
   const [refreshRow] = await db
     .select()
     .from(oauthRefreshTokens)
     .where(
       and(
-        eq(oauthRefreshTokens.tokenHash, refreshHash),
+        inArray(oauthRefreshTokens.tokenHash, refreshHashes),
         eq(oauthRefreshTokens.clientId, client.clientId),
       ),
     )
@@ -1197,13 +1207,13 @@ oauthApp.openapi(
     const now = new Date();
     let revoked = false;
     if (isOAuthRefreshToken(token)) {
-      const tokenHash = await hashSecretKeyAsync(token);
+      const tokenHashes = await scryptHashCandidatesAsync(token);
       const rows = await db
         .update(oauthRefreshTokens)
         .set({ revokedAt: now })
         .where(
           and(
-            eq(oauthRefreshTokens.tokenHash, tokenHash),
+            inArray(oauthRefreshTokens.tokenHash, tokenHashes),
             eq(oauthRefreshTokens.clientId, client.clientId),
             isNull(oauthRefreshTokens.revokedAt),
           ),
@@ -1217,13 +1227,13 @@ oauthApp.openapi(
       }
       revoked = rows.length > 0;
     } else if (isOAuthAccessToken(token)) {
-      const tokenHash = await hashSecretKeyAsync(token);
+      const tokenHashes = await scryptHashCandidatesAsync(token);
       const rows = await db
         .update(oauthAccessTokens)
         .set({ revokedAt: now })
         .where(
           and(
-            eq(oauthAccessTokens.tokenHash, tokenHash),
+            inArray(oauthAccessTokens.tokenHash, tokenHashes),
             eq(oauthAccessTokens.clientId, client.clientId),
             isNull(oauthAccessTokens.revokedAt),
           ),

@@ -361,6 +361,14 @@ That query reaches 14 days back. Older events: the export,
 
 Contract: flows `IMP-1` and `IMP-2` (`pnpm test -- --id IMP-2`).
 
+## Key management
+
+Where each cryptographic key and service secret lives, how it is generated,
+and when and how it rotates, including the master key `API_KEY_SECRET`
+(`API_KEY_SECRET_PREVIOUS` plus `apps/api/scripts/rotate-master-key.ts`):
+[references/key-management.md](references/key-management.md). It is the
+developer evidence for CASA 4.1.3.
+
 ## Google OAuth verification
 
 The Kortix Google connectors (Gmail, Calendar, Drive, Docs, Sheets) use the

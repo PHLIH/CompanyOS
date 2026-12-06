@@ -1,5 +1,6 @@
 import { createHash, createHmac } from 'node:crypto';
 import { config, type SandboxProviderName } from '../config';
+import { masterKeysForReading } from '../shared/master-key';
 import { logger } from '../lib/logger';
 import {
   getProvider,
@@ -114,6 +115,8 @@ interface HostingDependencies {
   runtimeProvider: (provider: SandboxProviderName) => SandboxProvider;
   fetch: typeof globalThis.fetch;
   controlSecret: string;
+  /** Master keys a rotation replaced: an App started before it holds a bearer made with one. */
+  previousControlSecrets: string[];
   sleep: (ms: number) => Promise<void>;
   stopSettleTimeoutMs: number;
   /** HTTP ingress through the shared preview-link cache (sandbox-proxy/backend.ts). */
@@ -135,6 +138,7 @@ function defaultDependencies(): HostingDependencies {
     runtimeProvider: (provider) => getProvider(provider),
     fetch: globalThis.fetch,
     controlSecret: config.API_KEY_SECRET,
+    previousControlSecrets: masterKeysForReading().slice(1),
     sleep: (ms) => Bun.sleep(ms),
     stopSettleTimeoutMs: APP_PROVIDER_STOP_SETTLE_TIMEOUT_MS,
     cachedIngress: async (sandbox, request) => (await previewLinks()).resolveSandboxIngress(sandbox, request),
@@ -513,13 +517,21 @@ export class AppHostingProvider {
       path,
       transport: 'http',
     });
-    const token = appControlToken(runtimeId, this.dependencies.controlSecret);
-    return this.dependencies.fetch(`${ingress.url.replace(/\/$/, '')}${path}`, {
-      headers: {
-        ...ingress.headers,
-        Authorization: `Bearer ${token}`,
-      },
-      signal: AbortSignal.timeout(10_000),
-    });
+    const send = (secret: string) =>
+      this.dependencies.fetch(`${ingress.url.replace(/\/$/, '')}${path}`, {
+        headers: {
+          ...ingress.headers,
+          Authorization: `Bearer ${appControlToken(runtimeId, secret)}`,
+        },
+        signal: AbortSignal.timeout(10_000),
+      });
+    let response = await send(this.dependencies.controlSecret);
+    // An App started before a master-key rotation holds the bearer made with
+    // the previous key until it is redeployed (shared/master-key.ts).
+    for (const previous of this.dependencies.previousControlSecrets) {
+      if (response.status !== 401) break;
+      response = await send(previous);
+    }
+    return response;
   }
 }
