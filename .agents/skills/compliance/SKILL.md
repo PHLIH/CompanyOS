@@ -379,6 +379,16 @@ and when and how it rotates, including the master key `API_KEY_SECRET`
 [references/key-management.md](references/key-management.md). It is the
 developer evidence for CASA 4.1.3.
 
+## Session cookie (CASA 2.3.2)
+
+The Supabase session cookie (`sb-kortix-auth-token[.N]`) is `HttpOnly`,
+`SameSite=Lax`, and `Secure` on HTTPS. Only server code writes it; browser
+code holds an access token in memory and never the refresh token. The design,
+the routes (`/api/auth/session`, `verify-otp`, `mfa-verify`, `authorize-url`,
+`mobile-handoff`) and the rollout are in pentest finding #6 below. A
+script-readable `kortix-session-present` cookie (value `1`, no token) only
+drives the landing page's paint hold.
+
 ## Google OAuth verification
 
 The Kortix Google connectors (Gmail, Calendar, Drive, Docs, Sheets) use the
@@ -406,5 +416,5 @@ tokens and account ids.
 | 3 | JWTs signed with HS256 (Informational) | Staging fixed 2026-10-21; prod after the next release | Every hosted project signs user tokens with ES256 since 2026-08-21. 2026-10-21: dev, staging and prod moved to `sb_publishable_` / `sb_secret_` keys with zero downtime (325 probe checks, 0 failures), and the API stopped trusting the legacy secret itself (random `SUPABASE_JWT_SECRET` in every hosted env). Staging: legacy API keys disabled and the HS256 secret revoked; a token forged with the old secret for a real session gets 403 from Supabase and 401 from the API. Prod and dev wait for the mobile app to ship the publishable key. Procedure: `references/supabase-legacy-key-retirement.md`. |
 | 4 | Concurrent logins allowed (Informational) | Accepted | Users run the web app, desktop, CLI and mobile at once; a one-session rule breaks that. Controls: account MFA enforcement, SSO enforcement, admins list and revoke any member session (`GET /v1/accounts/:accountId/iam/sessions`, `POST …/iam/sessions/:sessionId/revoke`). |
 | 5 | Session cookie without `Secure` (Informational) | Fixed | `apps/web/src/lib/supabase/client.ts` and `server.ts` set `Secure` on HTTPS. HSTS is on at the edge. |
-| 6 | Session cookie without `HttpOnly` (Informational) | Accepted | The Supabase browser client reads the session from JavaScript (`client.ts` comment). Controls: React output encoding, server-side input validation (#2), `SameSite=Lax`, short-lived access tokens. Removing it means a server-only session, a separate project. |
+| 6 | Session cookie without `HttpOnly` (Informational) | Fixed 2026-12-06 (dev; prod at the next release) | Only the server writes the Supabase session cookie, `HttpOnly; SameSite=Lax`, `Secure` on HTTPS (`apps/web/src/lib/supabase/session-cookie-options.ts`). The page gets a short-lived access token from `GET /api/auth/session` and keeps it in memory (`apps/web/src/lib/auth/browser-session.ts`); the refresh token never reaches JavaScript. Every sign-in, MFA verify, refresh and sign-out runs in a server route. A browser signed in before the change is rewritten in place on its first `GET /api/auth/session`, with no sign-out. This is the CASA ASVS 2.3.2 evidence. |
 
