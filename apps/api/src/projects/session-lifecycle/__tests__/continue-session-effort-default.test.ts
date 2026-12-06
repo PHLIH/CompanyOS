@@ -29,7 +29,7 @@ mock.module('../../../config', () => ({
   ...realConfig,
   config: { KORTIX_URL: 'https://kortix.test' },
   SANDBOX_VERSION: 'test',
-  KNOWN_PROVIDERS: ['platinum', 'daytona'],
+  KNOWN_PROVIDERS: ['platinum'],
 }));
 
 mock.module('../../../shared/db', () => ({

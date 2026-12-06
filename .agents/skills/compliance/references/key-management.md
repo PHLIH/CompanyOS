@@ -21,13 +21,13 @@ are in the code; this file names where each key lives and when it changes.
 
 | Key | Use | Generated | Rotation |
 |---|---|---|---|
-| `API_KEY_SECRET` (master key) | HKDF-SHA256 input for every AES-256-GCM data key (connector tokens, user and account secrets, storage keys, the VAPID private key); HMAC-SHA256 key for short-lived signed tokens and secret handles; pepper of the scrypt hashes of API keys, PATs, service accounts, OAuth and gateway tokens | 256 bits from a CSPRNG (`openssl rand -base64 32`) | On suspected exposure, and at least every 2 years. See "Rotate the master key". Dev and staging rotated 2026-12-06. |
+| `API_KEY_SECRET` (master key) | HKDF-SHA256 input for every AES-256-GCM data key (connector tokens, user and account secrets, storage keys, the VAPID private key); HMAC-SHA256 key for short-lived signed tokens and secret handles; pepper of the scrypt hashes of API keys, PATs, service accounts, OAuth and gateway tokens | 256 bits from a CSPRNG (`openssl rand -base64 32`) | On suspected exposure, and at least every 2 years. See "Rotate the master key". Dev, staging and prod rotated 2026-12-06. |
 | Data-encryption keys | AES-256-GCM, one per project or account and purpose | Derived with HKDF-SHA256 at use, never stored | Change with the master key. A fresh 96-bit IV per message. |
 | `KORTIX_APPS_EDGE_SECRET`, `KORTIX_PREVIEW_EDGE_SECRET` | HMAC the Cloudflare Workers put on App and preview requests | 256 bits, CSPRNG | `new,old` in the env, Worker secret, then `new` alone (the **kortix-release** skill, step 10). Prod: own values since 2026-12-06. |
 | `KORTIX_APPS_ACCESS_SECRET` | HMAC of App viewer access cookies | 256 bits, CSPRNG | Replace the value; viewers sign in to private Apps again. Prod: own value since 2026-12-06. |
 | Supabase user-token signing key | ES256 signatures on user access tokens | Supabase signing keys (asymmetric) | Supabase signing-key rotation: a standby key is published in the JWKS before it signs. The legacy HS256 secret is revoked on staging (pentest register #3). |
 | Supabase service keys (`sb_secret_…`) | Server calls to Supabase | Supabase API keys | On exposure and on staff departure. Prod last rotated 2026-12-05; the old key was deleted. |
-| Database password | API, worker, gateway, migrations | Random | On exposure and on staff departure. Prod last rotated 2026-12-05. Run it in a quiet window: tasks on the old secret fail until they are replaced. |
+| Database password | API, worker, gateway, migrations | Random | On exposure and on staff departure. Prod last rotated 2026-12-05. Rotate with a second login role, never in place: create the role, point `DATABASE_URL` and `PROD_DATABASE_URL` at it, roll, then disable the old role's login. An in-place change cut every running task off for about 3 minutes on 2026-12-05 (learnings). |
 | Internal service tokens (`INTERNAL_SERVICE_KEY`, `GATEWAY_INTERNAL_TOKEN`) | Service-to-service calls | Random | On exposure and on staff departure. Prod last rotated 2026-12-05. |
 | Third-party keys (Stripe, GitHub App, Platinum, Upstash, email providers) | Vendor APIs | Issued by the vendor | On exposure and on staff departure, and reviewed once a year. Roll in the vendor console, store without printing the value, restart, verify, then revoke the old key. |
 | User API keys and personal access tokens | Programmatic access | 190 bits from `crypto.randomInt` | The owner revokes them in Settings. Only scrypt hashes are stored. |
@@ -66,7 +66,13 @@ writes:
    then `--apply`. Run it with the environment's own values, inside that
    environment. It prints counts only.
 6. Remove `API_KEY_SECRET_PREVIOUS` only when all of these hold. Until then it
-   is safe to keep: it is only read.
+   is safe to keep: it is only read. Short-lived tokens verify with the current
+   key only, decrypt falls back only for rows the job has not rewritten, a
+   hash pepper does not reveal a token, and a handle needs its random lookup
+   id. Expect it to stay for months: API keys and PATs have no expiry and are
+   re-hashed only on use. After the prod rotation of 2026-12-06, 36,147 active
+   API keys and 105,377 PATs still held a previous-key hash; 686 and 33,283 of
+   them had been used in the last 30 days.
    - A dry run reports `would_rewrite=0` everywhere.
    - Every App running before phase B has been redeployed.
    - Tunnel machines paired before phase B have been paired again, or losing

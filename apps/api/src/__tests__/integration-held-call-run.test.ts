@@ -62,7 +62,7 @@ const asManager = async () => ({
   callerCredentialKind: 'jwt' as const,
   callerSessionId: null,
 });
-const FULL_VIEW = { where: () => undefined, allows: async () => true };
+const FULL_VIEW = { where: () => undefined, allows: async () => true, refsWhere: () => undefined, refsVisible: async () => true };
 
 /** Credential-shaped: redaction must keep it out of every surface. */
 const SENTINEL = 'held-run-sentinel-5d2e81';

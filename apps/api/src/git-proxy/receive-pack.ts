@@ -26,9 +26,9 @@
  *     `protocol error: bad line length character`.
  *  2. When the client advertised `side-band-64k` — git does, unconditionally,
  *     since 2.x — the RESPONSE must be sideband-framed: the report-status
- *     pkt-lines are payload on band 1, wrapped in an outer pkt-line. Sending
- *     the report raw makes git read its first payload byte as a band number
- *     and abort with `protocol error: bad band #117`.
+ *     pkt-lines are payload on band 1, wrapped in outer pkt-lines of at most
+ *     65,520 bytes. Sending the report raw makes git read its first payload
+ *     byte as a band number and abort with `protocol error: bad band #117`.
  *  3. git does NOT gzip a receive-pack request body (it gzips upload-pack
  *     requests only), so the command section is readable directly. A body that
  *     nonetheless arrives content-encoded is refused rather than guessed at.
@@ -271,6 +271,18 @@ export function pktLine(payload: string): Uint8Array {
 
 const FLUSH_PKT = Buffer.from('0000', 'ascii');
 
+/** The band of the report in a sideband answer: band 2 carries progress, band 3 a fatal error. */
+const BAND_PRIMARY = Buffer.from([0x01]);
+
+/** git's two sidebands for a response. */
+export type Sideband = 'side-band-64k' | 'side-band';
+
+/**
+ * The largest pkt-line, its 4 length bytes included, each sideband carries:
+ * git's `LARGE_PACKET_MAX` and `DEFAULT_PACKET_MAX`.
+ */
+const SIDEBAND_PACKET_MAX: Record<Sideband, number> = { 'side-band-64k': 65520, 'side-band': 1000 };
+
 /** Per-ref outcome for a report-status response. */
 export interface RefReport {
   ref: string;
@@ -287,7 +299,7 @@ export interface RefReport {
  * and exits non-zero — the same shape a server-side hook rejection produces, so
  * a refusal reads as a policy decision rather than a broken transport.
  */
-export function encodeReportStatus(reports: RefReport[], opts: { sideband: boolean }): Uint8Array {
+export function encodeReportStatus(reports: RefReport[], opts: { sideband: Sideband | null }): Uint8Array {
   const lines: Uint8Array[] = [pktLine('unpack ok\n')];
   for (const report of reports) {
     lines.push(
@@ -299,22 +311,33 @@ export function encodeReportStatus(reports: RefReport[], opts: { sideband: boole
   lines.push(FLUSH_PKT);
   const inner = Buffer.concat(lines);
   if (!opts.sideband) return inner;
-  // Band 1 = primary payload. The band byte PREFIXES the payload INSIDE the
+  // Band 1 = primary payload. The band byte PREFIXES the payload INSIDE each
   // outer pkt-line; omitting it is what makes git abort with
   // `protocol error: bad band #<first payload byte>`. Built at the byte level
   // because a latin1 -> utf8 round-trip through a string would corrupt any byte
-  // >= 0x80. The report is far under the 64k band limit, so it never needs
-  // splitting across packets.
-  const BAND_PRIMARY = 0x01;
-  return Buffer.concat([
-    pktLineBytes(Buffer.concat([Buffer.from([BAND_PRIMARY]), inner])),
-    FLUSH_PKT,
-  ]);
+  // >= 0x80. A report of a few hundred refused refs is larger than one packet,
+  // so the report is cut into packets of the negotiated size, as git's own
+  // `send_sideband` cuts it. git joins the band-1 payloads in order, so a cut
+  // may fall anywhere, inside a line too.
+  const payloadMax = SIDEBAND_PACKET_MAX[opts.sideband] - 5; // 4 length bytes and the band byte
+  const packets: Uint8Array[] = [];
+  for (let offset = 0; offset < inner.length; offset += payloadMax) {
+    packets.push(pktLineBytes(Buffer.concat([BAND_PRIMARY, inner.subarray(offset, offset + payloadMax)])));
+  }
+  packets.push(FLUSH_PKT);
+  return Buffer.concat(packets);
+}
+
+/** The sideband the client negotiated for the response, or null for none. `side-band-64k` wins over `side-band`, as in git. */
+export function negotiatedSideband(capabilities: readonly string[]): Sideband | null {
+  if (capabilities.includes('side-band-64k')) return 'side-band-64k';
+  if (capabilities.includes('side-band')) return 'side-band';
+  return null;
 }
 
 /** True when the client negotiated a sideband channel for the response. */
 export function wantsSideband(capabilities: readonly string[]): boolean {
-  return capabilities.includes('side-band-64k') || capabilities.includes('side-band');
+  return negotiatedSideband(capabilities) !== null;
 }
 
 /** The pkt-lines of `buf`: payloads, and `null` for each flush-pkt. Null when `buf` is not whole pkt-lines. */

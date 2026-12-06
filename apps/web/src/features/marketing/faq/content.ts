@@ -76,9 +76,8 @@
  *    Only READ, EXPORT and STREAM are entitlement-gated (`auditAccess` in
  *    `apps/api/src/types.ts:129-135`). That distinction is the honest answer and
  *    must survive editing.
- *  - ISOLATION. "Its own isolated machine" only. NEVER a blanket "microVM" —
- *    true for the Platinum provider (Cloud Hypervisor), not for legacy Daytona.
- *    Never "container" in external copy. Never claim egress is controlled at the
+ *  - ISOLATION. "Its own isolated machine" only. NEVER a blanket "microVM"
+ *    (claims.md, Isolation and network). Never "container" in external copy. Never claim egress is controlled at the
  *    network; nothing implements it.
  *  - HARNESS. Name no harness product: write "agents" or "agent harness", and
  *    pi only where a sentence needs the name (kortix-brand claims.md). Never

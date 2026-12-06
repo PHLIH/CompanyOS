@@ -214,6 +214,10 @@ export function registerSessionRuntimeRoutes(): void {
       );
       if (gate.kind === 'error') return gate.response;
       const { visible } = gate;
+      // Restart boots a box for the session's stored agent (a session on a
+      // removed provider gets a fresh one), so the caller must still be one who
+      // may run that agent: the same gate as `/start` (Strix CWE-863 on #13923).
+      await resolveAndAuthorizeAgent(c, loaded, projectId, null, visible.row.agentName, undefined, visible.row.spaceId, visible.row.sessionId);
       const result = await restartSession({
         loaded,
         session: visible.row,

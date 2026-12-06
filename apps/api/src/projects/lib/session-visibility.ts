@@ -116,6 +116,11 @@ const loadSpawnAncestors = ttlMemo({
   },
 });
 
+/** The sessions that spawned `sessionId`, nearest first (`loadSpawnAncestors`). */
+export function spawnAncestorChain(projectId: string, sessionId: string): Promise<string[]> {
+  return loadSpawnAncestors(projectId, sessionId);
+}
+
 /**
  * Is the target session an ancestor of the caller's own session? A subagent
  * reads the conversation of the sessions that started it (`kortix sessions log

@@ -69,11 +69,6 @@ import { withProjectGitAuth } from './git';
 import { repositoryGeneration } from './repository-generation';
 import { euBoundarySessionProvider, resolveSessionProvider, sessionProviderIsLocked } from './provider-precedence';
 import { accountDataBoundary, DataBoundaryError, dataBoundaryRefusal } from '../../accounts/data-boundary';
-import {
-  DEPRECATED_PROVIDER_CODE,
-  DEPRECATED_PROVIDER_ERROR,
-  isDeprecatedProvider,
-} from '../../platform/providers/deprecated';
 
 import { type ProjectRow, type ProjectSessionRow, type RequestAuditContext, normalizeString } from './serializers';
 import { normalizeJsonObject } from '../../shared/json';
@@ -2134,9 +2129,6 @@ export async function createProjectSession(rawInput: {
   const reservedRefusal = reservedRuntimeContextRefusal(parsedRuntimeContext.context, input.callerSessionId);
   if (reservedRefusal) {
     return { error: { status: 400, body: { error: reservedRefusal, code: 'INVALID_SESSION_RUNTIME_CONTEXT' } } };
-  }
-  if (isDeprecatedProvider(normalizeString(body.provider))) {
-    return { error: { status: 400, body: { error: DEPRECATED_PROVIDER_ERROR, code: DEPRECATED_PROVIDER_CODE } } };
   }
 
   // `inherit_unbound` is a benign binding modifier: when this session binds any

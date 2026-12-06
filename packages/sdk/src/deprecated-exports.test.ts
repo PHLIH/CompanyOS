@@ -295,4 +295,30 @@ describe('deprecated exports', () => {
   test.each(MESSAGE_ID_EXPORTS)('%s stays current (the Kortix message id format)', (name) => {
     expect(isDeprecated(name)).toBe(false);
   });
+
+  // Daytona was removed (2026-12-06): Platinum is the only sandbox provider.
+  // The names stay exported, because historical rows and older APIs can still
+  // carry the Daytona values.
+  test('SANDBOX_STATE_CHANGE_IN_PROGRESS_CODE is @deprecated (Daytona was removed) and kept permanently', () => {
+    const text = deprecation('SANDBOX_STATE_CHANGE_IN_PROGRESS_CODE');
+    expect(text).toContain('Daytona');
+    expect(text).toMatch(KEPT_PERMANENTLY);
+  });
+
+  test('SandboxTemplate.daytona_state is @deprecated for provider_state and kept permanently', () => {
+    expect(propertyDeprecation('SandboxTemplate', 'daytona_state')).toContain('`provider_state`');
+    expect(propertyDeprecation('SandboxTemplate', 'daytona_state')).toMatch(KEPT_PERMANENTLY);
+    expect(propertyDeprecation('SandboxTemplate', 'provider_state')).toBe('');
+  });
 });
+
+/** The `@deprecated` text of one property of a public interface; '' when it has no tag. */
+function propertyDeprecation(typeName: string, property: string): string {
+  const exported = surface.get(typeName);
+  if (!exported) throw new Error(`${typeName} is not exported from ${ENTRIES.join(', ')}`);
+  const symbol = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
+  const member = checker.getDeclaredTypeOfSymbol(symbol).getProperty(property);
+  if (!member) throw new Error(`${typeName} has no property ${property}`);
+  const tag = member.getJsDocTags(checker).find((t) => t.name === 'deprecated');
+  return ts.displayPartsToString(tag?.text ?? []);
+}

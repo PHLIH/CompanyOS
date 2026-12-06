@@ -23,7 +23,7 @@
  * session already drives it.
  */
 import { CALLER_ONLY_KEY } from '../../args-preview';
-import { type AgentTool, b, i, READ, s, schema, ToolInputError, WRITE } from '../tool';
+import { type AgentTool, b, i, READ, s, schema, strs, ToolInputError, WRITE } from '../tool';
 import {
   BrowserAccountError,
   closeForCaller,
@@ -35,12 +35,16 @@ import {
 } from './accounts';
 import { captchaForAgent } from './captcha';
 import {
+  BROWSER_UPLOAD_MAX_BYTES,
   type OwnBrowserNetwork,
   SessionBrowserError,
   closeOwnSessionBrowser,
   openOwnSessionBrowser,
   parkOwnSessionBrowser,
+  putSessionBrowserFile,
   requestHumanHandoff,
+  sessionBrowserDownload,
+  sessionBrowserDownloads,
   sessionBrowserForAgent,
   sessionCaptchaState,
 } from './session';
@@ -81,6 +85,16 @@ function ownBrowserCaller(ctx: Ctx, reads = false): { projectId: string; session
   }
   return { projectId: state.projectId, sessionId: caller.sessionId, userId: caller.userId };
 }
+
+/** The session that holds the browser a file goes to or comes from: its own, or an account's it opened. */
+function fileSession(ctx: Ctx): { projectId: string; sessionId: string } {
+  const caller = (ctx as Ctx & { caller?: BrowserCaller }).caller;
+  const state = ctx.state as unknown as { projectId: string };
+  if (!caller?.sessionId || caller.actingAs) throw new ToolInputError('browser_files_no_session: only an agent session passes files to its browser.');
+  return { projectId: state.projectId, sessionId: caller.sessionId };
+}
+
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 /** `network` of `open` with no account; absent keeps the workspace's default. */
 function ownNetwork(value: unknown): OwnBrowserNetwork | undefined {
@@ -224,6 +238,56 @@ export const BROWSER_TOOLS: readonly AgentTool[] = [
         ...asked,
         next: 'End your turn now: say only what the person must do; never mention timers, waking or schedules. Run no browser command meanwhile (your input is held until they press Done) and set no follow-up.',
       };
+    },
+  },
+  {
+    name: 'upload_file',
+    title: 'Put a workspace file into the browser',
+    description:
+      'Give a page in this session’s browser a file from this computer: the browser runs in the cloud, so agent-browser upload cannot read a local path. `kortix connectors call kortix-browser upload_file \'{"name":"report.csv"}\' --attach /workspace/report.csv`, then `agent-browser upload <file input> <path>` with the path this answers. Up to 25 MB, or the browser’s own limit if lower (its refusal names it).',
+    inputSchema: schema(
+      {
+        name: s('The file name the page sees, e.g. "report.csv".'),
+        attachments: strs('The file, one item: --attach <path> fills it (base64).'),
+      },
+      ['name'],
+    ),
+    annotations: READ,
+    async run(args, ctx) {
+      const session = fileSession(ctx);
+      const name = typeof args.name === 'string' ? args.name.trim() : '';
+      if (!name) throw new ToolInputError('browser_file_name_required: name is the file name the page sees, e.g. "report.csv".');
+      const items = Array.isArray(args.attachments) ? args.attachments : [];
+      if (items.length !== 1 || typeof items[0] !== 'string' || !BASE64.test(items[0].replace(/\s+/g, ''))) {
+        throw new ToolInputError('browser_file_required: attach exactly one file: --attach <path>.');
+      }
+      const bytes = new Uint8Array(Buffer.from(items[0], 'base64'));
+      if (bytes.length > BROWSER_UPLOAD_MAX_BYTES) throw new ToolInputError(`browser_file_too_large: ${bytes.length} bytes; a file goes in up to ${BROWSER_UPLOAD_MAX_BYTES} bytes.`);
+      const put = await run(() => putSessionBrowserFile({ ...session, name, bytes }));
+      return { ...put, next: `agent-browser upload <file input> ${put.path}` };
+    },
+  },
+  {
+    name: 'downloads',
+    title: 'Files the browser downloaded',
+    description:
+      'What pages in this session’s browser downloaded (a click on a download link saves it in the browser, not on this computer). No name: the list, with each file’s size and sha256. name: that file as content_base64, up to 16 MB: `kortix connectors call kortix-browser downloads \'{"name":"invoice.pdf"}\' --out /tmp/dl.json`, then `jq -r .data.result.structuredContent.content_base64 /tmp/dl.json | base64 -d > /workspace/invoice.pdf`. A file that needs no sign-in: fetch it with curl instead.',
+    inputSchema: schema({ name: s('A file name from the list. Omit it for the list.') }),
+    annotations: READ,
+    async run(args, ctx) {
+      const session = fileSession(ctx);
+      const name = typeof args.name === 'string' ? args.name.trim() : '';
+      if (!name) {
+        const listed = await run(() => sessionBrowserDownloads(session));
+        return {
+          ...listed,
+          next: listed.downloads.length
+            ? 'Bring one here: downloads with {"name":"<name>"} --out /tmp/dl.json, then jq -r .data.result.structuredContent.content_base64 /tmp/dl.json | base64 -d > /workspace/<name>.'
+            : 'No download yet. Click the page’s download link (agent-browser click), then list again.',
+        };
+      }
+      const { bytes, ...file } = await run(() => sessionBrowserDownload({ ...session, name }));
+      return { ...file, content_base64: Buffer.from(bytes).toString('base64') };
     },
   },
   {

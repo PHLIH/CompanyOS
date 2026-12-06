@@ -5,6 +5,21 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Deprecated (Daytona was removed; non-breaking)
+- Platinum is the only sandbox provider (2026-12-06). Every name and union member stays, so
+  historical rows and older APIs still type-check.
+- The `'daytona'` members of `SandboxProviderName`, `AppHostingProvider` and
+  `ChangelogArtifact['target']` are marked `@deprecated`. The API refuses `'daytona'` as an
+  input and returns it only on historical sessions, sandboxes and Apps.
+- `SandboxTemplate.daytona_state` is marked `@deprecated`: read `provider_state`, which
+  carries the same value.
+- `SANDBOX_STATE_CHANGE_IN_PROGRESS_CODE` is marked `@deprecated`: the current API never
+  returns it. The SDK still treats it as an expected 409, for an older API.
+- The inline `'platinum' | 'daytona'` unions in the sandbox, session and template types now
+  name `SandboxProviderName`. The type is the same.
+- `createInstance` rejects with `Create a project session on platinum.` (the text no longer
+  names Daytona).
+
 ### Added (App icons)
 - `App.icon_url` (optional, `string | null`): the image the App's own browser tab shows. A
   static App's icon is the file its `index.html` links as `rel="icon"`, else its

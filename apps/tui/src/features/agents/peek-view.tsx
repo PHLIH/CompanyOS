@@ -28,6 +28,7 @@ import { PromptInput } from '../session/composer/prompt-input.tsx';
 import { TranscriptSessionProvider } from '../session/transcript/session-context.tsx';
 import { Turn } from '../session/transcript/turn.tsx';
 import type { PeekTarget } from './agent-nav.tsx';
+import { isAtBottom } from '../session/transcript/transcript.tsx';
 
 const NO_COMMANDS: CommandContext = { hasProject: true, hasSession: true, hasAccount: true, capabilities: [] };
 
@@ -51,9 +52,11 @@ export function PeekView({ projectId, target, width, height, onClose, onOpen, on
   const last = messages.at(-1);
   const working = last?.role === 'assistant' && last.status === 'streaming';
 
+  // Follow new output only while the reader is at the bottom: a reader who
+  // scrolled up stays where they are (the transcript's rule).
   useEffect(() => {
     const box = scrollRef.current;
-    if (box) box.scrollTo(box.scrollHeight);
+    if (box && isAtBottom(box)) box.scrollTo(box.scrollHeight);
   });
 
   useKeyboard((key) => {

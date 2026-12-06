@@ -448,7 +448,6 @@ export const AUDIT_TITLE_TRANSLATION_KEYS: Readonly<Record<string, string>> = {
   'Read project token issuer metadata': 'textb0f85fbe8f79',
   'Read project token signing keys': 'texte24bff51ec93',
   'Read the sign-in configuration': 'textef01adfb4372',
-  'Received Daytona sandbox lifecycle event': 'text9cb53a5e9417',
   'Received Platinum sandbox lifecycle event': 'text16fc1646649f',
   'Received RevenueCat billing webhook': 'text3a27f4a452f7',
   'Received Slack event': 'text195566b17137',

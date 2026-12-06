@@ -92,6 +92,8 @@ const PROJECT = crypto.randomUUID();
 const OWNER = crypto.randomUUID();
 const RESEARCHER = crypto.randomUUID();
 const NATIVE = crypto.randomUUID(); // a running box with native mounts
+// Drive sync serves only a box off Platinum, the volume provider. Platinum is the
+// only provider now, so SYNCED and FENCED model stored rows on a removed one (`daytona`).
 const SYNCED = crypto.randomUUID(); // a box off the volume provider, synced over the API
 const FENCED = crypto.randomUUID(); // a synced box whose revocation is still pending
 const RESUMED = crypto.randomUUID(); // a box resumed from memory with its old mounts still in the guest

@@ -56,6 +56,7 @@ import { countJobs, getJob, listJobs, listTrials, type EvalJobFilters } from '..
 import { listEvalDatasets } from '../evals/task-source';
 import { assertProjectCapability, loadProjectForUser, projectCapabilityAllowed } from '../lib/access';
 import { projectsApp } from '../lib/app';
+import { projectReadView } from '../lib/project-read-view';
 
 type EvalContextC = Context<AppEnv>;
 const projectParams = z.object({ workspaceId: z.string() });
@@ -88,6 +89,9 @@ async function scopeOf(c: EvalContextC, need: 'read' | 'repo' | 'run' | 'admin' 
   }
   return loaded;
 }
+
+/** May the caller open `ref` (`refsVisible`)? A branch of a session they may not open reads as a missing ref. */
+const refVisibleTo = (c: EvalContextC, loaded: Loaded) => async (ref: string) => (await projectReadView(c, loaded)).refsVisible(ref);
 
 const canReadRepo = (c: EvalContextC, loaded: Loaded) =>
   projectCapabilityAllowed(c, loaded.userId, loaded.row.accountId, loaded.row.projectId, PROJECT_ACTIONS.PROJECT_FILE_READ);
@@ -172,6 +176,7 @@ export function registerEvalRoutes(): void {
       const loaded = await scopeOf(c);
       if (loaded instanceof Response) return loaded;
       try {
+        await evals.refuseHiddenRef(loaded.row, c.req.query('ref'), refVisibleTo(c, loaded));
         return c.json({ suites: await evals.listSuites(loaded.row, c.req.query('ref')) }, 200);
       } catch (error) {
         return errorResponse(c, error);
@@ -201,6 +206,7 @@ export function registerEvalRoutes(): void {
       const dataset = c.req.query('dataset');
       if (!suite && !path && !dataset) return c.json({ error: 'eval_invalid' as const, message: 'Pass `suite`, `path` or `dataset`.' }, 422);
       try {
+        await evals.refuseHiddenRef(loaded.row, c.req.query('ref'), refVisibleTo(c, loaded));
         return c.json(await evals.listTasks(loaded.row, { suite, path, dataset, version: c.req.query('version'), ref: c.req.query('ref') }), 200);
       } catch (error) {
         return errorResponse(c, error);
@@ -427,6 +433,7 @@ export function registerEvalRoutes(): void {
       if (body instanceof Response) return body;
       if (!body.suite && !body.config) return invalid(c, 'Pass `suite`, `config`, or both.');
       try {
+        await evals.refuseHiddenRef(loaded.row, body.ref, refVisibleTo(c, loaded));
         if (body.dry_run) return c.json(await evals.planJob(loaded.row, body), 200);
         if (!driveStorageAvailable()) return c.json({ error: 'eval_unavailable' as const, message: 'Evals keep their results in Files, and this deployment has no Files storage.' }, 503);
         const key = idempotencyKeyOf(c);

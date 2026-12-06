@@ -80,6 +80,12 @@ Art is a sanctioned layer of the system. It is the only layer where raw color, g
 - **What:** a frosted secondary surface. Tokens are `effects.liquid-glass`. Only through its utility.
 - **Where:** over imagery or a wallpaper only. Do not use it in flow.
 
+### Scroll-story scenes
+
+- **What:** the drawn scene of a scroll story (`/stories/<slug>`): a canvas or SVG world, its illustrated props, and the timeline that moves them with the scroll. One art module per story in `apps/web/src/features/marketing/stories/art/` (first: `go-home-*`, a night city). The story's words and buttons sit outside it and use tokens.
+- **Where:** marketing, `/stories/*` only. Agents are light (`kortix-base` windows), never a robot or a mascot.
+- **Not:** in app chrome. A prop drawn there (a typed outcome, a phone notification) is an illustration, never a copy of a Kortix screen.
+
 ### Grain texture
 
 - **What:** `apps/web/public/grain-texture.png`, a film-grain overlay used by `animated-bg.tsx`, `blog-cover.tsx` and `use-cases/covers.tsx`.

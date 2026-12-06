@@ -173,7 +173,7 @@ test('composioSessionTools resumes the persisted session id', async () => {
     connectionId: 'connection-1',
     toolkit: 'hackernews',
     sessionId: 'persisted-session',
-    runtime: fakeRuntime({ calls }),
+    runtime: fakeRuntime({ calls, resumed: session({ tools: [{ type: 'function', function: { name: 'HACKERNEWS_GET_TOP_STORIES' } }] }) }),
   });
   expect(calls).toEqual([{ type: 'use', sessionId: 'persisted-session' }]);
 });
@@ -2025,42 +2025,104 @@ test('composioCatalogPage serves expired toolkit metadata at once and refreshes 
   }
 });
 
-test('a toolkit over Composio\'s 1000-tool preload cap gets a session of its 1000 most important tools', async () => {
+test('oversized toolkits retry without preload and list every catalog page', async () => {
   const calls: Array<Record<string, unknown>> = [];
-  const capError = new Error(
-    '400 {"error":{"message":"preload.tools=\\"all\\" supports up to 1000 tools. Narrow the toolkits/tools/tags scope and try again.","code":4300}}',
-  );
-  // 1200 tools: the 30 marked important come last in the listing.
-  const listed = Array.from({ length: 1200 }, (_, i) => ({ slug: `BIGKIT_TOOL_${i}`, tags: i >= 1170 ? ['important'] : [] }));
-  const base = fakeRuntime({ calls });
-  let first = true;
-  const runtime: ComposioRuntime = {
-    ...base,
-    sessions: {
-      ...base.sessions,
-      async create(userId, config) {
-        if (first) {
-          first = false;
-          calls.push({ type: 'create', userId, config });
-          throw capError;
-        }
-        return base.sessions.create(userId, config);
-      },
-    },
-    tools: {
-      async getRawComposioTools(query) {
-        calls.push({ type: 'tools', query });
-        // Like the API: one page stops at the limit; `important` filters first.
-        const pool = query.important ? listed.filter((t) => t.tags.includes('important')) : listed;
-        return pool.slice(0, query.limit ?? pool.length);
-      },
-    },
+  const runtime = fakeRuntime({ calls });
+  const create = runtime.sessions.create;
+  runtime.sessions.create = async (userId, config) => {
+    if (!config?.preload) throw new Error('400 {"error":{"message":"preload.tools=\\"all\\" supports up to 1000 tools. Narrow the toolkits/tools/tags scope and try again.","code":4300}}');
+    expect(config.preload.tools).toEqual([]);
+    expect(config.toolkits).toEqual(['large']);
+    return create(userId, config);
   };
-  await composioSessionTools({ connectionId: 'connection-1', toolkit: 'bigkit', runtime });
-  const creates = calls.filter((c) => c.type === 'create') as Array<{ config: Record<string, unknown> }>;
-  expect(creates).toHaveLength(2);
-  const narrowed = (creates[1]!.config.tools as Record<string, { enable: string[] }>).bigkit!.enable;
-  expect(narrowed).toHaveLength(1000);
-  expect(narrowed.slice(0, 30)).toEqual(listed.slice(1170).map((t) => t.slug));
-  expect(creates[1]!.config).toMatchObject({ sessionPreset: 'direct_tools', toolkits: ['bigkit'] });
+  const pages: unknown[] = [];
+  const catalogClient = {
+    ...authConfigClient([], calls),
+    tools: { async list(query: { toolkit_slug: string; limit: number; cursor?: string }) {
+      pages.push(query);
+      return { items: Array.from({ length: query.cursor ? 1 : 1000 }, (_, i) => ({
+        slug: `LARGE_TOOL_${query.cursor ? 1000 : i}`, description: 'Tool', input_parameters: { type: 'object' },
+      })), next_cursor: query.cursor ? null : 'next' };
+    } },
+  };
+  const tools = await composioCatalogTools({ projectId: 'project-1', connectorSlug: 'large', toolkit: 'large', runtime, catalogClient });
+  expect(tools).toHaveLength(1001);
+  expect(tools[1000]).toEqual({ type: 'function', function: { name: 'LARGE_TOOL_1000', description: 'Tool', parameters: { type: 'object' } } });
+  expect(pages).toEqual([{ toolkit_slug: 'large', limit: 1000 }, { toolkit_slug: 'large', limit: 1000, cursor: 'next' }]);
+});
+
+test('resumed sessions without preloaded tools read schemas without dropping the selected connection', async () => {
+  const calls: Array<Record<string, unknown>> = [];
+  const tools = await composioSessionTools({
+    connectionId: 'connection-1', sessionId: 'session-large', toolkit: 'large',
+    runtime: fakeRuntime({ calls }),
+    catalogClient: { ...authConfigClient([], calls), tools: { async list(query) {
+      expect(query.toolkit_slug).toBe('large');
+      return { items: [{ slug: 'LARGE_READ', description: 'Read', input_parameters: { type: 'object' } }] };
+    } } },
+  });
+  expect(calls).toEqual([{ type: 'use', sessionId: 'session-large' }]);
+  expect(tools[0]?.function.name).toBe('LARGE_READ');
+});
+
+test('oversized toolkits preserve bound accounts when creating an execution session', async () => {
+  const calls: Array<Record<string, unknown>> = [];
+  const runtime = fakeRuntime({ calls, created: session({ toolkit: {
+    slug: 'large', name: 'Large', isNoAuth: true,
+  } }) });
+  const create = runtime.sessions.create;
+  runtime.sessions.create = async (userId, config) => {
+    if (!config?.preload) throw new Error('preload.tools="all" supports up to 1000 tools.');
+    expect(config.connectedAccounts).toEqual({ large: 'account-synthetic' });
+    expect(config.manageConnections).toBe(false);
+    expect(config.sandbox).toEqual({ enable: false });
+    return create(userId, config);
+  };
+  const result = await executeComposio({ projectId: 'project-1', connectorSlug: 'large', connectionId: 'connection-1',
+    toolkit: 'large', toolSlug: 'LARGE_READ', args: {}, connectedAccountId: 'account-synthetic', runtime });
+  expect(result.ok).toBe(true);
+});
+
+test('catalog pagination refuses repeated cursors instead of returning partial schemas', async () => {
+  await expect(composioSessionTools({ connectionId: 'connection-1', sessionId: 'session-large', toolkit: 'large',
+    runtime: fakeRuntime(), catalogClient: { ...authConfigClient([], []), tools: { async list() {
+      return { items: [], next_cursor: 'same' };
+    } } },
+  })).rejects.toThrow('Composio tool catalog repeated a cursor');
+});
+
+test('installed SDK serializes the oversized-session retry with no preload', async () => {
+  const { Composio } = await import('@composio/core');
+  const bodies: unknown[] = [];
+  const server = Bun.serve({ port: 0, async fetch(request) {
+    const body = await request.json();
+    bodies.push(body);
+    if (bodies.length === 1) return Response.json({ error: {
+      message: 'preload.tools="all" supports up to 1000 tools. Narrow the toolkits/tools/tags scope and try again.', code: 4300,
+    } }, { status: 400 });
+    return Response.json({ session_id: 'trs_local', config_version: 1,
+      config: { preload: { tools: [] }, workbench: { enable: false } },
+      mcp: { url: 'https://example.test/mcp', headers: {} },
+    });
+  } });
+  try {
+    const runtime = new Composio({ apiKey: 'synthetic-key', baseURL: server.url.toString(), allowTracking: false });
+    const tools = await composioCatalogTools({ projectId: 'project-local', connectorSlug: 'large', toolkit: 'large', runtime: {
+      sessions: {
+        async create(userId, config) {
+          const created = await runtime.sessions.create(userId, config);
+          return session({ id: created.sessionId });
+        },
+        async use() { throw new Error('unexpected resume'); },
+      },
+    },
+      catalogClient: { ...authConfigClient([], []), tools: { async list() {
+        return { items: [{ slug: 'LARGE_READ', description: 'Read', input_parameters: { type: 'object' } }] };
+      } } },
+    });
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toMatchObject({ preload: { tools: 'all' }, toolkits: { enable: ['large'] } });
+    expect(bodies[1]).toMatchObject({ preload: { tools: [] }, toolkits: { enable: ['large'] }, manage_connections: { enable: false } });
+    expect(tools[0]?.function.name).toBe('LARGE_READ');
+  } finally { server.stop(true); }
 });

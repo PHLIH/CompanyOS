@@ -31,11 +31,13 @@ import { collectMessageLinksInBackground } from '../lib/project-space-links';
 import { prewarmSessionBrowserInBackground } from '../../connectors/kortix-agent/browser/session';
 import {
   deleteInboxPrompt,
+  deliveredAgent,
   editInboxPrompt,
   drainSessionLifecycleQueue,
   enqueueContinueSessionCommand,
   enqueueReleasingHold,
   holdInboxPrompts,
+  inboxPromptOverrides,
   inboxSendState,
   interruptInboxPrompt,
   listInboxPrompts,
@@ -781,6 +783,13 @@ export function registerSessionPromptsRoutes(): void {
       const gate = await loadRunnableSession(c, projectId, sessionId);
       if (gate.kind === 'error') return gate.response;
       const { loaded, visible } = gate;
+
+      // "Send now" runs the prompt again, so the caller must still be one who
+      // may run the agent its delivery runs (`deliveredAgent`), as POST
+      // /prompts checked when the row was queued. The drain asks again at
+      // delivery (`delivery-agent-grant.ts`); this answers the caller at once.
+      const agent = await deliveredAgent(sessionId, await inboxPromptOverrides(sessionId, promptId));
+      await resolveAndAuthorizeAgent(c, loaded, projectId, agent, visible.row.agentName, undefined, visible.row.spaceId, visible.row.sessionId);
 
       // ONE primitive for "retry" and for "send now": both are the user pointing
       // at a row and asking for THAT message. `retryInboxPrompt` promotes it past

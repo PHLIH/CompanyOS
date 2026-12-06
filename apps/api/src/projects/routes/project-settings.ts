@@ -46,7 +46,7 @@ import {
 import { FEATURE_OPERATOR_ONLY_CODE } from '../../feature-flags/gate';
 import type { AppEnv } from '../../types';
 import { writeProjectFeatureFlag } from '../../feature-flags/write';
-import { isPlatformAdmin } from '../../shared/platform-roles';
+import { adminMfaRequiredError, platformAdminStanding } from '../../middleware/require-admin';
 import { deleteManagedProjectRepo, purgeProjectConnectors } from '../lib/project-deletion';
 import { assertGitHostingSourceDeletable } from '../../shared/git-hosting-dependency';
 import { HTTPException } from 'hono/http-exception';
@@ -196,10 +196,12 @@ const patchFeatureFlagHandler = async (c: Context<AppEnv>) => {
   // the platform records, so Kortix decides it: only a platform operator
   // writes it, never a project admin and never an agent session. An operator
   // acting in a customer project through impersonation passes (`userId`
-  // stays the operator's).
+  // stays the operator's). A platform admin whose session did not pass TOTP
+  // gets the coded step-up 403 (CASA ASVS 3.3.1).
   if (isOperatorOnlyFeatureFlag(feature)) {
-    const operator = !isProjectSessionPrincipal(c) && (await isPlatformAdmin(c.get('userId')));
-    if (!operator) {
+    const standing = isProjectSessionPrincipal(c) ? 'none' : await platformAdminStanding(c);
+    if (standing === 'mfa_required') throw adminMfaRequiredError();
+    if (standing !== 'verified') {
       return c.json(
         {
           error: `${featureFlagDef(feature)?.name ?? feature} is managed by Kortix. Contact Kortix to change it.`,
@@ -755,7 +757,7 @@ export function registerProjectSettingsRoutes(): void {
       // Switching to a safe target (null clear, the platform-default provider, or
       // the already-active provider) is applied immediately and returns the
       // updated project (back-compat). Switching to a DIFFERENT enabled provider
-      // (the Daytona→Platinum case) does NOT flip the active provider now — it
+      // does NOT flip the active provider now — it
       // records a durable transition, keeps the source active for new sessions,
       // and returns a PREPARATION object the UI polls until the target image is
       // built + verified, then activated.
@@ -787,7 +789,7 @@ export function registerProjectSettingsRoutes(): void {
   );
 
   // GET /:projectId/sandbox-provider/transition — poll the durable provider-migration
-  // transition for this project. The PATCH prepare branch (Daytona→Platinum) returns
+  // transition for this project. The PATCH prepare branch returns
   // a `kind:'preparation'` body but does NOT flip the active provider; the client
   // polls this endpoint until the transition reaches a terminal status. Project-scoped
   // (loadProjectForUser rejects cross-project/non-member with a 404, same scoping as

@@ -562,7 +562,7 @@ describe('native test-lane workflow', () => {
 
     const release = readFileSync(resolve(root, '.github/workflows/tests-release.yml'), 'utf8');
     expect(release.match(/uses: \.\/\.github\/workflows\/tests\.yml/g)).toHaveLength(1);
-    expect(release).toContain('needs: [api, browser, contract]');
+    expect(release).toContain('needs: [api, browser, contract, classical-crypto]');
     expect(release).not.toContain('mode: full');
   });
 

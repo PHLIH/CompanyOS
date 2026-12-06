@@ -61,6 +61,7 @@ export async function deliverThroughQueue(
     idempotencyKey: command.idempotencyKey,
     ...(command.parts ? { parts: command.parts } : {}),
     ...(command.overrides ? { overrides: command.overrides } : {}),
+    ...(command.checkSenderAgent ? { checkSenderAgent: true } : {}),
     directFollowUp: true,
   });
   // `wait: false`: the row is durable now, so the caller answers at once and

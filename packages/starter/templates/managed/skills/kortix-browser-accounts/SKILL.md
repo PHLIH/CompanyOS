@@ -148,8 +148,19 @@ The browser runs in the cloud, so it cannot reach this computer:
   computer's own browser:
   `AGENT_BROWSER_PROVIDER= agent-browser --session local open http://localhost:3000`
   (keep `AGENT_BROWSER_PROVIDER= … --session local` on every command for it).
-- **`agent-browser upload` and `download`** are refused. Fetch a file that
-  needs no sign-in with `curl`, or ask the person to upload it in the panel.
+- **Files.** The browser cannot read this computer, and what it downloads
+  stays in the browser, so `agent-browser upload <path>` and `download` fail.
+  A file that needs no sign-in: `curl` is fastest, both ways. Otherwise:
+  upload: `kortix connectors call kortix-browser upload_file '{"name":"report.csv"}' --attach /workspace/report.csv`,
+  then `agent-browser upload <file input> <path>` with the path it answers
+  (up to 25 MB, or the browser's own limit if lower: its refusal names it). Download: click the link, then
+  `kortix connectors call kortix-browser downloads '{"name":"<name>"}' --out /tmp/dl.json`
+  and `jq -r .data.result.structuredContent.content_base64 /tmp/dl.json | base64 -d > /workspace/<name>`
+  (up to 16 MB; `downloads` with no name lists them). Never move to this
+  computer's own browser for a file: it has none of the person's sign-ins.
+- **Inside an iframe**, `wait --text` and `wait "<css>"` see only the top
+  page and time out: read the frame with `snapshot -i`, whose @refs reach into
+  it.
 - **`cookies get` and `state save`** are refused, so a login stays out of
   your reach.
 - Google search often answers "unusual traffic" here: use web search for

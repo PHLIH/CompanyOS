@@ -7,6 +7,7 @@ import { db } from '../../shared/db';
 import {
   CHANGE_REQUEST_LIST_DEFAULT_LIMIT,
   CHANGE_REQUEST_LIST_MAX_LIMIT,
+  changeRequestRowsVisible,
   decodeChangeRequestCursor,
   getCrById,
   insertChangeRequest,
@@ -54,6 +55,7 @@ import { normalizeString } from '../lib/serializers';
 import { readJsonObject } from '../../shared/http-body';
 import { annotateAuditEvent } from '../../shared/audit-scope';
 import { deliverThroughQueue } from '../session-lifecycle';
+import { mayRunSessionAgent } from '../lib/http-session-agent-gate';
 import { rethrowDatabaseError } from '../../shared/database-errors';
 import { workspaceIdParam } from '../../shared/route-params';
 
@@ -66,6 +68,13 @@ import { workspaceIdParam } from '../../shared/route-params';
 // v1 is intentionally minimal: open / merged / closed, head_ref + base_ref,
 // head/base commit SHAs auto-refreshed on read. No reviews, no comments,
 // no mirrored revision history — git remains the source of truth.
+
+/**
+ * Create's answer for a `head_ref` or `base_ref` that does not exist: git's
+ * error for the missing branch, which the branch resolution below returns as
+ * a 400. A branch the caller may not open gets exactly this answer.
+ */
+const BRANCH_NOT_FOUND_ANSWER = { error: 'fatal: Needed a single revision' } as const;
 
 /**
  * Refresh the CR's cached head/base SHAs against the live git tips. Used by
@@ -183,7 +192,7 @@ export function registerChangeRequestsRoutes(): void {
           originSessionId: originSessionId ?? undefined,
           limit,
           cursor: cursor ?? undefined,
-          visibleTo: view.where(changeRequests.originSessionId, changeRequests.createdBy),
+          visibleTo: changeRequestRowsVisible(view),
         }),
       );
     },
@@ -302,6 +311,12 @@ export function registerChangeRequestsRoutes(): void {
       const baseRef = baseDecision.baseRef;
       if (baseRef === headRef) {
         return c.json({ error: 'head_ref and base_ref must differ' }, 400);
+      }
+      // A request reads both its branches (`readableCr`). A branch of a session
+      // the caller may not open gets the answer of a branch that does not
+      // exist, so the answer does not tell the two apart.
+      if (!(await (await projectReadView(c, loaded)).refsVisible(baseRef, headRef))) {
+        return c.json(BRANCH_NOT_FOUND_ANSWER, 400);
       }
 
       // Resolve current tips so the CR has anchored SHAs from the start, and
@@ -557,7 +572,7 @@ export function registerChangeRequestsRoutes(): void {
       }
 
       // resolveEndpoint already injects the sandbox service key as a Bearer token
-      // (and the Daytona preview headers), which the daemon's /kortix/git route
+      // (and the provider preview headers), which the daemon's /kortix/git route
       // validates against KORTIX_TOKEN — same contract as /kortix/env.
       let endpoint: { url: string; headers: Record<string, string> };
       try {
@@ -666,7 +681,7 @@ export function registerChangeRequestsRoutes(): void {
       });
       cr = (await getCrById(crId, projectId))!;
       const view = await projectReadView(c, loaded);
-      const replaced = await supersededByFor(projectId, [cr], view.where(changeRequests.originSessionId, changeRequests.createdBy));
+      const replaced = await supersededByFor(projectId, [cr], changeRequestRowsVisible(view));
 
       return c.json({ change_request: serializeChangeRequest(cr, replaced.get(cr.crId) ?? null) });
     },
@@ -803,10 +818,11 @@ export function registerChangeRequestsRoutes(): void {
       // reads every request, but another member's private session stays
       // theirs, and an agent's grant may lack project.session.start. The note
       // goes to the origin session only when the caller may prompt it
-      // (`mayPromptSession`); it is recorded either way.
+      // (`mayPromptSession`) and may run its agent, as POST /prompts requires;
+      // it is recorded either way.
       let delivering = false;
       const sessionId = cr.originSessionId;
-      if (sessionId && (await mayPromptSession(c, loaded, sessionId))) {
+      if (sessionId && (await mayPromptSession(c, loaded, sessionId)) && (await mayRunSessionAgent(c, loaded, projectId, sessionId))) {
         // `wait: false`: the message is durable before the answer, and the
         // drain (a sandbox boot can take seconds) runs on without it.
         const outcome = await deliverThroughQueue(
@@ -820,6 +836,9 @@ export function registerChangeRequestsRoutes(): void {
             // words (an agent or another person may have written it), so it stays out.
             text: `Please revise change request #${cr.number} based on this feedback:\n\n${feedback}`,
             userId: loaded.userId,
+            // Delivery checks again that the person (a session token's person
+            // too) may run the agent it runs: a newer prompt can change it.
+            checkSenderAgent: true,
           },
           { wait: false },
         ).catch((error: unknown) => `error: ${error instanceof Error ? error.message : String(error)}`);

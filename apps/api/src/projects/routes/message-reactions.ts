@@ -23,6 +23,7 @@ import { loadProjectForUser, loadVisibleSession, loadVisibleSessionsForList, ses
 import { AnyObject, projectsApp } from '../lib/app';
 import { hiddenResourcesForRequest } from '../lib/project-resources';
 import { approvalCallerOf } from '../lib/http-approval-caller';
+import { assertMayRunSessionAgent } from '../lib/http-session-agent-gate';
 import {
   addReaction,
   AGENT_FEEDBACK_DAYS,
@@ -156,6 +157,8 @@ export function registerMessageReactionRoutes(): void {
         emoji: input.emoji,
         caller,
         confirm: body.confirm === true,
+        // A pick or a confirmation runs the session's agent (Strix CWE-863 on #13923).
+        mayRunAgent: (target) => assertMayRunSessionAgent(c, loaded, loaded.row.projectId, target),
       });
       return c.json({ ok: true, message_key: input.messageKey, emoji: input.emoji, answer: result.answer }, 200);
     },

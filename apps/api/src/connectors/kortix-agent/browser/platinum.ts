@@ -124,6 +124,15 @@ export function replicating(error: unknown): error is BrowserPlatformError {
   return error.details.state === 'replicating' || (error.details.state === undefined && /being copied/.test(error.message));
 }
 
+/**
+ * Platinum asks for a retry: a create refused while its browser image is set up after a release
+ * (`503 browser_template_unavailable`, "try again in a minute"), or another 503 that names when to
+ * retry. Nothing was made; the same create succeeds later.
+ */
+export function retryLater(error: unknown): error is BrowserPlatformError {
+  return error instanceof BrowserPlatformError && error.status === 503 && (error.code === 'browser_template_unavailable' || error.details.retryAfterS !== undefined);
+}
+
 const DEFAULT_TIMEOUT_MS = 20_000;
 
 /** Statuses of a browser that still exists and may run again. */
@@ -148,7 +157,7 @@ async function call<T>(
   method: string,
   path: string,
   body?: unknown,
-  opts: { timeoutMs?: number; idempotencyKey?: string; okStatuses?: number[] } = {},
+  opts: { timeoutMs?: number; idempotencyKey?: string; okStatuses?: number[]; raw?: Uint8Array<ArrayBuffer>; bytes?: boolean } = {},
 ): Promise<{ status: number; body: T }> {
   const base = (config.PLATINUM_API_URL || '').replace(/\/+$/, '');
   const key = config.PLATINUM_API_KEY || '';
@@ -156,13 +165,14 @@ async function call<T>(
   await awaitPlatinumWriteSlot(method);
   const headers: Record<string, string> = { Authorization: `Bearer ${key}`, 'User-Agent': 'kortix-api/browser-connector' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (opts.raw) headers['Content-Type'] = 'application/octet-stream';
   if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
   let res: Response;
   try {
     res = await fetchImpl(`${base}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: opts.raw ?? (body === undefined ? undefined : JSON.stringify(body)),
       signal: AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
   } catch (error) {
@@ -173,6 +183,7 @@ async function call<T>(
       timedOut ? 'platinum_timeout' : 'platinum_unreachable',
     );
   }
+  if (opts.bytes && res.ok) return { status: res.status, body: new Uint8Array(await res.arrayBuffer()) as T };
   const text = await res.text();
   let parsed: unknown = null;
   try {
@@ -400,6 +411,53 @@ export async function saveProfile(browserId: string, profileId: string): Promise
  * Resume a paused browser (an idle timeout paused it) and wait up to `timeoutMs`
  * for Chromium. A browser already running answers as it is.
  */
+/** A file in a browser, as Platinum's files API lists it (GET /v1/browsers/:id/downloads, POST /uploads). */
+export interface BrowserFile {
+  name: string;
+  size: number;
+  sha256: string;
+  mime: string;
+  created_at: string;
+}
+
+/** A file's bytes take longer than an API call: up to 25 MB each way. */
+const FILE_TIMEOUT_MS = 120_000;
+
+/**
+ * Put a file in for a page to upload (POST /v1/browsers/:id/uploads?name=). Platinum answers with
+ * its path in the browser: give that to DOM.setFileInputFiles (`agent-browser upload <selector>
+ * <path>`), the one path a restricted browser's clients may name there.
+ */
+export async function putBrowserUpload(browserId: string, name: string, bytes: Uint8Array<ArrayBuffer>): Promise<BrowserFile & { path: string }> {
+  const { body } = await call<BrowserFile & { path: string }>('POST', `/v1/browsers/${browserId}/uploads?name=${encodeURIComponent(name)}`, undefined, {
+    raw: bytes,
+    timeoutMs: FILE_TIMEOUT_MS,
+  });
+  return body;
+}
+
+/** What the browser's pages downloaded (GET /v1/browsers/:id/downloads), and the downloads still running. */
+export async function listBrowserDownloads(
+  browserId: string,
+): Promise<{ downloads: BrowserFile[]; running: Array<{ name: string; received_bytes: number; total_bytes: number }> }> {
+  const { body } = await call<{ downloads?: BrowserFile[]; running?: Array<{ name: string; received_bytes: number; total_bytes: number }> }>(
+    'GET',
+    `/v1/browsers/${browserId}/downloads`,
+    undefined,
+    { timeoutMs: FILE_TIMEOUT_MS },
+  );
+  return { downloads: body?.downloads ?? [], running: body?.running ?? [] };
+}
+
+/** One download, whole (GET /v1/browsers/:id/downloads/:name). */
+export async function readBrowserDownload(browserId: string, name: string): Promise<Uint8Array> {
+  const { body } = await call<Uint8Array>('GET', `/v1/browsers/${browserId}/downloads/${encodeURIComponent(name)}`, undefined, {
+    bytes: true,
+    timeoutMs: FILE_TIMEOUT_MS,
+  });
+  return body;
+}
+
 export async function resumeBrowser(browserId: string, timeoutMs = 60_000): Promise<PlatinumBrowser> {
   const res = await call<PlatinumBrowser>('POST', `/v1/browsers/${encodeURIComponent(browserId)}/resume`, {}, { timeoutMs, okStatuses: [409] });
   return res.body;
@@ -733,10 +791,21 @@ async function cdpCall(cdpUrl: string, method: string, timeoutMs: number): Promi
 export type LiveMode = 'view' | 'control' | 'drive';
 export const LIVE_MODES: readonly LiveMode[] = ['view', 'control', 'drive'];
 
-/** A live link of any mode, for one viewer. Never stored or logged: whoever holds the URL holds the link. */
-export async function mintLiveLink(browserId: string, mode: LiveMode, ttlSeconds: number): Promise<LiveLink> {
-  const res = await call<LiveLink>('POST', `/v1/browsers/${encodeURIComponent(browserId)}/live-url`, { mode, ttl_seconds: ttlSeconds });
-  return res.body;
+/**
+ * A live link of any mode, for one viewer. Never stored or logged: whoever holds the URL holds the link.
+ * With `handoffId` (the browser's active handoff) the link is the handoff's own: its page says the viewer
+ * has control and offers Done. A Platinum older than that field refuses it: the same link without it.
+ */
+export async function mintLiveLink(browserId: string, mode: LiveMode, ttlSeconds: number, opts: { handoffId?: string | null } = {}): Promise<LiveLink> {
+  const path = `/v1/browsers/${encodeURIComponent(browserId)}/live-url`;
+  if (opts.handoffId) {
+    try {
+      return (await call<LiveLink>('POST', path, { mode, ttl_seconds: ttlSeconds, handoff_id: opts.handoffId })).body;
+    } catch (error) {
+      if (!(error instanceof BrowserPlatformError && error.status === 400 && /handoff_id/.test(error.message))) throw error;
+    }
+  }
+  return (await call<LiveLink>('POST', path, { mode, ttl_seconds: ttlSeconds })).body;
 }
 
 /**

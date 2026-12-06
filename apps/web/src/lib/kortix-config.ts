@@ -13,7 +13,7 @@ import { isBillingEnabled } from '@/lib/config';
 import { getEnv } from '@/lib/env-config';
 import { isDesktop } from '@kortix/ui/internal/lib/desktop';
 import { handleApiError } from '@kortix/ui/internal/lib/error-handler';
-import { createClient } from '@/lib/supabase/client';
+import { getBrowserSession } from '@/lib/auth/browser-session';
 import {
   notifyPermissionRequest,
   notifyQuestion,
@@ -40,10 +40,7 @@ export function ensureKortixConfigured(tI18nComplete: UiTranslator): void {
       : undefined,
     getUserId: async () => {
       try {
-        const {
-          data: { session },
-        } = await createClient().auth.getSession();
-        return session?.user?.id ?? null;
+        return (await getBrowserSession())?.user?.id ?? null;
       } catch {
         return null;
       }

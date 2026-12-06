@@ -25,7 +25,7 @@ mock.module('../config', () => ({
   SANDBOX_VERSION: 'test',
   RELEASE_VERSION: 'test',
   RELEASE_COMMIT: '',
-  KNOWN_PROVIDERS: ['platinum', 'daytona'],
+  KNOWN_PROVIDERS: ['platinum'],
   childProcessEnv: (extra: Record<string, string> = {}) => ({ ...process.env, ...extra }),
 }));
 

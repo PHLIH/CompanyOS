@@ -34,7 +34,7 @@ import {
 import type { SessionLogMessage } from '@kortix/sdk';
 import type { KeyEvent } from '@opentui/core';
 import { resolve } from 'node:path';
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type {
   CommandContext,
@@ -72,6 +72,12 @@ export interface ComposerProps {
   context: CommandContext;
   /** Every built-in this composer does not run itself, with its arguments. */
   onCommand(command: CommandName, args: string): void;
+  /**
+   * The agent picker chose an agent this running session cannot run (a session
+   * runs only the agent it started with): open a new session with that agent
+   * and the current draft.
+   */
+  onNewSessionWithAgent?(agent: string, draft: string): void;
   onToast?(message: string, kind?: 'info' | 'error'): void;
   onRequestFocus?(): void;
   /** Sizing for the transcript above (`session-view.tsx`). Memoize it. */
@@ -124,6 +130,7 @@ export function Composer({
   width,
   context,
   onCommand,
+  onNewSessionWithAgent,
   onToast,
   onRequestFocus,
   onMetrics,
@@ -167,6 +174,12 @@ export function Composer({
 
   const covered = picker !== null || panel !== null;
   const blocked = picker !== null || (panel !== null && panelTakesKeyboard);
+  // A started session runs only its own agent: the picker opens a new session for any other.
+  const sessionAgent = sessionId ? (session.agentName ?? null) : null;
+  const draftRef = useRef('');
+  const onDraft = useCallback((text: string) => {
+    draftRef.current = text;
+  }, []);
 
   // The host sizes the transcript from this: the input's own rows, plus a
   // fixed reserve while a picker or a host panel stands above it.
@@ -491,11 +504,16 @@ export function Composer({
         <AgentPicker
           agents={selection.agents}
           selected={selection.agent}
+          sessionAgent={sessionAgent}
           width={pickerWidth}
           onClose={closePicker}
           onPick={(name) => {
-            selection.setAgent(name);
             closePicker();
+            if (sessionAgent && name !== sessionAgent && onNewSessionWithAgent) {
+              onNewSessionWithAgent(name, draftRef.current);
+              return;
+            }
+            selection.setAgent(name);
           }}
         />
       ) : null}
@@ -520,6 +538,7 @@ export function Composer({
       ) : null}
 
       <PromptInput
+        onDraft={onDraft}
         focused={focused && !blocked}
         width={width}
         placeholder={

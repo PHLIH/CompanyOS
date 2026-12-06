@@ -82,7 +82,22 @@ export async function allocateRuntimeOnOpen(
     providerName = EU_BOUNDARY_SANDBOX_PROVIDER;
     await db.update(projectSessions).set({ sandboxProvider: providerName }).where(eq(projectSessions.sessionId, sessionId));
   }
-  if (!allowedProviders.includes(providerName)) return;
+  if (!allowedProviders.includes(providerName)) {
+    // A provider this deployment no longer runs (Daytona, E2B) or does not
+    // enable. The session's old box went with it, so the session is not tied
+    // to it: as in the EU branch, the new box starts on the default provider
+    // and the session records it. The box restores the conversation from the
+    // session log at boot.
+    const fallback = config.getDefaultProvider();
+    if (!allowedProviders.includes(fallback)) return;
+    logger.info('[start] session moves from a provider this deployment does not run', {
+      sessionId,
+      from: providerName,
+      to: fallback,
+    });
+    providerName = fallback;
+    await db.update(projectSessions).set({ sandboxProvider: providerName }).where(eq(projectSessions.sessionId, sessionId));
+  }
   if (sandboxCallbackUnreachableReason()) return;
   await transitionSession('provision', sessionId, { error: null });
   // A new box takes its env and image from the agent's grant of NOW, both ways.

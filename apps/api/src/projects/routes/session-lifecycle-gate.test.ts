@@ -13,6 +13,7 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import { Hono } from 'hono';
 import * as realAccess from '../lib/access';
+import * as realAgentAccess from '../lib/agent-access';
 import * as realLifecycle from '../session-lifecycle';
 import { sessionRestoreUntil } from '../session-log-purge';
 
@@ -50,6 +51,16 @@ mock.module('../lib/access', () => ({
     }
     calls.push('visible');
     return visibleSession;
+  },
+}));
+// Restart boots a box for the session's agent, so it also applies the agent
+// grant (the integration test `integration-session-restart-agent-gate-http`
+// proves the refusal); here it is one step in the gate order.
+mock.module('../lib/agent-access', () => ({
+  ...realAgentAccess,
+  resolveAndAuthorizeAgent: async () => {
+    calls.push('agent');
+    return null;
   },
 }));
 mock.module('../session-lifecycle', () => ({
@@ -190,6 +201,7 @@ describe('the owner/manager session gate of restart, recover, stop, delete and r
           'load:session',
           ...(capability ? [`capability:${capability}`] : []),
           'visible',
+          ...(name === 'restart' ? ['agent'] : []),
           `service:${service}`,
         ]);
       });

@@ -54,6 +54,7 @@ import { DEFAULT_AGENT_SENTINEL } from '../agents';
 import { admitSessionSharingChange } from '../lib/session-model-keys';
 import { callerKortixSessionId } from '../../middleware/caller-session';
 import { loadLifecycleSession } from './lib/route-bindings';
+import { projectReadView } from '../lib/project-read-view';
 import { getImpersonationContext } from '../../shared/impersonation';
 import { peekSessionListPollEtag, storeSessionListPollEtag } from '../lib/session-list-poll-memo';
 import type { ProjectSessionListScope } from '../lib/session-inventory';
@@ -264,6 +265,14 @@ export function registerProjectSessionsRoutes(): void {
         const parent = await loadVisibleSession(loaded, parentInput.data, null, null);
         if (!parent || sessionIsTombstoned(parent.row)) return c.json({ error: 'Not found' }, 404);
       }
+    }
+
+    // The box checks out its base branch, and a session's unpushed branch reads as its base
+    // (`sessionReadRef`): a base the caller may not open (a branch of a session they may not
+    // open, `refsVisible`) is refused before any row exists.
+    const requestedBase = normalizeString(body.base_ref ?? body.baseRef);
+    if (requestedBase && !(await (await projectReadView(c, loaded)).refsVisible(requestedBase))) {
+      return c.json({ error: 'base_ref names a branch you may not open.', code: 'BASE_REF_NOT_VISIBLE' }, 404);
     }
 
     const requestedConnectorBindings = body.connector_bindings;

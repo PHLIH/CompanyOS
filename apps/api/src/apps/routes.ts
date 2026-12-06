@@ -64,11 +64,6 @@ import { registerAppCapabilityRoutes } from './capability-routes';
 import { registerAppEventLogRoutes } from './event-log-routes';
 import { registerAppDomainRoutes } from './domain-routes';
 import { registerAppFleetRoutes } from './fleet-routes';
-import {
-  DEPRECATED_PROVIDER_CODE,
-  DEPRECATED_PROVIDER_ERROR,
-  isDeprecatedProvider,
-} from '../platform/providers/deprecated';
 import { captureProductEvent } from '../shared/product-analytics';
 import { analyticsSource } from '../middleware/analytics-source';
 import { workspaceIdParam } from '../shared/route-params';
@@ -927,7 +922,7 @@ export function registerAppsRoutes(): void {
           source_commit: z.string().regex(/^[0-9a-f]{40}$|^[0-9a-f]{64}$/).optional(),
           source_ref: z.string().min(1).max(1024).regex(/^[^\p{Cc}\p{Cf}]+$/u).nullable().optional(),
           source_force: z.boolean().optional(),
-          provider: z.enum(['platinum', 'daytona']).optional(),
+          provider: z.enum(['platinum']).optional(),
           environment: EnvironmentSchema.optional(),
           secrets: SecretMappingsSchema.optional(),
           config: ReleaseConfigSchema.optional(),
@@ -947,9 +942,6 @@ export function registerAppsRoutes(): void {
       const refusal = capabilityRefusal(c, 'deployments', null, app);
       if (refusal) return refusal;
       const body = c.req.valid('json');
-      if (isDeprecatedProvider(body.provider)) {
-        return c.json({ error: DEPRECATED_PROVIDER_ERROR, code: DEPRECATED_PROVIDER_CODE }, 400);
-      }
       if (!body.artifact_id) return c.json({ error: 'artifact_id is required' }, 400);
       const secretRefusal = await secretMappingRefusal(c, loaded, projectId, body.secrets);
       if (secretRefusal) return secretRefusal;

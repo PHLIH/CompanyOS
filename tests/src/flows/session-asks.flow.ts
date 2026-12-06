@@ -49,6 +49,11 @@ flow(
       creator: launcher,
       metadata: { source: 'trigger:nightly' },
     });
+    // The launcher is a plain member, and a member may run only an agent
+    // granted to them or My Kortix. An answer or an approval runs the session's
+    // agent, so the answer route checks that, as POST /prompts does: the
+    // sessions run My Kortix, an agent this launcher may start.
+    await db.query("UPDATE kortix.project_sessions SET agent_name = 'mykortix' WHERE session_id = ANY($1::text[])", [[watched.sessionId, unattended.sessionId]]);
     const params = { projectId: project.id };
     const relayPermission = (requestId: string, session = watched) =>
       session.sandbox.post(

@@ -12,7 +12,9 @@
  * lives 15 minutes, and stays in this component's state only: it is a secret.
  *
  * The live page posts `{ type: 'platinum.live', event }` to this window; a
- * `handoff_ended` event (the handoff timed out) returns the panel to watching.
+ * `handoff_ended` event (Done on the handoff's own page, or its timeout)
+ * returns the panel to watching, and releases a handoff this viewer drove so
+ * a waiting agent is told at once.
  *
  * When the agent asked for the person (`request_human`), its handoff already
  * holds the agent: the panel names the reason, Take control drives within it,
@@ -24,7 +26,13 @@
  * One line above the live view says what the browser does now (the view's
  * `activity`): waiting for the person, who has control, a CAPTCHA being solved,
  * solved or needing the person, or the site it shows. This viewer's own
- * control shows at once; the rest follows the view's 5-second poll.
+ * control shows at once; the rest follows the view's 5-second poll. It is drawn
+ * like a desktop browser's infobar: a slim neutral grey bar with an info icon,
+ * or a warning icon when the person is needed. The tabs, toolbar and address
+ * bar under it are Platinum's live page in the frame, not this component.
+ * While the agent waits for the person, Take control sits on that line; the
+ * drive link it opens is the handoff's own, so the frame says the person has
+ * control and offers Done.
  */
 
 import { useTranslations } from '../../i18n';
@@ -42,7 +50,7 @@ import {
   useSessionBrowserLiveLink,
   useTakeOverSessionBrowser,
 } from '@kortix/sdk/react';
-import { ArrowSquareOutIcon, BrowserIcon, GlobeHemisphereWestIcon } from '@phosphor-icons/react';
+import { ArrowSquareOutIcon, BrowserIcon, GlobeHemisphereWestIcon, InfoIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { SESSION_BAR_CLASS } from '../../internal/layout/panel-chrome';
 
@@ -123,16 +131,18 @@ export function SessionCloudBrowser({
     setFrame(null);
   }, [identity]);
 
-  // The live page's own events: a handoff that timed out returns control to the agent.
+  // The live page's own events: a handoff that ended (Done on the handoff's own page, or its timeout) returns
+  // control to the agent; one this viewer drove is released here too, so a waiting agent is told at once.
+  const handoffEndedRef = useRef<() => void>(() => {});
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frameRef.current?.contentWindow) return;
       const data = event.data as { type?: unknown; event?: unknown } | null;
-      if (data?.type === 'platinum.live' && data.event === 'handoff_ended') void watch();
+      if (data?.type === 'platinum.live' && data.event === 'handoff_ended') handoffEndedRef.current();
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [watch]);
+  }, []);
 
   const onTakeOver = async () => {
     try {
@@ -161,6 +171,9 @@ export function SessionCloudBrowser({
     }
     await watch();
   };
+  useEffect(() => {
+    handoffEndedRef.current = () => void (control && frame?.handoffId ? onRelease() : watch());
+  });
 
   const activity = browser?.activity ?? null;
   const activityLine = (() => {
@@ -183,6 +196,12 @@ export function SessionCloudBrowser({
     }
   })();
 
+  // The person is needed: the agent waits for them, or a captcha the browser could not pass.
+  const needsYou = activity?.kind === 'waiting' || (!control && activity?.kind === 'captcha_failed');
+  const ActivityIcon = needsYou ? WarningCircleIcon : InfoIcon;
+  // The agent waits for the person: Take control sits on the line that asks, and the header holds none.
+  const askInStrip = !!request && !control;
+
   const subtitle = browser
     ? [
         browser.kind === 'account' && browser.account ? t('account', { name: browser.account }) : null,
@@ -201,7 +220,7 @@ export function SessionCloudBrowser({
         <span className="truncate text-sm font-medium">{t('title')}</span>
         {subtitle && <span className="text-muted-foreground hidden truncate text-xs @md/cloudbrowser:inline">{subtitle}</span>}
         <div className="flex-1" />
-        {live && (
+        {live && !askInStrip && (
           <div className="flex shrink-0 items-center pr-1">
             <Button
               variant={control ? 'secondary' : 'default'}
@@ -231,9 +250,22 @@ export function SessionCloudBrowser({
       </div>
 
       {live && (
-        <p data-slot="cloud-browser-activity" className="border-border text-muted-foreground shrink-0 truncate border-b px-3 py-1.5 text-xs">
-          {activityLine}
-        </p>
+        <div
+          data-slot="cloud-browser-activity"
+          role="status"
+          className={cn(
+            'bg-muted border-border flex h-8 shrink-0 items-center gap-2 border-b px-3 text-xs',
+            needsYou ? 'text-foreground' : 'text-muted-foreground',
+          )}
+        >
+          <ActivityIcon className="size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{activityLine}</span>
+          {askInStrip && (
+            <Button size="xs" className="shrink-0" disabled={takeOver.isPending} onClick={onTakeOver}>
+              {t('takeOver')}
+            </Button>
+          )}
+        </div>
       )}
 
       <div

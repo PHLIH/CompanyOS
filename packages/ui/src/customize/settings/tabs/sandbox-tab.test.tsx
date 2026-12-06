@@ -101,7 +101,7 @@ describe('sandbox template provider coverage presentation', () => {
     });
   });
 
-  test('shows Platinum readiness only: a deprecated provider is never offered', () => {
+  test('shows Platinum readiness only: Daytona coverage from an older API is never offered', () => {
     const html = renderProviderPresentation({
       coverage: [
         coverageEntry({ provider: 'daytona', status: 'ready' }),

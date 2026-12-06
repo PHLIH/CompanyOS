@@ -66,7 +66,9 @@ export interface TranscriptProps {
 /** The viewport shows the last row. One row of slack absorbs a fractional
  *  scroll position left by wheel acceleration. */
 export function isAtBottom(box: Pick<ScrollBoxRenderable, 'scrollTop' | 'scrollHeight' | 'viewport'>): boolean {
-  return box.scrollTop >= box.scrollHeight - box.viewport.height - 1;
+  // Exactly the bottom: one line of slack read a one-line scroll-up as "still
+  // following", and the next streamed delta pulled the reader back down.
+  return box.scrollTop >= box.scrollHeight - box.viewport.height;
 }
 
 

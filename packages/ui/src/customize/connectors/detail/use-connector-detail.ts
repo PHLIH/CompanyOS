@@ -11,7 +11,7 @@ import { useProjectAccountId } from '@kortix/sdk/react';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { connectorDisplayName } from '../connector-filter';
+import { useConnectorDisplayName } from '../connector-filter';
 import { isManagedConnectorProvider } from '../provider-label';
 import { connectorSetupStatus } from '../../sections/connector-connection-form';
 import { useConnectMemberAccount } from '../../../internal/hooks/connectors/use-connect-member-account';
@@ -47,7 +47,7 @@ export function useConnectorDetail({
   // like any connector, so only the single-install channels count here.
   const isChannel = connector.provider === 'channel' && connector.platform !== 'email';
   const isComputer = connector.provider === 'computer';
-  const displayName = connectorDisplayName(connector);
+  const displayName = useConnectorDisplayName()(connector);
 
   const [credentialTarget, setCredentialTarget] = useState<CredentialTarget | null>(null);
   const [computerOpen, setComputerOpen] = useState(false);

@@ -43,11 +43,10 @@ process.env.GIT_NO_LAZY_FETCH = '1';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
-// Platinum is the reference provider. Daytona is a legacy fallback: its
-// removal is scheduled, existing Daytona sessions keep working for now, and it
-// gets no new features and no support guarantee. E2B support is discontinued;
-// the DB enum keeps `e2b` only so legacy rows stay readable.
-export type SandboxProviderName = 'platinum' | 'daytona';
+// Platinum is the only sandbox provider. Daytona (removed 2026-12) and E2B
+// (removed 2026-10) remain in the DB enum only so old rows stay readable; a
+// session on either opens on a fresh Platinum box (`allocateRuntimeOnOpen`).
+export type SandboxProviderName = 'platinum';
 type InternalKortixEnv = 'dev' | 'staging' | 'prod' | 'preview';
 
 // ─── Zod Helpers ────────────────────────────────────────────────────────────
@@ -538,12 +537,6 @@ const envSchema = z.object({
   // Git remote host for clone/push URLs. Defaults to `<CODE_STORAGE_ORG>.code.storage`
   // when blank.
   CODE_STORAGE_GIT_HOST: optStr,
-  // ── Pause / resume tuning ─────────────────────────────────────────────────
-  // The sandbox idle→stop / stop→archive / →delete intervals live below as
-  // KORTIX_SANDBOX_AUTOSTOP_MINUTES / AUTOARCHIVE_MINUTES / AUTODELETE_MINUTES
-  // (consumed by daytonaLifecycle()). Main's 3-day auto-archive default already
-  // keeps a hibernated box in the fast-resume "stopped" tier far longer than the
-  // earlier 120m, so the pause/resume win is subsumed there.
   // Mandatory declared agents. GATED OFF platform-wide by default — flipping it on would
   // immediately reject every session/trigger on a pre-existing, agent-less project.
   // The intent is ON for NEW projects: since there's no per-project flag store yet,
@@ -718,21 +711,6 @@ const envSchema = z.object({
 
   // ── Billing — RevenueCat (optional) ──────────────────────────────────────
   REVENUECAT_WEBHOOK_SECRET: optStr,
-
-  // ── Daytona — LEGACY fallback provider (removal scheduled; use Platinum) ──
-  // Required only if ALLOWED_SANDBOX_PROVIDERS includes daytona.
-  // Note: there is intentionally no DAYTONA_SNAPSHOT here. Every sandbox
-  // boots from a per-project snapshot built by the snapshot builder
-  // (apps/api/src/snapshots/builder.ts). A shared/global fallback image
-  // would silently bypass per-project Dockerfiles and is explicitly
-  // disallowed.
-  DAYTONA_API_KEY: optStr,
-  DAYTONA_SERVER_URL: optStr,
-  DAYTONA_TARGET: optStr,
-  // Org-level Daytona webhook signing secret (Svix `whsec_…`). When set, the
-  // /v1/billing/webhooks/daytona endpoint closes compute billing the instant a
-  // box stops; the reaper sweep is the backstop, so this is optional.
-  DAYTONA_WEBHOOK_SECRET: optStr,
 
   // When a template's content hash changes and a fresh snapshot is built, drop
   // the now-superseded predecessor immediately (reap-on-repoint) instead of
@@ -944,7 +922,9 @@ const envSchema = z.object({
   // of it). The snapshot quota GC reclaims from 80% of this value.
   PLATINUM_TEMPLATE_QUOTA: optInt(500),
   // Per-webhook HMAC-SHA-256 secret from Platinum's `POST /v1/webhooks` (shown
-  // once at registration). Optional — same backstop story as Daytona's.
+  // once at registration). When set, the /v1/webhooks/sandbox/platinum endpoint
+  // closes compute billing the instant a box stops; the reaper sweep is the
+  // backstop, so this is optional.
   PLATINUM_WEBHOOK_SECRET: optStr,
   // Local development switch. `local` points the provider at a Platinum
   // control plane on this machine (PLATINUM_API_URL_LOCAL / _KEY_LOCAL);
@@ -961,39 +941,18 @@ const envSchema = z.object({
   // players (YouTube, Vimeo) work. Unset: pages are served from KORTIX_URL, opaque.
   ARTIFACT_CONTENT_URL: optStr,
   // Comma-separated. The first entry is the default for new sessions.
-  // Platinum is the reference; `daytona` is a legacy opt-in fallback.
+  // `platinum` is the only provider; any other entry is ignored with a warning.
   ALLOWED_SANDBOX_PROVIDERS: optStrDefault('platinum'),
 
-  // ── Sandbox lifecycle (Daytona auto-stop / auto-archive / auto-delete) ────
-  // Set as SDK create() params so a box self-manages even if the API/tunnel
-  // that created it dies (orphaned local-dev & ephemeral-env sessions are the
-  // main leak source). All in MINUTES.
-  //   autostop   → idle box stops, compute billing ends. CLAMPED to >=1 at the
-  //                use site so a box is NEVER created persistent.
-  //                This is what actually stops the money burn.
-  //                Was 120 until 2026-07-07: prod never set the env var, so every
-  //                box idled a full 2h after its last real activity — 78% of all
-  //                billed sandbox-hours (Jul 1-7 audit) were idle tail charged to
-  //                users. 15 matches dev and the reaper's own default.
-  //                Trigger-fired sessions (source 'trigger:*') have no human
-  //                waiting on the box, so the reaper stops them after the much
-  //                shorter TRIGGER_AUTOSTOP window instead.
-  //   autoarchive→ stopped box moves to cold storage after half a day (cheap,
-  //                still resumable; kept warm-resumable in the meantime).
-  //                Was 3 days (4320) until 2026-07-02: the org-wide (shared
-  //                across every environment) stopped-sandbox pool rode that
-  //                window up to ~32000GiB, tipping the shared 40000GiB total
-  //                disk quota and failing every create/resume org-wide. Went
-  //                to 360 (6h) as the incident fix, then back up to 720 (12h)
-  //                once disk headroom was confirmed stable — keeps next-day
-  //                warm-resume while still capping how much disk any one
-  //                environment's idle churn can hold at once.
-  //   autodelete → NEVER (-1). A sandbox is only ever removed when a user
-  //                explicitly deletes the session — auto-stop + cold archive
-  //                make an idle box nearly free, so we never destroy disk.
+  // ── Sandbox idle stop ─────────────────────────────────────────────────────
+  // In MINUTES. An idle box stops and its compute billing ends. CLAMPED to >=1
+  // at the use site. Was 120 until 2026-07-07: prod never set the env var, so
+  // every box idled a full 2h after its last real activity — 78% of all billed
+  // sandbox-hours (Jul 1-7 audit) were idle tail charged to users. 15 matches
+  // dev and the reaper's own default. Trigger-fired sessions (source
+  // 'trigger:*') have no human waiting on the box, so the reaper stops them
+  // after the much shorter TRIGGER_AUTOSTOP window instead.
   KORTIX_SANDBOX_AUTOSTOP_MINUTES: optInt(15),
-  KORTIX_SANDBOX_AUTOARCHIVE_MINUTES: optInt(720), // 12 hours
-  KORTIX_SANDBOX_AUTODELETE_MINUTES: optInt(-1), // never auto-delete
   // Stateless sandboxes: a session whose /workspace is a Platinum volume loses
   // its stopped box after this many minutes (projects/reaping/idle-volume-retire.ts);
   // the next open boots a fresh box on the volume. -1 keeps every stopped box.
@@ -1003,15 +962,13 @@ const envSchema = z.object({
   // an org 20 writes/s in all (`org_mutation`), so 8 leaves 12/s for session starts and previews.
   // 0 turns the pacing off.
   KORTIX_PLATINUM_BACKGROUND_WRITES_PER_SECOND: optInt(8),
-  // The PROVIDER-NATIVE idle timer (Daytona autoStopInterval / Platinum
-  // auto_stop_minutes) — a LAST-RESORT backstop for boxes this API can no
+  // The PROVIDER-NATIVE idle timer (Platinum auto_stop_minutes) — a
+  // LAST-RESORT backstop for boxes this API can no
   // longer reach, NOT the primary stop. It used to be derived from
   // KORTIX_SANDBOX_AUTOSTOP_MINUTES above, which welded an idle-policy knob to
   // a provider-safety knob; see providerAutoStopBackstopMinutes() in
   // platform/providers/index.ts for why the two must move independently.
-  // Unrelated to AUTOARCHIVE_MINUTES despite the shared 720: that one is
-  // measured from the moment a box STOPS, this one from its last inbound
-  // request while running.
+  // Measured from the box's last inbound request while running.
   KORTIX_SANDBOX_PROVIDER_AUTOSTOP_MINUTES: optInt(720), // 12 hours
 
   // ── Internal Service Key (auto-generated if missing — never fails) ───────
@@ -1255,11 +1212,21 @@ type EnvIssue = { var: string; message: string; level: 'error' | 'warn' };
 // Recognised provider names. Source-of-truth for what can legally appear in
 // ALLOWED_SANDBOX_PROVIDERS — adding a new provider is a one-place change
 // here plus a case in `getProvider()` in platform/providers/index.ts.
-// `e2b` is not listed: E2B support is discontinued, so the entry is ignored.
-export const KNOWN_PROVIDERS: readonly SandboxProviderName[] = ['platinum', 'daytona'] as const;
+// `daytona` and `e2b` are not listed: both were removed, so an entry is ignored.
+export const KNOWN_PROVIDERS: readonly SandboxProviderName[] = ['platinum'] as const;
 
 /**
- * Parse comma-separated provider list (e.g. "platinum,daytona"). `fallback` is
+ * Providers this API once ran. A deployment whose secrets still name one
+ * boots on the rest (or on the fallback) with one warning: the secret is
+ * edited after the deploy that removed the provider, never before.
+ */
+const REMOVED_PROVIDERS: ReadonlySet<string> = new Set(['daytona', 'e2b']);
+
+// replica-local: a boot warning is printed once per process, which is the point.
+const warnedProviders = new Set<string>();
+
+/**
+ * Parse comma-separated provider list (e.g. "platinum"). `fallback` is
  * returned both when `raw` is empty and when every entry in it is unrecognised
  * — kept as a parameter (rather than hardcoding `['platinum']`) so a caller
  * whose empty/all-invalid answer should mean "nothing enabled" does not
@@ -1280,9 +1247,12 @@ export function parseAllowedProviders(
     if ((KNOWN_PROVIDERS as readonly string[]).includes(n)) {
       const known = n as SandboxProviderName;
       if (!valid.includes(known)) valid.push(known);
-    } else {
+    } else if (!warnedProviders.has(n)) {
+      warnedProviders.add(n);
       console.warn(
-        `[config] Unknown sandbox provider "${n}" in ALLOWED_SANDBOX_PROVIDERS - ignored`,
+        REMOVED_PROVIDERS.has(n)
+          ? `[config] Sandbox provider "${n}" in ALLOWED_SANDBOX_PROVIDERS was removed - ignored. Remove it from the setting.`
+          : `[config] Unknown sandbox provider "${n}" in ALLOWED_SANDBOX_PROVIDERS - ignored`,
       );
     }
   }
@@ -1341,26 +1311,6 @@ function validateEnv(): z.infer<typeof envSchema> {
   const providerKeySuffix = billingOn
     ? ''
     : ' — agent sessions will fail until it is set (kortix self-host env set ...)';
-  if (providers.includes('daytona')) {
-    if (!raw.DAYTONA_API_KEY)
-      issues.push({
-        var: 'DAYTONA_API_KEY',
-        message: `Required when ALLOWED_SANDBOX_PROVIDERS includes "daytona" (legacy fallback, removal scheduled; use platinum)${providerKeySuffix}`,
-        level: providerKeyLevel,
-      });
-    if (!raw.DAYTONA_SERVER_URL)
-      issues.push({
-        var: 'DAYTONA_SERVER_URL',
-        message: `Required when ALLOWED_SANDBOX_PROVIDERS includes "daytona" (legacy fallback, removal scheduled; use platinum)${providerKeySuffix}`,
-        level: providerKeyLevel,
-      });
-    if (!raw.DAYTONA_TARGET)
-      issues.push({
-        var: 'DAYTONA_TARGET',
-        message: `Required when ALLOWED_SANDBOX_PROVIDERS includes "daytona" (legacy fallback, removal scheduled; use platinum)${providerKeySuffix}`,
-        level: providerKeyLevel,
-      });
-  }
   if (providers.includes('platinum')) {
     if (!raw.PLATINUM_API_KEY)
       issues.push({
@@ -1770,14 +1720,6 @@ export const config = {
   // ─── RevenueCat (Billing) ─────────────────────────────────────────────────
   REVENUECAT_WEBHOOK_SECRET: env.REVENUECAT_WEBHOOK_SECRET,
 
-  // ─── Daytona (Sandbox provisioning + preview proxy) ───────────────────────
-  // No DAYTONA_SNAPSHOT here — see comment in the env schema above. Every
-  // sandbox boots from its project-specific snapshot resolved at session
-  // start time by apps/api/src/snapshots/builder.ts.
-  DAYTONA_API_KEY: env.DAYTONA_API_KEY,
-  DAYTONA_SERVER_URL: env.DAYTONA_SERVER_URL,
-  DAYTONA_TARGET: env.DAYTONA_TARGET,
-  DAYTONA_WEBHOOK_SECRET: env.DAYTONA_WEBHOOK_SECRET,
   KORTIX_SNAPSHOT_REAP_PREDECESSOR: env.KORTIX_SNAPSHOT_REAP_PREDECESSOR,
   KORTIX_DRIVES_SESSION_MOUNT: env.KORTIX_DRIVES_SESSION_MOUNT,
   KORTIX_DRIVES_SYNC: env.KORTIX_DRIVES_SYNC,
@@ -1838,8 +1780,6 @@ export const config = {
   KORTIX_SANDBOX_AUTOSTOP_MINUTES: env.KORTIX_SANDBOX_AUTOSTOP_MINUTES,
   KORTIX_SANDBOX_IDLE_DELETE_MINUTES: env.KORTIX_SANDBOX_IDLE_DELETE_MINUTES,
   KORTIX_PLATINUM_BACKGROUND_WRITES_PER_SECOND: env.KORTIX_PLATINUM_BACKGROUND_WRITES_PER_SECOND,
-  KORTIX_SANDBOX_AUTOARCHIVE_MINUTES: env.KORTIX_SANDBOX_AUTOARCHIVE_MINUTES,
-  KORTIX_SANDBOX_AUTODELETE_MINUTES: env.KORTIX_SANDBOX_AUTODELETE_MINUTES,
   KORTIX_SANDBOX_PROVIDER_AUTOSTOP_MINUTES: env.KORTIX_SANDBOX_PROVIDER_AUTOSTOP_MINUTES,
 
   PLATINUM_API_KEY:
@@ -2011,8 +1951,6 @@ export const config = {
   isProviderEnabled(name: SandboxProviderName): boolean {
     if (!this.ALLOWED_SANDBOX_PROVIDERS.includes(name)) return false;
     switch (name) {
-      case 'daytona':
-        return !!this.DAYTONA_API_KEY;
       case 'platinum':
         return !!this.PLATINUM_API_KEY;
       default: {

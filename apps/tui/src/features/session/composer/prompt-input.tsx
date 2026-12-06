@@ -65,6 +65,8 @@ export interface PromptInputProps {
   /** Host keys that run before the input's own (the Alt pickers). True = handled. */
   onKey?(key: KeyEvent): boolean;
   onMetrics?(metrics: PromptInputMetrics): void;
+  /** The draft as it changes. */
+  onDraft?(text: string): void;
   /** Replace the draft. A new `seq` applies it again (e.g. `/rename ` prefill). */
   seed?: { text: string; seq: number } | null;
   /** Text added at the cursor once per `seq` (`/shown` → Tab). The draft stays. */
@@ -135,6 +137,7 @@ export function PromptInput({
   onToast,
   onKey,
   onMetrics,
+  onDraft,
   seed = null,
   insert = null,
   footer,
@@ -144,6 +147,7 @@ export function PromptInput({
   const [draft, setDraft] = useState('');
   const draftRef = useRef('');
   const [selected, setSelected] = useState(0);
+  useEffect(() => onDraft?.(draft), [draft, onDraft]);
   const escRef = useRef<EscCounter>(ESC_IDLE);
 
   const setText = useCallback((value: string) => {

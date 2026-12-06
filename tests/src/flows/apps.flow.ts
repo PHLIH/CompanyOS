@@ -357,7 +357,7 @@ flow(
     );
 
     await ctx.step(
-      "a deployment that names the deprecated daytona provider → 400 sandbox_provider_deprecated",
+      "a deployment that names the removed daytona provider → 400 (the request schema offers platinum only)",
       async () => {
         const response = await owner.post(
           "/v1/workspaces/:projectId/apps/:appId/deployments",
@@ -373,7 +373,7 @@ flow(
           },
           { params: appParams },
         );
-        response.status(400).body().has("$.code", "sandbox_provider_deprecated");
+        response.status(400);
       },
     );
 

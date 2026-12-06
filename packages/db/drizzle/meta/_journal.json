@@ -2105,8 +2105,15 @@
     {
       "idx": 300,
       "version": "7",
-      "when": 1796596487818,
-      "tag": "20261206223447_agent_connector_access",
+      "when": 1796581780468,
+      "tag": "20261206182940_sandbox_provider_default_platinum",
+      "breakpoints": true
+    },
+    {
+      "idx": 301,
+      "version": "7",
+      "when": 1796599998950,
+      "tag": "20261206233318_agent_connector_access",
       "breakpoints": true
     }
   ]

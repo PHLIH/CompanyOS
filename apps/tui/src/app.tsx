@@ -608,7 +608,7 @@ export function App({
 
   /** `/new <prompt>`, the draft's first prompt, `/fork`. Throws so the draft can restore. */
   const start = useCallback(
-    async (prompt: string, forkFrom?: string) => {
+    async (prompt: string, forkFrom?: string, agentName?: string) => {
       if (!projectId) {
         pushToast(PICK_WORKSPACE_TEXT, 'error');
         throw new Error('no workspace');
@@ -616,7 +616,7 @@ export function App({
       try {
         const id = forkFrom
           ? await forkSession(kortix(), projectId, forkFrom, prompt)
-          : await startSession(kortix(), projectId, prompt);
+          : await startSession(kortix(), projectId, prompt, agentName);
         void refreshSessions();
         openSession(id);
         if (forkFrom) pushToast('Forked into a new session.');
@@ -626,6 +626,15 @@ export function App({
       }
     },
     [projectId, refreshSessions, openSession, pushToast],
+  );
+
+  // A session runs only the agent it started with: another agent is a new session.
+  const startWithAgent = useCallback(
+    (agentName: string, draft: string) => {
+      pushToast(`New session with ${agentName}.`);
+      void start(draft, undefined, agentName).catch(() => {});
+    },
+    [start, pushToast],
   );
 
   const confirm = useCallback(
@@ -1074,6 +1083,7 @@ export function App({
             }}
             context={context}
             onCommand={runCommand}
+            onNewSessionWithAgent={startWithAgent}
             onToast={pushToast}
             onCapabilities={setCapabilities}
             onComposerMetrics={onComposerMetrics}

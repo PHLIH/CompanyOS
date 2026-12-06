@@ -1104,10 +1104,9 @@ flow(
     });
     if (ctx.env.target !== 'local') {
       // The enabled set is deployment config (ALLOWED_SANDBOX_PROVIDERS with an
-      // API key): dev/staging/prod enable Platinum and the legacy Daytona
-      // fallback, a PR preview enables Platinum only. Read it from the project instead of assuming a
-      // provider, then prove a concrete pin works and a known-but-disabled
-      // provider is refused.
+      // API key): every deployment enables Platinum, the only provider. Read it
+      // from the project instead of assuming a provider, then prove a concrete
+      // pin works.
       let enabled: string[] = [];
       await ctx.step('read the enabled providers from the project → non-empty', async () => {
         const r = await ctx.client
@@ -1138,30 +1137,19 @@ flow(
           throw new Error(`unexpected sandbox-provider PATCH response: ${r.text()}`);
         }
       });
-      const disabled = ['platinum', 'daytona'].find((name) => !enabled.includes(name));
-      if (disabled) {
-        await ctx.step('pin to a known but disabled provider → 400', async () => {
-          const r = await ctx.client
-            .as(ctx.P.OWNER)
-            .patch(
-              '/v1/workspaces/:projectId/sandbox-provider',
-              { provider: disabled },
-              { params: { projectId: p.id } },
-            );
-          r.status(400);
-        });
-      }
     }
-    await ctx.step('pin to the discontinued e2b provider → 400', async () => {
-      const r = await ctx.client
-        .as(ctx.P.OWNER)
-        .patch(
-          '/v1/workspaces/:projectId/sandbox-provider',
-          { provider: 'e2b' },
-          { params: { projectId: p.id } },
-        );
-      r.status(400);
-    });
+    for (const removed of ['e2b', 'daytona']) {
+      await ctx.step(`pin to the removed ${removed} provider → 400`, async () => {
+        const r = await ctx.client
+          .as(ctx.P.OWNER)
+          .patch(
+            '/v1/workspaces/:projectId/sandbox-provider',
+            { provider: removed },
+            { params: { projectId: p.id } },
+          );
+        r.status(400);
+      });
+    }
     await ctx.step('clear the pin (null) → 200 (immediate, kind:project)', async () => {
       const r = await ctx.client
         .as(ctx.P.OWNER)
@@ -1195,10 +1183,9 @@ flow(
   },
 );
 
-// PROJ-44 — Daytona is deprecated: no customer may choose it. It runs on the
-// local profile (no managed Git, no sandbox): every refusal happens before a
-// repository or a sandbox is read. The local stack lists `daytona` among the
-// allowed providers, so the refusal is proven where Daytona is still configured.
+// PROJ-44 — Daytona is removed: no request may choose it, and a stored
+// `daytona` pin is ignored. It runs on the local profile (no managed Git, no
+// sandbox): every refusal happens before a repository or a sandbox is read.
 flow(
   'PROJ-44',
   {
@@ -1228,17 +1215,17 @@ flow(
         throw new Error(`daytona is offered: ${JSON.stringify(project.available_sandbox_providers)}`);
       }
     });
-    await ctx.step('pin to daytona → 400 with the deprecation message; the project stays unpinned', async () => {
+    await ctx.step('pin to daytona → 400 unknown or disabled provider; the project stays unpinned', async () => {
       const r = await owner.patch('/v1/workspaces/:projectId/sandbox-provider', { provider: 'daytona' }, params);
-      r.status(400).body().has('$.error', 'Daytona is deprecated. New sandboxes run on Platinum.');
+      r.status(400).body().has('$.error', 'Unknown or disabled sandbox provider: daytona');
       const project = await readProject();
       if (project.default_sandbox_provider !== null) {
         throw new Error(`a refused pin changed the project: ${project.default_sandbox_provider}`);
       }
     });
-    await ctx.step('a session that names daytona → 400 sandbox_provider_deprecated, and no session exists', async () => {
+    await ctx.step('a session that names daytona → 400 (the request schema offers platinum only), and no session exists', async () => {
       const r = await owner.post('/v1/workspaces/:projectId/sessions', { provider: 'daytona' }, params);
-      r.status(400).body().has('$.code', 'sandbox_provider_deprecated');
+      r.status(400);
       const list = await owner.get('/v1/workspaces/:projectId/sessions', params);
       list.status(200);
       const sessions = list.json<Array<{ session_id: string }>>();

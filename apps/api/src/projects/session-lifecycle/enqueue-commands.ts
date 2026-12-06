@@ -64,6 +64,8 @@ export interface EnqueueContinueSessionCommandInput {
   /** `actorUserId` is the person who sent this prompt — see
    *  `QueuedContinueSessionPayload.bindTurnIdentity`. */
   bindTurnIdentity?: boolean;
+  /** See `QueuedContinueSessionPayload.checkSenderAgent`. */
+  checkSenderAgent?: boolean;
   authorSessionId?: string | null;
   noReply?: boolean;
   directFollowUp?: boolean;
@@ -93,6 +95,7 @@ export function buildContinueSessionCommandValues(input: EnqueueContinueSessionC
     ...(input.delivery ? { delivery: input.delivery } : {}),
     ...(input.overrides ? { overrides: input.overrides } : {}),
     ...(input.bindTurnIdentity ? { bindTurnIdentity: true } : {}),
+    ...(input.checkSenderAgent ? { checkSenderAgent: true } : {}),
     ...(input.authorSessionId ? { authorSessionId: input.authorSessionId } : {}),
     ...(input.noReply ? { noReply: true } : {}),
     ...(input.directFollowUp ? { directFollowUp: true } : {}),

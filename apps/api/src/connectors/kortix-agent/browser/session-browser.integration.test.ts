@@ -82,15 +82,41 @@ const byKey = new Map<string, string>();
 const status = new Map<string, string>();
 const tags = new Map<string, Record<string, string>>();
 const created = new Map<string, Record<string, unknown>>();
+/** A browser's files: what pages downloaded, and what was put in for a page to upload. `filesApi` false: a Platinum without the files API. */
+const downloadsOf = new Map<string, Map<string, Uint8Array>>();
+const uploadsOf = new Map<string, Map<string, Uint8Array>>();
+let filesApi = true;
+const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
 
 setPlatinumBrowsersFetchForTests(async (url, init) => {
   const method = init?.method ?? 'GET';
   const u = new URL(url);
   const path = u.pathname;
-  const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+  const raw = init?.body instanceof Uint8Array ? init.body : null;
+  const body = init?.body && !raw ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
   const key = (init?.headers as Record<string, string> | undefined)?.['Idempotency-Key'] ?? null;
   calls.push({ method, path, body, key });
   const browserId = /^\/v1\/browsers\/(brw_[^/]+)/.exec(path)?.[1];
+  const file = /\/(downloads|uploads)(?:\/([^/]+))?$/.exec(path);
+  if (browserId && file) {
+    if (!filesApi) return Response.json({ error: 'not found' }, { status: 404 });
+    const [, kind, name] = file;
+    const listed = (files: Map<string, Uint8Array>) =>
+      [...files].map(([n, b]) => ({ name: n, size: b.length, sha256: sha256(b), mime: 'application/octet-stream', created_at: '2026-12-06T12:00:00Z' }));
+    if (kind === 'uploads' && method === 'POST') {
+      const n = u.searchParams.get('name')!;
+      const files = uploadsOf.get(browserId) ?? new Map<string, Uint8Array>();
+      files.set(n, raw!);
+      uploadsOf.set(browserId, files);
+      return Response.json({ ...listed(files).find((f) => f.name === n), path: `/var/lib/pt-browser-files/uploads/${n}` }, { status: 201 });
+    }
+    const files = downloadsOf.get(browserId) ?? new Map<string, Uint8Array>();
+    if (kind === 'downloads' && method === 'GET' && !name) return Response.json({ downloads: listed(files), running: [] });
+    if (kind === 'downloads' && method === 'GET') {
+      const bytes = files.get(decodeURIComponent(name!));
+      return bytes ? new Response(bytes.slice()) : Response.json({ error: 'no such file in this browser', code: 'file_not_found' }, { status: 404 });
+    }
+  }
   if (method === 'POST' && path === '/v1/browsers') {
     let id = key ? byKey.get(key) : undefined;
     if (!id) {
@@ -279,9 +305,8 @@ test('agent-browser close deletes the browser and closes its run and window with
   expect(await closeSessionBrowser({ projectId: project.project_id, sessionId: attended, userId: USER, runId: other.runId })).toEqual({ closed: false });
 });
 
-test('the Browser connector with no account: open is the session’s own fresh browser, the panel shows it, agent-browser drives it, close deletes it', async () => {
-  const session = await fixtures.seedSession(project, USER);
-  await seedBox(session, 'active');
+/** The Browser connector in the workspace, and the agent's call through the real gateway naming no account (no `--account`). */
+async function browserConnector(session: string) {
   const connectorId = crypto.randomUUID();
   await db.insert(connectors).values({
     connectorId,
@@ -303,12 +328,21 @@ test('the Browser connector with no account: open is the session’s own fresh b
       binding: action.binding as Record<string, unknown>,
     });
   }
-  // The agent's own call through the real gateway, naming no account (no `--account`).
-  const agent = (actionPath: string) =>
+  const agent = (actionPath: string, args: Record<string, unknown> = {}) =>
     handleCall(
       makeDbGatewayDeps({ userId: USER, accountId: project.account_id, projectId: project.project_id, sessionId: session, subject: { userId: USER, groupIds: [] }, agentGrant: null } as never),
-      { projectId: project.project_id, accountId: project.account_id, subject: { userId: USER, groupIds: [] }, sessionId: session, connectorSlug: 'kortix-browser', actionPath, args: {} },
+      { projectId: project.project_id, accountId: project.account_id, subject: { userId: USER, groupIds: [] }, sessionId: session, connectorSlug: 'kortix-browser', actionPath, args },
     );
+  return { agent, remove: () => db.delete(connectors).where(eq(connectors.connectorId, connectorId)) };
+}
+
+/** A tool refusal: the in-process server answers MCP `isError`, which the gateway reports as `upstreamError`. */
+const refusal = (result: unknown): string => (result as { upstreamError?: string }).upstreamError ?? `not refused: ${JSON.stringify(result)}`;
+
+test('the Browser connector with no account: open is the session’s own fresh browser, the panel shows it, agent-browser drives it, close deletes it', async () => {
+  const session = await fixtures.seedSession(project, USER);
+  await seedBox(session, 'active');
+  const { agent, remove } = await browserConnector(session);
   const creates = () => calls.filter((c) => c.method === 'POST' && c.path === '/v1/browsers').length;
   try {
     const before = creates();
@@ -341,7 +375,56 @@ test('the Browser connector with no account: open is the session’s own fresh b
     for (let i = 0; i < 50 && status.get(run.platinumBrowserId!) !== 'deleted'; i++) await new Promise((r) => setTimeout(r, 20));
     expect(status.get(run.platinumBrowserId!)).toBe('deleted');
   } finally {
-    await db.delete(connectors).where(eq(connectors.connectorId, connectorId));
+    await remove();
+  }
+});
+
+test('files: upload_file puts a workspace file into the session’s browser for agent-browser upload; downloads lists and returns what its pages downloaded', async () => {
+  const session = await fixtures.seedSession(project, USER);
+  await seedBox(session, 'active');
+  const { agent, remove } = await browserConnector(session);
+  const csv = new TextEncoder().encode('region,revenue\nSüd,"987,001.00"\n');
+  try {
+    // No browser yet: nothing to put a file in.
+    expect(refusal(await agent('upload_file', { name: 'report.csv', attachments: [Buffer.from(csv).toString('base64')] }))).toContain('session_browser_none');
+    await agent('open');
+    const run = (await openRun(session))!;
+    const browserId = run.platinumBrowserId!;
+
+    // --attach fills attachments with the file's base64; Platinum gets the exact bytes and answers its path in the browser.
+    const put = (await agent('upload_file', { name: 'report.csv', attachments: [Buffer.from(csv).toString('base64')] })) as { status: string; output: Record<string, unknown> };
+    expect(put).toMatchObject({ status: 'ok', risk: 'read' });
+    expect(put.output).toMatchObject({ name: 'report.csv', size: csv.length, sha256: sha256(csv), path: '/var/lib/pt-browser-files/uploads/report.csv' });
+    expect(put.output.next).toBe('agent-browser upload <file input> /var/lib/pt-browser-files/uploads/report.csv');
+    expect(uploadsOf.get(browserId)?.get('report.csv')).toEqual(csv);
+    expect(refusal(await agent('upload_file', { name: 'report.csv' }))).toContain('browser_file_required');
+    expect(await agent('upload_file', { attachments: ['AA=='] })).toMatchObject({ status: 'denied', reason: 'invalid_args' });
+
+    // A page's download stays in the browser: listed with its size and sha256, then returned whole.
+    expect((await agent('downloads')) as unknown).toMatchObject({ status: 'ok', output: { downloads: [], running: [] } });
+    const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0xff, 0x00]);
+    downloadsOf.set(browserId, new Map([['INV-1.pdf', pdf]]));
+    const listed = (await agent('downloads')) as { output: { downloads: unknown[]; next: string } };
+    expect(listed.output.downloads).toEqual([expect.objectContaining({ name: 'INV-1.pdf', size: pdf.length, sha256: sha256(pdf) })]);
+    expect(listed.output.next).toContain('base64 -d > /workspace/<name>');
+    const got = (await agent('downloads', { name: 'INV-1.pdf' })) as { output: { content_base64: string; sha256: string } };
+    expect(new Uint8Array(Buffer.from(got.output.content_base64, 'base64'))).toEqual(pdf);
+    expect(got.output.sha256).toBe(sha256(pdf));
+    expect(refusal(await agent('downloads', { name: 'nope.pdf' }))).toContain('browser_file_not_found');
+    // Too large to come back inside the answer: refused from the listing, the bytes never read.
+    downloadsOf.get(browserId)!.set('big.bin', new Uint8Array(16 * 2 ** 20 + 1));
+    const reads = calls.filter((c) => c.path.endsWith('/downloads/big.bin')).length;
+    expect(refusal(await agent('downloads', { name: 'big.bin' }))).toContain('browser_file_too_large');
+    expect(calls.filter((c) => c.path.endsWith('/downloads/big.bin')).length).toBe(reads);
+
+    // A Platinum without the files API: the agent is told to use curl or the person, not a raw 404.
+    filesApi = false;
+    expect(refusal(await agent('downloads'))).toContain('browser_files_unavailable');
+    expect(refusal(await agent('upload_file', { name: 'report.csv', attachments: ['AA=='] }))).toContain('browser_files_unavailable');
+  } finally {
+    filesApi = true;
+    await agent('close');
+    await remove();
   }
 });
 
