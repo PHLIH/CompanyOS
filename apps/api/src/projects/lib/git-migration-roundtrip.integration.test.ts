@@ -45,8 +45,8 @@ mock.module('../git-backends/registry', () => ({ ...realRegistry,
 const realGit = await import('./git');
 const resolveProjectUpstream = realGit.resolveProjectUpstream;
 mock.module('./git', () => ({ ...realGit,
-  resolveProjectUpstream: async (project: { repoUrl: string | null }, scope?: 'read' | 'write') =>
-    project.repoUrl === managedUrl ? { url: local(managedUrl), headers: {} } : resolveProjectUpstream(project as never, scope),
+  resolveProjectUpstream: async (...[project, scope]: Parameters<typeof resolveProjectUpstream>): ReturnType<typeof resolveProjectUpstream> =>
+    project.repoUrl === managedUrl ? { url: local(managedUrl), headers: {} } : resolveProjectUpstream(project, scope),
   resolveGitHubImportWithPat: async ({ repoUrl }: { repoUrl: string }) => {
     const name = new URL(repoUrl).pathname.split('/')[2]!.replace(/\.git$/, '');
     const repo: GitHubRepo = { id: name.length, name, full_name: `example-org/${name}`, private: true,
