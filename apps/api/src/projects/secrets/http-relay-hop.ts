@@ -3,7 +3,7 @@ import { Readable } from 'node:stream';
 import * as relayContract from '@kortix/api-contract/secret-relay';
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
-import { config } from '../../config';
+import { masterKeysForReading } from '../../shared/master-key';
 import {
   type PresentedHandleRefusal,
   classifyPresentedHandles,
@@ -336,7 +336,7 @@ async function frameRelayRequest(
     headers: Object.fromEntries(ctx.meta.headers),
     body: framing.bufferedBody,
   });
-  const refusals = classifyPresentedHandles(surface, ctx.authz.facts, config.API_KEY_SECRET);
+  const refusals = classifyPresentedHandles(surface, ctx.authz.facts, masterKeysForReading());
   if (refusals.length > 0) await auditRefusals(ctx.auditBase, refusals);
 
   return { ...framing, requestSubstituter, disposables, disposeAll, refusals };
@@ -354,7 +354,7 @@ function classifyRequestBodyPrefix(
 ) {
   if (prefix.byteLength === 0) return;
   const surface = requestSurfaceText({ url: '', headers: {}, body: prefix });
-  const found = classifyPresentedHandles(surface, facts, config.API_KEY_SECRET);
+  const found = classifyPresentedHandles(surface, facts, masterKeysForReading());
   if (found.length === 0) return;
   void auditRefusals(auditBase, found, 'request_body');
 }

@@ -191,6 +191,10 @@ const envSchema = z.object({
 
   // ── API Key Hashing (REQUIRED) ───────────────────────────────────────────
   API_KEY_SECRET: z.string().min(1, 'API_KEY_SECRET is required — API key hashing will fail'),
+  // The master key this one replaced, during a rotation only. Read-only: values
+  // and token hashes written under it stay readable (shared/master-key.ts)
+  // until scripts/rotate-master-key.ts has rewritten them. Never signs anything.
+  API_KEY_SECRET_PREVIOUS: optStr,
 
   // ── Internal Deployment Controls (optional, safe defaults for self-hosted) ─
   // `preview` = ephemeral per-PR API on EKS (shares the dev data plane, never
@@ -1426,6 +1430,19 @@ function validateEnv(): z.infer<typeof envSchema> {
       issues.push({ var: 'KORTIX_GITHUB_APP_CLIENT_SECRET', message: oauthHint, level: 'warn' });
   }
 
+  // The master key derives every data key and signs short-lived tokens: a short
+  // one can be brute-forced from a single token. Warn rather than refuse, so a
+  // deployment can still start and rotate it
+  // (.agents/skills/compliance/references/key-management.md).
+  const masterKey = (raw as any).API_KEY_SECRET;
+  if (typeof masterKey === 'string' && masterKey.length > 0 && masterKey.length < 32) {
+    issues.push({
+      var: 'API_KEY_SECRET',
+      message: `Only ${masterKey.length} characters: use 32 or more random characters (openssl rand -base64 32) and rotate it with API_KEY_SECRET_PREVIOUS`,
+      level: 'warn',
+    });
+  }
+
   // ── Conditional: Tunnel enabled → need signing secret ──────────────────
   const tunnelEnabled =
     (raw as any).TUNNEL_ENABLED !== 'false' && (raw as any).TUNNEL_ENABLED !== false;
@@ -1639,6 +1656,7 @@ export const config = {
 
   // ─── API Key Hashing ──────────────────────────────────────────────────────
   API_KEY_SECRET: env.API_KEY_SECRET,
+  API_KEY_SECRET_PREVIOUS: env.API_KEY_SECRET_PREVIOUS,
 
   // ─── Composio Connect (Connector connect provider) ─────────────────────────
   COMPOSIO_API_KEY: env.COMPOSIO_API_KEY,

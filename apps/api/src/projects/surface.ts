@@ -177,7 +177,7 @@ export { mayResolveApproval } from './lib/approval-authority';
 export { approvalCallerOf } from './lib/http-approval-caller';
 export { approvalTargetSession, expireDueApprovals } from './lib/connector-approval-decision';
 export { projectsApp } from './lib/app';
-export { decryptProjectSecret, encryptProjectSecret } from './secrets/envelope';
+export { decryptProjectSecret, encryptProjectSecret, rewriteProjectSecretForCurrentKey } from './secrets/envelope';
 export {
   confineSharedProjectSecretToConnector,
   listProjectSecretNamesForConsumer,

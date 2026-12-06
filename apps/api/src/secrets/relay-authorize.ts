@@ -23,7 +23,6 @@
  * upgrade receives their verdict through a signed ticket rather than redoing
  * them.
  */
-import { createHash } from 'node:crypto';
 import {
   projectSecrets,
   projectSessionSecretHandles,
@@ -31,7 +30,7 @@ import {
   type SecretEgressPolicy,
 } from '@kortix/db';
 import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
-import { config } from '../config';
+import { masterKeysForReading } from '../shared/master-key';
 import { decryptProjectSecret, intersectSecretGrants } from '../projects/secrets';
 import { ACTIVE_SESSION_STATUSES } from '../projects/lib/session-status';
 import { db } from '../shared/db';
@@ -42,9 +41,8 @@ import type { SecretBrokerError, SecretSubstitution } from './http-broker';
 import { networkBoundaryPolicyError } from './network-boundary';
 import {
   matchRule,
-  mintHandle,
   myKortixDeliversHandles,
-  parseHandle,
+  remintHandle,
   resolveSecretDelivery,
   type OutboundRequestShape,
 } from './strategy';
@@ -158,12 +156,15 @@ export async function resolveSpendableHandles(input: {
     facts.set(row.lookupId, { identifier: row.identifier, spendable, hostAdmitted });
     if (!spendable || !hostAdmitted || !shared) continue;
 
-    const handle = mintHandle({
+    // Current master key first, then the previous one during a rotation
+    // (shared/master-key.ts): the session keeps the handle it was given.
+    const handle = remintHandle({
       lookupId: row.lookupId,
       prefix: shared.handlePrefix,
-      rootSecret: config.API_KEY_SECRET,
+      handleHash: row.handleHash,
+      rootSecrets: masterKeysForReading(),
     });
-    if (createHash('sha256').update(handle).digest('hex') !== row.handleHash) {
+    if (handle === null) {
       console.warn('[secret-broker] skipped a handle whose stored hash no longer matches', {
         projectId: input.projectId,
         sessionId: input.sessionId,
@@ -171,7 +172,6 @@ export async function resolveSpendableHandles(input: {
       });
       continue;
     }
-    if (!parseHandle(handle, config.API_KEY_SECRET).ok) continue;
     substitutions.push({
       identifier: row.identifier,
       handle,
