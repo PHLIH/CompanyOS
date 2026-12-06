@@ -12,7 +12,6 @@ mock.module('@kortix/sdk/react', () => ({
   useArtifacts: () => ({ data: undefined }),
   useWorkspaceApps: () => ({ data: undefined }),
   useWorkspaceSessions: () => ({ sessions: [], isLoading: false }),
-  useWorkspaceCalendarPeople: () => ({ data: undefined }),
   useChangeRequests: () => ({ data: undefined }),
   useProjectSearch: (_projectId: string, input: { q: string }, options: { enabled: boolean }) => {
     const q = input.q.trim();

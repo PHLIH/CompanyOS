@@ -1,10 +1,11 @@
 'use client';
 
 import { ArrowSquareOutIcon } from '@phosphor-icons/react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from '../../../i18n';
 import { Button } from '../../../primitives/button';
-import { InputGroup, InputGroupInput } from '../../../primitives/input-group';
+import { Field, FieldLabel } from '../../../primitives/field';
+import { Input } from '../../../primitives/input';
 import Loading from '../../../primitives/loading';
 
 function hostOf(url: string): string {
@@ -23,8 +24,9 @@ function hostOf(url: string): string {
  * The sign-in finishes only when the code comes back here, and a flow that
  * gets no code expires after 10 minutes (`FLOW_TTL_MS`). Most expired Claude
  * sign-ins were people who approved on claude.com and never came back, so the
- * step spells out the round trip as three numbered steps, and it moves the
- * cursor to the code field when the person returns to this tab.
+ * step spells out the round trip as three numbered steps, puts the code field
+ * below them as its own labeled field, and moves the cursor there when the
+ * person returns to this tab.
  */
 export function ClaudeCodeStep({
   url,
@@ -39,6 +41,7 @@ export function ClaudeCodeStep({
   const tSheet = useTranslations('providerSheet');
   const [code, setCode] = useState('');
   const input = useRef<HTMLInputElement>(null);
+  const codeId = useId();
   const canSubmit = !!url && code.trim().length > 0 && !checking;
 
   // claude.com opens in another tab. Back on this one, the code field is
@@ -56,54 +59,58 @@ export function ClaudeCodeStep({
   }, []);
 
   return (
-    <ol className="bg-muted/60 divide-border divide-y rounded-lg px-4" data-provider-claude-code="">
-      <ClaudeStep number={1} title={t('stepApproveTitle')} description={t('stepApproveDescription')}>
-        {url ? (
-          <Button size="sm" variant="secondary" className="gap-1.5" asChild>
-            <a href={url} target="_blank" rel="noopener noreferrer">
-              {tSheet('openLink', { host: hostOf(url) })}
-              <ArrowSquareOutIcon className="size-3.5 shrink-0" />
-            </a>
-          </Button>
-        ) : (
-          <p className="text-muted-foreground flex items-center gap-2 text-xs">
-            <Loading className="size-3.5 shrink-0" />
-            {t('starting')}
-          </p>
-        )}
-      </ClaudeStep>
-      <ClaudeStep number={2} title={t('stepCopyTitle')} description={t('stepCopyDescription')} />
-      <ClaudeStep number={3} title={t('stepPasteTitle')} description={t('stepPasteDescription')}>
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (canSubmit) onSubmit(code.trim());
-          }}
-        >
-          <InputGroup className="h-8 min-w-0 flex-1">
-            <InputGroupInput
+    <div className="space-y-4" data-provider-claude-code="">
+      <ol className="bg-muted/60 divide-border divide-y rounded-lg px-4">
+        <ClaudeStep number={1} title={t('stepApproveTitle')} description={t('stepApproveDescription')}>
+          {url ? (
+            <Button size="sm" variant="secondary" className="gap-1.5" asChild>
+              <a href={url} target="_blank" rel="noopener noreferrer">
+                {tSheet('openLink', { host: hostOf(url) })}
+                <ArrowSquareOutIcon className="shrink-0" />
+              </a>
+            </Button>
+          ) : (
+            <p className="text-muted-foreground flex items-center gap-2 text-xs">
+              <Loading className="size-3.5 shrink-0" />
+              {t('starting')}
+            </p>
+          )}
+        </ClaudeStep>
+        <ClaudeStep number={2} title={t('stepCopyTitle')} description={t('stepCopyDescription')} />
+        <ClaudeStep number={3} title={t('stepPasteTitle')} description={t('stepPasteDescription')} />
+      </ol>
+      {/* The code is where the sign-in finishes: a labeled field of its own, outside the muted steps. */}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (canSubmit) onSubmit(code.trim());
+        }}
+      >
+        <Field>
+          <FieldLabel htmlFor={codeId}>{t('codeLabel')}</FieldLabel>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              id={codeId}
               ref={input}
               autoFocus
               autoComplete="off"
               spellCheck={false}
               data-1p-ignore=""
               data-lpignore="true"
-              aria-label={t('codeLabel')}
               placeholder={t('codePlaceholder')}
               value={code}
               disabled={!url || checking}
               onChange={(event) => setCode(event.target.value)}
-              className="font-mono text-xs"
+              className="min-w-0 font-mono sm:flex-1"
             />
-          </InputGroup>
-          <Button type="submit" size="sm" disabled={!canSubmit} className="gap-1.5">
-            {checking ? <Loading className="size-3.5 shrink-0" /> : null}
-            {checking ? t('connecting') : t('connect')}
-          </Button>
-        </form>
-      </ClaudeStep>
-    </ol>
+            <Button type="submit" disabled={!canSubmit} className="gap-1.5">
+              {checking ? <Loading className="shrink-0" /> : null}
+              {checking ? t('connecting') : t('connect')}
+            </Button>
+          </div>
+        </Field>
+      </form>
+    </div>
   );
 }
 

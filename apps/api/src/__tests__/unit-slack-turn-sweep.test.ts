@@ -14,6 +14,7 @@ const rec = (fn: string) => (...args: unknown[]) => {
 };
 
 mock.module('../channels/slack-api', () => ({
+  threadMessages: async () => [],
   addReaction: rec('addReaction'),
   removeReaction: rec('removeReaction'),
   setAssistantStatus: async () => {},

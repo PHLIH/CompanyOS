@@ -563,6 +563,8 @@ export const qk = {
     appEvents: (id: string, appId: string) => [...qk.project.apps(id), appId, 'events'] as const,
     /** Machines of one App (capability `machines`). */
     appMachines: (id: string, appId: string) => [...qk.project.apps(id), appId, 'machines'] as const,
+    /** Custom domains of one App (capability `custom_domains`). */
+    appDomains: (id: string, appId: string) => [...qk.project.apps(id), appId, 'domains'] as const,
     /** Volumes of one App (capability `volumes`). */
     appVolumes: (id: string, appId: string) => [...qk.project.apps(id), appId, 'volumes'] as const,
     /** Snapshots of one volume (capability `snapshots`). */
@@ -607,6 +609,9 @@ export const qk = {
     /** `listWorkspaceEventTypes` — the types seen, with counts, for one prefix. */
     workspaceEventTypes: (id: string, prefix: string) =>
       [...qk.project.workspaceEvents(id), 'types', prefix] as const,
+    /** `listWorkspaceEventCatalog` — every event type the workspace can listen to, by source. */
+    workspaceEventCatalog: (id: string) =>
+      [...qk.project.workspaceEvents(id), 'catalog'] as const,
 
     /** Every conversation read of a project (flag `agent_rooms`): the prefix of
      *  the keys below, so a post or a read refreshes the list, the unread
@@ -762,13 +767,13 @@ export const qk = {
     evalTrial: (id: string, jobId: string, trialId: string) => [...qk.project.evalJob(id, jobId), 'trial', trialId] as const,
     /** `listWorkspaceEvalTasks` of a suite. */
     evalTasks: (id: string, suite: string) => [...qk.project.evals(id), 'tasks', suite] as const,
-    /** Every calendar key starts with it (flag `calendar`). */
+    /** @deprecated The calendar was removed (2026-12-04). Every calendar key starts with it. Removed in the next major. */
     calendar: (id: string) => [...qk.project.scope(id), 'calendar'] as const,
-    /** `listWorkspaceCalendarItems` of one window and filter (`key`: the query as a string). */
+    /** @deprecated The calendar was removed (2026-12-04). `listWorkspaceCalendarItems` of one window and filter. Removed in the next major. */
     calendarItems: (id: string, key: string) => [...qk.project.calendar(id), 'items', key] as const,
-    /** `getWorkspaceCalendarItem` — one item and its comments. */
+    /** @deprecated The calendar was removed (2026-12-04). `getWorkspaceCalendarItem`. Removed in the next major. */
     calendarItem: (id: string, itemId: string) => [...qk.project.calendar(id), 'item', itemId] as const,
-    /** `listWorkspaceCalendarPeople` — who can be assigned or mentioned. */
+    /** @deprecated The calendar was removed (2026-12-04). `listWorkspaceCalendarPeople`. Removed in the next major. */
     calendarPeople: (id: string) => [...qk.project.calendar(id), 'people'] as const,
     /** `listSessionReminders` — `GET /projects/:id/sessions/:sid/reminders`. */
     sessionReminders: (id: string, sessionId: string) =>

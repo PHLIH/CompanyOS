@@ -144,6 +144,20 @@ const HOST_LABEL_CACHE_MAX = 10_000;
 // host label, so it never costs a table scan (the TLS-check gate is anonymous).
 const HOST_LABEL_SHAPE = /^[a-z0-9-]{1,63}$/;
 
+/**
+ * The host label of every sandbox a preview can still open: provisioning,
+ * active or stopped (opening a stopped one wakes it). An archived or failed
+ * sandbox serves nothing. The on-demand TLS gate issues preview certificates
+ * for these.
+ */
+export async function listLiveSandboxHostLabels(): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ label: sql<string>`replace(lower(${sessionSandboxes.externalId}), '_', '-')` })
+    .from(sessionSandboxes)
+    .where(sql`${sessionSandboxes.externalId} is not null and ${sessionSandboxes.status} in ('provisioning', 'active', 'stopped')`);
+  return rows.map((row) => row.label);
+}
+
 export async function resolveExternalIdFromHostLabel(label: string): Promise<string | null> {
   const key = label.toLowerCase();
   if (!HOST_LABEL_SHAPE.test(key)) return null;

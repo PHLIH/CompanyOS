@@ -49,8 +49,10 @@ Subcommands:
                           manifest from the server. The one-click install
                           never needs this.
 
-Email (Resend Inboxes, experimental — kortix workspaces features enable email_channel;
-  your own Resend account: https://resend.com/docs/dashboard/inboxes/introduction):
+Email (Resend Inboxes, experimental — kortix workspaces features enable email_channel).
+  With no --api-key, Kortix creates the inbox on its managed domain, paid from
+  credits at Resend's price (see \`kortix channels status\`). Or bring your own
+  Resend account: https://resend.com/docs/dashboard/inboxes/introduction
   Every inbox is an ACCOUNT of the workspace's email connector (kortix_email):
   add as many as you need; each is only yours or shared with the workspace.
   email inboxes [--json]          The inboxes you can see.
@@ -142,8 +144,8 @@ Connect options:
                           SLACK_SIGNING_SECRET. Or \`-\` for stdin.
 
 Email options:
-  --api-key <re_…>        Your Resend API key (full access). Or \`-\` for stdin.
-                          Required unless Kortix-managed email is on.
+  --api-key <re_…>        Your own Resend API key (full access). Or \`-\` for stdin.
+                          Leave it out for a Kortix-managed inbox where offered.
   --display-name <n>      From-name on outgoing mail (default: workspace name).
   --username <u>          Local part of a NEW inbox.
   --domain <d>            Domain of a NEW inbox (your Resend domain, or the

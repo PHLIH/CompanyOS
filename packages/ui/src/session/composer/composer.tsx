@@ -52,6 +52,7 @@ import {
   isModelRequiredButUnavailable,
   NO_MODEL_AVAILABLE_ACTION_MESSAGE,
   NO_MODEL_AVAILABLE_MESSAGE,
+  noModelSendAction,
   resolveAvailableSelectedModel,
   modelRejectingAttachedImages,
 } from '../models/model-availability';
@@ -320,6 +321,8 @@ export interface SessionChatInputProps {
   clearOnSend?: ComposerSendReset;
   modelRequired?: boolean;
   modelsLoading?: boolean;
+  /** The model catalog failed to load: the picker offers this retry. */
+  onRetryModels?: () => void;
   autoFocus?: boolean;
   placeholder?: string;
   /**
@@ -649,6 +652,7 @@ function ComposerImpl(props: SessionChatInputProps) {
   clearOnSend = true,
   modelRequired = false,
   modelsLoading = false,
+  onRetryModels,
   autoFocus,
   placeholder = 'Ask anything…',
   hint,
@@ -1441,30 +1445,35 @@ function ComposerImpl(props: SessionChatInputProps) {
     onTypeAhead: handleTypeAhead,
   });
 
-  const { hasSelectableModels, isSelectableModel, entitlementsPending } =
-    useModelConnectionGate(models);
-  const availableSelectedModel = entitlementsPending
-    ? selectedModel
-    : resolveAvailableSelectedModel(selectedModel, isSelectableModel);
+  const {
+    hasSelectableModels,
+    isSelectableModel,
+    canConnectProvider,
+    openConnectProvider,
+    modal: providerModal,
+  } = useModelConnectionGate(models);
+  const availableSelectedModel = resolveAvailableSelectedModel(selectedModel, isSelectableModel);
   // A program agent (`run`) runs its command, never a model: no model is needed to send.
   const programAgent = resolveProgramAgent(primaryAgents, selectedAgent);
   const needsModel = modelRequired && !programAgent;
+  // A catalog that failed to load is not an empty one: its answer is not in
+  // yet either, so nothing below reads it as "no model". The picker offers the
+  // retry (KRTX-5451).
+  const catalogPending = modelsLoading || !!onRetryModels;
   const modelUnavailable = isModelRequiredButUnavailable({
     modelRequired: needsModel,
     selectedModel: availableSelectedModel,
     lockForQuestion,
-    // The same two "not in yet" flags `noModelsConnected` below reads. Without
-    // them this refused every send made before the catalog landed — project
-    // home paints a focusable composer ~1.1s after navigation, while
+    // The same "not in yet" flag `noModelsConnected` below reads. Without it
+    // this refused every send made before the catalog landed — project home
+    // paints a focusable composer ~1.1s after navigation, while
     // `/model-picker`, `/detail` and `/model-defaults` are all still in flight.
-    modelsLoading,
-    entitlementsPending,
+    modelsLoading: catalogPending,
   });
   const noModelsConnected =
     needsModel &&
     !lockForQuestion &&
-    !modelsLoading &&
-    !entitlementsPending &&
+    !catalogPending &&
     (!availableSelectedModel || !hasSelectableModels);
   // Quotes alone are a message — but not an answer: a question-locked send
   // takes only the typed text, so quotes cannot enable it there.
@@ -1478,7 +1487,10 @@ function ComposerImpl(props: SessionChatInputProps) {
    * prompt and runs under the agent that asked it.
    */
   const agentUnavailable = noAccessibleAgents && !lockForQuestion;
-  const submitDisabled = disabled || modelUnavailable || agentUnavailable || lockForApproval;
+  const noModelAction = noModelSendAction({ modelUnavailable, canConnectProvider });
+  // Send stays clickable with no model when it can open the provider setup instead.
+  const submitDisabled =
+    disabled || noModelAction === 'refuse' || agentUnavailable || lockForApproval;
   /** A failed upload refuses Send. The Send control's tooltip says why. */
   const attachmentFailed = attachmentsBlockSend(promptAttachmentItems);
   /** The selected model cannot read an attached image: the tray under the card and Send say so. */
@@ -1833,7 +1845,12 @@ function ComposerImpl(props: SessionChatInputProps) {
         errorToast(NO_AGENT_ACCESS_LABEL, { description: NO_AGENT_ACCESS_HINT });
         return;
       }
-      if (modelUnavailable) {
+      // Enter and Send alike: the draft stays in the editor and nothing is sent.
+      if (noModelAction === 'open-provider-setup') {
+        openConnectProvider('providers');
+        return;
+      }
+      if (noModelAction === 'refuse') {
         errorToast(NO_MODEL_AVAILABLE_MESSAGE, {
           description: NO_MODEL_AVAILABLE_ACTION_MESSAGE,
         });
@@ -2089,7 +2106,8 @@ function ComposerImpl(props: SessionChatInputProps) {
     },
     [
       agentUnavailable,
-      modelUnavailable,
+      noModelAction,
+      openConnectProvider,
       modelRejectingImages,
       lockForApproval,
       disabled,
@@ -2237,15 +2255,23 @@ function ComposerImpl(props: SessionChatInputProps) {
         prefillId,
         landedPrefillId,
         submittedPrefillId: submittedPrefillIdRef.current,
-        submitDisabled,
-        loading: modelsLoading || entitlementsPending,
+        // A prefill never opens the provider setup by itself: it waits for a model.
+        submitDisabled: submitDisabled || modelUnavailable,
+        loading: catalogPending,
       })
     ) {
       return;
     }
     submittedPrefillIdRef.current = prefillId as number;
     handleSubmitRef.current();
-  }, [submitWhenReady, prefillId, landedPrefillId, submitDisabled, modelsLoading, entitlementsPending]);
+  }, [
+    submitWhenReady,
+    prefillId,
+    landedPrefillId,
+    submitDisabled,
+    modelUnavailable,
+    catalogPending,
+  ]);
 
   /**
    * Up/Down through prompt history. Only from an empty composer, or while a
@@ -2395,6 +2421,7 @@ function ComposerImpl(props: SessionChatInputProps) {
         parentClassName,
       )}
     >
+      {providerModal}
       <ComposerAboveCard {...props} {...aboveProps} />
       <ComposerCard {...props} {...cardProps} />
     </div>

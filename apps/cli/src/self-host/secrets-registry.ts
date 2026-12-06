@@ -165,11 +165,7 @@ export const SECRET_DEFS: SecretDef[] = [
 
   // Connectors
   { key: 'COMPOSIO_API_KEY', category: 'connectors', kind: 'operator', required: false },
-  { key: 'PIPEDREAM_CLIENT_ID', category: 'connectors', kind: 'operator', required: false },
-  { key: 'PIPEDREAM_CLIENT_SECRET', category: 'connectors', kind: 'operator', required: false },
-  { key: 'PIPEDREAM_PROJECT_ID', category: 'connectors', kind: 'operator', required: false },
   { key: 'POSTMAN_API_KEY', category: 'connectors', kind: 'operator', required: false },
-  { key: 'PIPEDREAM_WEBHOOK_SECRET', category: 'connectors', kind: 'operator', required: false },
   // JSON: Kortix's own OAuth clients for MCP catalogue apps without dynamic
   // client registration (apps/api/src/connectors/mcp-apps.ts).
   { key: 'KORTIX_OAUTH_CLIENTS', category: 'connectors', kind: 'operator', required: false },
@@ -325,12 +321,7 @@ export const KEY_SERVICE_MAP: Record<string, readonly string[]> = {
 
   // Connectors
   COMPOSIO_API_KEY: ['kortix-api'],
-  PIPEDREAM_CLIENT_ID: ['kortix-api'],
-  PIPEDREAM_CLIENT_SECRET: ['kortix-api'],
-  PIPEDREAM_PROJECT_ID: ['kortix-api'],
   POSTMAN_API_KEY: ['kortix-api'],
-  PIPEDREAM_ENVIRONMENT: ['kortix-api'],
-  PIPEDREAM_WEBHOOK_SECRET: ['kortix-api'],
   KORTIX_OAUTH_CLIENTS: ['kortix-api'],
   KORTIX_OAUTH_CALLBACK_ORIGIN: ['kortix-api'],
 

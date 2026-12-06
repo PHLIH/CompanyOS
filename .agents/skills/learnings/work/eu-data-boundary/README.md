@@ -20,7 +20,7 @@ One switch per account: `kortix.accounts.data_boundary = 'eu'`.
 - Routes: `GET|PATCH /v1/accounts/:id/data-boundary` (`apps/api/src/accounts/core/data-boundary.ts`).
 - SDK: `getAccountDataBoundary`, `setAccountDataBoundary`, `isDataBoundaryRefusal`, `kortix.accounts.dataBoundary`.
 - CLI: `kortix accounts data-boundary [status|on|off]`.
-- Web: Workspace settings → Settings → Security → EU data boundary (one
+- Web: Workspace settings → General → Compliance → EU data boundary (one
   box: the switch, what blocks it, where each part's data goes).
 - Create: **Keep this workspace's data in the EU** on the new-workspace form
   (unchecked by default, managed config only), `data_boundary: 'eu'` on
@@ -30,7 +30,7 @@ One switch per account: `kortix.accounts.data_boundary = 'eu'`.
 
 While on, each refused feature answers `403 {code: "data_boundary", feature}`:
 sandboxes outside the Platinum home region or on another provider
-(`sandbox_region`, `sandbox_provider`) and Composio/Pipedream (`connectors`).
+(`sandbox_region`, `sandbox_provider`) and Composio (`connectors`).
 A session whose /workspace volume was recorded in another region before the
 switch fails before the box create.
 
@@ -46,7 +46,7 @@ setup (`DataBoundaryModelsNotice`) and `kortix providers set|login|claude|custom
 show it as a warning.
 
 Turning it on answers `409 data_boundary_blocked` while the account has Files
-in a non-EU region, a session sandbox outside the EU, or a Composio/Pipedream
+in a non-EU region, a session sandbox outside the EU, or a Composio
 connection.
 
 A new workspace can start with it on: `startInsideDataBoundary`
@@ -60,8 +60,8 @@ it: that config lives on GitHub in the US.
 
 Route checks give the clean 403. The database is the guarantee:
 
-- A trigger on `connector_connections` (Composio/Pipedream, not revoked),
-  `connectors` (`provider_type` changes to Composio/Pipedream while a live
+- A trigger on `connector_connections` (Composio, not revoked),
+  `connectors` (`provider_type` changes to Composio while a live
   connection uses it: a kortix.yaml sync rewrites it in place),
   `chat_installs` (dropped by 20261203230619826_data_boundary_allow_channels:
   channels are allowed since 2026-12-04), `drives`
@@ -176,16 +176,15 @@ the EU without refusing anything:
 10. Scope narrowed (2026-12-04): "slack and teams and other stuff should be
     enabled if users are using them". Channels, web search, dictation and push
     work while on, through the US, shown as `depends`. A connected channel no
-    longer blocks the turn-on. Composio stays refused; Pipedream stays refused
-    until it is removed from the product.
+    longer blocks the turn-on. Composio stays refused.
 11. Setup (2026-12-04): a checkbox on the new-workspace form, unchecked by
     default, shown to everyone.
 12. Wording (2026-12-04, after v0.17.0 reached prod): with the switch off,
     **Sandboxes and files** shows where they are now (`in_eu` on an EU home
     region unless a blocker lists one or the `us_region` flag starts new
     sessions in the US), not what could happen. The status names Composio
-    only: Pipedream is unconfigured on Cloud and is being removed (it stays
-    refused in code). Channels say the connected service decides where
+    only: Kortix removed Pipedream (2026-12-04, see `../pipedream-removal/`).
+    Channels say the connected service decides where
     messages are kept; Kortix email inboxes (Resend) and phone numbers
     (Telnyx) are in the US. Push says it means the mobile app, which reaches
     phones through Apple and Google (and Expo); browser pushes are end-to-end
@@ -223,8 +222,8 @@ the EU without refusing anything:
 - Files outside the EU: no user surface moves or deletes the Files drive.
   Decision (2026-12-03): the blocker tells the customer to contact
   support@kortix.com, and the web card's **Contact us** opens that email with
-  the account id. Only workspaces that ran with the `us_region` flag have
-  one. Support runbook, as run on dev on 2026-12-03:
+  the account id. Only workspaces whose region was `us` (before 2026-12-04:
+  the `us_region` flag) have one. Support runbook, as run on dev on 2026-12-03:
   1. Find the drive: `select drive_id, name, platinum_volume_region from
      kortix.drives where account_id = '<account_id>' and
      platinum_volume_region is not null`.
@@ -232,14 +231,17 @@ the EU without refusing anything:
      apps/api/scripts/move-drives-region.ts move --env <env> --to home
      --drive <drive_id>` (`--env` must match INTERNAL_KORTIX_ENV).
   3. The same command with `--apply`. It prints `moved=1`.
-  4. Turn off the workspace's `us_region` flag (admin features API).
+  4. Nothing to switch: Files decide the workspace region, so it reads `eu`
+     once they moved (`GET /v1/workspaces/:id/region`); the `us_region` flag
+     ("US sandboxes") reads the region choice (`work/workspace-regions/`).
   5. Tell the customer to reload the Security page; sessions still in the US
      are deleted there with **Delete sessions**.
 - Deleted sessions keep their /workspace volume outside the EU for the 30-day
   trash window, also with the switch on (the purge deletes it). Open
   question: delete those volumes at once for a boundary account, and restore
   such a session with an empty /workspace in the EU?
-- The `us_region` flag is still listed for a boundary account (the registry's
-  `available()` cannot see the account); turning it on answers 403.
+- Resolved 2026-12-04: the `us_region` flag ("US sandboxes") writes the
+  workspace region through the region rules; for a boundary account turning
+  it on answers 403 `data_boundary`.
 - Marketing and the subprocessors page: claim "EU data boundary" only when
   `complete` can be true (both open parts closed).

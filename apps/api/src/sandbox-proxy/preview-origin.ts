@@ -58,6 +58,8 @@ import {
   resolvePublicShare,
   touchPublicShare,
 } from '../shared/session-public-shares';
+import { notePreviewPortInUse } from './preview-ports-in-use';
+import { logger } from '../lib/logger';
 
 export interface ResolvedPreviewRequest {
   target: ResolvedPreviewHost;
@@ -187,7 +189,7 @@ async function authenticatePublicShare(
   token: string | null,
   sandboxId: string,
   port: number,
-): Promise<{ shareId: string; mode: string; filePath: string | null } | { dead: { status: number } } | null> {
+): Promise<{ shareId: string; accountId: string; mode: string; filePath: string | null } | { dead: { status: number } } | null> {
   if (!token) return null;
   const resolved = await resolvePublicShare(token);
   if (!resolved.ok) {
@@ -219,6 +221,7 @@ async function authenticatePublicShare(
   void touchPublicShare(share.shareId).catch(() => {});
   return {
     shareId: share.shareId,
+    accountId: share.accountId,
     mode: share.mode,
     filePath: share.resourceType === 'file' ? (share.filePath as string) : null,
   };
@@ -262,6 +265,27 @@ export async function establishPreviewSession(
   url: URL,
   target: ResolvedPreviewHost,
 ): Promise<{ session: PreviewSession } | { refusal: PreviewRefusal }> {
+  const result = await authorizePreviewSession(req, url, target);
+  if ('refusal' in result) return result;
+  // A preview someone may open: its port may get its certificate (preview-ports-in-use.ts).
+  // A failed note never fails the open; at worst the self-host gate refuses the certificate.
+  await notePreviewPortInUse({
+    sandboxLabel: target.sandboxLabel,
+    externalId: result.session.sandboxId,
+    port: target.port,
+    opener: result.opener,
+  }).catch((error: unknown) => {
+    logger.warn('[preview] could not note the opened port', { port: target.port, error: error instanceof Error ? error.message : String(error) });
+  });
+  return { session: result.session };
+}
+
+/** A session, and who opened it: `user:<id>`, or `account:<id>` for a public share. */
+async function authorizePreviewSession(
+  req: Request,
+  url: URL,
+  target: ResolvedPreviewHost,
+): Promise<{ session: PreviewSession; opener: string } | { refusal: PreviewRefusal }> {
   const shareToken = url.searchParams.get('public_share');
   const previewToken = extractPreviewToken(req, url);
   if (!shareToken && !previewToken) {
@@ -296,6 +320,7 @@ export async function establishPreviewSession(
         filePath: share.filePath,
         exp: 0,
       },
+      opener: `account:${share.accountId}`,
     };
   }
 
@@ -334,6 +359,7 @@ export async function establishPreviewSession(
       sandboxAuthored: principal.sessionId !== null,
       exp: 0,
     },
+    opener: `user:${principal.userId}`,
   };
 }
 
@@ -453,8 +479,11 @@ export async function handlePreviewOriginRequest(
   if (carriedInUrl && isDocumentNavigation(req) && (req.method === 'GET' || req.method === 'HEAD')) {
     const clean = new URL(url);
     for (const p of CREDENTIAL_PARAMS) clean.searchParams.delete(p);
+    // A path that starts `//` or `/\` reads as another host in a Location
+    // header: one slash keeps the bounce on this preview.
+    const path = clean.pathname.replace(/^\/[\/\\]+/, '/');
     const headers = new Headers({
-      Location: `${clean.pathname}${clean.search}${clean.hash}`,
+      Location: `${path}${clean.search}${clean.hash}`,
       ...corsHeaders(origin),
     });
     for (const cookie of setCookies) headers.append('Set-Cookie', cookie);

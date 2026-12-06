@@ -834,7 +834,7 @@ describe('kortix triggers — events', () => {
     const ls = await runCli(['triggers', 'ls', '--project', PROJECT], cfg);
     expect(ls.stdout).toContain('github/default GITHUB_PULL_REQUEST_EVENT');
     expect(ls.stdout).not.toContain('composio:github');
-    const differs = { ...EVENT_TRIGGER, event: { ...EVENT_TRIGGER.event, source: 'composio', provider: 'pipedream' } };
+    const differs = { ...EVENT_TRIGGER, event: { ...EVENT_TRIGGER.event, source: 'composio', provider: 'mcp' } };
     const ls2 = await runCli(['triggers', 'ls', '--project', PROJECT], writeConfig(startServer([differs])));
     expect(ls2.stdout).toContain('composio:github/');
   });

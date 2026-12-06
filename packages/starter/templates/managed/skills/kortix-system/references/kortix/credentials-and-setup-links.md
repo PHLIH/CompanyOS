@@ -5,6 +5,8 @@ settings page.
 1. **You have the value** (pasted in chat, in a file, "use this key"):
    store it in the same turn. Do not mint a link, do not ask again, never
    echo the value. A `403` means your agent may not write secrets: use rule 2.
+   A payment card is not a secret: add it to Kortix Agentic Payments with
+   `add_card` (the `kortix-payments` skill).
 2. **You lack the value:** mint a setup link and put its URL in your reply,
    in the same turn. Never ask for a key in chat. Never say "open Customize →
    Connectors".

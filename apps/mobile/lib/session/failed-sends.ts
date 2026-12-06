@@ -216,7 +216,7 @@ export interface ServerHeldSendIds {
 
 /**
  * The ids the server holds a prompt under: the session log's messages, the prompt inbox's rows
- * (queued, on the wire, or failed on the server, which "Up next" shows) and its `sent` list
+ * (queued, on the wire, or failed on the server, which the queue lists) and its `sent` list
  * (accepted, not in the log yet). A re-minted prompt is listed under its wire id too.
  */
 export function serverHeldSendIds(input: {

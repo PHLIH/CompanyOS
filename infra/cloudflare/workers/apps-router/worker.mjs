@@ -1,6 +1,22 @@
 const ENVIRONMENTS = new Set(['dev', 'staging', 'prod', 'preview']);
-const APP_FRAME_ANCESTORS =
-  "frame-ancestors 'self' https://kortix.com https://*.kortix.com http://localhost:* http://127.0.0.1:*";
+/**
+ * Who may frame an App on its Kortix host: the Kortix web app (its dashboard
+ * previews Apps), as exact origins. Never a wildcard such as
+ * `https://*.kortix.com`: every tenant's App and sandbox preview is served
+ * under kortix.com, and it would let one tenant frame another tenant's App.
+ * The same list as the API's appFrameAncestors() for cloud.
+ */
+const APP_FRAME_ANCESTORS = [
+  "frame-ancestors 'self'",
+  'https://kortix.com',
+  'https://www.kortix.com',
+  'https://dev.kortix.com',
+  'https://staging.kortix.com',
+  'https://kortix.cloud',
+  'https://www.kortix.cloud',
+  'http://localhost:*',
+  'http://127.0.0.1:*',
+].join(' ');
 
 function withoutFrameAncestors(value) {
   return value
@@ -24,17 +40,32 @@ function embeddableAppHeaders(upstreamHeaders) {
   return headers;
 }
 
+/**
+ * The environment a hostname belongs to. An App host carries it as its first
+ * label prefix (`dev-<slug>-<key>.apps.kortix.com`). A custom domain an App's
+ * owner connected (`app.acme.com`) carries none: it reaches one of the
+ * `kortix-apps-domains-<env>` scripts (wrangler.domains.toml) through its own
+ * route, and that script's CUSTOM_DOMAIN_ENVIRONMENT names the environment.
+ */
+function environmentOf(hostname, env) {
+  const base = (env.APPS_BASE_DOMAIN || 'apps.kortix.com').toLowerCase();
+  if (hostname.endsWith(`.${base}`)) return { environment: hostname.split('-', 1)[0], customDomain: false };
+  if (env.CUSTOM_DOMAIN_ENVIRONMENT) return { environment: env.CUSTOM_DOMAIN_ENVIRONMENT, customDomain: true };
+  return null;
+}
+
 function backendFor(hostname, env) {
-  const environment = hostname.split('-', 1)[0];
-  if (!ENVIRONMENTS.has(environment)) return null;
+  const found = environmentOf(hostname, env);
+  if (!found || !ENVIRONMENTS.has(found.environment)) return null;
   return {
-    environment,
+    environment: found.environment,
+    customDomain: found.customDomain,
     backend: {
       dev: env.DEV_API_ORIGIN,
       staging: env.STAGING_API_ORIGIN,
       prod: env.PROD_API_ORIGIN,
       preview: env.PREVIEW_API_ORIGIN,
-    }[environment],
+    }[found.environment],
   };
 }
 
@@ -181,12 +212,19 @@ export default {
     if (!edgeSecret) {
       return Response.json({ error: 'Kortix Apps edge is not configured' }, { status: 503 });
     }
+    // A URL parser reads `//host/...` as a new host. No App path starts so.
+    if (/^\/[\/\\]/.test(url.pathname)) {
+      return Response.json({ error: 'Invalid App path' }, { status: 400 });
+    }
     const edge = edgeCacheEntry(request, url);
     if (edge) {
       const hit = await caches.default.match(edge.key).catch(() => undefined);
       if (hit) return fromEdge(hit);
     }
-    const target = new URL(`${url.pathname}${url.search}`, selected.backend);
+    // Copy the path onto the API origin; resolving it could change the host.
+    const target = new URL(selected.backend);
+    target.pathname = url.pathname;
+    target.search = url.search;
     // Each attempt gets its own timestamp and signature.
     const forward = async () => {
       const timestamp = String(Date.now());
@@ -233,10 +271,12 @@ export default {
     // Cloudflare attaches the accepted socket to this non-standard property.
     // Constructing a new Response would drop it and break WebSocket upgrades.
     if (response.status === 101 || response.webSocket) return response;
+    // Kortix frames an App on its Kortix host only. On the owner's own domain
+    // the App's framing headers stand as the App sent them.
     const output = new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
-      headers: embeddableAppHeaders(response.headers),
+      headers: selected.customDomain ? new Headers(response.headers) : embeddableAppHeaders(response.headers),
     });
     output.headers.set('x-kortix-app-environment', selected.environment);
     if (retries) output.headers.set('x-kortix-edge-retries', String(retries));

@@ -11,7 +11,6 @@ import {
   useChangeRequests,
   useProjectSearch,
   useWorkspaceApps,
-  useWorkspaceCalendarPeople,
   useWorkspaceSessions,
 } from '@kortix/sdk/react';
 import { useUiViewerId } from '../../../providers/ui-provider';
@@ -374,40 +373,33 @@ export function MentionMenuHost({
   const appsQuery = useWorkspaceApps(extrasShown('apps') ? projectId : null);
   // The workspace's people, the viewer excluded: one can't mention oneself.
   const viewerId = useUiViewerId();
-  // Names and faces come from the calendar's people list, which answers only
-  // where the `calendar` flag is on; elsewhere the workspace members list
-  // (an email each, no name) stands in. Either way the mention sends `@email`.
+  // The workspace members list: an email and a face each, no name. The
+  // mention sends `@email`.
   const crQuery = useChangeRequests(extrasShown('review') ? projectId : null, 'open');
   const changeRequests = useMemo(
     () => (crQuery.data?.change_requests ?? []).map((cr) => ({ number: cr.number, title: cr.title })),
     [crQuery.data],
   );
   const peopleShown = extrasShown('people');
-  const peopleQuery = useWorkspaceCalendarPeople(peopleShown ? projectId : null);
   const membersQuery = useQuery({
     queryKey: ['workspace-members', projectId],
     queryFn: () => listWorkspaceMembers(projectId as string),
-    enabled: peopleShown && !!projectId && (peopleQuery.isError || peopleQuery.data?.people.length === 0),
+    enabled: peopleShown && !!projectId,
     staleTime: 60_000,
   });
-  const people = useMemo<PersonSource[]>(() => {
-    const named = (peopleQuery.data?.people ?? []).map((person) => ({
-      userId: person.user_id,
-      name: person.name || (person.email ? nameFromEmail(person.email) : person.handle),
-      token: person.email || person.handle,
-      email: person.email,
-      avatarUrl: person.avatar_url,
-    }));
-    const fromMembers = (membersQuery.data ?? [])
-      .filter((member) => !!member.email)
-      .map((member) => ({
-        userId: member.user_id,
-        name: nameFromEmail(member.email!),
-        token: member.email!,
-        email: member.email,
-      }));
-    return (named.length ? named : fromMembers).filter((person) => person.userId !== viewerId);
-  }, [peopleQuery.data, membersQuery.data, viewerId]);
+  const people = useMemo<PersonSource[]>(
+    () =>
+      (membersQuery.data ?? [])
+        .filter((member) => !!member.email && member.user_id !== viewerId)
+        .map((member) => ({
+          userId: member.user_id,
+          name: nameFromEmail(member.email!),
+          token: member.email!,
+          email: member.email,
+          avatarUrl: member.avatar_url ?? null,
+        })),
+    [membersQuery.data, viewerId],
+  );
   const sessionsShown = !spaceMentions && !!projectId && !listingCategories && (!scope || scope === 'sessions');
   const workspaceSessions = useWorkspaceSessions(projectId ?? '', {
     enabled: sessionsShown,

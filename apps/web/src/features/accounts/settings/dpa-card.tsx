@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * DPA — one row at the end of Workspace settings › Security: the workspace's
+ * DPA — one row in Workspace settings › General › Compliance: the workspace's
  * data processing addendum (DPA).
  *
  * Signing is optional and happens on Kortix's own Documenso (a Kortix App),
@@ -12,7 +12,7 @@
  * page. Kortix keeps no signing state in the product. With `DPA_SIGN_URL` set
  * to `null`, the row names legal@kortix.com instead.
  *
- * The Security pane renders it for `account.write`. Kortix cloud only: a
+ * General renders it for `account.write` (`workspace-security-sections.tsx`). Kortix cloud only: a
  * self-hosted deployment is its own processor and has no Kortix DPA to sign.
  */
 

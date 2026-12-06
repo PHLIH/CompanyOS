@@ -31,7 +31,7 @@ describe('routePlace', () => {
   });
 
   test('shared pages, the home and another project decide nothing', () => {
-    for (const page of ['sessions', 'review', 'drive', 'files', 'apps', 'artifacts', 'goals', 'calendar'])
+    for (const page of ['sessions', 'review', 'drive', 'files', 'apps', 'artifacts', 'goals'])
       expect(routePlace(`/workspaces/${P}/${page}`, P)).toBeNull();
     expect(routePlace(`/workspaces/${P}`, P)).toBeNull();
     expect(routePlace(`/workspaces/other/admin/agents/support`, P)).toBeNull();

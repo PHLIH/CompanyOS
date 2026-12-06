@@ -2,16 +2,22 @@
  * KRTX-5409: a workspace on Kortix-managed Git says so at the top of its Git
  * section and offers Migrate repository. The persisted flag
  * (`git_connection.managed`) decides, so a migrated workspace shows nothing.
+ * KRTX-5444: the notice and the migrate row name only the hosts the migrate
+ * dialog offers, in every locale.
  */
 
 import { describe, expect, mock, test } from 'bun:test';
-import type { KortixProject, ProjectDetail, ProjectGitConnection } from '@kortix/sdk';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import type { GitHostingProvider, GitHostingProviderStatus, KortixProject, ProjectDetail, ProjectGitConnection } from '@kortix/sdk';
 import { qk } from '@kortix/sdk/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { PROJECT_ACTIONS } from '../../../internal/lib/project-actions';
+import { UiProvider, type UiI18nHost } from '../../../providers/ui-provider';
+import { gitHostingProvidersKey } from '../../../workspace/git/git-destination-fields';
 
 let canWrite = true;
 let accountAdmin = true;
@@ -71,7 +77,11 @@ const connection: ProjectGitConnection = {
   updated_at: '2026-01-01T00:00:00.000Z',
 };
 
-function render(over: Pick<ProjectGitConnection, 'managed'>) {
+function render(
+  over: Pick<ProjectGitConnection, 'managed'>,
+  configured?: readonly GitHostingProvider[],
+  i18n?: UiI18nHost,
+) {
   const detail: ProjectDetail = {
     project,
     git_connection: { ...connection, ...over },
@@ -90,12 +100,26 @@ function render(over: Pick<ProjectGitConnection, 'managed'>) {
   };
   const client = new QueryClient();
   client.setQueryData(qk.project.detail(project.project_id), detail);
-  return renderToStaticMarkup(
+  if (configured) {
+    const providers: GitHostingProviderStatus[] = (['github', 'gitlab', 'bitbucket'] as const).map((provider) => ({
+      provider,
+      configured: configured.includes(provider),
+      connected: false,
+      connection_id: null,
+    }));
+    client.setQueryData(gitHostingProvidersKey(project.project_id), { providers });
+  }
+  const view = (
     <QueryClientProvider client={client}>
       <GitView projectId={project.project_id} />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  return renderToStaticMarkup(i18n ? <UiProvider i18n={i18n}>{view}</UiProvider> : view);
 }
+
+const LOCALES = ['en', 'de', 'it', 'zh', 'ja', 'pt', 'fr', 'es', 'sr'];
+const catalog = (locale: string): UiI18nHost['messages'] =>
+  JSON.parse(readFileSync(fileURLToPath(new URL(`../../../../../../apps/web/translations/${locale}.json`, import.meta.url)), 'utf8'));
 
 describe('GitView — Kortix-managed Git notice', () => {
   test('managed: the notice names no host and offers Migrate repository', () => {
@@ -126,4 +150,44 @@ describe('GitView — Kortix-managed Git notice', () => {
     expect(html).toContain('data-testid="managed-git-notice"');
     expect(html).not.toContain('>Migrate repository</button>');
   });
+
+  test('only GitHub configured: the notice and the migrate row name GitHub alone', () => {
+    canWrite = true;
+    const html = render({ managed: true }, ['github']);
+    expect(html).toContain('Migrate it to your own GitHub repository.');
+    expect(html).toContain('Copies every branch and commit to an empty GitHub repository, then runs from it.');
+    expect(html).not.toContain('GitLab');
+    expect(html).not.toContain('Bitbucket');
+  });
+
+  test('every configured host is listed, as the dialog lists it', () => {
+    canWrite = true;
+    expect(render({ managed: true }, ['github', 'gitlab'])).toContain('Migrate it to your own GitHub or GitLab repository.');
+    const html = render({ managed: true }, ['github', 'gitlab', 'bitbucket']);
+    expect(html).toContain('Migrate it to your own GitHub, GitLab, or Bitbucket repository.');
+    expect(html).toContain('an empty GitHub, GitLab, or Bitbucket repository');
+  });
+
+  test('provider list not loaded: neutral copy that names no host', () => {
+    canWrite = true;
+    const html = render({ managed: true });
+    expect(html).toContain('Migrate it to your own Git repository.');
+    expect(html).toContain('Copies every branch and commit to an empty Git repository, then runs from it.');
+    expect(html).not.toContain('GitLab');
+    expect(html).not.toContain('Bitbucket');
+  });
+
+  for (const locale of LOCALES) {
+    test(`${locale}: only GitHub configured names no other host; all configured names all three`, () => {
+      canWrite = true;
+      const i18n = { locale, messages: catalog(locale) };
+      const githubOnly = render({ managed: true }, ['github'], i18n);
+      expect(githubOnly).toContain('data-testid="managed-git-notice"');
+      expect(githubOnly).toContain('GitHub');
+      expect(githubOnly).not.toContain('GitLab');
+      expect(githubOnly).not.toContain('Bitbucket');
+      const all = render({ managed: true }, ['github', 'gitlab', 'bitbucket'], i18n);
+      expect(all.match(/Bitbucket/g)?.length).toBe(2);
+    });
+  }
 });

@@ -57,11 +57,12 @@ import { secretMappingRefusal, authorizedProject, capabilityRefusal, visibleApp 
 import { AppObject, appJson, appsJson } from './serialize';
 import { accessibleApps } from './space-apps';
 import { commitAppFields, commitAppRemoval, manifestFieldsOf } from './app-manifest';
-import { probeFrameable } from './external';
+import { probeExternalSite } from './external';
 import { lockGalleryFolder } from '../artifacts/folders';
 import { UnknownLinkedAppError, resolveAppLinks, writeAppLinks } from './links';
 import { registerAppCapabilityRoutes } from './capability-routes';
 import { registerAppEventLogRoutes } from './event-log-routes';
+import { registerAppDomainRoutes } from './domain-routes';
 import { registerAppFleetRoutes } from './fleet-routes';
 import {
   DEPRECATED_PROVIDER_CODE,
@@ -308,6 +309,7 @@ async function linkOrRefuse(c: Context<AppEnv>, app: typeof apps.$inferSelect, u
 
 export function registerAppsRoutes(): void {
   registerAppCapabilityRoutes();
+  registerAppDomainRoutes();
   registerAppEventLogRoutes();
   registerAppFleetRoutes();
   projectsApp.openapi(
@@ -535,7 +537,8 @@ export function registerAppsRoutes(): void {
           throw error;
         }
       }
-      const externalFrameable = externalUrl ? await probeFrameable(externalUrl, config.FRONTEND_URL) : false;
+      const externalSite = externalUrl ? await probeExternalSite(externalUrl, config.FRONTEND_URL) : null;
+      const externalFrameable = externalSite?.frameable ?? false;
       // kortix.yaml owns the declarable fields: what the request sets explicitly
       // is committed to apps.<slug> before the row exists. An external App is
       // declared listed, so the file says it is on the Apps page.
@@ -571,6 +574,7 @@ export function registerAppsRoutes(): void {
           alwaysOn,
           externalUrl,
           externalFrameable,
+          externalIconUrl: externalSite?.iconUrl ?? null,
           // An external App exists to be shown: it is on the Apps page from the start.
           ...(externalUrl ? { display: { listed: true } } : {}),
         }).returning()) as [typeof apps.$inferSelect];
@@ -717,9 +721,10 @@ export function registerAppsRoutes(): void {
       if (body.external_url !== undefined && !current.externalUrl) {
         return c.json({ error: 'Only an external App has an external_url. Create a new App with external_url instead.', code: 'app_not_external' }, 409);
       }
-      const externalFrameable = body.external_url !== undefined
-        ? await probeFrameable(body.external_url, config.FRONTEND_URL)
+      const externalSite = body.external_url !== undefined
+        ? await probeExternalSite(body.external_url, config.FRONTEND_URL)
         : undefined;
+      const externalFrameable = externalSite?.frameable;
       const nextMachine = {
         cpuCores: body.cpu ?? current.cpuCores,
         memoryGb: body.memory_gb ?? current.memoryGb,
@@ -763,7 +768,7 @@ export function registerAppsRoutes(): void {
           ...(body.always_on !== undefined ? { alwaysOn: body.always_on } : {}),
           ...(body.labels !== undefined ? { labels: [...new Set(body.labels as string[])] } : {}),
           ...(body.display !== undefined ? { display: body.display } : {}),
-          ...(body.external_url !== undefined ? { externalUrl: body.external_url, externalFrameable } : {}),
+          ...(body.external_url !== undefined ? { externalUrl: body.external_url, externalFrameable, externalIconUrl: externalSite?.iconUrl ?? null } : {}),
           ...(body.folder_id !== undefined ? { galleryFolderId: body.folder_id } : {}),
           ...(touched ? { updatedAt: new Date() } : {}),
         }).where(and(eq(apps.appId, appId), eq(apps.projectId, projectId), isNull(apps.deletedAt))).returning();

@@ -33,10 +33,13 @@ type SendArgs = Parameters<ReturnType<typeof useProjectHomeSend>['send']>;
 export function AppCreate({
   projectId,
   initialKind = 'app',
+  kinds = APP_CREATE_KINDS,
   autoFocus = false,
   className,
 }: {
   projectId: string;
+  /** The template tabs offered. With the `library` flag off, Apps only: one kind, no tab row. */
+  kinds?: readonly AppCreateKind[];
   /** The template tab it opens on (`/apps/new?kind=slides` from an empty Slides tab). */
   initialKind?: AppCreateKind;
   autoFocus?: boolean;
@@ -47,7 +50,7 @@ export function AppCreate({
   const { send, sending, draftHandoffScope } = useProjectHomeSend(projectId, { beforeSend });
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
   const metaSelected = isMyKortixAgentName(selectedAgent);
-  const [kind, setKind] = useState<AppCreateKind>(initialKind);
+  const [kind, setKind] = useState<AppCreateKind>(kinds.includes(initialKind) ? initialKind : kinds[0]);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [prefill, setPrefill] = useState<{ text: string; id: number } | null>(null);
 
@@ -78,7 +81,9 @@ export function AppCreate({
           <h2 id="app-create-title" className="text-foreground text-xl font-medium">
             {t('title')}
           </h2>
-          <p className="text-muted-foreground text-sm text-pretty">{t('description')}</p>
+          <p className="text-muted-foreground text-sm text-pretty">
+            {kinds.length > 1 ? t('description') : t('descriptionAppsOnly')}
+          </p>
         </div>
         <ComposerChatInput
           onSend={handleSend}
@@ -103,17 +108,19 @@ export function AppCreate({
       <Tabs value={kind} onValueChange={(value) => setKind(value as AppCreateKind)} className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h3 className="text-foreground text-sm font-medium">{t('templatesHeading')}</h3>
+          {kinds.length > 1 ? (
           <div className="-m-1 [scrollbar-width:none] overflow-x-auto p-1">
             <TabsList variant="secondary" size="xs" aria-label={t('kindsLabel')} className="w-max">
-              {APP_CREATE_KINDS.map((value) => (
+              {kinds.map((value) => (
                 <TabsTrigger key={value} value={value} size="xs" data-testid={`app-create-kind-${value}`} className={LIBRARY_TAB_ACTIVE}>
                   {t(`kinds.${value}`)}
                 </TabsTrigger>
               ))}
             </TabsList>
           </div>
+          ) : null}
         </div>
-        {APP_CREATE_KINDS.map((value) => (
+        {kinds.map((value) => (
           <TabsContent key={value} value={value} className="mt-0 flex flex-col gap-3">
             <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3" data-testid="app-templates">
               {appTemplatesFor(value).map((template) => (

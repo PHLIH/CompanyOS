@@ -77,7 +77,7 @@ export interface ApiResponse<T = any> {
 /**
  * Stable error code the platform API returns (HTTP 501) when an OPTIONAL
  * capability isn't wired on the current deployment — e.g. connector
- * auth-discovery, Pipedream. `makeRequest` classifies a 501 carrying this code
+ * auth-discovery, Composio. `makeRequest` classifies a 501 carrying this code
  * as an EXPECTED "feature unavailable" state and drops it from Sentry; callers
  * branch on `err.code === FEATURE_NOT_SUPPORTED_CODE`. Must stay in sync with
  * `apps/api/src/connectors/router.ts`'s `FEATURE_NOT_SUPPORTED_CODE`.

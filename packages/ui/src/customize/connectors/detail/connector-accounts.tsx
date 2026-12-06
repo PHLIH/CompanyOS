@@ -45,8 +45,8 @@ interface ConnectorAccountsProps {
  * (`ChannelConnectionSection`, its own per-platform connect flow) gets the
  * same one-list `ConnectionsList`:
  *
- * - Managed (Composio/Pipedream) — "Add" runs the hosted Connect Link OAuth
- *   flow (`usePipedreamConnectProject` / `usePipedreamConnectMember`).
+ * - Managed (Composio) — "Add" runs the hosted Connect Link OAuth
+ *   flow (`useConnectProjectAccount` / `useConnectMemberAccount`).
  * - Direct (openapi/http/mcp/graphql/postman/…) — "Add" creates the account
  *   then opens `SetCredentialModal` for it, wired inside `ConnectionsList`
  *   itself. Every row also gets a "Set credential" action to re-enter it.

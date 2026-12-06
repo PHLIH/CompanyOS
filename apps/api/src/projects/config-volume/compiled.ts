@@ -401,11 +401,7 @@ async function compileOnce(cv: ConfigVolume, projectId: string, versionId: strin
     const record: CompileRecord = usable ?? emptyRecord();
     // The compile reads what the stored record lacks; the record grows to the union.
     await compileFromReader(volumeReader(cv, versionId, record), versionId, manifestPath);
-    await storeRecord(projectId, versionId, record, now);
-    // Derived from the record as stored (a json round trip), exactly as every other replica derives it.
-    const derived = await deriveFromRecord(JSON.parse(JSON.stringify(record)) as CompileRecord, versionId, manifestPath);
-    if (!derived) throw new Error(`The compile record of config version ${versionId} does not answer its own compile`);
-    row = memoSet(key, derived);
+    return storeCompiledVersion(cv, versionId, record, { manifestPath, now });
   }
   if (row.valid) await moveLastValid(projectId, versionId);
   return row;
@@ -441,6 +437,7 @@ export async function storeCompiledVersion(
   const projectId = cv.projectId;
   if (!projectId) throw new Error(`The config volume ${cv.volume.name} belongs to no workspace: a compile record is stored per workspace`);
   await storeRecord(projectId, versionId, record, opts.now ?? new Date());
+  // Derived from the record as stored (a json round trip), exactly as every other replica derives it.
   const derived = await deriveFromRecord(JSON.parse(JSON.stringify(record)) as CompileRecord, versionId, opts.manifestPath);
   if (!derived) throw new Error(`The compile record of config version ${versionId} does not answer its own compile`);
   const row = memoSet(memoKey(projectId, versionId, opts.manifestPath), derived);

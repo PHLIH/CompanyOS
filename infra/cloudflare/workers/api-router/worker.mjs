@@ -130,8 +130,7 @@ function isWebhookIngressRequest(request, url) {
   return (
     url.pathname.startsWith('/v1/webhooks/') ||
     url.pathname.startsWith('/v1/billing/webhook/') ||
-    url.pathname.startsWith('/v1/billing/webhooks/') ||
-    url.pathname === '/v1/connectors/webhook/pipedream'
+    url.pathname.startsWith('/v1/billing/webhooks/')
   );
 }
 
@@ -338,7 +337,11 @@ export default {
       return addSecurityHeaders(Response.json({ error: 'not found' }, { status: 404 }));
     }
 
-    const targetUrl = new URL(url.pathname + url.search, backendUrl);
+    // Copy the path onto the backend origin: resolving a `//host/...` path
+    // against it would send the request, and its credentials, to that host.
+    const targetUrl = new URL(backendUrl);
+    targetUrl.pathname = url.pathname;
+    targetUrl.search = url.search;
     const preflightKey = isGateway ? null : preflightCacheKey(request, url);
     const edgePreflight = await cachedPreflight(preflightKey);
     if (edgePreflight) return edgePreflight;

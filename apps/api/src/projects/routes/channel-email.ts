@@ -24,6 +24,7 @@ import {
 } from '../../channels/resend-email-api';
 import { deleteEmailInbox } from '../../channels/email/inbox-delete';
 import { compileEmailSenderRegex } from '../../channels/email/sender-policy-regex';
+import { emailInboxSpendRefusal, managedEmailPrice, startEmailInboxRent } from '../../channels/email/billing';
 import { managedInboxLocalPart, managedInboxSuffix } from '../../channels/email/managed-address';
 import {
   type EmailInboxAccount,
@@ -92,7 +93,7 @@ export function registerChannelEmailRoutes(): void {
         params: z.object({ workspaceId: z.string() }),
         body: { content: { 'application/json': { schema: AnyObject } } },
       },
-      responses: { 201: json(z.any(), 'Created'), ...errors(400, 403, 404, 409, 502, 503, 504) },
+      responses: { 201: json(z.any(), 'Created'), ...errors(400, 402, 403, 404, 409, 502, 503, 504) },
     }),
     async (c: Context<AppEnv>) => {
       const added = await addEmailInbox(c);
@@ -217,6 +218,8 @@ export function registerChannelEmailRoutes(): void {
         managed_domain: managed,
         // `.dev`, `.staging`, `.preview` outside prod; '' in prod.
         managed_suffix: managedInboxSuffix(config.INTERNAL_KORTIX_ENV),
+        // What a managed inbox costs in credits, at Resend's price; null where it is free (self-host).
+        managed_price: managed ? managedEmailPrice() : null,
       });
     },
   );
@@ -232,7 +235,7 @@ export function registerChannelEmailRoutes(): void {
         params: z.object({ workspaceId: z.string() }),
         body: { content: { 'application/json': { schema: AnyObject } } },
       },
-      responses: { 200: json(z.any(), 'OK'), ...errors(400, 403, 404, 409, 502, 503, 504) },
+      responses: { 200: json(z.any(), 'OK'), ...errors(400, 402, 403, 404, 409, 502, 503, 504) },
     }),
     async (c: Context<AppEnv>) => {
       const added = await addEmailInbox(c, { share: 'project' });
@@ -574,6 +577,11 @@ async function addEmailInbox(
   if (!ownKey && !managedDomain()) return { response: c.json(keyRequiredBody(), 400) };
   const apiKey = ownKey ?? resolveEmailApiKey(null);
   if (!apiKey) return { response: c.json(keyRequiredBody(), 400) };
+  if (!ownKey) {
+    // A managed inbox is paid from the workspace's credits (channels/email/billing.ts).
+    const refusal = await emailInboxSpendRefusal(projectId);
+    if (refusal) return { response: c.json({ error: refusal, code: 'insufficient_credits', provider: 'resend' }, 402) };
+  }
 
   const agent = await checkAgent(loaded, body.agent_name ?? body.agentName);
   if ('response' in agent) return { response: c.json(agent.response.body, agent.response.status) };
@@ -712,6 +720,9 @@ async function addEmailInbox(
     await undoCreate();
     throw err;
   });
+  if (account.managed) {
+    await startEmailInboxRent({ projectId, connectionId: account.connectionId, email: account.email });
+  }
   return { account };
 }
 

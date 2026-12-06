@@ -2,7 +2,7 @@
  * Where a workspace's repository goes when it leaves Kortix-managed Git: one
  * provider, one connection, and either an existing repository or a new one.
  *
- * Shared by the migrate dialog (Workspace settings › Git, Security › Data
+ * Shared by the migrate dialog (Workspace settings › Git, General › Compliance › Data
  * boundary) and Advanced on `/workspaces/new`. Pure, so the rules that gate
  * the one action are tested without a DOM.
  */
@@ -16,6 +16,18 @@ export const PROVIDER_LABEL: Record<GitHostingProvider, string> = {
   gitlab: 'GitLab',
   bitbucket: 'Bitbucket',
 };
+
+/**
+ * The providers a workspace can migrate to: GitHub always (without its OAuth
+ * app the Kortix GitHub App takes over), the others only with their OAuth app.
+ */
+export function availableGitProviders(
+  statuses: readonly GitHostingProviderStatus[] | undefined,
+): GitHostingProvider[] {
+  return GIT_PROVIDERS.filter(
+    (provider) => provider === 'github' || statuses?.some((status) => status.provider === provider && status.configured),
+  );
+}
 
 export type RepositoryMode = 'existing' | 'new';
 

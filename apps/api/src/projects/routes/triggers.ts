@@ -28,6 +28,7 @@ import {
   projectsApp,
 } from '../lib/app';
 import { guardSession } from '../lib/http-session-access';
+import { patchNeedsSourceCheck, triggerSourceProblem } from '../lib/trigger-source-access';
 import { withProjectGitAuth } from '../lib/git';
 import { resolveSessionAgentName } from '../lib/session-create';
 import { requestAuditContext } from '../lib/serializers';
@@ -396,6 +397,9 @@ export function registerTriggersRoutes(): void {
         const problem = await validateEventTrigger(projectId, draft.event);
         if (problem) return c.json({ error: problem }, 400);
       }
+      // The writer must hold each action an event the source can match asks for.
+      const sourceProblem = await triggerSourceProblem(c, loaded, draft);
+      if (sourceProblem) return c.json({ error: sourceProblem.error }, sourceProblem.status);
       if (draft.type === 'app' && draft.app) {
         const problem = await handlerAppProblem(c, loaded, draft.app);
         if (problem) return c.json({ error: problem }, 400);
@@ -586,6 +590,11 @@ export function registerTriggersRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_TRIGGER_UPDATE,
       );
+      // The schema's boolean, enforced: the draft stores "off", "no", "0" and 0
+      // as on (`draftEnabled`), the opposite of what the sender means.
+      if ('enabled' in body && typeof body.enabled !== 'boolean') {
+        return c.json({ error: 'enabled must be a boolean' }, 400);
+      }
 
       // Only commit the repo manifest when a manifest field actually changed; a
       // PATCH that touches none is a no-op that skips git entirely.
@@ -602,7 +611,15 @@ export function registerTriggersRoutes(): void {
         async (manifest) => {
           const current = extractTriggers(manifest).specs.find((s) => s.slug === slug);
           if (!current) return { ok: false, error: 'Not found', status: 404 };
+          // A PATCH of any key outside `DELIVERY_SAFE_PATCH_KEYS`, or one that
+          // turns the trigger on, checks the trigger it leaves as a create
+          // checks it (POST /triggers).
+          const needsSourceCheck = patchNeedsSourceCheck(body, current);
           if (!touchesManifest) {
+            if (needsSourceCheck) {
+              const sourceProblem = await triggerSourceProblem(c, loaded, current);
+              if (sourceProblem) return { ok: false, ...sourceProblem };
+            }
             const mismatch = dmAgentMismatch(agentSpace, current.agent);
             if (mismatch) return { ok: false, status: 400, ...mismatch };
             effectivePinnedSessionId = current.pinnedSessionId;
@@ -629,6 +646,10 @@ export function registerTriggersRoutes(): void {
           if ('connector' in body && !('event_source' in body)) delete base.event_source;
           const draft = parseTriggerDraft({ ...base, ...body, slug: slug }, { existingSlug: slug });
           if ('error' in draft) return { ok: false, error: draft.error, status: 400 };
+          if (needsSourceCheck) {
+            const sourceProblem = await triggerSourceProblem(c, loaded, draft);
+            if (sourceProblem) return { ok: false, ...sourceProblem };
+          }
           const mismatch = dmAgentMismatch(agentSpace, draft.agent);
           if (mismatch) return { ok: false, status: 400, ...mismatch };
           // An edit that changes what the trigger starts asks about the new agent, as a create does

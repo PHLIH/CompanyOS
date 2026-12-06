@@ -39,13 +39,13 @@ export interface ConnectorDraft {
   name?: string;
   provider:
     | 'composio'
-    | 'pipedream'
     | 'mcp'
     | 'openapi'
     | 'postman'
     | 'graphql'
     | 'http'
-    | 'channel';
+    | 'channel'
+    | 'app';
   /** Refuse to update an existing slug. */
   create_only?: boolean;
   platform?: 'slack' | 'email' | 'phone';
@@ -92,7 +92,7 @@ function draftToEntry(d: ConnectorDraft): Record<string, unknown> {
     entry.authorization_strategy = d.authorization_strategy;
   }
   // `shared` is the only mode and the implicit default — never emit `credential`.
-  if (d.provider === 'pipedream' || d.provider === 'composio') {
+  if (d.provider === 'composio') {
     if (d.app) entry.app = d.app;
     if (d.account) entry.account = d.account;
   } else if (d.provider === 'mcp') {
@@ -108,6 +108,9 @@ function draftToEntry(d: ConnectorDraft): Record<string, unknown> {
     if (d.spec) entry.spec = d.spec;
   } else if (d.provider === 'channel') {
     if (d.platform) entry.platform = d.platform;
+  } else if (d.provider === 'app') {
+    // The workspace App that serves the connector.
+    if (d.app) entry.app = d.app;
   }
   // Omitted means auto-detect; explicit none must remain a durable opt-out.
   if (d.auth && d.auth.type) {
@@ -144,7 +147,7 @@ export function mergeConnectorDraftEntry(
     entry.authorization_strategy = previous.authorization_strategy;
   }
   if (previous.enabled !== undefined) entry.enabled = previous.enabled;
-  // Owned by the sensitive toggle: an edit (or a Pipedream move) keeps the read approval gate.
+  // Owned by the sensitive toggle: an edit (or a connector move) keeps the read approval gate.
   if (previous.sensitive !== undefined) entry.sensitive = previous.sensitive;
   if (entry.name === undefined && previous.name !== undefined) entry.name = previous.name;
   return entry;
@@ -175,7 +178,7 @@ export async function upsertConnectorInManifest(
   options: ConnectorWriteOptions = {},
 ): Promise<CrudResult> {
   // Slack is a first-class channel connector — reserve its namespace so a new
-  // Pipedream/OpenAPI app can't take the `slack` name (and shadow the built-in
+  // Composio/OpenAPI app can't take the `slack` name (and shadow the built-in
   // Slack CLI). Connect Slack in the Channels tab; it appears as a connector
   // automatically. Only block NEW slugs — editing an existing entry is fine.
   if (draft.slug.startsWith('git-hosting-')) return { ok: false, error: 'Reserved platform Git hosting connector', status: 400 };

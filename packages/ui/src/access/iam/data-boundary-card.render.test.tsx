@@ -34,7 +34,7 @@ describe('DataBoundaryCard — the turn-on is a hard block while anything is lis
       ...OFF,
       blockers: [
         { id: 'sandbox', message: '86 sessions keep their sandbox outside the EU (Daytona: 86).', count: 86 },
-        { id: 'connector', message: 'The connector "Google Drive" is connected through Pipedream.' },
+        { id: 'connector', message: 'The connector "Google Drive" is connected through Composio.' },
       ],
     });
     expect(switchTag(html)).toContain('disabled=""');
@@ -55,7 +55,7 @@ describe('DataBoundaryCard — the turn-on is a hard block while anything is lis
       ...OFF,
       blockers: [
         { id: 'files_region', message: 'The drive "Files" is stored in us-east, outside the EU.' },
-        { id: 'connector', message: 'The connector "Google Drive" is connected through Pipedream.' },
+        { id: 'connector', message: 'The connector "Google Drive" is connected through Composio.' },
       ],
     });
     const links = html.match(/<a [^>]*href="mailto:[^"]*"[^>]*>[^<]*<\/a>/g) ?? [];

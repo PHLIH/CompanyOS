@@ -156,6 +156,12 @@ describe('agents', () => {
     expect(permission.warnings.some((issue) => issue.message.includes('project.room.read'))).toBe(true);
   });
 
+  test('a grant of the retired calendar skill validates with a warning', () => {
+    const skill = check(swap('skills: [triage-rules, kortix-system]', 'skills: [triage-rules, kortix-calendar]'));
+    expect(skill.errors).toEqual([]);
+    expect(skill.warnings.map((issue) => issue.path)).toContain('agents.researcher.skills');
+  });
+
   test('subagents name other declared subagents', () => {
     expect(errorPaths(swap('subagents: [researcher]', 'subagents: [nobody]'))).toContain('agents.assistant.subagents');
     expect(errorPaths(swap('subagents: [researcher]', 'subagents: [assistant]'))).toContain('agents.assistant.subagents');

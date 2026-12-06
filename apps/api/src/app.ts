@@ -352,11 +352,18 @@ app.route('/v1/access', accessControlApp); // /v1/access/signup-status, /v1/acce
 // `/v1/edge/tls-check` is the name that describes what it now does.
 // See edge/tls-check.ts.
 app.route('/v1/apps/edge', edgeApp); // GET /v1/apps/edge/tls-check?domain=<host>
+
+// App icons — PUBLIC, capability-gated. A signed token minted into App JSON
+// (`icon_url`) serves a static release's icon to an `<img>`, which sends no
+// bearer token. Every answer is an image or a 404. See apps/icon-routes.ts.
+import { appIconsApp, registerAppIconRoutes } from './apps/icon-routes';
+registerAppIconRoutes();
+app.route('/v1/apps/icons', appIconsApp); // GET /v1/apps/icons/:token
 app.route('/v1/edge', edgeApp); // GET /v1/edge/tls-check?domain=<host>
 
 // Setup links — PUBLIC, token-gated. An agent-minted (encrypted, short-lived,
 // value-only) token is the bearer capability, so a human can fill in a secret
-// or 1-click a Pipedream connect from a Slack link with no login. The mint half
+// or sign in to a connector from a Slack link with no login. The mint half
 // is authenticated, on projectsApp (/v1/projects/:id/{secret,connect}-requests).
 import { setupLinksPublicApp } from './setup-links/public-app';
 app.route('/v1/setup-links', setupLinksPublicApp); // /v1/setup-links/{secret,connector}/:token

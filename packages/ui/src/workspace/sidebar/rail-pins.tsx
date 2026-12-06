@@ -1,11 +1,10 @@
 'use client';
 
-import { useFeatureFlag } from '@kortix/sdk/react';
 import {
-  CalendarBlankIcon,
   FoldersIcon,
   GitPullRequestIcon,
   BooksIcon,
+  GlobeSimpleIcon,
   HardDrivesIcon,
   PushPinIcon,
   TargetIcon,
@@ -19,12 +18,12 @@ import { reviewHref } from '../../internal/lib/capability-tab-routes';
 import { uiRoutes } from '../../lib/routes';
 import { cn } from '../../lib/utils';
 import { useUiPathname } from '../../providers/ui-provider';
-import { useAppsRowVisible } from './footer/project-apps-nav';
+import { useAppsRowVisible, useLibraryEnabled } from './footer/project-apps-nav';
 import { useGoalsRowVisible } from './footer/project-goals-nav';
 import { isRailPanelPage, railPanelPageOf } from './rail-page-panel';
 
 /** The pages of the rail's More menu a person can pin to the rail. Customize has its own rail button. */
-export const PINNABLE_PAGES = ['review', 'files', 'apps', 'calendar', 'goals'] as const;
+export const PINNABLE_PAGES = ['review', 'files', 'apps', 'goals'] as const;
 export type PinnablePage = (typeof PINNABLE_PAGES)[number];
 
 /**
@@ -54,6 +53,7 @@ function parsePins(raw: string): PinnablePage[] {
     const list: unknown = JSON.parse(raw);
     if (!Array.isArray(list)) return [];
     // A pin of the Artifacts page, now part of Apps (KRTX-5370), is a pin of Apps.
+    // A pin of a removed page (Calendar, 2026-12-04) is dropped below.
     const ids = new Set(list.map((id: unknown) => (id === 'artifacts' ? 'apps' : id)));
     return [...ids].filter((id): id is PinnablePage => (PINNABLE_PAGES as readonly unknown[]).includes(id));
   } catch {
@@ -157,19 +157,15 @@ function usePinnedFiles(projectId: string): PinnedPage {
 
 function usePinnedApps(projectId: string): PinnedPage {
   const tLibrary = useTranslations('appsList');
+  const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const visible = useAppsRowVisible(projectId);
+  const library = useLibraryEnabled(projectId);
   const href = uiRoutes().apps(projectId);
   if (!visible || !href) return null;
-  // The library: Apps and artifacts, named Library.
-  return { href, label: tLibrary('library'), icon: <BooksIcon weight="regular" /> };
-}
-
-function usePinnedCalendar(projectId: string): PinnedPage {
-  const t = useTranslations('sidebar');
-  const visible = useFeatureFlag(projectId, 'calendar').enabled;
-  const href = uiRoutes().calendar?.(projectId) ?? null;
-  if (!visible || !href) return null;
-  return { href, label: t('calendar'), icon: <CalendarBlankIcon /> };
+  // `library` on: Apps and artifacts, named Library. Off: Apps.
+  return library
+    ? { href, label: tLibrary('library'), icon: <BooksIcon weight="regular" /> }
+    : { href, label: tI18nComplete.raw('text89dd748442c1'), icon: <GlobeSimpleIcon /> };
 }
 
 function usePinnedGoals(projectId: string): PinnedPage {
@@ -184,7 +180,6 @@ const PINNED_HOOKS: Record<PinnablePage, (projectId: string) => PinnedPage> = {
   review: usePinnedReview,
   files: usePinnedFiles,
   apps: usePinnedApps,
-  calendar: usePinnedCalendar,
   goals: usePinnedGoals,
 };
 

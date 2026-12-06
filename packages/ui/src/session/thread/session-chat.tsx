@@ -874,7 +874,12 @@ export function SessionChat({
     projectId: projectId ?? (scopeProjectId || undefined),
   });
   const { data: commands } = useRuntimeCommands();
-  const { data: providers, isLoading: providersLoading } = useRuntimeProviders();
+  const {
+    data: providers,
+    isLoading: providersLoading,
+    isError: providersFailed,
+    refetch: refetchProviders,
+  } = useRuntimeProviders();
   const { data: allSessions } = useRuntimeSessions();
   const { data: config } = useRuntimeConfig();
   const projectConfig = useProjectConfig(projectId);
@@ -5477,6 +5482,7 @@ export function SessionChat({
                 providers={providers}
                 modelRequired
                 modelsLoading={providersLoading}
+                onRetryModels={providersFailed && !providers ? refetchProviders : undefined}
                 onContextClick={handleContextClick}
                 onCompactClick={runtimeCanCompact ? handleCompactClick : undefined}
                 quoteRequests={quoteRequests}

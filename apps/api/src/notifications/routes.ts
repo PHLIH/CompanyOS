@@ -115,8 +115,9 @@ const MarkReadResponseSchema = z
 /**
  * Kinds no code emits any more. A preferences patch may still name one; sanitizePreferencesPatch drops it.
  * `message`: Rooms, removed 2026-11. `artifact_comment`: artifact comments, removed 2026-11-06.
+ * `mention`: the workspace calendar, removed 2026-12-04.
  */
-const RETIRED_NOTIFICATION_KINDS = ['message', 'artifact_comment'] as const;
+const RETIRED_NOTIFICATION_KINDS = ['message', 'artifact_comment', 'mention'] as const;
 
 const ChannelSchema = z.object({ push: z.boolean(), email: z.boolean() });
 const ChannelPatchSchema = z.object({ push: z.boolean().optional(), email: z.boolean().optional() }).strict();
@@ -372,10 +373,9 @@ export function createNotificationsApp(deps: NotificationsAppDeps = {}) {
   const preferencesResponse = async (userId: string, kinds?: NotificationKindPreferences) => ({
     kinds: kinds ?? (await services.loadPreferences(userId)),
     email_available: services.emailAvailable(),
-    // A kind behind a feature flag (`mention`: `calendar`) is hidden by the
-    // clients, from the workspace list they already hold (@kortix/sdk
-    // `hiddenNotificationKinds`): no query here on every preferences read.
-    // Released clients read the field.
+    // A kind behind a feature flag is hidden by the clients, from the
+    // workspace list they already hold (@kortix/sdk `hiddenNotificationKinds`):
+    // no query here on every preferences read. Released clients read the field.
     hidden_kinds: [],
   });
 

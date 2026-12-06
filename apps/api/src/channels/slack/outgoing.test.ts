@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { shapeSlackPostArgs, withoutSlackBlocks } from './outgoing';
+import { shapeSlackPostArgs, withSlackFooter, withoutSlackBlocks } from './outgoing';
 
 type Block = Record<string, unknown>;
 const blocksOf = (args: Record<string, unknown>) => args.blocks as Block[];
@@ -154,5 +154,30 @@ describe('shapeSlackPostArgs', () => {
   test('never throws on hostile input', () => {
     const args = { channel: 'C1', blocks: [null, 42, 'x', { type: 'section', text: { text: 7 } }] };
     expect(() => shapeSlackPostArgs('send_message', args as Record<string, unknown>)).not.toThrow();
+  });
+});
+
+describe('withSlackFooter', () => {
+  const buttons = { type: 'actions', block_id: 'answer_controls', elements: [] };
+
+  test('a one-line reply, sent as text only, is rendered to blocks so it can carry the buttons', () => {
+    const unshaped = { channel: 'C1', thread_ts: '1.2', text: 'two' };
+    const out = withSlackFooter(shapeSlackPostArgs('send_message', unshaped), unshaped, [buttons]);
+    expect(blocksOf(out).map((b) => b.type)).toEqual(['rich_text', 'actions']);
+    expect(out.text).toBe('two');
+  });
+
+  test('a rendered reply gets the buttons at its end', () => {
+    const unshaped = { channel: 'C1', text: '## Done\n\n- one\n- two' };
+    const shaped = shapeSlackPostArgs('send_message', unshaped);
+    const out = withSlackFooter(shaped, unshaped, [buttons]);
+    expect(blocksOf(out)).toEqual([...blocksOf(shaped), buttons]);
+  });
+
+  test('literal text and a full message stay as they are', () => {
+    const literal = { channel: 'C1', text: '*x*', mrkdwn: false };
+    expect(withSlackFooter(literal, literal, [buttons])).toEqual(literal);
+    const full = { channel: 'C1', text: 'x', blocks: Array.from({ length: 50 }, () => ({ type: 'divider' })) };
+    expect(withSlackFooter(full, full, [buttons])).toEqual(full);
   });
 });

@@ -86,7 +86,7 @@ describe('toolConnectSteps', () => {
   // then selects the row by `ownerType = 'member' AND ownerId = caller`, so a
   // `project` authorization finalized without the owner polls the caller's own
   // member connection and never reports the shared account active. Same rule
-  // `projectConnectSteps` follows in `use-pipedream-connect-project.ts:113`.
+  // `projectConnectSteps` follows in `use-connect-project-account.ts`.
   test('finalize repeats the project owner and pins the connection the connect returned', async () => {
     const { calls, deps } = spyDeps({ connectionId: 'connection-42' });
     const steps = toolConnectSteps('project-1', 'notion-product', deps);

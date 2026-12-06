@@ -168,6 +168,36 @@ describe('PATCH /v1/projects/:projectId/features', () => {
     expect(await storedOverrides(PROJECT)).toBeUndefined();
   });
 
+  test('platinum_browser: a write clears the earlier browser keys, so a reset returns it to its default', async () => {
+    const platinum = config as { PLATINUM_API_URL?: string; PLATINUM_API_KEY?: string };
+    const before = { url: platinum.PLATINUM_API_URL, key: platinum.PLATINUM_API_KEY };
+    platinum.PLATINUM_API_URL = 'https://platinum.example.test';
+    platinum.PLATINUM_API_KEY = 'test-key';
+    const earlier = (metadata: Record<string, boolean>) =>
+      db.update(projects).set({ metadata: { experimental: metadata } }).where(eq(projects.projectId, PROJECT));
+    try {
+      await earlier({ browser_accounts: true, session_browser: false });
+      const off = await patch(`/v1/projects/${PROJECT}/features`, JSON.stringify({ feature: 'platinum_browser', enabled: false }));
+      expect(off.status).toBe(200);
+      expect((await off.json()).experimental.platinum_browser).toBe(false);
+      expect(await storedOverrides(PROJECT)).toEqual({ platinum_browser: false });
+
+      await earlier({ session_browser: true });
+      const reset = await patch(`/v1/projects/${PROJECT}/features`, JSON.stringify({ feature: 'platinum_browser', enabled: null }));
+      expect(reset.status).toBe(200);
+      expect((await reset.json()).experimental.platinum_browser).toBe(false);
+      expect(await storedOverrides(PROJECT)).toBeUndefined();
+
+      for (const key of ['browser_accounts', 'session_browser']) {
+        const old = await patch(`/v1/projects/${PROJECT}/features`, JSON.stringify({ feature: key, enabled: true }));
+        expect(old.status).toBe(400);
+      }
+    } finally {
+      platinum.PLATINUM_API_URL = before.url;
+      platinum.PLATINUM_API_KEY = before.key;
+    }
+  });
+
   test('an unknown flag is a 400', async () => {
     const res = await patch(`/v1/projects/${PROJECT}/features`, JSON.stringify({ feature: 'nope', enabled: true }));
     expect(res.status).toBe(400);
@@ -212,7 +242,7 @@ describe('PATCH /v1/projects/:projectId/features', () => {
 
   test('an archived project is 404 and its metadata is NOT mutated', async () => {
     for (const path of [`/v1/projects/${ARCHIVED}/features`, `/v1/projects/${ARCHIVED}/experimental`]) {
-      const res = await patch(path, JSON.stringify({ feature: 'calendar', enabled: false }));
+      const res = await patch(path, JSON.stringify({ feature: 'review_swipe', enabled: false }));
       expect(res.status).toBe(404);
       expect((await res.json()).error).toBe('Not found');
       // The seed carries a leftover `apps: true` from before Apps went GA —
@@ -344,19 +374,19 @@ describe('PUT /v1/admin/api/projects/:id/features', () => {
   }
 
   test('a non-operator gets 403 and nothing is stored', async () => {
-    const res = await put(PROJECT, { feature: 'calendar', enabled: true }, secret);
+    const res = await put(PROJECT, { feature: 'review_swipe', enabled: true }, secret);
     expect(res.status).toBe(403);
     expect(await storedOverrides(PROJECT)).toBeUndefined();
   });
 
   test('an operator sets and clears a flag; unknown or graduated flag 400; unknown or archived project 404', async () => {
-    const on = await put(PROJECT, { feature: 'calendar', enabled: true }, operatorSecret);
+    const on = await put(PROJECT, { feature: 'review_swipe', enabled: true }, operatorSecret);
     expect(on.status).toBe(200);
-    expect(await on.json()).toMatchObject({ project_id: PROJECT, feature: 'calendar', override: true, enabled: true });
-    expect(await storedOverrides(PROJECT)).toEqual({ calendar: true });
+    expect(await on.json()).toMatchObject({ project_id: PROJECT, feature: 'review_swipe', override: true, enabled: true });
+    expect(await storedOverrides(PROJECT)).toEqual({ review_swipe: true });
 
     // Cleared: the platform default, off.
-    const cleared = await put(PROJECT, { feature: 'calendar', enabled: null }, operatorSecret);
+    const cleared = await put(PROJECT, { feature: 'review_swipe', enabled: null }, operatorSecret);
     expect(cleared.status).toBe(200);
     expect(await cleared.json()).toMatchObject({ override: null, enabled: false });
     expect(await storedOverrides(PROJECT)).toBeUndefined();
@@ -368,8 +398,10 @@ describe('PUT /v1/admin/api/projects/:id/features', () => {
     expect((await put(PROJECT, { feature: 'session_log_restore', enabled: true }, operatorSecret)).status).toBe(400);
     expect((await put(PROJECT, { feature: 'workspace_volume', enabled: true }, operatorSecret)).status).toBe(400);
     expect((await put(PROJECT, { feature: 'chrome', enabled: false }, operatorSecret)).status).toBe(400);
-    expect((await put(crypto.randomUUID(), { feature: 'calendar', enabled: true }, operatorSecret)).status).toBe(404);
-    expect((await put(ARCHIVED, { feature: 'calendar', enabled: false }, operatorSecret)).status).toBe(404);
+    // Withdrawn 2026-12-04: the calendar was removed.
+    expect((await put(PROJECT, { feature: 'calendar', enabled: true }, operatorSecret)).status).toBe(400);
+    expect((await put(crypto.randomUUID(), { feature: 'review_swipe', enabled: true }, operatorSecret)).status).toBe(404);
+    expect((await put(ARCHIVED, { feature: 'review_swipe', enabled: false }, operatorSecret)).status).toBe(404);
     expect(await storedOverrides(ARCHIVED)).toEqual({ apps: true });
   });
 });

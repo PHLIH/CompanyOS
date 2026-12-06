@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 /**
  * `kortix connectors` — the agent's interface to every configured connector
- * (Composio / Pipedream / MCP / OpenAPI / Postman / GraphQL / HTTP), absorbed from the old in-sandbox
+ * (Composio / MCP / OpenAPI / Postman / GraphQL / HTTP), absorbed from the old in-sandbox
  * `connector` shim into the one kortix CLI.
  *
  * Two faces over ONE core (see ../connector-gateway/gateway.ts):
@@ -40,13 +40,13 @@ import {
   parseExecArgs,
   stringValue,
 } from '../connector-gateway/io.ts';
-import { saveCallerOnly } from '../connector-gateway/caller-only.ts';
+import { forStdout, hideCallerOnly, saveCallerOnly } from '../connector-gateway/caller-only.ts';
 import { saveResult } from '../connector-gateway/result-spill.ts';
 import { resolveProjectId } from '../project-link.ts';
 import { tokenRejectedLine } from '../command-helpers.ts';
 import { fromWorkspaceAlias } from '../command-argv.ts';
 
-const PROVIDERS = ['composio', 'pipedream', 'mcp', 'openapi', 'postman', 'graphql', 'http'];
+const PROVIDERS = ['composio', 'mcp', 'openapi', 'postman', 'graphql', 'http'];
 
 // Mirrors APPROVAL_RERUN_RULE in apps/api/src/connectors/approval-expiry.ts:
 // the rule for a gate that holds no input (`runs_on_approval` absent).
@@ -153,19 +153,9 @@ function connectorDraftFromFlags(
   flags: Record<string, string | true>,
 ): Record<string, unknown> {
   const provider = stringValue(flags.provider);
-  if (!provider)
-    throw new CliError(
-      '--provider is required (pipedream|mcp|openapi|postman|graphql|http)',
-      'USAGE',
-    );
+  if (!provider) throw new CliError(`--provider is required (${PROVIDERS.join('|')})`, 'USAGE');
   if (!PROVIDERS.includes(provider))
     throw new CliError(`--provider must be one of ${PROVIDERS.join(', ')}`, 'USAGE');
-  if (provider === 'pipedream' && flags['allow-legacy-pipedream'] === undefined) {
-    throw new CliError(
-      'Pipedream is legacy rollback only. Use --provider composio for managed SaaS apps. Ask the human before retrying with --allow-legacy-pipedream.',
-      'LEGACY_PROVIDER_REQUIRES_APPROVAL',
-    );
-  }
   const name = stringValue(flags.name);
   const app = stringValue(flags.app);
   const url = stringValue(flags.url);
@@ -176,7 +166,6 @@ function connectorDraftFromFlags(
   const credential = stringValue(flags.credential);
   const authType = stringValue(flags['auth-type']);
   const draft: Record<string, unknown> = { slug, provider };
-  if (provider === 'pipedream') draft.allow_legacy_pipedream = true;
   if (name) draft.name = name;
   if (app) draft.app = app;
   if (url) draft.url = url;
@@ -243,7 +232,7 @@ async function show({ args, flags }: Invocation): Promise<void> {
     risk: tool.risk,
     description: tool.description,
     inputSchema: tool.inputSchema,
-    // The call's `output` shape; absent for connectors without one (Composio, Pipedream).
+    // The call's `output` shape; absent for connectors without one (Composio).
     ...(tool.outputSchema ? { outputSchema: tool.outputSchema } : {}),
   });
 }
@@ -326,15 +315,17 @@ async function call({ args, flags, repeated }: Invocation): Promise<void> {
   const raw = result as typeof result & { upstream_error?: string; error?: string };
   const toolError = raw.status === 'tool_error' || typeof raw.upstream_error === 'string';
   if (toolError) {
-    out({ ...result, ok: false, status: 'tool_error', error: raw.error ?? raw.upstream_error ?? 'the tool reported an error' });
+    out(forStdout(hideCallerOnly({ ...result, ok: false, status: 'tool_error', error: raw.error ?? raw.upstream_error ?? 'the tool reported an error' })));
     throw new ExitAfterOutput(1);
   }
-  // `--secrets-to <file>`: `caller_only` values (a password, a code) go to a
-  // private file, never to stdout, so they stay out of the session transcript.
+  // Stdout is the session transcript: a `caller_only` value (a password, a
+  // code, a CDP URL) never reaches it. `--secrets-to <file>` puts the values in
+  // a private file; without it they are hidden and the answer says how to get
+  // them. `--out <file>` keeps the whole result in that file and prints a summary.
   const secretsPath = stringValue(flags['secrets-to']);
-  const printed = secretsPath ? await saveCallerOnly(result, resolve(secretsPath)) : result;
+  const kept = secretsPath ? await saveCallerOnly(result, resolve(secretsPath)) : result;
   const outPath = stringValue(flags.out);
-  out(outPath ? await saveResult(printed, resolve(outPath)) : printed);
+  out(forStdout(outPath ? await saveResult(kept, resolve(outPath)) : secretsPath ? kept : hideCallerOnly(kept)));
 }
 
 async function upload({ args, flags }: Invocation): Promise<void> {

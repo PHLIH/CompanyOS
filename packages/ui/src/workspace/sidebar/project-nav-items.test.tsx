@@ -49,6 +49,8 @@ const doc: Artifact = {
 let apps: App[] = [];
 let artifacts: Artifact[] = [];
 let artifactsFlag = true;
+/** The `library` flag: on, one Library row; off, an Apps row and an Artifacts row. */
+let libraryFlag = true;
 let allowed = new Set<string>();
 // App read and artifact read are separate rights: either list can be refused (403) while the other loads.
 type Read = 'ok' | 'loading' | 'denied';
@@ -66,7 +68,10 @@ mock.module('@kortix/sdk/react', () => ({
   ...realSdkReact,
   useProjectApps: () => query(appRead, apps),
   useArtifacts: (projectId: string | null) => (projectId ? query(artifactRead, artifacts) : query('ok', undefined)),
-  useFeatureFlag: (_projectId: string, key: string) => ({ enabled: key === 'artifacts' && artifactsFlag, isLoading: false }),
+  useFeatureFlag: (_projectId: string, key: string) => ({
+    enabled: (key === 'artifacts' && artifactsFlag) || (key === 'library' && libraryFlag),
+    isLoading: false,
+  }),
 }));
 const realCan = await import('../../internal/lib/use-project-can');
 mock.module('../../internal/lib/use-project-can', () => ({
@@ -93,6 +98,7 @@ afterEach(async () => {
   apps = [];
   artifacts = [];
   artifactsFlag = true;
+  libraryFlag = true;
   allowed = new Set();
   appRead = 'ok';
   artifactRead = 'ok';
@@ -172,6 +178,36 @@ test('a member who cannot deploy, in a project with artifacts and no Apps, keeps
   artifacts = [doc];
   const host = await mountNav();
   expect(libraryRows(host)).toEqual(['Library /workspaces/p1/apps']);
+});
+
+test('library flag off: an Apps row and an Artifacts row, each to its own page', async () => {
+  libraryFlag = false;
+  apps = [app({})];
+  artifacts = [doc];
+  allowed = new Set([PROJECT_ACTIONS.PROJECT_APP_DEPLOY]);
+  const host = await mountNav();
+  expect(libraryRows(host)).toEqual(['Apps /workspaces/p1/apps', 'Artifacts /workspaces/p1/artifacts']);
+});
+
+test('library flag off: a member who cannot deploy, with artifacts and no Apps, sees only Artifacts', async () => {
+  libraryFlag = false;
+  artifacts = [doc];
+  const host = await mountNav();
+  expect(libraryRows(host)).toEqual(['Artifacts /workspaces/p1/artifacts']);
+});
+
+test('library flag off: an open artifact makes Artifacts the current row, not Apps', async () => {
+  libraryFlag = false;
+  artifacts = [doc];
+  allowed = new Set([PROJECT_ACTIONS.PROJECT_APP_DEPLOY]);
+  window.history.pushState({}, '', '/workspaces/p1/artifacts/art-1');
+  try {
+    const host = await mountNav();
+    expect(host.querySelector('a[href="/workspaces/p1/artifacts"]')?.getAttribute('data-active')).toBe('true');
+    expect(host.querySelector('a[href="/workspaces/p1/apps"]')?.getAttribute('data-active')).not.toBe('true');
+  } finally {
+    window.history.pushState({}, '', '/workspaces/p1/sessions');
+  }
 });
 
 test('no Artifacts, no App and no right to deploy: no row at all', async () => {

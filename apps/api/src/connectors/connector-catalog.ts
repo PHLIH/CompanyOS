@@ -7,6 +7,7 @@ import {
   sortByPicks,
 } from '@kortix/shared/connector-sections';
 import { logger } from '../lib/logger';
+import { isExcludedCatalogDomain, isExcludedCatalogUrl } from './catalog-exclusions';
 import oneClickMcp from './one-click-mcp.json';
 import verifiedMcpUrls from './mcp-urls.json';
 import { closedRegistrationVendorForMcpUrl } from './oauth2-closed-registration';
@@ -220,8 +221,10 @@ function normalizeItem(value: unknown): ConnectorCatalogItem | null {
   const slug = nullableString(raw.slug);
   const name = nullableString(raw.name);
   const domain = nullableString(raw.domain);
-  if (!id || !slug || !name || !domain) return null;
+  if (!id || !slug || !name || !domain || isExcludedCatalogDomain(domain)) return null;
   const connectUrl = kind === 'mcp' ? (httpsUrl(raw.connectUrl) ?? VERIFIED_MCP_URLS[domain] ?? null) : null;
+  const url = nullableString(raw.url) ?? connectUrl;
+  if (isExcludedCatalogUrl(url) || isExcludedCatalogUrl(connectUrl)) return null;
   // Its vendor refuses Kortix's sign-in (oauth2-closed-registration.ts): not installable.
   if (closedRegistrationVendorForMcpUrl(connectUrl)) return null;
   return {
@@ -230,7 +233,7 @@ function normalizeItem(value: unknown): ConnectorCatalogItem | null {
     slug,
     name,
     description: nullableString(raw.description),
-    url: nullableString(raw.url) ?? connectUrl,
+    url,
     icon: nullableString(raw.icon),
     domain,
     categories: strings(raw.categories),
@@ -536,6 +539,7 @@ export function createConnectorCatalog(options: CatalogOptions = {}) {
   };
 
   const loadSurfaces = async (domain: string): Promise<ConnectorSurfaceVariant[]> => {
+    if (isExcludedCatalogDomain(domain)) return [];
     if (options.source) return options.source.surfaces(domain);
     const cached = surfaceCache.get(domain);
     if (cached && now() - cached.at < ttlMs) return cached.value;
@@ -552,6 +556,7 @@ export function createConnectorCatalog(options: CatalogOptions = {}) {
           .map(normalizeSurface)
           .filter((variant): variant is ConnectorSurfaceVariant => variant !== null)
           .map((variant) => withVerifiedMcpUrl(variant, domain))
+          .filter(({ url, connector }) => !isExcludedCatalogUrl(url) && !isExcludedCatalogUrl(connector?.spec ?? null))
           .filter((variant) => !(variant.kind === 'mcp' && closedRegistrationVendorForMcpUrl(variant.url)));
         surfaceCache.set(domain, { value: variants, at: now() });
         return variants;

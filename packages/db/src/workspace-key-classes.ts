@@ -70,6 +70,11 @@ export const WORKSPACE_KEY_CLASSES = {
     'yolo_member_tokens',
   ],
   excluded: [
+    // Per-account edge budgets and TLS counters (2026-12-05, #13778): rate state of the
+    // account, not workspace content.
+    'app_domain_edge_budgets',
+    'edge_certificate_names',
+    'preview_port_opens',
     // Person-keyed.
     'platform_user_roles',
     'feedback',
@@ -97,6 +102,10 @@ export const WORKSPACE_KEY_CLASSES = {
     'credit_code_redemptions',
   ],
   workspace_owned: [
+    // App custom domains (2026-12-05, #13778) and Browser accounts (#13788): both keys NOT NULL.
+    'app_domains',
+    'browser_account_runs',
+    'browser_accounts',
     // An eval job (2026-11-13): account_id and project_id NOT NULL.
     'eval_jobs',
     'app_artifacts',
@@ -172,7 +181,7 @@ export const WORKSPACE_KEY_CLASSES = {
   project_only: [
     'artifact_folders',
     'bots',
-    // The workspace calendar (flag `calendar`, 2026-11-14): items and their comments carry project_id only.
+    // The workspace calendar (removed 2026-12-04; the tables drop one release later): items and their comments carry project_id only.
     'calendar_comments',
     'calendar_item_people',
     'calendar_items',

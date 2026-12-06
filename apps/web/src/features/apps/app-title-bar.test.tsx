@@ -50,8 +50,9 @@ describe('AppTitleBar', () => {
     const html = render();
     const header = html.match(/<header class="([^"]*)"/)?.[1] ?? '';
     expect(has(header, SESSION_BAR_CLASS)).toBe(true);
-    expect(html).toContain(`<div class="${ADDRESS_PILL_CLASS}"><span aria-hidden="true"`);
-    expect(html).toContain('>Seed App</h2>');
+    // The pill reads like a browser tab: the App's icon, its name, then the state dot.
+    expect(html).toContain(`<div class="${ADDRESS_PILL_CLASS}"><span data-slot="app-icon"`);
+    expect(html).toMatch(/>Seed App<\/h2><span aria-hidden="true" class="size-1\.5 shrink-0 rounded-full bg-kortix-green">/);
   });
 
   test('every action is a secondary size-7 icon button', () => {

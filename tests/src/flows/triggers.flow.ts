@@ -3849,8 +3849,12 @@ flow(
       });
       await withDb(ctx, (db) => db.query("UPDATE kortix.project_sessions SET status = 'stopped' WHERE session_id = $1", [rootSession]));
       await liftModelPause(ctx, p.id, 'slack-triage'); // the root's failed fire paused it
+      // A run row exists before its session is resolved: wait until it names a session or
+      // stopped running, so a loaded runner never reads the row in between (TRG-49 flaked
+      // on 2026-12-05 with `status: running, session_id: null`).
+      const settled = (r: RunRow) => r.session_id !== null || (r.status !== 'running' && r.status !== 'queued');
       const runOf = async (id: string) =>
-        (await waitFor(() => runs(), { until: (list) => list.some((r) => r.payload.event?.id === id), timeoutMs: 30_000, intervalMs: 1_000, description: `the run of ${id}` }))
+        (await waitFor(() => runs(), { until: (list) => list.some((r) => r.payload.event?.id === id && settled(r)), timeoutMs: 30_000, intervalMs: 1_000, description: `the settled run of ${id}` }))
           .find((r) => r.payload.event?.id === id);
       const replyTs = `${Math.floor(Date.now() / 1000)}.000400`;
       await post({ channel, user: 'UKE2EPERSON', text: 'Still blank after a reload', ts: replyTs, thread_ts: ts });

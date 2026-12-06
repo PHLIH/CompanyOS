@@ -583,7 +583,7 @@ describe('kortix connectors connections', () => {
     expect(requests).toHaveLength(0);
   });
 
-  test('starts and finalizes Pipedream for one connection', async () => {
+  test('starts and finalizes the sign-in of one connection', async () => {
     const connectionId = '11111111-1111-4111-8111-111111111111';
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const body = typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body;
@@ -593,8 +593,8 @@ describe('kortix connectors connections', () => {
         body,
       });
       const payload = String(input).endsWith('/connect/finalize')
-        ? { connected: true, accountId: 'apn_1' }
-        : { connectUrl: 'https://pipedream.test/connect', app: 'github' };
+        ? { connected: true, accountId: 'ca_1' }
+        : { connectUrl: 'https://composio.test/connect', app: 'github' };
       return Response.json(payload);
     }) as typeof fetch;
 

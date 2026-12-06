@@ -1,7 +1,7 @@
 /**
  * The icon a connector shows when its row stores none.
  *
- * Only a Pipedream sync writes `config.icon_url`. Every other connector listed
+ * Only a custom MCP sync writes `config.icon_url`. Every other connector listed
  * with `iconUrl: null`, so the Connected tab and the connector page drew a
  * generic glyph while the catalogue card for the same app showed its logo.
  * This resolves the same image the catalogue shows, at read time, so it also

@@ -29,6 +29,7 @@ import { requestAgentPrincipalReach } from '../lib/personal-resources';
 import { readJsonObject } from '../../shared/http-body';
 import { canonicalConnectorAlias } from '../lib/session-connector-bindings';
 import { connectionIdsWithCredentials } from '../../connectors/credentials';
+import { isRetiredProvider } from '../../connectors/retired-provider';
 import { provisionKortixAgentAccountIfOwn } from '../../connectors/kortix-agent/provision';
 import {
   ConnectionViewSchema,
@@ -57,6 +58,36 @@ const ConnectionRosterEntrySchema = z
     status: z.enum(['active', 'revoked', 'error']),
   })
   .openapi('ConnectionRosterEntry');
+
+async function connectorForCreate(projectId: string, accountId: string, connectorAlias: string) {
+  const [connector] = await db
+    .select({
+      connectorId: connectors.connectorId,
+      providerType: connectors.providerType,
+      config: connectors.config,
+    })
+    .from(connectors)
+    .where(
+      and(
+        eq(connectors.projectId, projectId),
+        eq(connectors.accountId, accountId),
+        eq(connectors.slug, connectorAlias),
+      ),
+    )
+    .limit(1);
+  if (!connector || isRetiredProvider(connector.providerType)) return { error: 'Connector not found', status: 404 } as const;
+  if (connector.providerType === 'channel') {
+    return { error: 'Channel connections are reconciled from verified channel installations', status: 409 } as const;
+  }
+  if (connector.providerType === 'computer') {
+    return { error: 'Computer accounts are added by pairing a computer (POST /projects/{projectId}/computers)', status: 409 } as const;
+  }
+  // Composio runs in the United States (accounts/data-boundary.ts).
+  if (connector.providerType === 'composio') {
+    await assertNoAccountDataBoundary(accountId, 'connectors');
+  }
+  return { connector };
+}
 
 function mayReadConnection(
   connection: {
@@ -218,7 +249,8 @@ export function registerConnectionsRoutes(): void {
         }),
         agentId: actor.agentPrincipal?.agentId ?? null,
       });
-      const listed = rows.map((connection) => {
+      // An account of a retired provider's leftover connector is not listed.
+      const listed = rows.filter((row) => !isRetiredProvider(row.providerType)).map((connection) => {
         const audience = audienceOf(connection.connectionId);
         return {
           connection,
@@ -393,38 +425,9 @@ export function registerConnectionsRoutes(): void {
       if (!connectorAlias || !label) {
         return c.json({ error: 'connector_alias and label are required' }, 400);
       }
-      const [connector] = await db
-        .select({
-          connectorId: connectors.connectorId,
-          providerType: connectors.providerType,
-          config: connectors.config,
-        })
-        .from(connectors)
-        .where(
-          and(
-            eq(connectors.projectId, projectId),
-            eq(connectors.accountId, loaded.row.accountId),
-            eq(connectors.slug, connectorAlias),
-          ),
-        )
-        .limit(1);
-      if (!connector) return c.json({ error: 'Connector not found' }, 404);
-      if (connector.providerType === 'channel') {
-        return c.json(
-          { error: 'Channel connections are reconciled from verified channel installations' },
-          409,
-        );
-      }
-      if (connector.providerType === 'computer') {
-        return c.json(
-          { error: 'Computer accounts are added by pairing a computer (POST /projects/{projectId}/computers)' },
-          409,
-        );
-      }
-      // Composio and Pipedream run in the United States (accounts/data-boundary.ts).
-      if (connector.providerType === 'composio' || connector.providerType === 'pipedream') {
-        await assertNoAccountDataBoundary(loaded.row.accountId, 'connectors');
-      }
+      const result = await connectorForCreate(projectId, loaded.row.accountId, connectorAlias);
+      if ('error' in result) return c.json({ error: result.error }, result.status);
+      const { connector } = result;
       // No connector-level gate: every connector can hold both a shared project
       // account and each member's own private one. Refusing here is what left a
       // former `user`-strategy connector with no connect flow at all.
@@ -515,38 +518,9 @@ export function registerConnectionsRoutes(): void {
       } else if (!ownerId || !label) {
         return c.json({ error: 'owner_id and label are required' }, 400);
       }
-      const [connector] = await db
-        .select({
-          connectorId: connectors.connectorId,
-          providerType: connectors.providerType,
-          config: connectors.config,
-        })
-        .from(connectors)
-        .where(
-          and(
-            eq(connectors.projectId, projectId),
-            eq(connectors.accountId, loaded.row.accountId),
-            eq(connectors.slug, connectorAlias),
-          ),
-        )
-        .limit(1);
-      if (!connector) return c.json({ error: 'Connector not found' }, 404);
-      if (connector.providerType === 'channel') {
-        return c.json(
-          { error: 'Channel connections are reconciled from verified channel installations' },
-          409,
-        );
-      }
-      if (connector.providerType === 'computer') {
-        return c.json(
-          { error: 'Computer accounts are added by pairing a computer (POST /projects/{projectId}/computers)' },
-          409,
-        );
-      }
-      // Composio and Pipedream run in the United States (accounts/data-boundary.ts).
-      if (connector.providerType === 'composio' || connector.providerType === 'pipedream') {
-        await assertNoAccountDataBoundary(loaded.row.accountId, 'connectors');
-      }
+      const result = await connectorForCreate(projectId, loaded.row.accountId, connectorAlias);
+      if ('error' in result) return c.json({ error: result.error }, result.status);
+      const { connector } = result;
       const normalizedOwnerId = ownerType === 'project' ? null : ownerId;
       if (
         !connectionIsReachable({

@@ -11,6 +11,9 @@ name: Configure Sandbox Preview Edge
 # apps/api/src/sandbox-proxy/preview-hosts.ts.
 #
 # Sibling of configure-apps-edge.yml, which does the same for `*.apps.kortix.com`.
+#
+# This workflow does not deploy the Worker's code: deploy-dev.yml does
+# (job deploy-preview-router), on every dev deploy that changes it.
 
 on:
   workflow_dispatch:

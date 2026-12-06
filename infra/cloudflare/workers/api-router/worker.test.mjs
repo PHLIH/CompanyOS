@@ -24,6 +24,17 @@ afterEach(() => {
 });
 
 describe('api-router worker', () => {
+  test('a path that starts with // is copied onto the backend origin, never resolved against it', async () => {
+    let proxiedUrl;
+    globalThis.fetch = async (request) => {
+      proxiedUrl = fetchUrl(request);
+      return new Response('not found', { status: 404 });
+    };
+    await worker.fetch(new Request('https://api.kortix.com//evil.example/x?q=1'), env);
+    expect(new URL(proxiedUrl).host).toBe('api-fargate.kortix.com');
+    expect(new URL(proxiedUrl).pathname).toBe('//evil.example/x');
+  });
+
   test.each(['GET', 'HEAD'])('serves security.txt at the edge for %s without an origin', async (method) => {
     globalThis.fetch = () => { throw new Error('security.txt must not fetch an origin'); };
     const response = await worker.fetch(new Request('https://gateway-dev.kortix.com/.well-known/security.txt', { method }), {});
@@ -415,7 +426,6 @@ describe('api-router worker', () => {
     '/v1/webhooks/slack',
     '/v1/billing/webhook/stripe',
     '/v1/billing/webhooks/stripe',
-    '/v1/connectors/webhook/pipedream',
   ])('adds a relay User-Agent only when webhook ingress omits it: %s', async (path) => {
     let proxiedRequest;
     globalThis.fetch = async (request) => {

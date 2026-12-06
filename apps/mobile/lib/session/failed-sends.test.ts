@@ -198,7 +198,7 @@ describe('serverHeldSendIds and unsentFailedSends', () => {
     const held = serverHeldSendIds({
       // The request reached the server and only its answer was lost: the log holds the message.
       messages: [logMessage('msg_answered', 'user', 20_000, 7)],
-      // Still in the inbox (queued, delivering, or failed on the server: "Up next" shows it).
+      // Still in the inbox (queued, delivering, or failed on the server: the queue lists it).
       prompts: [{ client_message_id: 'c_queued', message_id: 'msg_queued_server' }],
       // Accepted by the runtime, not in the log yet; one re-minted, listed under its wire id.
       sent: [{ message_id: 'msg_sent' }, { message_id: 'msg_new_id', wire_message_id: 'msg_reminted' }],

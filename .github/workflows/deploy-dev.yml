@@ -85,6 +85,7 @@ jobs:
       frontend: ${{ steps.outputs.outputs.frontend }}
       cli: ${{ steps.outputs.outputs.cli }}
       apps_router: ${{ steps.outputs.outputs.apps_router }}
+      preview_router: ${{ steps.outputs.outputs.preview_router }}
       terraform: ${{ steps.outputs.outputs.terraform }}
       version: ${{ steps.version.outputs.version }}
       sha8: ${{ steps.version.outputs.sha8 }}
@@ -162,6 +163,7 @@ jobs:
           BASE_CLI: ${{ steps.base.outputs.cli }}
           # No /health of their own: they follow the API's commit, as before.
           BASE_APPS_ROUTER: ${{ steps.base.outputs.api }}
+          BASE_PREVIEW_ROUTER: ${{ steps.base.outputs.api }}
           BASE_TERRAFORM: ${{ steps.base.outputs.api }}
           FILTERS: |
               api:
@@ -221,6 +223,10 @@ jobs:
                 - 'infra/cloudflare/workers/apps-router/**'
                 - '.github/workflows/deploy-dev.yml'
                 - 'scripts/ci/deploy-dev-changes.sh'
+              preview_router:
+                - 'infra/cloudflare/workers/preview-router/**'
+                - '.github/workflows/deploy-dev.yml'
+                - 'scripts/ci/deploy-dev-changes.sh'
               # Every dev root this pipeline applies (see terraform-apply.yml).
               terraform:
                 - 'infra/terraform/environments/dev-eu-central-1/**'
@@ -258,6 +264,7 @@ jobs:
         run: |
           api="${{ steps.filter.outputs.api }}"
           apps_router="${{ steps.filter.outputs.apps_router }}"
+          preview_router="${{ steps.filter.outputs.preview_router }}"
           gateway="${{ steps.filter.outputs.gateway }}"
           frontend="${{ steps.filter.outputs.frontend }}"
           cli="${{ steps.filter.outputs.cli }}"
@@ -265,10 +272,10 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             case "${{ inputs.surface }}" in
               frontend)
-                api=false; apps_router=false; gateway=false
+                api=false; apps_router=false; preview_router=false; gateway=false
                 frontend=true; cli=false; terraform=false ;;
               all)
-                api=true; apps_router=true; gateway=true
+                api=true; apps_router=true; preview_router=true; gateway=true
                 frontend=true; cli=true; terraform=true ;;
               changed)
                 # Keep the path-filter outputs: each surface was diffed against
@@ -279,6 +286,7 @@ jobs:
           {
             echo "api=$api"
             echo "apps_router=$apps_router"
+            echo "preview_router=$preview_router"
             echo "gateway=$gateway"
             echo "frontend=$frontend"
             echo "cli=$cli"
@@ -293,6 +301,7 @@ jobs:
             echo "- Frontend: ${{ steps.outputs.outputs.frontend }}"
             echo "- CLI: ${{ steps.outputs.outputs.cli }}"
             echo "- Apps router: ${{ steps.outputs.outputs.apps_router }}"
+            echo "- Preview router: ${{ steps.outputs.outputs.preview_router }}"
             echo "- Terraform (dev + dev-web): ${{ steps.outputs.outputs.terraform }}"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -678,8 +687,8 @@ jobs:
       # Chrome Web Store build works on kortix.com. Rollback: remove the key
       # and redeploy.
       #
-      # KORTIX_PLATINUM_US_REGION_DEFAULT=true turns `us_region` on for every
-      # dev project that has made no choice: its new Files are created in
+      # KORTIX_PLATINUM_US_REGION_DEFAULT=true makes `us` the region of every
+      # dev workspace that has made no choice: its new Files are created in
       # KORTIX_PLATINUM_US_REGION, next to dev's API, database and S3, and its
       # sessions run where its Files live (sandbox-region.ts
       # resolveSessionPlacement). Staging and prod leave it unset. Rollback:
@@ -853,6 +862,81 @@ jobs:
           printf '%s' "$PROD_EDGE_SECRET" | npx --yes wrangler@4.34.0 secret put PROD_EDGE_SECRET
           printf '%s' "$PREVIEW_EDGE_SECRET" | npx --yes wrangler@4.34.0 secret put PREVIEW_EDGE_SECRET
           npx --yes wrangler@4.34.0 secret list --format json | jq -e 'map(.name) | sort == ["DEV_EDGE_SECRET", "PREVIEW_EDGE_SECRET", "PROD_EDGE_SECRET", "STAGING_EDGE_SECRET"]'
+      # One script per environment serves the custom domains connected to Apps
+      # (wrangler.domains.toml). Its config lists no routes, so this deploy
+      # leaves the per-domain routes the API created. Each script holds only
+      # its own environment's signing secret.
+      - name: Deploy the custom-domain Workers
+        working-directory: infra/cloudflare/workers/apps-router
+        run: |
+          set -euo pipefail
+          for environment in dev staging prod preview; do
+            secret="$(tr '[:lower:]' '[:upper:]' <<<"$environment")_EDGE_SECRET"
+            npx --yes wrangler@4.34.0 deploy -c wrangler.domains.toml --env "$environment"
+            printf '%s' "${!secret}" | npx --yes wrangler@4.34.0 secret put "$secret" -c wrangler.domains.toml --env "$environment"
+            npx --yes wrangler@4.34.0 secret list -c wrangler.domains.toml --env "$environment" --format json \
+              | jq -e --arg secret "$secret" 'map(.name) == [$secret]'
+          done
+
+  # The sandbox preview Worker (kortix-preview-router, `*.p.kortix.com`) serves
+  # the previews of dev, staging and prod. Until 2026-12-05 no workflow
+  # deployed its code: configure-preview-edge.yml syncs its secrets and checks
+  # DNS and TLS only, so a merged Worker fix reached no preview. `wrangler
+  # deploy` keeps the edge secrets that workflow set.
+  deploy-preview-router:
+    name: Deploy sandbox preview router
+    needs: [detect-changes]
+    if: ${{ needs.detect-changes.outputs.preview_router == 'true' }}
+    runs-on: ${{ vars.CI_RUNNER_S || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      id-token: write # OIDC -> AWS Secrets Manager (.github/actions/aws-env)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the aws-env action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .aws-env
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - name: Read credentials from AWS Secrets Manager
+        uses: ./.aws-env/.github/actions/aws-env
+        with:
+          keys: |
+            CLOUDFLARE_API_TOKEN
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Deploy the Worker
+        working-directory: infra/cloudflare/workers/preview-router
+        run: |
+          set -euo pipefail
+          [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || { echo "::error::CLOUDFLARE_API_TOKEN is not configured."; exit 1; }
+          npx --yes wrangler@4.34.0 deploy
+      # Per environment: a path that starts with // or /\ names another host to
+      # a URL parser, so the Worker answers 400 before it builds the API
+      # request. A plain path reaches that environment's API, which refuses an
+      # anonymous visitor with 401 (503: no edge secret; 530: a dead origin).
+      - name: Prove every environment's previews reach their API and refuse a path that leaves the preview
+        run: |
+          set -euo pipefail
+          probe() {
+            local url="$1" want="$2" code=""
+            for attempt in $(seq 1 12); do
+              code="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 15 "$url" || true)"
+              [ "$code" = "$want" ] && break
+              sleep 5
+            done
+            echo "$url -> $code"
+            [ "$code" = "$want" ] || { echo "::error::$url answered $code, not $want."; return 1; }
+          }
+          for environment in dev staging prod; do
+            probe "https://${environment}-p3000-edgecheck.p.kortix.com//example.com/" 400
+            probe "https://${environment}-p3000-edgecheck.p.kortix.com/" 401
+          done
 
   # ── Move the self-host `:dev` channel tag onto the image that just deployed ─
   # `kortix self-host init/update --tag dev` (or `--channel dev` once that

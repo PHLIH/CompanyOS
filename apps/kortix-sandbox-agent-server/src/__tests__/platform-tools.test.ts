@@ -236,6 +236,17 @@ describe('kortix_connectors', () => {
     ])
   })
 
+  // A dev session asking about one app read the whole list (about 50 KB) into its context.
+  test('list with slug: only that connector, in the card and the data; an unknown slug says to add it', async () => {
+    fakeKortix(`'connectors ls --json') echo '{"connectors":[{"state":"connected","slug":"kortix-browser","name":"Browser","provider":"mcp","status":"active","accounts":[{"id":"acc_1"}],"actions":[{"path":"open"}]},{"state":"connected","slug":"notion","name":"Notion","provider":"mcp","status":"active","accounts":[{"id":"acc_2"}]}]}' ;;`)
+    const one = await run('kortix_connectors', { action: 'list', slug: 'kortix-browser' })
+    expect(one.card.rows).toEqual([{ title: 'Browser', detail: 'kortix-browser', badge: 'connected' }])
+    expect(JSON.stringify(one.data)).not.toContain('notion')
+    expect((one.data as { connectors: Array<{ actions: unknown[] }> }).connectors[0]!.actions).toEqual([{ path: 'open' }])
+    const missing = await run('kortix_connectors', { action: 'list', slug: 'gmail' })
+    expect(missing.error?.kind).toBe('not_found')
+  })
+
   // QualiLoop on dev: connect before add answered "not a supported connect connector" (17 calls).
   test('connect on a connector the workspace has not added says to add it first', async () => {
     fakeKortix(`'connectors connect gmail --owner me --json') echo '{"kortix_error":{"kind":"failed","status":404,"message":"not a supported connect connector"}}' >&2; exit 1 ;;`)

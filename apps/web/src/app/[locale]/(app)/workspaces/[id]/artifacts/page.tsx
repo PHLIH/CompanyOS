@@ -1,20 +1,25 @@
-import { redirect } from 'next/navigation';
+'use client';
+
+import { useFeatureFlag } from '@kortix/sdk/react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useEffect } from 'react';
+
+import { ArtifactsView } from '@/features/apps/apps-view';
 
 /**
- * /workspaces/[id]/artifacts: the library moved to `/apps`, where Apps and artifacts share one
- * gallery and one set of folders. An old link (with `?folder=`) lands on the same view there.
+ * /workspaces/[id]/artifacts. With the `library` flag on, the Library at `/apps` lists Apps and
+ * artifacts together: an old link (with `?folder=`) lands on the same view there. Off, this is the
+ * Artifacts page, with its folders (the layout gates the `artifacts` flag).
  */
-export default async function ProjectArtifactsPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const { id } = await params;
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(await searchParams)) {
-    for (const one of Array.isArray(value) ? value : value === undefined ? [] : [value]) query.append(key, one);
-  }
-  redirect(`/workspaces/${id}/apps${query.size ? `?${query}` : ''}`);
+export default function ProjectArtifactsPage() {
+  const { id } = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const library = useFeatureFlag(id, 'library');
+  const query = searchParams.toString();
+  useEffect(() => {
+    if (library.enabled === true) router.replace(`/workspaces/${id}/apps${query ? `?${query}` : ''}`);
+  }, [id, library.enabled, query, router]);
+  if (library.isLoading || library.enabled === true) return null;
+  return <ArtifactsView projectId={id} />;
 }

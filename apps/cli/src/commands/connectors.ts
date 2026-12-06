@@ -47,7 +47,7 @@ import { fromWorkspaceAlias } from '../command-argv.ts';
 
 // ── Shapes (mirror apps/api/src/connectors) ───────────────────────────────────
 
-type Provider = 'composio' | 'pipedream' | 'mcp' | 'openapi' | 'postman' | 'graphql' | 'http';
+type Provider = 'composio' | 'mcp' | 'openapi' | 'postman' | 'graphql' | 'http' | 'app';
 
 interface ConnectorAction {
   path: string;
@@ -261,12 +261,13 @@ interface DeviceAuthorizationStart {
 
 const PROVIDERS: readonly Provider[] = [
   'composio',
-  'pipedream',
   'mcp',
   'openapi',
   'postman',
   'graphql',
   'http',
+  // A workspace App that serves the connector contract (kortix apps launch --template connector).
+  'app',
 ];
 
 const HELP = help`Usage: kortix connectors <subcommand> [options]
@@ -392,8 +393,8 @@ Advanced:
                                     print the URL. --device: the device flow.
   connections <subcommand>          Accounts by connection id (see
                                     \`connections --help\`).
-  moves [--json]                    Pipedream (retired) and Composio profiles
-  move <slug> [--connection <id>]   that have a Kortix MCP app, and the move:
+  moves [--json]                    Composio profiles that have a Kortix MCP
+  move <slug> [--connection <id>]   app, and the move:
        [--no-open] [--device]       sign in once; slug and grants stay.
 
 \`policy ls|show|set|add|rm\` are the workspace surface: a profile named after one
@@ -402,9 +403,8 @@ of those verbs is \`policy <slug> ls\`.
 Add options (provider-specific):
   --name <label>           Human label (default: slug).
   --provider <p>           ${PROVIDERS.join('|')}.
-  --allow-legacy-pipedream Explicit human-approved rollback only. Never set this
-                           automatically; managed SaaS apps use Composio.
-  --app <slug>             Composio toolkit or Pipedream app slug.
+  --app <slug>             Composio toolkit slug, or with --provider app the workspace
+                           App that serves the connector (its own events + actions).
   --url <url>              MCP server URL (provider=mcp).
   --transport <http|sse>   MCP transport (provider=mcp).
   --endpoint <url>         GraphQL endpoint (provider=graphql).
@@ -536,9 +536,9 @@ Subcommands:
                                     grant with kortix access revoke <assignment-id>
                                     (ids: kortix access assignments); revoking the
                                     last opens it to the whole workspace again.
-  connect <id> [options]            Start a connection's sign-in (Composio,
-                                    Pipedream, or an MCP server with one-click
-                                    sign-in). Prints the URL to open.
+  connect <id> [options]            Start a connection's sign-in (Composio, or
+                                    an MCP server with one-click sign-in).
+                                    Prints the URL to open.
   finalize <id> [--json]            Confirm the connection's sign-in completed.
 
 Add options:
@@ -612,7 +612,6 @@ export async function runConnectors(argv: string[]): Promise<number> {
   let statusOnly = false;
   let json = false;
   let applyRemote = false;
-  let allowLegacyPipedream = false;
   let clearSecretBinding = false;
   let allConnections = false;
   let mine = false;
@@ -626,7 +625,6 @@ export async function runConnectors(argv: string[]): Promise<number> {
   try {
     json = takeFlagBool(rest, ['--json']);
     applyRemote = takeFlagBool(rest, ['--apply']);
-    allowLegacyPipedream = takeFlagBool(rest, ['--allow-legacy-pipedream']);
     clearSecretBinding = takeFlagBool(rest, ['--clear']);
     allConnections = takeFlagBool(rest, ['--all']);
     mine = takeFlagBool(rest, ['--mine']);
@@ -660,7 +658,6 @@ export async function runConnectors(argv: string[]): Promise<number> {
     f.limit = takeFlagValue(rest, ['--limit']);
     f.connector = takeFlagValue(rest, ['--connector']);
     f.out = takeFlagValue(rest, ['--out']);
-    if (takeFlagBool(rest, ['--pipedream', '--legacy-pipedream'])) f.pipedream = 'true';
     if (takeFlagBool(rest, ['--one-click'])) f.oneClick = 'true';
     if (takeFlagBool(rest, ['--new-profile'])) f.newProfile = 'true';
     if (takeFlagBool(rest, ['--oauth2-client-credentials'])) f.clientCredentials = 'true';
@@ -695,7 +692,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
   //    instantly on the cloud project (commit to kortix.yaml on main + sync,
   //    exactly like the dashboard) — handled in the switch below.
   if ((sub === 'add' || sub === 'create') && !applyRemote)
-    return connectorAddLocal(positional[0], f, allowLegacyPipedream);
+    return connectorAddLocal(positional[0], f);
   if ((sub === 'rm' || sub === 'remove' || sub === 'delete') && !applyRemote)
     return connectorRmLocal(positional[0]);
   // `policy set --default` stays a LOCAL kortix.yaml edit unless --apply asks
@@ -744,16 +741,11 @@ export async function runConnectors(argv: string[]): Promise<number> {
         if (!slug) return missing('a connector slug');
         if (!f.provider) return missing(ADD_PROVIDER_HINT);
         if (!(PROVIDERS as readonly string[]).includes(f.provider)) {
-          return missing(`--provider ${PROVIDERS.join('|')}`);
+          process.stderr.write(`${status.err(`--provider must be one of ${PROVIDERS.join(', ')}`)}\n`);
+          return 2;
         }
-        if (f.provider === 'pipedream' && !allowLegacyPipedream) {
-          process.stderr.write(
-            `${status.err('Pipedream is legacy rollback only. Use --provider composio for managed SaaS apps. Ask the human before retrying with --allow-legacy-pipedream.')}\n`,
-          );
-          return 1;
-        }
+        if (f.provider === 'app' && !f.app) return missing('--app <slug>: the workspace App that serves the connector');
         const draft: Record<string, unknown> = { slug, provider: f.provider };
-        if (allowLegacyPipedream) draft.allow_legacy_pipedream = true;
         if (f.name) draft.name = f.name;
         if (f.app) draft.app = f.app;
         if (f.url) draft.url = f.url;
@@ -781,7 +773,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
             (resp.authDiscovery?.recommended?.type
               ? `  ${C.dim}Authentication: ${C.reset}${resp.authDiscovery.recommended.type}${C.dim} (auto-detected; set the credential next)${C.reset}\n`
               : '') +
-            `  ${C.dim}Next: ${C.reset}${C.cyan}${f.provider === 'composio' || f.provider === 'pipedream' ? `kortix connectors connect ${slug}` : `kortix connectors credential ${slug}`}${C.reset}\n`,
+            `  ${C.dim}Next: ${C.reset}${C.cyan}${f.provider === 'composio' ? `kortix connectors connect ${slug}` : `kortix connectors credential ${slug}`}${C.reset}\n`,
         );
         return 0;
       }
@@ -1357,54 +1349,20 @@ export async function runConnectors(argv: string[]): Promise<number> {
         );
         return 0;
       }
-      // `apps` searches the COMPOSIO toolkit catalog by default: those slugs are
-      // what `add --provider composio --app <slug>` accepts, and the connector
-      // sync rejects anything else (`Invalid toolkit slugs`). The Pipedream
-      // catalog is legacy rollback-only, so it needs `--pipedream`.
+      // `apps` searches the Composio toolkit catalog: those slugs are what
+      // `add --provider composio --app <slug>` accepts, and the connector sync
+      // rejects anything else (`Invalid toolkit slugs`).
       case 'toolkits':
       case 'apps': {
         const q = positional[0];
-        const legacy = f.pipedream === 'true';
         const qs = [
           q ? `q=${encodeURIComponent(q)}` : '',
           f.category ? `category=${encodeURIComponent(f.category)}` : '',
           f.cursor ? `cursor=${encodeURIComponent(f.cursor)}` : '',
-          !legacy && f.limit ? `limit=${encodeURIComponent(f.limit)}` : '',
+          f.limit ? `limit=${encodeURIComponent(f.limit)}` : '',
         ]
           .filter(Boolean)
           .join('&');
-
-        if (legacy) {
-          const resp = await ctx.client.get<{
-            apps: {
-              slug: string;
-              name: string;
-              description: string | null;
-              categories: string[];
-            }[];
-            nextCursor?: string;
-            hasMore: boolean;
-          }>(`${ex}/pipedream/apps${qs ? `?${qs}` : ''}`);
-          if (json) {
-            emitJson(resp);
-            return 0;
-          }
-          if (resp.apps.length === 0) {
-            process.stdout.write(`  ${C.dim}No apps${q ? ` matching "${q}"` : ''}.${C.reset}\n`);
-            return 0;
-          }
-          const slugW = Math.max(...resp.apps.map((a) => a.slug.length), 4);
-          process.stdout.write('\n');
-          for (const a of resp.apps) {
-            process.stdout.write(
-              `  ${C.cyan}${pad(a.slug, slugW)}${C.reset}  ${trim(a.name, 30)}  ${C.dim}${trim(a.description ?? '', 40)}${C.reset}\n`,
-            );
-          }
-          process.stdout.write(
-            `\n  ${C.dim}${resp.apps.length} legacy Pipedream app${resp.apps.length === 1 ? '' : 's'}${resp.hasMore ? ` · more: --cursor ${resp.nextCursor}` : ''}${C.reset}\n\n`,
-          );
-          return 0;
-        }
 
         type Toolkit = {
           slug: string;
@@ -1429,7 +1387,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
         }
         if (items.length === 0) {
           process.stdout.write(
-            `  ${C.dim}No Composio toolkits${q ? ` matching "${q}"` : ''}. Try another word, or --pipedream for the legacy catalog.${C.reset}\n`,
+            `  ${C.dim}No Composio toolkits${q ? ` matching "${q}"` : ''}. Try another word.${C.reset}\n`,
           );
           return 0;
         }
@@ -2600,7 +2558,6 @@ const ADD_PROVIDER_HINT =
 function connectorAddLocal(
   slug: string | undefined,
   f: Record<string, string | undefined>,
-  allowLegacyPipedream: boolean,
 ): number {
   if (!slug) return missing('a connector slug');
   if (!f.provider) return missing(ADD_PROVIDER_HINT);
@@ -2608,12 +2565,7 @@ function connectorAddLocal(
     process.stderr.write(`${status.err(`--provider must be one of ${PROVIDERS.join(', ')}`)}\n`);
     return 2;
   }
-  if (f.provider === 'pipedream' && !allowLegacyPipedream) {
-    process.stderr.write(
-      `${status.err('Pipedream is legacy rollback only. Use --provider composio for managed SaaS apps. Ask the human before retrying with --allow-legacy-pipedream.')}\n`,
-    );
-    return 1;
-  }
+  if (f.provider === 'app' && !f.app) return missing('--app <slug>: the workspace App that serves the connector');
   try {
     if (arrayEntryExists('connectors', 'slug', slug)) {
       process.stderr.write(
@@ -2643,7 +2595,7 @@ function connectorAddLocal(
       `${status.ok(`Added connector ${C.bold}${slug}${C.reset} to kortix.yaml`)}\n` +
         sessionNote +
         `  ${C.dim}Apply it with ${C.reset}${C.cyan}kortix ship${C.reset}${C.dim}; authentication will be detected from the source unless --auth-type overrides it.${C.reset}\n` +
-        `  ${C.dim}Then ${f.provider === 'composio' || f.provider === 'pipedream' ? 'connect it with' : 'set the credential with'} ${C.reset}${C.cyan}kortix connectors ${f.provider === 'composio' || f.provider === 'pipedream' ? `connect ${slug}` : `credential ${slug}`}${C.reset}\n`,
+        `  ${C.dim}Then ${f.provider === 'composio' ? 'connect it with' : 'set the credential with'} ${C.reset}${C.cyan}kortix connectors ${f.provider === 'composio' ? `connect ${slug}` : `credential ${slug}`}${C.reset}\n`,
     );
     return 0;
   } catch (err) {
@@ -2688,10 +2640,10 @@ function policySetLocal(mode: string | undefined): number {
  * Plan the OAuth 2.1 authorization of one connector from what discovery found.
  *
  * The whole point is that an agent can run this unattended: when the server
- * publishes a `registration_endpoint`, Kortix registers itself and NOTHING has
- * to be supplied. Only a server without dynamic client registration needs a
- * `--client-id`, and that requirement is reported as a sentence the agent can
- * relay verbatim.
+ * publishes a `registration_endpoint` (or takes Kortix's own client or its
+ * Client ID Metadata Document), Kortix registers itself and NOTHING has to be
+ * supplied. Only a server with none of these needs a `--client-id`, and that
+ * requirement is reported as a sentence the agent can relay verbatim.
  */
 export interface OAuth2ResourceDiscoveryLike {
   resource_url: string;
@@ -2710,6 +2662,8 @@ export interface OAuth2ResourceDiscoveryLike {
   registration_endpoint?: string;
   /** A catalogue app the server signs in to with Kortix's own OAuth client. */
   kortix_client?: boolean;
+  /** The server takes Kortix's Client ID Metadata Document URL as the client_id. */
+  client_id_metadata_document?: boolean;
   token_endpoint_auth_methods_supported?: string[];
   scopes: string[];
   warnings: string[];
@@ -2717,7 +2671,7 @@ export interface OAuth2ResourceDiscoveryLike {
 
 export function oauth2AuthorizeSteps(
   discovery: OAuth2ResourceDiscoveryLike,
-  opts: { scopes?: string[]; clientId?: string; clientSecret?: string },
+  opts: { scopes?: string[]; clientId?: string; clientSecret?: string; device?: boolean },
 ):
   | { register: Record<string, unknown>; scopes: string[] }
   | { application: Record<string, unknown>; scopes: string[] }
@@ -2747,9 +2701,18 @@ export function oauth2AuthorizeSteps(
   };
   const resource = discovery.resource ?? metadata.resource;
 
-  // A catalogue app with no dynamic registration (`kortix_client`): the server
-  // signs in with Kortix's own client, so the registration names no endpoint.
-  if ((discovery.registration_endpoint || discovery.kortix_client) && !opts.clientId) {
+  // A catalogue app with no dynamic registration (`kortix_client`) signs in
+  // with Kortix's own client, and a server that reads Client ID Metadata
+  // Documents takes Kortix's document URL: the registration names no endpoint.
+  const noRegistrationNeeded = discovery.kortix_client || discovery.client_id_metadata_document;
+  // Kortix's document lists no device grant: stop before register replaces
+  // the connection's saved application with one /device cannot use.
+  if (discovery.client_id_metadata_document && opts.device && !opts.clientId) {
+    return {
+      error: `${discovery.authorization_server ?? discovery.resource_url} signs Kortix in through the browser only — run the command again without --device.`,
+    };
+  }
+  if ((discovery.registration_endpoint || noRegistrationNeeded) && !opts.clientId) {
     return {
       register: {
         ...(discovery.registration_endpoint
@@ -2952,10 +2915,9 @@ function moveState(move: ConnectorMove): string {
 
 function movesTable(moves: ConnectorMove[]): string {
   if (moves.length === 0) {
-    return `  ${C.dim}No Pipedream or Composio connectors. Nothing to move.${C.reset}\n`;
+    return `  ${C.dim}No Composio connectors. Nothing to move.${C.reset}\n`;
   }
-  // An API from before Composio moves sends no provider: those moves were all Pipedream.
-  const rows = moves.map((m) => [m.slug, m.provider ?? 'pipedream', m.app ?? '—', m.to?.name ?? '—', moveState(m), String(m.accounts)]);
+  const rows = moves.map((m) => [m.slug, m.provider, m.app ?? '—', m.to?.name ?? '—', moveState(m), String(m.accounts)]);
   const head = ['SLUG', 'PROVIDER', 'APP', 'MOVES TO', 'STATE', 'ACCOUNTS'];
   const widths = head.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i]!.length)));
   const line = (cells: string[]) => `  ${cells.map((c, i) => pad(c, widths[i]!)).join('   ').trimEnd()}\n`;
@@ -2970,7 +2932,7 @@ const SIGN_IN_POLL_MS = 2_000;
 const SIGN_IN_TIMEOUT_MS = 10 * 60_000;
 
 /**
- * Move a Pipedream or Composio connector to its Kortix app.
+ * Move a Composio connector to its Kortix app.
  *
  * The first `move` call marks an account and answers `sign_in`. The person
  * signs in on that account with the same OAuth 2.1 flow as `authorize`. The
@@ -3035,7 +2997,7 @@ async function moveToKortix(
   return printMoved(slug, to.name);
 }
 
-/** Whether the connector left the Pipedream list within 30 s: the server switched it. */
+/** Whether the connector left the moves list within 30 s: the server switched it. */
 async function waitForSwitch(
   ctx: NonNullable<Awaited<ReturnType<typeof resolveProjectContext>>>,
   slug: string,

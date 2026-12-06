@@ -30,6 +30,7 @@ import {
   connectionCredentialExists,
   connectionIsEffectiveProjectDefault,
 } from '../../connectors/credentials';
+import { isRetiredProvider } from '../../connectors/retired-provider';
 import { db } from '../../shared/db';
 import { isUniqueViolation } from '../../shared/postgres-errors';
 import {
@@ -100,7 +101,7 @@ function connectorPlatform(config: Record<string, unknown>): string | null {
 }
 
 function connectorRequiresAuthorization(connector: ConnectorRequirementRow): boolean {
-  if (connector.providerType === 'pipedream' || connector.providerType === 'channel') return true;
+  if (connector.providerType === 'channel') return true;
   const auth = connector.config.auth;
   if (!auth || typeof auth !== 'object') return false;
   return (auth as Record<string, unknown>).type !== 'none';
@@ -114,6 +115,8 @@ export async function connectorConnectionIsConnected(input: {
   preloaded?: Pick<SessionConnectorResolutionData, 'connectedConnectionIds' | 'channelInstalls'>;
 }): Promise<boolean> {
   const { connector, connection } = input;
+  // A leftover row of a retired provider has no working sign-in.
+  if (isRetiredProvider(connector.providerType)) return false;
   if (!connectorRequiresAuthorization(connector)) return true;
   if (connector.providerType !== 'channel' && input.preloaded) {
     return input.preloaded.connectedConnectionIds.has(connection.connectionId);

@@ -203,3 +203,77 @@ flow(
     }
   },
 );
+
+flow(
+  'EVT-2',
+  {
+    domain: 'triggers',
+    requires: ['database'],
+    timeoutMs: 120_000,
+    routes: [
+      'GET /v1/workspaces/:projectId/events/catalog',
+      'POST /v1/workspaces/:projectId/apps/:appId/connector-events',
+      'GET /v1/workspaces/:projectId/apps/:appId/connector-subscriptions',
+      'GET /v1/workspaces/:projectId/apps/:appId/connector-account',
+    ],
+  },
+  async (ctx) => {
+    const project = await ctx.fixtures.project({ managedGit: true });
+    const owner = ctx.client.as(ctx.P.OWNER);
+    const anon = ctx.client.as(ctx.P.ANON);
+    const params = { projectId: project.id };
+    const appSlug = ctx.fixtures.name('crm').toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 40).replace(/-+$/, '');
+    const CATALOG = '/v1/workspaces/:projectId/events/catalog';
+    const APP_ROUTE = (route: string) => `/v1/workspaces/:projectId/apps/:appId/${route}`;
+    let appId = '';
+    let token = '';
+    const asApp = (bearer: string | null = token) => ({ headers: bearer ? { authorization: `Bearer ${bearer}` } : {} });
+
+    await ctx.step("the catalog lists Kortix's own event types first, each with a title; ANON gets 401", async () => {
+      const sources = (await owner.get(CATALOG, { params })).status(200).json<{ sources: Array<{ kind: string; connector: string | null; events: Array<{ type: string; title: string }> }> }>().sources;
+      const kortix = sources[0];
+      if (kortix?.kind !== 'kortix' || kortix.connector !== null || !kortix.events.some((event) => event.type === 'change_request.merged' && event.title)) {
+        throw new Error(`catalog: ${JSON.stringify(sources).slice(0, 400)}`);
+      }
+      (await anon.get(CATALOG, { params })).status(401);
+    });
+
+    await ctx.step('an App and a provider: app connector bound to it; the App holds its event token', async () => {
+      const created = await owner.post('/v1/workspaces/:projectId/apps', { slug: appSlug, name: 'crm' }, { params });
+      created.status(201);
+      appId = created.json<{ app_id: string }>().app_id;
+      (await owner.post('/v1/connectors/projects/:workspaceId/connectors', { slug: 'crm', name: 'CRM', provider: 'app', app: appSlug }, { params: { workspaceId: project.id } })).status([200, 201]);
+      token = (await owner.get(APP_ROUTE('events/credentials'), { params: { ...params, appId } })).status(200).json<{ token: string }>().token;
+    });
+
+    await ctx.step('each App connector route refuses a missing or wrong token: 401 app_token_invalid', async () => {
+      const p = { params: { ...params, appId } };
+      (await anon.post(APP_ROUTE('connector-events'), { type: 'item.created' }, { ...p, ...asApp(null) })).status(401).body().has('$.code', 'app_token_invalid');
+      (await anon.get(APP_ROUTE('connector-subscriptions'), { ...p, ...asApp('0'.repeat(64)) })).status(401).body().has('$.code', 'app_token_invalid');
+      (await anon.get(APP_ROUTE('connector-account'), { ...p, ...asApp(null) })).status(401);
+    });
+
+    await ctx.step('the App learns no trigger listens yet; a type its manifest does not declare is refused with 400 and the fix', async () => {
+      const p = { params: { ...params, appId } };
+      const listened = (await anon.get(APP_ROUTE('connector-subscriptions'), { ...p, ...asApp() })).status(200).json<{ connectors: Array<{ connector: string; types: string[] }> }>();
+      if (JSON.stringify(listened.connectors) !== JSON.stringify([{ connector: 'crm', types: [] }])) throw new Error(`subscriptions: ${JSON.stringify(listened)}`);
+      (await anon.post(APP_ROUTE('connector-events'), { type: 'item.created', data: { name: 'x' } }, { ...p, ...asApp() }))
+        .status(400).body().has('$.code', 'connector_event_refused');
+      (await anon.post(APP_ROUTE('connector-events'), { events: [] }, { ...p, ...asApp() })).status(400);
+      (await anon.post(APP_ROUTE('connector-events'), { type: 'item.created', connector: 'billing' }, { ...p, ...asApp() }))
+        .status(400).body().has('$.code', 'connector_event_refused');
+    });
+
+    await ctx.step('the polling account route names the connector it serves; another connector is refused', async () => {
+      const p = { params: { ...params, appId } };
+      const account = await anon.get(APP_ROUTE('connector-account'), { ...p, ...asApp() });
+      if (account.statusCode === 200) {
+        const body = account.json<{ connector: string; label: string }>();
+        if (body.connector !== 'crm' || !body.label) throw new Error(`account: ${account.text()}`);
+      } else {
+        account.status(404);
+      }
+      (await anon.get(APP_ROUTE('connector-account'), { ...p, ...asApp(), query: { connector: 'billing' } })).status(400);
+    });
+  },
+);

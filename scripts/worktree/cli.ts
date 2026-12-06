@@ -47,6 +47,7 @@ import {
   type DbMode, type KillResult, type PrimaryDb, type SlotCreds,
 } from './lib';
 import { existsSync, rmSync, statSync, writeFileSync, readFileSync, mkdirSync, renameSync } from 'node:fs';
+import { removeBuildDir } from './lib/mounts';
 import { basename, dirname, isAbsolute, join as joinPath } from 'node:path';
 import { probeCheckout, findIn, artifactDirs, recentWrite, duKb, primaryRoot, withAutocleanLock, planAutoclean, executeAutoclean } from './lib/autoclean-io';
 import * as clack from '@clack/prompts';
@@ -1115,7 +1116,7 @@ function cmdSweep(a: Args) {
       const size = duKb(d);
       if (a.flags.yes) {
         if (recentWrite(d, idleMin)) continue;
-        rmSync(d, { recursive: true, force: true });
+        removeBuildDir(d);
       }
       kb += size; dirs++;
       if (size > 1_048_576) sub(`${(size / 1_048_576).toFixed(1)} GB  ${d}`);
@@ -1396,7 +1397,7 @@ function capNextBeforeStart(e: SlotEntry): void {
   if (kb * 1024 <= config.capBytes) return;
   // Never under a process that works in apps/web (a `next build`), never while it is being written.
   if (recentWrite(next, RECENT_WRITE_MIN) || sweepBusy(joinPath(e.path, 'apps/web'), cwdTable().map((r) => r.cwd), psTable().map((r) => r.command))) return;
-  rmSync(next, { recursive: true, force: true });
+  removeBuildDir(next);
   sub(`deleted apps/web/.next (${gbOf(kb)} > cap ${gbs(config.capBytes)}) — the first page compiles cold · KORTIX_WORKTREE_NEXT_CAP_GB sets the cap`);
 }
 

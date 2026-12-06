@@ -183,8 +183,20 @@ const IMPERSONATION_FORBIDDEN_ROUTES: ForbiddenRoute[] = [
   // blocked for writes: the project-scoped one and the /v1/connectors one.
   // Reads (inventory, status, catalog) stay open — they are what support
   // needs. Live invocation (`/call`) stays open too: it acts now, inside the
-  // audited hour, and creates nothing durable.
+  // audited hour, and creates nothing durable. The one exception is the Browser
+  // connector: its tools save the sealed profile and set the account's state, so the
+  // connector gateway refuses every `kortix_browser` tool but `status` under a grant
+  // (connectors/gateway.ts), and the browser call token carries the marker.
   { re: /^\/v1\/projects\/[^/]+\/connections(\/|$)/ },
+  // Browser accounts: add, change, reconnect, complete, cancel and delete each
+  // write a durable signed-in profile, an operator-chosen network exit or a
+  // live link that drives it. Reads (the account list and one account) stay open.
+  { re: /^\/v1\/projects\/[^/]+\/browser-accounts(\/|$)/ },
+  // The session browser: a live link or take-over drives the customer's signed-in
+  // cloud browser, and the workspace's browser defaults outlive the grant. The
+  // panel's read (GET) stays open.
+  { re: /^\/v1\/projects\/[^/]+\/sessions\/[^/]+\/browser\/(live-url|takeover|release)$/ },
+  { re: /^\/v1\/projects\/[^/]+\/browser-defaults$/ },
   // A paired computer added to a project is a computer ACCOUNT: the same
   // durable access to a real machine as a connection.
   { re: /^\/v1\/projects\/[^/]+\/computers(\/|$)/ },

@@ -108,6 +108,7 @@ export interface ChatInputControlProps {
   showModel: boolean;
   models: FlatModel[];
   modelsLoading?: boolean;
+  onRetryModels?: () => void;
   selectedModel: ChatInputModelKey | null;
   /** What the agent runs on with no override. See `inheritedModelFor`. */
   inheritedModel?: ChatInputModelKey | null;
@@ -204,6 +205,7 @@ export function ChatInputControl({
   showModel,
   models,
   modelsLoading,
+  onRetryModels,
   selectedModel,
   inheritedModel,
   onModelChange,
@@ -951,6 +953,7 @@ export function ChatInputControl({
                       appearance="inline"
                       models={models}
                       modelsLoading={modelsLoading}
+                      onRetryModels={onRetryModels}
                       selectedModel={selectedModel}
                       onSelect={onModelChange}
                       providers={providers}

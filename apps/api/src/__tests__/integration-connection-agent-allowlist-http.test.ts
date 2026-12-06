@@ -248,6 +248,16 @@ beforeEach(async () => {
 });
 
 describe('KRTX-5245: a shared account allowlisted to one agent — migrated PostgreSQL, real /call', () => {
+  test('member and manager creation keep their distinct permission gates', async () => {
+    const own = await request('POST', `/v1/workspaces/${project.project_id}/connections/me`, tokens.member, { connector_alias: SLUG, label: 'Member private' });
+    expect(own.status).toBe(201);
+    expect(await own.json()).toMatchObject({ owner_type: 'member', owner_id: MEMBER, connector_alias: SLUG });
+    const shared = await request('POST', `/v1/workspaces/${project.project_id}/connections`, tokens.member, { connector_alias: SLUG, owner_type: 'project', label: 'Denied shared' });
+    expect(shared.status).toBe(403);
+    const missing = await request('POST', `/v1/workspaces/${project.project_id}/connections/me`, tokens.member, { connector_alias: 'absent_alias', label: 'Missing' });
+    expect(missing.status).toBe(404);
+  });
+
   test('unset allowlist: every agent runs as A and B, exactly as before', async () => {
     for (const agent of AGENTS) {
       expect({ agent, ...(await call(tokens[agent], 'Outbound mailbox')) }).toMatchObject({ agent, ok: true, ran: 'A' });

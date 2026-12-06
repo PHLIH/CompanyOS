@@ -59,7 +59,6 @@ export function pushBodyFor(kind: NotificationKindName, detail: string): string 
   if (kind === 'automation_failed') return detail ? `Failing: ${detail}` : 'This trigger is failing.';
   if (kind === 'automation_recovered') return 'This trigger works again.';
   if (kind === 'capture_device_down' || kind === 'capture_device_recovered') return detail || 'Open Kortix Capture to see it.';
-  if (kind === 'mention') return detail || 'Open the calendar to see it.';
   if (kind === 'channel_failed') return detail ? `Failing: ${detail}` : 'This channel is failing.';
   if (kind === 'channel_recovered') return 'This channel works again.';
   return detail || 'Open Kortix to see it.';
@@ -80,8 +79,6 @@ export function notificationUrl(input: {
   triggerSlug: string | null;
   kind?: string;
   accountId?: string;
-  /** A `mention` row's calendar item (flag `calendar`). */
-  calendarItemId?: string | null;
 }): string {
   // Still `/projects/…`, not the web's `/workspaces/…` (2026-11-06): mobile
   // builds before then open an artifact push only for a `/projects/` path
@@ -93,10 +90,6 @@ export function notificationUrl(input: {
   // A Capture fleet-health alert opens the account's Devices page.
   if (input.kind?.startsWith('capture_device_') && input.accountId) {
     return `/capture/${encodeURIComponent(input.accountId)}/devices${query}`;
-  }
-  // A calendar mention opens the item in the workspace calendar.
-  if (input.kind === 'mention' && input.projectId && input.calendarItemId) {
-    return `/projects/${encodeURIComponent(input.projectId)}/calendar?item=${encodeURIComponent(input.calendarItemId)}&notification=${encodeURIComponent(input.notificationId)}`;
   }
   // A channel health alert opens the Channels tab of the workspace's connectors.
   if (input.kind?.startsWith('channel_') && input.projectId) {
@@ -122,7 +115,6 @@ export function buildPushContent(input: {
   sessionId: string | null;
   triggerSlug: string | null;
   accountId?: string;
-  calendarItemId?: string | null;
   answerButtons?: PushAnswerButtons | null;
 }): NotificationPushContent {
   return {
@@ -152,7 +144,6 @@ const SOUNDS: Record<NotificationKindName, { sound: string; channelId: string }>
   automation_failed: { sound: 'kortix_error.wav', channelId: 'session-error' },
   capture_device_down: { sound: 'kortix_error.wav', channelId: 'session-error' },
   capture_device_recovered: { sound: 'kortix_complete.wav', channelId: 'session-complete' },
-  mention: { sound: 'kortix_attention.wav', channelId: 'session-attention' },
   channel_failed: { sound: 'kortix_error.wav', channelId: 'session-error' },
   channel_recovered: { sound: 'kortix_complete.wav', channelId: 'session-complete' },
 };

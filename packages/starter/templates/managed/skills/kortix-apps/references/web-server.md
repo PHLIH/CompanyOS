@@ -25,6 +25,10 @@ kortix apps deploy --image nginx:1.27-alpine --slug nginx \
 is worker-only (`processes`, no service). Each HTTP service (the primary port
 and every named service, below) supports HTTP streaming, SSE, and WebSockets.
 
+A person-facing server App serves its own `/favicon.svg` and links it in
+its HTML `<head>` (web-static.md, "Icon", for the file), so its browser tab
+shows it. Kortix shows a server App with a generic glyph.
+
 ## Lifecycle
 
 ```bash

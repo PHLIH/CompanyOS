@@ -67,6 +67,7 @@ import {
 import { loadSessionUserStates } from '../lib/session-user-state';
 import { personUserId } from './session-watch';
 import { collectMessageLinksInBackground } from '../lib/project-space-links';
+import { prewarmSessionBrowserInBackground } from '../../connectors/kortix-agent/browser/session';
 import { readRuntimeControlState } from '../lib/session-control-readers';
 import { sessionCreateSurface } from '../lib/session-surface';
 
@@ -408,6 +409,15 @@ export function registerProjectSessionsRoutes(): void {
         sessionId: result.row.sessionId,
         spaceId: result.row.spaceId,
         visibility: result.row.visibility,
+        userId: personUserId(c, loaded),
+        text: typeof pendingText === 'string' ? pendingText : (normalizeString(body.initial_prompt ?? body.initialPrompt) ?? ''),
+        projectMetadata: loaded.row.metadata,
+      });
+      // A first message that asks for a website starts the session's cloud browser now, before the agent asks.
+      prewarmSessionBrowserInBackground({
+        projectId,
+        sessionId: result.row.sessionId,
+        accountId: loaded.row.accountId,
         userId: personUserId(c, loaded),
         text: typeof pendingText === 'string' ? pendingText : (normalizeString(body.initial_prompt ?? body.initialPrompt) ?? ''),
         projectMetadata: loaded.row.metadata,

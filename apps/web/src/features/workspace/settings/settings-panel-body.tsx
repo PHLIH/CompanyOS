@@ -25,7 +25,7 @@ import { useTranslations as useI18nTranslations } from '@/i18n/use-translations'
 import { useSettingsPanelStore, type MembersTab } from '@kortix/ui/internal/stores/settings-panel-store';
 import { getProjectDetail } from '@kortix/sdk';
 import { isTextEntry } from './text-entry';
-import { contract, qk } from '@kortix/sdk/react';
+import { contract, qk, useFeatureFlag } from '@kortix/sdk/react';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DesktopWindowNav, type DesktopHistory } from '@kortix/ui/internal/desktop/desktop-history-controls';
@@ -156,6 +156,8 @@ export function SettingsPanelBody({ projectId }: { projectId?: string }) {
   const isMobile = useIsMobile();
   // The Electron desktop app: the settings column's header is the window's toolbar.
   const desktopShell = useDesktopShell();
+  // The toolbar in place of the identity header is behind `desktop_toolbar`.
+  const desktopToolbar = useFeatureFlag(projectId, 'desktop_toolbar').enabled === true;
   const memberships = useAccountMemberships();
   const profile = useProfileIdentity(open);
 
@@ -241,7 +243,7 @@ export function SettingsPanelBody({ projectId }: { projectId?: string }) {
         onTabChange={setTab}
         onOpenChange={(next) => (next ? undefined : close())}
         isMobile={isMobile}
-        desktopNav={!!desktopShell}
+        desktopNav={!!desktopShell && desktopToolbar}
         projectId={projectId}
         accountId={resolvedAccountId}
         groups={groups}

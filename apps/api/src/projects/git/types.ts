@@ -203,6 +203,13 @@ export interface MergeOptions {
   expectedHeadSha?: string;
   /** The base commit the caller checked; a base that moved throws `HeadMovedError` too. */
   expectedBaseSha?: string;
+  /** The longest the push of the base may take, all attempts (`moveBaseBranch`). */
+  pushBudgetMs?: number;
+  /**
+   * Runs once the move is built, right before its push: the commit the base
+   * moves to. A throw stops the merge; nothing is pushed.
+   */
+  beforeMove?: (move: { commitSha: string; baseShaBefore: string; headSha: string; fastForward: boolean }) => Promise<void>;
 }
 
 export interface MergeResult {

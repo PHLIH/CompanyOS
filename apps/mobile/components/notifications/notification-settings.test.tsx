@@ -150,7 +150,6 @@ describe('Settings → Notifications', () => {
       'Recovery alert',
       'Capture computer stopped',
       'Capture computer recording again',
-      'Mentions',
       'Channel failing',
       'Channel working again',
       'Device settings',
@@ -161,31 +160,29 @@ describe('Settings → Notifications', () => {
     expect(row('Channel failing').right.props.checked).toBe(true);
   });
 
-  test('a kind in hidden_kinds has no row; the retired Message kind never has one', async () => {
+  test('a kind in hidden_kinds has no row; retired kinds never have one', async () => {
     const labels = () => rows.map((props) => props.label);
     record = recordWith({ data: { kinds: KINDS, email_available: true, hidden_kinds: ['shared'] } });
     await render();
     expect(labels()).not.toContain('Message');
+    expect(labels()).not.toContain('Mentions');
     expect(labels()).not.toContain('Shared with you');
     expect(labels()).toContain('Question');
     record = recordWith();
     await render();
     expect(labels()).not.toContain('Message');
+    expect(labels()).not.toContain('Mentions');
     expect(labels()).toContain('Shared with you');
   });
 
-  test('Mentions (flag `calendar`) has no row while the flag is off in every workspace, and one once a workspace has it on', async () => {
-    const labels = () => rows.map((props) => props.label);
-    workspaceRows = [{ project: { experimental: { calendar: false } } }, { project: { experimental: {} } }];
-    await render();
-    expect(labels()).not.toContain('Mentions');
-    expect(labels()).toContain('Shared with you');
-    workspaceRows = [];
-    await render();
-    expect(labels()).not.toContain('Mentions');
-    workspaceRows = [{ project: { experimental: { calendar: false } } }, ...CALENDAR_ON];
-    await render();
-    expect(labels()).toContain('Mentions');
+  test('retired Mentions stay absent even with legacy preferences and calendar workspaces', async () => {
+    record = recordWith({ data: { kinds: { ...KINDS, mention: { push: true, email: true } } } });
+    for (const workspaces of [[], [{ project: { experimental: { calendar: false } } }], CALENDAR_ON]) {
+      workspaceRows = workspaces;
+      await render();
+      expect(rows.map((props) => props.label)).not.toContain('Mentions');
+      expect(row('Shared with you')).toBeDefined();
+    }
   });
 
   test("a session kind shows on only when the record and this phone's switch are both on", async () => {

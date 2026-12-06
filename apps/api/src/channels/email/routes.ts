@@ -9,9 +9,20 @@ import {
   loadEmailInboxAccountForInbox,
   updateEmailAccountWebhook,
 } from '../install-store';
-import { ensureResendInboxWebhook, resolveEmailApiKey } from '../resend-email-api';
+import {
+  ensureResendInboxWebhook,
+  RESEND_INBOX_EMAIL_RECEIVED,
+  RESEND_INBOX_EMAIL_SENT,
+  resolveEmailApiKey,
+} from '../resend-email-api';
+import { chargeReceivedInboxEmail, chargeSentInboxEmail } from './billing';
 import { emailWebhookApp } from './app';
-import { emailChannelOnForProject, emailMessageEvent, isEmailSenderAllowed, resolveProjectForEmailInbox } from './session';
+import {
+  emailChannelOnForProject,
+  emailMessageEvent,
+  isEmailSenderAllowed,
+  resolveProjectForEmailInbox,
+} from './session';
 import { verifyEmailWebhookSignature } from './verify';
 import type { ResendInboxEmailReceivedEvent } from './types';
 import { bindIntegrationPrincipal } from '../../shared/audit-scope';
@@ -30,7 +41,7 @@ export function registerEmailWebhookRoutes(): void {
         200: json(
           z.object({
             ok: z.boolean(),
-            ignored: z.boolean().optional().describe('True when the event needs nothing from this API: another environment\'s inbox, the channel off, a sender the inbox refuses, or not a received email.'),
+            ignored: z.boolean().optional().describe('True when the event starts no work in this API: another environment\'s inbox, the channel off, a sender the inbox refuses, or not a received email (a sent email is only charged).'),
             duplicate: z
               .boolean()
               .optional()
@@ -58,12 +69,14 @@ export function registerEmailWebhookRoutes(): void {
       // Kortix's Resend team is shared by dev, staging and prod, and its
       // webhooks are team-wide: an inbox another environment owns arrives here
       // too. With no install there is no secret to check and nothing to do.
-      // A project with the email channel off (`email_channel`) is ignored too.
+      // A project with the email channel off (`email_channel`) is ignored too,
+      // signed or not; its signed mail is still charged (below).
       const projectId = await resolveProjectForEmailInbox(event.data.inbox_id);
-      if (!projectId || !(await emailChannelOnForProject(projectId))) return c.json({ ok: true, ignored: true });
+      if (!projectId) return c.json({ ok: true, ignored: true });
       const account = await loadEmailInboxAccountForInbox(projectId, event.data.inbox_id);
       const secret = account ? await emailWebhookSecretForAccount(account) : null;
       if (!account || !secret) return c.json({ ok: true, ignored: true });
+      const channelOn = await emailChannelOnForProject(projectId);
 
       const signature = {
         rawBody,
@@ -72,12 +85,13 @@ export function registerEmailWebhookRoutes(): void {
         svixSignature: c.req.header('svix-signature') ?? c.req.header('webhook-signature') ?? '',
       };
       let ok = verifyEmailWebhookSignature({ ...signature, secret });
-      if (!ok) {
+      if (!ok && channelOn) {
         // The account may hold the secret of a webhook that was replaced. Ask
         // Resend once for the team's current one, then verify again.
         const fresh = await refreshedWebhookSecret(projectId, event.data.inbox_id, c.req.url);
         if (fresh && fresh !== secret) ok = verifyEmailWebhookSignature({ ...signature, secret: fresh });
       }
+      if (!ok && !channelOn) return c.json({ ok: true, ignored: true });
       if (!ok) {
         console.warn('[email-webhook] signature verification failed', {
           inboxId: event.data.inbox_id,
@@ -87,6 +101,18 @@ export function registerEmailWebhookRoutes(): void {
         return c.json({ error: 'Invalid signature' }, 401);
       }
       bindIntegrationPrincipal('resend', { projectId });
+
+      // Resend bills Kortix for every email a managed inbox receives or sends:
+      // the workspace pays the same, once per email (channels/email/billing.ts).
+      // A sent email is read back from the inbox's thread for its recipients.
+      const emailId = typeof event.data.email_id === 'string' ? event.data.email_id : '';
+      const threadId = typeof event.data.thread_id === 'string' ? event.data.thread_id : '';
+      if (account.managed && emailId && event.type === RESEND_INBOX_EMAIL_RECEIVED) {
+        await chargeReceivedInboxEmail({ projectId, inboxId: event.data.inbox_id, emailId });
+      } else if (account.managed && emailId && threadId && event.type === RESEND_INBOX_EMAIL_SENT) {
+        await chargeSentInboxEmail({ projectId, inboxId: event.data.inbox_id, inboxAddress: account.email, threadId, emailId });
+      }
+      if (!channelOn) return c.json({ ok: true, ignored: true });
 
       const inbound = emailMessageEvent(projectId, event);
       if (!inbound) return c.json({ ok: true, ignored: true });

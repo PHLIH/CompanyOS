@@ -20,7 +20,7 @@ import { actionInputSchema } from './types';
  * Reserved, platform-owned connector slug for the built-in Slack channel.
  *
  * Do NOT use the public `slack` slug here: projects are allowed to add their
- * own `[[connectors]] slug = "slack"` (for example a Pipedream Slack connector).
+ * own `[[connectors]] slug = "slack"` (for example a Composio Slack connector).
  * The in-sandbox `slack` CLI needs a deterministic namespace that cannot be
  * shadowed by those user-defined connectors, otherwise read commands such as
  * `slack thread` resolve against the wrong catalog and fail with
@@ -1108,20 +1108,8 @@ const PHONE_ACTIONS: ChannelActionDef[] = [
  * catalog and the trigger "When" picker. Field names follow
  * `KORTIX_EVENT_CATALOG` in `@kortix/sdk`.
  */
-export interface ConnectorEventType {
-  /** The full type as it lands in the log: 'phone.call.incoming'. Channels and Kortix built-ins use their own domain; third-party connectors get connector.<slug>.<type>. */
-  type: string;
-  /** Short label for the picker: 'Incoming call'. */
-  title: string;
-  /** One sentence: what happened. */
-  description: string;
-  /** The subject pattern: 'phone:<number>:<counterpart>'. */
-  subject: string;
-  /** Top-level data fields a trigger's prompt can read as {{ event.data.<field> }}. */
-  data: Record<string, { type: 'string' | 'number' | 'boolean' | 'object' | 'array'; description: string }>;
-  /** 'always' (default) or 'when_listened' (recorded only while a trigger names the type). */
-  recorded?: 'always' | 'when_listened';
-}
+export type { ConnectorEventType } from './connector-events';
+import type { ConnectorEventType } from './connector-events';
 
 const PHONE_SUBJECT = 'phone:<number>:<counterpart>';
 

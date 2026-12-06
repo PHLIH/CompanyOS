@@ -230,7 +230,18 @@ export function LogVariableHints({
       </p>
       <div className="flex flex-wrap gap-1">
         {variables.map((variable) => (
-          <Hint key={variable.field} label={variable.example ?? variable.token} side="top">
+          // The declared meaning first, then the value a recent event carried.
+          <Hint
+            key={variable.field}
+            label={
+              variable.description
+                ? variable.example
+                  ? `${variable.description} (${variable.example})`
+                  : variable.description
+                : (variable.example ?? variable.token)
+            }
+            side="top"
+          >
             <button
               type="button"
               aria-label={variable.token}

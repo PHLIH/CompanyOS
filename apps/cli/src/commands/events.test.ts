@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { outputTail, parseDurationMs } from './events.ts';
+import { catalogLines, outputTail, parseDurationMs } from './events.ts';
 
 describe('kortix events watch helpers', () => {
   test('a duration is a whole number and one unit', () => {
@@ -16,5 +16,18 @@ describe('kortix events watch helpers', () => {
     const long = `${'a'.repeat(9_000)}END`;
     expect(outputTail(long)).toHaveLength(8_000);
     expect(outputTail(long).endsWith('END')).toBe(true);
+  });
+});
+
+describe('kortix events catalog', () => {
+  test('each source is a heading; each type shows its title and the data fields it declares', () => {
+    const text = catalogLines([
+      { kind: 'kortix', connector: null, title: 'Kortix', events: [{ type: 'change_request.merged', title: 'Change request merged', description: '', subject: 'cr:<number>', data: { number: { type: 'number', description: '' } } }] },
+      { kind: 'app', connector: 'crm', title: 'CRM', events: [{ type: 'connector.crm.item.created', title: 'Item created', description: '', subject: 'item:<id>', data: { name: { type: 'string', description: '' }, url: { type: 'string', description: '' } } }] },
+    ]).join('\n').replace(/\x1b\[[0-9;]*m/g, '');
+    expect(text).toContain('  Kortix\n');
+    expect(text).toContain('change_request.merged  Change request merged data: number');
+    expect(text).toContain('  CRM (app crm)\n');
+    expect(text).toContain('connector.crm.item.created  Item created data: name, url');
   });
 });

@@ -3,6 +3,7 @@
 import { Button } from '../../primitives/button';
 import { STATUS_TEXT } from '../../primitives/status';
 import { QuestionPrompt } from '../prompts/question-prompt';
+import { BrowserRequestCard } from '../prompts/browser-request-card';
 import { SessionConnectCard, useSessionConnectRequests } from '../prompts/session-connect-card';
 import { SessionSchedulingPauseCard } from './scheduling-pause-card';
 import { GenericTool } from './generic-tool';
@@ -310,6 +311,9 @@ function ToolPartRendererImpl({
                   {toolElement}
 
                   {signIns.length > 0 && <SessionConnectCard calls={signIns} className="mt-1.5" />}
+
+                  {/* The agent's request_human: its take-over card waits on the person under the call. */}
+                  <BrowserRequestCard call={call} className="mt-1.5" />
 
                   {scheduled.length > 0 && sessionProjectId && (
                     <SessionSchedulingPauseCard projectId={sessionProjectId} triggers={scheduled} className="mt-1.5" />

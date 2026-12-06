@@ -254,6 +254,17 @@ test('every row leads with a fixed tile holding its kind glyph, and off-screen r
   expect(tree.root.findAll((node) => node.props.testID === 'frame')).toHaveLength(0);
 });
 
+test('an App with an icon shows it in its tile instead of the App glyph, and the glyph again when it fails to load', async () => {
+  apps = [{ ...apps[0], icon_url: 'https://api.example.test/v1/apps/icons/token-1' }];
+  await mount();
+  const image = tile('Synthetic app').find((node) => node.props.testID === 'library-app-icon');
+  expect(image.props.source).toEqual({ uri: 'https://api.example.test/v1/apps/icons/token-1' });
+  expect(tile('Synthetic app').findAll((node) => typeof node.props.glyph === 'string')).toHaveLength(0);
+  await act(async () => image.props.onError());
+  expect(glyph(tile('Synthetic app'))).toBe('app');
+  expect(tile('Synthetic app').findAll((node) => node.props.testID === 'library-app-icon')).toHaveLength(0);
+});
+
 test('rows on screen load at most three previews at once, hidden until their page has drawn', async () => {
   await mount();
   await onScreen('doc-1', 'page-1', 'pdf-1', 'doc-2', 'doc-3', 'app:app-1');

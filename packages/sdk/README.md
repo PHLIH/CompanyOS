@@ -103,7 +103,7 @@ await linear.accounts();
 ```
 
 An action outside the file accepts any object and returns `output: unknown`.
-Managed Composio and Pipedream connectors publish no output schema, so their
+Managed Composio connectors publish no output schema, so their
 `output` stays `unknown`. `ConnectorArgs<'linear', 'list_issues'>` and
 `ConnectorResult<'linear', 'list_issues'>` name the same types.
 
@@ -136,8 +136,8 @@ Nothing connected yet? Start a hosted authorization and say who the new account
 belongs to:
 
 ```ts
-await project.connectors.pipedream.connect('gmail', { owner: 'me' });      // my own
-await project.connectors.pipedream.connect('gmail', { owner: 'project' }); // shared
+await project.connectors.connect('gmail', { owner: 'me' });      // my own
+await project.connectors.connect('gmail', { owner: 'project' }); // shared
 
 // Or hand a human a link instead of authorizing inline:
 await project.setupLinks.requestConnector({ slug: 'gmail', owner: 'project' });
@@ -481,7 +481,18 @@ await apps.update(site.app_id, { uses: ['api'], labels: ['frontend'] });    // t
 await apps.update(api.app_id, { display: { preview: 'none' } });           // its Apps-tab card shows an icon, not a live thumbnail
 ```
 
-`@kortix/sdk/react` adds `useAppMachines`, `useAppVolumes`, and `useAppVolumeSnapshots`.
+A custom domain (capability `custom_domains`) serves an App on a domain its owner controls. It needs a TXT record that proves ownership and a CNAME record that routes the traffic; both come back in `dns_records`. The status moves `pending` → `connecting` → `active`, or `failed` with a `message`. An active domain costs `credits_per_month` credits per 30 days. An App holds at most `max_domains`.
+
+```ts
+const added = await apps.domains.add(site.app_id, 'app.acme.com');   // pending, with the TXT and CNAME records
+for (const record of added.dns_records) console.log(record.type, record.name, record.value);
+const checked = await apps.domains.verify(site.app_id, added.domain_id); // checks DNS now; Kortix also checks every 2 min
+await apps.domains.remove(site.app_id, added.domain_id);              // stops serving and stops the charge
+```
+
+A refusal is an `ApiError` with `code` `app_domain_invalid`, `app_domain_reserved`, `app_domain_taken`, `app_domain_limit` (5 per App, 20 per account), `app_domain_removing` (the App is still removing it) or `app_domains_unavailable`.
+
+`@kortix/sdk/react` adds `useAppMachines`, `useAppVolumes`, `useAppVolumeSnapshots`, and `useAppDomains`.
 
 `send()` reads the persisted session model and
 agent before the first prompt on a handle. This prevents a snapshot-inherited
@@ -871,9 +882,9 @@ const connection = await project.connectors.connections.reconcileMember({
   connector_alias: "gmail",
   label: "My Gmail",
 });
-await project.connectors.connections.pipedreamConnect(connection.connection_id);
+await project.connectors.connections.connect(connection.connection_id);
 // Complete OAuth, then:
-await project.connectors.connections.pipedreamFinalize(connection.connection_id);
+await project.connectors.connections.finalize(connection.connection_id);
 await project.sessions.create({
   connector_bindings: { gmail: { connection_id: connection.connection_id } },
 });
@@ -1287,6 +1298,7 @@ await ws.session(sessionId).send("hello"); // every project(id) member is here t
 | `WorkspaceState` | `'active'` · `'setup_required'` (pays, no repository yet: `setupWorkspace`) · `'deleting'` (owners only, until `deletion_scheduled_for`: `restoreWorkspace`) |
 | `listWorkspaces({ includeInactive? })` · `getWorkspace(id)` · `updateWorkspace(id, input)` | the entity. `listWorkspaces` is one `GET /v1/workspaces`; active workspaces unless `includeInactive` |
 | `createWorkspace(input, onEvent?)` · `deleteWorkspace(id)` · `restoreWorkspace(id)` · `setupWorkspace(id, input?)` | the lifecycle |
+| `listWorkspaceRegions()` · `getWorkspaceRegion(id)` · `setWorkspaceRegion(id, 'eu' \| 'us')` | where the workspace's Files and sessions run (`WorkspaceRegion`: `region`, `regions`, `can_change`, `locked_by`). `createWorkspace({ name, region })` picks it at the start; `set` works until the workspace has Files or sessions (`409 workspace_region_locked`). Also `kortix.workspaces.regions()` and `kortix.workspace(id).region.get/set` |
 | `listWorkspaceMembers` · `inviteWorkspaceMember` · `updateWorkspaceMemberRole` · `removeWorkspaceMember` · `listWorkspaceInvites` · `cancelWorkspaceInvite` · `resendWorkspaceInvite` · `leaveWorkspace` | people, on the `WorkspaceRole` ladder (an owner is made by transfer, never by invite) |
 | `listWorkspaceTokens` · `createWorkspaceToken` · `revokeWorkspaceToken` | workspace keys (`kortix_pat_…` that act on this workspace only) |
 | `listPersonalTokens()` · `revokePersonalToken(id)` | the caller's personal keys (the CLI login; act as the person in every workspace) |

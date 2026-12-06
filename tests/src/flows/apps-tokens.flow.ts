@@ -76,7 +76,7 @@ flow(
         { slug: appSlug("site"), name: "site", kind: "convex" },
         { params: projectParams },
       );
-      created.status(201).body().has("$.capabilities", ["deployments", "rollback", "preview", "member_tokens"]);
+      created.status(201).body().has("$.capabilities", ["deployments", "rollback", "preview", "member_tokens", "custom_domains"]);
       const body = created.json<Record<string, unknown>>();
       for (const retired of ["kind", "instance", "monthly_budget_usd"]) {
         if (retired in body) throw new Error(`an App carries ${retired}: ${created.text()}`);

@@ -133,7 +133,7 @@ export function connectorIdentity(c: {
   const value =
     provider === 'mcp'
       ? c.url
-      : provider === 'composio' || provider === 'pipedream'
+      : provider === 'composio'
         ? c.app?.toLowerCase()
         : provider === 'graphql'
           ? c.endpoint

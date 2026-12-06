@@ -13,11 +13,15 @@
  */
 import { appendFileSync } from 'node:fs';
 import { config } from '../config';
+import { recordConfigGitRead } from './config-git-reads';
 import { getRequestContext } from './request-context';
+
+/** Global options whose value is the next argument: that value is never the subcommand. */
+const OPTIONS_WITH_VALUE = new Set(['-c', '-C', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--attr-source']);
 
 function subcommand(args: readonly string[]): string {
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === '-c' || args[i] === '-C') {
+    if (OPTIONS_WITH_VALUE.has(args[i]!)) {
       i++;
       continue;
     }
@@ -27,8 +31,12 @@ function subcommand(args: readonly string[]): string {
   return args[0] === '--version' ? '--version' : '-';
 }
 
-/** Record one git process start when `KORTIX_GIT_TRACE` is set. Never throws. */
+/**
+ * Count one git process start per project (`config-git-reads.ts`, always on),
+ * and record it when `KORTIX_GIT_TRACE` is set. Never throws.
+ */
 export function traceGitCall(args: readonly string[], cwd: string | undefined): void {
+  recordConfigGitRead({ op: subcommand(args), args, ...(cwd === undefined ? {} : { cwd }) });
   const file = config.KORTIX_GIT_TRACE;
   if (!file) return;
   try {

@@ -17,7 +17,6 @@ import {
 import { validateConnectionLabel } from '../../connectors/connection-identity';
 import { oauth2ConnectionStatus, revokeConnectionOAuth2, startConnectionSignIn } from '../../connectors/oauth2-store';
 import { composioConfigured, setComposioConnectedAccountEnabled } from '../../connectors/composio';
-import { pipedreamConfigured } from '../../connectors/pipedream';
 import { rematerializeCatalogAfterCredentialUpdate } from '../../connectors/sync';
 import { SecretUndecryptableError } from '../../secrets/undecryptable';
 import { auth, errors, json } from '../../openapi';
@@ -37,8 +36,6 @@ import { assignRole } from '../../iam/assignments';
 import {
   startComposioConnect,
   finalizeComposioConnect,
-  startPipedreamConnect,
-  finalizePipedreamConnect,
   parseRedirects,
 } from '../lib/connection-hosted-connect';
 import { rethrowDatabaseError } from '../../shared/database-errors';
@@ -509,10 +506,10 @@ export function registerConnectionActionsRoutes(): void {
             });
             if (revoked.length === 0) return c.json({ ok: true });
           } else {
-            // A Composio or Pipedream account delivers its events on its own:
+            // A Composio account delivers its events on its own:
             // under the EU data boundary it stays off (the database write
             // guard refuses the row too).
-            if (connection.providerType === 'composio' || connection.providerType === 'pipedream') {
+            if (connection.providerType === 'composio') {
               await assertNoAccountDataBoundary(loaded.row.accountId, 'connectors');
             }
             // A deliberate turn-on: offboarding's revokedReason
@@ -547,8 +544,8 @@ export function registerConnectionActionsRoutes(): void {
         tags: ['connectors'],
         summary:
           operation === 'connect'
-            ? 'Start Pipedream OAuth for a connection'
-            : 'Finalize Pipedream OAuth for a connection',
+            ? 'Start the hosted sign-in for a connection'
+            : 'Finalize the hosted sign-in for a connection',
         ...auth,
         request: {
           params: z.object({ workspaceId: z.string(), connectionId: z.string().uuid() }),
@@ -569,7 +566,7 @@ export function registerConnectionActionsRoutes(): void {
           },
         },
         responses: {
-          200: json(z.any(), 'Pipedream connection result'),
+          200: json(z.any(), 'Connection sign-in result'),
           ...errors(400, 403, 404, 409, 501),
         },
       }),
@@ -608,41 +605,21 @@ export function registerConnectionActionsRoutes(): void {
           }
           return c.json({ connected: (await oauth2ConnectionStatus(connectionId)).status === 'active' }, 200);
         }
-        // Provider-neutral, like the connector-scoped route and the connect-link
-        // intake. This was Pipedream-only, so a Composio connector's labelled
-        // (non-default) connection answered "not a pipedream connector" — the
-        // multi-account path silently had no Composio support at all.
-        if (!composioConfigured() && !pipedreamConfigured()) {
+        // A managed account signs in on Composio's hosted page, like the
+        // connector-scoped route and the connect-link intake.
+        if (!composioConfigured()) {
           return c.json({ error: 'no hosted connector authorization provider is configured' }, 501);
         }
         const app = (connection.connectorConfig as Record<string, unknown> | null)?.app;
         if (typeof app !== 'string' || !app) {
           return c.json({ error: 'connector names no provider app' }, 404);
         }
-        if (connection.providerType === 'composio') {
-          if (!composioConfigured()) return c.json({ error: 'composio not configured' }, 501);
-          if (operation === 'connect') {
-            return c.json(
-              await startComposioConnect(
-                projectId,
-                connectionId,
-                connection,
-                app,
-                await readJsonObject(c),
-              ),
-            );
-          }
-          return c.json(await finalizeComposioConnect(projectId, connectionId, connection, app, loaded.userId), 200);
-        }
-        if (!pipedreamConfigured()) {
-          return c.json({ error: 'pipedream not configured' }, 501);
-        }
-        if (connection.providerType !== 'pipedream') {
-          return c.json({ error: 'not a pipedream connector' }, 404);
+        if (connection.providerType !== 'composio') {
+          return c.json({ error: 'connector has no hosted sign-in' }, 404);
         }
         if (operation === 'connect') {
           return c.json(
-            await startPipedreamConnect(
+            await startComposioConnect(
               projectId,
               connectionId,
               connection,
@@ -651,9 +628,7 @@ export function registerConnectionActionsRoutes(): void {
             ),
           );
         }
-        return c.json(
-          await finalizePipedreamConnect(projectId, connectionId, connection, app, loaded.userId),
-        );
+        return c.json(await finalizeComposioConnect(projectId, connectionId, connection, app, loaded.userId), 200);
       },
     );
   }

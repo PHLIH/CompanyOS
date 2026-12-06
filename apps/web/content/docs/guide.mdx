@@ -443,6 +443,10 @@ A new App is always on. A static App has no server, so neither mode applies.
 
 Each deploy creates a new numbered release, and a release never changes. If a new release fails its checks, visitors keep the previous one. A rollback creates a new release from an older one. It changes the code and settings, never the App's stored data. Kortix also takes a daily snapshot of an App's stored data.
 
+#### App icons
+
+Each App can have its own icon, the image its browser tab shows. Kortix shows it beside the App's name in the sidebar, on the Apps page, in the App header and in the mobile app. An agent that builds an App gives it an icon that says what the App does. To change it, ask the agent: it updates the icon file and deploys again. See [App icon](/docs/developers#app-icon).
+
 ### Set it up
 
 <Steps>
@@ -470,7 +474,7 @@ Drive holds files that outlive a session. Every person has their own folder, **M
 
 ### Folders
 
-- **My files.** Your own folder. Only you and the people you share it with see it. Workspace admins open it only when a workspace owner turns on **Admins can open private sessions, channels and folders** under **Workspace settings** → **Settings** → **Security**. The folder lists each admin who opened it. In a private session that you started, it opens as `/drives/me` and as `~/Desktop`, so the agent reads your context and saves its work where you look.
+- **My files.** Your own folder. Only you and the people you share it with see it. Workspace admins open it only when a workspace owner turns on **Admins can open private sessions, channels and folders** under **Workspace settings** → **General**. The folder lists each admin who opened it. In a private session that you started, it opens as `/drives/me` and as `~/Desktop`, so the agent reads your context and saves its work where you look.
 - **Shared Drives.** With shared Drives on, a workspace admin creates a Drive and adds agents to it. Every session of those agents opens the Drive, and everyone who may use one of those agents can open it in Drive. Admins also see **All files**, the whole folder tree. Shared Drives are experimental and off by default. Turn them on in **Workspace admin** → **Feature flags** → **Shared drives**.
 - **What a session opens.** A private session that you started opens **My files**. A session in a private channel's thread also opens that channel's folder. With shared Drives on, a session also opens the Drives of its agent. The file `/drives/README.md` in the session lists what is open.
 - **Search.** `kortix search <words>` finds files by name and by text in every folder you may open, including folders a session did not open. In a session, it searches the folders that session may use.
@@ -588,6 +592,8 @@ Open the connector's **Tools** tab. It shows each action and whether it runs, ne
 
 An app that is not in the catalog can still connect. Select **New** → **MCP server** and paste its address, or **New** → **Add a custom connector** for another kind of API. **New** → **Create in chat** lets an agent set it up and open a change request for you to review.
 
+For an MCP server, the address is enough when the server supports sign-in for new apps. Kortix registers itself with the server, or the server accepts Kortix by its public client document, as tldraw does. You select **Connect** and sign in. You enter no client ID or secret. A server that supports neither asks for a client ID from an OAuth app you create at the vendor, or for an API key.
+
 When an agent needs an app that nobody has connected yet, the session shows a **Connect** button. It opens the same sign-in and creates a private account by default.
 
 Every member of the workspace can connect their own private account. Ask the agent in a session, for example "connect my Gmail", and select **Connect** on the card it shows. Sharing an account with the whole workspace needs a person who manages its connections: an owner, an admin or a manager.
@@ -606,7 +612,7 @@ Every action follows one of three rules:
 
 You can also mark a whole connector as sensitive. Then every action without its own rule needs approval, reads included. A workspace can also use a careful default: reads run, and writes or deletions wait for approval.
 
-The source of each action says whether it is a read: the HTTP method, the GraphQL operation, or the MCP server's own annotation. Composio and Pipedream apps say nothing, so Kortix counts an action as a read only when its name starts with a read verb (`list_`, `get_`, `fetch_`, `search_`) and neither its name nor its description names a change (send, create, update, delete, modify, move). Every other action counts as a write.
+The source of each action says whether it is a read: the HTTP method, the GraphQL operation, or the MCP server's own annotation. Composio apps say nothing, so Kortix counts an action as a read only when its name starts with a read verb (`list_`, `get_`, `fetch_`, `search_`) and neither its name nor its description names a change (send, create, update, delete, modify, move). Every other action counts as a write.
 
 #### Approving a held action
 
@@ -697,7 +703,7 @@ Choose **Create**, then select **Run now** to try it once.
 </Step>
 </Steps>
 
-A webhook also needs a signing secret, stored as a workspace secret. A trigger on `change_request.merged` fires on every merge; a filter narrows it to one branch. In `kortix.yaml` it reads:
+A webhook also needs a signing secret, stored as a workspace secret. A trigger on `change_request.merged` fires on every merge; a filter narrows it to one branch. Creating one, or changing what it listens to or where its runs send what they hear (the prompt, the agent, the target, the session settings, the filter), needs permission to read change requests, and a trigger whose pattern can match `handler.failed` needs permission to read triggers: a trigger never hears events its author may not read. This holds for `kortix.yaml` triggers, runtime triggers, and triggers that reach `kortix.yaml` through a change-request merge, where the person or agent who merges needs the same permission. Pausing a trigger, renaming it, or changing its time zone or run limits needs no extra permission. Turning a paused `kortix.yaml` trigger back on needs the same permission as creating it. In `kortix.yaml` it reads:
 
 ```yaml
 triggers:
@@ -1551,15 +1557,17 @@ Reading, exporting and streaming the log are Enterprise features.
 
 The DPA sets the terms under which Kortix processes personal data for your workspace. Signing it is optional, and it is available on every plan.
 
-1. An owner or admin opens **Workspace settings** → **Security**. The DPA is the last row.
+1. An owner or admin opens **Workspace settings** → **General**. The DPA is in **Compliance**, under **EU data boundary**.
 2. Select **Sign the DPA**. Documenso opens the DPA in a new tab.
 3. Enter the company's details, your name and your email address, then sign.
 
 Kortix has already signed the DPA, so your signature completes it. Documenso emails you the signed copy. If the row offers **Email legal** instead, email legal@kortix.com for a signed DPA. Self-hosted deployments do not show the row.
 
+Under the DPA, **Legal documents** links the Terms of Service, the Privacy Policy, the subprocessor list, the security and compliance pages and the imprint. Each opens in a new tab. Self-hosted deployments do not show them.
+
 ### Sign-in controls
 
-Owners and admins set the workspace's sign-in rules under **Workspace settings** → **Settings** → **Security**:
+Owners and admins set the workspace's sign-in rules under **Workspace settings** → **General**:
 
 - **Require two-factor authentication** for every member.
 - **Maximum session length** and **Idle timeout** sign people out after a set time.
@@ -1576,13 +1584,21 @@ Private sessions, private channels and each person's own folder in Drive are pri
 - reads who did what in another person's private session in the audit log, but not the tool input and output;
 - does not see or change another person's own ChatGPT or Claude login.
 
-A workspace owner can turn on **Admins can open private sessions, channels and folders** under **Workspace settings** → **Settings** → **Security**. Then workspace owners and admins can open all of them and manage people's own logins. It is off by default, and only an owner can change it. Each change and each open is in the audit log.
+A workspace owner can turn on **Admins can open private sessions, channels and folders** under **Workspace settings** → **General**. Then workspace owners and admins can open all of them and manage people's own logins. It is off by default, and only an owner can change it. Each change and each open is in the audit log.
+
+### US sandboxes
+
+A workspace's sandboxes and Files run in Europe. Turn on the **US sandboxes** feature flag under **Workspace settings** → **Feature flags** to run them in the United States instead. The Kortix servers and database stay where they are. The CLI takes `kortix workspaces region us` (or `eu`), and `kortix workspaces create <name> --region us`.
+
+- The flag changes until the first session starts or the first file is saved to the Drive. Opening pages never fixes it. After that, turning it on or off is refused: email support@kortix.com and we move the Files for you.
+- With the EU data boundary on, the flag stays off.
+- When a deployment has no US region, the flag is not offered.
 
 ### EU data boundary
 
-The EU data boundary keeps a workspace's sandboxes and files inside the European Union. Owners and admins turn it on under **Workspace settings** → **Settings** → **Security** → **EU data boundary**. The CLI is `kortix accounts data-boundary on`. Add `--workspace <id>` to act on a workspace other than the active one.
+The EU data boundary keeps a workspace's sandboxes and files inside the European Union. Owners and admins turn it on under **Workspace settings** → **General** → **Compliance** → **EU data boundary**. The CLI is `kortix accounts data-boundary on`. Add `--workspace <id>` to act on a workspace other than the active one.
 
-A new workspace can start with it on. Select **Keep this workspace's data in the EU** when you create the workspace; the box is not selected by default. The CLI is `kortix workspaces create "<name>" --eu-data-boundary`. The option applies to a workspace that Kortix hosts the configuration of; a workspace you connect to your own GitHub repository turns it on later in Security.
+A new workspace can start with it on. Open **Advanced** when you create the workspace and select **EU data boundary**; the box is not selected by default. The CLI is `kortix workspaces create "<name>" --eu-data-boundary`. The option applies to a workspace that Kortix hosts the configuration of; a workspace you connect to your own GitHub repository turns it on later in **Workspace settings** → **General**.
 
 While it is on, sandboxes and files stay in the EU, and Composio connectors are refused. A refused action says so and names the feature; nothing is changed or downgraded silently. Every other feature keeps working. Some of them send data through services outside the EU: the table says which.
 
@@ -1598,7 +1614,7 @@ While it is on, sandboxes and files stay in the EU, and Composio connectors are 
 
 What to know:
 
-- The switch turns on only when nothing keeps data outside the EU on its own: Files stored in the US region, sessions whose sandbox runs outside the EU (on Daytona or in the US region), and Composio connections (and old Pipedream ones). Until then the switch is disabled, and the settings page lists what to delete or disconnect first. A session's sandbox keeps its files until you delete the session. Connected chat channels do not block it.
+- The switch turns on only when nothing keeps data outside the EU on its own: Files stored in the US region, sessions whose sandbox runs outside the EU (on Daytona or in the US region), and Composio connections. Until then the switch is disabled, and the settings page lists what to delete or disconnect first. A session's sandbox keeps its files until you delete the session. Connected chat channels do not block it.
 - Files stored in the US region cannot be moved from the product. Select **Contact us** next to them, or email support@kortix.com, and we move them to the EU for you.
 - **Delete sessions**, next to the sessions in that list, deletes every session whose sandbox runs outside the EU in one step. Running work in them stops. You can restore each one from **Recently deleted** for 30 days; a restored session starts on a new sandbox. A session whose files are stored in the US region restores only while the EU data boundary is off. A session is deleted only when you own it or manage its workspace; the others stay listed. The CLI is `kortix accounts data-boundary delete-sessions --yes`.
 - Only a person changes the switch: an owner or admin, signed in or with their own CLI key. Agents, bot keys, service accounts and connected apps cannot. Other members see the switch and its parts, but not the list of what blocks it.
@@ -1650,7 +1666,7 @@ The sign-in page uses the oldest branded workspace among the company workspaces 
 
 <Steps>
   <Step title="Turn on two-factor authentication">
-    Require two-factor authentication for the whole workspace under **Workspace settings** → **Settings** → **Security**.
+    Require two-factor authentication for the whole workspace under **Workspace settings** → **General**.
   </Step>
   <Step title="Limit each secret">
     On the workspace's **Secrets** page, give each secret the smallest audience that works.

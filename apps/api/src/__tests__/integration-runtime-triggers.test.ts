@@ -186,6 +186,7 @@ describe('runtime triggers', () => {
     expect(commands).toHaveLength(1);
     const text = JSON.stringify(commands[0]?.payload);
     expect(text).toContain(`[REMINDER ${spec.slug} — one-time trigger (change request merged) on this session`);
+    expect(text).toContain('[Change request #7: ');
     expect(text).toContain('CR #7 merged into main');
     expect(await commandsOf(other)).toHaveLength(0);
     const runs = await db.select().from(projectTriggerExecutions).where(and(eq(projectTriggerExecutions.projectId, PROJECT), eq(projectTriggerExecutions.slug, spec.slug)));
@@ -232,6 +233,7 @@ describe('runtime triggers', () => {
     expect(runs.filter((run) => run.slug === 'merged-main').map((run) => run.source)).toEqual(['change_request']);
     expect(runs.filter((run) => run.slug === 'merged-release')).toEqual([]);
     const text = JSON.stringify((await commandsOf(sessionId))[0]?.payload);
+    expect(text).toContain('[Change request #9: ');
     expect(text).toContain('CR #9 merged into main');
   });
 

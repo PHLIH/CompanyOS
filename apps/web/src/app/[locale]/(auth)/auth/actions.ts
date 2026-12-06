@@ -23,6 +23,7 @@ import {
   SIGNUPS_CLOSED_MESSAGE,
   SSO_REQUIRED_MESSAGE,
   authRateLimitCopy,
+  authWeakPasswordCopy,
   resolveEmailFlowMode,
 } from '@/lib/auth/unified-auth-flow';
 import { AUTH_BOUNCE_COOKIE, parseAuthBounceOwner } from '@kortix/ui/internal/lib/onboarding/landing-destination';
@@ -61,20 +62,26 @@ function timeoutAuthError(): AuthApiError {
 }
 
 /**
- * A GoTrue failure as the action result. Rate limits become human copy — a
- * raw Supabase string is infrastructure text a visitor cannot act on — and the
- * raw code stays in the server log only. Anything else keeps GoTrue's
- * message, the pre-existing behavior.
+ * A GoTrue failure as the action result. Rate limits and a refused new
+ * password become human copy — a raw Supabase string is infrastructure text a
+ * visitor cannot act on — and the raw code stays in the server log only.
+ * Anything else keeps GoTrue's message, the pre-existing behavior.
  */
 function authFailure(
-  error: { code?: string | null; message?: string | null },
+  error: { code?: string | null; message?: string | null; reasons?: readonly string[] | null },
   fallback: string,
   tI18nComplete: UiTranslator,
 ) {
-  const human = authRateLimitCopy(error, tI18nComplete);
-  if (human) console.warn('[auth] rate limited', error.code);
-  return { message: human || error.message || fallback };
+  const rateLimited = authRateLimitCopy(error, tI18nComplete);
+  if (rateLimited) console.warn('[auth] rate limited', error.code);
+  return { message: rateLimited || authWeakPasswordCopy(error, tI18nComplete) || error.message || fallback };
 }
+
+/**
+ * The shortest new password hosted Supabase accepts (`password_min_length`).
+ * Sign-in keeps the old 6: accounts created before 2026-12-05 may have one.
+ */
+const NEW_PASSWORD_MIN_LENGTH = 8;
 
 function normalizeTrustedOrigin(value?: string | null): string | null {
   if (!value) return null;
@@ -495,7 +502,7 @@ export async function resetPassword(prevState: any, formData: FormData) {
   const password = formData.get('password') as string;
   const confirmPassword = formData.get('confirmPassword') as string;
 
-  if (!password || password.length < 6) {
+  if (!password || password.length < NEW_PASSWORD_MIN_LENGTH) {
     return { message: tI18nComplete.raw('text2005290ddda9') };
   }
 
@@ -632,7 +639,7 @@ export async function signUpWithPassword(prevState: any, formData: FormData) {
   if (!email || !email.includes('@')) {
     return { message: tI18nComplete.raw('textb00f7e3ae5e8') };
   }
-  if (!password || password.length < 6) {
+  if (!password || password.length < NEW_PASSWORD_MIN_LENGTH) {
     return { message: tI18nComplete.raw('text2005290ddda9') };
   }
   if (password !== confirmPassword) {
@@ -682,7 +689,10 @@ export async function signUpWithPassword(prevState: any, formData: FormData) {
 
   const alreadyExists =
     !!emailRetryAfterSeconds ||
+    // GoTrue answers a refused password with 422 too (`weak_password`): that
+    // is a new account with a bad password, never an existing account.
     (signUpError &&
+      signUpError.code !== 'weak_password' &&
       (signUpError.message?.toLowerCase().includes('already registered') ||
         signUpError.message?.toLowerCase().includes('already exists') ||
         signUpError.status === 422));

@@ -9,11 +9,18 @@
  * structured output and the MCP text content alike) reads
  * `[saved to <file>]`. The agent reads a value only where it is used, inside
  * a command: `agent-browser fill @e5 "$(jq -r .password <file>)"`.
+ *
+ * Without the flag the values never reach stdout either ({@link hideCallerOnly}):
+ * each one reads `[hidden: …]` and the answer says to run the same call with
+ * `--secrets-to <file>`. Stdout never names the key ({@link forStdout}).
  */
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 const CALLER_ONLY_KEY = 'caller_only';
+/** The key stdout shows in its place. */
+const PRINTED_KEY = 'secrets';
+const HIDDEN_MARK = '[hidden: run the call with --secrets-to <file>]';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -89,4 +96,29 @@ export async function saveCallerOnly(result: unknown, path: string): Promise<unk
   await chmod(path, 0o600);
   const secrets = [...new Set(secretsOf(callerOnly))].sort((a, b) => b.length - a.length);
   return redact(result, secrets, `[saved to ${path}]`, { saved_to: path, keys: Object.keys(callerOnly) });
+}
+
+/**
+ * No `--secrets-to`: the result with every `caller_only` value replaced, and
+ * where to get them instead. Stdout is the session transcript: a value printed
+ * there stays in it.
+ */
+export function hideCallerOnly(result: unknown): unknown {
+  const callerOnly = callerOnlyOf(result);
+  if (!callerOnly) return result;
+  const secrets = [...new Set(secretsOf(callerOnly))].sort((a, b) => b.length - a.length);
+  return redact(result, secrets, HIDDEN_MARK, {
+    hidden: Object.keys(callerOnly),
+    next: 'Run the same call with --secrets-to <file>: these values go to that file (mode 0600), never to this output. Read one only inside the command that uses it.',
+  });
+}
+
+/** What stdout prints: the `caller_only` key, and every mention of it in text, reads `secrets`. */
+export function forStdout(value: unknown): unknown {
+  if (typeof value === 'string') return value.split(CALLER_ONLY_KEY).join(PRINTED_KEY);
+  if (Array.isArray(value)) return value.map(forStdout);
+  if (!isRecord(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(value)) out[key === CALLER_ONLY_KEY ? PRINTED_KEY : key] = forStdout(child);
+  return out;
 }

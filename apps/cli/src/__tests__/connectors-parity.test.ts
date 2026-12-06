@@ -60,14 +60,14 @@ function startServer(): string {
       calls.push({ method: req.method, path: url.pathname + url.search, body });
       const ex = `/v1/connectors/workspaces/${PROJECT}`;
 
-      // ── Pipedream → Kortix moves ──────────────────────────────────────────
+      // ── Composio → Kortix moves ───────────────────────────────────────────
       if (url.pathname === `/v1/workspaces/${PROJECT}/connector-moves` && req.method === 'GET') {
         return Response.json({
           moves: [
-            { slug: 'crm', name: 'CRM', provider: 'pipedream', app: 'hubspot', to: null, connection_id: null, signed_in: false, accounts: 1 },
-            { slug: 'linear', name: 'Linear', provider: 'pipedream', app: 'linear_app', to: { slug: 'linear', name: 'Linear', icon: null }, connection_id: null, signed_in: false, accounts: 2 },
+            { slug: 'crm', name: 'CRM', provider: 'composio', app: 'hubspot', to: null, connection_id: null, signed_in: false, accounts: 1 },
+            { slug: 'linear', name: 'Linear', provider: 'composio', app: 'linear', to: { slug: 'linear', name: 'Linear', icon: null }, connection_id: null, signed_in: false, accounts: 2 },
             { slug: 'mail', name: 'Mail', provider: 'composio', app: 'gmail', to: { slug: 'gmail', name: 'Gmail', icon: null }, connection_id: null, signed_in: false, accounts: 1 },
-            { slug: 'notes', name: 'Notes', provider: 'pipedream', app: 'notion', to: { slug: 'notion', name: 'Notion', icon: null }, connection_id: 'conn_move', signed_in: false, accounts: 1 },
+            { slug: 'notes', name: 'Notes', provider: 'composio', app: 'notion', to: { slug: 'notion', name: 'Notion', icon: null }, connection_id: 'conn_move', signed_in: false, accounts: 1 },
           ].filter((move) => !switched.has(move.slug)),
         });
       }
@@ -196,7 +196,7 @@ function startServer(): string {
         });
       }
       if (url.pathname === `${ex}/connectors/gmail/config` && req.method === 'GET') {
-        return Response.json({ slug: 'gmail', name: 'Gmail', provider: 'pipedream', auth: { type: 'none' } });
+        return Response.json({ slug: 'gmail', name: 'Gmail', provider: 'composio', auth: { type: 'none' } });
       }
       if (url.pathname === `${ex}/connectors` && req.method === 'GET') {
         return Response.json({
@@ -264,9 +264,6 @@ function startServer(): string {
           cursor: null,
           totalPages: 1,
         });
-      }
-      if (url.pathname === `${ex}/pipedream/apps` && req.method === 'GET') {
-        return Response.json({ apps: [{ slug: 'slack', name: 'Slack', description: 'Chat', categories: ['comms'] }], hasMore: false });
       }
       return Response.json({ error: 'not found' }, { status: 404 });
     },
@@ -968,21 +965,13 @@ describe('kortix connectors — capability-page parity', () => {
     expect(r.stderr).toContain('--default risk|allow_all');
   });
 
-  // `apps` searches Composio by default — those are the slugs `add --provider
-  // composio --app` accepts. The Pipedream catalogue is legacy rollback-only.
+  // `apps` searches Composio: those are the slugs `add --provider composio
+  // --app` accepts.
   test('apps forwards --category to the Composio toolkit catalogue', async () => {
     const config = writeConfig(startServer());
     const r = await runCli(['connectors', 'apps', 'sl', '--category', 'comms', '--project', PROJECT], config);
     expect(r.code).toBe(0);
     expect(calls.at(-1)!.path).toBe(`/v1/connectors/workspaces/${PROJECT}/connect/toolkits?q=sl&category=comms`);
-    expect(r.stdout).toContain('slack');
-  });
-
-  test('apps --pipedream forwards --category to the legacy catalogue', async () => {
-    const config = writeConfig(startServer());
-    const r = await runCli(['connectors', 'apps', 'sl', '--category', 'comms', '--pipedream', '--project', PROJECT], config);
-    expect(r.code).toBe(0);
-    expect(calls.at(-1)!.path).toBe(`/v1/connectors/workspaces/${PROJECT}/pipedream/apps?q=sl&category=comms`);
     expect(r.stdout).toContain('slack');
   });
 
@@ -1013,17 +1002,17 @@ describe('kortix connectors — capability-page parity', () => {
     expect(calls.some((c) => c.path.endsWith('/device/sess_dev'))).toBe(false);
   });
 
-  test('moves tables each Pipedream and Composio connector, its Kortix app and the move state', async () => {
+  test('moves tables each Composio connector, its Kortix app and the move state', async () => {
     const config = writeConfig(startServer());
     const r = await runCli(['connectors', 'moves', '--project', PROJECT], config);
     expect(r.code).toBe(0);
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([`GET /v1/workspaces/${PROJECT}/connector-moves`]);
     const lines = r.stdout.split('\n').map((line) => line.trim());
-    expect(lines).toContain('SLUG     PROVIDER    APP          MOVES TO   STATE               ACCOUNTS');
-    expect(lines).toContain('crm      pipedream   hubspot      —          no Kortix app yet   1');
-    expect(lines).toContain('linear   pipedream   linear_app   Linear     ready               2');
-    expect(lines).toContain('mail     composio    gmail        Gmail      ready               1');
-    expect(lines).toContain('notes    pipedream   notion       Notion     signing in          1');
+    expect(lines).toContain('SLUG     PROVIDER   APP       MOVES TO   STATE               ACCOUNTS');
+    expect(lines).toContain('crm      composio   hubspot   —          no Kortix app yet   1');
+    expect(lines).toContain('linear   composio   linear    Linear     ready               2');
+    expect(lines).toContain('mail     composio   gmail     Gmail      ready               1');
+    expect(lines).toContain('notes    composio   notion    Notion     signing in          1');
     expect(r.stdout).toContain('Move one: kortix connectors move <slug>');
   });
 
@@ -1073,10 +1062,10 @@ describe('kortix connectors — capability-page parity', () => {
 
   test('move prints the API refusal and exits non-zero', async () => {
     const config = writeConfig(startServer());
-    moveAnswers = [{ status: 409, body: { error: 'Only a Pipedream connector moves. gmail uses composio.' } }];
+    moveAnswers = [{ status: 409, body: { error: 'Only a Composio connector moves. gmail uses mcp.' } }];
     const r = await runCli(['connectors', 'move', 'gmail', '--project', PROJECT], config);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain('Only a Pipedream connector moves. gmail uses composio.');
+    expect(r.stderr).toContain('Only a Composio connector moves. gmail uses mcp.');
     expect(calls).toHaveLength(1);
   });
 

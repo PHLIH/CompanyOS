@@ -53,7 +53,7 @@ const COMMANDS = {
   tools: ['List the tools sessions get; `eject` copies a Kortix tool into the project so you can change it.', '[Agents](/docs/guide#agents)'],
   models: ['The models the project offers, and its default model.', '[Models](/docs/guide#models)'],
   gateway: ['LLM gateway routing, budgets, keys, usage, logs and tests.', '[Models](/docs/guide#models)'],
-  connectors: ['Add, connect, call and govern connectors. `moves` and `move` move Pipedream and Composio connectors to Kortix.', '[Connectors](/docs/guide#connectors)'],
+  connectors: ['Add, connect, call and govern connectors. `moves` and `move` move Composio connectors to Kortix.', '[Connectors](/docs/guide#connectors)'],
   secrets: ['Project secrets, their exposure and who can use them.', '[Security](/docs/guide#security)'],
   providers: ['Connect model providers with an API key or OAuth.', '[Models](/docs/guide#models)'],
   env: ['Pull secret names into a `.env` file, or push a `.env` file as secrets.', '[Security](/docs/guide#security)'],

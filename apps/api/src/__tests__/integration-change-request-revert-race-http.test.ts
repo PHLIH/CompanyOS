@@ -26,7 +26,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { accountMembers, accounts, auditEvents, changeRequests, projectMembers, projects } from '@kortix/db';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { flushAuditEvents } from '../shared/audit';
 import { db } from '../shared/db';
 import { createAccountToken } from '../repositories/account-tokens';
@@ -41,10 +41,13 @@ const realMoveBaseBranch = realMerge.moveBaseBranch;
 let racingPushes = 0;
 let moves = 0;
 let pushes = 0;
+/** Runs right before the next move of the base branch (the push). */
+let moveHook: (() => Promise<unknown> | unknown) | null = null;
 mock.module('../projects/git/merge', () => ({
   ...realMerge,
   moveBaseBranch: async (...args: Parameters<typeof realMoveBaseBranch>) => {
     moves += 1;
+    if (moveHook) await moveHook();
     if (racingPushes > 0) {
       racingPushes -= 1;
       pushes += 1;
@@ -60,6 +63,8 @@ const realRecordPending = realChangeRequests.recordRevertPending;
 let failingRecordWrites = 0;
 /** How many of the next writes of the built revert commit fail. */
 let failingPendingWrites = 0;
+/** Store the built revert commit as an API build from before the list does: the single column only. */
+let oldReplicaPending = false;
 mock.module('../projects/change-requests', () => ({
   ...realChangeRequests,
   recordChangeRequestRevert: async (...args: Parameters<typeof realRecordRevert>) => {
@@ -73,6 +78,14 @@ mock.module('../projects/change-requests', () => ({
     if (failingPendingWrites > 0) {
       failingPendingWrites -= 1;
       throw new Error('synthetic pending write failure');
+    }
+    if (oldReplicaPending) {
+      const [merge, commitSha] = args;
+      await db
+        .update(changeRequests)
+        .set({ revertPendingCommitSha: commitSha, updatedAt: new Date() })
+        .where(and(eq(changeRequests.projectId, merge.projectId), eq(changeRequests.mergeCommitSha, merge.mergeCommitSha), isNull(changeRequests.revertCommitSha)));
+      return;
     }
     return realRecordPending(...args);
   },
@@ -240,6 +253,10 @@ describe('a revert that landed without its record', () => {
     expect(row.status).toBe('merged');
     // The commit was stored before the push. The record is the truth from
     // then on: its write cleared the stored commit.
+    expect(before.revertPendingCommitShas).toEqual([landed]);
+    expect(row.revertPendingCommitShas).toBeNull();
+    // During the deploy an API build from before the list still runs: it reads
+    // the single column, so the newest stored commit is written there too.
     expect(before.revertPendingCommitSha).toBe(landed);
     expect(row.revertPendingCommitSha).toBeNull();
 
@@ -279,6 +296,71 @@ describe('a revert that landed without its record', () => {
     expect(row.revertedAt).toBeNull();
   });
 
+  test('two reverts at once: A lands and its record write fails after B stored its own commit; the next revert records A and answers CR_ALREADY_REVERTED', async () => {
+    await mergedRequest(7, 'feature-7.txt');
+    const merged = await rowOf(7);
+    const merge = { projectId: PROJECT, baseRef: 'main', mergeCommitSha: merged.mergeCommitSha!, baseCommitSha: merged.baseCommitSha! };
+    // Revert B, started at the same time, stores the commit it built (never
+    // on the base: its push loses its lease) between A's store and A's push.
+    const bCommit = 'b'.repeat(40);
+    moveHook = () => realRecordPending(merge, bCommit);
+    failingRecordWrites = 1;
+    const a = await post('7/revert');
+    moveHook = null;
+    expect(a.status, await a.text()).toBe(500);
+    const landed = mainTip();
+    expect(filesOnMain()).not.toContain('feature-7.txt');
+    expect((await rowOf(7)).revertCommitSha).toBeNull();
+
+    const retry = await post('7/revert');
+    const body = (await retry.json()) as { code?: string; error?: string };
+    expect(retry.status, JSON.stringify(body)).toBe(409);
+    expect(body.code).toBe('CR_ALREADY_REVERTED');
+    expect(body.error).toContain(landed.slice(0, 12));
+    expect(mainTip()).toBe(landed);
+    const row = await rowOf(7);
+    expect(row.revertCommitSha).toBe(landed);
+    expect(row.revertPendingCommitShas).toBeNull();
+  });
+
+  test('the stored commits of one merge are bounded: the newest REVERT_PENDING_MAX stay', async () => {
+    await mergedRequest(8, 'feature-8.txt');
+    const merged = await rowOf(8);
+    const merge = { projectId: PROJECT, baseRef: 'main', mergeCommitSha: merged.mergeCommitSha!, baseCommitSha: merged.baseCommitSha! };
+    const commits = Array.from({ length: realChangeRequests.REVERT_PENDING_MAX + 2 }, (_, i) => String(i).padStart(40, 'c'));
+    for (const commit of commits) await realRecordPending(merge, commit);
+    expect((await rowOf(8)).revertPendingCommitShas).toEqual(commits.slice(2));
+    expect((await rowOf(8)).revertPendingCommitSha).toBe(commits.at(-1)!);
+  });
+
+  test('an API build from before the list stored the commit in the single column only, and its record write failed: a revert on this build records it (CR_ALREADY_REVERTED)', async () => {
+    await mergedRequest(9, 'feature-9.txt');
+    oldReplicaPending = true;
+    failingRecordWrites = 1;
+    let failed: Response;
+    try {
+      failed = await post('9/revert');
+    } finally {
+      oldReplicaPending = false;
+    }
+    expect(failed.status, await failed.text()).toBe(500);
+    const landed = mainTip();
+    expect(filesOnMain()).not.toContain('feature-9.txt');
+    const before = await rowOf(9);
+    expect(before.revertPendingCommitShas).toBeNull();
+    expect(before.revertPendingCommitSha).toBe(landed);
+
+    const retry = await post('9/revert');
+    const body = (await retry.json()) as { code?: string; error?: string };
+    expect(retry.status, JSON.stringify(body)).toBe(409);
+    expect(body.code).toBe('CR_ALREADY_REVERTED');
+    expect(mainTip()).toBe(landed);
+    const row = await rowOf(9);
+    expect(row.revertCommitSha).toBe(landed);
+    expect(row.revertPendingCommitSha).toBeNull();
+    expect(row.revertPendingCommitShas).toBeNull();
+  });
+
   test('the write of the built commit fails: nothing is pushed and nothing is recorded', async () => {
     await mergedRequest(5, 'feature-5.txt');
     const tip = mainTip();
@@ -291,7 +373,7 @@ describe('a revert that landed without its record', () => {
     expect(filesOnMain()).toContain('feature-5.txt');
     const row = await rowOf(5);
     expect(row.revertCommitSha).toBeNull();
-    expect(row.revertPendingCommitSha).toBeNull();
+    expect(row.revertPendingCommitShas).toBeNull();
   });
 });
 

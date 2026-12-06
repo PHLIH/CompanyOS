@@ -1566,6 +1566,15 @@ jobs:
           keys: |
             SLACK_BOT_TOKEN?
             SLACK_RELEASE_CHANNEL?
+      # The digest + thread-reply rendering lives in a tested script; the
+      # notes are markdown, which Slack mrkdwn does not render.
+      - name: Check out the announce script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: scripts/ci
+          path: .release-scripts
+          persist-credentials: false
       - name: Announce to Slack
         env:
           SLACK_BOT_TOKEN: ${{ env.SLACK_BOT_TOKEN || secrets.SLACK_BOT_TOKEN }}
@@ -1574,80 +1583,15 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
           TITLE: ${{ needs.version.outputs.title }}
           NOTES: ${{ needs.version.outputs.notes }}
-          META_SHA: ${{ needs.version.outputs.source_sha }}
-          LIVE_COMMIT: ${{ steps.health.outputs.commit }}
-          ACTOR: ${{ github.actor }}
-          REPO: ${{ github.repository }}
-          SERVER: ${{ github.server_url }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -uo pipefail
-          if [ -z "${SLACK_BOT_TOKEN:-}" ] || [ -z "${SLACK_RELEASE_CHANNEL:-}" ]; then
-            echo "::notice::SLACK_BOT_TOKEN / SLACK_RELEASE_CHANNEL not set — skipping Slack."
-            exit 0
-          fi
-
           # Prefer the commit actually serving (/v1/health); fall back to the
-          # promoted source SHA. Truncate notes to a Slack-safe length.
-          SHA="${LIVE_COMMIT:-$META_SHA}"
-          SHA8="${SHA:0:8}"
-          [ -n "$SHA8" ] || SHA8="unknown"
-          NOTES="$(printf '%s' "${NOTES:-}" | head -c 1200)"
-          REL_URL="${SERVER}/${REPO}/releases/tag/${TAG}"
-          COMMIT_URL="${SERVER}/${REPO}/commit/${SHA}"
-
-          payload="$(jq -n \
-            --arg channel "$SLACK_RELEASE_CHANNEL" \
-            --arg header "🚀 Kortix ${TAG} is live (verified on api.kortix.com)" \
-            --arg title "${TITLE:-Release $TAG}" \
-            --arg notes "${NOTES:-}" \
-            --arg version "$VERSION" \
-            --arg sha8 "$SHA8" \
-            --arg commit_url "$COMMIT_URL" \
-            --arg actor "$ACTOR" \
-            --arg rel_url "$REL_URL" \
-            --arg run_url "$RUN_URL" \
-            '{
-              channel: $channel,
-              text: $header,
-              blocks: [
-                { type:"header", text:{ type:"plain_text", text:$header, emoji:true } },
-                ( { type:"section", text:{ type:"mrkdwn",
-                    text: ("*" + $title + "*" + (if $notes == "" then "" else ("\n" + $notes) end)) } } ),
-                { type:"section", fields: [
-                  { type:"mrkdwn", text: ("*Version*\n`" + $version + "`") },
-                  { type:"mrkdwn", text: ("*Commit*\n<" + $commit_url + "|`" + $sha8 + "`>") },
-                  { type:"mrkdwn", text: ("*Released by*\n" + $actor) },
-                  { type:"mrkdwn", text: "*Where*\nECS Fargate · CLI · Desktop · Web" }
-                ]},
-                { type:"actions", elements: [
-                  { type:"button", text:{ type:"plain_text", text:"📦 Release notes", emoji:true }, url:$rel_url },
-                  { type:"button", text:{ type:"plain_text", text:"🩺 API health", emoji:true }, url:"https://api.kortix.com/v1/health" },
-                  { type:"button", text:{ type:"plain_text", text:"🔧 Pipeline", emoji:true }, url:$run_url }
-                ]}
-              ]
-            }')"
-
-          for attempt in 1 2 3 4 5; do
-            resp="$(curl -sS --max-time 30 \
-              -H "Authorization: Bearer ${SLACK_BOT_TOKEN}" \
-              -H "Content-type: application/json; charset=utf-8" \
-              --data "$payload" \
-              https://slack.com/api/chat.postMessage || true)"
-            ok="$(printf '%s' "$resp" | jq -r '.ok // false' 2>/dev/null || echo false)"
-            if [ "$ok" = "true" ]; then
-              echo "✓ Slack notified (${SLACK_RELEASE_CHANNEL})"; exit 0
-            fi
-            err="$(printf '%s' "$resp" | jq -r '.error // "no_response"' 2>/dev/null || echo no_response)"
-            echo "::warning::Slack attempt ${attempt}/5 failed: ${err}"
-            case "$err" in
-              invalid_auth|not_authed|account_inactive|token_revoked|channel_not_found|not_in_channel|is_archived|missing_scope)
-                echo "::error::Slack permanent error '${err}'. Check SLACK_BOT_TOKEN (xoxb + chat:write), SLACK_RELEASE_CHANNEL (channel ID), and that the bot is invited to the channel."
-                exit 1 ;;
-            esac
-            sleep $((attempt * 3))
-          done
-          echo "::error::Slack failed after 5 attempts (last: ${err})."; exit 1
+          # promoted source SHA.
+          SHA: ${{ steps.health.outputs.commit || needs.version.outputs.source_sha }}
+          ACTOR: ${{ github.actor }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          REL_URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.version.outputs.tag }}
+          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ steps.health.outputs.commit || needs.version.outputs.source_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .release-scripts/scripts/ci/slack-release-announce.mjs
 
   # ── Prod frontend (Vercel) ──────────────────────────────────────────────────
   # Deploy kortix.com (Vercel) ONLY after the API provably serves the release.

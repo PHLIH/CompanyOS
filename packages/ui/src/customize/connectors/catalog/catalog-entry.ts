@@ -1,5 +1,5 @@
 import { connectorStatusTone } from '@kortix/sdk';
-import type { AdminConnector, ConnectToolkit, DiscoverConnector, PipedreamApp } from '@kortix/sdk';
+import type { AdminConnector, ConnectToolkit, DiscoverConnector } from '@kortix/sdk';
 
 import { faviconUrlForHostname } from '../../../lib/favicon';
 import { discoverLogoSource, type ConnectorLogoSource } from '../../../internal/connector-logo/connector-logo-source';
@@ -47,7 +47,21 @@ export function discoverEntryIcon(
   return connector.icon ?? faviconUrlForHostname(connector.domain);
 }
 
-export type EasyConnectApp = PipedreamApp & { provider?: 'composio' | 'pipedream' };
+/** A Composio toolkit, as Install and the app page read it. */
+export interface EasyConnectApp {
+  slug: string;
+  name: string;
+  description: string | null;
+  imgSrc: string | null;
+  /** `none`: the app connects without a sign-in. */
+  authType: 'oauth' | 'none';
+  categories: string[];
+  provider: 'composio';
+  /** The same app's API/MCP catalogue id (`ConnectToolkit.directId`). */
+  directId: string | null;
+  /** The app's hosted MCP server (`ConnectToolkit.directMcpUrl`). */
+  directMcpUrl: string | null;
+}
 
 /** A Composio toolkit as the card the Easy Connect grid renders. The paged
  *  catalogue and the browse sections both use this, so a card is identical in
@@ -60,9 +74,6 @@ export function connectToolkitApp(toolkit: ConnectToolkit): EasyConnectApp {
     imgSrc: toolkit.logo,
     authType: toolkit.isNoAuth ? 'none' : 'oauth',
     categories: toolkit.categories ?? [],
-    hasActions: true,
-    hasTriggers: false,
-    featuredWeight: 0,
     provider: 'composio',
     directId: toolkit.directId ?? null,
     directMcpUrl: toolkit.directMcpUrl ?? null,

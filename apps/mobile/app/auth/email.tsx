@@ -60,7 +60,7 @@ const FIELD_ROW_STYLE = {
 
 /** Supabase email OTP length; the code field submits itself at this length. */
 const OTP_LENGTH = 6;
-const MIN_PASSWORD_LENGTH = 6;
+const MIN_PASSWORD_LENGTH = 8;
 
 const friendlySignInError = (msg?: string): string => {
   if (!msg) return 'Could not sign in.';

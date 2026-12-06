@@ -5,7 +5,7 @@
  * without a case here fails the first test.
  */
 import { describe, expect, test } from 'bun:test';
-import { CANONICAL_REWRITES, DEPRECATIONS, fixManifestText, parseManifestText, rewriteManifestText, validateManifest } from '../index.ts';
+import { CANONICAL_REWRITES, CONNECTOR_PROVIDERS, DEPRECATIONS, fixManifestText, parseManifestText, rewriteManifestText, validateManifest } from '../index.ts';
 
 /** id → [old file, path of the warning, the latest shape it reads as]. */
 const CASES: Record<string, [string, string, Record<string, unknown>]> = {
@@ -56,6 +56,11 @@ const CASES: Record<string, [string, string, Record<string, unknown>]> = {
   'agent-mode-primary': ['agents:\n  a:\n    prompt: x\n    tools: all\n    # keep me\n    mode: primary\n', 'agents.a.mode', { agents: { a: { prompt: 'x', tools: 'all', primary: true } } }],
   'agent-mode': ['agents:\n  a:\n    prompt: x\n    tools: all\n    # keep me\n    mode: subagent\n  b:\n    prompt: y\n    tools: all\n    mode: all\n', 'agents.a.mode', { agents: { a: { prompt: 'x', tools: 'all' }, b: { prompt: 'y', tools: 'all' } } }],
   'agent-hidden': ['agents:\n  a:\n    prompt: x\n    tools: all\n    hidden: true\n', 'agents.a.hidden', { agents: { a: { prompt: 'x', tools: 'all' } } }],
+  'connector-pipedream': [
+    'connectors:\n  - slug: gh\n    provider: mcp\n    url: https://mcp.example.test\n  # keep me\n  - slug: gmail\n    provider: pipedream\n    app: gmail\n',
+    'connectors[1]',
+    { connectors: [{ slug: 'gh', provider: 'mcp', url: 'https://mcp.example.test' }] },
+  ],
   'tool-retired': ['agents:\n  a:\n    prompt: x\n    tools: [web_search, kortix-connectors_call]\n', 'agents.a.tools', { agents: { a: { prompt: 'x', tools: ['web_search'] } } }],
 };
 
@@ -83,6 +88,32 @@ describe.each(Object.entries(CASES))('%s', (id, [old, path, latest]) => {
     expect(validateManifest(text).issues).toEqual([]);
     for (const comment of old.match(/# .*/g) ?? []) expect(text).toContain(comment);
     expect(fixManifestText(text).text).toBe(text);
+  });
+});
+
+describe('connector-pipedream', () => {
+  test('drops every Pipedream connector, in any case, and an emptied list', () => {
+    const old = '# keep me\nconnectors:\n  - slug: a\n    provider: Pipedream\n    app: gmail\n  - slug: b\n    provider: pipedream\n    app: notion\nproject:\n  name: p\n';
+    expect(parseManifestText(old)).toEqual({ project: { name: 'p' } });
+    const result = validateManifest(old);
+    expect(result.issues.filter((i) => i.severity === 'error')).toEqual([]);
+    expect(result.issues.filter((i) => i.fix === 'connector-pipedream').map((i) => [i.path, i.line])).toEqual([
+      ['connectors[0]', 3],
+      ['connectors[1]', 6],
+    ]);
+    expect(fixManifestText(old).text).toBe('# keep me\nproject:\n  name: p\n');
+  });
+
+  test('keeps a Composio connector and the agent grants', () => {
+    const old = 'connectors:\n  - slug: gmail\n    provider: composio\n    app: gmail\n  - slug: notion\n    provider: pipedream\n    app: notion\nagents:\n  a:\n    prompt: x\n    tools: all\n    connectors: [gmail, notion]\n';
+    expect(parseManifestText(old)).toEqual({
+      connectors: [{ slug: 'gmail', provider: 'composio', app: 'gmail' }],
+      agents: { a: { prompt: 'x', tools: 'all', connectors: ['gmail', 'notion'] } },
+    });
+  });
+
+  test('pipedream is not a connector provider', () => {
+    expect(CONNECTOR_PROVIDERS as readonly string[]).not.toContain('pipedream');
   });
 });
 

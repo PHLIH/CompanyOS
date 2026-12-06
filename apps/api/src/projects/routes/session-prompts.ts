@@ -28,6 +28,7 @@ import { logger } from '../../lib/logger';
 import { personUserId } from './session-watch';
 import { loadRunnableSession, readOnlySessionResponse } from './lib/route-bindings';
 import { collectMessageLinksInBackground } from '../lib/project-space-links';
+import { prewarmSessionBrowserInBackground } from '../../connectors/kortix-agent/browser/session';
 import {
   deleteInboxPrompt,
   editInboxPrompt,
@@ -447,6 +448,15 @@ export function registerSessionPromptsRoutes(): void {
           sessionId,
           spaceId: visible.row.spaceId,
           visibility: visible.row.visibility,
+          userId: personUserId(c, loaded),
+          text,
+          projectMetadata: loaded.row.metadata,
+        });
+        // A message that asks for a website starts the session's cloud browser now, before the agent asks.
+        prewarmSessionBrowserInBackground({
+          projectId,
+          sessionId,
+          accountId: loaded.row.accountId,
           userId: personUserId(c, loaded),
           text,
           projectMetadata: loaded.row.metadata,

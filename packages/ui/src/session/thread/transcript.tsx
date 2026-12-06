@@ -41,6 +41,7 @@ import {
   splitSessionLogTurnWork,
   isNoGroupActivityTool,
   toolCallMetadata,
+  toolCallBrowserRequest,
   toolCallConnectorSignIns,
   toolCallScheduledTriggers,
   toolKind,
@@ -2016,6 +2017,8 @@ export function messageOnlySegments(
       !!getPermissionForTool(options.permissions, segment.block.call_id) ||
       // The call that started a connector sign-in: its Connect card waits on the person.
       toolCallConnectorSignIns(segment.block).length > 0 ||
+      // The agent's request_human: its take-over card waits on the person too.
+      toolCallBrowserRequest(segment.block) !== null ||
       // The call that armed a schedule while triggers were paused: its paused card does too.
       callArmedWhilePaused(toolCallScheduledTriggers(segment.block), options.schedulingPaused === true)
     );
