@@ -41,6 +41,11 @@ export const TIERS: readonly CommandTier[] = [
             args: '[get <name>]',
             blurb: 'Learn how to drive Kortix — the platform docs, served live by your host',
           },
+          {
+            name: 'ops',
+            args: '[words…] | describe <id>',
+            blurb: 'Every Kortix API operation by id; run one as `kortix <id> --param value [--body JSON]`',
+          },
         ],
       },
     ],
@@ -261,6 +266,17 @@ export const TIERS: readonly CommandTier[] = [
             args: '<subcommand>',
             blurb: "Drive the user's own Chrome from a session (use, release, ls, status)",
             featureFlag: 'chrome',
+          },
+          {
+            name: 'computer',
+            args: '<subcommand>',
+            blurb: 'Connect your own computer, so your private sessions open its files (status, connect, access, disconnect)',
+          },
+          {
+            name: 'browser',
+            args: 'status',
+            blurb: "This session's Agent browser: where agent-browser runs, and why the last launch went there",
+            featureFlag: 'platinum_browser',
           },
           {
             name: 'goals',

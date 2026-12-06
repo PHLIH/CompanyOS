@@ -96,9 +96,9 @@ describe('one browser per account', () => {
 describe('browser settings', () => {
   const ctx = { current: DEFAULT_BROWSER_SETTINGS, regions: ['eu-west', 'us-east'], euBoundary: false };
 
-  test('defaults: managed residential exit in the US, headful, auto OS, follow the country, no idle pause, 60 max minutes', () => {
+  test('defaults: managed residential exit in the US, headless, auto OS, follow the country, no idle pause, 60 max minutes', () => {
     expect(parseBrowserSettings(undefined, ctx)).toEqual({ ok: true, customProxy: null, settings: { ...DEFAULT_BROWSER_SETTINGS } });
-    expect(DEFAULT_BROWSER_SETTINGS).toMatchObject({ proxy: 'managed', display: 'headful', os: 'auto', locale: null, timezone: null, region: null, idle_minutes: 0, max_minutes: 60 });
+    expect(DEFAULT_BROWSER_SETTINGS).toMatchObject({ proxy: 'managed', display: 'headless', os: 'auto', locale: null, timezone: null, region: null, idle_minutes: 0, max_minutes: 60 });
   });
 
   test('an update changes only the fields it names', () => {
@@ -161,8 +161,8 @@ describe('browser settings', () => {
 
   test('custom: the first time needs the server; later updates keep the stored proxy; leaving custom drops it', () => {
     const set = parseBrowserSettings({ proxy: 'custom', custom_proxy: { server: 'socks5://proxy.example.com:1080', password: 'pw' } }, ctx);
-    expect(set).toMatchObject({ ok: true, settings: { proxy: 'custom', custom_proxy: { secret: '', server: 'socks5://proxy.example.com:1080' } }, customProxy: { password: 'pw' } });
-    const stored = { ...DEFAULT_BROWSER_SETTINGS, proxy: 'custom' as const, custom_proxy: { secret: 'BROWSER_PROXY_ABC', server: 'socks5://proxy.example.com:1080' } };
+    expect(set).toMatchObject({ ok: true, settings: { proxy: 'custom', custom_proxy: { server: 'socks5://proxy.example.com:1080' } }, customProxy: { password: 'pw' } });
+    const stored = { ...DEFAULT_BROWSER_SETTINGS, proxy: 'custom' as const, custom_proxy: { server: 'socks5://proxy.example.com:1080' } };
     expect(parseBrowserSettings({ os: 'mac' }, { ...ctx, current: stored })).toMatchObject({ ok: true, customProxy: null, settings: { custom_proxy: stored.custom_proxy } });
     expect(parseBrowserSettings({ proxy: 'none' }, { ...ctx, current: stored })).toMatchObject({ ok: true, settings: { proxy: 'none', custom_proxy: null } });
   });
@@ -190,22 +190,42 @@ describe('browser settings', () => {
     expect(identityChanges(a, { ...a, locale: 'en-GB', display: 'headless', idle_minutes: 0, max_minutes: 5 })).toEqual([]);
   });
 
-  test('create fields: managed exit and fingerprint in the country, headful, idle timeout only for an agent', () => {
+  test('network auto: refused for a Browser account (one address for its sign-in), taken for the session-browser defaults', () => {
+    const ctx = { current: DEFAULT_BROWSER_SETTINGS, regions: ['eu-west', 'us-east'], euBoundary: false };
+    expect(parseBrowserSettings({ proxy: 'auto' }, ctx)).toMatchObject({ ok: false, field: 'proxy' });
+    expect(parseBrowserSettings({ proxy: 'auto' }, { ...ctx, sessionDefaults: true })).toMatchObject({ ok: true, settings: { proxy: 'auto' } });
+  });
+
+  test('create fields: managed exit and fingerprint in the country, headless for an agent, headful for a sign-in, idle timeout only for an agent', () => {
+    expect(browserCreateFields(DEFAULT_BROWSER_SETTINGS, { purpose: 'connect', customProxy: null })).toMatchObject({ headful: true });
+    expect(browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, display: 'headful' }, { purpose: 'agent', customProxy: null })).toMatchObject({ headful: true });
     expect(browserCreateFields(DEFAULT_BROWSER_SETTINGS, { purpose: 'agent', customProxy: null })).toEqual({
-      headful: true,
+      headful: false,
+      fingerprint: { country: 'US' },
+      proxy: { type: 'managed', country: 'US' },
+    });
+    // Network auto reaches Platinum as mode "auto" only for a browser without a profile (a session's own);
+    // an account's browser (a profile) gets its one managed address.
+    expect(browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, proxy: 'auto' }, { purpose: 'agent', customProxy: null, profile: false })).toEqual({
+      headful: false,
+      fingerprint: { country: 'US' },
+      mode: 'auto',
+    });
+    expect(browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, proxy: 'auto' }, { purpose: 'agent', customProxy: null })).toEqual({
+      headful: false,
       fingerprint: { country: 'US' },
       proxy: { type: 'managed', country: 'US' },
     });
     expect(browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, idle_minutes: 10 }, { purpose: 'agent', customProxy: null })).toMatchObject({ idle_timeout_minutes: 10 });
     expect(browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, idle_minutes: 10 }, { purpose: 'connect', customProxy: null })).not.toHaveProperty('idle_timeout_minutes');
-    expect(browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, country: 'DE', display: 'headless', os: 'windows', locale: 'de-AT', timezone: 'Europe/Vienna', region: 'eu-west' }, { purpose: 'connect', customProxy: null })).toEqual({
-      headful: false,
+    expect(browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, proxy: 'managed', country: 'DE', display: 'headless', os: 'windows', locale: 'de-AT', timezone: 'Europe/Vienna', region: 'eu-west' }, { purpose: 'connect', customProxy: null })).toEqual({
+      headful: true,
       fingerprint: { country: 'DE', platform: 'windows', locale: 'de-AT', timezone: 'Europe/Vienna' },
       proxy: { type: 'managed', country: 'DE' },
       region: 'eu-west',
     });
-    expect(browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, proxy: 'none', idle_minutes: 0 }, { purpose: 'agent', customProxy: null })).toEqual({ headful: true, fingerprint: { country: 'US' } });
-    const custom = { ...DEFAULT_BROWSER_SETTINGS, country: 'GB' as const, proxy: 'custom' as const, custom_proxy: { secret: 'S', server: 'socks5://proxy.example.com:1080' } };
+    expect(browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, proxy: 'none', idle_minutes: 0 }, { purpose: 'agent', customProxy: null })).toEqual({ headful: false, fingerprint: { country: 'US' } });
+    const custom = { ...DEFAULT_BROWSER_SETTINGS, country: 'GB' as const, proxy: 'custom' as const, custom_proxy: { server: 'socks5://proxy.example.com:1080' } };
     expect(browserCreateFields(custom, { purpose: 'agent', customProxy: { server: 'socks5://proxy.example.com:1080', username: 'u', password: 'p' } })).toMatchObject({
       proxy: { type: 'custom', server: 'socks5://proxy.example.com:1080', username: 'u', password: 'p', country: 'GB' },
     });
@@ -223,8 +243,11 @@ describe('the per-call token', () => {
   };
 
   test('it names the account, the session and the person', () => {
-    expect(readBrowserCallToken(mintBrowserCallToken(claims))).toEqual(claims);
-    expect(readBrowserCallToken(mintBrowserCallToken({ ...claims, sessionId: null }))).toEqual({ ...claims, sessionId: null });
+    expect(readBrowserCallToken(mintBrowserCallToken(claims))).toEqual({ ...claims, actingAs: false });
+    expect(readBrowserCallToken(mintBrowserCallToken({ ...claims, actingAs: true }))?.actingAs).toBe(true);
+    expect(readBrowserCallToken(mintBrowserCallToken({ ...claims, sessionId: null }))).toEqual({ ...claims, sessionId: null, actingAs: false });
+    // create_account's token names no account; any other tool refuses it (tools.ts target()).
+    expect(readBrowserCallToken(mintBrowserCallToken({ ...claims, connectionId: null }))?.connectionId).toBeNull();
   });
 
   test('a changed payload, a foreign token and garbage are refused', () => {
@@ -260,7 +283,7 @@ describe('the browser Kortix asks Platinum for', () => {
       return Response.json({ id: 'brw_1', status: 'running', sandbox_id: 'sbx_1', cdp_url: 'wss://cdp.invalid/x' }, { status: 201 });
     });
     expect(platinum.browsersConfigured()).toBe(true);
-    const fields = browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, country: 'DE', display: 'headless', idle_minutes: 10 }, { purpose: 'agent', customProxy: null });
+    const fields = browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, proxy: 'managed', country: 'DE', display: 'headless', idle_minutes: 10 }, { purpose: 'agent', customProxy: null });
     const browser = await platinum.createBrowser({ profileId: 'bpf_1', fields, maxDurationMinutes: 70, metadata: { kortix_project: 'p' }, idempotencyKey: 'kortix-agent-x-1', waitMs: 5_000 });
     expect(browser).toMatchObject({ id: 'brw_1', sandbox_id: 'sbx_1' });
     expect(seen[0]!.url).toBe('https://platinum.invalid/v1/browsers');
@@ -276,6 +299,41 @@ describe('the browser Kortix asks Platinum for', () => {
       on_expire: 'delete',
       metadata: { kortix_project: 'p' },
     });
+  });
+
+  test('mode auto (a session browser): sent as is; a Platinum that refuses it (not granted, or older) opens on the datacenter network, remembered for a while', async () => {
+    platinum.resetCreateRefusalsForTests();
+    const seen: Record<string, unknown>[] = [];
+    let answer: 'ok' | 'not_granted' | 'unknown_field' = 'ok';
+    platinum.setPlatinumBrowsersFetchForTests(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      seen.push(body);
+      if (body.mode === 'auto' && answer === 'not_granted') return Response.json({ error: 'mode "auto" is not enabled for this organization', code: 'auto_mode_not_enabled' }, { status: 403 });
+      if (body.mode === 'auto' && answer === 'unknown_field') return Response.json({ error: 'body: Unrecognized key: "mode"', code: 'bad_request' }, { status: 400 });
+      return Response.json({ id: 'brw_1', status: 'running', sandbox_id: 'sbx_1', cdp_url: 'wss://cdp.invalid/x' }, { status: 201 });
+    });
+    const fields = browserCreateFields({ ...DEFAULT_BROWSER_SETTINGS, country: 'DE', proxy: 'auto' }, { purpose: 'agent', customProxy: null, profile: false });
+    const input = { profileId: null, fields, maxDurationMinutes: 70, metadata: {}, idempotencyKey: 'kortix-agent-x-3', waitMs: 5_000 };
+    await platinum.createBrowser(input);
+    expect(seen.map((b) => [b.mode, b.proxy])).toEqual([['auto', undefined]]);
+    answer = 'not_granted';
+    seen.length = 0;
+    expect(await platinum.createBrowser(input)).toMatchObject({ id: 'brw_1' });
+    expect(seen.map((b) => [b.mode, b.proxy])).toEqual([['auto', undefined], [undefined, undefined]]);
+    // Remembered: the next open goes direct at once.
+    seen.length = 0;
+    await platinum.createBrowser(input);
+    expect(seen.map((b) => [b.mode, b.proxy])).toEqual([[undefined, undefined]]);
+    platinum.resetCreateRefusalsForTests();
+    answer = 'unknown_field';
+    seen.length = 0;
+    await platinum.createBrowser(input);
+    expect(seen.map((b) => [b.mode, b.proxy])).toEqual([['auto', undefined], [undefined, undefined]]);
+    // Any other refusal is the caller's, never retried.
+    platinum.resetCreateRefusalsForTests();
+    platinum.setPlatinumBrowsersFetchForTests(async () => Response.json({ error: 'body: Unrecognized key: "extra"', code: 'bad_request' }, { status: 400 }));
+    expect(await platinum.createBrowser(input).catch((e) => (e as { code?: string }).code)).toBe('bad_request');
+    platinum.resetCreateRefusalsForTests();
   });
 
   test('a create still starting is not a failure: Platinum still on it, or this call stopped waiting', async () => {

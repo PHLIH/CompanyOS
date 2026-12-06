@@ -1,5 +1,6 @@
 'use client';
 
+import { isBuiltInConnector } from '@kortix/shared/built-in-connectors';
 import { NewEntityMenu } from '../shared/new-entity-menu';
 import {
   newConfigPrompt,
@@ -437,12 +438,17 @@ export function ConnectorsPage({
   // The machine list answers 503 on a deployment with computers disabled, so
   // the Computer card shows only where a computer can be connected.
   const computersEnabled = useTunnelConnections({ refetchInterval: false }).isSuccess;
-  const catalog = useCatalog(projectId, query, {
+  const fullCatalog = useCatalog(projectId, query, {
     enabled: catalogActive,
     computers: computersEnabled,
     oneClick,
     kinds,
   });
+  // Built-in connectors (Kortix, Kortix Toolbox) are in every workspace: never a catalogue card.
+  const catalog = useMemo(
+    () => ({ ...fullCatalog, entries: fullCatalog.entries.filter((entry) => !isBuiltInConnector(entry.slug.replace(/-/g, '_'))) }),
+    [fullCatalog],
+  );
 
   const filtered = useMemo(
     () => filterConnectors(connectors, { query, describe: describeConnector }),

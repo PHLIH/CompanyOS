@@ -174,7 +174,12 @@ export function ComposerChatInput({
   const contextAutoFocus = useContext(ComposerAutoFocusContext);
   const { data: rosterAgents } = useRuntimeAgents({ projectId });
   const agents = useMemo(() => withChannelAgents(rosterAgents, channelAgentNames), [rosterAgents, channelAgentNames]);
-  const { data: providers, isLoading: providersLoading } = useRuntimeProviders();
+  const {
+    data: providers,
+    isLoading: providersLoading,
+    isError: providersFailed,
+    refetch: refetchProviders,
+  } = useRuntimeProviders();
   const { data: config } = useRuntimeConfig();
   const projectConfig = useProjectConfig(projectId);
   // A new chat starts on the place's agent (a channel's), else My Kortix when
@@ -387,6 +392,7 @@ export function ComposerChatInput({
       inheritedModel={inheritedModelFor(local.model, selectedAgentName)}
       modelRequired
       modelsLoading={providersLoading}
+      onRetryModels={providersFailed && !providers ? refetchProviders : undefined}
       variants={local.model.variant.list}
       selectedVariant={local.model.variant.current ?? null}
       onVariantChange={(v) => local.model.variant.set(v ?? undefined)}

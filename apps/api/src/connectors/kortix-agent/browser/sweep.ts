@@ -15,7 +15,10 @@
  *    resumes it when the agent connects again). One Platinum no longer runs
  *    (deleted at its hard stop, failed) closes its run and window and frees
  *    the account.
- * 3. Removed accounts: the account row was deleted (a person, the workspace or
+ * 3. Proxy credentials: an account that still names a project secret for its custom
+ *    proxy gets the credentials moved onto its own row and the secret deleted
+ *    (./proxy-credentials.ts).
+ * 4. Removed accounts: the account row was deleted (a person, the workspace or
  *    the Kortix account went) or revoked. Its browser and Platinum profile are
  *    deleted, then its row. So nothing signed in outlives its account.
  *
@@ -26,7 +29,8 @@ import { eq } from 'drizzle-orm';
 import { browserAccounts } from '@kortix/db';
 import { logger } from '../../../lib/logger';
 import { db } from '../../../shared/db';
-import { closeAccountBrowser, closeRun, destroyPlatinumSide, openBrowserRun, sweepCandidates, updateBrowserAccountRow } from './accounts';
+import { clearBrowserColumns, closeAccountBrowser, closeRun, destroyPlatinumSide, openBrowserRun, sweepCandidates, updateBrowserAccountRow } from './accounts';
+import { migrateLegacyProxySecrets } from './proxy-credentials';
 import { getBrowser, LIVE_BROWSER_STATUSES, resumeBrowser, saveProfile, browsersConfigured } from './platinum';
 import { meterBrowserAlive, meterBrowserIdle, meterBrowserRunning } from './usage';
 
@@ -39,13 +43,20 @@ export interface BrowserAccountsSweepResult {
   browsersPaused: number;
   browsersGone: number;
   accountsRemoved: number;
+  proxiesMoved: number;
   errors: number;
 }
 
 export async function sweepBrowserAccounts(): Promise<BrowserAccountsSweepResult> {
-  const result: BrowserAccountsSweepResult = { leasesEnded: 0, browsersAlive: 0, browsersPaused: 0, browsersGone: 0, accountsRemoved: 0, errors: 0 };
+  const result: BrowserAccountsSweepResult = { leasesEnded: 0, browsersAlive: 0, browsersPaused: 0, browsersGone: 0, accountsRemoved: 0, proxiesMoved: 0, errors: 0 };
   if (!browsersConfigured()) return result;
   const { expired, open, orphaned } = await sweepCandidates();
+  // Older accounts kept a custom proxy's credentials in a project secret: move each onto its account and delete the secret.
+  result.proxiesMoved = await migrateLegacyProxySecrets().catch((error) => {
+    result.errors += 1;
+    logger.warn('[browser-connector] moving proxy secrets failed; the next tick retries', { error: String(error) });
+    return 0;
+  });
   for (const row of expired) {
     try {
       let saved = false;
@@ -96,7 +107,7 @@ export async function sweepBrowserAccounts(): Promise<BrowserAccountsSweepResult
       if (browser) await closeAccountBrowser(row, `browser_${browser.status}`);
       else {
         await closeRun(browserId, 'browser_gone', null);
-        await updateBrowserAccountRow(row.browserAccountId, { platinumBrowserId: null, leaseKind: null, leaseHolder: null, leaseExpiresAt: null });
+        await clearBrowserColumns(row);
       }
       result.browsersGone += 1;
     } catch (error) {

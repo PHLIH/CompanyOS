@@ -12,7 +12,7 @@ import {
   sessionIsTombstoned,
 } from '../lib/access';
 import { resolveAndAuthorizeAgent } from '../lib/agent-access';
-import { assertAgentScope, isProjectSessionPrincipal } from '../../iam/agent-scope';
+import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import { PROJECT_ACTIONS } from '../../iam';
 import { callerKortixSessionId } from '../../middleware/caller-session';
 import { SessionStartResultSchema, SessionTurnStatusSchema, projectsApp } from '../lib/app';
@@ -42,6 +42,9 @@ export function registerSessionRuntimeRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sessions/{sessionId}/start',
+      operationId: 'sessions.start',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_START,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Start a session sandbox and its runtime',
       ...auth,
@@ -77,9 +80,6 @@ export function registerSessionRuntimeRoutes(): void {
       const loaded = await loadProjectForUser(c, projectId, 'session');
       stl.mark('project-loaded');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
-      // Per-agent gate: resuming a session provisions compute. A scoped agent
-      // token must hold project.session.start (no-op for human/PAT tokens).
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_SESSION_START);
       // A session token wakes what it may message, as a message to a stopped session does (`peerRead`).
       const visible = await loadVisibleSession(loaded, sessionId, c.get('sessionId') ?? null, callerKortixSessionId(c), { peerRead: true });
       stl.mark('session-loaded');
@@ -181,6 +181,9 @@ export function registerSessionRuntimeRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sessions/{sessionId}/restart',
+      operationId: 'sessions.restart',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_START,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Restart a session sandbox',
       ...auth,
@@ -198,9 +201,6 @@ export function registerSessionRuntimeRoutes(): void {
       const binding = await resolveSessionBinding(c, projectId, sessionId, 'session');
       if (binding.kind === 'error') return binding.response as never;
       const { loaded } = binding;
-      // Per-agent gate: restart re-provisions compute. A scoped agent token must
-      // hold project.session.start (no-op for human/PAT tokens).
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_SESSION_START);
 
       // Restart is reserved for the session owner or an account owner/admin.
       // Same tombstone rule as /start: a deleted session's restart used to 202
@@ -239,6 +239,9 @@ export function registerSessionRuntimeRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sessions/{sessionId}/recover',
+      operationId: 'sessions.recover',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_START,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Continue a lost session on a new computer',
       description:
@@ -260,8 +263,6 @@ export function registerSessionRuntimeRoutes(): void {
       const binding = await resolveSessionBinding(c, projectId, sessionId, 'session');
       if (binding.kind === 'error') return binding.response as never;
       const { loaded } = binding;
-      // A new computer is compute: a scoped agent token needs project.session.start.
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_SESSION_START);
       const gate = await loadLifecycleSession(
         c,
         loaded,
@@ -284,6 +285,9 @@ export function registerSessionRuntimeRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sessions/{sessionId}/stop',
+      operationId: 'sessions.stop',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_STOP,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Stop a session (interrupt the running turn)',
       ...auth,
@@ -301,9 +305,6 @@ export function registerSessionRuntimeRoutes(): void {
       const binding = await resolveSessionBinding(c, projectId, sessionId, 'session');
       if (binding.kind === 'error') return binding.response as never;
       const { loaded } = binding;
-      // Per-agent gate: same capability as start/restart — stopping is part of
-      // the agent's session-lifecycle surface.
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_SESSION_START);
       // Human gate: stopping has its own leaf (project.session.stop), distinct from
       // start, so a custom role can allow one and withhold the other. Every
       // built-in role holds it, so member/manager are unaffected.
@@ -368,6 +369,9 @@ export function registerSessionRuntimeRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/sessions/{sessionId}/turn',
+      operationId: 'sessions.turn.get',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Get the current turn state of a session',
       ...auth,

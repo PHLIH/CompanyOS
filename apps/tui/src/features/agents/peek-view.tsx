@@ -45,12 +45,6 @@ export function PeekView({ projectId, target, width, height, onClose, onOpen, on
   const view = useSessionView(projectId, target.sessionId, { throttleMs: 100 });
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const [armedStop, setArmedStop] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(timer);
-  }, []);
 
   const messages = useMemo(() => (view.thread ? orderedMessages(sessionLogTurns(view.thread)) : []), [view.thread]);
   const title = printable(target.title || view.thread?.title || 'Agent');
@@ -140,7 +134,6 @@ export function PeekView({ projectId, target, width, height, onClose, onOpen, on
             expanded={EMPTY}
             cursorKey={null}
             streaming={working && message.message_id === last?.message_id}
-            now={now}
           />
         ))}
       </scrollbox>

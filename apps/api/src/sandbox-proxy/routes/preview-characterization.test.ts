@@ -339,6 +339,17 @@ describe('forwardToSandbox refusal branches', () => {
     expect(fetchCalls).toBe(0);
   });
 
+  test('/kortix/link on the daemon port is 403 over HTTP, in any spelling; an app port keeps the path', async () => {
+    for (const path of ['/kortix/link', '/kortix/%6Cink', '/kortix//link', '/kortix/link/x']) {
+      const res = await forward({ path, query: `?ticket=${'T'.repeat(43)}`, port: 8000 });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'only a computer may link' });
+    }
+    expect(fetchCalls).toBe(0);
+    recordingFetch(new Response('app', { status: 200 }));
+    expect((await forward({ path: '/kortix/link', port: 3000 })).status).toBe(200);
+  });
+
   test('an ambiguous path on the daemon port is a 400; an app port keeps its escapes', async () => {
     for (const path of ['/kortix/a%2Fb', '/kortix/%zz', '/kortix/%2e%2e/env']) {
       const res = await forward({ path, port: 8000 });

@@ -155,7 +155,7 @@ export function AppThumbnail({
   // A picture is shown only while the app may still be previewed.
   const previewable = appPreviewState(app) === 'live';
   return (
-    <Tile icon={icon} snapshot={previewable ? snapshot : undefined}>
+    <Tile icon={icon} iconUri={app.icon_url ?? null} snapshot={previewable ? snapshot : undefined}>
       {!snapshot && live && previewable && !failed.has(key) ? (
         <AppPreview
           key={key}
@@ -171,16 +171,25 @@ export function AppThumbnail({
   );
 }
 
-/** The fixed tile: the glyph, and the page over it once it has drawn. Decorative: the row names the item. */
+/**
+ * The fixed tile: the glyph, and the page over it once it has drawn.
+ * `iconUri` (an App's own icon, `app.icon_url`) takes the glyph's place; the
+ * glyph comes back if it fails to load. Decorative: the row names the item.
+ */
 function Tile({
   icon,
+  iconUri = null,
   snapshot,
   children,
 }: {
   icon: AppIcon;
+  iconUri?: string | null;
   snapshot?: ImageRef;
   children: React.ReactNode;
 }) {
+  // The URL that failed, not a flag: a new signed URL is tried again.
+  const [failedUri, setFailedUri] = React.useState<string | null>(null);
+  const showIcon = !!iconUri && failedUri !== iconUri;
   return (
     <View
       testID="library-thumbnail"
@@ -189,7 +198,17 @@ function Tile({
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden>
-      <Icon as={icon} size={18} className="text-muted-foreground" />
+      {showIcon ? (
+        <Image
+          testID="library-app-icon"
+          source={{ uri: iconUri }}
+          style={{ width: 18, height: 18 }}
+          contentFit="contain"
+          onError={() => setFailedUri(iconUri)}
+        />
+      ) : (
+        <Icon as={icon} size={18} className="text-muted-foreground" />
+      )}
       {snapshot ? (
         <Image testID="library-snapshot" source={snapshot} style={StyleSheet.absoluteFill} />
       ) : null}

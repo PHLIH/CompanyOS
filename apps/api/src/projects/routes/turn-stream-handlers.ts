@@ -39,6 +39,7 @@ import {
 } from '../sandbox-turn-lifecycle';
 import { drainSessionLifecycleQueue } from '../session-lifecycle';
 import { confirmInboxPromptConsumed, steerTargetAtTurnEnd } from '../session-lifecycle/consumption';
+import { claimBootPrompt, releaseBootHold } from '../session-lifecycle/boot-claim';
 import { requeueDroppedSteer } from '../session-lifecycle/redelivery';
 import { reconcileForwardedTurnsAtEnd } from '../session-lifecycle/forwarded-strand-reconcile';
 import { promoteNextInboxRow } from '../session-lifecycle/store';
@@ -113,13 +114,19 @@ export function requireSandboxCredential(
 // local pin file (a converged legacy box, a rebuilt home) must resume THAT
 // root. Otherwise it adopts or creates another root and relays it over the
 // pin, and the session opens on an empty conversation (prod 2026-09-23).
-export function claimInitialTurn(
+//
+// A session with no `initial_prompt` may hold a composer's first prompt for this
+// claim (session-lifecycle/boot-claim.ts). A daemon that admits a turn route
+// body (`prompt_body`) receives it with that body; any other daemon releases it
+// to the drain at once.
+export async function claimInitialTurn(
   c: RelayResponder,
   authenticatedSandboxId: string | null,
   authenticatedSandboxMetadata: unknown,
   turnStreamMetadata: Record<string, unknown>,
   runtimeSessionId: string | null,
-): Response {
+  boot: { sessionId: string; projectId: string; agentName: string | null; promptBody: boolean },
+): Promise<Response> {
   const denial = requireSandboxCredential(c, authenticatedSandboxId, 'initial_turn_claim');
   if (denial) return denial;
   // The pinned root, under its W3 name and its pre-W3 name (an older daemon reads it).
@@ -139,7 +146,21 @@ export function claimInitialTurn(
     typeof turnStreamMetadata.initial_prompt === 'string'
       ? turnStreamMetadata.initial_prompt.trim()
       : '';
-  if (!prompt || !delivering) return c.json({ ok: true, initial_turn: null, ...pin });
+  if (!prompt) {
+    if (!boot.promptBody) {
+      await releaseBootHold(boot.sessionId);
+      return c.json({ ok: true, initial_turn: null, ...pin });
+    }
+    const held = await claimBootPrompt({ ...boot, sandboxId: authenticatedSandboxId! });
+    return c.json({
+      ok: true,
+      initial_turn: held
+        ? { prompt: held.prompt, turn_token: held.turnToken, message_id: held.messageId, body: held.body }
+        : null,
+      ...pin,
+    });
+  }
+  if (!delivering) return c.json({ ok: true, initial_turn: null, ...pin });
   const [turnToken, rawTurn] = delivering;
   const messageId = (rawTurn as Record<string, unknown>).messageId;
   if (typeof messageId !== 'string' || !messageId.trim()) {

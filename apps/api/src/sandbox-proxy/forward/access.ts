@@ -14,6 +14,7 @@ import type { SandboxRecord } from '../backend';
 import { DEFAULT_AGENT_SENTINEL, jsonProxyError } from '../pre-prompt-env-sync';
 import { classifyRuntimeRequest, stripInBoxProxyPrefix } from '../runtime-request';
 import { carriesSessionData } from '../session-data-ports';
+import { refusesNonComputerLink } from '../computer-link-path';
 
 // Who may reach a sandbox through the proxy: the caller's access kind, the
 // account/session ownership gates, the platform-only control paths that are
@@ -201,6 +202,12 @@ export async function refuseSessionOrControlAccess(input: {
   // inject arbitrary env into a sandbox by POSTing /v1/p/<id>/8000/kortix/env.
   if (carriesSessionData(upstreamPort) && /^\/kortix\/env(?:$|[/?#])/.test(remainingPath)) {
     return jsonProxyError({ error: 'not found' }, 404, origin);
+  }
+  // /kortix/link is a person's computer's socket, opened only by its machine
+  // credential on the WebSocket edge (computer-link-socket.ts). No HTTP caller
+  // and no other credential reaches it.
+  if (refusesNonComputerLink(upstreamPort, remainingPath)) {
+    return jsonProxyError({ error: 'only a computer may link' }, 403, origin);
   }
   // `/kortix/refresh?base=1` force-resets the session's branch onto the base tip
   // — `git checkout -B <branch> <sha>`, where the branch IS the session id — so

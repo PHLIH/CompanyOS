@@ -13,16 +13,13 @@ import { notifyConnectorSession } from '../../connectors/notify-session';
 import { db } from '../../shared/db';
 import { completeConnection, connectConnection } from '../../connectors/connection-status';
 import { assertNoProjectDataBoundary } from '../../accounts/data-boundary-core';
+import { connectorReturnUris } from '../../connectors/return-uri';
 
 type Connection = NonNullable<Awaited<ReturnType<typeof import('./connection-mutation').loadMutableConnection>>>['connection'];
 
-export function parseRedirects(body: Record<string, unknown>) {
-  return body.success_redirect_uri || body.error_redirect_uri
-    ? {
-        success: typeof body.success_redirect_uri === 'string' ? body.success_redirect_uri : undefined,
-        error: typeof body.error_redirect_uri === 'string' ? body.error_redirect_uri : undefined,
-      }
-    : undefined;
+/** The body's return pages, each checked (`connectorReturnUri`): a disallowed one is a 400. */
+export function parseRedirects(body: Record<string, unknown>, projectId: string) {
+  return connectorReturnUris(body, projectId);
 }
 
 // Composio runs in the United States: every route that starts or
@@ -35,7 +32,7 @@ export async function startComposioConnect(projectId: string, connectionId: stri
   const metadata = (connection.metadata ?? {}) as Record<string, unknown>;
   const result = await composioConnectUrl({
     projectId, slug: connection.connectorAlias, app, connectionId, stableUserId,
-    redirects: parseRedirects(body),
+    redirects: parseRedirects(body, projectId),
   });
   // Starting an authorization is not a reconnect: the default `start`
   // authority leaves a revoked account revoked until the sign-in completes

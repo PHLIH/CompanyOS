@@ -68,6 +68,9 @@ export { myKortixSessionGrant } from './lib/colleague-access';
 // A session's repository access, decided again from the current kortix.yaml (consumed by config-releases/routes).
 export { refreshSessionRepositoryAccess } from './lib/session-repository-access';
 
+// The person whose own resources a session reaches (consumed by the Browser connector's create_account).
+export { resolveSessionPersonalOwner } from './lib/personal-resources';
+
 // Idle sessions off a fallback model (consumed by worker/jobs/session-model-fallback).
 export { revertIdleSessionFallbacks } from './lib/session-model-fallback-revert';
 
@@ -123,6 +126,7 @@ export {
   deleteSession,
   deliverThroughQueue,
   drainSessionLifecycleQueue,
+  enqueueContinueSessionCommand,
   resolveProjectAutomationActor,
 } from './session-lifecycle';
 export type { CreateSessionCommand } from './session-lifecycle';
@@ -130,9 +134,13 @@ export type { PromptPartWire } from './session-lifecycle/prompt-payload';
 export { promptWireModel } from './lib/effort-default';
 export { continuationOverrides } from './session-lifecycle/queued-continue-delivery';
 export { sessionIsTombstoned } from './lib/session-visibility';
+// The session metadata keys only the server writes (a connector's own key is checked against it at compile time).
+export { SERVER_MANAGED_SESSION_METADATA_KEYS } from './lib/session-metadata-keys';
 
 // The shutdown hand-back of lifecycle claims (consumed by bootstrap.ts).
 export { handBackClaims } from './session-lifecycle/claim-handover';
+// A box reported ready: a composer's first prompt it did not take goes to the drain now (boot-timeline route).
+export { releaseBootHold } from './session-lifecycle/boot-claim';
 
 // Trigger + manifest helpers (consumed by channels and connectors).
 export {
@@ -171,7 +179,7 @@ export { mayResolveApproval } from './lib/approval-authority';
 export { approvalCallerOf } from './lib/http-approval-caller';
 export { approvalTargetSession, expireDueApprovals } from './lib/connector-approval-decision';
 export { projectsApp } from './lib/app';
-export { decryptProjectSecret, encryptProjectSecret } from './secrets/envelope';
+export { decryptProjectSecret, encryptProjectSecret, rewriteProjectSecretForCurrentKey } from './secrets/envelope';
 export {
   confineSharedProjectSecretToConnector,
   listProjectSecretNamesForConsumer,
@@ -259,6 +267,14 @@ export const deliverSlackMessage = async (...args: Parameters<typeof import('./t
 // Emit a workspace event, best effort, with the handler runs it matches (consumed by channels/core/channel-event.ts).
 export const produceWorkspaceEvent: typeof import('./events/producers').produce =
   async (...args) => (await import('./events/producers')).produce(...args);
+// Emit workspace events and their matched handler runs, throwing past the quota (consumed by connectors/app-connector-events.ts).
+export const emitWorkspaceEvents: typeof import('./events/emit').emit =
+  async (...args) => (await import('./events/emit')).emit(...args);
+// One segment of an event type (consumed by connectors/app-connector.ts).
+export { typeSegment } from './events/producers';
+// The enabled Event triggers of a workspace (consumed by connectors/app-connector-events.ts: which declared types anyone hears).
+export const loadEventTriggers: typeof import('./events/match').loadMatchedHandlers =
+  async (...args) => (await import('./events/match')).loadMatchedHandlers(...args);
 
 // Drive sync's last push before a synced box loses a writable folder (consumed by drives/service.ts).
 export { flushDriveSyncBeforeStop } from './reaping/stop-box';

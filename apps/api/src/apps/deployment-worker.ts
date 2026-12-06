@@ -411,6 +411,13 @@ async function activateDeployment(input: {
   });
 }
 
+/** A new release of an App that serves a connector may declare other actions or events: read its manifest again. */
+function refreshServedConnectors(app: { projectId: string; accountId: string; slug: string; appId: string }): void {
+  void import('../connectors/app-connector-events')
+    .then(({ refreshAppConnectors }) => refreshAppConnectors(app.projectId, app.accountId, app.slug))
+    .catch((error) => logger.error('[apps] connector refresh after deploy failed', { appId: app.appId, error: String(error) }));
+}
+
 /** The audit reference for a deployment whose context never loaded. */
 async function deploymentAuditRefFor(claimed: ClaimedDeployment): Promise<DeploymentAuditRef | null> {
   try {
@@ -583,11 +590,23 @@ async function driveStaticDeployment(input: {
       (published.skippedFiles ? `; left out ${published.skippedFiles} entries (.git, .env*, .DS_Store)` : ''),
     { data: { ...published } },
   );
+  // The icon Kortix shows for the App (site-icon.ts). Its absence is a warning
+  // in the log the agent reads after a deploy: it is the one place it learns.
+  if (published.iconPath) {
+    await event(claimed.deploymentId, 'site_icon', `Icon: ${published.iconPath}`, { data: { path: published.iconPath } });
+  } else {
+    await event(
+      claimed.deploymentId,
+      'site_icon_missing',
+      'No icon: index.html links no rel="icon" image in the site and the site has no favicon.ico. Kortix shows a generic glyph for this App',
+      { level: 'warn' },
+    );
+  }
   const [stillLive] = await db.select({ appId: apps.appId }).from(apps)
     .where(and(eq(apps.appId, context.app.appId), isNull(apps.deletedAt)))
     .limit(1);
   if (!stillLive) throw new PermanentAppDeploymentError('App was deleted during the build', 'not_found');
-  await setDeploymentStatus(claimed.deploymentId, owner, 'checking');
+  await setDeploymentStatus(claimed.deploymentId, owner, 'checking', { iconPath: published.iconPath });
   const previous = await activateDeployment({
     appId: context.app.appId,
     deploymentId: claimed.deploymentId,
@@ -597,6 +616,7 @@ async function driveStaticDeployment(input: {
     data: { previousDeploymentId: previous, hosting: 'static' },
   });
   await auditDeploymentOutcome(auditRef, { outcome: 'activated', previousDeploymentId: previous });
+  refreshServedConnectors(context.app);
   // The machines of a release this one replaced: a static App runs none.
   if (previous) {
     await teardownAppRuntimes(await releaseInstances(previous)).catch((error) => {
@@ -871,6 +891,7 @@ async function rollOutDeployment(input: {
     data: { previousDeploymentId, strategy: config.deploy.strategy },
   });
   await auditDeploymentOutcome(auditRef, { outcome: 'activated', previousDeploymentId });
+  refreshServedConnectors(app);
   await reconcileAppMachines(app.appId, { hosting }).catch((error) => {
     logger.error('[apps] machine reconcile after deploy failed', { appId: app.appId, error: String(error) });
   });

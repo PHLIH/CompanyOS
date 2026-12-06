@@ -39,6 +39,9 @@ export function registerSessionNetworkRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/sessions/{sessionId}/network',
+      operationId: 'sessions.network.get',
+      'x-kortix-action': 'project.session.read',
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: "Show a session's network policy and blocked connections",
       description:

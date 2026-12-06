@@ -97,8 +97,13 @@ describe('whenRows: create rows first, then seen events, then the typed glob', (
   const known = knownEventTypes(['orders']);
   const keys = (rows: WhenRow[]) => rows.map((row) => row.key);
 
-  test('nothing typed: schedule, webhook, your connectors, connect an app, then seen and known events', () => {
-    expect(keys(whenRows({ query: '', seen, known, connectorApps: [gmail, github] }))).toEqual([
+  test('nothing typed: schedule, webhook, your connectors, connect an app, then seen and every known event', () => {
+    const rows = keys(whenRows({ query: '', seen, known, connectorApps: [gmail, github] }));
+    // Every declared event is on offer (the list scrolls), after the seen ones.
+    expect(rows.filter((key) => key.startsWith('event:')).length).toBe(
+      seen.length + known.filter((type) => !seen.some((entry) => entry.type === type)).length,
+    );
+    expect(rows.slice(0, 12)).toEqual([
       'schedule',
       'webhook',
       'connector:composio:gmail',

@@ -1777,11 +1777,12 @@
                       "postman",
                       "graphql",
                       "http",
-                      "channel"
+                      "channel",
+                      "app"
                     ]
                   },
                   {
-                    "pattern": "^\\s*(?:[cC][oO][mM][pP][oO][sS][iI][oO]|[mM][cC][pP]|[oO][pP][eE][nN][aA][pP][iI]|[pP][oO][sS][tT][mM][aA][nN]|[gG][rR][aA][pP][hH][qQ][lL]|[hH][tT][tT][pP]|[cC][hH][aA][nN][nN][eE][lL])\\s*$(?![\\s\\S])"
+                    "pattern": "^\\s*(?:[cC][oO][mM][pP][oO][sS][iI][oO]|[mM][cC][pP]|[oO][pP][eE][nN][aA][pP][iI]|[pP][oO][sS][tT][mM][aA][nN]|[gG][rR][aA][pP][hH][qQ][lL]|[hH][tT][tT][pP]|[cC][hH][aA][nN][nN][eE][lL]|[aA][pP][pP])\\s*$(?![\\s\\S])"
                   }
                 ]
               },
@@ -1805,7 +1806,7 @@
           },
           "app": {
             "type": "string",
-            "description": "`composio`: the app. Required."
+            "description": "`composio`: the app. Required. `app`: the slug of the workspace App that serves the connector (GET /kortix/connector). Required."
           },
           "url": {
             "type": "string",
@@ -2287,6 +2288,30 @@
                     },
                     {
                       "pattern": "^\\s*(?:[cC][oO][mM][pP][oO][sS][iI][oO])\\s*$(?![\\s\\S])"
+                    }
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "app"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "provider": {
+                  "type": "string",
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "app"
+                      ]
+                    },
+                    {
+                      "pattern": "^\\s*(?:[aA][pP][pP])\\s*$(?![\\s\\S])"
                     }
                   ]
                 }

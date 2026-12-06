@@ -2073,6 +2073,41 @@
       "when": 1796472936430,
       "tag": "20261205121536_browser_account_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 296,
+      "version": "7",
+      "when": 1796480275059,
+      "tag": "20261205141755_browser_account_proxy_credentials",
+      "breakpoints": true
+    },
+    {
+      "idx": 297,
+      "version": "7",
+      "when": 1796482374740,
+      "tag": "20261205145254_app_icons",
+      "breakpoints": true
+    },
+    {
+      "idx": 298,
+      "version": "7",
+      "when": 1796487646403,
+      "tag": "20261205162037_connector_app_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 299,
+      "version": "7",
+      "when": 1796489252266,
+      "tag": "20261205164720_session_browser_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 300,
+      "version": "7",
+      "when": 1796582305400,
+      "tag": "20261206183825_phone_usage_charges_type_key",
+      "breakpoints": true
     }
   ]
 }

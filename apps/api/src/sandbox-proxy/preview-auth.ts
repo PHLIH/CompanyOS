@@ -61,6 +61,11 @@ export interface PreviewPrincipal {
   sessionId: string | null;
   /** What `userId` is. An account API key's `userId` is an ACCOUNT id. */
   principalKind: PreviewPrincipalKind;
+  /**
+   * The credential is the sandbox's own: a session-bound token or a sandbox
+   * key. Such a caller never extends its own deadline.
+   */
+  sandboxAuthored: boolean;
 }
 
 /**
@@ -94,7 +99,7 @@ export async function authenticatePreviewPrincipalDetailed(
       // lookup miss or another project refuses.
       if (r.projectId && !(await sandboxBelongsToProject(sandboxId, r.projectId))) return null;
       return (await canAccessPreviewSandbox({ previewSandboxId: sandboxId, userId: r.userId }))
-        ? { userId: r.userId, sessionId: r.sessionId ?? null, principalKind: 'user' }
+        ? { userId: r.userId, sessionId: r.sessionId ?? null, principalKind: 'user', sandboxAuthored: r.sessionId != null }
         : null;
     }
 
@@ -111,7 +116,7 @@ export async function authenticatePreviewPrincipalDetailed(
         }),
       );
       return (await canAccessPreviewSandbox({ previewSandboxId: sandboxId, userId: r.serviceAccountId }))
-        ? { userId: r.serviceAccountId, sessionId: null, principalKind: 'service_account' }
+        ? { userId: r.serviceAccountId, sessionId: null, principalKind: 'service_account', sandboxAuthored: false }
         : null;
     }
 
@@ -129,7 +134,7 @@ export async function authenticatePreviewPrincipalDetailed(
       // A workspace-bound token reaches only sandboxes of its workspace, as a workspace key.
       if (r.boundWorkspaceId && !(await sandboxBelongsToProject(sandboxId, r.boundWorkspaceId))) return null;
       return (await canAccessPreviewSandbox({ previewSandboxId: sandboxId, userId: r.userId }))
-        ? { userId: r.userId, sessionId: null, principalKind: 'user' }
+        ? { userId: r.userId, sessionId: null, principalKind: 'user', sandboxAuthored: false }
         : null;
     }
 
@@ -147,7 +152,7 @@ export async function authenticatePreviewPrincipalDetailed(
         }),
       );
       return (await canAccessPreviewSandbox({ previewSandboxId: sandboxId, accountId: r.accountId }))
-        ? { userId: r.accountId, sessionId: null, principalKind: 'account' }
+        ? { userId: r.accountId, sessionId: null, principalKind: 'account', sandboxAuthored: r.type === 'sandbox' }
         : null;
     }
 
@@ -162,7 +167,7 @@ export async function authenticatePreviewPrincipalDetailed(
         previewActorFields({ kind: 'user', principalId: local.userId, sandboxAuthored: false, method: 'jwt' }),
       );
       return (await canAccessPreviewSandbox({ previewSandboxId: sandboxId, userId: local.userId }))
-        ? { userId: local.userId, sessionId: null, principalKind: 'user' }
+        ? { userId: local.userId, sessionId: null, principalKind: 'user', sandboxAuthored: false }
         : null;
     }
     if (!isInconclusiveVerifyFailure(local.reason)) return null;
@@ -174,7 +179,7 @@ export async function authenticatePreviewPrincipalDetailed(
       previewActorFields({ kind: 'user', principalId: user.id, sandboxAuthored: false, method: 'jwt' }),
     );
     return (await canAccessPreviewSandbox({ previewSandboxId: sandboxId, userId: user.id }))
-      ? { userId: user.id, sessionId: null, principalKind: 'user' }
+      ? { userId: user.id, sessionId: null, principalKind: 'user', sandboxAuthored: false }
       : null;
   } catch (err) {
     console.warn('[preview-auth] token validation error:', (err as Error)?.message || err);

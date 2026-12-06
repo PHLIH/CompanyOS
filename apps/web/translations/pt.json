@@ -1406,6 +1406,10 @@
           "name": "Mesclagem automática de solicitações de alteração",
           "description": "Uma solicitação de alteração de um agente com a permissão `project.config.automerge` é mesclada sozinha em vez de esperar uma revisão. A Kortix ativa, um espaço de trabalho por vez."
         },
+        "untrusted_sessions": {
+          "name": "Sessões não confiáveis",
+          "description": "Uma sessão que leu uma mensagem de alguém fora do workspace (um e-mail, uma mensagem do Telegram ou do Discord, um utilizador de chat sem identidade Kortix) pergunta a uma pessoa antes de cada escrita e não chega a segredos, chaves, membros nem faturação. A mensagem pode tentar sequestrar o agente. Desligado: as sessões continuam marcadas e nada fica retido."
+        },
         "change_request_lifecycle": {
           "name": "Ciclo de vida das solicitações de alteração",
           "description": "A Kortix recusa uma solicitação de alteração de um agente quando o kortix.yaml dela não é válido ou o branch dela entra em conflito com o branch base. Uma sessão de agente mantém uma única solicitação de alteração aberta: abri-la de novo a atualiza, e a Kortix a fecha após 7 dias sem atividade. A Kortix ativa, um espaço de trabalho por vez."
@@ -1422,9 +1426,9 @@
           "name": "Kortix Agentic Payments",
           "description": "Cartões de pagamento para agentes: uma pessoa dá a um agente um cartão com uma nota sobre o que ele pode comprar, como se o enviasse a um colega de trabalho, e o agente paga com ele no checkout. Em desenvolvimento: o cartão é guardado inteiro, com CVC."
         },
-        "browser_accounts": {
-          "name": "Conector Browser",
-          "description": "O conector Browser: cada conta é um perfil de navegador na nuvem que continua conectado a um site. Você entra uma vez por uma visualização ao vivo; os agentes usam o site como essa conta e nunca veem a senha. Em desenvolvimento."
+        "platinum_browser": {
+          "name": "Navegador do agente",
+          "description": "Os agentes navegam no navegador do agente, que você pode acompanhar ao vivo e assumir, e podem usar suas contas de sites salvas sem ver as senhas."
         },
         "phone_channel": {
           "name": "Canal telefônico",
@@ -1436,11 +1440,11 @@
         },
         "desktop_toolbar": {
           "name": "Desktop toolbar",
-          "description": "In the desktop app, the title bar holds the sidebar toggle with Back and Forward, the sidebar foot holds the workspace, Search and Help in one row, and Settings shows the same toolbar in place of your name. Off, the desktop app keeps its earlier title bar. The web app is unchanged."
+          "description": "No app para desktop, a barra de título traz o botão da barra lateral com Voltar e Avançar, o rodapé da barra lateral mostra o espaço de trabalho, Pesquisar e Ajuda em uma linha, e as Configurações mostram a mesma barra de ferramentas no lugar do seu nome. Desativado, o app para desktop mantém a barra de título anterior. O app web não muda."
         },
         "library": {
           "name": "Library",
-          "description": "One Library page for everything agents make: the Apps they deploy and the docs, slides, sheets and pages they publish share one grid, one search and one set of folders, with a tab per kind and Create for slides and sheets. Off, Apps and Artifacts are two pages with their own sidebar rows. Work in progress."
+          "description": "Uma página Library para tudo o que os agentes criam: os Apps que publicam e os documentos, apresentações, planilhas e páginas que compartilham usam uma só grade, uma só pesquisa e um só conjunto de pastas, com uma aba por tipo e Criar para apresentações e planilhas. Desativado, Apps e Artifacts são duas páginas com suas próprias linhas na barra lateral. Em desenvolvimento."
         }
       },
       "channelsSwitch": {
@@ -2267,7 +2271,9 @@
     "addFavorite": "Adicionar {model} aos favoritos",
     "removeFavorite": "Remover {model} dos favoritos",
     "groups": "Grupos de modelos",
-    "thinking": "Raciocínio"
+    "thinking": "Raciocínio",
+    "loadFailed": "Não foi possível carregar os modelos",
+    "retry": "Tentar de novo"
   },
   "sessionScope": {
     "resetDefault": "Redefinir para o padrão",
@@ -11924,7 +11930,7 @@
       "text1ff57a29d7c9": "Próximo",
       "text1ff8ad6301d4": "todos os espaços de trabalho",
       "text1ffa9ae5b248": "URL de autorização do dispositivo",
-      "text2005290ddda9": "A senha deve ter pelo menos 6 caracteres",
+      "text2005290ddda9": "A senha deve ter pelo menos 8 caracteres",
       "text202141442ce8": "com o agente",
       "text20432b11333f": "Uma renderização de partículas em hard-pixel no estilo Rauch do símbolo do Kortix.",
       "text204a5eb2cd28": "Custo",
@@ -21625,6 +21631,7 @@
       "texte608495c45ce": "Mesclada em {branch}",
       "text80ca527b0d55": "Gatilho de solicitação de mudança criado",
       "authEmailAlreadySent": "Já enviado. Verifique sua caixa de entrada e o spam.",
+      "authPasswordBreached": "Esta senha aparece em um vazamento de dados conhecido. Escolha outra.",
       "textfe0dab79db43": "Converse com o Kortix em um único chat: cada mensagem é uma conversa, e a resposta mais recente do Kortix aparece abaixo dela.",
       "text2e914b62b832": "Links em Markdown",
       "text7bed093239f3": "Recursos reconhecidos mostram um ícone do app e um rótulo compacto. Passe o mouse para ver o URL original.",
@@ -21789,7 +21796,8 @@
       "triggerOnCall": "Ao ser chamado",
       "triggerDueNow": "Pendente agora",
       "textdc20b3d5d2cd": "Biblioteca",
-      "text2b938243440a": "Espaço de trabalho · DPA"
+      "text2b938243440a": "Espaço de trabalho · DPA",
+      "connectorEventsTab": "Eventos"
     },
     "publicShareConfirm": {
       "title": "Criar um link público?",
@@ -22528,13 +22536,18 @@
         "depends": "Os agentes continuam buscando na web e lendo páginas, por meio do Tavily, do Serper e do Firecrawl nos Estados Unidos.",
         "open": "O Tavily, o Serper e o Firecrawl cuidam disso, nos Estados Unidos."
       },
+      "toolbox": {
+        "name": "Kortix Toolbox",
+        "depends": "Os agentes continuam a usar as ferramentas de dados pagas do Toolbox, através da Treg e do fornecedor de cada ferramenta nos Estados Unidos.",
+        "open": "A Treg e o fornecedor de cada ferramenta executam as suas ferramentas de dados pagas, nos Estados Unidos."
+      },
       "push_notifications": {
         "name": "Notificações push",
         "depends": "Notificações do app móvel do Kortix. As notificações de qualquer app chegam ao iPhone pela Apple e aos celulares Android pelo Google. As nossas chegam lá pelo Expo, nos Estados Unidos. As notificações do navegador são criptografadas: só o seu navegador pode lê-las.",
         "open": "Notificações do app móvel do Kortix. As notificações de qualquer app chegam ao iPhone pela Apple e aos celulares Android pelo Google. As nossas chegam lá pelo Expo, nos Estados Unidos. As notificações do navegador são criptografadas: só o seu navegador pode lê-las."
       },
       "browser_accounts": {
-        "name": "Conector Browser",
+        "name": "Navegador do agente",
         "in_eu": "As contas de navegador acessam seus sites apenas a partir de países da UE. Outros países são recusados.",
         "open": "Cada conta de navegador acessa seu site a partir do país escolhido para ela."
       }
@@ -22913,6 +22926,8 @@
     "toolsChanged": "Alterada",
     "statusNeedsAccount": "Precisa de conta",
     "toolsLockedByProject": "Uma regra do espaço de trabalho já decide esta ferramenta. Altere-a nas regras de aprovação.",
+    "toolsDecisionAlwaysAsks": "sempre pede",
+    "toolsAlwaysAsks": "Um agente sempre precisa da aprovação de uma pessoa para isso. Você pode bloquear, não permitir.",
     "toolsProjectLockedBody": "As regras do espaço de trabalho valem primeiro para todos os conectores, então estas ferramentas não podem ser alteradas aqui.",
     "toolsOpenRules": "Abrir Regras",
     "scopeConnectors": "Conectores",
@@ -23102,7 +23117,7 @@
     "browserAccountsNotConnected": "Não conectada",
     "browserAccountsUsage": "{minutes} min · {megabytes} MB de proxy",
     "browserAccountsAddTitle": "Adicionar uma conta de navegador",
-    "browserAccountsAddDescription": "Um perfil de navegador na nuvem que continua conectado a um site. Você entra uma vez; os agentes usam o site como esta conta.",
+    "browserAccountsAddDescription": "Um perfil do navegador do agente que continua conectado a um site. Você entra uma vez; os agentes usam o site como esta conta.",
     "browserAccountsSignInTitle": "Entrar em {site}",
     "browserAccountsSignInDescription": "Entre em {site} com a conta que os agentes devem usar, com o código se o site pedir. Depois pressione Concluído.",
     "browserAccountsSite": "Página de login",
@@ -23118,6 +23133,7 @@
     "browserAccountsCancel": "Cancelar",
     "browserAccountsOpening": "Abrindo o navegador…",
     "browserAccountsStarting": "Iniciando o navegador. Uma inicialização a frio pode levar um minuto.",
+    "browserAccountsPreparingRegion": "Preparando o navegador na sua região. Na primeira vez pode levar um minuto.",
     "browserAccountsContinue": "Continuar",
     "browserAccountsFrameTitle": "Navegador para {site}",
     "browserAccountsDisconnected": "A janela perdeu a conexão. Feche e abra de novo.",
@@ -23130,14 +23146,15 @@
     "browserAccountsRemoveDescription": "Os agentes não podem mais usá-la. O Kortix exclui o perfil de navegador e o login que ele contém.",
     "browserAccountsAdvanced": "Avançado",
     "browserAccountsNetwork": "Rede",
+    "browserAccountsNetworkAuto": "Automático (residencial só para os sites que precisam)",
     "browserAccountsNetworkManaged": "Endereço residencial (sempre o mesmo)",
     "browserAccountsNetworkNone": "Sem proxy (endereço na nuvem)",
     "browserAccountsNetworkCustom": "Seu próprio proxy",
     "browserAccountsProxyServer": "Servidor proxy",
     "browserAccountsProxyUsername": "Usuário",
     "browserAccountsProxyPassword": "Senha",
-    "browserAccountsProxyStored": "Salvo como o segredo {secret}. Deixe o servidor vazio para mantê-lo.",
-    "browserAccountsProxyHint": "Salvo como um segredo do workspace que só os conectores podem ler.",
+    "browserAccountsProxyStored": "Há um proxy salvo nesta conta. Deixe o servidor vazio para mantê-lo.",
+    "browserAccountsProxyHint": "Salvo criptografado nesta conta. Somente o navegador dela pode lê-lo.",
     "browserAccountsDisplay": "Exibição",
     "browserAccountsDisplayHeadful": "Com janela (headful)",
     "browserAccountsDisplayHeadless": "Sem janela (headless)",
@@ -23150,7 +23167,7 @@
     "browserAccountsRegionDefault": "Região padrão",
     "browserAccountsIdle": "Pausar quando ocioso (minutos)",
     "browserAccountsMax": "Uso máximo por um agente (minutos)",
-    "browserAccountsIdleHint": "Um navegador de agente ocioso pausa após estes minutos (0: nunca) e volta na próxima ação do agente.",
+    "browserAccountsIdleHint": "Um navegador do agente ocioso pausa após estes minutos (0: nunca) e volta na próxima ação do agente.",
     "browserAccountsSettings": "Configurações",
     "browserAccountsSettingsTitle": "Configurações de {label}",
     "browserAccountsSettingsDescription": "As alterações valem na próxima vez que o navegador da conta abrir.",
@@ -23478,7 +23495,7 @@
     "needsReconnectHint": "Este computador foi desconectado do Kortix. Conecte-o de novo para usá-lo.",
     "actionFailed": "Algo deu errado. Tente novamente.",
     "alsoShareWith": "Compartilhar também com {project}",
-    "approvedEverywhere": "Seu computador está conectado. Você pode usá-lo em todos os espaços de trabalho, nas suas sessões privadas. Você pode fechar esta aba.",
+    "approvedEverywhere": "Seu computador está conectado. Suas sessões privadas em todos os workspaces agora podem abrir os arquivos dele. Você pode fechar esta aba.",
     "approvedShared": "Seu computador está conectado e compartilhado com {project}. Você pode fechar esta aba.",
     "access": {
       "title": "Acesso",
@@ -23514,11 +23531,11 @@
     "capabilitiesHint": "Ative ou desative qualquer um a qualquer momento. A próxima solicitação segue a escolha.",
     "capability": {
       "filesystem": "Arquivos",
-      "filesystemDescription": "Sua pasta pessoal",
+      "filesystemDescription": "Qualquer caminho deste computador funciona nas suas sessões privadas. Nunca chaves ou logins.",
       "shell": "Terminal",
       "shellDescription": "Executar comandos",
       "desktop": "Tela e teclado",
-      "desktopDescription": "Ver e usar seus apps",
+      "desktopDescription": "Ver e usar seus apps, além da área de transferência e dos links do terminal da sua sessão.",
       "allowed": "Permitido",
       "notAllowed": "Não permitido",
       "needsSetup": "Requer configuração",
@@ -23562,7 +23579,45 @@
       "confirmTitle": "Remover todas as conexões antigas?",
       "confirmDescription": "O Kortix as remove com suas contas de todos os espaços de trabalho. Um computador que ainda use uma pode se conectar de novo."
     },
-    "capabilitiesSaved": "Acesso atualizado"
+    "capabilitiesSaved": "Acesso atualizado",
+    "ready": {
+      "title": "{name} está conectado",
+      "description": "Suas sessões privadas agora podem abrir arquivos em {name}.",
+      "tryIt": "Experimente em uma sessão privada",
+      "pasteHint": "Cole um caminho de {name} em uma sessão privada. Ele abre como está."
+    },
+    "session": {
+      "title": "Seu computador",
+      "chipLinked": "{name} está vinculado a esta sessão",
+      "linkedAllows": "Vinculado a esta sessão. Permite {list}.",
+      "linkedNothing": "Vinculado a esta sessão. No momento não permite nada.",
+      "paths": "Caminhos como <example></example> funcionam aqui como estão.",
+      "mountFailed": "Não foi possível montar os arquivos dele nesta sessão.",
+      "idle": "O vínculo é feito quando esta sessão precisa: um caminho, a área de transferência ou um link.",
+      "linkFailed": "Não foi possível vincular seu computador. Tente novamente.",
+      "allows": {
+        "files": "arquivos",
+        "filesReadOnly": "arquivos (somente leitura)",
+        "clipboard": "a área de transferência",
+        "links": "links",
+        "notifications": "notificações"
+      },
+      "reason": {
+        "not_private": "Só suas sessões privadas alcançam seu computador. Esta sessão é compartilhada ou foi iniciada por um gatilho.",
+        "no_computer": "Conecte seu computador e esta sessão abre os arquivos dele nos próprios caminhos.",
+        "computer_offline": "Seu computador está offline. Desperte-o e tente novamente.",
+        "agent_outdated": "Atualize o app Kortix no seu computador para usá-lo em sessões.",
+        "access_off": "O acesso do seu computador está desativado, ou ele negou esta sessão.",
+        "no_file_access": "Arquivos está desativado no seu computador. Ative para abrir os arquivos dele aqui."
+      },
+      "fix": {
+        "connect": "Conectar seu computador",
+        "files": "Ativar Arquivos",
+        "access": "Alterar acesso",
+        "retry": "Tentar novamente",
+        "linkNow": "Vincular agora"
+      }
+    }
   },
   "messageFrom": {
     "from": "De",
@@ -27220,6 +27275,51 @@
     "returnControl": "Devolver o controle",
     "escape": "Esc"
   },
+  "sessionCloudBrowser": {
+    "title": "Navegador do agente",
+    "account": "Conta: {name}",
+    "residential": "Residencial, {country}",
+    "customProxy": "Proxy próprio",
+    "userControl": "Você está no controle",
+    "heldElsewhere": "Outra pessoa está no controle",
+    "agentControl": "O Kortix está no controle",
+    "returnControl": "Devolver o controle",
+    "takeOver": "Assumir o controle",
+    "openTab": "Abrir em nova aba",
+    "none": "Ainda não há navegador do agente.",
+    "noneHint": "Ele inicia quando o agente abre uma página.",
+    "starting": "Iniciando o navegador do agente…",
+    "startingIn": "Iniciando o navegador do agente… (~{seconds} s)",
+    "startingHint": "Uma inicialização a frio pode levar até um minuto.",
+    "stopped": "O navegador do agente parou.",
+    "stoppedHint": "Ficou ocioso ou foi fechado. Ele inicia de novo quando o agente abre uma página.",
+    "requested": "Aguardando você: {reason}",
+    "done": "Concluído",
+    "captchaAuto": "Captcha: automático · {solved} resolvidos",
+    "captchaAsk": "Captcha: você será chamado",
+    "captchaSolving": "Resolvendo um captcha…",
+    "captchaSolved": "Captcha resolvido",
+    "captchaFailed": "O captcha precisa de você",
+    "onPage": "Em {host}"
+  },
+  "browserRequest": {
+    "waiting": "Sua vez",
+    "finished": "Concluído: de volta ao Kortix",
+    "fallbackReason": "Uma etapa que só você pode fazer",
+    "subtitleWaiting": "Assuma o controle, faça esta etapa e pressione Concluído.",
+    "subtitleHolding": "Você está no controle. Pressione Concluído no painel Navegador do agente ao terminar.",
+    "subtitleDone": "O Kortix continua na mesma página.",
+    "takeOver": "Assumir o controle",
+    "preparing": "Preparando…"
+  },
+  "browserDefaults": {
+    "title": "Navegador do agente",
+    "description": "Como é o navegador do agente de cada sessão: rede, tela, impressão digital e tempos limite. Uma sessão que usa uma conta de navegador usa as configurações dessa conta. As alterações valem para navegadores iniciados depois de salvar.",
+    "headlessHint": "Uma sessão que ninguém acompanha (um gatilho, um agendamento, um canal) sempre roda sem interface. Mesmo tamanho e preço.",
+    "save": "Salvar",
+    "saving": "Salvando…",
+    "saved": "Padrões do navegador do agente salvos"
+  },
   "voiceCall": {
     "title": "Chamada de voz",
     "call": "Ligar",
@@ -27797,7 +27897,10 @@
       "title": "Configurações do espaço de trabalho",
       "groups": {
         "workspace": "Espaço de trabalho",
-        "library": "Biblioteca",
+        "agents": "Agentes",
+        "automation": "Automação",
+        "data": "Dados e acesso",
+        "infrastructure": "Infraestrutura",
         "evals": "Avaliações",
         "people": "Pessoas",
         "billing": "Cobrança",
@@ -28056,7 +28159,12 @@
     "doneFailedDescription": "Inicie o login novamente pelo Kortix. Se falhar de novo, envie o código abaixo ao suporte.",
     "doneErrorCode": "Código de erro: {code}",
     "doneOpenKortix": "Abrir o Kortix",
-    "doneFallbackApp": "o app"
+    "doneFallbackApp": "o app",
+    "launchTitle": "Abrindo o login",
+    "launchForbiddenTitle": "Este login pertence a outra pessoa",
+    "launchForbiddenDescription": "Entre no Kortix como a pessoa que o iniciou ou inicie um novo login pelo Kortix.",
+    "launchFailedTitle": "Não foi possível iniciar o login",
+    "launchFailedDescription": "Inicie o login novamente pelo Kortix."
   },
   "evals": {
     "title": "Evals",
@@ -28871,7 +28979,11 @@
     "startedByEvent": "Iniciada por um evento",
     "pageTitle": "Eventos",
     "pageDescription": "O que aconteceu neste espaço de trabalho e o que reagiu a isso.",
-    "setUpTrigger": "Configurar um trigger"
+    "setUpTrigger": "Configurar um trigger",
+    "titleScheduleFired": "Agendamento disparado",
+    "titleWebhookReceived": "Webhook recebido",
+    "titleFiredManually": "Gatilho executado manualmente",
+    "trigger": "Gatilho"
   },
   "botPage": {
     "title": "Bots",
@@ -29281,5 +29393,12 @@
     "connectRowTitle": "Conectar um repositório existente",
     "connectRowDescription": "Aponte este workspace para um repositório do GitHub que você já tem. Ele precisa de um arquivo de manifesto na raiz.",
     "connectAction": "Conectar"
+  },
+  "connectorEvents": {
+    "intro": "Os eventos que este conector emite. Um trigger pode executar um agente ou um app em qualquer um deles.",
+    "createTrigger": "Criar trigger",
+    "createTriggerFor": "Criar um trigger para {event}",
+    "appConnector": "Conector de app",
+    "appConnectorWith": "Conector de app · {app}"
   }
 }

@@ -302,13 +302,15 @@ describe('every email door: validate, one loading pass, fresh messages', () => {
     expect(message()).toBe('Enter a valid email address.');
 
     type('Email address', OPEN);
-    type('Password', 'short');
-    await press('Create account');
-    expect({ message: message(), checked, goTrue }).toEqual({
-      message: 'Use at least 6 characters for your password.',
-      checked: [],
-      goTrue: [],
-    });
+    for (const password of ['short', 'sixchr', 'sevench']) {
+      type('Password', password);
+      await press('Create account');
+      expect({ message: message(), checked, goTrue }).toEqual({
+        message: 'Use at least 8 characters for your password.',
+        checked: [],
+        goTrue: [],
+      });
+    }
   });
 
   test('a password reset and SSO name their own invalid-email reason', async () => {

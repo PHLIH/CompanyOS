@@ -47,6 +47,13 @@ first className or user-facing string. It owns the token plan, the states,
 the motion and the screenshot check before deploy. Preserve user-requested
 styling; when using `@kortix/ui`, also load `kortix-ui` and use its tokens.
 
+Every person-facing App ships its own icon: one simple SVG that says what the
+App does, linked from `index.html` with `<link rel="icon">`. Kortix shows it in
+the App's browser tab, the sidebar, the Apps page, the App header and the
+phone app; an App with none shows a generic glyph. Replace a scaffold's icon
+(`vite.svg`, the Next.js `favicon.ico`): a template logo is not this App's
+icon. How: references/web-static.md, "Icon".
+
 ## Where the code lives
 
 Default/template layout: `apps/<slug>/`, matching the manifest key.
@@ -369,7 +376,8 @@ Create `.gitignore` before `npm install`; every session downloads the repository
    for every entity with confirmation before destructive actions; loading,
    empty and error states; the signed-in name visible; realtime by default;
    a `<label>` for every input and an `aria-label` for every icon button;
-   every drag-and-drop action also has a click path; responsive at 1280 px.
+   every drag-and-drop action also has a click path; responsive at 1280 px;
+   its own icon (references/web-static.md, "Icon").
 8. **Build, deploy and link the UI.**
    ```sh
    (cd apps/crm && npm run build)
@@ -401,7 +409,7 @@ Report nothing as done until each check passed. Paste the evidence.
 1. **Every App:** `kortix apps show <slug> --json`; fetch `app.url`
    (references/web-static.md, Verify). A server App also runs
    references/web-server.md, Verify: `kortix apps machines <slug>` shows every
-   machine `started`.
+   machine `started`. A person-facing static App has `app.icon_url` set.
 2. **A backend App:** an anonymous call fails; the same call with an identity
    succeeds; a call with `kortix apps token` answers `"status":"success"`
    (references/convex.md, step 5).

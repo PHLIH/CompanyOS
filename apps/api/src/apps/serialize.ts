@@ -18,6 +18,7 @@ import type { AppAccessMode } from './access';
 import { type AppHostingType, appCapabilities } from './capabilities';
 import { activeDomainsByApp } from './domains';
 import { type AppLinkSlugs, appLinkSlugs } from './links';
+import { appIconUrl } from './site-icon';
 import { projectIssuer } from './tokens';
 
 type AppRow = typeof apps.$inferSelect;
@@ -28,6 +29,8 @@ export const AppObject = z.object({}).passthrough().openapi('KortixApp');
 interface ActiveRelease {
   hostingType: AppHostingType;
   config: AppReleaseConfig | null;
+  /** A static release's icon file (site-icon.ts), or null. */
+  iconPath: string | null;
 }
 
 interface Fleet {
@@ -47,6 +50,7 @@ async function activeReleases(rows: AppRow[]): Promise<Map<string, ActiveRelease
     return [row.deploymentId, {
       hostingType,
       config: hostingType === 'static' || !app ? null : releaseConfigOf(row, app),
+      iconPath: hostingType === 'static' ? row.iconPath : null,
     }];
   }));
 }
@@ -109,6 +113,16 @@ function serializeApp(
     name: row.name,
     /** The external site for an external App, else the App's Kortix host. */
     url: row.externalUrl ?? appPublicUrl(row),
+    /**
+     * The App's icon, the image its browser tab shows (site-icon.ts): a signed
+     * URL for a static release, the site's own icon URL for an external App.
+     * Null: a server App, or no icon. Load it without a bearer token.
+     */
+    icon_url: row.externalUrl
+      ? row.externalIconUrl
+      : release?.iconPath && row.activeDeploymentId
+        ? appIconUrl(row.activeDeploymentId)
+        : null,
     /** Set: the App is hosted elsewhere at this https URL; Kortix lists and frames it, and never deploys it. */
     external_url: row.externalUrl,
     /** The custom domains that serve the App over HTTPS now (`app.acme.com`); the rest are under …/domains. */

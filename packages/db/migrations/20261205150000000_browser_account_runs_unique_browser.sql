@@ -10,6 +10,8 @@
 set lock_timeout = '2s';
 set statement_timeout = '30s';
 
+-- squawk-ignore require-concurrent-index-creation
 CREATE UNIQUE INDEX "browser_account_runs_browser_uniq" ON "kortix"."browser_account_runs" USING btree ("platinum_browser_id");--> statement-breakpoint
 -- mixed-version-safe: the dropped index was a plain (non-unique) one on the same column, so no old code upserts against it; the table is empty until the browser_accounts flag is on.
+-- squawk-ignore require-concurrent-index-deletion
 DROP INDEX "kortix"."browser_account_runs_browser_idx";

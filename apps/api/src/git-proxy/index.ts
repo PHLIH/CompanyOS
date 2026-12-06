@@ -35,8 +35,11 @@ import {
   acceptedRefsOf,
   encodeReportStatus,
   isDelete,
-  parseReceivePackCommands,
+  packAfterCommands,
+  ReceivePackCommandParser,
   wantsSideband,
+  type PackAfterCommands,
+  type ReceivePackParse,
   type RefUpdate,
 } from './receive-pack';
 import { evaluateRefUpdates, principalLabel } from './ref-policy';
@@ -567,7 +570,10 @@ async function gateReceivePack(
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let buffered = 0;
-  let parsed = parseReceivePackCommands(new Uint8Array(0));
+  // Each chunk is parsed once, as it arrives: the work is linear in the
+  // section's length however the client splits it into chunks.
+  const commands = new ReceivePackCommandParser();
+  let parsed: ReceivePackParse = { status: 'need-more' };
   while (parsed.status === 'need-more') {
     if (buffered > MAX_COMMAND_SECTION_BYTES) {
       reader.cancel().catch(() => {});
@@ -577,7 +583,7 @@ async function gateReceivePack(
     if (done) break;
     chunks.push(value);
     buffered += value.length;
-    parsed = parseReceivePackCommands(joinChunks(chunks, buffered));
+    parsed = commands.push(value);
   }
   if (parsed.status !== 'ok') {
     reader.cancel().catch(() => {});
@@ -616,16 +622,28 @@ async function gateReceivePack(
     }
   }
   // The checks below read the pack, so only a push to the default branch is
-  // buffered (up to MAX_CHECKED_PUSH_BYTES). Undefined: larger, not read whole.
-  const readPack = async (): Promise<Uint8Array | null | undefined> => {
+  // buffered (up to MAX_CHECKED_PUSH_BYTES), and its body is walked once.
+  // Undefined: larger, not read whole. Null: the push carries no pack.
+  let pack: Uint8Array | null | undefined = null;
+  if (denials.length === 0 && toDefault.length === 1) {
+    let whole: PackAfterCommands | undefined;
     while (buffered <= MAX_CHECKED_PUSH_BYTES) {
       const { done, value } = await reader.read();
-      if (done) return packOf(joinChunks(chunks, buffered), parsed);
+      if (done) {
+        whole = packAfterCommands(joinChunks(chunks, buffered), parsed);
+        break;
+      }
       chunks.push(value);
       buffered += value.length;
     }
-    return undefined;
-  };
+    // A push-option section that is not whole pkt-lines is refused like a
+    // malformed command section: 400, and nothing is forwarded.
+    if (whole?.status === 'invalid') {
+      reader.cancel().catch(() => {});
+      return c.text(whole.reason, 400);
+    }
+    pack = whole?.pack;
+  }
   // A workspace served from its config volume refuses a push to its default
   // branch that changes a config path: it would land in git while every reader
   // serves the volume. A push it cannot check is refused too. Session branches
@@ -633,7 +651,6 @@ async function gateReceivePack(
   if (denials.length === 0 && toDefault.length === 1) {
     const rule = await volumeServedWriteRule(auth.project, auth.project.defaultBranch);
     if (rule) {
-      const pack = await readPack();
       const project = pack === undefined ? null : await loadGitProject({ row: auth.project }).catch(() => null);
       const paths = project ? await pushedChangedPaths(project, toDefault[0]!, pack ?? null) : null;
       const refused = paths ? refusedServedConfigPaths(rule, paths) : null;
@@ -650,7 +667,6 @@ async function gateReceivePack(
   // refused: the project would run its last good version until a fix. Every
   // case the check cannot decide is forwarded.
   if (denials.length === 0 && toDefault.length === 1) {
-    const pack = await readPack();
     if (pack) {
       const project = await loadGitProject({ row: auth.project }).catch(() => null);
       const error = project ? await pushedManifestSyntaxError(project, toDefault[0]!, pack) : null;
@@ -762,22 +778,6 @@ async function markedForeignSessionBranches(
 const CONFIG_VOLUME_SERVED_REASON =
   'served_from_config_volume: this workspace is served from its config volume, so config changes to the default branch are not available yet';
 
-/** The pack of a receive-pack body: after the commands and any push options. Null when there is none. */
-function packOf(body: Uint8Array, parsed: { commandBytes: number; capabilities: string[] }): Uint8Array | null {
-  let offset = parsed.commandBytes;
-  if (parsed.capabilities.includes('push-options')) {
-    for (;;) {
-      if (offset + 4 > body.length) return null;
-      const length = parseInt(new TextDecoder('latin1').decode(body.subarray(offset, offset + 4)), 16);
-      if (!Number.isFinite(length)) return null;
-      offset += length === 0 ? 4 : length;
-      if (length === 0) break;
-    }
-  }
-  const magic = new TextDecoder('latin1').decode(body.subarray(offset, offset + 4));
-  return magic === 'PACK' ? body.subarray(offset) : null;
-}
-
 // info/refs and project-snapshot carry a query schema, and the
 // OpenAPI validator runs before any handler code. Registered before them: Hono
 // runs middleware in registration order. Without this, an anonymous request with a missing or
@@ -858,6 +858,9 @@ gitProxyApp.openapi(
   createRoute({
     method: 'get',
     path: '/{project}/project-snapshot',
+    operationId: 'git.project_snapshot.get',
+    'x-kortix-action': 'project.gitops.read',
+    'x-kortix-exposure': 'internal',
     ...auth, tags: ['git'],
     summary: 'Short-lived download descriptor for a prepared project snapshot archive',
     request: {

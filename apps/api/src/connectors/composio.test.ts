@@ -2024,3 +2024,43 @@ test('composioCatalogPage serves expired toolkit metadata at once and refreshes 
     setSystemTime();
   }
 });
+
+test('a toolkit over Composio\'s 1000-tool preload cap gets a session of its 1000 most important tools', async () => {
+  const calls: Array<Record<string, unknown>> = [];
+  const capError = new Error(
+    '400 {"error":{"message":"preload.tools=\\"all\\" supports up to 1000 tools. Narrow the toolkits/tools/tags scope and try again.","code":4300}}',
+  );
+  // 1200 tools: the 30 marked important come last in the listing.
+  const listed = Array.from({ length: 1200 }, (_, i) => ({ slug: `BIGKIT_TOOL_${i}`, tags: i >= 1170 ? ['important'] : [] }));
+  const base = fakeRuntime({ calls });
+  let first = true;
+  const runtime: ComposioRuntime = {
+    ...base,
+    sessions: {
+      ...base.sessions,
+      async create(userId, config) {
+        if (first) {
+          first = false;
+          calls.push({ type: 'create', userId, config });
+          throw capError;
+        }
+        return base.sessions.create(userId, config);
+      },
+    },
+    tools: {
+      async getRawComposioTools(query) {
+        calls.push({ type: 'tools', query });
+        // Like the API: one page stops at the limit; `important` filters first.
+        const pool = query.important ? listed.filter((t) => t.tags.includes('important')) : listed;
+        return pool.slice(0, query.limit ?? pool.length);
+      },
+    },
+  };
+  await composioSessionTools({ connectionId: 'connection-1', toolkit: 'bigkit', runtime });
+  const creates = calls.filter((c) => c.type === 'create') as Array<{ config: Record<string, unknown> }>;
+  expect(creates).toHaveLength(2);
+  const narrowed = (creates[1]!.config.tools as Record<string, { enable: string[] }>).bigkit!.enable;
+  expect(narrowed).toHaveLength(1000);
+  expect(narrowed.slice(0, 30)).toEqual(listed.slice(1170).map((t) => t.slug));
+  expect(creates[1]!.config).toMatchObject({ sessionPreset: 'direct_tools', toolkits: ['bigkit'] });
+});

@@ -19,6 +19,7 @@ import {
   withLastActivity,
 } from '../change-requests';
 import {
+  type DiffHideAt,
   getBranchDiff,
   getDiffBetweenShas,
   invalidateProjectMirror,
@@ -33,7 +34,7 @@ import {
   assertProjectCapability,
   loadProjectForUser,
 } from '../lib/access';
-import { assertAgentScope, isProjectSessionPrincipal } from '../../iam/agent-scope';
+import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import { logger } from '../../lib/logger';
 import { autoMergeChangeRequest, createAutomergeBudgetMs } from '../change-request-automerge';
 import { changeRequestCreateRefusal, openSessionChangeRequest } from '../change-request-lifecycle';
@@ -48,6 +49,7 @@ import { mayPromptSession } from '../lib/change-request-prompt';
 import { readableCr } from '../lib/change-request-read';
 import { withProjectGitAuth } from '../lib/git';
 import { projectReadView } from '../lib/project-read-view';
+import { resourceDenierAtRef } from '../lib/project-resources';
 import { normalizeString } from '../lib/serializers';
 import { readJsonObject } from '../../shared/http-body';
 import { annotateAuditEvent } from '../../shared/audit-scope';
@@ -111,6 +113,9 @@ export function registerChangeRequestsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/change-requests',
+      operationId: 'change_requests.list',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'List change requests of a project',
       description:
@@ -191,6 +196,9 @@ export function registerChangeRequestsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/change-requests',
+      operationId: 'change_requests.create',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_PUSH,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Open a change request',
       description:
@@ -231,12 +239,6 @@ export function registerChangeRequestsRoutes(): void {
       );
 
       // Per-agent gate: opening a CR is the agent's intended path to propose work.
-      // Default-deny — a scoped agent must be granted the leaf this route already
-      // gates the underlying commit on. `project.cr.open` was the SAME capability
-      // under a second name and is gone from the catalog (spec §2.4); a manifest
-      // still spelling it that way is rewritten on input by
-      // `canonicalizeGrantActions`, so the grant reaching here is always the leaf.
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_GITOPS_PUSH);
 
       const title = normalizeString(body.title);
       if (!title) return c.json({ error: 'title is required' }, 400);
@@ -484,6 +486,9 @@ export function registerChangeRequestsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sessions/{sessionId}/commit-push',
+      operationId: 'sessions.commit_push',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_PUSH,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Commit and push a session\'s changes',
       ...auth,
@@ -632,6 +637,9 @@ export function registerChangeRequestsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/change-requests/{crId}',
+      operationId: 'change_requests.get',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Get a change request',
       ...auth,
@@ -671,6 +679,9 @@ export function registerChangeRequestsRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/change-requests/{crId}',
+      operationId: 'change_requests.update',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_PUSH,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Edit a change request title or description',
       ...auth,
@@ -695,7 +706,6 @@ export function registerChangeRequestsRoutes(): void {
       // Editing a CR is part of the change-request capability,
       // `project.gitops.push` (see the create route above).
       await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_GITOPS_PUSH);
-      assertAgentScope(c, PROJECT_ACTIONS.PROJECT_GITOPS_PUSH);
 
       const cr = await readableCr(c, loaded, crId);
       if (!cr) return c.json({ error: 'Change request not found' }, 404);
@@ -734,6 +744,9 @@ export function registerChangeRequestsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/change-requests/{crId}/request-changes',
+      operationId: 'change_requests.request_changes',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_REVIEW_ACT,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Request changes on a change request',
       description:
@@ -828,6 +841,9 @@ export function registerChangeRequestsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/change-requests/{crId}/diff',
+      operationId: 'change_requests.diff.get',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Get the diff of a change request',
       ...auth,
@@ -849,11 +865,20 @@ export function registerChangeRequestsRoutes(): void {
 
       const projectForGit = await withProjectGitAuth(loaded.row);
 
+      // An agent or skill file outside the caller's scope is left out of `files`,
+      // the counts and the patch, under its new or its old name, at the head's
+      // paths and at those of both ends and their merge base (the file routes' rule).
+      const hideAt: DiffHideAt = ({ base, head, mergeBase }) =>
+        resourceDenierAtRef(
+          { actor: loaded.actor, projectId, row: loaded.row },
+          async () => [base, head, mergeBase],
+        );
+
       try {
         const useSnapshot = cr.status === 'merged' && cr.baseCommitSha && cr.headCommitSha;
         const diff = useSnapshot
-          ? await getDiffBetweenShas(projectForGit, cr.baseCommitSha!, cr.headCommitSha!)
-          : await getBranchDiff(projectForGit, cr.baseRef, cr.headRef);
+          ? await getDiffBetweenShas(projectForGit, cr.baseCommitSha!, cr.headCommitSha!, hideAt)
+          : await getBranchDiff(projectForGit, cr.baseRef, cr.headRef, hideAt);
         return c.json({
           cr_id: cr.crId,
           base_ref: cr.baseRef,
@@ -886,6 +911,9 @@ export function registerChangeRequestsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/change-requests/{crId}/merge-preview',
+      operationId: 'change_requests.merge_preview.get',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_GITOPS_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['change-requests'],
       summary: 'Preview merging a change request',
       ...auth,

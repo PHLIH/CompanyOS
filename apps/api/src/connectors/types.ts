@@ -55,7 +55,9 @@ export type ActionBinding =
   // `desktop.cua.click`, …). The gateway routes these through the shared tunnel
   // RPC core instead of executeCall.
   | { kind: 'tunnel'; method: string }
-  | { kind: 'composio'; toolkit: string; toolSlug: string };
+  | { kind: 'composio'; toolkit: string; toolSlug: string }
+  /** A workspace App connector's action: POST /kortix/actions/<action> on the App. */
+  | { kind: 'app'; action: string };
 
 /**
  * A tool returned by `@composio/core` 0.17 `session.tools()` with its default

@@ -1406,6 +1406,10 @@
           "name": "变更请求自动合并",
           "description": "拥有 `project.config.automerge` 权限的智能体提交的变更请求会自动合并，无需等待审核。由 Kortix 按工作区逐个开启。"
         },
+        "untrusted_sessions": {
+          "name": "不受信任的会话",
+          "description": "读取过工作区外部人员消息（电子邮件、Telegram 或 Discord 消息、没有 Kortix 身份的聊天用户）的会话，在每次写入前都会询问人员，且无法访问密钥、令牌、成员或账单。该消息可能企图劫持智能体。关闭：会话仍会被标记，但不会被拦截。"
+        },
         "change_request_lifecycle": {
           "name": "变更请求生命周期",
           "description": "当智能体的变更请求中 kortix.yaml 未通过校验，或其分支与基础分支冲突时，Kortix 会拒绝该请求。每个智能体会话只保留一个打开的变更请求：再次打开会更新该请求，7 天无活动后由 Kortix 关闭。由 Kortix 按工作区逐个开启。"
@@ -1422,9 +1426,9 @@
           "name": "Kortix Agentic Payments",
           "description": "面向智能体的支付卡：由人给智能体一张卡，并附上笔记说明它可以买什么，就像把卡寄给同事一样，智能体用它在结账时付款。开发中：卡片会完整保存，包括 CVC。"
         },
-        "browser_accounts": {
-          "name": "Browser 连接器",
-          "description": "Browser 连接器：每个账号都是一个始终登录某个网站的云端浏览器配置文件。你通过实时视图登录一次，代理即以该账号使用网站，且永远看不到密码。开发中。"
+        "platinum_browser": {
+          "name": "智能体浏览器",
+          "description": "智能体在你可以实时观看并接管的智能体浏览器中浏览网页，并可在看不到密码的情况下使用你保存的网站账号。"
         },
         "phone_channel": {
           "name": "电话渠道",
@@ -1436,11 +1440,11 @@
         },
         "desktop_toolbar": {
           "name": "Desktop toolbar",
-          "description": "In the desktop app, the title bar holds the sidebar toggle with Back and Forward, the sidebar foot holds the workspace, Search and Help in one row, and Settings shows the same toolbar in place of your name. Off, the desktop app keeps its earlier title bar. The web app is unchanged."
+          "description": "在桌面应用中，标题栏包含侧边栏开关以及后退和前进按钮，侧边栏底部在一行中显示工作区、搜索和帮助，设置页面会在你的名字位置显示同样的工具栏。关闭后，桌面应用保留原来的标题栏。网页应用不变。"
         },
         "library": {
           "name": "Library",
-          "description": "One Library page for everything agents make: the Apps they deploy and the docs, slides, sheets and pages they publish share one grid, one search and one set of folders, with a tab per kind and Create for slides and sheets. Off, Apps and Artifacts are two pages with their own sidebar rows. Work in progress."
+          "description": "一个 Library 页面汇集代理创建的所有内容：它们部署的应用，以及发布的文档、幻灯片、表格和页面，共用一个网格、一个搜索和一套文件夹，每种类型一个标签页，并可新建幻灯片和表格。关闭后，应用和 Artifacts 是两个页面，在侧边栏中各占一行。仍在开发中。"
         }
       },
       "channelsSwitch": {
@@ -2267,7 +2271,9 @@
     "addFavorite": "将 {model} 加入收藏",
     "removeFavorite": "将 {model} 移出收藏",
     "groups": "模型分组",
-    "thinking": "思考"
+    "thinking": "思考",
+    "loadFailed": "无法加载模型",
+    "retry": "重试"
   },
   "sessionScope": {
     "resetDefault": "重置为默认设置",
@@ -11924,7 +11930,7 @@
       "text1ff57a29d7c9": "下一步",
       "text1ff8ad6301d4": "所有工作区",
       "text1ffa9ae5b248": "设备授权 URL",
-      "text2005290ddda9": "密码至少需要 6 个字符",
+      "text2005290ddda9": "密码至少需要 8 个字符",
       "text202141442ce8": "使用代理",
       "text20432b11333f": "采用 Rauch 风格硬像素粒子渲染的 Kortix 符号。",
       "text204a5eb2cd28": "费用",
@@ -21625,6 +21631,7 @@
       "texte608495c45ce": "合并到 {branch}",
       "text80ca527b0d55": "已创建变更请求触发器",
       "authEmailAlreadySent": "已发送。请检查收件箱和垃圾邮件。",
+      "authPasswordBreached": "此密码出现在已知的数据泄露中。请换一个密码。",
       "textfe0dab79db43": "在同一个对话中与 Kortix 交流:每条消息都是一个线程,Kortix 的最新回复会显示在其下方。",
       "text2e914b62b832": "Markdown 链接",
       "text7bed093239f3": "可识别的资源会显示应用图标和精简标签。悬停可查看原始 URL。",
@@ -21789,7 +21796,8 @@
       "triggerOnCall": "调用时",
       "triggerDueNow": "即将运行",
       "textdc20b3d5d2cd": "资料库",
-      "text2b938243440a": "工作区 · DPA"
+      "text2b938243440a": "工作区 · DPA",
+      "connectorEventsTab": "事件"
     },
     "publicShareConfirm": {
       "title": "创建公开链接？",
@@ -22528,13 +22536,18 @@
         "depends": "智能体仍可通过美国的 Tavily、Serper 和 Firecrawl 搜索网页和读取网页。",
         "open": "由美国的 Tavily、Serper 和 Firecrawl 处理。"
       },
+      "toolbox": {
+        "name": "Kortix Toolbox",
+        "depends": "代理仍可使用 Toolbox 的付费数据工具，经由 Treg 和各工具的提供方（位于美国）。",
+        "open": "付费数据工具由 Treg 和各工具的提供方在美国运行。"
+      },
       "push_notifications": {
         "name": "推送通知",
         "depends": "发送到 Kortix 移动应用的通知。所有应用的通知都经由 Apple 送达 iPhone，经由 Google 送达 Android 手机。我们的通知经由美国的 Expo 送达。浏览器通知已加密：只有你的浏览器能读取。",
         "open": "发送到 Kortix 移动应用的通知。所有应用的通知都经由 Apple 送达 iPhone，经由 Google 送达 Android 手机。我们的通知经由美国的 Expo 送达。浏览器通知已加密：只有你的浏览器能读取。"
       },
       "browser_accounts": {
-        "name": "Browser 连接器",
+        "name": "智能体浏览器",
         "in_eu": "浏览器账号只从欧盟国家访问其网站。其他国家会被拒绝。",
         "open": "每个浏览器账号从为其选择的国家/地区访问网站。"
       }
@@ -22913,6 +22926,8 @@
     "toolsChanged": "已更改",
     "statusNeedsAccount": "需要账户",
     "toolsLockedByProject": "工作区规则已决定此工具。请在审批规则中修改。",
+    "toolsDecisionAlwaysAsks": "始终询问",
+    "toolsAlwaysAsks": "智能体执行此操作始终需要人工批准。你可以阻止它，但不能允许它。",
     "toolsProjectLockedBody": "工作区规则优先适用于每个连接器，因此无法在此修改这些工具。",
     "toolsOpenRules": "打开规则",
     "scopeConnectors": "连接器",
@@ -23102,7 +23117,7 @@
     "browserAccountsNotConnected": "未连接",
     "browserAccountsUsage": "{minutes} 分钟 · 代理 {megabytes} MB",
     "browserAccountsAddTitle": "添加浏览器账号",
-    "browserAccountsAddDescription": "一个始终登录某个网站的云端浏览器配置文件。你登录一次，代理就以此账号使用该网站。",
+    "browserAccountsAddDescription": "一个始终登录某个网站的智能体浏览器配置文件。你登录一次，代理就以此账号使用该网站。",
     "browserAccountsSignInTitle": "登录 {site}",
     "browserAccountsSignInDescription": "用代理应使用的账号登录 {site}，如果网站要求验证码，请一并输入。然后点击完成。",
     "browserAccountsSite": "登录页面",
@@ -23118,6 +23133,7 @@
     "browserAccountsCancel": "取消",
     "browserAccountsOpening": "正在打开浏览器…",
     "browserAccountsStarting": "正在启动浏览器。冷启动可能需要一分钟。",
+    "browserAccountsPreparingRegion": "正在您所在的区域准备浏览器。首次可能需要一分钟。",
     "browserAccountsContinue": "继续",
     "browserAccountsFrameTitle": "{site} 的浏览器",
     "browserAccountsDisconnected": "窗口已断开连接。请关闭后重新打开。",
@@ -23130,14 +23146,15 @@
     "browserAccountsRemoveDescription": "代理将无法再使用它。Kortix 会删除其浏览器配置文件及其中的登录状态。",
     "browserAccountsAdvanced": "高级",
     "browserAccountsNetwork": "网络",
+    "browserAccountsNetworkAuto": "自动（仅对需要的网站使用住宅地址）",
     "browserAccountsNetworkManaged": "住宅地址（始终相同）",
     "browserAccountsNetworkNone": "不使用代理（云端地址）",
     "browserAccountsNetworkCustom": "你自己的代理",
     "browserAccountsProxyServer": "代理服务器",
     "browserAccountsProxyUsername": "用户名",
     "browserAccountsProxyPassword": "密码",
-    "browserAccountsProxyStored": "已保存为密钥 {secret}。将服务器留空即可保留。",
-    "browserAccountsProxyHint": "保存为只有连接器能读取的工作区密钥。",
+    "browserAccountsProxyStored": "此账户已保存代理。将服务器留空即可保留。",
+    "browserAccountsProxyHint": "加密保存在此账户上，只有它的浏览器能读取。",
     "browserAccountsDisplay": "显示",
     "browserAccountsDisplayHeadful": "有窗口（headful）",
     "browserAccountsDisplayHeadless": "无窗口（headless）",
@@ -23150,7 +23167,7 @@
     "browserAccountsRegionDefault": "默认区域",
     "browserAccountsIdle": "空闲时暂停（分钟）",
     "browserAccountsMax": "代理最长使用时间（分钟）",
-    "browserAccountsIdleHint": "空闲的代理浏览器在这些分钟后暂停（0：从不），并在代理下一次操作时唤醒。",
+    "browserAccountsIdleHint": "空闲的智能体浏览器在这些分钟后暂停（0：从不），并在代理下一次操作时唤醒。",
     "browserAccountsSettings": "设置",
     "browserAccountsSettingsTitle": "{label} 的设置",
     "browserAccountsSettingsDescription": "更改将在该账号的浏览器下次打开时生效。",
@@ -23478,7 +23495,7 @@
     "needsReconnectHint": "这台电脑已与 Kortix 断开连接。请重新连接后再使用。",
     "actionFailed": "出了点问题，请重试。",
     "alsoShareWith": "同时与 {project} 共享",
-    "approvedEverywhere": "你的电脑已连接。你可以在每个工作区的私人会话中使用它。可以关闭此标签页。",
+    "approvedEverywhere": "你的电脑已连接。你在每个工作区的私人会话现在都能打开它的文件。你可以关闭此标签页。",
     "approvedShared": "你的电脑已连接并与 {project} 共享。可以关闭此标签页。",
     "access": {
       "title": "访问",
@@ -23514,11 +23531,11 @@
     "capabilitiesHint": "随时开启或关闭任意一项。下一个请求即按此执行。",
     "capability": {
       "filesystem": "文件",
-      "filesystemDescription": "你的主文件夹",
+      "filesystemDescription": "这台电脑上的任何路径都能在你的私人会话中直接使用。绝不包括密钥或登录信息。",
       "shell": "终端",
       "shellDescription": "运行命令",
       "desktop": "屏幕和键盘",
-      "desktopDescription": "查看并使用你的应用",
+      "desktopDescription": "查看和使用你的应用，以及会话终端里的剪贴板和链接。",
       "allowed": "已允许",
       "notAllowed": "未允许",
       "needsSetup": "需要设置",
@@ -23562,7 +23579,45 @@
       "confirmTitle": "移除所有旧连接？",
       "confirmDescription": "Kortix 会将它们及其账户从所有工作区中移除。仍在使用其中之一的电脑可以重新连接。"
     },
-    "capabilitiesSaved": "访问权限已更新"
+    "capabilitiesSaved": "访问权限已更新",
+    "ready": {
+      "title": "{name} 已连接",
+      "description": "你的私人会话现在可以打开 {name} 上的文件。",
+      "tryIt": "在私人会话中试试",
+      "pasteHint": "把 {name} 上的路径粘贴到私人会话中，它会原样打开。"
+    },
+    "session": {
+      "title": "你的电脑",
+      "chipLinked": "{name} 已关联到此会话",
+      "linkedAllows": "已关联到此会话。允许：{list}。",
+      "linkedNothing": "已关联到此会话。目前不允许任何内容。",
+      "paths": "像 <example></example> 这样的路径在这里可以直接使用。",
+      "mountFailed": "无法在此会话中挂载它的文件。",
+      "idle": "当此会话需要时会自动关联：一个路径、剪贴板或一个链接。",
+      "linkFailed": "无法关联你的电脑。请重试。",
+      "allows": {
+        "files": "文件",
+        "filesReadOnly": "文件（只读）",
+        "clipboard": "剪贴板",
+        "links": "链接",
+        "notifications": "通知"
+      },
+      "reason": {
+        "not_private": "只有你的私人会话能访问你的电脑。此会话是共享的，或由触发器启动。",
+        "no_computer": "连接你的电脑后，此会话会在原路径打开它的文件。",
+        "computer_offline": "你的电脑处于离线状态。唤醒它后再试一次。",
+        "agent_outdated": "请更新电脑上的 Kortix 应用，才能在会话中使用它。",
+        "access_off": "你电脑的访问已关闭，或它拒绝了此会话。",
+        "no_file_access": "你电脑上的“文件”已关闭。打开它即可在这里打开它的文件。"
+      },
+      "fix": {
+        "connect": "连接你的电脑",
+        "files": "打开“文件”",
+        "access": "更改访问",
+        "retry": "重试",
+        "linkNow": "立即关联"
+      }
+    }
   },
   "messageFrom": {
     "from": "来自",
@@ -27220,6 +27275,51 @@
     "returnControl": "交还控制权",
     "escape": "Esc"
   },
+  "sessionCloudBrowser": {
+    "title": "智能体浏览器",
+    "account": "账户：{name}",
+    "residential": "住宅网络，{country}",
+    "customProxy": "自定义代理",
+    "userControl": "你正在控制",
+    "heldElsewhere": "其他人正在控制",
+    "agentControl": "Kortix 正在控制",
+    "returnControl": "交还控制",
+    "takeOver": "接管控制",
+    "openTab": "在新标签页中打开",
+    "none": "还没有智能体浏览器。",
+    "noneHint": "智能体打开页面时会启动。",
+    "starting": "正在启动智能体浏览器…",
+    "startingIn": "正在启动智能体浏览器…（约 {seconds} 秒）",
+    "startingHint": "冷启动最多可能需要一分钟。",
+    "stopped": "智能体浏览器已停止。",
+    "stoppedHint": "它处于空闲状态或已关闭。智能体打开页面时会再次启动。",
+    "requested": "正在等你：{reason}",
+    "done": "完成",
+    "captchaAuto": "验证码：自动 · 已解决 {solved} 个",
+    "captchaAsk": "验证码：会请你处理",
+    "captchaSolving": "正在解决验证码…",
+    "captchaSolved": "验证码已解决",
+    "captchaFailed": "验证码需要你处理",
+    "onPage": "正在浏览 {host}"
+  },
+  "browserRequest": {
+    "waiting": "轮到你了",
+    "finished": "完成：已交回 Kortix",
+    "fallbackReason": "只有你能完成的一步",
+    "subtitleWaiting": "接管浏览器，完成这一步，然后点“完成”。",
+    "subtitleHolding": "你正在控制。完成后在智能体浏览器面板中点“完成”。",
+    "subtitleDone": "Kortix 会在同一页面继续。",
+    "takeOver": "接管控制",
+    "preparing": "准备中…"
+  },
+  "browserDefaults": {
+    "title": "智能体浏览器",
+    "description": "每个会话的智能体浏览器设置：网络、显示、指纹和超时。使用浏览器账户的会话会采用该账户的设置。更改将应用于保存后启动的浏览器。",
+    "headlessHint": "无人观看的会话（触发器、计划、频道）始终以无头模式运行。规格和价格相同。",
+    "save": "保存",
+    "saving": "正在保存…",
+    "saved": "智能体浏览器默认设置已保存"
+  },
   "voiceCall": {
     "title": "语音通话",
     "call": "通话",
@@ -27797,7 +27897,10 @@
       "title": "工作区设置",
       "groups": {
         "workspace": "工作区",
-        "library": "资源库",
+        "agents": "智能体",
+        "automation": "自动化",
+        "data": "数据与访问",
+        "infrastructure": "基础设施",
         "evals": "评测",
         "people": "成员",
         "billing": "账单",
@@ -28056,7 +28159,12 @@
     "doneFailedDescription": "请在 Kortix 中重新登录。如果再次失败，请将下方代码发送给支持团队。",
     "doneErrorCode": "错误代码：{code}",
     "doneOpenKortix": "打开 Kortix",
-    "doneFallbackApp": "该应用"
+    "doneFallbackApp": "该应用",
+    "launchTitle": "正在打开登录",
+    "launchForbiddenTitle": "此登录属于另一个人",
+    "launchForbiddenDescription": "请以发起登录的人的身份登录 Kortix，或在 Kortix 中重新发起登录。",
+    "launchFailedTitle": "无法开始登录",
+    "launchFailedDescription": "请在 Kortix 中重新发起登录。"
   },
   "evals": {
     "title": "Evals",
@@ -28871,7 +28979,11 @@
     "startedByEvent": "由事件启动",
     "pageTitle": "事件",
     "pageDescription": "此工作区中发生了什么，以及什么对此作出了反应。",
-    "setUpTrigger": "设置触发器"
+    "setUpTrigger": "设置触发器",
+    "titleScheduleFired": "定时已触发",
+    "titleWebhookReceived": "已收到 Webhook",
+    "titleFiredManually": "手动运行触发器",
+    "trigger": "触发器"
   },
   "botPage": {
     "title": "机器人",
@@ -29281,5 +29393,12 @@
     "connectRowTitle": "连接现有仓库",
     "connectRowDescription": "将此工作区指向你已有的 GitHub 仓库。仓库根目录需要一个清单文件。",
     "connectAction": "连接"
+  },
+  "connectorEvents": {
+    "intro": "此连接器发出的事件。触发器可以在其中任何一个事件上运行智能体或应用。",
+    "createTrigger": "创建触发器",
+    "createTriggerFor": "为 {event} 创建触发器",
+    "appConnector": "应用连接器",
+    "appConnectorWith": "应用连接器 · {app}"
   }
 }

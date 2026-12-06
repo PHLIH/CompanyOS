@@ -26,6 +26,7 @@ import { startEventLoopLagSampler, stopEventLoopLagSampler } from './replica/eve
 import { startJobWorker, stopJobWorker } from './replica/job-queue';
 import { loadManagedLineupAtBoot, startManagedLineupRefresh, stopManagedLineupRefresh } from './replica/managed-lineup';
 import { startSessionLifecycleWorker, stopSessionLifecycleWorker } from './replica/session-lifecycle';
+import { warmSessionPath } from './replica/session-path-warm';
 import { startTeamsBotTokenRefresh, stopTeamsBotTokenRefresh } from './replica/teams-bot-token-refresh';
 import { startTmpReaper, stopTmpReaper } from './replica/tmp-reaper';
 import { startTriggerEventPollWorker, stopTriggerEventPollWorker } from './replica/trigger-event-poll';
@@ -107,9 +108,15 @@ let draining = false;
 // the boot and shutdown paths that write them. index.ts's import.meta.main
 // block reports schema readiness through markSchemaReady(); the readiness
 // handler and the WS gates read the live bindings below.
-export { schemaReady, draining };
+// Boot finished (`bootServices`, its session-path warm included): the API's
+// readiness waits for it, as the worker's does, so a new task takes traffic warm.
+let servicesBooted = false;
+export { schemaReady, draining, servicesBooted };
 export function markSchemaReady(): void {
   schemaReady = true;
+}
+export function markServicesBooted(): void {
+  servicesBooted = true;
 }
 
 /**
@@ -279,6 +286,10 @@ async function startReplicaServices(kind: ProcessKind) {
     const { invalidateProjectMirror } = await import('./projects/git/mirror');
     m.configBaseMoveTransport().subscribe(invalidateProjectMirror);
   });
+  // Last, so its reads adopt the tip proofs wired above: the first sessions of
+  // the workspaces active in the last hour find their config mirror warm
+  // (replica/session-path-warm.ts). Readiness waits for it, at most its budget.
+  if (serving) await warmSessionPath();
 }
 
 // Boot the per-process services, then begin leader election. The lease holder

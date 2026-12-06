@@ -52,6 +52,9 @@ import { TEAM_TASK_TOOLS, teamTasks } from './extensions/team-tasks'
 import { VOICE_CALL_FLAG, voice } from './extensions/voice'
 import { LOOPS_FLAG, followThrough } from './extensions/follow-through'
 import { replyGuard } from './extensions/reply-guard'
+import { browserWarm } from './extensions/browser-warm'
+import { spawn } from 'node:child_process'
+import { AGENT_SHELL_ENV } from '../shared/agent-env-file'
 import { GOAL_MODE_BOX_FLAG, goalMode, type ChatGoal } from './extensions/goal-mode'
 import { BUNDLED_WORKFLOWS } from './extensions/bundled-workflows'
 import { isWorkflowRunner, WORKFLOW_TOOL, WorkflowRuns, type WorkflowControlAnswer } from './extensions/workflow'
@@ -234,27 +237,34 @@ export const PARKED_PERMISSION_REASON =
  * on its brief alone: the API lets a session read the sessions that spawned
  * it (apps/api `session-visibility.ts` `isSpawnAncestor`). A subagent inside
  * this session (`session: "same"`) has this session's main conversation as
- * its parent. The ids never change during a session, so the section never
- * breaks the prompt cache. Null on a box with no session id (a local box).
+ * its parent. The web link uses the box's own web origin (`KORTIX_FRONTEND_URL`):
+ * without it the model guesses a host for the links it writes. The ids never
+ * change during a session, so the section never breaks the prompt cache. Null
+ * on a box with no session id (a local box).
  */
 export function sessionIdsSection(input: {
   sessionId?: string
   projectId?: string
   parentSessionId?: string
   spaceId?: string
+  /** The Kortix web app origin (`KORTIX_FRONTEND_URL`). */
+  webOrigin?: string
   /** A subagent that runs inside this session. */
   inProcessChild?: boolean
 }): string | null {
   const session = input.sessionId?.trim()
   if (!session) return null
   const parent = input.inProcessChild ? null : input.parentSessionId?.trim()
+  const project = input.projectId?.trim()
+  const web = input.webOrigin?.trim().replace(/\/+$/, '')
   return [
     '## Session ids',
     `- session_id: ${session} (this session)`,
-    ...(input.projectId?.trim() ? [`- project_id: ${input.projectId.trim()}`] : []),
+    ...(project ? [`- project_id: ${project}`] : []),
     ...(input.inProcessChild ? [`- parent: the main conversation of this session (${session}), which started you`] : []),
     ...(parent ? [`- parent_session_id: ${parent} (the session that started you)`] : []),
     ...(input.spaceId?.trim() ? [`- space_id: ${input.spaceId.trim()}`] : []),
+    ...(web && project ? [`- web link: ${web}/workspaces/${project}/sessions/${session} (this session in the Kortix web app; build every Kortix web link from ${web}, never another host)`] : []),
     'Read a session\'s conversation with `kortix sessions log <session_id> -n 50` (`--json` for scripts; pipe it to rg or jq to search). It is always current.',
     ...(input.inProcessChild || parent ? ['Read your parent\'s conversation when your task needs context your brief does not give.', REPORT_RULE] : []),
     'Pass a session_id to a subagent or a command instead of copying a conversation into a prompt or a file.',
@@ -970,7 +980,7 @@ export class PiRuntime {
         prebuilt: project.prebuilt,
         baseTools: this.baseTools,
         // The nested-call gate is first: pi runs `tool_call` handlers in load order and stops at the first block.
-        extensions: [this.nestedCallGate(), this.presentationExtension(), this.turnExtension(), ...this.contextExtensions(), subagents(this.kortixHost()), workflow(this.kortixHost()), ...this.voiceExtensions(), ...this.multiAgentExtensions(), ...this.goalModeExtensions(), ...this.followThroughExtensions(), this.replyGuardExtension(), ...codemodeExtensions(this.codemodeMode, coding.createCodemodeExtension), ...local, ...project.extensions],
+        extensions: [this.nestedCallGate(), this.presentationExtension(), this.turnExtension(), ...this.contextExtensions(), subagents(this.kortixHost()), workflow(this.kortixHost()), ...this.voiceExtensions(), ...this.multiAgentExtensions(), ...this.goalModeExtensions(), ...this.followThroughExtensions(), this.replyGuardExtension(), ...this.browserWarmExtensions(), ...codemodeExtensions(this.codemodeMode, coding.createCodemodeExtension), ...local, ...project.extensions],
         systemPrompt: () => this.systemPrompt(),
         skillAllowed: (name) => this.skillVisible(this.policy, name),
         // Every provider a turn may switch to: the gateway, Claude subscription models, and a program agent's stand-in.
@@ -2172,6 +2182,26 @@ export class PiRuntime {
   }
 
   /**
+   * Browser warm (`extensions/browser-warm.ts`): with the Platinum browser on, agent-browser connects
+   * to the session's cloud browser while the model thinks, in the agent's own shell environment.
+   */
+  private browserWarmExtensions(): InlineExtension[] {
+    if (this.env.AGENT_BROWSER_PROVIDER !== 'kortix') return []
+    const env = { ...this.env, ...AGENT_SHELL_ENV }
+    return [
+      browserWarm({
+        warm: () =>
+          new Promise<void>((resolve) => {
+            const child = spawn('bash', ['-lc', 'agent-browser tab list'], { env, stdio: 'ignore', detached: true })
+            child.once('error', () => resolve())
+            child.once('exit', () => resolve())
+            child.unref()
+          }),
+      }),
+    ]
+  }
+
+  /**
    * Reply guard (`extensions/reply-guard.ts`): a run that settles with no text for the person goes
    * back to the model once. Not for a peer message: an agent answers a peer with a tool, not text.
    */
@@ -2926,6 +2956,7 @@ export class PiRuntime {
       projectId: this.env.KORTIX_PROJECT_ID,
       parentSessionId: this.env.KORTIX_PARENT_SESSION_ID,
       spaceId: this.env.KORTIX_SPACE_ID,
+      webOrigin: this.env.KORTIX_FRONTEND_URL,
       inProcessChild: Boolean(child),
     })
     if (ids) parts.push(ids)

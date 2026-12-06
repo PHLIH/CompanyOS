@@ -21,6 +21,8 @@ import { beginStage } from '../lib/server-timing';
 import { presentedKortixToken, withTokenAttemptBudget } from './token-attempt-budget';
 
 import { serviceAccountPrincipal, patPrincipal, jwtPrincipal } from './auth-principal';
+import { gateAgentOperation } from './agent-operation-gate';
+import { resolveInProcessCaller } from './auth-in-process';
 import { applyOAuthAccessTokenPrincipal } from './auth-oauth';
 import { deadCredential401 } from './auth';
 import {
@@ -67,6 +69,7 @@ async function resolveCombinedAuth(c: Context, next: Next) {
     await next();
     return;
   }
+  if (await resolveInProcessCaller(c, next)) return;
 
   const previewSandboxId = extractPreviewSandboxId(c.req.path);
   const token = extractToken(c, previewSandboxId);
@@ -87,7 +90,10 @@ async function resolveCombinedAuth(c: Context, next: Next) {
 }
 
 function extractToken(c: Context, previewSandboxId: string | null) {
-  // Extract token: header → X-Kortix-Token (preview only) → cookie → query param
+  // Extract token: header → X-Kortix-Token (preview only) → cookie. Never a
+  // query parameter: a token in a URL reaches logs, history and Referer
+  // headers (CASA ADA 2.1.1). The path-form WebSocket upgrade authenticates in
+  // ws-proxy.ts, not here.
   const authHeader = c.req.header('Authorization');
   const kortixTokenHeader = previewSandboxId ? c.req.header('X-Kortix-Token') : undefined;
   let token: string | undefined = bearerToken(authHeader) ?? undefined;
@@ -102,19 +108,6 @@ function extractToken(c: Context, previewSandboxId: string | null) {
     const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${PREVIEW_SESSION_COOKIE}=([^;]+)`));
     if (match) {
       token = decodeURIComponent(match[1]);
-    }
-  }
-
-  if (!token) {
-    // Last resort: query tokens are allowed only for legacy EventSource
-    // provision-stream. Browser WebSocket preview auth is handled by the Bun
-    // upgrade path (ws-proxy.ts), not this HTTP middleware. Do not accept
-    // ?token= on ordinary preview HTTP routes: it leaks bearer material into
-    // URLs, logs, history, and Referer headers.
-    const url = new URL(c.req.url);
-    const queryToken = url.searchParams.get('token');
-    if (queryToken && c.req.path.includes('/provision-stream')) {
-      token = queryToken;
     }
   }
 
@@ -177,6 +170,8 @@ async function resolvePat(c: Context, next: Next, token: string, isPreviewRoute:
       });
     }
     patPrincipal(c, patResult, { token, enabled: isPreviewRoute });
+    const asked = await gateAgentOperation(c);
+    if (asked) return asked;
     await next();
     return;
   }

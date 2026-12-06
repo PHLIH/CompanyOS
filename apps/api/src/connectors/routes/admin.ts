@@ -92,6 +92,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'get',
       path: '/projects/{workspaceId}/connectors',
+      operationId: 'connectors.list',
+      'x-kortix-action': 'project.connector.read',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: "List a project's connectors with status (dashboard)",
       ...auth,
@@ -134,6 +137,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'post',
       path: '/projects/{workspaceId}/connectors/mcp-sign-in-check',
+      operationId: 'connectors.mcp_sign_in.check',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Check whether an MCP server supports one-click OAuth sign-in',
       ...auth,
@@ -184,6 +190,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'post',
       path: '/projects/{workspaceId}/connectors/auth-discovery',
+      operationId: 'connectors.auth.discover',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Discover authentication advertised by a connector source',
       ...auth,
@@ -229,6 +238,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'post',
       path: '/projects/{workspaceId}/connectors',
+      operationId: 'connectors.set',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Create or update a connector in kortix.yaml',
       description:
@@ -238,7 +250,7 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
         params: ProjectParam,
         body: { content: { 'application/json': { schema: lenientBody({
             slug: z.string().openapi({ description: 'Connector slug (its name in kortix.yaml).' }),
-            provider: z.enum(['composio', 'mcp', 'openapi', 'postman', 'graphql', 'http', 'channel']).openapi({ description: 'Connector provider. Use composio for managed SaaS apps.' }),
+            provider: z.enum(['composio', 'mcp', 'openapi', 'postman', 'graphql', 'http', 'channel', 'app']).openapi({ description: 'Connector provider (`app`: a workspace App that serves the connector, named in `app`). Use composio for managed SaaS apps.' }),
             name: z.string().optional().openapi({ description: 'Display name.' }),
             app: z.string().optional().openapi({ description: 'Composio app slug, e.g. gmail (composio providers).' }),
             url: z.string().optional().openapi({ description: 'MCP server URL (provider mcp).' }),
@@ -323,6 +335,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'delete',
       path: '/projects/{workspaceId}/connectors/{slug}',
+      operationId: 'connectors.delete',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Delete a connector from kortix.yaml',
       ...auth,
@@ -350,6 +365,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'put',
       path: '/projects/{workspaceId}/connectors/{slug}/credential',
+      operationId: 'connectors.credential.set',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: "Set a connector's credential value",
       ...auth,
@@ -423,6 +441,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'put',
       path: '/projects/{workspaceId}/connectors/{slug}/oauth2/connection',
+      operationId: 'connectors.oauth2_connection.set',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Set OAuth2 client credentials on a connector\'s shared account',
       description:
@@ -484,6 +505,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'put',
       path: '/projects/{workspaceId}/connectors/{slug}/secret-binding',
+      operationId: 'connectors.secret_binding.set',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connectors'],
       summary: "Bind a brokered project secret as a connector's credential",
       ...auth,
@@ -534,6 +558,9 @@ export function registerConnectorAdminRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'delete',
       path: '/projects/{workspaceId}/connectors/{slug}/credential',
+      operationId: 'connectors.credential.delete',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Disconnect a connector (remove its credential)',
       ...auth,

@@ -16,12 +16,15 @@ export const WORKSPACE_SETTINGS_GROUPS = [
   // since 2026-12-04: Security folded into it (Marko: "all what we have
   // there into 1"). `security` is an alias that lands on General's Sign-in.
   { id: 'workspace', sections: ['general', 'branding', 'api-keys', 'capture'] },
-  // The workspace's agents, then what they work with. Agents lives here since
-  // 2026-11-08: Customize is this panel, one place to configure. Git
-  // configures the repository connection; Repository browses its files
-  // (with Drive on). Events is the workspace event log: what happened and
-  // what reacted (its own page since 2026-12-03, beside Triggers).
-  { id: 'library', sections: ['agents', 'models', 'connectors', 'secrets', 'skills', 'drives', 'apps', 'triggers', 'events', 'sandbox', 'git', 'repo'] },
+  // What used to be one "Library" group (12 rows), split by what each page is
+  // for, 2026-12-04. Agents: who works and what they work with. Automation:
+  // what starts work (Triggers) and the log of what happened and what reacted
+  // (Events). Data & access: the outside tools, credentials and files agents
+  // reach. Infrastructure: where agents run and the repository behind it.
+  { id: 'agents', sections: ['agents', 'models', 'skills', 'apps'] },
+  { id: 'automation', sections: ['triggers', 'events'] },
+  { id: 'data', sections: ['connectors', 'secrets', 'drives'] },
+  { id: 'infrastructure', sections: ['sandbox', 'git', 'repo'] },
   // Evals (flag `evals`): its own group since 2026-11-13, the Harbor Hub's
   // shape: datasets hold tasks, a job runs an agent on a dataset's tasks.
   { id: 'evals', sections: ['evals', 'eval-datasets', 'eval-tasks', 'eval-jobs'] },
@@ -124,7 +127,10 @@ export const WORKSPACE_SETTINGS_LABELS: Readonly<Record<WorkspaceSettingsSection
 /** English group labels, in panel order. */
 export const WORKSPACE_SETTINGS_GROUP_LABELS: Readonly<Record<WorkspaceSettingsGroup, string>> = {
   workspace: 'Workspace',
-  library: 'Library',
+  agents: 'Agents',
+  automation: 'Automation',
+  data: 'Data & access',
+  infrastructure: 'Infrastructure',
   evals: 'Evals',
   people: 'People',
   billing: 'Billing',

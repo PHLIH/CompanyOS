@@ -11,6 +11,7 @@ import {
   projectSessions,
 } from '@kortix/db';
 import { appAuthorizationForConnectorCall } from '../apps/connector-assertion';
+import { appConnectorActionPath } from './app-connector';
 import { and, desc, eq, gt, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { resolveEmailApiKey } from '../channels/resend-email-api';
 import { bindSlackThreadToSession } from '../channels/slack/binding';
@@ -43,6 +44,7 @@ import {
   resolveSessionConnectorConnectionOutcome,
 } from '../projects/lib/session-connector-bindings';
 import { db } from '../shared/db';
+import { getImpersonationContext } from '../shared/impersonation';
 import { qualifiedColumn } from '../shared/sql-qualified-column';
 import { executeComputerCall } from '../tunnel/core/rpc-core';
 import { APPROVAL_RERUN_WINDOW_MS, DEFAULT_APPROVAL_TTL_SECONDS, approvalNotExpired } from './approval-expiry';
@@ -57,8 +59,10 @@ import {
 } from './credentials';
 import { recordFinishedComposioAuthorization } from './db-deps-connect';
 import { connectorEgressFetch } from './egress';
-import { kortixAgentServiceForUrl } from './kortix-agent/host';
+import { KORTIX_CALLER_SESSION_HEADER, kortixAgentServiceForUrl } from './kortix-agent/host';
+import { KORTIX_CALLER_HEADER, signCaller } from '../shared/in-process-caller';
 import { mintBrowserCallToken } from './kortix-agent/browser/call-token';
+import { enforcedSessionTrust } from '../iam/enforced-session-trust';
 import { CredentialNotSharedError } from './gateway';
 import type { ExecutionRecord, GatewayAction, GatewayConnector, GatewayDeps, HeldApprovalVerdict } from './gateway';
 import { HELD_RUN_CEILING_MS, sealHeldInput } from './held-call-store';
@@ -342,6 +346,7 @@ export function toGatewayConnector(
     connectionOwnerType: connection?.ownerType ?? null,
     slug: row.slug,
     provider: row.providerType,
+    app: row.providerType === 'app' ? String((row.config as { app?: unknown }).app ?? '') || null : null,
     platform: channelPlatform(row.config),
     baseUrl: baseUrlOf(row),
     auth,
@@ -451,6 +456,16 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
     attachmentStore: connectorAttachmentStore,
     // Spec 2026-09-22 §2.5: an agent session calling a same-project Kortix App.
     appAuthorizationFor: (input) => appAuthorizationForConnectorCall(input),
+    // An App connector's action, run by the App with the account's credential for this call.
+    callAppAction: async (input) => {
+      // Lazy: the App runtime loads only when an App connector's action runs.
+      const { callAppTarget } = await import('../apps/app-call');
+      const answer = await callAppTarget({
+        projectId: input.projectId, app: input.app, method: 'POST', path: appConnectorActionPath(input.action),
+        payload: { input: input.args, account: input.account }, headers: {}, readJson: true,
+      });
+      return { status: answer.status ?? 502, ok: answer.ok, data: answer.json ?? (answer.ok ? {} : { error: answer.error }) };
+    },
     connectorDataBoundaryRefusal: async (accountId) =>
       (await accountDataBoundary(accountId)) ? dataBoundaryRefusal('connectors').error : null,
     loadConnectorBySlug: async (projectId, slug) => {
@@ -476,6 +491,15 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
         connector.connectionTunnelId = machine?.tunnelId ?? null;
       }
       return connector;
+    },
+    loadAccountlessConnector: async (projectId, slug) => {
+      const [row] = await db
+        .select()
+        .from(connectors)
+        .where(and(eq(connectors.projectId, projectId), eq(connectors.slug, slug)))
+        .limit(1);
+      // The /call route checked the caller may use the connector (principalMayUseConnector) before the gateway ran.
+      return row ? toGatewayConnector(row, null) : null;
     },
     selectComputerAccount: async (projectId, slug, selector) => {
       const [row] = await db
@@ -794,11 +818,13 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
       const account = await loadPhoneNumberAccount(projectId, connectionId).catch(() => null);
       return account ? mintPhoneActionToken({ p: projectId, c: account.connectionId, s: sessionId }) : null;
     },
-    browserCallToken: (input) => mintBrowserCallToken(input),
+    browserCallToken: (input) => mintBrowserCallToken({ ...input, actingAs: getImpersonationContext() !== null }),
     loadPolicies: loadConnectorPoliciesFor,
     loadPolicySet: loadConnectorPolicySetFor,
     loadProjectPolicies: loadProjectPoliciesFor,
     loadDefaultMode: loadDefaultModeFor,
+    // Untrusted rules apply only where the workspace turned `untrusted_sessions` on.
+    sessionTrust: (sessionId) => enforcedSessionTrust(principal.projectId, sessionId),
     // The link expires with the approval it points at (`expires_at`). A failed
     // read still mints the link, with the default 24 h token.
     mintApprovalLink: async ({ projectId, executionId, sessionId }) => {
@@ -838,8 +864,26 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
     // shared tunnel RPC core (wire permission → relay → audit).
     executeComputerCall,
     // Every connector request resolves and checks its target, on each
-    // redirect hop too. See egress.ts.
-    fetchImpl: connectorEgressFetch,
+    // redirect hop too. See egress.ts. Kortix's own in-process servers also
+    // learn the calling session and the signed caller (kortix-agent/host.ts),
+    // set last so no declared header can name another session or caller.
+    fetchImpl: (url, init) =>
+      connectorEgressFetch(
+        url,
+        kortixAgentServiceForUrl(url)
+          ? {
+              ...init,
+              headers: {
+                ...init.headers,
+                [KORTIX_CALLER_SESSION_HEADER]: principal.sessionId ?? '',
+                // The caller the `kortix` connector acts as, signed: no configured header can forge it.
+                [KORTIX_CALLER_HEADER]: principal.tokenId
+                  ? signCaller({ tokenId: principal.tokenId, sessionId: principal.sessionId, approvedExecutionId: principal.approvedExecutionId ?? null })
+                  : '',
+              },
+            }
+          : init,
+      ),
     markCredentialRejected: async (connectionId, rejected) => {
       await db
         .update(connectorConnections)
@@ -859,5 +903,6 @@ export function makeDbGatewayDeps(principal: ConnectorPrincipal): GatewayDeps {
       return row?.kind ?? null;
     },
     enforcePolicies: true,
+    requestedAccount: principal.requestedConnectorAccount ?? null,
   };
 }

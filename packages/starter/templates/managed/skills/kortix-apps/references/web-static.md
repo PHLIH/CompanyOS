@@ -49,6 +49,37 @@ esbuild: with npm 12 run `npm install-scripts approve esbuild` in each
 package directory (it records `allowScripts` in `package.json`); with pnpm 11
 add `allowBuilds: { esbuild: true }` to `pnpm-workspace.yaml`.
 
+## Icon
+
+Every person-facing static App ships an icon. Kortix reads it at each
+publish and shows it in the App's browser tab, the Kortix sidebar, the Apps
+page, the App header and the phone app. An App with none shows a generic
+glyph.
+
+1. Draw one SVG for this App, `viewBox="0 0 32 32"`: one simple shape, or one
+   or two letters, that says what the App does (a funnel for a sales pipeline,
+   a calendar page for bookings). Flat fills only. It must read at 16 px on a
+   light and on a dark background: draw it on its own filled square, or use a
+   color with contrast on both.
+2. Put it at the root of the build output as `favicon.svg`:
+
+   | Source | Where |
+   | --- | --- |
+   | Vite or React | `public/favicon.svg` (Vite copies `public/` into `dist/`) |
+   | Plain HTML | next to `index.html` |
+   | Next.js static export | `app/icon.svg` (Next.js writes the link); delete the scaffold's `app/favicon.ico` |
+
+3. Link it in the `<head>` of the root `index.html` (not for Next.js):
+   `<link rel="icon" type="image/svg+xml" href="/favicon.svg" />`.
+   Delete the scaffold's icon and its link (`public/vite.svg`, `/vite.svg`).
+
+Kortix uses the first `rel="icon"` link in the `<head>` of the root
+`index.html`, else `apple-touch-icon`, else `favicon.ico`. The file must be
+in the upload, an `image/*` type, and at most 1 MiB: a `data:` URL or a file
+on another origin is not used. The deploy logs `[site_icon] Icon:
+favicon.svg`, or a `[site_icon_missing]` warning when it found none. A
+rollback shows the icon of the release it restores.
+
 ## Caching
 
 HTML and every other file revalidate on each request (ETag, `304`). Build
@@ -78,6 +109,10 @@ support `Range` requests.
    and hashed entry asset as `/`.
 5. For a non-public App, fetch the stable URL without credentials and confirm
    it returns `401` before testing authorized access.
+6. A person-facing App: `app.icon_url` is not null. Fetch it with no
+   credentials: status `200` and an `image/*` content type. A null
+   `icon_url` means the deploy logged `site_icon_missing`: fix the link
+   (Icon, above) and deploy again.
 
 A static App has no runtime: `start` and `stop` answer
 `409 static_app_no_runtime`, `kortix apps ls` prints `static` as its state,
@@ -88,6 +123,6 @@ offline. A rollback switches traffic at once.
 
 `kortix apps logs <slug> <deployment-id>` prints the deployment's events, one
 per line, for example `<time> kortix  [site_published] Published 12 files (12
-new, 0 unchanged)`. A failed deploy names its cause in the deployment's
+new, 0 unchanged)` and `<time> kortix  [site_icon] Icon: favicon.svg`. A failed deploy names its cause in the deployment's
 `error_code` (`invalid_site` for a missing root, an empty root, too many
 files, or a file that is too large).

@@ -21,6 +21,9 @@ export function registerChannelHealthRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/channels/health',
+      operationId: 'channels.health.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['channels'],
       summary: "Delivery health of the workspace's channels",
       description:

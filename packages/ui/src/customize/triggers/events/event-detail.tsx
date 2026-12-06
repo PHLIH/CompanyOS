@@ -51,8 +51,9 @@ import { errorToast, successToast } from '../../../primitives/toast';
 import { UiLink as Link, useUiViewerId } from '../../../providers/ui-provider';
 import { useTriggerControls } from '../schedule/trigger-controls';
 import { workspaceEventHref } from './events-href';
-import { claimOf, eventProducer, formatEventData } from './events-logic';
-import { useStateLabel } from './events-view';
+import { claimOf, eventProducer, eventTitle, formatEventData } from './events-logic';
+import { useEmitterTitle, useStateLabel } from './events-view';
+import { useEventCatalogIndex } from '../schedule/use-event-catalog';
 
 const absolute = (iso: string, locale: string) =>
   new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' });
@@ -102,14 +103,19 @@ function EventPanel({ projectId, eventId }: { projectId: string; eventId: string
   const query = useWorkspaceEvent(projectId, eventId);
   const detail = query.data;
   const notFound = query.error instanceof ApiError && query.error.status === 404;
+  // The name its source declares leads; the type follows for whoever writes a trigger on it.
+  const catalog = useEventCatalogIndex(projectId);
+  const emitterTitle = useEmitterTitle();
+  const title = detail ? eventTitle(detail.event.type, catalog.get(detail.event.type)?.spec, emitterTitle) : null;
 
   return (
     <>
       <SplitSheetHeader closeLabel={t('close')}>
         {detail ? (
           <>
-            <SplitSheetTitle className="font-mono">{detail.event.type}</SplitSheetTitle>
+            <SplitSheetTitle className={title ? undefined : 'font-mono'}>{title ?? detail.event.type}</SplitSheetTitle>
             <SplitSheetDescription>
+              {title ? <span className="font-mono">{detail.event.type} · </span> : null}
               <time dateTime={detail.event.time}>{absolute(detail.event.time, locale)}</time>
             </SplitSheetDescription>
           </>

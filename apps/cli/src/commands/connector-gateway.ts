@@ -40,7 +40,7 @@ import {
   parseExecArgs,
   stringValue,
 } from '../connector-gateway/io.ts';
-import { saveCallerOnly } from '../connector-gateway/caller-only.ts';
+import { forStdout, hideCallerOnly, saveCallerOnly } from '../connector-gateway/caller-only.ts';
 import { saveResult } from '../connector-gateway/result-spill.ts';
 import { resolveProjectId } from '../project-link.ts';
 import { tokenRejectedLine } from '../command-helpers.ts';
@@ -315,15 +315,17 @@ async function call({ args, flags, repeated }: Invocation): Promise<void> {
   const raw = result as typeof result & { upstream_error?: string; error?: string };
   const toolError = raw.status === 'tool_error' || typeof raw.upstream_error === 'string';
   if (toolError) {
-    out({ ...result, ok: false, status: 'tool_error', error: raw.error ?? raw.upstream_error ?? 'the tool reported an error' });
+    out(forStdout(hideCallerOnly({ ...result, ok: false, status: 'tool_error', error: raw.error ?? raw.upstream_error ?? 'the tool reported an error' })));
     throw new ExitAfterOutput(1);
   }
-  // `--secrets-to <file>`: `caller_only` values (a password, a code) go to a
-  // private file, never to stdout, so they stay out of the session transcript.
+  // Stdout is the session transcript: a `caller_only` value (a password, a
+  // code, a CDP URL) never reaches it. `--secrets-to <file>` puts the values in
+  // a private file; without it they are hidden and the answer says how to get
+  // them. `--out <file>` keeps the whole result in that file and prints a summary.
   const secretsPath = stringValue(flags['secrets-to']);
-  const printed = secretsPath ? await saveCallerOnly(result, resolve(secretsPath)) : result;
+  const kept = secretsPath ? await saveCallerOnly(result, resolve(secretsPath)) : result;
   const outPath = stringValue(flags.out);
-  out(outPath ? await saveResult(printed, resolve(outPath)) : printed);
+  out(forStdout(outPath ? await saveResult(kept, resolve(outPath)) : secretsPath ? kept : hideCallerOnly(kept)));
 }
 
 async function upload({ args, flags }: Invocation): Promise<void> {

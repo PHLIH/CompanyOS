@@ -58,7 +58,7 @@
 import type { AgentGrant, changeRequests } from '@kortix/db';
 import { isMyKortixAgentName } from '@kortix/shared';
 import { PROJECT_ACTIONS } from '../iam/actions';
-import { agentMayPerform } from '../iam/agent-scope';
+import { agentListAllows as agentMayPerform } from '../iam/kortix-rules';
 import { actorForToken, isAgentPrincipalActor, type Actor } from '../iam/actor';
 import { authorize } from '../iam/authorize';
 import { resolveFeatureFlag } from '../feature-flags/registry';

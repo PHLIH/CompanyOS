@@ -12,6 +12,7 @@ import { releaseConfigOf, servingGroups } from './release-config';
 import { projectsView } from '../workspaces/rows';
 import { transitionAppRuntime } from './runtime-status';
 import { appHostLabel } from './hostnames';
+import { qualifiedColumn } from '../shared/sql-qualified-column';
 
 const WAKE_LEASE_MS = 2 * 60_000;
 
@@ -58,8 +59,8 @@ export async function listServedAppHosts(): Promise<Array<[label: string, accoun
       services: sql<string[] | null>`(
         select array_agg(service->>'name')
         from jsonb_array_elements(case
-          when ${appDeployments.hostingType} <> 'static' and jsonb_typeof(${appDeployments.config}->'services') = 'array'
-          then ${appDeployments.config}->'services' else '[]'::jsonb end) as service
+          when ${qualifiedColumn(appDeployments.hostingType)} <> 'static' and jsonb_typeof(${qualifiedColumn(appDeployments.config)}->'services') = 'array'
+          then ${qualifiedColumn(appDeployments.config)}->'services' else '[]'::jsonb end) as service
       )`,
     })
     .from(apps)

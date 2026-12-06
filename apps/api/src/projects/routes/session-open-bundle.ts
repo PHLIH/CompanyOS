@@ -103,10 +103,13 @@ function failed(error: unknown): { known: false; reason: string } {
   return { known: false, reason: 'leg_failed' };
 }
 
-const sessionSnapshotRoute = (path: string, summary: string) =>
+const sessionSnapshotRoute = (path: string, operationId: string, summary: string) =>
   createRoute({
     method: 'get',
     path,
+    operationId,
+    'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_READ,
+    'x-kortix-exposure': 'agent',
     tags: ['sessions'],
     summary,
     ...auth,
@@ -191,13 +194,7 @@ const handleSessionSnapshot: RouteHandler<ReturnType<typeof sessionSnapshotRoute
         const [defaults, mayUseManaged, hidden] = await Promise.all([
           getAccountModelDefaults(accountId, projectId),
           accountMayUseManagedModels(accountId),
-          hiddenResourcesForRequest({
-            userId: loaded.userId,
-            accountId,
-            projectId,
-            actingTokenId: (c.get('iamTokenId') as string | undefined) ?? undefined,
-            row: loaded.row,
-          }),
+          hiddenResourcesForRequest({ actor: loaded.actor, projectId }),
         ]);
         const freeTier = !mayUseManaged;
         // The project-level resolution, exactly as `GET .../model-defaults`
@@ -373,6 +370,7 @@ export function registerSessionOpenBundleRoutes(): void {
   projectsApp.openapi(
     sessionSnapshotRoute(
       '/{workspaceId}/sessions/{sessionId}/snapshot',
+      'sessions.snapshot.get',
       'Get the session snapshot (state, prompts, audit) in one read',
     ),
     handleSessionSnapshot,
@@ -385,6 +383,7 @@ export function registerSessionOpenBundleRoutes(): void {
   projectsApp.openapi(
     sessionSnapshotRoute(
       '/{workspaceId}/sessions/{sessionId}/open-bundle',
+      'sessions.open_bundle.get',
       'Get the session snapshot (legacy open-bundle path)',
     ),
     handleSessionSnapshot,

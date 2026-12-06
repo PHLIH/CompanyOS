@@ -321,6 +321,8 @@ export interface SessionChatInputProps {
   clearOnSend?: ComposerSendReset;
   modelRequired?: boolean;
   modelsLoading?: boolean;
+  /** The model catalog failed to load: the picker offers this retry. */
+  onRetryModels?: () => void;
   autoFocus?: boolean;
   placeholder?: string;
   /**
@@ -650,6 +652,7 @@ function ComposerImpl(props: SessionChatInputProps) {
   clearOnSend = true,
   modelRequired = false,
   modelsLoading = false,
+  onRetryModels,
   autoFocus,
   placeholder = 'Ask anything…',
   hint,
@@ -1445,33 +1448,32 @@ function ComposerImpl(props: SessionChatInputProps) {
   const {
     hasSelectableModels,
     isSelectableModel,
-    entitlementsPending,
     canConnectProvider,
     openConnectProvider,
     modal: providerModal,
   } = useModelConnectionGate(models);
-  const availableSelectedModel = entitlementsPending
-    ? selectedModel
-    : resolveAvailableSelectedModel(selectedModel, isSelectableModel);
+  const availableSelectedModel = resolveAvailableSelectedModel(selectedModel, isSelectableModel);
   // A program agent (`run`) runs its command, never a model: no model is needed to send.
   const programAgent = resolveProgramAgent(primaryAgents, selectedAgent);
   const needsModel = modelRequired && !programAgent;
+  // A catalog that failed to load is not an empty one: its answer is not in
+  // yet either, so nothing below reads it as "no model". The picker offers the
+  // retry (KRTX-5451).
+  const catalogPending = modelsLoading || !!onRetryModels;
   const modelUnavailable = isModelRequiredButUnavailable({
     modelRequired: needsModel,
     selectedModel: availableSelectedModel,
     lockForQuestion,
-    // The same two "not in yet" flags `noModelsConnected` below reads. Without
-    // them this refused every send made before the catalog landed — project
-    // home paints a focusable composer ~1.1s after navigation, while
+    // The same "not in yet" flag `noModelsConnected` below reads. Without it
+    // this refused every send made before the catalog landed — project home
+    // paints a focusable composer ~1.1s after navigation, while
     // `/model-picker`, `/detail` and `/model-defaults` are all still in flight.
-    modelsLoading,
-    entitlementsPending,
+    modelsLoading: catalogPending,
   });
   const noModelsConnected =
     needsModel &&
     !lockForQuestion &&
-    !modelsLoading &&
-    !entitlementsPending &&
+    !catalogPending &&
     (!availableSelectedModel || !hasSelectableModels);
   // Quotes alone are a message — but not an answer: a question-locked send
   // takes only the typed text, so quotes cannot enable it there.
@@ -2255,7 +2257,7 @@ function ComposerImpl(props: SessionChatInputProps) {
         submittedPrefillId: submittedPrefillIdRef.current,
         // A prefill never opens the provider setup by itself: it waits for a model.
         submitDisabled: submitDisabled || modelUnavailable,
-        loading: modelsLoading || entitlementsPending,
+        loading: catalogPending,
       })
     ) {
       return;
@@ -2268,8 +2270,7 @@ function ComposerImpl(props: SessionChatInputProps) {
     landedPrefillId,
     submitDisabled,
     modelUnavailable,
-    modelsLoading,
-    entitlementsPending,
+    catalogPending,
   ]);
 
   /**

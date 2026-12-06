@@ -99,6 +99,7 @@ const WORKERS: Record<string, string> = {
   'email-billing': 'worker/jobs/email-billing.ts',
   'app-domains': 'worker/jobs/app-domains.ts',
   'browser-accounts': 'worker/jobs/browser-accounts.ts',
+  'session-browsers': 'worker/jobs/browser-accounts.ts',
   'phone-texting-campaign': 'worker/jobs/phone-usage.ts',
   'product-usage-daily': 'worker/jobs/product-usage.ts',
 };

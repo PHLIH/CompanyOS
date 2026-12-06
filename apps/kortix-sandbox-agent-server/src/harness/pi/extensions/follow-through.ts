@@ -62,6 +62,12 @@ const READ = /^(?:[a-z0-9]+[_.-])?(?:get|list|fetch|search|find|read|count)(?:[_
 const WAKE_ACTIONS = new Set(['follow_up', 'wake_on', 'create', 'automate'])
 /** The tools whose work reports back by itself: a promise to report it needs no wake-up. */
 const DELEGATING = new Set(['agent', 'task', 'workflow', 'send_message'])
+/**
+ * Connector calls whose answer Kortix delivers by itself: a browser handoff and a Browser account
+ * sign-in link wake the session when the person presses Done, or when the request times out. They
+ * need no wake-up, and a note asking for one made the agent explain to the person why it set none.
+ */
+const REPORTS_BACK = new Set(['kortix-browser.request_human', 'kortix-browser.create_account'])
 const WAKE_COMMAND = /\bkortix\s+(?:loops?\s+(?!ls\b|list\b|rm\b|delete\b|pause\b)|triggers\s+add\b|goals\s+new\b)/
 
 function blocks(message: Message): Block[] {
@@ -99,19 +105,29 @@ export function setWakeUp(run: readonly Message[]): boolean {
   )
 }
 
-/** The run handed work to a colleague, a workflow or another session. */
+/** Each connector call of the run, as `[slug, action]`, in order. */
+function connectorCalls(run: readonly Message[]): [string, string][] {
+  return run.flatMap((message) =>
+    blocks(message)
+      .filter((block) => block.type === 'toolCall')
+      .flatMap((block) => [...callText(block).matchAll(CONNECTOR_CALL)].map(([, slug, action]): [string, string] => [slug!, action!])),
+  )
+}
+
+/** The run handed work to a colleague, a workflow, another session or the person (a browser handoff). */
 function delegated(run: readonly Message[]): boolean {
-  return run.some((message) => blocks(message).some((block) => block.type === 'toolCall' && DELEGATING.has(block.name ?? '')))
+  return (
+    run.some((message) => blocks(message).some((block) => block.type === 'toolCall' && DELEGATING.has(block.name ?? ''))) ||
+    connectorCalls(run).some(([slug, action]) => REPORTS_BACK.has(`${slug}.${action}`))
+  )
 }
 
 /** `gmail.reply_to_thread`: each outward connector call of the run, in order, once. */
 export function outwardActions(run: readonly Message[]): string[] {
   const found = new Set<string>()
-  for (const message of run) {
-    for (const block of blocks(message)) {
-      if (block.type !== 'toolCall') continue
-      for (const [, slug, action] of callText(block).matchAll(CONNECTOR_CALL)) if (!READ.test(action!) && OUTWARD.test(action!)) found.add(`${slug}.${action}`)
-    }
+  for (const [slug, action] of connectorCalls(run)) {
+    const call = `${slug}.${action}`
+    if (!REPORTS_BACK.has(call) && !READ.test(action) && OUTWARD.test(action)) found.add(call)
   }
   return [...found]
 }

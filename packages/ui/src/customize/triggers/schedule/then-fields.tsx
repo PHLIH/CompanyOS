@@ -36,6 +36,7 @@ export function ThenFields({
   patch,
   payloadSchema,
   logSample = null,
+  declaredFields,
   error,
 }: {
   /** The workspace whose servable models the Model picker lists. */
@@ -47,6 +48,8 @@ export function ThenFields({
   payloadSchema: Record<string, unknown> | null | undefined;
   /** An event trigger: a recent matching event, whose `data` fields become variables. */
   logSample?: { type: string; subject: string | null; data: Record<string, unknown> } | null;
+  /** The data fields the picked event's source declares (the event catalog): chips before any such event happened. */
+  declaredFields?: Record<string, { type: string; description: string }>;
   error?: string;
 }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
@@ -196,7 +199,7 @@ export function ThenFields({
         ) : draft.kind === 'event' && draft.eventType ? (
           <PromptVariableHints payloadSchema={payloadSchema} onInsert={insertVariable} />
         ) : draft.kind === 'log' ? (
-          <LogVariableHints variables={logVariables(logSample)} onInsert={insertVariable} />
+          <LogVariableHints variables={logVariables(logSample, declaredFields)} onInsert={insertVariable} />
         ) : (
           <p className="text-muted-foreground text-xs leading-relaxed text-pretty">
             {tI18nComplete.raw('text03956d4b33dc')}

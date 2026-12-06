@@ -25,6 +25,7 @@ import {
   useModelStore,
 } from '@kortix/sdk/react';
 import {
+  ArrowCounterClockwiseIcon as ArrowCounterClockwise,
   CheckIcon as Check,
   CaretDownIcon as ChevronDown,
   CaretRightIcon as CaretRight,
@@ -386,6 +387,8 @@ export interface ModelSelectorProps {
   unsetLabel?: string;
   disabled?: boolean;
   modelsLoading?: boolean;
+  /** The catalog failed to load: the empty list offers this retry instead of "No models available". */
+  onRetryModels?: () => void;
   triggerLabelClassName?: string;
   /** `secondary` for a page-level control; the composer keeps `ghost`. */
   triggerVariant?: 'ghost' | 'secondary';
@@ -443,6 +446,7 @@ export function ModelSelector({
   unsetLabel,
   disabled = false,
   modelsLoading = false,
+  onRetryModels,
   triggerLabelClassName,
   triggerVariant = 'ghost',
   appearance = 'chip',
@@ -478,7 +482,6 @@ export function ModelSelector({
     openConnectProvider,
     openUpgrade,
     modal: connectionModal,
-    entitlementsPending,
     isSelectableModel,
     showUpgradeOption,
   } = useModelConnectionGate(models);
@@ -505,9 +508,7 @@ export function ModelSelector({
     !projectId || caps[PROJECT_ACTIONS.PROJECT_MODEL_WRITE]?.allowed === true;
   const rowDefaultControls = canManageModels ? defaultControls : undefined;
 
-  const availableSelectedModel = entitlementsPending
-    ? selectedModel
-    : resolveAvailableSelectedModel(selectedModel, isSelectableModel);
+  const availableSelectedModel = resolveAvailableSelectedModel(selectedModel, isSelectableModel);
   const current = models.find(
     (m) =>
       m.providerID === availableSelectedModel?.providerID &&
@@ -515,7 +516,7 @@ export function ModelSelector({
   );
   // The pill names the model, never its plan suffix: "GPT-6 Luna", not "GPT-6 Luna (ChatGPT)".
   const displayName = (current && pickerModelName(current)) || unsetLabel || t('noModel');
-  const triggerLoading = !current && (modelsLoading || entitlementsPending);
+  const triggerLoading = !current && modelsLoading;
   const triggerLabel = triggerLoading
     ? <span className="bg-primary/10 inline-block h-3.5 w-20 animate-pulse rounded-md" aria-hidden="true" />
     : displayName;
@@ -750,7 +751,17 @@ export function ModelSelector({
     />
   );
 
-  const noModelsState = (
+  const noModelsState = onRetryModels ? (
+    <div className="px-3 py-5 text-center" role="alert">
+      <div className="text-foreground text-sm font-medium">{tModel('loadFailed')}</div>
+      <div className="mt-4 flex justify-center">
+        <Button type="button" size="xs" variant="outline" onClick={onRetryModels}>
+          <ArrowCounterClockwise className="size-3.5" />
+          {tModel('retry')}
+        </Button>
+      </div>
+    </div>
+  ) : (
     <div className="px-3 py-5 text-center">
       <div className="text-foreground text-sm font-medium">{tModel('empty.title')}</div>
       <p className="text-muted-foreground mx-auto mt-1 max-w-[220px] text-xs leading-5">
@@ -798,7 +809,7 @@ export function ModelSelector({
       {grouped.length > 1 && <CommandSeparator className="bg-border/60" />}
 
       <CommandList className={inline ? 'max-h-none min-h-0 flex-1' : 'max-h-[380px]'}>
-        {modelsLoading || entitlementsPending ? (
+        {modelsLoading ? (
           <div
             className="flex min-h-32 items-center justify-center"
             role="status"
@@ -1058,7 +1069,7 @@ export function ModelSelector({
               onPick={handleSelect}
               isFavorite={pickerModelStore.isFavorite}
               setFavorite={pickerModelStore.setFavorite}
-              loading={modelsLoading || entitlementsPending}
+              loading={modelsLoading}
               emptyState={noModelsState}
               searchEmpty={searchEmptyState}
               onConnectChatGpt={chatGptAvailable ? handleOpenChatGpt : undefined}

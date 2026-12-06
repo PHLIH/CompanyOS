@@ -29,6 +29,8 @@ export { resetIdentityState } from './reset-identity-state';
 export * from './runtime-hooks';
 export { useRuntimeSupports } from './use-runtime-supports';
 export { useHasSessionDesktop } from './use-has-session-desktop';
+// Whether the session has the person's own computer (`GET /kortix/computer`).
+export { useSessionComputer } from './use-session-computer';
 // The session's one live connection (R5.3). `useSession` mounts it; a host that
 // runs its own copy of a poll (self-heal, sync) gates it on this.
 export { useSessionStreamConnected, useSessionStreamEnded } from './use-session-stream';
@@ -170,7 +172,7 @@ export {
 } from './use-project-triggers';
 // The workspace event log: the live list, one event with its runs, the types seen, emit.
 export {
-  useWorkspaceEvents, useWorkspaceEvent, useWorkspaceEventDetails, useWorkspaceEventTypes, useEmitWorkspaceEvents,
+  useWorkspaceEvents, useWorkspaceEvent, useWorkspaceEventDetails, useWorkspaceEventTypes, useWorkspaceEventCatalog, useEmitWorkspaceEvents,
   workspaceEventsKey, workspaceEventListKey, workspaceEventKey, workspaceEventTypesKey,
   prependWorkspaceEvents, buildWorkspaceEventDetailQueries,
   type WorkspaceEventsFilter, type WorkspaceEventsOptions,
@@ -296,6 +298,7 @@ export * from './use-teams-installations';
 export * from './use-tunnel';
 export * from './use-chrome-connections';
 export * from './use-browser-accounts';
+export * from './use-session-browser';
 export * from './use-admin-sandboxes';
 export * from './use-authenticated-preview-url';
 export * from './use-static-file-preview';

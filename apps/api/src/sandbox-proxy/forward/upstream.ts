@@ -68,6 +68,26 @@ export function forwardsClientEncoding(port: number, remainingPath: string): boo
 // loses nothing.
 const previewUseThrottle = createExtendThrottle(60_000);
 
+/**
+ * A person typed in a terminal of this box. The proxy carried the frame, so
+ * the box cannot forge it: the same control-plane observation as preview use.
+ * It earns the same grant through the same throttle, so every terminal socket
+ * and every preview request of one box share one deadline write per minute.
+ *
+ * Fire-and-forget: the caller never waits and never sees a failure. The caller
+ * gates on the frame being input and on the principal not being the sandbox
+ * (`resolvePreviewWsUpstream`).
+ */
+export function extendDeadlineOnTerminalInput(sandboxId: string): void {
+  if (!previewUseThrottle.take(sandboxId)) return;
+  void extendSandboxDeadline({ externalId: sandboxId }, previewGrantMs()).catch((err) =>
+    logger.warn('[deadline] terminal-input extend failed', {
+      sandboxId,
+      error: err instanceof Error ? err.message : String(err),
+    }),
+  );
+}
+
 /** The connect timer's abort reason (see `sendUpstreamAttempt`). `retry.ts`
  *  matches this exact message to tell the proxy's own connect timeout from any
  *  other TimeoutError — a client abort reuses the DOMException name with a

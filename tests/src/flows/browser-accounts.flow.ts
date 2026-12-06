@@ -1,6 +1,6 @@
 /**
  * The Browser connector (`/v1/projects/:projectId/browser-accounts/*`, flag
- * `browser_accounts`). Spec: tests/spec/end-to-end.md § Browser connector.
+ * `platinum_browser`). Spec: tests/spec/end-to-end.md § Browser connector.
  * Source of truth: apps/api/src/projects/routes/browser-accounts.ts and
  * apps/api/src/connectors/kortix-agent/browser/.
  *
@@ -60,14 +60,14 @@ flow(
     const { project, world, owner } = await openWorld(ctx);
     const params = { projectId: project.id };
 
-    await ctx.step('ANON → 401; with browser_accounts off (the default) every route → 403 feature_disabled', async () => {
+    await ctx.step('ANON → 401; with platinum_browser off (the default) every route → 403 feature_disabled', async () => {
       (await ctx.client.as(ctx.P.ANON).get(R.list, { params })).status(401);
       const off = await owner.get(R.list, { params });
-      off.status(403).body().has('$.code', 'feature_disabled').has('$.feature', 'browser_accounts');
+      off.status(403).body().has('$.code', 'feature_disabled').has('$.feature', 'platinum_browser');
       expectCode(await owner.post(R.list, { site_url: 'https://www.example.com' }, { params }), 403, 'feature_disabled');
     });
 
-    await world.setFeature('browser_accounts', true);
+    await world.setFeature('platinum_browser', true);
 
     await ctx.step('flag on: GET lists no account yet, the countries, the regions, and the default browser settings', async () => {
       const body = (await owner.get(R.list, { params }))
@@ -78,7 +78,7 @@ flow(
       // No Platinum here: no region is listed, so the UI offers no region choice.
       if (!Array.isArray(body.regions) || body.regions.length !== 0) throw new Error(JSON.stringify(body.regions));
       const d = body.default_settings;
-      if (d.proxy !== 'managed' || d.display !== 'headful' || d.os !== 'auto' || d.country !== 'US' || d.idle_minutes !== 0 || d.max_minutes !== 60) {
+      if (d.proxy !== 'managed' || d.display !== 'headless' || d.os !== 'auto' || d.country !== 'US' || d.idle_minutes !== 0 || d.max_minutes !== 60) {
         throw new Error(`defaults: ${JSON.stringify(d)}`);
       }
     });
@@ -105,9 +105,9 @@ flow(
       expectCode(await add({ region: 'eu-west' }), 400, 'browser_account_settings_invalid', 'region');
     });
 
-    await ctx.step('an add whose browser cannot open (no Platinum here) → 502, and leaves no account behind', async () => {
+    await ctx.step('an add whose browser cannot open (no Platinum here) → 503, and leaves no account behind', async () => {
       const r = await owner.post(R.list, { site_url: 'www.kortix-flow.example.com/login', label: 'Flow site' }, { params });
-      expectCode(r, 502, 'browser_account_platform_error');
+      expectCode(r, 503, 'browser_account_platform_error');
       const body = (await owner.get(R.list, { params })).status(200).json<{ accounts: unknown[] }>();
       if (body.accounts.length !== 0) throw new Error(`a failed add left ${JSON.stringify(body.accounts)}`);
     });
@@ -120,7 +120,7 @@ flow(
         await owner.post(R.complete, {}, { params: missing }),
         await owner.post(R.cancel, {}, { params: missing }),
         await owner.patch(R.one, { settings: { display: 'headless' } }, { params: missing }),
-        await owner.delete(R.one, { params: missing }),
+        await owner.del(R.one, { params: missing }),
       ]) {
         expectCode(r, 404, 'browser_account_not_found');
       }

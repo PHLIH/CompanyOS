@@ -10,6 +10,14 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import { Hono } from 'hono';
 import * as realSsoRepository from '../repositories/sso';
+// Spread each real module: `mock.module` replaces it wholesale, and the
+// router's import graph reads exports these tests do not stub.
+import * as realIam from '../iam';
+import * as realAudit from '../shared/audit';
+import * as realEntitlements from '../billing/services/entitlements';
+import * as realSsoProvisioning from '../accounts/iam/sso-provisioning';
+import * as realAuth from '../middleware/auth';
+import * as realRequireAdmin from '../middleware/require-admin';
 
 const real_iam = await import('../iam');
 mock.module('../iam', () => ({

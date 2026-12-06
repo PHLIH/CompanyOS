@@ -6385,6 +6385,12 @@ export const apps = kortixSchema.table(
     /** The external site allows framing (its X-Frame-Options / CSP frame-ancestors, read when the URL was set). */
     externalFrameable: boolean('external_frameable').default(false).notNull(),
     /**
+     * The external site's icon, an https URL: its page's `<link rel="icon">`,
+     * else `/favicon.ico` on its origin. Read when the URL was set
+     * (apps/external.ts). Null for every App Kortix runs.
+     */
+    externalIconUrl: text('external_icon_url'),
+    /**
      * The gallery folder the App is filed in (the folders artifacts use).
      * Grouping only: it never changes who may open the App. Null: the root.
      * Not in kortix.yaml: a deploy never moves an App between folders.
@@ -6702,6 +6708,13 @@ export const appDeployments = kortixSchema.table(
     buildSpec: jsonb('build_spec').default({}).notNull(),
     /** The resolved release config (`@kortix/shared/app-config` AppReleaseConfig). Null on a release from before it. */
     config: jsonb('config'),
+    /**
+     * A static release's icon: the site path of the file a browser shows in
+     * its tab (the `<link rel="icon">` of `index.html`, else `favicon.ico`).
+     * Set when the files are published (apps/site-icon.ts). Null: no icon, a
+     * server release, or a release published before the column.
+     */
+    iconPath: text('icon_path'),
     /** The deploy strategy this release ran with: rolling, immediate, bluegreen or canary. */
     strategy: varchar('strategy', { length: 16 }),
     /** The release command's outcome: null (none), running, succeeded or failed. */
@@ -8462,6 +8475,10 @@ export const connectorProviderEnum = kortixSchema.enum('connector_provider', [
   // credential, with per-machine auth/scope enforced by the tunnel permission
   // layer.
   'computer',
+  // A workspace App that serves the connector contract (GET /kortix/connector):
+  // the App declares its actions and its events, and Kortix passes the
+  // account's credential to it per call.
+  'app',
 ]);
 
 export const connectorStatusEnum = kortixSchema.enum('connector_status', [
@@ -8565,6 +8582,12 @@ export const connectors = kortixSchema.table(
       .notNull(),
     /** Hash over config+auth — skip catalog re-sync when unchanged. */
     manifestHash: varchar('manifest_hash', { length: 64 }),
+    /**
+     * The events this connector declares (`ConnectorEventType[]`), from its
+     * catalog at sync: an App connector's `GET /kortix/connector`. Null when
+     * its kind declares none here.
+     */
+    events: jsonb('events').$type<Record<string, unknown>[]>(),
     status: connectorStatusEnum('status').default('active').notNull(),
     lastError: text('last_error'),
     lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
@@ -8713,9 +8736,16 @@ export const browserAccounts = kortixSchema.table(
     /**
      * The account's other browser settings (connectors/kortix-agent/browser/settings.ts):
      * proxy, display, OS, locale, timezone, region, timeouts. Applied at every open. A
-     * custom proxy's credentials are a project secret named here, never stored in this row.
+     * custom proxy's credentials are never in this column: they are `proxyCredentialsEnc`.
      */
     settings: jsonb('settings').default({}).$type<Record<string, unknown>>().notNull(),
+    /**
+     * The custom proxy's server and sign-in, sealed with the project secret envelope. Written
+     * only by the Browser account routes (which check the manage gate), read only when the
+     * account's own browser opens. It is not a project secret: no secrets route lists, writes
+     * or binds it, and no connector resolves it. Null: no custom proxy stored.
+     */
+    proxyCredentialsEnc: text('proxy_credentials_enc'),
     /** `connecting` until the first sign-in is saved; `signed_out` when an agent reported the sign-in page. */
     state: varchar('state', { length: 16 })
       .$type<'connecting' | 'connected' | 'signed_out'>()
@@ -8767,18 +8797,26 @@ export const browserAccounts = kortixSchema.table(
  * compute-metering.ts). Open while `closed_at` is NULL. `platinum_sandbox_id`
  * finds the run for Platinum's residential proxy charges
  * (billing/services/residential-proxy-charges.ts).
+ *
+ * Purpose `session` is a session's own cloud browser (the `session_browser`
+ * flag, connectors/kortix-agent/browser/session.ts): no account, and the row is
+ * written before the create with `platinum_browser_id` NULL, so a create that
+ * outlives one launch is picked up by the next. One open `session` row per
+ * session.
  */
 export const browserAccountRuns = kortixSchema.table(
   'browser_account_runs',
   {
     runId: uuid('run_id').defaultRandom().primaryKey().notNull(),
-    browserAccountId: uuid('browser_account_id').notNull(),
+    /** NULL for a session's own browser (purpose `session`). */
+    browserAccountId: uuid('browser_account_id'),
     accountId: uuid('account_id').notNull(),
     projectId: uuid('project_id').notNull(),
     sessionId: text('session_id'),
     userId: uuid('user_id'),
-    purpose: varchar('purpose', { length: 8 }).$type<'connect' | 'agent'>().notNull(),
-    platinumBrowserId: text('platinum_browser_id').notNull(),
+    purpose: varchar('purpose', { length: 8 }).$type<'connect' | 'agent' | 'session'>().notNull(),
+    /** NULL only while a session browser's create is in flight. */
+    platinumBrowserId: text('platinum_browser_id'),
     platinumSandboxId: text('platinum_sandbox_id'),
     openedAt: timestamp('opened_at', { withTimezone: true }).defaultNow().notNull(),
     closedAt: timestamp('closed_at', { withTimezone: true }),
@@ -8787,10 +8825,17 @@ export const browserAccountRuns = kortixSchema.table(
     proxyBytes: bigint('proxy_bytes', { mode: 'number' }),
   },
   (table) => [
-    check('browser_account_runs_purpose_check', sql`${table.purpose} IN ('connect', 'agent')`),
+    check('browser_account_runs_purpose_check', sql`${table.purpose} IN ('connect', 'agent', 'session')`),
+    check(
+      'browser_account_runs_shape_check',
+      sql`(${table.purpose} = 'session') OR (${table.browserAccountId} IS NOT NULL AND ${table.platinumBrowserId} IS NOT NULL)`,
+    ),
     index('browser_account_runs_account_idx').on(table.browserAccountId, table.openedAt),
     uniqueIndex('browser_account_runs_browser_uniq').on(table.platinumBrowserId),
     index('browser_account_runs_sandbox_idx').on(table.platinumSandboxId),
+    uniqueIndex('browser_account_runs_session_open_unique')
+      .on(table.sessionId)
+      .where(sql`${table.purpose} = 'session' AND ${table.closedAt} IS NULL`),
   ],
 );
 

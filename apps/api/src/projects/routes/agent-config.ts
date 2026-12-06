@@ -56,7 +56,7 @@ import {
   dropEmptyPolicySets,
 } from '../lib/agent-config-v2';
 import { projectsApp } from '../lib/app';
-import { hiddenResourcesForRequest } from '../lib/project-resources';
+import { hiddenResourcesForRequest, hiddenResourcesForWrite, resourceDenierAtRef, type ResourceDenier } from '../lib/project-resources';
 import { AgentBehaviorConfigSchema } from '../lib/compile-agent-config';
 import { withProjectGitAuth } from '../lib/git';
 import { loadManifestForEdit } from '../lib/triggers';
@@ -180,12 +180,35 @@ function pushPolicyRejectedBody(branch: string) {
 }
 
 /**
- * A v3 agent's prompt file text, read with `reader`, or null when it names
- * none or the file is absent.
+ * `manifest` with no agent `name` and no default agent: the manifest the
+ * default-agent validator reads for an agent the caller's scope hides. It
+ * never accepts `name` as the default, so the answer is an undeclared agent's.
  */
-async function promptFileText(reader: ConfigRefReader, block: Record<string, unknown> | null): Promise<string | null> {
+function withoutAgent(manifest: Awaited<ReturnType<typeof loadManifestForEdit>>, name: string): typeof manifest {
+  const { default_agent: _default, ...raw } = manifest.raw;
+  const agents = raw.agents && typeof raw.agents === 'object' && !Array.isArray(raw.agents) ? Object.fromEntries(Object.entries(raw.agents).filter(([key]) => key !== name)) : raw.agents;
+  return { ...manifest, raw: { ...raw, agents } };
+}
+
+/** The caller's file scope (`resourceDenierAtRef`), read only when a prompt file is to be read: null hides nothing. */
+type PromptFileScope = () => Promise<ResourceDenier | null>;
+
+/** The file scope of the request's caller at `ref` (the head config, and the config at `ref` when it is another version), read at most once. */
+function promptFileScope(ctx: Parameters<typeof resourceDenierAtRef>[0], ref: string): PromptFileScope {
+  let denier: Promise<ResourceDenier | null> | undefined;
+  return () => (denier ??= resourceDenierAtRef(ctx, ref));
+}
+
+/**
+ * A v3 agent's prompt file text, read with `reader`, or null when it names
+ * none or the file is absent. A file the caller's file scope hides (the file
+ * of an agent or a skill IAM closes to them) reads as an absent one: an agent
+ * the caller may open does not serve such a file through `prompt_file`.
+ */
+async function promptFileText(reader: ConfigRefReader, block: Record<string, unknown> | null, scope: PromptFileScope): Promise<string | null> {
   const path = block?.prompt_file;
   if (typeof path !== 'string') return null;
+  if ((await scope())?.isDenied(path)) return null;
   try {
     return await reader.readFile(path);
   } catch (err) {
@@ -195,17 +218,37 @@ async function promptFileText(reader: ConfigRefReader, block: Record<string, unk
 }
 
 /**
- * A v3 agent's prompt file text on `branch`, or null when it names none or the
- * file is absent. A workspace served from its config volume reads the volume
- * head (`configReaderAt`).
+ * The reader of the version `manifest` was read at (`commit`): the prompt
+ * file is then read at the version whose manifest names it, the version the
+ * caller's file scope is decided at, and a push the mirror fetches in between
+ * moves neither. `reader` itself when the manifest names no version or
+ * `reader` reads it already (the config volume). A git reader at the commit
+ * takes `reader`'s credential: no second resolve.
+ */
+async function readerAtManifest(
+  row: Parameters<typeof configReaderAt>[0],
+  reader: ConfigRefReader,
+  manifest: { commit?: string | null },
+): Promise<ConfigRefReader> {
+  const at = manifest.commit;
+  if (!at || at === reader.version) return reader;
+  return configReaderAt(reader.gitProject ? await reader.gitProject() : row, at, { gitAuth: 'none' });
+}
+
+/**
+ * A v3 agent's prompt file text at `branch` (a branch, a commit or a config
+ * volume version), or null when it names none or the file is absent or
+ * hidden from the caller (`promptFileText`). A workspace served from its
+ * config volume reads the volume head for a branch (`configReaderAt`).
  */
 async function readPromptFileV3(
   project: Parameters<typeof withProjectGitAuth>[0] | Awaited<ReturnType<typeof withProjectGitAuth>>,
   branch: string,
   block: Record<string, unknown> | null,
+  scope: PromptFileScope,
 ): Promise<string | null> {
   if (typeof block?.prompt_file !== 'string') return null;
-  return promptFileText(await configReaderAt(project, branch, { gitAuth: 'eager' }), block);
+  return promptFileText(await configReaderAt(project, branch, { gitAuth: 'eager' }), block, scope);
 }
 
 export function registerAgentConfigRoutes(): void {
@@ -216,6 +259,9 @@ export function registerAgentConfigRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/agents/{agentName}/config',
+      operationId: 'agents.config.get',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Get an agent\'s configuration',
       ...auth,
@@ -257,24 +303,20 @@ export function registerAgentConfigRoutes(): void {
         );
       }
 
+      // A built-in agent the project runs (My Kortix, slug `mykortix`) is listed by
+      // /detail but declared nowhere in kortix.yaml. Its config is
+      // platform-owned: answer the read-only view, never the roster 404. No
+      // grant names a built-in agent, so no scope hides it, also while the
+      // scope cannot be decided: My Kortix is the agent that repairs the config.
+      const builtinKey = enabledBuiltinAgentKey(agentName, projectBuiltinAgents(manifest.raw));
+
       // An agent outside the caller's agent scope answers as an undeclared one,
       // and the declared list leaves it out (the file routes' rule).
-      const hidden = await hiddenResourcesForRequest({
-        userId: loaded.userId,
-        accountId: loaded.row.accountId,
-        projectId,
-        actingTokenId: (c.get('iamTokenId') as string | undefined) ?? undefined,
-        row: loaded.row,
-      });
-      if (hidden?.agent(agentName)) return c.json(agentNotDeclaredError(manifest, agentName, hidden.agent), 404);
+      const hidden = await hiddenResourcesForRequest({ actor: loaded.actor, projectId });
+      if (!builtinKey && hidden?.agent(agentName)) return c.json(agentNotDeclaredError(manifest, agentName, hidden.agent), 404);
 
       const read = readAgentBlockV2(manifest, agentName);
       if (!read.ok) return c.json({ error: read.error, code: 'manifest_malformed' }, 400);
-
-      // A built-in agent the project runs (My Kortix, slug `mykortix`) is listed by
-      // /detail but declared nowhere in kortix.yaml. Its config is
-      // platform-owned: answer the read-only view, never the roster 404.
-      const builtinKey = enabledBuiltinAgentKey(agentName, projectBuiltinAgents(manifest.raw));
       if (builtinKey) return c.json(builtinAgentConfigView(builtinKey, read.defaultAgent));
 
       // A name the manifest does not declare is a 404, not an empty success:
@@ -290,8 +332,12 @@ export function registerAgentConfigRoutes(): void {
       // One YAML block holds behavior and grants; the prompt is inline or in `prompt_file`.
       let block: Record<string, unknown> | null = null;
       if (read.block) {
-        // A prompt file that cannot be read shows as no prompt, unless the config volume is down: that answers 503.
-        const promptText = await promptFileText(reader, read.block).catch((err: unknown) => {
+        // A prompt file that cannot be read, or that the caller's file scope hides, shows as no prompt,
+        // unless the config volume or the database is down: those answer their own errors.
+        // The file and the scope are read at the version the manifest was read at.
+        const scope = promptFileScope({ actor: loaded.actor, projectId, row: loaded.row }, manifest.commit ?? loaded.row.defaultBranch);
+        const promptText = await readerAtManifest(loaded.row, reader, manifest).then((at) => promptFileText(at, read.block, scope)).catch((err: unknown) => {
+          rethrowDatabaseError(err);
           rethrowConfigVolumeUnavailable(err);
           return null;
         });
@@ -321,6 +367,9 @@ export function registerAgentConfigRoutes(): void {
     createRoute({
       method: 'put',
       path: '/{workspaceId}/default-agent',
+      operationId: 'default_agent.set',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_AGENT_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Set the project default agent',
       ...auth,
@@ -372,9 +421,17 @@ export function registerAgentConfigRoutes(): void {
         );
       }
 
-      const applied = applyDefaultAgentV2(manifest, agentName);
+      // A declared agent outside the caller's agent scope is not made the default: it answers as an undeclared one.
+      const hidden = await hiddenResourcesForWrite({ actor: loaded.actor, projectId, row: loaded.row }, manifest);
+      const closed = hidden?.agent(agentName) ?? false;
+      const applied = applyDefaultAgentV2(closed ? withoutAgent(manifest, agentName) : manifest, agentName);
       if (!applied.ok) {
         return c.json({ error: applied.error, code: 'invalid_config', ...boundedIssues(applied.issues) }, 400);
+      }
+      if (closed) {
+        // Not reached while the validator flags every undeclared `default_agent`. It still answers in the undeclared name's shape.
+        const issues: ManifestIssue[] = [{ path: 'default_agent', message: `"${agentName}" is not a declared agent.`, severity: 'error' }];
+        return c.json({ error: `default_agent: "${agentName}" is not a declared agent.`, code: 'invalid_config', ...boundedIssues(issues) }, 400);
       }
 
       manifest.raw = applied.raw;
@@ -430,6 +487,9 @@ export function registerAgentConfigRoutes(): void {
     createRoute({
       method: 'put',
       path: '/{workspaceId}/agents/{agentName}/config',
+      operationId: 'agents.config.set',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_AGENT_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Set an agent\'s configuration',
       ...auth,
@@ -507,14 +567,9 @@ export function registerAgentConfigRoutes(): void {
       const builtinKey = enabledBuiltinAgentKey(agentName, projectBuiltinAgents(manifest.raw));
       if (builtinKey) return c.json(builtinAgentWriteRefusal(builtinKey), 409);
 
-      // An agent outside the caller's agent scope is not read or written: it answers as an undeclared one, as on GET.
-      const hidden = await hiddenResourcesForRequest({
-        userId: loaded.userId,
-        accountId: loaded.row.accountId,
-        projectId,
-        actingTokenId: (c.get('iamTokenId') as string | undefined) ?? undefined,
-        row: loaded.row,
-      });
+      // A declared agent outside the caller's agent scope is not written: it answers as an undeclared one, as on GET.
+      // Declared: in the head config or in this manifest. Any other name is created, as for any caller with project.agent.write.
+      const hidden = await hiddenResourcesForWrite({ actor: loaded.actor, projectId, row: loaded.row }, manifest);
       if (hidden?.agent(agentName)) return c.json(agentNotDeclaredError(manifest, agentName, hidden.agent), 404);
 
       if (typeof governanceBlock.environment === 'string') {
@@ -542,13 +597,22 @@ export function registerAgentConfigRoutes(): void {
         }
       }
 
+      // The caller's file scope: the head config and the commit this manifest was read at, as the agent name check above reads.
+      const fileScope = promptFileScope({ actor: loaded.actor, projectId, row: loaded.row }, manifest.commit ?? loaded.row.defaultBranch);
       // Behavior, grants and prompt are one YAML block plus its prompt file.
-      const edit = await prepareAgentConfigV3(loaded.row, manifest, agentName, {
-        governance: governanceBlock,
-        requestedFile,
-        behavior: behaviorName,
-      });
+      const edit = await prepareAgentConfigV3(
+        loaded.row,
+        manifest,
+        agentName,
+        { governance: governanceBlock, requestedFile, behavior: behaviorName },
+        fileScope,
+      );
       if (!edit.ok) return c.json(edit.body, edit.status);
+      // A prompt file the caller's file scope hides (a closed agent's) is not written: the answer of `PUT files/content` there.
+      const promptPath = edit.extraWrite?.path;
+      if (promptPath && (await fileScope())?.isDenied(promptPath)) {
+        return c.json({ error: 'File not found' }, 404);
+      }
 
       // `policy_sets: {}` clears the agent's sets: write no key at all.
       const writtenBlock = (edit.raw.agents as Record<string, Record<string, unknown>> | undefined)?.[agentName];
@@ -670,20 +734,27 @@ type AgentConfigEdit =
     }
   | { ok: false; status: 400 | 502; body: { error: string; code?: string; issues?: ManifestIssue[] } };
 
-/** Behavior and grants → the agent's kortix.yaml block, the prompt → its `prompt_file` (or inline). */
+/**
+ * Behavior and grants → the agent's kortix.yaml block, the prompt → its `prompt_file` (or inline).
+ * A current prompt file `scope` hides reads as an absent one: the answer never repeats its text, and
+ * a prompt sent for it is a write the route then refuses.
+ */
 async function prepareAgentConfigV3(
   row: Parameters<typeof withProjectGitAuth>[0],
   manifest: ManifestForEdit,
   agentName: string,
   input: AgentConfigEditInput,
+  scope: PromptFileScope,
 ): Promise<AgentConfigEdit> {
   const current = readAgentBlockV2(manifest, agentName);
   if (!current.ok) return { ok: false, status: 400, body: { error: current.error, code: 'manifest_malformed' } };
   const currentBlock = current.block;
   let promptText: string | null;
   try {
-    promptText = await readPromptFileV3(row, row.defaultBranch, currentBlock);
+    // At the version the manifest was read at, as the scope (`fileScope`): the version whose manifest names the file.
+    promptText = await readPromptFileV3(row, manifest.commit ?? row.defaultBranch, currentBlock, scope);
   } catch (err) {
+    rethrowDatabaseError(err);
     return { ok: false, status: 502, body: { error: `Failed to read the agent's prompt file: ${(err as Error).message || String(err)}` } };
   }
   const applied = applyAgentConfigV3(manifest, agentName, {

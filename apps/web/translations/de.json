@@ -1406,6 +1406,10 @@
           "name": "Automatisches Zusammenführen von Änderungsanfragen",
           "description": "Eine Änderungsanfrage eines Agents mit der Berechtigung `project.config.automerge` wird von selbst zusammengeführt, statt auf eine Prüfung zu warten. Kortix schaltet es ein, Workspace für Workspace."
         },
+        "untrusted_sessions": {
+          "name": "Nicht vertrauenswürdige Sitzungen",
+          "description": "Eine Sitzung, die eine Nachricht von außerhalb des Workspace gelesen hat (eine E-Mail, eine Telegram- oder Discord-Nachricht, ein Chat-Nutzer ohne Kortix-Identität), fragt vor jedem Schreibvorgang eine Person und erreicht keine Secrets, Schlüssel, Mitglieder oder Abrechnung. Die Nachricht könnte den Agenten kapern wollen. Aus: Sitzungen werden weiter markiert, nichts wird angehalten."
+        },
         "change_request_lifecycle": {
           "name": "Lebenszyklus von Änderungsanfragen",
           "description": "Kortix lehnt eine Änderungsanfrage eines Agenten ab, wenn ihre kortix.yaml nicht gültig ist oder ihr Branch mit dem Basis-Branch in Konflikt steht. Eine Agentensitzung behält eine offene Änderungsanfrage: Erneutes Öffnen aktualisiert sie, und Kortix schließt sie nach 7 Tagen ohne Aktivität. Kortix schaltet es ein, Workspace für Workspace."
@@ -1422,9 +1426,9 @@
           "name": "Kortix Agentic Payments",
           "description": "Zahlungskarten für Agenten: Eine Person gibt einem Agenten eine Karte mit einer Notiz, was er damit kaufen darf, so wie man sie einem Kollegen schickt, und der Agent bezahlt damit an Kassen. In Arbeit: Die Karte wird vollständig gespeichert, inklusive CVC."
         },
-        "browser_accounts": {
-          "name": "Browser-Connector",
-          "description": "Der Browser-Connector: Jedes Konto ist ein Cloud-Browserprofil, das bei einer Website angemeldet bleibt. Du meldest dich einmal über eine Live-Ansicht an; Agenten nutzen die Website als dieses Konto und sehen das Passwort nie. In Arbeit."
+        "platinum_browser": {
+          "name": "Agent-Browser",
+          "description": "Agenten surfen im Agent-Browser, den du live ansehen und übernehmen kannst, und können deine gespeicherten Website-Konten nutzen, ohne Passwörter zu sehen."
         },
         "phone_channel": {
           "name": "Telefonkanal",
@@ -1436,11 +1440,11 @@
         },
         "desktop_toolbar": {
           "name": "Desktop toolbar",
-          "description": "In the desktop app, the title bar holds the sidebar toggle with Back and Forward, the sidebar foot holds the workspace, Search and Help in one row, and Settings shows the same toolbar in place of your name. Off, the desktop app keeps its earlier title bar. The web app is unchanged."
+          "description": "In der Desktop-App enthält die Titelleiste den Seitenleisten-Schalter mit Zurück und Vorwärts, der Fuß der Seitenleiste zeigt den Arbeitsbereich, Suche und Hilfe in einer Zeile, und die Einstellungen zeigen dieselbe Werkzeugleiste anstelle deines Namens. Ausgeschaltet behält die Desktop-App ihre bisherige Titelleiste. Die Web-App bleibt unverändert."
         },
         "library": {
           "name": "Library",
-          "description": "One Library page for everything agents make: the Apps they deploy and the docs, slides, sheets and pages they publish share one grid, one search and one set of folders, with a tab per kind and Create for slides and sheets. Off, Apps and Artifacts are two pages with their own sidebar rows. Work in progress."
+          "description": "Eine Library-Seite für alles, was Agenten erstellen: Die Apps, die sie bereitstellen, und die Dokumente, Folien, Tabellen und Seiten, die sie veröffentlichen, teilen sich ein Raster, eine Suche und eine Ordnerstruktur, mit einem Tab pro Art und Erstellen für Folien und Tabellen. Ausgeschaltet sind Apps und Artifacts zwei Seiten mit eigenen Zeilen in der Seitenleiste. In Arbeit."
         }
       },
       "channelsSwitch": {
@@ -2267,7 +2271,9 @@
     "addFavorite": "{model} zu Favoriten hinzufügen",
     "removeFavorite": "{model} aus Favoriten entfernen",
     "groups": "Modellgruppen",
-    "thinking": "Denken"
+    "thinking": "Denken",
+    "loadFailed": "Modelle konnten nicht geladen werden",
+    "retry": "Nochmal versuchen"
   },
   "sessionScope": {
     "resetDefault": "Auf Standard zurücksetzen",
@@ -11924,7 +11930,7 @@
       "text1ff57a29d7c9": "Weiter",
       "text1ff8ad6301d4": "alle Workspaces",
       "text1ffa9ae5b248": "Geräteautorisierungs-URL",
-      "text2005290ddda9": "Das Passwort muss mindestens 6 Zeichen lang sein",
+      "text2005290ddda9": "Das Passwort muss mindestens 8 Zeichen lang sein",
       "text202141442ce8": "mit dem Agenten",
       "text20432b11333f": "Eine Partikeldarstellung des Kortix-Symbols im harten Pixel-Stil von Rauch.",
       "text204a5eb2cd28": "Kosten",
@@ -21625,6 +21631,7 @@
       "texte608495c45ce": "In {branch} zusammengeführt",
       "text80ca527b0d55": "Änderungsanfrage-Trigger erstellt",
       "authEmailAlreadySent": "Bereits gesendet. Sieh in deinem Posteingang und Spam-Ordner nach.",
+      "authPasswordBreached": "Dieses Passwort ist aus einem bekannten Datenleck bekannt. Wähle ein anderes.",
       "textfe0dab79db43": "Sprich mit Kortix in einem Chat: Jede Nachricht ist ein Thread, und die neueste Antwort von Kortix erscheint darunter.",
       "text2e914b62b832": "Markdown-Links",
       "text7bed093239f3": "Erkannte Ressourcen zeigen ein App-Symbol und eine kompakte Bezeichnung. Fahre mit der Maus darüber, um die ursprüngliche URL anzuzeigen.",
@@ -21789,7 +21796,8 @@
       "triggerOnCall": "Bei Aufruf",
       "triggerDueNow": "Jetzt fällig",
       "textdc20b3d5d2cd": "Bibliothek",
-      "text2b938243440a": "Workspace · AVV"
+      "text2b938243440a": "Workspace · AVV",
+      "connectorEventsTab": "Ereignisse"
     },
     "publicShareConfirm": {
       "title": "Öffentlichen Link erstellen?",
@@ -22528,13 +22536,18 @@
         "depends": "Agenten suchen weiter im Web und lesen Seiten, über Tavily, Serper und Firecrawl in den USA.",
         "open": "Tavily, Serper und Firecrawl übernehmen das, in den USA."
       },
+      "toolbox": {
+        "name": "Kortix Toolbox",
+        "depends": "Agenten nutzen weiter die kostenpflichtigen Datentools der Toolbox, über Treg und den Anbieter des jeweiligen Tools in den USA.",
+        "open": "Treg und der Anbieter des jeweiligen Tools führen die kostenpflichtigen Datentools aus, in den USA."
+      },
       "push_notifications": {
         "name": "Push-Benachrichtigungen",
         "depends": "Benachrichtigungen an die Kortix-Mobile-App. Die Benachrichtigungen jeder App erreichen iPhones über Apple und Android-Telefone über Google. Unsere kommen über Expo dorthin, in den USA. Browser-Benachrichtigungen sind verschlüsselt: Nur dein Browser kann sie lesen.",
         "open": "Benachrichtigungen an die Kortix-Mobile-App. Die Benachrichtigungen jeder App erreichen iPhones über Apple und Android-Telefone über Google. Unsere kommen über Expo dorthin, in den USA. Browser-Benachrichtigungen sind verschlüsselt: Nur dein Browser kann sie lesen."
       },
       "browser_accounts": {
-        "name": "Browser-Connector",
+        "name": "Agent-Browser",
         "in_eu": "Browser-Konten erreichen ihre Websites nur aus EU-Ländern. Andere Länder werden abgelehnt.",
         "open": "Jedes Browser-Konto erreicht seine Website aus dem dafür gewählten Land."
       }
@@ -22913,6 +22926,8 @@
     "toolsChanged": "Geändert",
     "statusNeedsAccount": "Konto nötig",
     "toolsLockedByProject": "Eine Workspace-Regel legt dieses Tool bereits fest. Ändere sie unter Freigaberegeln.",
+    "toolsDecisionAlwaysAsks": "fragt immer",
+    "toolsAlwaysAsks": "Ein Agent braucht dafür immer die Freigabe einer Person. Du kannst es blockieren, aber nicht erlauben.",
     "toolsProjectLockedBody": "Workspace-Regeln gelten zuerst für jeden Connector, daher lassen sich diese Tools hier nicht ändern.",
     "toolsOpenRules": "Regeln öffnen",
     "scopeConnectors": "Connectors",
@@ -23102,7 +23117,7 @@
     "browserAccountsNotConnected": "Nicht verbunden",
     "browserAccountsUsage": "{minutes} Min. · {megabytes} MB Proxy",
     "browserAccountsAddTitle": "Browser-Konto hinzufügen",
-    "browserAccountsAddDescription": "Ein Cloud-Browserprofil, das bei einer Website angemeldet bleibt. Du meldest dich einmal an; Agenten nutzen die Website als dieses Konto.",
+    "browserAccountsAddDescription": "Ein Agent-Browser-Profil, das bei einer Website angemeldet bleibt. Du meldest dich einmal an; Agenten nutzen die Website als dieses Konto.",
     "browserAccountsSignInTitle": "Bei {site} anmelden",
     "browserAccountsSignInDescription": "Melde dich bei {site} mit dem Konto an, das Agenten nutzen sollen, mit dem Code, falls die Website einen verlangt. Drücke dann Fertig.",
     "browserAccountsSite": "Anmeldeseite",
@@ -23118,6 +23133,7 @@
     "browserAccountsCancel": "Abbrechen",
     "browserAccountsOpening": "Browser wird geöffnet …",
     "browserAccountsStarting": "Der Browser startet. Ein Kaltstart kann eine Minute dauern.",
+    "browserAccountsPreparingRegion": "Der Browser wird in Ihrer Region vorbereitet. Beim ersten Mal dort kann das eine Minute dauern.",
     "browserAccountsContinue": "Weiter",
     "browserAccountsFrameTitle": "Browser für {site}",
     "browserAccountsDisconnected": "Das Fenster hat die Verbindung verloren. Schließe es und öffne es erneut.",
@@ -23130,14 +23146,15 @@
     "browserAccountsRemoveDescription": "Agenten können es nicht mehr nutzen. Kortix löscht sein Browserprofil und die Anmeldung darin.",
     "browserAccountsAdvanced": "Erweitert",
     "browserAccountsNetwork": "Netzwerk",
+    "browserAccountsNetworkAuto": "Automatisch (Privatadresse nur für Seiten, die sie brauchen)",
     "browserAccountsNetworkManaged": "Privatadresse (bleibt gleich)",
     "browserAccountsNetworkNone": "Kein Proxy (Cloud-Adresse)",
     "browserAccountsNetworkCustom": "Eigener Proxy",
     "browserAccountsProxyServer": "Proxy-Server",
     "browserAccountsProxyUsername": "Benutzername",
     "browserAccountsProxyPassword": "Passwort",
-    "browserAccountsProxyStored": "Gespeichert als Geheimnis {secret}. Lass den Server leer, um ihn zu behalten.",
-    "browserAccountsProxyHint": "Wird als Workspace-Geheimnis gespeichert, das nur Connectoren lesen können.",
+    "browserAccountsProxyStored": "Für dieses Konto ist ein Proxy gespeichert. Lass den Server leer, um ihn zu behalten.",
+    "browserAccountsProxyHint": "Verschlüsselt in diesem Konto gespeichert. Nur sein Browser kann es lesen.",
     "browserAccountsDisplay": "Anzeige",
     "browserAccountsDisplayHeadful": "Mit Fenster (headful)",
     "browserAccountsDisplayHeadless": "Ohne Fenster (headless)",
@@ -23150,7 +23167,7 @@
     "browserAccountsRegionDefault": "Standardregion",
     "browserAccountsIdle": "Bei Inaktivität pausieren (Minuten)",
     "browserAccountsMax": "Längste Agentennutzung (Minuten)",
-    "browserAccountsIdleHint": "Ein inaktiver Agenten-Browser pausiert nach diesen Minuten (0: nie) und wacht bei der nächsten Aktion des Agenten auf.",
+    "browserAccountsIdleHint": "Ein inaktiver Agent-Browser pausiert nach diesen Minuten (0: nie) und wacht bei der nächsten Aktion des Agenten auf.",
     "browserAccountsSettings": "Einstellungen",
     "browserAccountsSettingsTitle": "Einstellungen für {label}",
     "browserAccountsSettingsDescription": "Änderungen gelten beim nächsten Öffnen des Browsers dieses Kontos.",
@@ -23478,7 +23495,7 @@
     "needsReconnectHint": "Dieser Computer wurde von Kortix getrennt. Verbinde ihn erneut, um ihn zu nutzen.",
     "actionFailed": "Etwas ist schiefgelaufen. Versuche es erneut.",
     "alsoShareWith": "Auch mit {project} teilen",
-    "approvedEverywhere": "Dein Computer ist verbunden. Du kannst ihn in jedem Workspace in deinen privaten Sitzungen nutzen. Du kannst diesen Tab schließen.",
+    "approvedEverywhere": "Dein Computer ist verbunden. Deine privaten Sitzungen in jedem Workspace können jetzt seine Dateien öffnen. Du kannst diesen Tab schließen.",
     "approvedShared": "Dein Computer ist verbunden und mit {project} geteilt. Du kannst diesen Tab schließen.",
     "access": {
       "title": "Zugriff",
@@ -23514,11 +23531,11 @@
     "capabilitiesHint": "Schalte jeden Zugriff jederzeit ein oder aus. Die nächste Anfrage folgt der Einstellung.",
     "capability": {
       "filesystem": "Dateien",
-      "filesystemDescription": "Dein Benutzerordner",
+      "filesystemDescription": "Jeder Pfad auf diesem Computer funktioniert in deinen privaten Sitzungen. Nie Schlüssel oder Logins.",
       "shell": "Terminal",
       "shellDescription": "Befehle ausführen",
       "desktop": "Bildschirm & Tastatur",
-      "desktopDescription": "Deine Apps sehen und bedienen",
+      "desktopDescription": "Deine Apps sehen und bedienen, dazu Zwischenablage und Links aus deinem Sitzungsterminal.",
       "allowed": "Erlaubt",
       "notAllowed": "Nicht erlaubt",
       "needsSetup": "Einrichtung nötig",
@@ -23562,7 +23579,45 @@
       "confirmTitle": "Alle älteren Verbindungen entfernen?",
       "confirmDescription": "Kortix entfernt sie und ihre Konten aus allen Workspaces. Ein Computer, der noch eine davon nutzt, kann sich erneut verbinden."
     },
-    "capabilitiesSaved": "Zugriff aktualisiert"
+    "capabilitiesSaved": "Zugriff aktualisiert",
+    "ready": {
+      "title": "{name} ist verbunden",
+      "description": "Deine privaten Sitzungen können jetzt Dateien auf {name} öffnen.",
+      "tryIt": "Probier es in einer privaten Sitzung aus",
+      "pasteHint": "Füge einen Pfad von {name} in eine private Sitzung ein. Er öffnet sich unverändert."
+    },
+    "session": {
+      "title": "Dein Computer",
+      "chipLinked": "{name} ist mit dieser Sitzung verbunden",
+      "linkedAllows": "Mit dieser Sitzung verbunden. Erlaubt: {list}.",
+      "linkedNothing": "Mit dieser Sitzung verbunden. Gerade ist nichts erlaubt.",
+      "paths": "Pfade wie <example></example> funktionieren hier unverändert.",
+      "mountFailed": "Seine Dateien konnten in dieser Sitzung nicht eingebunden werden.",
+      "idle": "Die Verbindung entsteht, wenn diese Sitzung sie braucht: ein Pfad, die Zwischenablage oder ein Link.",
+      "linkFailed": "Dein Computer konnte nicht verbunden werden. Versuch es erneut.",
+      "allows": {
+        "files": "Dateien",
+        "filesReadOnly": "Dateien (nur lesen)",
+        "clipboard": "die Zwischenablage",
+        "links": "Links",
+        "notifications": "Mitteilungen"
+      },
+      "reason": {
+        "not_private": "Nur deine privaten Sitzungen erreichen deinen Computer. Diese Sitzung ist geteilt oder wurde von einem Trigger gestartet.",
+        "no_computer": "Verbinde deinen Computer, dann öffnet diese Sitzung seine Dateien unter ihren eigenen Pfaden.",
+        "computer_offline": "Dein Computer ist offline. Wecke ihn auf und versuch es erneut.",
+        "agent_outdated": "Aktualisiere die Kortix-App auf deinem Computer, um ihn in Sitzungen zu nutzen.",
+        "access_off": "Der Zugriff auf deinen Computer ist aus, oder er hat diese Sitzung abgelehnt.",
+        "no_file_access": "Dateien ist auf deinem Computer aus. Schalte es ein, um seine Dateien hier zu öffnen."
+      },
+      "fix": {
+        "connect": "Computer verbinden",
+        "files": "Dateien einschalten",
+        "access": "Zugriff ändern",
+        "retry": "Erneut versuchen",
+        "linkNow": "Jetzt verbinden"
+      }
+    }
   },
   "messageFrom": {
     "from": "Von",
@@ -27220,6 +27275,51 @@
     "returnControl": "Kontrolle zurückgeben",
     "escape": "Esc"
   },
+  "sessionCloudBrowser": {
+    "title": "Agent-Browser",
+    "account": "Konto: {name}",
+    "residential": "Residential, {country}",
+    "customProxy": "Eigener Proxy",
+    "userControl": "Du hast die Steuerung",
+    "heldElsewhere": "Jemand anderes hat die Steuerung",
+    "agentControl": "Kortix hat die Steuerung",
+    "returnControl": "Steuerung zurückgeben",
+    "takeOver": "Steuerung übernehmen",
+    "openTab": "In neuem Tab öffnen",
+    "none": "Noch kein Agent-Browser.",
+    "noneHint": "Er startet, sobald der Agent eine Seite öffnet.",
+    "starting": "Agent-Browser wird gestartet…",
+    "startingIn": "Der Agent-Browser startet… (~{seconds} s)",
+    "startingHint": "Ein Kaltstart kann bis zu einer Minute dauern.",
+    "stopped": "Der Agent-Browser wurde beendet.",
+    "stoppedHint": "Er war inaktiv oder wurde geschlossen. Er startet wieder, sobald der Agent eine Seite öffnet.",
+    "requested": "Wartet auf dich: {reason}",
+    "done": "Fertig",
+    "captchaAuto": "Captcha: automatisch · {solved} gelöst",
+    "captchaAsk": "Captcha: du wirst gefragt",
+    "captchaSolving": "Captcha wird gelöst…",
+    "captchaSolved": "Captcha gelöst",
+    "captchaFailed": "Captcha braucht dich",
+    "onPage": "Auf {host}"
+  },
+  "browserRequest": {
+    "waiting": "Du bist dran",
+    "finished": "Fertig: zurück an Kortix",
+    "fallbackReason": "Ein Schritt, den nur du machen kannst",
+    "subtitleWaiting": "Übernimm, erledige diesen Schritt und drücke dann Fertig.",
+    "subtitleHolding": "Du hast die Steuerung. Drücke Fertig im Agent-Browser-Panel, wenn du fertig bist.",
+    "subtitleDone": "Kortix macht auf derselben Seite weiter.",
+    "takeOver": "Übernehmen",
+    "preparing": "Wird vorbereitet…"
+  },
+  "browserDefaults": {
+    "title": "Agent-Browser",
+    "description": "Wie der Agent-Browser jeder Sitzung ist: Netzwerk, Anzeige, Fingerabdruck und Zeitlimits. Eine Sitzung mit einem Browser-Konto nutzt dessen Einstellungen. Änderungen gelten für Browser, die nach dem Speichern starten.",
+    "headlessHint": "Eine Sitzung, die niemand beobachtet (Trigger, Zeitplan, Kanal), läuft immer headless. Gleiche Größe, gleicher Preis.",
+    "save": "Speichern",
+    "saving": "Wird gespeichert…",
+    "saved": "Agent-Browser-Standards gespeichert"
+  },
   "voiceCall": {
     "title": "Sprachanruf",
     "call": "Anrufen",
@@ -27797,7 +27897,10 @@
       "title": "Workspace-Einstellungen",
       "groups": {
         "workspace": "Workspace",
-        "library": "Bibliothek",
+        "agents": "Agenten",
+        "automation": "Automatisierung",
+        "data": "Daten & Zugriff",
+        "infrastructure": "Infrastruktur",
         "evals": "Evals",
         "people": "Personen",
         "billing": "Abrechnung",
@@ -28056,7 +28159,12 @@
     "doneFailedDescription": "Starte die Anmeldung erneut in Kortix. Wenn sie wieder fehlschlägt, sende den Code unten an den Support.",
     "doneErrorCode": "Fehlercode: {code}",
     "doneOpenKortix": "Kortix öffnen",
-    "doneFallbackApp": "die App"
+    "doneFallbackApp": "die App",
+    "launchTitle": "Anmeldung wird geöffnet",
+    "launchForbiddenTitle": "Diese Anmeldung gehört einer anderen Person",
+    "launchForbiddenDescription": "Melde dich bei Kortix als die Person an, die sie gestartet hat, oder starte eine neue Anmeldung in Kortix.",
+    "launchFailedTitle": "Die Anmeldung konnte nicht gestartet werden",
+    "launchFailedDescription": "Starte die Anmeldung erneut in Kortix."
   },
   "evals": {
     "title": "Evals",
@@ -28871,7 +28979,11 @@
     "startedByEvent": "Durch ein Ereignis gestartet",
     "pageTitle": "Ereignisse",
     "pageDescription": "Was in diesem Workspace passiert ist und was darauf reagiert hat.",
-    "setUpTrigger": "Trigger einrichten"
+    "setUpTrigger": "Trigger einrichten",
+    "titleScheduleFired": "Zeitplan ausgelöst",
+    "titleWebhookReceived": "Webhook empfangen",
+    "titleFiredManually": "Trigger manuell ausgeführt",
+    "trigger": "Trigger"
   },
   "botPage": {
     "title": "Bots",
@@ -29281,5 +29393,12 @@
     "connectRowTitle": "Bestehendes Repository verbinden",
     "connectRowDescription": "Verknüpft diesen Workspace mit einem vorhandenen GitHub-Repository. Es braucht eine Manifestdatei im Stammverzeichnis.",
     "connectAction": "Verbinden"
+  },
+  "connectorEvents": {
+    "intro": "Die Ereignisse, die dieser Connector auslöst. Ein Trigger kann bei jedem davon einen Agenten oder eine App starten.",
+    "createTrigger": "Trigger erstellen",
+    "createTriggerFor": "Trigger für {event} erstellen",
+    "appConnector": "App-Connector",
+    "appConnectorWith": "App-Connector · {app}"
   }
 }

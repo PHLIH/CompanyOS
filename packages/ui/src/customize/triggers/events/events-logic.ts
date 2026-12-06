@@ -68,7 +68,7 @@ export function eventsFilter(search: Pick<EventsSearch, 'type' | 'subject'> & { 
 }
 
 /** The kind of thing that produced an event, read from its `source` (`person:<id>`, `app:<slug>`, `kortix`, …). */
-export type EventProducerKind = 'you' | 'person' | 'session' | 'app' | 'kortix' | 'webhook' | 'schedule' | 'channel' | 'other';
+export type EventProducerKind = 'you' | 'person' | 'session' | 'app' | 'connector' | 'kortix' | 'webhook' | 'schedule' | 'channel' | 'other';
 
 export interface EventProducer {
   kind: EventProducerKind;
@@ -86,6 +86,8 @@ export function eventProducer(event: Pick<WorkspaceEvent, 'source' | 'actor'>, v
   if (kind === 'person') return { kind: viewerId && id === viewerId ? 'you' : 'person', label: '' };
   if (kind === 'session') return { kind: 'session', label: id.slice(0, 8) };
   if (kind === 'app') return { kind: 'app', label: id };
+  // A connector's own events (an App connector, `connector:<slug>`): the view names it by its catalog title.
+  if (kind === 'connector') return { kind: 'connector', label: id };
   if (kind === 'webhook') return { kind: 'webhook', label: id || kind };
   if (kind === 'cron' || kind === 'schedule' || kind === 'trigger') return { kind: 'schedule', label: id || kind };
   if (CHANNELS.has(kind ?? '')) return { kind: 'channel', label: kind! };
@@ -104,4 +106,32 @@ export function claimOf(
 /** `data` as readable JSON for the detail: two-space indent, `{}` when empty. */
 export function formatEventData(data: Record<string, unknown>): string {
   return JSON.stringify(data ?? {}, null, 2);
+}
+
+/** The events a trigger itself records: no catalog declares them, so the view names them. */
+export type EmitterEventType = 'schedule.fired' | 'webhook.received' | 'trigger.fired_manually';
+export const EMITTER_EVENT_TYPES: readonly EmitterEventType[] = ['schedule.fired', 'webhook.received', 'trigger.fired_manually'];
+
+/**
+ * The name a row leads with: the title its source declares (`GET …/events/catalog`),
+ * an emitter's (`emitter`), or null, and the row shows the type alone.
+ */
+export function eventTitle(
+  type: string,
+  declared: { title: string } | null | undefined,
+  emitter: (type: EmitterEventType) => string,
+): string | null {
+  if ((EMITTER_EVENT_TYPES as readonly string[]).includes(type)) return emitter(type as EmitterEventType);
+  const title = declared?.title?.trim();
+  return title && title !== type ? title : null;
+}
+
+/**
+ * The subject, unless it only repeats the producer: a trigger's own events carry
+ * the trigger id as both source (`trigger:<id>`) and subject.
+ */
+export function shownSubject(event: Pick<WorkspaceEvent, 'source' | 'subject'>): string | null {
+  if (!event.subject) return null;
+  const id = event.source.split(':').slice(1).join(':');
+  return id && id === event.subject ? null : event.subject;
 }

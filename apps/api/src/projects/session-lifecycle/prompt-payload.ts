@@ -216,4 +216,14 @@ export interface QueuedContinueSessionPayload {
    * `author`, so the model reads one sender format, not `[From: ..]` as well.
    */
   senderStamped?: boolean;
+  /**
+   * The boot hold (`boot-claim.ts`): until this instant the session's box may
+   * claim this prompt at boot, and the row's `available_at` is this instant, so
+   * no drain takes it before. Written only on a composer's first prompt
+   * (`bootClaimHold`). ONE-SHOT: the box's claim, the drain's claim
+   * (`claimDueLifecycleCommands`) and the release (`releaseBootHold`) each
+   * remove it in the same statement that takes the row. Whoever removes it
+   * from a `queued` row delivers it, and nothing can put it back.
+   */
+  bootClaimUntil?: string;
 }

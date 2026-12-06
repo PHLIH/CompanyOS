@@ -12,6 +12,7 @@ import { db } from './db';
 import { kortixBilledSpendSql, providerBilledSpendSql, rowKortixBilledSpendSql } from './llm-spend';
 import { billedComputeSecondsExpression } from './session-costs';
 import { projectsView } from '../workspaces/rows';
+import { qualifiedColumn } from './sql-qualified-column';
 
 export interface ProjectCostRow {
   project_id: string;
@@ -179,12 +180,12 @@ function inProjectsOrNone(column: AnyColumn | SQL, projectIds: ReadonlySet<strin
  * query). A Kortix App's compute row has no session: its project is the
  * app's, through `app_runtime_id`. NULL = compute with no project.
  */
-const COMPUTE_PROJECT_ID = sql`coalesce(${projectSessions.projectId}, (
+const COMPUTE_PROJECT_ID = sql`coalesce(${qualifiedColumn(projectSessions.projectId)}, (
   select ${apps.projectId}
     from ${appRuntimes}
     join ${appDeployments} on ${appDeployments.deploymentId} = ${appRuntimes.deploymentId}
     join ${apps} on ${apps.appId} = ${appDeployments.appId}
-   where ${appRuntimes.runtimeId} = ${sandboxComputeSessions.appRuntimeId}
+   where ${appRuntimes.runtimeId} = ${qualifiedColumn(sandboxComputeSessions.appRuntimeId)}
 ))`;
 
 function llmScopeWhere(scope: CostLlmScope, w: CostWindow) {

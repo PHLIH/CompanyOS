@@ -39,6 +39,7 @@ import { mapWithConcurrency } from '../shared/map-with-concurrency';
 import { getSupabase } from '../shared/supabase';
 import { retryAppArtifactStorage } from './artifacts';
 import { APP_EDGE_CACHEABLE_HEADER, appPublicResponseHeaders } from './public-proxy-headers';
+import { findSiteIcon } from './site-icon';
 
 export const APP_SITE_BUCKET = 'app-sites';
 export const MAX_SITE_FILE_BYTES = 50 * 1024 * 1024;
@@ -179,6 +180,8 @@ export interface PublishResult {
   reusedBlobs: number;
   /** Entries left out as unpublished names (`.git`, `.env*`, `.DS_Store`). */
   skippedFiles: number;
+  /** The site path of the icon a browser shows for the site (site-icon.ts), or null. */
+  iconPath: string | null;
 }
 
 /**
@@ -267,6 +270,7 @@ export async function publishStaticSite(input: {
     uploadedBlobs: missing.length,
     reusedBlobs: unique.size - missing.length,
     skippedFiles: skipped,
+    iconPath: await findSiteIcon(root, files),
   };
 }
 
@@ -466,6 +470,26 @@ async function forgetMissingBlob(storage: SiteStorage, accountId: string, file: 
     () => true,
   );
   if (present) await db.insert(appSiteBlobs).values({ accountId, sha256, sizeBytes }).onConflictDoNothing();
+}
+
+/**
+ * A published file of at most `MAX_COMPRESS_BYTES`, whole: an App's icon
+ * (icon-serve.ts). Null: storage lost the blob, and its ledger row is dropped
+ * as a static request drops it.
+ */
+export async function readSmallSiteFile(
+  accountId: string,
+  file: SiteFile,
+  storage: SiteStorage = supabaseSiteStorage,
+): Promise<Uint8Array | null> {
+  if (file.sizeBytes > MAX_COMPRESS_BYTES) return null;
+  const bytes = await readSmallBlob(storage, blobKey(accountId, file.sha256));
+  if (!bytes) {
+    await forgetMissingBlob(storage, accountId, file).catch((error) => {
+      logger.error('[apps] forgetting a missing static blob failed', { error: String(error) });
+    });
+  }
+  return bytes;
 }
 
 export function resetStaticSiteCaches(): void {

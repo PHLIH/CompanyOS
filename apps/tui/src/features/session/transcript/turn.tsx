@@ -28,7 +28,7 @@ import { useMemo } from 'react';
 import { useAgentNav } from '../../agents/agent-nav.tsx';
 
 import { printable } from '../../../lib/printable.ts';
-import { relativeShort } from '../../../lib/relative-time.ts';
+import { clockTime } from '../../../lib/relative-time.ts';
 import { type TurnRow, clip, collapseToolRuns } from '../../../lib/turn-layout.ts';
 import { theme } from '../../../theme.ts';
 import { ErrorBanner, describeTurnError } from './error-banner.tsx';
@@ -57,8 +57,6 @@ export interface TurnProps {
   cursorKey: string | null;
   /** True when this is the last message of a turn that is still running. */
   streaming: boolean;
-  /** Passed in, not read per turn, so one clock drives every header. */
-  now: number;
 }
 
 function PartRow({
@@ -116,9 +114,8 @@ const isPrompt = (message: SessionLogMessage) =>
 
 function Header({
   message,
-  now,
   width,
-}: { message: SessionLogMessage; now: number; width: number }) {
+}: { message: SessionLogMessage; width: number }) {
   const role = isPrompt(message) ? 'user' : 'assistant';
   const name =
     role === 'user'
@@ -134,9 +131,7 @@ function Header({
       ? 'waiting'
       : delivery === 'delivering'
         ? 'sending'
-        : Number.isFinite(created)
-          ? relativeShort(now - created)
-          : '';
+        : clockTime(created, Date.now());
   return (
     <text fg={theme.dim} width={Math.max(width, 4)}>
       <span fg={theme.accent}>{ROLE_GLYPH[role]}</span>
@@ -146,7 +141,7 @@ function Header({
   );
 }
 
-export function Turn({ message, width, expanded, cursorKey, streaming, now }: TurnProps) {
+export function Turn({ message, width, expanded, cursorKey, streaming }: TurnProps) {
   const classified = useMemo(() => classifySessionLogMessage(message), [message]);
   // A compaction is one line: its summary is the context the model continues from (with
   // the path of the full record it may read), written for the model, not for the reader.
@@ -178,14 +173,14 @@ export function Turn({ message, width, expanded, cursorKey, streaming, now }: Tu
   }, [classified.parts, message.role]);
   if (platform && 'peer' in platform && platform.peer)
     return (
-      <PeerMessageRow peer={platform.peer} width={width} now={now} createdAt={message.created_at} />
+      <PeerMessageRow peer={platform.peer} width={width} createdAt={message.created_at} />
     );
   if (platform && 'notices' in platform)
     return <NoticeRows items={platform.notices} width={width} />;
 
   const body = (
     <box flexDirection="column" width={inner}>
-      <Header message={message} now={now} width={inner} />
+      <Header message={message} width={inner} />
       {rows.map((row) =>
         row.kind === 'steps' ? (
           <StepsGroup
@@ -243,11 +238,9 @@ const PEER_BODY_LINES = 4;
 function PeerMessageRow({
   peer,
   width,
-  now,
   createdAt,
-}: { peer: PeerMessagePromptInfo; width: number; now: number; createdAt: string }) {
-  const created = Date.parse(createdAt);
-  const age = Number.isFinite(created) ? relativeShort(now - created) : '';
+}: { peer: PeerMessagePromptInfo; width: number; createdAt: string }) {
+  const age = clockTime(Date.parse(createdAt), Date.now());
   const kind = peer.kind === 'message' ? '' : ` · ${peer.kind.replace(/_/g, ' ')}`;
   const lines = peer.text.split('\n').filter((line) => line.trim().length > 0);
   const shown = lines.slice(0, PEER_BODY_LINES);

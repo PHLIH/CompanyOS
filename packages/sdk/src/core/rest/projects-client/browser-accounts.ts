@@ -3,7 +3,7 @@
 // sign-in, its machine, its network country. A person adds one and signs in
 // through a live view; agents open it with the `kortix_browser` connector's
 // tools. These calls are the person's side. Behind the workspace flag
-// `browser_accounts`.
+// `platinum_browser`.
 
 import { backendApi } from '../../http/api-client';
 import { unwrap } from './shared';
@@ -17,10 +17,10 @@ export type BrowserAccountState = 'connecting' | 'connected' | 'signed_out';
 export interface BrowserSettings {
   /** ISO country: the browser's place (languages, timezone) and the managed exit's country. */
   country: string;
-  /** `managed`: a residential address in `country` that stays the same across opens. `none`: the browser's own datacenter address. `custom`: your proxy. */
-  proxy: 'managed' | 'none' | 'custom';
+  /** `managed` (an account's default): a residential address in `country` that stays the same across opens. `none`: the browser's own datacenter address. `custom`: your proxy (an account only). `auto` (session-browser defaults only, their default): the network picked per site, the datacenter address first and a residential address in `country` once a site blocks it. */
+  proxy: 'auto' | 'managed' | 'none' | 'custom';
   /** The custom proxy: the project secret holding its server and sign-in, and its server (`scheme://host:port`). Never the credentials. */
-  custom_proxy: { secret: string; server: string } | null;
+  custom_proxy: { server: string } | null;
   /** `headful`: a real browser window. `headless`: no window. */
   display: 'headful' | 'headless';
   /** The OS the browser presents. `auto`: the platform's default. */
@@ -82,7 +82,10 @@ export interface BrowserAccount {
  */
 export type BrowserAccountSignIn =
   | { status: 'ready'; live_url: string; expires_at: string }
-  | { status: 'starting'; retry_after_ms: number };
+  /** `preparing_region`: the browser is being prepared in the workspace's region (its first use there, about a minute). */
+  | { status: 'starting'; retry_after_ms: number; preparing_region?: true }
+  /** A blank profile (no site): connected already. */
+  | { status: 'not_needed' };
 
 export interface AddBrowserAccountInput {
   /** The sign-in page, e.g. `https://www.example.com/login`. */

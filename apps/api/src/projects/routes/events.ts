@@ -12,10 +12,11 @@
  * names its type. An agent session's credential reads and emits as itself.
  */
 import type { Context } from 'hono';
+import { workspaceEventCatalog } from '../events/catalog';
 import { createRoute, z } from '@hono/zod-openapi';
 import type { AppEnv } from '../../types';
 import { PROJECT_ACTIONS } from '../../iam';
-import { assertAgentScope, isProjectSessionPrincipal } from '../../iam/agent-scope';
+import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import { callerKortixSessionId } from '../../middleware/caller-session';
 import { auth, errors, json, lenientBody } from '../../openapi';
 import { readJsonObject } from '../../shared/http-body';
@@ -74,7 +75,6 @@ async function authorize(c: Context<AppEnv>, action: string): Promise<{ loaded: 
   const projectId = workspaceIdParam(c) ?? '';
   const loaded = await loadProjectForUser(c, projectId, 'read');
   if (!loaded) return { response: c.json({ error: 'Not found' }, 404) };
-  assertAgentScope(c, action);
   await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, action);
   return { loaded };
 }
@@ -281,6 +281,9 @@ export function registerEventsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/events',
+      operationId: 'events.list',
+      'x-kortix-action': 'project.trigger.read',
+      'x-kortix-exposure': 'agent',
       tags: ['events'],
       summary: 'Read the workspace event log',
       description:
@@ -308,10 +311,50 @@ export function registerEventsRoutes(): void {
     },
   );
 
+  // Before `/events/{eventId}`: `catalog` is no event id.
+  projectsApp.openapi(
+    createRoute({
+      method: 'get',
+      path: '/{workspaceId}/events/catalog',
+      operationId: 'events.catalog.get',
+      'x-kortix-action': 'project.trigger.read',
+      'x-kortix-exposure': 'agent',
+      tags: ['events'],
+      summary: 'Every event type the workspace can listen to',
+      description:
+        'Grouped by what emits it: Kortix itself, each channel the workspace connected, and each App connector. Each type ' +
+        'comes with a title, a description, its subject pattern and the data fields a trigger prompt reads as ' +
+        '`{{ event.data.<field> }}`. `recorded: when_listened` types are recorded only while a trigger names them.',
+      ...auth,
+      request: { params: z.object({ workspaceId: z.string() }) },
+      responses: {
+        200: json(z.object({ sources: z.array(z.object({
+          kind: z.enum(['kortix', 'channel', 'app']),
+          connector: z.string().nullable(),
+          title: z.string(),
+          events: z.array(z.object({
+            type: z.string(), title: z.string(), description: z.string(), subject: z.string(),
+            data: z.record(z.string(), z.object({ type: z.string(), description: z.string() })),
+            recorded: z.enum(['always', 'when_listened']).optional(),
+          })),
+        })) }), 'Event types by source'),
+        ...errors(403, 404),
+      },
+    }),
+    async (c) => {
+      const auth = await authorize(c, PROJECT_ACTIONS.PROJECT_TRIGGER_READ);
+      if ('response' in auth) return auth.response as never;
+      return c.json({ sources: await workspaceEventCatalog(auth.loaded.row.projectId) }, 200);
+    },
+  );
+
   projectsApp.openapi(
     createRoute({
       method: 'get',
       path: '/{workspaceId}/events/types',
+      operationId: 'events.types.list',
+      'x-kortix-action': 'project.trigger.read',
+      'x-kortix-exposure': 'agent',
       tags: ['events'],
       summary: 'The event types of the workspace',
       description: 'Every type recorded in the last `days` days (default 30, at most 90), with its count and when it was last seen, most frequent first.',
@@ -342,6 +385,9 @@ export function registerEventsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/events/stream',
+      operationId: 'events.stream',
+      'x-kortix-action': 'project.trigger.read',
+      'x-kortix-exposure': 'agent',
       tags: ['events'],
       summary: 'Tail the workspace event log',
       description:
@@ -371,6 +417,9 @@ export function registerEventsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/events/{eventId}',
+      operationId: 'events.get',
+      'x-kortix-action': 'project.trigger.read',
+      'x-kortix-exposure': 'agent',
       tags: ['events'],
       summary: 'One event and its place in the graph',
       description:
@@ -419,6 +468,9 @@ export function registerEventsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/events',
+      operationId: 'events.emit',
+      'x-kortix-action': 'project.trigger.fire',
+      'x-kortix-exposure': 'agent',
       tags: ['events'],
       summary: 'Emit custom events',
       description:

@@ -978,7 +978,7 @@ function connectorSchema(): JsonSchemaFragment {
         ],
         description: 'How Kortix reaches the app or API. Kortix writes the `channel` entry when you connect a channel.',
       },
-      app: { type: 'string', description: '`composio`: the app. Required.' },
+      app: { type: 'string', description: '`composio`: the app. Required. `app`: the slug of the workspace App that serves the connector (GET /kortix/connector). Required.' },
       url: { type: 'string', description: '`mcp`: the server URL. Required.' },
       endpoint: { type: 'string', description: '`graphql`: the endpoint. Required.' },
       base_url: { type: 'string', description: '`http`: the base URL. Required.' },
@@ -1052,6 +1052,7 @@ function connectorSchema(): JsonSchemaFragment {
     allOf: [
       ...RESERVED_SLUG_CONST_CHECKS,
       { if: { properties: { provider: normalizedEnumSchema(['composio']) } }, then: { required: ['app'] } },
+      { if: { properties: { provider: normalizedEnumSchema(['app']) } }, then: { required: ['app'] } },
       { if: { properties: { provider: normalizedEnumSchema(['mcp']) } }, then: { required: ['url'] } },
       { if: { properties: { provider: normalizedEnumSchema(['graphql']) } }, then: { required: ['endpoint'] } },
       {

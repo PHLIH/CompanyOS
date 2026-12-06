@@ -5,6 +5,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added (App icons)
+- `App.icon_url` (optional, `string | null`): the image the App's own browser tab shows. A
+  static App's icon is the file its `index.html` links as `rel="icon"`, else its
+  `favicon.ico`, served by a signed URL that needs no bearer token (`<img src>`). An external
+  App's icon is its site's own. Null for a server App or an App with no icon.
+
 ### Deprecated (the calendar was removed)
 - The workspace calendar was removed (2026-12-04). Every `/v1/workspaces/:id/calendar*` route
   answers `410 ENDPOINT_RETIRED`. These names stay exported, marked `@deprecated`, and are

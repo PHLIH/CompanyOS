@@ -204,6 +204,7 @@ On the Credits plan or Enterprise, a session runs on the platform default model.
 | Talk to the agent | `kortix chat` (picks your most recent running session) |
 | Send one prompt | `kortix chat <session_id> --prompt "…"` |
 | Open a shell in the session's sandbox | `kortix sessions shell <session_id>` |
+| Run one command in the session's sandbox | `kortix sessions shell <session_id> -- <command>` |
 | List sessions | `kortix sessions ls` |
 
 ### Review and merge
@@ -1377,8 +1378,8 @@ The workspace registers what exists. Each agent enables what it uses, by name. A
 | `slug` | string | required | Unique. Lowercase letters, digits, `-` and `_`, at most 128 characters. `kortix_slack`, `kortix_teams`, `kortix_email`, `kortix_telegram`, `kortix_discord`, `kortix_phone` and `computer` are reserved for the built-in connectors. |
 | `name` | string | the slug | The label. |
 | `enabled` | boolean | `true` | `false`: the connector is off. |
-| `provider` | `composio`, `mcp`, `openapi`, `postman`, `graphql`, `http`, `channel` | required | How Kortix reaches the app or API. Kortix writes the `channel` entry when you connect a channel. |
-| `app` | string | — | `composio`: the app. Required. |
+| `provider` | `composio`, `mcp`, `openapi`, `postman`, `graphql`, `http`, `channel`, `app` | required | How Kortix reaches the app or API. Kortix writes the `channel` entry when you connect a channel. |
+| `app` | string | — | `composio`: the app. Required. `app`: the slug of the workspace App that serves the connector (GET /kortix/connector). Required. |
 | `url` | string | — | `mcp`: the server URL. Required. |
 | `endpoint` | string | — | `graphql`: the endpoint. Required. |
 | `base_url` | string | — | `http`: the base URL. Required. |
@@ -2317,6 +2318,7 @@ Every command prints its subcommands and flags with `kortix <command> --help`, o
 | Command | What it does | See |
 | --- | --- | --- |
 | `system-skills [get <name>]` | Print the Kortix platform manual, served live by your host. `kortix skills` is the same command. | [Use Kortix from your coding agent](#use-kortix-from-your-coding-agent) |
+| `ops [words…] \| describe <id>` | Find any Kortix API operation by words, read its parameters with `describe <id>`, and run it as `kortix <id>`. | [REST API](#rest-api) |
 
 **Sign in, per host**
 
@@ -2390,6 +2392,7 @@ Every command prints its subcommands and flags with `kortix <command> --help`, o
 | `events <subcommand>` | The workspace event log, every occurrence in order: `ls`, `show`, `types`, `emit` a custom event, `tail` new events, `claim` and `release` work, and `watch` (emit an event when a command ends or a check passes). | [Triggers](/docs/guide#triggers) |
 | `loops <subcommand>` | A schedule into one session (a loop: a trigger that wakes the session that created it). `kortix loop "…" --in 24h` adds one. Alias: `reminders`. | [Triggers](/docs/guide#triggers) |
 | `chrome <subcommand>` | Inside a session: drive the person's own Chrome through the Kortix extension (`use`, `release`, `ls`, `status`). | [Kortix in Chrome](/docs/connect/chrome) |
+| `computer <subcommand>` | Connect your own computer, so your private sessions open its files at their own paths: `status`, `connect`, `access ask\|always\|off`, `disconnect`. The Kortix desktop app does the same in one click. | [Connect your own computer](/docs/guide#connect-your-own-computer) |
 | `artifacts <subcommand>` | Publish, save, share and list docs and pages from Drive, and read their versions. | [Artifact commands](#artifact-commands) |
 | `capture <subcommand>` | Search the Capture timeline of the person you act for. Capture is off until an account admin turns it on. | [Capture](/docs/capture) |
 
@@ -2472,7 +2475,7 @@ The commands below are `kortix sessions <subcommand>`. `kortix sessions --help` 
 | `attachments <session_id>` | Uploads and files the agent showed. Works while the session is stopped. `--download <id>`, `--all`, `--out <dir>`. |
 | `preview <session_id> [port]` | Print a preview URL for a sandbox port. The default port is `3000`. |
 | `forward <session_id> --port <sandbox>[:<local>]` | Forward a sandbox port to `localhost`, HTTP and WebSocket. Runs until Ctrl+C. |
-| `shell [<session_id>]` | A raw terminal in the sandbox, with no agent. `--new` opens a fresh one. |
+| `shell [<session_id>] [-- <command>…]` | A raw terminal in the sandbox, with no agent. After a connection loss it reconnects by itself and continues at the exact byte. It exits with the shell's exit code. `--new` opens a fresh one. `-- <command>` runs one command in a new terminal, streams its output, and exits with its code; it works in a pipe. `ls` and `kill <pty-id>` list and end terminals. |
 
 #### Lifecycle
 
@@ -2639,7 +2642,7 @@ All four surfaces reach the same API with the same permissions.
 | REST API | Any language. Integrations, scripts, and servers that are not TypeScript. | A bearer token from [Authenticate](#authenticate) |
 | [SDK](/docs/developers#sdk) (`@kortix/sdk`) | TypeScript and React. Sessions with live streaming, typed errors, automatic retries, and the session runtime. | `getToken` returns a bearer token |
 | [CLI](/docs/developers#cli) (`kortix`) | Terminals, CI jobs, and agents inside a session sandbox. | `kortix login`, or a token in CI |
-| [Kortix MCP server](/docs/guide#other-ai-tools-mcp) | Claude, Cursor, ChatGPT, and other MCP clients that act as you. Its `search_api`, `describe_api`, and `call_api` tools read and call this API. | OAuth sign-in from the client |
+| [Kortix MCP server](/docs/guide#other-ai-tools-mcp) | Claude, Cursor, ChatGPT, and other MCP clients that act as you. Its `find_operations`, `describe_operation`, and `call_operation` tools find and call this API's operations by id. | OAuth sign-in from the client |
 
 Prefer the SDK for anything that drives a session. It owns the start, the
 readiness wait, the event stream, and the runtime routes. The REST reference
@@ -2992,6 +2995,7 @@ take a different credential or protocol than a plain bearer call:
 | Surface | Use instead |
 |---|---|
 | The session runtime under `/v1/p/<external_id>/8000/kortix/runtime/*`: prompts, the event stream, files, and the transcript of a running session. The path takes the sandbox's external id at the provider, not the `session_id`. Read it from `sandbox_url` in `kortix sessions info <session_id> --json` (after `/v1/p/`), or from `sandboxId` in the SDK's `ensureReady()`. | The SDK session handle, `kortix.session(projectId, sessionId)`. See [Sessions from code](/docs/developers#sessions-from-code). |
+| A WebSocket to a sandbox port, `wss://<Kortix API>/v1/p/<external_id>/<port>/…`. A browser cannot set `Authorization` on a WebSocket, and a token in a URL reaches logs and history. Send `POST /v1/p/ws-ticket` with your bearer and `{"sandbox_id": "<external_id>", "port": <port>}`, then dial with `?ws_ticket=<ticket>` within 60 seconds. A ticket opens one socket. A client that can set headers sends `Authorization: Bearer` on the upgrade instead. | `authorizeSandboxWebSocketUrl(url)` in the SDK. See [Files and previews](/docs/developers#files-and-previews). |
 | SCIM 2.0 under `/scim/v2/accounts/<account_id>`. It takes a `kortix_scim_` token, not a personal key. | [Single sign-on and directory sync](/docs/guide#single-sign-on-and-directory-sync) |
 | Inbound trigger webhooks, `POST /v1/webhooks/workspaces/<workspace_id>/<slug>` (the older `/v1/webhooks/projects/<workspace_id>/<slug>` answers the same, permanently). They authenticate with the trigger secret, not a Kortix token: send an HMAC signature (`X-Kortix-Signature` or `X-Hub-Signature-256`), `X-Kortix-Token`, or `Authorization: Bearer <secret>`. A GitHub repository webhook works as GitHub sends it: point it at the URL with the trigger secret as its secret. | [Webhooks](/docs/guide#triggers) |
 | App events and App runs: `POST …/apps/<app_id>/events`, `POST` and `DELETE …/apps/<app_id>/runs`. They take the App's `KORTIX_APP_TOKEN`, not a Kortix token. | [App events](/docs/guide#triggers) |
@@ -3012,8 +3016,8 @@ tools:
 
 Point a coding agent at `https://kortix.com/llms.txt` for the concepts and at
 `https://api.kortix.com/v1/openapi.json` for the exact routes. An MCP client that uses the
-[Kortix MCP server](/docs/guide#other-ai-tools-mcp) reads the route reference itself through
-`search_api` and `describe_api`.
+[Kortix MCP server](/docs/guide#other-ai-tools-mcp) reads the operation reference itself through
+`find_operations` and `describe_operation`.
 
 <a id="use-the-gateway-from-your-own-tools" />
 
@@ -3103,6 +3107,10 @@ kortix apps create grafana --name "Grafana" --url https://grafana.example.com
   it in a new tab when that happens.
 - The access policy decides who in the workspace sees the App. The site's own
   sign-in decides who can use it.
+- Kortix reads the site's icon in the same request and shows it beside the
+  App's name: its `<link rel="icon">` when the icon is on the site's own
+  origin, else `/favicon.ico` on that origin. A site Kortix cannot reach has
+  no icon.
 - Move it to another URL with `kortix apps set grafana --url <https-url>`.
   Deploy, rollback, start, stop and sign-in tokens answer
   `409 app_capability_unsupported`.
@@ -3325,6 +3333,37 @@ with `kortix apps access`. See [App access](/docs/developers#app-access).
 </Callout>
 
 The full `kortix.yaml` reference is [kortix.yaml reference](/docs/developers#kortixyaml-reference).
+
+#### App icon
+
+A static App's icon is the image its own browser tab shows. Kortix shows it
+beside the App's name: in the sidebar, on the Apps page, in the App header, on
+a desktop tab and in the mobile app. An App with no icon shows a generic
+glyph.
+
+Kortix reads the icon from the files of each release, when it publishes it:
+
+1. The first `<link rel="icon">` in the `<head>` of the root `index.html`, then
+   `<link rel="apple-touch-icon">`.
+2. Else `favicon.ico` at the site root.
+
+The file must be in the release, have an `image/*` type and be at most 1 MiB.
+A `data:` URL or a file on another origin is not used. The deploy logs
+`site_icon` with the path it found, or the warning `site_icon_missing`
+(`kortix apps logs <app> <deployment-id>`). A rollback shows the icon of the
+release it restores. An App deployed before icons existed shows one after its
+next deploy.
+
+```html
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+```
+
+The App's `icon_url` is the icon's address, or `null`. It is signed and needs
+no `Authorization` header, so an `<img>` can load it. It is valid for at least
+24 hours; read the App again for a fresh one. `GET /v1/apps/icons/<token>`
+answers `404` for a bad or expired token, a deleted App or a retired release.
+An external App's `icon_url` is the site's own icon on the site's origin,
+read when it is added or its URL changes. A server App's `icon_url` is `null`.
 
 ### Processes, services and checks
 
@@ -4698,6 +4737,8 @@ Set these with `kortix self-host env set`. Each row says what the variable turns
 | `PLATINUM_API_KEY` | Required. Sessions, App machines and volumes, and Drive (`/drives`). |
 
 OAuth callbacks, such as `<KORTIX_URL>/v1/connectors/oauth2/callback` and the Slack and Teams redirects, use `KORTIX_URL`. Domain mode and a named tunnel keep it stable. A quick tunnel changes it at every restart and breaks every callback you registered. `KORTIX_OAUTH_CALLBACK_ORIGIN` replaces `KORTIX_URL` in the connector callback only: set it to a stable origin the browser reaches, such as `http://localhost:8008` on one machine, and register `<origin>/v1/connectors/oauth2/callback`.
+
+A connector sign-in completes only in the browser that started it. `oauth2/authorize`, the connector `connect` start and a connect link answer the web page `<FRONTEND_URL>/connector-sign-in`, not the provider. That page calls `oauth2/launch` as the signed-in person, and the API sets an HttpOnly, `SameSite=Lax` cookie scoped to the callback path. The callback refuses a browser without that cookie. The web app and the API must be on the same site (for example `kortix.example.com` and `api.kortix.example.com`), or the browser drops the cookie and every sign-in fails with `invalid_state`.
 
 Some MCP servers have no client registration but accept a Client ID Metadata Document, for example tldraw. Kortix serves its document at `<origin>/v1/connectors/oauth2/client-metadata.json` and signs in with that URL as its client ID. The vendor's server fetches the document, so this works only when the origin is `https` on a public host. On `http://localhost` or a private address, those servers ask for a client ID instead.
 
@@ -6263,6 +6304,13 @@ const url = s.previewUrl(3000, '/docs'); // a URL a browser tab opens
 const fixed = s.proxyUrl('http://localhost:3000/'); // rewrite a localhost URL the agent printed
 const direct = s.sandboxPortUrl(3000); // the authenticated API proxy URL, for a bearer-token client
 const ports = await s.previews(); // the ports the runtime exposes
+```
+
+A WebSocket to a sandbox port cannot send an `Authorization` header from a browser. Never put the token in its URL. `authorizeSandboxWebSocketUrl(url)` trades the token for a 60-second ticket that opens one socket to that sandbox and port, and returns the URL to dial. Call it once per connection attempt:
+
+```ts
+const socketUrl = s.sandboxPortUrl(3000).replace(/^http/, 'ws') + '/ws';
+const socket = new WebSocket(await authorizeSandboxWebSocketUrl(socketUrl));
 ```
 
 See [Computers](/docs/guide#computers) for ports and previews.

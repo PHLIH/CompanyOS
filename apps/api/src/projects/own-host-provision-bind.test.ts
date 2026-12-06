@@ -17,6 +17,10 @@ mock.module('../shared/db', () => ({
     inTransaction = true;
     try { return await run(); } finally { inTransaction = false; }
   },
+  // No real transaction here: a post-commit callback runs at once.
+  afterDbCommit: (run: () => unknown) => {
+    void run();
+  },
 }));
 mock.module('../workspaces/resolve', () => ({
   resolveCanonicalWorkspace: async () => ({ accountId: 'source-account', projectId: 'source-project', lifecycle: sourceLifecycle }),

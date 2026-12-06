@@ -9,7 +9,7 @@ import { releaseProjectEventSubscriptions } from '../trigger-events/subscription
 import { releaseProjectChannels } from '../../channels/install-store';
 import { ACCOUNT_ACTIONS, PROJECT_ACTIONS, assertAuthorized, authorize } from '../../iam';
 import { actorFor, actorOf } from '../../iam/actor';
-import { assertAgentScope, isProjectSessionPrincipal } from '../../iam/agent-scope';
+import { isProjectSessionPrincipal } from '../../iam/agent-scope';
 import { isUuid } from '../../shared/validate';
 import { auth, errors, json, lenientBody } from '../../openapi';
 import { db } from '../../shared/db';
@@ -167,9 +167,6 @@ const patchFeatureFlagHandler = async (c: Context<AppEnv>) => {
   const loaded = await loadProjectForUser(c, projectId, 'read');
   if (!loaded) return c.json({ error: 'Not found' }, 404);
   await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_SETTINGS_WRITE);
-  // Per-agent gate: toggling feature flags is project config. A scoped agent
-  // token must hold project.settings.write (no-op for humans/PATs).
-  assertAgentScope(c, PROJECT_ACTIONS.PROJECT_SETTINGS_WRITE);
   // `us_region` ("US sandboxes") is the workspace region: its toggle goes
   // through the region rules (projects/workspace-region.ts), so it is refused
   // once the workspace has a session or Files (409) and under the EU data
@@ -218,7 +215,7 @@ const patchFeatureFlagHandler = async (c: Context<AppEnv>) => {
   // Kortix Vault needs no install step: turning its flag on adds it for every agent.
   if (feature === 'agent_vault' && enabled === true) await installKortixVault(projectId, loaded.row.accountId);
   if (feature === 'agent_payments' && enabled === true) await installKortixPayments(projectId, loaded.row.accountId);
-  if (feature === 'browser_accounts' && enabled === true) await installKortixBrowser(projectId, loaded.row.accountId);
+  if (feature === 'platinum_browser' && enabled === true) await installKortixBrowser(projectId, loaded.row.accountId);
   capturePersonEvent(c, loaded, projectId, 'feature_flag_toggled', {
     key: String(feature),
     enabled: enabled === null ? 'default' : enabled,
@@ -287,6 +284,9 @@ export function registerProjectSettingsRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/onboarding',
+      operationId: 'onboarding.update',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SETTINGS_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Update project onboarding state',
       ...auth,
@@ -367,6 +367,9 @@ export function registerProjectSettingsRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}',
+      operationId: 'workspaces.delete',
+      'x-kortix-action': ACCOUNT_ACTIONS.ACCOUNT_DELETE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Delete a workspace',
       description:
@@ -463,6 +466,9 @@ export function registerProjectSettingsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/restore',
+      operationId: 'workspaces.restore',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'human',
       tags: ['projects'],
       summary: 'Restore a deleted workspace',
       description:
@@ -499,6 +505,9 @@ export function registerProjectSettingsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/setup',
+      operationId: 'workspaces.setup',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'human',
       tags: ['projects'],
       summary: 'Set up a workspace',
       description:
@@ -567,6 +576,9 @@ export function registerProjectSettingsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/transfer',
+      operationId: 'workspaces.transfer',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_DELETE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Transfer the project to another account',
       ...auth,
@@ -671,6 +683,9 @@ export function registerProjectSettingsRoutes(): void {
       createRoute({
         method: 'patch',
         path,
+        operationId: path === '/{workspaceId}/features' ? 'features.set' : 'experimental.set',
+        'x-kortix-action': PROJECT_ACTIONS.PROJECT_SETTINGS_WRITE,
+        'x-kortix-exposure': 'agent',
         tags: ['projects'],
         summary:
           path === '/{workspaceId}/features'
@@ -703,6 +718,9 @@ export function registerProjectSettingsRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/sandbox-provider',
+      operationId: 'sandbox_provider.update',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SETTINGS_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Set or clear the per-project sandbox provider override',
       ...auth,
@@ -781,6 +799,9 @@ export function registerProjectSettingsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/sandbox-provider/transition',
+      operationId: 'sandbox_provider.transition.get',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Poll the per-project sandbox-provider migration transition',
       ...auth,
@@ -812,6 +833,9 @@ export function registerProjectSettingsRoutes(): void {
     createRoute({
       method: 'put',
       path: '/{workspaceId}/default-reasoning-effort',
+      operationId: 'settings.default_reasoning_effort.set',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SETTINGS_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Set or clear the project default reasoning effort',
       ...auth,
@@ -876,6 +900,9 @@ export function registerProjectSettingsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/region',
+      operationId: 'settings.region.get',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Read the workspace region',
       ...auth,
@@ -897,6 +924,9 @@ export function registerProjectSettingsRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/region',
+      operationId: 'settings.region.set',
+      'x-kortix-action': 'project.settings.write',
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Set the workspace region',
       ...auth,

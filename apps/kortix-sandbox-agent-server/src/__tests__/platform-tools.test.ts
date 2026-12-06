@@ -236,6 +236,17 @@ describe('kortix_connectors', () => {
     ])
   })
 
+  // A dev session asking about one app read the whole list (about 50 KB) into its context.
+  test('list with slug: only that connector, in the card and the data; an unknown slug says to add it', async () => {
+    fakeKortix(`'connectors ls --json') echo '{"connectors":[{"state":"connected","slug":"kortix-browser","name":"Browser","provider":"mcp","status":"active","accounts":[{"id":"acc_1"}],"actions":[{"path":"open"}]},{"state":"connected","slug":"notion","name":"Notion","provider":"mcp","status":"active","accounts":[{"id":"acc_2"}]}]}' ;;`)
+    const one = await run('kortix_connectors', { action: 'list', slug: 'kortix-browser' })
+    expect(one.card.rows).toEqual([{ title: 'Browser', detail: 'kortix-browser', badge: 'connected' }])
+    expect(JSON.stringify(one.data)).not.toContain('notion')
+    expect((one.data as { connectors: Array<{ actions: unknown[] }> }).connectors[0]!.actions).toEqual([{ path: 'open' }])
+    const missing = await run('kortix_connectors', { action: 'list', slug: 'gmail' })
+    expect(missing.error?.kind).toBe('not_found')
+  })
+
   // QualiLoop on dev: connect before add answered "not a supported connect connector" (17 calls).
   test('connect on a connector the workspace has not added says to add it first', async () => {
     fakeKortix(`'connectors connect gmail --owner me --json') echo '{"kortix_error":{"kind":"failed","status":404,"message":"not a supported connect connector"}}' >&2; exit 1 ;;`)
@@ -776,6 +787,20 @@ describe('kortix_schedules follow-through', () => {
     const result = await run('kortix_schedules', { action: 'follow_up', text: TEXT, every: '4h' })
     expect(result.ok).toBe(false)
     expect(result.error?.message).toBe('Loops is not enabled for this project. Enable it in Settings → Feature flags. Ask the person or a workspace admin to turn it on.')
+  })
+})
+
+describe('a call a workspace rule holds for a person', () => {
+  test('exit 3 with a pending_approval line → a needs-you card with the approval link; the model is told not to call again', async () => {
+    fakeKortix(`${ROSTER}
+  'access grant u_ada --role member') echo '{"kortix_error":{"kind":"pending_approval","status":202,"message":"Held","execution_id":"ex_1","approval_url":"https://kortix.example.test/approve/ksl_1"}}' >&2; exit 3 ;;`)
+    const result = await run('kortix_people', { action: 'set_role', who: 'ada@example.com', role: 'member' })
+    expect(result.ok).toBe(false)
+    expect(result.card.status).toBe('needs_you')
+    expect(result.card.title.startsWith('Waiting for approval')).toBe(true)
+    expect(result.card.links).toEqual([{ label: 'Review and approve', href: 'https://kortix.example.test/approve/ksl_1' }])
+    expect(result.data).toEqual({ status: 'pending_approval', execution_id: 'ex_1', approval_url: 'https://kortix.example.test/approve/ksl_1' })
+    expect(result.error?.message).toContain('do not call it again')
   })
 })
 

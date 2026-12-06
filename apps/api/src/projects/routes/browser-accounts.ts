@@ -12,9 +12,11 @@
  *   POST   /v1/projects/:id/browser-accounts/:connectionId/connect/cancel     close the sign-in window
  *   DELETE /v1/projects/:id/browser-accounts/:connectionId            disconnect: the account and its profile
  *
- * Every route needs the `browser_accounts` flag (403 `feature_disabled`), a
+ * Every route needs the `platinum_browser` flag (403 `feature_disabled`), a
  * person's own credential (a session or agent token gets 403
  * `browser_account_people_only`: a live link drives the signed-in browser), and
+ * writes refuse a platform operator acting as the customer (the act-as deny-list
+ * in shared/impersonation.ts, and `personAccess` again here), and
  * the account: your own, or a workspace account you manage. Reading needs only
  * to be able to use the account.
  */
@@ -50,6 +52,7 @@ import { PROJECT_ACTIONS } from '../../iam';
 import { isProjectSessionPrincipal } from '../../middleware/agent-scope';
 import { auth, errors, json, lenientBody } from '../../openapi';
 import { readJsonObject } from '../../shared/http-body';
+import { getImpersonationContext } from '../../shared/impersonation';
 import { workspaceIdParam } from '../../shared/route-params';
 import { isUuid } from '../../shared/validate';
 import { loadProjectForUser, projectCapabilityAllowed } from '../lib/access';
@@ -61,13 +64,13 @@ import { requestAgentPrincipalReach } from '../lib/personal-resources';
 const BrowserSettingsSchema = z
   .object({
     country: z.string().openapi({ description: 'ISO country: the browser’s place (languages, timezone) and the managed exit’s country.' }),
-    proxy: z.enum(BROWSER_PROXY_MODES as unknown as ['managed', 'none', 'custom']).openapi({
-      description: '`managed`: a residential address in `country` that stays the same across opens. `none`: the browser’s own datacenter address. `custom`: your proxy.',
+    proxy: z.enum(BROWSER_PROXY_MODES as unknown as ['auto', 'managed', 'none', 'custom']).openapi({
+      description: '`managed` (default): a residential address in `country` that stays the same across opens. `none`: the browser’s own datacenter address. `custom`: your proxy. (`auto` is a session-browser default only: an account keeps one address.)',
     }),
     custom_proxy: z
-      .object({ secret: z.string(), server: z.string() })
+      .object({ server: z.string() })
       .nullable()
-      .openapi({ description: 'The custom proxy: the project secret that holds its server and sign-in, and the server (`scheme://host:port`). Never the credentials.' }),
+      .openapi({ description: 'The custom proxy\u2019s server (`scheme://host:port`). Never its credentials: those are sealed on the account and only its own browser reads them.' }),
     display: z.enum(BROWSER_DISPLAYS as unknown as ['headful', 'headless']),
     os: z.enum(BROWSER_OSES as unknown as ['auto', 'windows', 'mac', 'linux']).openapi({ description: 'The OS the browser presents. `auto`: the platform’s default.' }),
     locale: z.string().nullable().openapi({ description: 'BCP 47, e.g. de-DE. Null follows the country.' }),
@@ -81,12 +84,12 @@ const BrowserSettingsSchema = z
 const SettingsInputSchema = z
   .object({
     country: z.string().optional(),
-    proxy: z.enum(['managed', 'none', 'custom']).optional(),
+    proxy: z.enum(['auto', 'managed', 'none', 'custom']).optional(),
     custom_proxy: z
       .object({ server: z.string(), username: z.string().optional(), password: z.string().optional() })
       .nullable()
       .optional()
-      .openapi({ description: 'With `proxy: custom`: the server (`http://`, `https://` or `socks5://` with host and port) and its sign-in. Stored as a connector-only project secret. Omit to keep the stored one.' }),
+      .openapi({ description: 'With `proxy: custom`: the server (`http://`, `https://` or `socks5://` with host and port) and its sign-in. Sealed on the account: not a project secret, and only changed through this route. Omit to keep the stored one.' }),
     display: z.enum(['headful', 'headless']).optional(),
     os: z.enum(['auto', 'windows', 'mac', 'linux']).optional(),
     locale: z.string().nullable().optional(),
@@ -122,11 +125,12 @@ const BrowserAccountSchema = z
 const LiveViewSchema = z
   .discriminatedUnion('status', [
     z.object({ status: z.literal('ready'), live_url: z.string(), expires_at: z.string() }),
-    z.object({ status: z.literal('starting'), retry_after_ms: z.number() }),
+    z.object({ status: z.literal('starting'), retry_after_ms: z.number(), preparing_region: z.literal(true).optional() }),
+    z.object({ status: z.literal('not_needed') }),
   ])
   .openapi('BrowserAccountSignIn', {
     description:
-      '`ready`: the sign-in live view for this person only (treat `live_url` as a secret). `starting`: Platinum is still starting the browser; call `connect` again after `retry_after_ms` to get the same browser.',
+      '`ready`: the sign-in live view for this person only (treat `live_url` as a secret). `starting`: Platinum is still starting the browser; call `connect` again after `retry_after_ms` to get the same browser. `not_needed`: a blank profile with no site, connected already.',
   });
 
 const accountParams = z.object({ workspaceId: z.string(), connectionId: z.string() });
@@ -137,7 +141,7 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof loadProjectForUser>>>;
 async function personAccess(c: Context, projectId: string): Promise<{ loaded: Loaded } | { refusal: Response }> {
   const loaded = await loadProjectForUser(c as never, projectId, 'read');
   if (!loaded) return { refusal: c.json({ error: 'Not found' }, 404) };
-  const flag = requireFeatureFlag(c, loaded.row.metadata, 'browser_accounts');
+  const flag = requireFeatureFlag(c, loaded.row.metadata, 'platinum_browser');
   if (flag) return { refusal: flag };
   if (isProjectSessionPrincipal(c) || c.get('authType') === 'service_account') {
     return {
@@ -148,6 +152,12 @@ async function personAccess(c: Context, projectId: string): Promise<{ loaded: Lo
         },
         403,
       ),
+    };
+  }
+  // A write while a platform operator acts as this customer: refused (the act-as deny-list says so first; this is the second lock).
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && getImpersonationContext()) {
+    return {
+      refusal: c.json({ error: 'Browser accounts cannot be changed while acting as a customer.', code: 'browser_account_people_only' }, 403),
     };
   }
   return { loaded };
@@ -195,8 +205,8 @@ async function ownerFilter(c: Context, loaded: Loaded): Promise<(owner: BrowserA
   };
 }
 
-/** May this person manage (sign in, remove) or use (read) the account? */
-async function accountAllowed(c: Context, loaded: Loaded, connectionId: string, intent: Intent): Promise<boolean> {
+/** May this person manage (sign in, remove) or use (read) the account? Also the session browser's rule for an account's browser (./session-browser.ts). */
+export async function browserAccountAllowed(c: Context, loaded: Loaded, connectionId: string, intent: Intent): Promise<boolean> {
   if (!isUuid(connectionId)) return false;
   const owner = (await browserAccountOwners(loaded.row.projectId)).find((o) => o.connectionId === connectionId);
   if (!owner) return false;
@@ -225,6 +235,9 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/browser-accounts',
+      operationId: 'browser_accounts.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'List Browser accounts',
       description:
@@ -260,10 +273,13 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/browser-accounts',
+      operationId: 'browser_accounts.create',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'Add a Browser account',
       description:
-        'Add a Browser connector account (one Platinum browser profile) and open its sign-in browser. Answers the account and its sign-in: a `control` live view (`live_url`) for this person only, or `starting` (call `connect` again). The person signs in there, then calls `connect/complete`. `owner: "me"` makes it private to them; `"workspace"` needs the connections-manage permission. `country` is the residential network exit and the browser\'s place (default US); in an account with the EU data boundary it must be an EU country. `settings` sets the browser (network, display, OS, locale, timezone, region, timeouts); every open applies them.',
+        'Add a Browser connector account (one Agent browser profile) and open its sign-in browser. Answers the account and its sign-in: a `control` live view (`live_url`) for this person only, or `starting` (call `connect` again). The person signs in there, then calls `connect/complete`. `owner: "me"` makes it private to them; `"workspace"` needs the connections-manage permission. `country` is the residential network exit and the browser\'s place (default US); in an account with the EU data boundary it must be an EU country. `settings` sets the browser (network, display, OS, locale, timezone, region, timeouts); every open applies them.',
       ...auth,
       request: {
         params: z.object({ workspaceId: z.string() }),
@@ -271,7 +287,7 @@ export function registerBrowserAccountsRoutes(): void {
           content: {
             'application/json': {
               schema: lenientBody({
-                site_url: z.string().openapi({ description: 'The sign-in page, e.g. https://www.example.com/login' }),
+                site_url: z.string().optional().openapi({ description: 'The sign-in page, e.g. https://www.example.com/login. Omit for a blank profile: signed in to nothing, connected at once (`connect.status: not_needed`).' }),
                 label: z.string().optional().openapi({ description: 'The account name agents pick it by, e.g. "LinkedIn (alice@acme)". Default: the site host.' }),
                 owner: z.enum(['me', 'workspace']).optional(),
                 country: z.string().optional(),
@@ -320,6 +336,9 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/browser-accounts/{connectionId}',
+      operationId: 'browser_accounts.get',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'Get a Browser account',
       ...auth,
@@ -331,7 +350,7 @@ export function registerBrowserAccountsRoutes(): void {
       const connectionId = c.req.param('connectionId');
       const access = await personAccess(c, projectId);
       if ('refusal' in access) return access.refusal as never;
-      if (!(await accountAllowed(c, access.loaded, connectionId, 'use'))) return notFound(c) as never;
+      if (!(await browserAccountAllowed(c, access.loaded, connectionId, 'use'))) return notFound(c) as never;
       try {
         return c.json(await getBrowserAccountView(projectId, connectionId, access.loaded.userId), 200);
       } catch (error) {
@@ -344,6 +363,9 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/browser-accounts/{connectionId}',
+      operationId: 'browser_accounts.update',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'Change a Browser account’s settings',
       description:
@@ -370,7 +392,7 @@ export function registerBrowserAccountsRoutes(): void {
       const connectionId = c.req.param('connectionId');
       const access = await personAccess(c, projectId);
       if ('refusal' in access) return access.refusal as never;
-      if (!(await accountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
+      if (!(await browserAccountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
       const body = await readJsonObject(c);
       try {
         return c.json(
@@ -393,6 +415,9 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/browser-accounts/{connectionId}/connect',
+      operationId: 'browser_accounts.connect',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'Reconnect a Browser account',
       description:
@@ -406,7 +431,7 @@ export function registerBrowserAccountsRoutes(): void {
       const connectionId = c.req.param('connectionId');
       const access = await personAccess(c, projectId);
       if ('refusal' in access) return access.refusal as never;
-      if (!(await accountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
+      if (!(await browserAccountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
       try {
         return c.json(await startConnect({ projectId, connectionId, userId: access.loaded.userId }), 200);
       } catch (error) {
@@ -419,6 +444,9 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/browser-accounts/{connectionId}/connect/complete',
+      operationId: 'browser_accounts.connect.complete',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'Save a Browser account sign-in',
       description:
@@ -435,7 +463,7 @@ export function registerBrowserAccountsRoutes(): void {
       const connectionId = c.req.param('connectionId');
       const access = await personAccess(c, projectId);
       if ('refusal' in access) return access.refusal as never;
-      if (!(await accountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
+      if (!(await browserAccountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
       try {
         return c.json(await completeConnect({ projectId, connectionId, userId: access.loaded.userId }), 200);
       } catch (error) {
@@ -448,6 +476,9 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/browser-accounts/{connectionId}/connect/cancel',
+      operationId: 'browser_accounts.connect.cancel',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'Close a Browser account sign-in',
       description: 'Close the sign-in browser without saving. An account whose first sign-in never finished is removed (`account: null`).',
@@ -460,7 +491,7 @@ export function registerBrowserAccountsRoutes(): void {
       const connectionId = c.req.param('connectionId');
       const access = await personAccess(c, projectId);
       if ('refusal' in access) return access.refusal as never;
-      if (!(await accountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
+      if (!(await browserAccountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
       try {
         return c.json(await cancelConnect({ projectId, connectionId, userId: access.loaded.userId }), 200);
       } catch (error) {
@@ -473,6 +504,9 @@ export function registerBrowserAccountsRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/browser-accounts/{connectionId}',
+      operationId: 'browser_accounts.delete',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'human',
       tags: ['connectors'],
       summary: 'Disconnect a Browser account',
       description: 'Close its browser, delete its sealed profile in Platinum, and remove the account. Agents can no longer use it.',
@@ -485,7 +519,7 @@ export function registerBrowserAccountsRoutes(): void {
       const connectionId = c.req.param('connectionId');
       const access = await personAccess(c, projectId);
       if ('refusal' in access) return access.refusal as never;
-      if (!(await accountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
+      if (!(await browserAccountAllowed(c, access.loaded, connectionId, 'manage'))) return notFound(c) as never;
       try {
         await deleteBrowserAccount({ projectId, connectionId });
         return c.json({ deleted: true as const }, 200);

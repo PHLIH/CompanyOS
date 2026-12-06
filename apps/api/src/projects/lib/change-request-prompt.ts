@@ -9,7 +9,8 @@
  */
 import type { Context } from 'hono';
 import { PROJECT_ACTIONS } from '../../iam/actions';
-import { agentMayPerform, getAgentGrant } from '../../iam/agent-scope';
+import { getAgentGrant } from '../../iam/agent-scope';
+import { agentListAllows as agentMayPerform } from '../../iam/kortix-rules';
 import { callerKortixSessionId } from '../../middleware/caller-session';
 import { mayPromptSessions } from '../../notifications/access';
 import { sessionTokenMayMessage } from './session-visibility';

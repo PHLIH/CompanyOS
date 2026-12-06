@@ -44,7 +44,7 @@ export async function resolveGitHostingCredential(input: { projectId: string; ac
 export function gitHostingCallbackUrl(requestUrl: string): string {
   return nativeOAuth2ClientUrls(requestUrl, config.KORTIX_OAUTH_CALLBACK_ORIGIN || config.KORTIX_URL).callbackUrl;
 }
-export async function startGitHostingConnection(input: { projectId: string; accountId: string; provider: GitHostingProvider; userId: string; requestUrl: string; returnTo?: string; browserBinding?: string }) {
+export async function startGitHostingConnection(input: { projectId: string; accountId: string; provider: GitHostingProvider; userId: string; requestUrl: string; returnTo?: string; browserBinding: string }) {
   if (input.provider === 'github') throw new HTTPException(409, { message: 'Use the existing GitHub App connection' });
   const client = kortixOAuthClients().get(input.provider);
   if (!client) throw new HTTPException(409, { message: 'Git hosting OAuth client is not configured' });
@@ -64,7 +64,7 @@ export async function startGitHostingConnection(input: { projectId: string; acco
   await saveOAuth2Application({ projectId: input.projectId, accountId: input.accountId, connectorId: connector.connectorId, connectionId }, application, input.userId);
   const callbackUrl = gitHostingCallbackUrl(input.requestUrl);
   const started = await createAuthorizationCodeSession({ connectionId, initiatedBy: input.userId, callbackUrl, successRedirectUri: returnTo, errorRedirectUri: returnTo, browserBinding: input.browserBinding });
-  return { authorization_url: started.authorizationUrl, connection_id: connectionId };
+  return { authorization_url: started.authorizationUrl, connection_id: connectionId, stateHash: started.stateHash, callbackUrl };
 }
 export interface GitHostingRepository { id: string; name: string; full_name: string; clone_url: string; default_branch: string; private: boolean }
 function object(value: unknown): Record<string, unknown> { return value && typeof value === 'object' ? value as Record<string, unknown> : {}; }

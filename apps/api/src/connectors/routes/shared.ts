@@ -36,6 +36,7 @@ export const CatalogConnectorSchema = z
     name: z.string(),
     provider: z.string(),
     platform: z.string().nullable().optional(),
+    app: z.string().nullable().optional().openapi({ description: 'App connector only: the workspace App that serves it.' }),
     iconUrl: z.string().nullable().optional(),
     status: z.string(),
     actions: z.array(CatalogActionSchema),

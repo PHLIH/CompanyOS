@@ -35,6 +35,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import {
+  AppIcon,
   AppPreview,
   PREVIEW_TILE_ASPECT,
   appCan,
@@ -291,7 +292,7 @@ export function AppsView({
                   aria-label={tI18nComplete('textd4170e74c3b0', { value0: slug })}
                 />
                 <code className="text-foreground truncate font-mono text-xs">{slug}</code>
-                <Badge variant="destructive" size="xs">
+                <Badge variant="destructive">
                   {tI18nComplete.raw('text6be36ca49ee8')}
                 </Badge>
                 <span className="text-muted-foreground hidden truncate text-xs sm:block">
@@ -430,6 +431,7 @@ export function AppCard({
   const status = appStatus(app, tI18nComplete);
   const captionText = (
     <>
+      <AppIcon app={app} />
       <h3 className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">{app.name}</h3>
       <span className="text-muted-foreground flex shrink-0 items-center gap-1.5 text-xs">
         {app.external_url ? null : <span aria-hidden className={cn('size-1.5 rounded-full', status.dot)} />}
@@ -469,7 +471,7 @@ export function AppCard({
             />
           ) : (
             <div className={cn(PREVIEW_TILE_ASPECT, 'bg-muted/20 text-muted-foreground flex items-center justify-center')} data-testid="app-preview-icon">
-              <HardDrivesIcon className="size-8" aria-hidden />
+              <AppIcon app={app} glyph={HardDrivesIcon} className="size-8" />
             </div>
           )}
         </div>
@@ -502,7 +504,7 @@ export function AppCard({
             {captionText}
           </button>
           {select.note ? (
-            <Badge variant="muted" size="xs">
+            <Badge variant="muted">
               {select.note}
             </Badge>
           ) : null}

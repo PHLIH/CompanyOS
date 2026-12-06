@@ -8,7 +8,7 @@ Kortix CompanyOS is an open-source, self-hostable operating system for a company
 
 - API auth primitives are `apiKeyAuth`, `supabaseAuth`, and `combinedAuth` in `apps/api/src/middleware/auth.ts`. They set Hono context variables (`userId`, `accountId`, `authType`, `tokenProjectId`, `sessionId`, `iamTokenId`, `agentGrant`).
 - `supabaseAuth` accepts Supabase JWTs, CLI PATs (`kortix_pat_...`), service-account tokens, and a narrow sandbox-token exception for clone credentials / turn stream / questions / catalog.
-- `combinedAuth` is used for preview proxy, connector administration, tunnel, secrets, providers and other mixed-token routes. It intentionally allows `?token=` only for `/v1/p/*` preview/WS and provision-stream flows.
+- `combinedAuth` is used for preview proxy, connector administration, tunnel, secrets, providers and other mixed-token routes. It reads no token from a query parameter. The path-form preview WebSocket upgrade (`apps/api/src/sandbox-proxy/ws-proxy.ts`) authenticates outside Hono: a single-use `?ws_ticket=` from `POST /v1/p/ws-ticket`, `Authorization: Bearer`, or the deprecated `?token=` kept for installed clients.
 - Project routes mount `projectsApp.use('/*', supabaseAuth)` first; per-resource authorization is via IAM helpers such as `authorize`, `assertAuthorized`, `assertProjectCapability`, `requireScope`, `resolveProjectAccount`, and `loadProjectForUser`.
 - Sandbox daemon proxy auth uses `X-Kortix-User-Context`, verified by `verifyKortixUserContext` with `KORTIX_TOKEN`; `/kortix/health` is the intentional unauthenticated liveness/control exception.
 

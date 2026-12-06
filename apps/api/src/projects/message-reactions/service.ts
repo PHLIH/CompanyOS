@@ -413,11 +413,14 @@ async function reactorNames(userIds: string[]): Promise<Map<string, string>> {
 const THUMBS_UP: readonly string[] = ['👍', '❤️', '🎉', '🙌', '🔥', '💯'];
 const THUMBS_DOWN: readonly string[] = ['👎'];
 
+/** The days `agentFeedback` counts back by default. */
+export const AGENT_FEEDBACK_DAYS = 30;
+
 /**
  * Positive and negative reactions on an agent's replies in the last `days`
  * days. Question answers and votes do not count.
  */
-export async function agentFeedback(projectId: string, agentName: string, days = 30): Promise<{ up: number; down: number; days: number }> {
+export async function agentFeedback(projectId: string, agentName: string, days = AGENT_FEEDBACK_DAYS): Promise<{ up: number; down: number; days: number }> {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
   const rows = await db
     .select({ emoji: sessionMessageReactions.emoji, count: sql<number>`count(*)::int` })

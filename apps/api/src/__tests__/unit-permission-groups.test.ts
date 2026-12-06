@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import { KORTIX_PERMISSION_GROUPS, expandKortixPermissionGroup } from '@kortix/manifest-schema';
 import { HUMAN_ONLY } from '@kortix/shared/workspace-actions';
-import { agentMayPerform, canonicalizeGrantActions } from '../iam/agent-scope';
+import { canonicalizeGrantActions } from '../iam/agent-scope';
+import { agentListAllows as agentMayPerform } from '../iam/kortix-rules';
 import { agentPrincipalDecision } from '../iam/agent-principal';
 import { extractAgents, grantFromLoadedAgents } from '../projects/agents';
 import { parseManifestString } from '../projects/triggers';

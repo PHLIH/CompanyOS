@@ -36,6 +36,14 @@ mock.module('./preview-auth', () => ({
     return token === 'good' ? { userId: 'user-1', sessionId: null } : null;
   },
 }));
+// The path-form upgrade's computer credential (ws-proxy-computer-link.test.ts
+// proves it); a preview origin never takes it, and no case here reaches it.
+mock.module('./computer-link-socket', () => ({
+  computerCredentialOf: () => null,
+  prepareComputerLinkUpgrade: async () => {
+    throw new Error('not expected: a preview origin takes no computer credential');
+  },
+}));
 let wsUpstreamResolutions = 0;
 mock.module('./forward', () => ({
   resolvePreviewWsUpstream: async () => {
@@ -557,6 +565,16 @@ describe('a WebSocket to a preview origin', () => {
     const res = await preparePreviewHostWsUpgrade(req, url);
     expect(res.ok).toBe(true);
     expect(wsUpstreamResolutions).toBe(1);
+  });
+
+  test("the daemon's /kortix/link on its own origin is refused 403: only a computer may link", async () => {
+    const [req, url] = request(
+      '/kortix/link?ticket=x',
+      { headers: { cookie: mintCookieFor('sbx-known', 8000), 'sec-fetch-site': 'same-origin' } },
+      'p8000-sbx-known.localhost:8008',
+    );
+    expect(await preparePreviewHostWsUpgrade(req, url)).toEqual({ ok: false, status: 403, message: 'only a computer may link' });
+    expect(wsUpstreamResolutions).toBe(0);
   });
 
   test('a cross-site handshake is refused, even with a valid cookie', async () => {

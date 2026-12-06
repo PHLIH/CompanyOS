@@ -140,25 +140,13 @@ describe('session model availability', () => {
     ).toBe(false);
   });
 
-  test('does not refuse a send while entitlements are still resolving', () => {
-    expect(
-      isModelRequiredButUnavailable({
-        modelRequired: true,
-        selectedModel: null,
-        lockForQuestion: false,
-        entitlementsPending: true,
-      }),
-    ).toBe(false);
-  });
-
-  test('still refuses once every catalog input has landed and none is offered', () => {
+  test('still refuses once the catalog has landed and none is offered', () => {
     expect(
       isModelRequiredButUnavailable({
         modelRequired: true,
         selectedModel: null,
         lockForQuestion: false,
         modelsLoading: false,
-        entitlementsPending: false,
       }),
     ).toBe(true);
   });

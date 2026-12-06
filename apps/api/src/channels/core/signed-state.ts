@@ -18,10 +18,12 @@ export type ChannelStatePurpose =
   | 'teams-install'
   | 'discord-install'
   | 'artifact-view'
+  | 'app-icon'
   | 'phone-media'
   | 'phone-action'
   | 'phone-audio'
-  | 'browser-account-call';
+  | 'browser-account-call'
+  | 'connector-sign-in';
 
 export interface ChannelStateEnvelope {
   exp: number;

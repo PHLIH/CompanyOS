@@ -158,6 +158,14 @@ export interface App {
   /** Where the App is reached: its Kortix host, or `external_url` for an external App. */
   url: string;
   /**
+   * The App's icon: the image its own browser tab shows. A static App's is the
+   * file its `index.html` links as `rel="icon"`, else its `favicon.ico`, served
+   * by a signed URL valid for at least 24 h; an external App's is its site's
+   * own icon. Load it with a plain `<img src>`: it needs no bearer token. Null:
+   * a server App, or an App with no icon. Optional for wire compatibility.
+   */
+  icon_url?: string | null;
+  /**
    * Set: the App is hosted elsewhere at this https URL. Kortix lists and frames
    * it and never deploys it. Its `capabilities` are `['preview']` when the site
    * allows framing, else `[]` (open it in a new tab). Optional for wire

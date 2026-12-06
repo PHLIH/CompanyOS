@@ -1,5 +1,6 @@
 'use client';
 
+import { AppIcon } from '@kortix/ui/apps';
 import Hint from '@kortix/ui/hint';
 
 import { directSubsessions, sessionParentId, type Artifact, type ProjectSession } from '@kortix/sdk';
@@ -182,7 +183,7 @@ function SessionLabel({
   );
 }
 
-/** The open App's name, from the project's App list (cached by the Apps page). */
+/** The open App's name and icon, from the project's App list (cached by the Apps page). */
 function AppLabel({
   projectId,
   appId,
@@ -200,7 +201,7 @@ function AppLabel({
     <Label
       pinned={pinned}
       title={app?.name ?? t('pages.apps')}
-      icon={<AppWindowIcon className="size-3.5 shrink-0" />}
+      icon={app ? <AppIcon app={app} className="size-3.5 shrink-0" /> : <AppWindowIcon className="size-3.5 shrink-0" />}
     />
   );
 }

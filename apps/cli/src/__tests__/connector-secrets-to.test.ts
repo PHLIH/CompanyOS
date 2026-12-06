@@ -5,8 +5,10 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 /**
  * `kortix connectors call --secrets-to <file>` keeps a call's `caller_only`
- * values (a Kortix Vault password, a 2FA code) out of stdout, which an agent
- * harness stores in the session transcript. The values go to a 0600 file.
+ * values (a Kortix Vault password, a 2FA code, a browser's CDP URL) out of
+ * stdout, which an agent harness stores in the session transcript. The values
+ * go to a 0600 file. Without the flag they are hidden: stdout never carries a
+ * value, or the key's name.
  */
 
 const CLI_ROOT = resolve(import.meta.dir, '..', '..');
@@ -30,6 +32,24 @@ function vaultAnswer() {
       result: { content: [{ type: 'text', text: JSON.stringify(structured) }], structuredContent: structured },
     },
     risk: 'read',
+  };
+}
+
+const CDP_TOKEN = 'eyJzIjoic3ludGhldGljIn0.synthetic-cdp-token';
+const CDP_URL = `wss://cdp.example.test/brw_0123?t=${CDP_TOKEN}`;
+
+/** A Browser account `open` answer: the CDP URL (a credential) under caller_only, in both copies. */
+function browserOpenAnswer() {
+  const structured = {
+    account: 'Example (alice)',
+    state: 'connected',
+    next: 'agent-browser open <url>: agent-browser in this session drives this browser',
+    caller_only: { cdp_url: CDP_URL, cdp_url_expires_at: '2026-12-05T21:00:00.000Z' },
+  };
+  return {
+    ok: true,
+    data: { jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify(structured) }], structuredContent: structured } },
+    risk: 'write',
   };
 }
 
@@ -90,11 +110,45 @@ describe('connectors call --secrets-to', () => {
     expect(printed.data.result.structuredContent).toEqual({
       id: 'item_0123456789',
       label: 'example.test ([saved to ' + file + '])',
-      caller_only: { saved_to: file, keys: ['login', 'password'] },
+      secrets: { saved_to: file, keys: ['login', 'password'] },
     });
     // The text copy stays valid JSON, with the mark where each secret was.
     const mark = `[saved to ${file}]`;
-    expect(JSON.parse(printed.data.result.content[0].text).caller_only).toEqual({ login: mark, password: mark });
+    expect(JSON.parse(printed.data.result.content[0].text).secrets).toEqual({ login: mark, password: mark });
+    expect(stdout).not.toContain('caller_only');
+  });
+
+  test('without --secrets-to no caller_only value reaches stdout: the answer says how to get them', async () => {
+    payload = browserOpenAnswer();
+    const { code, stdout, stderr } = await run(['connectors', 'call', 'kortix-browser.open', '--account', 'Example (alice)', '--project', PROJECT_ID]);
+    expect(stderr).toBe('');
+    expect(code).toBe(0);
+    for (const leak of ['caller_only', '?t=', 'wss://', CDP_TOKEN]) expect(stdout).not.toContain(leak);
+    const printed = JSON.parse(stdout);
+    expect(printed.data.result.structuredContent.secrets).toEqual({
+      hidden: ['cdp_url', 'cdp_url_expires_at'],
+      next: expect.stringContaining('--secrets-to <file>'),
+    });
+    expect(JSON.parse(printed.data.result.content[0].text).secrets.cdp_url).toBe('[hidden: run the call with --secrets-to <file>]');
+    // Everything else in the answer prints as the tool sent it.
+    expect(printed.data.result.structuredContent.next).toBe('agent-browser open <url>: agent-browser in this session drives this browser');
+  });
+
+  test('--out keeps the whole result in its file; the summary on stdout names no caller_only', async () => {
+    payload = browserOpenAnswer();
+    const file = join(workspace, 'out', 'open.json');
+    const { code, stdout } = await run(['connectors', 'call', 'kortix-browser.open', '--out', file, '--project', PROJECT_ID]);
+    expect(code).toBe(0);
+    for (const leak of ['caller_only', '?t=', 'wss://', CDP_TOKEN]) expect(stdout).not.toContain(leak);
+    expect(JSON.parse(stdout)).toMatchObject({ saved_to: file });
+    expect(JSON.parse(readFileSync(file, 'utf8')).data.result.structuredContent.caller_only.cdp_url).toBe(CDP_URL);
+  });
+
+  test('a tool error prints no caller_only value either', async () => {
+    payload = { ...browserOpenAnswer(), status: 'tool_error', upstream_error: 'the tool reported an error' };
+    const { code, stdout } = await run(['connectors', 'call', 'kortix-browser.open', '--project', PROJECT_ID]);
+    expect(code).toBe(1);
+    for (const leak of ['caller_only', '?t=', 'wss://', CDP_TOKEN]) expect(stdout).not.toContain(leak);
   });
 
   test('a result without caller_only prints unchanged and writes no file', async () => {

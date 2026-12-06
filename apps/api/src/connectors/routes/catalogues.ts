@@ -34,6 +34,9 @@ export function registerDiscoverRoutes(app: OpenAPIHono, deps: ConnectorRouterDe
     createRoute({
       method: 'get',
       path: '/projects/{workspaceId}/discover/connectors',
+      operationId: 'connectors.discover.list',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Browse the connectors catalog',
       ...auth,
@@ -90,6 +93,9 @@ export function registerDiscoverRoutes(app: OpenAPIHono, deps: ConnectorRouterDe
     createRoute({
       method: 'get',
       path: '/projects/{workspaceId}/discover/sections',
+      operationId: 'connectors.discover.sections.list',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Browse the connectors catalog by category',
       ...auth,
@@ -147,6 +153,9 @@ export function registerDiscoverDetailRoutes(app: OpenAPIHono, deps: ConnectorRo
     createRoute({
       method: 'get',
       path: '/projects/{workspaceId}/discover/connectors/detail',
+      operationId: 'connectors.discover.get',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Resolve the ways to connect one catalog app',
       ...auth,
@@ -198,6 +207,9 @@ function registerDiscoverToolsAndInstallRoutes(app: OpenAPIHono, deps: Connector
     createRoute({
       method: 'get',
       path: '/projects/{workspaceId}/discover/connectors/tools',
+      operationId: 'connectors.discover.tools.list',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'List the tools one way to connect a catalogue app offers',
       ...auth,
@@ -244,6 +256,9 @@ function registerDiscoverToolsAndInstallRoutes(app: OpenAPIHono, deps: Connector
     createRoute({
       method: 'post',
       path: '/projects/{workspaceId}/discover/install',
+      operationId: 'connectors.discover.install',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Install a catalogue app as a connector profile',
       description:
@@ -378,7 +393,7 @@ function registerDiscoverToolsAndInstallRoutes(app: OpenAPIHono, deps: Connector
  * The Kortix apps a project cannot use yet: Email, Phone, Kortix Vault,
  * Kortix Agentic Payments and Browser are behind their own flags
  * (`email_channel`, `phone_channel`, `agent_vault`, `agent_payments`,
- * `browser_accounts`), Discord
+ * `platinum_browser`), Discord
  * needs the deployment's Kortix Discord application. Hidden from the listings,
  * and its detail answers 404.
  */
@@ -389,7 +404,7 @@ async function hiddenKortixApps(deps: ConnectorRouterDeps, projectId: string): P
     deps.featureFlagEnabled(projectId, 'agent_vault'),
     deps.featureFlagEnabled(projectId, 'phone_channel'),
     deps.featureFlagEnabled(projectId, 'agent_payments'),
-    deps.featureFlagEnabled(projectId, 'browser_accounts'),
+    deps.featureFlagEnabled(projectId, 'platinum_browser'),
   ]);
   if (!email) hidden.add('native:email');
   if (!phone) hidden.add('native:phone');
@@ -439,6 +454,9 @@ export function registerConnectCatalogueRoutes(app: OpenAPIHono, deps: Connector
     createRoute({
       method: 'get',
       path: '/projects/{workspaceId}/connect/toolkits',
+      operationId: 'connectors.connect.toolkits.list',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Browse the configured easy-connect toolkit catalogue',
       ...auth,
@@ -479,6 +497,9 @@ export function registerConnectCatalogueRoutes(app: OpenAPIHono, deps: Connector
     createRoute({
       method: 'get',
       path: '/projects/{workspaceId}/connect/sections',
+      operationId: 'connectors.connect.sections.list',
+      'x-kortix-action': 'project.connector.write',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Browse the easy-connect toolkit catalogue by category',
       ...auth,
@@ -519,6 +540,9 @@ export function registerConnectCatalogueRoutes(app: OpenAPIHono, deps: Connector
     createRoute({
       method: 'get',
       path: '/connect-status',
+      operationId: 'connectors.connect.status.get',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Whether an easy-connect provider is configured on this deployment',
       ...auth,

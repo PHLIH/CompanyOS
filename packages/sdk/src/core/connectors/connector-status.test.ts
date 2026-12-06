@@ -57,6 +57,10 @@ describe('connectorProviderLabel', () => {
     expect(connectorProviderLabel('computer')).toBe('Computer');
   });
 
+  test('names an App connector after what runs it: an App', () => {
+    expect(connectorProviderLabel('app')).toBe('App');
+  });
+
   test('names a direct API the way the catalogue does', () => {
     expect(connectorProviderLabel('openapi')).toBe('REST API');
     expect(connectorProviderLabel('graphql')).toBe('GraphQL');

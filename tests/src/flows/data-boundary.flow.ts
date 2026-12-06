@@ -53,11 +53,11 @@ flow(
     const params = { accountId: team.id };
     const owner = ctx.client.as(ctx.P.OWNER);
 
-    await ctx.step('a new account has no boundary: 9 parts, no blockers, the owner may change it', async () => {
+    await ctx.step('a new account has no boundary: 10 parts, no blockers, the owner may change it', async () => {
       const res = await owner.get(ROUTE, { params });
       res.status(200).body().has('$.boundary', null).has('$.blockers', []).has('$.can_change', true);
       const ids = res.json<Status>().parts.map((p) => p.id).sort();
-      same('the 9 part ids', ids, ['channels', 'connectors', 'dictation', 'hosting', 'models', 'push_notifications', 'sandboxes', 'web_search', 'workspace_config']);
+      same('the 10 part ids', ids, ['browser_accounts', 'channels', 'connectors', 'dictation', 'hosting', 'models', 'push_notifications', 'sandboxes', 'web_search', 'workspace_config']);
     });
 
     await ctx.step('a member reads it with can_change false and may not change it; a nonmember may not read it', async () => {

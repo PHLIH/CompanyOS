@@ -363,6 +363,48 @@ describe('AppHostingProvider', () => {
     });
   });
 
+  test('an App started before a master-key rotation is still controlled with its previous-key bearer', async () => {
+    const runtime = {
+      resolveIngress: async () => ({ url: 'https://control.test', headers: {}, effectivePort: 7331 }),
+    } as unknown as SandboxProvider;
+    const sent: string[] = [];
+    const oldBearer = `Bearer ${appControlToken('runtime-1', 'the-previous-master-key')}`;
+    const hosting = new AppHostingProvider({
+      runtimeProvider: () => runtime,
+      controlSecret: secret,
+      previousControlSecrets: ['the-previous-master-key'],
+      fetch: (async (_url: string, init: RequestInit) => {
+        const auth = (init.headers as Record<string, string>).Authorization!;
+        sent.push(auth);
+        return auth === oldBearer
+          ? Response.json({ status: 'running', ready: true })
+          : new Response('unauthorized', { status: 401 });
+      }) as unknown as typeof globalThis.fetch,
+    });
+
+    expect(await hosting.status('platinum', 'box-1', 'runtime-1')).toEqual({ status: 'running', ready: true });
+    expect(sent).toEqual([`Bearer ${appControlToken('runtime-1', secret)}`, oldBearer]);
+  });
+
+  test('without a previous key a 401 is returned as it is, with no second attempt', async () => {
+    const runtime = {
+      resolveIngress: async () => ({ url: 'https://control.test', headers: {}, effectivePort: 7331 }),
+    } as unknown as SandboxProvider;
+    let calls = 0;
+    const hosting = new AppHostingProvider({
+      runtimeProvider: () => runtime,
+      controlSecret: secret,
+      previousControlSecrets: [],
+      fetch: (async () => {
+        calls += 1;
+        return new Response('unauthorized', { status: 401 });
+      }) as unknown as typeof globalThis.fetch,
+    });
+
+    await expect(hosting.status('platinum', 'box-1', 'runtime-1')).rejects.toThrow('kortix-appd status returned 401');
+    expect(calls).toBe(1);
+  });
+
   test('restarts appd when the provider is running but the control endpoint is unavailable', async () => {
     const events: string[] = [];
     const runtime = {

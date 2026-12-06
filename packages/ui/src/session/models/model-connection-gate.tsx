@@ -29,7 +29,7 @@ const BAR_EXIT = { type: 'spring', duration: 0.25, bounce: 0 } as const;
  * optional offer and read as a block. Other providers and API keys stay one
  * click away in the model picker and the provider dialog.
  *
- * `show` must only flip on settled data (see `entitlementsPending`).
+ * `show` must only flip on a settled catalog (`modelsLoading`).
  *
  * On project home (`SubscriptionOfferContext`) the bar also owns the optional
  * `SubscriptionOffer`, in the same slot, when the composer has a model. One

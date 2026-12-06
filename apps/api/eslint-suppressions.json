@@ -531,9 +531,6 @@
   "src/channels/teams-oauth.ts": {
     "no-console": {
       "count": 6
-    },
-    "no-restricted-syntax": {
-      "count": 1
     }
   },
   "src/channels/teams-webhook.ts": {
@@ -1143,11 +1140,6 @@
       "count": 3
     }
   },
-  "src/mcp/cli.ts": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
   "src/mcp/connectors.ts": {
     "kortix-api/layers": {
       "count": 1
@@ -1155,7 +1147,7 @@
   },
   "src/mcp/index.ts": {
     "no-restricted-properties": {
-      "count": 2
+      "count": 1
     }
   },
   "src/middleware/auth-actor.ts": {
@@ -1525,11 +1517,6 @@
     }
   },
   "src/projects/lib/project-registration.ts": {
-    "no-console": {
-      "count": 1
-    }
-  },
-  "src/projects/lib/project-resources.ts": {
     "no-console": {
       "count": 1
     }
@@ -2237,7 +2224,7 @@
       "count": 5
     },
     "no-restricted-syntax": {
-      "count": 5
+      "count": 4
     }
   },
   "src/router/routes/proxy/helpers.ts": {

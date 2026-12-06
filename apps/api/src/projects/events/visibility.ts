@@ -19,8 +19,8 @@
  * the same way as its owner (`handlerMayRead`); a kortix.yaml handler has no
  * owner and reads what every workspace member may read, plus the workspace's own App events.
  */
-import { apps, chatThreads, projectSessions, projectTriggerExecutions } from '@kortix/db';
-import { and, eq, inArray, isNotNull, notInArray } from 'drizzle-orm';
+import { apps, chatThreads, connectors, projectSessions, projectTriggerExecutions } from '@kortix/db';
+import { and, eq, inArray, isNotNull, notInArray, sql } from 'drizzle-orm';
 import { appTeamScope, filterAppsVisibleToUser, type AppAccessMode } from '../../apps/access';
 import { authorize } from '../../iam';
 import { actorForUser } from '../../iam/actor';
@@ -196,6 +196,25 @@ async function workspaceSessions(projectId: string, sessionIds: readonly string[
   return open;
 }
 
+/** Is this event an App connector's, posted by the App the workspace binds that connector to? */
+async function isOwnAppConnectorEvent(projectId: string, event: WorkspaceEvent, appSlugs: readonly string[]): Promise<boolean> {
+  if (!event.source.startsWith('connector:') || event.actor?.type !== 'agent') return false;
+  const connector = event.source.slice('connector:'.length);
+  const app = appSlugs.find((slug) => event.actor?.id === `app:${slug}`);
+  if (!connector || !app || !event.type.startsWith(`connector.${typeSegment(connector)}.`)) return false;
+  const [bound] = await db
+    .select({ connectorId: connectors.connectorId })
+    .from(connectors)
+    .where(and(
+      eq(connectors.projectId, projectId),
+      eq(connectors.slug, connector),
+      eq(connectors.providerType, 'app'),
+      sql`${connectors.config}->>'app' = ${app}`,
+    ))
+    .limit(1);
+  return Boolean(bound);
+}
+
 /**
  * May a handler react to this event? A handler reads as its owner (the person
  * who built it at run time); a kortix.yaml handler has none and reads what
@@ -222,6 +241,9 @@ export async function handlerMayRead(input: {
     input.event.source === `app:${app.slug}` &&
     input.event.actor?.type === 'agent' && input.event.actor.id === `app:${app.slug}`,
   )) return true;
+  // The same for an App connector's events (`connector.<slug>.*` from `connector:<slug>`):
+  // the App posted them, and the workspace's kortix.yaml binds that connector to it.
+  if (await isOwnAppConnectorEvent(input.project.projectId, input.event, ownApps.map((app) => app.slug))) return true;
   const scopedEvent = { ...input.event, grants };
   const scoped = await scopedSessions(input.project.projectId, [scopedEvent]);
   const [open, teamApps] = await Promise.all([

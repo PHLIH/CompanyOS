@@ -9,7 +9,9 @@
  */
 
 import { LOG_TRIGGER_GLOB_RE, LOG_TRIGGER_MAX_PATTERNS } from '@kortix/manifest-schema';
-import { KORTIX_EVENT_CATALOG, type ProjectTrigger, type TriggerFilterValue, type WorkspaceEventTypeCount } from '@kortix/sdk';
+import type { ProjectTrigger, TriggerFilterValue, WorkspaceEventTypeCount } from '@kortix/sdk';
+
+import { type EventCatalogIndex, FALLBACK_EVENT_CATALOG } from './event-catalog';
 
 import { type EventApp, groupEventApps } from './event-trigger-copy';
 import {
@@ -34,12 +36,9 @@ export type EventOrigin = 'app' | 'connector' | 'kortix' | 'clock' | 'webhook' |
 
 /** The type prefixes Kortix emits itself (`apps/api/src/projects/events/producers.ts`). */
 const KORTIX_PREFIXES = ['change_request.', 'session.', 'channel.', 'handler.', 'work.', 'trigger.', 'goal.'];
-/** The events Kortix records, by type: their origin, and whether they are recorded only while a trigger listens. */
-const CATALOG = new Map(KORTIX_EVENT_CATALOG.map((entry) => [entry.type, entry] as const));
-
-/** True when Kortix records this type only while a trigger names it (a session's own lifecycle). */
-export function recordedWhenListened(type: string): boolean {
-  return CATALOG.get(type.trim())?.recorded === 'when_listened';
+/** True when this type is recorded only while a trigger names it (a session's own lifecycle), as the catalog declares. */
+export function recordedWhenListened(type: string, catalog: EventCatalogIndex = FALLBACK_EVENT_CATALOG): boolean {
+  return catalog.get(type.trim())?.spec.recorded === 'when_listened';
 }
 
 export interface OriginOf {
@@ -48,13 +47,20 @@ export interface OriginOf {
   slug: string | null;
 }
 
-/** The origin of one type or glob. */
-export function eventOrigin(type: string): OriginOf {
+/**
+ * The origin of one type or glob. A type the catalog declares takes its
+ * source's: an App connector or a channel is a connector (named by its slug),
+ * Kortix's own is Kortix.
+ */
+export function eventOrigin(type: string, catalog: EventCatalogIndex = FALLBACK_EVENT_CATALOG): OriginOf {
   const value = type.trim();
   const second = value.split('.')[1] ?? '';
   const slug = second && !second.includes('*') ? second : null;
-  const known = CATALOG.get(value);
-  if (known) return { origin: known.origin, slug: null };
+  const known = catalog.get(value);
+  if (known && known.source.kind !== 'kortix') return { origin: 'connector', slug: known.source.connector };
+  if (value.startsWith('schedule.')) return { origin: 'clock', slug: null };
+  if (value.startsWith('webhook.')) return { origin: 'webhook', slug: null };
+  if (known) return { origin: 'kortix', slug: null };
   if (value.startsWith('app.')) return { origin: 'app', slug };
   if (value.startsWith('connector.')) return { origin: 'connector', slug };
   if (KORTIX_PREFIXES.some((prefix) => value.startsWith(prefix))) return { origin: 'kortix', slug: null };
@@ -64,11 +70,11 @@ export function eventOrigin(type: string): OriginOf {
 }
 
 /** The origin of a comma-separated list: the shared one, else custom. */
-export function typesOrigin(types: readonly string[]): OriginOf {
+export function typesOrigin(types: readonly string[], catalog: EventCatalogIndex = FALLBACK_EVENT_CATALOG): OriginOf {
   if (types.length === 0) return { origin: 'custom', slug: null };
-  const first = eventOrigin(types[0]!);
+  const first = eventOrigin(types[0]!, catalog);
   const same = types.every((type) => {
-    const next = eventOrigin(type);
+    const next = eventOrigin(type, catalog);
     return next.origin === first.origin && next.slug === first.slug;
   });
   return same ? first : { origin: 'custom', slug: null };
@@ -243,7 +249,7 @@ export function rowBodyKind(row: WhenRow): WhenRowKind {
   return 'log';
 }
 
-/** Event rows shown with nothing typed. */
+/** Seen types shown with nothing typed, before the declared ones. */
 const SEEN_CAP = 8;
 /** Event rows shown for a search. */
 const MATCH_CAP = 12;
@@ -325,8 +331,12 @@ export function whenRows(input: WhenRowsInput): WhenRow[] {
   ];
   const globs = typedGlobs(lower);
   const glob = globs.some((part) => part.includes('*'));
+  // Nothing typed: the most seen types, then every declared one (the list scrolls), so each source's events are on offer.
   const matches = !query
-    ? candidates.slice(0, SEEN_CAP)
+    ? [
+        ...input.seen.slice(0, SEEN_CAP).map((entry) => entry.type),
+        ...input.known.filter((type) => !counts.has(type)),
+      ]
     : candidates
         .filter((type) =>
           glob ? globs.some((part) => globMatches(part, type)) : globs.some((part) => type.toLowerCase().includes(part)),
@@ -358,13 +368,13 @@ const EMITTER_TYPES = new Set(['schedule.fired', 'webhook.received', 'trigger.fi
 
 /**
  * The types worth offering before the log has seen them: each App that sends
- * events, then every event Kortix records (`KORTIX_EVENT_CATALOG`), so a
- * trigger can name one before it ever happened.
+ * events, then every type the catalog declares (Kortix's own, each channel's,
+ * each App connector's), so a trigger can name one before it ever happened.
  */
-export function knownEventTypes(appSlugs: readonly string[]): string[] {
+export function knownEventTypes(appSlugs: readonly string[], catalog: EventCatalogIndex = FALLBACK_EVENT_CATALOG): string[] {
   return [
     ...appSlugs.map((slug) => `app.${slug}.*`),
-    ...KORTIX_EVENT_CATALOG.map((entry) => entry.type).filter((type) => !EMITTER_TYPES.has(type)),
+    ...[...catalog.keys()].filter((type) => !EMITTER_TYPES.has(type)),
   ];
 }
 

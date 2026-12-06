@@ -37,7 +37,6 @@ mock.module('../models/use-model-connection-gate', () => ({
     modal: null,
     hasSelectableModels: gate.hasModel,
     isSelectableModel: () => gate.hasModel,
-    entitlementsPending: false,
     showUpgradeOption: false,
   }),
   projectProviderModalTab: (tab: string) => (tab === 'models' ? 'models' : 'providers'),
@@ -55,7 +54,7 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 const onSend = mock((_text: string) => {});
 
-async function mount() {
+async function mount(onRetryModels?: () => void) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const created = createRoot(container);
@@ -71,6 +70,7 @@ async function mount() {
               models={[]}
               selectedModel={gate.hasModel ? MODEL : null}
               modelRequired
+              onRetryModels={onRetryModels}
               prefill={{ text: DRAFT, id: 1, mode: 'replace' }}
             />
           </TooltipProvider>
@@ -156,6 +156,18 @@ describe('composer send and the provider setup', () => {
     expect(gate.openConnectProvider).not.toHaveBeenCalled();
     expect(onSend).not.toHaveBeenCalled();
     expect(draft()).toBe(DRAFT);
+  });
+
+  // KRTX-5451: a catalog that failed to load says nothing about the models
+  // the workspace has. Like a catalog still loading, it never sends the person
+  // to add a provider key, and Enter sends with the workspace default model.
+  test('a failed catalog sends like a pending one and never asks for a provider key', async () => {
+    await mount(() => {});
+    expect(document.querySelector('[data-testid="no-model-reason"]')).toBeNull();
+    await pressEnter();
+    expect(gate.openConnectProvider).not.toHaveBeenCalled();
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend.mock.calls[0]?.[0]).toBe(DRAFT);
   });
 
   test('with a usable model Enter submits the draft and never opens the setup', async () => {

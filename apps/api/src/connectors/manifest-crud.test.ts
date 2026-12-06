@@ -8,6 +8,15 @@ const baseDraft: ConnectorDraft = {
 };
 
 describe('mergeConnectorDraftEntry', () => {
+  test('an App connector keeps the App that serves it', () => {
+    expect(mergeConnectorDraftEntry({ slug: 'crm', name: 'CRM', provider: 'app', app: 'crm-connector' })).toEqual({
+      slug: 'crm',
+      name: 'CRM',
+      provider: 'app',
+      app: 'crm-connector',
+    });
+  });
+
   test('preserves the stored authorization strategy when a partial edit omits it', () => {
     expect(
       mergeConnectorDraftEntry(baseDraft, {

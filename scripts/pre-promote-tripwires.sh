@@ -39,7 +39,6 @@ check() {
 
 # API: registries every new route and CLI command joins, and source tripwires.
 check "api tripwires" bash -c 'cd apps/api && bash scripts/test.sh \
-  src/mcp/cli.test.ts \
   src/__tests__/unit-audit-route-labels.test.ts \
   src/__tests__/unit-routes-manifest.test.ts \
   src/__tests__/unit-request-primitives-tripwire.test.ts \

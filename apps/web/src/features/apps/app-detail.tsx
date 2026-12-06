@@ -59,6 +59,7 @@ import {
   appCan,
   appCommand,
   appHost,
+  AppIcon,
   AppPreview,
   appStatus,
   appTabLabel,
@@ -228,6 +229,7 @@ export function AppDetailModal({
       {inline ? null : <div className="kx-titlebar-spacer" aria-hidden />}
       <AppTitleBar
         name={app.name}
+        iconUrl={app.icon_url ?? null}
         status={status}
         tabs={
           children.length ? (
@@ -627,6 +629,7 @@ export function AppDetailModal({
  */
 export function AppTitleBar({
   name,
+  iconUrl = null,
   status,
   tabs,
   notice,
@@ -638,6 +641,8 @@ export function AppTitleBar({
   onClose,
 }: {
   name: string;
+  /** The App's icon (`app.icon_url`): its glyph when null. */
+  iconUrl?: string | null;
   status: { live: boolean; label: string; dot: string };
   /** The child-App tabs (`display.parent`), when the App has any. */
   tabs: ReactNode;
@@ -657,8 +662,9 @@ export function AppTitleBar({
     <header className={cn(SESSION_BAR_CLASS, 'gap-1 px-2')}>
       <ButtonGroup className="min-w-0 flex-1">
         <div className={ADDRESS_PILL_CLASS}>
-          <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', status.dot)} />
+          <AppIcon app={{ icon_url: iconUrl }} />
           <h2 className="text-foreground truncate font-medium">{name}</h2>
+          <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', status.dot)} />
           {/* One announcement, either way: the dot is `aria-hidden`, so the
               running case needs a screen-reader-only label. */}
           {status.live ? (

@@ -43,8 +43,13 @@ import { projectsView } from '../../workspaces/rows';
 /**
  * The shape version of a saved summary. A row of any other format is rebuilt.
  * 2: no `open_code_raw` / `open_code_default_agent`, `signals.declaredAgents`.
+ * 3: a failed listing of the manifest is a failed build, never "no manifest";
+ *    a legacy manifest never converts from a failed file listing; a legacy
+ *    manifest with `imports:` reads as its conversion; `legacy_opencode_dir`
+ *    names the OpenCode folder a legacy manifest names;
+ *    `signals.refResolved`.
  */
-export const CONFIG_SUMMARY_FORMAT = 2;
+export const CONFIG_SUMMARY_FORMAT = 3;
 /** File paths stored per summary. Past it the reader lists the files from git. */
 export const CONFIG_SUMMARY_MAX_FILES = 50_000;
 

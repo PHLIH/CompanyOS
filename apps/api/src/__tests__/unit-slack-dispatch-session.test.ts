@@ -81,7 +81,6 @@ mock.module('../iam', () => ({
   assertAuthorized: async () => {},
   filterAccessibleObjects: async (_actor: unknown, _p: string, _t: string, ids: readonly string[]) => accessibleAgents ? [...ids] : [],
   unscopedResourceIds: async (_p: string, _t: string, ids: readonly string[]) => [...ids],
-  hasAnyResourceGrants: async () => false,
 }));
 
 const realGit = await import('../projects/git');

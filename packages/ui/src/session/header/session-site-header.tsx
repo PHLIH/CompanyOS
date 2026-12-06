@@ -33,6 +33,7 @@ import {
 } from './session-config-indicator';
 import { SessionPendingApprovalsIndicator } from './session-pending-approvals-indicator';
 import { SessionGoalIndicator } from './session-goal-indicator';
+import { SessionComputerIndicator } from './session-computer-indicator';
 import { SessionRemindersIndicator } from './session-reminders-indicator';
 import { SessionTitleInput } from './session-title-input';
 import { SessionEmbedMenuItem } from './session-embed-menu-item';
@@ -69,6 +70,7 @@ import { Kbd, KbdGroup } from '../../primitives/kbd';
 import { createProjectSession, directSubsessions, restartProjectSession, stopProjectSession } from '@kortix/sdk';
 import {
   qk,
+  useFeatureFlag,
   useHasSessionDesktop,
   useProjectSession,
   useRuntimeSupports,
@@ -88,6 +90,7 @@ import {
   CodeSimpleIcon as Code2,
   FolderSimpleIcon,
   AppWindowIcon,
+  BrowserIcon,
   MonitorIcon,
   StackIcon as Layers,
   PencilSimpleIcon,
@@ -117,6 +120,8 @@ const DEV_TOOLS: {
     { view: 'browser', label: 'Browser', Icon: AppWindowIcon },
     // The computer's live screen (`session-desktop.tsx`).
     { view: 'desktop', label: 'Desktop', Icon: MonitorIcon },
+    // The session's cloud browser (`session-cloud-browser.tsx`), flag `platinum_browser`.
+    { view: 'cloud-browser', label: 'Agent browser', Icon: BrowserIcon },
     { view: 'files', label: 'Files', Icon: FolderSimpleIcon },
   ];
 
@@ -149,12 +154,17 @@ export function SessionSiteHeader({
   const { terminalEnabled, publicSharesEnabled } = useUiHostConfig();
   // A template on a base other than Ubuntu 24.04, or an old image, has no desktop.
   const hasDesktop = useHasSessionDesktop() === true;
+  // The session's cloud browser panel exists only while the workspace has the flag on.
+  const cloudBrowser = useFeatureFlag(useSessionIds().projectId ?? null, 'platinum_browser').enabled;
   const devTools = useMemo(
     () =>
       localizedDevTools.filter(
-        (tool) => (tool.view !== 'terminal' || terminalEnabled) && (tool.view !== 'desktop' || hasDesktop),
+        (tool) =>
+          (tool.view !== 'terminal' || terminalEnabled) &&
+          (tool.view !== 'desktop' || hasDesktop) &&
+          (tool.view !== 'cloud-browser' || cloudBrowser),
       ),
-    [localizedDevTools, terminalEnabled, hasDesktop],
+    [localizedDevTools, terminalEnabled, hasDesktop, cloudBrowser],
   );
   const router = useUiRouter();
   const pathname = useUiPathname();
@@ -244,6 +254,13 @@ export function SessionSiteHeader({
     projectSession && projectSessionId && projectSession.pinned_at !== undefined
       ? { pinned: !!projectSession.pinned_at, archived: !!projectSession.archived_at }
       : null;
+  // The viewer's own computer reaches only their private sessions: never a
+  // shared one, a trigger run or a subsession view.
+  const privateToViewer =
+    isProjectSession &&
+    !parent &&
+    projectSession?.visibility === 'private' &&
+    (projectSession.is_owner === true || (!!viewerId && projectSession.created_by === viewerId));
   const canManageSharing = !!projectSession && projectSession.can_manage_sharing !== false;
   const canManageLifecycle = !!projectSession && projectSession.can_manage_lifecycle !== false;
   // Share opens the access dialog; on a phone it is a row of the session menu.
@@ -744,6 +761,10 @@ export function SessionSiteHeader({
                 canReload={canManageLifecycle}
               />
             )}
+
+            {privateToViewer ? (
+              <SessionComputerIndicator projectId={projectId!} sessionId={projectSessionId!} />
+            ) : null}
 
             {/* The right pane's toggle, first of the panel controls, the way a
                 docked pane's toggle sits in its window's header. A detail panel

@@ -187,8 +187,11 @@ Subcommands:
                                     Reattaches to the existing one; --new
                                     starts fresh. Add \`ls\` to list the
                                     session's terminals, or \`kill <pty-id>\`
-                                    to end one.
-  forward <session-id>              Forward sandbox ports to your machine,
+                                    to end one. A lost connection resumes
+                                    at the exact byte.
+    -- <command> [args...]          Run one command in a new terminal and
+                                    exit with its exit code. Needs no TTY.
+  forward <session-id>            Forward sandbox ports to your machine,
     --port <sandbox>[:<local>]      VS Code-style, so \`http://localhost:3000\`
                                     an agent printed works in your own
                                     browser. Repeatable; stays in the

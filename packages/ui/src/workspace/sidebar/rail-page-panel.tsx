@@ -5,6 +5,7 @@ import { useArtifacts, useProjectApps, useProjectGoals } from '@kortix/sdk/react
 import { ArrowUpRightIcon, BrowserIcon, FileTextIcon, MagnifyingGlassIcon, PlusIcon } from '@phosphor-icons/react';
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { AppIcon } from '../../apps/app-icon';
 import { appStatus, gridApps } from '../../apps/app-shared';
 import { useTranslations } from '../../i18n';
 import { HoverPrefetchLink } from '../../internal/components/hover-prefetch-link';
@@ -162,6 +163,7 @@ function Row({
   icon,
   noPanel = false,
   title,
+  trailing,
   children,
 }: {
   href: string;
@@ -171,6 +173,8 @@ function Row({
   noPanel?: boolean;
   /** Full text for the native tooltip: the row truncates long titles. */
   title?: string;
+  /** A state at the row's end (an App's running dot). */
+  trailing?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -179,6 +183,7 @@ function Row({
         <HoverPrefetchLink href={href} prefetch title={title} data-no-panel={noPanel ? '' : undefined}>
           <span className="flex size-4 shrink-0 items-center justify-center">{icon}</span>
           <span className="min-w-0 flex-1 truncate">{children}</span>
+          {trailing}
         </HoverPrefetchLink>
       </SidebarMenuButton>
     </SidebarMenuItem>
@@ -273,9 +278,10 @@ function AppsList({ projectId, needle, onCount }: ListProps) {
             href={`${href}?app=${encodeURIComponent(app.app_id)}`}
             active={open === app.app_id}
             title={app.name}
-            icon={
+            icon={<AppIcon app={app} />}
+            trailing={
               <>
-                <span aria-hidden className={cn('size-1.5 rounded-full', status.dot)} />
+                <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', status.dot)} />
                 <span className="sr-only">{status.label}</span>
               </>
             }

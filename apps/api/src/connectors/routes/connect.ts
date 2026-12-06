@@ -7,6 +7,7 @@ import { reconcileEventSubscriptionsFromCatalog } from '../../projects/surface';
 import type { ConnectorRouterDeps } from '../router';
 import { OkSchema, OpaqueSchema, ProjectSlugParam, featureNotSupportedResponse } from './shared';
 import { captureConnectorEvent } from '../analytics';
+import { connectorReturnUris } from '../return-uri';
 import { workspaceIdParam } from '../../shared/route-params';
 
 export function registerConnectRoutes(app: OpenAPIHono, deps: ConnectorRouterDeps): void {
@@ -15,6 +16,9 @@ export function registerConnectRoutes(app: OpenAPIHono, deps: ConnectorRouterDep
     createRoute({
       method: 'post',
       path: '/projects/{workspaceId}/connectors/{slug}/connect',
+      operationId: 'connectors.connect.start',
+      'x-kortix-action': 'project.connector.connections.manage',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Start an easy-connect authorization',
       ...auth,
@@ -25,29 +29,26 @@ export function registerConnectRoutes(app: OpenAPIHono, deps: ConnectorRouterDep
         }) } } } },
       responses: {
         200: json(OpaqueSchema, 'Connect token / overlay info'),
-        ...errors(403, 404, 501),
+        ...errors(400, 403, 404, 501),
       },
     }),
     async (c: any) => {
       const projectId = workspaceIdParam(c);
       const slug = c.req.param('slug');
       // Native clients pass app deep-link redirect URIs so the in-app browser
-      // auto-dismisses back to the app instead of landing on a web page.
-      let redirects: { success?: string; error?: string } | undefined;
-      let rawOwner: unknown;
+      // auto-dismisses back to the app instead of landing on a web page. Every
+      // provider (Kortix's own OAuth, Composio) gets only a checked return page.
+      let rawBody: Record<string, unknown> | null = null;
       try {
-        const body = await c.req.json();
-        if (body?.success_redirect_uri || body?.error_redirect_uri) {
-          redirects = { success: body.success_redirect_uri, error: body.error_redirect_uri };
-        }
-        rawOwner = body?.owner;
+        rawBody = await c.req.json();
       } catch {
         /* no body */
       }
-      const owner = parseConnectorConnectOwner(rawOwner);
+      const owner = parseConnectorConnectOwner(rawBody?.owner);
       if (!owner) return c.json({ error: 'owner must be "me" or "project"' }, 400);
       const caller = await authorizeConnectOwner(c, deps, projectId, owner);
       if (!caller) return c.json({ error: 'forbidden' }, 403);
+      const redirects = connectorReturnUris(rawBody, projectId);
       const connect = deps.connectorConnect;
       if (!connect) return featureNotSupportedResponse(c, 'connector_connect');
       // Set by the auth middleware from a scoped session token, so this is
@@ -72,6 +73,9 @@ export function registerConnectRoutes(app: OpenAPIHono, deps: ConnectorRouterDep
     createRoute({
       method: 'post',
       path: '/projects/{workspaceId}/connectors/{slug}/connect/finalize',
+      operationId: 'connectors.connect.finalize',
+      'x-kortix-action': 'project.connector.connections.manage',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Finalize an easy-connect authorization',
       ...auth,
@@ -133,6 +137,9 @@ export function registerConnectRoutes(app: OpenAPIHono, deps: ConnectorRouterDep
     createRoute({
       method: 'get',
       path: '/projects/{workspaceId}/sessions/{sessionId}/connect-requests',
+      operationId: 'connectors.connect_requests.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['connector'],
       summary: 'Connectors this session asked a human to authorize',
       ...auth,

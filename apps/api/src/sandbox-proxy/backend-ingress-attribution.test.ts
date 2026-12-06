@@ -28,6 +28,7 @@ mock.module('../shared/kortix-user-context', () => ({
 }));
 
 const INGRESS_DELAY_MS = 300;
+const TIMER_SLACK_MS = 25;
 
 mock.module('../platform/providers', () => ({
   ...realProviders,
@@ -66,8 +67,11 @@ describe('resolveSandboxIngress upstream attribution', () => {
       measured = upstreamMsSoFar();
       logged = Number(getDiagnosticFields().upstream_ms ?? 0);
     });
-    expect(measured).toBeGreaterThanOrEqual(INGRESS_DELAY_MS);
-    expect(logged).toBeGreaterThanOrEqual(INGRESS_DELAY_MS);
+    // A 300 ms timer can fire a fraction of a millisecond early as performance.now()
+    // reads it (2026-12-06 release suite). The attribution is what is pinned, not
+    // the timer: anything near the stall proves it landed in upstream_ms.
+    expect(measured).toBeGreaterThanOrEqual(INGRESS_DELAY_MS - TIMER_SLACK_MS);
+    expect(logged).toBeGreaterThanOrEqual(INGRESS_DELAY_MS - TIMER_SLACK_MS);
   });
 
   test('outside a request scope the attribution is a no-op, never a throw', async () => {

@@ -11,6 +11,8 @@ import {
 } from '../backend';
 import { canonicalProxyPath } from '../proxy-path';
 import { carriesSessionData } from '../session-data-ports';
+import { isTerminalConnectPath } from '../terminal-input';
+import { extendDeadlineOnTerminalInput } from './upstream';
 import { resumeAndReloadSandbox, shouldWakeStoppedSandboxForWsAttach } from './wake';
 
 // === WebSocket upstream resolution =============================================
@@ -36,8 +38,18 @@ export async function resolvePreviewWsUpstream(opts: {
    *  first connect, or "Reconnect now". Automatic backoff retries never set it.
    *  See `shouldWakeStoppedSandboxForWsAttach`. */
   wakeRequested?: boolean;
+  /** The credential is the sandbox's own (`isSandboxAuthored`). Only an explicit
+   *  `false` lets terminal input extend the deadline: absent fails closed. */
+  sandboxAuthored?: boolean;
 }): Promise<
-  | { ok: true; url: string; headers: Record<string, string>; accessCheck: () => Promise<boolean> }
+  | {
+      ok: true;
+      url: string;
+      headers: Record<string, string>;
+      accessCheck: () => Promise<boolean>;
+      /** Set on a person's terminal socket: call it for each input frame. */
+      onTerminalInput?: () => void;
+    }
   | { ok: false; status: number; message: string }
 > {
   const { userId, queryString } = opts;
@@ -145,5 +157,12 @@ export async function resolvePreviewWsUpstream(opts: {
       sharedThroughSpace: () => sessionSharedThroughSpace(record.projectId, userId, record.sessionId),
     }),
   );
-  return { ok: true, url: upstreamUrl.toString(), headers, accessCheck };
+  // A person typing in the terminal keeps the box, as a person using its
+  // preview does. The sandbox's own credential never extends its own deadline,
+  // and no other socket path counts: an app socket can send frames on a timer.
+  const onTerminalInput =
+    opts.sandboxAuthored === false && isTerminalConnectPath(remainingPath)
+      ? () => extendDeadlineOnTerminalInput(sandboxId)
+      : undefined;
+  return { ok: true, url: upstreamUrl.toString(), headers, accessCheck, onTerminalInput };
 }

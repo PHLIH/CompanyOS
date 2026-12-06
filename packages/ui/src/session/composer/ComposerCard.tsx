@@ -206,6 +206,7 @@ export function ComposerCard({
   stopDisabled = false,
   canStop = true,
   modelsLoading = false,
+  onRetryModels,
   modelRequired = false,
   onModelChange,
   modelDefaultControls,
@@ -370,6 +371,7 @@ export function ComposerCard({
       showModel: modelPickerEnabled && (models.length > 0 || modelRequired) && !!onModelChange,
       models,
       modelsLoading,
+      onRetryModels,
       selectedModel: availableSelectedModel,
       inheritedModel,
       onModelChange,
@@ -393,6 +395,7 @@ export function ComposerCard({
     modelRequired,
     onModelChange,
     modelsLoading,
+    onRetryModels,
     availableSelectedModel,
     inheritedModel,
     providers,
@@ -648,6 +651,7 @@ export function ComposerCard({
             }
             pickersInChatInput={chatInputEnabled}
             modelsLoading={modelsLoading}
+            onRetryModels={onRetryModels}
             models={models}
             selectedModel={availableSelectedModel}
             onModelChange={onModelChange}

@@ -6,7 +6,8 @@
  *
  *   person  createBrowserAccount → startConnect (live view) → completeConnect | cancelConnect
  *           deleteBrowserAccount
- *   agent   openForCaller → closeForCaller, statusForCaller, reportSignedOut
+ *   agent   createForCaller (the same createBrowserAccount, for its session's person)
+ *           openForCaller → closeForCaller, statusForCaller, reportSignedOut
  *   worker  sweepBrowserAccounts (./sweep.ts): ended leases, gone browsers, removed accounts
  *
  * One browser per account at a time (./lease.ts). Every browser Kortix opens
@@ -14,18 +15,24 @@
  */
 import { and, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { browserAccountRuns, browserAccounts, connectorConnections, connectors } from '@kortix/db';
+import { accountDataBoundary } from '../../../accounts/data-boundary-core';
 import { checkBillingAdmission } from '../../../billing/services/billing-gate';
 import { config } from '../../../config';
 import { logger } from '../../../lib/logger';
+import { resolveSessionPersonalOwner } from '../../../projects/surface';
 import { db } from '../../../shared/db';
 import { isUniqueViolation } from '../../../shared/postgres-errors';
+import { accountKeyOfWorkspace } from '../../../workspaces/rows';
 import { connectConnection, revokeConnections } from '../../connection-status';
 import { upsertConnectorInManifest } from '../../manifest-crud';
 import { KORTIX_AGENT_SLUGS, KORTIX_AGENT_TITLES, kortixAgentMcpUrl, kortixAgentServiceForUrl } from '../host';
 import { ensureKortixAgentAccount } from '../provision';
+import { CAPTCHA_CREATE_FIELD } from './captcha';
+import { notifyBrowserRequestEnded } from './handoff';
 import { CONNECT_LEASE_MINUTES, agentLeaseMinutes, decideLease, holderFor, type LeaseKind } from './lease';
+import { placeNextToBoxes } from './placement';
 import * as platinum from './platinum';
-import { deleteProxySecret, proxySecretName, readProxySecret, storeProxySecret } from './proxy-secret';
+import { migrateLegacyProxyRow, openProxyCredentials, sealProxyCredentials } from './proxy-credentials';
 import {
   type BrowserSettings,
   browserCreateFields,
@@ -58,6 +65,8 @@ type ConnectionRow = typeof connectorConnections.$inferSelect;
 export interface BrowserCaller {
   sessionId: string | null;
   userId: string | null;
+  /** The call came while a platform operator acts as the customer (the gateway refuses the writes first). */
+  actingAs?: boolean;
 }
 
 /** A Browser account as a person's UI reads it. No Platinum id, no link, no cookie. */
@@ -68,7 +77,7 @@ export interface BrowserAccountView {
   owner_id: string | null;
   site: { origin: string; host: string; start_url: string };
   country: string;
-  /** The browser settings every open applies (./settings.ts). A custom proxy shows its server and secret name only. */
+  /** The browser settings every open applies (./settings.ts). A custom proxy shows its server only. */
   settings: BrowserSettings;
   state: 'connecting' | 'connected' | 'signed_out';
   state_reason: string | null;
@@ -84,7 +93,15 @@ export interface BrowserAccountView {
  * link, or `starting` while Platinum starts the browser (a cold start can take
  * a minute). Calling connect again re-asks for the same browser.
  */
-export type ConnectLink = { status: 'ready'; live_url: string; expires_at: string } | { status: 'starting'; retry_after_ms: number };
+export type ConnectLink =
+  | { status: 'ready'; live_url: string; expires_at: string }
+  /** `preparing_region`: the browser is being prepared in the workspace's region (its first use there). */
+  | { status: 'starting'; retry_after_ms: number; preparing_region?: true }
+  /** A blank profile has no site to sign in to: it is connected already. */
+  | { status: 'not_needed' };
+
+/** The origin and start page of a blank profile (an account with no site). */
+const BLANK_SITE = 'about:blank';
 
 /** A sign-in browser's hard stop, a few minutes past its lease. */
 const CONNECT_MAX_MINUTES = CONNECT_LEASE_MINUTES + 5;
@@ -94,6 +111,8 @@ const AGENT_STOP_MARGIN_MINUTES = 10;
 const CONNECT_WAIT_MS = 14_000;
 /** How long an agent's open waits before it answers `browser_account_starting`. */
 const AGENT_WAIT_MS = 45_000;
+/** How long an agent's open keeps asking while the browser template is copied to the region (platinum.ts replicating). */
+const AGENT_REPLICATING_BUDGET_MS = 30_000;
 /** Navigating the sign-in page is best effort: the person can type the address. */
 const OPEN_PAGE_WAIT_MS = 5_000;
 
@@ -218,7 +237,7 @@ export async function ensureBrowserConnector(projectId: string, accountId: strin
  * Kortix billing off (a self-hosted deployment on its own Platinum key) the
  * gate admits and nothing is debited, as for its sandboxes.
  */
-async function requireFunded(accountId: string): Promise<void> {
+export async function requireFunded(accountId: string): Promise<void> {
   const gate = await checkBillingAdmission(accountId);
   if (gate.ok) return;
   throw new BrowserAccountError(402, gate.reason, gate.message, {
@@ -244,23 +263,33 @@ function requireBrowsers(): void {
  * Platinum is still starting it: the key stays on the row, and the next call
  * asks for that same browser.
  */
+type Opened = { row: AccountRow; browser: platinum.PlatinumBrowser };
+/** Still starting: Platinum is on it (`cold`), or copies the browser template to the region first (`preparing_region`). */
+type NotYet = { notYet: 'cold' | 'preparing_region'; retryAfterMs: number };
+const COLD: NotYet = { notYet: 'cold', retryAfterMs: 3_000 };
+
 async function ensureBrowser(
   row: AccountRow,
   connectionId: string,
   purpose: LeaseKind,
   caller: BrowserCaller,
   waitMs: number,
-): Promise<{ row: AccountRow; browser: platinum.PlatinumBrowser } | null> {
+): Promise<Opened | NotYet> {
   let current = row;
   // The settings as they are now: a change since the last open applies here.
   const settings = accountSettings(current);
-  const fields = browserCreateFields(settings, { purpose, customProxy: await customProxyFor(current, settings, caller) });
+  // Chromium next to the session boxes unless the account names a region; its exit stays the account's (./placement.ts).
+  // CAPTCHAs solved where Platinum grants it (./captcha.ts); Platinum never moves a profile's exit for one.
+  const fields = await placeNextToBoxes(
+    { ...browserCreateFields(settings, { purpose, customProxy: await customProxyFor(current, settings) }), ...CAPTCHA_CREATE_FIELD },
+    current.projectId,
+  );
   if (!current.pendingBrowserKey) {
     const claimed = await claimCreate(current, purpose);
     if (!claimed.pendingBrowserKey) {
       // A concurrent call of the same holder (a dialog asking twice) created the browser first: answer that one.
       const existing = claimed.platinumBrowserId ? await platinum.getBrowser(claimed.platinumBrowserId) : null;
-      return existing && platinum.LIVE_BROWSER_STATUSES.has(existing.status) ? { row: claimed, browser: existing } : null;
+      return existing && platinum.LIVE_BROWSER_STATUSES.has(existing.status) ? { row: claimed, browser: existing } : COLD;
     }
     current = claimed;
   }
@@ -276,20 +305,19 @@ async function ensureBrowser(
       }),
       idempotencyKey: current.pendingBrowserKey!,
       waitMs,
+      // A person's sign-in dialog asks again on its own (ConnectLink `starting`); an agent's open waits up to half a minute.
+      replicatingBudgetMs: purpose === 'connect' ? 0 : AGENT_REPLICATING_BUDGET_MS,
     });
   } catch (error) {
-    if (platinum.stillStarting(error)) return null;
+    if (platinum.replicating(error)) return { notYet: 'preparing_region', retryAfterMs: (error.details.retryAfterS ?? 15) * 1_000 };
+    if (platinum.stillStarting(error)) return COLD;
     throw error;
   }
   // Platinum's start time is one round trip; it does not depend on the two writes, so all three run at once.
   const timesRequest = browser.sandbox_id ? platinum.getSandboxTimes(browser.sandbox_id) : Promise.resolve(null);
   timesRequest.catch(() => {});
-  const [updated, { run }] = await Promise.all([
-    updateAccount(current.browserAccountId, {
-      platinumBrowserId: browser.id,
-      pendingBrowserKey: null,
-      ...(purpose === 'agent' ? { lastUsedAt: new Date() } : {}),
-    }),
+  const [bound, { run }] = await Promise.all([
+    bindCreatedBrowser(current, browser.id, purpose),
     recordBrowserRun({
       browserAccountId: row.browserAccountId,
       accountId: row.accountId,
@@ -301,6 +329,16 @@ async function ensureBrowser(
       platinumSandboxId: browser.sandbox_id ?? null,
     }),
   ]);
+  if (!bound) {
+    // The lease that started this create ended (or changed hands) while Platinum was creating the browser:
+    // binding it would hand another holder's lease a browser it never asked for. Charge it and delete it.
+    if (!run.closedAt) await meterBrowserOpened(run, connectionId, (await timesRequest)?.startedAt ?? null);
+    const usage = await platinum.getBrowser(browser.id).then((b) => b?.usage ?? null).catch(() => null);
+    await platinum.deleteBrowser(browser.id);
+    await closeRun(browser.id, 'stray', usage);
+    throw new BrowserAccountError(409, LEASE_MOVED_ON, 'The account changed hands while its browser started. Try again.', { lease_moved_on: true });
+  }
+  const updated = bound;
   // A run already closed (a concurrent cleanup recorded this browser as a stray and deleted it) was charged there.
   if (!run.closedAt) {
     // Platinum bills from its sandbox's start, seconds (on a slow start, a minute) before the create answers.
@@ -311,6 +349,47 @@ async function ensureBrowser(
 }
 
 type RunRow = typeof browserAccountRuns.$inferSelect;
+
+/** `col = value`, or `col IS NULL` when the value is null: the compare of a compare-and-set. */
+function sameValue<T>(column: Parameters<typeof eq>[0], value: T | null) {
+  return value === null ? isNull(column) : eq(column, value as never);
+}
+
+/**
+ * Bind a created browser to the account, only while the lease and the create that
+ * started it are still the row's: compare-and-set on the create's Idempotency-Key and
+ * the lease holder and kind. Null when they changed (the lease ended or moved on).
+ */
+async function bindCreatedBrowser(started: AccountRow, browserId: string, purpose: LeaseKind): Promise<AccountRow | null> {
+  const [bound] = await db
+    .update(browserAccounts)
+    .set({
+      platinumBrowserId: browserId,
+      pendingBrowserKey: null,
+      ...(purpose === 'agent' ? { lastUsedAt: new Date() } : {}),
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(browserAccounts.browserAccountId, started.browserAccountId),
+        sameValue(browserAccounts.pendingBrowserKey, started.pendingBrowserKey),
+        sameValue(browserAccounts.leaseHolder, started.leaseHolder),
+        sameValue(browserAccounts.leaseKind, started.leaseKind),
+      ),
+    )
+    .returning();
+  if (bound) return bound;
+  // A concurrent call of the same holder asked Platinum for this same browser (the same Idempotency-Key) and bound it first.
+  const [now] = await db.select().from(browserAccounts).where(eq(browserAccounts.browserAccountId, started.browserAccountId)).limit(1);
+  return now && now.platinumBrowserId === browserId ? now : null;
+}
+
+/** The error of a create whose lease was gone when it answered: the lease is another holder's now, so this call must not close it. */
+const LEASE_MOVED_ON = 'browser_account_busy';
+function leaseMovedOn(error: unknown): boolean {
+  return error instanceof BrowserAccountError && error.code === LEASE_MOVED_ON && error.details.lease_moved_on === true;
+}
+
 
 /**
  * The create's Idempotency-Key, claimed with one conditional UPDATE: only a row
@@ -344,27 +423,28 @@ async function claimCreate(row: AccountRow, purpose: LeaseKind): Promise<Account
  * loser reads the winner's run.
  */
 export async function recordBrowserRun(values: typeof browserAccountRuns.$inferInsert): Promise<{ run: RunRow; created: boolean }> {
+  const browserId = values.platinumBrowserId;
+  if (!browserId) throw new Error('recordBrowserRun: a run is recorded with its Platinum browser id (a session create row is written by ./session.ts)');
   const [run] = await db.insert(browserAccountRuns).values(values).onConflictDoNothing({ target: browserAccountRuns.platinumBrowserId }).returning();
   if (run) return { run, created: true };
-  const [existing] = await db.select().from(browserAccountRuns).where(eq(browserAccountRuns.platinumBrowserId, values.platinumBrowserId)).limit(1);
+  const [existing] = await db.select().from(browserAccountRuns).where(eq(browserAccountRuns.platinumBrowserId, browserId)).limit(1);
   return { run: existing!, created: false };
 }
 
-/** A custom proxy's server and credentials, read from its project secret for this open. */
-async function customProxyFor(row: AccountRow, settings: BrowserSettings, caller: BrowserCaller): Promise<CustomProxyCredentials | null> {
+/**
+ * A custom proxy's server and credentials, opened from the account's own row for
+ * this open. Only this path reads them (./proxy-credentials.ts). A row that still
+ * names a legacy project secret is moved onto itself first.
+ */
+async function customProxyFor(row: AccountRow, settings: BrowserSettings): Promise<CustomProxyCredentials | null> {
   if (settings.proxy !== 'custom' || !settings.custom_proxy) return null;
-  const credentials = await readProxySecret({
-    projectId: row.projectId,
-    accountId: row.accountId,
-    name: settings.custom_proxy.secret,
-    sessionId: caller.sessionId,
-    userId: caller.userId,
-  });
+  const current = row.proxyCredentialsEnc ? row : await migrateLegacyProxyRow(row);
+  const credentials = openProxyCredentials(current);
   if (!credentials) {
     throw new BrowserAccountError(
       409,
       'browser_account_proxy_secret_missing',
-      `The account’s proxy secret ${settings.custom_proxy.secret} is missing, unreadable or not shared with you. Set the proxy again in the account’s settings.`,
+      'The account’s proxy credentials are missing or unreadable. Set the proxy again in the account’s settings.',
     );
   }
   return credentials;
@@ -426,13 +506,56 @@ async function recordStrayRun(row: AccountRow, browser: platinum.PlatinumBrowser
   }
 }
 
+/** What the sweep read of an account's browser and lease: the values a compare-and-set holds the row to. */
+function browserStateMatches(a: AccountRow, b: AccountRow): boolean {
+  return (
+    a.platinumBrowserId === b.platinumBrowserId &&
+    a.pendingBrowserKey === b.pendingBrowserKey &&
+    a.leaseHolder === b.leaseHolder &&
+    a.leaseKind === b.leaseKind &&
+    (a.leaseExpiresAt?.getTime() ?? null) === (b.leaseExpiresAt?.getTime() ?? null)
+  );
+}
+
+/**
+ * Clear the account's browser and lease columns, only while they still hold the
+ * values `row` read: a lease renewed, or a browser bound, since then is not
+ * cleared. Answers the row as it is after.
+ */
+async function clearBrowserColumns(row: AccountRow): Promise<AccountRow> {
+  const [cleared] = await db
+    .update(browserAccounts)
+    .set({ platinumBrowserId: null, pendingBrowserKey: null, leaseKind: null, leaseHolder: null, leaseExpiresAt: null, updatedAt: new Date() })
+    .where(
+      and(
+        eq(browserAccounts.browserAccountId, row.browserAccountId),
+        sameValue(browserAccounts.platinumBrowserId, row.platinumBrowserId),
+        sameValue(browserAccounts.pendingBrowserKey, row.pendingBrowserKey),
+        sameValue(browserAccounts.leaseHolder, row.leaseHolder),
+        sameValue(browserAccounts.leaseKind, row.leaseKind),
+        row.leaseExpiresAt ? eq(browserAccounts.leaseExpiresAt, row.leaseExpiresAt) : isNull(browserAccounts.leaseExpiresAt),
+      ),
+    )
+    .returning();
+  if (cleared) return cleared;
+  const [now] = await db.select().from(browserAccounts).where(eq(browserAccounts.browserAccountId, row.browserAccountId)).limit(1);
+  return now ?? row;
+}
+
 /**
  * Delete the account's open browser (if any), close its run and compute
  * window, and clear the lease. Reads Platinum's usage first, for the account's
  * proxy total. Each step tolerates "already gone".
+ * `ifUnchanged` (the sweep's, which acts on rows it read a moment ago): do
+ * nothing when the account's browser or lease changed since `row` was read, and
+ * clear the columns only while they still hold what `row` read.
  * TODO(platinum ask: final usage at delete): the read before delete misses the last minute.
  */
-async function closeBrowser(row: AccountRow, reason: string): Promise<AccountRow> {
+async function closeBrowser(row: AccountRow, reason: string, ifUnchanged = false): Promise<AccountRow> {
+  if (ifUnchanged) {
+    const [now] = await db.select().from(browserAccounts).where(eq(browserAccounts.browserAccountId, row.browserAccountId)).limit(1);
+    if (now && !browserStateMatches(row, now)) return now;
+  }
   if (row.platinumBrowserId) {
     const browserId = row.platinumBrowserId;
     const usage = await platinum.getBrowser(browserId).then((b) => b?.usage ?? null).catch(() => null);
@@ -441,7 +564,9 @@ async function closeBrowser(row: AccountRow, reason: string): Promise<AccountRow
   }
   // A create Platinum was still starting: find it by its tags and delete it too.
   if (row.pendingBrowserKey) await deleteStrayBrowsers(row, null);
-  return updateAccount(row.browserAccountId, { platinumBrowserId: null, pendingBrowserKey: null, leaseKind: null, leaseHolder: null, leaseExpiresAt: null });
+  return ifUnchanged
+    ? clearBrowserColumns(row)
+    : updateAccount(row.browserAccountId, { platinumBrowserId: null, pendingBrowserKey: null, leaseKind: null, leaseHolder: null, leaseExpiresAt: null });
 }
 
 /** Close the open run of `browserId` and its compute window. */
@@ -481,7 +606,8 @@ export interface CreateBrowserAccountInput {
   userId: string;
   owner: 'me' | 'workspace';
   label?: string;
-  siteUrl: unknown;
+  /** The sign-in page. Absent (or blank): a blank profile with no site, connected at once (no sign-in). */
+  siteUrl?: unknown;
   country?: unknown;
   /** Browser settings (./settings.ts); unnamed fields take the defaults. `country` above wins over `settings.country`. */
   settings?: unknown;
@@ -506,8 +632,10 @@ function settingsError(refusal: { field: string; error: string; boundary?: true 
 /** A new Browser account, and the live view its person signs in through. */
 export async function createBrowserAccount(input: CreateBrowserAccountInput): Promise<{ account: BrowserAccountView; connect: ConnectLink }> {
   requireBrowsers();
-  const site = parseSiteUrl(input.siteUrl);
-  if (!site.ok) throw new BrowserAccountError(400, 'browser_account_site_invalid', site.error);
+  const blank = input.siteUrl === undefined || input.siteUrl === null || (typeof input.siteUrl === 'string' && !input.siteUrl.trim());
+  const parsedSite = blank ? null : parseSiteUrl(input.siteUrl);
+  if (parsedSite && !parsedSite.ok) throw new BrowserAccountError(400, 'browser_account_site_invalid', parsedSite.error);
+  const site = parsedSite && parsedSite.ok ? parsedSite : { origin: BLANK_SITE, startUrl: BLANK_SITE, host: 'Blank profile' };
   const rawSettings = {
     ...(input.settings && typeof input.settings === 'object' && !Array.isArray(input.settings) ? (input.settings as Record<string, unknown>) : {}),
     ...(input.country !== undefined && input.country !== null && input.country !== '' ? { country: input.country } : {}),
@@ -529,6 +657,17 @@ export async function createBrowserAccount(input: CreateBrowserAccountInput): Pr
     label,
     createdBy: input.userId,
   });
+  // An account brought back under its old name starts a new identity: whatever the removed one still holds
+  // in Platinum (its browser, strays and sealed profile) goes the way the sweep deletes a removed account's.
+  const [previous] = await db.select().from(browserAccounts).where(eq(browserAccounts.connectionId, connection.connectionId)).limit(1);
+  if (previous) {
+    try {
+      await destroyPlatinumSide(previous, 'account_replaced');
+    } catch (error) {
+      logPlatformFailure('removing the previous account’s profile failed', error);
+      throw asAccountError(error);
+    }
+  }
   const [row] = await db
     .insert(browserAccounts)
     .values({
@@ -539,27 +678,52 @@ export async function createBrowserAccount(input: CreateBrowserAccountInput): Pr
       siteOrigin: site.origin,
       startUrl: site.startUrl,
       ...settingsToStored(parsed.settings),
+      proxyCredentialsEnc: parsed.customProxy ? sealProxyCredentials(input.projectId, parsed.customProxy) : null,
       createdBy: input.userId,
     })
     .onConflictDoUpdate({
       // A removed account brought back under its old name starts a new identity.
       target: browserAccounts.connectionId,
-      set: { siteOrigin: site.origin, startUrl: site.startUrl, ...settingsToStored(parsed.settings), state: 'connecting', stateReason: null, updatedAt: new Date() },
+      set: {
+        siteOrigin: site.origin,
+        startUrl: site.startUrl,
+        ...settingsToStored(parsed.settings),
+        proxyCredentialsEnc: parsed.customProxy ? sealProxyCredentials(input.projectId, parsed.customProxy) : null,
+        state: 'connecting',
+        stateReason: null,
+        // Nothing of the removed identity survives: its profile was deleted above, so the next sign-in seals a new one.
+        platinumProfileId: null,
+        platinumBrowserId: null,
+        pendingBrowserKey: null,
+        leaseKind: null,
+        leaseHolder: null,
+        leaseExpiresAt: null,
+        lastSavedAt: null,
+        lastUsedAt: null,
+        updatedAt: new Date(),
+      },
     })
     .returning();
-  if (parsed.customProxy) {
-    // The proxy's credentials go to a project secret named on the row; the row never holds them.
-    const secret = proxySecretName(row!.browserAccountId);
-    await storeProxySecret({ projectId: input.projectId, name: secret, credentials: parsed.customProxy, userId: input.userId });
-    const withSecret = { ...parsed.settings, custom_proxy: { secret, server: parsed.settings.custom_proxy!.server } };
-    await updateAccount(row!.browserAccountId, settingsToStored(withSecret));
+  // Calls resolve only an account that holds its credential. A first sign-in not finished yet has one too:
+  // `state` says it is connecting, so an agent's status call reads that and open names the person's sign-in page.
+  await ensureKortixAgentAccount({ projectId: input.projectId, connectorId: connector.connectorId, connectionId: connection.connectionId, service: 'browser' });
+  if (blank) {
+    // No site, no sign-in: the profile exists and the account reads as signed in, so an agent opens it at once.
+    try {
+      const withProfile = await ensureProfile(row!);
+      const ready = await updateAccount(withProfile.browserAccountId, { state: 'connected', stateReason: null });
+      return { account: view(ready, connection, `user:${input.userId}`, NO_USAGE), connect: { status: 'not_needed' } };
+    } catch (error) {
+      await deleteBrowserAccount({ projectId: input.projectId, connectionId: connection.connectionId, platinumBestEffort: true }).catch(() => {});
+      throw asAccountError(error);
+    }
   }
   let connect: ConnectLink;
   try {
     connect = await startConnect({ projectId: input.projectId, connectionId: connection.connectionId, userId: input.userId });
   } catch (error) {
     // No sign-in window, no account: a person never sees an account they could not sign in to.
-    await deleteBrowserAccount({ projectId: input.projectId, connectionId: connection.connectionId }).catch(() => {});
+    await deleteBrowserAccount({ projectId: input.projectId, connectionId: connection.connectionId, platinumBestEffort: true }).catch(() => {});
     throw error;
   }
   const [fresh] = await db.select().from(browserAccounts).where(eq(browserAccounts.browserAccountId, row!.browserAccountId)).limit(1);
@@ -731,7 +895,9 @@ export async function startConnect(input: { projectId: string; connectionId: str
   try {
     row = await ensureProfile(row);
     const opened = await ensureBrowser(row, input.connectionId, 'connect', { sessionId: null, userId: input.userId }, CONNECT_WAIT_MS);
-    if (!opened) return { status: 'starting', retry_after_ms: 3_000 };
+    if ('notYet' in opened) {
+      return { status: 'starting', retry_after_ms: opened.retryAfterMs, ...(opened.notYet === 'preparing_region' ? { preparing_region: true } : {}) };
+    }
     row = opened.row;
     // A control link has no address bar: the person gets the view once the sign-in page is open
     // (the next call retries it, the `mine` branch above).
@@ -755,7 +921,7 @@ export async function startConnect(input: { projectId: string; connectionId: str
     return { status: 'ready', live_url: link.url, expires_at: link.expires_at };
   } catch (error) {
     logPlatformFailure('sign-in browser failed', error);
-    await closeBrowser(row, 'connect_failed').catch(() => {});
+    if (!leaseMovedOn(error)) await closeBrowser((await loadAccount(input.projectId, input.connectionId)).row, 'connect_failed').catch(() => {});
     throw asAccountError(error);
   }
 }
@@ -801,6 +967,25 @@ export async function completeConnect(input: { projectId: string; connectionId: 
   const updated = await updateAccount(row.browserAccountId, { state: 'connected', stateReason: null, lastSavedAt: new Date() });
   // The account reads as signed in wherever connector accounts are listed.
   await ensureKortixAgentAccount({ projectId: row.projectId, connectorId: row.connectorId, connectionId: connection.connectionId, service: 'browser' });
+  // The session whose agent added the account waits for this sign-in: resume it, once, as Done on request_human does.
+  // Best effort, like the notice itself: the sign-in is saved either way.
+  const waiting = await takeSigninSession(connection.connectionId).catch((error) => {
+    logger.warn('[browser-connector] could not read the session waiting for this sign-in', { connection_id: connection.connectionId, error: String(error).slice(0, 300) });
+    return null;
+  });
+  // Only a private session of this workspace that works for the person who pressed Done: a stale or foreign key resumes nothing.
+  const resumes =
+    waiting !== null &&
+    (await resolveSessionPersonalOwner({ projectId: row.projectId, sessionId: waiting, legacyUserId: null, strict: true }).catch(() => null)) === input.userId;
+  if (waiting && resumes) {
+    await notifyBrowserRequestEnded({
+      sessionId: waiting,
+      handoffId: `signin-${connection.connectionId}-${updated.lastSavedAt?.getTime() ?? Date.now()}`,
+      reason: connection.label,
+      outcome: 'signed_in',
+      actorUserId: input.userId,
+    });
+  }
   return { account: await viewOne(updated, connection, holder), saved };
 }
 
@@ -838,19 +1023,21 @@ export async function updateBrowserAccountSettings(input: {
   settings: unknown;
   euBoundary: boolean;
 }): Promise<UpdateSettingsResult> {
-  const { row, connection } = await loadAccount(input.projectId, input.connectionId);
+  const loaded = await loadAccount(input.projectId, input.connectionId);
+  // A row that still names its old project secret is moved first, so that secret is never orphaned by this write.
+  const row = await migrateLegacyProxyRow(loaded.row);
+  const connection = loaded.connection;
   const before = accountSettings(row);
   const parsed = parseBrowserSettings(input.settings, { current: before, regions: await regionKeysFor(input.settings), euBoundary: input.euBoundary });
   if (!parsed.ok) throw settingsError(parsed);
-  let next = parsed.settings;
-  if (parsed.customProxy) {
-    const secret = before.custom_proxy?.secret || proxySecretName(row.browserAccountId);
-    await storeProxySecret({ projectId: row.projectId, name: secret, credentials: parsed.customProxy, userId: input.userId });
-    next = { ...next, custom_proxy: { secret, server: next.custom_proxy!.server } };
-  }
-  const updated = await updateAccount(row.browserAccountId, settingsToStored(next));
-  // Leaving the custom proxy removes its credentials.
-  if (before.custom_proxy && next.proxy !== 'custom') await deleteProxySecret(row.projectId, before.custom_proxy.secret);
+  const next = parsed.settings;
+  // The route that calls this checks the manage gate; the credentials are sealed onto this row and nowhere else.
+  const updated = await updateAccount(row.browserAccountId, {
+    ...settingsToStored(next),
+    ...(parsed.customProxy ? { proxyCredentialsEnc: sealProxyCredentials(row.projectId, parsed.customProxy) } : {}),
+    // Leaving the custom proxy removes its credentials.
+    ...(next.proxy !== 'custom' ? { proxyCredentialsEnc: null } : {}),
+  });
   const changed = identityChanges(before, next);
   return {
     account: await viewOne(updated, connection, `user:${input.userId}`),
@@ -860,11 +1047,23 @@ export async function updateBrowserAccountSettings(input: {
 }
 
 /** Disconnect: delete the open browser and the Platinum profile, then the account. */
-export async function deleteBrowserAccount(input: { projectId: string; connectionId: string }): Promise<void> {
+export async function deleteBrowserAccount(input: {
+  projectId: string;
+  connectionId: string;
+  /**
+   * The rollback of an add that never opened a browser: the Kortix rows go even when
+   * Platinum does not answer. A person never keeps an account they could not sign in
+   * to; anything Platinum still holds is the sweep's to delete.
+   */
+  platinumBestEffort?: boolean;
+}): Promise<void> {
   const { row } = await loadAccount(input.projectId, input.connectionId);
-  await destroyPlatinumSide(row, 'deleted');
-  const custom = accountSettings(row).custom_proxy;
-  if (custom) await deleteProxySecret(row.projectId, custom.secret);
+  try {
+    await destroyPlatinumSide(row, input.platinumBestEffort ? 'add_failed' : 'deleted');
+  } catch (error) {
+    if (!input.platinumBestEffort) throw error;
+    logPlatformFailure('cleaning up a failed add in Platinum failed; the account is removed anyway', error);
+  }
   await db.delete(browserAccounts).where(eq(browserAccounts.browserAccountId, row.browserAccountId));
   await revokeConnections(eq(connectorConnections.connectionId, input.connectionId), {
     set: { isDefault: false },
@@ -882,6 +1081,8 @@ export async function destroyPlatinumSide(row: AccountRow, reason: string): Prom
   }
   await deleteStrayBrowsers(row, null);
   if (row.platinumProfileId) await platinum.deleteProfile(row.platinumProfileId);
+  // The account's old project secret, if its credentials were never moved onto the row.
+  await migrateLegacyProxyRow(row);
 }
 
 export interface BrowserAccountOwner {
@@ -935,6 +1136,84 @@ export async function getBrowserAccountView(projectId: string, connectionId: str
 }
 
 // ─── an agent uses it ──────────────────────────────────────────────────────
+
+/** The settings an agent may choose when it adds an account. A custom proxy and its sign-in stay a person's to enter. */
+const AGENT_CREATE_SETTINGS = ['display', 'os', 'proxy', 'idle_minutes', 'max_minutes'] as const;
+
+/** The connection's metadata key that names the session waiting for the account's first sign-in. */
+const SIGNIN_SESSION_KEY = 'browser_signin_session';
+
+/** Remember the session that added the account, so Done on the sign-in resumes it. */
+async function recordSigninSession(connectionId: string, sessionId: string): Promise<void> {
+  await db
+    .update(connectorConnections)
+    .set({ metadata: sql`coalesce(${connectorConnections.metadata}, '{}'::jsonb) || jsonb_build_object(${SIGNIN_SESSION_KEY}::text, ${sessionId}::text)` })
+    .where(eq(connectorConnections.connectionId, connectionId));
+}
+
+/** Clear the waiting session and answer it, or null when there is none (or another Done took it first: one UPDATE). */
+async function takeSigninSession(connectionId: string): Promise<string | null> {
+  const rows = (await db.execute(sql`
+    update kortix.connector_connections c
+       set metadata = c.metadata - ${SIGNIN_SESSION_KEY}::text
+      from (select connection_id, metadata->>${SIGNIN_SESSION_KEY}::text as session_id
+              from kortix.connector_connections
+             where connection_id = ${connectionId}
+               for update) old
+     where c.connection_id = old.connection_id and old.session_id is not null
+    returning old.session_id as session_id`)) as unknown as Array<{ session_id: string | null }>;
+  return rows[0]?.session_id ?? null;
+}
+
+/**
+ * `create_account`: an agent adds an account for the person its session works for, through
+ * {@link createBrowserAccount}, the Add account route's create. That person is the one whose own accounts
+ * the session reaches (the on-behalf-of person of a private session, `resolveSessionPersonalOwner`), so the
+ * agent can open the account it adds. The account is always theirs (owner "me"): an agent never widens who
+ * reaches an account. A site that needs a sign-in answers `person_url`, never the live view.
+ */
+export async function createForCaller(input: { projectId: string; caller: BrowserCaller; args: Record<string, unknown> }): Promise<Record<string, unknown>> {
+  const { projectId, caller, args } = input;
+  if (caller.actingAs) throw new BrowserAccountError(403, 'impersonation_forbidden', 'Browser accounts cannot be changed while acting as a customer.');
+  const person = await resolveSessionPersonalOwner({ projectId, sessionId: caller.sessionId, legacyUserId: null, strict: true });
+  if (!person) {
+    throw new BrowserAccountError(
+      403,
+      'browser_account_no_person',
+      'Only a private session working for its person can add a Browser account (this one is shared, unattended, or was prompted by someone else). Use an account shared with you, or ask the person to run this from their own chat.',
+    );
+  }
+  if (args.proxy === 'custom') {
+    throw new BrowserAccountError(400, 'browser_account_settings_invalid', 'proxy is "managed" or "none". A custom proxy is set by a person in the account’s settings.', { field: 'proxy' });
+  }
+  const accountId = await accountKeyOfWorkspace(projectId);
+  if (!accountId) throw new BrowserAccountError(404, 'browser_account_not_found', 'No such workspace.');
+  const { account, connect } = await createBrowserAccount({
+    projectId,
+    accountId,
+    userId: person,
+    owner: 'me',
+    label: typeof args.label === 'string' ? args.label : undefined,
+    siteUrl: args.site_url,
+    country: args.country,
+    settings: Object.fromEntries(AGENT_CREATE_SETTINGS.filter((key) => args[key] !== undefined && args[key] !== null).map((key) => [key, args[key]])),
+    euBoundary: (await accountDataBoundary(accountId)) === 'eu',
+  });
+  const base = { account: account.label, connection_id: account.connection_id, state: account.state };
+  // Done on the sign-in resumes this session (completeConnect).
+  if (connect.status !== 'not_needed' && caller.sessionId) await recordSigninSession(account.connection_id, caller.sessionId);
+  if (connect.status === 'not_needed') {
+    return { ...base, sign_in_needed: false, next: `A blank profile, signed in to nothing. Call open with --account "${account.label}" now.` };
+  }
+  return {
+    ...base,
+    sign_in_needed: true,
+    person_url: personUrl(projectId, account.connection_id),
+    next:
+      `Post person_url in the chat: it opens the live browser on ${account.site.host}, where the person signs in (two-factor included) and presses Done. ` +
+      `Then end your turn: say only what the person must do; never mention timers, waking or schedules (sign in there, press Done). Set no follow-up. After their Done, open it with --account "${account.label}". Never type a password for them.`,
+  };
+}
 
 export interface OpenResult {
   account: string;
@@ -993,11 +1272,13 @@ export async function openForCaller(input: { projectId: string; connectionId: st
       return { ...base, reused: true, cdp_url: cdp.cdp_url, cdp_url_expires_at: cdp.expires_at };
     }
     const opened = await ensureBrowser(leased, input.connectionId, 'agent', input.caller, AGENT_WAIT_MS);
-    if (!opened) {
+    if ('notYet' in opened) {
       throw new BrowserAccountError(
         409,
         'browser_account_starting',
-        'The account’s browser is still starting (a cold start can take a minute). Call open again in 15 seconds: you get this same browser.',
+        opened.notYet === 'preparing_region'
+          ? 'The browser is being prepared in this region (its first use there, about a minute). Call open again in 15 seconds: you get this same browser.'
+          : 'The account’s browser is still starting (a cold start can take a minute). Call open again in 15 seconds: you get this same browser.',
         { retry_after_seconds: 15 },
       );
     }
@@ -1011,7 +1292,7 @@ export async function openForCaller(input: { projectId: string; connectionId: st
   } catch (error) {
     // A browser still starting keeps its lease and key; any other failure hands the lease back.
     if (!(error instanceof BrowserAccountError)) logPlatformFailure('agent browser failed', error);
-    if (!reuse && !(error instanceof BrowserAccountError && error.code === 'browser_account_starting')) {
+    if (!reuse && !leaseMovedOn(error) && !(error instanceof BrowserAccountError && error.code === 'browser_account_starting')) {
       const current = (await loadAccount(input.projectId, input.connectionId)).row;
       await closeBrowser(current, 'open_failed').catch(() => {});
     }
@@ -1039,6 +1320,9 @@ export async function closeForCaller(input: { projectId: string; connectionId: s
         return null;
       });
   }
+  // A clean close for the session's agent-browser (CDP close 1008), so its next command launches again at once:
+  // a browser deleted under an open connection left it waiting ~3 s first (dev, 2026-12-05).
+  if (row.platinumBrowserId) await platinum.dropCdpClients(row.platinumBrowserId).catch(() => {});
   await closeBrowser(row, 'closed');
   if (saved) await updateAccount(row.browserAccountId, { lastSavedAt: new Date() });
   return { closed: true, saved };
@@ -1137,4 +1421,7 @@ export async function sweepCandidates(limit = 50): Promise<{ expired: AccountRow
   return { expired, open, orphaned: orphaned.map((r) => r.row) };
 }
 
-export { closeBrowser as closeAccountBrowser, openRun as openBrowserRun, openRunId as openBrowserRunId, updateAccount as updateBrowserAccountRow };
+/** The sweep's close: only while the account still holds the browser and lease the sweep read. */
+const closeAccountBrowser = (row: AccountRow, reason: string) => closeBrowser(row, reason, true);
+
+export { closeAccountBrowser, clearBrowserColumns, openRun as openBrowserRun, openRunId as openBrowserRunId, updateAccount as updateBrowserAccountRow };

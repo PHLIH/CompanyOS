@@ -131,6 +131,9 @@ const PROTECTED_APP_PREFIXES = [
   '/capture',
   '/checkout',
   '/cli',
+  // The connector sign-in launch page: binds an OAuth sign-in to this browser.
+  // Not a desktop app path: the shell opens it in the system browser.
+  '/connector-sign-in',
   '/debug',
   // The Add to Discord completion page (/discord/install).
   '/discord',

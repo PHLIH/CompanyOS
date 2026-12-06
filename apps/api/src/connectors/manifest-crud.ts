@@ -44,7 +44,8 @@ export interface ConnectorDraft {
     | 'postman'
     | 'graphql'
     | 'http'
-    | 'channel';
+    | 'channel'
+    | 'app';
   /** Refuse to update an existing slug. */
   create_only?: boolean;
   platform?: 'slack' | 'email' | 'phone';
@@ -107,6 +108,9 @@ function draftToEntry(d: ConnectorDraft): Record<string, unknown> {
     if (d.spec) entry.spec = d.spec;
   } else if (d.provider === 'channel') {
     if (d.platform) entry.platform = d.platform;
+  } else if (d.provider === 'app') {
+    // The workspace App that serves the connector.
+    if (d.app) entry.app = d.app;
   }
   // Omitted means auto-detect; explicit none must remain a durable opt-out.
   if (d.auth && d.auth.type) {

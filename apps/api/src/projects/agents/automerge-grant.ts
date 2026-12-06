@@ -11,7 +11,8 @@
  */
 import type { AgentGrant } from '@kortix/db';
 import { MY_KORTIX_AGENT_NAME } from '@kortix/shared';
-import { agentMayPerform, canonicalizeGrantActions } from '../../iam/agent-scope';
+import { canonicalizeGrantActions } from '../../iam/agent-scope';
+import { agentListAllows as agentMayPerform } from '../../iam/kortix-rules';
 
 /** True when `grant` holds `action`. No grant (an agent not declared) holds nothing. */
 export function grantHolds(grant: AgentGrant | undefined, action: string): boolean {

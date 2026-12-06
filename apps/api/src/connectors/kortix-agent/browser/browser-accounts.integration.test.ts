@@ -17,8 +17,11 @@
  * open and closes it when the run closed; the proxy charge feed finds the
  * workspace by the browser's sandbox; the flag off refuses every call; a forged
  * Bearer is 401; a settings change applies at the next open and reports an
- * identity change, a custom proxy's credentials live in a connector-only project
- * secret that is read at open and removed with the proxy; the sweep ends an
+ * identity change, a custom proxy's credentials are sealed on the account (never a
+ * project secret: nothing lists, writes, binds or resolves them but the account's own
+ * open), and an older proxy secret is moved onto its account; a re-added account
+ * starts a new profile; a create that finishes after its lease ended is not bound;
+ * the sweep never clears a lease renewed after it read it; the sweep ends an
  * expired lease (saving first, resuming a browser an idle timeout paused),
  * stamps a running browser alive, stops the compute window of an idle-paused
  * browser and reopens it when it runs again, frees an account whose browser
@@ -30,9 +33,9 @@ process.env.PLATINUM_API_URL = 'https://platinum.invalid';
 process.env.PLATINUM_API_KEY = 'pt_test_browsers';
 process.env.API_KEY_SECRET ||= 'browser-accounts-test-secret-0123456789abcdef';
 
-const { accounts, browserAccountRuns, browserAccounts, connectorActions, connectorConnections, connectors, projectSecrets, projectSessions, projects, sandboxComputeSessions } =
+const { accountMemberships, accounts, browserAccountRuns, browserAccounts, connectorActions, connectorConnections, connectors, projectSecrets, projectSessions, projects, sandboxComputeSessions, sessionLifecycleCommands } =
   await import('@kortix/db');
-const { and, eq, isNull } = await import('drizzle-orm');
+const { and, eq, isNull, like } = await import('drizzle-orm');
 const { db } = await import('../../../shared/db');
 const { makeDbGatewayDeps } = await import('../../db-deps-gateway');
 const { handleCall } = await import('../../gateway');
@@ -45,7 +48,13 @@ const platinumModule = await import('./platinum');
 const { setPlatinumBrowsersFetchForTests } = platinumModule;
 const { sweepBrowserAccounts } = await import('./sweep');
 const { cancelConnect, completeConnect, deleteBrowserAccount, getBrowserAccountView, startConnect, updateBrowserAccountSettings } = await import('./accounts');
-const { decryptProjectSecret } = await import('../../../projects/surface');
+const { decryptProjectSecret, confineSharedProjectSecretToConnector, listProjectSecretNamesForConsumer, resolveProjectSecretForConsumer, writeSharedProjectSecret } = await import(
+  '../../../projects/surface'
+);
+const { createBrowserAccount } = await import('./accounts');
+const { runWithContext } = await import('../../../lib/request-context');
+const { setImpersonationContext } = await import('../../../shared/impersonation');
+const { legacyProxySecretName } = await import('./proxy-credentials');
 const { countBillingInvariantViolations, countStaleLivenessWindows, reconcileOrphanComputeSessions } = await import(
   '../../../billing/services/compute-invariant-sweep'
 );
@@ -83,11 +92,15 @@ platinumModule.setOpenPageForTests(async (cdpUrl, url) => {
   pagesOpened.push([/brw_[^/?]+/.exec(cdpUrl)?.[0] ?? cdpUrl, url]);
 });
 
+/** Runs when Platinum receives a call, before it answers: a test changes the row mid-flight. */
+let onPlatinumCall: ((method: string, path: string) => Promise<void>) | null = null;
+
 setPlatinumBrowsersFetchForTests(async (url, init) => {
   const method = init?.method ?? 'GET';
   const path = new URL(url).pathname;
   const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
   calls.push({ method, path, body });
+  if (onPlatinumCall) await onPlatinumCall(method, path);
   const browserId = /^\/v1\/browsers\/(brw_[^/]+)/.exec(path)?.[1];
   if (method === 'POST' && path === '/v1/browsers/profiles') {
     profiles += 1;
@@ -152,7 +165,8 @@ setPlatinumBrowsersFetchForTests(async (url, init) => {
 
 type Output = Record<string, unknown>;
 
-async function call(sessionId: string | null, actionPath: string, args: Record<string, unknown> = {}) {
+/** A call through the gateway; `account` is the `--account` it names (null: none). */
+async function call(sessionId: string | null, actionPath: string, args: Record<string, unknown> = {}, account: string | null = CONNECTION) {
   const principal = {
     userId: OWNER,
     accountId: ACCOUNT,
@@ -160,7 +174,7 @@ async function call(sessionId: string | null, actionPath: string, args: Record<s
     sessionId,
     subject: { userId: OWNER, groupIds: [] },
     agentGrant: null,
-    requestedConnectorAccount: CONNECTION,
+    requestedConnectorAccount: account,
   };
   return handleCall(makeDbGatewayDeps(principal as never), {
     projectId: PROJECT,
@@ -185,7 +199,7 @@ const refusal = (result: Awaited<ReturnType<typeof call>>): string => {
   return text;
 };
 
-async function accountRow(connectionId = CONNECTION) {
+async function accountRow(connectionId: string = CONNECTION) {
   const [row] = await db.select().from(browserAccounts).where(eq(browserAccounts.connectionId, connectionId));
   return row;
 }
@@ -201,7 +215,7 @@ async function windowOf(runId: string) {
 }
 
 async function setFlag(on: boolean) {
-  await db.update(projects).set({ metadata: { experimental: { browser_accounts: on } } }).where(eq(projects.projectId, PROJECT));
+  await db.update(projects).set({ metadata: { experimental: { platinum_browser: on } } }).where(eq(projects.projectId, PROJECT));
 }
 
 async function addAccount(connectionId: string, label: string, state: 'connecting' | 'connected', profileId: string | null) {
@@ -224,7 +238,7 @@ async function addAccount(connectionId: string, label: string, state: 'connectin
     startUrl: 'https://www.example.com/login',
     country: 'DE',
     // The main account's own settings: every open must carry them.
-    settings: connectionId === CONNECTION ? { display: 'headless', os: 'windows', idle_minutes: 15, max_minutes: 90 } : {},
+    settings: connectionId === CONNECTION ? { proxy: 'managed', display: 'headless', os: 'windows', idle_minutes: 15, max_minutes: 90 } : {},
     state,
     platinumProfileId: profileId,
   });
@@ -237,7 +251,7 @@ beforeAll(async () => {
     accountId: ACCOUNT,
     name: 'browser-connector-contract',
     repoUrl: 'https://example.test/browser-connector-contract.git',
-    metadata: { experimental: { browser_accounts: true } },
+    metadata: { experimental: { platinum_browser: true } },
   });
   // Two private sessions of the owner: each is a lease holder of its own.
   for (const sessionId of [SESSION_A, SESSION_B]) {
@@ -412,6 +426,11 @@ test('open: a restricted-CDP browser on the sealed profile, the CDP URL only und
 test('one browser per account: another session is refused; the holder gets its browser back with a fresh URL', async () => {
   const before = browsers;
   expect(refusal(await call(SESSION_B, 'open'))).toContain('browser_account_busy');
+  // One browser per session: an open with no account names the account this session holds and the call to make.
+  const accountless = refusal(await call(SESSION_A, 'open', {}, null));
+  expect(accountless).toContain('session_browser_account_open');
+  expect(accountless).toContain('open --account "Example (demo@example.test)"');
+  expect(browsers).toBe(before);
   const again = output(await call(SESSION_A, 'open', { minutes: 90 }));
   expect(again.reused).toBe(true);
   expect((again.caller_only as Output).cdp_url).toBe(`wss://cdp.invalid/brw_${before}?t=fresh`);
@@ -481,35 +500,228 @@ test('settings: a change applies at the next open, and a changed country on a si
   output(await call(SESSION_A, 'close'));
 });
 
-test('settings: a custom proxy is a connector-only project secret, read at open, removed with the proxy', async () => {
+const PROXY = { server: 'socks5://proxy.example.com:1080', username: 'demo', password: 'synthetic-proxy-pw' };
+
+test('settings: a custom proxy is sealed on the account, read when its browser opens, removed with the proxy', async () => {
   const changed = await updateBrowserAccountSettings({
     projectId: PROJECT,
     connectionId: CONNECTION,
     userId: OWNER,
-    settings: { proxy: 'custom', custom_proxy: { server: 'socks5://proxy.example.com:1080', username: 'demo', password: 'synthetic-proxy-pw' } },
+    settings: { proxy: 'custom', custom_proxy: PROXY },
     euBoundary: false,
   });
   expect(changed.identity_changed).toEqual(['proxy']);
-  const secret = changed.account.settings.custom_proxy!.secret;
-  expect(secret).toMatch(/^BROWSER_PROXY_[0-9A-F]{12}$/);
-  expect(changed.account.settings.custom_proxy!.server).toBe('socks5://proxy.example.com:1080');
-  // The row and the view hold no credential.
-  expect(JSON.stringify(await accountRow())).not.toContain('synthetic-proxy-pw');
+  expect(changed.account.settings.custom_proxy).toEqual({ server: 'socks5://proxy.example.com:1080' });
+  // The view and the settings column hold no credential; the column holds the sealed value.
   expect(JSON.stringify(changed.account)).not.toContain('synthetic-proxy-pw');
-  const [row] = await db.select().from(projectSecrets).where(and(eq(projectSecrets.projectId, PROJECT), eq(projectSecrets.identifier, secret)));
-  expect(row).toMatchObject({ scope: 'connector', consumer: 'connector', strategy: 'broker', strategyLocked: true, ownerUserId: null });
-  expect(JSON.parse(decryptProjectSecret(PROJECT, row!.valueEnc))).toEqual({ server: 'socks5://proxy.example.com:1080', username: 'demo', password: 'synthetic-proxy-pw' });
+  const row = (await accountRow())!;
+  expect(JSON.stringify(row.settings)).not.toContain('synthetic-proxy-pw');
+  expect(row.proxyCredentialsEnc).toMatch(/^v1:/);
+  expect(row.proxyCredentialsEnc).not.toContain('synthetic-proxy-pw');
+  expect(JSON.parse(decryptProjectSecret(PROJECT, row.proxyCredentialsEnc!))).toEqual(PROXY);
+  // It is not a project secret: nothing of the project's secrets names it.
+  expect(await db.select().from(projectSecrets).where(eq(projectSecrets.projectId, PROJECT))).toEqual([]);
 
   output(await call(SESSION_A, 'open'));
   const create = calls.filter((c) => c.method === 'POST' && c.path === '/v1/browsers').at(-1)!;
-  expect(create.body.proxy).toEqual({ type: 'custom', server: 'socks5://proxy.example.com:1080', username: 'demo', password: 'synthetic-proxy-pw', country: 'FR' });
+  expect(create.body.proxy).toEqual({ type: 'custom', ...PROXY, country: 'FR' });
   output(await call(SESSION_A, 'close'));
 
-  // Another field: the stored proxy stays. Leaving custom removes the secret.
+  // Another field: the stored proxy stays. Leaving custom removes the credentials.
   expect((await updateBrowserAccountSettings({ projectId: PROJECT, connectionId: CONNECTION, userId: OWNER, settings: { os: 'mac' }, euBoundary: false })).identity_changed).toEqual(['os']);
+  expect((await accountRow())!.proxyCredentialsEnc).toMatch(/^v1:/);
   await updateBrowserAccountSettings({ projectId: PROJECT, connectionId: CONNECTION, userId: OWNER, settings: { proxy: 'managed', country: 'DE', os: 'windows', display: 'headless', region: null, locale: null }, euBoundary: false });
-  expect(await db.select().from(projectSecrets).where(and(eq(projectSecrets.projectId, PROJECT), eq(projectSecrets.identifier, secret)))).toEqual([]);
+  expect((await accountRow())!.proxyCredentialsEnc).toBeNull();
   await db.update(browserAccounts).set({ lastSavedAt: null }).where(eq(browserAccounts.connectionId, CONNECTION));
+});
+
+test('a project-secret write cannot repoint the proxy; no connector resolves it; members cannot list it', async () => {
+  await updateBrowserAccountSettings({ projectId: PROJECT, connectionId: CONNECTION, userId: OWNER, settings: { proxy: 'custom', country: 'FR', custom_proxy: PROXY }, euBoundary: false });
+  const accountId = (await accountRow())!.browserAccountId;
+  const name = legacyProxySecretName(accountId);
+
+  // Someone with only the secrets capability writes the old secret name with their own proxy.
+  await writeSharedProjectSecret({
+    projectId: PROJECT,
+    name,
+    value: JSON.stringify({ server: 'socks5://attacker.example.com:1080', username: 'x', password: 'y' }),
+    scope: 'connector',
+    createdBy: OWNER,
+  });
+  await confineSharedProjectSecretToConnector(PROJECT, name);
+  output(await call(SESSION_A, 'open'));
+  const create = calls.filter((c) => c.method === 'POST' && c.path === '/v1/browsers').at(-1)!;
+  expect(create.body.proxy).toEqual({ type: 'custom', ...PROXY, country: 'FR' });
+  output(await call(SESSION_A, 'close'));
+  expect((await accountRow())!.settings).not.toHaveProperty('custom_proxy.secret');
+
+  // No connector can resolve the account's credentials: there is no secret holding them to be bound to.
+  for (const candidate of ['BROWSER_PROXY', 'PROXY_CREDENTIALS_ENC', 'PROXY_CREDENTIALS']) {
+    expect(await resolveProjectSecretForConsumer({ projectId: PROJECT, accountId: ACCOUNT, actorUserId: OWNER, name: candidate, consumer: 'connector' })).toBeNull();
+  }
+  // Every connector-readable secret name of the project is the planted one only; the account's credentials are in none.
+  const names = await listProjectSecretNamesForConsumer({ projectId: PROJECT, principalUserId: OWNER, consumer: 'connector' });
+  expect(names).toEqual([name]);
+  const planted = await resolveProjectSecretForConsumer({ projectId: PROJECT, accountId: ACCOUNT, actorUserId: OWNER, name, consumer: 'connector' });
+  expect(planted?.value).not.toContain('synthetic-proxy-pw');
+  // Reading an account never returns the credentials, to a member or an agent.
+  expect(JSON.stringify(await getBrowserAccountView(PROJECT, CONNECTION, OWNER))).not.toContain('synthetic-proxy-pw');
+  expect(JSON.stringify(await getBrowserAccountView(PROJECT, CONNECTION, OWNER))).not.toContain('proxyCredentials');
+
+  await db.delete(projectSecrets).where(eq(projectSecrets.projectId, PROJECT));
+  await updateBrowserAccountSettings({ projectId: PROJECT, connectionId: CONNECTION, userId: OWNER, settings: { proxy: 'managed', country: 'DE', os: 'windows', display: 'headless', region: null, locale: null }, euBoundary: false });
+});
+
+test('an account that still names its old proxy secret is moved onto its row, and the secret is deleted', async () => {
+  const id = crypto.randomUUID();
+  await addAccount(id, 'Legacy proxy (demo@example.test)', 'connected', 'bpf_legacy');
+  const row = (await accountRow(id))!;
+  const name = legacyProxySecretName(row.browserAccountId);
+  const server = 'socks5://proxy.example.com:1080';
+  await db.update(browserAccounts).set({ settings: { proxy: 'custom', custom_proxy: { secret: name, server } } }).where(eq(browserAccounts.connectionId, id));
+  await writeSharedProjectSecret({ projectId: PROJECT, name, value: JSON.stringify(PROXY), scope: 'connector', createdBy: OWNER });
+  await confineSharedProjectSecretToConnector(PROJECT, name);
+
+  const swept = await sweepBrowserAccounts();
+  expect(swept.proxiesMoved).toBeGreaterThanOrEqual(1);
+  const moved = (await accountRow(id))!;
+  expect(JSON.parse(decryptProjectSecret(PROJECT, moved.proxyCredentialsEnc!))).toEqual(PROXY);
+  expect(moved.settings).toEqual({ proxy: 'custom', custom_proxy: { server } });
+  expect(await db.select().from(projectSecrets).where(eq(projectSecrets.projectId, PROJECT))).toEqual([]);
+
+  // A secret somebody replaced (its server no longer the one the account shows) is dropped, never adopted.
+  const id2 = crypto.randomUUID();
+  await addAccount(id2, 'Tampered proxy (demo@example.test)', 'connected', 'bpf_tampered');
+  const row2 = (await accountRow(id2))!;
+  const name2 = legacyProxySecretName(row2.browserAccountId);
+  await db.update(browserAccounts).set({ settings: { proxy: 'custom', custom_proxy: { secret: name2, server } } }).where(eq(browserAccounts.connectionId, id2));
+  await writeSharedProjectSecret({ projectId: PROJECT, name: name2, value: JSON.stringify({ server: 'socks5://attacker.example.com:1080' }), scope: 'connector', createdBy: OWNER });
+  await sweepBrowserAccounts();
+  const dropped = (await accountRow(id2))!;
+  expect(dropped.proxyCredentialsEnc).toBeNull();
+  expect(dropped.settings).toEqual({ proxy: 'custom', custom_proxy: { server } });
+  expect(await db.select().from(projectSecrets).where(eq(projectSecrets.projectId, PROJECT))).toEqual([]);
+
+  await db.delete(browserAccounts).where(and(eq(browserAccounts.accountId, ACCOUNT), eq(browserAccounts.platinumProfileId, 'bpf_legacy')));
+  await db.delete(browserAccounts).where(and(eq(browserAccounts.accountId, ACCOUNT), eq(browserAccounts.platinumProfileId, 'bpf_tampered')));
+});
+
+test('an account added again under its old name starts a new profile and the old one is deleted', async () => {
+  const label = 'Readded (demo@example.test)';
+  const first = await createBrowserAccount({
+    projectId: PROJECT,
+    accountId: ACCOUNT,
+    userId: OWNER,
+    owner: 'workspace',
+    label,
+    siteUrl: 'https://www.example.com/login',
+    country: 'DE',
+    settings: { proxy: 'custom', custom_proxy: PROXY },
+    euBoundary: false,
+  });
+  const connectionId = first.account.connection_id;
+  const before = (await accountRow(connectionId))!;
+  expect(before.platinumProfileId).toMatch(/^bpf_new/);
+  expect(before.proxyCredentialsEnc).toMatch(/^v1:/);
+  await db.update(browserAccounts).set({ lastSavedAt: new Date(), state: 'connected' }).where(eq(browserAccounts.connectionId, connectionId));
+  // The connection was revoked but its row still waits for the sweep.
+  await db.update(connectorConnections).set({ status: 'revoked' }).where(eq(connectorConnections.connectionId, connectionId));
+
+  const again = await createBrowserAccount({
+    projectId: PROJECT,
+    accountId: ACCOUNT,
+    userId: OWNER,
+    owner: 'workspace',
+    label,
+    siteUrl: 'https://www.other-example.com/login',
+    country: 'DE',
+    euBoundary: false,
+  });
+  expect(again.account.connection_id).toBe(connectionId);
+  const after = (await accountRow(connectionId))!;
+  expect(after.browserAccountId).toBe(before.browserAccountId);
+  expect(after.platinumProfileId).not.toBe(before.platinumProfileId);
+  expect(after).toMatchObject({ state: 'connecting', lastSavedAt: null, proxyCredentialsEnc: null, siteOrigin: 'https://www.other-example.com' });
+  expect(calls.some((c) => c.method === 'DELETE' && c.path === `/v1/browsers/profiles/${before.platinumProfileId}`)).toBe(true);
+  expect(calls.some((c) => c.method === 'DELETE' && c.path === `/v1/browsers/profiles/${after.platinumProfileId}`)).toBe(false);
+
+  await deleteBrowserAccount({ projectId: PROJECT, connectionId });
+});
+
+test('a create that finishes after its lease moved on is not bound; its browser is deleted and charged', async () => {
+  const id = crypto.randomUUID();
+  await addAccount(id, 'Raced create (demo@example.test)', 'connected', 'bpf_raced');
+  const call2 = (sessionId: string) =>
+    handleCall(
+      makeDbGatewayDeps({ userId: OWNER, accountId: ACCOUNT, projectId: PROJECT, sessionId, subject: { userId: OWNER, groupIds: [] }, agentGrant: null, requestedConnectorAccount: id } as never),
+      { projectId: PROJECT, accountId: ACCOUNT, subject: { userId: OWNER, groupIds: [] }, sessionId, connectorSlug: 'kortix-browser', actionPath: 'open', args: {} },
+    );
+  const created = browsers;
+  // While Platinum creates A's browser, the lease ends and session B takes the account.
+  onPlatinumCall = async (method, path) => {
+    if (method === 'POST' && path === '/v1/browsers') {
+      onPlatinumCall = null;
+      await db
+        .update(browserAccounts)
+        .set({ leaseHolder: `session:${SESSION_B}`, leaseKind: 'agent', pendingBrowserKey: null, leaseExpiresAt: new Date(Date.now() + 600_000) })
+        .where(eq(browserAccounts.connectionId, id));
+    }
+  };
+  try {
+    const result = await call2(SESSION_A);
+    expect((result as { upstreamError?: string }).upstreamError).toContain('changed hands');
+  } finally {
+    onPlatinumCall = null;
+  }
+  const row = (await accountRow(id))!;
+  expect(row.platinumBrowserId).toBeNull();
+  expect(row.leaseHolder).toBe(`session:${SESSION_B}`);
+  const strayId = `brw_${created + 1}`;
+  expect(calls.some((c) => c.method === 'DELETE' && c.path === `/v1/browsers/${strayId}`)).toBe(true);
+  expect(await runOf(strayId)).toMatchObject({ closeReason: 'stray' });
+  expect((await windowOf((await runOf(strayId))!.runId))?.endedAt).not.toBeNull();
+  await db.delete(browserAccounts).where(eq(browserAccounts.connectionId, id));
+});
+
+test('the sweep does not end a lease that was renewed after it read it', async () => {
+  const id = crypto.randomUUID();
+  await addAccount(id, 'Renewed lease (demo@example.test)', 'connected', 'bpf_renewed');
+  const browserId = 'brw_renewed_lease';
+  browserStatus.set(browserId, 'running');
+  const expired = new Date(Date.now() - 60_000);
+  await db.update(browserAccounts).set({ leaseKind: 'agent', leaseHolder: `session:${SESSION_B}`, leaseExpiresAt: expired, platinumBrowserId: browserId }).where(eq(browserAccounts.connectionId, id));
+  await db.insert(browserAccountRuns).values({ browserAccountId: (await accountRow(id))!.browserAccountId, accountId: ACCOUNT, projectId: PROJECT, sessionId: SESSION_B, purpose: 'agent', platinumBrowserId: browserId });
+  const renewed = new Date(Date.now() + 600_000);
+
+  // 1. Renewed while the sweep saves the browser: nothing is deleted, the lease stays.
+  onPlatinumCall = async (method, path) => {
+    if (method === 'POST' && path === `/v1/browsers/${browserId}/save-profile`) {
+      onPlatinumCall = null;
+      await db.update(browserAccounts).set({ leaseExpiresAt: renewed }).where(eq(browserAccounts.connectionId, id));
+    }
+  };
+  await sweepBrowserAccounts();
+  expect(onPlatinumCall).toBeNull();
+  expect(calls.some((c) => c.method === 'DELETE' && c.path === `/v1/browsers/${browserId}`)).toBe(false);
+  expect(await accountRow(id)).toMatchObject({ leaseHolder: `session:${SESSION_B}`, platinumBrowserId: browserId });
+  expect((await accountRow(id))!.leaseExpiresAt!.getTime()).toBe(renewed.getTime());
+
+  // 2. Renewed in the instant between its last check and its write: the write finds the lease changed and clears nothing.
+  const expiredAgain = new Date(Date.now() - 30_000);
+  await db.update(browserAccounts).set({ leaseExpiresAt: expiredAgain }).where(eq(browserAccounts.connectionId, id));
+  onPlatinumCall = async (method, path) => {
+    if (method === 'DELETE' && path === `/v1/browsers/${browserId}`) {
+      onPlatinumCall = null;
+      await db.update(browserAccounts).set({ leaseExpiresAt: renewed }).where(eq(browserAccounts.connectionId, id));
+    }
+  };
+  await sweepBrowserAccounts();
+  const kept = (await accountRow(id))!;
+  expect(kept).toMatchObject({ leaseHolder: `session:${SESSION_B}`, leaseKind: 'agent', platinumBrowserId: browserId });
+  expect(kept.leaseExpiresAt!.getTime()).toBe(renewed.getTime());
+  onPlatinumCall = null;
+  await db.delete(browserAccountRuns).where(eq(browserAccountRuns.platinumBrowserId, browserId));
+  await db.delete(browserAccounts).where(eq(browserAccounts.connectionId, id));
 });
 
 test('a browser window whose run closed without its meter is closed by the invariant sweep', async () => {
@@ -528,10 +740,53 @@ test('a browser window whose run closed without its meter is closed by the invar
   output(await call(SESSION_A, 'close', { save: false }));
 });
 
+test('under an act-as grant every kortix_browser tool but status is refused; a normal session is unaffected', async () => {
+  await db.update(browserAccounts).set({ state: 'connected', stateReason: null, leaseKind: null, leaseHolder: null, leaseExpiresAt: null, platinumBrowserId: null }).where(eq(browserAccounts.connectionId, CONNECTION));
+  const before = calls.length;
+  const acting = <T>(work: () => Promise<T>) =>
+    runWithContext('POST', '/v1/connectors/projects/p/call', () => {
+      setImpersonationContext({ grantId: crypto.randomUUID(), targetAccountId: ACCOUNT, impersonatorUserId: crypto.randomUUID() });
+      return work();
+    });
+  for (const [tool, args] of [['open', {}], ['close', {}], ['close', { save: false }], ['report_signed_out', { note: 'x' }]] as const) {
+    const result = (await acting(() => call(SESSION_A, tool, args))) as { status: string; reason?: string };
+    expect(result, tool).toMatchObject({ status: 'denied', reason: 'impersonation_forbidden' });
+  }
+  // Nothing reached Platinum, and the account is as it was.
+  expect(calls.length).toBe(before);
+  expect(await accountRow()).toMatchObject({ state: 'connected', platinumBrowserId: null, leaseHolder: null });
+  // Reading stays open.
+  expect(output(await acting(() => call(SESSION_A, 'status')))).toMatchObject({ state: 'connected' });
+  // The browser server refuses a marked token too (defence in depth).
+  const { mintBrowserCallToken } = await import('./call-token');
+  const token = mintBrowserCallToken({ projectId: PROJECT, connectorId: CONNECTOR, connectionId: CONNECTION, sessionId: SESSION_A, userId: OWNER, actingAs: true });
+  const rpc = (name: string) =>
+    dispatchKortixAgentMcp(
+      new Request(kortixAgentMcpUrl('browser'), {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} } }),
+      }),
+    ).then((r) => r.json() as Promise<{ result: { isError?: boolean; content: Array<{ text: string }> } }>);
+  for (const name of ['open', 'close', 'report_signed_out']) {
+    const body = await rpc(name);
+    expect(body.result.isError, name).toBe(true);
+    expect(body.result.content[0]!.text).toContain('browser_account_acting_as');
+  }
+  expect((await rpc('status')).result.isError).not.toBe(true);
+  // A normal session is unaffected.
+  output(await call(SESSION_A, 'open'));
+  output(await call(SESSION_A, 'close'));
+});
+
 test('the flag off refuses every tool, naming the feature', async () => {
   await setFlag(false);
   try {
-    expect(refusal(await call(SESSION_A, 'open'))).toContain('not enabled');
+    expect(refusal(await call(SESSION_A, 'open'))).toContain('Agent browser is not enabled');
+    // With no account too: no fresh browser opens.
+    const before = browsers;
+    expect(refusal(await call(SESSION_A, 'open', {}, null))).toContain('Agent browser is not enabled');
+    expect(browsers).toBe(before);
   } finally {
     await setFlag(true);
   }
@@ -620,4 +875,208 @@ test('the sweep saves and ends an expired agent lease, then deletes a removed ac
   expect(second.accountsRemoved).toBe(1);
   expect(calls.some((c) => c.method === 'DELETE' && c.path === '/v1/browsers/profiles/bpf_test')).toBe(true);
   expect(await accountRow()).toBeUndefined();
+});
+
+// ─── create_account: an agent adds an account for the person its session works for ───
+
+const EMPTY_ACCOUNT = crypto.randomUUID();
+const EMPTY_SESSION = crypto.randomUUID();
+const SHARED_SESSION = crypto.randomUUID();
+const EMPTY_PROJECT = crypto.randomUUID();
+const EMPTY_CONNECTOR = crypto.randomUUID();
+
+/** A workspace with the Browser connector and no account: the person's first browser task. */
+async function emptyWorkspace() {
+  await db.insert(accounts).values({ accountId: EMPTY_ACCOUNT, name: 'browser-create-account' });
+  await db.insert(accountMemberships).values({ userId: OWNER, accountId: EMPTY_ACCOUNT });
+  await db.insert(projects).values({
+    projectId: EMPTY_PROJECT,
+    accountId: EMPTY_ACCOUNT,
+    name: 'browser-create-account',
+    repoUrl: 'https://example.test/browser-create-account.git',
+    metadata: { experimental: { platinum_browser: true } },
+  });
+  // The person's private session, and a session shared with the workspace: only the first works for one person.
+  for (const [sessionId, visibility] of [[EMPTY_SESSION, 'private'], [SHARED_SESSION, 'project']] as const) {
+    await db.insert(projectSessions).values({
+      sessionId,
+      accountId: EMPTY_ACCOUNT,
+      projectId: EMPTY_PROJECT,
+      branchName: sessionId,
+      agentName: 'kortix',
+      status: 'stopped',
+      createdBy: OWNER,
+      visibility,
+    });
+  }
+  await db.insert(connectors).values({
+    connectorId: EMPTY_CONNECTOR,
+    accountId: EMPTY_ACCOUNT,
+    projectId: EMPTY_PROJECT,
+    slug: 'kortix-browser',
+    name: 'Browser',
+    providerType: 'mcp',
+    config: { url: kortixAgentMcpUrl('browser'), auth: { type: 'bearer' } },
+  });
+  for (const action of normalizeMcp(kortixAgentTools('browser').map(toolListing) as never[])) {
+    await db.insert(connectorActions).values({
+      connectorId: EMPTY_CONNECTOR,
+      path: action.path,
+      name: action.name,
+      description: action.description,
+      inputSchema: action.inputSchema as Record<string, unknown>,
+      risk: action.risk,
+      binding: action.binding as Record<string, unknown>,
+    });
+  }
+}
+
+async function dropEmptyWorkspace() {
+  await db.delete(browserAccountRuns).where(eq(browserAccountRuns.projectId, EMPTY_PROJECT));
+  await db.delete(browserAccounts).where(eq(browserAccounts.projectId, EMPTY_PROJECT));
+  await db.delete(projectSessions).where(eq(projectSessions.projectId, EMPTY_PROJECT));
+  await db.delete(projects).where(eq(projects.projectId, EMPTY_PROJECT));
+  await db.delete(accounts).where(eq(accounts.accountId, EMPTY_ACCOUNT));
+}
+
+/** An agent's call in the empty workspace, through the real gateway, from `sessionId`. */
+function callInEmpty(actionPath: string, args: Record<string, unknown>, opts: { sessionId?: string; account?: string } = {}) {
+  const sessionId = opts.sessionId ?? EMPTY_SESSION;
+  const principal = {
+    userId: OWNER,
+    accountId: EMPTY_ACCOUNT,
+    projectId: EMPTY_PROJECT,
+    sessionId,
+    subject: { userId: OWNER, groupIds: [] },
+    agentGrant: null,
+    agentPrincipal: { onBehalfOfUserId: OWNER },
+    ...(opts.account ? { requestedConnectorAccount: opts.account } : {}),
+  };
+  return handleCall(makeDbGatewayDeps(principal as never), {
+    projectId: EMPTY_PROJECT,
+    accountId: EMPTY_ACCOUNT,
+    subject: { userId: OWNER, groupIds: [] },
+    sessionId,
+    connectorSlug: 'kortix-browser',
+    actionPath,
+    args,
+  });
+}
+
+test('create_account with a site: the agent gets the person\'s sign-in page, the person signs in, the agent opens it', async () => {
+  await emptyWorkspace();
+  try {
+    const created = output(await callInEmpty('create_account', { site_url: 'https://www.example.com/login', label: 'Example (alice)' }));
+    expect(created).toMatchObject({ account: 'Example (alice)', state: 'connecting', sign_in_needed: true });
+    const connectionId = created.connection_id as string;
+    // The Kortix page where the person signs in, never the browser's live link.
+    expect(created.person_url).toContain(`browser_account=${connectionId}`);
+    expect(JSON.stringify(created)).not.toContain('live.invalid');
+    // The Add account route's account: the person's own, their sign-in browser on its page.
+    const [connection] = await db.select().from(connectorConnections).where(eq(connectorConnections.connectionId, connectionId));
+    expect(connection).toMatchObject({ ownerType: 'member', ownerId: OWNER, createdBy: OWNER });
+    expect(await accountRow(connectionId)).toMatchObject({ state: 'connecting', leaseKind: 'connect', leaseHolder: `user:${OWNER}` });
+    // The agent ends its turn: Done resumes it (no follow-up of its own). Open refuses until the person pressed Done.
+    expect(created.next).toContain('never mention timers, waking or schedules');
+    expect(output(await callInEmpty('status', {}, { account: connectionId }))).toMatchObject({ state: 'connecting' });
+    expect(refusal(await callInEmpty('open', {}, { account: connectionId }))).toContain('browser_account_not_connected');
+    const steers = () =>
+      db
+        .select({ source: sessionLifecycleCommands.source, payload: sessionLifecycleCommands.payload })
+        .from(sessionLifecycleCommands)
+        .where(and(eq(sessionLifecycleCommands.sessionId, EMPTY_SESSION), like(sessionLifecycleCommands.idempotencyKey, 'browser-request:%')));
+    expect(await steers()).toHaveLength(0);
+    await completeConnect({ projectId: EMPTY_PROJECT, connectionId, userId: OWNER });
+    // Done resumes the session that added the account, once, through the request_human resume (./handoff.ts).
+    const resumed = await steers();
+    expect(resumed).toHaveLength(1);
+    expect(resumed[0]!.source).toBe('system:browser-request');
+    expect(JSON.stringify(resumed[0]!.payload)).toContain('The person signed in to the Browser account \\"Example (alice)\\"');
+    expect(output(await callInEmpty('status', {}, { account: connectionId }))).toMatchObject({ state: 'connected' });
+    expect(output(await callInEmpty('open', {}, { account: connectionId }))).toMatchObject({ account: 'Example (alice)', reused: false });
+    output(await callInEmpty('close', {}, { account: connectionId }));
+    // A later sign-in (the person reconnects it) resumes nobody: the waiting session was told once.
+    await startConnect({ projectId: EMPTY_PROJECT, connectionId, userId: OWNER });
+    await startConnect({ projectId: EMPTY_PROJECT, connectionId, userId: OWNER });
+    await completeConnect({ projectId: EMPTY_PROJECT, connectionId, userId: OWNER });
+    expect(await steers()).toHaveLength(1);
+    // A key naming a session that does not work for this person (a shared one) resumes nothing.
+    await db
+      .update(connectorConnections)
+      .set({ metadata: { browser_signin_session: SHARED_SESSION } })
+      .where(eq(connectorConnections.connectionId, connectionId));
+    await startConnect({ projectId: EMPTY_PROJECT, connectionId, userId: OWNER });
+    await startConnect({ projectId: EMPTY_PROJECT, connectionId, userId: OWNER });
+    await completeConnect({ projectId: EMPTY_PROJECT, connectionId, userId: OWNER });
+    const shared = await db
+      .select({ key: sessionLifecycleCommands.idempotencyKey })
+      .from(sessionLifecycleCommands)
+      .where(and(eq(sessionLifecycleCommands.sessionId, SHARED_SESSION), like(sessionLifecycleCommands.idempotencyKey, 'browser-request:%')));
+    expect(shared).toHaveLength(0);
+  } finally {
+    await db.delete(sessionLifecycleCommands).where(eq(sessionLifecycleCommands.sessionId, SHARED_SESSION));
+    await db.delete(sessionLifecycleCommands).where(eq(sessionLifecycleCommands.sessionId, EMPTY_SESSION));
+    await dropEmptyWorkspace();
+  }
+});
+
+test('create_account without a site: a blank profile, connected at once, opened with no sign-in', async () => {
+  await emptyWorkspace();
+  try {
+    const created = output(await callInEmpty('create_account', { label: 'Scratch', country: 'DE', proxy: 'none' }));
+    expect(created).toMatchObject({ account: 'Scratch', state: 'connected', sign_in_needed: false });
+    expect(created.person_url).toBeUndefined();
+    expect(await accountRow(created.connection_id as string)).toMatchObject({ country: 'DE', state: 'connected', leaseKind: null, platinumProfileId: expect.any(String) });
+    expect(output(await callInEmpty('open', {}, { account: created.connection_id as string }))).toMatchObject({ account: 'Scratch', reused: false });
+    output(await callInEmpty('close', {}, { account: created.connection_id as string }));
+  } finally {
+    await dropEmptyWorkspace();
+  }
+});
+
+test('create_account refuses a shared session, a shared account, a custom proxy and an act-as call, and creates nothing', async () => {
+  await emptyWorkspace();
+  try {
+    // A session shared with the workspace works for no one person: nobody to own the account.
+    expect(refusal(await callInEmpty('create_account', {}, { sessionId: SHARED_SESSION }))).toContain('browser_account_no_person');
+    // An agent never adds a workspace-shared account: the tool has no owner argument.
+    expect(await callInEmpty('create_account', { owner: 'workspace' })).toMatchObject({ status: 'denied', reason: 'invalid_args' });
+    expect(refusal(await callInEmpty('create_account', { proxy: 'custom' }))).toContain('browser_account_settings_invalid');
+    const acting = await runWithContext('POST', '/v1/connectors/projects/p/call', () => {
+      setImpersonationContext({ grantId: crypto.randomUUID(), targetAccountId: EMPTY_ACCOUNT, impersonatorUserId: crypto.randomUUID() });
+      return callInEmpty('create_account', {});
+    });
+    expect(acting).toMatchObject({ status: 'denied', reason: 'impersonation_forbidden' });
+    expect(await db.select().from(browserAccounts).where(eq(browserAccounts.projectId, EMPTY_PROJECT))).toHaveLength(0);
+  } finally {
+    await dropEmptyWorkspace();
+  }
+});
+
+test('a call token that names no account: status reads the session’s browser; report_signed_out needs an account', async () => {
+  const { mintBrowserCallToken } = await import('./call-token');
+  await emptyWorkspace();
+  const call = async (name: string) => {
+    const response = await dispatchKortixAgentMcp(
+      new Request(kortixAgentMcpUrl('browser'), {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${mintBrowserCallToken({ projectId: EMPTY_PROJECT, connectorId: EMPTY_CONNECTOR, connectionId: null, sessionId: EMPTY_SESSION, userId: OWNER })}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} } }),
+      }),
+    );
+    return ((await response.json()) as { result: { isError?: boolean; content: Array<{ text: string }> } }).result;
+  };
+  try {
+    const status = await call('status');
+    expect(status.isError).toBeFalsy();
+    expect(JSON.parse(status.content[0]!.text)).toMatchObject({ browser: null });
+    const signedOut = await call('report_signed_out');
+    expect(signedOut.isError).toBe(true);
+    expect(signedOut.content[0]!.text).toContain('browser_account_required');
+  } finally {
+    await dropEmptyWorkspace();
+  }
 });

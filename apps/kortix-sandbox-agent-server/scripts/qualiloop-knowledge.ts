@@ -35,6 +35,7 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const text = captured
   .replace(new RegExp(`(- session_id: )${UUID}`), '$1{session_id}')
   .replace(new RegExp(`(- project_id: )${UUID}`), '$1{project_id}')
+  .replace(new RegExp(`(- web link: \\S+/workspaces/)${UUID}(/sessions/)${UUID}`), '$1{project_id}$2{session_id}')
 if (!text.includes('{session_id}') || !text.includes('{project_id}')) {
   console.error('The file has no "## Session ids" section: save the system message of a QualiLoop test session.')
   process.exit(2)

@@ -168,6 +168,36 @@ describe('PATCH /v1/projects/:projectId/features', () => {
     expect(await storedOverrides(PROJECT)).toBeUndefined();
   });
 
+  test('platinum_browser: a write clears the earlier browser keys, so a reset returns it to its default', async () => {
+    const platinum = config as { PLATINUM_API_URL?: string; PLATINUM_API_KEY?: string };
+    const before = { url: platinum.PLATINUM_API_URL, key: platinum.PLATINUM_API_KEY };
+    platinum.PLATINUM_API_URL = 'https://platinum.example.test';
+    platinum.PLATINUM_API_KEY = 'test-key';
+    const earlier = (metadata: Record<string, boolean>) =>
+      db.update(projects).set({ metadata: { experimental: metadata } }).where(eq(projects.projectId, PROJECT));
+    try {
+      await earlier({ browser_accounts: true, session_browser: false });
+      const off = await patch(`/v1/projects/${PROJECT}/features`, JSON.stringify({ feature: 'platinum_browser', enabled: false }));
+      expect(off.status).toBe(200);
+      expect((await off.json()).experimental.platinum_browser).toBe(false);
+      expect(await storedOverrides(PROJECT)).toEqual({ platinum_browser: false });
+
+      await earlier({ session_browser: true });
+      const reset = await patch(`/v1/projects/${PROJECT}/features`, JSON.stringify({ feature: 'platinum_browser', enabled: null }));
+      expect(reset.status).toBe(200);
+      expect((await reset.json()).experimental.platinum_browser).toBe(false);
+      expect(await storedOverrides(PROJECT)).toBeUndefined();
+
+      for (const key of ['browser_accounts', 'session_browser']) {
+        const old = await patch(`/v1/projects/${PROJECT}/features`, JSON.stringify({ feature: key, enabled: true }));
+        expect(old.status).toBe(400);
+      }
+    } finally {
+      platinum.PLATINUM_API_URL = before.url;
+      platinum.PLATINUM_API_KEY = before.key;
+    }
+  });
+
   test('an unknown flag is a 400', async () => {
     const res = await patch(`/v1/projects/${PROJECT}/features`, JSON.stringify({ feature: 'nope', enabled: true }));
     expect(res.status).toBe(400);

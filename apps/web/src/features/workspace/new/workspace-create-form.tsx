@@ -18,7 +18,6 @@ import { useAuth } from '@/features/providers/auth-provider';
 import { AdvancedFields } from '@kortix/ui/workspace/new/advanced-fields';
 import { Disclosure, DisclosureContent, DisclosureTrigger } from '@kortix/ui/disclosure';
 import { useGitAccountChoiceShown } from '@kortix/ui/workspace/new/use-git-account-choice';
-import { CaretDownIcon } from '@phosphor-icons/react';
 import {
   INITIAL_FORM_STATE,
   isSubmittable,
@@ -361,23 +360,19 @@ export function WorkspaceCreateForm({
               ) : null}
             </div>
 
-            {/* Advanced sits between the fields and Create: a choice is read
-                before the button that sends it. Collapsed, it is one quiet
-                ghost row; its content is unmounted, and the form state keeps
-                every value it holds. */}
+            <Button type="submit" size="lg" disabled={!canSubmit} className="w-full">
+              {tWorkspaces('submit')}
+            </Button>
             <Disclosure open={advancedShown} onOpenChange={setAdvancedOpen} className="flex flex-col">
               <DisclosureTrigger>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="text-muted-foreground hover:text-foreground gap-1.5 self-center"
+                  className="text-muted-foreground hover:text-foreground self-center"
                   data-testid="new-workspace-advanced"
                 >
                   {t('advanced')}
-                  <CaretDownIcon
-                    className={cn('duration-fast shrink-0 transition-transform', advancedShown && 'rotate-180')}
-                  />
                 </Button>
               </DisclosureTrigger>
               <DisclosureContent>
@@ -418,12 +413,8 @@ export function WorkspaceCreateForm({
               </DisclosureContent>
             </Disclosure>
 
-            <Button type="submit" size="lg" disabled={!canSubmit} className="w-full">
-              {tWorkspaces('submit')}
-            </Button>
             {/* Form-level, not a field error: every failure `messageFor`
-                (`use-create-workspace.ts`) maps is about the SUBMIT, so it sits
-                below the button. `role="alert"` announces it the moment
+                (`use-create-workspace.ts`) maps is about the SUBMIT, not a single field. `role="alert"` announces it the moment
                 `status` flips to `'error'`. Retry is gated on `canRetry`: the
                 managed-git-unavailable 503 is a server configuration state,
                 and `retry` reuses the SAME idempotency key, so it can never

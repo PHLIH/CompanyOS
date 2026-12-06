@@ -67,6 +67,17 @@ import { PortsOverlay, type UsePortsResult } from './features/ports/index.ts';
 import { type ComposerMetrics, DraftView, SessionView } from './features/session/index.ts';
 import { focusHints } from './features/session/session-view.tsx';
 import { Sidebar, type SidebarNavItem, useRefreshSessions } from './features/sidebar/index.ts';
+import { ComputerPanel } from './features/computer/computer-panel.tsx';
+import { ComputerOfferSheet } from './features/computer/computer-sheet.tsx';
+import { connectFromTui, offerComputerAtBoot, recordNotNow } from './features/computer/connect.ts';
+import {
+  type FullTerminalOutcome,
+  TERMINAL_COMMAND_USAGE,
+  fullTerminalAtBoot,
+  fullTerminalNotice,
+  fullTerminalRefusal,
+  terminalCommandMode,
+} from './features/terminal/full-screen.ts';
 import { kortix } from './kortix.ts';
 import { copyToClipboard } from './lib/clipboard.ts';
 import { useCopyOnSelect } from './lib/copy-on-select.ts';
@@ -204,8 +215,8 @@ export interface AppProps {
   accountId?: string | null;
   /** Pre-selected session, from `KORTIX_SESSION_ID`. */
   initialSessionId?: string | null;
-  /** `--terminal`: open the sandbox terminal panel at boot, focused. Needs a session. */
-  initialTerminalOpen?: boolean;
+  /** `--terminal`: open the session terminal full screen at boot. Needs a session. */
+  initialTerminalFull?: boolean;
   /** The layout at boot: the saved `/ui` choice, with `--sidebar` / `--no-sidebar` applied. */
   initialUi?: UiPrefs;
   /** The first-run layout picker was already answered. False opens it at boot. */
@@ -220,6 +231,12 @@ export interface AppProps {
   saveUi?: (ui: UiPrefs) => void;
   /** Remember that the first-run picker was answered. */
   saveOnboarded?: () => void;
+  /**
+   * Whether to offer connecting this computer once the session view is up.
+   * Test seam; production reads the agent's files and `tui.json`
+   * (`features/computer`).
+   */
+  offerComputer?: () => boolean;
 }
 
 export function App({
@@ -227,7 +244,7 @@ export function App({
   projectId: initialProjectId,
   accountId: initialAccountId = null,
   initialSessionId = null,
-  initialTerminalOpen = false,
+  initialTerminalFull = false,
   initialUi = DEFAULT_UI,
   onboarded = true,
   onQuit,
@@ -235,6 +252,7 @@ export function App({
   bootNotice = null,
   saveUi = (next) => void writePrefs({ ui: next }),
   saveOnboarded = () => void writePrefs({ onboarded: true }),
+  offerComputer,
 }: AppProps) {
   // A SIGWINCH re-renders through this hook, and the re-render is what
   // repaints: every region's width/height is derived from it.
@@ -251,9 +269,17 @@ export function App({
    */
   const [screenHoldsBack, setScreenHoldsBack] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
-  const bootTerminal = initialTerminalOpen && Boolean(initialSessionId);
-  const [focus, setFocus] = useState<Focus>(bootTerminal ? 'terminal' : 'composer');
-  const [terminalOpen, setTerminalOpen] = useState(bootTerminal);
+  const [focus, setFocus] = useState<Focus>('composer');
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  /**
+   * The full-screen terminal is wanted or running (`features/terminal/
+   * full-screen.ts`). The session view starts it once the runtime is ready and
+   * reports its end. While it is set the panel is not mounted: two clients of
+   * one shell would both answer the terminal queries a program sends.
+   */
+  const [fullTerminal, setFullTerminal] = useState(
+    fullTerminalAtBoot(initialTerminalFull, initialSessionId),
+  );
   const [ui, setUiState] = useState<UiPrefs>(initialUi);
   const sidebarShown = ui.sidebar.on;
   /** Sessions opened in this run, in order: the tabs module draws them. */
@@ -421,6 +447,7 @@ export function App({
   const openSession = useCallback((id: string) => {
     setOpenTabs((tabs) => (tabs.includes(id) ? tabs : [...tabs, id]));
     setSessionId(id);
+    setFullTerminal(false);
     setRoute('session');
     setOverlay(null);
     setPanel(null);
@@ -454,6 +481,7 @@ export function App({
   const openDraft = useCallback(() => {
     setSessionId(null);
     setTerminalOpen(false);
+    setFullTerminal(false);
     setRoute('session');
     setPanel(null);
     setFocus('composer');
@@ -499,11 +527,62 @@ export function App({
     setFocus((current) => decision.focus ?? current);
   }, [terminalOpen, sessionId, pushToast]);
 
+  /** `Alt+K` / `/terminal full`: hand the whole terminal to the session's shell. */
+  const openFullTerminal = useCallback(() => {
+    const refusal = fullTerminalRefusal(sessionId);
+    if (refusal) return pushToast(refusal, 'error');
+    setRoute('session');
+    setOverlay(null);
+    setFullTerminal(true);
+  }, [sessionId, pushToast]);
+
+  // ── this computer (`features/computer`) ──────────────────────────────────
+
+  /** Connect: the agent gets the tty, then one toast line says how it went. */
+  const connectComputer = useCallback(() => {
+    setPanel(null);
+    setFocus('composer');
+    void connectFromTui(renderer, host.backendUrl).then((toast) => pushToast(toast.message, toast.kind));
+  }, [renderer, host.backendUrl, pushToast]);
+
+  const notNowComputer = useCallback(() => {
+    recordNotNow(host.backendUrl);
+    setPanel(null);
+    setFocus('composer');
+  }, [host.backendUrl]);
+
+  // The offer, once per run, when the session view is up and nothing else is
+  // open above the input (the first-run layout picker goes first).
+  const computerOfferAsked = useRef(false);
+  useEffect(() => {
+    if (computerOfferAsked.current || panel !== null || route !== 'session' || fullTerminal) return;
+    computerOfferAsked.current = true;
+    let offer = false;
+    try {
+      offer = offerComputer ? offerComputer() : offerComputerAtBoot(host.backendUrl);
+    } catch {
+      // A broken agent file is no reason to ask, or to fail.
+    }
+    if (offer) setPanel({ kind: 'computer-offer' });
+  }, [panel, route, fullTerminal, offerComputer, host.backendUrl]);
+
+  /** The full screen is over: the chat input has the keyboard again. */
+  const onFullTerminalEnd = useCallback(
+    (outcome: FullTerminalOutcome) => {
+      setFullTerminal(false);
+      setFocus('composer');
+      const notice = fullTerminalNotice(outcome);
+      if (notice) pushToast(notice.message, notice.kind);
+    },
+    [pushToast],
+  );
+
   const pickProject = useCallback((nextProject: string, nextAccount: string | null) => {
     setProjectId(nextProject);
     if (nextAccount) setAccountId(nextAccount);
     setSessionId(null);
     setTerminalOpen(false);
+    setFullTerminal(false);
     setRoute('session');
     setFocus('composer');
   }, []);
@@ -659,6 +738,9 @@ export function App({
           pushToast(`Logged out of ${host.name}.`);
           if (onSwitchHost) return onSwitchHost();
           return onQuit();
+        case 'computer':
+          setRoute('session');
+          return setPanel({ kind: 'computer' });
         case 'status':
           return setPanel({
             kind: 'status',
@@ -714,8 +796,12 @@ export function App({
           if (next) return openSession(next);
           return openDraft();
         }
-        case 'terminal':
-          return toggleTerminal();
+        case 'terminal': {
+          const mode = terminalCommandMode(args);
+          if (mode === 'full') return openFullTerminal();
+          if (mode === 'panel') return toggleTerminal();
+          return pushToast(TERMINAL_COMMAND_USAGE, 'error');
+        }
         case 'ports':
           if (!portsApi) return pushToast('Open a session first.', 'error');
           return setOverlay('ports');
@@ -784,6 +870,7 @@ export function App({
       onSwitchHost,
       toggleSidebar,
       toggleTerminal,
+      openFullTerminal,
       portsApi,
       openScreen,
       onQuit,
@@ -814,6 +901,8 @@ export function App({
         return setFocus((current) => nextFocus(current, order, action.step));
       case 'toggle-terminal':
         return toggleTerminal();
+      case 'full-terminal':
+        return openFullTerminal();
       case 'toggle-sidebar':
         return toggleSidebar();
       case 'toggle-info':
@@ -878,7 +967,18 @@ export function App({
     setFocus('composer');
   };
   const panelNode =
-    panel?.kind === 'ui' ? (
+    panel?.kind === 'computer-offer' ? (
+      <ComputerOfferSheet width={panelWidth} onConnect={connectComputer} onNotNow={notNowComputer} />
+    ) : panel?.kind === 'computer' ? (
+      <ComputerPanel
+        backendUrl={host.backendUrl}
+        projectId={projectId}
+        sessionId={sessionId}
+        width={panelWidth}
+        onConnect={connectComputer}
+        onClose={closePanel}
+      />
+    ) : panel?.kind === 'ui' ? (
       <UiPanel
         ui={ui}
         width={panelWidth}
@@ -956,7 +1056,9 @@ export function App({
             }
             width={mainWidth}
             height={contentHeight}
-            terminalOpen={terminalOpen}
+            terminalOpen={terminalOpen && !fullTerminal}
+            fullTerminal={fullTerminal}
+            onFullTerminalEnd={onFullTerminalEnd}
             wide={wide}
             onFocus={setFocus}
             onCloseTerminal={() => {

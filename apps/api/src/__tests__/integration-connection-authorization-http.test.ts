@@ -38,7 +38,6 @@ import { app } from '../index';
 import { createAccountToken } from '../repositories/account-tokens';
 import { createServiceAccount } from '../repositories/service-accounts';
 import { encryptProjectSecret } from '../projects/secrets';
-import { browserBoundVerifier } from '../connectors/oauth2-browser-binding';
 import { db } from '../shared/db';
 import {
   publicShareToken,
@@ -346,6 +345,28 @@ function request(method: string, path: string, token: string, body?: unknown) {
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
+}
+
+/**
+ * Start a sign-in the way a browser does: `authorize` answers the launch page,
+ * whose ticket `launch` turns into the provider URL plus this browser's
+ * binding cookie. The binding is what the callback must see.
+ */
+async function startSignIn(token: string, connectionId: string, body: Record<string, unknown> = {}) {
+  const started = await request('POST', `/v1/projects/${PROJECT}/connections/${connectionId}/oauth2/authorize`, token, body);
+  expect(started.status).toBe(200);
+  const launchPage = new URL(((await started.json()) as { authorization_url: string }).authorization_url);
+  expect(launchPage.pathname).toBe('/connector-sign-in');
+  const launched = await request('POST', `/v1/projects/${PROJECT}/connections/${connectionId}/oauth2/launch`, token, {
+    ticket: launchPage.searchParams.get('ticket'),
+  });
+  expect(launched.status).toBe(200);
+  const authorizationUrl = new URL(((await launched.json()) as { authorization_url: string }).authorization_url);
+  const state = authorizationUrl.searchParams.get('state');
+  if (!state) throw new Error('OAuth authorization state is missing');
+  const binding = /kortix_oauth_[0-9a-f]{16}=([^;]+)/.exec(launched.headers.get('set-cookie') ?? '')?.[1];
+  if (!binding) throw new Error('launch set no browser-binding cookie');
+  return { authorizationUrl, state, stateHash: createHash('sha256').update(state).digest('hex'), binding };
 }
 
 describe('connection owner authorization over HTTP', () => {
@@ -760,19 +781,7 @@ describe('connection owner authorization over HTTP', () => {
       },
     );
     expect(saved.status).toBe(200);
-    const started = await request(
-      'POST',
-      `/v1/projects/${PROJECT}/connections/${ALICE_CONNECTION}/oauth2/authorize`,
-      alice,
-      {},
-    );
-    expect(started.status).toBe(200);
-    const authorizationUrl = new URL(
-      ((await started.json()) as { authorization_url: string }).authorization_url,
-    );
-    const state = authorizationUrl.searchParams.get('state');
-    expect(state).not.toBeNull();
-    if (!state) throw new Error('OAuth authorization state is missing');
+    const { stateHash, binding } = await startSignIn(alice, ALICE_CONNECTION);
 
     await db
       .update(connectorConnections)
@@ -780,7 +789,8 @@ describe('connection owner authorization over HTTP', () => {
       .where(eq(connectorConnections.connectionId, ALICE_CONNECTION));
     try {
       const result = await completeAuthorizationCodeSession({
-        stateHash: createHash('sha256').update(state).digest('hex'),
+        stateHash,
+        browserBinding: binding,
         code: 'authorization-code',
         callbackUrl: 'https://api.example.test/v1/connectors/oauth2/callback',
       });
@@ -974,16 +984,7 @@ describe('connection owner authorization over HTTP', () => {
     expect('registration_access_token' in body.application).toBe(false);
 
     // The authorization request now carries the public callback and resource.
-    const started = await request(
-      'POST',
-      `/v1/projects/${PROJECT}/connections/${ALICE_CONNECTION}/oauth2/authorize`,
-      alice,
-      {},
-    );
-    expect(started.status).toBe(200);
-    const authorizationUrl = new URL(
-      ((await started.json()) as { authorization_url: string }).authorization_url,
-    );
+    const { authorizationUrl } = await startSignIn(alice, ALICE_CONNECTION);
     expect(authorizationUrl.origin).toBe('https://authn.example.test');
     expect(authorizationUrl.searchParams.get('client_id')).toBe('dyn-client');
     expect(authorizationUrl.searchParams.get('resource')).toBe('https://example.test');
@@ -1059,9 +1060,7 @@ describe('connection owner authorization over HTTP', () => {
     expect(loaded?.application).toMatchObject({ client_id: DOCUMENT, token_endpoint_auth_method: 'none', resource: 'https://example.test' });
     expect(loaded?.application.client_secret).toBeUndefined();
 
-    const started = await request('POST', `/v1/projects/${PROJECT}/connections/${ALICE_CONNECTION}/oauth2/authorize`, alice, {});
-    expect(started.status).toBe(200);
-    const authorizationUrl = new URL(((await started.json()) as { authorization_url: string }).authorization_url);
+    const { authorizationUrl } = await startSignIn(alice, ALICE_CONNECTION);
     expect(`${authorizationUrl.origin}${authorizationUrl.pathname}`).toBe('https://authn.example.test/oauth/authorize');
     expect(authorizationUrl.searchParams.get('client_id')).toBe(DOCUMENT);
     expect(authorizationUrl.searchParams.get('code_challenge_method')).toBe('S256');
@@ -1114,24 +1113,13 @@ describe('connection owner authorization over HTTP', () => {
     expect(saved.status).toBe(200);
 
     const startFlow = async () => {
-      const started = await request(
-        'POST',
-        `/v1/projects/${PROJECT}/connections/${ALICE_CONNECTION}/oauth2/authorize`,
-        alice,
-        {},
-      );
-      expect(started.status).toBe(200);
-      const url = new URL(
-        ((await started.json()) as { authorization_url: string }).authorization_url,
-      );
-      const state = url.searchParams.get('state');
-      if (!state) throw new Error('authorization state is missing');
-      return createHash('sha256').update(state).digest('hex');
+      const { stateHash, binding } = await startSignIn(alice, ALICE_CONNECTION);
+      return { stateHash, browserBinding: binding };
     };
 
     // A code minted by a hostile authorization server, replayed at our callback.
     const injected = await completeAuthorizationCodeSession({
-      stateHash: await startFlow(),
+      ...(await startFlow()),
       code: 'code-from-the-wrong-server',
       callbackUrl: 'https://api.example.test/v1/connectors/oauth2/callback',
       issuer: 'https://evil.example.test',
@@ -1141,7 +1129,7 @@ describe('connection owner authorization over HTTP', () => {
     // The honest issuer still gets through the check — it fails later, at the
     // token request, because no such server exists in this test.
     const honest = await completeAuthorizationCodeSession({
-      stateHash: await startFlow(),
+      ...(await startFlow()),
       code: 'code-from-the-right-server',
       callbackUrl: 'https://api.example.test/v1/connectors/oauth2/callback',
       issuer: 'https://authn.example.test/',
@@ -1162,15 +1150,15 @@ describe('connection owner authorization over HTTP', () => {
       token_endpoint_auth_method: 'none',
     });
     expect(saved.status).toBe(200);
+    // Every sign-in is bound to the browser that launched it: its binding is the browser.
+    const bindings = new Map<string, string>();
     const startFlow = async () => {
-      const started = await request('POST', `/v1/projects/${PROJECT}/connections/${ALICE_CONNECTION}/oauth2/authorize`, alice, {});
-      expect(started.status).toBe(200);
-      const state = new URL(((await started.json()) as { authorization_url: string }).authorization_url).searchParams.get('state');
-      if (!state) throw new Error('authorization state is missing');
-      return createHash('sha256').update(state).digest('hex');
+      const { stateHash, binding } = await startSignIn(alice, ALICE_CONNECTION);
+      bindings.set(stateHash, binding);
+      return stateHash;
     };
-    const callback = (stateHash: string, code: string) =>
-      completeAuthorizationCodeSession({ stateHash, code, callbackUrl: 'https://api.example.test/v1/connectors/oauth2/callback' });
+    const callback = (stateHash: string, code: string, browserBinding = bindings.get(stateHash)) =>
+      completeAuthorizationCodeSession({ stateHash, code, browserBinding, callbackUrl: 'https://api.example.test/v1/connectors/oauth2/callback' });
 
     // The first call fails at the token request (no such server); the repeat
     // reports that failure, and redeems nothing.
@@ -1179,28 +1167,28 @@ describe('connection owner authorization over HTTP', () => {
     expect(first).toMatchObject({ ok: false, errorCode: 'token_exchange_failed' });
     expect(await callback(failedState, 'second-code')).toMatchObject({ ok: false, errorCode: 'token_exchange_failed' });
 
-    // The first call connected: the repeat lands on the success page. A
-    // sign-in not bound to a browser gets the generic page, nothing stored.
+    // The first call connected: the repeat in the same browser lands on the
+    // stored return page; another browser, or none, gets an expired link.
     const connectedState = await startFlow();
     await db
       .update(connectionOAuthSessions)
       .set({ status: 'active', consumedAt: new Date(), successRedirectUri: 'https://app.example.test/connect/done?oauth2=success' })
       .where(eq(connectionOAuthSessions.stateHash, connectedState));
-    expect(await callback(connectedState, 'second-code')).toEqual({ ok: true, redirectUri: null });
+    expect(await callback(connectedState, 'second-code')).toMatchObject({ ok: true, redirectUri: 'https://app.example.test/connect/done?oauth2=success' });
+    expect(await callback(connectedState, 'third-code', 'browser-b')).toMatchObject({ ok: false, errorCode: 'invalid_state' });
+    expect(await callback(connectedState, 'third-code', '')).toMatchObject({ ok: false, errorCode: 'invalid_state' });
 
-    // Bound to a browser: that browser gets the stored return page, another browser an expired link.
+    // A session stored without a browser hash (started before the binding) never completes.
+    const legacyState = await startFlow();
     const [session] = await db
       .select({ projectId: connectionOAuthSessions.projectId })
       .from(connectionOAuthSessions)
-      .where(eq(connectionOAuthSessions.stateHash, connectedState));
+      .where(eq(connectionOAuthSessions.stateHash, legacyState));
     await db
       .update(connectionOAuthSessions)
-      .set({ pkceVerifierEnc: encryptProjectSecret(session!.projectId, browserBoundVerifier('verifier', 'browser-a')) })
-      .where(eq(connectionOAuthSessions.stateHash, connectedState));
-    const repeat = (browserBinding: string) =>
-      completeAuthorizationCodeSession({ stateHash: connectedState, code: 'third-code', browserBinding, callbackUrl: 'https://api.example.test/v1/connectors/oauth2/callback' });
-    expect(await repeat('browser-a')).toMatchObject({ ok: true, redirectUri: 'https://app.example.test/connect/done?oauth2=success' });
-    expect(await repeat('browser-b')).toMatchObject({ ok: false, errorCode: 'invalid_state' });
+      .set({ pkceVerifierEnc: encryptProjectSecret(session!.projectId, 'unbound-verifier') })
+      .where(eq(connectionOAuthSessions.stateHash, legacyState));
+    expect(await callback(legacyState, 'legacy-code', 'any-browser')).toMatchObject({ ok: false, errorCode: 'invalid_state' });
 
     // The first call is still exchanging its code: the repeat waits for it.
     const inFlightState = await startFlow();

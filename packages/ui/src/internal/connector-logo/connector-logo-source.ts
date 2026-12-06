@@ -103,6 +103,8 @@ export function installedConnectorLogoSource(connector: {
   platform?: string | null;
   iconUrl?: string | null;
 }): ConnectorLogoSource {
+  // An App connector is the workspace's own code: a neutral glyph, never a brand mark guessed from its slug.
+  if (connector.provider === 'app') return { slug: null, icon: null };
   return {
     slug: connector.slug,
     provider: connector.provider,

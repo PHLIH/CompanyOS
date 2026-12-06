@@ -22,30 +22,41 @@ const conn = (over: Partial<AdminConnector> = {}): AdminConnector =>
 // by position, against literals — never against `CONNECTOR_TABS`, which
 // would make the assertion agree with any reordering of the constant.
 describe('the canonical tab order', () => {
-  test('CONNECTOR_TABS is exactly accounts, tools, agents, triggers, settings', () => {
-    expect(CONNECTOR_TABS.length).toBe(5);
+  test('CONNECTOR_TABS is exactly accounts, tools, events, agents, triggers, settings', () => {
+    expect(CONNECTOR_TABS.length).toBe(6);
     expect(CONNECTOR_TABS[0]).toBe('accounts');
     expect(CONNECTOR_TABS[1]).toBe('tools');
-    expect(CONNECTOR_TABS[2]).toBe('agents');
-    expect(CONNECTOR_TABS[3]).toBe('triggers');
-    expect(CONNECTOR_TABS[4]).toBe('settings');
+    expect(CONNECTOR_TABS[2]).toBe('events');
+    expect(CONNECTOR_TABS[3]).toBe('agents');
+    expect(CONNECTOR_TABS[4]).toBe('triggers');
+    expect(CONNECTOR_TABS[5]).toBe('settings');
   });
 
   test('a connector that yields every tab emits them in that literal sequence', () => {
     const tabs = connectorTabs(conn({ provider: 'composio' }), {
       canWrite: true,
       hasEvents: true,
+      declaresEvents: true,
     });
-    expect(tabs.length).toBe(5);
+    expect(tabs.length).toBe(6);
     expect(tabs[0]).toBe('accounts');
     expect(tabs[1]).toBe('tools');
-    expect(tabs[2]).toBe('agents');
-    expect(tabs[3]).toBe('triggers');
-    expect(tabs[4]).toBe('settings');
+    expect(tabs[2]).toBe('events');
+    expect(tabs[3]).toBe('agents');
+    expect(tabs[4]).toBe('triggers');
+    expect(tabs[5]).toBe('settings');
   });
 });
 
 describe('connectorTabs', () => {
+  test('Events shows only for a connector that declares events, for readers too', () => {
+    expect(connectorTabs(conn({ provider: 'channel' }), { canWrite: false, declaresEvents: true })).toEqual([
+      'accounts',
+      'events',
+    ]);
+    expect(connectorTabs(conn(), { canWrite: true })).not.toContain('events');
+  });
+
   test('Triggers sits between Tools and Settings and shows only for an app with events', () => {
     expect(
       connectorTabs(conn({ provider: 'composio' }), { canWrite: true, hasEvents: true }),

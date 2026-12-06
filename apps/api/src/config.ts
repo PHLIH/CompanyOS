@@ -191,6 +191,10 @@ const envSchema = z.object({
 
   // ── API Key Hashing (REQUIRED) ───────────────────────────────────────────
   API_KEY_SECRET: z.string().min(1, 'API_KEY_SECRET is required — API key hashing will fail'),
+  // The master key this one replaced, during a rotation only. Read-only: values
+  // and token hashes written under it stay readable (shared/master-key.ts)
+  // until scripts/rotate-master-key.ts has rewritten them. Never signs anything.
+  API_KEY_SECRET_PREVIOUS: optStr,
 
   // ── Internal Deployment Controls (optional, safe defaults for self-hosted) ─
   // `preview` = ephemeral per-PR API on EKS (shares the dev data plane, never
@@ -1135,6 +1139,11 @@ const envSchema = z.object({
   AWS_SES_REGION: optStrDefault('us-east-2'),
   AWS_SES_ACCESS_KEY_ID: optStr,
   AWS_SES_SECRET_ACCESS_KEY: optStr,
+  // treg (https://treg.to): the long tail of paid tools behind Kortix Toolbox
+  // (connectors/kortix-agent/toolbox.ts). An org-scoped agent token. Unset: Toolbox
+  // offers only the tools Kortix holds keys for.
+  TREG_API_TOKEN: optStr,
+  TREG_API_URL: optStrDefault('https://treg.to'),
   // Resend (https://resend.com).
   RESEND_API_KEY: optStr,
   // Override sender for the Resend leg only — needed while the primary from-
@@ -1160,6 +1169,20 @@ const envSchema = z.object({
   // `0`, `false` or `off` writes no new held row, so a new gate asks the agent
   // to repeat the call. Rows already held or queued still run, expire and wipe.
   KORTIX_APPROVAL_RUNS_HELD_CALL: z
+    .string()
+    .optional()
+    .default('true')
+    .transform((v) => !['0', 'false', 'off'].includes(v.trim().toLowerCase())),
+  // Kill switch for agent rules on the Kortix API (middleware/agent-operation-gate.ts,
+  // the `kortix` connector). On by default. `0`, `false` or `off` decides every
+  // agent request as the handlers did before the rules: people-only operations
+  // and HUMAN_ONLY actions are refused (never asked), and a kortix_permissions
+  // list allows only its actions. No rule, rule set, untrusted session or hold
+  // applies. Rules already saved stay stored and return when it is on again.
+  // A SAFETY SWITCH for the rollout only, not a second mode: the intent is to
+  // run on the rules alone and delete this switch and decideListOnly
+  // (.agents/skills/learnings/work/kortix-surface/README.md, "Retire the old system").
+  KORTIX_AGENT_RULES: z
     .string()
     .optional()
     .default('true')
@@ -1426,6 +1449,19 @@ function validateEnv(): z.infer<typeof envSchema> {
       issues.push({ var: 'KORTIX_GITHUB_APP_CLIENT_SECRET', message: oauthHint, level: 'warn' });
   }
 
+  // The master key derives every data key and signs short-lived tokens: a short
+  // one can be brute-forced from a single token. Warn rather than refuse, so a
+  // deployment can still start and rotate it
+  // (.agents/skills/compliance/references/key-management.md).
+  const masterKey = (raw as any).API_KEY_SECRET;
+  if (typeof masterKey === 'string' && masterKey.length > 0 && masterKey.length < 32) {
+    issues.push({
+      var: 'API_KEY_SECRET',
+      message: `Only ${masterKey.length} characters: use 32 or more random characters (openssl rand -base64 32) and rotate it with API_KEY_SECRET_PREVIOUS`,
+      level: 'warn',
+    });
+  }
+
   // ── Conditional: Tunnel enabled → need signing secret ──────────────────
   const tunnelEnabled =
     (raw as any).TUNNEL_ENABLED !== 'false' && (raw as any).TUNNEL_ENABLED !== false;
@@ -1639,6 +1675,7 @@ export const config = {
 
   // ─── API Key Hashing ──────────────────────────────────────────────────────
   API_KEY_SECRET: env.API_KEY_SECRET,
+  API_KEY_SECRET_PREVIOUS: env.API_KEY_SECRET_PREVIOUS,
 
   // ─── Composio Connect (Connector connect provider) ─────────────────────────
   COMPOSIO_API_KEY: env.COMPOSIO_API_KEY,
@@ -1926,12 +1963,15 @@ export const config = {
   AWS_SES_REGION: env.AWS_SES_REGION,
   AWS_SES_ACCESS_KEY_ID: env.AWS_SES_ACCESS_KEY_ID,
   AWS_SES_SECRET_ACCESS_KEY: env.AWS_SES_SECRET_ACCESS_KEY,
+  TREG_API_TOKEN: env.TREG_API_TOKEN,
+  TREG_API_URL: env.TREG_API_URL,
   RESEND_API_KEY: env.RESEND_API_KEY,
   RESEND_FROM_EMAIL: env.RESEND_FROM_EMAIL,
   EXPO_ACCESS_TOKEN: env.EXPO_ACCESS_TOKEN,
   EXPO_PUSH_ENABLED: env.EXPO_PUSH_ENABLED ?? !env.KORTIX_INSTANCE_ID,
   PUSH_NOTIFICATIONS_ENABLED: env.PUSH_NOTIFICATIONS_ENABLED,
   KORTIX_APPROVAL_RUNS_HELD_CALL: env.KORTIX_APPROVAL_RUNS_HELD_CALL,
+  KORTIX_AGENT_RULES: env.KORTIX_AGENT_RULES,
   MAILPIT_API_URL: env.MAILPIT_API_URL,
   MAILTRAP_API_TOKEN: env.MAILTRAP_API_TOKEN,
   MAILTRAP_FROM_EMAIL: env.MAILTRAP_FROM_EMAIL,
@@ -2047,7 +2087,19 @@ const TOOL_PRICING: Record<string, ToolPricing> = {
     perResultCost: 0,
     markupMultiplier: 1.5,
   },
+  // A Kortix Toolbox catalog call (treg): the provider's real cost times this
+  // markup, kept low on purpose (card fees and failed-call risk).
+  toolbox_catalog: {
+    baseCost: 0,
+    perResultCost: 0,
+    markupMultiplier: 1.1,
+  },
 };
+
+/** The markup a tool's price applies (1 when it has none). */
+export function getToolMarkup(toolName: string): number {
+  return TOOL_PRICING[toolName]?.markupMultiplier ?? 1;
+}
 
 export function getToolCost(toolName: string, resultCount = 0): number {
   const pricing = TOOL_PRICING[toolName];

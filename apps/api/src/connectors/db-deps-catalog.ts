@@ -541,6 +541,7 @@ export async function listConnectors(
       name: row.name,
       provider: row.providerType,
       platform: channelPlatform(row.config),
+      app: row.providerType === 'app' ? String((row.config as { app?: unknown } | null)?.app ?? '') || null : null,
       iconUrl: fallbackIcons.get(row.slug) ?? null,
       // A composio connector whose authorization never completed reports
       // `needs_auth` rather than the stored `active`. The gateway already

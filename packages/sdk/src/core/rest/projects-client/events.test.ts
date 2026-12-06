@@ -1,11 +1,13 @@
-import { beforeEach, describe, expect, mock, test } from 'bun:test';
-import { configureKortix } from '../../http/config';
+import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
+import { configureKortix, createKortix, tailWorkspaceEvents as publicTailWorkspaceEvents } from '../../../index';
 import {
   KORTIX_EVENT_CATALOG,
   emitWorkspaceEvents,
   getWorkspaceEvent,
   listWorkspaceEvents,
+  listWorkspaceEventCatalog,
   listWorkspaceEventTypes,
+  type WorkspaceEventSource,
   tailWorkspaceEvents,
   type WorkspaceEvent,
 } from './events';
@@ -112,6 +114,13 @@ describe('workspace events', () => {
     await expect(emitWorkspaceEvents('p1', { type: 'email.message.received' })).rejects.toThrow('reserved');
   });
 
+  test('listWorkspaceEventCatalog reads every event type the workspace can listen to, by source', async () => {
+    routes['GET /workspaces/p1/events/catalog'] = { status: 200, body: { sources: [{ kind: 'app', connector: 'crm', title: 'CRM', events: [{ type: 'connector.crm.deal.won', title: 'Deal won', description: 'A deal closed as won.', subject: 'deal:<id>', data: { amount: { type: 'number', description: 'Its value.' } } }] }] } };
+    const sources: WorkspaceEventSource[] = await listWorkspaceEventCatalog('p1');
+    expect(sources.map((source) => [source.kind, source.connector])).toEqual([['app', 'crm']]);
+    expect(sources[0]!.events[0]!.data.amount!.type).toBe('number');
+  });
+
   test('listWorkspaceEventTypes reads the type counts', async () => {
     routes['GET /workspaces/p1/events/types?days=7'] = { status: 200, body: { types: [{ type: 'slack.message.received', count: 42, last_at: '2026-11-30T12:00:00.000Z' }] } };
     expect(await listWorkspaceEventTypes('p1', { days: 7 })).toEqual([{ type: 'slack.message.received', count: 42, last_at: '2026-11-30T12:00:00.000Z' }]);
@@ -131,6 +140,102 @@ describe('workspace events', () => {
       if (seen.length === 3) controller.abort();
     }
     expect(seen).toEqual(['77.1', '77.2', '77.3']);
+  });
+});
+
+describe('workspace event polling cancellation through the public SDK', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  test('four completed quiet waits release their listeners before the fifth poll', async () => {
+    jest.useFakeTimers();
+    const controller = new AbortController();
+    const add = spyOn(controller.signal, 'addEventListener');
+    const remove = spyOn(controller.signal, 'removeEventListener');
+    let polls = 0;
+    globalThis.fetch = Object.assign(mock(async () => {
+      polls++;
+      if (polls === 5) controller.abort();
+      return Response.json({ events: [], head_cursor: '77.0' });
+    }), { preconnect: globalThis.fetch.preconnect });
+    const reader = publicTailWorkspaceEvents('p1', { after: '77.0', intervalMs: 1000, signal: controller.signal });
+    const pending = reader.next();
+    for (let i = 0; i < 4; i++) {
+      for (let tick = 0; tick < 100; tick++) await Promise.resolve();
+      expect(polls).toBe(i + 1);
+      jest.advanceTimersByTime(1000);
+    }
+    for (let tick = 0; tick < 100; tick++) await Promise.resolve();
+    expect(polls).toBe(5);
+    expect(add).toHaveBeenCalledTimes(4);
+    expect(remove).toHaveBeenCalledTimes(4);
+    for (let i = 0; i < 4; i++) expect(remove.mock.calls[i]?.[1]).toBe(add.mock.calls[i]?.[1]);
+    await expect(pending).resolves.toEqual({ done: true, value: undefined });
+  });
+
+  test('abort during a quiet wait completes normally without another poll', async () => {
+    jest.useFakeTimers();
+    const controller = new AbortController();
+    const add = spyOn(controller.signal, 'addEventListener');
+    const remove = spyOn(controller.signal, 'removeEventListener');
+    const fetch = mock(async () => Response.json({ events: [], head_cursor: '77.0' }));
+    globalThis.fetch = Object.assign(fetch, { preconnect: globalThis.fetch.preconnect });
+    const reader = createKortix({ backendUrl: 'http://test.local', getToken: async () => 'tok' })
+      .workspace('p1').events.tail({ after: '77.0', intervalMs: 30_000, signal: controller.signal });
+    const pending = reader.next();
+    for (let tick = 0; tick < 100; tick++) await Promise.resolve();
+    expect(add).toHaveBeenCalledTimes(1);
+    controller.abort();
+    await expect(pending).resolves.toEqual({ done: true, value: undefined });
+    expect(remove).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(30_000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('abort at HTTP completion does not wait a full interval', async () => {
+    jest.useFakeTimers();
+    const controller = new AbortController();
+    globalThis.fetch = Object.assign(mock(async () => {
+      controller.abort();
+      return Response.json({ events: [], head_cursor: '77.0' });
+    }), { preconnect: globalThis.fetch.preconnect });
+    let completed = false;
+    const pending = publicTailWorkspaceEvents('p1', { after: '77.0', intervalMs: 30_000, signal: controller.signal })
+      .next().then((result) => { completed = result.done === true; });
+    for (let tick = 0; tick < 100; tick++) await Promise.resolve();
+    expect(completed).toBe(true);
+    await pending;
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('an already aborted caller with an explicit cursor never polls', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const fetch = mock(async () => Response.json({ events: [], head_cursor: '77.0' }));
+    globalThis.fetch = Object.assign(fetch, { preconnect: globalThis.fetch.preconnect });
+    await expect(publicTailWorkspaceEvents('p1', { after: '', signal: controller.signal }).next())
+      .resolves.toEqual({ done: true, value: undefined });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test('an unrelated polling failure is not swallowed', async () => {
+    globalThis.fetch = Object.assign(mock(async () => Response.json({ error: 'synthetic HTTP failure' }, { status: 400 })), { preconnect: globalThis.fetch.preconnect });
+    await expect(publicTailWorkspaceEvents('p1', { after: '77.0' }).next()).rejects.toThrow('synthetic HTTP failure');
+  });
+
+  test('a full page polls immediately with its last cursor and no signal', async () => {
+    jest.useFakeTimers();
+    const requests: string[] = [];
+    globalThis.fetch = Object.assign(mock(async (input: string | URL | Request) => {
+      requests.push(input instanceof Request ? input.url : String(input));
+      return Response.json({ events: requests.length === 1 ? Array.from({ length: 200 }, (_, i) => event(i + 1)) : [event(201)], head_cursor: '99.0' });
+    }), { preconnect: globalThis.fetch.preconnect });
+    const reader = publicTailWorkspaceEvents('p1', { after: '77.0', intervalMs: 30_000 });
+    for (let i = 1; i <= 201; i++) expect((await reader.next()).value).toEqual(event(i));
+    expect(requests.map((url) => new URL(url).search)).toEqual(['?after=77.0&limit=200', '?after=77.200&limit=200']);
+    await reader.return(undefined);
   });
 });
 

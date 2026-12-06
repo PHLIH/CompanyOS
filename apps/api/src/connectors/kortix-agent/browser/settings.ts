@@ -9,14 +9,26 @@
  * Mapped onto Platinum's POST /v1/browsers as Platinum Prod accepts it
  * (Platinum docs: browsers.md "Create a browser", browsers-identity.md):
  *
- *   country          fingerprint.country (languages and timezone), and the
+  *   country          fingerprint.country (languages and timezone), and the
  *                    managed proxy's exit country
+ *   proxy auto       a session's own browser only (no profile; the workspace default,
+ *                    ./session.ts SESSION_BROWSER_DEFAULTS): Platinum's mode "auto"
+ *                    picks the network per site: the browser's datacenter address first,
+ *                    a checked residential exit in `country` once a site blocks it,
+ *                    Google search kept direct, back to the datacenter address after
+ *                    clean loads, and CAPTCHAs solved where Platinum grants it. A
+ *                    Platinum that refuses it (not granted to the org, or older) gets
+ *                    proxy managed, as before (./platinum.ts createBrowser). Never a
+ *                    Browser account: an account is a profile, and a profile keeps one
+ *                    address for life (a sign-in that changes IP reads as stolen)
  *   proxy managed    proxy {type: managed, country}: one residential exit per
  *                    profile and country (sticky across opens)
  *   proxy custom     proxy {type: custom, server, username, password, country}:
- *                    the credentials live in a project secret, read at open
+ *                    the credentials are sealed on the account row (./proxy-credentials.ts), read at open
  *   proxy none       no proxy: the browser's own datacenter exit
- *   display          headful (a real window; default: a person signs in) or headless
+ *   display          headless (default) or headful (a real window) for an agent's
+ *                    browser; the sign-in browser is always headful, so a person can
+ *                    drive it through the live view
  *   os               fingerprint.platform; `auto` leaves Platinum's default (linux)
  *   locale/timezone  fingerprint.locale / .timezone; null follows the country
  *   region           region; null is Platinum's choice. Offered only when the
@@ -35,11 +47,11 @@
  */
 import { BROWSER_COUNTRIES, type BrowserCountry, EU_BOUNDARY_COUNTRIES, parseCountry } from './site';
 
-export type BrowserProxyMode = 'managed' | 'none' | 'custom';
+export type BrowserProxyMode = 'auto' | 'managed' | 'none' | 'custom';
 export type BrowserDisplay = 'headful' | 'headless';
 export type BrowserOs = 'auto' | 'windows' | 'mac' | 'linux';
 
-export const BROWSER_PROXY_MODES: readonly BrowserProxyMode[] = ['managed', 'none', 'custom'];
+export const BROWSER_PROXY_MODES: readonly BrowserProxyMode[] = ['auto', 'managed', 'none', 'custom'];
 export const BROWSER_DISPLAYS: readonly BrowserDisplay[] = ['headful', 'headless'];
 export const BROWSER_OSES: readonly BrowserOs[] = ['auto', 'windows', 'mac', 'linux'];
 
@@ -47,8 +59,8 @@ export interface BrowserSettings {
   /** ISO 3166-1 alpha-2: the browser's place (languages, timezone) and the managed exit's country. */
   country: BrowserCountry;
   proxy: BrowserProxyMode;
-  /** With `proxy: custom`: the project secret that holds the server and credentials, and the server for display (no credentials). */
-  custom_proxy: { secret: string; server: string } | null;
+  /** With `proxy: custom`: the server, for display. The credentials are sealed on the account row, never here. */
+  custom_proxy: { server: string } | null;
   display: BrowserDisplay;
   os: BrowserOs;
   /** BCP 47, e.g. `de-DE`. Null: the country's first language. */
@@ -71,7 +83,7 @@ export const DEFAULT_BROWSER_SETTINGS: Readonly<BrowserSettings> = Object.freeze
   country: 'US',
   proxy: 'managed',
   custom_proxy: null,
-  display: 'headful',
+  display: 'headless',
   os: 'auto',
   locale: null,
   timezone: null,
@@ -101,6 +113,8 @@ export interface SettingsContext {
   regions: readonly string[] | null;
   /** The Kortix account's EU data boundary is on. */
   euBoundary: boolean;
+  /** The settings are the workspace's session-browser defaults, which may be `auto`; an account's never are. */
+  sessionDefaults?: boolean;
 }
 
 const has = (o: Record<string, unknown>, k: string) => Object.prototype.hasOwnProperty.call(o, k) && o[k] !== undefined;
@@ -176,7 +190,7 @@ export function parseCustomProxy(raw: unknown): { ok: true; credentials: CustomP
   return { ok: true, display, credentials: { server: display, ...(username ? { username } : {}), ...(password ? { password } : {}) } };
 }
 
-/** The stored value of a custom proxy's project secret: JSON, or a proxy URL a person pasted into the secret. */
+/** A sealed custom proxy (JSON), or a legacy project secret's value (JSON or a pasted proxy URL). */
 export function readCustomProxySecret(value: string): CustomProxyCredentials | null {
   const text = value.trim();
   let candidate: unknown = { server: text };
@@ -200,7 +214,7 @@ function intIn(raw: unknown, min: number, max: number): number | null {
  * Settings from a person's input: a whole set when adding an account, or the
  * fields to change. Unnamed fields keep `ctx.current`. A custom proxy needs its
  * server the first time; after that a change to another field keeps the stored
- * proxy. The secret's name is the caller's to set (`custom_proxy.secret`).
+ * proxy. The caller seals `customProxy` onto the account row.
  */
 export function parseBrowserSettings(raw: unknown, ctx: SettingsContext): SettingsParse {
   if (raw !== undefined && raw !== null && (typeof raw !== 'object' || Array.isArray(raw))) return refuse('settings', 'Settings are an object');
@@ -217,7 +231,10 @@ export function parseBrowserSettings(raw: unknown, ctx: SettingsContext): Settin
   }
 
   if (has(input, 'proxy')) {
-    if (!BROWSER_PROXY_MODES.includes(input.proxy as BrowserProxyMode)) return refuse('proxy', 'Pick managed, none or custom.');
+    if (!BROWSER_PROXY_MODES.includes(input.proxy as BrowserProxyMode)) return refuse('proxy', ctx.sessionDefaults ? 'Pick auto, managed or none.' : 'Pick managed, none or custom.');
+    if (input.proxy === 'auto' && !ctx.sessionDefaults) {
+      return refuse('proxy', 'A Browser account keeps one address for its sign-in: pick managed (a residential address that stays the same), none or custom.');
+    }
     next.proxy = input.proxy as BrowserProxyMode;
   }
   let customProxy: CustomProxyCredentials | null = null;
@@ -226,7 +243,7 @@ export function parseBrowserSettings(raw: unknown, ctx: SettingsContext): Settin
       const parsed = parseCustomProxy(input.custom_proxy);
       if (!parsed.ok) return refuse('custom_proxy', parsed.error);
       customProxy = parsed.credentials;
-      next.custom_proxy = { secret: ctx.current.custom_proxy?.secret ?? '', server: parsed.display };
+      next.custom_proxy = { server: parsed.display };
     } else if (!ctx.current.custom_proxy) {
       return refuse('custom_proxy', 'Enter the proxy server, like socks5://proxy.example.com:1080');
     }
@@ -288,12 +305,12 @@ export function settingsFromStored(country: string, stored: unknown): BrowserSet
   const s = (stored && typeof stored === 'object' ? stored : {}) as Record<string, unknown>;
   const pick = <T>(value: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(value as T) ? (value as T) : fallback);
   const proxy = pick(s.proxy, BROWSER_PROXY_MODES, DEFAULT_BROWSER_SETTINGS.proxy);
-  const custom = s.custom_proxy as { secret?: unknown; server?: unknown } | null | undefined;
-  const customProxy =
-    proxy === 'custom' && custom && typeof custom.secret === 'string' && typeof custom.server === 'string' ? { secret: custom.secret, server: custom.server } : null;
+  // An older row also names a `secret` (the project secret that once held the credentials): ignored here, moved by ./proxy-credentials.ts.
+  const custom = s.custom_proxy as { server?: unknown } | null | undefined;
+  const customProxy = proxy === 'custom' && custom && typeof custom.server === 'string' ? { server: custom.server } : null;
   return {
     country: parseCountry(country) ?? DEFAULT_BROWSER_SETTINGS.country,
-    // A custom proxy whose secret is gone falls back to none, never to someone else's exit.
+    // A custom proxy with no server falls back to none, never to someone else's exit.
     proxy: proxy === 'custom' && !customProxy ? 'none' : proxy,
     custom_proxy: customProxy,
     display: pick(s.display, BROWSER_DISPLAYS, DEFAULT_BROWSER_SETTINGS.display),
@@ -320,17 +337,23 @@ export function identityChanges(before: BrowserSettings, after: BrowserSettings)
   return changed;
 }
 
-/** The fields of POST /v1/browsers these settings set. `customProxy`: the secret's value, read at open. */
+/**
+ * The fields of POST /v1/browsers these settings set. `customProxy`: the account's sealed credentials,
+ * read at open. `profile` false: a session's own browser, the only one network `auto` reaches Platinum
+ * as mode "auto" for; with a profile (an account) `auto` is the managed exit, never a moving one.
+ */
 export function browserCreateFields(
   settings: BrowserSettings,
-  opts: { purpose: 'connect' | 'agent'; customProxy: CustomProxyCredentials | null },
+  opts: { purpose: 'connect' | 'agent'; customProxy: CustomProxyCredentials | null; profile?: boolean },
 ): Record<string, unknown> {
   const fingerprint: Record<string, string> = { country: settings.country };
   if (settings.os !== 'auto') fingerprint.platform = settings.os;
   if (settings.locale) fingerprint.locale = settings.locale;
   if (settings.timezone) fingerprint.timezone = settings.timezone;
-  const fields: Record<string, unknown> = { headful: settings.display === 'headful', fingerprint };
-  if (settings.proxy === 'managed') fields.proxy = { type: 'managed', country: settings.country };
+  // A person signs in through the live view: that browser is headful whatever the account's display says.
+  const fields: Record<string, unknown> = { headful: opts.purpose === 'connect' || settings.display === 'headful', fingerprint };
+  if (settings.proxy === 'auto' && opts.profile === false) fields.mode = 'auto';
+  else if (settings.proxy === 'managed' || settings.proxy === 'auto') fields.proxy = { type: 'managed', country: settings.country };
   else if (settings.proxy === 'custom') {
     if (!opts.customProxy) throw new Error('a custom proxy needs its server');
     fields.proxy = { type: 'custom', ...opts.customProxy, country: settings.country };
@@ -340,5 +363,5 @@ export function browserCreateFields(
   return fields;
 }
 
-/** Settings as a client reads them: the custom proxy's server and secret name, never its credentials. */
+/** Settings as a client reads them: the custom proxy's server, never its credentials. */
 export type BrowserSettingsView = BrowserSettings;

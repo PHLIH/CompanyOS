@@ -22,6 +22,13 @@ import { Modal, ModalBody, ModalContent, ModalDescription, ModalFooter, ModalHea
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../primitives/select';
 import { successToast } from '../../primitives/toast';
 
+/** Operating system names are product names: the same in every language. */
+const OS_NAMES = [
+  ['windows', 'Windows'],
+  ['mac', 'macOS'],
+  ['linux', 'Linux'],
+] as const;
+
 /** The Browser connector's slug, in either spelling. */
 export const isKortixBrowser = (slug: string) => /^kortix[_-]browser$/.test(slug);
 
@@ -53,7 +60,7 @@ export function useBrowserAccountsByConnection(projectId: string, enabled: boole
 }
 
 /** The settings form's state: text fields as typed, so a person can clear one. */
-interface SettingsDraft {
+export interface SettingsDraft {
   country: string;
   proxy: BrowserSettings['proxy'];
   server: string;
@@ -70,7 +77,7 @@ interface SettingsDraft {
 
 const DEFAULT_REGION = '__default__';
 
-function draftFrom(s: BrowserSettings): SettingsDraft {
+export function draftFrom(s: BrowserSettings): SettingsDraft {
   return {
     country: s.country,
     proxy: s.proxy,
@@ -88,7 +95,7 @@ function draftFrom(s: BrowserSettings): SettingsDraft {
 }
 
 /** The draft as the API takes it. The server checks every value; a stored custom proxy is kept unless a server is typed. */
-function draftToInput(d: SettingsDraft): BrowserSettingsInput {
+export function draftToInput(d: SettingsDraft): BrowserSettingsInput {
   const minutes = (text: string) => (text.trim() === '' ? undefined : Number(text));
   return {
     country: d.country,
@@ -119,14 +126,17 @@ function identityChanged(before: BrowserSettings, d: SettingsDraft): boolean {
 /**
  * The browser settings every open of an account applies: network, display, OS,
  * language, time zone, region (only when two or more are offered) and timeouts.
+ * Also the workspace's session browser defaults (./browser-defaults.tsx).
  */
-function BrowserSettingsFields({
+export function BrowserSettingsFields({
   draft,
   onChange,
   regions,
   stored,
   countries,
   withCountry,
+  customProxy = true,
+  autoNetwork = false,
 }: {
   draft: SettingsDraft;
   onChange: (next: SettingsDraft) => void;
@@ -135,6 +145,10 @@ function BrowserSettingsFields({
   stored: BrowserSettings | null;
   countries: readonly string[];
   withCountry: boolean;
+  /** Offer a custom proxy: a Browser account only (its credentials live on the account). */
+  customProxy?: boolean;
+  /** Offer `auto` (the network picked per site): a session's own browser only. An account keeps one address. */
+  autoNetwork?: boolean;
 }) {
   const t = useTranslations('connectorPages');
   const set = <K extends keyof SettingsDraft>(key: K, value: SettingsDraft[K]) => onChange({ ...draft, [key]: value });
@@ -166,14 +180,15 @@ function BrowserSettingsFields({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              {autoNetwork ? <SelectItem value="auto">{t('browserAccountsNetworkAuto')}</SelectItem> : null}
               <SelectItem value="managed">{t('browserAccountsNetworkManaged')}</SelectItem>
               <SelectItem value="none">{t('browserAccountsNetworkNone')}</SelectItem>
-              <SelectItem value="custom">{t('browserAccountsNetworkCustom')}</SelectItem>
+              {customProxy ? <SelectItem value="custom">{t('browserAccountsNetworkCustom')}</SelectItem> : null}
             </SelectContent>
           </Select>
         </Field>
       </div>
-      {draft.proxy === 'custom' ? (
+      {customProxy && draft.proxy === 'custom' ? (
         <>
           <Field>
             <FieldLabel htmlFor="browser-account-proxy-server">{t('browserAccountsProxyServer')}</FieldLabel>
@@ -185,7 +200,7 @@ function BrowserSettingsFields({
               autoComplete="off"
             />
             <FieldDescription>
-              {storedProxy ? t('browserAccountsProxyStored', { secret: storedProxy.secret }) : t('browserAccountsProxyHint')}
+              {storedProxy ? t('browserAccountsProxyStored') : t('browserAccountsProxyHint')}
             </FieldDescription>
           </Field>
           <div className="grid grid-cols-2 gap-3">
@@ -221,9 +236,11 @@ function BrowserSettingsFields({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="auto">{t('browserAccountsOsAuto')}</SelectItem>
-              <SelectItem value="windows">Windows</SelectItem>
-              <SelectItem value="mac">macOS</SelectItem>
-              <SelectItem value="linux">Linux</SelectItem>
+              {OS_NAMES.map(([value, name]) => (
+                <SelectItem key={value} value={value}>
+                  {name}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </Field>
@@ -623,7 +640,9 @@ export function BrowserAccountDialog({
                 <LiveFrame view={view} title={t('browserAccountsFrameTitle', { site: host })} onEvent={setLive} />
               ) : !error ? (
                 <div className="bg-muted text-muted-foreground flex aspect-[16/10] w-full items-center justify-center rounded-md text-sm">
-                  {signIn?.status === 'starting' ? t('browserAccountsStarting') : t('browserAccountsOpening')}
+                  {signIn?.status === 'starting'
+                    ? t(signIn.preparing_region ? 'browserAccountsPreparingRegion' : 'browserAccountsStarting')
+                    : t('browserAccountsOpening')}
                 </div>
               ) : null}
               {live === 'disconnected' ? <p className="text-muted-foreground text-xs">{t('browserAccountsDisconnected')}</p> : null}

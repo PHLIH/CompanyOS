@@ -47,7 +47,7 @@ import { fromWorkspaceAlias } from '../command-argv.ts';
 
 // ── Shapes (mirror apps/api/src/connectors) ───────────────────────────────────
 
-type Provider = 'composio' | 'mcp' | 'openapi' | 'postman' | 'graphql' | 'http';
+type Provider = 'composio' | 'mcp' | 'openapi' | 'postman' | 'graphql' | 'http' | 'app';
 
 interface ConnectorAction {
   path: string;
@@ -266,6 +266,8 @@ const PROVIDERS: readonly Provider[] = [
   'postman',
   'graphql',
   'http',
+  // A workspace App that serves the connector contract (kortix apps launch --template connector).
+  'app',
 ];
 
 const HELP = help`Usage: kortix connectors <subcommand> [options]
@@ -401,7 +403,8 @@ of those verbs is \`policy <slug> ls\`.
 Add options (provider-specific):
   --name <label>           Human label (default: slug).
   --provider <p>           ${PROVIDERS.join('|')}.
-  --app <slug>             Composio toolkit slug.
+  --app <slug>             Composio toolkit slug, or with --provider app the workspace
+                           App that serves the connector (its own events + actions).
   --url <url>              MCP server URL (provider=mcp).
   --transport <http|sse>   MCP transport (provider=mcp).
   --endpoint <url>         GraphQL endpoint (provider=graphql).
@@ -741,6 +744,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
           process.stderr.write(`${status.err(`--provider must be one of ${PROVIDERS.join(', ')}`)}\n`);
           return 2;
         }
+        if (f.provider === 'app' && !f.app) return missing('--app <slug>: the workspace App that serves the connector');
         const draft: Record<string, unknown> = { slug, provider: f.provider };
         if (f.name) draft.name = f.name;
         if (f.app) draft.app = f.app;
@@ -1288,7 +1292,7 @@ export async function runConnectors(argv: string[]): Promise<number> {
         // A computer is paired on the machine itself, never through `connect`.
         const isComputer = slug === 'computer';
         const note = isComputer
-          ? 'No computer is connected. Connect one from the Kortix desktop app, or run `npx @kortix/agent-tunnel connect` on the computer.'
+          ? 'No computer is connected. Connect one from the Kortix desktop app, or run `kortix computer connect` on the computer.'
           : `No account on "${slug}" that you can use here. If 'kortix connectors ls' lists one, it is not shared with this session: ask its owner to share it. Otherwise run 'kortix connectors connect ${slug} --owner me'.`;
         if (json) {
           // Byte-identical to the gateway face agents already parse.
@@ -2561,6 +2565,7 @@ function connectorAddLocal(
     process.stderr.write(`${status.err(`--provider must be one of ${PROVIDERS.join(', ')}`)}\n`);
     return 2;
   }
+  if (f.provider === 'app' && !f.app) return missing('--app <slug>: the workspace App that serves the connector');
   try {
     if (arrayEntryExists('connectors', 'slug', slug)) {
       process.stderr.write(

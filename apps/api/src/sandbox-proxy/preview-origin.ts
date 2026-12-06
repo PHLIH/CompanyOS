@@ -356,7 +356,9 @@ async function authorizePreviewSession(
       // branch returns null, and dropping it would let a sandbox-authored
       // request extend its own deadline.
       callerSessionId: principal.sessionId,
-      sandboxAuthored: principal.sessionId !== null,
+      // The principal's own verdict: it also covers a sandbox key, which has
+      // no bound session.
+      sandboxAuthored: principal.sandboxAuthored,
       exp: 0,
     },
     opener: `user:${principal.userId}`,

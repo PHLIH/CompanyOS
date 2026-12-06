@@ -132,6 +132,9 @@ export function registerWorkspaceRootRoutes(): void {
     createRoute({
       method: 'get',
       path: '/',
+      operationId: 'workspaces.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['workspaces'],
       summary: 'List workspaces',
       description:
@@ -147,6 +150,9 @@ export function registerWorkspaceRootRoutes(): void {
     createRoute({
       method: 'post',
       path: '/',
+      operationId: 'workspaces.create',
+      'x-kortix-action': 'project.create',
+      'x-kortix-exposure': 'agent',
       tags: ['workspaces'],
       summary: 'Create a workspace',
       description:
@@ -166,6 +172,9 @@ export function registerWorkspaceRootRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}',
+      operationId: 'workspaces.get',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['workspaces'],
       summary: 'Get a workspace',
       description:
@@ -182,6 +191,9 @@ export function registerWorkspaceRootRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}',
+      operationId: 'workspaces.update',
+      'x-kortix-action': 'project.settings.write',
+      'x-kortix-exposure': 'agent',
       tags: ['workspaces'],
       summary: 'Update a workspace',
       description:

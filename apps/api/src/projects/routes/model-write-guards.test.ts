@@ -61,7 +61,7 @@ mock.module('../../llm-gateway/resolution/default-model', () => ({
 }));
 // No agent or skill is granted to anyone here, so the caller's agent scope hides nothing.
 const projectResources = await import('../lib/project-resources');
-mock.module('../lib/project-resources', () => ({ ...projectResources, hiddenResourcesForRequest: async () => null }));
+mock.module('../lib/project-resources', () => ({ ...projectResources, hiddenResourcesForRequest: async () => null, hiddenResourcesForWrite: async () => null }));
 const { projectsApp } = await import('../lib/app');
 (await import('./models')).registerModelsRoutes();
 

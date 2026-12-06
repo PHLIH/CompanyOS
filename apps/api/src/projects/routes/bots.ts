@@ -109,6 +109,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/bots',
+      operationId: 'bots.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'List the Bots the caller can use',
       description: 'Bots the caller can use, oldest first. `?archived=1` adds the archived Bots the caller can configure. Flag `kortix_bot`.',
@@ -126,6 +129,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/bots',
+      operationId: 'bots.create',
+      'x-kortix-action': 'project.write',
+      'x-kortix-exposure': 'human',
       tags: ['bots'],
       summary: 'Create a Bot',
       description: 'The caller owns the new Bot. `agent_name` must be an agent of the workspace (null = the project default). `visibility` defaults to `private`. Flag `kortix_bot`.',
@@ -144,6 +150,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/bots/{botId}',
+      operationId: 'bots.get',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'Read one Bot',
       description: 'The Bot with the caller\'s rights (`access`), its status and memory folders. Flag `kortix_bot`.',
@@ -158,6 +167,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/bots/{botId}',
+      operationId: 'bots.update',
+      'x-kortix-action': 'project.write',
+      'x-kortix-exposure': 'human',
       tags: ['bots'],
       summary: 'Change a Bot',
       description: 'Needs `configure` (the owner or a workspace admin); a `visibility` change needs `share`. Flag `kortix_bot`.',
@@ -177,6 +189,9 @@ export function registerBotRoutes(): void {
       createRoute({
         method: 'post',
         path: `/{workspaceId}/bots/{botId}/${verb}`,
+        operationId: `bots.${verb}`,
+        'x-kortix-action': 'project.write',
+        'x-kortix-exposure': 'human',
         tags: ['bots'],
         summary: archived ? 'Archive a Bot' : 'Unarchive a Bot',
         description: `Needs \`configure\`. ${archived ? 'An archived Bot takes no chat and raises no inbox item; only people who can configure it see it.' : 'The Bot takes chats again.'} Idempotent. Flag \`kortix_bot\`.`,
@@ -192,6 +207,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/bots/{botId}/chat',
+      operationId: 'bots.chat.open',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'Get or create the Bot\'s chat',
       description:
@@ -209,6 +227,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/bots/{botId}/runs',
+      operationId: 'bots.runs.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'List a Bot\'s runs',
       description: 'Newest first. `configure`: every run. Otherwise the caller\'s own runs and the runs of channels the caller sees. Flag `kortix_bot`.',
@@ -223,6 +244,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/bots/{botId}/inbox',
+      operationId: 'bots.inbox.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'List a Bot\'s inbox',
       description: 'Newest first: the items for the caller and the items for anyone who can use the Bot. `?status=open|resolved` filters. Flag `kortix_bot`.',
@@ -241,6 +265,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/bots/{botId}/inbox',
+      operationId: 'bots.inbox.create',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'Raise an inbox item',
       description:
@@ -261,6 +288,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/bots/{botId}/inbox/{itemId}/resolve',
+      operationId: 'bots.inbox.resolve',
+      'x-kortix-action': 'project.write',
+      'x-kortix-exposure': 'human',
       tags: ['bots'],
       summary: 'Answer an inbox item',
       description:
@@ -281,6 +311,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/bots/{botId}/channels',
+      operationId: 'bots.channels.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'List a Bot\'s channels',
       description: 'The channels the Bot is a member of that the caller sees. Flag `kortix_bot`.',
@@ -295,6 +328,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'put',
       path: '/{workspaceId}/bots/{botId}/channels/{spaceId}',
+      operationId: 'bots.channels.set',
+      'x-kortix-action': 'project.write',
+      'x-kortix-exposure': 'human',
       tags: ['bots'],
       summary: 'Add a Bot to a channel',
       description: 'Needs `configure`, and the caller sees the channel (a member of a private one). A DM is not a channel: `400`. Idempotent. Flag `kortix_bot`.',
@@ -309,6 +345,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/bots/{botId}/channels/{spaceId}',
+      operationId: 'bots.channels.remove',
+      'x-kortix-action': 'project.write',
+      'x-kortix-exposure': 'human',
       tags: ['bots'],
       summary: 'Remove a Bot from a channel',
       description: 'Needs `configure`. Removing a channel the Bot is not in is a no-op. Flag `kortix_bot`.',
@@ -326,6 +365,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/bots/{botId}/members',
+      operationId: 'bots.members.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['bots'],
       summary: 'List the people and groups a Bot is shared with',
       description: 'Oldest first. The owner has no row. Needs `use` or `share`. Flag `kortix_bot`.',
@@ -340,6 +382,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'put',
       path: '/{workspaceId}/bots/{botId}/members/{principalType}/{principalId}',
+      operationId: 'bots.members.set',
+      'x-kortix-action': 'project.write',
+      'x-kortix-exposure': 'human',
       tags: ['bots'],
       summary: 'Share a Bot with a person or a group',
       description:
@@ -358,6 +403,9 @@ export function registerBotRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/bots/{botId}/members/{principalType}/{principalId}',
+      operationId: 'bots.members.remove',
+      'x-kortix-action': 'project.write',
+      'x-kortix-exposure': 'human',
       tags: ['bots'],
       summary: 'Stop sharing a Bot with a person or a group',
       description:

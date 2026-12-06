@@ -148,6 +148,7 @@ export {
   type LegacyRepo,
   convertLegacyManifest,
   convertLegacyManifestAsync,
+  legacyAgentPromptFiles,
   legacyFormatMessage,
   legacyFormatOf,
   legacyOpencodeConfigDir,
@@ -1953,10 +1954,12 @@ export function validateConnectors(node: unknown, path: string, issues: Manifest
         severity: 'error',
       });
     }
-    if (provider === 'composio' && typeof entry.app !== 'string') {
+    if ((provider === 'composio' || provider === 'app') && typeof entry.app !== 'string') {
       issues.push({
         path: `${where}.app`,
-        message: `${provider} connectors require \`app\`.`,
+        message: provider === 'app'
+          ? 'app connectors require `app`: the slug of the workspace App that serves GET /kortix/connector.'
+          : `${provider} connectors require \`app\`.`,
         severity: 'error',
       });
     }
@@ -2113,7 +2116,7 @@ export function validateConnectors(node: unknown, path: string, issues: Manifest
       const parsedHeaders = parseConnectorHeaders(entry.headers);
       if (!parsedHeaders.ok) {
         issues.push({ path: `${where}.headers`, message: `${parsedHeaders.error}.`, severity: 'error' });
-      } else if (provider === 'composio' || provider === 'channel') {
+      } else if (provider === 'composio' || provider === 'channel' || provider === 'app') {
         issues.push({
           path: `${where}.headers`,
           message:

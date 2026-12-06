@@ -202,6 +202,20 @@ for (const route of ROUTES) {
       await act(async () => renderer.unmount());
     });
 
+    test('places the secondary Advanced action after the primary Create button', async () => {
+      const renderer = await renderRoute(route);
+      try {
+        const form = byTestId(renderer, 'workspace-create-form');
+        if (!form) throw new Error('shared create form not rendered');
+        const actions = form.findAll((node) => node.type === 'button' && (
+          node.props.type === 'submit' || node.props['data-testid'] === 'new-workspace-advanced'
+        ));
+        expect(actions.map((node) => node.props.type)).toEqual(['submit', 'button']);
+      } finally {
+        await act(async () => renderer.unmount());
+      }
+    });
+
     test('Create with the defaults sends a managed workspace with no data boundary', async () => {
       const renderer = await renderRoute(route);
       const body = await submitAndReadCreate(renderer);

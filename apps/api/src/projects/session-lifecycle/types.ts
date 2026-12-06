@@ -30,6 +30,8 @@ export type SessionInvocationSource =
   | 'system:approval-resume'
   | 'system:secret-submitted'
   | 'system:connector-connected'
+  /** The person finished (or the wait ended for) the step the agent asked of them in its browser (`request_human`, connectors/kortix-agent/browser/handoff.ts). */
+  | 'system:browser-request'
   /** A change request the session opened was merged (`projects/lib/change-request-triggers.ts`). */
   | 'system:cr-merged'
   /** A change request the session opened closed after 7 days without activity (`projects/change-request-expiry.ts`). */
@@ -202,6 +204,12 @@ export interface ContinueSessionCommand {
   /** Legacy plain-text form. Ignored when `parts` is present. */
   text: string;
   userId?: string | null;
+  /**
+   * Who wrote the message, when a channel delivers it: `untrusted` marks the
+   * session untrusted before the message is queued (projects/session-trust.ts).
+   * Absent: a person in the app, or the session itself.
+   */
+  senderTrust?: 'principal' | 'untrusted';
   /** The full prompt body, when the producer has one (the prompt inbox). Text-only
    *  producers keep sending `text` and get the same single-part body as before. */
   parts?: PromptPartWire[];

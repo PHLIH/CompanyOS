@@ -2,6 +2,7 @@ import { combinedAuth } from '../middleware/auth';
 import { preview } from './routes/preview';
 import { getAuthToken } from './routes/auth';
 import { previewTicket } from './routes/preview-ticket';
+import { previewWsTicket } from './routes/ws-ticket';
 import { previewConfig } from './routes/preview-config';
 import { publicShareApp } from './routes/public-share';
 import { shareApp } from './routes/share';
@@ -25,6 +26,10 @@ sandboxProxyApp.route('/auth', getAuthToken);
 // GET /v1/p/config — the origin template clients use to build preview URLs.
 sandboxProxyApp.route('/config', previewConfig);
 sandboxProxyApp.route('/ticket', previewTicket);
+// POST /v1/p/ws-ticket — the single-use ticket a browser WebSocket to a
+// sandbox port dials with, in place of its session token (ws-ticket.ts). One
+// path segment, so the `/:sandboxId/:port` proxy below never matches it.
+sandboxProxyApp.route('/ws-ticket', previewWsTicket);
 
 // ── Public URL share endpoint ───────────────────────────────────────────────
 // POST /v1/p/share — returns a shareable URL for a sandbox port.

@@ -31,6 +31,7 @@ import {
 } from '@kortix/sdk';
 import { useSession, useSessionLogThread, useSessionPrompts } from '@kortix/sdk/react';
 import type { BoxRenderable, MouseEvent } from '@opentui/core';
+import { useRenderer } from '@opentui/react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ResolvedHost } from '../../auth/hosts.ts';
@@ -44,6 +45,8 @@ import type { CommandContext, CommandName } from '../../commands/registry.ts';
 import { Panel, Splash, type SplashLine, type ToastKind } from '../../ui/index.ts';
 import { type LinkRow, sameLinks, withLinks } from '../links/index.ts';
 import { type UsePortsResult, detectForwardablePorts, usePorts } from '../ports/index.ts';
+import { type FullTerminalOutcome, runFullTerminal } from '../terminal/full-screen.ts';
+import { TERMINAL_PANEL_HINT } from '../terminal/keys.ts';
 import { TerminalPanel } from '../terminal/terminal-panel.tsx';
 import { INFO_PANEL_WIDTH, InfoPanel } from '../../layout/info-panel.tsx';
 import { Composer } from './composer/composer.tsx';
@@ -112,7 +115,7 @@ export function focusHints(focus: SessionFocus | 'sidebar' | 'screen'): string {
     return `Enter send · Ctrl+J newline · / commands · ${hintFor('composer.model')} model`;
   }
   if (focus === 'transcript') return 'j/k scroll · Enter expand · G newest · Esc composer';
-  if (focus === 'terminal') return 'Alt+X close · Alt+Y copy · Ctrl+Q quit';
+  if (focus === 'terminal') return `${TERMINAL_PANEL_HINT} · Alt+Y copy · Ctrl+Q quit`;
   if (focus === 'sidebar') return 'Enter open · n new · d delete · / filter';
   return 'Esc back · ? help';
 }
@@ -130,6 +133,15 @@ export interface SessionViewProps {
   /** Rows for that area, status bar excluded. */
   height: number;
   terminalOpen: boolean;
+  /**
+   * The app wants the session terminal full screen (`Alt+K`, `/terminal full`,
+   * `--terminal`). It starts once the runtime is ready, and `onFullTerminalEnd`
+   * reports how it ended. This view stays mounted underneath.
+   */
+  fullTerminal?: boolean;
+  onFullTerminalEnd?(outcome: FullTerminalOutcome): void;
+  /** Test seam for the full-screen run: production hands the tty to the shell. */
+  runFullTerminalImpl?: typeof runFullTerminal;
   /** True when there is room to show the terminal beside the session. */
   wide: boolean;
   onFocus(target: SessionFocus): void;
@@ -192,6 +204,9 @@ export function SessionView({
   width,
   height,
   terminalOpen,
+  fullTerminal = false,
+  onFullTerminalEnd,
+  runFullTerminalImpl = runFullTerminal,
   wide,
   onFocus,
   onCloseTerminal,
@@ -243,6 +258,61 @@ export function SessionView({
   useEffect(() => {
     onCapabilities?.(capabilities);
   }, [capabilities, onCapabilities]);
+
+  // The full-screen terminal. It needs the runtime, so a request made while the
+  // session boots (`--terminal`) waits here and starts on the first ready
+  // render. One request is one run: `fullTerminal` stays set until the app
+  // hears the end, and this effect runs again on every dependency change in
+  // between, so the refs say what this request already did.
+  const renderer = useRenderer();
+  const runtimeUrl = session.switched ? session.runtimeUrl : null;
+  const fullTerminalStep = useRef<'idle' | 'waiting' | 'started'>('idle');
+  const fullTerminalLatest = useRef({ title, capabilities, onFullTerminalEnd, onToast });
+  fullTerminalLatest.current = { title, capabilities, onFullTerminalEnd, onToast };
+  useEffect(() => {
+    if (!fullTerminal) {
+      fullTerminalStep.current = 'idle';
+      return;
+    }
+    if (fullTerminalStep.current === 'started') return;
+    if (!runtimeUrl) {
+      if (session.phase === 'error') {
+        // The runtime will not come up. Give the request back: while it is
+        // set the panel is not mounted.
+        fullTerminalStep.current = 'started';
+        fullTerminalLatest.current.onFullTerminalEnd?.({
+          kind: 'failed',
+          message: 'the session did not start.',
+        });
+        return;
+      }
+      if (fullTerminalStep.current === 'idle') {
+        fullTerminalStep.current = 'waiting';
+        fullTerminalLatest.current.onToast('The terminal opens when the session is ready.');
+      }
+      return;
+    }
+    fullTerminalStep.current = 'started';
+    void runFullTerminalImpl({
+      renderer,
+      runtimeUrl,
+      projectId,
+      sessionId,
+      label: fullTerminalLatest.current.title?.trim() || sessionId.split('-')[0] || sessionId,
+      capabilities: fullTerminalLatest.current.capabilities,
+      readCapabilities: async () =>
+        (await readHealth(projectId, sessionId)).health?.capabilities ?? null,
+    }).then((outcome) => fullTerminalLatest.current.onFullTerminalEnd?.(outcome));
+  }, [
+    fullTerminal,
+    runtimeUrl,
+    session.phase,
+    projectId,
+    sessionId,
+    renderer,
+    readHealth,
+    runFullTerminalImpl,
+  ]);
 
   const ports = usePorts({ host, projectId, sessionId, onToast });
   useEffect(() => {

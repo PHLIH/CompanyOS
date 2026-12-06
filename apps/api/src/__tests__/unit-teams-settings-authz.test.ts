@@ -140,6 +140,10 @@ mock.module('../channels/core/sessions', () => ({
   },
 }));
 
+// The agent change asks whether the person may run the agent (core/settings.ts); here they may.
+const realScopedAgents = await import('../channels/scoped-agents');
+mock.module('../channels/scoped-agents', () => ({ ...realScopedAgents, userMayLaunchProjectAgent: async () => true }));
+
 const posted: string[] = [];
 mock.module('../channels/teams-api', () => ({
   sendCard: async (_ref: unknown, card: Record<string, unknown>) => {

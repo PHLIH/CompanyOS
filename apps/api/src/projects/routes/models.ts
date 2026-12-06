@@ -34,7 +34,7 @@ import { assertProjectCapability, loadProjectForUser } from '../lib/access';
 import { projectsApp } from '../lib/app';
 import { requestPersonalOwner } from '../lib/personal-resources';
 import { agentNotDeclaredError } from '../agents';
-import { hiddenResourcesForRequest } from '../lib/project-resources';
+import { hiddenResourcesForRequest, hiddenResourcesForWrite } from '../lib/project-resources';
 import { builtinAgentWriteRefusal, enabledBuiltinAgentKey, projectBuiltinAgents } from '../lib/my-kortix-agent';
 import { readAgentBlockV2 } from '../lib/agent-config-v2';
 import { loadManifestForEdit } from '../lib/triggers';
@@ -91,19 +91,22 @@ async function loadModelDefaultsWriter(
   return { ownerAccountId: loaded.row.accountId, userId: loaded.userId, row: loaded.row, loaded };
 }
 
-/** The agents the caller's agent scope hides (the rule the file routes apply): a pin of one answers as an undeclared agent's. */
+/**
+ * The agents the caller's agent scope hides (the rule the file routes apply): a pin of one answers as an undeclared agent's.
+ * A read hides every agent IAM closes to the caller. A write hides only a declared one, so a stale pin of a removed agent
+ * can be cleared: declared in the head config or in `write`, the manifest the write read (null: none, and the head config
+ * is read fresh).
+ */
 async function hiddenAgentsFor(
   c: Context<AppEnv>,
   loaded: NonNullable<Awaited<ReturnType<typeof loadProjectForUser>>>,
   projectId: string,
+  use: 'read' | { write: { raw: Record<string, unknown> } | null },
 ): Promise<(name: string) => boolean> {
-  const hidden = await hiddenResourcesForRequest({
-    userId: loaded.userId,
-    accountId: loaded.row.accountId,
-    projectId,
-    actingTokenId: (c.get('iamTokenId') as string | undefined) ?? undefined,
-    row: loaded.row,
-  });
+  const hidden =
+    use === 'read'
+      ? await hiddenResourcesForRequest({ actor: loaded.actor, projectId })
+      : await hiddenResourcesForWrite({ actor: loaded.actor, projectId, row: loaded.row }, use.write);
   return hidden ? hidden.agent : () => false;
 }
 
@@ -146,6 +149,9 @@ export function registerModelsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/llm-catalog',
+      operationId: 'llm_catalog.get',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'List the models available to a project',
       ...auth,
@@ -212,6 +218,9 @@ export function registerModelsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/model-picker',
+      operationId: 'model_picker.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'List models for the project model picker',
       ...auth,
@@ -260,6 +269,9 @@ export function registerModelsRoutes(): void {
 
   projectsApp.openapi(createRoute({
     method: 'get', path: '/{workspaceId}/model-access', tags: ['projects'],
+    operationId: 'model_access.get',
+    'x-kortix-action': 'project.read',
+    'x-kortix-exposure': 'agent',
     summary: 'Read project provider and model access', ...auth,
     request: { params: z.object({ workspaceId: z.string() }) },
     responses: { 200: { description: 'OK', content: { 'application/json': { schema: z.any() } } }, ...errors(403, 404) },
@@ -278,6 +290,9 @@ export function registerModelsRoutes(): void {
 
   projectsApp.openapi(createRoute({
     method: 'put', path: '/{workspaceId}/model-access', tags: ['projects'],
+    operationId: 'model_access.set',
+    'x-kortix-action': PROJECT_ACTIONS.PROJECT_MODEL_WRITE,
+    'x-kortix-exposure': 'agent',
     summary: 'Enable or disable a project provider or model', ...auth,
     request: { params: z.object({ workspaceId: z.string() }),
       body: { content: { 'application/json': { schema: modelAccessChangeBody } } } },
@@ -313,6 +328,9 @@ export function registerModelsRoutes(): void {
     createRoute({
       method: 'put',
       path: '/{workspaceId}/model-enablement',
+      operationId: 'model_enablement.set',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_MODEL_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Enable or disable project models',
       ...auth,
@@ -382,6 +400,9 @@ export function registerModelsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/llm-catalog/providers',
+      operationId: 'llm_catalog.providers.list',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'List LLM providers of a project',
       ...auth,
@@ -426,6 +447,9 @@ export function registerModelsRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/model-defaults',
+      operationId: 'model_defaults.get',
+      'x-kortix-action': 'project.read',
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Get the project default model',
       ...auth,
@@ -447,7 +471,7 @@ export function registerModelsRoutes(): void {
       const defaults = await getAccountModelDefaults(ownerAccountId, projectId);
       const freeTier = !(await accountMayUseManagedModels(ownerAccountId));
       // A pin of an agent outside the caller's scope is left out.
-      const hiddenAgent = await hiddenAgentsFor(c, loaded, projectId);
+      const hiddenAgent = await hiddenAgentsFor(c, loaded, projectId, 'read');
       // Honest project-level resolution (project → account → platform) + where it
       // came from, so the UI can show "Sonnet 4.6 · project default". The
       // authoritative per-request resolution still happens in the gateway.
@@ -476,6 +500,9 @@ export function registerModelsRoutes(): void {
     createRoute({
       method: 'put',
       path: '/{workspaceId}/model-defaults',
+      operationId: 'model_defaults.set',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_MODEL_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Set the project default model',
       ...auth,
@@ -522,8 +549,8 @@ export function registerModelsRoutes(): void {
             400,
           );
         }
-        // An agent outside the caller's agent scope answers as an undeclared one, before its block is read.
-        const hiddenAgent = await hiddenAgentsFor(c, writer.loaded, projectId);
+        // A declared agent outside the caller's agent scope answers as an undeclared one, before its block is read.
+        const hiddenAgent = await hiddenAgentsFor(c, writer.loaded, projectId, { write: manifest });
         if (hiddenAgent(agentName!)) return c.json(agentNotDeclaredError(manifest, agentName!, hiddenAgent)!, 409);
         const read = readAgentBlockV2(manifest, agentName!);
         if (!read.ok) {
@@ -583,6 +610,9 @@ export function registerModelsRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/model-defaults',
+      operationId: 'model_defaults.delete',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_MODEL_WRITE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'Clear the project default model',
       ...auth,
@@ -617,8 +647,9 @@ export function registerModelsRoutes(): void {
       const target = modelPreferenceTarget(scope, agentName, projectId);
       if ('error' in target) return c.json(target.error, 400);
       const done = { ok: true, scope, agentName: scope === 'agent' ? agentName : undefined };
-      // A pin of an agent outside the caller's scope is kept: the answer is the one for an agent with no pin.
-      if (scope === 'agent' && (await hiddenAgentsFor(c, writer.loaded, projectId))(agentName!)) return c.json(done);
+      // A pin of a declared agent outside the caller's scope is kept: the answer is the one for an agent with no pin.
+      // No manifest is read here, so the head config that decides "declared" is read fresh.
+      if (scope === 'agent' && (await hiddenAgentsFor(c, writer.loaded, projectId, { write: null }))(agentName!)) return c.json(done);
       await deleteAccountModelPreference({
         accountId: ownerAccountId,
         scope,

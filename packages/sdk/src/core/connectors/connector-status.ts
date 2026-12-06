@@ -113,6 +113,8 @@ export function connectorProviderLabel(provider: AdminConnector['provider']): st
   if (provider === 'channel') return 'Channel';
   if (provider === 'computer') return 'Computer';
   if (provider === 'postman') return 'Postman';
+  // A workspace App that serves the connector (`provider: app`).
+  if (provider === 'app') return 'App';
   // The catalogue's words for the same ways in.
   if (provider === 'openapi') return 'REST API';
   if (provider === 'graphql') return 'GraphQL';
