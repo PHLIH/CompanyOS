@@ -793,11 +793,15 @@ flow(
     const sandbox = await authenticatedCli(ctx, 'ops');
     const name = `CLI_OPS_${Date.now()}`;
     try {
-      await ctx.step('kortix ops finds operations by words; ops describe names a flag per parameter', async () => {
+      await ctx.step('kortix ops finds operations by words, also after a leading global flag; ops describe names a flag per parameter', async () => {
         const found = sandbox.run(['ops', 'secret', 'set']);
         const out = await found;
         requireExit(out, 0, 'kortix ops secret set');
         if (!out.stdout.includes('secrets.set')) throw new Error(`ops: ${out.stdout.slice(0, 400)}`);
+        // A leading global flag and its value are not search words.
+        const scoped = await sandbox.run(['--workspace', project.id, 'ops', 'secret', 'set']);
+        requireExit(scoped, 0, 'kortix --workspace <id> ops secret set');
+        if (!scoped.stdout.includes('secrets.set')) throw new Error(`ops after --workspace: ${scoped.stdout.slice(0, 400)}`);
         const described = await sandbox.run(['ops', 'describe', 'secrets.delete', '--json']);
         const op = parseJson<{ id: string; method: string; parameters: Array<{ name: string }> }>(described, 'kortix ops describe');
         if (op.id !== 'secrets.delete' || op.method !== 'DELETE' || !op.parameters.some((p) => p.name === 'name')) throw new Error(`describe: ${JSON.stringify(op)}`);
