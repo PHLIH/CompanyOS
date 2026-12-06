@@ -7,8 +7,6 @@ import { runtimeModelCatalog } from './llm-gateway/models/runtime-catalog';
 import { runtimeAssetsManifest, warmRuntimeChunkIndex } from './runtime-assets/manifest';
 import { shutdownAuditEvents } from './shared/audit';
 import { primeComposioTransientClassifier } from './shared/composio-transient';
-import { primeDaytonaRateLimitClassifier } from './shared/daytona-rate-limit';
-import { primeDaytonaTransientClassifier } from './shared/daytona-transient';
 import { drainRequests } from './shared/drain';
 import {
   runsSingletonWorkers,
@@ -143,14 +141,10 @@ export async function prepareProcess(options: { entry: boolean }): Promise<void>
   if (options.entry && process.pid === 1) {
     appLogger.warn('[startup] Running as PID 1 without an init: orphaned git processes are never reaped. Start the image with its ENTRYPOINT (tini), or set init: true.');
   }
-  // Pre-load the provider SDK error classes, so the synchronous classifiers
-  // (`app.onError`, provider retries) have their strongest instanceof signal
-  // from the first failure on. Fire-and-forget: each classifier's name /
-  // status / message fallbacks cover a failure that throws before these
-  // resolve (shared/daytona-rate-limit.ts, daytona-transient.ts,
-  // composio-transient.ts).
-  void primeDaytonaRateLimitClassifier();
-  void primeDaytonaTransientClassifier();
+  // Pre-load the Composio SDK error classes, so its synchronous classifier
+  // has its strongest instanceof signal from the first failure on.
+  // Fire-and-forget: the classifier's name / status / message fallbacks cover
+  // a failure that throws before this resolves (shared/composio-transient.ts).
   void primeComposioTransientClassifier();
   // Local REST tests use the bundled model catalog and never contact models.dev.
   if (config.KORTIX_MODEL_PRICING_LIVE_ENABLED !== '0') {

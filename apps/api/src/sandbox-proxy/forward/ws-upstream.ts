@@ -75,9 +75,9 @@ export async function resolvePreviewWsUpstream(opts: {
     return { ok: false, status: 403, message: 'not authorized' };
   }
   // Both session-data ports carry the conversation — gate on session visibility,
-  // not just account membership (see forwardToSandbox). This resolver forces
-  // opencode WebSockets to :4096 on Daytona, so keying on 8000 alone left the
-  // PTY/opencode WS leg ungated there — the same hole this PR closes on the HTTP
+  // not just account membership (see forwardToSandbox). A provider whose
+  // ingress passes :4096 through (Daytona did) would leave the PTY/opencode WS
+  // leg ungated if this keyed on 8000 alone — the same hole closed on the HTTP
   // side, one function further down the file.
   const { projectId: spaceProjectId, sessionId: spaceSessionId } = record;
   if (

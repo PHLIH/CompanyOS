@@ -8,7 +8,7 @@ import { recordAuditEvent } from '../shared/audit';
 import { escalateProviderAuthOutage } from '../shared/provider-auth';
 import { qualifiedColumn } from '../shared/sql-qualified-column';
 import { reconcileStaleBuilds } from '../snapshots/builder';
-import { reconcilePlatinumTemplateQuota, reconcileSnapshotQuota } from '../snapshots/quota-gc';
+import { reconcilePlatinumTemplateQuota } from '../snapshots/quota-gc';
 import { EMPTY_APP_IMAGE_RECLAIM_RESULT, reclaimAppDeploymentImages } from '../apps/images';
 import { sweepAppRetention } from '../apps/retention';
 import { sweepAppVolumes } from '../apps/volumes';
@@ -85,8 +85,8 @@ export function maintenanceIntervalMs(): number {
 // the `finally` never runs and the lock is stuck `true` permanently — every
 // later tick then silently no-ops via `if (maintenanceRunning) return`, with
 // zero error logs, until the process restarts. That is exactly what happened
-// 2026-07-02 (unbounded Daytona SDK calls in sandbox-reaper.ts, now bounded —
-// see platform/providers/daytona.ts). Per-call timeouts fix the KNOWN cause;
+// 2026-07-02 (unbounded provider SDK calls in sandbox-reaper.ts, now bounded
+// by per-call timeouts). Per-call timeouts fix the KNOWN cause;
 // this watchdog protects against an UNKNOWN future one: if the lock has been
 // held for longer than any real cycle plausibly takes, a tick force-breaks it
 // (loudly) instead of leaving the loop dead for good.
@@ -364,7 +364,7 @@ export async function runProjectMaintenance(): Promise<void> {
   }
 }
 
-function quotaGcFailed(provider: 'daytona' | 'platinum', err: unknown) {
+function quotaGcFailed(provider: 'platinum', err: unknown) {
   escalateProviderAuthOutage(provider, 'snapshot quota GC', err);
   console.warn(
     `[project-maintenance] ${provider} snapshot quota GC failed:`,
@@ -401,7 +401,7 @@ function runMaintenanceSweeps() {
     // status with no running box behind them — invisible to the provider reaper
     // above (which keys off an `active` sandbox row). A stuck row reads as a
     // live session in every list and status view. DB-only, so it drains
-    // even while Daytona is throttling the box reaper.
+    // even while the provider is throttling the box reaper.
     stuckSessions: () => sweepOrEmpty(() => reconcileStuckActiveSessions(), '[project-maintenance] stuck-session reconcile failed:', () => ({ candidates: 0, reconciled: 0, billingClosed: 0, errors: 0 })),
     // Prompt-delivery backstop: execute queued session_lifecycle_commands the
     // scheduler drain should have taken minutes ago (leader dead / scheduler
@@ -425,10 +425,9 @@ function runMaintenanceSweeps() {
     // restart/crash, globally across all projects.
     staleBuilds: () => sweepOrEmpty(() => reconcileStaleBuilds(), '[project-maintenance] stale-build reconcile failed:', () => ({ checked: 0, closedReady: 0, closedFailed: 0 })),
     // GC superseded template snapshots (content-addressed names orphaned by
-    // every identity drift) before a provider's org image cap fills up:
-    // Daytona 100 snapshots, Platinum `PLATINUM_TEMPLATE_QUOTA` templates.
-    // Pressure-gated + bounded; no-op while the ORG total is small.
-    snapshotGc: () => reconcileSnapshotQuota().catch((err) => quotaGcFailed('daytona', err)),
+    // every identity drift) before the org image cap fills up: Platinum
+    // `PLATINUM_TEMPLATE_QUOTA` templates. Pressure-gated + bounded; no-op
+    // while the ORG total is small.
     platinumTemplateGc: () => reconcilePlatinumTemplateQuota().catch((err) => quotaGcFailed('platinum', err)),
     // App deployment images (`kortix-app-<deploymentId>`): one per build,
     // counted against Platinum's per-org template cap. The quota GC above
@@ -537,7 +536,6 @@ function logMaintenanceCycle(
     branches,
     computeTick,
     staleBuilds,
-    snapshotGc,
     platinumTemplateGc,
     appImages,
     connectorAttachments,
@@ -571,7 +569,6 @@ function logMaintenanceCycle(
       computeTick.reconciled ||
       staleBuilds.closedReady ||
       staleBuilds.closedFailed ||
-      snapshotGc.deleted ||
       platinumTemplateGc.deleted ||
       appImages.released ||
       appImages.runtimesRemoved ||
@@ -614,7 +611,7 @@ function logMaintenanceCycle(
       branches,
       computeTick,
       staleBuilds,
-      snapshotGc,
+      platinumTemplateGc,
       appImages,
       connectorAttachments,
       promptAttachments,

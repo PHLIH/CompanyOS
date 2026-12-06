@@ -28,11 +28,11 @@ const IGNORE = new Set([
 // Exception by path: tar 7 below the packages listed here. Every tar advisory
 // of 2026-12-01/02 (symlink escapes, PAX parsing) has its only fix in tar 8,
 // whose create() returns a web stream and breaks these callers. None of them
-// extracts an archive from a user: @daytonaio/sdk packs our own Dockerfile
-// context, electron-builder and node-gyp unpack Electron and Node headers at
-// desktop build time, and blume's @vercel/nft runs at docs build time. Our own
-// code uses tar 8. A tar 7 path anywhere else still fails.
-const IGNORE_VIA = { tar: ['@daytonaio/sdk@', 'electron-builder@', 'blume@'] };
+// extracts an archive from a user: electron-builder and node-gyp unpack
+// Electron and Node headers at desktop build time, and blume's @vercel/nft runs
+// at docs build time. Our own code uses tar 8. A tar 7 path anywhere else
+// still fails.
+const IGNORE_VIA = { tar: ['electron-builder@', 'blume@'] };
 const RANK = { info: 0, low: 1, moderate: 2, high: 3, critical: 4 };
 const exempt = (a) =>
   IGNORE.has(a.github_advisory_id) ||

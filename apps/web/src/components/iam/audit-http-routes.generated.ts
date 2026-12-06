@@ -1260,7 +1260,6 @@ const AUDIT_HTTP_ROUTE_KEYS = [
   "POST|v1|webhooks|events|:provider",
   "POST|v1|webhooks|phone|telnyx",
   "POST|v1|webhooks|projects|:workspaceId|:slug",
-  "POST|v1|webhooks|sandbox|daytona",
   "POST|v1|webhooks|slack",
   "POST|v1|webhooks|slack|:workspaceId",
   "POST|v1|webhooks|slack|:workspaceId|commands",

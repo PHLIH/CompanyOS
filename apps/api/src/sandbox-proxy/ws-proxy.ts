@@ -11,7 +11,7 @@
 //      on a WebSocket, so it dials with a single-use `?ws_ticket=` minted by
 //      `POST /v1/p/ws-ticket` (ws-ticket.ts). A native client (the CLI) sends
 //      `Authorization: Bearer`. `?token=` is deprecated: see below.
-//   2. resolves the upstream WS URL + headers (Daytona preview link + service
+//   2. resolves the upstream WS URL + headers (provider preview link + service
 //      key + signed user-context), and
 //   3. pipes bytes both ways once Bun upgrades the client socket.
 //
@@ -420,7 +420,7 @@ export const previewWsHandlers = {
     let upstream: WebSocket;
     try {
       // Bun extends the WebSocket constructor with a `headers` option so we can
-      // forward the Daytona preview token / service key / signed user-context.
+      // forward the provider preview token / service key / signed user-context.
       upstream = new WebSocket(state.url, { headers: state.headers } as any);
     } catch (err) {
       invalidateFailedHandshake();

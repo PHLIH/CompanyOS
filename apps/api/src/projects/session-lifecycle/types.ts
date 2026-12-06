@@ -232,6 +232,10 @@ export interface ContinueSessionCommand {
    *  them from this turn on (`bindSessionTurnIdentity`). Set by the prompt
    *  route for a non-agent caller; absent keeps the token's identity. */
   bindTurnIdentity?: boolean;
+  /** `userId` is a person whose answer, decision or note this is: the drain
+   *  re-checks, at delivery, that they may run the agent the delivery runs
+   *  (`assertSenderMayRunAgent`). See `QueuedContinueSessionPayload.checkSenderAgent`. */
+  checkSenderAgent?: boolean;
   /**
    * The person who wrote this prompt (`inboxPromptPersonId`), when one did.
    * The model reads their name above it (`author` on the runtime prompt body,

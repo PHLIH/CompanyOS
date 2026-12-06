@@ -757,7 +757,7 @@ export function registerProjectSettingsRoutes(): void {
       // Switching to a safe target (null clear, the platform-default provider, or
       // the already-active provider) is applied immediately and returns the
       // updated project (back-compat). Switching to a DIFFERENT enabled provider
-      // (the Daytona→Platinum case) does NOT flip the active provider now — it
+      // does NOT flip the active provider now — it
       // records a durable transition, keeps the source active for new sessions,
       // and returns a PREPARATION object the UI polls until the target image is
       // built + verified, then activated.
@@ -789,7 +789,7 @@ export function registerProjectSettingsRoutes(): void {
   );
 
   // GET /:projectId/sandbox-provider/transition — poll the durable provider-migration
-  // transition for this project. The PATCH prepare branch (Daytona→Platinum) returns
+  // transition for this project. The PATCH prepare branch returns
   // a `kind:'preparation'` body but does NOT flip the active provider; the client
   // polls this endpoint until the transition reaches a terminal status. Project-scoped
   // (loadProjectForUser rejects cross-project/non-member with a 404, same scoping as

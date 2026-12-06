@@ -204,6 +204,11 @@ export interface QueuedContinueSessionPayload {
    *  `ContinueSessionCommand.bindTurnIdentity`. Absent on older rows, which
    *  keep the token's identity. */
   bindTurnIdentity?: boolean;
+  /** The row's `actor_user_id` is a person whose answer, decision or note
+   *  this is (a follow-up from `deliverThroughQueue`). The drain re-checks
+   *  that they may run the agent the delivery runs, as it does for a
+   *  `bindTurnIdentity` prompt. Absent on rows queued before the check. */
+  checkSenderAgent?: boolean;
   /** The Kortix session whose agent sent this prompt. Absent when a person
    *  sent it. Set by the server from the caller's credential, never the body. */
   authorSessionId?: string;

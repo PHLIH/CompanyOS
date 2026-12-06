@@ -77,7 +77,7 @@ function refusalInput() {
       agentName: null,
       projectId: 'proj-1',
       accountId: 'acct-1',
-      provider: 'daytona',
+      provider: 'platinum',
       status: 'active',
       baseUrl: '',
       serviceKey: null,

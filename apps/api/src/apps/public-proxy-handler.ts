@@ -10,7 +10,7 @@ import { enqueueCurrentAppRuntime } from './deployment-worker';
 import { authorizeAppRequest, authorizeServiceRequest, resolveAppViewerUserId, bindAppViewerSession, appViewerEndpointResponse,
   appTokenResponse, appViewerContextHeader } from './public-proxy-access';
 import { resolveServedAppRequest, verifyAppEdgeRequest } from './public-proxy-edge';
-import { appPublicStatusResponse, publicDeploymentStatus, appPublicUnavailableResponse, appProviderStoppedResponse, appColdStartUpstreamResponse } from './public-proxy-status';
+import { appPublicStatusResponse, publicDeploymentStatus, appPublicUnavailableResponse, appColdStartUpstreamResponse } from './public-proxy-status';
 import { loadPublicAppState, loadPublicApp, ensureAppRuntimeRunning, appRuntimeNeedsWake, releaseServes } from './public-proxy-runtime';
 import { appUpstreamHeaders, appPublicResponseHeaders, kortixPageOnOwnDomain, ownDomainHost } from './public-proxy-headers';
 import { serveStaticDeployment } from './static-site';
@@ -236,7 +236,7 @@ export async function proxyRunningApp(
   };
 
   const { upstream, recoveredProvider, starting } = await fetchWithRecovery(
-    fetchUpstream, recoverProviderRuntime, startingResponse, () => runtime.provider as SandboxProviderName,
+    fetchUpstream, recoverProviderRuntime, startingResponse,
     replayableRequest, coldStart,
     async () => (await hosting.providerStatus(runtime.provider as SandboxProviderName, runtime.externalId)) === 'stopped',
   );
@@ -260,7 +260,6 @@ export async function fetchWithRecovery(
   fetchUpstream: () => Promise<Response>,
   recoverProviderRuntime: (force: boolean) => Promise<void>,
   startingResponse: () => Promise<Response>,
-  provider: () => SandboxProviderName,
   replayableRequest: boolean,
   coldStart: boolean,
   providerStopped: () => Promise<boolean> = async () => false,
@@ -292,30 +291,6 @@ export async function fetchWithRecovery(
         upstream = await fetchUpstream();
       } catch {
         return { starting: await startingResponse() };
-      }
-    }
-  }
-
-  // 400 is Daytona's shape for a runtime it can no longer reach.
-  if (upstream.status === 400) {
-    const body = await upstream.clone().text().catch(() => '');
-    if (appProviderStoppedResponse(provider(), upstream.status, body)) {
-      await upstream.body?.cancel().catch(() => {});
-      if (coldStart) return { starting: await startingResponse() };
-      try {
-        await recoverProviderRuntime(true);
-        recoveredProvider = true;
-        if (!replayableRequest) return { starting: await startingResponse() };
-        upstream = await fetchUpstream();
-      } catch {
-        return { starting: await startingResponse() };
-      }
-      if (upstream.status === 400 || upstream.status >= 502) {
-        const retryBody = await upstream.clone().text().catch(() => '');
-        if (appProviderStoppedResponse(provider(), upstream.status, retryBody)) {
-          await upstream.body?.cancel().catch(() => {});
-          return { starting: await startingResponse() };
-        }
       }
     }
   }

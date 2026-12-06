@@ -1256,28 +1256,6 @@
       "count": 1
     }
   },
-  "src/platform/providers/daytona-state.ts": {
-    "kortix-api/replica-local": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 1
-    }
-  },
-  "src/platform/providers/daytona.ts": {
-    "kortix-api/projects-surface": {
-      "count": 1
-    },
-    "kortix-api/replica-local": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 3
-    },
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
   "src/platform/providers/index.ts": {
     "kortix-api/replica-local": {
       "count": 1
@@ -1366,7 +1344,7 @@
   },
   "src/platform/webhooks/routes.ts": {
     "no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "src/platform/webhooks/sandbox-webhooks.ts": {
@@ -1387,11 +1365,6 @@
   "src/projects/change-request-merge.ts": {
     "kortix-api/git-config-read": {
       "count": 1
-    }
-  },
-  "src/projects/disk-quota-guard.ts": {
-    "no-console": {
-      "count": 3
     }
   },
   "src/projects/git-backends/code-storage.ts": {
@@ -2330,7 +2303,7 @@
   },
   "src/sandbox-proxy/forward/retry.ts": {
     "no-console": {
-      "count": 6
+      "count": 4
     }
   },
   "src/sandbox-proxy/forward/turn-start.ts": {
@@ -2687,14 +2660,6 @@
     },
     "no-restricted-properties": {
       "count": 1
-    }
-  },
-  "src/snapshots/providers/daytona.ts": {
-    "kortix-api/replica-local": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 3
     }
   },
   "src/snapshots/providers/index.ts": {
