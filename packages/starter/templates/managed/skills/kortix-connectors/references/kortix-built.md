@@ -23,7 +23,7 @@ the provider keys and bills the workspace's credits at each call's real cost.
 
 | Action | Use |
 |---|---|
-| `search` | Web search with an answer, results and images |
+| `web_search` | Web search with an answer, results and images |
 | `scrape` | Up to 10 pages as markdown |
 | `map` | A site's URLs, then scrape the ones you need |
 | `image_search` | Images with their source pages |

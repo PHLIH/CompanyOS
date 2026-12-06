@@ -32,7 +32,7 @@ async function call(name: string, args: Record<string, unknown>) {
 
 test('search sends the Tavily request the built-in tool sends, billed to the workspace', async () => {
   answer = () => ({ answer: 'A cable tray.', results: [{ title: 'T', url: 'https://example.test/a', content: 'snip', score: 0.9 }], images: ['https://example.test/i.png'] });
-  const r = await call('search', { query: 'desk cable tray', num_results: 50, topic: 'news', time_range: 'week' });
+  const r = await call('web_search', { query: 'desk cable tray', num_results: 50, topic: 'news', time_range: 'week' });
   expect(sent).toEqual([{
     projectId: PROJECT,
     service: 'tavily',
@@ -45,7 +45,7 @@ test('search sends the Tavily request the built-in tool sends, billed to the wor
     results: [{ title: 'T', url: 'https://example.test/a', snippet: 'snip', score: 0.9, published_date: '' }],
     images: [{ url: 'https://example.test/i.png', description: '' }],
   });
-  expect((await call('search', { query: 'x', topic: 'sports' })).isError).toBe(true);
+  expect((await call('web_search', { query: 'x', topic: 'sports' })).isError).toBe(true);
 });
 
 test('scrape reads several pages; one failure does not sink the others', async () => {
@@ -83,7 +83,7 @@ test('a refused call (no credits) is a tool error the agent reads', async () => 
   answer = () => {
     throw new ToolInputError('not enough credits: Insufficient credits');
   };
-  const r = await call('search', { query: 'x' });
+  const r = await call('web_search', { query: 'x' });
   expect(r.isError).toBe(true);
   expect(r.content[0]!.text).toContain('not enough credits');
 });

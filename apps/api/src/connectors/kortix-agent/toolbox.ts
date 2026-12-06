@@ -2,7 +2,7 @@
  * `kortix_toolbox`: Kortix Toolbox, the first Kortix-managed connector. Paid
  * tools with no sign-in, billed to the workspace's credits:
  *
- * - search (Tavily), scrape and map (Firecrawl), image_search (Serper), on
+ * - web_search (Tavily), scrape and map (Firecrawl), image_search (Serper), on
  *   Kortix's own keys, on the same billed path as the router proxy the
  *   built-in tools use (`router/services/billed-proxy.ts`);
  * - find_tools, describe_tool and call_tool: the long tail, thousands of data
@@ -61,7 +61,7 @@ const clamp = (value: number | undefined, low: number, high: number, fallback: n
 
 const NATIVE_TOOLS: readonly AgentTool[] = [
   {
-    name: 'search',
+    name: 'web_search',
     title: 'Search the web',
     description:
       'Web search with a short answer, results (title, url, snippet, date) and related images. topic "news" for current events, "finance" for markets. search_depth "advanced" reads deeper and costs more.',

@@ -97,7 +97,7 @@ export default {
     const searchOne = async (query: string) => {
       try {
         if ('api' in target) {
-          const data = await toolbox(target.api, target.key, 'search', {
+          const data = await toolbox(target.api, target.key, 'web_search', {
             query,
             num_results: maxResults,
             topic: args.topic || 'general',
