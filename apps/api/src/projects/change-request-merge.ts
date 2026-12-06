@@ -23,6 +23,7 @@ import type { Actor } from '../iam/actor';
 import { authorize } from '../iam/authorize';
 import { buildDenialError } from '../iam/denial-message';
 import { assertNoGrantEscalationBy } from '../iam/agent-grant-ceiling';
+import { decideAgentBoundaryFor } from '../connectors/project-policies';
 import { actsAsFullIdentity } from '../iam/person-credential';
 import { logger } from '../lib/logger';
 import { boundedIssues } from '../openapi';
@@ -428,6 +429,30 @@ export async function checkChange(
     // Its one denial code (iam/agent-grant-ceiling.ts).
     if (error instanceof HTTPException && error.status === 403) return denialRefusal(error, 'agent_grant_escalation', null);
     throw error;
+  }
+  // And a merging agent configures another agent only as its settings allow
+  // (`kortix.@agents`); a change it could not read may change any.
+  if (caller.agentGrant?.agent) {
+    const self = caller.agentGrant.agent;
+    const targets = change.agentsChanged ?? ['*'];
+    const boundary = await decideAgentBoundaryFor(projectId, caller.agentGrant, targets);
+    if (boundary.action !== 'always_run') {
+      const others = targets.filter((name) => name !== self);
+      return {
+        ok: false,
+        status: 403,
+        code: 'agent_boundary',
+        body: {
+          error:
+            `Change request #${cr.number} changes ${others.includes('*') ? 'config this agent could not check' : `the config of ${others.join(', ')}`}. ` +
+            'A person merges it, or allows this agent under "Configure other agents" on its Kortix page.',
+          code: 'agent_boundary',
+          decision: boundary.action,
+          agents: others,
+        },
+        headSha: change.headSha,
+      };
+    }
   }
 
   // Secret check: a key the change's commits add would reach the base branch

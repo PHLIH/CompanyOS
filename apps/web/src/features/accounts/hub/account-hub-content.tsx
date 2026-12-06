@@ -131,6 +131,7 @@ import {
 import { useAccountPanelId, useHubSearchParams } from '@kortix/ui/internal/account-hub/account-hub-location';
 import { AccountPane, AccountPaneSkeleton } from './account-pane';
 import { MemberTableHead, MemberTableRow, ROLE_TONE, memberHandle, type RoleTone } from './member-table';
+import { WorkspaceAgentRows } from './workspace-agent-rows';
 import { type AccountSection, localizedAccountPaneMeta, paneWidth } from '@kortix/ui/internal/account-hub/sections';
 import { useAccountDetail } from '@kortix/ui/internal/account-hub/use-account-detail';
 import { useAccountHubSection } from '@kortix/ui/internal/account-hub/use-account-hub-access';
@@ -874,8 +875,8 @@ function GitHubConnectionCard({
 
 // ============================== MEMBERS ==============================
 
-type MemberFilter = 'all' | AccountRole | 'invited';
-const MEMBER_FILTERS: readonly MemberFilter[] = ['all', 'owner', 'admin', 'member', 'invited'];
+type MemberFilter = 'all' | AccountRole | 'invited' | 'agents';
+const MEMBER_FILTERS: readonly MemberFilter[] = ['all', 'owner', 'admin', 'member', 'agents', 'invited'];
 /** "Owner" / "Admin" / "Member" — the short role names. */
 const ACCOUNT_ROLE_KEY: Record<AccountRole, string> = {
   owner: 'text4b1b8aa3608a',
@@ -1033,7 +1034,7 @@ function MembersCard({
     const byRole =
       roleFilter === 'all'
         ? filtered
-        : roleFilter === 'invited'
+        : roleFilter === 'invited' || roleFilter === 'agents'
           ? []
           : filtered.filter((m) => m.account_role === roleFilter);
     return [...byRole].sort((a, b) => {
@@ -1221,12 +1222,14 @@ function MembersCard({
     value.kind === 'builtin' && value.role in ACCOUNT_ROLE_KEY
       ? tI18nComplete.raw(ACCOUNT_ROLE_KEY[value.role as AccountRole])
       : roleValueLabel('account', value, rolesQuery.data, tI18nComplete);
+  const tAgentRole = useTranslations('agentRole');
   const filterLabel: Record<MemberFilter, string> = {
     all: tI18nComplete.raw('texta52ace420f21'),
     owner: tI18nComplete.raw(ACCOUNT_ROLE_KEY.owner),
     admin: tI18nComplete.raw(ACCOUNT_ROLE_KEY.admin),
     member: tI18nComplete.raw(ACCOUNT_ROLE_KEY.member),
     invited: tI18nComplete.raw('text63b17becd812'),
+    agents: tAgentRole('filterAgents'),
   };
 
   return (
@@ -1481,6 +1484,17 @@ function MembersCard({
                     />
                   );
                 })}
+                {/* The agents, beside the people: the same role column. */}
+                {workspaceId && (roleFilter === 'all' || roleFilter === 'agents') ? (
+                  <WorkspaceAgentRows
+                    accountId={account.account_id}
+                    workspaceId={workspaceId}
+                    search={search}
+                    canManage={canUpdateRole}
+                    rbacEnabled={rbacEnabled}
+                    roles={rolesQuery.data}
+                  />
+                ) : null}
                 {showInvites ? (
                   <PendingInvitesSection
                     accountId={account.account_id}
@@ -1492,7 +1506,7 @@ function MembersCard({
             </div>
           )}
 
-          {members.length > 0 && sorted.length === 0 && roleFilter !== 'invited' ? (
+          {members.length > 0 && sorted.length === 0 && roleFilter !== 'invited' && roleFilter !== 'agents' ? (
             <p className="text-muted-foreground px-3 py-6 text-center text-xs">
               {tI18nComplete.raw('text4caa18882dc4')}
               {search.trim()}”.

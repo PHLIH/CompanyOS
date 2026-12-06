@@ -74,6 +74,7 @@ import { providerLabel } from './provider-label';
 
 import {
   connectedCatalogKeys,
+  connectorForEntry,
   type CatalogEntry,
 } from './catalog/catalog-entry';
 import { ConnectorBrowse } from './catalog/connector-browse';
@@ -105,6 +106,7 @@ import {
 } from './connector-routes';
 import type { McpServerApp } from './install/mcp-first';
 import { useInstall } from './install/use-install';
+import { AddForAgentContext, useAddForAgent, type AddForAgent } from './add-for-agent';
 
 import { InstallDialog } from './install/install-dialog';
 import { wayKindLabel } from './install/way-kind';
@@ -242,6 +244,14 @@ function parseScope(value: string | null): ConnectorScope | null {
 /** Which page-level modal is open, if any. Only one can be at a time. */
 type Panel = 'custom' | 'mcp';
 
+/** A built-in connector's row on an agent's Connectors view. */
+export interface BuiltInConnectorRow {
+  checked: boolean;
+  onCheckedChange?: (on: boolean) => void;
+  /** A short word beside the switch ("Limited by kortix.yaml"). */
+  note?: ReactNode;
+}
+
 /**
  * /workspaces/[id]/connectors — the standalone Connectors catalogue.
  *
@@ -285,6 +295,7 @@ export function ConnectorsPage({
   grant,
   agentPanel,
   rowControl,
+  builtInRow,
   catalogOnly = false,
 }: {
   projectId: string;
@@ -299,8 +310,12 @@ export function ConnectorsPage({
   agentPanel?: ReactNode;
   /** Agent scope only: a granted connector's own rule control (its policy-set picker), in its row. */
   rowControl?: (slug: string) => ReactNode | undefined;
-  /** Only the app catalogue (search, every app, install): the Add connector
-   *  dialog. The workspace's own connectors, tabs and title are elsewhere. */
+  /** Agent scope only: a built-in connector's row (Kortix, Kortix Toolbox),
+   *  which the `connectors` grant does not hold. `onCheckedChange` absent =
+   *  no switch: every agent holds it, and the row says "Built in". */
+  builtInRow?: (slug: string) => BuiltInConnectorRow | undefined;
+  /** Only the app catalogue (search, every app, install): the agent page's
+   *  Add connector dialog. Its own connectors, tabs and title are elsewhere. */
   catalogOnly?: boolean;
 }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
@@ -352,6 +367,8 @@ export function ConnectorsPage({
   }, [search, replaceParams]);
   // The catalogue opens on the apps that connect in one click.
   const [oneClick, setOneClick] = useState(true);
+  // Opened from an agent's page (`AddConnectorDialog` `forAgent`).
+  const forAgent = useAddForAgent();
   const [kindFilter, setKindFilter] = useState<CatalogKindFilter>('all');
   const kinds = useMemo(() => CATALOG_KIND_FILTERS[kindFilter], [kindFilter]);
   const tSharing = useI18nTranslations('accessSharing');
@@ -380,8 +397,23 @@ export function ConnectorsPage({
       canWrite,
       pendingKey,
       onInstall: (entry: CatalogEntry) => installEntry(entry, connectors),
+      ...(forAgent
+        ? {
+            turnOn: {
+              agent: forAgent.agent,
+              run: (entry: CatalogEntry) => {
+                const connector = connectorForEntry(entry, connectors);
+                if (connector) forAgent.turnOn(connector.slug);
+              },
+              isOn: (entry: CatalogEntry) => {
+                const connector = connectorForEntry(entry, connectors);
+                return connector !== null && forAgent.isOn(connector.slug);
+              },
+            },
+          }
+        : {}),
     }),
-    [canWrite, connectors, connectorsQuery.isSuccess, installEntry, pendingKey],
+    [canWrite, connectors, connectorsQuery.isSuccess, installEntry, pendingKey, forAgent],
   );
 
   // What the card actually shows, handed to the search so typing a word the
@@ -469,13 +501,17 @@ export function ConnectorsPage({
     [fullCatalog],
   );
 
-  // Built-in connectors are in every workspace: never a catalogue card.
+  // Built-in connectors are in every workspace: never a catalogue card. Opened
+  // for an agent, the catalogue also leaves out what Kortix sets up on its
+  // own page (channels, the computer): those never attach to one agent.
   const shownCatalog = useMemo(
     () => ({
       ...catalog,
-      entries: catalog.entries.filter((entry) => !isBuiltInConnector(entry.slug.replace(/-/g, '_'))),
+      entries: catalog.entries.filter(
+        (entry) => !isBuiltInConnector(entry.slug.replace(/-/g, '_')) && !(forAgent && entry.connector.kind === 'kortix'),
+      ),
     }),
-    [catalog],
+    [catalog, forAgent],
   );
 
   const filtered = useMemo(
@@ -502,7 +538,12 @@ export function ConnectorsPage({
     const slugs = connectors.map((connector) => connector.slug).filter((slug) => !isBuiltInConnector(slug));
     const toggle = agentScoped && grant?.set ? plainGrantSwitch(grant.value, slugs, grant.set) : null;
     return list.map((connector) => {
-      const switched: Pick<AccessItem, 'checked' | 'onCheckedChange'> = toggle ? toggle(connector.slug) : {};
+      const own = agentScoped && isBuiltInConnector(connector.slug) ? builtInRow?.(connector.slug) : undefined;
+      const switched: Pick<AccessItem, 'checked' | 'onCheckedChange'> = own
+        ? { checked: own.checked, ...(own.onCheckedChange ? { onCheckedChange: own.onCheckedChange } : {}) }
+        : toggle
+          ? toggle(connector.slug)
+          : {};
       return {
         id: connector.slug,
         title: connectorDisplayName(connector),
@@ -527,10 +568,18 @@ export function ConnectorsPage({
         <div className={DENSE_GRID_CLASSNAME}>
           {list.map((connector) => {
             const row = rows.get(connector.slug);
+            const own = agentScoped && isBuiltInConnector(connector.slug) ? builtInRow?.(connector.slug) : undefined;
+            const control = row?.checked && row.control && row.control !== '—' ? row.control : null;
             const toggle =
-              agentScoped && row?.onCheckedChange ? (
+              own && !own.onCheckedChange ? (
                 <span className="flex items-center gap-2">
-                  {row.checked && row.control && row.control !== '—' ? row.control : null}
+                  {control}
+                  <span className="text-muted-foreground text-xs">{tAgentScope('builtIn')}</span>
+                </span>
+              ) : agentScoped && row?.onCheckedChange ? (
+                <span className="flex items-center gap-2">
+                  {own?.note}
+                  {control}
                   <Switch
                     aria-label={connectorDisplayName(connector)}
                     checked={row.checked === true}
@@ -996,29 +1045,39 @@ export function AddConnectorDialog({
   projectId,
   open,
   onOpenChange,
+  forAgent = null,
 }: {
   projectId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Opened from an agent's page: the new connector comes back to it, turned on. */
+  forAgent?: AddForAgent | null;
 }) {
   const tTable = useI18nTranslations('connectorTable');
-  // Every way in ends on another page (the new connector's): the dialog closes there.
+  // Every way in ends on another page (the new connector's, or the agent's
+  // with `?grant=`): the dialog closes there.
   const pathname = useUiPathname();
-  const openedOn = useRef(pathname);
+  const search = useUiSearchParams();
+  const grant = search?.get('grant') ?? null;
+  const openedOn = useRef({ pathname, grant });
   useEffect(() => {
-    if (pathname !== openedOn.current) onOpenChange(false);
-  }, [pathname, onOpenChange]);
+    if (pathname !== openedOn.current.pathname || grant !== openedOn.current.grant) onOpenChange(false);
+  }, [pathname, grant, onOpenChange]);
   return (
     <Modal open={open} onOpenChange={onOpenChange}>
       <ModalContent className="lg:max-w-5xl">
         <ModalHeader>
-          <ModalTitle>{tTable('addConnector')}</ModalTitle>
-          <ModalDescription>{tTable('addConnectorDescription')}</ModalDescription>
+          <ModalTitle>{forAgent ? tTable('addConnectorFor', { agent: forAgent.agent }) : tTable('addConnector')}</ModalTitle>
+          <ModalDescription>
+            {forAgent ? tTable('addConnectorForDescription', { agent: forAgent.agent }) : tTable('addConnectorDescription')}
+          </ModalDescription>
         </ModalHeader>
         <ModalBody className="max-h-[75vh] overflow-y-auto">
           {/* Embedded: the dialog names it, so the page's own heading and gutters go. */}
           <CapabilityShellEmbedProvider value={{ agentName: '', className: 'px-0 pt-0 pb-2 md:px-0' }}>
-            <ConnectorsPage projectId={projectId} catalogOnly />
+            <AddForAgentContext.Provider value={forAgent}>
+              <ConnectorsPage projectId={projectId} catalogOnly />
+            </AddForAgentContext.Provider>
           </CapabilityShellEmbedProvider>
         </ModalBody>
       </ModalContent>

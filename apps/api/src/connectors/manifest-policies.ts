@@ -1,4 +1,5 @@
 import { areValidConditions, isValidMatcher, MAX_POLICY_SETS_PER_CONNECTOR, MAX_RULES_PER_POLICY_SET, POLICY_SETS_UNSUPPORTED_PROVIDERS, policySetNameError } from '@kortix/manifest-schema';
+import type { AgentGrant } from '@kortix/db';
 import { type DefaultMode, type ProjectPolicySpec, configReaderAt, extractProjectPolicies, projectPoliciesToManifestEntries, projectPolicySettingsToManifest, type ConnectorPolicyAction, type ConnectorPolicySpec, extractConnectors, extractAgents, grantsByAgent, loadManifestForEdit } from '../projects/surface';
 import { type RulesMatrix, rulesMatrix } from './agent-rules-matrix';
 import { normalizeConditions } from './policy';
@@ -526,6 +527,18 @@ export async function rulesMatrixFromManifest(projectId: string): Promise<RulesM
   if (!row) return null;
   const manifest = await readRulesManifest(row);
   if (!manifest) return null;
+  return rulesMatrixOf(manifest);
+}
+
+/** Every declared agent's grant from kortix.yaml, by name. Null: no project, or the manifest cannot be read. */
+export async function manifestAgentGrantsFor(projectId: string): Promise<Map<string, AgentGrant> | null> {
+  const row = await loadRow(projectId);
+  if (!row) return null;
+  const manifest = await loadManifestForEdit(row).catch(() => null);
+  return manifest ? grantsByAgent(extractAgents(manifest)) : null;
+}
+
+function rulesMatrixOf(manifest: Awaited<ReturnType<typeof loadManifestForEdit>>): RulesMatrix {
   const connectors = connectorEntries(manifest)
     .filter((entry) => typeof entry?.slug === 'string')
     .map((entry) => ({

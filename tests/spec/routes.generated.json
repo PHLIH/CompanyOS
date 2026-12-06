@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 2004,
-  "aliases": 795,
+  "count": 2012,
+  "aliases": 799,
   "routes": [
     {
       "method": "GET",
@@ -1690,6 +1690,21 @@
       "path": "/v1/connectors/oauth2/client-metadata.json"
     },
     {
+      "method": "GET",
+      "path": "/v1/connectors/projects/:workspaceId/access",
+      "aliasOf": "/v1/connectors/workspaces/:workspaceId/access"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/connectors/projects/:workspaceId/agents/:agentName/access",
+      "aliasOf": "/v1/connectors/workspaces/:workspaceId/agents/:agentName/access"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/connectors/projects/:workspaceId/agents/:agentName/access/:slug",
+      "aliasOf": "/v1/connectors/workspaces/:workspaceId/agents/:agentName/access/:slug"
+    },
+    {
       "method": "POST",
       "path": "/v1/connectors/projects/:workspaceId/attachments",
       "aliasOf": "/v1/connectors/workspaces/:workspaceId/attachments"
@@ -1728,6 +1743,11 @@
       "method": "DELETE",
       "path": "/v1/connectors/projects/:workspaceId/connectors/:slug",
       "aliasOf": "/v1/connectors/workspaces/:workspaceId/connectors/:slug"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/connectors/projects/:workspaceId/connectors/:slug/access",
+      "aliasOf": "/v1/connectors/workspaces/:workspaceId/connectors/:slug/access"
     },
     {
       "method": "GET",
@@ -1885,6 +1905,18 @@
       "aliasOf": "/v1/connectors/workspaces/:workspaceId/sessions/:sessionId/connect-requests"
     },
     {
+      "method": "GET",
+      "path": "/v1/connectors/workspaces/:workspaceId/access"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/connectors/workspaces/:workspaceId/agents/:agentName/access"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/connectors/workspaces/:workspaceId/agents/:agentName/access/:slug"
+    },
+    {
       "method": "POST",
       "path": "/v1/connectors/workspaces/:workspaceId/attachments"
     },
@@ -1915,6 +1947,10 @@
     {
       "method": "DELETE",
       "path": "/v1/connectors/workspaces/:workspaceId/connectors/:slug"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/connectors/workspaces/:workspaceId/connectors/:slug/access"
     },
     {
       "method": "GET",

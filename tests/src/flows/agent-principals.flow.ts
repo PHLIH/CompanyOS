@@ -20,6 +20,7 @@
  * Denials follow spec §4: `403 { code, action }`.
  */
 import { flow } from '../core/flow';
+import { waitFor } from '../core/poll';
 import type { FlowContext, Principal, TeamFixture } from '../core/types';
 import { CliSandbox } from '../fixtures/cli';
 import {
@@ -1030,6 +1031,7 @@ flow(
       'POST /v1/workspaces/:projectId/secrets',
       'POST /v1/workspaces/:projectId/secrets/:identifier/grant',
       'GET /v1/workspaces/:projectId/agents/:agentName/config',
+      'POST /v1/workspaces/:projectId/approvals/:executionId',
     ],
   },
   async (ctx) => {
@@ -1081,14 +1083,17 @@ flow(
         const r = await keeper.client.post(grantPath, { agent: 'keeper' }, { params: { projectId: project.id, identifier: 'AGP_OTHER' } });
         r.status(403).body().has('$.code', 'agent_grant_escalation');
       });
-      await ctx.step('`keeper` granting `courier` AGP_KEEP, which it holds → 200, written', async () => {
+      await ctx.step('`keeper` granting `courier` AGP_KEEP, which it holds: it configures another agent → 202 pending_approval; the owner approves and the grant is written', async () => {
         const r = await keeper.client.post(grantPath, { agent: 'courier' }, { params: { projectId: project.id, identifier: 'AGP_KEEP' } });
-        r.status(200).body().has('$.agent', 'courier').has('$.already_granted', false);
-        const config = await world.owner.get('/v1/workspaces/:projectId/agents/:agentName/config', { params: { projectId: project.id, agentName: 'courier' } });
-        config.status(200);
-        if (!JSON.stringify(config.json<any>().block?.secrets ?? []).includes('AGP_KEEP')) {
-          throw new Error(`courier's committed grant lacks AGP_KEEP: ${JSON.stringify(config.json<any>().block)}`);
-        }
+        r.status(202).body().has('$.status', 'pending_approval').has('$.operation', 'secrets.grant');
+        const executionId = r.json<{ execution_id: string }>().execution_id;
+        (await world.owner.post('/v1/workspaces/:projectId/approvals/:executionId', { decision: 'approve' }, { params: { projectId: project.id, executionId } })).status([200, 201]);
+        const courierSecrets = async () => {
+          const config = await world.owner.get('/v1/workspaces/:projectId/agents/:agentName/config', { params: { projectId: project.id, agentName: 'courier' } });
+          config.status(200);
+          return JSON.stringify(config.json<any>().block?.secrets ?? []);
+        };
+        await waitFor(courierSecrets, { until: (s) => s.includes('AGP_KEEP'), timeoutMs: 60_000, intervalMs: 1_000, description: "courier's committed grant carries AGP_KEEP" });
         // The route re-serialized kortix.yaml; restore the layout the edits below match.
         await world.writeManifest(manifest(agents(['AGP_KEEP'])));
       });
@@ -1123,14 +1128,17 @@ flow(
         await agentGit(['pull', '--ff-only', 'origin', 'main']);
       });
 
-      await ctx.step('a CR granting `merger` project.trigger.create, which builder holds: the agent merges it (200); main carries the change', async () => {
+      await ctx.step('a CR granting `merger` project.trigger.create, which builder holds: it configures another agent, so builder\'s merge → 403 agent_boundary and main does not move; the owner merges it (200) and main carries the change', async () => {
         const manifestPath = join(work, 'kortix.yaml');
         const current = await readFile(manifestPath, 'utf8');
         await writeFile(manifestPath, current.replace(/(merger:\n {4}kortix_permissions: \[[^\]]*)\]/, '$1,"project.trigger.create"]'));
         if ((await readFile(manifestPath, 'utf8')) === current) throw new Error('manifest edit did not apply');
         await commitAndPush('agents: let merger create triggers');
         const crId = await openCr('Merger creates triggers');
-        const r = await mergeAs(run.client, crId);
+        const before = await mainSha();
+        (await mergeAs(run.client, crId)).status(403).body().has('$.code', 'agent_boundary').has('$.decision', 'require_approval');
+        if ((await mainSha()) !== before) throw new Error('a refused merge moved main');
+        const r = await mergeAs(world.owner, crId);
         r.status(200).body().has('$.change_request.status', 'merged');
         await agentGit(['pull', '--ff-only', 'origin', 'main']);
         if (!/merger:\n {4}kortix_permissions: \[[^\]]*"project\.trigger\.create"\]/.test(await readFile(manifestPath, 'utf8'))) {

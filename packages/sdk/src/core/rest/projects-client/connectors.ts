@@ -1525,7 +1525,11 @@ export async function upsertConnectorPolicySet(
  * asks a person for each. A tool whose name says nothing gets the rule too.
  * Applying a template replaces the set's rules.
  */
-export type ConnectorPolicySetTemplate = 'read_only' | 'ask_before_writes';
+/**
+ * `read_access`: likely reads run, every other tool asks first.
+ * `full_access`: every tool runs. A workspace rule still wins over both.
+ */
+export type ConnectorPolicySetTemplate = 'read_only' | 'ask_before_writes' | 'read_access' | 'full_access';
 
 /** One agent on one connector: may it use it, and under which rule set. */
 export interface ConnectorAgentRow {
@@ -1556,6 +1560,86 @@ export interface ConnectorRulesMatrix {
 /** Who uses which connector under which rule set, in one request. */
 export async function getConnectorRulesMatrix(projectId: string) {
   return unwrap(await backendApi.get<ConnectorRulesMatrix>(`/connectors/workspaces/${projectId}/rules-matrix`));
+}
+
+/**
+ * What one agent may do on one connector: the accounts it runs as, each with
+ * its rule set (`null` = the connector's base rules). `source` says who
+ * decides: the agent's access rows, its kortix.yaml grant, a built-in
+ * connector, or nothing (`granted: false`).
+ */
+export interface AgentConnectorAccessCell {
+  granted: boolean;
+  source: 'access' | 'manifest' | 'built_in' | 'none';
+  /** The rule set of a call that names no account. */
+  policy_set: string | null;
+  accounts: Array<{ connection_id: string; label: string; owner_type: string; policy_set: string | null; default: boolean }>;
+  /** The account a call that names none runs as. */
+  runs_as: { connection_id: string; label: string } | null;
+  problem: null | 'no_account' | 'ask_each_time' | 'rule_set_missing';
+}
+
+/** A connector as the access views list it: its rule sets and every account that can be given. */
+export interface AccessConnector {
+  slug: string;
+  name: string;
+  built_in: boolean;
+  policy_sets: string[];
+  /** Every account of the connector that can be given to an agent. */
+  available_accounts: Array<{ connection_id: string; label: string; owner_type: string; is_default: boolean }>;
+}
+
+/** One agent's connectors, each with the accounts it runs as and their rule sets. */
+export async function getAgentConnectorAccess(projectId: string, agentName: string) {
+  return unwrap(
+    await backendApi.get<{ agent: string; connectors: Array<AccessConnector & AgentConnectorAccessCell> }>(
+      `/connectors/workspaces/${projectId}/agents/${encodeURIComponent(agentName)}/access`,
+    ),
+  );
+}
+
+/** Every connector × every declared agent: the accounts each runs as and their rule sets, in one request. */
+export async function getConnectorAccessView(projectId: string) {
+  return unwrap(
+    await backendApi.get<{
+      connectors: AccessConnector[];
+      agents: Array<{ agent: string; cells: Record<string, AgentConnectorAccessCell> }>;
+    }>(`/connectors/workspaces/${projectId}/access`),
+  );
+}
+
+/** One connector's agents, each with the accounts it runs as and their rule sets. */
+export async function listConnectorAccess(projectId: string, slug: string) {
+  return unwrap(
+    await backendApi.get<AccessConnector & { agents: Array<{ agent: string } & AgentConnectorAccessCell> }>(
+      `/connectors/workspaces/${projectId}/connectors/${encodeURIComponent(slug)}/access`,
+    ),
+  );
+}
+
+/** One account an agent is given on a connector. `connection_id: null` for a built-in connector. */
+export interface AgentConnectorAccessInput {
+  connection_id: string | null;
+  policy_set: string | null;
+  default?: boolean;
+}
+
+/**
+ * Set the accounts an agent runs a connector as, each with its rule set. Replaces
+ * what it had; `[]` returns the agent to its kortix.yaml grant. People only.
+ */
+export async function setAgentConnectorAccess(
+  projectId: string,
+  agentName: string,
+  slug: string,
+  accounts: AgentConnectorAccessInput[],
+) {
+  return unwrap(
+    await backendApi.put<{ ok: true; agent: string; slug: string }>(
+      `/connectors/workspaces/${projectId}/agents/${encodeURIComponent(agentName)}/access/${encodeURIComponent(slug)}`,
+      { accounts },
+    ),
+  );
 }
 
 /** OAuth2 client credentials for a connector's shared account. `token_endpoint_auth_method` defaults to `client_secret_basic`. */

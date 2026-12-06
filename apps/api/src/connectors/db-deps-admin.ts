@@ -1,5 +1,6 @@
 /** Admin reads and writes on one connector: secret binding, policies, config, and the computer-connector profile writes. */
 import {
+  agentConnectorAccess,
   connectorConnections,
   connectorActions,
   connectorPolicySets,
@@ -389,8 +390,19 @@ export async function listConnectorPolicySets(
       .limit(1),
   ]);
   if (!fromManifest && !row) return null;
-  const agentsOf = (name: string) =>
-    fromManifest && Object.hasOwn(fromManifest.agents, name) ? fromManifest.agents[name]! : [];
+  // Who uses a set: kortix.yaml's `agents.<a>.policy_sets`, and every agent
+  // whose access rows (`agent_connector_access`) run under it.
+  const accessUsers = row
+    ? await db
+        .selectDistinct({ agent: agentConnectorAccess.agentName, set: agentConnectorAccess.policySet })
+        .from(agentConnectorAccess)
+        .where(and(eq(agentConnectorAccess.connectorId, row.connectorId), isNotNull(agentConnectorAccess.policySet)))
+    : [];
+  const agentsOf = (name: string) => {
+    const listed = fromManifest && Object.hasOwn(fromManifest.agents, name) ? fromManifest.agents[name]! : [];
+    const viaAccess = accessUsers.filter((u) => u.set === name).map((u) => u.agent);
+    return [...new Set([...listed, ...viaAccess])].sort((a, b) => a.localeCompare(b));
+  };
   if (row) {
     const stored = await db
       .select()

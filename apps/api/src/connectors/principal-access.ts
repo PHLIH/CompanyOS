@@ -30,6 +30,7 @@ import { KORTIX_CONNECTOR_SLUG } from '../iam/kortix-rules';
 import { TOOLBOX_CONNECTOR_SLUG } from './kortix-agent/host';
 import type { AgentGrant } from '@kortix/db';
 import { isMyKortixAgentName } from '@kortix/shared';
+import { accessPolicySet } from '../iam/agent-connector-access';
 import { agentMayUseConnector, agentPolicySet } from '../iam/agent-scope';
 import { canonicalConnectorAlias } from '../shared/connector-alias';
 import type { CallPolicySet } from './gateway';
@@ -73,17 +74,31 @@ export function principalMayUseConnector(
 export function callPolicySetOf(
   p: Pick<ConnectorAccessPrincipal, 'agentGrant' | 'inheritedGrants'>,
   connectorSlug: string,
+  /** The account the call runs as, once resolved: with access rows, its row's set decides. */
+  connectionId?: string | null,
 ): CallPolicySet | null {
   const slug = canonicalConnectorAlias(connectorSlug);
+  const grant = deciderGrantOf(p, slug);
+  if (!grant) return null;
+  const byAccount = connectionId === undefined ? null : accessPolicySet(grant, slug, connectionId);
+  const name = byAccount?.given ? byAccount.policySet : agentPolicySet(grant, slug);
+  return name === null ? null : { name, agent: grant.agent, manifestCommit: grant.manifestCommit ?? null };
+}
+
+/**
+ * The grant that decides a call on this connector: the caller's own when it
+ * reaches the connector, else the nearest inherited one that does. Its access
+ * rows (if any) pick the account and the rule set.
+ */
+export function deciderGrantOf(
+  p: Pick<ConnectorAccessPrincipal, 'agentGrant' | 'inheritedGrants'>,
+  connectorSlug: string,
+): AgentGrant | null {
+  const slug = canonicalConnectorAlias(connectorSlug);
   const grant = p.agentGrant ?? null;
-  if (grant && agentMayUseConnector(grant, slug)) {
-    const name = agentPolicySet(grant, slug);
-    return name === null ? null : { name, agent: grant.agent, manifestCommit: grant.manifestCommit ?? null };
-  }
+  if (grant && agentMayUseConnector(grant, slug)) return grant;
   for (const inherited of p.inheritedGrants ?? []) {
-    if (!inherited || !agentMayUseConnector(inherited, slug)) continue;
-    const name = agentPolicySet(inherited, slug);
-    return name === null ? null : { name, agent: inherited.agent, manifestCommit: inherited.manifestCommit ?? null };
+    if (inherited && agentMayUseConnector(inherited, slug)) return inherited;
   }
   return null;
 }

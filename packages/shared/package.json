@@ -9,6 +9,7 @@
     "./built-in-connectors": "./src/built-in-connectors.ts",
     "./audit-labels": "./src/audit-labels.ts",
     "./my-kortix-agent": "./src/my-kortix-agent.ts",
+    "./built-in-connectors": "./src/built-in-connectors.ts",
     "./channel-descriptors": "./src/channel-descriptors.ts",
     "./artifact-doc": "./src/artifact-doc.ts",
     "./brand-css": "./src/brand-css.generated.ts",

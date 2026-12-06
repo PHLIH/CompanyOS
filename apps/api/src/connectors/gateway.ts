@@ -358,12 +358,19 @@ export interface GatewayDeps {
    *  connector defines no such set: the call is blocked. A deps without this
    *  loader blocks every call that names a set. */
   loadPolicySet?(connectorId: string, name: string): Promise<Policy[] | null>;
+  /** The rule set a call runs under once its account is known: an agent given
+   *  accounts (`agent_connector_access`) runs each under its own set. */
+  policySetForAccount?(slug: string, connectionId: string | null): CallPolicySet | null;
   /** Project-scoped policies (fully-qualified patterns over <slug>.<path>). */
   loadProjectPolicies?(projectId: string): Promise<Policy[]>;
   /** Project's policy.default_mode setting (risk | allow_all). Defaults to allow_all. */
   loadDefaultMode?(projectId: string): Promise<DefaultMode>;
   /** The calling session's trust (shared/session-trust.ts). Absent: every caller is a principal. */
   sessionTrust?(sessionId: string): Promise<'principal' | 'untrusted'>;
+  /** The agent the caller acts as (its agent grant); none for a person. For the agent boundary. */
+  callerAgent?: string | null;
+  /** The agents a `kortix` operation configures with these arguments (projects/lib/agent-boundary-targets.ts). */
+  boundaryTargets?(operationId: string, args: Record<string, unknown>): Promise<string[] | null>;
   /** Records the audit row; returns the new execution id used in the approval URL. */
   recordExecution(rec: ExecutionRecord): Promise<string | null>;
   /** Set (`true`) or clear (`false`) `metadata.credential_rejected_at` on a
@@ -1097,6 +1104,12 @@ export async function handleCall(deps: GatewayDeps, input: CallInput): Promise<C
     return { status: 'denied', reason };
   }
 
+  // The account is resolved now: its rule set decides (the caller's set for
+  // an agent with no access rows, so nothing changes for it).
+  if (deps.policySetForAccount) {
+    input = { ...input, policySet: deps.policySetForAccount(resolved.slug, connector.connectionId ?? null) };
+  }
+
   const loadedAction = await deps.loadAction(connector.connectorId, input.actionPath, connector.provider);
   // A call that runs as no account reaches no person's identity: a read, so a workspace that asks before writes does not ask.
   const action = loadedAction && accountless ? { ...loadedAction, risk: 'read' as const } : loadedAction;
@@ -1414,6 +1427,11 @@ async function enforceCallPolicies(
     // both paths agree. The in-process request skips the gate, so this is the
     // decision its operation gets.
     const op = operationById(input.actionPath);
+    // Whose config this write changes: its own, or another agent's (iam/kortix-rules.ts decideBoundary).
+    const boundaryTargets = op && deps.callerAgent && deps.boundaryTargets
+      ? await deps.boundaryTargets(op.operation.id, kortixRuleArgs(executionArgs))
+      : null;
+    const boundary = boundaryTargets && deps.callerAgent ? { caller: deps.callerAgent, targets: boundaryTargets } : null;
     decision = !op
       ? { action: 'block', source: 'exposure' }
       : config.KORTIX_AGENT_RULES === false
@@ -1429,6 +1447,7 @@ async function enforceCallPolicies(
           // A rule names the request's fields: parameters, and the body's own keys.
           args: kortixRuleArgs(executionArgs),
           argsAvailable: true,
+          ...(boundary ? { boundary } : {}),
         });
   } else {
     decision = resolveEffectiveRule({

@@ -141,6 +141,12 @@ export interface AgentDraft {
   discard: () => void;
   /** A save landed: the server's block is the new baseline AND the new draft. */
   commit: (saved: AgentConfigBlock) => void;
+  /**
+   * Another writer saved the block (a change that saves at once, such as
+   * removing a connector): it becomes the baseline, and the draft keeps only
+   * the keys the user changed and has not saved.
+   */
+  rebase: (saved: AgentConfigBlock) => void;
 }
 
 /**
@@ -198,7 +204,25 @@ export function useAgentDraft(initial: AgentConfigBlock): AgentDraft {
     setDraft(block);
   }, []);
 
-  return { draft, oc: draft.behavior ?? {}, set, setOc, isDirty, baseline, discard, commit };
+  const rebase = useCallback(
+    (saved: AgentConfigBlock) => {
+      const block = behaviorBlock(saved);
+      setDraft((d) => {
+        const next: AgentConfigBlock = { ...block };
+        const keys = new Set([...Object.keys(d), ...Object.keys(baseline)] as Array<keyof AgentConfigBlock>);
+        for (const key of keys) {
+          if (stableStringify(d[key]) === stableStringify(baseline[key])) continue;
+          if (d[key] === undefined) delete next[key];
+          else (next as Record<string, unknown>)[key] = d[key];
+        }
+        return next;
+      });
+      setBaseline(block);
+    },
+    [baseline],
+  );
+
+  return { draft, oc: draft.behavior ?? {}, set, setOc, isDirty, baseline, discard, commit, rebase };
 }
 
 export interface AgentEditorOptions {

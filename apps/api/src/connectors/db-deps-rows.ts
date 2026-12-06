@@ -1,8 +1,10 @@
 /** Connector row reads shared by the DB-backed deps: auth/headers/base URL of a row, its connected state, the active connection, and the policy loaders. */
+import type { AgentConnectorAccessEntry } from '@kortix/db';
 import { kortixAgentServiceForUrl } from './kortix-agent/host';
 import { hasPhoneNumbers, loadPhoneNumberAccountForNumber } from '../channels/phone/numbers';
 import {
   connectorActions,
+  connectorConnections,
   connectorPolicies,
   connectorPolicySets,
   connectors,
@@ -19,8 +21,13 @@ import {
   loadTelegramInstall,
   loadDiscordInstall,
 } from '../channels/install-store';
-import { callPolicySetOf, principalMayUseConnector } from './principal-access';
-import { canonicalConnectorAlias, resolveSessionConnectorConnection } from '../projects/lib/session-connector-bindings';
+import { callPolicySetOf, deciderGrantOf, principalMayUseConnector } from './principal-access';
+import { accessEntriesFor, pickAccessAccount } from '../iam/agent-connector-access';
+import {
+  canonicalConnectorAlias,
+  resolveSessionConnectorConnection,
+  type ResolvedSessionConnectorConnection,
+} from '../projects/lib/session-connector-bindings';
 import { db } from '../shared/db';
 import {
   connectionIsEffectiveProjectDefault,
@@ -196,6 +203,12 @@ export async function connectorConnected(
  * in the catalog and then lose it when the gateway resolves the call.
  */
 export async function resolveActiveConnectorConnection(principal: ConnectorPrincipal, row: ConnectorRow) {
+  // An agent given accounts on this connector (`agent_connector_access`) runs
+  // only as those: the one the call names, else its default.
+  const given = accessEntriesFor(deciderGrantOf(principal, row.slug), canonicalConnectorAlias(row.slug)).filter(
+    (entry) => entry.connectionId !== null,
+  );
+  if (given.length > 0) return givenAccessConnection(principal, row, given);
   // Kortix Vault: the caller's own vault exists, and is the call's account
   // unless the call names another one.
   let account = principal.requestedConnectorAccount ?? null;
@@ -217,6 +230,48 @@ export async function resolveActiveConnectorConnection(principal: ConnectorPrinc
     connectorRow: row,
   });
   return connection?.status === 'active' ? connection : null;
+}
+
+/** The account an agent with access rows runs as, or null: not given, ambiguous, or not active. */
+async function givenAccessConnection(
+  principal: ConnectorPrincipal,
+  row: ConnectorRow,
+  given: readonly AgentConnectorAccessEntry[],
+): Promise<ResolvedSessionConnectorConnection | null> {
+  const accounts = await db
+    .select({
+      connectionId: connectorConnections.connectionId,
+      label: connectorConnections.label,
+      isDefault: connectorConnections.isDefault,
+      ownerType: connectorConnections.ownerType,
+      status: connectorConnections.status,
+      metadata: connectorConnections.metadata,
+    })
+    .from(connectorConnections)
+    .where(
+      and(
+        eq(connectorConnections.connectorId, row.connectorId),
+        inArray(
+          connectorConnections.connectionId,
+          given.flatMap((entry) => (entry.connectionId ? [entry.connectionId] : [])),
+        ),
+      ),
+    );
+  const pick = pickAccessAccount(given, principal.requestedConnectorAccount ?? null, accounts);
+  if (pick.kind !== 'one') return null;
+  const chosen = accounts.find((account) => account.connectionId === pick.connectionId);
+  if (!chosen || chosen.status !== 'active') return null;
+  return {
+    connectionId: chosen.connectionId,
+    connectorId: row.connectorId,
+    alias: canonicalConnectorAlias(row.slug),
+    status: chosen.status,
+    isDefault: chosen.isDefault,
+    metadata: chosen.metadata ?? {},
+    source: principal.requestedConnectorAccount ? 'request' : 'default',
+    label: chosen.label,
+    ownerType: chosen.ownerType,
+  };
 }
 
 /**

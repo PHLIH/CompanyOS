@@ -64,6 +64,8 @@ export { recordChangeRequestLifecycleOn, runChangeRequestExpiryTick } from './ch
 
 // A My Kortix session's grant, with the list a person allowed a colleague (consumed by platform/services/session-sandbox).
 export { myKortixSessionGrant } from './lib/colleague-access';
+// The agents a write configures, for the agent boundary (consumed by middleware/agent-operation-gate).
+export { AGENT_BOUNDARY_OPERATIONS, agentBoundaryTargets } from './lib/agent-boundary-targets';
 
 // A session's repository access, decided again from the current kortix.yaml (consumed by config-releases/routes).
 export { refreshSessionRepositoryAccess } from './lib/session-repository-access';
@@ -406,3 +408,4 @@ export function loadConfigImport(): Promise<typeof import('./config-volume/impor
 export { withProjectGitWrite, GitMigrationBusyError } from './lib/git-migration-lock';
 // Other people's private work in the workspace-wide logs (consumed by ../accounts/audit).
 export { auditSearchOpenToSql, redactPrivateAuditRows } from './lib/private-work';
+export { listEntitledConnectorConnectionsBatch } from './lib/session-connector-bindings';

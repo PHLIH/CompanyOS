@@ -41,6 +41,8 @@ export interface CatalogInstall {
   /** The app slug being installed, or `null`. */
   pendingKey: string | null;
   onInstall: (entry: CatalogEntry) => void;
+  /** Opened for an agent: an app the workspace has is turned on for the agent instead. */
+  turnOn?: { agent: string; run: (entry: CatalogEntry) => void; isOn: (entry: CatalogEntry) => boolean };
 }
 
 /** The Install control is offered only where the caller may add the app. */
@@ -67,6 +69,28 @@ function CatalogAffordance({
   install: CatalogInstall;
 }) {
   const t = useTranslations('connectorPages');
+  // Opened for an agent: an app the workspace has is on for the agent, or one
+  // click turns it on. Same quiet control as Install.
+  if (connected && install.turnOn) {
+    const turnOn = install.turnOn;
+    if (turnOn.isOn(entry)) {
+      return (
+        <span className="text-muted-foreground px-3 text-sm" data-testid="catalog-on">
+          {t('onForAgent')}
+        </span>
+      );
+    }
+    return (
+      <InstallButton
+        label={t('turnOn')}
+        variant="outline"
+        className="gap-1 rounded-full"
+        aria-label={t('turnOnNamed', { name: entry.name, agent: turnOn.agent })}
+        onInstall={() => turnOn.run(entry)}
+        data-testid="catalog-turn-on"
+      />
+    );
+  }
   if (connected) {
     return (
       <Badge variant="success" size="sm" data-testid="catalog-connected">
@@ -139,7 +163,7 @@ const CatalogEntryCard = memo(function CatalogEntryCard({
     <CatalogCard
       {...shared}
       href={href}
-      trailingInteractive={!connected && canInstallEntry(install)}
+      trailingInteractive={connected ? Boolean(install.turnOn && !install.turnOn.isOn(entry)) : canInstallEntry(install)}
     />
   );
 });

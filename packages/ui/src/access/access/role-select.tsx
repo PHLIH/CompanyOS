@@ -262,6 +262,8 @@ export interface RoleSelectProps {
    */
   builtinRoles?: Array<AccountRole | ProjectRole>;
   id?: string;
+  /** The trigger's accessible name when no `<label htmlFor>` names it. */
+  ariaLabel?: string;
   className?: string;
   placeholder?: string;
 }
@@ -278,6 +280,7 @@ export function RoleSelect({
   canManageRoles = false,
   builtinRoles,
   id,
+  ariaLabel,
   className,
   placeholder = 'Choose a role',
   size,
@@ -316,7 +319,7 @@ export function RoleSelect({
       onValueChange={(next) => onChange(selectValueToRoleValue(next))}
       disabled={disabled}
     >
-      <SelectTrigger id={id} size={size} className={className}>
+      <SelectTrigger id={id} aria-label={ariaLabel} size={size} className={className}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>

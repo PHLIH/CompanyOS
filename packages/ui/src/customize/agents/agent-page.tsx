@@ -2,6 +2,7 @@
 
 import { useSaveShortcut } from '../../internal/hooks/use-save-shortcut';
 import { MY_KORTIX_AGENT_NAME } from '@kortix/shared';
+import { KORTIX_CONNECTOR_SLUG } from '@kortix/shared/built-in-connectors';
 import { adminPath } from '../../lib/routes';
 
 /**
@@ -50,6 +51,7 @@ import { adminPath } from '../../lib/routes';
 import {
   type AgentConfigBlock,
   type AgentGrantSetV2,
+  getAgentConfig,
   getProjectDetail,
   isPrimaryAgent,
   listProjectResourceGrants,
@@ -103,14 +105,17 @@ import { CapabilityShellEmbedProvider } from '../shared/capability-page-shell';
 import { LeaveGuardProvider, useUnsavedChangesGuard } from '../shared/leave-guard';
 import { toArray } from '../shared/utils';
 import { ExtensionsPage, SkillsPage, ToolsPage } from '../skills/skills-page';
-import { ConnectorsPage } from '../connectors/connectors-page';
 import { SecretsPage } from '../secrets/secrets-page';
 import { TriggersPage } from '../triggers/triggers-page';
 import { editConfigPrompt, useConfigureThread } from '../use-configure-thread';
-import { AgentAuthorityCard } from './agent-authority-card';
+import { Switch } from '../../primitives/switch';
+import { AgentKortixView } from './agent-kortix-view';
+import type { RulesDraftHost } from '../connectors/detail/connector-tools';
+import { AgentConnections } from '../access/agent-connections';
+import { agentGrantHref } from '../connectors/add-for-agent';
+import { useBuiltInConnectorRows } from './built-in-connector-rows';
 import { AgentModel, AgentScope } from './agent-detail-aside';
 import { AgentDrivesSection } from './agent-drives-section';
-import { pruneRequiredConnectors } from './connectors-required';
 import { AgentOverview, type OverviewFacts } from './agent-overview';
 import {
   AgentBreadcrumbHeader,
@@ -139,8 +144,6 @@ import {
   sectionLocationHref,
 } from './agent-tabs';
 import { useSpacesEnabled } from '../../internal/lib/space-scope';
-import { connectorPolicySetOptions } from './agent-policy-sets';
-import { AgentPolicySetsPanel, useAgentPolicySetControls } from './agent-policy-sets-section';
 import { useDefaultAgent } from './use-default-agent';
 
 /**
@@ -465,9 +468,15 @@ function useRailGroups(
   const tModel = useI18nTranslations('agentEditor.modelView');
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
   const catalog = useLocalizedAgentConfigCatalog();
+  const tRole = useI18nTranslations('agentRole');
+  const tCapabilities = useI18nTranslations('agentCapabilities');
   const labelOf = (key: AgentConfigSectionKey) =>
     key === 'model' && program
       ? tModel('programTitle')
+      : key === 'actions'
+      ? tRole('title')
+      : key === 'tools'
+      ? tCapabilities('toolsTitle')
       : key === 'subagents'
       ? tI18nComplete.raw('agentsListSubagentsTitle')
       : (catalog.sections.find((s) => s.key === key)?.label ?? key);
@@ -493,22 +502,18 @@ function useRailGroups(
       ],
     },
     { key: 'access', label: access, items: viewRows(RAIL_ACCESS) },
-    { key: 'runtime', label: runtime, items: viewRows(['model', 'tools', 'workspace']) },
+    { key: 'abilities', label: t('railAbilities'), items: viewRows(RAIL_ABILITIES) },
+    { key: 'runtime', label: runtime, items: viewRows(['model', 'workspace']) },
   ];
 }
 
-/** The Access rows in rail order. Tools sits under Runtime on the rail. */
-const RAIL_ACCESS = [
-  'skills',
-  'subagents',
-  'commands',
-  'extensions',
-  'connectors',
-  'secrets',
-  'apps',
-  'actions',
-  'drives',
-] as const satisfies readonly AgentConfigSectionKey[];
+/**
+ * Access is what the agent may reach, in the words a person's access uses:
+ * its role first, then what it works through. Abilities are what it knows
+ * how to do. The URLs keep their tabs (`agent-tabs.ts`); only the rail groups.
+ */
+const RAIL_ACCESS = ['actions', 'connectors', 'secrets', 'apps', 'drives'] as const satisfies readonly AgentConfigSectionKey[];
+const RAIL_ABILITIES = ['skills', 'subagents', 'commands', 'extensions', 'tools'] as const satisfies readonly AgentConfigSectionKey[];
 
 /** The rail beside the one scroller. */
 function RailLayout({ rail, children }: { rail: ReactNode; children: ReactNode }) {
@@ -726,47 +731,60 @@ function EditableAgentPage({
     label: skill.name,
     description: skill.description ?? undefined,
   }));
-  const policySetOptions = useMemo(
-    () => connectorPolicySetOptions(config.manifest_raw),
-    [config.manifest_raw],
-  );
-  const policySetControl = useAgentPolicySetControls(projectId, editor, policySetOptions);
   const surface = { kind: 'agent', agentName: agent.name } as const;
   const defaultAgent = config.default_agent;
   const name = agentDisplayName(agent.name, agent.title);
   const sourcePath = editor.draft.file ?? configEntitySourcePath(agent.path);
 
   const { draft, set } = editor;
-  const connectorsGrant = useAgentGrant(draft.connectors, (v) => {
-    set('connectors', v);
-    // `connectors_required` is no longer enforced: keep it inside the grant.
-    const kept = pruneRequiredConnectors(draft.connectors_required, v);
-    if (kept !== draft.connectors_required) set('connectors_required', kept);
-  });
   const secretsGrant = useAgentGrant(draft.secrets, (v) => set('secrets', v));
   const appsGrant = useAgentGrant(draft.apps, (v) => set('apps', v));
+  const builtInRow = useBuiltInConnectorRows(draft.kortix_permissions ?? draft.kortix_cli, (v) => set('kortix_permissions', v));
+  const tAccess = useI18nTranslations('agentAccess');
 
   const facts = useOverviewFacts(projectId, agent.name, config, draft);
   const spacesOn = useSpacesEnabled(projectId);
 
+  // The Connectors view saves at once; a change that also edits kortix.yaml
+  // (a connector removed) becomes this draft's baseline.
+  const onConnectionsSaved = useCallback(async () => {
+    const fresh = await getAgentConfig(projectId, agent.name).catch(() => null);
+    if (fresh?.block) editor.rebase(fresh.block);
+  }, [projectId, agent.name, editor]);
+  // The Kortix view's rules: their draft saves with this page's Save bar too.
+  const [rulesDraft, setRulesDraft] = useState<RulesDraftHost | null>(null);
+  const [rulesSaving, setRulesSaving] = useState(false);
+  const dirty = editor.isDirty || rulesDraft !== null;
+  const pending = update.isPending || rulesSaving;
+
   const onSave = useCallback(async (): Promise<boolean> => {
-    if (!editor.isDirty || update.isPending) return !editor.isDirty;
+    if (!dirty || pending) return !dirty;
     try {
-      const response = await update.mutateAsync(editor.draft);
-      editor.commit(response.block ?? editor.draft);
+      if (editor.isDirty) {
+        const response = await update.mutateAsync(editor.draft);
+        editor.commit(response.block ?? editor.draft);
+      }
+      if (rulesDraft) {
+        setRulesSaving(true);
+        try {
+          await rulesDraft.save();
+        } finally {
+          setRulesSaving(false);
+        }
+      }
       successToast(tI18nComplete('text6b0bbffdbd6e', { value0: name }));
       return true;
     } catch (e) {
       errorToast((e as Error)?.message ?? tI18nComplete.raw('text166442c65e8e'));
       return false;
     }
-  }, [editor, update, name, tI18nComplete]);
+  }, [dirty, pending, editor, update, rulesDraft, name, tI18nComplete]);
   const saveNow = useCallback(() => void onSave(), [onSave]);
 
   // Tab links change only the query on this path: the draft survives them, so
   // the guard lets them through.
-  const leaveGuard = useUnsavedChangesGuard(editor.isDirty, pathname);
-  useSaveShortcut(editor.isDirty, saveNow);
+  const leaveGuard = useUnsavedChangesGuard(dirty, pathname);
+  useSaveShortcut(dirty, saveNow);
 
   const canManageMembers = useCanManageMembers(projectId);
   // The agent rail (`agent_rail`): the workspace sidebar lists this page's rows on desktop.
@@ -779,7 +797,10 @@ function EditableAgentPage({
     programAgentsOn && typeof editor.draft.run === 'string',
   );
   const railItems = railGroups.flatMap((group) => group.items);
-  const dirtyItems = useMemo(() => changedItems(editor.draft, editor.baseline), [editor.draft, editor.baseline]);
+  const dirtyItems = useMemo(() => {
+    const items = changedItems(editor.draft, editor.baseline);
+    return rulesDraft && !items.includes('actions') ? [...items, 'actions' as const] : items;
+  }, [editor.draft, editor.baseline, rulesDraft]);
   const changed = new Intl.ListFormat(locale, { type: 'conjunction' }).format(
     dirtyItems.map((key) => railItems.find((item) => item.key === key)?.label ?? key),
   );
@@ -868,23 +889,28 @@ function EditableAgentPage({
             </Embedded>
           );
         }
-        if (view === 'connectors')
+        if (view === 'actions')
           return (
-            <Embedded agentName={agent.name} column={RAIL_COLUMN}>
-              <ConnectorsPage
+            <AgentTabBody className={`${RAIL_COLUMN} space-y-5`}>
+              <AgentKortixView
                 projectId={projectId}
-                surface={surface}
-                grant={connectorsGrant}
-                rowControl={policySetControl}
-                agentPanel={
-                  <>
-                    <AgentPolicySetsPanel projectId={projectId} editor={editor} catalog={policySetOptions} unlistedOnly />
-                    <RequiredConnectorsNote names={draft.connectors_required} />
-                  </>
-                }
+                agentName={agent.name}
+                agentLabel={name}
+                kortixPermissions={draft.kortix_permissions ?? draft.kortix_cli}
+                onKortixChange={(on) => set('kortix_permissions', on ? 'all' : 'none')}
+                canManageRole={canManageMembers}
+                canEditRules
+                onDraft={setRulesDraft}
               />
-            </Embedded>
+            </AgentTabBody>
           );
+        if (view === 'connectors') {
+          return (
+            <AgentTabBody className={`${RAIL_COLUMN} space-y-5`}>
+              <AgentConnections projectId={projectId} agentName={agent.name} agentLabel={name} kortixHref={sectionLocationHref(pathname, 'actions')} onSaved={onConnectionsSaved} />
+            </AgentTabBody>
+          );
+        }
         if (view === 'secrets')
           return (
             <Embedded agentName={agent.name} column={RAIL_COLUMN}>
@@ -966,8 +992,8 @@ function EditableAgentPage({
           {body}
         </RailLayout>
         <SaveBar
-          dirty={editor.isDirty}
-          pending={update.isPending}
+          dirty={dirty}
+          pending={pending}
           changed={changed}
           onDiscard={() => setConfirmDiscard(true)}
           onSave={saveNow}
@@ -983,12 +1009,13 @@ function EditableAgentPage({
           onConfirm={() => {
             setConfirmDiscard(false);
             editor.discard();
+            rulesDraft?.discard();
           }}
         />
         <LeaveDialog
           open={leaveGuard.asking}
           changed={changed}
-          pending={update.isPending}
+          pending={pending}
           onStay={leaveGuard.stay}
           onLeave={leaveGuard.leave}
           onSaveAndLeave={async () => {
@@ -1098,13 +1125,19 @@ function ReadOnlyAgentPage({
                 </div>
               ) : (
                 <div className="space-y-8">
-                  {/* The manifest allowlist, read-only for a reader. */}
-                  <AgentScope projectId={projectId} agentName={agent.name} scope={agent.scope} />
-                  <AgentAuthorityCard
-                    projectId={projectId}
-                    agentName={agent.name}
-                    grant={block.kortix_permissions ?? block.kortix_cli}
-                  />
+                  {location.view === 'actions' ? (
+                    <AgentKortixView
+                      projectId={projectId}
+                      agentName={agent.name}
+                      agentLabel={agentDisplayName(agent.name, agent.title)}
+                      kortixPermissions={block.kortix_permissions ?? block.kortix_cli}
+                      canManageRole={false}
+                      canEditRules={false}
+                    />
+                  ) : (
+                    /* The manifest allowlist, read-only for a reader. */
+                    <AgentScope projectId={projectId} agentName={agent.name} scope={agent.scope} />
+                  )}
                 </div>
               )}
             </EditorSectionStyleProvider>
@@ -1160,19 +1193,3 @@ function grantsAppRead(grant: AgentGrantSetV2 | null | undefined): boolean {
   return grant === 'all' || (Array.isArray(grant) && grant.includes('project.app.read'));
 }
 
-
-/**
- * `connectors_required` (kortix.yaml), when the block sets it: read-only,
- * because sessions no longer wait for these connectors.
- */
-function RequiredConnectorsNote({ names }: { names: readonly string[] | undefined }) {
-  const t = useI18nTranslations('agentEditor.tabs');
-  if (!names || names.length === 0) return null;
-  return (
-    <section className="space-y-1">
-      <h2 className="text-sm font-medium">{t('requiredConnectors')}</h2>
-      <p className="text-foreground font-mono text-sm">{names.join(', ')}</p>
-      <p className="text-muted-foreground text-xs text-pretty">{t('requiredConnectorsHelp')}</p>
-    </section>
-  );
-}

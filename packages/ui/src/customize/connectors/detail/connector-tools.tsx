@@ -1,5 +1,6 @@
 'use client';
 import { ConnectorAdvancedTools } from './connector-advanced-tools';
+import { AgentBoundaryRows } from './agent-boundary-rows';
 import { ConnectorPolicySetBar } from './connector-policy-sets';
 import { LeaveDialog, SaveBar } from '../../agents/agent-page-chrome';
 import { useUnsavedChangesGuard } from '../../shared/leave-guard';
@@ -11,8 +12,10 @@ import {
   type ConnectorPolicyRule,
   getConnectorPolicies,
   listOperations,
+  setAgentConnectorAccess,
   setConnectorPolicies,
   setConnectorSensitive,
+  upsertConnectorPolicySet,
 } from '@kortix/sdk';
 import {
   CaretRightIcon,
@@ -21,7 +24,7 @@ import {
   WrenchIcon,
 } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { KORTIX_CONNECTOR_SLUG, KORTIX_TOOLBOX_CONNECTOR_SLUG } from '@kortix/shared/built-in-connectors';
 
@@ -104,6 +107,40 @@ interface RulesDraft {
   changed: ReadonlySet<string>;
 }
 
+/**
+ * One agent's rules on this connector, edited on its own page: the agent's
+ * rule set, never the workspace's. The first save creates the set (named
+ * after the agent) and gives it to the agent, so no other agent changes.
+ */
+export interface AgentRulesScope {
+  /** The agent's name in kortix.yaml. */
+  name: string;
+  /** Its display name. */
+  label: string;
+  /** The rule set it runs under on this connector; null = the workspace's rules. */
+  ruleSet: string | null;
+  /** The connector's rule sets, to know whether the agent's own exists yet. */
+  ruleSets: readonly string[];
+  /** Operation ids its role does not reach; null = its role reaches them all. */
+  outsideRole: ReadonlySet<string> | null;
+  /** The role's name, for the lock's reason. */
+  roleLabel: string | null;
+  /** The set its own rules live in. Default: named after the agent (`agentRuleSetName`). */
+  ownSet?: string;
+  /** Give the set to the agent after a save. Default: the agent's one row on a connector with no account (Kortix). */
+  assign?: (set: string) => Promise<unknown>;
+  /** On `kortix`: the workspace's other agents, for "Configure other agents" (`AgentBoundaryRows`). */
+  otherAgents?: readonly { name: string; label: string }[];
+}
+
+/** An embedding page's Save bar drives this editor's draft (the agent page). */
+export interface RulesDraftHost {
+  dirty: boolean;
+  changed: number;
+  save: () => Promise<boolean>;
+  discard: () => void;
+}
+
 interface ConnectorToolsProps {
   projectId: string;
   connector: AdminConnector;
@@ -111,6 +148,16 @@ interface ConnectorToolsProps {
   canWrite: boolean;
   /** Refetch the connector record: `sensitive` lives on it. */
   onChanged: () => void;
+  /** Edit one agent's rules instead of the workspace's. */
+  agent?: AgentRulesScope;
+  /** The page owns the Save bar: this editor reports its draft instead of showing its own. */
+  onDraft?: (host: RulesDraftHost | null) => void;
+}
+
+/** The rule set an agent's own rules live in: its name, when that is a valid set name. */
+export function agentRuleSetName(agent: string): string {
+  const name = agent.toLowerCase().replace(/[^a-z0-9_-]/g, '-').replace(/^[^a-z0-9]+/, '');
+  return (name || 'agent').slice(0, 64);
 }
 
 /**
@@ -145,6 +192,8 @@ export function ConnectorTools({
   displayName,
   canWrite,
   onChanged,
+  agent,
+  onDraft,
 }: ConnectorToolsProps) {
   const t = useTranslations('connectorPages');
   const tRules = useTranslations('connectorRulesDraft');
@@ -153,10 +202,13 @@ export function ConnectorTools({
   const slug = connector.slug;
   // Null edits the base rules; a name edits that policy set's rules. The
   // query key carries it, so each list caches on its own.
-  const [policySet, setPolicySet] = useState<string | null>(null);
+  // An agent's page edits the agent's set: the one it has, else its own, made on the first save.
+  const agentSet = agent ? (agent.ruleSet ?? agent.ownSet ?? agentRuleSetName(agent.name)) : null;
+  const agentSetExists = agent ? agent.ruleSets.includes(agentSet!) : true;
+  const [policySet, setPolicySet] = useState<string | null>(agentSet);
   const onPolicySet = useCallback((next: string | null) => setPolicySet(next), []);
   const scope: PolicyScope = policySet ? 'set' : 'base';
-  const showSets = supportsPolicySets(connector.provider);
+  const showSets = supportsPolicySets(connector.provider) && !agent;
   const isKortix = slug === KORTIX_CONNECTOR_SLUG;
   // A Kortix operation's one-line summary ("List calendar items"): its row title.
   const summaries = useMemo(
@@ -176,7 +228,8 @@ export function ConnectorTools({
     queryKey,
     queryFn: () => getConnectorPolicies(projectId, slug, { policySet: policySet ?? undefined }),
     staleTime: POLICY_QUERY_STALE_MS,
-    enabled: canWrite,
+    // An agent's own set is not there until its first save: nothing to read yet.
+    enabled: canWrite && agentSetExists,
   });
 
   // In a set, Inherit names what the base rules decide. Same key and fetch as
@@ -190,7 +243,14 @@ export function ConnectorTools({
   const baseEffective = useMemo(() => baseQuery.data?.effective ?? [], [baseQuery.data]);
 
   const savedPolicies = useMemo(() => policiesQuery.data?.policies ?? [], [policiesQuery.data]);
-  const savedEffective = useMemo(() => policiesQuery.data?.effective ?? [], [policiesQuery.data]);
+  // No set yet: every tool inherits what the workspace's rules decide.
+  const savedEffective = useMemo(
+    () => (agentSetExists ? (policiesQuery.data?.effective ?? []) : baseEffective),
+    [agentSetExists, policiesQuery.data, baseEffective],
+  );
+  // What the list reads: the set's rules, or (no set yet) the workspace's.
+  const listQuery = agentSetExists ? policiesQuery : baseQuery;
+  const loaded = listQuery.data;
   // Unsaved edits of THIS rule set; every view below reads them.
   const [draft, setDraft] = useState<RulesDraft | null>(null);
   const pending = draft && draft.set === policySet ? draft : null;
@@ -278,10 +338,18 @@ export function ConnectorTools({
     PolicyWrite,
     { previous: PoliciesData | undefined }
   >({
-    mutationFn: (write) =>
-      setConnectorPolicies(projectId, slug, orderPolicyRules(write.rules), {
+    mutationFn: async (write) => {
+      // An agent's own set: made on its first save, then given to the agent.
+      if (agent && policySet && !agentSetExists) await upsertConnectorPolicySet(projectId, slug, policySet);
+      const result = await setConnectorPolicies(projectId, slug, orderPolicyRules(write.rules), {
         policySet: policySet ?? undefined,
-      }),
+      });
+      if (agent && policySet && agent.ruleSet !== policySet) {
+        if (agent.assign) await agent.assign(policySet);
+        else await setAgentConnectorAccess(projectId, agent.name, slug, [{ connection_id: null, policy_set: policySet, default: true }]);
+      }
+      return result;
+    },
     onMutate: async (write) => {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<PoliciesData>(queryKey);
@@ -306,6 +374,10 @@ export function ConnectorTools({
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey });
+      if (agent) {
+        void queryClient.invalidateQueries({ queryKey: ['connector-access', projectId] });
+        onChanged();
+      }
     },
   });
 
@@ -350,14 +422,35 @@ export function ConnectorTools({
     );
   };
   const discardDraft = () => setDraft(null);
-  // Leaving the page with unsaved edits asks first.
-  const leaveGuard = useUnsavedChangesGuard(pending !== null);
+  // A host page saves this draft with its own Save bar, and guards leaving it.
+  const leaveGuard = useUnsavedChangesGuard(pending !== null && !onDraft);
+  const saveForHost = useCallback(
+    async (): Promise<boolean> => {
+      if (!pending) return true;
+      await writePolicies.mutateAsync({ rules: pending.rules, effective: pending.effective });
+      setDraft(null);
+      return true;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pending],
+  );
+  useEffect(() => {
+    if (!onDraft) return;
+    onDraft(pending ? { dirty: true, changed: pending.changed.size, save: saveForHost, discard: () => setDraft(null) } : null);
+  }, [onDraft, pending, saveForHost]);
+  useEffect(() => () => onDraft?.(null), [onDraft]);
   // Switching rule set with unsaved edits asks first.
   const [switchTo, setSwitchTo] = useState<{ next: string | null } | null>(null);
 
   const alwaysAsks = (path: string) => effective.find((e) => e.path === path)?.always_asks === true;
+  // Beyond the agent's role: no rule can let it through, so the row is locked.
+  const outsideRole = (path: string) => agent?.outsideRole?.has(path) === true;
   const lockReason = (path: string) =>
-    isLockedByProject(path, effective) ? t('toolsLockedByProject') : undefined;
+    isLockedByProject(path, effective)
+      ? t('toolsLockedByProject')
+      : outsideRole(path)
+        ? t('toolsNotInRole', { role: agent?.roleLabel ?? '' })
+        : undefined;
   // ── Bulk apply ──────────────────────────────────────────────────────────
   // One click that rewrites every row in a group is the one whose blast radius
   // is not visible from the control, so it goes through ConfirmDialog with the
@@ -390,16 +483,23 @@ export function ConnectorTools({
   const defaultNote = tI18nComplete.raw('text21b111cbfe6e');
   const resetLabel = tI18nComplete.raw('textdaee7606b339');
   const resetHint = tI18nComplete.raw('textbc5b45ae7b60');
+  // Beyond the role nothing runs, whatever a rule says: counted apart, never as "run".
+  const decidedRun = (action: ConnectorAction) =>
+    (effective.find((entry) => entry.path === action.path)?.action ?? fallback(action)) === 'always_run';
+  const outsideCount = connector.actions.filter((action) => outsideRole(action.path)).length;
+  const outsideRunning = connector.actions.filter((action) => outsideRole(action.path) && decidedRun(action)).length;
+  const runCount = summary.run - outsideRunning;
   const summaryParts = [
     t('toolsSummaryTotal', { count: summary.total }),
     summary.block > 0 ? t('toolsSummaryBlocked', { count: summary.block }) : null,
     summary.ask > 0 ? t('toolsSummaryAsk', { count: summary.ask }) : null,
-    summary.run > 0 ? t('toolsSummaryRun', { count: summary.run }) : null,
+    runCount > 0 ? t('toolsSummaryRun', { count: runCount }) : null,
+    outsideCount > 0 ? t('toolsSummaryOutsideRole', { count: outsideCount }) : null,
   ].filter(Boolean);
 
   return (
     // Room under the last row while the save bar floats over the bottom.
-    <div className={cn('space-y-5', pending && 'pb-20')}>
+    <div className={cn('space-y-5', pending && !onDraft && 'pb-20')}>
       {showSets ? (
         <ConnectorPolicySetBar
           projectId={projectId}
@@ -410,7 +510,14 @@ export function ConnectorTools({
         />
       ) : null}
 
-      {hasTools && policiesQuery.data ? (
+      {/* A set other agents share: a change here changes them too, so say so. */}
+      {agent?.ruleSet && agent.ruleSet !== (agent.ownSet ?? agentRuleSetName(agent.name)) ? (
+        <p className="text-muted-foreground text-xs text-pretty" data-testid="agent-rules-scope">
+          {t('toolsAgentSharedSet', { agent: agent.label, set: agent.ruleSet })}
+        </p>
+      ) : null}
+
+      {hasTools && loaded ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-muted-foreground min-w-0 text-sm tabular-nums">
             {summaryParts.join(' · ')}
@@ -442,6 +549,17 @@ export function ConnectorTools({
         </div>
       ) : null}
 
+      {isKortix && agent?.otherAgents && loaded ? (
+        <AgentBoundaryRows
+          agentLabel={agent.label}
+          rules={policies}
+          others={agent.otherAgents}
+          pendingKeys={pending?.changed ?? new Set()}
+          disabled={frozen || busy}
+          onChange={(key, choice) => stage([key], choice)}
+        />
+      ) : null}
+
       {projectLockedCount > 0 ? (
         <BannerAlert variant="warning" ><BannerAlertMedia><LockIcon /></BannerAlertMedia><BannerAlertTitle>{tI18nComplete('textd3d900c89bd0', {
             value0: projectLockedCount,
@@ -460,23 +578,23 @@ export function ConnectorTools({
         </BannerAlertDescription></BannerAlert>
       ) : null}
 
-      {policiesQuery.isPending ? (
+      {listQuery.isPending ? (
         <div className="space-y-2">
           {[0, 1, 2].map((row) => (
             <Skeleton key={row} className="h-14 rounded-md" />
           ))}
         </div>
-      ) : policiesQuery.isError ? (
+      ) : listQuery.isError ? (
         <ErrorState
           size="sm"
           title={tI18nComplete.raw('textff6065190563')}
           description={
-            policiesQuery.error instanceof Error
-              ? policiesQuery.error.message
+            listQuery.error instanceof Error
+              ? listQuery.error.message
               : tI18nComplete.raw('texta47c08d35337')
           }
           action={
-            <Button variant="outline" size="sm" onClick={() => void policiesQuery.refetch()}>
+            <Button variant="outline" size="sm" onClick={() => void listQuery.refetch()}>
               {tI18nComplete.raw('text942087cc2d41')}
             </Button>
           }
@@ -516,9 +634,11 @@ export function ConnectorTools({
             const groupDefault = groupDecisions.size === 1 ? [...groupDecisions][0] : undefined;
             const asks = group.actions.filter((action) => decided(action) === 'require_approval').length;
             const blocked = group.actions.filter((action) => decided(action) === 'block').length;
+            const outside = group.actions.filter((action) => outsideRole(action.path)).length;
             const groupNote = [
               asks > 0 ? t('toolsGroupAsk', { count: asks }) : null,
               blocked > 0 ? t('toolsGroupBlocked', { count: blocked }) : null,
+              outside > 0 ? t('toolsGroupOutsideRole', { count: outside }) : null,
             ]
               .filter(Boolean)
               .join(' · ');
@@ -612,10 +732,10 @@ export function ConnectorTools({
                           disabled={frozen || busy}
                           lockedReason={lockReason(action.path)}
                           alwaysAsksReason={alwaysAsks(action.path) ? t('toolsAlwaysAsks') : undefined}
-                          defaultAction={defaultDecision(action.path, choice, action)}
-                          defaultNote={defaultNote}
+                          defaultAction={outsideRole(action.path) ? 'block' : defaultDecision(action.path, choice, action)}
+                          defaultNote={outsideRole(action.path) ? t('toolsNotInRoleShort') : defaultNote}
                           resetLabel={resetLabel}
-                          resetHint={resetHint}
+                  resetHint={resetHint}
                         />
                       </li>
                     );
@@ -628,6 +748,7 @@ export function ConnectorTools({
         </div>
       )}
 
+      {agent ? null : (
       <ConnectorAdvancedTools
         key={policySet ?? 'base'}
         connector={connector}
@@ -642,6 +763,7 @@ export function ConnectorTools({
         onSave={(rules) => writePolicies.mutate({ rules })}
         onSensitive={(next) => sensitiveMutation.mutate(next)}
       />
+      )}
 
       <ConfirmDialog
         open={switchTo !== null}
@@ -660,6 +782,8 @@ export function ConnectorTools({
         }}
       />
 
+      {onDraft ? null : (
+      <>
       <SaveBar
         dirty={pending !== null}
         pending={writePolicies.isPending}
@@ -681,6 +805,8 @@ export function ConnectorTools({
           );
         }}
       />
+      </>
+      )}
     </div>
   );
 }
