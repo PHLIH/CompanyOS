@@ -1533,6 +1533,74 @@
       "emptyCsv": "Este archivo no tiene filas",
       "csvTruncated_one": "Se muestra la primera {{count}} fila",
       "csvTruncated_other": "Se muestran las primeras {{count}} filas"
+    },
+    "v2": {
+      "composer": {
+        "label": "Responder al agente",
+        "placeholder": "¿Qué debe hacer el agente ahora?",
+        "ask": "Preguntar",
+        "changes": "Pedir cambios",
+        "sent": "Enviado a la sesión",
+        "openSession": "Abrir sesión",
+        "noSession": "Este cambio no tiene una sesión a la que responder.",
+        "notOpen": "Este cambio ya no está abierto.",
+        "failed": "No se pudo enviar la respuesta. Inténtalo de nuevo."
+      },
+      "choices": {
+        "title": "Elegir",
+        "recommended": "Recomendado",
+        "cannotMerge": "No puedes fusionar este cambio.",
+        "sentFallback": "Se envió tu elección al agente."
+      },
+      "risk": {
+        "title": "Nivel de riesgo",
+        "setBy": "Establecido por {{name}}",
+        "setByPerson": "Establecido por una persona"
+      },
+      "riskRefused": {
+        "notRated": "Kortix aún no ha calificado este cambio. Inténtalo de nuevo en un momento.",
+        "highReason": "Este cambio afecta a secretos, permisos o configuración. Su riesgo no se puede bajar.",
+        "notContent": "Solo se puede bajar el riesgo de un cambio en documentos, tablas o imágenes.",
+        "headMoved": "El agente actualizó este cambio. Ábrelo de nuevo.",
+        "generic": "No se pudo cambiar el nivel de riesgo."
+      },
+      "dismiss": {
+        "title": "¿Por qué no te necesitaba?",
+        "reason": {
+          "agent_could_merge": "El agente podría haberlo fusionado",
+          "not_my_area": "No es mi área",
+          "duplicate": "Duplicado",
+          "not_wanted": "No deseado"
+        },
+        "note": "Añadir una nota (opcional)",
+        "confirm": "Descartar"
+      },
+      "receipt": {
+        "line_one": "{{count}} cambio fusionado automáticamente hoy",
+        "line_other": "{{count}} cambios fusionados automáticamente hoy",
+        "filter": "Fusionado automáticamente",
+        "showAll": "Mostrar todo"
+      },
+      "mergeConfirm": {
+        "title": "¿Fusionar #{{number}}?",
+        "titleNoNumber": "¿Fusionar este cambio?",
+        "medium": "Tiene riesgo medio: {{reason}}.",
+        "mediumNoReason": "Tiene riesgo medio.",
+        "high": "Tiene riesgo alto: {{reason}}.",
+        "highNoReason": "Tiene riesgo alto.",
+        "merge": "Fusionar",
+        "cancel": "Cancelar"
+      },
+      "undoMerge": {
+        "action": "Deshacer fusión",
+        "confirmTitle": "¿Deshacer la fusión de #{{number}}?",
+        "confirmTitleNoNumber": "¿Deshacer esta fusión?",
+        "confirmDescription": "Deshacer restaura los archivos. No revierte un disparador que ya se ejecutó.",
+        "undone": "Fusión de #{{number}} deshecha",
+        "undoneNoNumber": "Fusión deshecha",
+        "alsoReverted": "También se deshizo {{numbers}}",
+        "failed": "La fusión no se deshizo."
+      }
     }
   }
 }

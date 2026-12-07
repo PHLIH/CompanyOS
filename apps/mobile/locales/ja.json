@@ -1522,6 +1522,73 @@
       "tryAgain": "再試行",
       "emptyCsv": "このファイルには行がありません",
       "csvTruncated_other": "最初の {{count}} 行を表示しています"
+    },
+    "v2": {
+      "composer": {
+        "label": "エージェントに返信",
+        "placeholder": "エージェントに次に何をしてもらいますか？",
+        "ask": "質問",
+        "changes": "変更を依頼",
+        "sent": "セッションに送信しました",
+        "openSession": "セッションを開く",
+        "noSession": "この変更には返信できるセッションがありません。",
+        "notOpen": "この変更はもうオープンではありません。",
+        "failed": "返信を送信できませんでした。もう一度お試しください。"
+      },
+      "choices": {
+        "title": "選択",
+        "recommended": "おすすめ",
+        "cannotMerge": "この変更をマージする権限がありません。",
+        "sentFallback": "選択をエージェントに送信しました。"
+      },
+      "risk": {
+        "title": "リスクレベル",
+        "setBy": "{{name}} が設定",
+        "setByPerson": "人が設定"
+      },
+      "riskRefused": {
+        "notRated": "Kortix はまだこの変更を評価していません。少し待ってからもう一度お試しください。",
+        "highReason": "この変更はシークレット、権限、または設定に関わります。リスクを下げることはできません。",
+        "notContent": "リスクを下げられるのは、ドキュメント、表、画像の変更だけです。",
+        "headMoved": "エージェントがこの変更を更新しました。もう一度開いてください。",
+        "generic": "リスクレベルを変更できませんでした。"
+      },
+      "dismiss": {
+        "title": "なぜあなたの確認が不要でしたか？",
+        "reason": {
+          "agent_could_merge": "エージェントがマージできた",
+          "not_my_area": "担当外",
+          "duplicate": "重複",
+          "not_wanted": "不要"
+        },
+        "note": "メモを追加（任意）",
+        "confirm": "却下"
+      },
+      "receipt": {
+        "line_other": "今日 {{count}} 件の変更が自動でマージされました",
+        "filter": "自動でマージ済み",
+        "showAll": "すべて表示"
+      },
+      "mergeConfirm": {
+        "title": "#{{number}} をマージしますか？",
+        "titleNoNumber": "この変更をマージしますか？",
+        "medium": "中リスクと評価されています：{{reason}}。",
+        "mediumNoReason": "中リスクと評価されています。",
+        "high": "高リスクと評価されています：{{reason}}。",
+        "highNoReason": "高リスクと評価されています。",
+        "merge": "マージ",
+        "cancel": "キャンセル"
+      },
+      "undoMerge": {
+        "action": "マージを元に戻す",
+        "confirmTitle": "#{{number}} のマージを元に戻しますか？",
+        "confirmTitleNoNumber": "このマージを元に戻しますか？",
+        "confirmDescription": "元に戻すとファイルが復元されます。すでに実行されたトリガーは取り消せません。",
+        "undone": "#{{number}} のマージを元に戻しました",
+        "undoneNoNumber": "マージを元に戻しました",
+        "alsoReverted": "次も取り消しました: {{numbers}}",
+        "failed": "マージは取り消されませんでした。"
+      }
     }
   }
 }

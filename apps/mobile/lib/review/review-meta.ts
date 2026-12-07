@@ -113,12 +113,13 @@ export function verdictNeedsFeedback(verdict: ReviewVerdict): boolean {
 }
 
 /**
- * A verdict that cannot be undone confirms first: merging a change, and
+ * A verdict that confirms first: merging a change rated medium or high (web
+ * parity: a low-risk merge goes at once and its toast offers Undo merge), and
  * running or denying a connector call. Dismissing a change does not: its
- * toast carries Undo.
+ * toast carries Undo. A change with no rating passed confirms.
  */
-export function verdictNeedsConfirm(kind: ReviewItemKind, verdict: ReviewVerdict): boolean {
-  if (kind === 'change') return verdict === 'approve';
+export function verdictNeedsConfirm(kind: ReviewItemKind, verdict: ReviewVerdict, risk?: string): boolean {
+  if (kind === 'change') return verdict === 'approve' && risk !== 'low' && risk !== 'none';
   if (kind === 'approval') return verdict === 'approve' || verdict === 'reject';
   return false;
 }

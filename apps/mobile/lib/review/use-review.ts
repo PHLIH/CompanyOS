@@ -214,7 +214,7 @@ function runReviewVerdictCall(projectId: string, plan: ReviewVerdictCall): Promi
     case 'merge':
       return mergeChangeRequest(projectId, plan.changeRequestId);
     case 'close':
-      return closeChangeRequest(projectId, plan.changeRequestId);
+      return closeChangeRequest(projectId, plan.changeRequestId, plan.input);
     case 'request_changes':
       return requestChangesOnChangeRequest(projectId, plan.changeRequestId, plan.feedback);
     case 'resolve_approval':

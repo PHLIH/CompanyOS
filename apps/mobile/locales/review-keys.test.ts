@@ -75,6 +75,54 @@ const KEYS = [
     'emptyCsv',
     'csvTruncated',
   ].map((key) => `review.outputs.${key}`),
+  // Review v2: composer, choices, risk sheet, dismiss reasons, receipt, merge confirm, Undo merge.
+    'review.v2.composer.label',
+    'review.v2.composer.placeholder',
+    'review.v2.composer.ask',
+    'review.v2.composer.changes',
+    'review.v2.composer.sent',
+    'review.v2.composer.openSession',
+    'review.v2.composer.noSession',
+    'review.v2.composer.notOpen',
+    'review.v2.composer.failed',
+    'review.v2.choices.title',
+    'review.v2.choices.recommended',
+    'review.v2.choices.cannotMerge',
+    'review.v2.choices.sentFallback',
+    'review.v2.risk.title',
+    'review.v2.risk.setBy',
+    'review.v2.risk.setByPerson',
+    'review.v2.riskRefused.notRated',
+    'review.v2.riskRefused.highReason',
+    'review.v2.riskRefused.notContent',
+    'review.v2.riskRefused.headMoved',
+    'review.v2.riskRefused.generic',
+    'review.v2.dismiss.title',
+    'review.v2.dismiss.reason.agent_could_merge',
+    'review.v2.dismiss.reason.not_my_area',
+    'review.v2.dismiss.reason.duplicate',
+    'review.v2.dismiss.reason.not_wanted',
+    'review.v2.dismiss.note',
+    'review.v2.dismiss.confirm',
+    'review.v2.receipt.line',
+    'review.v2.receipt.filter',
+    'review.v2.receipt.showAll',
+    'review.v2.mergeConfirm.title',
+    'review.v2.mergeConfirm.titleNoNumber',
+    'review.v2.mergeConfirm.medium',
+    'review.v2.mergeConfirm.mediumNoReason',
+    'review.v2.mergeConfirm.high',
+    'review.v2.mergeConfirm.highNoReason',
+    'review.v2.mergeConfirm.merge',
+    'review.v2.mergeConfirm.cancel',
+    'review.v2.undoMerge.action',
+    'review.v2.undoMerge.confirmTitle',
+    'review.v2.undoMerge.confirmTitleNoNumber',
+    'review.v2.undoMerge.confirmDescription',
+    'review.v2.undoMerge.undone',
+    'review.v2.undoMerge.undoneNoNumber',
+    'review.v2.undoMerge.alsoReverted',
+    'review.v2.undoMerge.failed',
 ];
 
 async function instanceFor(locale: string) {
@@ -110,6 +158,15 @@ describe('review strings', () => {
     expect(en.t('review.outputs.position', { index: 2, total: 5 })).toBe('2 of 5');
     expect(en.t('review.outputs.moreFiles', { count: 3 })).toBe('3 more files');
     expect(en.t('review.outputs.moreFiles', { count: 1 })).toBe('1 more file');
+    expect(en.t('review.v2.composer.placeholder')).toBe('What should the agent do next?');
+    expect(en.t('review.v2.dismiss.title')).toBe("Why didn't this need you?");
+    expect(en.t('review.v2.mergeConfirm.title', { number: 146 })).toBe('Merge #146?');
+    expect(en.t('review.v2.mergeConfirm.medium', { reason: 'Changes code that runs' })).toBe(
+      'It is rated medium risk: Changes code that runs.',
+    );
+    expect(en.t('review.v2.receipt.line', { count: 2 })).toBe('2 changes merged automatically today');
+    expect(en.t('review.v2.receipt.line', { count: 1 })).toBe('1 change merged automatically today');
+    expect(en.t('review.v2.undoMerge.alsoReverted', { numbers: '#4' })).toBe('Also undid #4');
   });
 
   for (const locale of SUPPORTED_LOCALES.filter((locale) => locale !== 'en')) {

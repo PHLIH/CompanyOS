@@ -1522,6 +1522,73 @@
       "tryAgain": "重试",
       "emptyCsv": "此文件没有行",
       "csvTruncated_other": "显示前 {{count}} 行"
+    },
+    "v2": {
+      "composer": {
+        "label": "回复智能体",
+        "placeholder": "智能体接下来该做什么？",
+        "ask": "提问",
+        "changes": "请求修改",
+        "sent": "已发送到会话",
+        "openSession": "打开会话",
+        "noSession": "此变更没有可回复的会话。",
+        "notOpen": "此变更已不再打开。",
+        "failed": "无法发送回复。请重试。"
+      },
+      "choices": {
+        "title": "选择",
+        "recommended": "推荐",
+        "cannotMerge": "你无法合并此变更。",
+        "sentFallback": "已将你的选择发送给智能体。"
+      },
+      "risk": {
+        "title": "风险等级",
+        "setBy": "由 {{name}} 设置",
+        "setByPerson": "由某人设置"
+      },
+      "riskRefused": {
+        "notRated": "Kortix 尚未评估此变更。请稍后重试。",
+        "highReason": "此变更涉及密钥、权限或配置。无法降低其风险。",
+        "notContent": "只有文档、表格或图片的变更才能降低风险。",
+        "headMoved": "智能体更新了此变更。请重新打开。",
+        "generic": "无法更改风险级别。"
+      },
+      "dismiss": {
+        "title": "为什么这不需要你处理？",
+        "reason": {
+          "agent_could_merge": "智能体本可以合并",
+          "not_my_area": "不在我的范围",
+          "duplicate": "重复",
+          "not_wanted": "不需要"
+        },
+        "note": "添加备注（可选）",
+        "confirm": "忽略"
+      },
+      "receipt": {
+        "line_other": "今天自动合并了 {{count}} 个变更",
+        "filter": "自动合并",
+        "showAll": "显示全部"
+      },
+      "mergeConfirm": {
+        "title": "合并 #{{number}}？",
+        "titleNoNumber": "合并此更改？",
+        "medium": "它被评为中风险：{{reason}}。",
+        "mediumNoReason": "它被评为中风险。",
+        "high": "它被评为高风险：{{reason}}。",
+        "highNoReason": "它被评为高风险。",
+        "merge": "合并",
+        "cancel": "取消"
+      },
+      "undoMerge": {
+        "action": "撤销合并",
+        "confirmTitle": "撤销 #{{number}} 的合并？",
+        "confirmTitleNoNumber": "撤销此合并？",
+        "confirmDescription": "撤销会恢复文件，但无法收回已运行的触发器。",
+        "undone": "已撤销 #{{number}} 的合并",
+        "undoneNoNumber": "已撤销合并",
+        "alsoReverted": "同时撤销了 {{numbers}}",
+        "failed": "合并未被撤销。"
+      }
     }
   }
 }

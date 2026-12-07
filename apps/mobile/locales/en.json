@@ -1534,6 +1534,74 @@
       "emptyCsv": "This file has no rows",
       "csvTruncated_one": "Showing the first {{count}} row",
       "csvTruncated_other": "Showing the first {{count}} rows"
+    },
+    "v2": {
+      "composer": {
+        "label": "Reply to the agent",
+        "placeholder": "What should the agent do next?",
+        "ask": "Ask",
+        "changes": "Ask for changes",
+        "sent": "Sent to the session",
+        "openSession": "Open session",
+        "noSession": "This change has no session to reply to.",
+        "notOpen": "This change is no longer open.",
+        "failed": "Could not send the reply. Try again."
+      },
+      "choices": {
+        "title": "Choose",
+        "recommended": "Recommended",
+        "cannotMerge": "You cannot merge this change.",
+        "sentFallback": "Sent your choice to the agent."
+      },
+      "risk": {
+        "title": "Risk level",
+        "setBy": "Set by {{name}}",
+        "setByPerson": "Set by a person"
+      },
+      "riskRefused": {
+        "notRated": "Kortix has not rated this change yet. Try again in a moment.",
+        "highReason": "This change touches secrets, permissions or configuration. Its risk cannot be lowered.",
+        "notContent": "Only a change to documents, tables or images can be lowered.",
+        "headMoved": "The agent updated this change. Open it again.",
+        "generic": "Could not change the risk level."
+      },
+      "dismiss": {
+        "title": "Why didn't this need you?",
+        "reason": {
+          "agent_could_merge": "The agent could have merged it",
+          "not_my_area": "Not my area",
+          "duplicate": "Duplicate",
+          "not_wanted": "Not wanted"
+        },
+        "note": "Add a note (optional)",
+        "confirm": "Dismiss"
+      },
+      "receipt": {
+        "line_one": "{{count}} change merged automatically today",
+        "line_other": "{{count}} changes merged automatically today",
+        "filter": "Merged automatically",
+        "showAll": "Show all"
+      },
+      "mergeConfirm": {
+        "title": "Merge #{{number}}?",
+        "titleNoNumber": "Merge this change?",
+        "medium": "It is rated medium risk: {{reason}}.",
+        "mediumNoReason": "It is rated medium risk.",
+        "high": "It is rated high risk: {{reason}}.",
+        "highNoReason": "It is rated high risk.",
+        "merge": "Merge",
+        "cancel": "Cancel"
+      },
+      "undoMerge": {
+        "action": "Undo merge",
+        "confirmTitle": "Undo the merge of #{{number}}?",
+        "confirmTitleNoNumber": "Undo this merge?",
+        "confirmDescription": "Undo restores the files. It cannot take back a trigger that already ran.",
+        "undone": "Merge of #{{number}} undone",
+        "undoneNoNumber": "Merge undone",
+        "alsoReverted": "Also undid {{numbers}}",
+        "failed": "The merge was not undone."
+      }
     }
   }
 }

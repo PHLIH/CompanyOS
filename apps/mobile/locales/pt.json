@@ -1533,6 +1533,74 @@
       "emptyCsv": "Este arquivo não tem linhas",
       "csvTruncated_one": "Mostrando a primeira linha ({{count}})",
       "csvTruncated_other": "Mostrando as primeiras {{count}} linhas"
+    },
+    "v2": {
+      "composer": {
+        "label": "Responder ao agente",
+        "placeholder": "O que o agente deve fazer agora?",
+        "ask": "Perguntar",
+        "changes": "Pedir alterações",
+        "sent": "Enviado para a sessão",
+        "openSession": "Abrir sessão",
+        "noSession": "Esta alteração não tem uma sessão para responder.",
+        "notOpen": "Esta alteração não está mais aberta.",
+        "failed": "Não foi possível enviar a resposta. Tente novamente."
+      },
+      "choices": {
+        "title": "Escolher",
+        "recommended": "Recomendado",
+        "cannotMerge": "Você não pode mesclar esta alteração.",
+        "sentFallback": "Sua escolha foi enviada ao agente."
+      },
+      "risk": {
+        "title": "Nível de risco",
+        "setBy": "Definido por {{name}}",
+        "setByPerson": "Definido por uma pessoa"
+      },
+      "riskRefused": {
+        "notRated": "O Kortix ainda não classificou esta alteração. Tente novamente em instantes.",
+        "highReason": "Esta alteração envolve segredos, permissões ou configuração. O risco dela não pode ser reduzido.",
+        "notContent": "Só é possível reduzir o risco de uma alteração em documentos, tabelas ou imagens.",
+        "headMoved": "O agente atualizou esta alteração. Abra-a novamente.",
+        "generic": "Não foi possível mudar o nível de risco."
+      },
+      "dismiss": {
+        "title": "Por que isso não precisava de você?",
+        "reason": {
+          "agent_could_merge": "O agente poderia ter mesclado",
+          "not_my_area": "Não é minha área",
+          "duplicate": "Duplicada",
+          "not_wanted": "Não desejada"
+        },
+        "note": "Adicionar uma nota (opcional)",
+        "confirm": "Descartar"
+      },
+      "receipt": {
+        "line_one": "{{count}} alteração mesclada automaticamente hoje",
+        "line_other": "{{count}} alterações mescladas automaticamente hoje",
+        "filter": "Mescladas automaticamente",
+        "showAll": "Mostrar tudo"
+      },
+      "mergeConfirm": {
+        "title": "Mesclar #{{number}}?",
+        "titleNoNumber": "Mesclar esta alteração?",
+        "medium": "Ela tem risco médio: {{reason}}.",
+        "mediumNoReason": "Ela tem risco médio.",
+        "high": "Ela tem risco alto: {{reason}}.",
+        "highNoReason": "Ela tem risco alto.",
+        "merge": "Mesclar",
+        "cancel": "Cancelar"
+      },
+      "undoMerge": {
+        "action": "Desfazer mesclagem",
+        "confirmTitle": "Desfazer a mesclagem de #{{number}}?",
+        "confirmTitleNoNumber": "Desfazer esta mesclagem?",
+        "confirmDescription": "Desfazer restaura os arquivos. Não reverte um gatilho que já foi executado.",
+        "undone": "Mesclagem de #{{number}} desfeita",
+        "undoneNoNumber": "Mesclagem desfeita",
+        "alsoReverted": "Também desfeito: {{numbers}}",
+        "failed": "A mesclagem não foi desfeita."
+      }
     }
   }
 }

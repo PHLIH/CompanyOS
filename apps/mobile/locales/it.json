@@ -1533,6 +1533,74 @@
       "emptyCsv": "Questo file non ha righe",
       "csvTruncated_one": "Mostra la prima riga ({{count}})",
       "csvTruncated_other": "Mostra le prime {{count}} righe"
+    },
+    "v2": {
+      "composer": {
+        "label": "Rispondi all’agente",
+        "placeholder": "Cosa deve fare l’agente adesso?",
+        "ask": "Chiedi",
+        "changes": "Chiedi modifiche",
+        "sent": "Inviato alla sessione",
+        "openSession": "Apri sessione",
+        "noSession": "Questa modifica non ha una sessione a cui rispondere.",
+        "notOpen": "Questa modifica non è più aperta.",
+        "failed": "Impossibile inviare la risposta. Riprova."
+      },
+      "choices": {
+        "title": "Scegli",
+        "recommended": "Consigliata",
+        "cannotMerge": "Non puoi unire questa modifica.",
+        "sentFallback": "La tua scelta è stata inviata all’agente."
+      },
+      "risk": {
+        "title": "Livello di rischio",
+        "setBy": "Impostato da {{name}}",
+        "setByPerson": "Impostato da una persona"
+      },
+      "riskRefused": {
+        "notRated": "Kortix non ha ancora valutato questa modifica. Riprova tra poco.",
+        "highReason": "Questa modifica tocca segreti, permessi o configurazione. Il suo rischio non può essere abbassato.",
+        "notContent": "Solo il rischio di una modifica a documenti, tabelle o immagini può essere abbassato.",
+        "headMoved": "L’agente ha aggiornato questa modifica. Riaprila.",
+        "generic": "Impossibile cambiare il livello di rischio."
+      },
+      "dismiss": {
+        "title": "Perché non serviva il tuo intervento?",
+        "reason": {
+          "agent_could_merge": "L’agente avrebbe potuto unirla",
+          "not_my_area": "Non è il mio ambito",
+          "duplicate": "Duplicato",
+          "not_wanted": "Non voluta"
+        },
+        "note": "Aggiungi una nota (facoltativa)",
+        "confirm": "Scarta"
+      },
+      "receipt": {
+        "line_one": "{{count}} modifica unita automaticamente oggi",
+        "line_other": "{{count}} modifiche unite automaticamente oggi",
+        "filter": "Unite automaticamente",
+        "showAll": "Mostra tutto"
+      },
+      "mergeConfirm": {
+        "title": "Unire #{{number}}?",
+        "titleNoNumber": "Unire questa modifica?",
+        "medium": "È classificata a rischio medio: {{reason}}.",
+        "mediumNoReason": "È classificata a rischio medio.",
+        "high": "È classificata a rischio alto: {{reason}}.",
+        "highNoReason": "È classificata a rischio alto.",
+        "merge": "Unisci",
+        "cancel": "Annulla"
+      },
+      "undoMerge": {
+        "action": "Annulla unione",
+        "confirmTitle": "Annullare l’unione di #{{number}}?",
+        "confirmTitleNoNumber": "Annullare questa unione?",
+        "confirmDescription": "Annullare ripristina i file. Non può revocare un trigger già eseguito.",
+        "undone": "Unione di #{{number}} annullata",
+        "undoneNoNumber": "Unione annullata",
+        "alsoReverted": "Annullate anche: {{numbers}}",
+        "failed": "L’unione non è stata annullata."
+      }
     }
   }
 }

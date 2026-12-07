@@ -1533,6 +1533,74 @@
       "emptyCsv": "Ce fichier n’a aucune ligne",
       "csvTruncated_one": "Affichage de la première ligne ({{count}})",
       "csvTruncated_other": "Affichage des {{count}} premières lignes"
+    },
+    "v2": {
+      "composer": {
+        "label": "Répondre à l’agent",
+        "placeholder": "Que doit faire l’agent ensuite ?",
+        "ask": "Demander",
+        "changes": "Demander des modifications",
+        "sent": "Envoyé à la session",
+        "openSession": "Ouvrir la session",
+        "noSession": "Cette modification n’a pas de session à laquelle répondre.",
+        "notOpen": "Cette modification n’est plus ouverte.",
+        "failed": "Impossible d’envoyer la réponse. Réessayez."
+      },
+      "choices": {
+        "title": "Choisir",
+        "recommended": "Recommandé",
+        "cannotMerge": "Vous ne pouvez pas fusionner cette modification.",
+        "sentFallback": "Votre choix a été envoyé à l’agent."
+      },
+      "risk": {
+        "title": "Niveau de risque",
+        "setBy": "Défini par {{name}}",
+        "setByPerson": "Défini par une personne"
+      },
+      "riskRefused": {
+        "notRated": "Kortix n’a pas encore évalué cette modification. Réessayez dans un instant.",
+        "highReason": "Cette modification touche des secrets, des autorisations ou la configuration. Son risque ne peut pas être abaissé.",
+        "notContent": "Seule une modification de documents, de tableaux ou d’images peut être abaissée.",
+        "headMoved": "L’agent a mis à jour cette modification. Ouvrez-la de nouveau.",
+        "generic": "Impossible de changer le niveau de risque."
+      },
+      "dismiss": {
+        "title": "Pourquoi cela ne nécessitait-il pas votre intervention ?",
+        "reason": {
+          "agent_could_merge": "L’agent aurait pu la fusionner",
+          "not_my_area": "Pas mon domaine",
+          "duplicate": "Doublon",
+          "not_wanted": "Pas voulue"
+        },
+        "note": "Ajouter une note (facultatif)",
+        "confirm": "Rejeter"
+      },
+      "receipt": {
+        "line_one": "{{count}} modification fusionnée automatiquement aujourd’hui",
+        "line_other": "{{count}} modifications fusionnées automatiquement aujourd’hui",
+        "filter": "Fusionnées automatiquement",
+        "showAll": "Tout afficher"
+      },
+      "mergeConfirm": {
+        "title": "Fusionner #{{number}} ?",
+        "titleNoNumber": "Fusionner ce changement ?",
+        "medium": "Il est classé en risque moyen : {{reason}}.",
+        "mediumNoReason": "Il est classé en risque moyen.",
+        "high": "Il est classé en risque élevé : {{reason}}.",
+        "highNoReason": "Il est classé en risque élevé.",
+        "merge": "Fusionner",
+        "cancel": "Annuler"
+      },
+      "undoMerge": {
+        "action": "Annuler la fusion",
+        "confirmTitle": "Annuler la fusion de #{{number}} ?",
+        "confirmTitleNoNumber": "Annuler cette fusion ?",
+        "confirmDescription": "L’annulation restaure les fichiers. Elle ne revient pas sur un déclencheur déjà exécuté.",
+        "undone": "Fusion de #{{number}} annulée",
+        "undoneNoNumber": "Fusion annulée",
+        "alsoReverted": "Également annulé : {{numbers}}",
+        "failed": "La fusion n’a pas été annulée."
+      }
     }
   }
 }

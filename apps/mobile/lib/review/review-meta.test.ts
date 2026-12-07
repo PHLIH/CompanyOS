@@ -53,6 +53,11 @@ describe('verdict rules', () => {
   test('a verdict that cannot be undone confirms first', () => {
     // Merging a change, and running or denying a connector call.
     expect(verdictNeedsConfirm('change', 'approve')).toBe(true);
+    // A change asks only at medium or high risk; low risk merges at once with Undo.
+    expect(verdictNeedsConfirm('change', 'approve', 'medium')).toBe(true);
+    expect(verdictNeedsConfirm('change', 'approve', 'high')).toBe(true);
+    expect(verdictNeedsConfirm('change', 'approve', 'low')).toBe(false);
+    expect(verdictNeedsConfirm('change', 'approve', 'none')).toBe(false);
     expect(verdictNeedsConfirm('approval', 'approve')).toBe(true);
     expect(verdictNeedsConfirm('approval', 'reject')).toBe(true);
     // Dismiss is undone from its toast, not confirmed.

@@ -25,16 +25,23 @@
  *
  * A change offers Merge and Request changes, side by side, in the footer; its
  * Dismiss is the sheet's last row instead (Jay, 2026-09-21 / 2026-09-27). Dismiss
- * is neither red nor confirmed: it sends at once, and its toast carries Undo,
- * which reopens the change request. While its merge preview reports conflicts, Merge reads
+ * is neither red nor confirmed: it pushes "Why didn't this need you?" (an
+ * optional reason and note), then closes, and its toast carries Undo, which
+ * reopens the change request. While its merge preview reports conflicts, Merge reads
  * "Resolve conflicts" (Jay, 2026-09-27): it closes the sheet, opens the
  * session that opened the change — never a new one — and sends it the
  * resolve prompt (`change-request-recovery.ts`). A change opened by hand with
  * no session (`origin_session_id` null) has no session to open: the button
- * shows disabled. An agent's change always records its session. A verdict that cannot be undone (merge a change, run or
- * deny a connector call) confirms in an `AlertDialog` that opens only after the sheet
+ * shows disabled. An agent's change always records its session. Merging a change rated medium or high,
+ * and running or denying a connector call, confirms in an `AlertDialog` that opens only after the sheet
  * has closed — never two overlays at once (design.md). "Request changes" asks
  * for its text in the sheet. `planReviewVerdict` picks the call.
+ *
+ * Review v2 (web parity): a change with a session shows the reply composer
+ * (Ask · Ask for changes) instead of the footer's Request changes; the agent's
+ * choices are numbered rows; the risk badge opens a Low/Medium/High sheet for
+ * a viewer who may merge; a low-risk merge goes at once and its toast offers
+ * Undo merge (dev's revert route).
  *
  * The verdict row is the sheet's pinned footer (`SheetFooter`), so Merge
  * stays on screen over a long change. The scroll content pads by its height.
@@ -61,6 +68,8 @@ import {
   REVIEW_CONTROL_ACTIONS,
   reviewItemTarget,
   reviewVerdictAllowed,
+  type ChangeRequestDismissInput,
+  type ChangeRequestReplyMode,
   type ReviewItem,
   type ReviewVerdict,
 } from '@kortix/sdk';
@@ -78,6 +87,9 @@ import { useToast } from '@/components/kortix/toast-provider';
 import { ReviewFileDiff } from '@/components/review/ReviewFileDiff';
 import { ChangeOutputPreviewSheet } from '@/components/review/ChangeOutputPreviewSheet';
 import { RiskSignal } from '@/components/review/RiskSignal';
+import { ReviewChoices, ReviewReplyComposer } from '@/components/review/ReviewTalk';
+import { DismissReasonSheet, RiskLevelSheet } from '@/components/review/ReviewPickSheets';
+import { useConfirmDialog } from '@/components/kortix/confirm-dialog';
 import { Badge } from '@/components/ui/badge';
 import {
   AlertDialog,
@@ -91,9 +103,24 @@ import {
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { haptics } from '@/lib/haptics';
-import { ChatsTeardropIcon, GlobeIcon, XCircleIcon, XIcon } from '@/lib/icons';
+import { CaretDownIcon, ChatsTeardropIcon, GlobeIcon, XCircleIcon, XIcon } from '@/lib/icons';
 import { Icon } from '@/components/ui/icon';
-import { useChangeRequestDiff, useChangeRequestMergePreview, useReopenChangeRequest } from '@/lib/projects/hooks';
+import {
+  useChangeRequestDiff,
+  useChangeRequestMergePreview,
+  useReopenChangeRequest,
+  useRevertChangeRequest,
+} from '@/lib/projects/hooks';
+import {
+  alsoRevertedNumbers,
+  apiErrorCode,
+  canReplyOn,
+  changeChoices,
+  isMergeChoice,
+  riskRefusalKey,
+  type SettableRisk,
+} from '@/lib/review/review-v2';
+import { useReplyToChangeRequest, useSetChangeRequestRisk } from '@/lib/review/use-review-v2';
 import { reviewVerdictErrorText } from '@/lib/review/merge-error';
 import { riskLevelKey, riskReasonLine } from '@/lib/review/review-risk';
 import { hasMergeConflicts, resolveConflictsPrompt } from '@/lib/review/change-request-recovery';
@@ -219,19 +246,35 @@ function ConfirmVerdictDialog({
   onSend: (target: ReviewItem, verdict: ReviewVerdict) => void;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation();
+  // A change's Merge names its number and why it is not low risk (web parity):
+  // "Merge #146?" · "It is rated medium risk: Changes code that runs."
+  const merge = confirming?.item.kind === 'change' && confirming.verdict === 'approve' ? confirming.item : null;
+  const reason = merge ? riskReasonLine(merge) : null;
+  const level = merge?.risk === 'high' ? 'high' : 'medium';
+  const title = merge
+    ? merge.detail.number != null
+      ? t('review.v2.mergeConfirm.title', { number: merge.detail.number })
+      : t('review.v2.mergeConfirm.titleNoNumber')
+    : confirming
+      ? reviewVerdictLabel(confirming.item.kind, confirming.verdict)
+      : '';
+  const description = merge
+    ? reason
+      ? t(`review.v2.mergeConfirm.${level}`, { reason: t(reason.key, reason.values) })
+      : t(`review.v2.mergeConfirm.${level}NoReason`)
+    : (confirming?.item.title ?? '');
   return (
     <AlertDialog open={!!confirming} onOpenChange={onOpenChange}>
       <AlertDialogContent className="rounded-3xl">
         <AlertDialogHeader>
-          <AlertDialogTitle>
-            {confirming ? reviewVerdictLabel(confirming.item.kind, confirming.verdict) : ''}
-          </AlertDialogTitle>
-          <AlertDialogDescription>{confirming?.item.title ?? ''}</AlertDialogDescription>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
             <Button variant="secondary" size="lg" className="rounded-full">
-              <Text>Cancel</Text>
+              <Text>{merge ? t('review.v2.mergeConfirm.cancel') : 'Cancel'}</Text>
             </Button>
           </AlertDialogCancel>
           <Button
@@ -239,7 +282,13 @@ function ConfirmVerdictDialog({
             size="lg"
             className="rounded-full"
             onPress={() => confirming && onSend(confirming.item, confirming.verdict)}>
-            <Text>{confirming ? reviewVerdictLabel(confirming.item.kind, confirming.verdict) : ''}</Text>
+            <Text>
+              {merge
+                ? t('review.v2.mergeConfirm.merge')
+                : confirming
+                  ? reviewVerdictLabel(confirming.item.kind, confirming.verdict)
+                  : ''}
+            </Text>
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -323,6 +372,40 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
     const cans = useCans({ projectId }, REVIEW_CONTROL_ACTIONS);
     const queryClient = useQueryClient();
     const reopenMutation = useReopenChangeRequest(projectId);
+    const revertMutation = useRevertChangeRequest(projectId);
+    const replyMutation = useReplyToChangeRequest(projectId);
+    const riskMutation = useSetChangeRequestRisk(projectId);
+    const { confirm: confirmUndo, dialog: undoDialog } = useConfirmDialog();
+    // Undo merge (dev's revert route): asks once, then reverts. A revert that
+    // also undid other requests carried by the same merge names them.
+    const undoMerge = React.useCallback(
+      (crId: string, number: number | undefined) => {
+        confirmUndo({
+          title:
+            number != null
+              ? t('review.v2.undoMerge.confirmTitle', { number })
+              : t('review.v2.undoMerge.confirmTitleNoNumber'),
+          description: t('review.v2.undoMerge.confirmDescription'),
+          confirmLabel: t('review.v2.undoMerge.action'),
+          onConfirm: () =>
+            revertMutation.mutate(crId, {
+              onSuccess: (result) => {
+                haptics.success();
+                const also = alsoRevertedNumbers(result?.also_reverted);
+                toast.success(
+                  number != null ? t('review.v2.undoMerge.undone', { number }) : t('review.v2.undoMerge.undoneNoNumber'),
+                  also ? { description: t('review.v2.undoMerge.alsoReverted', { numbers: also }) } : undefined,
+                );
+              },
+              onError: (error: Error) => {
+                haptics.warning();
+                toast.error(error?.message?.trim() ? error.message : t('review.v2.undoMerge.failed'));
+              },
+            }),
+        });
+      },
+      [confirmUndo, revertMutation, t, toast],
+    );
     // A typed "What should change?" note, per item, in memory: a swipe down
     // keeps it, and only a sent request clears it.
     const [drafts, setDrafts] = React.useState<Readonly<Record<string, string>>>({});
@@ -332,6 +415,21 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
           setDrafts(({ [input.itemId]: _sent, ...rest }) => rest);
         }
         haptics.success();
+        if (input.plan.call === 'merge') {
+          // Every merge can be taken back from its toast (web: Undo merge).
+          const { changeRequestId } = input.plan;
+          toast.success(reviewVerdictToast(input.kind, input.verdict, input.number), {
+            action: {
+              label: t('review.v2.undoMerge.action'),
+              kind: 'undo',
+              onPress: () => {
+                haptics.tap();
+                undoMerge(changeRequestId, input.number);
+              },
+            },
+          });
+          return;
+        }
         if (input.plan.call !== 'close') {
           toast.success(reviewVerdictToast(input.kind, input.verdict, input.number));
           return;
@@ -389,6 +487,21 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
     const { deferAfterClose, takeAfterClose } = useCloseThen<PendingVerdict>();
     const [confirming, setConfirming] = React.useState<PendingVerdict | null>(null);
 
+    // ── Review v2: reply, choices, risk level, Dismiss with a reason ──
+    // The level picked in the risk sheet, shown before the server answers.
+    const [pendingRisk, setPendingRisk] = React.useState<SettableRisk | null>(null);
+    // The last reply went out (optimistic, from the tap).
+    const [sent, setSent] = React.useState(false);
+    // The server answered CR_NO_SESSION: no session to reply to, no composer.
+    const [noSession, setNoSession] = React.useState(false);
+    React.useEffect(() => {
+      setPendingRisk(null);
+      setSent(false);
+      setNoSession(false);
+    }, [itemId]);
+    const riskSheetRef = React.useRef<SheetRef>(null);
+    const dismissSheetRef = React.useRef<SheetRef>(null);
+
     // True from `present()` until `onDismiss`. `dismiss()` on a sheet that
     // has already closed is not a no-op in gorhom 5: the modal's `unmount()`
     // reset its status to INITIAL, so a second `dismiss()` marks it
@@ -419,9 +532,11 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
     // verdict). A merge still takes seconds on the server; a failure puts the
     // item back and toasts the server's sentence.
     const send = React.useCallback(
-      (target: ReviewItem, verdict: ReviewVerdict, text?: string) => {
-        const plan = planReviewVerdict(target.id, verdict, text);
-        if (!plan) return;
+      (target: ReviewItem, verdict: ReviewVerdict, text?: string, dismissal?: ChangeRequestDismissInput) => {
+        const planned = planReviewVerdict(target.id, verdict, text);
+        if (!planned) return;
+        // A dismissal's reason and note go with the close (Review v2).
+        const plan = planned.call === 'close' && dismissal ? { ...planned, input: dismissal } : planned;
         haptics.tap();
         setConfirming(null);
         closeSheet();
@@ -444,14 +559,14 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
           setAskingFeedback(true);
           return;
         }
-        if (verdictNeedsConfirm(item.kind, verdict)) {
+        if (verdictNeedsConfirm(item.kind, verdict, pendingRisk ?? item.risk)) {
           deferAfterClose({ item, verdict });
           closeSheet();
           return;
         }
         send(item, verdict);
       },
-      [item, send, closeSheet, deferAfterClose],
+      [item, send, closeSheet, deferAfterClose, pendingRisk],
     );
 
     const handleDismiss = React.useCallback(() => {
@@ -510,16 +625,111 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
     // A decision answers from its option rows; its footer holds Dismiss alone.
     // Only the verdicts this viewer may give (KRTX-1720).
     const allows = (verdict: ReviewVerdict) => !!item && reviewVerdictAllowed(item, verdict, cans);
+    // The composer replies to the change's session; with it, Ask for changes
+    // is its second mode, not a footer pill (web parity).
+    const replyAvailable = canReplyOn(item) && !noSession;
+    const canAskChanges = item?.kind === 'change' && allows('changes');
     const verdicts = React.useMemo<ReviewVerdict[]>(() => {
       if (!item) return [];
       const offered: ReviewVerdict[] = item.kind === 'decision' ? ['dismiss'] : reviewVerdictsFor(item.kind);
-      return offered.filter((verdict) => reviewVerdictAllowed(item, verdict, cans));
-    }, [item, cans]);
+      return offered.filter(
+        (verdict) =>
+          reviewVerdictAllowed(item, verdict, cans) && !(verdict === 'changes' && item.kind === 'change' && replyAvailable),
+      );
+    }, [item, cans, replyAvailable]);
     const showFooter = !!item && actionable && verdicts.length > 0 && !askingFeedback && !openFile;
 
     // ── Resolve conflicts (in place of Merge while the preview reports any) ──
     const conflicted = item?.kind === 'change' && hasMergeConflicts(item.status, previewQuery.data);
     const originSessionId = item?.sessionId ?? null;
+
+    // Reply to the change's session. Optimistic: the sent line shows at the
+    // tap; a refusal hides it, and the composer puts the text back.
+    const sendReply = React.useCallback(
+      async (mode: ChangeRequestReplyMode, text: string) => {
+        if (!item || item.kind !== 'change' || !item.detail.crId) throw new Error('No change to reply on');
+        setSent(true);
+        try {
+          await replyMutation.mutateAsync({
+            crId: item.detail.crId,
+            input: {
+              mode,
+              text,
+              client_message_id: `review-${globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)}`,
+            },
+          });
+          haptics.success();
+        } catch (error) {
+          setSent(false);
+          haptics.warning();
+          const { code } = apiErrorCode(error);
+          if (code === 'CR_NO_SESSION') {
+            setNoSession(true);
+            toast.info(t('review.v2.composer.noSession'));
+          } else if (code === 'CR_NOT_OPEN') {
+            toast.info(t('review.v2.composer.notOpen'));
+          } else {
+            toast.error(t('review.v2.composer.failed'));
+          }
+          throw error;
+        }
+      },
+      [item, replyMutation, toast, t],
+    );
+
+    // A choice: "Merge it" runs Merge (with its medium/high confirm); any
+    // other label asks for changes with the label as the text.
+    const choices = changeChoices(item);
+    const chooseOption = React.useCallback(
+      (index: number) => {
+        const choice = choices[index];
+        if (!item || !choice) return;
+        if (isMergeChoice(choice.label)) {
+          if (!allows('approve') || conflicted) {
+            toast.info(t('review.v2.choices.cannotMerge'));
+            return;
+          }
+          handleVerdict('approve');
+          return;
+        }
+        if (!canAskChanges) return;
+        if (replyAvailable) {
+          void sendReply('changes', choice.label).catch(() => undefined);
+          return;
+        }
+        // No session to reply to: the old Ask for changes carries the choice.
+        send(item, 'changes', choice.label);
+      },
+      [choices, item, allows, conflicted, canAskChanges, replyAvailable, sendReply, send, handleVerdict, toast, t],
+    );
+
+    // The risk level. Optimistic: the chip shows the pick at once; a refusal
+    // puts the old level back and says why in one plain sentence.
+    const canSetRisk = item?.kind === 'change' && actionable && allows('approve');
+    const shownRisk = item?.kind === 'change' ? (pendingRisk ?? item.risk) : undefined;
+    const setRisk = React.useCallback(
+      (level: SettableRisk) => {
+        if (!item || item.kind !== 'change' || !item.detail.crId) return;
+        setPendingRisk(level);
+        riskMutation.mutate(
+          { crId: item.detail.crId, input: { level } },
+          {
+            // The refetched item carries the level from here on.
+            onSuccess: () => setPendingRisk(null),
+            onError: (error) => {
+              setPendingRisk(null);
+              haptics.warning();
+              const { code, data } = apiErrorCode(error);
+              if (code === 'CR_RISK_OVERRIDE_REFUSED') toast.info(t(riskRefusalKey(data.reason)));
+              else if (code === 'CR_HEAD_MOVED') toast.info(t('review.v2.riskRefused.headMoved'));
+              else toast.error(t('review.v2.riskRefused.generic'));
+            },
+          },
+        );
+      },
+      [item, riskMutation, toast, t],
+    );
+
     const resolveConflicts = React.useCallback(() => {
       if (!item || item.kind !== 'change' || !originSessionId) return;
       haptics.tap();
@@ -615,16 +825,39 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
                 {/* A change's risk: the badge, then why (web's reason line). */}
                 {item.kind === 'change' ? (
                   <View className="flex-row flex-wrap items-center gap-2 px-2">
-                    <Badge variant="secondary">
-                      <RiskSignal risk={item.risk} pending={actionable} size="sm" />
-                      <Text>{t(riskLevelKey(item.risk))}</Text>
-                    </Badge>
+                    {canSetRisk ? (
+                      // The chip opens the risk sheet: Low · Medium · High.
+                      <Button
+                        testID="risk-chip"
+                        variant="secondary"
+                        size="sm"
+                        className="rounded-full"
+                        accessibilityLabel={`${t('review.v2.risk.title')}: ${t(riskLevelKey(shownRisk))}`}
+                        onPress={() => {
+                          haptics.tap();
+                          riskSheetRef.current?.open();
+                        }}>
+                        <RiskSignal risk={shownRisk ?? item.risk} pending={actionable} size="sm" />
+                        <Text>{t(riskLevelKey(shownRisk))}</Text>
+                        <Icon as={CaretDownIcon} size={12} className="text-muted-foreground" />
+                      </Button>
+                    ) : (
+                      <Badge variant="secondary">
+                        <RiskSignal risk={shownRisk ?? item.risk} pending={actionable} size="sm" />
+                        <Text>{t(riskLevelKey(shownRisk))}</Text>
+                      </Badge>
+                    )}
                     {riskReason ? (
                       <Text variant="muted" className="flex-1">
                         {t(riskReason.key, riskReason.values)}
                       </Text>
                     ) : null}
                   </View>
+                ) : null}
+
+                {/* The agent's choices, numbered (Review v2). */}
+                {choices.length > 0 && !askingFeedback ? (
+                  <ReviewChoices choices={choices} onChoose={chooseOption} />
                 ) : null}
 
                 <DetailRows rows={detailRows} />
@@ -642,6 +875,26 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
                   onPreviewOutput={headRef ? previewOutput : undefined}
                   isDark={isDark}
                 />
+
+                {/* "What should the agent do next?": Ask, or Ask for changes,
+                    to the change's session. Hidden with no session. */}
+                {item.kind === 'change' && replyAvailable && !askingFeedback ? (
+                  <ReviewReplyComposer
+                    canAskChanges={canAskChanges}
+                    onSend={sendReply}
+                    sent={sent}
+                    onTyping={() => setSent(false)}
+                    onOpenSession={
+                      item.sessionId && onOpenSession
+                        ? () => {
+                            const sessionId = item.sessionId!;
+                            closeSheet();
+                            onOpenSession(sessionId);
+                          }
+                        : undefined
+                    }
+                  />
+                ) : null}
 
                 {/* Where else the item lives: its session, and (a change) the web. */}
                 {(item.sessionId && onOpenSession) || item.kind === 'change' ? (
@@ -687,7 +940,11 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
                       icon={XCircleIcon}
                       label={reviewVerdictLabel('change', 'dismiss')}
                       right={null}
-                      onPress={() => handleVerdict('dismiss')}
+                      onPress={() => {
+                        // "Why didn't this need you?" first; the toast still offers Undo.
+                        haptics.tap();
+                        dismissSheetRef.current?.open();
+                      }}
                     />
                   </SettingsGroup>
                 ) : null}
@@ -708,6 +965,23 @@ ReviewDetailSheetRef, ReviewDetailSheetProps>(
             onDismiss={() => setOutputPreview(null)}
           />
         ) : null}
+
+        {item?.kind === 'change' ? (
+          <>
+            <RiskLevelSheet
+              ref={riskSheetRef}
+              level={shownRisk ?? item.risk}
+              setByName={pendingRisk ? null : item.detail.riskOverride?.byName}
+              onPick={setRisk}
+            />
+            <DismissReasonSheet
+              ref={dismissSheetRef}
+              onDismissChange={(input) => send(item, 'dismiss', undefined, input)}
+            />
+          </>
+        ) : null}
+
+        {undoDialog}
 
         <ConfirmVerdictDialog
           confirming={confirming}

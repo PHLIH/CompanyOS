@@ -1533,6 +1533,74 @@
       "emptyCsv": "Diese Datei hat keine Zeilen",
       "csvTruncated_one": "Die erste {{count}} Zeile wird angezeigt",
       "csvTruncated_other": "Die ersten {{count}} Zeilen werden angezeigt"
+    },
+    "v2": {
+      "composer": {
+        "label": "Dem Agenten antworten",
+        "placeholder": "Was soll der Agent als Nächstes tun?",
+        "ask": "Fragen",
+        "changes": "Änderungen anfordern",
+        "sent": "An die Sitzung gesendet",
+        "openSession": "Sitzung öffnen",
+        "noSession": "Diese Änderung hat keine Sitzung, an die geantwortet werden kann.",
+        "notOpen": "Diese Änderung ist nicht mehr offen.",
+        "failed": "Die Antwort konnte nicht gesendet werden. Versuche es erneut."
+      },
+      "choices": {
+        "title": "Auswählen",
+        "recommended": "Empfohlen",
+        "cannotMerge": "Du kannst diese Änderung nicht zusammenführen.",
+        "sentFallback": "Deine Auswahl wurde an den Agenten gesendet."
+      },
+      "risk": {
+        "title": "Risikostufe",
+        "setBy": "Festgelegt von {{name}}",
+        "setByPerson": "Von einer Person festgelegt"
+      },
+      "riskRefused": {
+        "notRated": "Kortix hat diese Änderung noch nicht bewertet. Versuche es gleich erneut.",
+        "highReason": "Diese Änderung betrifft Geheimnisse, Berechtigungen oder Konfiguration. Ihr Risiko kann nicht gesenkt werden.",
+        "notContent": "Nur bei einer Änderung an Dokumenten, Tabellen oder Bildern kann das Risiko gesenkt werden.",
+        "headMoved": "Der Agent hat diese Änderung aktualisiert. Öffne sie erneut.",
+        "generic": "Die Risikostufe konnte nicht geändert werden."
+      },
+      "dismiss": {
+        "title": "Warum brauchte das dich nicht?",
+        "reason": {
+          "agent_could_merge": "Der Agent hätte es zusammenführen können",
+          "not_my_area": "Nicht mein Bereich",
+          "duplicate": "Duplikat",
+          "not_wanted": "Nicht gewünscht"
+        },
+        "note": "Notiz hinzufügen (optional)",
+        "confirm": "Verwerfen"
+      },
+      "receipt": {
+        "line_one": "{{count}} Änderung heute automatisch zusammengeführt",
+        "line_other": "{{count}} Änderungen heute automatisch zusammengeführt",
+        "filter": "Automatisch zusammengeführt",
+        "showAll": "Alle anzeigen"
+      },
+      "mergeConfirm": {
+        "title": "#{{number}} zusammenführen?",
+        "titleNoNumber": "Diese Änderung zusammenführen?",
+        "medium": "Sie ist als mittleres Risiko eingestuft: {{reason}}.",
+        "mediumNoReason": "Sie ist als mittleres Risiko eingestuft.",
+        "high": "Sie ist als hohes Risiko eingestuft: {{reason}}.",
+        "highNoReason": "Sie ist als hohes Risiko eingestuft.",
+        "merge": "Zusammenführen",
+        "cancel": "Abbrechen"
+      },
+      "undoMerge": {
+        "action": "Zusammenführen rückgängig machen",
+        "confirmTitle": "Zusammenführen von #{{number}} rückgängig machen?",
+        "confirmTitleNoNumber": "Dieses Zusammenführen rückgängig machen?",
+        "confirmDescription": "Rückgängig stellt die Dateien wieder her. Einen Trigger, der schon gelaufen ist, nimmt es nicht zurück.",
+        "undone": "Zusammenführen von #{{number}} rückgängig gemacht",
+        "undoneNoNumber": "Zusammenführen rückgängig gemacht",
+        "alsoReverted": "Auch rückgängig gemacht: {{numbers}}",
+        "failed": "Das Zusammenführen wurde nicht rückgängig gemacht."
+      }
     }
   }
 }

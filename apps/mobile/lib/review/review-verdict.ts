@@ -17,12 +17,18 @@
  *
  * Pure data: unit-tested under `bun test`.
  */
-import { reviewItemTarget, type ReviewItemKind, type ReviewVerdict } from '@kortix/sdk';
+import {
+  reviewItemTarget,
+  type ChangeRequestDismissInput,
+  type ReviewItemKind,
+  type ReviewVerdict,
+} from '@kortix/sdk';
 
 export type ReviewVerdictCall =
   | { call: 'act'; reviewItemId: string; verdict: ReviewVerdict; feedback: string | undefined }
   | { call: 'merge'; changeRequestId: string }
-  | { call: 'close'; changeRequestId: string }
+  /** `input`: why the person dismissed it (Review v2), stored with the close. */
+  | { call: 'close'; changeRequestId: string; input?: ChangeRequestDismissInput }
   | { call: 'request_changes'; changeRequestId: string; feedback: string }
   | { call: 'resolve_approval'; executionId: string; decision: 'approve' | 'deny' };
 
